@@ -23,7 +23,7 @@ import { itemSizingOf } from '$lib/layout/inPlace';
 import { withLook } from './dashboardLook';
 import { config, layoutDoc, findLayoutDashboard, applySavedLayout, loadConfig, layoutFormProblem, showSaveWarning } from '$lib/stores/config';
 import { apply, session, rebaseCleanSession, recordCrossMove, holdBusy, refusedWhileBusy, reloadNoting, sessionConflict, undoCrossMove, editLeaseToken, type CrossMove } from '$lib/stores/editSession';
-import { theseItems } from './selection';
+import { countedIds, theseItems } from './selection';
 import { transferNodes, ConflictError, EditLeaseError, httpStatusOf, offerEditLeaseTakeOver, outcomeUnknown, type TransferRequest, type SettingsChanges } from '$lib/utils/api';
 import { logError } from '$lib/utils/errors';
 import { toast } from '$lib/stores/toast';
@@ -113,7 +113,7 @@ export function sizeTarget(d: LayoutDashboard, id: string, size: unknown): SizeR
   try {
     const n = findIn(d, id);
     const to = containerOfNode(d, id);
-    if (!n || !to) return { kind: 'invalid', reason: 'That item no longer exists.' };
+    if (!n || !to) return { kind: 'invalid', reason: 'That tile or folder is no longer on this dashboard.' };
     if (n.kind !== 'tile') return { kind: 'invalid', reason: 'Only tiles have a size.' };
     if (to.folderId !== undefined) {
       fitFolderMinimum(updateNode(d, id, { size: sizeOf(size) } as Partial<LayoutNode>), id); // the very op the commit runs
@@ -157,7 +157,7 @@ export function newTileSizeProblem(d: LayoutDashboard, to: ContainerRef, size: u
 export function nodesOf(d: LayoutDashboard, ids: string[]): LayoutNode[] {
   return ids.map((id) => {
     const n = findIn(d, id);
-    if (!n) throw new TreeOpError('That item no longer exists.');
+    if (!n) throw new TreeOpError('That tile or folder is no longer on this dashboard.');
     return n;
   });
 }
@@ -283,7 +283,7 @@ function freshId(kind: 'tile' | 'folder'): string {
     const id = newNodeId(kind);
     if (!used.has(id)) return id;
   }
-  throw new TreeOpError('Could not generate a unique id. Please try again.');
+  throw new TreeOpError("HOPS couldn't add that just now. Try again.");
 }
 
 /** A link tile needs a URL (a note and an SSH script tile need none; the SSH script editor checks its own fields) the allow-list accepts (security checklist). Returns the reason, or null. */
@@ -414,7 +414,7 @@ export function editNode(id: string, edited: Partial<LayoutNode>, opts: { size?:
   const d = currentDraft();
   const node = d ? findIn(d, id) : undefined;
   if (!d || !node) {
-    toast.error('That item no longer exists.');
+    toast.error('That tile or folder is no longer on this dashboard.');
     return false;
   }
   if (node.kind === 'folder') return editFolder(id, edited as Partial<FolderNode>);
@@ -435,7 +435,7 @@ export function editNode(id: string, edited: Partial<LayoutNode>, opts: { size?:
  */
 export function withNodeEdit(d: LayoutDashboard, id: string, edited: Partial<LayoutNode>, opts: { size?: TileSize } = {}): LayoutDashboard {
   const node = findIn(d, id);
-  if (!node) throw new TreeOpError('That item no longer exists.');
+  if (!node) throw new TreeOpError('That tile or folder is no longer on this dashboard.');
   const { patch, cleared } = toPatch(edited as Record<string, unknown>);
   const next = withoutFields(updateNode(d, id, patch as Partial<LayoutNode>), id, cleared);
   if (node.kind !== 'tile' || opts.size === undefined) return next;
@@ -565,7 +565,7 @@ export function extractAndDelete(id: string): boolean {
   const itemIds = folder.content.children.map((n) => n.id);
   const parent = containerOfNode(d, id);
   const start = safely(() => startExtract(d.id, id, itemIds)); // measured before the change is drawn
-  const ok = apply('Extract and delete', (dd) => extractFolder(dd, id));
+  const ok = apply('Take everything out, then delete folder', (dd) => extractFolder(dd, id));
   if (!ok) {
     safely(() => abortExtract(start)); // refused: nothing changes, so nothing of the animation stays
     return false;
@@ -579,7 +579,7 @@ export function extractAndDelete(id: string): boolean {
     if (parent) forgetMovedOutFolders(d, itemIds, parent);
   });
   const n = itemIds.length;
-  toast.success(`Moved ${n} item${n === 1 ? '' : 's'} out of '${folder.name || 'Untitled'}' and deleted it.`);
+  toast.success(`Moved ${countedIds(d, itemIds)} out of '${folder.name || 'Untitled'}' and deleted the folder.`);
   safely(() => playExtract(start));
   return true;
 }
@@ -651,10 +651,10 @@ export function zOrderSelection(ids: string[], _dir: 'forward' | 'back'): boolea
   const d = currentDraft();
   if (!d || ids.length === 0) return false;
   if (!containerOfNode(d, ids[0])) {
-    toast.error('That item no longer exists.');
+    toast.error('That tile or folder is no longer on this dashboard.');
     return false;
   }
-  toast.info('Items never overlap, so there is nothing to bring forward or send back.');
+  toast.info('Tiles and folders never overlap, so there is nothing to bring forward or send back.');
   return false;
 }
 
@@ -923,7 +923,7 @@ async function transferWhileBusy(
   };
   /** The result is unknown: say so plainly (no Undo is offered) and show what the server has. */
   const unknown = (why: string) => {
-    toast.error(`${why} HOPS couldn't tell whether the items were ${verb}, so the dashboards are being reloaded to show where they are now.`);
+    toast.error(`${why} HOPS couldn't tell whether the tiles and folders were ${verb}, so the dashboards are being reloaded to show where they are now.`);
     reloadNoting(reloadNote());
   };
   // The two dashboards exactly as stored before the move (what an Undo puts back), copied now.
@@ -956,12 +956,12 @@ async function transferWhileBusy(
     // A late answer is never applied (a newer layout may already be held): it is said, and reloaded.
     sent.then(
       () => {
-        toast.info(`The items were ${verb} after all; the dashboards have been reloaded.`);
+        toast.info(`The tiles and folders were ${verb} after all; the dashboards have been reloaded.`);
         reloadNoting(reloadNote());
       },
       (e) => {
         logError(failure, e);
-        if (e instanceof ConflictError || !outcomeUnknown(e)) toast.info(`The items were not ${verb} after all.`);
+        if (e instanceof ConflictError || !outcomeUnknown(e)) toast.info(`The tiles and folders were not ${verb} after all.`);
       }
     );
     return false;
@@ -1040,7 +1040,7 @@ function transferDone(
     toast.add({ type: 'success', message: success, duration: 10000, action: { label: 'Undo', onClick: () => void undoCrossMove(m) } });
   } else if (opts.undoable && req.mode === 'move') {
     // Asked for, but the copies to put back weren't held: never a silently missing Undo.
-    toast.success(`${success} (Undo isn't available for this move: the layout held here was out of date.)`);
+    toast.success(`${success} (This move can't be undone: this page had an older copy of the dashboard.)`);
   } else if (show) {
     toast.add({ type: 'success', message: success, duration: 10000, action: show });
   } else {

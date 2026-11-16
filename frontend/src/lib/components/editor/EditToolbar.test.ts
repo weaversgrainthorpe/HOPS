@@ -109,7 +109,7 @@ describe('EditToolbar', () => {
     toggleNode('x', true);
     const info = vi.spyOn(toast, 'info');
     await key('ArrowRight', { shiftKey: true });
-    expect(info).not.toHaveBeenCalledWith('Select one item to resize it with Shift+Arrow keys.');
+    expect(info).not.toHaveBeenCalledWith('Select one folder to resize it with Shift+Arrow keys.');
     await key('c', { ctrlKey: true });
     expect(get(nodeClipboard)?.nodes.map((n) => n.id)).toEqual(['f1']);
     info.mockRestore();

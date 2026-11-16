@@ -176,7 +176,7 @@ function offerTakeOver(e: EditLeaseError): void {
 						held = null;
 						remember(null);
 					}
-					toast.success(`You took over '${e.dashboardName || e.dashboardId}': it is no longer being edited in the other browser. Try again.`);
+					toast.success(`You took over ${e.dashboardName ? `'${e.dashboardName}'` : 'this dashboard'}: it is no longer being edited in the other browser. Try again.`);
 				})();
 			}
 		}
@@ -216,7 +216,7 @@ async function renew(): Promise<void> {
 			troubleSaid = true;
 			const name = s.saved.name || s.saved.path;
 			toast.warning(
-				`HOPS couldn't renew '${name}' as being edited here (${reasonOf(e)}), so another browser might start editing it. Your changes here are kept; HOPS keeps trying every minute.`,
+				`HOPS lost touch while you edit '${name}' (${reasonOf(e)}), so another browser could start editing it too. Your changes here are kept; HOPS keeps trying every minute.`,
 				0
 			);
 		}

@@ -145,7 +145,7 @@ test.describe('tab order page', () => {
       await anon.getByRole('button', { name: 'Move Tab 6 to the top' }).click();
       await anon.getByRole('button', { name: 'Save', exact: true }).click();
       await expect(anon.locator('[data-tab-order-problem]')).toHaveText(
-        `Not saved: "${d.name}" is being edited (an edit session or unsaved draft is open). Save or discard that first, then save the tab order.`
+        `Not saved: "${d.name}" has unsaved changes in this browser. Open it, click Save or Discard in the bottom toolbar, then save the tab order.`
       );
       expect(await serverOrder(page, d.id)).toEqual(['Tab 1', 'Tab 2', 'Tab 3', 'Tab 4', 'Tab 5', 'Tab 6']);
     } finally {

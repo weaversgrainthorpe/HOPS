@@ -179,7 +179,7 @@
     if (!many) out.push({ label: 'Duplicate', icon: 'mdi:content-duplicate', run: () => duplicate(id) });
     // Ticks it and starts multi-select: the way to tick an item whose tick box gave way (a folder
     // open many levels deep on a narrow grid) without Ctrl/Cmd-click, e.g. on a touch screen.
-    if (!many && !get(ticking)) out.push({ label: 'Select', icon: 'mdi:check-circle-outline', run: () => selectOnly([id], 'tick') });
+    if (!many && !get(ticking)) out.push({ label: 'Tick', icon: 'mdi:check-circle-outline', run: () => selectOnly([id], 'tick') });
     // Ticks everything directly inside the folder (an empty one says so). Not on a group: it would
     // replace the selection the menu acts on.
     if (!many && node.kind === 'folder') {
@@ -190,7 +190,7 @@
     }
     // A folder with items: they all move to its own container and it is deleted (one undo step, no confirm).
     if (!many && node.kind === 'folder' && (node.content?.children?.length ?? 0) > 0) {
-      out.push({ label: 'Extract and delete', icon: 'mdi:folder-arrow-up-outline', run: () => extractAndDelete(id) });
+      out.push({ label: 'Take everything out, then delete folder', icon: 'mdi:folder-arrow-up-outline', run: () => extractAndDelete(id) });
     }
     if (!many && node.kind === 'folder' && !nested && node.display !== 'collapsed') {
       out.push({ label: 'Minimise', icon: 'mdi:window-minimize', run: () => {
@@ -233,7 +233,7 @@
         ? onTabSelection ? `Tab actions: ${$liveTabSelection.length} tabs` : `Tab actions: ${tab?.name || 'Untitled'}`
         : node
         ? `${node.kind === 'folder' ? 'Folder' : 'Tile'} actions: ${node.name || 'Untitled'}`
-        : 'Item actions'
+        : 'Actions'
   );
 
   let menuEl = $state<HTMLElement | null>(null);

@@ -16,7 +16,7 @@ import { getCsrfToken, flourishesDone } from '../helpers';
 const SHAPES = ['rounded', 'simple-tab', 'folder-flat', 'folder-paper', 'folder-outline', 'folder-cartoon', 'folder-open'] as const;
 type Shape = (typeof SHAPES)[number];
 const LABEL: Record<Shape, string> = {
-  rounded: 'Rounded box', 'simple-tab': 'Simple tab', 'folder-flat': 'Folder (flat)', 'folder-paper': 'Folder with paper',
+  rounded: 'Rounded', 'simple-tab': 'Simple tab', 'folder-flat': 'Folder (flat)', 'folder-paper': 'Folder with paper',
   'folder-outline': 'Folder (outlined)', 'folder-cartoon': 'Folder (cartoon)', 'folder-open': 'Folder (open flap)'
 };
 /** geometry.shapeInset: Rounded 9 / 49 / 9 / 9; a tab shape 9 / 73 / 9 / 9 (tab 24 + edge 1 + bar 40 + pad 8). */

@@ -138,7 +138,7 @@ test('another tab of this browser with unsaved changes: Delete and the Edit dash
   await y.goto('/settings');
   const row = y.locator('.dashboard-item', { hasText: name });
   await row.getByRole('button', { name: `Delete ${name}` }).click();
-  await expect(y.getByText(`Not deleted: "${name}" is being edited (an edit session or unsaved draft is open). Save or discard that first, then delete the dashboard.`)).toBeVisible();
+  await expect(y.getByText(`Not deleted: "${name}" has unsaved changes in this browser. Open it, click Save or Discard in the bottom toolbar, then delete the dashboard.`)).toBeVisible();
   await row.getByRole('button', { name: `Edit dashboard ${name}` }).click();
   const dlg = y.getByRole('dialog', { name: 'Edit dashboard' });
   await dlg.getByLabel('Dashboard name').fill(`${name} Y`);

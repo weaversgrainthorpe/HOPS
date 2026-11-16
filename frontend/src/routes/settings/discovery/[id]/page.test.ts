@@ -182,7 +182,7 @@ describe('editing a discovery row with the tile dialog', () => {
   });
 
   it("a value HOPS refuses at Done shows in the dialog, which stays open; the row keeps its old values", async () => {
-    const refusal = 'The settings for "svc-r1" at https://10.0.0.5:8006/ were refused: Status check › Only these answers: "abc": not a status code or range; use numbers like 404 or 200-299. Change it and click Done.';
+    const refusal = 'The settings for "svc-r1" at https://10.0.0.5:8006/ were refused: Status check › Only these answer codes: "abc" isn\'t a code or range: use numbers like 404 or 200-299. Change it and click Done.';
     m.updateScanResult.mockRejectedValueOnce(new Error(refusal));
     const { container } = render(Page);
     const dlg = await openEdit(container, 0);

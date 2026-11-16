@@ -53,7 +53,7 @@ describe('layoutFormProblem', () => {
     expect(layoutFormProblem(null)).toBe(OLD_LAYOUT_FORM);
   });
   it('tells the user what happened and what to do', () => {
-    expect(OLD_LAYOUT_FORM).toMatch(/different HOPS layout version/);
+    expect(OLD_LAYOUT_FORM).toMatch(/HOPS was updated since this page was loaded/);
     expect(OLD_LAYOUT_FORM).toMatch(/reload/i);
   });
 });

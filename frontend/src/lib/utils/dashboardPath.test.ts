@@ -50,13 +50,13 @@ describe('dashboardPathProblem', () => {
 		expect(dashboardPathProblem('/me', 'self', others)).toBe('');
 	});
 	it('refuses what the server refuses', () => {
-		expect(dashboardPathProblem('/', 'self', others)).toBe('A dashboard path is required');
-		expect(dashboardPathProblem(' /x', 'self', others)).toBe('The path starts or ends with whitespace');
-		expect(dashboardPathProblem('/Settings/x', 'self', others)).toMatch(/^The path "\/settings" is reserved by HOPS/);
-		expect(dashboardPathProblem('/a\\b', 'self', others)).toBe('The path contains a backslash ("\\")');
-		expect(dashboardPathProblem('/a\tb', 'self', others)).toBe('The path contains a control character');
-		expect(dashboardPathProblem('alpha', 'self', others)).toBe('Path alpha is already used by the dashboard Alpha');
-		expect(dashboardPathProblem('//alpha', 'self', others)).toBe('Path //alpha is already used by the dashboard Alpha');
+		expect(dashboardPathProblem('/', 'self', others)).toBe('Give the dashboard an address, e.g. /home');
+		expect(dashboardPathProblem(' /x', 'self', others)).toBe('Remove the spaces at the start or end of the address');
+		expect(dashboardPathProblem('/Settings/x', 'self', others)).toMatch(/^\/settings is one of HOPS's own pages/);
+		expect(dashboardPathProblem('/a\\b', 'self', others)).toBe('The address has a backslash ("\\") in it');
+		expect(dashboardPathProblem('/a\tb', 'self', others)).toBe("The address has a character that can't be used");
+		expect(dashboardPathProblem('alpha', 'self', others)).toBe('alpha is already the address of "Alpha". Choose another');
+		expect(dashboardPathProblem('//alpha', 'self', others)).toBe('//alpha is already the address of "Alpha". Choose another');
 	});
 });
 

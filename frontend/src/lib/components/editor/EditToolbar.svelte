@@ -131,7 +131,7 @@
       const ids = targetsNow();
       if (ids.length === 0) return; // nothing selected: leave Shift+Arrow to the page
       e.preventDefault();
-      if (ids.length > 1) toast.info('Select one item to resize it with Shift+Arrow keys.');
+      if (ids.length > 1) toast.info('Select one folder to resize it with Shift+Arrow keys.');
       else resizeBy(ids[0], grow[0], grow[1]);
       return;
     }

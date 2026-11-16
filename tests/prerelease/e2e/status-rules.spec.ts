@@ -80,9 +80,9 @@ test('page must contain: absent text is down with the reason; fixing it turns th
     await expect(must).toHaveValue('no such words here');
 
     // A bad list blocks Save, with the reason in view.
-    await dlg.getByRole('radio', { name: 'Only these answers' }).check();
+    await dlg.getByRole('radio', { name: 'Only these answer codes' }).check();
     await dlg.getByPlaceholder('e.g. 200-299, 404').fill('200-');
-    await expect(dlg.getByRole('alert')).toContainText('not a status code or range');
+    await expect(dlg.getByRole('alert')).toContainText("isn't a code or range");
     await expect(dlg.getByRole('button', { name: /^Save$/ })).toBeDisabled();
     await dlg.getByRole('radio', { name: /^Normal/ }).check();
     await expect(dlg.getByRole('alert')).toHaveCount(0);

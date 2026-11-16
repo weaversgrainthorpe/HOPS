@@ -4,7 +4,7 @@
  * badge (BackgroundFailedBadge).
  */
 export const NOTE_TEXT = {
-  unknownShape: (shape: string) => `Unknown look “${shape}” — drawn as Rounded`,
+  unknownShape: (_shape: string) => "This folder's look isn't one this HOPS knows, so it shows as Rounded",
   unknownShapeFix: 'Pick a look in its dialog',
   unreadableColour: "Colour can't be read — theme colour shown",
   backgroundFailed: "Background image couldn't be loaded"

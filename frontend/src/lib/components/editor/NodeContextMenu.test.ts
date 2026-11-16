@@ -177,7 +177,7 @@ describe('NodeContextMenu — each action calls the right op', () => {
     toggleNode('f1', false);
     toggleNode('x', true);
     open({ kind: 'node', id: 'f1' });
-    for (const n of ['Edit', 'Duplicate', 'Extract and delete', 'Minimise']) expect(screen.queryByRole('menuitem', { name: n })).toBeNull();
+    for (const n of ['Edit', 'Duplicate', 'Take everything out, then delete folder', 'Minimise']) expect(screen.queryByRole('menuitem', { name: n })).toBeNull();
     expect(item('Delete')).toBeInTheDocument();
   });
 
@@ -340,7 +340,7 @@ describe('NodeContextMenu — each action calls the right op', () => {
     render(EditorDialogs, { tabId: 't1' });
     editorDialog.set({ kind: 'folder', id: 'f1' });
     await tick();
-    await fireEvent.click(screen.getByRole('radio', { name: 'Collapsed' }));
+    await fireEvent.click(screen.getByRole('radio', { name: 'Minimised' }));
     await fireEvent.click(screen.getByRole('radio', { name: 'Folder with paper' }));
     await fireEvent.click(screen.getByRole('button', { name: /^Save/ }));
     expect(ops.setFolderDisplay).toHaveBeenLastCalledWith(expect.anything(), 'f1', 'collapsed');
@@ -365,33 +365,33 @@ describe('NodeContextMenu — Extract and delete', () => {
   it("a folder with items offers it before the selection's actions, on its title bar and inside it", () => {
     const r = open({ kind: 'node', id: 'f1' });
     const names = screen.getAllByRole('menuitem').map((b) => b.textContent!.trim());
-    expect(names.indexOf('Extract and delete')).toBeGreaterThan(-1);
-    expect(names.indexOf('Extract and delete')).toBeLessThan(names.indexOf('Cut'));
+    expect(names.indexOf('Take everything out, then delete folder')).toBeGreaterThan(-1);
+    expect(names.indexOf('Take everything out, then delete folder')).toBeLessThan(names.indexOf('Cut'));
     r.unmount();
     open({ kind: 'container', ref: { tabId: 't1', folderId: 'f1' }, cell: { x: 4, y: 2 } });
-    expect(screen.getByRole('menuitem', { name: 'Extract and delete' })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: 'Take everything out, then delete folder' })).toBeInTheDocument();
   });
 
   it('is absent for a tile, an empty folder and a multi-selection', () => {
     withEmpty();
     let r = open({ kind: 'node', id: 'a' });
-    expect(screen.queryByRole('menuitem', { name: 'Extract and delete' })).toBeNull();
+    expect(screen.queryByRole('menuitem', { name: 'Take everything out, then delete folder' })).toBeNull();
     r.unmount();
     r = open({ kind: 'node', id: 'e' });
-    expect(screen.queryByRole('menuitem', { name: 'Extract and delete' })).toBeNull();
+    expect(screen.queryByRole('menuitem', { name: 'Take everything out, then delete folder' })).toBeNull();
     r.unmount();
     toggleNode('f1', false);
     toggleNode('a', true);
     open({ kind: 'node', id: 'f1' });
-    expect(screen.queryByRole('menuitem', { name: 'Extract and delete' })).toBeNull();
+    expect(screen.queryByRole('menuitem', { name: 'Take everything out, then delete folder' })).toBeNull();
   });
 
   it('click: the items move to the tab, the folder is gone, ONE undo step brings it all back, and a toast says so', async () => {
     open({ kind: 'node', id: 'f1' });
-    await fireEvent.click(item('Extract and delete'));
+    await fireEvent.click(item('Take everything out, then delete folder'));
     expect(nodeIn(draft(), 'f1')).toBeUndefined();
     expect(nodeIn(draft(), 'x')?.placement).toBeDefined();
-    expect(toasts()).toContain("Moved 1 item out of 'F1' and deleted it.");
+    expect(toasts()).toContain("Moved 1 tile out of 'F1' and deleted the folder.");
     undo();
     expect(nodeIn(draft(), 'f1')).toBeDefined();
     expect((nodeIn(draft(), 'f1') as FolderNode).content.children.map((n) => n.id)).toEqual(['x']);
@@ -410,7 +410,7 @@ describe('NodeContextMenu — Extract and delete', () => {
     openInPlace('d1', 'f1', 's');
     expect(get(openInPlaceFor('d1'))).toEqual({ f1: 's' });
     open({ kind: 'node', id: 'f1' });
-    await fireEvent.click(item('Extract and delete'));
+    await fireEvent.click(item('Take everything out, then delete folder'));
     expect(get(openInPlaceFor('d1'))).toEqual({});
     const views = get(folderViewFor('d1'));
     expect('f1' in views).toBe(false);
@@ -427,7 +427,7 @@ describe('NodeContextMenu — Select all', () => {
     showTabRequest.set(null);
     open({ kind: 'tab', id: 't1' });
     const names = screen.getAllByRole('menuitem').map((b) => b.textContent!.trim());
-    expect(names).toEqual(['Edit', 'Select', 'Select everything on Main', 'Select all tabs', 'Move or copy to…', 'Duplicate', 'Delete']);
+    expect(names).toEqual(['Edit', 'Tick', 'Select everything on Main', 'Select all tabs', 'Move or copy to…', 'Duplicate', 'Delete']);
     await fireEvent.click(item('Select everything on Main'));
     // Directly on the tab, in reading order; never what the folders hold.
     expect(ticked()).toEqual(['a', 'b', 'f1', 'c1']);
@@ -477,16 +477,16 @@ describe('NodeContextMenu — Select all', () => {
 
   it('"Select" ticks the item and starts multi-select (no Ctrl/Cmd-click needed, e.g. on touch); not offered once ticking', async () => {
     open({ kind: 'node', id: 'f1' });
-    await fireEvent.click(item(/^Select$/));
+    await fireEvent.click(item(/^Tick$/));
     expect(ticked()).toEqual(['f1']);
     expect(get(ticking)).toBe(true);
     cleanup();
     open({ kind: 'node', id: 'f1' });
-    expect(screen.queryByRole('menuitem', { name: /^Select$/ })).toBeNull();
+    expect(screen.queryByRole('menuitem', { name: /^Tick$/ })).toBeNull();
     cleanup();
     toggleNode('a', true);
     open({ kind: 'node', id: 'a' });
-    expect(screen.queryByRole('menuitem', { name: /^Select$/ })).toBeNull();
+    expect(screen.queryByRole('menuitem', { name: /^Tick$/ })).toBeNull();
   });
 
   it('empty folder: disabled or says nothing to select', async () => {
@@ -563,7 +563,7 @@ describe('NodeContextMenu — the selection\'s one action list (the same as the 
     expect(get(liveTabSelection)).toEqual([]);
     expect(actionIds(screen.getByRole('menu'))).toEqual([...ONE_TAB_ACTION_IDS]);
     expect(item('Delete')).not.toHaveAttribute('aria-disabled');
-    await fireEvent.click(item('Select'));
+    await fireEvent.click(item('Tick'));
     expect(get(liveTabSelection)).toEqual(['t2']);
   });
 

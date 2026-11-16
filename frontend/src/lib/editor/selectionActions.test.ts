@@ -78,7 +78,7 @@ describe('describeDelete', () => {
   });
 
   it('no surviving ids: a TreeOpError, never a "Delete these ?" title', () => {
-    expect(() => describeDelete(draft(), ['gone'])).toThrow(/no longer exist/);
+    expect(() => describeDelete(draft(), ['gone'])).toThrow(/no longer on this dashboard/);
   });
 
   it('one tile: "Delete this tile?" with its name', () => {
@@ -99,7 +99,7 @@ describe('deleteSelection', () => {
     expect(await done).toBe(true);
     for (const id of ['t1', 'F', 'u1', 't5']) expect(nodeIn(draft(), id)).toBeUndefined();
     expect(get(session)!.undo.length).toBe(undoLen + 1);
-    expect(get(session)!.lastLabel).toBe('Delete 3 items');
+    expect(get(session)!.lastLabel).toBe('Delete 2 tiles and 1 folder');
     expect(get(liveSelection)).toEqual([]);
     undo();
     expect(draft()).toEqual(before);
@@ -199,7 +199,7 @@ describe('deleteSelection', () => {
     expect(await deleteSelection(['gone'])).toBe(false);
     unsub();
     expect(get(confirmModalState).isOpen).toBe(false);
-    expect(errors.join(' ')).toMatch(/no longer exist/);
+    expect(errors.join(' ')).toMatch(/no longer on this dashboard/);
   });
 });
 
@@ -396,7 +396,7 @@ describe('makeFolderFromSelection', () => {
     expect(makeFolderFromSelection(['gone'])).toBeNull();
     t.stop();
     const errors = t.list.filter((x) => x.type === 'error').map((x) => x.message);
-    expect(errors).toEqual(['Nothing is selected, so there is nothing to put in a folder.', 'Those items no longer exist.']);
+    expect(errors).toEqual(['Nothing is selected, so there is nothing to put in a folder.', 'Those tiles and folders are no longer on this dashboard.']);
     expect(draft()).toBe(before);
   });
 });
@@ -844,18 +844,18 @@ describe('selectAllIn', () => {
     setLayout([d]);
     startSession();
     expect(selectAllIn({ tabId: 'tab', folderId: 'F' })).toBe(3);
-    const note = 'Selected 3 items in "F"; they aren\'t shown (inside a minimised folder).';
+    const note = 'Selected 2 tiles and 1 folder in "F"; they aren\'t shown (inside a minimised folder).';
     expect(toasts()).toContain(note);
     expect(get(selectionNotice)).toBe(note);
     // A sub-folder of a minimised folder: the same reason.
     expect(selectAllIn({ tabId: 'tab', folderId: 'G' })).toBe(1);
-    expect(toasts()).toContain('Selected 1 item in "G"; it isn\'t shown (inside a minimised folder).');
+    expect(toasts()).toContain('Selected 1 tile in "G"; it isn\'t shown (inside a minimised folder).');
   });
 
   it('a sub-folder not open in place: says so; open in place: nothing to say', () => {
     resetOpenInPlaceForTests();
     selectAllIn({ tabId: 'tab', folderId: 'G' });
-    expect(toasts()).toContain('Selected 1 item in "G"; it isn\'t shown (inside a folder that isn\'t open).');
+    expect(toasts()).toContain('Selected 1 tile in "G"; it isn\'t shown (inside a folder that isn\'t open).');
     toast.clear();
     openInPlace('d1', 'F', 'G');
     selectAllIn({ tabId: 'tab', folderId: 'G' });
@@ -870,11 +870,11 @@ describe('selectAllIn', () => {
     document.body.appendChild(canvas);
     try {
       selectAllIn({ tabId: 'tab', folderId: 'F' });
-      expect(toasts()).toContain('Selected 3 items in "F"; 2 of them aren\'t shown (on other pages).');
+      expect(toasts()).toContain('Selected 2 tiles and 1 folder in "F"; 2 of them aren\'t shown (on other pages).');
       toast.clear();
       canvas.innerHTML = '<div data-node-id="u1"></div><div data-node-id="u2"></div>';
       selectAllIn({ tabId: 'tab', folderId: 'F' });
-      expect(toasts()).toContain('Selected 3 items in "F"; 1 of them isn\'t shown (on another page).');
+      expect(toasts()).toContain('Selected 2 tiles and 1 folder in "F"; 1 of them isn\'t shown (on another page).');
       toast.clear();
       canvas.innerHTML += '<div data-node-id="G"></div>';
       selectAllIn({ tabId: 'tab', folderId: 'F' });
@@ -891,7 +891,7 @@ describe('selectAllIn', () => {
     await tick();
     await tick();
     expect(screen.getByRole('status').textContent).toBe(
-      '1 selected. Selected 1 item in "G"; it isn\'t shown (inside a folder that isn\'t open).'
+      '1 selected. Selected 1 tile in "G"; it isn\'t shown (inside a folder that isn\'t open).'
     );
     expect(get(selectionNotice)).toBeNull();
   });

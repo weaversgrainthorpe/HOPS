@@ -5,7 +5,7 @@ import { deleteNodes, locate, moveBetween, pasteSnapshot, type Where } from '$li
 import { apply, session, dirty, undoToast } from './editSession';
 import { layoutDoc, findLayoutDashboard } from './config';
 import { clearSelection, liveSelection, selectOnly } from './nodeSelection';
-import { counted, selectionTargets, theseItems } from '$lib/editor/selection';
+import { counted, countedIds, selectionTargets, theseItems } from '$lib/editor/selection';
 import { toast } from './toast';
 import { showNewCopies, showSafely } from '$lib/editor/showCopies';
 import {
@@ -165,7 +165,7 @@ export async function pasteInto(to: ContainerRef, cell?: Cell, after?: string): 
     if (clip.mode === 'cut') {
       // A cut ends with its edit session (the subscription above), so this can't be reached; never a silent no-op.
       state.set(null);
-      toast.error('That cut ended when you left edit mode, so nothing was moved. To move items to another dashboard, use Move or copy to….');
+      toast.error('That cut ended when you left edit mode, so nothing was moved. To move tiles and folders to another dashboard, use Move or copy to….');
       return false;
     }
     return pasteAcross(clip, ids, to);
@@ -175,7 +175,7 @@ export async function pasteInto(to: ContainerRef, cell?: Cell, after?: string): 
     // Clones of the snapshot, with fresh ids: works even if the originals were edited or deleted since.
     let newIds: string[] = [];
     const before = s.draft;
-    const ok = apply(ids.length === 1 ? 'Paste' : `Paste ${ids.length} items`, (d) => {
+    const ok = apply(ids.length === 1 ? 'Paste' : `Paste ${ids.length} tiles and folders`, (d) => {
       const where: Where = to.folderId !== undefined ? folderIndex(d, to, after, ids) : tabPlaces(d, to, clip.nodes, cell, after);
       const r = pasteSnapshot(d, clip.nodes, to, where, documentIds());
       newIds = r.newIds;
@@ -195,11 +195,11 @@ export async function pasteInto(to: ContainerRef, cell?: Cell, after?: string): 
   }
 
   if (ids.some((id) => !locate(s.draft, id))) {
-    toast.error('The cut items are no longer on this dashboard, so there is nothing to move.');
+    toast.error('The tiles and folders you cut are no longer on this dashboard, so there is nothing to move.');
     return false;
   }
   const before = s.draft;
-  const ok = apply(ids.length === 1 ? 'Move' : `Move ${ids.length} items`, (d) => {
+  const ok = apply(ids.length === 1 ? 'Move' : `Move ${countedIds(s.draft, ids)}`, (d) => {
     const nodes = nodesOf(d, ids);
     // The moved items vacate their own cells (and places in the order) before the new ones are chosen.
     const vacated = deleteNodes(d, ids);
@@ -238,7 +238,7 @@ async function pasteAcross(clip: NodeClipboard, ids: string[], to: ContainerRef)
   }
   const source = findLayoutDashboard(clip.sourceDashboardId, get(layoutDoc));
   if (!source || typeof source.revision !== 'number') {
-    toast.error("The dashboard these items came from is no longer available, so they can't be pasted.");
+    toast.error("The dashboard these tiles and folders came from is no longer on HOPS, so they can't be pasted.");
     return false;
   }
   const ok = await transferAndRebase(

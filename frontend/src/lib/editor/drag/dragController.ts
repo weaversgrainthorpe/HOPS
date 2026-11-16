@@ -60,7 +60,7 @@ import { apply, session, undoToast } from '$lib/stores/editSession';
 import { landingProblem } from '../bounds';
 import { toast } from '$lib/stores/toast';
 import { clearSelection, resetViewedTabForTests, selectOnly, selectionInDraft, toggleNode, viewedTabChanged } from '$lib/stores/nodeSelection';
-import { selectionTargets } from '../selection';
+import { countedIds, selectionTargets } from '../selection';
 import { hitTest as domHitTest, type HitResult } from './hitTest';
 import { dwellArgs, flowIndex, flowMarker, pageDwellKey } from './targets';
 import { railState, type RailMetrics } from '$lib/components/tabbar/tabRail';
@@ -243,8 +243,11 @@ const overlaps = (a: Placement, b: Placement): boolean =>
 const sameRef = (a: ContainerRef | undefined, b: ContainerRef | undefined): boolean =>
   !!a && !!b && a.tabId === b.tabId && (a.folderId ?? null) === (b.folderId ?? null);
 
+/** A failure's words for a toast: HOPS's own sentence, never a bare TypeError (that goes to the console). */
 function message(e: unknown, fallback: string): string {
-  return e instanceof Error && e.message ? e.message : fallback;
+  if (e instanceof Error && e.message && !(e instanceof TypeError || e instanceof RangeError || e instanceof ReferenceError)) return e.message;
+  if (e) console.error('Drag:', e);
+  return fallback;
 }
 
 /** One-entry memo of the validated result (inputs are immutable, so this is transparent). */
@@ -322,10 +325,10 @@ function checkIds(draft: LayoutDashboard, ids: string[], intoFolder?: string): D
   const idSet = new Set(ids);
   for (const id of ids) {
     const loc = locate(draft, id);
-    if (!loc) return invalid('That item no longer exists.');
-    if (!isRenderable(findIn(draft, id))) return invalid("That item can't be drawn, so it can't be dragged.");
+    if (!loc) return invalid('That tile or folder is no longer on this dashboard.');
+    if (!isRenderable(findIn(draft, id))) return invalid("That tile or folder can't be drawn, so it can't be dragged.");
     if (loc.folderChain.some((f) => idSet.has(f))) {
-      return invalid("An item can't be dragged together with the folder that contains it.");
+      return invalid("A tile or folder can't be dragged together with the folder that holds it.");
     }
     if (intoFolder !== undefined && (intoFolder === id || isDescendant(draft, id, intoFolder))) return invalid(SELF);
   }
@@ -516,7 +519,7 @@ export function resolveDrop(state: DragState, hit: HitResult, draft: LayoutDashb
   const maxR = Math.max(...placed.map((w) => w.x + w.w));
   const minY = Math.min(...placed.map((w) => w.y));
   const sx = minX < 0 ? -minX : maxR > cols ? cols - maxR : 0;
-  if (minX + sx < 0) return invalid(`Those items don't fit across ${cols} columns here.`);
+  if (minX + sx < 0) return invalid(`Those tiles and folders don't fit across ${cols} columns here.`);
   const sy = minY < 0 ? -minY : 0;
   for (const w of placed) {
     w.x += sx;
@@ -728,9 +731,9 @@ export function resolveResize(state: DragState, draft: LayoutDashboard): DropTar
 function describe(d: LayoutDashboard, ids: string[]): string {
   if (ids.length === 1) {
     const n = findIn(d, ids[0]);
-    return n ? `"${n.name || 'Untitled'}"` : 'the item';
+    return n ? `"${n.name || 'Untitled'}"` : 'the tile or folder';
   }
-  return `${ids.length} items`;
+  return countedIds(d, ids);
 }
 
 function destName(d: LayoutDashboard, to: ContainerRef): string {
@@ -1010,12 +1013,12 @@ function rememberBoxPage(dashboardId: string, folderId: string, page: number, be
   try {
     setFolderPage(dashboardId, folderId, page);
   } catch (e) {
-    toast.error(`Couldn't show the page holding the drop: ${message(e, 'unknown error')}`);
+    toast.error(`Couldn't show the page holding the drop: ${message(e, 'reload the page and try again')}`);
   }
 }
 
 /** Shown once per edit session, on its first stacked (phone) reorder. */
-export const PHONE_REORDER_NOTICE = 'Reordering on a narrow screen also moves these items in the wide layout';
+export const PHONE_REORDER_NOTICE = 'Reordering on a narrow screen also changes the order on wide screens';
 let phoneNoticeShown = false;
 let phoneNoticeSession: string | null = null;
 
@@ -1061,7 +1064,7 @@ function setState(s: DragState | null) {
 
 function label(d: LayoutDashboard, ids: string[]): string {
   if (ids.length === 1) return findIn(d, ids[0])?.name || 'Untitled';
-  return `${ids.length} items`;
+  return countedIds(d, ids);
 }
 
 /**
@@ -1175,7 +1178,7 @@ function startInnerResize(p: Press, x: number, y: number, inner: InnerResize) {
   const ref = d ? containerOfNode(d, spec.id) : undefined;
   let why: string | null = null;
   if (!d) why = 'Not editing: click Edit first.';
-  else if (!n || !ref) why = 'That item no longer exists.';
+  else if (!n || !ref) why = 'That tile or folder is no longer on this dashboard.';
   else if (n.kind !== 'folder' || ref.folderId === undefined) why = 'Only a folder inside a folder has these handles.';
   else if (get(canvasStacked)) why = `${NARROW_HINT}.`;
   else if (!p.rect || !(inner.cellPx > 0)) why = "That area can't be measured right now, so it can't be resized; try again.";
@@ -1565,7 +1568,7 @@ function openForDrag(d: LayoutDashboard, id: string): void {
   try {
     setDragOpens(d.id, stack);
   } catch (e) {
-    toast.error(`Couldn't open the folder during the drag: ${message(e, 'unknown error')}`);
+    toast.error(`Couldn't open the folder during the drag: ${message(e, 'reload the page and try again')}`);
     return;
   }
   // Decoration only: it fades in where it opened (never a transform, so the drop target is never moved).
@@ -1605,7 +1608,7 @@ function keepWhereDropped(s: DragState, lay: DragOpenLayer | null): { box?: stri
         else setInPlacePage(dashboardId, fid, p);
       });
     } catch (e) {
-      toast.error(`Couldn't keep the folder open after the drop: ${message(e, 'unknown error')}`);
+      toast.error(`Couldn't keep the folder open after the drop: ${message(e, 'reload the page and try again')}`);
     }
   };
   return { ...(box !== undefined ? { box } : {}), ...(box !== undefined && lay.pages[box] !== undefined ? { page: lay.pages[box] } : {}), remember };
@@ -1679,7 +1682,7 @@ function flipPage(d: LayoutDashboard, arg: string): void {
     } else if (Object.values(get(openInPlaceFor(d.id))).includes(a[0])) setInPlacePage(d.id, a[0], a[1]);
     else setFolderPage(d.id, a[0], a[1]);
   } catch (e) {
-    toast.error(`Couldn't turn the folder's page during the drag: ${message(e, 'unknown error')}`);
+    toast.error(`Couldn't turn the folder's page during the drag: ${message(e, 'reload the page and try again')}`);
   }
 }
 
@@ -2138,7 +2141,7 @@ function switchDragTab(tabId: string): void {
     ok = tabSwitcher(tabId);
   } catch (e) {
     ok = false;
-    toast.error(`Couldn't switch tab during the drag: ${message(e, 'unknown error')}`);
+    toast.error(`Couldn't switch tab during the drag: ${message(e, 'reload the page and try again')}`);
   }
   // A switch that did not happen must not leave a later, unrelated tab change pre-approved.
   if (ok === false && activeTab !== tabId) allowedTab = null;
@@ -2178,7 +2181,7 @@ session.subscribe((s) => {
       try {
         setFolderPage(w.dashboardId, w.folderId, want);
       } catch (e) {
-        toast.error(`Couldn't ${want === w.was ? 'forget' : 'show'} the folder's page: ${message(e, 'unknown error')}`);
+        toast.error(`Couldn't ${want === w.was ? 'forget' : 'show'} the folder's page: ${message(e, 'reload the page and try again')}`);
       }
     }
   }

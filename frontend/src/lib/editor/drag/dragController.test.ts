@@ -282,7 +282,7 @@ describe('drag engine — dropping', () => {
     drop(850, 550);
     expect(nodeIn(draft(), 'a')!.placement).toEqual(p(16, 10));
     expect(nodeIn(draft(), 'b')!.placement).toEqual(p(18, 10));
-    expect(get(toast).at(-1)?.message).toBe('Moved 2 items to Main');
+    expect(get(toast).at(-1)?.message).toBe('Moved 2 tiles to Main');
   });
 
   it('grid push preview equals the committed placements', () => {
@@ -1385,7 +1385,7 @@ describe('a group drag (multi-select, Task 6)', () => {
     expect(nodeIn(draft(), 'b')!.placement).toEqual({ x: 32, y: 20, w: 4, h: 4 });
     expect(nodeIn(draft(), 'a')!.placement).toEqual({ x: 28, y: 20, w: 4, h: 4 });
     expect(undos()).toBe(1);
-    expect(get(toast).at(-1)?.message).toBe('Moved 2 items to Main');
+    expect(get(toast).at(-1)?.message).toBe('Moved 2 tiles to Main');
     undoEdit();
     expect(nodeIn(draft(), 'a')!.placement).toEqual(p(0, 0));
     expect(nodeIn(draft(), 'b')!.placement).toEqual(p(2, 0));
@@ -1435,7 +1435,7 @@ describe('a group drag (multi-select, Task 6)', () => {
     const t2 = draft().tabs[1].root.children;
     expect(ids(t2)).toEqual(['fa', 'a', 'g']);
     expect(draft().tabs[0].root.children.some((n) => n.id === 'a' || n.id === 'g')).toBe(false);
-    expect(get(toast).at(-1)?.message).toBe('Moved 2 items to Two');
+    expect(get(toast).at(-1)?.message).toBe('Moved 2 tiles to Two');
     expect(undos()).toBe(1);
   });
 
@@ -1458,7 +1458,7 @@ describe('a group drag (multi-select, Task 6)', () => {
     expect(fresh).toHaveLength(2);
     if (kind !== 'place') expect(names(fresh)).toEqual(['A', 'G']); // inserted in reading order
     expect(undos()).toBe(1);
-    expect(get(toast).at(-1)?.message).toMatch(/^Copied 2 items to /);
+    expect(get(toast).at(-1)?.message).toMatch(/^Copied 2 tiles to /);
     expect([...get(selectedNodes)].sort()).toEqual(ids(fresh).sort()); // the copies are the selection
   });
 

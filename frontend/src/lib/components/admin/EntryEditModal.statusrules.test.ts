@@ -32,7 +32,7 @@ describe('EntryEditModal status rules', () => {
   it('writes the three rules, trimmed', async () => {
     const onSave = await open();
     await fireEvent.input(field('Timeout for this tile'), { target: { value: ' 20 ' } });
-    await fireEvent.click(screen.getByRole('radio', { name: 'Only these answers' }));
+    await fireEvent.click(screen.getByRole('radio', { name: 'Only these answer codes' }));
     await fireEvent.input(screen.getByPlaceholderText('e.g. 200-299, 404'), { target: { value: ' 200-299, 404 ' } });
     await fireEvent.input(field('Page must contain'), { target: { value: ' Welcome ' } });
     await save();

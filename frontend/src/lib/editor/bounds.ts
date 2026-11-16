@@ -46,14 +46,14 @@ export function boundsProblem(before: LayoutDashboard | null, after: LayoutDashb
   const b = before ? measureBounds(before) : { tabs: 0, nodes: 0, depth: 0 };
   if (a.depth > MAX_NESTING_DEPTH && a.depth > b.depth) return tooDeepMessage(a.depth);
   if (a.nodes > MAX_DASHBOARD_NODES && a.nodes > b.nodes) {
-    return `That would make ${a.nodes.toLocaleString()} items on this dashboard; a dashboard holds at most ${MAX_DASHBOARD_NODES.toLocaleString()}.`;
+    return `That would make ${a.nodes.toLocaleString()} tiles and folders on this dashboard; a dashboard holds at most ${MAX_DASHBOARD_NODES.toLocaleString()}.`;
   }
   if (a.tabs > MAX_TABS && a.tabs > b.tabs) return `That would make ${a.tabs} tabs; a dashboard holds at most ${MAX_TABS}.`;
   return null;
 }
 
 export function tooDeepMessage(depth: number): string {
-  return `Too deep: that would put items ${depth} levels down, and a dashboard allows ${MAX_NESTING_DEPTH}.`;
+  return `Too deep: that would put tiles ${depth} levels down, and a dashboard allows ${MAX_NESTING_DEPTH}.`;
 }
 
 /** How many levels an item takes up: 1 for a tile or an empty folder, more for a folder's contents. */

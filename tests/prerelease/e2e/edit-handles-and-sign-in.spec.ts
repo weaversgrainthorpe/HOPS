@@ -818,7 +818,7 @@ test.describe('one dashboard dialog', () => {
     await dlg.getByRole('tab', { name: 'Header' }).click();
     await dlg.getByLabel(/Custom title/).fill('With settings');
     await dlg.getByRole('tab', { name: 'Settings' }).click();
-    await dlg.getByLabel('Override for this dashboard: Edit mode idle timeout').check();
+    await dlg.getByLabel('Different for this dashboard: Leave edit mode when idle').check();
     await dlg.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(dlg).toHaveCount(0);
     await expect(page.getByRole('status').filter({ hasText: 'Unsaved changes' })).toBeVisible();

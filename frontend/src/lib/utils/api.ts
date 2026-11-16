@@ -446,7 +446,7 @@ export async function getConfig(opts: { timeoutMs?: number } = {}): Promise<Conf
   const out = readConfigDocument(resp, 'GET /api/config');
   // The whole document: an index entry here would be a dashboard with no content.
   if (out.dashboards.some((d) => d?.partial === true)) {
-    throw new Error('The server sent an incomplete configuration (a dashboard without its content). Reload the page; if it persists, check the server.');
+    throw new Error("HOPS sent dashboards this page can't read. Reload the page; if it keeps happening, HOPS may be mid-update — wait a minute and reload.");
   }
   return isKept(resp) ? noteKept(out) : out;
 }
@@ -476,7 +476,7 @@ export async function getConfigFor(dashboard: string): Promise<IndexPlusOne> {
   // full is a valid answer without it: the whole config the service worker serves offline.
   const revision = typeof resp.configRevision === 'string' ? resp.configRevision : '';
   if (bad || (!revision && config.dashboards.some((d) => d.partial === true))) {
-    throw new Error('The server sent a dashboard list this version of HOPS cannot read. Reload the page; if it persists, check the server.');
+    throw new Error("HOPS sent dashboards this page can't read. Reload the page; if it keeps happening, HOPS may be mid-update — wait a minute and reload.");
   }
   if (isKept(resp)) noteKept(config);
   return {
@@ -498,7 +498,7 @@ export async function getDashboard(
   const d = resp?.dashboard;
   if (!d || typeof d !== 'object' || d.id !== id || !Array.isArray(d.tabs) || d.partial === true ||
       typeof resp.revision !== 'number' || typeof resp.configRevision !== 'string' || !resp.configRevision) {
-    throw new Error('The server sent a dashboard this version of HOPS cannot read. Reload the page; if it persists, check the server.');
+    throw new Error("HOPS sent dashboards this page can't read. Reload the page; if it keeps happening, HOPS may be mid-update — wait a minute and reload.");
   }
   const answer = {
     dashboard: d as LayoutDashboard,
@@ -513,7 +513,7 @@ export async function getDashboard(
 /** The schema-3 document both config reads share (dashboards, layout version, notices). */
 function readConfigDocument(resp: any, what: string): Config {
   if (!resp || typeof resp !== 'object' || resp.schemaVersion !== 3 || !Array.isArray(resp.dashboards)) {
-    throw new Error('The server sent a configuration this version of HOPS cannot read (expected schema 3 dashboards). Reload the page; if it persists, check the server.');
+    throw new Error("HOPS sent dashboards this page can't read. Reload the page; if it keeps happening, HOPS may be mid-update — wait a minute and reload.");
   }
   const out: Config = { schemaVersion: 3, dashboards: resp.dashboards };
   // The layout version is passed through as sent: the editor refuses to save into a
@@ -710,7 +710,7 @@ export async function duplicateDashboard(
 ): Promise<{ id: string; name: string; path: string; revision: number; warning?: string } & FreshLayout> {
   const resp = await fetchAPI(`/dashboards/${encodeURIComponent(id)}/duplicate`, { method: 'POST' });
   if (!resp || typeof resp.id !== 'string' || !resp.id || typeof resp.name !== 'string' || typeof resp.path !== 'string') {
-    throw new Error('The server did not confirm the copy.');
+    throw new Error("HOPS didn't confirm the copy. Reload the page to check it's there.");
   }
   return { id: resp.id, name: resp.name, path: resp.path, revision: resp.revision, ...warningOf(resp), ...freshOf(resp) };
 }
@@ -722,7 +722,7 @@ export async function createDashboard(
 ): Promise<{ id: string; revision: number; warning?: string } & FreshLayout> {
   const resp = await fetchAPI('/dashboards', { method: 'POST', body: JSON.stringify({ name, path }) });
   if (!resp || typeof resp.id !== 'string' || !resp.id || typeof resp.revision !== 'number') {
-    throw new Error('The server did not confirm the new dashboard.');
+    throw new Error("HOPS didn't confirm the save. Reload the page to check your change is there.");
   }
   return { id: resp.id, revision: resp.revision, ...warningOf(resp), ...freshOf(resp) };
 }
@@ -773,7 +773,7 @@ export async function saveDashboardV3(
     }),
   });
   if (!resp || typeof resp.revision !== 'number') {
-    throw new Error('The server did not confirm the new dashboard revision.');
+    throw new Error("HOPS didn't confirm the save. Reload the page to check your change is there.");
   }
   return { revision: resp.revision, ...warningOf(resp), ...freshOf(resp) };
 }
@@ -786,7 +786,7 @@ export async function saveDashboardV3(
 export async function getUnknownFields(id: string): Promise<string[]> {
   const resp = await fetchAPI(`/dashboards/${encodeURIComponent(id)}/unknown-fields`);
   if (!resp || !Array.isArray(resp.fields)) {
-    throw new Error('The server returned an unexpected answer.');
+    throw new Error("HOPS sent an answer this page can't read. Reload the page; if it keeps happening, HOPS may be mid-update — wait a minute and reload.");
   }
   return resp.fields.map((f: { where?: unknown }) => String(f?.where ?? ''));
 }
@@ -803,7 +803,7 @@ export async function removeUnknownFields(id: string, revision: number, leaseTok
     body: JSON.stringify({ revision }),
   });
   if (!resp || typeof resp.revision !== 'number') {
-    throw new Error('The server did not confirm the removal.');
+    throw new Error("HOPS didn't confirm the delete. Reload the page to check.");
   }
   return { removed: typeof resp.removed === 'number' ? resp.removed : 0, revision: resp.revision };
 }
@@ -857,7 +857,7 @@ export async function transferNodes(
     body: JSON.stringify({ ...body, layoutVersion: LAYOUT_VERSION }),
   });
   if (!resp || typeof resp.sourceRevision !== 'number' || typeof resp.targetRevision !== 'number') {
-    throw new Error('The server did not confirm the new dashboard revisions.');
+    throw new Error("HOPS didn't confirm the save. Reload the page to check your change is there.");
   }
   // A copy's new ids (items or tabs, in the order sent): what the editor offers to show.
   const newIds = Array.isArray(resp.newIds) && resp.newIds.every((x: unknown) => typeof x === 'string') ? (resp.newIds as string[]) : undefined;
@@ -893,7 +893,7 @@ export async function undoTransfer(req: {
     body: JSON.stringify({ source: req.source, target: req.target, ...(req.kind ? { kind: req.kind } : {}), layoutVersion: LAYOUT_VERSION }),
   });
   if (!resp || typeof resp.sourceRevision !== 'number' || typeof resp.targetRevision !== 'number') {
-    throw new Error('The server did not confirm the new dashboard revisions.');
+    throw new Error("HOPS didn't confirm the save. Reload the page to check your change is there.");
   }
   return { sourceRevision: resp.sourceRevision, targetRevision: resp.targetRevision, ...warningOf(resp), ...freshOf(resp) };
 }
@@ -917,7 +917,7 @@ export async function takeEditLease(
     body: JSON.stringify(takeOver ? { token, active, takeOver: true } : { token, active }),
   });
   if (!resp || typeof resp.token !== 'string' || !resp.token) {
-    throw new Error('The server did not confirm the edit lease.');
+    throw new Error("HOPS didn't confirm that you're editing this dashboard. Click Edit again.");
   }
   return {
     token: resp.token, since: String(resp.since ?? ''), holderLabel: String(resp.holderLabel ?? ''), retaken: resp.retaken === true,
@@ -940,7 +940,7 @@ export async function releaseEditLease(id: string, token: string): Promise<boole
     keepalive: true,
     body: JSON.stringify({ token }),
   });
-  if (!response.ok) throw withHttpStatus(new Error(`The edit lease was not released (${response.status})`), response.status);
+  if (!response.ok) throw withHttpStatus(new Error("HOPS couldn't note that you stopped editing; another browser may have to wait a few minutes before it can edit."), response.status);
   const body = await response.json().catch(() => null);
   return body?.released === true;
 }
@@ -1003,7 +1003,7 @@ export async function saveDashboardSettings(
     body: JSON.stringify({ overrides, revision }),
   });
   if (!resp || typeof resp.revision !== 'number') {
-    throw new Error('The server did not confirm the new settings revision.');
+    throw new Error("HOPS didn't confirm the save. Reload the page to check your change is there.");
   }
   return { revision: resp.revision, ...freshOf(resp) };
 }
@@ -1440,7 +1440,7 @@ export interface BackupList {
 export async function listBackups(): Promise<BackupList> {
   const resp = await fetchAPI('/backups');
   if (!resp || !Array.isArray(resp.backups)) {
-    throw new Error('The server sent a backup list this version of HOPS cannot read.');
+    throw new Error("HOPS sent a backup list this page can't read. Reload the page.");
   }
   return {
     backups: resp.backups,
@@ -1466,7 +1466,7 @@ export interface UnknownImage {
 export async function previewUnknownCleanup(): Promise<{ items: UnknownImage[]; warnings: string[] }> {
   const resp = await fetchAPI('/backups/attic-unknown');
   if (!resp || !Array.isArray(resp.items) || !Array.isArray(resp.warnings)) {
-    throw new Error('The server sent a preview this version of HOPS cannot read.');
+    throw new Error("HOPS sent a preview this page can't read. Reload the page.");
   }
   return { items: resp.items, warnings: resp.warnings };
 }
@@ -1474,7 +1474,7 @@ export async function previewUnknownCleanup(): Promise<{ items: UnknownImage[]; 
 /** Delete the confirmed unknown images; a partial failure is thrown with the server's reason. */
 export async function confirmUnknownCleanup(ids: string[]): Promise<string[]> {
   const resp = await fetchAPI('/backups/attic-unknown', { method: 'POST', body: JSON.stringify({ ids }) });
-  if (!resp || !Array.isArray(resp.deleted)) throw new Error('The server did not confirm the clean up.');
+  if (!resp || !Array.isArray(resp.deleted)) throw new Error("HOPS didn't confirm what was deleted. Reload the page to check.");
   if (typeof resp.error === 'string' && resp.error) throw new Error(`${resp.error} (${resp.deleted.length} deleted)`);
   return resp.deleted;
 }
@@ -1483,7 +1483,7 @@ export async function confirmUnknownCleanup(ids: string[]): Promise<string[]> {
 export async function checkBackupImages(name: string): Promise<{ included: string[]; missing: string[]; ambiguous: string[] }> {
   const resp = await fetchAPI(`/backups/${encodeURIComponent(name)}?images=1`);
   if (!resp || !Array.isArray(resp.included) || !Array.isArray(resp.missing)) {
-    throw new Error('The server sent an image check this version of HOPS cannot read.');
+    throw new Error("HOPS sent an image check this page can't read. Reload the page.");
   }
   return { included: resp.included, missing: resp.missing, ambiguous: Array.isArray(resp.ambiguous) ? resp.ambiguous : [] };
 }
@@ -1501,7 +1501,7 @@ export function backupDownloadUrl(name: string): string {
 /** What "Clean up now" would delete, and why (nothing is deleted). */
 export async function previewBackupCleanup(): Promise<CleanupDeletion[]> {
   const resp = await fetchAPI('/backups/cleanup');
-  if (!resp || !Array.isArray(resp.deletions)) throw new Error('The server sent a cleanup preview this version of HOPS cannot read.');
+  if (!resp || !Array.isArray(resp.deletions)) throw new Error("HOPS sent a cleanup preview this page can't read. Reload the page.");
   return resp.deletions;
 }
 
@@ -1511,7 +1511,7 @@ export async function previewBackupCleanup(): Promise<CleanupDeletion[]> {
  */
 export async function confirmBackupCleanup(names: string[]): Promise<string[]> {
   const resp = await fetchAPI('/backups/cleanup', { method: 'POST', body: JSON.stringify({ names }) });
-  if (!resp || !Array.isArray(resp.deleted)) throw new Error('The server did not confirm the cleanup.');
+  if (!resp || !Array.isArray(resp.deleted)) throw new Error("HOPS didn't confirm what was deleted. Reload the page to check.");
   if (typeof resp.error === 'string' && resp.error) {
     throw new Error(`${resp.error} (${resp.deleted.length} deleted)`);
   }
@@ -1543,7 +1543,7 @@ export async function uploadBackup(file: File): Promise<{ name: string; message:
     throw new Error(await uploadErrorMessage(response, 'Upload failed'));
   }
   const resp = await response.json();
-  if (!resp || typeof resp.name !== 'string') throw new Error('The server did not confirm the upload.');
+  if (!resp || typeof resp.name !== 'string') throw new Error("HOPS didn't confirm the upload. Reload the page to check it's there.");
   return {
     name: resp.name,
     message: typeof resp.message === 'string' ? resp.message : 'Backup uploaded',
@@ -1828,7 +1828,7 @@ export async function promoteScan(
     body: JSON.stringify({ target, resultIds }),
   });
   if (!resp || typeof resp.promoted !== 'number') {
-    throw new Error('The server did not confirm that the tiles were added.');
+    throw new Error("HOPS didn't confirm that the tiles were added. Reload the page to check.");
   }
   return {
     promoted: resp.promoted,

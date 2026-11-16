@@ -44,7 +44,7 @@ describe('FolderEditModal', () => {
     const name = screen.getByLabelText(/^Name/) as HTMLInputElement;
     expect(name.value).toBe('F1');
     await fireEvent.input(name, { target: { value: 'Media' } });
-    await fireEvent.click(screen.getByRole('radio', { name: 'Collapsed' }));
+    await fireEvent.click(screen.getByRole('radio', { name: 'Minimised' }));
     expect(screen.queryByLabelText('Layout')).toBeNull(); // folders always flow; no layout
     await fireEvent.click(screen.getByLabelText('Show title bar'));
     await fireEvent.click(screen.getByRole('radio', { name: 'Folder with paper' }));
@@ -73,7 +73,7 @@ describe('EditorDialogs (the dialogs edit the draft only)', () => {
   it('a FolderEditModal save updates the draft only — no api call', async () => {
     await show({ kind: 'folder', id: 'f1' });
     await fireEvent.input(screen.getByLabelText(/^Name/), { target: { value: 'Renamed' } });
-    await fireEvent.click(screen.getByRole('radio', { name: 'Collapsed' }));
+    await fireEvent.click(screen.getByRole('radio', { name: 'Minimised' }));
     await fireEvent.click(screen.getByRole('button', { name: /^Save/ }));
     const f = nodeIn(draft(), 'f1') as FolderNode;
     expect(f.name).toBe('Renamed');
@@ -92,7 +92,7 @@ describe('EditorDialogs (the dialogs edit the draft only)', () => {
     editorDialog.set({ kind: 'folder', id: 'f1' });
     await tick();
     expect(screen.getByRole('radio', { name: 'A folder icon' })).toBeChecked();
-    await fireEvent.click(screen.getByRole('radio', { name: "Its items' icons, 2 × 2" }));
+    await fireEvent.click(screen.getByRole('radio', { name: "Icons of what's inside, 2 × 2" }));
     await fireEvent.click(screen.getByRole('button', { name: /^Save/ }));
     expect(nodeIn(draft(), 'f1') as FolderNode).not.toHaveProperty('minimisedIcon');
   });
@@ -112,7 +112,7 @@ describe('EditorDialogs (the dialogs edit the draft only)', () => {
   it('folder dialog "Contents size" and "Size when closed": staged until Save, then ONE undo step', async () => {
     await show({ kind: 'folder', id: 'f1' });
     const contents = screen.getByRole('slider', { name: 'Contents size' }) as HTMLInputElement;
-    const minimised = screen.getByRole('slider', { name: 'Size when closed' }) as HTMLInputElement;
+    const minimised = screen.getByRole('slider', { name: 'Size when minimised' }) as HTMLInputElement;
     expect(contents.getAttribute('aria-valuetext')).toBe('Medium');
     expect(minimised.getAttribute('aria-valuetext')).toBe('Medium');
     const before = draft();
@@ -317,9 +317,9 @@ describe('EditorDialogs (the dialogs edit the draft only)', () => {
   it('folder dialog sets size and contents size independently (Small+ and Medium+)', async () => {
     await show({ kind: 'folder', id: 'f1' });
     await fireEvent.input(screen.getByRole('slider', { name: 'Contents size' }), { target: { value: '1' } });
-    await fireEvent.input(screen.getByRole('slider', { name: 'Size when closed' }), { target: { value: '3' } });
+    await fireEvent.input(screen.getByRole('slider', { name: 'Size when minimised' }), { target: { value: '3' } });
     expect(screen.getByRole('slider', { name: 'Contents size' }).getAttribute('aria-valuetext')).toBe('Small+');
-    expect(screen.getByRole('slider', { name: 'Size when closed' }).getAttribute('aria-valuetext')).toBe('Medium+');
+    expect(screen.getByRole('slider', { name: 'Size when minimised' }).getAttribute('aria-valuetext')).toBe('Medium+');
     await fireEvent.click(screen.getByRole('button', { name: /^Save/ }));
     expect(nodeIn(draft(), 'f1')).toMatchObject({ contentSize: 'smallplus', size: 'mediumplus' });
   });

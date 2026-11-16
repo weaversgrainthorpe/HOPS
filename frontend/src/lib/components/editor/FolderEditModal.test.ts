@@ -13,17 +13,17 @@ const f = (extra: Partial<FolderNode> = {}): FolderNode => ({
 const save = () => fireEvent.click(screen.getByRole('button', { name: /^Save/ }));
 const saved = (onSave: ReturnType<typeof vi.fn>) => onSave.mock.calls[0][0];
 
-describe('When closed, show', () => {
+describe('When minimised, show', () => {
   it('offers a folder icon and its items\' icons 2 × 2 (checked when absent) or 3 × 3', () => {
     render(FolderEditModal, { folder: f(), onSave: vi.fn(), onCancel: vi.fn() });
-    const g = screen.getByRole('radiogroup', { name: 'When closed, show' });
+    const g = screen.getByRole('radiogroup', { name: 'When minimised, show' });
     expect(within(g).getAllByRole('radio').map((r) => r.closest('label')!.textContent!.trim())).toEqual([
-      'A folder icon', "Its items' icons, 2 × 2", "Its items' icons, 3 × 3"
+      'A folder icon', "Icons of what's inside, 2 × 2", "Icons of what's inside, 3 × 3"
     ]);
-    expect(within(g).getByRole('radio', { name: "Its items' icons, 2 × 2" })).toBeChecked();
+    expect(within(g).getByRole('radio', { name: "Icons of what's inside, 2 × 2" })).toBeChecked();
   });
   it('3 × 3 saves minimisedIcon contents9; a folder icon saves own; 2 × 2 removes the field', async () => {
-    for (const [choice, want] of [["Its items' icons, 3 × 3", 'contents9'], ['A folder icon', 'own'], ["Its items' icons, 2 × 2", undefined]] as const) {
+    for (const [choice, want] of [["Icons of what's inside, 3 × 3", 'contents9'], ['A folder icon', 'own'], ["Icons of what's inside, 2 × 2", undefined]] as const) {
       const onSave = vi.fn();
       const { unmount } = render(FolderEditModal, { folder: f({ minimisedIcon: 'contents9', iconUrl: '/i.png' }), onSave, onCancel: vi.fn() });
       await fireEvent.click(screen.getByRole('radio', { name: choice }));
@@ -34,14 +34,14 @@ describe('When closed, show', () => {
   });
   it('a stored 3 × 3 opens checked', () => {
     render(FolderEditModal, { folder: f({ minimisedIcon: 'contents9' }), onSave: vi.fn(), onCancel: vi.fn() });
-    expect(screen.getByRole('radio', { name: "Its items' icons, 3 × 3" })).toBeChecked();
+    expect(screen.getByRole('radio', { name: "Icons of what's inside, 3 × 3" })).toBeChecked();
   });
 });
 
-describe('When open, its items are', () => {
+describe('When open, its tiles are', () => {
   it('a 3.1 folder (no itemSizing) is all the same size; an own folder each at its own size', () => {
     const { unmount } = render(FolderEditModal, { folder: f(), onSave: vi.fn(), onCancel: vi.fn() });
-    const g = screen.getByRole('radiogroup', { name: 'When open, its items are' });
+    const g = screen.getByRole('radiogroup', { name: 'When open, its tiles are' });
     expect(within(g).getByRole('radio', { name: 'All the same size' })).toBeChecked();
     expect(within(g).getByRole('radio', { name: 'Each at its own size' })).not.toBeChecked();
     unmount();
@@ -73,6 +73,6 @@ describe('When open, its items are', () => {
   });
   it('the closed size is "Size when closed"', () => {
     render(FolderEditModal, { folder: f(), onSave: vi.fn(), onCancel: vi.fn() });
-    expect(screen.getByRole('slider', { name: 'Size when closed' })).toBeTruthy();
+    expect(screen.getByRole('slider', { name: 'Size when minimised' })).toBeTruthy();
   });
 });

@@ -30,10 +30,10 @@ describe('fetchAPI error mapping', () => {
   });
 
   it('a 409 path_taken shows the server sentence', async () => {
-    respond(409, { error: 'path_taken', detail: 'Path /a is already used by the dashboard a' });
+    respond(409, { error: 'path_taken', detail: '/a is already the address of "a". Choose another.' });
     const err = await createDashboard('X', '/a').catch((e: unknown) => e) as Error;
     expect(err).not.toBeInstanceOf(ConflictError);
-    expect(err.message).toBe('Path /a is already used by the dashboard a');
+    expect(err.message).toBe('/a is already the address of "a". Choose another.');
   });
 
   it('maps 503 migration_failed to MigrationFailedError', async () => {
@@ -90,7 +90,7 @@ describe('GET /api/config', () => {
   it('anything that is not a schema-3 document is a visible error, never an empty dashboard list', async () => {
     for (const body of [{ dashboards: [dash] }, { schemaVersion: 3 }, { schemaVersion: 2, dashboards: [] }, null]) {
       respond(200, body);
-      await expect(getConfig()).rejects.toThrow(/schema 3/);
+      await expect(getConfig()).rejects.toThrow(/can't read/);
     }
   });
 });
@@ -141,7 +141,7 @@ describe('dashboard writes', () => {
     expect(init.method).toBe('POST');
     expect(JSON.parse(init.body as string)).toEqual({ name: 'N', path: '/n' });
     respond(200, { status: 'ok' });
-    await expect(createDashboard('N', '/n')).rejects.toThrow(/did not confirm/);
+    await expect(createDashboard('N', '/n')).rejects.toThrow(/didn't confirm/);
   });
 
   it('reorderDashboards PUTs {order}', async () => {
@@ -178,9 +178,9 @@ describe('index-plus-one and one-dashboard reads', () => {
   });
   it('getConfigFor: index entries without a revision, or a dashboard with neither tabs nor the mark, are a visible error', async () => {
     ok({ schemaVersion: 3, dashboards: [whole, entry] });
-    await expect(getConfigFor('a')).rejects.toThrow(/cannot read/);
+    await expect(getConfigFor('a')).rejects.toThrow(/can't read/);
     ok({ schemaVersion: 3, dashboards: [{ id: 'c', name: 'C', path: '/c', revision: 1 }], configRevision: 'abc' });
-    await expect(getConfigFor('c')).rejects.toThrow(/cannot read/);
+    await expect(getConfigFor('c')).rejects.toThrow(/can't read/);
   });
   it('getConfigFor accepts the whole config (the offline copy): nothing partial, no revision', async () => {
     ok({ schemaVersion: 3, dashboards: [whole] });
@@ -188,14 +188,14 @@ describe('index-plus-one and one-dashboard reads', () => {
   });
   it('getConfig refuses a document holding index entries', async () => {
     ok({ schemaVersion: 3, dashboards: [whole, entry] });
-    await expect(getConfig()).rejects.toThrow(/incomplete/);
+    await expect(getConfig()).rejects.toThrow(/can't read/);
   });
   it('getDashboard refuses another dashboard or one without content', async () => {
     ok({ dashboard: whole, revision: 1, configRevision: 'abc' });
     expect((await getDashboard('a')).revision).toBe(1);
-    await expect(getDashboard('z')).rejects.toThrow(/cannot read/);
+    await expect(getDashboard('z')).rejects.toThrow(/can't read/);
     ok({ dashboard: entry, revision: 2, configRevision: 'abc' });
-    await expect(getDashboard('b')).rejects.toThrow(/cannot read/);
+    await expect(getDashboard('b')).rejects.toThrow(/can't read/);
   });
   it('saveDashboardV3 refuses an index entry or a dashboard without tabs, before any request', async () => {
     ok({ revision: 2 });

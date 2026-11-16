@@ -131,8 +131,8 @@
   );
   const CLOSED_SHOWS: { value: 'own' | 'contents' | 'contents9'; label: string }[] = [
     { value: 'own', label: 'A folder icon' },
-    { value: 'contents', label: "Its items' icons, 2 × 2" },
-    { value: 'contents9', label: "Its items' icons, 3 × 3" }
+    { value: 'contents', label: "Icons of what's inside, 2 × 2" },
+    { value: 'contents9', label: "Icons of what's inside, 3 × 3" }
   ];
   // How its items are sized when open: each at its own size, or all at the contents size (missing = one).
   // svelte-ignore state_referenced_locally
@@ -166,7 +166,7 @@
   /** A look refused here (shown under the picker; Save is refused while it stands). */
   const shapeError = $derived(checkShape ? checkShape(shape, tabPosition) : null);
   const SHAPE_LABELS: Record<FolderShape, string> = {
-    rounded: 'Rounded box', 'simple-tab': 'Simple tab', 'folder-flat': 'Folder (flat)', 'folder-paper': 'Folder with paper',
+    rounded: 'Rounded', 'simple-tab': 'Simple tab', 'folder-flat': 'Folder (flat)', 'folder-paper': 'Folder with paper',
     'folder-outline': 'Folder (outlined)', 'folder-cartoon': 'Folder (cartoon)', 'folder-open': 'Folder (open flap)'
   };
   // svelte-ignore state_referenced_locally
@@ -320,7 +320,7 @@
       {/if}
       </div>
       <div class="choice-row" role="radiogroup" aria-labelledby="folder-min-icon-legend">
-        <span id="folder-min-icon-legend" class="label">When closed, show</span>
+        <span id="folder-min-icon-legend" class="label">When minimised, show</span>
         {#each CLOSED_SHOWS as c (c.value)}
           <label class="choice">
             <input type="radio" name="folder-minimised-icon" value={c.value} bind:group={minimisedIcon} />
@@ -337,7 +337,7 @@
     <section class="dialog-section" aria-labelledby="folder-look-heading">
       <h3 id="folder-look-heading" class="part-title">Look</h3>
       {#if !isFolderShape(shape)}
-        <p class="problem" role="status">Unknown look ({shape}) — it draws as a rounded box. Pick one below.</p>
+        <p class="problem" role="status">This folder's look isn't one this HOPS knows, so it shows as Rounded. Pick a look below.</p>
       {/if}
       <!-- Live previews of every look in this folder's colour and tab position, each on a light card.
            The previews are decoration; each radio is named by its label. -->
@@ -383,23 +383,23 @@
         <legend>Starts</legend>
         <div class="choice-row">
           <label class="choice">
-            <input type="radio" name="folder-display" value="expanded" bind:group={display} /> Expanded
+            <input type="radio" name="folder-display" value="expanded" bind:group={display} /> Open
           </label>
           <label class="choice">
-            <input type="radio" name="folder-display" value="collapsed" bind:group={display} /> Collapsed
+            <input type="radio" name="folder-display" value="collapsed" bind:group={display} /> Minimised
           </label>
         </div>
-        <small>How the folder looks to anyone who hasn't minimised or expanded it themselves.</small>
+        <small>How the folder looks to anyone who hasn't opened or minimised it themselves.</small>
       </fieldset>
 
       <div class="form-group">
-        <label for="folder-size">Size when closed</label>
-        <SizeSlider id="folder-size" label="Size when closed" value={size} onchange={(v) => (size = v)} />
-        <small>Its square, like a tile's: on the tab, and inside a folder whose items are each at their own size.</small>
+        <label for="folder-size">Size when minimised</label>
+        <SizeSlider id="folder-size" label="Size when minimised" value={size} onchange={(v) => (size = v)} />
+        <small>The size of the folder's square when it's minimised, like a tile's size.</small>
       </div>
 
       <fieldset class="form-group">
-        <legend id="folder-item-sizing-legend">When open, its items are</legend>
+        <legend id="folder-item-sizing-legend">When open, its tiles are</legend>
         <div class="choice-row" role="radiogroup" aria-labelledby="folder-item-sizing-legend">
           <label class="choice">
             <input type="radio" name="folder-item-sizing" value="own" bind:group={itemSizing} /> Each at its own size

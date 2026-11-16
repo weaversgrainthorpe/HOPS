@@ -119,7 +119,10 @@ export function showNewCopies(d: LayoutDashboard, ids: string[], what = ids.leng
 function showThere(r: ShowTarget, extra: Pick<RevealRequest, 'mark' | 'also'>): void {
   import('$lib/utils/showIt').then(
     (m) => m.showOnDashboard(r, false, extra),
-    (e) => toast.error(`Couldn't open that dashboard: ${e instanceof Error ? e.message : String(e)}`)
+    (e) => {
+      console.error('Show copies: load failed', e);
+      toast.error("Couldn't open that dashboard. Reload the page and try again.");
+    }
   );
 }
 

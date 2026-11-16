@@ -14,16 +14,16 @@ export function parseUpCodes(s: string): UpCodesResult {
   for (const raw of s.split(',')) {
     const tok = raw.trim();
     if (tok === '') {
-      return { ok: false, error: 'an empty entry (a stray comma): separate codes with a single comma' };
+      return { ok: false, error: "there's an extra comma: separate codes with one comma" };
     }
     const dash = tok.indexOf('-');
     const lo = number(dash < 0 ? tok : tok.slice(0, dash));
     const hi = dash < 0 ? lo : number(tok.slice(dash + 1));
     if (lo === null || hi === null) {
-      return { ok: false, error: `"${tok}": not a status code or range; use numbers like 404 or 200-299` };
+      return { ok: false, error: `"${tok}" isn't a code or range: use numbers like 404 or 200-299` };
     }
     if (lo < 100 || hi < 100 || lo > 599 || hi > 599) {
-      return { ok: false, error: `"${tok}": status codes run from 100 to 599` };
+      return { ok: false, error: `"${tok}" isn't a code: codes run from 100 to 599` };
     }
     if (lo > hi) {
       return { ok: false, error: `"${tok}": the first number must not be bigger than the second` };

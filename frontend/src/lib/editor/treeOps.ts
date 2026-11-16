@@ -48,7 +48,7 @@ function uniqueId(kind: 'tile' | 'folder', used: Set<string>): string {
       return id;
     }
   }
-  throw new TreeOpError('Could not generate a unique id. Please try again.');
+  throw new TreeOpError("HOPS couldn't add that just now. Try again.");
 }
 
 // ---------------------------------------------------------------- lookup
@@ -134,7 +134,7 @@ export function isDescendant(d: LayoutDashboard, ancestorFolderId: string, nodeI
 
 function findNode(d: LayoutDashboard, id: string): LayoutNode {
   const loc = locate(d, id);
-  if (!loc) throw new TreeOpError('That item no longer exists.');
+  if (!loc) throw new TreeOpError('That tile or folder is no longer on this dashboard.');
   const tab = findTab(d, loc.tabId);
   let list = kids(tab.root);
   for (const fid of loc.folderChain) list = kids((list.find((n) => n.id === fid) as FolderNode).content);
@@ -142,7 +142,7 @@ function findNode(d: LayoutDashboard, id: string): LayoutNode {
 }
 
 function mustFind(d: LayoutDashboard, ids: string[]): LayoutNode[] {
-  if (new Set(ids).size !== ids.length) throw new TreeOpError('The same item was selected twice.');
+  if (new Set(ids).size !== ids.length) throw new TreeOpError('The same tile or folder was selected twice.');
   return ids.map((id) => findNode(d, id));
 }
 
@@ -301,7 +301,7 @@ function commit(
   d: LayoutDashboard, to: ContainerRef, add: LayoutNode[], index: number | undefined, push?: Map<string, Placement>
 ): LayoutDashboard {
   if (to.folderId !== undefined) {
-    if (push && push.size > 0) throw new TreeOpError('Items in a folder are not placed, so nothing can be pushed aside.');
+    if (push && push.size > 0) throw new TreeOpError('Tiles and folders inside a folder have no place of their own, so nothing can be pushed aside.');
     const folderId = to.folderId;
     const next = editContainer(d, to, (c) => {
       const list = [...kids(c)];
@@ -332,7 +332,7 @@ function shapeFor(
     return { add: nodes.map(unplaced), index };
   }
   if (!Array.isArray(where) || where.length !== nodes.length) {
-    throw new TreeOpError('Each item placed on the tab needs a position.');
+    throw new TreeOpError('Each tile and folder on the tab needs a position.');
   }
   const cols = containerColumns(r.container);
   return { add: nodes.map((n, i) => placedOnTab(n, where[i], cols, fromFolder[i])) };
@@ -352,7 +352,7 @@ function checkMovable(d: LayoutDashboard, nodes: LayoutNode[], toFolderId: strin
     }
     const loc = locate(d, n.id)!;
     if (loc.folderChain.some((f) => idSet.has(f))) {
-      throw new TreeOpError(`An item cannot be ${verb} together with the folder that contains it.`);
+      throw new TreeOpError(`A tile or folder can't be ${verb} together with the folder that holds it.`);
     }
   }
 }
@@ -386,10 +386,10 @@ export function reorderInFolder(d: LayoutDashboard, folderId: string, nodeId: st
   const loc = locate(d, folderId);
   if (!loc) throw new TreeOpError('That folder no longer exists.');
   const f = findNode(d, folderId);
-  if (f.kind !== 'folder') throw new TreeOpError('Only a folder keeps its items in order.');
+  if (f.kind !== 'folder') throw new TreeOpError('Only a folder keeps what is inside it in order.');
   const list = kids(f.content);
   const from = list.findIndex((n) => n.id === nodeId);
-  if (from === -1) throw new TreeOpError('That item is not in this folder.');
+  if (from === -1) throw new TreeOpError('That tile or folder is not in this folder.');
   if (Math.min(Math.max(0, toIndex), list.length - 1) === from) return d;
   return moveBetween(d, [nodeId], { tabId: loc.tabId, folderId }, toIndex);
 }
@@ -460,7 +460,7 @@ export function insertNode(
 ): LayoutDashboard {
   const seen = new Set<string>();
   const walk = (n: LayoutNode): void => {
-    if (locate(d, n.id) || seen.has(n.id)) throw new TreeOpError('An item with that id already exists.');
+    if (locate(d, n.id) || seen.has(n.id)) throw new TreeOpError('That tile or folder is already on this dashboard.');
     seen.add(n.id);
     if (n.kind === 'folder') kids(n.content).forEach(walk);
   };
@@ -474,7 +474,7 @@ export function insertIntoFolder(d: LayoutDashboard, folderId: string, node: Lay
   checkIndex(index);
   const loc = locate(d, folderId);
   if (!loc) throw new TreeOpError('That folder no longer exists.');
-  if (findNode(d, folderId).kind !== 'folder') throw new TreeOpError('Only a folder keeps its items in order.');
+  if (findNode(d, folderId).kind !== 'folder') throw new TreeOpError('Only a folder keeps what is inside it in order.');
   return insertNode(d, node, { tabId: loc.tabId, folderId }, index);
 }
 
@@ -516,15 +516,15 @@ export function mergeIntoNewFolder(
   d: LayoutDashboard, draggedIds: string[], targetTileId: string, allIds: Set<string>
 ): { dashboard: LayoutDashboard; folderId: string } {
   const target = findNode(d, targetTileId);
-  if (target.kind !== 'tile') throw new TreeOpError('Items can only be merged onto a tile.');
+  if (target.kind !== 'tile') throw new TreeOpError('Tiles and folders can only be dropped onto a tile to make a folder.');
   if (draggedIds.length === 0) throw new TreeOpError('Nothing to merge.');
-  if (draggedIds.includes(targetTileId)) throw new TreeOpError('An item cannot be merged with itself.');
+  if (draggedIds.includes(targetTileId)) throw new TreeOpError('A tile can\'t be dropped onto itself.');
   const dragged = mustFind(d, draggedIds);
   const idSet = new Set(draggedIds);
   for (const n of dragged) {
     const loc = locate(d, n.id)!;
     if (loc.folderChain.some((f) => idSet.has(f))) {
-      throw new TreeOpError('An item cannot be merged together with the folder that contains it.');
+      throw new TreeOpError('A tile or folder can\'t be dropped together with the folder that holds it.');
     }
     if (n.kind === 'folder' && isDescendant(d, n.id, targetTileId)) {
       throw new TreeOpError('A folder cannot be moved into itself.');
@@ -554,7 +554,7 @@ export function groupIntoNewFolder(
   for (const n of nodes) {
     // Reading order puts a folder before its contents, so this is also "a folder inside itself".
     if (locate(d, n.id)!.folderChain.some((f) => idSet.has(f))) {
-      throw new TreeOpError('An item cannot be put in a folder together with the folder that contains it.');
+      throw new TreeOpError('A tile or folder can\'t be put in a folder together with the folder that holds it.');
     }
   }
   // Too deep is checked first (from the members alone), so it is the reason given, never a later one.
@@ -648,7 +648,7 @@ function nearestFreeCell(c: Container, w: number, h: number, near: { x: number; 
  */
 export function extractFolder(d: LayoutDashboard, folderId: string): LayoutDashboard {
   const folder = findNode(d, folderId);
-  if (folder.kind !== 'folder') throw new TreeOpError('Only a folder can have its items taken out.');
+  if (folder.kind !== 'folder') throw new TreeOpError('Only a folder can have what is inside it taken out.');
   const items = kids(folder.content);
   const fname = folder.name || 'Untitled';
   if (items.length === 0) throw new TreeOpError(`'${fname}' is empty, so there is nothing to take out.`);
@@ -683,7 +683,7 @@ export function updateNode(d: LayoutDashboard, id: string, patch: Partial<Layout
   findNode(d, id);
   const p = patch as Record<string, unknown>;
   for (const k of ['id', 'kind', 'placement', 'content']) {
-    if (k in p) throw new TreeOpError(`"${k}" cannot be changed here; use the dedicated operation.`);
+    if (k in p) throw new TreeOpError("That can't be changed here.");
   }
   return mapTabs(d, (n) => (n.id === id ? ({ ...n, ...patch } as LayoutNode) : n));
 }
@@ -695,7 +695,7 @@ export function updateNode(d: LayoutDashboard, id: string, patch: Partial<Layout
 export function setFolderDisplay(
   d: LayoutDashboard, id: string, display: FolderNode['display']
 ): LayoutDashboard {
-  if (display !== 'expanded' && display !== 'collapsed') throw new TreeOpError('That folder display is not valid.');
+  if (display !== 'expanded' && display !== 'collapsed') throw new TreeOpError("That folder setting isn't valid. Pick one from the list.");
   const node = findNode(d, id);
   if (node.kind !== 'folder') throw new TreeOpError('Only folders can start collapsed or expanded.');
   if (node.display === display) return d;
@@ -712,7 +712,7 @@ function onTab(d: LayoutDashboard, id: string, what: string): { node: LayoutNode
   const node = findNode(d, id);
   const loc = locate(d, id)!;
   if (loc.folderChain.length > 0 || !isPlaced(node)) {
-    throw new TreeOpError(`Items inside a folder take its contents size and order, so they can't be ${what}.`);
+    throw new TreeOpError(`Tiles and folders inside a folder take its contents size and order, so they can't be ${what}.`);
   }
   const ref = refOf(loc);
   return { node, ref, r: resolveRef(d, ref) };
@@ -775,7 +775,7 @@ export function fitFolderMinimum(d: LayoutDashboard, id: string): LayoutDashboar
  */
 export function assertFolderLook(patch: { shape?: unknown; tabPosition?: unknown }): void {
   if (patch.shape !== undefined && !isFolderShape(patch.shape)) {
-    throw new TreeOpError(`That folder look isn't available ("${String(patch.shape)}"). Pick one of the looks in the list.`);
+    throw new TreeOpError("That folder look isn't available. Pick one of the looks in the list.");
   }
   if (patch.tabPosition !== undefined && !isTabPosition(patch.tabPosition)) {
     throw new TreeOpError(`That tab position isn't available ("${String(patch.tabPosition)}"). Pick left, centre or right.`);
@@ -880,7 +880,7 @@ export function addTab(d: LayoutDashboard, name: string): { dashboard: LayoutDas
 
 export function updateTab(d: LayoutDashboard, tabId: string, patch: Partial<LayoutTab>): LayoutDashboard {
   findTab(d, tabId);
-  if ('id' in patch && patch.id !== tabId) throw new TreeOpError('A tab id cannot be changed.');
+  if ('id' in patch && patch.id !== tabId) throw new TreeOpError("That can't be changed here.");
   return { ...d, tabs: d.tabs.map((t) => (t.id === tabId ? { ...t, ...patch } : t)) };
 }
 
@@ -896,7 +896,7 @@ export function duplicateTab(
   for (const t of d.tabs) used.add(t.id);
   let newId = newNodeId('tab');
   for (let i = 0; used.has(newId) && i < 1000; i++) newId = newNodeId('tab');
-  if (used.has(newId)) throw new TreeOpError('Could not generate a unique id. Please try again.');
+  if (used.has(newId)) throw new TreeOpError("HOPS couldn't add that just now. Try again.");
   const copy: LayoutTab = {
     ...structuredClone(src),
     id: newId,

@@ -28,7 +28,7 @@ import { isCheckableTile, tileSetting, withStatusEnabled } from './statusChecks'
 import { itemSizingOf } from '$lib/layout/inPlace';
 import { freshStatusBaseFor, settledStatusBase } from '$lib/stores/statusCheckBase';
 import { findBlocked } from './blockedStatusChecks';
-import { counted, inReadingOrder, selectionTargets, theseItems, tilesReached } from './selection';
+import { counted, countedIds, inReadingOrder, selectionTargets, theseItems, tilesReached } from './selection';
 import { allTabsReason, deleteTabs, deleteTabsLabel, duplicateTabs, tabsOf } from './tabActions';
 
 /** How many names a confirm lists before "and N more". */
@@ -66,7 +66,7 @@ export function describeDelete(d: LayoutDashboard, ids: string[]): { title: stri
   const nodes = selectionTargets(d, ids)
     .map((id) => findIn(d, id))
     .filter((n): n is LayoutNode => !!n);
-  if (nodes.length === 0) throw new TreeOpError('Those items no longer exist.');
+  if (nodes.length === 0) throw new TreeOpError('Those tiles and folders are no longer on this dashboard.');
   const folders = nodes.filter((n) => n.kind === 'folder');
   const tiles = nodes.length - folders.length;
   const what = counted(tiles, folders.length);
@@ -113,7 +113,7 @@ export async function deleteSelection(ids: string[], opts: { onDeleted?: () => v
   }
   const targets = selectionTargets(d, ids);
   if (targets.length === 0) {
-    if (ids.length > 0) toast.error('Those items no longer exist.');
+    if (ids.length > 0) toast.error('Those tiles and folders are no longer on this dashboard.');
     return false;
   }
   // Busy (a move or its Undo on its way): say so now, rather than ask and then refuse.
@@ -128,7 +128,7 @@ export async function deleteSelection(ids: string[], opts: { onDeleted?: () => v
   const before = currentDraft();
   // A refused delete (an item gone while the confirm was open) is toasted by apply.
   // A group's Undo brings them back ticked, as a move's Undo does.
-  const done = apply(n === 1 ? 'Delete item' : `Delete ${n} items`, (dd) => deleteNodes(dd, targets), n > 1 ? { retickOnUndo: targets } : {});
+  const done = apply(n === 1 ? (folders ? 'Delete folder' : 'Delete tile') : `Delete ${counted(nodes.length - folders, folders) || `${n} tiles and folders`}`, (dd) => deleteNodes(dd, targets), n > 1 ? { retickOnUndo: targets } : {});
   if (done) {
     clearSelection();
     // The same guarded Undo as the bar's other actions (only while this delete is the latest change).
@@ -137,7 +137,8 @@ export async function deleteSelection(ids: string[], opts: { onDeleted?: () => v
       opts.onDeleted?.();
     } catch (e) {
       // The delete itself is done (and undoable); say what failed after it, never swallow it.
-      toast.error(`Deleted, but closing failed: ${e instanceof Error ? e.message : String(e)}`);
+      console.error('Delete: closing failed', e);
+      toast.error('Deleted, but HOPS couldn\'t tidy the page afterwards. Reload the page.');
     }
     // The deleted items' controls are gone: keyboard focus goes to the item that took their place.
     void focusFirstItem(near);
@@ -162,7 +163,7 @@ export function makeFolderFromSelection(ids: string[], opts: { viewedTabId?: str
   }
   const targets = selectionTargets(d, ids);
   if (targets.length === 0) {
-    toast.error(ids.length > 0 ? 'Those items no longer exist.' : 'Nothing is selected, so there is nothing to put in a folder.');
+    toast.error(ids.length > 0 ? 'Those tiles and folders are no longer on this dashboard.' : 'Nothing is selected, so there is nothing to put in a folder.');
     return null;
   }
   const nodes = targets.map((id) => findIn(d, id)).filter((n): n is LayoutNode => !!n);
@@ -207,7 +208,7 @@ export function sizeAll(
   const reached = tilesReached(d, ids);
   for (const id of reached.tiles) {
     const n = findIn(next, id);
-    if (!n) throw new TreeOpError('Those items no longer exist.');
+    if (!n) throw new TreeOpError('Those tiles and folders are no longer on this dashboard.');
     const parentId = locate(next, id)?.folderChain.at(-1);
     const parent = parentId === undefined ? undefined : findIn(next, parentId);
     if (parent?.kind === 'folder' && itemSizingOf(parent) === 'one') {
@@ -247,7 +248,7 @@ export function setSizeForSelection(ids: string[], size: ItemSize): boolean {
   }
   const targets = selectionTargets(d, ids);
   if (targets.length === 0) {
-    toast.error(ids.length > 0 ? 'Those items no longer exist.' : 'Nothing is selected, so there is no size to set.');
+    toast.error(ids.length > 0 ? 'Those tiles and folders are no longer on this dashboard.' : 'Nothing is selected, so there is no size to set.');
     return false;
   }
   let r: ReturnType<typeof sizeAll>;
@@ -335,7 +336,7 @@ export async function setStatusChecksForSelection(ids: string[], on: boolean, gl
   }
   const targets = selectionTargets(d, ids);
   if (targets.length === 0) {
-    toast.error(ids.length > 0 ? 'Those items no longer exist.' : 'Nothing is selected, so there is no status check to set.');
+    toast.error(ids.length > 0 ? 'Those tiles and folders are no longer on this dashboard.' : 'Nothing is selected, so there is no status check to set.');
     return false;
   }
   const r = statusAll(d, targets, on);
@@ -415,7 +416,7 @@ export function selectAllIn(ref: ContainerRef): number {
     const n = ordered.length;
     const k = unseen.count;
     const which = k === n ? (n === 1 ? "it isn't" : "they aren't") : `${k} of them ${k === 1 ? "isn't" : "aren't"}`;
-    const note = `Selected ${plural(n, 'item')} in "${name}"; ${which} shown (${unseen.why}).`;
+    const note = `Selected ${countedIds(d, ordered)} in "${name}"; ${which} shown (${unseen.why}).`;
     selectionNotice.set(note);
     toast.info(note);
   }
@@ -553,7 +554,7 @@ export function landingLimitProblem(
     try {
       base = deleteNodes(target, opts.leaving);
     } catch {
-      return 'Those items no longer exist.';
+      return 'Those tiles and folders are no longer on this dashboard.';
     }
   }
   const problem = boundsProblem(target, withAdded(base, to, nodes));
@@ -606,7 +607,7 @@ async function transferNow(
   const d = s.draft;
   const targets = selectionTargets(d, ids);
   if (targets.length === 0) {
-    toast.error(ids.length > 0 ? 'Those items no longer exist.' : `Nothing is selected, so there is nothing to ${verb}.`);
+    toast.error(ids.length > 0 ? 'Those tiles and folders are no longer on this dashboard.' : `Nothing is selected, so there is nothing to ${verb}.`);
     return false;
   }
   const nodes = targets.map((id) => findIn(d, id)).filter((n): n is LayoutNode => !!n);
@@ -670,7 +671,8 @@ function sayAfter(fn: (() => void) | undefined): void {
   try {
     fn?.();
   } catch (e) {
-    toast.error(`Done, but closing failed: ${e instanceof Error ? e.message : String(e)}`);
+    console.error('Closing failed', e);
+    toast.error('Done, but HOPS couldn\'t tidy the page afterwards. Reload the page.');
   }
 }
 
@@ -688,7 +690,7 @@ export function moveOrCopyHere(ids: string[], mode: 'move' | 'copy', to: Contain
   }
   const targets = selectionTargets(d, ids);
   if (targets.length === 0) {
-    toast.error(ids.length > 0 ? 'Those items no longer exist.' : `Nothing is selected, so there is nothing to ${mode}.`);
+    toast.error(ids.length > 0 ? 'Those tiles and folders are no longer on this dashboard.' : `Nothing is selected, so there is nothing to ${mode}.`);
     return false;
   }
   const survivors = mode === 'move' ? nearestSurvivors(d, targets) : [];
@@ -760,13 +762,13 @@ export function tabSelectionActions(ctx: { tabIds: string[]; withSelect?: boolea
     });
     if (ctx.withSelect) {
       own.push({
-        id: 'select', label: 'Select', icon: 'mdi:check-circle-outline', changes: false, disabledReason: null,
-        hint: 'Tick this tab, to act on it with others', run: () => selectTabsOnly([id])
+        id: 'select', label: 'Tick', icon: 'mdi:check-circle-outline', changes: false, disabledReason: null,
+        hint: 'Tick this tab to act on it with others', run: () => selectTabsOnly([id])
       });
     }
     own.push({
       id: 'selectall', label: `Select everything on ${name}`, icon: 'mdi:checkbox-multiple-marked-outline', changes: false, disabledReason: null,
-      hint: 'Tick every item on this tab',
+      hint: 'Tick every tile and folder on this tab',
       // Shows that tab keeping the selection (a plain tab switch clears it).
       run: () => { if (selectAllIn({ tabId: id }) > 0) showTabKeepingSelection(id); }
     });
@@ -845,7 +847,7 @@ export function deleteLabel(ids: string[]): string {
   if (ids.length <= 1) return 'Delete';
   const d = currentDraft();
   const nodes = d ? ids.map((id) => findIn(d, id)).filter((n): n is LayoutNode => !!n) : [];
-  if (nodes.length !== ids.length) return `Delete ${ids.length} items`;
+  if (nodes.length !== ids.length) return `Delete ${ids.length} tiles and folders`;
   const folders = nodes.filter((n) => n.kind === 'folder').length;
   return `Delete ${counted(nodes.length - folders, folders)}`;
 }
@@ -863,7 +865,7 @@ export async function pasteAt(anchorId: string | null): Promise<boolean> {
   const n = anchorId ? findIn(d, anchorId) : undefined;
   const loc = anchorId ? locate(d, anchorId) : undefined;
   if (!n || !loc || !anchorId) {
-    toast.error('That item no longer exists, so there is nowhere to paste beside it.');
+    toast.error('That tile or folder is no longer on this dashboard, so there is nowhere to paste beside it.');
     return false;
   }
   if (n.kind === 'folder') return pasteInto({ tabId: loc.tabId, folderId: anchorId });
@@ -883,7 +885,7 @@ export const NOTHING_TO_PASTE = 'Nothing to paste: copy or cut a tile or folder 
  * with Undo.
  */
 export const PASTE_ON_CUT =
-  'These are the items you cut: right-click the tile or folder they should go beside (or into) and choose Paste, or press Ctrl+V to paste them onto the tab.';
+  'These are the tiles and folders you cut: right-click the tile or folder they should go beside (or into) and choose Paste, or press Ctrl+V to paste them onto the tab.';
 
 /**
  * Paste for anchor `anchor` with clipboard `clip` (pure but for the draft): why it is off, else where
@@ -980,7 +982,7 @@ function fitAction(ids: string[]): SelectionAction[] {
   return [{
     id: 'fit', label: 'Fit to contents', icon: 'mdi:arrow-collapse-all', changes: true,
     disabledReason: fitReason(d, folders, get(canvasStacked)),
-    hint: folders.length === 1 ? 'Make this open folder the smallest size that shows all its items' : 'Make each open folder the smallest size that shows all its items',
+    hint: folders.length === 1 ? 'Make this open folder the smallest size that shows everything in it' : 'Make each open folder the smallest size that shows everything in it',
     run: () => fitToContents(folders)
   }];
 }

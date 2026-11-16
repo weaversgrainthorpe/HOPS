@@ -182,9 +182,9 @@ describe('other tabs of this browser count for the "being edited" rule', () => {
 		setOtherTabsEditing(() => new Set(['o']));
 		expect(dashboardsBeingEdited().has('o')).toBe(true);
 		expect(beingEditedRefusal('o', 'Other', 'Not deleted', 'delete the dashboard')).toBe(
-			'Not deleted: "Other" is being edited (an edit session or unsaved draft is open). Save or discard that first, then delete the dashboard.'
+			'Not deleted: "Other" has unsaved changes in this browser. Open it, click Save or Discard in the bottom toolbar, then delete the dashboard.'
 		);
-		expect(anyBeingEditedRefusal('Not reset', 'reset')).toMatch(/^Not reset: "Other" is being edited/);
+		expect(anyBeingEditedRefusal('Not reset', 'reset')).toMatch(/^Not reset: "Other" has unsaved changes in this browser/);
 		setOtherTabsEditing(null);
 		expect(anyBeingEditedRefusal('Not reset', 'reset')).toBe('');
 	});

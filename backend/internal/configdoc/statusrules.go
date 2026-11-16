@@ -37,7 +37,7 @@ func ParseUpCodes(s string) ([]CodeRange, error) {
 	for _, raw := range strings.Split(s, ",") {
 		tok := strings.TrimSpace(raw)
 		if tok == "" {
-			return nil, fmt.Errorf("an empty entry (a stray comma): separate codes with a single comma")
+			return nil, fmt.Errorf("there's an extra comma: separate codes with one comma")
 		}
 		loS, hiS, isRange := strings.Cut(tok, "-")
 		lo, ok := codeNumber(loS)
@@ -46,10 +46,10 @@ func ParseUpCodes(s string) ([]CodeRange, error) {
 			hi, ok = codeNumber(hiS)
 		}
 		if !ok {
-			return nil, fmt.Errorf("%q: not a status code or range; use numbers like 404 or 200-299", tok)
+			return nil, fmt.Errorf("%q isn't a code or range: use numbers like 404 or 200-299", tok)
 		}
 		if lo < 100 || hi < 100 || lo > 599 || hi > 599 {
-			return nil, fmt.Errorf("%q: status codes run from 100 to 599", tok)
+			return nil, fmt.Errorf("%q isn't a code: codes run from 100 to 599", tok)
 		}
 		if lo > hi {
 			return nil, fmt.Errorf("%q: the first number must not be bigger than the second", tok)

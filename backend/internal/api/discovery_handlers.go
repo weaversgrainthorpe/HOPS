@@ -809,7 +809,7 @@ func validatePromoteTarget(t *promoteTarget) error {
 	}
 	if dashNew && t.NewDashboard.Path != "" {
 		if why := dashboardPathProblem(t.NewDashboard.Path); why != "" {
-			return fmt.Errorf("invalid path for new dashboard %q: the path %s", strings.TrimSpace(t.NewDashboard.Name), why)
+			return fmt.Errorf("the address for the new dashboard %q can't be used. %s", strings.TrimSpace(t.NewDashboard.Name), why)
 		}
 	}
 	if tabNew && strings.TrimSpace(t.NewTab.Name) == "" {

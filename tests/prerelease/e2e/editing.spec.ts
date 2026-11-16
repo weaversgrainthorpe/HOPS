@@ -344,7 +344,7 @@ test.describe('editor in a real browser', () => {
     const errors = await openEditing(page, f);
     const fe = await box(page, f.id('fe'));
     await page.mouse.click(fe.x + fe.width / 2, fe.y + 10, { button: 'right' });
-    await page.getByRole('menuitem', { name: 'Extract and delete' }).click();
+    await page.getByRole('menuitem', { name: 'Take everything out, then delete folder' }).click();
     await expect(node(page, f.id('fe'))).toHaveCount(0);
     await expect(node(page, f.id('e1'))).toHaveCount(1);
     await expect(page.getByText("Moved 1 item out of 'Open folder' and deleted it.")).toBeVisible();

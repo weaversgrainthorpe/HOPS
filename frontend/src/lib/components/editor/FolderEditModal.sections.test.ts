@@ -97,7 +97,7 @@ describe('the Background section at folder level', () => {
     expect(screen.getByRole('slider', { name: /^Text opacity/ })).toBeTruthy();
     // The two size sliders are always there, independent of the shape.
     expect(screen.getByRole('slider', { name: 'Contents size' })).toBeTruthy();
-    expect(screen.getByRole('slider', { name: 'Size when closed' })).toBeTruthy();
+    expect(screen.getByRole('slider', { name: 'Size when minimised' })).toBeTruthy();
     expect(document.querySelector('[data-outline-note]')?.textContent).toBe(
       'An outlined folder is see-through, so its colour draws the outline only and it has no background opacity.'
     );
@@ -149,7 +149,7 @@ describe('the Background section at folder level', () => {
 describe('closed preview choice (the radios: FolderEditModal.test.ts)', () => {
   it('"When closed, show" sits under the icon', () => {
     render(FolderEditModal, { folder: f(), onSave: vi.fn(), onCancel: vi.fn() });
-    expect(follows(screen.getByRole('button', { name: /Edit icon/ }), screen.getByRole('radiogroup', { name: 'When closed, show' }))).toBe(true);
+    expect(follows(screen.getByRole('button', { name: /Edit icon/ }), screen.getByRole('radiogroup', { name: 'When minimised, show' }))).toBe(true);
   });
   it('A folder icon with no icon set says it shows a plain folder icon', async () => {
     render(FolderEditModal, { folder: f(), onSave: vi.fn(), onCancel: vi.fn() });

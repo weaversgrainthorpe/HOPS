@@ -347,7 +347,7 @@
             />
           </div>
           <div class="field">
-            <label for="new-path">URL path <span class="optional">(from the name; change if needed)</span></label>
+            <label for="new-path">Address <span class="optional">(made from the name; change if needed)</span></label>
             <input
               id="new-path"
               type="text"

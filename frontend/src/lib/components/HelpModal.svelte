@@ -181,15 +181,15 @@
             <div class="feature">
               <Icon icon="mdi:plus-circle" width="24" />
               <div>
-                <strong>Add items</strong>
+                <strong>Add tiles, folders and tabs</strong>
                 <p>Use Add tile, Add folder and Add tab in the toolbar, or right-click inside a folder or tab.</p>
               </div>
             </div>
             <div class="feature">
               <Icon icon="mdi:pencil" width="24" />
               <div>
-                <strong>Edit items</strong>
-                <p>Click an item's pencil, double-click it, or right-click it and choose Edit.</p>
+                <strong>Edit tiles, folders and tabs</strong>
+                <p>Click a tile's or folder's pencil, double-click it, or right-click it and choose Edit.</p>
               </div>
             </div>
             <div class="feature">
@@ -202,7 +202,7 @@
             <div class="feature">
               <Icon icon="mdi:trash-can" width="24" />
               <div>
-                <strong>Delete items</strong>
+                <strong>Delete</strong>
                 <p>Delete tabs, folders, or tiles from their menu (right-click) or with the Delete key.</p>
               </div>
             </div>
@@ -252,7 +252,7 @@
               <Icon icon="mdi:folder-multiple" width="24" />
               <div>
                 <strong>Folders</strong>
-                <p>Folders can hold tiles and other folders. Pick a Look (a rounded box, a simple tab or a folder style), put its tab on the left, centre or right, and choose whether it starts expanded or minimised. A full folder shows its contents a page at a time.</p>
+                <p>Folders can hold tiles and other folders. Pick a Look (Rounded, a simple tab or a folder style), put its tab on the left, centre or right, and choose whether it starts open or minimised. A full folder shows its contents a page at a time.</p>
               </div>
             </div>
           </div>

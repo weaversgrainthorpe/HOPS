@@ -160,24 +160,25 @@ func storedDashboards(doc configdoc.Obj) map[string]configdoc.Obj {
 // same dashboard). The frontend's normPath (stores/config.ts) uses the same rule.
 func normPath(p string) string { return "/" + strings.TrimLeft(p, "/") }
 
-// dashboardPathProblem says why p cannot be stored as a dashboard path, or ""
+// dashboardPathProblem says why p cannot be stored as a dashboard path (a
+// sentence, the same words as the frontend's dashboardPathProblem), or ""
 // when it is fine. A backslash or an ASCII control character can make a
 // browser resolve the path off-origin; leading/trailing whitespace is
 // invisible and ambiguous.
 func dashboardPathProblem(p string) string {
 	if p != strings.TrimSpace(p) {
-		return "starts or ends with whitespace"
+		return "Remove the spaces at the start or end of the address"
 	}
 	first := strings.ToLower(strings.SplitN(strings.TrimLeft(p, "/"), "/", 2)[0])
 	if reservedDashboardSegments[first] {
-		return fmt.Sprintf("%q is reserved by HOPS (its own page or route), so a dashboard there could not be opened", "/"+first)
+		return fmt.Sprintf("/%s is one of HOPS's own pages, so a dashboard can't use it. Choose another address", first)
 	}
 	for _, r := range p {
 		if r == '\\' {
-			return `contains a backslash ("\")`
+			return `The address has a backslash ("\") in it`
 		}
 		if r < 0x20 || r == 0x7f {
-			return "contains a control character"
+			return "The address has a character that can't be used"
 		}
 	}
 	return ""
@@ -197,7 +198,7 @@ func unsafePathError(d map[string]interface{}) *apiError {
 		return nil
 	}
 	if why := dashboardPathProblem(p); why != "" {
-		return newAPIError(http.StatusBadRequest, fmt.Sprintf("Invalid path for dashboard %q: the path %s", dashboardLabel(d), why))
+		return newAPIError(http.StatusBadRequest, fmt.Sprintf("Not saved: the address of the dashboard %q can't be used. %s.", dashboardLabel(d), why))
 	}
 	return nil
 }

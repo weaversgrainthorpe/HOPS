@@ -93,7 +93,7 @@ describe('innerResizeTarget: snapping and clamping', () => {
     expect(big.limit).toBeUndefined();
     // Never a silent stop (T1 review fix 1): the readout says why, in true words about where it sits.
     expect(big.readout).toBe("7 × 4 (as wide as the folder it's in allows; as tall as the folder it's in allows)");
-    expect(small.readout).toBe('1 × 1 (the fewest its items allow)');
+    expect(small.readout).toBe('1 × 1 (the fewest its tiles and folders allow)');
     const mid = { ...h, atStart: { cols: false, rows: false } };
     const far = innerResizeTarget(d, 'in', mid, 40, 0);
     if (far.kind !== 'resize') throw new Error(far.reason);

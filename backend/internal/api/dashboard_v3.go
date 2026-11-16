@@ -71,7 +71,11 @@ func pathClash(stored configdoc.Obj, selfID, p string) *apiError {
 			e := newAPIError(http.StatusConflict, "path_taken")
 			e.body["dashboardId"] = id
 			e.body["path"] = p
-			e.body["detail"] = fmt.Sprintf("Path %s is already used by the dashboard %s", p, dashboardLabel(d))
+			if n, _ := d["name"].(string); strings.TrimSpace(n) != "" {
+				e.body["detail"] = fmt.Sprintf("%s is already the address of %q. Choose another.", p, n)
+			} else {
+				e.body["detail"] = fmt.Sprintf("%s is already the address of another dashboard. Choose another.", p)
+			}
 			return e
 		}
 	}
@@ -156,7 +160,7 @@ func prepareDashboardWriteWith(stored configdoc.Obj, id string, in configdoc.Obj
 	if pathChanged(prev, in) {
 		p, _ := in["path"].(string)
 		if strings.TrimLeft(p, "/") == "" {
-			return nil, 0, newAPIError(http.StatusBadRequest, "A dashboard path is required")
+			return nil, 0, newAPIError(http.StatusBadRequest, "Give the dashboard an address, e.g. /home")
 		}
 		if pe := unsafePathError(in); pe != nil {
 			return nil, 0, pe
@@ -368,11 +372,11 @@ func (r *Router) handleDashboardsRoot(w http.ResponseWriter, req *http.Request) 
 		writeJSONError(w, fmt.Sprintf("Dashboard name is longer than %d characters", maxDashboardNameRunes), http.StatusBadRequest)
 		return
 	case strings.TrimLeft(body.Path, "/") == "":
-		writeJSONError(w, "A dashboard path is required", http.StatusBadRequest)
+		writeJSONError(w, "Give the dashboard an address, e.g. /home", http.StatusBadRequest)
 		return
 	}
 	if why := dashboardPathProblem(body.Path); why != "" {
-		writeJSONError(w, "Invalid path: the path "+why, http.StatusBadRequest)
+		writeJSONError(w, why+".", http.StatusBadRequest)
 		return
 	}
 	id, ae := newNodeID("dashboard")

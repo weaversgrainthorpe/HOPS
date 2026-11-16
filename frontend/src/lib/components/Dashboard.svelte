@@ -754,7 +754,7 @@
               tabindex={activeTabIndex === index ? 0 : -1}
               aria-selected={activeTabIndex === index}
               aria-label={`Switch to ${tab.name} tab`}
-              title={tabsEditable ? 'Drag to reorder (or Alt+Left / Alt+Right); drop items here to move them to this tab' : undefined}
+              title={tabsEditable ? 'Drag to reorder (or Alt+Left / Alt+Right); drop tiles and folders here to move them to this tab' : undefined}
               aria-describedby={tabsEditable && tabText.invalid ? tabNoteId(tab.id) : undefined}
               data-drag-tab={tabsEditable ? tab.id : undefined}
               data-tab-button={tab.id}

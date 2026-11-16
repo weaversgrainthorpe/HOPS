@@ -50,7 +50,7 @@ describe('BackupsPanel', () => {
 
   it('a dashboard being edited (open edit session or parked draft): Restore is refused with the reason, nothing sent (audit #4)', async () => {
     vi.mocked(restoreBackup).mockClear();
-    const why = 'Not restored: "Home" is being edited (an edit session or unsaved draft is open). Save or discard that first, then restore the backup.';
+    const why = 'Not restored: "Home" has unsaved changes in this browser. Open it, click Save or Discard in the bottom toolbar, then restore the backup.';
     vi.mocked(anyBeingEditedRefusal).mockReturnValue(why);
     try {
       render(BackupsPanel);

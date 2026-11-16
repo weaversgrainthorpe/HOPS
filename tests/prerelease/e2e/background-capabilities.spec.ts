@@ -139,7 +139,7 @@ test.describe('background dialog driven by the capability table', () => {
     // controls take the clicks.
     await expect(panel.locator('.row.asked-for')).toContainText('Animated folder backgrounds');
     await expect(panel.locator('.row.asked-for')).toBeInViewport();
-    const override = panel.getByRole('checkbox', { name: 'Override for this dashboard: Animated folder backgrounds' });
+    const override = panel.getByRole('checkbox', { name: 'Different for this dashboard: Animated folder backgrounds' });
     await expect(override).toBeChecked();
     const value = panel.getByRole('checkbox', { name: 'Animated folder backgrounds', exact: true });
     await expect(value).not.toBeChecked();

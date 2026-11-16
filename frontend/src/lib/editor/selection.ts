@@ -117,5 +117,16 @@ export function theseItems(nodes: LayoutNode[]): string {
   const folders = nodes.filter((n) => n?.kind === 'folder').length;
   const tiles = nodes.length - folders;
   if (nodes.length === 1) return folders ? 'the folder' : 'the tile';
-  return nodes.length === 0 ? 'the items' : `the ${counted(tiles, folders)}`;
+  return nodes.length === 0 ? 'the tiles and folders' : `the ${counted(tiles, folders)}`;
+}
+
+/**
+ * The ids' tiles and folders counted ("2 tiles and a folder" as counted() says it), from the
+ * dashboard d; when some are no longer there, "<n> tiles and folders" (never "items").
+ */
+export function countedIds(d: LayoutDashboard | null | undefined, ids: string[]): string {
+  const nodes = d ? ids.map((id) => findNode(d, id)).filter((n): n is LayoutNode => !!n) : [];
+  if (nodes.length !== ids.length || nodes.length === 0) return `${ids.length} tiles and folders`;
+  const folders = nodes.filter((n) => n.kind === 'folder').length;
+  return counted(nodes.length - folders, folders);
 }

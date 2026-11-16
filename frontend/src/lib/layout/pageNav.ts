@@ -150,7 +150,7 @@ export const MORE_PAGES_NOTE = 'More items: minimise a folder above to page this
 /** The note's full words for a screen reader and on hover: where it is, and the two ways on. */
 export function morePagesLabel(name: string, page: number, pages: number): string {
 	const next = (page + 1) % Math.max(1, pages);
-	return `${name}: more items, page ${page + 1} of ${pages}. Minimise a folder above to page this one with its arrows, or tap here for page ${next + 1}.`;
+	return `${name}: more tiles, page ${page + 1} of ${pages}. Minimise a folder above to page this one with its arrows, or tap here for page ${next + 1}.`;
 }
 
 /** The narrowest an inner bar's name draws: about three letters and an ellipsis at 11 px. */

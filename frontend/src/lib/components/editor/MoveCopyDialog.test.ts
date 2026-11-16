@@ -112,7 +112,7 @@ describe('MoveCopyDialog tree picker', () => {
     await expand(/^F1/);
     await expand(/^G1/);
     await fireEvent.click(item(/^H1/));
-    expect(screen.getByText(/Too deep: that would put items .* Choose another destination\./)).toBeInTheDocument();
+    expect(screen.getByText(/Too deep: that would put tiles .* Choose another destination\./)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^Move$/ })).toBeDisabled();
     expect(screen.getByRole('button', { name: /^Copy$/ })).toBeDisabled();
     const before = draft();
@@ -229,7 +229,7 @@ describe('MoveCopyDialog tree picker', () => {
     vi.mocked(api.transferNodes).mockResolvedValue({ sourceRevision: 6, targetRevision: 3 });
     // x is inside f1: it goes with its folder, and is neither sent again nor counted again.
     render(MoveCopyDialog, { ids: ['x', 'f1'], onClose });
-    expect(screen.getByText(/Move or copy this item to/)).toBeInTheDocument();
+    expect(screen.getByText(/Move or copy this folder to/)).toBeInTheDocument();
     await expand(/^Other/);
     await fireEvent.click(item(/^OT/));
     await fireEvent.click(screen.getByRole('button', { name: /^Move$/ }));
@@ -264,7 +264,7 @@ describe('Move or copy from the selection bar (the same dialog)', () => {
     await fireEvent.click(screen.getByRole('button', { name: 'Move or copy to…' }));
     await tick();
     expect(screen.getByRole('dialog', { name: 'Move or copy' })).toBeInTheDocument();
-    expect(screen.getByText(/Move or copy these 2 items to/)).toBeInTheDocument();
+    expect(screen.getByText(/Move or copy these 2 tiles to/)).toBeInTheDocument();
     await expand(/^Main/);
     await fireEvent.click(item(/^C1/));
     await fireEvent.click(screen.getByRole('button', { name: /^Move$/ }));
@@ -325,13 +325,13 @@ describe('Move or copy: the same after-state on this dashboard as to another, an
       await expand(/^Other/);
       expect(item(/^OT/).textContent).toContain('Being edited');
       await fireEvent.click(item(/^OT/));
-      expect(screen.getByText(/^Not moved or copied: "Other" is being edited/)).toBeInTheDocument();
+      expect(screen.getByText(/^Not moved or copied: "Other" has unsaved changes in this browser/)).toBeInTheDocument();
       expect(screen.getByRole('button', { name: /^Move$/ })).toBeDisabled();
       expect(screen.getByRole('button', { name: /^Copy$/ })).toBeDisabled();
       // And called directly, it is refused before sending, saying why.
       const err = vi.spyOn(toast, 'error');
       expect(await transferSelection(['a'], 'move', 'o', { tabId: 'ot' })).toBe(false);
-      expect(err.mock.calls.at(-1)![0]).toMatch(/^Not moved: "Other" is being edited/);
+      expect(err.mock.calls.at(-1)![0]).toMatch(/^Not moved: "Other" has unsaved changes in this browser/);
       expect(api.transferNodes).not.toHaveBeenCalled();
     } finally {
       setOtherTabsEditing(null);

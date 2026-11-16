@@ -91,7 +91,7 @@ var rowCheckPrefix = regexp.MustCompile(`^.*` + regexp.QuoteMeta(rowCheckID) + `
 // dialog's label, longest first.
 var fieldLabels = []struct{ key, label string }{
 	{"statusCheck.timeoutSeconds", "Status check › Timeout for this tile"},
-	{"statusCheck.upCodes", "Status check › Only these answers"},
+	{"statusCheck.upCodes", "Status check › Only these answer codes"},
 	{"statusCheck.mustContain", "Status check › Page must contain"},
 	{"statusCheck.enabled", "Status check"},
 	{"statusCheck", "Status check"},

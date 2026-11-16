@@ -187,7 +187,7 @@ func TestV3Put_Rejections(t *testing.T) {
 		{"5001 nodes", many(5001), 1, "d1", 400, "5000"},
 		{"depth 13", deep(13), 1, "d1", 400, "12"},
 		{"no placement", noPlacement, 1, "d1", 400, "placement"},
-		{"unsafe path", badPath, 1, "d1", 400, "path"},
+		{"unsafe path", badPath, 1, "d1", 400, "address"},
 	}
 	for _, tc := range cases {
 		code, resp := v3Put(c, tc.url, tc.d, tc.rev)

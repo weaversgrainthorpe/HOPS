@@ -57,18 +57,19 @@ export function dashboardPathProblem(
 	selfId: string,
 	others: Iterable<{ id: string; name?: string; path?: string }>
 ): string {
-	if (!path.replace(/^\/+/, '')) return 'A dashboard path is required';
-	if (path !== path.trim()) return 'The path starts or ends with whitespace';
+	if (!path.replace(/^\/+/, '')) return 'Give the dashboard an address, e.g. /home';
+	if (path !== path.trim()) return 'Remove the spaces at the start or end of the address';
 	const first = path.replace(/^\/+/, '').split('/')[0].toLowerCase();
-	if (RESERVED.has(first)) return `The path "/${first}" is reserved by HOPS (its own page or route), so a dashboard there could not be opened`;
+	if (RESERVED.has(first)) return `/${first} is one of HOPS's own pages, so a dashboard can't use it. Choose another address`;
 	for (const ch of path) {
 		const c = ch.codePointAt(0)!;
-		if (ch === '\\') return 'The path contains a backslash ("\\")';
-		if (c < 0x20 || c === 0x7f) return 'The path contains a control character';
+		if (ch === '\\') return 'The address has a backslash ("\\") in it';
+		if (c < 0x20 || c === 0x7f) return "The address has a character that can't be used";
 	}
 	for (const d of others) {
 		if (d.id !== selfId && d.path && norm(d.path) === norm(path)) {
-			return `Path ${path} is already used by the dashboard ${d.name || d.id}`;
+			// Named by its name, never its id.
+			return d.name?.trim() ? `${path} is already the address of "${d.name}". Choose another` : `${path} is already the address of another dashboard. Choose another`;
 		}
 	}
 	return '';

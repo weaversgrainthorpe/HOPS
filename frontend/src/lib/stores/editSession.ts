@@ -370,7 +370,7 @@ export function dashboardsBeingEdited(): Set<string> {
  * `refused` leads ("Not saved"), `then` ends ("save the tab order").
  */
 export function beingEditedMessage(refused: string, name: string, then: string): string {
-  return `${refused}: "${name}" is being edited (an edit session or unsaved draft is open). Save or discard that first, then ${then}.`;
+  return `${refused}: "${name}" has unsaved changes in this browser. Open it, click Save or Discard in the bottom toolbar, then ${then}.`;
 }
 
 /**
@@ -454,7 +454,7 @@ export function begin(dashboardId: string): void {
     return;
   }
   if (typeof d.revision !== 'number') {
-    toast.error("This dashboard has no known revision, so editing can't start. Reload the page.");
+    toast.error("HOPS can't tell which version of this dashboard this page has, so editing can't start. Reload the page.");
     return;
   }
   noteWholeConfigNeeded();
@@ -510,7 +510,7 @@ export function apply(
   }
   const drops = s.undo.length >= UNDO_CAP;
   if (drops && !s.undoDropped) {
-    toast.info(`Undo keeps your last ${UNDO_CAP} changes, so your earliest changes can no longer be undone. They stay in the draft; Discard still restores the saved dashboard.`);
+    toast.info(`Undo keeps your last ${UNDO_CAP} changes, so your earliest changes can no longer be undone. They're still in your unsaved changes; Discard still goes back to the last saved version.`);
   }
   setState({
     ...s,

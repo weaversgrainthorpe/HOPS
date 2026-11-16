@@ -161,7 +161,7 @@ describe('Tab order page', () => {
     await fireEvent.click(btn('Move t1 down'));
     await fireEvent.click(btn('Save'));
     expect(screen.getByRole('alert').textContent).toBe(
-      'Not saved: "Home" is being edited (an edit session or unsaved draft is open). Save or discard that first, then save the tab order.'
+      'Not saved: "Home" has unsaved changes in this browser. Open it, click Save or Discard in the bottom toolbar, then save the tab order.'
     );
     expect(save).not.toHaveBeenCalled();
     expect(rows()[0]).toBe('t2');

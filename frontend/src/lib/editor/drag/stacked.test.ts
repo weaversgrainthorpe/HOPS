@@ -163,7 +163,7 @@ describe('stacked (phone) drag: reorder in reading order', () => {
   it('the first phone reorder in a session says it also moves items in the wide layout; once per session', async () => {
     const { toast } = await import('$lib/stores/toast');
     const { resetEditSessionForTests } = await import('$lib/stores/editSession');
-    const NOTICE = 'Reordering on a narrow screen also moves these items in the wide layout';
+    const NOTICE = 'Reordering on a narrow screen also changes the order on wide screens';
     const spy = vi.spyOn(toast, 'info');
     dragTo('a', [60, 60], [330, 60]);
     drop(330, 60);

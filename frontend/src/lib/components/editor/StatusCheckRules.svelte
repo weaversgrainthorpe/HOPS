@@ -30,7 +30,7 @@
   const codesError = $derived.by<string | null>(() => {
     if (ssh || upMode !== 'custom') return null;
     const r = parseUpCodes(upCodes);
-    return r.ok ? null : r.error;
+    return r.ok ? null : r.error.charAt(0).toUpperCase() + r.error.slice(1);
   });
   const mustError = $derived.by<string | null>(() => {
     if (ssh || mustContain === '') return null;
@@ -64,15 +64,16 @@
       <legend>Counts as up</legend>
       <label class="choice">
         <input type="radio" name="{uid}-up" value="normal" checked={upMode === 'normal'} onchange={() => (upMode = 'normal')} />
-        Normal (any working answer, including please-log-in)
+        Normal (any working answer, including one that asks for a sign-in)
       </label>
       <label class="choice">
         <input type="radio" name="{uid}-up" value="custom" checked={upMode === 'custom'} onchange={() => (upMode = 'custom')} />
-        Only these answers
+        Only these answer codes
       </label>
       {#if upMode === 'custom'}
         <input type="text" placeholder="e.g. 200-299, 404" aria-label="Answers that count as up" bind:value={upCodes}
           aria-invalid={codesError ? 'true' : undefined} aria-describedby={codesError ? `${uid}-codes-err` : undefined} />
+        <small class="codes-hint">Web answer codes: 200–299 means OK, 401/403 asks for a sign-in, 404 means not found.</small>
         {#if codesError}
           <p id="{uid}-codes-err" class="field-error" role="alert">{codesError}</p>
         {/if}

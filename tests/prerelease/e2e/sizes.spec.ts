@@ -164,9 +164,9 @@ test('a folder: contents at Medium+ draw items 6 cells square; its closed size a
   await enterEdit(page);
   const dlg = await openEdit(page, f.id('f'), 'Edit folder');
   await dlg.getByRole('slider', { name: 'Contents size' }).fill('3');
-  await dlg.getByRole('slider', { name: 'Size when closed' }).fill('1');
+  await dlg.getByRole('slider', { name: 'Size when minimised' }).fill('1');
   await expect(dlg.getByRole('slider', { name: 'Contents size' })).toHaveAttribute('aria-valuetext', 'Medium+');
-  await expect(dlg.getByRole('slider', { name: 'Size when closed' })).toHaveAttribute('aria-valuetext', 'Small+');
+  await expect(dlg.getByRole('slider', { name: 'Size when minimised' })).toHaveAttribute('aria-valuetext', 'Small+');
   await dlg.getByRole('button', { name: /^Save/ }).click();
   await expect(dlg).toBeHidden();
   await settled(page);

@@ -18,7 +18,7 @@
   import DestinationTree, { type TreeRow } from './DestinationTree.svelte';
   import { isDescendant, type ContainerRef } from '$lib/editor/treeOps';
   import { containerOfNode, findIn } from '$lib/editor/editorActions';
-  import { selectionTargets } from '$lib/editor/selection';
+  import { countedIds, selectionTargets } from '$lib/editor/selection';
   import { SAVE_FIRST, landingLimitProblem, moveOrCopyHere, transferSelection } from '$lib/editor/selectionActions';
   import { allTabsReason, copyTabsHere, tabLandingProblem, tabsOf, transferTabs } from '$lib/editor/tabActions';
   import { beingEditedMessage, dashboardsBeingEdited, session, dirty, save } from '$lib/stores/editSession';
@@ -129,7 +129,7 @@
   const count = $derived(
     tabMode
       ? tabs.length === 1 ? 'this tab' : `these ${tabs.length} tabs`
-      : targets.length === 1 ? 'this item' : `these ${targets.length} items`
+      : targets.length === 1 ? (current && findIn(current, targets[0])?.kind === 'folder' ? 'this folder' : 'this tile') : `these ${current ? countedIds(current, targets) : `${targets.length} tiles and folders`}`
   );
 
   const destRef = (r: TreeRow): ContainerRef => (r.folderId ? { tabId: r.tabId!, folderId: r.folderId } : { tabId: r.tabId! });

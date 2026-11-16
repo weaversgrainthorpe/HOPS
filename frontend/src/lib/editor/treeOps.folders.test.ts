@@ -88,7 +88,7 @@ describe('insertIntoFolder', () => {
   it('refuses a bad index, a used id, a tile as the folder and an unknown folder', () => {
     expect(() => insertIntoFolder(dash(), 'f1', tile('n'), NaN)).toThrow(TreeOpError);
     expect(() => insertIntoFolder(dash(), 'f1', tile('n'), 1.5)).toThrow(TreeOpError);
-    expect(() => insertIntoFolder(dash(), 'f1', tile('a'), 0)).toThrow(/already exists/);
+    expect(() => insertIntoFolder(dash(), 'f1', tile('a'), 0)).toThrow(/already on this dashboard/);
     expect(() => insertIntoFolder(dash(), 'a', tile('n'), 0)).toThrow(TreeOpError);
     expect(() => insertIntoFolder(dash(), 'nope', tile('n'), 0)).toThrow(/no longer exists/);
   });
@@ -154,7 +154,7 @@ describe('moveBetween', () => {
   it('refuses a folder into itself or a descendant, and an item with its own folder', () => {
     expect(() => moveBetween(dash(), ['f1'], { tabId: 't1', folderId: 'f1' }, 0)).toThrow(/into itself/);
     expect(() => moveBetween(dash(), ['f1'], { tabId: 't1', folderId: 'f2' }, 0)).toThrow(/into itself/);
-    expect(() => moveBetween(dash(), ['f1', 'x'], { tabId: 't2' }, [p(0, 4), p(2, 4)])).toThrow(/folder that contains it/);
+    expect(() => moveBetween(dash(), ['f1', 'x'], { tabId: 't2' }, [p(0, 4), p(2, 4)])).toThrow(/folder that holds it/);
   });
   it('refuses a tab overlap without a push', () => {
     expect(() => moveBetween(dash(), ['x'], { tabId: 't1' }, [p(0, 0)])).toThrow(/space is taken/);
@@ -311,8 +311,8 @@ describe('groupIntoNewFolder (Make a folder)', () => {
   it('refuses nothing selected and a folder going inside itself', () => {
     expect(() => groupIntoNewFolder(dash(), [], ALL)).toThrow(/Nothing is selected/);
     // A folder inside itself (its contents ticked first): the folder with its contents.
-    expect(() => groupIntoNewFolder(dash(), ['x', 'f1'], ALL)).toThrow(/together with the folder that contains it/);
-    expect(() => groupIntoNewFolder(dash(), ['a', 'f1', 'x'], ALL)).toThrow(/together with the folder that contains it/);
+    expect(() => groupIntoNewFolder(dash(), ['x', 'f1'], ALL)).toThrow(/together with the folder that holds it/);
+    expect(() => groupIntoNewFolder(dash(), ['a', 'f1', 'x'], ALL)).toThrow(/together with the folder that holds it/);
   });
   it('no overlaps after push', () => {
     const d = deepFreeze({

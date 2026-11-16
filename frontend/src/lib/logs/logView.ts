@@ -44,7 +44,7 @@ export interface LogsResponse {
 	records: LogRecord[];
 }
 
-const UNREADABLE = 'The server sent log lines this version of HOPS cannot read.';
+const UNREADABLE = "HOPS sent log lines this page can't read. Reload the page.";
 const isStr = (v: unknown): v is string => typeof v === 'string';
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const isLevel = (v: unknown): v is LogLevel => isStr(v) && (ORDER as string[]).includes(v);

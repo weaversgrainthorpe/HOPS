@@ -33,7 +33,7 @@ import { withLook, settingsChanges, type DashboardLook } from '$lib/editor/dashb
  * with this visible message instead of mixing forms.
  */
 export const OLD_LAYOUT_FORM =
-  'Not saved: this dashboard was loaded from a different HOPS layout version. Reload the page, then make your change again.';
+  'HOPS was updated since this page was loaded, so this change was not saved. Reload the page, then make the change again.';
 
 /**
  * The refusal of a write from the signed-out view of the dashboards (loaded with no full sign-in):
@@ -800,7 +800,7 @@ function heldDashboard(id: string, what: string): LayoutDashboard {
     throw err;
   }
   if (typeof d.revision !== 'number') {
-    const err = new Error('Dashboard has no known revision — reload and try again');
+    const err = new Error("HOPS can't tell which version of this dashboard this page has. Reload the page and try again.");
     toast.error(`${what}: ${err.message}`);
     throw err;
   }

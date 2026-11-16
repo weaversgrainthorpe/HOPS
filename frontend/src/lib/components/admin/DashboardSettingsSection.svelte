@@ -49,7 +49,7 @@
   const ROWS: Row[] = [
     { key: 'statusCheckIntervalMinutes', label: 'Check interval', kind: 'int', min: 1, unit: 'minute' },
     { key: 'statusCheckTimeoutSeconds', label: 'Check timeout', kind: 'int', min: 1, unit: 'second' },
-    { key: 'editIdleTimeoutMinutes', label: 'Edit mode idle timeout', kind: 'int', min: 0, unit: 'minute', zeroOff: true, globalKey: 'editmode.idle_timeout_minutes' },
+    { key: 'editIdleTimeoutMinutes', label: 'Leave edit mode when idle', kind: 'int', min: 0, unit: 'minute', zeroOff: true, globalKey: 'editmode.idle_timeout_minutes' },
     { key: 'animatedFolderBackgrounds', label: 'Animated folder backgrounds', kind: 'bool' }
   ];
 
@@ -227,7 +227,7 @@
   <div class="row gate-row">
     <StatusCheckSetting level="dashboard" bind:value={gate} context={gateContext} />
   </div>
-  <p class="hint">Each setting below inherits the global value unless you override it for this dashboard.</p>
+  <p class="hint">Each setting below follows Settings › Global settings unless you tick "Different for this dashboard".</p>
   {#each ROWS as row (row.key)}
     <div class="row">
       <div class="row-head">
@@ -236,11 +236,11 @@
           <input
             type="checkbox"
             checked={enabled[row.key]}
-            aria-label={`Override for this dashboard: ${row.label}`}
+            aria-label={`Different for this dashboard: ${row.label}`}
             disabled={blocked(row)}
             onchange={(e) => toggle(row.key, e.currentTarget.checked)}
           />
-          Override for this dashboard
+          Different for this dashboard
         </label>
       </div>
       <div class="row-body">
@@ -250,7 +250,7 @@
             <button type="button" class="reset-btn" onclick={loadGlobals}>Retry</button>
           </span>
         {:else if !enabled[row.key]}
-          <span class="inherited">Inherited: {display(row, effective[row.key])}</span>
+          <span class="inherited">Global setting: {display(row, effective[row.key])}</span>
         {:else if row.kind === 'bool'}
           <input
             type="checkbox"
@@ -287,10 +287,10 @@
           type="button"
           class="reset-btn"
           disabled={!enabled[row.key] || blocked(row)}
-          aria-label={`Reset to inherit: ${row.label}`}
+          aria-label={`Use the global setting: ${row.label}`}
           onclick={() => toggle(row.key, false)}
         >
-          Reset to inherit
+          Use the global setting
         </button>
       </div>
       {#if rowProblem(row)}

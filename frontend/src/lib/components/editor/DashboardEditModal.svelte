@@ -196,7 +196,7 @@
       }
       if (!setLook(nextHeader, bg.value, itemSize, { ...details, settings })) {
         // apply() has already said why (a toast); say it here too, where the user is looking.
-        problem = "The changes couldn't be applied to the draft (see the message).";
+        problem = "The changes couldn't be made (see the message above).";
         return;
       }
       onClose();
@@ -342,13 +342,13 @@
   </div>
   <div role="tabpanel" id="dash-edit-panel-settings" aria-labelledby="dash-edit-tab-settings" hidden={active !== 'settings'} bind:this={settingsPanel}>
     <div class="row item-size-row">
-      <label class="row-label" for="dash-new-item-size">New item size</label>
+      <label class="row-label" for="dash-new-item-size">Size for new tiles and folders</label>
       <select id="dash-new-item-size" bind:value={itemSize} aria-describedby="dash-new-item-size-help">
         {#each ITEM_SIZES as s (s)}
           <option value={s}>{SIZE_LABELS[s]}</option>
         {/each}
       </select>
-      <small id="dash-new-item-size-help">The size of tiles and folders you add from now on. Items you already have keep their size.</small>
+      <small id="dash-new-item-size-help">The size of tiles and folders you add from now on. Tiles and folders you already have keep their size.</small>
     </div>
     <DashboardSettingsSection
       bind:this={settingsSection}

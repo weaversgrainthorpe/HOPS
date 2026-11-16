@@ -55,7 +55,7 @@ describe('the shape picker', () => {
   it('an unknown stored look is said, no look is ticked, and nothing is silently swapped', async () => {
     const onSave = vi.fn();
     render(FolderEditModal, { folder: f({ shape: 'folder-tab' as never }), onSave, onCancel: vi.fn() });
-    expect(screen.getByText(/Unknown look/).textContent).toMatch(/folder-tab/);
+    expect(screen.getByText(/isn't one this HOPS knows/).textContent).toMatch(/isn't one this HOPS knows/);
     expect(looks().getAllByRole('radio').some((r) => (r as HTMLInputElement).checked)).toBe(false);
   });
   it('a look that needs more room than there is: the reason shows and Save is refused', async () => {

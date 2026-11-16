@@ -16,8 +16,8 @@ describe('StatusCheckRules', () => {
     expect(timeout()).toBeTruthy();
     expect(screen.getByText("Leave empty to use the dashboard's timeout")).toBeTruthy();
     expect(screen.getByRole('group', { name: 'Counts as up' })).toBeTruthy();
-    expect(screen.getByRole('radio', { name: 'Normal (any working answer, including please-log-in)' })).toBeChecked();
-    expect(screen.getByRole('radio', { name: 'Only these answers' })).toBeTruthy();
+    expect(screen.getByRole('radio', { name: 'Normal (any working answer, including one that asks for a sign-in)' })).toBeChecked();
+    expect(screen.getByRole('radio', { name: 'Only these answer codes' })).toBeTruthy();
     expect(codes()).toBeNull();
     expect(must()).toBeTruthy();
     expect(screen.getByText('Exact text, any capitals. Looks in the first 256 KB of the page.')).toBeTruthy();
@@ -33,7 +33,7 @@ describe('StatusCheckRules', () => {
   it('a bad code list shows the parser message; Normal hides it and clears the error', async () => {
     const { component } = mount({ upMode: 'custom', upCodes: '200-' });
     expect(codes()).toBeTruthy();
-    expect(screen.getByRole('alert').textContent).toMatch(/not a status code or range/);
+    expect(screen.getByRole('alert').textContent).toMatch(/isn't a code or range/);
     await fireEvent.click(screen.getByRole('radio', { name: /^Normal/ }));
     expect(codes()).toBeNull();
     expect(screen.queryByRole('alert')).toBeNull();

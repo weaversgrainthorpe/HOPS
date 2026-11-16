@@ -90,7 +90,7 @@
   <Icon icon="mdi:information" width="20" />
   <div>
     <strong>Right section (fixed)</strong>
-    <p>Text size controls, theme toggle, edit mode, help, about, and admin link always visible</p>
+    <p>Always shows: text size, theme, Edit, Help, About and Settings (gear).</p>
   </div>
 </div>
 

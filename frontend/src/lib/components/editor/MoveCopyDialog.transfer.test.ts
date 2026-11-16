@@ -308,7 +308,7 @@ describe('the move itself: the editor waits for it, and an unknown result is sai
     const err = vi.spyOn(toast, 'error');
     expect(await transferSelection(['a', 'b'], 'move', 'lab', { tabId: 'lm' })).toBe(false);
     expect(err).toHaveBeenCalledWith(
-      "No clear answer came back from HOPS. HOPS couldn't tell whether the items were moved, so the dashboards are being reloaded to show where they are now."
+      "No clear answer came back from HOPS. HOPS couldn't tell whether the tiles and folders were moved, so the dashboards are being reloaded to show where they are now."
     );
     expect(err.mock.calls.some(([m]) => /nothing was moved/.test(String(m)))).toBe(false);
     expect(api.getConfig).toHaveBeenCalled();
@@ -328,7 +328,7 @@ describe('the move itself: the editor waits for it, and an unknown result is sai
     vi.mocked(api.getConfig).mockClear();
     const err = vi.spyOn(toast, 'error');
     expect(await transferSelection(['a'], 'move', 'lab', { tabId: 'lm' })).toBe(false);
-    expect(err).toHaveBeenCalledWith(expect.stringMatching(new RegExp(`^An error \\(${status}\\) came from between this browser and HOPS, not from HOPS itself\\. HOPS couldn't tell whether the items were moved`)));
+    expect(err).toHaveBeenCalledWith(expect.stringMatching(new RegExp(`^An error \\(${status}\\) came from between this browser and HOPS, not from HOPS itself\\. HOPS couldn't tell whether the tiles and folders were moved`)));
     expect(err.mock.calls.some(([m]) => /nothing was moved/.test(String(m)))).toBe(false);
     expect(api.getConfig).toHaveBeenCalled();
   });
@@ -354,14 +354,14 @@ describe('the move itself: the editor waits for it, and an unknown result is sai
       await vi.advanceTimersByTimeAsync(TRANSFER_TIMEOUT_MS);
       expect(await pending).toBe(false);
       expect(get(sessionBusy)).toBeNull();
-      expect(err).toHaveBeenCalledWith(expect.stringMatching(/^Moving is taking too long, so the editor has stopped waiting\. HOPS couldn't tell whether the items were moved/));
+      expect(err).toHaveBeenCalledWith(expect.stringMatching(/^Moving is taking too long, so the editor has stopped waiting\. HOPS couldn't tell whether the tiles and folders were moved/));
       expect(api.getConfig).toHaveBeenCalled();
       // The late answer: said, the layout reloaded, the session never moved onto it.
       const info = vi.spyOn(toast, 'info');
       vi.mocked(api.getConfig).mockClear();
       answer({ sourceRevision: 6, targetRevision: 4, layout: afterMove(['a'], 'lm') });
       await vi.advanceTimersByTimeAsync(0);
-      expect(info).toHaveBeenCalledWith('The items were moved after all; the dashboards have been reloaded.');
+      expect(info).toHaveBeenCalledWith('The tiles and folders were moved after all; the dashboards have been reloaded.');
       expect(api.getConfig).toHaveBeenCalled();
       expect(get(session)!.baseRevision).toBe(5);
       expect(get(session)!.crossMove).toBeUndefined();

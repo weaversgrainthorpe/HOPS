@@ -54,7 +54,7 @@ async function setSize(page: Page, label: string) {
   const dlg = page.getByRole('dialog', { name: 'Edit dashboard' });
   await dlg.getByRole('tab', { name: 'Settings' }).click();
   await expect(dlg.getByText('The size of tiles and folders you add from now on. Items you already have keep their size.')).toBeVisible();
-  await dlg.getByLabel('New item size').selectOption({ label });
+  await dlg.getByLabel('Size for new tiles and folders').selectOption({ label });
   await dlg.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(dlg).toHaveCount(0);
 }
@@ -103,7 +103,7 @@ test('New item size: Large makes new tiles and folders Large; existing items kee
   await page.getByRole('button', { name: 'Edit dashboard' }).click();
   dlg = page.getByRole('dialog', { name: 'Edit dashboard' });
   await dlg.getByRole('tab', { name: 'Settings' }).click();
-  await expect(dlg.getByLabel('New item size')).toHaveValue('large');
+  await expect(dlg.getByLabel('Size for new tiles and folders')).toHaveValue('large');
   await dlg.getByRole('button', { name: 'Cancel' }).click();
 
   // Back to Medium: new items are Medium again, the Large ones stay Large.

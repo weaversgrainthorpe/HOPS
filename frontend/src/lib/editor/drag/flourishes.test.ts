@@ -1022,7 +1022,7 @@ describe('11. extract and delete', () => {
     const stop = watchEdits();
     node('b', B(0, 0));
     claimFlourish(['b']);
-    apply('Extract and delete', (d) => deleteNodes(d, ['b']));
+    apply('Take everything out, then delete folder', (d) => deleteNodes(d, ['b']));
     expect(document.querySelectorAll('[data-testid="flourish-ghost"]')).toHaveLength(0);
     stop();
   });

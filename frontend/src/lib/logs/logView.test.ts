@@ -43,7 +43,7 @@ describe('parseLogsResponse', () => {
 		['bad dropped', { ...resp(), dropped: 'x' }],
 		['bad record', { ...resp(), records: [{ level: 'info' }] }]
 	])('refuses %s (never shown as an empty log)', (_n, raw) => {
-		expect(() => parseLogsResponse(raw)).toThrow(/cannot read/);
+		expect(() => parseLogsResponse(raw)).toThrow(/can't read/);
 	});
 	it('a record without attrs gets an empty list', () => {
 		const r = parseLogsResponse({ ...resp(), records: [{ time: START, level: 'warn', message: 'x' }] });

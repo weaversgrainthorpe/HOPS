@@ -38,7 +38,7 @@
   // A dialog for an item that has gone (undo, or a reload) closes, saying so.
   $effect(() => {
     if (dlg && (dlg.kind === 'tile' || dlg.kind === 'folder') && dlg.id && draft && !existing) {
-      toast.error('That item no longer exists, so its dialog was closed.');
+      toast.error('That tile or folder is no longer on this dashboard, so its dialog was closed.');
       editorDialog.set(null);
     }
     // The tab dialog (rendered by Dashboard, which owns the tab bar): the same rule.

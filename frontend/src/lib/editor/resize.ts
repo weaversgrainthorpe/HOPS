@@ -89,18 +89,18 @@ export const NARROW_HINT = 'Resizing needs a wider screen';
 export const COLLAPSED_HINT =
   'This folder is minimised, so it has no resize handles — click it (or choose "Open" in its menu) to open it in place and resize it.';
 export const GRID_TILE_HINT = 'A tile takes the space of its Size — change its Size in the tile dialog instead.';
-export const IN_FOLDER_HINT = "Items inside a folder take the folder's contents size — set it in the folder's dialog.";
+export const IN_FOLDER_HINT = "Tiles inside a folder take the folder's contents size — set it in the folder's dialog.";
 export const INNER_FOLDER_HINT =
   "A folder inside a folder has no fixed size: open it, then drag the handles on its dashed outline (or press Shift+Arrow keys) to set the most of its tiles it shows.";
 
 /** Why `id` can't be resized here, or null when it can. */
 export function resizeBlocked(d: LayoutDashboard, id: string, stacked: boolean): string | null {
   const n = findIn(d, id);
-  if (!n) return 'That item no longer exists.';
-  if (!isRenderable(n)) return "That item can't be drawn, so it can't be resized.";
+  if (!n) return 'That tile or folder is no longer on this dashboard.';
+  if (!isRenderable(n)) return "That tile or folder can't be drawn, so it can't be resized.";
   if (stacked) return `${NARROW_HINT}.`;
   const ref = containerOfNode(d, id);
-  if (!ref) return 'That item no longer exists.';
+  if (!ref) return 'That tile or folder is no longer on this dashboard.';
   if (ref.folderId !== undefined) return n.kind === 'folder' ? INNER_FOLDER_HINT : IN_FOLDER_HINT;
   if (n.kind === 'tile') return GRID_TILE_HINT;
   if (n.display === 'collapsed') return COLLAPSED_HINT;
@@ -111,7 +111,7 @@ export function resizeBlocked(d: LayoutDashboard, id: string, stacked: boolean):
 export function resizeTarget(d: LayoutDashboard, id: string, w: number, h: number): ResizeResult {
   try {
     const to = containerOfNode(d, id);
-    if (!to) return { kind: 'invalid', reason: 'That item no longer exists.' };
+    if (!to) return { kind: 'invalid', reason: 'That tile or folder is no longer on this dashboard.' };
     const r = resolveContainer(d, to);
     const at = resizedPlacement(d, id, w, h);
     const push = pushAside(r.container, new Set([id]), at);
@@ -133,7 +133,7 @@ export function resizeTarget(d: LayoutDashboard, id: string, w: number, h: numbe
 export function innerResizeTarget(d: LayoutDashboard, id: string, inner: InnerResize, dCols: number, dRows: number): ResizeResult {
   const n = findIn(d, id);
   const to = containerOfNode(d, id);
-  if (!n || !to) return { kind: 'invalid', reason: 'That item no longer exists.' };
+  if (!n || !to) return { kind: 'invalid', reason: 'That tile or folder is no longer on this dashboard.' };
   if (n.kind !== 'folder' || to.folderId === undefined) return { kind: 'invalid', reason: 'Only a folder inside a folder has these handles.' };
   const moved = clampMaxTiles({ cols: inner.start.cols + dCols, rows: inner.start.rows + dRows }, inner);
   // An axis is written only when the handle really changed it: one kept at its stored value (bigger than the
@@ -151,7 +151,7 @@ export function innerResizeTarget(d: LayoutDashboard, id: string, inner: InnerRe
   const why: string[] = [];
   if (over('cols')) why.push(innerLimitReason(inner, 'cols'));
   if (over('rows')) why.push(innerLimitReason(inner, 'rows'));
-  if ((dCols < 0 && want.cols < inner.min.cols) || (dRows < 0 && want.rows < inner.min.rows)) why.push('the fewest its items allow');
+  if ((dCols < 0 && want.cols < inner.min.cols) || (dRows < 0 && want.rows < inner.min.rows)) why.push('the fewest its tiles and folders allow');
   return {
     kind: 'resize', id, to, at: { x: 0, y: 0, w: o.w, h: o.h }, push: new Map(), tiles, shown: drawn,
     readout: `${drawn.cols} × ${drawn.rows}${why.length ? ` (${why.join('; ')})` : ''}`
@@ -175,8 +175,8 @@ export function setInnerLimits(id: string, l: InnerResize | null, was?: InnerRes
  */
 function limitNote(at: Placement, w: number, h: number, why?: { w: string; h: string }): string | undefined {
   const notes: string[] = [];
-  if (at.h > h) notes.push(`can't be any shorter than ${at.h} half-steps down: it needs ${why?.h ?? 'room for its title, one item and the page bar'}`);
-  if (at.w > w) notes.push(`can't be any narrower than ${at.w} half-steps across: it needs ${why?.w ?? 'room for one item'}`);
+  if (at.h > h) notes.push(`can't be any shorter than ${at.h} half-steps down: it needs ${why?.h ?? 'room for its title, one tile and the page bar'}`);
+  if (at.w > w) notes.push(`can't be any narrower than ${at.w} half-steps across: it needs ${why?.w ?? 'room for one tile'}`);
   if (at.w < w) notes.push("can't be any wider here: it reaches the edge of the tab");
   if (!notes.length) return undefined;
   const text = notes.join('; and ');
@@ -205,7 +205,7 @@ export function commitResize(t: ResizeTarget): string | null {
     return null;
   }
   if (!findIn(d, t.id)) {
-    toast.error('That item no longer exists, so nothing changed.');
+    toast.error('That tile or folder is no longer on this dashboard, so nothing changed.');
     return null;
   }
   if (resizeUnchanged(d, t)) return '';
@@ -251,7 +251,7 @@ export function resizeBy(id: string, dw: number, dh: number): boolean {
       const nm = findIn(d, id)?.name || 'Untitled';
       toast.info(
         dw < 0 || dh < 0
-          ? `"${nm}" can't show fewer tiles: one of its items needs this much.`
+          ? `"${nm}" can't show fewer tiles: one of its tiles or folders needs this much.`
           : `"${nm}" is already ${innerLimitReason(lim, dw > 0 ? 'cols' : 'rows')}.`
       );
       return false;
@@ -276,7 +276,7 @@ export function resizeBy(id: string, dw: number, dh: number): boolean {
       dw < 0 || dh < 0
         ? why
           ? `"${name}" can't get any ${dw < 0 ? 'narrower' : 'shorter'}: it needs ${dw < 0 ? why.w : why.h}.`
-          : `"${name}" can't get any smaller: it needs room for its title, one item and the page bar.`
+          : `"${name}" can't get any smaller: it needs room for its title, one tile and the page bar.`
         : `"${name}" can't get any bigger here.`
     );
     return false;

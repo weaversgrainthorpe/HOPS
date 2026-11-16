@@ -268,9 +268,9 @@ describe('unknown shape: drawn Rounded with a visible note in edit mode', () => 
     r.unmount();
     const e = await renderEditing(tree);
     const n1 = el(e.container, 'o').querySelector('[data-shape-unknown]') as HTMLElement;
-    expect(n1.textContent).toMatch(/folder-tab/);
+    expect(n1.textContent).toMatch(/isn't one this HOPS knows, so it shows as Rounded/);
     expect(n1.textContent).toMatch(/Rounded/i);
-    expect((el(e.container, 'm').querySelector('[data-shape-unknown]') as HTMLElement).textContent).toMatch(/blob/);
+    expect((el(e.container, 'm').querySelector('[data-shape-unknown]') as HTMLElement).textContent).toMatch(/isn't one this HOPS knows/);
   });
   it('a missing shape is plain Rounded (no note): the default for existing folders', async () => {
     await renderEditing([folder('o', kids(2))]);

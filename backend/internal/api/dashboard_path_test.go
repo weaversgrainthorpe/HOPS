@@ -42,7 +42,7 @@ func TestCreateDashboard_RejectsUnsafePath(t *testing.T) {
 	before := storedRaw(db)
 	for _, p := range badDashboardPaths {
 		code, resp := c.do("POST", "/api/dashboards", map[string]interface{}{"name": "Bad Dash", "path": p})
-		if code != 400 || !strings.Contains(resp["error"].(string), "path") {
+		if code != 400 || !strings.Contains(resp["error"].(string), "address") {
 			t.Errorf("%q: %d %v", p, code, resp)
 		}
 	}
@@ -125,7 +125,7 @@ func TestPromoteNewDashboard_RejectsUnsafePath(t *testing.T) {
 // unreachable (the page or route wins), so it is refused, case-insensitively.
 func TestDashboardPathProblem_ReservedSegments(t *testing.T) {
 	for _, p := range []string{"/add", "add", "/Settings", "/settings/x", "/admin", "/api", "/icons", "/backgrounds", "/presets", "/_app/x"} {
-		if why := dashboardPathProblem(p); !strings.Contains(why, "reserved") {
+		if why := dashboardPathProblem(p); !strings.Contains(why, "one of HOPS's own pages") {
 			t.Errorf("%q: got %q, want a reserved-path refusal", p, why)
 		}
 	}
@@ -234,7 +234,7 @@ func TestImport_ReservedPathIsRenamedAndReported(t *testing.T) {
 		d := v3Body(t, c, "d1")
 		d["path"] = "/settings"
 		code, resp := v3Put(c, "d1", d, 1)
-		if code != 400 || !strings.Contains(resp["error"].(string), "reserved") {
+		if code != 400 || !strings.Contains(resp["error"].(string), "one of HOPS's own pages") {
 			t.Errorf("%d %v", code, resp)
 		}
 	})

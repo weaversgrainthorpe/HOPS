@@ -91,7 +91,7 @@ describe('DashboardList create (POST /api/dashboards)', () => {
     await fireEvent.click(screen.getByRole('button', { name: /new dashboard/i }));
     await tick();
     await fireEvent.input(screen.getByLabelText('Name'), { target: { value: 'Media' } });
-    await fireEvent.input(screen.getByLabelText(/URL path/), { target: { value: '/media' } });
+    await fireEvent.input(screen.getByLabelText(/^Address/), { target: { value: '/media' } });
     await fireEvent.click(screen.getByRole('button', { name: 'Create' }));
     await vi.waitFor(() => expect(api.createDashboard).toHaveBeenCalledWith('Media', '/media'));
     await vi.waitFor(() => expect(screen.getByText('Media')).toBeInTheDocument());
@@ -99,12 +99,12 @@ describe('DashboardList create (POST /api/dashboards)', () => {
   });
 
   it('a refused create keeps the form open (nothing looks saved)', async () => {
-    vi.mocked(api.createDashboard).mockRejectedValue(new Error('Path /home is already used by the dashboard Home'));
+    vi.mocked(api.createDashboard).mockRejectedValue(new Error('/home is already the address of "Home". Choose another.'));
     render(DashboardList);
     await fireEvent.click(screen.getByRole('button', { name: /new dashboard/i }));
     await tick();
     await fireEvent.input(screen.getByLabelText('Name'), { target: { value: 'Dup' } });
-    await fireEvent.input(screen.getByLabelText(/URL path/), { target: { value: '/home' } });
+    await fireEvent.input(screen.getByLabelText(/^Address/), { target: { value: '/home' } });
     await fireEvent.click(screen.getByRole('button', { name: 'Create' }));
     await vi.waitFor(() => expect(api.createDashboard).toHaveBeenCalled());
     await tick();
@@ -205,7 +205,7 @@ describe('DashboardList delete while the dashboard is being edited (audit #4)', 
     await tick();
     expect(get(confirmModalState).isOpen).toBe(false);
     expect(lastError()).toBe(
-      'Not deleted: "Fancy" is being edited (an edit session or unsaved draft is open). Save or discard that first, then delete the dashboard.'
+      'Not deleted: "Fancy" has unsaved changes in this browser. Open it, click Save or Discard in the bottom toolbar, then delete the dashboard.'
     );
     expect(api.deleteDashboard).not.toHaveBeenCalled();
   });
@@ -219,7 +219,7 @@ describe('DashboardList delete while the dashboard is being edited (audit #4)', 
     await tick();
     await fireEvent.click(screen.getByRole('button', { name: 'Delete Fancy' }));
     await tick();
-    expect(lastError()).toMatch(/^Not deleted: "Fancy" is being edited/);
+    expect(lastError()).toMatch(/^Not deleted: "Fancy" has unsaved changes in this browser/);
     expect(api.deleteDashboard).not.toHaveBeenCalled();
     expect(screen.getByText('Fancy')).toBeInTheDocument();
   });

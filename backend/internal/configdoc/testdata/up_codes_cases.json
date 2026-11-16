@@ -8,7 +8,7 @@
   {"in": "600", "ok": false, "error": "600"},
   {"in": "99", "ok": false, "error": "99"},
   {"in": "abc", "ok": false, "error": "abc"},
-  {"in": "200,,404", "ok": false, "error": "empty"},
-  {"in": "200,", "ok": false, "error": "empty"},
+  {"in": "200,,404", "ok": false, "error": "extra comma"},
+  {"in": "200,", "ok": false, "error": "extra comma"},
   {"in": "2xx", "ok": false, "error": "2xx"}
 ]

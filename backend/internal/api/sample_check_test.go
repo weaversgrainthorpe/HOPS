@@ -29,14 +29,14 @@ func TestSample_PassesSaveChecks(t *testing.T) {
 func TestSaveChecksProblem_RefusesWhatASaveRefuses(t *testing.T) {
 	r, _, _ := setupTestRouterCore(t, "", nil, nil, t.TempDir())
 	cases := map[string]func(d configdoc.Obj, doc configdoc.Obj){
-		"reserved": func(d, _ configdoc.Obj) { d["path"] = "/settings" },
-		"longer":   func(d, _ configdoc.Obj) { d["name"] = strings.Repeat("x", maxDashboardNameRunes+1) },
-		"setting":  func(d, _ configdoc.Obj) { d["settings"].(configdoc.Obj)["statusCheckIntervalMinutes"] = -5 },
-		"unknown":  func(d, _ configdoc.Obj) { d["settings"].(configdoc.Obj)["bogus"] = 1 },
+		"own pages": func(d, _ configdoc.Obj) { d["path"] = "/settings" },
+		"longer":    func(d, _ configdoc.Obj) { d["name"] = strings.Repeat("x", maxDashboardNameRunes+1) },
+		"setting":   func(d, _ configdoc.Obj) { d["settings"].(configdoc.Obj)["statusCheckIntervalMinutes"] = -5 },
+		"unknown":   func(d, _ configdoc.Obj) { d["settings"].(configdoc.Obj)["bogus"] = 1 },
 		"already": func(d, doc configdoc.Obj) {
 			doc["dashboards"] = append(doc["dashboards"].([]any), configdoc.Obj{"id": "other", "name": "O", "path": d["path"]})
 		},
-		"whitespace": func(d, _ configdoc.Obj) { d["path"] = " /sample" },
+		"spaces": func(d, _ configdoc.Obj) { d["path"] = " /sample" },
 	}
 	for want, mutate := range cases {
 		doc, err := database.SampleDoc()

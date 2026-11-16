@@ -34,101 +34,101 @@
   {
    "field": "path",
    "value": "/",
-   "want": "A dashboard path is required"
+   "want": "Give the dashboard an address, e.g. /home"
   },
   {
    "field": "path",
    "value": "",
-   "want": "A dashboard path is required"
+   "want": "Give the dashboard an address, e.g. /home"
   },
   {
    "field": "path",
    "value": " /x",
-   "want": "The path starts or ends with whitespace"
+   "want": "Remove the spaces at the start or end of the address"
   },
   {
    "field": "path",
    "value": "/x ",
-   "want": "The path starts or ends with whitespace"
+   "want": "Remove the spaces at the start or end of the address"
   },
   {
    "field": "path",
    "value": "/a\\b",
-   "want": "The path contains a backslash (\"\\\")"
+   "want": "The address has a backslash (\"\\\") in it"
   },
   {
    "field": "path",
    "value": "/a\tb",
-   "want": "The path contains a control character"
+   "want": "The address has a character that can't be used"
   },
   {
    "field": "path",
    "value": "/a\u007fb",
-   "want": "The path contains a control character"
+   "want": "The address has a character that can't be used"
   },
   {
    "field": "path",
    "value": "/d1",
-   "want": "Path /d1 is already used by the dashboard First"
+   "want": "/d1 is already the address of \"First\". Choose another"
   },
   {
    "field": "path",
    "value": "d1",
-   "want": "Path d1 is already used by the dashboard First"
+   "want": "d1 is already the address of \"First\". Choose another"
   },
   {
    "field": "path",
    "value": "/add",
    "reserved": "add",
-   "want": "The path \"/add\" is reserved by HOPS (its own page or route), so a dashboard there could not be opened"
+   "want": "/add is one of HOPS's own pages, so a dashboard can't use it. Choose another address"
   },
   {
    "field": "path",
    "value": "/admin",
    "reserved": "admin",
-   "want": "The path \"/admin\" is reserved by HOPS (its own page or route), so a dashboard there could not be opened"
+   "want": "/admin is one of HOPS's own pages, so a dashboard can't use it. Choose another address"
   },
   {
    "field": "path",
    "value": "/settings",
    "reserved": "settings",
-   "want": "The path \"/settings\" is reserved by HOPS (its own page or route), so a dashboard there could not be opened"
+   "want": "/settings is one of HOPS's own pages, so a dashboard can't use it. Choose another address"
   },
   {
    "field": "path",
    "value": "/api",
    "reserved": "api",
-   "want": "The path \"/api\" is reserved by HOPS (its own page or route), so a dashboard there could not be opened"
+   "want": "/api is one of HOPS's own pages, so a dashboard can't use it. Choose another address"
   },
   {
    "field": "path",
    "value": "/icons",
    "reserved": "icons",
-   "want": "The path \"/icons\" is reserved by HOPS (its own page or route), so a dashboard there could not be opened"
+   "want": "/icons is one of HOPS's own pages, so a dashboard can't use it. Choose another address"
   },
   {
    "field": "path",
    "value": "/backgrounds",
    "reserved": "backgrounds",
-   "want": "The path \"/backgrounds\" is reserved by HOPS (its own page or route), so a dashboard there could not be opened"
+   "want": "/backgrounds is one of HOPS's own pages, so a dashboard can't use it. Choose another address"
   },
   {
    "field": "path",
    "value": "/presets",
    "reserved": "presets",
-   "want": "The path \"/presets\" is reserved by HOPS (its own page or route), so a dashboard there could not be opened"
+   "want": "/presets is one of HOPS's own pages, so a dashboard can't use it. Choose another address"
   },
   {
    "field": "path",
    "value": "/_app",
    "reserved": "_app",
-   "want": "The path \"/_app\" is reserved by HOPS (its own page or route), so a dashboard there could not be opened"
+   "want": "/_app is one of HOPS's own pages, so a dashboard can't use it. Choose another address"
   },
   {
    "field": "path",
    "value": "/Settings/sub",
    "reserved": "settings",
-   "want": "The path \"/settings\" is reserved by HOPS (its own page or route), so a dashboard there could not be opened"
+   "want": "/settings is one of HOPS's own pages, so a dashboard can't use it. Choose another address"
   }
  ]
 }
