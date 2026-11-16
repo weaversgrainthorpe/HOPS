@@ -583,7 +583,7 @@ func TestReservedIDs_MigrationRenamesWithNotice(t *testing.T) {
 		t.Fatalf("ids after migration: %v", all)
 	}
 	n := notices(t, getView(t, c))
-	if len(n) != 1 || !strings.Contains(n[0], `"order"`) || !strings.Contains(n[0], "reserved") {
+	if len(n) != 1 || !strings.Contains(n[0], `"Ord"`) || !strings.Contains(n[0], "one HOPS uses for itself") {
 		t.Fatalf("notices: %q", n)
 	}
 	// And the dashboard is reachable for editing.

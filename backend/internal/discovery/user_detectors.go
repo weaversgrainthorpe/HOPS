@@ -374,7 +374,10 @@ func marshalPatternLists(d *UserDetector) ([5]string, error) {
 // DetectorProblem names a stored detector row that could not be read, so
 // the admin can see (and delete) it instead of the row vanishing.
 type DetectorProblem struct {
-	ID     string `json:"id"`
+	ID string `json:"id"`
+	// Name is the detector's name when that much of the row could be read;
+	// the page names it by this, never by the id.
+	Name   string `json:"name,omitempty"`
 	Reason string `json:"reason"`
 }
 
@@ -474,11 +477,14 @@ func (s *Store) ListDetectors() ([]*UserDetector, []DetectorProblem, error) {
 	for rows.Next() {
 		d, err := scanUserDetector(rows.Scan)
 		if err != nil {
-			id := "(unreadable row)"
+			id, name := "(unreadable row)", ""
 			if d != nil && d.ID != "" {
 				id = d.ID
 			}
-			problems = append(problems, DetectorProblem{ID: id, Reason: err.Error()})
+			if d != nil {
+				name = d.Name
+			}
+			problems = append(problems, DetectorProblem{ID: id, Name: name, Reason: err.Error()})
 			continue
 		}
 		out = append(out, d)

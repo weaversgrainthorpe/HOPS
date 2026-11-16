@@ -1946,6 +1946,8 @@ export interface DiscoveryDetectorInput {
 // silently dropped from scans.
 export interface DetectorProblem {
   id: string;
+  /** Its name, when that much of the row could be read. */
+  name?: string;
   reason: string;
 }
 

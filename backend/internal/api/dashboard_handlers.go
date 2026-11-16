@@ -42,6 +42,10 @@ type apiError struct {
 
 func (e *apiError) Error() string { return fmt.Sprint(e.body["error"]) }
 
+// dashboardGoneText is the refusal for a dashboard that no longer exists (it
+// was deleted, or this page is out of date). It never names the id.
+const dashboardGoneText = "That dashboard is no longer on HOPS. Reload the page."
+
 func newAPIError(status int, msg string) *apiError {
 	return &apiError{status: status, body: map[string]interface{}{"error": msg, "status": status}}
 }
@@ -641,7 +645,7 @@ func (r *Router) handleDeleteDashboard(w http.ResponseWriter, req *http.Request,
 	r.updateDocWithBackup(w, func(stored configdoc.Obj) (configdoc.Obj, interface{}, error) {
 		prev, ok := storedDashboards(stored)[id]
 		if !ok {
-			return nil, nil, newAPIError(http.StatusNotFound, "Dashboard not found: "+id)
+			return nil, nil, newAPIError(http.StatusNotFound, dashboardGoneText)
 		}
 		if le := r.editLeaseRefusal(id, prev, leaseTokenOf(req)); le != nil {
 			return nil, nil, le
@@ -706,7 +710,7 @@ func (r *Router) handleGetDashboardSettings(w http.ResponseWriter, id string) {
 	}
 	d, ok := storedDashboards(stored)[id]
 	if !ok {
-		writeAPIError(w, newAPIError(http.StatusNotFound, "Dashboard not found: "+id))
+		writeAPIError(w, newAPIError(http.StatusNotFound, dashboardGoneText))
 		return
 	}
 	overrides := map[string]interface{}{}
@@ -763,7 +767,7 @@ func (r *Router) handlePutDashboardSettings(w http.ResponseWriter, req *http.Req
 	r.updateDoc(w, func(stored configdoc.Obj) (configdoc.Obj, interface{}, error) {
 		d, ok := storedDashboards(stored)[id]
 		if !ok {
-			return nil, nil, newAPIError(http.StatusNotFound, "Dashboard not found: "+id)
+			return nil, nil, newAPIError(http.StatusNotFound, dashboardGoneText)
 		}
 		if le := r.editLeaseRefusal(id, d, leaseTokenOf(req)); le != nil {
 			return nil, nil, le
@@ -778,23 +782,26 @@ func (r *Router) handlePutDashboardSettings(w http.ResponseWriter, req *http.Req
 	})
 }
 
-// renameKindLabel is the user-facing word for a Rename.Kind.
-var renameKindLabel = map[string]string{"dashboard": "Dashboard", "tab": "Tab", "folder": "Folder", "tile": "Tile"}
+// renameKindWord is the user-facing word for a Rename.Kind.
+var renameKindWord = map[string]string{"dashboard": "dashboard", "tab": "tab", "folder": "folder", "tile": "tile"}
 
-// migrationNotices renders this start's migration renames for the user. The
-// dashboard is named by its current name, and the reason says whether the
-// clashing first occurrence (which kept the id) is in another dashboard.
+// migrationNotices renders this start's migration renames for the user. Each
+// renamed thing is named by its name (never its id), with its dashboard's
+// name, and the reason says whether the clashing first occurrence (which
+// kept the id) is on the same dashboard or another one.
 func migrationNotices(renames []configdoc.Rename, doc configdoc.Obj) []string {
 	owner := map[string]string{} // id -> owning dashboard id
-	names := map[string]string{} // dashboard id -> display name
+	names := map[string]string{} // dashboard id -> name ("" when it has none)
+	thing := map[string]string{} // tab/folder/tile id -> its name
 	for id, d := range storedDashboards(doc) {
-		names[id] = dashboardLabel(d)
+		names[id], _ = d["name"].(string)
 		owner[id] = id
 		tabs, _ := d["tabs"].([]any)
 		for _, t := range tabs {
 			if tm, ok := t.(configdoc.Obj); ok {
 				if tid, ok := tm["id"].(string); ok {
 					owner[tid] = id
+					thing[tid], _ = tm["name"].(string)
 				}
 			}
 		}
@@ -802,35 +809,44 @@ func migrationNotices(renames []configdoc.Rename, doc configdoc.Obj) []string {
 	configdoc.Walk(doc, func(d, _ configdoc.Obj, _ []configdoc.Obj, n configdoc.Obj) bool {
 		if id, ok := n["id"].(string); ok {
 			owner[id], _ = d["id"].(string)
+			thing[id], _ = n["name"].(string)
 		}
 		return true
 	})
 	out := make([]string, 0, len(renames))
 	for _, rn := range renames {
-		label := renameKindLabel[rn.Kind]
-		if label == "" {
-			label = "Item"
+		word := renameKindWord[rn.Kind]
+		if word == "" {
+			word = "tile or folder"
 		}
-		dash := names[rn.DashboardID]
-		if dash == "" {
-			dash = rn.DashboardID
+		dash := fmt.Sprintf("the dashboard %q", names[rn.DashboardID])
+		if strings.TrimSpace(names[rn.DashboardID]) == "" {
+			dash = "a dashboard with no name"
 		}
-		reason := "another item already used that id"
+		reason := "it shared its internal name with something else"
 		if o, ok := owner[rn.OldID]; ok {
 			if o == rn.DashboardID {
-				reason = "another item in the same dashboard already used that id"
+				reason = "it shared its internal name with something else on the same dashboard"
 			} else {
-				reason = "another dashboard already used that id"
+				reason = "it shared its internal name with something on another dashboard"
 			}
 		}
-		if rn.Kind == "dashboard" && configdoc.IsReservedDashboardID(rn.OldID) {
-			reason = "that id is reserved by HOPS"
-		}
 		if rn.Kind == "dashboard" {
-			out = append(out, fmt.Sprintf("Dashboard %q had its id %q renamed to %q because %s", dash, rn.OldID, rn.NewID, reason))
+			if configdoc.IsReservedDashboardID(rn.OldID) {
+				reason = "its internal name is one HOPS uses for itself"
+			}
+			if strings.TrimSpace(names[rn.DashboardID]) == "" {
+				out = append(out, fmt.Sprintf("A dashboard with no name (%s)", reason))
+			} else {
+				out = append(out, fmt.Sprintf("The dashboard %q (%s)", names[rn.DashboardID], reason))
+			}
 			continue
 		}
-		out = append(out, fmt.Sprintf("%s %q in dashboard %q was renamed to %q because %s", label, rn.OldID, dash, rn.NewID, reason))
+		if n := thing[rn.NewID]; strings.TrimSpace(n) != "" {
+			out = append(out, fmt.Sprintf("The %s %q on %s (%s)", word, n, dash, reason))
+		} else {
+			out = append(out, fmt.Sprintf("A %s with no name on %s (%s)", word, dash, reason))
+		}
 	}
 	return out
 }

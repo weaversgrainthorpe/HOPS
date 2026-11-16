@@ -152,16 +152,23 @@
       detectors = detectors.filter((x) => x.id !== d.id);
       toast.success('Detector deleted');
     } catch (e) {
-      actionError = `Couldn't delete "${d.name}": ${e instanceof Error ? e.message : 'delete failed'}`;
+      actionError = `Couldn't delete "${d.name}": ${e instanceof Error ? e.message : 'HOPS gave no reason'}`;
     }
   }
 
-  // Delete a damaged stored row by id. The row could not be read, so it
-  // cannot be edited; deleting is the way out.
+  // Delete a damaged stored row (by its id, which is never shown: it is named by its name when
+  // that much could be read). The row could not be read, so it cannot be edited; deleting is the
+  // way out. The technical reason stays behind the row's Details.
+  function problemLabel(p: DetectorProblem): string {
+    return p.name?.trim() ? `the unreadable detector "${p.name.trim()}"` : 'an unreadable detector';
+  }
   async function handleDeleteProblem(p: DetectorProblem) {
+    const label = problemLabel(p);
     const ok = await confirm({
-      title: `Delete damaged detector "${p.id}"?`,
-      message: `This stored detector could not be read (${p.reason}). Deleting it removes the row for good.`,
+      title: `Delete ${label}?`,
+      message: p.name?.trim()
+        ? `This saved detector can't be read, so scans skip it. Deleting it removes it for good.`
+        : `One saved detector can't be read, so its name isn't known and scans skip it. Deleting it removes it for good.`,
       confirmText: 'Delete',
       confirmStyle: 'danger',
     });
@@ -170,9 +177,9 @@
     try {
       await deleteDetector(p.id);
       problems = problems.filter((x) => x.id !== p.id);
-      toast.success('Damaged detector deleted');
+      toast.success('Unreadable detector deleted');
     } catch (e) {
-      actionError = `Couldn't delete "${p.id}": ${e instanceof Error ? e.message : 'delete failed'}`;
+      actionError = `Couldn't delete ${label}: ${e instanceof Error ? e.message : 'HOPS gave no reason'}`;
     }
   }
 
@@ -381,15 +388,16 @@
 
   {#if problems.length > 0}
     <div class="error problems" role="alert">
-      <b>{problems.length === 1 ? '1 stored detector' : `${problems.length} stored detectors`} could not be read</b>
-      and {problems.length === 1 ? 'is' : 'are'} skipped by scans until fixed or deleted.
+      <b>{problems.length === 1 ? '1 saved detector' : `${problems.length} saved detectors`} can't be read</b>
+      and {problems.length === 1 ? 'is' : 'are'} skipped by scans. Delete {problems.length === 1 ? 'it' : 'them'} to clear this message.
       <ul>
-        {#each problems as p (p.id)}
+        {#each problems as p, i (p.id)}
           <li>
-            <code>{p.id}</code>: {p.reason}
-            <button type="button" class="action danger" aria-label="Delete {p.id}" onclick={() => handleDeleteProblem(p)}>
+            {p.name?.trim() ? `"${p.name.trim()}"` : `Unreadable detector ${i + 1}`}
+            <button type="button" class="action danger" aria-label="Delete {p.name?.trim() ? `the unreadable detector ${p.name.trim()}` : `unreadable detector ${i + 1}`}" onclick={() => handleDeleteProblem(p)}>
               <Icon icon="mdi:trash-can" width="16" /> Delete
             </button>
+            <details class="problem-details"><summary>Details</summary>{p.reason}</details>
           </li>
         {/each}
       </ul>

@@ -323,7 +323,7 @@ describe('the move itself: the editor waits for it, and an unknown result is sai
     ['a gateway timeout 504', 504, false],
     ['a bare 500 (no HOPS error body)', 500, false]
   ])('%s is an unknown result, said as unknown and reloaded', async (_name, status, body) => {
-    const e = new Error('HOPS hit an error — check the server logs for details.');
+    const e = new Error('HOPS hit a problem. See Settings › Logs for what happened.');
     vi.mocked(api.transferNodes).mockRejectedValue(api.withHttpStatus(body ? api.withHopsAnswer(e) : e, status));
     vi.mocked(api.getConfig).mockClear();
     const err = vi.spyOn(toast, 'error');

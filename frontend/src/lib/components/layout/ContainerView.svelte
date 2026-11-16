@@ -195,6 +195,10 @@
     const p = clampPlacement(rawPlacement(n), columns);
     return `grid-column: ${p.x + 1} / span ${p.w}; grid-row: ${p.y + 1} / span ${p.h}; z-index: ${topZ};`;
   }
+  function nodeName(n: unknown): string {
+    const name = (n as { name?: unknown } | null)?.name;
+    return typeof name === 'string' ? name : '';
+  }
   function nodeId(n: unknown): string {
     const id = (n as { id?: unknown } | null)?.id;
     return typeof id === 'string' && id ? id : '(no id)';
@@ -254,9 +258,9 @@
       {/if}
     {:else if !inPlace}
       <!-- On a folder's page it keeps its own slot (styleOf by place); stacked, it flows. -->
-      <NodePlaceholder id={nodeId(node)} reason="missing or invalid placement/content" style={styleOf(node as LayoutNode, i)} />
+      <NodePlaceholder id={nodeId(node)} name={nodeName(node)} reason="missing or invalid placement/content" style={styleOf(node as LayoutNode, i)} />
     {:else if hasPosition(node)}
-      <NodePlaceholder id={nodeId(node)} reason="missing or invalid placement/content" style={placeholderStyle(node)} />
+      <NodePlaceholder id={nodeId(node)} name={nodeName(node)} reason="missing or invalid placement/content" style={placeholderStyle(node)} />
     {/if}
   {/each}
 {/snippet}
@@ -265,7 +269,7 @@
   {#if unplaced.length > 0}
     <div class="placeholder-stack">
       {#each unplaced as node, i (nodeId(node) + ':' + i)}
-        <NodePlaceholder id={nodeId(node)} reason="missing or invalid placement/content" />
+        <NodePlaceholder id={nodeId(node)} name={nodeName(node)} reason="missing or invalid placement/content" />
       {/each}
     </div>
   {/if}

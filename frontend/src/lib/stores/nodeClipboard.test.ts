@@ -424,12 +424,12 @@ describe('across dashboards', () => {
 
   it('a copy across dashboards keeps the clipboard; a failure is toasted and changes nothing', async () => {
     copyFromOther('copy');
-    vi.mocked(api.transferNodes).mockRejectedValue(api.withHttpStatus(new Error('Dashboard not found: o'), 404));
+    vi.mocked(api.transferNodes).mockRejectedValue(api.withHttpStatus(new Error('The dashboard you are moving or copying from is no longer on HOPS. Reload the page.'), 404));
     const err = vi.spyOn(toast, 'error');
     const before = draft();
     await pasteInto({ tabId: 't1' });
     expect(vi.mocked(api.transferNodes).mock.calls[0][0].mode).toBe('copy');
-    expect(err).toHaveBeenCalledWith(expect.stringContaining('Dashboard not found: o'));
+    expect(err).toHaveBeenCalledWith(expect.stringContaining('The dashboard you are moving or copying from is no longer on HOPS'));
     expect(draft()).toBe(before);
     expect(get(nodeClipboard)).not.toBeNull();
   });

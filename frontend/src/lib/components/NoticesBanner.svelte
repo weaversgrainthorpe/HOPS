@@ -65,20 +65,21 @@
   <div class="migration-notices unreadable" role="alert">
     <Icon icon="mdi:alert-outline" width="20" />
     <div class="text">
-      {unreadable === 1 ? '1 notice' : `${unreadable} notices`} from the server couldn't be read by this page, so
-      {unreadable === 1 ? 'it is' : 'they are'} not shown. Reload the page; if it persists, check the server log.
+      {unreadable === 1 ? '1 notice' : `${unreadable} notices`} from HOPS couldn't be read by this page, so
+      {unreadable === 1 ? 'it is' : 'they are'} not shown. Reload the page; if this stays, see Settings › Logs.
     </div>
   </div>
 {/if}
 
 <!-- The startup migration renamed duplicate ids. Nothing was lost, but links or
-     bookmarks to the old ids may need updating, so say exactly what changed. -->
+     bookmarks to the old ids may need updating, so say exactly what changed (by name: the server
+     words each line, never with an id). -->
 {#if renames.length > 0 && !$migrationNoticesDismissed}
   <div class="migration-notices" role="status">
     <Icon icon="mdi:information-outline" width="20" />
     <div class="text">
-      <strong>Some ids were renamed when your configuration was upgraded.</strong>
-      Nothing was removed; the following items now have new ids:
+      <strong>When HOPS updated your saved dashboards, a few tiles, folders or tabs were given new internal names.</strong>
+      Nothing was removed. Links or bookmarks to these may need updating:
       <ul>
         {#each renames as notice (notice)}
           <li>{notice}</li>

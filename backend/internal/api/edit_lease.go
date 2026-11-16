@@ -435,7 +435,7 @@ func (r *Router) handleEditLease(w http.ResponseWriter, req *http.Request, id st
 	}
 	d, ok := storedDashboards(stored)[id]
 	if !ok {
-		writeAPIError(w, newAPIError(http.StatusNotFound, "Dashboard not found: "+id))
+		writeAPIError(w, newAPIError(http.StatusNotFound, dashboardGoneText))
 		return
 	}
 	idle := time.Duration(configdoc.Resolve(r.settings, d).EditIdleTimeoutMinutes) * time.Minute

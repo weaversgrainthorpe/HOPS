@@ -12,8 +12,8 @@ import { dismissNotice } from '$lib/utils/api';
 import { toast } from '$lib/stores/toast';
 
 const notices = [
-  'Tab "main" in dashboard "Heimdall Import" was renamed to "main-heimdall" because another dashboard already used that id',
-  'Folder "services" in dashboard "Heimdall Import" was renamed to "services-heimdall" because another dashboard already used that id'
+  'The tab "Main" on the dashboard "Heimdall Import" (it shared its internal name with something on another dashboard)',
+  'The folder "Services" on the dashboard "Heimdall Import" (it shared its internal name with something on another dashboard)'
 ];
 
 function cfg(migrationNotices?: string[]): Config {
@@ -127,7 +127,7 @@ describe('NoticesBanner: never presents doubtful notices as fresh', () => {
   it('says when notices from the server could not be read', () => {
     config.set({ schemaVersion: 3, dashboards: [], notices: [], noticesUnreadable: 2 });
     render(NoticesBanner);
-    expect(screen.getByRole('alert').textContent).toMatch(/2 notices from the server couldn't be read/i);
+    expect(screen.getByRole('alert').textContent).toMatch(/2 notices from HOPS couldn't be read[\s\S]*see Settings › Logs/i);
   });
 });
 

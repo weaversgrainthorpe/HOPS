@@ -794,7 +794,7 @@ function enqueueSave<T>(task: () => Promise<T>): Promise<T> {
 function heldDashboard(id: string, what: string): LayoutDashboard {
   const d = findLayoutDashboard(id, get(layoutDoc));
   if (!d) {
-    const err = new Error(get(config) ? 'Dashboard not found — reload and try again' : 'No configuration loaded');
+    const err = new Error(get(config) ? 'That dashboard is no longer on HOPS. Reload the page.' : "HOPS hasn't loaded your dashboards yet. Reload the page.");
     toast.error(`${what}: ${err.message}`);
     throw err;
   }

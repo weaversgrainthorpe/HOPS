@@ -143,7 +143,7 @@ func prepareDashboardWrite(stored configdoc.Obj, id string, in configdoc.Obj, re
 func prepareDashboardWriteWith(stored configdoc.Obj, id string, in configdoc.Obj, revision any, partner configdoc.Obj) (configdoc.Obj, int, error) {
 	prev, ok := storedDashboards(stored)[id]
 	if !ok {
-		return nil, 0, newAPIError(http.StatusNotFound, "Dashboard not found: "+id)
+		return nil, 0, newAPIError(http.StatusNotFound, dashboardGoneText)
 	}
 	if ce := checkRevision(id, prev, revision); ce != nil {
 		return nil, 0, ce
@@ -524,11 +524,11 @@ func (r *Router) handleTransferNodes(w http.ResponseWriter, req *http.Request) {
 		all := storedDashboards(stored)
 		src, ok := all[body.SourceID]
 		if !ok {
-			return nil, nil, newAPIError(http.StatusNotFound, "Dashboard not found: "+body.SourceID)
+			return nil, nil, newAPIError(http.StatusNotFound, "The dashboard you are moving or copying from is no longer on HOPS. Reload the page.")
 		}
 		dst, ok := all[body.TargetID]
 		if !ok {
-			return nil, nil, newAPIError(http.StatusNotFound, "Dashboard not found: "+body.TargetID)
+			return nil, nil, newAPIError(http.StatusNotFound, "The dashboard you are moving or copying to is no longer on HOPS. Reload the page.")
 		}
 		// Either dashboard being edited elsewhere: refused.
 		if le := r.editLeaseRefusal(body.SourceID, src, leaseToken); le != nil {
@@ -665,11 +665,11 @@ func (r *Router) transferTabs(w http.ResponseWriter, req *http.Request, body tra
 		all := storedDashboards(stored)
 		src, ok := all[body.SourceID]
 		if !ok {
-			return nil, nil, newAPIError(http.StatusNotFound, "Dashboard not found: "+body.SourceID)
+			return nil, nil, newAPIError(http.StatusNotFound, "The dashboard you are moving or copying from is no longer on HOPS. Reload the page.")
 		}
 		dst, ok := all[body.TargetID]
 		if !ok {
-			return nil, nil, newAPIError(http.StatusNotFound, "Dashboard not found: "+body.TargetID)
+			return nil, nil, newAPIError(http.StatusNotFound, "The dashboard you are moving or copying to is no longer on HOPS. Reload the page.")
 		}
 		if le := r.editLeaseRefusal(body.SourceID, src, leaseToken); le != nil {
 			return nil, nil, le
@@ -1203,7 +1203,7 @@ func resolveTarget(d configdoc.Obj, tabID, folderID string) (container configdoc
 	tab := findTab(d, tabID)
 	root, _ := tab["root"].(configdoc.Obj)
 	if root == nil {
-		return nil, false, newAPIError(http.StatusBadRequest, "Target tab not found: "+tabID)
+		return nil, false, newAPIError(http.StatusBadRequest, "The tab you chose is no longer on that dashboard. Reload the page and choose again.")
 	}
 	if folderID == "" {
 		return root, true, nil
@@ -1232,7 +1232,7 @@ func resolveTarget(d configdoc.Obj, tabID, folderID string) (container configdoc
 	if f := find(root); f != nil {
 		return f, false, nil
 	}
-	return nil, false, newAPIError(http.StatusBadRequest, "Target folder not found: "+folderID)
+	return nil, false, newAPIError(http.StatusBadRequest, "The folder you chose is no longer on that tab. Reload the page and choose again.")
 }
 
 // tabSpan is the w×h cells node n takes on a tab: a tile its size's standard
@@ -1459,7 +1459,7 @@ func (r *Router) handleGetUnknownFields(w http.ResponseWriter, id string) {
 	}
 	d, ok := storedDashboards(stored)[id]
 	if !ok {
-		writeAPIError(w, newAPIError(http.StatusNotFound, "Dashboard not found: "+id))
+		writeAPIError(w, newAPIError(http.StatusNotFound, dashboardGoneText))
 		return
 	}
 	fields := []map[string]string{}
@@ -1483,7 +1483,7 @@ func (r *Router) handleRemoveUnknownFields(w http.ResponseWriter, req *http.Requ
 	r.updateDocWithBackup(w, func(stored configdoc.Obj) (configdoc.Obj, interface{}, error) {
 		prev, ok := storedDashboards(stored)[id]
 		if !ok {
-			return nil, nil, newAPIError(http.StatusNotFound, "Dashboard not found: "+id)
+			return nil, nil, newAPIError(http.StatusNotFound, dashboardGoneText)
 		}
 		if le := r.editLeaseRefusal(id, prev, leaseTokenOf(req)); le != nil {
 			return nil, nil, le

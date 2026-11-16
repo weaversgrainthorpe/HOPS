@@ -39,8 +39,8 @@ func TestGetConfig_MigrationNoticesAfterRenamingMigration(t *testing.T) {
 	c, db := dupIDsRouter(t)
 	v := getView(t, c)
 	want := []string{
-		`Tab "main" in dashboard "Heimdall Import" was renamed to "main-heimdall" because another dashboard already used that id`,
-		`Folder "services" in dashboard "Heimdall Import" was renamed to "services-heimdall" because another dashboard already used that id`,
+		`The tab "Main" on the dashboard "Heimdall Import" (it shared its internal name with something on another dashboard)`,
+		`The folder "Services" on the dashboard "Heimdall Import" (it shared its internal name with something on another dashboard)`,
 	}
 	if got := notices(t, v); !reflect.DeepEqual(got, want) {
 		t.Fatalf("notices:\n got %q\nwant %q", got, want)
@@ -84,8 +84,8 @@ func TestMigrationNoticeText(t *testing.T) {
 	}
 	got := migrationNotices(renames, doc)
 	want := []string{
-		`Tile "e" in dashboard "Home" was renamed to "e-d" because another item in the same dashboard already used that id`,
-		`Dashboard "d-2" had its id "d" renamed to "d-2" because another dashboard already used that id`,
+		`A tile with no name on the dashboard "Home" (it shared its internal name with something else on the same dashboard)`,
+		`A dashboard with no name (it shared its internal name with something on another dashboard)`,
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("notices:\n got %q\nwant %q", got, want)
@@ -93,7 +93,20 @@ func TestMigrationNoticeText(t *testing.T) {
 	// The first occurrence was since deleted: still a clear message.
 	gone := migrationNotices([]configdoc.Rename{{Kind: "tile", DashboardID: "zz", OldID: "x", NewID: "x-zz"}},
 		configdoc.Obj{"dashboards": []any{}})
-	if len(gone) != 1 || !strings.Contains(gone[0], `dashboard "zz"`) || !strings.Contains(gone[0], "already used that id") {
+	if len(gone) != 1 || strings.Contains(gone[0], "zz") || strings.Contains(gone[0], "x-zz") || !strings.Contains(gone[0], "shared its internal name") {
 		t.Fatalf("notice without first occurrence: %q", gone)
+	}
+}
+
+// Task 30: a renamed tile is named by its name, never by an id.
+func TestMigrationNoticeNamesNotIDs(t *testing.T) {
+	doc := configdoc.Obj{"dashboards": []any{configdoc.Obj{"id": "d1", "name": "Home", "tabs": []any{
+		configdoc.Obj{"id": "t1", "name": "Main", "root": configdoc.Obj{"children": []any{
+			configdoc.Obj{"id": "nas-2", "kind": "tile", "name": "NAS"},
+		}}},
+	}}}}
+	got := migrationNotices([]configdoc.Rename{{Kind: "tile", DashboardID: "d1", OldID: "nas", NewID: "nas-2"}}, doc)
+	if len(got) != 1 || got[0] != `The tile "NAS" on the dashboard "Home" (it shared its internal name with something else)` {
+		t.Fatalf("%q", got)
 	}
 }

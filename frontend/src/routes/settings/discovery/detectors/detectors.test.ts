@@ -113,15 +113,22 @@ describe('Manage detectors', () => {
     await waitFor(() => expect(m.deleteDetector).toHaveBeenCalledWith('pihole'));
   });
 
-  it('shows damaged stored detectors with their reason and a Delete that calls DELETE by id', async () => {
-    m.listDetectors.mockResolvedValue({ detectors: [], problems: [{ id: 'user/broken', reason: 'bad json in row' }] });
+  it('shows damaged stored detectors by name (never the id), the reason under Details, and a Delete that calls DELETE by id', async () => {
+    const { confirm } = await import('$lib/stores/confirmModal');
+    m.listDetectors.mockResolvedValue({ detectors: [], problems: [{ id: 'user/broken', reason: 'bad json in row' }, { id: 'user/odd', name: 'My NAS', reason: 'bad ports' }] });
     m.deleteDetector.mockResolvedValue(undefined);
     render(Page);
     const alert = await screen.findByRole('alert');
-    expect(alert.textContent).toContain('user/broken');
-    expect(alert.textContent).toContain('bad json in row');
-    await fireEvent.click(screen.getByRole('button', { name: /Delete user\/broken/ }));
+    expect(alert.textContent).not.toContain('user/broken');
+    expect(alert.textContent).toContain('Unreadable detector 1');
+    expect(alert.textContent).toContain('"My NAS"');
+    expect(alert.querySelector('details')!.textContent).toContain('bad json in row');
+    await fireEvent.click(screen.getByRole('button', { name: 'Delete unreadable detector 1' }));
     await waitFor(() => expect(m.deleteDetector).toHaveBeenCalledWith('user/broken'));
+    expect(vi.mocked(confirm).mock.calls.at(-1)![0].title).toBe('Delete an unreadable detector?');
+    expect(JSON.stringify(vi.mocked(confirm).mock.calls.at(-1)![0])).not.toContain('user/broken');
+    await fireEvent.click(screen.getByRole('button', { name: 'Delete the unreadable detector My NAS' }));
+    await waitFor(() => expect(m.deleteDetector).toHaveBeenCalledWith('user/odd'));
   });
 
   it('the summary counts patterns and certificate rules', async () => {

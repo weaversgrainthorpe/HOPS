@@ -146,7 +146,7 @@ func TestTransferTabs_Refusals(t *testing.T) {
 		{"same dashboard", map[string]interface{}{"targetId": "d1", "targetRevision": 2}, 400, "same dashboard"},
 		{"stale source revision", map[string]interface{}{"sourceRevision": 1}, 409, ""},
 		{"stale target revision", map[string]interface{}{"targetRevision": 7}, 409, ""},
-		{"missing target", map[string]interface{}{"targetId": "d9"}, 404, "Dashboard not found"},
+		{"missing target", map[string]interface{}{"targetId": "d9"}, 404, "copying to is no longer on HOPS"},
 		{"no layout version", map[string]interface{}{"layoutVersion": nil}, 0, ""},
 	}
 	for _, tc := range cases {

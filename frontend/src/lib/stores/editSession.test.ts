@@ -1121,10 +1121,10 @@ describe('cross-dashboard move: Undo only while safe (decision 5)', () => {
 
 	it('a server error HOPS wrote itself (5xx with its error body) is said, and Undo stays offered to try again', async () => {
 		const m = moved();
-		vi.mocked(api.undoTransfer).mockRejectedValue(withHttpStatus(withHopsAnswer(new Error('HOPS hit an error — check the server logs for details.')), 500));
+		vi.mocked(api.undoTransfer).mockRejectedValue(withHttpStatus(withHopsAnswer(new Error('HOPS hit a problem. See Settings › Logs for what happened.')), 500));
 		const err = vi.spyOn(toast, 'error');
 		expect(await undoCrossMove(m)).toBe(false);
-		expect(err.mock.calls.at(-1)![0]).toBe("Can't undo the move: HOPS hit an error — check the server logs for details. The tile is still on O \u203a OT.");
+		expect(err.mock.calls.at(-1)![0]).toBe("Can't undo the move: HOPS hit a problem. See Settings › Logs for what happened. The tile is still on O \u203a OT.");
 		expect(get(session)!.crossMove).toBe(m);
 		expect(get(crossMoveUndoable)).toBe(true);
 	});
@@ -1137,7 +1137,7 @@ describe('cross-dashboard move: Undo only while safe (decision 5)', () => {
 		['a 502 even with a JSON error body', 502, true]
 	])('%s is an UNKNOWN result: its Undo goes, it says so and reloads (never "still on")', async (_name, status, body) => {
 		const m = moved();
-		const e = new Error('HOPS hit an error — check the server logs for details.');
+		const e = new Error('HOPS hit a problem. See Settings › Logs for what happened.');
 		vi.mocked(api.undoTransfer).mockRejectedValue(withHttpStatus(body ? withHopsAnswer(e) : e, status));
 		vi.mocked(api.getConfig).mockClear();
 		const err = vi.spyOn(toast, 'error');

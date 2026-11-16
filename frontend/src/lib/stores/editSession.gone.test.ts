@@ -46,7 +46,7 @@ const docOf = (...ds: LayoutDashboard[]): LayoutDoc => ({ schemaVersion: 3, layo
 const rename = (n: string) => (d: LayoutDashboard) => ({ ...d, name: n });
 const setRoute = (id: string | undefined) => (route.v as import('svelte/store').Writable<unknown>).set(id ? { id } : undefined);
 const flush = () => new Promise((r) => setTimeout(r, 0));
-const notFound = () => withHttpStatus(withHopsAnswer(new Error('Dashboard not found: d')), 404);
+const notFound = () => withHttpStatus(withHopsAnswer(new Error('That dashboard is no longer on HOPS. Reload the page.')), 404);
 
 beforeEach(() => {
 	vi.clearAllMocks();

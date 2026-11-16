@@ -101,8 +101,8 @@ describe('TabCanvas', () => {
     const { dash, tab } = mk([bad, tile('ok', 'Fine', 0, 0)]);
     render(TabCanvas, { dashboard: dash, tab });
     await tick();
-    expect(screen.getByText(/can't display/i)).toBeInTheDocument();
-    expect(screen.getByText(/bad-1/)).toBeInTheDocument();
+    expect(screen.getByText('"Broken" can\'t be shown')).toBeInTheDocument();
+    expect(screen.queryByText(/bad-1/)).toBeNull();
     expect(screen.getByText('Fine')).toBeInTheDocument();
     expect(err).toHaveBeenCalled();
   });
@@ -113,7 +113,21 @@ describe('TabCanvas', () => {
     const { dash, tab } = mk([folder('f1', 'F', 0, 0, 6, 3, [bad])]);
     render(TabCanvas, { dashboard: dash, tab });
     await tick();
-    expect(screen.getByText(/nested-bad/)).toBeInTheDocument();
+    // Named by its name, never its id (Task 30: no raw ids in visible text).
+    expect(screen.getByText('"x" can\'t be shown')).toBeInTheDocument();
+    expect(screen.queryByText(/nested-bad/)).toBeNull();
+  });
+
+  it('a placeholder with no name says "This tile or folder" and how to fix it', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const bad: any = { kind: 'widget', id: 'id-9f3c' };
+    const { dash, tab } = mk([folder('f1', 'F', 0, 0, 6, 3, [bad])]);
+    const { container } = render(TabCanvas, { dashboard: dash, tab });
+    await tick();
+    const ph = container.querySelector('.node-placeholder') as HTMLElement;
+    expect(ph.textContent).toContain("This tile or folder can't be shown");
+    expect(ph.textContent).toContain('Settings › Backups');
+    expect(ph.textContent).not.toContain('id-9f3c');
   });
 
   it('a placeholder keeps its node position when it has one, else stacks after positioned items (grid)', async () => {

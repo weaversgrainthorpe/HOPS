@@ -57,6 +57,10 @@ var uploadLimitLabels = map[string]string{
 
 // uploadDefaultsNotice describes the one-time default move, or false when
 // nothing moved.
+// noticeGoneText is the refusal for a notice that is already gone (or never
+// was): it never names the notice's id.
+const noticeGoneText = "That notice is already gone. Reload the page."
+
 func uploadDefaultsNotice(moves []settings.DefaultMove) (notice, bool) {
 	if len(moves) == 0 {
 		return notice{}, false
@@ -383,7 +387,7 @@ func (r *Router) handleNotices(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 	if !noticeIDPattern.MatchString(id) {
-		writeJSONError(w, "Invalid notice id", http.StatusBadRequest)
+		writeJSONError(w, noticeGoneText, http.StatusBadRequest)
 		return
 	}
 	// The tile-size notice is one-time: dismissing it clears its list.
@@ -391,19 +395,19 @@ func (r *Router) handleNotices(w http.ResponseWriter, req *http.Request) {
 		// Reports of what happened (backups deleted for the ceiling, a restore
 		// that couldn't be applied): kept across restarts until dismissed.
 		if !r.backupManager.DismissProblem(kind) {
-			writeJSONError(w, "Notice not found: "+id, http.StatusNotFound)
+			writeJSONError(w, noticeGoneText, http.StatusNotFound)
 			return
 		}
 		writeJSONSuccess(w)
 		return
 	}
 	if isBackupNoticeID(id) {
-		writeJSONError(w, "This notice stays until the backup problem is fixed", http.StatusConflict)
+		writeJSONError(w, "This notice stays until the backup problem is fixed: see Settings › Backups.", http.StatusConflict)
 		return
 	}
 	armed := r.isArmed(id)
 	if !knownNotices[id] && !r.sizeNotes.isCurrent(id) && !r.v2Notes.isCurrent(id) && !r.grownNotes.isCurrent(id) && !armed {
-		writeJSONError(w, "Notice not found: "+id, http.StatusNotFound)
+		writeJSONError(w, noticeGoneText, http.StatusNotFound)
 		return
 	}
 	if _, err := r.db.Exec(`INSERT OR IGNORE INTO dismissed_notices (id) VALUES (?)`, id); err != nil {

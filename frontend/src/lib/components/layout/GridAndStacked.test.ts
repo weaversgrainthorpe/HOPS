@@ -82,7 +82,7 @@ describe('free layout is gone', () => {
     const { dash, tab } = mk([bad]);
     render(TabCanvas, { dashboard: dash, tab });
     await tick();
-    expect(screen.getByText(/bad-grid/)).toBeInTheDocument();
+    expect(screen.getByText('"x" can\'t be shown')).toBeInTheDocument();
   });
 });
 

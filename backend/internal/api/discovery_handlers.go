@@ -629,7 +629,7 @@ func promoteInto(stored configdoc.Obj, t *promoteTarget, results []*discovery.Re
 	} else {
 		dash = storedDashboards(stored)[t.DashboardID]
 		if dash == nil {
-			return nil, nil, bad("Dashboard %q not found. Reload and try again.", t.DashboardID)
+			return nil, nil, bad("The dashboard you chose is no longer on HOPS. Reload the page and choose again.")
 		}
 	}
 	// Taken before any tile is added: a stored address v3 refuses (a v2 rdp: tile) is kept.
@@ -649,7 +649,7 @@ func promoteInto(stored configdoc.Obj, t *promoteTarget, results []*discovery.Re
 	}
 	tab := findTab(dash, tabID)
 	if tab == nil {
-		return nil, nil, bad("Tab %q not found in dashboard %s. Reload and try again.", tabID, dashboardLabel(dash))
+		return nil, nil, bad("The tab you chose is no longer on the dashboard %q. Reload the page and choose again.", dashboardLabel(dash))
 	}
 	if t.FolderID != "" {
 		// Into the picked folder: appended to its ordered list. Folders page
@@ -659,7 +659,7 @@ func promoteInto(stored configdoc.Obj, t *promoteTarget, results []*discovery.Re
 		// overlaps are pushed directly below it (configdoc.GrowFolderHolding).
 		container, tabLevel, ae := resolveTarget(dash, tabID, t.FolderID)
 		if ae != nil || tabLevel {
-			return nil, nil, bad("Folder %q not found in that tab. Reload and try again.", t.FolderID)
+			return nil, nil, bad("The folder you chose is no longer on that tab. Reload the page and choose again.")
 		}
 		if ae := addTiles(container, results, newSize); ae != nil {
 			return nil, nil, ae
