@@ -3031,15 +3031,38 @@ func (r *Router) handleUpdateBackgroundImage(w http.ResponseWriter, req *http.Re
 		Name     string `json:"name"`
 		Category string `json:"category"`
 	}
-	if err := json.NewDecoder(req.Body).Decode(&update); err != nil {
+	if err := decodeJSONBody(req, &update); err != nil {
 		writeJSONError(w, "Invalid JSON", http.StatusBadRequest)
 		return
+	}
+	// A name is text only (Settings › Backgrounds shows it): not blank when
+	// sent, at most maxIconNameLen characters, no control characters.
+	if update.Name != "" {
+		name, err := cleanDisplayName(update.Name, "The picture")
+		if err != nil {
+			writeJSONError(w, err.Error()+".", http.StatusBadRequest)
+			return
+		}
+		update.Name = name
 	}
 
 	bgData, err := r.loadBackgroundData()
 	if err != nil {
 		writePlainErrorNext(w, http.StatusInternalServerError, "Couldn't load your pictures", "Reload the page; if it keeps happening, see Settings › Logs.", err)
 		return
+	}
+	if update.Category != "" {
+		known := false
+		for _, c := range bgData.Categories {
+			if c.ID == update.Category {
+				known = true
+				break
+			}
+		}
+		if !known {
+			writeJSONError(w, "That category doesn't exist. Reload the page and choose another.", http.StatusBadRequest)
+			return
+		}
 	}
 
 	found := false
@@ -3056,8 +3079,32 @@ func (r *Router) handleUpdateBackgroundImage(w http.ResponseWriter, req *http.Re
 		}
 	}
 
+	// A picture file without a record (the list shows it as "Uploaded
+	// Image N") gets one now, so it can be named and moved like the others.
 	if !found {
-		writeJSONError(w, "Image not found", http.StatusNotFound)
+		backgroundsDir := filepath.Join(r.config.DataDir, "backgrounds")
+		for _, ext := range []string{".png", ".jpg", ".jpeg", ".gif", ".webp"} {
+			name := imageID + ext
+			if !database.ValidImageName(name) {
+				break
+			}
+			if st, err := os.Lstat(filepath.Join(backgroundsDir, name)); err == nil && st.Mode().IsRegular() { // #nosec G703 -- name validated (ValidImageName)
+				img := BackgroundImage{ID: imageID, Name: update.Name, URL: "/backgrounds/" + name, Category: update.Category, Source: "uploaded"}
+				if img.Name == "" {
+					img.Name = imageID
+				}
+				if img.Category == "" {
+					img.Category = "uploaded"
+				}
+				bgData.Images = append(bgData.Images, img)
+				found = true
+				break
+			}
+		}
+	}
+
+	if !found {
+		writeJSONError(w, "That picture isn't on this HOPS any more. Reload the page.", http.StatusNotFound)
 		return
 	}
 

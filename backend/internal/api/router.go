@@ -633,6 +633,8 @@ func (r *Router) setupRoutes() {
 	r.handle("/api/backgrounds", r.publicRead(r.handleListBackgrounds, map[string]http.HandlerFunc{
 		http.MethodPost: r.handleUploadBackground,
 	}))
+	// Where each background picture is used, and each upload's size (admin-only, GET only): Settings › Backgrounds.
+	r.handle("/api/backgrounds/usage", r.protected(r.handleBackgroundUsage))
 	r.handle("/api/backgrounds/categories", r.protected(r.handleBackgroundCategories))
 	r.handle("/api/backgrounds/categories/", r.protected(r.handleBackgroundCategoryActions))
 	r.handle("/api/backgrounds/", r.protected(r.handleBackgroundActions))

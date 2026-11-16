@@ -22,11 +22,12 @@
 
   let { children } = $props();
 
-  // The sections, in order (Icons after Dashboards); Sign out is an action (below). Discovery is a section like the others
+  // The sections, in order (Icons after Dashboards, Backgrounds after Icons); Sign out is an action (below). Discovery is a section like the others
   //: its sub-pages (/settings/discovery/new, /[id], …) keep it highlighted.
   const sections = [
     { href: '/settings/dashboards', label: 'Dashboards', icon: 'mdi:view-dashboard-outline' },
     { href: '/settings/icons', label: 'Icons', icon: 'mdi:image-multiple-outline' },
+    { href: '/settings/backgrounds', label: 'Backgrounds', icon: 'mdi:image-multiple' },
     { href: '/settings/global', label: 'Global settings', icon: 'mdi:tune' },
     { href: '/settings/discovery', label: 'Discovery', icon: 'mdi:radar' },
     { href: '/settings/helpers', label: 'HOPS helpers', icon: 'mdi:laptop' },

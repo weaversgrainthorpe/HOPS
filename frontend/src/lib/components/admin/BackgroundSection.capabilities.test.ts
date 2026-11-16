@@ -177,3 +177,12 @@ describe('BackgroundSection renders exactly the capability table', () => {
     expect(r.value).toMatchObject({ type: 'slideshow', interval: 77, transition: 'flip', transitionDuration: 3, images: [IMGS[1]] });
   });
 });
+
+describe('BackgroundSection links to Settings › Backgrounds (Task 45)', () => {
+  it('the gallery offers "Manage your backgrounds in Settings › Backgrounds", in a new browser tab', () => {
+    render(BackgroundSection, { level: 'dashboard', runtime: BACKGROUND_CASES[0].runtime, background: { type: 'image', value: IMGS[0] } });
+    const link = screen.getByRole('link', { name: 'Manage your backgrounds in Settings › Backgrounds' });
+    expect(link.getAttribute('href')).toBe('/settings/backgrounds');
+    expect(link.getAttribute('target')).toBe('_blank');
+  });
+});

@@ -1,0 +1,105 @@
+import { describe, it, expect } from 'vitest';
+import {
+	afterDeleteText,
+	fileText,
+	locateTarget,
+	matchesBackground,
+	parseBackgroundUsage,
+	placeLabel,
+	sortBackgrounds,
+	usageShort,
+	backgroundTypeProblem,
+	type BackgroundUse
+} from './backgroundManage';
+
+const base = { dashboardId: 'd1', dashboardPath: '/home', dashboard: 'Home' };
+const dash: BackgroundUse = { kind: 'dashboard', id: 'd1', name: 'Home', ...base };
+const tab: BackgroundUse = { kind: 'tab', id: 't1', name: 'Media', tabId: 't1', tab: 'Media', ...base };
+const folder: BackgroundUse = {
+	kind: 'folder', id: 'f2', name: 'Services', tabId: 't1', tab: 'Media', folderIds: ['f1', 'f2'], folders: ['Outer', 'Services'], ...base
+};
+
+describe('backgroundManage', () => {
+	it('names each place by its path', () => {
+		expect(placeLabel(dash)).toBe('Home');
+		expect(placeLabel(tab)).toBe('Home › Media');
+		expect(placeLabel(folder)).toBe('Home › Media › Outer › Services');
+		expect(placeLabel({ ...folder, folders: ['Services'], folderIds: ['f2'] })).toBe('Home › Media › Services');
+		expect(placeLabel({ ...tab, off: true })).toBe('Home › Media (switched off)');
+		expect(placeLabel({ ...tab, tab: '' })).toBe('Home › (no name)');
+	});
+
+	it('says how many places, and the first by name', () => {
+		expect(usageShort([])).toBe('Not used');
+		expect(usageShort([tab])).toBe('Used by 1 tab: Home › Media');
+		expect(usageShort([dash, { ...dash, id: 'd2', dashboard: 'Lab' }, folder])).toBe(
+			'Used by 2 dashboards and 1 folder: Home and 2 more'
+		);
+	});
+
+	it('Locate: a tab switches to it, a folder opens its chain, a dashboard has no target', () => {
+		expect(locateTarget(dash)).toBeNull();
+		expect(locateTarget(tab)).toEqual({
+			kind: 'tab', id: 't1', tabId: 't1', folderIds: [], dashboardId: 'd1', dashboardPath: '/home', dashboardName: 'Home'
+		});
+		expect(locateTarget(folder)).toEqual({
+			kind: 'folder', id: 'f2', tabId: 't1', folderIds: ['f1', 'f2'], dashboardId: 'd1', dashboardPath: '/home', dashboardName: 'Home'
+		});
+	});
+
+	it('says what each kind of place shows after a delete, and the edit-mode note', () => {
+		const t = afterDeleteText([dash, tab, folder]);
+		expect(t).toContain('A dashboard shows a plain dark background instead.');
+		expect(t).toContain('A tab shows a plain colour instead');
+		expect(t).toContain('A folder shows what is behind it.');
+		expect(t).toContain(`"Background image couldn't be loaded"`);
+		expect(t).not.toContain('slideshow');
+		expect(afterDeleteText([{ ...tab, slideshow: true }])).toContain('A slideshow skips it');
+		expect(afterDeleteText([{ ...folder, off: true }])).toMatch(/^A switched-off background/);
+	});
+
+	it('file sizes in words, and what is unknown says so', () => {
+		expect(fileText({ bytes: 1_572_864, width: 1920, height: 1080 })).toBe('1.5 MB, 1920×1080');
+		expect(fileText({ bytes: 2048, width: 64, height: 40 })).toBe('2 KB, 64×40');
+		expect(fileText({ bytes: 0, missing: true })).toBe('File missing');
+		expect(fileText({ bytes: 500, unreadable: true })).toBe('500 bytes, picture size unknown');
+		expect(fileText(undefined)).toBe('Size unknown');
+	});
+
+	it('sorts, with unknowns last', () => {
+		const ps = [{ url: 'b', name: 'Bravo' }, { url: 'a', name: 'alpha' }, { url: 'c', name: 'Charlie' }];
+		const uses: Record<string, BackgroundUse[] | null> = { a: [], b: [tab, dash], c: null };
+		const usesOf = (u: string) => uses[u];
+		expect(sortBackgrounds(ps, 'name', usesOf).map((p) => p.name)).toEqual(['alpha', 'Bravo', 'Charlie']);
+		expect(sortBackgrounds(ps, 'most-used', usesOf).map((p) => p.url)).toEqual(['b', 'a', 'c']);
+		expect(sortBackgrounds(ps, 'unused-first', usesOf).map((p) => p.url)).toEqual(['a', 'b', 'c']);
+		const bytes: Record<string, number | null> = { a: 10, b: null, c: 99 };
+		expect(sortBackgrounds(ps, 'largest', usesOf, (u) => bytes[u]).map((p) => p.url)).toEqual(['c', 'a', 'b']);
+	});
+
+	it('chips and search', () => {
+		const cat = (id: string) => ({ servers: 'Servers', uploaded: 'Uploaded' })[id] ?? id;
+		const up = { name: 'Rack', category: 'servers', source: 'uploaded' as const };
+		const pre = { name: 'Grid', category: 'network', source: 'preset' as const };
+		expect(matchesBackground(pre, 'uploads', '', cat)).toBe(false);
+		expect(matchesBackground(up, 'uploads', '', cat)).toBe(true);
+		expect(matchesBackground(up, 'servers', '', cat)).toBe(true);
+		expect(matchesBackground(pre, 'servers', '', cat)).toBe(false);
+		expect(matchesBackground(up, 'all', 'SERV', cat)).toBe(true);
+		expect(matchesBackground(up, 'all', 'grid', cat)).toBe(false);
+	});
+
+	it('refuses an unreadable usage answer (never "not used")', () => {
+		expect(() => parseBackgroundUsage(null)).toThrow('unreadable');
+		expect(() => parseBackgroundUsage({ fetchedAt: 'x', uses: { a: [{ kind: 'tile' }] }, files: {} })).toThrow();
+		expect(() => parseBackgroundUsage({ fetchedAt: 'x', uses: {}, files: { a: {} } })).toThrow();
+		const ok = parseBackgroundUsage({ fetchedAt: 'x', uses: { '/a': [tab] }, files: { '/a': { bytes: 3 } }, filesError: 'nope' });
+		expect(ok.uses['/a']).toHaveLength(1);
+		expect(ok.filesError).toBe('nope');
+	});
+
+	it('upload types', () => {
+		expect(backgroundTypeProblem({ type: 'image/png', name: 'a.png' })).toBeNull();
+		expect(backgroundTypeProblem({ type: 'image/svg+xml', name: 'a.svg' })).toMatch(/JPEG, PNG, GIF or WebP/);
+	});
+});

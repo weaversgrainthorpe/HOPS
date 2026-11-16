@@ -5,6 +5,8 @@
     key: string;
     label: string;
     locate?: ShowTarget;
+    /** Locate's own action, for a place showOnDashboard can't target (a dashboard itself). */
+    open?: () => void;
   }
 </script>
 
@@ -21,8 +23,9 @@
 <ul class="places" aria-label={label}>
   {#each places as p (p.key)}
     <!-- No white space around the label: a place's text is exactly its label. -->
-    <li data-place={p.key}><span class="where">{p.label}</span>{#if p.locate}{@const target = p.locate}<button
-          type="button" class="btn-secondary locate" onclick={() => showOnDashboard(target)}>Locate</button>{/if}</li>
+    <li data-place={p.key}><span class="where">{p.label}</span>{#if p.open || p.locate}{@const place = p}<button
+          type="button" class="btn-secondary locate"
+          onclick={() => (place.open ? place.open() : place.locate && showOnDashboard(place.locate))}>Locate</button>{/if}</li>
   {/each}
 </ul>
 

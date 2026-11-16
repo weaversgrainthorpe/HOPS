@@ -327,7 +327,9 @@
     const displayName = image.name?.trim() || 'this background';
     const confirmed = await confirm({
       title: `Delete "${displayName}"?`,
-      message: 'The image will be removed from your library and from any dashboards or tabs that use it.',
+      // Deleting removes the picture, not the places that use it: they show no picture there, marked in
+      // edit mode (BackgroundFailedBadge). Settings › Backgrounds names those places first.
+      message: "Any dashboard, tab or folder that uses it will show no picture there, and is marked \"Background image couldn't be loaded\" in edit mode. To see where it is used first, open Settings › Backgrounds.",
       confirmText: 'Delete',
       confirmStyle: 'danger'
     });
@@ -1073,6 +1075,12 @@
       </div>
     </div>
 
+    <!-- Opens in a new browser tab, so this dialog and its unsaved changes stay as they are. -->
+    <p class="manage-link">
+      <a href="/settings/backgrounds" target="_blank" rel="noopener">Manage your backgrounds in Settings › Backgrounds</a>
+      (where each picture is used, rename, delete)
+    </p>
+
     {#if uploadError}
       <p class="upload-error">{uploadError}</p>
     {/if}
@@ -1754,6 +1762,17 @@
 
   .upload-btn:hover {
     background: var(--accent-solid-hover);
+  }
+
+  .manage-link {
+    margin: -0.25rem 0 0.75rem;
+    font-size: 0.85rem;
+    color: var(--text-secondary);
+  }
+
+  .manage-link a {
+    color: var(--text-primary);
+    text-decoration: underline;
   }
 
   .upload-error {

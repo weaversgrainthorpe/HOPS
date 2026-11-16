@@ -6,6 +6,7 @@ import { LAYOUT_VERSION } from '$lib/layout/geometry';
 import { checkUploadSize, uploadErrorMessage, sendUpload } from './uploadLimits';
 import { parseLogsResponse, type LogsResponse, type LogLevel, type LineLimit } from '$lib/logs/logView';
 import { parseUsageResponse, type IconUsage, type IconUse } from '$lib/icons/iconManage';
+import { parseBackgroundUsage, type BackgroundUsage } from '$lib/backgrounds/backgroundManage';
 import { parsePackagedResponse, type PackagedInfo } from '$lib/icons/packagedIcons';
 import { parseComputers, parseInstallInfo, type Computer, type InstallInfo, type ActionsView } from '$lib/helper/computers';
 import { KEPT_HEADER, isKept, noteKept } from './swCache';
@@ -1277,6 +1278,22 @@ export async function deleteBackground(id: string): Promise<void> {
   await fetchAPI(`/backgrounds/${id}`, {
     method: 'DELETE',
   });
+}
+
+/** PUT /api/backgrounds/{id}: a picture's name and category (Settings › Backgrounds' Edit…). */
+export async function updateBackground(id: string, change: { name?: string; category?: string }): Promise<void> {
+  await fetchAPI(`/backgrounds/${encodeURIComponent(id)}`, {
+    method: 'PUT',
+    body: JSON.stringify(change),
+  });
+}
+
+/**
+ * GET /api/backgrounds/usage (admin): where each picture is used, and each upload's file size. An
+ * unreadable answer throws; it is never read as "not used".
+ */
+export async function getBackgroundUsage(): Promise<BackgroundUsage> {
+  return parseBackgroundUsage(await fetchAPI('/backgrounds/usage'));
 }
 
 export async function createBackgroundCategory(category: BackgroundCategory): Promise<void> {
