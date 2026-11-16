@@ -98,11 +98,11 @@ func TestCheckDataDirArg(t *testing.T) {
 		name, path, goos string
 		want             string // "" = accepted; else a substring of the error
 	}{
-		{"trailing quote windows", `\\NAS\Jonathan\HOPS Data"`, "windows", "ends in a quote mark"},
+		{"trailing quote windows", `\\fileserver\share\HOPS Data"`, "windows", "ends in a quote mark"},
 		{"trailing quote linux", `/srv/HOPS Data"`, "linux", "ends in a quote mark"},
 		{"quote in middle windows", `C:\HOP"S\data`, "windows", `can't contain`},
 		{"quote in middle linux", `/srv/HOP"S`, "linux", ""},
-		{"UNC path", `\\NAS721124\Jonathan\HOPS Data`, "windows", ""},
+		{"UNC path", `\\fileserver\share\HOPS Data`, "windows", ""},
 		{"path with spaces", `C:\HOPS Data`, "windows", ""},
 		{"trailing backslash no quote", `C:\HOPS Data\`, "windows", ""},
 		{"empty", ``, "windows", ""},

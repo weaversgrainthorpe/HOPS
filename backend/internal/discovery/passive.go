@@ -71,7 +71,7 @@ func (p *PassiveHints) putHostname(ip, name string) {
 // ARP enrichment before storing them. Real-world LAN DNS servers (some
 // DHCP-integrated ones, OpenWrt's dnsmasq with hints on, etc.) tack
 // MAC-like annotations onto PTR records — e.g.
-// "nas721124 [24:5e:be:72:11:24]" or "printer (aa:bb:cc:dd:ee:ff)" —
+// "nas-01 [00:00:5e:00:53:01]" or "printer (aa:bb:cc:dd:ee:ff)" —
 // which are noise in the curate UI. We strip trailing bracketed /
 // parenthesised blocks, drop control bytes, trim whitespace and the
 // trailing FQDN dot, and clip to 253 chars (RFC 1035 max).
