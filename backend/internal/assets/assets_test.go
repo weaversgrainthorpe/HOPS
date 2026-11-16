@@ -2,6 +2,7 @@ package assets
 
 import (
 	"bytes"
+	"compress/gzip"
 	"io/fs"
 	"strings"
 	"testing"
@@ -22,7 +23,8 @@ func TestDashboardIconsIncludeHops(t *testing.T) {
 // plain .svg added later (other than hops.svg, which scripts/build-icons.sh
 // writes and checks) still works, but costs about 2.5 times the room: pack it
 // with `node frontend/scripts/pack-gzip.mjs backend/internal/assets/dashboard-icons --ext .svg --keep hops.svg`.
-// Every packed icon must unpack to SVG text.
+// (A tiny icon that packing wouldn't make smaller stays plain.) Every icon
+// must read as SVG text.
 func TestDashboardIconsStoredPacked(t *testing.T) {
 	entries, err := fs.ReadDir(DashboardIcons, "dashboard-icons")
 	if err != nil {
@@ -41,8 +43,14 @@ func TestDashboardIconsStoredPacked(t *testing.T) {
 			t.Fatalf("%s: %v", n, err)
 		}
 		if !packed && n != "hops.svg" {
-			t.Errorf("%s is stored plain (%d bytes); pack it (see this test's comment)", n, len(stored))
-			continue
+			var zb bytes.Buffer
+			zw, _ := gzip.NewWriterLevel(&zb, gzip.BestCompression)
+			_, _ = zw.Write(stored)
+			_ = zw.Close()
+			if zb.Len() < len(stored) {
+				t.Errorf("%s is stored plain (%d bytes, %d packed); pack it (see this test's comment)", n, len(stored), zb.Len())
+				continue
+			}
 		}
 		b, err := DashboardIcons.ReadFile("dashboard-icons/" + n)
 		if err != nil {
