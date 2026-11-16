@@ -288,7 +288,7 @@
               <Icon icon="mdi:upload" width="24" />
               <div>
                 <strong>Upload images</strong>
-                <p>Upload your own background images (JPEG, PNG, GIF, WebP).</p>
+                <p>Upload your own background images (JPEG, PNG, GIF, WebP). Settings › Backgrounds lists every picture with where it is used, and can upload, rename, locate and delete them.</p>
               </div>
             </div>
           </div>

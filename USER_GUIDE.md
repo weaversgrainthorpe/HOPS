@@ -1759,6 +1759,8 @@ For pictures:
 - **Upload**: your own JPEG, PNG, GIF or WebP, up to 25 MB by default
   (**Settings › Global settings › Uploads › Largest background picture**).
   Uploads appear in the gallery for reuse.
+- **Manage your backgrounds in Settings › Backgrounds** (under the gallery)
+  opens that page in a new browser tab, so the dialog stays as it is.
 - **Image URL**: a picture on another site.
 - **Image fit**: *Cover* (fills the area, may crop), *Contain* (whole
   picture visible, may leave bars) or *Fill* (stretches).
@@ -1777,6 +1779,40 @@ set:
 - **Transition duration**.
 
 Click **Save**.
+
+### Settings › Backgrounds
+
+**Settings › Backgrounds** (the gear, then **Backgrounds**, under **Icons**)
+shows every background picture and where it is used, so you can tidy up
+without opening each dashboard.
+
+- **Your backgrounds**: the pictures you uploaded, one row each: a small
+  picture, the name, then its category, its file size and picture size
+  (for example *1.2 MB, 1920×1080*) and where it is used: *Used by 1
+  folder: Home › Media › Services*, or *Not used*. A picture used in
+  several places says *… and 2 more*: click that line, or Tab to it and
+  press Enter, to list every dashboard, tab and folder that uses it, each
+  with its own **Locate**.
+- **Upload backgrounds** adds one or several pictures into the category
+  chosen in **Upload into**, with the same size limit and checks as the
+  gallery's Upload. A file that can't be added says why.
+- **Locate** goes to where the picture is used: the dashboard, or the tab
+  (switched to), or the folder (opened and marked). With several places it
+  opens the list so you can choose.
+- **Edit…** renames the picture or moves it to another category.
+- **Delete** asks first. If the picture is in use, the question names every
+  place and says what they show afterwards: a dashboard a plain dark
+  background, a tab a plain colour (its tab colour, if it has one), a folder
+  what is behind it, and a slideshow its other pictures. Each of those is
+  marked *Background image couldn't be loaded* in edit mode until you choose
+  another picture. The deleted file is kept with the deleted pictures your
+  backups may still need.
+- **Built-in backgrounds** lists the pictures that come with HOPS. They
+  can't be changed or deleted, but each says where it is used and has
+  **Locate**.
+- The chips (**All**, **Uploads**, then each category, with counts),
+  **Search backgrounds** and **Sort by** (*Name*, *Most used*, *Not used
+  first*, *Largest file first*) apply to both lists.
 
 ### Folder backgrounds
 
@@ -1799,8 +1835,10 @@ at once. It's easy to end up with a busy, hard-to-read screen. A good start
 is one picture behind the dashboard, plain colours on tabs and folders, and
 pictures only where they help you find things.
 
-If a background picture can't be loaded, the edit toolbar says so for the
-dashboard or the tab.
+If a background picture can't be loaded (for example after it was deleted
+in Settings › Backgrounds), edit mode says *Background image couldn't be
+loaded*: in the edit toolbar for the dashboard or the tab, and on the folder
+itself for a folder.
 
 ---
 

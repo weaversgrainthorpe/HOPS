@@ -381,6 +381,14 @@ rest yourself, from the screen, without waiting for a release.
 
 ### New
 
+- **Settings › Backgrounds.** One page for your background pictures: upload
+  them, rename them, move them between categories and delete them, and see
+  where each one is used: *Used by 1 folder: Home › Media › Services*.
+  **Locate** takes you to that dashboard, tab or folder. Deleting a picture
+  that is in use names every place first and says what they will show
+  instead, and edit mode marks any place whose picture is missing. The
+  built-in pictures are listed too, with where they are used. The
+  background picker links to the page.
 - **Only one browser edits a dashboard at a time.** While a dashboard is
   open in edit mode, HOPS stops every other browser and device from
   changing it, and says who has it: *'Lab' is being edited in another
