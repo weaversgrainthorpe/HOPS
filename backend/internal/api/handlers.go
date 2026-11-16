@@ -1058,7 +1058,8 @@ func (r *Router) restoreAssetsTracked(importedConfig map[string]interface{}, wri
 		}
 		fileData, err := base64.StdEncoding.DecodeString(dataStr)
 		if err != nil {
-			fail(urlPath, "invalid base64", err)
+			slog.Warn("import: asset base64 unreadable", "component", "import", "path", urlPath, "error", err)
+			fail(urlPath, "its data in the file is damaged", nil)
 			continue
 		}
 		if int64(len(fileData)) > limit {
@@ -2284,13 +2285,13 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 		}
 		allRenames := append([]string{}, renames...)
 		if idRenames > 0 {
-			allRenames = append(allRenames, fmt.Sprintf("%d internal id(s) were renamed to avoid clashes with existing dashboards", idRenames))
+			allRenames = append(allRenames, countOf(idRenames, "tile, folder or tab was", "tiles, folders or tabs were")+" given new internal names so they don't clash with your existing dashboards (nothing else changed)")
 		}
 		for _, rn := range allRenames {
 			message += ". " + rn
 		}
 		if len(skipped) > 0 {
-			message += fmt.Sprintf(". Skipped %d item(s): %s", len(skipped), strings.Join(skipped, "; "))
+			message += ". Left out " + countOf(len(skipped), "thing", "things") + " from the file: " + strings.Join(skipped, "; ")
 		}
 		if len(notCarried) > 0 {
 			message += fmt.Sprintf(". %d thing(s) couldn't be carried over (listed separately)", len(notCarried))
@@ -2313,13 +2314,13 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 			message += fmt.Sprintf(", matched %d icon(s)", iconMatchCount)
 		}
 		if assetsRestored > 0 {
-			message += fmt.Sprintf(", restored %d asset file(s)", assetsRestored)
+			message += ", added " + countOf(assetsRestored, "picture", "pictures") + " from the file"
 		}
 		if iconErr != nil {
 			message += ". Icon auto-matching skipped: " + iconErr.Error()
 		}
 		if len(assetsFailed) > 0 {
-			message += fmt.Sprintf(". %d asset(s) could not be restored: %s", len(assetsFailed), strings.Join(assetsFailed, "; "))
+			message += ". " + countOf(len(assetsFailed), "picture", "pictures") + " from the file couldn't be added: " + strings.Join(assetsFailed, "; ")
 		}
 		if assetsFailed == nil {
 			assetsFailed = []string{}

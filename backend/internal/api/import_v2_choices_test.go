@@ -206,7 +206,7 @@ func TestImport_V2FileWithChoices(t *testing.T) {
 	if !strings.HasPrefix(msg, wantMsg) {
 		t.Errorf("message:\n got %q\nwant prefix %q", msg, wantMsg)
 	}
-	if !strings.Contains(msg, "1 internal id(s) were renamed") {
+	if !strings.Contains(msg, "1 tile, folder or tab was given new internal names") {
 		t.Errorf("message does not say the shared id was renamed: %q", msg)
 	}
 	sum := resp["summary"].(map[string]interface{})

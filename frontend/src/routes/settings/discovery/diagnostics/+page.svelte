@@ -136,7 +136,7 @@
   <p class="lede">
     Two things to see here. <b>Detection summary</b> shows which detectors
     have fired across all your scans — to check HOPS recognises what you
-    expect. <b>Unidentified services</b> lists web pages no detector
+    expect. <b>Unrecognised services</b> lists web pages no detector
     matched; click <b>+ Create detector</b> on a row to start a new
     detector from what HOPS saw.
   </p>
@@ -191,7 +191,7 @@
 
     <!-- Section 2: Unidentified services -->
     <section class="section">
-      <h2>Unidentified services</h2>
+      <h2>Unrecognised services</h2>
       {#if unidentified.length === 0}
         <div class="empty-state">
           <Icon icon="mdi:check-circle-outline" width="48" />

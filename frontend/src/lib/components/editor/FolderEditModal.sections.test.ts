@@ -263,7 +263,7 @@ describe('Task 34: Fit to contents in the folder dialog', () => {
     render(FolderEditModal, { folder: f(), onSave: vi.fn(), onCancel: vi.fn(), onFit, fitOff: null });
     const b = screen.getByRole('button', { name: /Fit to contents/ });
     expect(b).not.toBeDisabled();
-    expect(screen.getByText(/smallest size that shows all its items/)).toBeInTheDocument();
+    expect(screen.getByText(/smallest size that shows everything in it/)).toBeInTheDocument();
     await fireEvent.click(b);
     expect(onFit).toHaveBeenCalledTimes(1);
   });
@@ -276,7 +276,7 @@ describe('Task 34: Fit to contents in the folder dialog', () => {
     render(FolderEditModal, { folder: f({ itemSizing: 'one' }), onSave: vi.fn(), onCancel: vi.fn(), onFit: vi.fn(), fitOff: null });
     await fireEvent.click(screen.getByRole('radio', { name: /Each at its own size/ }));
     expect(screen.getByRole('button', { name: /Fit to contents/ })).toBeDisabled();
-    expect(screen.getByText(/Save your change to the size of its items first/)).toBeInTheDocument();
+    expect(screen.getByText(/Save your change to the size of what's inside first/)).toBeInTheDocument();
   });
   it('not offered for a new folder', () => {
     render(FolderEditModal, { folder: f(), isNew: true, onSave: vi.fn(), onCancel: vi.fn(), onFit: vi.fn(), fitOff: null });

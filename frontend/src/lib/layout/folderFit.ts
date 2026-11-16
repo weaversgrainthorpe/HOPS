@@ -25,7 +25,7 @@ const nameOf = (n: { name?: unknown }) => `"${typeof n.name === 'string' && n.na
 export function folderMinReason(f: FolderNode): { w: string; h: string; min: { w: number; h: number } } {
   const min = folderMinCells(f);
   const kids = kidsOf(f);
-  const plain = `room for one of its ${SIZE_LABELS[levelItemSize(f)]} items`;
+  const plain = `room for one of its ${SIZE_LABELS[levelItemSize(f)]} tiles or folders`;
   if (kids.length === 0) return { w: plain, h: `${plain}, its title and the page bar`, min };
   let bw: { n: LayoutNode; v: number; open: boolean } | null = null;
   let bh: { n: LayoutNode; v: number; open: boolean } | null = null;
@@ -42,7 +42,7 @@ export function folderMinReason(f: FolderNode): { w: string; h: string; min: { w
     if (!bh || ih > bh.v) bh = { n: k, v: ih, open: ih > s };
   }
   const why = (b: { n: LayoutNode; open: boolean } | null) =>
-    b?.open ? `room for ${nameOf(b.n)} to open inside it, with its title bar and a row of its items` : plain;
+    b?.open ? `room for ${nameOf(b.n)} to open inside it, with its title bar and a row of what's inside` : plain;
   return { w: why(bw), h: `${why(bh)}, its title and the page bar`, min };
 }
 

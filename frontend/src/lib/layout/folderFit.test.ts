@@ -47,7 +47,7 @@ describe('the owner\'s case: why "Services" stops getting narrower', () => {
     // open there with its 11-cell title bar around "New folder" open inside it: 11 + 1 + 2 = 14.
     expect(min).toEqual({ w: 14, h: 10 });
     const why = folderMinReason(svc);
-    expect(why.w).toBe('room for "this folder has a much longer name" to open inside it, with its title bar and a row of its items');
+    expect(why.w).toBe('room for "this folder has a much longer name" to open inside it, with its title bar and a row of what\'s inside');
   });
   it('the handles\' note names that folder, with the columns it stops at', () => {
     const d = dashWith(services());
@@ -55,7 +55,7 @@ describe('the owner\'s case: why "Services" stops getting narrower', () => {
     if (r.kind !== 'resize') throw new Error(r.reason);
     expect(r.at.w).toBe(14);
     expect(r.limit).toBe(
-      'Can\'t be any narrower than 14 half-steps across: it needs room for "this folder has a much longer name" to open inside it, with its title bar and a row of its items'
+      'Can\'t be any narrower than 14 half-steps across: it needs room for "this folder has a much longer name" to open inside it, with its title bar and a row of what\'s inside'
     );
   });
   it('Shift+Arrow says the same reason', () => {
@@ -64,11 +64,11 @@ describe('the owner\'s case: why "Services" stops getting narrower', () => {
     setLayout([dashWith(svc)]);
     startSession('d1');
     resizeBy('svc', -1, 0);
-    expect(get(toast).at(-1)?.message).toBe('"Services" can\'t get any narrower: it needs room for "this folder has a much longer name" to open inside it, with its title bar and a row of its items.');
+    expect(get(toast).at(-1)?.message).toBe('"Services" can\'t get any narrower: it needs room for "this folder has a much longer name" to open inside it, with its title bar and a row of what\'s inside.');
   });
   it('a folder of tiles only says it needs room for one of its items', () => {
     const why = folderMinReason(f([t('a'), t('b')], { contentSize: 'small' }));
-    expect(why.w).toBe('room for one of its Small items');
+    expect(why.w).toBe('room for one of its Small tiles or folders');
   });
   it('Fit to contents makes it its true minimum (the same rule): 14 x 10', () => {
     expect(fitToContentsCells(services(), 32)).toEqual({ w: 14, h: 10 });

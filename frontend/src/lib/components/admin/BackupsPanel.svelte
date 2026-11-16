@@ -46,6 +46,11 @@
   });
 
   const why = (err: unknown, fallback: string) => (err instanceof Error && err.message ? err.message : fallback);
+  /** "<lead>: <why>", or HOPS's sentence alone when it already starts with the lead (no "X: X"). */
+  function led(lead: string, err: unknown): string {
+    const msg = why(err, 'HOPS gave no reason. Reload the page and try again.');
+    return msg.toLowerCase().startsWith(lead.toLowerCase()) ? msg : `${lead}: ${msg}`;
+  }
 
   async function loadBackups() {
     loading = true;
@@ -61,7 +66,7 @@
       atticUnknown = result.atticUnknown ?? 0;
       atticUnknownError = result.atticUnknownError ?? '';
     } catch (err) {
-      error = why(err, 'Failed to load backups.');
+      error = led("Couldn't load the backups", err);
     } finally {
       loading = false;
     }
@@ -76,7 +81,7 @@
       await createBackup('manual');
       toast.success('Backup created');
     } catch (err) {
-      actionError = `Couldn't create the backup: ${why(err, 'the request failed')}`;
+      actionError = led("Couldn't create the backup", err);
       toast.error(actionError);
     } finally {
       creating = false;
@@ -140,7 +145,7 @@
       await deleteBackup(backup.name);
       toast.success('Backup deleted');
     } catch (err) {
-      actionError = `Couldn't delete the backup: ${why(err, 'the request failed')}`;
+      actionError = led("Couldn't delete the backup", err);
       toast.error(actionError);
     } finally {
       actionInProgress = null;
@@ -155,7 +160,7 @@
       await discardPendingRestore();
       toast.success('The restore was cancelled; nothing will be restored.');
     } catch (err) {
-      actionError = `Couldn't cancel the restore: ${why(err, 'HOPS gave no reason')}`;
+      actionError = led("Couldn't cancel the restore", err);
       toast.error(actionError);
     }
     await loadBackups();
@@ -198,7 +203,7 @@
     try {
       unknownPreview = await previewUnknownCleanup();
     } catch (err) {
-      actionError = `Couldn't work out which leftover pictures can be deleted: ${why(err, 'HOPS gave no reason')}`;
+      actionError = led("Couldn't work out which leftover pictures can be deleted", err);
     } finally {
       unknownBusy = false;
     }
@@ -212,7 +217,7 @@
       const deleted = await confirmUnknownCleanup(unknownPreview.items.map((i) => i.id));
       toast.success(deleted.length === 1 ? 'Deleted 1 leftover picture' : `Deleted ${deleted.length} leftover pictures`);
     } catch (err) {
-      actionError = `Clean up didn't finish: ${why(err, 'the request failed')}`;
+      actionError = led("Clean up didn't finish", err);
       toast.error(actionError);
     } finally {
       unknownPreview = null;
@@ -237,7 +242,7 @@
         toast.warning(actionWarning);
       }
     } catch (err) {
-      actionError = `Couldn't upload the backup: ${why(err, 'the request failed')}`;
+      actionError = led("Couldn't upload the backup", err);
       toast.error(actionError);
     } finally {
       uploading = false;
@@ -251,7 +256,7 @@
     try {
       cleanupPreview = await previewBackupCleanup();
     } catch (err) {
-      actionError = `Couldn't work out what to clean up: ${why(err, 'the request failed')}`;
+      actionError = led("Couldn't work out what to clean up", err);
     } finally {
       cleaning = false;
     }
@@ -266,7 +271,7 @@
       toast.success(deleted.length === 1 ? 'Deleted 1 backup' : `Deleted ${deleted.length} backups`);
       cleanupPreview = null;
     } catch (err) {
-      actionError = `Clean up didn't finish: ${why(err, 'the request failed')}`;
+      actionError = led("Clean up didn't finish", err);
       toast.error(actionError);
       cleanupPreview = null;
     } finally {

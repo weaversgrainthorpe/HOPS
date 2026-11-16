@@ -3,6 +3,7 @@ package api
 import (
 	"log/slog"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
@@ -77,4 +78,12 @@ func contentTypeWord(ct string) string {
 		return "nothing"
 	}
 	return strings.ToUpper(t)
+}
+
+// countOf is "1 picture" / "3 pictures": the count with its own words.
+func countOf(n int, one, many string) string {
+	if n == 1 {
+		return "1 " + one
+	}
+	return strconv.Itoa(n) + " " + many
 }

@@ -183,7 +183,7 @@
    */
   const fitBlocked = $derived(
     itemSizing !== itemSizingOf(folder) || contentSize !== sizeOf(folder.contentSize)
-      ? 'Save your change to the size of its items first, then fit it.'
+      ? 'Save your change to the size of what\'s inside first, then fit it.'
       : fitOff
   );
 
@@ -413,7 +413,7 @@
           <SizeSlider id="folder-content-size" label="Contents size" value={contentSize} onchange={(v) => (contentSize = v)}
             disabled={itemSizing === 'own'} invalid={!!contentSizeError} describedby="folder-content-size-hint" />
           <small id="folder-content-size-hint">
-            {itemSizing === 'own' ? 'Used when its items are all the same size.' : 'Every tile and folder inside is shown at this size.'}
+            {itemSizing === 'own' ? 'Used when everything inside is the same size.' : 'Every tile and folder inside is shown at this size.'}
           </small>
           {#if contentSizeError}<p class="problem" role="alert">{contentSizeError}</p>{/if}
         </div>
@@ -429,7 +429,7 @@
             <Icon icon="mdi:arrow-collapse-all" width="18" /> Fit to contents
           </button>
           <small id="folder-fit-hint">
-            {fitBlocked ?? 'Makes the open folder on the tab the smallest size that shows all its items, straight away. Undo (Ctrl+Z) puts it back.'}
+            {fitBlocked ?? 'Makes the open folder on the tab the smallest size that shows everything in it, straight away. Undo (Ctrl+Z) puts it back.'}
           </small>
         </div>
       {/if}

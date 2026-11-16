@@ -448,7 +448,7 @@ func TestImport_AssetFailureIsSurfaced(t *testing.T) {
 	}
 	failed, _ := resp["assetsFailed"].([]interface{})
 	msg, _ := resp["message"].(string)
-	if len(failed) != 2 || !strings.Contains(msg, "could not be restored") || !strings.Contains(msg, "broken.png") {
+	if len(failed) != 2 || !strings.Contains(msg, "couldn't be added") || !strings.Contains(msg, "broken.png") {
 		t.Errorf("failure not surfaced: failed=%v message=%q", failed, msg)
 	}
 }
@@ -960,15 +960,15 @@ func TestImport_ReportsRenamesAndUnrestoredImages(t *testing.T) {
 		if strings.Contains(s, "moved to") && strings.Contains(s, "already taken") {
 			sawMove = true
 		}
-		if strings.Contains(s, "internal id(s) were renamed") {
+		if strings.Contains(s, "given new internal names") {
 			sawIDs = true
 		}
 	}
-	if !sawMove || !sawIDs || !strings.Contains(msg, "internal id(s) were renamed") || !strings.Contains(msg, "already taken") {
+	if !sawMove || !sawIDs || !strings.Contains(msg, "given new internal names") || !strings.Contains(msg, "already taken") {
 		t.Errorf("renames not reported: renamed=%v message=%q", renamed, msg)
 	}
 	failed, _ := resp["assetsFailed"].([]interface{})
-	if len(failed) != 1 || !strings.Contains(msg, "could not be restored") || !strings.Contains(msg, "/weird/x.png") || !strings.Contains(msg, "not an icon or background") {
+	if len(failed) != 1 || !strings.Contains(msg, "couldn't be added") || !strings.Contains(msg, "/weird/x.png") || !strings.Contains(msg, "not an icon or background") {
 		t.Errorf("unrestored image not reported: failed=%v message=%q", failed, msg)
 	}
 	ds := dashList(storedDoc(t, db))

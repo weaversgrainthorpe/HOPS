@@ -126,7 +126,7 @@ describe('TabCanvas', () => {
     await tick();
     const ph = container.querySelector('.node-placeholder') as HTMLElement;
     expect(ph.textContent).toContain("This tile or folder can't be shown");
-    expect(ph.textContent).toContain('Settings › Backups');
+    expect(ph.textContent).toContain('Settings (the gear) › Backups');
     expect(ph.textContent).not.toContain('id-9f3c');
   });
 

@@ -411,12 +411,15 @@ test.describe('multi-select on a computer', () => {
     await releaseEditLeases(page);
   });
 
-  test('Select all on a folder that pages says how many of its items aren\'t shown', async ({ page, context }) => {
+  test('Select all on a folder that pages counts its tiles and folders and says how many aren\'t shown', async ({ page, context }) => {
     const n = 24;
     const f = await importDash(page, context, 'Paged', (id) => [{
       id: id('f'), kind: 'folder', name: 'Pages', display: 'expanded', shape: 'rounded', size: 'medium', contentSize: 'medium',
       placement: { x: 0, y: 0, w: 8, h: 6 },
-      content: { children: Array.from({ length: n }, (_, i) => kid(id(`k${i + 1}`), `K${i + 1}`)) }
+      // A mix: K3 and K4 are (empty, minimised) folders, the rest tiles, so the toast counts both kinds.
+      content: { children: Array.from({ length: n }, (_, i) => i === 2 || i === 3
+        ? { id: id(`k${i + 1}`), kind: 'folder', name: `K${i + 1}`, display: 'collapsed', shape: 'rounded', size: 'medium', contentSize: 'medium', order: 0, content: { children: [] } }
+        : kid(id(`k${i + 1}`), `K${i + 1}`)) }
     }]);
     const errors = await openEditing(page, f.path, f.id('f'));
     const ids = Array.from({ length: n }, (_, i) => f.id(`k${i + 1}`));
@@ -450,7 +453,7 @@ test.describe('multi-select on a computer', () => {
       return r.width > 0 && !!hit && el.contains(hit);
     }, ids[n - 1]), 'K24 is not shown').toBe(false);
     const hidden = n - drawn;
-    await expect(toastWith(page, `Selected ${n} items in "Pages"; ${hidden} of them ${hidden === 1 ? "isn't" : "aren't"} shown (${hidden === 1 ? 'on another page' : 'on other pages'}).`)).toBeVisible();
+    await expect(toastWith(page, `Selected ${n - 2} tiles and 2 folders in "Pages"; ${hidden} of them ${hidden === 1 ? "isn't" : "aren't"} shown (${hidden === 1 ? 'on another page' : 'on other pages'}).`)).toBeVisible();
     expect(errors).toEqual([]);
   });
 });

@@ -793,7 +793,7 @@ export function fitFolderMinimum(d: LayoutDashboard, id: string): LayoutDashboar
   if (min.w > cols) {
     throw new TreeOpError(
       `There isn't room for "${top.name || 'Untitled'}" here: open, it needs at least ${min.w} columns ` +
-        `(room for its ${SIZE_LABELS[levelItemSize(top)]} items` +
+        `(room for its ${SIZE_LABELS[levelItemSize(top)]} tiles and folders` +
         `${(top.content?.children ?? []).some((c) => c?.kind === 'folder') ? ' and for the folders inside it to open' : ''}) ` +
         `and this tab has ${cols}.`
     );
