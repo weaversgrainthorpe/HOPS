@@ -794,8 +794,10 @@ func (bm *BackupManager) SweepAttic() ([]string, error) {
 		bm.mu.Lock()
 		prevFailed := bm.atticFailed // nothing was tried: an earlier failure still stands
 		bm.mu.Unlock()
-		if fp := bm.failedProblem(failed); fp != nil {
-			prevFailed = fp
+		// Only a new failure replaces it; an empty list here says nothing about the
+		// earlier one, so it must not reset its "logged once" record either.
+		if len(failed) > 0 {
+			prevFailed = bm.failedProblem(failed)
 		}
 		bm.noteAttic(&BackupProblem{Kind: ProblemAtticBlocked, At: time.Now(), Reason: reason}, prevFailed, bm.atticLarge(files))
 		return nil, errors.New(reason)

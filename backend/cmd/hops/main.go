@@ -286,7 +286,8 @@ func run() bool {
 	defer statusChecker.Stop()
 
 	// Initialize the discovery orchestrator. Start() runs the one-time
-	// startup recovery pass (orphaned "running" scans → "failed"); Stop()
+	// startup recovery pass (running or pending scans a restart left → failed,
+	// Store.MarkOrphanedScans); Stop()
 	// signals every in-flight scan to abort and waits for clean exit.
 	discoveryStore := discovery.NewStore(db)
 	discoveryOrch := discovery.NewOrchestrator(discoveryStore, settingsSvc)

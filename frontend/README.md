@@ -27,7 +27,7 @@ frontend/
 │   │       └── +page.svelte                # Dynamic dashboard routes (e.g. /home, /media)
 │   ├── lib/
 │   │   ├── components/
-│   │   │   ├── shared/                     # Button, Modal, AsyncContent, ErrorBoundary
+│   │   │   ├── shared/                     # Button, Modal, AsyncContent
 │   │   │   ├── admin/                      # All admin modals (EntryEdit, TabEdit, GroupEdit,
 │   │   │   │                                #   IconPicker, BackgroundConfig, Theme, Backup,
 │   │   │   │                                #   ChangePassword, Import, Export, QRCode, etc.)

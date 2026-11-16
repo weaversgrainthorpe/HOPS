@@ -1399,3 +1399,33 @@ func TestAtticUnknownCountFreshInstallIsEmpty(t *testing.T) {
 		t.Fatal("a missing index while the attic holds files must be reported")
 	}
 }
+
+// Task 32 fix round 1 (M6): a sweep blocked by an unreadable backup tries no
+// removal, so it says nothing new about an earlier leftover failure: that
+// failure's notice stays, and its log line is not written again when the same
+// failure is met on the next sweep.
+func TestBlockedSweepKeepsTheLeftoverLoggedOnce(t *testing.T) {
+	buf := captureDBLog(t)
+	bm, dbPath := setupBackupTest(t)
+	bm.SetLiveDB(openDB(t, dbPath))
+	toAttic(t, bm, "icons", "orphan.png", "x")
+	bm.SetFailureHooks(FailureHooks{Remove: func(string) error { return errors.New("disk says no") }})
+	if _, err := bm.SweepAttic(); err == nil {
+		t.Fatal("no error")
+	}
+	bad := BackupPrefix + "2026-01-01_00-00-00_manual" + BackupSuffix
+	writeFile(t, filepath.Join(bm.backupDir, bad), "this is not a database at all, just junk text")
+	if _, err := bm.SweepAttic(); err == nil {
+		t.Fatal("the sweep went ahead with an unreadable backup")
+	}
+	if !hasProblem(bm, ProblemAtticDeleteFailed, "couldn't remove 1 leftover file") {
+		t.Fatalf("the earlier failure's notice went: %+v", bm.Problems())
+	}
+	os.Remove(filepath.Join(bm.backupDir, bad))
+	if _, err := bm.SweepAttic(); err == nil {
+		t.Fatal("no error")
+	}
+	if n := strings.Count(buf.String(), "leftover files could not be removed"); n != 1 {
+		t.Fatalf("the unchanged leftover failure was logged %d times, want once", n)
+	}
+}
