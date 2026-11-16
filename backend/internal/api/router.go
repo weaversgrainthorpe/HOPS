@@ -968,7 +968,7 @@ func (r *Router) authMiddleware(next http.HandlerFunc) http.HandlerFunc {
 				return
 			}
 			if mustChange {
-				writeJSONError(w, "Password change required", http.StatusForbidden)
+				writeJSONError(w, "Set a new password first: Settings › Password.", http.StatusForbidden)
 				return
 			}
 		}

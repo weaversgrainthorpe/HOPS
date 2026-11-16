@@ -152,7 +152,7 @@ func TestImport_V31UpgradeFailsRefused(t *testing.T) {
 	before := storedDocJSON(t, db)
 	code, resp := newClient(t, router).importFile(data)
 	msg, _ := resp["error"].(string)
-	if code != 400 || !strings.Contains(msg, fmt.Sprintf("dashboard %q could not be converted", dash["name"])) || !strings.Contains(msg, "columns") {
+	if code != 400 || !strings.Contains(msg, fmt.Sprintf("dashboard %q couldn't be brought up to date", dash["name"])) || !strings.Contains(msg, "columns") {
 		t.Fatalf("import of an unconvertible 3.1 export: %d %v", code, resp)
 	}
 	if storedDocJSON(t, db) != before {

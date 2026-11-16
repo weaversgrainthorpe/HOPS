@@ -148,7 +148,7 @@ func TestImport_UnsafeIconURLRefused(t *testing.T) {
 		cfg := env["config"].(map[string]any)
 		tile := textNode(configdoc.Obj(cfg), 0, "tile")
 		tile["iconUrl"] = "/icons/../../../x.png"
-		importRefusedWith(t, c, db, v3ExportOf(t, cfg), "Import refused", `"First"`, `tile "`+tile["name"].(string)+`"`, "icon")
+		importRefusedWith(t, c, db, v3ExportOf(t, cfg), "Not imported", `"First"`, `tile "`+tile["name"].(string)+`"`, "icon")
 	})
 	t.Run("v2", func(t *testing.T) {
 		router, db := setupTestRouter(t)
@@ -156,7 +156,7 @@ func TestImport_UnsafeIconURLRefused(t *testing.T) {
 		d := v2Dash("a", "Alpha", "/alpha")
 		g := d["tabs"].([]interface{})[0].(map[string]interface{})["groups"].([]interface{})[0].(map[string]interface{})
 		g["entries"].([]interface{})[0].(map[string]interface{})["iconUrl"] = "//tracker.example/p.gif"
-		importRefusedWith(t, c, db, v2File(d), "Import refused", `"Alpha"`, `tile "Checked"`, "icon")
+		importRefusedWith(t, c, db, v2File(d), "Not imported", `"Alpha"`, `tile "Checked"`, "icon")
 	})
 }
 

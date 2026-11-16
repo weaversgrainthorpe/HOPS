@@ -190,14 +190,14 @@ func importRows(stored configdoc.Obj, imported []configdoc.Obj) []importRow {
 // admin saw, never whichever has that name by the time of the import.
 func parseImportTargets(raw string, n int) ([]string, *apiError) {
 	if raw == "" {
-		return nil, newAPIError(http.StatusBadRequest, "Import refused — the choices came without the targets (the clashes the file was checked against). Check the file again. Nothing was imported.")
+		return nil, newAPIError(http.StatusBadRequest, "Not imported: the choices came without the targets (the clashes the file was checked against). Check the file again. Nothing was imported.")
 	}
 	var ts []string
 	if err := json.Unmarshal([]byte(raw), &ts); err != nil {
-		return nil, newAPIError(http.StatusBadRequest, "Import refused — the targets could not be read: "+err.Error())
+		return nil, newAPIError(http.StatusBadRequest, "Not imported: this page sent the import choices in a form HOPS can't read. Reload the page and try again.")
 	}
 	if len(ts) != n {
-		return nil, newAPIError(http.StatusBadRequest, fmt.Sprintf("Import refused — the file has %d dashboard(s) but %d target(s) were sent. Nothing was imported.", n, len(ts)))
+		return nil, newAPIError(http.StatusBadRequest, fmt.Sprintf("Not imported: the file has %d dashboard(s) but %d target(s) were sent. Nothing was imported.", n, len(ts)))
 	}
 	return ts, nil
 }
@@ -211,16 +211,16 @@ func parseImportChoices(raw string, n int) ([]string, *apiError) {
 	}
 	var cs []string
 	if err := json.Unmarshal([]byte(raw), &cs); err != nil {
-		return nil, newAPIError(http.StatusBadRequest, "Import refused — the choices could not be read: "+err.Error())
+		return nil, newAPIError(http.StatusBadRequest, "Not imported: this page sent the import choices in a form HOPS can't read. Reload the page and try again.")
 	}
 	if len(cs) != n {
-		return nil, newAPIError(http.StatusBadRequest, fmt.Sprintf("Import refused — the file has %d dashboard(s) but %d choice(s) were sent. Nothing was imported.", n, len(cs)))
+		return nil, newAPIError(http.StatusBadRequest, fmt.Sprintf("Not imported: the file has %d dashboard(s) but %d choice(s) were sent. Nothing was imported.", n, len(cs)))
 	}
 	for i, c := range cs {
 		switch c {
 		case importAdd, importReplace, importKeep, importSkip:
 		default:
-			return nil, newAPIError(http.StatusBadRequest, fmt.Sprintf("Import refused — %q is not a choice for dashboard %d (use add, replace, keep or skip). Nothing was imported.", c, i+1))
+			return nil, newAPIError(http.StatusBadRequest, fmt.Sprintf("Not imported: %q is not a choice for dashboard %d (use add, replace, keep or skip). Nothing was imported.", c, i+1))
 		}
 	}
 	return cs, nil
@@ -235,26 +235,26 @@ func checkChoices(rows []importRow, cs, targets []string) *apiError {
 	for i, row := range rows {
 		c := cs[i]
 		if row.Clash != nil && c == importAdd {
-			return newAPIError(http.StatusConflict, fmt.Sprintf("Import refused — a dashboard called %q already exists. Choose Replace, Keep both or Skip for it. Nothing was imported.", row.Clash.Name))
+			return newAPIError(http.StatusConflict, fmt.Sprintf("Not imported: a dashboard called %q already exists. Choose Replace, Keep both or Skip for it. Nothing was imported.", row.Clash.Name))
 		}
 		if row.Clash == nil && (c == importReplace || c == importKeep) {
-			return newAPIError(http.StatusConflict, fmt.Sprintf("Import refused — no dashboard is called %q any more, so it can't be replaced or kept alongside. Check the file again. Nothing was imported.", row.Name))
+			return newAPIError(http.StatusConflict, fmt.Sprintf("Not imported: no dashboard is called %q any more, so it can't be replaced or kept alongside. Check the file again. Nothing was imported.", row.Name))
 		}
 		// Only hand-edited data has a dashboard without an id; Replace or
 		// Keep both could not tell which dashboard it means.
 		if row.Clash != nil && row.Clash.ID == "" && (c == importReplace || c == importKeep) {
-			return newAPIError(http.StatusConflict, fmt.Sprintf("Import refused — the stored dashboard called %q has no id, so it can't be replaced or kept alongside. Choose Skip for it, or restore a backup from before it was damaged (Settings › Backups). Nothing was imported.", row.Clash.Name))
+			return newAPIError(http.StatusConflict, fmt.Sprintf("Not imported: the stored dashboard called %q has no id, so it can't be replaced or kept alongside. Choose Skip for it, or restore a backup from before it was damaged (Settings › Backups). Nothing was imported.", row.Clash.Name))
 		}
 		now := ""
 		if row.Clash != nil {
 			now = row.Clash.ID
 		}
 		if c != importSkip && now != targets[i] {
-			return newAPIError(http.StatusConflict, fmt.Sprintf("Import refused — the dashboard %q clashes with is not the one it did when the file was checked (it was changed or replaced since). Please check the file again. Nothing was imported.", row.Name))
+			return newAPIError(http.StatusConflict, fmt.Sprintf("Not imported: the dashboard %q clashes with is not the one it did when the file was checked (it was changed or replaced since). Please check the file again. Nothing was imported.", row.Name))
 		}
 		if c == importReplace {
 			if other, dup := replacing[row.Clash.ID]; dup {
-				return newAPIError(http.StatusBadRequest, fmt.Sprintf("Import refused — %q and %q in the file would both replace %q. Choose Replace for one only. Nothing was imported.", other, row.Name, row.Clash.Name))
+				return newAPIError(http.StatusBadRequest, fmt.Sprintf("Not imported: %q and %q in the file would both replace %q. Choose Replace for one only. Nothing was imported.", other, row.Name, row.Clash.Name))
 			}
 			replacing[row.Clash.ID] = row.Name
 		}
@@ -303,7 +303,7 @@ func checkImportChoices(stored configdoc.Obj, imported []configdoc.Obj, cs, targ
 	names := keepBothNames(stored, imported, cs)
 	for i, name := range names {
 		if utf8.RuneCountInString(name) > maxDashboardNameRunes {
-			return nil, nil, newAPIError(http.StatusBadRequest, fmt.Sprintf("Import refused — Keep both would name the copy of %q %q, which is longer than %d characters. Choose Replace or Skip for it. Nothing was imported.", dashboardLabel(imported[i]), name, maxDashboardNameRunes))
+			return nil, nil, newAPIError(http.StatusBadRequest, fmt.Sprintf("Not imported: Keep both would name the copy of %q %q, which is longer than %d characters. Choose Replace or Skip for it. Nothing was imported.", dashboardLabel(imported[i]), name, maxDashboardNameRunes))
 		}
 	}
 	return rows, names, nil

@@ -481,7 +481,7 @@ func (r *Router) handleEditLease(w http.ResponseWriter, req *http.Request, id st
 		t, terr := newLeaseToken()
 		if terr != nil {
 			s.mu.Unlock()
-			writeAPIError(w, newAPIError(http.StatusInternalServerError, "Couldn't make an edit lease token: "+terr.Error()))
+			writeAPIError(w, plainAPIError(http.StatusInternalServerError, "Editing can't start: HOPS hit a problem. Try again", terr))
 			return
 		}
 		token = t

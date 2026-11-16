@@ -168,9 +168,9 @@ describe('the 409 banner can keep the draft', () => {
 		vi.mocked(api.saveDashboardV3).mockRejectedValue(new ConflictError('d', 9));
 		await save();
 		render(ConflictBanner);
-		vi.mocked(api.previewImport).mockRejectedValue(new Error('Import refused — disk full.'));
+		vi.mocked(api.previewImport).mockRejectedValue(new Error('Not imported: disk full.'));
 		await fireEvent.click(screen.getByRole('button', { name: 'Save my version as a new dashboard' }));
-		expect(await screen.findByText(/Not saved as a new dashboard: Import refused — disk full\. Your changes are still here\./)).toBeTruthy();
+		expect(await screen.findByText(/Not saved as a new dashboard: Not imported: disk full\. Your changes are still here\./)).toBeTruthy();
 		expect(get(session)!.draft.name).toBe('Mine');
 		expect(get(sessionConflict)).not.toBeNull();
 	});
@@ -237,9 +237,9 @@ describe('Save as a new dashboard: every outcome is said', () => {
 	it('N-2: a refusal HOPS answered is a plain "Not saved" (certain), and a retry imports again', async () => {
 		await gone();
 		render(ConflictBanner);
-		vi.mocked(api.importConfig).mockRejectedValueOnce(withHttpStatus(new Error('Import refused — disk full.'), 400));
+		vi.mocked(api.importConfig).mockRejectedValueOnce(withHttpStatus(new Error('Not imported: disk full.'), 400));
 		await fireEvent.click(screen.getByRole('button', { name: 'Save as a new dashboard' }));
-		expect(await screen.findByText(/Not saved as a new dashboard: Import refused — disk full\. Your changes are still here\./)).toBeTruthy();
+		expect(await screen.findByText(/Not saved as a new dashboard: Not imported: disk full\. Your changes are still here\./)).toBeTruthy();
 	});
 
 	it('N-7: while it runs, editing waits (the toolbar says why), so nothing is dropped', async () => {

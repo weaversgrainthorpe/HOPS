@@ -61,10 +61,10 @@ const (
 // Errors a caller may show the user as-is; any other error is internal.
 var (
 	ErrInvalidCredentials     = errors.New("invalid credentials")
-	ErrInvalidCurrentPassword = errors.New("current password is incorrect")
-	ErrPasswordTooShort       = fmt.Errorf("new password must be at least %d characters", MinPasswordLength)
-	ErrPasswordTooLong        = fmt.Errorf("new password must be at most %d bytes", MaxPasswordBytes)
-	ErrPasswordUnchanged      = errors.New("new password must be different from the current password")
+	ErrInvalidCurrentPassword = errors.New("The current password is wrong. Nothing was changed.")
+	ErrPasswordTooShort       = fmt.Errorf("The new password needs at least %d characters. Nothing was changed.", MinPasswordLength)
+	ErrPasswordTooLong        = fmt.Errorf("The new password is too long: use at most %d characters (fewer if it has accents or emoji). Nothing was changed.", MaxPasswordBytes)
+	ErrPasswordUnchanged      = errors.New("The new password must be different from the current one. Nothing was changed.")
 )
 
 // ValidateNewPassword applies the password policy.

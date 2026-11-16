@@ -87,7 +87,8 @@ func deletedElsewhereError(dashboardID string) *apiError {
 func writeAPIError(w http.ResponseWriter, err error) {
 	var ae *apiError
 	if !errors.As(err, &ae) {
-		ae = newAPIError(http.StatusInternalServerError, err.Error())
+		// Not an answer HOPS worded: the raw error goes to the log only.
+		ae = plainAPIError(http.StatusInternalServerError, "HOPS hit a problem", err)
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(ae.status)
@@ -114,7 +115,7 @@ func (r *Router) migrationGuard(w http.ResponseWriter) bool {
 
 // loadErr maps a configdoc.Load failure to a visible 500.
 func loadErr(err error) *apiError {
-	return newAPIError(http.StatusInternalServerError, "Failed to load config: "+err.Error())
+	return plainAPIError(http.StatusInternalServerError, "HOPS couldn't read your saved dashboards", err)
 }
 
 // publicLoadErrText is what a signed-out caller is told when the stored
@@ -421,7 +422,7 @@ func (r *Router) updateDocWithLoadErr(w http.ResponseWriter, onLoadErr func(erro
 func (r *Router) updateDocTx(w http.ResponseWriter, onLoadErr func(error) *apiError, fn docUpdateFn, after docAfterFn, onCommit func()) {
 	tx, err := r.db.Begin()
 	if err != nil {
-		writeAPIError(w, newAPIError(http.StatusInternalServerError, "Failed to start save: "+err.Error()))
+		writeAPIError(w, plainAPIError(http.StatusInternalServerError, "Not saved: HOPS couldn't start saving", err))
 		return
 	}
 	defer tx.Rollback() //nolint:errcheck // no-op after Commit
@@ -432,7 +433,7 @@ func (r *Router) updateDocTx(w http.ResponseWriter, onLoadErr func(error) *apiEr
 		return
 	}
 	if err := configdoc.Save(tx, next); err != nil {
-		writeAPIError(w, newAPIError(http.StatusInternalServerError, "Failed to save config: "+err.Error()))
+		writeAPIError(w, plainAPIError(http.StatusInternalServerError, "Not saved: HOPS couldn't write the change", err))
 		return
 	}
 	if after != nil {
@@ -447,13 +448,13 @@ func (r *Router) updateDocTx(w http.ResponseWriter, onLoadErr func(error) *apiEr
 	if _, ok := resp.(map[string]interface{}); ok {
 		c, lerr := configdoc.Load(tx)
 		if lerr != nil {
-			writeAPIError(w, newAPIError(http.StatusInternalServerError, "Failed to read back saved config: "+lerr.Error()))
+			writeAPIError(w, plainAPIError(http.StatusInternalServerError, "Not saved: HOPS couldn't check the change after writing it", lerr))
 			return
 		}
 		committed = c
 	}
 	if err := tx.Commit(); err != nil {
-		writeAPIError(w, newAPIError(http.StatusInternalServerError, "Failed to commit config: "+err.Error()))
+		writeAPIError(w, plainAPIError(http.StatusInternalServerError, "Not saved: HOPS couldn't finish saving", err))
 		return
 	}
 	if onCommit != nil {
@@ -509,7 +510,7 @@ func joinWarnings(existing any, w string) string {
 func (r *Router) dryRunDoc(fn docUpdateFn) error {
 	tx, err := r.db.Begin()
 	if err != nil {
-		return newAPIError(http.StatusInternalServerError, "Failed to start save: "+err.Error())
+		return plainAPIError(http.StatusInternalServerError, "Not saved: HOPS couldn't start saving", err)
 	}
 	defer tx.Rollback() //nolint:errcheck // read-only check
 	_, _, err = computeDoc(tx, loadErr, fn)
@@ -525,7 +526,7 @@ func (r *Router) preUpdateBackup() string {
 	}
 	if _, err := r.backupManager.CreateBackupWithDB(r.db, "pre-config-update"); err != nil {
 		slog.Warn("failed to create pre-update backup", "component", "backup", "error", err)
-		return "Pre-update backup failed: " + err.Error() + ". Config saved anyway."
+		return plainFailure("Saved, but the backup HOPS takes before each change failed", err)
 	}
 	return ""
 }

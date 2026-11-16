@@ -240,7 +240,7 @@ func (r *Router) handleLogin(w http.ResponseWriter, req *http.Request) {
 	// here is given back when the sign-in succeeds (Refund below).
 	clientIP := r.clientIP(req)
 	if !r.rateLimiter.Allow(clientIP) {
-		writeJSONError(w, "Too many login attempts. Please try again later.", http.StatusTooManyRequests)
+		writeJSONError(w, "Too many sign-in attempts. Wait a minute, then try again.", http.StatusTooManyRequests)
 		return
 	}
 
@@ -269,7 +269,7 @@ func (r *Router) handleLogin(w http.ResponseWriter, req *http.Request) {
 	}
 	if err != nil {
 		slog.Error("login failed", "component", "auth", "error", err)
-		writeJSONError(w, "Sign-in failed: the server could not create a session", http.StatusInternalServerError)
+		writeJSONError(w, "Sign-in failed: HOPS couldn't record your sign-in. Try again; if it keeps failing, see the log on the computer running HOPS (Linux: journalctl -u hops; Docker: docker logs hops).", http.StatusInternalServerError)
 		return
 	}
 
@@ -296,7 +296,7 @@ func (r *Router) setSessionCookies(w http.ResponseWriter, req *http.Request, ses
 	csrfToken, err := r.csrfTokenFor(sessionID)
 	if err != nil {
 		slog.Error("issue CSRF token", "component", "auth", "error", err)
-		writeJSONError(w, "Failed to issue CSRF token", http.StatusInternalServerError)
+		writeJSONError(w, "HOPS couldn't finish setting up this page, so changes would be refused. Reload the page; if it keeps happening, see Settings › Logs.", http.StatusInternalServerError)
 		return false
 	}
 	http.SetCookie(w, &http.Cookie{ // #nosec G124 -- reviewed: session cookie HttpOnly+SameSite, Secure follows request scheme behind proxy; CSRF cookie is JS-readable by design (double-submit)
@@ -423,7 +423,7 @@ func (r *Router) handleLogout(w http.ResponseWriter, req *http.Request) {
 	// not be ended it is still valid until it expires: say so, never "logged out".
 	if logoutErr != nil {
 		slog.Error("logout: could not end the session", "component", "auth", "error", logoutErr)
-		writeJSONError(w, "Signed out in this browser, but the server could not end the session; it stays valid until it expires. Sign in and out again, or change the password to end every session.", http.StatusInternalServerError)
+		writeJSONError(w, "Signed out in this browser, but HOPS didn't confirm it, so your sign-in may still work elsewhere until it runs out. To be sure, change the password (Settings › Password).", http.StatusInternalServerError)
 		return
 	}
 	writeJSONSuccess(w)
@@ -455,7 +455,7 @@ func (r *Router) handleAuthCheck(w http.ResponseWriter, req *http.Request) {
 			token, terr := r.csrfTokenFor(sessionID)
 			if terr != nil {
 				slog.Error("auth check: could not issue CSRF token", "component", "auth", "error", terr)
-				writeJSONError(w, "Signed in, but the server could not issue a CSRF token, so changes would be refused. See the server log.", http.StatusInternalServerError)
+				writeJSONError(w, "Signed in, but HOPS couldn't finish setting up this page, so changes would be refused. Reload the page; if it keeps happening, see Settings › Logs.", http.StatusInternalServerError)
 				return
 			}
 			if cookie, err := req.Cookie(csrfCookieName); err != nil || subtle.ConstantTimeCompare([]byte(cookie.Value), []byte(token)) != 1 {
@@ -550,12 +550,12 @@ func (r *Router) handleGetStatus(w http.ResponseWriter, req *http.Request) {
 	doc, err := configdoc.Load(r.db)
 	if err != nil {
 		slog.Error("status lookup: cannot load config", "component", "api", "error", err)
-		writeJSONError(w, "Config unavailable", http.StatusServiceUnavailable)
+		writeJSONError(w, "HOPS can't read its dashboards right now. See Settings › Logs.", http.StatusServiceUnavailable)
 		return
 	}
 	result, err := r.statusOf(doc, entryID, r.isAdminRequest(req))
 	if err != nil {
-		writeJSONError(w, "Database error", http.StatusInternalServerError)
+		writeJSONError(w, "HOPS couldn't read the last status check. See Settings › Logs.", http.StatusInternalServerError)
 		return
 	}
 	writeJSON(w, result)
@@ -595,7 +595,7 @@ func (r *Router) handleGetStatusBatch(w http.ResponseWriter, req *http.Request) 
 	doc, err := configdoc.Load(r.db)
 	if err != nil {
 		slog.Error("status lookup: cannot load config", "component", "api", "error", err)
-		writeJSONError(w, "Config unavailable", http.StatusServiceUnavailable)
+		writeJSONError(w, "HOPS can't read its dashboards right now. See Settings › Logs.", http.StatusServiceUnavailable)
 		return
 	}
 	admin := r.isAdminRequest(req)
@@ -603,7 +603,7 @@ func (r *Router) handleGetStatusBatch(w http.ResponseWriter, req *http.Request) 
 	for _, id := range ids {
 		res, err := r.statusOf(doc, id, admin)
 		if err != nil {
-			writeJSONError(w, "Database error", http.StatusInternalServerError)
+			writeJSONError(w, "HOPS couldn't read the last status check. See Settings › Logs.", http.StatusInternalServerError)
 			return
 		}
 		out[id] = res
@@ -994,7 +994,7 @@ func (r *Router) restoreAssetsTracked(importedConfig map[string]interface{}, wri
 	fail := func(urlPath, reason string, err error) {
 		slog.Warn("failed to restore asset", "component", "import", "path", urlPath, "reason", reason, "error", err)
 		if err != nil {
-			reason += ": " + err.Error()
+			reason += ": " + err.Error() // the upload checks' own words (too large, not a PNG, …)
 		}
 		failed = append(failed, urlPath+" ("+reason+")")
 	}
@@ -1104,7 +1104,7 @@ func (r *Router) handleExportConfig(w http.ResponseWriter, req *http.Request) {
 	cfg, err := configdoc.Load(r.db)
 	if err != nil {
 		slog.Error("export: stored config unreadable", "component", "export", "error", err)
-		writeJSONError(w, "Stored configuration could not be read, so nothing was exported: "+err.Error(), http.StatusInternalServerError)
+		writeJSONError(w, plainFailure("HOPS couldn't read your saved dashboards, so nothing was exported", err), http.StatusInternalServerError)
 		return
 	}
 	stored := cfg // the whole document; cfg may be narrowed to one dashboard below
@@ -1150,7 +1150,7 @@ func (r *Router) handleExportConfig(w http.ResponseWriter, req *http.Request) {
 	// (start-up already blocks one; this never stamps a guess).
 	if lerr := configdoc.CheckLayoutVersion(stored); lerr != nil {
 		slog.Error("export: stored config is not in this build's layout form", "component", "export", "error", lerr)
-		writeJSONError(w, "Stored configuration is not in this build's layout form, so nothing was exported: "+lerr.Error(), http.StatusInternalServerError)
+		writeJSONError(w, "HOPS couldn't read your saved dashboards (they are in a form this version of HOPS doesn't use), so nothing was exported. See Settings › Logs.", http.StatusInternalServerError)
 		return
 	}
 	cfg[configdoc.LayoutVersionKey] = configdoc.LayoutVersion
@@ -1178,19 +1178,19 @@ func (r *Router) handleExportConfig(w http.ResponseWriter, req *http.Request) {
 	// Serialize the final config
 	exportData, err := json.MarshalIndent(envelope, "", "  ")
 	if err != nil {
-		writeJSONError(w, "Failed to serialize config", http.StatusInternalServerError)
+		writeJSONError(w, "HOPS couldn't write the export file. See Settings › Logs.", http.StatusInternalServerError)
 		return
 	}
 
 	if format == "yaml" {
 		var jsonObj interface{}
 		if err := json.Unmarshal(exportData, &jsonObj); err != nil {
-			writeJSONError(w, "Failed to parse config for YAML conversion", http.StatusInternalServerError)
+			writeJSONError(w, "HOPS couldn't write the export file. See Settings › Logs.", http.StatusInternalServerError)
 			return
 		}
 		yamlBytes, err := yaml.Marshal(jsonObj)
 		if err != nil {
-			writeJSONError(w, "Failed to convert config to YAML", http.StatusInternalServerError)
+			writeJSONError(w, "HOPS couldn't write the export file. See Settings › Logs.", http.StatusInternalServerError)
 			return
 		}
 		r.setImportWarning(w, yamlBytes)
@@ -1224,7 +1224,7 @@ func (r *Router) handleResetConfig(w http.ResponseWriter, req *http.Request) {
 	if r.backupManager != nil {
 		if _, err := r.backupManager.CreateBackupWithDB(r.db, "pre-factory-reset"); err != nil {
 			slog.Error("factory reset refused: pre-factory-reset backup failed", "component", "backup", "error", err)
-			writeJSONError(w, "Couldn't take a safety backup first, so nothing was reset: "+err.Error(), http.StatusInternalServerError)
+			writeJSONError(w, plainFailure("Couldn't take a safety backup first, so nothing was reset", err), http.StatusInternalServerError)
 			return
 		}
 	}
@@ -1232,13 +1232,13 @@ func (r *Router) handleResetConfig(w http.ResponseWriter, req *http.Request) {
 	// The Sample must pass the same checks as a save, or nothing is reset.
 	if err := sampleSaveProblem(r.settings); err != nil {
 		slog.Error("factory reset refused: the built-in Sample fails the save checks", "component", "api", "error", err)
-		writeJSONError(w, "Factory reset refused (nothing was changed): the built-in Sample fails HOPS's save checks: "+err.Error(), http.StatusInternalServerError)
+		writeJSONError(w, "Factory reset didn't run (nothing was changed): HOPS's starting Sample dashboard is damaged in this version. Please report it. See Settings › Logs.", http.StatusInternalServerError)
 		return
 	}
 
 	if err := database.ResetConfig(r.db); err != nil {
 		slog.Error("factory reset failed; stored config left untouched", "component", "api", "error", err)
-		writeJSONError(w, "Failed to reset configuration (nothing was changed): "+err.Error(), http.StatusInternalServerError)
+		writeJSONError(w, plainFailure("Factory reset didn't run (nothing was changed)", err), http.StatusInternalServerError)
 		return
 	}
 
@@ -1574,7 +1574,7 @@ func (r *Router) applyIconMatching(dashboards []configdoc.Obj) (int, error) {
 	return matchCount, nil
 }
 
-const importUnreadableMsg = "Existing configuration could not be read — import refused so nothing is overwritten"
+const importUnreadableMsg = "HOPS couldn't read your current dashboards, so nothing was imported (nothing was overwritten). See Settings › Logs."
 
 // decodeEnvelopeConfig decodes a v3 export envelope (JSON or YAML) and
 // returns its "config" object.
@@ -1706,20 +1706,20 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 	// Read entire file into memory
 	fileData, err := io.ReadAll(file)
 	if err != nil {
-		writeJSONError(w, "Failed to read file", http.StatusInternalServerError)
+		writeJSONError(w, "HOPS couldn't read the uploaded file. Try again.", http.StatusInternalServerError)
 		return
 	}
 
 	// A backup or other archive is named as such, never "unknown format".
 	if why := notADashboardFile(fileData); why != "" {
-		writeJSONError(w, "Import refused — "+why, http.StatusBadRequest)
+		writeJSONError(w, "Not imported: "+why, http.StatusBadRequest)
 		return
 	}
 
 	// Depth and entry caps (and YAML alias bombs) first, with the reason.
 	if err := converters.CheckImportLimits(fileData); err != nil {
 		slog.Warn("import refused: document limits", "component", "import", "error", err)
-		writeJSONError(w, "Import refused — "+err.Error()+". "+moveWithBackups, http.StatusBadRequest)
+		writeJSONError(w, "Not imported: "+err.Error()+". "+moveWithBackups, http.StatusBadRequest)
 		return
 	}
 
@@ -1730,10 +1730,10 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 		// Say what is wrong when it is known: an empty file, an export of
 		// another HOPS export version, or JSON that is cut off or broken.
 		if why := unreadableFileProblem(fileData); why != "" {
-			writeJSONError(w, "Import refused — "+why, http.StatusBadRequest)
+			writeJSONError(w, "Not imported: "+why, http.StatusBadRequest)
 			return
 		}
-		writeJSONError(w, "Could not detect the file format. Supported: HOPS, Homer, Dashy, Heimdall.", http.StatusBadRequest)
+		writeJSONError(w, "HOPS can't tell what kind of file this is. Choose a HOPS export, or a Homer, Dashy or Heimdall file. Nothing was imported.", http.StatusBadRequest)
 		return
 	}
 
@@ -1743,13 +1743,13 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 
 	if format == "hops-v3" {
 		if why := exportTypeProblem(fileData); why != "" {
-			writeJSONError(w, "Import refused — "+why, http.StatusBadRequest)
+			writeJSONError(w, "Not imported: "+why, http.StatusBadRequest)
 			return
 		}
 		importedConfig, err = decodeEnvelopeConfig(fileData)
 		if err != nil {
 			slog.Warn("import: v3 export unreadable", "component", "import", "error", err)
-			writeJSONError(w, "Invalid HOPS export: "+err.Error(), http.StatusBadRequest)
+			writeJSONError(w, "This HOPS export can't be imported: it is damaged or incomplete. Export it again and import the new file. Nothing was imported.", http.StatusBadRequest)
 			return
 		}
 		importFormat = "HOPS v3 export"
@@ -1763,7 +1763,7 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 			configJSON, notCarried, err = converters.ConvertFromHomer(fileData)
 			if err != nil {
 				slog.Warn("import: Homer conversion failed", "component", "import", "error", err)
-				writeJSONError(w, "Could not convert the Homer config — the file may be malformed.", http.StatusBadRequest)
+				writeJSONError(w, "This Homer file couldn't be read: it may be damaged, or not Homer's config.yml. Nothing was imported.", http.StatusBadRequest)
 				return
 			}
 			importFormat = "Homer YAML"
@@ -1771,7 +1771,7 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 			configJSON, notCarried, err = converters.ConvertFromDashy(fileData)
 			if err != nil {
 				slog.Warn("import: Dashy conversion failed", "component", "import", "error", err)
-				writeJSONError(w, "Could not convert the Dashy config — the file may be malformed.", http.StatusBadRequest)
+				writeJSONError(w, "This Dashy file couldn't be read: it may be damaged, or not Dashy's conf.yml. Nothing was imported.", http.StatusBadRequest)
 				return
 			}
 			importFormat = "Dashy YAML"
@@ -1779,16 +1779,17 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 			configJSON, notCarried, err = converters.ConvertFromHeimdall(fileData)
 			if err != nil {
 				slog.Warn("import: Heimdall conversion failed", "component", "import", "error", err)
-				writeJSONError(w, "Could not convert the Heimdall config — the file may be malformed.", http.StatusBadRequest)
+				writeJSONError(w, "This Heimdall file couldn't be read: it may be damaged, or not Heimdall's export file. Nothing was imported.", http.StatusBadRequest)
 				return
 			}
 			importFormat = "Heimdall JSON"
 		default:
-			writeJSONError(w, "Unsupported file format", http.StatusBadRequest)
+			writeJSONError(w, "HOPS can't import this kind of file. Choose a HOPS export, or a Homer, Dashy or Heimdall file. Nothing was imported.", http.StatusBadRequest)
 			return
 		}
 		if err := json.Unmarshal(configJSON, &importedConfig); err != nil {
-			writeJSONError(w, "Invalid configuration after conversion: "+err.Error(), http.StatusBadRequest)
+			slog.Warn("import: converted file unreadable", "component", "import", "format", format, "error", err)
+			writeJSONError(w, "The file was read, but HOPS couldn't turn it into dashboards. Nothing was imported. See Settings › Logs.", http.StatusBadRequest)
 			return
 		}
 	}
@@ -1799,7 +1800,7 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 
 	rawDashboards, ok := importedConfig["dashboards"].([]interface{})
 	if !ok {
-		writeJSONError(w, "Invalid config: missing 'dashboards' field", http.StatusBadRequest)
+		writeJSONError(w, "This file has no dashboards in it. Choose a HOPS export, or a Homer, Dashy or Heimdall file. Nothing was imported.", http.StatusBadRequest)
 		return
 	}
 
@@ -1813,12 +1814,12 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 	if format == "hops-v3" {
 		n, ok := configdoc.LayoutVersionOf(importedConfig)
 		if ok && n > configdoc.LayoutVersion {
-			writeJSONError(w, fmt.Sprintf("Import refused — this export was made by a newer HOPS (layout version %d; this HOPS reads layout version %d). Update HOPS, then import it again.", n, configdoc.LayoutVersion), http.StatusBadRequest)
+			writeJSONError(w, fmt.Sprintf("Not imported: this export was made by a newer HOPS. Update HOPS, then import it again (the file is at layout version %d; this HOPS reads layout version %d).", n, configdoc.LayoutVersion), http.StatusBadRequest)
 			return
 		}
 		upgradeLayout = ok && n == configdoc.UpgradesFromLayoutVersion
 		if lerr := configdoc.CheckLayoutVersion(importedConfig); lerr != nil && !upgradeLayout {
-			writeJSONError(w, "Import refused — this HOPS export cannot be imported: "+lerr.Error()+". Import a v2 export or one made by this HOPS version instead.", http.StatusBadRequest)
+			writeJSONError(w, "Not imported: this HOPS export is from a version this HOPS can't read ("+lerr.Error()+"). Import an export made by this HOPS version, or by HOPS 2, instead.", http.StatusBadRequest)
 			return
 		}
 	}
@@ -1835,27 +1836,27 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 		d, ok := raw.(configdoc.Obj)
 		if !ok {
 			// Never a partial import: one bad entry refuses the whole file.
-			writeJSONError(w, fmt.Sprintf("Import refused — entry %d of the dashboards list is not a dashboard. Nothing was imported.", i+1), http.StatusBadRequest)
+			writeJSONError(w, fmt.Sprintf("Not imported: the file's dashboard number %d isn't a dashboard. Nothing was imported.", i+1), http.StatusBadRequest)
 			return
 		}
 		// An index entry is never content, in any format: the converters keep
 		// keys they don't know, and stored it would be served as a dashboard.
 		if _, has := d["partial"]; has {
-			writeJSONError(w, fmt.Sprintf("Import refused — dashboard %q is marked partial (an index entry, not a whole dashboard)", dashboardLabel(d)), http.StatusBadRequest)
+			writeJSONError(w, fmt.Sprintf("Not imported: %q is incomplete in this file (only its name was saved). Export it again from Settings › Dashboards.", dashboardLabel(d)), http.StatusBadRequest)
 			return
 		}
 		if p, ok := d["path"].(string); ok {
 			// A reserved first segment is not refused on import: the dashboard is moved to the
 			// next free path when it is merged, and the result says so.
 			if why := dashboardPathProblem(p); why != "" && !reservedPath(p) {
-				writeJSONError(w, fmt.Sprintf("Import refused — dashboard %q has an unsafe path: the path %s", dashboardLabel(d), why), http.StatusBadRequest)
+				writeJSONError(w, fmt.Sprintf("Not imported: the dashboard %q has an address HOPS can't use: %s", dashboardLabel(d), why), http.StatusBadRequest)
 				return
 			}
 		}
 		if format == "hops-v3" {
 			// Size limits first, as a save does, so a huge tree is refused before it is walked.
 			if msg := configdoc.BoundsProblem(d); msg != "" {
-				writeJSONError(w, fmt.Sprintf("Import refused — dashboard %q: %s", dashboardLabel(d), msg), http.StatusBadRequest)
+				writeJSONError(w, fmt.Sprintf("Not imported: the dashboard %q: %s", dashboardLabel(d), msg), http.StatusBadRequest)
 				return
 			}
 			// A 3.0/3.1 dashboard is then converted exactly to this build's
@@ -1870,7 +1871,7 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 					)
 				}
 				if uerr != nil {
-					writeJSONError(w, fmt.Sprintf("Import refused — dashboard %q could not be converted to this HOPS's layout: %s. Nothing was imported.", dashboardLabel(d), verifyProblems(uerr)), http.StatusBadRequest)
+					writeJSONError(w, fmt.Sprintf("Not imported: the dashboard %q couldn't be brought up to date for this HOPS: %s. Nothing was imported.", dashboardLabel(d), verifyProblems(uerr)), http.StatusBadRequest)
 					return
 				}
 				d = up
@@ -1888,7 +1889,7 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 				grownFolders = append(grownFolders, importedGrowth{dash: d, grown: g})
 			}
 			if verr := configdoc.VerifyImportedDashboard(d); verr != nil {
-				writeJSONError(w, fmt.Sprintf("Import refused — dashboard %q is malformed: %s", dashboardLabel(d), verifyProblems(verr)), http.StatusBadRequest)
+				writeJSONError(w, fmt.Sprintf("Not imported: the dashboard %q is damaged in this file: %s", dashboardLabel(d), verifyProblems(verr)), http.StatusBadRequest)
 				return
 			}
 			imported = append(imported, d)
@@ -1897,7 +1898,7 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 		}
 		v3, sizes, err := configdoc.ConvertDashboardV2Full(d)
 		if err != nil {
-			writeJSONError(w, fmt.Sprintf("Import refused — dashboard %q could not be converted: %v", dashboardLabel(d), err), http.StatusBadRequest)
+			writeJSONError(w, fmt.Sprintf("Not imported: the dashboard %q couldn't be brought into HOPS: %v", dashboardLabel(d), err), http.StatusBadRequest)
 			return
 		}
 		if g := configdoc.GrowFolderMinimums(v3); len(g) > 0 { // the converter's backstop
@@ -1919,7 +1920,7 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 			if errors.As(verr, &ve) {
 				msg = strings.Join(ve.Problems, "; ")
 			}
-			writeJSONError(w, fmt.Sprintf("Import refused — dashboard %q did not convert cleanly: %s", dashboardLabel(d), msg), http.StatusBadRequest)
+			writeJSONError(w, fmt.Sprintf("Not imported: the dashboard %q didn't come through unchanged: %s", dashboardLabel(d), msg), http.StatusBadRequest)
 			return
 		}
 		imported = append(imported, v3)
@@ -1934,20 +1935,20 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 	// v3 ones were checked above; this covers the converted formats.
 	for _, d := range imported {
 		if msg := configdoc.BoundsProblem(d); msg != "" {
-			writeJSONError(w, fmt.Sprintf("Import refused — dashboard %q: %s", dashboardLabel(d), msg), http.StatusBadRequest)
+			writeJSONError(w, fmt.Sprintf("Not imported: the dashboard %q: %s", dashboardLabel(d), msg), http.StatusBadRequest)
 			return
 		}
 		// The name limits of a save too.
 		if ne := nameBoundsError(d); ne != nil {
-			writeJSONError(w, fmt.Sprintf("Import refused — dashboard %q: %s. Nothing was imported.", dashboardLabel(d), ne.Error()), http.StatusBadRequest)
+			writeJSONError(w, fmt.Sprintf("Not imported: the dashboard %q: %s. Nothing was imported.", dashboardLabel(d), ne.Error()), http.StatusBadRequest)
 			return
 		}
 		if de := descriptionBoundsError(d, nil); de != nil {
-			writeJSONError(w, fmt.Sprintf("Import refused — dashboard %q: %s. Nothing was imported.", dashboardLabel(d), de.Error()), http.StatusBadRequest)
+			writeJSONError(w, fmt.Sprintf("Not imported: the dashboard %q: %s. Nothing was imported.", dashboardLabel(d), de.Error()), http.StatusBadRequest)
 			return
 		}
 		if ie := iconURLBoundsError(d, nil); ie != nil {
-			writeJSONError(w, fmt.Sprintf("Import refused — dashboard %q: %s. Nothing was imported.", dashboardLabel(d), ie.Error()), http.StatusBadRequest)
+			writeJSONError(w, fmt.Sprintf("Not imported: the dashboard %q: %s. Nothing was imported.", dashboardLabel(d), ie.Error()), http.StatusBadRequest)
 			return
 		}
 	}
@@ -2079,7 +2080,7 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 		// them into a document that is not (start-up refuses one anyway).
 		if lerr := configdoc.CheckLayoutVersion(stored); lerr != nil {
 			slog.Error("import: stored config is not in this build's layout form", "component", "import", "error", lerr)
-			return nil, nil, newAPIError(http.StatusInternalServerError, "Stored configuration is not in this build's layout form — import refused so nothing is mixed: "+lerr.Error())
+			return nil, nil, newAPIError(http.StatusInternalServerError, "Not imported: HOPS couldn't read your current dashboards (they are in a form this version of HOPS doesn't use), so nothing was mixed in. See Settings › Logs.")
 		}
 		existing, _ := stored["dashboards"].([]any)
 		existingPaths := map[string]bool{}
@@ -2170,7 +2171,7 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 				idRenames += makeIDsUnique(d, used)
 				at, found := replaceAt[rows[i].Clash.ID]
 				if !found || at < 0 || at >= len(existing) { // checkChoices refuses this; never index outside
-					return nil, nil, newAPIError(http.StatusConflict, fmt.Sprintf("Import refused — the stored dashboard %q to replace could not be found. Check the file again. Nothing was imported.", rows[i].Clash.Name))
+					return nil, nil, newAPIError(http.StatusConflict, fmt.Sprintf("Not imported: the stored dashboard %q to replace could not be found. Check the file again. Nothing was imported.", rows[i].Clash.Name))
 				}
 				existing[at] = d
 				summary.Replaced = append(summary.Replaced, dashboardLabel(d))
@@ -2243,7 +2244,7 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 			if errors.As(err, &ve) {
 				msg = strings.Join(ve.Problems, "; ")
 			}
-			return nil, nil, newAPIError(http.StatusBadRequest, "Import refused — the merged configuration would be invalid: "+msg)
+			return nil, nil, newAPIError(http.StatusBadRequest, "Not imported: the dashboards wouldn't pass HOPS's checks once added: "+msg)
 		}
 
 		// Restore embedded assets (icons, backgrounds) from import
@@ -2439,7 +2440,7 @@ func (r *Router) handleGetIconCategories(w http.ResponseWriter, req *http.Reques
 		LIMIT 500
 	`)
 	if err != nil {
-		writeJSONError(w, "Failed to load icon categories", http.StatusInternalServerError)
+		writeJSONError(w, "Couldn't load the icon categories. Reload the page; if it keeps happening, see Settings › Logs.", http.StatusInternalServerError)
 		return
 	}
 	defer rows.Close()
@@ -2451,7 +2452,7 @@ func (r *Router) handleGetIconCategories(w http.ResponseWriter, req *http.Reques
 		var isPreset bool
 
 		if err := rows.Scan(&id, &name, &icon, &orderNum, &isPreset, &createdAt); err != nil {
-			writeJSONError(w, "Failed to scan category", http.StatusInternalServerError)
+			writeJSONError(w, "Couldn't load the icon categories. Reload the page; if it keeps happening, see Settings › Logs.", http.StatusInternalServerError)
 			return
 		}
 
@@ -2498,7 +2499,7 @@ func (r *Router) handleGetIcons(w http.ResponseWriter, req *http.Request) {
 	}
 
 	if err != nil {
-		writeJSONError(w, "Failed to load icons", http.StatusInternalServerError)
+		writeJSONError(w, "Couldn't load the icons. Reload the page; if it keeps happening, see Settings › Logs.", http.StatusInternalServerError)
 		return
 	}
 	defer rows.Close()
@@ -2510,7 +2511,7 @@ func (r *Router) handleGetIcons(w http.ResponseWriter, req *http.Request) {
 		var isPreset bool
 
 		if err := rows.Scan(&id, &name, &icon, &categoryID, &color, &imageURL, &isPreset, &createdAt); err != nil {
-			writeJSONError(w, "Failed to scan icon", http.StatusInternalServerError)
+			writeJSONError(w, "Couldn't load the icons. Reload the page; if it keeps happening, see Settings › Logs.", http.StatusInternalServerError)
 			return
 		}
 
@@ -2675,21 +2676,21 @@ func (r *Router) handleUploadBackground(w http.ResponseWriter, req *http.Request
 
 	ext, ok := validTypes[contentType]
 	if !ok {
-		writeJSONError(w, "Invalid file type. Allowed: JPEG, PNG, GIF, WebP", http.StatusBadRequest)
+		writeJSONError(w, "That file isn't a picture HOPS can use. Choose a JPEG, PNG, GIF or WebP picture.", http.StatusBadRequest)
 		return
 	}
 
 	// Create backgrounds directory if it doesn't exist
 	backgroundsDir := filepath.Join(r.config.DataDir, "backgrounds")
 	if err := os.MkdirAll(backgroundsDir, 0755); err != nil { // #nosec G301 -- data dir for non-secret files (icons, backgrounds); HOPS is the only service user, accepted in triage
-		writeJSONError(w, "Failed to create backgrounds directory", http.StatusInternalServerError)
+		writeJSONError(w, "Couldn't save the picture: HOPS couldn't write to its data folder. See Settings › Logs.", http.StatusInternalServerError)
 		return
 	}
 
 	// Generate unique filename
 	randomBytes := make([]byte, 16)
 	if _, err := rand.Read(randomBytes); err != nil {
-		writeJSONError(w, "Failed to generate filename", http.StatusInternalServerError)
+		writeJSONError(w, "HOPS couldn't add that just now. Try again.", http.StatusInternalServerError)
 		return
 	}
 	filename := hex.EncodeToString(randomBytes) + ext
@@ -2700,7 +2701,7 @@ func (r *Router) handleUploadBackground(w http.ResponseWriter, req *http.Request
 	// that isn't the image its type says is refused with the reason.
 	fileData, err := io.ReadAll(file)
 	if err != nil {
-		writeJSONError(w, "Failed to read file", http.StatusInternalServerError)
+		writeJSONError(w, "HOPS couldn't read the uploaded file. Try again.", http.StatusInternalServerError)
 		return
 	}
 	format, err := checkImageHeader(fileData)
@@ -2710,7 +2711,7 @@ func (r *Router) handleUploadBackground(w http.ResponseWriter, req *http.Request
 		return
 	}
 	if !formatMatchesContentType(format, contentType) {
-		writeJSONError(w, fmt.Sprintf("This image can't be used: it is a %s image, not %s", format, contentType), http.StatusBadRequest)
+		writeJSONError(w, fmt.Sprintf("This picture can't be used: it's really a %s but its name says %s. Rename it to .%s and try again.", strings.ToUpper(format), contentTypeWord(contentType), format), http.StatusBadRequest)
 		return
 	}
 
@@ -2718,7 +2719,7 @@ func (r *Router) handleUploadBackground(w http.ResponseWriter, req *http.Request
 	destPath := filepath.Join(backgroundsDir, filename)
 	if err := os.WriteFile(destPath, fileData, 0644); err != nil { // #nosec G306 -- non-secret public asset/metadata (icon, background, port hint); served to the browser anyway
 		_ = os.Remove(destPath)
-		writeJSONError(w, "Failed to save file", http.StatusInternalServerError)
+		writeJSONError(w, "Couldn't save the file: HOPS couldn't write to its data folder. See Settings › Logs.", http.StatusInternalServerError)
 		return
 	}
 
@@ -2790,7 +2791,7 @@ func (r *Router) handleUploadIcon(w http.ResponseWriter, req *http.Request) {
 	}
 
 	if !validTypes[contentType] {
-		writeJSONError(w, "Invalid file type. Allowed: JPEG, PNG, GIF, WebP, SVG", http.StatusBadRequest)
+		writeJSONError(w, "That file isn't a picture HOPS can use. Choose a JPEG, PNG, GIF, WebP or SVG picture.", http.StatusBadRequest)
 		return
 	}
 
@@ -2805,7 +2806,7 @@ func (r *Router) handleUploadIcon(w http.ResponseWriter, req *http.Request) {
 	}
 	ok, err := r.categoryExists(r.db, categoryID)
 	if err != nil {
-		writeJSONError(w, "Failed to check the category", http.StatusInternalServerError)
+		writeJSONError(w, "Couldn't check the category. Reload the page; if it keeps happening, see Settings › Logs.", http.StatusInternalServerError)
 		return
 	}
 	if !ok {
@@ -2841,14 +2842,14 @@ func (r *Router) handleUploadIcon(w http.ResponseWriter, req *http.Request) {
 	// Create icons directory if it doesn't exist
 	iconsDir := filepath.Join(r.config.DataDir, "icons")
 	if err := os.MkdirAll(iconsDir, 0755); err != nil { // #nosec G301 -- data dir for non-secret files (icons, backgrounds); HOPS is the only service user, accepted in triage
-		writeJSONError(w, "Failed to create icons directory", http.StatusInternalServerError)
+		writeJSONError(w, "Couldn't save the icon: HOPS couldn't write to its data folder. See Settings › Logs.", http.StatusInternalServerError)
 		return
 	}
 
 	// Generate unique filename
 	randomBytes := make([]byte, 16)
 	if _, err := rand.Read(randomBytes); err != nil {
-		writeJSONError(w, "Failed to generate filename", http.StatusInternalServerError)
+		writeJSONError(w, "HOPS couldn't add that just now. Try again.", http.StatusInternalServerError)
 		return
 	}
 	iconID := hex.EncodeToString(randomBytes)
@@ -2856,7 +2857,7 @@ func (r *Router) handleUploadIcon(w http.ResponseWriter, req *http.Request) {
 	// Read file into buffer
 	fileData, err := io.ReadAll(file)
 	if err != nil {
-		writeJSONError(w, "Failed to read file", http.StatusInternalServerError)
+		writeJSONError(w, "HOPS couldn't read the uploaded file. Try again.", http.StatusInternalServerError)
 		return
 	}
 
@@ -2868,7 +2869,7 @@ func (r *Router) handleUploadIcon(w http.ResponseWriter, req *http.Request) {
 		filename = iconID + ".svg"
 		destPath = filepath.Join(iconsDir, filename)
 		if err := os.WriteFile(destPath, fileData, 0644); err != nil { // #nosec G306 -- non-secret public asset/metadata (icon, background, port hint); served to the browser anyway
-			writeJSONError(w, "Failed to save file", http.StatusInternalServerError)
+			writeJSONError(w, "Couldn't save the file: HOPS couldn't write to its data folder. See Settings › Logs.", http.StatusInternalServerError)
 			return
 		}
 	} else {
@@ -2892,7 +2893,7 @@ func (r *Router) handleUploadIcon(w http.ResponseWriter, req *http.Request) {
 		destPath = filepath.Join(iconsDir, filename)
 		if err := os.WriteFile(destPath, encoded, 0644); err != nil { // #nosec G306 -- non-secret public asset/metadata (icon, background, port hint); served to the browser anyway
 			_ = os.Remove(destPath)
-			writeJSONError(w, "Failed to save file", http.StatusInternalServerError)
+			writeJSONError(w, "Couldn't save the file: HOPS couldn't write to its data folder. See Settings › Logs.", http.StatusInternalServerError)
 			return
 		}
 	}
@@ -2959,7 +2960,7 @@ func (r *Router) handleListBackgrounds(w http.ResponseWriter, req *http.Request)
 
 	bgData, err := r.loadBackgroundData()
 	if err != nil {
-		writeJSONError(w, "Failed to load background data", http.StatusInternalServerError)
+		writeJSONError(w, "Couldn't load your pictures. Reload the page; if it keeps happening, see Settings › Logs.", http.StatusInternalServerError)
 		return
 	}
 
@@ -3028,7 +3029,7 @@ func (r *Router) handleUpdateBackgroundImage(w http.ResponseWriter, req *http.Re
 
 	bgData, err := r.loadBackgroundData()
 	if err != nil {
-		writeJSONError(w, "Failed to load background data", http.StatusInternalServerError)
+		writeJSONError(w, "Couldn't load your pictures. Reload the page; if it keeps happening, see Settings › Logs.", http.StatusInternalServerError)
 		return
 	}
 
@@ -3052,7 +3053,7 @@ func (r *Router) handleUpdateBackgroundImage(w http.ResponseWriter, req *http.Re
 	}
 
 	if err := r.saveBackgroundData(bgData); err != nil {
-		writeJSONError(w, "Failed to save background data", http.StatusInternalServerError)
+		writeJSONError(w, "Couldn't save the change to your pictures: HOPS couldn't write to its data folder. See Settings › Logs.", http.StatusInternalServerError)
 		return
 	}
 
@@ -3074,7 +3075,7 @@ func (r *Router) handleDeleteBackground(w http.ResponseWriter, req *http.Request
 
 	bgData, err := r.loadBackgroundData()
 	if err != nil {
-		writeJSONError(w, "Failed to load background data", http.StatusInternalServerError)
+		writeJSONError(w, "Couldn't load your pictures. Reload the page; if it keeps happening, see Settings › Logs.", http.StatusInternalServerError)
 		return
 	}
 
@@ -3103,7 +3104,7 @@ func (r *Router) handleDeleteBackground(w http.ResponseWriter, req *http.Request
 			if _, err := os.Lstat(filepath.Join(backgroundsDir, name)); err == nil { // #nosec G703 -- name validated (ValidImageName) / embedded FS path, not raw request input
 				if _, err := r.backupManager.MoveToAttic("backgrounds", name); err != nil {
 					slog.Error("background delete: could not move the file to the attic", "component", "backgrounds", "file", name, "error", err)
-					writeJSONError(w, "Couldn't move the background's file aside, so it was not deleted: "+err.Error(), http.StatusInternalServerError)
+					writeJSONError(w, plainFailure("Couldn't move the picture's file aside, so it was not deleted", err), http.StatusInternalServerError)
 					return
 				}
 				slog.Info("background deleted", "component", "backgrounds", "file", name)
@@ -3124,7 +3125,7 @@ func (r *Router) handleDeleteBackground(w http.ResponseWriter, req *http.Request
 			if sum, err := r.backupManager.MoveToAttic("backgrounds", name); err != nil {
 				if !errors.Is(err, os.ErrNotExist) {
 					slog.Error("background delete: could not move the file to the attic", "component", "backgrounds", "file", name, "error", err)
-					writeJSONError(w, "Couldn't move the background's file aside, so it was not deleted: "+err.Error(), http.StatusInternalServerError)
+					writeJSONError(w, plainFailure("Couldn't move the picture's file aside, so it was not deleted", err), http.StatusInternalServerError)
 					return
 				}
 			} else {
@@ -3136,13 +3137,15 @@ func (r *Router) handleDeleteBackground(w http.ResponseWriter, req *http.Request
 	// Remove from metadata
 	bgData.Images = append(bgData.Images[:imageIndex], bgData.Images[imageIndex+1:]...)
 	if err := r.saveBackgroundData(bgData); err != nil {
-		msg := "Failed to save background data"
+		slog.Error("background delete: could not save the picture list", "component", "backgrounds", "error", err)
+		msg := "Couldn't delete the picture: HOPS couldn't write to its data folder."
 		if moved != "" {
 			if rerr := r.backupManager.RestoreFromAttic("backgrounds", moved, movedSum); rerr != nil {
 				slog.Error("background delete: could not put the file back", "component", "backgrounds", "file", moved, "error", rerr)
-				msg += "; its file is in " + filepath.Join(r.backupManager.AtticDir(), "backgrounds") + " and couldn't be put back (" + rerr.Error() + ")"
+				msg += " Its file is in " + filepath.Join(r.backupManager.AtticDir(), "backgrounds") + " and couldn't be put back."
 			}
 		}
+		msg += " " + seeLogs
 		writeJSONError(w, msg, http.StatusInternalServerError)
 		return
 	}
@@ -3155,7 +3158,7 @@ func (r *Router) handleDeleteBackground(w http.ResponseWriter, req *http.Request
 func (r *Router) handleBackgroundCategories(w http.ResponseWriter, req *http.Request) {
 	bgData, err := r.loadBackgroundData()
 	if err != nil {
-		writeJSONError(w, "Failed to load background data", http.StatusInternalServerError)
+		writeJSONError(w, "Couldn't load your pictures. Reload the page; if it keeps happening, see Settings › Logs.", http.StatusInternalServerError)
 		return
 	}
 
@@ -3174,7 +3177,7 @@ func (r *Router) handleBackgroundCategories(w http.ResponseWriter, req *http.Req
 		if newCat.ID == "" {
 			randomBytes := make([]byte, 8)
 			if _, err := rand.Read(randomBytes); err != nil {
-				writeJSONError(w, "Failed to generate ID", http.StatusInternalServerError)
+				writeJSONError(w, "HOPS couldn't add that just now. Try again.", http.StatusInternalServerError)
 				return
 			}
 			newCat.ID = hex.EncodeToString(randomBytes)
@@ -3182,7 +3185,7 @@ func (r *Router) handleBackgroundCategories(w http.ResponseWriter, req *http.Req
 
 		bgData.Categories = append(bgData.Categories, newCat)
 		if err := r.saveBackgroundData(bgData); err != nil {
-			writeJSONError(w, "Failed to save background data", http.StatusInternalServerError)
+			writeJSONError(w, "Couldn't save the change to your pictures: HOPS couldn't write to its data folder. See Settings › Logs.", http.StatusInternalServerError)
 			return
 		}
 
@@ -3203,7 +3206,7 @@ func (r *Router) handleBackgroundCategoryActions(w http.ResponseWriter, req *htt
 
 	bgData, err := r.loadBackgroundData()
 	if err != nil {
-		writeJSONError(w, "Failed to load background data", http.StatusInternalServerError)
+		writeJSONError(w, "Couldn't load your pictures. Reload the page; if it keeps happening, see Settings › Logs.", http.StatusInternalServerError)
 		return
 	}
 
@@ -3235,7 +3238,7 @@ func (r *Router) handleBackgroundCategoryActions(w http.ResponseWriter, req *htt
 		}
 
 		if err := r.saveBackgroundData(bgData); err != nil {
-			writeJSONError(w, "Failed to save background data", http.StatusInternalServerError)
+			writeJSONError(w, "Couldn't save the change to your pictures: HOPS couldn't write to its data folder. See Settings › Logs.", http.StatusInternalServerError)
 			return
 		}
 
@@ -3249,7 +3252,7 @@ func (r *Router) handleBackgroundCategoryActions(w http.ResponseWriter, req *htt
 			"storage": true, "tech": true, "space": true, "minimal": true, "uploaded": true,
 		}
 		if defaultIDs[categoryID] {
-			writeJSONError(w, "Cannot delete default category", http.StatusBadRequest)
+			writeJSONError(w, "The built-in category can't be deleted.", http.StatusBadRequest)
 			return
 		}
 
@@ -3275,7 +3278,7 @@ func (r *Router) handleBackgroundCategoryActions(w http.ResponseWriter, req *htt
 		}
 
 		if err := r.saveBackgroundData(bgData); err != nil {
-			writeJSONError(w, "Failed to save background data", http.StatusInternalServerError)
+			writeJSONError(w, "Couldn't save the change to your pictures: HOPS couldn't write to its data folder. See Settings › Logs.", http.StatusInternalServerError)
 			return
 		}
 

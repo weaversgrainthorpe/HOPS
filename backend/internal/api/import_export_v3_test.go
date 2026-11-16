@@ -17,7 +17,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-const unreadableMsg = "Existing configuration could not be read — import refused so nothing is overwritten"
+const unreadableMsg = importUnreadableMsg
 
 // legacyDetect is a deliberately frozen, verbatim copy of the v2.2.1
 // converters.DetectFormat branches for YAML and JSON-object detection. It
@@ -389,7 +389,7 @@ func TestImport_RefusesWhenStoredConfigUnreadable(t *testing.T) {
 			code, body := c.raw("GET", "/api/config/export", nil, "")
 			var eb map[string]interface{}
 			_ = json.Unmarshal(body, &eb)
-			if code != 500 || !strings.HasPrefix(fmt.Sprint(eb["error"]), "Stored configuration could not be read, so nothing was exported: ") {
+			if code != 500 || !strings.HasPrefix(fmt.Sprint(eb["error"]), "HOPS couldn't read your saved dashboards, so nothing was exported") {
 				t.Errorf("export: %d %s", code, body)
 			}
 		})
@@ -1179,13 +1179,13 @@ func TestImport_RefusesLessThanAWholeDashboard(t *testing.T) {
 		"partial": dash("imp2", map[string]interface{}{"partial": true, "tabs": []interface{}{}}),
 	} {
 		code, resp := c.importFile(v3ExportOf(t, map[string]interface{}{"layoutVersion": configdoc.LayoutVersion, "dashboards": []interface{}{d}}))
-		if code != 400 || !strings.Contains(fmt.Sprint(resp["error"]), "not a whole dashboard") {
+		if e := fmt.Sprint(resp["error"]); code != 400 || !strings.Contains(e, "is incomplete in this file") && !strings.Contains(e, "not a whole dashboard") {
 			t.Errorf("%s: got %d %v", name, code, resp)
 		}
 	}
 	// The v2 branch keeps unknown keys, so the marker is refused there too.
 	code, resp := c.importFile([]byte(`{"dashboards":[{"id":"imp5","name":"Bare","path":"/bare5","order":0,"partial":true}]}`))
-	if code != 400 || !strings.Contains(fmt.Sprint(resp["error"]), "not a whole dashboard") {
+	if code != 400 || !strings.Contains(fmt.Sprint(resp["error"]), "is incomplete in this file") {
 		t.Errorf("v2 marked partial: got %d %v", code, resp)
 	}
 	var after string

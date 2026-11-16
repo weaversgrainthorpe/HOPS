@@ -333,7 +333,7 @@ func TestImportNotSavedRemovesItsPictures(t *testing.T) {
 		}
 	}
 	code, resp := importWithIcon(t, c, "b2b2b2.png", "Grafana")
-	if code == 200 || !strings.Contains(fmt.Sprint(resp["error"]), "synthetic save failure") {
+	if code == 200 || !strings.HasPrefix(fmt.Sprint(resp["error"]), "Not saved") || strings.Contains(fmt.Sprint(resp["error"]), "synthetic save failure") {
 		t.Fatalf("want the save to fail after the pictures were written: %d %v", code, resp)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "icons", "b2b2b2.png")); !os.IsNotExist(err) {

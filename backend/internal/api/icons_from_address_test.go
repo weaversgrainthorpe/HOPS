@@ -160,7 +160,7 @@ func TestIconFromAddress_TakesAnIconSizedBody(t *testing.T) {
 	c := newClient(t, h)
 	body := "data:image/png;base64," + strings.Repeat("A", 1500*1024)
 	code, resp := c.do("POST", "/api/icons/from-address", map[string]any{"dataUrl": body, "name": "x"})
-	if msg, _ := resp["error"].(string); code == http.StatusRequestEntityTooLarge || strings.Contains(msg, "larger than HOPS accepts here") {
+	if msg, _ := resp["error"].(string); code == http.StatusRequestEntityTooLarge || strings.Contains(msg, "more than HOPS accepts in one go") {
 		t.Fatalf("a 1.5 MB picture was cut off by the default cap: %d %v", code, resp)
 	}
 }

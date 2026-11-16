@@ -60,7 +60,7 @@ func TestDefaultCapOnEveryOtherRoute(t *testing.T) {
 				if w.Code != http.StatusRequestEntityTooLarge {
 					t.Errorf("%s %s (signed in %v) with 2 MiB: %d, want 413", method, p, signedIn, w.Code)
 				}
-				if !strings.Contains(w.Body.String(), "larger than HOPS accepts here (1 MiB)") {
+				if !strings.Contains(w.Body.String(), "more than HOPS accepts in one go (1 MB)") {
 					t.Errorf("%s %s: 413 body %q", method, p, w.Body)
 				}
 				n++

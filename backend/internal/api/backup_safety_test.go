@@ -3,12 +3,14 @@ package api
 import (
 	"database/sql"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
@@ -37,7 +39,7 @@ func backupsOf(t *testing.T, c *apiClient) (string, *database.BackupManager, str
 func failReason(reason string) database.FailureHooks {
 	return database.FailureHooks{Create: func(r string) error {
 		if r == reason {
-			return errors.New("simulated disk full")
+			return fmt.Errorf("simulated disk full: %w", syscall.ENOSPC)
 		}
 		return nil
 	}}
@@ -65,7 +67,7 @@ func TestRestoreRefusedWithoutSafetyBackup(t *testing.T) {
 		t.Fatalf("want 500, got %d %v", code, resp)
 	}
 	msg, _ := resp["error"].(string)
-	if !strings.HasPrefix(msg, "Couldn't take a safety backup first, so nothing was restored: ") || !strings.Contains(msg, "simulated disk full") {
+	if !strings.HasPrefix(msg, "Couldn't take a safety backup first, so nothing was restored: the disk is full") || strings.Contains(msg, "no space left") {
 		t.Fatalf("message: %q", msg)
 	}
 	if _, err := os.Stat(database.PendingRestorePath(filepath.Join(filepath.Dir(filepath.Dir(bmDir(t, c))), "hops.db"))); !os.IsNotExist(err) {
@@ -174,7 +176,7 @@ func TestFactoryResetRefusedWithoutSafetyBackup(t *testing.T) {
 	bm.SetFailureHooks(failReason("pre-factory-reset"))
 	code, resp := c.do("POST", "/api/config/reset", nil)
 	msg, _ := resp["error"].(string)
-	if code != 500 || !strings.HasPrefix(msg, "Couldn't take a safety backup first, so nothing was reset: ") || !strings.Contains(msg, "simulated disk full") {
+	if code != 500 || !strings.HasPrefix(msg, "Couldn't take a safety backup first, so nothing was reset: the disk is full") || strings.Contains(msg, "no space left") {
 		t.Fatalf("got %d %q", code, msg)
 	}
 	if storedRaw(db) != before {
@@ -269,7 +271,7 @@ func TestPreUpdateBackupFailureStillSavesAndWarns(t *testing.T) {
 	if code != 200 {
 		t.Fatalf("save blocked by a failed backup: %d %v", code, resp)
 	}
-	if w, _ := resp["warning"].(string); !strings.Contains(w, "simulated disk full") {
+	if w, _ := resp["warning"].(string); !strings.Contains(w, "the disk is full") || strings.Contains(w, "no space left") {
 		t.Fatalf("no warning in the response: %v", resp)
 	}
 	if n := backupNotice(t, c); n == nil || !strings.Contains(n["text"].(string), "saved anyway") {

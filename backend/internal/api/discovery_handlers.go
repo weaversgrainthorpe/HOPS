@@ -170,7 +170,7 @@ func (r *Router) handleCreateScan(w http.ResponseWriter, req *http.Request) {
 	if err != nil {
 		r.discoveryOrch.Release()
 		slog.Error("discovery: failed to create scan", "component", "discovery", "error", err)
-		writeJSONError(w, "Failed to create scan", http.StatusInternalServerError)
+		writeJSONError(w, "Couldn't start the scan. See Settings › Logs.", http.StatusInternalServerError)
 		return
 	}
 
@@ -203,7 +203,7 @@ func (r *Router) handleDiscoveryDiagnostics(w http.ResponseWriter, req *http.Req
 	if err != nil {
 		slog.Error("discovery: failed to list unidentified results",
 			"component", "discovery", "error", err)
-		writeJSONError(w, "Failed to load diagnostics", http.StatusInternalServerError)
+		writeJSONError(w, "Couldn't load the diagnostics. Reload the page; if it keeps happening, see Settings › Logs.", http.StatusInternalServerError)
 		return
 	}
 	summary, err := r.discoveryStore.DetectionSummary()
@@ -224,7 +224,7 @@ func (r *Router) handleListScans(w http.ResponseWriter, _ *http.Request) {
 	scans, err := r.discoveryStore.ListScans()
 	if err != nil {
 		slog.Error("discovery: failed to list scans", "component", "discovery", "error", err)
-		writeJSONError(w, "Failed to list scans", http.StatusInternalServerError)
+		writeJSONError(w, "Couldn't load the scans. Reload the page; if it keeps happening, see Settings › Logs.", http.StatusInternalServerError)
 		return
 	}
 	// Per-scan "+N / -M since the previous scan". A scan whose comparison
@@ -257,11 +257,11 @@ func (r *Router) handleScanDiff(w http.ResponseWriter, scanID string) {
 	d, err := r.discoveryStore.DiffFor(scanID)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			writeJSONError(w, "Scan not found", http.StatusNotFound)
+			writeJSONError(w, "That scan is no longer there. Reload the page.", http.StatusNotFound)
 			return
 		}
 		slog.Error("discovery: failed to diff scan", "component", "discovery", "scan_id", scanID, "error", err)
-		writeJSONError(w, "Failed to compare with the previous scan", http.StatusInternalServerError)
+		writeJSONError(w, "Couldn't compare with the previous scan. Reload the page; if it keeps happening, see Settings › Logs.", http.StatusInternalServerError)
 		return
 	}
 	writeJSON(w, d)
@@ -273,11 +273,11 @@ func (r *Router) handleGetScan(w http.ResponseWriter, req *http.Request, scanID 
 	scan, err := r.discoveryStore.GetScan(scanID)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			writeJSONError(w, "Scan not found", http.StatusNotFound)
+			writeJSONError(w, "That scan is no longer there. Reload the page.", http.StatusNotFound)
 			return
 		}
 		slog.Error("discovery: failed to get scan", "component", "discovery", "scan_id", scanID, "error", err)
-		writeJSONError(w, "Failed to load scan", http.StatusInternalServerError)
+		writeJSONError(w, "Couldn't load the scan. Reload the page; if it keeps happening, see Settings › Logs.", http.StatusInternalServerError)
 		return
 	}
 	// Cursor-based delta polling: the curate UI polls every 1s during
@@ -291,7 +291,7 @@ func (r *Router) handleGetScan(w http.ResponseWriter, req *http.Request, scanID 
 	results, err := r.discoveryStore.ListResultsSince(scanID, since)
 	if err != nil {
 		slog.Error("discovery: failed to list scan results", "component", "discovery", "scan_id", scanID, "error", err)
-		writeJSONError(w, "Failed to load scan results", http.StatusInternalServerError)
+		writeJSONError(w, "Couldn't load the scan's results. Reload the page; if it keeps happening, see Settings › Logs.", http.StatusInternalServerError)
 		return
 	}
 	// Each row's icon is the one its tile gets: the rule of the tile dialog's
@@ -318,10 +318,10 @@ func (r *Router) handleCancelScan(w http.ResponseWriter, _ *http.Request, scanID
 	scan, err := r.discoveryStore.GetScan(scanID)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			writeJSONError(w, "Scan not found", http.StatusNotFound)
+			writeJSONError(w, "That scan is no longer there. Reload the page.", http.StatusNotFound)
 			return
 		}
-		writeJSONError(w, "Failed to load scan", http.StatusInternalServerError)
+		writeJSONError(w, "Couldn't load the scan. Reload the page; if it keeps happening, see Settings › Logs.", http.StatusInternalServerError)
 		return
 	}
 	if isTerminalState(scan.State) {
@@ -338,10 +338,10 @@ func (r *Router) handleDeleteScan(w http.ResponseWriter, _ *http.Request, scanID
 	scan, err := r.discoveryStore.GetScan(scanID)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			writeJSONError(w, "Scan not found", http.StatusNotFound)
+			writeJSONError(w, "That scan is no longer there. Reload the page.", http.StatusNotFound)
 			return
 		}
-		writeJSONError(w, "Failed to load scan", http.StatusInternalServerError)
+		writeJSONError(w, "Couldn't load the scan. Reload the page; if it keeps happening, see Settings › Logs.", http.StatusInternalServerError)
 		return
 	}
 	if !isTerminalState(scan.State) {
@@ -351,7 +351,7 @@ func (r *Router) handleDeleteScan(w http.ResponseWriter, _ *http.Request, scanID
 	}
 	if err := r.discoveryStore.DeleteScan(scanID); err != nil {
 		slog.Error("discovery: failed to delete scan", "component", "discovery", "scan_id", scanID, "error", err)
-		writeJSONError(w, "Failed to delete scan", http.StatusInternalServerError)
+		writeJSONError(w, "Couldn't delete the scan. See Settings › Logs.", http.StatusInternalServerError)
 		return
 	}
 	// Drop the in-memory warnings list — keeping it leaks memory for
@@ -383,7 +383,7 @@ func (r *Router) handlePatchResult(w http.ResponseWriter, req *http.Request, sca
 			writeResultsGone(w, r.goneResultsText(scanID, []string{resultID}), http.StatusNotFound)
 			return
 		}
-		writeJSONError(w, "Failed to load result", http.StatusInternalServerError)
+		writeJSONError(w, "Couldn't load that result. Reload the page; if it keeps happening, see Settings › Logs.", http.StatusInternalServerError)
 		return
 	}
 
@@ -426,7 +426,7 @@ func (r *Router) handlePatchResult(w http.ResponseWriter, req *http.Request, sca
 			writeResultsGone(w, r.goneResultsText(scanID, []string{resultID}), http.StatusNotFound)
 			return
 		}
-		writeJSONError(w, "Failed to update result", http.StatusInternalServerError)
+		writeJSONError(w, "Couldn't save the change to that result. See Settings › Logs.", http.StatusInternalServerError)
 		return
 	}
 
@@ -441,7 +441,7 @@ func (r *Router) handlePatchResult(w http.ResponseWriter, req *http.Request, sca
 				writeResultsGone(w, r.goneResultsText(scanID, []string{resultID}), http.StatusNotFound)
 				return
 			}
-			writeJSONError(w, "Failed to update category", http.StatusInternalServerError)
+			writeJSONError(w, "Couldn't save the category. See Settings › Logs.", http.StatusInternalServerError)
 			return
 		}
 	}
@@ -504,10 +504,10 @@ func (r *Router) handlePromoteScan(w http.ResponseWriter, req *http.Request, sca
 	scan, err := r.discoveryStore.GetScan(scanID)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			writeJSONError(w, "Scan not found", http.StatusNotFound)
+			writeJSONError(w, "That scan is no longer there. Reload the page.", http.StatusNotFound)
 			return
 		}
-		writeJSONError(w, "Failed to load scan", http.StatusInternalServerError)
+		writeJSONError(w, "Couldn't load the scan. Reload the page; if it keeps happening, see Settings › Logs.", http.StatusInternalServerError)
 		return
 	}
 	if scan.State != discovery.StateComplete && scan.State != discovery.StateCancelled {
@@ -529,7 +529,7 @@ func (r *Router) handlePromoteScan(w http.ResponseWriter, req *http.Request, sca
 				gone = append(gone, rid)
 				continue
 			}
-			writeJSONError(w, "Failed to load result", http.StatusInternalServerError)
+			writeJSONError(w, "Couldn't load that result. Reload the page; if it keeps happening, see Settings › Logs.", http.StatusInternalServerError)
 			return
 		}
 		if res.CurateState == discovery.CuratePromoted {
@@ -591,7 +591,7 @@ func (r *Router) handlePromoteScan(w http.ResponseWriter, req *http.Request, sca
 				// transaction holds the dashboard write too).
 				return r.goneInTx(tx, scanID, body.ResultIDs)
 			}
-			return newAPIError(http.StatusInternalServerError, "Failed to mark the results as added: "+err.Error())
+			return plainAPIError(http.StatusInternalServerError, "The tiles were not added: HOPS couldn't note which results were added", err)
 		}
 		return nil
 	})

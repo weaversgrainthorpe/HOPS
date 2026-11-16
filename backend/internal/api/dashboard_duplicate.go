@@ -44,7 +44,7 @@ func (r *Router) handleDuplicateDashboard(w http.ResponseWriter, id string) {
 func duplicateDashboard(stored, src configdoc.Obj) (configdoc.Obj, *apiError) {
 	nd, err := deepCopyObj(src)
 	if err != nil {
-		return nil, newAPIError(http.StatusInternalServerError, "Not duplicated: the dashboard could not be copied: "+err.Error())
+		return nil, plainAPIError(http.StatusInternalServerError, "Not duplicated: HOPS couldn't copy the dashboard", err)
 	}
 	newID, ae := newNodeID("dashboard")
 	if ae != nil {

@@ -121,7 +121,7 @@ func writeFingerprintErr(w http.ResponseWriter, what string, err error) {
 		writeJSONError(w, err.Error(), http.StatusNotFound)
 	default:
 		slog.Error("discovery: fingerprint "+what+" failed", "component", "discovery", "error", err)
-		writeJSONError(w, "Could not "+what+" the fingerprint: "+err.Error(), http.StatusInternalServerError)
+		writeJSONError(w, plainFailure("Couldn't "+what+" the icon fingerprint", err), http.StatusInternalServerError)
 	}
 }
 
@@ -129,7 +129,7 @@ func (r *Router) handleListFingerprints(w http.ResponseWriter) {
 	list, err := r.discoveryStore.ListFingerprints()
 	if err != nil {
 		slog.Error("discovery: fingerprint list failed", "component", "discovery", "error", err)
-		writeJSONError(w, "Could not read the Icon fingerprints: "+err.Error(), http.StatusInternalServerError)
+		writeJSONError(w, plainFailure("Couldn't load the icon fingerprints", err), http.StatusInternalServerError)
 		return
 	}
 	if list == nil {
@@ -156,11 +156,10 @@ func (r *Router) handleAddFingerprint(w http.ResponseWriter, req *http.Request) 
 	got, ok, err := r.discoveryStore.LookupFingerprint(f.Hash)
 	if err != nil || !ok {
 		// Stored, but the read-back failed: say so rather than pretend.
-		msg := "The fingerprint was saved but could not be read back"
 		if err != nil {
-			msg += ": " + err.Error()
+			logRaw("discovery: fingerprint read-back failed", err)
 		}
-		writeJSONError(w, msg, http.StatusInternalServerError)
+		writeJSONError(w, "The icon fingerprint was saved, but HOPS couldn't read it back. Reload the page to check it.", http.StatusInternalServerError)
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
@@ -179,7 +178,7 @@ func (r *Router) handleGetFingerprint(w http.ResponseWriter, h int32) {
 	f, ok, err := r.discoveryStore.LookupFingerprint(h)
 	if err != nil {
 		slog.Error("discovery: fingerprint lookup failed", "component", "discovery", "error", err)
-		writeJSONError(w, "Could not look up the fingerprint: "+err.Error(), http.StatusInternalServerError)
+		writeJSONError(w, plainFailure("Couldn't look up the icon fingerprint", err), http.StatusInternalServerError)
 		return
 	}
 	if ok {
@@ -234,11 +233,10 @@ func (r *Router) handleUpdateFingerprint(w http.ResponseWriter, req *http.Reques
 	}
 	got, ok, err := r.discoveryStore.LookupFingerprint(h)
 	if err != nil || !ok {
-		msg := "The fingerprint was saved but could not be read back"
 		if err != nil {
-			msg += ": " + err.Error()
+			logRaw("discovery: fingerprint read-back failed", err)
 		}
-		writeJSONError(w, msg, http.StatusInternalServerError)
+		writeJSONError(w, "The icon fingerprint was saved, but HOPS couldn't read it back. Reload the page to check it.", http.StatusInternalServerError)
 		return
 	}
 	writeJSON(w, got)
@@ -355,7 +353,7 @@ func (r *Router) handleImportFingerprints(w http.ResponseWriter, req *http.Reque
 			return
 		}
 		slog.Error("discovery: fingerprint import failed", "component", "discovery", "error", err)
-		writeJSONError(w, "Could not import the fingerprints: "+err.Error(), http.StatusInternalServerError)
+		writeJSONError(w, plainFailure("Couldn't import the icon fingerprints", err), http.StatusInternalServerError)
 		return
 	}
 	if rep.Lines == nil {
@@ -373,7 +371,7 @@ func (r *Router) handleExportFingerprints(w http.ResponseWriter) {
 	var buf bytes.Buffer
 	if err := r.discoveryStore.ExportFingerprintsCSV(&buf); err != nil {
 		slog.Error("discovery: fingerprint export failed", "component", "discovery", "error", err)
-		writeJSONError(w, "Could not export the Icon fingerprints: "+err.Error(), http.StatusInternalServerError)
+		writeJSONError(w, plainFailure("Couldn't export the icon fingerprints", err), http.StatusInternalServerError)
 		return
 	}
 	w.Header().Set("Content-Type", "text/csv; charset=utf-8")

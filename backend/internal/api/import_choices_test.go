@@ -324,7 +324,7 @@ func TestImport_MultiWithOneInvalidImportsNothing(t *testing.T) {
 	cfg["dashboards"] = append(cfg["dashboards"].([]interface{}), "not a dashboard")
 	bad, _ = json.Marshal(env)
 	code, resp = c.importFileWith(bad, choicesField("keep", "keep", "keep"))
-	if code != 400 || !strings.Contains(fmt.Sprint(resp["error"]), "not a dashboard") {
+	if code != 400 || !strings.Contains(fmt.Sprint(resp["error"]), "isn't a dashboard") {
 		t.Errorf("non-object entry: %d %v, want 400", code, resp)
 	}
 

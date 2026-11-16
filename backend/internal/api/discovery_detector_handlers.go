@@ -132,7 +132,7 @@ func (r *Router) handleListDetectors(w http.ResponseWriter, _ *http.Request) {
 	if err != nil {
 		slog.Error("discovery: failed to list user detectors",
 			"component", "discovery", "error", err)
-		writeJSONError(w, "Failed to load detectors", http.StatusInternalServerError)
+		writeJSONError(w, "Couldn't load the detectors. Reload the page; if it keeps happening, see Settings › Logs.", http.StatusInternalServerError)
 		return
 	}
 	// Split stored rows into overrides (keyed by bundled ID) and
@@ -186,12 +186,12 @@ func (r *Router) handleGetDetector(w http.ResponseWriter, _ *http.Request, id st
 		u, err := r.discoveryStore.GetDetector(id)
 		if err != nil {
 			if errors.Is(err, sql.ErrNoRows) {
-				writeJSONError(w, "Detector not found", http.StatusNotFound)
+				writeJSONError(w, "That detector is no longer there. Reload the page.", http.StatusNotFound)
 				return
 			}
 			slog.Error("discovery: failed to get user detector",
 				"component", "discovery", "id", id, "error", err)
-			writeJSONError(w, "Failed to load detector: "+err.Error(), http.StatusInternalServerError)
+			writeJSONError(w, plainFailure("Couldn't load the detector", err), http.StatusInternalServerError)
 			return
 		}
 		writeJSON(w, wireFromUser(u))
@@ -206,7 +206,7 @@ func (r *Router) handleGetDetector(w http.ResponseWriter, _ *http.Request, id st
 			}
 		}
 	}
-	writeJSONError(w, "Detector not found", http.StatusNotFound)
+	writeJSONError(w, "That detector is no longer there. Reload the page.", http.StatusNotFound)
 }
 
 // handleCreateDetector: POST /api/discovery/detectors
@@ -244,7 +244,7 @@ func (r *Router) handleCreateDetector(w http.ResponseWriter, req *http.Request) 
 		}
 		slog.Error("discovery: failed to create user detector",
 			"component", "discovery", "error", err)
-		writeJSONError(w, "Failed to create detector", http.StatusInternalServerError)
+		writeJSONError(w, "Couldn't create the detector. See Settings › Logs.", http.StatusInternalServerError)
 		return
 	}
 	created, err := r.discoveryStore.GetDetector(id)
@@ -283,7 +283,7 @@ func (r *Router) handleUpdateDetector(w http.ResponseWriter, req *http.Request, 
 
 	isOverride := !strings.HasPrefix(id, "user/")
 	if isOverride && !r.isBundledDetectorID(id) {
-		writeJSONError(w, "Detector not found", http.StatusNotFound)
+		writeJSONError(w, "That detector is no longer there. Reload the page.", http.StatusNotFound)
 		return
 	}
 
@@ -299,7 +299,7 @@ func (r *Router) handleUpdateDetector(w http.ResponseWriter, req *http.Request, 
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		slog.Error("discovery: failed to load detector for update",
 			"component", "discovery", "id", id, "error", err)
-		writeJSONError(w, "Failed to load detector", http.StatusInternalServerError)
+		writeJSONError(w, "Couldn't load the detector. Reload the page; if it keeps happening, see Settings › Logs.", http.StatusInternalServerError)
 		return
 	}
 
@@ -316,7 +316,7 @@ func (r *Router) handleUpdateDetector(w http.ResponseWriter, req *http.Request, 
 			}
 			slog.Error("discovery: failed to update detector",
 				"component", "discovery", "id", id, "error", err)
-			writeJSONError(w, "Failed to update detector", http.StatusInternalServerError)
+			writeJSONError(w, "Couldn't save the detector. See Settings › Logs.", http.StatusInternalServerError)
 			return
 		}
 		if isOverride && !wasStale {
@@ -326,7 +326,7 @@ func (r *Router) handleUpdateDetector(w http.ResponseWriter, req *http.Request, 
 			if err := r.discoveryStore.SetBaseHash(id, discovery.BundledHash(r.bundledDetector(id))); err != nil {
 				slog.Error("discovery: saved override but could not record its base",
 					"component", "discovery", "id", id, "error", err)
-				writeJSONError(w, "Saved, but could not record which built-in version it is based on; it will still show as updated in this version", http.StatusInternalServerError)
+				writeJSONError(w, "Saved, but HOPS couldn't note which built-in version your copy is based on, so it will still say the built-in was updated. See Settings › Logs.", http.StatusInternalServerError)
 				return
 			}
 		}
@@ -334,7 +334,7 @@ func (r *Router) handleUpdateDetector(w http.ResponseWriter, req *http.Request, 
 		// Create path — only reachable for first-time bundled override
 		// (regular user/ edits 404 above because they must already exist).
 		if !isOverride {
-			writeJSONError(w, "Detector not found", http.StatusNotFound)
+			writeJSONError(w, "That detector is no longer there. Reload the page.", http.StatusNotFound)
 			return
 		}
 		d.CreatedBy = createdBy
@@ -346,7 +346,7 @@ func (r *Router) handleUpdateDetector(w http.ResponseWriter, req *http.Request, 
 			}
 			slog.Error("discovery: failed to create override",
 				"component", "discovery", "id", id, "error", err)
-			writeJSONError(w, "Failed to save override", http.StatusInternalServerError)
+			writeJSONError(w, "Couldn't save your changes to the built-in detector. See Settings › Logs.", http.StatusInternalServerError)
 			return
 		}
 	}
@@ -383,24 +383,24 @@ func (r *Router) bundledDetector(id string) discovery.Detector {
 func (r *Router) handleKeepOverride(w http.ResponseWriter, _ *http.Request, id string) {
 	b := r.bundledDetector(id)
 	if b == nil {
-		writeJSONError(w, "Detector not found", http.StatusNotFound)
+		writeJSONError(w, "That detector is no longer there. Reload the page.", http.StatusNotFound)
 		return
 	}
 	if err := r.discoveryStore.SetBaseHash(id, discovery.BundledHash(b)); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			writeJSONError(w, "This detector has no customised copy", http.StatusNotFound)
+			writeJSONError(w, "This detector has no changes of yours to keep. Reload the page.", http.StatusNotFound)
 			return
 		}
 		slog.Error("discovery: failed to keep override",
 			"component", "discovery", "id", id, "error", err)
-		writeJSONError(w, "Failed to keep your version", http.StatusInternalServerError)
+		writeJSONError(w, "Couldn't keep your version. See Settings › Logs.", http.StatusInternalServerError)
 		return
 	}
 	ov, err := r.discoveryStore.GetDetector(id)
 	if err != nil {
 		slog.Error("discovery: failed to read override after keep",
 			"component", "discovery", "id", id, "error", err)
-		writeJSONError(w, "Kept, but could not read the detector back", http.StatusInternalServerError)
+		writeJSONError(w, "Kept, but HOPS couldn't read the detector back. Reload the page.", http.StatusInternalServerError)
 		return
 	}
 	merged := wireFromUser(ov)
@@ -419,12 +419,12 @@ func (r *Router) handleKeepOverride(w http.ResponseWriter, _ *http.Request, id s
 func (r *Router) handleDeleteDetector(w http.ResponseWriter, _ *http.Request, id string) {
 	if err := r.discoveryStore.DeleteDetector(id); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			writeJSONError(w, "Detector not found", http.StatusNotFound)
+			writeJSONError(w, "That detector is no longer there. Reload the page.", http.StatusNotFound)
 			return
 		}
 		slog.Error("discovery: failed to delete detector",
 			"component", "discovery", "id", id, "error", err)
-		writeJSONError(w, "Failed to delete detector", http.StatusInternalServerError)
+		writeJSONError(w, "Couldn't delete the detector. See Settings › Logs.", http.StatusInternalServerError)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -439,7 +439,7 @@ func (r *Router) handleResetAllOverrides(w http.ResponseWriter, _ *http.Request)
 	if err != nil {
 		slog.Error("discovery: failed to reset overrides",
 			"component", "discovery", "error", err)
-		writeJSONError(w, "Failed to reset overrides", http.StatusInternalServerError)
+		writeJSONError(w, "Couldn't reset the detectors to built-in. See Settings › Logs.", http.StatusInternalServerError)
 		return
 	}
 	writeJSON(w, map[string]interface{}{"resetCount": n})

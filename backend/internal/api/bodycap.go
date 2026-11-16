@@ -45,9 +45,9 @@ func capBody(limit int64, h http.HandlerFunc) http.HandlerFunc {
 
 func bodyTooLargeText(limit int64) string {
 	if limit >= 1<<20 && limit%(1<<20) == 0 {
-		return fmt.Sprintf("The request is larger than HOPS accepts here (%d MiB).", limit>>20)
+		return fmt.Sprintf("That's more than HOPS accepts in one go (%d MB). Make it smaller (fewer tiles or pictures) and try again.", limit>>20)
 	}
-	return fmt.Sprintf("The request is larger than HOPS accepts here (%d KiB).", limit>>10)
+	return fmt.Sprintf("That's more than HOPS accepts in one go (%d KB). Make it smaller and try again.", limit>>10)
 }
 
 // clientBucket is the rate-limit key for a client address. An IPv6 client

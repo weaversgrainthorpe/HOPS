@@ -89,7 +89,7 @@ func TestImport_UnknownFormatStillSaysSo(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			body, ct := importBody(t, data)
-			importRefused(t, body, ct, "Could not detect the file format")
+			importRefused(t, body, ct, "HOPS can't tell what kind of file this is")
 		})
 	}
 }

@@ -300,8 +300,9 @@ func TestPublicErrorsCarryNoInternalText(t *testing.T) {
 		if w.Code != 500 || !strings.Contains(w.Body.String(), plain) || strings.Contains(w.Body.String(), "no such table") {
 			t.Errorf("anon %s: %d %s", path, w.Code, w.Body)
 		}
+		// Signed in too, the Go error goes to the log only (Task 30): the admin gets plain words.
 		w = g.admin("GET", path, "")
-		if w.Code != 500 || !strings.Contains(w.Body.String(), "no such table") {
+		if w.Code != 500 || strings.Contains(w.Body.String(), "no such table") || !strings.Contains(w.Body.String(), "See Settings › Logs") {
 			t.Errorf("admin %s: %d %s", path, w.Code, w.Body)
 		}
 	}

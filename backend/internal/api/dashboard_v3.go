@@ -55,7 +55,7 @@ func newUUID() (string, error) {
 func newNodeID(kind string) (string, *apiError) {
 	u, err := newUUID()
 	if err != nil {
-		return "", newAPIError(http.StatusInternalServerError, "Could not generate an id: "+err.Error())
+		return "", plainAPIError(http.StatusInternalServerError, "HOPS couldn't add that just now. Try again", err)
 	}
 	return kind + "-" + u, nil
 }
@@ -492,7 +492,7 @@ func (r *Router) handleTransferNodes(w http.ResponseWriter, req *http.Request) {
 		bad("sourceId and targetId are required")
 		return
 	case body.SourceID == body.TargetID:
-		bad("Source and target are the same dashboard; drag the items inside the editor instead")
+		bad("That's the same dashboard: drag the tiles and folders where you want them instead.")
 		return
 	case len(body.TabIDs) > 0:
 		r.transferTabs(w, req, body)
@@ -758,11 +758,11 @@ func (r *Router) transferTabs(w http.ResponseWriter, req *http.Request, body tra
 func cloneTabWithNewIDs(t configdoc.Obj) (configdoc.Obj, *apiError) {
 	b, err := json.Marshal(t)
 	if err != nil {
-		return nil, newAPIError(http.StatusInternalServerError, "Failed to copy tab: "+err.Error())
+		return nil, plainAPIError(http.StatusInternalServerError, "Couldn't copy the tab", err)
 	}
 	var c configdoc.Obj
 	if err := json.Unmarshal(b, &c); err != nil {
-		return nil, newAPIError(http.StatusInternalServerError, "Failed to copy tab: "+err.Error())
+		return nil, plainAPIError(http.StatusInternalServerError, "Couldn't copy the tab", err)
 	}
 	id, ae := newNodeID("tab")
 	if ae != nil {
@@ -1029,7 +1029,7 @@ func (r *Router) handleUndoTransfer(w http.ResponseWriter, req *http.Request) {
 		bad("source.id and target.id are required")
 		return
 	case body.Source.ID == body.Target.ID:
-		bad("Source and target are the same dashboard")
+		bad("That's the same dashboard: drag the tiles and folders where you want them instead.")
 		return
 	case body.Source.Dashboard == nil || body.Target.Dashboard == nil:
 		bad("source.dashboard and target.dashboard are required")
@@ -1277,11 +1277,11 @@ func newTab(id, name string) configdoc.Obj {
 func cloneWithNewIDs(n configdoc.Obj) (configdoc.Obj, *apiError) {
 	b, err := json.Marshal(n)
 	if err != nil {
-		return nil, newAPIError(http.StatusInternalServerError, "Failed to copy item: "+err.Error())
+		return nil, plainAPIError(http.StatusInternalServerError, "Couldn't copy the tiles and folders", err)
 	}
 	var c configdoc.Obj
 	if err := json.Unmarshal(b, &c); err != nil {
-		return nil, newAPIError(http.StatusInternalServerError, "Failed to copy item: "+err.Error())
+		return nil, plainAPIError(http.StatusInternalServerError, "Couldn't copy the tiles and folders", err)
 	}
 	var rename func(x configdoc.Obj) *apiError
 	rename = func(x configdoc.Obj) *apiError {
@@ -1497,7 +1497,7 @@ func (r *Router) handleRemoveUnknownFields(w http.ResponseWriter, req *http.Requ
 		}
 		nd, err := deepCopyObj(prev)
 		if err != nil {
-			return nil, nil, newAPIError(http.StatusInternalServerError, "Couldn't copy the dashboard: "+err.Error())
+			return nil, nil, plainAPIError(http.StatusInternalServerError, "Couldn't copy the dashboard", err)
 		}
 		removed := configdoc.RemoveUnknownFields(nd)
 		if removed == 0 { // nothing to do: keep the document and its revision

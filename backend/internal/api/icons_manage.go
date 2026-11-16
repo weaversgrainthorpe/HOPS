@@ -135,7 +135,7 @@ func (r *Router) handleIconUsage(w http.ResponseWriter, req *http.Request) {
 	doc, err := configdoc.Load(r.db)
 	if err != nil {
 		slog.Error("icon usage: could not read the layout", "component", "icons", "error", err)
-		writeJSONError(w, "Couldn't read the dashboards to work out where icons are used: "+err.Error(), http.StatusInternalServerError)
+		writeJSONError(w, plainFailure("Couldn't read the dashboards to work out where icons are used", err), http.StatusInternalServerError)
 		return
 	}
 	usage := iconUsageByURL(doc)
@@ -390,7 +390,7 @@ func (r *Router) handleDeleteIcon(w http.ResponseWriter, req *http.Request) {
 	if img.Valid && img.String != "" {
 		usage, err := r.loadIconUsage()
 		if err != nil {
-			writeJSONError(w, "Couldn't check where this icon is used, so it was not deleted: "+err.Error(), http.StatusInternalServerError)
+			writePlainError(w, http.StatusInternalServerError, "Couldn't check where this icon is used, so it was not deleted", err)
 			return
 		}
 		if uses := usage[img.String]; len(uses) > 0 && req.URL.Query().Get("force") != "1" {
@@ -425,7 +425,7 @@ func (r *Router) handleDeleteIcon(w http.ResponseWriter, req *http.Request) {
 		if sum, err := r.backupManager.MoveToAttic("icons", file); err != nil {
 			if !errors.Is(err, os.ErrNotExist) {
 				slog.Error("icon delete: could not move the file to the attic", "component", "icons", "file", file, "error", err)
-				writeJSONError(w, "Couldn't move the icon's file aside, so it was not deleted: "+err.Error(), http.StatusInternalServerError)
+				writeJSONError(w, plainFailure("Couldn't move the icon's file aside, so it was not deleted", err), http.StatusInternalServerError)
 				return
 			}
 		} else {
@@ -433,13 +433,15 @@ func (r *Router) handleDeleteIcon(w http.ResponseWriter, req *http.Request) {
 		}
 	}
 	if _, err := r.db.Exec(`DELETE FROM icons WHERE id = ? AND is_preset = 0`, iconID); err != nil {
-		msg := "Failed to delete icon"
+		logRaw("icon delete: could not delete the icon", err)
+		msg := "Couldn't delete the icon."
 		if moved {
 			if rerr := r.backupManager.RestoreFromAttic("icons", file, movedSum); rerr != nil {
 				slog.Error("icon delete: could not put the file back", "component", "icons", "file", file, "error", rerr)
-				msg += "; its file is in " + filepath.Join(r.backupManager.AtticDir(), "icons") + " and couldn't be put back (" + rerr.Error() + ")"
+				msg += " Its file is in " + filepath.Join(r.backupManager.AtticDir(), "icons") + " and couldn't be put back."
 			}
 		}
+		msg += " " + seeLogs
 		writeJSONError(w, msg, http.StatusInternalServerError)
 		return
 	}

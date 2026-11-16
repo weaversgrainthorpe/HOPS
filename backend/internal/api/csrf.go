@@ -13,6 +13,10 @@ import (
 	"net/http"
 )
 
+// csrfStaleText is the refusal for a request whose CSRF token is missing or
+// wrong (a page from before a sign-in elsewhere, say): plain words, no jargon.
+const csrfStaleText = "This page's sign-in check is out of date. Reload the page, then try again."
+
 // csrfCookieName is the name of the cookie that holds the CSRF token.
 // This cookie is intentionally NOT HttpOnly so that JavaScript can read it
 // and echo it back in the X-CSRF-Token header (double-submit cookie pattern).
@@ -145,34 +149,34 @@ func (r *Router) csrfMiddleware(next http.HandlerFunc) http.HandlerFunc {
 func (r *Router) checkCSRF(w http.ResponseWriter, req *http.Request) bool {
 	cookie, err := req.Cookie(csrfCookieName)
 	if err != nil || cookie.Value == "" {
-		writeJSONError(w, "CSRF token missing", http.StatusForbidden)
+		writeJSONError(w, csrfStaleText, http.StatusForbidden)
 		return false
 	}
 
 	header := req.Header.Get(csrfHeaderName)
 	if header == "" {
-		writeJSONError(w, "CSRF token missing", http.StatusForbidden)
+		writeJSONError(w, csrfStaleText, http.StatusForbidden)
 		return false
 	}
 
 	// Constant-time comparison to prevent timing attacks
 	if subtle.ConstantTimeCompare([]byte(cookie.Value), []byte(header)) != 1 {
-		writeJSONError(w, "CSRF token mismatch", http.StatusForbidden)
+		writeJSONError(w, csrfStaleText, http.StatusForbidden)
 		return false
 	}
 
 	want, err := r.csrfTokenFor(extractSessionID(req))
 	if errors.Is(err, errNoSession) {
-		writeJSONError(w, "CSRF token mismatch", http.StatusForbidden)
+		writeJSONError(w, csrfStaleText, http.StatusForbidden)
 		return false
 	}
 	if err != nil {
 		slog.Error("CSRF check: session key unavailable", "component", "auth", "error", err)
-		writeJSONError(w, "The server could not check this request's CSRF token: its key is unavailable. See the server log.", http.StatusInternalServerError)
+		writeJSONError(w, "HOPS couldn't check this page's sign-in, so the change was refused. See Settings › Logs.", http.StatusInternalServerError)
 		return false
 	}
 	if subtle.ConstantTimeCompare([]byte(want), []byte(header)) != 1 {
-		writeJSONError(w, "CSRF token does not belong to this session; reload the page", http.StatusForbidden)
+		writeJSONError(w, csrfStaleText, http.StatusForbidden)
 		return false
 	}
 	return true

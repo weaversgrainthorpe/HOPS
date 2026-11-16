@@ -22,7 +22,7 @@ func (r *Router) handleBackups(w http.ResponseWriter, req *http.Request) {
 		backups, err := r.backupManager.ListBackups()
 		if err != nil {
 			slog.Error("failed to list backups", "component", "backup", "error", err)
-			writeJSONError(w, "Couldn't list the backups: "+err.Error(), http.StatusInternalServerError)
+			writeJSONError(w, plainFailure("Couldn't list the backups", err), http.StatusInternalServerError)
 			return
 		}
 		problems := r.backupManager.Problems()
@@ -39,12 +39,14 @@ func (r *Router) handleBackups(w http.ResponseWriter, req *http.Request) {
 		// Deleted images kept for older backups; an unreadable attic
 		// is said, never shown as empty.
 		if u, err := r.backupManager.AtticUsage(); err != nil {
-			resp["atticError"] = "Couldn't read the attic (" + r.backupManager.AtticDir() + "): " + err.Error()
+			logRaw("backups: can't read the attic", err, "dir", r.backupManager.AtticDir())
+			resp["atticError"] = plainFailure("Couldn't read the folder of deleted pictures kept for older backups ("+r.backupManager.AtticDir()+")", err)
 		} else {
 			resp["attic"] = u
 		}
 		if n, err := r.backupManager.AtticUnknownCount(); err != nil {
-			resp["atticUnknownError"] = "Couldn't count the unknown images (the attic index can't be read): " + err.Error()
+			logRaw("backups: can't count the unknown images", err)
+			resp["atticUnknownError"] = plainFailure("Couldn't count the leftover pictures (HOPS's list of deleted pictures can't be read)", err)
 		} else {
 			resp["atticUnknown"] = n
 		}
@@ -65,7 +67,7 @@ func (r *Router) handleBackups(w http.ResponseWriter, req *http.Request) {
 		backupPath, err := r.backupManager.CreateBackupWithDB(r.db, reason)
 		if err != nil {
 			slog.Error("failed to create backup", "component", "backup", "error", err)
-			writeJSONError(w, "Couldn't create the backup: "+err.Error(), http.StatusInternalServerError)
+			writeJSONError(w, plainFailure("Couldn't create the backup", err), http.StatusInternalServerError)
 			return
 		}
 
@@ -95,11 +97,12 @@ func backupNameFromPath(p string) (string, bool) {
 func writeBackupNameError(w http.ResponseWriter, err error, msg string) {
 	switch {
 	case errors.Is(err, database.ErrInvalidBackupName):
-		writeJSONError(w, "Invalid backup name", http.StatusBadRequest)
+		writeJSONError(w, "That isn't the name of a backup. Reload the page and pick one from the list.", http.StatusBadRequest)
 	case errors.Is(err, database.ErrBackupNotFound):
-		writeJSONError(w, "Backup not found", http.StatusNotFound)
+		writeJSONError(w, "That backup is no longer there. Reload the page.", http.StatusNotFound)
 	default:
-		writeJSONError(w, msg+err.Error(), http.StatusInternalServerError)
+		logRaw(strings.TrimRight(msg, ": "), err)
+		writeJSONError(w, plainFailure(msg, err), http.StatusInternalServerError)
 	}
 }
 
@@ -117,7 +120,7 @@ func writeBackupNameError(w http.ResponseWriter, err error, msg string) {
 func (r *Router) handleBackupActions(w http.ResponseWriter, req *http.Request) {
 	backupName, ok := backupNameFromPath(req.URL.Path)
 	if !ok {
-		writeJSONError(w, "Invalid backup name", http.StatusBadRequest)
+		writeJSONError(w, "That isn't the name of a backup. Reload the page and pick one from the list.", http.StatusBadRequest)
 		return
 	}
 	switch backupName {
@@ -128,10 +131,10 @@ func (r *Router) handleBackupActions(w http.ResponseWriter, req *http.Request) {
 		}
 		if err := r.backupManager.DiscardPendingRestore(); err != nil {
 			if errors.Is(err, os.ErrNotExist) {
-				writeJSONError(w, "No restore is waiting to be applied", http.StatusNotFound)
+				writeJSONError(w, "No restore is waiting for HOPS to restart. Reload the page.", http.StatusNotFound)
 				return
 			}
-			writeJSONError(w, "Couldn't discard the staged restore: "+err.Error(), http.StatusInternalServerError)
+			writePlainError(w, http.StatusInternalServerError, "Couldn't cancel the restore", err)
 			return
 		}
 		writeJSON(w, map[string]interface{}{"success": true, "message": "The staged restore was discarded; nothing will be restored."})
@@ -191,7 +194,7 @@ func (r *Router) handleRestoreBackup(w http.ResponseWriter, req *http.Request, b
 		var ibe *database.InvalidBackupError
 		switch {
 		case errors.As(err, &sbe):
-			writeJSONError(w, "Couldn't take a safety backup first, so nothing was restored: "+sbe.Err.Error(), http.StatusInternalServerError)
+			writeJSONError(w, plainFailure("Couldn't take a safety backup first, so nothing was restored", sbe.Err), http.StatusInternalServerError)
 		case errors.As(err, &ibe):
 			writeJSONError(w, "This backup can't be restored ("+ibe.Reason+"), so nothing was restored.", http.StatusUnprocessableEntity)
 		default:
@@ -240,13 +243,13 @@ func (r *Router) handleDownloadBackup(w http.ResponseWriter, req *http.Request, 
 	f, man, done, err := r.backupManager.BuildBackupArchive(name)
 	if err != nil {
 		slog.Error("backup download failed", "component", "backup", "name", name, "error", err)
-		writeBackupNameError(w, err, "Couldn't build the backup archive: ")
+		writeBackupNameError(w, err, "Couldn't make the backup file to download: ")
 		return
 	}
 	defer done()
 	fi, err := f.Stat()
 	if err != nil {
-		writeJSONError(w, "Couldn't build the backup archive: "+err.Error(), http.StatusInternalServerError)
+		writePlainError(w, http.StatusInternalServerError, "Couldn't make the backup file to download", err)
 		return
 	}
 	archive := database.ArchiveName(name)
@@ -292,7 +295,7 @@ func (r *Router) handleUploadBackup(w http.ResponseWriter, req *http.Request) {
 			return
 		}
 		slog.Error("failed to store uploaded backup", "component", "backup", "error", err)
-		writeJSONError(w, "Couldn't store the uploaded backup: "+err.Error(), http.StatusInternalServerError)
+		writeJSONError(w, plainFailure("Couldn't store the uploaded backup", err), http.StatusInternalServerError)
 		return
 	}
 	out := map[string]interface{}{
@@ -328,7 +331,7 @@ func (r *Router) handleBackupCleanup(w http.ResponseWriter, req *http.Request) {
 	case http.MethodGet:
 		plan, err := r.backupManager.PlanCleanup()
 		if err != nil {
-			writeJSONError(w, "Couldn't work out what to clean up: "+err.Error(), http.StatusInternalServerError)
+			writePlainError(w, http.StatusInternalServerError, "Couldn't work out which old backups can be deleted", err)
 			return
 		}
 		if plan == nil {
@@ -348,7 +351,8 @@ func (r *Router) handleBackupCleanup(w http.ResponseWriter, req *http.Request) {
 			deleted = []string{}
 		}
 		if err != nil {
-			writeJSON(w, map[string]interface{}{"deleted": deleted, "error": "Some backups couldn't be deleted: " + err.Error()})
+			logRaw("backups: some old backups couldn't be deleted", err)
+			writeJSON(w, map[string]interface{}{"deleted": deleted, "error": plainFailure("Some old backups couldn't be deleted", err)})
 			return
 		}
 		writeJSON(w, map[string]interface{}{"deleted": deleted})
@@ -367,7 +371,7 @@ func (r *Router) handleAtticUnknown(w http.ResponseWriter, req *http.Request) {
 	case http.MethodGet:
 		prev, err := r.backupManager.PreviewUnknownCleanup()
 		if err != nil {
-			writeJSONError(w, "Couldn't work out which unknown images can be cleaned up: "+err.Error(), http.StatusInternalServerError)
+			writePlainError(w, http.StatusInternalServerError, "Couldn't work out which leftover pictures can be deleted", err)
 			return
 		}
 		writeJSON(w, prev)
@@ -385,7 +389,7 @@ func (r *Router) handleAtticUnknown(w http.ResponseWriter, req *http.Request) {
 		}
 		if err != nil {
 			slog.Error("clean up unknown images", "component", "backup", "error", err)
-			writeJSON(w, map[string]interface{}{"deleted": deleted, "error": "Some unknown images couldn't be cleaned up: " + err.Error()})
+			writeJSON(w, map[string]interface{}{"deleted": deleted, "error": plainFailure("Some leftover pictures couldn't be deleted", err)})
 			return
 		}
 		slog.Info("cleaned up unknown images", "component", "backup", "deleted", len(deleted))

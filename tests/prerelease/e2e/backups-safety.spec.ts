@@ -125,10 +125,10 @@ c.commit()
 		await toolbar.getByRole('button', { name: /Save/ }).click();
 		const resp = await saved;
 		expect(resp.status(), 'the save is not blocked by the failed backup').toBe(200);
-		expect((await resp.json()).warning).toContain('Pre-update backup failed');
-		const warn = page.locator('.toast.toast-warning', { hasText: 'Pre-update backup failed' });
+		expect((await resp.json()).warning).toContain('Saved, but the backup HOPS takes before each change failed');
+		const warn = page.locator('.toast.toast-warning', { hasText: 'Saved, but the backup HOPS takes before each change failed' });
 		await expect(warn).toBeVisible();
-		await expect(warn).toContainText('Config saved anyway');
+		await expect(warn).toContainText('See Settings › Logs');
 		// Not a 4-second flash: still there well after an ordinary toast would have gone.
 		await page.waitForTimeout(6_000);
 		await expect(warn).toBeVisible();

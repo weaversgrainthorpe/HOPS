@@ -48,16 +48,16 @@ func (r *Router) handlePackagedIcons(w http.ResponseWriter, req *http.Request) {
 	names, err := shippedDashboardIcons()
 	if err != nil {
 		slog.Error("packaged icons: could not read the embedded Dashboard Icons", "component", "icons", "error", err)
-		writeJSONError(w, "Couldn't read the Dashboard Icons shipped with HOPS: "+err.Error(), http.StatusInternalServerError)
+		writeJSONError(w, plainFailure("Couldn't read the Dashboard Icons that come with HOPS", err), http.StatusInternalServerError)
 		return
 	}
 	var presetRows, dashboardRows int
 	if err := r.db.QueryRow(`SELECT COUNT(*) FROM icons WHERE is_preset = 1 AND (image_url IS NULL OR image_url = '')`).Scan(&presetRows); err != nil {
-		writeJSONError(w, "Couldn't count the preset library icons: "+err.Error(), http.StatusInternalServerError)
+		writePlainError(w, http.StatusInternalServerError, "Couldn't count the built-in icons in the library", err)
 		return
 	}
 	if err := r.db.QueryRow(`SELECT COUNT(*) FROM icons WHERE is_preset = 1 AND image_url LIKE '/api/icons/dashboard/%'`).Scan(&dashboardRows); err != nil {
-		writeJSONError(w, "Couldn't count the Dashboard Icons in the library: "+err.Error(), http.StatusInternalServerError)
+		writePlainError(w, http.StatusInternalServerError, "Couldn't count the Dashboard Icons in the library", err)
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")

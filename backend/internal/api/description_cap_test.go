@@ -91,7 +91,7 @@ func TestImport_DescriptionCap(t *testing.T) {
 		}
 		cfg := env["config"].(map[string]any)
 		textNode(configdoc.Obj(cfg), 0, "folder")["description"] = long
-		importRefusedWith(t, c, db, v3ExportOf(t, cfg), "Import refused", fmt.Sprintf("longer than %d characters", maxDescriptionRunes))
+		importRefusedWith(t, c, db, v3ExportOf(t, cfg), "Not imported", fmt.Sprintf("longer than %d characters", maxDescriptionRunes))
 	})
 	t.Run("v2", func(t *testing.T) {
 		router, db := setupTestRouter(t)
@@ -99,7 +99,7 @@ func TestImport_DescriptionCap(t *testing.T) {
 		d := v2Dash("a", "Alpha", "/alpha")
 		g := d["tabs"].([]interface{})[0].(map[string]interface{})["groups"].([]interface{})[0].(map[string]interface{})
 		g["entries"].([]interface{})[0].(map[string]interface{})["description"] = long
-		importRefusedWith(t, c, db, v2File(d), "Import refused", `"Alpha"`, `"Checked"`, fmt.Sprintf("longer than %d characters", maxDescriptionRunes))
+		importRefusedWith(t, c, db, v2File(d), "Not imported", `"Alpha"`, `"Checked"`, fmt.Sprintf("longer than %d characters", maxDescriptionRunes))
 	})
 }
 

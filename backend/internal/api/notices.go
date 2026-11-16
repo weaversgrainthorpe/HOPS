@@ -205,7 +205,7 @@ func (r *Router) armList(s *sizeNoteState) {
 func (r *Router) armedNotices() []notice {
 	unreadable := func(err error) notice {
 		slog.Error("notices: cannot read saved notices", "component", "api", "error", err)
-		return notice{ID: "armed-notices-unreadable", Level: "warning", Sticky: true, Text: "HOPS could not read its saved notices: " + err.Error()}
+		return notice{ID: "armed-notices-unreadable", Level: "warning", Sticky: true, Text: plainFailure("HOPS couldn't read its saved notices, so some may be missing", err)}
 	}
 	rows, err := r.db.Query(`SELECT id, text FROM armed_notices ORDER BY created_at, id`)
 	if err != nil {

@@ -169,7 +169,7 @@ func TestArmedNoticesScanErrorSaid(t *testing.T) {
 	}
 	ns := noticesOf(t, getView(t, newClient(t, restartRouter(t, db))))
 	for _, n := range ns {
-		if n["id"] == "armed-notices-unreadable" && strings.Contains(n["text"].(string), "could not read its saved notices") {
+		if n["id"] == "armed-notices-unreadable" && strings.Contains(n["text"].(string), "couldn't read its saved notices") {
 			return
 		}
 	}
