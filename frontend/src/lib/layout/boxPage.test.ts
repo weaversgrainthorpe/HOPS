@@ -14,7 +14,7 @@ const box = (n: number, placement = { x: 0, y: 0, w: 8, h: 6 }) => ({
 const none = () => null;
 function ids(f: FolderNode, page: number, editing: boolean, width = 0, height = 0, belowMin: { w: number; h: number } | null = null, cell = 20) {
   const m = boxPage({ folder: f, content: { widthPx: width, heightPx: height }, cellPx: cell, openOf: none, page, storedBelowMin: !!belowMin, belowMin, editing, phone: false });
-  return { pages: m.fp.pages, start: m.fp.start, end: m.fp.end, pageBar: m.fp.pageBar, slots: m.fp.slots.map((s) => `${s.node.id}@${s.x},${s.y},${s.w}x${s.h}`), reserve: m.reserve, inBar: m.barNotes.length > 0, notes: m.notes.length, any: m.notes.length + m.barNotes.length };
+  return { pages: m.fp.pages, start: m.fp.start, end: m.fp.end, pageBar: m.fp.pageBar, slots: m.fp.slots.map((s) => `${s.node.id}@${s.x},${s.y},${s.w}x${s.h}`), reserve: m.reserve, inBar: m.barNotes.length > 0, barWarn: m.barWarn, notes: m.notes.length, any: m.notes.length + m.barNotes.length };
 }
 
 describe('boxPage: the same pages and items in view and edit mode (Task 38 review 2, I2)', () => {
@@ -28,6 +28,10 @@ describe('boxPage: the same pages and items in view and edit mode (Task 38 revie
         expect({ ...e, notes: 0, inBar: false, any: 0 }, `page ${p}`).toEqual({ ...v, notes: 0, inBar: false, any: 0 });
         // Where both have notes, both draw them in the strip, or both in the title bar.
         if (v.any > 0 && e.any > 0) expect(e.inBar, `page ${p}: strip or title bar alike`).toBe(v.inBar);
+        // The bar is laid out for a warning in both modes or in neither (Task 40 fix round 1, I1), and it has one
+        // whenever either mode draws the notes in the bar.
+        expect(e.barWarn, `page ${p}: the bar's warning is counted alike`).toBe(v.barWarn);
+        if ((v.inBar && v.any > 0) || (e.inBar && e.any > 0)) expect(v.barWarn, `page ${p}: counted`).toBe(true);
       }
     });
   }

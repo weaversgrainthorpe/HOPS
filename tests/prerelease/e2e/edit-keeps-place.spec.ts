@@ -618,8 +618,12 @@ async function insidePlaces(page: Page): Promise<Places> {
     each('[data-folder-bar] .folder-controls button', 'folder button', false);
     each('[data-folder-bar] nav button, [data-page-bar]', 'page arrow', false);
     each('.tc-name', 'tile name', true);
-    each('.tab-canvas [data-node-id]', 'item', false);
-    each('.folder-collapsed-tile', 'closed folder', false);
+    // A note tile with no icon draws its text as its title and body (Entry.svelte), not as a tile name.
+    each('.tab-canvas .note-title', 'note tile title', true);
+    each('.tab-canvas .note-body', 'note tile text', true);
+    each('.tab-canvas [data-node-id]', 'tile or folder', false);
+    each('.folder-collapsed-tile', 'minimised folder', false);
+    each('.folder-collapsed-tile .collapsed-name', 'minimised folder name', true);
     each('[data-folder-notes-in-bar], .note-icon, .look-note, .bar-note', 'note', false);
     document.querySelectorAll('[data-recent-row] .recent-title, [data-recent-row] li, [data-recent-row] .recent-menu-btn').forEach((el) => add('recently used', el, false));
     return out;
@@ -719,6 +723,28 @@ function showcaseGrid(tabbed: boolean): DashDoc {
   return dash;
 }
 
+/**
+ * Two note tiles with no icon (drawn as a title and body text, not as a tile name), so their text is measured
+ * too: one on every tab, below everything on it, and one in the tab's first folder.
+ */
+function withNoteTiles(dash: DashDoc, layoutVersion: number): DashDoc {
+  // A Medium tile is 4 x 4 cells of the 48-column grid: 2 x 2 in a 24-column (layout version 2) export.
+  const span = layoutVersion >= 3 ? 4 : 2;
+  let n = 0;
+  const note = (order: number) => ({
+    id: `note-${n++}`, kind: 'tile', type: 'note', name: 'A note', description: 'Text a note tile shows, measured in both modes.',
+    size: 'medium', order
+  });
+  for (const t of dash.tabs) {
+    const kids = t.root.children as (NodeDoc & { placement?: { y: number; h: number } })[];
+    const bottom = Math.max(0, ...kids.map((k) => (k.placement ? k.placement.y + k.placement.h : 0)));
+    kids.push({ ...note(kids.length), placement: { x: 0, y: bottom, w: span, h: span } } as never);
+    const folder = kids.find((k) => k.kind === 'folder' && k.content);
+    if (folder) folder.content!.children.push(note(folder.content!.children.length) as never);
+  }
+  return dash;
+}
+
 /** The first `n` link tiles of a dashboard document, in order (any tab, any folder depth). */
 function linkTiles(dash: DashDoc, n: number): string[] {
   const out: string[] = [];
@@ -752,7 +778,7 @@ test.describe('edit mode on or off moves nothing inside folders', () => {
         await page.setViewportSize({ width, height: 1080 });
         await page.goto('/');
         const { dash, layoutVersion } = await fx.doc(page);
-        const copy = structuredClone(dash);
+        const copy = withNoteTiles(structuredClone(dash), layoutVersion);
         const f = await importCopy(page, context, copy, fx.label, layoutVersion);
         // This browser's "Recently used" row, on, with three of its tiles (it must not move either).
         const recent = { v: 1, d: { [copy.id]: linkTiles(copy, 3).map((id, i) => ({ id, count: 3 - i, last: Date.now() })) } };
@@ -776,4 +802,76 @@ test.describe('edit mode on or off moves nothing inside folders', () => {
       });
     }
   }
+});
+
+// Task 40 fix round 1 (I1, M6): a small folder whose bar holds a warning. The bar gives up its icon, then its
+// minimise control, for its warnings when it is narrow; most warnings are drawn in edit mode only, so they are
+// counted from the folder in both modes, and the name, icon and "−" stay put. At 1920 px a 4-cell folder's bar
+// is in that range (a content box of about 119 px).
+async function importSmall(page: Page, context: BrowserContext): Promise<Fixture> {
+  const p = `eks${Date.now().toString(36)}${(seq++).toString(36)}`;
+  const id = (s: string) => `${p}-${s}`;
+  const failing = { type: 'image', value: '/presets/no-such-picture.jpg', images: [], interval: 0, fit: 'cover', transition: 'fade', transitionDuration: 0, opacity: 1 };
+  const folder = (fid: string, name: string, placement: { x: number; y: number; w: number; h: number }, n: number, extra: Record<string, unknown> = {}) => ({
+    id: id(fid), kind: 'folder', name, icon: 'mdi:server', display: 'expanded', shape: 'rounded', size: 'medium', contentSize: 'medium',
+    showTitle: true, placement, content: { children: Array.from({ length: n }, (_, i) => kid(id(`${fid}-k${i}`), `${name} ${i}`, i)) }, ...extra
+  });
+  const children = [
+    folder('warn', 'Warning folder', { x: 0, y: 0, w: 2, h: 4 }, 3, { background: failing }),
+    folder('tiny', 'Tiny folder', { x: 4, y: 0, w: 2, h: 2 }, 8),
+    folder('plain', 'Plain folder', { x: 8, y: 0, w: 2, h: 4 }, 3)
+  ];
+  const dash = {
+    id: id('dash'), name: `small ${p}`, order: 0, path: `/${p}`, revision: 1,
+    settings: { statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null, editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null },
+    tabs: [{ id: id('tab'), name: 'Main', order: 0, root: { columns: 24, children } }]
+  };
+  const doc = { format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard', config: { layoutVersion: 2, dashboards: [dash] } };
+  const r = await page.request.post('/api/config/import', {
+    headers: { 'X-CSRF-Token': await getCsrfToken(context) },
+    multipart: { file: { name: 'small.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } }
+  });
+  expect(r.status(), await r.text()).toBe(200);
+  made = { id: id('dash') };
+  return { path: `/${p}`, id };
+}
+
+test.describe('a small folder with a warning in its bar moves nothing either', () => {
+  for (const width of [1920, 1280]) {
+    test(`${width} px: a failed background and a folder stored small keep their name, icon and "−" in place`, async ({ page, context }) => {
+      await page.setViewportSize({ width, height: 1000 });
+      const f = await importSmall(page, context);
+      await page.goto(f.path);
+      const warnBar = node(page, f.id('warn')).locator(':scope > .folder-header');
+      await expect(warnBar).toBeVisible();
+      // The background fails to load: the bar counts that warning in view mode too.
+      await expect(warnBar).toHaveClass(/\bw1\b/);
+      const view = await insidePlaces(page);
+      expect(Object.keys(view).some((k) => k.startsWith(`${f.id('warn')} folder title`)), 'the warning folder\'s name is measured').toBe(true);
+      await enterEdit(page);
+      // Edit mode draws the warning in the bar: the case is really exercised.
+      await expect(warnBar.locator('.bg-failed-badge')).toBeVisible();
+      expectSamePlaces(view, await insidePlaces(page), 'entering edit mode');
+      await pencilOff(page).click();
+      await expect(pencilOn(page)).toBeVisible();
+      expectSamePlaces(view, await insidePlaces(page), 'leaving edit mode');
+    });
+  }
+
+  // M6: a bar too narrow for its "−" (the narrowest grid's smallest folder) hides it in view mode too; the
+  // folder is still minimised by its name, whose target stays at least 24 px wide.
+  test('a bar too narrow for its "−" still has a name to click, at least 24 px wide, in view mode', async ({ page, context }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    const f = await importSmall(page, context);
+    await page.goto(f.path);
+    const bar = node(page, f.id('plain')).locator(':scope > .folder-header');
+    await expect(bar).toBeVisible();
+    await bar.evaluate((el) => { (el as HTMLElement).style.width = '90px'; });
+    await expect(bar.locator('.folder-controls')).toBeHidden();
+    const close = bar.locator('.title-close');
+    await expect(close).toBeVisible();
+    expect((await close.boundingBox())!.width, 'the name\'s target').toBeGreaterThanOrEqual(24);
+    await close.click();
+    await expect(node(page, f.id('plain')).locator('.folder-collapsed-tile')).toBeVisible();
+  });
 });
