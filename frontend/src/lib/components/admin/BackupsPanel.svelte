@@ -195,7 +195,7 @@
       await new Promise((r) => setTimeout(r, 1500));
       await check();
     } catch (err) {
-      actionWarning = `Couldn't check which images ${archive} includes: ${why(err, 'the request failed')}`;
+      actionWarning = led(`Couldn't check which pictures ${archive} includes`, err);
     }
   }
 
@@ -288,8 +288,8 @@
     if (p.kind === 'ceiling-deleted') return `${p.reason} (${when}).`;
     if (p.kind === 'restore-failed') return `A restore couldn't be applied when HOPS restarted (${when}): ${p.reason}`;
     if (p.kind === 'restore-images') return `${p.reason} (${when}).`;
-    if (p.kind === 'attic-blocked') return `Deleted images couldn't be cleaned up, so none were deleted (${when}): ${p.reason}`;
-    if (p.kind === 'attic-delete-failed') return `Deleted images couldn't be cleaned up (${when}): ${p.reason}`;
+    if (p.kind === 'attic-blocked') return `Deleted pictures couldn't be cleaned up, so none were deleted (${when}): ${p.reason}. HOPS tries again after the next backup and once a day; delete or replace the unreadable backup below.`;
+    if (p.kind === 'attic-delete-failed') return `Deleted pictures couldn't be cleaned up (${when}): ${p.reason}. HOPS tries again after the next backup and once a day; if this stays, check that HOPS can use its data folder (About HOPS, the i in the top bar, shows where it is).`;
     if (p.kind === 'attic-large' || p.kind === 'attic-index-rebuilt') return `${p.reason} (${when}).`;
     if (p.kind === 'restore-recovered' || p.kind === 'notices-unreadable' || p.kind === 'notices-unsaved' || p.kind === 'restore-journal-left') return `${p.reason} (${when}).`;
     const what =

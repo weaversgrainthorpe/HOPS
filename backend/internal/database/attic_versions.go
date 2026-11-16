@@ -860,9 +860,22 @@ func (bm *BackupManager) failedProblem(failed []string) *BackupProblem {
 	if len(failed) == 0 {
 		return nil
 	}
-	slog.Error("leftover files could not be removed", "component", "backup", "attic", bm.AtticDir(), "backups", bm.backupDir, "files", strings.Join(failed, "; "))
-	return &BackupProblem{Kind: ProblemAtticDeleteFailed, At: time.Now(),
-		Reason: fmt.Sprintf("couldn't remove %d leftover %s (the list is in Settings › Logs)", len(failed), map[bool]string{true: "file", false: "files"}[len(failed) == 1])}
+	list := strings.Join(failed, "; ")
+	// Logged once per change of the list (the sweep runs after every backup and daily).
+	if list != bm.failedLogged {
+		bm.failedLogged = list
+		slog.Error("leftover files could not be removed", "component", "backup", "attic", bm.AtticDir(), "backups", bm.backupDir, "files", list)
+	}
+	what := "file"
+	if len(failed) != 1 {
+		what = "files"
+	}
+	reason := fmt.Sprintf("couldn't remove %d leftover %s", len(failed), what)
+	// The entries carry their errors as text: the plain cause, when one is known, is said.
+	if c := plainerr.Cause(errors.New(list)); c != "" {
+		reason += ": " + c
+	}
+	return &BackupProblem{Kind: ProblemAtticDeleteFailed, At: time.Now(), Reason: reason + " (the list is in Settings › Logs)"}
 }
 
 func pluralThings(n int) string {

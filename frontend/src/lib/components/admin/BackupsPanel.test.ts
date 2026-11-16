@@ -81,7 +81,7 @@ describe('BackupsPanel', () => {
     });
     render(BackupsPanel);
     const line = await screen.findByTestId('backup-retention');
-    // The one retention sentence the report pages use too (backupRetention.ts).
+    // The one retention sentence (backupRetention.ts); the report pages link here instead.
     expect(line).toHaveTextContent('HOPS keeps the newest 7 automatic backups, plus every one newer than 30 days, but never more than 50 in all');
     expect(screen.getByRole('link', { name: 'Change in Settings › Global settings › Backups' })).toHaveAttribute('href', '/settings/global#backups');
     expect(screen.getAllByText('kept until you delete it')).toHaveLength(1);
@@ -159,7 +159,7 @@ describe('BackupsPanel', () => {
     });
     const { unmount } = render(BackupsPanel);
     expect((await screen.findByTestId('backup-attic')).textContent).toMatch(/2 files, 3\.0 MB/);
-    expect(await screen.findByText(/Deleted images couldn't be cleaned up, so none were deleted/)).toBeTruthy();
+    expect(await screen.findByText(/Deleted pictures couldn't be cleaned up, so none were deleted/)).toBeTruthy();
     unmount();
     vi.mocked(listBackups).mockResolvedValue({ backups: [backup], problems: [], atticError: "Couldn't read the attic (/data/attic): permission denied" });
     render(BackupsPanel);

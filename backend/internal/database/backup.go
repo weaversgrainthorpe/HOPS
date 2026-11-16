@@ -156,8 +156,10 @@ type FailureHooks struct {
 
 // BackupManager handles database backup operations
 type BackupManager struct {
-	dbPath    string
-	backupDir string
+	// failedLogged is the leftover-files list last logged (failedProblem logs once per change).
+	failedLogged string
+	dbPath       string
+	backupDir    string
 
 	mu        sync.Mutex
 	retention func() RetentionPolicy

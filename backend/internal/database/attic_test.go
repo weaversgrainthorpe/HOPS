@@ -539,13 +539,18 @@ func TestDeleteRemovesTheBackupFirstAndTheSweepCleansLeftovers(t *testing.T) {
 	staged := filepath.Join(bm.stagedImagesPath(res.Name), "icons")
 	os.Chmod(staged, 0o555)
 	t.Cleanup(func() { os.Chmod(staged, 0o755) })
+	logged := captureDBLog(t)
 	if err := bm.DeleteBackup(res.Name); err != nil {
 		t.Fatal(err)
+	}
+	// The leftover's name and its error are in the log line (N9); the notice gives the count.
+	if l := logged.String(); !strings.Contains(l, "leftover files could not be removed") || !strings.Contains(l, "permission denied") {
+		t.Fatalf("the log line lacks the leftover or its error: %s", l)
 	}
 	if exists(filepath.Join(bm.backupDir, res.Name)) {
 		t.Fatal("the backup wasn't deleted")
 	}
-	if !hasProblem(bm, ProblemAtticDeleteFailed, "leftover file") {
+	if !hasProblem(bm, ProblemAtticDeleteFailed, "leftover file: HOPS isn't allowed to use a file in its data folder") {
 		t.Fatalf("leftover not visible: %+v", bm.Problems())
 	}
 	os.Chmod(staged, 0o755)

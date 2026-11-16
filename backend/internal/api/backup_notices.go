@@ -79,10 +79,11 @@ func backupProblemNotice(p database.BackupProblem) notice {
 			Level: "warning",
 		}
 	case database.ProblemAtticBlocked:
-		text = fmt.Sprintf("Deleted images kept for older backups couldn't be cleaned up (%s): %s. Nothing was deleted; HOPS tries again after "+
+		text = fmt.Sprintf("Deleted pictures kept for older backups couldn't be cleaned up (%s): %s. Nothing was deleted; HOPS tries again after "+
 			"the next backup and once a day. Delete or replace the unreadable backup in Settings › Backups.", at, p.Reason)
 	case database.ProblemAtticDeleteFailed:
-		text = fmt.Sprintf("HOPS couldn't clean up deleted images (%s): %s. Check that HOPS can write to its data folder; it tries again after the next backup and once a day.", at, p.Reason)
+		text = fmt.Sprintf("HOPS couldn't clean up deleted pictures (%s): %s. It tries again after the next backup and once a day; if this stays, "+
+			"check that HOPS can use its data folder (About HOPS, the i in the top bar, shows where it is).", at, p.Reason)
 	case database.ProblemAtticLarge:
 		text = fmt.Sprintf("%s (%s).", capitalize(p.Reason), at)
 	case database.ProblemJournalLeft, database.ProblemJournalMode:

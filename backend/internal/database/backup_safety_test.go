@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"database/sql"
 	"errors"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -231,8 +232,13 @@ func TestRotationFailureRecorded(t *testing.T) {
 		os.Chtimes(name, mt, mt)
 	}
 	bm.SetFailureHooks(FailureHooks{Remove: func(path string) error { return errors.New("read-only file system") }})
+	logged := captureDBLog(t)
 	if err := bm.CleanupOldBackups(); err == nil {
 		t.Fatal("a rotation that deleted nothing reported success")
+	}
+	// The names and the raw error moved to the log (N9): asserted there.
+	if l := logged.String(); !strings.Contains(l, "_startup.db") || !strings.Contains(l, "read-only file system") || !strings.Contains(l, "level=ERROR") {
+		t.Fatalf("the log line lacks the backups or the raw error: %s", l)
 	}
 	probs := bm.Problems()
 	// Task 30: plain words for the user; the backups' names and the raw error go to the log.
@@ -489,4 +495,14 @@ func TestStagedPartialDashboardIsSetAside(t *testing.T) {
 	if _, err := os.Stat(dbPath + FailedRestoreSuffix); err != nil {
 		t.Fatalf("not set aside: %v", err)
 	}
+}
+
+// captureDBLog swaps the default logger for a buffer for the test's length.
+func captureDBLog(t *testing.T) *bytes.Buffer {
+	t.Helper()
+	var buf bytes.Buffer
+	old := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
+	t.Cleanup(func() { slog.SetDefault(old) })
+	return &buf
 }
