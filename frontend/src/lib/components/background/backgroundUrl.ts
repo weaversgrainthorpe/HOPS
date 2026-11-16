@@ -1,5 +1,6 @@
 // Which strings may become a CSS background `url()`, and how to quote them.
 import { isValidUrl } from '$lib/utils/url';
+import { presetUrl } from '$lib/utils/presetUrl';
 
 /** Same-origin folders background images are served from (uploads, presets). */
 const ASSET_PREFIXES = ['/backgrounds/', '/presets/'];
@@ -42,10 +43,11 @@ export function isSafeBackgroundUrl(url: unknown): url is string {
 /**
  * A CSS `url("…")` for any string: `\` and `"` are backslash-escaped and
  * control characters (incl. newlines) are percent-encoded, so the value can
- * never end the string or the declaration.
+ * never end the string or the declaration. A preset gets this build's version
+ * (presetUrl), so a changed preset picture is never taken from an old cache.
  */
 export function cssUrl(url: string): string {
-  const escaped = url
+  const escaped = presetUrl(url)
     .replace(/\\/g, '\\\\')
     .replace(/"/g, '\\"')
     // eslint-disable-next-line no-control-regex

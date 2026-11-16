@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render } from '@testing-library/svelte';
 import { tick } from 'svelte';
+import { presetUrl } from '$lib/utils/presetUrl';
 import BackgroundLayer from './BackgroundLayer.svelte';
 import type { Background } from '$lib/types';
 
@@ -390,7 +391,7 @@ describe('BackgroundLayer', () => {
     ['/backgrounds/photo (1).jpg', 'url("/backgrounds/photo (1).jpg")'],
     ["https://cdn.example/it's.jpg", 'url("https://cdn.example/it\'s.jpg")'],
     ['https://x.example/img(2).jpg', 'url("https://x.example/img(2).jpg")'],
-    ['/presets/a\\b.jpg', 'url("/presets/a\\\\b.jpg")']
+    ['/presets/a\\b.jpg', 'url("/presets/a\\\\b.jpg?v=testpresets")']
   ])('accepts %j and renders it escaped', async (good, css) => {
     const onError = vi.fn();
     const { container } = render(BackgroundLayer, {
@@ -399,7 +400,7 @@ describe('BackgroundLayer', () => {
       onError
     });
     await settle();
-    img(good).load();
+    img(presetUrl(good)).load();
     await settle();
     expect(onError).not.toHaveBeenCalled();
     expect(visibleImage(container)).toBe(css);
@@ -434,9 +435,10 @@ describe('BackgroundLayer', () => {
     expect(visibleImage(container)).toBe('url("https://example.com/x y.jpg")');
     vi.advanceTimersByTime(5_000);
     await settle();
-    img('/presets/data-center.jpg').load();
+    // A preset is drawn (and preloaded) with this build's version, so a changed picture is never stale.
+    img('/presets/data-center.jpg?v=testpresets').load();
     await settle();
-    expect(visibleImage(container)).toBe('url("/presets/data-center.jpg")');
+    expect(visibleImage(container)).toBe('url("/presets/data-center.jpg?v=testpresets")');
     expect(onError).not.toHaveBeenCalled();
   });
 

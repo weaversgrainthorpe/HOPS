@@ -2,6 +2,7 @@ package api
 
 import (
 	"crypto/rand"
+	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
 	"fmt"
@@ -694,11 +695,40 @@ func (r *Router) servePresets(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 
-	// Set cache headers - presets are static
-	w.Header().Set("Cache-Control", "public, max-age=31536000")
+	// A release can change a preset's picture (3.2: Orange glow, Raspberry Pi)
+	// while its stored URL stays the same. The UI draws it with ?v=<hash of
+	// the presets> (frontend: utils/presetUrl.ts), safe to cache for a year.
+	// Without a version it must revalidate (ETag of its bytes, 304 when
+	// unchanged), so no browser keeps an old picture.
+	if req.URL.Query().Get("v") != "" {
+		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+	} else {
+		w.Header().Set("Cache-Control", "no-cache")
+		if tag, ok := presetETag(stored); ok {
+			w.Header().Set("ETag", tag)
+		}
+	}
 	w.Header().Set("Content-Type", "image/webp")
 
 	http.ServeFileFS(w, req, assets.Presets, stored)
+}
+
+// presetETags caches each stored preset's ETag (a hash of its bytes; they
+// are embedded, so they never change while HOPS runs).
+var presetETags sync.Map
+
+func presetETag(stored string) (string, bool) {
+	if v, ok := presetETags.Load(stored); ok {
+		return v.(string), true
+	}
+	b, err := fs.ReadFile(assets.Presets, stored)
+	if err != nil {
+		return "", false
+	}
+	sum := sha256.Sum256(b)
+	tag := `"` + hex.EncodeToString(sum[:12]) + `"`
+	presetETags.Store(stored, tag)
+	return tag, true
 }
 
 // serveIcons serves uploaded icon images from the data/icons directory

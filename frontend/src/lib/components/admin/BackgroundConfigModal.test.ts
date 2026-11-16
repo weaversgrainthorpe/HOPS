@@ -92,7 +92,8 @@ describe('BackgroundConfigModal at every level', () => {
     const card = await screen.findByTitle('Network grid');
     await fireEvent.click(card);
     expect(document.querySelectorAll('.image-card.selected')).toHaveLength(1);
-    expect(document.querySelectorAll('.image-card img[src="/presets/network-grid.jpg"]')).toHaveLength(1);
+    // The card draws the preset with this build's version (presetUrl); the stored value stays plain.
+    expect(document.querySelectorAll('.image-card img[src="/presets/network-grid.jpg?v=testpresets"]')).toHaveLength(1);
   });
 
   describe('plain on/off wording per level', () => {

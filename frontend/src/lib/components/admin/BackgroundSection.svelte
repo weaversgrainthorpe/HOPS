@@ -14,6 +14,7 @@
    * dialog's Background section; the host reads the result with `build()`.
    */
   import type { Background } from '$lib/types';
+  import { presetUrl } from '$lib/utils/presetUrl';
   import Icon from '@iconify/svelte';
   import { ACTIONS } from '../shared/actions';
   import { BACKGROUND_PRESETS, BACKGROUND_CATEGORIES, type BackgroundImage, type BackgroundCategory } from '$lib/constants/backgrounds';
@@ -782,7 +783,7 @@
 
   {#if singleImageUrl && !singleUrlBad}
     <div class="preview">
-      <img src={singleImageUrl} alt="Preview" />
+      <img src={presetUrl(singleImageUrl)} alt="Preview" />
     </div>
   {/if}
 {/if}
@@ -997,7 +998,7 @@
         {#each slideshowImages as imageUrl, index}
           <div class="selected-image" class:unsafe={!isSafeBackgroundUrl(imageUrl)}>
             {#if isSafeBackgroundUrl(imageUrl)}
-              <img src={imageUrl} alt="Slide {index + 1}" />
+              <img src={presetUrl(imageUrl)} alt="Slide {index + 1}" />
             {:else}
               <span class="unsafe-note" title={imageUrl}>Can't be used</span>
             {/if}
@@ -1151,7 +1152,7 @@
             onmouseleave={handleImageHoverEnd}
             title={image.name}
           >
-            <img src={image.url} alt={image.name} loading="lazy" />
+            <img src={presetUrl(image.url)} alt={image.name} loading="lazy" />
             <div class="image-overlay">
               {#if backgroundType === 'slideshow' && slideshowImages.includes(image.url)}
                 <Icon icon="mdi:minus-circle" width="32" />
@@ -1198,7 +1199,7 @@
     style:left="{hoverPreviewPosition.x}px"
     style:top="{hoverPreviewPosition.y}px"
   >
-    <img src={hoverPreviewUrl} alt="Preview" />
+    <img src={presetUrl(hoverPreviewUrl)} alt="Preview" />
   </div>
 {/if}
 <style>

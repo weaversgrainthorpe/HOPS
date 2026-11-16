@@ -174,11 +174,11 @@ test.describe('editing changes in a real browser', () => {
     await picker.getByRole('button', { name: /^Image$/ }).click();
 
     // /presets/network-grid.jpg is in the catalogue three times (Network grid, Server room, ...).
-    const cards = picker.locator('.image-card:has(img[src="/presets/network-grid.jpg"])');
+    const cards = picker.locator('.image-card:has(img[src^="/presets/network-grid.jpg?v="])');
     await expect(cards).toHaveCount(1);
     await cards.click();
     await expect(picker.locator('.image-card.selected')).toHaveCount(1);
-    await expect(picker.locator('.image-card.selected img')).toHaveAttribute('src', '/presets/network-grid.jpg');
+    await expect(picker.locator('.image-card.selected img')).toHaveAttribute('src', /^\/presets\/network-grid\.jpg\?v=/); // drawn with the build's version
     // Every card in the "All" view is a different picture.
     const srcs = await picker.locator('.image-card img').evaluateAll((els) => els.map((e) => e.getAttribute('src')));
     expect(srcs.length).toBeGreaterThan(0);
@@ -779,9 +779,9 @@ test.describe('one dashboard dialog', () => {
     await dlg.getByLabel(/Custom title/).fill('Walkthrough Title');
     await dlg.getByRole('tab', { name: 'Background' }).click();
     await dlg.getByRole('button', { name: /^Image$/ }).click();
-    const card = dlg.locator('.image-card:has(img[src="/presets/network-grid.jpg"])');
+    const card = dlg.locator('.image-card:has(img[src^="/presets/network-grid.jpg?v="])');
     await card.click();
-    await expect(dlg.locator('.image-card.selected img')).toHaveAttribute('src', '/presets/network-grid.jpg');
+    await expect(dlg.locator('.image-card.selected img')).toHaveAttribute('src', /^\/presets\/network-grid\.jpg\?v=/); // drawn with the build's version
     await dlg.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(dlg).toHaveCount(0);
     await expect(page.locator('nav').getByText('Walkthrough Title')).toBeVisible();

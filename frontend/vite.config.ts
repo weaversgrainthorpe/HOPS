@@ -25,11 +25,33 @@ function packagedIconsVersion(): string {
 	return h.digest('hex').slice(0, 10);
 }
 
+// A hash of the background presets the backend embeds (names and bytes, and the name map that sends
+// a duplicate to its picture). The UI adds it to every /presets/ address it draws
+// (src/lib/utils/presetUrl.ts): a release that changes a preset's picture (3.2 gives Orange glow and
+// Raspberry Pi their own) changes its URL, so no browser keeps the old one from its one-year cache.
+// Saved layouts keep their plain /presets/<name>.jpg. No presets, no build: never a silent fallback.
+function presetsVersion(): string {
+	const dir = '../backend/internal/assets/presets';
+	const map = '../backend/internal/assets/preset_names_gen.go';
+	let names: string[];
+	try {
+		names = readdirSync(dir).sort();
+	} catch (e) {
+		throw new Error(`The presets (${dir}) can't be read to version their URLs: ${e}`);
+	}
+	if (names.length === 0) throw new Error(`No presets in ${dir}`);
+	const h = createHash('sha256');
+	for (const n of names) h.update(n + '\0').update(readFileSync(`${dir}/${n}`)).update('\0');
+	h.update(readFileSync(map));
+	return h.digest('hex').slice(0, 10);
+}
+
 export default defineConfig({
 	plugins: [sveltekit()],
 	define: {
 		__APP_VERSION__: JSON.stringify(pkg.version),
-		__PACKAGED_ICONS_VERSION__: JSON.stringify(packagedIconsVersion())
+		__PACKAGED_ICONS_VERSION__: JSON.stringify(packagedIconsVersion()),
+		__PRESETS_VERSION__: JSON.stringify(presetsVersion())
 	},
 	server: {
 		host: true,

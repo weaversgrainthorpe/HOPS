@@ -11,6 +11,7 @@
   // load (preload error) is passed to onError, and when nothing can be shown
   // the fallback colour is drawn instead of a blank.
   import type { Background } from '$lib/types';
+  import { presetUrl } from '$lib/utils/presetUrl';
   import { slideshowInterval, slideshowTransitionDuration } from './backgroundTiming';
   import { slideshowTransition, randomTransition } from './backgroundTransitions';
   import { untrack } from 'svelte';
@@ -143,7 +144,7 @@
       pending = undefined;
       fail();
     };
-    img.src = url;
+    img.src = presetUrl(url); // the same URL cssUrl draws, so it is fetched once
   }
 
   // (Re)start only when what is shown or its timing actually changes — a new

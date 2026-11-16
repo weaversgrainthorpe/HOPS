@@ -12,6 +12,7 @@ declare global {
 	// Vite injected constants
 	const __APP_VERSION__: string;
 	const __PACKAGED_ICONS_VERSION__: string;
+	const __PRESETS_VERSION__: string;
 }
 
 export {};

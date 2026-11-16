@@ -200,7 +200,7 @@ test.describe('backgrounds in a real browser', () => {
     {
       const { dlg, picker } = await openFolderPicker(page, sel);
       await picker.getByRole('radio', { name: 'Its own picture' }).check();
-      await picker.locator(`.image-card img[src="${PRESET}"]`).first().click();
+      await picker.locator(`.image-card img[src^="${PRESET}?v="]`).first().click();
       await picker.getByRole('button', { name: 'Save', exact: true }).click();
       await expect(picker).toBeHidden();
       await expect(dlg.locator('.background-status')).toContainText(/applies when you save/);
@@ -216,7 +216,7 @@ test.describe('backgrounds in a real browser', () => {
     await picker.getByRole('button', { name: /^Image$/ }).click();
     await expect(picker.getByText(/Overlay darkness/i)).toHaveCount(0);
     await expect(picker.getByText(/Overlay blur/i)).toHaveCount(0);
-    await picker.locator(`.image-card img[src="${PRESET}"]`).first().click();
+    await picker.locator(`.image-card img[src^="${PRESET}?v="]`).first().click();
     await picker.getByLabel(/^Picture opacity/).fill('0.5');
     await picker.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(picker).toBeHidden();
