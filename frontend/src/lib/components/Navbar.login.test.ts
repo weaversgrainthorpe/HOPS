@@ -46,6 +46,7 @@ import { page } from '$app/stores';
 import type { Writable } from 'svelte/store';
 import { editMode, editEntry } from '$lib/stores/editMode';
 import { session, resetEditSessionForTests } from '$lib/stores/editSession';
+import { textSize } from '$lib/stores/textSize';
 import Navbar from './Navbar.svelte';
 import type { Config } from '$lib/types';
 
@@ -363,5 +364,45 @@ describe('Navbar with the signed-out buttons off', () => {
 		editMode.set(true);
 		render(Navbar, {});
 		expect(screen.getByRole('button', { name: 'Exit edit mode' })).toBeTruthy();
+	});
+});
+
+// Task 40: the text size and theme buttons are on every page the bar is on, Settings included, and they
+// change the same choice (this browser's) that dashboards use.
+describe('Navbar text size and theme on Settings', () => {
+	beforeEach(() => {
+		resetEditSessionForTests();
+		authUnknown.set(false);
+		isAuthenticated.set(true);
+		mustChangePassword.set(false);
+		editMode.set(false);
+		configError.set(null);
+		showingKept.set(false);
+		config.set(doc());
+	});
+	afterEach(() => {
+		navigateTo('/d');
+		textSize.set('medium');
+	});
+
+	for (const path of ['/settings', '/settings/global', '/admin/discovery', '/d']) {
+		it(`${path}: both text-size buttons and the theme button show`, () => {
+			navigateTo(path);
+			render(Navbar, {});
+			expect(screen.getByRole('button', { name: 'Decrease text size' })).toBeTruthy();
+			expect(screen.getByRole('button', { name: 'Increase text size' })).toBeTruthy();
+			expect(screen.getByRole('button', { name: 'Theme settings' })).toBeTruthy();
+		});
+	}
+
+	it('on /settings, A↑ raises the one text size (the page\'s root font size) and the theme button opens Theme settings', async () => {
+		navigateTo('/settings');
+		textSize.set('medium');
+		render(Navbar, {});
+		await fireEvent.click(screen.getByRole('button', { name: 'Increase text size' }));
+		expect(get(textSize)).toBe('large');
+		expect(document.documentElement.style.fontSize).toBe('18px');
+		await fireEvent.click(screen.getByRole('button', { name: 'Theme settings' }));
+		expect(await screen.findByRole('dialog', { name: 'Theme settings' })).toBeTruthy();
 	});
 });

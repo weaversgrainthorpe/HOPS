@@ -539,52 +539,52 @@
         </span>
       </button>
 
-      {#if isDashboardPage}
-        <!-- svelte-ignore a11y_no_static_element_interactions -->
-        <div class="text-size" class:open={textSizeOpen} bind:this={textSizeWrap} onkeydown={onTextSizeKey} onfocusout={onTextSizeFocusOut}>
-          <!-- Folded (a phone under 360 px, .c8): one button that opens the two below it. -->
-          <button
-            type="button"
-            class="text-size-more"
-            bind:this={textSizeMoreBtn}
-            aria-label="Text size"
-            aria-expanded={textSizeOpen}
-            aria-controls={textSizeOpen ? 'nav-text-size' : undefined}
-            title="Text size: {textSizeConfigs[$textSize].label}"
-            onclick={() => void toggleTextSize()}
-          >
-            <Icon icon="mdi:format-size" width="26" height="26" />
-          </button>
-          <div class="text-size-controls" id="nav-text-size" title="Text size: {textSizeConfigs[$textSize].label}">
-            <button
-              onclick={decreaseTextSize}
-              class="text-size-btn"
-              disabled={!canDecrease($textSize)}
-              aria-label="Decrease text size"
-              title="Decrease text size"
-            >
-              <span class="text-size-icon small">A</span>
-              <Icon icon="mdi:arrow-down" width="10" height="10" class="text-size-arrow" />
-            </button>
-            <button
-              onclick={increaseTextSize}
-              class="text-size-btn"
-              disabled={!canIncrease($textSize)}
-              aria-label="Increase text size"
-              title="Increase text size"
-            >
-              <span class="text-size-icon large">A</span>
-              <Icon icon="mdi:arrow-up" width="10" height="10" class="text-size-arrow" />
-            </button>
-          </div>
-        </div>
-
-        <button onclick={() => showThemePicker = true} class="theme-toggle" title="Theme settings" aria-label="Theme settings">
-          <span class="icon-wrapper">
-            <Icon icon={themeIcon} width="32" height="32" />
-          </span>
+      <!-- Text size and theme: on every page the bar is on, Settings included (Task 40) — the same choice
+           (this browser's) everywhere, so Settings follows them too. -->
+      <!-- svelte-ignore a11y_no_static_element_interactions -->
+      <div class="text-size" class:open={textSizeOpen} bind:this={textSizeWrap} onkeydown={onTextSizeKey} onfocusout={onTextSizeFocusOut}>
+        <!-- Folded (a phone under 360 px, .c8): one button that opens the two below it. -->
+        <button
+          type="button"
+          class="text-size-more"
+          bind:this={textSizeMoreBtn}
+          aria-label="Text size"
+          aria-expanded={textSizeOpen}
+          aria-controls={textSizeOpen ? 'nav-text-size' : undefined}
+          title="Text size: {textSizeConfigs[$textSize].label}"
+          onclick={() => void toggleTextSize()}
+        >
+          <Icon icon="mdi:format-size" width="26" height="26" />
         </button>
-      {/if}
+        <div class="text-size-controls" id="nav-text-size" title="Text size: {textSizeConfigs[$textSize].label}">
+          <button
+            onclick={decreaseTextSize}
+            class="text-size-btn"
+            disabled={!canDecrease($textSize)}
+            aria-label="Decrease text size"
+            title="Decrease text size"
+          >
+            <span class="text-size-icon small">A</span>
+            <Icon icon="mdi:arrow-down" width="10" height="10" class="text-size-arrow" />
+          </button>
+          <button
+            onclick={increaseTextSize}
+            class="text-size-btn"
+            disabled={!canIncrease($textSize)}
+            aria-label="Increase text size"
+            title="Increase text size"
+          >
+            <span class="text-size-icon large">A</span>
+            <Icon icon="mdi:arrow-up" width="10" height="10" class="text-size-arrow" />
+          </button>
+        </div>
+      </div>
+
+      <button onclick={() => showThemePicker = true} class="theme-toggle" title="Theme settings" aria-label="Theme settings">
+        <span class="icon-wrapper">
+          <Icon icon={themeIcon} width="32" height="32" />
+        </span>
+      </button>
 
       {#if $editMode && isDashboardPage}
         <button onclick={() => showExport = true} class="export-btn" title="Export dashboards (all, or one)" aria-label="Export dashboards">

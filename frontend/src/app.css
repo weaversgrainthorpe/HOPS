@@ -282,8 +282,9 @@ select {
   font-family: inherit;
   /* 16px = iOS will not auto-zoom on focus. Component-level rules may
      override visual sizing via padding, but the font-size has to stay
-     >= 16px for the no-zoom guarantee. */
-  font-size: 16px;
+     >= 16px for the no-zoom guarantee. Larger with the text size (Large,
+     Extra large: the root's 18 / 20px), on Settings as on dashboards. */
+  font-size: max(16px, 1rem);
   background: var(--bg-secondary);
   color: var(--text-primary);
   border: 1px solid var(--border);
