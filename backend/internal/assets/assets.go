@@ -6,6 +6,9 @@ package assets
 
 import (
 	"embed"
+	"io/fs"
+	"path"
+	"strings"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/packedfs"
 )
@@ -25,5 +28,31 @@ var presetsFS embed.FS
 // SVG text), however it is stored; DashboardIcons.Serve sends one over HTTP.
 var DashboardIcons = packedfs.New(dashboardIconsFS)
 
-// Presets is the embedded filesystem rooted at "presets/".
-var Presets = presetsFS
+// Presets holds the background presets as stored: presets/<name>.webp. Find
+// one by the file name in its URL with PresetFile.
+var Presets fs.FS = presetsFS
+
+// PresetFile finds a background preset by the file name in its URL and
+// returns its stored path in Presets. Saved layouts point at
+// /presets/<name>.jpg (the presets were JPEGs up to HOPS 3.1); those names
+// keep working, as do <name>.webp. A preset that was a byte-identical copy of
+// another is stored once (presetAliases, made by
+// scripts/presets/encode-presets.py). ok is false for anything else.
+func PresetFile(filename string) (stored string, ok bool) {
+	ext := path.Ext(filename)
+	if ext != ".jpg" && ext != ".webp" {
+		return "", false
+	}
+	name := strings.TrimSuffix(filename, ext)
+	if k, ok := presetAliases[name]; ok {
+		name = k
+	}
+	stored = "presets/" + name + ".webp"
+	if !fs.ValidPath(stored) || strings.Count(stored, "/") != 1 {
+		return "", false
+	}
+	if fi, err := fs.Stat(presetsFS, stored); err != nil || fi.IsDir() {
+		return "", false
+	}
+	return stored, true
+}

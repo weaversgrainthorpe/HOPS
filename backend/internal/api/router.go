@@ -682,15 +682,23 @@ func (r *Router) serveBackgrounds(w http.ResponseWriter, req *http.Request) {
 	http.ServeFile(w, req, filePath)
 }
 
-// servePresets serves preset background images from the embedded filesystem
+// servePresets serves preset background images from the embedded
+// filesystem. They are stored as WebP; the /presets/<name>.jpg URLs saved
+// layouts hold find their picture by name (assets.PresetFile).
 func (r *Router) servePresets(w http.ResponseWriter, req *http.Request) {
 	filename := filepath.Base(req.URL.Path)
+	setAssetCSP(w)
+	stored, ok := assets.PresetFile(filename)
+	if !ok {
+		http.NotFound(w, req)
+		return
+	}
 
 	// Set cache headers - presets are static
 	w.Header().Set("Cache-Control", "public, max-age=31536000")
-	setAssetCSP(w)
+	w.Header().Set("Content-Type", "image/webp")
 
-	http.ServeFileFS(w, req, assets.Presets, "presets/"+filename)
+	http.ServeFileFS(w, req, assets.Presets, stored)
 }
 
 // serveIcons serves uploaded icon images from the data/icons directory

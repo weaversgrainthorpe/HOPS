@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/assets"
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 	"gopkg.in/yaml.v3"
@@ -822,8 +823,8 @@ func TestImport_V3Showcase(t *testing.T) {
 				t.Errorf("%s: background picture %q is not a bundled preset", id, pic)
 				continue
 			}
-			if _, err := os.Stat("../assets/presets/" + strings.TrimPrefix(pic, "/presets/")); err != nil {
-				t.Errorf("%s: preset %q does not exist: %v", id, pic, err)
+			if _, ok := assets.PresetFile(strings.TrimPrefix(pic, "/presets/")); !ok {
+				t.Errorf("%s: preset %q does not exist", id, pic)
 			}
 		}
 	}

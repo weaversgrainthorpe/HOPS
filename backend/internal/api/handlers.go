@@ -698,8 +698,8 @@ func bundledAsset(urlPath string) (bundled, present bool) {
 		_, err := fs.Stat(assets.DashboardIcons, "dashboard-icons/"+filename)
 		return true, err == nil && "/api/icons/dashboard/"+filename == urlPath
 	case strings.HasPrefix(urlPath, "/presets/"):
-		_, err := fs.Stat(assets.Presets, "presets/"+filename)
-		return true, err == nil && "/presets/"+filename == urlPath
+		_, ok := assets.PresetFile(filename)
+		return true, ok && "/presets/"+filename == urlPath
 	}
 	return false, false
 }

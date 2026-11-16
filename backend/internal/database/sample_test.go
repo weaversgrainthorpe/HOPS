@@ -224,8 +224,8 @@ func TestSample_IconsAndPicturesArePackaged(t *testing.T) {
 			t.Errorf("picture %q is not a packaged preset", p)
 			continue
 		}
-		if _, err := assets.Presets.ReadFile(strings.TrimPrefix(p, "/")); err != nil {
-			t.Errorf("picture %q is not packaged: %v", p, err)
+		if _, ok := assets.PresetFile(strings.TrimPrefix(p, "/presets/")); !ok {
+			t.Errorf("picture %q is not packaged", p)
 		}
 	}
 }
