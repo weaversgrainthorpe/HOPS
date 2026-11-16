@@ -629,6 +629,8 @@ describe('/settings/global restart, badges and Advanced', () => {
 		closeConfirmModal(true);
 		await waitFor(() => expect(screen.getByTestId('restart-status').textContent).toContain('HOPS restarted and now answers at its new address'));
 		expect(vi.mocked(waitForAddress).mock.calls[0][0]).toBe('http://localhost:9090');
+		// The probe asks for a start other than the one before the restart.
+		expect(vi.mocked(waitForAddress).mock.calls[0][1]).toBe('old');
 		expect(screen.getByTestId('restart-status').querySelector('a')!.getAttribute('href')).toBe('http://localhost:9090/settings/global');
 	});
 
@@ -645,7 +647,11 @@ describe('/settings/global restart, badges and Advanced', () => {
 		const status = screen.getByTestId('restart-status');
 		expect(status.getAttribute('role')).toBe('alert');
 		expect(status.textContent).not.toContain('now answers at');
-		expect(status.textContent!.replace(/\s+/g, ' ')).toContain("HOPS didn't start again: restart it the way you installed it (Other ways to restart HOPS, below)");
+		const words = status.textContent!.replace(/\s+/g, ' ');
+		expect(words).toContain('either something between this browser and HOPS blocks port 9090, or HOPS didn\'t start again');
+		expect(words).toContain('sudo ufw allow 9090');
+		expect(words).toContain('change it to forward to port 9090');
+		expect(words).toContain('restart HOPS the way you installed it (Other ways to restart HOPS, below)');
 	});
 
 	it('a start that fell back to the last port that worked is shown at the top', async () => {

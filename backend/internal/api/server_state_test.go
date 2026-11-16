@@ -1,7 +1,9 @@
 package api
 
 import (
+	"bytes"
 	"encoding/json"
+	"image/png"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -260,5 +262,50 @@ func TestRestartEndpoint(t *testing.T) {
 	// The next start takes no start-up backup (no older automatic backup is pushed out).
 	if !safemode.TakeRestartMark(rt.config.DataDir, time.Now()) {
 		t.Fatal("the restart was not marked for the next start")
+	}
+}
+
+// The restart probe: a picture only from a HOPS that started under another
+// boot id than the one given, so "answers at the new address" is said only
+// when a new start of HOPS answered (never another program on that port).
+// Public and read-only; it shows nothing /api/health doesn't.
+func TestRestartProbe(t *testing.T) {
+	rt, router, _ := setupTestRouterCore(t, "", nil, nil, t.TempDir())
+	get := func(q string) *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, httptest.NewRequest("GET", "/api/restart-probe.png"+q, nil))
+		return w
+	}
+	for _, q := range []string{"", "?not=", "?not=" + rt.bootID} {
+		if w := get(q); w.Code != http.StatusNotFound || bytes.HasPrefix(w.Body.Bytes(), []byte("\x89PNG")) {
+			t.Errorf("%q: %d, want 404 (the same start, or no boot id given)", q, w.Code)
+		}
+	}
+	w := get("?not=0123456789abcdef")
+	if w.Code != http.StatusOK || w.Header().Get("Content-Type") != "image/png" || !bytes.HasPrefix(w.Body.Bytes(), []byte("\x89PNG")) {
+		t.Fatalf("another start's boot id: %d %q", w.Code, w.Header().Get("Content-Type"))
+	}
+	if w.Header().Get("Cache-Control") != "no-store" {
+		t.Fatal("the probe may be cached")
+	}
+	if _, err := png.Decode(bytes.NewReader(w.Body.Bytes())); err != nil {
+		t.Fatalf("not a valid PNG: %v", err)
+	}
+	post := httptest.NewRecorder()
+	router.ServeHTTP(post, httptest.NewRequest("POST", "/api/restart-probe.png?not=x", nil))
+	if post.Code == http.StatusOK {
+		t.Fatal("POST answered")
+	}
+}
+
+// The fallback banner names what failed: the port, or the Listen on choice.
+func TestListenFallbackTextNamesWhatFailed(t *testing.T) {
+	port := listenFallbackText(&ListenFallback{WantedPort: 9000, WantedListen: settings.ListenAll, UsingPort: 8080, UsingListen: settings.ListenAll, Reason: "r"})
+	if !strings.Contains(port, "choose a port that's free") {
+		t.Fatal(port)
+	}
+	listen := listenFallbackText(&ListenFallback{WantedPort: 8080, WantedListen: settings.ListenLocal, UsingPort: 8080, UsingListen: settings.ListenAll, Reason: "r"})
+	if strings.Contains(listen, "choose a port") || !strings.Contains(listen, "couldn't listen on this computer only") || !strings.Contains(listen, "Check Listen on") {
+		t.Fatal(listen)
 	}
 }

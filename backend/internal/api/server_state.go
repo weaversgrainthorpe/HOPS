@@ -1,9 +1,12 @@
 package api
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"image"
+	"image/png"
 	"log/slog"
 	"net"
 	"net/http"
@@ -144,9 +147,46 @@ func listenFallbackText(fb *ListenFallback) string {
 	if fb.WantedListen != fb.UsingListen {
 		wanted += " (" + listenWords(fb.WantedListen) + ")"
 	}
+	if fb.WantedPort == fb.UsingPort {
+		// The port was fine: it was the Listen on choice that couldn't be used.
+		return fmt.Sprintf("HOPS couldn't listen on %s when it started (%s), so it is using %s, the last choice that worked. "+
+			"Check Listen on in Settings › Global settings › Server and restart HOPS.",
+			listenWords(fb.WantedListen), fb.Reason, listenWords(fb.UsingListen))
+	}
 	return fmt.Sprintf("HOPS couldn't use the saved %s when it started (%s), so it is using %s, the last one that worked. "+
 		"Open HOPS at port %d, then choose a port that's free in Settings › Global settings › Server and restart HOPS.",
 		wanted, fb.Reason, using, fb.UsingPort)
+}
+
+// restartProbePNG is a 1×1 transparent PNG, encoded once.
+var restartProbePNG = func() []byte {
+	var b bytes.Buffer
+	if err := png.Encode(&b, image.NewNRGBA(image.Rect(0, 0, 1, 1))); err != nil {
+		panic(fmt.Sprintf("encode the restart probe picture: %v", err)) // a 1×1 picture always encodes
+	}
+	return b.Bytes()
+}()
+
+// handleRestartProbe serves GET /api/restart-probe.png?not=<boot id> (public):
+// a 1×1 picture only when this HOPS started under another boot id than
+// `not`, else 404. After a Restart HOPS that moves the port, the settings
+// page loads it from the new address (its content security policy lets it
+// show pictures from anywhere but read only its own address), so "HOPS now
+// answers there" is said only when a new start of HOPS itself answered, never
+// another program on that port. It reveals nothing /api/health doesn't.
+func (r *Router) handleRestartProbe(w http.ResponseWriter, req *http.Request) {
+	if req.Method != http.MethodGet && req.Method != http.MethodHead {
+		writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	not := req.URL.Query().Get("not")
+	if not == "" || not == r.bootID {
+		http.NotFound(w, req)
+		return
+	}
+	w.Header().Set("Content-Type", "image/png")
+	w.Write(restartProbePNG) // #nosec G104 -- response write: a client that hung up cannot be told
 }
 
 // listenWords names a "Listen on" choice as the settings page does.

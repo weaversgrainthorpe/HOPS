@@ -122,7 +122,13 @@ test.describe('Restart HOPS and the port', () => {
 		await ask.getByRole('button', { name: 'Restart HOPS', exact: true }).click();
 		await expect(page.getByTestId('restart-status')).toHaveText('HOPS restarted. Everything you saved is now in use.', { timeout: 30_000 });
 		await expect(restartPanel()).toContainText('Nothing you saved is waiting for a restart.');
-		expect((await (await page.request.get('/api/health')).json()).bootId).not.toBe(before);
+		const after = (await (await page.request.get('/api/health')).json()).bootId as string;
+		expect(after).not.toBe(before);
+		// The restart probe (what the page loads from a new port): a picture only for a new start.
+		const probe = await page.request.get(`/api/restart-probe.png?not=${before}`);
+		expect(probe.status()).toBe(200);
+		expect(probe.headers()['content-type']).toBe('image/png');
+		expect((await page.request.get(`/api/restart-probe.png?not=${after}`)).status()).toBe(404);
 		expect(child!.exitCode, 'HOPS restarted in place, never exited').toBeNull();
 		// No start-up backup for a restart from Settings (it would push older automatic backups out).
 		await page.waitForTimeout(2000);

@@ -40,16 +40,23 @@ export async function waitForRestart(oldBootId: string, opts: WaitOptions = {}):
 	return { ok: false, reason: 'timeout' };
 }
 
-/** Load one picture; true when it loaded (a server answered with it). */
+/** How long one picture may take before it counts as "no answer" (a firewall that drops packets would otherwise hold it for minutes). */
+export const LOAD_TIMEOUT_MS = 3_000;
+
+/** Load one picture; true when it loaded (a server answered with it) within LOAD_TIMEOUT_MS. */
 function loadImage(url: string): Promise<boolean> {
 	return new Promise((resolve) => {
 		const img = new Image();
+		let timer: ReturnType<typeof setTimeout> | undefined;
 		const done = (ok: boolean) => {
+			clearTimeout(timer);
 			img.onload = img.onerror = null;
+			if (!ok) img.src = ''; // stop a load still hanging
 			resolve(ok);
 		};
 		img.onload = () => done(true);
 		img.onerror = () => done(false);
+		timer = setTimeout(() => done(false), LOAD_TIMEOUT_MS);
 		img.src = url;
 	});
 }
@@ -65,12 +72,13 @@ export interface ProbeOptions {
 }
 
 /**
- * Wait until HOPS answers at another address (a new port). The page can't read another origin's API
- * (the content security policy allows it to connect only to its own address), but it may show
- * pictures from anywhere: HOPS's own small icon loading from the new address is a real answer.
- * False when it never did (or the wait was stopped): never "answers" without seeing it.
+ * Wait until a NEW start of HOPS answers at another address (a new port). The page can't read another
+ * origin's API (the content security policy allows it to connect only to its own address), but it may
+ * show pictures from anywhere: /api/restart-probe.png?not=<the boot id before the restart> is a picture
+ * only HOPS serves, and only once it has started again. Another program on that port, or the old HOPS,
+ * gives no picture. False when none loaded (or the wait was stopped): never "answers" without seeing it.
  */
-export async function waitForAddress(origin: string, opts: ProbeOptions = {}): Promise<boolean> {
+export async function waitForAddress(origin: string, oldBootId: string, opts: ProbeOptions = {}): Promise<boolean> {
 	const timeout = opts.timeoutMs ?? 60_000;
 	const interval = opts.intervalMs ?? 1_000;
 	const load = opts.load ?? loadImage;
@@ -79,7 +87,8 @@ export async function waitForAddress(origin: string, opts: ProbeOptions = {}): P
 	const until = now() + timeout;
 	while (now() < until && !opts.stopped?.()) {
 		await sleep(interval);
-		if (await load(`${origin}/favicon-16x16.png?restart=${now()}`)) return true;
+		if (opts.stopped?.()) return false;
+		if (await load(`${origin}/api/restart-probe.png?not=${encodeURIComponent(oldBootId)}&t=${now()}`)) return true;
 	}
 	return false;
 }

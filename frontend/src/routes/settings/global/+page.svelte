@@ -412,7 +412,7 @@
     | { phase: 'restarting' }
     | { phase: 'done'; text: string }
     | { phase: 'moved'; href: string }
-    | { phase: 'unseen'; href: string; oldHref: string }
+    | { phase: 'unseen'; href: string; oldHref: string; port: number }
     | { phase: 'failed'; text: string };
   let restart = $state<RestartState>({ phase: 'idle' });
   let restartBusy = $derived(restart.phase === 'restarting');
@@ -440,14 +440,15 @@
       toast.error(restart.text);
       return;
     }
-    // A new port: wait for whichever answers first, the new address (seen as HOPS's own icon loading from
-    // it) or this one (HOPS had to go back to the last port that worked). Never "answers" without seeing it.
+    // A new port: wait for whichever answers first, the new address (its restart probe picture, which only a
+    // new start of HOPS serves) or this one (HOPS had to go back to the last port that worked). Never
+    // "answers" without seeing it.
     let seenAtNew = false;
     let doneHere = false;
     const [outcome] = await Promise.all([
       waitForRestart(bootId, { stopped: () => seenAtNew }).then((o) => ((doneHere = o.ok), o)),
       newAddress
-        ? waitForAddress(originAt(location, savedPort), { stopped: () => doneHere }).then((ok) => (seenAtNew = ok))
+        ? waitForAddress(originAt(location, savedPort), bootId, { stopped: () => doneHere }).then((ok) => (seenAtNew = ok))
         : Promise.resolve(false)
     ]);
     if (seenAtNew && !outcome.ok) {
@@ -463,7 +464,7 @@
       else toast.error(restart.text);
     } else if (newAddress) {
       // Not seen anywhere: this browser may not reach the new port (a proxy in between), or HOPS didn't start.
-      restart = { phase: 'unseen', href: newAddress, oldHref: `${location.origin}/settings/global` };
+      restart = { phase: 'unseen', href: newAddress, oldHref: `${location.origin}/settings/global`, port: savedPort };
       toast.error("HOPS hasn't been seen answering since the restart: see Restart HOPS.");
     } else {
       restart = {
@@ -594,8 +595,11 @@
           <span role="alert" class="error" data-testid="restart-status">
             HOPS should now answer at <a href={restart.href}>{restart.href}</a>, but this page hasn't seen it answer there or here
             for a minute. 1. Open that link. 2. If it doesn't open, open <a href={restart.oldHref}>{restart.oldHref}</a>: HOPS may
-            have gone back to its old port, and says why at the top of this page. 3. If neither opens, HOPS didn't start again:
-            restart it the way you installed it (Other ways to restart HOPS, below), then open the first link.
+            have gone back to its old port, and says why at the top of this page. 3. If neither opens, either something between
+            this browser and HOPS blocks port {restart.port}, or HOPS didn't start again. A firewall: on the HOPS computer, sudo ufw
+            status lists the allowed ports; sudo ufw allow {restart.port} opens it (on Windows, allow it in Windows Defender
+            Firewall). A reverse proxy: change it to forward to port {restart.port}. If neither applies, restart HOPS the way
+            you installed it (Other ways to restart HOPS, below), then open the first link.
           </span>
         {:else if restart.phase === 'failed'}
           <span role="alert" class="error" data-testid="restart-status">{restart.text}</span>
