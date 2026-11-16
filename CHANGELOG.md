@@ -172,6 +172,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   on its edge; in Settings › HOPS helpers a computer that comes online
   pulses and a new one slides in; and a **Copy** button shows a tick once it
   has copied. They follow the **Animations** setting and reduced motion.
+- **Text size and theme in Settings too**: the **A** buttons and **Theme
+  settings** are in the top bar on every page, and Settings follows the text
+  size and theme you choose, as dashboards do.
+- **Nothing moves when you start or stop editing**: folder names, their
+  icons and buttons, tile names and the Recently used row stay exactly where
+  they are; edit mode's tick boxes, handles and notes are drawn over or
+  beside them.
 - A folder's tab shows its whole name while there is room, instead of
   cutting it short at a fixed width.
 - A script run's result and error lines are readable on dark themes.

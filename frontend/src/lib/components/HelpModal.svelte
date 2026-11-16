@@ -408,14 +408,14 @@
               <Icon icon="mdi:theme-light-dark" width="24" />
               <div>
                 <strong>Themes</strong>
-                <p>8 presets with dark, light, and auto modes — including gradient themes. Each browser keeps its own choice.</p>
+                <p>8 presets with dark, light, and auto modes — including gradient themes. Dashboards and Settings both use it. Each browser keeps its own choice.</p>
               </div>
             </div>
             <div class="feature">
               <Icon icon="mdi:format-size" width="24" />
               <div>
                 <strong>Text size</strong>
-                <p>Make text bigger or smaller with the A− / A+ buttons in the top bar. Each browser remembers its own size.</p>
+                <p>Make text bigger or smaller with the A− / A+ buttons in the top bar, on dashboards and in Settings alike. Each browser remembers its own size.</p>
               </div>
             </div>
             <div class="feature">
