@@ -293,12 +293,14 @@ test.describe('Settings › Icons', () => {
 			const h = await names.nth(i).evaluate((el) => ({ box: el.getBoundingClientRect().height, line: parseFloat(getComputedStyle(el).lineHeight) || parseFloat(getComputedStyle(el).fontSize) * 1.6 }));
 			expect(h.box, `Extra large: name ${i} is one line`).toBeLessThanOrEqual(h.line + 1);
 		}
-		// A row's details wrap here; no line starts or ends with a lone "·" (Task 42 re-review): the dot of
-		// the first part on each line is hidden, every other part's dot shows (Task 32 C7).
+		// No line of a row's details starts or ends with a lone "·" (Task 42 re-review): the dot of the first
+		// part on each line is hidden, every other part's dot shows (Task 32 C7). Whether a row wraps depends on
+		// its words, so the check narrows each row's details until they wrap.
 		const dots = await page.evaluate(() => {
 			const bad: string[] = [];
 			let wrapped = 0;
-			for (const clip of document.querySelectorAll('.details-clip')) {
+			for (const clip of document.querySelectorAll<HTMLElement>('.details-clip')) {
+				clip.style.width = '9em';
 				const edge = clip.getBoundingClientRect().left;
 				const parts = [...clip.querySelectorAll(':scope > .details > .part')].map((p) => ({ p, r: p.getBoundingClientRect(), s: p.querySelector('.sep')!.getBoundingClientRect() }));
 				const tops = new Set(parts.map((x) => Math.round(x.r.top)));
@@ -311,7 +313,7 @@ test.describe('Settings › Icons', () => {
 			}
 			return { bad, wrapped };
 		});
-		expect(dots.wrapped, 'some row\'s details wrap at Extra large, 1024 px').toBeGreaterThan(0);
+		expect(dots.wrapped, 'the narrowed rows\' details wrap').toBeGreaterThan(0);
 		expect(dots.bad).toEqual([]);
 		expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
 		// Back to the default size (each test has its own browser context; this is only tidiness).
