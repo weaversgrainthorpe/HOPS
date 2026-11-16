@@ -15,7 +15,7 @@ import {
   hasPartialDashboards, ensureFullConfig
 } from '$lib/stores/config';
 import { dashboardsBeingEdited, beingEditedMessage } from '$lib/stores/editSession';
-import { saveDashboardV3, ConflictError, EditLeaseError, listSettings, type BackupRetention } from '$lib/utils/api';
+import { saveDashboardV3, ConflictError, EditLeaseError } from '$lib/utils/api';
 import { confirm } from '$lib/stores/confirmModal';
 import { removeTiles } from '$lib/utils/duplicates';
 import { findIn, withNodeEdit, type TileSize } from './editorActions';
@@ -188,27 +188,10 @@ export function goneText(t: Pick<ReportTile, 'id' | 'name'>): string {
 // ---- the safety net: there is no Undo here, only the backup HOPS takes before every save.
 
 /**
- * Which automatic backups HOPS keeps (Settings › Global settings › Backups), read afresh every time it
- * is asked (each dialog that quotes it), so a change saved there is never quoted out of date; null:
- * couldn't tell.
- */
-export async function backupRetention(): Promise<BackupRetention | null> {
-  try {
-    const { settings } = await listSettings();
-    const num = (key: string) => Number(settings?.find((x) => x.key === key)?.value);
-    const r = { keepCount: num('backup.keep_count'), keepDays: num('backup.keep_days'), maxCount: num('backup.max_count') };
-    const whole = (n: number) => Number.isInteger(n) && n >= 0;
-    return whole(r.keepCount) && r.keepCount > 0 && whole(r.keepDays) && whole(r.maxCount) && r.maxCount > 0 ? r : null;
-  } catch {
-    return null;
-  }
-}
-
-/**
  * How to get a change back (there is no Undo): short, with where to click. Which backups are kept is
  * one link away (SAFETY_NET_LINK), not quoted here (owner, 2026-11-16: the dialogs were too wordy).
  */
-export function safetyNetText(_rule?: BackupRetention | null): string {
+export function safetyNetText(): string {
   return "There's no Undo. HOPS backs up all dashboards just before saving, so you can get it back from Settings (the gear) › Backups: restore the backup taken just before this change.";
 }
 
