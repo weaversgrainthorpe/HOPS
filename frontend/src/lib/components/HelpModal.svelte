@@ -380,7 +380,7 @@
               <Icon icon="mdi:backup-restore" width="24" />
               <div>
                 <strong>Automatic backups</strong>
-                <p>HOPS backs up your dashboards and settings when it starts, before every save, before a restore or factory reset, and before an upgrade. Create, download, upload and restore backups from Settings › Backups.</p>
+                <p>HOPS backs up your dashboards and settings when it starts (not after Restart HOPS), before every save, before a restore or factory reset, and before an upgrade. Create, download, upload and restore backups from Settings › Backups.</p>
               </div>
             </div>
             <div class="feature">

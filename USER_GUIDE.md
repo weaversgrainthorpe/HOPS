@@ -2623,7 +2623,7 @@ password, Discovery scans and detectors.
 
 Automatically:
 
-- when it starts;
+- when it starts (not after **Restart HOPS**, which changes no data);
 - before every save;
 - before a restore;
 - before a factory reset;

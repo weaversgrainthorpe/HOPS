@@ -574,7 +574,7 @@
                 "url": "https://media-server.example.lan/"
               },
               {
-                "icon": "mdi:file-document",
+                "icon": "mdi:printer",
                 "id": "sample-sz-sp",
                 "kind": "tile",
                 "name": "Printer",
