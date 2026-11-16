@@ -30,7 +30,10 @@ func (r *Router) handleDuplicateDashboard(w http.ResponseWriter, id string) {
 		if ae != nil {
 			return nil, nil, ae
 		}
-		if err := configdoc.VerifyDashboardKeeping(nd, configdoc.StoredTileURLs(src)); err != nil {
+		// A folder stored below its minimum is copied at that size and kept, as in the original.
+		keep := configdoc.StoredTileURLs(src)
+		keep.KeepCopiedFolders(src, nd)
+		if err := configdoc.VerifyDashboardKeeping(nd, keep); err != nil {
 			return nil, nil, newAPIError(http.StatusBadRequest, "Not duplicated: the copy would break a HOPS limit or rule: "+verifyProblems(err))
 		}
 		placeAfter(stored, id, nd)

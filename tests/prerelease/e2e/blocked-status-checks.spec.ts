@@ -1,5 +1,5 @@
 import { test, expect, type Page, type BrowserContext } from './fixtures';
-import { getCsrfToken, deleteDashboardsNamed, setSetting } from '../helpers';
+import { getCsrfToken, deleteDashboardsNamed, setSetting, storeFolderBox } from '../helpers';
 
 // In a real browser: Settings › Dashboards › Blocked status checks lists the tiles that are On but
 // stopped by a Disabled dashboard, tab or folder, names the outermost one ("+N more" for the rest)
@@ -99,6 +99,39 @@ test.describe('Blocked status checks page', () => {
       await expect(section).toContainText('Status checks are Off in Settings › Global settings, so nothing is checked.');
       await expect(section.getByTestId('bsc-row')).toHaveCount(0);
       await expect(section.getByRole('link')).toHaveAttribute('href', '/settings/global#status-checks');
+    } finally {
+      await setSetting(page, 'status.checks_enabled', before);
+      await deleteDashboardsNamed(page, names);
+    }
+  });
+
+  // Task 41, the owner's case: a folder stored below its minimum (as an older HOPS left it; drawn at its
+  // saved size with a note in edit mode) never blocks an unrelated save. Edit… on a row, Status check
+  // Off, Save: saved, and the row goes. The folder keeps its stored size (never grown on save).
+  test('Edit… → Status check Off saves on a dashboard with a folder stored below its minimum', async ({ page, context }) => {
+    const names: string[] = [];
+    const before = await setSetting(page, 'status.checks_enabled', 'true');
+    try {
+      const f = await setup(page, context, names);
+      storeFolderBox(f.dashId, f.id('deep'), 4, 4); // Deep, on the Quiet tab: well below its minimum
+      await page.goto(PAGE);
+      const group = page.locator(`[data-bsc-group="${f.dashId}"]`);
+      const inner = group.locator(`[data-key="${f.dashId}:${f.id('in')}"]`);
+      await inner.getByRole('button', { name: 'Edit…' }).click();
+      const dlg = page.getByRole('dialog', { name: 'Edit tile' });
+      await dlg.getByRole('group', { name: 'Status check' }).getByRole('radio', { name: 'Off' }).check();
+      await dlg.getByRole('button', { name: 'Save' }).click();
+      await expect(dlg).toHaveCount(0);
+      await expect(page.getByText(/Not saved/)).toHaveCount(0);
+      await expect(inner).toHaveCount(0);
+      await expect(group.getByTestId('bsc-row')).toHaveCount(1);
+      const cfg = await (await page.request.get('/api/config')).json();
+      const d = cfg.dashboards.find((x: { id: string }) => x.id === f.dashId);
+      const lab = d.tabs[0].root.children.find((n: { id: string }) => n.id === f.id('lab'));
+      const tile = lab.content.children.find((n: { id: string }) => n.id === f.id('in'));
+      expect(tile.statusCheck?.enabled ?? false).toBe(false);
+      const deep = d.tabs[1].root.children.find((n: { id: string }) => n.id === f.id('deep'));
+      expect([deep.placement.w, deep.placement.h]).toEqual([4, 4]);
     } finally {
       await setSetting(page, 'status.checks_enabled', before);
       await deleteDashboardsNamed(page, names);

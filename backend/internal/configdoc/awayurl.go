@@ -86,12 +86,27 @@ func looksLikeHostPort(s string) bool {
 // v2 tile (rdp:, vnc:, smb: …) comes through the startup migration as it was,
 // and refusing it on every later save would make its whole dashboard
 // unsaveable. A new or changed address is always checked.
-type KeptURLs struct{ url, away map[string]string }
+//
+// It also holds the box (w×h) of every tab-level folder stored below its
+// minimum (FolderMinCellsOf), by folder id: such a folder, left at that same
+// size, is accepted by checkFolderMinimums (Task 41: it is drawn at its saved
+// size with an edit-mode note offering Fit to contents, and minimums can rise
+// between versions). Only a save that made a folder too small is refused: a
+// new folder, or one whose box changed to a size still below its minimum.
+type KeptURLs struct {
+	url, away map[string]string
+	small     map[string][2]float64
+}
 
 // StoredTileURLs collects the KeptURLs of the given stored dashboards.
 func StoredTileURLs(ds ...Obj) KeptURLs {
-	k := KeptURLs{url: map[string]string{}, away: map[string]string{}}
+	k := KeptURLs{url: map[string]string{}, away: map[string]string{}, small: map[string][2]float64{}}
 	for _, d := range ds {
+		forTabFolders(d, func(_, f Obj, w, h float64) {
+			if id, _ := f["id"].(string); id != "" && belowMinimum(f, w, h) {
+				k.small[id] = [2]float64{w, h}
+			}
+		})
 		Walk(Obj{"dashboards": []any{d}}, func(_, _ Obj, _ []Obj, n Obj) bool {
 			id, _ := n["id"].(string)
 			if n["kind"] != "tile" || id == "" {
@@ -107,6 +122,53 @@ func StoredTileURLs(ds ...Obj) KeptURLs {
 		})
 	}
 	return k
+}
+
+// KeepCopiedFolders records, for a copy made with fresh ids (a duplicated
+// dashboard, a copied tab, tile or folder), that each copied tab-level folder
+// below its minimum is kept like its original: copying a folder at its stored
+// size does not make it too small. orig and clone have the same shape (the
+// clone is a deep copy with only ids changed); their tabs, children and
+// folder contents are paired by position.
+func (k KeptURLs) KeepCopiedFolders(orig, clone Obj) {
+	if k.small == nil || orig == nil || clone == nil {
+		return
+	}
+	if orig["kind"] == "folder" {
+		oid, _ := orig["id"].(string)
+		cid, _ := clone["id"].(string)
+		if s, ok := k.small[oid]; ok && cid != "" {
+			k.small[cid] = s
+		}
+	}
+	pairLists := func(key string, o, c Obj) {
+		ol, _ := o[key].([]any)
+		cl, _ := c[key].([]any)
+		for i := 0; i < len(ol) && i < len(cl); i++ {
+			om, _ := ol[i].(Obj)
+			cm, _ := cl[i].(Obj)
+			k.KeepCopiedFolders(om, cm)
+		}
+	}
+	pairLists("tabs", orig, clone)
+	for _, key := range []string{"root", "content"} {
+		om, _ := orig[key].(Obj)
+		cm, _ := clone[key].(Obj)
+		if om != nil && cm != nil {
+			pairLists("children", om, cm)
+		}
+	}
+}
+
+// keptSmall reports whether folder f, at w×h, is a folder stored below its
+// minimum at exactly this size (KeptURLs.small).
+func (v *verifier) keptSmall(f Obj, w, h float64) bool {
+	if v.keep == nil {
+		return false
+	}
+	id, _ := f["id"].(string)
+	s, ok := v.keep.small[id]
+	return ok && s == [2]float64{w, h}
 }
 
 // kept reports whether tile n's address under key is exactly the stored one.

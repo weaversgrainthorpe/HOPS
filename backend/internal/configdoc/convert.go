@@ -127,7 +127,7 @@ func ConvertDashboardV2Full(d Obj) (Obj, []SizeChange, error) {
 	v := &verifier{}
 	v.checkTileURLs(nd)
 	if len(v.problems) > 0 {
-		return nil, nil, &VerifyError{Problems: v.problems}
+		return nil, nil, &VerifyError{Problems: v.problems, Plain: v.plain}
 	}
 	return nd, sizes, nil
 }

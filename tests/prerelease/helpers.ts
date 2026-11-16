@@ -1,6 +1,10 @@
 import type { Page, APIRequestContext, BrowserContext, Locator } from '@playwright/test';
 import { expect } from '@playwright/test';
 import { ADMIN_USERNAME, ADMIN_TEST_PASSWORD } from './constants';
+import { execFileSync } from 'node:child_process';
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
 
 // Helpers shared across e2e specs. Keep these tight — generic helpers that
 // every spec needs (unique names, simple CRUD via UI, CSRF-aware fetch).
@@ -420,4 +424,40 @@ export async function setUsableWidth(page: Page, width: number, height: number):
 	const gutter = await page.evaluate(() => window.innerWidth - document.documentElement.getBoundingClientRect().width);
 	if (gutter > 0.5) await page.setViewportSize({ width: Math.round(width + gutter), height });
 	await expect.poll(usable, { message: `the page is ${width} px wide` }).toBeCloseTo(width, 0);
+}
+
+/**
+ * Store the tab-level folder `folderId` of dashboard `dashId` at `w` x `h` cells straight in the shared test
+ * server's database, as an older HOPS (or a minimum raised since) leaves a folder below its minimum. No write
+ * path makes one (a save refuses a folder made too small; an import enlarges it), so this is the only way to
+ * seed one. The test server writes where its database is (start-test-server.sh DATA_INFO); HOPS reads the
+ * stored document on every request, so the next GET sees it. The read-change-write is one locked SQLite
+ * transaction. Synthetic dashboards only.
+ */
+export function storeFolderBox(dashId: string, folderId: string, w: number, h: number): void {
+  const port = process.env.HOPS_TEST_PORT || '18080';
+  const info = path.join(process.env.TMPDIR || os.tmpdir(), `hops-prerelease-data-${port}.json`);
+  if (!fs.existsSync(info)) throw new Error(`storeFolderBox: ${info} is missing: the test server was not started by start-test-server.sh`);
+  const db = JSON.parse(fs.readFileSync(info, 'utf8')).db as string;
+  execFileSync('python3', ['-I', '-c', `
+import json, sqlite3, sys
+db, dash, folder, w, h = sys.argv[1], sys.argv[2], sys.argv[3], int(sys.argv[4]), int(sys.argv[5])
+c = sqlite3.connect(db, timeout=10, isolation_level=None)
+c.execute("BEGIN IMMEDIATE")
+doc = json.loads(c.execute("SELECT data FROM config WHERE id = 1").fetchone()[0])
+hit = 0
+for d in doc.get("dashboards", []):
+    if d.get("id") != dash:
+        continue
+    for t in d.get("tabs", []):
+        for n in t.get("root", {}).get("children", []):
+            if n.get("id") == folder and n.get("kind") == "folder":
+                n["placement"]["w"], n["placement"]["h"] = w, h
+                hit += 1
+if hit != 1:
+    c.execute("ROLLBACK")
+    sys.exit("storeFolderBox: folder %s is not a tab-level folder of dashboard %s" % (folder, dash))
+c.execute("UPDATE config SET data = ?, updated_at = CURRENT_TIMESTAMP WHERE id = 1", (json.dumps(doc),))
+c.execute("COMMIT")
+`, db, dashId, folderId, String(w), String(h)]);
 }

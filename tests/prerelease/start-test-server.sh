@@ -70,12 +70,16 @@ HELPER_PID=""
 # What the SSH script spec needs to find the helper started below (its pid and actions folder).
 HELPER_INFO="${TMPDIR:-/tmp}/hops-prerelease-helper-$PORT.json"
 rm -f "$HELPER_INFO"
+# Where this server's database is, for a spec that must store what no write path makes (a folder
+# stored below its minimum, as an older HOPS left it: helpers.ts storeFolderBox). Synthetic data only.
+DATA_INFO="${TMPDIR:-/tmp}/hops-prerelease-data-$PORT.json"
+printf '{"db":"%s"}\n' "$DB" >"$DATA_INFO"
 cleanup() {
   [[ -z "$HELPER_PID" ]] || kill "$HELPER_PID" 2>/dev/null || true
   [[ -z "$HOPS_PID" ]] || kill "$HOPS_PID" 2>/dev/null || true
   wait 2>/dev/null || true
   log "Cleaning up $DATA_DIR"
-  rm -rf "$DATA_DIR" "$HELPER_INFO"
+  rm -rf "$DATA_DIR" "$HELPER_INFO" "$DATA_INFO"
   [[ -z "$BUNDLE_DIR" ]] || rm -rf "$BUNDLE_DIR"
 }
 trap cleanup EXIT

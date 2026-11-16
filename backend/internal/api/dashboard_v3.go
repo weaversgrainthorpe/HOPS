@@ -83,7 +83,13 @@ func pathClash(stored configdoc.Obj, selfID, p string) *apiError {
 }
 
 // verifyErr maps a VerifyDashboard failure to a visible 400.
+// Problems already in plain words (a folder made too small, Task 41) are shown
+// as they are: "Not saved: the folder …".
 func verifyErr(err error) *apiError {
+	var ve *configdoc.VerifyError
+	if errors.As(err, &ve) && ve.PlainWords() {
+		return newAPIError(http.StatusBadRequest, strings.Join(ve.Problems, " "))
+	}
 	return newAPIError(http.StatusBadRequest, "Invalid dashboard: "+verifyProblems(err))
 }
 
@@ -574,6 +580,8 @@ func (r *Router) handleTransferNodes(w http.ResponseWriter, req *http.Request) {
 				if ae != nil {
 					return nil, nil, ae
 				}
+				// A folder below its minimum copied at its stored size is kept as its original is.
+				keep.KeepCopiedFolders(n, c)
 				n = c
 				// "(Copy)" only when the name is taken there (copyname.go); a move never renames.
 				kids, _ := container["children"].([]any)
@@ -719,6 +727,7 @@ func (r *Router) transferTabs(w http.ResponseWriter, req *http.Request, body tra
 				if ae != nil {
 					return nil, nil, ae
 				}
+				keep.KeepCopiedFolders(tm, c) // a folder below its minimum, copied as stored, is kept
 				n = c
 				nameTabCopy(n, dstTabs) // "(Copy)" only when the target has a tab by that name
 				newID, _ := n["id"].(string)

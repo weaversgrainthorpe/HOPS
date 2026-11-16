@@ -12,7 +12,26 @@ import (
 const maxProblems = 20
 
 // VerifyError lists why a v3 document is not a faithful conversion of v2.
-type VerifyError struct{ Problems []string }
+type VerifyError struct {
+	Problems []string
+	// Plain marks the problems already in plain words for the person saving
+	// (parallel to Problems): when every problem is, the API shows them as they
+	// are, without "Invalid dashboard:" (PlainWords).
+	Plain []bool
+}
+
+// PlainWords reports whether every problem is in plain words (Plain).
+func (e *VerifyError) PlainWords() bool {
+	if len(e.Problems) == 0 || len(e.Plain) != len(e.Problems) {
+		return false
+	}
+	for _, p := range e.Plain {
+		if !p {
+			return false
+		}
+	}
+	return true
+}
 
 func (e *VerifyError) Error() string {
 	return fmt.Sprintf("configdoc: verification failed (%d problem(s)): %s",
@@ -21,6 +40,7 @@ func (e *VerifyError) Error() string {
 
 type verifier struct {
 	problems []string
+	plain    []bool // parallel to problems: addPlain
 	// from and to name the two documents compared in messages: "v2" and "v3"
 	// (the default, for a v2 conversion) or "before" and "after" (a layout
 	// upgrade).
@@ -38,9 +58,15 @@ type verifier struct {
 	keep *KeptURLs
 }
 
-func (v *verifier) add(format string, args ...any) {
+func (v *verifier) add(format string, args ...any) { v.addWith(false, format, args...) }
+
+// addPlain is add for a problem already in plain words for the person saving.
+func (v *verifier) addPlain(format string, args ...any) { v.addWith(true, format, args...) }
+
+func (v *verifier) addWith(plain bool, format string, args ...any) {
 	if len(v.problems) < maxProblems {
 		v.problems = append(v.problems, fmt.Sprintf(format, args...))
+		v.plain = append(v.plain, plain)
 	}
 }
 
@@ -54,7 +80,7 @@ func VerifyIDs(doc Obj) error {
 	}
 	v.checkIDs(doc)
 	if len(v.problems) > 0 {
-		return &VerifyError{Problems: v.problems}
+		return &VerifyError{Problems: v.problems, Plain: v.plain}
 	}
 	return nil
 }
@@ -81,7 +107,7 @@ func verifyDashboard(d Obj, keep *KeptURLs) error {
 	v.checkAwayURLs(d)
 	v.checkFolderMinimums(d)
 	if len(v.problems) > 0 {
-		return &VerifyError{Problems: v.problems}
+		return &VerifyError{Problems: v.problems, Plain: v.plain}
 	}
 	return nil
 }
@@ -142,19 +168,47 @@ func VerifyWholeDocument(doc Obj) error {
 		}
 	}
 	if len(v.problems) > 0 {
-		return &VerifyError{Problems: v.problems}
+		return &VerifyError{Problems: v.problems, Plain: v.plain}
 	}
 	return nil
 }
 
 // checkFolderMinimums refuses a tab-level folder whose open box is below its
-// minimum, FolderMinCellsOf: such a box would clip its
-// item or its page bar, a silent failure. It is refused, never silently
-// grown, naming the folder and both sizes. Run on saves, imports and the
-// converter's output (not on the whole stored document), like
-// checkStatusChecks. Boxes that are not whole numbers are left to
-// checkTabPlacement.
+// minimum, FolderMinCellsOf, when this save made it so: a folder stored below
+// its minimum and left at that same size (KeptURLs, on a save of stored data)
+// is accepted, and keeps its edit-mode note offering Fit to contents (Task 41).
+// It is refused, never silently grown, in plain words naming the folder and
+// its tab by name and both sizes. Run on saves, imports and the converter's
+// output (not on the whole stored document), like checkStatusChecks. Boxes
+// that are not whole numbers are left to checkTabPlacement.
 func (v *verifier) checkFolderMinimums(d Obj) {
+	forTabFolders(d, func(tm, f Obj, w, h float64) {
+		if !belowMinimum(f, w, h) || v.keptSmall(f, w, h) {
+			return
+		}
+		mw, mh := FolderMinCellsOf(f)
+		v.addPlain("%s", FolderTooSmallText(f, tm, w, h, mw, mh))
+	})
+}
+
+// FolderTooSmallText is the refusal for folder f on tab tm, at w×h, below its
+// minimum mw×mh: plain words, named by name (never by id).
+func FolderTooSmallText(f, tm Obj, w, h float64, mw, mh int) string {
+	name, _ := f["name"].(string)
+	if strings.TrimSpace(name) == "" {
+		name = "Untitled"
+	}
+	tab, _ := tm["name"].(string)
+	if strings.TrimSpace(tab) == "" {
+		tab = "Untitled"
+	}
+	return fmt.Sprintf("the folder %q on the %q tab is too small for what's in it (%v×%v; it needs at least %d×%d). Make it bigger, or right-click its title and choose Fit to contents.",
+		trunc(name), trunc(tab), w, h, mw, mh)
+}
+
+// forTabFolders calls fn for every tab-level folder of dashboard d whose box
+// has numeric w and h, with its tab.
+func forTabFolders(d Obj, fn func(tab, f Obj, w, h float64)) {
 	tabs, _ := d["tabs"].([]any)
 	for _, t := range tabs {
 		tm, _ := t.(Obj)
@@ -171,17 +225,15 @@ func (v *verifier) checkFolderMinimums(d Obj) {
 			if p == nil || !okW || !okH {
 				continue
 			}
-			mw, mh := FolderMinCellsOf(f)
-			if w < float64(mw) || h < float64(mh) {
-				name, _ := f["name"].(string)
-				if name == "" {
-					name = "Untitled"
-				}
-				v.add("folder %q (%s) on tab %s: its open box is %v×%v cells, below its minimum %d×%d (%s); make it at least %d×%d",
-					trunc(name), show(f["id"]), show(tm["id"]), w, h, mw, mh, MinimumReason(f), mw, mh)
-			}
+			fn(tm, f, w, h)
 		}
 	}
+}
+
+// belowMinimum reports whether folder f's box w×h is below FolderMinCellsOf.
+func belowMinimum(f Obj, w, h float64) bool {
+	mw, mh := FolderMinCellsOf(f)
+	return w < float64(mw) || h < float64(mh)
 }
 
 // checkStatusChecks requires every status-check setting below the dashboard
@@ -404,7 +456,7 @@ func VerifyMigrationFull(v2, v3 Obj, renames []Rename, sizes []SizeChange) error
 	if len(v.problems) == 0 {
 		return nil
 	}
-	return &VerifyError{Problems: v.problems}
+	return &VerifyError{Problems: v.problems, Plain: v.plain}
 }
 
 func (v *verifier) compareTabs(dashID, dashPath string, a, b Obj) {

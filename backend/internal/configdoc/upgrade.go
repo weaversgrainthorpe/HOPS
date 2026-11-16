@@ -354,7 +354,7 @@ func VerifyLayoutUpgrade(before, after Obj) error {
 		})
 	}
 	if len(v.problems) > 0 {
-		return &VerifyError{Problems: v.problems}
+		return &VerifyError{Problems: v.problems, Plain: v.plain}
 	}
 	return nil
 }
