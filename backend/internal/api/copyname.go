@@ -41,39 +41,60 @@ func copyName(name string, taken map[string]bool, always bool) string {
 	}
 }
 
-// namesOfKind is the trimmed names of the `kind` items in `children`.
-func namesOfKind(children []any, kind string) map[string]bool {
-	out := map[string]bool{}
-	for _, k := range children {
-		if km, ok := k.(configdoc.Obj); ok && km["kind"] == kind {
-			s, _ := km["name"].(string)
-			out[strings.TrimSpace(s)] = true
-		}
-	}
-	return out
+// copyNamer names the copies landing in one place. It reads the names already there once, then
+// adds each copy's name as the copy is named, so a transfer of N copies into a place holding M
+// costs O(N+M), not O(N·(N+M)) (a whole tab copied into a full one stays fast on a Pi Zero).
+type copyNamer struct {
+	byKind bool                       // nodes clash only with their own kind; tabs with any tab
+	taken  map[string]map[string]bool // kind ("" for tabs) -> trimmed names in the place
 }
 
-// nameCopy renames the fresh copy `n` (in place) for the container holding `children` by the
-// paste rule.
-func nameCopy(n configdoc.Obj, children []any) {
-	kind, _ := n["kind"].(string)
+// newNodeCopyNamer is the namer for nodes landing in the container holding `children`.
+func newNodeCopyNamer(children []any) *copyNamer {
+	return newCopyNamer(children, true)
+}
+
+// newTabCopyNamer is the namer for tabs landing in a dashboard holding `tabs`.
+func newTabCopyNamer(tabs []any) *copyNamer {
+	return newCopyNamer(tabs, false)
+}
+
+func newCopyNamer(list []any, byKind bool) *copyNamer {
+	cn := &copyNamer{byKind: byKind, taken: map[string]map[string]bool{}}
+	for _, x := range list {
+		if xm, ok := x.(configdoc.Obj); ok {
+			cn.add(xm)
+		}
+	}
+	return cn
+}
+
+func (cn *copyNamer) kindOf(n configdoc.Obj) string {
+	if !cn.byKind {
+		return ""
+	}
+	k, _ := n["kind"].(string)
+	return k
+}
+
+// add records that `n` (named as it is now) is in the place.
+func (cn *copyNamer) add(n configdoc.Obj) {
+	k := cn.kindOf(n)
+	set := cn.taken[k]
+	if set == nil {
+		set = map[string]bool{}
+		cn.taken[k] = set
+	}
+	s, _ := n["name"].(string)
+	set[strings.TrimSpace(s)] = true
+}
+
+// name renames the fresh copy `n` (in place) by the paste rule and records it as taken, so the
+// next copy into the same place sees it.
+func (cn *copyNamer) name(n configdoc.Obj) {
 	name, _ := n["name"].(string)
-	if nn := copyName(name, namesOfKind(children, kind), false); nn != name {
+	if nn := copyName(name, cn.taken[cn.kindOf(n)], false); nn != name {
 		n["name"] = nn
 	}
-}
-
-// nameTabCopy renames the fresh tab copy `t` (in place) for a dashboard holding `tabs`.
-func nameTabCopy(t configdoc.Obj, tabs []any) {
-	taken := map[string]bool{}
-	for _, x := range tabs {
-		if xm, ok := x.(configdoc.Obj); ok {
-			s, _ := xm["name"].(string)
-			taken[strings.TrimSpace(s)] = true
-		}
-	}
-	name, _ := t["name"].(string)
-	if nn := copyName(name, taken, false); nn != name {
-		t["name"] = nn
-	}
+	cn.add(n)
 }

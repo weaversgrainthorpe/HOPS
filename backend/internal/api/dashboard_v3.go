@@ -573,6 +573,12 @@ func (r *Router) handleTransferNodes(w http.ResponseWriter, req *http.Request) {
 			}
 		}
 		var newIDs []string // the copies' ids, in the caller's order (the editor shows them)
+
+		var namer *copyNamer // the names in the target, read once (copyname.go)
+		if body.Mode == "copy" {
+			kids, _ := container["children"].([]any)
+			namer = newNodeCopyNamer(kids)
+		}
 		for _, id := range body.NodeIDs { // the caller's order
 			n := found[id]
 			if body.Mode == "copy" {
@@ -584,8 +590,7 @@ func (r *Router) handleTransferNodes(w http.ResponseWriter, req *http.Request) {
 				keep.KeepCopiedFolders(n, c)
 				n = c
 				// "(Copy)" only when the name is taken there (copyname.go); a move never renames.
-				kids, _ := container["children"].([]any)
-				nameCopy(n, kids)
+				namer.name(n)
 				newID, _ := n["id"].(string)
 				newIDs = append(newIDs, newID)
 			}
@@ -720,6 +725,7 @@ func (r *Router) transferTabs(w http.ResponseWriter, req *http.Request, body tra
 		}
 		dstTabs, _ := dst["tabs"].([]any)
 		var newIDs []string
+		tabNamer := newTabCopyNamer(dstTabs) // the target's tab names, read once
 		for _, tm := range picked {
 			n := tm
 			if body.Mode == "copy" {
@@ -729,7 +735,7 @@ func (r *Router) transferTabs(w http.ResponseWriter, req *http.Request, body tra
 				}
 				keep.KeepCopiedFolders(tm, c) // a folder below its minimum, copied as stored, is kept
 				n = c
-				nameTabCopy(n, dstTabs) // "(Copy)" only when the target has a tab by that name
+				tabNamer.name(n) // "(Copy)" only when the target has a tab by that name
 				newID, _ := n["id"].(string)
 				newIDs = append(newIDs, newID)
 			}

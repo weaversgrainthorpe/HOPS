@@ -113,3 +113,31 @@ func TestTransfer_MoveNeverRenames(t *testing.T) {
 		t.Fatalf("moved tab renamed: %v", n)
 	}
 }
+
+// The final review's I1: the namer reads the place's names once and adds each copy's name as it
+// goes, so later copies in the same transfer still see earlier ones, and kinds stay apart.
+func TestCopyNamer_SeesEarlierCopiesAndKeepsKindsApart(t *testing.T) {
+	node := func(kind, name string) configdoc.Obj { return configdoc.Obj{"kind": kind, "name": name} }
+	namer := newNodeCopyNamer([]any{node("tile", "Router"), node("folder", "Media")})
+	a, b, f, m := node("tile", "Router"), node("tile", "Router"), node("folder", "Router"), node("tile", "Media")
+	for _, n := range []configdoc.Obj{a, b, f, m} {
+		namer.name(n)
+	}
+	for _, c := range []struct{ got, want string }{
+		{a["name"].(string), "Router (Copy)"},
+		{b["name"].(string), "Router (Copy 2)"},
+		{f["name"].(string), "Router"}, // a folder doesn't clash with a tile
+		{m["name"].(string), "Media"},  // nor a tile with a folder
+	} {
+		if c.got != c.want {
+			t.Errorf("got %q, want %q", c.got, c.want)
+		}
+	}
+	tabs := newTabCopyNamer([]any{configdoc.Obj{"name": "Main"}})
+	t1, t2 := configdoc.Obj{"name": "Main"}, configdoc.Obj{"name": "Main"}
+	tabs.name(t1)
+	tabs.name(t2)
+	if t1["name"] != "Main (Copy)" || t2["name"] != "Main (Copy 2)" {
+		t.Errorf("tabs: got %q, %q", t1["name"], t2["name"])
+	}
+}
