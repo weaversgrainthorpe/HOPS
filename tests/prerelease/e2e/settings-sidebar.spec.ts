@@ -158,6 +158,8 @@ test.describe('settings: sidebar and separate pages', () => {
           bg: cs.backgroundColor,
           outline: outlineVisible ? ratio(over(parse(cs.outlineColor), sideBg), sideBg) : 0,
           outlineVsItem: outlineVisible ? ratio(over(parse(cs.outlineColor), bg), bg) : 0,
+          // A ring drawn outside the item (outline-offset >= 0) sits on the sidebar, not on the item.
+          ringOutside: parseFloat(cs.outlineOffset) >= 0,
         };
       });
     }, sel);
@@ -191,7 +193,7 @@ test.describe('settings: sidebar and separate pages', () => {
       const [f] = await measure('nav[aria-label="Settings sections"] .side-item:focus-visible');
       expect(f?.name, `Tab reaches ${name}`).toBe(name);
       expect(f.outline, `${name}: focus ring vs the sidebar`).toBeGreaterThanOrEqual(3);
-      expect(f.outlineVsItem, `${name}: focus ring vs its own background`).toBeGreaterThanOrEqual(3);
+      if (!f.ringOutside) expect(f.outlineVsItem, `${name}: focus ring vs its own background`).toBeGreaterThanOrEqual(3);
       expect(f.text, `${name}: focused text`).toBeGreaterThanOrEqual(4.5);
     }
   });

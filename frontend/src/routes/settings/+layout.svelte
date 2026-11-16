@@ -283,20 +283,25 @@
 {/if}
 
 <style>
-  /* The sidebar is always light-on-dark, whatever the theme, with its own fixed colours so its
-     contrast is known (WCAG AA, checked by the settings-sidebar e2e):
-       item text   #e2e8f0 on #0b1220 ≈ 15:1
-       current     #ffffff on #1d4ed8 ≈ 6.7:1 (plus a light bar on the left)
-       hover       #ffffff on #1e293b ≈ 14:1
-       focus ring  #fbbf24 on #0b1220 ≈ 11:1 */
+  /* The sidebar follows the theme (owner, 2026-11-16: "otherwise why have a theme"): the theme's
+     panel colour, page text, raised colour for hover and the accent for the current item. Checked
+     for every preset in light and dark (settingsSidebarTheme.test.ts, settings-sidebar e2e):
+       item text     --text-primary on --bg-secondary  >= 4.5:1
+       hover         --text-primary on --bg-tertiary   >= 4.5:1
+       current       --on-accent on --accent-solid      >= 4.5:1, and the current item's fill
+                     --accent-solid on --bg-secondary   >= 3:1
+       focus ring    --text-primary (as the item text) */
   .settings-shell {
-    --sb-bg: #0b1220;
-    --sb-text: #e2e8f0;
-    --sb-hover-bg: #1e293b;
-    --sb-current-bg: #1d4ed8;
-    --sb-current-bar: #bfdbfe;
-    --sb-focus: #fbbf24;
-    --sb-border: #1e293b;
+    --sb-bg: var(--bg-secondary);
+    --sb-text: var(--text-primary);
+    --sb-hover-bg: var(--bg-tertiary);
+    --sb-hover-text: var(--text-primary);
+    --sb-current-bg: var(--accent-solid);
+    --sb-current-text: var(--on-accent);
+    --sb-current-bar: var(--on-accent);
+    --sb-sub-current-bar: var(--accent-solid);
+    --sb-focus: var(--text-primary);
+    --sb-border: var(--border);
     display: flex;
     align-items: stretch;
     min-height: calc(100vh - var(--navbar-bar));
@@ -321,7 +326,7 @@
     margin: 0 0 1rem;
     padding: 0 0.75rem;
     font-size: 1.35rem;
-    color: #f8fafc;
+    color: var(--sb-text);
   }
 
   .sidebar ul {
@@ -351,13 +356,13 @@
 
   .side-item:hover {
     background: var(--sb-hover-bg);
-    color: #ffffff;
+    color: var(--sb-hover-text);
   }
 
   .side-item[aria-current='page'] {
     background: var(--sb-current-bg);
     border-left-color: var(--sb-current-bar);
-    color: #ffffff;
+    color: var(--sb-current-text);
     font-weight: 600;
   }
 
@@ -366,12 +371,20 @@
     outline-offset: -3px;
   }
 
+  /* On the current item the ring goes outside it, on the menu colour (the page text colour there is
+     >= 4.5:1, but not always 3:1 on the accent fill), with a thin inner ring in the item's own text
+     colour. */
+  .side-item[aria-current='page']:focus-visible {
+    outline-offset: 2px;
+    box-shadow: inset 0 0 0 2px var(--sb-current-text);
+  }
+
   .side-item :global(svg) {
     flex-shrink: 0;
   }
 
   /* Global settings' groups: indented under it. The group in view gets the light bar and
-     white bold text on the hover colour (#ffffff on #1e293b ≈ 14:1); the others #e2e8f0 ≈ 15:1. */
+     bold page text on the hover colour, with the accent bar. */
   .sidebar .sub-list {
     gap: 0.1rem;
     margin: 0.25rem 0 0.35rem 1.6rem;
@@ -391,13 +404,13 @@
 
   .sub-item:hover {
     background: var(--sb-hover-bg);
-    color: #ffffff;
+    color: var(--sb-hover-text);
   }
 
   .sub-item[aria-current='location'] {
     background: var(--sb-hover-bg);
-    border-left-color: var(--sb-current-bar);
-    color: #ffffff;
+    border-left-color: var(--sb-sub-current-bar);
+    color: var(--sb-hover-text);
     font-weight: 600;
   }
 
@@ -599,7 +612,7 @@
       width: auto;
       padding: 0.45rem 0.7rem;
       border-left: none;
-      border: 1px solid #334155;
+      border: 1px solid var(--sb-border);
       border-radius: 999px;
       font-size: 0.875rem;
     }
