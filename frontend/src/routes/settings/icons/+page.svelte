@@ -3,6 +3,7 @@
   import { onMount } from 'svelte';
   import Icon, { listIcons } from '@iconify/svelte';
   import Button from '$lib/components/shared/Button.svelte';
+  import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import IconManageDialogs from '$lib/components/admin/IconManageDialogs.svelte';
   import CategoryRenameForm from '$lib/components/admin/CategoryRenameForm.svelte';
   import IconFromAddress from '$lib/components/admin/IconFromAddress.svelte';
@@ -19,11 +20,15 @@
     newCategoryId,
     uploadSummary,
     uploadTypeProblem,
-    usageSummary,
+    shownIconName,
+    sortIcons,
+    usageShort,
+    usageTitle,
     userCategories,
     ICON_UPLOAD_TYPES,
     YOUR_ICONS,
     type IconUsage,
+    type IconSort,
     type IconUse,
     type UploadOutcome
   } from '$lib/icons/iconManage';
@@ -56,6 +61,7 @@
   let uploadResults = $state<UploadOutcome[]>([]);
   let fileInput = $state<HTMLInputElement | null>(null);
   let showFromAddress = $state(false);
+  let sort = $state<IconSort>('name');
 
   // Edit icon, Delete (with where it is used) and Delete category: the shared dialogs.
   let manage = $state<IconManageDialogs | null>(null);
@@ -91,6 +97,7 @@
   const usesOf = (id: string): IconUse[] | null => (usage && Object.hasOwn(usage.icons, id) ? usage.icons[id] : null);
   // The last usage refresh failed: what is shown is from an earlier check and may be out of date.
   let usageStale = $derived(!!usageError && !!usage);
+  let sorted = $derived(sortIcons(shown, sort, usesOf));
   const errText = (e: unknown, fallback: string) => (e instanceof Error && e.message ? e.message : fallback);
 
   async function loadUsage() {
@@ -187,11 +194,7 @@
   <h2 class="section-title">Icons</h2>
 </header>
 <p class="lede">
-  Your icons: the ones you uploaded, the ones you added from a web address, and the ones HOPS saved from your devices' own
-  pages. A small tag on each says which. Pictures from a web address and from your devices go in the category Found on your
-  network. They appear under "{YOUR_ICONS.name}" in the icon picker, where you can manage them the same way. Each
-  icon shows where it is used, so deleting one never breaks an image without warning. Below them, search the icons that come with
-  HOPS.
+  Your own icons, then the icons that come with HOPS. Each of yours says where it is used, so you can delete one safely.
 </p>
 
 {#if loadFailed}
@@ -223,7 +226,7 @@
       {/each}
     </div>
   {/if}
-  <div class="toolbar">
+  <div class="toolbar" role="group" aria-label="Find your icons">
     <label class="field grow">
       <span>Search icons</span>
       <input type="search" bind:value={query} placeholder="Name…" autocomplete="off" />
@@ -238,6 +241,16 @@
       </select>
     </label>
     <label class="field">
+      <span>Sort by</span>
+      <select bind:value={sort}>
+        <option value="name">Name</option>
+        <option value="most-used">Most used</option>
+        <option value="unused-first">Not used first</option>
+      </select>
+    </label>
+  </div>
+  <div class="toolbar" role="group" aria-label="Add icons">
+    <label class="field">
       <span>Upload into</span>
       <select bind:value={uploadCategory} disabled={!loaded}>
         {#each categories as c (c.id)}
@@ -245,14 +258,8 @@
         {/each}
       </select>
     </label>
-    <div class="field">
-      <span aria-hidden="true">&nbsp;</span>
-      <Button icon="mdi:upload" onclick={() => fileInput?.click()} loading={uploading} disabled={uploading || !loaded}>Upload icons</Button>
-    </div>
-    <div class="field">
-      <span aria-hidden="true">&nbsp;</span>
-      <Button variant="secondary" icon="mdi:link-variant" onclick={() => (showFromAddress = !showFromAddress)} disabled={!loaded}>From address</Button>
-    </div>
+    <Button icon="mdi:upload" onclick={() => fileInput?.click()} loading={uploading} disabled={uploading || !loaded}>Upload icons</Button>
+    <Button variant="secondary" icon="mdi:link-variant" onclick={() => (showFromAddress = !showFromAddress)} disabled={!loaded}>From address</Button>
     <input
       bind:this={fileInput}
       class="file-input"
@@ -307,28 +314,41 @@
       <p class="muted count" role="status">
         {shown.length === uploads.length ? `${uploads.length} icon${uploads.length === 1 ? '' : 's'}` : `Showing ${shown.length} of ${uploads.length}`}
       </p>
-      <ul class="icon-grid" aria-label={YOUR_ICONS.name}>
-        {#each shown as icon (icon.id)}
+      <ul class="icon-rows" aria-label={YOUR_ICONS.name}>
+        {#each sorted as icon (icon.id)}
           {@const uses = usesOf(icon.id)}
-          <li class="icon-card" data-icon-id={icon.id}>
+          <li class="icon-row" data-icon-id={icon.id}>
             <div class="thumb"><img src={iconSrc(icon.imageUrl)} alt="" loading="lazy" decoding="async" /></div>
             <div class="meta">
-              <p class="name">{icon.name}</p>
-              <p class="cat">{categoryName(icon.categoryId)} <span class="source-tag">{iconSourceTag(icon)}</span></p>
-              <p class="used" class:in-use={uses && uses.length > 0} class:unknown={!uses} class:stale={uses && usageStale}>
-                {uses ? usageSummary(uses) : 'Where used: unknown'}{uses && usageStale ? ' (may be out of date)' : ''}
+              <p class="name" title={icon.name} data-full-name={icon.name}>{shownIconName(icon.name)}</p>
+              <p class="details">
+                <span class="cat">{categoryName(icon.categoryId)}</span>
+                <span class="sep" aria-hidden="true">·</span>
+                <span class="source-tag">{iconSourceTag(icon)}</span>
+                <span class="sep" aria-hidden="true">·</span>
+                <span
+                  class="used"
+                  class:in-use={uses && uses.length > 0}
+                  class:unknown={!uses}
+                  class:stale={uses && usageStale}
+                  title={uses && uses.length > 0 ? usageTitle(uses) : undefined}
+                >{uses ? usageShort(uses) : 'Where used: unknown'}{uses && usageStale ? ' (may be out of date)' : ''}</span>
               </p>
             </div>
             <div class="actions">
-              <Button variant="secondary" size="small" icon="mdi:pencil" onclick={() => manage?.edit(icon)} ariaLabel={`Edit ${icon.name}`} />
-              <Button
-                variant="danger"
-                size="small"
-                icon="mdi:trash-can"
-                onclick={() => void manage?.remove(icon)}
-                loading={deletingId === icon.id}
+              <button
+                type="button"
+                class="btn-secondary"
+                onclick={() => manage?.edit(icon)}
+                aria-label={`Rename ${icon.name}`}
+                title="Rename, or move to another category"
+              ><Icon icon="mdi:pencil" width={18} />Rename</button>
+              <ActionButton
+                action="delete"
+                busy={deletingId === icon.id}
                 disabled={deletingId !== null}
                 ariaLabel={`Delete ${icon.name}`}
+                onclick={() => void manage?.remove(icon)}
               />
             </div>
           </li>
@@ -354,7 +374,7 @@
               <span class="cat-name">{c.name}</span>
               <span class="cat-count">{n} icon{n === 1 ? '' : 's'}</span>
               <span class="cat-actions">
-                <Button variant="secondary" size="small" icon="mdi:pencil" onclick={() => (renamingId = c.id)} ariaLabel={`Rename ${c.name}`} />
+                <Button variant="secondary" size="small" icon="mdi:pencil" onclick={() => (renamingId = c.id)} ariaLabel={`Rename category ${c.name}`} />
                 <Button variant="danger" size="small" icon="mdi:trash-can" onclick={() => void manage?.removeCategory(c)} disabled={catBusy} ariaLabel={`Delete category ${c.name}`} />
               </span>
             {/if}
@@ -463,6 +483,9 @@
     font: inherit;
     font-size: 0.9rem;
     min-width: 0;
+    /* The search box and the lists the same height, so their labels line up. */
+    box-sizing: border-box;
+    min-height: 2.4rem;
   }
 
   .file-input {
@@ -520,8 +543,7 @@
 
   .source-tag {
     display: inline-block;
-    margin-left: 0.25rem;
-    font-size: 0.7rem;
+    font-size: 0.75rem;
     padding: 0 0.35rem;
     border: 1px solid var(--border);
     border-radius: 9999px;
@@ -586,30 +608,35 @@
     font-size: 0.875rem;
   }
 
-  .icon-grid {
+  /* Your icons: one bordered row each, like the Settings › Dashboards reports (Duplicates, Dead
+     links): the picture, the name on one line (cut with "…", the full name in its tooltip), a small
+     line of details, and the actions on the right. Narrow, the actions drop below; the name never
+     wraps word by word. */
+  .icon-rows {
     list-style: none;
     margin: 0;
     padding: 0;
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
-    gap: 0.75rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
   }
 
-  .icon-card {
-    display: grid;
-    grid-template-columns: auto 1fr auto;
+  .icon-row {
+    display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 0.75rem;
-    padding: 0.65rem 0.75rem;
+    gap: 0.5rem 0.75rem;
+    padding: 0.6rem 0.8rem;
     border: 1px solid var(--border);
-    border-radius: var(--radius-md);
+    border-radius: 0.4rem;
     background: var(--bg-secondary);
     min-width: 0;
   }
 
   .thumb {
-    width: 48px;
-    height: 48px;
+    flex: none;
+    width: 40px;
+    height: 40px;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -618,29 +645,40 @@
   }
 
   .thumb img {
-    max-width: 40px;
-    max-height: 40px;
+    max-width: 32px;
+    max-height: 32px;
     object-fit: contain;
   }
 
   .meta {
+    flex: 1 1 12rem;
     min-width: 0;
   }
 
   .meta p {
     margin: 0;
-    overflow-wrap: anywhere;
   }
 
   .name {
     font-weight: 600;
     color: var(--text-primary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
-  .cat,
-  .used {
-    font-size: 0.8rem;
+  .details {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.1rem 0.4rem;
+    font-size: 0.85rem;
     color: var(--text-secondary);
+  }
+
+  .used {
+    min-width: 0;
+    overflow-wrap: anywhere;
   }
 
   .used.in-use {
@@ -652,7 +690,14 @@
     font-style: italic;
   }
 
-  .actions,
+  .actions {
+    display: flex;
+    gap: 0.5rem;
+    margin-left: auto;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+
   .cat-actions {
     display: flex;
     gap: 0.35rem;
@@ -701,9 +746,4 @@
     text-decoration: underline;
   }
 
-  @media (max-width: 640px) {
-    .icon-grid {
-      grid-template-columns: 1fr;
-    }
-  }
 </style>

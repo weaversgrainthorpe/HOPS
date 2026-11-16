@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/svelte';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 
 // /settings/icons: the uploaded icons with where each is used, upload, rename/recategorise,
 // delete (warning first when in use) and the user's categories. Every failure is visible.
@@ -93,6 +95,57 @@ describe('/settings/icons', () => {
 		expect(a.textContent).toContain('Mine');
 		expect(card('Bravo').textContent).toContain('Not used');
 		expect(within(grid).queryByText('Docker')).toBeNull();
+	});
+
+	it('each icon is one row: name on one line with the full name in its tooltip, details, Rename and Delete', async () => {
+		const hash = '1ffe1c4db4cd19f95e650765d9b361fd';
+		api.getIcons.mockResolvedValue([
+			...structuredClone(icons),
+			{ id: 'ih', name: hash, icon: '', categoryId: 'uploads', imageUrl: '/icons/h.png', isPreset: false, createdAt: '' }
+		]);
+		const u = structuredClone(usage);
+		(u.icons as Record<string, unknown[]>).ih = [];
+		api.getIconUsage.mockResolvedValue(u);
+		render(Page);
+		const list = await screen.findByRole('list', { name: 'Your icons' });
+		const row = list.querySelector('[data-icon-id="ih"]') as HTMLElement;
+		const name = row.querySelector('.name') as HTMLElement;
+		// A hash name is shortened on screen; the full one is in the tooltip and the buttons' names.
+		expect(name.textContent).toBe('1ffe1c4d…');
+		expect(name.title).toBe(hash);
+		// One line, cut with an ellipsis, never wrapped word by word (jsdom has no layout, so the page's
+		// own rule for the name is read; the e2e checks the real height at 1024 and 1600 px).
+		const src = readFileSync(resolve(process.cwd(), 'src/routes/settings/icons/+page.svelte'), 'utf8');
+		const rule = src.match(/\n {2}\.name \{([^}]*)\}/)?.[1] ?? '';
+		expect(rule).toContain('white-space: nowrap');
+		expect(rule).toContain('overflow: hidden');
+		expect(rule).toContain('text-overflow: ellipsis');
+		// The row's text column can shrink, so the ellipsis applies instead of the row overflowing.
+		expect(src.match(/\n {2}\.meta \{([^}]*)\}/)?.[1]).toContain('min-width: 0');
+		expect(within(row).getByRole('button', { name: `Rename ${hash}` }).textContent).toContain('Rename');
+		expect(within(row).getByRole('button', { name: `Delete ${hash}` }).textContent).toContain('Delete');
+		expect(row.querySelector('.details')?.textContent?.replace(/\s+/g, ' ').trim()).toBe('Uploads · Uploaded · Not used');
+		// A name that is not a hash is shown as it is.
+		expect(card('Bravo').querySelector('.name')?.getAttribute('title')).toBe('Bravo');
+	});
+
+	it('Sort by: Most used and Not used first reorder the rows', async () => {
+		render(Page);
+		const list = await screen.findByRole('list', { name: 'Your icons' });
+		const order = () => Array.from(list.querySelectorAll('.name')).map((n) => n.textContent);
+		expect(order()).toEqual(['Alpha <b>bold</b>', 'Bravo']);
+		await fireEvent.change(screen.getByLabelText('Sort by'), { target: { value: 'unused-first' } });
+		expect(order()).toEqual(['Bravo', 'Alpha <b>bold</b>']);
+		await fireEvent.change(screen.getByLabelText('Sort by'), { target: { value: 'most-used' } });
+		expect(order()).toEqual(['Alpha <b>bold</b>', 'Bravo']);
+	});
+
+	it('the where-used line lists every place in its tooltip', async () => {
+		render(Page);
+		await screen.findByRole('list', { name: 'Your icons' });
+		const used = card('Alpha <b>bold</b>').querySelector('.used') as HTMLElement;
+		expect(used.title.split('\n')).toHaveLength(3);
+		expect(used.title).toContain('Tile "Plex" on Home › Main');
 	});
 
 	it('search filters by name and says when nothing matches', async () => {
@@ -203,7 +256,7 @@ describe('/settings/icons', () => {
 		api.updateIcon.mockResolvedValue(undefined);
 		render(Page);
 		await screen.findByRole('list', { name: 'Your icons' });
-		await fireEvent.click(screen.getByRole('button', { name: 'Edit Bravo' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Rename Bravo' }));
 		const dlg = await screen.findByRole('dialog', { name: /Edit icon/ });
 		await fireEvent.input(within(dlg).getByLabelText('Name'), { target: { value: '  Bravo 2 ' } });
 		await fireEvent.change(within(dlg).getByLabelText('Category'), { target: { value: 'spare' } });
@@ -214,7 +267,7 @@ describe('/settings/icons', () => {
 	it('an empty name is refused before saving', async () => {
 		render(Page);
 		await screen.findByRole('list', { name: 'Your icons' });
-		await fireEvent.click(screen.getByRole('button', { name: 'Edit Bravo' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Rename Bravo' }));
 		const dlg = await screen.findByRole('dialog', { name: /Edit icon/ });
 		await fireEvent.input(within(dlg).getByLabelText('Name'), { target: { value: '   ' } });
 		await fireEvent.click(within(dlg).getByRole('button', { name: 'Save' }));
@@ -238,7 +291,7 @@ describe('/settings/icons', () => {
 		await waitFor(() => expect(api.createIconCategory).toHaveBeenCalled());
 		expect(api.createIconCategory.mock.calls[0][0]).toMatchObject({ name: 'Fresh', icon: 'mdi:folder-outline', order: 22 });
 
-		await fireEvent.click(screen.getByRole('button', { name: 'Rename Spare' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Rename category Spare' }));
 		await fireEvent.input(screen.getByLabelText('New name for Spare'), { target: { value: 'Extra' } });
 		await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 		await waitFor(() => expect(api.updateIconCategory).toHaveBeenCalledWith('spare', { name: 'Extra' }));

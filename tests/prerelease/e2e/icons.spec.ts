@@ -1,5 +1,5 @@
 import { test, expect, type Page } from './fixtures';
-import { getCsrfToken, deleteDashboardsNamed } from '../helpers';
+import { getCsrfToken, deleteDashboardsNamed, setUsableWidth } from '../helpers';
 
 // Settings › Icons, in a REAL browser and server: upload (one and several), rename, recategorise,
 // delete (an icon in use lists its places first), the user's categories, search, the sidebar
@@ -120,7 +120,7 @@ test.describe('Settings › Icons', () => {
 		const name = `ren-${tag()}`;
 		await apiUpload(page, name);
 		await openIcons(page);
-		await page.getByRole('button', { name: `Edit ${name}`, exact: true }).click();
+		await page.getByRole('button', { name: `Rename ${name}`, exact: true }).click();
 		const dlg = page.getByRole('dialog', { name: 'Edit icon' });
 		await dlg.getByLabel('Name').fill(`${name}-renamed`);
 		await dlg.getByRole('button', { name: 'Save' }).click();
@@ -136,7 +136,7 @@ test.describe('Settings › Icons', () => {
 		await apiCategory(page, catName);
 		await apiUpload(page, name);
 		await openIcons(page);
-		await page.getByRole('button', { name: `Edit ${name}`, exact: true }).click();
+		await page.getByRole('button', { name: `Rename ${name}`, exact: true }).click();
 		const dlg = page.getByRole('dialog', { name: 'Edit icon' });
 		await dlg.getByLabel('Category').selectOption({ label: catName });
 		await dlg.getByRole('button', { name: 'Save' }).click();
@@ -206,7 +206,7 @@ test.describe('Settings › Icons', () => {
 		const id = all.find((c: { name: string }) => c.name === `Mine ${t}`).id;
 		madeCats.push(id);
 
-		await page.getByRole('button', { name: `Rename Mine ${t}` }).click();
+		await page.getByRole('button', { name: `Rename category Mine ${t}` }).click();
 		await page.getByLabel(`New name for Mine ${t}`).fill(`Ours ${t}`);
 		await cats.getByRole('button', { name: 'Save' }).click();
 		const row2 = cats.getByRole('listitem').filter({ hasText: `Ours ${t}` });
@@ -237,6 +237,43 @@ test.describe('Settings › Icons', () => {
 		await expect(card(page, `findme-${t}`)).toBeVisible();
 		await page.getByLabel('Search icons').fill(`nothing-${t}`);
 		await expect(page.getByText(`None of your icons match "nothing-${t}".`)).toBeVisible();
+	});
+
+	test('your icons are rows: every name is one line high at 1024 and 1600 px, long and hash names cut with "…"', async ({ page }) => {
+		const t = tag();
+		const long = `long-${t} Pitacs Twin & Earth Cable (6242Y) Grey 2.5mm2 Drum | Extra Long Synthetic Name`;
+		const hash = `${t}`.replace(/[^0-9a-f]/g, '0').padEnd(32, 'a').slice(0, 32);
+		await apiUpload(page, long);
+		await apiUpload(page, hash);
+		await apiUpload(page, `short-${t}`);
+		for (const width of [1024, 1600]) {
+			await setUsableWidth(page, width, 900);
+			await openIcons(page);
+			await expect(card(page, `short-${t}`)).toBeVisible();
+			const names = grid(page).locator('.name');
+			const n = await names.count();
+			expect(n).toBeGreaterThanOrEqual(3);
+			// One line: the name box is no taller than one line of its own text.
+			for (let i = 0; i < n; i++) {
+				const h = await names.nth(i).evaluate((el) => {
+					const lh = parseFloat(getComputedStyle(el).lineHeight) || parseFloat(getComputedStyle(el).fontSize) * 1.6;
+					return { box: el.getBoundingClientRect().height, line: lh };
+				});
+				expect(h.box, `${width} px: name ${i} is one line`).toBeLessThanOrEqual(h.line + 1);
+			}
+			// The long name has its full text in the tooltip; at 1024 px it doesn't fit, so it is cut.
+			const longName = grid(page).locator('.name', { hasText: `long-${t}` });
+			await expect(longName).toHaveAttribute('title', long);
+			if (width === 1024) expect(await longName.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+			// The hash shows its first 8 characters; the stored name stays whole.
+			await expect(grid(page).locator('.name', { hasText: `${hash.slice(0, 8)}…` })).toHaveAttribute('title', hash);
+			// Rename and Delete stay on the row, labelled.
+			const row = card(page, `short-${t}`);
+			await expect(row.getByRole('button', { name: `Rename short-${t}` })).toHaveText(/Rename/);
+			await expect(row.getByRole('button', { name: `Delete short-${t}` })).toHaveText(/Delete/);
+			// No sideways page scroll.
+			expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+		}
 	});
 
 	test('the offline note gives the bundled counts and links to Global settings › Uploads', async ({ page }) => {

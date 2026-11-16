@@ -1,6 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import {
 	usageSummary,
+	usageShort,
+	usageTitle,
+	shownIconName,
+	sortIcons,
 	usePlace,
 	filterIcons,
 	categoryCounts,
@@ -50,6 +54,42 @@ describe('usageSummary', () => {
 			usageSummary([use('tile', 'a', 'Home'), use('folder', 'f', 'Home'), use('tab', 't', 'Home'), use('tile', 'b', 'Home')])
 		).toBe('Used by 2 tiles, 1 folder and 1 tab on Home');
 	});
+});
+
+describe('usageShort', () => {
+	it('names up to two dashboards in full', () => {
+		expect(usageShort([use('tile', 'a', 'Home'), use('tile', 'b', 'Media')])).toBe('Used by 2 tiles on Home, Media');
+		expect(usageShort([])).toBe('Not used');
+	});
+	it('with more, names the first and says how many more', () => {
+		const u = [use('tile', 'a', 'Weavers'), use('tile', 'b', 'Media'), use('folder', 'f', 'Lab'), use('tile', 'c', 'Weavers')];
+		expect(usageShort(u)).toBe('Used by 3 tiles and 1 folder on Weavers and 2 more');
+		expect(usageTitle(u).split('\n')).toHaveLength(4);
+	});
+});
+
+describe('shownIconName', () => {
+	it('shortens a hash name and leaves any other name alone', () => {
+		expect(shownIconName('1ffe1c4db4cd19f95e650765d9b361fd')).toBe('1ffe1c4d…');
+		expect(shownIconName('Plex')).toBe('Plex');
+		expect(shownIconName('cafe')).toBe('cafe');
+		expect(shownIconName('Pitacs Twin & Earth Cable (6242Y) Grey 2.5mm2 Drum |')).toBe('Pitacs Twin & Earth Cable (6242Y) Grey 2.5mm2 Drum |');
+	});
+});
+
+describe('sortIcons', () => {
+	const list = [{ id: 'a' }, { id: 'b' }, { id: 'c' }, { id: 'd' }];
+	const uses: Record<string, IconUse[] | null> = {
+		a: [],
+		b: [use('tile', 'x', 'Home'), use('tile', 'y', 'Home')],
+		c: null,
+		d: [use('tile', 'z', 'Home')]
+	};
+	const of = (id: string) => uses[id];
+	const ids = (l: { id: string }[]) => l.map((i) => i.id);
+	it('Name keeps the order', () => expect(ids(sortIcons(list, 'name', of))).toEqual(['a', 'b', 'c', 'd']));
+	it('Most used: most places first; unknown last', () => expect(ids(sortIcons(list, 'most-used', of))).toEqual(['b', 'd', 'a', 'c']));
+	it('Not used first: unused, then used; unknown last', () => expect(ids(sortIcons(list, 'unused-first', of))).toEqual(['a', 'b', 'd', 'c']));
 });
 
 describe('usePlace', () => {

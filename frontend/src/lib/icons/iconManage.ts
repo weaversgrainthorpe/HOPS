@@ -128,6 +128,48 @@ export function usageSummary(uses: readonly IconUse[]): string {
 	return `Used by ${joinAnd(parts)} on ${dashboards.map((d) => d || '(unnamed dashboard)').join(', ')}`;
 }
 
+/**
+ * The one-line form for a row: usageSummary, but with more than two dashboards only the first is
+ * named, "Used by 7 tiles on Weavers and 2 more" (the full list goes in usageTitle).
+ */
+export function usageShort(uses: readonly IconUse[]): string {
+	const dashboards = new Set(uses.map((u) => u.dashboard));
+	if (dashboards.size <= 2) return usageSummary(uses);
+	const full = usageSummary(uses);
+	const first = uses[0].dashboard || '(unnamed dashboard)';
+	return `${full.slice(0, full.lastIndexOf(' on '))} on ${first} and ${dashboards.size - 1} more`;
+}
+
+/** Every place an icon is used, one per line (a row's tooltip); '' when it is not used. */
+export function usageTitle(uses: readonly IconUse[]): string {
+	return uses.map(usePlace).join('\n');
+}
+
+/**
+ * A name as a row shows it: a name that is just a long hex hash (an upload saved without a name) is
+ * cut to its first 8 characters and "…"; any other name as it is. The stored name never changes.
+ */
+export function shownIconName(name: string): string {
+	return /^[0-9a-f]{16,}$/i.test(name) ? `${name.slice(0, 8)}…` : name;
+}
+
+export type IconSort = 'name' | 'most-used' | 'unused-first';
+
+/**
+ * Your icons in the chosen order (the list is already by name). Most used: the most places first;
+ * Not used first: the unused ones, then the rest. An icon whose use is unknown (null) counts as neither
+ * used nor unused and goes last, so "unknown" is never shown as "not used". Ties keep the name order.
+ */
+export function sortIcons<T extends { id: string }>(icons: readonly T[], sort: IconSort, usesOf: (id: string) => readonly IconUse[] | null): T[] {
+	if (sort === 'name') return [...icons];
+	const rank = (i: T): number => {
+		const u = usesOf(i.id);
+		if (!u) return Number.POSITIVE_INFINITY;
+		return sort === 'most-used' ? -u.length : u.length === 0 ? 0 : 1;
+	};
+	return [...icons].map((icon, at) => ({ icon, at, r: rank(icon) })).sort((a, b) => a.r - b.r || a.at - b.at).map((x) => x.icon);
+}
+
 const KIND_LABEL: Record<IconUse['kind'], string> = { tile: 'Tile', folder: 'Folder', tab: 'Tab', dashboard: 'Dashboard' };
 
 /** One line per place, for the in-use warning: 'Tile "Plex" on Home › Main, in folder "Media"'. */
