@@ -2,12 +2,12 @@ import { test, expect, type Page, type BrowserContext, type Locator } from './fi
 import { getCsrfToken } from '../helpers';
 
 // One size slider, five stops (Small, Small+, Medium, Medium+, Large) for a tile, a closed
-// folder and a folder's contents. On a 1920 px screen the tab grid is 1856 px wide, 48 cells,
-// so a size of `span` cells is span x 1856/48 px square. Synthetic data only.
+// folder and a folder's contents. On a 1920 px screen the tab grid is 48 cells across its drawn width (1856 px,
+// less a classic scrollbar's reserved gutter), so a size of `span` cells is span x that width / 48 px square.
+// Synthetic data only.
 
 test.use({ viewport: { width: 1920, height: 1100 } });
 
-const CELL = 1856 / 48;
 const SIZES = [
   { key: 'small', name: 'Small', span: 2 },
   { key: 'smallplus', name: 'Small+', span: 3 },
@@ -83,8 +83,17 @@ async function settled(page: Page) {
   });
 }
 
-function expectSquare(b: { width: number; height: number }, cells: number, what: string) {
-  const px = cells * CELL;
+/**
+ * The tab grid's cell, from the grid's own drawn width (48 cells): the page's usable width, which a classic
+ * scrollbar's reserved gutter (html scrollbar-gutter: stable) narrows, never the window's.
+ */
+async function cellOf(page: Page) {
+  const w = (await page.locator('.tab-canvas').first().boundingBox())!.width;
+  return w / 48;
+}
+
+async function expectSquare(page: Page, b: { width: number; height: number }, cells: number, what: string) {
+  const px = cells * (await cellOf(page));
   expect(Math.abs(b.width - px), `${what}: width ${b.width} vs ${px}`).toBeLessThanOrEqual(0.5);
   expect(Math.abs(b.height - px), `${what}: height ${b.height} vs ${px}`).toBeLessThanOrEqual(0.5);
 }
@@ -123,19 +132,19 @@ test('a tile takes each of the five sizes from the slider, square, and keeps it 
     await dlg.getByRole('button', { name: /^Save/ }).click();
     await expect(dlg).toBeHidden();
     await settled(page);
-    expectSquare(await size(node(page, f.id('t'))), s.span, `${s.name} in edit mode`);
+    await expectSquare(page, await size(node(page, f.id('t'))), s.span, `${s.name} in edit mode`);
   }
   await saveDraft(page);
   await page.reload();
   await expect(node(page, f.id('t'))).toBeVisible();
-  expectSquare(await size(node(page, f.id('t'))), 8, 'Large after reload');
+  await expectSquare(page, await size(node(page, f.id('t'))), 8, 'Large after reload');
 });
 
 test('each size, saved, draws the same square after a reload', async ({ page, context }) => {
   const f = await importDash(page, context, (id) =>
     SIZES.map((s, i) => kid(id(s.key), s.name, { size: s.key, placement: { x: 0, y: i * 9, w: s.span, h: s.span } })));
   await page.goto(f.path);
-  for (const s of SIZES) expectSquare(await size(node(page, f.id(s.key))), s.span, s.name);
+  for (const s of SIZES) await expectSquare(page, await size(node(page, f.id(s.key))), s.span, s.name);
 });
 
 test('arrow keys on the slider step one size, and the names sit under stops 0, 2 and 4', async ({ page, context }) => {
@@ -170,11 +179,11 @@ test('a folder: contents at Medium+ draw items 6 cells square; its closed size a
   await dlg.getByRole('button', { name: /^Save/ }).click();
   await expect(dlg).toBeHidden();
   await settled(page);
-  expectSquare(await size(node(page, f.id('a'))), 6, 'a Medium+ item in the folder');
+  await expectSquare(page, await size(node(page, f.id('a'))), 6, 'a Medium+ item in the folder');
   await saveDraft(page);
   await page.reload();
   await expect(node(page, f.id('a'))).toBeVisible();
-  expectSquare(await size(node(page, f.id('a'))), 6, 'a Medium+ item after a reload');
+  await expectSquare(page, await size(node(page, f.id('a'))), 6, 'a Medium+ item after a reload');
   const cfg = await (await page.request.get('/api/config')).json();
   const saved = cfg.dashboards.find((d: { id: string }) => d.id === f.id('dash')).tabs[0].root.children.find((n: { id: string }) => n.id === f.id('f'));
   expect(saved).toMatchObject({ contentSize: 'mediumplus', size: 'smallplus' });

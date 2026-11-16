@@ -8,7 +8,7 @@
 // Under 360 px only, and only when that makes the title whole, the pair folds into one 40 px "Text
 // size" button that opens the same two buttons just below it (the fallback the brief allows at 320).
 import { test, expect, type Page, type BrowserContext, type Browser } from './fixtures';
-import { getCsrfToken, closeContext } from '../helpers';
+import { getCsrfToken, closeContext, setUsableWidth } from '../helpers';
 
 const WIDTHS = [320, 360, 375, 390, 414];
 const MIN_TAP = 40;
@@ -82,7 +82,7 @@ const up = (page: Page) => page.locator('.navbar').getByRole('button', { name: '
  * centre as the wider side allows.
  */
 async function phoneBarHolds(page: Page, label: string, o: { whole: boolean } = { whole: true }) {
-  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth),
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.getBoundingClientRect().width),
     { message: `${label}: no sideways scroll`, timeout: 2000 }).toBeLessThanOrEqual(0);
   await settle(page);
   await reveal(page, label);
@@ -93,7 +93,7 @@ async function phoneBarHolds(page: Page, label: string, o: { whole: boolean } = 
     if (await b.isEnabled()) await b.click({ trial: true, timeout: 3000 });
   }
   const r = await page.evaluate(() => {
-    const view = document.documentElement.clientWidth;
+    const view = document.documentElement.getBoundingClientRect().width;
     const shown = (e: Element) => { const b = e.getBoundingClientRect(); return b.width > 0 && b.height > 0 && getComputedStyle(e).visibility !== 'hidden'; };
     const box = (e: Element) => { const b = e.getBoundingClientRect(); return { left: b.left, right: b.right, top: b.top, bottom: b.bottom, w: b.width, h: b.height }; };
     const name = (e: Element) => `${e.getAttribute('aria-label') ?? e.className} ${(e.getAttribute('aria-label') ? '' : (e.textContent ?? '').trim())}`.trim().slice(0, 60);
@@ -164,7 +164,7 @@ async function phoneBarHolds(page: Page, label: string, o: { whole: boolean } = 
  * "Text size" button (itself a 40 px tap target), which shows them just below it.
  */
 async function reveal(page: Page, label: string) {
-  const view = await page.evaluate(() => document.documentElement.clientWidth);
+  const view = await page.evaluate(() => document.documentElement.getBoundingClientRect().width);
   if (!(await more(page).isVisible())) return;
   expect(view, `${label}: the text-size buttons fold only under 360 px`).toBeLessThan(360);
   const mb = (await more(page).boundingBox())!;
@@ -234,7 +234,8 @@ test.describe('the text-size buttons on phones', () => {
       for (const editing of [false, true]) {
         if (editing) await enterEdit(page);
         for (const width of WIDTHS) {
-          await page.setViewportSize({ width, height: 800 });
+          // A phone's page width (its scrollbar overlays the page), not a window less a desktop scrollbar's gutter.
+          await setUsableWidth(page, width, 800);
           const label = `"${title}", signed in, ${editing ? 'edit' : 'view'} at ${width}`;
           const o = { whole: width >= wholeFrom };
           await phoneBarHolds(page, label, o);
@@ -250,6 +251,7 @@ test.describe('the text-size buttons on phones', () => {
             await anon.goto(d.path);
             await expect(anon.locator('.tab-canvas [data-node-id]').first()).toBeVisible();
           }
+          await setUsableWidth(anon, width, 800);
           const label = `"${title}", signed out at ${width}`;
           const o = { whole: width >= wholeFrom };
           await phoneBarHolds(anon, label, o);
@@ -276,7 +278,7 @@ test.describe('the text-size buttons on phones', () => {
         while ((await rootPx()) !== size) await (size === '20px' ? up(page) : down(page)).click();
         await expect(size === '20px' ? up(page) : down(page), `${size}: at the end of the range`).toBeDisabled();
         for (const width of WIDTHS) {
-          await page.setViewportSize({ width, height: 800 });
+          await setUsableWidth(page, width, 800);
           await phoneBarHolds(page, `text ${size}, ${editing ? 'edit' : 'view'} at ${width}`);
         }
       }

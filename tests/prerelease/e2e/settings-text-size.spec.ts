@@ -7,6 +7,7 @@
 //  - the theme button on Settings changes the one theme dashboards use (this browser's), and back;
 //  - at 375 px Settings' bar, with the two buttons added, still fits.
 import { test, expect, type Page } from './fixtures';
+import { setUsableWidth } from '../helpers';
 
 const PAGES = [
   { path: '/settings/dashboards', heading: 'Dashboards' },
@@ -38,8 +39,20 @@ async function textSizeTo(page: Page, end: 'small' | 'xlarge') {
   await expect(b).toBeDisabled();
 }
 
+/** The text size of `sel`'s first match — the SAME element at every text size (marked the first time). */
 const px = (page: Page, sel: string) =>
-  page.locator(sel).first().evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+  page.evaluate(async (sel) => {
+    const key = `probe-${sel}`;
+    let el = document.querySelector(`[data-size-probe="${CSS.escape(key)}"]`);
+    if (!el) {
+      el = document.querySelector(sel);
+      if (!el) throw new Error(`nothing matches ${sel}`);
+      el.setAttribute('data-size-probe', key);
+    }
+    // At rest: a button eases its look (transition: all), its text size too.
+    await Promise.allSettled(el.getAnimations({ subtree: false }).map((a) => a.finished));
+    return parseFloat(getComputedStyle(el).fontSize);
+  }, sel);
 
 test.afterEach(async ({ page }) => {
   // This browser's choices back to their defaults, for the specs after this one.
@@ -89,14 +102,36 @@ test('Extra large at 1024 px: every settings page is usable, with no sideways sc
     const m = await page.evaluate(() => {
       const side = document.querySelector('.sidebar')!.getBoundingClientRect();
       const main = document.querySelector('.settings-main')!.getBoundingClientRect();
+      // Nothing on the page reaches past the content's right edge (or the sidebar's) — a control cut off inside
+      // a clipped row counts too. Inside a box that scrolls sideways on purpose (a wide table) is fine.
+      const scrollsSideways = (el: Element, stop: Element) => {
+        for (let a = el.parentElement; a && a !== stop; a = a.parentElement) {
+          const o = getComputedStyle(a).overflowX;
+          if (o === 'auto' || o === 'scroll') return true;
+        }
+        return false;
+      };
+      const past = (sel: string, right: number) => {
+        const host = document.querySelector(sel)!;
+        return [...host.querySelectorAll('*')]
+          .filter((el) => {
+            const r = el.getBoundingClientRect();
+            if (r.width <= 1 || r.height <= 1) return false; // screen-reader-only text
+            if (getComputedStyle(el).visibility === 'hidden') return false;
+            return r.right > right + 0.5 && !scrollsSideways(el, host);
+          })
+          .map((el) => `${el.tagName.toLowerCase()}.${(el.getAttribute('class') ?? '').split(' ')[0]} "${(el.textContent ?? '').trim().slice(0, 30)}" ends at ${el.getBoundingClientRect().right.toFixed(1)}`);
+      };
       return {
-        sideways: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        cut: [...past('.settings-main', main.right), ...past('.sidebar', side.right)],
+        sideways: document.documentElement.scrollWidth - document.documentElement.getBoundingClientRect().width,
         side: { left: side.left, right: side.right },
         main: { left: main.left, right: main.right, width: main.width },
-        view: document.documentElement.clientWidth
+        view: document.documentElement.getBoundingClientRect().width
       };
     });
     expect(m.sideways, `${path}: no sideways page scroll`).toBeLessThanOrEqual(0);
+    expect(m.cut, `${path}: nothing reaches past the content or the sidebar`).toEqual([]);
     expect(m.main.left, `${path}: the content beside the sidebar`).toBeGreaterThanOrEqual(m.side.right - 0.5);
     expect(m.main.right, `${path}: the content inside the window`).toBeLessThanOrEqual(m.view + 0.5);
     expect(m.main.width, `${path}: the content has room to read`).toBeGreaterThan(500);
@@ -123,10 +158,12 @@ test('the theme button on Settings changes the one theme: Settings and dashboard
   await expect(page.locator('html')).toHaveAttribute('data-theme', other.toLowerCase());
 });
 
-test('375 px: Settings\' bar fits with the text-size and theme buttons in it', async ({ page }) => {
-  await page.setViewportSize({ width: 375, height: 812 });
+for (const width of [375, 320]) test(`${width} px: Settings' bar fits with the text-size and theme buttons in it`, async ({ page }) => {
+  await page.setViewportSize({ width, height: 812 });
   await open(page, '/settings/dashboards', 'Dashboards');
-  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), { message: 'no sideways page scroll' }).toBeLessThanOrEqual(0);
+  // A phone's page width (its scrollbar overlays the page).
+  await setUsableWidth(page, width, 812);
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.getBoundingClientRect().width), { message: 'no sideways page scroll' }).toBeLessThanOrEqual(0);
   const r = await page.evaluate(() => {
     const shown = (el: Element) => {
       const b = el.getBoundingClientRect();
@@ -144,7 +181,7 @@ test('375 px: Settings\' bar fits with the text-size and theme buttons in it', a
         const a = pieces[i], c = pieces[j];
         if (Math.min(a.r, c.r) - Math.max(a.l, c.l) > 0.5 && Math.min(a.b, c.b) - Math.max(a.t, c.t) > 0.5) overlaps.push(`${a.n} / ${c.n}`);
       }
-    return { pieces, overlaps, view: document.documentElement.clientWidth };
+    return { pieces, overlaps, view: document.documentElement.getBoundingClientRect().width };
   });
   expect(r.pieces.filter((p) => /text size/i.test(p.n)).length, 'the text-size buttons are in the bar').toBeGreaterThanOrEqual(1);
   expect(r.pieces.some((p) => p.n === 'Theme settings'), 'Theme settings is in the bar').toBe(true);
@@ -153,4 +190,12 @@ test('375 px: Settings\' bar fits with the text-size and theme buttons in it', a
     expect(p.r, `${p.n}: inside the window`).toBeLessThanOrEqual(r.view + 0.5);
   }
   expect(r.overlaps, 'nothing in the bar overlaps').toEqual([]);
+  // Both text-size buttons are reachable: in the bar, or (folded, under 360 px only) behind "Text size".
+  const folded = await bar(page).getByRole('button', { name: 'Text size', exact: true }).isVisible();
+  if (width >= 360) expect(folded, 'not folded from 360 px up').toBe(false);
+  if (folded) await bar(page).getByRole('button', { name: 'Text size', exact: true }).click();
+  await expect(down(page)).toBeVisible();
+  await expect(up(page)).toBeVisible();
+  await up(page).click();
+  await expect.poll(() => page.evaluate(() => document.documentElement.style.fontSize), { message: 'A↑ works on Settings' }).toBe('18px');
 });

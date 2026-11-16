@@ -9,7 +9,7 @@ import { test, expect, type Page, type BrowserContext, type Browser } from './fi
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { getCsrfToken, closeContext, releaseEditLeases } from '../helpers';
+import { getCsrfToken, closeContext, releaseEditLeases, setUsableWidth } from '../helpers';
 
 let seq = 0;
 const made: string[] = [];
@@ -123,11 +123,11 @@ const overlaps = (a: Box, b: Box) =>
  * ellipsis below 414 px — phone-text-size.spec.ts): the title may be shortened, never overlapping.
  */
 async function barHolds(page: Page, label: string, o: { strict: boolean; whole?: boolean; maxOff?: number } = { strict: true }) {
-  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth),
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.getBoundingClientRect().width),
     { message: `${label}: no sideways scroll`, timeout: 2000 }).toBeLessThanOrEqual(0);
   await settle(page);
   const r = await page.evaluate(() => {
-    const view = document.documentElement.clientWidth;
+    const view = document.documentElement.getBoundingClientRect().width;
     const shown = (e: Element) => { const b = e.getBoundingClientRect(); return b.width > 0 && b.height > 0 && getComputedStyle(e).visibility !== 'hidden'; };
     const box = (e: Element) => { const b = e.getBoundingClientRect(); return { left: b.left, right: b.right, top: b.top, bottom: b.bottom }; };
     const els = [...document.querySelectorAll('.navbar .logo img, .navbar .wordmark, .navbar .version, .navbar .custom-text, .navbar .center-title, .navbar .nav-right > *')].filter(shown);
@@ -195,7 +195,7 @@ async function menuHolds(page: Page, names: string[], current: string, label: st
   await expect(menu(page), `${label}: the menu opens`).toBeVisible();
   await expect(items(page), `${label}: every dashboard, in Settings order`).toHaveText(names);
   const mb = (await menu(page).boundingBox())!;
-  const view = await page.evaluate(() => document.documentElement.clientWidth);
+  const view = await page.evaluate(() => document.documentElement.getBoundingClientRect().width);
   expect(mb.x, `${label}: the menu is on screen`).toBeGreaterThanOrEqual(-0.5);
   expect(mb.x + mb.width, `${label}: the menu is on screen`).toBeLessThanOrEqual(view + 0.5);
   await expect(menu(page).locator('[aria-current="page"]'), `${label}: the current one is marked`).toHaveText(current);
@@ -422,7 +422,8 @@ test.describe('the dashboard switcher', () => {
         await page.setViewportSize({ width: 1920, height: 900 });
         await enterEdit(page);
       }
-      await page.setViewportSize({ width: 375, height: 800 });
+      // A 375 px phone's page (its scrollbar overlays it), not a 375 px window less a desktop scrollbar's gutter.
+      await setUsableWidth(page, 375, 800);
       await barHolds(page, `signed in, ${editing ? 'edit' : 'view'} at 375`, { strict: false, maxOff: PHONE_MAX_OFF });
       await menuHolds(page, (await ordered(page)).map((d) => d.name), 'Sample', `signed in, ${editing ? 'edit' : 'view'} at 375`);
     }
@@ -430,6 +431,7 @@ test.describe('the dashboard switcher', () => {
     try {
       await anon.setViewportSize({ width: 375, height: 800 });
       await anon.goto(sample.path);
+      await setUsableWidth(anon, 375, 800);
       await expect(anon.locator('.navbar .center-title')).toHaveText('Sample');
       await barHolds(anon, 'signed out at 375', { strict: false, maxOff: PHONE_MAX_OFF });
     } finally {
@@ -494,7 +496,7 @@ test.describe('the title hidden — a compact "Dashboards ▾" switcher for an a
     await expect(btn).not.toHaveAttribute('aria-controls');
     for (const width of [1920, 1416, 1280, 375]) {
       await page.setViewportSize({ width, height: 900 });
-      await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth),
+      await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.getBoundingClientRect().width),
         { message: `${width}: no sideways scroll` }).toBeLessThanOrEqual(0);
       await settle(page);
       await expect(btn, `${width}: the compact switcher`).toBeVisible();
@@ -503,7 +505,7 @@ test.describe('the title hidden — a compact "Dashboards ▾" switcher for an a
         const others = [...document.querySelectorAll('.navbar .logo img, .navbar .wordmark, .navbar .version, .navbar .nav-right > *')]
           .map((e) => e.getBoundingClientRect()).filter((x) => x.width > 0 && x.height > 0);
         const hit = others.some((o) => Math.min(o.right, b.right) - Math.max(o.left, b.left) > 0.5 && Math.min(o.bottom, b.bottom) - Math.max(o.top, b.top) > 0.5);
-        return { left: b.left, right: b.right, view: document.documentElement.clientWidth, hit };
+        return { left: b.left, right: b.right, view: document.documentElement.getBoundingClientRect().width, hit };
       });
       expect(r.left, `${width}: on screen`).toBeGreaterThanOrEqual(-0.5);
       expect(r.right, `${width}: on screen`).toBeLessThanOrEqual(r.view + 0.5);

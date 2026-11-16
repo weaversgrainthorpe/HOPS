@@ -405,3 +405,19 @@ export function readsStatusOf(resp: { url(): string }, id: string): boolean {
   const u = new URL(resp.url());
   return u.pathname === `/api/status/${id}` || (u.pathname === '/api/status' && u.searchParams.getAll('id').includes(id));
 }
+
+/**
+ * Size the window so the PAGE is `width` px wide: a phone or tablet's screen, whose overlay scrollbar takes no
+ * room. HOPS keeps a classic scrollbar's room (html { scrollbar-gutter: stable }), and headless Chromium
+ * reserves that gutter even with its scrollbars hidden, which would leave the page 15 px narrower than the
+ * screen it stands for. The window is widened by exactly the gutter, so the usable width — the layout's own
+ * width, <html>'s drawn box — is `width`. (documentElement.clientWidth does not see a reserved gutter while
+ * the scrollbar itself is hidden: it says the window's width, so it is not used here.)
+ */
+export async function setUsableWidth(page: Page, width: number, height: number): Promise<void> {
+	const usable = () => page.evaluate(() => document.documentElement.getBoundingClientRect().width);
+	await page.setViewportSize({ width, height });
+	const gutter = await page.evaluate(() => window.innerWidth - document.documentElement.getBoundingClientRect().width);
+	if (gutter > 0.5) await page.setViewportSize({ width: Math.round(width + gutter), height });
+	await expect.poll(usable, { message: `the page is ${width} px wide` }).toBeCloseTo(width, 0);
+}

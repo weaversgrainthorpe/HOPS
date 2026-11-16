@@ -11,7 +11,7 @@ import { test, expect, type Page, type BrowserContext, type Locator } from './fi
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { getCsrfToken } from '../helpers';
+import { getCsrfToken, setUsableWidth } from '../helpers';
 
 let seq = 0;
 const made: string[] = [];
@@ -111,10 +111,10 @@ async function barPieces(page: Page) {
 /** The header's promises at this width. */
 async function headerHolds(page: Page, all: string[]) {
   // After a resize the bar is measured again on the next frame (ResizeObservers): let it settle.
-  const sideways = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  const sideways = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.getBoundingClientRect().width);
   await expect.poll(sideways, { message: 'the page never scrolls sideways', timeout: 2000 }).toBeLessThanOrEqual(0);
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
-  const w = await page.evaluate(() => ({ doc: document.documentElement.scrollWidth, view: document.documentElement.clientWidth }));
+  const w = await page.evaluate(() => ({ doc: document.documentElement.scrollWidth, view: document.documentElement.getBoundingClientRect().width }));
   expect(w.doc, 'the page never scrolls sideways').toBeLessThanOrEqual(w.view);
   const pieces = await barPieces(page);
   expect(pieces.some((p) => p.name === 'title'), 'the title shows').toBe(true);
@@ -174,7 +174,7 @@ test.describe('the header', () => {
         }
         for (const width of [1280, 1416, 1920]) {
           await page.setViewportSize({ width, height: 900 });
-          await expect.poll(() => page.evaluate(() => document.documentElement.clientWidth)).toBeLessThanOrEqual(width);
+          await expect.poll(() => page.evaluate(() => document.documentElement.getBoundingClientRect().width)).toBeLessThanOrEqual(width);
           await headerHolds(page, all);
           await desktopControls(page, editing);
         }
@@ -188,8 +188,11 @@ test.describe('the header', () => {
     test.setTimeout(120_000);
     const sc = await dashboards(page, context, 8);
     const all = await allNames(page);
+    // Phone and tablet widths are the PAGE's width (their scrollbars overlay it): setUsableWidth, never a window
+    // less a desktop scrollbar's reserved gutter.
     await page.setViewportSize({ width: 375, height: 800 });
     await page.goto(sc.path);
+    await setUsableWidth(page, 375, 800);
     await expect(page.locator('.navbar .logo')).toBeVisible();
     await headerHolds(page, all); // phones too: the switcher, no link row
     await expect(page.getByRole('link', { name: 'Settings' })).toBeVisible();
@@ -208,7 +211,7 @@ test.describe('the header', () => {
           await expect(page.getByRole('toolbar', { name: 'Editing' })).toBeVisible();
         }
         for (let width = 1100; width >= 481; width -= 41) {
-          await page.setViewportSize({ width, height: 800 });
+          await setUsableWidth(page, width, 800);
           await headerHolds(page, all);
           await expect(page.getByRole('link', { name: 'Settings' }), `gear at ${width}`).toBeVisible();
           await expect(page.getByRole('button', { name: editing ? 'Exit edit mode' : 'Enter edit mode' }), `pencil at ${width}`).toBeVisible();
