@@ -296,7 +296,7 @@ func (r *Router) setSessionCookies(w http.ResponseWriter, req *http.Request, ses
 	csrfToken, err := r.csrfTokenFor(sessionID)
 	if err != nil {
 		slog.Error("issue CSRF token", "component", "auth", "error", err)
-		writeJSONError(w, "HOPS couldn't finish setting up this page, so changes would be refused. Reload the page; if it keeps happening, see Settings › Logs.", http.StatusInternalServerError)
+		writeJSONError(w, plainFailureNext("HOPS couldn't finish setting up this page, so changes would be refused", err, "Reload the page; if it keeps happening, see Settings › Logs."), http.StatusInternalServerError)
 		return false
 	}
 	http.SetCookie(w, &http.Cookie{ // #nosec G124 -- reviewed: session cookie HttpOnly+SameSite, Secure follows request scheme behind proxy; CSRF cookie is JS-readable by design (double-submit)
@@ -455,7 +455,7 @@ func (r *Router) handleAuthCheck(w http.ResponseWriter, req *http.Request) {
 			token, terr := r.csrfTokenFor(sessionID)
 			if terr != nil {
 				slog.Error("auth check: could not issue CSRF token", "component", "auth", "error", terr)
-				writeJSONError(w, "Signed in, but HOPS couldn't finish setting up this page, so changes would be refused. Reload the page; if it keeps happening, see Settings › Logs.", http.StatusInternalServerError)
+				writeJSONError(w, plainFailureNext("Signed in, but HOPS couldn't finish setting up this page, so changes would be refused", terr, "Reload the page; if it keeps happening, see Settings › Logs."), http.StatusInternalServerError)
 				return
 			}
 			if cookie, err := req.Cookie(csrfCookieName); err != nil || subtle.ConstantTimeCompare([]byte(cookie.Value), []byte(token)) != 1 {
@@ -550,12 +550,12 @@ func (r *Router) handleGetStatus(w http.ResponseWriter, req *http.Request) {
 	doc, err := configdoc.Load(r.db)
 	if err != nil {
 		slog.Error("status lookup: cannot load config", "component", "api", "error", err)
-		writeJSONError(w, "HOPS can't read its dashboards right now. See Settings › Logs.", http.StatusServiceUnavailable)
+		writeJSONError(w, plainFailureNext("HOPS can't read its dashboards right now", err, "See Settings › Logs."), http.StatusServiceUnavailable)
 		return
 	}
 	result, err := r.statusOf(doc, entryID, r.isAdminRequest(req))
 	if err != nil {
-		writeJSONError(w, "HOPS couldn't read the last status check. See Settings › Logs.", http.StatusInternalServerError)
+		writePlainErrorNext(w, http.StatusInternalServerError, "HOPS couldn't read the last status check", "See Settings › Logs.", err)
 		return
 	}
 	writeJSON(w, result)
@@ -595,7 +595,7 @@ func (r *Router) handleGetStatusBatch(w http.ResponseWriter, req *http.Request) 
 	doc, err := configdoc.Load(r.db)
 	if err != nil {
 		slog.Error("status lookup: cannot load config", "component", "api", "error", err)
-		writeJSONError(w, "HOPS can't read its dashboards right now. See Settings › Logs.", http.StatusServiceUnavailable)
+		writeJSONError(w, plainFailureNext("HOPS can't read its dashboards right now", err, "See Settings › Logs."), http.StatusServiceUnavailable)
 		return
 	}
 	admin := r.isAdminRequest(req)
@@ -603,7 +603,7 @@ func (r *Router) handleGetStatusBatch(w http.ResponseWriter, req *http.Request) 
 	for _, id := range ids {
 		res, err := r.statusOf(doc, id, admin)
 		if err != nil {
-			writeJSONError(w, "HOPS couldn't read the last status check. See Settings › Logs.", http.StatusInternalServerError)
+			writePlainErrorNext(w, http.StatusInternalServerError, "HOPS couldn't read the last status check", "See Settings › Logs.", err)
 			return
 		}
 		out[id] = res
@@ -1150,7 +1150,7 @@ func (r *Router) handleExportConfig(w http.ResponseWriter, req *http.Request) {
 	// (start-up already blocks one; this never stamps a guess).
 	if lerr := configdoc.CheckLayoutVersion(stored); lerr != nil {
 		slog.Error("export: stored config is not in this build's layout form", "component", "export", "error", lerr)
-		writeJSONError(w, "HOPS couldn't read your saved dashboards (they are in a form this version of HOPS doesn't use), so nothing was exported. See Settings › Logs.", http.StatusInternalServerError)
+		writeJSONError(w, plainFailureNext("HOPS couldn't read your saved dashboards (they are in a form this version of HOPS doesn't use), so nothing was exported", lerr, "See Settings › Logs."), http.StatusInternalServerError)
 		return
 	}
 	cfg[configdoc.LayoutVersionKey] = configdoc.LayoutVersion
@@ -1178,19 +1178,19 @@ func (r *Router) handleExportConfig(w http.ResponseWriter, req *http.Request) {
 	// Serialize the final config
 	exportData, err := json.MarshalIndent(envelope, "", "  ")
 	if err != nil {
-		writeJSONError(w, "HOPS couldn't write the export file. See Settings › Logs.", http.StatusInternalServerError)
+		writePlainErrorNext(w, http.StatusInternalServerError, "HOPS couldn't write the export file", "See Settings › Logs.", err)
 		return
 	}
 
 	if format == "yaml" {
 		var jsonObj interface{}
 		if err := json.Unmarshal(exportData, &jsonObj); err != nil {
-			writeJSONError(w, "HOPS couldn't write the export file. See Settings › Logs.", http.StatusInternalServerError)
+			writePlainErrorNext(w, http.StatusInternalServerError, "HOPS couldn't write the export file", "See Settings › Logs.", err)
 			return
 		}
 		yamlBytes, err := yaml.Marshal(jsonObj)
 		if err != nil {
-			writeJSONError(w, "HOPS couldn't write the export file. See Settings › Logs.", http.StatusInternalServerError)
+			writePlainErrorNext(w, http.StatusInternalServerError, "HOPS couldn't write the export file", "See Settings › Logs.", err)
 			return
 		}
 		r.setImportWarning(w, yamlBytes)
@@ -1232,7 +1232,7 @@ func (r *Router) handleResetConfig(w http.ResponseWriter, req *http.Request) {
 	// The Sample must pass the same checks as a save, or nothing is reset.
 	if err := sampleSaveProblem(r.settings); err != nil {
 		slog.Error("factory reset refused: the built-in Sample fails the save checks", "component", "api", "error", err)
-		writeJSONError(w, "Factory reset didn't run (nothing was changed): HOPS's starting Sample dashboard is damaged in this version. Please report it. See Settings › Logs.", http.StatusInternalServerError)
+		writeJSONError(w, plainFailureNext("Factory reset didn't run (nothing was changed): HOPS's starting Sample dashboard is damaged in this version. Please report it", err, "See Settings › Logs."), http.StatusInternalServerError)
 		return
 	}
 
@@ -1789,7 +1789,7 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 		}
 		if err := json.Unmarshal(configJSON, &importedConfig); err != nil {
 			slog.Warn("import: converted file unreadable", "component", "import", "format", format, "error", err)
-			writeJSONError(w, "The file was read, but HOPS couldn't turn it into dashboards. Nothing was imported. See Settings › Logs.", http.StatusBadRequest)
+			writeJSONError(w, plainFailureNext("The file was read, but HOPS couldn't turn it into dashboards. Nothing was imported", err, "See Settings › Logs."), http.StatusBadRequest)
 			return
 		}
 	}
@@ -2440,7 +2440,7 @@ func (r *Router) handleGetIconCategories(w http.ResponseWriter, req *http.Reques
 		LIMIT 500
 	`)
 	if err != nil {
-		writeJSONError(w, "Couldn't load the icon categories. Reload the page; if it keeps happening, see Settings › Logs.", http.StatusInternalServerError)
+		writePlainErrorNext(w, http.StatusInternalServerError, "Couldn't load the icon categories", "Reload the page; if it keeps happening, see Settings › Logs.", err)
 		return
 	}
 	defer rows.Close()
@@ -2452,7 +2452,7 @@ func (r *Router) handleGetIconCategories(w http.ResponseWriter, req *http.Reques
 		var isPreset bool
 
 		if err := rows.Scan(&id, &name, &icon, &orderNum, &isPreset, &createdAt); err != nil {
-			writeJSONError(w, "Couldn't load the icon categories. Reload the page; if it keeps happening, see Settings › Logs.", http.StatusInternalServerError)
+			writePlainErrorNext(w, http.StatusInternalServerError, "Couldn't load the icon categories", "Reload the page; if it keeps happening, see Settings › Logs.", err)
 			return
 		}
 
@@ -2499,7 +2499,7 @@ func (r *Router) handleGetIcons(w http.ResponseWriter, req *http.Request) {
 	}
 
 	if err != nil {
-		writeJSONError(w, "Couldn't load the icons. Reload the page; if it keeps happening, see Settings › Logs.", http.StatusInternalServerError)
+		writePlainErrorNext(w, http.StatusInternalServerError, "Couldn't load the icons", "Reload the page; if it keeps happening, see Settings › Logs.", err)
 		return
 	}
 	defer rows.Close()
@@ -2511,7 +2511,7 @@ func (r *Router) handleGetIcons(w http.ResponseWriter, req *http.Request) {
 		var isPreset bool
 
 		if err := rows.Scan(&id, &name, &icon, &categoryID, &color, &imageURL, &isPreset, &createdAt); err != nil {
-			writeJSONError(w, "Couldn't load the icons. Reload the page; if it keeps happening, see Settings › Logs.", http.StatusInternalServerError)
+			writePlainErrorNext(w, http.StatusInternalServerError, "Couldn't load the icons", "Reload the page; if it keeps happening, see Settings › Logs.", err)
 			return
 		}
 
@@ -2683,7 +2683,7 @@ func (r *Router) handleUploadBackground(w http.ResponseWriter, req *http.Request
 	// Create backgrounds directory if it doesn't exist
 	backgroundsDir := filepath.Join(r.config.DataDir, "backgrounds")
 	if err := os.MkdirAll(backgroundsDir, 0755); err != nil { // #nosec G301 -- data dir for non-secret files (icons, backgrounds); HOPS is the only service user, accepted in triage
-		writeJSONError(w, "Couldn't save the picture: HOPS couldn't write to its data folder. See Settings › Logs.", http.StatusInternalServerError)
+		writePlainErrorNext(w, http.StatusInternalServerError, "Couldn't save the picture", "See Settings › Logs.", err)
 		return
 	}
 
@@ -2719,7 +2719,7 @@ func (r *Router) handleUploadBackground(w http.ResponseWriter, req *http.Request
 	destPath := filepath.Join(backgroundsDir, filename)
 	if err := os.WriteFile(destPath, fileData, 0644); err != nil { // #nosec G306 -- non-secret public asset/metadata (icon, background, port hint); served to the browser anyway
 		_ = os.Remove(destPath)
-		writeJSONError(w, "Couldn't save the file: HOPS couldn't write to its data folder. See Settings › Logs.", http.StatusInternalServerError)
+		writePlainErrorNext(w, http.StatusInternalServerError, "Couldn't save the file", "See Settings › Logs.", err)
 		return
 	}
 
@@ -2806,7 +2806,7 @@ func (r *Router) handleUploadIcon(w http.ResponseWriter, req *http.Request) {
 	}
 	ok, err := r.categoryExists(r.db, categoryID)
 	if err != nil {
-		writeJSONError(w, "Couldn't check the category. Reload the page; if it keeps happening, see Settings › Logs.", http.StatusInternalServerError)
+		writePlainErrorNext(w, http.StatusInternalServerError, "Couldn't check the category", "Reload the page; if it keeps happening, see Settings › Logs.", err)
 		return
 	}
 	if !ok {
@@ -2842,7 +2842,7 @@ func (r *Router) handleUploadIcon(w http.ResponseWriter, req *http.Request) {
 	// Create icons directory if it doesn't exist
 	iconsDir := filepath.Join(r.config.DataDir, "icons")
 	if err := os.MkdirAll(iconsDir, 0755); err != nil { // #nosec G301 -- data dir for non-secret files (icons, backgrounds); HOPS is the only service user, accepted in triage
-		writeJSONError(w, "Couldn't save the icon: HOPS couldn't write to its data folder. See Settings › Logs.", http.StatusInternalServerError)
+		writePlainErrorNext(w, http.StatusInternalServerError, "Couldn't save the icon", "See Settings › Logs.", err)
 		return
 	}
 
@@ -2869,7 +2869,7 @@ func (r *Router) handleUploadIcon(w http.ResponseWriter, req *http.Request) {
 		filename = iconID + ".svg"
 		destPath = filepath.Join(iconsDir, filename)
 		if err := os.WriteFile(destPath, fileData, 0644); err != nil { // #nosec G306 -- non-secret public asset/metadata (icon, background, port hint); served to the browser anyway
-			writeJSONError(w, "Couldn't save the file: HOPS couldn't write to its data folder. See Settings › Logs.", http.StatusInternalServerError)
+			writePlainErrorNext(w, http.StatusInternalServerError, "Couldn't save the file", "See Settings › Logs.", err)
 			return
 		}
 	} else {
@@ -2893,7 +2893,7 @@ func (r *Router) handleUploadIcon(w http.ResponseWriter, req *http.Request) {
 		destPath = filepath.Join(iconsDir, filename)
 		if err := os.WriteFile(destPath, encoded, 0644); err != nil { // #nosec G306 -- non-secret public asset/metadata (icon, background, port hint); served to the browser anyway
 			_ = os.Remove(destPath)
-			writeJSONError(w, "Couldn't save the file: HOPS couldn't write to its data folder. See Settings › Logs.", http.StatusInternalServerError)
+			writePlainErrorNext(w, http.StatusInternalServerError, "Couldn't save the file", "See Settings › Logs.", err)
 			return
 		}
 	}
@@ -2960,7 +2960,7 @@ func (r *Router) handleListBackgrounds(w http.ResponseWriter, req *http.Request)
 
 	bgData, err := r.loadBackgroundData()
 	if err != nil {
-		writeJSONError(w, "Couldn't load your pictures. Reload the page; if it keeps happening, see Settings › Logs.", http.StatusInternalServerError)
+		writePlainErrorNext(w, http.StatusInternalServerError, "Couldn't load your pictures", "Reload the page; if it keeps happening, see Settings › Logs.", err)
 		return
 	}
 
@@ -3029,7 +3029,7 @@ func (r *Router) handleUpdateBackgroundImage(w http.ResponseWriter, req *http.Re
 
 	bgData, err := r.loadBackgroundData()
 	if err != nil {
-		writeJSONError(w, "Couldn't load your pictures. Reload the page; if it keeps happening, see Settings › Logs.", http.StatusInternalServerError)
+		writePlainErrorNext(w, http.StatusInternalServerError, "Couldn't load your pictures", "Reload the page; if it keeps happening, see Settings › Logs.", err)
 		return
 	}
 
@@ -3053,7 +3053,7 @@ func (r *Router) handleUpdateBackgroundImage(w http.ResponseWriter, req *http.Re
 	}
 
 	if err := r.saveBackgroundData(bgData); err != nil {
-		writeJSONError(w, "Couldn't save the change to your pictures: HOPS couldn't write to its data folder. See Settings › Logs.", http.StatusInternalServerError)
+		writePlainErrorNext(w, http.StatusInternalServerError, "Couldn't save the change to your pictures", "See Settings › Logs.", err)
 		return
 	}
 
@@ -3075,7 +3075,7 @@ func (r *Router) handleDeleteBackground(w http.ResponseWriter, req *http.Request
 
 	bgData, err := r.loadBackgroundData()
 	if err != nil {
-		writeJSONError(w, "Couldn't load your pictures. Reload the page; if it keeps happening, see Settings › Logs.", http.StatusInternalServerError)
+		writePlainErrorNext(w, http.StatusInternalServerError, "Couldn't load your pictures", "Reload the page; if it keeps happening, see Settings › Logs.", err)
 		return
 	}
 
@@ -3141,8 +3141,8 @@ func (r *Router) handleDeleteBackground(w http.ResponseWriter, req *http.Request
 		msg := "Couldn't delete the picture: HOPS couldn't write to its data folder."
 		if moved != "" {
 			if rerr := r.backupManager.RestoreFromAttic("backgrounds", moved, movedSum); rerr != nil {
-				slog.Error("background delete: could not put the file back", "component", "backgrounds", "file", moved, "error", rerr)
-				msg += " Its file is in " + filepath.Join(r.backupManager.AtticDir(), "backgrounds") + " and couldn't be put back."
+				slog.Error("background delete: could not put the file back", "component", "backgrounds", "file", moved, "attic", r.backupManager.AtticDir(), "error", rerr)
+				msg += " Its file is in the folder of deleted pictures kept for older backups and couldn't be put back (where it is: see Settings › Logs)."
 			}
 		}
 		msg += " " + seeLogs
@@ -3158,7 +3158,7 @@ func (r *Router) handleDeleteBackground(w http.ResponseWriter, req *http.Request
 func (r *Router) handleBackgroundCategories(w http.ResponseWriter, req *http.Request) {
 	bgData, err := r.loadBackgroundData()
 	if err != nil {
-		writeJSONError(w, "Couldn't load your pictures. Reload the page; if it keeps happening, see Settings › Logs.", http.StatusInternalServerError)
+		writePlainErrorNext(w, http.StatusInternalServerError, "Couldn't load your pictures", "Reload the page; if it keeps happening, see Settings › Logs.", err)
 		return
 	}
 
@@ -3185,7 +3185,7 @@ func (r *Router) handleBackgroundCategories(w http.ResponseWriter, req *http.Req
 
 		bgData.Categories = append(bgData.Categories, newCat)
 		if err := r.saveBackgroundData(bgData); err != nil {
-			writeJSONError(w, "Couldn't save the change to your pictures: HOPS couldn't write to its data folder. See Settings › Logs.", http.StatusInternalServerError)
+			writePlainErrorNext(w, http.StatusInternalServerError, "Couldn't save the change to your pictures", "See Settings › Logs.", err)
 			return
 		}
 
@@ -3206,7 +3206,7 @@ func (r *Router) handleBackgroundCategoryActions(w http.ResponseWriter, req *htt
 
 	bgData, err := r.loadBackgroundData()
 	if err != nil {
-		writeJSONError(w, "Couldn't load your pictures. Reload the page; if it keeps happening, see Settings › Logs.", http.StatusInternalServerError)
+		writePlainErrorNext(w, http.StatusInternalServerError, "Couldn't load your pictures", "Reload the page; if it keeps happening, see Settings › Logs.", err)
 		return
 	}
 
@@ -3238,7 +3238,7 @@ func (r *Router) handleBackgroundCategoryActions(w http.ResponseWriter, req *htt
 		}
 
 		if err := r.saveBackgroundData(bgData); err != nil {
-			writeJSONError(w, "Couldn't save the change to your pictures: HOPS couldn't write to its data folder. See Settings › Logs.", http.StatusInternalServerError)
+			writePlainErrorNext(w, http.StatusInternalServerError, "Couldn't save the change to your pictures", "See Settings › Logs.", err)
 			return
 		}
 
@@ -3278,7 +3278,7 @@ func (r *Router) handleBackgroundCategoryActions(w http.ResponseWriter, req *htt
 		}
 
 		if err := r.saveBackgroundData(bgData); err != nil {
-			writeJSONError(w, "Couldn't save the change to your pictures: HOPS couldn't write to its data folder. See Settings › Logs.", http.StatusInternalServerError)
+			writePlainErrorNext(w, http.StatusInternalServerError, "Couldn't save the change to your pictures", "See Settings › Logs.", err)
 			return
 		}
 

@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"io"
 	"log/slog"
 	"os"
@@ -124,9 +125,21 @@ func (e *SafetyBackupError) Error() string { return "safety backup failed: " + e
 func (e *SafetyBackupError) Unwrap() error { return e.Err }
 
 // InvalidBackupError means a file is not a usable HOPS database.
-type InvalidBackupError struct{ Reason string }
+type InvalidBackupError struct {
+	// Reason is shown to the user: plain words, never a Go error or a path.
+	Reason string
+	// Err is the technical cause, for the log only (nil when Reason says it all).
+	Err error
+}
 
-func (e *InvalidBackupError) Error() string { return e.Reason }
+func (e *InvalidBackupError) Error() string {
+	if e.Err != nil {
+		return e.Reason + ": " + e.Err.Error()
+	}
+	return e.Reason
+}
+
+func (e *InvalidBackupError) Unwrap() error { return e.Err }
 
 // ErrBackupNotFound is returned for a well-formed name with no such backup.
 var ErrBackupNotFound = errors.New("backup not found")
@@ -205,7 +218,7 @@ func (bm *BackupManager) loadNotices() {
 		if !os.IsNotExist(err) {
 			slog.Error("cannot read the saved backup notices", "component", "backup", "error", err)
 			bm.noticesLoadErr = &BackupProblem{Kind: ProblemNoticesUnreadable, At: time.Now(),
-				Reason: "the saved backup notices could not be read (" + errText(err) + "); a notice may be missing"}
+				Reason: "the saved backup notices could not be read (" + plainerr.Reason(err) + "); a notice may be missing"}
 		}
 		return
 	}
@@ -213,7 +226,7 @@ func (bm *BackupManager) loadNotices() {
 	if err := json.Unmarshal(raw, &pn); err != nil {
 		slog.Error("the saved backup notices are damaged", "component", "backup", "error", err)
 		bm.noticesLoadErr = &BackupProblem{Kind: ProblemNoticesUnreadable, At: time.Now(),
-			Reason: "the saved backup notices are damaged (" + err.Error() + "); a notice may be missing"}
+			Reason: "the saved backup notices are damaged (the details are in Settings › Logs); a notice may be missing"}
 		return
 	}
 	bm.restore, bm.ceiling, bm.recovered, bm.restoreImages, bm.indexRebuilt = pn.Restore, pn.Ceiling, pn.Recovered, pn.Images, pn.Index
@@ -245,7 +258,7 @@ func (bm *BackupManager) saveNoticesLocked() {
 	if err != nil {
 		slog.Error("cannot save the backup notices; they will be lost on restart", "component", "backup", "error", err)
 		bm.noticesSaveErr = &BackupProblem{Kind: ProblemNoticesUnsaved, At: time.Now(),
-			Reason: "backup notices couldn't be saved and will be lost on restart: " + errText(err)}
+			Reason: "backup notices couldn't be saved and will be lost on restart: " + plainerr.Reason(err)}
 		return
 	}
 	bm.noticesSaveErr = nil // the load error stays until dismissed
@@ -408,7 +421,8 @@ func (bm *BackupManager) RecordRevisionFloorFailure(err error) {
 func (bm *BackupManager) RecordRestoreFailure(err error) {
 	bm.mu.Lock()
 	defer bm.mu.Unlock()
-	bm.restore = &BackupProblem{Kind: ProblemRestoreFailed, At: time.Now(), Reason: err.Error()}
+	slog.Error("restore could not be applied at start-up", "component", "backup", "error", err)
+	bm.restore = &BackupProblem{Kind: ProblemRestoreFailed, At: time.Now(), Reason: plainerr.Reason(err)}
 	bm.saveNoticesLocked()
 }
 
@@ -416,7 +430,8 @@ func (bm *BackupManager) noteBackup(reason string, err error) {
 	bm.mu.Lock()
 	defer bm.mu.Unlock()
 	if err != nil {
-		bm.backupErr = &BackupProblem{Kind: ProblemBackupFailed, Trigger: reason, At: time.Now(), Reason: err.Error()}
+		slog.Error("backup failed", "component", "backup", "trigger", reason, "error", err)
+		bm.backupErr = &BackupProblem{Kind: ProblemBackupFailed, Trigger: reason, At: time.Now(), Reason: plainerr.Reason(err)}
 		return
 	}
 	bm.backupErr = nil
@@ -1282,45 +1297,45 @@ var sqliteMagic = []byte("SQLite format 3\x00")
 func ValidateHOPSDatabase(path string) error {
 	f, err := os.Open(path) // #nosec G304 -- path is built from a validated name under the data dir or a server-chosen temp/backup path, never raw user input
 	if err != nil {
-		return &InvalidBackupError{Reason: "cannot read the file: " + err.Error()}
+		return &InvalidBackupError{Reason: "this file can't be read", Err: err}
 	}
 	head := make([]byte, len(sqliteMagic))
 	_, rerr := io.ReadFull(f, head)
 	f.Close() // #nosec G104 -- Close on an error path or after a read-only/bounded read; the primary error is already surfaced and nothing was written
 	if rerr != nil || !bytes.Equal(head, sqliteMagic) {
-		return &InvalidBackupError{Reason: "this file is not a SQLite database"}
+		return &InvalidBackupError{Reason: "this file is not a HOPS backup"}
 	}
 
 	uri, err := sqliteFileURI(path, "mode=ro&immutable=1")
 	if err != nil {
-		return &InvalidBackupError{Reason: "cannot read the file: " + err.Error()}
+		return &InvalidBackupError{Reason: "this file can't be read", Err: err}
 	}
 	db, err := sql.Open("sqlite", uri)
 	if err != nil {
-		return &InvalidBackupError{Reason: "this file is not a readable SQLite database: " + err.Error()}
+		return &InvalidBackupError{Reason: "this file is not a HOPS backup, or it is damaged", Err: err}
 	}
 	defer db.Close()
 	db.SetMaxOpenConns(1)
 
 	var check string
 	if err := db.QueryRow("PRAGMA quick_check").Scan(&check); err != nil {
-		return &InvalidBackupError{Reason: "this file is not a readable SQLite database: " + err.Error()}
+		return &InvalidBackupError{Reason: "this file is not a HOPS backup, or it is damaged", Err: err}
 	}
 	if check != "ok" {
-		return &InvalidBackupError{Reason: "this SQLite database is damaged: " + check}
+		return &InvalidBackupError{Reason: "this backup is damaged", Err: errors.New("quick_check: " + check)}
 	}
 	var missing []string
 	for _, t := range requiredTables {
 		var n int
 		if err := db.QueryRow(`SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = ?`, t).Scan(&n); err != nil {
-			return &InvalidBackupError{Reason: "this file is not a readable SQLite database: " + err.Error()}
+			return &InvalidBackupError{Reason: "this file is not a HOPS backup, or it is damaged", Err: err}
 		}
 		if n == 0 {
 			missing = append(missing, t)
 		}
 	}
 	if len(missing) > 0 {
-		return &InvalidBackupError{Reason: "this is not a HOPS database (it has no " + strings.Join(missing, ", ") + " table)"}
+		return &InvalidBackupError{Reason: "this file is not a HOPS backup", Err: errors.New("no " + strings.Join(missing, ", ") + " table")}
 	}
 	return checkWholeDashboards(db)
 }
@@ -1334,11 +1349,11 @@ func checkWholeDashboards(db *sql.DB) error {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil
 		}
-		return &InvalidBackupError{Reason: "its dashboards cannot be read: " + err.Error()}
+		return &InvalidBackupError{Reason: "its dashboards are damaged", Err: err}
 	}
 	var doc configdoc.Obj
 	if err := json.Unmarshal([]byte(raw), &doc); err != nil {
-		return &InvalidBackupError{Reason: "its dashboards cannot be read: " + err.Error()}
+		return &InvalidBackupError{Reason: "its dashboards are damaged", Err: err}
 	}
 	var ve *configdoc.VerifyError
 	if err := configdoc.VerifyWholeDocument(doc); errors.As(err, &ve) {
@@ -1449,7 +1464,8 @@ func (bm *BackupManager) noteCleanup(err error) {
 	bm.mu.Lock()
 	defer bm.mu.Unlock()
 	if err != nil {
-		bm.rotateErr = &BackupProblem{Kind: ProblemRotationFailed, At: time.Now(), Reason: err.Error()}
+		slog.Error("old backups could not be deleted", "component", "backup", "error", err)
+		bm.rotateErr = &BackupProblem{Kind: ProblemRotationFailed, At: time.Now(), Reason: plainerr.Reason(err)}
 	} else {
 		bm.rotateErr = nil
 	}

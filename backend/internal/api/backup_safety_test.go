@@ -134,7 +134,7 @@ func TestRestoreRefusesNonHOPSBackup(t *testing.T) {
 	}
 	code, resp := c.do("POST", "/api/backups/"+bad, nil)
 	msg, _ := resp["error"].(string)
-	if code != http.StatusUnprocessableEntity || !strings.Contains(msg, "not a SQLite database") || !strings.Contains(msg, "nothing was restored") {
+	if code != http.StatusUnprocessableEntity || !strings.Contains(msg, "not a HOPS backup") || !strings.Contains(msg, "nothing was restored") {
 		t.Fatalf("got %d %q", code, msg)
 	}
 }
@@ -202,7 +202,7 @@ func TestStartupBackupFailureNotice(t *testing.T) {
 		t.Fatal("no notice for the failed startup backup")
 	}
 	text, _ := n["text"].(string)
-	if !strings.Contains(text, "when HOPS started") || !strings.Contains(text, "simulated disk full") || n["level"] != "warning" || n["sticky"] != true {
+	if !strings.Contains(text, "when HOPS started") || !strings.Contains(text, "the disk is full") || strings.Contains(text, "no space left") || n["level"] != "warning" || n["sticky"] != true {
 		t.Fatalf("notice lacks what/why/level: %v", n)
 	}
 	// It carries the time.
@@ -247,7 +247,7 @@ func TestRotationFailureNotice(t *testing.T) {
 		t.Fatalf("%d %v", code, resp)
 	}
 	n := backupNotice(t, c)
-	if n == nil || !strings.Contains(n["text"].(string), "couldn't delete old backups") || !strings.Contains(n["text"].(string), "read-only file system") {
+	if n == nil || !strings.Contains(n["text"].(string), "couldn't delete old backups") || !strings.Contains(n["text"].(string), "HOPS's data folder is read-only") {
 		t.Fatalf("no rotation notice: %v", n)
 	}
 	// The list carries the problem too, for the Backups dialog.

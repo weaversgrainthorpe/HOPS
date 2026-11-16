@@ -35,29 +35,68 @@ func shownTimedOut(timeout time.Duration) string {
 	return "no answer in " + strconv.Itoa(int(timeout/time.Second)) + " s"
 }
 
-// shownFail is the badge text for a request that failed before any answer,
-// and whether it is a known plain cause (false: the raw error should be
-// logged, as the text points to Settings › Logs).
-func shownFail(err error, timeout time.Duration) (string, bool) {
+// failCause is the one classification of a failed request, shared by the
+// Dead links reason (reasonOf) and the badge text (shownFail).
+type failCause int
+
+const (
+	causeUnknown failCause = iota
+	causeTimeout
+	causeBlocked
+	causeNameNotFound
+	causeNameLookup
+	causeRefused
+	causeReset
+	causeHostUnreachable
+	causeNetUnreachable
+)
+
+// failCauseOf classifies a failed request's error.
+func failCauseOf(err error) failCause {
 	var ne net.Error
 	var dns *net.DNSError
 	switch {
 	case errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &ne) && ne.Timeout()):
-		return shownTimedOut(timeout), true
+		return causeTimeout
 	case errors.Is(err, netguard.ErrBlocked):
-		return shownBlocked, true
+		return causeBlocked
 	case errors.As(err, &dns):
 		if dns.IsNotFound {
-			return "the name couldn't be found", true
+			return causeNameNotFound
 		}
-		return "the name couldn't be looked up", true
+		return causeNameLookup
 	case errors.Is(err, syscall.ECONNREFUSED):
-		return "nothing answered at this address (connection refused)", true
+		return causeRefused
 	case errors.Is(err, syscall.ECONNRESET):
-		return "the connection was cut off (connection reset)", true
+		return causeReset
 	case errors.Is(err, syscall.EHOSTUNREACH):
-		return "the address can't be reached (host unreachable)", true
+		return causeHostUnreachable
 	case errors.Is(err, syscall.ENETUNREACH):
+		return causeNetUnreachable
+	}
+	return causeUnknown
+}
+
+// shownFail is the badge text for a request that failed before any answer,
+// and whether it is a known plain cause (false: the raw error should be
+// logged, as the text points to Settings › Logs).
+func shownFail(err error, timeout time.Duration) (string, bool) {
+	switch failCauseOf(err) {
+	case causeTimeout:
+		return shownTimedOut(timeout), true
+	case causeBlocked:
+		return shownBlocked, true
+	case causeNameNotFound:
+		return "the name couldn't be found", true
+	case causeNameLookup:
+		return "the name couldn't be looked up", true
+	case causeRefused:
+		return "nothing answered at this address (connection refused)", true
+	case causeReset:
+		return "the connection was cut off (connection reset)", true
+	case causeHostUnreachable:
+		return "the address can't be reached (host unreachable)", true
+	case causeNetUnreachable:
 		return "the network can't be reached (network unreachable)", true
 	}
 	return shownUnknown, false

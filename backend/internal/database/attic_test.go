@@ -304,7 +304,7 @@ func TestSweepDeleteFailureIsANotice(t *testing.T) {
 	if _, err := bm.SweepAttic(); err == nil {
 		t.Fatal("no error")
 	}
-	if !hasProblem(bm, ProblemAtticDeleteFailed, "disk says no") {
+	if !hasProblem(bm, ProblemAtticDeleteFailed, "couldn't remove 1 leftover file") || hasProblem(bm, ProblemAtticDeleteFailed, "disk says no") {
 		t.Fatalf("no notice: %+v", bm.Problems())
 	}
 }
@@ -545,7 +545,7 @@ func TestDeleteRemovesTheBackupFirstAndTheSweepCleansLeftovers(t *testing.T) {
 	if exists(filepath.Join(bm.backupDir, res.Name)) {
 		t.Fatal("the backup wasn't deleted")
 	}
-	if !hasProblem(bm, ProblemAtticDeleteFailed, res.Name) {
+	if !hasProblem(bm, ProblemAtticDeleteFailed, "leftover file") {
 		t.Fatalf("leftover not visible: %+v", bm.Problems())
 	}
 	os.Chmod(staged, 0o755)
@@ -798,7 +798,7 @@ func TestUploadedArchiveValidation(t *testing.T) {
 		{"foreign manifest", buildZip(t, []zipEntry{{name: "hops.db", data: good}}, func(m *ArchiveManifest) { m.Format = "something-else" }), "isn't a HOPS backup manifest"},
 		{"newer format", buildZip(t, []zipEntry{{name: "hops.db", data: good}}, func(m *ArchiveManifest) { m.FormatVersion = 9 }), "newer HOPS"},
 		{"no db", buildZip(t, []zipEntry{{name: "icons/a.png", data: png}}, nil), "no hops.db"},
-		{"non-HOPS db", buildZip(t, []zipEntry{{name: "hops.db", data: otherDB}}, nil), "not a HOPS database"},
+		{"non-HOPS db", buildZip(t, []zipEntry{{name: "hops.db", data: otherDB}}, nil), "not a HOPS backup"},
 		{"not a zip or db", []byte("plain text, nothing else"), "not a SQLite database"},
 	}
 	before := dirSnapshot(t, bm.backupDir)

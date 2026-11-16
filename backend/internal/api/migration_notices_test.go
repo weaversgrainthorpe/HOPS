@@ -40,7 +40,7 @@ func TestGetConfig_MigrationNoticesAfterRenamingMigration(t *testing.T) {
 	v := getView(t, c)
 	want := []string{
 		`The tab "Main" on the dashboard "Heimdall Import" (it shared its internal name with something on another dashboard)`,
-		`The folder "Services" on the dashboard "Heimdall Import" (it shared its internal name with something on another dashboard)`,
+		`The folder "Services" in Heimdall Import › Main (it shared its internal name with something on another dashboard)`,
 	}
 	if got := notices(t, v); !reflect.DeepEqual(got, want) {
 		t.Fatalf("notices:\n got %q\nwant %q", got, want)
@@ -106,7 +106,7 @@ func TestMigrationNoticeNamesNotIDs(t *testing.T) {
 		}}},
 	}}}}
 	got := migrationNotices([]configdoc.Rename{{Kind: "tile", DashboardID: "d1", OldID: "nas", NewID: "nas-2"}}, doc)
-	if len(got) != 1 || got[0] != `The tile "NAS" on the dashboard "Home" (it shared its internal name with something else)` {
+	if len(got) != 1 || got[0] != `The tile "NAS" in Home › Main (it shared its internal name with something else)` {
 		t.Fatalf("%q", got)
 	}
 }

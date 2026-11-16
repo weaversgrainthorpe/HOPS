@@ -895,6 +895,19 @@ func (c *Checker) pruneResults(ids []string) error {
 	for i, id := range ids {
 		args[i] = id
 	}
+	// The in-memory per-tile log memory goes with the rows (a deleted tile, or
+	// one whose checks are off, never stays in it).
+	keep := make(map[string]bool, len(ids))
+	for _, id := range ids {
+		keep[id] = true
+	}
+	c.rawMu.Lock()
+	for id := range c.rawLogged {
+		if !keep[id] {
+			delete(c.rawLogged, id)
+		}
+	}
+	c.rawMu.Unlock()
 	prune := "DELETE FROM status_cache"
 	if len(args) > 0 {
 		prune += " WHERE entry_id NOT IN (?" + strings.Repeat(",?", len(args)-1) + ")" // #nosec G202 -- only ? placeholder lists or a fixed/quote-escaped table name, never user input

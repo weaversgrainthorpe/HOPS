@@ -40,7 +40,7 @@ func (r *Router) handleBackups(w http.ResponseWriter, req *http.Request) {
 		// is said, never shown as empty.
 		if u, err := r.backupManager.AtticUsage(); err != nil {
 			logRaw("backups: can't read the attic", err, "dir", r.backupManager.AtticDir())
-			resp["atticError"] = plainFailure("Couldn't read the folder of deleted pictures kept for older backups ("+r.backupManager.AtticDir()+")", err)
+			resp["atticError"] = plainFailure("Couldn't read the folder of deleted pictures kept for older backups", err)
 		} else {
 			resp["attic"] = u
 		}
@@ -93,15 +93,18 @@ func backupNameFromPath(p string) (string, bool) {
 	return name, true
 }
 
-// writeBackupNameError maps a name/lookup error to 400/404, else 500 with msg.
-func writeBackupNameError(w http.ResponseWriter, err error, msg string) {
+// writeBackupNameError maps a name/lookup error to 400/404, else 500 with msg
+// (logging the raw error, unless the caller already did: logged).
+func writeBackupNameError(w http.ResponseWriter, err error, msg string, logged ...bool) {
 	switch {
 	case errors.Is(err, database.ErrInvalidBackupName):
 		writeJSONError(w, "That isn't the name of a backup. Reload the page and pick one from the list.", http.StatusBadRequest)
 	case errors.Is(err, database.ErrBackupNotFound):
 		writeJSONError(w, "That backup is no longer there. Reload the page.", http.StatusNotFound)
 	default:
-		logRaw(strings.TrimRight(msg, ": "), err)
+		if len(logged) == 0 || !logged[0] {
+			logRaw(strings.TrimRight(msg, ": "), err)
+		}
 		writeJSONError(w, plainFailure(msg, err), http.StatusInternalServerError)
 	}
 }
@@ -198,7 +201,7 @@ func (r *Router) handleRestoreBackup(w http.ResponseWriter, req *http.Request, b
 		case errors.As(err, &ibe):
 			writeJSONError(w, "This backup can't be restored ("+ibe.Reason+"), so nothing was restored.", http.StatusUnprocessableEntity)
 		default:
-			writeBackupNameError(w, err, "Couldn't restore the backup, so nothing was restored: ")
+			writeBackupNameError(w, err, "Couldn't restore the backup, so nothing was restored: ", true) // logged above
 		}
 		return
 	}
@@ -290,7 +293,7 @@ func (r *Router) handleUploadBackup(w http.ResponseWriter, req *http.Request) {
 	if err != nil {
 		var ibe *database.InvalidBackupError
 		if errors.As(err, &ibe) {
-			slog.Warn("uploaded backup refused", "component", "backup", "reason", ibe.Reason)
+			slog.Warn("uploaded backup refused", "component", "backup", "error", err)
 			writeJSONError(w, "This file can't be used as a backup: "+ibe.Reason+". Nothing was stored.", http.StatusUnprocessableEntity)
 			return
 		}

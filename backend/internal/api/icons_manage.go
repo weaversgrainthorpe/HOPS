@@ -437,8 +437,8 @@ func (r *Router) handleDeleteIcon(w http.ResponseWriter, req *http.Request) {
 		msg := "Couldn't delete the icon."
 		if moved {
 			if rerr := r.backupManager.RestoreFromAttic("icons", file, movedSum); rerr != nil {
-				slog.Error("icon delete: could not put the file back", "component", "icons", "file", file, "error", rerr)
-				msg += " Its file is in " + filepath.Join(r.backupManager.AtticDir(), "icons") + " and couldn't be put back."
+				slog.Error("icon delete: could not put the file back", "component", "icons", "file", file, "attic", r.backupManager.AtticDir(), "error", rerr)
+				msg += " Its file is in the folder of deleted pictures kept for older backups and couldn't be put back (where it is: see Settings › Logs)."
 			}
 		}
 		msg += " " + seeLogs

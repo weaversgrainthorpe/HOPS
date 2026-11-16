@@ -8,6 +8,8 @@ import (
 	"io/fs"
 	"log/slog"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"testing"
@@ -44,7 +46,7 @@ func TestPlainFailure_Causes(t *testing.T) {
 		err  error
 		want string
 	}{
-		{fmt.Errorf("write x: %w", fs.ErrPermission), "Couldn't save: HOPS isn't allowed to write to its data folder. See Settings › Logs."},
+		{fmt.Errorf("write x: %w", fs.ErrPermission), "Couldn't save: HOPS isn't allowed to use a file in its data folder. See Settings › Logs."},
 		{errors.New("database or disk is full"), "Couldn't save: the disk is full. See Settings › Logs."},
 		{errors.New("vacuum into: unable to open database file: out of memory (14)"), "Couldn't save: HOPS couldn't create a file it needs (it may not be allowed to write to that folder). See Settings › Logs."},
 		{errors.New("json: cannot unmarshal number into Go value"), "Couldn't save. See Settings › Logs."},
@@ -52,5 +54,53 @@ func TestPlainFailure_Causes(t *testing.T) {
 		if got := plainFailure("Couldn't save", tc.err); got != tc.want {
 			t.Errorf("%v: got %q, want %q", tc.err, got, tc.want)
 		}
+	}
+}
+
+// captureLog swaps the default logger for a buffer for the test's length.
+func captureLog(t *testing.T) *bytes.Buffer {
+	t.Helper()
+	var buf bytes.Buffer
+	old := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
+	t.Cleanup(func() { slog.SetDefault(old) })
+	return &buf
+}
+
+// C1 (fix round 1): a pictures failure that says "see Settings › Logs" has
+// written the raw cause there, and says what was being attempted.
+func TestPicturesLoadFailureIsLogged(t *testing.T) {
+	dir := t.TempDir()
+	_, h, _ := setupTestRouterInDir(t, dir)
+	if err := os.Mkdir(filepath.Join(dir, "backgrounds.json"), 0o755); err != nil { // a folder where the file goes: unreadable
+		t.Fatal(err)
+	}
+	buf := captureLog(t)
+	c := newClient(t, h)
+	code, resp := c.do("GET", "/api/backgrounds", nil)
+	msg, _ := resp["error"].(string)
+	if code != 500 || !strings.HasPrefix(msg, "Couldn't load your pictures") || !strings.Contains(msg, "see Settings › Logs") {
+		t.Fatalf("%d %q", code, msg)
+	}
+	if !strings.Contains(buf.String(), "level=ERROR") || !strings.Contains(buf.String(), "Couldn't load your pictures") || !strings.Contains(buf.String(), "is a directory") {
+		t.Fatalf("no log line with the cause: %s", buf.String())
+	}
+}
+
+// C1: a Discovery failure that says "see Settings › Logs" has logged its cause.
+func TestDiscoveryScanFailureIsLogged(t *testing.T) {
+	router, db := setupTestRouter(t)
+	c := newClient(t, router)
+	if _, err := db.Exec(`DROP TABLE scans`); err != nil {
+		t.Fatal(err)
+	}
+	buf := captureLog(t)
+	code, resp := c.do("POST", "/api/discovery/scans/s1/cancel", nil)
+	msg, _ := resp["error"].(string)
+	if code != 500 || !strings.Contains(msg, "see Settings › Logs") {
+		t.Fatalf("%d %q", code, msg)
+	}
+	if !strings.Contains(buf.String(), "level=ERROR") || !strings.Contains(buf.String(), "no such table") {
+		t.Fatalf("no log line with the cause: %s", buf.String())
 	}
 }

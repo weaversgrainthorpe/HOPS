@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"io"
 	"io/fs"
 	"log/slog"
@@ -775,7 +776,9 @@ func (bm *BackupManager) SweepAttic() ([]string, error) {
 	files, err := bm.listAttic()
 	if err != nil {
 		err = fmt.Errorf("the attic (%s) can't be read: %w", bm.AtticDir(), err)
-		bm.noteAttic(&BackupProblem{Kind: ProblemAtticBlocked, At: time.Now(), Reason: err.Error()}, bm.failedProblem(failed), nil)
+		slog.Error("attic unreadable", "component", "backup", "error", err)
+		bm.noteAttic(&BackupProblem{Kind: ProblemAtticBlocked, At: time.Now(),
+			Reason: "the folder of deleted pictures kept for older backups can't be read: " + plainerr.Reason(err)}, bm.failedProblem(failed), nil)
 		return nil, err
 	}
 	if len(files) == 0 {
@@ -857,8 +860,9 @@ func (bm *BackupManager) failedProblem(failed []string) *BackupProblem {
 	if len(failed) == 0 {
 		return nil
 	}
+	slog.Error("leftover files could not be removed", "component", "backup", "attic", bm.AtticDir(), "backups", bm.backupDir, "files", strings.Join(failed, "; "))
 	return &BackupProblem{Kind: ProblemAtticDeleteFailed, At: time.Now(),
-		Reason: fmt.Sprintf("couldn't remove %d leftover file(s) (in %s or %s): %s", len(failed), bm.AtticDir(), bm.backupDir, strings.Join(failed, "; "))}
+		Reason: fmt.Sprintf("couldn't remove %d leftover %s (the list is in Settings › Logs)", len(failed), map[bool]string{true: "file", false: "files"}[len(failed) == 1])}
 }
 
 func pluralThings(n int) string {

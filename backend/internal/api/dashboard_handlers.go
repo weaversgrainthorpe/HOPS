@@ -403,7 +403,7 @@ func computeDoc(tx *sql.Tx, onLoadErr func(error) *apiError, fn docUpdateFn) (co
 		return nil, nil, err
 	}
 	if err := configdoc.VerifyIDs(next); err != nil {
-		return nil, nil, newAPIError(http.StatusBadRequest, "Invalid config: "+verifyProblems(err))
+		return nil, nil, newAPIError(http.StatusBadRequest, "Not saved: "+verifyProblems(err))
 	}
 	return next, resp, nil
 }
@@ -808,10 +808,21 @@ func migrationNotices(renames []configdoc.Rename, doc configdoc.Obj) []string {
 			}
 		}
 	}
-	configdoc.Walk(doc, func(d, _ configdoc.Obj, _ []configdoc.Obj, n configdoc.Obj) bool {
+	where := map[string]string{} // tile/folder id -> "Main › Media" (its tab, then the folders above it)
+	configdoc.Walk(doc, func(d, tab configdoc.Obj, path []configdoc.Obj, n configdoc.Obj) bool {
 		if id, ok := n["id"].(string); ok {
 			owner[id], _ = d["id"].(string)
 			thing[id], _ = n["name"].(string)
+			parts := []string{}
+			if tn, _ := tab["name"].(string); strings.TrimSpace(tn) != "" {
+				parts = append(parts, tn)
+			}
+			for _, f := range path {
+				if fn, _ := f["name"].(string); strings.TrimSpace(fn) != "" && f["id"] != n["id"] {
+					parts = append(parts, fn)
+				}
+			}
+			where[id] = strings.Join(parts, " › ")
 		}
 		return true
 	})
@@ -822,6 +833,9 @@ func migrationNotices(renames []configdoc.Rename, doc configdoc.Obj) []string {
 			word = "tile or folder"
 		}
 		dash := fmt.Sprintf("the dashboard %q", names[rn.DashboardID])
+		if w := where[rn.NewID]; w != "" {
+			dash = names[rn.DashboardID] + " › " + w
+		}
 		if strings.TrimSpace(names[rn.DashboardID]) == "" {
 			dash = "a dashboard with no name"
 		}
@@ -844,10 +858,14 @@ func migrationNotices(renames []configdoc.Rename, doc configdoc.Obj) []string {
 			}
 			continue
 		}
+		prep := "on"
+		if where[rn.NewID] != "" {
+			prep = "in"
+		}
 		if n := thing[rn.NewID]; strings.TrimSpace(n) != "" {
-			out = append(out, fmt.Sprintf("The %s %q on %s (%s)", word, n, dash, reason))
+			out = append(out, fmt.Sprintf("The %s %q %s %s (%s)", word, n, prep, dash, reason))
 		} else {
-			out = append(out, fmt.Sprintf("A %s with no name on %s (%s)", word, dash, reason))
+			out = append(out, fmt.Sprintf("A %s with no name %s %s (%s)", word, prep, dash, reason))
 		}
 	}
 	return out

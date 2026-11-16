@@ -33,7 +33,7 @@ func decodeBody(w http.ResponseWriter, req *http.Request, limit int64, v any) *a
 	if err := dec.Decode(v); err != nil {
 		var mbe *http.MaxBytesError
 		if errors.As(err, &mbe) {
-			return newAPIError(http.StatusRequestEntityTooLarge, fmt.Sprintf("Request body is larger than the %d MiB limit", limit>>20))
+			return newAPIError(http.StatusRequestEntityTooLarge, bodyTooLargeText(limit))
 		}
 		return newAPIError(http.StatusBadRequest, "Invalid JSON: "+err.Error())
 	}

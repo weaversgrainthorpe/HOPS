@@ -126,8 +126,8 @@ func TestUploadBackup(t *testing.T) {
 		data []byte
 		want string
 	}{
-		{[]byte("just some text pretending to be a database"), "not a SQLite database"},
-		{otherBytes, "not a HOPS database"},
+		{[]byte("just some text pretending to be a database"), "not a HOPS backup"},
+		{otherBytes, "not a HOPS backup"},
 	} {
 		body, ct := backupMultipart(t, "x.db", tc.data)
 		w := c.rawReq("POST", "/api/backups/upload", body, ct)

@@ -75,3 +75,15 @@ func TestLogRawFailures_OncePerChange(t *testing.T) {
 		t.Fatalf("not a warning: %s", buf.String())
 	}
 }
+
+// M2 (fix round 1): a tile no longer checked leaves the raw-failure memory.
+func TestPruneForgetsRawLogMemory(t *testing.T) {
+	c, _, _ := newTestCheckerRaw(t, `{}`)
+	c.logRawFailures([]statusCheckResult{{entryID: "gone", status: "down", rawLog: "x"}, {entryID: "kept", status: "down", rawLog: "y"}})
+	if err := c.pruneResults([]string{"kept"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := c.rawLogged["gone"]; ok || c.rawLogged["kept"] != "y" {
+		t.Fatalf("raw-log memory not pruned: %v", c.rawLogged)
+	}
+}

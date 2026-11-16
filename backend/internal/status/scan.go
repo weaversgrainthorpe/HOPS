@@ -2,12 +2,10 @@ package status
 
 import (
 	"context"
-	"errors"
 	"net"
 	"net/url"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
@@ -258,27 +256,25 @@ feed:
 }
 
 // reasonOf names a failed request's cause in plain words, or "" when it is
-// none of the common ones (the full error then says it).
+// none of the common ones (the full error then says it). It shares one
+// classifier (failCauseOf) with the badge's text (shownFail).
 func reasonOf(err error, timeout time.Duration) string {
-	var ne net.Error
-	var dns *net.DNSError
-	switch {
-	case errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &ne) && ne.Timeout()):
+	switch failCauseOf(err) {
+	case causeTimeout:
 		return timedOutText(timeout)
-	case errors.Is(err, netguard.ErrBlocked):
+	case causeBlocked:
 		return "refused: blocked address"
-	case errors.As(err, &dns):
-		if dns.IsNotFound {
-			return "name not found (DNS)"
-		}
+	case causeNameNotFound:
+		return "name not found (DNS)"
+	case causeNameLookup:
 		return "name lookup failed (DNS)"
-	case errors.Is(err, syscall.ECONNREFUSED):
+	case causeRefused:
 		return "connection refused"
-	case errors.Is(err, syscall.ECONNRESET):
+	case causeReset:
 		return "connection reset"
-	case errors.Is(err, syscall.EHOSTUNREACH):
+	case causeHostUnreachable:
 		return "host unreachable"
-	case errors.Is(err, syscall.ENETUNREACH):
+	case causeNetUnreachable:
 		return "network unreachable"
 	}
 	return ""

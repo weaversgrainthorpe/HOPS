@@ -1,60 +1,34 @@
 package api
 
 import (
-	"errors"
-	"io/fs"
 	"log/slog"
 	"net/http"
 	"strings"
-	"syscall"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 )
 
 // seeLogs is where a plain failure points for the technical detail.
-const seeLogs = "See Settings › Logs."
+const seeLogs = plainerr.SeeLogs
 
-// plainCause names a Go error's cause in words a user can act on, or "" when
-// it is none of the common ones (the raw error then goes to the log only).
-func plainCause(err error) string {
-	switch {
-	case err == nil:
-		return ""
-	case errors.Is(err, syscall.ENOSPC):
-		return "the disk is full"
-	case errors.Is(err, syscall.EDQUOT):
-		return "the disk quota is used up"
-	case errors.Is(err, syscall.EROFS):
-		return "HOPS's data folder is read-only"
-	case errors.Is(err, fs.ErrPermission):
-		return "HOPS isn't allowed to write to its data folder"
-	case errors.Is(err, fs.ErrNotExist):
-		return "a file HOPS needs is missing"
-	}
-	// SQLite's own words for the same causes (it wraps no syscall error).
-	s := strings.ToLower(err.Error())
-	switch {
-	case strings.Contains(s, "database or disk is full"):
-		return "the disk is full"
-	case strings.Contains(s, "database is locked") || strings.Contains(s, "sqlite_busy"):
-		return "HOPS's database was busy"
-	case strings.Contains(s, "readonly database") || strings.Contains(s, "read-only"):
-		return "HOPS's data folder is read-only"
-	case strings.Contains(s, "permission denied"):
-		return "HOPS isn't allowed to write to its data folder"
-	case strings.Contains(s, "unable to open database file"):
-		return "HOPS couldn't create a file it needs (it may not be allowed to write to that folder)"
-	}
-	return ""
-}
+// plainCause names a Go error's cause in plain words, or "" (plainerr.Cause).
+func plainCause(err error) string { return plainerr.Cause(err) }
 
 // plainFailure is lead ("Couldn't create the backup") plus the plain cause
 // when one is known, then where to look: never the raw Go error, which the
 // caller logs (writePlainError does both).
 func plainFailure(lead string, err error) string {
+	return plainFailureNext(lead, err, seeLogs)
+}
+
+// plainFailureNext is plainFailure with its own next step (for example
+// "Reload the page; if it keeps happening, see Settings › Logs.").
+func plainFailureNext(lead string, err error, next string) string {
 	lead = strings.TrimRight(strings.TrimSpace(lead), ".:")
 	if c := plainCause(err); c != "" {
-		return lead + ": " + c + ". " + seeLogs
+		return lead + ": " + c + ". " + next
 	}
-	return lead + ". " + seeLogs
+	return lead + ". " + next
 }
 
 // logRaw logs the raw error behind a plain failure, at Error, so "See
@@ -68,6 +42,12 @@ func logRaw(lead string, err error, args ...any) {
 func writePlainError(w http.ResponseWriter, status int, lead string, err error, args ...any) {
 	logRaw(lead, err, args...)
 	writeJSONError(w, plainFailure(lead, err), status)
+}
+
+// writePlainErrorNext is writePlainError with its own next step.
+func writePlainErrorNext(w http.ResponseWriter, status int, lead, next string, err error, args ...any) {
+	logRaw(lead, err, args...)
+	writeJSONError(w, plainFailureNext(lead, err, next), status)
 }
 
 // plainAPIError is writePlainError for code that returns an *apiError.

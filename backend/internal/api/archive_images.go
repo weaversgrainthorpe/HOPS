@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"log/slog"
 	"image"
 	"image/png"
 	"path"
@@ -55,11 +56,13 @@ func decodeIconPNG(data []byte) ([]byte, error) {
 	defer func() { <-iconDecodeSem }()
 	img, _, err := image.Decode(bytes.NewReader(data))
 	if err != nil {
-		return nil, fmt.Errorf("it can't be decoded as an image: %v", err)
+		slog.Warn("icon: decode failed", "component", "icons", "error", err)
+		return nil, errors.New("it can't be read as a picture (it may be damaged)")
 	}
 	var b bytes.Buffer
 	if err := png.Encode(&b, resizeImage(img, 128, 128)); err != nil {
-		return nil, fmt.Errorf("it can't be re-encoded: %v", err)
+		slog.Warn("icon: re-encode failed", "component", "icons", "error", err)
+		return nil, errors.New("HOPS couldn't convert it to PNG")
 	}
 	return b.Bytes(), nil
 }

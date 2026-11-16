@@ -235,11 +235,9 @@ func TestRotationFailureRecorded(t *testing.T) {
 		t.Fatal("a rotation that deleted nothing reported success")
 	}
 	probs := bm.Problems()
-	if len(probs) != 1 || probs[0].Kind != ProblemRotationFailed || !strings.Contains(probs[0].Reason, "read-only file system") {
+	// Task 30: plain words for the user; the backups' names and the raw error go to the log.
+	if len(probs) != 1 || probs[0].Kind != ProblemRotationFailed || probs[0].Reason != "HOPS's data folder is read-only" {
 		t.Fatalf("rotation failure not recorded: %+v", probs)
-	}
-	if !strings.Contains(probs[0].Reason, "_startup.db") {
-		t.Fatalf("the problem does not name the backups: %+v", probs[0])
 	}
 	// A later rotation that works clears it.
 	bm.SetFailureHooks(FailureHooks{})
@@ -307,7 +305,7 @@ func TestValidateHOPSDatabase(t *testing.T) {
 	dir := t.TempDir()
 	text := filepath.Join(dir, "x.db")
 	os.WriteFile(text, []byte("hello, this is not sqlite at all, just text"), 0o644)
-	if err := ValidateHOPSDatabase(text); err == nil || !strings.Contains(err.Error(), "not a SQLite") {
+	if err := ValidateHOPSDatabase(text); err == nil || !strings.Contains(err.Error(), "not a HOPS backup") {
 		t.Fatalf("text file: %v", err)
 	}
 	other := filepath.Join(dir, "other.db")
@@ -382,7 +380,7 @@ func TestValidateHOPSDatabase_WholeDashboards(t *testing.T) {
 		{"v3 no tabs", `{"schemaVersion":3,"dashboards":[{"id":"d","path":"/d"}]}`, `dashboard "d"`},
 		{"v3 not an object", `{"schemaVersion":3,"dashboards":["x"]}`, "not a dashboard"},
 		{"v2 partial", `{"dashboards":[{"id":"e","path":"/e","partial":true}]}`, `dashboard "e"`},
-		{"not json", `{nope`, "cannot be read"},
+		{"not json", `{nope`, "its dashboards are damaged"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

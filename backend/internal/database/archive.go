@@ -337,6 +337,12 @@ func invalid(format string, a ...any) error {
 	return &InvalidBackupError{Reason: fmt.Sprintf(format, a...)}
 }
 
+// invalidErr is invalid with the technical cause kept for the log (Err), out
+// of the words the user sees.
+func invalidErr(err error, format string, a ...any) error {
+	return &InvalidBackupError{Reason: fmt.Sprintf(format, a...), Err: err}
+}
+
 // archiveEntryKind checks an entry's path and returns what it is: "db",
 // "manifest", "dir", or an image key's kind. Anything else is refused.
 func archiveEntryKind(f *zip.File) (string, error) {
@@ -392,7 +398,7 @@ func archiveEntryKind(f *zip.File) (string, error) {
 func (bm *BackupManager) storeArchive(zipPath string, caps UploadCaps) (UploadResult, error) {
 	zr, err := zip.OpenReader(zipPath)
 	if err != nil {
-		return UploadResult{}, invalid("this is not a readable .zip archive (%v)", err)
+		return UploadResult{}, invalidErr(err, "this is not a readable .zip archive")
 	}
 	defer zr.Close()
 	if len(zr.File) > MaxArchiveEntries {
@@ -582,19 +588,19 @@ func readManifest(f *zip.File) (ArchiveManifest, error) {
 	}
 	rc, err := f.Open()
 	if err != nil {
-		return ArchiveManifest{}, invalid("the archive's manifest can't be read (%v)", err)
+		return ArchiveManifest{}, invalidErr(err, "the archive's manifest can't be read")
 	}
 	defer rc.Close()
 	raw, err := io.ReadAll(io.LimitReader(rc, maxManifestBytes+1))
 	if err != nil {
-		return ArchiveManifest{}, invalid("the archive's manifest can't be read (%v)", err)
+		return ArchiveManifest{}, invalidErr(err, "the archive's manifest can't be read")
 	}
 	if len(raw) > maxManifestBytes {
 		return ArchiveManifest{}, invalid("the archive's manifest is too large")
 	}
 	var man ArchiveManifest
 	if err := json.Unmarshal(raw, &man); err != nil {
-		return ArchiveManifest{}, invalid("the archive's manifest is damaged (%v)", err)
+		return ArchiveManifest{}, invalidErr(err, "the archive's manifest is damaged")
 	}
 	if man.Format != ArchiveFormat {
 		return ArchiveManifest{}, invalid("the archive's manifest isn't a HOPS backup manifest")
@@ -629,7 +635,7 @@ func readManifest(f *zip.File) (ArchiveManifest, error) {
 func extractChecked(f *zip.File, dst string, want ArchiveFile, limit int64) error {
 	rc, err := f.Open()
 	if err != nil {
-		return invalid("%s can't be read from the archive (%v)", f.Name, err)
+		return invalidErr(err, "%s can't be read from the archive", f.Name)
 	}
 	defer rc.Close()
 	out, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) // #nosec G304 -- path is built from a validated name under the data dir or a server-chosen temp/backup path, never raw user input
@@ -642,9 +648,9 @@ func extractChecked(f *zip.File, dst string, want ArchiveFile, limit int64) erro
 	cerr := out.Close()
 	if err != nil {
 		if errors.Is(err, zip.ErrChecksum) || errors.Is(err, zip.ErrFormat) {
-			return invalid("%s is damaged in the archive (%v)", f.Name, err)
+			return invalidErr(err, "%s is damaged in the archive", f.Name)
 		}
-		return invalid("%s can't be read from the archive (%v)", f.Name, err)
+		return invalidErr(err, "%s can't be read from the archive", f.Name)
 	}
 	if cerr != nil {
 		return fmt.Errorf("cannot store the upload: %w", cerr)
