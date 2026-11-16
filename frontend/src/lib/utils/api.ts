@@ -1,3 +1,4 @@
+import { statusFallbackText, failedAnswerText } from './answerText';
 import type { Config, DashboardSettings } from '$lib/types';
 import type { LayoutDoc, LayoutDashboard } from '$lib/types/layout';
 import type { ImportResult, ImportPreview, ImportChoice } from './importResult';
@@ -59,6 +60,9 @@ export function setSessionExpiredHandler(fn: () => void) {
  * cascade: many in-flight fetches can all 401 at once when a session expires, and one toast + one
  * navigation is what's wanted.
  */
+/** What a page says when a change finds this browser signed out. */
+export const SIGNED_OUT_TEXT = "You've been signed out. Reload the page, then sign in again (the gear, top right).";
+
 export function noteSessionExpired() {
   if (sessionExpiredHandler && !sessionExpiredFiring) {
     sessionExpiredFiring = true;
@@ -237,6 +241,8 @@ const LAYOUT_VERSION_REFUSED = 'HOPS was updated since this page was loaded, so 
 
 // Helper to make API requests. Session auth is handled via HttpOnly cookies,
 // CSRF protection via the double-submit cookie pattern.
+export { statusFallbackText, failedAnswerText };
+
 async function fetchAPI(endpoint: string, options: RequestInit = {}) {
   const baseHeaders: Record<string, string> = {
     'Content-Type': 'application/json',
@@ -316,13 +322,7 @@ async function fetchAPI(endpoint: string, options: RequestInit = {}) {
         throw new MigrationFailedError(typeof parsedBody.detail === 'string' ? parsedBody.detail : '', typeof parsedBody.kind === 'string' ? parsedBody.kind : '');
       }
       if (serverMsg) throw new Error(serverMsg);
-      if (response.status === 403) throw new Error("You don't have permission to do that.");
-      if (response.status === 404) throw new Error("Couldn't find what you were looking for.");
-      if (response.status === 409) throw new Error("That conflicts with the server's current state — try refreshing.");
-      if (response.status === 413) throw new Error("That upload is too big.");
-      if (response.status === 429) throw new Error("Too many requests — slow down and try again in a moment.");
-      if (response.status >= 500) throw new Error("HOPS hit an error — check the server logs for details.");
-      throw new Error("Something went wrong with that request. Try again.");
+      throw new Error(statusFallbackText(response.status));
     } catch (err) {
       if (err instanceof Error && hopsBody) withHopsAnswer(err);
       throw err instanceof Error ? withHttpStatus(err, response.status) : err;
@@ -421,7 +421,7 @@ export async function getBackendVersion(): Promise<{ version?: string }> {
   } finally {
     clearTimeout(timer);
   }
-  if (!response.ok) throw new HttpStatusError(`The server answered ${response.status}`, response.status);
+  if (!response.ok) throw new HttpStatusError(`HOPS answered with an error (${response.status}).`, response.status);
   const text = await response.text();
   try {
     return text ? JSON.parse(text) : {};
@@ -628,7 +628,7 @@ async function readAuthCheck(signal: AbortSignal): Promise<AuthStatus> {
   } catch { /* not JSON: a proxy's page, handled below */ }
   const fields = (body && typeof body === 'object' ? body : {}) as { authenticated?: unknown; mustChangePassword?: unknown; error?: unknown };
   if (!response.ok) {
-    return { ...none, failure: typeof fields.error === 'string' && fields.error ? fields.error : `The server answered ${response.status}.` };
+    return { ...none, failure: typeof fields.error === 'string' && fields.error ? fields.error : `HOPS didn't answer the sign-in check properly (error ${response.status}).` };
   }
   // A 200 that isn't the check's answer (a redirect to a proxy's login page, say) says nothing.
   if (typeof fields.authenticated !== 'boolean') return { ...none, failure: AUTH_CHECK_UNREADABLE };
@@ -1035,8 +1035,14 @@ export async function exportConfig(
     credentials: 'same-origin',
   });
 
+  if (response.status === 401) {
+    noteSessionExpired();
+    throw withHttpStatus(new Error(SIGNED_OUT_TEXT), 401);
+  }
   if (!response.ok) {
-    throw new Error(`Export failed: ${response.statusText}`);
+    // HOPS's own reason (its JSON `error`), never the bare HTTP status text. The caller leads
+    // with "Export failed: ".
+    throw withHttpStatus(new Error(await failedAnswerText(response)), response.status);
   }
 
   const missing = missingAssetsFromHeader(response.headers.get(MISSING_ASSETS_HEADER));
@@ -1331,7 +1337,7 @@ async function fetchHelpersAPI(endpoint: string, options: RequestInit = {}): Pro
     if (b && typeof b.message === 'string' && b.message) throw new Error(b.message);
     if (b && typeof b.error === 'string' && b.error) throw new Error(b.error);
     if (isBackendDownStatus(response.status)) throw new Error("HOPS isn't answering right now.");
-    throw new Error(`HOPS answered ${response.status}.`);
+    throw new Error(`HOPS isn't answering properly (error ${response.status}). Try again in a moment.`);
   }
   if (response.status !== 204 && body === null) throw new Error("HOPS's answer isn't readable.");
   return body;
@@ -2174,7 +2180,7 @@ export interface FingerprintClaim { hash?: number; name: string; source: string;
 export async function lookupFingerprint(hash: number): Promise<FingerprintClaim | null> {
   const response = await fetch(`${API_BASE}/discovery/fingerprints/${hash}`, { credentials: 'same-origin' });
   if (response.status === 404) return null;
-  if (!response.ok) throw new HttpStatusError(`The server answered ${response.status}`, response.status);
+  if (!response.ok) throw new HttpStatusError(await failedAnswerText(response), response.status);
   return response.json();
 }
 

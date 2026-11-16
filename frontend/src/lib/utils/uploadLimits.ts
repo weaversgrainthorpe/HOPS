@@ -4,6 +4,7 @@
 // means a big file is refused at once instead of being sent and cut off mid-transfer.
 
 import { leaseRefusalText } from './editLeaseText';
+import { statusFallbackText } from './answerText';
 
 const API_BASE = import.meta.env.VITE_API_BASE || '/api';
 
@@ -92,7 +93,8 @@ export async function uploadErrorMessage(response: Response, fallback: string): 
 		}
 	}
 	if (response.status === 413) return 'That file is bigger than the upload limit.';
-	return text ? `${fallback}: ${text}` : `${fallback} (${response.status} ${response.statusText})`.trim();
+	// Not HOPS's words (a proxy's page, an empty body): a plain sentence, never raw HTML or statusText.
+	return `${fallback}: ${statusFallbackText(response.status)}`;
 }
 
 /**

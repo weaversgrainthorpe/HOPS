@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { getCSRFToken, withCSRFHeader, checkAuth, getConfig, getConfigFor, getDashboard, setSessionExpiredHandler, AUTH_CHECK_TIMEOUT_MS, getBackendVersion, BACKEND_PROBE_TIMEOUT_MS, ProbeTimeoutError } from './api';
+import { exportConfig, getCSRFToken, withCSRFHeader, checkAuth, getConfig, getConfigFor, getDashboard, setSessionExpiredHandler, AUTH_CHECK_TIMEOUT_MS, getBackendVersion, BACKEND_PROBE_TIMEOUT_MS, ProbeTimeoutError } from './api';
 import { KEPT_HEADER, isKept } from './swCache';
 
 describe('getCSRFToken', () => {
@@ -130,7 +130,7 @@ describe('checkAuth', () => {
 		vi.stubGlobal('fetch', vi.fn(async () => new Response('<html>nope</html>', { status })));
 		const r = await checkAuth();
 		expect(r.unknown).toBeUndefined();
-		expect(r.failure).toBe(`The server answered ${status}.`);
+		expect(r.failure).toBe(`HOPS didn't answer the sign-in check properly (error ${status}).`);
 	});
 	it('a 200 that is not the answer (a redirect to a login page): a failure, not a network fault', async () => {
 		vi.stubGlobal('fetch', vi.fn(async () => new Response('<html>Sign in to the proxy</html>', { status: 200 })));
@@ -240,5 +240,20 @@ describe('getBackendVersion', () => {
 	it('an answer in time is returned', async () => {
 		vi.stubGlobal('fetch', async () => new Response('{"version":"3.2.0"}', { status: 200 }));
 		expect(await getBackendVersion()).toEqual({ version: '3.2.0' });
+	});
+});
+
+// Task 30: Export shows HOPS's own reason, never the HTTP status text ("Internal Server Error").
+describe('exportConfig failure text', () => {
+	afterEach(() => vi.unstubAllGlobals());
+	it("HOPS's JSON error is the reason", async () => {
+		vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ error: "HOPS couldn't read your saved dashboards, so nothing was exported. See Settings › Logs." }), { status: 500, statusText: 'Internal Server Error' })));
+		await expect(exportConfig('json', 'all-dashboards')).rejects.toThrow("HOPS couldn't read your saved dashboards, so nothing was exported. See Settings › Logs.");
+	});
+	it('no words of its own: a plain sentence, not statusText', async () => {
+		vi.stubGlobal('fetch', vi.fn(async () => new Response('<html>bad gateway</html>', { status: 502, statusText: 'Bad Gateway' })));
+		const err = await exportConfig('json').catch((e: Error) => e);
+		expect((err as Error).message).toBe('HOPS hit a problem. See Settings › Logs for what happened.');
+		expect((err as Error).message).not.toContain('Bad Gateway');
 	});
 });

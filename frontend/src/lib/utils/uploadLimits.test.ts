@@ -73,7 +73,7 @@ describe('oversize uploads', () => {
 		const r = new Response(JSON.stringify({ error: 'This file is 3 MB, but the largest icon file allowed is 2 MB.', status: 413 }), { status: 413 });
 		expect(await uploadErrorMessage(r, 'Upload failed')).toBe('This file is 3 MB, but the largest icon file allowed is 2 MB.');
 		expect(await uploadErrorMessage(new Response('', { status: 413 }), 'Upload failed')).toBe('That file is bigger than the upload limit.');
-		expect(await uploadErrorMessage(new Response('boom', { status: 500 }), 'Upload failed')).toBe('Upload failed: boom');
+		expect(await uploadErrorMessage(new Response('boom', { status: 500 }), 'Upload failed')).toBe('Upload failed: HOPS hit a problem. See Settings › Logs for what happened.');
 	});
 });
 
