@@ -455,7 +455,8 @@ func (p *Probe) faviconHash(ctx context.Context, port int) (int32, bool) {
 // root redirect leads to when this probe already fetched it (the generic
 // web-page check does): reading icons never costs a page fetch. At most one
 // extra request, the declared icon, and only on the service's own host and
-// port (no redirects followed: the probe client never follows them).
+// port; an icon request that redirects is followed once, and only to the same
+// host and port (iconHTTP).
 func (p *Probe) pageIcon(ctx context.Context, port int) string {
 	dataURL, _ := p.pageIconFetched(ctx, port)
 	return dataURL
@@ -487,17 +488,32 @@ func (p *Probe) pageIconFetched(ctx context.Context, port int) (string, bool) {
 	}
 	failed := false
 	fetch := func(u *url.URL) *HTTPSnapshot {
-		s, err := p.HTTP(ctx, port, u.RequestURI())
+		s, err := p.iconHTTP(ctx, port, u.RequestURI())
 		failed = failed || iconFetchFailed(s, err)
 		if err != nil {
 			return nil
 		}
 		return s
 	}
-	fav, ferr := p.HTTP(ctx, port, "/favicon.ico")
+	fav, ferr := p.iconHTTP(ctx, port, "/favicon.ico")
 	failed = failed || iconFetchFailed(fav, ferr)
 	if ferr != nil {
 		fav = nil
 	}
 	return pageIconDataURL(declared, fetch, fav), failed
+}
+
+// iconHTTP fetches an icon path on port (the probe's cached request) and,
+// when it answers with a redirect to the same host and port
+// (localRedirectPath), fetches that path too: one hop, never another host.
+// A redirect elsewhere is returned as it is (a failed icon request).
+func (p *Probe) iconHTTP(ctx context.Context, port int, path string) (*HTTPSnapshot, error) {
+	snap, err := p.HTTP(ctx, port, path)
+	if err != nil || snap == nil || snap.Status < 300 || snap.Status >= 400 {
+		return snap, err
+	}
+	if lp := localRedirectPath(snap.Headers["location"], p.Host, port); lp != "" && lp != path {
+		return p.HTTP(ctx, port, lp)
+	}
+	return snap, err
 }

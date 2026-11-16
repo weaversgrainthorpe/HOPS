@@ -997,7 +997,7 @@
                 {:else if (r.rawFingerprint as Record<string, unknown> | undefined)?.icon_looks === 'unreadable'}
                   <div class="muted small looks-note" data-testid="row-looks-unread" title="Not recognised, and {ICON_NOT_COMPARED} (an SVG, or a picture HOPS can't read)">Icon not compared<span class="sr-only">: not recognised, and {ICON_NOT_COMPARED}</span></div>
                 {:else if (r.rawFingerprint as Record<string, unknown> | undefined)?.icon_looks === 'unfetched'}
-                  <div class="muted small looks-note" data-testid="row-looks-unfetched" title="Not recognised, and {ICON_NOT_FETCHED} (it didn't answer in time, or answered with an error)">Icon couldn't be fetched<span class="sr-only">: not recognised, and {ICON_NOT_FETCHED}</span></div>
+                  <div class="muted small looks-note" data-testid="row-looks-unfetched" title="Not recognised, and {ICON_NOT_FETCHED} (it didn't answer in time, answered with an error, or redirected to another address HOPS doesn't follow)">Icon couldn't be fetched<span class="sr-only">: not recognised, and {ICON_NOT_FETCHED}</span></div>
                 {/if}
               </td>
               <td class="cat-cell">

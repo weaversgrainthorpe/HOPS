@@ -310,6 +310,84 @@ func TestScan_IconNotFetched(t *testing.T) {
 	}
 }
 
+// A scan follows an icon redirect once, on the same host and port; a redirect
+// to another host is not followed (the icon couldn't be fetched).
+func TestScan_IconRedirect(t *testing.T) {
+	o, store, _ := newLimitsOrchestrator(t)
+	if _, err := store.CreateScan("s4", "192.0.2.0/30", "normal", "", "", 0); err != nil {
+		t.Fatal(err)
+	}
+	sonarr := favicon(t, "sonarr.ico")
+	serveIcon := func(w http.ResponseWriter) {
+		w.Header().Set("Content-Type", "image/x-icon")
+		_, _ = w.Write(sonarr)
+	}
+	same := siteWithIconHandler(t, func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "/static/favicon.ico", http.StatusFound)
+	})
+	sameMux := same.Config.Handler
+	same.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/static/favicon.ico" {
+			serveIcon(w)
+			return
+		}
+		sameMux.ServeHTTP(w, r)
+	})
+	other := siteWithIconHandler(t, func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "http://icons.example.lan/favicon.ico", http.StatusFound)
+	})
+	for _, srv := range []*httptest.Server{same, other} {
+		u := mustURL(t, srv.URL)
+		port, _ := strconv.Atoi(u.Port())
+		o.probeHost(context.Background(), "s4", u.Hostname(), []int{port}, nil, coreDetectors(), nil)
+	}
+	rs, err := store.ListResults("s4")
+	if err != nil {
+		t.Fatal(err)
+	}
+	byPort := map[string]Result{}
+	for _, r := range rs {
+		byPort[strconv.Itoa(r.Port)] = *r
+	}
+	if r := byPort[mustURL(t, same.URL).Port()]; r.DetectorID != DetectorLooks || r.SuggestedIcon != "sonarr" {
+		t.Errorf("same-host redirect: %s %q, want Sonarr matched by its icon", r.DetectorID, r.SuggestedIcon)
+	}
+	if r := byPort[mustURL(t, other.URL).Port()]; r.DetectorID != "core/http-fallback" || r.RawFingerprint["icon_looks"] != LooksUnfetched {
+		t.Errorf("redirect to another host: %s %v, want the generic row marked unfetched", r.DetectorID, r.RawFingerprint["icon_looks"])
+	}
+}
+
+// "Gone" is no icon; "forbidden" is an icon that couldn't be fetched.
+func TestLookup_GoneAndForbidden(t *testing.T) {
+	gone := siteWithIconHandler(t, func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusGone) })
+	if r := lookupOf(t, gone.URL, LookupDeps{}); r.IconCheck != LooksNoIcon {
+		t.Errorf("410: %q, want %q", r.IconCheck, LooksNoIcon)
+	}
+	forbidden := siteWithIconHandler(t, func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusForbidden) })
+	if r := lookupOf(t, forbidden.URL, LookupDeps{}); r.IconCheck != LooksUnfetched {
+		t.Errorf("403: %q, want %q", r.IconCheck, LooksUnfetched)
+	}
+}
+
+// A scan or lookup that ends while waiting to compare an icon never says the
+// icon couldn't be read.
+func TestLooks_EndedWhileWaitingIsNotUnreadable(t *testing.T) {
+	for i := 0; i < cap(looksSlots); i++ {
+		looksSlots <- struct{}{}
+	}
+	defer func() {
+		for i := 0; i < cap(looksSlots); i++ {
+			<-looksSlots
+		}
+	}()
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	_, state, err := matchByLooks(ctx, looksInput{pictures: [][]byte{favicon(t, "sonarr.ico")}}, nil, nil)
+	if err != nil || state == LooksUnreadable || state == LooksMatched || state == LooksNoMatch {
+		t.Errorf("state %q err %v, want not compared (unfetched)", state, err)
+	}
+}
+
 func TestDisplayNameFromIcon(t *testing.T) {
 	for in, want := range map[string]string{"nginx-proxy-manager": "Nginx Proxy Manager", "home_assistant": "Home Assistant", "x": "X"} {
 		if got := displayNameFromIcon(in); got != want {

@@ -37,8 +37,9 @@ const (
 	// or a picture it couldn't decode).
 	LooksUnreadable = "unreadable"
 	// LooksUnfetched: the page's icon couldn't be fetched (no answer in time,
-	// a reset, an error answer such as HTTP 500, 401 or a redirect): nothing
-	// was compared, and it is not "the page has no icon".
+	// a reset, an error answer such as HTTP 500 or 401, a redirect to another
+	// host, or the scan or lookup ending before it was compared): nothing was
+	// compared, and it is not "the page has no icon".
 	LooksUnfetched = "unfetched"
 	// LooksNoIcon: the page has no icon to compare (none declared, and
 	// /favicon.ico is "not found" or not a picture).
@@ -115,9 +116,11 @@ func matchByLooks(ctx context.Context, in looksInput, dets []Detector, iconName 
 		select {
 		case looksSlots <- struct{}{}:
 		case <-ctx.Done():
-			// The scan or lookup ended while waiting: nothing was compared.
+			// The scan or lookup ended (its time ran out, or it was
+			// stopped) while waiting: the icon was never read, so this
+			// is not "unreadable". It is said as not compared in time.
 			slog.Debug("discovery: favicon not compared by its look", "component", "discovery", "error", ctx.Err())
-			return LooksHit{}, LooksUnreadable, nil
+			return LooksHit{}, LooksUnfetched, nil
 		}
 		img, err := iconlooks.Decode(pic)
 		var feats iconlooks.Features
@@ -220,7 +223,7 @@ func (o *Orchestrator) emitLooksMatch(ctx context.Context, scanID string, probe 
 	}
 	dataURL, failed := probe.pageIconFetched(ctx, port)
 	in := looksInput{pictures: [][]byte{dataURLBytes(dataURL)}, fetchFailed: failed}
-	if fav, ferr := probe.HTTP(ctx, port, "/favicon.ico"); ferr == nil && fav != nil {
+	if fav, ferr := probe.iconHTTP(ctx, port, "/favicon.ico"); ferr == nil && fav != nil {
 		if _, body, _, ok := iconImage(fav); ok && !bytes.Equal(body, in.pictures[0]) {
 			in.pictures = append(in.pictures, body)
 		}
