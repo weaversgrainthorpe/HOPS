@@ -201,3 +201,81 @@ func TestAcceptsGzip(t *testing.T) {
 		}
 	}
 }
+
+// Fix round 1, M1: a packed file whose type Go's own table may lack (no
+// /etc/mime.types on the Docker image) still gets a Content-Type: net/http
+// won't sniff a response that carries Content-Encoding.
+func TestServePackedTypesWithoutSystemTable(t *testing.T) {
+	f := New(fstest.MapFS{
+		"manifest.webmanifest.gz": {Data: gz(t, `{"name":"HOPS"}`)},
+		"app.js.map.gz":           {Data: gz(t, `{"version":3}`)},
+		"notes.txt.gz":            {Data: gz(t, "hello")},
+		"blob.unknownext.gz":      {Data: gz(t, "??")},
+	})
+	for name, want := range map[string]string{
+		"manifest.webmanifest": "application/manifest+json",
+		"app.js.map":           "application/json",
+		"notes.txt":            "text/plain; charset=utf-8",
+		"blob.unknownext":      "application/octet-stream",
+	} {
+		w := get(t, f, name, map[string]string{"Accept-Encoding": "gzip"})
+		if got := w.Header().Get("Content-Type"); got != want {
+			t.Errorf("%s: Content-Type %q, want %q", name, got, want)
+		}
+	}
+}
+
+// countingFS counts the bytes read from its files with Read (not ReadAt).
+type countingFS struct {
+	fstest.MapFS
+	read *int
+}
+
+type countingFile struct {
+	fs.File
+	read *int
+}
+
+func (c countingFS) Open(name string) (fs.File, error) {
+	f, err := c.MapFS.Open(name)
+	if err != nil {
+		return nil, err
+	}
+	return countingFile{f, c.read}, nil
+}
+
+func (c countingFile) Read(p []byte) (int, error) {
+	n, err := c.File.Read(p)
+	*c.read += n
+	return n, err
+}
+
+func (c countingFile) ReadAt(p []byte, off int64) (int, error) {
+	return c.File.(io.ReaderAt).ReadAt(p, off)
+}
+
+// Fix round 1, M2: Stat of a packed file reads only its gzip trailer (no
+// whole-file copy: lookup, export and import stat icons one by one), and
+// serving it to a gzip client reads it once more than the one-time ETag hash.
+func TestPackedStatAndServeDontCopyWholeFiles(t *testing.T) {
+	big := strings.Repeat("<path d='M0 0h10v10z'/>", 20000)
+	stored := gz(t, big)
+	n := 0
+	f := New(countingFS{fstest.MapFS{"icons/big.svg.gz": {Data: stored}}, &n})
+	fi, err := f.Stat("icons/big.svg")
+	if err != nil || fi.Size() != int64(len(big)) {
+		t.Fatalf("Stat = %v, %v", fi, err)
+	}
+	if n != 0 {
+		t.Fatalf("Stat read %d bytes; it should read only the 4-byte trailer (ReadAt)", n)
+	}
+	get(t, f, "icons/big.svg", map[string]string{"Accept-Encoding": "gzip"}) // hashes it once, sends it once
+	if n != 2*len(stored) {
+		t.Fatalf("first serve read %d bytes, want %d (hash once + send)", n, 2*len(stored))
+	}
+	n = 0
+	w := get(t, f, "icons/big.svg", map[string]string{"Accept-Encoding": "gzip"})
+	if n != len(stored) || w.Body.Len() != len(stored) {
+		t.Fatalf("second serve read %d bytes and sent %d, want %d each", n, w.Body.Len(), len(stored))
+	}
+}

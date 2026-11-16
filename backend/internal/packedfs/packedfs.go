@@ -94,49 +94,77 @@ func gunzip(data []byte) ([]byte, error) {
 	return io.ReadAll(zr)
 }
 
-// Open opens name; a compressed file reads as its decompressed contents.
-func (f *FS) Open(name string) (fs.File, error) {
+// openStored opens name as stored, without copying it: the plain file, or
+// else its ".gz". fs.ErrNotExist when it is neither.
+func (f *FS) openStored(name string) (file fs.File, gzipped bool, err error) {
 	if !fs.ValidPath(name) || strings.HasSuffix(name, gzExt) {
-		return nil, &fs.PathError{Op: "open", Path: name, Err: fs.ErrNotExist}
+		return nil, false, &fs.PathError{Op: "open", Path: name, Err: fs.ErrNotExist}
 	}
-	file, err := f.base.Open(name)
+	file, err = f.base.Open(name)
 	if err == nil {
-		fi, serr := file.Stat()
-		if serr == nil && fi.IsDir() {
+		return file, false, nil
+	}
+	if !errors.Is(err, fs.ErrNotExist) {
+		return nil, false, err
+	}
+	file, err = f.base.Open(name + gzExt)
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil, false, &fs.PathError{Op: "open", Path: name, Err: fs.ErrNotExist}
+		}
+		return nil, false, err
+	}
+	return file, true, nil
+}
+
+// Open opens name; a compressed file reads as its decompressed contents,
+// unpacked as it is read (nothing is copied whole).
+func (f *FS) Open(name string) (fs.File, error) {
+	file, gz, err := f.openStored(name)
+	if err != nil {
+		return nil, err
+	}
+	fi, err := file.Stat()
+	if err != nil {
+		file.Close()
+		return nil, err
+	}
+	if !gz {
+		if fi.IsDir() {
 			return &dirFile{File: file, fsys: f, name: name}, nil
 		}
 		return file, nil
 	}
-	if !errors.Is(err, fs.ErrNotExist) {
-		return nil, err
-	}
-	data, gz, err := f.Stored(name)
+	size, err := unzippedSizeOf(file, fi.Size())
 	if err != nil {
-		return nil, err
-	}
-	if !gz { // appeared between the two looks; never happens with an embed
-		return nil, &fs.PathError{Op: "open", Path: name, Err: fs.ErrNotExist}
-	}
-	zr, err := gzip.NewReader(bytes.NewReader(data))
-	if err != nil {
+		file.Close()
 		return nil, &fs.PathError{Op: "open", Path: name, Err: err}
 	}
-	gi, err := fs.Stat(f.base, name+gzExt)
+	zr, err := gzip.NewReader(file)
 	if err != nil {
-		return nil, err
+		file.Close()
+		return nil, &fs.PathError{Op: "open", Path: name, Err: err}
 	}
-	return &gzFile{zr: zr, info: gzInfo{name: path.Base(name), size: unzippedSize(data), base: gi}}, nil
+	return &gzFile{zr: zr, src: file, info: gzInfo{name: path.Base(name), size: size, base: fi}}, nil
 }
 
 // Stat describes name as a reader sees it (a compressed file's size is its
-// decompressed size).
+// decompressed size, read from the gzip trailer: nothing is unpacked).
 func (f *FS) Stat(name string) (fs.FileInfo, error) {
-	file, err := f.Open(name)
+	file, gz, err := f.openStored(name)
 	if err != nil {
 		return nil, err
 	}
 	defer file.Close()
-	return file.Stat()
+	fi, err := file.Stat()
+	if err != nil || !gz {
+		return fi, err
+	}
+	size, err := unzippedSizeOf(file, fi.Size())
+	if err != nil {
+		return nil, &fs.PathError{Op: "stat", Path: name, Err: err}
+	}
+	return gzInfo{name: path.Base(name), size: size, base: fi}, nil
 }
 
 // ReadDir lists dir with every "x.gz" shown as "x", sorted by name.
@@ -168,13 +196,28 @@ func (f *FS) ReadDir(name string) ([]fs.DirEntry, error) {
 	return out, nil
 }
 
-// unzippedSize is the decompressed size gzip records in its last 4 bytes
-// (modulo 4 GiB; packaged files are far smaller).
-func unzippedSize(gz []byte) int64 {
-	if len(gz) < 4 {
-		return 0
+// unzippedSizeOf is the decompressed size gzip records in a stored file's
+// last 4 bytes (modulo 4 GiB; packaged files are far smaller), read without
+// copying the file (embed and os files are io.ReaderAt).
+func unzippedSizeOf(file fs.File, storedSize int64) (int64, error) {
+	if storedSize < 18 { // the smallest gzip stream
+		return 0, errors.New("not a gzip file: too short")
 	}
-	return int64(binary.LittleEndian.Uint32(gz[len(gz)-4:]))
+	var tail [4]byte
+	if ra, ok := file.(io.ReaderAt); ok {
+		if _, err := ra.ReadAt(tail[:], storedSize-4); err != nil {
+			return 0, err
+		}
+		return int64(binary.LittleEndian.Uint32(tail[:])), nil
+	}
+	b, err := io.ReadAll(file) // not seen with embed or os files
+	if err != nil {
+		return 0, err
+	}
+	if len(b) < 4 {
+		return 0, errors.New("not a gzip file: too short")
+	}
+	return int64(binary.LittleEndian.Uint32(b[len(b)-4:])), nil
 }
 
 type gzInfo struct {
@@ -192,12 +235,16 @@ func (i gzInfo) Sys() any           { return nil }
 
 type gzFile struct {
 	zr   *gzip.Reader
+	src  fs.File
 	info gzInfo
 }
 
 func (g *gzFile) Stat() (fs.FileInfo, error) { return g.info, nil }
 func (g *gzFile) Read(p []byte) (int, error) { return g.zr.Read(p) }
-func (g *gzFile) Close() error               { return g.zr.Close() }
+func (g *gzFile) Close() error {
+	_ = g.zr.Close()
+	return g.src.Close()
+}
 
 type gzEntry struct {
 	fsys *FS
@@ -244,19 +291,51 @@ func (d *dirFile) ReadDir(n int) ([]fs.DirEntry, error) {
 	return out, nil
 }
 
-// ETag is a strong validator of name's stored bytes, worked out once.
+// ETag is a strong validator of name's stored bytes, worked out once (the
+// file is hashed as it is read, not copied).
 func (f *FS) ETag(name string) (string, bool) {
 	if v, ok := f.etags.Load(name); ok {
 		return v.(string), true
 	}
-	data, _, err := f.Stored(name)
+	file, _, err := f.openStored(name)
 	if err != nil {
 		return "", false
 	}
-	sum := sha256.Sum256(data)
-	tag := `"` + hex.EncodeToString(sum[:12]) + `"`
+	defer file.Close()
+	h := sha256.New()
+	if _, err := io.Copy(h, file); err != nil {
+		return "", false
+	}
+	tag := `"` + hex.EncodeToString(h.Sum(nil)[:12]) + `"`
 	f.etags.Store(name, tag)
 	return tag, true
+}
+
+// builtinTypes are the packed UI's file types that Go's own MIME table may
+// lack (it has no .webmanifest, and a minimal image such as the Docker one
+// has no /etc/mime.types). net/http won't guess the type of a response that
+// carries Content-Encoding, so a packed file must always be given one.
+var builtinTypes = map[string]string{
+	".webmanifest": "application/manifest+json",
+	".map":         "application/json",
+	".json":        "application/json",
+	".txt":         "text/plain; charset=utf-8",
+	".svg":         "image/svg+xml",
+	".js":          "text/javascript; charset=utf-8",
+	".mjs":         "text/javascript; charset=utf-8",
+	".css":         "text/css; charset=utf-8",
+	".html":        "text/html; charset=utf-8",
+	".xml":         "text/xml; charset=utf-8",
+}
+
+// contentType is the Content-Type of name, by its extension: Go's table,
+// else builtinTypes, else "" (a plain file is then sniffed by ServeContent).
+func contentType(name string) string {
+	ext := strings.ToLower(path.Ext(name))
+	if ct := mime.TypeByExtension(ext); ct != "" {
+		return ct
+	}
+	return builtinTypes[ext]
 }
 
 // AcceptsGzip reports whether an Accept-Encoding header allows gzip (a
@@ -285,20 +364,38 @@ func AcceptsGzip(h string) bool {
 //     own ETag (the two are different bytes). Ranges are not offered for a
 //     compressed file: the whole file is sent (200), which HTTP allows.
 func (f *FS) Serve(w http.ResponseWriter, req *http.Request, name string) error {
-	data, gz, err := f.Stored(name)
+	file, gz, err := f.openStored(name)
 	if err != nil {
 		return err
 	}
+	defer file.Close()
+	fi, err := file.Stat()
+	if err != nil {
+		return err
+	}
+	if fi.IsDir() {
+		return &fs.PathError{Op: "open", Path: name, Err: fs.ErrNotExist}
+	}
 	h := w.Header()
 	if h.Get("Content-Type") == "" {
-		if ct := mime.TypeByExtension(path.Ext(name)); ct != "" {
+		if ct := contentType(name); ct != "" {
 			h.Set("Content-Type", ct)
+		} else if gz {
+			h.Set("Content-Type", "application/octet-stream")
 		}
 	}
 	tag, _ := f.ETag(name)
 	if !gz {
 		h.Set("ETag", tag)
-		http.ServeContent(w, req, name, time.Time{}, bytes.NewReader(data))
+		if rs, ok := file.(io.ReadSeeker); ok {
+			http.ServeContent(w, req, name, time.Time{}, rs) // streamed from the embed, no copy
+			return nil
+		}
+		b, err := io.ReadAll(file)
+		if err != nil {
+			return err
+		}
+		http.ServeContent(w, req, name, time.Time{}, bytes.NewReader(b))
 		return nil
 	}
 	h.Add("Vary", "Accept-Encoding")
@@ -320,23 +417,31 @@ func (f *FS) Serve(w http.ResponseWriter, req *http.Request, name string) error 
 	}
 	if zipped {
 		h.Set("Content-Encoding", "gzip")
-		h.Set("Content-Length", strconv.Itoa(len(data)))
+		h.Set("Content-Length", strconv.FormatInt(fi.Size(), 10))
 		w.WriteHeader(http.StatusOK)
 		if req.Method != http.MethodHead {
-			_, _ = w.Write(data)
+			_, _ = io.Copy(w, file)
 		}
 		return nil
 	}
-	plain, err := gunzip(data)
+	// A client without gzip: unpacked as it is sent. The gzip header is
+	// checked before anything is written, so a broken packaged file (a broken
+	// build) is a visible 500; one broken further in ends the response short
+	// of its Content-Length, which the client reports as a failed load.
+	size, err := unzippedSizeOf(file, fi.Size())
+	var zr *gzip.Reader
+	if err == nil {
+		zr, err = gzip.NewReader(file)
+	}
 	if err != nil {
-		// A packaged file that doesn't decompress is a broken build: say so.
 		http.Error(w, "HOPS couldn't unpack this file from its own program file: "+name, http.StatusInternalServerError)
 		return nil
 	}
-	h.Set("Content-Length", strconv.Itoa(len(plain)))
+	defer zr.Close()
+	h.Set("Content-Length", strconv.FormatInt(size, 10))
 	w.WriteHeader(http.StatusOK)
 	if req.Method != http.MethodHead {
-		_, _ = w.Write(plain)
+		_, _ = io.Copy(w, zr)
 	}
 	return nil
 }
