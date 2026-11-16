@@ -1986,12 +1986,27 @@ Click **Search** or press `/`.
   come first; among equally good matches, the dashboard you are on comes
   first, then the other dashboards in their usual order. **Enter** and **Shift**+**Enter** work for results on other
   dashboards too: HOPS goes to that dashboard.
-- It finds tiles and folders at any depth, by name, description, address
-  or host name.
+- It finds tabs by name, and tiles and folders at any depth, by name,
+  description, address or host name. A tab result shows the tab icon and
+  its dashboard (for example **Showcase › Shapes**); on **This dashboard**
+  it shows just the tab's name.
+- Under the switch, chips pick what to show: **All**, **Tabs**,
+  **Folders** and **Tiles**. Each chip shows how many results match what
+  you typed, even while it is off. Click **Tabs**, **Folders** or
+  **Tiles** to turn it on or off; **All** turns all three on. One stays
+  on: you can't turn off the last one (its tooltip says so). The chips
+  are buttons, so **Tab** and **Shift**+**Tab** reach them, and **Space**
+  or **Enter** turns one on or off; you are then back in the search box.
+  This browser remembers your choice. When nothing matches but a type
+  you turned off would match, search says so, for example: *No tiles
+  match "shapes" — 1 tab matches (Tabs is off).*
 - ↑ and ↓ move through the results. **Enter** opens the tile (as a click
-  would, including [Home/Away](#home-and-away)). **Shift**+**Enter** (or
-  Shift-click or Ctrl-click) locates it instead: HOPS switches to its tab,
-  opens the folders around it and marks it (see [Locate](#locate)).
+  would, including [Home/Away](#home-and-away)), or switches to the tab
+  (on another dashboard, HOPS goes there and opens that tab).
+  **Shift**+**Enter** (or Shift-click or Ctrl-click) locates it instead:
+  HOPS switches to its tab, opens the folders around it and marks it (see
+  [Locate](#locate)); for a tab, it switches to it and marks the tab
+  briefly.
 - **Esc** closes search wherever you are in it. The **Esc** hint in the
   search box is a button too, so you can click or tap it.
 - While the other dashboards are still loading (see [Switching
