@@ -8,6 +8,7 @@
   import { playStatusPulse, statusChanged } from '$lib/editor/drag/flourishes';
   import { layoutDoc } from '$lib/stores/config';
   import { disabledTooltip } from '$lib/editor/statusChecks';
+  import { statusTitle } from '$lib/components/statusTitle';
 
   interface Props {
     entryId: string;
@@ -84,17 +85,7 @@
   }
 
   function getStatusTitle(s: StatusInfo) {
-    const base = s.status === 'up' ? 'Online' :
-                 s.status === 'down' ? 'Offline' :
-                 s.status === 'error' ? 'Error' :
-                 s.status === 'loading' ? 'Checking...' :
-                 s.status === 'disabled' ? disabledTooltip($layoutDoc?.dashboards ?? [], s.source, s.sourceId) :
-                 'Unknown';
-    const why = (s.status === 'up' || s.status === 'down' || s.status === 'error') && s.detail ? `${base}: ${s.detail}` : base;
-    if (s.responseTime && s.status === 'up') {
-      return `${why} (${s.responseTime}ms)`;
-    }
-    return why;
+    return statusTitle(s, disabledTooltip($layoutDoc?.dashboards ?? [], s.source, s.sourceId));
   }
 </script>
 

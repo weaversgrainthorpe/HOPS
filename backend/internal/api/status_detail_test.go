@@ -3,9 +3,10 @@ package api
 import (
 	"encoding/json"
 	"fmt"
-	"strings"
+	"github.com/weaversgrainthorpe/HOPS/internal/status"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -14,11 +15,11 @@ func TestGetStatus_ReturnsDetail(t *testing.T) {
 	c := newClient(t, router)
 	seed(t, db)
 	setTileCheck(t, db, "e1", true)
-	if _, err := db.Exec(`INSERT INTO status_cache (entry_id, status, detail) VALUES ('e1','down','text not found in the first 256 KB')`); err != nil {
+	if _, err := db.Exec(`INSERT INTO status_cache (entry_id, status, detail) VALUES ('e1','down',?)`, status.ShownMustContainMiss); err != nil {
 		t.Fatal(err)
 	}
 	code, resp := c.do("GET", "/api/status/e1", nil)
-	if code != 200 || resp["detail"] != "text not found in the first 256 KB" {
+	if code != 200 || resp["detail"] != status.ShownMustContainMiss {
 		t.Fatalf("%d %v", code, resp)
 	}
 }
@@ -57,11 +58,17 @@ func TestGetStatus_DetailIsTrimmedForSignedOutViewers(t *testing.T) {
 		{raw, "couldn't connect"},
 		{"Refused: address 10.1.2.3 is not allowed", "couldn't connect"},
 		{"couldn't read the page: read tcp 10.0.0.5:80: reset", "couldn't connect"},
-		{"timed out after 5 s", "timed out after 5 s"},
-		{"unexpected answer 418", "unexpected answer 418"},
-		{"text not found in the first 256 KB", ""}, // a plain "down": no detail at all
-		{"HTTP 503", "HTTP 503"},
-		{"HTTP 401 (asks for login)", "HTTP 401 (asks for login)"},
+		{"no answer in 5 s", "no answer in 5 s"},
+		{`it answered 418, which isn't in this tile's "Only these answer codes" list`, `it answered 418, which isn't in this tile's "Only these answer codes" list`},
+		{status.ShownMustContainMiss, ""}, // a plain "down": no detail at all
+		{"the service says it's unavailable (503)", "the service says it's unavailable (503)"},
+		{"asks for a sign-in (401)", "asks for a sign-in (401)"},
+		{"page not found (404)", "page not found (404)"},
+		{"nothing answered at this address (connection refused)", "nothing answered at this address (connection refused)"},
+		{"the name couldn't be found", "the name couldn't be found"},
+		{"Not checked: HOPS never checks this kind of address (see Settings › Dashboards › Blocked status checks).", "couldn't connect"},
+		{"couldn't connect. Details in Settings › Logs", "couldn't connect"},
+		{"timed out after 5 s", "couldn't connect"}, // an old row's raw wording
 		{"HTTP 404 at http://10.0.0.5/x", "couldn't connect"},
 	} {
 		router, db := setupTestRouter(t)

@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"github.com/weaversgrainthorpe/HOPS/internal/status"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -311,7 +312,7 @@ func TestStatusPrivateAndPlainDownForSignedOut(t *testing.T) {
 	c := newClient(t, router)
 	seed(t, db)
 	setTileCheck(t, db, "e1", true)
-	const detail = "text not found in the first 256 KB"
+	const detail = status.ShownMustContainMiss
 	if _, err := db.Exec(`INSERT INTO status_cache (entry_id, status, detail) VALUES ('e1','down',?)`, detail); err != nil {
 		t.Fatal(err)
 	}

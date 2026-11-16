@@ -69,7 +69,7 @@ test('page must contain: absent text is down with the reason; fixing it turns th
     await page.goto(`/${p}`);
     const node = page.locator(`[data-node-id="${tileId}"]`);
     const badge = node.locator('.status-badge .status-indicator');
-    await expect(badge).toHaveAttribute('title', /Offline: text not found in the first 256 KB/);
+    await expect(badge).toHaveAttribute('title', "Offline: the page doesn't contain the text this tile looks for (edit the tile › Status check › Page must contain)");
 
     await page.locator('[aria-label="Enter edit mode"]').click();
     await expect(page.getByRole('toolbar', { name: 'Editing' })).toBeVisible();

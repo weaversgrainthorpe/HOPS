@@ -147,18 +147,18 @@ describe('status change pulse', () => {
 
 describe('status badge reason (detail)', () => {
   it('a down tile names why, in the title and the aria-label', async () => {
-    vi.mocked(getStatus).mockResolvedValue({ status: 'down', detail: 'text not found in the first 256 KB' });
+    vi.mocked(getStatus).mockResolvedValue({ status: 'down', detail: "the page doesn't contain the text this tile looks for (edit the tile › Status check › Page must contain)" });
     const { container } = render(Entry, { entry: withCheck(true) });
     await waitFor(() =>
-      expect(badge(container)?.getAttribute('title')).toBe('Offline: text not found in the first 256 KB')
+      expect(badge(container)?.getAttribute('title')).toBe("Offline: the page doesn't contain the text this tile looks for (edit the tile › Status check › Page must contain)")
     );
-    expect(badge(container)?.getAttribute('aria-label')).toBe('Offline: text not found in the first 256 KB');
+    expect(badge(container)?.getAttribute('aria-label')).toBe("Offline: the page doesn't contain the text this tile looks for (edit the tile › Status check › Page must contain)");
   });
 
   it('an up tile that counts an odd answer as up says so', async () => {
-    vi.mocked(getStatus).mockResolvedValue({ status: 'up', detail: 'HTTP 401 (asks for login)' });
+    vi.mocked(getStatus).mockResolvedValue({ status: 'up', detail: 'asks for a sign-in (401)' });
     const { container } = render(Entry, { entry: withCheck(true) });
-    await waitFor(() => expect(badge(container)?.getAttribute('title')).toBe('Online: HTTP 401 (asks for login)'));
+    await waitFor(() => expect(badge(container)?.getAttribute('title')).toBe('Online: asks for a sign-in (401)'));
   });
 
   it('no detail leaves the title unchanged', async () => {
@@ -168,9 +168,9 @@ describe('status badge reason (detail)', () => {
   });
 
   it('a stale badge still shows the stale reason first', async () => {
-    vi.mocked(getStatus).mockResolvedValue({ status: 'down', detail: 'HTTP 500' });
+    vi.mocked(getStatus).mockResolvedValue({ status: 'down', detail: 'the service hit a problem (500)' });
     const { container } = render(Entry, { entry: withCheck(true) });
-    await waitFor(() => expect(badge(container)?.getAttribute('title')).toBe('Offline: HTTP 500'));
+    await waitFor(() => expect(badge(container)?.getAttribute('title')).toBe('Offline: the service hit a problem (500)'));
     statusStore.update((m) => {
       const n = new Map(m);
       n.set('e1', { ...(m.get('e1') as StatusInfo), fetchError: 'network down' });
@@ -178,6 +178,32 @@ describe('status badge reason (detail)', () => {
     });
     await tick();
     expect(badge(container)?.getAttribute('aria-label')).toMatch(/^Status unavailable \(network down\)/);
-    expect(badge(container)?.getAttribute('title')).toContain('Last known: Offline: HTTP 500');
+    expect(badge(container)?.getAttribute('title')).toContain('Last known: Offline: the service hit a problem (500)');
+  });
+});
+
+// Task 30: the tooltip shows the server's plain cause; a whole sentence stands alone, and the
+// error state reads "Answering with an error", never a bare "Error".
+describe('status badge plain cause', () => {
+  it('a refused connection reads as plain words, not a Go error', async () => {
+    vi.mocked(getStatus).mockResolvedValue({ status: 'down', detail: 'nothing answered at this address (connection refused)' });
+    const { container } = render(Entry, { entry: withCheck(true) });
+    await waitFor(() =>
+      expect(badge(container)?.getAttribute('title')).toBe('Offline: nothing answered at this address (connection refused)')
+    );
+    expect(badge(container)?.getAttribute('title')).not.toMatch(/dial tcp|Head "/);
+  });
+
+  it('a 404 says "Answering with an error"', async () => {
+    vi.mocked(getStatus).mockResolvedValue({ status: 'error', detail: 'page not found (404)' });
+    const { container } = render(Entry, { entry: withCheck(true) });
+    await waitFor(() => expect(badge(container)?.getAttribute('title')).toBe('Answering with an error: page not found (404)'));
+  });
+
+  it('a whole-sentence reason stands alone', async () => {
+    const d = "Not checked: this tile's address isn't valid. Edit the tile and check its address.";
+    vi.mocked(getStatus).mockResolvedValue({ status: 'error', detail: d });
+    const { container } = render(Entry, { entry: withCheck(true) });
+    await waitFor(() => expect(badge(container)?.getAttribute('title')).toBe(d));
   });
 });

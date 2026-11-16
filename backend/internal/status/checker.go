@@ -102,6 +102,9 @@ type Checker struct {
 	// empty map means everything is due). Guarded by lastMu.
 	lastMu      sync.Mutex
 	lastChecked map[string]time.Time
+	// rawLogged is the raw error last logged per tile (logRawFailures).
+	rawMu     sync.Mutex
+	rawLogged map[string]string
 	// ruleSig is the rule signature each entry was last probed with; a
 	// different one makes the entry due at once. Guarded by lastMu.
 	ruleSig map[string]string
@@ -309,6 +312,12 @@ type statusCheckResult struct {
 	// refused", "name not found (DNS)", …) when one applies; "" otherwise
 	// (detail then says it all). Only the Dead links scan shows it.
 	reason string
+	// shown is what the tile's badge says (status_cache.detail): plain
+	// words, never the raw error (see shown.go).
+	shown string
+	// rawLog, when set, is a failure with no plain cause: the badge points
+	// to Settings › Logs, so saveResults logs it (once per change).
+	rawLog string
 	// blocked: netguard refused the tile's own address (an IP literal or a
 	// name that resolved to a refused address): nothing was contacted. A
 	// redirect to a refused address is not "blocked": the tile's address
@@ -601,11 +610,13 @@ func (c *Checker) checkEntryCtx(parent context.Context, entry Entry) statusCheck
 	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") {
 		result.status = "error"
 		result.detail = "Not an http(s) or ssh address"
+		result.shown = shownNotChecked
 		return result
 	}
 	if err := netguard.CheckHost(parsed.Hostname()); err != nil {
 		result.status = "error"
 		result.detail = "Refused: " + err.Error()
+		result.shown = shownBlocked
 		result.blocked = true
 		return result
 	}
@@ -647,16 +658,23 @@ func (c *Checker) checkEntryCtx(parent context.Context, entry Entry) statusCheck
 		if errors.As(err, &invalid) {
 			result.status = "error"
 			result.detail = "Invalid address: " + invalid.err.Error()
+			result.shown = shownBadAddress
 			return result
 		}
 		result.status = "down"
 		result.detail = failText(err, timeout)
 		result.reason = reasonOf(err, timeout)
+		if shown, known := shownFail(err, timeout); known {
+			result.shown = shown
+		} else {
+			result.shown, result.rawLog = shown, result.detail
+		}
 		if errors.Is(err, netguard.ErrBlocked) {
 			if redirected.Load() {
 				// The tile's own address answered and sent us to one HOPS
 				// never contacts: a failure, as the regular check says.
 				result.reason = "redirected to an address HOPS never contacts"
+				result.shown = shownRedirectBlock
 			} else {
 				result.blocked = true
 			}
@@ -667,17 +685,19 @@ func (c *Checker) checkEntryCtx(parent context.Context, entry Entry) statusCheck
 
 	result.responseTime = time.Since(start).Milliseconds()
 	result.status, result.detail = judgeRules(resp.StatusCode, entry.Rules.UpCodes)
+	result.shown = shownCode(resp.StatusCode, result.status, len(entry.Rules.UpCodes) > 0)
 	if mustContain && result.status == "up" {
 		// The code passed; now the page text. A failed read is never "text
 		// not found": it is its own, named failure.
 		body, rerr := io.ReadAll(io.LimitReader(resp.Body, maxMatchBody))
 		switch {
 		case rerr != nil && errors.Is(ctx.Err(), context.DeadlineExceeded):
-			result.status, result.detail = "down", timedOut
+			result.status, result.detail, result.shown = "down", timedOut, shownTimedOut(timeout)
 		case rerr != nil:
 			result.status, result.detail = "down", "couldn't read the page: "+errText(rerr)
+			result.shown, result.rawLog = shownReadFailed, result.detail
 		case !containsFold(body, entry.Rules.MustContain):
-			result.status, result.detail = "down", "text not found in the first 256 KB"
+			result.status, result.detail, result.shown = "down", "text not found in the first 256 KB", ShownMustContainMiss
 		}
 	}
 	return result
@@ -764,10 +784,12 @@ func (c *Checker) checkTCP(parent context.Context, entry Entry) statusCheckResul
 	addr, err := sshTarget(entry.URL)
 	if err != nil {
 		result.detail = err.Error()
+		result.shown = shownBadAddress
 		return result
 	}
 	if host, _, _ := net.SplitHostPort(addr); netguard.CheckHost(host) != nil {
 		result.detail = "Refused: " + netguard.CheckHost(host).Error()
+		result.shown = shownBlocked
 		result.blocked = true
 		return result
 	}
@@ -783,6 +805,11 @@ func (c *Checker) checkTCP(parent context.Context, entry Entry) statusCheckResul
 		result.status = "down"
 		result.detail = failText(err, timeout)
 		result.reason = reasonOf(err, timeout)
+		if shown, known := shownFail(err, timeout); known {
+			result.shown = shown
+		} else {
+			result.shown, result.rawLog = shown, result.detail
+		}
 		result.blocked = errors.Is(err, netguard.ErrBlocked)
 		return result
 	}
@@ -830,7 +857,30 @@ func (c *Checker) saveResults(results []statusCheckResult, now time.Time) {
 			probed = append(probed, r)
 		}
 	}
+	c.logRawFailures(probed)
 	c.noteSave(c.saveBatch(probed, now))
+}
+
+// logRawFailures logs each failure the badge can only call "couldn't connect"
+// (its text points to Settings › Logs), once per change of the error so a
+// tile that stays down doesn't fill the log every pass.
+func (c *Checker) logRawFailures(results []statusCheckResult) {
+	c.rawMu.Lock()
+	defer c.rawMu.Unlock()
+	if c.rawLogged == nil {
+		c.rawLogged = map[string]string{}
+	}
+	for _, r := range results {
+		if r.rawLog == "" {
+			delete(c.rawLogged, r.entryID)
+			continue
+		}
+		if c.rawLogged[r.entryID] == r.rawLog {
+			continue
+		}
+		c.rawLogged[r.entryID] = r.rawLog
+		slog.Warn("status check failed", "component", "status", "tile", r.entryID, "error", r.rawLog)
+	}
 }
 
 // pruneResults drops cached rows, and failing-since rows, for tiles that are
@@ -899,7 +949,7 @@ func (c *Checker) saveBatch(results []statusCheckResult, now time.Time) error {
 	}
 	defer stmt.Close()
 	for _, r := range results {
-		if _, err := stmt.Exec(r.entryID, r.status, r.responseTime, r.detail); err != nil {
+		if _, err := stmt.Exec(r.entryID, r.status, r.responseTime, r.shown); err != nil {
 			tx.Rollback() // #nosec G104 -- Rollback on an error path; the original error is returned
 			return fmt.Errorf("save result for %s: %w", r.entryID, err)
 		}

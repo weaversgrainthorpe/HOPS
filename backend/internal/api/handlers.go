@@ -20,7 +20,6 @@ import (
 	"os"
 	"path"
 	"path/filepath"
-	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -36,6 +35,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/converters"
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
+	statuspkg "github.com/weaversgrainthorpe/HOPS/internal/status"
 	"github.com/weaversgrainthorpe/HOPS/internal/version"
 	"golang.org/x/image/draw"
 	_ "golang.org/x/image/webp"
@@ -661,34 +661,13 @@ func (r *Router) statusOf(doc configdoc.Obj, entryID string, admin bool) (map[st
 		// /api/status/ is public: only an admin sees the raw reason, which can
 		// carry addresses and URLs.
 		if !admin {
-			detail = publicStatusDetail(detail)
+			detail = statuspkg.PublicDetail(detail)
 		}
 		if detail != "" {
 			result["detail"] = detail
 		}
 	}
 	return result, nil
-}
-
-// publicStatusRe matches the fixed reasons a check gives (status/checker.go,
-// status/rules.go); any other detail may hold an address or URL.
-var publicStatusRe = regexp.MustCompile(`^(timed out after \d+ s|unexpected answer \d+|HTTP \d+( \(asks for login\))?)$`)
-
-// mustContainMiss is the checker's reason when a page lacks the text it must
-// contain: a signed-out viewer sees a plain "down", so the rule isn't hinted at.
-const mustContainMiss = "text not found in the first 256 KB"
-
-// publicStatusDetail is detail as a signed-out viewer may see it: a fixed rule
-// reason as it is, "" (no detail: a plain "down") for a "page must contain"
-// miss, anything else the generic "couldn't connect".
-func publicStatusDetail(detail string) string {
-	if detail == mustContainMiss {
-		return ""
-	}
-	if publicStatusRe.MatchString(detail) {
-		return detail
-	}
-	return "couldn't connect"
 }
 
 // EmbeddedAsset represents a file embedded in an export for portability

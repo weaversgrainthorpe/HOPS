@@ -14,12 +14,16 @@ import (
 func TestSaveBatch_StoresDetail_AndUpClearsIt(t *testing.T) {
 	c, db, _ := newTestCheckerRaw(t, `{}`)
 	now := time.Now()
-	if err := c.saveBatch([]statusCheckResult{{entryID: "x", status: "down", detail: "unexpected answer 302"}}, now); err != nil {
+	if err := c.saveBatch([]statusCheckResult{{entryID: "x", status: "down", detail: "unexpected answer 302", shown: "it answered 302"}}, now); err != nil {
 		t.Fatal(err)
 	}
-	var st, d string
-	if err := db.QueryRow(`SELECT status, detail FROM status_cache WHERE entry_id='x'`).Scan(&st, &d); err != nil || st != "down" || d != "unexpected answer 302" {
+	// The badge gets the plain text; the Dead links report keeps the raw one.
+	var st, d, last string
+	if err := db.QueryRow(`SELECT status, detail FROM status_cache WHERE entry_id='x'`).Scan(&st, &d); err != nil || st != "down" || d != "it answered 302" {
 		t.Fatalf("down row: %q %q %v", st, d, err)
+	}
+	if err := db.QueryRow(`SELECT last_error FROM status_failing WHERE entry_id='x'`).Scan(&last); err != nil || last != "unexpected answer 302" {
+		t.Fatalf("failing row: %q %v", last, err)
 	}
 	if err := c.saveBatch([]statusCheckResult{{entryID: "x", status: "up"}}, now); err != nil {
 		t.Fatal(err)
