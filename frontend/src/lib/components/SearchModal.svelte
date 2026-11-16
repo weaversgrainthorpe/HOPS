@@ -8,7 +8,8 @@
   import { portal } from '$lib/utils/portal';
   import { safeOpenUrl, isValidUrl } from '$lib/utils/url';
   import { isSshUrl, openSshInPlace } from '$lib/utils/ssh';
-  import { buildSearchIndex, rankSearch, type SearchItem, type DashboardGrouping } from '$lib/utils/searchIndex';
+  import { buildSearchIndex, rankSearch, SEARCH_KINDS, type SearchItem, type SearchKind, type DashboardGrouping } from '$lib/utils/searchIndex';
+  import { loadKinds, saveKinds, toggleKind, allKinds, allOn, lastKindReason, noMatchParts, KIND_LABEL } from '$lib/utils/searchFilter';
   import { tileOpenUrl } from '$lib/utils/tileUrl';
   import { awayMode } from '$lib/stores/awayMode';
   import { recordTileOpen } from '$lib/utils/recentTiles';
@@ -54,8 +55,30 @@
     // Keep typing where you were: the query stays and re-runs at once in the new scope.
     inputEl?.focus();
   }
+  // Type filter chips (Tabs, Folders, Tiles; All turns all three on), remembered per browser like the
+  // switch. The last one on can't be unticked: the filter never silently hides everything.
+  let kinds = $state<Set<SearchKind>>(loadKinds());
+  let refusedKind = $state<SearchKind | null>(null);
+  function setKinds(next: Set<SearchKind>) {
+    kinds = next;
+    saveKinds(next);
+    selectedIndex = 0;
+  }
+  function chipToggle(kind: SearchKind) {
+    const { next, refused } = toggleKind(kinds, kind);
+    refusedKind = refused ? kind : null;
+    if (!refused) setKinds(next);
+    inputEl?.focus();
+  }
+  function chipAll() {
+    refusedKind = null;
+    if (!allOn(kinds)) setKinds(allKinds());
+    inputEl?.focus();
+  }
+  const KIND_ICON: Record<SearchKind, string> = { tab: 'mdi:tab', folder: 'mdi:folder-outline', tile: 'mdi:application-outline' };
+  const matchLabel = (n: number) => `${n} match${n === 1 ? '' : 'es'}`;
   // Indexed per open, and again when the document changes (the other dashboards arriving): tiles
-  // AND folders, at any depth; each keystroke only filters it. Index entries are never searched.
+  // AND folders at any depth, and the tabs; each keystroke only filters it. Index entries are never searched.
   let index = $derived(buildSearchIndex($layoutDoc, scoped ? scopedId : undefined));
   const RESULT_CAP = 50;
   // No layout held, or the current dashboard's layout is absent from it
@@ -103,8 +126,11 @@
       ? { first: scopedId, order: sortedDashboards($layoutDoc?.dashboards).map((d) => d.id) }
       : undefined
   );
-  let ranked = $derived(rankSearch(index, query, RESULT_CAP, grouping));
+  let ranked = $derived(rankSearch(index, query, RESULT_CAP, grouping, kinds));
   let results = $derived(ranked.items);
+  let counting = $derived(query.trim() !== '');
+  let allCount = $derived(ranked.counts.tab + ranked.counts.folder + ranked.counts.tile);
+  let noMatch = $derived(noMatchParts(kinds, ranked.counts));
 
   // Clamp the selection cursor whenever the result set shrinks.
   $effect(() => {
@@ -117,13 +143,14 @@
   });
 
   // "Locate" (shared with the dead-link report): reveal it on its dashboard, then close.
-  function showResult(r: Result, activate = false) {
-    showOnDashboard(r, activate);
+  // A tab: switches to it (Shift+Enter also marks its tab briefly).
+  function showResult(r: Result, activate = false, locate = false) {
+    showOnDashboard(r, activate, r.kind === 'tab' && locate ? { mark: 'copies' } : {});
     onClose();
   }
 
-  // Enter: open the tile exactly as a click would (plain URL for now; same modes as Entry). A folder,
-  // a note, or a tile that opens in a dialog is shown (and, for the dialog kinds, clicked there).
+  // Enter: open the tile exactly as a click would (plain URL for now; same modes as Entry). A tab is
+  // switched to; a folder, a note, or a tile that opens in a dialog is shown (and, for the dialog kinds, clicked there).
   function openResult(r: Result) {
     const e = r.entry;
     if (r.kind !== 'tile' || !e || e.type === 'note') return showResult(r);
@@ -161,7 +188,7 @@
     if (e.key === 'Enter') {
       e.preventDefault();
       const r = results[selectedIndex];
-      if (r) (e.shiftKey ? showResult(r) : openResult(r));
+      if (r) (e.shiftKey ? showResult(r, false, true) : openResult(r));
       return;
     }
   }
@@ -194,15 +221,41 @@
           <button type="button" aria-pressed={scope === 'all'} onclick={() => chooseScope('all')}>All dashboards</button>
         </div>
       {/if}
+      <div class="kind-chips" role="group" aria-label="What to show">
+        <button type="button" class="kind-chip" class:active={allOn(kinds)} aria-pressed={allOn(kinds)} onclick={chipAll} data-chip="all">
+          <span>All</span>
+          {#if counting}<span class="badge" aria-label={matchLabel(allCount)}>{allCount}</span>{/if}
+        </button>
+        {#each SEARCH_KINDS as k (k)}
+          {@const on = kinds.has(k)}
+          {@const last = on && kinds.size === 1}
+          <button
+            type="button"
+            class="kind-chip"
+            class:active={on}
+            aria-pressed={on}
+            title={last ? lastKindReason(k) : undefined}
+            onclick={() => chipToggle(k)}
+            data-chip={k}
+          >
+            <Icon icon={KIND_ICON[k]} width="18" />
+            <span>{KIND_LABEL[k]}</span>
+            {#if counting}<span class="badge" aria-label={matchLabel(ranked.counts[k])}>{ranked.counts[k]}</span>{/if}
+          </button>
+        {/each}
+      </div>
+      {#if refusedKind}
+        <p class="kind-note" role="status">{lastKindReason(refusedKind)}</p>
+      {/if}
     </div>
     <div class="search-input-row">
       <Icon icon="mdi:magnify" width="20" />
-      <span id="search-input-desc" class="sr-only">({scoped ? 'search tiles on this dashboard by name, URL, or description' : partial ? `search tiles on ${loadedNames || 'the loaded dashboards'} by name, URL, or description` : 'search tiles on all dashboards by name, URL, or description'})</span>
+      <span id="search-input-desc" class="sr-only">({scoped ? 'search tiles, folders and tabs on this dashboard by name, URL, or description' : partial ? `search tiles, folders and tabs on ${loadedNames || 'the loaded dashboards'} by name, URL, or description` : 'search tiles, folders and tabs on all dashboards by name, URL, or description'})</span>
       <input
         bind:this={inputEl}
         bind:value={query}
         type="text"
-        placeholder="Tile name, address or description"
+        placeholder="Name, address or description"
         aria-labelledby="search-title search-input-desc"
         onkeydown={handleKeydown}
       />
@@ -238,17 +291,19 @@
         Start typing to search {scoped ? 'this dashboard' : partial ? loadedNames : 'across all dashboards'}. <kbd>↑</kbd><kbd>↓</kbd> to navigate, <kbd>Enter</kbd> to open, <kbd>Shift</kbd>+<kbd>Enter</kbd> (or Shift/Ctrl-click) to locate it on its dashboard.
       </div>
     {:else if results.length === 0}
-      <div class="search-no-results">No tiles or folders {#if partial}on {loadedNames} {/if}match <code>{query}</code></div>
+      <div class="search-no-results">No {noMatch.what} {#if partial}on {loadedNames} {/if}match <code>{query}</code>{#if noMatch.hidden}{` — ${noMatch.hidden}.`}{/if}</div>
     {:else}
       {#if partial}
         <div class="search-partial-note">Showing matches from {loadedNames} only.</div>
       {/if}
       <ul class="search-results">
         {#each results as r, i (r.dashboardId + '·' + r.tabId + '·' + r.kind + '·' + r.id)}
-          <li class:selected={i === selectedIndex}>
-            <button type="button" onclick={(ev) => (ev.shiftKey || ev.ctrlKey || ev.metaKey ? showResult(r) : openResult(r))} onmouseenter={() => selectedIndex = i}>
+          <li class:selected={i === selectedIndex} data-kind={r.kind}>
+            <button type="button" onclick={(ev) => (ev.shiftKey || ev.ctrlKey || ev.metaKey ? showResult(r, false, true) : openResult(r))} onmouseenter={() => selectedIndex = i}>
               <div class="result-icon">
-                {#if r.kind === 'folder'}
+                {#if r.kind === 'tab'}
+                  <Icon icon="mdi:tab" width="20" />
+                {:else if r.kind === 'folder'}
                   <Icon icon="mdi:folder-outline" width="20" />
                 {:else if r.entry?.type === 'note'}
                   <Icon icon="mdi:note-text-outline" width="20" />
@@ -342,6 +397,62 @@
   .scope-switch button:focus-visible {
     outline: 2px solid var(--text-primary);
     outline-offset: -3px;
+  }
+  /* The icon picker's category chips (IconPickerModal .category-tab / .badge), sized for touch. */
+  .kind-chips {
+    flex-basis: 100%;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+  .kind-chip {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.35rem 0.85rem;
+    min-height: 44px;
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border);
+    border-radius: 0.5rem;
+    color: var(--text-secondary);
+    cursor: pointer;
+    transition: all 0.2s;
+    font-size: 0.875rem;
+    font-weight: 500;
+  }
+  .kind-chip:hover {
+    background: var(--bg-primary);
+    border-color: var(--accent);
+    color: var(--text-primary);
+  }
+  .kind-chip.active {
+    background: var(--accent-solid);
+    border-color: var(--accent-solid);
+    color: var(--on-accent);
+  }
+  .kind-chip:focus-visible {
+    outline: 2px solid var(--text-primary);
+    outline-offset: 2px;
+  }
+  .badge {
+    background: var(--accent-solid);
+    color: var(--on-accent);
+    font-size: 0.75rem;
+    padding: 0.125rem 0.4rem;
+    border-radius: 9999px;
+    font-weight: 600;
+    min-width: 1.25rem;
+    text-align: center;
+  }
+  .kind-chip.active .badge {
+    background: white;
+    color: var(--accent-text);
+  }
+  .kind-note {
+    flex-basis: 100%;
+    margin: 0;
+    color: var(--text-secondary);
+    font-size: 0.85rem;
   }
   .search-not-searched {
     margin: 0;

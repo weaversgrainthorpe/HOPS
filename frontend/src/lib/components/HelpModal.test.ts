@@ -20,6 +20,8 @@ describe('HelpModal', () => {
     const row = screen.getByTestId('help-search-scope');
     expect(row).toHaveTextContent(/This dashboard/);
     expect(row).toHaveTextContent(/All dashboards/);
-    expect(row).toHaveTextContent(/this browser remembers/);
+    expect(row).toHaveTextContent(/This browser remembers both choices/);
+    expect(row).toHaveTextContent(/Search tabs, folders and tiles/);
+    expect(row).toHaveTextContent(/All, Tabs, Folders and Tiles/);
   });
 });

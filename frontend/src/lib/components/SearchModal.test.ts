@@ -400,7 +400,7 @@ describe('SearchModal while the other dashboards are still arriving', () => {
     await tick();
     await type('other');
     expect(screen.getByRole('status')).toHaveTextContent(/Loading this dashboard/);
-    expect(screen.queryByText(/No tiles or folders match/)).toBeNull();
+    expect(screen.queryByText(/No tabs, folders or tiles match/)).toBeNull();
   });
 });
 
@@ -429,7 +429,7 @@ describe('SearchModal title and scope switch', () => {
     setPage({ dashboard: 'home' });
     render(SearchModal, { onClose: () => {} });
     await tick();
-    expect(input()).toHaveAttribute('placeholder', 'Tile name, address or description');
+    expect(input()).toHaveAttribute('placeholder', 'Name, address or description');
     await type('deep');
     expect(screen.getByRole('heading', { name: 'Search this dashboard' })).toBeVisible();
     expect(input()).toHaveAccessibleName(expect.stringContaining('Search this dashboard'));
@@ -492,7 +492,7 @@ describe('SearchModal title and scope switch', () => {
     render(SearchModal, { onClose: () => {} });
     await tick();
     await type('other dash');
-    expect(screen.getByText(/No tiles or folders/)).toBeInTheDocument();
+    expect(screen.getByText(/No tabs, folders or tiles match/)).toBeInTheDocument();
     allBtn().focus();
     await fireEvent.click(allBtn());
     await tick();
@@ -552,6 +552,144 @@ describe('SearchModal title and scope switch', () => {
     await type('tile lab');
     await fireEvent.keyDown(input(), { key: 'Enter', shiftKey: true });
     expect(get(revealRequest)).toMatchObject({ tileId: 'lt', tabId: 'u1', kind: 'tile' });
+  });
+
+  it('finds tabs: tab icon, "Dashboard › Tab" in All, just the tab name on This dashboard', async () => {
+    threeDashboards();
+    setPage({ dashboard: 'home' });
+    render(SearchModal, { onClose: () => {} });
+    await tick();
+    await type('second');
+    const here = screen.getByRole('button', { name: /^Second/ });
+    expect(here.querySelector('.result-meta')).toHaveTextContent(/^Second$/);
+    expect(here.closest('li')).toHaveAttribute('data-kind', 'tab'); // drawn with the tab icon (mdi:tab)
+    await fireEvent.click(allBtn());
+    await type('bench');
+    expect(screen.getByRole('button', { name: /^Bench/ }).querySelector('.result-meta')).toHaveTextContent('Lab › Bench');
+  });
+
+  it('Enter on a tab on another dashboard goes there with that tab; Shift+Enter also marks it', async () => {
+    threeDashboards();
+    setPage({ dashboard: 'home' });
+    localStorage.setItem('hops_search_scope', 'all');
+    const onClose = vi.fn();
+    render(SearchModal, { onClose });
+    await tick();
+    await type('bench');
+    await fireEvent.keyDown(input(), { key: 'Enter' });
+    expect(get(revealRequest)).toMatchObject({ dashboardId: 'd2', tabId: 'u1', tileId: 'u1', kind: 'tab' });
+    expect(get(revealRequest)?.mark).toBeUndefined();
+    expect(goto).toHaveBeenCalledWith('/lab');
+    expect(onClose).toHaveBeenCalled();
+    expect(safeOpenUrl).not.toHaveBeenCalled();
+    cleanup();
+    render(SearchModal, { onClose: () => {} });
+    await tick();
+    await type('bench');
+    await fireEvent.keyDown(input(), { key: 'Enter', shiftKey: true });
+    expect(get(revealRequest)).toMatchObject({ tabId: 'u1', kind: 'tab', mark: 'copies' });
+  });
+
+  describe('type filter chips', () => {
+    const chip = (name: RegExp) => screen.getByRole('button', { name });
+    const chipAllBtn = () => chip(/^All( \d+ match(es)?)?$/);
+    const tabs = () => chip(/^Tabs/);
+    const folders = () => chip(/^Folders/);
+    const tiles = () => chip(/^Tiles/);
+
+    it('All / Tabs / Folders / Tiles, all on by default, with counts of the current matches as you type', async () => {
+      setPage({ dashboard: 'home' });
+      render(SearchModal, { onClose: () => {} });
+      await tick();
+      expect(screen.getByRole('group', { name: 'What to show' })).toBeInTheDocument();
+      for (const c of [chipAllBtn(), tabs(), folders(), tiles()]) expect(c).toHaveAttribute('aria-pressed', 'true');
+      expect(tabs()).toHaveAccessibleName('Tabs'); // no counts before typing
+      await type('i');
+      // Tabs: Main; folders: Inner, Mid; tiles: Top Tile, Deep Thing.
+      expect(tabs()).toHaveAccessibleName('Tabs 1 match');
+      expect(folders()).toHaveAccessibleName('Folders 2 matches');
+      expect(tiles()).toHaveAccessibleName('Tiles 2 matches');
+      expect(chipAllBtn()).toHaveAccessibleName('All 5 matches');
+      await type('in');
+      expect(tabs()).toHaveAccessibleName('Tabs 1 match');
+      expect(folders()).toHaveAccessibleName('Folders 1 match');
+      expect(tiles()).toHaveAccessibleName('Tiles 1 match');
+    });
+
+    it('each type ticks and unticks on its own; All turns all three on; the box keeps the focus', async () => {
+      setPage({ dashboard: 'home' });
+      render(SearchModal, { onClose: () => {} });
+      await tick();
+      await type('i');
+      tabs().focus();
+      await fireEvent.click(tabs());
+      await tick();
+      expect(document.activeElement).toBe(input());
+      expect(tabs()).toHaveAttribute('aria-pressed', 'false');
+      expect(chipAllBtn()).toHaveAttribute('aria-pressed', 'false');
+      expect(names()).not.toContain('Main');
+      expect(tabs()).toHaveAccessibleName('Tabs 1 match'); // still counted while off
+      await fireEvent.click(folders());
+      await tick();
+      expect(names()).toEqual(['Top Tile', 'Deep Thing']);
+      await fireEvent.click(chipAllBtn());
+      await tick();
+      for (const c of [chipAllBtn(), tabs(), folders(), tiles()]) expect(c).toHaveAttribute('aria-pressed', 'true');
+      expect(names()).toContain('Main');
+    });
+
+    it('the last one on stays on: its tooltip and a note say why', async () => {
+      setPage({ dashboard: 'home' });
+      localStorage.setItem('hops_search_types', '["tile"]');
+      render(SearchModal, { onClose: () => {} });
+      await tick();
+      expect(tiles()).toHaveAttribute('title', expect.stringMatching(/^Tiles stays on/));
+      expect(tabs()).not.toHaveAttribute('title');
+      await fireEvent.click(tiles());
+      await tick();
+      expect(tiles()).toHaveAttribute('aria-pressed', 'true');
+      expect(screen.getByRole('status')).toHaveTextContent(/Tiles stays on: search needs at least one type/);
+      expect(localStorage.getItem('hops_search_types')).toBe('["tile"]');
+      await fireEvent.click(tabs());
+      await tick();
+      expect(screen.queryByText(/stays on/, { selector: '.kind-note' })).toBeNull();
+    });
+
+    it('remembered in this browser; works when storage throws', async () => {
+      setPage({ dashboard: 'home' });
+      render(SearchModal, { onClose: () => {} });
+      await tick();
+      await fireEvent.click(folders());
+      expect(localStorage.getItem('hops_search_types')).toBe('["tab","tile"]');
+      cleanup();
+      render(SearchModal, { onClose: () => {} });
+      await tick();
+      expect(folders()).toHaveAttribute('aria-pressed', 'false');
+      cleanup();
+      vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('blocked'); });
+      vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('blocked'); });
+      try {
+        render(SearchModal, { onClose: () => {} });
+        await tick();
+        expect(folders()).toHaveAttribute('aria-pressed', 'true');
+        await fireEvent.click(folders());
+        await tick();
+        expect(folders()).toHaveAttribute('aria-pressed', 'false');
+      } finally {
+        vi.restoreAllMocks();
+      }
+    });
+
+    it('no results under the types on: names the filter and what matches under the types off', async () => {
+      setPage({ dashboard: 'home' });
+      localStorage.setItem('hops_search_types', '["tile"]');
+      render(SearchModal, { onClose: () => {} });
+      await tick();
+      await type('second');
+      expect(document.querySelector('.search-no-results')).toHaveTextContent('No tiles match second — 1 tab matches (Tabs is off).');
+      await type('nothing at all');
+      expect(document.querySelector('.search-no-results')).toHaveTextContent(/^No tiles match nothing at all$/);
+    });
   });
 
   describe('partial load, All dashboards chosen on a dashboard', () => {

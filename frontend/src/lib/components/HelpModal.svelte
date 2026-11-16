@@ -68,7 +68,7 @@
               <div class="keys">
                 <kbd>/</kbd>
               </div>
-              <div class="desc" data-testid="help-search-scope">Search tiles and folders. On a dashboard, the switch at the top of Search picks <strong>This dashboard</strong> or <strong>All dashboards</strong>; this browser remembers your choice.</div>
+              <div class="desc" data-testid="help-search-scope">Search tabs, folders and tiles. On a dashboard, the switch at the top of Search picks <strong>This dashboard</strong> or <strong>All dashboards</strong>. The chips under it, <strong>All</strong>, <strong>Tabs</strong>, <strong>Folders</strong> and <strong>Tiles</strong>, pick what to show. This browser remembers both choices.</div>
             </div>
             <div class="shortcut" data-testid="help-search-locate">
               <div class="keys">

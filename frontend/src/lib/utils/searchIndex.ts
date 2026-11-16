@@ -1,9 +1,14 @@
 import type { Entry } from '$lib/types';
 import type { Container, FolderNode, LayoutDoc } from '$lib/types/layout';
 
-/** One searchable thing: a tile or a folder, anywhere on any tab at any depth. */
+/** What a search result is. */
+export type SearchKind = 'tab' | 'folder' | 'tile';
+/** Every kind, in the order the filter chips show them. */
+export const SEARCH_KINDS: readonly SearchKind[] = ['tab', 'folder', 'tile'];
+
+/** One searchable thing: a tab, or a tile or a folder anywhere on any tab at any depth. */
 export type SearchItem = {
-  kind: 'tile' | 'folder';
+  kind: SearchKind;
   id: string;
   name: string;
   /** Set for tiles. */
@@ -11,12 +16,13 @@ export type SearchItem = {
   dashboardId: string;
   dashboardPath: string;
   dashboardName: string;
+  /** For a tab: its own id. */
   tabId: string;
-  /** Plain text "Tab › Folder › Sub › Name" (rendered as text, never markup). */
+  /** Plain text "Tab › Folder › Sub › Name" (a tab: just its name; rendered as text, never markup). */
   path: string;
   /**
    * Folders to open, outermost first. A tile: every folder enclosing it. A folder: its enclosing
-   * folders and itself (so showing it opens it).
+   * folders and itself (so showing it opens it). A tab: none.
    */
   folderIds: string[];
   /** Lower-cased match fields, computed once when the index is built. */
@@ -48,7 +54,7 @@ function fields(name: string, entry?: Entry) {
   };
 }
 
-/** Index every tile and folder of the document (one dashboard, or all when none is given). Built once per open. */
+/** Index every tab, tile and folder of the document (one dashboard, or all when none is given). Built once per open. */
 export function buildSearchIndex(doc: LayoutDoc | null, onlyDashboardId?: string): SearchItem[] {
   if (!doc) return [];
   const out: SearchItem[] = [];
@@ -56,7 +62,11 @@ export function buildSearchIndex(doc: LayoutDoc | null, onlyDashboardId?: string
     if (onlyDashboardId !== undefined && d.id !== onlyDashboardId) continue;
     if (d.partial === true) continue; // an index entry: its content has not arrived
     for (const t of d.tabs ?? []) {
+      if (!t || typeof t !== 'object' || typeof t.id !== 'string') continue;
       const base = { dashboardId: d.id, dashboardPath: d.path, dashboardName: d.name, tabId: t.id };
+      // The tab itself, ahead of what it holds (layout order breaks ties).
+      const tabName = typeof t.name === 'string' ? t.name : '';
+      out.push({ kind: 'tab', id: t.id, name: tabName, ...base, path: tabName, folderIds: [], ...fields(tabName) });
       const walk = (c: Container | undefined, chain: FolderNode[]) => {
         const kids = Array.isArray(c?.children) ? c!.children : [];
         for (const n of kids) {
@@ -105,20 +115,28 @@ function score(r: SearchItem, q: string): number {
  */
 export type DashboardGrouping = { first: string; order: string[] };
 
+/** Matches of each kind, counted before the type filter applies. */
+export type KindCounts = Record<SearchKind, number>;
+const noCounts = (): KindCounts => ({ tab: 0, folder: 0, tile: 0 });
+
 /**
  * Matches best first (stable within a rank, so layout order breaks ties), at most `cap`, and how
  * many matched in all — so a capped list can say it is capped. With `group`, best matches still
  * come first; among equal matches the current dashboard leads, then dashboard order (see
- * DashboardGrouping), then layout order.
+ * DashboardGrouping), then layout order. `kinds` (the type filter chips) keeps only those kinds:
+ * `total` counts the kept matches, `counts` every match by kind (so a chip that is off can still
+ * say how many it would show).
  */
 export function rankSearch(
   index: SearchItem[],
   query: string,
   cap: number,
-  group?: DashboardGrouping
-): { items: SearchItem[]; total: number } {
+  group?: DashboardGrouping,
+  kinds?: ReadonlySet<SearchKind>
+): { items: SearchItem[]; total: number; counts: KindCounts } {
   const q = query.trim().toLowerCase();
-  if (!q) return { items: [], total: 0 };
+  const counts = noCounts();
+  if (!q) return { items: [], total: 0, counts };
   const pos = new Map<string, number>();
   if (group) group.order.forEach((id, i) => pos.set(id, i));
   const groupOf = (r: SearchItem): number =>
@@ -127,8 +145,10 @@ export function rankSearch(
   const hits: Array<[number, number, number, SearchItem]> = [];
   for (let i = 0; i < index.length; i++) {
     const s = score(index[i], q);
-    if (s >= 0) hits.push([s, groupOf(index[i]), i, index[i]]);
+    if (s < 0) continue;
+    counts[index[i].kind]++;
+    if (!kinds || kinds.has(index[i].kind)) hits.push([s, groupOf(index[i]), i, index[i]]);
   }
   hits.sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]);
-  return { items: hits.slice(0, cap).map((h) => h[3]), total: hits.length };
+  return { items: hits.slice(0, cap).map((h) => h[3]), total: hits.length, counts };
 }

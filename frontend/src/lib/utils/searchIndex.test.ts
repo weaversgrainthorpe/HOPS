@@ -39,6 +39,14 @@ describe('buildSearchIndex', () => {
     expect(s.tabId).toBe('t1');
     expect(idx.filter((r) => r.kind === 'tile').length).toBe(1 + 30 + 1); // Alpha, 30 fillers, Sonarr
   });
+  it('indexes each tab: its own id, its name as the path, no folders', () => {
+    const idx = buildSearchIndex(doc(), 'd1');
+    expect(idx.filter((r) => r.kind === 'tab').map((r) => [r.id, r.tabId, r.path, r.folderIds])).toEqual([
+      ['t0', 't0', 'Main', []],
+      ['t1', 't1', 'Media', []]
+    ]);
+    expect(buildSearchIndex(doc()).filter((r) => r.kind === 'tab').map((r) => r.dashboardName)).toEqual(['Home', 'Home', 'Lab']);
+  });
   it('indexes folders as results too; a folder\'s own chain ends with itself', () => {
     const idx = buildSearchIndex(doc(), 'd1');
     const sub = idx.find((r) => r.id === 'sub')!;
@@ -102,10 +110,34 @@ describe('rankSearch', () => {
       'labExact', 'garageExact', 'homeContains', 'garageContains', 'labHost', 'homeHost'
     ]);
   });
+  it('tabs rank by the same rules: an exact tab name beats a partial tile match', () => {
+    const items = buildSearchIndex({
+      dashboards: [{ id: 'd', name: 'D', path: '/d', revision: 1, tabs: [
+        { id: 'tA', name: 'Main', root: { columns: 24, children: [tile('sh', 'Shapes demo'), folder('fo', 'More shapes', [])] } },
+        { id: 'tS', name: 'Shapes', root: { columns: 24, children: [] } }
+      ] }]
+    } as unknown as LayoutDoc);
+    const r = rankSearch(items, 'shapes', 50);
+    expect(r.items.map((i) => [i.kind, i.id])).toEqual([['tab', 'tS'], ['tile', 'sh'], ['folder', 'fo']]);
+    expect(r.counts).toEqual({ tab: 1, folder: 1, tile: 1 });
+  });
+  it('tabs: on a tie, this dashboard first, then dashboard order', () => {
+    const dash = (id: string) => ({ id, name: id, path: '/' + id, revision: 1, tabs: [{ id: id + 'T', name: 'Shapes', root: { columns: 24, children: [] } }] });
+    const items = buildSearchIndex({ dashboards: [dash('lab'), dash('home'), dash('garage')] } as unknown as LayoutDoc);
+    const group = { first: 'home', order: ['garage', 'home', 'lab'] };
+    expect(rankSearch(items, 'shapes', 50, group).items.map((r) => r.id)).toEqual(['homeT', 'garageT', 'labT']);
+  });
+  it('a type filter keeps only those kinds; counts still count every kind', () => {
+    const items = buildSearchIndex(doc(), 'd1');
+    const r = rankSearch(items, 'm', 50, undefined, new Set(['tile'] as const));
+    expect(r.items.every((i) => i.kind === 'tile')).toBe(true);
+    expect(r.counts.tab).toBe(2); // Main, Media
+    expect(r.total).toBe(r.counts.tile);
+  });
   it('caps the results and ignores an empty query', () => {
     const capped = rankSearch(idx(), 'filler', 5);
     expect(capped.items).toHaveLength(5);
     expect(capped.total).toBe(30);
-    expect(rankSearch(idx(), '  ', 5)).toEqual({ items: [], total: 0 });
+    expect(rankSearch(idx(), '  ', 5)).toEqual({ items: [], total: 0, counts: { tab: 0, folder: 0, tile: 0 } });
   });
 });

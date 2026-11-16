@@ -163,7 +163,7 @@ test.describe('search scope switch', () => {
     // 1. This dashboard (the default): no results, and the title says so while the text is typed.
     await expect(thisBtn).toHaveAttribute('aria-pressed', 'true');
     await expect(dialog.getByRole('heading', { name: 'Search this dashboard' })).toBeVisible();
-    await expect(dialog.getByText(/No tiles or folders/)).toBeVisible();
+    await expect(dialog.getByText(/No tabs, folders or tiles match/)).toBeVisible();
     await expect(page.getByRole('button', { name: new RegExp(`Fartile${p}`) })).toHaveCount(0);
 
     // 2. All dashboards: found, named with its dashboard; the text and the focus stay in the box.
@@ -195,5 +195,97 @@ test.describe('search scope switch', () => {
     await search(page, `fartile${p}`);
     await expect(allBtn).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByRole('button', { name: new RegExp(`Fartile${p}`) })).toHaveCount(1);
+  });
+});
+
+test.describe('search finds tabs, and type filter chips', () => {
+  const settings = { statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null, editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null };
+  async function twoDashboards(page: Page, context: BrowserContext) {
+    const p = `srtb${Date.now().toString(36)}${(seq++).toString(36)}`;
+    const here = {
+      id: `${p}-here`, name: `Here ${p}`, order: 0, path: `/${p}-here`, revision: 1, settings,
+      tabs: [{ id: `${p}-here-t`, name: 'Main', order: 0, root: { columns: 24, children: [kid(`${p}-near`, `Shapes${p} notes`, { placement: { x: 0, y: 0, w: 2, h: 2 } })] } }]
+    };
+    const there = {
+      id: `${p}-there`, name: `There ${p}`, order: 1, path: `/${p}-there`, revision: 1, settings,
+      tabs: [
+        { id: `${p}-there-a`, name: `First${p}`, order: 0, root: { columns: 24, children: [] } },
+        { id: `${p}-there-s`, name: `Shapes${p}`, order: 1, root: { columns: 24, children: [kid(`${p}-far`, 'Square', { placement: { x: 0, y: 0, w: 2, h: 2 } })] } }
+      ]
+    };
+    await importDashboard(page, context, here);
+    await importDashboard(page, context, there);
+    return { p, here, there };
+  }
+
+  test('a tab on another dashboard: All dashboards finds it first, Enter lands on that dashboard with that tab open', async ({ page, context }) => {
+    const { p, here, there } = await twoDashboards(page, context);
+    await page.goto(here.path);
+    const input = await search(page, `shapes${p}`);
+    const dialog = page.getByRole('dialog', { name: /^search (this|all|the loaded) dashboard/i });
+    await dialog.getByRole('button', { name: 'All dashboards' }).click();
+    await expect(input).toBeFocused();
+    // The exact tab name beats the partial tile match on this dashboard.
+    const first = dialog.locator('.search-results li').first();
+    await expect(first).toHaveAttribute('data-kind', 'tab');
+    await expect(first).toContainText(`There ${p} › Shapes${p}`);
+    await input.press('Enter');
+    await expect(dialog).toHaveCount(0);
+    await expect(page).toHaveURL(new RegExp(`${there.path}$`));
+    await expect(page.getByRole('tab', { name: `Switch to Shapes${p} tab` })).toHaveAttribute('aria-selected', 'true');
+    await expect(page.locator(`.tab-canvas [data-node-id="${p}-far"]`)).toBeVisible();
+  });
+
+  test('chips: counts, Space toggles from the keyboard and returns to the box, the last one stays on, remembered', async ({ page, context }) => {
+    const { p, here } = await twoDashboards(page, context);
+    await page.goto(here.path);
+    await page.evaluate(() => { localStorage.setItem('hops_search_scope', 'all'); localStorage.removeItem('hops_search_types'); });
+    await page.reload();
+    const input = await search(page, `shapes${p}`);
+    const dialog = page.getByRole('dialog', { name: /^search (this|all|the loaded) dashboard/i });
+    const group = dialog.getByRole('group', { name: 'What to show' });
+    const chip = (n: string) => group.getByRole('button', { name: new RegExp(`^${n}\\b`) });
+    await expect(chip('All')).toHaveAccessibleName('All 2 matches');
+    await expect(chip('Tabs')).toHaveAccessibleName('Tabs 1 match');
+    await expect(chip('Folders')).toHaveAccessibleName('Folders 0 matches');
+    await expect(chip('Tiles')).toHaveAccessibleName('Tiles 1 match');
+
+    // Shift+Tab from the box reaches the chips (Tiles is the nearest); Space toggles, focus is back in the box.
+    await input.press('Shift+Tab');
+    await expect(chip('Tiles')).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    await page.keyboard.press('Shift+Tab');
+    await expect(chip('Tabs')).toBeFocused();
+    await page.keyboard.press('Space');
+    await expect(chip('Tabs')).toHaveAttribute('aria-pressed', 'false');
+    await expect(chip('All')).toHaveAttribute('aria-pressed', 'false');
+    await expect(input).toBeFocused();
+    await expect(dialog.locator('.search-results li')).toHaveCount(1);
+    await expect(dialog.locator('.search-results li').first()).toHaveAttribute('data-kind', 'tile');
+
+    // Folders off too (Enter toggles): Tiles is the last one on and stays on when clicked.
+    await input.press('Shift+Tab');
+    await page.keyboard.press('Shift+Tab');
+    await expect(chip('Folders')).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(chip('Folders')).toHaveAttribute('aria-pressed', 'false');
+    await expect(chip('Tiles')).toHaveAttribute('title', /Tiles stays on/);
+    await chip('Tiles').click();
+    await expect(chip('Tiles')).toHaveAttribute('aria-pressed', 'true');
+    await expect(dialog.getByRole('status').filter({ hasText: 'Tiles stays on' })).toBeVisible();
+
+    // A query only a tab matches: says so, and names the chip that is off.
+    await input.fill(`first${p}`);
+    await expect(dialog.locator('.search-no-results')).toHaveText(`No tiles match first${p} — 1 tab matches (Tabs is off).`);
+
+    // Remembered after a reload.
+    await page.keyboard.press('Escape');
+    await page.reload();
+    await search(page, `first${p}`);
+    await expect(chip('Tabs')).toHaveAttribute('aria-pressed', 'false');
+    await expect(chip('Tiles')).toHaveAttribute('aria-pressed', 'true');
+    await chip('All').click();
+    await expect(chip('Tabs')).toHaveAttribute('aria-pressed', 'true');
+    await expect(dialog.locator('.search-results li').first()).toHaveAttribute('data-kind', 'tab');
   });
 });

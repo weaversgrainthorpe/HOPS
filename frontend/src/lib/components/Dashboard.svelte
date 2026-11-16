@@ -370,7 +370,7 @@
     if (myReveal !== revealGen) return; // a newer reveal took over
     if (!first) {
       const name = barTabs.find((t) => t.id === req.tabId)?.name || 'Untitled';
-      toast.error(`Couldn't show the new tab ‘${name}’: its tab isn't drawn. Look for it in the tab row.`);
+      toast.error(`Couldn't show the tab ‘${name}’: it isn't drawn. Look for it in the tab row.`);
       return;
     }
     const motion = animationsAllowed(dashboard.id);
