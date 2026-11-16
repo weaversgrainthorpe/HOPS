@@ -2412,9 +2412,10 @@
     left: calc((var(--pad-l) - var(--tb)) / 2);
   }
   /* A tab: as a bar's, centred on the tab's left padding (0.6em of the tab's text: the tick box takes that text
-     size to work it out), drawn no wider than that padding + 4 px, so it reaches at most 2 px over the icon or
-     the name — and never off the tab's left edge, where it lay over the tile or folder beside it (Task 40
-     re-review N2). Its target stays 24 px (::before below). */
+     size to work it out), drawn no wider than that padding + 4 px, so it reaches at most 2 px past either side
+     of the padding: over the icon or the name, or past the tab's left edge (the grid gap, wider than 2 px,
+     keeps it off the tile or folder beside it, where it once lay: Task 40 re-review N2). Its target stays 24 px
+     (::before below). */
   .inplace-header > .shape-tab > :global(.tick-box) {
     font-size: inherit;
     --tb: min(var(--ctl, 1.25rem), calc(0.6em + 4px));

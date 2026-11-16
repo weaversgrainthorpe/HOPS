@@ -909,14 +909,14 @@ test.describe('a folder\'s tick box: not clipped, over no neighbour, a 24 px tar
       await enterEdit(page);
       await flourishesDone(page);
       const m = await page.evaluate(() => {
-        const tabbed = [
-          ...document.querySelectorAll('.folder.open.tabbed > .folder-header:not(.flat) > .tick-box'),
-          ...document.querySelectorAll('.inplace-header > .shape-tab > .tick-box')
-        ];
+        const onTab = [...document.querySelectorAll('.folder.open.tabbed > .folder-header:not(.flat) > .tick-box')];
+        const inPlace = [...document.querySelectorAll('.inplace-header > .shape-tab > .tick-box')];
+        const tabbed = [...onTab, ...inPlace];
         const all = [...document.querySelectorAll('.folder-header > .tick-box, .inplace-header > .tick-box, .inplace-header > .shape-tab > .tick-box')];
         const clipped: string[] = [];
         const over: string[] = [];
         const small: string[] = [];
+        const covers: string[] = [];
         const meets = (a: DOMRect, b: DOMRect) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.5;
         for (const el of tabbed) {
           const folder = el.closest('[data-node-id]')!;
@@ -930,6 +930,13 @@ test.describe('a folder\'s tick box: not clipped, over no neighbour, a 24 px tar
             const out = Math.max(b.left - r.left, r.right - b.right, b.top - r.top, r.bottom - b.bottom);
             if (out > 0.5) clipped.push(`${id}: ${out.toFixed(1)} px outside ${a.className || a.tagName}`);
           }
+          // Over its own icon or name: at most 2 px (Task 40 N4; Task 41 review M2), measured.
+          for (const part of el.parentElement!.querySelectorAll('.tab-icon, .folder-icon-backing, .title-text')) {
+            const q = part.getBoundingClientRect();
+            if (q.width === 0 || Math.min(r.bottom, q.bottom) - Math.max(r.top, q.top) <= 0.5) continue;
+            const x = Math.min(r.right, q.right) - Math.max(r.left, q.left);
+            if (x > 2.5) covers.push(`${id}: ${x.toFixed(1)} px over its ${part.className.toString().split(' ')[0]}`);
+          }
           // Over a neighbour: any tile or folder that is not this folder, inside it, or around it.
           for (const n of document.querySelectorAll('.tab-canvas [data-node-id]')) {
             if (n === folder || n.contains(folder) || folder.contains(n)) continue;
@@ -941,13 +948,16 @@ test.describe('a folder\'s tick box: not clipped, over no neighbour, a 24 px tar
           const w = parseFloat(cs.width), h = parseFloat(cs.height);
           if (!(w >= 24 && h >= 24)) small.push(`${el.closest('[data-node-id]')?.getAttribute('data-node-id')}: ${cs.width} x ${cs.height}`);
         }
-        return { tabbed: tabbed.length, all: all.length, clipped, over, small };
+        return { onTab: onTab.length, inPlace: inPlace.length, tabbed: tabbed.length, all: all.length, clipped, over, small, covers };
       });
-      expect(m.tabbed, 'tab-shaped folders\' tick boxes were measured').toBeGreaterThan(0);
+      // Both kinds are measured on their own: N2's fault was in the in-place tab.
+      expect(m.onTab, 'tab-shaped folders\' tick boxes on the tab were measured').toBeGreaterThan(0);
+      expect(m.inPlace, 'in-place tab-shaped folders\' tick boxes were measured').toBeGreaterThan(0);
       expect(m.all, 'every tick box was measured').toBeGreaterThan(m.tabbed);
       expect.soft(m.clipped, 'a tab-shaped folder\'s tick box is clipped').toEqual([]);
       expect.soft(m.over, 'a tab-shaped folder\'s tick box lies over a neighbour').toEqual([]);
       expect.soft(m.small, 'a tick box\'s target is under 24 x 24 px').toEqual([]);
+      expect.soft(m.covers, 'a tab-shaped folder\'s tick box lies more than 2 px over its icon or name').toEqual([]);
     });
   }
 });

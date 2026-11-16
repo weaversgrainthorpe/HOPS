@@ -108,6 +108,36 @@ func TestKeptSmallFolder_ResizeBelowMinimumRefused(t *testing.T) {
 	}
 }
 
+// (b2) Task 32 (Task 41 review M1): a save that keeps the folder's id and
+// stored size but gives it contents that need more room (here: the contents
+// size raised to Large) made it worse, so it is refused like a resize. Only
+// a minimum no larger than the stored one keeps the size.
+func TestKeptSmallFolder_RaisedMinimumRefused(t *testing.T) {
+	router, db := setupTestRouter(t)
+	c := newClient(t, router)
+	w, h, mw, mh := seedSmallFolder(t, db)
+	d := v3Body(t, c, "d1")
+	g := rootOf(d)["children"].([]interface{})[0].(map[string]interface{})
+	delete(g, "itemSizing")
+	g["contentSize"] = "large"
+	nw, nh := configdoc.FolderMinCellsOf(g)
+	if nw <= mw && nh <= mh {
+		t.Fatalf("Large contents need %d×%d, not more than the stored %d×%d: the test needs a bigger minimum", nw, nh, mw, mh)
+	}
+	if gw, _ := g["placement"].(map[string]interface{})["w"].(float64); gw != w {
+		t.Fatalf("the save should keep the stored size %v×%v", w, h)
+	}
+	code, resp := v3Put(c, "d1", d, 1)
+	if code != 400 {
+		t.Fatalf("raised minimum at the stored size: %d %v, want 400", code, resp)
+	}
+	msg, _ := resp["error"].(string)
+	if want := tooSmallText("Group", "Tab", w, h, nw, nh); msg != want {
+		t.Errorf("refusal\n %q\nwant\n %q", msg, want)
+	}
+	noIDsOrJargon(t, msg)
+}
+
 // (c) A new folder below its minimum is refused, while the stored undersized one is not named.
 func TestKeptSmallFolder_NewUndersizedFolderRefused(t *testing.T) {
 	router, db := setupTestRouter(t)

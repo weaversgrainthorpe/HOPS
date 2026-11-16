@@ -8,7 +8,20 @@ export function grownCopyText(g: GrownCopy): string {
   return `The copy of "${g.name || 'Untitled'}" was made big enough for what's in it (now ${g.w}×${g.h}).`;
 }
 
-/** Say each grown copy (a toast each; none: nothing said). */
+/**
+ * The words for several grown copies at once (a duplicated tab can hold many): one sentence naming
+ * up to two, then how many more. One copy: grownCopyText.
+ */
+export function grownCopiesText(grown: GrownCopy[]): string {
+  if (grown.length === 1) return grownCopyText(grown[0]);
+  const names = grown.map((g) => `"${g.name || 'Untitled'}"`);
+  const list = grown.length <= 3
+    ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
+    : `${names.slice(0, 2).join(', ')} and ${grown.length - 2} more`;
+  return `The copies of ${list} were made big enough for what's in them.`;
+}
+
+/** Say the grown copies in one toast (none: nothing said). */
 export function sayGrownCopies(grown: GrownCopy[]): void {
-  for (const g of grown) toast.info(grownCopyText(g));
+  if (grown.length > 0) toast.info(grownCopiesText(grown));
 }

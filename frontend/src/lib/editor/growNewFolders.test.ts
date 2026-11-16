@@ -4,7 +4,7 @@
 // minimum, so without this the copy could never be saved.
 import { describe, it, expect } from 'vitest';
 import { assertGridNoOverlap, copyNodes, duplicateNode, duplicateTab, pasteSnapshot } from './treeOps';
-import { grownCopyText } from './grownCopies';
+import { grownCopyText, grownCopiesText } from './grownCopies';
 import { folderMinCells } from '../layout/geometry';
 import type { FolderNode, LayoutDashboard, LayoutNode, Placement } from '../types/layout';
 
@@ -91,5 +91,15 @@ describe('a copy of a folder below its minimum is made big enough when it is mad
     const r = duplicateNode(d, 'big', ids(d));
     expect([box(r.dashboard, r.newId).w, box(r.dashboard, r.newId).h]).toEqual([24, 16]);
     expect(r.grown).toEqual([]);
+  });
+});
+
+describe('several grown copies are said in one toast (Task 41 M5)', () => {
+  it('one copy: its own sentence; two or three: all named; more: two named and how many more', () => {
+    const g = (name: string) => ({ name, w: 8, h: 6 });
+    expect(grownCopiesText([g('A')])).toBe(grownCopyText(g('A')));
+    expect(grownCopiesText([g('A'), g('B')])).toBe('The copies of "A" and "B" were made big enough for what\'s in them.');
+    expect(grownCopiesText([g('A'), g(''), g('C')])).toBe('The copies of "A", "Untitled" and "C" were made big enough for what\'s in them.');
+    expect(grownCopiesText([g('A'), g('B'), g('C'), g('D')])).toBe('The copies of "A", "B" and 2 more were made big enough for what\'s in them.');
   });
 });

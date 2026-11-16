@@ -87,24 +87,31 @@ func looksLikeHostPort(s string) bool {
 // and refusing it on every later save would make its whole dashboard
 // unsaveable. A new or changed address is always checked.
 //
-// It also holds the box (w×h) of every tab-level folder stored below its
-// minimum (FolderMinCellsOf), by folder id: such a folder, left at that same
-// size, is accepted by checkFolderMinimums (Task 41: it is drawn at its saved
-// size with an edit-mode note offering Fit to contents, and minimums can rise
-// between versions). Only a save that made a folder too small is refused: a
-// new folder, or one whose box changed to a size still below its minimum.
+// It also holds the box (w×h) and the minimum (FolderMinCellsOf) of every
+// tab-level folder stored below its minimum, by folder id: such a folder,
+// left at that same size with a minimum no larger, is accepted by
+// checkFolderMinimums (Task 41: it is drawn at its saved size with an
+// edit-mode note offering Fit to contents, and minimums can rise between
+// versions). Only a save that made a folder too small is refused: a new
+// folder, one whose box changed to a size still below its minimum, or one
+// whose new contents raised its minimum (Task 32: a crafted save could keep
+// the id and size and fill it with bigger tiles).
 type KeptURLs struct {
 	url, away map[string]string
-	small     map[string][2]float64
+	small     map[string]keptBox
 }
+
+// keptBox is a folder stored below its minimum: its w×h and that minimum.
+type keptBox struct{ w, h, minW, minH float64 }
 
 // StoredTileURLs collects the KeptURLs of the given stored dashboards.
 func StoredTileURLs(ds ...Obj) KeptURLs {
-	k := KeptURLs{url: map[string]string{}, away: map[string]string{}, small: map[string][2]float64{}}
+	k := KeptURLs{url: map[string]string{}, away: map[string]string{}, small: map[string]keptBox{}}
 	for _, d := range ds {
 		forTabFolders(d, func(_, f Obj, w, h float64) {
 			if id, _ := f["id"].(string); id != "" && belowMinimum(f, w, h) {
-				k.small[id] = [2]float64{w, h}
+				mw, mh := FolderMinCellsOf(f)
+				k.small[id] = keptBox{w, h, float64(mw), float64(mh)}
 			}
 		})
 		Walk(Obj{"dashboards": []any{d}}, func(_, _ Obj, _ []Obj, n Obj) bool {
@@ -161,14 +168,19 @@ func (k KeptURLs) KeepCopiedFolders(orig, clone Obj) {
 }
 
 // keptSmall reports whether folder f, at w×h, is a folder stored below its
-// minimum at exactly this size (KeptURLs.small).
+// minimum at exactly this size, whose minimum this save did not raise
+// (KeptURLs.small).
 func (v *verifier) keptSmall(f Obj, w, h float64) bool {
 	if v.keep == nil {
 		return false
 	}
 	id, _ := f["id"].(string)
 	s, ok := v.keep.small[id]
-	return ok && s == [2]float64{w, h}
+	if !ok || s.w != w || s.h != h {
+		return false
+	}
+	mw, mh := FolderMinCellsOf(f)
+	return float64(mw) <= s.minW && float64(mh) <= s.minH
 }
 
 // kept reports whether tile n's address under key is exactly the stored one.

@@ -4,11 +4,12 @@ import {
   documentIds, setFolderBackground, setLook, addNode, blankTile, blankFolder, placementsFor,
   moveOrCopyTo, tileProblem, editNode, duplicate, editTab, editFolder
 } from './editorActions';
-import { dirty, session, undo } from '$lib/stores/editSession';
+import { dirty, session, undo, redo } from '$lib/stores/editSession';
+import { folderMinCells } from '$lib/layout/geometry';
 import { selectedNodes, ticking } from '$lib/stores/nodeSelection';
 import { toast } from '$lib/stores/toast';
 import {
-  setLayout, resetEditor, startSession, draft, nodeIn, p
+  setLayout, resetEditor, startSession, draft, nodeIn, p, cells, home, other
 } from '$lib/components/editor/editorTestKit';
 import type { FolderNode, TileNode } from '$lib/types/layout';
 import type { HeaderConfig } from '$lib/types';
@@ -35,6 +36,27 @@ describe('editorActions', () => {
     const newId = duplicate('a')!;
     expect(newId).toMatch(/^tile-/);
     expect(['o1', 'ot', 'a']).not.toContain(newId);
+  });
+
+  it('Duplicate of a folder below its minimum: one Undo removes the copy and its growth, Redo brings both back (Task 41 M4)', () => {
+    const d = home();
+    (d.tabs[0].root.children[2] as FolderNode).placement = cells(0, 4, 4, 4);
+    resetEditor();
+    setLayout([d, other()]);
+    startSession();
+    const min = folderMinCells(nodeIn(draft(), 'f1') as FolderNode);
+    expect(min.w > 4 || min.h > 4).toBe(true); // the fixture really is below its minimum
+    const before = structuredClone(draft());
+    const id = duplicate('f1')!;
+    const grown = structuredClone(nodeIn(draft(), id)!.placement!);
+    expect(grown.w >= min.w && grown.h >= min.h).toBe(true);
+    expect(get(session)!.undo).toHaveLength(1);
+    undo();
+    expect(draft()).toEqual(before);
+    redo();
+    expect(nodeIn(draft(), id)!.placement).toEqual(grown);
+    const orig = nodeIn(draft(), 'f1')!.placement!;
+    expect([orig.w, orig.h]).toEqual([4, 4]); // the original is never resized
   });
 
   it('Header and Background edit the draft — no request, undoable', () => {
