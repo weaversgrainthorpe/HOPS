@@ -5,8 +5,10 @@ server uses (backend/internal/assets/preset_names_gen.go).
 
     python3 scripts/presets/encode-presets.py
 
-- The photo originals are the JPEGs as they shipped up to HOPS 3.1, read from
-  git (SOURCE_REV), so the output is the same every time.
+- The photo originals are the JPEGs as they shipped up to HOPS 3.1, one per
+  picture, kept in scripts/presets/jpeg-originals/ (outside the Go module, so
+  never embedded; the same blobs git already held, so they cost no repo size),
+  so the output is the same every time and needs no git history.
 - Presets that were byte-identical copies of another are not stored twice:
   ALIASES sends their name to the one kept.
 - Presets that showed another preset's picture get their own, drawn by
@@ -16,12 +18,11 @@ server uses (backend/internal/assets/preset_names_gen.go).
 
 Prints each preset's size before and after, and the PSNR of the WebP against
 its original (higher is closer; above about 38 dB the difference is hard to
-see). Needs Pillow with WebP (python3 -m pip install Pillow) and git.
+see). Needs Pillow with WebP (python3 -m pip install Pillow).
 """
 import io
 import math
 import os
-import subprocess
 import sys
 
 try:
@@ -37,9 +38,10 @@ import originals  # noqa: E402
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 PRESETS = os.path.join(REPO, "backend", "internal", "assets", "presets")
 GO_OUT = os.path.join(REPO, "backend", "internal", "assets", "preset_names_gen.go")
-SOURCE_REV = "5d174f61"  # the last commit with the shipped JPEG originals
+ORIGINALS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "jpeg-originals")
 QUALITY = 80
 
+# The 90 presets HOPS has offered since 1.5 (frontend/src/lib/constants/backgrounds.ts).
 # name -> the preset whose picture it is (they were byte-identical copies).
 ALIASES = {
     "apps-cloud-services": "data-center",
@@ -56,10 +58,9 @@ ALIASES = {
 }
 
 
-def git_jpeg(name):
-    return subprocess.run(
-        ["git", "-C", REPO, "show", f"{SOURCE_REV}:backend/internal/assets/presets/{name}.jpg"],
-        check=True, capture_output=True).stdout
+def jpeg(name):
+    with open(os.path.join(ORIGINALS_DIR, name + ".jpg"), "rb") as fh:
+        return fh.read()
 
 
 def psnr(a, b):
@@ -69,29 +70,30 @@ def psnr(a, b):
 
 
 def main():
-    names = subprocess.run(
-        ["git", "-C", REPO, "ls-tree", "--name-only", f"{SOURCE_REV}:backend/internal/assets/presets/"],
-        check=True, capture_output=True, text=True).stdout.split()
-    names = sorted(n[:-4] for n in names if n.endswith(".jpg"))
+    have = sorted(f[:-4] for f in os.listdir(ORIGINALS_DIR) if f.endswith(".jpg"))
+    names = sorted(set(have) | set(ALIASES) | set(originals.ORIGINALS))
     if len(names) != 90:
-        sys.exit(f"encode-presets: expected the 90 shipped presets at {SOURCE_REV}, found {len(names)}")
+        sys.exit(f"encode-presets: expected the 90 presets, found {len(names)} "
+                 f"({len(have)} originals, {len(ALIASES)} aliases, {len(originals.ORIGINALS)} drawn)")
     for a, k in ALIASES.items():
-        if a not in names or k not in names or k in ALIASES:
+        if k not in have or k in ALIASES:
             sys.exit(f"encode-presets: bad alias {a} -> {k}")
-        if git_jpeg(a) != git_jpeg(k):
-            sys.exit(f"encode-presets: {a} and {k} are not the same picture")
+    for n in originals.ORIGINALS:
+        if n in have:
+            sys.exit(f"encode-presets: {n} is both drawn and a photo original")
 
     out = {}
     rows = []
     for n in names:
         if n in ALIASES:
-            rows.append((n, len(git_jpeg(n)), 0, f"same picture as {ALIASES[n]}"))
+            rows.append((n, 0, 0, f"same picture as {ALIASES[n]}"))
             continue
-        jpg = git_jpeg(n)
         if n in originals.ORIGINALS:
+            jpg = b""
             img = originals.ORIGINALS[n]()
             note = "new picture (drawn by originals.py)"
         else:
+            jpg = jpeg(n)
             img = Image.open(io.BytesIO(jpg)).convert("RGB")
             note = ""
         buf = io.BytesIO()
