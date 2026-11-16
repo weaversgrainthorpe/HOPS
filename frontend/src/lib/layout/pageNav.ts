@@ -145,7 +145,7 @@ export function innerFolderDrawable(widthPx: number, cellPx: number): boolean {
 export const TOO_DEEP_TEXT = 'Too many folders open to show this one here. Minimise one above it.';
 
 /** The note in an inner folder's bar when its ‹ › arrows can't be drawn (a tap on it shows the next page). */
-export const MORE_PAGES_NOTE = 'More items: minimise a folder above to page this one';
+export const MORE_PAGES_NOTE = 'More tiles: minimise a folder above to page this one';
 
 /** The note's full words for a screen reader and on hover: where it is, and the two ways on. */
 export function morePagesLabel(name: string, page: number, pages: number): string {

@@ -135,7 +135,7 @@ Everything about the list of dashboards is on **Settings › Dashboards**:
     first, as for any change. A dashboard being edited can still be
     duplicated: the copy is its last *saved* version, and if this browser
     has unsaved changes to it the message says they aren't in the copy. If
-    the copy would go over one of HOPS's limits (tabs or items in a
+    the copy would go over one of HOPS's limits (tabs, tiles or folders in a
     dashboard), nothing is made and the message says which. With an
     unsaved order, the copy joins it right after the original and the
     order stays unsaved.
@@ -318,7 +318,7 @@ In edit mode:
 - **Add tab** (toolbar) opens **New tab**.
 - To change a tab, click the pencil next to its name, or right-click it
   (on a touch screen, press and hold it, then let go). The menu has
-  **Edit**, **Select**, **Select everything on …**, **Select all tabs**, **Move or copy to…**,
+  **Edit**, **Tick**, **Select everything on …**, **Select all tabs**, **Move or copy to…**,
   **Duplicate** and **Delete**.
 - **Tick several tabs** to act on them together: point at a tab and a round
   tick box appears at the left of its name (always shown on a touch
@@ -326,7 +326,7 @@ In edit mode:
   selection bar then says, for example, *2 tabs selected*, with **Select all tabs**, **Move or
   copy to…**, **Duplicate** and **Delete 2 tabs**. See
   [Ticking tabs](#ticking-tabs).
-- Drag a tab's name to reorder the tabs. Hold a dragged item over a tab's
+- Drag a tab's name to reorder the tabs. Hold a dragged tile or folder over a tab's
   name, even one at the end of the row, to open that tab and drop it
   there.
 - A tab colour HOPS can't read is marked, and a line under the tabs says
@@ -389,7 +389,7 @@ Step by step: [Make a folder](QUICKSTART.md#step-6-make-a-folder).
 | | **Name** | Required. |
 | | **Description** | Optional. Shown when you hover over the folder (see [The hover popup](#the-hover-popup)). Up to 2,000 characters. |
 | | **Icon** | **Edit icon**; see [Icons](#icons). **No icon** (when it has one) removes it. |
-| | **When minimised, show** | *Icons of what's inside, 2 × 2* (default) or *3 × 3*: the folder tile previews what is inside, each item a small copy of how it looks in the open folder — a tile in its own colour with its status dot, a folder inside it in its colour and shape with its own first items (or its own icon). *A folder icon*: it shows the folder's own **Icon** instead; with no icon set, it shows a plain folder icon, and the dialog says so. |
+| | **When minimised, show** | *Icons of what's inside, 2 × 2* (default) or *3 × 3*: the folder tile previews what is inside, each tile a small copy of how it looks in the open folder — a tile in its own colour with its status dot, a folder inside it in its colour and shape with its own first tiles and folders (or its own icon). *A folder icon*: it shows the folder's own **Icon** instead; with no icon set, it shows a plain folder icon, and the dialog says so. |
 | **Look** | (the shape) | *Rounded*, *Simple tab*, *Folder (flat)*, *Folder with paper*, *Folder (outlined)*, *Folder (cartoon)*, *Folder (open flap)*. Each has a live preview. A folder you make with **Add folder** starts as *Folder (flat)*. |
 | | **Tab position** | *Left*, *Centre*, *Right*. Every look except Rounded has a tab. |
 | **Colour** | **Colour** | A swatch, **Custom** (any colour), or *None* for the theme's colour. |
@@ -398,9 +398,9 @@ Step by step: [Make a folder](QUICKSTART.md#step-6-make-a-folder).
 | | **Text opacity** | Fades the folder's name. |
 | | **Icon opacity** | Fades the folder's own icon (shown when it has one, or shows *A folder icon* when closed). The icons of what's inside are never faded. |
 | **Display** | **Starts** | *Open* or *Minimised*: how a folder on a tab looks to anyone who hasn't minimised or opened it themselves. |
-| | **Size when minimised** | The five sizes, as for a tile: its folder tile's size on the tab, and inside a folder whose items are each at their own size. |
+| | **Size when minimised** | The five sizes, as for a tile: its folder tile's size on the tab, and inside a folder whose tiles are each at their own size. |
 | | **When open, its tiles are** | *Each at its own size*: every tile and folder inside keeps its own **Size**. *All the same size*: every tile inside is shown at the **Contents size** below. A folder you make starts with each at its own size; a folder from 3.1 or earlier keeps all the same size, so it looks as it did. |
-| | **Contents size** | The five sizes. Used when its items are all the same size. |
+| | **Contents size** | The five sizes. Used when everything inside is the same size. |
 | | **Show title bar** | Untick for a box without a name bar. |
 | | **Status checks for tiles in this folder** | **On** or **Off**. Off stops every check inside. See [Status checks](#status-checks). |
 | **Background** | **Background…** | A picture or slideshow inside the folder. See [Folder backgrounds](#folder-backgrounds). |
@@ -436,9 +436,9 @@ A folder on a tab is either open (showing its contents) or minimised
 ### Folders inside folders
 
 A folder inside a folder shows as its folder tile. Click it and it opens
-**where it sits**, among the other items, with its own title bar, so you
+**where it sits**, among the other tiles and folders, with its own title bar, so you
 never lose your place. If there isn't room there, it opens at the first
-place after it where it fits, and the items after it move along.
+place after it where it fits, and the tiles and folders after it move along.
 
 - **One open at a time** in each folder: opening another closes the first.
 - **Click its name to minimise it** (or press Enter on it), the same as its
@@ -451,9 +451,9 @@ place after it where it fits, and the items after it move along.
   [Size and pages](#size-and-pages)). With fewer, it opens smaller: a folder
   of two tiles opens as a small folder of two. With more, it pages, with
   its page arrows in its title bar.
-- **An open folder is one item of the folder it is in.** If it doesn't fit
-  on its folder's page after the items before it, it is on the next page,
-  and that page is shown. The page bar takes you back to the items before
+- **An open folder takes one place in the folder it is in.** If it doesn't fit
+  on its folder's page after the tiles and folders before it, it is on the next page,
+  and that page is shown. The page bar takes you back to the tiles and folders before
   it. If the folder around it is smaller than its maximum, it is drawn at
   that folder's size and pages.
 - Which folders inside folders are open isn't kept: after a reload, or
@@ -470,7 +470,7 @@ dragging its edges in edit mode, or select it and press **Shift**+arrow
 keys (see [Resizing](#resizing)). Opening a folder inside it never makes it
 bigger and never moves what is around it.
 
-It can't be smaller than its title bar and one of its items: the handles
+It can't be smaller than its title bar and one tile: the handles
 stop there. A folder that holds folders needs a little more room, so that
 any of them can open inside it with its title bar and a row of tiles: at
 least 13 half-steps across, and a little more for each level of folders inside
@@ -478,7 +478,7 @@ it. When the handles stop, the note says why, naming the folder inside that
 needs the room.
 
 **Fit to contents** makes an open folder on a tab the smallest size that
-shows all its items at their size, by the same rule. In edit mode,
+shows everything inside at its size, by the same rule. In edit mode,
 right-click the open folder and choose **Fit to contents** (or tick several
 folders and choose it in the selection bar), or use the button in the
 folder's dialog. It changes the folder straight away; **Undo** (Ctrl+Z) puts
@@ -516,7 +516,7 @@ so you can edit whatever you can see.
 
 ## Tiles
 
-A tile is one item on a tab or in a folder.
+A tile sits on a tab or in a folder.
 
 ![The tile dialog](docs/screenshots/edit-tile.png)
 
@@ -627,15 +627,15 @@ as its away address). It is hidden while you drag in edit mode.
 Every tile and folder has one of five sizes, chosen on a single slider in
 its dialog: *Small*, *Small+*, *Medium*, *Medium+* and *Large*. They are
 square, and each step is a little bigger than the last (a Large is four
-times as wide as a Small). Inside a folder, each item keeps its own size,
+times as wide as a Small). Inside a folder, each tile and folder keeps its own size,
 or all of them are shown at the folder's **Contents size** (see **When
-open, its items are** in [The folder dialog](#the-folder-dialog)). To make a
+open, its tiles are** in [The folder dialog](#the-folder-dialog)). To make a
 tile bigger or smaller, change its **Size**; tiles have no resize handles.
 
 The grid is twice as fine as in earlier versions, so you can place and
 resize folders in half-steps. Your existing dashboards look as they did.
 
-Items never overlap. When you drop or resize something over other items,
+Tiles and folders never overlap. When you drop or resize something over other tiles and folders,
 each one it covers moves down to sit directly below it, and anything
 underneath moves down to make room, so everything keeps its order and
 nothing jumps to the bottom of the tab. One Undo puts it all back.
@@ -1219,60 +1219,60 @@ While editing, an **Export dashboards** button also appears in the top bar
 Select several tiles and folders and act on them all at once: delete,
 put them in a folder, move them to another dashboard, copy them, set their
 size or status checks, or drag them together. One step does what used to
-take one round per item.
+take one round per tile or folder.
 
 - Click a tile or folder to select it. A plain click selects just that
-  one item, as before.
+  one tile or folder, as before.
 - **Tick boxes.** Point at a tile or folder and a round tick box appears in
-  its top-left corner. Click it to add the item to the selection, or take
+  its top-left corner. Click it to add the tile or folder to the selection, or take
   it out, without losing the others. Once something is ticked, every
-  item's tick box shows, so you can go on ticking. On a touch screen the
+  its tick box shows, so you can go on ticking. On a touch screen the
   tick boxes are always shown: tap one to tick it.
-- Ctrl-click (Cmd-click on a Mac) adds an item to the selection, or takes
+- Ctrl-click (Cmd-click on a Mac) adds a tile or folder to the selection, or takes
   it out, the same as its tick box.
 - **Select everything.** Right-click a folder, a tab's name, or empty space on a
   tab, and choose **Select everything in …** (a folder) or **Select everything on …**
   (a tab) to tick everything directly inside it (not what its folders hold: a ticked folder brings its contents
-  anyway). If some of the ticked items aren't on screen (on another page of
+  anyway). If some of the ticked tiles and folders aren't on screen (on another page of
   the folder, or inside a minimised folder), HOPS says how many and why.
-- Ticked items have a clear outline in your accent colour.
+- Ticked tiles and folders have a clear outline in your accent colour.
 - **Escape**, or **Clear (Esc)** in the selection bar, clears the
   selection. Switching tab, leaving edit mode or going to another dashboard
-  clears it too, so an action only ever acts on items you can see. (**Select
-  all in …** on another tab's menu, and an **Undo** that brings ticked items
-  back on another tab, show that tab with the items still ticked.)
+  clears it too, so an action only ever acts on tiles and folders you can see. (**Select
+  all in …** on another tab's menu, and an **Undo** that brings ticked tiles and folders
+  back on another tab, show that tab with the tiles and folders still ticked.)
 
 Tiles and folders can be mixed. A ticked folder carries everything inside
-it, so an item inside a ticked folder counts once, with its folder, for
-every action. Actions take the items in reading order: tab by tab, then
+it, so a tile or folder inside a ticked folder counts once, with its folder, for
+every action. Actions take the tiles and folders in reading order: tab by tab, then
 row by row, left to right.
 
-The selection bar and the right-click menu on a ticked item offer the same
+The selection bar and the right-click menu on a ticked tile or folder offer the same
 actions, in the same order, with the same names (see below). **Ctrl+C**,
 **Ctrl+X**, **Delete** and **Shift**+arrow resizing work on the selection
 too.
 
 ### The selection bar
 
-As soon as you tick an item (or select two or more), a thin bar appears at
+As soon as you tick a tile or folder (or select two or more), a thin bar appears at
 the top of the dashboard, saying how many are selected, with these
-actions. The right-click menu on a ticked item (or on any one item) has
-exactly the same list, after that item's own actions such as **Edit**: what
+actions. The right-click menu on a ticked tile or folder (or on any single tile or folder) has
+exactly the same list, after its own actions such as **Edit**: what
 you can do to a selection never depends on where you ask.
 
 | Action | What it does |
 |--------|--------------|
-| **Cut** | Cuts the ticked items to the HOPS clipboard: **Paste** then moves them. **Ctrl+X** does the same. |
-| **Copy** | Copies the ticked items to the HOPS clipboard. **Paste** puts them all where you paste, in the same order, and selects them. **Ctrl+C** does the same. |
-| **Paste** | Pastes beside the first ticked item, or into it when it is a folder (in the menu: beside the item you right-clicked, or into it). On a tab, "beside" means the nearest free space to that item; in a folder, right after it. Items copied on another dashboard go to the end of the tab or folder instead. Hover over it to see where. Greyed out, saying why, while there is nothing to paste, and on the very items you just cut (right-click where they should go instead, or press **Ctrl+V**). |
+| **Cut** | Cuts the ticked tiles and folders to the HOPS clipboard: **Paste** then moves them. **Ctrl+X** does the same. |
+| **Copy** | Copies the ticked tiles and folders to the HOPS clipboard. **Paste** puts them all where you paste, in the same order, and selects them. **Ctrl+C** does the same. |
+| **Paste** | Pastes beside the first ticked tile or folder, or into it when it is a folder (in the menu: beside the tile or folder you right-clicked, or into it). On a tab, "beside" means the nearest free space to that tile or folder; in a folder, right after it. Tiles and folders copied on another dashboard go to the end of the tab or folder instead. Hover over it to see where. Greyed out, saying why, while there is nothing to paste, and on the very tiles and folders you just cut (right-click where they should go instead, or press **Ctrl+V**). |
 | **Move or copy to…** | Opens the **Move or copy** dialog: any tab or folder, on this dashboard or another. See [Move or copy to…](#move-or-copy-to). |
-| **Make a folder** | Puts the ticked tiles and folders in a new folder, where the first of them was, in reading order. A message offers **Undo**. On a tab the folder has the dashboard's **New item size**; inside a folder, it follows the folder's sizes, as when you drag a tile onto another. |
-| **Size ▾** | Sets every ticked tile, and every tile inside a ticked folder, to one of the five sizes. The folders keep their own size, and tiles in a folder whose items are all the same size stay as they are; the message says how many were left and why. Items next to them move aside, as when you edit one tile. In the menu, **Size** opens its sizes in place (**Back** returns). |
+| **Make a folder** | Puts the ticked tiles and folders in a new folder, where the first of them was, in reading order. A message offers **Undo**. On a tab the folder has the dashboard's **Size for new tiles and folders**; inside a folder, it follows the folder's sizes, as when you drag a tile onto another. |
+| **Size ▾** | Sets every ticked tile, and every tile inside a ticked folder, to one of the five sizes. The folders keep their own size, and tiles in a folder whose tiles are all the same size stay as they are; the message says how many were left and why. Tiles and folders next to them move aside, as when you edit one tile. In the menu, **Size** opens its sizes in place (**Back** returns). |
 | **Status checks ▾** | **On** or **Off** for every ticked tile with a link, and every tile with a link inside a ticked folder. Notes, SSH script tiles, tiles without a link and empty folders are skipped, and the message counts them. A folder's own **Status checks for tiles in this folder** setting is left as it is. If a folder, tab or dashboard (or the global setting) still stops a check, the message says so. |
 | **Delete** | Asks once, naming what goes: *Delete these 4 tiles?* with their names (the first five, then *and N more*), and how many tiles any ticked folders hold. One **Undo** brings them all back, and the message after it offers **Undo** too. The **Delete** key does the same. With several ticked it says what goes, for example **Delete 2 tiles** or **Delete 1 tile and 1 folder**. |
 | **Clear (Esc)** | Unticks everything. |
 
-Every action is one step for **Undo**, and every item it skips is named in
+Every action is one step for **Undo**, and every tile or folder it skips is named in
 its message, so nothing is left out quietly. If nothing can be changed (for
 example **Size** on empty folders only), nothing happens and HOPS says why.
 
@@ -1283,7 +1283,7 @@ has more buttons. On a touch screen its buttons are a little taller, for a
 finger. With the keyboard, Tab reaches the bar once; the arrow
 keys move along it, and **Home**/**End** jump to the ends.
 
-After an **Undo** of a group delete or of **Make a folder**, the items come
+After an **Undo** of a group delete or of **Make a folder**, the tiles and folders come
 back ticked (as after an **Undo** of a move to another dashboard), ready for
 your next action.
 
@@ -1298,7 +1298,7 @@ always about one kind.
   it to tick the tab, or untick it. Ctrl-click (Cmd-click on a Mac) on the
   tab's name does the same, without switching to that tab. On a touch
   screen the tick boxes are always shown; or press and hold a tab and choose
-  **Select**.
+  **Tick**.
 - Ticked tabs have the same accent outline as ticked tiles. Switching the
   tab you are looking at keeps them ticked.
 - The selection bar says *2 tabs selected* and offers only what applies to
@@ -1333,31 +1333,31 @@ folder's edge. Widen the folder, or the window, to see them all.
   folder.
 - **Hold it over a closed folder to open it.** Over the middle of a closed
   folder, a bar fills with *Hold to open*. Keep holding for a moment and the
-  folder opens where it is, so you can drop the item exactly where you want
+  folder opens where it is, so you can drop the tile or folder exactly where you want
   it among its tiles. This works on the tab and inside open folders, at any
   depth. Move away and it closes again; nothing is saved by opening it this
   way. If you drop inside it, it stays open, as if you had clicked it.
-- Drop into an open folder at any depth: the line shows where the item
+- Drop into an open folder at any depth: the line shows where the tile or folder
   will go between the tiles. It moves once you pause over a place, not while
-  you pass over tiles; if you let go before it catches up, the item still
+  you pass over tiles; if you let go before it catches up, the tile or folder still
   lands where you let go. Dropping below the tiles puts it at the end of the
   page shown. To put it on another page, hold it over the folder's **›**
   arrow until the page turns. A folder never refuses a drop for lack of
-  room: the extra items go to its next page.
+  room: the extra tiles and folders go to its next page.
 - Hold a dragged tile over the middle of another tile to make a new folder
   of the two (see [Making folders](#making-folders)).
-- **Drag several at once.** Drag any ticked item and all the ticked items
+- **Drag several at once.** Drag any ticked tile or folder and all the ticked tiles and folders
   go with it (the ghost is stacked and shows how many). They land together,
-  in reading order, wherever one item could: in a gap, into a folder, or on
+  in reading order, wherever one tile or folder could: in a gap, into a folder, or on
   another tab's name. Held over a tile, they make a new folder with that
-  tile first, then the ticked items. Hold **Ctrl** (Cmd on a Mac) at the
+  tile first, then the ticked tiles and folders. Hold **Ctrl** (Cmd on a Mac) at the
   drop to copy them instead. A copy can't make a folder on a tile: with
   Ctrl held over a tile, the drop is refused and the cue says *Release
   Ctrl/Cmd to make a folder*; let go of Ctrl to make the folder by moving
-  them. Dragging an item that isn't ticked drags just that one.
+  them. Dragging a tile or folder that isn't ticked drags just that one.
 - A group dropped where it already is changes nothing, and adds no **Undo**
   step.
-- Hold a dragged item over another tab's name to switch to that tab, and
+- Hold a dragged tile or folder over another tab's name to switch to that tab, and
   drop it there.
 - Drag a tab's name to reorder the tabs.
 - **Escape** while dragging cancels the drag and leaves everything as it
@@ -1373,42 +1373,42 @@ editing](#touch-editing)):
 | On | Menu |
 |----|------|
 | A tile | **Edit**, **Duplicate**, **Tick** (ticks it, when nothing is ticked yet), then the [selection's actions](#the-selection-bar): **Cut**, **Copy**, **Paste** (beside it), **Move or copy to…**, **Make a folder**, **Size**, **Status checks**, **Delete** |
-| A folder | **Edit**, **Open** (if closed) or **Minimise** (if open inside another folder), **Duplicate**, **Tick** (ticks it, when nothing is ticked yet), **Select everything in …**, **Extract and delete** (if it holds anything), **Minimise** (if open on a tab), then the selection's actions (**Paste** goes into it) |
-| Any of several selected items | The selection's actions, the same as the selection bar's: they act on the whole selection |
+| A folder | **Edit**, **Open** (if closed) or **Minimise** (if open inside another folder), **Duplicate**, **Tick** (ticks it, when nothing is ticked yet), **Select everything in …**, **Take everything out, then delete folder** (if it holds anything), **Minimise** (if open on a tab), then the selection's actions (**Paste** goes into it) |
+| Any of several selected tiles and folders | The selection's actions, the same as the selection bar's: they act on the whole selection |
 | Empty space on a tab | **Add tile here**, **Add folder here**, **Paste here**, **Select everything on …** (the tab) |
-| Empty space inside an open folder | **Add tile here**, **Add folder here**, **Paste here** (into the folder), then the folder's own items and the selection's actions, without a second **Paste** |
-| A tab's name | **Edit**, **Select** (ticks it, when no tab is ticked yet), **Select everything on …**, **Select all tabs** (unless every tab is ticked), then the tabs' actions: **Move or copy to…**, **Duplicate**, **Delete** |
+| Empty space inside an open folder | **Add tile here**, **Add folder here**, **Paste here** (into the folder), then the folder's own actions and the selection's actions, without a second **Paste** |
+| A tab's name | **Edit**, **Tick** (ticks it, when no tab is ticked yet), **Select everything on …**, **Select all tabs** (unless every tab is ticked), then the tabs' actions: **Move or copy to…**, **Duplicate**, **Delete** |
 | Any of several ticked tabs | The tabs' actions, the same as the selection bar's: **Move or copy to…**, **Duplicate**, **Delete N tabs** |
 
 **Take everything out, then delete folder** moves everything in the folder out to where the
 folder sits (its tab, or the folder around it), then deletes the empty
 folder. It's one step for **Undo**, so there's no question first. If there
-isn't room for the items, nothing changes and HOPS says so.
+isn't room for the tiles and folders, nothing changes and HOPS says so.
 
-Every item, at any depth, also has a small **pencil** that opens its
+Every tile and folder, at any depth, also has a small **pencil** that opens its
 dialog, or you can double-click it.
 
 ### Cut, copy and paste
 
-- **Ctrl+C** / **Copy** copies the selected items. **Ctrl+X** / **Cut**
+- **Ctrl+C** / **Copy** copies the selected tiles and folders. **Ctrl+X** / **Cut**
   cuts them. A copy is a snapshot: changing the originals later doesn't
   change what you paste.
 - **Ctrl+V** pastes into the open folder (or the tab). **Paste** in the
-  selection bar or on an item's menu pastes beside that item, in the nearest
+  selection bar or on a tile's or folder's menu pastes beside that tile or folder, in the nearest
   free space (into it, for a folder); **Paste here** on empty space pastes exactly where you
   right-clicked.
-- Pasting a copy makes new items (with everything inside a folder). Pasting
-  a cut moves the originals. Several items are pasted in the order they
+- Pasting a copy makes new tiles and folders (with everything inside a folder). Pasting
+  a cut moves the originals. Several tiles and folders are pasted in the order they
   were copied, as one **Undo** step, and stay selected for your next
   action.
 - A **copy** lasts while the page is open, so you can paste it on another
   dashboard. Pasting on a different dashboard is saved straight away, so
   HOPS asks you to save or discard your changes first. Pasted onto a tab
-  there, the items go to the end of the tab, below everything already on
+  there, the tiles and folders go to the end of the tab, below everything already on
   it.
-- A **cut** waits (the items are drawn dimmed) until you paste it or press
+- A **cut** waits (the tiles and folders are drawn dimmed) until you paste it or press
   Escape, and it ends when you leave edit mode (with the
-  pencil, saving or discarding if asked): the items return to normal and nothing moves. To move items to
+  pencil, saving or discarding if asked): the tiles and folders return to normal and nothing moves. To move tiles and folders to
   another dashboard, use **Move or copy to…**.
 - If text is selected on the page, Ctrl+C copies the text instead.
 
@@ -1425,7 +1425,7 @@ dashboards (**Duplicate** in Settings › Dashboards):
   paste into already has a tile (or folder, or tab) with that name; then
   the copy gets "(Copy)" in the same way.
 - **Cut** and **Paste**, and **Move**, never rename anything.
-- Items inside a copied folder keep their names.
+- Tiles and folders inside a copied folder keep their names.
 
 **Finding the new copy.** After **Duplicate** or **Paste** (and **Copy**
 in **Move or copy to…**), HOPS takes you to the copy:
@@ -1455,11 +1455,11 @@ destination and click **Copy** or **Move**.
   once), so it needs your changes saved first. The dialog says *Save your
   changes first:* with a **Save** button; once saved, **Move** and **Copy**
   work.
-- Onto a tab, on this dashboard or another, the items go to the end of the
+- Onto a tab, on this dashboard or another, the tiles and folders go to the end of the
   tab, below everything already on it; into a folder, at the end of the
   folder.
-- A place the items can't go is marked, for example *Already here (copy
-  only)*. A place that would break a dashboard's limits (too many items, or
+- A place the tiles and folders can't go is marked, for example *Already here (copy
+  only)*. A place that would break a dashboard's limits (too many tiles and folders, or
   folders too deep) says so as soon as you pick it, before anything is
   sent.
 - A dashboard that is being edited somewhere else (in another browser tab,
@@ -1469,7 +1469,7 @@ destination and click **Copy** or **Move**.
   refused and nothing moves; the message says where it is being edited and
   offers **Take over editing** (then try again).
 - After a move, the selection clears and the keyboard focus goes to the
-  nearest item that stayed, so you can carry on from where the items were.
+  nearest tile or folder that stayed, so you can carry on from where the tiles and folders were.
 
 **Tabs.** For tabs (from the selection bar with tabs ticked, a tab's
 right-click menu, or the tab dialog), the dialog lists dashboards only: the
@@ -1477,10 +1477,10 @@ tabs go to the end of the chosen dashboard's tab row.
 
 - **Copy** to this dashboard is the same as **Duplicate**. **Move** to it
   is greyed out (*Already here (copy only)*).
-- To another dashboard, it is saved straight away on both, like items: it
+- To another dashboard, it is saved straight away on both, like tiles and folders: it
   needs your changes saved first (**Save** is offered), a dashboard being
   edited elsewhere is marked *Being edited*, and one that would end up with
-  more than 200 tabs (or too many items) says so before anything is sent.
+  more than 200 tabs (or too many tiles and folders) says so before anything is sent.
   Copies are new tabs, with new tiles and folders.
 - A dashboard needs at least one tab, so moving every one of its tabs away
   is refused, saying why; copying them is fine.
@@ -1491,8 +1491,8 @@ tabs go to the end of the chosen dashboard's tab row.
 #### Moving to another dashboard, and its Undo
 
 A move to another dashboard (**Move** in the **Move or copy** dialog; a cut
-ends when you leave edit mode, so it can't carry items across) saves both
-dashboards in one go: the items are never in both
+ends when you leave edit mode, so it can't carry tiles and folders across) saves both
+dashboards in one go: the tiles and folders are never in both
 places, or in neither. If they don't fit the other dashboard's limits,
 nothing moves and HOPS says why.
 
@@ -1500,7 +1500,7 @@ While the move (or a copy) is on its way, the toolbar says, for example,
 *Moving to ‘Lab › Main’…* and editing waits for it. If HOPS gets no answer
 within 20 seconds, or the answer is an error that didn't come from HOPS
 itself (for example from a proxy in front of it), HOPS says it can't tell
-whether the items moved and reloads the dashboards to show where they are
+whether the tiles and folders moved and reloads the dashboards to show where they are
 now. That move has no Undo.
 
 You can undo the move from the editor you made it in, with **Undo**,
@@ -1514,7 +1514,7 @@ You can undo the move from the editor you made it in, with **Undo**,
 - **This dashboard hasn't been saved, reloaded or left since.**
 
 The Undo puts both dashboards back as they were before the move, again in
-one write. On the dashboard they came from, the items come back ticked.
+one write. On the dashboard they came from, the tiles and folders come back ticked.
 There is no **Redo** of a move: move them again instead.
 
 If undoing isn't safe any more, HOPS refuses and says why, naming the
@@ -1525,10 +1525,10 @@ hand if you want them here.
 While the Undo is on its way, the toolbar says *Undoing the move…* and
 editing waits for it. If HOPS gets no answer within 20 seconds, or an error
 that didn't come from HOPS itself, it stops waiting, says it can't tell whether the move was undone, and reloads the
-dashboards to show where the items are now. That move's Undo isn't offered
+dashboards to show where the tiles and folders are now. That move's Undo isn't offered
 again.
 
-A copy to another dashboard has no Undo there: the copies are new items, so
+A copy to another dashboard has no Undo there: the copies are new tiles and folders, so
 delete them if you don't want them.
 
 ### Resizing
@@ -1543,7 +1543,7 @@ Resizing needs a wider screen: it isn't available narrower than 768 pixels.
 ### Deleting
 
 **Delete** in a menu, a dialog or the selection bar, or press **Delete**
-(or Backspace) with items selected. HOPS asks once, naming what goes, and
+(or Backspace) with tiles and folders selected. HOPS asks once, naming what goes, and
 how many tiles any folders among them hold. A deleted folder takes
 everything inside it with it. Undo brings it back until you leave edit
 mode.
@@ -1553,7 +1553,7 @@ mode.
 Each dashboard holds at most:
 
 - **200 tabs**;
-- **5,000 items** (tiles and folders, at any depth);
+- **5,000 tiles and folders** (at any depth);
 - **12 levels** of folders inside folders.
 
 HOPS refuses a change that would go past a limit when you make it, and says
@@ -1703,7 +1703,7 @@ HOPS keeps trying every minute.
 Folders opening and closing, page turns and deletes are animated, so you
 can see what changed. In edit mode, a tile dropped into a folder flies into
 it, two tiles merged into a folder are drawn together, and **Duplicate**
-splits the item in two: it pinches in the middle and the copy pulls
+splits the tile or folder in two: it pinches in the middle and the copy pulls
 away into its place (if the copy lands on another page of a folder, the
 folder turns to that page). Animations take about 1.5 to 2 seconds, slow
 enough to follow. A few small ones are quicker: switching tabs slides
@@ -2369,7 +2369,7 @@ the scan.
 
 - **Detection summary**: for each detector, how many times it matched,
   on how many hosts, and when it last did.
-- **Unidentified services**: every web service from your past scans that
+- **Unrecognised services**: every web service from your past scans that
   no detector recognised, one row per host and port, with its title,
   server header, HTTP status and favicon hash.
 
@@ -2565,7 +2565,7 @@ Good to know:
   - icons HOPS can't draw (Font Awesome, emoji, an image on the old
     dashboard's own server) get a generic icon (or a matched one);
   - Dashy widgets are left out (a section with only widgets is not
-    imported), and items that opened another way in Dashy open in a new
+    imported), and tiles that opened another way in Dashy open in a new
     tab;
   - Dashy pages kept in other files must be imported one by one;
   - Heimdall apps with several tags go into their first tag's folder;
@@ -2583,7 +2583,7 @@ Good to know:
   settings › Uploads › Largest import file**). Very deeply nested files, or
   files with an enormous number of entries, are refused with a reason.
   Tile and folder descriptions longer than 2,000 characters are refused,
-  and the message names the item.
+  and the message names the tile or folder.
 
 Import is **not** the way to upgrade from HOPS 2: see [Upgrading from HOPS
 2](#upgrading-from-hops-2).
@@ -2963,16 +2963,16 @@ agrees with the banner.
 
 - Narrower than 768 pixels, a tab keeps your tiles' sizes and fits them
   into fewer, narrower columns. On a phone a Medium tile is a third of the
-  screen's width and a Large one two thirds. Items keep their order, reading
+  screen's width and a Large one two thirds. Tiles and folders keep their order, reading
   across and then down. A closed folder is a tile of its size.
 - An open folder takes the whole width, on its own row, at every level. A
   folder on the tab is as tall as you made it; a folder inside a folder is
-  as tall as its maximum. If its items don't all fit, use its page arrows to
+  as tall as its maximum. If what's inside doesn't all fit, use its page arrows to
   see the rest, as on a bigger screen.
 - Each level open inside another is a little narrower. On the narrowest
   phones, a folder open more than about seven levels deep has no room left
-  in its bar for its page arrows. If it has more items than it shows, its
-  bar says **› More items: minimise a folder above to page this one** instead.
+  in its bar for its page arrows. If it has more tiles than it shows, its
+  bar says **› More tiles: minimise a folder above to page this one** instead.
   Tap the note to see its next page (after the last, it goes back to the
   first), or minimise a folder above it to get its arrows back.
 - A few levels deeper still (from ten on a 320-pixel phone), there is no
@@ -3017,14 +3017,14 @@ On tablets and other touch screens wider than a phone, editing works, but
 dragging and the bigger dialogs are fiddly, so a computer with a mouse is
 recommended.
 
-- **Press and hold** an item for a moment until it is ready, then move
+- **Press and hold** a tile or folder for a moment until it is ready, then move
   your finger to drag it.
-- Press and hold, then let go without moving, to open the item's menu.
+- Press and hold, then let go without moving, to open its menu.
 - Press and hold empty space on a tab or in a folder for its menu (**Add
   tile here**, **Add folder here**, **Paste here**).
 - Each tile's and folder's pencil and tick box are always shown on touch screens. Tap
-  a tick box to tick the item; press and hold a ticked item, then move, to
-  drag all the ticked items.
+  a tick box to tick the tile or folder; press and hold a ticked tile or folder, then move, to
+  drag all the ticked tiles and folders.
 - Tabs have a tick box too, at the left of the name. Press and hold a tab,
   then let go without moving, to open its menu (**Edit**, **Select**,
   **Move or copy to…**, **Duplicate**, **Delete** …); hold and move to drag
@@ -3039,13 +3039,13 @@ recommended.
 **The upgrade is automatic.** Start HOPS 3.2 on your 3.0 or 3.1 data and it
 brings your dashboards to the finer grid on its first start. Your
 dashboards look as they did: every folder and tile is in the same place at
-the same size, and your folders keep showing their items all at the same
+the same size, and your folders keep showing their tiles and folders all at the same
 size. The folders that were open inside other folders are closed (in 3.1
 they always showed as their folder tile anyway). A few things do change:
 
 - **A folder that holds folders may be made bigger, once.** It needs room
   for a folder to open inside it (see [Size and pages](#size-and-pages)).
-  Any that were smaller, minimised ones included, are enlarged, the items
+  Any that were smaller, minimised ones included, are enlarged, the tiles and folders
   next to them move down as when you resize in edit mode, and a notice
   lists each one, until you dismiss it.
 - **The page navigator** of a folder that pages has the new look
@@ -3154,7 +3154,7 @@ try again. A closed tab or a sleeping computer stops counting within two
 minutes. See [While a dashboard is being edited](#while-a-dashboard-is-being-edited).
 
 **A change is refused with "Too deep" or "at most".**
-You hit a [limit](#limits): 12 levels of folders, 5,000 items, or 200
+You hit a [limit](#limits): 12 levels of folders, 5,000 tiles and folders, or 200
 tabs per dashboard.
 
 **A tile doesn't open, or opens a blank window.**
@@ -3357,8 +3357,8 @@ the size you want.*
 3. Do the same for four more tiles, so you have one of each.
 4. Folders have a size too: open a folder's dialog and try **Size when
    closed**.
-5. Click **Dashboard** in the toolbar, open **Settings**, and set **New
-   item size**, for example to *Small*. Tiles and folders you add from now
+5. Click **Dashboard** in the toolbar, open **Settings**, and set **Size for new
+   tiles and folders**, for example to *Small*. Tiles and folders you add from now
    on start at that size. Click **Save** in the dialog, then **Save** in the
    toolbar.
 

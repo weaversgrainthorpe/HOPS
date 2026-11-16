@@ -253,7 +253,7 @@ describe('phone: the more-pages note where the arrows can not be drawn', () => {
     expect(bar('L8'), 'L8 is open in place').not.toBeNull();
     const note = bar('L8').querySelector('[data-more-pages="L8"]') as HTMLButtonElement;
     expect(note, 'the note is drawn').not.toBeNull();
-    expect(note.textContent).toContain('More items: minimise a folder above to page this one');
+    expect(note.textContent).toContain('More tiles: minimise a folder above to page this one');
     expect(note.getAttribute('aria-label')).toMatch(/^Level 8: more tiles, page 1 of \d+\. Minimise a folder above to page this one with its arrows, or tap here for page 2\.$/);
     expect(bar('L8').querySelector('nav')).toBeNull();
     const pages = Number(/of (\d+)/.exec(note.getAttribute('aria-label')!)![1]);
