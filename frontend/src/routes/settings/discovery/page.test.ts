@@ -50,3 +50,26 @@ describe('Discovery page header', () => {
     expect(diagnostics().closest('[title]')).toBeNull();
   });
 });
+
+describe('Discovery scan list after a restart (Task 32)', () => {
+  it('shows why a scan failed under its badge', async () => {
+    listScans.mockResolvedValue({
+      scans: [{ id: 's1', state: 'failed', cidr: '192.0.2.0/24', intensity: 'light', createdAt: '2026-11-15T00:00:00Z', progressTotal: 0, progressDone: 0, label: '',
+        errorMessage: 'HOPS restarted before this scan finished. Start it again.' }],
+      changes: {}, changesErrors: {}
+    });
+    render(Page);
+    await waitFor(() => expect(screen.getByText('HOPS restarted before this scan finished. Start it again.')).toBeTruthy());
+    expect(screen.getByText('Failed')).toBeTruthy();
+  });
+
+  it('says so when HOPS could not check for interrupted scans', async () => {
+    listScans.mockResolvedValue({
+      scans: [{ id: 's1', state: 'running', cidr: '192.0.2.0/24', intensity: 'light', createdAt: '2026-11-15T00:00:00Z', progressTotal: 0, progressDone: 0, label: '' }],
+      changes: {}, changesErrors: {},
+      startProblem: "HOPS couldn't check for scans that a restart interrupted, so a scan below may show as running or pending although it has stopped."
+    });
+    render(Page);
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toMatch(/couldn't check for scans that a restart interrupted/));
+  });
+});

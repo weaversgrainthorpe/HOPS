@@ -797,7 +797,7 @@
         <div class="bar"><div class="bar-fill" style:width="{pct}%"></div></div>
       </div>
     {:else if scan.state === 'failed'}
-      <div class="error">Scan failed{scan.errorMessage ? `: ${scan.errorMessage}` : ''}.</div>
+      <div class="error">Scan failed{scan.errorMessage ? `: ${scan.errorMessage.replace(/\.$/, '')}` : ''}.</div>
     {/if}
 
     {#if warnings.length > 0}

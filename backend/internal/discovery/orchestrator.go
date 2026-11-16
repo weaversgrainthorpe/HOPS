@@ -34,6 +34,8 @@ type Orchestrator struct {
 	mu      sync.Mutex
 	running map[string]context.CancelFunc // scanID → cancel fn for the running scan
 	busy    bool                          // the single scan slot is taken (Reserve/Release)
+	// startProblem: Start couldn't mark the scans a restart interrupted (StartProblem).
+	startProblem string
 
 	// minute is the unit of discovery.max_scan_minutes; tests shrink it.
 	minute time.Duration
@@ -209,17 +211,32 @@ func (o *Orchestrator) RecentHosts(scanID string) []string {
 	return out
 }
 
-// Start performs the one-time startup recovery pass: any scan left in
-// StateRunning from a previous process is transitioned to StateFailed.
+// Start performs the one-time startup recovery pass: any scan left
+// running or pending by a previous process is marked failed, with a reason
+// the scan list shows (Store.MarkOrphanedScans). If that can't be done,
+// StartProblem says so and the scan list shows it.
 // Should be called once on app boot, before any HTTP traffic.
 // (Pre-v1.8 also reopened legacy 'promoted' scans here; that migration
 // was retired in v1.8 once all installs had upgraded.)
 func (o *Orchestrator) Start() {
-	if err := o.store.MarkOrphanedRunning(); err != nil {
-		slog.Error("discovery: failed to clean up orphaned running scans",
+	n, err := o.store.MarkOrphanedScans()
+	if err != nil {
+		slog.Error("discovery: failed to mark the scans a restart interrupted",
 			"component", "discovery", "error", err)
+		o.mu.Lock()
+		o.startProblem = "HOPS couldn't check for scans that a restart interrupted, so a scan below may show as running or pending although it has stopped. Delete it and start a new one. Details are in Settings › Logs."
+		o.mu.Unlock()
+	} else if n > 0 {
+		slog.Warn("discovery: scans interrupted by a restart marked failed", "component", "discovery", "scans", n)
 	}
 	slog.Info("discovery orchestrator started", "component", "discovery")
+}
+
+// StartProblem is why Start couldn't clean up after a restart, or "".
+func (o *Orchestrator) StartProblem() string {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return o.startProblem
 }
 
 // Registry returns the underlying detector registry. The API layer

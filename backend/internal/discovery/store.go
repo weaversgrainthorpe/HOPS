@@ -512,40 +512,30 @@ func (s *Store) MarkResultsPromoted(tx *sql.Tx, scanID string, resultIDs []strin
 	return nil
 }
 
-// MarkOrphanedRunning is called once at orchestrator startup to clean up
-// scans that were StateRunning when the previous process died. They get
-// transitioned to StateFailed with a clear error message so the UI shows
-// something sensible instead of a forever-running spinner.
-func (s *Store) MarkOrphanedRunning() error {
-	_, err := s.db.Exec(
+// RestartedScanReason is what a scan left unfinished by a restart says, on
+// the scan list and the scan's own page.
+const RestartedScanReason = "HOPS restarted before this scan finished. Start it again."
+
+// MarkOrphanedScans is called once at orchestrator startup. A scan that was
+// running, or still waiting to start (pending), when the previous process
+// stopped has no worker any more: left as it is, it would show as running or
+// pending for ever. Each becomes failed with RestartedScanReason, so the scan
+// list shows what happened. Failing is safer than starting it again: a scan
+// probes the network, and nobody asked for one at boot. It returns how many
+// scans it marked.
+func (s *Store) MarkOrphanedScans() (int, error) {
+	res, err := s.db.Exec(
 		`UPDATE scans
 		   SET state = ?, finished_at = ?, error_message = ?
-		 WHERE state = ?`,
+		 WHERE state IN (?, ?)`,
 		StateFailed,
 		time.Now().UTC().Format(time.RFC3339),
-		"scan was interrupted by a server restart",
-		StateRunning,
+		RestartedScanReason,
+		StateRunning, StatePending,
 	)
-	return err
-}
-
-// MarkPendingForRequeue resets StatePending scans on startup so the
-// orchestrator picks them up again (they never started). In practice
-// these are rare — a scan transitions to running almost immediately
-// after creation.
-func (s *Store) MarkPendingForRequeue() ([]string, error) {
-	rows, err := s.db.Query(`SELECT id FROM scans WHERE state = ?`, StatePending)
 	if err != nil {
-		return nil, err
+		return 0, err
 	}
-	defer rows.Close()
-	var ids []string
-	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		ids = append(ids, id)
-	}
-	return ids, rows.Err()
+	n, err := res.RowsAffected()
+	return int(n), err
 }

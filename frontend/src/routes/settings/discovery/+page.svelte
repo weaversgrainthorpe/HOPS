@@ -20,6 +20,7 @@
   const diagnosticsOffReason = 'Not available until you have run a scan: Diagnostics shows what your scans found.';
   let changes = $state<Record<string, DiscoveryScanChanges>>({});
   let changesErrors = $state<Record<string, string>>({});
+  let startProblem = $state('');
 
   onMount(async () => {
     await waitForAuthChecked();
@@ -34,7 +35,8 @@
     loading = true;
     loadError = '';
     try {
-      const { scans: list, changes: changesMap, changesErrors: errMap } = await listScans();
+      const { scans: list, changes: changesMap, changesErrors: errMap, startProblem: sp } = await listScans();
+      startProblem = sp ?? '';
       scans = list;
       changes = changesMap ?? {};
       changesErrors = errMap ?? {};
@@ -144,6 +146,9 @@
       <p>No scans yet. Press <b>New scan</b> to find what's running on your home network.</p>
     </div>
   {:else}
+    {#if startProblem}
+      <div class="error" role="alert">{startProblem}</div>
+    {/if}
     <div class="table-scroll"><table class="data-table scans">
       <thead>
         <tr>
@@ -162,7 +167,12 @@
           <tr>
             <td>{fmtTime(scan.createdAt)}</td>
             <td class="mono">{scan.cidr}</td>
-            <td><span class="badge {b.class}">{b.label}</span></td>
+            <td>
+              <span class="badge {b.class}">{b.label}</span>
+              {#if scan.state === 'failed' && scan.errorMessage}
+                <div class="fail-why">{scan.errorMessage}</div>
+              {/if}
+            </td>
             <td>
               {#if scan.progressTotal > 0}
                 {scan.progressDone} / {scan.progressTotal}
@@ -208,6 +218,8 @@
   .page { color: var(--text-primary); }
   /* .lede and .lede-aside ship from app.css */
   .muted { color: var(--text-secondary); }
+  /* Why a scan failed, under its badge (e.g. a restart stopped it). */
+  .fail-why { margin-top: 0.25rem; font-size: 0.85em; color: var(--text-secondary); max-width: 22rem; }
   .error {
     background: var(--bg-tertiary);
     border: 1px solid var(--color-error, #b00);

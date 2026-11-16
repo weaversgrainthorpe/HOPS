@@ -248,7 +248,14 @@ func (r *Router) handleListScans(w http.ResponseWriter, _ *http.Request) {
 			}
 		}
 	}
-	writeJSON(w, map[string]interface{}{"scans": scans, "changes": changes, "changesErrors": changesErrors})
+	out := map[string]interface{}{"scans": scans, "changes": changes, "changesErrors": changesErrors}
+	// Start couldn't mark the scans a restart interrupted: say so above the list.
+	if r.discoveryOrch != nil {
+		if p := r.discoveryOrch.StartProblem(); p != "" {
+			out["startProblem"] = p
+		}
+	}
+	writeJSON(w, out)
 }
 
 // handleScanDiff: GET /api/discovery/scans/{id}/diff — what is new, changed

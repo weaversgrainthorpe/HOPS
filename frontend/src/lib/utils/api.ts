@@ -1718,6 +1718,8 @@ export async function listScans(): Promise<{
   scans: DiscoveryScan[];
   changes?: Record<string, DiscoveryScanChanges>;
   changesErrors?: Record<string, string>;
+  /** HOPS couldn't mark the scans a restart interrupted (so one may look running when it isn't). */
+  startProblem?: string;
 }> {
   return fetchAPI('/discovery/scans');
 }
