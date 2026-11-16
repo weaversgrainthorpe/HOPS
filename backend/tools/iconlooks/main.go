@@ -59,7 +59,6 @@ func main() {
 
 func run() error {
 	bits := flag.Int("bits", 8, "bits per colour channel in the table: 8, or 4")
-	merge := flag.Float64("merge", 0, "variants (-light/-dark/-white) of one icon within this score of each other share one fingerprint; 0 keeps each")
 	flag.Parse()
 	// go generate runs in the package directory (internal/discovery/iconlooks).
 	iconDir := filepath.Join("..", "..", "assets", "dashboard-icons")
@@ -130,7 +129,10 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	table := mergeVariants(keptNames, keptFeats, *merge)
+	table := make([]iconlooks.Entry, len(keptNames))
+	for i := range keptNames {
+		table[i] = iconlooks.Entry{Name: keptNames[i], F: keptFeats[i]}
+	}
 	var bin bytes.Buffer
 	if err := iconlooks.EncodeTable(&bin, table, *bits); err != nil {
 		return err
@@ -150,12 +152,8 @@ import _ "embed" // the fingerprints
 //go:embed icon_looks.bin.gz
 var iconLooksData []byte
 
-// generatedCount is how many fingerprints the table holds (generatedIcons
-// icons: near-identical variants share one).
-const (
-	generatedCount = %d
-	generatedIcons = %d
-)
+// generatedCount is how many fingerprints the table holds, one per icon.
+const generatedCount = %d
 
 // notFingerprinted is each shipped icon that couldn't be fingerprinted, and why.
 var notFingerprinted = map[string]string{
@@ -165,8 +163,8 @@ var notFingerprinted = map[string]string{
 // fails when the icons change and the fingerprints were not made again.
 const generatedDigest = %q
 
-// generatedWith: %s, at %s px; %d bits per channel; variants merged within %g.
-`, len(table), len(keptNames), skippedSrc(skipped), digest, strings.TrimSpace(string(ver)), renderSide, *bits, *merge)
+// generatedWith: %s, at %s px; %d bits per channel.
+`, len(table), skippedSrc(skipped), digest, strings.TrimSpace(string(ver)), renderSide, *bits)
 	formatted, err := format.Source([]byte(src))
 	if err != nil {
 		return err
@@ -174,89 +172,8 @@ const generatedDigest = %q
 	if err := os.WriteFile("icon_looks_gen.go", formatted, 0o644); err != nil { // #nosec G306 -- a checked-in source file
 		return err
 	}
-	fmt.Printf("iconlooks: %d icons fingerprinted as %d fingerprints (%d bits, merge %g), %d not (%v), %d bytes, digest %s\n", len(keptNames), len(table), *bits, *merge, len(skipped), skipped, bin.Len(), digest[:12])
+	fmt.Printf("iconlooks: %d icons fingerprinted (%d bits), %d not (%v), %d bytes, digest %s\n", len(table), *bits, len(skipped), skipped, bin.Len(), digest[:12])
 	return nil
-}
-
-// variantSuffix is a shipped icon's colour variant.
-var variantSuffix = regexp.MustCompile(`-(light|dark|white)$`)
-
-// mergeVariants makes the table's entries. With merge > 0, the variants of
-// one icon (pi-hole, pi-hole-dark, pi-hole-light …) are grouped when every
-// pair in the group is within merge of each other (measured with the score
-// matching uses), and each group is one entry: its medoid (the member whose
-// largest distance to the others is smallest; the plain name on a tie) is
-// the fingerprint and the suggested icon, the others its aliases. Variants
-// that look different (a white logo and a coloured one) stay separate.
-func mergeVariants(names []string, feats []iconlooks.Features, merge float64) []iconlooks.Entry {
-	if merge <= 0 {
-		out := make([]iconlooks.Entry, len(names))
-		for i := range names {
-			out[i] = iconlooks.Entry{Name: names[i], F: feats[i]}
-		}
-		return out
-	}
-	groups := map[string][]int{}
-	var order []string
-	for i, n := range names {
-		b := variantSuffix.ReplaceAllString(n, "")
-		if _, ok := groups[b]; !ok {
-			order = append(order, b)
-		}
-		groups[b] = append(groups[b], i)
-	}
-	var out []iconlooks.Entry
-	for _, b := range order {
-		members := groups[b]
-		// The plain icon first, then its variants by name.
-		sort.SliceStable(members, func(x, y int) bool {
-			if (names[members[x]] == b) != (names[members[y]] == b) {
-				return names[members[x]] == b
-			}
-			return names[members[x]] < names[members[y]]
-		})
-		var clusters [][]int
-		for _, m := range members {
-			placed := false
-			for c := range clusters {
-				ok := true
-				for _, o := range clusters[c] {
-					if iconlooks.Distance(feats[m], feats[o]) > merge {
-						ok = false
-						break
-					}
-				}
-				if ok {
-					clusters[c] = append(clusters[c], m)
-					placed = true
-					break
-				}
-			}
-			if !placed {
-				clusters = append(clusters, []int{m})
-			}
-		}
-		for _, c := range clusters {
-			rep, repWorst := c[0], 2.0
-			for _, m := range c {
-				worst := 0.0
-				for _, o := range c {
-					worst = max(worst, iconlooks.Distance(feats[m], feats[o]))
-				}
-				if worst < repWorst {
-					rep, repWorst = m, worst
-				}
-			}
-			e := iconlooks.Entry{Name: names[rep], F: feats[rep]}
-			for _, m := range c {
-				if m != rep {
-					e.Aliases = append(e.Aliases, names[m])
-				}
-			}
-			out = append(out, e)
-		}
-	}
-	return out
 }
 
 // illustratorNS is an Adobe Illustrator namespace written as a relative
