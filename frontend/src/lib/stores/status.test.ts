@@ -144,6 +144,16 @@ describe('Task 34 fix round 1: one read for many tiles; a tile shown twice keeps
     expect(r2.get('x1')?.status).toBe('up');
     expect(r2.get('x2')?.fetchError).toMatch(/no answer/);
   });
+  it('a refused batch (too many checks) shows the server\'s words on each dot, marked as old data', async () => {
+    const api = await import('$lib/utils/api');
+    const { fetchStatuses } = await import('./status');
+    const words = "Too many status checks from here in the last minute, so the status dots aren't up to date. They update again within a minute.";
+    vi.mocked(api.getStatuses).mockRejectedValueOnce(new Error(words));
+    const r = await fetchStatuses(['y1']);
+    const info = r.get('y1')!;
+    expect(isStatusStale(info)).toBe(true);
+    expect(staleReason(info)).toContain(words);
+  });
   it('the same tile shown twice: one going away leaves it polled for the other', async () => {
     const { subscribeToStatus, statusSubscribersForTests } = await import('./status');
     const a = subscribeToStatus('dup');

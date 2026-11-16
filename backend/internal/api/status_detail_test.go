@@ -146,3 +146,34 @@ func TestGetStatusBatch_RefusesNoneTooManyAndWrites(t *testing.T) {
 		t.Fatalf("POST: %d", code)
 	}
 }
+
+// Final review M7: the public batch route is held to statusBatchesPerMinute per
+// client, refused in words the page shows on its status dots; another client
+// is not affected.
+func TestGetStatusBatch_RateLimitedPerClientInWords(t *testing.T) {
+	router, db := setupTestRouter(t)
+	seed(t, db)
+	get := func(ip string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest("GET", "/api/status?id=e1", nil)
+		req.RemoteAddr = ip + ":40000"
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, req)
+		return w
+	}
+	for i := 0; i < statusBatchesPerMinute; i++ {
+		if w := get("192.0.2.10"); w.Code != 200 {
+			t.Fatalf("read %d: %d %s", i, w.Code, w.Body)
+		}
+	}
+	w := get("192.0.2.10")
+	var body map[string]interface{}
+	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil || w.Code != http.StatusTooManyRequests {
+		t.Fatalf("over the limit: %d %s", w.Code, w.Body)
+	}
+	if body["error"] != statusBatchRefused || w.Header().Get("Retry-After") == "" {
+		t.Fatalf("refusal: %q, Retry-After %q", body["error"], w.Header().Get("Retry-After"))
+	}
+	if w := get("192.0.2.11"); w.Code != 200 {
+		t.Fatalf("another client: %d %s", w.Code, w.Body)
+	}
+}

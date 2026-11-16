@@ -565,6 +565,19 @@ func (r *Router) handleGetStatus(w http.ResponseWriter, req *http.Request) {
 // splits a longer list.
 const maxStatusBatch = 200
 
+// statusBatchesPerMinute: batch status reads one client may make per minute
+// (final review M7). The route is public and each read loads the whole
+// config, so an anonymous loop is held back. A dashboard page polls every
+// 30 s, one request per ~80 tiles, plus one read when a tab's tiles are shown:
+// a few a minute. 300 leaves room for many open pages behind one address (a
+// proxy HOPS doesn't trust, a household behind one router) and fast tab
+// switching.
+const statusBatchesPerMinute = 300
+
+// statusBatchRefused is what a client over statusBatchesPerMinute is told; the
+// page shows it on each status dot it couldn't update.
+const statusBatchRefused = "Too many status checks from here in the last minute, so the status dots aren't up to date. They update again within a minute."
+
 // handleGetStatusBatch returns many tiles' status in one request
 // (GET /api/status?id=a&id=b): the config is read ONCE for all of them (Pi
 // Zero: the page's poll was one whole-config read per tile). Each id's answer
@@ -576,6 +589,11 @@ func (r *Router) handleGetStatusBatch(w http.ResponseWriter, req *http.Request) 
 		return
 	}
 	sessionDependent(w)
+	if !r.statusLimiter.Allow(r.clientIP(req)) {
+		w.Header().Set("Retry-After", "60")
+		writeJSONError(w, statusBatchRefused, http.StatusTooManyRequests)
+		return
+	}
 	var ids []string
 	seen := map[string]bool{}
 	for _, id := range req.URL.Query()["id"] {

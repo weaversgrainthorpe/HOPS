@@ -67,7 +67,7 @@ var routeClasses = map[string]routeRule{
 	"/api/config":                {class: classPublic, reason: "dashboards are public to view (SECURITY.md); serves dashboard content only, GET only"},
 	"/api/config/dashboard/":     {class: classPublic, reason: "one dashboard of the public config, same visibility as GET /api/config; GET only"},
 	"/api/status/":               {class: classPublic, reason: "tile status dots for viewers on public dashboards; keyed by random entry ids"},
-	"/api/status":                {class: classPublic, reason: "the same status dots, many tiles in one GET (the page's poll); keyed by random entry ids"},
+	"/api/status":                {class: classPublic, reason: "the same status dots, many tiles in one GET (the page's poll); keyed by random entry ids; statusBatchesPerMinute per client"},
 	"/api/auth/check":            {class: classPublic, reason: "tells the SPA whether the caller holds a session; reveals nothing else"},
 	"/api/icon-categories":       {class: classPublic, reason: "icon picker data for public rendering; POST (create) goes through protected via publicRead", protectedMethods: []string{"POST"}},
 	"/api/icons":                 {class: classPublic, reason: "icon list needed to render tiles; POST goes through protected via publicRead", protectedMethods: []string{"POST"}},

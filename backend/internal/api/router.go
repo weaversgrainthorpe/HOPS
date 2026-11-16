@@ -92,6 +92,7 @@ type Router struct {
 	helperKey        []byte               // the HMAC key signing update keys, loaded once (helper_install.go)
 	runLimiter       *RateLimiter         // new script runs per client (script_runs.go)
 	tileCheckLimiter *RateLimiter         // GET /api/runs/tile per client (script_runs.go)
+	statusLimiter    *RateLimiter         // GET /api/status?id=… per client (handlers.go)
 	pairLimiter      *RateLimiter         // helper pairing attempts per client (helpers_link.go)
 	reportLimiter    *RateLimiter         // helper reports per helper id (helpers_link.go)
 	reportRefusals   *reportRefusals      // logs the reports reportLimiter refused
@@ -151,6 +152,9 @@ func (r *Router) Stop() {
 	}
 	if r.tileCheckLimiter != nil {
 		r.tileCheckLimiter.Stop()
+	}
+	if r.statusLimiter != nil {
+		r.statusLimiter.Stop()
 	}
 	if r.downloadLimiter != nil {
 		r.downloadLimiter.Stop()
@@ -346,6 +350,7 @@ func NewRouter(db *sql.DB, authService *auth.Service, cfg *config.Config, settin
 		trustedProxies:   parseTrustedProxyCIDRs(settingsSvc.GetStringList(settings.KeyProxyTrustedCIDRs)),
 		runLimiter:       NewRateLimiter(runsPerMinute, time.Minute),
 		tileCheckLimiter: NewRateLimiter(tileChecksPerMinute, time.Minute),
+		statusLimiter:    NewRateLimiter(statusBatchesPerMinute, time.Minute),
 		pairLimiter:      NewRateLimiter(pairPerMinute, time.Minute),
 		reportLimiter:    NewRateLimiter(helperReportsPerMinute, time.Minute),
 		reportRefusals:   newReportRefusals(),
