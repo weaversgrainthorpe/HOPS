@@ -92,20 +92,10 @@ function createBackendStatusStore() {
 export const backendStatus = createBackendStatusStore();
 
 // Derived stores for convenience
-export const isBackendOnline = derived(
-  backendStatus,
-  $status => $status.status === 'online'
-);
-
 // Unusable for actions that need the backend: unreachable (offline) or answering with errors
 // (degraded). Both were "offline" before the two were told apart; the guards keep that behaviour.
 // Not answering in time ('slow') is shown, but it does not grey the settings out as if the server were down.
 export const isBackendOffline = derived(
   backendStatus,
   $status => $status.status === 'offline' || $status.status === 'error'
-);
-
-export const isBackendChecking = derived(
-  backendStatus,
-  $status => $status.status === 'checking'
 );

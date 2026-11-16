@@ -16,10 +16,8 @@ The backend for HOPS (Home Operations Portal System) — a single Go binary serv
 ```
 backend/
 ├── cmd/
-│   ├── hops/
-│   │   └── main.go              # Entry point: flag parsing, logger setup, DB init, HTTP server, graceful shutdown
-│   └── hashpw/
-│       └── main.go              # Standalone CLI to generate bcrypt password hashes
+│   └── hops/
+│       └── main.go              # Entry point: flag parsing, logger setup, DB init, HTTP server, graceful shutdown
 ├── internal/
 │   ├── api/
 │   │   ├── router.go            # Route registration, middleware (auth, CSRF, CORS, security headers, logging), rate limiter

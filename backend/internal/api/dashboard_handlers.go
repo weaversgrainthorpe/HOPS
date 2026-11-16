@@ -75,15 +75,6 @@ func layoutVersionError(v any) *apiError {
 	return e
 }
 
-// deletedElsewhereError is the 409 for a save that still holds a dashboard
-// another client deleted.
-func deletedElsewhereError(dashboardID string) *apiError {
-	e := conflictError(dashboardID, 0)
-	e.body["detail"] = "A dashboard in your save was deleted somewhere else since you loaded it. Reload to see the current dashboards, then re-apply your change."
-	e.body["deleted"] = true
-	return e
-}
-
 func writeAPIError(w http.ResponseWriter, err error) {
 	var ae *apiError
 	if !errors.As(err, &ae) {

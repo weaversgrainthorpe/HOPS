@@ -607,42 +607,6 @@ func (s *Store) DeleteDetector(id string) error {
 	return nil
 }
 
-// ToggleDetector flips the enabled flag. Shortcut for the list-page
-// toggle that doesn't need to round-trip the whole detector body.
-func (s *Store) ToggleDetector(id string, enabled bool) error {
-	now := time.Now().UTC().Format(time.RFC3339)
-	res, err := s.db.Exec(`
-		UPDATE user_detectors SET enabled = ?, updated_at = ? WHERE id = ?
-	`, boolToInt(enabled), now, id)
-	if err != nil {
-		return fmt.Errorf("toggle user_detector: %w", err)
-	}
-	n, _ := res.RowsAffected()
-	if n == 0 {
-		return sql.ErrNoRows
-	}
-	return nil
-}
-
-// ListOverrideIDs returns the set of bundled detector IDs that have
-// an override row in user_detectors (regardless of enabled state).
-// Used by the API list endpoint to flag bundled rows as "modified".
-func (s *Store) ListOverrideIDs() (map[string]bool, error) {
-	out := map[string]bool{}
-	rows, err := s.db.Query(`SELECT id FROM user_detectors WHERE id NOT LIKE 'user/%'`)
-	if err != nil {
-		return nil, fmt.Errorf("list override IDs: %w", err)
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err == nil {
-			out[id] = true
-		}
-	}
-	return out, rows.Err()
-}
-
 // ResetAllOverrides deletes every override row (i.e. every row whose
 // ID doesn't start with `user/`). Returns the number of rows removed.
 // User-defined detectors are left untouched.

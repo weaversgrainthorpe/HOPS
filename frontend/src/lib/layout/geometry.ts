@@ -496,8 +496,6 @@ export const NESTED_CHROME_CELLS = 1;
  * Twin of configdoc.innerBarMinCells (a unit test pins it to innerBarMinPx).
  */
 export const NESTED_BAR_MIN_CELLS = 11;
-/** Of the cell down, the share its bar takes (Folder.svelte .inplace-header). */
-export const NESTED_BAR_FRAC = 0.75;
 /**
  * A folder open in place on a PHONE (a full-width row, not cells): a 1px border, a compact 28px head bar
  * and 8px body padding. `tabPx` is kept for the record only and is never drawn.

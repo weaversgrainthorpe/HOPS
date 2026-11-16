@@ -77,79 +77,7 @@ export const STATUS_COLORS = {
   pending: COLORS.neutral.gray[400], // #9ca3af
 } as const;
 
-// Toast notification colors
-export const TOAST_COLORS = {
-  success: COLORS.success.DEFAULT,
-  error: COLORS.error.DEFAULT,
-  warning: COLORS.warning.DEFAULT,
-  info: COLORS.primary.DEFAULT,
-} as const;
-
-// Button variant colors
-export const BUTTON_COLORS = {
-  danger: {
-    background: COLORS.error.DEFAULT,
-    hover: COLORS.error.dark,
-  },
-  warning: {
-    background: COLORS.warning.DEFAULT,
-    hover: COLORS.warning.dark,
-  },
-  success: {
-    background: COLORS.success.alt,
-    hover: COLORS.success.dark,
-  },
-  primary: {
-    background: COLORS.primary.DEFAULT,
-    hover: COLORS.primary.dark,
-  },
-} as const;
-
-// Modal type colors (for confirm modal, etc.)
-export const MODAL_TYPE_COLORS = {
-  danger: COLORS.error.DEFAULT,
-  warning: COLORS.warning.DEFAULT,
-  info: COLORS.primary.DEFAULT,
-  success: COLORS.success.DEFAULT,
-} as const;
-
-// Gradient definitions for themes
-export const GRADIENTS = {
-  ocean: `linear-gradient(135deg, ${COLORS.accent.cyan} 0%, ${COLORS.primary.DEFAULT} 50%, ${COLORS.accent.violet} 100%)`,
-  forest: `linear-gradient(135deg, ${COLORS.accent.teal} 0%, ${COLORS.success.DEFAULT} 50%, ${COLORS.accent.lime} 100%)`,
-  sunset: `linear-gradient(135deg, #f97316 0%, #ef4444 50%, #ec4899 100%)`,
-  purple: `linear-gradient(135deg, ${COLORS.accent.violet} 0%, ${COLORS.accent.indigo} 100%)`,
-} as const;
-
 // Helper function to get status color
 export function getStatusColor(status: keyof typeof STATUS_COLORS): string {
   return STATUS_COLORS[status] || STATUS_COLORS.unknown;
 }
-
-// Helper function to get modal type color
-export function getModalTypeColor(type: keyof typeof MODAL_TYPE_COLORS): string {
-  return MODAL_TYPE_COLORS[type] || MODAL_TYPE_COLORS.info;
-}
-
-// Helper function to get toast color
-export function getToastColor(type: keyof typeof TOAST_COLORS): string {
-  return TOAST_COLORS[type] || TOAST_COLORS.info;
-}
-
-// Export color values as CSS custom properties format
-export const CSS_VARIABLES = {
-  '--color-error': COLORS.error.DEFAULT,
-  '--color-error-dark': COLORS.error.dark,
-  '--color-warning': COLORS.warning.DEFAULT,
-  '--color-warning-dark': COLORS.warning.dark,
-  '--color-success': COLORS.success.DEFAULT,
-  '--color-success-dark': COLORS.success.dark,
-  '--color-success-alt': COLORS.success.alt,
-  '--color-primary': COLORS.primary.DEFAULT,
-  '--color-primary-dark': COLORS.primary.dark,
-  '--color-accent-indigo': COLORS.accent.indigo,
-  '--color-accent-violet': COLORS.accent.violet,
-  '--color-accent-cyan': COLORS.accent.cyan,
-  '--color-accent-teal': COLORS.accent.teal,
-  '--color-accent-lime': COLORS.accent.lime,
-} as const;

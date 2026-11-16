@@ -266,8 +266,6 @@ func groupWidth(g Obj) int {
 	return 12
 }
 
-func ceilDiv(a, b int) int { return (a + b - 1) / b }
-
 func placement(x, y, w, h int) Obj {
 	return Obj{"x": x, "y": y, "w": w, "h": h}
 }

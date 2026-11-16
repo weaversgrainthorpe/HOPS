@@ -2,7 +2,6 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { assetName, HELPER_TARGETS } from './download';
 
 // The seven HOPS helper downloads are built into every HOPS binary people get:
 // helper/scripts/build-release.sh <version> builds hops-helper-<version>-<suffix>, and
@@ -14,6 +13,19 @@ const read = (p: string) => readFileSync(resolve(repo, p), 'utf8');
 const buildScript = read('helper/scripts/build-release.sh');
 const bundleScript = read('scripts/build-helper-bundle.sh');
 const releaseYml = read('.github/workflows/release.yml');
+
+// The seven helper downloads (os, arch) every HOPS build embeds, and their file names.
+const HELPER_TARGETS = [
+	['windows', 'amd64'],
+	['windows', 'arm64'],
+	['linux', 'amd64'],
+	['linux', 'arm64'],
+	['linux', 'armv7'],
+	['darwin', 'amd64'],
+	['darwin', 'arm64']
+].map(([os, arch]) => ({ os, arch }));
+const assetName = (version: string, t: { os: string; arch: string }) =>
+	`hops-helper-${version}-${t.os}-${t.arch}${t.os === 'windows' ? '.exe' : ''}`;
 
 describe('helper downloads match the bundle every HOPS build embeds', () => {
 	it('build-release.sh builds exactly the seven downloads the pages offer', () => {
@@ -59,5 +71,7 @@ describe('helper downloads match the bundle every HOPS build embeds', () => {
 		// Only hops-* artifacts become release assets; the bundle is named otherwise.
 		expect(releaseYml).toContain('pattern: hops-*');
 		expect(releaseYml).not.toContain('helper/dist/hops-helper-*');
+		// The completeness check counts all seven (it once said 5, which would fail every release).
+		expect(releaseYml).toContain(`test "$(ls backend/internal/helperbundle/bundle/*.gz | wc -l)" -eq ${HELPER_TARGETS.length}`);
 	});
 });

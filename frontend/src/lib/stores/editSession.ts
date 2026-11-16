@@ -311,7 +311,6 @@ export function endSessionForLease(dashboardId: string, message: string): void {
  */
 const parkedState = writable<EditSession | null>(null);
 export const parkedDraft: Readable<EditSession | null> = { subscribe: parkedState.subscribe };
-export const hasParkedDraft: Readable<boolean> = derived(parkedState, (p) => p !== null);
 
 /**
  * The dashboard's "animated folder backgrounds", as its folders should show it now: while it is

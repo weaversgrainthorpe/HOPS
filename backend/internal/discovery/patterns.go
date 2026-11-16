@@ -47,11 +47,6 @@ type headerPattern struct {
 	re  *regexp.Regexp
 }
 
-func (c compiledPatterns) empty() bool {
-	return len(c.body) == 0 && len(c.title) == 0 && len(c.header) == 0 &&
-		len(c.certNames) == 0 && len(c.certPatterns) == 0
-}
-
 // compilePatterns compiles every list case-insensitively (a (?i) prefix).
 // header entries are "key: regexp"; a bare key is refused (headerKeys
 // handles presence). Certificate-name text is lowercased for substring

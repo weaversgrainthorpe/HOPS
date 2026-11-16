@@ -1400,16 +1400,6 @@ func bestMatch(candidates []iconRecord) (IconMatch, bool) {
 	return IconMatch{}, false
 }
 
-// matchIconForName searches pre-loaded icons for a matching icon based on the service name.
-// Falls back to database query if icons is nil (backward compatibility).
-func (r *Router) matchIconForName(name string) (IconMatch, bool) {
-	icons, err := r.loadAllIcons()
-	if err != nil {
-		return IconMatch{}, false
-	}
-	return matchIconInMemory(name, icons)
-}
-
 // matchIconInMemory performs icon matching against a pre-loaded icon slice.
 // This avoids N+1 database queries when called in a loop.
 func matchIconInMemory(name string, icons []iconRecord) (IconMatch, bool) {

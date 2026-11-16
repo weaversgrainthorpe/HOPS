@@ -240,14 +240,14 @@ func OverrideStale(bundled Detector, ov *UserDetector) bool {
 	return cur == "" || ov.BaseHash != cur
 }
 
-//go:embed testdata/bundled_defs_v3.1.0.json
+//go:embed data/bundled_defs_v3.1.0.json
 var bundledDefsV310 []byte
 
 // Hashes310 returns the BundledHash of every bundled detector as shipped
 // in 3.1.0, the release before overrides recorded a base. An override
 // row with no recorded base was necessarily made against that
 // definition, so it is stamped with these. The definitions in
-// testdata/bundled_defs_v3.1.0.json were dumped from a worktree of tag
+// data/bundled_defs_v3.1.0.json were dumped from a worktree of tag
 // v3.1.0 (DetectorWireView of each bundled detector) and are hashed
 // here with the current hash function; they never change.
 func Hashes310() (map[string]string, error) {

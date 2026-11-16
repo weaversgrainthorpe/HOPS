@@ -1279,30 +1279,10 @@ export async function deleteBackground(id: string): Promise<void> {
   });
 }
 
-export async function updateBackground(id: string, updates: { name?: string; category?: string }): Promise<void> {
-  await fetchAPI(`/backgrounds/${id}`, {
-    method: 'PUT',
-    body: JSON.stringify(updates),
-  });
-}
-
 export async function createBackgroundCategory(category: BackgroundCategory): Promise<void> {
   await fetchAPI('/backgrounds/categories', {
     method: 'POST',
     body: JSON.stringify(category),
-  });
-}
-
-export async function updateBackgroundCategory(id: string, updates: { name?: string; icon?: string }): Promise<void> {
-  await fetchAPI(`/backgrounds/categories/${id}`, {
-    method: 'PUT',
-    body: JSON.stringify(updates),
-  });
-}
-
-export async function deleteBackgroundCategory(id: string): Promise<void> {
-  await fetchAPI(`/backgrounds/categories/${id}`, {
-    method: 'DELETE',
   });
 }
 
@@ -1961,10 +1941,6 @@ export interface DetectorProblem {
 
 export async function listDetectors(): Promise<{ detectors: DiscoveryDetector[]; problems?: DetectorProblem[] }> {
   return fetchAPI('/discovery/detectors');
-}
-
-export async function getDetector(id: string): Promise<DiscoveryDetector> {
-  return fetchAPI(`/discovery/detectors/${encodeURIComponent(id)}`);
 }
 
 export async function createDetector(input: DiscoveryDetectorInput): Promise<DiscoveryDetector> {
