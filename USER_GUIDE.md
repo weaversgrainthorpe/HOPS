@@ -2732,6 +2732,9 @@ on Linux).
 
 | Group | Setting | Default | Notes |
 |-------|---------|---------|-------|
+| **Server** | **Port HOPS answers on** | 8080 | **Applies after restart.** See [Changing the port](#changing-the-port). |
+| | **Listen on** | Every network connection | Or **This computer only (a proxy on the same machine)**. **Applies after restart.** See [Listen on](#listen-on). |
+| | **How much HOPS writes to its log** | Info (normal) | Debug, Info, Warn, Error. |
 | **Sign-in & security** | **Stay signed in for** | 365 days | Hours or days. A change applies the next time you sign in. |
 | | **Sign out when unused for** | Off | A tick box; tick it, then set hours or days. Only things you do count, such as saving; viewing pages and status dots don't. |
 | | **Failed sign-ins allowed per minute** | 20 sign-ins | Wrong passwords only, per device. Behind a reverse proxy, add it under **Trusted proxy addresses**, or every device shares one allowance. |
@@ -2739,6 +2742,10 @@ on Linux).
 | **Look & motion** | **Animations** | On | Off, On, Always. See [Animations](#animations). |
 | | **Moving folder backgrounds** | On | **Default for dashboards.** See [Folder backgrounds](#folder-backgrounds). |
 | | **Show the edit and Settings buttons to visitors** | On | Off hides the pencil and the gear from people who aren't signed in. See [Hiding the buttons from visitors](#addresses-and-signing-in). |
+| **Uploads** | **Largest background picture** | 25 MB | Up to 100 MB. Pictures inside an import or a backup aren't limited by this. |
+| | **Largest icon picture** | 2 MB | Up to 10 MB. Icons inside an import or a backup aren't limited by this. |
+| | **Largest import file** | 50 MB | Up to 200 MB. |
+| | **Largest backup you can upload** | 500 MB | Up to 1024 MB. HOPS waits as long as a big file needs. |
 | **Editing** | **Leave edit mode after** | 15 minutes | **Default for dashboards.** A tick box; untick it to stay in edit mode until you leave it. |
 | **Status checks** | **Check whether tiles are up** | On | Off: nothing is checked, whatever the dashboards, tabs, folders and tiles say. |
 | | **Check every** | 5 minutes | **Default for dashboards.** A tile that keeps failing is checked less often, but never waits more than an hour between checks (or this long, if longer). |
@@ -2747,14 +2754,7 @@ on Linux).
 | **Discovery** | **Devices scanned at once** | 128 devices | 64–256 suits most home networks. |
 | | **Time per port** | 1 second | How long a scan waits for each service on each device. |
 | | **Longest scan** | 30 minutes | |
-| **Uploads** | **Largest background picture** | 25 MB | Up to 100 MB. Pictures inside an import or a backup aren't limited by this. |
-| | **Largest icon picture** | 2 MB | Up to 10 MB. Icons inside an import or a backup aren't limited by this. |
-| | **Largest import file** | 50 MB | Up to 200 MB. |
-| | **Largest backup you can upload** | 500 MB | Up to 1024 MB. HOPS waits as long as a big file needs. |
 | **Backups** | **Always keep the newest**, **Also keep every backup newer than**, **Never keep more than** | 10 backups, Off, 100 backups | See [Retention](#retention). |
-| **Server** | **Port HOPS answers on** | 8080 | **Applies after restart.** See [Changing the port](#changing-the-port). |
-| | **Listen on** | Every network connection | Or **This computer only (a proxy on the same machine)**. **Applies after restart.** See [Listen on](#listen-on). |
-| | **How much HOPS writes to its log** | Info (normal) | Debug, Info, Warn, Error. |
 | **Advanced** (collapsed: click **Show the 4 advanced settings**) | **Wait for a browser to start its request** | 10 seconds | **Applies after restart.** You shouldn't need to change these four. |
 | | **Longest time to receive a request** | 1 minute | **Applies after restart.** Uploads of backups, imports and pictures get the time their size needs instead. |
 | | **Longest time to send a reply** | 2 minutes | **Applies after restart.** Backup downloads and exports get the time their size needs instead. |

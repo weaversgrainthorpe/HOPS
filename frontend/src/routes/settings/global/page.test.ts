@@ -261,10 +261,10 @@ describe('/settings/global groups', () => {
 		render(Page);
 		await screen.findByRole('heading', { name: 'Other', level: 3 });
 		const headings = screen.getAllByRole('heading', { level: 3 });
-		expect(headings.map((h) => h.textContent?.trim())).toEqual(['Look & motion', 'Editing', 'Server', 'Other']);
-		expect(headings.map((h) => h.closest('section')?.id)).toEqual(['look-motion', 'editing', 'server', 'other']);
+		expect(headings.map((h) => h.textContent?.trim())).toEqual(['Server', 'Look & motion', 'Editing', 'Other']);
+		expect(headings.map((h) => h.closest('section')?.id)).toEqual(['server', 'look-motion', 'editing', 'other']);
 		// Within a group, the table's order: port before log level. No key chips (server.port) on the rows.
-		const server = headings[2].closest('section')!;
+		const server = headings[0].closest('section')!;
 		expect(Array.from(server.querySelectorAll('.row')).map((r) => r.getAttribute('data-setting'))).toEqual(['server.port', 'log.level']);
 		expect(document.querySelector('.meta-key')).toBeNull();
 		expect(server.textContent).not.toContain('server.port');
@@ -291,10 +291,10 @@ describe('/settings/global groups', () => {
 		const { unmount } = render(Page);
 		await screen.findByRole('heading', { name: 'Look & motion', level: 3 });
 		await waitFor(() => expect(get(globalNav).groups).toEqual([
-			{ id: 'look-motion', label: 'Look & motion' },
-			{ id: 'server', label: 'Server' }
+			{ id: 'server', label: 'Server' },
+			{ id: 'look-motion', label: 'Look & motion' }
 		]));
-		expect(get(globalNav).active).toBe('look-motion');
+		expect(get(globalNav).active).toBe('server');
 		expect(get(globalNav).animations).toBe('off');
 		unmount();
 		expect(get(globalNav).groups).toEqual([]);
@@ -306,15 +306,15 @@ describe('/settings/global groups', () => {
 		const chips = await screen.findByRole('navigation', { name: 'Setting groups' });
 		const links = Array.from(chips.querySelectorAll('a'));
 		expect(links.map((a) => [a.textContent?.trim(), a.getAttribute('href')])).toEqual([
-			['Look & motion', '/settings/global#look-motion'],
-			['Server', '/settings/global#server']
+			['Server', '/settings/global#server'],
+			['Look & motion', '/settings/global#look-motion']
 		]);
 		expect(links[0].getAttribute('aria-current')).toBe('location');
 		await fireEvent.click(links[1]);
-		expect(get(globalNav).active).toBe('server');
+		expect(get(globalNav).active).toBe('look-motion');
 		await waitFor(() => expect(links[1].getAttribute('aria-current')).toBe('location'));
-		expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Server', level: 3 }));
-		expect(replaceState).toHaveBeenCalledWith('#server', {});
+		expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Look & motion', level: 3 }));
+		expect(replaceState).toHaveBeenCalledWith('#look-motion', {});
 	});
 
 	it('a failed load lists no groups (never a sidebar of groups with nothing behind them)', async () => {

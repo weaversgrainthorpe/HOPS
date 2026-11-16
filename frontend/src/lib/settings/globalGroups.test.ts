@@ -8,14 +8,14 @@ import { GLOBAL_SETTING_GROUPS, OTHER_GROUP, SETTING_LABELS, DASHBOARD_DEFAULT_K
 describe('global settings grouping table', () => {
 	it('is the settings table, in order', () => {
 		expect(GLOBAL_SETTING_GROUPS.map((g) => [g.id, g.label])).toEqual([
+			['server', 'Server'],
 			['sign-in-security', 'Sign-in & security'],
 			['look-motion', 'Look & motion'],
+			['uploads', 'Uploads'],
 			['editing', 'Editing'],
 			['status-checks', 'Status checks'],
 			['discovery', 'Discovery'],
-			['uploads', 'Uploads'],
 			['backups', 'Backups'],
-			['server', 'Server'],
 			['advanced', 'Advanced']
 		]);
 		const keysOf = (id: string) => GLOBAL_SETTING_GROUPS.find((g) => g.id === id)!.keys;
@@ -81,8 +81,8 @@ describe('groupSettings', () => {
 	it('orders groups and their keys by the table, whatever order the server sends', () => {
 		const out = groupSettings([s('log.level'), s('display.animations'), s('server.port'), s('folders.animated_backgrounds')]);
 		expect(out.map((g) => [g.id, g.items.map((i) => i.key)])).toEqual([
-			['look-motion', ['display.animations', 'folders.animated_backgrounds']],
-			['server', ['server.port', 'log.level']]
+			['server', ['server.port', 'log.level']],
+			['look-motion', ['display.animations', 'folders.animated_backgrounds']]
 		]);
 	});
 

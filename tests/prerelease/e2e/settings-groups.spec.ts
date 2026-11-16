@@ -8,14 +8,14 @@ import { setSetting } from '../helpers';
 // In a REAL browser: scrolling, IntersectionObserver and layout need Chromium.
 
 const GROUPS = [
+  { id: 'server', label: 'Server' },
   { id: 'sign-in-security', label: 'Sign-in & security' },
   { id: 'look-motion', label: 'Look & motion' },
+  { id: 'uploads', label: 'Uploads' },
   { id: 'editing', label: 'Editing' },
   { id: 'status-checks', label: 'Status checks' },
   { id: 'discovery', label: 'Discovery' },
-  { id: 'uploads', label: 'Uploads' },
   { id: 'backups', label: 'Backups' },
-  { id: 'server', label: 'Server' },
   { id: 'advanced', label: 'Advanced' },
 ];
 
@@ -57,7 +57,7 @@ test.describe('global settings groups', () => {
     await expect(chips(page)).toBeHidden();
     // The headings on the page are in the same order (no "Other": every server key is placed).
     await expect(page.getByRole('heading', { level: 3 })).toHaveText(GROUPS.map((g) => g.label));
-    await expectCurrent(subList(page), 'Sign-in & security');
+    await expectCurrent(subList(page), GROUPS[0].label);
     // The Backups page (not the Backups group of Global settings, listed under it).
     await page.getByRole('navigation', { name: 'Settings sections' }).locator('a[href="/settings/backups"]').click();
     await expect(page.getByRole('heading', { name: 'Backups', level: 2 })).toBeVisible();
@@ -101,7 +101,7 @@ test.describe('global settings groups', () => {
   test('scrolling moves the highlight to the group in view', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await open(page);
-    await expectCurrent(subList(page), 'Sign-in & security');
+    await expectCurrent(subList(page), GROUPS[0].label);
     await page.mouse.move(800, 400);
     for (const g of [GROUPS[2], GROUPS[4]]) {
       // Wheel until the group's heading is near the top of the window.
@@ -112,7 +112,7 @@ test.describe('global settings groups', () => {
     }
     // And back up to the top.
     await page.mouse.wheel(0, -100_000);
-    await expectCurrent(subList(page), 'Sign-in & security');
+    await expectCurrent(subList(page), GROUPS[0].label);
   });
 
   test('scrolling by hand to the bottom highlights the last group, and back up moves it off', async ({ page }) => {

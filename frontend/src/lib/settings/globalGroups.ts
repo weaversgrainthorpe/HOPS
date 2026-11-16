@@ -18,12 +18,15 @@ export interface SettingGroupDef {
 }
 
 export const GLOBAL_SETTING_GROUPS: readonly SettingGroupDef[] = [
+	// Owner order (2026-11-16): the sidebar and the page sections follow this list.
+	{ id: 'server', label: 'Server', keys: ['server.port', 'server.listen', 'log.level'] },
 	{
 		id: 'sign-in-security',
 		label: 'Sign-in & security',
 		keys: ['auth.session_lifetime_hours', 'auth.session_idle_hours', 'auth.login_rate_limit_per_min', 'proxy.trusted_cidrs']
 	},
 	{ id: 'look-motion', label: 'Look & motion', keys: ['display.animations', 'folders.animated_backgrounds', 'display.signed_out_buttons'] },
+	{ id: 'uploads', label: 'Uploads', keys: ['upload.max_bytes_background', 'upload.max_bytes_icon', 'upload.max_bytes_import', 'upload.max_bytes_backup'] },
 	{ id: 'editing', label: 'Editing', keys: ['editmode.idle_timeout_minutes'] },
 	{
 		id: 'status-checks',
@@ -31,9 +34,7 @@ export const GLOBAL_SETTING_GROUPS: readonly SettingGroupDef[] = [
 		keys: ['status.checks_enabled', 'status.check_interval_minutes', 'status.check_timeout_seconds', 'status.dead_after_hours']
 	},
 	{ id: 'discovery', label: 'Discovery', keys: ['discovery.max_parallel_probes', 'discovery.per_host_timeout_seconds', 'discovery.max_scan_minutes'] },
-	{ id: 'uploads', label: 'Uploads', keys: ['upload.max_bytes_background', 'upload.max_bytes_icon', 'upload.max_bytes_import', 'upload.max_bytes_backup'] },
 	{ id: 'backups', label: 'Backups', keys: ['backup.keep_count', 'backup.keep_days', 'backup.max_count'] },
-	{ id: 'server', label: 'Server', keys: ['server.port', 'server.listen', 'log.level'] },
 	{
 		id: 'advanced',
 		label: 'Advanced',
