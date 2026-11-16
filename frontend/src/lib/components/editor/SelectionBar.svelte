@@ -335,7 +335,7 @@
         {#if cutMode}
         <span class="count cut-note" data-cut-note>{cutText}</span>
         <span class="spacer" aria-hidden="true"></span>
-        <button type="button" class="sb" aria-keyshortcuts="Escape" tabindex="-1" title="Cancel the cut: the items stay where they are (Esc)" onclick={() => cancelCut()}>
+        <button type="button" class="sb" aria-keyshortcuts="Escape" tabindex="-1" title="Cancel the cut: the tiles and folders stay where they are (Esc)" onclick={() => cancelCut()}>
           <Icon icon="mdi:close" width="14" /> Cancel (Esc)
         </button>
         {:else}

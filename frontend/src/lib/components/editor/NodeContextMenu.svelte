@@ -368,7 +368,7 @@
     {/each}
   {:else}
     {#if items.length === 0}
-      <p class="gone" role="none">This item no longer exists.</p>
+      <p class="gone" role="none">This tile or folder is no longer on this dashboard.</p>
     {/if}
     {#each items as it (it.label)}
       {#if it.separatorBefore}<div class="sep" role="separator"></div>{/if}

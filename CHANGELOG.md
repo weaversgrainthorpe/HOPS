@@ -32,7 +32,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   number of minutes or hours, and **Only people signed in to HOPS** (otherwise anyone
   who can see the tile can run it).
 - **The run window**: output line by line with a timer and **Stop**, error
-  lines marked, and a clear end: *Finished*, *Failed (exit N)*, *Stopped by
+  lines marked, and a clear end: *Finished*, *Failed: the script ended with error code N*, *Stopped by
   you*, *Stopped after its time limit*, or why the end wasn't seen. Stop and
   the time limit end the whole script, including programs it started. The
   window keeps the last 2,000 lines and says how much it trimmed; HOPS keeps
@@ -158,10 +158,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Smaller changes
 
+- **Plainer wording throughout**: buttons, labels, messages and errors say what
+  they do for you, where to look and what to do next, in HOPS's own words
+  (dashboards, tabs, folders and tiles); no raw error text or internal ids.
 - **The new HOPS icon**: the HOPS rabbit under three hop cones, on every
   icon, the browser tab and the logo. Reinstall HOPS on your phone to get
   it.
-- **Extract and delete** on a folder's right-click menu moves everything in
+- **Take everything out, then delete folder** on a folder's right-click menu moves everything in
   it out to where the folder sits, then deletes the folder, in one undo
   step.
 - **Five small animations**: switching tabs slides the new tab in; after

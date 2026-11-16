@@ -344,7 +344,7 @@ export function addNode(node: LayoutNode, to: ContainerRef, cell?: Cell): string
   try {
     id = freshId(node.kind);
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Could not add that item.');
+    toast.error(e instanceof Error ? e.message : "Couldn't add that tile or folder. Try again.");
     return null;
   }
   const placed = { ...plain(node), id } as LayoutNode;

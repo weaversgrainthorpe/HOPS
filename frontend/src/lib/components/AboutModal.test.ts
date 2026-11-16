@@ -18,7 +18,7 @@ import { getAbout, getBackendVersion, HttpStatusError } from '$lib/utils/api';
 
 const ABOUT_FEATURES = [
   'Multiple dashboards',
-  'Tabbed organization',
+  'Tabbed organisation',
   'Drag-and-drop editing',
   'Backgrounds & slideshows',
   '8 theme presets',

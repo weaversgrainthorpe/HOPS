@@ -4,7 +4,7 @@ import { test, expect } from './fixtures';
 // (no request to the Iconify API), and says nothing about folder shapes or the v2 upgrade.
 
 const FEATURES = [
-  'Multiple dashboards', 'Tabbed organization', 'Drag-and-drop editing', 'Backgrounds & slideshows',
+  'Multiple dashboards', 'Tabbed organisation', 'Drag-and-drop editing', 'Backgrounds & slideshows',
   '8 theme presets', 'Status checks, per tile, with on/off switches above', 'Custom icon uploads', 'Homer / Dashy / Heimdall import',
   'Dashboard QR codes', 'Automatic safety backups', 'Secure sign-in', 'Text size controls',
   'Folders (nested, paged)', 'Network discovery', 'Add to HOPS from any web page', 'Home & away addresses',

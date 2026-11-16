@@ -80,7 +80,7 @@
       <h2>Features</h2>
       <ul>
         <li><Icon icon="mdi:view-dashboard" width="18" /> Multiple dashboards</li>
-        <li><Icon icon="mdi:tab" width="18" /> Tabbed organization</li>
+        <li><Icon icon="mdi:tab" width="18" /> Tabbed organisation</li>
         <li><Icon icon="mdi:drag" width="18" /> Drag-and-drop editing</li>
         <li><Icon icon="mdi:image" width="18" /> Backgrounds & slideshows</li>
         <li><Icon icon="mdi:palette" width="18" /> 8 theme presets</li>

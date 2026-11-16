@@ -84,7 +84,7 @@
     try {
       await createDetector(input);
       bootstrapSeed = null;
-      toast.success(`Detector created — "${input.name}" will be recognized on the next scan`);
+      toast.success(`Detector created — "${input.name}" will be recognised on the next scan`);
       // Don't refresh the diagnostics list — the new detector won't
       // affect already-saved rows. Admin re-scans to see it in action.
     } catch (e) {

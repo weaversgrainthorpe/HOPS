@@ -143,8 +143,8 @@ describe('DashboardEditModal: one dialog, one Save, one Cancel', () => {
 		await screen.findByText('Check timeout');
 		await fireEvent.input(screen.getByLabelText(/Custom title/), { target: { value: 'Both' } });
 		await section('Settings');
-		await fireEvent.click(screen.getByLabelText('Different for this dashboard: Leave edit mode when idle'));
-		await fireEvent.input(screen.getByLabelText('Leave edit mode when idle'), { target: { value: '30' } });
+		await fireEvent.click(screen.getByLabelText('Different for this dashboard: Leave edit mode after'));
+		await fireEvent.input(screen.getByLabelText('Leave edit mode after'), { target: { value: '30' } });
 		await save();
 		await waitFor(() => expect(onClose).toHaveBeenCalled());
 		expect(api.saveDashboardSettings).not.toHaveBeenCalled();
@@ -183,7 +183,7 @@ describe('DashboardEditModal: one dialog, one Save, one Cancel', () => {
 		const before = draft();
 		await fireEvent.input(screen.getByLabelText(/Custom title/), { target: { value: 'Gone' } });
 		await section('Settings');
-		await fireEvent.click(screen.getByLabelText('Different for this dashboard: Leave edit mode when idle'));
+		await fireEvent.click(screen.getByLabelText('Different for this dashboard: Leave edit mode after'));
 		await fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
 		expect(onClose).toHaveBeenCalled();
 		expect(api.saveDashboardSettings).not.toHaveBeenCalled();
@@ -197,7 +197,7 @@ describe('DashboardEditModal: one dialog, one Save, one Cancel', () => {
 		open(onClose);
 		await screen.findByText('Check timeout');
 		await section('Settings');
-		await fireEvent.click(screen.getByLabelText('Different for this dashboard: Leave edit mode when idle'));
+		await fireEvent.click(screen.getByLabelText('Different for this dashboard: Leave edit mode after'));
 		await section('Background');
 		await fireEvent.click(screen.getByRole('button', { name: /^Image$/ }));
 		await section('Header');
@@ -221,7 +221,7 @@ describe('DashboardEditModal: one dialog, one Save, one Cancel', () => {
 			await section('Header');
 			await fireEvent.input(screen.getByLabelText(/Custom title/), { target: { value: 'During' } });
 			await section('Settings');
-			await fireEvent.click(screen.getByLabelText('Different for this dashboard: Leave edit mode when idle'));
+			await fireEvent.click(screen.getByLabelText('Different for this dashboard: Leave edit mode after'));
 			await save();
 			await waitFor(() => expect(api.saveDashboardV3).toHaveBeenCalled());
 			expect(screen.getByRole('button', { name: /Saving/ })).toBeDisabled();
@@ -376,7 +376,7 @@ describe('DashboardEditModal Settings section (from Settings › Dashboards)', (
 		await openSettings();
 		expect(await screen.findByText('Global setting: 15 minutes')).toBeInTheDocument();
 		expect(screen.getByText('Global setting: 5 minutes')).toBeInTheDocument();
-		expect(screen.getByText('Leave edit mode when idle')).toBeInTheDocument();
+		expect(screen.getByText('Leave edit mode after')).toBeInTheDocument();
 		// Free layout is gone, and with it the dashboard's default layout setting.
 		expect(screen.queryByText('Default layout for new tabs')).toBeNull();
 	});
@@ -389,8 +389,8 @@ describe('DashboardEditModal Settings section (from Settings › Dashboards)', (
 		const onClose = vi.fn();
 		await openSettings(onClose, { statusCheckTimeoutSeconds: 20 });
 		await screen.findByText('Check timeout');
-		await fireEvent.click(screen.getByLabelText('Different for this dashboard: Leave edit mode when idle'));
-		await fireEvent.input(screen.getByLabelText('Leave edit mode when idle'), { target: { value: '30' } });
+		await fireEvent.click(screen.getByLabelText('Different for this dashboard: Leave edit mode after'));
+		await fireEvent.input(screen.getByLabelText('Leave edit mode after'), { target: { value: '30' } });
 		await save();
 		await waitFor(() => expect(api.saveDashboardV3).toHaveBeenCalled());
 		expect(api.saveDashboardV3).toHaveBeenCalledWith('d1', expect.anything(), 4, { settings: { editIdleTimeoutMinutes: 30 } });
@@ -441,8 +441,8 @@ describe('DashboardEditModal Settings section (from Settings › Dashboards)', (
 		vi.mocked(api.saveDashboardV3).mockResolvedValue(saved(5, { editIdleTimeoutMinutes: 30 }));
 		await openSettings();
 		await screen.findByText('Check timeout');
-		await fireEvent.click(screen.getByLabelText('Different for this dashboard: Leave edit mode when idle'));
-		await fireEvent.input(screen.getByLabelText('Leave edit mode when idle'), { target: { value: '30' } });
+		await fireEvent.click(screen.getByLabelText('Different for this dashboard: Leave edit mode after'));
+		await fireEvent.input(screen.getByLabelText('Leave edit mode after'), { target: { value: '30' } });
 		await save();
 		await waitFor(() => expect(get(config)!.dashboards[0].revision).toBe(5));
 		expect((get(config)!.dashboards[0].settings as Record<string, unknown>).editIdleTimeoutMinutes).toBe(30);
@@ -455,7 +455,7 @@ describe('DashboardEditModal Settings section (from Settings › Dashboards)', (
 		const onClose = vi.fn();
 		await openSettings(onClose);
 		await screen.findByText('Check timeout');
-		await fireEvent.click(screen.getByLabelText('Different for this dashboard: Leave edit mode when idle'));
+		await fireEvent.click(screen.getByLabelText('Different for this dashboard: Leave edit mode after'));
 		await save();
 		expect(await screen.findByRole('alert')).toHaveTextContent(/changed somewhere else/i);
 		expect(onClose).not.toHaveBeenCalled();
@@ -468,7 +468,7 @@ describe('DashboardEditModal Settings section (from Settings › Dashboards)', (
 		const onClose = vi.fn();
 		await openSettings(onClose);
 		await screen.findByText('Check timeout');
-		await fireEvent.click(screen.getByLabelText('Different for this dashboard: Leave edit mode when idle'));
+		await fireEvent.click(screen.getByLabelText('Different for this dashboard: Leave edit mode after'));
 		await save();
 		expect(await screen.findByRole('alert')).toHaveTextContent(/changed somewhere else/i);
 		expect(vi.mocked(api.saveDashboardV3).mock.calls[0][2]).toBe(4);
@@ -513,8 +513,8 @@ describe('DashboardEditModal Settings section (from Settings › Dashboards)', (
 		vi.mocked(api.getDashboardSettings).mockResolvedValue(serverSettings());
 		await openSettings();
 		await screen.findByText('Check timeout');
-		await fireEvent.click(screen.getByLabelText('Different for this dashboard: Leave edit mode when idle'));
-		await fireEvent.input(screen.getByLabelText('Leave edit mode when idle'), { target: { value: '' } });
+		await fireEvent.click(screen.getByLabelText('Different for this dashboard: Leave edit mode after'));
+		await fireEvent.input(screen.getByLabelText('Leave edit mode after'), { target: { value: '' } });
 		expect(await screen.findByText(/whole number/i)).toBeInTheDocument();
 		expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
 		expect(api.saveDashboardV3).not.toHaveBeenCalled();
@@ -526,11 +526,11 @@ describe('DashboardEditModal Settings section (from Settings › Dashboards)', (
 		const onClose = vi.fn();
 		await openSettings(onClose);
 		await screen.findByText('Check timeout');
-		await fireEvent.click(screen.getByLabelText('Different for this dashboard: Leave edit mode when idle'));
+		await fireEvent.click(screen.getByLabelText('Different for this dashboard: Leave edit mode after'));
 		// Overridden: on (the global 15 minutes), the amount with its unit after it.
-		const tick = screen.getByLabelText('Leave edit mode when idle: On') as HTMLInputElement;
+		const tick = screen.getByLabelText('Leave edit mode after: On') as HTMLInputElement;
 		expect(tick.checked).toBe(true);
-		const amount = screen.getByLabelText('Leave edit mode when idle') as HTMLInputElement;
+		const amount = screen.getByLabelText('Leave edit mode after') as HTMLInputElement;
 		expect(amount.value).toBe('15');
 		expect(amount.nextElementSibling!.textContent).toBe('minutes');
 		expect(amount.getAttribute('aria-describedby')).toBe(amount.nextElementSibling!.id);
@@ -542,7 +542,7 @@ describe('DashboardEditModal Settings section (from Settings › Dashboards)', (
 		expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
 		// Unticked: off, no amount box, saved as 0.
 		await fireEvent.click(tick);
-		expect(screen.queryByLabelText('Leave edit mode when idle')).toBeNull();
+		expect(screen.queryByLabelText('Leave edit mode after')).toBeNull();
 		await save();
 		await waitFor(() => expect(api.saveDashboardV3).toHaveBeenCalledWith('d1', expect.anything(), 4, { settings: { editIdleTimeoutMinutes: 0 } }));
 		await waitFor(() => expect(onClose).toHaveBeenCalled());
@@ -552,25 +552,25 @@ describe('DashboardEditModal Settings section (from Settings › Dashboards)', (
 		vi.mocked(api.getDashboardSettings).mockResolvedValue(serverSettings());
 		await openSettings();
 		await screen.findByText('Check timeout');
-		await fireEvent.click(screen.getByLabelText('Different for this dashboard: Leave edit mode when idle'));
-		await fireEvent.input(screen.getByLabelText('Leave edit mode when idle'), { target: { value: '40' } });
-		await fireEvent.click(screen.getByLabelText('Leave edit mode when idle: On'));
-		await fireEvent.click(screen.getByLabelText('Leave edit mode when idle: Off'));
-		expect((screen.getByLabelText('Leave edit mode when idle') as HTMLInputElement).value).toBe('40');
+		await fireEvent.click(screen.getByLabelText('Different for this dashboard: Leave edit mode after'));
+		await fireEvent.input(screen.getByLabelText('Leave edit mode after'), { target: { value: '40' } });
+		await fireEvent.click(screen.getByLabelText('Leave edit mode after: On'));
+		await fireEvent.click(screen.getByLabelText('Leave edit mode after: Off'));
+		expect((screen.getByLabelText('Leave edit mode after') as HTMLInputElement).value).toBe('40');
 	});
 
 	it('a ticked amount above the global maximum is refused in the dialog, as the global page does; the tick box is named by its visible word (m-d, m-e)', async () => {
 		vi.mocked(api.getDashboardSettings).mockResolvedValue(serverSettings());
 		await openSettings();
 		await screen.findByText('Check timeout');
-		await fireEvent.click(screen.getByLabelText('Different for this dashboard: Leave edit mode when idle'));
-		const tick = screen.getByLabelText('Leave edit mode when idle: On') as HTMLInputElement;
+		await fireEvent.click(screen.getByLabelText('Different for this dashboard: Leave edit mode after'));
+		const tick = screen.getByLabelText('Leave edit mode after: On') as HTMLInputElement;
 		expect(tick.closest('label')!.textContent!.trim()).toBe('On'); // its name contains the visible word
-		await fireEvent.input(screen.getByLabelText('Leave edit mode when idle'), { target: { value: '99999' } });
+		await fireEvent.input(screen.getByLabelText('Leave edit mode after'), { target: { value: '99999' } });
 		expect(await screen.findByText(/at most 1440/i)).toBeInTheDocument();
 		expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
 		await fireEvent.click(tick);
-		expect(screen.getByLabelText('Leave edit mode when idle: Off')).toBeTruthy();
+		expect(screen.getByLabelText('Leave edit mode after: Off')).toBeTruthy();
 		expect(screen.getByRole('button', { name: 'Save' })).not.toBeDisabled();
 	});
 
@@ -582,11 +582,11 @@ describe('DashboardEditModal Settings section (from Settings › Dashboards)', (
 		await openSettings(onClose);
 		await screen.findByText('Check timeout');
 		// The edit-idle row: a visible reason, its override can't be switched, no amount box.
-		const idleRow = screen.getByText('Leave edit mode when idle').closest('.row') as HTMLElement;
+		const idleRow = screen.getByText('Leave edit mode after').closest('.row') as HTMLElement;
 		await waitFor(() => expect(idleRow.textContent).toMatch(/Couldn't load the global settings/));
 		expect(idleRow.textContent).toMatch(/Server error \(500\)/);
-		expect(screen.getByLabelText('Different for this dashboard: Leave edit mode when idle')).toBeDisabled();
-		expect(screen.queryByLabelText('Leave edit mode when idle')).toBeNull();
+		expect(screen.getByLabelText('Different for this dashboard: Leave edit mode after')).toBeDisabled();
+		expect(screen.queryByLabelText('Leave edit mode after')).toBeNull();
 		// The other rows work: override, edit and save one.
 		const interval = screen.getByLabelText('Different for this dashboard: Check interval');
 		expect(interval).not.toBeDisabled();
@@ -602,7 +602,7 @@ describe('DashboardEditModal Settings section (from Settings › Dashboards)', (
 		vi.mocked(api.getDashboardSettings).mockResolvedValue(serverSettings({}, { ...effective, editIdleTimeoutMinutes: 0 }));
 		await openSettings();
 		await screen.findByText('Check timeout');
-		expect(screen.getByText('Leave edit mode when idle').closest('.row')!.textContent).toContain('Global setting: Off');
+		expect(screen.getByText('Leave edit mode after').closest('.row')!.textContent).toContain('Global setting: Off');
 	});
 });
 
@@ -724,8 +724,8 @@ describe('DashboardEditModal from Settings › Dashboards (saves directly)', () 
 		await section('Header');
 		await fireEvent.input(screen.getByLabelText(/Custom title/), { target: { value: 'Direct' } });
 		await section('Settings');
-		await fireEvent.click(screen.getByLabelText('Different for this dashboard: Leave edit mode when idle'));
-		await fireEvent.input(screen.getByLabelText('Leave edit mode when idle'), { target: { value: '30' } });
+		await fireEvent.click(screen.getByLabelText('Different for this dashboard: Leave edit mode after'));
+		await fireEvent.input(screen.getByLabelText('Leave edit mode after'), { target: { value: '30' } });
 		await save();
 		await waitFor(() => expect(onClose).toHaveBeenCalled());
 		expect(api.saveDashboardSettings).not.toHaveBeenCalled();
@@ -771,7 +771,7 @@ describe('DashboardEditModal from Settings › Dashboards (saves directly)', () 
 		await screen.findByText('Check timeout');
 		await fireEvent.input(screen.getByLabelText('Dashboard name'), { target: { value: 'Den' } });
 		await section('Settings');
-		await fireEvent.click(screen.getByLabelText('Different for this dashboard: Leave edit mode when idle'));
+		await fireEvent.click(screen.getByLabelText('Different for this dashboard: Leave edit mode after'));
 		await save();
 		expect(await screen.findByRole('alert')).toHaveTextContent('Not saved: "D" has unsaved changes in this browser. Open it, click Save or Discard in the bottom toolbar, then save the dashboard.');
 		expect(api.saveDashboardSettings).not.toHaveBeenCalled();
@@ -800,7 +800,7 @@ describe('DashboardEditModal from Settings › Dashboards (saves directly)', () 
 		config.set({ schemaVersion: 3, layoutVersion: LAYOUT_VERSION, dashboards: [{ ...dash(7), header: { centerTitle: 'Theirs' } }] } as never);
 		await fireEvent.input(screen.getByLabelText('Dashboard name'), { target: { value: 'Only the name' } });
 		await section('Settings');
-		await fireEvent.click(screen.getByLabelText('Different for this dashboard: Leave edit mode when idle'));
+		await fireEvent.click(screen.getByLabelText('Different for this dashboard: Leave edit mode after'));
 		await save();
 		expect(await screen.findByRole('alert')).toHaveTextContent(
 			'Not saved: this dashboard was changed somewhere else. Close this dialog and open it again to see the latest version.'
@@ -818,8 +818,8 @@ describe('DashboardEditModal from Settings › Dashboards (saves directly)', () 
 		await screen.findByText('Check timeout');
 		await fireEvent.input(screen.getByLabelText('Dashboard name'), { target: { value: 'Den' } });
 		await section('Settings');
-		await fireEvent.click(screen.getByLabelText('Different for this dashboard: Leave edit mode when idle'));
-		await fireEvent.input(screen.getByLabelText('Leave edit mode when idle'), { target: { value: '30' } });
+		await fireEvent.click(screen.getByLabelText('Different for this dashboard: Leave edit mode after'));
+		await fireEvent.input(screen.getByLabelText('Leave edit mode after'), { target: { value: '30' } });
 		await save();
 		expect(await screen.findByRole('alert')).toHaveTextContent('Not saved: /den is already the address of "Den". Choose another.');
 		expect(screen.getByRole('alert').textContent).not.toMatch(/settings changes are saved/);

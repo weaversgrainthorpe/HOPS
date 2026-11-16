@@ -102,7 +102,7 @@ Dashboard        one page with its own path, e.g. /home
 
 Everything about the list of dashboards is on **Settings › Dashboards**:
 
-- **New dashboard**: type a **Name**; the **URL path** fills itself in from
+- **New dashboard**: type a **Name**; the **Address** fills itself in from
   the name (`Home` becomes `/home`) and you can change it. Click **Create**.
   A new dashboard starts with one empty tab called *Home*. With no
   dashboards at all, the page shows **Create your first dashboard**
@@ -127,7 +127,7 @@ Everything about the list of dashboards is on **Settings › Dashboards**:
   - **Duplicate**: makes a whole copy of the dashboard, with every tab,
     folder and tile, its header, background and its own settings. The copy
     is named "*name* (Copy)" (or "(Copy 2)" and so on: see [How copies are
-    named](#cut-copy-and-paste)), gets a URL path made from that name
+    named](#cut-copy-and-paste)), gets an address made from that name
     that no other dashboard uses (`/home-copy`, `/home-copy-2`…), and goes
     right after the original in the list. A message names the copy and its
     path, with **Open** to go to it, and the new row is outlined briefly
@@ -266,25 +266,25 @@ dialog. It has four parts:
   address is saved, the browser moves to the new address.
 - **Header**: see [Header](#header).
 - **Background**: see [Backgrounds](#backgrounds).
-- **Settings**: first **New item size**, the size of the tiles and folders
+- **Settings**: first **Size for new tiles and folders**, the size of the tiles and folders
   you add to this dashboard from now on (*Small* to *Large*; *Medium* by
-  default). Items you already have keep their size, and so do copies and
+  default). Tiles and folders you already have keep their size, and so do copies and
   pastes of them. Then per-dashboard versions of a few global settings. Each row
-  shows the global value (*Inherited: …*) until you tick **Override for
-  this dashboard**; **Reset to inherit** puts it back. (**Status checks for
-  tiles in this dashboard** is different: it is an **Enabled** / **Disabled**
+  shows the global value (*Global setting: …*) until you tick **Different
+  for this dashboard**; **Use the global setting** puts it back. (**Status checks for
+  tiles in this dashboard** is different: it is an **On** / **Off**
   gate, described under [Status checks](#status-checks).)
 
   | Row | Global setting it overrides |
   |-----|-----------------------------|
   | **Check interval** (minutes) | Settings › Global settings › Status checks › **Check every** |
   | **Check timeout** (seconds) | Settings › Global settings › Status checks › **Wait for an answer for** |
-  | **Edit mode idle timeout** (a tick box, then minutes) | Settings › Global settings › Editing › **Leave edit mode after** |
+  | **Leave edit mode after** (a tick box, then minutes) | Settings › Global settings › Editing › **Leave edit mode after** |
   | **Moving folder backgrounds** | Settings › Global settings › Look & motion › **Moving folder backgrounds** |
 
 Every row in **Settings** is this dashboard's own; none of them changes
 another dashboard. In edit mode, **Save** in the dialog puts everything in
-it (name, address, header, background, **New item size** and the
+it (name, address, header, background, **Size for new tiles and folders** and the
 **Settings** rows, **Status checks for tiles in this dashboard** included)
 into your edits as one step, so the toolbar's **Undo** and **Discard** take
 them back together and nothing is saved until the toolbar's **Save**, as
@@ -343,7 +343,7 @@ The tab dialog (**New tab** or **Edit tab**) has:
 | | **Text colour** | *Auto* (default), *Light*, *Dark*. See [Text colour](#text-colour). |
 | | **Text opacity** | Fades the tab's name. |
 | | **Icon opacity** | Fades the tab's icon (shown when it has one). |
-| | **Status checks for tiles in this tab** | **Enabled** or **Disabled**. Disabled stops every check on the tab. See [Status checks](#status-checks). |
+| | **Status checks for tiles in this tab** | **On** or **Off**. Off stops every check on the tab. See [Status checks](#status-checks). |
 | | **Background…** | **Same as the dashboard** or **Its own background**. See [Backgrounds](#backgrounds). |
 
 An existing tab's dialog also has **Move or copy to…**, which opens the
@@ -389,20 +389,20 @@ Step by step: [Make a folder](QUICKSTART.md#step-6-make-a-folder).
 | | **Name** | Required. |
 | | **Description** | Optional. Shown when you hover over the folder (see [The hover popup](#the-hover-popup)). Up to 2,000 characters. |
 | | **Icon** | **Edit icon**; see [Icons](#icons). **No icon** (when it has one) removes it. |
-| | **When closed, show** | *Its items' icons, 2 × 2* (default) or *3 × 3*: the folder tile previews what is inside, each item a small copy of how it looks in the open folder — a tile in its own colour with its status dot, a folder inside it in its colour and shape with its own first items (or its own icon). *A folder icon*: it shows the folder's own **Icon** instead; with no icon set, it shows a plain folder icon, and the dialog says so. |
-| **Look** | (the shape) | *Rounded box*, *Simple tab*, *Folder (flat)*, *Folder with paper*, *Folder (outlined)*, *Folder (cartoon)*, *Folder (open flap)*. Each has a live preview. A folder you make with **Add folder** starts as *Folder (flat)*. |
-| | **Tab position** | *Left*, *Centre*, *Right*. Every look except Rounded box has a tab. |
+| | **When minimised, show** | *Icons of what's inside, 2 × 2* (default) or *3 × 3*: the folder tile previews what is inside, each item a small copy of how it looks in the open folder — a tile in its own colour with its status dot, a folder inside it in its colour and shape with its own first items (or its own icon). *A folder icon*: it shows the folder's own **Icon** instead; with no icon set, it shows a plain folder icon, and the dialog says so. |
+| **Look** | (the shape) | *Rounded*, *Simple tab*, *Folder (flat)*, *Folder with paper*, *Folder (outlined)*, *Folder (cartoon)*, *Folder (open flap)*. Each has a live preview. A folder you make with **Add folder** starts as *Folder (flat)*. |
+| | **Tab position** | *Left*, *Centre*, *Right*. Every look except Rounded has a tab. |
 | **Colour** | **Colour** | A swatch, **Custom** (any colour), or *None* for the theme's colour. |
 | | **Background opacity** | How see-through the folder is. An outlined folder is see-through, so its colour draws only the outline: Background opacity is hidden for it, and the dialog says why. |
 | | **Text colour** | *Auto* (default), *Light*, *Dark*. See [Text colour](#text-colour). |
 | | **Text opacity** | Fades the folder's name. |
-| | **Icon opacity** | Fades the folder's own icon (shown when it has one, or shows *A folder icon* when closed). Its items' icons are never faded. |
-| **Display** | **Starts** | *Expanded* or *Collapsed*: how a folder on a tab looks to anyone who hasn't minimised or opened it themselves. |
-| | **Size when closed** | The five sizes, as for a tile: its folder tile's size on the tab, and inside a folder whose items are each at their own size. |
-| | **When open, its items are** | *Each at its own size*: every tile and folder inside keeps its own **Size**. *All the same size*: every item inside is shown at the **Contents size** below. A folder you make starts with each at its own size; a folder from 3.1 or earlier keeps all the same size, so it looks as it did. |
+| | **Icon opacity** | Fades the folder's own icon (shown when it has one, or shows *A folder icon* when closed). The icons of what's inside are never faded. |
+| **Display** | **Starts** | *Open* or *Minimised*: how a folder on a tab looks to anyone who hasn't minimised or opened it themselves. |
+| | **Size when minimised** | The five sizes, as for a tile: its folder tile's size on the tab, and inside a folder whose items are each at their own size. |
+| | **When open, its tiles are** | *Each at its own size*: every tile and folder inside keeps its own **Size**. *All the same size*: every tile inside is shown at the **Contents size** below. A folder you make starts with each at its own size; a folder from 3.1 or earlier keeps all the same size, so it looks as it did. |
 | | **Contents size** | The five sizes. Used when its items are all the same size. |
 | | **Show title bar** | Untick for a box without a name bar. |
-| | **Status checks for tiles in this folder** | **Enabled** or **Disabled**. Disabled stops every check inside. See [Status checks](#status-checks). |
+| | **Status checks for tiles in this folder** | **On** or **Off**. Off stops every check inside. See [Status checks](#status-checks). |
 | **Background** | **Background…** | A picture or slideshow inside the folder. See [Folder backgrounds](#folder-backgrounds). |
 | **Move or copy** | **Move or copy to…** | See [Move or copy to…](#move-or-copy-to). |
 
@@ -412,7 +412,7 @@ saved the dialog's changes (*Save your changes before duplicating.*), so
 the copy is never of a half-edited folder.
 
 A closed folder shows its name in its tab, as it does when open. A
-*Rounded box*, or a folder too small for a readable tab, shows its name at
+*Rounded*, or a folder too small for a readable tab, shows its name at
 the top, like a tile.
 
 ### Open and minimised
@@ -526,7 +526,7 @@ A tile is one item on a tab or in a folder.
 
 | Type | What a click does | Needs |
 |------|-------------------|-------|
-| **Link — opens a URL when clicked** | Opens the **Address** (see [Open modes](#open-modes)). | **Name**, **Address** |
+| **Link — opens a web address when clicked** | Opens the **Address** (see [When clicked, open](#open-modes)). | **Name**, **Address** |
 | **SSH — opens your computer's SSH app** | Opens an `ssh://` link, which your computer hands to its SSH app. | **Name**, **Host** |
 | **SSH script — runs a script on a computer with the HOPS helper** | Runs a script on another computer and shows what it prints. See [SSH script tiles](#ssh-script-tiles). | **Computer**, **Script**, **Name** |
 | **Note — text only, no link** | Nothing. A heading and some **Body text**. | **Name** |
@@ -551,7 +551,7 @@ Windows Terminal) before SSH tiles open anything.
 | **Colour** › **Text opacity** | all | Fades the text. |
 | **Colour** › **Icon opacity** | Link, SSH | Fades the icon. The status badge is never faded. |
 | **Display** › **Size** | all | A slider with five stops: *Small*, *Small+*, *Medium* (default), *Medium+*, *Large*. See [Sizes and the grid](#sizes-and-the-grid). |
-| **Display** › **Open mode** | Link | See [Open modes](#open-modes). SSH tiles always open in place. |
+| **Display** › **When clicked, open** | Link | See [When clicked, open](#open-modes). SSH tiles always open in your SSH app. |
 | **Status check** | Link, SSH | **On** or **Off** (Off by default). See [Status checks](#status-checks). |
 | **Move or copy** › **Move or copy to…** | all | See [Move or copy to…](#move-or-copy-to). |
 
@@ -640,16 +640,18 @@ each one it covers moves down to sit directly below it, and anything
 underneath moves down to make room, so everything keeps its order and
 nothing jumps to the bottom of the tab. One Undo puts it all back.
 
-### Open modes
+<a id="open-modes"></a>
+### When clicked, open
 
-**Open mode** decides what clicking a Link tile does:
+**When clicked, open** decides what clicking a Link tile does:
 
-- **New tab** (default): opens the address in a new browser tab.
-- **Same tab**: replaces HOPS with the service.
-- **iFrame modal**: shows the service in a window on top of HOPS. Some
-  sites refuse to be shown inside another page; use New tab for those.
-- **Popup modal**: asks first, with **Open in new tab** and **Open in same
-  tab**.
+- **In a new tab** (default): opens the address in a new browser tab.
+- **In this tab**: replaces HOPS with the service.
+- **Inside HOPS (in a window over the dashboard)**: shows the service in a
+  window on top of HOPS. Some sites refuse to be shown inside another page;
+  use In a new tab for those.
+- **Ask each time (new tab or this tab)**: asks first, with **Open in new
+  tab** and **Open in this tab**.
 
 ### Icons
 
@@ -1196,7 +1198,7 @@ Pinned to the bottom of the screen while you edit, from left to right:
 
 | Button | What it does |
 |--------|--------------|
-| **Add tile**, **Add folder**, **Add tab** | Adds to the tab (or the open folder) you're looking at, at the dashboard's **New item size** (see [A dashboard's own settings](#a-dashboards-own-settings)). If it doesn't fit on a folder's page, it goes on the next page, and that page is shown. |
+| **Add tile**, **Add folder**, **Add tab** | Adds to the tab (or the open folder) you're looking at, at the dashboard's **Size for new tiles and folders** (see [A dashboard's own settings](#a-dashboards-own-settings)). If it doesn't fit on a folder's page, it goes on the next page, and that page is shown. |
 | **Dashboard** | **Edit dashboard**: the dashboard's **Name** (and address), **Header**, **Background** and **Settings**. |
 | *Unsaved changes* | Shows while your draft differs from what is saved. |
 | **Undo** (Ctrl+Z) / **Redo** (Ctrl+Shift+Z or Ctrl+Y) | One step at a time: a drag, a resize, a delete, or everything changed in one dialog. |
@@ -1264,7 +1266,7 @@ you can do to a selection never depends on where you ask.
 | **Copy** | Copies the ticked items to the HOPS clipboard. **Paste** puts them all where you paste, in the same order, and selects them. **Ctrl+C** does the same. |
 | **Paste** | Pastes beside the first ticked item, or into it when it is a folder (in the menu: beside the item you right-clicked, or into it). On a tab, "beside" means the nearest free space to that item; in a folder, right after it. Items copied on another dashboard go to the end of the tab or folder instead. Hover over it to see where. Greyed out, saying why, while there is nothing to paste, and on the very items you just cut (right-click where they should go instead, or press **Ctrl+V**). |
 | **Move or copy to…** | Opens the **Move or copy** dialog: any tab or folder, on this dashboard or another. See [Move or copy to…](#move-or-copy-to). |
-| **Make a folder** | Puts the ticked items in a new folder, where the first of them was, in reading order. A message offers **Undo**. On a tab the folder has the dashboard's **New item size**; inside a folder, it follows the folder's sizes, as when you drag a tile onto another. |
+| **Make a folder** | Puts the ticked tiles and folders in a new folder, where the first of them was, in reading order. A message offers **Undo**. On a tab the folder has the dashboard's **New item size**; inside a folder, it follows the folder's sizes, as when you drag a tile onto another. |
 | **Size ▾** | Sets every ticked tile, and every tile inside a ticked folder, to one of the five sizes. The folders keep their own size, and tiles in a folder whose items are all the same size stay as they are; the message says how many were left and why. Items next to them move aside, as when you edit one tile. In the menu, **Size** opens its sizes in place (**Back** returns). |
 | **Status checks ▾** | **On** or **Off** for every ticked tile with a link, and every tile with a link inside a ticked folder. Notes, SSH script tiles, tiles without a link and empty folders are skipped, and the message counts them. A folder's own **Status checks for tiles in this folder** setting is left as it is. If a folder, tab or dashboard (or the global setting) still stops a check, the message says so. |
 | **Delete** | Asks once, naming what goes: *Delete these 4 tiles?* with their names (the first five, then *and N more*), and how many tiles any ticked folders hold. One **Undo** brings them all back, and the message after it offers **Undo** too. The **Delete** key does the same. With several ticked it says what goes, for example **Delete 2 tiles** or **Delete 1 tile and 1 folder**. |
@@ -1370,15 +1372,15 @@ editing](#touch-editing)):
 
 | On | Menu |
 |----|------|
-| A tile | **Edit**, **Duplicate**, **Select** (ticks it, when nothing is ticked yet), then the [selection's actions](#the-selection-bar): **Cut**, **Copy**, **Paste** (beside it), **Move or copy to…**, **Make a folder**, **Size**, **Status checks**, **Delete** |
-| A folder | **Edit**, **Open** (if closed) or **Minimise** (if open inside another folder), **Duplicate**, **Select** (ticks it, when nothing is ticked yet), **Select everything in …**, **Extract and delete** (if it holds anything), **Minimise** (if open on a tab), then the selection's actions (**Paste** goes into it) |
+| A tile | **Edit**, **Duplicate**, **Tick** (ticks it, when nothing is ticked yet), then the [selection's actions](#the-selection-bar): **Cut**, **Copy**, **Paste** (beside it), **Move or copy to…**, **Make a folder**, **Size**, **Status checks**, **Delete** |
+| A folder | **Edit**, **Open** (if closed) or **Minimise** (if open inside another folder), **Duplicate**, **Tick** (ticks it, when nothing is ticked yet), **Select everything in …**, **Extract and delete** (if it holds anything), **Minimise** (if open on a tab), then the selection's actions (**Paste** goes into it) |
 | Any of several selected items | The selection's actions, the same as the selection bar's: they act on the whole selection |
 | Empty space on a tab | **Add tile here**, **Add folder here**, **Paste here**, **Select everything on …** (the tab) |
 | Empty space inside an open folder | **Add tile here**, **Add folder here**, **Paste here** (into the folder), then the folder's own items and the selection's actions, without a second **Paste** |
 | A tab's name | **Edit**, **Select** (ticks it, when no tab is ticked yet), **Select everything on …**, **Select all tabs** (unless every tab is ticked), then the tabs' actions: **Move or copy to…**, **Duplicate**, **Delete** |
 | Any of several ticked tabs | The tabs' actions, the same as the selection bar's: **Move or copy to…**, **Duplicate**, **Delete N tabs** |
 
-**Extract and delete** moves everything in the folder out to where the
+**Take everything out, then delete folder** moves everything in the folder out to where the
 folder sits (its tab, or the folder around it), then deletes the empty
 folder. It's one step for **Undo**, so there's no question first. If there
 isn't room for the items, nothing changes and HOPS says so.
@@ -1661,8 +1663,8 @@ my version as a new dashboard**.
 
 In this browser, a dashboard open in edit mode or with changes kept from a
 sign-out, in this tab or another tab, is refused even before anything is
-sent, with *… "Lab" is being edited (an edit session or unsaved draft is
-open). Save or discard that first, then …*.
+sent, with *… "Lab" has unsaved changes in this browser. Open it, click Save
+or Discard in the bottom toolbar, then …*.
 
 **Add to HOPS** in the same browser never refuses: with unsaved changes it
 adds the tile to them; with none, it saves the tile and that tab moves to
@@ -1855,12 +1857,13 @@ tiles open.
 
 A status check asks a tile's service, every few minutes, whether it is up,
 and shows a small badge on the tile. Hover over it for *Online* (with the
-response time), *Offline* or *Error*.
+response time), *Offline* or *Answering with an error*. Hover over the badge to see why, in
+plain words (for example *Offline: nothing answered at this address*).
 
 - **What counts as up.** The check asks whether the service is reachable
   and answering. Self-signed HTTPS certificates (Proxmox, UniFi, TrueNAS and
   the like) are fine. A service that answers with a login prompt (HTTP 401
-  or 403) is *Online*. *Error* means another 4xx answer such as 404 (often
+  or 403) is *Online*. *Answering with an error* means another 4xx answer such as 404 (often
   a wrong path). *Offline* means it couldn't be reached, or answered with a
   5xx server error.
 - **SSH tiles** get a connection check on their host and port.
@@ -1880,7 +1883,7 @@ alone and the tile is checked exactly as described above.
   value. Example: a NAS that wakes its disks on first contact can be given
   30.
 - **Counts as up.** **Normal** means any working answer counts, including a
-  please-log-in answer. **Only these answers** lets you list the codes that
+  answer that asks for a sign-in. **Only these answer codes** lets you list the codes that
   count, for example `200-299, 404`. That list replaces the default
   entirely: 401 and 403 count as up only if you list them, and anything
   not listed shows as down, or as an error for a 4xx code. An empty list is the same as **Normal**.
@@ -1920,17 +1923,17 @@ are checked, and everything above a tile is a gate:
 
 - A tile's **Status check** is **On** or **Off**. A new tile is **Off**.
 - A dashboard, tab or folder has **Status checks for tiles in this
-  dashboard** (or tab, or folder): **Enabled** or **Disabled**. New ones
-  are Enabled. The dashboard's is in **Dashboard › Settings**.
+  dashboard** (or tab, or folder): **On** or **Off**. New ones
+  are On. The dashboard's is in **Dashboard › Settings**.
 - The global setting is **Settings › Global settings › Status checks ›
   Check whether tiles are up** (**On** by default). Off means HOPS checks
   nothing, on any dashboard.
 - A tile is checked only when it is **On** and every gate above it (global,
-  dashboard, tab, then each folder) is **Enabled**. One **Disabled** gate
+  dashboard, tab, then each folder) is **On**. One gate set to **Off**
   stops every check beneath it, whatever the tiles say.
 
 An editor says so when a gate above blocks it, for example *Not checked:
-status monitoring is disabled on tab Media*.
+status checks are Off for tab Media*.
 
 Timing is under **Settings › Global settings › Status checks**: **Check
 every** (default 5 minutes) and **Wait for an answer for** (default 10
@@ -1942,8 +1945,8 @@ service you fix shows as up again within an hour at most.
 ### Blocked status checks
 
 **Settings › Dashboards › Blocked status checks** lists tiles that are **On**
-but stopped by a **Disabled** gate: the tile, where it lives (dashboard ›
-tab › folder), what blocks it (the outermost Disabled gate, with *+n more*
+but stopped by a gate set to **Off**: the tile, where it lives (dashboard ›
+tab › folder), what blocks it (the outermost gate set to Off, with *+n more*
 if there are others) and the [row actions](#row-actions) (**Locate**,
 **Edit…**, **Open address**, **Delete**), with a link to open that dashboard.
 A tile whose setting is damaged (for example by a hand-edited import) is
@@ -2006,7 +2009,7 @@ On **Settings › Dashboards**, click a dashboard's QR button (*Show QR code
 (scan with phone)*). The **QR code** dialog shows:
 
 - a code to scan with a phone's camera;
-- the full address, with **Copy URL**;
+- the full address, with **Copy address**;
 - **Download QR code**: saves the code, with the dashboard's name above it,
   as a picture you can print.
 
@@ -2094,7 +2097,7 @@ and so does leaving the page.
   their status checks are turned on (saved like any dashboard change), so a
   link that stays down appears in the Dead links list below. Tiles already watched are
   marked **Watched**. A tile under a dashboard, tab or folder whose status
-  checks are **Disabled** (or with status checks off in **Settings › Global settings › Status checks**) is
+  checks are **Off** (or with status checks off in **Settings › Global settings › Status checks**) is
   marked **Not watchable** and says where to enable them first. **Tick all**
   ticks only the rows shown. Rows you ticked and then hid with a filter stay
   ticked, and the page says so (*1 ticked row is hidden by the filters*):
@@ -2225,7 +2228,7 @@ You will likely see:
 - a few generic **"Web service on …"** rows (a web page HOPS can't name
   yet).
 
-That's why every scan is a **draft you review**: nothing is added to a
+That's why you review every scan's results: nothing is added to a
 dashboard until you choose it. The **Diagnostics** page helps you turn
 "HOPS missed this" into a working detector.
 
@@ -2247,7 +2250,7 @@ Docker works, not something HOPS can change.
 | **UPnP / SSDP** (smart TVs, Sonos, Roku, routers) | No | Same broadcast limit. |
 | **Neighbour-table sweep** | No (empty) | The container's address book is its own private network. |
 
-When a passive source comes back empty, the draft shows a warning so you
+When a passive source comes back empty, the scan's results show a warning so you
 can see what fell short.
 
 For full coverage, either:
@@ -2268,7 +2271,7 @@ are the broadcast-discovered ones (TVs, speakers, some smart-home devices).
 
 **Settings › Discovery › New scan** opens **New discovery scan**:
 
-- **Targets to scan**: add one or more of:
+- **Addresses to scan**: add one or more of:
   - **CIDRs**: `192.168.1.0/24` (anything from /16 to /32);
   - **ranges**: `192.168.1.1-50` (last-octet shorthand) or
     `192.168.1.1-192.168.1.50`;
@@ -2279,8 +2282,8 @@ are the broadcast-discovered ones (TVs, speakers, some smart-home devices).
 
   HOPS suggests your own network. The **Start scan** button shows how many
   hosts the scan will check, after exclusions.
-- **Label (optional)**: a note to tell drafts apart later.
-- **Internal domain (optional)**: if you run your own DNS at home (Pi-hole,
+- **Label (optional)**: a note to tell scans apart later.
+- **Your home domain (optional)**: if you run your own DNS at home (Pi-hole,
   Nginx Proxy Manager, Traefik), enter its domain, e.g. `home.arpa`. HOPS
   then tries well-known names such as `sonarr.home.arpa`, so services behind
   a reverse proxy are found. This step gives up after about a minute, so a
@@ -2289,12 +2292,12 @@ are the broadcast-discovered ones (TVs, speakers, some smart-home devices).
   made-up name (an empty page doesn't count), and the scan says the domain
   answers every name.
 - **Scan intensity**:
-  - **Passive only**: mDNS, UPnP, the ARP cache, DNS names and an SNMP
+  - **Listen only**: mDNS, UPnP, the ARP cache, DNS names and an SNMP
     query. No web-port probes. Finds things that announce themselves.
-  - **Light active** (default): passive plus a check of about 65 ports
+  - **Light (default)**: passive plus a check of about 65 ports
     (well-known homelab ports plus every port a detector knows). Fast, and
     finds most things.
-  - **Full active**: a wider sweep of about 115 ports. Slower and noisier,
+  - **Thorough**: a wider sweep of about 115 ports. Slower and noisier,
     and it can upset some IoT devices. Use it when you suspect something is
     on an unusual port.
 
@@ -2308,16 +2311,17 @@ marked as stopped early.
 
 ### The scan list
 
-**Settings › Discovery** lists your scans with **Created**, **Targets**,
+**Settings › Discovery** lists your scans with **Created**, **Addresses**,
 **State** (*Running*, *Pending*, *Complete*, *Added*, *Cancelled*,
 *Failed*), **Progress**, **Since previous** (new, gone and changed
-counts), **Label** and buttons to open, cancel or delete each draft.
+counts), **Label** and buttons to open the results, cancel or delete each scan.
 
-### Reviewing a draft
+<a id="reviewing-a-draft"></a>
+### Reviewing a scan's results
 
-While a scan runs, the draft shows what HOPS is doing and which addresses
+While a scan runs, its **Scan results** page shows what HOPS is doing and which addresses
 it is checking. If a passive source failed (mDNS blocked by a managed
-switch, or SSDP filtered by a Wi-Fi access point), the draft lists the
+switch, or SSDP filtered by a Wi-Fi access point), the page lists the
 warnings. The active part still ran.
 
 Each row shows the **Host**, **Port**, **Since last scan**,
@@ -2353,11 +2357,11 @@ Click **Add**. A dashboard being edited, here or in another browser, is
 refused, and HOPS says so: save or discard those changes first, or pick
 another place (see [While a dashboard is being edited](#while-a-dashboard-is-being-edited)).
 
-At the top of a draft: **Re-scan** runs the same scan again; **Edit &
-re-scan** opens **New scan** filled in with this draft's targets,
+At the top of the results: **Re-scan** runs the same scan again; **Edit &
+re-scan** opens **New scan** filled in with this scan's addresses,
 intensity, domain and label, so you can add an exclusion or change the
 intensity first. **Cancel scan** stops a running scan; **Delete** removes
-the draft.
+the scan.
 
 ### Diagnostics
 
@@ -2376,17 +2380,17 @@ scan again: the next scan recognises it.
 ### Manage detectors
 
 **Settings › Discovery › Manage detectors** lists every detector, filtered
-by **All**, **Bundled** (shipped with HOPS) or **User** (yours).
+by **All**, **Built-in** (comes with HOPS) or **Yours**.
 
-- **Bundled detectors can be changed.** Click a bundled detector's tune
+- **Built-in detectors can be changed.** Click a built-in detector's tune
   button to open it. Saving creates your own version, which replaces the
   shipped one from the next scan, and the row is marked *modified*. **Reset
   to bundled defaults** drops your version. **Reset all customizations**
   resets every one.
 - **Add detector** makes your own. A detector has a **Name**, an optional
-  **Description**, a **Category**, an **Icon**, its **Ports**, a **Landing
-  path**, optional **Probe paths (one per line)**, a **Confidence** (*High*
-  results are ticked automatically in a draft; *Medium* are not) and
+  **Description**, a **Category**, an **Icon**, its **Ports**, a **Page
+  to open**, optional **Extra pages to check (one per line)**, a **Confidence** (*High*
+  results are ticked for you in the scan results; *Medium* are not) and
   **Enabled**.
 - It recognises a service by any one or more **Match signatures**:
   - **Body contains (one per line)**: text in the page that is unique to
@@ -2395,7 +2399,7 @@ by **All**, **Bundled** (shipped with HOPS) or **User** (yours).
     case-sensitive, at least 3 characters);
   - **Header keys (one per line)**: a response header that gives the
     service away (for example a custom `X-…` header);
-  - **Favicon hashes (one per line)**: the number that identifies the
+  - **Site icon numbers (one per line)**: the number that identifies the
     page's favicon. Often the most reliable, as favicons rarely change
     between versions. A detector with only a favicon hash is fine.
   - **Body patterns, Title patterns and Header patterns**: the same
@@ -2443,7 +2447,7 @@ confidence.
 - **Switch off** hides a bundled entry that gets in your way (**Switch on**
   brings it back). This version ships none, so there is nothing to switch
   off yet.
-- **Recognise this icon.** On a draft's scan result and on an unidentified service in
+- **Recognise this icon.** On a scan's result and on an unidentified service in
   [Diagnostics](#diagnostics), **Recognise this icon…**
   opens the form pre-filled, so future scans name the service from its favicon; you can use the site's own icon, converted if
   needed. If HOPS already knows the favicon the result shows **Known as
@@ -2625,7 +2629,7 @@ backup fails, nothing is changed.
   refuses and says so (see [While a dashboard is being edited](#while-a-dashboard-is-being-edited)).
   Changes made in the next few seconds won't be included. If HOPS is
   stopped before it restarts, the page says a restore is waiting, with
-  **Discard staged restore**. Icons you uploaded after that backup was
+  **Cancel the restore**. Icons you uploaded after that backup was
   taken are kept: they stay in **Settings › Icons** under **Uploads**,
   named after their file, so delete them there if you don't want them.
 - **Clean up now**: deletes automatic backups the retention rules no longer
@@ -2635,8 +2639,8 @@ backup fails, nothing is changed.
 When you delete an icon or a background, HOPS keeps the file for as long as
 an older backup still uses it, so restoring that backup brings the picture
 back. The page says how many such files are kept and how much space they
-take. Files it can't match to a name are listed with **Clean up unknown
-images**, which also shows what it would delete first.
+take. Pictures in HOPS's folder that no dashboard or backup uses are listed with
+**Delete leftover pictures**, which also shows what it would delete first.
 
 If a backup ever fails, HOPS shows a warning in Settings until one
 succeeds.
@@ -2819,7 +2823,7 @@ instead: the row says so and can't be changed until you remove `--host`.
 **Settings › Logs** shows what HOPS has been doing, newest last. Choose how
 many **Lines** and the lowest **Level** to show, then **Refresh**, or tick
 **Auto-refresh (5 s)** (paused while the page is hidden). **Copy** and
-**Download .txt** are for when you ask for help. For more detail, set
+**Download** are for when you ask for help. For more detail, set
 **Settings › Global settings › Server › How much HOPS writes to its log**
 to *Debug* for a while, then back to *Info*.
 
@@ -3018,7 +3022,7 @@ recommended.
 - Press and hold, then let go without moving, to open the item's menu.
 - Press and hold empty space on a tab or in a folder for its menu (**Add
   tile here**, **Add folder here**, **Paste here**).
-- Each item's pencil and tick box are always shown on touch screens. Tap
+- Each tile's and folder's pencil and tick box are always shown on touch screens. Tap
   a tick box to tick the item; press and hold a ticked item, then move, to
   drag all the ticked items.
 - Tabs have a tick box too, at the left of the name. Press and hold a tab,
@@ -3106,7 +3110,7 @@ and [Rolling back from 3.x to 2.2.1](DEPLOY.md#rolling-back-from-3x-to-221).
 - **Groups become folders.** Each HOPS 2 group becomes an open folder on
   its tab, with its tiles in the same order. Groups that sat side by side
   still do. A group drawn as a folder tab becomes a *Folder (flat)*; the
-  others become a *Rounded box*.
+  others become *Rounded*.
 - **Row widths** (Full, Half, Third) are gone: a folder's box on the grid
   sets its size.
 - **Tiles** keep their name, address, icon, colour, size and open mode. A
@@ -3154,12 +3158,12 @@ You hit a [limit](#limits): 12 levels of folders, 5,000 items, or 200
 tabs per dashboard.
 
 **A tile doesn't open, or opens a blank window.**
-Check the **Address**. If **Open mode** is **iFrame modal**, the site may
-refuse to be shown inside another page; use **New tab**. If you're away
+Check the **Address**. If **When clicked, open** is **Inside HOPS**, the site may
+refuse to be shown inside another page; use **In a new tab**. If you're away
 from home, check the **Home** / **Away** button.
 
 **A status badge says Offline or Error, but the service works.**
-*Error* usually means the address answers with 404: check the path.
+*Answering with an error: page not found (404)* means the address answers with 404: check the path.
 *Offline* means the HOPS server couldn't reach it: HOPS checks from the
 server, using the home address, so the server must be able to reach that
 address. For a slow service, raise **Give up after**.
@@ -3206,7 +3210,7 @@ remove the trailing `\`.
 
 **Discovery finds little or nothing.**
 See [What to expect first](#what-to-expect-first) and [Running HOPS in
-Docker?](#running-hops-in-docker). Try **Full active**, raise **Time per
+Docker?](#running-hops-in-docker). Try **Thorough**, raise **Time per
 port** on Wi-Fi, and use **Diagnostics** to create detectors for
 what it missed.
 
@@ -3245,7 +3249,7 @@ See [Troubleshooting](DEPLOY.md#troubleshooting) in the deployment guide.
 - [Installation & Deployment Guide](DEPLOY.md): installing, services,
   reverse proxies, HTTPS, backups and security.
 - [Issues on GitHub](https://github.com/weaversgrainthorpe/HOPS/issues):
-  report a problem or ask a question. **Settings › Logs › Download .txt**
+  report a problem or ask a question. **Settings › Logs › Download**
   helps.
 
 ---
@@ -3390,10 +3394,10 @@ colour](#text-colour).
 on your network, ready to add as tiles.*
 
 1. Go to **Settings › Discovery** and click **New scan**.
-2. **Targets to scan** suggests your own network, for example
-   `192.168.1.0/24`. Leave **Scan intensity** on **Light active**. Click
+2. **Addresses to scan** suggests your own network, for example
+   `192.168.1.0/24`. Leave **Scan intensity** on **Light (default)**. Click
    **Start scan**.
-3. A home network usually takes a few minutes. The draft shows what HOPS is
+3. A home network usually takes a few minutes. The scan results page shows what HOPS is
    doing while it runs; you can carry on with something else.
 4. When it's done, click **Select all high-confidence**. Change any name or
    category you don't like.

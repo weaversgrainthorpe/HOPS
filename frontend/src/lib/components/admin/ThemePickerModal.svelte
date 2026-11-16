@@ -84,7 +84,7 @@
     {
       id: 'subtle',
       name: 'Subtle',
-      description: 'Muted pastel colors',
+      description: 'Muted pastel colours',
       dark: {
         primary: '#1c1917',
         secondary: '#292524',
@@ -122,7 +122,7 @@
     {
       id: 'sunset',
       name: 'Sunset',
-      description: 'Warm gradient colors',
+      description: 'Warm gradient colours',
       gradient: true,
       dark: {
         primary: '#1e1b4b',
@@ -358,7 +358,7 @@
       <div class="info-box">
         <Icon icon="mdi:information" width="20" />
         <div>
-          <p><strong>How it works:</strong> Select a brightness mode (Dark/Light/Auto) and a theme preset. Each preset adapts to both light and dark modes with carefully chosen colors.</p>
+          <p><strong>How it works:</strong> Select a brightness mode (Dark/Light/Auto) and a theme preset. Each preset adapts to both light and dark modes with carefully chosen colours.</p>
           <p style="margin-top: 0.5rem;">Your theme is saved in this browser, so each device can have its own.</p>
         </div>
       </div>

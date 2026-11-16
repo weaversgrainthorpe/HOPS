@@ -332,7 +332,7 @@ describe('NodeContextMenu — each action calls the right op', () => {
 
   it('an item that no longer exists shows a visible note instead of actions', () => {
     open({ kind: 'node', id: 'gone' });
-    expect(screen.getByRole('menu').textContent).toMatch(/no longer exists/i);
+    expect(screen.getByRole('menu').textContent).toMatch(/no longer on this dashboard/i);
   });
 
   it('the folder dialog saves "Starts" via setFolderDisplay with its look, as ONE undo step', async () => {

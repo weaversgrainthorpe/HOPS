@@ -827,7 +827,7 @@
       {:else}
         <div class="empty-dashboard">
           <p>No tabs yet on this dashboard</p>
-          <p class="hint">Tabs let you organize tiles and folders by purpose (e.g. Media, Tools, Networking).</p>
+          <p class="hint">Tabs let you organise tiles and folders by purpose (e.g. Media, Tools, Networking).</p>
           <button class="add-first-tab-btn" onclick={handleAddTab}>
             <Icon icon="mdi:plus" width="20" />
             Add your first tab
@@ -860,7 +860,7 @@
   {:else}
     <div class="empty-dashboard">
       <p>No tabs yet on this dashboard</p>
-      <p class="hint">Tabs let you organize tiles and folders by purpose (e.g. Media, Tools, Networking).</p>
+      <p class="hint">Tabs let you organise tiles and folders by purpose (e.g. Media, Tools, Networking).</p>
       <a href="/settings">Open settings</a>
     </div>
   {/if}

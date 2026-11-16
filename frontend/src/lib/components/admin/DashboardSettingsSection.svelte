@@ -49,7 +49,7 @@
   const ROWS: Row[] = [
     { key: 'statusCheckIntervalMinutes', label: 'Check interval', kind: 'int', min: 1, unit: 'minute' },
     { key: 'statusCheckTimeoutSeconds', label: 'Check timeout', kind: 'int', min: 1, unit: 'second' },
-    { key: 'editIdleTimeoutMinutes', label: 'Leave edit mode when idle', kind: 'int', min: 0, unit: 'minute', zeroOff: true, globalKey: 'editmode.idle_timeout_minutes' },
+    { key: 'editIdleTimeoutMinutes', label: 'Leave edit mode after', kind: 'int', min: 0, unit: 'minute', zeroOff: true, globalKey: 'editmode.idle_timeout_minutes' },
     { key: 'animatedFolderBackgrounds', label: 'Animated folder backgrounds', kind: 'bool' }
   ];
 

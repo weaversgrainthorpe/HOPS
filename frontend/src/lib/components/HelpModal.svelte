@@ -231,7 +231,7 @@
               <Icon icon="mdi:palette" width="24" />
               <div>
                 <strong>Colors</strong>
-                <p>Set custom colors for tabs, folders, and tiles.</p>
+                <p>Set your own colours for tabs, folders and tiles.</p>
               </div>
             </div>
             <div class="feature">
@@ -245,7 +245,7 @@
               <Icon icon="mdi:resize" width="24" />
               <div>
                 <strong>Tile sizes</strong>
-                <p>Slide between Small, Small+, Medium, Medium+ and Large. Inside a folder, tiles keep their own size, or all show at the folder's Contents size when its items are set to all the same size.</p>
+                <p>Slide between Small, Small+, Medium, Medium+ and Large. Inside a folder, tiles keep their own size, or all show at the folder's Contents size when its tiles are set to all the same size.</p>
               </div>
             </div>
             <div class="feature">
