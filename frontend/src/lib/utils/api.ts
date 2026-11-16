@@ -243,7 +243,7 @@ export { statusFallbackText, failedAnswerText, SIGNED_OUT_TEXT };
 /** The plain refusal for a request HOPS found malformed (a bug in this page, not the user's doing). */
 export const REFUSED_AS_INVALID = 'HOPS refused the change as not valid. Reload the page and try again.';
 /** The dashboard routes' developer refusals (request shape, not the user's input): see fetchAPI. */
-const DEVELOPER_REFUSAL = /^Invalid JSON|query parameter required|\b(sourceId|targetId|nodeIds|tabIds|target\.tabId|source\.id|target\.id|source\.dashboard|target\.dashboard)\b|^Send either|must be empty for tabs|does not match its id/;
+const DEVELOPER_REFUSAL = /^Invalid JSON|^HOPS couldn't read that request \(it isn't valid JSON\)|query parameter required|\b(sourceId|targetId|nodeIds|tabIds|target\.tabId|source\.id|target\.id|source\.dashboard|target\.dashboard)\b|^Send either|must be empty for tabs|does not match its id/;
 
 async function fetchAPI(endpoint: string, options: RequestInit = {}) {
   const baseHeaders: Record<string, string> = {

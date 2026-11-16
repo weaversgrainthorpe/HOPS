@@ -17,7 +17,7 @@ import (
 )
 
 // The browser's run API. A run is asked for by tile, never by action: HOPS
-// reads the tile's computer, action, time limit and "Only when signed in"
+// reads the tile's computer, action, time limit and "Only people signed in to HOPS"
 // from the dashboard, so nothing can run that no tile names.
 //
 //	POST /api/runs                {dashboardId, tileId} → {runId, existing}

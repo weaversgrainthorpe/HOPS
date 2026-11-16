@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"math"
 	"net/http"
 	"sort"
@@ -35,10 +36,15 @@ func decodeBody(w http.ResponseWriter, req *http.Request, limit int64, v any) *a
 		if errors.As(err, &mbe) {
 			return newAPIError(http.StatusRequestEntityTooLarge, bodyTooLargeText(limit))
 		}
-		return newAPIError(http.StatusBadRequest, "Invalid JSON: "+err.Error())
+		// The decoder's own text is for the log, never the answer (Task 30's rule).
+		slog.Warn("request body isn't valid JSON", "component", "api", "path", req.URL.Path, "error", err)
+		return newAPIError(http.StatusBadRequest, invalidJSONText)
 	}
 	return nil
 }
+
+// invalidJSONText answers a body that isn't one JSON value of the expected shape.
+const invalidJSONText = "HOPS couldn't read that request (it isn't valid JSON)."
 
 // newUUID returns a random (version 4) UUID string.
 func newUUID() (string, error) {
