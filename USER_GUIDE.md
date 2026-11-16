@@ -1759,8 +1759,10 @@ For pictures:
 - **Upload**: your own JPEG, PNG, GIF or WebP, up to 25 MB by default
   (**Settings › Global settings › Uploads › Largest background picture**).
   Uploads appear in the gallery for reuse.
-- **Manage your backgrounds in Settings › Backgrounds** (under the gallery)
-  opens that page in a new browser tab, so the dialog stays as it is.
+- **Manage your backgrounds in Settings › Backgrounds** (at the top of the
+  dashboard's Background tab, and under the gallery in the tab and folder
+  pickers) opens that page in a new browser tab, so the dialog stays as it
+  is.
 - **Image URL**: a picture on another site.
 - **Image fit**: *Cover* (fills the area, may crop), *Contain* (whole
   picture visible, may leave bars) or *Fill* (stretches).

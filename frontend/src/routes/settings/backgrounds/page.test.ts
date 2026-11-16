@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/svelte';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 
 // /settings/backgrounds: your uploaded backgrounds as rows (where each is used, Locate, Edit…, Delete),
 // the chips and search, and the built-in backgrounds (read-only, with where used and Locate).
@@ -203,5 +205,56 @@ describe('Settings › Backgrounds', () => {
 		expect(box.textContent).toContain("a.svg: failed: That file isn't a picture HOPS can use");
 		expect(box.textContent).toContain('big.jpg: failed: This picture is too large');
 		expect(api.uploadBackground).toHaveBeenCalledWith(files[1], 'uploaded');
+	});
+});
+
+describe('Settings › Backgrounds when your backgrounds could not be read', () => {
+	it('shows the error, no empty state, and no count of 0 on the chips', async () => {
+		api.getBackgrounds.mockRejectedValue(new Error('Server error'));
+		render(Page);
+		await waitFor(() => expect(screen.getAllByRole('alert').map((a) => a.textContent).join(' ')).toContain("Couldn't load your backgrounds: Server error"));
+		expect(screen.queryByText(/No backgrounds of your own yet/)).toBeNull();
+		expect(screen.queryByRole('list', { name: 'Your backgrounds' })).toBeNull();
+		const chips = screen.getByRole('group', { name: 'Show backgrounds by category' });
+		for (const b of within(chips).getAllByRole('button')) {
+			const badge = b.querySelector('.badge')!;
+			expect(badge.textContent, b.textContent ?? '').toBe('–');
+			expect(badge.getAttribute('title')).toContain("couldn't be loaded");
+		}
+		// The built-in ones are still listed (they ship with the page).
+		expect(screen.getByRole('list', { name: 'Built-in backgrounds' })).toBeTruthy();
+	});
+
+	it('a usage error that already ends a sentence gets no second full stop', async () => {
+		api.getBackgroundUsage.mockRejectedValue(new Error("Couldn't read the dashboards: the stored settings are damaged. See Settings › Logs."));
+		render(Page);
+		const banner = await waitFor(() => {
+			const a = screen.getAllByRole('alert').find((x) => x.textContent?.includes('where the backgrounds are used'));
+			expect(a).toBeTruthy();
+			return a!;
+		});
+		expect(banner.textContent).toContain('See Settings › Logs. Deleting checks again first.');
+		expect(banner.textContent).not.toContain('..');
+	});
+
+	it('Edit… on a picture whose category was deleted starts on Uploaded and says so', async () => {
+		const l = structuredClone(list);
+		l.images[0].category = 'gone-category';
+		api.getBackgrounds.mockResolvedValue(l);
+		render(Page);
+		await waitFor(() => expect(rowOf(yours(), A)).toBeTruthy());
+		await fireEvent.click(within(rowOf(yours(), A)).getByRole('button', { name: 'Edit Rack room' }));
+		const dlg = await screen.findByRole('dialog', { name: 'Edit background' });
+		expect((within(dlg).getByRole('combobox', { name: 'Category' }) as HTMLSelectElement).value).toBe('uploaded');
+		expect(dlg.textContent).toContain('Its category no longer exists, so Uploaded is chosen.');
+		api.updateBackground.mockResolvedValue(undefined);
+		await fireEvent.click(within(dlg).getByRole('button', { name: /Save/ }));
+		await waitFor(() => expect(api.updateBackground).toHaveBeenCalledWith('aaaa', { name: 'Rack room', category: 'uploaded' }));
+	});
+
+	it('a closed places list is out of the layout (it cannot widen the details line)', () => {
+		// jsdom does no layout: the rule is read from the source; the e2e checks the real page.
+		const src = readFileSync(resolve(process.cwd(), 'src/routes/settings/backgrounds/+page.svelte'), 'utf8');
+		expect(src).toMatch(/\.used:not\(\[open\]\) :global\(\.places\) \{\s*display: none;/);
 	});
 });

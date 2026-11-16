@@ -253,3 +253,78 @@ func TestBackgroundUpdateChecksNameAndCategory(t *testing.T) {
 		t.Errorf("adopted: %+v", d)
 	}
 }
+
+// A file with no record is found whatever the case of its extension, for
+// Edit… and Delete; ids that aren't such a file (a path, a non-picture, a
+// symlink for Edit…) answer 404 and write nothing.
+func TestBackgroundUnrecordedFiles(t *testing.T) {
+	dir := t.TempDir()
+	bgDir := filepath.Join(dir, "backgrounds")
+	if err := os.MkdirAll(bgDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writePNG(t, filepath.Join(bgDir, "Photo.PNG"), 4, 4)
+	writePNG(t, filepath.Join(bgDir, "Other.png"), 4, 4)
+	if err := os.WriteFile(filepath.Join(bgDir, "notes.txt"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	writePNG(t, filepath.Join(dir, "outside.png"), 4, 4)
+	if err := os.Symlink(filepath.Join(dir, "outside.png"), filepath.Join(bgDir, "linked.png")); err != nil {
+		t.Fatal(err)
+	}
+	r, h, _ := setupTestRouterInDir(t, dir)
+	c := newClient(t, h)
+
+	// The list gives the upper-case file the id "Photo"; Edit… finds it.
+	w := c.rawReq("GET", "/api/backgrounds", nil, "")
+	if !bytes.Contains(w.Body.Bytes(), []byte(`"id":"Photo"`)) {
+		t.Fatalf("list ids: %s", w.Body.String())
+	}
+	if code, out := c.do("PUT", "/api/backgrounds/Photo", map[string]string{"name": "Upper"}); code != 200 {
+		t.Fatalf("edit Photo.PNG: %d %v", code, out)
+	}
+	for _, id := range []string{"notes", "..%2Foutside", "linked", "missing"} {
+		if code, _ := c.do("PUT", "/api/backgrounds/"+id, map[string]string{"name": "x"}); code != http.StatusNotFound {
+			t.Errorf("edit %q: %d, want 404", id, code)
+		}
+	}
+	data, err := r.loadBackgroundData()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(data.Images) != 1 || data.Images[0].URL != "/backgrounds/Photo.PNG" {
+		t.Errorf("records: %+v", data.Images)
+	}
+	// Delete finds an unrecorded file too, and leaves a non-picture alone.
+	if code, out := c.do("DELETE", "/api/backgrounds/Other", nil); code != 200 {
+		t.Fatalf("delete Other.png: %d %v", code, out)
+	}
+	if _, err := os.Stat(filepath.Join(bgDir, "Other.png")); !os.IsNotExist(err) {
+		t.Errorf("Other.png still there: %v", err)
+	}
+	if code, _ := c.do("DELETE", "/api/backgrounds/notes", nil); code != http.StatusNotFound {
+		t.Errorf("delete notes: %d", code)
+	}
+	if _, err := os.Stat(filepath.Join(bgDir, "notes.txt")); err != nil {
+		t.Errorf("notes.txt was touched: %v", err)
+	}
+}
+
+// A layout that can't be read is an error in words, never "not used".
+func TestBackgroundUsageUnreadableLayout(t *testing.T) {
+	_, h, db := setupTestRouterInDir(t, t.TempDir())
+	c := newClient(t, h)
+	if _, err := db.Exec(`UPDATE config SET data = '{not json' WHERE id = 1`); err != nil {
+		t.Fatal(err)
+	}
+	w := c.rawReq("GET", "/api/backgrounds/usage", nil, "")
+	if w.Code != http.StatusInternalServerError {
+		t.Fatalf("code %d %s", w.Code, w.Body.String())
+	}
+	if !bytes.Contains(w.Body.Bytes(), []byte("Couldn't read the dashboards to work out where backgrounds are used")) {
+		t.Errorf("body: %s", w.Body.String())
+	}
+	if bytes.Contains(w.Body.Bytes(), []byte(`"uses"`)) {
+		t.Error("an error answer must not carry a usage map")
+	}
+}

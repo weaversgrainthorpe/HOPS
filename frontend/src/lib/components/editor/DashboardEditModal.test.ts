@@ -857,3 +857,18 @@ describe('DashboardEditModal from Settings › Dashboards (saves directly)', () 
 		expect(api.saveDashboardSettings).not.toHaveBeenCalled();
 	});
 });
+
+describe('DashboardEditModal: the Background tab links to Settings › Backgrounds (Task 45)', () => {
+	it('shows the link once, whatever type is chosen, in a new browser tab', async () => {
+		open();
+		await section('Background');
+		const links = () => screen.getAllByRole('link', { name: 'Manage your backgrounds in Settings › Backgrounds' });
+		expect(links()).toHaveLength(1);
+		expect(links()[0].getAttribute('href')).toBe('/settings/backgrounds');
+		expect(links()[0].getAttribute('target')).toBe('_blank');
+		await fireEvent.click(screen.getByRole('button', { name: 'Image' }));
+		expect(links()).toHaveLength(1);
+		await fireEvent.click(screen.getByRole('button', { name: 'None' }));
+		expect(links()).toHaveLength(1);
+	});
+});

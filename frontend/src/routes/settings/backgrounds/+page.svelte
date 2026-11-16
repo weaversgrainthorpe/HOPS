@@ -76,6 +76,7 @@
   let editName = $state('');
   let editCategory = $state('');
   let editError = $state('');
+  let editCategoryGone = $state(false);
   let editSaving = $state(false);
   let inUse = $state<{ picture: Picture; uses: BackgroundUse[] } | null>(null);
   let inUseError = $state('');
@@ -84,6 +85,8 @@
   const presets: Picture[] = uniquePresets(
     BACKGROUND_PRESETS.map((p) => ({ id: p.id, name: p.name, url: p.url, category: p.category, source: 'preset' as const }))
   );
+  /** A message as one sentence: a full stop added only when it doesn't already end with one. */
+  const endSentence = (s: string) => (/[.!?]$/.test(s.trim()) ? s.trim() : `${s.trim()}.`);
   const errText = (e: unknown, fallback: string) => (e instanceof Error && e.message ? e.message : fallback);
 
   let allCategories = $derived(categories.length ? categories : BACKGROUND_CATEGORIES);
@@ -100,12 +103,18 @@
 
   // The chips filter both lists: All, Uploads (yours), then each category (but Uploaded, which Uploads covers).
   let everything = $derived([...mine, ...presets]);
+  // Until your backgrounds have been read, a count that would include them is unknown (null, shown "–"),
+  // never 0: a failed read must not look like an empty list.
   let chips = $derived([
-    { id: 'all', name: 'All', n: everything.length },
-    { id: 'uploads', name: 'Uploads', n: mine.length },
+    { id: 'all', name: 'All', n: listLoaded ? everything.length : null },
+    { id: 'uploads', name: 'Uploads', n: listLoaded ? mine.length : null },
     ...allCategories
       .filter((c) => c.id !== UPLOADED_CATEGORY)
-      .map((c) => ({ id: c.id, name: c.name, n: everything.filter((p) => (p.categories ?? [p.category]).includes(c.id)).length }))
+      .map((c) => ({
+        id: c.id,
+        name: c.name,
+        n: listLoaded ? everything.filter((p) => (p.categories ?? [p.category]).includes(c.id)).length : null
+      }))
   ]);
   const passes = (p: Picture) => matchesBackground(p, chip, query, categoryName);
   let shownMine = $derived(sortBackgrounds(mine.filter(passes), sort, usesOf, bytesOf));
@@ -215,7 +224,11 @@
   function startEdit(p: Picture) {
     editing = p;
     editName = p.name;
-    editCategory = p.category || UPLOADED_CATEGORY;
+    // A category deleted since: the list would show its first entry while the old id is still bound (and
+    // the server refuses it). Start on Uploaded instead, and say why.
+    const known = allCategories.some((c) => c.id === p.category);
+    editCategory = known ? p.category : UPLOADED_CATEGORY;
+    editCategoryGone = !!p.category && !known;
     editError = '';
   }
 
@@ -370,7 +383,7 @@
 {/if}
 {#if usageError}
   <div class="alert-error block" role="alert">
-    Couldn't work out where the backgrounds are used: {usageError}.{#if usage}{' '}What each picture shows is from an earlier check and may be out of date.{/if}{' '}Deleting checks again first.
+    Couldn't work out where the backgrounds are used: {endSentence(usageError)}{#if usage}{' '}What each picture shows is from an earlier check and may be out of date.{/if}{' '}Deleting checks again first.
     <Button variant="secondary" size="small" icon="mdi:refresh" onclick={() => void loadUsage()}>Retry</Button>
   </div>
 {/if}
@@ -381,7 +394,7 @@
 <div class="chips" role="group" aria-label="Show backgrounds by category">
   {#each chips as c (c.id)}
     <button type="button" class="chip" class:active={chip === c.id} aria-pressed={chip === c.id} onclick={() => (chip = c.id)}>
-      {c.name} <span class="badge">{c.n}</span>
+      {c.name} {#if c.n === null}<span class="badge unknown" title={listError ? "Your backgrounds couldn't be loaded, so this count is unknown" : 'Counting…'}>–</span>{:else}<span class="badge">{c.n}</span>{/if}
     </button>
   {/each}
 </div>
@@ -488,12 +501,15 @@
       </label>
       <label class="field">
         <span>Category</span>
-        <select bind:value={editCategory}>
+        <select bind:value={editCategory} aria-describedby={editCategoryGone ? 'bg-edit-category-gone' : undefined}>
           {#each allCategories as c (c.id)}
             <option value={c.id}>{c.name}</option>
           {/each}
         </select>
       </label>
+      {#if editCategoryGone}
+        <p class="muted small" id="bg-edit-category-gone">Its category no longer exists, so Uploaded is chosen. Choose another if you like.</p>
+      {/if}
       {#if editError}<p class="field-error" role="alert">{editError}</p>{/if}
       <div class="dialog-actions">
         <ActionButton action="cancel" onclick={() => (editing = null)} />
@@ -613,6 +629,12 @@
     font-weight: 600;
     min-width: 1.25rem;
     text-align: center;
+  }
+
+  .badge.unknown {
+    background: var(--bg-secondary);
+    color: var(--text-secondary);
+    border: 1px solid var(--border);
   }
 
   .chip.active .badge {
@@ -803,6 +825,12 @@
 
   .used.in-use {
     color: var(--text-primary);
+  }
+
+  /* Closed, the places list is out of the layout, so its widest line can't push the summary to a line of
+     its own (Task 42's lesson). It is PlacesList's, hence :global. */
+  .used:not([open]) :global(.places) {
+    display: none;
   }
 
   .used.in-use :global(.places) {

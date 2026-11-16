@@ -331,12 +331,19 @@
     <HeaderSection bind:this={headerSection} header={startHeader} />
   </div>
   <div role="tabpanel" id="dash-edit-panel-background" aria-labelledby="dash-edit-tab-background" hidden={active !== 'background'}>
+    <!-- Whatever type is chosen (the gallery's own link is hidden here, so it isn't said twice). A new
+         browser tab, so this dialog and its unsaved changes stay as they are. -->
+    <p class="manage-link">
+      <a href="/settings/backgrounds" target="_blank" rel="noopener">Manage your backgrounds in Settings › Backgrounds</a>
+      (where each picture is used, rename, delete)
+    </p>
     {#if backgroundShown}
       <BackgroundSection
         bind:this={backgroundSection}
         background={startBackground}
         level="dashboard"
         runtime={{ reducedMotion: $reducedMotion }}
+        manageLink={false}
       />
     {/if}
   </div>
@@ -384,6 +391,8 @@
   }
   .field input[aria-invalid='true'] { border-color: var(--color-error, #dc2626); }
   .field small { color: var(--text-secondary); font-size: 0.8rem; }
+  .manage-link { margin: 0 0 0.75rem; font-size: 0.85rem; color: var(--text-secondary); }
+  .manage-link a { color: var(--text-primary); text-decoration: underline; }
   .field-problem { margin: 0; color: var(--color-error, #dc2626); font-size: 0.85rem; }
   .item-size-row { display: flex; flex-direction: column; gap: 0.35rem; padding: 0 0 0.75rem; border-bottom: 1px solid var(--border); margin-bottom: 0.25rem; }
   .item-size-row .row-label { font-weight: 500; color: var(--text-primary); }

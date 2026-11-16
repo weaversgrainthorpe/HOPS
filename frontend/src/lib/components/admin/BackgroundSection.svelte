@@ -56,9 +56,11 @@
      * dialog, which owns the folder's colour. Without it the button is not offered.
      */
     onUseAsFolderColour?: () => void;
+    /** The gallery's "Manage your backgrounds…" link (default on). Off where the host shows its own. */
+    manageLink?: boolean;
   }
 
-  let { background, level, runtime, onUseAsFolderColour, onOpenDashboardSettings }: Props = $props();
+  let { background, level, runtime, onUseAsFolderColour, onOpenDashboardSettings, manageLink = true }: Props = $props();
 
   /** The slideshow limit the server's document rules enforce. */
   const MAX_IMAGES = 200;
@@ -1076,10 +1078,12 @@
     </div>
 
     <!-- Opens in a new browser tab, so this dialog and its unsaved changes stay as they are. -->
-    <p class="manage-link">
-      <a href="/settings/backgrounds" target="_blank" rel="noopener">Manage your backgrounds in Settings › Backgrounds</a>
-      (where each picture is used, rename, delete)
-    </p>
+    {#if manageLink}
+      <p class="manage-link">
+        <a href="/settings/backgrounds" target="_blank" rel="noopener">Manage your backgrounds in Settings › Backgrounds</a>
+        (where each picture is used, rename, delete)
+      </p>
+    {/if}
 
     {#if uploadError}
       <p class="upload-error">{uploadError}</p>

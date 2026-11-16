@@ -10,16 +10,20 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
 
 let made: { dashId?: string; pictureId?: string } = {};
 
-async function importWithFolder(page: Page, context: BrowserContext, p: string, pictureUrl: string) {
+async function importWithFolder(page: Page, context: BrowserContext, p: string, pictureUrl: string, everywhere = false) {
   const id = (s: string) => `${p}-${s}`;
   const dash = {
     id: id('dash'), name: `Home ${p}`, order: 0, path: `/${p}`, revision: 1,
+    // everywhere: the dashboard and the tab use the picture too (three places).
+    ...(everywhere ? { background: { type: 'image', value: pictureUrl } } : {}),
     settings: {
       statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null,
       editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null
     },
     tabs: [{
-      id: id('tab'), name: 'Media', order: 0, root: {
+      id: id('tab'), name: 'Media', order: 0,
+      ...(everywhere ? { background: { type: 'slideshow', images: [pictureUrl, '/presets/data-center.jpg'] } } : {}),
+      root: {
         columns: 24, children: [{
           id: id('folder'), kind: 'folder', name: 'Services', display: 'expanded', shape: 'rounded', showTitle: true,
           size: 'medium', contentSize: 'medium', placement: { x: 0, y: 0, w: 8, h: 6 },
@@ -123,4 +127,29 @@ test('Settings › Backgrounds: built-in pictures are listed with ?v= and no Edi
   await page.setViewportSize({ width: 1024, height: 800 });
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow).toBeLessThanOrEqual(0);
+});
+
+test('Settings › Backgrounds: a picture used in three places at 1024 px and Extra large text; the closed list takes no room', async ({ page, context }) => {
+  const p = `bgq${Date.now().toString(36)}`;
+  const preset = '/presets/network-grid.jpg';
+  const f = await importWithFolder(page, context, p, preset, true);
+  await page.setViewportSize({ width: 1024, height: 800 });
+  await page.goto('/settings/backgrounds');
+  const up = page.locator('.navbar').getByRole('button', { name: 'Increase text size' });
+  for (let i = 0; i < 4 && (await up.isEnabled()); i++) await up.click();
+  await expect(up).toBeDisabled();
+  const row = page.getByRole('list', { name: 'Built-in backgrounds' }).locator(`:scope > li[data-bg-url="${preset}"]`);
+  await expect(row).toContainText(`Used by 1 dashboard, 1 tab and 1 folder: ${f.name} and 2 more`);
+  const places = row.locator('.places');
+  await expect(places).toBeHidden();
+  const closed = (await row.boundingBox())!.height;
+  // Open it with the keyboard: every place, each with Locate.
+  await row.locator('summary').focus();
+  await page.keyboard.press('Enter');
+  await expect(places).toBeVisible();
+  await expect(places.locator('li')).toHaveCount(3);
+  await expect(places).toContainText(`${f.name} › Media › Services`);
+  expect((await row.boundingBox())!.height).toBeGreaterThan(closed);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+  await page.evaluate(() => localStorage.setItem('hops_text_size', 'medium'));
 });

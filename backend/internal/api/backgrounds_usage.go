@@ -235,3 +235,34 @@ func (r *Router) handleBackgroundUsage(w http.ResponseWriter, req *http.Request)
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, resp)
 }
+
+// unrecordedBackgroundFile finds the picture file whose name without its
+// extension is id (the ID the list gives a file with no record), with any
+// case of extension ("Photo.JPG"). Only names from the folder listing are
+// returned, so id can never point outside it; the name must pass
+// ValidImageName and have a background picture extension. regularOnly
+// refuses anything but a regular file (a symlink, a device).
+func (r *Router) unrecordedBackgroundFile(id string, regularOnly bool) (string, bool) {
+	if id == "" || strings.ContainsAny(id, "/\\") {
+		return "", false
+	}
+	entries, err := os.ReadDir(filepath.Join(r.config.DataDir, "backgrounds"))
+	if err != nil {
+		if !os.IsNotExist(err) {
+			slog.Warn("backgrounds: could not list the pictures folder", "component", "backgrounds", "error", err)
+		}
+		return "", false
+	}
+	for _, e := range entries {
+		name := e.Name()
+		ext := filepath.Ext(name)
+		if e.IsDir() || name[:len(name)-len(ext)] != id || !database.AllowedImageExt("backgrounds", strings.ToLower(ext)) || !database.ValidImageName(name) {
+			continue
+		}
+		if regularOnly && !e.Type().IsRegular() {
+			continue
+		}
+		return name, true
+	}
+	return "", false
+}

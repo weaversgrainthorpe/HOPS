@@ -27,7 +27,7 @@
   const sections = [
     { href: '/settings/dashboards', label: 'Dashboards', icon: 'mdi:view-dashboard-outline' },
     { href: '/settings/icons', label: 'Icons', icon: 'mdi:image-multiple-outline' },
-    { href: '/settings/backgrounds', label: 'Backgrounds', icon: 'mdi:image-multiple' },
+    { href: '/settings/backgrounds', label: 'Backgrounds', icon: 'mdi:wallpaper' },
     { href: '/settings/global', label: 'Global settings', icon: 'mdi:tune' },
     { href: '/settings/discovery', label: 'Discovery', icon: 'mdi:radar' },
     { href: '/settings/helpers', label: 'HOPS helpers', icon: 'mdi:laptop' },

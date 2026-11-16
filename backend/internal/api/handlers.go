@@ -2999,7 +2999,8 @@ func (r *Router) handleListBackgrounds(w http.ResponseWriter, req *http.Request)
 						// Use a friendly display name for orphan files
 						displayName := fmt.Sprintf("Uploaded Image %d", orphanCount)
 						bgData.Images = append(bgData.Images, BackgroundImage{
-							ID:       strings.TrimSuffix(filename, ext),
+							// The name without its extension, whatever its case ("Photo.JPG" → "Photo").
+							ID:       filename[:len(filename)-len(ext)],
 							Name:     displayName,
 							URL:      url,
 							Category: "uploaded",
@@ -3082,24 +3083,16 @@ func (r *Router) handleUpdateBackgroundImage(w http.ResponseWriter, req *http.Re
 	// A picture file without a record (the list shows it as "Uploaded
 	// Image N") gets one now, so it can be named and moved like the others.
 	if !found {
-		backgroundsDir := filepath.Join(r.config.DataDir, "backgrounds")
-		for _, ext := range []string{".png", ".jpg", ".jpeg", ".gif", ".webp"} {
-			name := imageID + ext
-			if !database.ValidImageName(name) {
-				break
+		if name, ok := r.unrecordedBackgroundFile(imageID, true); ok {
+			img := BackgroundImage{ID: imageID, Name: update.Name, URL: "/backgrounds/" + name, Category: update.Category, Source: "uploaded"}
+			if img.Name == "" {
+				img.Name = imageID
 			}
-			if st, err := os.Lstat(filepath.Join(backgroundsDir, name)); err == nil && st.Mode().IsRegular() { // #nosec G703 -- name validated (ValidImageName)
-				img := BackgroundImage{ID: imageID, Name: update.Name, URL: "/backgrounds/" + name, Category: update.Category, Source: "uploaded"}
-				if img.Name == "" {
-					img.Name = imageID
-				}
-				if img.Category == "" {
-					img.Category = "uploaded"
-				}
-				bgData.Images = append(bgData.Images, img)
-				found = true
-				break
+			if img.Category == "" {
+				img.Category = "uploaded"
 			}
+			bgData.Images = append(bgData.Images, img)
+			found = true
 		}
 	}
 
@@ -3150,23 +3143,15 @@ func (r *Router) handleDeleteBackground(w http.ResponseWriter, req *http.Request
 	// tracked). Deleted files MOVE to the attic (a backup may still
 	// refer to them); a failure refuses the delete, visibly.
 	if imageToDelete == nil {
-		backgroundsDir := filepath.Join(r.config.DataDir, "backgrounds")
-		extensions := []string{".png", ".jpg", ".jpeg", ".gif", ".webp"}
-		for _, ext := range extensions {
-			name := imageID + ext
-			if !database.ValidImageName(name) {
-				break
-			}
-			if _, err := os.Lstat(filepath.Join(backgroundsDir, name)); err == nil { // #nosec G703 -- name validated (ValidImageName) / embedded FS path, not raw request input
-				if _, err := r.backupManager.MoveToAttic("backgrounds", name); err != nil {
-					slog.Error("background delete: could not move the file to the attic", "component", "backgrounds", "file", name, "error", err)
-					writeJSONError(w, plainFailure("Couldn't move the picture's file aside, so it was not deleted", err), http.StatusInternalServerError)
-					return
-				}
-				slog.Info("background deleted", "component", "backgrounds", "file", name)
-				writeJSONSuccess(w)
+		if name, ok := r.unrecordedBackgroundFile(imageID, false); ok {
+			if _, err := r.backupManager.MoveToAttic("backgrounds", name); err != nil {
+				slog.Error("background delete: could not move the file to the attic", "component", "backgrounds", "file", name, "error", err)
+				writeJSONError(w, plainFailure("Couldn't move the picture's file aside, so it was not deleted", err), http.StatusInternalServerError)
 				return
 			}
+			slog.Info("background deleted", "component", "backgrounds", "file", name)
+			writeJSONSuccess(w)
+			return
 		}
 		writeJSONError(w, "Image not found", http.StatusNotFound)
 		return
