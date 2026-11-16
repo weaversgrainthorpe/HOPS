@@ -697,7 +697,7 @@ Iconify name is fetched from the internet the first time it is used.
 **Settings › Icons › Offline and limits** shows the counts.
 
 **Settings › Icons** also manages **Your icons**, laid out like the
-**Duplicates** report: one box per icon. Its top line shows the picture,
+**Duplicates** report: each icon has its own group. Its top line shows the picture,
 the name, and a small line with its category and how much it is used
 (*used by 3 tiles*, or *not used*). **Edit…** (rename it, or move it to
 another category) and **Delete** are on the right. Under that line, every
@@ -720,7 +720,7 @@ used on your Media tab). Filter by category (click a category with its
 count, or use **Show category**), and **Sort by** **Name**, **Most used**
 or **Not used first**. **Upload icons** (one or several at a time) into a
 category, or add one **From address**. **Packaged icons**, further down,
-uses the same boxes, with **Copy name** instead of Edit… and Delete. Add
+uses the same layout, with **Copy name** instead of Edit… and Delete. Add
 your own categories under **Your categories**.
 
 **Where icons from your devices go.** When you make a tile with a device's
@@ -1806,7 +1806,7 @@ shows every background picture and where it is used, so you can tidy up
 without opening each dashboard.
 
 - **Your backgrounds**: the pictures you uploaded, laid out like the
-  **Duplicates** report: one box per picture. Its top line shows a small
+  **Duplicates** report: each picture has its own group. Its top line shows a small
   picture, the name, and a small line with its category, its file size and
   picture size (for example *1.2 MB, 1920×1080*) and how much it is used
   (*used by 1 dashboard and 1 folder*, or *not used*), with **Edit…** and
@@ -1833,7 +1833,7 @@ without opening each dashboard.
   another picture. The deleted file is kept with the deleted pictures your
   backups may still need.
 - **Built-in backgrounds** lists the pictures that come with HOPS, in the
-  same boxes. They can't be changed or deleted, but each lists the places
+  same layout. They can't be changed or deleted, but each lists the places
   that use it, with **Locate**.
 - The chips (**All**, **Uploads**, then each category, with counts),
   **Search backgrounds** (a picture's name, its category, or the name of a

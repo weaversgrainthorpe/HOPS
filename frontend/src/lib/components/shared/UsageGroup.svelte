@@ -113,15 +113,15 @@
             </span>
           </div>
           {#if p.tile}
-            <ReportRowActions tile={p.tile} deletable={false} onchanged={onplacechanged} />
+            <ReportRowActions tile={p.tile} deletable={false} label={p.name} onchanged={onplacechanged} />
           {:else if p.locate || p.dashboardPath !== undefined || p.editDashboardId}
             <div class="btns">
               {#if p.locate || p.dashboardPath !== undefined}
-                <button type="button" class="btn-secondary" onclick={() => locate(p)}>Locate</button>
+                <button type="button" class="btn-secondary" aria-label={`Locate ${p.name}`} onclick={() => locate(p)}>Locate</button>
               {/if}
               {#if p.editDashboardId && oneditdashboard}
                 {@const id = p.editDashboardId}
-                <button type="button" class="btn-secondary" onclick={() => oneditdashboard(id)}>Edit…</button>
+                <button type="button" class="btn-secondary" aria-label={`Edit ${p.name}`} onclick={() => oneditdashboard(id)}>Edit…</button>
               {/if}
             </div>
           {/if}

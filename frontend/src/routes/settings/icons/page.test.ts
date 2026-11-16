@@ -19,7 +19,8 @@ const api = vi.hoisted(() => ({
 	updateIconCategory: vi.fn(),
 	deleteIconCategory: vi.fn(),
 	previewIconFromAddress: vi.fn(),
-	addIconFromAddress: vi.fn()
+	addIconFromAddress: vi.fn(),
+	saveDashboardV3: vi.fn()
 }));
 vi.mock('$lib/utils/api', async () => ({
 	...(await vi.importActual<object>('$lib/utils/api')),
@@ -186,7 +187,7 @@ describe('/settings/icons', () => {
 		for (const r of rows) {
 			expect(within(r).getAllByRole('button').map((b) => b.textContent?.trim())).toEqual(['Locate', 'Edit…']);
 		}
-		await fireEvent.click(within(rows[2]).getByRole('button', { name: 'Locate' }));
+		await fireEvent.click(within(rows[2]).getByRole('button', { name: 'Locate Jelly' }));
 		expect(showOnDashboard).toHaveBeenLastCalledWith({
 			kind: 'tile', id: 't2', name: 'Jelly', dashboardId: 'd1', dashboardPath: '/home', dashboardName: 'Home', tabId: 'tab1', folderIds: ['f1']
 		});
@@ -205,14 +206,75 @@ describe('/settings/icons', () => {
 		render(Page);
 		await screen.findByRole('list', { name: 'Your icons' });
 		const [plex, emby] = placeRows(card('Alpha <b>bold</b>'));
-		await fireEvent.click(within(plex).getByRole('button', { name: 'Edit…' }));
+		await fireEvent.click(within(plex).getByRole('button', { name: 'Edit Plex' }));
 		const dlg = await screen.findByRole('dialog');
 		expect(within(dlg).queryByRole('button', { name: /^Delete/ })).toBeNull();
 		await fireEvent.click(within(dlg).getByRole('button', { name: /Cancel/ }));
 		// Emby's dashboard isn't in the stored dashboards: the row says so and the usage is read again.
 		const before = api.getIconUsage.mock.calls.length;
-		await fireEvent.click(within(emby).getByRole('button', { name: 'Edit…' }));
+		await fireEvent.click(within(emby).getByRole('button', { name: 'Edit Emby' }));
 		await waitFor(() => expect(api.getIconUsage.mock.calls.length).toBe(before + 1));
+		config.set(null);
+	});
+
+	/** Home › Main holds Plex, using Alpha's picture; the Edit… dialog changes it to mdi:one and saves. */
+	async function changePlexIcon() {
+		config.set({
+			schemaVersion: 3, layoutVersion: LAYOUT_VERSION,
+			dashboards: [{
+				id: 'd1', name: 'Home', path: '/home', revision: 4,
+				tabs: [{ id: 'tab1', name: 'Main', root: { columns: 24, children: [
+					{ id: 't1', kind: 'tile', type: 'link', name: 'Plex', url: 'http://plex.example.lan', iconUrl: '/icons/a.png', openMode: 'newtab', size: 'small', order: 0, placement: { x: 0, y: 0, w: 4, h: 4 } }
+				] } }]
+			}]
+		} as never);
+		api.saveDashboardV3.mockImplementation(async (_id: string, d: object, rev: number) => ({
+			revision: rev + 1,
+			layout: { schemaVersion: 3, layoutVersion: LAYOUT_VERSION, dashboards: [{ ...d, revision: rev + 1 }] }
+		}));
+		render(Page);
+		await screen.findByRole('list', { name: 'Your icons' });
+		const [plex] = placeRows(card('Alpha <b>bold</b>'));
+		await fireEvent.click(within(plex).getByRole('button', { name: 'Edit Plex' }));
+		const dlg = await screen.findByRole('dialog');
+		await fireEvent.click(within(dlg).getByRole('button', { name: /Edit icon/ }));
+		const iconDlg = await screen.findByRole('dialog', { name: /icon/i });
+		const field = within(iconDlg).getByRole('combobox', { name: /Iconify icon name/ });
+		await fireEvent.input(field, { target: { value: 'mdi:one' } });
+		await fireEvent.blur(field);
+		await fireEvent.click(within(iconDlg).getByRole('button', { name: 'Done' }));
+		await fireEvent.click(within(dlg).getByRole('button', { name: 'Save' }));
+		await waitFor(() => expect(api.saveDashboardV3).toHaveBeenCalledTimes(1));
+		const sent = api.saveDashboardV3.mock.calls[0][1] as { tabs: { root: { children: { icon?: string; iconUrl?: string }[] } }[] };
+		expect(sent.tabs[0].root.children[0]).toMatchObject({ icon: 'mdi:one' });
+		expect(sent.tabs[0].root.children[0].iconUrl).toBeFalsy();
+		return plex;
+	}
+
+	it("a tile's Edit… that changes its icon reads where icons are used again, and the tile moves to its new icon", async () => {
+		const plexUse = usage.icons.ia[0];
+		const after = structuredClone(usage) as typeof usage & { packaged: unknown };
+		after.icons.ia = after.icons.ia.slice(1);
+		after.packaged = { images: {}, names: { 'mdi:one': [plexUse] } };
+		api.getIconUsage.mockResolvedValueOnce(structuredClone(usage)).mockResolvedValue(after);
+		await changePlexIcon();
+		await waitFor(() => expect(placeRows(card('Alpha <b>bold</b>')).map(placeText)).toEqual([['Emby', 'Media › Tab'], ['Jelly', 'Home › Main › Box']]));
+		expect(usedOf(card('Alpha <b>bold</b>'))).toBe('used by 2 tiles');
+		const one = document.querySelector('[data-key="mdi:one"]') as HTMLElement;
+		await waitFor(() => expect(placeRows(one).map(placeText)).toEqual([['Plex', 'Home › Main']]));
+		config.set(null);
+	});
+
+	it('a failed re-read after a saved Edit… is said on the row and in a toast, and every heading is marked out of date', async () => {
+		const { toast } = await import('$lib/stores/toast');
+		const spy = vi.spyOn(toast, 'error');
+		api.getIconUsage.mockResolvedValueOnce(structuredClone(usage)).mockRejectedValue(new Error('timed out'));
+		const plex = await changePlexIcon();
+		await waitFor(() => expect(plex.querySelector('[data-row-note]')?.textContent).toContain("The list couldn't be brought up to date: timed out"));
+		expect(spy).toHaveBeenCalledWith(expect.stringContaining("The list couldn't be brought up to date"));
+		expect(usedOf(card('Alpha <b>bold</b>'))).toBe('used by 3 tiles (may be out of date)');
+		expect(screen.getAllByRole('alert').map((a) => a.textContent).join(' ')).toContain("Couldn't work out where the icons are used: timed out");
+		spy.mockRestore();
 		config.set(null);
 	});
 
@@ -235,9 +297,11 @@ describe('/settings/icons', () => {
 			['Home', 'Dashboard']
 		]);
 		for (const r of rows) expect(within(r).getAllByRole('button').map((x) => x.textContent?.trim())).toEqual(['Locate']);
-		await fireEvent.click(within(rows[0]).getByRole('button', { name: 'Locate' }));
+		// Their kind's symbol, not the icon itself (only a tile shows its own picture).
+		for (const r of rows) expect(r.querySelector('.place-icon img')).toBeNull();
+		await fireEvent.click(within(rows[0]).getByRole('button', { name: 'Locate Media' }));
 		expect(showOnDashboard).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'folder', id: 'f9', folderIds: ['f9'], tabId: 'tab1' }));
-		await fireEvent.click(within(rows[2]).getByRole('button', { name: 'Locate' }));
+		await fireEvent.click(within(rows[2]).getByRole('button', { name: 'Locate Home' }));
 		expect(goto).toHaveBeenLastCalledWith('/home');
 	});
 

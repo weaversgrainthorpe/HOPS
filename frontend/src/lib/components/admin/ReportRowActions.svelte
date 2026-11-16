@@ -50,8 +50,13 @@
      * icon with Locate and Edit… only; deleting tiles belongs to the reports).
      */
     deletable?: boolean;
+    /**
+     * Which place the buttons are for, in their screen-reader names ("Locate Plex", "Edit Plex"), where a
+     * list repeats them (Settings › Icons). Without it they are plain "Locate" and "Edit…".
+     */
+    label?: string;
   }
-  let { tile, address, gone = '', onchanged, deletable = true }: Props = $props();
+  let { tile, address, gone = '', onchanged, deletable = true, label }: Props = $props();
 
   /** What the last action had to say (a refusal or failure), shown on the row. */
   let note = $state('');
@@ -140,7 +145,9 @@
       if (r.ok) {
         editing = null;
         toast.success(r.message);
-        await refresh({ kind: 'edited', id: tile.id, before: r.before, after: r.after });
+        // Saved, but the list couldn't be read again: said on the row too, not only in a toast.
+        const failed = await refresh({ kind: 'edited', id: tile.id, before: r.before, after: r.after });
+        if (failed) note = failed;
         return;
       }
       if (!r.conflict) {
@@ -178,7 +185,8 @@
       if (r.ok) {
         editing = null;
         toast.success(r.message);
-        await refresh({ kind: 'deleted', id: tile.id });
+        const failed = await refresh({ kind: 'deleted', id: tile.id });
+        if (failed) note = failed;
         return;
       }
       if (r.cancelled) return;
@@ -207,8 +215,8 @@
 
 <div class="row-actions" data-row-actions>
   <div class="btns">
-    <button type="button" class="btn-secondary" onclick={locate}>Locate</button>
-    <button type="button" class="btn-secondary" onclick={edit} data-row-edit>Edit…</button>
+    <button type="button" class="btn-secondary" onclick={locate} aria-label={label ? `Locate ${label}` : undefined}>Locate</button>
+    <button type="button" class="btn-secondary" onclick={edit} data-row-edit aria-label={label ? `Edit ${label}` : undefined}>Edit…</button>
     {#if address}<button type="button" class="btn-secondary" onclick={openAddress}>Open address</button>{/if}
     {#if deletable}<ActionButton action="delete" busy={deleting} onclick={remove} data-row-delete />{/if}
   </div>

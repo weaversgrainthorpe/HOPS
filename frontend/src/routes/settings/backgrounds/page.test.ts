@@ -116,7 +116,7 @@ describe('Settings › Backgrounds', () => {
 		expect(within(grid).queryByRole('button', { name: /^Delete/ })).toBeNull();
 		const [lab] = placeRows(grid);
 		expect(placeText(lab)).toEqual(['Home › Lab', 'Tab']);
-		await fireEvent.click(within(lab).getByRole('button', { name: 'Locate' }));
+		await fireEvent.click(within(lab).getByRole('button', { name: 'Locate Home › Lab' }));
 		expect(showOnDashboard).toHaveBeenCalledWith({
 			kind: 'tab', id: 't2', tabId: 't2', folderIds: [], dashboardId: 'd1', dashboardPath: '/home', dashboardName: 'Home'
 		});
@@ -151,12 +151,12 @@ describe('Settings › Backgrounds', () => {
 			['Home › Media', 'Tab, one of its slideshow pictures'],
 			['Home › Media › Services', 'Folder']
 		]);
-		await fireEvent.click(within(items[2]).getByRole('button', { name: 'Locate' }));
+		await fireEvent.click(within(items[2]).getByRole('button', { name: 'Locate Home › Media › Services' }));
 		expect(showOnDashboard).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'folder', id: 'f1', folderIds: ['f1'], tabId: 't1' }));
-		await fireEvent.click(within(items[0]).getByRole('button', { name: 'Locate' }));
+		await fireEvent.click(within(items[0]).getByRole('button', { name: 'Locate Home' }));
 		expect(goto).toHaveBeenCalledWith('/home');
 		// Edit…: only the dashboard (its own dialog can save from Settings; a tab's or folder's is edit mode's).
-		expect(items.map((li) => !!within(li).queryByRole('button', { name: 'Edit…' }))).toEqual([true, false, false]);
+		expect(items.map((li) => !!within(li).queryByRole('button', { name: /^Edit / }))).toEqual([true, false, false]);
 	});
 
 	it("a dashboard place's Edit… opens the dashboard's dialog; closing it reads where pictures are used again", async () => {
@@ -166,7 +166,7 @@ describe('Settings › Backgrounds', () => {
 		} as never);
 		await shown();
 		const [home] = placeRows(rowOf(yours(), A));
-		await fireEvent.click(within(home).getByRole('button', { name: 'Edit…' }));
+		await fireEvent.click(within(home).getByRole('button', { name: 'Edit Home' }));
 		const dlg = await screen.findByRole('dialog', { name: 'Edit dashboard' });
 		expect(within(dlg).getByRole('tab', { name: 'Background' }).getAttribute('aria-selected')).toBe('true');
 		const before = api.getBackgroundUsage.mock.calls.length;

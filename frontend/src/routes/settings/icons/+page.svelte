@@ -334,7 +334,7 @@
             shownName={shownIconName(icon.name)}
             parts={[{ text: catName }, ...(tag ? [{ text: tag, kind: 'tag' as const }] : [])]}
             usedText={uses ? usedByLine(uses) : ''}
-            places={uses ? uses.map((u, i) => iconPlace(u, i, { iconUrl: icon.imageUrl })) : null}
+            places={uses ? uses.map((u, i) => iconPlace(u, i, u.kind === 'tile' ? { iconUrl: icon.imageUrl } : {})) : null}
             stale={usageStale}
             placesLabel={`Where ${icon.name} is used`}
             onplacechanged={refreshUsage}

@@ -213,7 +213,7 @@
               ...(cat && cat !== SOURCE_LABEL[item.source] ? [{ text: cat }] : [])
             ]}
             usedText={uses ? usedByLine(uses) : ''}
-            places={uses ? uses.map((u, i) => iconPlace(u, i, item.imageUrl ? { iconUrl: item.imageUrl } : { icon: item.icon })) : null}
+            places={uses ? uses.map((u, i) => iconPlace(u, i, u.kind !== 'tile' ? {} : item.imageUrl ? { iconUrl: item.imageUrl } : { icon: item.icon })) : null}
             stale={usageStale}
             placesLabel={`Where ${item.label} is used`}
             onplacechanged={onUsageChanged}
