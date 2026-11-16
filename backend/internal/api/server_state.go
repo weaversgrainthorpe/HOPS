@@ -11,6 +11,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/safemode"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 )
 
@@ -159,12 +160,16 @@ func listenWords(choice string) string {
 // ListenProblem turns a failed bind into plain words: why HOPS can't use
 // port on this computer.
 func ListenProblem(port int, err error) string {
+	winInUse, winDenied, winNoAddr := platformListenErrors(err)
 	switch {
-	case errors.Is(err, syscall.EADDRINUSE):
+	case errors.Is(err, syscall.EADDRINUSE), winInUse:
 		return fmt.Sprintf("port %d is already used by another program on this computer", port)
+	case winDenied:
+		// Windows: a port another program holds exclusively, or one Windows reserves (Hyper-V, WSL).
+		return fmt.Sprintf("Windows doesn't let HOPS use port %d (another program holds it, or Windows reserves it: in PowerShell, netsh interface ipv4 show excludedportrange protocol=tcp lists the reserved ones)", port)
 	case errors.Is(err, syscall.EACCES), errors.Is(err, syscall.EPERM):
 		return fmt.Sprintf("HOPS isn't allowed to use port %d on this computer (numbers below 1024 need special permission)", port)
-	case errors.Is(err, syscall.EADDRNOTAVAIL):
+	case errors.Is(err, syscall.EADDRNOTAVAIL), winNoAddr:
 		return fmt.Sprintf("this computer has no such address to listen on for port %d", port)
 	}
 	return fmt.Sprintf("HOPS can't use port %d: %v", port, err)
@@ -202,7 +207,8 @@ func (r *Router) checkServerSetting(req *http.Request, key, value string) string
 		if value == settings.ListenLocal {
 			if ip := net.ParseIP(remoteAddrIP(req.RemoteAddr)); ip == nil || !ip.IsLoopback() {
 				return "You're using HOPS from another device, which couldn't reach HOPS after the restart with \"This computer only\". " +
-					"Set up the reverse proxy on this computer first, open HOPS through it, then choose this. Nothing was changed."
+					"Set up the reverse proxy on this computer first, open HOPS through it, then choose this. (A proxy running in a " +
+					"Docker container usually can't reach HOPS this way: keep Every network connection for it.) Nothing was changed."
 			}
 		}
 		return ""
@@ -241,6 +247,11 @@ func (r *Router) handleRestart(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 	slog.Info("restart requested from Settings › Global settings", "component", "settings")
+	// The next start takes no start-up backup: a restart changes no data, and a backup per click
+	// would push older automatic backups out. A mark that can't be written only means one more backup.
+	if err := safemode.MarkRestart(r.config.DataDir, time.Now()); err != nil {
+		slog.Warn("could not mark the restart; the next start takes its usual start-up backup", "component", "settings", "error", err)
+	}
 	writeJSON(w, map[string]interface{}{
 		"restarting": true,
 		"bootId":     r.bootID,

@@ -13,6 +13,8 @@ export interface WaitOptions {
 	fetchImpl?: typeof fetch;
 	sleep?: (ms: number) => Promise<void>;
 	now?: () => number;
+	/** Stop early (HOPS answered at its new address first). */
+	stopped?: () => boolean;
 }
 
 /** Wait until HOPS answers again as a new start (a boot id other than `oldBootId`). */
@@ -23,7 +25,7 @@ export async function waitForRestart(oldBootId: string, opts: WaitOptions = {}):
 	const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
 	const now = opts.now ?? (() => Date.now());
 	const until = now() + timeout;
-	while (now() < until) {
+	while (now() < until && !opts.stopped?.()) {
 		await sleep(interval);
 		try {
 			const res = await doFetch('/api/health', { cache: 'no-store', credentials: 'same-origin' });
@@ -38,16 +40,65 @@ export async function waitForRestart(oldBootId: string, opts: WaitOptions = {}):
 	return { ok: false, reason: 'timeout' };
 }
 
+/** Load one picture; true when it loaded (a server answered with it). */
+function loadImage(url: string): Promise<boolean> {
+	return new Promise((resolve) => {
+		const img = new Image();
+		const done = (ok: boolean) => {
+			img.onload = img.onerror = null;
+			resolve(ok);
+		};
+		img.onload = () => done(true);
+		img.onerror = () => done(false);
+		img.src = url;
+	});
+}
+
+export interface ProbeOptions {
+	timeoutMs?: number;
+	intervalMs?: number;
+	load?: (url: string) => Promise<boolean>;
+	sleep?: (ms: number) => Promise<void>;
+	now?: () => number;
+	/** Stop early (the other address answered first). */
+	stopped?: () => boolean;
+}
+
+/**
+ * Wait until HOPS answers at another address (a new port). The page can't read another origin's API
+ * (the content security policy allows it to connect only to its own address), but it may show
+ * pictures from anywhere: HOPS's own small icon loading from the new address is a real answer.
+ * False when it never did (or the wait was stopped): never "answers" without seeing it.
+ */
+export async function waitForAddress(origin: string, opts: ProbeOptions = {}): Promise<boolean> {
+	const timeout = opts.timeoutMs ?? 60_000;
+	const interval = opts.intervalMs ?? 1_000;
+	const load = opts.load ?? loadImage;
+	const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+	const now = opts.now ?? (() => Date.now());
+	const until = now() + timeout;
+	while (now() < until && !opts.stopped?.()) {
+		await sleep(interval);
+		if (await load(`${origin}/favicon-16x16.png?restart=${now()}`)) return true;
+	}
+	return false;
+}
+
 /** The address HOPS will answer on after the restart, when the saved port differs from the one in use. */
 export function addressAfterRestart(loc: { protocol: string; hostname: string }, port: number): string {
+	return `${originAt(loc, port)}/settings/global`;
+}
+
+/** This page's scheme and host with another port: "http://hops.example.lan:9090". */
+export function originAt(loc: { protocol: string; hostname: string }, port: number): string {
 	const host = loc.hostname.includes(':') ? `[${loc.hostname}]` : loc.hostname;
-	return `${loc.protocol}//${host}:${port}/settings/global`;
+	return `${loc.protocol}//${host}:${port}`;
 }
 
 /** Other ways to restart HOPS, by how it was installed: what to type, and where. */
 export const OTHER_RESTART_WAYS: readonly { how: string; command: string }[] = [
 	{ how: 'Linux, installed with install.sh (a terminal on the HOPS computer)', command: 'sudo systemctl restart hops' },
-	{ how: 'Proxmox container (the container\'s console)', command: 'systemctl restart hops' },
+	{ how: 'Proxmox container (on the Proxmox host, pct enter <container ID>, then)', command: 'systemctl restart hops' },
 	{ how: 'Docker (a terminal on the Docker host; use your container\'s name)', command: 'docker restart hops' },
 	{ how: 'Docker Compose (a terminal, in the folder with docker-compose.yml)', command: 'docker compose restart' },
 	{ how: 'Windows service with NSSM (PowerShell as Administrator: right-click Start › Terminal (Admin))', command: 'C:\\hops\\nssm.exe restart HOPS' },

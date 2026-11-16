@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/safemode"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 )
 
@@ -255,5 +256,9 @@ func TestRestartEndpoint(t *testing.T) {
 	case <-rt.ShutdownRequested():
 	case <-time.After(2 * time.Second):
 		t.Fatal("no restart was requested")
+	}
+	// The next start takes no start-up backup (no older automatic backup is pushed out).
+	if !safemode.TakeRestartMark(rt.config.DataDir, time.Now()) {
+		t.Fatal("the restart was not marked for the next start")
 	}
 }

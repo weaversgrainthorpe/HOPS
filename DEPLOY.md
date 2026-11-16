@@ -568,7 +568,11 @@ programs on that machine: open HOPS through the proxy, then choose **This
 computer only (a proxy on the same machine)** in **Settings › Global
 settings › Server › Listen on** and click **Restart HOPS**. Point the proxy
 at `http://127.0.0.1:8080` (your port). HOPS refuses this choice when you
-are using it from another device, which couldn't reach it afterwards.
+are using it from another device, which couldn't reach it afterwards. A
+proxy running in a Docker container on the same machine usually can't reach
+HOPS this way (to the container, 127.0.0.1 is the container itself): keep
+**Every network connection** for it, and add the proxy under **Trusted proxy
+addresses** instead.
 
 **SSH script tiles.** The HOPS helper on each computer, and the run window
 in the browser, keep a connection open to HOPS and stream over it. HOPS

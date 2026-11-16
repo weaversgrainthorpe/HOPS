@@ -94,3 +94,35 @@ func TestOpenListenerWithNothingToFallBackTo(t *testing.T) {
 		t.Fatal("a port that couldn't be used was remembered")
 	}
 }
+
+// The fallback keeps the Listen on choice you saved when it works on the last
+// port that worked: a port problem never widens "This computer only" back to
+// every network connection.
+func TestOpenListenerFallbackKeepsTheWantedListenOn(t *testing.T) {
+	dir := t.TempDir()
+	busy, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer busy.Close()
+	bad := busy.Addr().(*net.TCPAddr).Port
+	good := freePort(t)
+	if err := safemode.RememberAddr(dir, good, settings.ListenAll); err != nil {
+		t.Fatal(err)
+	}
+	ln, serving, err := openListener(dir, "", bad, settings.ListenLocal)
+	if err != nil {
+		t.Fatalf("no fallback: %v", err)
+	}
+	defer ln.Close()
+	a := ln.Addr().(*net.TCPAddr)
+	if a.Port != good || !a.IP.IsLoopback() {
+		t.Fatalf("bound %v, want 127.0.0.1:%d (the wanted This computer only, on the last port)", a, good)
+	}
+	if serving.Listen != settings.ListenLocal || serving.Fallback.UsingListen != settings.ListenLocal {
+		t.Fatalf("serving %+v / %+v", serving, serving.Fallback)
+	}
+	if _, l, _ := safemode.LastAddr(dir); l != settings.ListenLocal {
+		t.Fatalf("remembered listen %q", l)
+	}
+}

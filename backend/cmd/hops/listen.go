@@ -34,25 +34,53 @@ func openListener(dataDir, hostOverride string, port int, listen string) (net.Li
 	ln, err := netListen("tcp", addr(listen, port))
 	if err != nil {
 		lastPort, lastListen, ok := safemode.LastAddr(dataDir)
-		if !ok || addr(lastListen, lastPort) == addr(listen, port) {
+		if !ok {
 			return nil, serving, fmt.Errorf("%s, and there is no other address that worked before to go back to", api.ListenProblem(port, err))
 		}
-		ln2, err2 := netListen("tcp", addr(lastListen, lastPort))
-		if err2 != nil {
-			return nil, serving, fmt.Errorf("%s, and the last address that worked (port %d) can't be used either: %s",
-				api.ListenProblem(port, err), lastPort, api.ListenProblem(lastPort, err2))
+		// Keep the Listen on choice you saved if it works on the last port that worked (so "This
+		// computer only" is never undone by a port problem); only then the whole last address.
+		var tried []string
+		var lastErr error
+		for _, choice := range []string{listen, lastListen} {
+			a := addr(choice, lastPort)
+			if a == addr(listen, port) || containsAddr(tried, a) {
+				continue
+			}
+			tried = append(tried, a)
+			ln2, err2 := netListen("tcp", a)
+			if err2 != nil {
+				lastErr = err2
+				continue
+			}
+			ln = ln2
+			serving.Fallback = &api.ListenFallback{
+				WantedPort: port, WantedListen: listen, UsingPort: lastPort, UsingListen: choice,
+				Reason: api.ListenProblem(port, err),
+			}
+			serving.Port, serving.Listen = lastPort, choice
+			slog.Error("could not listen on the saved address; using the last port that worked (Settings › Global settings › Server says so)",
+				"wanted_port", port, "using_port", lastPort, "using_listen", choice, "reason", serving.Fallback.Reason)
+			break
 		}
-		ln = ln2
-		serving.Fallback = &api.ListenFallback{
-			WantedPort: port, WantedListen: listen, UsingPort: lastPort, UsingListen: lastListen,
-			Reason: api.ListenProblem(port, err),
+		if ln == nil {
+			if lastErr == nil {
+				return nil, serving, fmt.Errorf("%s, and there is no other address that worked before to go back to", api.ListenProblem(port, err))
+			}
+			return nil, serving, fmt.Errorf("%s, and the last port that worked (%d) can't be used either: %s",
+				api.ListenProblem(port, err), lastPort, api.ListenProblem(lastPort, lastErr))
 		}
-		serving.Port, serving.Listen = lastPort, lastListen
-		slog.Error("could not listen on the saved address; using the last one that worked (Settings › Global settings › Server says so)",
-			"wanted_port", port, "using_port", lastPort, "reason", serving.Fallback.Reason)
 	}
 	if err := safemode.RememberAddr(dataDir, serving.Port, serving.Listen); err != nil {
 		slog.Warn("could not remember the address for the recovery page and the next start", "error", err)
 	}
 	return ln, serving, nil
+}
+
+func containsAddr(list []string, a string) bool {
+	for _, x := range list {
+		if x == a {
+			return true
+		}
+	}
+	return false
 }

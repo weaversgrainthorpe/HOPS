@@ -147,3 +147,29 @@ func TestHandlerUsesTheLeadWhenGiven(t *testing.T) {
 		t.Errorf("status %d, page:\n%s", rec.Code, page)
 	}
 }
+
+// Restart HOPS marks its restart, so that start takes no start-up backup; the
+// mark counts once, and only when fresh.
+func TestRestartMark(t *testing.T) {
+	dir := t.TempDir()
+	now := time.Date(2026, 11, 15, 12, 0, 0, 0, time.UTC)
+	if TakeRestartMark(dir, now) {
+		t.Fatal("no mark: a normal start")
+	}
+	if err := MarkRestart(dir, now); err != nil {
+		t.Fatal(err)
+	}
+	if !TakeRestartMark(dir, now.Add(5*time.Second)) {
+		t.Fatal("a fresh mark: the restart from Settings")
+	}
+	if TakeRestartMark(dir, now.Add(6*time.Second)) {
+		t.Fatal("the mark counts once")
+	}
+	MarkRestart(dir, now)
+	if TakeRestartMark(dir, now.Add(10*time.Minute)) {
+		t.Fatal("a stale mark (a failed restart, started by hand later) must not skip the backup")
+	}
+	if _, err := os.Stat(filepath.Join(dir, RestartMarkFile)); !os.IsNotExist(err) {
+		t.Fatal("a stale mark is removed too")
+	}
+}

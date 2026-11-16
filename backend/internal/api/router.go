@@ -97,12 +97,12 @@ type Router struct {
 	streamsClosing   chan struct{}        // closed by CloseStreams: helper links and run event streams end
 	closeStreamsOnce sync.Once
 	streamsMu        sync.Mutex
-	streamsPerClient map[string]int // run event streams open per client (script_runs.go)
-	linkScanMu       sync.Mutex     // guards linkScanner and linkScan
-	linkScanner      LinkScanner    // the status checker's one-off scan (dead_links_scan.go); nil until SetLinkScanner
-	linkScan         *linkScan      // the latest "Check all links now" scan, or nil
-	linkScanPrev     *linkScan      // the scan the latest one replaced, kept so its page can read why it stopped
-	leases           *editLeases    // dashboards open in an edit session, in memory only (edit_lease.go)
+	streamsPerClient map[string]int    // run event streams open per client (script_runs.go)
+	linkScanMu       sync.Mutex        // guards linkScanner and linkScan
+	linkScanner      LinkScanner       // the status checker's one-off scan (dead_links_scan.go); nil until SetLinkScanner
+	linkScan         *linkScan         // the latest "Check all links now" scan, or nil
+	linkScanPrev     *linkScan         // the scan the latest one replaced, kept so its page can read why it stopped
+	leases           *editLeases       // dashboards open in an edit session, in memory only (edit_lease.go)
 	servingMu        sync.RWMutex      // guards inUse and serving
 	inUse            map[string]string // restart settings as read at start (server_state.go)
 	serving          Serving           // the address HOPS listens on (server_state.go)

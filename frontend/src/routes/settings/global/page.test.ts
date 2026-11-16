@@ -12,7 +12,8 @@ vi.mock('$lib/utils/api', async () => ({
 }));
 vi.mock('$lib/settings/restartHops', async () => ({
 	...(await vi.importActual<object>('$lib/settings/restartHops')),
-	waitForRestart: vi.fn()
+	waitForRestart: vi.fn(),
+	waitForAddress: vi.fn()
 }));
 vi.mock('$lib/stores/config', async () => ({
 	...(await vi.importActual<object>('$lib/stores/config')),
@@ -26,7 +27,7 @@ import { replaceState } from '$app/navigation';
 import { globalNav, resetGlobalNavForTests } from '$lib/settings/globalNav';
 import { globalAnimations } from '$lib/settings/globalAnimations';
 import Page from './+page.svelte';
-import { waitForRestart } from '$lib/settings/restartHops';
+import { waitForRestart, waitForAddress } from '$lib/settings/restartHops';
 import { guardNavigation, guardUnload, pageUnsaved, resetEditSessionForTests } from '$lib/stores/editSession';
 import { confirmModalState, closeConfirmModal } from '$lib/stores/confirmModal';
 
@@ -83,7 +84,8 @@ describe('/settings/global', () => {
 		listSettings.mockResolvedValue({ settings: [LOG, PORT], runtime: { container: true } });
 		render(Page);
 		const note = await screen.findByTestId('container-port-note');
-		expect(note.textContent).toMatch(/change the port mapping in your docker-compose\.yml/);
+		expect(note.textContent).toMatch(/change the ports: line in docker-compose\.yml/);
+		expect(note.textContent).toContain("in the folder that holds docker-compose.yml, run docker compose up -d");
 		// Read-only there: no Save, and the box can't be typed in.
 		const port = screen.getByLabelText(/Port/) as HTMLInputElement;
 		expect(port.readOnly).toBe(true);
@@ -613,6 +615,37 @@ describe('/settings/global restart, badges and Advanced', () => {
 		closeConfirmModal(true);
 		await waitFor(() => expect(screen.getByTestId('restart-status').textContent).toContain("HOPS hasn't answered for a minute"));
 		expect(screen.getByTestId('restart-status').getAttribute('role')).toBe('alert');
+	});
+
+	it('a new port: "now answers at" only once HOPS was seen answering there', async () => {
+		listSettings.mockResolvedValue({ settings: [LOG, { ...PORT, value: '9090', inUse: '8080', pendingRestart: true }] });
+		(api.restartHops as unknown as ReturnType<typeof vi.fn>).mockResolvedValue({ restarting: true, bootId: 'old', message: '' });
+		vi.mocked(waitForRestart).mockResolvedValue({ ok: false, reason: 'timeout' });
+		vi.mocked(waitForAddress).mockResolvedValue(true);
+		render(Page);
+		await fireEvent.click(await screen.findByRole('button', { name: 'Restart HOPS' }));
+		await waitFor(() => expect(get(confirmModalState).isOpen).toBe(true));
+		expect(get(confirmModalState).options?.message).toContain('HOPS should then answer at http://localhost:9090/settings/global');
+		closeConfirmModal(true);
+		await waitFor(() => expect(screen.getByTestId('restart-status').textContent).toContain('HOPS restarted and now answers at its new address'));
+		expect(vi.mocked(waitForAddress).mock.calls[0][0]).toBe('http://localhost:9090');
+		expect(screen.getByTestId('restart-status').querySelector('a')!.getAttribute('href')).toBe('http://localhost:9090/settings/global');
+	});
+
+	it('a new port never seen answering: says it should, with the exact steps (never "answers")', async () => {
+		listSettings.mockResolvedValue({ settings: [LOG, { ...PORT, value: '9090', inUse: '8080', pendingRestart: true }] });
+		(api.restartHops as unknown as ReturnType<typeof vi.fn>).mockResolvedValue({ restarting: true, bootId: 'old', message: '' });
+		vi.mocked(waitForRestart).mockResolvedValue({ ok: false, reason: 'timeout' });
+		vi.mocked(waitForAddress).mockResolvedValue(false);
+		render(Page);
+		await fireEvent.click(await screen.findByRole('button', { name: 'Restart HOPS' }));
+		await waitFor(() => expect(get(confirmModalState).isOpen).toBe(true));
+		closeConfirmModal(true);
+		await waitFor(() => expect(screen.getByTestId('restart-status').textContent).toContain('HOPS should now answer at'));
+		const status = screen.getByTestId('restart-status');
+		expect(status.getAttribute('role')).toBe('alert');
+		expect(status.textContent).not.toContain('now answers at');
+		expect(status.textContent!.replace(/\s+/g, ' ')).toContain("HOPS didn't start again: restart it the way you installed it (Other ways to restart HOPS, below)");
 	});
 
 	it('a start that fell back to the last port that worked is shown at the top', async () => {

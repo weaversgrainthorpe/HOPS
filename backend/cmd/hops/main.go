@@ -306,7 +306,13 @@ func run() bool {
 	apiRouter.SetLinkScanner(statusChecker)
 	defer apiRouter.Stop()
 
-	if !backedUp {
+	// A restart from Settings › Global settings › Restart HOPS changes no data: no start-up backup,
+	// so clicking it never pushes older automatic backups out by rotation.
+	fromSettings := safemode.TakeRestartMark(cfg.DataDir, time.Now())
+	if fromSettings {
+		slog.Info("restarted from Settings (Restart HOPS): no start-up backup, nothing changed", "component", "backup")
+	}
+	if !backedUp && !fromSettings {
 		go func() {
 			if err := startupBackup(); err != nil {
 				slog.Warn("failed to create startup backup", "component", "backup", "error", err)

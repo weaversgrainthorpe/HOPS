@@ -116,12 +116,17 @@ test.describe('Restart HOPS and the port', () => {
 		await page.waitForTimeout(1500);
 		expect((await (await page.request.get('/api/health')).json()).bootId).toBe(before);
 
+		const backups = async () => ((await (await page.request.get('/api/backups')).json()).backups as { name: string }[]).map((b) => b.name);
+		const before2 = await backups();
 		await restartPanel().getByRole('button', { name: 'Restart HOPS' }).click();
 		await ask.getByRole('button', { name: 'Restart HOPS', exact: true }).click();
 		await expect(page.getByTestId('restart-status')).toHaveText('HOPS restarted. Everything you saved is now in use.', { timeout: 30_000 });
 		await expect(restartPanel()).toContainText('Nothing you saved is waiting for a restart.');
 		expect((await (await page.request.get('/api/health')).json()).bootId).not.toBe(before);
 		expect(child!.exitCode, 'HOPS restarted in place, never exited').toBeNull();
+		// No start-up backup for a restart from Settings (it would push older automatic backups out).
+		await page.waitForTimeout(2000);
+		expect(await backups()).toEqual(before2);
 	});
 
 	test('a port another program uses is refused before saving, with the reason', async () => {

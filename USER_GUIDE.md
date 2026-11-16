@@ -1935,8 +1935,9 @@ status monitoring is disabled on tab Media*.
 Timing is under **Settings › Global settings › Status checks**: **Check
 every** (default 5 minutes) and **Wait for an answer for** (default 10
 seconds). A dashboard can override both. A tile that keeps failing is
-checked less and less often, but at least once an hour, so a service you
-fix shows as up again within an hour at most.
+checked less and less often, but HOPS never waits more than an hour
+between its checks (or the **Check every** time, if that is longer), so a
+service you fix shows as up again within an hour at most.
 
 ### Blocked status checks
 
@@ -2719,7 +2720,8 @@ every saved setting HOPS isn't using yet (it asks HOPS, so it is still
 right after you reload the page), and each such row says what HOPS still
 uses until then. Click **Restart HOPS**, then **Restart HOPS** again in the
 question: HOPS stops and starts again in a few seconds, and the page says
-when it is back. If you changed the port, the page gives you the new
+when it is back. A restart from this button takes no start-up backup (it
+changes no data), so it never pushes older automatic backups out. If you changed the port, the page gives you the new
 address instead. **Other ways to restart HOPS** under the button lists the
 command for each kind of install (for example `sudo systemctl restart hops`
 on Linux).
@@ -2735,7 +2737,7 @@ on Linux).
 | | **Show the edit and Settings buttons to visitors** | On | Off hides the pencil and the gear from people who aren't signed in. See [Hiding the buttons from visitors](#addresses-and-signing-in). |
 | **Editing** | **Leave edit mode after** | 15 minutes | **Default for dashboards.** A tick box; untick it to stay in edit mode until you leave it. |
 | **Status checks** | **Check whether tiles are up** | On | Off: nothing is checked, whatever the dashboards, tabs, folders and tiles say. |
-| | **Check every** | 5 minutes | **Default for dashboards.** A tile that keeps failing is checked less often, but at least once an hour. |
+| | **Check every** | 5 minutes | **Default for dashboards.** A tile that keeps failing is checked less often, but never waits more than an hour between checks (or this long, if longer). |
 | | **Wait for an answer for** | 10 seconds | **Default for dashboards.** |
 | | **Treat a link as dead after** | 7 days | Hours or days. See [Dead links](#dead-links). |
 | **Discovery** | **Devices scanned at once** | 128 devices | 64–256 suits most home networks. |
@@ -2803,7 +2805,10 @@ HOPS directly:
   this computer, such as a reverse proxy running here, can. Point the proxy
   at `http://127.0.0.1:8080` (your port). Choose it only once you open HOPS
   through that proxy: from another device, HOPS refuses this choice, since
-  that device couldn't reach HOPS after the restart.
+  that device couldn't reach HOPS after the restart. A proxy running in a
+  Docker container (Nginx Proxy Manager, for example) usually can't reach
+  it either, since to the container 127.0.0.1 is the container itself: keep
+  **Every network connection** for that.
 
 It applies after a restart. If HOPS was started with `--host` (an older
 service file, see [DEPLOY.md](DEPLOY.md#command-line-options)), that decides

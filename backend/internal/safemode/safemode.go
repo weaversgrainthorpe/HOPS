@@ -172,3 +172,37 @@ func Serve(ctx context.Context, addr string, e *database.UnsafeStartError) error
 	}
 	return nil
 }
+
+// RestartMarkFile (in the data directory) is written by Restart HOPS just
+// before HOPS restarts itself: the next start then takes no start-up backup.
+// A restart changes no data, and a start-up backup per click would push
+// older automatic backups out by rotation.
+const RestartMarkFile = ".restart-from-settings"
+
+// restartMarkFresh is how long a mark counts: a restart that failed and was
+// started by hand much later takes its start-up backup as usual.
+const restartMarkFresh = 2 * time.Minute
+
+// MarkRestart records that Restart HOPS is restarting HOPS now.
+func MarkRestart(dataDir string, now time.Time) error {
+	return os.WriteFile(filepath.Join(dataDir, RestartMarkFile), []byte(now.UTC().Format(time.RFC3339)+"\n"), 0o600)
+}
+
+// TakeRestartMark reports whether this start follows a Restart HOPS of the
+// last restartMarkFresh, and removes the mark either way (it counts once).
+func TakeRestartMark(dataDir string, now time.Time) bool {
+	p := filepath.Join(dataDir, RestartMarkFile)
+	raw, err := os.ReadFile(p) // #nosec G304 -- fixed name under the data dir
+	if err != nil {
+		return false
+	}
+	if err := os.Remove(p); err != nil {
+		slog.Warn("could not remove the restart mark; the next start may skip its backup", "error", err)
+	}
+	at, err := time.Parse(time.RFC3339, strings.TrimSpace(string(raw)))
+	if err != nil {
+		return false
+	}
+	age := now.Sub(at)
+	return age >= -time.Minute && age <= restartMarkFresh
+}

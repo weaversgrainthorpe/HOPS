@@ -136,7 +136,8 @@ var Definitions = []Definition{
 		Description: "Every network connection: any device that can reach this computer can open HOPS. " +
 			"This computer only: HOPS answers only programs on this computer, such as a reverse proxy (Nginx Proxy Manager, Caddy, Traefik…) " +
 			"running here, which must then forward to http://127.0.0.1 and the port above. Choose it only once you open HOPS through that proxy: " +
-			"other devices can't reach HOPS directly after the restart.",
+			"other devices can't reach HOPS directly after the restart. A reverse proxy running in a Docker container on this " +
+			"computer usually can't reach it either (to the container, 127.0.0.1 is the container itself): keep Every network connection for that.",
 	},
 	{
 		Key: KeyLogLevel, Type: "log_level", Default: "info",
@@ -184,9 +185,9 @@ var Definitions = []Definition{
 	},
 	{
 		Key: KeyStatusCheckIntervalMinutes, Type: "duration_minutes", Default: "5",
-		Description: "How often HOPS checks each tile. A tile that keeps failing is checked less and less often (at most once an hour, " +
-			"or at this time if it is longer), so a broken service doesn't slow the rest; once a check finds it working, it's back to " +
-			"normal. A dashboard can set its own time in its settings.",
+		Description: "How often HOPS checks each tile. A tile that keeps failing is checked less and less often, so a broken service " +
+			"doesn't slow the rest, but HOPS never waits more than an hour between its checks (or this long, if it is longer); once a " +
+			"check finds it working, it's back to normal. A dashboard can set its own time in its settings.",
 		Min: 1, Max: 60 * 24,
 	},
 	{

@@ -323,8 +323,10 @@ write_unit() {
     echo "$UNIT_MARKER (unit template $UNIT_TEMPLATE)."
     cat <<EOF
 # Re-running the installer rewrites this file. Do not edit it: put local
-# changes (e.g. --host 127.0.0.1) in a drop-in with \`systemctl edit hops\`,
-# which the installer never touches.
+# changes (e.g. a different --data folder) in a drop-in with
+# \`systemctl edit hops\`, which the installer never touches. HOPS's settings,
+# its port and where it listens included, are set in HOPS itself
+# (Settings › Global settings), never here.
 [Unit]
 Description=HOPS - Home Operations Portal System
 Documentation=https://github.com/weaversgrainthorpe/HOPS

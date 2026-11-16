@@ -43,7 +43,7 @@ import { showOnDashboard } from '$lib/utils/showIt';
 import { dashboardsBeingEdited } from '$lib/stores/editSession';
 import { config, configError } from '$lib/stores/config';
 import { toast } from '$lib/stores/toast';
-import { resetBackupRetentionForTests, EDIT_CONFLICT_CLOSED } from '$lib/editor/reportActions';
+import { EDIT_CONFLICT_CLOSED } from '$lib/editor/reportActions';
 import { editMode } from '$lib/stores/editMode';
 import { LAYOUT_VERSION } from '$lib/layout/geometry';
 import type { Config } from '$lib/types';
@@ -173,7 +173,6 @@ beforeEach(() => {
   serverDoc = null;
   configError.set(null);
   toast.clear();
-  resetBackupRetentionForTests();
 });
 afterEach(() => {
   cleanup();
@@ -503,7 +502,8 @@ describe('the safety net and one message', () => {
     expect(msg).toContain('Restoring puts back every dashboard as it was then');
     // The one retention sentence (true for every combination of the three Backups settings).
     expect(msg).toContain('HOPS keeps the newest 7 automatic backups, plus every one newer than 2 days, but never more than 40 in all');
-    expect(msg).toContain('(Settings › Global settings › Backups)');
+    expect(msg).toContain('To change which are kept: Settings › Global settings › Backups.');
+    expect(msg).not.toContain('(Settings ›');
   });
 
   it("a lease refusal is said on the row once; the toast is fetchAPI's own (with Take over editing)", async () => {

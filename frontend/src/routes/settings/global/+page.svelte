@@ -21,7 +21,7 @@
   } from '$lib/settings/globalGroups';
   import { SETTING_UNITS, unitText, bigAmount, parseAmount, zeroOffOnAmount } from '$lib/settings/units';
   import { globalNav, jumpToGroup, onGroupLinkClick, watchGroups, GROUP_JUMP_EVENT } from '$lib/settings/globalNav';
-  import { waitForRestart, addressAfterRestart, OTHER_RESTART_WAYS } from '$lib/settings/restartHops';
+  import { waitForRestart, waitForAddress, addressAfterRestart, originAt, OTHER_RESTART_WAYS } from '$lib/settings/restartHops';
 
   // Settings › Global settings. The settings shell shows this page only once signed in
   // with no pending password change (the server refuses the rest until then), so it loads the
@@ -232,8 +232,12 @@
   const optionLabel = (s: SettingDef, v: string) => optionLabels[s.key]?.[v] ?? v;
   // A bool's words beside its checkbox.
   const boolWord = (on: boolean) => (on ? 'On' : 'Off');
-  const CONTAINER_NOTE =
-    'HOPS is running in a Docker or Podman container, so this is set by the container\'s port mapping, not here. To use another port, change the port mapping in your docker-compose.yml (for example "3000:8080"), then recreate the container (docker compose up -d). This stays at 8080.';
+  const COMPOSE_STEP =
+    'then, in a terminal on the Docker host, in the folder that holds docker-compose.yml, run docker compose up -d to recreate the container';
+  const CONTAINER_PORT_NOTE =
+    `HOPS is running in a Docker or Podman container, so the port you open it on is set by the container's port mapping, not here (inside the container HOPS always uses 8080). To use another port, change the ports: line in docker-compose.yml, for example "3000:8080" for port 3000, ${COMPOSE_STEP}.`;
+  const CONTAINER_LISTEN_NOTE =
+    `HOPS is running in a Docker or Podman container, so who can reach it is set by the container's port mapping, not here. To let only this computer reach it (a reverse proxy on the host), change the ports: line in docker-compose.yml to "127.0.0.1:8080:8080", ${COMPOSE_STEP}.`;
   const REDUCED_MOTION_NOTE = 'Your device asks for reduced motion — animations are off on this device';
   let reducedMotion = $state(false);
   onMount(() => {
@@ -247,7 +251,8 @@
 
   /** A row HOPS doesn't let you change here, and why (shown on the row); '' when it can be changed. */
   function readOnlyWhy(s: SettingDef): string {
-    if ((s.key === 'server.port' || s.key === 'server.listen') && inContainer) return CONTAINER_NOTE;
+    if (s.key === 'server.port' && inContainer) return CONTAINER_PORT_NOTE;
+    if (s.key === 'server.listen' && inContainer) return CONTAINER_LISTEN_NOTE;
     if (s.key === 'server.listen' && runtime.hostOverride)
       return `HOPS was started with --host ${runtime.hostOverride}, which decides where it listens, so this has no effect. To choose here, remove --host ${runtime.hostOverride} from the command that starts HOPS (for a service: its service file, e.g. sudo systemctl edit hops on Linux), then restart HOPS.`;
     return '';
@@ -258,7 +263,9 @@
   let pendingRestart = $derived(settings.filter((s) => s.restartRequired && s.pendingRestart));
   // The saved port or Listen on differs from the one in use: HOPS answers elsewhere after the restart.
   let savedPort = $derived(Number(settings.find((s) => s.key === 'server.port')?.value));
-  let addressMoves = $derived(pendingRestart.some((s) => s.key === 'server.port' || s.key === 'server.listen'));
+  // The saved port differs from the one in use: after the restart HOPS answers on another port.
+  let portMoves = $derived(pendingRestart.some((s) => s.key === 'server.port'));
+  let listenMoves = $derived(pendingRestart.some((s) => s.key === 'server.listen'));
 
   function isDirty(s: SettingDef): boolean {
     // A clamped value is saved to acknowledge it, so its Save stays available.
@@ -405,12 +412,13 @@
     | { phase: 'restarting' }
     | { phase: 'done'; text: string }
     | { phase: 'moved'; href: string }
+    | { phase: 'unseen'; href: string; oldHref: string }
     | { phase: 'failed'; text: string };
   let restart = $state<RestartState>({ phase: 'idle' });
   let restartBusy = $derived(restart.phase === 'restarting');
 
   async function restartNow() {
-    const newAddress = addressMoves && Number.isFinite(savedPort) ? addressAfterRestart(location, savedPort) : '';
+    const newAddress = portMoves && Number.isFinite(savedPort) ? addressAfterRestart(location, savedPort) : '';
     const ok = await confirm({
       title: 'Restart HOPS?',
       message:
@@ -418,7 +426,7 @@
         (pendingRestart.length
           ? `Then it uses what you saved: ${pendingRestart.map((s) => labelFor(s.key)).join(', ')}.`
           : 'Nothing is waiting for a restart, so nothing changes.') +
-        (newAddress ? ` HOPS will then answer at ${newAddress}: this page shows that link.` : ''),
+        (newAddress ? ` HOPS should then answer at ${newAddress}: this page checks, and shows that link.` : ''),
       confirmText: 'Restart HOPS',
       confirmStyle: 'warning'
     });
@@ -432,9 +440,20 @@
       toast.error(restart.text);
       return;
     }
-    // A new address: the old one never answers again (unless HOPS had to fall back to it).
-    const outcome = await waitForRestart(bootId, { timeoutMs: newAddress ? 20_000 : 60_000 });
-    if (outcome.ok) {
+    // A new port: wait for whichever answers first, the new address (seen as HOPS's own icon loading from
+    // it) or this one (HOPS had to go back to the last port that worked). Never "answers" without seeing it.
+    let seenAtNew = false;
+    let doneHere = false;
+    const [outcome] = await Promise.all([
+      waitForRestart(bootId, { stopped: () => seenAtNew }).then((o) => ((doneHere = o.ok), o)),
+      newAddress
+        ? waitForAddress(originAt(location, savedPort), { stopped: () => doneHere }).then((ok) => (seenAtNew = ok))
+        : Promise.resolve(false)
+    ]);
+    if (seenAtNew && !outcome.ok) {
+      restart = { phase: 'moved', href: newAddress };
+      toast.success('HOPS restarted and answers at its new address.');
+    } else if (outcome.ok) {
       await loadSettings();
       const still = settings.filter((s) => s.restartRequired && s.pendingRestart);
       restart = still.length
@@ -443,11 +462,15 @@
       if (restart.phase === 'done') toast.success(restart.text);
       else toast.error(restart.text);
     } else if (newAddress) {
-      restart = { phase: 'moved', href: newAddress };
+      // Not seen anywhere: this browser may not reach the new port (a proxy in between), or HOPS didn't start.
+      restart = { phase: 'unseen', href: newAddress, oldHref: `${location.origin}/settings/global` };
+      toast.error("HOPS hasn't been seen answering since the restart: see Restart HOPS.");
     } else {
       restart = {
         phase: 'failed',
-        text: "HOPS hasn't answered for a minute. It may still be starting, or it couldn't start itself again: restart it the way you installed it (Other ways to restart HOPS, below), then reload this page."
+        text:
+          "HOPS hasn't answered for a minute. It may still be starting, or it couldn't start itself again: restart it the way you installed it (Other ways to restart HOPS, below), then reload this page." +
+          (listenMoves ? ' If you chose This computer only, this browser can no longer reach HOPS directly: open it through your reverse proxy.' : '')
       };
       toast.error(restart.text);
     }
@@ -563,9 +586,16 @@
         {:else if restart.phase === 'done'}
           <span role="status" class="ok" data-testid="restart-status">{restart.text}</span>
         {:else if restart.phase === 'moved'}
-          <span role="status" data-testid="restart-status">
-            HOPS now answers at its new address: <a href={restart.href}>{restart.href}</a>. Open it, and update your bookmarks. If it
-            doesn't open within a minute, HOPS may have gone back to its old address: reload this page.
+          <span role="status" class="ok" data-testid="restart-status">
+            HOPS restarted and now answers at its new address: <a href={restart.href}>{restart.href}</a>. Open it, and update your
+            bookmarks.
+          </span>
+        {:else if restart.phase === 'unseen'}
+          <span role="alert" class="error" data-testid="restart-status">
+            HOPS should now answer at <a href={restart.href}>{restart.href}</a>, but this page hasn't seen it answer there or here
+            for a minute. 1. Open that link. 2. If it doesn't open, open <a href={restart.oldHref}>{restart.oldHref}</a>: HOPS may
+            have gone back to its old port, and says why at the top of this page. 3. If neither opens, HOPS didn't start again:
+            restart it the way you installed it (Other ways to restart HOPS, below), then open the first link.
           </span>
         {:else if restart.phase === 'failed'}
           <span role="alert" class="error" data-testid="restart-status">{restart.text}</span>

@@ -189,32 +189,27 @@ export function goneText(t: Pick<ReportTile, 'id' | 'name'>): string {
 
 // ---- the safety net: there is no Undo here, only the backup HOPS takes before every save.
 
-let retention: Promise<BackupRetention | null> | null = null;
-/** Which automatic backups HOPS keeps (Settings › Global settings › Backups); null: couldn't tell. */
-export function backupRetention(): Promise<BackupRetention | null> {
-  retention ??= listSettings()
-    .then(({ settings }) => {
-      const num = (key: string) => Number(settings?.find((x) => x.key === key)?.value);
-      const r = { keepCount: num('backup.keep_count'), keepDays: num('backup.keep_days'), maxCount: num('backup.max_count') };
-      const whole = (n: number) => Number.isInteger(n) && n >= 0;
-      return whole(r.keepCount) && r.keepCount > 0 && whole(r.keepDays) && whole(r.maxCount) && r.maxCount > 0 ? r : null;
-    })
-    .catch(() => null)
-    .then((r) => {
-      if (r === null) retention = null; // ask again next time
-      return r;
-    });
-  return retention;
-}
-/** For tests: forget the rule read. */
-export function resetBackupRetentionForTests(): void {
-  retention = null;
+/**
+ * Which automatic backups HOPS keeps (Settings › Global settings › Backups), read afresh every time it
+ * is asked (each dialog that quotes it), so a change saved there is never quoted out of date; null:
+ * couldn't tell.
+ */
+export async function backupRetention(): Promise<BackupRetention | null> {
+  try {
+    const { settings } = await listSettings();
+    const num = (key: string) => Number(settings?.find((x) => x.key === key)?.value);
+    const r = { keepCount: num('backup.keep_count'), keepDays: num('backup.keep_days'), maxCount: num('backup.max_count') };
+    const whole = (n: number) => Number.isInteger(n) && n >= 0;
+    return whole(r.keepCount) && r.keepCount > 0 && whole(r.keepDays) && whole(r.maxCount) && r.maxCount > 0 ? r : null;
+  } catch {
+    return null;
+  }
 }
 
 /** How to get a change back (there is no Undo), with where, how, and what restoring does. */
 export function safetyNetText(rule: BackupRetention | null): string {
   const kept = rule
-    ? `${retentionSentence(rule)} (${globalSettingsPath('backups')})`
+    ? `${retentionSentence(rule)} To change which are kept: ${globalSettingsPath('backups')}.`
     : `HOPS keeps only some automatic backups, so older ones are deleted as more changes are saved (which ones: ${globalSettingsPath('backups')}).`;
   return (
     'There is no Undo: HOPS takes a backup of all dashboards just before saving, and that is the way back. ' +
