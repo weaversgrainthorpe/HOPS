@@ -25,6 +25,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
 	"github.com/weaversgrainthorpe/HOPS/internal/helperbundle"
 	"github.com/weaversgrainthorpe/HOPS/internal/helpers"
+	"github.com/weaversgrainthorpe/HOPS/internal/packedfs"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 	"github.com/weaversgrainthorpe/HOPS/internal/status"
 	"github.com/weaversgrainthorpe/HOPS/internal/version"
@@ -32,15 +33,17 @@ import (
 )
 
 // spaFS is the embedded SvelteKit SPA, rooted so request "/" maps to
-// "index.html" and "/_app/..." to "_app/...". fs.Sub can only fail if the
-// embedded "build" directory is absent, which embed guarantees at compile
-// time — so a failure here is a build-time bug, not a runtime condition.
-var spaFS = func() fs.FS {
+// "index.html" and "/_app/..." to "_app/...". Its text files are stored
+// gzip-compressed (frontend/scripts/pack-gzip.mjs runs after vite build) and
+// packedfs reads and serves them. fs.Sub can only fail if the embedded
+// "build" directory is absent, which embed guarantees at compile time — so a
+// failure here is a build-time bug, not a runtime condition.
+var spaFS = func() *packedfs.FS {
 	sub, err := fs.Sub(web.BuildFS, "build")
 	if err != nil {
 		panic(fmt.Sprintf("embedded frontend missing build/: %v", err))
 	}
-	return sub
+	return packedfs.New(sub)
 }()
 
 // Router holds all dependencies for the API
@@ -757,29 +760,33 @@ func (r *Router) serveSPA(w http.ResponseWriter, req *http.Request) {
 	serveSPAFromFS(w, req, spaFS)
 }
 
-// serveSPAFromFS serves the SPA from an io/fs filesystem (the embedded build),
-// falling back to index.html for unknown paths so the browser-side router can
-// take over.
-func serveSPAFromFS(w http.ResponseWriter, req *http.Request, fsys fs.FS) {
+// serveSPAFromFS serves the SPA from a packed filesystem (the embedded
+// build; a dev build's --frontend directory), falling back to index.html for
+// unknown paths so the browser-side router can take over. A text file stored
+// compressed goes out as stored to a client that accepts gzip.
+func serveSPAFromFS(w http.ResponseWriter, req *http.Request, fsys *packedfs.FS) {
 	// io/fs paths are slash-separated and must not begin with "/".
 	name := strings.TrimPrefix(path.Clean(req.URL.Path), "/")
 	if name == "" || name == "." {
 		name = "index.html"
 	}
 
-	if fi, err := fs.Stat(fsys, name); err == nil && !fi.IsDir() {
+	if fi, err := fsys.Stat(name); err == nil && !fi.IsDir() {
 		// SvelteKit content-hashes everything under _app/immutable/, so those
 		// are safe to cache forever; index.html, the manifest and the service
 		// worker must stay fresh.
 		if strings.HasPrefix(name, "_app/immutable/") {
 			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 		}
-		http.ServeFileFS(w, req, fsys, name) // #nosec G703 -- name validated (ValidImageName) / embedded FS path, not raw request input
-		return
+		if fsys.Serve(w, req, name) == nil {
+			return
+		}
 	}
 
 	// Unknown path → SPA client-side route. Serve index.html.
-	http.ServeFileFS(w, req, fsys, "index.html")
+	if fsys.Serve(w, req, "index.html") != nil {
+		http.Error(w, "This HOPS was built without its web pages (index.html is missing).", http.StatusInternalServerError)
+	}
 }
 
 // statusWriter wraps http.ResponseWriter to capture the status code

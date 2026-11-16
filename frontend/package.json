@@ -5,7 +5,7 @@
 	"type": "module",
 	"scripts": {
 		"dev": "vite dev",
-		"build": "npm run icons:bundle && vite build",
+		"build": "npm run icons:bundle && vite build && node scripts/pack-gzip.mjs build",
 		"icons:bundle": "node scripts/generate-icon-bundle.mjs",
 		"icons:check": "node scripts/generate-icon-bundle.mjs --check",
 		"preview": "vite preview",

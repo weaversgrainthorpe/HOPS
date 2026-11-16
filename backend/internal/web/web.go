@@ -7,7 +7,9 @@
 // is copied here before `go build`. Only the .gitkeep placeholder is tracked
 // in git; see .gitignore. The `all:` prefix is REQUIRED so that SvelteKit's
 // _app directory (and any dotfiles) are embedded — //go:embed otherwise skips
-// names beginning with "_" or ".".
+// names beginning with "_" or ".". `npm run build` stores the text files
+// gzip-compressed ("x.js.gz"); the server reads and serves them through
+// internal/packedfs.
 package web
 
 import "embed"

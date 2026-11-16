@@ -9,6 +9,8 @@ import (
 	"path"
 	"path/filepath"
 	"strings"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/packedfs"
 )
 
 // devFrontendDir is the --frontend directory. This file exists only in
@@ -47,43 +49,28 @@ func devSPAIndexHTML() ([]byte, bool) {
 	return b, true
 }
 
-// serveSPADisk serves the SPA from devFrontendDir on disk (dev builds only).
+// serveSPADisk serves the SPA from devFrontendDir on disk (dev builds only),
+// through the same packed reader as the embedded UI: `npm run build` stores
+// its text files gzip-compressed. os.DirFS with a cleaned, unrooted name
+// keeps every read inside the directory.
 func serveSPADisk(w http.ResponseWriter, req *http.Request) {
-	// Get the absolute path to prevent directory traversal
-	// Confined to the build dir: clean as a rooted path (drops any ".."), then
-	// verify the prefix as a belt-and-braces check.
-	root := filepath.Clean(devFrontendDir)
-	p := filepath.Join(root, filepath.FromSlash(path.Clean("/"+req.URL.Path)))
-	if p != root && !strings.HasPrefix(p, root+string(filepath.Separator)) {
+	fsys := packedfs.New(os.DirFS(devFrontendDir))
+	name := strings.TrimPrefix(path.Clean("/"+req.URL.Path), "/")
+	if name == "" {
+		name = "index.html"
+	}
+	if fi, err := fsys.Stat(name); err == nil && fi.IsDir() {
+		name = path.Join(name, "index.html")
+	}
+	if fi, err := fsys.Stat(name); err != nil || fi.IsDir() {
+		name = "index.html" // a SPA route
+	}
+	if path.Base(name) == "index.html" {
+		setDiskIndexCSP(w, filepath.Join(devFrontendDir, filepath.FromSlash(name)))
+	}
+	if err := fsys.Serve(w, req, name); err != nil {
 		http.NotFound(w, req)
-		return
 	}
-
-	// Check if path is a file
-	fi, err := os.Stat(p)
-	if err == nil && !fi.IsDir() {
-		// File exists, serve it
-		if filepath.Base(p) == "index.html" {
-			setDiskIndexCSP(w, p)
-		}
-		http.ServeFile(w, req, p)
-		return
-	}
-
-	// Check if it's a directory and index.html exists
-	if err == nil && fi.IsDir() {
-		indexPath := filepath.Join(p, "index.html")
-		if _, err := os.Stat(indexPath); err == nil {
-			setDiskIndexCSP(w, indexPath)
-			http.ServeFile(w, req, indexPath)
-			return
-		}
-	}
-
-	// File doesn't exist or it's a SPA route, serve index.html
-	indexPath := filepath.Join(devFrontendDir, "index.html")
-	setDiskIndexCSP(w, indexPath)
-	http.ServeFile(w, req, indexPath)
 }
 
 // setDiskIndexCSP recomputes the CSP for an index.html served from disk, so
