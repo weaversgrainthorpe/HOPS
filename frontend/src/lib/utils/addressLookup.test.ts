@@ -122,6 +122,33 @@ describe('the status line: never silent', () => {
   });
 });
 
+// Task 28: an app recognised only by how its favicon looks says so; an icon that couldn't be compared
+// is said as that, never as plain "not recognised".
+describe('the status line: matched by its icon', () => {
+  const looks: LookupResult = {
+    host: 'media.example.lan', reached: true, name: 'Sonarr', nameSource: 'app', app: 'Sonarr',
+    iconUrl: '/api/icons/dashboard/sonarr.svg', iconSource: 'looks', iconCheck: 'matched'
+  };
+  it('says "Matched by its icon", with the app and how sure that is', () => {
+    expect(lookupMessage(looks, { name: true, icon: true })).toBe(
+      "Matched by its icon (Sonarr): name and icon filled in from media.example.lan. HOPS didn't recognise the page itself; its icon looks like this app's icon, so check the name and icon are right"
+    );
+    expect(lookupMessage({ ...looks, iconSource: 'app', iconCheck: undefined }, { name: true, icon: true })).toBe('Name and icon filled in from media.example.lan');
+  });
+  it('Add to HOPS says it too', () => {
+    const r = settleAddLookup(empty, empty, looks);
+    expect(r.message).toMatch(/^Matched by its icon \(Sonarr\): /);
+    expect(r.fields).toEqual({ name: 'Sonarr', icon: '', iconUrl: '/api/icons/dashboard/sonarr.svg' });
+  });
+  it("an icon that couldn't be read is said, not hidden behind \"didn't recognise it\"", () => {
+    const unread: LookupResult = { host: 'box.example.lan', reached: true, name: 'Box', nameSource: 'title', iconCheck: 'unreadable' };
+    expect(lookupMessage(unread, { name: true, icon: false })).toBe(
+      "Name filled in from the page title; its icon couldn't be read, so it wasn't compared with HOPS's icons"
+    );
+    expect(lookupMessage({ ...unread, iconCheck: 'no-match' }, { name: true, icon: false })).toBe('Name filled in from the page title');
+  });
+});
+
 describe('a finished lookup still applies only to the same link address', () => {
   it('drops it when the address or the tile type changed meanwhile', () => {
     expect(lookupStillApplies('link', 'http://a.lan/', 'http://a.lan/')).toBe(true);

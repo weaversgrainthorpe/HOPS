@@ -27,11 +27,33 @@ export interface LookupResult {
   app?: string;
   icon?: string;
   iconUrl?: string;
-  /** Where the icon came from: a recognised app's, a shipped icon named after a public site, or the page's own (a data: address, saved to the icon library when the tile is made). */
-  iconSource?: 'app' | 'site' | 'page';
+  /**
+   * Where the icon came from: a recognised app's, an app recognised only by how its favicon looks
+   * ('looks': less sure than a detector), a shipped icon named after a public site, or the page's own
+   * (a data: address, saved to the icon library when the tile is made).
+   */
+  iconSource?: 'app' | 'looks' | 'site' | 'page';
+  /**
+   * What comparing the page's favicon with HOPS's icons found (backend discovery.Looks*); absent when
+   * a detector or icon fingerprint recognised the app first.
+   */
+  iconCheck?: IconCheck;
   error?: string;
   warnings?: string[];
 }
+
+/** What comparing a favicon with the icons HOPS ships found (the scan's rows carry it as rawFingerprint.icon_looks). */
+export type IconCheck = 'matched' | 'no-match' | 'unreadable' | 'no-icon' | 'unavailable';
+
+/** The words for an app recognised only by how its favicon looks (the lookup line and Discovery's rows). */
+export const MATCHED_BY_ICON = 'Matched by its icon';
+
+/** Why it says so: an appearance match is less sure than a recognised app. */
+export const MATCHED_BY_ICON_HINT =
+  "HOPS didn't recognise the page itself; its icon looks like this app's icon, so check the name and icon are right";
+
+/** The words for a page whose icon couldn't be compared (an SVG, or a picture HOPS can't read). */
+export const ICON_NOT_COMPARED = "its icon couldn't be read, so it wasn't compared with HOPS's icons";
 
 /** The start of the server's warning for a reverse-DNS lookup it couldn't do (discovery.ReverseDNSWarning). */
 export const REVERSE_DNS_WARNING = "The address's host name couldn't be looked up";
@@ -153,12 +175,16 @@ export function lookupMessage(res: LookupResult, filled: { name: boolean; icon: 
     else if (filled.name) msg = `Name filled in from ${host} (${res.app ?? res.name}); your icon was kept`;
     else if (filled.icon) msg = `Icon filled in from ${host} (${res.app ?? res.name}); your name was kept`;
     else msg = `${res.app ?? res.name} recognised at ${host}; your name and icon were kept`;
+    // Recognised only by how its favicon looks: said, with how sure that is.
+    if (res.iconSource === 'looks') msg = `${MATCHED_BY_ICON} (${res.app ?? res.name}): ${msg[0].toLowerCase()}${msg.slice(1)}. ${MATCHED_BY_ICON_HINT}`;
   } else {
     const hasIcon = !!(res.icon || res.iconUrl);
     // The icon here is a shipped icon named after a public site (photos.google.com → Google Photos),
     // or the page's own icon (saved to the icon library when the tile is made).
     const filledWhat = res.iconSource === 'page' ? `; icon: ${FOUND_ICON_NOTE}` : '; icon filled in';
-    const iconPart = filled.icon ? filledWhat : hasIcon ? '; your icon was kept' : '';
+    // An icon that couldn't be compared is said as that, never as "not recognised" alone.
+    const notCompared = res.iconCheck === 'unreadable' ? `; ${ICON_NOT_COMPARED}` : '';
+    const iconPart = (filled.icon ? filledWhat : hasIcon ? '; your icon was kept' : '') + notCompared;
     if (res.nameSource === 'title') {
       msg = filled.name
         ? `Name filled in from the page title${iconPart}`

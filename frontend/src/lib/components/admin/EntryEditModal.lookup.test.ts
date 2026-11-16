@@ -57,6 +57,18 @@ describe('EntryEditModal address lookup', () => {
     expect(out.iconUrl).toBe('/api/icons/dashboard/pi-hole.svg');
   });
 
+  it('an app recognised by how its favicon looks says "Matched by its icon" (Task 28)', async () => {
+    lookup.mockResolvedValue({
+      host: 'media.example.lan', reached: true, name: 'Sonarr', nameSource: 'app', app: 'Sonarr',
+      iconUrl: '/api/icons/dashboard/sonarr.svg', iconSource: 'looks', iconCheck: 'matched'
+    });
+    open();
+    await tick();
+    await typeAddress('http://media.example.lan:8989/');
+    await waitFor(() => expect(status()).toMatch(/^Matched by its icon \(Sonarr\): name and icon filled in from media\.example\.lan/));
+    expect(name().value).toBe('Sonarr');
+  });
+
   it('shows "Looking up…" while it runs', async () => {
     let resolve!: (v: unknown) => void;
     lookup.mockReturnValue(new Promise((r) => { resolve = r; }) as never);

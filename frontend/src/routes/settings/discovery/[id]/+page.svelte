@@ -25,6 +25,7 @@
   import { promotableRows, hiddenTickedCount, hiddenTickedMessage, untickUnchangedDefaults } from '$lib/settings/discoverySelection';
   import { rowIcon, draftIcon, draftFromOverrides, rowEntry, draftFromEntry, rowOverrides, vanishedRows, vanishedMessage, type RowDraft } from '$lib/settings/discoveryRowTile';
   import EntryEditModal from '$lib/components/admin/EntryEditModal.svelte';
+  import { MATCHED_BY_ICON, MATCHED_BY_ICON_HINT, ICON_NOT_COMPARED } from '$lib/utils/addressLookup';
   import type { Entry } from '$lib/types';
 
   const scanId = $derived(page.params.id ?? '');
@@ -990,6 +991,12 @@
                 {:else}
                   <span class="badge badge--{r.confidence === 'high' ? 'success' : r.confidence === 'medium' ? 'warning' : 'neutral'}">{r.confidence}</span>
                 {/if}
+                <!-- How HOPS knows (Task 28): recognised only by how its favicon looks, or its icon couldn't be compared. -->
+                {#if r.detectorId === 'core/icon-looks'}
+                  <div class="muted small looks-note" data-testid="row-looks" title={MATCHED_BY_ICON_HINT}>{MATCHED_BY_ICON}</div>
+                {:else if (r.rawFingerprint as Record<string, unknown> | undefined)?.icon_looks === 'unreadable'}
+                  <div class="muted small looks-note" data-testid="row-looks-unread" title="Not recognised, and {ICON_NOT_COMPARED} (an SVG, or a picture HOPS can't read)">Icon not compared</div>
+                {/if}
               </td>
               <td class="cat-cell">
                 {#if isPromoted}
@@ -1134,6 +1141,7 @@
   .edit-row:hover,
   .edit-row:focus-visible { border-color: var(--accent); }
   .edited-mark { margin-left: 0.35rem; font-size: 0.7rem; }
+  .looks-note { margin-top: 0.2rem; white-space: nowrap; }
   .list-notice {
     display: flex;
     align-items: center;

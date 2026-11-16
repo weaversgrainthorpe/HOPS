@@ -96,6 +96,18 @@ describe('Add to HOPS and the address lookup', () => {
     expect(tile.icon ?? '').toBe('');
   });
 
+  it('says "Matched by its icon" for an app recognised by how its favicon looks (Task 28)', async () => {
+    vi.mocked(api.lookupAddress).mockResolvedValue({
+      host: 'example.lan', reached: true, name: 'Sonarr', nameSource: 'app', app: 'Sonarr',
+      iconUrl: '/api/icons/dashboard/sonarr.svg', iconSource: 'looks', iconCheck: 'matched'
+    });
+    config.set(whole());
+    render(AddPage);
+    await screen.findByRole('form', { name: 'Add to HOPS' });
+    await waitFor(() => expect(screen.getByTestId('add-lookup').textContent).toMatch(/^Matched by its icon \(Sonarr\): name and icon filled in from example\.lan/));
+    expect(screen.getByTestId('icon-summary-text').textContent).toContain('Dashboard icon: sonarr');
+  });
+
   it('says so in words when the address could not be looked up, and still adds the tile', async () => {
     vi.mocked(api.lookupAddress).mockResolvedValue({ host: 'example.lan', reached: false, error: 'the name could not be found' });
     vi.mocked(api.saveDashboardV3).mockResolvedValue({ revision: 4, layout: whole() } as never);
