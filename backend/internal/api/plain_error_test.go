@@ -104,3 +104,19 @@ func TestDiscoveryScanFailureIsLogged(t *testing.T) {
 		t.Fatalf("no log line with the cause: %s", buf.String())
 	}
 }
+
+// N1 (fix round 2): an upload that isn't a readable picture says so in plain
+// words; the decoder's own error ("image: unknown format") goes to the log.
+func TestUnreadablePictureUploadIsPlain(t *testing.T) {
+	router, _ := setupTestRouter(t)
+	c := newClient(t, router)
+	buf := captureLog(t)
+	w := uploadIconForm(t, c, "x.png", []byte("this is not a picture at all"), map[string]string{"name": "x"})
+	body := w.Body.String()
+	if w.Code != 400 || !strings.Contains(body, "isn't a picture HOPS can read") || strings.Contains(body, "image:") {
+		t.Fatalf("%d %s", w.Code, body)
+	}
+	if !strings.Contains(buf.String(), "image: unknown format") {
+		t.Fatalf("the decoder's error is not in the log: %s", buf.String())
+	}
+}

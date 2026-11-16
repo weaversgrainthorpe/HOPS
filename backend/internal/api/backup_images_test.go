@@ -249,7 +249,7 @@ func TestUploadArchiveLegacyAndTampered(t *testing.T) {
 
 func TestRestoreImagesNoticeIsShownAndDismissible(t *testing.T) {
 	n := backupProblemNotice(database.BackupProblem{Kind: database.ProblemRestoreImages, At: time.Now(),
-		Reason: "After the restore, 1 image(s) the restored data uses couldn't be found anywhere and will show as broken: icons/x.png"})
+		Reason: "After the restore, 1 picture the restored data uses couldn't be found anywhere and will show as broken: icons/x.png"})
 	if n.Sticky || !strings.Contains(n.Text, "icons/x.png") {
 		t.Fatalf("notice %+v", n)
 	}
@@ -304,8 +304,8 @@ func TestArchiveImagesAreProcessedLikeUploads(t *testing.T) {
 		data       []byte
 		want       string
 	}{
-		{"icons", "a.png", []byte("not an image"), "can't be decoded"},
-		{"backgrounds", "b.jpg", pb.Bytes(), "not what .jpg says"},
+		{"icons", "a.png", []byte("not an image"), "isn't a picture HOPS can read"},
+		{"backgrounds", "b.jpg", pb.Bytes(), "not what its name (.jpg) says"},
 		{"backgrounds", "h.png", huge, "too large"},
 		{"backgrounds", "s.svg", []byte("<svg/>"), "only icons"},
 	} {

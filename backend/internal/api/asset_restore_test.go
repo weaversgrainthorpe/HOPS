@@ -48,7 +48,7 @@ func TestRestoreAssetsAppliesTheUploadChecks(t *testing.T) {
 	want := map[string]string{
 		"/icons/phish.html":           "not an allowed image type",
 		"/icons/evil.js":              "not an allowed image type",
-		"/icons/notpng.png":           "not what .png says",
+		"/icons/notpng.png":           "not what its name (.png) says",
 		"/icons/garbage.png":          "can't be used",
 		"/icons/huge.png":             "larger than the 10 MB allowed for an icon inside an import",
 		"/icons/bomb.png":             "too large",

@@ -518,7 +518,7 @@ func (bm *BackupManager) storeArchive(zipPath string, caps UploadCaps) (UploadRe
 			out, err := caps.Process(kind, file, data)
 			if err != nil {
 				// Left out and named; the rest of the backup is still stored.
-				skipped[n] = fmt.Sprintf("isn't a usable image (%v)", err)
+				skipped[n] = "isn't a usable picture: " + err.Error() // the image checks' own plain words
 				if rerr := os.Remove(dst); rerr != nil {
 					return UploadResult{}, fmt.Errorf("cannot store the upload: %w", rerr)
 				}

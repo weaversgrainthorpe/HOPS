@@ -979,8 +979,8 @@ func (bm *BackupManager) keepSetLocked() (keepSet, []string) {
 		}
 	}
 	if len(notInPlace) > 0 {
-		keep.unknownBlockers = append(keep.unknownBlockers, fmt.Sprintf("the dashboards use %d image(s) that aren't in place (%s); one of these versions may be it",
-			len(notInPlace), strings.Join(notInPlace, ", ")))
+		keep.unknownBlockers = append(keep.unknownBlockers, fmt.Sprintf("the dashboards use %s that aren't in place (%s); one of these versions may be it",
+			pictures(len(notInPlace)), strings.Join(notInPlace, ", ")))
 	}
 	keep.unknown = idx.Unknown
 	// Unknown versions are kept while anything could still need them.
@@ -1372,19 +1372,19 @@ func (bm *BackupManager) AfterRestore(applied bool) RestoredImages {
 	slog.Info("restore: images", "component", "backup", "installed", len(res.Installed), "missing", len(res.Missing),
 		"clashes", len(res.Clashes), "ambiguous", len(res.Ambiguous), "failed", len(res.Failed))
 	if len(res.Missing) > 0 {
-		parts = append(parts, fmt.Sprintf("%d image(s) the restored data uses couldn't be found in the version it used, and will show as broken: %s. Upload them again",
-			len(res.Missing), strings.Join(res.Missing, ", ")))
+		parts = append(parts, fmt.Sprintf("%s the restored data uses couldn't be found in the version it used, and will show as broken: %s. Upload them again",
+			pictures(len(res.Missing)), strings.Join(res.Missing, ", ")))
 	}
 	if len(res.Clashes) > 0 {
-		parts = append(parts, fmt.Sprintf("%d image(s) weren't put back because a different version with the same name is in place (it was kept, so these may look different from when the backup was made): %s",
-			len(res.Clashes), strings.Join(res.Clashes, ", ")))
+		parts = append(parts, fmt.Sprintf("%s weren't put back because a different version with the same name is in place (it was kept, so these may look different from when the backup was made): %s",
+			pictures(len(res.Clashes)), strings.Join(res.Clashes, ", ")))
 	}
 	if len(res.Ambiguous) > 0 {
-		parts = append(parts, fmt.Sprintf("HOPS can't tell which version of these images this backup used (it has no record of their exact version), so it changed none of them: %s",
+		parts = append(parts, fmt.Sprintf("HOPS can't tell which version of these pictures this backup used (it has no record of their exact version), so it changed none of them: %s",
 			strings.Join(res.Ambiguous, ", ")))
 	}
 	if len(res.Failed) > 0 {
-		parts = append(parts, fmt.Sprintf("%d image(s) couldn't be put in place: %s", len(res.Failed), strings.Join(res.Failed, "; ")))
+		parts = append(parts, fmt.Sprintf("%s couldn't be put in place: %s", pictures(len(res.Failed)), strings.Join(res.Failed, "; ")))
 	}
 	if len(parts) > 0 {
 		bm.recordRestoreImages("After the restore, " + strings.Join(parts, ". "))
@@ -1434,4 +1434,12 @@ func (bm *BackupManager) AtticUnknownCount() (int, error) {
 		return 0, err
 	}
 	return len(idx.Unknown), nil
+}
+
+// pictures is "1 picture" / "3 pictures".
+func pictures(n int) string {
+	if n == 1 {
+		return "1 picture"
+	}
+	return fmt.Sprintf("%d pictures", n)
 }

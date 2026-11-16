@@ -999,7 +999,7 @@ func TestUploadLeavesOutAnOversizeOrUnusablePicture(t *testing.T) {
 		t.Fatalf("one bad picture refused the whole backup: %v", err)
 	}
 	want := []string{
-		"backgrounds/bad.jpg (isn't a usable image (not an image))",
+		"backgrounds/bad.jpg (isn't a usable picture: not an image)",
 		"icons/big.png (larger than the 64.0 KB allowed for an icon)",
 	}
 	if strings.Join(res.Skipped, "|") != strings.Join(want, "|") {
@@ -1043,7 +1043,7 @@ func TestUploadedImagesGoThroughTheUploadProcessing(t *testing.T) {
 	good := hopsDBBytes(t, "/icons/a.png")
 	z := buildZip(t, []zipEntry{{name: "hops.db", data: good}, {name: "icons/a.png", data: []byte("raw")}}, nil)
 	refuse := func(kind, name string, data []byte) ([]byte, error) { return nil, errors.New("not an image") }
-	if res, err := bm.StoreUpload(bytes.NewReader(z), UploadCaps{Total: 8 << 20, PerImage: 1 << 20, Process: refuse}); err != nil || len(res.Skipped) != 1 || !strings.Contains(res.Skipped[0], "isn't a usable image (not an image)") {
+	if res, err := bm.StoreUpload(bytes.NewReader(z), UploadCaps{Total: 8 << 20, PerImage: 1 << 20, Process: refuse}); err != nil || len(res.Skipped) != 1 || !strings.Contains(res.Skipped[0], "isn't a usable picture: not an image") {
 		t.Fatalf("refusing processor: %+v %v", res, err)
 	}
 	normalise := func(kind, name string, data []byte) ([]byte, error) { return []byte("normalised"), nil }

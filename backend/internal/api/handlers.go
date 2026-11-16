@@ -2708,7 +2708,7 @@ func (r *Router) handleUploadBackground(w http.ResponseWriter, req *http.Request
 	format, err := checkImageHeader(fileData)
 	if err != nil {
 		slog.Warn("background upload refused", "component", "backgrounds", "error", err)
-		writeJSONError(w, "This image can't be used: "+err.Error(), http.StatusBadRequest)
+		writeJSONError(w, "This picture can't be used: "+err.Error()+".", http.StatusBadRequest)
 		return
 	}
 	if !formatMatchesContentType(format, contentType) {
@@ -2878,7 +2878,7 @@ func (r *Router) handleUploadIcon(w http.ResponseWriter, req *http.Request) {
 		// claiming huge dimensions) is refused before the full decode.
 		if _, err := checkIconHeader(fileData); err != nil {
 			slog.Warn("icon upload refused", "component", "icons", "error", err)
-			writeJSONError(w, "This image can't be used: "+err.Error(), http.StatusBadRequest)
+			writeJSONError(w, "This picture can't be used: "+err.Error()+".", http.StatusBadRequest)
 			return
 		}
 		// Decode, resize to 128×128 and re-encode as PNG (one decode at a time).

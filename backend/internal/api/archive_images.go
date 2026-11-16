@@ -71,7 +71,7 @@ func processArchiveImage(kind, name string, data []byte) ([]byte, error) {
 	ext := strings.ToLower(path.Ext(name))
 	if ext == ".svg" {
 		if kind != "icons" {
-			return nil, errors.New("only icons may be SVG")
+			return nil, errors.New("only icons may be SVG pictures")
 		}
 		return data, nil
 	}
@@ -84,7 +84,7 @@ func processArchiveImage(kind, name string, data []byte) ([]byte, error) {
 		return nil, err
 	}
 	if !formatMatchesExt(format, ext) {
-		return nil, fmt.Errorf("it is a %s image, not what %s says", format, ext)
+		return nil, fmt.Errorf("it is really a %s picture, not what its name (%s) says", strings.ToUpper(format), ext)
 	}
 	if kind != "icons" || ext != ".png" {
 		// Not re-encoded (like a normal upload of its kind): the header check
@@ -120,10 +120,15 @@ func checkImageHeader(data []byte) (string, error) {
 // errImageTooLarge marks a refusal for size: its message is already in words.
 var errImageTooLarge = errors.New("its size")
 
+// unreadablePicture is the plain words for a file the image decoder refused;
+// the decoder's own error goes to the log (Task 30 fix round 2, N1).
+const unreadablePicture = "the file is damaged or isn't a picture HOPS can read (PNG, JPEG, GIF, WebP, SVG or ICO)"
+
 func checkImageHeaderMax(data []byte, maxSide, maxPixels int) (string, error) {
 	cfg, format, err := image.DecodeConfig(bytes.NewReader(data))
 	if err != nil {
-		return "", fmt.Errorf("it can't be decoded as an image: %v", err)
+		slog.Warn("image header unreadable", "component", "images", "error", err)
+		return "", errors.New(unreadablePicture)
 	}
 	if cfg.Width <= 0 || cfg.Height <= 0 {
 		return "", fmt.Errorf("its size (%d×%d) is not a valid image size", cfg.Width, cfg.Height)
