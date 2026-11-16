@@ -356,7 +356,7 @@
       </section>
 
       <div class="info-box">
-        <Icon icon="mdi:information" width="20" />
+        <Icon icon="mdi:information-outline" width="20" />
         <div>
           <p><strong>How it works:</strong> Select a brightness mode (Dark/Light/Auto) and a theme preset. Each preset adapts to both light and dark modes with carefully chosen colours.</p>
           <p style="margin-top: 0.5rem;">Your theme is saved in this browser, so each device can have its own.</p>

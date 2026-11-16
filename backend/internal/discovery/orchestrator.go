@@ -1232,7 +1232,7 @@ func mdnsSuggest(host, hostname string, inst mdnsInstance) (name, icon, desc, ur
 		icon = "mdi:cast"
 		url = constructURL("http", host, inst.Port)
 	case "_airplay._tcp.local.", "_raop._tcp.local.":
-		icon = "mdi:airplay"
+		icon = "mdi:cast-variant"
 		url = constructURL("http", host, inst.Port)
 	case "_homeassistant._tcp.local.":
 		icon = "home-assistant"

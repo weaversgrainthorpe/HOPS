@@ -37,7 +37,7 @@ func seedIconData(db *sql.DB) error {
 	}{
 		// Where uploads go by default (Settings › Icons, the icon editor):
 		// built in, so it can't be renamed or deleted; no app meaning.
-		{UploadsCategoryID, "Uploads", "mdi:cloud-upload-outline", -1},
+		{UploadsCategoryID, "Uploads", "mdi:upload", -1},
 		// Pages' own icons, saved when a tile is made with one: built in too.
 		{FoundIconsCategoryID, "Found on your network", "mdi:lan", -1},
 		{"containers", "Containers", "mdi:docker", 0},
@@ -117,7 +117,7 @@ func seedIconData(db *sql.DB) error {
 		{"communication-video", "Video Call", "mdi:video", "communication"},
 		{"automation-generic", "Automation", "mdi:home-automation", "automation"},
 		{"automation-robot", "Robot", "mdi:robot", "automation"},
-		{"automation-workflow", "Workflow", "mdi:workflow", "automation"},
+		{"automation-workflow", "Workflow", "mdi:sitemap", "automation"},
 		{"automation-script", "Script", "mdi:script-text", "automation"},
 		{"os-generic", "Operating System", "mdi:desktop-tower", "os"},
 		{"os-linux", "Linux", "mdi:linux", "os"},
@@ -258,6 +258,18 @@ func seedIconData(db *sql.DB) error {
 	for _, table := range []string{"icons", "icon_categories"} {
 		if _, err := tx.Exec("UPDATE "+table+" SET icon = 'mdi:monitor-multiple' WHERE icon = 'mdi:'||'virtual-server' AND is_preset = 1"); err != nil { // #nosec G202 -- only ? placeholder lists or a fixed/quote-escaped table name, never user input
 			return fmt.Errorf("failed to repair preset icon in %s: %w", table, err)
+		}
+	}
+
+	// Icon audit (2026-11-16): the Workflow icon used an MDI alias and the Uploads category used a
+	// cloud glyph. Rows seeded earlier are repointed to the canonical names (preset rows only, so a
+	// user's own choice is untouched). Old names are built in two parts so icons:check, which scans
+	// this file, does not treat them as live references.
+	for _, table := range []string{"icons", "icon_categories"} {
+		for _, r := range [][2]string{{"work" + "flow", "sitemap"}, {"cloud-" + "upload-outline", "upload"}} {
+			if _, err := tx.Exec("UPDATE "+table+" SET icon = 'mdi:"+r[1]+"' WHERE icon = 'mdi:"+r[0]+"' AND is_preset = 1"); err != nil { // #nosec G202 -- fixed literals only, never user input
+				return fmt.Errorf("failed to repoint preset icon in %s: %w", table, err)
+			}
 		}
 	}
 

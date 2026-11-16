@@ -938,7 +938,7 @@ export function selectionActions(ctx: SelectionContext): SelectionAction[] {
       run: () => openDialog({ kind: 'movecopy', ids })
     },
     {
-      id: 'makefolder', label: 'Make a folder', icon: 'mdi:folder-plus-outline', changes: true, disabledReason: null,
+      id: 'makefolder', label: 'Make a folder', icon: 'mdi:folder-plus', changes: true, disabledReason: null,
       hint: 'Put them in a new folder',
       run: () => {
         const id = makeFolderFromSelection(ids, viewed ? { viewedTabId: viewed } : {});

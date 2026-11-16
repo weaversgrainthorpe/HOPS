@@ -467,7 +467,7 @@
                   <Icon icon="mdi:pencil" width="16" /> Rename category
                 </button>
                 <button type="button" class="btn-secondary tool danger" onclick={() => void manage?.removeCategory(cat)} disabled={categoryBusy} aria-label={`Delete category ${cat.name}`}>
-                  <Icon icon={categoryBusy ? 'mdi:loading' : 'mdi:trash-can-outline'} width="16" class={categoryBusy ? 'spin' : ''} /> Delete category
+                  <Icon icon={categoryBusy ? 'mdi:loading' : 'mdi:trash-can'} width="16" class={categoryBusy ? 'spin' : ''} /> Delete category
                 </button>
               {/if}
             {/if}
@@ -524,7 +524,7 @@
                   <img src={iconSrc(newIconImageUrl)} alt="Uploaded icon" class="upload-preview" />
                   <span>Change image</span>
                 {:else}
-                  <Icon icon="mdi:cloud-upload" width="24" />
+                  <Icon icon="mdi:upload" width="24" />
                   <span>Choose PNG, SVG, or JPG</span>
                 {/if}
               </label>
@@ -579,7 +579,7 @@
                     aria-label={`Delete ${iconData.name}`}
                     title="Delete icon"
                   >
-                    <Icon icon={deletingIconId === iconData.id ? 'mdi:loading' : 'mdi:trash-can-outline'} width="14" class={deletingIconId === iconData.id ? 'spin' : ''} />
+                    <Icon icon={deletingIconId === iconData.id ? 'mdi:loading' : 'mdi:trash-can'} width="14" class={deletingIconId === iconData.id ? 'spin' : ''} />
                   </button>
                 </div>
               {/if}
@@ -592,7 +592,7 @@
             {#if searchQuery.trim()}
               No icons found matching "{searchQuery}"
             {:else if selectedCategory === 'my-uploads'}
-              <Icon icon="mdi:cloud-upload-outline" width="48" />
+              <Icon icon="mdi:upload" width="48" />
               <p class="empty-title">No icons of your own yet</p>
               <p class="empty-hint">Upload an icon, or add one From address. Icons HOPS saves from your devices' own pages show here too.</p>
             {:else if selectedCategory === 'recently-used'}

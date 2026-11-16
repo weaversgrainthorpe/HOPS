@@ -196,10 +196,10 @@
   <div class="controls">
     <div class="group">
       <button type="button" class="tb btn-secondary btn-sm" onclick={() => openDialog({ kind: 'tile', to: currentContainer(tabId) })}>
-        <Icon icon="mdi:plus-box-outline" width="16" /> Add tile
+        <Icon icon="mdi:plus" width="16" /> Add tile
       </button>
       <button type="button" class="tb btn-secondary btn-sm" onclick={() => openDialog({ kind: 'folder', to: currentContainer(tabId) })}>
-        <Icon icon="mdi:folder-plus-outline" width="16" /> Add folder
+        <Icon icon="mdi:folder-plus" width="16" /> Add folder
       </button>
       <button type="button" class="tb btn-secondary btn-sm" onclick={onAddTab}>
         <Icon icon="mdi:tab-plus" width="16" /> Add tab

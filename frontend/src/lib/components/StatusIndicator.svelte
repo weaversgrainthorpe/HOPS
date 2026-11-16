@@ -80,7 +80,7 @@
       case 'error': return 'mdi:alert';
       case 'loading': return 'mdi:loading';
       case 'disabled': return 'mdi:pause-circle-outline';
-      default: return 'mdi:help-circle';
+      default: return 'mdi:help-circle-outline';
     }
   }
 

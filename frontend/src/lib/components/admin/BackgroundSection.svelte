@@ -1065,7 +1065,7 @@
           {#if isUploading}
             <Icon icon="mdi:loading" width="20" class="spin" />
           {:else}
-            <Icon icon="mdi:cloud-upload" width="20" />
+            <Icon icon="mdi:upload" width="20" />
           {/if}
           Upload
         </label>
@@ -1117,7 +1117,7 @@
           <option value="mdi:folder-image">Folder</option>
           <option value="mdi:image-multiple">Images</option>
           <option value="mdi:camera">Camera</option>
-          <option value="mdi:landscape">Landscape</option>
+          <option value="mdi:image-filter-hdr">Landscape</option>
           <option value="mdi:city">City</option>
           <option value="mdi:nature">Nature</option>
           <option value="mdi:water">Water</option>
@@ -1156,7 +1156,7 @@
               {#if backgroundType === 'slideshow' && slideshowImages.includes(image.url)}
                 <Icon icon="mdi:minus-circle" width="32" />
               {:else}
-                <Icon icon="mdi:plus-circle" width="32" />
+                <Icon icon="mdi:plus" width="32" />
               {/if}
               <span class="image-name">{image.name}</span>
             </div>

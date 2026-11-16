@@ -16,7 +16,7 @@
       case 'success': return 'mdi:check-circle';
       case 'error': return 'mdi:alert-circle';
       case 'warning': return 'mdi:alert';
-      case 'info': return 'mdi:information';
+      case 'info': return 'mdi:information-outline';
     }
   }
 </script>

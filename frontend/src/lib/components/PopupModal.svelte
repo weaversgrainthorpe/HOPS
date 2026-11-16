@@ -69,7 +69,7 @@
 
     <div class="modal-body">
       <div class="info-box">
-        <Icon icon="mdi:information" width="24" />
+        <Icon icon="mdi:information-outline" width="24" />
         <div>
           <p><strong>Opening:</strong> {title}</p>
           <p style="margin-top: 0.5rem; color: var(--text-secondary);">{url}</p>

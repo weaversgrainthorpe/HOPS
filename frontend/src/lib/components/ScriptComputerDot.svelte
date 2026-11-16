@@ -54,7 +54,7 @@
     checking: 'mdi:loading',
     online: 'mdi:check-circle',
     offline: 'mdi:alert-circle',
-    unsure: 'mdi:help-circle'
+    unsure: 'mdi:help-circle-outline'
   };
 </script>
 

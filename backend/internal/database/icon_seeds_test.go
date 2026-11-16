@@ -80,3 +80,23 @@ func TestSeedRepairsBrokenVirtualServerIcon(t *testing.T) {
 		t.Fatalf("preset=%q user=%q", a, b)
 	}
 }
+
+func TestSeedRepointsAliasIcons(t *testing.T) {
+	db := newSchemaDB(t)
+	if err := seedIconData(db); err != nil {
+		t.Fatal(err)
+	}
+	db.Exec("UPDATE icons SET icon='mdi:workflow' WHERE id='automation-workflow'")
+	db.Exec("UPDATE icon_categories SET icon='mdi:cloud-upload-outline' WHERE id=?", UploadsCategoryID)
+	db.Exec("INSERT INTO icons (id, name, icon, category_id, is_preset) VALUES ('mine-wf','Mine','mdi:workflow','automation',0)")
+	if err := seedIconData(db); err != nil {
+		t.Fatal(err)
+	}
+	var a, b, c string
+	db.QueryRow("SELECT icon FROM icons WHERE id='automation-workflow'").Scan(&a)
+	db.QueryRow("SELECT icon FROM icon_categories WHERE id=?", UploadsCategoryID).Scan(&b)
+	db.QueryRow("SELECT icon FROM icons WHERE id='mine-wf'").Scan(&c)
+	if a != "mdi:sitemap" || b != "mdi:upload" || c != "mdi:workflow" {
+		t.Fatalf("preset=%q uploads=%q user=%q", a, b, c)
+	}
+}

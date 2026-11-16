@@ -36,7 +36,7 @@
     use:focusTrap
   >
     <div class="modal-header">
-      <h2 id="help-modal-title"><Icon icon="mdi:help-circle" width="28" /> Help</h2>
+      <h2 id="help-modal-title"><Icon icon="mdi:help-circle-outline" width="28" /> Help</h2>
       <button class="close-btn" onclick={onClose} aria-label="Close">
         <Icon icon="mdi:close" width="24" />
       </button>
@@ -179,7 +179,7 @@
               </div>
             </div>
             <div class="feature">
-              <Icon icon="mdi:plus-circle" width="24" />
+              <Icon icon="mdi:plus" width="24" />
               <div>
                 <strong>Add tiles, folders and tabs</strong>
                 <p>Use Add tile, Add folder and Add tab in the toolbar, or right-click inside a folder or tab.</p>
@@ -285,7 +285,7 @@
               </div>
             </div>
             <div class="feature">
-              <Icon icon="mdi:cloud-upload" width="24" />
+              <Icon icon="mdi:upload" width="24" />
               <div>
                 <strong>Upload images</strong>
                 <p>Upload your own background images (JPEG, PNG, GIF, WebP).</p>
@@ -313,7 +313,7 @@
               </div>
             </div>
             <div class="feature">
-              <Icon icon="mdi:home-export-outline" width="24" />
+              <Icon icon="mdi:home-switch-outline" width="24" />
               <div>
                 <strong>Home & away addresses</strong>
                 <p>Give a tile an Away address (for example through a VPN) and a Home / Away button appears in the top bar. Each browser chooses which address its tiles open.</p>
@@ -384,7 +384,7 @@
               </div>
             </div>
             <div class="feature">
-              <Icon icon="mdi:import" width="24" />
+              <Icon icon="mdi:swap-horizontal" width="24" />
               <div>
                 <strong>Import / Export</strong>
                 <p>Export one dashboard or all of them; exports carry their uploaded icons and backgrounds. Import from HOPS, Homer, Dashy, or Heimdall configs. A dashboard with a name you already have asks Replace, Keep both or Skip, and anything that can't be brought across is listed.</p>

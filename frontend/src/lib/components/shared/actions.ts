@@ -16,7 +16,7 @@ export interface ActionLook {
 
 export const ACTIONS: Record<ActionKind, ActionLook> = {
   save: { icon: 'mdi:content-save', label: 'Save', style: 'primary', busyLabel: 'Saving…' },
-  create: { icon: 'mdi:content-save', label: 'Create', style: 'primary', busyLabel: 'Creating…' },
+  create: { icon: 'mdi:plus', label: 'Create', style: 'primary', busyLabel: 'Creating…' },
   discard: { icon: 'mdi:close-circle-outline', label: 'Discard', style: 'secondary' },
   undo: { icon: 'mdi:undo', label: 'Undo', style: 'secondary' },
   redo: { icon: 'mdi:redo', label: 'Redo', style: 'secondary' },

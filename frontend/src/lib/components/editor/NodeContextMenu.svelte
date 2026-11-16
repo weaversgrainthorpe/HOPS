@@ -89,7 +89,7 @@
         return true;
       };
       const adds: Item[] = [
-        { label: 'Add tile here', icon: 'mdi:plus-box', run: () => full() || openDialog({ kind: 'tile', to: t.ref, ...(t.cell ? { cell: t.cell } : {}) }) },
+        { label: 'Add tile here', icon: 'mdi:plus', run: () => full() || openDialog({ kind: 'tile', to: t.ref, ...(t.cell ? { cell: t.cell } : {}) }) },
         { label: 'Add folder here', icon: 'mdi:folder-plus', run: () => full() || openDialog({ kind: 'folder', to: t.ref, ...(t.cell ? { cell: t.cell } : {}) }) },
         { label: 'Paste here', icon: 'mdi:content-paste', disabled: !canPaste, run: () => pasteInto(t.ref, t.cell) }
       ];

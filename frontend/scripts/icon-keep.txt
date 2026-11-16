@@ -20,3 +20,8 @@ mdi:cctv
 mdi:file-video
 mdi:movie-cog
 mdi:dns
+
+# Alias names an existing install may still have stored (icon audit 2026-11-16 moved the UI to
+# the canonical names image-filter-hdr / sitemap). Kept so stored values still draw offline.
+mdi:landscape
+mdi:workflow

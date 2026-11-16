@@ -239,7 +239,7 @@
             <td class="muted small">{fmtTime(r.createdAt)}</td>
             <td class="actions">
               <button class="action primary" onclick={() => (bootstrapSeed = seedFromResult(r))} title="Create a detector from this row">
-                <Icon icon="mdi:plus-circle-outline" width="16" />
+                <Icon icon="mdi:plus" width="16" />
                 <span>Create detector</span>
               </button>
               <AddIconAction result={r} />

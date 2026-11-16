@@ -124,7 +124,7 @@
 <Modal
   id="import-config"
   title="Import dashboards"
-  titleIcon="mdi:tray-arrow-down"
+  titleIcon="mdi:import"
   onClose={onClose}
   maxWidth="600px"
 >
@@ -243,7 +243,7 @@
         data-testid="import-file"
       />
       <button class="btn-secondary" onclick={selectFile}>
-        <Icon icon="mdi:file-upload" width="20" />
+        <Icon icon="mdi:folder-open-outline" width="20" />
         Select file
       </button>
       {#if selectedFile}
@@ -271,7 +271,7 @@
     </label>
 
     <div class="info-box">
-      <Icon icon="mdi:information" width="20" />
+      <Icon icon="mdi:information-outline" width="20" />
       <div>
         <p><strong>Note:</strong> Imported dashboards are added next to yours. If one has the same name as a dashboard you have, you choose: replace it, keep both, or skip it. A backup is not imported here: restore it in Settings › Backups.</p>
       </div>
@@ -290,7 +290,7 @@
             <Icon icon="mdi:loading" width="20" class="spin" />
             Importing...
           {:else}
-            <Icon icon="mdi:upload" width="20" />
+            <Icon icon="mdi:import" width="20" />
             Import
           {/if}
         </button>

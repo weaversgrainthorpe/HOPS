@@ -890,7 +890,7 @@
     </button>
     {#if showRestore && !inset}
       <button type="button" aria-label="Restore {boxName}" title="Restore {boxName}" data-folder-restore={folder.id} onclick={restore}>
-        <Icon icon="mdi:restore" width="18" />
+        <Icon icon="mdi:window-restore" width="18" />
       </button>
     {/if}
   </span>
@@ -1354,7 +1354,7 @@
     {#if showRestore}
       <span class="tile-restore">
         <button type="button" class="restore-btn" aria-label="Restore {boxName}" title="Restore {boxName}" data-folder-restore={folder.id} onclick={restore}>
-          <Icon icon="mdi:restore" width="18" />
+          <Icon icon="mdi:window-restore" width="18" />
         </button>
       </span>
     {/if}

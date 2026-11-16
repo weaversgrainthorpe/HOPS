@@ -94,7 +94,7 @@
         <li><Icon icon="mdi:folder-multiple" width="18" /> Folders (nested, paged)</li>
         <li><Icon icon="mdi:radar" width="18" /> Network discovery</li>
         <li><Icon icon="mdi:bookmark-plus-outline" width="18" /> Add to HOPS from any web page</li>
-        <li><Icon icon="mdi:home-export-outline" width="18" /> Home & away addresses</li>
+        <li><Icon icon="mdi:home-switch-outline" width="18" /> Home & away addresses</li>
         <li><Icon icon="mdi:console" width="18" /> SSH and note tiles</li>
         <li><Icon icon="mdi:link" width="18" /> Dead link & duplicate finder</li>
         <li><Icon icon="mdi:keyboard" width="18" /> Search & keyboard navigation</li>

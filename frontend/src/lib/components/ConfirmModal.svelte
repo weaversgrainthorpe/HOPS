@@ -48,7 +48,7 @@
     switch (style) {
       case 'danger': return 'mdi:alert-circle';
       case 'warning': return 'mdi:alert';
-      default: return 'mdi:help-circle';
+      default: return 'mdi:help-circle-outline';
     }
   }
 

@@ -1056,7 +1056,7 @@
                     onclick={() => (bootstrapSeed = seedFromResult(r))}
                     title="Create a detector from this — HOPS will identify this service in future scans"
                   >
-                    <Icon icon="mdi:plus-circle-outline" width="18" />
+                    <Icon icon="mdi:plus" width="18" />
                   </button>
                 {/if}
               </td>

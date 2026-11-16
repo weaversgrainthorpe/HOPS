@@ -172,8 +172,8 @@
   <header class="section-header">
     <h2 class="section-title">Icon fingerprints</h2>
     <div class="section-actions">
-      <Button variant="secondary" icon="mdi:upload" onclick={() => fileInput?.click()} disabled={importing}>Import CSV</Button>
-      <Button variant="secondary" icon="mdi:download" onclick={doExport}>Export</Button>
+      <Button variant="secondary" icon="mdi:import" onclick={() => fileInput?.click()} disabled={importing}>Import CSV</Button>
+      <Button variant="secondary" icon="mdi:export" onclick={doExport}>Export</Button>
       <Button variant="primary" icon="mdi:plus" onclick={openAdd}>Add fingerprint</Button>
     </div>
   </header>

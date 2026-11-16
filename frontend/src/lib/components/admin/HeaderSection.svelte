@@ -87,7 +87,7 @@
 </div>
 
 <div class="info-box">
-  <Icon icon="mdi:information" width="20" />
+  <Icon icon="mdi:information-outline" width="20" />
   <div>
     <strong>Right section (fixed)</strong>
     <p>Always shows: text size, theme, Edit, Help, About and Settings (gear).</p>

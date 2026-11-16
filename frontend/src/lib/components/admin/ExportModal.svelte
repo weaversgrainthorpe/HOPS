@@ -49,7 +49,7 @@
 <Modal
   id="export-config"
   title="Export dashboards"
-  titleIcon="mdi:tray-arrow-up"
+  titleIcon="mdi:export"
   onClose={onClose}
   maxWidth="550px"
 >
@@ -77,7 +77,7 @@
         <Icon icon="mdi:loading" width="20" class="spin" />
         Exporting…
       {:else}
-        <Icon icon="mdi:download-multiple" width="20" />
+        <Icon icon="mdi:export" width="20" />
         Export all ({allDashboards.length} dashboards)
       {/if}
     </button>
@@ -103,7 +103,7 @@
               {#if exportingId === dashboard.id}
                 <Icon icon="mdi:loading" width="18" class="spin" />
               {:else}
-                <Icon icon="mdi:download" width="18" />
+                <Icon icon="mdi:export" width="18" />
               {/if}
               Export
             </button>
@@ -114,7 +114,7 @@
   {/if}
 
   <div class="info-box">
-    <Icon icon="mdi:information" width="20" />
+    <Icon icon="mdi:information-outline" width="20" />
     <div>
       <p><strong>Tip:</strong> A single dashboard can be imported into any HOPS. It is added alongside the dashboards already there, with its address changed if another dashboard already uses it.</p>
     </div>

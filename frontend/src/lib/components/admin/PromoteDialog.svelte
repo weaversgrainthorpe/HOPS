@@ -70,7 +70,7 @@
   }
 </script>
 
-<Modal id="promote" title={`Add ${tiles} to a dashboard`} titleIcon="mdi:arrow-up-bold-box" onClose={onCancel} maxWidth="560px">
+<Modal id="promote" title={`Add ${tiles} to a dashboard`} titleIcon="mdi:view-dashboard-outline" onClose={onCancel} maxWidth="560px">
   <div class="body">
     <fieldset class="where">
       <legend>Where should the tiles go?</legend>
