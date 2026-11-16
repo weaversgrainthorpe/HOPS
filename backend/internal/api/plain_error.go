@@ -38,6 +38,10 @@ func plainCause(err error) string {
 		return "HOPS's database was busy"
 	case strings.Contains(s, "readonly database") || strings.Contains(s, "read-only"):
 		return "HOPS's data folder is read-only"
+	case strings.Contains(s, "permission denied"):
+		return "HOPS isn't allowed to write to its data folder"
+	case strings.Contains(s, "unable to open database file"):
+		return "HOPS couldn't create a file it needs (it may not be allowed to write to that folder)"
 	}
 	return ""
 }

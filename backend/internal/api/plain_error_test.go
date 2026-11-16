@@ -46,6 +46,7 @@ func TestPlainFailure_Causes(t *testing.T) {
 	}{
 		{fmt.Errorf("write x: %w", fs.ErrPermission), "Couldn't save: HOPS isn't allowed to write to its data folder. See Settings › Logs."},
 		{errors.New("database or disk is full"), "Couldn't save: the disk is full. See Settings › Logs."},
+		{errors.New("vacuum into: unable to open database file: out of memory (14)"), "Couldn't save: HOPS couldn't create a file it needs (it may not be allowed to write to that folder). See Settings › Logs."},
 		{errors.New("json: cannot unmarshal number into Go value"), "Couldn't save. See Settings › Logs."},
 	} {
 		if got := plainFailure("Couldn't save", tc.err); got != tc.want {
