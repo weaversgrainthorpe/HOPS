@@ -84,14 +84,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Tick boxes show you can select.** Point at a tile or folder in edit
   mode and a round tick box appears in its corner; on a touch screen they
   are always there. Once you tick one, all of them show. A plain click still
-  selects just one item, as before.
+  selects just one tile or folder, as before.
 - **A bar of actions while you tick**: *N selected*, **Cut**, **Copy**,
   **Paste**, **Move or copy to…**, **Make a folder**, **Size ▾**, **Status
-  checks ▾**, **Delete** and **Clear (Esc)**. The item's right-click menu
+  checks ▾**, **Delete** and **Clear (Esc)**. Its right-click menu
   lists the same actions in the same order. It sits above the first row, so it never
   covers a tile and nothing moves when it appears; on a phone it scrolls
   sideways.
-- **Drag them together.** Drag any ticked item and the rest come too, with
+- **Drag them together.** Drag any ticked tile or folder and the rest come too, with
   a stacked ghost showing how many. Hold them on a tile to make a folder
   with that tile first.
 
@@ -100,53 +100,53 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   right-click menu ticks everything directly inside it. For a folder, it
   says how many of them aren't on screen (on another page, or in a
   minimised folder).
-- **Make a folder** puts the ticked items in a new folder where the first
+- **Make a folder** puts the ticked tiles and folders in a new folder where the first
   of them was, in reading order, with **Undo** in its message.
-- **Move or copy to…** sends the ticked items to the end of a tab, on this
+- **Move or copy to…** sends the ticked tiles and folders to the end of a tab, on this
   dashboard or another one, saving both at once. Pasting a copy onto
-  another dashboard's tab puts the items at the end of the tab too. After a
+  another dashboard's tab puts the copies at the end of the tab too. After a
   move to another dashboard, **Undo** brings them back while that is safe
   (nothing changed on either dashboard since); otherwise HOPS says why,
   naming the dashboard, and changes nothing.
 - **Size ▾** sets every ticked tile to one size; **Status checks ▾** turns
   checks **On** or **Off** for every ticked tile with a link. Each says what
-  it skipped and why (folders, tiles in a folder whose items are all the
+  it skipped and why (folders, tiles in a folder whose tiles are all the
   same size, notes, SSH script tiles, tiles without a link).
-- **Copy** and paste of several items keeps them in reading order, as one
-  **Undo** step, and leaves the pasted items selected.
+- **Copy** and paste of several tiles and folders keeps them in reading order, as one
+  **Undo** step, and leaves the pasted tiles and folders selected.
 - USER_GUIDE: [Selection](USER_GUIDE.md#selection), the new [The selection
   bar](USER_GUIDE.md#the-selection-bar), dragging several at once, and
   [Moving to another dashboard, and its
   Undo](USER_GUIDE.md#moving-to-another-dashboard-and-its-undo).
 
 #### Good to know
-- A ticked folder carries everything inside it: an item inside a ticked
+- A ticked folder carries everything inside it: a tile inside a ticked
   folder counts once, with its folder.
 - Every bar action, and every group drop, is one **Undo** step. After an
   **Undo** of a group delete, **Make a folder** or a move to another
-  dashboard, the items come back ticked, ready for your next action.
-- Switching tab clears the selection, so an action only ever acts on items
+  dashboard, the tiles and folders come back ticked, ready for your next action.
+- Switching tab clears the selection, so an action only ever acts on tiles and folders
   you can see. **Select everything on …** on another tab, and an **Undo** that
-  ticks items on another tab, show that tab with them still ticked.
+  ticks tiles and folders on another tab, show that tab with them still ticked.
 - A move to another dashboard has no **Redo**, and a copy to another
-  dashboard has no **Undo** there (the copies are new items). While a move,
+  dashboard has no **Undo** there (the copies are new tiles and folders). While a move,
   or its Undo, is on its way, the editor waits (*Moving to ‘Lab › Main’…*,
   *Undoing the move…*); with no answer in 20 seconds, or an error from a
   proxy rather than from HOPS, HOPS says it can't tell and reloads to show
-  where the items are.
-- **Delete** (of one item or many) offers **Undo** in its message, like the
+  where they are.
+- **Delete** (of one tile or folder, or many) offers **Undo** in its message, like the
   bar's other actions. **Select** in a tile's or folder's right-click menu
   ticks it without Ctrl/Cmd-click (handy on a touch screen).
 - Holding **Ctrl** to copy works for a group drop, but not over a tile:
   making a folder there is refused until you let go of Ctrl, and then
-  moves the items.
+  moves them.
 
 #### Fixed
-- A selected item's outline showed on every theme: on themes with a
+- A selected tile's outline showed on every theme: on themes with a
   gradient accent it used to disappear.
 - With a folder and something inside it both selected, the right-click
   menu, **Move or copy to…** and **Delete** act on the folder once, instead of
-  counting (or refusing) the item inside it.
+  counting (or refusing) the tile inside it.
 - Every **Delete**, from a menu, a dialog, the bar or the key, asks with the
   same words.
 
@@ -193,7 +193,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### What you'll notice
 - **A folder inside a folder opens where it sits.** Click it and it opens
-  among the other items, with its own title bar, so you never lose your
+  among the other tiles, with its own title bar, so you never lose your
   place. Before, it replaced its parent's contents and you climbed back out
   through a path in the title bar.
 - **Click an open folder's name to close it,** on the tab or inside a
@@ -217,7 +217,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   instead of one long column. An open folder takes the full width, at the
   height you gave it, and pages the rest.
 - **Slower, smoother animations** (about 1.5 to 2 seconds), so you can follow
-  what moved. **Duplicate** now splits the item in two, and the copy
+  what moved. **Duplicate** now splits the tile in two, and the copy
   pulls away into its place.
 
 #### Added
@@ -226,22 +226,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   mode, open it and drag the handles on its edge to change the maximum, in
   whole tiles (its title bar shows it, for example *max 4 × 3*). The handles
   stop at one tile and at the size of the folder around it.
-- **Hold over a folder to open it while dragging.** Hold a dragged item over
-  a closed folder and it opens where it is, so you can drop the item exactly
+- **Hold over a folder to open it while dragging.** Hold a dragged tile over
+  a closed folder and it opens where it is, so you can drop the tile exactly
   where you want it among its tiles, at any depth. Move away and it closes
   again. If you drop inside it, it stays open.
 - **Drop into open folders at any depth,** on any page: hold over a folder's
   › arrow to turn its page. A folder never refuses a drop for lack of room;
-  the extra items go to its next page.
-- **Each item at its own size, or all the same.** A folder's dialog has
-  **When open, its items are**: *Each at its own size* or *All the same size*
-  (at its **Contents size**). New folders keep each item's size; folders
+  the extra tiles go to its next page.
+- **Each tile at its own size, or all the same.** A folder's dialog has
+  **When open, its tiles are**: *Each at its own size* or *All the same size*
+  (at its **Contents size**). New folders keep each tile's size; folders
   from 3.1 stay all the same size, so they look as before.
-- **A 3 × 3 preview, or a folder icon.** **When closed, show** offers *Its
-  items' icons, 2 × 2* or *3 × 3*, or *A folder icon* (its own icon, or a
+- **A 3 × 3 preview, or a folder icon.** **When minimised, show** offers *Icons of what's inside, 2 × 2*
+  or *Icons of what's inside, 3 × 3*, or *A folder icon* (its own icon, or a
   plain folder icon when it has none).
-- **New item size** (Edit dashboard › Settings): the size of the tiles and
-  folders you add to that dashboard from now on. Items you already have keep
+- **Size for new tiles and folders** (Edit dashboard › Settings): the size of the tiles and
+  folders you add to that dashboard from now on. Tiles and folders you already have keep
   their size.
 - **The name and icon are suggested from the Address.** Type a link tile's
   address and HOPS suggests a name and an icon: from a known app, the site's
@@ -254,15 +254,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   as before.
 
 #### Changed
-- **Items moved aside go directly below.** When you drop or resize something
-  over other items, each one moves down to sit directly below it, and what
+- **Tiles and folders moved aside go directly below.** When you drop or resize something
+  over other tiles and folders, each one moves down to sit directly below it, and what
   is underneath moves down too, so nothing jumps to the bottom of the tab.
 - **A folder that holds folders needs a little more room** (at least 13
   half-steps across), so any folder inside it can open with its title bar.
-  On upgrade, such folders that were smaller are made bigger once, the items
+  On upgrade, such folders that were smaller are made bigger once, the tiles and folders
   next to them move down, and a notice lists them.
 - Adding, duplicating, moving or copying into a folder is never refused for
-  room: neighbours are pushed below, and items that don't fit go on the next
+  room: neighbours are pushed below, and tiles that don't fit go on the next
   page, which is shown.
 - Which folders inside folders are open isn't kept after a reload; folders
   on the tab are remembered as before.
@@ -278,7 +278,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   you uploaded since: they stay in **Uploads**, named after their file.
 - **No hidden pages on the narrowest phones.** A folder open more than
   about seven levels deep has no room for its page arrows on a 320-pixel
-  phone. Its bar now says *More items: close a folder above to page this
+  phone. Its bar now says *More tiles: minimise a folder above to page this
   one*, and tapping the note shows its next page. A few levels deeper,
   where there's no room to show a folder at all, tapping it says *Too many
   folders open to show this one here. Close one above it.* instead of
