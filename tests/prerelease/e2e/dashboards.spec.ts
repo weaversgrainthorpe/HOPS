@@ -104,7 +104,7 @@ test('edit mode: the Edit dashboard dialog renames and moves the dashboard; Save
   await expect(dlg.getByLabel('Address')).toHaveValue(oldPath);
   // A reserved address is refused in place, in the server's words.
   await dlg.getByLabel('Address').fill('/settings');
-  await expect(dlg.getByText(/"\/settings" is reserved by HOPS/)).toBeVisible();
+  await expect(dlg.getByText(/\/settings is one of HOPS's own pages/)).toBeVisible();
   await dlg.getByLabel('Dashboard name').fill(newName);
   await dlg.getByLabel('Address').fill(newPath);
   await dlg.getByRole('button', { name: 'Save', exact: true }).click();

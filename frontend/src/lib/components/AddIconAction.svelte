@@ -49,7 +49,7 @@
       <span>Known as {known.name}</span>
     </a>
   {:else if known}
-    <button type="button" class="add" onclick={() => (open = true)} title="Teach Network Discovery this favicon: future scans will name the service">
+    <button type="button" class="add" onclick={() => (open = true)} title="Teach Discovery this site's icon: future scans will name the service">
       <Icon icon="mdi:image-plus-outline" width="16" />
       <span>Recognise this icon…</span>
     </button>

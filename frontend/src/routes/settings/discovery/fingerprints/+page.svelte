@@ -181,8 +181,7 @@
 
   <p class="lede">
     A website's small icon (favicon) can identify the service behind it, even when its page says nothing useful.
-    Each fingerprint maps a favicon hash to a name, category and icon, and scans use the list after the detectors'
-    own favicon hashes. Changes apply to the next scan. You can keep up to {limit.toLocaleString('en-GB')} fingerprints.
+    Each fingerprint matches a site's icon to a name, category and icon. Scans check this list after the detectors. Changes apply to the next scan. You can keep up to {limit.toLocaleString('en-GB')} fingerprints.
   </p>
 
   {#if actionError}

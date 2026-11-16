@@ -67,7 +67,7 @@
         // so they understand WHY the field isn't pre-populated.
         // SESSION_EXPIRED is handled globally; skip the toast for it.
         if (!(e instanceof Error && e.message === 'SESSION_EXPIRED')) {
-          toast.warning('Couldn’t auto-suggest a CIDR for your LAN — type one manually.');
+          toast.warning("HOPS couldn't guess your home network's addresses. Type them in, e.g. 192.168.1.0/24.");
         }
       }
     }
@@ -90,12 +90,12 @@
   function targetError(v: string): string {
     const { body } = parseTarget(v);
     const s = body;
-    if (!s) return 'Enter a CIDR, range, or single IP';
+    if (!s) return 'Enter an address to scan, e.g. 192.168.1.0/24';
     if (s.includes('/')) {
       const m = /^(\d{1,3}\.){3}\d{1,3}\/(\d{1,2})$/.exec(s);
-      if (!m) return 'Expected IPv4 CIDR like 192.168.1.0/24';
+      if (!m) return 'Write a network like 192.168.1.0/24';
       const prefix = Number(m[2]);
-      if (prefix < 16 || prefix > 32) return 'CIDR prefix must be /16-/32';
+      if (prefix < 16 || prefix > 32) return 'That network is too big: the number after / must be 16 to 32';
       return '';
     }
     if (s.includes('-')) {
@@ -105,13 +105,13 @@
       // End can be a full IP or a single octet (shorthand).
       if (/^\d{1,3}$/.test(endRaw)) {
         const n = Number(endRaw);
-        if (n < 0 || n > 255) return 'Range end octet must be 0-255';
+        if (n < 0 || n > 255) return 'The last number of a range must be 0 to 255';
         return '';
       }
-      if (!/^(\d{1,3}\.){3}\d{1,3}$/.test(endRaw)) return 'Range end must be an IPv4 or single octet';
+      if (!/^(\d{1,3}\.){3}\d{1,3}$/.test(endRaw)) return "That isn't an address HOPS can scan (e.g. 192.168.1.5)";
       return '';
     }
-    if (!/^(\d{1,3}\.){3}\d{1,3}$/.test(s)) return 'Not a valid CIDR, range, or IPv4 address';
+    if (!/^(\d{1,3}\.){3}\d{1,3}$/.test(s)) return "That isn't an address HOPS can scan (e.g. 192.168.1.5)";
     return '';
   }
 
@@ -125,7 +125,7 @@
     const d = internalDomain.trim().toLowerCase();
     if (!d) return '';
     if (d.length > 253) return 'Domain is too long (max 253 chars)';
-    if (!DOMAIN_RE.test(d)) return 'Invalid DNS name (try something like "internal" or "home.arpa")';
+    if (!DOMAIN_RE.test(d)) return "That isn't a home domain HOPS can use (try something like home.arpa or lan)";
     const tld = d.includes('.') ? d.slice(d.lastIndexOf('.') + 1) : d;
     if (tld === 'localhost' || tld === 'arpa') return `TLD "${tld}" is reserved`;
     if (d === 'in-addr.arpa' || d === 'ip6.arpa') return `"${d}" is reserved`;
@@ -243,15 +243,15 @@
       addDraft();
     }
     if (targets.length === 0) {
-      formError = 'Add at least one target (CIDR, range, or IP)';
+      formError = 'Add at least one address to scan.';
       return;
     }
     if (includeCount === 0) {
-      formError = 'Add at least one include target (without a ! / NOT prefix)';
+      formError = 'Everything listed is set to skip. Add at least one address to scan (without !).';
       return;
     }
     if (effectiveCount === 0) {
-      formError = 'Your exclusions cover every include — 0 hosts to scan. Remove or narrow a NOT chip.';
+      formError = 'The addresses to skip cover everything, so nothing would be scanned. Remove one that starts with !.';
       return;
     }
     if (domainError) {
@@ -289,7 +289,7 @@
 
   <form onsubmit={submit} class="form">
     <div class="field">
-      <label for="target-input">Targets to scan</label>
+      <label for="target-input">Addresses to scan</label>
       <div class="chips" class:empty={targets.length === 0}>
         {#each targets as t (t)}
           {@const isExclude = t.startsWith('!') || /^not\s/i.test(t)}
@@ -311,7 +311,7 @@
           </span>
         {/each}
         {#if targets.length === 0}
-          <span class="chips-empty">No targets yet — add one below.</span>
+          <span class="chips-empty">Nothing to scan yet — add addresses below.</span>
         {/if}
       </div>
       <div class="add-row">
@@ -320,7 +320,7 @@
           type="text"
           bind:value={draft}
           onkeydown={handleDraftKeydown}
-          placeholder="CIDR, range, or IP — prefix with ! to exclude"
+          placeholder="e.g. 192.168.1.0/24, 192.168.1.10-50 or 192.168.1.5 — start with ! to skip"
           autocomplete="off"
           class:invalid={!!draftError}
         />
@@ -334,21 +334,21 @@
         </Button>
       </div>
       <div class="hint">
-        Accepts CIDRs (<code>10.0.0.0/24</code>),
-        ranges (<code>10.0.0.1-50</code> or <code>10.0.0.1-10.0.1.255</code>),
-        and single IPs (<code>10.0.0.5</code>). Press Enter or comma to add.
-        Prefix any target with <code>!</code> (or <code>NOT&nbsp;</code>) to
-        exclude it — e.g. <code>!10.0.0.8-12</code> skips those addresses.
-        Max 65 536 hosts total across all targets.
+        A whole network (<code>192.168.1.0/24</code> means every address from 192.168.1.0 to
+        192.168.1.255), a range (<code>192.168.1.10-50</code>) or one address
+        (<code>192.168.1.5</code>). Press Enter or comma to add.
+        Start one with <code>!</code> (or <code>NOT&nbsp;</code>) to skip it — e.g.
+        <code>!192.168.1.8-12</code> skips those addresses.
+        Up to 65,536 addresses in all.
         {#if draftError}<span class="err">{draftError}</span>{/if}
       </div>
       {#if targets.length > 0}
         {#if includeCount === 0}
-          <div class="count-bad">You only have NOT chips — add at least one include.</div>
+          <div class="count-bad">Everything listed is set to skip. Add at least one address to scan (without !).</div>
         {:else if effectiveCount === 0}
-          <div class="count-bad">Your exclusions cover every include — 0 hosts would be scanned.</div>
+          <div class="count-bad">The addresses to skip cover everything, so nothing would be scanned. Remove one that starts with !.</div>
         {:else}
-          <div class="count-good">{effectiveCount.toLocaleString()} host{effectiveCount === 1 ? '' : 's'} will be scanned.</div>
+          <div class="count-good">{effectiveCount.toLocaleString()} address{effectiveCount === 1 ? '' : 'es'} will be scanned.</div>
         {/if}
       {/if}
     </div>
@@ -362,11 +362,11 @@
         placeholder="e.g. main LAN, Tailscale subnet, …"
         autocomplete="off"
       />
-      <div class="hint">Just a memo to help you tell drafts apart later.</div>
+      <div class="hint">Just a note to help you tell scans apart later.</div>
     </div>
 
     <div class="field">
-      <label for="internal-domain">Internal domain (optional)</label>
+      <label for="internal-domain">Your home domain (optional)</label>
       <input
         id="internal-domain"
         type="text"
@@ -376,16 +376,12 @@
         class:invalid={!!domainError}
       />
       <div class="hint">
-        Leave blank unless you run your own DNS at home (Pi-hole, NPM, Traefik).
-        When set, HOPS tries common names like <code>sonarr.&lt;domain&gt;</code>
-        so reverse-proxy-fronted services get picked up.
+        Leave blank unless your services have names like <code>nas.home.arpa</code> (set up in
+        Pi-hole, Nginx Proxy Manager, Traefik…).
         <details>
           <summary>How this works</summary>
-          HOPS looks up ~50 well-known homelab subdomains against your
-          system resolver. Anything that resolves is added as a draft
-          tile. Built-in safety nets: limited redirects per name, and
-          the whole step gives up after about a minute so a wildcard
-          DNS record can't stall a scan.
+          HOPS then tries about 50 common names, such as <code>jellyfin.home.arpa</code>, and
+          adds any that exist to the scan's results. It gives up after about a minute.
         </details>
         {#if domainError}<span class="err">{domainError}</span>{/if}
       </div>
@@ -396,29 +392,26 @@
       <div class="intensity-grid">
         <label class="intensity-card" class:active={intensity === 'passive'}>
           <input type="radio" bind:group={intensity} value="passive" />
-          <div class="card-title"><Icon icon="mdi:ear-hearing" width="18" /> Passive only</div>
+          <div class="card-title"><Icon icon="mdi:ear-hearing" width="18" /> Listen only</div>
           <div class="card-body">
-            mDNS, UPnP, the ARP cache, DNS names and an SNMP query only —
-            no web-port probes. Finds things that announce themselves;
-            misses everything else.
+            Finds devices that announce themselves on the network; misses
+            everything else.
           </div>
         </label>
         <label class="intensity-card" class:active={intensity === 'light'}>
           <input type="radio" bind:group={intensity} value="light" />
-          <div class="card-title"><Icon icon="mdi:radar" width="18" /> Light active</div>
+          <div class="card-title"><Icon icon="mdi:radar" width="18" /> Light (default)</div>
           <div class="card-body">
-            Passive plus TCP-connect + HTTP fingerprint on about 65 ports
-            (well-known homelab ports plus every port a detector knows).
-            The default — fast and finds most things.
+            Also knocks on about 65 common ports and looks at any web page
+            there. Fast and finds most things.
           </div>
         </label>
         <label class="intensity-card" class:active={intensity === 'full'}>
           <input type="radio" bind:group={intensity} value="full" />
-          <div class="card-title"><Icon icon="mdi:radar" width="18" /> Full active</div>
+          <div class="card-title"><Icon icon="mdi:radar" width="18" /> Thorough</div>
           <div class="card-body">
-            A wider sweep of about 115 ports + banner grabs. Slower and
-            noisier; can spook IoT firmware. Use when you suspect there's
-            something on a non-standard port.
+            Knocks on about 115 ports and asks each what it is. Slower; finds
+            services on unusual ports, and can upset some smart-home devices.
           </div>
         </label>
       </div>
@@ -431,7 +424,7 @@
     <div class="actions">
       <ActionButton action="cancel" onclick={() => goto('/settings/discovery')} />
       <Button type="submit" variant="primary" icon="mdi:radar" disabled={submitting || targets.length === 0 || effectiveCount === 0 || includeCount === 0}>
-        {submitting ? 'Starting…' : `Start scan (${effectiveCount.toLocaleString()} host${effectiveCount === 1 ? '' : 's'})`}
+        {submitting ? 'Starting…' : `Start scan (${effectiveCount.toLocaleString()} address${effectiveCount === 1 ? '' : 'es'})`}
       </Button>
     </div>
   </form>

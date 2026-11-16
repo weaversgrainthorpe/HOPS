@@ -41,7 +41,7 @@ describe('Manage detectors', () => {
   it('the form has the five pattern and certificate fields', async () => {
     render(Page);
     await fireEvent.click(await screen.findByRole('button', { name: /Add detector/ }));
-    for (const l of ['Body patterns', 'Title patterns', 'Header patterns', 'Certificate names', 'Certificate patterns']) {
+    for (const l of ['Page text patterns', 'Title patterns', 'Header patterns', 'Certificate names', 'Certificate patterns']) {
       expect(await screen.findByLabelText(new RegExp(l))).toBeTruthy();
     }
   });
@@ -51,7 +51,7 @@ describe('Manage detectors', () => {
     await fireEvent.click(await screen.findByRole('button', { name: /Add detector/ }));
     await fireEvent.input(await screen.findByLabelText(/^Name/), { target: { value: 'X app' } });
     await fireEvent.input(screen.getByLabelText(/^Ports/), { target: { value: '80' } });
-    await fireEvent.input(screen.getByLabelText(/Body patterns/), { target: { value: '.*' } });
+    await fireEvent.input(screen.getByLabelText(/Page text patterns/), { target: { value: '.*' } });
     await fireEvent.click(screen.getByRole('button', { name: /Create/ }));
     expect((await screen.findByText(/matches the empty string/)).textContent).toContain('.*');
     expect(m.createDetector).not.toHaveBeenCalled();
@@ -63,10 +63,10 @@ describe('Manage detectors', () => {
     await fireEvent.click(await screen.findByRole('button', { name: /Add detector/ }));
     await fireEvent.input(await screen.findByLabelText(/^Name/), { target: { value: 'X app' } });
     await fireEvent.input(screen.getByLabelText(/^Ports/), { target: { value: '80' } });
-    await fireEvent.input(screen.getByLabelText(/Body patterns/), { target: { value: 'pi-?hole' } });
+    await fireEvent.input(screen.getByLabelText(/Page text patterns/), { target: { value: 'pi-?hole' } });
     await fireEvent.click(screen.getByRole('button', { name: /Create/ }));
     expect(await screen.findByText('server refused: pattern is bad')).toBeTruthy();
-    expect(screen.getByLabelText(/Body patterns/)).toBeTruthy();
+    expect(screen.getByLabelText(/Page text patterns/)).toBeTruthy();
   });
 
   it('flags an override whose built-in changed, with Compare, Keep mine and Reset to built-in', async () => {

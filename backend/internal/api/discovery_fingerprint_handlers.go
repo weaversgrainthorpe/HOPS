@@ -76,7 +76,7 @@ func (r *Router) handleDiscoveryFingerprintsItem(w http.ResponseWriter, req *htt
 	}
 	n, err := strconv.ParseInt(hashPart, 10, 32)
 	if err != nil {
-		writeJSONError(w, "The hash must be a whole number between -2147483648 and 2147483647", http.StatusBadRequest)
+		writeJSONError(w, "That isn't an icon number HOPS can use. Copy it again from Discovery › Diagnostics.", http.StatusBadRequest)
 		return
 	}
 	h := int32(n)

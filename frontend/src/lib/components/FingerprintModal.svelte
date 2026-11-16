@@ -60,7 +60,7 @@
     })();
   });
 
-  const HASH_REFUSAL = 'The hash must be a whole number between -2147483648 and 2147483647';
+  const HASH_REFUSAL = "That isn't an icon number HOPS can use. Copy it again from Discovery › Diagnostics.";
 
   function parseHash(text: string): number | null {
     const t = text.trim();
@@ -131,9 +131,9 @@
     <div class="form">
       {#if intro}<p class="intro">{intro}</p>{/if}
       <div class="row">
-        <label for="fp-hash">Hash <span class="req">*</span></label>
+        <label for="fp-hash">Icon number <span class="req">*</span></label>
         <input id="fp-hash" type="text" inputmode="numeric" bind:value={hashText} readonly={editing} placeholder="-1338575550" />
-        <p class="hint">The favicon's signed 32-bit hash. Find it in the Diagnostics view's hash column.{#if hint} Seen at {hint}.{/if}</p>
+        <p class="hint">The site icon's number, from Discovery › Diagnostics (shown on each row).{#if hint} Seen at {hint}.{/if}</p>
       </div>
       <div class="row">
         <label for="fp-name">Name <span class="req">*</span></label>

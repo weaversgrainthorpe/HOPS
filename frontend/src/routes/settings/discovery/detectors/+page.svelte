@@ -213,9 +213,9 @@
       await deleteDetector(d.id);
       comparing = null;
       await refresh();
-      toast.success(`"${d.name}" reset to bundled defaults`);
+      toast.success(`"${d.name}" reset to built-in`);
     } catch (e) {
-      actionError = `Couldn't reset "${d.name}": ${e instanceof Error ? e.message : 'reset failed'}`;
+      actionError = `Couldn't reset "${d.name}": ${e instanceof Error && e.message ? e.message : 'HOPS gave no reason'}`;
     }
   }
 
@@ -224,7 +224,7 @@
     if (overrideCount === 0) return;
     const ok = await confirm({
       title: `Reset all ${overrideCount} customisation${overrideCount === 1 ? '' : 's'}?`,
-      message: 'Every bundled detector you have customised will go back to its shipped defaults. Your own detectors are untouched.',
+      message: 'Every built-in detector you have customised goes back to its built-in version. Your own detectors are untouched.',
       confirmText: 'Reset all',
       confirmStyle: 'warning',
     });
@@ -233,7 +233,7 @@
     try {
       const { resetCount } = await resetAllOverrides();
       await refresh();
-      toast.success(`${resetCount} customization${resetCount === 1 ? '' : 's'} reset`);
+      toast.success(`${resetCount} customisation${resetCount === 1 ? '' : 's'} reset`);
     } catch (e) {
       actionError = `Couldn't reset customisations: ${e instanceof Error ? e.message : 'reset failed'}`;
     }
@@ -265,7 +265,7 @@
       // PATCH against the existing or to-be-overridden ID.
       await updateDetector(editing.id, input);
       await refresh(); // re-pull so source/overridden flags refresh
-      toast.success(editing.source === 'bundled' ? 'Customization saved' : 'Detector saved');
+      toast.success(editing.source === 'bundled' ? 'Customisation saved' : 'Detector saved');
     } else {
       const created = await createDetector(input);
       detectors = [...detectors, normalise(created)];
@@ -351,7 +351,7 @@
     <div class="section-actions">
       {#if overrideCount > 0}
         <Button variant="secondary" icon="mdi:restart" onclick={handleResetAll}>
-          Reset all customizations ({overrideCount})
+          Reset all customisations ({overrideCount})
         </Button>
       {/if}
       <Button variant="primary" icon="mdi:plus" onclick={openCreate}>
@@ -363,8 +363,8 @@
   <p class="lede">
     HOPS comes with detectors for {counts.bundled > 0 ? counts.bundled : 'many'} common homelab services. You can
     tweak any of them, and any tweak you make can be undone in one click
-    ("reset to bundled"). Add your own to recognise things HOPS doesn't
-    ship support for yet. Changes apply to the <em>next</em> scan you
+    (Reset to built-in). Add your own to recognise things HOPS doesn't
+    recognise yet. Changes apply to the <em>next</em> scan you
     start — if a scan is already running, let it finish (or cancel it)
     first.
   </p>
@@ -375,10 +375,10 @@
       All ({counts.all})
     </button>
     <button type="button" aria-pressed={filter === 'bundled'} onclick={() => (filter = 'bundled')}>
-      Bundled ({counts.bundled})
+      Built-in ({counts.bundled})
     </button>
     <button type="button" aria-pressed={filter === 'user'} onclick={() => (filter = 'user')}>
-      User ({counts.user})
+      Yours ({counts.user})
     </button>
   </div>
 

@@ -27,7 +27,7 @@ const ABOUT_FEATURES = [
   'Homer / Dashy / Heimdall import',
   'Dashboard QR codes',
   'Automatic safety backups',
-  'CSRF + bcrypt security',
+  'Secure sign-in',
   'Text size controls',
   'Folders (nested, paged)',
   'Network discovery',

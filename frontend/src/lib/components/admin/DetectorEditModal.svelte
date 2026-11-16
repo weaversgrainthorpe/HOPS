@@ -144,7 +144,7 @@
       if (!path.startsWith('/')) return `Path "${path}" must start with /`;
       if (path.includes('..')) return `Path "${path}" must not contain ..`;
     }
-    if (urlPath && !urlPath.startsWith('/')) return 'Landing path must start with /';
+    if (urlPath && !urlPath.startsWith('/')) return 'Page to open must start with /';
     const body = splitLines(bodyText);
     const title = splitLines(titleText);
     const headers = splitLines(headersText);
@@ -154,7 +154,7 @@
     try {
       favicons = parseFaviconHashes(faviconHashesText);
     } catch (e) {
-      return e instanceof Error ? e.message : 'Favicon hashes invalid';
+      return e instanceof Error ? e.message : 'The site icon numbers are not valid';
     }
     const lists: Array<[string, string[], (p: string) => string | null, string]> = [
       ['body patterns', splitLines(bodyPatternsText), checkPattern, 'Body'],
@@ -244,7 +244,7 @@
 
     <div class="row">
       <label for="d-desc">Description</label>
-      <input id="d-desc" type="text" bind:value={description} placeholder="Short one-line description shown in the curate UI" />
+      <input id="d-desc" type="text" bind:value={description} placeholder="Short one-line description shown in the scan results" />
     </div>
 
     <div class="row row-split">
@@ -282,25 +282,25 @@
         <p class="hint">Comma- or space-separated. Each port 1-65535.</p>
       </div>
       <div>
-        <label for="d-urlpath">Landing path</label>
+        <label for="d-urlpath">Page to open</label>
         <input id="d-urlpath" type="text" bind:value={urlPath} placeholder="/" />
         <p class="hint">Where the dashboard tile opens. Blank = root.</p>
       </div>
     </div>
 
     <div class="row">
-      <label for="d-paths">Probe paths (one per line)</label>
+      <label for="d-paths">Extra pages to check (one per line)</label>
       <textarea id="d-paths" bind:value={pathsText} rows="3" placeholder="/login&#10;/api/status"></textarea>
-      <p class="hint">Extra paths to fetch when the root probe doesn't match. Each must start with /. Optional.</p>
+      <p class="hint">Pages to check when the main page doesn't match. Each must start with /. Optional.</p>
     </div>
 
     <fieldset class="signatures">
       <legend>Match signatures <span class="req">*</span> <span class="hint inline">— at least one across these</span></legend>
 
       <div class="row">
-        <label for="d-body">Body contains (one per line)</label>
+        <label for="d-body">Page text contains (one per line)</label>
         <textarea id="d-body" bind:value={bodyText} rows="3" placeholder="MyApp&#10;myapp-version"></textarea>
-        <p class="hint">Case-sensitive substring match against the response body. Min 4 chars each.</p>
+        <p class="hint">Exact text (capitals matter) found in the page. At least 4 characters each.</p>
       </div>
 
       <div class="row">
@@ -310,33 +310,33 @@
       </div>
 
       <div class="row">
-        <label for="d-headers">Header keys (one per line)</label>
+        <label for="d-headers">Response headers present (one per line)</label>
         <textarea id="d-headers" bind:value={headersText} rows="2" placeholder="x-myapp-version&#10;x-served-by"></textarea>
         <p class="hint">Any of these response headers being present counts as a match.</p>
       </div>
 
       <div class="row">
-        <label for="d-body-pat">Body patterns (one per line)</label>
+        <label for="d-body-pat">Page text patterns (one per line)</label>
         <textarea id="d-body-pat" bind:value={bodyPatternsText} rows="2" placeholder="pi-?hole.*admin"></textarea>
-        <p class="hint">Regular expressions, case-insensitive, matched against the response body. Min 4 chars, max 200, up to 20. A pattern that matches nothing in particular (such as <code>.*</code>) is refused.</p>
+        <p class="hint">Patterns are regular expressions (a text-matching language), capitals ignored, matched against the page text. Min 4 chars, max 200, up to 20. A pattern that matches nothing in particular (such as <code>.*</code>) is refused.</p>
       </div>
 
       <div class="row">
         <label for="d-title-pat">Title patterns (one per line)</label>
         <textarea id="d-title-pat" bind:value={titlePatternsText} rows="2" placeholder="^my ?app"></textarea>
-        <p class="hint">Regular expressions matched against the &lt;title&gt; element. Same limits as body patterns.</p>
+        <p class="hint">Regular expressions matched against the &lt;title&gt; element. Same limits as page text patterns.</p>
       </div>
 
       <div class="row">
         <label for="d-header-pat">Header patterns (one per line)</label>
         <textarea id="d-header-pat" bind:value={headerPatternsText} rows="2" placeholder="server: ^FTL"></textarea>
-        <p class="hint">Each line is <code>name: regexp</code>: the header name, then a regular expression for its value. To match on a header being present at all, use Header keys.</p>
+        <p class="hint">Each line is <code>name: regexp</code>: the header name, then a regular expression for its value. To match on a header being present at all, use Response headers present.</p>
       </div>
 
       <div class="row">
         <label for="d-cert-names">Certificate names (one per line)</label>
         <textarea id="d-cert-names" bind:value={certNamesText} rows="2" placeholder="pve-ssl"></textarea>
-        <p class="hint">Text found in the HTTPS certificate's common name or any alternative name (case-insensitive). Min 4 chars. A certificate match on its own gives medium confidence.</p>
+        <p class="hint">Text found in the names in the site's HTTPS certificate (capitals ignored). Min 4 chars. A certificate match on its own gives medium confidence.</p>
       </div>
 
       <div class="row">
@@ -346,14 +346,14 @@
       </div>
 
       <div class="row">
-        <label for="d-favicons">Favicon hashes (one per line)</label>
+        <label for="d-favicons">Site icon numbers (one per line)</label>
         <textarea id="d-favicons" bind:value={faviconHashesText} rows="2" placeholder="1866999254&#10;-1338575550"></textarea>
         <p class="hint">
-          The favicon (the small icon that shows in a browser tab) is a
+          The site icon (the small icon that shows in a browser tab) is a
           great way to spot a service — it rarely changes between versions.
-          Paste the number from the Diagnostics view's "hash" column, or
-          from a Shodan <code>http.favicon.hash</code> search. If HOPS
-          already recognises a service by its favicon but gets it wrong,
+          Paste the icon number from Discovery › Diagnostics (shown on each
+          row), or from a Shodan <code>http.favicon.hash</code> search. If HOPS
+          already recognises a service by its icon but gets it wrong,
           add the right number here — your detector wins out.
         </p>
       </div>
@@ -363,8 +363,8 @@
       <div>
         <label for="d-conf">Confidence</label>
         <select id="d-conf" bind:value={confidence}>
-          <option value="high">High — auto-tick in curate UI</option>
-          <option value="medium">Medium — unticked by default</option>
+          <option value="high">High — ticked for you in the scan results</option>
+          <option value="medium">Medium — not ticked</option>
         </select>
       </div>
       <div class="enabled-row">

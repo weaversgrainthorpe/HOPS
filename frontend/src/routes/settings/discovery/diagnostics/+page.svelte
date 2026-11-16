@@ -135,18 +135,16 @@
 
   <p class="lede">
     Two things to see here. <b>Detection summary</b> shows which detectors
-    have fired across all your scans — useful for sanity-checking that
-    HOPS is recognizing what you expect. <b>Unidentified services</b>
-    shows HTTP responders no specific detector matched — each row is a
-    promotion candidate; click <b>+ Create detector</b> to bootstrap a
-    new detector from what HOPS saw.
+    have fired across all your scans — to check HOPS recognises what you
+    expect. <b>Unidentified services</b> lists web pages no detector
+    matched; click <b>+ Create detector</b> on a row to start a new
+    detector from what HOPS saw.
   </p>
   <p class="lede-aside">
     <b>A note about titles:</b> some services (Uptime Kuma is the classic)
-    send you on to a different page when you visit the bare address.
-    HOPS follows those redirects so the title you see below is from the
-    page the service actually lands on — not whatever sat at the original
-    URL. So a row labelled "Dashboard" might be a service whose home page
+    send you to another page when you open their address. HOPS follows
+    them, so the title you see below is from the page the service lands
+    on — not whatever was at the first address. So a row labelled "Dashboard" might be a service whose home page
     is one redirect away.
   </p>
 
@@ -173,7 +171,7 @@
             <tr>
               <th>Detector</th>
               <th>Detections</th>
-              <th>Distinct hosts</th>
+              <th>Devices</th>
               <th>Last seen</th>
             </tr>
           </thead>
@@ -200,7 +198,7 @@
           <p>
             Every HTTP service in your past scans matched a specific detector.
             This view will fill up if a future scan finds an app HOPS doesn't
-            yet recognize — that's where you'd promote it into a new detector.
+            yet recognise — that's where you can turn it into a new detector.
           </p>
         </div>
       {:else}
@@ -246,8 +244,8 @@
               </button>
               <AddIconAction result={r} />
               {#if faviconHash(r)}
-                <span class="hash mono" title="Favicon MMH3 hash — use as a signature in a custom detector">
-                  hash: {faviconHash(r)}
+                <span class="hash mono" title="This site's icon number — paste it into a detector or icon fingerprint to recognise this service">
+                  icon number: {faviconHash(r)}
                 </span>
               {/if}
             </td>

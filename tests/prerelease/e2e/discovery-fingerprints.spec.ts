@@ -45,7 +45,7 @@ test('add, edit and delete a fingerprint', async ({ page }) => {
 
   await page.getByRole('button', { name: 'Add fingerprint' }).click();
   await expect(modal(page)).toBeVisible();
-  await modal(page).getByLabel(/^Hash/).fill(String(hash));
+  await modal(page).getByLabel(/^Icon number/).fill(String(hash));
   await modal(page).getByLabel(/^Name/).fill(name);
   await modal(page).getByLabel('Category').selectOption('other');
   await modal(page).getByLabel('Icon', { exact: true }).fill('mdi:dns');
@@ -59,7 +59,7 @@ test('add, edit and delete a fingerprint', async ({ page }) => {
 
   // Edit: the hash is fixed, the name changes.
   await page.getByRole('button', { name: `Edit ${name}` }).click();
-  await expect(modal(page).getByLabel(/^Hash/)).toHaveAttribute('readonly', '');
+  await expect(modal(page).getByLabel(/^Icon number/)).toHaveAttribute('readonly', '');
   const renamed = `${name} renamed`;
   await modal(page).getByLabel(/^Name/).fill(renamed);
   await modal(page).getByRole('button', { name: 'Save' }).click();
@@ -80,7 +80,7 @@ test('an unknown category is refused with the server reason, shown inline, nothi
   const hash = freshHash();
   await page.goto(PAGE);
   await page.getByRole('button', { name: 'Add fingerprint' }).click();
-  await modal(page).getByLabel(/^Hash/).fill(String(hash));
+  await modal(page).getByLabel(/^Icon number/).fill(String(hash));
   await modal(page).getByLabel(/^Name/).fill('Bad category');
   // The select only offers valid categories; force one the server does not know.
   await modal(page).getByLabel('Category').evaluate((el: HTMLSelectElement) => {
@@ -100,9 +100,9 @@ test('an unknown category is refused with the server reason, shown inline, nothi
 test('a bad hash and an empty name are refused inline', async ({ page }) => {
   await page.goto(PAGE);
   await page.getByRole('button', { name: 'Add fingerprint' }).click();
-  await modal(page).getByLabel(/^Hash/).fill('abc');
+  await modal(page).getByLabel(/^Icon number/).fill('abc');
   await modal(page).getByRole('button', { name: 'Create' }).click();
-  await expect(modal(page).getByRole('alert')).toContainText('whole number between -2147483648 and 2147483647');
+  await expect(modal(page).getByRole('alert')).toContainText("isn't an icon number HOPS can use");
 });
 
 test('CSV import reports every line: 1 added, 1 skipped, 1 refused with its line number', async ({ page }) => {

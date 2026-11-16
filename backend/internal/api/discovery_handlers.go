@@ -123,7 +123,7 @@ func (r *Router) handleCreateScan(w http.ResponseWriter, req *http.Request) {
 
 	body.CIDR = strings.TrimSpace(body.CIDR)
 	if body.CIDR == "" {
-		writeJSONError(w, "targets are required", http.StatusBadRequest)
+		writeJSONError(w, "Add at least one address to scan.", http.StatusBadRequest)
 		return
 	}
 	if err := validateTargets(body.CIDR); err != nil {
@@ -140,7 +140,7 @@ func (r *Router) handleCreateScan(w http.ResponseWriter, req *http.Request) {
 		// Phase 1 only actually scans at "light" intensity, but we accept
 		// the field so the API contract is stable across phases.
 	default:
-		writeJSONError(w, "intensity must be one of: passive, light, full", http.StatusBadRequest)
+		writeJSONError(w, "Choose how thorough the scan is: Listen only, Light or Thorough.", http.StatusBadRequest)
 		return
 	}
 
@@ -961,7 +961,7 @@ func isPrivateIPv4(ip net.IP) bool {
 func validateTargets(input string) error {
 	input = strings.TrimSpace(input)
 	if input == "" {
-		return errors.New("targets are required")
+		return errors.New("Add at least one address to scan.")
 	}
 	pieces := strings.Split(input, ",")
 	sawInclude := false
@@ -986,7 +986,7 @@ func validateTargets(input string) error {
 			body = strings.TrimSpace(body[len("not "):])
 		}
 		if body == "" {
-			return fmt.Errorf("%q: empty after stripping exclusion prefix", p)
+			return fmt.Errorf("%q: \"!\" needs an address after it", p)
 		}
 		if err := validateOneTarget(body); err != nil {
 			return fmt.Errorf("%q: %v", p, err)
@@ -996,10 +996,10 @@ func validateTargets(input string) error {
 		}
 	}
 	if !sawAny {
-		return errors.New("targets are required")
+		return errors.New("Add at least one address to scan.")
 	}
 	if !sawInclude {
-		return errors.New("at least one target without a ! / NOT prefix is required")
+		return errors.New("Everything listed is set to skip. Add at least one address to scan (without !).")
 	}
 	// The authoritative check: the exact expansion the scan worker runs
 	// (size cap, blocked addresses after exclusions).
@@ -1011,17 +1011,17 @@ func validateOneTarget(t string) error {
 	case strings.Contains(t, "/"):
 		_, ipnet, err := net.ParseCIDR(t)
 		if err != nil {
-			return fmt.Errorf("invalid CIDR: %v", err)
+			return errors.New("write a network like 192.168.1.0/24")
 		}
 		if ipnet.IP.To4() == nil {
-			return errors.New("only IPv4 CIDRs are supported")
+			return errors.New("only IPv4 networks like 192.168.1.0/24 can be scanned")
 		}
 		ones, _ := ipnet.Mask.Size()
 		if ones < 16 {
-			return fmt.Errorf("CIDR too large (max /16, got /%d)", ones)
+			return fmt.Errorf("that network is too big: the number after / must be 16 to 32 (it is %d)", ones)
 		}
 		if ipnet.IP.IsLinkLocalUnicast() || ipnet.IP.IsMulticast() || ipnet.IP.IsUnspecified() {
-			return errors.New("forbidden range (link-local / multicast / unspecified)")
+			return errors.New("HOPS doesn't scan that kind of address (it's not a normal device address)")
 		}
 		return nil
 	case strings.Contains(t, "-"):
@@ -1032,14 +1032,14 @@ func validateOneTarget(t string) error {
 		// "A.B.C.D-W.X.Y.Z" full IP) are validated.
 		parts := strings.SplitN(t, "-", 2)
 		if len(parts) != 2 {
-			return errors.New("range needs start-end format")
+			return errors.New("write a range like 192.168.1.10-50")
 		}
 		start := net.ParseIP(strings.TrimSpace(parts[0]))
 		if start == nil || start.To4() == nil {
-			return errors.New("invalid range start IP")
+			return errors.New("the start of the range isn't an address HOPS can scan (e.g. 192.168.1.10)")
 		}
 		if start.IsLinkLocalUnicast() || start.IsMulticast() || start.IsUnspecified() {
-			return errors.New("forbidden range start (link-local / multicast / unspecified)")
+			return errors.New("HOPS doesn't scan that kind of address (it's not a normal device address)")
 		}
 		endStr := strings.TrimSpace(parts[1])
 		startV4 := start.To4()
@@ -1047,14 +1047,14 @@ func validateOneTarget(t string) error {
 		if strings.Contains(endStr, ".") {
 			endIP := net.ParseIP(endStr)
 			if endIP == nil || endIP.To4() == nil {
-				return errors.New("invalid range end IP")
+				return errors.New("the end of the range isn't an address HOPS can scan (e.g. 192.168.1.50)")
 			}
 			endV4 = endIP.To4()
 		} else {
 			// Octet shorthand: "10.0.0.1-50" → end = 10.0.0.50
 			n, err := strconv.Atoi(endStr)
 			if err != nil || n < 0 || n > 255 {
-				return fmt.Errorf("invalid range end octet %q (must be 0-255)", endStr)
+				return fmt.Errorf("the last number of a range must be 0 to 255 (it is %q)", endStr)
 			}
 			endV4 = net.IPv4(startV4[0], startV4[1], startV4[2], byte(n)).To4()
 		}
@@ -1063,16 +1063,16 @@ func validateOneTarget(t string) error {
 		startNum := uint32(startV4[0])<<24 | uint32(startV4[1])<<16 | uint32(startV4[2])<<8 | uint32(startV4[3])
 		endNum := uint32(endV4[0])<<24 | uint32(endV4[1])<<16 | uint32(endV4[2])<<8 | uint32(endV4[3])
 		if endNum < startNum {
-			return fmt.Errorf("range end %s is before start %s", endV4, startV4)
+			return fmt.Errorf("the range ends (%s) before it starts (%s)", endV4, startV4)
 		}
 		return nil
 	default:
 		ip := net.ParseIP(t)
 		if ip == nil || ip.To4() == nil {
-			return errors.New("not a valid IPv4 address, CIDR, or range")
+			return errors.New("that isn't an address HOPS can scan (e.g. 192.168.1.5)")
 		}
 		if ip.IsLinkLocalUnicast() || ip.IsMulticast() || ip.IsUnspecified() {
-			return errors.New("forbidden address (link-local / multicast / unspecified)")
+			return errors.New("HOPS doesn't scan that kind of address (it's not a normal device address)")
 		}
 		return nil
 	}
@@ -1087,13 +1087,13 @@ func validateInternalDomain(d string) error {
 		return nil
 	}
 	if len(d) > 253 {
-		return errors.New("internal domain is too long (max 253 chars)")
+		return errors.New("your home domain is too long: use at most 253 characters")
 	}
 	// Strict label syntax per RFC 1035 §2.3.1 lowercased: each label
 	// starts and ends with [a-z0-9], may contain hyphens in the middle,
 	// labels joined by single dots.
 	if !internalDomainRegex.MatchString(d) {
-		return errors.New("internal domain has invalid syntax (expected something like 'internal' or 'home.arpa')")
+		return errors.New("that isn't a home domain HOPS can use (try something like home.arpa or lan)")
 	}
 	// Block TLDs that would cause weird probes if used as zones.
 	tld := d
@@ -1102,11 +1102,11 @@ func validateInternalDomain(d string) error {
 	}
 	switch tld {
 	case "localhost", "arpa":
-		return fmt.Errorf("internal domain TLD %q is reserved", tld)
+		return fmt.Errorf("%q can't be used as your home domain", tld)
 	}
 	switch d {
 	case "in-addr.arpa", "ip6.arpa":
-		return fmt.Errorf("internal domain %q is reserved", d)
+		return fmt.Errorf("%q can't be used as your home domain", d)
 	}
 	return nil
 }

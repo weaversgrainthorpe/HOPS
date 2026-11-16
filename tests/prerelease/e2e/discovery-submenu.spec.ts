@@ -170,7 +170,7 @@ test.describe('Detector honesty note', () => {
 // stale when the list grew), matching the "Bundled (N)" filter count.
 test('the detectors intro states the live bundled-detector count', async ({ page }) => {
   await page.goto('/settings/discovery/detectors');
-  const bundled = page.getByRole('button', { name: /^Bundled \(\d+\)$/ });
+  const bundled = page.getByRole('button', { name: /^Built-in \(\d+\)$/ });
   await expect(bundled).toBeVisible();
   const n = Number((await bundled.textContent())!.match(/\((\d+)\)/)![1]);
   expect(n).toBeGreaterThan(80);
@@ -183,7 +183,7 @@ test('the detectors filters are outline buttons with the chosen one filled', asy
   const filters = page.getByRole('group', { name: 'Show' });
   await expect(filters.getByRole('button', { name: /^All \(/ })).toHaveAttribute('aria-pressed', 'true');
   await expectFilterToggleLook(page, filters);
-  await filters.getByRole('button', { name: /^Bundled/ }).click();
-  await expect(filters.getByRole('button', { name: /^Bundled/ })).toHaveAttribute('aria-pressed', 'true');
+  await filters.getByRole('button', { name: /^Built-in/ }).click();
+  await expect(filters.getByRole('button', { name: /^Built-in/ })).toHaveAttribute('aria-pressed', 'true');
   await expect(filters.getByRole('button', { name: /^All \(/ })).toHaveAttribute('aria-pressed', 'false');
 });

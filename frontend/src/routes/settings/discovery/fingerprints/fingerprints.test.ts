@@ -131,21 +131,21 @@ describe('Icon fingerprints page', () => {
     m.createFingerprint.mockRejectedValue(new Error('That hash is already known as Jellyfin'));
     render(Page);
     await fireEvent.click(await screen.findByRole('button', { name: /Add fingerprint/ }));
-    await fireEvent.input(await screen.findByLabelText(/^Hash/), { target: { value: '123' } });
+    await fireEvent.input(await screen.findByLabelText(/^Icon number/), { target: { value: '123' } });
     await fireEvent.input(screen.getByLabelText(/^Name/), { target: { value: 'Thing' } });
     await fireEvent.click(screen.getByRole('button', { name: /Create/ }));
     expect(await screen.findByText('That hash is already known as Jellyfin')).toBeTruthy();
     expect(m.createFingerprint).toHaveBeenCalledWith(expect.objectContaining({ hash: 123, name: 'Thing' }));
-    expect(screen.getByLabelText(/^Hash/)).toBeTruthy();
+    expect(screen.getByLabelText(/^Icon number/)).toBeTruthy();
   });
 
   it('Add: a hash that is not a 32-bit whole number is refused before sending', async () => {
     render(Page);
     await fireEvent.click(await screen.findByRole('button', { name: /Add fingerprint/ }));
-    await fireEvent.input(await screen.findByLabelText(/^Hash/), { target: { value: '99999999999' } });
+    await fireEvent.input(await screen.findByLabelText(/^Icon number/), { target: { value: '99999999999' } });
     await fireEvent.input(screen.getByLabelText(/^Name/), { target: { value: 'Thing' } });
     await fireEvent.click(screen.getByRole('button', { name: /Create/ }));
-    expect(await screen.findByText(/whole number between -2147483648 and 2147483647/)).toBeTruthy();
+    expect(await screen.findByText(/isn't an icon number HOPS can use/)).toBeTruthy();
     expect(m.createFingerprint).not.toHaveBeenCalled();
   });
 
@@ -153,7 +153,7 @@ describe('Icon fingerprints page', () => {
     m.updateFingerprint.mockResolvedValue(fp({ name: 'Pi-hole 6' }));
     render(Page);
     await fireEvent.click(within((await screen.findByText('Pi-hole')).closest('tr')!).getByRole('button', { name: /Edit/ }));
-    const hash = (await screen.findByLabelText(/^Hash/)) as HTMLInputElement;
+    const hash = (await screen.findByLabelText(/^Icon number/)) as HTMLInputElement;
     expect(hash.readOnly || hash.disabled).toBe(true);
     await fireEvent.input(screen.getByLabelText(/^Name/), { target: { value: 'Pi-hole 6' } });
     await fireEvent.click(screen.getByRole('button', { name: /Save/ }));
