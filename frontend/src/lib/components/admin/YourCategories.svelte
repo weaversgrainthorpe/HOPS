@@ -133,7 +133,7 @@
     {#if categories.length === 0}
       <p class="muted">You haven't added any categories yet.</p>
     {:else}
-      <ul class="cat-list" class:long-count={!!countText} aria-label="Your categories">
+      <ul class="cat-list" aria-label="Your categories">
         {#each categories as c (c.id)}
           <li class="cat-row">
             {#if renamingId === c.id}
@@ -229,6 +229,8 @@
 
   .cat-actions {
     display: flex;
+    flex: none;
+    margin-left: auto;
     gap: 0.35rem;
   }
 
@@ -254,7 +256,8 @@
   }
 
   .cat-name {
-    flex: 1 1 10rem;
+    flex: 1 1 4rem;
+    min-width: 0;
     color: var(--text-primary);
     overflow-wrap: anywhere;
   }
@@ -276,29 +279,25 @@
     justify-content: center;
   }
 
-  /* A count wraps inside its own space. A long one (countText, Discovery's) moves under the name
-     when the list is narrow, so the name and the buttons stay on one line. */
-  .cat-list.long-count {
-    container-type: inline-size;
-  }
-
-  @container (max-width: 36rem) {
-    .long-count .cat-name {
-      flex-basis: 4rem;
-    }
-
-    .long-count .cat-count {
-      order: 3;
-      flex-basis: 100%;
-      text-align: left;
-    }
-  }
-
   .cat-count {
     flex: 0 1 auto;
     min-width: 0;
     text-align: right;
     color: var(--text-secondary);
     font-size: 0.85rem;
+  }
+
+  /* One rule for all three pages: the name and the buttons always share a line; the count sits
+     between them, and in a narrow list (below 36rem) it goes on its own line under the name. */
+  .cat-list {
+    container-type: inline-size;
+  }
+
+  @container (max-width: 36rem) {
+    .cat-count {
+      order: 3;
+      flex-basis: 100%;
+      text-align: left;
+    }
   }
 </style>
