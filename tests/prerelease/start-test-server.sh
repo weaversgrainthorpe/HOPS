@@ -107,7 +107,8 @@ PYEOF
   FRONTEND_ARGS+=(--helper-bundle "$BUNDLE_DIR")
 fi
 
-# Pre-seed app_settings.server.port so hops binds the port Playwright expects.
+# Pre-seed app_settings.server.port so hops binds the port Playwright expects, and turn off the
+# GitHub version check (Settings › Global settings › Server) so no test run ever asks GitHub.
 # The schema match must stay in sync with database.go.
 log "Pre-seeding port=$PORT"
 python3 - <<EOF
@@ -119,6 +120,8 @@ conn.execute("""CREATE TABLE IF NOT EXISTS app_settings (
     updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
 )""")
 conn.execute("INSERT OR REPLACE INTO app_settings(key, value) VALUES('server.port', '$PORT')")
+# No test may contact GitHub: the latest-version check is off (e2e/about-latest.spec.ts mocks its answer).
+conn.execute("INSERT OR REPLACE INTO app_settings(key, value) VALUES('updates.check_github', 'false')")
 conn.commit()
 conn.close()
 EOF

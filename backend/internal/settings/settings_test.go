@@ -51,6 +51,7 @@ func TestEveryKeyHasADefinition(t *testing.T) {
 		KeyHTTPWriteTimeoutSeconds, KeyHTTPIdleTimeoutSeconds,
 		KeyDiscoveryMaxParallelProbes, KeyDiscoveryPerHostTimeoutSecs, KeyDiscoveryMaxScanMinutes,
 		KeyFoldersAnimatedBackgrounds, KeyDisplayAnimations, KeyDisplaySignedOutButtons, KeyBackupKeepCount, KeyBackupKeepDays, KeyBackupMaxCount,
+		KeyUpdatesCheckGitHub,
 	}
 	for _, k := range keys {
 		if _, ok := defByKey[k]; !ok {

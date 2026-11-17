@@ -29,6 +29,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/packedfs"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 	"github.com/weaversgrainthorpe/HOPS/internal/status"
+	"github.com/weaversgrainthorpe/HOPS/internal/updatecheck"
 	"github.com/weaversgrainthorpe/HOPS/internal/version"
 	"github.com/weaversgrainthorpe/HOPS/internal/web"
 )
@@ -99,6 +100,8 @@ type Router struct {
 	reportRefusals   *reportRefusals      // logs the reports reportLimiter refused
 	scriptLimiter    *RateLimiter         // install-script fetches per client (helper_install.go)
 	downloadLimiter  *RateLimiter         // helper downloads per client (helper_install.go)
+	versionLimiter   *RateLimiter         // GET /api/version/latest per client (version_latest.go)
+	versionCheck     *updatecheck.Checker // asks GitHub for the latest HOPS (version_latest.go)
 	streamsClosing   chan struct{}        // closed by CloseStreams: helper links and run event streams end
 	closeStreamsOnce sync.Once
 	streamsMu        sync.Mutex
@@ -168,6 +171,9 @@ func (r *Router) Stop() {
 	}
 	if r.scriptLimiter != nil {
 		r.scriptLimiter.Stop()
+	}
+	if r.versionLimiter != nil {
+		r.versionLimiter.Stop()
 	}
 	if r.cleanupStop != nil {
 		close(r.cleanupStop)
@@ -357,10 +363,15 @@ func NewRouter(db *sql.DB, authService *auth.Service, cfg *config.Config, settin
 		reportRefusals:   newReportRefusals(),
 		scriptLimiter:    NewRateLimiter(installScriptsPerMinute, time.Minute),
 		downloadLimiter:  NewRateLimiter(helperDownloadsPerMinute, time.Minute),
+		versionLimiter:   NewRateLimiter(versionLatestPerMinute, time.Minute),
 		streamsClosing:   make(chan struct{}),
 		streamsPerClient: map[string]int{},
 		leases:           newEditLeases(),
 	}
+	// No HTTP client until main.go sets one (SetVersionCheckClient): a test router never reaches GitHub.
+	r.versionCheck = updatecheck.New(version.String(), func() bool {
+		return settingsSvc.GetBool(settings.KeyUpdatesCheckGitHub)
+	}, db)
 	r.helperStore = helpers.NewStore(db)
 	r.helperReg = helpers.NewRegistry()
 	r.helperRuns = helpers.NewRuns(r.helperStore, r.helperReg)
@@ -493,6 +504,11 @@ func (r *Router) setupRoutes() {
 	// Public API routes
 	r.handle("/api/health", r.handleGetHealth)
 	r.handle("/api/version", r.handleGetVersion)
+	// The latest HOPS on GitHub (version_latest.go): GET is public and asks GitHub at most every
+	// 12 hours; POST is an admin's Check now, at most once a minute.
+	r.handle("/api/version/latest", r.publicRead(r.handleVersionLatest, map[string]http.HandlerFunc{
+		http.MethodPost: r.handleVersionCheckNow,
+	}))
 	r.handle("/api/config", r.handleConfig)
 	r.handle("/api/config/dashboard/", r.handleConfigDashboard)
 	r.handle("/api/dashboards", r.protected(r.handleDashboardsRoot))

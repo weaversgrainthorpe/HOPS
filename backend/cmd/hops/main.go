@@ -25,6 +25,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/safemode"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 	"github.com/weaversgrainthorpe/HOPS/internal/status"
+	"github.com/weaversgrainthorpe/HOPS/internal/updatecheck"
 	"github.com/weaversgrainthorpe/HOPS/internal/version"
 )
 
@@ -305,6 +306,8 @@ func run() bool {
 	apiRouter, router := api.NewRouter(db, authService, cfg, settingsSvc, startTime, discoveryStore, discoveryOrch, migration)
 	apiRouter.SetStatusHealth(statusChecker.Health)
 	apiRouter.SetLinkScanner(statusChecker)
+	// About HOPS: the latest release on GitHub (Settings › Global settings › Server can turn it off).
+	apiRouter.SetVersionCheckClient(updatecheck.DefaultClient())
 	defer apiRouter.Stop()
 
 	// A restart from Settings › Global settings › Restart HOPS changes no data: no start-up backup,

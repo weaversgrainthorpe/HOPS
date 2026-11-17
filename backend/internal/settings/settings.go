@@ -116,6 +116,7 @@ const (
 	KeyBackupKeepCount              = "backup.keep_count"
 	KeyBackupKeepDays               = "backup.keep_days"
 	KeyBackupMaxCount               = "backup.max_count"
+	KeyUpdatesCheckGitHub           = "updates.check_github"
 )
 
 // Definitions is the authoritative list of every setting HOPS exposes. Each
@@ -144,6 +145,12 @@ var Definitions = []Definition{
 		Description: "What HOPS records in Settings › Logs. Info suits everyday use. Choose Debug for a while when you're tracking down " +
 			"a problem (it writes much more); Warn or Error keep only problems. Changes apply at once.",
 		Enum: []string{"debug", "info", "warn", "error"},
+	},
+	// Read on every ask by internal/updatecheck: off means nothing is ever sent to GitHub.
+	{
+		Key: KeyUpdatesCheckGitHub, Type: "bool", Default: "true",
+		Description: "HOPS asks GitHub at most twice a day for the latest version number. Nothing about you is sent; GitHub " +
+			"sees this server's IP address.",
 	},
 	{
 		Key: KeyProxyTrustedCIDRs, Type: "cidr_list", Default: "[]", RestartRequired: true,
