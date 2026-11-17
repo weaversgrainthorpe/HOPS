@@ -45,12 +45,17 @@ func getLatest(t *testing.T, h http.Handler, req *http.Request) (int, latestAnsw
 	return w.Code, a
 }
 
-// waitLatest polls the public GET until the check it started has ended.
-func waitLatest(t *testing.T, h http.Handler) latestAnswer {
+// waitLatest polls the GET (signed in with token, or signed out with "") until
+// any check it started has ended.
+func waitLatest(t *testing.T, h http.Handler, token string) latestAnswer {
 	t.Helper()
 	deadline := time.Now().Add(5 * time.Second)
 	for {
-		code, a := getLatest(t, h, httptest.NewRequest("GET", "/api/version/latest", nil))
+		req := httptest.NewRequest("GET", "/api/version/latest", nil)
+		if token != "" {
+			req = authedRequest("GET", "/api/version/latest", nil, token, "")
+		}
+		code, a := getLatest(t, h, req)
 		if code != http.StatusOK {
 			t.Fatalf("GET /api/version/latest: %d", code)
 		}
@@ -69,13 +74,21 @@ func TestVersionLatestPublicRead(t *testing.T) {
 	gh := &fakeGitHubAPI{tag: "v99.0.0"}
 	r.SetVersionCheckClient(&http.Client{Transport: gh})
 
-	a := waitLatest(t, h) // signed out: readable
+	// Signed out: readable, but it never makes HOPS ask GitHub.
+	if a := waitLatest(t, h, ""); a.State != "failed" || a.Error != "HOPS hasn't asked GitHub yet" || gh.calls.Load() != 0 {
+		t.Fatalf("signed out, before any check: %+v (%d requests)", a, gh.calls.Load())
+	}
+	token := loginTestUser(t, h)
+	a := waitLatest(t, h, token) // a signed-in admin's read asks
 	if a.State != "newer" || a.Latest != "99.0.0" || a.URL != "https://github.com/weaversgrainthorpe/HOPS/releases/tag/v99.0.0" {
 		t.Fatalf("got %+v", a)
 	}
 	// Answered from memory: one request however often it is read.
 	for i := 0; i < 5; i++ {
-		waitLatest(t, h)
+		waitLatest(t, h, token)
+		if b := waitLatest(t, h, ""); b.State != "newer" || b.Latest != "99.0.0" {
+			t.Fatalf("signed out after the check: %+v", b)
+		}
 	}
 	if n := gh.calls.Load(); n != 1 {
 		t.Fatalf("%d requests to GitHub, want 1", n)
@@ -86,7 +99,7 @@ func TestVersionLatestPublicRead(t *testing.T) {
 // never reaches GitHub.
 func TestVersionLatestNoClientInTests(t *testing.T) {
 	_, h, _ := setupTestRouterCore(t, "", nil, nil, t.TempDir())
-	if a := waitLatest(t, h); a.State != "failed" || a.Error == "" {
+	if a := waitLatest(t, h, loginTestUser(t, h)); a.State != "failed" || a.Error == "" {
 		t.Fatalf("got %+v", a)
 	}
 }
@@ -95,10 +108,12 @@ func TestVersionLatestOffSendsNothing(t *testing.T) {
 	r, h, _ := setupTestRouterCore(t, "", nil, map[string]string{"updates.check_github": "false"}, t.TempDir())
 	gh := &fakeGitHubAPI{tag: "v99.0.0"}
 	r.SetVersionCheckClient(&http.Client{Transport: gh})
-	if a := waitLatest(t, h); a.State != "off" || a.Latest != "" {
-		t.Fatalf("got %+v", a)
-	}
 	token, csrf := loginTestUserWithCSRF(t, h)
+	for _, tok := range []string{"", token} {
+		if a := waitLatest(t, h, tok); a.State != "off" || a.Latest != "" {
+			t.Fatalf("got %+v", a)
+		}
+	}
 	if code, a := getLatest(t, h, authedRequest("POST", "/api/version/latest", nil, token, csrf)); code != 200 || a.State != "off" {
 		t.Fatalf("Check now while off: %d %+v", code, a)
 	}
@@ -152,5 +167,25 @@ func TestVersionLatestRateLimited(t *testing.T) {
 	}
 	if last != http.StatusTooManyRequests {
 		t.Fatalf("read %d over the limit: %d, want 429", versionLatestPerMinute+1, last)
+	}
+}
+
+// Signed-out reads, however many, never send a request to GitHub; an invalid
+// session counts as signed out.
+func TestVersionLatestSignedOutNeverAsks(t *testing.T) {
+	r, h, _ := setupTestRouterCore(t, "", nil, nil, t.TempDir())
+	gh := &fakeGitHubAPI{tag: "v99.0.0"}
+	r.SetVersionCheckClient(&http.Client{Transport: gh})
+	for i := 0; i < 10; i++ {
+		getLatest(t, h, httptest.NewRequest("GET", "/api/version/latest", nil))
+		getLatest(t, h, authedRequest("GET", "/api/version/latest", nil, "not-a-session", ""))
+	}
+	time.Sleep(50 * time.Millisecond)
+	if n := gh.calls.Load(); n != 0 {
+		t.Fatalf("signed-out reads sent %d requests to GitHub", n)
+	}
+	waitLatest(t, h, loginTestUser(t, h))
+	if n := gh.calls.Load(); n != 1 {
+		t.Fatalf("a signed-in read sent %d requests, want 1", n)
 	}
 }

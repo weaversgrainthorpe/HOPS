@@ -175,6 +175,9 @@ func (r *Router) Stop() {
 	if r.versionLimiter != nil {
 		r.versionLimiter.Stop()
 	}
+	if r.versionCheck != nil {
+		r.versionCheck.Stop() // a GitHub check under way ends before the database closes
+	}
 	if r.cleanupStop != nil {
 		close(r.cleanupStop)
 		r.cleanupStop = nil

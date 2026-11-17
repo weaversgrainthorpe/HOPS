@@ -2,14 +2,19 @@ package updatecheck
 
 import (
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"database/sql"
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
+	"os"
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
@@ -87,7 +92,7 @@ func startClock() *clock { return &clock{t: time.Date(2026, 11, 17, 10, 42, 0, 0
 // settle asks for the status and waits until the check it started has ended.
 func settle(t *testing.T, c *Checker) Result {
 	t.Helper()
-	c.Status()
+	c.StatusRefresh()
 	deadline := time.Now().Add(5 * time.Second)
 	for {
 		c.mu.Lock()
@@ -122,7 +127,7 @@ func TestStates(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			gh := &fakeGitHub{answer: release(tc.tag)}
 			c := newTestChecker(t, tc.current, onSetting(true), nil, gh, startClock())
-			if r := c.Status(); r.State != StateChecking {
+			if r := c.StatusRefresh(); r.State != StateChecking {
 				t.Fatalf("first answer = %q, want checking", r.State)
 			}
 			r := settle(t, c)
@@ -165,7 +170,7 @@ func TestOffSendsNothing(t *testing.T) {
 	on := onSetting(false)
 	c := newTestChecker(t, "3.2.0", on, nil, gh, startClock())
 	for i := 0; i < 3; i++ {
-		if r := c.Status(); r.State != StateOff || r.Latest != "" {
+		if r := c.StatusRefresh(); r.State != StateOff || r.Latest != "" {
 			t.Fatalf("got %+v, want off", r)
 		}
 		r, _, err := c.CheckNow(context.Background())
@@ -192,7 +197,7 @@ func TestCacheTwelveHours(t *testing.T) {
 	}
 	clk.add(time.Minute)
 	gh.answer = release("v3.2.2")
-	if r := c.Status(); r.State != StateChecking {
+	if r := c.StatusRefresh(); r.State != StateChecking {
 		t.Fatalf("after 12 hours: %+v, want checking", r)
 	}
 	if r := settle(t, c); r.Latest != "3.2.2" || gh.n() != 2 {
@@ -211,7 +216,7 @@ func TestPersistsAcrossRestart(t *testing.T) {
 	clk.add(time.Hour)
 	gh2 := &fakeGitHub{answer: release("v9.9.9")}
 	c2 := newTestChecker(t, "3.2.0", onSetting(true), db, gh2, clk)
-	r := c2.Status()
+	r := c2.StatusRefresh()
 	if r.State != StateNewer || r.Latest != "3.2.1" || gh2.n() != 0 {
 		t.Fatalf("after restart: %+v, %d requests", r, gh2.n())
 	}
@@ -220,7 +225,7 @@ func TestPersistsAcrossRestart(t *testing.T) {
 	gh2.answer = tagAnswer(500, "")
 	settle(t, c2)
 	c3 := newTestChecker(t, "3.2.0", onSetting(true), db, &fakeGitHub{answer: release("v9.9.9")}, clk)
-	r = c3.Status()
+	r = c3.StatusRefresh()
 	if r.State != StateFailed || r.Error != "GitHub answered 500" || !r.Stale || r.Latest != "3.2.1" {
 		t.Fatalf("after restart with a failure kept: %+v", r)
 	}
@@ -232,9 +237,27 @@ func TestFailures(t *testing.T) {
 		answer func(*http.Request) (*http.Response, error)
 		want   string
 	}{
-		{"no network", func(*http.Request) (*http.Response, error) {
-			return nil, errors.New("dial tcp: lookup api.github.com: no such host")
-		}, "no internet connection"},
+		{"unknown transport failure", func(*http.Request) (*http.Response, error) {
+			return nil, errors.New("something broke")
+		}, "couldn't reach GitHub"},
+		{"DNS", func(*http.Request) (*http.Response, error) {
+			return nil, &net.OpError{Op: "dial", Err: &net.DNSError{Err: "no such host", Name: "api.github.com", IsNotFound: true}}
+		}, "couldn't reach GitHub (couldn't look up api.github.com)"},
+		{"refused", func(*http.Request) (*http.Response, error) {
+			return nil, &net.OpError{Op: "dial", Err: os.NewSyscallError("connect", syscall.ECONNREFUSED)}
+		}, "couldn't reach GitHub (the connection was refused)"},
+		{"no route", func(*http.Request) (*http.Response, error) {
+			return nil, &net.OpError{Op: "dial", Err: os.NewSyscallError("connect", syscall.ENETUNREACH)}
+		}, ErrTextNoRoute},
+		{"host unreachable", func(*http.Request) (*http.Response, error) {
+			return nil, &net.OpError{Op: "dial", Err: os.NewSyscallError("connect", syscall.EHOSTUNREACH)}
+		}, ErrTextNoRoute},
+		{"certificate", func(*http.Request) (*http.Response, error) {
+			return nil, &tls.CertificateVerificationError{Err: x509.UnknownAuthorityError{}}
+		}, ErrTextCert},
+		{"certificate expired (wrong clock)", func(*http.Request) (*http.Response, error) {
+			return nil, fmt.Errorf("tls: %w", x509.CertificateInvalidError{Reason: x509.Expired})
+		}, ErrTextCert},
 		{"timeout", func(req *http.Request) (*http.Response, error) {
 			<-req.Context().Done()
 			return nil, req.Context().Err()
@@ -249,6 +272,10 @@ func TestFailures(t *testing.T) {
 		{"no tag", tagAnswer(200, `{"name":"x"}`), "GitHub's answer couldn't be read"},
 		{"bad tag", release("latest-and-greatest"), "GitHub's latest release has a version HOPS can't read (latest-and-greatest)"},
 		{"two-part tag", release("v3.2"), "GitHub's latest release has a version HOPS can't read (v3.2)"},
+		{"over-long but valid tag", release("v3.2.1-" + strings.Repeat("a", 70)),
+			"GitHub's latest release has a version HOPS can't read (v3.2.1-" + strings.Repeat("a", 33) + "…)"},
+		{"long tag cut on a character boundary", release(strings.Repeat("é", 50)),
+			"GitHub's latest release has a version HOPS can't read (" + strings.Repeat("é", 40) + "…)"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -331,5 +358,78 @@ func TestSemver(t *testing.T) {
 	b, _ := parseSemver("3.2.0")
 	if compare(a, b) != 0 {
 		t.Error("build metadata must not count")
+	}
+}
+
+// Only StatusRefresh (a signed-in admin's page) asks GitHub; Status reads what HOPS knows.
+func TestStatusNeverAsks(t *testing.T) {
+	gh := &fakeGitHub{answer: release("v3.2.1")}
+	clk := startClock()
+	c := newTestChecker(t, "3.2.0", onSetting(true), nil, gh, clk)
+	for i := 0; i < 3; i++ {
+		r := c.Status()
+		if r.State != StateFailed || r.Error != "HOPS hasn't asked GitHub yet" || r.Latest != "" {
+			t.Fatalf("before any check: %+v", r)
+		}
+	}
+	if gh.n() != 0 {
+		t.Fatalf("Status sent %d requests", gh.n())
+	}
+	settle(t, c)
+	clk.add(13 * time.Hour)
+	if r := c.Status(); r.State != StateNewer || gh.n() != 1 {
+		t.Fatalf("Status after 13 hours: %+v (%d requests): it must not ask", r, gh.n())
+	}
+}
+
+// A failed try is retried after about an hour; a good answer lasts 12 hours.
+func TestRetryAfterFailure(t *testing.T) {
+	gh := &fakeGitHub{answer: tagAnswer(500, "")}
+	clk := startClock()
+	c := newTestChecker(t, "3.2.0", onSetting(true), nil, gh, clk)
+	settle(t, c)
+	clk.add(RetryAfterFailure - time.Minute)
+	settle(t, c)
+	if gh.n() != 1 {
+		t.Fatalf("retried within the hour: %d requests", gh.n())
+	}
+	clk.add(time.Minute)
+	gh.answer = release("v3.2.0")
+	if r := settle(t, c); r.State != StateCurrent || gh.n() != 2 {
+		t.Fatalf("after an hour: %+v (%d requests)", r, gh.n())
+	}
+	clk.add(Interval - time.Minute)
+	settle(t, c)
+	if gh.n() != 2 {
+		t.Fatalf("a good answer was re-asked within 12 hours: %d requests", gh.n())
+	}
+}
+
+// Stop ends a check under way without keeping anything, and no check starts afterwards.
+func TestStopEndsCheck(t *testing.T) {
+	db := memDB(t)
+	started := make(chan struct{})
+	gh := &fakeGitHub{answer: func(req *http.Request) (*http.Response, error) {
+		close(started)
+		<-req.Context().Done()
+		return nil, req.Context().Err()
+	}}
+	c := newTestChecker(t, "3.2.0", onSetting(true), db, gh, startClock())
+	c.timeout = time.Minute
+	c.StatusRefresh()
+	<-started
+	stopped := make(chan struct{})
+	go func() { c.Stop(); close(stopped) }()
+	select {
+	case <-stopped:
+	case <-time.After(5 * time.Second):
+		t.Fatal("Stop didn't end the check")
+	}
+	var n int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM version_check`).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("kept %d rows (err %v) from a stopped check", n, err)
+	}
+	if r := c.StatusRefresh(); r.State == StateChecking || gh.n() != 1 {
+		t.Fatalf("after Stop: %+v (%d requests)", r, gh.n())
 	}
 }

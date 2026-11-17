@@ -388,9 +388,9 @@ rest yourself, from the screen, without waiting for a release.
 
 - **A newer HOPS is easy to spot.** About HOPS says whether a newer HOPS is
   on GitHub, with a link to what's new and how to upgrade, and a dot on the
-  ⓘ button tells a signed-in admin. HOPS asks GitHub at most twice a day and
-  sends nothing about you; turn it off in Settings › Global settings ›
-  Server.
+  ⓘ button tells a signed-in admin. HOPS checks GitHub by itself at most
+  twice a day (an admin's Check now asks at once) and sends nothing about
+  you; turn it off in Settings › Global settings › Server.
 - **Settings › Backgrounds.** One page for your background pictures: upload
   them, rename them, move them between categories and delete them. Laid out
   like the Duplicates report, and working like Settings › Icons: one

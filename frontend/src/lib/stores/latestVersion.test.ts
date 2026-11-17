@@ -56,9 +56,9 @@ describe('About HOPS: every latest-version state has its words', () => {
 		expect(flat(latestLine(answer({ state: 'checking' }), true, NOW))).toBe('Checking GitHub…');
 	});
 	it('failed: the error colour, the plain error, and no older answer when there is none', () => {
-		const l = latestLine(answer({ state: 'failed', error: 'no internet connection' }), true, NOW);
+		const l = latestLine(answer({ state: 'failed', error: "couldn't reach GitHub (couldn't look up api.github.com)" }), true, NOW);
 		expect(l.tone).toBe('error');
-		expect(l.text).toBe("Couldn't check GitHub for a newer HOPS: no internet connection.");
+		expect(l.text).toBe("Couldn't check GitHub for a newer HOPS: couldn't reach GitHub (couldn't look up api.github.com).");
 		expect(l.lastKnown).toBeUndefined();
 	});
 	it('failed with an older answer: it is the last known one, dated and marked old', () => {

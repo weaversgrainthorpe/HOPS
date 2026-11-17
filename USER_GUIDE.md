@@ -2976,15 +2976,18 @@ version numbers, whether a newer HOPS is out:
   who aren't signed in never see it.
 - **You have the latest HOPS (checked 10:42).**
 - **Couldn't check GitHub for a newer HOPS:** and the reason (for example
-  *no internet connection*, or *GitHub answered 403 (rate limit)*). If HOPS
+  *couldn't reach GitHub (couldn't look up api.github.com)*, or *GitHub
+  answered 403 (rate limit)*). HOPS tries again by itself after about an
+  hour. If HOPS
   had an answer before, it is shown below as **Last known**, with its date,
   marked *(old)*.
 
 **Check now** asks GitHub at once (at most once a minute).
 
-**What is sent.** HOPS asks GitHub for the number of its latest full
-release (never a test version), at most twice a day, and only while
-someone has HOPS open. The request names only the HOPS version
+**What is sent.** HOPS checks GitHub by itself for the number of its
+latest full release (never a test version) at most twice a day (an hour
+after a failed try), and only while a signed-in admin has HOPS open;
+**Check now** asks at once. The request names only the HOPS version
 (`HOPS/3.2.0`); nothing about you, your dashboards or your network is sent.
 GitHub sees this server's IP address, as with any website it visits.
 

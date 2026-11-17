@@ -149,8 +149,8 @@ var Definitions = []Definition{
 	// Read on every ask by internal/updatecheck: off means nothing is ever sent to GitHub.
 	{
 		Key: KeyUpdatesCheckGitHub, Type: "bool", Default: "true",
-		Description: "HOPS asks GitHub at most twice a day for the latest version number. Nothing about you is sent; GitHub " +
-			"sees this server's IP address.",
+		Description: "HOPS checks GitHub by itself at most twice a day (an admin's Check now asks at once). Nothing about you " +
+			"is sent; GitHub sees this server's IP address.",
 	},
 	{
 		Key: KeyProxyTrustedCIDRs, Type: "cidr_list", Default: "[]", RestartRequired: true,

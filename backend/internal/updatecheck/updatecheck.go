@@ -8,8 +8,10 @@
 // newer HOPS" setting is off, nothing is ever sent.
 //
 // Pi Zero tenet: there is no timer and no background loop. A check runs (in
-// one short-lived goroutine) only when someone asks for the answer and the
-// last try is at least Interval old, or an admin presses Check now. The last
+// one short-lived goroutine) only when a signed-in admin's page asks for the
+// answer and the last good answer is at least Interval old (a failed try:
+// RetryAfterFailure), or an admin presses Check now. Anyone else only reads
+// what HOPS already knows. The last
 // good answer and the last failure are kept in memory and in the database,
 // so a restart doesn't ask again at once.
 //
@@ -20,6 +22,8 @@ package updatecheck
 
 import (
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -30,7 +34,9 @@ import (
 	"net/http"
 	"net/url"
 	"sync"
+	"syscall"
 	"time"
+	"unicode/utf8"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/netguard"
 )
@@ -43,7 +49,9 @@ const (
 
 // Timings.
 const (
-	Interval      = 12 * time.Hour   // at most one automatic check this often
+	Interval          = 12 * time.Hour   // at most one automatic check this often after a good answer
+	RetryAfterFailure = time.Hour        // after a failed try, the next automatic one waits this long
+	maxTagLen         = 64               // a longer tag_name is refused as unreadable
 	Timeout       = 10 * time.Second // one check gives up after this
 	CheckNowEvery = time.Minute      // Check now: at most once this often
 	maxBody       = 1 << 20          // GitHub's answer is read up to this many bytes
@@ -60,7 +68,11 @@ const (
 
 // The plain-words errors.
 const (
-	ErrTextOffline    = "no internet connection"
+	ErrTextUnreachable = "couldn't reach GitHub"
+	ErrTextDNS         = "couldn't reach GitHub (couldn't look up api.github.com)"
+	ErrTextRefused     = "couldn't reach GitHub (the connection was refused)"
+	ErrTextNoRoute     = "couldn't reach GitHub (no network route to it; is this server online?)"
+	ErrTextCert        = "couldn't reach GitHub (GitHub's certificate couldn't be checked; is the server's clock right, or is a proxy in the way?)"
 	ErrTextTimeout    = "GitHub didn't answer within 10 seconds"
 	ErrTextBlocked    = "HOPS's network rules refused the connection to GitHub"
 	ErrTextUnreadable = "GitHub's answer couldn't be read"
@@ -105,6 +117,16 @@ func (r record) lastTry() time.Time {
 	return r.CheckedAt
 }
 
+// nextDue is when the next automatic check may run: Interval after a good
+// answer, RetryAfterFailure after a failed try (a server that started before
+// its network was up recovers within the hour).
+func (r record) nextDue() time.Time {
+	if r.FailedAt.After(r.CheckedAt) {
+		return r.FailedAt.Add(RetryAfterFailure)
+	}
+	return r.CheckedAt.Add(Interval)
+}
+
 // Checker asks GitHub, remembers the answer and says what it means.
 type Checker struct {
 	current string
@@ -119,6 +141,9 @@ type Checker struct {
 	rec        record
 	running    chan struct{} // closed when the check under way ends; nil when none is
 	lastManual time.Time
+	base       context.Context // cancelled by Stop: a check under way gives up
+	cancel     context.CancelFunc
+	stopped    bool
 }
 
 // New makes a Checker for this HOPS's version. enabled reads the setting;
@@ -131,6 +156,7 @@ func New(current string, enabled func() bool, db *sql.DB) *Checker {
 
 func newChecker(current string, enabled func() bool, db *sql.DB, now func() time.Time) *Checker {
 	c := &Checker{current: current, enabled: enabled, db: db, now: now, url: LatestReleaseURL, timeout: Timeout}
+	c.base, c.cancel = context.WithCancel(context.Background())
 	c.load()
 	return c
 }
@@ -168,18 +194,38 @@ func DefaultClient() *http.Client {
 	}
 }
 
-// Status is the answer now. When checking is on and the last try is at least
-// Interval old (or there is none), it starts a check and says "checking".
-func (c *Checker) Status() Result {
+// Status is the answer HOPS already has; it never asks GitHub. With no
+// answer yet it says so (failed, "HOPS hasn't asked GitHub yet").
+func (c *Checker) Status() Result { return c.status(false) }
+
+// StatusRefresh is Status for a signed-in admin's page: when checking is on
+// and the next check is due (or there has been none), it starts one and
+// says "checking".
+func (c *Checker) StatusRefresh() Result { return c.status(true) }
+
+func (c *Checker) status(refresh bool) Result {
 	if !c.enabled() {
 		return Result{State: StateOff, Current: c.current}
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.running == nil && !c.now().Before(c.rec.lastTry().Add(Interval)) {
+	if refresh && c.running == nil && !c.stopped && !c.now().Before(c.rec.nextDue()) {
 		c.startLocked()
 	}
 	return c.resultLocked()
+}
+
+// Stop makes a check under way give up and waits for it to end (before the
+// database closes); no check starts afterwards.
+func (c *Checker) Stop() {
+	c.mu.Lock()
+	c.stopped = true
+	done := c.running
+	c.mu.Unlock()
+	c.cancel()
+	if done != nil {
+		<-done
+	}
 }
 
 // CheckNow (an admin's Check now) asks GitHub at once, at most once every
@@ -197,6 +243,10 @@ func (c *Checker) CheckNow(ctx context.Context) (Result, time.Duration, error) {
 			c.mu.Unlock()
 			return Result{}, left, ErrTooSoon
 		}
+	}
+	if c.stopped {
+		c.mu.Unlock()
+		return c.Status(), 0, nil
 	}
 	c.lastManual = now
 	done := c.running
@@ -220,6 +270,13 @@ func (c *Checker) startLocked() chan struct{} {
 	client := c.client
 	go func() {
 		latest, page, errText := c.fetch(client)
+		if c.base.Err() != nil { // stopping: nothing learnt, nothing kept
+			c.mu.Lock()
+			c.running = nil
+			close(done)
+			c.mu.Unlock()
+			return
+		}
 		c.mu.Lock()
 		at := c.now()
 		if errText == "" {
@@ -256,8 +313,8 @@ func (c *Checker) resultLocked() Result {
 		return r
 	}
 	if r.CheckedAt == nil {
-		// Never asked and nothing under way (not reached in practice: Status starts a check
-		// first). Said, never an invented answer.
+		// Never asked and nothing under way (a signed-out read before an admin's page has
+		// asked). Said, never an invented answer.
 		r.State, r.Error = StateFailed, "HOPS hasn't asked GitHub yet"
 		return r
 	}
@@ -285,7 +342,7 @@ func (c *Checker) fetch(client *http.Client) (latest, page, errText string) {
 	if client == nil {
 		return "", "", ErrTextNoClient
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), c.timeout)
+	ctx, cancel := context.WithTimeout(c.base, c.timeout)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.url, nil)
 	if err != nil {
@@ -318,18 +375,25 @@ func (c *Checker) fetch(client *http.Client) (latest, page, errText string) {
 		return "", "", ErrTextUnreadable
 	}
 	v, ok := parseSemver(body.TagName)
-	if !ok {
-		tag := body.TagName
-		if len(tag) > 40 {
-			tag = tag[:40] + "…"
-		}
-		return "", "", fmt.Sprintf("GitHub's latest release has a version HOPS can't read (%s)", tag)
+	if !ok || len(body.TagName) > maxTagLen {
+		return "", "", fmt.Sprintf("GitHub's latest release has a version HOPS can't read (%s)", shortTag(body.TagName))
 	}
 	// The page is built here, never taken from the answer.
 	return v.String(), releasePagePrefix + url.PathEscape(body.TagName), ""
 }
 
-// transportError puts a failure to get an answer in plain words.
+// shortTag is a tag as an error shows it: at most 40 characters, cut on a
+// character boundary.
+func shortTag(tag string) string {
+	if utf8.RuneCountInString(tag) <= 40 {
+		return tag
+	}
+	return string([]rune(tag)[:40]) + "…"
+}
+
+// transportError puts a failure to get an answer in plain words. It never
+// claims more than it knows: a DNS failure or a refused connection isn't
+// "no internet".
 func transportError(err error) string {
 	if errors.Is(err, netguard.ErrBlocked) {
 		return ErrTextBlocked
@@ -341,7 +405,28 @@ func transportError(err error) string {
 	if errors.As(err, &ne) && ne.Timeout() {
 		return ErrTextTimeout
 	}
-	return ErrTextOffline
+	var dnsErr *net.DNSError
+	if errors.As(err, &dnsErr) {
+		return ErrTextDNS
+	}
+	if errors.Is(err, syscall.ECONNREFUSED) {
+		return ErrTextRefused
+	}
+	if errors.Is(err, syscall.ENETUNREACH) || errors.Is(err, syscall.EHOSTUNREACH) {
+		return ErrTextNoRoute
+	}
+	var (
+		unknownCA x509.UnknownAuthorityError
+		invalid   x509.CertificateInvalidError
+		hostname  x509.HostnameError
+		verify    *tls.CertificateVerificationError
+		record    tls.RecordHeaderError
+	)
+	if errors.As(err, &unknownCA) || errors.As(err, &invalid) || errors.As(err, &hostname) ||
+		errors.As(err, &verify) || errors.As(err, &record) {
+		return ErrTextCert
+	}
+	return ErrTextUnreachable
 }
 
 // The database row: one, holding the record as JSON.
