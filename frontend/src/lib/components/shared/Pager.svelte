@@ -78,12 +78,4 @@
     gap: 0.5rem;
   }
 
-  .size select {
-    padding: 0.3rem 0.5rem;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    background: var(--bg-secondary);
-    color: var(--text-primary);
-    font: inherit;
-  }
 </style>

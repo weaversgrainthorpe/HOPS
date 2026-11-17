@@ -1283,30 +1283,18 @@
 
   .inline-input {
     width: 100%;
-    background: transparent;
-    border: 1px solid transparent;
-    border-radius: 0.3rem;
     padding: 0.2rem 0.4rem;
-    color: var(--text-primary);
-    font-size: 0.95rem;
   }
-  .inline-input:hover:not(:disabled) { border-color: var(--border); }
-  .inline-input:focus { border-color: var(--accent, var(--accent)); outline: none; background: var(--bg-tertiary); }
 
   /* Confidence + promoted badges now use the shared .badge / .badge--{tone}
      taxonomy in app.css. No page-local CSS needed. */
 
   .cat-cell { vertical-align: middle; }
   .cat-select {
-    background: var(--bg-secondary);
-    color: var(--text-primary);
-    border: 1px solid var(--border);
-    border-radius: 0.3rem;
     padding: 0.2rem 0.4rem;
-    font-size: 0.88rem;
     max-width: 9rem;
   }
-  .cat-select:focus { outline: none; border-color: var(--accent, var(--accent)); }
+
   .cat-static {
     display: inline-flex;
     align-items: center;

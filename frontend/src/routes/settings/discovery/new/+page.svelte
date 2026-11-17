@@ -433,12 +433,6 @@
   .field { display: flex; flex-direction: column; gap: 0.4rem; }
   .field label { font-weight: 600; font-size: 0.9rem; }
   .field input {
-    background: var(--bg-secondary);
-    color: var(--text-primary);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    padding: 0.55rem 0.7rem;
-    font-size: 1rem;
     font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   }
   .field input.invalid { border-color: var(--color-error); }

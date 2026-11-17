@@ -604,11 +604,6 @@
 
   .field input {
     width: 100%;
-    padding: 0.5rem;
-    border: 1px solid var(--border);
-    border-radius: 0.375rem;
-    background: var(--bg-secondary);
-    color: var(--text-primary);
   }
 
   .edit-actions {

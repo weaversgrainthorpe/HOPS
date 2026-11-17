@@ -140,17 +140,6 @@
 
   input[type="text"] {
     width: 100%;
-    padding: 0.75rem;
-    border: 1px solid var(--border);
-    border-radius: 0.375rem;
-    background: var(--bg-secondary);
-    color: var(--text-primary);
-    font-size: 1rem;
-  }
-
-  input[type="text"]:focus {
-    outline: none;
-    border-color: var(--accent);
   }
 
   small {

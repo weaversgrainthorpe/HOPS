@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
+
   interface Props {
     selectedColor?: string;
     onSelect: (color: string | undefined) => void;
@@ -11,6 +13,14 @@
      * accessible name.
      */
     hideLabel?: boolean;
+    /** Offer the "none" swatch. False where a colour is required (a Colour background). */
+    allowNone?: boolean;
+    /**
+     * The colour stored before the dialog opened. When it isn't one of the swatches it gets a swatch
+     * of its own that stays in the grid, so picking another colour never loses it: it can always be
+     * picked again. Defaults to the colour selected when the picker opens; null for none.
+     */
+    savedColor?: string | null;
   }
 
   let {
@@ -19,6 +29,8 @@
     label = 'Colour',
     noneTitle = 'None (use theme default)',
     hideLabel = false,
+    allowNone = true,
+    savedColor = undefined,
   }: Props = $props();
   const labelId = $props.id();
 
@@ -47,10 +59,23 @@
     { name: 'White', value: '#ffffff' },
   ];
 
+  const same = (a: string | undefined | null, b: string | undefined | null) =>
+    !!a && !!b && a.toLowerCase() === b.toLowerCase();
+  const inPalette = (c: string) => colorPalette.some((p) => same(p.value, c));
+
   // A colour is "custom" when it's set but isn't one of the preset swatches.
-  let isCustom = $derived(
-    !!selectedColor && !colorPalette.some((c) => c.value.toLowerCase() === selectedColor!.toLowerCase()),
-  );
+  let isCustom = $derived(!!selectedColor && !inPalette(selectedColor));
+
+  // The stored colour when it isn't a swatch (read once, on open). It keeps its own swatch, shown
+  // as itself, so it is never silently replaced and can be picked again after trying another.
+  const kept: string | null = untrack(() => {
+    const c = savedColor === undefined ? selectedColor : savedColor;
+    return c && !inPalette(c) ? c : null;
+  });
+  // A colour the browser can't draw (an old free-text value) still gets its swatch, marked "?".
+  const keptDrawable = kept !== null && (typeof CSS === 'undefined' || typeof CSS.supports !== 'function' || CSS.supports('color', kept));
+  const keptLabel = kept ? `Your colour (${kept})` : '';
+  let keptSelected = $derived(same(selectedColor, kept));
 
   // The hex text input. Mirrors the current selection when it's custom; we
   // don't pre-fill it for preset swatches so the user knows it's empty until
@@ -98,6 +123,7 @@
 <div class="color-picker" role="group" aria-labelledby={labelId}>
   <div id={labelId} class="color-label" class:sr-only={hideLabel}>{label}</div>
   <div class="color-grid">
+    {#if allowNone}
     <button
       type="button"
       class="color-swatch none"
@@ -109,6 +135,7 @@
     >
       <span class="none-icon">—</span>
     </button>
+    {/if}
     {#each colorPalette as color}
       <button
         type="button"
@@ -123,6 +150,22 @@
       >
       </button>
     {/each}
+    {#if kept}
+      <button
+        type="button"
+        class="color-swatch kept bordered"
+        class:unknown={!keptDrawable}
+        class:selected={keptSelected}
+        style:background-color={keptDrawable ? kept : undefined}
+        onclick={() => onSelect(kept)}
+        aria-label={keptLabel}
+        aria-pressed={keptSelected}
+        title={keptLabel}
+        data-kept-colour
+      >
+        {#if !keptDrawable}<span class="none-icon" aria-hidden="true">?</span>{/if}
+      </button>
+    {/if}
   </div>
 
   <div class="custom-row">
@@ -133,9 +176,14 @@
         value={isCustom ? selectedColor : '#888888'}
         onchange={handleNativePicker}
       />
-      <span class="custom-picker-swatch" class:selected={isCustom} aria-hidden="true">
-        <!-- Diagonal rainbow band hints "any colour you like" -->
-        <span class="rainbow"></span>
+      <span
+        class="custom-picker-swatch"
+        class:selected={isCustom && !keptSelected}
+        style:background-color={isCustom && !keptSelected ? selectedColor : undefined}
+        aria-hidden="true"
+      >
+        <!-- Diagonal rainbow band hints "any colour you like"; a picked custom colour shows as itself -->
+        {#if !(isCustom && !keptSelected)}<span class="rainbow"></span>{/if}
       </span>
       <span class="custom-picker-text">Custom</span>
     </label>
@@ -184,6 +232,13 @@
      it disappears entirely. */
   .color-swatch.bordered {
     border: 2px solid var(--border);
+  }
+
+  .color-swatch.unknown {
+    background: var(--bg-tertiary);
+    display: flex;
+    align-items: center;
+    justify-content: center;
   }
 
   .color-swatch.none {
@@ -284,20 +339,9 @@
   .hex-input {
     flex: 1;
     max-width: 9rem;
-    padding: 0.45rem 0.6rem;
-    border: 1px solid var(--border);
-    border-radius: 0.375rem;
-    background: var(--bg-secondary);
-    color: var(--text-primary);
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-    font-size: 0.85rem;
   }
 
-  .hex-input:focus {
-    outline: none;
-    border-color: var(--accent);
-    box-shadow: 0 0 0 2px rgba(79, 140, 255, 0.25);
-  }
   /* Readable placeholder (>= 4.5:1); the browser default grey is 3.2–4.2:1. */
   .hex-input::placeholder {
     color: var(--text-secondary);

@@ -398,7 +398,6 @@
     color: var(--text-primary);
   }
 
-
   .form-group {
     display: flex;
     flex-direction: column;
@@ -410,20 +409,6 @@
     font-weight: 500;
     font-size: 0.875rem;
     color: var(--text-primary);
-  }
-
-  input[type="text"] {
-    padding: 0.75rem;
-    border: 1px solid var(--border);
-    border-radius: 0.375rem;
-    background: var(--bg-secondary);
-    color: var(--text-primary);
-    font-size: 1rem;
-  }
-
-  input[type="text"]:focus {
-    outline: none;
-    border-color: var(--accent);
   }
 
   .modal-actions {

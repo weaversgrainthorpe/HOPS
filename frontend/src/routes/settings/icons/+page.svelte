@@ -26,6 +26,7 @@
     usedByLine,
     userCategories,
     ICON_UPLOAD_TYPES,
+    ICON_UPLOAD_KINDS,
     YOUR_ICONS,
     type IconUsage,
     type IconSort,
@@ -303,7 +304,7 @@
     {#if uploads.length === 0}
       <div class="empty-state">
         <Icon icon="mdi:image-multiple-outline" />
-        <p>No icons of your own yet. Upload PNG, JPG, GIF, WebP or SVG images, one or several at a time, or add one From address.</p>
+        <p>No icons of your own yet. Upload {ICON_UPLOAD_KINDS} images, one or several at a time, or add one From address.</p>
       </div>
     {:else if shown.length === 0}
       <p class="muted" role="status">None of your icons match{query.trim() ? ` "${query.trim()}"` : ''}{filterCategory ? ` in ${categoryName(filterCategory)}` : ''}.</p>
@@ -485,13 +486,6 @@
 
   .field input,
   .field :global(select) {
-    padding: 0.45rem 0.6rem;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    background: var(--bg-secondary);
-    color: var(--text-primary);
-    font: inherit;
-    font-size: 0.9rem;
     min-width: 0;
     /* The search box and the lists the same height, so their labels line up. */
     box-sizing: border-box;

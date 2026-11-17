@@ -285,6 +285,9 @@ select {
      >= 16px for the no-zoom guarantee. Larger with the text size (Large,
      Extra large: the root's 18 / 20px), on Settings as on dashboards. */
   font-size: max(16px, 1rem);
+  /* Never wider than where it sits: a select is as wide as its longest option, which at 16px+
+     would push a phone-width dialog sideways. */
+  max-width: 100%;
   background: var(--bg-secondary);
   color: var(--text-primary);
   border: 1px solid var(--border);

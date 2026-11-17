@@ -250,12 +250,16 @@
         {:else if !enabled[row.key]}
           <span class="inherited">Global setting: {display(row, effective[row.key])}</span>
         {:else if row.kind === 'bool'}
-          <input
-            type="checkbox"
-            aria-labelledby={`lbl-${row.key}`}
-            checked={values[row.key] === true}
-            onchange={(e) => (values[row.key] = e.currentTarget.checked)}
-          />
+          <!-- On/off as everywhere else: the checkbox with the On/Off word beside it. -->
+          <label class="tick">
+            <input
+              type="checkbox"
+              aria-labelledby={`lbl-${row.key}`}
+              checked={values[row.key] === true}
+              onchange={(e) => (values[row.key] = e.currentTarget.checked)}
+            />
+            {values[row.key] === true ? 'On' : 'Off'}
+          </label>
         {:else}
           {#if row.zeroOff}
             <label class="tick">
@@ -310,11 +314,6 @@
   .tick { display: inline-flex; align-items: center; gap: 0.4rem; font-size: 0.875rem; color: var(--text-primary); }
   .inherited { color: var(--text-secondary); font-size: 0.875rem; flex: 1; }
   .row-body input[type='number'] {
-    padding: 0.5rem;
-    border: 1px solid var(--border);
-    border-radius: 0.375rem;
-    background: var(--bg-secondary);
-    color: var(--text-primary);
     flex: 1;
   }
   .reset-btn {

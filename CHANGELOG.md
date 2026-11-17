@@ -580,6 +580,16 @@ rest yourself, from the screen, without waiting for a release.
   dashboard, tab or folder dialog lists where it is used first, as
   **Settings › Backgrounds** does. **About HOPS** says in plain words what
   the **Offline copy** is for and whether it is working.
+- **Fields and settings work the same everywhere.** Text boxes and drop-down lists in
+  every dialog have one look and follow your text size (never so small that a
+  phone zooms in). A **Colour** background is picked from the same swatches
+  as tile, folder, tab and icon colours; a colour you saved that isn't a
+  swatch keeps a swatch of its own, so it is never changed unless you pick
+  another. **Show background picture** is a tick box with *On*/*Off*, like
+  every other on/off. In **Settings › HOPS helpers**, renaming a computer or
+  changing HOPS's address takes **Save** (**Cancel** puts it back), says
+  *Not saved yet* until then, and leaving the page asks first. The icon
+  upload names every picture type it takes.
 - **A smaller download**: about 62 MB instead of 91 MB (amd64). Pictures
   and icons are stored compressed, and the background presets are smaller
   files that look the same.

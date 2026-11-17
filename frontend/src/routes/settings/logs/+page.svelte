@@ -215,16 +215,6 @@
     color: var(--text-secondary);
   }
 
-  .field select {
-    padding: 0.4rem 0.6rem;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    background: var(--bg-secondary);
-    color: var(--text-primary);
-    font: inherit;
-    font-size: 0.9rem;
-  }
-
   .buttons {
     display: flex;
     flex-wrap: wrap;

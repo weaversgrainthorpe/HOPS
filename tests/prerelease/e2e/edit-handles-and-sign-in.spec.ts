@@ -1369,7 +1369,7 @@ test.describe('background on/off wording', () => {
     const dashDlg = page.getByRole('dialog', { name: 'Edit dashboard' });
     await dashDlg.getByRole('tab', { name: 'Background' }).click();
     // The switch is a visually hidden checkbox behind a drawn track; its label text is what shows.
-    await expect(dashDlg.getByRole('switch', { name: 'Show background picture' })).toBeChecked();
+    await expect(dashDlg.getByRole('checkbox', { name: 'Show background picture' })).toBeChecked();
     await expect(dashDlg.getByText('Show background picture')).toBeVisible();
     await page.keyboard.press('Escape');
   });

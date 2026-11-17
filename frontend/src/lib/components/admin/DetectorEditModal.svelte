@@ -413,12 +413,8 @@
   label { font-weight: 500; font-size: 0.9rem; color: var(--text-primary); }
   input[type="text"], select, textarea {
     width: 100%; box-sizing: border-box;
-    background: var(--bg-tertiary); color: var(--text-primary);
-    border: 1px solid var(--border); border-radius: 0.4rem;
-    padding: 0.45rem 0.6rem; font-size: 0.92rem;
-    font-family: inherit;
   }
-  textarea { resize: vertical; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.85rem; }
+  textarea { resize: vertical; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
   .hint { color: var(--text-secondary); font-size: 0.78rem; margin: 0.1rem 0 0; }
   .hint.inline { display: inline; font-weight: 400; }
   .req { color: var(--color-error-text); }

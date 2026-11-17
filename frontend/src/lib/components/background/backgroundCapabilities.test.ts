@@ -85,7 +85,7 @@ describe('backgroundCapabilities', () => {
 
   it('inherit wording per level', () => {
     const r = { reducedMotion: false };
-    expect(backgroundCapabilities('dashboard', r).inherit).toMatchObject({ kind: 'switch', ownLabel: 'Show background picture' });
+    expect(backgroundCapabilities('dashboard', r).inherit).toMatchObject({ kind: 'checkbox', ownLabel: 'Show background picture' });
     expect(backgroundCapabilities('tab', r).inherit).toMatchObject({
       kind: 'radios', groupLabel: 'Tab background', inheritLabel: 'Same as the dashboard', ownLabel: 'Its own background'
     });

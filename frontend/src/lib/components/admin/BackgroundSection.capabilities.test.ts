@@ -66,8 +66,8 @@ describe('BackgroundSection renders exactly the capability table', () => {
         const reducedNote = screen.queryByText(/on this device, because it asks for reduced motion/);
         expect(reducedNote !== null, 'reduced-motion note').toBe(caps.motionNotes.includes('reducedMotion'));
 
-        if (caps.inherit.kind === 'switch') {
-          expect(screen.getByRole('switch', { name: caps.inherit.ownLabel })).toBeInTheDocument();
+        if (caps.inherit.kind === 'checkbox') {
+          expect(screen.getByRole('checkbox', { name: caps.inherit.ownLabel })).toBeInTheDocument();
         } else {
           expect(screen.getByRole('radiogroup', { name: caps.inherit.groupLabel })).toBeInTheDocument();
           expect(screen.getByRole('radio', { name: caps.inherit.inheritLabel })).toBeInTheDocument();

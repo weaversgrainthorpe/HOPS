@@ -385,9 +385,7 @@
   }
   .field { display: flex; flex-direction: column; gap: 0.35rem; margin-bottom: 1rem; }
   .field label { font-weight: 500; color: var(--text-primary); }
-  .field input {
-    padding: 0.5rem; border: 1px solid var(--border); border-radius: 0.375rem;
-    background: var(--bg-secondary); color: var(--text-primary); max-width: 32rem;
+  .field input { max-width: 32rem;
   }
   .field input[aria-invalid='true'] { border-color: var(--color-error); }
   .field small { color: var(--text-secondary); font-size: 0.8rem; }
@@ -396,9 +394,7 @@
   .field-problem { margin: 0; color: var(--color-error-text); font-size: 0.85rem; }
   .item-size-row { display: flex; flex-direction: column; gap: 0.35rem; padding: 0 0 0.75rem; border-bottom: 1px solid var(--border); margin-bottom: 0.25rem; }
   .item-size-row .row-label { font-weight: 500; color: var(--text-primary); }
-  .item-size-row select {
-    padding: 0.5rem; border: 1px solid var(--border); border-radius: 0.375rem;
-    background: var(--bg-secondary); color: var(--text-primary); max-width: 16rem;
+  .item-size-row select { max-width: 16rem;
   }
   .item-size-row small { color: var(--text-secondary); font-size: 0.8rem; }
   .tabs {

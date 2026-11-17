@@ -112,11 +112,11 @@ describe('DashboardEditModal: one dialog, one Save, one Cancel', () => {
 		await screen.findByText('Check timeout');
 		await fireEvent.input(screen.getByLabelText(/Custom title/), { target: { value: 'New title' } });
 		await section('Background');
-		await fireEvent.input(screen.getByLabelText('Colour'), { target: { value: '#445566' } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Blue' }));
 		const before = undoDepth();
 		await save();
 		await waitFor(() => expect((draft().header as { centerTitle?: string }).centerTitle).toBe('New title'));
-		expect(draft().background).toEqual({ type: 'color', value: '#445566' });
+		expect(draft().background).toEqual({ type: 'color', value: '#3b82f6' });
 		expect(undoDepth()).toBe(before + 1);
 		expect(api.saveDashboardSettings).not.toHaveBeenCalled(); // settings unchanged: not saved
 		undo();
@@ -125,7 +125,7 @@ describe('DashboardEditModal: one dialog, one Save, one Cancel', () => {
 		expect(get(dirty)).toBe(false);
 		redo();
 		expect((draft().header as { centerTitle?: string }).centerTitle).toBe('New title');
-		expect(draft().background).toEqual({ type: 'color', value: '#445566' });
+		expect(draft().background).toEqual({ type: 'color', value: '#3b82f6' });
 	});
 
 	it('a Save with nothing changed adds no undo step and sends nothing', async () => {

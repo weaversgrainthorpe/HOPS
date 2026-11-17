@@ -1058,13 +1058,15 @@
   .form-grid {
     display: grid;
     gap: 1rem;
-    grid-template-columns: 1fr 1fr;
+    /* minmax(0, …): a long field or select shrinks to the column instead of widening the dialog. */
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }
 
   .form-group {
     display: flex;
     flex-direction: column;
     gap: 0.5rem;
+    min-width: 0;
   }
 
   /* Authoritative full-width marker: any form-group with this class spans
@@ -1166,24 +1168,6 @@
     color: var(--text-primary);
   }
 
-  input[type="text"],
-  input[type="url"],
-  select {
-    padding: 0.5rem 0.75rem;
-    border: 1px solid var(--border);
-    border-radius: 0.375rem;
-    background: var(--bg-secondary);
-    color: var(--text-primary);
-    font-size: 0.875rem;
-  }
-
-  input[type="text"]:focus,
-  input[type="url"]:focus,
-  select:focus {
-    outline: none;
-    border-color: var(--accent);
-  }
-
   .ssh-hint {
     line-height: 1.4;
   }
@@ -1269,7 +1253,6 @@
     font-weight: 600;
     color: var(--text-primary);
   }
-
 
   .move-btn {
     display: inline-flex;

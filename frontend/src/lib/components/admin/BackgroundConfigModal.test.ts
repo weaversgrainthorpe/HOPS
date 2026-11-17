@@ -28,11 +28,11 @@ function open(level: Level, background?: Background) {
   return { onSave, onCancel };
 }
 const save = () => fireEvent.click(within(screen.getByRole('dialog', { name: /background$/i })).getByRole('button', { name: 'Save' }));
-// Plain wording per level: the dashboard has a switch "Show background picture"
+// Plain wording per level: the dashboard has an on/off checkbox "Show background picture"
 // (on = not inherit); tab and folder have a two-choice radio group.
 const sameOption = () => screen.getByRole('radio', { name: /^Same as / }) as HTMLInputElement;
 const ownOption = () => screen.getByRole('radio', { name: 'Its own background' }) as HTMLInputElement;
-const showSwitch = () => screen.getByRole('switch', { name: 'Show background picture' }) as HTMLInputElement;
+const showSwitch = () => screen.getByRole('checkbox', { name: 'Show background picture' }) as HTMLInputElement;
 // Folder level: pictures only — "No picture of its own — show what's behind" / "Its own picture".
 const behindOption = () => screen.getByRole('radio', { name: "No picture of its own — show what's behind" }) as HTMLInputElement;
 const pictureOption = () => screen.getByRole('radio', { name: 'Its own picture' }) as HTMLInputElement;
@@ -101,15 +101,18 @@ describe('BackgroundConfigModal at every level', () => {
     const pic: Background = { type: 'image', value: '/presets/network-grid.jpg' };
     const kept = { inherit: true, ...pic } as Background;
 
-    it('dashboard: a labelled switch "Show background picture", on by default', () => {
+    it('dashboard: a labelled checkbox "Show background picture" with the On/Off word, on by default', () => {
       open('dashboard', pic);
       expect(showSwitch().checked).toBe(true);
+      expect(showSwitch().closest('label')?.textContent?.trim()).toBe('On');
+      expect(screen.queryByRole('switch')).toBeNull();
       expect(screen.getByText('Shown behind the whole dashboard.')).toBeInTheDocument();
       expect(screen.queryByText(/keep this picture stored/i)).toBeNull();
     });
     it('dashboard off: says the picture is kept', () => {
       open('dashboard', kept);
       expect(showSwitch().checked).toBe(false);
+      expect(showSwitch().closest('label')?.textContent?.trim()).toBe('Off');
       expect(screen.getByText('No picture. Your chosen picture is kept, so turning this back on restores it.')).toBeInTheDocument();
     });
     it('tab: a radio group, "Same as the dashboard" / "Its own background"', () => {
@@ -118,7 +121,7 @@ describe('BackgroundConfigModal at every level', () => {
       expect(group).toBeInTheDocument();
       expect(sameOption().labels?.[0].textContent?.trim()).toBe('Same as the dashboard');
       expect(ownOption().checked).toBe(true);
-      expect(screen.queryByRole('switch')).toBeNull();
+      expect(screen.queryByRole('checkbox', { name: 'Show background picture' })).toBeNull();
     });
     it('tab same-as: the kept-picture help text', () => {
       open('tab', kept);
@@ -260,6 +263,34 @@ describe('BackgroundConfigModal at every level', () => {
     const { onSave } = open('tab', { type: 'color', value: '#112233', opacity: 7 });
     await save();
     expect((onSave.mock.calls[0][0] as Background).opacity).toBe(1);
+  });
+
+  it('a Colour background uses the shared swatch picker (no "none" swatch: a colour is needed)', async () => {
+    const { onSave } = open('tab', { type: 'color', value: '#ef4444' });
+    expect(document.querySelector('input[type="color"]:not(.custom-picker-input)')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Red' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.queryByRole('button', { name: 'None (use theme default)' })).toBeNull();
+    await fireEvent.click(screen.getByRole('button', { name: 'Blue' }));
+    await save();
+    expect((onSave.mock.calls[0][0] as Background).value).toBe('#3b82f6');
+  });
+
+  it('a stored colour that is not a swatch keeps a swatch of its own: shown, picked again after another, never changed silently', async () => {
+    const { onSave } = open('tab', { type: 'color', value: '#123457' });
+    const kept = screen.getByRole('button', { name: 'Your colour (#123457)' });
+    expect(kept.getAttribute('aria-pressed')).toBe('true');
+    await fireEvent.click(screen.getByRole('button', { name: 'Red' }));
+    expect(screen.getByRole('button', { name: 'Your colour (#123457)' }).getAttribute('aria-pressed')).toBe('false');
+    await fireEvent.click(screen.getByRole('button', { name: 'Your colour (#123457)' }));
+    await save();
+    expect((onSave.mock.calls[0][0] as Background).value).toBe('#123457');
+  });
+
+  it('a stored free-text colour (not hex) is shown and kept as it is', async () => {
+    const { onSave } = open('tab', { type: 'color', value: 'rebeccapurple' });
+    expect(screen.getByRole('button', { name: 'Your colour (rebeccapurple)' }).getAttribute('aria-pressed')).toBe('true');
+    await save();
+    expect((onSave.mock.calls[0][0] as Background).value).toBe('rebeccapurple');
   });
 
   it('a colour background gets the opacity slider too (dashboard and tab levels)', () => {

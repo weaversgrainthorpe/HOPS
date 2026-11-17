@@ -552,12 +552,6 @@
   select {
     width: 100%;
     box-sizing: border-box;
-    padding: 0.5rem 0.6rem;
-    border: 1px solid var(--field-border);
-    border-radius: 0.35rem;
-    background: var(--bg-primary);
-    color: var(--text-primary);
-    font: inherit;
   }
   .actions {
     display: flex;

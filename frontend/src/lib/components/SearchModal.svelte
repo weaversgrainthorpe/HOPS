@@ -450,8 +450,6 @@
     background: transparent;
     border: none;
     outline: none;
-    color: var(--text-primary);
-    font-size: 1.05rem;
   }
 
   kbd {

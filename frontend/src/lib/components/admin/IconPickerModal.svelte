@@ -17,6 +17,8 @@
     nameProblem,
     newCategoryId as makeCategoryId,
     ICON_UPLOAD_TYPES,
+    ICON_UPLOAD_KINDS,
+    uploadTypeProblem,
     YOUR_ICONS
   } from '$lib/icons/iconManage';
   import { toast } from '$lib/stores/toast';
@@ -203,8 +205,9 @@
     addIconError = '';
 
     // Validate file type
-    if (!(ICON_UPLOAD_TYPES as readonly string[]).includes(file.type)) {
-      addIconError = 'That file is not a picture HOPS can use. Choose a PNG, JPG, GIF, WebP or SVG file.';
+    const typeProblem = uploadTypeProblem(file);
+    if (typeProblem) {
+      addIconError = typeProblem;
       return;
     }
 
@@ -488,10 +491,10 @@
                   <span>Change image</span>
                 {:else}
                   <Icon icon="mdi:upload" width="24" />
-                  <span>Choose PNG, SVG, or JPG</span>
+                  <span>Choose a {ICON_UPLOAD_KINDS} file</span>
                 {/if}
               </label>
-              <small class="help-text-inline">Up to the icon size limit in Settings › Global settings › Uploads. Will be resized to 128x128.</small>
+              <small class="help-text-inline">Up to the icon size limit in Settings › Global settings › Uploads. Pictures are shrunk to 128×128; an SVG is kept as it is.</small>
             </div>
             {#if addIconError}<p class="form-error" role="alert">{addIconError}</p>{/if}
             <div class="form-actions">
@@ -611,8 +614,6 @@
     flex: 1;
     background: none;
     border: none;
-    color: var(--text-primary);
-    font-size: 1rem;
     outline: none;
   }
 
@@ -836,18 +837,6 @@
 
   .form-input {
     flex: 1;
-    padding: 0.75rem;
-    background: var(--bg-primary);
-    border: 1px solid var(--border);
-    border-radius: 0.375rem;
-    color: var(--text-primary);
-    font-size: 0.875rem;
-    outline: none;
-    transition: all 0.2s;
-  }
-
-  .form-input:focus {
-    border-color: var(--accent);
   }
 
   .form-input::placeholder {

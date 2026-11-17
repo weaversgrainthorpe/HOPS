@@ -991,13 +991,7 @@
   .row-input input,
   .row-input textarea,
   .row-input select {
-    background: var(--bg-tertiary);
-    border: 1px solid var(--border);
-    border-radius: 0.375rem;
-    color: var(--text-primary);
-    padding: 0.5rem 0.65rem;
     font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-    font-size: 0.95rem;
     box-sizing: border-box;
     max-width: 100%;
   }

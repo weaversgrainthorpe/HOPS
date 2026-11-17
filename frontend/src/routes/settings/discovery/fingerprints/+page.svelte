@@ -311,7 +311,7 @@
   .report-summary { margin: 0 0 0.5rem; }
   tr.refused td { color: var(--color-error-text); }
   .filter-line { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; margin-bottom: 1rem; }
-  .filter-input { flex: 1 1 14rem; max-width: 24rem; padding: 0.45rem 0.6rem; background: var(--bg-tertiary); color: var(--text-primary); border: 1px solid var(--border); border-radius: 0.4rem; font: inherit; }
+  .filter-input { flex: 1 1 14rem; max-width: 24rem; }
   table.fingerprints th, table.fingerprints td { padding: 0.6rem var(--space-3); font-size: 0.92rem; vertical-align: middle; }
   table.fingerprints tbody tr.off { opacity: 0.55; }
   .icon-name { display: inline-flex; align-items: center; gap: 0.4rem; }

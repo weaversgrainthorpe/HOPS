@@ -857,7 +857,9 @@ nothing else.
 Each computer is listed with what HOPS knows about it, and the list keeps
 itself up to date (there's nothing to refresh):
 
-- Its name (click it to rename the computer), a dot and its state:
+- Its name: type a new one and choose **Save** (or press Enter) to rename the
+  computer; **Cancel** puts the saved name back. A name you haven't saved
+  says *Not saved yet*, and leaving the page asks first. Then a dot and its state:
   *Online*, *Offline · last seen …*, or *Online · update needed*.
 - One line with its system, who **scripts run as**, its helper version and
   the day it was added.

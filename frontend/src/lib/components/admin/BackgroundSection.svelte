@@ -24,6 +24,7 @@
   import { BACKGROUND_PRESETS, BACKGROUND_CATEGORIES, type BackgroundImage, type BackgroundCategory } from '$lib/constants/backgrounds';
   import { getBackgrounds, uploadBackground, createBackgroundCategory } from '$lib/utils/api';
   import BackgroundDeleteDialogs from './BackgroundDeleteDialogs.svelte';
+  import ColorPicker from './ColorPicker.svelte';
   import { untrack } from 'svelte';
   import { errorReason, logError } from '$lib/utils/errors';
   import { isSafeBackgroundUrl, cssUrl } from '$lib/components/background/backgroundUrl';
@@ -141,6 +142,9 @@
   );
   // svelte-ignore state_referenced_locally
   let colorValue = $state(background?.type === 'color' ? background.value || '#1e293b' : '#1e293b');
+  /** The colour stored before the dialog opened (null when the background wasn't a colour). */
+  // svelte-ignore state_referenced_locally
+  const storedColour: string | null = background?.type === 'color' && background.value ? background.value : null;
   // svelte-ignore state_referenced_locally
   let singleImageUrl = $state(background?.type === 'image' ? background.value || '' : '');
   // svelte-ignore state_referenced_locally
@@ -588,22 +592,21 @@
 <!-- On/off, in plain words per level. Off but kept (call 5): the picture below stays stored
      while the parent's shows. Data: { inherit: true, …picture }. -->
 <div class="form-group toggle-group">
-  {#if caps.inherit.kind === 'switch'}
-    <label class="toggle-label">
-      <span class="toggle-switch" class:enabled={!inheritOn} aria-hidden="true">
-        <span class="toggle-knob"></span>
-      </span>
-      <span class="toggle-text">{caps.inherit.ownLabel}</span>
-      <input
-        type="checkbox"
-        role="switch"
-        aria-checked={!inheritOn}
-        aria-describedby="bg-inherit-hint"
-        checked={!inheritOn}
-        onchange={(e) => (inheritOn = !e.currentTarget.checked)}
-        class="toggle-checkbox"
-      />
-    </label>
+  {#if caps.inherit.kind === 'checkbox'}
+    <!-- On/off as everywhere else (Global settings): a checkbox with the On/Off word beside it. -->
+    <div class="onoff-row">
+      <span class="toggle-text" id="bg-inherit-label">{caps.inherit.ownLabel}</span>
+      <label class="onoff">
+        <input
+          type="checkbox"
+          aria-labelledby="bg-inherit-label"
+          aria-describedby="bg-inherit-hint"
+          checked={!inheritOn}
+          onchange={(e) => (inheritOn = !e.currentTarget.checked)}
+        />
+        {inheritOn ? 'Off' : 'On'}
+      </label>
+    </div>
     <p class="toggle-hint" id="bg-inherit-hint">
       {inheritOn ? caps.inherit.inheritHint : caps.inherit.ownHint}
     </p>
@@ -678,12 +681,16 @@
 
 <!-- Color Picker -->
 {#if backgroundType === 'color'}
+  <!-- The shared swatch picker, as tile, folder, tab and icon colours have. A stored colour that
+       isn't a swatch keeps a swatch of its own: shown, and never changed unless the user picks. -->
   <div class="form-group">
-    <label for="color">Colour</label>
-    <div class="color-row">
-      <input id="color" type="color" bind:value={colorValue} class="color-input" />
-      <input type="text" bind:value={colorValue} placeholder="#1e293b" class="color-text bg-field" />
-    </div>
+    <ColorPicker
+      label="Colour"
+      allowNone={false}
+      savedColor={storedColour}
+      selectedColor={colorValue}
+      onSelect={(c) => { if (c) colorValue = c; }}
+    />
   </div>
 {/if}
 
@@ -1247,7 +1254,7 @@
     color: var(--text-primary);
   }
 
-  /* Toggle switch styles */
+  /* The on/off row: the setting's name, then a checkbox with the On/Off word (as Global settings). */
   .toggle-group {
     padding: 1rem 1.25rem;
     background: var(--bg-tertiary);
@@ -1255,67 +1262,32 @@
     border: 1px solid var(--border);
   }
 
-  .toggle-group .toggle-label {
-    display: flex !important;
+  .onoff-row {
+    display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 1rem;
+    gap: 0.5rem 1rem;
+  }
+
+  .onoff {
+    display: inline-flex !important;
+    align-items: center;
+    gap: 0.5rem;
+    font-weight: 600;
     cursor: pointer;
     margin-bottom: 0;
   }
 
-  .toggle-checkbox {
-    position: absolute;
-    opacity: 0;
-    width: 0;
-    height: 0;
-    pointer-events: none;
-  }
-
-  .toggle-switch {
-    position: relative;
-    display: inline-block;
-    width: 48px;
-    min-width: 48px;
-    height: 26px;
-    background: var(--bg-secondary);
-    border-radius: 13px;
-    transition: background 0.2s, border-color 0.2s;
-    flex-shrink: 0;
-    border: 1px solid var(--border);
-  }
-
-  .toggle-knob {
-    position: absolute;
-    top: 3px;
-    left: 3px;
-    width: 18px;
-    height: 18px;
-    background: var(--text-secondary);
-    border-radius: 50%;
-    transition: transform 0.2s, background 0.2s;
-  }
-
-  /* Keyboard focus on the (visually hidden) switch shows on the drawn switch. */
-  .toggle-checkbox:focus-visible ~ .toggle-text,
-  .toggle-label:has(.toggle-checkbox:focus-visible) .toggle-switch {
-    outline: 2px solid var(--accent);
-    outline-offset: 2px;
+  .onoff input {
+    width: 1.1rem;
+    height: 1.1rem;
+    margin: 0;
   }
 
   .slider-hint {
     margin: 0.4rem 0 0;
     font-size: 0.8rem;
     color: var(--text-secondary);
-  }
-
-  .toggle-switch.enabled {
-    background: var(--accent);
-    border-color: var(--accent);
-  }
-
-  .toggle-switch.enabled .toggle-knob {
-    transform: translateX(22px);
-    background: white;
   }
 
   .toggle-text {
@@ -1340,7 +1312,6 @@
     margin: 0.75rem 0 0 0;
     font-size: 0.875rem;
     color: var(--text-secondary);
-    padding-left: calc(48px + 1rem);
   }
 
   .toggle-hint.radio-hint {
@@ -1463,47 +1434,32 @@
   }
 
   /*
-   * The section's own fields (URL, colour, interval, category). One shared component, so they look
-   * the same in every dialog that hosts it: their colours are the section's own tokens, resolved once
-   * on :root from the theme (below), so a host that restyles or re-scopes theme tokens around the
-   * section can't change them. Readable on every preset, light and dark: the value >= 4.5:1 on the
-   * field, the placeholder and the border >= 3:1 (checked in m6-background-url-contrast.spec.ts).
+   * The section's own fields (URL, colour, interval, category) have the global field look (app.css:
+   * background, size, border), like every other dialog. Their text and placeholder colours are the
+   * section's own tokens, resolved once on :root from the theme (below), so a host that re-scopes
+   * theme tokens around the section can't change them. Readable on every preset, light and dark
+   * (checked in background-url-contrast.spec.ts).
    */
   :global(:root) {
-    --bgsec-field-bg: var(--bg-primary);
     --bgsec-field-text: var(--text-primary);
     --bgsec-field-placeholder: var(--text-secondary); /* as in Edit folder: >= 4.5:1 */
-    --bgsec-field-border: color-mix(in srgb, var(--text-secondary) 70%, transparent);
-    --bgsec-field-focus: var(--accent-solid);
     --bgsec-error-text: var(--color-error-text);
   }
 
   .form-group input[type="text"],
   .form-group input[type="number"] {
     width: 100%;
-    padding: 0.75rem;
-    border-radius: 0.375rem;
-    font-size: 0.875rem;
   }
 
   .bg-field,
   .form-group .bg-field {
-    background: var(--bgsec-field-bg);
     color: var(--bgsec-field-text);
-    border: 1px solid var(--bgsec-field-border);
     opacity: 1;
   }
 
   .bg-field::placeholder {
     color: var(--bgsec-field-placeholder);
     opacity: 1;
-  }
-
-  .bg-field:focus,
-  .form-group .bg-field:focus {
-    outline: none;
-    border-color: var(--bgsec-field-focus);
-    box-shadow: 0 0 0 1px var(--bgsec-field-focus);
   }
 
   .bg-field[aria-invalid="true"] {
@@ -1558,24 +1514,6 @@
     background: linear-gradient(135deg, var(--color-accent-violet) 0%, var(--color-accent-indigo) 100%);
     border-color: var(--color-accent-violet);
     border-style: solid;
-  }
-
-  .color-row {
-    display: flex;
-    gap: 0.5rem;
-    align-items: center;
-  }
-
-  .color-input {
-    width: 80px;
-    height: 44px;
-    border: 1px solid var(--border);
-    border-radius: 0.375rem;
-    cursor: pointer;
-  }
-
-  .color-text {
-    flex: 1;
   }
 
   .range-input {
@@ -1759,21 +1697,10 @@
   .new-category-input {
     flex: 1;
     min-width: 150px;
-    padding: 0.5rem 0.75rem;
-    border-radius: 0.375rem;
-    font-size: 0.875rem;
   }
 
   .icon-select {
-    padding: 0.5rem 0.75rem;
-    border-radius: 0.375rem;
-    font-size: 0.875rem;
     cursor: pointer;
-  }
-
-  .icon-select:focus {
-    outline: none;
-    border-color: var(--accent);
   }
 
   .create-category-btn {

@@ -42,8 +42,8 @@ export type OverlayNote = 'seeThroughTab';
 export type MotionNote = 'folderAnimationsOff' | 'reducedMotion';
 
 export type InheritWording =
-  /** One switch: on = this level's own picture. */
-  | { kind: 'switch'; ownLabel: string; inheritHint: string; ownHint: string }
+  /** One on/off checkbox: on = this level's own picture. */
+  | { kind: 'checkbox'; ownLabel: string; inheritHint: string; ownHint: string }
   /** Two radios: the parent's background, or its own. */
   | { kind: 'radios'; groupLabel: string; inheritLabel: string; ownLabel: string; keptHint: string }
   /** Two radios: no picture of its own (what's behind shows), or its own picture (controls only then). */
@@ -112,7 +112,7 @@ const PICTURES_ONLY: readonly PictureType[] = Object.freeze(['image', 'slideshow
 
 const INHERIT: Record<BackgroundLevel, InheritWording> = {
   dashboard: {
-    kind: 'switch',
+    kind: 'checkbox',
     ownLabel: 'Show background picture',
     inheritHint: 'No picture. Your chosen picture is kept, so turning this back on restores it.',
     ownHint: 'Shown behind the whole dashboard.'

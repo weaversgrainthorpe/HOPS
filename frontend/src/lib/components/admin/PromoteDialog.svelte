@@ -151,10 +151,7 @@
   .lbl { font-weight: 500; font-size: 0.875rem; }
   .field { display: flex; flex-direction: column; gap: 0.3rem; }
   .field label { font-weight: 500; font-size: 0.875rem; }
-  .field input, .field select {
-    padding: 0.5rem 0.75rem; border: 1px solid var(--border); border-radius: 0.375rem;
-    background: var(--bg-secondary); color: var(--text-primary); font-size: 0.9rem;
-  }
+
   .hint { font-size: 0.8rem; color: var(--text-secondary); }
   .why { margin: 0; color: var(--color-warning, #d97706); font-size: 0.85rem; }
   .preview p { margin: 0 0 0.4rem; color: var(--text-secondary); font-size: 0.85rem; }

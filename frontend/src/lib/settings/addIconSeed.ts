@@ -1,4 +1,5 @@
 import { lookupFingerprint, type DiscoveryResult } from '$lib/utils/api';
+import { ICON_UPLOAD_TYPES } from '$lib/icons/iconManage';
 
 export const LOOKUP_FAILED = 'Could not check whether this icon is already known';
 
@@ -106,11 +107,9 @@ export function onKnownInvalidated(fn: () => void): () => void {
 
 // ---- Icon upload formats ----
 
-const ACCEPTED = ['image/jpeg', 'image/png', 'image/gif', 'image/webp', 'image/svg+xml'];
-
-/** Whether the upload endpoint takes this image type as it is. */
+/** Whether the upload endpoint takes this image type as it is (THE list: ICON_UPLOAD_TYPES). */
 export function isAcceptedImageType(mime: string): boolean {
-  return ACCEPTED.includes(mime.toLowerCase());
+  return (ICON_UPLOAD_TYPES as readonly string[]).includes(mime.toLowerCase());
 }
 
 export const SITE_ICON_UNUSABLE = "This site's icon can't be used (unsupported image)";

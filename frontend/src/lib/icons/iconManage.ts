@@ -305,11 +305,28 @@ export function newCategoryId(name: string, rand: () => number = Math.random): s
 /** The allowed upload types (the server checks the same list). */
 export const ICON_UPLOAD_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/svg+xml'] as const;
 
+const ICON_UPLOAD_TYPE_NAMES: Record<(typeof ICON_UPLOAD_TYPES)[number], string> = {
+	'image/png': 'PNG',
+	'image/jpeg': 'JPG',
+	'image/gif': 'GIF',
+	'image/webp': 'WebP',
+	'image/svg+xml': 'SVG'
+};
+
+/**
+ * THE upload types in words ("PNG, JPG, GIF, WebP or SVG"), made from ICON_UPLOAD_TYPES, so every
+ * place that names them (the icon picker, Edit tile's icon, Settings › Icons) says the same list.
+ */
+export const ICON_UPLOAD_KINDS: string = (() => {
+	const names = ICON_UPLOAD_TYPES.map((t) => ICON_UPLOAD_TYPE_NAMES[t]);
+	return `${names.slice(0, -1).join(', ')} or ${names[names.length - 1]}`;
+})();
+
 /** Why a file can't be uploaded before sending it, or null. */
 export function uploadTypeProblem(file: Pick<File, 'type' | 'name'>): string | null {
 	return (ICON_UPLOAD_TYPES as readonly string[]).includes(file.type)
 		? null
-		: 'Not an image HOPS can use. Use PNG, JPG, GIF, WebP or SVG.';
+		: `Not an image HOPS can use. Use ${ICON_UPLOAD_KINDS}.`;
 }
 
 export interface UploadOutcome {

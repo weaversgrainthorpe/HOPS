@@ -143,13 +143,6 @@
   }
 
   .field input {
-    padding: 0.45rem 0.6rem;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    background: var(--bg-primary);
-    color: var(--text-primary);
-    font: inherit;
-    font-size: 0.9rem;
     min-width: 0;
   }
 

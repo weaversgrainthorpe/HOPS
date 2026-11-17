@@ -557,20 +557,7 @@
     font-size: 0.875rem;
     color: var(--text-primary);
   }
-  input[type='text'],
-  select {
-    padding: 0.625rem 0.75rem;
-    border: 1px solid var(--border);
-    border-radius: 0.375rem;
-    background: var(--bg-secondary);
-    color: var(--text-primary);
-    font-size: 0.95rem;
-  }
-  input[type='text']:focus,
-  select:focus {
-    outline: none;
-    border-color: var(--accent);
-  }
+
   small {
     color: var(--text-secondary);
   }

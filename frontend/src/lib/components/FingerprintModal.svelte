@@ -193,9 +193,6 @@
   .req { color: var(--color-error-text); }
   input[type="text"], select {
     width: 100%; box-sizing: border-box;
-    background: var(--bg-tertiary); color: var(--text-primary);
-    border: 1px solid var(--border); border-radius: 0.4rem;
-    padding: 0.45rem 0.6rem; font-size: 0.92rem; font-family: inherit;
   }
   input[readonly] { opacity: 0.7; }
   .hint { margin: 0; font-size: 0.82rem; color: var(--text-secondary); }

@@ -72,12 +72,6 @@
   .copy-row input {
     flex: 1;
     min-width: 0;
-    padding: 0.4rem 0.5rem;
-    border: 1px solid var(--field-border);
-    border-radius: 0.35rem;
-    background: var(--bg-primary);
-    color: var(--text-primary);
     font-family: monospace;
-    font-size: 0.8rem;
   }
 </style>

@@ -10,7 +10,7 @@
   import IconPickerModal from './IconPickerModal.svelte';
   import { getIcons, uploadIcon } from '$lib/utils/api';
   import { loadIconLibrary } from '$lib/icons/iconLibrary';
-  import { iconUrlSummary, nameFromFile } from '$lib/icons/iconManage';
+  import { iconUrlSummary, nameFromFile, uploadTypeProblem, ICON_UPLOAD_TYPES } from '$lib/icons/iconManage';
   import { iconLibrary, ensureIconLibrary } from '$lib/icons/iconLibrary';
   import {
     rankIconSuggestions,
@@ -347,9 +347,9 @@
     const file = input.files?.[0];
     if (!file) return;
 
-    const validTypes = ['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/svg+xml'];
-    if (!validTypes.includes(file.type)) {
-      uploadError = 'Invalid file type. Use PNG, JPG, GIF, WebP, or SVG.';
+    const typeProblem = uploadTypeProblem(file);
+    if (typeProblem) {
+      uploadError = typeProblem;
       return;
     }
     // The size limit is the admin's upload.max_bytes_icon setting; uploadIcon refuses an
@@ -504,7 +504,7 @@
       </button>
       <input
         type="file"
-        accept="image/png,image/jpeg,image/gif,image/webp,image/svg+xml"
+        accept={ICON_UPLOAD_TYPES.join(',')}
         onchange={handleIconUpload}
         bind:this={iconFileInput}
         style="display: none;"
@@ -629,12 +629,7 @@
   .icon-input input {
     width: 100%;
     padding: 0.5rem 2.5rem 0.5rem 0.75rem;
-    border: 1px solid var(--border);
-    border-radius: 0.4rem;
-    background: var(--bg-secondary);
-    color: var(--text-primary);
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-    font-size: 0.9rem;
   }
 
   /* The placeholder is readable — the theme's secondary text colour at full
@@ -747,11 +742,6 @@
   /* Empty, it stays in the accessibility tree (a live region) but out of the flex flow. */
   .suggest-status:empty {
     position: absolute;
-  }
-
-  .icon-input input:focus {
-    outline: none;
-    border-color: var(--accent);
   }
 
   .icon-preview {

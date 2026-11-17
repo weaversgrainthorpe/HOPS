@@ -1,5 +1,7 @@
 <script lang="ts">
-  import { onMount, tick } from 'svelte';
+  import { onDestroy, onMount, tick } from 'svelte';
+  import { afterNavigate } from '$app/navigation';
+  import { pageUnsaved, setPageSave } from '$lib/stores/editSession';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import Icon from '@iconify/svelte';
   import { globalAnimationScope, playAppear, playSoftPulse } from '$lib/editor/drag/flourishes';
@@ -63,6 +65,10 @@
   let removed = $state<Record<string, true>>({});
   let removeError = $state<Record<string, string>>({});
   let renameError = $state<Record<string, string>>({});
+  // A computer's name as typed, until saved (Save) or put back (Cancel). Only the computers being
+  // renamed have one; the list's own refresh never overwrites it.
+  let nameDraft = $state<Record<string, string>>({});
+  let renaming = $state<Record<string, true>>({});
   // Each computer's scripts, asked for by themselves (again when HOPS's list of them changes).
   let actions = $state<Record<string, { loading: boolean; view?: ActionsView; error?: string }>>({});
   const actionsAskedFor: Record<string, string> = {};
@@ -80,6 +86,8 @@
   let addressSaving = $state(false);
   const plainHttp = $derived(/^http:\/\//i.test((address || savedAddress).trim()));
   let editingAddress = $state(false);
+  // The user changed the address field (the prefilled one is a suggestion, not an edit).
+  let addressTouched = $state(false);
   // The address before this page changed it, while computers were set up: they still use it.
   let movedFrom = $state<string | null>(null);
   // "HOPS has a new address" commands: a fresh code per computer, for HOPS's saved address.
@@ -129,6 +137,30 @@
     }
     return out;
   });
+
+  /** The computers whose typed name differs from the saved one (not yet saved). */
+  const nameUnsaved = (c: Computer) => nameDraft[c.id] !== undefined && nameDraft[c.id].trim() !== c.name;
+  let addressUnsaved = $derived(addressTouched && address.trim() !== '' && address !== savedAddress);
+  let anyUnsaved = $derived(addressUnsaved || (computers ?? []).some((c) => !removed[c.id] && nameUnsaved(c)));
+
+  // Unsaved changes here join the leave guard every page has (the layout's beforeNavigate and
+  // beforeunload): leaving asks Save / Discard / Stay, and a reload or close gets the browser's prompt.
+  $effect(() => {
+    pageUnsaved.set(anyUnsaved);
+  });
+  // The leave prompt's Save is this page's own Saves: the address, then each renamed computer. It goes
+  // on only when all saved (a failure stays here, said on the page).
+  const disposePageSave = setPageSave(async () => {
+    if (addressUnsaved) await saveAddressThenRetry();
+    for (const c of (computers ?? []).filter((x) => !removed[x.id] && nameUnsaved(x))) await rename(c);
+    return !anyUnsaved;
+  });
+  onDestroy(() => {
+    pageUnsaved.set(false);
+    disposePageSave(); // only if it is still this page's (the next page may have registered its own)
+  });
+  // Leaving clears the flag; a navigation that keeps this page open sets it again.
+  afterNavigate(() => pageUnsaved.set(anyUnsaved));
 
   const errText = (e: unknown) => (e instanceof Error && e.message ? e.message : 'the request failed');
 
@@ -293,6 +325,7 @@
       savedAddress = saved;
       moveCodes = {};
       address = saved;
+      addressTouched = false;
       addressError = null;
       if (info) info = { ...info, helperAddress: saved };
       return true;
@@ -303,6 +336,14 @@
     } finally {
       addressSaving = false;
     }
+  }
+
+  /** Cancel on the address: back to the saved one (the field closes when there is one). */
+  function cancelAddress() {
+    address = savedAddress || address;
+    addressTouched = false;
+    addressError = null;
+    if (savedAddress) editingAddress = false;
   }
 
   /** + Add a computer (and Add another computer): opens the stepper and gets a command. */
@@ -381,19 +422,36 @@
     }
   }
 
-  async function rename(c: Computer, value: string) {
-    const name = value.trim();
-    if (name === c.name) return;
+  /** Save on a computer's name: the typed name, saved. A failure stays under the field, the name kept. */
+  async function rename(c: Computer) {
+    const draft = nameDraft[c.id];
+    if (draft === undefined) return;
+    const name = draft.trim();
+    if (name === c.name) {
+      cancelRename(c);
+      return;
+    }
+    renaming = { ...renaming, [c.id]: true };
     try {
       const next = await renameHelperComputer(c.id, name);
       computers = (computers ?? []).map((x) => (x.id === c.id ? { ...next, online: next.online } : x));
-      const { [c.id]: _, ...rest } = renameError;
-      renameError = rest;
+      cancelRename(c);
       rememberComputerNames([next]);
       toast.success(`Renamed to '${next.name}'`);
     } catch (e) {
       renameError = { ...renameError, [c.id]: errText(e) };
+    } finally {
+      const { [c.id]: _, ...rest } = renaming;
+      renaming = rest;
     }
+  }
+
+  /** Cancel on a computer's name: back to the saved name. */
+  function cancelRename(c: Computer) {
+    const { [c.id]: _d, ...drafts } = nameDraft;
+    nameDraft = drafts;
+    const { [c.id]: _e, ...errors } = renameError;
+    renameError = errors;
   }
 
   async function remove(c: Computer) {
@@ -498,16 +556,24 @@
         type="url"
         bind:value={address}
         placeholder="http://hops.example.lan:8080"
-        onchange={() => void saveAddressThenRetry()}
+        oninput={() => (addressTouched = true)}
+        onkeydown={(e) => {
+          if (e.key === 'Enter' && address.trim() && address !== savedAddress) { e.preventDefault(); void saveAddressThenRetry(); }
+        }}
         aria-describedby="{idPrefix}-address-hint"
       />
     </label>
     <p class="muted small" id="{idPrefix}-address-hint">
       Helpers connect to HOPS at this address. Use HOPS's own address, not one through a sign-in proxy.
-      {#if address && address === savedAddress}Saved.{:else if addressSaving}Saving…{:else if address !== savedAddress}Not saved yet{#if savedAddress}: the commands use the saved one, {savedAddress}, until you leave the field{/if}.{/if}
+      {#if address && address === savedAddress}Saved.{:else if addressSaving}Saving…{:else if address !== savedAddress}<span class="unsaved">Not saved yet</span>{#if savedAddress}: the commands use the saved one, {savedAddress}, until you save this one{/if}.{/if}
     </p>
-    {#if address.trim() && address !== savedAddress}
-      <div><ActionButton action="save" small label="Save the address" busy={addressSaving} onclick={() => void saveAddressThenRetry()} /></div>
+    {#if (address.trim() && address !== savedAddress) || (savedAddress && editingAddress)}
+      <div class="name-actions">
+        {#if savedAddress}<ActionButton action="cancel" small onclick={cancelAddress} />{/if}
+        {#if address.trim() && address !== savedAddress}
+          <ActionButton action="save" small label="Save the address" busy={addressSaving} onclick={() => void saveAddressThenRetry()} />
+        {/if}
+      </div>
     {/if}
     {#if addressError}<p class="field-error" role="alert">{addressError}</p>{/if}
   {:else}
@@ -584,13 +650,26 @@
               {#if state === 'removed'}
                 <strong class="name-text">{c.name}</strong>
               {:else}
-                <input
-                  class="name"
-                  value={c.name}
-                  maxlength="64"
-                  aria-label="Name of {c.name}"
-                  onchange={(e) => void rename(c, (e.currentTarget as HTMLInputElement).value)}
-                />
+                <!-- Renaming is explicit, as everywhere else: Save (or Enter) saves, Cancel (or Escape) puts the
+                     saved name back, and a name not saved yet says so. -->
+                <form class="name-form" onsubmit={(e) => { e.preventDefault(); void rename(c); }}>
+                  <input
+                    class="name"
+                    value={nameDraft[c.id] ?? c.name}
+                    maxlength="64"
+                    aria-label="Name of {c.name}"
+                    aria-describedby={nameUnsaved(c) ? `name-unsaved-${c.id}` : undefined}
+                    oninput={(e) => (nameDraft = { ...nameDraft, [c.id]: (e.currentTarget as HTMLInputElement).value })}
+                    onkeydown={(e) => { if (e.key === 'Escape' && nameDraft[c.id] !== undefined) { e.preventDefault(); cancelRename(c); } }}
+                  />
+                  {#if nameUnsaved(c)}
+                    <span class="unsaved small" id="name-unsaved-{c.id}">Not saved yet</span>
+                    <span class="name-actions">
+                      <ActionButton action="cancel" small onclick={() => cancelRename(c)} />
+                      <ActionButton action="save" type="submit" small busy={!!renaming[c.id]} />
+                    </span>
+                  {/if}
+                </form>
               {/if}
               <span class="pill pill-{state}" title={c.lastSeen ? `Last seen ${when(c.lastSeen)}` : undefined}>{pillText(c, state, now)}</span>
             </div>
@@ -1007,21 +1086,28 @@
     gap: 0.5rem 0.75rem;
     min-width: 0;
   }
+  /* The name is an ordinary field (the global field look), with Cancel and Save beside it while
+     what is typed isn't saved. */
+  .name-form {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    min-width: 0;
+  }
   .name {
-    font: inherit;
     font-weight: 700;
-    padding: 0.2rem 0.45rem;
-    border: 1px solid transparent;
-    border-radius: var(--radius-md);
-    background: transparent;
-    color: var(--text-primary);
     min-width: 0;
     max-width: 100%;
   }
-  .name:hover,
-  .name:focus {
-    border-color: var(--border);
-    background: var(--bg-primary);
+  .name-actions {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+  .unsaved {
+    color: var(--color-warning-text);
+    font-weight: 600;
   }
   .dot {
     width: 0.7rem;
@@ -1236,13 +1322,6 @@
   /* Text uses the section's width (the settings width rule); an input keeps a sensible width. */
   .field input {
     max-width: 40rem;
-    padding: 0.4rem 0.6rem;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    background: var(--bg-secondary);
-    color: var(--text-primary);
-    font: inherit;
-    font-size: 0.9rem;
   }
   .field-error {
     color: var(--color-error-text);

@@ -225,7 +225,7 @@ test.describe('background dialog driven by the capability table', () => {
     await page.getByRole('dialog', { name: 'Edit tab' }).getByRole('button', { name: 'Cancel' }).click();
 
     const dash = await openDashboardBackground(page);
-    await expect(dash.getByRole('switch', { name: 'Show background picture' })).toBeChecked();
+    await expect(dash.getByRole('checkbox', { name: 'Show background picture' })).toBeChecked();
     await expect(dash.getByRole('group', { name: /Background type/ }).getByRole('button')).toHaveText(['None', 'Colour', 'Image', 'Slideshow']);
     await expectMotion(dash, true);
     await expect(dash.getByText(/^Overlay darkness/)).toBeVisible();
