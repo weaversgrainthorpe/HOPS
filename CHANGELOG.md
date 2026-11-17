@@ -580,7 +580,7 @@ rest yourself, from the screen, without waiting for a release.
   dashboard, tab or folder dialog lists where it is used first, as
   **Settings › Backgrounds** does. **About HOPS** says in plain words what
   the **Offline copy** is for and whether it is working.
-- **Fields and settings work the same everywhere.** Text boxes and drop-down lists in
+- **Fields and settings work the same everywhere.** Text fields and drop-down lists in
   every dialog have one look and follow your text size (never so small that a
   phone zooms in). A **Colour** background is picked from the same swatches
   as tile, folder, tab and icon colours; a colour you saved that isn't a

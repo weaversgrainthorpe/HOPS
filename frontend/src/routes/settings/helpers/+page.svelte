@@ -88,6 +88,12 @@
   let editingAddress = $state(false);
   // The user changed the address field (the prefilled one is a suggestion, not an edit).
   let addressTouched = $state(false);
+  // A command saves the shown address first when it isn't saved (the command must use HOPS's saved
+  // one): said beside that command, never silently. The add stepper's, and each computer's new-address one.
+  let savedFirst = $state<string | null>(null);
+  let moveSavedFirst = $state<Record<string, string>>({});
+  // The address save in flight: a second Save (or a command) waits for it instead of sending another.
+  let addressSaveRun: Promise<boolean> | null = null;
   // The address before this page changed it, while computers were set up: they still use it.
   let movedFrom = $state<string | null>(null);
   // "HOPS has a new address" commands: a fresh code per computer, for HOPS's saved address.
@@ -315,7 +321,13 @@
     };
   });
 
-  async function saveAddress(): Promise<boolean> {
+  function saveAddress(): Promise<boolean> {
+    if (addressSaveRun) return addressSaveRun;
+    addressSaveRun = doSaveAddress().finally(() => (addressSaveRun = null));
+    return addressSaveRun;
+  }
+
+  async function doSaveAddress(): Promise<boolean> {
     addressSaving = true;
     try {
       const before = savedAddress;
@@ -324,6 +336,7 @@
       if (saved === movedFrom) movedFrom = null;
       savedAddress = saved;
       moveCodes = {};
+      moveSavedFirst = {};
       address = saved;
       addressTouched = false;
       addressError = null;
@@ -362,6 +375,7 @@
     adding = false;
     code = null;
     codeError = null;
+    savedFirst = null;
     connectedId = null;
     connectedSnap = null;
     knownAtCode = null;
@@ -383,7 +397,11 @@
       editingAddress = true;
       return;
     }
-    if (address !== savedAddress && !(await saveAddress())) return;
+    savedFirst = null;
+    if (address !== savedAddress) {
+      if (!(await saveAddress())) return;
+      savedFirst = savedAddress;
+    }
     minting = true;
     try {
       code = await mintHelperCode();
@@ -414,8 +432,13 @@
       return;
     }
     try {
-      if (address !== savedAddress && !(await saveAddress())) throw new Error(addressError ?? "the address couldn't be saved");
+      let first: string | null = null;
+      if (address !== savedAddress) {
+        if (!(await saveAddress())) throw new Error(addressError ?? "the address couldn't be saved");
+        first = savedAddress;
+      }
       moveCodes = { ...moveCodes, [c.id]: await mintHelperCode() };
+      if (first) moveSavedFirst = { ...moveSavedFirst, [c.id]: first };
       now = Date.now();
     } catch (e) {
       moveError = { ...moveError, [c.id]: errText(e) };
@@ -426,6 +449,8 @@
   async function rename(c: Computer) {
     const draft = nameDraft[c.id];
     if (draft === undefined) return;
+    // A second Save (or Enter) while one is on its way sends nothing more.
+    if (renaming[c.id]) return;
     const name = draft.trim();
     if (name === c.name) {
       cancelRename(c);
@@ -435,7 +460,12 @@
     try {
       const next = await renameHelperComputer(c.id, name);
       computers = (computers ?? []).map((x) => (x.id === c.id ? { ...next, online: next.online } : x));
-      cancelRename(c);
+      // Only what was saved goes: a name typed on meanwhile stays, still not saved.
+      if (nameDraft[c.id]?.trim() === name) cancelRename(c);
+      else {
+        const { [c.id]: _e, ...errors } = renameError;
+        renameError = errors;
+      }
       rememberComputerNames([next]);
       toast.success(`Renamed to '${next.name}'`);
     } catch (e) {
@@ -559,13 +589,14 @@
         oninput={() => (addressTouched = true)}
         onkeydown={(e) => {
           if (e.key === 'Enter' && address.trim() && address !== savedAddress) { e.preventDefault(); void saveAddressThenRetry(); }
+          else if (e.key === 'Escape' && (addressTouched || editingAddress)) { e.preventDefault(); cancelAddress(); }
         }}
         aria-describedby="{idPrefix}-address-hint"
       />
     </label>
     <p class="muted small" id="{idPrefix}-address-hint">
       Helpers connect to HOPS at this address. Use HOPS's own address, not one through a sign-in proxy.
-      {#if address && address === savedAddress}Saved.{:else if addressSaving}Saving…{:else if address !== savedAddress}<span class="unsaved">Not saved yet</span>{#if savedAddress}: the commands use the saved one, {savedAddress}, until you save this one{/if}.{/if}
+      {#if address && address === savedAddress}Saved.{:else if addressSaving}Saving…{:else if address !== savedAddress}<span class="unsaved">Not saved yet</span>{#if savedAddress}: the commands use the saved one, {savedAddress}, until you save this one or get a new command{/if}.{/if}
     </p>
     {#if (address.trim() && address !== savedAddress) || (savedAddress && editingAddress)}
       <div class="name-actions">
@@ -780,6 +811,9 @@
                     {@const mExpired = expired(mc.expiresAt, now)}
                     {@render httpWarning()}
                     {@render command(installLine(platform, savedAddress, mc.code), 'command', { expired: mExpired, kind: 'move' })}
+                    {#if moveSavedFirst[c.id]}
+                      <p class="muted small" role="status" data-saved-first>Saved the address first: {moveSavedFirst[c.id]}. The command uses it.</p>
+                    {/if}
                     {#if mExpired}
                       <div class="banner warn">
                         <span>This command has expired. Commands work once, for 1 hour.</span>
@@ -918,6 +952,9 @@
             {#if code}
               {@render httpWarning()}
               {@render command(installLine(os, savedAddress, code.code, folder), `${PLATFORM_LABEL[os]} command`, { expired: codeExpired, platform: os })}
+              {#if savedFirst}
+                <p class="muted small" role="status" data-saved-first>Saved the address first: {savedFirst}. The command uses it.</p>
+              {/if}
               {#if codeExpired}
                 <div class="banner warn" role="status">
                   <span>This command has expired. Commands work once, for 1 hour.</span>

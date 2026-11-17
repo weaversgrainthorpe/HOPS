@@ -190,6 +190,7 @@
     <input
       type="text"
       class="hex-input"
+      aria-label="Custom colour (hex)"
       placeholder="#rrggbb"
       maxlength="7"
       value={hexDraft}

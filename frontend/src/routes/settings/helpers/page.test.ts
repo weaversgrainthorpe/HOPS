@@ -21,6 +21,18 @@ const copyText = vi.hoisted(() => vi.fn(async () => {}));
 vi.mock('$lib/utils/clipboard', () => ({ copyText }));
 
 vi.mock('$lib/utils/showIt', () => ({ showOnDashboard: vi.fn() }));
+// The page's Save for the leave prompt, as registered (the prompt itself is editSession's, tested there).
+const leaveSave = vi.hoisted(() => ({ fn: null as null | (() => Promise<boolean>) }));
+vi.mock('$lib/stores/editSession', async () => {
+	const actual = await vi.importActual<typeof import('$lib/stores/editSession')>('$lib/stores/editSession');
+	return {
+		...actual,
+		setPageSave: (fn: (() => Promise<boolean>) | null) => {
+			leaveSave.fn = fn;
+			return actual.setPageSave(fn);
+		}
+	};
+});
 
 import Page from './+page.svelte';
 import { showOnDashboard } from '$lib/utils/showIt';
@@ -340,6 +352,17 @@ describe('/settings/helpers: your computers', () => {
 			await vi.advanceTimersByTimeAsync(5_000);
 			await waitFor(() => expect(row('winbox').dataset.state).toBe('online'));
 			expect(row('newbox')).toBeTruthy();
+		});
+
+		it("a name typed but not saved survives the list's own refresh", async () => {
+			render(Page);
+			await screen.findByText('Offline · last seen 3 hours ago');
+			await fireEvent.input(screen.getByLabelText('Name of pgdev'), { target: { value: 'database' } });
+			const calls = api.getHelperComputers.mock.calls.length;
+			await vi.advanceTimersByTimeAsync(5_000);
+			await waitFor(() => expect(api.getHelperComputers.mock.calls.length).toBeGreaterThan(calls));
+			expect((screen.getByLabelText('Name of pgdev') as HTMLInputElement).value).toBe('database');
+			expect(within(row('pgdev')).getByText('Not saved yet')).toBeTruthy();
 		});
 
 		it('keeps a computer removed here, with its uninstall line, though HOPS no longer lists it', async () => {
@@ -1051,6 +1074,99 @@ describe('/settings/helpers: Add a computer', () => {
 		expect(screen.queryByLabelText('Address computers use for HOPS')).toBeNull();
 		expect(screen.getByText(/Computers reach HOPS at/).textContent).toContain('http://hops.example.lan:8080');
 		expect(get(pageUnsaved)).toBe(false);
+	});
+
+	it('a command that saves a typed address first says so beside the command, never silently', async () => {
+		render(Page);
+		await screen.findByText('Offline · last seen 3 hours ago');
+		await startAdding();
+		await waitFor(() => expect(lineOf('linux')).not.toBeNull());
+		expect(document.querySelector('[data-saved-first]')).toBeNull();
+		await changeAddress();
+		await fireEvent.input(addressField(), { target: { value: 'http://hops.example.lan:9090' } });
+		expect(screen.getByText(/until you save this one or get a new command/)).toBeTruthy();
+		api.setHelperAddress.mockResolvedValueOnce('http://hops.example.lan:9090');
+		// Back to the stepper's start: Cancel, then Add a computer gets a new command.
+		await fireEvent.click(screen.getAllByRole('button', { name: 'Cancel' }).find((b) => !b.closest('.name-actions'))!);
+		await startAdding();
+		expect(await screen.findByText('Saved the address first: http://hops.example.lan:9090. The command uses it.')).toBeTruthy();
+		expect(api.setHelperAddress).toHaveBeenCalledTimes(1);
+
+		// HOPS has a new address on a computer says so too.
+		await changeAddress();
+		await fireEvent.input(addressField(), { target: { value: 'http://hops.example.lan:7070' } });
+		api.setHelperAddress.mockResolvedValueOnce('http://hops.example.lan:7070');
+		await manage('pgdev', 'HOPS has a new address');
+		expect(await within(row('pgdev')).findByText('Saved the address first: http://hops.example.lan:7070. The command uses it.')).toBeTruthy();
+	});
+
+	it('Escape on the address puts the saved one back, as on a name', async () => {
+		render(Page);
+		await screen.findByText('Offline · last seen 3 hours ago');
+		await startAdding();
+		await waitFor(() => expect(lineOf('linux')).not.toBeNull());
+		await changeAddress();
+		await fireEvent.input(addressField(), { target: { value: 'http://hops.example.lan:9090' } });
+		await fireEvent.keyDown(addressField(), { key: 'Escape' });
+		expect(screen.queryByLabelText('Address computers use for HOPS')).toBeNull();
+		expect(get(pageUnsaved)).toBe(false);
+	});
+
+	it('two Saves of the address while one is on its way send one request', async () => {
+		let finish: (v: string) => void = () => {};
+		api.setHelperAddress.mockImplementationOnce(() => new Promise<string>((r) => (finish = r)));
+		render(Page);
+		await screen.findByText('Offline · last seen 3 hours ago');
+		await startAdding();
+		await waitFor(() => expect(lineOf('linux')).not.toBeNull());
+		await changeAddress();
+		await fireEvent.input(addressField(), { target: { value: 'http://hops.example.lan:9090' } });
+		await fireEvent.keyDown(addressField(), { key: 'Enter' });
+		await fireEvent.keyDown(addressField(), { key: 'Enter' });
+		finish('http://hops.example.lan:9090');
+		await waitFor(() => expect(screen.getByText(/Saved\./)).toBeTruthy());
+		expect(api.setHelperAddress).toHaveBeenCalledTimes(1);
+	});
+
+	it('a second Save while a rename is on its way sends nothing more; a name typed meanwhile is kept', async () => {
+		let finish: (c: Computer) => void = () => {};
+		api.renameHelperComputer.mockImplementationOnce(() => new Promise<Computer>((r) => (finish = r)));
+		render(Page);
+		await screen.findByText('Offline · last seen 3 hours ago');
+		const field = screen.getByLabelText('Name of pgdev') as HTMLInputElement;
+		await fireEvent.input(field, { target: { value: 'database' } });
+		await fireEvent.submit(field.closest('form')!);
+		await fireEvent.submit(field.closest('form')!);
+		await fireEvent.input(field, { target: { value: 'database2' } });
+		finish(computer({ name: 'database' }));
+		await screen.findByLabelText('Name of database');
+		expect(api.renameHelperComputer).toHaveBeenCalledTimes(1);
+		expect((screen.getByLabelText('Name of database') as HTMLInputElement).value).toBe('database2');
+		expect(within(row('database')).getByText('Not saved yet')).toBeTruthy();
+	});
+
+	it("the leave prompt's Save saves the address, then each renamed computer; a failure stays", async () => {
+		render(Page);
+		await screen.findByText('Offline · last seen 3 hours ago');
+		await startAdding();
+		await waitFor(() => expect(lineOf('linux')).not.toBeNull());
+		await changeAddress();
+		await fireEvent.input(addressField(), { target: { value: 'http://hops.example.lan:9090' } });
+		await fireEvent.input(screen.getByLabelText('Name of pgdev'), { target: { value: 'database' } });
+		await fireEvent.input(screen.getByLabelText('Name of winbox'), { target: { value: '' } });
+		api.setHelperAddress.mockResolvedValueOnce('http://hops.example.lan:9090');
+		api.renameHelperComputer.mockResolvedValueOnce(computer({ name: 'database' }));
+		api.renameHelperComputer.mockRejectedValueOnce(new Error("A computer's name is 1 to 64 characters."));
+		expect(leaveSave.fn).not.toBeNull();
+		expect(await leaveSave.fn!()).toBe(false); // winbox refused: stay
+		expect(api.setHelperAddress.mock.invocationCallOrder[0]).toBeLessThan(api.renameHelperComputer.mock.invocationCallOrder[0]);
+		expect(api.renameHelperComputer).toHaveBeenCalledWith('a1', 'database');
+		expect(await screen.findByText(/Couldn't rename it: A computer's name is 1 to 64 characters\./)).toBeTruthy();
+		expect(get(pageUnsaved)).toBe(true);
+		// Fixed and saved again: everything saved, so leaving goes on.
+		await fireEvent.input(screen.getByLabelText('Name of winbox'), { target: { value: 'winbox2' } });
+		api.renameHelperComputer.mockResolvedValueOnce(computer({ id: 'b2', name: 'winbox2', os: 'windows' }));
+		expect(await leaveSave.fn!()).toBe(true);
 	});
 
 	it("the prefilled address (this browser's) is a suggestion: leaving the page doesn't ask about it", async () => {

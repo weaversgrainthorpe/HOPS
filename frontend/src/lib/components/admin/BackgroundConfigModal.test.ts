@@ -293,6 +293,21 @@ describe('BackgroundConfigModal at every level', () => {
     expect((onSave.mock.calls[0][0] as Background).value).toBe('rebeccapurple');
   });
 
+  it('a stored colour the browser cannot draw gets a "?" swatch, still selected, and is saved back as it is', async () => {
+    vi.stubGlobal('CSS', { supports: (_p: string, v: string) => v !== 'not-a-colour' });
+    try {
+      const { onSave } = open('tab', { type: 'color', value: 'not-a-colour' });
+      const kept = screen.getByRole('button', { name: 'Your colour (not-a-colour)' });
+      expect(kept.getAttribute('aria-pressed')).toBe('true');
+      expect(kept.classList.contains('unknown')).toBe(true);
+      expect(kept.textContent?.trim()).toBe('?');
+      await save();
+      expect((onSave.mock.calls[0][0] as Background).value).toBe('not-a-colour');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('a colour background gets the opacity slider too (dashboard and tab levels)', () => {
     open('tab', { type: 'color', value: '#112233' });
     expect(screen.getByLabelText(/^(Background|Picture) opacity/)).toBeInTheDocument();

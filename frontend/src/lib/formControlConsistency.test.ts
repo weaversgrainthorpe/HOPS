@@ -34,6 +34,10 @@ function fieldClasses(markup: string): Set<string> {
     if (/type=["'](checkbox|radio|range|color|file|hidden)["']/.test(attrs)) continue;
     const c = attrs.match(/class=["']([^"'{]*)/);
     if (c) for (const x of c[1].split(/\s+/)) if (x) out.add(x);
+    // class:name directives, and the plain words in a class={…} expression's strings.
+    for (const d of attrs.matchAll(/class:([\w-]+)/g)) out.add(d[1]);
+    const expr = attrs.match(/class=\{([^}]*)\}/);
+    if (expr) for (const w of expr[1].matchAll(/['"`]([\w\s-]+)['"`]/g)) for (const x of w[1].split(/\s+/)) if (x) out.add(x);
   }
   return out;
 }
@@ -61,6 +65,10 @@ describe('F1: text fields and selects have the one global look', () => {
           if (p === 'font') bad.push(`${rel(f)} [${sel}] font: ${val}`);
           if ((p === 'background' || p === 'background-color') && !/^(transparent|none)$/.test(val))
             bad.push(`${rel(f)} [${sel}] ${p}: ${val}`);
+          // The field's own text colour and focus ring are the global ones too. A see-through search
+          // row (border: none) draws its focus on the row, so it may drop the field's outline.
+          if (p === 'color' && !/^var\(--(bgsec-field-text|text-secondary)\)$/.test(val)) bad.push(`${rel(f)} [${sel}] color: ${val}`);
+          if (p === 'outline' && /^none$/.test(val) && !/border:\s*none/.test(m[2])) bad.push(`${rel(f)} [${sel}] outline: none`);
         }
       }
     }
