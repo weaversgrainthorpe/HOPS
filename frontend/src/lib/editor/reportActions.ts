@@ -18,12 +18,13 @@ import { dashboardsBeingEdited, beingEditedMessage } from '$lib/stores/editSessi
 import { saveDashboardV3, ConflictError, EditLeaseError } from '$lib/utils/api';
 import { confirm } from '$lib/stores/confirmModal';
 import { removeTiles } from '$lib/utils/duplicates';
-import { findIn, withNodeEdit, type TileSize } from './editorActions';
+import { findIn, withNodeEdit, backgroundOf, withOwnerBackground, type TileSize, type BackgroundOwner } from './editorActions';
 import { contextForNode } from './statusChecks';
 import { locate } from './treeOps';
 import { safeOpenUrl, isValidUrl } from '$lib/utils/url';
 import { isSshUrl, openSshInPlace } from '$lib/utils/ssh';
 import type { LayoutDashboard, LayoutNode, TileNode } from '$lib/types/layout';
+import type { Background } from '$lib/types';
 
 /** A tile a report row is about: where it lives, enough to Locate, Edit and Delete it. */
 export interface ReportTile {
@@ -307,6 +308,67 @@ export async function saveReportTileEdit(
   const after = storedTile(t)?.tile;
   if (!after) return { ok: false, message: `Saved, but "${named(t.name)}" can't be found in the saved dashboard. Reload the page to see it as it is now.` };
   return { ok: true, before, after, message: `Saved "${named(after.name)}". ${undoHint(at)}` };
+}
+
+// ---- a dashboard's, tab's or folder's background, from Settings › Backgrounds (Task 48)
+
+/** A place whose background a Settings › Backgrounds row can change: enough to find it and name it. */
+export interface BackgroundPlaceRef {
+  kind: 'dashboard' | 'tab' | 'folder';
+  /** The dashboard's, tab's or folder's id. */
+  id: string;
+  /** How the row names it: "Home", "Home › Media", "Home › Media › Services". */
+  name: string;
+  dashboardId: string;
+  dashboardName: string;
+}
+
+const ownerOf = (p: BackgroundPlaceRef): BackgroundOwner => (p.kind === 'dashboard' ? { kind: 'dashboard' } : { kind: p.kind, id: p.id });
+
+/**
+ * The place's background in its stored dashboard now: `dashboard` (with the revision to save at) and
+ * `background` (undefined: none of its own). Undefined: the dashboard, tab or folder is gone.
+ */
+export function storedBackground(p: BackgroundPlaceRef): { dashboard: LayoutDashboard; background: Background | undefined } | undefined {
+  const d = findLayoutDashboard(p.dashboardId, get(config));
+  if (!d) return undefined;
+  const b = backgroundOf(d, ownerOf(p));
+  return b.found ? { dashboard: d, background: b.background } : undefined;
+}
+
+/** The place is gone (deleted, or moved off its dashboard) since the list was made: nothing was changed. */
+export function placeGoneText(p: BackgroundPlaceRef): string {
+  const what = p.kind === 'dashboard' ? 'dashboard' : p.kind === 'tab' ? 'tab' : 'folder';
+  const where = p.kind === 'dashboard' ? 'deleted' : `deleted, or moved off "${named(p.dashboardName)}"`;
+  return `The ${what} "${named(p.name)}" was ${where} since this list was made, so nothing was changed. The list below has been brought up to date.`;
+}
+
+export type BackgroundEditOutcome =
+  | { ok: true; message: string }
+  | { ok: false; message: string; gone?: boolean; leaseRefused?: boolean; conflict?: boolean; reloadError?: string };
+
+/**
+ * Save a place's background straight to its dashboard: the same revision-checked save as a report
+ * tile's Edit… (saveReportChanges), at the revision the dialog opened at. Refused while that dashboard
+ * is being edited in this browser; another browser's edit lease is the server's refusal (with Take over
+ * editing, from fetchAPI); a dashboard changed since is a conflict (reloaded, nothing overwritten); a
+ * tab or folder deleted since is `gone`. Never throws.
+ */
+export async function saveReportBackgroundEdit(
+  p: BackgroundPlaceRef, revision: number, background: Background | undefined
+): Promise<BackgroundEditOutcome> {
+  if (!storedBackground(p)) return { ok: false, gone: true, message: placeGoneText(p) };
+  const at = new Date();
+  const r = await saveReportChanges(
+    [{ dashboardId: p.dashboardId, dashboardName: p.dashboardName, baseRevision: revision, change: (d) => withOwnerBackground(d, ownerOf(p), background) }],
+    { refused: 'Not saved', then: 'change its background here', conflictUndone: 'your new background was not saved', failed: 'Not saved' }
+  );
+  if (!r.ok) {
+    // Deleted between opening the dialog and saving (the save's own check found it gone).
+    if (!r.conflict && !r.leaseRefused && !storedBackground(p)) return { ok: false, gone: true, message: placeGoneText(p) };
+    return { ok: false, message: r.message, leaseRefused: r.leaseRefused, conflict: r.conflict, reloadError: r.reloadError };
+  }
+  return { ok: true, message: `Saved the background of "${named(p.name)}". ${undoHint(at)}` };
 }
 
 /** Fields the tile dialog never changes (the editor never patches them either). */

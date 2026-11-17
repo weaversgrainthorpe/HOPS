@@ -1,15 +1,21 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
-  import { goto } from '$app/navigation';
+  import { onMount, untrack } from 'svelte';
   import Icon from '@iconify/svelte';
   import Button from '$lib/components/shared/Button.svelte';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import Modal from '$lib/components/shared/Modal.svelte';
   import PlacesList, { type Place } from '$lib/components/shared/PlacesList.svelte';
+  import UsageGroup from '$lib/components/shared/UsageGroup.svelte';
+  import CategorySelect from '$lib/components/shared/CategorySelect.svelte';
+  import Pager from '$lib/components/shared/Pager.svelte';
+  import PreviewThumb from '$lib/components/shared/PreviewThumb.svelte';
+  import UploadButton from '$lib/components/shared/UploadButton.svelte';
+  import { goto } from '$app/navigation';
   import { toast } from '$lib/stores/toast';
   import { confirm } from '$lib/stores/confirmModal';
   import { dashboardHref } from '$lib/stores/config';
   import { presetUrl } from '$lib/utils/presetUrl';
+  import { paginate, readPageSize, DEFAULT_PAGE_SIZE } from '$lib/utils/pager';
   import {
     getBackgrounds,
     getBackgroundUsage,
@@ -22,14 +28,17 @@
   import { BACKGROUND_PRESETS, BACKGROUND_CATEGORIES } from '$lib/constants/backgrounds';
   import {
     afterDeleteText,
+    backgroundCategoryCounts,
     backgroundTypeProblem,
     fileText,
     locateTarget,
     matchesBackground,
+    pictureFactsText,
     placeLabel,
     sortBackgrounds,
     uniquePresets,
     usedByLine,
+    BACKGROUND_FIRST_CATEGORY_IDS,
     BACKGROUND_UPLOAD_TYPES,
     type BackgroundSort,
     type BackgroundUsage,
@@ -37,18 +46,22 @@
   } from '$lib/backgrounds/backgroundManage';
   import { shownIconName } from '$lib/icons/iconManage';
   import { GLOBAL_SETTING_GROUPS } from '$lib/settings/globalGroups';
-  import UsageGroup from '$lib/components/shared/UsageGroup.svelte';
-  import DashboardEditModal from '$lib/components/editor/DashboardEditModal.svelte';
   import { backgroundPlace } from '$lib/usage/places';
 
-  // Settings › Backgrounds: your uploaded background pictures, then the ones that come with HOPS. Each
-  // picture is a group (shared/UsageGroup.svelte) listing every dashboard, tab and folder whose background
-  // shows it (read by the server from the saved dashboards), each with Locate; a dashboard also has Edit…,
-  // its own dialog on Background (a tab's or folder's dialog is edit mode's only). Deleting one that is in use names those
-  // places and says what they show afterwards. Every failure is shown on the page; names are text only.
+  // Settings › Backgrounds, laid out and working as Settings › Icons does (Task 48): one Search,
+  // Category and Sort by at the top, filtering both sections: Your backgrounds (uploaded), then the
+  // built-in ones (read-only), each paged by the shared pager. Each picture is a group
+  // (shared/UsageGroup.svelte) listing every dashboard, tab and folder whose background shows it (read
+  // by the server from the saved dashboards), each with Locate and Edit… (its background picker, saved
+  // straight to its dashboard). Deleting one that is in use names those places and says what they
+  // show afterwards. Every failure is shown on the page; names are text only.
 
   const UPLOADS_GROUP = GLOBAL_SETTING_GROUPS.find((g) => g.id === 'uploads')!;
   const UPLOADED_CATEGORY = 'uploaded';
+  const YOURS_KEY = 'settings-backgrounds-yours';
+  const BUILTIN_KEY = 'settings-backgrounds-builtin';
+  /** The bigger picture's width, as the brief asks (about 320 px, its own proportions). */
+  const LARGE = 320;
 
   type Picture = BackgroundImage & { categories?: string[] };
 
@@ -59,16 +72,22 @@
   let usage = $state<BackgroundUsage | null>(null);
   let usageError = $state<string | null>(null);
 
-  let chip = $state('all');
   let query = $state('');
+  let filterCategory = $state('');
   let sort = $state<BackgroundSort>('name');
   let uploadCategory = $state(UPLOADED_CATEGORY);
   let uploading = $state(false);
   let uploadProgress = $state('');
   let uploadResults = $state<Array<{ file: string; ok: boolean; message: string }>>([]);
-  let fileInput = $state<HTMLInputElement | null>(null);
-  // Thumbnails that didn't load, by URL.
+  // Thumbnails that didn't load, by URL; the pixel size of those that did (read from the picture itself).
   let thumbFailed = $state<Record<string, boolean>>({});
+  let natural = $state<Record<string, { width: number; height: number }>>({});
+  // A built-in picture's file size, asked of the server when its bigger picture first opens.
+  let presetBytes = $state<Record<string, number | 'loading' | 'unknown'>>({});
+  let yoursPage = $state(1);
+  let yoursSize = $state(readPageSize(YOURS_KEY));
+  let builtinPage = $state(1);
+  let builtinSize = $state(readPageSize(BUILTIN_KEY));
 
   // Edit… and Delete.
   let editing = $state<Picture | null>(null);
@@ -80,8 +99,6 @@
   let inUse = $state<{ picture: Picture; uses: BackgroundUse[] } | null>(null);
   let inUseError = $state('');
   let deletingId = $state<string | null>(null);
-  // A dashboard place's Edit…: its own dialog, on Background, saved straight to the server.
-  let editingDashboard = $state<string | null>(null);
 
   const presets: Picture[] = uniquePresets(
     BACKGROUND_PRESETS.map((p) => ({ id: p.id, name: p.name, url: p.url, category: p.category, source: 'preset' as const }))
@@ -102,25 +119,31 @@
   };
   let usageStale = $derived(!!usageError && !!usage);
 
-  // The chips filter both lists: All, Uploads (yours), then each category (but Uploaded, which Uploads covers).
-  let everything = $derived([...mine, ...presets]);
-  // Until your backgrounds have been read, a count that would include them is unknown (null, shown "–"),
-  // never 0: a failed read must not look like an empty list.
-  let chips = $derived([
-    { id: 'all', name: 'All', n: listLoaded ? everything.length : null },
-    { id: 'uploads', name: 'Uploads', n: listLoaded ? mine.length : null },
-    ...allCategories
-      .filter((c) => c.id !== UPLOADED_CATEGORY)
-      .map((c) => ({
-        id: c.id,
-        name: c.name,
-        n: listLoaded ? everything.filter((p) => (p.categories ?? [p.category]).includes(c.id)).length : null
-      }))
-  ]);
+  // The Category list counts both sections. Until your backgrounds have been read the counts are not
+  // shown at all (a failed read must not look like an empty category).
+  let bothCounts = $derived(listLoaded ? backgroundCategoryCounts([...mine, ...presets]) : null);
   // The search also finds a picture by the name of a place that uses it.
-  const passes = (p: Picture) => matchesBackground(p, chip, query, categoryName, usesOf(p.url));
+  const passes = (p: Picture) => matchesBackground(p, filterCategory, query, categoryName, usesOf(p.url));
   let shownMine = $derived(sortBackgrounds(mine.filter(passes), sort, usesOf, bytesOf));
-  let shownPresets = $derived(chip === 'uploads' ? [] : sortBackgrounds(presets.filter(passes), sort, usesOf, bytesOf));
+  let shownPresets = $derived(sortBackgrounds(presets.filter(passes), sort, usesOf, bytesOf));
+  // Your backgrounds pages only when you have more than 50 (as Your icons); the built-in ones always.
+  let yoursPaged = $derived(mine.length > DEFAULT_PAGE_SIZE);
+  let yoursShown = $derived(yoursPaged ? paginate(shownMine, yoursPage, yoursSize).items : shownMine);
+  let builtinShown = $derived(paginate(shownPresets, builtinPage, builtinSize).items);
+  // A new search, category or order starts both lists at their first page.
+  $effect(() => {
+    void query;
+    void filterCategory;
+    void sort;
+    untrack(() => {
+      yoursPage = 1;
+      builtinPage = 1;
+    });
+  });
+
+  /** "None of your backgrounds match "x" in Network." */
+  const noMatch = (lead: string) =>
+    `${lead}${query.trim() ? ` "${query.trim()}"` : ''}${filterCategory ? ` in ${categoryName(filterCategory)}` : ''}.`;
 
   async function loadList() {
     try {
@@ -145,6 +168,12 @@
     }
   }
 
+  /** After a place's Edit… (or a place found gone): read where pictures are used again; a failure throws, so the row says so. */
+  async function refreshUsage() {
+    await loadUsage();
+    if (usageError) throw new Error(usageError);
+  }
+
   async function reload() {
     await Promise.all([loadList(), loadUsage()]);
   }
@@ -153,12 +182,42 @@
     void reload();
   });
 
+  // ── The bigger picture: pixel size from the picture itself (or the server, for yours), file size ──
+  function dimsOf(p: Picture): { width: number; height: number } | null {
+    const f = usage?.files[p.url];
+    if (f && f.width && f.height) return { width: f.width, height: f.height };
+    return natural[p.url] ?? null;
+  }
+
+  function factsOf(p: Picture, own: boolean): string {
+    if (own) {
+      const f = usage?.files[p.url];
+      if (f?.missing) return 'File missing';
+      return pictureFactsText(dimsOf(p), f ? f.bytes : 'unknown');
+    }
+    return pictureFactsText(dimsOf(p), presetBytes[p.url] ?? 'loading');
+  }
+
+  /** A built-in picture's file size: asked once (HEAD), "file size unknown" when the server doesn't say. */
+  async function lookUpPresetBytes(p: Picture) {
+    if (presetBytes[p.url] !== undefined) return;
+    presetBytes[p.url] = 'loading';
+    try {
+      const r = await fetch(presetUrl(p.url), { method: 'HEAD', credentials: 'same-origin' });
+      const n = Number(r.headers.get('content-length'));
+      presetBytes[p.url] = r.ok && Number.isFinite(n) && n > 0 ? n : 'unknown';
+    } catch {
+      presetBytes[p.url] = 'unknown';
+    }
+  }
+
+  function thumbLoaded(url: string, e: Event) {
+    const img = e.currentTarget as HTMLImageElement;
+    if (img.naturalWidth > 0 && img.naturalHeight > 0 && !natural[url]) natural[url] = { width: img.naturalWidth, height: img.naturalHeight };
+  }
+
   // ── Upload (one or several): the picker's upload, with its size limit and checks ──
-  async function handleFiles(e: Event) {
-    const input = e.currentTarget as HTMLInputElement;
-    const files = Array.from(input.files ?? []);
-    input.value = '';
-    if (files.length === 0) return;
+  async function handleFiles(files: File[]) {
     uploading = true;
     uploadResults = [];
     const results: typeof uploadResults = [];
@@ -193,7 +252,7 @@
     return `Added ${ok} of ${rs.length} backgrounds; ${bad} failed.`;
   }
 
-  // ── Locate ──
+  // ── Delete's list of places: Locate ──
   function placesOf(uses: readonly BackgroundUse[]): Place[] {
     return uses.map((u, i) => {
       const target = locateTarget(u);
@@ -284,6 +343,8 @@
 {#snippet row(p: Picture, own: boolean)}
   {@const uses = usesOf(p.url)}
   {@const file = own ? usage?.files[p.url] : undefined}
+  {@const broken = (file && file.missing) || thumbFailed[p.url]}
+  {@const dims = dimsOf(p)}
   <UsageGroup
     data-bg-url={p.url}
     data-bg-id={p.id}
@@ -299,14 +360,27 @@
     places={uses ? uses.map(backgroundPlace) : null}
     stale={usageStale}
     placesLabel={`Where ${p.name} is used`}
-    oneditdashboard={(id) => (editingDashboard = id)}
+    onplacechanged={refreshUsage}
   >
     {#snippet thumb()}
-      {#if (file && file.missing) || thumbFailed[p.url]}
-        <Icon icon="mdi:image-off-outline" width={22} />
-      {:else}
-        <img src={presetUrl(p.url)} alt="" loading="lazy" decoding="async" onerror={() => (thumbFailed[p.url] = true)} />
-      {/if}
+      {#snippet pic(px: number)}
+        {#if broken}
+          <span class="unavailable" role="img" aria-label="Picture unavailable" title="Picture unavailable"><Icon icon="mdi:image-off-outline" width={px > 100 ? 48 : 22} /></span>
+        {:else if px > 100}
+          <img src={presetUrl(p.url)} alt="" decoding="async" />
+        {:else}
+          <img src={presetUrl(p.url)} alt="" loading="lazy" decoding="async" onload={(e) => thumbLoaded(p.url, e)} onerror={() => (thumbFailed[p.url] = true)} />
+        {/if}
+      {/snippet}
+      <PreviewThumb
+        name={p.name}
+        source={factsOf(p, own)}
+        picture={pic}
+        shape="picture"
+        largeSize={LARGE}
+        aspect={dims ? dims.width / dims.height : null}
+        onopen={own ? undefined : () => void lookUpPresetBytes(p)}
+      />
     {/snippet}
     {#snippet actions()}
       {#if own}
@@ -333,20 +407,20 @@
   <h2 class="section-title">Backgrounds</h2>
 </header>
 <p class="lede">
-  The pictures your dashboards, tabs and folders can use as their background: yours first, then the ones that come with HOPS.
-  Under each one are the places that use it, each with Locate to take you there.
+  Your own backgrounds, then the ones that come with HOPS. Under each picture are the dashboards, tabs and folders that use it,
+  each with Locate and Edit…, so you can change them or delete a picture safely.
 </p>
 
 {#if listError}
   <div class="alert-error block" role="alert">
     Couldn't load your backgrounds: {listError}
-    {#if listLoaded}<br />The list below was loaded earlier and may be out of date.{/if}
-    <Button variant="secondary" size="small" icon="mdi:refresh" onclick={() => void loadList()}>Retry</Button>
+    {#if listLoaded}<br />The backgrounds below were loaded earlier and may be out of date.{/if}
+    <Button variant="secondary" size="small" icon="mdi:refresh" onclick={() => void reload()}>Retry</Button>
   </div>
 {/if}
 {#if usageError}
   <div class="alert-error block" role="alert">
-    Couldn't work out where the backgrounds are used: {endSentence(usageError)}{#if usage}{' '}What each picture shows is from an earlier check and may be out of date.{/if}{' '}Deleting checks again first.
+    Couldn't work out where the backgrounds are used: {endSentence(usageError)}{#if usage}{' '}What each picture shows is from an earlier check and may be out of date.{/if}{' '}Deleting still checks first.
     <Button variant="secondary" size="small" icon="mdi:refresh" onclick={() => void loadUsage()}>Retry</Button>
   </div>
 {/if}
@@ -354,18 +428,24 @@
   <div class="alert-error block" role="alert">{usage.filesError}</div>
 {/if}
 
-<div class="chips" role="group" aria-label="Show backgrounds by category">
-  {#each chips as c (c.id)}
-    <button type="button" class="chip" class:active={chip === c.id} aria-pressed={chip === c.id} onclick={() => (chip = c.id)}>
-      {c.name} {#if c.n === null}<span class="badge unknown" title={listError ? "Your backgrounds couldn't be loaded, so this count is unknown" : 'Counting…'}>–</span>{:else}<span class="badge">{c.n}</span>{/if}
-    </button>
-  {/each}
-</div>
-<div class="toolbar" role="group" aria-label="Find backgrounds">
+<!-- One Search, Category and Sort by for both sections below (as Settings › Icons). -->
+<div class="toolbar top-toolbar" role="group" aria-label="Find backgrounds">
   <label class="field grow">
     <span>Search backgrounds</span>
     <input type="search" bind:value={query} placeholder="Name, category, or where it is used…" autocomplete="off" />
   </label>
+  <!-- A label of its own (for=), so the list's name is "Category", not its options too. -->
+  <div class="field">
+    <label for="backgrounds-category">Category</label>
+    <CategorySelect
+      id="backgrounds-category"
+      categories={allCategories}
+      counts={bothCounts}
+      allLabel="All categories"
+      firstIds={BACKGROUND_FIRST_CATEGORY_IDS}
+      bind:value={filterCategory}
+    />
+  </div>
   <label class="field">
     <span>Sort by</span>
     <select bind:value={sort}>
@@ -378,25 +458,26 @@
 </div>
 
 <section class="block" aria-labelledby="mine-heading">
-  <h3 id="mine-heading" class="sub-title">Your backgrounds</h3>
-  <div class="toolbar" role="group" aria-label="Upload backgrounds">
-    <label class="field">
-      <span>Upload into</span>
-      <select bind:value={uploadCategory} disabled={!listLoaded}>
-        {#each allCategories as c (c.id)}
-          <option value={c.id}>{c.name}</option>
-        {/each}
-      </select>
-    </label>
-    <Button icon="mdi:upload" onclick={() => fileInput?.click()} loading={uploading} disabled={uploading || !listLoaded}>Upload backgrounds</Button>
-    <input
-      bind:this={fileInput}
-      class="file-input"
-      type="file"
-      multiple
-      accept={BACKGROUND_UPLOAD_TYPES.join(',')}
-      onchange={handleFiles}
-      aria-label="Choose background pictures to upload"
+  <h3 id="mine-heading" class="sub-title">Your backgrounds{#if listLoaded}{' '}<span class="heading-count">({shownMine.length})</span>{/if}</h3>
+  <p class="muted small hint">Pictures you uploaded, for your dashboards, tabs and folders.</p>
+  <div class="toolbar" role="group" aria-label="Add backgrounds">
+    <div class="field">
+      <label for="backgrounds-upload-into">Upload into</label>
+      <CategorySelect
+        id="backgrounds-upload-into"
+        categories={allCategories}
+        firstIds={BACKGROUND_FIRST_CATEGORY_IDS}
+        bind:value={uploadCategory}
+        disabled={!listLoaded}
+      />
+    </div>
+    <UploadButton
+      what="backgrounds"
+      inputLabel="Choose background pictures to upload"
+      accept={BACKGROUND_UPLOAD_TYPES}
+      {uploading}
+      disabled={!listLoaded}
+      onfiles={(f) => void handleFiles(f)}
     />
   </div>
   {#if uploadProgress}
@@ -408,7 +489,7 @@
       <p class="results-summary">{uploadSummary(uploadResults)}</p>
       <ul>
         {#each uploadResults as r, i (i)}
-          <li class:failed={!r.ok}><span class="file-name">{r.file}</span>: {r.ok ? r.message : `failed: ${r.message}`}</li>
+          <li class:failed={!r.ok}><span class="file">{r.file}</span>: {r.ok ? r.message : `failed: ${r.message}`}</li>
         {/each}
       </ul>
       <Button variant="ghost" size="small" onclick={() => (uploadResults = [])}>Dismiss</Button>
@@ -420,56 +501,75 @@
   {:else if listLoaded}
     {#if mine.length === 0}
       <div class="empty-state">
-        <Icon icon="mdi:image-multiple" />
+        <Icon icon="mdi:image-multiple-outline" />
         <p>No backgrounds of your own yet. Upload JPEG, PNG, GIF or WebP pictures, one or several at a time.</p>
       </div>
     {:else if shownMine.length === 0}
-      <p class="muted" role="status">None of your backgrounds match.</p>
+      <p class="muted" role="status">{noMatch('None of your backgrounds match')}</p>
     {:else}
-      <p class="muted count" role="status">
-        {shownMine.length === mine.length ? `${mine.length} background${mine.length === 1 ? '' : 's'}` : `Showing ${shownMine.length} of ${mine.length}`}
-      </p>
+      <!-- One count: this line, or the pager's "Showing x–y of n" once Your backgrounds pages. -->
+      {#if !yoursPaged}
+        <p class="muted count" role="status">
+          {shownMine.length === mine.length ? `${mine.length} background${mine.length === 1 ? '' : 's'}` : `Showing ${shownMine.length} of ${mine.length}`}
+        </p>
+      {/if}
       <ul class="bg-rows" aria-label="Your backgrounds">
-        {#each shownMine as p (p.url)}{@render row(p, true)}{/each}
+        {#each yoursShown as p (p.url)}{@render row(p, true)}{/each}
       </ul>
+      {#if yoursPaged}
+        <Pager listKey={YOURS_KEY} total={shownMine.length} bind:page={yoursPage} bind:size={yoursSize} name="Your backgrounds" />
+      {/if}
     {/if}
   {/if}
-  <p class="muted small">
+  <p class="muted small limit-note">
     The largest picture you can upload is set in <a href={`/settings/global#${UPLOADS_GROUP.id}`}>Settings › Global settings › {UPLOADS_GROUP.label}</a>.
   </p>
 </section>
 
 <section class="block" aria-labelledby="builtin-heading">
-  <h3 id="builtin-heading" class="sub-title">Built-in backgrounds</h3>
-  <p class="muted small hint">These come with HOPS and can't be changed or deleted. Under each one are the places that use it.</p>
-  {#if chip === 'uploads'}
-    <p class="muted" role="status">Uploads shows only your own backgrounds. Choose All or a category to see these.</p>
-  {:else if shownPresets.length === 0}
-    <p class="muted" role="status">None of the built-in backgrounds match.</p>
+  <h3 id="builtin-heading" class="sub-title">Built-in backgrounds <span class="heading-count">({shownPresets.length})</span></h3>
+  <p class="muted small hint">
+    Pictures that come with HOPS. They can't be changed or deleted here. The search at the top of the page matches their names,
+    categories and the places that use them.
+  </p>
+  {#if shownPresets.length === 0}
+    <p class="muted" role="status">{noMatch('No built-in backgrounds match')}</p>
   {:else}
     <ul class="bg-rows" aria-label="Built-in backgrounds">
-      {#each shownPresets as p (p.url)}{@render row(p, false)}{/each}
+      {#each builtinShown as p (p.url)}{@render row(p, false)}{/each}
     </ul>
+    <Pager listKey={BUILTIN_KEY} total={shownPresets.length} bind:page={builtinPage} bind:size={builtinSize} name="Built-in backgrounds" />
   {/if}
 </section>
 
 {#if editing}
   {@const target = editing}
+  {@const dims = dimsOf(target)}
   <Modal id="background-edit-dialog" title="Edit background" titleIcon="mdi:pencil" onClose={() => (editing = null)} maxWidth="460px">
     <form class="dialog-form" onsubmit={(e) => { e.preventDefault(); void saveEdit(); }}>
-      <div class="dialog-thumb"><img src={presetUrl(target.url)} alt="" /></div>
+      <!-- The picture large (about 320 px wide, its own proportions), as Edit… on Settings › Icons shows the icon. -->
+      <div class="dialog-preview" style:aspect-ratio={dims ? `${dims.width} / ${dims.height}` : '16 / 9'}>
+        {#if thumbFailed[target.url] || usage?.files[target.url]?.missing}
+          <span class="unavailable" role="img" aria-label="Picture unavailable"><Icon icon="mdi:image-off-outline" width={48} /></span>
+        {:else}
+          <img src={presetUrl(target.url)} alt={`Preview of ${target.name}`} />
+        {/if}
+      </div>
+      <p class="muted small preview-facts">{factsOf(target, true)}</p>
       <label class="field">
         <span>Name</span>
         <input type="text" bind:value={editName} maxlength="100" autocomplete="off" />
       </label>
-      <label class="field">
-        <span>Category</span>
-        <select bind:value={editCategory} aria-describedby={editCategoryGone ? 'bg-edit-category-gone' : undefined}>
-          {#each allCategories as c (c.id)}
-            <option value={c.id}>{c.name}</option>
-          {/each}
-        </select>
-      </label>
+      <div class="field">
+        <label for="bg-edit-category">Category</label>
+        <CategorySelect
+          id="bg-edit-category"
+          categories={allCategories}
+          firstIds={BACKGROUND_FIRST_CATEGORY_IDS}
+          bind:value={editCategory}
+          aria-describedby={editCategoryGone ? 'bg-edit-category-gone' : undefined}
+        />
+      </div>
       {#if editCategoryGone}
         <p class="muted small" id="bg-edit-category-gone">Its category no longer exists, so Uploaded is chosen. Choose another if you like.</p>
       {/if}
@@ -480,20 +580,6 @@
       </div>
     </form>
   </Modal>
-{/if}
-
-{#if editingDashboard}
-  <!-- Settings › Dashboards' own dialog, on Background; saved at the stored revision. Where pictures are
-       used is read again when it closes (the background may have changed). -->
-  <DashboardEditModal
-    dashboardId={editingDashboard}
-    saveTo="server"
-    initialSection="background"
-    onClose={() => {
-      editingDashboard = null;
-      void loadUsage();
-    }}
-  />
 {/if}
 
 {#if inUse}
@@ -524,6 +610,15 @@
     color: var(--text-primary);
   }
 
+  .heading-count {
+    font-weight: 400;
+    color: var(--text-secondary);
+  }
+
+  .top-toolbar {
+    margin-bottom: 1.25rem;
+  }
+
   .alert-error :global(button) {
     margin-left: 0.5rem;
   }
@@ -549,7 +644,7 @@
   }
 
   .field input,
-  .field select {
+  .field :global(select) {
     padding: 0.45rem 0.6rem;
     border: 1px solid var(--border);
     border-radius: var(--radius-md);
@@ -562,61 +657,8 @@
     min-height: 2.4rem;
   }
 
-  .file-input {
-    display: none;
-  }
-
   .hint {
     margin: -0.5rem 0 0.75rem;
-  }
-
-  .chips {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.4rem;
-    margin-bottom: 1rem;
-  }
-
-  .chip {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.4rem;
-    padding: 0.3rem 0.7rem;
-    border: 1px solid var(--border);
-    border-radius: 9999px;
-    background: var(--bg-tertiary);
-    color: var(--text-primary);
-    font: inherit;
-    font-size: 0.85rem;
-    cursor: pointer;
-  }
-
-  .chip.active {
-    background: var(--accent-solid);
-    border-color: var(--accent-solid);
-    color: var(--on-accent);
-  }
-
-  .badge {
-    background: var(--accent-solid);
-    color: var(--on-accent);
-    font-size: 0.75rem;
-    padding: 0.125rem 0.4rem;
-    border-radius: 9999px;
-    font-weight: 600;
-    min-width: 1.25rem;
-    text-align: center;
-  }
-
-  .badge.unknown {
-    background: var(--bg-secondary);
-    color: var(--text-secondary);
-    border: 1px solid var(--border);
-  }
-
-  .chip.active .badge {
-    background: var(--on-accent);
-    color: var(--accent-solid);
   }
 
   .muted {
@@ -625,6 +667,10 @@
 
   .small {
     font-size: 0.85rem;
+  }
+
+  .limit-note {
+    margin: 0.75rem 0 0;
   }
 
   .small a {
@@ -665,7 +711,7 @@
     color: var(--text-primary);
   }
 
-  .file-name {
+  .file {
     overflow-wrap: anywhere;
   }
 
@@ -696,18 +742,38 @@
     overflow-wrap: anywhere;
   }
 
-  .dialog-thumb {
-    width: 128px;
-    height: 80px;
+  /* Edit…'s picture: about 320 px wide at its own proportions, never wider than the dialog. */
+  .dialog-preview {
+    width: 320px;
+    max-width: 100%;
+    max-height: 50vh;
+    align-self: center;
+    display: flex;
+    align-items: center;
+    justify-content: center;
     border-radius: 0.4rem;
     overflow: hidden;
     background: var(--bg-tertiary);
+    color: var(--text-secondary);
   }
 
-  .dialog-thumb img {
+  .dialog-preview img {
     width: 100%;
     height: 100%;
-    object-fit: cover;
+    object-fit: contain;
+  }
+
+  .dialog-form .preview-facts {
+    margin: -0.25rem 0 0;
+    text-align: center;
+    color: var(--text-secondary);
+  }
+
+  .unavailable {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--text-secondary);
   }
 
   .dialog-actions {

@@ -816,6 +816,47 @@ function folderWithBackground(dd: LayoutDashboard, folderId: string, background:
   });
 }
 
+/** Where a background lives: the dashboard itself, one of its tabs, or a folder (any depth). */
+export type BackgroundOwner = { kind: 'dashboard' } | { kind: 'tab' | 'folder'; id: string };
+
+/** The background `owner` has in `d` now; `found` false: that tab or folder isn't on `d` any more. */
+export function backgroundOf(d: LayoutDashboard, owner: BackgroundOwner): { found: boolean; background?: Background } {
+  if (owner.kind === 'dashboard') return { found: true, background: d.background };
+  if (owner.kind === 'tab') {
+    const t = Array.isArray(d.tabs) ? d.tabs.find((x) => x.id === owner.id) : undefined;
+    return t ? { found: true, background: t.background } : { found: false };
+  }
+  const n = Array.isArray(d.tabs) ? findIn(d, owner.id) : undefined;
+  return n?.kind === 'folder' ? { found: true, background: n.background } : { found: false };
+}
+
+/**
+ * `d` with `owner`'s background set (undefined removes the key: no picture of its own), saved from
+ * outside edit mode (Settings › Backgrounds' Edit…). A tab or folder that isn't on `d` is refused
+ * (TreeOpError), never added.
+ */
+export function withOwnerBackground(d: LayoutDashboard, owner: BackgroundOwner, background: Background | undefined): LayoutDashboard {
+  const bg = plain(background);
+  if (owner.kind === 'folder') return folderWithBackground(d, owner.id, bg);
+  if (owner.kind === 'dashboard') {
+    const next = { ...d };
+    if (bg === undefined) delete next.background;
+    else next.background = bg;
+    return next;
+  }
+  if (!backgroundOf(d, owner).found) throw new TreeOpError('That tab no longer exists.');
+  return {
+    ...d,
+    tabs: d.tabs.map((t) => {
+      if (t.id !== owner.id) return t;
+      const next = { ...t };
+      if (bg === undefined) delete next.background;
+      else next.background = bg;
+      return next;
+    })
+  };
+}
+
 /** Replace one node anywhere in the draft (tabs and folders, any depth). */
 function mapNode(d: LayoutDashboard, id: string, fn: (n: LayoutNode) => LayoutNode): LayoutDashboard {
   // A malformed container is passed through untouched (never emptied).

@@ -1,9 +1,11 @@
 import { test, expect, type Page, type BrowserContext } from './fixtures';
 import { getCsrfToken } from '../helpers';
 
-// Settings › Backgrounds (Task 45), in a real browser: upload a picture, see it listed, put it on a
+// Settings › Backgrounds (Tasks 45, 46, 48), in a real browser: upload a picture, see it listed, put it on a
 // folder, see it listed under the picture, its Locate goes there, Delete asks first and names the folder, and afterwards edit
-// mode marks the folder's missing picture (never quietly blank).
+// mode marks the folder's missing picture (never quietly blank). Task 48: one toolbar for both sections
+// (as Settings › Icons), the built-in list paged, the bigger picture, and Edit… on a folder place saving
+// straight to its dashboard.
 
 // A 1×1 PNG.
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
@@ -118,14 +120,35 @@ test('Settings › Backgrounds: upload, where used, Locate, Delete names the fol
   await expect(folder.locator('[data-bg-failed="folder"]').first()).toContainText("Background image couldn't be loaded");
 });
 
-test('Settings › Backgrounds: built-in pictures are listed with ?v= and no Edit or Delete', async ({ page }) => {
+test('Settings › Backgrounds: one toolbar, built-in pictures paged, listed with ?v= and no Edit or Delete of their own', async ({ page }) => {
   await page.goto('/settings/backgrounds');
+  // No chips: one Search, Category and Sort by, as on Settings › Icons.
+  await expect(page.getByRole('group', { name: 'Show backgrounds by category' })).toHaveCount(0);
+  const bar = page.getByRole('group', { name: 'Find backgrounds' });
+  await expect(bar.getByRole('combobox', { name: 'Category' })).toBeVisible();
+  await expect(bar.getByRole('combobox', { name: 'Category' }).locator('hr')).toHaveCount(1);
   const builtIn = page.getByRole('list', { name: 'Built-in backgrounds' });
+  // Paged at 50 by the shared pager.
+  await expect(builtIn.locator(':scope > li')).toHaveCount(50);
+  await expect(page.getByRole('navigation', { name: 'Built-in backgrounds pages' })).toBeVisible();
+  await bar.getByRole('searchbox', { name: 'Search backgrounds' }).fill('Network grid');
+  await expect(page.locator('#builtin-heading')).toHaveText(/^Built-in backgrounds \(\d+\)$/);
   const grid = builtIn.locator(':scope > li[data-bg-url="/presets/network-grid.jpg"]');
   await expect(grid).toHaveCount(1);
-  await expect(grid.locator('img')).toHaveAttribute('src', /^\/presets\/network-grid\.jpg\?v=/);
-  await expect(grid.getByRole('button', { name: /^Edit/ })).toHaveCount(0);
-  await expect(grid.getByRole('button', { name: /^Delete/ })).toHaveCount(0);
+  await expect(grid.locator('.thumb img')).toHaveAttribute('src', /^\/presets\/network-grid\.jpg\?v=/);
+  await expect(grid.locator('.head').getByRole('button', { name: /^Edit/ })).toHaveCount(0);
+  await expect(grid.locator('.head').getByRole('button', { name: /^Delete/ })).toHaveCount(0);
+  // The bigger picture: about 320 px wide, with its pixel and file size; Escape closes it. (Focus
+  // leaves the search box first: Escape there would clear the search, and the list under the pointer.)
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await grid.getByRole('button', { name: 'Preview Network grid' }).hover();
+  const pop = page.locator('[data-preview-pop]');
+  await expect(pop).toBeVisible();
+  await expect(pop).toContainText(/\d+×\d+ · [\d.]+ (KB|MB)/);
+  const pb = (await pop.locator('.large').boundingBox())!;
+  expect(Math.round(pb.width)).toBe(320);
+  await page.keyboard.press('Escape');
+  await expect(pop).toHaveCount(0);
   // No sideways scroll at a laptop width.
   await page.setViewportSize({ width: 1024, height: 800 });
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
@@ -138,17 +161,18 @@ test('Settings › Backgrounds: a picture used in three places at 1024 px and Ex
   const f = await importWithFolder(page, context, p, preset, true);
   await page.setViewportSize({ width: 1024, height: 800 });
   await page.goto('/settings/backgrounds');
+  await page.getByRole('searchbox', { name: 'Search backgrounds' }).fill('Network grid');
   const up = page.locator('.navbar').getByRole('button', { name: 'Increase text size' });
   for (let i = 0; i < 4 && (await up.isEnabled()); i++) await up.click();
   await expect(up).toBeDisabled();
   const row = page.getByRole('list', { name: 'Built-in backgrounds' }).locator(`:scope > li[data-bg-url="${preset}"]`);
   await expect(row.locator('[data-used]')).toHaveText('used by 1 dashboard, 1 tab and 1 folder');
-  // Always listed (no disclosure to open): every place, each with Locate; the dashboard also Edit….
+  // Always listed (no disclosure to open): every place, each with Locate and Edit… (Task 48).
   const places = row.locator('.places');
   await expect(places).toBeVisible();
   await expect(places.locator(':scope > li')).toHaveCount(3);
   await expect(places).toContainText(`${f.name} › Media › Services`);
-  await expect(places.locator(':scope > li').first().getByRole('button')).toHaveText(['Locate', 'Edit…']);
+  for (const li of await places.locator(':scope > li').all()) await expect(li.getByRole('button')).toHaveText(['Locate', 'Edit…']);
   // A long name or path wraps inside the group; it never widens it.
   const box = (await row.boundingBox())!;
   for (const li of await places.locator(':scope > li').all()) {
@@ -161,9 +185,59 @@ test('Settings › Backgrounds: a picture used in three places at 1024 px and Ex
   // At 375 px (normal text), a place's Locate drops below its name, as Duplicates' buttons do.
   await page.setViewportSize({ width: 375, height: 800 });
   await page.reload();
+  await page.getByRole('searchbox', { name: 'Search backgrounds' }).fill('Network grid');
   const folderRow = row.locator('.places > li[data-place-kind="folder"]');
   const nameBox = (await folderRow.locator('.place-name').boundingBox())!;
   const btnBox = (await folderRow.getByRole('button', { name: 'Locate' }).boundingBox())!;
   expect(btnBox.y).toBeGreaterThanOrEqual(nameBox.y + nameBox.height - 1);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+  // The bigger picture stays on screen at 375 px (an overlay: nothing scrolls sideways); a tap opens it.
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await row.getByRole('button', { name: 'Preview Network grid' }).click();
+  const pop = page.locator('[data-preview-pop]');
+  await expect(pop).toBeVisible();
+  const pb = (await pop.boundingBox())!;
+  expect(pb.x).toBeGreaterThanOrEqual(0);
+  expect(pb.x + pb.width).toBeLessThanOrEqual(375);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+  await page.keyboard.press('Escape');
+  await expect(pop).toHaveCount(0);
+});
+
+test("Settings › Backgrounds: Edit… on a folder place saves its new picture straight to the dashboard; Locate shows it", async ({ page, context }) => {
+  const p = `bge${Date.now().toString(36)}`;
+  const from = '/presets/network-grid.jpg';
+  const to = '/presets/data-center.jpg';
+  const f = await importWithFolder(page, context, p, from);
+  await page.goto('/settings/backgrounds');
+  const search = page.getByRole('searchbox', { name: 'Search backgrounds' });
+  await search.fill('Network grid');
+  const builtIn = page.getByRole('list', { name: 'Built-in backgrounds' });
+  const grid = builtIn.locator(`:scope > li[data-bg-url="${from}"]`);
+  const place = grid.locator('.places > li[data-place-kind="folder"]').filter({ hasText: `${f.name} › Media › Services` });
+  await expect(place).toHaveCount(1);
+  await place.getByRole('button', { name: `Edit ${f.name} › Media › Services` }).click();
+  const picker = page.getByRole('dialog', { name: 'Folder background' });
+  await expect(picker).toBeVisible();
+  await expect(picker).toContainText(`${f.name} › Media › Services`);
+  await picker.locator(`.image-card img[src^="${to}?v="]`).first().click();
+  await picker.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(picker).toBeHidden();
+  // Saved on the server (no edit mode), and the place moved to its new picture.
+  const cfg = await (await page.request.get('/api/config')).json();
+  const dash = cfg.dashboards.find((d: { id: string }) => d.id === `${p}-dash`);
+  expect(dash.tabs[0].root.children[0].background).toMatchObject({ type: 'image', value: to });
+  await expect(place).toHaveCount(0);
+  await search.fill('Data center');
+  const dc = builtIn.locator(`:scope > li[data-bg-url="${to}"]`);
+  const moved = dc.locator('.places > li[data-place-kind="folder"]').filter({ hasText: `${f.name} › Media › Services` });
+  await expect(moved).toHaveCount(1);
+  // Locate: the folder, drawn with its new picture.
+  await moved.getByRole('button', { name: `Locate ${f.name} › Media › Services` }).click();
+  await expect(page).toHaveURL(new RegExp(`${f.path}$`));
+  const sel = `[data-node-id="${f.folderId}"]`;
+  await expect(page.locator(sel)).toHaveAttribute('data-search-hit', /pulse|still/);
+  await expect
+    .poll(() => page.locator(`${sel} .folder-surface .background-root`).evaluate((el) => [...el.querySelectorAll('.background-layer')].map((l) => getComputedStyle(l).backgroundImage).join(' ')))
+    .toContain('data-center.jpg');
 });

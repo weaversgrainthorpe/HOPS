@@ -4,6 +4,9 @@ import {
 	fileText,
 	locateTarget,
 	matchesBackground,
+	backgroundCategoryCounts,
+	pictureFactsText,
+	BACKGROUND_FIRST_CATEGORY_IDS,
 	parseBackgroundUsage,
 	placeLabel,
 	sortBackgrounds,
@@ -77,16 +80,30 @@ describe('backgroundManage', () => {
 		expect(sortBackgrounds(ps, 'largest', usesOf, (u) => bytes[u]).map((p) => p.url)).toEqual(['c', 'a', 'b']);
 	});
 
-	it('chips and search', () => {
+	it('category counts across both lists (a picture in two categories counts in both) and the preview facts', () => {
+		const m = backgroundCategoryCounts([
+			{ category: 'servers' },
+			{ category: 'uploaded' },
+			{ category: 'network', categories: ['network', 'tech'] },
+			{ category: 'network', categories: ['network', 'network'] }
+		]);
+		expect(Object.fromEntries(m)).toEqual({ servers: 1, uploaded: 1, network: 2, tech: 1 });
+		expect(BACKGROUND_FIRST_CATEGORY_IDS).toEqual(['uploaded', 'found']);
+		expect(pictureFactsText({ width: 1920, height: 1080 }, 2_097_152)).toBe('1920×1080 · 2.0 MB');
+		expect(pictureFactsText(null, 'loading')).toBe('picture size unknown · file size: checking…');
+		expect(pictureFactsText({ width: 0, height: 0 }, 'unknown')).toBe('picture size unknown · file size unknown');
+	});
+
+	it('Category list and search', () => {
 		const cat = (id: string) => ({ servers: 'Servers', uploaded: 'Uploaded' })[id] ?? id;
 		const up = { name: 'Rack', category: 'servers', source: 'uploaded' as const };
 		const pre = { name: 'Grid', category: 'network', source: 'preset' as const };
-		expect(matchesBackground(pre, 'uploads', '', cat)).toBe(false);
-		expect(matchesBackground(up, 'uploads', '', cat)).toBe(true);
+		expect(matchesBackground(pre, 'uploaded', '', cat)).toBe(false);
+		expect(matchesBackground(up, '', '', cat)).toBe(true);
 		expect(matchesBackground(up, 'servers', '', cat)).toBe(true);
 		expect(matchesBackground(pre, 'servers', '', cat)).toBe(false);
-		expect(matchesBackground(up, 'all', 'SERV', cat)).toBe(true);
-		expect(matchesBackground(up, 'all', 'grid', cat)).toBe(false);
+		expect(matchesBackground(up, '', 'SERV', cat)).toBe(true);
+		expect(matchesBackground(up, '', 'grid', cat)).toBe(false);
 	});
 
 	it('refuses an unreadable usage answer (never "not used")', () => {

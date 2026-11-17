@@ -5,7 +5,7 @@
  * plain text; nothing is HTML.
  */
 import type { ShowTarget } from '$lib/utils/showIt';
-import type { ReportTile } from '$lib/editor/reportActions';
+import type { ReportTile, BackgroundPlaceRef } from '$lib/editor/reportActions';
 import type { IconUse } from '$lib/icons/iconManage';
 import { placeLabel, locateTarget, type BackgroundUse } from '$lib/backgrounds/backgroundManage';
 
@@ -28,8 +28,11 @@ export interface UsagePlace {
 	dashboardPath?: string;
 	/** Dashboard name, for a failed navigation's message. */
 	dashboardName?: string;
-	/** Edit… opens the place's own dialog (a dashboard's, on its Background section). */
-	editDashboardId?: string;
+	/**
+	 * A dashboard, tab or folder on Settings › Backgrounds: Locate, and Edit… for its background, saved
+	 * straight to the dashboard with the reports' revision-checked save (PlaceBackgroundActions).
+	 */
+	background?: BackgroundPlaceRef;
 }
 
 /** One part of a group's details line; `tag` is drawn as a small pill, `problem` in the error colour. */
@@ -99,8 +102,8 @@ const BG_KIND: Record<BackgroundUse['kind'], string> = { dashboard: 'Dashboard',
 /**
  * One dashboard, tab or folder whose background shows a picture, by name ("Home", "Home › Media",
  * "Home › Media › Services"); the small line says what it is, and when the picture is one of a
- * slideshow's. A dashboard's Edit… opens its own dialog on Background; a tab's or folder's dialog is
- * edit mode's only, so those have Locate alone.
+ * slideshow's. Each has Locate and Edit… (its background picker, saved straight to its dashboard), the
+ * same for all three kinds (Task 48).
  */
 export function backgroundPlace(u: BackgroundUse, at: number): UsagePlace {
 	const t = locateTarget(u);
@@ -110,6 +113,6 @@ export function backgroundPlace(u: BackgroundUse, at: number): UsagePlace {
 		name: placeLabel(u),
 		path: BG_KIND[u.kind] + (u.slideshow ? ', one of its slideshow pictures' : ''),
 		...(t ? { locate: t } : { dashboardPath: u.dashboardPath, dashboardName: u.dashboard }),
-		...(u.kind === 'dashboard' ? { editDashboardId: u.dashboardId } : {})
+		background: { kind: u.kind, id: u.id, name: placeLabel(u), dashboardId: u.dashboardId, dashboardName: u.dashboard }
 	};
 }

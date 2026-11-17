@@ -746,8 +746,8 @@ page buttons as a folder (« ‹ 1 2 3 › », the page you're on in bold), how
 many it is showing (*Showing 51–100 of 7,421*) and **Rows per page**:
 25, 50, 100 or 200 (50 to start with). Each list remembers your choice in
 this browser. **Packaged icons** always pages; **Your icons** pages once
-you have more than 50. **Settings › Discovery › Icon fingerprints** pages
-the same way.
+you have more than 50. **Settings › Discovery › Icon fingerprints** and
+**Settings › Backgrounds** page the same way.
 
 **Where icons from your devices go.** When you make a tile with a device's
 own icon (the one its web page shows in your browser's tab), HOPS saves a
@@ -1829,8 +1829,16 @@ Click **Save**.
 
 **Settings › Backgrounds** (the gear, then **Backgrounds**, under **Icons**)
 shows every background picture and where it is used, so you can tidy up
-without opening each dashboard.
+without opening each dashboard. It is laid out and works like **Settings ›
+Icons**.
 
+- **One toolbar at the top** filters both sections below it: **Search
+  backgrounds** (a picture's name, its category, or the name of a place
+  that uses it), **Category** and **Sort by** (*Name*, *Most used*, *Not
+  used first*, *Largest file first*). **Category** shows how many pictures
+  each category holds, across both sections, with **Uploaded** first and
+  the rest A to Z. Each section's heading counts its matches, for example
+  *Your backgrounds (3)*, and a section with no matches says so.
 - **Your backgrounds**: the pictures you uploaded, laid out like the
   **Duplicates** report: each picture has its own group. Its top line shows a small
   picture, the name, and a small line with its category, its file size and
@@ -1838,19 +1846,31 @@ without opening each dashboard.
   (*used by 1 dashboard and 1 folder*, or *not used*), with **Edit…** and
   **Delete** on the right. Under that line, every dashboard, tab and folder
   that uses the picture is always listed by name (*Home*, *Home › Media*,
-  *Home › Media › Services*), each with **Locate**. More than five places:
+  *Home › Media › Services*), each with **Locate** and **Edit…**. More than five places:
   the first five, then **Show all 12** (and **Show fewer**). If HOPS
   couldn't work out where pictures are used, a red message says so and each
   picture says *where used: unknown*.
-- **Upload backgrounds** adds one or several pictures into the category
-  chosen in **Upload into**, with the same size limit and checks as the
-  gallery's Upload. A file that can't be added says why.
+- **Upload backgrounds** (the same button as **Upload icons**) adds one or
+  several pictures into the category chosen in **Upload into** (listed in
+  the same order as **Category**), with the same size limit and checks as
+  the gallery's Upload. A file that can't be added says why.
+- **The bigger picture.** Point at, Tab to or tap a picture's thumbnail to
+  see it large (about 320 pixels wide, in its own proportions) with its
+  name, its picture size and its file size. **Escape** closes it.
 - **Locate**, on a place's row, goes there: the dashboard, or the tab
   (switched to), or the folder (opened and marked).
-- **Edit…**, on a dashboard's row, opens that dashboard's own dialog on
-  **Background**, to choose another picture there. A tab's or folder's
-  background is changed in edit mode: **Locate** it, then edit it there.
-- **Edit…** renames the picture or moves it to another category.
+- **Edit…**, on a place's row (a dashboard, a tab or a folder alike), opens
+  that place's background picker, the same one as in edit mode. **Save**
+  saves it straight to that dashboard; you don't need edit mode. The place
+  then moves under its new picture (or leaves the list, if it no longer
+  shows one). If the dashboard was changed somewhere else meanwhile, the
+  row says so, the list is brought up to date, and the picker opens again
+  with your choice kept: check it, then click **Save** again. If the tab or
+  folder was deleted meanwhile, the row says so and nothing is changed. If
+  someone is editing that dashboard, HOPS says who, with **Take over
+  editing**, as the Settings › Dashboards reports do.
+- **Edit…** on a picture of your own renames it or moves it to another
+  category, and shows the picture large at the top.
 - **Delete** asks first. If the picture is in use, the question names every
   place and says what they show afterwards: a dashboard a plain dark
   background, a tab a plain colour (its tab colour, if it has one), a folder
@@ -1860,11 +1880,11 @@ without opening each dashboard.
   backups may still need.
 - **Built-in backgrounds** lists the pictures that come with HOPS, in the
   same layout. They can't be changed or deleted, but each lists the places
-  that use it, with **Locate**.
-- The chips (**All**, **Uploads**, then each category, with counts),
-  **Search backgrounds** (a picture's name, its category, or the name of a
-  place that uses it) and **Sort by** (*Name*, *Most used*, *Not used
-  first*, *Largest file first*) apply to both lists.
+  that use it, with **Locate** and **Edit…**.
+- **Rows per page.** **Built-in backgrounds** always pages, and **Your
+  backgrounds** pages once you have more than 50, with the same page
+  buttons and **Rows per page** as Settings › Icons, remembered per list in
+  this browser.
 
 ### Folder backgrounds
 

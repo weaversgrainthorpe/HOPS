@@ -41,14 +41,18 @@ describe('backgroundPlace', () => {
 		{ kind: 'tab', id: 't1', name: 'Media', tabId: 't1', tab: 'Media', slideshow: true, ...home },
 		{ kind: 'folder', id: 'f1', name: 'Services', tabId: 't1', tab: 'Media', folderIds: ['f1'], folders: ['Services'], off: true, ...home }
 	];
-	it('by name, with what it is; only a dashboard has Edit… (its own dialog)', () => {
+	it('by name, with what it is; every kind has Edit… for its background (Task 48)', () => {
 		const ps = uses.map(backgroundPlace);
 		expect(ps.map((p) => [p.name, p.path])).toEqual([
 			['Home', 'Dashboard'],
 			['Home › Media', 'Tab, one of its slideshow pictures'],
 			['Home › Media › Services (switched off)', 'Folder']
 		]);
-		expect(ps.map((p) => p.editDashboardId)).toEqual(['d1', undefined, undefined]);
+		expect(ps.map((p) => p.background)).toEqual([
+			{ kind: 'dashboard', id: 'd1', name: 'Home', dashboardId: 'd1', dashboardName: 'Home' },
+			{ kind: 'tab', id: 't1', name: 'Home › Media', dashboardId: 'd1', dashboardName: 'Home' },
+			{ kind: 'folder', id: 'f1', name: 'Home › Media › Services (switched off)', dashboardId: 'd1', dashboardName: 'Home' }
+		]);
 		expect(ps[0].dashboardPath).toBe('/home');
 		expect(ps[2].locate).toMatchObject({ kind: 'folder', id: 'f1', folderIds: ['f1'] });
 	});
@@ -93,9 +97,9 @@ describe('search by place', () => {
 	it('a background is found by a place that uses it', () => {
 		const p = { name: 'Rack', category: 'servers', source: 'uploaded' as const };
 		const uses: BackgroundUse[] = [{ kind: 'tab', id: 't1', name: 'Media', tabId: 't1', tab: 'Media', ...home }];
-		expect(matchesBackground(p, 'all', 'media', (id) => id, uses)).toBe(true);
-		expect(matchesBackground(p, 'all', 'media', (id) => id, [])).toBe(false);
-		expect(matchesBackground(p, 'all', 'media', (id) => id, null)).toBe(false);
+		expect(matchesBackground(p, '', 'media', (id) => id, uses)).toBe(true);
+		expect(matchesBackground(p, '', 'media', (id) => id, [])).toBe(false);
+		expect(matchesBackground(p, '', 'media', (id) => id, null)).toBe(false);
 	});
 });
 

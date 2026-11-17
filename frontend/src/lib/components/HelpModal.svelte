@@ -288,7 +288,7 @@
               <Icon icon="mdi:upload" width="24" />
               <div>
                 <strong>Upload images</strong>
-                <p>Upload your own background images (JPEG, PNG, GIF, WebP). Settings › Backgrounds lists every picture with the dashboards, tabs and folders that use it listed under it (each with Locate; a dashboard also with Edit…), and can upload, rename and delete them.</p>
+                <p>Upload your own background images (JPEG, PNG, GIF, WebP). Settings › Backgrounds works like Settings › Icons: one Search, Category and Sort by at the top for your pictures and the built-in ones, Rows per page, and a bigger picture when you point at or tap one. Under each picture are the dashboards, tabs and folders that use it, each with Locate and Edit… (choose its background, saved straight away, no edit mode needed). It can also upload, rename and delete your pictures.</p>
               </div>
             </div>
           </div>

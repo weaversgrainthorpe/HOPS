@@ -213,23 +213,29 @@ export function sortBackgrounds<T extends { url: string; name: string }>(
 	return byName.map((p, at) => ({ p, at, r: rank(p) })).sort((a, b) => a.r - b.r || a.at - b.at).map((x) => x.p);
 }
 
-/** 'all' | 'uploads' | a category id: which chip is chosen. */
-export type BackgroundChip = string;
+/**
+ * The Category list's first entries, as on Settings › Icons (lib/utils/categoryOrder): Uploaded, then a
+ * Discovered category if backgrounds ever get one, then a separator and the rest A–Z.
+ */
+export const BACKGROUND_FIRST_CATEGORY_IDS: readonly string[] = ['uploaded', 'found'];
+
+/** The category a picture is in (a built-in one can be in two). */
+const categoriesOf = (p: { category: string; categories?: readonly string[] }) => p.categories ?? [p.category];
 
 /**
- * A picture passes the chip and the search (any case): its name, its category's name, or the name of a
- * place that uses it ("Media" finds the pictures used on Home › Media), when `uses` is given.
+ * A picture passes the Category list ('' = any) and the search (any case): its name, its category's
+ * name, or the name of a place that uses it ("Media" finds the pictures used on Home › Media), when
+ * `uses` is given.
  */
 export function matchesBackground(
-	p: { name: string; category: string; categories?: readonly string[]; source: 'preset' | 'uploaded' },
-	chip: BackgroundChip,
+	p: { name: string; category: string; categories?: readonly string[] },
+	category: string,
 	query: string,
 	categoryName: (id: string) => string,
 	uses?: readonly BackgroundUse[] | null
 ): boolean {
-	const cats = p.categories ?? [p.category];
-	if (chip === 'uploads' && p.source !== 'uploaded') return false;
-	if (chip !== 'all' && chip !== 'uploads' && !cats.includes(chip)) return false;
+	const cats = categoriesOf(p);
+	if (category && !cats.includes(category)) return false;
 	const q = query.trim().toLowerCase();
 	if (!q) return true;
 	return (
@@ -237,6 +243,26 @@ export function matchesBackground(
 		cats.some((c) => categoryName(c).toLowerCase().includes(q)) ||
 		!!uses?.some((u) => placeLabel(u).toLowerCase().includes(q))
 	);
+}
+
+/** How many pictures each category holds, across every list given (a picture in two counts in both). */
+export function backgroundCategoryCounts(pictures: readonly { category: string; categories?: readonly string[] }[]): Map<string, number> {
+	const m = new Map<string, number>();
+	for (const p of pictures) for (const c of new Set(categoriesOf(p))) m.set(c, (m.get(c) ?? 0) + 1);
+	return m;
+}
+
+/**
+ * The bigger picture's line under the name: its pixel size and its file size, "1920×1080 · 2.0 MB".
+ * What isn't known yet, or couldn't be found out, says so (never a blank).
+ */
+export function pictureFactsText(
+	dims: { width: number; height: number } | null | undefined,
+	bytes: number | 'loading' | 'unknown' | null | undefined
+): string {
+	const size = dims && dims.width > 0 && dims.height > 0 ? `${dims.width}×${dims.height}` : 'picture size unknown';
+	const file = typeof bytes === 'number' ? sizeText(bytes) : bytes === 'loading' ? 'file size: checking…' : 'file size unknown';
+	return `${size} · ${file}`;
 }
 
 /**

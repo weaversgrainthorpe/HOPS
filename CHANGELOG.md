@@ -383,10 +383,15 @@ rest yourself, from the screen, without waiting for a release.
 
 - **Settings › Backgrounds.** One page for your background pictures: upload
   them, rename them, move them between categories and delete them. Laid out
-  like the Duplicates report: under each picture, every dashboard, tab and
-  folder that uses it is listed by name (*Home › Media › Services*), each
-  with **Locate** to take you there; a dashboard also has **Edit…**, its own
-  dialog on Background. Search finds a picture by a place that uses it too. Deleting a picture
+  like the Duplicates report, and working like Settings › Icons: one
+  **Search**, **Category** and **Sort by** at the top for both your
+  pictures and the built-in ones, the same **Upload** button, pages with
+  **Rows per page**, and a bigger picture (with its picture and file size)
+  when you point at, Tab to or tap one. Under each picture, every
+  dashboard, tab and folder that uses it is listed by name (*Home › Media ›
+  Services*), each with **Locate** to take you there and **Edit…** to
+  choose its background, saved straight to that dashboard without edit
+  mode. Search finds a picture by a place that uses it too. Deleting a picture
   that is in use names every place first and says what they will show
   instead, and edit mode marks any place whose picture is missing. The
   built-in pictures are listed too, with where they are used. The
@@ -458,8 +463,8 @@ rest yourself, from the screen, without waiting for a release.
   **Discovered** first and the rest A to Z (the icon picker and **Upload
   into** use the same order). Point at, Tab to or tap an icon's picture
   to see it large with its name and source; **Edit…** shows it large too.
-- **Rows per page.** Packaged icons, Your icons (over 50) and Icon
-  fingerprints page with a folder's page buttons (« ‹ 1 2 3 › »), *Showing
+- **Rows per page.** Packaged icons, Your icons (over 50), Icon
+  fingerprints and Settings › Backgrounds page with a folder's page buttons (« ‹ 1 2 3 › »), *Showing
   x–y of n*, and **Rows per page** 25, 50, 100 or 200, remembered per list
   in this browser.
 - **"Found on your network" is now "Discovered".** The built-in category

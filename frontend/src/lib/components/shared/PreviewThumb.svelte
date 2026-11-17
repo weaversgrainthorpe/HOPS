@@ -7,10 +7,12 @@
    * never moves the layout and stays on screen on a 375 px phone.
    *
    * `picture(size)` draws the picture at `size` px: once small in the button, once large in the
-   * popover. `shape` 'picture' makes the large one wider, as a background is.
+   * popover. `shape` 'picture' makes the large one wider, as a background is: `largeSize` wide (Settings ›
+   * Backgrounds: 320), at the picture's own proportions (`aspect`, width ÷ height; 16:9 until known),
+   * never wider than the window allows.
    */
   import type { Snippet } from 'svelte';
-  import { onDestroy } from 'svelte';
+  import { onDestroy, untrack } from 'svelte';
 
   interface Props {
     /** What the picture is: the button's name ("Preview Plex") and the popover's first line. */
@@ -23,9 +25,13 @@
     /** The large preview's size in px (its width for a picture). */
     largeSize?: number;
     shape?: 'icon' | 'picture';
+    /** A picture's width ÷ height, so the large one keeps its proportions. */
+    aspect?: number | null;
+    /** Called each time the preview opens (e.g. to look up a file size). */
+    onopen?: () => void;
   }
 
-  let { name, source = '', picture, size = 32, largeSize = 160, shape = 'icon' }: Props = $props();
+  let { name, source = '', picture, size = 32, largeSize = 160, shape = 'icon', aspect = null, onopen }: Props = $props();
 
   const popId = $props.id();
   let btn = $state<HTMLButtonElement | null>(null);
@@ -93,6 +99,7 @@
       pos = null;
       return;
     }
+    untrack(() => onopen?.());
     place();
     const again = () => place();
     // Escape closes it wherever focus is: a preview opened by pointing has no focus of its own
@@ -142,11 +149,17 @@
     style:top="{pos?.top ?? 0}px"
     style:visibility={pos ? 'visible' : 'hidden'}
   >
-    <div class="large" style:width="{largeSize}px" style:height="{shape === 'picture' ? Math.round((largeSize * 9) / 16) : largeSize}px">
+    {#if shape === 'picture'}
+      <div class="large" style:width="{largeSize}px" style:aspect-ratio={aspect && aspect > 0 && Number.isFinite(aspect) ? String(aspect) : '16 / 9'}>
+        {@render picture(largeSize)}
+      </div>
+    {:else}
+    <div class="large" style:width="{largeSize}px" style:height="{largeSize}px">
       {@render picture(largeSize)}
     </div>
-    <div class="pop-name">{name}</div>
-    {#if source}<div class="pop-source">{source}</div>{/if}
+    {/if}
+    <div class="pop-name" style:max-width={shape === 'picture' ? `${largeSize}px` : undefined}>{name}</div>
+    {#if source}<div class="pop-source" style:max-width={shape === 'picture' ? `${largeSize}px` : undefined}>{source}</div>{/if}
   </div>
 {/if}
 
@@ -206,10 +219,11 @@
     object-fit: contain;
   }
 
+  /* The whole picture, at its own proportions (the box has them once they are known). */
   .preview-pop.picture .large :global(img) {
     width: 100%;
     height: 100%;
-    object-fit: cover;
+    object-fit: contain;
   }
 
   .pop-name {
@@ -217,10 +231,6 @@
     max-width: 160px;
     font-weight: 600;
     overflow-wrap: anywhere;
-  }
-
-  .preview-pop.picture .pop-name {
-    max-width: none;
   }
 
   .pop-source {

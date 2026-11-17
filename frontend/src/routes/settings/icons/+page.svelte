@@ -40,6 +40,7 @@
   import CategorySelect from '$lib/components/shared/CategorySelect.svelte';
   import Pager from '$lib/components/shared/Pager.svelte';
   import PreviewThumb from '$lib/components/shared/PreviewThumb.svelte';
+  import UploadButton from '$lib/components/shared/UploadButton.svelte';
   import { paginate, readPageSize, DEFAULT_PAGE_SIZE } from '$lib/utils/pager';
   import { untrack } from 'svelte';
 
@@ -65,7 +66,6 @@
   let uploading = $state(false);
   let uploadProgress = $state('');
   let uploadResults = $state<UploadOutcome[]>([]);
-  let fileInput = $state<HTMLInputElement | null>(null);
   let showFromAddress = $state(false);
   let sort = $state<IconSort>('name');
   // Your icons pages only when there are more than 50 (the shared pager, remembered in this browser).
@@ -123,6 +123,8 @@
     untrack(() => (yoursPage = 1));
   });
   const errText = (e: unknown, fallback: string) => (e instanceof Error && e.message ? e.message : fallback);
+  /** A message as one sentence: a full stop added only when it doesn't already end with one. */
+  const endSentence = (s: string) => (/[.!?]$/.test(s.trim()) ? s.trim() : `${s.trim()}.`);
 
   async function loadUsage() {
     try {
@@ -158,11 +160,7 @@
   });
 
   // ── Upload (one or several) ──────────────────────────────────────────
-  async function handleFiles(e: Event) {
-    const input = e.currentTarget as HTMLInputElement;
-    const files = Array.from(input.files ?? []);
-    input.value = '';
-    if (files.length === 0) return;
+  async function handleFiles(files: File[]) {
     uploading = true;
     uploadResults = [];
     const results: UploadOutcome[] = [];
@@ -236,7 +234,7 @@
 {/if}
 {#if usageError}
   <div class="alert-error block" role="alert">
-    Couldn't work out where the icons are used: {usageError}.{#if usage}{' '}What each icon shows is from an earlier check and may be out of date.{/if}{' '}Deleting still checks first.
+    Couldn't work out where the icons are used: {endSentence(usageError)}{#if usage}{' '}What each icon shows is from an earlier check and may be out of date.{/if}{' '}Deleting still checks first.
     <Button variant="secondary" size="small" icon="mdi:refresh" onclick={() => void loadUsage()}>Retry</Button>
   </div>
 {/if}
@@ -270,17 +268,8 @@
       <label for="icons-upload-into">Upload into</label>
       <CategorySelect id="icons-upload-into" categories={lib.categories} bind:value={uploadCategory} disabled={!loaded} />
     </div>
-    <Button icon="mdi:upload" onclick={() => fileInput?.click()} loading={uploading} disabled={uploading || !loaded}>Upload icons</Button>
+    <UploadButton what="icons" inputLabel="Choose icon images to upload" accept={ICON_UPLOAD_TYPES} {uploading} disabled={!loaded} onfiles={(f) => void handleFiles(f)} />
     <Button variant="secondary" icon="mdi:link-variant" onclick={() => (showFromAddress = !showFromAddress)} disabled={!loaded}>From address</Button>
-    <input
-      bind:this={fileInput}
-      class="file-input"
-      type="file"
-      multiple
-      accept={ICON_UPLOAD_TYPES.join(',')}
-      onchange={handleFiles}
-      aria-label="Choose icon images to upload"
-    />
   </div>
 
   {#if showFromAddress}
@@ -523,10 +512,6 @@
     /* The search box and the lists the same height, so their labels line up. */
     box-sizing: border-box;
     min-height: 2.4rem;
-  }
-
-  .file-input {
-    display: none;
   }
 
   .hint {

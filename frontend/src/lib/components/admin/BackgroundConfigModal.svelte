@@ -25,16 +25,27 @@
     onOpenDashboardSettings?: () => void;
     /** Folder level, a stored colour background: hand it to the folder dialog as the folder's colour. */
     onUseAsFolderColour?: () => void;
+    /** Which place it is, under the title ("Home › Media"), where the dialog is opened from a list. */
+    placeName?: string;
+    /** The host's refusal of a Save (Settings › Backgrounds saves straight to the dashboard). */
+    hostError?: string;
+    /** The host is saving: Save shows it is busy. */
+    busy?: boolean;
+    /** The gallery's "Manage your backgrounds…" link (off on Settings › Backgrounds itself). */
+    manageLink?: boolean;
   }
 
-  let { background, onSave, onCancel, level, runtime, onUseAsFolderColour, onOpenDashboardSettings }: Props = $props();
+  let {
+    background, onSave, onCancel, level, runtime, onUseAsFolderColour, onOpenDashboardSettings, placeName, hostError = '',
+    busy = false, manageLink = true
+  }: Props = $props();
 
   let section = $state<BackgroundSection>();
   /** A refused Save, shown by the buttons (no silent failures). */
   let saveError = $state('');
 
   function handleSave() {
-    if (!section) return;
+    if (!section || busy) return;
     const r = section.build();
     if (!r.ok) {
       saveError = r.problem;
@@ -78,22 +89,25 @@
     use:focusTrap
   >
     <div class="modal-header">
-      <h2 id="background-config-title">{LEVEL_TEXT[level].title}</h2>
+      <div class="titles">
+        <h2 id="background-config-title">{LEVEL_TEXT[level].title}</h2>
+        {#if placeName}<p class="place-name" data-place-name>{placeName}</p>{/if}
+      </div>
       <button class="close-btn" onclick={onCancel} aria-label="Close">
         <Icon icon="mdi:close" width="24" />
       </button>
     </div>
 
     <div class="modal-body">
-      <BackgroundSection bind:this={section} {background} {level} {runtime} {onUseAsFolderColour} {onOpenDashboardSettings} />
+      <BackgroundSection bind:this={section} {background} {level} {runtime} {onUseAsFolderColour} {onOpenDashboardSettings} {manageLink} />
     </div>
 
     <div class="modal-footer">
-      {#if saveError}
-        <p class="field-error save-error" role="alert">{saveError}</p>
+      {#if saveError || hostError}
+        <p class="field-error save-error" role="alert">{saveError || hostError}</p>
       {/if}
       <ActionButton action="cancel" onclick={onCancel} />
-      <ActionButton action="save" onclick={handleSave} />
+      <ActionButton action="save" onclick={handleSave} {busy} />
     </div>
   </div>
 </div>
@@ -132,6 +146,16 @@
     justify-content: space-between;
     padding: 1.5rem;
     border-bottom: 1px solid var(--border);
+  }
+
+  .titles {
+    min-width: 0;
+  }
+
+  .place-name {
+    margin: 0.25rem 0 0;
+    color: var(--text-secondary);
+    overflow-wrap: anywhere;
   }
 
   .modal-header h2 {
