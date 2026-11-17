@@ -1,8 +1,7 @@
 <script lang="ts">
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import Icon from '@iconify/svelte';
-  import { focusTrap } from '$lib/utils/focusTrap';
-  import { dialogContentKeydown, dialogWindowEscape } from '$lib/utils/dialogKeys';
+  import Modal from '$lib/components/shared/Modal.svelte';
 
   interface Props {
     onClose: () => void;
@@ -12,36 +11,10 @@
 
   const appVersion = __APP_VERSION__;
   let activeTab = $state<'shortcuts' | 'editing' | 'features'>('shortcuts');
-
-  let dialogEl = $state<HTMLElement>();
-  // Escape: the content element handles it (dialogKeys); window is the fallback for focus outside.
-  function handleKeydown(e: KeyboardEvent) {
-    dialogWindowEscape(e, dialogEl, onClose);
-  }
 </script>
 
-<svelte:window onkeydown={handleKeydown} />
-
-<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-<div class="modal-backdrop" onclick={onClose}>
-  <div
-    bind:this={dialogEl}
-    class="modal-content"
-    onclick={(e) => e.stopPropagation()}
-    onkeydown={(e) => dialogContentKeydown(e, onClose)}
-    role="dialog"
-    aria-modal="true"
-    aria-labelledby="help-modal-title"
-    tabindex="-1"
-    use:focusTrap
-  >
-    <div class="modal-header">
-      <h2 id="help-modal-title"><Icon icon="mdi:help-circle-outline" width="28" /> Help</h2>
-      <button class="close-btn" onclick={onClose} aria-label="Close">
-        <Icon icon="mdi:close" width="24" />
-      </button>
-    </div>
-
+<Modal id="help-modal" title="Help" titleIcon="mdi:help-circle-outline" {onClose}>
+    <!-- Stays at the top of the dialog while the help scrolls. -->
     <div class="tabs">
       <button class="tab" class:active={activeTab === 'shortcuts'} onclick={() => activeTab = 'shortcuts'}>
         <Icon icon="mdi:keyboard" width="18" />
@@ -57,7 +30,7 @@
       </button>
     </div>
 
-    <div class="modal-body">
+    <div class="help-body">
       {#if activeTab === 'shortcuts'}
         <div class="help-section">
           <h3>Viewing</h3>
@@ -458,73 +431,18 @@
       {/if}
     </div>
 
-    <div class="modal-footer">
-      <span class="version">HOPS v{appVersion}</span>
-      <ActionButton action="close" onclick={onClose} />
-    </div>
-  </div>
-</div>
+  {#snippet footer()}
+    <span class="version">HOPS v{appVersion}</span>
+    <ActionButton action="close" onclick={onClose} />
+  {/snippet}
+</Modal>
 
 <style>
-  .modal-backdrop {
-    position: fixed;
-    top: 0;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    background: rgba(0, 0, 0, 0.7);
-    backdrop-filter: blur(4px);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    z-index: var(--z-modal);
-    padding: 1rem;
-  }
-
-  .modal-content {
-    background: var(--bg-secondary);
-    border-radius: 0.75rem;
-    width: 100%;
-    max-width: 600px;
-    max-height: 85vh;
-    display: flex;
-    flex-direction: column;
-    box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.3);
-  }
-
-  .modal-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 1.25rem 1.5rem;
-    border-bottom: 1px solid var(--border);
-  }
-
-  .modal-header h2 {
-    margin: 0;
-    font-size: 1.5rem;
-    font-weight: 600;
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-  }
-
-  .close-btn {
-    background: none;
-    border: none;
-    color: var(--text-secondary);
-    cursor: pointer;
-    padding: 0.5rem;
-    border-radius: 0.375rem;
-    transition: all 0.2s;
-  }
-
-  .close-btn:hover {
-    background: var(--bg-tertiary);
-    color: var(--text-primary);
-  }
-
   .tabs {
+    position: sticky;
+    top: -1.5rem;
+    z-index: 1;
+    margin: -1.5rem -1.5rem 1.5rem;
     display: flex;
     gap: 0.25rem;
     padding: 0.75rem 1.5rem;
@@ -555,12 +473,6 @@
   .tab.active {
     background: var(--accent-solid);
     color: var(--on-accent);
-  }
-
-  .modal-body {
-    flex: 1;
-    overflow-y: auto;
-    padding: 1.5rem;
   }
 
   .help-section {
@@ -660,15 +572,8 @@
     line-height: 1.4;
   }
 
-  .modal-footer {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    padding: 1rem 1.5rem;
-    border-top: 1px solid var(--border);
-  }
-
   .version {
+    margin-right: auto;
     font-size: 0.75rem;
     color: var(--text-secondary);
   }
@@ -676,11 +581,6 @@
   /* .btn-primary styles are defined globally in app.css */
 
   @media (max-width: 640px) {
-    .modal-content {
-      max-height: 100vh;
-      border-radius: 0;
-    }
-
     .tabs {
       overflow-x: auto;
       -webkit-overflow-scrolling: touch;

@@ -165,8 +165,8 @@ describe('NodeContextMenu — each action calls the right op', () => {
     expect(screen.queryByRole('menuitem', { name: /Delete 2 / })).toBeNull();
     // The group comes down to one item (the folder carries its child): "Delete", as the bar says it.
     await fireEvent.click(item('Delete'));
-    expect(get(confirmModalState).options?.title).toBe('Delete this folder?');
-    expect(get(confirmModalState).options?.message).toMatch(/^F1\. The folder holds 1 tile\./);
+    expect(get(confirmModalState).options?.title).toBe('Delete "F1"?');
+    expect(get(confirmModalState).options?.message).toMatch(/^The folder holds 1 tile\./);
     await answerConfirm(true);
     // The folder goes, carrying its child: it is deleted once, not counted twice.
     expect(vi.mocked(ops.deleteNodes).mock.calls.at(-1)![1]).toEqual(['f1']);
@@ -184,8 +184,8 @@ describe('NodeContextMenu — each action calls the right op', () => {
   it('a single item\'s Delete asks with the same wording as the selection bar', async () => {
     open({ kind: 'node', id: 'b' });
     await fireEvent.click(item('Delete'));
-    expect(get(confirmModalState).options).toMatchObject({ title: 'Delete this tile?', confirmText: 'Delete' });
-    expect(get(confirmModalState).options?.message).toMatch(/^B\. You can undo this/);
+    expect(get(confirmModalState).options).toMatchObject({ title: 'Delete "B"?', confirmText: 'Delete' });
+    expect(get(confirmModalState).options?.message).toMatch(/^You can undo this/);
     await answerConfirm(false);
   });
 

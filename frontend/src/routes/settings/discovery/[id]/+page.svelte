@@ -552,8 +552,8 @@
   async function handleDelete() {
     if (!scan) return;
     const ok = await confirm({
-      title: 'Delete scan',
-      message: 'Delete this scan and its results? This can\'t be undone.',
+      title: scan.label?.trim() ? `Delete "${scan.label.trim()}"?` : `Delete the scan of ${scan.cidr}?`,
+      message: 'Its results go with it. This can\'t be undone.',
       confirmText: 'Delete',
       confirmStyle: 'danger',
     });

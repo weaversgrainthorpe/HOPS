@@ -2,9 +2,10 @@
   import { isServerDown } from '$lib/stores/backendStatus';
   import Icon from '@iconify/svelte';
   import { onMount } from 'svelte';
-  import { focusTrap } from '$lib/utils/focusTrap';
+  import Modal from '$lib/components/shared/Modal.svelte';
+  import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import { getAbout, getBackendVersion } from '$lib/utils/api';
-  import { offlineCopy, offlineCopyText } from '$lib/stores/offlineCopy';
+  import { offlineCopy, offlineCopyLine } from '$lib/stores/offlineCopy';
   import { isAuthenticated } from '$lib/stores/auth';
   import { latestVersion, latestLine, refreshLatestVersion, checkLatestNow } from '$lib/stores/latestVersion';
 
@@ -40,6 +41,7 @@
     void refreshLatestVersion();
   });
   let latest = $derived(latestLine($latestVersion, $isAuthenticated));
+  let offline = $derived(offlineCopyLine($offlineCopy, $isAuthenticated));
   let checkingNow = $state(false);
   let checkNowRefused = $state('');
   async function checkNow() {
@@ -48,31 +50,20 @@
     checkNowRefused = (await checkLatestNow()) ?? '';
     checkingNow = false;
   }
-
-  function handleKeydown(e: KeyboardEvent) {
-    if (e.key === 'Escape') {
-      onClose();
-    }
-  }
 </script>
 
-<svelte:window onkeydown={handleKeydown} />
-
-<!-- svelte-ignore a11y_no_static_element_interactions -->
-<div class="modal-overlay" onclick={onClose} onkeydown={(e) => e.key === 'Escape' && onClose()} role="dialog" aria-modal="true" aria-labelledby="about-title" tabindex="-1">
-  <div class="modal-content" onclick={(e) => e.stopPropagation()} role="presentation" use:focusTrap>
-    <button class="close-btn" onclick={onClose} aria-label="Close">
-      <Icon icon="mdi:close" width="24" />
-    </button>
-
+<!-- The shared dialog: its backdrop, Escape (only the topmost dialog closes), close button and portal. -->
+<Modal id="about" {onClose} maxWidth="480px">
+  {#snippet header()}
     <div class="about-header">
-      <div class="logo">
-        <img src="/logo.svg" alt="" width="64" height="64" />
+      <img class="logo" src="/logo.svg" alt="" width="48" height="48" />
+      <div>
+        <h2 id="about-title">HOPS</h2>
+        <p class="acronym">Home Operations Portal System</p>
+        <p class="tagline">A modern, self-hosted homepage dashboard</p>
       </div>
-      <h1 id="about-title">HOPS</h1>
-      <p class="acronym">Home Operations Portal System</p>
-      <p class="tagline">A modern, self-hosted homepage dashboard</p>
     </div>
+  {/snippet}
 
     <div class="version-info">
       <div class="version-item">
@@ -82,10 +73,6 @@
       <div class="version-item">
         <span class="label">Backend</span>
         <span class="value">{backendVersion}</span>
-      </div>
-      <div class="version-item">
-        <span class="label">Offline copy</span>
-        <span class="value">{offlineCopyText($offlineCopy, $isAuthenticated)}</span>
       </div>
     </div>
 
@@ -114,6 +101,12 @@
       {/if}
     </div>
 
+    <!-- What the offline copy is and its state, in the latest-version line's normal text, beside the data folder. -->
+    <p class="offline-copy" class:error={offline.tone === 'error'} data-testid="offline-copy">
+      {#if offline.tone === 'error'}<Icon icon="mdi:alert-circle-outline" width="16" class="line-icon" />{/if}
+      <strong>Offline copy:</strong>
+      {offline.text}{#if offline.link}{' '}<a href={offline.link.href} target="_blank" rel="noopener noreferrer">{offline.link.label}</a>{/if}
+    </p>
     <p class="data-dir">Data folder: <code>{dataDir}</code></p>
 
     <div class="features">
@@ -160,68 +153,28 @@
       <p>Built with SvelteKit 2, Svelte 5, Go, and SQLite</p>
       <p class="heart-text">Made with <Icon icon="mdi:heart" width="14" class="heart" /> for the self-hosted community</p>
     </div>
-  </div>
-</div>
+
+  {#snippet footer()}
+    <ActionButton action="close" onclick={onClose} />
+  {/snippet}
+</Modal>
 
 <style>
-  .modal-overlay {
-    position: fixed;
-    inset: 0;
-    background: rgba(0, 0, 0, 0.5);
+  .about-header {
     display: flex;
     align-items: center;
-    justify-content: center;
-    z-index: var(--z-modal);
-    padding: 1rem;
-  }
-
-  .modal-content {
-    background: var(--bg-secondary);
-    border-radius: 1rem;
-    padding: 2rem;
-    max-width: 480px;
-    width: 100%;
-    max-height: 90vh;
-    overflow-y: auto;
-    position: relative;
-    box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
-  }
-
-  .close-btn {
-    position: absolute;
-    top: 1rem;
-    right: 1rem;
-    background: transparent;
-    border: none;
-    color: var(--text-secondary);
-    cursor: pointer;
-    padding: 0.5rem;
-    border-radius: 0.5rem;
-    transition: all 0.2s;
-  }
-
-  .close-btn:hover {
-    background: var(--bg-tertiary);
-    color: var(--text-primary);
-  }
-
-  .about-header {
-    text-align: center;
-    margin-bottom: 1.5rem;
+    gap: 0.75rem;
   }
 
   .logo {
-    margin-bottom: 0.5rem;
-  }
-
-  .logo img {
     display: block;
-    margin: 0 auto;
+    flex: none;
   }
 
-  .about-header h1 {
-    font-size: 2rem;
-    margin: 0 0 0.25rem 0;
+  .about-header h2 {
+    font-size: 1.5rem;
+    font-weight: 600;
+    margin: 0;
     /* Solid stops: --accent is itself a gradient on three presets, and a gradient of gradients is invalid. */
     background: linear-gradient(135deg, var(--accent-solid), var(--accent-solid-hover));
     -webkit-background-clip: text;
@@ -233,7 +186,7 @@
     color: var(--accent-text);
     font-size: 0.85rem;
     font-weight: 500;
-    margin: 0 0 0.25rem 0;
+    margin: 0;
     letter-spacing: 0.05em;
   }
 
@@ -289,7 +242,8 @@
     color: var(--color-error-text);
   }
 
-  .latest :global(.latest-icon) {
+  .latest :global(.latest-icon),
+  .offline-copy :global(.line-icon) {
     vertical-align: -0.2em;
     margin-right: 0.25rem;
   }
@@ -339,6 +293,23 @@
   .check-now-refused {
     color: var(--color-error-text);
     font-size: 0.8rem;
+  }
+
+  /* The offline copy line: the latest-version line's normal text (never the version-number style). */
+  .offline-copy {
+    margin: 0 0 0.5rem 0;
+    font-size: 0.85rem;
+    color: var(--text-primary);
+    text-align: center;
+    overflow-wrap: anywhere;
+  }
+
+  .offline-copy.error {
+    color: var(--color-error-text);
+  }
+
+  .offline-copy a {
+    color: var(--accent-text);
   }
 
   .data-dir {

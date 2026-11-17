@@ -20,8 +20,8 @@
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import { ACTIONS } from '../shared/actions';
   import { BACKGROUND_PRESETS, BACKGROUND_CATEGORIES, type BackgroundImage, type BackgroundCategory } from '$lib/constants/backgrounds';
-  import { getBackgrounds, uploadBackground, deleteBackground, createBackgroundCategory } from '$lib/utils/api';
-  import { confirm } from '$lib/stores/confirmModal';
+  import { getBackgrounds, uploadBackground, createBackgroundCategory } from '$lib/utils/api';
+  import BackgroundDeleteDialogs from './BackgroundDeleteDialogs.svelte';
   import { untrack } from 'svelte';
   import { errorReason, logError } from '$lib/utils/errors';
   import { isSafeBackgroundUrl, cssUrl } from '$lib/components/background/backgroundUrl';
@@ -225,6 +225,7 @@
   // Unified image data
   let categories = $state<BackgroundCategory[]>([]);
   let allImages = $state<BackgroundImage[]>([]);
+  let deleter = $state<BackgroundDeleteDialogs>();
   let isLoading = $state(true);
   let isUploading = $state(false);
   let uploadError = $state('');
@@ -332,32 +333,16 @@
       return;
     }
 
-    const displayName = image.name?.trim() || 'this background';
-    const confirmed = await confirm({
-      title: `Delete "${displayName}"?`,
-      // Deleting removes the picture, not the places that use it: they show no picture there, marked in
-      // edit mode (BackgroundFailedBadge). Settings › Backgrounds names those places first.
-      message: "Any dashboard, tab or folder that uses it will show no picture there, and is marked \"Background image couldn't be loaded\" in edit mode. To see where it is used first, open Settings › Backgrounds.",
-      confirmText: 'Delete',
-      confirmStyle: 'danger'
-    });
-    if (!confirmed) return;
+    // The one delete flow (Settings › Backgrounds' own): it lists where the picture is used first.
+    await deleter?.remove(image);
+  }
 
-    try {
-      await deleteBackground(image.id);
-      allImages = allImages.filter(img => img.id !== image.id);
-      slideshowImages = slideshowImages.filter(url => url !== image.url);
-      if (singleImageUrl === image.url) {
-        singleImageUrl = '';
-      }
-    } catch (error) {
-      logError('Background delete', error);
-      const message = (error as Error).message;
-      if (message.includes('401')) {
-        uploadError = 'You have been signed out. Sign in again (at /settings on your HOPS address) and try again.';
-      } else {
-        uploadError = `Couldn't delete it: ${message}`;
-      }
+  /** After the shared delete: drop it from the gallery and from this background's choices. */
+  function imageDeleted(image: { id: string; url: string }) {
+    allImages = allImages.filter(img => img.id !== image.id);
+    slideshowImages = slideshowImages.filter(url => url !== image.url);
+    if (singleImageUrl === image.url) {
+      singleImageUrl = '';
     }
   }
 
@@ -1217,6 +1202,9 @@
     <img src={presetUrl(hoverPreviewUrl)} alt="Preview" />
   </div>
 {/if}
+<!-- Above the background picker (a dialog itself); the shared Settings › Backgrounds delete. -->
+<BackgroundDeleteDialogs bind:this={deleter} onDeleted={imageDeleted} zIndex="var(--z-modal-critical)" />
+
 <style>
 
 

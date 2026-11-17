@@ -67,13 +67,13 @@ describe('describeDelete', () => {
     expect(r.message).toBe('T1, T2, T3, F. The folder holds 3 tiles and 1 folder. You can undo this (Ctrl+Z) until you save.');
     expect(r.confirmText).toBe('Delete 3 tiles and 1 folder');
     expect(describeDelete(draft(), ['F', 'E']).message).toMatch(/^F, E\. The folders hold 3 tiles and 1 folder\. /);
-    expect(describeDelete(draft(), ['E']).message).toMatch(/^E\. The folder is empty\. /);
+    expect(describeDelete(draft(), ['E']).message).toMatch(/^The folder is empty\. /);
   });
 
   it('folder plus its child counts the folder once', () => {
     const r = describeDelete(draft(), ['u1', 'F', 'g1']);
-    expect(r.title).toBe('Delete this folder?');
-    expect(r.message).toMatch(/^F\. The folder holds 3 tiles and 1 folder\. /);
+    expect(r.title).toBe('Delete "F"?');
+    expect(r.message).toMatch(/^The folder holds 3 tiles and 1 folder\. /);
     expect(r.confirmText).toBe('Delete');
   });
 
@@ -81,10 +81,10 @@ describe('describeDelete', () => {
     expect(() => describeDelete(draft(), ['gone'])).toThrow(/no longer on this dashboard/);
   });
 
-  it('one tile: "Delete this tile?" with its name', () => {
+  it('one tile: the question names it, as every delete question does', () => {
     const r = describeDelete(draft(), ['t1']);
-    expect(r.title).toBe('Delete this tile?');
-    expect(r.message).toMatch(/^T1\. /);
+    expect(r.title).toBe('Delete "T1"?');
+    expect(r.message).toBe('You can undo this (Ctrl+Z) until you save.');
   });
 });
 

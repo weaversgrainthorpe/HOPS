@@ -4,7 +4,6 @@
   import Button from '$lib/components/shared/Button.svelte';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import Modal from '$lib/components/shared/Modal.svelte';
-  import PlacesList, { type Place } from '$lib/components/shared/PlacesList.svelte';
   import UsageGroup from '$lib/components/shared/UsageGroup.svelte';
   import CategorySelect from '$lib/components/shared/CategorySelect.svelte';
   import Pager from '$lib/components/shared/Pager.svelte';
@@ -13,11 +12,9 @@
   import LoadError from '$lib/components/shared/LoadError.svelte';
   import { endSentence } from '$lib/utils/errors';
   import PlaceBackgroundEditor from '$lib/components/admin/PlaceBackgroundEditor.svelte';
+  import BackgroundDeleteDialogs from '$lib/components/admin/BackgroundDeleteDialogs.svelte';
   import type { BackgroundPlaceRef } from '$lib/editor/reportActions';
-  import { goto } from '$app/navigation';
   import { toast } from '$lib/stores/toast';
-  import { confirm } from '$lib/stores/confirmModal';
-  import { dashboardHref } from '$lib/stores/config';
   import { presetUrl } from '$lib/utils/presetUrl';
   import { paginate, readPageSize, DEFAULT_PAGE_SIZE } from '$lib/utils/pager';
   import {
@@ -31,14 +28,11 @@
   } from '$lib/utils/api';
   import { BACKGROUND_PRESETS, BACKGROUND_CATEGORIES } from '$lib/constants/backgrounds';
   import {
-    afterDeleteText,
     backgroundCategoryCounts,
     backgroundTypeProblem,
     fileText,
-    locateTarget,
     matchesBackground,
     pictureFactsText,
-    placeLabel,
     sortBackgrounds,
     uniquePresets,
     usedByLine,
@@ -108,9 +102,8 @@
   let editError = $state('');
   let editCategoryGone = $state(false);
   let editSaving = $state(false);
-  let inUse = $state<{ picture: Picture; uses: BackgroundUse[] } | null>(null);
-  let inUseError = $state('');
   let deletingId = $state<string | null>(null);
+  let deleter = $state<BackgroundDeleteDialogs>();
 
   const presets: Picture[] = uniquePresets(
     BACKGROUND_PRESETS.map((p) => ({ id: p.id, name: p.name, url: p.url, category: p.category, source: 'preset' as const }))
@@ -270,21 +263,6 @@
     return `Added ${ok} of ${rs.length} backgrounds; ${bad} failed.`;
   }
 
-  // ── Delete's list of places: Locate ──
-  function placesOf(uses: readonly BackgroundUse[]): Place[] {
-    return uses.map((u, i) => {
-      const target = locateTarget(u);
-      const label = placeLabel(u);
-      return target
-        ? { key: String(i), label, locate: target }
-        : { key: String(i), label, open: () => openDashboard(u) };
-    });
-  }
-
-  function openDashboard(u: BackgroundUse) {
-    goto(dashboardHref(u.dashboardPath)).catch((e) => toast.error(`Couldn't open "${u.dashboard}": ${errText(e, 'navigation failed')}`));
-  }
-
   // ── Edit… (name and category) ──
   function startEdit(p: Picture) {
     editing = p;
@@ -321,40 +299,12 @@
     }
   }
 
-  // ── Delete: where it is used is read again first, so the question is never from an old list ──
-  async function remove(p: Picture) {
-    const fresh = await loadUsage();
-    const uses = fresh ? (fresh.uses[p.url] ?? []) : null;
-    if (uses && uses.length > 0) {
-      inUse = { picture: p, uses };
-      inUseError = '';
-      return;
-    }
-    const ok = await confirm({
-      title: 'Delete background',
-      message: uses
-        ? `Delete "${p.name}"? No dashboard, tab or folder uses it.`
-        : `Delete "${p.name}"? Where it is used couldn't be checked (${usageError ?? 'the request failed'}). Any dashboard, tab or folder that uses it will show no picture there, and is marked "Background image couldn't be loaded" in edit mode.`,
-      confirmText: 'Delete',
-      confirmStyle: 'danger'
-    });
-    if (!ok) return;
-    await doDelete(p);
-  }
-
-  async function doDelete(p: Picture) {
-    deletingId = p.id;
-    try {
-      await deleteBackground(p.id);
-      inUse = null;
-      toast.success(`Deleted "${p.name}"`);
-      await reload();
-    } catch (e) {
-      if (inUse) inUseError = `Couldn't delete it: ${errText(e, 'the request failed')}`;
-      else toast.error(`Couldn't delete "${p.name}": ${errText(e, 'the request failed')}`);
-    } finally {
-      deletingId = null;
-    }
+  // ── Delete: the one shared flow (the background picker uses it too). Where it is used is read again
+  // first, through this page's own read, so the page's list updates with it.
+  async function usageNow(): Promise<BackgroundUsage> {
+    const u = await loadUsage();
+    if (!u) throw new Error(usageError ?? 'the request failed');
+    return u;
   }
 </script>
 
@@ -414,7 +364,7 @@
           busy={deletingId === p.id}
           disabled={deletingId !== null}
           ariaLabel={`Delete ${p.name}`}
-          onclick={() => void remove(p)}
+          onclick={() => void deleter?.remove(p)}
         />
       {/if}
     {/snippet}
@@ -618,22 +568,7 @@
   {/key}
 {/if}
 
-{#if inUse}
-  {@const target = inUse}
-  <Modal id="background-in-use" title="Delete background" titleIcon="mdi:alert-outline" onClose={() => (inUse = null)} maxWidth="560px">
-    <div class="dialog-form">
-      <p>"{target.picture.name}" is used by {target.uses.length === 1 ? 'this place' : `these ${target.uses.length} places`}:</p>
-      <PlacesList label="Where it is used" places={placesOf(target.uses)} />
-      <p>If you delete it: {afterDeleteText(target.uses)}</p>
-      {#if inUseError}<p class="field-error" role="alert">{inUseError}</p>{/if}
-      <div class="dialog-actions">
-        <!-- A "don't do it" choice: a plain secondary button, no icon (like Keep editing). -->
-        <button type="button" class="btn-secondary" onclick={() => (inUse = null)}>Keep picture</button>
-        <ActionButton action="delete" label="Delete anyway" busy={deletingId === target.picture.id} onclick={() => void doDelete(target.picture)} />
-      </div>
-    </div>
-  </Modal>
-{/if}
+<BackgroundDeleteDialogs bind:this={deleter} bind:deletingId loadUses={usageNow} onDeleted={reload} />
 
 <style>
   .block {

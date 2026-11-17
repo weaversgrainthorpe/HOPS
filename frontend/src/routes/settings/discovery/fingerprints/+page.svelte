@@ -100,8 +100,8 @@
   async function handleDelete(f: Fingerprint) {
     actionError = '';
     const ok = await confirm({
-      title: 'Delete fingerprint',
-      message: `Delete the fingerprint for "${f.name}"? Scans will stop naming that favicon.`,
+      title: `Delete "${f.name}"?`,
+      message: "Scans will stop naming sites by this site icon. This can't be undone.",
       confirmText: 'Delete',
       confirmStyle: 'danger',
     });

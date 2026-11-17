@@ -79,10 +79,10 @@ export function describeTabDelete(d: LayoutDashboard, ids: string[]): { title: s
   const inside = counted(held.tiles, held.folders);
   // One tab: "Main" holds 3 tiles. Several: "Main", "Two": 2 tabs, with 6 tiles and 2 folders.
   const what = n === 1
-    ? `${names[0]} ${inside ? `holds ${inside}` : 'is empty'}`
+    ? `It ${inside ? `holds ${inside}` : 'is empty'}`
     : `${names.join(', ')}${more > 0 ? ` and ${more} more` : ''}: ${plural(n, 'tab')}, ${inside ? `with ${inside}` : 'all empty'}`;
   return {
-    title: n === 1 ? 'Delete this tab?' : `Delete these ${n} tabs?`,
+    title: n === 1 ? `Delete ${names[0]}?` : `Delete these ${n} tabs?`,
     message: `${what}. You can undo this (Ctrl+Z) until you save.`,
     confirmText: n === 1 ? 'Delete' : `Delete ${n} tabs`
   };

@@ -29,3 +29,27 @@ test('About lists v3 features with offline icons', async ({ page }) => {
   await expect(dlg.locator('.features')).not.toContainText(/shape|v2|upgrade/i);
   expect(iconify, 'no icon fetched from the network').toEqual([]);
 });
+
+// Task 53: About is the shared dialog, and its Offline copy is one line of normal text beside the data
+// folder (never the big version-number style), saying what the copy is for. At phone width it wraps.
+test('About: Offline copy is a plain line, not a version box; the dialog wraps at 375 px', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /^About HOPS/ }).click();
+  const dlg = page.getByRole('dialog', { name: 'HOPS' });
+  await expect(dlg).toBeVisible();
+  await page.setViewportSize({ width: 375, height: 800 });
+  await expect(dlg.locator('.version-item')).toHaveCount(2);
+  const line = dlg.getByTestId('offline-copy');
+  await expect(line).toContainText(/^\s*Offline copy: \S.{20,}/);
+  await expect(line.locator('xpath=ancestor::*[contains(@class,"version-info")]')).toHaveCount(0);
+  const style = await line.evaluate((e) => ({ family: getComputedStyle(e).fontFamily, weight: getComputedStyle(e).fontWeight }));
+  expect(style.family).not.toMatch(/monospace/);
+  expect(Number(style.weight)).toBeLessThan(600);
+  await expect(line.locator('xpath=following-sibling::p[1]')).toHaveClass(/data-dir/);
+  // No sideways scroll in the dialog at phone width.
+  const body = dlg.locator('.modal-body');
+  expect(await body.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
+  // It ends like every information dialog: Close in the footer.
+  await dlg.locator('.modal-footer').getByRole('button', { name: 'Close' }).click();
+  await expect(dlg).toHaveCount(0);
+});

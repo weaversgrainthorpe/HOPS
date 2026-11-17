@@ -3110,11 +3110,13 @@ agrees with the banner.
   `https://` addresses and on `localhost`. Over plain `http://` there is no
   copy, and HOPS simply won't open during an outage. See
   [HTTPS](DEPLOY.md#https) in the deployment guide.
-- **Is it there?** **About HOPS** shows **Offline copy**. As you are
-  signed in to open it, it says *Off while you're signed in*, or why the
-  copy can't work in this browser at all (for example *Needs https:// or
-  localhost*). If the copy can't be saved or updated, HOPS says so on
-  screen, with **Retry**.
+- **Is it there?** **About HOPS** has an **Offline copy** line under the
+  version numbers. As you are signed in to open it, it says *off while
+  you're signed in*, or why the copy can't work in this browser at all (for
+  example *Browsers only keep an offline copy of a site opened with
+  https://*, with a link to how to set that up). A copy that couldn't be
+  saved or updated is shown in red, and HOPS also says so on screen when it
+  happens; reload the page to try again.
 - **On a very slow connection**, if HOPS hasn't answered after 45 seconds
   and this browser has a copy, you get the copy with the banner. HOPS's late
   answer still updates it.

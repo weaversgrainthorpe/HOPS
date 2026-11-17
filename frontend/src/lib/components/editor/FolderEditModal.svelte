@@ -280,6 +280,7 @@
 <Modal
   id="folder-edit"
   title={isNew ? 'New folder' : 'Edit folder'}
+  titleIcon="mdi:folder-edit-outline"
   onClose={onCancel}
   onBeforeClose={handleBeforeClose}
   maxWidth="520px"

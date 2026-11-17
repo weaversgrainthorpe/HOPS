@@ -29,8 +29,8 @@
   async function handleFactoryReset() {
     if (resetRefused()) return;
     const confirmed = await confirm({
-      title: 'Factory reset',
-      message: 'This will permanently delete all dashboards, tabs, folders and tiles, resetting everything to defaults. A safety backup is taken first; if that fails, nothing is reset. This action cannot be undone.',
+      title: 'Reset everything to defaults?',
+      message: 'All dashboards, tabs, folders and tiles are deleted, and everything goes back to how a new HOPS starts. A safety backup is taken first; if that fails, nothing is reset. This can\'t be undone.',
       confirmText: 'Reset everything',
       confirmStyle: 'danger',
     });

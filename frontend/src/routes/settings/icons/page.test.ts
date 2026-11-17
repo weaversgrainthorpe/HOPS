@@ -372,7 +372,7 @@ describe('/settings/icons', () => {
 		render(Page);
 		await screen.findByRole('list', { name: 'Your icons' });
 		await fireEvent.click(screen.getByRole('button', { name: 'Delete Alpha <b>bold</b>' }));
-		const dlg = await screen.findByRole('dialog', { name: /This icon is in use/ });
+		const dlg = await screen.findByRole('dialog', { name: /^Delete ".*"\?$/ });
 		const places = within(dlg).getByRole('list', { name: 'Where it is used' });
 		expect(within(places).getAllByRole('listitem').map((l) => l.textContent)).toEqual([
 			'Tile "Plex" on Home › Main',
@@ -392,7 +392,7 @@ describe('/settings/icons', () => {
 		render(Page);
 		await screen.findByRole('list', { name: 'Your icons' });
 		await fireEvent.click(screen.getByRole('button', { name: 'Delete Bravo' }));
-		const dlg = await screen.findByRole('dialog', { name: /This icon is in use/ });
+		const dlg = await screen.findByRole('dialog', { name: /^Delete ".*"\?$/ });
 		expect(dlg.textContent).toContain('Folder "New" on Home › Main');
 		expect(dlg.textContent).toContain('since this list was read');
 	});
@@ -479,7 +479,7 @@ describe('/settings/icons', () => {
 		await waitFor(() => expect(api.updateIconCategory).toHaveBeenCalledWith('spare', { name: 'Extra' }));
 
 		await fireEvent.click(screen.getByRole('button', { name: 'Delete category Mine' }));
-		const dlg = await screen.findByRole('dialog', { name: /Delete category/ });
+		const dlg = await screen.findByRole('dialog', { name: /^Delete ".*"\?$/ });
 		expect(dlg.textContent).toContain('"Mine" has 1 icon');
 		await fireEvent.change(within(dlg).getByLabelText('Move its icons to'), { target: { value: 'spare' } });
 		await fireEvent.click(within(dlg).getByRole('button', { name: 'Move icons and delete' }));
@@ -503,7 +503,7 @@ describe('/settings/icons', () => {
 		render(Page);
 		await screen.findByRole('list', { name: 'Your categories' });
 		await fireEvent.click(screen.getByRole('button', { name: 'Delete category Spare' }));
-		const dlg = await screen.findByRole('dialog', { name: /Delete category/ });
+		const dlg = await screen.findByRole('dialog', { name: /^Delete ".*"\?$/ });
 		expect(dlg.textContent).toContain('"Spare" has 4 icons');
 	});
 
@@ -523,7 +523,7 @@ describe('/settings/icons', () => {
 		render(Page);
 		await screen.findByRole('list', { name: 'Your categories' });
 		await fireEvent.click(screen.getByRole('button', { name: 'Delete category Mine' }));
-		const dlg = await screen.findByRole('dialog', { name: /Delete category/ });
+		const dlg = await screen.findByRole('dialog', { name: /^Delete ".*"\?$/ });
 		expect((within(dlg).getByLabelText('Move its icons to') as HTMLSelectElement).value).toBe('uploads');
 	});
 

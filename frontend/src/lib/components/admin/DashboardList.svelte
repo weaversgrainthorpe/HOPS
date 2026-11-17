@@ -268,8 +268,8 @@
   async function handleDelete(dashboard: LayoutDashboard) {
     if (deleteRefused(dashboard)) return;
     const confirmed = await confirm({
-      title: 'Delete dashboard',
-      message: `Delete "${dashboard.name}" with all its tabs, folders and tiles? This can't be undone.`,
+      title: `Delete "${dashboard.name}"?`,
+      message: "All its tabs, folders and tiles go with it. This can't be undone.",
       confirmText: 'Delete',
       confirmStyle: 'danger'
     });

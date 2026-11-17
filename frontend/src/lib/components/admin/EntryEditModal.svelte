@@ -659,6 +659,7 @@
 <Modal
   id="entry-edit"
   title={forRow ? 'Edit the tile to add' : entry.id ? 'Edit tile' : 'New tile'}
+  titleIcon="mdi:application-edit-outline"
   onClose={onCancel}
   onBeforeClose={handleBeforeClose}
 >

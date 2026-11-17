@@ -15,26 +15,53 @@ export type OfflineCopyState = 'checking' | 'ready' | 'needs-https' | 'unavailab
 
 export const offlineCopy = writable<OfflineCopyState>('checking');
 
+/** About HOPS's Offline copy line: what the copy is for and its state, in normal body text. */
+export interface OfflineCopyLine {
+  /** The sentence after "Offline copy:" ("ready. If the HOPS server is down, …"). */
+  text: string;
+  /** 'error' for a copy that couldn't be saved or updated: the error colour and an icon, never calm grey. */
+  tone: 'normal' | 'error';
+  /** Where to read how to fix it (a new tab). */
+  link?: { href: string; label: string };
+}
+
+/** Where the deployment guide explains opening HOPS with https:// (USER_GUIDE's offline-copy section points there too). */
+export const HTTPS_GUIDE_URL = 'https://github.com/weaversgrainthorpe/HOPS/blob/main/DEPLOY.md#https';
+
 /**
  * What About HOPS says about the offline copy. A signed-in admin's browser keeps no copy of the
- * dashboards (every config read it gets is private, and a kept one is dropped), so "Ready" would
+ * dashboards (every config read it gets is private, and a kept one is dropped), so "ready" would
  * claim a copy that isn't there: while signed in it says the copy is off. Problems are still said
  * as they are, since they hold for this browser's signed-out viewers too.
  */
-export function offlineCopyText(state: OfflineCopyState, signedIn: boolean): string {
-  if (signedIn && state === 'ready') return OFFLINE_COPY_OFF_SIGNED_IN;
-  return OFFLINE_COPY_TEXT[state];
+export function offlineCopyLine(state: OfflineCopyState, signedIn: boolean): OfflineCopyLine {
+  if (signedIn && state === 'ready') return { text: OFFLINE_COPY_OFF_SIGNED_IN, tone: 'normal' };
+  return OFFLINE_COPY_LINES[state];
 }
 
-export const OFFLINE_COPY_OFF_SIGNED_IN = "Off while you're signed in";
+export const OFFLINE_COPY_OFF_SIGNED_IN =
+  "off while you're signed in, so this browser keeps no copy of private settings.";
 
-const OFFLINE_COPY_TEXT: Record<OfflineCopyState, string> = {
-  checking: 'Setting up…',
-  ready: 'Ready',
-  'needs-https': 'Needs HOPS opened with an https:// address (or as localhost on its own computer)',
-  unavailable: 'Not available in this browser',
-  failed: "Couldn't be saved",
-  'update-failed': "Couldn't be updated; the previous version is still kept"
+const OFFLINE_COPY_LINES: Record<OfflineCopyState, OfflineCopyLine> = {
+  checking: { text: 'being set up in this browser…', tone: 'normal' },
+  ready: { text: 'ready. If the HOPS server is down, this browser can still open your dashboards.', tone: 'normal' },
+  'needs-https': {
+    text: 'off. Browsers only keep an offline copy of a site opened with https://, and this HOPS is opened with http://.',
+    tone: 'normal',
+    link: { href: HTTPS_GUIDE_URL, label: 'How to open HOPS with https:// →' }
+  },
+  unavailable: {
+    text: "not available in this browser (for example in a private window, or where site data is blocked), so if the HOPS server is down, this browser can't open your dashboards.",
+    tone: 'normal'
+  },
+  failed: {
+    text: "couldn't be saved, so if the HOPS server is down, this browser may not open your dashboards. Reload the page to try again.",
+    tone: 'error'
+  },
+  'update-failed': {
+    text: "couldn't be updated. The previous copy is still kept, so if the HOPS server is down, this browser opens your dashboards as they were then. Reload the page to try again.",
+    tone: 'error'
+  }
 };
 
 export const OFFLINE_COPY_FAILED =

@@ -144,8 +144,8 @@
   async function handleDelete(d: DiscoveryDetector) {
     if (d.source !== 'user') return;
     const ok = await confirm({
-      title: `Delete detector "${d.name}"?`,
-      message: 'Existing scan results that already used this detector stay intact — only new scans are affected.',
+      title: `Delete "${d.name}"?`,
+      message: "Scan results that already used this detector stay as they are; only new scans are affected. This can't be undone.",
       confirmText: 'Delete',
       confirmStyle: 'danger',
     });
@@ -170,8 +170,8 @@
     const ok = await confirm({
       title: `Delete ${label}?`,
       message: p.name?.trim()
-        ? `This saved detector can't be read, so scans skip it. Deleting it removes it for good.`
-        : `One saved detector can't be read, so its name isn't known and scans skip it. Deleting it removes it for good.`,
+        ? `This saved detector can't be read, so scans skip it. This can't be undone.`
+        : `One saved detector can't be read, so its name isn't known and scans skip it. This can't be undone.`,
       confirmText: 'Delete',
       confirmStyle: 'danger',
     });

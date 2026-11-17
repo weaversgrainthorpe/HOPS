@@ -105,8 +105,8 @@
   async function handleRestore(backup: BackupInfo) {
     if (restoreRefused()) return;
     const confirmed = await confirm({
-      title: 'Restore backup',
-      message: `Restore from "${backup.name}"? A safety backup of the current data is taken first; if that fails, nothing is restored. HOPS then restarts to apply the restore: changes made in the next few seconds won't be included.`,
+      title: `Restore "${backup.name}"?`,
+      message: `A safety backup of the current data is taken first; if that fails, nothing is restored. HOPS then restarts to apply the restore: changes made in the next few seconds won't be included.`,
       confirmText: 'Restore',
       confirmStyle: 'warning',
     });
@@ -133,8 +133,8 @@
 
   async function handleDelete(backup: BackupInfo) {
     const confirmed = await confirm({
-      title: 'Delete backup',
-      message: `Delete the backup "${backup.name}"? This can't be undone.`,
+      title: `Delete "${backup.name}"?`,
+      message: "This backup file is removed from HOPS. This can't be undone.",
       confirmText: 'Delete',
       confirmStyle: 'danger',
     });

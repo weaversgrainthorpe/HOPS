@@ -21,9 +21,7 @@
   } from '$lib/icons/iconManage';
   import { toast } from '$lib/stores/toast';
   import { onDestroy, onMount } from 'svelte';
-  import { focusTrap } from '$lib/utils/focusTrap';
-  import { dialogContentKeydown, dialogWindowEscape } from '$lib/utils/dialogKeys';
-  import { portal } from '$lib/utils/portal';
+  import Modal from '$lib/components/shared/Modal.svelte';
   import { orderCategories } from '$lib/utils/categoryOrder';
 
   interface IconSelection {
@@ -163,7 +161,6 @@
     return category?.name || categoryId;
   }
 
-  let dialogEl = $state<HTMLElement>();
   /** Escape closes an open form first, then the picker. */
   function handleEscape() {
     if (showAddIcon || showAddCategory || showFromAddress || renamingCategory) {
@@ -175,11 +172,6 @@
       onCancel();
     }
   }
-  // Escape: the content element handles it (dialogKeys); window is the fallback for focus outside.
-  function handleKeydown(e: KeyboardEvent) {
-    dialogWindowEscape(e, dialogEl, handleEscape);
-  }
-
   function handleSelectIcon(iconData: IconType) {
     // The pending upload itself chosen: it is kept (the tile will use it).
     if (iconData.id === newIconUploadId) newIconUploadId = '';
@@ -334,29 +326,9 @@
   }
 </script>
 
-<svelte:window onkeydown={handleKeydown} />
-
-<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-<div use:portal class="modal-backdrop" onclick={onCancel}>
-  <div
-    bind:this={dialogEl}
-    class="modal-content"
-    onclick={(e) => e.stopPropagation()}
-    onkeydown={(e) => dialogContentKeydown(e, handleEscape)}
-    role="dialog"
-    aria-modal="true"
-    aria-labelledby="icon-picker-title"
-    tabindex="-1"
-    use:focusTrap
-  >
-    <div class="modal-header">
-      <h2 id="icon-picker-title">Choose an icon</h2>
-      <button class="close-btn" onclick={onCancel} aria-label="Close icon picker">
-        <Icon icon="mdi:close" width="24" />
-      </button>
-    </div>
-
-    <div class="modal-body">
+<!-- Above the dialog that opens it (tile, folder, tab, detector). -->
+<Modal id="icon-picker" title="Choose an icon" titleIcon="mdi:emoticon-outline" onClose={onCancel} onEscape={handleEscape} maxWidth="900px" zIndex="var(--z-modal-overlay)">
+    <div class="picker-body">
       {#if loading}
         <div class="loading-message">
           <Icon icon="mdi:loading" width="32" class="spin" />
@@ -615,15 +587,14 @@
       {/if}
     </div>
 
-    <div class="modal-footer">
-      <div class="footer-help">
-        <Icon icon="mdi:information-outline" width="16" />
-        <span>Click an icon to choose it. Your own icons can be edited and deleted here, as in Settings › Icons.</span>
-      </div>
-      <ActionButton action="cancel" onclick={onCancel} />
+  {#snippet footer()}
+    <div class="footer-help">
+      <Icon icon="mdi:information-outline" width="16" />
+      <span>Click an icon to choose it. Your own icons can be edited and deleted here, as in Settings › Icons.</span>
     </div>
-  </div>
-</div>
+    <ActionButton action="cancel" onclick={onCancel} />
+  {/snippet}
+</Modal>
 
 <IconManageDialogs
   bind:this={manage}
@@ -636,69 +607,7 @@
 />
 
 <style>
-  .modal-backdrop {
-    position: fixed;
-    top: 0;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    background: rgba(0, 0, 0, 0.7);
-    backdrop-filter: blur(4px);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    z-index: var(--z-modal-overlay);
-    padding: 1rem;
-  }
-
-  .modal-content {
-    background: var(--bg-secondary);
-    border-radius: 0.75rem;
-    width: 100%;
-    max-width: 900px;
-    max-height: 90vh;
-    display: flex;
-    flex-direction: column;
-    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
-  }
-
-  .modal-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    padding: 1.5rem;
-    border-bottom: 1px solid var(--border);
-  }
-
-  .modal-header h2 {
-    font-size: 1.5rem;
-    font-weight: 600;
-    color: var(--text-primary);
-    margin: 0;
-  }
-
-  .close-btn {
-    background: none;
-    border: none;
-    color: var(--text-secondary);
-    cursor: pointer;
-    padding: 0.5rem;
-    border-radius: 0.375rem;
-    transition: all 0.2s;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-  }
-
-  .close-btn:hover {
-    background: var(--bg-tertiary);
-    color: var(--text-primary);
-  }
-
-  .modal-body {
-    flex: 1;
-    overflow-y: auto;
-    padding: 1.5rem;
+  .picker-body {
     display: flex;
     flex-direction: column;
     gap: 1.5rem;
@@ -951,16 +860,8 @@
   }
 
 
-  .modal-footer {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 1rem;
-    padding: 1.5rem;
-    border-top: 1px solid var(--border);
-  }
-
   .footer-help {
+    margin-right: auto;
     display: flex;
     align-items: center;
     gap: 0.5rem;

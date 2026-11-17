@@ -102,7 +102,7 @@ test('Settings › Backgrounds: upload, where used, Locate, Delete names the fol
   // Delete asks first and names the folder.
   await page.goto('/settings/backgrounds');
   await row.getByRole('button', { name: `Delete ${pictureName}` }).click();
-  const dlg = page.getByRole('dialog', { name: 'Delete background' });
+  const dlg = page.getByRole('dialog', { name: `Delete "${pictureName}"?` });
   await expect(dlg).toBeVisible();
   await expect(dlg.getByRole('list', { name: 'Where it is used' })).toContainText(`${f.name} › Media › Services`);
   await expect(dlg).toContainText('A folder shows what is behind it.');

@@ -285,9 +285,9 @@ test.describe('factory reset: emergency-stop button', () => {
 		await page.route('**/api/config/reset', (r) => { resets++; return r.abort(); });
 		await open(page, '/settings/reset', 'Factory reset');
 		await page.getByRole('button', { name: 'Factory reset', exact: true }).click();
-		const dlg = page.getByRole('dialog', { name: 'Factory reset' });
+		const dlg = page.getByRole('dialog', { name: 'Reset everything to defaults?' });
 		await expect(dlg).toBeVisible();
-		await expect(dlg).toContainText(/cannot be undone/);
+		await expect(dlg).toContainText(/can't be undone/);
 		await dlg.getByRole('button', { name: 'Cancel' }).click();
 		await expect(dlg).toHaveCount(0);
 		expect(resets).toBe(0);
@@ -303,7 +303,7 @@ test.describe('factory reset: emergency-stop button', () => {
 		await page.keyboard.down('Space');
 		await expect.poll(() => btn.locator('.estop-cap').evaluate((e) => getComputedStyle(e).transform)).not.toBe(before);
 		await page.keyboard.up('Space');
-		const dlg = page.getByRole('dialog', { name: 'Factory reset' });
+		const dlg = page.getByRole('dialog', { name: 'Reset everything to defaults?' });
 		await expect(dlg).toBeVisible();
 		await page.keyboard.press('Escape');
 		await expect(dlg).toHaveCount(0);

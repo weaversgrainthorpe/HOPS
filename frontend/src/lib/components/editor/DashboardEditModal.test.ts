@@ -12,7 +12,9 @@ vi.mock('$lib/utils/api', async () => {
 		saveDashboardSettings: vi.fn(),
 		saveDashboardV3: vi.fn(),
 		listSettings: vi.fn(),
-		getBackgrounds: vi.fn(() => Promise.resolve({ categories: [], images: [] }))
+		getBackgrounds: vi.fn(() => Promise.resolve({ categories: [], images: [] })),
+		getBackgroundUsage: vi.fn(),
+		deleteBackground: vi.fn()
 	};
 });
 

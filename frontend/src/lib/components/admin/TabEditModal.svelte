@@ -145,6 +145,7 @@
 <Modal
   id="tab-edit"
   title={tabName ? 'Edit tab' : 'New tab'}
+  titleIcon="mdi:tab"
   onClose={onCancel}
   onBeforeClose={handleBeforeClose}
   maxWidth="520px"

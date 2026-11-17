@@ -66,13 +66,13 @@ describe('IconEditModal', () => {
 		await fireEvent.click(screen.getByRole('button', { name: /Browse/ }));
 		await screen.findByText('Alpha', { selector: '.icon-name' });
 		await fireEvent.click(screen.getByRole('button', { name: 'Delete Alpha' }));
-		const dlg = await screen.findByRole('dialog', { name: /This icon is in use/ });
+		const dlg = await screen.findByRole('dialog', { name: /^Delete ".*"\?$/ });
 		api.getIcons.mockResolvedValue([]);
 		await fireEvent.click(within(dlg).getByRole('button', { name: 'Delete anyway' }));
 		await waitFor(() => expect(p.onIconUrlChange).toHaveBeenCalledWith(undefined));
 		expect(p.onIconChange).toHaveBeenCalledWith(undefined);
 		expect((await screen.findByTestId('icon-deleted-notice')).textContent).toContain('The icon "Alpha" was deleted from your icons, so this uses its default icon now');
-		await fireEvent.click(screen.getByRole('button', { name: 'Close icon picker' }));
+		await fireEvent.click(within(screen.getByRole('dialog', { name: 'Choose an icon' })).getAllByRole('button', { name: 'Close' })[0]);
 		// Typing a name (or the ×) means the admin moved on: the notice goes.
 		await fireEvent.input(screen.getByRole('combobox'), { target: { value: 'mdi:server' } });
 		await waitFor(() => expect(screen.queryByTestId('icon-deleted-notice')).toBeNull());

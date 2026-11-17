@@ -60,10 +60,11 @@
     }
   }
 
-  async function handleDelete(id: string) {
+  async function handleDelete(scan: DiscoveryScan) {
+    const id = scan.id;
     const ok = await confirm({
-      title: 'Delete scan',
-      message: 'Delete this scan and its results? This can\'t be undone.',
+      title: scan.label?.trim() ? `Delete "${scan.label.trim()}"?` : `Delete the scan of ${scan.cidr}?`,
+      message: 'Its results go with it. This can\'t be undone.',
       confirmText: 'Delete',
       confirmStyle: 'danger',
     });
@@ -201,7 +202,7 @@
                   <Icon icon="mdi:stop" width="18" />
                 </button>
               {/if}
-              <ActionButton action="delete" iconOnly title="Delete scan" ariaLabel="Delete scan" onclick={() => handleDelete(scan.id)} />
+              <ActionButton action="delete" iconOnly title="Delete scan" ariaLabel="Delete scan" onclick={() => handleDelete(scan)} />
             </td>
           </tr>
         {/each}

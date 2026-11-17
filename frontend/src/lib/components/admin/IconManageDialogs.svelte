@@ -140,10 +140,10 @@
       return;
     }
     const ok = await confirm({
-      title: 'Delete icon',
+      title: `Delete "${icon.name}"?`,
       message: uses
-        ? `Delete "${icon.name}"? It isn't used on any dashboard. Its image file is removed from HOPS.`
-        : `Delete "${icon.name}"? Where it is used couldn't be checked here${why ? ` (${why})` : ''}, so HOPS checks before deleting and stops if it is in use.`,
+        ? "It isn't used on any dashboard. Its image file is removed from HOPS. This can't be undone."
+        : `Where it is used couldn't be checked here${why ? ` (${why})` : ''}, so HOPS checks before deleting and stops if it is in use. This can't be undone.`,
       confirmText: 'Delete',
       confirmStyle: 'danger'
     });
@@ -188,8 +188,8 @@
       return;
     }
     const ok = await confirm({
-      title: 'Delete category',
-      message: `Delete the category "${c.name}"? It has no icons.`,
+      title: `Delete "${c.name}"?`,
+      message: "This icon category has no icons. This can't be undone.",
       confirmText: 'Delete',
       confirmStyle: 'danger'
     });
@@ -248,7 +248,7 @@
 
 {#if inUse}
   {@const target = inUse}
-  <Modal id="icon-in-use" title="This icon is in use" titleIcon="mdi:alert-outline" onClose={() => (inUse = null)} maxWidth="560px" {zIndex}>
+  <Modal id="icon-in-use" title={`Delete "${target.icon.name}"?`} titleIcon="mdi:alert-outline" onClose={() => (inUse = null)} maxWidth="560px" {zIndex}>
     <div class="dialog-form">
       <p>
         "{target.icon.name}" is used in {target.uses.length} place{target.uses.length === 1 ? '' : 's'}.{#if target.note}{' '}{target.note}{/if}{' '}If you delete it, these will show no image:
@@ -266,7 +266,7 @@
 
 {#if catDelete}
   {@const cd = catDelete}
-  <Modal id="category-delete" title="Delete category" titleIcon="mdi:folder-remove-outline" onClose={() => (catDelete = null)} maxWidth="480px" {zIndex}>
+  <Modal id="category-delete" title={`Delete "${cd.category.name}"?`} titleIcon="mdi:folder-remove-outline" onClose={() => (catDelete = null)} maxWidth="480px" {zIndex}>
     <form class="dialog-form" onsubmit={(e) => { e.preventDefault(); void doCategoryDelete(cd.category, catDeleteTarget); }}>
       <p>"{cd.category.name}" has {cd.count} icon{cd.count === 1 ? '' : 's'}. Icons are never deleted with their category: choose where they go.</p>
       <div class="field">

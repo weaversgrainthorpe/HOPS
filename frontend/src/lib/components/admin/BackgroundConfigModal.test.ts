@@ -9,6 +9,7 @@ vi.mock('$lib/utils/api', () => ({
   getBackgrounds: (...a: unknown[]) => getBackgrounds(...a),
   uploadBackground: vi.fn(),
   deleteBackground: vi.fn(),
+  getBackgroundUsage: vi.fn(),
   createBackgroundCategory: vi.fn()
 }));
 
@@ -472,5 +473,32 @@ describe('folder background: pictures only', () => {
       await save();
       expect(onSave.mock.calls[0][0]).toMatchObject({ type: 'image', value: '/presets/network-grid.jpg' });
     });
+  });
+});
+
+// Task 53 (C2): deleting a picture from the picker asks Settings › Backgrounds' own question: where it
+// is used, read now, with Locate, and "Delete anyway"; never a generic warning that points elsewhere.
+describe('BackgroundConfigModal: deleting a picture is the Backgrounds page delete', () => {
+  it('a picture in use lists its places first; Delete anyway deletes it and drops it from the gallery', async () => {
+    const api = await import('$lib/utils/api');
+    const url = '/backgrounds/rack.jpg';
+    getBackgrounds.mockResolvedValue({ categories: [], images: [{ id: 'rk', name: 'Rack room', url, category: 'uploaded', source: 'uploaded' }] });
+    vi.mocked(api.getBackgroundUsage).mockResolvedValue({
+      fetchedAt: new Date().toISOString(),
+      files: {},
+      uses: { [url]: [{ kind: 'tab', id: 't1', name: 'Media', tabId: 't1', tab: 'Media', dashboardId: 'd1', dashboardPath: '/home', dashboard: 'Home' }] }
+    });
+    vi.mocked(api.deleteBackground).mockResolvedValue(undefined);
+    open('tab', { type: 'image', value: url });
+    const del = await screen.findByTitle('Delete');
+    await fireEvent.click(del);
+    const dlg = await screen.findByRole('dialog', { name: 'Delete "Rack room"?' });
+    const places = within(dlg).getByRole('list', { name: 'Where it is used' });
+    expect(within(places).getAllByRole('listitem').map((li) => li.querySelector('.where')?.textContent)).toEqual(['Home › Media']);
+    expect(dlg.textContent).not.toContain('open Settings › Backgrounds');
+    await fireEvent.click(within(dlg).getByRole('button', { name: 'Delete anyway' }));
+    await waitFor(() => expect(api.deleteBackground).toHaveBeenCalledWith('rk'));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Delete "Rack room"?' })).toBeNull());
+    expect(screen.queryByTitle('Delete')).toBeNull();
   });
 });

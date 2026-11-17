@@ -72,13 +72,14 @@ export function describeDelete(d: LayoutDashboard, ids: string[]): { title: stri
   const what = counted(tiles, folders.length);
 
   let title: string;
-  if (nodes.length === 1) title = `Delete this ${folders.length === 1 ? 'folder' : 'tile'}?`;
+  // One thing: the question names it (as every delete question does); its name isn't repeated below.
+  if (nodes.length === 1) title = `Delete "${nodes[0].name || 'Untitled'}"?`;
   else if (tiles === 0 || folders.length === 0) title = `Delete these ${what}?`;
   else title = `Delete ${what}?`;
 
   const names = nodes.slice(0, NAMES_SHOWN).map((n) => n.name || 'Untitled');
   const more = nodes.length - names.length;
-  const parts = [names.join(', ') + (more > 0 ? ` and ${more} more` : '') + '.'];
+  const parts = nodes.length === 1 ? [] : [names.join(', ') + (more > 0 ? ` and ${more} more` : '') + '.'];
   if (folders.length > 0) {
     const held = heldBy(folders);
     const one = folders.length === 1;

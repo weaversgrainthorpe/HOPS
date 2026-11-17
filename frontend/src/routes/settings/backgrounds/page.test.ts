@@ -344,9 +344,9 @@ describe('Settings › Backgrounds', () => {
 		await shown();
 		api.deleteBackground.mockResolvedValue(undefined);
 		await fireEvent.click(within(rowOf(yours(), A)).getByRole('button', { name: 'Delete Rack room' }));
-		const dlg = await screen.findByRole('dialog', { name: 'Delete background' });
+		const dlg = await screen.findByRole('dialog', { name: 'Delete "Rack room"?' });
 		expect(api.getBackgroundUsage).toHaveBeenCalledTimes(2);
-		expect(dlg.textContent).toContain('"Rack room" is used by these 3 places');
+		expect(dlg.textContent).toContain('It is used by these 3 places');
 		const places = within(dlg).getByRole('list', { name: 'Where it is used' });
 		expect(within(places).getAllByRole('listitem').map((li) => li.querySelector('.where')?.textContent)).toEqual([
 			'Home', 'Home › Media', 'Home › Media › Services'
@@ -358,7 +358,7 @@ describe('Settings › Backgrounds', () => {
 		expect(confirmMock).not.toHaveBeenCalled();
 		await fireEvent.click(within(dlg).getByRole('button', { name: 'Delete anyway' }));
 		await waitFor(() => expect(api.deleteBackground).toHaveBeenCalledWith('aaaa'));
-		await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Delete background' })).toBeNull());
+		await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Delete "Rack room"?' })).toBeNull());
 	});
 
 	it('Delete of an unused picture asks plainly; Keep (no) deletes nothing', async () => {

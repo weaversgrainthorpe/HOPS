@@ -87,19 +87,58 @@ describe('AboutModal backend version', () => {
 });
 
 describe('AboutModal offline copy', () => {
-  it("doesn't say Ready while signed in: this browser keeps no copy then", () => {
+  const line = () => screen.getByTestId('offline-copy');
+
+  it("is its own line in normal text, not a version box, beside the data folder", () => {
+    offlineCopy.set('ready');
+    isAuthenticated.set(false);
+    render(AboutModal, { onClose: () => {} });
+    expect(line().textContent?.replace(/\s+/g, ' ').trim()).toBe(
+      'Offline copy: ready. If the HOPS server is down, this browser can still open your dashboards.'
+    );
+    expect(line().closest('.version-info')).toBeNull();
+    expect(line().nextElementSibling?.classList.contains('data-dir')).toBe(true);
+    expect(line().classList.contains('error')).toBe(false);
+  });
+
+  it("doesn't say ready while signed in: this browser keeps no copy then", () => {
     offlineCopy.set('ready');
     isAuthenticated.set(true);
     render(AboutModal, { onClose: () => {} });
-    expect(screen.getByText("Off while you're signed in")).toBeTruthy();
-    expect(screen.queryByText('Ready')).toBeNull();
+    expect(line().textContent).toContain("Offline copy: off while you're signed in, so this browser keeps no copy of private settings.");
+    expect(line().textContent).not.toContain('ready');
     isAuthenticated.set(false);
   });
-  it('says Ready when signed out', () => {
-    offlineCopy.set('ready');
-    isAuthenticated.set(false);
+
+  it('needs https: says why, and links to how to set up https', () => {
+    offlineCopy.set('needs-https');
     render(AboutModal, { onClose: () => {} });
-    expect(screen.getByText('Ready')).toBeTruthy();
+    expect(line().textContent).toContain('Browsers only keep an offline copy of a site opened with https://, and this HOPS is opened with http://.');
+    const link = within(line()).getByRole('link', { name: 'How to open HOPS with https:// →' });
+    expect(link.getAttribute('href')).toMatch(/DEPLOY\.md#https$/);
+    expect(link.getAttribute('target')).toBe('_blank');
+  });
+
+  it('a failed copy is an error: error colour and an icon', async () => {
+    offlineCopy.set('failed');
+    render(AboutModal, { onClose: () => {} });
+    expect(line().classList.contains('error')).toBe(true);
+    await waitFor(() => expect(line().querySelector('svg')).not.toBeNull());
+    offlineCopy.set('ready');
+  });
+});
+
+describe('AboutModal is the shared dialog', () => {
+  it('has the shared header, close button and a Close in the footer', async () => {
+    const onClose = vi.fn();
+    render(AboutModal, { onClose });
+    const dlg = screen.getByRole('dialog', { name: 'HOPS' });
+    expect(dlg.querySelector('.modal-header')).not.toBeNull();
+    expect(dlg.querySelector('.modal-header .close-btn')?.getAttribute('title')).toBe('Close (Esc)');
+    const footerClose = dlg.querySelector('.modal-footer button[data-action="close"]') as HTMLButtonElement;
+    expect(footerClose).not.toBeNull();
+    await fireEvent.click(footerClose);
+    expect(onClose).toHaveBeenCalled();
   });
 });
 

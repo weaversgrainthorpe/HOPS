@@ -3,8 +3,7 @@
   import Icon from '@iconify/svelte';
   import { theme, setTheme, applyThemePreset } from '$lib/stores/theme';
   import { browser } from '$app/environment';
-  import { focusTrap } from '$lib/utils/focusTrap';
-  import { dialogContentKeydown, dialogWindowEscape } from '$lib/utils/dialogKeys';
+  import Modal from '$lib/components/shared/Modal.svelte';
   import { createGridKeyboardHandler } from '$lib/utils/gridKeyboardNav';
   import { recentOn, setRecentOn, clearRecent } from '$lib/utils/recentTiles';
   import { toast } from '$lib/stores/toast';
@@ -206,12 +205,6 @@
     onClose();
   }
 
-  let dialogEl = $state<HTMLElement>();
-  // Escape: the content element handles it (dialogKeys); window is the fallback for focus outside.
-  function handleKeydown(e: KeyboardEvent) {
-    dialogWindowEscape(e, dialogEl, onClose);
-  }
-
   // Load saved preset on mount
   if (browser) {
     const savedPreset = localStorage.getItem('hops_theme_preset');
@@ -241,29 +234,7 @@
   );
 </script>
 
-<svelte:window onkeydown={handleKeydown} />
-
-<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-<div class="modal-backdrop" onclick={onClose}>
-  <div
-    bind:this={dialogEl}
-    class="modal-content"
-    onclick={(e) => e.stopPropagation()}
-    onkeydown={(e) => dialogContentKeydown(e, onClose)}
-    role="dialog"
-    aria-modal="true"
-    aria-labelledby="theme-settings-title"
-    tabindex="-1"
-    use:focusTrap
-  >
-    <div class="modal-header">
-      <h2 id="theme-settings-title">Theme settings</h2>
-      <button class="close-btn" onclick={onClose} aria-label="Close">
-        <Icon icon="mdi:close" width="24" />
-      </button>
-    </div>
-
-    <div class="modal-body">
+<Modal id="theme-settings" title="Theme settings" titleIcon="mdi:palette" {onClose}>
       <section class="section">
         <h3 id="mode-label">Brightness mode</h3>
         <div
@@ -362,74 +333,14 @@
           <p style="margin-top: 0.5rem;">Your theme is saved in this browser, so each device can have its own.</p>
         </div>
       </div>
-    </div>
 
-    <div class="modal-footer">
-      <ActionButton action="cancel" onclick={onClose} />
-      <ActionButton action="save" onclick={handleApply} />
-    </div>
-  </div>
-</div>
+  {#snippet footer()}
+    <ActionButton action="cancel" onclick={onClose} />
+    <ActionButton action="save" onclick={handleApply} />
+  {/snippet}
+</Modal>
 
 <style>
-  .modal-backdrop {
-    position: fixed;
-    inset: 0;
-    background: rgba(0, 0, 0, 0.7);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    z-index: var(--z-modal);
-    padding: 1rem;
-  }
-
-  .modal-content {
-    background: var(--bg-primary);
-    border-radius: 0.75rem;
-    width: 100%;
-    max-width: 600px;
-    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
-    max-height: 90vh;
-    display: flex;
-    flex-direction: column;
-  }
-
-  .modal-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 1.5rem;
-    border-bottom: 1px solid var(--border);
-  }
-
-  .modal-header h2 {
-    margin: 0;
-    font-size: 1.5rem;
-  }
-
-  .close-btn {
-    background: none;
-    border: none;
-    color: var(--text-secondary);
-    cursor: pointer;
-    padding: 0.5rem;
-    border-radius: 0.375rem;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-  }
-
-  .close-btn:hover {
-    background: var(--bg-tertiary);
-    color: var(--text-primary);
-  }
-
-  .modal-body {
-    padding: 1.5rem;
-    overflow-y: auto;
-    flex: 1;
-  }
-
   .section {
     margin-bottom: 2rem;
   }
@@ -607,15 +518,7 @@
     color: var(--text-secondary);
   }
 
-  .modal-footer {
-    display: flex;
-    gap: 0.75rem;
-    justify-content: flex-end;
-    padding: 1.5rem;
-    border-top: 1px solid var(--border);
-  }
-
-  button {
+  .section button {
     display: flex;
     align-items: center;
     gap: 0.5rem;

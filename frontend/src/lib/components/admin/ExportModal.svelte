@@ -118,6 +118,10 @@
       <p><strong>Tip:</strong> A single dashboard can be imported into any HOPS. It is added alongside the dashboards already there, with its address changed if another dashboard already uses it.</p>
     </div>
   </div>
+
+  {#snippet footer()}
+    <ActionButton action="close" onclick={onClose} />
+  {/snippet}
 </Modal>
 
 <style>

@@ -562,6 +562,15 @@ rest yourself, from the screen, without waiting for a release.
   longer looks like "no matches". Error words are easier to read on dark
   themes, messages say "Couldn't …", and messages after you delete, save or
   copy something name it (for example *Deleted "Home"*).
+- **Dialogs look and work the same everywhere.** About, Help, Theme
+  settings, the icon picker and the background picker now share every
+  other dialog's look, title bar with an icon, close button and Escape;
+  windows that only show information end with **Close**. Every delete
+  question names what goes (*Delete "Home"?*) and says *This can't be
+  undone.* where it can't, and deleting a background picture from a
+  dashboard, tab or folder dialog lists where it is used first, as
+  **Settings › Backgrounds** does. **About HOPS** says in plain words what
+  the **Offline copy** is for and whether it is working.
 - **A smaller download**: about 62 MB instead of 91 MB (amd64). Pictures
   and icons are stored compressed, and the background presets are smaller
   files that look the same.

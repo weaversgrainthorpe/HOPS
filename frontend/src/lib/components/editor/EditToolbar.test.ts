@@ -275,7 +275,7 @@ describe('EditToolbar', () => {
     toggleNode('f1', false);
     toggleNode('x', true);
     await key('Delete');
-    expect(get(confirmModalState).options?.title).toBe('Delete this folder?');
+    expect(get(confirmModalState).options?.title).toBe('Delete "F1"?');
     await answerConfirm(true);
     expect(nodeIn(draft(), 'f1')).toBeUndefined();
     expect(nodeIn(draft(), 'a')).toBeDefined();

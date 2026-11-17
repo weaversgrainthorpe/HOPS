@@ -143,7 +143,7 @@ describe('IconPickerModal: the same manage actions as Settings › Icons', () =>
 		const { onCurrentDeleted } = open({ currentImageUrl: '/icons/a.png' });
 		await screen.findByText('Alpha', { selector: '.icon-name' });
 		await fireEvent.click(screen.getByRole('button', { name: 'Delete Alpha' }));
-		const dlg = await screen.findByRole('dialog', { name: /This icon is in use/ });
+		const dlg = await screen.findByRole('dialog', { name: /^Delete ".*"\?$/ });
 		const places = within(dlg).getByRole('list', { name: 'Where it is used' });
 		expect(within(places).getAllByRole('listitem')).toHaveLength(1);
 		api.getIcons.mockResolvedValue([icons[1], icons[2]]);
@@ -163,7 +163,7 @@ describe('IconPickerModal: the same manage actions as Settings › Icons', () =>
 		await fireEvent.click(screen.getByRole('button', { name: 'Delete Router' }));
 		await waitFor(() => expect(api.deleteIcon).toHaveBeenCalledWith('found-abc', { force: false }));
 		expect(confirmMock.mock.calls[0][0].message).toContain("isn't used");
-		const dlg = await screen.findByRole('dialog', { name: /This icon is in use/ });
+		const dlg = await screen.findByRole('dialog', { name: /^Delete ".*"\?$/ });
 		expect(dlg.textContent).toContain('since this list was read');
 		expect(toastMock.error).not.toHaveBeenCalled();
 		expect(onCurrentDeleted).not.toHaveBeenCalled();
@@ -211,7 +211,7 @@ describe('IconPickerModal: the same manage actions as Settings › Icons', () =>
 		await screen.findByText('Alpha', { selector: '.icon-name' });
 		await fireEvent.click(chip('mine'));
 		await fireEvent.click(screen.getByRole('button', { name: 'Delete category Mine' }));
-		const dlg = await screen.findByRole('dialog', { name: /Delete category/ });
+		const dlg = await screen.findByRole('dialog', { name: /^Delete ".*"\?$/ });
 		expect(dlg.textContent).toContain('"Mine" has 1 icon');
 		expect((within(dlg).getByLabelText('Move its icons to') as HTMLSelectElement).value).toBe('uploads');
 		await fireEvent.click(within(dlg).getByRole('button', { name: 'Move icons and delete' }));
@@ -221,7 +221,7 @@ describe('IconPickerModal: the same manage actions as Settings › Icons', () =>
 		api.deleteIconCategory.mockRejectedValueOnce(new CategoryNotEmptyError('not empty', 2));
 		await fireEvent.click(chip('spare'));
 		await fireEvent.click(screen.getByRole('button', { name: 'Delete category Spare' }));
-		const dlg2 = await screen.findByRole('dialog', { name: /Delete category/ });
+		const dlg2 = await screen.findByRole('dialog', { name: /^Delete ".*"\?$/ });
 		expect(dlg2.textContent).toContain('"Spare" has 2 icons');
 		for (const call of toastMock.error.mock.calls) expect(String(call[0])).not.toContain('Settings › Icons');
 	});

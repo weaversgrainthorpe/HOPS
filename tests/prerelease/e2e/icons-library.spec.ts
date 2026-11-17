@@ -96,7 +96,7 @@ test.describe('uploaded icons are in the library', () => {
 		const picker = page.getByRole('dialog', { name: 'Choose an icon' });
 		await picker.getByRole('button', { name: /Your icons/ }).click();
 		await expect(picker.locator('.icon-card').filter({ hasText: iconName })).toHaveCount(1);
-		await picker.getByRole('button', { name: 'Close icon picker' }).click();
+		await picker.locator('.modal-header .close-btn').click();
 		await iconDlg.locator('button[data-action="close"]').click();
 		await dlg.getByRole('button', { name: 'Save', exact: true }).click();
 		await expect(dlg).toHaveCount(0);

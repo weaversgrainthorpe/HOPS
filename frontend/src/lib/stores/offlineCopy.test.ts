@@ -3,7 +3,7 @@ import { get } from 'svelte/store';
 
 vi.mock('$app/environment', () => ({ browser: true, dev: false }));
 
-import { offlineCopy, offlineCopyText, startOfflineCopy, OFFLINE_COPY_FAILED, OFFLINE_COPY_UPDATE_FAILED } from './offlineCopy';
+import { offlineCopy, offlineCopyLine, HTTPS_GUIDE_URL, startOfflineCopy, OFFLINE_COPY_FAILED, OFFLINE_COPY_UPDATE_FAILED } from './offlineCopy';
 import { toast } from './toast';
 
 class FakeWorker extends EventTarget {
@@ -132,13 +132,33 @@ describe('offline copy', () => {
 });
 
 describe('offline copy wording in About HOPS', () => {
-  it('says Ready only to a signed-out browser: a signed-in one keeps no copy of the dashboards', () => {
-    expect(offlineCopyText('ready', false)).toBe('Ready');
-    expect(offlineCopyText('ready', true)).toBe("Off while you're signed in");
+  it('says ready only to a signed-out browser: a signed-in one keeps no copy of the dashboards', () => {
+    expect(offlineCopyLine('ready', false)).toEqual({
+      text: 'ready. If the HOPS server is down, this browser can still open your dashboards.',
+      tone: 'normal'
+    });
+    expect(offlineCopyLine('ready', true)).toEqual({
+      text: "off while you're signed in, so this browser keeps no copy of private settings.",
+      tone: 'normal'
+    });
   });
-  it('still says a problem as it is while signed in', () => {
-    expect(offlineCopyText('failed', true)).toBe("Couldn't be saved");
-    expect(offlineCopyText('needs-https', true)).toBe('Needs HOPS opened with an https:// address (or as localhost on its own computer)');
-    expect(offlineCopyText('checking', true)).toBe('Setting up…');
+  it('needs https: says why in plain words, with a link to the HTTPS guide', () => {
+    const line = offlineCopyLine('needs-https', false);
+    expect(line.text).toBe('off. Browsers only keep an offline copy of a site opened with https://, and this HOPS is opened with http://.');
+    expect(line.link?.href).toBe(HTTPS_GUIDE_URL);
+    expect(HTTPS_GUIDE_URL).toMatch(/DEPLOY\.md#https$/);
+  });
+  it('still says a problem as it is while signed in; failures are errors, never calm', () => {
+    expect(offlineCopyLine('failed', true).tone).toBe('error');
+    expect(offlineCopyLine('failed', true).text).toMatch(/^couldn't be saved, so if the HOPS server is down/);
+    expect(offlineCopyLine('update-failed', false).tone).toBe('error');
+    expect(offlineCopyLine('update-failed', false).text).toMatch(/^couldn't be updated\. The previous copy is still kept/);
+    expect(offlineCopyLine('unavailable', true).tone).toBe('normal');
+    expect(offlineCopyLine('checking', true).text).toBe('being set up in this browser…');
+  });
+  it('every state says what the copy does for the user (no bare one-word state)', () => {
+    for (const s of ['checking', 'ready', 'needs-https', 'unavailable', 'failed', 'update-failed'] as const) {
+      expect(offlineCopyLine(s, false).text.length).toBeGreaterThan(20);
+    }
   });
 });

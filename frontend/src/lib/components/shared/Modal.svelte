@@ -32,6 +32,11 @@
     onBeforeClose?: () => boolean;
     /** Selector (inside the dialog) of the element to focus on open; default: the first focusable one */
     initialFocus?: string;
+    /**
+     * What Escape does, when it is not simply "close" (the icon picker closes an open form first).
+     * The close button and the backdrop still close the dialog.
+     */
+    onEscape?: () => void;
   }
 
   let {
@@ -47,12 +52,18 @@
     children,
     footer,
     onBeforeClose,
-    initialFocus
+    initialFocus,
+    onEscape
   }: Props = $props();
 
   function tryClose() {
     if (onBeforeClose && onBeforeClose() === false) return;
     onClose();
+  }
+
+  function escape() {
+    if (onEscape) onEscape();
+    else tryClose();
   }
 
   let contentEl = $state<HTMLElement>();
@@ -61,7 +72,7 @@
   // leaves it — see dialogKeys). The window listener is the fallback for focus outside every
   // dialog, and only the topmost dialog acts on it.
   function handleWindowKeydown(e: KeyboardEvent) {
-    dialogWindowEscape(e, contentEl, tryClose);
+    dialogWindowEscape(e, contentEl, escape);
   }
 
   function handleBackdropClick(e: MouseEvent) {
@@ -84,7 +95,7 @@
     bind:this={contentEl}
     class="modal-content {contentClass}"
     onclick={(e) => e.stopPropagation()}
-    onkeydown={(e) => dialogContentKeydown(e, tryClose)}
+    onkeydown={(e) => dialogContentKeydown(e, escape)}
     role="dialog"
     aria-modal="true"
     aria-labelledby="{id}-title"
@@ -92,18 +103,19 @@
     use:focusTrap={{ initialFocus }}
     style:--modal-max-width={maxWidth}
   >
-    {#if header}
+    {#if header || title}
       <div class="modal-header">
-        {@render header()}
-      </div>
-    {:else if title}
-      <div class="modal-header">
-        <h2 id="{id}-title">
-          {#if titleIcon}
-            <Icon icon={titleIcon} width="28" />
-          {/if}
-          {title}
-        </h2>
+        {#if header}
+          <!-- A header of its own (a logo, a line under the title): its heading carries id="{id}-title". -->
+          <div class="header-content">{@render header()}</div>
+        {:else}
+          <h2 id="{id}-title">
+            {#if titleIcon}
+              <Icon icon={titleIcon} width="28" />
+            {/if}
+            {title}
+          </h2>
+        {/if}
         {#if showCloseButton}
           <button class="close-btn" onclick={tryClose} aria-label="Close" title="Close (Esc)">
             <Icon icon="mdi:close" width="24" />
@@ -173,6 +185,11 @@
     flex-shrink: 0;
   }
 
+  .header-content {
+    flex: 1;
+    min-width: 0;
+  }
+
   .modal-header h2 {
     margin: 0;
     font-size: 1.5rem;
@@ -184,6 +201,7 @@
   }
 
   .close-btn {
+    flex: none;
     background: none;
     border: none;
     color: var(--text-secondary);

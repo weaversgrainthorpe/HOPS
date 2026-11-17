@@ -16,6 +16,7 @@ vi.mock('$lib/utils/api', () => ({
   getBackgrounds: vi.fn().mockResolvedValue({ categories: [], images: [] }),
   uploadBackground: vi.fn(),
   deleteBackground: vi.fn(),
+  getBackgroundUsage: vi.fn(),
   createBackgroundCategory: vi.fn()
 }));
 

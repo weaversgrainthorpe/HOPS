@@ -152,7 +152,7 @@ test.describe('Settings › Icons', () => {
 		await apiUpload(page, name);
 		await openIcons(page);
 		await page.getByRole('button', { name: `Delete ${name}`, exact: true }).click();
-		const dlg = page.getByRole('dialog', { name: 'Delete icon' });
+		const dlg = page.getByRole('dialog', { name: `Delete "${name}"?` });
 		await expect(dlg).toContainText("isn't used");
 		await dlg.getByRole('button', { name: 'Delete', exact: true }).click();
 		await expect(card(page, name)).toHaveCount(0);
@@ -185,13 +185,13 @@ test.describe('Settings › Icons', () => {
 		await openIcons(page);
 		await expect(card(page, name).locator('[data-used]')).toHaveText('used by 1 tile');
 		await page.getByRole('button', { name: `Delete ${name}`, exact: true }).click();
-		const dlg = page.getByRole('dialog', { name: 'This icon is in use' });
+		const dlg = page.getByRole('dialog', { name: `Delete "${name}"?` });
 		await expect(dlg.getByRole('list', { name: 'Where it is used' }).getByRole('listitem')).toHaveText([`Tile "Synthetic tile" on ${dashName} › Main`]);
 		await dlg.getByRole('button', { name: 'Keep icon' }).click();
 		await expect(card(page, name)).toBeVisible();
 
 		await page.getByRole('button', { name: `Delete ${name}`, exact: true }).click();
-		await page.getByRole('dialog', { name: 'This icon is in use' }).getByRole('button', { name: 'Delete anyway' }).click();
+		await page.getByRole('dialog', { name: `Delete "${name}"?` }).getByRole('button', { name: 'Delete anyway' }).click();
 		await expect(card(page, name)).toHaveCount(0);
 	});
 
@@ -258,7 +258,7 @@ test.describe('Settings › Icons', () => {
 		await expect(row2).toContainText('1 icon');
 
 		await page.getByRole('button', { name: `Delete category Ours ${t}` }).click();
-		const dlg = page.getByRole('dialog', { name: 'Delete category' });
+		const dlg = page.getByRole('dialog', { name: `Delete "Ours ${t}"?` });
 		await expect(dlg).toContainText(`"Ours ${t}" has 1 icon`);
 		// Uploads is offered first.
 		await expect(dlg.getByLabel('Move its icons to')).toHaveValue('uploads');
