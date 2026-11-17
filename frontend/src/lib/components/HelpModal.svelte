@@ -406,6 +406,13 @@
                 <p>Turn on Show recently used in Theme settings for a row of the tiles you open most. It is kept in this browser only.</p>
               </div>
             </div>
+            <div class="feature">
+              <Icon icon="mdi:page-layout-header" width="24" />
+              <div>
+                <strong>Tabs at the top</strong>
+                <p>On a long dashboard the tabs stay at the top while you scroll, and so does Recently used, except on a short screen (a phone, or a window under about 700 px tall), where only the tabs stay. Turn it off in Settings › Global settings › Look & motion › Keep the tabs and Recently used at the top while scrolling.</p>
+              </div>
+            </div>
           </div>
         </div>
 

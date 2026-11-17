@@ -130,6 +130,8 @@ export interface LayoutDashboard {
     animatedFolderBackgrounds?: boolean;
     /** The global "Animations" setting: the editor's drop and merge animations. */
     animations?: 'on' | 'off' | 'always';
+    /** The global "Keep the tabs and Recently used at the top while scrolling" (lib/layout/stickyBars). */
+    stickyBars?: boolean;
   };
   tabs: LayoutTab[];
   /**

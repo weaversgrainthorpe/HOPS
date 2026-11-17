@@ -25,7 +25,7 @@ export const GLOBAL_SETTING_GROUPS: readonly SettingGroupDef[] = [
 		label: 'Sign-in & security',
 		keys: ['auth.session_lifetime_hours', 'auth.session_idle_hours', 'auth.login_rate_limit_per_min', 'proxy.trusted_cidrs']
 	},
-	{ id: 'look-motion', label: 'Look & motion', keys: ['display.animations', 'folders.animated_backgrounds', 'display.signed_out_buttons'] },
+	{ id: 'look-motion', label: 'Look & motion', keys: ['display.animations', 'folders.animated_backgrounds', 'display.signed_out_buttons', 'display.sticky_bars'] },
 	{ id: 'uploads', label: 'Uploads', keys: ['upload.max_bytes_background', 'upload.max_bytes_icon', 'upload.max_bytes_import', 'upload.max_bytes_backup'] },
 	{ id: 'editing', label: 'Editing', keys: ['editmode.idle_timeout_minutes'] },
 	{
@@ -78,6 +78,7 @@ export const SETTING_LABELS: Readonly<Record<string, string>> = {
 	'editmode.idle_timeout_minutes': 'Leave edit mode after',
 	'display.animations': 'Animations',
 	'display.signed_out_buttons': 'Show the edit and Settings buttons to visitors',
+	'display.sticky_bars': 'Keep the tabs and Recently used at the top while scrolling',
 	'folders.animated_backgrounds': 'Moving folder backgrounds',
 	'status.checks_enabled': 'Check whether tiles are up',
 	'status.check_interval_minutes': 'Check every',

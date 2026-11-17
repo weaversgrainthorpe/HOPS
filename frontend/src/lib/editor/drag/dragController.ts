@@ -192,6 +192,11 @@ export interface DragEnv {
   scrollMetrics(el: Element): RailMetrics;
   /** The page's scroll offset (no layout read). */
   scroll(): { x: number; y: number };
+  /**
+   * The bars kept at the top while the dashboard scrolls (the tabs, and Recently used on a tall
+   * screen: stickyBars.ts), as one band in viewport px; null when none sticks.
+   */
+  stuckBars(): { top: number; bottom: number } | null;
 }
 
 const domEnv: DragEnv = {
@@ -208,7 +213,18 @@ const domEnv: DragEnv = {
     (el as HTMLElement).scrollLeft += dx;
   },
   scrollMetrics: (el) => ({ scrollLeft: el.scrollLeft, clientWidth: el.clientWidth, scrollWidth: el.scrollWidth }),
-  scroll: () => ({ x: window.scrollX || 0, y: window.scrollY || 0 })
+  scroll: () => ({ x: window.scrollX || 0, y: window.scrollY || 0 }),
+  stuckBars: () => {
+    let top = Infinity;
+    let bottom = -Infinity;
+    for (const el of document.querySelectorAll('[data-sticky-bar]')) {
+      const r = el.getBoundingClientRect();
+      if (r.height <= 0) continue;
+      top = Math.min(top, r.top);
+      bottom = Math.max(bottom, r.bottom);
+    }
+    return bottom > top ? { top, bottom } : null;
+  }
 };
 let env: DragEnv = domEnv;
 
@@ -1470,7 +1486,14 @@ function autoScroll(x: number, y: number, scroller?: Element, rail?: Element) {
     }
   }
   const vp = env.viewport();
-  const dy = step(y, 0, vp.height);
+  // With the tabs (and Recently used) kept at the top, the page's top edge is the bottom of those
+  // bars: held just below them, the page scrolls up. Over the bars themselves it never scrolls (a tab
+  // is a drop target); over the navbar above them it scrolls as it always has.
+  const bars = env.stuckBars?.() ?? null;
+  let dy: number;
+  if (!bars || y < bars.top) dy = step(y, 0, vp.height);
+  else if (y < bars.bottom) dy = Math.max(0, step(y, 0, vp.height));
+  else dy = env.scroll().y > 0 ? step(y, bars.bottom, vp.height) : Math.max(0, step(y, bars.bottom, vp.height));
   if (dy === 0) return;
   env.scrollBy(0, clamp(dy));
   pending = { x, y };

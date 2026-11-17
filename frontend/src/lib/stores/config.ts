@@ -120,6 +120,21 @@ export function animatedFolderBackgroundsFor(dashboardId: string): Readable<bool
   return r;
 }
 
+/**
+ * The global "Keep the tabs and Recently used at the top while scrolling" setting, as the server
+ * computed it into the dashboard's read-only `display` block (every viewer can read it). Until it is
+ * known it is false: the bars scroll as they always have, never a guessed stick.
+ */
+const stickyBarsCache = new Map<string, Readable<boolean>>();
+export function stickyBarsFor(dashboardId: string): Readable<boolean> {
+  let r = stickyBarsCache.get(dashboardId);
+  if (!r) {
+    r = derived(config, ($config) => $config?.dashboards.find((x) => x.id === dashboardId)?.display?.stickyBars === true);
+    stickyBarsCache.set(dashboardId, r);
+  }
+  return r;
+}
+
 // True while the held document is known to be older than a write that just
 // succeeded (its response carried no fresh document) and a reload is in
 // flight or failed. The renderer shows a refreshing state instead of the old

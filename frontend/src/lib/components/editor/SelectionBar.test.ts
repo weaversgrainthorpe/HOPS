@@ -425,6 +425,7 @@ describe('SelectionBar — announcing, focus and keys', () => {
     tickNode('a');
     await tick();
     expect(pad()).toContain('--selection-bar-reach');
+    expect(pad()).toContain('--stuck-bars'); // and below the tabs kept at the top (Task 64)
     await fireEvent.click(screen.getByRole('button', { name: /Clear/ }));
     await tick();
     expect(pad()).toBe('');

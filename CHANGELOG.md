@@ -536,6 +536,12 @@ rest yourself, from the screen, without waiting for a release.
   with the dashboard's name and address.
 - **The Add to HOPS bookmark has its own page** under Settings › Dashboards.
 - **The Sample shows all five tile sizes.**
+- **The tabs stay at the top while you scroll.** On a long dashboard the
+  tab bar stays just under the top bar, and so does the Recently used row,
+  except on a short screen (a phone, or a window under about 700 px tall),
+  where only the tabs stay. It is on by default; turn it off in **Settings ›
+  Global settings › Look & motion › Keep the tabs and Recently used at the
+  top while scrolling**.
 - **A party.** In edit mode, triple-click the HOPS logo for a dancing bunny
   under shimmering hops, until you press Escape (or tap, on a touch
   screen). The old Konami code is gone.

@@ -29,6 +29,7 @@
     "discovery.max_scan_minutes",
     "folders.animated_backgrounds",
     "display.animations",
-    "display.signed_out_buttons"
+    "display.signed_out_buttons",
+    "display.sticky_bars"
   ]
 }

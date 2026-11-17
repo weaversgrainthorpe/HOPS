@@ -258,7 +258,7 @@ type docAfterFn func(tx *sql.Tx) error
 //
 // Each dashboard also carries a read-only `display` block computed from its
 // effective settings: what every viewer, signed in or not, needs to
-// render it (animatedFolderBackgrounds, and the global animations switch). It is never stored: a write
+// render it (animatedFolderBackgrounds, and the global animations and sticky-bars switches). It is never stored: a write
 // drops it (transientDashboardKeys).
 //
 // `signedOutButtons` is the global "Show the edit and Settings buttons when
@@ -302,6 +302,8 @@ func (r *Router) publicDoc(stored configdoc.Obj, signedIn bool) map[string]inter
 			"animatedFolderBackgrounds": eff.AnimatedFolderBackgrounds,
 			// The global "Animations" setting; no per-dashboard override.
 			"animations": r.settings.Get(settings.KeyDisplayAnimations), // "on" | "off" | "always"
+			// The global "Keep the tabs and Recently used at the top while scrolling"; no per-dashboard override.
+			"stickyBars": r.settings.GetBool(settings.KeyDisplayStickyBars),
 		}
 		dashes = append(dashes, out)
 	}

@@ -448,6 +448,55 @@ describe('dwell edge cases', () => {
   });
 });
 
+describe('page auto-scroll under the bars kept at the top (Task 64)', () => {
+  function env(bars: { top: number; bottom: number } | null, scrollY: number, pageScrolled: number[]) {
+    setDragEnv({
+      hitTest: (x, y) => ({ container: { ref: { tabId: 't1' }, metrics: GRID, layout: 'grid', left: 0, top: 0 }, dx: x, dy: y }),
+      raf: (cb) => { frames.push(cb); return frames.length; },
+      cancelRaf: () => { frames = []; },
+      measure: () => sourceRect,
+      viewport: () => ({ width: 2000, height: 1000 }),
+      scrollBy: (_dx, dy) => pageScrolled.push(dy),
+      scroll: () => ({ x: 0, y: scrollY }),
+      stuckBars: () => bars
+    });
+  }
+  it('held just below the stuck bars, the page scrolls up', () => {
+    const pageScrolled: number[] = [];
+    env({ top: 71, bottom: 190 }, 500, pageScrolled);
+    startMouseDrag(source('a'), 50, 600);
+    moveTo(300, 200); // 10 px below the bars' bottom
+    flush();
+    expect(pageScrolled.length).toBe(1);
+    expect(pageScrolled[0]).toBeLessThan(0);
+  });
+  it('over the bars themselves (the tabs) it does not scroll', () => {
+    const pageScrolled: number[] = [];
+    env({ top: 71, bottom: 190 }, 500, pageScrolled);
+    startMouseDrag(source('a'), 50, 600);
+    moveTo(300, 120);
+    flush();
+    expect(pageScrolled).toEqual([]);
+  });
+  it('over the navbar above them it scrolls up as before', () => {
+    const pageScrolled: number[] = [];
+    env({ top: 71, bottom: 190 }, 500, pageScrolled);
+    startMouseDrag(source('a'), 50, 600);
+    moveTo(300, 10);
+    flush();
+    expect(pageScrolled.length).toBe(1);
+    expect(pageScrolled[0]).toBeLessThan(0);
+  });
+  it('with no stuck bars, the zone below y=48 does not scroll (as today)', () => {
+    const pageScrolled: number[] = [];
+    env(null, 500, pageScrolled);
+    startMouseDrag(source('a'), 50, 600);
+    moveTo(300, 200);
+    flush();
+    expect(pageScrolled).toEqual([]);
+  });
+});
+
 describe('panel auto-scroll', () => {
   it('near the bottom edge of a scrollable panel (data-drag-scroll), that panel scrolls (not only the page)', () => {
     const body = document.createElement('div');

@@ -250,6 +250,28 @@ describe('/settings/global Animations', () => {
 	});
 });
 
+// "Keep the tabs and Recently used at the top while scrolling" (Task 64): an On/Off in Look & motion,
+// the same control, help and save as every other on/off there.
+describe('/settings/global: keep the tabs at the top', () => {
+	const HELP = 'On a short screen (a phone, or a window under about 700 px tall) only the tabs stay; Recently used scrolls away to leave room for your tiles.';
+	const STICKY = { key: 'display.sticky_bars', value: 'true', default: 'true', type: 'bool', description: HELP, restartRequired: false };
+
+	it('shows under Look & motion, On by default with its help, and saves Off', async () => {
+		listSettings.mockResolvedValue({ settings: [STICKY] });
+		render(Page);
+		expect(await screen.findByRole('heading', { name: 'Look & motion', level: 3 })).toBeTruthy();
+		const box = screen.getByLabelText(/^Keep the tabs and Recently used at the top while scrolling/) as HTMLInputElement;
+		expect(box.type).toBe('checkbox');
+		expect(box.checked).toBe(true);
+		const row = box.closest('.row') as HTMLElement;
+		expect(row.textContent).toContain(HELP);
+		expect(row.querySelector('.meta-defaults')?.textContent).toContain('Default On');
+		await fireEvent.click(box);
+		await fireEvent.click(Array.from(row.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Save')!);
+		await waitFor(() => expect(save).toHaveBeenCalledWith('display.sticky_bars', 'false'));
+	});
+});
+
 // The settings in logical groups (one table), each a section the sidebar / chips jump to.
 describe('/settings/global groups', () => {
 	const ANIM = { key: 'display.animations', value: 'off', default: 'on', type: 'enum', enum: ['on', 'off', 'always'], description: 'Animations.', restartRequired: false };

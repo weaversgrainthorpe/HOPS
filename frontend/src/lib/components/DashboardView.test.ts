@@ -31,6 +31,7 @@ import type { LayoutNode } from '$lib/types/layout';
 import { noRequestsButSettingsRead } from './editor/editorTestKit';
 import { setAnimationEnv, resetDropAnimationForTests, type AnimationsMode } from '$lib/editor/drag/dropAnimation';
 import { TAB_SLIDE_MS, TAB_SLIDE_PX } from '$lib/editor/drag/flourishes';
+import { setRecentOn } from '$lib/utils/recentTiles';
 
 
 class FakeRO {
@@ -96,6 +97,62 @@ afterEach(() => {
 });
 
 
+
+describe('the tabs and Recently used kept at the top (Task 64)', () => {
+  const withSticky = (on: boolean | undefined): LayoutDashboard => ({
+    ...layoutD1,
+    ...(on === undefined ? {} : { display: { stickyBars: on } })
+  });
+  async function show(on: boolean | undefined, height: number) {
+    vi.stubGlobal('innerHeight', height);
+    setRecentOn(true);
+    const d = withSticky(on);
+    config.set(cfg([d, v3d]));
+    const { container } = render(Dashboard, { dashboard: d });
+    await tick();
+    const header = container.querySelector('.dashboard-header')!;
+    const band = container.querySelector('.recent-band')!;
+    return { container, header, band };
+  }
+  afterEach(() => setRecentOn(false));
+
+  it('on, a tall screen: the tabs and Recently used both stick; the page knows the band', async () => {
+    const { header, band } = await show(true, 1080);
+    expect(header.classList.contains('sticky')).toBe(true);
+    expect(header.hasAttribute('data-sticky-bar')).toBe(true);
+    expect(band.classList.contains('sticky')).toBe(true);
+    expect(band.hasAttribute('data-sticky-bar')).toBe(true);
+    // Not stuck at the top of the page: nothing there changes.
+    expect(header.classList.contains('stuck')).toBe(false);
+    expect(band.classList.contains('stuck')).toBe(false);
+  });
+
+  it('on, under 700 px tall: only the tabs stick', async () => {
+    const { header, band } = await show(true, 667);
+    expect(header.classList.contains('sticky')).toBe(true);
+    expect(band.classList.contains('sticky')).toBe(false);
+    expect(band.hasAttribute('data-sticky-bar')).toBe(false);
+  });
+
+  it('off (or not yet known): neither sticks, as before, and the page is left alone', async () => {
+    for (const on of [false, undefined]) {
+      const { header, band } = await show(on, 1080);
+      expect(header.classList.contains('sticky')).toBe(false);
+      expect(band.classList.contains('sticky')).toBe(false);
+      expect(document.documentElement.classList.contains('hops-stuck-bars')).toBe(false);
+      cleanup();
+    }
+  });
+
+  it('edit mode changes none of it (nothing moves)', async () => {
+    const { container, header, band } = await show(true, 1080);
+    enterEdit();
+    await tick();
+    expect(container.querySelector('.dashboard-header')).toBe(header);
+    expect(header.classList.contains('sticky')).toBe(true);
+    expect(band.classList.contains('sticky')).toBe(true);
+  });
+});
 
 describe('Dashboard view/edit rendering', () => {
   it('view mode renders TabCanvas; entering edit mode renders the editing canvas (no TabPanel) with the toolbar', async () => {

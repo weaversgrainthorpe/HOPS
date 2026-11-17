@@ -71,11 +71,15 @@
   // keeps it below the navbar and the bar.
   $effect(() => {
     const root = document.documentElement;
-    if (shown) root.style.setProperty('scroll-padding-top', 'calc(var(--navbar-height, 0px) + var(--selection-bar-reach))');
+    if (shown) root.style.setProperty('scroll-padding-top', 'calc(var(--navbar-height, 0px) + var(--stuck-bars, 0px) + var(--selection-bar-reach))');
     else root.style.removeProperty('scroll-padding-top');
+    // Says so to the canvas: its own scroll margin under the stuck tabs (Dashboard.svelte) stands down meanwhile.
+    root.classList.toggle('hops-selection-padding', shown);
   });
   onDestroy(() => {
-    if (typeof document !== 'undefined') document.documentElement.style.removeProperty('scroll-padding-top');
+    if (typeof document === 'undefined') return;
+    document.documentElement.style.removeProperty('scroll-padding-top');
+    document.documentElement.classList.remove('hops-selection-padding');
   });
 
   /**
@@ -416,9 +420,10 @@
     --selection-bar-reach: 2.25rem;
   }
   .selection-anchor {
-    /* Sticks just below the navbar while the page scrolls; zero height, so it reserves no room. */
+    /* Sticks just below the navbar (and the tabs kept at the top: --stuck-bars, Dashboard.svelte) while
+       the page scrolls; zero height, so it reserves no room. */
     position: sticky;
-    top: var(--navbar-height, 0px);
+    top: calc(var(--navbar-height, 0px) + var(--stuck-bars, 0px));
     height: 0;
     flex: none;
     /* Over the canvas and its items, under the navbar's menus. */

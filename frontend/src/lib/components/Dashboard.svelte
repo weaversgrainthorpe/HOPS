@@ -9,7 +9,8 @@
   import BackgroundLayer from './background/BackgroundLayer.svelte';
   import PartyTime from './PartyTime.svelte';
   import { partyActive, endParty } from '$lib/stores/easterEggs';
-  import { layoutStale, loadConfig, configError } from '$lib/stores/config';
+  import { layoutStale, loadConfig, configError, stickyBarsFor } from '$lib/stores/config';
+  import { stickyBars, stuckHeight } from '$lib/layout/stickyBars';
   import { revealRequest, takeReveal, type RevealRequest } from '$lib/stores/reveal';
   import { animationsAllowed } from '$lib/editor/drag/dropAnimation';
   import { playTabSlide } from '$lib/editor/drag/flourishes';
@@ -39,7 +40,7 @@
   import { deleteTabs, duplicateTabs } from '$lib/editor/tabActions';
   import { contextForTab } from '$lib/editor/statusChecks';
   import Icon from '@iconify/svelte';
-  import { onDestroy, setContext, tick, untrack } from 'svelte';
+  import { onDestroy, onMount, setContext, tick, untrack } from 'svelte';
   import { get } from 'svelte/store';
   import { toast } from '$lib/stores/toast';
   import { reportBackgroundError, markBackgroundLoaded } from '$lib/stores/backgroundErrors';
@@ -291,14 +292,19 @@
   }
 
   /**
-   * How much of the top of the window is covered: the sticky navbar and, while it shows, the selection
-   * bar below it. SelectionBar sets the page's scroll-padding-top to exactly that reach; the navbar's and
-   * the bar's own bottoms are read too, so neither is missed.
+   * How much of the top of the window is covered: the sticky navbar, the tabs (and Recently used) kept
+   * at the top ([data-sticky-bar]) and, while it shows, the selection bar below them. SelectionBar sets
+   * the page's scroll-padding-top to exactly that reach; the bars' own bottoms are read too, so none is missed.
    */
   function coveredTop(): number {
     let top = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
-    for (const sel of ['nav.navbar', '[role="toolbar"][aria-label="Selection"]']) {
-      const b = document.querySelector<HTMLElement>(sel)?.getBoundingClientRect().bottom ?? 0;
+    const bars = [
+      document.querySelector<HTMLElement>('nav.navbar'),
+      ...document.querySelectorAll<HTMLElement>('[data-sticky-bar]'),
+      document.querySelector<HTMLElement>('[role="toolbar"][aria-label="Selection"]')
+    ];
+    for (const el of bars) {
+      const b = el?.getBoundingClientRect().bottom ?? 0;
       if (b > top && b < window.innerHeight) top = b;
     }
     return top;
@@ -697,7 +703,81 @@
 
   // The tab dialog's status-check row names the gates above the tab (global, dashboard).
   const tabStatusContext = $derived(contextForTab(draft ?? dashboard));
+
+  // ---- The tabs (and Recently used, on a tall screen) kept at the top while the dashboard scrolls
+  // (Settings › Global settings › Look & motion; the rule is lib/layout/stickyBars). Sticking never
+  // moves anything: the bars keep their place in the page, and their stuck look (the theme background,
+  // a border line and a shadow, as the Settings phone chip row) is drawn only once the page has
+  // scrolled and they are actually stuck, so nothing changes at the top of the page. Edit mode changes
+  // none of it (the Task 40 rule).
+  const stickySetting = $derived(stickyBarsFor(dashboard.id));
+  let viewportH = $state(typeof window !== 'undefined' ? window.innerHeight : 0);
+  const sticky = $derived(stickyBars($stickySetting, viewportH));
+  // The navbar's height (measured, as the Settings chip row does), and the two bars' own heights.
+  let navbarH = $state(0);
+  let recentBandEl = $state<HTMLElement | null>(null);
+  let headerEl = $state<HTMLElement | null>(null);
+  let recentH = $state(0);
+  let headerH = $state(0);
+  const tabsTop = $derived(navbarH + (sticky.recent ? recentH : 0));
+  let recentStuck = $state(false);
+  let tabsStuck = $state(false);
+
+  onMount(() => {
+    const nav = document.querySelector('nav.navbar');
+    if (!(nav instanceof HTMLElement) || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => (navbarH = nav.getBoundingClientRect().height));
+    ro.observe(nav);
+    return () => ro.disconnect();
+  });
+  function observeHeight(el: HTMLElement | null, set: (h: number) => void) {
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => set(el.getBoundingClientRect().height));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }
+  $effect(() => observeHeight(recentBandEl, (h) => (recentH = h)));
+  $effect(() => observeHeight(headerEl, (h) => (headerH = h)));
+
+  // Stuck = the page has scrolled and the bar sits at its sticking place. Read once a frame at most.
+  let stuckFrame = 0;
+  function measureStuck() {
+    stuckFrame = 0;
+    const scrolled = (window.scrollY || 0) > 0;
+    recentStuck = sticky.recent && scrolled && !!recentBandEl && recentBandEl.getBoundingClientRect().top <= navbarH + 0.5;
+    tabsStuck = sticky.tabs && scrolled && !!headerEl && headerEl.getBoundingClientRect().top <= tabsTop + 0.5;
+  }
+  function onScrollStuck() {
+    if (!stuckFrame) stuckFrame = requestAnimationFrame(measureStuck);
+  }
+  $effect(() => {
+    void sticky.tabs; void sticky.recent; void navbarH; void recentH; void headerH;
+    untrack(() => (typeof requestAnimationFrame === 'function' ? onScrollStuck() : undefined));
+  });
+
+  // The stuck band's height, for the page: a scroll into view (Locate, search, Show it, keyboard focus)
+  // stops below it (scroll-margin-top, the .hops-stuck-bars rule below), the selection bar sits under
+  // it (SelectionBar) and the drag auto-scroll starts at its bottom ([data-sticky-bar], dragController).
+  $effect(() => {
+    const root = document.documentElement;
+    const h = stuckHeight(sticky, recentH, headerH);
+    if (h > 0) {
+      root.style.setProperty('--stuck-bars', `${h}px`);
+      root.classList.add('hops-stuck-bars');
+    } else {
+      root.style.removeProperty('--stuck-bars');
+      root.classList.remove('hops-stuck-bars');
+    }
+  });
+  onDestroy(() => {
+    if (stuckFrame) cancelAnimationFrame(stuckFrame);
+    if (typeof document === 'undefined') return;
+    document.documentElement.style.removeProperty('--stuck-bars');
+    document.documentElement.classList.remove('hops-stuck-bars');
+  });
 </script>
+
+<svelte:window bind:innerHeight={viewportH} onscroll={onScrollStuck} />
 
 <div class="dashboard">
   <BackgroundLayer
@@ -725,9 +805,26 @@
        pencil and Add tab included) is in the floating EditToolbar, which takes no layout space. -->
   <!-- Recently used: above the tabs because it spans every tab; stays (dimmed, inert) in edit mode so nothing jumps; never in the layout. -->
   {#if $recentOn}
-    <RecentRow {dashboard} {editing} />
+    <!-- The band round the row: what sticks (its margin included, so no tile shows round it). -->
+    <div
+      class="recent-band"
+      class:sticky={sticky.recent}
+      class:stuck={recentStuck}
+      data-sticky-bar={sticky.recent ? '' : undefined}
+      style:--stick-top={sticky.recent ? `${navbarH}px` : undefined}
+      bind:this={recentBandEl}
+    >
+      <RecentRow {dashboard} {editing} />
+    </div>
   {/if}
-  <div class="dashboard-header">
+  <div
+    class="dashboard-header"
+    class:sticky={sticky.tabs}
+    class:stuck={tabsStuck}
+    data-sticky-bar={sticky.tabs ? '' : undefined}
+    style:--stick-top={sticky.tabs ? `${tabsTop}px` : undefined}
+    bind:this={headerEl}
+  >
     {#if barTabs.length >= 1}
       <TabRail activeTabId={activeTabId ?? null} animate={animationsAllowed(dashboard.id)}>
       <div
@@ -1010,6 +1107,33 @@
     padding: 1rem 2rem 0;
     background: rgba(15, 23, 42, 0.8);
     backdrop-filter: blur(10px);
+  }
+
+  /* Kept at the top while the dashboard scrolls (stickyBars). Below the navbar and the selection bar. */
+  .recent-band.sticky,
+  .dashboard-header.sticky {
+    position: sticky;
+    top: var(--stick-top, var(--navbar-height));
+    z-index: calc(var(--z-navbar) - 2);
+    /* Never the browser's scroll anchor: a stuck bar doesn't move with the page, so anchoring to it
+       would let the page jump when the canvas is swapped (entering or leaving edit mode). */
+    overflow-anchor: none;
+  }
+  /* Stuck (the page has scrolled): the theme background so no tile shows through, the border line and
+     the shadow under it. Drawn with shadows only, so being stuck changes no size: nothing moves. */
+  .recent-band.stuck,
+  .dashboard-header.stuck {
+    background: var(--bg-primary);
+    box-shadow:
+      0 1px 0 var(--border),
+      0 2px 10px var(--shadow, rgba(0, 0, 0, 0.35));
+  }
+  /* A scroll into view of anything on the canvas (Locate, search, Show it, keyboard focus) stops below
+     the navbar and the stuck bars. A margin on the items, never the page's scroll-padding: a page
+     scroll-padding makes Chrome move the page when edit mode swaps the canvas. While the selection bar
+     shows, its own page padding (which includes the stuck bars) does this instead. */
+  :global(:root.hops-stuck-bars:not(.hops-selection-padding) .canvas-panel *) {
+    scroll-margin-top: calc(var(--navbar-height, 0px) + var(--stuck-bars, 0px));
   }
 
   .tabs {

@@ -50,7 +50,7 @@ func TestEveryKeyHasADefinition(t *testing.T) {
 		KeyHTTPReadHeaderTimeoutSeconds, KeyHTTPReadTimeoutSeconds,
 		KeyHTTPWriteTimeoutSeconds, KeyHTTPIdleTimeoutSeconds,
 		KeyDiscoveryMaxParallelProbes, KeyDiscoveryPerHostTimeoutSecs, KeyDiscoveryMaxScanMinutes,
-		KeyFoldersAnimatedBackgrounds, KeyDisplayAnimations, KeyDisplaySignedOutButtons, KeyBackupKeepCount, KeyBackupKeepDays, KeyBackupMaxCount,
+		KeyFoldersAnimatedBackgrounds, KeyDisplayAnimations, KeyDisplaySignedOutButtons, KeyDisplayStickyBars, KeyBackupKeepCount, KeyBackupKeepDays, KeyBackupMaxCount,
 		KeyUpdatesCheckGitHub,
 	}
 	for _, k := range keys {
@@ -686,6 +686,35 @@ func TestSignedOutButtonsSettingDefaultsOn(t *testing.T) {
 		t.Fatal(err)
 	}
 	if s.GetBool(KeyDisplaySignedOutButtons) {
+		t.Fatal("after Set false: still on")
+	}
+}
+
+// "Keep the tabs and Recently used at the top while scrolling" is a GUI-set bool,
+// On by default, that applies live; its help says what a short screen keeps.
+func TestStickyBarsSettingDefaultsOn(t *testing.T) {
+	if KeyDisplayStickyBars != "display.sticky_bars" {
+		t.Fatalf("key = %q", KeyDisplayStickyBars)
+	}
+	def, ok := defByKey[KeyDisplayStickyBars]
+	if !ok {
+		t.Fatal("no definition")
+	}
+	if def.Type != "bool" || def.Default != "true" || def.RestartRequired {
+		t.Fatalf("definition = %+v, want bool, default true, applies live", def)
+	}
+	want := "On a short screen (a phone, or a window under about 700 px tall) only the tabs stay; Recently used scrolls away to leave room for your tiles."
+	if def.Description != want {
+		t.Fatalf("description = %q, want %q", def.Description, want)
+	}
+	s := newTestService(t)
+	if !s.GetBool(KeyDisplayStickyBars) {
+		t.Fatal("fresh install: want on")
+	}
+	if err := s.Set(KeyDisplayStickyBars, "false"); err != nil {
+		t.Fatal(err)
+	}
+	if s.GetBool(KeyDisplayStickyBars) {
 		t.Fatal("after Set false: still on")
 	}
 }

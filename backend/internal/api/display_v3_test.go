@@ -125,6 +125,36 @@ func TestGetConfig_DisplayAnimationsFollowsTheGlobalSetting(t *testing.T) {
 	}
 }
 
+// Each dashboard's display block carries the global "Keep the tabs and Recently
+// used at the top while scrolling" setting (display.sticky_bars), to every viewer
+// (signed out too); a Settings save changes it for every dashboard.
+func TestGetConfig_DisplayStickyBarsFollowsTheGlobalSetting(t *testing.T) {
+	router, db := setupTestRouter(t)
+	c := newClient(t, router)
+	seed(t, db)
+	if got := displayOf(t, getView(t, c), "d1")["stickyBars"]; got != true {
+		t.Fatalf("default: stickyBars = %v, want true", got)
+	}
+	if w := putSetting(t, router, c.token, c.csrf, "display.sticky_bars", "false"); w.Code != 200 {
+		t.Fatalf("put setting: %d %s", w.Code, w.Body.String())
+	}
+	if got := displayOf(t, getView(t, c), "d1")["stickyBars"]; got != false {
+		t.Fatalf("off: stickyBars = %v, want false", got)
+	}
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, httptest.NewRequest("GET", "/api/config", nil))
+	if w.Code != 200 {
+		t.Fatalf("signed-out GET: %d %s", w.Code, w.Body.String())
+	}
+	var anon map[string]interface{}
+	if err := json.Unmarshal(w.Body.Bytes(), &anon); err != nil {
+		t.Fatal(err)
+	}
+	if got := displayOf(t, anon, "d1")["stickyBars"]; got != false {
+		t.Fatalf("signed out, off: stickyBars = %v, want false", got)
+	}
+}
+
 // Every public config read carries the "buttons when signed out" setting at the
 // top level, to a viewer with no session, so the navbar can follow it; the
 // settings list itself stays admin-only. A write's `layout` carries it too.

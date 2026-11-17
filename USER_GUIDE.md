@@ -300,6 +300,14 @@ away.
 
 Tabs run across the top of a dashboard. Click one to switch to it.
 
+When you scroll down a long dashboard, the tabs stay at the top, just under
+the top bar, so you can switch tabs without scrolling back up. The
+**Recently used** row stays above them too, except on a short screen (a
+phone, or a window under about 700 px tall), where only the tabs stay and
+Recently used scrolls away to leave room for your tiles. To let both scroll
+away with the page, untick **Settings › Global settings › Look & motion ›
+Keep the tabs and Recently used at the top while scrolling**.
+
 The tabs always stay on one row. When they don't all fit, the row scrolls
 sideways and four arrows appear at its ends: **«** and **»** jump to the
 first and last tab, **‹** and **›** move about one screenful. The arrows only
@@ -1953,7 +1961,8 @@ The right of the top bar is always there. From left to right it can hold:
 | **Sign out** | signed in (on a phone, in Settings) | Signs this browser out. |
 
 **Show recently used** adds a row above the tabs with the tiles you open
-most on that dashboard, in this browser.
+most on that dashboard, in this browser. While you scroll, it stays at the
+top with the tabs on a screen at least 700 px tall (see [Tabs](#tabs)).
 
 ---
 
@@ -2940,6 +2949,7 @@ when HOPS can't tell, it shows `<service name>` and how to find it.
 | **Look & motion** | **Animations** | On | Off, On, Always. See [Animations](#animations). |
 | | **Moving folder backgrounds** | On | **Default for dashboards.** See [Folder backgrounds](#folder-backgrounds). |
 | | **Show the edit and Settings buttons to visitors** | On | Off hides the pencil and the gear from people who aren't signed in. See [Hiding the buttons from visitors](#addresses-and-signing-in). |
+| | **Keep the tabs and Recently used at the top while scrolling** | On | On a short screen (a phone, or a window under about 700 px tall) only the tabs stay; Recently used scrolls away to leave room for your tiles. Off: both scroll away with the page. See [Tabs](#tabs). |
 | **Uploads** | **Largest background picture** | 25 MB | Up to 100 MB. Pictures inside an import or a backup aren't limited by this. |
 | | **Largest icon picture** | 2 MB | Up to 10 MB. Icons inside an import or a backup aren't limited by this. |
 | | **Largest import file** | 50 MB | Up to 200 MB. |

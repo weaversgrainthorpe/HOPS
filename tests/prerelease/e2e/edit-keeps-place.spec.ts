@@ -1,5 +1,5 @@
 import { test, expect, type Page, type BrowserContext } from './fixtures';
-import { getCsrfToken, flourishesDone, storeFolderBox } from '../helpers';
+import { getCsrfToken, flourishesDone, storeFolderBox, setSetting } from '../helpers';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -278,6 +278,56 @@ test.describe('edit mode keeps your place (phone width)', () => {
     await expect(toolbar(page)).toHaveCount(0);
     await expectInPlace(page, f, before, 'the idle timeout at phone width');
   });
+});
+
+// ---------------------------------------------------------------- the tabs kept at the top (Task 64)
+//
+// "Keep the tabs and Recently used at the top while scrolling" (On by default): scrolled down, the stuck
+// tabs, the stuck Recently used row (a tall screen) and the tile under your eyes stay exactly where they
+// are as edit mode turns on and off. 600 x 667 is a short screen (only the tabs stick) with the pencil.
+
+test.describe('edit mode on or off moves nothing with the tabs kept at the top', () => {
+  for (const size of [{ width: 1920, height: 1080 }, { width: 600, height: 667 }]) {
+    test(`${size.width}x${size.height}: the stuck bars and the tile keep their place`, async ({ page, context }) => {
+      await page.setViewportSize(size);
+      await setSetting(page, 'display.sticky_bars', 'true');
+      const f = await importTall(page, context);
+      await context.addInitScript(
+        ({ dashId, tiles }) => {
+          localStorage.setItem('hops_recent_on', 'on');
+          localStorage.setItem('hops_recent_tiles', JSON.stringify({ v: 1, d: { [dashId]: tiles.map((id) => ({ id, count: 2, last: Date.now() })) } }));
+        },
+        { dashId: f.id('dash'), tiles: [f.id('r0c0'), f.id('r1c1')] }
+      );
+      const before = await openScrolled(page, f);
+      const bars = () =>
+        page.evaluate(() => {
+          const top = (sel: string) => document.querySelector(sel)?.getBoundingClientRect().top ?? null;
+          return {
+            tabs: top('.dashboard-header'),
+            recent: top('[data-recent-row]'),
+            tabsStuck: !!document.querySelector('.dashboard-header.stuck'),
+            recentStuck: !!document.querySelector('.recent-band.stuck')
+          };
+        });
+      const was = await bars();
+      expect(was.tabsStuck, 'the tabs are stuck').toBe(true);
+      expect(was.recentStuck, 'Recently used is stuck only on a tall screen').toBe(size.height >= 700);
+      const same = async (what: string) => {
+        await expectInPlace(page, f, before, what);
+        const now = await bars();
+        expect(now.tabsStuck, `${what}: the tabs stay stuck`).toBe(true);
+        expect(now.recentStuck, `${what}: Recently used`).toBe(was.recentStuck);
+        expect(Math.abs((now.tabs ?? 0) - (was.tabs ?? 0)), `${what}: the tabs moved`).toBeLessThanOrEqual(TOLERANCE_PX);
+        if (was.recentStuck) expect(Math.abs((now.recent ?? 0) - (was.recent ?? 0)), `${what}: Recently used moved`).toBeLessThanOrEqual(TOLERANCE_PX);
+      };
+      await enterEdit(page);
+      await same('entering edit mode');
+      await pencilOff(page).click();
+      await expect(pencilOn(page)).toBeVisible();
+      await same('leaving edit mode');
+    });
+  }
 });
 
 // ---------------------------------------------------------------- nothing moves sideways (Task 38)

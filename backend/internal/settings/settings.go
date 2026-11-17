@@ -113,6 +113,7 @@ const (
 	KeyFoldersAnimatedBackgrounds   = "folders.animated_backgrounds"
 	KeyDisplayAnimations            = "display.animations"
 	KeyDisplaySignedOutButtons      = "display.signed_out_buttons"
+	KeyDisplayStickyBars            = "display.sticky_bars"
 	KeyBackupKeepCount              = "backup.keep_count"
 	KeyBackupKeepDays               = "backup.keep_days"
 	KeyBackupMaxCount               = "backup.max_count"
@@ -334,6 +335,13 @@ var Definitions = []Definition{
 		Description: "The pencil and gear in the top bar when nobody is signed in. Untick for a tidier bar on a shared screen: it " +
 			"only hides them, it doesn't lock anything. To sign in while they're hidden, go to your HOPS address followed by " +
 			"/settings (e.g. http://hops.example.lan:8080/settings) and bookmark it. The installed HOPS app always shows the gear, since it has no address bar.",
+	},
+	// Read live by every dashboard, through each dashboard's computed display
+	// block (stickyBars), so a viewer with no session follows it too.
+	{
+		Key: KeyDisplayStickyBars, Type: "bool", Default: "true",
+		Description: "On a short screen (a phone, or a window under about 700 px tall) only the tabs stay; Recently used " +
+			"scrolls away to leave room for your tiles.",
 	},
 }
 
