@@ -179,7 +179,9 @@ c.commit()
 		const modal = page.locator('#backups');
 		await modal.getByRole('button', { name: `Restore ${manual}` }).click();
 		await page.locator('[aria-labelledby="confirm-title"]').getByRole('button', { name: 'Restore', exact: true }).click();
-		await expect(page.locator('.toast', { hasText: 'restarting to apply it' })).toBeVisible();
+		// The page waits for the new start (Task 62): "Restoring…", never a stale "a restore is waiting".
+		await expect(modal.getByTestId('restore-status')).toContainText('Restoring… HOPS is restarting to apply the backup.');
+		await expect(modal.getByTestId('restore-waiting')).toHaveCount(0);
 		// HOPS starts itself again (same process): no service manager needed.
 		await expect.poll(async () => {
 			try {
@@ -194,5 +196,18 @@ c.commit()
 		expect(fs.existsSync(path.join(dataDir, 'hops.db.restore-pending')), 'the staged restore was applied').toBe(false);
 		const after = await (await page.request.get('/api/config')).json();
 		expect(after.dashboards.some((d: { name: string }) => d.name === 'Backup safety'), 'the restored data is live').toBe(true);
+
+		// The restore signed everyone out: the page opens Backups afresh and asks to sign in; after
+		// signing in it shows the restored state, with no "a restore is waiting" (Task 62).
+		const signIn = page.getByRole('dialog', { name: 'Sign in' });
+		await expect(signIn).toBeVisible({ timeout: 15_000 });
+		await signIn.getByLabel('Username').fill(ADMIN_USERNAME);
+		await signIn.getByLabel('Password', { exact: true }).fill(ADMIN_TEST_PASSWORD);
+		await signIn.getByLabel('Password', { exact: true }).press('Enter');
+		await expect(signIn).toHaveCount(0, { timeout: 10_000 });
+		expect(new URL(page.url()).pathname).toBe('/settings/backups');
+		await expect(page.locator('#backups').getByRole('button', { name: `Restore ${manual}` })).toBeVisible();
+		await expect(page.getByTestId('restore-waiting')).toHaveCount(0);
+		await expect(page.getByTestId('restore-status')).toHaveCount(0);
 	});
 });

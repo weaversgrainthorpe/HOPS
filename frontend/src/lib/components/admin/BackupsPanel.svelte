@@ -6,7 +6,7 @@
   import Icon from '@iconify/svelte';
   import {
     EditLeaseError, listBackups, createBackup, restoreBackup, deleteBackup, uploadBackup, previewBackupCleanup, confirmBackupCleanup,
-    backupDownloadUrl, backupArchiveName, checkBackupImages, discardPendingRestore,
+    backupDownloadUrl, backupArchiveName, checkBackupImages, discardPendingRestore, restartHops,
     previewUnknownCleanup, confirmUnknownCleanup, type UnknownImage,
     type AtticUsage, type BackupInfo, type BackupProblem, type BackupRetention, type CleanupDeletion
   } from '$lib/utils/api';
@@ -15,11 +15,25 @@
   import { toast } from '$lib/stores/toast';
   import { anyBeingEditedRefusal } from '$lib/stores/editSession';
   import { onMount } from 'svelte';
+  import Button from '$lib/components/shared/Button.svelte';
+  import OtherRestartWays from '$lib/components/shared/OtherRestartWays.svelte';
+  import { waitForRestart, restartAndWait, openAfterRestart, type RestartRuntime } from '$lib/settings/restartHops';
 
   let backups = $state<BackupInfo[]>([]);
   let problems = $state<BackupProblem[]>([]);
   let retention = $state<BackupRetention | null>(null);
   let pendingRestore = $state(false);
+  // How HOPS runs (container, systemd service), so the ways to restart it by hand name the real service.
+  let runtime = $state<RestartRuntime>({});
+  // A restore's restart (or Restart HOPS now) and the wait for the new start. While it runs, the list's
+  // "a restore is waiting" is never shown: it would be read before the restart and be stale (Task 62).
+  type RestartState =
+    | { phase: 'idle' }
+    | { phase: 'restoring' }
+    | { phase: 'restarting' }
+    | { phase: 'failed'; text: string };
+  let restart = $state<RestartState>({ phase: 'idle' });
+  let restartBusy = $derived(restart.phase === 'restoring' || restart.phase === 'restarting');
   let attic = $state<AtticUsage | null>(null);
   let atticError = $state('');
   let atticUnknownError = $state('');
@@ -44,6 +58,16 @@
 
   onMount(() => {
     loadBackups();
+    // Back on this page (another tab, another app): read the state again, so a banner can't outlive what it says.
+    const reread = () => {
+      if (document.visibilityState === 'visible' && !restartBusy && !loading) void loadBackups({ quiet: true });
+    };
+    document.addEventListener('visibilitychange', reread);
+    window.addEventListener('focus', reread);
+    return () => {
+      document.removeEventListener('visibilitychange', reread);
+      window.removeEventListener('focus', reread);
+    };
   });
 
   const why = (err: unknown, fallback: string) => (err instanceof Error && err.message ? err.message : fallback);
@@ -55,11 +79,13 @@
     return `${lead}: ${msg}`;
   }
 
-  async function loadBackups() {
-    loading = true;
+  /** Read the list and its state from HOPS. `quiet`: a re-read that keeps the list on screen meanwhile. */
+  async function loadBackups(opts: { quiet?: boolean } = {}) {
+    if (!opts.quiet) loading = true;
     error = '';
     try {
       const result = await listBackups();
+      runtime = result.runtime ?? {};
       backups = result.backups;
       problems = result.problems;
       retention = result.retention ?? null;
@@ -116,19 +142,66 @@
     actionInProgress = backup.name;
     actionType = 'restore';
     actionError = '';
+    restart = { phase: 'idle' };
+    let bootId = '';
     try {
       const result = await restoreBackup(backup.name);
-      toast.success(result.message || 'Restoring the backup: the server is restarting to apply it. Everyone is signed out: sign in again once HOPS is back.', 10000);
+      bootId = result.bootId ?? '';
     } catch (err) {
       // The server's own sentence, e.g. "Couldn't take a safety backup first, so nothing was restored: …".
       actionError = why(err, "Couldn't restore the backup, so nothing was restored.");
       // Being edited in another browser: the toast with Take over editing already says it (editLease.ts).
       if (!(err instanceof EditLeaseError)) toast.error(actionError);
-    } finally {
       actionInProgress = null;
       actionType = null;
+      await loadBackups();
+      return;
     }
-    await loadBackups();
+    // Staged: HOPS restarts about a second from now to apply it. The list isn't read until the new start
+    // answers (read now, it would still say "waiting").
+    restart = { phase: 'restoring' };
+    const outcome = bootId
+      ? await waitForRestart(bootId)
+      : ({ ok: false, reason: 'timeout' } as const);
+    actionInProgress = null;
+    actionType = null;
+    if (outcome.ok) {
+      // Applied. The restore signed everyone out: open this page again, which asks to sign in and then
+      // shows the restored backups.
+      openAfterRestart('/settings/backups');
+      return;
+    }
+    await stillWaiting(bootId ? "HOPS didn't restart, so the restore is still waiting." : "HOPS didn't say which start it is, so this page can't tell whether it restarted: the restore may still be waiting.");
+  }
+
+  /** The restart didn't come: say so, show the waiting restore (HOPS staged it), then read the truth. */
+  async function stillWaiting(text: string) {
+    restart = { phase: 'failed', text };
+    toast.error(text);
+    pendingRestore = true;
+    await loadBackups({ quiet: true });
+  }
+
+  /** "Restart HOPS now" on a restore that is still waiting: the Restart HOPS flow of Settings › Global settings. */
+  async function handleRestartNow() {
+    const ok = await confirm({
+      title: 'Restart HOPS?',
+      message:
+        'HOPS stops and starts again, which takes a few seconds, and applies the waiting restore. Everyone is signed out: sign in again once HOPS is back.',
+      confirmText: 'Restart HOPS',
+      confirmStyle: 'warning'
+    });
+    if (!ok) return;
+    actionError = '';
+    restart = { phase: 'restarting' };
+    const outcome = await restartAndWait(restartHops);
+    if (outcome.ok) {
+      openAfterRestart('/settings/backups');
+      return;
+    }
+    restart = { phase: 'failed', text: outcome.text };
+    toast.error(outcome.text);
+    await loadBackups({ quiet: true });
   }
 
   async function handleDelete(backup: BackupInfo) {
@@ -326,11 +399,34 @@
       </div>
     {/each}
 
-    {#if pendingRestore}
-      <div class="problem pending" role="alert">
+    {#if restart.phase === 'restoring'}
+      <p class="restart-status" role="status" data-testid="restore-status">
+        <Icon icon="mdi:loading" width="18" class="spin" />
+        <span>Restoring… HOPS is restarting to apply the backup. Everyone is signed out: this page asks you to sign in again once HOPS is back.</span>
+      </p>
+    {:else if restart.phase === 'restarting'}
+      <p class="restart-status" role="status" data-testid="restore-status">
+        <Icon icon="mdi:loading" width="18" class="spin" />
+        <span>Restarting HOPS… waiting for it to answer again.</span>
+      </p>
+    {:else if restart.phase === 'failed'}
+      <div class="error-message action-error" role="alert" data-testid="restore-status">
+        <Icon icon="mdi:alert-circle" width="18" />
+        <span>{restart.text}</span>
+      </div>
+    {/if}
+
+    {#if pendingRestore && !restartBusy}
+      <div class="problem pending" role="alert" data-testid="restore-waiting">
         <Icon icon="mdi:alert-outline" width="18" />
-        <span>A restore is waiting for HOPS to restart. Restart HOPS to finish it (Linux: sudo systemctl restart hops; Docker: docker restart hops), or cancel it.</span>
-        <ActionButton action="discard" label="Cancel the restore" onclick={handleDiscardPending} />
+        <div class="pending-text">
+          <span>A restore is waiting for HOPS to restart. Restart HOPS now to finish it, or cancel it.</span>
+          <OtherRestartWays {runtime} />
+        </div>
+        <div class="pending-actions">
+          <Button variant="warning" icon="mdi:restart" onclick={handleRestartNow}>Restart HOPS now</Button>
+          <ActionButton action="discard" label="Cancel the restore" onclick={handleDiscardPending} />
+        </div>
       </div>
     {/if}
 
@@ -565,9 +661,26 @@
     flex-wrap: wrap;
   }
 
-  .problem.pending span {
+  .problem.pending .pending-text {
     flex: 1;
     min-width: 12rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+  }
+
+  .pending-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+
+  .restart-status {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin: 0;
+    color: var(--text-primary);
   }
 
   .action-error {

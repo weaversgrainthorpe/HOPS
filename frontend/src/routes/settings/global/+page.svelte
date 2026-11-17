@@ -23,7 +23,8 @@
   } from '$lib/settings/globalGroups';
   import { SETTING_UNITS, unitText, bigAmount, parseAmount, zeroOffOnAmount } from '$lib/settings/units';
   import { globalNav, jumpToGroup, onGroupLinkClick, watchGroups, GROUP_JUMP_EVENT } from '$lib/settings/globalNav';
-  import { waitForRestart, waitForAddress, addressAfterRestart, originAt, OTHER_RESTART_WAYS } from '$lib/settings/restartHops';
+  import { waitForRestart, waitForAddress, addressAfterRestart, originAt, restartRefusedText, NOT_ANSWERED_TEXT } from '$lib/settings/restartHops';
+  import OtherRestartWays from '$lib/components/shared/OtherRestartWays.svelte';
 
   // Settings › Global settings. The settings shell shows this page only once signed in
   // with no pending password change (the server refuses the rest until then), so it loads the
@@ -438,7 +439,7 @@
     try {
       bootId = (await restartHops()).bootId;
     } catch (e) {
-      restart = { phase: 'failed', text: `HOPS didn't restart: ${e instanceof Error ? e.message : 'the request failed'}. Nothing changed.` };
+      restart = { phase: 'failed', text: restartRefusedText(e) };
       toast.error(restart.text);
       return;
     }
@@ -472,7 +473,7 @@
       restart = {
         phase: 'failed',
         text:
-          "HOPS hasn't answered for a minute. It may still be starting, or it couldn't start itself again: restart it the way you installed it (Other ways to restart HOPS, below), then reload this page." +
+          NOT_ANSWERED_TEXT +
           (listenMoves ? ' If you chose This computer only, this browser can no longer reach HOPS directly: open it through your reverse proxy.' : '')
       };
       toast.error(restart.text);
@@ -607,14 +608,7 @@
           <span role="alert" class="error" data-testid="restart-status">{restart.text}</span>
         {/if}
       </div>
-      <details class="other-ways">
-        <summary>Other ways to restart HOPS</summary>
-        <ul>
-          {#each OTHER_RESTART_WAYS as w (w.how)}
-            <li>{w.how}: <code>{w.command}</code></li>
-          {/each}
-        </ul>
-      </details>
+      <OtherRestartWays {runtime} />
     </div>
   </section>
 {/if}
@@ -1210,24 +1204,6 @@
   .ok {
     color: var(--color-success-text, #22c55e);
   }
-  .other-ways summary {
-    cursor: pointer;
-    color: var(--accent-text);
-  }
-  .other-ways ul {
-    margin: 0.4rem 0 0;
-    padding-left: 1.1rem;
-  }
-  .other-ways li {
-    margin: 0.2rem 0;
-    overflow-wrap: anywhere;
-  }
-  .other-ways code {
-    background: var(--bg-tertiary);
-    padding: 0 0.3em;
-    border-radius: 3px;
-  }
-
   /* Saved, not in use yet: what HOPS uses until it restarts, on the row itself. */
   .pending-note {
     margin: 0 0 0.5rem;

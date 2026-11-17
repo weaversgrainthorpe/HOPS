@@ -87,7 +87,8 @@ func (r *Router) handleSettingsList(w http.ResponseWriter, req *http.Request) {
 		})
 	}
 	serving := r.servingNow()
-	runtime := map[string]any{"container": inContainer(), "port": serving.Port, "listen": serving.Listen}
+	runtime := restartRuntime()
+	runtime["port"], runtime["listen"] = serving.Port, serving.Listen
 	if serving.HostOverride != "" {
 		runtime["hostOverride"] = serving.HostOverride
 	}

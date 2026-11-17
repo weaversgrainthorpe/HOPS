@@ -104,12 +104,76 @@ export function originAt(loc: { protocol: string; hostname: string }, port: numb
 	return `${loc.protocol}//${host}:${port}`;
 }
 
-/** Other ways to restart HOPS, by how it was installed: what to type, and where. */
-export const OTHER_RESTART_WAYS: readonly { how: string; command: string }[] = [
-	{ how: 'Linux, installed with install.sh (a terminal on the HOPS computer)', command: 'sudo systemctl restart hops' },
-	{ how: 'Proxmox container (on the Proxmox host, pct enter <container ID>, then)', command: 'systemctl restart hops' },
-	{ how: 'Docker (a terminal on the Docker host; use your container\'s name)', command: 'docker restart hops' },
-	{ how: 'Docker Compose (a terminal, in the folder with docker-compose.yml)', command: 'docker compose restart' },
-	{ how: 'Windows service with NSSM (PowerShell as Administrator: right-click Start › Terminal (Admin))', command: 'C:\\hops\\nssm.exe restart HOPS' },
-	{ how: 'Started by hand in a terminal or Command Prompt', command: 'press Ctrl+C there, then start HOPS again the same way' }
-];
+/** How this HOPS runs, as the server says (GET /api/settings and /api/backups, "runtime"). */
+export interface RestartRuntime {
+	/** In a Docker/Podman container. */
+	container?: boolean;
+	/** The systemd service HOPS runs as ("hops-staging"); absent when it isn't one or the name can't be read. */
+	systemdUnit?: string;
+}
+
+/** Said when HOPS refused or didn't answer the restart request: nothing changed. */
+export function restartRefusedText(e: unknown): string {
+	return `HOPS didn't restart: ${e instanceof Error && e.message ? e.message : 'the request failed'}. Nothing changed.`;
+}
+
+/** Said when HOPS hasn't answered as a new start within the wait. */
+export const NOT_ANSWERED_TEXT =
+	"HOPS hasn't answered for a minute. It may still be starting, or it couldn't start itself again: restart it the way you installed it (Other ways to restart HOPS, below), then reload this page.";
+
+export type RestartAndWaitOutcome = { ok: true } | { ok: false; reason: 'refused' | 'timeout'; text: string };
+
+/**
+ * Restart HOPS and wait for the new start: the Restart HOPS flow of Settings › Global settings, for
+ * pages that don't move HOPS to another port (Settings › Backups, a restore that is still waiting).
+ */
+export async function restartAndWait(
+	request: () => Promise<{ bootId: string }>,
+	opts: WaitOptions = {}
+): Promise<RestartAndWaitOutcome> {
+	let bootId: string;
+	try {
+		bootId = (await request()).bootId;
+	} catch (e) {
+		return { ok: false, reason: 'refused', text: restartRefusedText(e) };
+	}
+	if (!bootId) return { ok: false, reason: 'refused', text: restartRefusedText(new Error("HOPS didn't say which start it is, so this page can't tell when it is back")) };
+	const outcome = await waitForRestart(bootId, opts);
+	return outcome.ok ? { ok: true } : { ok: false, reason: 'timeout', text: NOT_ANSWERED_TEXT };
+}
+
+/**
+ * After a restart that signed everyone out (a restore): open `path` afresh, which asks to sign in and
+ * then shows it with what the new start says. A full load, so nothing from before the restart lingers.
+ */
+export function openAfterRestart(path: string): void {
+	window.location.assign(path);
+}
+
+/**
+ * Other ways to restart HOPS, by how it was installed: what to type, and where. A systemd service is
+ * named as the server reports it, never guessed; when HOPS isn't one (or can't tell), the name is a
+ * placeholder with how to find it.
+ */
+export function otherRestartWays(rt: RestartRuntime = {}): { how: string; command: string }[] {
+	const unit = rt.systemdUnit;
+	if (unit) {
+		return [
+			{ how: `This HOPS runs as the service ${unit} (a terminal on the HOPS computer)`, command: `sudo systemctl restart ${unit}` },
+			{ how: 'In a Proxmox container (on the Proxmox host, pct enter <container ID>, then)', command: `systemctl restart ${unit}` }
+		];
+	}
+	const docker = [
+		{ how: 'Docker (a terminal on the Docker host; docker ps lists the container names)', command: 'docker restart <container name>' },
+		{ how: 'Docker Compose (a terminal, in the folder with docker-compose.yml)', command: 'docker compose restart' }
+	];
+	if (rt.container) return docker;
+	const findUnit = "systemctl list-units --type=service | grep -i hops shows the service's name";
+	return [
+		{ how: `Linux, installed with install.sh (a terminal on the HOPS computer; ${findUnit})`, command: 'sudo systemctl restart <service name>' },
+		{ how: `Proxmox container (on the Proxmox host, pct enter <container ID>, then; ${findUnit})`, command: 'systemctl restart <service name>' },
+		...docker,
+		{ how: 'Windows service with NSSM (PowerShell as Administrator: right-click Start › Terminal (Admin))', command: 'C:\\hops\\nssm.exe restart HOPS' },
+		{ how: 'Started by hand in a terminal or Command Prompt', command: 'press Ctrl+C there, then start HOPS again the same way' }
+	];
+}

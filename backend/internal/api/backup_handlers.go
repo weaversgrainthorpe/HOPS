@@ -35,6 +35,8 @@ func (r *Router) handleBackups(w http.ResponseWriter, req *http.Request) {
 			"retention": r.backupManager.Retention(),
 			// A restore staged but not yet applied (the server hasn't restarted).
 			"pendingRestore": r.backupManager.PendingRestore(),
+			// How this HOPS runs, so the page names the real way to restart it by hand.
+			"runtime": restartRuntime(),
 		}
 		// Deleted images kept for older backups; an unreadable attic
 		// is said, never shown as empty.
@@ -209,7 +211,9 @@ func (r *Router) handleRestoreBackup(w http.ResponseWriter, req *http.Request, b
 	writeJSON(w, map[string]interface{}{
 		"success":    true,
 		"restarting": true,
-		"message":    "Restoring the backup: the server is restarting to apply it — it should be back in a few seconds. Everyone is signed out: sign in again once HOPS is back.",
+		// This start's boot id: the page waits for /api/health to answer with another (the restart that applies it).
+		"bootId":  r.bootID,
+		"message": "Restoring the backup: the server is restarting to apply it — it should be back in a few seconds. Everyone is signed out: sign in again once HOPS is back.",
 	})
 
 	// The restore is applied on the next start (main.go, before the DB is

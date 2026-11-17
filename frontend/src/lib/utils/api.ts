@@ -1518,6 +1518,8 @@ export interface BackupList {
   retention?: BackupRetention;
   /** A restore is staged but not yet applied (HOPS hasn't restarted). */
   pendingRestore?: boolean;
+  /** How HOPS runs (container, systemd service), for the ways to restart it by hand. */
+  runtime?: { container?: boolean; systemdUnit?: string };
   attic?: AtticUsage;
   /** The attic couldn't be read (never shown as empty). */
   atticError?: string;
@@ -1537,6 +1539,14 @@ export async function listBackups(): Promise<BackupList> {
     problems: Array.isArray(resp.problems) ? resp.problems : [],
     ...(resp.retention && typeof resp.retention.keepCount === 'number' ? { retention: resp.retention } : {}),
     ...(resp.pendingRestore === true ? { pendingRestore: true } : {}),
+    ...(resp.runtime && typeof resp.runtime === 'object'
+      ? {
+          runtime: {
+            container: resp.runtime.container === true,
+            ...(typeof resp.runtime.systemdUnit === 'string' && resp.runtime.systemdUnit ? { systemdUnit: resp.runtime.systemdUnit } : {})
+          }
+        }
+      : {}),
     ...(resp.attic && typeof resp.attic.files === 'number' && typeof resp.attic.bytes === 'number' ? { attic: resp.attic } : {}),
     ...(typeof resp.atticError === 'string' && resp.atticError ? { atticError: resp.atticError } : {}),
     ...(typeof resp.atticUnknown === 'number' && resp.atticUnknown > 0 ? { atticUnknown: resp.atticUnknown } : {}),
@@ -1648,7 +1658,8 @@ export async function createBackup(reason?: string): Promise<{ success: boolean;
   });
 }
 
-export async function restoreBackup(backupName: string): Promise<{ success: boolean; message: string; restarting?: boolean }> {
+/** Restore a backup: HOPS stages it and restarts to apply it. `bootId` is the start before that restart. */
+export async function restoreBackup(backupName: string): Promise<{ success: boolean; message: string; restarting?: boolean; bootId?: string }> {
   return fetchAPI(`/backups/${encodeURIComponent(backupName)}`, {
     method: 'POST',
   });
@@ -1697,6 +1708,8 @@ export interface SettingsRuntime {
   /** The saved port couldn't be used at start: HOPS went back to the last one that worked (said in fallbackText). */
   fallback?: { wantedPort: number; wantedListen: string; usingPort: number; usingListen: string; reason: string };
   fallbackText?: string;
+  /** The systemd service HOPS runs as ("hops-staging"): the restart commands name it. Absent when it isn't one. */
+  systemdUnit?: string;
 }
 
 export async function listSettings(): Promise<{ settings: SettingDef[]; runtime?: SettingsRuntime }> {

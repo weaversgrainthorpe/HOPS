@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { waitForRestart, waitForAddress, addressAfterRestart, originAt, LOAD_TIMEOUT_MS } from './restartHops';
+import { waitForRestart, waitForAddress, addressAfterRestart, originAt, LOAD_TIMEOUT_MS, restartAndWait, otherRestartWays, NOT_ANSWERED_TEXT } from './restartHops';
 
 function clock() {
 	let t = 0;
@@ -65,5 +65,36 @@ describe('waitForAddress', () => {
 			vi.unstubAllGlobals();
 			vi.useRealTimers();
 		}
+	});
+});
+
+describe('restartAndWait (the shared Restart HOPS flow)', () => {
+	it('restarts, then waits for a new boot id', async () => {
+		const request = vi.fn(async () => ({ bootId: 'old' }));
+		const fetchImpl = vi.fn(async () => new Response(JSON.stringify({ bootId: 'new' }))) as unknown as typeof fetch;
+		expect(await restartAndWait(request, { fetchImpl, sleep: async () => {} })).toEqual({ ok: true });
+		expect(request).toHaveBeenCalledOnce();
+	});
+	it('a refused request says nothing changed; no new start says so', async () => {
+		const refused = await restartAndWait(async () => { throw new Error('Forbidden'); });
+		expect(refused).toEqual({ ok: false, reason: 'refused', text: "HOPS didn't restart: Forbidden. Nothing changed." });
+		let t = 0;
+		const fetchImpl = vi.fn(async () => new Response(JSON.stringify({ bootId: 'old' }))) as unknown as typeof fetch;
+		const late = await restartAndWait(async () => ({ bootId: 'old' }), { fetchImpl, sleep: async () => {}, now: () => (t += 10_000) });
+		expect(late).toEqual({ ok: false, reason: 'timeout', text: NOT_ANSWERED_TEXT });
+	});
+});
+
+describe('otherRestartWays', () => {
+	it('names the systemd service the server reports, and only that', () => {
+		const ways = otherRestartWays({ systemdUnit: 'hops-staging' });
+		expect(ways.map((w) => w.command)).toEqual(['sudo systemctl restart hops-staging', 'systemctl restart hops-staging']);
+	});
+	it('never guesses a name: a placeholder and how to find it', () => {
+		const all = otherRestartWays({}).map((w) => `${w.how}: ${w.command}`).join('\n');
+		expect(all).toContain('sudo systemctl restart <service name>');
+		expect(all).toContain('docker restart <container name>');
+		expect(all).not.toMatch(/restart hops\b/);
+		expect(otherRestartWays({ container: true }).every((w) => w.command.startsWith('docker'))).toBe(true);
 	});
 });

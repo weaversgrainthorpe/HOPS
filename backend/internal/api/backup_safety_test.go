@@ -118,6 +118,11 @@ func TestRestoreStagesAndRequestsRestart(t *testing.T) {
 	if code != 200 || resp["restarting"] != true {
 		t.Fatalf("restore: %d %v", code, resp)
 	}
+	// The page waits for /api/health to answer with another boot id (Task 62).
+	_, health := c.do("GET", "/api/health", nil)
+	if id, _ := resp["bootId"].(string); id == "" || id != health["bootId"] {
+		t.Fatalf("restore answered boot id %v, want this start's %v", resp["bootId"], health["bootId"])
+	}
 	if _, err := os.Stat(database.PendingRestorePath(filepath.Join(filepath.Dir(dir), "hops.db"))); err != nil {
 		t.Fatalf("restore not staged: %v", err)
 	}

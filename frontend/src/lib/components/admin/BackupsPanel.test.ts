@@ -14,14 +14,24 @@ vi.mock('$lib/utils/api', () => ({
   backupArchiveName: (n: string) => n.replace(/\.db$/, '.zip'),
   checkBackupImages: vi.fn(async () => ({ included: [], missing: [], ambiguous: [] })),
   previewUnknownCleanup: vi.fn(),
-  confirmUnknownCleanup: vi.fn()
+  confirmUnknownCleanup: vi.fn(),
+  restartHops: vi.fn(async () => ({ restarting: true, bootId: 'b2', message: '' }))
+}));
+// The Restart HOPS flow (restartHops.ts) is shared with Settings › Global settings: the waits are
+// stubbed here, otherList (the wording) is the real one.
+vi.mock('$lib/settings/restartHops', async (orig) => ({
+  ...(await orig<typeof import('$lib/settings/restartHops')>()),
+  waitForRestart: vi.fn(async () => ({ ok: true })),
+  restartAndWait: vi.fn(async () => ({ ok: true })),
+  openAfterRestart: vi.fn()
 }));
 vi.mock('$lib/stores/confirmModal', () => ({ confirm: vi.fn(async () => true) }));
 vi.mock('$lib/stores/config', () => ({ refreshServerNotices: vi.fn(async () => {}) }));
 vi.mock('$lib/stores/editSession', () => ({ anyBeingEditedRefusal: vi.fn(() => '') }));
 import { render, screen, fireEvent } from '@testing-library/svelte';
+import { waitForRestart, restartAndWait, openAfterRestart, NOT_ANSWERED_TEXT } from '$lib/settings/restartHops';
 import BackupsPanel from './BackupsPanel.svelte';
-import { listBackups, restoreBackup, uploadBackup, previewBackupCleanup, confirmBackupCleanup, discardPendingRestore, checkBackupImages, previewUnknownCleanup, confirmUnknownCleanup } from '$lib/utils/api';
+import { restartHops, listBackups, restoreBackup, uploadBackup, previewBackupCleanup, confirmBackupCleanup, discardPendingRestore, checkBackupImages, previewUnknownCleanup, confirmUnknownCleanup } from '$lib/utils/api';
 import { confirm } from '$lib/stores/confirmModal';
 import { toast } from '$lib/stores/toast';
 import { anyBeingEditedRefusal } from '$lib/stores/editSession';
@@ -114,14 +124,87 @@ describe('BackupsPanel', () => {
   });
 
   it('says a restore signs everyone out, in the question and the message after it', async () => {
-    vi.mocked(restoreBackup).mockResolvedValue({ success: true, message: '', restarting: true });
+    vi.mocked(restoreBackup).mockResolvedValue({ success: true, message: '', restarting: true, bootId: 'b1' });
     vi.mocked(confirm).mockResolvedValue(true);
-    const success = vi.spyOn(toast, 'success');
+    let finish!: (o: { ok: true }) => void;
+    vi.mocked(waitForRestart).mockReturnValueOnce(new Promise((r) => (finish = r)));
     render(BackupsPanel);
     await fireEvent.click(await screen.findByRole('button', { name: `Restore ${backup.name}` }));
     expect(vi.mocked(confirm).mock.calls.at(-1)![0].message).toContain('A backup never holds a sign-in, so everyone is signed out and signs in again afterwards.');
-    await vi.waitFor(() => expect(restoreBackup).toHaveBeenCalled());
-    await vi.waitFor(() => expect(success.mock.calls.at(-1)?.[0]).toContain('Everyone is signed out: sign in again once HOPS is back.'));
+    expect(await screen.findByTestId('restore-status')).toHaveTextContent('Everyone is signed out: this page asks you to sign in again once HOPS is back.');
+    finish({ ok: true });
+  });
+
+  describe('after Restore, the page waits for the new start (Task 62)', () => {
+    beforeEach(() => {
+      vi.mocked(confirm).mockResolvedValue(true);
+      vi.mocked(openAfterRestart).mockClear();
+      vi.mocked(restoreBackup).mockResolvedValue({ success: true, message: '', restarting: true, bootId: 'b1' });
+    });
+
+    it('shows Restoring…, never "waiting", and does not read the list until HOPS is back; then opens Backups to sign in', async () => {
+      let finish!: (o: { ok: true }) => void;
+      vi.mocked(waitForRestart).mockReturnValueOnce(new Promise((r) => (finish = r)));
+      render(BackupsPanel);
+      await fireEvent.click(await screen.findByRole('button', { name: `Restore ${backup.name}` }));
+      expect(await screen.findByTestId('restore-status')).toHaveTextContent('Restoring… HOPS is restarting to apply the backup.');
+      expect(waitForRestart).toHaveBeenLastCalledWith('b1');
+      // Read straight after the request, the list would still say "waiting": it isn't read, or shown.
+      const reads = vi.mocked(listBackups).mock.calls.length;
+      vi.mocked(listBackups).mockResolvedValue({ backups: [backup], problems: [], pendingRestore: true });
+      window.dispatchEvent(new Event('focus'));
+      await new Promise((r) => setTimeout(r, 0));
+      expect(vi.mocked(listBackups).mock.calls.length).toBe(reads);
+      expect(screen.queryByTestId('restore-waiting')).toBeNull();
+      finish({ ok: true });
+      await vi.waitFor(() => expect(openAfterRestart).toHaveBeenCalledWith('/settings/backups'));
+      expect(vi.mocked(listBackups).mock.calls.length).toBe(reads);
+      expect(screen.queryByTestId('restore-waiting')).toBeNull();
+      vi.mocked(listBackups).mockResolvedValue({ backups: [backup], problems: [] });
+    });
+
+    it('no new start within the wait: says so, and shows the waiting restore with Restart HOPS now', async () => {
+      vi.mocked(waitForRestart).mockResolvedValueOnce({ ok: false, reason: 'timeout' });
+      vi.mocked(listBackups).mockResolvedValue({ backups: [backup], problems: [] });
+      render(BackupsPanel);
+      await screen.findByRole('button', { name: `Restore ${backup.name}` });
+      vi.mocked(listBackups).mockResolvedValue({ backups: [backup], problems: [], pendingRestore: true, runtime: { container: false, systemdUnit: 'hops-staging' } });
+      await fireEvent.click(screen.getByRole('button', { name: `Restore ${backup.name}` }));
+      await vi.waitFor(() => expect(screen.getByTestId('restore-status')).toHaveTextContent("HOPS didn't restart, so the restore is still waiting."));
+      const banner = await screen.findByTestId('restore-waiting');
+      expect(banner).toHaveTextContent('A restore is waiting for HOPS to restart.');
+      expect(screen.getByRole('button', { name: 'Restart HOPS now' })).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'Cancel the restore' })).toBeTruthy();
+      // The real service, as the server says; never a guessed "hops".
+      expect(banner).toHaveTextContent('sudo systemctl restart hops-staging');
+      expect(banner.textContent).not.toMatch(/restart hops[;,)]|restart hops$/);
+      expect(openAfterRestart).not.toHaveBeenCalled();
+      vi.mocked(listBackups).mockResolvedValue({ backups: [backup], problems: [] });
+    });
+
+    it('Restart HOPS now uses the shared Restart HOPS flow, and says when HOPS does not come back', async () => {
+      vi.mocked(listBackups).mockResolvedValue({ backups: [backup], problems: [], pendingRestore: true });
+      vi.mocked(restartAndWait).mockResolvedValueOnce({ ok: false, reason: 'timeout', text: NOT_ANSWERED_TEXT });
+      render(BackupsPanel);
+      await fireEvent.click(await screen.findByRole('button', { name: 'Restart HOPS now' }));
+      await vi.waitFor(() => expect(restartAndWait).toHaveBeenCalledWith(restartHops));
+      await vi.waitFor(() => expect(screen.getByTestId('restore-status')).toHaveTextContent(NOT_ANSWERED_TEXT));
+      expect(screen.getByTestId('restore-waiting')).toBeTruthy();
+      // Back: Backups opens afresh (sign in).
+      vi.mocked(restartAndWait).mockResolvedValueOnce({ ok: true });
+      await fireEvent.click(screen.getByRole('button', { name: 'Restart HOPS now' }));
+      await vi.waitFor(() => expect(openAfterRestart).toHaveBeenCalledWith('/settings/backups'));
+      vi.mocked(listBackups).mockResolvedValue({ backups: [backup], problems: [] });
+    });
+
+    it('reads the state again when the page is shown again, so a stale banner goes', async () => {
+      vi.mocked(listBackups).mockResolvedValue({ backups: [backup], problems: [], pendingRestore: true });
+      render(BackupsPanel);
+      await screen.findByTestId('restore-waiting');
+      vi.mocked(listBackups).mockResolvedValue({ backups: [backup], problems: [] });
+      document.dispatchEvent(new Event('visibilitychange'));
+      await vi.waitFor(() => expect(screen.queryByTestId('restore-waiting')).toBeNull());
+    });
   });
 
   it('shows a staged restore that is waiting, and discards it', async () => {
