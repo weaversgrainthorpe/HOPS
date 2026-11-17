@@ -2975,6 +2975,9 @@ version numbers, whether a newer HOPS is out:
   tab). A small dot on the ⓘ button says the same, for you only: people
   who aren't signed in never see it.
 - **You have the latest HOPS (checked 10:42).**
+- **You're running HOPS 3.2.0, newer than the latest release on GitHub (3.1.0). Checked 10:42.** You are
+  running a version GitHub's latest full release hasn't reached (a test or
+  pre-release build). There is no dot on the ⓘ button for this.
 - **Couldn't check GitHub for a newer HOPS:** and the reason (for example
   *couldn't reach GitHub (couldn't look up api.github.com)*, or *GitHub
   answered 403 (rate limit)*). HOPS tries again by itself after about an

@@ -119,6 +119,14 @@ export function latestLine(view: LatestView, admin: boolean, now: Date = new Dat
 			};
 		case 'current':
 			return { tone: 'normal', text: checked ? `You have the latest HOPS (checked ${checked}).` : 'You have the latest HOPS.' };
+		case 'ahead': {
+			// A dev build counts as the release it is built from (3.2.0-dev.57.abc is 3.2.0).
+			const mine = (a.current ?? '').replace(/-dev.*$/, '');
+			return {
+				tone: 'normal',
+				text: `You're running HOPS ${mine}, newer than the latest release on GitHub (${a.latest}).${checked ? ` Checked ${checked}.` : ''}`
+			};
+		}
 		case 'off':
 			return admin
 				? {

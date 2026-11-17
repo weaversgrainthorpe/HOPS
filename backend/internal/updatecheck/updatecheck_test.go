@@ -117,8 +117,9 @@ func TestStates(t *testing.T) {
 	}{
 		{"newer", "3.2.0", "v3.2.1", StateNewer, "3.2.1"},
 		{"current", "3.2.0", "v3.2.0", StateCurrent, "3.2.0"},
-		{"older on GitHub is current", "3.3.0", "v3.2.1", StateCurrent, "3.2.1"},
+		{"older on GitHub is ahead", "3.3.0", "v3.2.1", StateAhead, "3.2.1"},
 		{"dev build of the same release is current", "3.2.0-dev.57.c4fcfa41", "v3.2.0", StateCurrent, "3.2.0"},
+		{"dev build ahead of GitHub", "3.2.0-dev.57.c4fcfa41", "v3.1.0", StateAhead, "3.1.0"},
 		{"dev build, a newer release", "3.2.0-dev.57.c4fcfa41", "v3.2.1", StateNewer, "3.2.1"},
 		{"rc of the release is behind it", "3.2.0-rc1", "v3.2.0", StateNewer, "3.2.0"},
 		{"no v prefix", "3.2.0", "3.10.0", StateNewer, "3.10.0"},

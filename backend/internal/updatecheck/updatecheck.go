@@ -61,6 +61,7 @@ const (
 const (
 	StateNewer    = "newer"
 	StateCurrent  = "current"
+	StateAhead    = "ahead" // this HOPS is newer than GitHub's latest full release
 	StateOff      = "off"
 	StateFailed   = "failed"
 	StateChecking = "checking"
@@ -328,9 +329,12 @@ func (c *Checker) resultLocked() Result {
 		r.State, r.Error = StateFailed, fmt.Sprintf("this HOPS's own version can't be read (%s)", c.current)
 		return r
 	}
-	if compare(latest, running.asRunning()) > 0 {
+	switch c := compare(latest, running.asRunning()); {
+	case c > 0:
 		r.State = StateNewer
-	} else {
+	case c < 0:
+		r.State = StateAhead
+	default:
 		r.State = StateCurrent
 	}
 	return r

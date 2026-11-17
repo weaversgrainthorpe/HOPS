@@ -44,6 +44,11 @@ describe('About HOPS: every latest-version state has its words', () => {
 		);
 		expect(whenChecked(TODAY, NOW)).toMatch(/^\d{1,2}[:.]\d{2}/); // a time today, no date
 	});
+	it('ahead: a dev build says it is newer than the latest release, no link', () => {
+		const l = latestLine(answer({ state: 'ahead', current: '3.2.0-dev.57.c4fcfa41', latest: '3.1.0', checkedAt: TODAY }), true, NOW);
+		expect(l.text).toBe(`You're running HOPS 3.2.0, newer than the latest release on GitHub (3.1.0). Checked ${whenChecked(TODAY, NOW)}.`);
+		expect(l.link).toBeUndefined();
+	});
 	it('off: a link to the setting for an admin, plain words for a viewer', () => {
 		const admin = latestLine(answer({ state: 'off' }), true, NOW);
 		expect(flat(admin)).toBe('Checking for newer versions is off. Turn it on in Settings › Global settings.');
@@ -78,7 +83,7 @@ describe('the dot on ⓘ', () => {
 	it('only for a signed-in admin, and only when newer', () => {
 		expect(showsNewerDot(answer({ state: 'newer', latest: '3.2.1' }), true)).toBe(true);
 		expect(showsNewerDot(answer({ state: 'newer', latest: '3.2.1' }), false)).toBe(false);
-		for (const state of ['current', 'off', 'failed', 'checking'] as const) {
+		for (const state of ['current', 'ahead', 'off', 'failed', 'checking'] as const) {
 			expect(showsNewerDot(answer({ state, latest: '3.2.1', stale: state === 'failed' }), true)).toBe(false);
 		}
 		expect(showsNewerDot({ kind: 'loading' }, true)).toBe(false);

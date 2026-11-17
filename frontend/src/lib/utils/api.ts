@@ -449,8 +449,8 @@ export async function getAbout(): Promise<{ dataDir: string }> {
 }
 
 /** The states of GET /api/version/latest (backend internal/updatecheck). */
-export type LatestVersionState = 'newer' | 'current' | 'off' | 'failed' | 'checking';
-const LATEST_STATES: readonly string[] = ['newer', 'current', 'off', 'failed', 'checking'];
+export type LatestVersionState = 'newer' | 'current' | 'ahead' | 'off' | 'failed' | 'checking';
+const LATEST_STATES: readonly string[] = ['newer', 'current', 'ahead', 'off', 'failed', 'checking'];
 
 /** The latest HOPS on GitHub, as this HOPS last heard it (About HOPS, the dot on ⓘ). */
 export interface LatestVersion {
