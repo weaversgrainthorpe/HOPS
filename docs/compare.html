@@ -1,0 +1,279 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>HOPS compared with Homer, Dashy, Homepage and Homarr — self-hosted homelab dashboards</title>
+  <meta name="description" content="How HOPS compares with other self-hosted homelab dashboards (Homer, Dashy, Homepage, Homarr): setup without YAML, nested folders, status checks, network discovery and how each one runs." />
+  <meta property="og:title" content="HOPS compared with Homer, Dashy, Homepage and Homarr" />
+  <meta property="og:description" content="How HOPS compares with other self-hosted homelab dashboards (Homer, Dashy, Homepage, Homarr): setup without YAML, nested folders, status checks, network discovery and how each one runs." />
+  <meta property="og:image" content="https://weaversgrainthorpe.github.io/HOPS/screenshots/dashboard-hero.png" />
+  <meta property="og:image:alt" content="The HOPS Sample dashboard: tiles and folders on a tab, with a background picture" />
+  <meta property="og:type" content="article" />
+  <meta property="og:url" content="https://weaversgrainthorpe.github.io/HOPS/compare.html" />
+  <meta property="og:site_name" content="HOPS" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <link rel="canonical" href="https://weaversgrainthorpe.github.io/HOPS/compare.html" />
+  <meta name="theme-color" content="#0f172a" />
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <style>
+    :root {
+      --bg: #0b1220;
+      --bg-elev: #131c2e;
+      --bg-card: #1a2438;
+      --border: #243149;
+      --text: #e6ecf6;
+      --text-muted: #9aa6bf;
+      --accent: #4f8cff;
+      --accent-strong: #2563eb;
+      --accent-soft: rgba(79, 140, 255, 0.12);
+      --orange: #f59e0b;
+      --max: 1100px;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    code, pre {
+      font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+      font-size: 0.92em;
+    }
+    code {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 0.1em 0.35em;
+    }
+    pre {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 1rem 1.2rem;
+      overflow-x: auto;
+      margin: 0;
+    }
+    pre code {
+      background: transparent;
+      border: none;
+      padding: 0;
+    }
+
+    .container { max-width: var(--max); margin: 0 auto; padding: 0 1.5rem; }
+
+    /* ----- Header ----- */
+    header {
+      border-bottom: 1px solid var(--border);
+      background: rgba(11, 18, 32, 0.85);
+      backdrop-filter: blur(8px);
+      position: sticky;
+      top: 0;
+      z-index: 10;
+    }
+    .nav { display: flex; align-items: center; justify-content: space-between; padding: 0.85rem 0; }
+    .brand { display: flex; align-items: center; gap: 0.6rem; font-weight: 700; font-size: 1.15rem; letter-spacing: 0.02em; }
+    .brand .badge { background: var(--accent-soft); color: var(--accent); padding: 0.1rem 0.5rem; border-radius: 999px; font-size: 0.72rem; font-weight: 600; }
+    .nav-links { display: flex; flex-wrap: wrap; gap: 0.6rem 1.4rem; align-items: center; justify-content: flex-end; }
+    .nav-links a { color: var(--text-muted); font-size: 0.95rem; }
+    .nav-links a:hover { color: var(--text); text-decoration: none; }
+
+    /* ----- Hero ----- */
+    .hero { padding: 3.5rem 0 2rem; text-align: center; }
+    .hero .eyebrow {
+      display: inline-block;
+      font-size: 0.85rem;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--accent);
+      background: var(--accent-soft);
+      padding: 0.3rem 0.75rem;
+      border-radius: 999px;
+      margin-bottom: 1.2rem;
+    }
+    .hero h1 {
+      font-size: clamp(2rem, 5vw, 3.2rem);
+      line-height: 1.15;
+      margin: 0 0 1rem;
+      letter-spacing: -0.02em;
+    }
+    .hero .lede {
+      font-size: clamp(1.05rem, 2.2vw, 1.25rem);
+      color: var(--text-muted);
+      max-width: 660px;
+      margin: 0 auto 1.8rem;
+    }
+    .cta-row { display: flex; gap: 0.85rem; justify-content: center; flex-wrap: wrap; }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      padding: 0.7rem 1.2rem;
+      border-radius: 8px;
+      font-weight: 600;
+      font-size: 0.98rem;
+      transition: transform 0.12s ease, background 0.12s ease;
+      border: 1px solid transparent;
+    }
+    .btn:hover { transform: translateY(-1px); text-decoration: none; }
+    .btn-primary { background: var(--accent-strong); color: white; }
+    .btn-primary:hover { background: var(--accent); }
+    .btn-ghost { background: transparent; border-color: var(--border); color: var(--text); }
+    .btn-ghost:hover { background: var(--bg-card); }
+
+    .hero-shot {
+      max-width: var(--max);
+      margin: 2.5rem auto 0;
+      padding: 0 1.5rem;
+    }
+    .hero-shot img {
+      width: 100%;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      box-shadow: 0 20px 60px -20px rgba(0,0,0,0.6);
+      display: block;
+    }
+
+    /* ----- Sections ----- */
+    section { padding: 4rem 0; }
+    section h2 {
+      font-size: clamp(1.5rem, 3vw, 2rem);
+      margin: 0 0 0.5rem;
+      letter-spacing: -0.01em;
+    }
+    section .section-lede {
+      color: var(--text-muted);
+      max-width: 720px;
+      margin: 0 0 2.5rem;
+    }
+
+    /* ----- Why grid ----- */
+    .why-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); gap: 1.2rem; }
+    .why-card { background: var(--bg-card); border: 1px solid var(--border); border-radius: 10px; padding: 1.4rem 1.4rem; }
+    .why-card h3 { margin: 0 0 0.4rem; font-size: 1.1rem; color: var(--accent); }
+    .why-card p { margin: 0; color: var(--text-muted); font-size: 0.96rem; }
+
+    /* ----- Screenshots grid ----- */
+    .shots { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); gap: 1.2rem; }
+    .shot { background: var(--bg-card); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; display: flex; flex-direction: column; }
+    .shot img { width: 100%; display: block; aspect-ratio: 16 / 10; object-fit: cover; object-position: top; }
+    .shot .shot-caption { padding: 0.9rem 1.1rem; }
+    .shot .shot-caption b { display: block; margin-bottom: 0.2rem; }
+    .shot .shot-caption span { color: var(--text-muted); font-size: 0.92rem; }
+
+    /* ----- Install ----- */
+    .install-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: 1.2rem; }
+    .install-card { background: var(--bg-card); border: 1px solid var(--border); border-radius: 10px; padding: 1.4rem; }
+    .install-card h3 { margin: 0 0 0.8rem; font-size: 1.05rem; display: flex; align-items: center; gap: 0.5rem; }
+    .install-card .login { color: var(--text-muted); font-size: 0.9rem; margin-top: 0.8rem; }
+    .install-card .hint { color: var(--text-muted); font-size: 0.9rem; margin: 0 0 0.8rem; }
+    .notes { color: var(--text-muted); font-size: 0.95rem; margin: 2rem 0 0; padding-left: 1.2rem; }
+    .notes li { margin: 0.35rem 0; }
+    .notes b { color: var(--text); }
+
+    /* ----- Footer ----- */
+    footer {
+      border-top: 1px solid var(--border);
+      padding: 2rem 0 3rem;
+      color: var(--text-muted);
+      font-size: 0.93rem;
+    }
+    .footer-row { display: flex; flex-wrap: wrap; gap: 1.2rem; justify-content: space-between; align-items: center; }
+    .footer-links { display: flex; flex-wrap: wrap; gap: 1.2rem; }
+
+    /* ----- Subtle background polish ----- */
+    .hero { background: radial-gradient(1100px 460px at 50% -80px, rgba(79,140,255,0.10), transparent 60%); }
+  
+    /* ----- Comparison table ----- */
+    .table-wrap { overflow-x: auto; margin: 1.5rem 0; border: 1px solid rgba(255,255,255,0.08); border-radius: 12px; }
+    table.compare { width: 100%; border-collapse: collapse; min-width: 760px; font-size: 0.95rem; }
+    table.compare th, table.compare td { text-align: left; vertical-align: top; padding: 0.7rem 0.85rem; border-bottom: 1px solid rgba(255,255,255,0.07); }
+    table.compare thead th { background: var(--bg-elev); position: sticky; top: 0; }
+    table.compare tbody th { font-weight: 600; white-space: nowrap; }
+    table.compare td.hops { background: rgba(79,140,255,0.08); }
+    .pick-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 1rem; margin-top: 1rem; }
+    .pick { background: var(--bg-card); border-radius: 12px; padding: 1rem 1.1rem; }
+    .pick h3 { margin-top: 0; }
+    .small { font-size: 0.9rem; opacity: 0.85; }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="container nav">
+      <div class="brand"><a href="./" style="color:inherit;text-decoration:none">HOPS</a> <span class="badge">v3.2.0</span></div>
+      <nav class="nav-links">
+        <a href="./#features">Why HOPS</a>
+        <a href="./#screenshots">Screenshots</a>
+        <a href="./#install">Install</a>
+        <a href="https://github.com/weaversgrainthorpe/HOPS">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="container">
+        <div class="eyebrow">Choosing a homelab dashboard</div>
+        <h1>HOPS compared with Homer, Dashy, Homepage and Homarr</h1>
+        <p class="lede">All five are free, open-source, self-hosted homepages for your homelab, and all five are good. They differ in how you set them up, how they run, and how much they do. This page is meant to help you pick the right one, even if it isn't HOPS.</p>
+      </div>
+    </section>
+
+    <section id="table">
+      <div class="container">
+        <h2>Side by side</h2>
+        <p class="section-lede small">Checked on 17 November 2026 against each project's own README and documentation. Projects change quickly: if something here is out of date, please <a href="https://github.com/weaversgrainthorpe/HOPS/issues">tell us</a> and we'll fix it.</p>
+        <div class="table-wrap">
+        <table class="compare">
+          <thead><tr><th scope="col"></th><th scope="col">HOPS</th><th scope="col"><a href="https://github.com/homer-dashboard/homer">Homer</a></th><th scope="col"><a href="https://github.com/Lissy93/dashy">Dashy</a></th><th scope="col"><a href="https://github.com/gethomepage/homepage">Homepage</a></th><th scope="col"><a href="https://github.com/homarr-labs/homarr">Homarr</a></th></tr></thead>
+          <tbody>
+          <tr><th scope="row">How you set it up</th><td class="hops">In the browser: click and drag. No config files.</td><td>A YAML file.</td><td>A YAML file, or the in-browser editor with live preview.</td><td>YAML files (plus Docker labels or Kubernetes annotations).</td><td>In the browser: drag and drop. No YAML.</td></tr>
+          <tr><th scope="row">Status checks</th><td class="hops">An up/down badge per tile, Off by default; turn it on where you want it.</td><td>HTTP, on "Ping" cards you add per service.</td><td>HTTP checks and ICMP ping, per item or for all.</td><td>HTTP checks (siteMonitor) and ICMP ping.</td><td>HTTP check per app.</td></tr>
+          <tr><th scope="row">Folders inside folders</th><td class="hops">Yes, nested folders.</td><td>Not documented.</td><td>Not documented (items can hold small sub-items).</td><td>Yes, nested groups.</td><td>Yes, nested containers.</td></tr>
+          <tr><th scope="row">Finding your services</th><td class="hops">Scans your local network and suggests tiles for what it finds.</td><td>None.</td><td>None.</td><td>From Docker labels and Kubernetes. No network scan.</td><td>From Docker and Kubernetes. No network scan.</td></tr>
+          <tr><th scope="row">How it runs</th><td class="hops">One program with its own SQLite database. Linux, Windows, macOS, Docker; 64-bit Raspberry Pi.</td><td>A static website behind any web server, or Docker. No backend.</td><td>Docker, or Node.js.</td><td>Docker, or Node.js.</td><td>Docker or Helm, or from source. SQLite or PostgreSQL.</td></tr>
+          <tr><th scope="row">Sign-in</th><td class="hops">One admin password, to change things. Anyone on your network can view.</td><td>None built in (use a proxy).</td><td>Built-in users and roles, plus OIDC/Keycloak.</td><td>Optional password or OIDC.</td><td>Users, groups and permissions; LDAP and OIDC.</td></tr>
+          <tr><th scope="row">Licence</th><td class="hops">MIT</td><td>Apache-2.0</td><td>MIT</td><td>GPL-3.0</td><td>Apache-2.0</td></tr>
+          </tbody>
+        </table>
+        </div>
+        <p class="small">"Not documented" means we couldn't find it in that project's documentation, not that it is impossible.</p>
+      </div>
+    </section>
+
+    <section id="pick">
+      <div class="container">
+        <h2>Which one fits you?</h2>
+        <div class="pick-grid">
+          <div class="pick"><h3>HOPS</h3><p>You want to build your dashboard by clicking and dragging, with folders inside folders, and have HOPS find what's already running on your network. One program to install, no Docker needed, small enough for a Raspberry Pi Zero 2 W.</p></div>
+          <div class="pick"><h3>Homer</h3><p>You want the lightest possible page: a static site from one YAML file, with no server-side code at all.</p></div>
+          <div class="pick"><h3>Dashy</h3><p>You like YAML but also want an in-browser editor, lots of widgets and themes, and built-in users or single sign-on.</p></div>
+          <div class="pick"><h3>Homepage</h3><p>You run Docker or Kubernetes and want services to appear from their labels, with live widgets that read each service's own API.</p></div>
+          <div class="pick"><h3>Homarr</h3><p>You want drag-and-drop with many integrations, Docker and Kubernetes import, and several users with their own permissions.</p></div>
+        </div>
+        <p style="margin-top:2rem"><a class="btn btn-primary" href="https://github.com/weaversgrainthorpe/HOPS/blob/main/QUICKSTART.md">Try HOPS: Quick Start →</a></p>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="container footer-row">
+      <div>HOPS is free and open source under the <a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/LICENSE">MIT License</a>. Homer, Dashy, Homepage and Homarr are the work of their own authors.</div>
+      <div class="footer-links">
+        <a href="./">HOPS home</a>
+        <a href="https://github.com/weaversgrainthorpe/HOPS">GitHub</a>
+        <a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/QUICKSTART.md">Quick Start</a>
+      </div>
+    </div>
+  </footer>
+
+</body>
+</html>

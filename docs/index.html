@@ -10,8 +10,35 @@
   <meta property="og:image" content="https://weaversgrainthorpe.github.io/HOPS/screenshots/dashboard-hero.png" />
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://weaversgrainthorpe.github.io/HOPS/" />
+  <meta property="og:image:alt" content="The HOPS Sample dashboard: tiles and folders on a tab, with a background picture" />
+  <meta property="og:site_name" content="HOPS" />
   <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="HOPS — Home Operations Portal System" />
+  <meta name="twitter:description" content="A self-hosted homepage dashboard for your homelab. Build it by clicking and dragging: folders inside folders, home and away addresses, status checks, network discovery. One file, no YAML. Free and open source." />
+  <meta name="twitter:image" content="https://weaversgrainthorpe.github.io/HOPS/screenshots/dashboard-hero.png" />
+  <link rel="canonical" href="https://weaversgrainthorpe.github.io/HOPS/" />
   <meta name="theme-color" content="#0f172a" />
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "HOPS",
+    "alternateName": "Home Operations Portal System",
+    "description": "A self-hosted homepage dashboard for your homelab. Build it by clicking and dragging: folders inside folders, home and away addresses, status checks, network discovery. One file, no YAML. Free and open source.",
+    "url": "https://weaversgrainthorpe.github.io/HOPS/",
+    "applicationCategory": "UtilitiesApplication",
+    "applicationSubCategory": "Homelab dashboard",
+    "operatingSystem": "Linux, Windows, macOS, Raspberry Pi OS (64-bit), Docker",
+    "softwareVersion": "3.2.0",
+    "license": "https://github.com/weaversgrainthorpe/HOPS/blob/main/LICENSE",
+    "isAccessibleForFree": true,
+    "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+    "downloadUrl": "https://github.com/weaversgrainthorpe/HOPS/releases/latest",
+    "installUrl": "https://github.com/weaversgrainthorpe/HOPS/blob/main/QUICKSTART.md",
+    "screenshot": "https://weaversgrainthorpe.github.io/HOPS/screenshots/dashboard-hero.png",
+    "sameAs": ["https://github.com/weaversgrainthorpe/HOPS"]
+  }
+  </script>
   <link rel="icon" type="image/svg+xml" href="favicon.svg" />
   <style>
     :root {
@@ -199,6 +226,7 @@
         <a href="#new">What's new</a>
         <a href="#screenshots">Screenshots</a>
         <a href="#install">Install</a>
+        <a href="compare.html">Compare</a>
         <a href="https://github.com/weaversgrainthorpe/HOPS">GitHub</a>
       </nav>
     </div>
@@ -364,39 +392,39 @@
         <p class="section-lede">Taken from the Sample dashboard that comes with every new install (and a scan of a test network).</p>
         <div class="shots">
           <div class="shot">
-            <img src="screenshots/dashboard-hero.png" alt="The Sample dashboard on a desktop" loading="lazy" />
+            <img src="screenshots/dashboard-hero.png" alt="HOPS homelab dashboard on a desktop: tiles for self-hosted services grouped in folders, with a background picture" loading="lazy" />
             <div class="shot-caption"><b>Dashboard</b><span>Tiles and folders on a tab, with a background picture</span></div>
           </div>
           <div class="shot">
-            <img src="screenshots/folders.png" alt="Open folders, folders inside folders, and folder shapes" loading="lazy" />
+            <img src="screenshots/folders.png" alt="HOPS folders: open folders, folders nested inside folders, and the different folder shapes" loading="lazy" />
             <div class="shot-caption"><b>Folders</b><span>Open, nested, and in seven looks</span></div>
           </div>
           <div class="shot">
-            <img src="screenshots/edit-mode.png" alt="Edit mode with the editing toolbar and a selection" loading="lazy" />
+            <img src="screenshots/edit-mode.png" alt="HOPS edit mode: dragging tiles and folders in the browser, with the editing toolbar and undo" loading="lazy" />
             <div class="shot-caption"><b>Edit mode</b><span>Drag and drop, undo and redo, save when you're done</span></div>
           </div>
           <div class="shot">
-            <img src="screenshots/edit-tile.png" alt="The tile dialog" loading="lazy" />
+            <img src="screenshots/edit-tile.png" alt="The HOPS tile dialog: name, address, icon, status check and home and away addresses, set in the browser" loading="lazy" />
             <div class="shot-caption"><b>Tile dialog</b><span>Every option in one place, nothing hidden in config files</span></div>
           </div>
           <div class="shot">
-            <img src="screenshots/icon-picker.png" alt="Icon picker" loading="lazy" />
+            <img src="screenshots/icon-picker.png" alt="The HOPS icon picker: thousands of service and app icons that work offline, plus your own uploads" loading="lazy" />
             <div class="shot-caption"><b>Icon picker</b><span>Thousands of icons that work offline, or upload your own</span></div>
           </div>
           <div class="shot">
-            <img src="screenshots/mobile.png" alt="A dashboard on a phone" loading="lazy" />
+            <img src="screenshots/mobile.png" alt="A HOPS homelab dashboard on a phone screen" loading="lazy" />
             <div class="shot-caption"><b>Phone</b><span>The same dashboard, sized for a small screen</span></div>
           </div>
           <div class="shot">
-            <img src="screenshots/settings.png" alt="The Settings page" loading="lazy" />
+            <img src="screenshots/settings.png" alt="HOPS Settings: dashboards, backups and server settings, all in the browser with no config files" loading="lazy" />
             <div class="shot-caption"><b>Settings</b><span>Dashboards, backups and every server setting, in the GUI</span></div>
           </div>
           <div class="shot">
-            <img src="screenshots/qr.png" alt="A dashboard's QR code" loading="lazy" />
+            <img src="screenshots/qr.png" alt="A QR code that opens a HOPS dashboard on a phone" loading="lazy" />
             <div class="shot-caption"><b>QR codes</b><span>Open any dashboard on a phone, no typing</span></div>
           </div>
           <div class="shot">
-            <img src="screenshots/discovery.png" alt="Network Discovery results" loading="lazy" />
+            <img src="screenshots/discovery.png" alt="HOPS Network Discovery: services found on the local network, ready to add as tiles" loading="lazy" />
             <div class="shot-caption"><b>Network Discovery</b><span>Find what's already running, tick what you want</span></div>
           </div>
         </div>
@@ -470,6 +498,7 @@ mkdir data
         <a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/USER_GUIDE.md">User Guide</a>
         <a href="https://github.com/weaversgrainthorpe/HOPS/blob/main/CHANGELOG.md">Changelog</a>
         <a href="https://github.com/weaversgrainthorpe/HOPS/discussions">Discussions</a>
+        <a href="compare.html">HOPS compared with Homer, Dashy, Homepage and Homarr</a>
       </div>
     </div>
   </footer>
