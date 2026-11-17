@@ -1009,11 +1009,14 @@
     color: var(--accent-text);
   }
 
+  /* Clearly visible on dark and light themes (Task 58): the theme's secondary text colour, not the
+     faint border colour. */
   .category-divider {
-    width: 1px;
-    height: 24px;
-    background: var(--border);
-    margin: 0 0.25rem;
+    width: 2px;
+    height: 28px;
+    border-radius: 1px;
+    background: var(--text-secondary);
+    margin: 0 0.4rem;
     align-self: center;
   }
 

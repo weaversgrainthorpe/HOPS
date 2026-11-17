@@ -186,9 +186,10 @@ describe('Settings › Backgrounds', () => {
 		expect(opts.slice(0, 3)).toEqual(['All categories', 'Uploads', 'aardvarks']);
 		const rest = opts.slice(2);
 		expect(rest).toEqual([...rest].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' })));
-		// The separator sits between Uploaded and the rest; it is not an option.
-		const hr = sel.querySelector('hr[data-separator]')!;
-		expect(hr.previousElementSibling?.textContent).toMatch(/^Uploads/);
+		// The divider sits between Uploads and the rest; it is not an option.
+		const group = sel.querySelector('optgroup[data-separator]') as HTMLOptGroupElement;
+		expect(group.previousElementSibling?.textContent).toMatch(/^Uploads/);
+		expect(group.label).toBe('Other categories');
 		// Counts: yours plus the built-in ones in each category.
 		const count = (id: string) => [...sel.options].find((o) => o.value === id)!.textContent!;
 		expect(count('uploaded')).toBe('Uploads (1)');
@@ -198,7 +199,7 @@ describe('Settings › Backgrounds', () => {
 		// Upload into and Edit…'s Category use the same order.
 		const into = screen.getByRole('combobox', { name: 'Upload into' }) as HTMLSelectElement;
 		expect([...into.options].slice(0, 2).map((o) => o.textContent)).toEqual(['Uploads', 'aardvarks']);
-		expect(into.querySelector('hr[data-separator]')).toBeTruthy();
+		expect(into.querySelector('optgroup[data-separator]')).toBeTruthy();
 	});
 
 	it('the built-in list is paged by the shared pager (50, Rows per page remembered per list); Your backgrounds pages over 50', async () => {

@@ -1,11 +1,19 @@
 <script lang="ts">
   /**
-   * THE category drop-down (Settings › Icons; Settings › Backgrounds next): Uploads, Discovered, a
-   * faint separator, then every other category A–Z ignoring case ($lib/utils/categoryOrder). Each
-   * option can show a count, "Media (14)". The separator is an <hr> inside the select (Chrome, Firefox
-   * and Safari draw it as a line): it is not an option, has no text, can't be chosen, and is not in the
-   * accessibility tree (checked with Playwright's ariaSnapshot in Chromium 148 and Firefox 150: the
-   * combobox lists only the options).
+   * THE category drop-down (Settings › Icons and Settings › Backgrounds): Uploads, Discovered, a
+   * divider, then every other category A–Z ignoring case ($lib/utils/categoryOrder). Each option can
+   * show a count, "Media (14)".
+   *
+   * The divider is the heading of an <optgroup label="Other categories"> around the rest (Task 58).
+   * - It used to be an <hr>. A native list ignores every style on an <hr>: Chromium 148 always draws it
+   *   as a thin black line (invisible on a dark list) and Firefox 150 as its own faint grey one
+   *   (checked by screenshots of the open list on dark and light themes). Chromium's real
+   *   accessibility tree also lists the <hr> as a "separator" (Playwright's ariaSnapshot leaves it
+   *   out, which is why that looked fine before).
+   * - The group's bold heading is drawn by both browsers on dark and light lists. It can't be chosen
+   *   and is not an option (the options count only real categories); a screen reader gives it as the
+   *   group's name, not as an item in the list.
+   * - A browser that ignored <optgroup> would still list every option, in the same order.
    */
   import type { HTMLSelectAttributes } from 'svelte/elements';
   import { orderCategories, FIRST_CATEGORY_IDS } from '$lib/utils/categoryOrder';
@@ -28,6 +36,8 @@
 
   let ordered = $derived(orderCategories(categories, firstIds));
   const fmt = (n: number) => n.toLocaleString('en-GB');
+  /** The heading of the group after Uploads and Discovered. */
+  const OTHERS_LABEL = 'Other categories';
   const label = (c: { id: string; name: string }) => (counts ? `${c.name} (${fmt(counts.get(c.id) ?? 0)})` : c.name);
 </script>
 
@@ -39,17 +49,14 @@
     <option value={c.id}>{label(c)}</option>
   {/each}
   {#if ordered.head.length > 0 && ordered.rest.length > 0}
-    <hr class="category-separator" data-separator />
+    <optgroup label={OTHERS_LABEL} data-separator>
+      {#each ordered.rest as c (c.id)}
+        <option value={c.id}>{label(c)}</option>
+      {/each}
+    </optgroup>
+  {:else}
+    {#each ordered.rest as c (c.id)}
+      <option value={c.id}>{label(c)}</option>
+    {/each}
   {/if}
-  {#each ordered.rest as c (c.id)}
-    <option value={c.id}>{label(c)}</option>
-  {/each}
 </select>
-
-<style>
-  .category-separator {
-    border: 0;
-    border-top: 1px solid var(--border);
-    margin: 0.2em 0;
-  }
-</style>

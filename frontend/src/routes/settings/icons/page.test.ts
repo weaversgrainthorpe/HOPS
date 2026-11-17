@@ -697,7 +697,7 @@ describe('/settings/icons', () => {
 	});
 
 	describe('Your icons (the same name, counts and From address as the icon picker)', () => {
-		it('the Category list: Uploads, Discovered, a separator, the rest A–Z with counts across both sections; a source tag only where it adds', async () => {
+		it('the Category list: Uploads, Discovered, the rest A–Z under "Other categories" with counts across both sections; a source tag only where it adds', async () => {
 			api.getIcons.mockResolvedValue([
 				...structuredClone(icons),
 				{ id: 'found-1', name: 'Router', icon: '', categoryId: 'found', imageUrl: '/icons/found-1.png', isPreset: false, createdAt: '' },
@@ -719,12 +719,12 @@ describe('/settings/icons', () => {
 					'All categories', 'Uploads (0)', 'Discovered (1)', 'apps (0)', 'Containers (3)', 'Mine (1)', 'Spare (0)'
 				])
 			);
-			// The separator: an <hr> after Discovered, not an option.
-			expect(cat.querySelector('hr')?.previousElementSibling?.textContent).toBe('Discovered (1)');
+			// The divider: the "Other categories" group after Discovered, not an option.
+			expect((cat.querySelector('optgroup[data-separator]') as HTMLOptGroupElement | null)?.previousElementSibling?.textContent).toBe('Discovered (1)');
 			// Upload into: the same order, no counts.
 			const into = screen.getByLabelText('Upload into') as HTMLSelectElement;
 			expect([...into.options].map((o) => o.textContent)).toEqual(['Uploads', 'Discovered', 'apps', 'Containers', 'Mine', 'Spare']);
-			expect(into.querySelector('hr')).toBeTruthy();
+			expect(into.querySelector('optgroup[data-separator]')).toBeTruthy();
 			// Discovered, in Discovered: said once (Task 46), never "· Discovered · Discovered".
 			expect(card('Router').querySelector('.source-tag')).toBeNull();
 			expect(card('Router').querySelector('.details')!.textContent!.match(/Discovered/g)).toHaveLength(1);

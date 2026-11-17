@@ -228,11 +228,19 @@ test.describe('Settings › Icons › Packaged icons', () => {
 		expect(labels[1]).toMatch(/^Uploads \([\d,]+\)$/);
 		expect(labels[2]).toMatch(/^Discovered \([\d,]+\)$/);
 		const rest = labels.slice(3).map((l) => l.replace(/ \([\d,]+\)$/, ''));
-		// The separator is an <hr> after Discovered: drawn, but not an option, so screen readers never meet it.
-		await expect(cat.locator('hr')).toHaveCount(1);
-		const tree = await cat.ariaSnapshot();
-		expect(tree).not.toMatch(/separator|─/);
-		expect(tree.split('\n').filter((l) => l.trim().startsWith('- option')).length).toBe(labels.length);
+		// The divider is the "Other categories" group heading after Discovered (Task 58: a native list ignores
+		// <hr> styles; the heading is drawn by every browser). It is not an option.
+		await expect(cat.locator('hr')).toHaveCount(0);
+		await expect(cat.locator('optgroup[label="Other categories"]')).toHaveCount(1);
+		// Chromium's real accessibility tree (ariaSnapshot leaves out a select's groups and separators): one
+		// node per option, the group's name, and no separator.
+		const cdp = await page.context().newCDPSession(page);
+		const { nodes } = (await cdp.send('Accessibility.getFullAXTree')) as { nodes: { ignored: boolean; role?: { value: string }; name?: { value: string } }[] };
+		const shown = nodes.filter((n) => !n.ignored);
+		expect(shown.filter((n) => n.role?.value === 'separator')).toHaveLength(0);
+		expect(shown.filter((n) => n.role?.value === 'group' && n.name?.value === 'Other categories').length).toBeGreaterThan(0);
+		const axOptions = shown.filter((n) => n.role?.value === 'option').map((n) => n.name?.value);
+		for (const l of labels) expect(axOptions).toContain(l);
 		expect(rest).toEqual([...rest].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' })));
 		expect(labels.find((l) => l.startsWith('Media & Streaming'))).toMatch(/\([1-9][\d,]*\)$/);
 		await cat.selectOption('media');

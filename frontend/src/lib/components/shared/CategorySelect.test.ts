@@ -11,7 +11,7 @@ const cats = [
 ];
 
 describe('CategorySelect', () => {
-	it('Uploads, Discovered, a separator (an <hr>, nothing to read), then the rest A–Z, each with its count', () => {
+	it('Uploads, Discovered, then the rest A–Z in the "Other categories" group (the divider), each with its count', () => {
 		const { container } = render(CategorySelect, {
 			props: { categories: cats, value: '', counts: new Map([['media', 14], ['uploads', 3]]), allLabel: 'All categories' }
 		});
@@ -19,12 +19,16 @@ describe('CategorySelect', () => {
 		expect(opts.map((o) => o.textContent)).toEqual([
 			'All categories', 'Uploads (3)', 'Discovered (0)', 'apps (0)', 'Media & Streaming (14)', 'Operating Systems (0)'
 		]);
-		// The separator is an <hr> between Discovered and the rest: no option, no text, nothing to read or choose.
-		const sep = container.querySelector('select > hr[data-separator]')!;
-		expect(sep).toBeTruthy();
-		expect(sep.textContent).toBe('');
-		expect(sep.previousElementSibling?.textContent).toBe('Discovered (0)');
-		expect(sep.nextElementSibling?.textContent).toBe('apps (0)');
+		// The divider is the group's heading (a native list ignores <hr> styles; Chromium draws a black
+		// line, invisible on a dark list): no option, nothing to choose. No <hr> is left.
+		expect(container.querySelector('hr')).toBeNull();
+		const group = container.querySelector('select > optgroup[data-separator]') as HTMLOptGroupElement;
+		expect(group.label).toBe('Other categories');
+		expect(group.previousElementSibling?.textContent).toBe('Discovered (0)');
+		expect([...group.querySelectorAll('option')].map((o) => o.textContent)).toEqual([
+			'apps (0)', 'Media & Streaming (14)', 'Operating Systems (0)'
+		]);
+		expect((container.querySelector('select') as HTMLSelectElement).options).toHaveLength(6);
 	});
 
 	it('without counts or an "all" option (Upload into)', () => {
@@ -32,12 +36,14 @@ describe('CategorySelect', () => {
 		const opts = [...container.querySelectorAll('option')];
 		expect(opts[0].textContent).toBe('Uploads');
 		expect(opts.map((o) => o.value)).toEqual(['uploads', 'found', 'mine', 'media', 'os']);
-		expect(container.querySelector('select > hr')).toBeTruthy();
+		expect(container.querySelector('select > optgroup[data-separator]')).toBeTruthy();
 		expect((container.querySelector('select') as HTMLSelectElement).value).toBe('uploads');
 	});
 
 	it('no separator when nothing comes before or after it', () => {
 		const { container } = render(CategorySelect, { props: { categories: [cats[0], cats[1]], value: 'media' } });
 		expect(container.querySelector('[data-separator]')).toBeNull();
+		expect(container.querySelector('optgroup')).toBeNull();
+		expect([...container.querySelectorAll('option')].map((o) => o.value)).toEqual(['mine', 'media']);
 	});
 });
