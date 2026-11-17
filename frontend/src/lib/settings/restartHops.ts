@@ -108,8 +108,12 @@ export function originAt(loc: { protocol: string; hostname: string }, port: numb
 export interface RestartRuntime {
 	/** In a Docker/Podman container. */
 	container?: boolean;
+	/** The server's operating system, as Go names it ("linux", "windows", "darwin"). */
+	os?: string;
 	/** The systemd service HOPS runs as ("hops-staging"); absent when it isn't one or the name can't be read. */
 	systemdUnit?: string;
+	/** systemdUnit is a per-user service (systemctl --user, no sudo). */
+	systemdUser?: boolean;
 }
 
 /** Said when HOPS refused or didn't answer the restart request: nothing changed. */
@@ -121,6 +125,20 @@ export function restartRefusedText(e: unknown): string {
 export const NOT_ANSWERED_TEXT =
 	"HOPS hasn't answered for a minute. It may still be starting, or it couldn't start itself again: restart it the way you installed it (Other ways to restart HOPS, below), then reload this page.";
 
+export type RequestOutcome = { ok: true; bootId: string } | { ok: false; reason: 'refused'; text: string };
+
+/** Ask HOPS to restart: its answer carries the boot id the restart changes; a refusal says nothing changed. */
+export async function requestRestart(request: () => Promise<{ bootId: string }>): Promise<RequestOutcome> {
+	let bootId: string;
+	try {
+		bootId = (await request()).bootId;
+	} catch (e) {
+		return { ok: false, reason: 'refused', text: restartRefusedText(e) };
+	}
+	if (!bootId) return { ok: false, reason: 'refused', text: restartRefusedText(new Error("HOPS didn't say which start it is, so this page can't tell when it is back")) };
+	return { ok: true, bootId };
+}
+
 export type RestartAndWaitOutcome = { ok: true } | { ok: false; reason: 'refused' | 'timeout'; text: string };
 
 /**
@@ -131,15 +149,27 @@ export async function restartAndWait(
 	request: () => Promise<{ bootId: string }>,
 	opts: WaitOptions = {}
 ): Promise<RestartAndWaitOutcome> {
-	let bootId: string;
-	try {
-		bootId = (await request()).bootId;
-	} catch (e) {
-		return { ok: false, reason: 'refused', text: restartRefusedText(e) };
-	}
-	if (!bootId) return { ok: false, reason: 'refused', text: restartRefusedText(new Error("HOPS didn't say which start it is, so this page can't tell when it is back")) };
-	const outcome = await waitForRestart(bootId, opts);
+	const asked = await requestRestart(request);
+	if (!asked.ok) return asked;
+	const outcome = await waitForRestart(asked.bootId, opts);
 	return outcome.ok ? { ok: true } : { ok: false, reason: 'timeout', text: NOT_ANSWERED_TEXT };
+}
+
+/** This start's boot id from /api/health, or '' when HOPS doesn't answer with one. */
+export async function currentBootId(fetchImpl: typeof fetch = fetch): Promise<string> {
+	try {
+		const res = await fetchImpl('/api/health', { cache: 'no-store', credentials: 'same-origin' });
+		if (!res.ok) return '';
+		const body = (await res.json()) as { bootId?: unknown };
+		return typeof body.bootId === 'string' ? body.bootId : '';
+	} catch {
+		return '';
+	}
+}
+
+/** Wait the whole restart wait without seeing anything (no boot id to tell the new start by). */
+export function waitWithoutBootId(ms = 60_000): Promise<void> {
+	return new Promise((r) => setTimeout(r, ms));
 }
 
 /**
@@ -150,30 +180,69 @@ export function openAfterRestart(path: string): void {
 	window.location.assign(path);
 }
 
+/** One way to restart HOPS by hand: where, what to type, and (optional) how to find a name in it. */
+export interface RestartWay {
+	how: string;
+	command: string;
+	note?: string;
+}
+
 /**
- * Other ways to restart HOPS, by how it was installed: what to type, and where. A systemd service is
- * named as the server reports it, never guessed; when HOPS isn't one (or can't tell), the name is a
- * placeholder with how to find it.
+ * Other ways to restart HOPS, for the server's own operating system and install: what to type, and
+ * where. A systemd service is named as the server reports it, never guessed; otherwise the name is a
+ * placeholder with how to find it. A user manager is never offered (restarting it ends a session).
  */
-export function otherRestartWays(rt: RestartRuntime = {}): { how: string; command: string }[] {
+export function otherRestartWays(rt: RestartRuntime = {}): RestartWay[] {
+	const byHand: RestartWay = { how: 'Started by hand in a terminal', command: 'press Ctrl+C there, then start HOPS again the same way' };
 	const unit = rt.systemdUnit;
+	if (unit && rt.systemdUser) {
+		return [
+			{
+				how: `This HOPS runs as ${unit}, a service of the user it runs as (a terminal on the HOPS computer, signed in as that user; no sudo)`,
+				command: `systemctl --user restart ${unit}`
+			}
+		];
+	}
 	if (unit) {
 		return [
 			{ how: `This HOPS runs as the service ${unit} (a terminal on the HOPS computer)`, command: `sudo systemctl restart ${unit}` },
 			{ how: 'In a Proxmox container (on the Proxmox host, pct enter <container ID>, then)', command: `systemctl restart ${unit}` }
 		];
 	}
-	const docker = [
-		{ how: 'Docker (a terminal on the Docker host; docker ps lists the container names)', command: 'docker restart <container name>' },
+	const docker: RestartWay[] = [
+		{
+			how: 'Docker (a terminal on the Docker host)',
+			command: 'docker restart <container name>',
+			note: 'To find <container name>: type docker ps; the name is in the last column.'
+		},
 		{ how: 'Docker Compose (a terminal, in the folder with docker-compose.yml)', command: 'docker compose restart' }
 	];
 	if (rt.container) return docker;
-	const findUnit = "systemctl list-units --type=service | grep -i hops shows the service's name";
-	return [
-		{ how: `Linux, installed with install.sh (a terminal on the HOPS computer; ${findUnit})`, command: 'sudo systemctl restart <service name>' },
-		{ how: `Proxmox container (on the Proxmox host, pct enter <container ID>, then; ${findUnit})`, command: 'systemctl restart <service name>' },
-		...docker,
-		{ how: 'Windows service with NSSM (PowerShell as Administrator: right-click Start › Terminal (Admin))', command: 'C:\\hops\\nssm.exe restart HOPS' },
-		{ how: 'Started by hand in a terminal or Command Prompt', command: 'press Ctrl+C there, then start HOPS again the same way' }
+	const windows: RestartWay[] = [
+		{
+			how: 'Windows service with NSSM (PowerShell as Administrator: right-click Start › Terminal (Admin))',
+			command: 'C:\\hops\\nssm.exe restart <service name>',
+			note: 'Use your nssm.exe\'s folder and the name you gave at nssm install (HOPS, if you followed DEPLOY.md).'
+		},
+		{ how: 'Started by hand in PowerShell or Command Prompt', command: 'press Ctrl+C there, then start HOPS again the same way' }
 	];
+	const mac: RestartWay[] = [
+		{
+			how: 'A launchd job you set up (Terminal on the Mac)',
+			command: 'sudo launchctl kickstart -k system/<job label>',
+			note: 'For a job in ~/Library/LaunchAgents, type launchctl kickstart -k gui/$(id -u)/<job label> instead (no sudo). <job label> is the Label in the job\'s .plist file.'
+		},
+		byHand
+	];
+	const findUnit = 'To find <service name>: type systemctl list-units --type=service | grep -i hops; the name is the first word on the line (hops.service → hops).';
+	const linux: RestartWay[] = [
+		{ how: 'Linux, installed with install.sh (a terminal on the HOPS computer)', command: 'sudo systemctl restart <service name>', note: findUnit },
+		{ how: 'Proxmox container (on the Proxmox host, pct enter <container ID>, then)', command: 'systemctl restart <service name>', note: findUnit },
+		byHand
+	];
+	if (rt.os === 'windows') return windows;
+	if (rt.os === 'darwin') return mac;
+	if (rt.os === 'linux') return linux;
+	// The server didn't say: every kind of install.
+	return [...linux.slice(0, 2), ...docker, windows[0], mac[0], byHand];
 }

@@ -23,7 +23,7 @@
   } from '$lib/settings/globalGroups';
   import { SETTING_UNITS, unitText, bigAmount, parseAmount, zeroOffOnAmount } from '$lib/settings/units';
   import { globalNav, jumpToGroup, onGroupLinkClick, watchGroups, GROUP_JUMP_EVENT } from '$lib/settings/globalNav';
-  import { waitForRestart, waitForAddress, addressAfterRestart, originAt, restartRefusedText, NOT_ANSWERED_TEXT } from '$lib/settings/restartHops';
+  import { waitForRestart, waitForAddress, addressAfterRestart, originAt, requestRestart, NOT_ANSWERED_TEXT } from '$lib/settings/restartHops';
   import OtherRestartWays from '$lib/components/shared/OtherRestartWays.svelte';
 
   // Settings › Global settings. The settings shell shows this page only once signed in
@@ -435,14 +435,13 @@
     });
     if (!ok) return;
     restart = { phase: 'restarting' };
-    let bootId: string;
-    try {
-      bootId = (await restartHops()).bootId;
-    } catch (e) {
-      restart = { phase: 'failed', text: restartRefusedText(e) };
+    const asked = await requestRestart(restartHops);
+    if (!asked.ok) {
+      restart = { phase: 'failed', text: asked.text };
       toast.error(restart.text);
       return;
     }
+    const bootId = asked.bootId;
     // A new port: wait for whichever answers first, the new address (its restart probe picture, which only a
     // new start of HOPS serves) or this one (HOPS had to go back to the last port that worked). Never
     // "answers" without seeing it.

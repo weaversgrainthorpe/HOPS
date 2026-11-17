@@ -1519,7 +1519,7 @@ export interface BackupList {
   /** A restore is staged but not yet applied (HOPS hasn't restarted). */
   pendingRestore?: boolean;
   /** How HOPS runs (container, systemd service), for the ways to restart it by hand. */
-  runtime?: { container?: boolean; systemdUnit?: string };
+  runtime?: { container?: boolean; os?: string; systemdUnit?: string; systemdUser?: boolean };
   attic?: AtticUsage;
   /** The attic couldn't be read (never shown as empty). */
   atticError?: string;
@@ -1543,7 +1543,9 @@ export async function listBackups(): Promise<BackupList> {
       ? {
           runtime: {
             container: resp.runtime.container === true,
-            ...(typeof resp.runtime.systemdUnit === 'string' && resp.runtime.systemdUnit ? { systemdUnit: resp.runtime.systemdUnit } : {})
+            ...(typeof resp.runtime.os === 'string' && resp.runtime.os ? { os: resp.runtime.os } : {}),
+            ...(typeof resp.runtime.systemdUnit === 'string' && resp.runtime.systemdUnit ? { systemdUnit: resp.runtime.systemdUnit } : {}),
+            ...(resp.runtime.systemdUser === true ? { systemdUser: true } : {})
           }
         }
       : {}),
@@ -1710,6 +1712,10 @@ export interface SettingsRuntime {
   fallbackText?: string;
   /** The systemd service HOPS runs as ("hops-staging"): the restart commands name it. Absent when it isn't one. */
   systemdUnit?: string;
+  /** systemdUnit is a per-user service (systemctl --user). */
+  systemdUser?: boolean;
+  /** The server's operating system ("linux", "windows", "darwin"): only its restart commands are shown. */
+  os?: string;
 }
 
 export async function listSettings(): Promise<{ settings: SettingDef[]; runtime?: SettingsRuntime }> {

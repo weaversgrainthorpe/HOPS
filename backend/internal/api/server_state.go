@@ -286,6 +286,14 @@ func (r *Router) handleRestart(w http.ResponseWriter, req *http.Request) {
 		writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
+	// A waiting restore is applied by this restart and replaces every dashboard: refused, like Restore
+	// itself, while any dashboard is being edited.
+	if r.backupManager != nil && r.backupManager.PendingRestore() {
+		if le := r.anyEditLeaseRefusal("Not restarted, so the waiting restore wasn't applied: ", leaseTokenOf(req)); le != nil {
+			writeAPIError(w, le)
+			return
+		}
+	}
 	slog.Info("restart requested from Settings › Global settings", "component", "settings")
 	// The next start takes no start-up backup: a restart changes no data, and a backup per click
 	// would push older automatic backups out. A mark that can't be written only means one more backup.

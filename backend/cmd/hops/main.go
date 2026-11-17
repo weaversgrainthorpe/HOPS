@@ -323,7 +323,12 @@ func run() bool {
 	// so clicking it never pushes older automatic backups out by rotation.
 	fromSettings := safemode.TakeRestartMark(cfg.DataDir, time.Now())
 	if fromSettings {
-		slog.Info("restarted from Settings (Restart HOPS): no start-up backup, nothing changed", "component", "backup")
+		if res.Outcome == database.OutcomeApplied || res.Outcome == database.OutcomeRecoveredApplied {
+			// The waiting restore was applied by this restart (its safety backup was taken when it was staged).
+			slog.Info("restarted from Settings (Restart HOPS): applied the waiting restore; no start-up backup", "component", "backup")
+		} else {
+			slog.Info("restarted from Settings (Restart HOPS): no start-up backup, nothing changed", "component", "backup")
+		}
 	}
 	if !backedUp && !fromSettings {
 		go func() {

@@ -184,6 +184,8 @@ c.commit()
 		await expect(modal.getByTestId('restore-waiting')).toHaveCount(0);
 		// HOPS starts itself again (same process): no service manager needed.
 		await expect.poll(async () => {
+			// Never "a restore is waiting" while the restart runs: checked on every try (Task 62).
+			expect(await modal.getByTestId('restore-waiting').count(), 'no waiting banner during the restart').toBe(0);
 			try {
 				const id = (await (await page.request.get('/api/health')).json()).bootId as string;
 				return typeof id === 'string' && id !== '' && id !== upBefore;

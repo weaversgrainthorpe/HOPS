@@ -17,7 +17,7 @@
   import { onMount } from 'svelte';
   import Button from '$lib/components/shared/Button.svelte';
   import OtherRestartWays from '$lib/components/shared/OtherRestartWays.svelte';
-  import { waitForRestart, restartAndWait, openAfterRestart, type RestartRuntime } from '$lib/settings/restartHops';
+  import { waitForRestart, restartAndWait, openAfterRestart, currentBootId, waitWithoutBootId, type RestartRuntime } from '$lib/settings/restartHops';
 
   let backups = $state<BackupInfo[]>([]);
   let problems = $state<BackupProblem[]>([]);
@@ -31,7 +31,9 @@
     | { phase: 'idle' }
     | { phase: 'restoring' }
     | { phase: 'restarting' }
-    | { phase: 'failed'; text: string };
+    | { phase: 'failed'; text: string }
+    // A failure above is over: the restore no longer waits (read from HOPS afterwards).
+    | { phase: 'over'; text: string };
   let restart = $state<RestartState>({ phase: 'idle' });
   let restartBusy = $derived(restart.phase === 'restoring' || restart.phase === 'restarting');
   let attic = $state<AtticUsage | null>(null);
@@ -94,6 +96,14 @@
       atticError = result.atticError ?? '';
       atticUnknown = result.atticUnknown ?? 0;
       atticUnknownError = result.atticUnknownError ?? '';
+      // "HOPS didn't restart…" (or a failed Restart HOPS now) is about a waiting restore: once HOPS says
+      // none waits, it is no longer true, so it never stays on screen as if it were.
+      if (restart.phase === 'failed' && !pendingRestore) {
+        restart = {
+          phase: 'over',
+          text: 'The restore is no longer waiting: HOPS has restarted since, or the restore was cancelled. Anything that went wrong applying it is shown above.'
+        };
+      }
     } catch (err) {
       error = why(err, 'HOPS gave no reason');
     } finally {
@@ -143,10 +153,12 @@
     actionType = 'restore';
     actionError = '';
     restart = { phase: 'idle' };
+    // This start's boot id, read first: used if the restore's answer doesn't carry one.
+    const before = await currentBootId();
     let bootId = '';
     try {
       const result = await restoreBackup(backup.name);
-      bootId = result.bootId ?? '';
+      bootId = result.bootId || before;
     } catch (err) {
       // The server's own sentence, e.g. "Couldn't take a safety backup first, so nothing was restored: …".
       actionError = why(err, "Couldn't restore the backup, so nothing was restored.");
@@ -158,11 +170,15 @@
       return;
     }
     // Staged: HOPS restarts about a second from now to apply it. The list isn't read until the new start
-    // answers (read now, it would still say "waiting").
+    // answers (read now, it would still say "waiting"). With no boot id to tell the new start by, the
+    // whole wait is still waited before anything is read.
     restart = { phase: 'restoring' };
-    const outcome = bootId
-      ? await waitForRestart(bootId)
-      : ({ ok: false, reason: 'timeout' } as const);
+    let outcome: { ok: boolean };
+    if (bootId) outcome = await waitForRestart(bootId);
+    else {
+      await waitWithoutBootId();
+      outcome = { ok: false };
+    }
     actionInProgress = null;
     actionType = null;
     if (outcome.ok) {
@@ -174,24 +190,37 @@
     await stillWaiting(bootId ? "HOPS didn't restart, so the restore is still waiting." : "HOPS didn't say which start it is, so this page can't tell whether it restarted: the restore may still be waiting.");
   }
 
-  /** The restart didn't come: say so, show the waiting restore (HOPS staged it), then read the truth. */
+  /** The restart didn't come: say so, then read from HOPS whether the restore still waits (never assumed). */
   async function stillWaiting(text: string) {
     restart = { phase: 'failed', text };
     toast.error(text);
-    pendingRestore = true;
     await loadBackups({ quiet: true });
+    if (error && restart.phase === 'failed') {
+      restart = { phase: 'failed', text: `${text} Couldn't check whether the restore is still waiting: ${error}` };
+    }
+  }
+
+  /** Restart HOPS now applies the waiting restore: refused (before and after the question) while any dashboard is being edited. */
+  function restartRefused(): boolean {
+    const refusal = anyBeingEditedRefusal('Not restarted', 'restart HOPS');
+    if (refusal) {
+      actionError = refusal;
+      toast.error(refusal);
+    }
+    return !!refusal;
   }
 
   /** "Restart HOPS now" on a restore that is still waiting: the Restart HOPS flow of Settings › Global settings. */
   async function handleRestartNow() {
+    if (restartRefused()) return;
     const ok = await confirm({
       title: 'Restart HOPS?',
       message:
-        'HOPS stops and starts again, which takes a few seconds, and applies the waiting restore. Everyone is signed out: sign in again once HOPS is back.',
+        "HOPS stops and starts again, which takes a few seconds, and applies the waiting restore. Changes made since you clicked Restore aren't included. Everyone is signed out: sign in again once HOPS is back.",
       confirmText: 'Restart HOPS',
       confirmStyle: 'warning'
     });
-    if (!ok) return;
+    if (!ok || restartRefused()) return;
     actionError = '';
     restart = { phase: 'restarting' };
     const outcome = await restartAndWait(restartHops);
@@ -414,6 +443,11 @@
         <Icon icon="mdi:alert-circle" width="18" />
         <span>{restart.text}</span>
       </div>
+    {:else if restart.phase === 'over'}
+      <p class="restart-status" role="status" data-testid="restore-status">
+        <Icon icon="mdi:information-outline" width="18" />
+        <span>{restart.text}</span>
+      </p>
     {/if}
 
     {#if pendingRestore && !restartBusy}

@@ -12,7 +12,10 @@
   <summary>Other ways to restart HOPS</summary>
   <ul>
     {#each ways as w (w.how)}
-      <li>{w.how}: <code>{w.command}</code></li>
+      <li>
+        {w.how}: <code>{w.command}</code>
+        {#if w.note}<span class="note">{w.note}</span>{/if}
+      </li>
     {/each}
   </ul>
 </details>
@@ -29,6 +32,10 @@
   .other-ways li {
     margin: 0.2rem 0;
     overflow-wrap: anywhere;
+  }
+  .other-ways .note {
+    display: block;
+    color: var(--text-secondary);
   }
   .other-ways code {
     background: var(--bg-tertiary);

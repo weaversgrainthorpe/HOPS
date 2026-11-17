@@ -2782,11 +2782,17 @@ backup fails, nothing is changed.
   (if that fails, nothing is restored), then restarts to apply the restore.
   While any dashboard is being edited, here or in another browser, Restore
   refuses and says so (see [While a dashboard is being edited](#while-a-dashboard-is-being-edited)).
-  Changes made in the next few seconds won't be included. Because a backup
-  never holds a sign-in, a restore signs everyone out: sign in again once
-  HOPS is back. If HOPS is
-  stopped before it restarts, the page says a restore is waiting, with
-  **Cancel the restore**. Icons you uploaded after that backup was
+  Changes made in the next few seconds won't be included. While HOPS
+  restarts, the page says **Restoring…**. Because a backup never holds a
+  sign-in, a restore signs everyone out: once HOPS is back, the page asks
+  you to sign in, then opens **Settings › Backups** again with the restored
+  backups. If HOPS doesn't restart within a minute, the page says
+  "HOPS didn't restart, so the restore is still waiting." and shows the
+  waiting restore with **Restart HOPS now** (which restarts HOPS and finishes
+  the restore; it isn't offered while a dashboard is being edited, and
+  changes made since you clicked Restore aren't included) and **Cancel the
+  restore**. Under them, **Other ways to restart HOPS** lists the commands
+  for your install. Icons you uploaded after that backup was
   taken are kept: they stay in **Settings › Icons** under **Uploads**,
   named after their file, so delete them there if you don't want them.
 - **Clean up now**: deletes automatic backups the retention rules no longer
@@ -2884,8 +2890,9 @@ question: HOPS stops and starts again in a few seconds, and the page says
 when it is back. A restart from this button takes no start-up backup (it
 changes no data), so it never pushes older automatic backups out. If you changed the port, the page gives you the new
 address instead. **Other ways to restart HOPS** under the button lists the
-command for each kind of install (for example `sudo systemctl restart hops`
-on Linux).
+commands for the system HOPS runs on. It names the service HOPS really runs
+as (for example `sudo systemctl restart hops` for an install.sh install);
+when HOPS can't tell, it shows `<service name>` and how to find it.
 
 | Group | Setting | Default | Notes |
 |-------|---------|---------|-------|

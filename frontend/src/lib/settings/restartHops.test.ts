@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { waitForRestart, waitForAddress, addressAfterRestart, originAt, LOAD_TIMEOUT_MS, restartAndWait, otherRestartWays, NOT_ANSWERED_TEXT } from './restartHops';
+import { waitForRestart, waitForAddress, addressAfterRestart, originAt, LOAD_TIMEOUT_MS, restartAndWait, otherRestartWays, requestRestart, currentBootId, NOT_ANSWERED_TEXT } from './restartHops';
 
 function clock() {
 	let t = 0;
@@ -86,15 +86,55 @@ describe('restartAndWait (the shared Restart HOPS flow)', () => {
 });
 
 describe('otherRestartWays', () => {
+	const text = (ws: { how: string; command: string; note?: string }[]) => ws.map((w) => `${w.how}: ${w.command} ${w.note ?? ''}`).join('\n');
 	it('names the systemd service the server reports, and only that', () => {
-		const ways = otherRestartWays({ systemdUnit: 'hops-staging' });
+		const ways = otherRestartWays({ os: 'linux', systemdUnit: 'hops-staging' });
 		expect(ways.map((w) => w.command)).toEqual(['sudo systemctl restart hops-staging', 'systemctl restart hops-staging']);
 	});
-	it('never guesses a name: a placeholder and how to find it', () => {
-		const all = otherRestartWays({}).map((w) => `${w.how}: ${w.command}`).join('\n');
+	it('a per-user service: systemctl --user, never sudo', () => {
+		const ways = otherRestartWays({ os: 'linux', systemdUnit: 'hops', systemdUser: true });
+		expect(ways.map((w) => w.command)).toEqual(['systemctl --user restart hops']);
+		expect(ways.some((w) => w.command.includes('sudo'))).toBe(false);
+	});
+	it('never guesses a name: a placeholder and, in its own sentence, how to find it', () => {
+		const all = text(otherRestartWays({ os: 'linux' }));
 		expect(all).toContain('sudo systemctl restart <service name>');
-		expect(all).toContain('docker restart <container name>');
+		expect(all).toContain('To find <service name>: type systemctl list-units --type=service | grep -i hops; the name is the first word on the line (hops.service → hops).');
 		expect(all).not.toMatch(/restart hops\b/);
-		expect(otherRestartWays({ container: true }).every((w) => w.command.startsWith('docker'))).toBe(true);
+		expect(otherRestartWays({ os: 'linux', container: true }).every((w) => w.command.startsWith('docker'))).toBe(true);
+	});
+	it("shows only the server's own operating system", () => {
+		const linux = text(otherRestartWays({ os: 'linux' }));
+		expect(linux).not.toMatch(/nssm|launchctl|docker/i);
+		const win = text(otherRestartWays({ os: 'windows' }));
+		expect(win).toContain('nssm.exe restart <service name>');
+		expect(win).toContain('the name you gave at nssm install');
+		expect(win).not.toMatch(/systemctl|launchctl|docker/);
+		const mac = text(otherRestartWays({ os: 'darwin' }));
+		expect(mac).toContain('launchctl kickstart -k');
+		expect(mac).not.toMatch(/systemctl|nssm|docker/);
+		// Not said: every kind, still without a guessed name.
+		const any = text(otherRestartWays({}));
+		expect(any).toMatch(/systemctl/);
+		expect(any).toMatch(/nssm/);
+		expect(any).not.toMatch(/restart hops\b|restart HOPS\b/);
+	});
+});
+
+describe('requestRestart', () => {
+	it('the boot id, or a refusal that says nothing changed', async () => {
+		expect(await requestRestart(async () => ({ bootId: 'b1' }))).toEqual({ ok: true, bootId: 'b1' });
+		expect(await requestRestart(async () => { throw new Error('Forbidden'); })).toEqual({ ok: false, reason: 'refused', text: "HOPS didn't restart: Forbidden. Nothing changed." });
+		expect((await requestRestart(async () => ({ bootId: '' }))).ok).toBe(false);
+	});
+});
+
+describe('currentBootId', () => {
+	it("this start's boot id, or '' when there is none", async () => {
+		const f = (body: unknown, ok = true) => (async () => ({ ok, json: async () => body })) as unknown as typeof fetch;
+		expect(await currentBootId(f({ bootId: 'x' }))).toBe('x');
+		expect(await currentBootId(f({}))).toBe('');
+		expect(await currentBootId(f({ bootId: 'x' }, false))).toBe('');
+		expect(await currentBootId((async () => { throw new Error('down'); }) as unknown as typeof fetch)).toBe('');
 	});
 });

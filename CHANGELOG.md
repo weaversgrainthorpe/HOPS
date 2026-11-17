@@ -202,6 +202,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   mode and preset as you click it (**Cancel** puts back what you had);
   search closes with the same **×** as every dialog; and the Factory reset
   page says a safety backup is taken first and where to restore it.
+- **After a restore, Settings › Backups shows what really happened**: it
+  says **Restoring…** while HOPS restarts, then asks you to sign in and opens
+  Backups again. If HOPS didn't restart, it says so, and a restore that is
+  still waiting has a **Restart HOPS now** button beside **Cancel the
+  restore**. **Other ways to restart HOPS** names the service HOPS really runs
+  as, and lists only the ways for its own system.
 - A folder's tab shows its whole name while there is room, instead of
   cutting it short at a fixed width.
 - A script run's result and error lines are readable on dark themes.

@@ -23,13 +23,15 @@ vi.mock('$lib/settings/restartHops', async (orig) => ({
   ...(await orig<typeof import('$lib/settings/restartHops')>()),
   waitForRestart: vi.fn(async () => ({ ok: true })),
   restartAndWait: vi.fn(async () => ({ ok: true })),
-  openAfterRestart: vi.fn()
+  openAfterRestart: vi.fn(),
+  currentBootId: vi.fn(async () => 'b0'),
+  waitWithoutBootId: vi.fn(async () => {})
 }));
 vi.mock('$lib/stores/confirmModal', () => ({ confirm: vi.fn(async () => true) }));
 vi.mock('$lib/stores/config', () => ({ refreshServerNotices: vi.fn(async () => {}) }));
 vi.mock('$lib/stores/editSession', () => ({ anyBeingEditedRefusal: vi.fn(() => '') }));
 import { render, screen, fireEvent } from '@testing-library/svelte';
-import { waitForRestart, restartAndWait, openAfterRestart, NOT_ANSWERED_TEXT } from '$lib/settings/restartHops';
+import { waitForRestart, restartAndWait, openAfterRestart, waitWithoutBootId, currentBootId, NOT_ANSWERED_TEXT } from '$lib/settings/restartHops';
 import BackupsPanel from './BackupsPanel.svelte';
 import { restartHops, listBackups, restoreBackup, uploadBackup, previewBackupCleanup, confirmBackupCleanup, discardPendingRestore, checkBackupImages, previewUnknownCleanup, confirmUnknownCleanup } from '$lib/utils/api';
 import { confirm } from '$lib/stores/confirmModal';
@@ -194,6 +196,78 @@ describe('BackupsPanel', () => {
       vi.mocked(restartAndWait).mockResolvedValueOnce({ ok: true });
       await fireEvent.click(screen.getByRole('button', { name: 'Restart HOPS now' }));
       await vi.waitFor(() => expect(openAfterRestart).toHaveBeenCalledWith('/settings/backups'));
+      vi.mocked(listBackups).mockResolvedValue({ backups: [backup], problems: [] });
+    });
+
+    it('no new start, then a re-read finds no restore waiting: neither the banner nor "didn\'t restart" stays (I2)', async () => {
+      vi.mocked(waitForRestart).mockResolvedValueOnce({ ok: false, reason: 'timeout' });
+      vi.mocked(listBackups).mockResolvedValue({ backups: [backup], problems: [] });
+      render(BackupsPanel);
+      await screen.findByRole('button', { name: `Restore ${backup.name}` });
+      vi.mocked(listBackups).mockResolvedValue({ backups: [backup], problems: [], pendingRestore: true });
+      await fireEvent.click(screen.getByRole('button', { name: `Restore ${backup.name}` }));
+      await screen.findByTestId('restore-waiting');
+      vi.mocked(listBackups).mockResolvedValue({ backups: [backup], problems: [] });
+      document.dispatchEvent(new Event('visibilitychange'));
+      await vi.waitFor(() => expect(screen.queryByTestId('restore-waiting')).toBeNull());
+      expect(screen.getByTestId('restore-status')).not.toHaveTextContent("HOPS didn't restart");
+      expect(screen.getByTestId('restore-status')).toHaveTextContent('The restore is no longer waiting');
+    });
+
+    it('no new start and HOPS can\'t be read: says so, and never assumes the restore still waits (I2)', async () => {
+      vi.mocked(waitForRestart).mockResolvedValueOnce({ ok: false, reason: 'timeout' });
+      vi.mocked(listBackups).mockResolvedValue({ backups: [backup], problems: [] });
+      render(BackupsPanel);
+      await screen.findByRole('button', { name: `Restore ${backup.name}` });
+      vi.mocked(listBackups).mockRejectedValue(new Error('Your session has ended'));
+      await fireEvent.click(screen.getByRole('button', { name: `Restore ${backup.name}` }));
+      await vi.waitFor(() =>
+        expect(screen.getByTestId('restore-status')).toHaveTextContent("Couldn't check whether the restore is still waiting: Your session has ended")
+      );
+      expect(screen.queryByTestId('restore-waiting')).toBeNull();
+      vi.mocked(listBackups).mockResolvedValue({ backups: [backup], problems: [] });
+    });
+
+    it('a restore answer without a boot id waits on the one read before it; with none at all, the whole wait passes before the list is read (M1)', async () => {
+      vi.mocked(restoreBackup).mockResolvedValue({ success: true, message: '', restarting: true });
+      vi.mocked(waitForRestart).mockResolvedValueOnce({ ok: true });
+      render(BackupsPanel);
+      await fireEvent.click(await screen.findByRole('button', { name: `Restore ${backup.name}` }));
+      await vi.waitFor(() => expect(waitForRestart).toHaveBeenLastCalledWith('b0'));
+
+      vi.mocked(currentBootId).mockResolvedValueOnce('');
+      let done!: () => void;
+      vi.mocked(waitWithoutBootId).mockReturnValueOnce(new Promise<void>((r) => (done = r)));
+      const reads = vi.mocked(listBackups).mock.calls.length;
+      vi.mocked(listBackups).mockResolvedValue({ backups: [backup], problems: [], pendingRestore: true });
+      await fireEvent.click(screen.getByRole('button', { name: `Restore ${backup.name}` }));
+      await vi.waitFor(() => expect(waitWithoutBootId).toHaveBeenCalled());
+      expect(screen.getByTestId('restore-status')).toHaveTextContent('Restoring…');
+      expect(vi.mocked(listBackups).mock.calls.length).toBe(reads);
+      expect(screen.queryByTestId('restore-waiting')).toBeNull();
+      done();
+      await screen.findByTestId('restore-waiting');
+      vi.mocked(listBackups).mockResolvedValue({ backups: [backup], problems: [] });
+    });
+
+    it('Restart HOPS now is refused while a dashboard is being edited, and its question says what is lost (I3)', async () => {
+      vi.mocked(listBackups).mockResolvedValue({ backups: [backup], problems: [], pendingRestore: true });
+      vi.mocked(restartAndWait).mockClear();
+      const why = 'Not restarted: "Home" has unsaved changes in this browser.';
+      vi.mocked(anyBeingEditedRefusal).mockReturnValue(why);
+      try {
+        render(BackupsPanel);
+        await fireEvent.click(await screen.findByRole('button', { name: 'Restart HOPS now' }));
+        expect(await screen.findByText(why, { selector: 'span' })).toBeTruthy();
+        expect(restartAndWait).not.toHaveBeenCalled();
+        expect(anyBeingEditedRefusal).toHaveBeenCalledWith('Not restarted', 'restart HOPS');
+      } finally {
+        vi.mocked(anyBeingEditedRefusal).mockReturnValue('');
+      }
+      vi.mocked(restartAndWait).mockResolvedValueOnce({ ok: true });
+      await fireEvent.click(screen.getByRole('button', { name: 'Restart HOPS now' }));
+      expect(vi.mocked(confirm).mock.calls.at(-1)![0].message).toContain("Changes made since you clicked Restore aren't included.");
+      await vi.waitFor(() => expect(restartAndWait).toHaveBeenCalled());
       vi.mocked(listBackups).mockResolvedValue({ backups: [backup], problems: [] });
     });
 

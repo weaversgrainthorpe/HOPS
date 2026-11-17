@@ -522,3 +522,29 @@ func TestEditLease_PasswordChangeKeepsOnlyTheCallersLeases(t *testing.T) {
 		t.Fatalf("the caller's lease was dropped or not moved to its new sign-in: %+v", l)
 	}
 }
+
+// Restart HOPS applies a waiting restore, which replaces every dashboard: refused, like Restore, while
+// any dashboard is being edited (Task 62). With no restore waiting a restart changes no data, so no lease
+// stops it.
+func TestEditLease_RestartRefusedWhileARestoreWaitsAndALeaseIsLive(t *testing.T) {
+	old := restartDelay
+	restartDelay = time.Hour // never actually shut the test router down
+	t.Cleanup(func() { restartDelay = old })
+	_, _, a, b, _ := leaseSetup(t)
+	take(t, a, "d1", true)
+	if code, resp := b.do("POST", "/api/restart", nil); code != 200 {
+		t.Fatalf("restart with no restore waiting: %d %v", code, resp)
+	}
+	release(t, a, "d1")
+	_, _, name := backupsOf(t, b)
+	if code, resp := b.do("POST", "/api/backups/"+name, nil); code != 200 {
+		t.Fatalf("restore: %d %v", code, resp)
+	}
+	take(t, a, "d1", true)
+	code, resp := b.do("POST", "/api/restart", nil)
+	assertLeaseRefusal(t, "restart with a restore waiting", code, resp, "Not restarted, so the waiting restore wasn't applied: "+wantRefusal)
+	release(t, a, "d1")
+	if code, resp := b.do("POST", "/api/restart", nil); code != 200 {
+		t.Fatalf("restart after release: %d %v", code, resp)
+	}
+}
