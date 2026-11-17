@@ -89,7 +89,7 @@ describe('BackgroundConfigModal at every level', () => {
 
   it('picking a picture listed under several names selects exactly one card', async () => {
     open('dashboard', { type: 'image', value: '/presets/dark-gradient.jpg' });
-    const card = await screen.findByTitle('Network grid');
+    const card = await screen.findByTitle('Dark server racks');
     await fireEvent.click(card);
     expect(document.querySelectorAll('.image-card.selected')).toHaveLength(1);
     // The card draws the preset with this build's version (presetUrl); the stored value stays plain.

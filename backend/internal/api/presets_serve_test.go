@@ -11,7 +11,7 @@ import (
 // picture, as image/webp; an unknown one is a 404.
 func TestOldPresetPathsStillServe(t *testing.T) {
 	_, h, _ := setupTestRouterInDir(t, t.TempDir())
-	for _, u := range []string{"/presets/pink-gradient.jpg", "/presets/storage-cloud.jpg", "/presets/raspberry-pi.jpg", "/presets/weather-snow.webp"} {
+	for _, u := range []string{"/presets/pink-gradient.jpg", "/presets/storage-cloud.jpg", "/presets/raspberry-pi.jpg", "/presets/weather-snow.webp", "/presets/modern-smart-home.jpg"} {
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, httptest.NewRequest("GET", u, nil))
 		b := w.Body.Bytes()
@@ -68,8 +68,8 @@ func TestPresetCachingByVersion(t *testing.T) {
 	if other := get("/presets/raspberry-pi.jpg", "").Header().Get("ETag"); other == tag {
 		t.Error("two presets share an ETag")
 	}
-	// A duplicate's name and the name it points at are the same picture: the same ETag.
-	if get("/presets/storage-cloud.jpg", "").Header().Get("ETag") != get("/presets/data-center.jpg", "").Header().Get("ETag") {
-		t.Error("an alias and its picture have different ETags")
+	// Task 58: Cloud storage was a copy of Data center's picture; now each has its own (and its own ETag).
+	if get("/presets/storage-cloud.jpg", "").Header().Get("ETag") == get("/presets/data-center.jpg", "").Header().Get("ETag") {
+		t.Error("storage-cloud and data-center still share a picture")
 	}
 }

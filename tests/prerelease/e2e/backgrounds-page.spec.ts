@@ -131,7 +131,7 @@ test('Settings › Backgrounds: one toolbar, built-in pictures paged, listed wit
   // Paged at 50 by the shared pager.
   await expect(builtIn.locator(':scope > li')).toHaveCount(50);
   await expect(page.getByRole('navigation', { name: 'Built-in backgrounds pages' })).toBeVisible();
-  await bar.getByRole('searchbox', { name: 'Search backgrounds' }).fill('Network grid');
+  await bar.getByRole('searchbox', { name: 'Search backgrounds' }).fill('Dark server racks');
   await expect(page.locator('#builtin-heading')).toHaveText(/^Built-in backgrounds \(\d+\)$/);
   const grid = builtIn.locator(':scope > li[data-bg-url="/presets/network-grid.jpg"]');
   await expect(grid).toHaveCount(1);
@@ -141,7 +141,7 @@ test('Settings › Backgrounds: one toolbar, built-in pictures paged, listed wit
   // The bigger picture: about 320 px wide, with its pixel and file size; Escape closes it. (Focus
   // leaves the search box first: Escape there would clear the search, and the list under the pointer.)
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-  await grid.getByRole('button', { name: 'Preview Network grid' }).hover();
+  await grid.getByRole('button', { name: 'Preview Dark server racks' }).hover();
   const pop = page.locator('[data-preview-pop]');
   await expect(pop).toBeVisible();
   await expect(pop).toContainText(/\d+×\d+ · [\d.]+ (KB|MB)/);
@@ -161,7 +161,7 @@ test('Settings › Backgrounds: a picture used in three places at 1024 px and Ex
   const f = await importWithFolder(page, context, p, preset, true);
   await page.setViewportSize({ width: 1024, height: 800 });
   await page.goto('/settings/backgrounds');
-  await page.getByRole('searchbox', { name: 'Search backgrounds' }).fill('Network grid');
+  await page.getByRole('searchbox', { name: 'Search backgrounds' }).fill('Dark server racks');
   const up = page.locator('.navbar').getByRole('button', { name: 'Increase text size' });
   for (let i = 0; i < 4 && (await up.isEnabled()); i++) await up.click();
   await expect(up).toBeDisabled();
@@ -185,7 +185,7 @@ test('Settings › Backgrounds: a picture used in three places at 1024 px and Ex
   // At 375 px (normal text), a place's Locate drops below its name, as Duplicates' buttons do.
   await page.setViewportSize({ width: 375, height: 800 });
   await page.reload();
-  await page.getByRole('searchbox', { name: 'Search backgrounds' }).fill('Network grid');
+  await page.getByRole('searchbox', { name: 'Search backgrounds' }).fill('Dark server racks');
   const folderRow = row.locator('.places > li[data-place-kind="folder"]');
   const nameBox = (await folderRow.locator('.place-name').boundingBox())!;
   const btnBox = (await folderRow.getByRole('button', { name: 'Locate' }).boundingBox())!;
@@ -193,7 +193,7 @@ test('Settings › Backgrounds: a picture used in three places at 1024 px and Ex
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
   // The bigger picture stays on screen at 375 px (an overlay: nothing scrolls sideways); a tap opens it.
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-  await row.getByRole('button', { name: 'Preview Network grid' }).click();
+  await row.getByRole('button', { name: 'Preview Dark server racks' }).click();
   const pop = page.locator('[data-preview-pop]');
   await expect(pop).toBeVisible();
   const pb = (await pop.boundingBox())!;
@@ -211,7 +211,7 @@ test("Settings › Backgrounds: Edit… on a folder place saves its new picture 
   const f = await importWithFolder(page, context, p, from);
   await page.goto('/settings/backgrounds');
   const search = page.getByRole('searchbox', { name: 'Search backgrounds' });
-  await search.fill('Network grid');
+  await search.fill('Dark server racks');
   const builtIn = page.getByRole('list', { name: 'Built-in backgrounds' });
   const grid = builtIn.locator(`:scope > li[data-bg-url="${from}"]`);
   const place = grid.locator('.places > li[data-place-kind="folder"]').filter({ hasText: `${f.name} › Media › Services` });
@@ -228,7 +228,7 @@ test("Settings › Backgrounds: Edit… on a folder place saves its new picture 
   const dash = cfg.dashboards.find((d: { id: string }) => d.id === `${p}-dash`);
   expect(dash.tabs[0].root.children[0].background).toMatchObject({ type: 'image', value: to });
   await expect(place).toHaveCount(0);
-  await search.fill('Data center');
+  await search.fill('Patch panel cables');
   const dc = builtIn.locator(`:scope > li[data-bg-url="${to}"]`);
   const moved = dc.locator('.places > li[data-place-kind="folder"]').filter({ hasText: `${f.name} › Media › Services` });
   await expect(moved).toHaveCount(1);

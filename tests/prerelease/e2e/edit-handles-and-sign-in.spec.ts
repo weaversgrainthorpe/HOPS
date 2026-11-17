@@ -173,7 +173,7 @@ test.describe('editing changes in a real browser', () => {
     await picker.getByRole('radio', { name: 'Its own picture' }).check();
     await picker.getByRole('button', { name: /^Image$/ }).click();
 
-    // /presets/network-grid.jpg is in the catalogue three times (Network grid, Server room, ...).
+    // /presets/network-grid.jpg is in the catalogue three times (Dark server racks, Server room, ...).
     const cards = picker.locator('.image-card:has(img[src^="/presets/network-grid.jpg?v="])');
     await expect(cards).toHaveCount(1);
     await cards.click();

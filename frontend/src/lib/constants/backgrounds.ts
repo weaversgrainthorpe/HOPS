@@ -1,5 +1,9 @@
 // Bundled royalty-free background images
-// These are served from /presets/ directory by the backend
+// These are served from /presets/ directory by the backend.
+//
+// An entry's id never changes (and a saved place keeps the picture's URL), but its name and category
+// may: each name says what its picture shows (Task 58), and no two names are the same, ignoring case.
+// The "// Network themed" style comments below say where an entry started, not where it is now.
 
 export interface BackgroundImage {
   id: string;
@@ -23,36 +27,36 @@ export const BACKGROUND_PRESETS: BackgroundPreset[] = [
   // Network themed
   {
     id: 'network-1',
-    name: 'Network grid',
+    name: 'Dark server racks',
     category: 'network',
     url: '/presets/network-grid.jpg',
     source: 'preset'
   },
   {
     id: 'network-2',
-    name: 'Data center',
+    name: 'Patch panel cables',
     category: 'network',
     url: '/presets/data-center.jpg',
     source: 'preset'
   },
   {
     id: 'network-3',
-    name: 'Fiber optics',
-    category: 'network',
+    name: 'City lights from orbit',
+    category: 'space',
     url: '/presets/fiber-optics.jpg',
     source: 'preset'
   },
   {
     id: 'network-4',
-    name: 'Network cables',
+    name: 'Wi-Fi router',
     category: 'network',
     url: '/presets/network-cables.jpg',
     source: 'preset'
   },
   {
     id: 'network-5',
-    name: 'Switch panel',
-    category: 'network',
+    name: 'Blue mesh wave',
+    category: 'tech',
     url: '/presets/switch-panel.jpg',
     source: 'preset'
   },
@@ -65,15 +69,15 @@ export const BACKGROUND_PRESETS: BackgroundPreset[] = [
   },
   {
     id: 'network-7',
-    name: 'Abstract network',
-    category: 'network',
+    name: 'Wiring a circuit board',
+    category: 'homelab',
     url: '/presets/abstract-network.jpg',
     source: 'preset'
   },
   {
     id: 'network-8',
-    name: 'Tech lines',
-    category: 'network',
+    name: 'Code on a monitor',
+    category: 'apps',
     url: '/presets/tech-lines.jpg',
     source: 'preset'
   },
@@ -88,8 +92,8 @@ export const BACKGROUND_PRESETS: BackgroundPreset[] = [
   },
   {
     id: 'server-2',
-    name: 'Data center aisle',
-    category: 'servers',
+    name: 'Soldering at the bench',
+    category: 'homelab',
     url: '/presets/data-center-aisle.jpg',
     source: 'preset'
   },
@@ -97,20 +101,20 @@ export const BACKGROUND_PRESETS: BackgroundPreset[] = [
     id: 'server-3',
     name: 'Cloud infrastructure',
     category: 'servers',
-    url: '/presets/fiber-optics.jpg',
+    url: '/presets/apps-cloud-services.jpg',
     source: 'preset'
   },
   {
     id: 'server-4',
-    name: 'Rack servers',
-    category: 'servers',
+    name: 'Fiber optics',
+    category: 'network',
     url: '/presets/rack-servers.jpg',
     source: 'preset'
   },
   {
     id: 'server-5',
-    name: 'Server hardware',
-    category: 'servers',
+    name: 'Processor in its socket',
+    category: 'tech',
     url: '/presets/server-hardware.jpg',
     source: 'preset'
   },
@@ -118,20 +122,20 @@ export const BACKGROUND_PRESETS: BackgroundPreset[] = [
     id: 'server-6',
     name: 'Blue server lights',
     category: 'servers',
-    url: '/presets/data-center.jpg',
+    url: '/presets/network-equipment.jpg',
     source: 'preset'
   },
   {
     id: 'server-7',
     name: 'Modern data center',
     category: 'servers',
-    url: '/presets/circuit-board.jpg',
+    url: '/presets/storage-server-rack.jpg',
     source: 'preset'
   },
   {
     id: 'server-8',
-    name: 'Server closeup',
-    category: 'servers',
+    name: 'Red circuit board',
+    category: 'tech',
     url: '/presets/server-closeup.jpg',
     source: 'preset'
   },
@@ -139,7 +143,7 @@ export const BACKGROUND_PRESETS: BackgroundPreset[] = [
   // Docker / Containers
   {
     id: 'docker-1',
-    name: 'Container ship',
+    name: 'Container terminal from above',
     category: 'docker',
     url: '/presets/container-ship.jpg',
     source: 'preset'
@@ -160,14 +164,14 @@ export const BACKGROUND_PRESETS: BackgroundPreset[] = [
   },
   {
     id: 'docker-4',
-    name: 'Blue containers',
+    name: 'Container ship',
     category: 'docker',
     url: '/presets/blue-containers.jpg',
     source: 'preset'
   },
   {
     id: 'docker-5',
-    name: 'Container port',
+    name: 'Warehouse shelves',
     category: 'docker',
     url: '/presets/container-port.jpg',
     source: 'preset'
@@ -211,7 +215,7 @@ export const BACKGROUND_PRESETS: BackgroundPreset[] = [
   },
   {
     id: 'homelab-3',
-    name: 'Electronics workbench',
+    name: 'Engineering workshop',
     category: 'homelab',
     url: '/presets/electronics-workbench.jpg',
     source: 'preset'
@@ -257,12 +261,12 @@ export const BACKGROUND_PRESETS: BackgroundPreset[] = [
     id: 'smarthome-1',
     name: 'Modern smart home',
     category: 'smarthome',
-    url: '/presets/data-center-aisle.jpg',
+    url: '/presets/modern-smart-home.jpg',
     source: 'preset'
   },
   {
     id: 'smarthome-2',
-    name: 'Home automation',
+    name: 'Bright kitchen',
     category: 'smarthome',
     url: '/presets/home-automation.jpg',
     source: 'preset'
@@ -276,7 +280,7 @@ export const BACKGROUND_PRESETS: BackgroundPreset[] = [
   },
   {
     id: 'smarthome-4',
-    name: 'Smart lighting',
+    name: 'Smart lock and phone',
     category: 'smarthome',
     url: '/presets/smart-lighting.jpg',
     source: 'preset'
@@ -334,7 +338,7 @@ export const BACKGROUND_PRESETS: BackgroundPreset[] = [
   },
   {
     id: 'tech-4',
-    name: 'Green circuit',
+    name: 'Glowing circuit drawing',
     category: 'tech',
     url: '/presets/green-circuit.jpg',
     source: 'preset'
@@ -348,8 +352,8 @@ export const BACKGROUND_PRESETS: BackgroundPreset[] = [
   },
   {
     id: 'tech-6',
-    name: 'Binary code',
-    category: 'tech',
+    name: 'Desk in the dark',
+    category: 'homelab',
     url: '/presets/binary-code.jpg',
     source: 'preset'
   },
@@ -362,8 +366,8 @@ export const BACKGROUND_PRESETS: BackgroundPreset[] = [
   },
   {
     id: 'tech-8',
-    name: 'Tech abstract',
-    category: 'tech',
+    name: 'VR headset',
+    category: 'multimedia',
     url: '/presets/tech-abstract.jpg',
     source: 'preset'
   },
@@ -371,35 +375,35 @@ export const BACKGROUND_PRESETS: BackgroundPreset[] = [
   // Space / Futuristic themed
   {
     id: 'space-1',
-    name: 'Starfield',
+    name: 'Night sky over hills',
     category: 'space',
     url: '/presets/starfield.jpg',
     source: 'preset'
   },
   {
     id: 'space-2',
-    name: 'Galaxy',
+    name: 'Bubble nebula',
     category: 'space',
     url: '/presets/galaxy.jpg',
     source: 'preset'
   },
   {
     id: 'space-3',
-    name: 'Nebula',
+    name: 'Milky Way core',
     category: 'space',
     url: '/presets/nebula.jpg',
     source: 'preset'
   },
   {
     id: 'space-4',
-    name: 'Milky Way',
+    name: 'Solar eclipse',
     category: 'space',
     url: '/presets/milky-way.jpg',
     source: 'preset'
   },
   {
     id: 'space-5',
-    name: 'Purple nebula',
+    name: 'Andromeda galaxy',
     category: 'space',
     url: '/presets/purple-nebula.jpg',
     source: 'preset'
@@ -413,14 +417,14 @@ export const BACKGROUND_PRESETS: BackgroundPreset[] = [
   },
   {
     id: 'space-7',
-    name: 'Cosmic clouds',
+    name: 'Milky Way in blue',
     category: 'space',
     url: '/presets/cosmic-clouds.jpg',
     source: 'preset'
   },
   {
     id: 'space-8',
-    name: 'Deep space',
+    name: 'Pink nebula',
     category: 'space',
     url: '/presets/deep-space.jpg',
     source: 'preset'
@@ -580,7 +584,7 @@ export const BACKGROUND_PRESETS: BackgroundPreset[] = [
   },
   {
     id: 'media-6',
-    name: 'Audio waves',
+    name: 'DJ mixer',
     category: 'multimedia',
     url: '/presets/media-audio-waves.jpg',
     source: 'preset'
@@ -668,8 +672,8 @@ export const BACKGROUND_PRESETS: BackgroundPreset[] = [
   },
   {
     id: 'storage-2',
-    name: 'SSD',
-    category: 'storage',
+    name: 'RGB water-cooled PC',
+    category: 'homelab',
     url: '/presets/storage-ssd.jpg',
     source: 'preset'
   },
@@ -682,8 +686,8 @@ export const BACKGROUND_PRESETS: BackgroundPreset[] = [
   },
   {
     id: 'storage-4',
-    name: 'Data center',
-    category: 'storage',
+    name: 'Blue-lit motherboard',
+    category: 'tech',
     url: '/presets/storage-data-center.jpg',
     source: 'preset'
   },

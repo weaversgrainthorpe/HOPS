@@ -1,7 +1,6 @@
 package assets
 
 import (
-	"bytes"
 	"io/fs"
 	"os"
 	"regexp"
@@ -22,8 +21,8 @@ func TestEveryOfferedPresetResolves(t *testing.T) {
 	for _, m := range urls {
 		names[m[1]] = true
 	}
-	if len(names) != 90 {
-		t.Fatalf("backgrounds.ts offers %d preset files, want the 90 that shipped as JPEGs", len(names))
+	if len(names) != 91 {
+		t.Fatalf("backgrounds.ts offers %d preset files, want 91 (the 90 that shipped as JPEGs, and modern-smart-home)", len(names))
 	}
 	used := map[string]bool{}
 	for n := range names {
@@ -55,24 +54,35 @@ func TestEveryOfferedPresetResolves(t *testing.T) {
 	}
 }
 
-// The duplicates share one file; the two presets that showed another's
-// picture now have their own; anything else is not a preset.
+// Task 58: every preset has a picture of its own. No two offered presets are
+// the same bytes (an alias would make them so), and the pictures Task 32 and
+// Task 58 drew are not another preset's. Anything else is not a preset.
 func TestPresetAliasesAndOwnPictures(t *testing.T) {
-	same := func(a, b string) bool {
-		pa, oka := PresetFile(a)
-		pb, okb := PresetFile(b)
-		if !oka || !okb {
-			t.Fatalf("%s or %s doesn't resolve", a, b)
+	src, err := os.ReadFile("../../../frontend/src/lib/constants/backgrounds.ts")
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := map[string]bool{}
+	for _, m := range regexp.MustCompile(`'/presets/([^']+)'`).FindAllStringSubmatch(string(src), -1) {
+		names[m[1]] = true
+	}
+	if len(presetAliases) != 0 {
+		t.Errorf("presetAliases = %v; want none (every preset has its own picture)", presetAliases)
+	}
+	byBytes := map[string]string{}
+	for n := range names {
+		stored, ok := PresetFile(n)
+		if !ok {
+			t.Fatalf("%s doesn't resolve", n)
 		}
-		ba, _ := fs.ReadFile(Presets, pa)
-		bb, _ := fs.ReadFile(Presets, pb)
-		return bytes.Equal(ba, bb)
-	}
-	if !same("storage-cloud.jpg", "data-center.jpg") || !same("motherboard.jpg", "circuit-board.jpg") {
-		t.Error("an alias doesn't show the picture it was a copy of")
-	}
-	if same("pink-gradient.jpg", "orange-glow.jpg") || same("raspberry-pi.jpg", "apps-terminal.jpg") {
-		t.Error("Orange glow and Raspberry Pi must have pictures of their own")
+		b, err := fs.ReadFile(Presets, stored)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if other, dup := byBytes[string(b)]; dup {
+			t.Errorf("%s and %s are the same picture (byte-identical)", n, other)
+		}
+		byBytes[string(b)] = n
 	}
 	for _, bad := range []string{"data-center.png", "nope.jpg", "../presets/data-center.jpg", "presets/data-center.jpg", ".jpg", "data-center"} {
 		if p, ok := PresetFile(bad); ok {

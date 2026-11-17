@@ -37,7 +37,8 @@ var Presets fs.FS = presetsFS
 // /presets/<name>.jpg (the presets were JPEGs up to HOPS 3.1); those names
 // keep working, as do <name>.webp. A preset that was a byte-identical copy of
 // another is stored once (presetAliases, made by
-// scripts/presets/encode-presets.py). ok is false for anything else.
+// scripts/presets/encode-presets.py; empty since Task 58 gave every preset a
+// picture of its own). ok is false for anything else.
 func PresetFile(filename string) (stored string, ok bool) {
 	ext := path.Ext(filename)
 	if ext != ".jpg" && ext != ".webp" {

@@ -4,16 +4,4 @@ package assets
 
 // presetAliases sends a preset that was a byte-identical copy of another
 // to the one whose picture is stored.
-var presetAliases = map[string]string{
-	"apps-api": "network-grid",
-	"apps-cloud-services": "data-center",
-	"apps-microservices": "circuit-board",
-	"container-yard": "container-port",
-	"motherboard": "circuit-board",
-	"network-equipment": "data-center",
-	"ship-deck": "container-ship",
-	"storage-cables": "data-center-aisle",
-	"storage-cloud": "data-center",
-	"storage-server-rack": "network-grid",
-	"tech-desk": "pc-hardware",
-}
+var presetAliases = map[string]string{}

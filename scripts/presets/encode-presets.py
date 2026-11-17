@@ -9,10 +9,10 @@ server uses (backend/internal/assets/preset_names_gen.go).
   picture, kept in scripts/presets/jpeg-originals/ (outside the Go module, so
   never embedded; the same blobs git already held, so they cost no repo size),
   so the output is the same every time and needs no git history.
-- Presets that were byte-identical copies of another are not stored twice:
-  ALIASES sends their name to the one kept.
-- Presets that showed another preset's picture get their own, drawn by
-  scripts/presets/originals.py.
+- Every preset has a picture of its own (Task 58): the ones that were copies
+  of another preset's picture, or whose photo didn't show their name, are
+  drawn by scripts/presets/originals.py. ALIASES (a name sent to another
+  preset's picture) is kept for the server's map, and is empty.
 - Every saved layout keeps its URL (/presets/<name>.jpg): the server finds the
   picture by name through the generated map, whatever its file is called.
 
@@ -41,21 +41,12 @@ GO_OUT = os.path.join(REPO, "backend", "internal", "assets", "preset_names_gen.g
 ORIGINALS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "jpeg-originals")
 QUALITY = 80
 
-# The 90 presets HOPS has offered since 1.5 (frontend/src/lib/constants/backgrounds.ts).
-# name -> the preset whose picture it is (they were byte-identical copies).
-ALIASES = {
-    "apps-cloud-services": "data-center",
-    "network-equipment": "data-center",
-    "storage-cloud": "data-center",
-    "storage-cables": "data-center-aisle",
-    "apps-microservices": "circuit-board",
-    "motherboard": "circuit-board",
-    "tech-desk": "pc-hardware",
-    "ship-deck": "container-ship",
-    "apps-api": "network-grid",
-    "storage-server-rack": "network-grid",
-    "container-yard": "container-port",
-}
+# The 90 presets HOPS has offered since 1.5, plus modern-smart-home (3.2)
+# (frontend/src/lib/constants/backgrounds.ts).
+PRESET_COUNT = 91
+# name -> the preset whose picture it is. Empty since Task 58: no two presets
+# share a picture.
+ALIASES = {}
 
 
 def jpeg(name):
@@ -72,8 +63,8 @@ def psnr(a, b):
 def main():
     have = sorted(f[:-4] for f in os.listdir(ORIGINALS_DIR) if f.endswith(".jpg"))
     names = sorted(set(have) | set(ALIASES) | set(originals.ORIGINALS))
-    if len(names) != 90:
-        sys.exit(f"encode-presets: expected the 90 presets, found {len(names)} "
+    if len(names) != PRESET_COUNT:
+        sys.exit(f"encode-presets: expected the {PRESET_COUNT} presets, found {len(names)} "
                  f"({len(have)} originals, {len(ALIASES)} aliases, {len(originals.ORIGINALS)} drawn)")
     for a, k in ALIASES.items():
         if k not in have or k in ALIASES:
@@ -84,6 +75,7 @@ def main():
 
     out = {}
     rows = []
+    seen = {}
     for n in names:
         if n in ALIASES:
             rows.append((n, 0, 0, f"same picture as {ALIASES[n]}"))
@@ -102,6 +94,9 @@ def main():
         back = Image.open(io.BytesIO(webp)).convert("RGB")
         if back.size != img.size:
             sys.exit(f"encode-presets: {n}: the WebP is {back.size}, the original {img.size}")
+        if webp in seen:
+            sys.exit(f"encode-presets: {n} is the same picture as {seen[webp]}")
+        seen[webp] = n
         out[n] = webp
         rows.append((n, len(jpg), len(webp), note or f"PSNR {psnr(img, back):.1f} dB"))
 
@@ -119,7 +114,7 @@ def main():
                  "package assets\n\n"
                  "// presetAliases sends a preset that was a byte-identical copy of another\n"
                  "// to the one whose picture is stored.\n"
-                 "var presetAliases = map[string]string{\n" + "\n".join(lines) + "\n}\n")
+                 "var presetAliases = map[string]string{" + ("\n" + "\n".join(lines) + "\n" if lines else "") + "}\n")
 
     before = sum(r[1] for r in rows)
     after = sum(r[2] for r in rows)

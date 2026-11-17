@@ -125,7 +125,7 @@ describe('Settings › Backgrounds', () => {
 
 	it('the built-in backgrounds are read-only rows with ?v= pictures, where used and Locate', async () => {
 		await shown();
-		await fireEvent.input(screen.getByRole('searchbox', { name: 'Search backgrounds' }), { target: { value: 'network grid' } });
+		await fireEvent.input(screen.getByRole('searchbox', { name: 'Search backgrounds' }), { target: { value: 'dark server racks' } });
 		const grid = rowOf(builtIn(), GRID);
 		expect(grid.querySelector('img')?.getAttribute('src')).toBe(`${GRID}?v=testpresets`);
 		expect(usedOf(grid)).toBe('used by 1 tab');
@@ -257,8 +257,8 @@ describe('Settings › Backgrounds', () => {
 		vi.stubGlobal('fetch', fetchMock);
 		try {
 			await shown();
-			await fireEvent.input(screen.getByRole('searchbox', { name: 'Search backgrounds' }), { target: { value: 'network grid' } });
-			const btn = within(rowOf(builtIn(), GRID)).getByRole('button', { name: 'Preview Network grid' });
+			await fireEvent.input(screen.getByRole('searchbox', { name: 'Search backgrounds' }), { target: { value: 'dark server racks' } });
+			const btn = within(rowOf(builtIn(), GRID)).getByRole('button', { name: 'Preview Dark server racks' });
 			await fireEvent.mouseEnter(btn);
 			await waitFor(() => expect(document.querySelector('[data-preview-pop]')!.textContent).toContain('1.0 MB'));
 			expect(document.querySelector('[data-preview-pop]')!.textContent).toContain('picture size unknown');
@@ -277,7 +277,7 @@ describe('Settings › Backgrounds', () => {
 			const popText = () => document.querySelector('[data-preview-pop]')!.textContent;
 			// No connection, the server's error, and an answer without a size: each said differently.
 			fetchMock.mockRejectedValueOnce(new Error('offline'));
-			let t = await openFirst('data center');
+			let t = await openFirst('patch panel');
 			await waitFor(() => expect(popText()).toContain("file size: couldn't check (no connection)"));
 			await fireEvent.mouseLeave(t);
 			fetchMock.mockResolvedValueOnce(new Response(null, { status: 404 }));
@@ -285,7 +285,7 @@ describe('Settings › Backgrounds', () => {
 			await waitFor(() => expect(popText()).toContain("file size: couldn't check (HTTP 404)"));
 			await fireEvent.mouseLeave(t);
 			fetchMock.mockResolvedValueOnce(new Response(null, { status: 200 }));
-			await openFirst('binary code');
+			await openFirst('desk in the dark');
 			await waitFor(() => expect(popText()).toContain('· file size unknown'));
 		} finally {
 			vi.unstubAllGlobals();
@@ -493,10 +493,10 @@ describe('Settings › Backgrounds: Edit… on a dashboard, tab or folder place'
 	async function openPicker(name: string, title: string) {
 		await fireEvent.click(within(placeRow(name)).getByRole('button', { name: `Edit ${name}` }));
 		const dlg = await screen.findByRole('dialog', { name: title });
-		await waitFor(() => expect(dlg.querySelector(`button.image-card[title="Network grid"]`)).toBeTruthy());
+		await waitFor(() => expect(dlg.querySelector(`button.image-card[title="Dark server racks"]`)).toBeTruthy());
 		return dlg;
 	}
-	const pick = (dlg: HTMLElement) => fireEvent.click(dlg.querySelector(`button.image-card[title="Network grid"]`)!);
+	const pick = (dlg: HTMLElement) => fireEvent.click(dlg.querySelector(`button.image-card[title="Dark server racks"]`)!);
 	const saveBtn = (dlg: HTMLElement) => within(dlg).getByRole('button', { name: /^Save/ });
 	const movedUsage = () => {
 		const u = structuredClone(usage) as unknown as { uses: Record<string, Array<{ kind: string }>> };
@@ -544,7 +544,7 @@ describe('Settings › Backgrounds: Edit… on a dashboard, tab or folder place'
 		// The saved dashboard is what this page holds now (no edit session was opened).
 		expect((get(config) as { dashboards: { revision: number }[] }).dashboards[0].revision).toBe(5);
 		await waitFor(() => expect(placeRows(rowOf(yours(), A)).map((li) => li.getAttribute('data-place-kind'))).toEqual(['dashboard', 'tab']));
-		await fireEvent.input(screen.getByRole('searchbox', { name: 'Search backgrounds' }), { target: { value: 'network grid' } });
+		await fireEvent.input(screen.getByRole('searchbox', { name: 'Search backgrounds' }), { target: { value: 'dark server racks' } });
 		expect(placeRows(rowOf(builtIn(), GRID)).map((li) => li.getAttribute('data-place-kind'))).toEqual(['tab', 'folder']);
 	});
 
@@ -578,8 +578,8 @@ describe('Settings › Backgrounds: Edit… on a dashboard, tab or folder place'
 			expect(within(d).getByRole('alert').textContent).toContain('Not saved: someone else changed this dashboard meanwhile (not this background)');
 			return d;
 		});
-		// The choice is kept: Network grid is still the picked picture.
-		expect(again.querySelector('button.image-card.selected')?.getAttribute('title')).toBe('Network grid');
+		// The choice is kept: Dark server racks is still the picked picture.
+		expect(again.querySelector('button.image-card.selected')?.getAttribute('title')).toBe('Dark server racks');
 		savedOk(7);
 		await fireEvent.click(saveBtn(again));
 		await waitFor(() => expect(api.saveDashboardV3).toHaveBeenCalledTimes(2));
@@ -607,7 +607,7 @@ describe('Settings › Backgrounds: Edit… on a dashboard, tab or folder place'
 			expect(within(d).getByRole('alert').textContent).toContain('someone else changed this background meanwhile');
 			return d;
 		});
-		expect(again.querySelector('button.image-card.selected')?.getAttribute('title')).toBe('Network grid');
+		expect(again.querySelector('button.image-card.selected')?.getAttribute('title')).toBe('Dark server racks');
 	});
 
 	it('conflict whose usage re-read fails: the picker still reopens with the choice, and both say the list is out of date', async () => {
@@ -623,7 +623,7 @@ describe('Settings › Backgrounds: Edit… on a dashboard, tab or folder place'
 			expect(within(d).getByRole('alert').textContent).toContain("The list couldn't be brought up to date: timed out");
 			return d;
 		});
-		expect(again.querySelector('button.image-card.selected')?.getAttribute('title')).toBe('Network grid');
+		expect(again.querySelector('button.image-card.selected')?.getAttribute('title')).toBe('Dark server racks');
 		expect(notices().map((n) => n.textContent).join(' ')).toContain("The list couldn't be brought up to date: timed out");
 	});
 
@@ -639,7 +639,7 @@ describe('Settings › Backgrounds: Edit… on a dashboard, tab or folder place'
 			expect(within(d).getByRole('alert').textContent).toContain('someone else changed this background meanwhile (it is now: Colour #112233');
 			return d;
 		});
-		expect(again.querySelector('button.image-card.selected')?.getAttribute('title')).toBe('Network grid');
+		expect(again.querySelector('button.image-card.selected')?.getAttribute('title')).toBe('Dark server racks');
 	});
 
 	const goneUsage = () => {
@@ -687,7 +687,7 @@ describe('Settings › Backgrounds: Edit… on a dashboard, tab or folder place'
 		await waitFor(() => expect(within(dlg).getByRole('alert').textContent).toBe('Not saved: "Home" is being edited in another browser (Laptop) since 10:02.'));
 		expect(loadConfigMock).not.toHaveBeenCalled();
 		expect(screen.getByRole('dialog', { name: 'Tab background' })).toBeTruthy();
-		expect(dlg.querySelector('button.image-card.selected')?.getAttribute('title')).toBe('Network grid');
+		expect(dlg.querySelector('button.image-card.selected')?.getAttribute('title')).toBe('Dark server racks');
 	});
 
 	it("the server's own refusal (not a conflict or lease): said in the picker, which stays open with the choice", async () => {
@@ -698,7 +698,7 @@ describe('Settings › Backgrounds: Edit… on a dashboard, tab or folder place'
 		await fireEvent.click(saveBtn(dlg));
 		await waitFor(() => expect(within(dlg).getByRole('alert').textContent).toBe('Not saved: A slideshow can have at most 200 pictures.'));
 		expect(screen.getByRole('dialog', { name: 'Tab background' })).toBeTruthy();
-		expect(dlg.querySelector('button.image-card.selected')?.getAttribute('title')).toBe('Network grid');
+		expect(dlg.querySelector('button.image-card.selected')?.getAttribute('title')).toBe('Dark server racks');
 		expect(loadConfigMock).not.toHaveBeenCalled();
 	});
 
@@ -711,7 +711,7 @@ describe('Settings › Backgrounds: Edit… on a dashboard, tab or folder place'
 			await fireEvent.click(saveBtn(dlg));
 			await waitFor(() => expect(within(dlg).getByRole('alert').textContent).toContain('Not saved: "Home" has unsaved changes in this browser.'));
 			expect(api.saveDashboardV3).not.toHaveBeenCalled();
-			expect(dlg.querySelector('button.image-card.selected')?.getAttribute('title')).toBe('Network grid');
+			expect(dlg.querySelector('button.image-card.selected')?.getAttribute('title')).toBe('Dark server racks');
 		} finally {
 			ed.mockRestore();
 		}
