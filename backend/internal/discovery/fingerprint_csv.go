@@ -267,7 +267,7 @@ func importReason(err error) string {
 func existsDetail(ex *FingerprintExistsError) string {
 	switch {
 	case strings.HasSuffix(ex.Claimant, " (built-in)"):
-		return "already a built-in fingerprint: " + strings.TrimSuffix(ex.Claimant, " (built-in)")
+		return "already a built-in fingerprint: " + strings.TrimSuffix(ex.Claimant, " (built-in)") + " (switch it off first to use your own)"
 	case strings.HasSuffix(ex.Claimant, " (detector)"):
 		return "already claimed by the detector " + strings.TrimSuffix(ex.Claimant, " (detector)")
 	}

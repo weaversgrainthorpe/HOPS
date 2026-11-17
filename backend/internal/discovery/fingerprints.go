@@ -18,6 +18,10 @@ import (
 //
 // Switching a built-in off hides it from the scan's favicon fallback only;
 // a detector's own faviconHashes are matched first and never consult this.
+//
+// One hash, one matching row: an admin row may use a built-in's hash only
+// while that built-in is switched off, and the built-in can't be switched
+// back on while the admin row exists (delete it first).
 
 const maxFingerprints = 5000
 
@@ -50,7 +54,24 @@ var (
 	ErrFingerprintLimit    = fmt.Errorf("the Icon fingerprints list is full (%d entries)", maxFingerprints)
 	ErrFingerprintNotFound = errors.New("fingerprint not found")
 	ErrFingerprintBuiltin  = errors.New("built-in fingerprints cannot be edited or deleted; switch them off instead")
+	// ErrFingerprintBuiltinShadowed: switching a built-in back on is refused
+	// while an admin row uses its hash. The concrete error is a
+	// *BuiltinShadowedError naming that row.
+	ErrFingerprintBuiltinShadowed = errors.New("your own fingerprint uses this icon")
 )
+
+// BuiltinShadowedError: a built-in can't be switched back on while the
+// admin's own row for the same hash exists.
+type BuiltinShadowedError struct {
+	Hash int32
+	Own  string
+}
+
+func (e *BuiltinShadowedError) Error() string {
+	return fmt.Sprintf("Your own fingerprint %q uses this icon. Delete your own one first, then switch this one back on.", e.Own)
+}
+
+func (e *BuiltinShadowedError) Is(target error) bool { return target == ErrFingerprintBuiltinShadowed }
 
 // FingerprintExistsError carries the name of whatever already owns the hash.
 type FingerprintExistsError struct {
@@ -59,7 +80,11 @@ type FingerprintExistsError struct {
 }
 
 func (e *FingerprintExistsError) Error() string {
-	return fmt.Sprintf("hash %d is already known as %s", e.Hash, e.Claimant)
+	msg := fmt.Sprintf("hash %d is already known as %s", e.Hash, e.Claimant)
+	if strings.HasSuffix(e.Claimant, " (built-in)") {
+		msg += "; switch the built-in off first to use your own"
+	}
+	return msg
 }
 
 func (e *FingerprintExistsError) Is(target error) bool { return target == ErrFingerprintExists }
@@ -211,8 +236,16 @@ func (s *Store) addFingerprint(f Fingerprint, claimedBy func(int32) string, icon
 	if err := validateFingerprintWith(&f, iconExists); err != nil {
 		return err
 	}
-	if m, ok := builtinFingerprints()[f.Hash]; ok {
-		return &FingerprintExistsError{Hash: f.Hash, Claimant: m.Name + " (built-in)"}
+	m, isBuiltin := builtinFingerprints()[f.Hash]
+	if isBuiltin {
+		off, err := s.builtinIsOff(f.Hash)
+		if err != nil {
+			return err
+		}
+		if !off {
+			// Only a switched-off built-in's hash can take an admin row.
+			return &FingerprintExistsError{Hash: f.Hash, Claimant: m.Name + " (built-in)"}
+		}
 	}
 	if ex, ok, err := s.getAdminFingerprint(f.Hash); err != nil {
 		return err
@@ -225,9 +258,17 @@ func (s *Store) addFingerprint(f Fingerprint, claimedBy func(int32) string, icon
 		}
 	}
 	now := time.Now().UTC().Format(time.RFC3339)
+	// For a built-in's hash the insert also requires it to be switched off
+	// still, in the same statement: a racing Switch on never leaves two
+	// rows matching one hash.
+	builtinFlag := 0
+	if isBuiltin {
+		builtinFlag = 1
+	}
 	res, err := s.db.Exec(`INSERT INTO favicon_fingerprints (hash, name, category, icon, hint, source, created_at, updated_at)
-		SELECT ?, ?, ?, ?, ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM favicon_fingerprints) < ?`,
-		f.Hash, f.Name, f.Category, f.Icon, f.Hint, f.Source, now, now, maxFingerprints)
+		SELECT ?, ?, ?, ?, ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM favicon_fingerprints) < ?
+		AND (? = 0 OR EXISTS (SELECT 1 FROM favicon_builtin_off WHERE hash = ?))`,
+		f.Hash, f.Name, f.Category, f.Icon, f.Hint, f.Source, now, now, maxFingerprints, builtinFlag, f.Hash)
 	if err != nil {
 		// A racing add of the same hash: name the winner.
 		if ex, ok, gerr := s.getAdminFingerprint(f.Hash); gerr == nil && ok {
@@ -236,15 +277,45 @@ func (s *Store) addFingerprint(f Fingerprint, claimedBy func(int32) string, icon
 		return fmt.Errorf("add fingerprint: %w", err)
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
+		if isBuiltin {
+			if off, err := s.builtinIsOff(f.Hash); err != nil {
+				return err
+			} else if !off {
+				return &FingerprintExistsError{Hash: f.Hash, Claimant: m.Name + " (built-in)"}
+			}
+		}
 		return ErrFingerprintLimit
 	}
 	return nil
 }
 
-// UpdateFingerprint edits name, category, icon and hint of an admin row.
-func (s *Store) UpdateFingerprint(f Fingerprint) error {
-	if _, ok := builtinFingerprints()[f.Hash]; ok {
+func (s *Store) builtinIsOff(h int32) (bool, error) {
+	var n int
+	if err := s.db.QueryRow(`SELECT COUNT(*) FROM favicon_builtin_off WHERE hash = ?`, h).Scan(&n); err != nil {
+		return false, fmt.Errorf("read switched-off fingerprints: %w", err)
+	}
+	return n > 0, nil
+}
+
+// refuseBuiltinOnly is ErrFingerprintBuiltin when h is a built-in's hash with
+// no admin row of the admin's own (that would be the row to edit or delete).
+func (s *Store) refuseBuiltinOnly(h int32) error {
+	if _, ok := builtinFingerprints()[h]; !ok {
+		return nil
+	}
+	if _, own, err := s.getAdminFingerprint(h); err != nil {
+		return err
+	} else if !own {
 		return ErrFingerprintBuiltin
+	}
+	return nil
+}
+
+// UpdateFingerprint edits name, category, icon and hint of an admin row
+// (also one that uses a switched-off built-in's hash).
+func (s *Store) UpdateFingerprint(f Fingerprint) error {
+	if err := s.refuseBuiltinOnly(f.Hash); err != nil {
+		return err
 	}
 	if err := s.validateFingerprint(&f); err != nil {
 		return err
@@ -260,10 +331,11 @@ func (s *Store) UpdateFingerprint(f Fingerprint) error {
 	return nil
 }
 
-// DeleteFingerprint removes an admin row; built-ins are refused.
+// DeleteFingerprint removes an admin row; built-ins are refused (an admin
+// row on a switched-off built-in's hash is deleted, the built-in stays).
 func (s *Store) DeleteFingerprint(h int32) error {
-	if _, ok := builtinFingerprints()[h]; ok {
-		return ErrFingerprintBuiltin
+	if err := s.refuseBuiltinOnly(h); err != nil {
+		return err
 	}
 	res, err := s.db.Exec(`DELETE FROM favicon_fingerprints WHERE hash = ?`, h)
 	if err != nil {
@@ -275,19 +347,29 @@ func (s *Store) DeleteFingerprint(h int32) error {
 	return nil
 }
 
-// SetBuiltinOff switches a built-in entry off or back on.
+// SetBuiltinOff switches a built-in entry off or back on. Switching on is
+// refused (*BuiltinShadowedError) while an admin row uses the same hash.
 func (s *Store) SetBuiltinOff(h int32, off bool) error {
 	if _, ok := builtinFingerprints()[h]; !ok {
 		return ErrFingerprintNotFound
 	}
-	var err error
 	if off {
-		_, err = s.db.Exec(`INSERT OR IGNORE INTO favicon_builtin_off (hash, off_at) VALUES (?, ?)`, h, time.Now().UTC().Format(time.RFC3339))
-	} else {
-		_, err = s.db.Exec(`DELETE FROM favicon_builtin_off WHERE hash = ?`, h)
+		if _, err := s.db.Exec(`INSERT OR IGNORE INTO favicon_builtin_off (hash, off_at) VALUES (?, ?)`, h, time.Now().UTC().Format(time.RFC3339)); err != nil {
+			return fmt.Errorf("switch built-in fingerprint: %w", err)
+		}
+		return nil
 	}
-	if err != nil {
+	// One statement, so a racing add can't slip an admin row in between.
+	if _, err := s.db.Exec(`DELETE FROM favicon_builtin_off WHERE hash = ?
+		AND NOT EXISTS (SELECT 1 FROM favicon_fingerprints WHERE hash = ?)`, h, h); err != nil {
 		return fmt.Errorf("switch built-in fingerprint: %w", err)
+	}
+	own, found, err := s.getAdminFingerprint(h)
+	if err != nil {
+		return err
+	}
+	if found {
+		return &BuiltinShadowedError{Hash: h, Own: own.Name}
 	}
 	return nil
 }

@@ -168,3 +168,48 @@ func TestBuiltinFingerprintBeatsLooksUntilSwitchedOff(t *testing.T) {
 	}
 }
 
+// A detector beats a built-in fingerprint: a Grafana page serving Sonarr's
+// favicon (a built-in hash) is Grafana, in a scan and in the address lookup.
+func TestDetectorBeatsBuiltinFingerprint(t *testing.T) {
+	o, store, _ := newLimitsOrchestrator(t)
+	icon := favicon(t, "sonarr.ico")
+	if _, ok := seedFaviconHashTable()[faviconHashOf(icon)]; !ok {
+		t.Fatal("sonarr.ico is not a built-in hash")
+	}
+	srv := siteServing(t, "Grafana", `<script>window.grafanaBootData = {}</script>`, icon, "image/x-icon")
+	u := mustURL(t, srv.URL)
+	port, _ := strconv.Atoi(u.Port())
+
+	// The bundled Grafana detector, on the test's random port.
+	var dets []Detector
+	for _, d := range coreDetectors() {
+		if hp := d.(httpFingerprintDetector); hp.id == "core/grafana" {
+			hp.ports = []int{port}
+			dets = append(dets, hp)
+		} else {
+			dets = append(dets, d)
+		}
+	}
+	if _, err := store.CreateScan("s1", "192.0.2.0/30", "normal", "", "", 0); err != nil {
+		t.Fatal(err)
+	}
+	fps := o.loadFingerprintsForScan("s1")
+	if _, ok := fps[faviconHashOf(icon)]; !ok {
+		t.Fatal("the Sonarr built-in is not loaded for the scan")
+	}
+	o.probeHost(context.Background(), "s1", u.Hostname(), []int{port}, nil, dets, fps)
+	rs, err := store.ListResults("s1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rs) != 1 || rs[0].DetectorID != "core/grafana" {
+		for _, r := range rs {
+			t.Logf("row %s %q", r.DetectorID, r.SuggestedName)
+		}
+		t.Fatalf("scan: %d rows, want the Grafana detector's alone", len(rs))
+	}
+	r := lookupOf(t, srv.URL, LookupDeps{Detectors: coreDetectors(), Fingerprint: store.LookupFingerprint})
+	if r.App != "Grafana" {
+		t.Fatalf("lookup: %+v, want Grafana by its detector", r)
+	}
+}

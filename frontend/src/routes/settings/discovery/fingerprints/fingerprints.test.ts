@@ -81,6 +81,20 @@ describe('Icon fingerprints page', () => {
     await waitFor(() => expect(m.setFingerprintBuiltinOff).toHaveBeenCalledWith(7, false));
   });
 
+  it('a switched-off built-in and your own row on the same hash both show; a refused Switch on says why on its row', async () => {
+    const built = fp({ hash: 7, name: 'Shipped one', source: 'builtin', enabled: false });
+    const own = fp({ hash: 7, name: 'My own one', source: 'added' });
+    m.listFingerprints.mockResolvedValue({ fingerprints: [built, own], limit: 5000 });
+    m.setFingerprintBuiltinOff.mockRejectedValue(new Error('Your own fingerprint "My own one" uses this icon. Delete your own one first, then switch this one back on.'));
+    render(Page);
+    const ownRow = (await screen.findByText('My own one')).closest('tr')!;
+    expect(within(ownRow).getByRole('button', { name: /Delete/ })).toBeTruthy();
+    const row = screen.getByText('Shipped one').closest('tr')!;
+    await fireEvent.click(within(row).getByRole('button', { name: 'Switch on' }));
+    await waitFor(() => expect(within(row).getByRole('alert').textContent).toMatch(/Delete your own one first/));
+    expect(within(ownRow).queryByRole('alert')).toBeNull();
+  });
+
   it('shows the honest built-in empty state when there are none', async () => {
     m.listFingerprints.mockResolvedValue({ fingerprints: [], limit: 5000 });
     render(Page);

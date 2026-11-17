@@ -2596,6 +2596,11 @@ confidence.
 - **Switch off** stops a built-in entry from naming anything, for example
   if it names one of your services wrongly. Its row shows **Switched off**,
   and scans and address lookups ignore it. **Switch on** brings it back.
+- **Your own name for a built-in's icon.** Switch the built-in off first;
+  then **Add fingerprint** (or **Recognise this icon…**) with the same hash
+  gives it your own name, category and icon. While your own entry exists,
+  **Switch on** on the built-in is refused, and its row says to delete your
+  own one first: one icon is only ever matched by one entry.
 - **Recognise this icon.** On a scan's result and on an unidentified service in
   [Diagnostics](#diagnostics), **Recognise this icon…**
   opens the form pre-filled, so future scans name the service from its favicon; you can use the site's own icon, converted if

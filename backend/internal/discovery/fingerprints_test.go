@@ -115,10 +115,8 @@ func TestSwitchOffBuiltinHidesFromLookupNotFromList(t *testing.T) {
 	if len(list) != 1 || list[0].Enabled || list[0].Source != "builtin" {
 		t.Fatalf("list: %+v", list)
 	}
-	// still claims the hash
-	if err := s.AddFingerprint(Fingerprint{Hash: 42, Name: "x", Category: CategoryOther}, noClaim); !errors.Is(err, ErrFingerprintExists) {
-		t.Errorf("off built-in must still claim hash, got %v", err)
-	}
+	// A switched-off built-in's hash can take your own row (Task 59 M3,
+	// TestOwnRowOnBuiltinHashOnlyWhileSwitchedOff); here none is added.
 	if err := s.SetBuiltinOff(42, false); err != nil {
 		t.Fatal(err)
 	}
@@ -302,5 +300,101 @@ func TestFaviconClaimantLoadsDetectorsOnce(t *testing.T) {
 	}
 	if calls != 1 {
 		t.Fatalf("loader ran %d times, want 1", calls)
+	}
+}
+
+// M3 (Task 59 fix round 1): your own row on a built-in's hash is allowed only
+// while that built-in is switched off.
+func TestOwnRowOnBuiltinHashOnlyWhileSwitchedOff(t *testing.T) {
+	withBuiltins(t, map[int32]FaviconMatch{42: {Name: "Shipped App", Category: CategoryOther}})
+	s, _ := newDetectorStore(t)
+	own := Fingerprint{Hash: 42, Name: "My Service", Category: CategoryOther}
+
+	// Built-in on: refused, naming the built-in and saying to switch it off.
+	err := s.AddFingerprint(own, noClaim)
+	if !errors.Is(err, ErrFingerprintExists) || !strings.Contains(err.Error(), "Shipped App (built-in)") || !strings.Contains(err.Error(), "switch the built-in off") {
+		t.Fatalf("add while on: %v", err)
+	}
+	// Switched off: allowed, and editable/deletable as your own.
+	if err := s.SetBuiltinOff(42, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.AddFingerprint(own, noClaim); err != nil {
+		t.Fatalf("add while off: %v", err)
+	}
+	own.Name = "My Service 2"
+	if err := s.UpdateFingerprint(own); err != nil {
+		t.Fatalf("edit own row on a built-in hash: %v", err)
+	}
+	if got, ok, err := s.LookupFingerprint(42); err != nil || !ok || got.Name != "My Service 2" || got.Source != "added" {
+		t.Fatalf("lookup: %+v %v %v", got, ok, err)
+	}
+}
+
+// M3: switching the built-in back on is refused while your own row exists,
+// with a plain reason; after deleting your own, it switches on.
+func TestSwitchOnRefusedWhileOwnRowExists(t *testing.T) {
+	withBuiltins(t, map[int32]FaviconMatch{42: {Name: "Shipped App", Category: CategoryOther}})
+	s, _ := newDetectorStore(t)
+	if err := s.SetBuiltinOff(42, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.AddFingerprint(Fingerprint{Hash: 42, Name: "My Service", Category: CategoryOther}, noClaim); err != nil {
+		t.Fatal(err)
+	}
+	err := s.SetBuiltinOff(42, false)
+	if !errors.Is(err, ErrFingerprintBuiltinShadowed) || !strings.Contains(err.Error(), `"My Service"`) || !strings.Contains(err.Error(), "Delete your own one first") {
+		t.Fatalf("switch on with own row: %v", err)
+	}
+	if off, err := s.builtinIsOff(42); err != nil || !off {
+		t.Fatalf("refused switch-on still changed it: off=%v %v", off, err)
+	}
+	if err := s.DeleteFingerprint(42); err != nil {
+		t.Fatalf("delete own row: %v", err)
+	}
+	if err := s.DeleteFingerprint(42); !errors.Is(err, ErrFingerprintBuiltin) {
+		t.Fatalf("deleting the built-in itself: %v", err)
+	}
+	if err := s.SetBuiltinOff(42, false); err != nil {
+		t.Fatalf("switch on after delete: %v", err)
+	}
+	if got, ok, _ := s.LookupFingerprint(42); !ok || got.Source != "builtin" {
+		t.Fatalf("built-in back: %+v %v", got, ok)
+	}
+}
+
+// M3: one hash never has two matching rows: with your own row on a
+// switched-off built-in's hash, lookups and scans see only yours.
+func TestOneHashOneMatchingRow(t *testing.T) {
+	withBuiltins(t, map[int32]FaviconMatch{42: {Name: "Shipped App", Category: CategoryOther}})
+	o, store, _ := newLimitsOrchestrator(t)
+	if err := store.SetBuiltinOff(42, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.AddFingerprint(Fingerprint{Hash: 42, Name: "My Service", Category: CategoryOther}, noClaim); err != nil {
+		t.Fatal(err)
+	}
+	list, err := store.ListFingerprints()
+	if err != nil {
+		t.Fatal(err)
+	}
+	enabled := 0
+	for _, f := range list {
+		if f.Hash == 42 && f.Enabled {
+			enabled++
+			if f.Source == "builtin" {
+				t.Errorf("the built-in is enabled alongside your own row")
+			}
+		}
+	}
+	if enabled != 1 {
+		t.Fatalf("%d enabled rows for one hash: %+v", enabled, list)
+	}
+	fps := o.loadFingerprintsForScan("s")
+	if len(fps) != 1 || fps[42].Name != "My Service" {
+		t.Fatalf("scan fingerprints: %+v", fps)
+	}
+	if got, ok, _ := store.LookupFingerprint(42); !ok || got.Name != "My Service" {
+		t.Fatalf("lookup: %+v", got)
 	}
 }

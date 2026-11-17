@@ -112,6 +112,8 @@ func writeFingerprintErr(w http.ResponseWriter, what string, err error) {
 		writeJSONError(w, err.Error(), http.StatusBadRequest)
 	case errors.As(err, &exists):
 		writeJSONError(w, err.Error(), http.StatusConflict)
+	case errors.Is(err, discovery.ErrFingerprintBuiltinShadowed):
+		writeJSONError(w, err.Error(), http.StatusConflict)
 	case errors.Is(err, discovery.ErrFingerprintLimit):
 		// 409: the request is fine, the list is full.
 		writeJSONError(w, err.Error(), http.StatusConflict)

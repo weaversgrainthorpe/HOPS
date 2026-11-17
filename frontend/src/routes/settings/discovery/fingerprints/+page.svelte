@@ -115,14 +115,20 @@
     }
   }
 
+  // A switch that is refused says why on its own row (for example: your own
+  // fingerprint uses this icon, so delete that one first).
+  let rowError = $state<{ key: string; message: string } | null>(null);
+  const rowKey = (f: Fingerprint) => `${f.source}:${f.hash}`;
+
   async function toggleBuiltin(f: Fingerprint) {
     actionError = '';
+    rowError = null;
     const off = f.enabled;
     try {
       await setFingerprintBuiltinOff(f.hash, off);
       await refresh();
     } catch (e) {
-      actionError = `Couldn't switch ${off ? 'off' : 'on'} "${f.name}": ${e instanceof Error ? e.message : 'request failed'}`;
+      rowError = { key: rowKey(f), message: `Couldn't switch ${off ? 'off' : 'on'} "${f.name}": ${e instanceof Error ? e.message : 'request failed'}` };
     }
   }
 
@@ -257,7 +263,7 @@
           <tr><th>Icon</th><th>Name</th><th>Category</th><th>Hash</th><th>Source</th><th class="actions-col">Actions</th></tr>
         </thead>
         <tbody>
-          {#each shown as f (f.hash)}
+          {#each shown as f (rowKey(f))}
             <tr class:off={f.source === 'builtin' && !f.enabled}>
               <td class="icon-cell">
                 <span class="icon-name">
@@ -283,6 +289,9 @@
                     <ActionButton action="delete" small ariaLabel="Delete {f.name}" onclick={() => handleDelete(f)} />
                   {/if}
                 </div>
+                {#if rowError && rowError.key === rowKey(f)}
+                  <p class="row-error" role="alert">{rowError.message}</p>
+                {/if}
               </td>
             </tr>
           {/each}
@@ -310,6 +319,7 @@
   .report { margin-bottom: 1rem; border: 1px solid var(--border); border-radius: var(--radius-md); padding: 0.8rem 1rem; }
   .report-summary { margin: 0 0 0.5rem; }
   tr.refused td { color: var(--color-error-text); }
+  .row-error { margin: 0.25rem 0 0; color: var(--color-error-text); font-size: 0.85rem; max-width: 22rem; white-space: normal; }
   .filter-line { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; margin-bottom: 1rem; }
   .filter-input { flex: 1 1 14rem; max-width: 24rem; }
   table.fingerprints th, table.fingerprints td { padding: 0.6rem var(--space-3); font-size: 0.92rem; vertical-align: middle; }

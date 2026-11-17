@@ -67,3 +67,29 @@ func TestSwitchOffBuiltinAndBack(t *testing.T) {
 		t.Fatalf("lookup after on: %d %v", code, out)
 	}
 }
+
+// Your own row on a switched-off built-in's hash: allowed; switching the
+// built-in back on is then refused (409) with a plain reason.
+func TestOwnRowOnSwitchedOffBuiltin(t *testing.T) {
+	withAPIBuiltin(t)
+	h, _ := setupTestRouter(t)
+	c := newClient(t, h)
+	if code, out := c.do("POST", fpPath, map[string]interface{}{"hash": 42, "name": "Mine", "category": "other"}); code != 409 || !strings.Contains(errText(out), "switch the built-in off") {
+		t.Fatalf("add while on: %d %v", code, out)
+	}
+	if code, out := c.do("POST", fpPath+"/42/builtin", map[string]interface{}{"off": true}); code != 200 {
+		t.Fatalf("off: %d %v", code, out)
+	}
+	if code, out := c.do("POST", fpPath, map[string]interface{}{"hash": 42, "name": "Mine", "category": "other"}); code != 201 || out["name"] != "Mine" {
+		t.Fatalf("add while off: %d %v", code, out)
+	}
+	if code, out := c.do("POST", fpPath+"/42/builtin", map[string]interface{}{"off": false}); code != 409 || !strings.Contains(errText(out), "Delete your own one first") {
+		t.Fatalf("on with own row: %d %v", code, out)
+	}
+	if code, out := c.do("DELETE", fpPath+"/42", nil); code != 200 {
+		t.Fatalf("delete own: %d %v", code, out)
+	}
+	if code, out := c.do("POST", fpPath+"/42/builtin", map[string]interface{}{"off": false}); code != 200 {
+		t.Fatalf("on after delete: %d %v", code, out)
+	}
+}
