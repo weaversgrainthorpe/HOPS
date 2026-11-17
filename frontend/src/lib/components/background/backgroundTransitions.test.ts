@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { isKnownTransition, slideshowTransition, randomTransition, RANDOM_POOL } from './backgroundTransitions';
+import { isKnownTransition, isTransitionAlias, slideshowTransition, TRANSITION_ALIASES, randomTransition, RANDOM_POOL } from './backgroundTransitions';
 
 describe('slideshow transitions', () => {
   it('keeps a known name', () => {
@@ -9,11 +9,24 @@ describe('slideshow transitions', () => {
   });
 
   it('uses crossfade for an unknown, absent or non-string name', () => {
-    for (const v of ['fade', 'FADE', '', undefined, null, 3, {}]) expect(slideshowTransition(v)).toBe('crossfade');
+    for (const v of ['FADE', 'sparkle', 'constructor', '', undefined, null, 3, {}]) expect(slideshowTransition(v)).toBe('crossfade');
+  });
+
+  it('"fade" (3.0.0 Sample) is a known old name for crossfade, not an unknown one', () => {
+    expect(slideshowTransition('fade')).toBe('crossfade');
+    expect(isKnownTransition('fade')).toBe(true);
+    expect(isTransitionAlias('fade')).toBe(true);
+    expect(isTransitionAlias('crossfade')).toBe(false);
+    expect(isTransitionAlias('FADE')).toBe(false);
+    expect(isTransitionAlias('toString')).toBe(false);
+    // Every alias stands for a name HOPS draws.
+    for (const to of Object.values(TRANSITION_ALIASES)) expect(slideshowTransition(to)).toBe(to);
   });
 
   it('calls only unknown stored names unknown', () => {
-    expect(isKnownTransition('fade')).toBe(false);
+    expect(isKnownTransition('FADE')).toBe(false);
+    expect(isKnownTransition('sparkle')).toBe(false);
+    expect(isKnownTransition('toString')).toBe(false);
     expect(isKnownTransition(7)).toBe(false);
     expect(isKnownTransition('curtain')).toBe(true);
     expect(isKnownTransition(undefined)).toBe(true);

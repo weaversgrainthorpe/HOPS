@@ -142,13 +142,24 @@ describe('BackgroundSection renders exactly the capability table', () => {
     }
   });
 
-  it('an unknown stored transition ("fade") is shown as Crossfade, said so, and saved as crossfade', async () => {
+  it('the old name "fade" (3.0.0 Sample) is shown as Crossfade with no note, and saved as crossfade', async () => {
     const bg: Background = { ...slideshow(), transition: 'fade' as Background['transition'] };
     const { component } = render(BackgroundSection, {
       level: 'dashboard', runtime: { folderAnimationsOn: true, reducedMotion: false }, background: structuredClone(bg)
     });
     expect(screen.getByRole('button', { name: 'Crossfade' }).classList.contains('active')).toBe(true);
-    expect(screen.getByText(/The stored transition \("fade"\) isn't one HOPS knows/)).toBeTruthy();
+    expect(screen.queryByText(/isn't one HOPS knows/)).toBeNull();
+    const r = (component as unknown as { build(): { ok: boolean; value?: Background } }).build();
+    expect(r.value).toMatchObject({ transition: 'crossfade' });
+  });
+
+  it('an unknown stored transition is shown as Crossfade, said so, and saved as crossfade', async () => {
+    const bg: Background = { ...slideshow(), transition: 'sparkle' as Background['transition'] };
+    const { component } = render(BackgroundSection, {
+      level: 'dashboard', runtime: { folderAnimationsOn: true, reducedMotion: false }, background: structuredClone(bg)
+    });
+    expect(screen.getByRole('button', { name: 'Crossfade' }).classList.contains('active')).toBe(true);
+    expect(screen.getByText(/The stored transition \("sparkle"\) isn't one HOPS knows/)).toBeTruthy();
     const r = (component as unknown as { build(): { ok: boolean; value?: Background } }).build();
     expect(r.value).toMatchObject({ transition: 'crossfade' });
   });

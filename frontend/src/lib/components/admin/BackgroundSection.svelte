@@ -24,7 +24,7 @@
   import { logError } from '$lib/utils/errors';
   import { isSafeBackgroundUrl, cssUrl } from '$lib/components/background/backgroundUrl';
   import { galleryImages } from '$lib/components/background/galleryImages';
-  import { isKnownTransition, randomTransition, slideshowTransition, type TransitionName } from '$lib/components/background/backgroundTransitions';
+  import { isKnownTransition, isTransitionAlias, randomTransition, slideshowTransition, type TransitionName } from '$lib/components/background/backgroundTransitions';
   import { folderColourFromBackground } from '$lib/components/background/legacyFolderColour';
   import {
     slideshowInterval as clampInterval,
@@ -147,11 +147,14 @@
   let slideshowInterval = $state(clampInterval(background?.interval));
   // svelte-ignore state_referenced_locally
   let transitionEffect = $state<TransitionName>(slideshowTransition(background?.transition));
-  // A stored name HOPS can't draw (3.0.0's Sample stored "fade") is shown as Crossfade and saved
-  // that way — and the picker says so.
+  // A stored name HOPS can't draw is shown as Crossfade and saved that way — and the picker says so.
   // svelte-ignore state_referenced_locally
   const transitionNormalised =
     background?.type === 'slideshow' && !isKnownTransition(background.transition) ? String(background.transition) : null;
+  // An old name HOPS itself stored (3.0.0's Sample stored "fade") is shown as the effect it stands for
+  // and saved under its current name, with no note: it isn't unknown.
+  // svelte-ignore state_referenced_locally
+  const transitionRenamed = background?.type === 'slideshow' && isTransitionAlias(background.transition);
 
   let currentRandomTransition = $state(randomTransition());
   // Resolves 'random' to a concrete transition for the preview render.
@@ -491,7 +494,7 @@
       if (caps.interval && (owns(slideshowInterval !== initial.interval) || intervalNormalised !== null)) {
         out.interval = slideshowInterval;
       }
-      if (caps.transitionPicker && (owns(transitionEffect !== initial.transition) || transitionNormalised !== null)) {
+      if (caps.transitionPicker && (owns(transitionEffect !== initial.transition) || transitionNormalised !== null || transitionRenamed)) {
         out.transition = transitionEffect;
       }
       if (caps.duration && (owns(transitionDuration !== initial.transitionDuration) || durationNormalised !== null)) {

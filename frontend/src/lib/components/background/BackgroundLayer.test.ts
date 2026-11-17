@@ -123,7 +123,7 @@ describe('BackgroundLayer', () => {
     expect(FakeImage.all.map((i) => i.src)).toEqual(['/backgrounds/a.jpg']);
   });
 
-  it('an unknown transition name (3.0.0 Sample\'s "fade") renders as crossfade, never invisible', async () => {
+  it('the old name "fade" (3.0.0 Sample) renders as crossfade, never invisible', async () => {
     const { container } = render(BackgroundLayer, {
       background: slideshow(['/backgrounds/a.jpg', '/backgrounds/b.jpg'], { transition: 'fade' as Background['transition'] }),
       scope: 'box',
