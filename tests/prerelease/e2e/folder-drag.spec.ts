@@ -604,8 +604,16 @@ test.describe('drag and drop in ordered, paged folders', () => {
       await check('f', 'Box');
       const noted = await check('g', 'Noted', `[data-folder-notes-in-bar="${f.id('g')}"]`);
       // Its one-click fix stays reachable: what is at the fix button's centre is the button.
-      const fix = noted.getByRole('button', { name: 'Make it big enough' });
+      const fix = noted.getByRole('button', { name: 'Make this folder big enough' });
       await expect(fix).toBeVisible();
+      // Owner K2: the red mark is the one warning, shown even in this tightest bar; the fix beside it is a normal
+      // control (not red), whose tip says only what a click does.
+      const mark = noted.locator(`[data-folder-notes-in-bar="${f.id('g')}"] > svg`).first();
+      await expect(mark).toBeVisible();
+      expect(inside(await box(mark), await box(node(page, f.id('g')))), 'Noted: the red mark is inside the folder').toBe(true);
+      expect(await fix.evaluate((el) => getComputedStyle(el).color), 'Noted: the fix is not drawn in the warning colour')
+        .not.toBe(await mark.evaluate((el) => getComputedStyle(el).color));
+      await expect(fix).toHaveAttribute('title', 'Make this folder big enough');
       expect(await fix.evaluate((el) => {
         const r = el.getBoundingClientRect();
         const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
@@ -629,8 +637,11 @@ test.describe('drag and drop in ordered, paged folders', () => {
       await expect(bothBadge).toBeVisible();
       const bothBox = await box(node(page, f.id('g2')));
       expect(inside(await box(bothBadge), bothBox), 'Both: the failed-background warning is inside the folder').toBe(true);
-      const bothFix = both.getByRole('button', { name: 'Make it big enough' });
+      const bothFix = both.getByRole('button', { name: 'Make this folder big enough' });
       await expect(bothFix).toBeVisible();
+      const bothMark = both.locator(`[data-folder-notes-in-bar="${f.id('g2')}"] > svg`).first();
+      await expect(bothMark).toBeVisible();
+      expect(inside(await box(bothMark), bothBox), 'Both: the red mark is inside the folder').toBe(true);
       expect(await bothFix.evaluate((el) => {
         const r = el.getBoundingClientRect();
         const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);

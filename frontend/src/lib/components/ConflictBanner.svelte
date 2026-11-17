@@ -59,7 +59,7 @@
      never be mistaken for a saved one. -->
 {#if $sessionGone}
   <!-- The dashboard was deleted somewhere else: the draft has nowhere to go. Never goes away by itself. -->
-  <div class="conflict-banner" role="alert" data-testid="session-gone">
+  <div class="conflict-banner status-banner tone-error" role="alert" data-testid="session-gone">
     <Icon icon="mdi:alert-outline" width="20" />
     <span class="text">
       {#if $sessionGone.when === 'save'}
@@ -72,110 +72,66 @@
       {#if newProblem}<br />{newProblem}{/if}
     </span>
     {#if $dirty}
-      <button type="button" class="reload" onclick={saveAsNew} disabled={savingNew}>
+      <button type="button" class="btn-secondary btn-sm" onclick={saveAsNew} disabled={savingNew}>
         {savingNew ? 'Saving…' : 'Save as a new dashboard'}
       </button>
     {/if}
-    <button type="button" class="keep" onclick={leaveAfterGone} disabled={savingNew}>
+    <button type="button" class="btn-secondary btn-sm" onclick={leaveAfterGone} disabled={savingNew}>
       {$dirty ? 'Leave edit mode (lose my changes)' : 'Leave edit mode'}
     </button>
   </div>
 {:else if $leaseLost}
   <!-- Another browser holds this dashboard's edit lease now: the draft is kept, and can't be saved
        over its edit. Goes away once this browser holds the lease again (HOPS keeps trying). -->
-  <div class="conflict-banner" role="alert" data-testid="lease-lost">
+  <div class="conflict-banner status-banner tone-error" role="alert" data-testid="lease-lost">
     <Icon icon="mdi:alert-outline" width="20" />
     <span class="text">
       {$leaseLost.message} Your changes here are kept, but they can't be saved over that edit. HOPS checks again every minute.
       {#if newProblem}<br />{newProblem}{/if}
     </span>
     {#if $dirty}
-      <button type="button" class="reload" onclick={saveAsNew} disabled={savingNew}>
+      <button type="button" class="btn-secondary btn-sm" onclick={saveAsNew} disabled={savingNew}>
         {savingNew ? 'Saving…' : 'Save my version as a new dashboard'}
       </button>
     {/if}
-    <button type="button" class="keep" onclick={leaveAfterGone} disabled={savingNew}>
+    <button type="button" class="btn-secondary btn-sm" onclick={leaveAfterGone} disabled={savingNew}>
       {$dirty ? 'Leave edit mode (lose my changes)' : 'Leave edit mode'}
     </button>
   </div>
 {:else if $sessionConflict}
-  <div class="conflict-banner" role="alert">
+  <div class="conflict-banner status-banner tone-error" role="alert">
     <Icon icon="mdi:alert-outline" width="20" />
     <span class="text">
       This dashboard was changed somewhere else, so your changes were <strong>not</strong> saved.
       {#if newProblem}<br />{newProblem}{/if}
     </span>
-    <button type="button" class="reload" onclick={saveAsNew} disabled={reloading || savingNew}>
+    <button type="button" class="btn-secondary btn-sm" onclick={saveAsNew} disabled={reloading || savingNew}>
       {savingNew ? 'Saving…' : 'Save my version as a new dashboard'}
     </button>
-    <button type="button" class="reload" onclick={reloadSession} disabled={reloading || savingNew}>
+    <button type="button" class="btn-secondary btn-sm" onclick={reloadSession} disabled={reloading || savingNew}>
       {reloading ? 'Reloading…' : 'Reload (lose my draft)'}
     </button>
-    <button type="button" class="keep" onclick={keepEditingAfterConflict} disabled={reloading || savingNew}>
+    <button type="button" class="btn-secondary btn-sm" onclick={keepEditingAfterConflict} disabled={reloading || savingNew}>
       Keep editing
     </button>
   </div>
 {:else if $saveConflict}
-  <div class="conflict-banner" role="alert">
+  <div class="conflict-banner status-banner tone-error" role="alert">
     <Icon icon="mdi:alert-outline" width="20" />
     <span class="text">
       This dashboard was changed somewhere else, so your last change was <strong>not</strong> saved.
     </span>
-    <button type="button" class="reload" onclick={reload} disabled={reloading}>
+    <button type="button" class="btn-secondary btn-sm" onclick={reload} disabled={reloading}>
       {reloading ? 'Reloading…' : 'Reload'}
     </button>
   </div>
 {/if}
 
 <style>
-  .conflict-banner {
-    display: flex;
-    align-items: center;
-    gap: 0.6rem;
-    padding: 0.55rem 1rem;
-    background: linear-gradient(180deg, #7f1d1d 0%, #991b1b 100%);
-    color: #fee2e2;
-    font-size: 0.9rem;
-    border-bottom: 1px solid #b91c1c;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
-  }
-
+  /* The look is app.css .status-banner (error tone) and its buttons the shared .btn-secondary: the theme's
+     colours, never fixed ones. */
   .text {
     line-height: 1.4;
     flex: 1;
-  }
-
-  .reload {
-    padding: 0.25rem 0.8rem;
-    border-radius: 0.25rem;
-    border: 1px solid #fecaca;
-    background: #fee2e2;
-    color: #7f1d1d;
-    font-weight: 600;
-    cursor: pointer;
-  }
-
-  .keep {
-    padding: 0.25rem 0.8rem;
-    border-radius: 0.25rem;
-    border: 1px solid #fecaca;
-    background: transparent;
-    color: #fee2e2;
-    font-weight: 600;
-    cursor: pointer;
-  }
-
-  .reload:disabled,
-  .keep:disabled {
-    opacity: var(--disabled-opacity);
-    cursor: wait;
-  }
-
-  @media (max-width: 600px) {
-    .conflict-banner {
-      flex-wrap: wrap;
-      font-size: 0.85rem;
-      padding: 0.45rem 0.75rem;
-    }
   }
 </style>

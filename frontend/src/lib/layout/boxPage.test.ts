@@ -41,10 +41,12 @@ describe('boxPage: the same pages and items in view and edit mode (Task 38 revie
   it('the two modes really word their notes differently here (so the shared reserve matters)', () => {
     const f = box(12);
     const scaled = f.content.children.slice(0, 3);
-    for (const w of [150, 200, 400, 700]) {
-      const v = notesHeightPx(boxNotes({ editing: false, scaled, belowMin: null }), w);
-      const e = notesHeightPx(boxNotes({ editing: true, scaled, belowMin: { w: 16, h: 16 }, placement: { w: 8, h: 6 } }), w);
-      expect(e, `${w} px: edit mode's notes are taller`).toBeGreaterThan(v);
-    }
+    const view = boxNotes({ editing: false, scaled, belowMin: null });
+    const edit = boxNotes({ editing: true, scaled, belowMin: { w: 16, h: 16 } });
+    expect(edit.map((n) => n.text)).not.toEqual(view.map((n) => n.text));
+    // View mode says to use edit mode; edit mode has the fix: which is taller depends on the width, so the reserve
+    // is the larger of the two (boxPage), never one mode's.
+    const differ = [150, 200, 400, 700].filter((w) => notesHeightPx(edit, w) !== notesHeightPx(view, w));
+    expect(differ.length, 'the heights differ at some width').toBeGreaterThan(0);
   });
 });

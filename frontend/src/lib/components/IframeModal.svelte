@@ -1,5 +1,5 @@
 <script lang="ts">
-  import Icon from '@iconify/svelte';
+  import CloseButton from '$lib/components/shared/CloseButton.svelte';
   import { focusTrap } from '$lib/utils/focusTrap';
   import { dialogContentKeydown, dialogWindowEscape } from '$lib/utils/dialogKeys';
   import { safeFrameUrl } from '$lib/utils/url';
@@ -39,9 +39,7 @@
   >
     <div class="modal-header">
       <h2 id="iframe-modal-title">{title}</h2>
-      <button class="close-btn" onclick={onClose} title="Close (Esc)" aria-label="Close">
-        <Icon icon="mdi:close" width="24" />
-      </button>
+      <CloseButton onclick={onClose} />
     </div>
 
     <div class="iframe-container">
@@ -92,24 +90,6 @@
   .modal-header h2 {
     margin: 0;
     font-size: 1.25rem;
-    color: var(--text-primary);
-  }
-
-  .close-btn {
-    background: none;
-    border: none;
-    color: var(--text-secondary);
-    cursor: pointer;
-    padding: 0.5rem;
-    border-radius: 0.375rem;
-    transition: all 0.2s;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-  }
-
-  .close-btn:hover {
-    background: var(--bg-tertiary);
     color: var(--text-primary);
   }
 

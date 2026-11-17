@@ -131,7 +131,7 @@ describe('minimised: a tile of its size with its name and up to four icons', () 
   });
   it('is a button named for the folder and its item count; no pop-over (aria-haspopup) any more', async () => {
     await renderTab([min(kids(3))]);
-    const b = screen.getByRole('button', { name: 'f, folder with 3 items' });
+    const b = screen.getByRole('button', { name: 'f, folder with 3 tiles' });
     expect(b.hasAttribute('aria-haspopup')).toBe(false);
   });
   it('on a tab it is its own size at the top-left of the space it keeps (Large: 8 x 8)', async () => {
@@ -146,7 +146,7 @@ describe('opening in place: click, Enter and the restore control; neighbours nev
     const { container } = await renderTab([folder('f', kids(3), { display: 'collapsed' }), tile('n', 14, 0)]);
     const before = el(container, 'n').getAttribute('style');
     expect(el(container, 'f').style.gridColumn).toBe('1 / span 4');
-    await fireEvent.click(screen.getByRole('button', { name: /^f, folder with/ }));
+    await fireEvent.click(screen.getByRole('button', { name: /^f, (?:empty )?folder/ }));
     expect(el(container, 'f').style.gridColumn).toBe('1 / span 24');
     expect(el(container, 'f').style.gridRow).toBe('1 / span 12');
     expect(el(container, 'n').getAttribute('style')).toBe(before);
@@ -155,7 +155,7 @@ describe('opening in place: click, Enter and the restore control; neighbours nev
   });
   it('Enter (and Space) open it in place too', async () => {
     const { container } = await renderTab([folder('f', kids(3), { display: 'collapsed' })]);
-    await fireEvent.keyDown(screen.getByRole('button', { name: /^f, folder with/ }), { key: 'Enter' });
+    await fireEvent.keyDown(screen.getByRole('button', { name: /^f, (?:empty )?folder/ }), { key: 'Enter' });
     expect(el(container, 'f').style.gridColumn).toBe('1 / span 24');
   });
   it('the title bar has Minimise (no Maximise); minimising is remembered; Restore brings the saved default back', async () => {
@@ -251,7 +251,7 @@ const slotsOf = (c: ParentNode, boxId: string) => {
     ])
   );
 };
-const openSub = (name: string) => fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${name}, folder with`) }));
+const openSub = (name: string) => fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${name}, (?:empty )?folder`) }));
 describe('folders open in place inside a box (view mode)', () => {
   const own = { itemSizing: 'own' };
   /** A 24 x 12 cell box at 30 px cells: content 702 px wide, so 5 Medium items a row (23 cells). */
@@ -533,13 +533,13 @@ describe('folders open in place inside a box (view mode)', () => {
     await fireEvent.click(screen.getByRole('button', { name: 'Minimise f' }));
     await tick();
     expect(get(openInPlaceFor('d1'))).toEqual({});
-    await fireEvent.click(screen.getByRole('button', { name: /^f, folder with/ }));
+    await fireEvent.click(screen.getByRole('button', { name: /^f, (?:empty )?folder/ }));
     expect(inPlaceEl(container, 'A')).toBeNull();
     expect(el(container, 'A').classList.contains('collapsed')).toBe(true);
   });
   it('Enter opens it too', async () => {
     const { container } = await renderTab(tree());
-    await fireEvent.keyDown(screen.getByRole('button', { name: /^s, folder with/ }), { key: 'Enter' });
+    await fireEvent.keyDown(screen.getByRole('button', { name: /^s, (?:empty )?folder/ }), { key: 'Enter' });
     expect(inPlaceEl(container, 's')).not.toBeNull();
   });
   it('an empty sub-folder opens to a block that says "Empty folder"', async () => {
@@ -549,7 +549,7 @@ describe('folders open in place inside a box (view mode)', () => {
   });
   it('an untitled sub-folder\'s bar says "Untitled folder" (muted), and its minimise is named so', async () => {
     const { container } = await renderTab([folder('f', [kid('a'), sub('s', [kid('deep')], { ...own, showTitle: false })], own)]);
-    await fireEvent.click(screen.getByRole('button', { name: /folder with 1 item/ }));
+    await fireEvent.click(screen.getByRole('button', { name: /folder with 1 tile/ }));
     const h = head(container, 's');
     expect(within(h).getByText('Untitled folder').closest('.nested-name')!.classList.contains('muted')).toBe(true);
     expect(within(h).getByRole('button', { name: 'Minimise Untitled folder' })).toBeInTheDocument();
@@ -566,7 +566,7 @@ describe('folders open in place inside a box (view mode)', () => {
     expect(container.textContent).not.toMatch(/Not enough room/);
     const note = el(container, 'f').querySelector('[data-folder-item-too-big]') as HTMLElement;
     expect(note.getAttribute('role')).toBe('status');
-    expect(note.textContent).toMatch(/“Plex” is shown smaller than its size/);
+    expect(note.textContent).toMatch(/“Plex” can't be shown at its full size/);
     expect(note.textContent).not.toMatch(/too small/i);
   });
   it('notes never cover an item or each other, and the box is never drawn bigger for them: an item drawn smaller, a sub-folder of Large items open', async () => {
@@ -582,7 +582,7 @@ describe('folders open in place inside a box (view mode)', () => {
     const shown = Array.from(strip.querySelectorAll('[role="status"]')).map((n) => n.textContent!.trim());
     // s did not fit after Plex: it opened on page 2 (shown), where the Large tile inside it is drawn smaller.
     expect(shown).toHaveLength(1);
-    expect(shown[0]).toMatch(/“(in|Plex)”.* shown smaller than/);
+    expect(shown[0]).toMatch(/“(in|Plex)”.* can't be shown at (?:its|their) full size/);
     expect(shown[0]).not.toMatch(/too small/i);
     expect(container.textContent).not.toMatch(/Not enough room/);
     // The strip is in the flow, after the page (never an overlay on it).
@@ -601,7 +601,7 @@ describe('folders open in place inside a box (view mode)', () => {
     // Plex, drawn smaller, is named on its page (s beside it, or s on the next page: ‹ 2 ›).
     const pbar = box.querySelector('.folder-body > nav.page-bar') as HTMLElement | null;
     if (pbar && within(pbar).queryByRole('button', { name: 'Previous page' })) await fireEvent.click(within(pbar).getByRole('button', { name: 'Previous page' }));
-    expect(box.querySelector('.box-notes')!.textContent).toMatch(/“Plex”.* shown smaller/);
+    expect(box.querySelector('.box-notes')!.textContent).toMatch(/“Plex”.* can't be shown at (?:its|their) full size/);
   });
   it('a notes strip whose words overflow its room is a tab stop named for its folder and fades at its bottom until scrolled to its end; one that fits is neither', async () => {
     // Task 38 review 3, N4: on overlay-scrollbar screens (macOS, phones) nothing else shows that it scrolls.
@@ -610,7 +610,7 @@ describe('folders open in place inside a box (view mode)', () => {
     ]);
     await openSub('s');
     const strip = el(container, 'f').querySelector('.folder-body > .box-notes') as HTMLElement;
-    expect(strip.textContent).toMatch(/“Plex” is shown smaller/);
+    expect(strip.textContent).toMatch(/“Plex” can't be shown at its full size/);
     // Its words fit (jsdom lays nothing out: 0 of 0): no tab stop, no fade; it is still a named group.
     expect(strip.getAttribute('role')).toBe('group');
     expect(strip.getAttribute('aria-label')).toBe('Notes for Media');
@@ -731,7 +731,7 @@ describe('untitled folders (showTitle: false): the bar shows only the controls',
     expect(within(bar).queryByText('Hidden')).toBeNull();
     // Named as an inset box is: a hidden title reads "Untitled folder", as it does there.
     expect(within(bar).getByRole('button', { name: 'Minimise Untitled folder' })).toBeInTheDocument();
-    await fireEvent.click(screen.getByRole('button', { name: /^s, folder with/ }));
+    await fireEvent.click(screen.getByRole('button', { name: /^s, (?:empty )?folder/ }));
     expect(within(bar).queryByText('Hidden')).toBeNull(); // never a breadcrumb in its bar
     expect(bar.getAttribute('data-folder-bar')).toBe('f');
     expect(within(head(container, 's')).getByRole('button', { name: 'Minimise s' })).toBeInTheDocument();
@@ -838,7 +838,7 @@ describe('a minimised folder can show its own icon', () => {
 });
 
 describe('a folder opened inside another shows its icon', () => {
-  const drill = async () => fireEvent.click(screen.getByRole('button', { name: /^s, folder with/ }));
+  const drill = async () => fireEvent.click(screen.getByRole('button', { name: /^s, (?:empty )?folder/ }));
   it('its bar shows its icon (rounded)', async () => {
     const { container } = await renderTab([folder('f', [sub('s', [kid('deep')], { iconUrl: '/icons/s.png' })])]);
     await drill();
@@ -866,7 +866,7 @@ describe('a folder opened inside another shows its icon', () => {
   });
   it('untitled: no icon', async () => {
     const { container } = await renderTab([folder('f', [sub('s', [kid('deep')], { iconUrl: '/icons/s.png', showTitle: false })])]);
-    await fireEvent.click(screen.getByRole('button', { name: /folder with 1 item/ }));
+    await fireEvent.click(screen.getByRole('button', { name: /folder with 1 tile/ }));
     expect(head(container, 's').querySelector('img')).toBeNull();
   });
 });
@@ -908,7 +908,7 @@ describe('a tab-shape folder open in place keeps its tab look (Jonathan 2026-11-
   });
   it('an untitled one: an empty tab (as a folder open on a tab), its minimise still there', async () => {
     const { container } = await renderTab([folder('f', [sub('s', kids(2, 'x'), { shape: 'simple-tab', showTitle: false })])]);
-    await fireEvent.click(screen.getByRole('button', { name: /folder with 2 items/ }));
+    await fireEvent.click(screen.getByRole('button', { name: /folder with 2 tiles/ }));
     const t = head(container, 's').querySelector('[data-folder-tab="s"]') as HTMLElement;
     expect(t).not.toBeNull();
     expect(t.textContent!.trim()).toBe('');
@@ -1032,9 +1032,9 @@ describe('edit mode looks the same (WYSIWYG), plus handles', () => {
     if (inBar) {
       expect(inBar.getAttribute('role')).toBe('status');
       // Below its minimum: what is drawn smaller is named (never a silent clip), or the box says it is below it.
-      expect(inBar.textContent).toMatch(/Smaller than it can be drawn|shown smaller than/);
+      expect(inBar.textContent).toMatch(/This folder isn't big enough for what's in it|can't be shown at (?:its|their) full size/);
       expect(inBar.textContent).not.toMatch(/too small/i);
-      expect(within(inBar).getByRole('button', { name: 'Make it big enough' })).toBeInTheDocument();
+      expect(within(inBar).getByRole('button', { name: 'Make this folder big enough' })).toBeInTheDocument();
     }
   });
   it('right-click on a folder open in place\'s bar opens THAT sub-folder\'s menu', async () => {
@@ -1080,7 +1080,7 @@ describe('edit mode looks the same (WYSIWYG), plus handles', () => {
     vi.useFakeTimers();
     try {
       await renderEditing([folder('f', kids(2), { display: 'collapsed' })]);
-      await fireEvent.click(screen.getByRole('button', { name: /^f, folder with/ }), { detail: 1 });
+      await fireEvent.click(screen.getByRole('button', { name: /^f, (?:empty )?folder/ }), { detail: 1 });
       expect(get(selectedNodes).has('f')).toBe(true);
       await vi.advanceTimersByTimeAsync(1000);
       expect(displayOf()).toBe('expanded');
@@ -1118,7 +1118,7 @@ describe('edit mode looks the same (WYSIWYG), plus handles', () => {
   });
   it('Enter opens it like the menu\'s Open', async () => {
     await renderEditing([folder('f', kids(2), { display: 'collapsed' })]);
-    await fireEvent.keyDown(screen.getByRole('button', { name: /^f, folder with/ }), { key: 'Enter' });
+    await fireEvent.keyDown(screen.getByRole('button', { name: /^f, (?:empty )?folder/ }), { key: 'Enter' });
     expect(displayOf()).toBe('expanded');
     expect(get(session)!.undo).toHaveLength(1);
   });
@@ -1126,7 +1126,7 @@ describe('edit mode looks the same (WYSIWYG), plus handles', () => {
     vi.useFakeTimers();
     try {
       await renderEditing([folder('f', kids(2), { display: 'collapsed' })]);
-      const t = screen.getByRole('button', { name: /^f, folder with/ });
+      const t = screen.getByRole('button', { name: /^f, (?:empty )?folder/ });
       await fireEvent.click(t, { detail: 1 });
       await fireEvent.click(t, { detail: 2 });
       await fireEvent.dblClick(t, { detail: 2 });
@@ -1143,7 +1143,7 @@ describe('edit mode looks the same (WYSIWYG), plus handles', () => {
     vi.useFakeTimers();
     try {
       await renderEditing([folder('f', kids(2), { display: 'collapsed' }), tile('t9', 20, 0)]);
-      await fireEvent.click(screen.getByRole('button', { name: /^f, folder with/ }), { detail: 1, ctrlKey: true });
+      await fireEvent.click(screen.getByRole('button', { name: /^f, (?:empty )?folder/ }), { detail: 1, ctrlKey: true });
       await vi.advanceTimersByTimeAsync(1000);
       expect(get(selectedNodes).has('f')).toBe(true);
       expect(displayOf()).toBe('collapsed');
@@ -1157,7 +1157,7 @@ describe('edit mode looks the same (WYSIWYG), plus handles', () => {
       const before = () => JSON.stringify(get(session)!.draft);
       const { container } = await renderEditing([folder('f', [kid('a'), sub('s', kids(3, 'x'))], { placement: { x: 0, y: 0, w: 24, h: 12 } })]);
       const draft = before();
-      await fireEvent.click(screen.getByRole('button', { name: /^s, folder with/ }), { detail: 1 });
+      await fireEvent.click(screen.getByRole('button', { name: /^s, (?:empty )?folder/ }), { detail: 1 });
       await vi.advanceTimersByTimeAsync(1000);
       await tick();
       expect(inPlaceEl(container, 's')).not.toBeNull();
@@ -1209,7 +1209,7 @@ describe('drag targets on an open folder', () => {
   it('each bar names its folder: the box, and a folder open in place inside it (its own body is its page)', async () => {
     const { container } = await renderTab([folder('f', [kid('a'), sub('s', [kid('deep')])])]);
     expect(container.querySelector('.folder-header')!.getAttribute('data-folder-bar')).toBe('f');
-    await fireEvent.click(screen.getByRole('button', { name: /^s, folder with/ }));
+    await fireEvent.click(screen.getByRole('button', { name: /^s, (?:empty )?folder/ }));
     expect(Array.from(container.querySelectorAll('[data-folder-bar]')).map((b) => b.getAttribute('data-folder-bar'))).toEqual(['f', 's']);
     const body = inPlaceEl(container, 's')!.querySelector('.inplace-body') as HTMLElement;
     expect(body.getAttribute('data-folder-id')).toBe('s');
@@ -1240,7 +1240,7 @@ describe('an undersized open box is flagged, never clipped silently', () => {
     const notes = Array.from(el(container, 'f').querySelectorAll('[data-folder-item-too-big], [data-folder-notes-in-bar]'));
     expect(notes.length, 'a note').toBeGreaterThan(0);
     for (const n of notes) expect(n.getAttribute('role')).toBe('status');
-    expect(notes.map((n) => `${n.getAttribute('title') ?? ''} ${n.textContent ?? ''}`).join(' ')).toMatch(/shown smaller/);
+    expect(notes.map((n) => `${n.getAttribute('title') ?? ''} ${n.textContent ?? ''}`).join(' ')).toMatch(/can't be shown at (?:its|their) full size/);
     // The folder below stays where it is stored.
     expect(el(container, 'g').getAttribute('style')).toContain('grid-row: 9 / span 8');
   });
@@ -1264,7 +1264,7 @@ describe('an undersized open box is flagged, never clipped silently', () => {
       expect(flow.style.gridTemplateColumns).toBe(cells[0].style.width);
       expect(flow.style.gridAutoRows).toBe(cells[0].style.width);
       const said = Array.from(el(container, 'f').querySelectorAll('[data-folder-item-too-big], [data-folder-notes-in-bar]')).map((n) => `${n.getAttribute('title') ?? ''} ${n.textContent ?? ''}`).join(' ');
-      expect(said).toMatch(/“s1” is shown smaller/);
+      expect(said).toMatch(/“s1” can't be shown at its full size/);
     });
   }
   it('edit mode: the SAVED box is drawn with its page — its items drawn smaller and named, never "too small" (R5)', async () => {
@@ -1615,8 +1615,8 @@ describe('an item bigger than its own-size folder\'s box', () => {
     expect((c.y + c.h) * 30 + strip).toBeLessThanOrEqual(openFolderContentBox({ widthPx: 720, heightPx: 240 }).heightPx + 0.5);
     expect(c.h).toBeGreaterThanOrEqual(3);
     const note = bigNote(container, 'f')!;
-    expect(note.textContent).toMatch(/“Plex” is shown smaller than its size \(this folder is 24×8; it needs at least 10×12\)\./);
-    expect(within(note).getByRole('button', { name: 'Make it big enough' })).toBeInTheDocument();
+    expect(note.textContent).toMatch(/“Plex” can't be shown at its full size\./);
+    expect(within(note).getByRole('button', { name: 'Make this folder big enough' })).toBeInTheDocument();
     expect(note.getAttribute('role')).toBe('status');
     // One note, not two: the general "smaller than it can be drawn" note gives way to it.
     expect(el(container, 'f').querySelector('[data-folder-below-min]')).toBeNull();
@@ -1625,7 +1625,7 @@ describe('an item bigger than its own-size folder\'s box', () => {
     const { container } = await renderTab([folder('f', [kid('L', { size: 'large' })], { itemSizing: 'own', placement: { x: 0, y: 0, w: 3, h: 10 } })]);
     const c = cellsOf(container, 'L');
     expect(c.w).toBeLessThanOrEqual(5); // 162 px of content: 5 cells
-    expect(bigNote(container, 'f')!.textContent).toMatch(/“L” is shown smaller than its size here — make this folder bigger in edit mode\./);
+    expect(bigNote(container, 'f')!.textContent).toMatch(/“L” can't be shown at its full size — make this folder bigger in edit mode\./);
   });
 });
 
@@ -1641,7 +1641,7 @@ describe('clicking an open folder\'s title closes it (view mode, batch C; edit m
     expect(el(container, 'f').classList.contains('collapsed')).toBe(true);
     expect(JSON.parse(localStorage.getItem('hops.folderView.d1')!)).toEqual({ f: 'collapsed' });
     // Closed, its tile says it opens and is not expanded.
-    expect(screen.getByRole('button', { name: /^f, folder with/ }).getAttribute('aria-expanded')).toBe('false');
+    expect(screen.getByRole('button', { name: /^f, (?:empty )?folder/ }).getAttribute('aria-expanded')).toBe('false');
     expect(screen.queryByRole('button', { name: 'f: minimise' })).toBeNull();
   });
   it('Enter and Space on the title close it too', async () => {
@@ -1743,7 +1743,7 @@ describe('clicking an open folder\'s title closes it (view mode, batch C; edit m
     await fireEvent.click(screen.getByRole('button', { name: 'f: minimise' }), { detail: 1 });
     expect(el(container, 'f').classList.contains('collapsed')).toBe(true);
     // The second click of the double-click lands on the minimised tile now under the pointer.
-    await fireEvent.click(screen.getByRole('button', { name: /^f, folder with/ }), { detail: 2 });
+    await fireEvent.click(screen.getByRole('button', { name: /^f, (?:empty )?folder/ }), { detail: 2 });
     expect(el(container, 'f').classList.contains('collapsed')).toBe(true);
   });
   it('edit mode: Enter and Space on the title close it', async () => {

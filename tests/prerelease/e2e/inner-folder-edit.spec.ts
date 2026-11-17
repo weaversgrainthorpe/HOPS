@@ -1,5 +1,5 @@
 import { test, expect, type Page, type BrowserContext, type Locator } from './fixtures';
-import { getCsrfToken, flourishesDone } from '../helpers';
+import { getCsrfToken, flourishesDone, folderButtonName } from '../helpers';
 
 // 3.2 batch D3 (R3, R1, R4, R5): edit mode draws a folder inside a folder at its maximum — a dashed
 // outline with handles that set it (snapped to its tiles, stopping at its minimum and at its parent,
@@ -244,7 +244,7 @@ for (const W of [1280, 1024]) {
       await page.locator('[aria-label="Exit edit mode"], [aria-label="Done editing"]').first().click().catch(() => undefined);
       await page.goto(f.path);
       await expect(svc).toBeVisible();
-      await page.getByRole('button', { name: /^Twenty, folder with 20 item/ }).click();
+      await page.getByRole('button', { name: folderButtonName('Twenty', 20) }).click();
       await settled(page);
       const tv = inPlace(svc, f.id('twenty'));
       await expect(shownIn(tv)).toHaveCount(6);
@@ -724,7 +724,7 @@ test('entering edit mode keeps a page turned to by hand; it follows the open fol
   await page.goto(f.path);
   const svc = node(page, f.id('svc'));
   await expect(svc).toBeVisible();
-  await page.getByRole('button', { name: /^New folder, folder with 3 item/ }).click();
+  await page.getByRole('button', { name: folderButtonName('New folder', 3) }).click();
   await settled(page);
   await expect(inPlace(svc, f.id('new'))).toBeVisible();
   const body = svc.locator(':scope > .folder-body');

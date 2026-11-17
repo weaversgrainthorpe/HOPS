@@ -60,7 +60,7 @@
 
 <section class="blocked" aria-labelledby="bsc-title" data-testid="blocked-status-checks">
   <h2 id="bsc-title" class="section-title">Blocked status checks</h2>
-  <p class="lede">Tiles whose status check is On but which aren't checked, because a dashboard, tab or folder above them is Disabled.</p>
+  <p class="lede">Tiles whose status check is On but which aren't checked, because status checks are Off for a dashboard, tab or folder above them.</p>
   {#if !$config}
     {#if $configError}
       <!-- Never "Loading…" forever: the error and its Retry are just below (Tiles with their own status rules). -->

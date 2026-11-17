@@ -544,10 +544,11 @@
     align-items: flex-start;
     gap: 0.6rem;
     padding: 0.75rem 1rem;
-    background: #78350f;
-    color: #fef3c7;
-    border: 1px solid #f59e0b;
-    border-radius: 0.5rem;
+    /* The theme's warning colours (app.css .alert-warning), never fixed ones (consistency T1). */
+    background: color-mix(in srgb, var(--color-warning) 15%, var(--bg-secondary));
+    color: var(--text-primary);
+    border: 1px solid var(--color-warning);
+    border-radius: var(--radius-md);
     font-size: 0.8125rem;
     line-height: 1.4;
     word-break: break-word;

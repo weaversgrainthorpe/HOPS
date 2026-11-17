@@ -1,4 +1,5 @@
 import type { LayoutNode } from '../types/layout';
+import { NOTE_TEXT } from './barNoteTexts';
 
 /**
  * A box's notes (never silent: what it can't draw as asked, and why) are drawn in a strip at the bottom
@@ -29,7 +30,7 @@ export const NOTE_STRIP = { linePx: 18, padYPx: 8, padXPx: 16, gapPx: 2, topPx: 
 const CHAR_PX = 7.5;
 const SPACE_PX = 3.75;
 /** The fix button, on its own line under the note's text: 12 px text on 16 px lines, 12 px of padding and border across, 2 px above. */
-const FIX = { text: 'Make it big enough', linePx: 16, padXPx: 12, topPx: 2 } as const;
+const FIX = { text: NOTE_TEXT.makeBigEnough, linePx: 16, padXPx: 12, topPx: 2 } as const;
 
 /** Lines `text` wraps to on lines `linePx` wide, word by word. */
 function wrappedLines(text: string, linePx: number): number {
@@ -67,29 +68,24 @@ export function boxNotes(o: {
   /** Items it can't draw at all (a box stored below one item, or with no room for its page bar). */
   hidden?: LayoutNode[];
   belowMin: { w: number; h: number } | null;
-  placement?: { w: number; h: number } | null;
 }): BoxNote[] {
   const out: BoxNote[] = [];
+  const hidden = o.hidden ?? [];
   const big = scaledNames(o.scaled);
-  const gone = scaledNames(o.hidden ?? []);
+  const gone = scaledNames(hidden);
   if (big || gone) {
+    // Plain words, no grid sizes (owner K2): what is shown smaller or not at all, why, and the fix.
     const parts: string[] = [];
-    if (big) parts.push(`${big} ${o.scaled.length === 1 ? 'is' : 'are'} shown smaller than ${o.scaled.length === 1 ? 'its size' : 'their size'}`);
-    if (gone) parts.push(`${gone} ${(o.hidden ?? []).length === 1 ? 'is' : 'are'} not shown`);
-    const what = parts.join('; ');
-    if (!o.editing) out.push({ kind: 'too-big', text: `${what} here — make this folder bigger in edit mode.` });
-    else if (o.belowMin) {
-      const p = o.placement;
-      const sizes = p ? ` (this folder is ${p.w}×${p.h}; it needs at least ${o.belowMin.w}×${o.belowMin.h})` : '';
-      out.push({ kind: 'too-big', text: `${what}${sizes}.`, fix: 'make-big-enough' });
-    } else out.push({ kind: 'too-big', text: `${what} on this screen. Edit on a wider screen, or make the folder bigger.` });
+    if (big) parts.push(NOTE_TEXT.shownSmaller(big, o.scaled.length > 1));
+    if (gone) parts.push(NOTE_TEXT.notShown(gone, hidden.length > 1));
+    const what = parts.join(', and ');
+    // View mode: what, then how to fix it. Edit mode: what, then the fix itself (its button says it: "Make this
+    // folder big enough"), so the note is no longer than the sized one it replaces.
+    if (!o.editing) out.push({ kind: 'too-big', text: `${what} — ${NOTE_TEXT.fixInEditMode}.` });
+    else if (o.belowMin) out.push({ kind: 'too-big', text: `${what}.`, fix: 'make-big-enough' });
+    else out.push({ kind: 'too-big', text: `${what} ${NOTE_TEXT.narrowScreen}.` });
   } else if (o.belowMin && o.editing) {
-    const p = o.placement;
-    out.push({
-      kind: 'below-min',
-      text: `Smaller than it can be drawn (${p?.w}×${p?.h}; needs at least ${o.belowMin.w}×${o.belowMin.h})`,
-      fix: 'make-big-enough'
-    });
+    out.push({ kind: 'below-min', text: `${NOTE_TEXT.belowMin}.`, fix: 'make-big-enough' });
   }
   return out;
 }

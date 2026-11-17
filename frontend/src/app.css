@@ -753,6 +753,49 @@ button[aria-busy="true"]:disabled {
   }
 }
 
+/* The one top-of-page banner look (consistency T1): a tint of a theme status colour over the panel colour,
+   its edge in that colour, the page's own text — so a theme preset recolours it like every other notice. The
+   same look as shared/ConnectionNotice's bar (offline, saved copy, sign-in check). Tones: warning (default),
+   error, info. .boxed: a card in the page (a border all round) rather than a bar across it. */
+.status-banner {
+  --banner-tone: var(--color-warning);
+  --banner-tone-text: var(--color-warning-text);
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.55rem 1rem;
+  background: color-mix(in srgb, var(--banner-tone) 15%, var(--bg-secondary));
+  color: var(--text-primary);
+  border-bottom: 1px solid var(--banner-tone);
+  font-size: 0.9rem;
+}
+.status-banner.tone-error {
+  --banner-tone: var(--color-error);
+  --banner-tone-text: var(--color-error-text);
+}
+.status-banner.tone-info {
+  --banner-tone: var(--accent-solid);
+  --banner-tone-text: var(--accent-text);
+}
+.status-banner.boxed {
+  border: 1px solid var(--banner-tone);
+  border-radius: var(--radius-md);
+}
+.status-banner > :is(svg, .banner-icon) {
+  flex: none;
+  color: var(--banner-tone-text);
+}
+.status-banner strong {
+  color: var(--banner-tone-text);
+}
+@media (max-width: 600px) {
+  .status-banner {
+    flex-wrap: wrap;
+    font-size: 0.85rem;
+    padding: 0.45rem 0.75rem;
+  }
+}
+
 /* Shared alert styles */
 .alert-error {
   background: color-mix(in srgb, var(--color-error) 15%, transparent);

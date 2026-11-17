@@ -462,3 +462,18 @@ c.execute("UPDATE config SET data = ?, updated_at = CURRENT_TIMESTAMP WHERE id =
 c.execute("COMMIT")
 `, db, dashId, folderId, String(w), String(h)]);
 }
+
+/**
+ * A minimised folder's button name, as Folder.svelte says it: "<name>, folder with 2 tiles and 1 folder" — its
+ * `n` children counted by kind (tiles and folders, never "items"), in any split that adds up to `n`.
+ */
+export function folderButtonName(name: string, n: number): RegExp {
+	const esc = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+	const splits: string[] = [];
+	for (let f = 0; f <= n; f++) {
+		const t = n - f;
+		const parts = [t ? `${t} tiles?` : '', f ? `${f} folders?` : ''].filter(Boolean);
+		if (parts.length) splits.push(parts.join(' and '));
+	}
+	return new RegExp(`^${esc}, folder with (?:${splits.join('|')})\\b`);
+}

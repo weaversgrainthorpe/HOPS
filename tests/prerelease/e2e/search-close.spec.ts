@@ -96,8 +96,7 @@ test.describe('search closes', () => {
     await page.goto(f.path);
     const input = await search(page, 'sonarr');
     await expect(page.getByRole('button', { name: /Sonarr/ })).toHaveCount(1);
-    await input.press('Tab'); // the Esc hint
-    await page.keyboard.press('Tab'); // the result
+    await input.press('Tab'); // the result (the close button is in the head, before the box)
     await expect(page.getByRole('button', { name: /Sonarr/ })).toBeFocused();
     await page.keyboard.press('Escape');
     await expect(panel(page)).toHaveCount(0);
@@ -112,11 +111,19 @@ test.describe('search closes', () => {
     await expect(panel(page)).toHaveCount(0);
   });
 
-  test('the Esc hint is a button that closes search', async ({ page, context }) => {
+  test('the standard × close button (as every dialog has) closes search', async ({ page, context }) => {
     const f = await setup(page, context);
     await page.goto(f.path);
     await search(page, 'sonarr');
-    await page.getByRole('button', { name: 'Close search' }).click();
+    const close = page.getByRole('button', { name: 'Close search' });
+    await expect(close).toHaveClass(/\bclose-btn\b/);
+    await expect(close.locator('kbd')).toHaveCount(0);
+    // At the top right of the pop-up, as in every dialog.
+    const pb = (await panel(page).boundingBox())!;
+    const cb = (await close.boundingBox())!;
+    expect(pb.x + pb.width - (cb.x + cb.width), 'near the right edge').toBeLessThan(24);
+    expect(cb.y - pb.y, 'in the head, at the top').toBeLessThan(24);
+    await close.click();
     await expect(panel(page)).toHaveCount(0);
   });
 });

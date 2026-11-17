@@ -2,7 +2,7 @@ import { test, expect, type Page, type BrowserContext, type Locator } from './fi
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { getCsrfToken, flourishesDone } from '../helpers';
+import { getCsrfToken, flourishesDone, folderButtonName } from '../helpers';
 
 // ONE FolderShape
 // draws every folder state in each of the seven looks. In a REAL browser (layout needs Chromium):
@@ -312,7 +312,7 @@ for (const width of [1280, 390]) {
           await checkInset(page, shape, f.id('o'), tt, `${what} open`);
           await checkTabAndControls(page, shape, f.id('o'), 'Services', `${what} open`);
           // Open the sub-folder in place (a click on its tile; in edit mode the open waits out a double-click).
-          await node(page, f.id('o')).getByRole('button', { name: /^Media, folder with 3 items/ }).click();
+          await node(page, f.id('o')).getByRole('button', { name: folderButtonName('Media', 3) }).click();
           await expect(node(page, f.id('o')).locator(`[data-open-in-place="${f.id('sub')}"]`)).toBeVisible();
           await flourishesDone(page);
           await checkNested(page, shape, f.id('o'), f.id('sub'), tt, `${what} nested`);
@@ -340,7 +340,7 @@ test.describe('a tab-shape folder open in place keeps its tab (Jonathan 2026-11-
       await page.goto(f.path);
       for (const mode of ['view', 'edit'] as const) {
         if (mode === 'edit') await enterEdit(page);
-        await node(page, f.id('o')).getByRole('button', { name: /^Media, folder with 3 items/ }).click();
+        await node(page, f.id('o')).getByRole('button', { name: folderButtonName('Media', 3) }).click();
         const nest = node(page, f.id('o')).locator(`[data-open-in-place="${f.id('sub')}"]`);
         await expect(nest).toBeVisible();
         await flourishesDone(page);

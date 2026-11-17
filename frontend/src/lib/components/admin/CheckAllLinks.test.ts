@@ -114,7 +114,7 @@ describe('Check all links now', () => {
     await fireEvent.click(screen.getByRole('button', { name: 'Check all links now' }));
     await screen.findByText(/didn't answer/);
     expect(screen.queryByRole('checkbox', { name: 'Watch Tile a' })).toBeNull();
-    expect(document.querySelector('[data-stopped-by="folder"]')?.textContent).toContain('status checks are Disabled for its folder');
+    expect(document.querySelector('[data-stopped-by="folder"]')?.textContent).toContain('status checks are Off for its folder');
     expect(document.querySelector('[data-stopped-by="global"]')?.textContent).toContain('turned off in Settings › Global settings › Status checks');
     expect(screen.queryByRole('button', { name: /Watch these/ })).toBeNull();
   });

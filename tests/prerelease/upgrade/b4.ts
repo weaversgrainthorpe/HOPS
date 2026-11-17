@@ -119,11 +119,12 @@ const px1 = (v: number) => v.toFixed(1);
 
 /** What a folder's notes say: “first” (and N more) shown smaller; “first” (and N more) not shown. */
 export function parseNotes(text: string): { smaller: { name: string; count: number } | null; hidden: { name: string; count: number } | null } {
+	// The words of folderNotes (layout/barNoteTexts NOTE_TEXT.shownSmaller / notShown).
 	const part = (verb: string) => {
-		const m = new RegExp(`“([^“”]*)”(?: and (\\d+) more)? (?:is|are) ${verb}`).exec(text);
+		const m = new RegExp(`“([^“”]*)”(?: and (\\d+) more)? ${verb}`).exec(text);
 		return m ? { name: m[1], count: 1 + Number(m[2] ?? 0) } : null;
 	};
-	return { smaller: part('shown smaller'), hidden: part('not shown') };
+	return { smaller: part("can't be shown at (?:its|their) full size"), hidden: part("(?:isn't|aren't) shown") };
 }
 
 export interface B4Verdict {

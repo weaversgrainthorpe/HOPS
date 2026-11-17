@@ -857,12 +857,20 @@ test.describe('a small folder with a warning in its bar moves nothing either', (
       await expect(warnBar).toHaveClass(/\bw1\b/);
       const view = await insidePlaces(page);
       expect(Object.keys(view).some((k) => k.startsWith(`${f.id('warn')} folder title`)), 'the warning folder\'s name is measured').toBe(true);
+      // Owner K2: the Tiny folder's bar holds its red mark and its fix (a normal control) in edit mode; view mode
+      // keeps the same room for them, so the mark and the fix sit where the room was, and nothing else moves.
+      const tinyNotes = node(page, f.id('tiny')).locator(':scope > .folder-header > .bar-box-notes').first();
+      const roomBox = await tinyNotes.boundingBox();
       await enterEdit(page);
       // Edit mode draws the warning in the bar: the case is really exercised.
       await expect(warnBar.locator('.bg-failed-badge')).toBeVisible();
-      // N1: the Tiny folder, stored below its minimum, shows its red note with "Make it big enough" in edit
+      // N1: the Tiny folder, stored below its minimum, shows its red note with "Make this folder big enough" in edit
       // mode, and its title, its icon, its "−" and its tiles were measured (the places are compared below).
-      await expect(node(page, f.id('tiny')).getByRole('button', { name: 'Make it big enough' }).first()).toBeVisible();
+      await expect(node(page, f.id('tiny')).getByRole('button', { name: 'Make this folder big enough' }).first()).toBeVisible();
+      expect(roomBox, 'view mode keeps the room of the mark and its fix in the bar').not.toBeNull();
+      const drawn = (await tinyNotes.boundingBox())!;
+      expect(Math.abs(drawn.x - roomBox!.x), 'the red mark starts where its room was').toBeLessThanOrEqual(SAME_PX);
+      expect(Math.abs(drawn.width - roomBox!.width), 'the mark and its fix fill exactly their room').toBeLessThanOrEqual(SAME_PX);
       for (const what of ['folder title', 'folder icon', 'folder button']) {
         expect(Object.keys(view).some((k) => k.startsWith(`${f.id('tiny')} ${what}`)), `the Tiny folder's ${what} is measured`).toBe(true);
       }

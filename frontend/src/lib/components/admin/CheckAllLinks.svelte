@@ -374,7 +374,7 @@
       case 'dashboard':
       case 'tab':
       case 'folder':
-        return `Can’t be watched yet: status checks are Disabled for its ${f.stoppedBy}. Enable them there first.`;
+        return `Can’t be watched yet: status checks are Off for its ${f.stoppedBy}. Turn them On there first.`;
     }
     return '';
   }

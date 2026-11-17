@@ -57,7 +57,7 @@ describe('FingerprintModal site icon', () => {
     api.deleteIcon.mockRejectedValue(new Error('x'));
     const onSaved = await open();
     await fireEvent.click(screen.getByRole('button', { name: /create/i }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('The icon was added to Icons › Uploads.');
+    expect(await screen.findByRole('alert')).toHaveTextContent('The icon stays in Uploads (Settings › Icons).');
     await fireEvent.click(screen.getByRole('button', { name: /create/i }));
     await waitFor(() => expect(onSaved).toHaveBeenCalled());
     expect(api.uploadIcon).toHaveBeenCalledTimes(1);

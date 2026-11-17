@@ -1,5 +1,6 @@
 <script lang="ts">
   import Icon from '@iconify/svelte';
+  import CloseButton from './CloseButton.svelte';
   import { focusTrap } from '$lib/utils/focusTrap';
   import { portal } from '$lib/utils/portal';
   import { dialogContentKeydown, dialogWindowEscape } from '$lib/utils/dialogKeys';
@@ -123,9 +124,7 @@
           </h2>
         {/if}
         {#if showCloseButton}
-          <button class="close-btn" onclick={tryClose} aria-label="Close" title="Close (Esc)">
-            <Icon icon="mdi:close" width="24" />
-          </button>
+          <CloseButton onclick={tryClose} />
         {/if}
       </div>
     {/if}
@@ -203,25 +202,6 @@
     display: flex;
     align-items: center;
     gap: 0.5rem;
-    color: var(--text-primary);
-  }
-
-  .close-btn {
-    flex: none;
-    background: none;
-    border: none;
-    color: var(--text-secondary);
-    cursor: pointer;
-    padding: 0.5rem;
-    border-radius: 0.375rem;
-    transition: all 0.2s;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-  }
-
-  .close-btn:hover {
-    background: var(--bg-tertiary);
     color: var(--text-primary);
   }
 

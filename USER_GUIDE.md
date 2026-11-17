@@ -508,8 +508,10 @@ each folder on a tab was on.
 **Edit mode shows the folders as viewers see them**: the same sizes, the
 same places, the same pages, on every screen. A folder is always drawn at
 the size you gave it. On a smaller screen, what doesn't fit goes onto its
-next page, and anything that can't be shown at its size is shown smaller,
-with a note naming it. Every tile and folder has its pencil, at any depth,
+next page, and anything that can't be shown at its full size is shown
+smaller, with a red note naming it. In edit mode, a folder too small for
+what's in it has a red mark in its title bar and a **Make this folder big
+enough** button next to it. Every tile and folder has its pencil, at any depth,
 so you can edit whatever you can see.
 
 ---
@@ -1940,7 +1942,7 @@ The right of the top bar is always there. From left to right it can hold:
 | **Home** / **Away** | when the dashboard has a tile with an away address | See [Home and away](#home-and-away). |
 | **Search** | always | See [Search](#search). |
 | **Decrease text size** / **Increase text size** (the two **A** buttons) | always | *Small*, *Medium*, *Large*, *Extra Large*. Dashboards and Settings both follow it. Kept in this browser. |
-| **Theme settings** | always | **Brightness mode** (*Dark*, *Light*, *Auto*), **Theme preset** (Default, Metallic, Modern, Subtle, Cyberpunk, Sunset, Ocean, Forest), **Show recently used** and **Clear history**. Click **Save**. Dashboards and Settings pages, the Settings menu included, follow it. Kept in this browser. |
+| **Theme settings** | always | **Brightness mode** (*Dark*, *Light*, *Auto*), **Theme preset** (Default, Metallic, Modern, Subtle, Cyberpunk, Sunset, Ocean, Forest), **Show recently used** and **Clear history**. The page shows each mode and preset as you click it; click **Save** to keep it, or **Cancel** to put back what you had. Dashboards and Settings pages, the Settings menu included, follow it. Kept in this browser. |
 | **Export dashboards** | while editing | Opens **Export dashboards**: every dashboard, or any one. See [Export](#export). |
 | **pencil** / **Editing** | on dashboards, not on phones (signed out, unless hidden by the setting below) | Sign in, or enter and leave edit mode. |
 | **Help** | signed in | Keyboard shortcuts and features. |
@@ -2129,8 +2131,8 @@ Click **Search** or press `/`.
   HOPS switches to its tab, opens the folders around it and marks it (see
   [Locate](#locate)); for a tab, it switches to it and marks the tab
   briefly.
-- **Esc** closes search wherever you are in it. The **Esc** hint in the
-  search box is a button too, so you can click or tap it.
+- **Esc** closes search wherever you are in it, and so does the **×** at its
+  top right, the same close button every dialog has.
 - While the other dashboards are still loading (see [Switching
   dashboards](#switching-dashboards)), searching all dashboards says it
   searched "the loaded dashboards", names them, and names the dashboards it
@@ -3546,8 +3548,8 @@ settings](#a-dashboards-own-settings).
 *About 6 minutes. You get: your own colours and a background picture.*
 
 1. Click **Theme settings** in the top bar. Choose a **Brightness mode**
-   (*Dark*, *Light* or *Auto*) and one of the looks under **Theme preset**,
-   then click **Save**. The two **A** buttons make the text smaller
+   (*Dark*, *Light* or *Auto*) and one of the looks under **Theme preset**
+   (the page shows each one as you click it), then click **Save**. The two **A** buttons make the text smaller
    or larger. Both are kept in this browser only, so each person and device
    chooses their own.
 2. Edit *My start page*, click **Dashboard** in the toolbar and open

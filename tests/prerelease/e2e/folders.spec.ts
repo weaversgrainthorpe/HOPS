@@ -1,5 +1,5 @@
 import { test, expect, type Page, type BrowserContext, type Locator } from './fixtures';
-import { getCsrfToken, flourishesDone } from '../helpers';
+import { getCsrfToken, flourishesDone, folderButtonName } from '../helpers';
 
 // ONE Folder component
 // draws every folder — minimised (a tile with its name and up to four icons), open in place (one page
@@ -106,7 +106,7 @@ test.describe('one Folder component', () => {
     ]);
     await page.goto(f.path);
     const before = { right: await box(node(page, f.id('right'))), below: await box(node(page, f.id('below'))), f: await box(node(page, f.id('f'))) };
-    await page.getByRole('button', { name: /^Media, folder with 3 items/ }).click();
+    await page.getByRole('button', { name: folderButtonName('Media', 3) }).click();
     await expect(node(page, f.id('f'))).toHaveAttribute('role', 'group');
     const open = await box(node(page, f.id('f')));
     near(open.x, before.f.x, 'left');
@@ -181,7 +181,7 @@ test.describe('one Folder component', () => {
     await page.goto(f.path);
     const svc = node(page, f.id('f'));
     const before = { n: await box(node(page, f.id('n'))), a: await box(node(page, f.id('a'))) };
-    await page.getByRole('button', { name: /^Storage, folder with 2 items/ }).click();
+    await page.getByRole('button', { name: folderButtonName('Storage', 2) }).click();
     const storage = svc.locator(`[data-open-in-place="${f.id('s')}"]`);
     await expect(storage.locator('.inplace-header')).toContainText('Storage');
     await expect(svc.locator('.folder-header h3')).toHaveText('Services');
@@ -194,7 +194,7 @@ test.describe('one Folder component', () => {
     near(n.x, before.n.x, 'neighbour x');
     near(n.y, before.n.y, 'neighbour y');
     // Deeper, then back one level at a time.
-    await page.getByRole('button', { name: /^Backups, folder with 1 item/ }).click();
+    await page.getByRole('button', { name: folderButtonName('Backups', 1) }).click();
     await expect(node(page, f.id('deep'))).toBeVisible();
     await svc.getByRole('button', { name: 'Minimise Backups' }).click();
     await expect(node(page, f.id('deep'))).toHaveCount(0);
@@ -203,7 +203,7 @@ test.describe('one Folder component', () => {
     await expect(svc.locator('.folder-header h3')).toHaveText('Services');
     expect(await shown(page, f.id('f'))).toEqual([f.id('a'), f.id('s')]);
     // Enter opens it too (keyboard).
-    await page.getByRole('button', { name: /^Storage, folder with/ }).focus();
+    await page.getByRole('button', { name: /^Storage, (?:empty )?folder/ }).focus();
     await page.keyboard.press('Enter');
     await expect(storage).toBeVisible();
   });
@@ -359,7 +359,7 @@ test.describe('one Folder component', () => {
     await expect(bar).toBeVisible();
     await expect(bar).not.toContainText('Hidden');
     await expect(bar.getByRole('button', { name: 'Minimise Untitled folder' })).toBeVisible();
-    await page.getByRole('button', { name: /^Sub, folder with 1 item/ }).click();
+    await page.getByRole('button', { name: folderButtonName('Sub', 1) }).click();
     await expect(node(page, f.id('f')).locator('.inplace-header')).toContainText('Sub');
     await expect(bar).not.toContainText('Hidden'); // its title is never a breadcrumb
     await expect(node(page, f.id('f')).locator('.inplace-header').getByRole('button', { name: 'Minimise Sub' })).toBeVisible();

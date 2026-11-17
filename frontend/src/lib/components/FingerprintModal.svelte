@@ -1,5 +1,6 @@
 <script lang="ts">
   import Icon from '@iconify/svelte';
+  import { UPLOADS_PLACE } from '$lib/icons/iconManage';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import FingerprintIcon from '$lib/components/FingerprintIcon.svelte';
   import Modal from '$lib/components/shared/Modal.svelte';
@@ -111,7 +112,7 @@
           await deleteIcon(uploadedId);
           uploadedId = '';
         } catch {
-          saveError += ' The icon was added to Icons › Uploads.';
+          saveError += ` The icon stays in ${UPLOADS_PLACE}.`;
         }
       }
     } finally {

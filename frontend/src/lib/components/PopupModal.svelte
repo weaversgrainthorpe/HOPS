@@ -1,4 +1,5 @@
 <script lang="ts">
+  import CloseButton from '$lib/components/shared/CloseButton.svelte';
   import Icon from '@iconify/svelte';
   import { focusTrap } from '$lib/utils/focusTrap';
   import { dialogContentKeydown, dialogWindowEscape } from '$lib/utils/dialogKeys';
@@ -61,9 +62,7 @@
         <button class="action-btn" onclick={openInNewTab} title="Open in new tab">
           <Icon icon="mdi:open-in-new" width="20" />
         </button>
-        <button class="close-btn" onclick={onClose} title="Close (Esc)" aria-label="Close">
-          <Icon icon="mdi:close" width="24" />
-        </button>
+        <CloseButton onclick={onClose} />
       </div>
     </div>
 
@@ -151,24 +150,6 @@
   }
 
   .action-btn:hover {
-    background: var(--bg-tertiary);
-    color: var(--text-primary);
-  }
-
-  .close-btn {
-    background: none;
-    border: none;
-    color: var(--text-secondary);
-    cursor: pointer;
-    padding: 0.5rem;
-    border-radius: 0.375rem;
-    transition: all 0.2s;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-  }
-
-  .close-btn:hover {
     background: var(--bg-tertiary);
     color: var(--text-primary);
   }

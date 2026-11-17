@@ -225,7 +225,7 @@ for (const width of [1920, 1280]) {
       // The box: its title closes it (this browser's view), as its minimise control does.
       await page.getByRole('button', { name: 'Home: minimise' }).click();
       await expect(node(page, d.id('home'))).toHaveClass(/collapsed/);
-      await expect(page.getByRole('button', { name: /^Home, folder with/ })).toHaveAttribute('aria-expanded', 'false');
+      await expect(page.getByRole('button', { name: /^Home, (?:empty )?folder/ })).toHaveAttribute('aria-expanded', 'false');
     });
 
     test('notes never cover an item or each other: a full box, a sub-folder of Large items open, an item drawn smaller; never "no room"', async ({ page, context }) => {
@@ -261,7 +261,7 @@ for (const width of [1920, 1280]) {
       // What is drawn smaller on the page shown is named (Plex, and Sub's Large tile, too wide for the box).
       await expect(notes).toHaveCount(1);
       await expect(notes.nth(0)).toBeVisible();
-      await expect(notes.nth(0)).toContainText(/shown smaller than/);
+      await expect(notes.nth(0)).toContainText(/can't be shown at (?:its|their) full size/);
       await expect(notes.nth(0)).not.toContainText(/too small/i);
       const noteRects = [await rect(notes.nth(0))];
       const boxRect = await rect(home);

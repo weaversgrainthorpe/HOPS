@@ -1,7 +1,7 @@
 import { writable } from 'svelte/store';
 import { browser } from '$app/environment';
 
-type Theme = 'light' | 'dark' | 'auto';
+export type Theme = 'light' | 'dark' | 'auto';
 
 interface ThemePreset {
   id: string;
@@ -399,7 +399,11 @@ function getEffectiveMode(t: Theme): 'light' | 'dark' {
   return t as 'light' | 'dark';
 }
 
-export function applyThemePreset(presetId: string, mode: 'light' | 'dark') {
+/**
+ * Paints a preset on the page. Save (and every page load) stores it as this browser's preset; Theme
+ * settings' preview passes `{ store: false }`, the same path without touching the stored choice.
+ */
+export function applyThemePreset(presetId: string, mode: 'light' | 'dark', opts: { store?: boolean } = {}) {
   if (!browser) return;
 
   const preset = themePresets[presetId];
@@ -411,7 +415,54 @@ export function applyThemePreset(presetId: string, mode: 'light' | 'dark') {
   if (preset.gradient) root.setAttribute('data-gradient-theme', 'true');
   else root.removeAttribute('data-gradient-theme');
 
-  localStorage.setItem('hops_theme_preset', presetId);
+  if (opts.store !== false) localStorage.setItem('hops_theme_preset', presetId);
+}
+
+/** The stored preset ('default' when none is stored). */
+export function storedThemePreset(): string {
+  if (!browser) return 'default';
+  return localStorage.getItem('hops_theme_preset') || 'default';
+}
+
+/** Exactly what the page's theme is at one moment: <html>'s mode, gradient flag and every preset token. */
+export interface ThemeSnapshot {
+  theme: string | null;
+  gradient: string | null;
+  props: Record<string, string>;
+}
+
+const TOKEN_NAMES = Object.keys(themeTokens('default', 'dark')!);
+
+/** What the page shows now (Theme settings takes this when it opens, so closing puts it back exactly). */
+export function snapshotTheme(): ThemeSnapshot {
+  const root = document.documentElement;
+  const props: Record<string, string> = {};
+  for (const k of TOKEN_NAMES) props[k] = root.style.getPropertyValue(k);
+  return { theme: root.getAttribute('data-theme'), gradient: root.getAttribute('data-gradient-theme'), props };
+}
+
+/** Puts back a snapshot: the mode, the gradient flag and each token (one that was unset is unset again). */
+export function restoreTheme(snap: ThemeSnapshot): void {
+  if (!browser) return;
+  const root = document.documentElement;
+  const attr = (name: string, v: string | null) => (v === null ? root.removeAttribute(name) : root.setAttribute(name, v));
+  attr('data-theme', snap.theme);
+  attr('data-gradient-theme', snap.gradient);
+  for (const [k, v] of Object.entries(snap.props)) {
+    if (v) root.style.setProperty(k, v);
+    else root.style.removeProperty(k);
+  }
+}
+
+/**
+ * Shows a mode and preset on the page while Theme settings is open, without storing either: the stored
+ * theme changes only on Save. The same painting as Save (applyThemePreset).
+ */
+export function previewTheme(mode: Theme, presetId: string): void {
+  if (!browser) return;
+  const eff = getEffectiveMode(mode);
+  document.documentElement.setAttribute('data-theme', eff);
+  applyThemePreset(presetId, eff, { store: false });
 }
 
 export function toggleTheme() {

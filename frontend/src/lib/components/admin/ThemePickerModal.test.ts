@@ -1,0 +1,99 @@
+// Theme settings previews as you click (owner, 2026-11-17): each mode or preset clicked is painted on the page
+// at once; Cancel, Escape, ×, a click outside and leaving the page put back exactly what was there; Save keeps
+// it; the stored theme changes only on Save.
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { render, screen, fireEvent, cleanup } from '@testing-library/svelte';
+import { get } from 'svelte/store';
+import { tick } from 'svelte';
+import ThemePickerModal from './ThemePickerModal.svelte';
+import { theme, applyThemePreset, themeTokens } from '$lib/stores/theme';
+
+const root = () => document.documentElement;
+const bg = () => root().style.getPropertyValue('--bg-primary');
+
+/** What the page shows now, as the checks compare it. */
+const shown = () => ({ theme: root().getAttribute('data-theme'), gradient: root().getAttribute('data-gradient-theme'), bg: bg(), accent: root().style.getPropertyValue('--accent-solid') });
+
+beforeEach(() => {
+  cleanup();
+  localStorage.setItem('hops_theme', 'dark');
+  localStorage.setItem('hops_theme_preset', 'default');
+  theme.set('dark');
+  root().setAttribute('data-theme', 'dark');
+  applyThemePreset('default', 'dark');
+});
+
+function open() {
+  const onClose = vi.fn();
+  const r = render(ThemePickerModal, { onClose });
+  return { onClose, ...r };
+}
+
+const stored = () => ({ mode: localStorage.getItem('hops_theme'), preset: localStorage.getItem('hops_theme_preset'), store: get(theme) });
+
+describe('Theme settings: preview as you click', () => {
+  it('a mode or preset clicked shows on the page at once; nothing is stored until Save', async () => {
+    open();
+    const before = stored();
+    await fireEvent.click(screen.getByRole('radio', { name: /Light/ }));
+    expect(root().getAttribute('data-theme')).toBe('light');
+    expect(bg()).toBe(themeTokens('default', 'light')!['--bg-primary']);
+    await fireEvent.click(screen.getByRole('radio', { name: /Ocean/ }));
+    expect(bg()).toBe(themeTokens('ocean', 'light')!['--bg-primary']);
+    expect(root().getAttribute('data-gradient-theme')).toBe('true');
+    expect(stored()).toEqual(before);
+  });
+
+  it('Save keeps the choice and stores it', async () => {
+    const { onClose } = open();
+    await fireEvent.click(screen.getByRole('radio', { name: /Light/ }));
+    await fireEvent.click(screen.getByRole('radio', { name: /Modern/ }));
+    await fireEvent.click(screen.getByRole('button', { name: /Save/ }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(stored()).toEqual({ mode: 'light', preset: 'modern', store: 'light' });
+    expect(root().getAttribute('data-theme')).toBe('light');
+    expect(bg()).toBe(themeTokens('modern', 'light')!['--bg-primary']);
+  });
+
+  const closers: [string, () => Promise<void>][] = [
+    ['Cancel', () => fireEvent.click(screen.getByRole('button', { name: /Cancel/ })).then(() => undefined)],
+    ['×', () => fireEvent.click(screen.getByRole('button', { name: 'Close' })).then(() => undefined)],
+    ['Escape', () => fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' }).then(() => undefined)],
+    ['a click outside', () => fireEvent.click(document.querySelector('.modal-backdrop')!).then(() => undefined)]
+  ];
+  for (const [how, close] of closers) {
+    it(`${how} puts back exactly what was there, and stores nothing`, async () => {
+      // Something else's look in force (as a per-dashboard theme would be): put back as it was, not re-derived.
+      root().style.setProperty('--bg-primary', '#123456');
+      const before = shown();
+      const kept = stored();
+      const { onClose } = open();
+      await fireEvent.click(screen.getByRole('radio', { name: /Light/ }));
+      await fireEvent.click(screen.getByRole('radio', { name: /Sunset/ }));
+      expect(shown()).not.toEqual(before);
+      await close();
+      expect(onClose).toHaveBeenCalledTimes(1);
+      expect(shown()).toEqual(before);
+      expect(stored()).toEqual(kept);
+    });
+  }
+
+  it('leaving the page with it open (it is unmounted) puts the page back', async () => {
+    const before = shown();
+    const { unmount } = open();
+    await fireEvent.click(screen.getByRole('radio', { name: /Cyberpunk/ }));
+    expect(shown()).not.toEqual(before);
+    unmount();
+    await tick();
+    expect(shown()).toEqual(before);
+  });
+
+  it('after Save, closing it never puts the old theme back', async () => {
+    const { unmount } = open();
+    await fireEvent.click(screen.getByRole('radio', { name: /Forest/ }));
+    await fireEvent.click(screen.getByRole('button', { name: /Save/ }));
+    unmount();
+    expect(bg()).toBe(themeTokens('forest', 'dark')!['--bg-primary']);
+    expect(localStorage.getItem('hops_theme_preset')).toBe('forest');
+  });
+});

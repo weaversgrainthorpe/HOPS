@@ -141,7 +141,7 @@ describe('Dashboard view/edit rendering', () => {
   it('a minimised folder opens in place: nothing pops over (no overlay)', async () => {
     const { container } = render(Dashboard, { dashboard: legacy });
     await tick();
-    await fireEvent.click(screen.getByRole('button', { name: 'Box, folder with 1 item' }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Box, folder with 1 tile' }));
     await tick();
     expect(container.querySelector('.tab-canvas [data-node-id="box"]')!.classList.contains('collapsed')).toBe(false);
     expect(within(container.querySelector('.tab-canvas') as HTMLElement).getByText('Inside')).toBeInTheDocument();

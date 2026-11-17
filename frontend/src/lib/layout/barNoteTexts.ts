@@ -1,11 +1,25 @@
 /**
  * The words of a folder's edit-mode notes, one source for every place that says them: the tab folder's
- * bar (Folder.svelte lookNotes), an inner folder's note icons (innerBarNotes) and the failed-background
- * badge (BackgroundFailedBadge).
+ * bar (Folder.svelte lookNotes), an inner folder's note icons (innerBarNotes), the failed-background
+ * badge (BackgroundFailedBadge) and a folder's size notes and their fix (folderNotes).
  */
 export const NOTE_TEXT = {
   unknownShape: (_shape: string) => "This folder's look isn't one this HOPS knows, so it shows as Rounded",
   unknownShapeFix: 'Pick a look in its dialog',
   unreadableColour: "Colour can't be read — theme colour shown",
-  backgroundFailed: "Background image couldn't be loaded"
+  backgroundFailed: "Background image couldn't be loaded",
+  /**
+   * The size notes (folderNotes.boxNotes), in plain words with no grid sizes (owner K2, 2026-11-17): they
+   * name what is shown smaller or not shown, and say how to fix it. `names` is “Plex” or “Plex” and 2 more.
+   */
+  shownSmaller: (names: string, many: boolean) => `${names} can't be shown at ${many ? 'their' : 'its'} full size`,
+  notShown: (names: string, many: boolean) => `${names} ${many ? "aren't" : "isn't"} shown`,
+  /** View mode's fix: only edit mode can change a size. */
+  fixInEditMode: 'make this folder bigger in edit mode',
+  /** Edit mode on a screen narrower than the one its size is counted at. */
+  narrowScreen: 'on this screen. Edit on a wider screen, or make this folder bigger',
+  /** Edit mode, a folder stored below its minimum with everything still shown. */
+  belowMin: "This folder isn't big enough for what's in it",
+  /** The one-click fix: its words, tip and accessible name. It says only what the click does, never the note. */
+  makeBigEnough: 'Make this folder big enough'
 } as const;

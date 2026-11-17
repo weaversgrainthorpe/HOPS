@@ -10,7 +10,7 @@
   import IconPickerModal from './IconPickerModal.svelte';
   import { getIcons, uploadIcon } from '$lib/utils/api';
   import { loadIconLibrary } from '$lib/icons/iconLibrary';
-  import { iconUrlSummary, nameFromFile, uploadTypeProblem, ICON_UPLOAD_TYPES } from '$lib/icons/iconManage';
+  import { iconUrlSummary, nameFromFile, uploadTypeProblem, ICON_UPLOAD_TYPES, UPLOADS_PLACE } from '$lib/icons/iconManage';
   import { iconLibrary, ensureIconLibrary } from '$lib/icons/iconLibrary';
   import {
     rankIconSuggestions,
@@ -369,7 +369,7 @@
       onIconUrlChange(result.url);
       onIconChange('');
       iconSearch = '';
-      toast.success(`Uploaded "${result.name}" to the Uploads category (Settings › Icons)`);
+      toast.success(`Uploaded "${result.name}" to ${UPLOADS_PLACE}`);
       void loadIconLibrary();
     } catch (err) {
       uploadError = err instanceof Error ? err.message : 'Upload failed';

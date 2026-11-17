@@ -1,4 +1,5 @@
 <script lang="ts">
+  import CloseButton from '$lib/components/shared/CloseButton.svelte';
   import { onMount, tick } from 'svelte';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import LoadError from '$lib/components/shared/LoadError.svelte';
@@ -224,6 +225,9 @@
           <button type="button" aria-pressed={scope === 'all'} onclick={() => chooseScope('all')}>All dashboards</button>
         </div>
       {/if}
+      <!-- The standard close button every dialog has (shared/CloseButton, as Modal's); Escape closes search too,
+           wherever focus is. -->
+      <span class="search-close"><CloseButton label="Close search" onclick={onClose} /></span>
       <div class="kind-chips filter-toggles" role="group" aria-label="What to show">
         <button type="button" aria-pressed={allOn(kinds)} onclick={chipAll} data-chip="all">
           <span>All</span>
@@ -261,7 +265,6 @@
         oninput={() => (refusedKind = null)}
         onkeydown={handleKeydown}
       />
-      <button type="button" class="esc-hint" aria-label="Close search" onclick={onClose}><kbd>Esc</kbd></button>
     </div>
 
     {#if layoutMissing}
@@ -295,7 +298,7 @@
       <!-- Nothing loaded in full yet (an unknown address): nothing to search meanwhile. -->
     {:else if !query.trim()}
       <div class="search-empty-hint">
-        Start typing to search {scoped ? 'this dashboard' : partial ? loadedNames : 'across all dashboards'}. <kbd>↑</kbd><kbd>↓</kbd> to navigate, <kbd>Enter</kbd> to open, <kbd>Shift</kbd>+<kbd>Enter</kbd> (or Shift/Ctrl-click) to locate it on its dashboard.
+        Start typing to search {scoped ? 'this dashboard' : partial ? loadedNames : 'across all dashboards'}. <kbd>↑</kbd><kbd>↓</kbd> to navigate, <kbd>Enter</kbd> to open, <kbd>Shift</kbd>+<kbd>Enter</kbd> (or Shift/Ctrl-click) to locate it on its dashboard. <kbd>Esc</kbd> to close.
       </div>
     {:else if results.length === 0}
       <div class="search-no-results">No {noMatch.what} {#if partial}on {loadedNames} {/if}match <code>{query}</code>{#if noMatch.hidden}{` — ${noMatch.hidden}.`}{/if}</div>
@@ -373,7 +376,7 @@
     padding: 0.75rem 1rem 0;
   }
   .search-title {
-    margin: 0;
+    margin: 0 auto 0 0;
     font-size: 0.95rem;
     font-weight: 600;
     color: var(--text-primary);
@@ -462,15 +465,10 @@
     color: var(--text-secondary);
   }
 
-  .esc-hint {
-    background: none;
-    border: none;
-    padding: 0;
-    cursor: pointer;
-    display: inline-flex;
-  }
-  .esc-hint:focus-visible kbd {
-    outline: 2px solid var(--accent-solid);
+  /* At the head's right end, as in every dialog; it never wraps under the title. */
+  .search-close {
+    display: flex;
+    margin-right: -0.5rem;
   }
 
   .search-empty-hint,

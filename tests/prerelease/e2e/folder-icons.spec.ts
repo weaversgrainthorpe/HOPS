@@ -1,5 +1,5 @@
 import { test, expect, type Page, type BrowserContext, type Locator } from './fixtures';
-import { getCsrfToken, flourishesDone } from '../helpers';
+import { getCsrfToken, flourishesDone, folderButtonName } from '../helpers';
 
 // A folder opened inside another shows its own icon in its header (tab and rounded looks); a very long
 // name still ellipsises inside the tab with the icon in view. Synthetic data; needs real layout.
@@ -77,7 +77,7 @@ test.describe('a nested folder header shows its icon', () => {
       ], { shape: 'folder-paper' })
     ]);
     await page.goto(f.path);
-    await page.getByRole('button', { name: /^A very long folder name.*folder with 1 item/ }).click();
+    await page.getByRole('button', { name: /^A very long folder name.*, folder with 1 (?:tile|folder)\b/ }).click();
     const tab = page.locator(`[data-open-in-place="${f.id('sub')}"] > .inplace-header > [data-folder-tab="${f.id('sub')}"]`);
     await expect(tab).toBeVisible();
     await flourishesDone(page);
@@ -111,7 +111,7 @@ test.describe('a nested folder header shows its icon', () => {
       ])
     ]);
     await page.goto(f.path);
-    await page.getByRole('button', { name: /^Sub, folder with 1 item/ }).click();
+    await page.getByRole('button', { name: folderButtonName('Sub', 1) }).click();
     const bar = node(page, f.id('top')).locator(`[data-open-in-place="${f.id('sub')}"] > .inplace-header`);
     await expect(bar.locator('img.folder-icon-img')).toBeVisible();
     await flourishesDone(page);

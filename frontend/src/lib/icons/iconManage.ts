@@ -44,6 +44,12 @@ export const YOUR_ICONS = {
 	hint: 'Icons you uploaded or added from a web address, and ones HOPS saved from your devices'
 } as const;
 
+/**
+ * Where an icon uploaded from a tile, folder or tab dialog goes: the built-in Uploads category (the
+ * same name as on Settings › Icons and Backgrounds' "Uploads"). Every message that says so uses this.
+ */
+export const UPLOADS_PLACE = 'Uploads (Settings › Icons)';
+
 /** A found icon's id starts with this (a page's own icon, saved when a tile is made with it). */
 export const FOUND_ICON_ID_PREFIX = 'found-';
 /** A picture added From address: its id starts with this (same category and de-duplication as found icons). */

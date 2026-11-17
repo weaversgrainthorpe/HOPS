@@ -3,7 +3,7 @@ import { getCsrfToken, storeFolderBox } from '../helpers';
 
 // A folder STORED below its smallest open box (an old save, or data from before the minimum — import
 // and edits can no longer make one) is never drawn squashed silently: edit mode flags it with the
-// reason and a one-click, undoable "Make it big enough"; view mode draws no clipped items and says so.
+// reason and a one-click, undoable "Make this folder big enough"; view mode draws no clipped items and says so.
 // Synthetic data. The stored box is shrunk in GET /api/config's answer, since every write path now
 // refuses or enlarges an undersized box.
 
@@ -88,12 +88,12 @@ test('view mode: a folder stored below its minimum draws its items smaller, insi
   await expect(media.locator('[data-folder-too-small]')).toHaveCount(0);
   await expect(media.locator('[data-folder-page-content]')).toHaveCount(1);
   // Named in its strip, or (no room in its body for the strip) in its title bar.
-  await expect(media.locator('[data-folder-item-too-big], [data-folder-notes-in-bar]').first()).toContainText(/shown smaller than|not shown/);
+  await expect(media.locator('[data-folder-item-too-big], [data-folder-notes-in-bar]').first()).toContainText(/can't be shown at (?:its|their) full size|(?:isn't|aren't) shown/);
   await expect(media).not.toContainText(/too small/i);
   await expect(page.locator('[data-folder-below-min]')).toHaveCount(0); // the badge is edit mode's
 });
 
-test('edit mode: the warning names the sizes; "Make it big enough" fixes it, undoably', async ({ page, context }) => {
+test('edit mode: the warning says it in plain words, no grid sizes; "Make this folder big enough" fixes it, undoably', async ({ page, context }) => {
   const { path, id } = await importDash(page, context);
   await storedTooSmall(page, id('media'));
   await page.goto(path);
@@ -102,16 +102,18 @@ test('edit mode: the warning names the sizes; "Make it big enough" fixes it, und
   const bar = page.getByRole('toolbar', { name: 'Editing' });
   await expect(bar).toBeVisible();
 
-  // Its items drawn smaller are named, with the sizes and the fix (batch D2: no "too small" in place of its page).
+  // Its items drawn smaller are named in plain words with no grid sizes, and the fix is a normal control whose name
+  // says only what a click does (owner K2; batch D2: no "too small" in place of its page).
   const note = page.locator(`[data-folder-below-min="${id('media')}"], [data-folder-item-too-big="${id('media')}"], [data-folder-notes-in-bar="${id('media')}"]`);
-  await expect(note).toContainText(/\(this folder is 4×8; it needs at least 6×8\)|Smaller than it can be drawn \(4×8; needs at least 6×8\)/);
-  await note.getByRole('button', { name: 'Make it big enough' }).click();
+  await expect(note).toContainText(/can't be shown at (?:its|their) full size\.|(?:isn't|aren't) shown\.|This folder isn't big enough for what's in it\./);
+  await expect(note).not.toContainText(/\d\s*×\s*\d/);
+  await note.getByRole('button', { name: 'Make this folder big enough' }).click();
   await expect(note).toHaveCount(0);
   await expect(page.locator(`.tab-canvas [data-node-id="${id('media')}"] [data-folder-page-content]`)).toHaveCount(1);
 
   await bar.getByRole('button', { name: /Undo/ }).click();
   await expect(note).toBeVisible();
-  await expect(note).toContainText('4×8');
+  await expect(note).toContainText(/can't be shown at|n't shown|isn't big enough/);
   await bar.getByRole('button', { name: /Redo/ }).click();
   await expect(note).toHaveCount(0);
 
@@ -141,7 +143,9 @@ test('edit mode: Duplicate of a folder below its minimum makes the copy big enou
   await page.locator('[aria-label="Enter edit mode"]').click();
   const bar = page.getByRole('toolbar', { name: 'Editing' });
   await expect(bar).toBeVisible();
-  await media.locator('[data-folder-bar] .title-text').first().click({ button: 'right' });
+  // Its frame (a folder this narrow gives its bar to the red mark and its fix, owner K2, so its name may be a sliver).
+  const mb = (await media.boundingBox())!;
+  await media.click({ button: 'right', position: { x: 3, y: mb.height - 3 } });
   await page.getByRole('menuitem', { name: 'Duplicate' }).click();
   await expect(page.getByText('The copy of "Media" was made big enough for what\'s in it (now 6×8).')).toBeVisible();
   const saved = page.waitForResponse((r) => r.request().method() === 'PUT' && /\/api\/dashboards\//.test(r.url()));

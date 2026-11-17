@@ -9,7 +9,7 @@
      copy (a reload or a cleared cache fixes it). In a dev build it can also be
      a stale on-disk UI. Never let that pass silently. -->
 {#if $uiVersionMismatch}
-  <div class="version-banner" role="alert">
+  <div class="version-banner status-banner tone-error" role="alert">
     <Icon icon="mdi:alert-outline" width="20" />
     <span class="text">
       This page is from HOPS <strong>v{uiVersion}</strong> but HOPS is now
@@ -22,32 +22,9 @@
 {/if}
 
 <style>
-  .version-banner {
-    display: flex;
-    align-items: center;
-    gap: 0.6rem;
-    padding: 0.55rem 1rem;
-    background: linear-gradient(180deg, #7f1d1d 0%, #991b1b 100%);
-    color: #fee2e2;
-    font-size: 0.9rem;
-    border-bottom: 1px solid #b91c1c;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
-  }
-
+  /* The look is app.css .status-banner (error tone): the theme's colours, never fixed ones. */
   .text {
     line-height: 1.4;
   }
 
-  code {
-    background: rgba(0, 0, 0, 0.25);
-    padding: 0 0.3rem;
-    border-radius: 0.25rem;
-  }
-
-  @media (max-width: 600px) {
-    .version-banner {
-      font-size: 0.85rem;
-      padding: 0.45rem 0.75rem;
-    }
-  }
 </style>

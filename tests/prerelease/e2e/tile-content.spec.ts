@@ -1,7 +1,7 @@
 import { test, expect, type Page, type BrowserContext, type Locator } from './fixtures';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { getCsrfToken, flourishesDone } from '../helpers';
+import { getCsrfToken, flourishesDone, folderButtonName } from '../helpers';
 
 // Tiles and minimised folders use their space by ONE rule (name at the top, one description line
 // reserved under the icon, the icon taking the rest). Synthetic data; needs real layout.
@@ -250,7 +250,7 @@ test.describe('tile content uses the tile', () => {
       console.log(`${k}: tab ${tb.height.toFixed(0)}px, name ${fs}px; preview ${pv.height.toFixed(1)}px vs Rounded ${pr.height.toFixed(1)}px`);
       expect(pv.height, `${k}: the preview grows into the body`).toBeGreaterThan(pr.height);
       // The tile keeps its one accessible name.
-      await expect(node(page, f.id(k)).getByRole('button', { name: /^Ulanzi Matrix, folder with 4 items/ })).toHaveCount(1);
+      await expect(node(page, f.id(k)).getByRole('button', { name: folderButtonName('Ulanzi Matrix', 4) })).toHaveCount(1);
     }
     await contentStaysInside(page);
   });

@@ -13,7 +13,7 @@
 <!-- Unsaved edit-session changes kept after the user was signed out. Persistent
      until they are restored (Edit on that dashboard) or discarded on purpose. -->
 {#if $parkedDraft}
-  <div class="parked-banner" role="alert">
+  <div class="parked-banner status-banner" role="alert">
     <Icon icon="mdi:content-save-alert-outline" width="20" />
     <span class="text">
       {#if $isAuthenticated}
@@ -27,28 +27,9 @@
 {/if}
 
 <style>
-  .parked-banner {
-    display: flex;
-    align-items: center;
-    gap: 0.6rem;
-    padding: 0.55rem 1rem;
-    background: linear-gradient(180deg, #78350f 0%, #92400e 100%);
-    color: #fef3c7;
-    font-size: 0.9rem;
-    border-bottom: 1px solid #b45309;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
-  }
-
+  /* The look is app.css .status-banner (warning tone): the theme's colours, never fixed ones. */
   .text {
     line-height: 1.4;
     flex: 1;
-  }
-
-  @media (max-width: 600px) {
-    .parked-banner {
-      flex-wrap: wrap;
-      font-size: 0.85rem;
-      padding: 0.45rem 0.75rem;
-    }
   }
 </style>

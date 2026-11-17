@@ -630,7 +630,7 @@ export function setDisplay(id: string, display: FolderNode['display']): boolean 
 }
 
 /**
- * "Make it big enough": a folder stored below its smallest open box (imported, converted, or saved
+ * "Make this folder big enough": a folder stored below its smallest open box (imported, converted, or saved
  * before the minimum) grown to it, neighbours pushed aside by the push-aside rules — one undo step, the same
  * growth path as a contents-size change (fitFolderMinimum); no room: toasted with the reason.
  */

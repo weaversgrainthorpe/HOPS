@@ -180,7 +180,7 @@ describe('minimised', () => {
       // The content starts below the tab: the front panel's top (shapeParts), never over the tab.
       const top = parseFloat((t.querySelector('.tc-box') as HTMLElement).style.getPropertyValue('--tc-top'));
       expect(top).toBeGreaterThan(0);
-      expect(screen.getByRole('button', { name: /^m, folder with 3 items/ })).toBeTruthy();
+      expect(screen.getByRole('button', { name: /^m, folder with 3 tiles/ })).toBeTruthy();
       r.unmount();
     }
   });
@@ -194,7 +194,7 @@ describe('minimised', () => {
     expect(tab.querySelector('.tab-icon')).toBeTruthy(); // the small icon, as the open tab shows it
     expect(el(r.container, 'm').querySelector('.tc-name')).toBeNull(); // the body holds only the preview
     expect(el(r.container, 'm').querySelector('.tc.preview-only')).toBeTruthy();
-    expect(screen.getByRole('button', { name: /^m, folder with 3 items/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^m, folder with 3 tiles/ })).toBeTruthy();
     r.unmount();
     shapeH = 60;
     const s = await renderTab([folder('m', kids(3), { shape: 'folder-paper', display: 'collapsed', size: 'small' })]);

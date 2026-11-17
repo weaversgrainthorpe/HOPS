@@ -1,5 +1,5 @@
 import { test, expect, type Page, type BrowserContext, type Locator } from './fixtures';
-import { getCsrfToken, flourishesDone } from '../helpers';
+import { getCsrfToken, flourishesDone, folderButtonName } from '../helpers';
 
 // 3.2 batch D2 (R2, R4, R5): a folder inside a folder has a maximum in its own tiles — 4 x 3 by default.
 // Open, it draws its contents at no more than that, shrunk to what they take (2 tiles: a small folder);
@@ -63,7 +63,7 @@ const node = (page: Page, id: string) => page.locator(`.tab-canvas [data-node-id
 const inPlace = (scope: Page | Locator, id: string) => scope.locator(`[data-open-in-place="${id}"]`).first();
 const header = (l: Locator) => l.locator(':scope > .inplace-header');
 const openSub = (page: Page, name: string, n: number) =>
-  page.getByRole('button', { name: new RegExp(`^${name}, folder with ${n} item`) }).click();
+  page.getByRole('button', { name: folderButtonName(name, n) }).click();
 /** Every flourish and every finite animation (1.5–2 s with animations On) has ended: boxes at rest. */
 async function settled(page: Page) {
   await flourishesDone(page);

@@ -3,7 +3,7 @@ import { boxNotes, notesHeightPx, NOTE_STRIP } from './folderNotes';
 import { MIN_GRID_CELL_PX, FOLDER_CHROME, minOpenFolderCells } from './geometry';
 
 const tooBig = boxNotes({ editing: false, scaled: [{ name: 'Plex' } as any], belowMin: null });
-const belowMin = boxNotes({ editing: true, scaled: [], belowMin: { w: 6, h: 8 }, placement: { w: 4, h: 6 } });
+const belowMin = boxNotes({ editing: true, scaled: [], belowMin: { w: 6, h: 8 } });
 const all = [
   ...boxNotes({ editing: true, scaled: [{ name: 'Plex' } as any, { name: 'Jellyfin' } as any], belowMin: { w: 10, h: 12 } }),
   ...belowMin
@@ -33,8 +33,23 @@ describe('notesHeightPx: an estimate that is never short (a strip is never cut o
     expect(notesHeightPx([], 300)).toBe(0);
   });
   it('the notes say only what is drawn: an item drawn smaller is named, with the fix (R5: never "too small")', () => {
-    expect(tooBig.map((n) => n.text)).toEqual(['“Plex” is shown smaller than its size here — make this folder bigger in edit mode.']);
-    expect(boxNotes({ editing: true, scaled: [{ name: 'X' } as any], belowMin: null })[0].text).toMatch(/^“X” is shown smaller than its size on this screen\./);
+    expect(tooBig.map((n) => n.text)).toEqual(["“Plex” can't be shown at its full size — make this folder bigger in edit mode."]);
+    expect(boxNotes({ editing: true, scaled: [{ name: 'X' } as any], belowMin: null })[0].text).toBe("“X” can't be shown at its full size on this screen. Edit on a wider screen, or make this folder bigger.");
+  });
+  it('plain words with no grid sizes, in edit and view mode (owner K2): what is not shown or shown smaller, and the fix', () => {
+    const two = [{ name: 'Plex' } as any, { name: 'Jellyfin' } as any];
+    expect(boxNotes({ editing: true, scaled: two, belowMin: { w: 10, h: 12 } })).toEqual([
+      { kind: 'too-big', text: "“Plex” and 1 more can't be shown at their full size.", fix: 'make-big-enough' }
+    ]);
+    expect(boxNotes({ editing: false, scaled: [{ name: 'Plex' } as any], hidden: [{ name: 'Radarr' } as any], belowMin: null })[0].text).toBe(
+      "“Plex” can't be shown at its full size, and “Radarr” isn't shown — make this folder bigger in edit mode."
+    );
+    expect(belowMin).toEqual([{ kind: 'below-min', text: "This folder isn't big enough for what's in it.", fix: 'make-big-enough' }]);
+    for (const editing of [false, true])
+      for (const scaled of [[], [{ name: 'X' } as any]])
+        for (const hidden of [[], [{ name: 'Y' } as any]])
+          for (const below of [null, { w: 6, h: 8 }])
+            for (const n of boxNotes({ editing, scaled, hidden, belowMin: below })) expect(n.text, n.text).not.toMatch(/\d+\s*×\s*\d+/);
   });
   it('never a "not enough room" or "too small" note (batch D: a folder that does not fit pages instead; D2, R5)', () => {
     for (const editing of [false, true])

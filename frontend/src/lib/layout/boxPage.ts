@@ -9,7 +9,7 @@ import { pagedFolder, type OpenOf, type PageOf } from './inPlace';
  * its notes (each note says what is drawn on that page).
  *
  * The room it reserves is the SAME in both modes (Task 38 review 2, I2): the larger of view mode's notes and
- * edit mode's (whose text is longer, with the below-minimum note and its Make it big enough fix), so a
+ * edit mode's (whose text is longer, with the below-minimum note and its Make this folder big enough fix), so a
  * mode's own notes always fit in it and never change the page. A box always shows its page (R5: an item
  * bigger than a box stored below its minimum is drawn smaller and named). A strip that would leave its page
  * too short for one of its items is not drawn, in either mode: its notes move into the title bar
@@ -33,7 +33,7 @@ export function boxPage(o: {
   const { folder, content, cellPx: cell } = o;
   const w = content.widthPx;
   const notesOf = (fp: { scaled: LayoutNode[]; hidden: LayoutNode[] }, mode: boolean): BoxNote[] =>
-    boxNotes({ editing: mode, scaled: fp.scaled, hidden: fp.hidden, belowMin: mode ? o.belowMin : null, placement: folder.placement });
+    boxNotes({ editing: mode, scaled: fp.scaled, hidden: fp.hidden, belowMin: mode ? o.belowMin : null });
   // Both modes' notes, so the reserve never depends on the mode drawing it.
   const need = (fp: { scaled: LayoutNode[]; hidden: LayoutNode[] }) =>
     Math.max(notesHeightPx(notesOf(fp, false), w), notesHeightPx(notesOf(fp, true), w));

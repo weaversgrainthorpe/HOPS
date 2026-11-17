@@ -100,6 +100,7 @@
   import { editorMenu, openDialog, openMenu, menuPointFor, type MenuTarget } from '$lib/editor/editorUi';
   import { get } from 'svelte/store';
   import { displaySize, makeFolderBigEnough, setDisplay } from '$lib/editor/editorActions';
+  import { counted } from '$lib/editor/selection';
   import { playDrill, playFolderToggle, playPageSlide } from '$lib/editor/drag/flourishes';
   import { drag, dragSource } from '$lib/editor/drag/dragController';
   import { pageDwellKey } from '$lib/editor/drag/targets';
@@ -418,6 +419,8 @@
   /** Its 3 × 3 preview (minimisedIcon 'contents9'); otherwise 2 × 2. */
   const nine = $derived(folder.minimisedIcon === 'contents9');
   const itemCount = $derived(Array.isArray(folder.content?.children) ? folder.content.children.length : 0);
+  /** Its own folders among them: the label counts tiles and folders, in HOPS words (never "items"). */
+  const innerFolderCount = $derived(Array.isArray(folder.content?.children) ? folder.content.children.filter((c) => c?.kind === 'folder').length : 0);
   // Children exist but none can be drawn: say so, never "Empty folder" (no silent failures).
   const unreadable = $derived(previews.length === 0 && itemCount > 0);
   /**
@@ -438,7 +441,7 @@
   /** The own icon's uploaded image that failed to load: a folder glyph stands in (never an empty face). */
   let ownIconFailed = $state<string | null>(null);
   const collapsedLabel = $derived(
-    `${folder.name}, folder with ${itemCount} ${itemCount === 1 ? 'item' : 'items'}` +
+    `${folder.name}, ${itemCount === 0 ? 'empty folder' : `folder with ${counted(itemCount - innerFolderCount, innerFolderCount)}`}` +
       (unreadable ? " (can't display its contents)" : '')
   );
 
@@ -973,7 +976,7 @@
     {n.text}
     {#if n.fix === 'make-big-enough'}
       <button type="button" data-folder-make-big-enough={folder.id}
-        onclick={(e) => { e.stopPropagation(); makeFolderBigEnough(folder.id); }}>Make it big enough</button>
+        onclick={(e) => { e.stopPropagation(); makeFolderBigEnough(folder.id); }}>{NOTE_TEXT.makeBigEnough}</button>
     {/if}
   </p>
 {/snippet}
@@ -1435,8 +1438,9 @@
           <span class="sr-only">{barNotes.map((n) => n.text).join(' ')}</span>
           {#if barNotes.some((n) => n.fix === 'make-big-enough')}
             <!-- Compact (an icon, its name on hover and for screen readers): the bar of a box this small has
-                 little room, and the fix should stay inside it (batch D2 fix round 1). -->
-            <button type="button" class="bar-fix" data-folder-make-big-enough={folder.id} aria-label="Make it big enough" title="{barNotes.map((n) => n.text).join(' ')} Make it big enough."
+                 little room, and the fix should stay inside it (batch D2 fix round 1). The red mark before it is
+                 the one warning; this is a normal control whose tip says only what a click does (owner K2). -->
+            <button type="button" class="bar-fix" data-folder-make-big-enough={folder.id} aria-label={NOTE_TEXT.makeBigEnough} title={NOTE_TEXT.makeBigEnough}
               onclick={(e) => { e.stopPropagation(); makeFolderBigEnough(folder.id); }}><Icon icon="mdi:arrow-expand" width="14" /></button>
           {:else if model?.barFix}
             <!-- The fix is edit mode's only: its room is kept here, unseen, so nothing in the bar moves (N1). -->
@@ -1632,8 +1636,12 @@
     .folder-header.flat > :is(.look-note, .bar-box-notes) + :is(.look-note, .bar-box-notes, :global(.bg-failed-badge)) {
       margin-left: -6px;
     }
-    .folder-header.flat > .bar-box-notes:has(.bar-fix) > :global(svg:first-child) {
-      display: none;
+    /* The red mark is the one warning, so it always shows (owner K2): the mark and its fix sit closer instead. */
+    .folder-header.flat > .bar-box-notes {
+      gap: 2px;
+    }
+    .folder-header.flat > .bar-box-notes > .bar-fix {
+      padding: 0;
     }
   }
   @container bar (max-width: 65.1px) {
@@ -1863,14 +1871,18 @@
     border-radius: 0.25rem;
     font: inherit;
   }
+  /* The fix: a normal control, not a second warning (owner K2): the theme's text and border colours, red only on its mark. */
   .bar-box-notes button {
     font: inherit;
     padding: 0 0.35rem;
     border-radius: 0.25rem;
-    border: 1px solid currentColor;
-    background: none;
-    color: inherit;
+    border: 1px solid var(--border);
+    background: var(--bg-tertiary);
+    color: var(--text-primary);
     cursor: pointer;
+  }
+  .bar-box-notes button:hover {
+    background: var(--btn-secondary-hover);
   }
   /* On a tab its chrome is whole cells (ruling E, geometry.NESTED_CHROME_CELLS): one cell across — a 1px
      border and half a cell less 1px of padding each side — and one cell down — its bar (3/4 of a cell,
@@ -1971,7 +1983,7 @@
     left: 0;
     z-index: 20;
     white-space: nowrap;
-    font-size: 11px;
+    font-size: 0.6875rem;
     font-weight: 600;
     line-height: 1.3;
     padding: 2px 6px;
@@ -2186,9 +2198,9 @@
     margin: 0;
     padding: 4px 8px;
     border-radius: 0.25rem;
-    font-size: 12px;
+    font-size: 0.75rem;
     font-weight: 600;
-    line-height: 18px;
+    line-height: 1.125rem;
     text-align: center;
     overflow-wrap: anywhere;
     color: #fff;
@@ -2204,12 +2216,13 @@
     margin: 2px auto 0;
     white-space: normal;
     font: inherit;
-    line-height: 16px;
+    line-height: 1rem;
     padding: 0 5px;
     border-radius: 0.25rem;
-    border: 1px solid rgba(255, 255, 255, 0.8);
-    background: rgba(0, 0, 0, 0.25);
-    color: inherit;
+    /* The fix: the same normal control as in the bar (owner K2), not part of the red warning. */
+    border: 1px solid var(--border);
+    background: var(--bg-tertiary);
+    color: var(--text-primary);
     cursor: pointer;
   }
   .tile-notes {
@@ -2499,7 +2512,7 @@
   }
   /* A minimised folder's notes sit in the icon's square. */
   .folder-collapsed-tile .empty-note {
-    font-size: 11px;
+    font-size: 0.6875rem;
     line-height: 1.1;
     text-align: center;
   }

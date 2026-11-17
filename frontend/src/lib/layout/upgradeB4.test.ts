@@ -159,7 +159,7 @@ describe('upgrade proof B4: a folder at its saved size (judgeB4)', () => {
   it('a title-bar notes marker is the one part of the title bar that may differ, and only its own rectangle', async () => {
     const b = now();
     b.kids[2] = K('k3', 2, 0, { w: 30, h: 30 });
-    b.notes = '“Sonarr” is shown smaller than its size here — make this folder bigger in edit mode.';
+    b.notes = "“Sonarr” can't be shown at its full size — make this folder bigger in edit mode.";
     b.marker = { x: 150, y: 6, w: 16, h: 16 };
     expect((await judge(old(), b)).why).toEqual([]);
     // Anything else in the bar still fails.
@@ -173,14 +173,14 @@ describe('upgrade proof B4: a folder at its saved size (judgeB4)', () => {
     b.kids[2] = K('k3', 2, 0, { w: 30, h: 30 });
     expect((await judge(old(), b)).why.join('; ')).toMatch(/F at its saved size draws “Sonarr” smaller than 3\.1 did, and its notes don't say so/);
     // Named: accepted. A note that names something else, or counts too few, is not.
-    b.notes = '“Sonarr” is shown smaller than its size here — make this folder bigger in edit mode.';
+    b.notes = "“Sonarr” can't be shown at its full size — make this folder bigger in edit mode.";
     expect((await judge(old(), b)).why).toEqual([]);
-    b.notes = '“Elsewhere” is shown smaller than its size here — make this folder bigger in edit mode.';
+    b.notes = "“Elsewhere” can't be shown at its full size — make this folder bigger in edit mode.";
     expect((await judge(old(), b)).why.join('; ')).toMatch(/draws “Sonarr” smaller than 3\.1 did, but its notes name “Elsewhere” and 0 more/);
     b.kids[1] = K('k2', 1, 0, { w: 30, h: 30 });
-    b.notes = '“Jellyfin” is shown smaller than its size here — make this folder bigger in edit mode.';
+    b.notes = "“Jellyfin” can't be shown at its full size — make this folder bigger in edit mode.";
     expect((await judge(old(), b)).why.join('; ')).toMatch(/draws “Jellyfin”, “Sonarr” smaller than 3\.1 did, but its notes name “Jellyfin” and 0 more/);
-    b.notes = '“Jellyfin” and 1 more are shown smaller than their size here — make this folder bigger in edit mode.';
+    b.notes = "“Jellyfin” and 1 more can't be shown at their full size — make this folder bigger in edit mode.";
     expect((await judge(old(), b)).why).toEqual([]);
   });
 
@@ -196,7 +196,7 @@ describe('upgrade proof B4: a folder at its saved size (judgeB4)', () => {
     expect((await judge(old(), b)).why.join('; ')).toMatch(/its item k2 is drawn bigger than 3\.1 drew it/);
     b = now();
     b.kids[2] = K('k3', 2, 0, { w: 30, h: 30, y: 190 });
-    b.notes = '“Sonarr” is shown smaller than its size here — make this folder bigger in edit mode.';
+    b.notes = "“Sonarr” can't be shown at its full size — make this folder bigger in edit mode.";
     expect((await judge(old(), b)).why.join('; ')).toMatch(/its item k3, drawn smaller, is not inside it/);
   });
 
@@ -209,7 +209,7 @@ describe('upgrade proof B4: a folder at its saved size (judgeB4)', () => {
     expect((await judge(a, b, saved)).why).toEqual([]);
     b.kids[2] = K('k3', 2, 0, { open: true, h: 80 });
     expect((await judge(a, b, saved)).why.join('; ')).toMatch(/draws “Sonarr” smaller than 3\.1 did, and its notes don't say so/);
-    b.notes = '“Inner tile” is shown smaller than its size here — make this folder bigger in edit mode.';
+    b.notes = "“Inner tile” can't be shown at its full size — make this folder bigger in edit mode.";
     expect((await judge(a, b, saved)).why).toEqual([]);
   });
 
@@ -219,7 +219,7 @@ describe('upgrade proof B4: a folder at its saved size (judgeB4)', () => {
     b.kids[0] = K('k1', 0, 0, { open: true });
     const saved = served({ under: { k1: ['in1'], k2: [], k3: [], k4: [] } });
     // k1 is open and drawn at its size, before k3: an item inside it may be the first named.
-    b.notes = '“Inner tile” is shown smaller than its size here — make this folder bigger in edit mode.';
+    b.notes = "“Inner tile” can't be shown at its full size — make this folder bigger in edit mode.";
     a.kids[0] = K('k1', 0, 0, { open: true });
     expect((await judge(a, b, saved)).why).toEqual([]);
     // The open folder comes AFTER the smaller tile: the tile is the first, and the inner name is wrong.
@@ -228,16 +228,16 @@ describe('upgrade proof B4: a folder at its saved size (judgeB4)', () => {
     b2.kids[1] = K('k2', 1, 0, { open: true });
     a2.kids[1] = K('k2', 1, 0, { open: true });
     const saved2 = served({ under: { k1: [], k2: ['in1'], k3: [], k4: [] } });
-    b2.notes = '“Inner tile” and 1 more are shown smaller than their size here — make this folder bigger in edit mode.';
+    b2.notes = "“Inner tile” and 1 more can't be shown at their full size — make this folder bigger in edit mode.";
     expect((await judge(a2, b2, saved2)).why.join('; ')).toMatch(/its notes name “Inner tile”/);
-    b2.notes = '“Plex” and 1 more are shown smaller than their size here — make this folder bigger in edit mode.';
+    b2.notes = "“Plex” and 1 more can't be shown at their full size — make this folder bigger in edit mode.";
     expect((await judge(a2, b2, saved2)).why).toEqual([]);
   });
 
   it('no page bar and fewer items is accepted only for a folder served below its smallest open box', async () => {
     const b = now();
     b.bar = false;
-    b.notes = '“Radarr” is not shown here — make this folder bigger in edit mode.';
+    b.notes = "“Radarr” isn't shown — make this folder bigger in edit mode.";
     expect((await judge(old(), b, served({ belowMin: true }))).why).toEqual([]);
     expect((await judge(old(), b, served({ belowMin: false }))).why.join('; ')).toMatch(/with no page bar, but it is not stored below its smallest open box/);
   });
@@ -246,9 +246,9 @@ describe('upgrade proof B4: a folder at its saved size (judgeB4)', () => {
     const b = now();
     b.bar = false;
     expect((await judge(old(), b)).why.join('; ')).toMatch(/shows 3 of 3\.1's 4 items with no page bar, and its notes don't name what is not shown/);
-    b.notes = '“Radarr” is not shown here — make this folder bigger in edit mode.';
+    b.notes = "“Radarr” isn't shown — make this folder bigger in edit mode.";
     expect((await judge(old(), b)).why).toEqual([]);
-    b.notes = '“Plex” is not shown here — make this folder bigger in edit mode.';
+    b.notes = "“Plex” isn't shown — make this folder bigger in edit mode.";
     expect((await judge(old(), b)).why.join('; ')).toMatch(/does not show 1 of 3\.1's items and has no page bar, but its notes name “Plex”/);
     const none = now();
     none.kids = [];
@@ -321,8 +321,8 @@ describe('upgrade proof B4: the served layout (applyServed, servedFolders)', () 
 
 describe('upgrade proof B4: helpers', () => {
   it('parseNotes reads what a folder\'s notes name and count', () => {
-    expect(parseNotes('“Plex” is shown smaller than its size here — make this folder bigger in edit mode.')).toEqual({ smaller: { name: 'Plex', count: 1 }, hidden: null });
-    expect(parseNotes('“Plex” and 2 more are shown smaller than their size; “Sonarr” and 4 more are not shown here — make this folder bigger in edit mode.'))
+    expect(parseNotes("“Plex” can't be shown at its full size — make this folder bigger in edit mode.")).toEqual({ smaller: { name: 'Plex', count: 1 }, hidden: null });
+    expect(parseNotes("“Plex” and 2 more can't be shown at their full size, and “Sonarr” and 4 more aren't shown — make this folder bigger in edit mode."))
       .toEqual({ smaller: { name: 'Plex', count: 3 }, hidden: { name: 'Sonarr', count: 5 } });
     expect(parseNotes('')).toEqual({ smaller: null, hidden: null });
   });

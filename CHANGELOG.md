@@ -193,6 +193,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   icon picker and a dashboard's background gallery too), every search box
   is called **Search**, an empty list says so in one way, and loading just
   says **Loading…**.
+- **Same words, same colours**: notices across the top of the page (offline,
+  unsaved changes kept, a newer HOPS, a save conflict, HOPS's own notices)
+  follow your theme preset like every other notice; a folder's size notes
+  say in plain words what isn't shown at full size, with no grid sizes, and
+  grow with the text size; its fix is a plain **Make this folder big
+  enough** button beside the one red mark; **Theme settings** shows each
+  mode and preset as you click it (**Cancel** puts back what you had);
+  search closes with the same **×** as every dialog; and the Factory reset
+  page says a safety backup is taken first and where to restore it.
 - A folder's tab shows its whole name while there is room, instead of
   cutting it short at a fixed width.
 - A script run's result and error lines are readable on dark themes.

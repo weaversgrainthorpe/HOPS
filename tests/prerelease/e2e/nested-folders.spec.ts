@@ -1,5 +1,5 @@
 import { test, expect, type Page, type BrowserContext, type Locator } from './fixtures';
-import { getCsrfToken, flourishesDone } from '../helpers';
+import { getCsrfToken, flourishesDone, folderButtonName } from '../helpers';
 
 // 3.2: a sub-folder opens IN PLACE, a folder inside a folder: the box keeps its own title; each opened
 // sub-folder is drawn in its block among its parent's items, with its own compact bar — its name on
@@ -88,7 +88,7 @@ async function shown(page: Page, folderId: string): Promise<string[]> {
     .evaluate((c) => Array.from(c.children).map((e) => e.getAttribute('data-node-id') ?? '').filter(Boolean));
 }
 const openSub = (page: Page, name: string, n: number) =>
-  page.getByRole('button', { name: new RegExp(`^${name}, folder with ${n} item`) }).click();
+  page.getByRole('button', { name: folderButtonName(name, n) }).click();
 async function enterEdit(page: Page) {
   await page.locator('[aria-label="Enter edit mode"]').click();
   await expect(page.getByRole('toolbar', { name: 'Editing' })).toBeVisible();
@@ -520,7 +520,7 @@ test.describe('T1 (owner try): a new folder inside a folder resizes and moves in
     await page.getByRole('dialog').getByRole('button', { name: 'Create', exact: true }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
     // Open it in place (it is the third item, after Netflix and Spotify).
-    await page.getByRole('button', { name: /^New folder, folder/ }).click();
+    await page.getByRole('button', { name: /^New folder, (?:empty )?folder/ }).click();
     const nf = out.locator('[data-open-in-place]').first();
     await expect(nf).toBeVisible();
     const inner = async (what: string) => {

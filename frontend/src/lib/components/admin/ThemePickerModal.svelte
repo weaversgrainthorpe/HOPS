@@ -1,7 +1,9 @@
 <script lang="ts">
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import Icon from '@iconify/svelte';
-  import { theme, setTheme, applyThemePreset } from '$lib/stores/theme';
+  import { theme, setTheme, applyThemePreset, previewTheme, restoreTheme, snapshotTheme, storedThemePreset } from '$lib/stores/theme';
+  import { beforeNavigate } from '$app/navigation';
+  import { onDestroy } from 'svelte';
   import { browser } from '$app/environment';
   import Modal from '$lib/components/shared/Modal.svelte';
   import { createGridKeyboardHandler } from '$lib/utils/gridKeyboardNav';
@@ -181,7 +183,36 @@
   ];
 
   let selectedMode = $state($theme);
-  let selectedPreset = $state('default');
+  let selectedPreset = $state(storedThemePreset());
+
+  // Preview as you click (owner, 2026-11-17): each mode or preset clicked is painted on the page at once,
+  // the same way Save paints it, but nothing is stored until Save. What the page showed when the dialog
+  // opened is taken first, so Cancel, Escape, ×, a click outside and leaving the page put back exactly
+  // that, whatever set it.
+  const before = browser ? snapshotTheme() : null;
+  let saved = false;
+  let reverted = false;
+  function revert() {
+    if (saved || reverted || !before) return;
+    reverted = true;
+    restoreTheme(before);
+  }
+  function choose(mode: Theme, preset: string) {
+    selectedMode = mode;
+    selectedPreset = preset;
+    previewTheme(mode, preset);
+  }
+  function cancel() {
+    revert();
+    onClose();
+  }
+  // Leaving the page with the dialog open: put the page back, and close it.
+  beforeNavigate(() => {
+    if (saved) return;
+    revert();
+    onClose();
+  });
+  onDestroy(revert);
   // "Recently used" row (this browser only): applied with the theme, like every choice here.
   let showRecent = $state($recentOn);
   function clearRecentHistory() {
@@ -190,6 +221,7 @@
   }
 
   function handleApply() {
+    saved = true;
     setTheme(selectedMode as 'light' | 'dark' | 'auto');
     setRecentOn(showRecent);
 
@@ -205,21 +237,13 @@
     onClose();
   }
 
-  // Load saved preset on mount
-  if (browser) {
-    const savedPreset = localStorage.getItem('hops_theme_preset');
-    if (savedPreset) {
-      selectedPreset = savedPreset;
-    }
-  }
-
   // Keyboard navigation for mode grid (1 column layout)
   const handleModeKeydown = createGridKeyboardHandler(
     () => modes.findIndex(m => m.id === selectedMode),
     {
       columns: 1,
       itemCount: modes.length,
-      onSelect: (index) => { selectedMode = modes[index].id; }
+      onSelect: (index) => choose(modes[index].id, selectedPreset)
     }
   );
 
@@ -229,12 +253,12 @@
     {
       columns: 2,
       itemCount: themePresets.length,
-      onSelect: (index) => { selectedPreset = themePresets[index].id; }
+      onSelect: (index) => choose(selectedMode, themePresets[index].id)
     }
   );
 </script>
 
-<Modal id="theme-settings" title="Theme settings" titleIcon="mdi:palette" {onClose}>
+<Modal id="theme-settings" title="Theme settings" titleIcon="mdi:palette" onClose={cancel}>
       <section class="section">
         <h3 id="mode-label">Brightness mode</h3>
         <div
@@ -248,7 +272,7 @@
             <button
               class="mode-card"
               class:selected={selectedMode === mode.id}
-              onclick={() => selectedMode = mode.id}
+              onclick={() => choose(mode.id, selectedPreset)}
               role="radio"
               aria-checked={selectedMode === mode.id}
               tabindex={selectedMode === mode.id ? 0 : -1}
@@ -280,7 +304,7 @@
               class="preset-card"
               class:selected={selectedPreset === preset.id}
               class:gradient={preset.gradient}
-              onclick={() => selectedPreset = preset.id}
+              onclick={() => choose(selectedMode, preset.id)}
               role="radio"
               aria-checked={selectedPreset === preset.id}
               tabindex={selectedPreset === preset.id ? 0 : -1}
@@ -329,13 +353,13 @@
       <div class="info-box">
         <Icon icon="mdi:information-outline" width="20" />
         <div>
-          <p><strong>How it works:</strong> Select a brightness mode (Dark/Light/Auto) and a theme preset. Each preset adapts to both light and dark modes with carefully chosen colours.</p>
+          <p><strong>How it works:</strong> Click a brightness mode (Dark, Light or Auto) and a theme preset: the page shows each one as you click it. Save keeps it; Cancel puts back what you had. Each preset adapts to both light and dark modes.</p>
           <p style="margin-top: 0.5rem;">Your theme is saved in this browser, so each device can have its own.</p>
         </div>
       </div>
 
   {#snippet footer()}
-    <ActionButton action="cancel" onclick={onClose} />
+    <ActionButton action="cancel" onclick={cancel} />
     <ActionButton action="save" onclick={handleApply} />
   {/snippet}
 </Modal>

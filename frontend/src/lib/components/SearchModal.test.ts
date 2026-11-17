@@ -206,11 +206,18 @@ describe('SearchModal scope', () => {
 });
 
 describe('SearchModal closing', () => {
-  it('the Esc hint is a Close search button', async () => {
+  it('the close button is the standard × every dialog has (shared CloseButton), named Close search; no Esc box', async () => {
     const onClose = vi.fn();
     render(SearchModal, { onClose });
     await tick();
-    await fireEvent.click(screen.getByRole('button', { name: 'Close search' }));
+    const close = screen.getByRole('button', { name: 'Close search' });
+    // The same button as Modal's: its class, its × icon and its tip.
+    expect(close).toHaveClass('close-btn');
+    expect(close.getAttribute('title')).toBe('Close search (Esc)');
+    expect(close.querySelector('kbd')).toBeNull();
+    // At the head's right end, after the title (as in every dialog).
+    expect(document.querySelector('.search-head')?.contains(close)).toBe(true);
+    await fireEvent.click(close);
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 

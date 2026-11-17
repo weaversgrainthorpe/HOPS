@@ -18,7 +18,7 @@
      not known to be HOPS 2 data, so no pre-v3 copy exists: a recent backup is the remedy. A 3.0/3.1
      layout that could not be converted is untouched, with its pre-3.2-upgrade copy; if that copy
      could not be taken, nothing was converted and no copy is claimed. -->
-<main class="migration-failed" role="alert">
+<main class="migration-failed status-banner boxed tone-error" role="alert">
   <Icon icon="mdi:database-alert-outline" width="48" />
   <h1>HOPS couldn't update your saved dashboards to this version</h1>
   <p>
@@ -65,7 +65,7 @@
     Please report the problem, with the message above, at
     <a href="https://github.com/weaversgrainthorpe/HOPS/issues" rel="noopener noreferrer" target="_blank">github.com/weaversgrainthorpe/HOPS/issues</a>.
     {#if signedIn}
-      Your backups are also listed in <a class="open-backups" href="/settings/backups">Settings › Backups</a>.
+      Your backups are also listed in <a class="open-backups btn-secondary btn-sm" href="/settings/backups">Settings › Backups</a>.
     {:else if onSettingsPage}
       Signed in, your backups are listed under Backups on this page.
     {:else}
@@ -75,47 +75,41 @@
 </main>
 
 <style>
+  /* The look is app.css .status-banner (boxed, error tone), as a page of its own: the theme's colours, never
+     fixed ones. */
   .migration-failed {
+    display: block;
     max-width: 40rem;
     margin: 4rem auto;
     padding: 2rem;
     text-align: center;
-    color: #fee2e2;
-    background: #7f1d1d;
-    border: 1px solid #b91c1c;
-    border-radius: 0.5rem;
+    font-size: 1rem;
   }
 
   h1 {
     font-size: 1.4rem;
     margin: 0.75rem 0;
+    color: var(--color-error-text);
   }
 
   .detail {
     text-align: left;
     white-space: pre-wrap;
     word-break: break-word;
-    background: rgba(0, 0, 0, 0.3);
+    background: var(--bg-primary);
+    border: 1px solid var(--border);
     padding: 0.75rem;
     border-radius: 0.25rem;
     font-size: 0.85rem;
   }
 
   .open-backups {
-    display: inline-block;
-    text-decoration: none;
     margin-left: 0.5rem;
-    padding: 0.3rem 0.9rem;
-    border-radius: 0.25rem;
-    border: 1px solid #fecaca;
-    background: #fee2e2;
-    color: #7f1d1d;
-    font-weight: 600;
-    cursor: pointer;
+    text-decoration: none;
   }
 
-  a {
-    color: #fff;
+  a:not(.open-backups) {
+    color: var(--accent-text);
     font-weight: 600;
     text-decoration: underline;
   }
