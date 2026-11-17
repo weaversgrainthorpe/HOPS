@@ -3,6 +3,8 @@ import { describe, it, expect, vi } from 'vitest';
 vi.mock('$lib/utils/api', () => ({
   getBackendVersion: vi.fn(async () => ({ version: '3.0.0' })),
   getAbout: vi.fn(async () => ({ dataDir: '/var/lib/hops' })),
+  getLatestVersion: vi.fn(async () => ({ state: 'current', current: '3.0.0', latest: '3.0.0', checkedAt: new Date().toISOString(), stale: false })),
+  checkLatestVersionNow: vi.fn(async () => ({ state: 'current', current: '3.0.0', latest: '3.0.0', checkedAt: new Date().toISOString(), stale: false })),
   setSessionExpiredHandler: vi.fn(),
   HttpStatusError: class HttpStatusError extends Error {
     constructor(message: string, public readonly status: number) {
@@ -14,7 +16,8 @@ import { render, screen, within } from '@testing-library/svelte';
 import AboutModal from './AboutModal.svelte';
 import { offlineCopy } from '$lib/stores/offlineCopy';
 import { isAuthenticated } from '$lib/stores/auth';
-import { getAbout, getBackendVersion, HttpStatusError } from '$lib/utils/api';
+import { getAbout, getBackendVersion, getLatestVersion, checkLatestVersionNow, HttpStatusError } from '$lib/utils/api';
+import { fireEvent, waitFor } from '@testing-library/svelte';
 
 const ABOUT_FEATURES = [
   'Multiple dashboards',
@@ -97,5 +100,98 @@ describe('AboutModal offline copy', () => {
     isAuthenticated.set(false);
     render(AboutModal, { onClose: () => {} });
     expect(screen.getByText('Ready')).toBeTruthy();
+  });
+});
+
+describe('AboutModal latest version line', () => {
+  const line = () => screen.getByTestId('latest-version');
+  const now = new Date().toISOString();
+
+  it('newer: the version and a link to its release page in a new tab, in normal text', async () => {
+    isAuthenticated.set(true);
+    vi.mocked(getLatestVersion).mockResolvedValueOnce({
+      state: 'newer', current: '3.0.0', latest: '3.2.1', url: 'https://github.com/weaversgrainthorpe/HOPS/releases/tag/v3.2.1', checkedAt: now, stale: false
+    });
+    render(AboutModal, { onClose: () => {} });
+    const link = await screen.findByRole('link', { name: "What's new and how to upgrade →" });
+    expect(link.getAttribute('href')).toBe('https://github.com/weaversgrainthorpe/HOPS/releases/tag/v3.2.1');
+    expect(link.getAttribute('target')).toBe('_blank');
+    expect(link.getAttribute('rel')).toContain('noopener');
+    expect(line().textContent).toMatch(/A newer HOPS is available: 3\.2\.1\. What's new and how to upgrade → Checked \d/);
+    expect(line().querySelector('strong')?.textContent).toBe('3.2.1');
+    // Not in the version boxes (their big monospace style is for version numbers only).
+    expect(line().closest('.version-info')).toBeNull();
+    expect(line().classList.contains('error')).toBe(false);
+    isAuthenticated.set(false);
+  });
+
+  it('current', async () => {
+    render(AboutModal, { onClose: () => {} });
+    expect(await screen.findByText(/^You have the latest HOPS \(checked \d/)).toBeTruthy();
+  });
+
+  it('off: a link to the setting for an admin', async () => {
+    isAuthenticated.set(true);
+    vi.mocked(getLatestVersion).mockResolvedValueOnce({ state: 'off', current: '3.0.0', stale: false });
+    render(AboutModal, { onClose: () => {} });
+    const link = await screen.findByRole('link', { name: 'Turn it on in Settings › Global settings.' });
+    expect(link.getAttribute('href')).toBe('/settings/global#server');
+    expect(line().textContent?.trim()).toBe('Checking for newer versions is off. Turn it on in Settings › Global settings.');
+    expect(screen.queryByRole('button', { name: 'Check now' })).toBeNull();
+    isAuthenticated.set(false);
+  });
+
+  it('off: plain words for a viewer', async () => {
+    isAuthenticated.set(false);
+    vi.mocked(getLatestVersion).mockResolvedValueOnce({ state: 'off', current: '3.0.0', stale: false });
+    render(AboutModal, { onClose: () => {} });
+    expect(await screen.findByText('Checking for newer versions is off.')).toBeTruthy();
+    expect(screen.queryByRole('link', { name: /Turn it on/ })).toBeNull();
+  });
+
+  it('checking', async () => {
+    vi.mocked(getLatestVersion).mockResolvedValue({ state: 'checking', current: '3.0.0', stale: false });
+    render(AboutModal, { onClose: () => {} });
+    expect(await screen.findByText('Checking GitHub…')).toBeTruthy();
+    vi.mocked(getLatestVersion).mockReset();
+    vi.mocked(getLatestVersion).mockResolvedValue({ state: 'current', current: '3.0.0', latest: '3.0.0', checkedAt: now, stale: false });
+  });
+
+  it('failed: error colour, an icon, the error, and the older answer marked old', async () => {
+    vi.mocked(getLatestVersion).mockResolvedValueOnce({
+      state: 'failed', current: '3.0.0', error: 'GitHub answered 403 (rate limit)', latest: '3.2.1', checkedAt: '2026-11-12T09:05:00Z', failedAt: now, stale: true
+    });
+    render(AboutModal, { onClose: () => {} });
+    expect(await screen.findByText("Couldn't check GitHub for a newer HOPS: GitHub answered 403 (rate limit).")).toBeTruthy();
+    expect(line().classList.contains('error')).toBe(true);
+    await waitFor(() => expect(line().querySelector('svg')).not.toBeNull());
+    expect(screen.getByText(/^Last known: 3\.2\.1, checked .+ \(old\)$/)).toBeTruthy();
+  });
+
+  it('HOPS not answering is an error, not "no newer version"', async () => {
+    vi.mocked(getLatestVersion).mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    render(AboutModal, { onClose: () => {} });
+    expect(await screen.findByText("Couldn't ask HOPS about newer versions: Failed to fetch")).toBeTruthy();
+    expect(line().classList.contains('error')).toBe(true);
+  });
+
+  it('Check now: admin only; a refusal is said', async () => {
+    isAuthenticated.set(false);
+    const { unmount } = render(AboutModal, { onClose: () => {} });
+    await screen.findByText(/^You have the latest HOPS/);
+    expect(screen.queryByRole('button', { name: 'Check now' })).toBeNull();
+    unmount();
+
+    isAuthenticated.set(true);
+    render(AboutModal, { onClose: () => {} });
+    vi.mocked(checkLatestVersionNow).mockRejectedValueOnce(new Error('HOPS asked GitHub less than a minute ago. Try again in 40 seconds.'));
+    await fireEvent.click(await screen.findByRole('button', { name: 'Check now' }));
+    expect(await screen.findByText('HOPS asked GitHub less than a minute ago. Try again in 40 seconds.')).toBeTruthy();
+    vi.mocked(checkLatestVersionNow).mockResolvedValueOnce({
+      state: 'newer', current: '3.0.0', latest: '3.2.1', url: 'https://github.com/weaversgrainthorpe/HOPS/releases/tag/v3.2.1', checkedAt: now, stale: false
+    });
+    await fireEvent.click(screen.getByRole('button', { name: 'Check now' }));
+    expect(await screen.findByRole('link', { name: "What's new and how to upgrade →" })).toBeTruthy();
+    isAuthenticated.set(false);
   });
 });

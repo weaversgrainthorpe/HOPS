@@ -67,3 +67,53 @@ describe('Navbar version', () => {
 		expect(container.querySelector('.version')?.textContent).toBe('vtest');
 	});
 });
+
+describe('Navbar: the dot on ⓘ for a newer HOPS', () => {
+	afterEach(async () => {
+		const { isAuthenticated } = await import('$lib/stores/auth');
+		isAuthenticated.set(false);
+		vi.unstubAllGlobals();
+	});
+
+	function serve(state: string) {
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(async (url: string) => {
+				if (String(url).endsWith('/api/version/latest')) {
+					return new Response(JSON.stringify({ state, current: '3.2.0', latest: '3.2.1', url: 'https://github.com/weaversgrainthorpe/HOPS/releases/tag/v3.2.1', stale: false }), { status: 200 });
+				}
+				return new Response('{}', { status: 200 });
+			})
+		);
+	}
+
+	it('a signed-in admin sees it when a newer version exists, and the button says so', async () => {
+		serve('newer');
+		const { isAuthenticated } = await import('$lib/stores/auth');
+		isAuthenticated.set(true);
+		const { container } = render(Navbar, { onSearch: () => {} });
+		const btn = await screen.findByRole('button', { name: 'About HOPS — a newer version is available' });
+		expect(btn.querySelector('[data-testid="newer-dot"]')).not.toBeNull();
+		expect(container.querySelectorAll('[data-testid="newer-dot"]').length).toBe(1);
+	});
+
+	it('no dot when this is the latest', async () => {
+		serve('current');
+		const { isAuthenticated } = await import('$lib/stores/auth');
+		isAuthenticated.set(true);
+		const { container } = render(Navbar, { onSearch: () => {} });
+		await new Promise((r) => setTimeout(r, 20));
+		expect(screen.getByRole('button', { name: 'About HOPS' })).toBeTruthy();
+		expect(container.querySelector('[data-testid="newer-dot"]')).toBeNull();
+	});
+
+	it('a viewer never sees it, and the page never asks', async () => {
+		serve('newer');
+		const { container } = render(Navbar, { onSearch: () => {} });
+		await new Promise((r) => setTimeout(r, 20));
+		expect(container.querySelector('[data-testid="newer-dot"]')).toBeNull();
+		expect(screen.queryByRole('button', { name: /About HOPS/ })).toBeNull();
+		const calls = vi.mocked(fetch).mock.calls.map((c) => String(c[0]));
+		expect(calls.some((u) => u.endsWith('/api/version/latest'))).toBe(false);
+	});
+});

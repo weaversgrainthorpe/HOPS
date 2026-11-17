@@ -1,0 +1,74 @@
+import { test, expect } from './fixtures';
+import type { Page } from '@playwright/test';
+
+// About HOPS's latest-version line and the dot on ⓘ (Task 57). The test server never asks GitHub
+// (start-test-server.sh turns the check off); here the endpoint's answer is mocked in the browser.
+
+const NEWER = {
+  state: 'newer',
+  current: '3.2.0',
+  latest: '3.2.1',
+  url: 'https://github.com/weaversgrainthorpe/HOPS/releases/tag/v3.2.1',
+  checkedAt: new Date().toISOString(),
+  stale: false
+};
+const CURRENT = { ...NEWER, state: 'current', latest: '3.2.0', url: 'https://github.com/weaversgrainthorpe/HOPS/releases/tag/v3.2.0' };
+
+async function answerWith(page: Page, body: object) {
+  await page.route('**/api/version/latest', (route) =>
+    route.request().method() === 'GET'
+      ? route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) })
+      : route.abort()
+  );
+}
+
+/** Where each button in the bar's right-hand group is. */
+async function barBoxes(page: Page) {
+  return page.locator('.nav-right > *:visible').evaluateAll((els) =>
+    els.map((e) => {
+      const r = e.getBoundingClientRect();
+      return `${e.className.split(' ')[0]}@${Math.round(r.x)},${Math.round(r.y)},${Math.round(r.width)}x${Math.round(r.height)}`;
+    })
+  );
+}
+
+test('a signed-in admin sees the dot and the line; nothing in the bar moves', async ({ page }) => {
+  await answerWith(page, CURRENT);
+  await page.goto('/');
+  const plain = page.getByRole('button', { name: 'About HOPS', exact: true });
+  await expect(plain).toBeVisible();
+  await expect(page.getByTestId('newer-dot')).toHaveCount(0);
+  const before = await barBoxes(page);
+
+  await page.unroute('**/api/version/latest');
+  await answerWith(page, NEWER);
+  await page.reload();
+  const about = page.getByRole('button', { name: 'About HOPS — a newer version is available', exact: true });
+  await expect(about).toBeVisible();
+  await expect(about.getByTestId('newer-dot')).toBeVisible();
+  expect(await barBoxes(page), 'the dot is an overlay: the bar does not move').toEqual(before);
+
+  await about.click();
+  const dlg = page.getByRole('dialog', { name: 'HOPS' });
+  const line = dlg.getByTestId('latest-version');
+  await expect(line).toContainText('A newer HOPS is available: 3.2.1.');
+  const link = line.getByRole('link', { name: "What's new and how to upgrade →" });
+  await expect(link).toHaveAttribute('href', NEWER.url);
+  await expect(link).toHaveAttribute('target', '_blank');
+  await expect(line).toContainText(/Checked \d/);
+  await expect(dlg.getByRole('button', { name: 'Check now' })).toBeVisible();
+});
+
+test("a viewer doesn't see the dot or the line", async ({ browser }) => {
+  const ctx = await browser.newContext({
+    baseURL: test.info().project.use.baseURL, serviceWorkers: 'block', storageState: { cookies: [], origins: [] }
+  });
+  const page = await ctx.newPage();
+  await answerWith(page, NEWER);
+  await page.goto('/');
+  await expect(page.getByRole('navigation').first()).toBeVisible();
+  await expect(page.getByTestId('newer-dot')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /About HOPS/ })).toHaveCount(0);
+  await expect(page.getByTestId('latest-version')).toHaveCount(0);
+  await ctx.close();
+});

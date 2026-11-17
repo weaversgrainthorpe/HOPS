@@ -33,7 +33,7 @@ describe('global settings grouping table', () => {
 		]);
 		expect(keysOf('uploads')).toEqual(['upload.max_bytes_background', 'upload.max_bytes_icon', 'upload.max_bytes_import', 'upload.max_bytes_backup']);
 		expect(keysOf('backups')).toEqual(['backup.keep_count', 'backup.keep_days', 'backup.max_count']);
-		expect(keysOf('server')).toEqual(['server.port', 'server.listen', 'log.level']);
+		expect(keysOf('server')).toEqual(['server.port', 'server.listen', 'log.level', 'updates.check_github']);
 		// The four HTTP timeouts, in Advanced, collapsed until opened.
 		expect(keysOf('advanced')).toEqual([
 			'http.read_header_timeout_seconds', 'http.read_timeout_seconds', 'http.write_timeout_seconds', 'http.idle_timeout_seconds'

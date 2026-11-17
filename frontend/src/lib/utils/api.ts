@@ -448,6 +448,53 @@ export async function getAbout(): Promise<{ dataDir: string }> {
   return { dataDir: resp.dataDir };
 }
 
+/** The states of GET /api/version/latest (backend internal/updatecheck). */
+export type LatestVersionState = 'newer' | 'current' | 'off' | 'failed' | 'checking';
+const LATEST_STATES: readonly string[] = ['newer', 'current', 'off', 'failed', 'checking'];
+
+/** The latest HOPS on GitHub, as this HOPS last heard it (About HOPS, the dot on ⓘ). */
+export interface LatestVersion {
+  state: LatestVersionState;
+  current: string;
+  latest?: string;
+  url?: string;
+  checkedAt?: string;
+  error?: string;
+  failedAt?: string;
+  /** The last good answer is older than the most recent failed try. */
+  stale: boolean;
+}
+
+/** A GET /api/version/latest answer, or a visible error: never read as an answer it isn't. */
+function readLatestVersion(resp: any): LatestVersion {
+  if (!resp || typeof resp !== 'object' || !LATEST_STATES.includes(resp.state)) {
+    throw new Error("HOPS's answer about the latest version couldn't be read.");
+  }
+  const str = (v: unknown) => (typeof v === 'string' && v ? v : undefined);
+  // A release page is only ever on GitHub's HOPS page (the server builds it); anything else is dropped.
+  const url = str(resp.url)?.startsWith('https://github.com/weaversgrainthorpe/HOPS/') ? resp.url : undefined;
+  return {
+    state: resp.state,
+    current: str(resp.current) ?? '',
+    latest: str(resp.latest),
+    url,
+    checkedAt: str(resp.checkedAt),
+    error: str(resp.error),
+    failedAt: str(resp.failedAt),
+    stale: resp.stale === true
+  };
+}
+
+/** GET /api/version/latest: public; HOPS asks GitHub at most every 12 hours. */
+export async function getLatestVersion(): Promise<LatestVersion> {
+  return readLatestVersion(await fetchAPI('/version/latest'));
+}
+
+/** POST /api/version/latest: an admin's Check now (at most once a minute; a refusal throws its words). */
+export async function checkLatestVersionNow(): Promise<LatestVersion> {
+  return readLatestVersion(await fetchAPI('/version/latest', { method: 'POST' }));
+}
+
 /**
  * GET /api/config: the stored v3 document. Anything that is not a schema-3
  * document with a dashboards list is a visible error, never shown as an

@@ -398,6 +398,13 @@
               </div>
             </div>
             <div class="feature">
+              <Icon icon="mdi:information-outline" width="24" />
+              <div>
+                <strong>About HOPS</strong>
+                <p>The ⓘ button in the top bar shows this HOPS's version, its data folder, and whether a newer HOPS is on GitHub, with a link to what's new and how to upgrade. A dot on ⓘ means there is one. HOPS asks GitHub at most twice a day and sends nothing about you (GitHub sees this server's IP address); Check now asks at once. To stop it asking, untick Check GitHub for a newer HOPS in Settings › Global settings › Server.</p>
+              </div>
+            </div>
+            <div class="feature">
               <Icon icon="mdi:shield-key" width="24" />
               <div>
                 <strong>Security</strong>

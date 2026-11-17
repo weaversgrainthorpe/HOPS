@@ -142,6 +142,17 @@ purpose, so you know what you are trusting.
   database doesn't contain the key for it.
 - **HOPS's version and uptime are public** (the health and version
   addresses). The update and reachability checks use them.
+- **HOPS asks GitHub for its latest version.** At most twice a day (and
+  only while someone has HOPS open), HOPS asks
+  `api.github.com` for the number of its latest full release, so About HOPS
+  can say whether a newer one is out. The request carries only the
+  User-Agent `HOPS/<version>`; nothing about you, your dashboards or your
+  network. GitHub sees the server's IP address. It goes through the same
+  outbound guard as other connections. Turn it off in **Settings › Global
+  settings › Server › Check GitHub for a newer HOPS**: HOPS then sends
+  nothing. The answer (version numbers only) is readable without signing
+  in; only a signed-in admin can ask GitHub at once (**Check now**, once a
+  minute).
 - **Filling in a tile's Name and Icon fetches the address you typed.** When
   you leave the tile dialog's **Address** field, HOPS reads that page's
   title (and icon) to suggest a name. It can do this for the HOPS machine

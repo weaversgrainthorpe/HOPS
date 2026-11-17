@@ -1942,7 +1942,7 @@ The right of the top bar is always there. From left to right it can hold:
 | **Export dashboards** | while editing | Opens **Export dashboards**: every dashboard, or any one. See [Export](#export). |
 | **pencil** / **Editing** | on dashboards, not on phones (signed out, unless hidden by the setting below) | Sign in, or enter and leave edit mode. |
 | **Help** | signed in | Keyboard shortcuts and features. |
-| **About HOPS** | signed in | The version, the data folder, whether this browser has an [offline copy](#when-hops-cant-be-reached), and what HOPS can do. |
+| **About HOPS** | signed in | The version, whether a [newer HOPS](#newer-versions) is out (a dot on the button when there is), the data folder, whether this browser has an [offline copy](#when-hops-cant-be-reached), and what HOPS can do. |
 | **Settings** (gear) | always, unless hidden while signed out by **Show the edit and Settings buttons to visitors** (an installed HOPS app always keeps it) | Settings (asks you to sign in). |
 | **Sign out** | signed in (on a phone, in Settings) | Signs this browser out. |
 
@@ -2872,6 +2872,7 @@ on Linux).
 | **Server** | **Port HOPS answers on** | 8080 | **Applies after restart.** See [Changing the port](#changing-the-port). |
 | | **Listen on** | Every network connection | Or **This computer only (a proxy on the same machine)**. **Applies after restart.** See [Listen on](#listen-on). |
 | | **How much HOPS writes to its log** | Info (normal) | Debug, Info, Warn, Error. |
+| | **Check GitHub for a newer HOPS** | On | See [Newer versions](#newer-versions). |
 | **Sign-in & security** | **Stay signed in for** | 365 days | Hours or days. A change applies the next time you sign in. |
 | | **Sign out when unused for** | Off | A tick box; tick it, then set hours or days. Only things you do count, such as saving; viewing pages and status dots don't. |
 | | **Failed sign-ins allowed per minute** | 20 sign-ins | Wrong passwords only, per device. Behind a reverse proxy, add it under **Trusted proxy addresses**, or every device shares one allowance. |
@@ -2963,6 +2964,33 @@ many **Lines** and the lowest **Level** to show, then **Refresh**, or tick
 **Download** are for when you ask for help. For more detail, set
 **Settings › Global settings › Server › How much HOPS writes to its log**
 to *Debug* for a while, then back to *Info*.
+
+### Newer versions
+
+**About HOPS** (the ⓘ button in the top bar, signed in) says, under the
+version numbers, whether a newer HOPS is out:
+
+- **A newer HOPS is available: 3.2.1.** with a **What's new and how to
+  upgrade →** link to that release's page on GitHub (it opens in a new
+  tab). A small dot on the ⓘ button says the same, for you only: people
+  who aren't signed in never see it.
+- **You have the latest HOPS (checked 10:42).**
+- **Couldn't check GitHub for a newer HOPS:** and the reason (for example
+  *no internet connection*, or *GitHub answered 403 (rate limit)*). If HOPS
+  had an answer before, it is shown below as **Last known**, with its date,
+  marked *(old)*.
+
+**Check now** asks GitHub at once (at most once a minute).
+
+**What is sent.** HOPS asks GitHub for the number of its latest full
+release (never a test version), at most twice a day, and only while
+someone has HOPS open. The request names only the HOPS version
+(`HOPS/3.2.0`); nothing about you, your dashboards or your network is sent.
+GitHub sees this server's IP address, as with any website it visits.
+
+**Turning it off.** Untick **Settings › Global settings › Server › Check
+GitHub for a newer HOPS** and click **Save**. HOPS then sends nothing to
+GitHub, and About HOPS says checking is off.
 
 ### Factory reset
 

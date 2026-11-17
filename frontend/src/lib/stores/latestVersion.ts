@@ -1,0 +1,141 @@
+/**
+ * The latest HOPS on GitHub, as this HOPS last heard it: About HOPS's version line and the dot on
+ * the ⓘ button (a signed-in admin only). The server asks GitHub at most every 12 hours
+ * (backend internal/updatecheck); this page only asks the server.
+ *
+ * Every outcome is its own state and is said: HOPS not answering is not "no newer version", and a
+ * failed check never shows an older answer as fresh (the server marks it stale).
+ */
+import { writable } from 'svelte/store';
+import { getLatestVersion, checkLatestVersionNow, type LatestVersion } from '$lib/utils/api';
+
+export type LatestView =
+	| { kind: 'loading' }
+	/** HOPS itself didn't answer (or its answer couldn't be read). */
+	| { kind: 'unreachable'; message: string }
+	| { kind: 'answer'; answer: LatestVersion };
+
+export const latestVersion = writable<LatestView>({ kind: 'loading' });
+
+/** While the server says "checking", ask again this often, at most this many times (its check gives up after 10 s). */
+export const POLL_MS = 2000;
+export const MAX_POLLS = 10;
+export const STILL_CHECKING = "HOPS is still waiting for GitHub's answer. Open About HOPS again in a minute.";
+
+let generation = 0;
+
+const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+/** Ask the server; while it is checking GitHub, ask again until it has the answer. */
+export async function refreshLatestVersion(): Promise<void> {
+	const gen = ++generation;
+	for (let i = 0; ; i++) {
+		let answer: LatestVersion;
+		try {
+			answer = await getLatestVersion();
+		} catch (e) {
+			if (gen === generation) latestVersion.set({ kind: 'unreachable', message: messageOf(e) });
+			return;
+		}
+		if (gen !== generation) return;
+		if (answer.state === 'checking' && i >= MAX_POLLS) {
+			latestVersion.set({ kind: 'unreachable', message: STILL_CHECKING });
+			return;
+		}
+		latestVersion.set({ kind: 'answer', answer });
+		if (answer.state !== 'checking') return;
+		await new Promise((r) => setTimeout(r, POLL_MS));
+		if (gen !== generation) return;
+	}
+}
+
+/** An admin's Check now. Returns the refusal's words (e.g. "try again in 40 seconds"), or null. */
+export async function checkLatestNow(): Promise<string | null> {
+	const gen = ++generation;
+	try {
+		const answer = await checkLatestVersionNow();
+		if (gen === generation) {
+			latestVersion.set({ kind: 'answer', answer });
+			if (answer.state === 'checking') void refreshLatestVersion();
+		}
+		return null;
+	} catch (e) {
+		return messageOf(e);
+	}
+}
+
+/** Signed out: forget the answer, so the next admin's page asks afresh. */
+export function forgetLatestVersion(): void {
+	generation++;
+	latestVersion.set({ kind: 'loading' });
+}
+
+/** The dot on ⓘ: a signed-in admin only, and only when GitHub has a newer full release. */
+export function showsNewerDot(view: LatestView, admin: boolean): boolean {
+	return admin && view.kind === 'answer' && view.answer.state === 'newer';
+}
+
+export const ABOUT_LABEL = 'About HOPS';
+export const ABOUT_LABEL_NEWER = 'About HOPS — a newer version is available';
+
+/** "10:42" today, "12 Nov 10:42" another day (always the date with `dated`), in this browser's time. */
+export function whenChecked(iso: string | undefined, now: Date = new Date(), dated = false): string {
+	if (!iso) return '';
+	const d = new Date(iso);
+	if (Number.isNaN(d.getTime())) return '';
+	const time = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+	if (!dated && d.toDateString() === now.toDateString()) return time;
+	return `${d.toLocaleDateString([], { day: 'numeric', month: 'short' })} ${time}`;
+}
+
+/** About HOPS's version line, in parts the dialog draws (one source for its words). */
+export interface LatestLine {
+	tone: 'normal' | 'error';
+	text: string;
+	/** The newer version number, drawn bold after `text`. */
+	version?: string;
+	link?: { href: string; label: string; newTab: boolean };
+	/** After the link: "Checked 10:42". */
+	note?: string;
+	/** A failed check's older answer, marked as old. */
+	lastKnown?: string;
+}
+
+export const SETTING_LINK = '/settings/global#server';
+
+export function latestLine(view: LatestView, admin: boolean, now: Date = new Date()): LatestLine {
+	if (view.kind === 'loading') return { tone: 'normal', text: 'Checking for a newer HOPS…' };
+	if (view.kind === 'unreachable') return { tone: 'error', text: `Couldn't ask HOPS about newer versions: ${view.message}` };
+	const a = view.answer;
+	const checked = whenChecked(a.checkedAt, now);
+	switch (a.state) {
+		case 'newer':
+			return {
+				tone: 'normal',
+				text: 'A newer HOPS is available: ',
+				version: a.latest,
+				...(a.url ? { link: { href: a.url, label: "What's new and how to upgrade →", newTab: true } } : {}),
+				note: checked ? `Checked ${checked}` : undefined
+			};
+		case 'current':
+			return { tone: 'normal', text: checked ? `You have the latest HOPS (checked ${checked}).` : 'You have the latest HOPS.' };
+		case 'off':
+			return admin
+				? {
+						tone: 'normal',
+						text: 'Checking for newer versions is off. ',
+						link: { href: SETTING_LINK, label: 'Turn it on in Settings › Global settings.', newTab: false }
+					}
+				: { tone: 'normal', text: 'Checking for newer versions is off.' };
+		case 'checking':
+			return { tone: 'normal', text: 'Checking GitHub…' };
+		case 'failed': {
+			const err = (a.error || 'no reason given').replace(/\.$/, '');
+			return {
+				tone: 'error',
+				text: `Couldn't check GitHub for a newer HOPS: ${err}.`,
+				...(a.stale && a.latest ? { lastKnown: `Last known: ${a.latest}, checked ${whenChecked(a.checkedAt, now, true)} (old)` } : {})
+			};
+		}
+	}
+}

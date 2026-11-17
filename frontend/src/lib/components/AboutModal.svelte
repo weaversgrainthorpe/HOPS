@@ -6,6 +6,7 @@
   import { getAbout, getBackendVersion } from '$lib/utils/api';
   import { offlineCopy, offlineCopyText } from '$lib/stores/offlineCopy';
   import { isAuthenticated } from '$lib/stores/auth';
+  import { latestVersion, latestLine, refreshLatestVersion, checkLatestNow } from '$lib/stores/latestVersion';
 
   interface Props {
     onClose: () => void;
@@ -33,6 +34,20 @@
       dataDir = `Not known: ${e instanceof Error ? e.message : String(e)}`;
     }
   });
+
+  // The latest HOPS on GitHub (the server asks at most every 12 hours): one line in normal text.
+  onMount(() => {
+    void refreshLatestVersion();
+  });
+  let latest = $derived(latestLine($latestVersion, $isAuthenticated));
+  let checkingNow = $state(false);
+  let checkNowRefused = $state('');
+  async function checkNow() {
+    checkingNow = true;
+    checkNowRefused = '';
+    checkNowRefused = (await checkLatestNow()) ?? '';
+    checkingNow = false;
+  }
 
   function handleKeydown(e: KeyboardEvent) {
     if (e.key === 'Escape') {
@@ -72,6 +87,31 @@
         <span class="label">Offline copy</span>
         <span class="value">{offlineCopyText($offlineCopy, $isAuthenticated)}</span>
       </div>
+    </div>
+
+    <div class="latest" class:error={latest.tone === 'error' && !checkingNow} data-testid="latest-version">
+      <p>
+        {#if checkingNow}
+          Checking GitHub…
+        {:else}
+          {#if latest.tone === 'error'}<Icon icon="mdi:alert-circle-outline" width="16" class="latest-icon" />{/if}
+          {latest.text}{#if latest.version}<strong>{latest.version}</strong>{'. '}{/if}{#if latest.link}<a
+              href={latest.link.href}
+              target={latest.link.newTab ? '_blank' : undefined}
+              rel={latest.link.newTab ? 'noopener noreferrer' : undefined}
+              onclick={latest.link.newTab ? undefined : onClose}>{latest.link.label}</a
+            >{/if}{#if latest.note}{' '}<span class="latest-note">{latest.note}</span>{/if}
+        {/if}
+      </p>
+      {#if latest.lastKnown && !checkingNow}
+        <p class="last-known">{latest.lastKnown}</p>
+      {/if}
+      {#if $isAuthenticated && !($latestVersion.kind === 'answer' && $latestVersion.answer.state === 'off')}
+        <p class="check-now-row">
+          <button type="button" class="check-now" onclick={checkNow} disabled={checkingNow}>Check now</button>
+          {#if checkNowRefused}<span class="check-now-refused" role="status">{checkNowRefused}</span>{/if}
+        </p>
+      {/if}
     </div>
 
     <p class="data-dir">Data folder: <code>{dataDir}</code></p>
@@ -232,8 +272,77 @@
     color: var(--accent-text);
   }
 
+  /* The latest-version line: normal body text, never the version-number style above. */
+  .latest {
+    margin: -0.75rem 0 0.75rem 0;
+    font-size: 0.85rem;
+    color: var(--text-primary);
+    text-align: center;
+    overflow-wrap: anywhere;
+  }
+
+  .latest p {
+    margin: 0;
+  }
+
+  .latest.error > p:first-child {
+    color: var(--color-error-text);
+  }
+
+  .latest :global(.latest-icon) {
+    vertical-align: -0.2em;
+    margin-right: 0.25rem;
+  }
+
+  .latest a {
+    color: var(--accent-text);
+  }
+
+  .latest-note,
+  .last-known {
+    color: var(--text-secondary);
+  }
+
+  .last-known {
+    font-style: italic;
+  }
+
+  .check-now-row {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-top: 0.5rem !important;
+  }
+
+  .check-now {
+    padding: 0.25rem 0.75rem;
+    border-radius: 0.375rem;
+    border: 1px solid var(--border);
+    background: var(--bg-tertiary);
+    color: var(--text-primary);
+    font-size: 0.8rem;
+    cursor: pointer;
+  }
+
+  .check-now:hover:not(:disabled) {
+    background: var(--accent-solid);
+    color: var(--on-accent);
+  }
+
+  .check-now:disabled {
+    cursor: progress;
+    opacity: 0.7;
+  }
+
+  .check-now-refused {
+    color: var(--color-error-text);
+    font-size: 0.8rem;
+  }
+
   .data-dir {
-    margin: -0.75rem 0 1.5rem 0;
+    margin: 0 0 1.5rem 0;
     font-size: 0.8rem;
     color: var(--text-secondary);
     text-align: center;

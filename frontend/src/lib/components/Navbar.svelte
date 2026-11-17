@@ -21,6 +21,7 @@
   import LoginDialog from './LoginDialog.svelte';
   import BackendStatus from './BackendStatus.svelte';
   import { serverVersion } from '$lib/stores/network';
+  import { latestVersion, refreshLatestVersion, forgetLatestVersion, showsNewerDot, ABOUT_LABEL, ABOUT_LABEL_NEWER } from '$lib/stores/latestVersion';
 
   let { onSearch }: { onSearch?: () => void } = $props();
 
@@ -75,6 +76,12 @@
   let showExport = $state(false);
   let showHelp = $state(false);
   let showAbout = $state(false);
+  // A newer HOPS on GitHub: a dot on ⓘ for a signed-in admin only (an overlay, so nothing in the bar moves).
+  $effect(() => {
+    if ($isAuthenticated) untrack(() => void refreshLatestVersion());
+    else untrack(() => forgetLatestVersion());
+  });
+  let newerDot = $derived(showsNewerDot($latestVersion, $isAuthenticated));
   // The page the sign-in dialog was opened on (null: closed). The dialog belongs to that page:
   // navigating anywhere else (Back, a link, /settings with its own dialog) closes it, so it can
   // never sign in to edit a different dashboard or stack on Settings' own sign-in dialog.
@@ -624,10 +631,13 @@
       {/if}
 
       {#if $isAuthenticated}
-        <button onclick={() => showAbout = true} class="about-btn" title="About HOPS" aria-label="About HOPS">
+        <button onclick={() => showAbout = true} class="about-btn" title={newerDot ? ABOUT_LABEL_NEWER : ABOUT_LABEL} aria-label={newerDot ? ABOUT_LABEL_NEWER : ABOUT_LABEL}>
           <span class="icon-wrapper">
             <Icon icon="mdi:information-outline" width="32" height="32" />
           </span>
+          {#if newerDot}
+            <span class="newer-dot" data-testid="newer-dot" aria-hidden="true"></span>
+          {/if}
         </button>
       {/if}
 
@@ -1006,6 +1016,19 @@
   .logout-btn:hover {
     background: var(--bg-tertiary);
     color: var(--text-primary);
+  }
+
+  /* A newer HOPS: the theme accent (not red, it is news, not a fault); absolute, so nothing moves. */
+  .newer-dot {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    width: 10px;
+    height: 10px;
+    background: var(--accent-solid);
+    border-radius: 50%;
+    border: 2px solid var(--bg-secondary);
+    pointer-events: none;
   }
 
   .admin-badge {

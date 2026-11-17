@@ -1,0 +1,123 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+
+vi.mock('$lib/utils/api', () => ({
+	getLatestVersion: vi.fn(),
+	checkLatestVersionNow: vi.fn()
+}));
+
+import { get } from 'svelte/store';
+import { getLatestVersion, checkLatestVersionNow, type LatestVersion } from '$lib/utils/api';
+import {
+	latestVersion,
+	latestLine,
+	refreshLatestVersion,
+	checkLatestNow,
+	forgetLatestVersion,
+	showsNewerDot,
+	whenChecked,
+	ABOUT_LABEL,
+	ABOUT_LABEL_NEWER,
+	type LatestView
+} from './latestVersion';
+
+const NOW = new Date(2026, 10, 17, 15, 0);
+const TODAY = new Date(2026, 10, 17, 10, 42).toISOString();
+const EARLIER = new Date(2026, 10, 12, 9, 5).toISOString();
+const answer = (a: Partial<LatestVersion>): LatestView => ({
+	kind: 'answer',
+	answer: { state: 'current', current: '3.2.0', stale: false, ...a }
+});
+const flat = (l: ReturnType<typeof latestLine>) =>
+	[l.text, l.version ? `${l.version}. ` : '', l.link?.label ?? '', l.note ? ` ${l.note}` : ''].join('');
+
+describe('About HOPS: every latest-version state has its words', () => {
+	it('newer: the version, a link to its release page in a new tab, and when', () => {
+		const l = latestLine(answer({ state: 'newer', latest: '3.2.1', url: 'https://github.com/weaversgrainthorpe/HOPS/releases/tag/v3.2.1', checkedAt: TODAY }), true, NOW);
+		expect(flat(l)).toBe(`A newer HOPS is available: 3.2.1. What's new and how to upgrade → Checked ${whenChecked(TODAY, NOW)}`);
+		expect(l.version).toBe('3.2.1');
+		expect(l.link).toEqual({ href: 'https://github.com/weaversgrainthorpe/HOPS/releases/tag/v3.2.1', label: "What's new and how to upgrade →", newTab: true });
+		expect(l.tone).toBe('normal');
+	});
+	it('current', () => {
+		expect(latestLine(answer({ state: 'current', latest: '3.2.0', checkedAt: TODAY }), true, NOW).text).toBe(
+			`You have the latest HOPS (checked ${whenChecked(TODAY, NOW)}).`
+		);
+		expect(whenChecked(TODAY, NOW)).toMatch(/^\d{1,2}[:.]\d{2}/); // a time today, no date
+	});
+	it('off: a link to the setting for an admin, plain words for a viewer', () => {
+		const admin = latestLine(answer({ state: 'off' }), true, NOW);
+		expect(flat(admin)).toBe('Checking for newer versions is off. Turn it on in Settings › Global settings.');
+		expect(admin.link).toEqual({ href: '/settings/global#server', label: 'Turn it on in Settings › Global settings.', newTab: false });
+		const viewer = latestLine(answer({ state: 'off' }), false, NOW);
+		expect(flat(viewer)).toBe('Checking for newer versions is off.');
+		expect(viewer.link).toBeUndefined();
+	});
+	it('checking', () => {
+		expect(flat(latestLine(answer({ state: 'checking' }), true, NOW))).toBe('Checking GitHub…');
+	});
+	it('failed: the error colour, the plain error, and no older answer when there is none', () => {
+		const l = latestLine(answer({ state: 'failed', error: 'no internet connection' }), true, NOW);
+		expect(l.tone).toBe('error');
+		expect(l.text).toBe("Couldn't check GitHub for a newer HOPS: no internet connection.");
+		expect(l.lastKnown).toBeUndefined();
+	});
+	it('failed with an older answer: it is the last known one, dated and marked old', () => {
+		const l = latestLine(answer({ state: 'failed', error: 'GitHub answered 403 (rate limit)', latest: '3.2.1', checkedAt: EARLIER, stale: true }), true, NOW);
+		expect(l.text).toBe("Couldn't check GitHub for a newer HOPS: GitHub answered 403 (rate limit).");
+		expect(l.lastKnown).toBe(`Last known: 3.2.1, checked ${whenChecked(EARLIER, NOW, true)} (old)`);
+		expect(l.lastKnown).toMatch(/12/); // the date, not only a time
+	});
+	it('HOPS not answering is its own error, never "no newer version"', () => {
+		const l = latestLine({ kind: 'unreachable', message: 'Failed to fetch' }, true, NOW);
+		expect(l.tone).toBe('error');
+		expect(l.text).toBe("Couldn't ask HOPS about newer versions: Failed to fetch");
+	});
+});
+
+describe('the dot on ⓘ', () => {
+	it('only for a signed-in admin, and only when newer', () => {
+		expect(showsNewerDot(answer({ state: 'newer', latest: '3.2.1' }), true)).toBe(true);
+		expect(showsNewerDot(answer({ state: 'newer', latest: '3.2.1' }), false)).toBe(false);
+		for (const state of ['current', 'off', 'failed', 'checking'] as const) {
+			expect(showsNewerDot(answer({ state, latest: '3.2.1', stale: state === 'failed' }), true)).toBe(false);
+		}
+		expect(showsNewerDot({ kind: 'loading' }, true)).toBe(false);
+		expect(showsNewerDot({ kind: 'unreachable', message: 'x' }, true)).toBe(false);
+	});
+	it('names the button for what it shows', () => {
+		expect(ABOUT_LABEL).toBe('About HOPS');
+		expect(ABOUT_LABEL_NEWER).toBe('About HOPS — a newer version is available');
+	});
+});
+
+describe('asking the server', () => {
+	beforeEach(() => {
+		vi.mocked(getLatestVersion).mockReset();
+		vi.mocked(checkLatestVersionNow).mockReset();
+		forgetLatestVersion();
+	});
+	it('asks again while the server is checking GitHub', async () => {
+		vi.useFakeTimers();
+		vi.mocked(getLatestVersion)
+			.mockResolvedValueOnce({ state: 'checking', current: '3.2.0', stale: false })
+			.mockResolvedValueOnce({ state: 'newer', current: '3.2.0', latest: '3.2.1', stale: false });
+		const done = refreshLatestVersion();
+		await vi.runAllTimersAsync();
+		await done;
+		vi.useRealTimers();
+		expect(getLatestVersion).toHaveBeenCalledTimes(2);
+		expect(get(latestVersion)).toEqual(answer({ state: 'newer', latest: '3.2.1' }));
+	});
+	it("HOPS not answering is said", async () => {
+		vi.mocked(getLatestVersion).mockRejectedValueOnce(new TypeError('Failed to fetch'));
+		await refreshLatestVersion();
+		expect(get(latestVersion)).toEqual({ kind: 'unreachable', message: 'Failed to fetch' });
+	});
+	it('Check now: the answer, or the refusal in words', async () => {
+		vi.mocked(checkLatestVersionNow).mockResolvedValueOnce({ state: 'current', current: '3.2.0', latest: '3.2.0', stale: false });
+		expect(await checkLatestNow()).toBeNull();
+		expect(get(latestVersion)).toEqual(answer({ state: 'current', latest: '3.2.0' }));
+		vi.mocked(checkLatestVersionNow).mockRejectedValueOnce(new Error('HOPS asked GitHub less than a minute ago. Try again in 40 seconds.'));
+		expect(await checkLatestNow()).toBe('HOPS asked GitHub less than a minute ago. Try again in 40 seconds.');
+	});
+});
