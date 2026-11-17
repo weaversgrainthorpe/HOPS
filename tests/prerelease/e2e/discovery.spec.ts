@@ -30,7 +30,7 @@ test('detector list returns the bundled set + sortable list page loads', async (
 
   // Page renders without errors
   await page.goto('/settings/discovery/detectors');
-  await expect(page.getByRole('heading', { name: 'Discovery detectors', level: 2 })).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByRole('heading', { name: 'Detectors', level: 2 })).toBeVisible({ timeout: 10_000 });
   await expect(page.getByText(/detector/i).first()).toBeVisible({ timeout: 10_000 });
 });
 

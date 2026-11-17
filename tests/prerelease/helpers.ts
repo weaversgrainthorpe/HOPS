@@ -101,12 +101,13 @@ export async function createDashboardViaUI(page: Page, name: string, urlPath?: s
     await page.fill('input#new-path', urlPath);
   }
   await page.click('.new-dashboard-form button.btn-primary:has-text("Create")');
-  // The dashboard name lives in an <h3> inside a `button.dashboard-info`.
-  await expect(page.getByRole('heading', { name, level: 3 })).toBeVisible({ timeout: 5_000 });
+  // The dashboard name is the `.row-title` inside its `button.dashboard-info` (not a heading: none may sit in a button).
+  const rowName = page.locator('.dashboard-info .row-title').filter({ hasText: name });
+  await expect(rowName).toBeVisible({ timeout: 5_000 });
   // Created: from here on the caller's cleanup owns it (not before — a failed create must not
   // add a second, misleading cleanup failure).
   track?.push(name);
-  await page.getByRole('heading', { name, level: 3 }).click();
+  await rowName.click();
   await page.waitForLoadState('networkidle');
   // Opening a dashboard doesn't enter edit mode; the "Exit edit mode" label is the
   // unambiguous in-edit-mode signal.

@@ -32,14 +32,6 @@ describe('BackupsPanel', () => {
     vi.mocked(listBackups).mockResolvedValue({ backups: [backup], problems: [] });
   });
 
-  it('lists every automatic trigger in its explanation', async () => {
-    render(BackupsPanel);
-    const info = await screen.findByText(/backs up your dashboards and settings automatically/);
-    for (const t of ['when it starts', 'before every save', 'before a restore or a', 'factory reset', 'before an upgrade', 'create one yourself']) {
-      expect(info.textContent).toContain(t);
-    }
-  });
-
   it('shows the server\'s reason in the dialog when a restore is refused', async () => {
     vi.mocked(restoreBackup).mockRejectedValue(new Error("Couldn't take a safety backup first, so nothing was restored: disk full"));
     render(BackupsPanel);

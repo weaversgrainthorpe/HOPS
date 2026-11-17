@@ -5,8 +5,11 @@
 </script>
 
 <h2 class="section-title">Backups</h2>
+<!-- The page's one explanation: what a backup holds, when HOPS makes one, and what to do with one. -->
 <p class="lede">
-  A backup is the whole of HOPS: dashboards, settings, icons and backgrounds. HOPS makes one when it starts and before every
-  save. Restore one to go back to it, or download it to keep a copy somewhere else.
-</p>
-<BackupsPanel />
+  A backup is a copy of HOPS's whole database: dashboards, settings, the password, and Discovery scans and detectors.
+  HOPS backs up automatically: when it starts, before every save, before a restore or a factory reset, and before an
+  upgrade. You can also create one yourself. Restoring takes a safety backup first, then restarts HOPS to apply it.
+  Download gives a file that also holds the icons and backgrounds the backup uses: keep it somewhere other than the
+  HOPS computer.
+</p><BackupsPanel />

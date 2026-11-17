@@ -4,10 +4,14 @@
 //  - uses the shared h3.sub-title for its sub-headings, never a second h2 (P3);
 //  - has the "‹ …" back link (BackLink) only when it isn't in the sidebar (P4);
 //  - names itself in the browser tab, from the same list (P5).
-// The checks read the page's source (and the admin components it renders), like iconVocabulary.test.ts.
+//  - every settings route is one of the pages checked here (a new page can't slip past the guard);
+//  - follows the sub-list naming rule (only the first sub-item carries the section's name).
+// The checks read the page's source and the admin components it imports, like iconVocabulary.test.ts.
+// Limit: only `$lib/components/admin/*` imports, one level deep, are read (no heading lives in a
+// shared/ or settings/ component today, or in an admin component's own children).
 import { describe, it, expect } from 'vitest';
-import { readFileSync, existsSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { readFileSync, existsSync, readdirSync, statSync } from 'node:fs';
+import { resolve, join, relative } from 'node:path';
 import { SECTIONS, DISCOVERY_PAGES, DASHBOARD_PAGES, settingsPageTitle, settingsDocumentTitle } from './settingsPages';
 
 const SRC = resolve(process.cwd(), 'src');
@@ -38,9 +42,9 @@ describe('settings pages: one title, the sidebar label', () => {
     it(`${p.href}: h2.section-title "${p.label}"`, () => {
       const src = normalPart(pageSource(p.href));
       const esc = p.label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      expect(src).toMatch(new RegExp(`<h2[^>]*class="section-title"[^>]*>${esc}\\b`));
-      // No other title look: no bare <h2>, and no h3 standing in for the page title.
-      expect(src).not.toMatch(/<h2>(?!\s*<\/)/);
+      expect(src).toMatch(new RegExp(`<h2[^>]*class="[^"]*\\bsection-title\\b[^"]*"[^>]*>${esc}\\b`));
+      // No other title look: every h2 carries the section-title class.
+      for (const m of src.matchAll(/<h2\b[^>]*>/g)) expect(m[0], m[0]).toMatch(/class="[^"]*\bsection-title\b/);
     });
   }
 });
@@ -55,10 +59,9 @@ describe('settings pages: a lede intro under the title', () => {
 
 describe('settings pages: sub-headings are h3.sub-title', () => {
   for (const p of LISTED) {
-    // .row-title: a list row's own name (a dashboard in the list), not a sub-heading.
-    it(`${p.href}: every h3 is a .sub-title (or screen-reader only, or a row's name)`, () => {
+    it(`${p.href}: every h3 is a .sub-title (or screen-reader only)`, () => {
       const h3s = [...normalPart(pageSource(p.href)).matchAll(/<h3\b[^>]*>/g)].map((m) => m[0]);
-      for (const h of h3s) expect(h, h).toMatch(/class="(sub-title|sr-only|row-title)/);
+      for (const h of h3s) expect(h, h).toMatch(/class="[^"]*\b(sub-title|sr-only)\b/);
       // Only one h2 on the page: the title.
       expect([...normalPart(pageSource(p.href)).matchAll(/<h2\b/g)].length, p.href).toBeLessThanOrEqual(1);
     });
@@ -86,7 +89,7 @@ describe('settings browser-tab titles', () => {
     ['/settings/dashboards/dead-links', 'Dead links — HOPS'],
     ['/settings/dashboards/tab-order/abc', 'Tab order — HOPS'],
     ['/settings/discovery', 'Discovery — HOPS'],
-    ['/settings/discovery/detectors', 'Discovery detectors — HOPS'],
+    ['/settings/discovery/detectors', 'Detectors — HOPS'],
     ['/settings/discovery/new', 'New discovery scan — HOPS'],
     ['/settings/discovery/abc123', 'Scan results — HOPS'],
     ['/settings/global/', 'Global settings — HOPS'],
@@ -104,4 +107,34 @@ describe('settings browser-tab titles', () => {
       expect(pageSource(p.href), p.href).not.toMatch(/<title>/);
     }
   });
+});
+
+describe('every settings route is checked', () => {
+  // Every +page.svelte under routes/settings, as its address ("/settings/discovery/[id]").
+  function routes(dir: string): string[] {
+    const out: string[] = [];
+    for (const name of readdirSync(dir)) {
+      const p = join(dir, name);
+      if (statSync(p).isDirectory()) out.push(...routes(p));
+      else if (name === '+page.svelte') out.push('/' + relative(resolve(SRC, 'routes'), dir).split('\\').join('/'));
+    }
+    return out;
+  }
+  it('each one is in the sidebar, a sub-list or the off-sidebar list (or is /settings itself)', () => {
+    const known = new Set(['/settings', ...LISTED.map((p) => p.href), ...UNLISTED.map((u) => u.dir)]);
+    const all = routes(resolve(SRC, 'routes/settings'));
+    expect(all.length).toBeGreaterThan(15);
+    expect(all.filter((r) => !known.has(r))).toEqual([]);
+  });
+});
+
+describe('sub-list naming rule', () => {
+  for (const [section, pages] of [['Dashboards', DASHBOARD_PAGES], ['Discovery', DISCOVERY_PAGES]] as const) {
+    it(`${section}: the first sub-item is the section's own page; the others don't repeat its name`, () => {
+      expect(pages[0].label).toBe(section);
+      expect(SECTIONS.find((s) => s.label === section)!.href).toBe(pages[0].href);
+      const stem = section.replace(/s$/, '').toLowerCase();
+      for (const p of pages.slice(1)) expect(p.label.toLowerCase(), p.label).not.toContain(stem);
+    });
+  }
 });

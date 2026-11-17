@@ -181,8 +181,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   its name, in both modes.
 - **Every Settings page is laid out the same way**: the same title, a short
   introduction under it and the same sub-headings, the sidebar names each
-  page by its own title (**Discovery detectors**, **Discovery diagnostics**),
-  the browser tab says which settings page is open (for example **Icons —
+  page by its own title, the browser tab says which settings page is open (for example **Icons —
   HOPS**), and the pages that aren't in the sidebar (Tab order, a scan's
   results, New discovery scan) have a **‹** link back at the top.
 - A folder's tab shows its whole name while there is room, instead of

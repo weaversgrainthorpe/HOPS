@@ -124,7 +124,7 @@
 
 <div class="page">
   <header class="section-header">
-    <h2 class="section-title">Discovery diagnostics</h2>
+    <h2 class="section-title">Diagnostics</h2>
   </header>
 
   <p class="lede">

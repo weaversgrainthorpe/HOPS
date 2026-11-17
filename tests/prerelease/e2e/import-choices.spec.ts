@@ -130,7 +130,7 @@ test('Export all, then import it back with one Replace, one Keep both and Skips'
 
   // The list behind the dialog shows the new dashboard once it is closed.
   await page.getByRole('button', { name: 'Close' }).last().click();
-  await expect(page.getByRole('heading', { name: `${b} (2)`, level: 3 })).toBeVisible();
+  await expect(page.locator('.dashboard-info .row-title').filter({ hasText: `${b} (2)` })).toBeVisible();
 });
 
 test('fields HOPS does not recognise are imported, and named before and after', async ({ page }) => {

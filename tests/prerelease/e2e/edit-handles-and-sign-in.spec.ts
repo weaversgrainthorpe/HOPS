@@ -893,14 +893,14 @@ test.describe('Settings is the admin home; / shows a dashboard', () => {
       // Every section is in the sidebar; this page is Dashboards.
       const side = anon.getByRole('navigation', { name: 'Settings sections' });
       // The section links only: on a Dashboards page its own pages are listed under it too.
-      const sections = ['Dashboards', 'Icons', 'Global settings', 'Discovery', 'HOPS helpers', 'Backups', 'Logs', 'Password', 'Factory reset'];
+      const sections = ['Dashboards', 'Icons', 'Backgrounds', 'Global settings', 'Discovery', 'HOPS helpers', 'Backups', 'Logs', 'Password', 'Factory reset'];
       await expect(side.locator('a.side-item')).toHaveText(sections);
       // Each section's accessible name is exactly its label (the icon adds nothing to it).
       for (const name of sections) await expect(side.locator('a.side-item').and(anon.getByRole('link', { name, exact: true }))).toHaveCount(1);
       await expect(side.getByRole('list', { name: 'Dashboards pages' }).getByRole('link')).toHaveText(['Dashboards', 'Add to HOPS bookmark', 'Dead links', 'Duplicates', 'Blocked status checks']);
       await expect(side.getByRole('button', { name: 'Sign out' })).toBeVisible();
       await expect(anon.getByRole('heading', { name: 'Dashboards', level: 2, exact: true })).toBeVisible();
-      await expect(anon.getByRole('heading', { name: `walkthrough ${f.path.slice(1)}`, level: 3 })).toBeVisible();
+      await expect(anon.locator('.dashboard-info .row-title').filter({ hasText: `walkthrough ${f.path.slice(1)}` })).toBeVisible();
       await expect(anon.getByRole('button', { name: 'Sign out' }).first()).toBeVisible();
     } finally {
       await closeContext(ctx);

@@ -3,6 +3,10 @@
  * label is the page's own title (its h2.section-title), so the sidebar, the page and the browser
  * tab ("<title> — HOPS") all say the same thing. settingsPages.test.ts checks every label against
  * its page's title.
+ *
+ * Sub-list naming rule (both sub-lists): the first link is the section's own page and carries the
+ * section's name (Dashboards, Discovery); every other link is named without the parent's name
+ * (Dead links, not "Dashboard dead links"; Detectors, not "Discovery detectors").
  */
 export interface SettingsPage {
   href: string;
@@ -31,9 +35,9 @@ export const SECTIONS: Array<SettingsPage & { icon: string }> = [
 // The list page also covers /new and /[id] (a scan's own pages, which have a back link instead).
 export const DISCOVERY_PAGES: SettingsPage[] = [
   { href: '/settings/discovery', label: 'Discovery' },
-  { href: '/settings/discovery/detectors', label: 'Discovery detectors' },
+  { href: '/settings/discovery/detectors', label: 'Detectors' },
   { href: '/settings/discovery/fingerprints', label: 'Icon fingerprints' },
-  { href: '/settings/discovery/diagnostics', label: 'Discovery diagnostics' }
+  { href: '/settings/discovery/diagnostics', label: 'Diagnostics' }
 ];
 
 // Dashboards' pages, the same way. The list page is /settings/dashboards itself; Tab order

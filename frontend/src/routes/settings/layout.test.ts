@@ -474,8 +474,8 @@ describe('settings shell, Discovery pages', () => {
 		['/settings/discovery', 'Discovery'],
 		['/settings/discovery/new', 'Discovery'],
 		['/settings/discovery/abc123', 'Discovery'],
-		['/settings/discovery/diagnostics', 'Discovery diagnostics'],
-		['/settings/discovery/detectors', 'Discovery detectors'],
+		['/settings/discovery/diagnostics', 'Diagnostics'],
+		['/settings/discovery/detectors', 'Detectors'],
 		['/settings/discovery/fingerprints', 'Icon fingerprints']
 	];
 
@@ -490,15 +490,15 @@ describe('settings shell, Discovery pages', () => {
 			const links = within(list).getAllByRole('link');
 			expect(links.map((a) => [a.textContent?.trim(), a.getAttribute('href')])).toEqual([
 				['Discovery', '/settings/discovery'],
-				['Discovery detectors', '/settings/discovery/detectors'],
+				['Detectors', '/settings/discovery/detectors'],
 				['Icon fingerprints', '/settings/discovery/fingerprints'],
-				['Discovery diagnostics', '/settings/discovery/diagnostics']
+				['Diagnostics', '/settings/discovery/diagnostics']
 			]);
 			expect(links.every((a) => a.className.includes('sub-item'))).toBe(true);
 			expect(links.filter((a) => a.getAttribute('aria-current') === 'location').map((a) => a.textContent?.trim())).toEqual([current]);
 			// The phone chip row carries the same links and mark.
 			const chips = within(chipRow()!).getAllByRole('link');
-			expect(chips.map((a) => a.textContent?.trim())).toEqual(['Discovery', 'Discovery detectors', 'Icon fingerprints', 'Discovery diagnostics']);
+			expect(chips.map((a) => a.textContent?.trim())).toEqual(['Discovery', 'Detectors', 'Icon fingerprints', 'Diagnostics']);
 			expect(chips.filter((a) => a.getAttribute('aria-current') === 'location').map((a) => a.textContent?.trim())).toEqual([current]);
 		});
 	}
@@ -651,7 +651,7 @@ describe('settings shell, browser-tab title', () => {
 		expect(document.title).toBe('Icons — HOPS');
 		at('/settings/discovery/detectors');
 		await flush();
-		expect(document.title).toBe('Discovery detectors — HOPS');
+		expect(document.title).toBe('Detectors — HOPS');
 		unmount();
 		expect(document.title).toBe('HOPS - Home Operations Portal System');
 	});

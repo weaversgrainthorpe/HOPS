@@ -329,7 +329,7 @@
 
   <p class="lede" data-testid="export-all-note">
     Add, rename, reorder and delete your dashboards. <strong>Export all</strong> saves every dashboard in one file, which
-    Import reads back. It is not a backup: a backup is the whole app (settings, icons and so on), in
+    Import reads back. It is not a backup: a backup is a copy of HOPS's whole database (dashboards, settings and the rest), in
     <a href="/settings/backups">Backups</a>.
   </p>
 
@@ -401,7 +401,7 @@
         {@const dashboard = byId.get(id)}
         {#if dashboard}
           <button class="dashboard-info" onclick={() => openDashboard(dashboard)} title="Open dashboard">
-            <h3 class="row-title">{dashboard.name}</h3>
+            <span class="row-title">{dashboard.name}</span>
             <p class="path">{dashboard.path}</p>
             <p class="meta">{dashboard.tabs.length} {dashboard.tabs.length === 1 ? 'tab' : 'tabs'}</p>
           </button>
@@ -550,7 +550,10 @@
     background: var(--bg-tertiary);
   }
 
-  .dashboard-info h3 {
+  /* The row's name: a span (a heading isn't allowed inside a button), drawn as before. */
+  .dashboard-info .row-title {
+    display: block;
+    font-weight: 700;
     margin: 0 0 0.25rem 0;
     font-size: 1.125rem;
     color: var(--text-primary);

@@ -3,14 +3,14 @@ import { getCsrfToken, startScan, expectFilterToggleLook } from '../helpers';
 
 // Discovery's sub-menu under "Discovery" in the Settings sidebar (same look as Global settings'
 // group list; phones: a chip row on the page), full-width Settings prose, and the detector
-// honesty note on the Discovery page and the Discovery detectors list. Real browser: layout needs Chromium.
+// honesty note on the Discovery page and the Detectors list. Real browser: layout needs Chromium.
 
 const ITEMS = [
   // Each label is the page's own title (W4).
   { label: 'Discovery', href: '/settings/discovery' },
-  { label: 'Discovery detectors', href: '/settings/discovery/detectors' },
+  { label: 'Detectors', href: '/settings/discovery/detectors' },
   { label: 'Icon fingerprints', href: '/settings/discovery/fingerprints' },
-  { label: 'Discovery diagnostics', href: '/settings/discovery/diagnostics' },
+  { label: 'Diagnostics', href: '/settings/discovery/diagnostics' },
 ];
 
 const subList = (p: Page) => p.getByRole('list', { name: 'Discovery pages' });
@@ -31,8 +31,8 @@ test.describe('Discovery sub-menu (desktop)', () => {
 
   const PAGES = [
     { path: '/settings/discovery', current: 'Discovery' },
-    { path: '/settings/discovery/diagnostics', current: 'Discovery diagnostics' },
-    { path: '/settings/discovery/detectors', current: 'Discovery detectors' },
+    { path: '/settings/discovery/diagnostics', current: 'Diagnostics' },
+    { path: '/settings/discovery/detectors', current: 'Detectors' },
     { path: '/settings/discovery/fingerprints', current: 'Icon fingerprints' },
     { path: '/settings/discovery/new', current: 'Discovery' },
     { path: '/settings/discovery/SCAN', current: 'Discovery' },
@@ -109,7 +109,7 @@ test.describe('Discovery sub-menu (phone, 390)', () => {
     await expect(subList(page)).toBeHidden();
     await expect(row.getByRole('link')).toHaveText(ITEMS.map((i) => i.label));
     await expect(row.locator('[aria-current="location"]')).toHaveCount(1);
-    await expect(row.getByRole('link', { name: 'Discovery diagnostics', exact: true })).toHaveAttribute('aria-current', 'location');
+    await expect(row.getByRole('link', { name: 'Diagnostics', exact: true })).toHaveAttribute('aria-current', 'location');
     // The top section menu still shows Discovery as current.
     await expect(page.getByRole('navigation', { name: 'Settings sections' }).locator('a.side-item').filter({ hasText: /^\s*Discovery\s*$/ })).toHaveAttribute('aria-current', 'page');
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
@@ -118,9 +118,9 @@ test.describe('Discovery sub-menu (phone, 390)', () => {
   test('chips navigate', async ({ page }) => {
     await page.goto('/settings/discovery');
     await expect(chips(page)).toBeVisible({ timeout: 10_000 });
-    await chips(page).getByRole('link', { name: 'Discovery detectors', exact: true }).click();
+    await chips(page).getByRole('link', { name: 'Detectors', exact: true }).click();
     await expect(page).toHaveURL(/\/settings\/discovery\/detectors$/);
-    await expect(chips(page).getByRole('link', { name: 'Discovery detectors', exact: true })).toHaveAttribute('aria-current', 'location');
+    await expect(chips(page).getByRole('link', { name: 'Detectors', exact: true })).toHaveAttribute('aria-current', 'location');
     await chips(page).getByRole('link', { name: 'Discovery', exact: true }).click();
     await expect(page).toHaveURL(/\/settings\/discovery$/);
   });

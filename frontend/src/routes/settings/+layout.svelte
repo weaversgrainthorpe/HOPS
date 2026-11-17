@@ -41,8 +41,9 @@
   // Every settings page names itself in the browser tab ("Icons — HOPS"), from the same list as the
   // sidebar. Svelte doesn't put the title back when Settings is left, so leaving does.
   let documentTitle = $derived(settingsDocumentTitle(pathname));
+  // Only a title Settings itself set: a page opened next may already have set its own.
   onDestroy(() => {
-    if (typeof document !== 'undefined') document.title = APP_TITLE;
+    if (typeof document !== 'undefined' && document.title === documentTitle) document.title = APP_TITLE;
   });
   let dashboardsCurrent = $derived(currentOf(dashboardPages, pathname));
 

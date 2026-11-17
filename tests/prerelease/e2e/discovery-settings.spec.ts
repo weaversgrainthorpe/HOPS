@@ -111,16 +111,16 @@ test.describe('Discovery is a normal Settings section', () => {
 		const diag = page.locator('.section-header').getByRole('button', { name: 'Diagnostics', exact: true });
 		if (await diag.isDisabled()) {
 			await expect(page.locator('.section-header [title*="until you have run a scan"]')).toHaveCount(1);
-			await sidebar(page).getByRole('link', { name: 'Discovery diagnostics', exact: true }).click();
+			await sidebar(page).getByRole('link', { name: 'Diagnostics', exact: true }).click();
 		} else {
 			await diag.click();
 		}
-		await expectDiscoveryPage(page, /\/settings\/discovery\/diagnostics$/, 'Discovery diagnostics');
+		await expectDiscoveryPage(page, /\/settings\/discovery\/diagnostics$/, 'Diagnostics');
 		await page.goBack();
 		await expectDiscoveryPage(page, /\/settings\/discovery$/, 'Discovery');
 
 		await page.locator('.section-header').getByRole('button', { name: 'Manage detectors', exact: true }).click();
-		await expectDiscoveryPage(page, /\/settings\/discovery\/detectors$/, 'Discovery detectors');
+		await expectDiscoveryPage(page, /\/settings\/discovery\/detectors$/, 'Detectors');
 		await expect(page.locator('.section-header').getByRole('button', { name: 'Add detector' })).toBeVisible();
 
 		const id = await scanId(page);
@@ -141,8 +141,8 @@ test.describe('Discovery is a normal Settings section', () => {
 		const cases: [string, RegExp, string][] = [
 			['/admin/discovery', /\/settings\/discovery$/, 'Discovery'],
 			['/admin/discovery/new', /\/settings\/discovery\/new$/, 'New discovery scan'],
-			['/admin/discovery/diagnostics', /\/settings\/discovery\/diagnostics$/, 'Discovery diagnostics'],
-			['/admin/discovery/detectors', /\/settings\/discovery\/detectors$/, 'Discovery detectors'],
+			['/admin/discovery/diagnostics', /\/settings\/discovery\/diagnostics$/, 'Diagnostics'],
+			['/admin/discovery/detectors', /\/settings\/discovery\/detectors$/, 'Detectors'],
 			[`/admin/discovery/${id}`, new RegExp(`/settings/discovery/${id}$`), 'Scan results']
 		];
 		for (const [from, to, heading] of cases) {
@@ -167,7 +167,7 @@ test.describe('Discovery is a normal Settings section', () => {
 			await anon.goto('/admin/discovery/detectors');
 			await expect(anon).toHaveURL(/\/settings\/discovery\/detectors$/);
 			await signInDialog(anon);
-			await expectDiscoveryPage(anon, /\/settings\/discovery\/detectors$/, 'Discovery detectors');
+			await expectDiscoveryPage(anon, /\/settings\/discovery\/detectors$/, 'Detectors');
 		} finally {
 			await closeContext(ctx);
 		}
@@ -176,7 +176,7 @@ test.describe('Discovery is a normal Settings section', () => {
 	test('phone: the section menu is on top and Discovery is current on a sub-page', async ({ page }) => {
 		await page.setViewportSize({ width: 390, height: 844 });
 		await page.goto('/settings/discovery/diagnostics');
-		await expectDiscoveryPage(page, /\/settings\/discovery\/diagnostics$/, 'Discovery diagnostics');
+		await expectDiscoveryPage(page, /\/settings\/discovery\/diagnostics$/, 'Diagnostics');
 		const menu = (await sidebar(page).boundingBox())!;
 		const h2 = (await page.locator('h2.section-title').boundingBox())!;
 		expect(menu.y + menu.height).toBeLessThanOrEqual(h2.y);

@@ -317,15 +317,7 @@
 </script>
 
 <div class="backup-content" id="backups">
-    <div class="info-box">
-      <Icon icon="mdi:information-outline" width="18" />
-      <span>
-        HOPS backs up your dashboards and settings automatically: when it starts, before every save, before a restore or a
-        factory reset, and before an upgrade. You can also create one yourself. Restoring takes a safety backup
-        first, then restarts HOPS to apply it.
-      </span>
-    </div>
-
+    <!-- What a backup is and when HOPS makes one is the Backups page's lede, said once. -->
     {#each problems as p (p.kind + p.at)}
       <div class="problem" role="alert">
         <Icon icon="mdi:alert-outline" width="18" />
@@ -552,25 +544,6 @@
     display: flex;
     flex-direction: column;
     gap: 1rem;
-  }
-
-  .info-box {
-    display: flex;
-    align-items: flex-start;
-    gap: 0.75rem;
-    padding: 0.75rem 1rem;
-    background: color-mix(in srgb, var(--accent-solid) 10%, var(--bg-secondary));
-    border: 1px solid color-mix(in srgb, var(--accent-solid) 20%, transparent);
-    border-radius: 0.5rem;
-    font-size: 0.8125rem;
-    color: var(--text-secondary);
-    line-height: 1.4;
-  }
-
-  .info-box :global(svg) {
-    flex-shrink: 0;
-    margin-top: 1px;
-    color: var(--accent-text);
   }
 
   .unknown-row {

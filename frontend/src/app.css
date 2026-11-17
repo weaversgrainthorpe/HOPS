@@ -154,7 +154,7 @@
      in line. */
   --font-h1: 1.75rem;
   --font-h2: 1.25rem;
-  --font-h3: 1.05rem;
+  --font-h3: 1.15rem;
 
   /* Icon-size tokens — drop-in widths for Iconify <Icon> components used
      in similar contexts. Keep table-row icons at --icon-md, hover-controls

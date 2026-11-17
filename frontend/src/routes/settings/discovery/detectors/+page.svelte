@@ -341,7 +341,7 @@
 
 <div class="page">
   <header class="section-header">
-    <h2 class="section-title">Discovery detectors</h2>
+    <h2 class="section-title">Detectors</h2>
     <div class="section-actions">
       {#if overrideCount > 0}
         <Button variant="secondary" icon="mdi:restart" onclick={handleResetAll}>

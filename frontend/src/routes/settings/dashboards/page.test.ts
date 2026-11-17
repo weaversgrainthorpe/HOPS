@@ -18,7 +18,8 @@ describe('/settings/dashboards', () => {
 		render(Page);
 		expect(screen.getByRole('heading', { name: 'Dashboards', level: 2 })).toBeTruthy();
 		expect(screen.getByRole('button', { name: /New dashboard/ })).toBeTruthy();
-		expect(screen.getByRole('heading', { name: 'Home', level: 3 })).toBeTruthy();
+		// A row's name is not a heading (it sits inside the row's Open button).
+		expect(screen.getByRole('button', { name: /^Home/ }).querySelector('.row-title')?.textContent).toBe('Home');
 	});
 
 	it('a failed migration: says the dashboards cannot be shown; never an empty list as if there were none', () => {

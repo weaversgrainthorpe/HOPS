@@ -22,7 +22,7 @@ test('GET /api/config → PUT /api/dashboards/{id} round-trip preserves the dash
   await page.click('button:has-text("New dashboard")');
   await page.fill('input#new-name', dashName);
   await page.click('.new-dashboard-form button.btn-primary:has-text("Create")');
-  await expect(page.getByRole('heading', { name: dashName, level: 3 })).toBeVisible();
+  await expect(page.locator('.dashboard-info .row-title').filter({ hasText: dashName })).toBeVisible();
   made.push(dashName); // created: cleaned up afterwards
 
   const csrf = await getCsrfToken(context);

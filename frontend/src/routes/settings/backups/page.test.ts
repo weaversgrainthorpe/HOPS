@@ -16,7 +16,12 @@ describe('/settings/backups', () => {
 	it('has its heading and shows the backups list directly, with no button that opens a popup', async () => {
 		render(Page);
 		expect(screen.getByRole('heading', { name: 'Backups', level: 2 })).toBeTruthy();
-		expect(screen.getByText(/HOPS backs up your dashboards and settings automatically/)).toBeTruthy();
+		// One explanation, the lede: what is in a backup and every automatic trigger.
+		const lede = document.querySelector('p.lede')!;
+		for (const t of ["copy of HOPS's whole database", 'when it starts', 'before every save', 'before a restore or a factory reset', 'before an', 'upgrade', 'create one yourself', 'icons and backgrounds']) {
+			expect(lede.textContent!.replace(/\s+/g, ' ')).toContain(t);
+		}
+		expect(document.querySelectorAll('.info-box')).toHaveLength(0);
 		expect(screen.queryByRole('button', { name: /Open Backups/ })).toBeNull();
 		expect(screen.queryByRole('dialog')).toBeNull();
 		expect(await screen.findByRole('button', { name: /Create/ })).toBeTruthy();

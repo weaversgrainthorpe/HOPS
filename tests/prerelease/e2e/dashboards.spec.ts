@@ -42,7 +42,7 @@ test('dashboard CRUD round-trip via UI: create → rename → delete', async ({ 
   await page.click('button:has-text("New dashboard")');
   await page.fill('input#new-name', original);
   await page.click('.new-dashboard-form button.btn-primary:has-text("Create")');
-  await expect(page.getByRole('heading', { name: original, level: 3 })).toBeVisible();
+  await expect(page.locator('.dashboard-info .row-title').filter({ hasText: original })).toBeVisible();
   made.push(original); // cleaned up if the test fails before its own delete
 
   // Rename via the row's pencil: it opens the one Edit dashboard dialog at its Name section, whose
@@ -53,14 +53,14 @@ test('dashboard CRUD round-trip via UI: create → rename → delete', async ({ 
   await dlg.getByLabel('Dashboard name').fill(renamed);
   await dlg.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(dlg).toHaveCount(0);
-  await expect(page.getByRole('heading', { name: renamed, level: 3 })).toBeVisible();
+  await expect(page.locator('.dashboard-info .row-title').filter({ hasText: renamed })).toBeVisible();
   made.splice(made.indexOf(original), 1, renamed);
 
   // Delete via the row's bin button. HOPS uses a custom confirm modal, not
   // the browser's native dialog — click the modal's danger-styled Delete.
   await page.locator('.dashboard-item', { hasText: renamed }).getByRole('button', { name: /delete/i }).click();
   await page.locator('.confirm-modal-actions button.danger, .modal-content button.btn-danger:has-text("Delete")').first().click();
-  await expect(page.getByRole('heading', { name: renamed, level: 3 })).not.toBeVisible();
+  await expect(page.locator('.dashboard-info .row-title').filter({ hasText: renamed })).not.toBeVisible();
   const cfg = await (await page.request.get('/api/config')).json();
   expect(cfg.dashboards.map((d: { name: string }) => d.name)).not.toContain(renamed);
   made.splice(made.indexOf(renamed), 1); // deleted by the test itself
@@ -79,7 +79,7 @@ test('a new dashboard\'s URL path follows its name until the path is edited', as
   await expect(page.locator('input#new-path')).toHaveValue(`${slug}-mine`);
   await page.click('.new-dashboard-form button.btn-primary:has-text("Create")');
   made.push(`${name} x`);
-  await expect(page.getByRole('heading', { name: `${name} x`, level: 3 })).toBeVisible();
+  await expect(page.locator('.dashboard-info .row-title').filter({ hasText: `${name} x` })).toBeVisible();
   const cfg = await (await page.request.get('/api/config')).json();
   expect(cfg.dashboards.find((d: { name: string }) => d.name === `${name} x`)?.path).toBe(`${slug}-mine`);
 });
@@ -239,7 +239,7 @@ test('two devices: while A edits a dashboard, B\'s Delete, rename and Edit are r
     await dlg.getByRole('button', { name: 'Cancel', exact: true }).click();
 
     // Edit on B: edit mode doesn't start; the refusal offers Take over editing.
-    await row.getByRole('heading', { name, level: 3 }).click();
+    await row.locator('.dashboard-info .row-title').filter({ hasText: name }).click();
     await y.locator('[aria-label="Enter edit mode"]').click();
     await expect(refusal.last()).toBeVisible();
     await expect(y.locator('[aria-label="Exit edit mode"]')).toHaveCount(0);
@@ -336,7 +336,7 @@ test('the Dashboards list orders the dashboards like Tab order: moves are unsave
     await page.goto('/settings/dashboards/order');
     await expect(page).toHaveURL(/\/settings\/dashboards$/);
     await expect(page.getByRole('list', { name: 'Dashboards pages' }).getByRole('link', { name: 'Dashboard order' })).toHaveCount(0);
-    const names = () => page.locator('[data-dashboard-row] h3').allTextContents();
+    const names = () => page.locator('[data-dashboard-row] .row-title').allTextContents();
     await expect.poll(names).toEqual(before.map((d) => d.name));
     const status = page.locator('.order-list .status');
     await expect(status).toHaveText('No changes');
