@@ -679,6 +679,9 @@ Security fixes from an independent review. Upgrading is recommended.
   the status dots' read now have limits too.
 - **Errors in words.** Pages anyone can open answer a fault in words, never
   with internal error text.
+- **Backups never hold a sign-in.** Sign-ins are stored scrambled, and every
+  backup, download and restore leaves them and HOPS's secret keys out, so a
+  leaked backup can't be used to sign in; restoring one signs everyone out.
 - **Built with Go 1.27.4**, which includes Go's own security fixes.
 
 ## [3.1.0] - 2026-11-04 — Move dashboards between installs, and one look everywhere

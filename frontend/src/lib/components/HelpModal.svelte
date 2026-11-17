@@ -353,7 +353,7 @@
               <Icon icon="mdi:backup-restore" width="24" />
               <div>
                 <strong>Automatic backups</strong>
-                <p>HOPS backs up your dashboards and settings when it starts (not after Restart HOPS), before every save, before a restore or factory reset, and before an upgrade. Create, download, upload and restore backups from Settings › Backups.</p>
+                <p>HOPS backs up when it starts (not after Restart HOPS), before every save, before a restore or factory reset, and before an upgrade. A backup holds your dashboards, settings, a scrambled copy of the password, and Discovery scans and detectors. It never holds a sign-in. It isn't encrypted: keep a downloaded backup somewhere private. Restoring one signs everyone out. Create, download, upload and restore backups from Settings › Backups.</p>
               </div>
             </div>
             <div class="feature">

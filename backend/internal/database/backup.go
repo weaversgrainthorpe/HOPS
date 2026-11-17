@@ -600,13 +600,22 @@ func (bm *BackupManager) newestHoldingCurrentData(db *sql.DB, reason string) str
 }
 
 // readReuseSnapshot is reuseSnapshot of the backup file at path, opened
-// read-only.
+// read-only. A copy that still holds sign-ins or server secrets (made
+// before 3.2) never stands in for a new one: it is an error, so a new,
+// scrubbed copy is taken.
 func readReuseSnapshot(path string) (string, error) {
 	bdb, err := openReadOnly(path)
 	if err != nil {
 		return "", err
 	}
 	defer bdb.Close() // #nosec G104 -- read-only handle on a copy; nothing to lose on close
+	n, err := countSignIns(bdb)
+	if err != nil {
+		return "", err
+	}
+	if n > 0 {
+		return "", errors.New("it was made before backups left out sign-ins")
+	}
 	return reuseSnapshot(bdb)
 }
 
@@ -620,20 +629,38 @@ func (bm *BackupManager) createBackup(reason string, db *sql.DB) (string, error)
 
 	backupName, backupPath := bm.newBackupPath(reason)
 
+	// The copy is written under a temporary name (never listed as a backup),
+	// scrubbed of sign-ins and server secrets, and only then given its
+	// backup name: a copy that can't be scrubbed is a failed backup, never a
+	// half-scrubbed one in the list. A temp a crash leaves is swept at start.
+	tmpPath := filepath.Join(bm.backupDir, scrubTempPrefix+backupName+".tmp")
+	dropTmp := func() {
+		if err := os.Remove(tmpPath); err != nil && !os.IsNotExist(err) {
+			slog.Error("could not remove a backup's temporary copy; it is removed at the next start", "component", "backup", "file", tmpPath, "error", err)
+		}
+	}
 	if db != nil {
 		// SQLite's VACUUM INTO (3.27+). Quotes doubled against SQL injection.
-		sanitizedPath := strings.ReplaceAll(backupPath, "'", "''")
+		sanitizedPath := strings.ReplaceAll(tmpPath, "'", "''")
 		if _, err := db.Exec(fmt.Sprintf("VACUUM INTO '%s'", sanitizedPath)); err != nil {
-			os.Remove(backupPath) // #nosec G104 -- best-effort cleanup on an error path; the primary error is returned (logged), a leftover temp is swept at start (note: never leave a partial file listed as a backup)
+			dropTmp()
 			return "", fmt.Errorf("failed to write backup: %w", err)
 		}
-		if err := os.Chmod(backupPath, 0o600); err != nil { // VACUUM INTO honours the umask (0644)
-			os.Remove(backupPath) // #nosec G104 -- best-effort cleanup on an error path; the primary error is returned (logged), a leftover temp is swept at start
+		if err := os.Chmod(tmpPath, 0o600); err != nil { // VACUUM INTO honours the umask (0644)
+			dropTmp()
 			return "", fmt.Errorf("failed to restrict backup permissions: %w", err)
 		}
-	} else if err := copyFile(bm.dbPath, backupPath); err != nil {
-		os.Remove(backupPath) // #nosec G104 -- best-effort cleanup on an error path; the primary error is returned (logged), a leftover temp is swept at start
+	} else if err := copyFile(bm.dbPath, tmpPath); err != nil {
+		dropTmp()
 		return "", fmt.Errorf("failed to copy database: %w", err)
+	}
+	if err := scrubSignIns(tmpPath); err != nil {
+		dropTmp()
+		return "", fmt.Errorf("failed to remove the sign-ins from the backup, so no backup was kept: %w", err)
+	}
+	if err := os.Rename(tmpPath, backupPath); err != nil {
+		dropTmp()
+		return "", fmt.Errorf("failed to write backup: %w", err)
 	}
 
 	// Which version of each image it uses: part of the backup.
@@ -760,6 +787,13 @@ func (bm *BackupManager) RestoreBackup(db *sql.DB, backupName string) error {
 	}()
 	if err := ValidateHOPSDatabase(tmp); err != nil {
 		return err
+	}
+	// A backup from before 3.2 can still hold sign-ins and server secrets:
+	// they are removed from the copy being restored, so restoring an old
+	// backup never brings a sign-in back. (Everyone signs in again after any
+	// restore; the server secrets are made afresh on first use.)
+	if err := scrubSignIns(tmp); err != nil {
+		return fmt.Errorf("failed to stage the restore: could not remove the sign-ins from the copy being restored: %w", err)
 	}
 	// Its image record, read now: the safety backup's cleanup may delete the
 	// backup (and its record) before the restore is staged.
@@ -1272,6 +1306,7 @@ func SweepStaleTempFiles(dbPath string) error {
 	}
 	for _, pat := range []string{
 		filepath.Join(filepath.Dir(dbPath), "backups", ".download-*.tmp"),
+		filepath.Join(filepath.Dir(dbPath), "backups", scrubTempPrefix+"*"),
 		filepath.Join(filepath.Dir(dbPath), "backups", ".*"+imageRecordSuffix+"-*.tmp"),
 		filepath.Join(filepath.Dir(dbPath), "icons", ".install-*.tmp"),
 		filepath.Join(filepath.Dir(dbPath), "backgrounds", ".install-*.tmp"),

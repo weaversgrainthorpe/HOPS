@@ -105,6 +105,11 @@ test.describe('backups keep their images', () => {
 			}
 		}, { timeout: 20000 }).toBe(true);
 		expect(child!.exitCode, 'HOPS restarted in place, never exited').toBeNull();
+		// A backup never holds a sign-in, so a restore signs everyone out: sign in again.
+		const check = await (await page.request.get('/api/auth/check')).json();
+		expect(check.authenticated, 'the restore signed this browser out').toBe(false);
+		const login = await page.request.post('/api/auth/login', { data: { username: ADMIN_USERNAME, password: ADMIN_TEST_PASSWORD } });
+		expect(login.ok(), await login.text()).toBe(true);
 	}
 
 	async function dashboard() {

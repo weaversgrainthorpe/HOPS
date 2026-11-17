@@ -33,6 +33,7 @@ func setupTestDB(t *testing.T) *sql.DB {
 			expires_at DATETIME NOT NULL,
 			created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
 			last_used_at DATETIME,
+			token_hashed INTEGER NOT NULL DEFAULT 0,
 			FOREIGN KEY (user_id) REFERENCES users(id)
 		)`,
 	}
@@ -118,7 +119,7 @@ func TestValidateExpiredSession(t *testing.T) {
 
 	// Insert an already-expired session
 	expired := time.Now().Add(-1 * time.Hour)
-	if _, err := db.Exec("INSERT INTO sessions (id, user_id, expires_at) VALUES (?, ?, ?)", "expired-token", 1, expired); err != nil {
+	if _, err := db.Exec("INSERT INTO sessions (id, user_id, expires_at) VALUES (?, ?, ?)", HashSessionToken("expired-token"), 1, expired); err != nil {
 		t.Fatal(err)
 	}
 
@@ -244,7 +245,7 @@ func TestCleanupExpiredSessions(t *testing.T) {
 
 	// Insert an expired session
 	expired := time.Now().Add(-1 * time.Hour)
-	if _, err := db.Exec("INSERT INTO sessions (id, user_id, expires_at) VALUES (?, ?, ?)", "old-session", 1, expired); err != nil {
+	if _, err := db.Exec("INSERT INTO sessions (id, user_id, expires_at) VALUES (?, ?, ?)", HashSessionToken("old-session"), 1, expired); err != nil {
 		t.Fatal(err)
 	}
 
@@ -259,7 +260,7 @@ func TestCleanupExpiredSessions(t *testing.T) {
 
 	// Expired session should be gone
 	var count int
-	db.QueryRow("SELECT COUNT(*) FROM sessions WHERE id = 'old-session'").Scan(&count)
+	db.QueryRow("SELECT COUNT(*) FROM sessions WHERE id = ?", HashSessionToken("old-session")).Scan(&count)
 	if count != 0 {
 		t.Fatal("expired session should have been cleaned up")
 	}
@@ -366,16 +367,16 @@ func TestAbsoluteExpiry(t *testing.T) {
 	svc := NewService(db)
 	r, _ := svc.Login("admin", "testpass", 3)
 	var exp time.Time
-	db.QueryRow("SELECT expires_at FROM sessions WHERE id = ?", r.SessionID).Scan(&exp)
+	db.QueryRow("SELECT expires_at FROM sessions WHERE id = ?", HashSessionToken(r.SessionID)).Scan(&exp)
 	if d := time.Until(exp); d < 3*time.Hour-time.Minute || d > 3*time.Hour+time.Minute {
 		t.Fatalf("expires in %v, want ~3h", d)
 	}
-	db.Exec("UPDATE sessions SET expires_at = ? WHERE id = ?", time.Now().Add(-time.Second), r.SessionID)
+	db.Exec("UPDATE sessions SET expires_at = ? WHERE id = ?", time.Now().Add(-time.Second), HashSessionToken(r.SessionID))
 	if _, err := svc.ValidateSession(r.SessionID); err == nil {
 		t.Fatal("expired session accepted")
 	}
 	var n int
-	db.QueryRow("SELECT COUNT(*) FROM sessions WHERE id = ?", r.SessionID).Scan(&n)
+	db.QueryRow("SELECT COUNT(*) FROM sessions WHERE id = ?", HashSessionToken(r.SessionID)).Scan(&n)
 	if n != 0 {
 		t.Error("expired session row was not deleted")
 	}
@@ -410,7 +411,7 @@ func TestIdleExpiry(t *testing.T) {
 		t.Fatalf("idle session: err = %v, want ErrSessionIdle", err)
 	}
 	var n int
-	db.QueryRow("SELECT COUNT(*) FROM sessions WHERE id = ?", r.SessionID).Scan(&n)
+	db.QueryRow("SELECT COUNT(*) FROM sessions WHERE id = ?", HashSessionToken(r.SessionID)).Scan(&n)
 	if n != 0 {
 		t.Error("idle session row was not deleted")
 	}
@@ -452,7 +453,7 @@ func TestIdleTouchThrottled(t *testing.T) {
 	r, _ := svc.Login("admin", "testpass", 24)
 	read := func() time.Time {
 		var tm time.Time
-		db.QueryRow("SELECT last_used_at FROM sessions WHERE id = ?", r.SessionID).Scan(&tm)
+		db.QueryRow("SELECT last_used_at FROM sessions WHERE id = ?", HashSessionToken(r.SessionID)).Scan(&tm)
 		return tm
 	}
 	first := read()
@@ -485,7 +486,7 @@ func TestIdleOff(t *testing.T) {
 // A row from before last_used_at existed (NULL) counts from its first use.
 func TestIdleLegacyRow(t *testing.T) {
 	svc, clk, db := idleService(t, time.Hour)
-	db.Exec("INSERT INTO sessions (id, user_id, expires_at) VALUES ('legacy', 1, ?)", clk.t.Add(24*time.Hour))
+	db.Exec("INSERT INTO sessions (id, user_id, expires_at) VALUES (?, 1, ?)", HashSessionToken("legacy"), clk.t.Add(24*time.Hour))
 	if _, err := svc.ValidateSession("legacy"); err != nil {
 		t.Fatalf("legacy row refused: %v", err)
 	}
@@ -564,5 +565,141 @@ func TestResetPasswordNoUser(t *testing.T) {
 	}
 	if _, _, _, err := ResetPassword(db); !errors.Is(err, ErrNoUser) {
 		t.Fatalf("err = %v, want ErrNoUser", err)
+	}
+}
+
+// The session token is stored hashed: the row's id is SHA-256(token) in hex,
+// never the cookie value, and the row is marked as hashed. Every lookup,
+// update and delete still finds it by the token.
+func TestSessionTokenHashedAtRest(t *testing.T) {
+	db := setupTestDB(t)
+	svc := NewService(db)
+	r, err := svc.Login("admin", "testpass", 24)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var id string
+	var hashed int
+	if err := db.QueryRow("SELECT id, token_hashed FROM sessions").Scan(&id, &hashed); err != nil {
+		t.Fatal(err)
+	}
+	if id == r.SessionID {
+		t.Fatal("the session row's id is the cookie value: the token is stored in the clear")
+	}
+	if strings.Contains(id, r.SessionID) {
+		t.Fatal("the session row's id contains the cookie value")
+	}
+	if id != HashSessionToken(r.SessionID) || len(id) != 64 {
+		t.Fatalf("row id is not the hex SHA-256 of the token")
+	}
+	if hashed != 1 {
+		t.Errorf("token_hashed = %d, want 1", hashed)
+	}
+	if _, err := svc.ValidateSessionActivity(r.SessionID); err != nil {
+		t.Fatalf("the hashed session is refused: %v", err)
+	}
+	// Presenting the stored hash as a cookie must not sign in.
+	if _, err := svc.ValidateSession(id); err == nil {
+		t.Fatal("the stored hash works as a token")
+	}
+	// A password change creates a hashed row too.
+	fresh, err := svc.ChangePassword(1, "testpass", "newpassword1", 24)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.QueryRow("SELECT id, token_hashed FROM sessions").Scan(&id, &hashed); err != nil {
+		t.Fatal(err)
+	}
+	if id != HashSessionToken(fresh) || hashed != 1 {
+		t.Fatal("the session made by a password change is not stored hashed")
+	}
+	if err := svc.Logout(fresh); err != nil {
+		t.Fatal(err)
+	}
+	var n int
+	db.QueryRow("SELECT COUNT(*) FROM sessions").Scan(&n)
+	if n != 0 {
+		t.Fatal("logout did not delete the hashed row")
+	}
+}
+
+func TestHashSessionToken(t *testing.T) {
+	// SHA-256("abc"), the standard test vector.
+	if got := HashSessionToken("abc"); got != "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad" {
+		t.Fatalf("HashSessionToken(abc) = %s", got)
+	}
+}
+
+// Rows written before tokens were hashed hold the raw token. The start-up
+// conversion replaces each with its hash in one transaction: the user stays
+// signed in, and a second run changes nothing.
+func TestHashStoredSessionTokens(t *testing.T) {
+	db := setupTestDB(t)
+	svc := NewService(db)
+	raw := "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+	if _, err := db.Exec("INSERT INTO sessions (id, user_id, expires_at) VALUES (?, 1, ?)", raw, time.Now().Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	// Before: the raw row is not found by the hashed lookup.
+	if _, err := svc.ValidateSession(raw); err == nil {
+		t.Fatal("a raw row was accepted before the conversion")
+	}
+	// A row already hashed (a sign-in made by this version) must not be hashed again.
+	r, err := svc.Login("admin", "testpass", 24)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n, err := HashStoredSessionTokens(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n != 1 {
+		t.Fatalf("converted %d rows, want 1", n)
+	}
+	for _, tok := range []string{raw, r.SessionID} {
+		if _, err := svc.ValidateSession(tok); err != nil {
+			t.Fatalf("signed out by the conversion: %v", err)
+		}
+	}
+	var count int
+	db.QueryRow("SELECT COUNT(*) FROM sessions WHERE id = ?", raw).Scan(&count)
+	if count != 0 {
+		t.Fatal("the raw token is still stored")
+	}
+	db.QueryRow("SELECT COUNT(*) FROM sessions WHERE token_hashed = 0").Scan(&count)
+	if count != 0 {
+		t.Fatal("a row is left unmarked")
+	}
+	// Idempotent.
+	n, err = HashStoredSessionTokens(db)
+	if err != nil || n != 0 {
+		t.Fatalf("second run: n=%d err=%v, want 0 and nil", n, err)
+	}
+	for _, tok := range []string{raw, r.SessionID} {
+		if _, err := svc.ValidateSession(tok); err != nil {
+			t.Fatalf("signed out by the second run: %v", err)
+		}
+	}
+}
+
+// A conversion that fails part-way changes nothing (one transaction).
+func TestHashStoredSessionTokensAllOrNothing(t *testing.T) {
+	db := setupTestDB(t)
+	for _, id := range []string{"raw-one", "raw-two"} {
+		if _, err := db.Exec("INSERT INTO sessions (id, user_id, expires_at) VALUES (?, 1, ?)", id, time.Now().Add(time.Hour)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// A row already holding raw-two's hash (unmarked) makes the second update collide.
+	if _, err := db.Exec("INSERT INTO sessions (id, user_id, expires_at, token_hashed) VALUES (?, 1, ?, 1)", HashSessionToken("raw-two"), time.Now().Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := HashStoredSessionTokens(db); err == nil {
+		t.Fatal("expected the colliding conversion to fail")
+	}
+	var n int
+	db.QueryRow("SELECT COUNT(*) FROM sessions WHERE token_hashed = 0").Scan(&n)
+	if n != 2 {
+		t.Fatalf("%d raw rows left after a failed conversion, want both (rolled back)", n)
 	}
 }

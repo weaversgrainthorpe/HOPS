@@ -209,7 +209,7 @@ func (r *Router) handleRestoreBackup(w http.ResponseWriter, req *http.Request, b
 	writeJSON(w, map[string]interface{}{
 		"success":    true,
 		"restarting": true,
-		"message":    "Restoring the backup: the server is restarting to apply it — it should be back in a few seconds.",
+		"message":    "Restoring the backup: the server is restarting to apply it — it should be back in a few seconds. Everyone is signed out: sign in again once HOPS is back.",
 	})
 
 	// The restore is applied on the next start (main.go, before the DB is

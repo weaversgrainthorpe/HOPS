@@ -106,7 +106,7 @@
     if (restoreRefused()) return;
     const confirmed = await confirm({
       title: `Restore "${backup.name}"?`,
-      message: `A safety backup of the current data is taken first; if that fails, nothing is restored. HOPS then restarts to apply the restore: changes made in the next few seconds won't be included.`,
+      message: `A safety backup of the current data is taken first; if that fails, nothing is restored. HOPS then restarts to apply the restore: changes made in the next few seconds won't be included. A backup never holds a sign-in, so everyone is signed out and signs in again afterwards.`,
       confirmText: 'Restore',
       confirmStyle: 'warning',
     });
@@ -118,7 +118,7 @@
     actionError = '';
     try {
       const result = await restoreBackup(backup.name);
-      toast.success(result.message || 'Restoring the backup: the server is restarting to apply it.', 10000);
+      toast.success(result.message || 'Restoring the backup: the server is restarting to apply it. Everyone is signed out: sign in again once HOPS is back.', 10000);
     } catch (err) {
       // The server's own sentence, e.g. "Couldn't take a safety backup first, so nothing was restored: …".
       actionError = why(err, "Couldn't restore the backup, so nothing was restored.");

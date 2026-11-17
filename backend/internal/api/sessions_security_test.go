@@ -9,6 +9,8 @@ import (
 	"net/http/httptest"
 	"testing"
 	"time"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/auth"
 )
 
 // Sessions, cookie flags and proxy trust.
@@ -179,13 +181,13 @@ func TestSessionCookieLifetimeFromSetting(t *testing.T) {
 		t.Fatalf("cookie MaxAge session=%d csrf=%d, want 7200", s.MaxAge, c.MaxAge)
 	}
 	var exp time.Time
-	db.QueryRow("SELECT expires_at FROM sessions WHERE id = ?", s.Value).Scan(&exp)
+	db.QueryRow("SELECT expires_at FROM sessions WHERE id = ?", auth.HashSessionToken(s.Value)).Scan(&exp)
 	if d := time.Until(exp); d < 2*time.Hour-time.Minute || d > 2*time.Hour+time.Minute {
 		t.Fatalf("server-side expiry in %v, want ~2h", d)
 	}
 	// Enforced server-side: past expires_at the session is refused even
 	// though the browser would still send the cookie.
-	db.Exec("UPDATE sessions SET expires_at = ? WHERE id = ?", time.Now().Add(-time.Second), s.Value)
+	db.Exec("UPDATE sessions SET expires_at = ? WHERE id = ?", time.Now().Add(-time.Second), auth.HashSessionToken(s.Value))
 	if sessionWorks(t, h, s.Value) {
 		t.Fatal("an expired session was accepted")
 	}

@@ -96,6 +96,41 @@ test.describe('backups: retention, download, upload', () => {
 		expect(fs.readFileSync(file).subarray(0, 4).toString('latin1')).toBe('PK\u0003\u0004');
 	});
 
+	test('a backup taken while signed in downloads with no sign-in and no server secret in it', async ({ page, context }) => {
+		// Signed in (the shared session); a CSRF-checked request makes sure the CSRF key exists.
+		const session = (await context.cookies()).find((c) => c.name === 'hops_session')?.value ?? '';
+		expect(session, 'signed in').not.toBe('');
+		await openBackups(page);
+		const dlg = backupsDialog(page);
+		await dlg.getByRole('button', { name: 'Create backup' }).click();
+		await expect(page.locator('.toast', { hasText: 'Backup created' })).toBeVisible();
+		const name = (await list(page)).backups.find((b) => b.name.endsWith('_manual.db'))!.name;
+		await expect(dlg.locator(`.backup-item[data-backup-name="${name}"]`)).toBeVisible();
+		const download = page.waitForEvent('download');
+		await dlg.getByRole('link', { name: `Download ${name}` }).click();
+		const file = await (await download).path();
+		// Python (isolated mode) reads the archive's database: row counts, and the raw bytes for
+		// the cookie value and its SHA-256 (how the session is stored).
+		const out = execFileSync('python3', ['-I', '-c', `
+import sys, zipfile, sqlite3, tempfile, os, hashlib, json
+raw = zipfile.ZipFile(sys.argv[1]).read("hops.db")
+fd, p = tempfile.mkstemp(suffix=".db"); os.write(fd, raw); os.close(fd)
+c = sqlite3.connect(p)
+counts = {t: c.execute("SELECT COUNT(*) FROM " + t).fetchone()[0] for t in ("sessions", "server_secrets")}
+users = c.execute("SELECT COUNT(*) FROM users").fetchone()[0]
+c.close(); os.remove(p)
+tok = sys.argv[2].encode()
+print(json.dumps({"counts": counts, "users": users, "token": tok in raw, "hash": hashlib.sha256(tok).hexdigest().encode() in raw}))
+`, file, session], { encoding: 'utf8' });
+		const r = JSON.parse(out);
+		expect(r.counts).toEqual({ sessions: 0, server_secrets: 0 });
+		expect(r.users, 'the scrambled password is kept').toBe(1);
+		expect(r.token, 'the session cookie value is not in the file').toBe(false);
+		expect(r.hash, 'the stored form of the session is not in the file').toBe(false);
+		// This browser is still signed in: only the copy was scrubbed.
+		expect((await (await page.request.get('/api/auth/check')).json()).authenticated).toBe(true);
+	});
+
 	test('a valid uploaded backup is listed; an invalid one shows why it was refused', async ({ page }) => {
 		const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hops-upload-'));
 		try {

@@ -69,3 +69,25 @@ func TestCSRF_AuthCheckReissuesUnboundCookie(t *testing.T) {
 		t.Fatalf("auth check: %d, cookie %+v, want the session's token", w.Code, c)
 	}
 }
+
+// After a restore the database has no server secrets (backups never hold
+// them) and the process has restarted: a new CSRF key is made on first use,
+// and sign-in and a CSRF-checked change work.
+func TestCSRF_KeyMadeAfreshWhenSecretsAreGone(t *testing.T) {
+	h, db := setupTestRouter(t)
+	if _, err := db.Exec("DELETE FROM server_secrets"); err != nil {
+		t.Fatal(err)
+	}
+	s, csrf := loginTestUserWithCSRF(t, h)
+	if csrf == "" {
+		t.Fatal("no CSRF token issued")
+	}
+	var n int
+	db.QueryRow("SELECT COUNT(*) FROM server_secrets WHERE name = 'csrf_hmac'").Scan(&n)
+	if n != 1 {
+		t.Fatalf("csrf_hmac rows = %d, want 1 (made on first use)", n)
+	}
+	if w := postJSON(h, "/api/auth/logout", nil, s, csrf); w.Code != http.StatusOK {
+		t.Fatalf("CSRF-checked request after the key was remade: %d %s", w.Code, w.Body.String())
+	}
+}

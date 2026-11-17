@@ -18,7 +18,9 @@ describe('/settings/backups', () => {
 		expect(screen.getByRole('heading', { name: 'Backups', level: 2 })).toBeTruthy();
 		// One explanation, the lede: what is in a backup and every automatic trigger.
 		const lede = document.querySelector('p.lede')!;
-		for (const t of ["copy of HOPS's whole database", 'when it starts', 'before every save', 'before a restore or a factory reset', 'before an', 'upgrade', 'create one yourself', 'icons and backgrounds']) {
+		expect(lede.textContent!.replace(/\s+/g, ' ')).toContain("A backup holds your dashboards, settings, a scrambled copy of the password, and Discovery scans and detectors. It never holds a sign-in. It isn't encrypted: keep a downloaded backup somewhere private.");
+		expect(lede.textContent).not.toMatch(/settings, the password|whole database/);
+		for (const t of ['when it starts', 'before every save', 'before a restore or a factory reset', 'before an', 'upgrade', 'create one yourself', 'icons and backgrounds']) {
 			expect(lede.textContent!.replace(/\s+/g, ' ')).toContain(t);
 		}
 		expect(document.querySelectorAll('.info-box')).toHaveLength(0);

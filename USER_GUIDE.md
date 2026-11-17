@@ -2736,8 +2736,9 @@ Import is **not** the way to upgrade from HOPS 2: see [Upgrading from HOPS
 
 ## Backups
 
-A backup is a copy of HOPS's whole database: dashboards, settings, the
-password, Discovery scans and detectors.
+A backup holds your dashboards, settings, a scrambled copy of the password,
+and Discovery scans and detectors. It never holds a sign-in. It isn't
+encrypted: keep a downloaded backup somewhere private.
 
 ![Settings](docs/screenshots/settings.png)
 
@@ -2771,7 +2772,9 @@ backup fails, nothing is changed.
   (if that fails, nothing is restored), then restarts to apply the restore.
   While any dashboard is being edited, here or in another browser, Restore
   refuses and says so (see [While a dashboard is being edited](#while-a-dashboard-is-being-edited)).
-  Changes made in the next few seconds won't be included. If HOPS is
+  Changes made in the next few seconds won't be included. Because a backup
+  never holds a sign-in, a restore signs everyone out: sign in again once
+  HOPS is back. If HOPS is
   stopped before it restarts, the page says a restore is waiting, with
   **Cancel the restore**. Icons you uploaded after that backup was
   taken are kept: they stay in **Settings › Icons** under **Uploads**,
@@ -3069,6 +3072,9 @@ in) shows the data folder of the HOPS you are using. The sign-in dialog's
   password guessing. Only wrong passwords count.
 - Signing out while editing keeps your unsaved changes while the page stays
   open (see [Saving and drafts](#saving-and-drafts)).
+- HOPS stores each sign-in only in a scrambled form, and backups leave
+  sign-ins out, so a copy of HOPS's data can't be used to sign in. Restoring
+  a backup signs everyone out.
 
 HOPS has one admin account. There are no other user accounts or roles:
 anyone on your network can view dashboards; only the admin can change them.
@@ -3675,7 +3681,8 @@ restore and before a factory reset.
 
 **Restore** puts a backup back, after taking a safety backup of what you
 have now. Unlike an export, a backup holds the whole app: dashboards,
-settings and your password. More: [Backups](#backups).
+settings and a scrambled copy of your password, but never a sign-in.
+More: [Backups](#backups).
 
 ### Tour 11: On your phone
 

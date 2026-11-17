@@ -2,6 +2,7 @@ package auth
 
 import (
 	"crypto/rand"
+	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
 	"errors"
@@ -122,7 +123,7 @@ func (s *Service) LoginReplacing(username, password string, lifetimeHours int, p
 	}
 	defer tx.Rollback()
 	if priorSessionID != "" {
-		if _, err := tx.Exec("DELETE FROM sessions WHERE id = ?", priorSessionID); err != nil {
+		if _, err := tx.Exec("DELETE FROM sessions WHERE id = ?", HashSessionToken(priorSessionID)); err != nil {
 			return LoginResult{}, fmt.Errorf("failed to end the previous session: %w", err)
 		}
 	}
@@ -154,8 +155,8 @@ func insertSession(tx *sql.Tx, userID, lifetimeHours int, now time.Time) (string
 	}
 	expiresAt := now.Add(time.Duration(lifetimeHours) * time.Hour)
 	if _, err := tx.Exec(
-		"INSERT INTO sessions (id, user_id, expires_at, last_used_at) VALUES (?, ?, ?, ?)",
-		sessionID, userID, expiresAt, now,
+		"INSERT INTO sessions (id, user_id, expires_at, last_used_at, token_hashed) VALUES (?, ?, ?, ?, 1)",
+		HashSessionToken(sessionID), userID, expiresAt, now,
 	); err != nil {
 		return "", fmt.Errorf("failed to create session: %w", err)
 	}
@@ -191,13 +192,14 @@ func (s *Service) ValidateSessionActivity(sessionID string) (int, error) {
 }
 
 func (s *Service) validate(sessionID string, activity bool) (int, error) {
+	stored := HashSessionToken(sessionID)
 	var userID int
 	var expiresAt time.Time
 	var lastUsed sql.NullTime
 
 	err := s.db.QueryRow(
 		"SELECT user_id, expires_at, last_used_at FROM sessions WHERE id = ?",
-		sessionID,
+		stored,
 	).Scan(&userID, &expiresAt, &lastUsed)
 
 	if err == sql.ErrNoRows {
@@ -209,18 +211,18 @@ func (s *Service) validate(sessionID string, activity bool) (int, error) {
 
 	now := s.now()
 	if now.After(expiresAt) {
-		s.deleteSession(sessionID, "expired")
+		s.deleteSession(stored, "expired")
 		return 0, fmt.Errorf("session expired")
 	}
 	if idle := s.idleLimit(); idle > 0 && lastUsed.Valid && now.Sub(lastUsed.Time) > idle {
-		s.deleteSession(sessionID, "idle")
+		s.deleteSession(stored, "idle")
 		return 0, ErrSessionIdle
 	}
 
 	// A row from before last_used_at existed counts from its first use; an
 	// activity request refreshes the time at most once a minute.
 	if !lastUsed.Valid || (activity && now.Sub(lastUsed.Time) >= touchEvery) {
-		if _, err := s.db.Exec("UPDATE sessions SET last_used_at = ? WHERE id = ?", now, sessionID); err != nil {
+		if _, err := s.db.Exec("UPDATE sessions SET last_used_at = ? WHERE id = ?", now, stored); err != nil {
 			// The request itself is fine; the cost is an earlier idle sign-out.
 			slog.Warn("failed to record session use", "component", "auth", "error", err)
 		}
@@ -229,17 +231,18 @@ func (s *Service) validate(sessionID string, activity bool) (int, error) {
 	return userID, nil
 }
 
-func (s *Service) deleteSession(sessionID, why string) {
-	if _, err := s.db.Exec("DELETE FROM sessions WHERE id = ?", sessionID); err != nil {
-		// Never log the session ID: it is the bearer secret. The session is
-		// refused either way.
+// deleteSession deletes the row whose id is stored (the token's hash).
+func (s *Service) deleteSession(stored, why string) {
+	if _, err := s.db.Exec("DELETE FROM sessions WHERE id = ?", stored); err != nil {
+		// Never log the session id or its hash. The session is refused
+		// either way.
 		slog.Warn("failed to delete session", "component", "auth", "reason", why, "error", err)
 	}
 }
 
 // Logout removes a session
 func (s *Service) Logout(sessionID string) error {
-	_, err := s.db.Exec("DELETE FROM sessions WHERE id = ?", sessionID)
+	_, err := s.db.Exec("DELETE FROM sessions WHERE id = ?", HashSessionToken(sessionID))
 	return err
 }
 
@@ -297,6 +300,61 @@ func (s *Service) ChangePassword(userID int, oldPassword, newPassword string, li
 		return "", fmt.Errorf("failed to update password: %w", err)
 	}
 	return sessionID, nil
+}
+
+// HashSessionToken is how a session token is stored: the hex SHA-256 of the
+// token. The cookie keeps the random token; the sessions table holds only
+// this hash (and token_hashed = 1), so a copy of the database (a backup, a
+// stolen file) holds nothing that signs in. Every lookup, update and delete
+// hashes the presented token first. The token is 32 random bytes, so a plain
+// SHA-256 is enough (no salt or slow hash needed), and a lookup by the hashed
+// primary key leaks nothing useful through timing.
+func HashSessionToken(token string) string {
+	sum := sha256.Sum256([]byte(token))
+	return hex.EncodeToString(sum[:])
+}
+
+// HashStoredSessionTokens converts session rows written before tokens were
+// hashed (token_hashed = 0: the id is the raw token) to the hashed form, all
+// in one transaction, so every signed-in browser stays signed in. Rows
+// already hashed are marked token_hashed = 1 and left alone: running it again
+// changes nothing. It returns how many rows it converted. Neither a token nor
+// a hash is ever logged.
+func HashStoredSessionTokens(db *sql.DB) (int, error) {
+	tx, err := db.Begin()
+	if err != nil {
+		return 0, fmt.Errorf("could not start converting the sign-ins: %w", err)
+	}
+	defer tx.Rollback() // #nosec G104 -- no-op after Commit; on an error path the primary error is returned
+	rows, err := tx.Query("SELECT id FROM sessions WHERE token_hashed = 0")
+	if err != nil {
+		return 0, fmt.Errorf("could not read the sign-ins to convert: %w", err)
+	}
+	var raw []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			rows.Close() // #nosec G104 -- error path; the scan error is returned
+			return 0, fmt.Errorf("could not read the sign-ins to convert: %w", err)
+		}
+		raw = append(raw, id)
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close() // #nosec G104 -- error path; the read error is returned
+		return 0, fmt.Errorf("could not read the sign-ins to convert: %w", err)
+	}
+	if err := rows.Close(); err != nil {
+		return 0, fmt.Errorf("could not read the sign-ins to convert: %w", err)
+	}
+	for _, id := range raw {
+		if _, err := tx.Exec("UPDATE sessions SET id = ?, token_hashed = 1 WHERE id = ? AND token_hashed = 0", HashSessionToken(id), id); err != nil {
+			return 0, fmt.Errorf("could not convert a sign-in: %w", err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, fmt.Errorf("could not save the converted sign-ins: %w", err)
+	}
+	return len(raw), nil
 }
 
 // generateSessionID creates a random session ID

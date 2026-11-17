@@ -56,6 +56,15 @@ What protects the admin side:
   under **Settings › Global settings › Sign-in & security**. By default a
   sign-in lasts a year and idle sign-out is off, so a home dashboard stays
   signed in. Shorten either there.
+  HOPS stores a session only as a SHA-256 hash of the cookie's random
+  token, so the database holds nothing a browser could sign in with.
+- **Backups.** A backup holds your dashboards, settings, a scrambled copy
+  of the password, and Discovery scans and detectors. It never holds a
+  sign-in. It isn't encrypted: keep a downloaded backup somewhere private.
+  Every backup, download, upload and restore leaves out the sessions and
+  HOPS's own secret keys (they are made again on first use), and a backup
+  that can't be cleaned of them fails and says so. Restoring a backup signs
+  everyone out.
 - **CSRF protection.** Every change (POST, PUT, PATCH, DELETE) must carry a
   token tied to the session, sent back in a header and compared in constant
   time (the double-submit cookie pattern). Another website can't make your

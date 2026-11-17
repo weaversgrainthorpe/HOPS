@@ -159,6 +159,19 @@ func (bm *BackupManager) BuildBackupArchive(backup string) (*os.File, ArchiveMan
 	if err != nil {
 		return nil, ArchiveManifest{}, nil, err
 	}
+	// The database goes in from a scrubbed copy: a backup made before 3.2
+	// can still hold sign-ins and server secrets, and none may leave HOPS.
+	// The backup itself is left as it is. A copy that can't be scrubbed
+	// fails the download (never a download that still holds them).
+	scrubbed, err := bm.scrubbedCopy(dbFile)
+	if err != nil {
+		return nil, ArchiveManifest{}, nil, fmt.Errorf("cannot build the archive: %w", err)
+	}
+	defer func() {
+		if rerr := os.Remove(scrubbed); rerr != nil && !os.IsNotExist(rerr) {
+			slog.Error("could not remove the download's temporary copy; it is removed at the next start", "component", "backup", "file", scrubbed, "error", rerr)
+		}
+	}()
 	tmp, err := os.CreateTemp(bm.backupDir, ".download-*.tmp")
 	if err != nil {
 		return nil, ArchiveManifest{}, nil, fmt.Errorf("cannot build the archive: %w", err)
@@ -195,7 +208,7 @@ func (bm *BackupManager) BuildBackupArchive(backup string) (*os.File, ArchiveMan
 		man.Files = append(man.Files, ArchiveFile{Path: name, Size: n, SHA256: sum})
 		return nil
 	}
-	if err := add(archiveDBName, dbFile, ""); err != nil {
+	if err := add(archiveDBName, scrubbed, ""); err != nil {
 		cleanup()
 		return nil, ArchiveManifest{}, nil, fmt.Errorf("cannot build the archive: %w", err)
 	}
@@ -314,11 +327,15 @@ func (bm *BackupManager) StoreUpload(src io.Reader, caps UploadCaps) (UploadResu
 	}
 }
 
-// storeUploadedDB validates a database file and places it as a new
-// "…_uploaded" backup (never replacing a file).
+// storeUploadedDB validates a database file, removes any sign-ins and server
+// secrets from it (an upload is stored like any backup: without them), and
+// places it as a new "…_uploaded" backup (never replacing a file).
 func (bm *BackupManager) storeUploadedDB(dbFile string) (string, error) {
 	if err := ValidateHOPSDatabase(dbFile); err != nil {
 		return "", err
+	}
+	if err := scrubSignIns(dbFile); err != nil {
+		return "", fmt.Errorf("cannot store the upload: could not remove the sign-ins from it: %w", err)
 	}
 	for attempt := 0; ; attempt++ {
 		n, p := bm.newBackupPath(UploadedReason)
@@ -673,4 +690,29 @@ func imageKindWord(kind string) string {
 		return "an icon"
 	}
 	return "a background"
+}
+
+// scrubbedCopy copies the database file at src to a temporary file in the
+// backups folder and scrubs it (scrubSignIns). The caller removes it. On an
+// error nothing is left behind (or, if even the removal fails, a temp the
+// next start sweeps).
+func (bm *BackupManager) scrubbedCopy(src string) (string, error) {
+	f, err := os.CreateTemp(bm.backupDir, scrubTempPrefix+"*.tmp")
+	if err != nil {
+		return "", err
+	}
+	p := f.Name()
+	if err := f.Close(); err != nil {
+		os.Remove(p) // #nosec G104 -- best-effort cleanup on an error path; a leftover temp is swept at start
+		return "", err
+	}
+	if err := copyFile(src, p); err != nil {
+		os.Remove(p) // #nosec G104 -- best-effort cleanup on an error path; a leftover temp is swept at start
+		return "", err
+	}
+	if err := scrubSignIns(p); err != nil {
+		os.Remove(p) // #nosec G104 -- best-effort cleanup on an error path; a leftover temp is swept at start
+		return "", fmt.Errorf("could not remove the sign-ins from the copy: %w", err)
+	}
+	return p, nil
 }

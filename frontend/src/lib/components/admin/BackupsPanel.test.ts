@@ -23,6 +23,7 @@ import { render, screen, fireEvent } from '@testing-library/svelte';
 import BackupsPanel from './BackupsPanel.svelte';
 import { listBackups, restoreBackup, uploadBackup, previewBackupCleanup, confirmBackupCleanup, discardPendingRestore, checkBackupImages, previewUnknownCleanup, confirmUnknownCleanup } from '$lib/utils/api';
 import { confirm } from '$lib/stores/confirmModal';
+import { toast } from '$lib/stores/toast';
 import { anyBeingEditedRefusal } from '$lib/stores/editSession';
 
 const backup = { name: 'hops-backup-2026-10-25_10-00-00_manual.db', path: '/x', size: 2048, createdAt: '2026-10-25T10:00:00Z' };
@@ -110,6 +111,17 @@ describe('BackupsPanel', () => {
     render(BackupsPanel);
     await fireEvent.click(await screen.findByRole('button', { name: `Restore ${backup.name}` }));
     expect(vi.mocked(confirm).mock.calls.at(-1)![0].message).toContain("changes made in the next few seconds won't be included");
+  });
+
+  it('says a restore signs everyone out, in the question and the message after it', async () => {
+    vi.mocked(restoreBackup).mockResolvedValue({ success: true, message: '', restarting: true });
+    vi.mocked(confirm).mockResolvedValue(true);
+    const success = vi.spyOn(toast, 'success');
+    render(BackupsPanel);
+    await fireEvent.click(await screen.findByRole('button', { name: `Restore ${backup.name}` }));
+    expect(vi.mocked(confirm).mock.calls.at(-1)![0].message).toContain('A backup never holds a sign-in, so everyone is signed out and signs in again afterwards.');
+    await vi.waitFor(() => expect(restoreBackup).toHaveBeenCalled());
+    await vi.waitFor(() => expect(success.mock.calls.at(-1)?.[0]).toContain('Everyone is signed out: sign in again once HOPS is back.'));
   });
 
   it('shows a staged restore that is waiting, and discards it', async () => {
