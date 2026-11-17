@@ -638,6 +638,8 @@ export interface AuthStatus {
   unknown?: boolean;
   /** Something answered, but not with the session's state: what went wrong, in words for the user. */
   failure?: string;
+  /** Once, after the 3.2 upgrade signed everyone out: why, for the sign-in dialog (until the first sign-in). */
+  signInNotice?: string;
 }
 
 const AUTH_CHECK_UNREADABLE =
@@ -682,13 +684,15 @@ async function readAuthCheck(signal: AbortSignal): Promise<AuthStatus> {
   try {
     body = JSON.parse(text);
   } catch { /* not JSON: a proxy's page, handled below */ }
-  const fields = (body && typeof body === 'object' ? body : {}) as { authenticated?: unknown; mustChangePassword?: unknown; error?: unknown };
+  const fields = (body && typeof body === 'object' ? body : {}) as { authenticated?: unknown; mustChangePassword?: unknown; error?: unknown; signInNotice?: unknown };
   if (!response.ok) {
     return { ...none, failure: typeof fields.error === 'string' && fields.error ? fields.error : `HOPS didn't answer the sign-in check properly (error ${response.status}).` };
   }
   // A 200 that isn't the check's answer (a redirect to a proxy's login page, say) says nothing.
   if (typeof fields.authenticated !== 'boolean') return { ...none, failure: AUTH_CHECK_UNREADABLE };
-  return { authenticated: fields.authenticated, mustChangePassword: fields.mustChangePassword === true };
+  const status: AuthStatus = { authenticated: fields.authenticated, mustChangePassword: fields.mustChangePassword === true };
+  if (typeof fields.signInNotice === 'string' && fields.signInNotice) status.signInNotice = fields.signInNotice;
+  return status;
 }
 
 export class LoginError extends Error {

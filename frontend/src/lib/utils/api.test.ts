@@ -120,6 +120,12 @@ describe('checkAuth', () => {
 		answer(status, {});
 		expect(await checkAuth()).toEqual({ authenticated: false, mustChangePassword: false, unknown: true });
 	});
+	it('passes on the one-time sign-in notice, and leaves it out when there is none', async () => {
+		answer(200, { authenticated: false, mustChangePassword: false, signInNotice: "HOPS 3.2 signed everyone out once, so sign-ins kept in older backups can't be used. Sign in again." });
+		expect(await checkAuth()).toEqual({ authenticated: false, mustChangePassword: false, signInNotice: "HOPS 3.2 signed everyone out once, so sign-ins kept in older backups can't be used. Sign in again." });
+		answer(200, { authenticated: false, mustChangePassword: false });
+		expect(await checkAuth()).toEqual({ authenticated: false, mustChangePassword: false });
+	});
 	it("HOPS's own 500: its sentence, and not called unreachable", async () => {
 		answer(500, { error: 'Signed in, but the server could not issue a CSRF token.' });
 		expect(await checkAuth()).toEqual({

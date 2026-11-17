@@ -673,6 +673,10 @@ changes on screen: every box keeps its place and size.
   that copy can't be read, HOPS takes a new one and logs a warning.
 - The `pre-3.2-upgrade` backup is never deleted automatically. It is your
   way back to 3.1.0.
+- **Everyone is signed out once.** Backups made before 3.2 hold sign-ins,
+  so the first 3.2 start ends every sign-in and renews HOPS's secret keys:
+  sign-ins kept in older backups, on the HOPS computer or downloaded, can't
+  be used. The sign-in dialog says so until you sign in again.
 
 #### Rolling back from 3.2 to 3.1.0
 

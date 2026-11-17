@@ -3075,6 +3075,9 @@ in) shows the data folder of the HOPS you are using. The sign-in dialog's
 - HOPS stores each sign-in only in a scrambled form, and backups leave
   sign-ins out, so a copy of HOPS's data can't be used to sign in. Restoring
   a backup signs everyone out.
+- Upgrading to 3.2 signs everyone out once, so sign-ins kept in backups
+  made by older versions can't be used. The sign-in dialog says so until
+  you sign in again.
 
 HOPS has one admin account. There are no other user accounts or roles:
 anyone on your network can view dashboards; only the admin can change them.

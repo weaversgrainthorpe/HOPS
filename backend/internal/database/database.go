@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/assets"
-	"github.com/weaversgrainthorpe/HOPS/internal/auth"
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/helpers"
 
@@ -313,6 +312,14 @@ func runMigrations(db *sql.DB) error {
 			created_at DATETIME DEFAULT CURRENT_TIMESTAMP
 		)`,
 
+		// One-time markers (signout.go): e.g. that the sign-in dialog must
+		// say why everyone was signed out by the 3.2 upgrade.
+		`CREATE TABLE IF NOT EXISTS once_markers (
+			name       TEXT PRIMARY KEY,
+			state      TEXT NOT NULL,
+			updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+		)`,
+
 		// Indexes for faster lookups
 		`CREATE INDEX IF NOT EXISTS idx_icons_category ON icons(category_id)`,
 		`CREATE INDEX IF NOT EXISTS idx_icons_preset ON icons(is_preset)`,
@@ -414,18 +421,11 @@ func runMigrations(db *sql.DB) error {
 		return fmt.Errorf("failed to add sessions.last_used_at column: %w", err)
 	}
 
-	// 3.2: session tokens are stored hashed (auth.HashSessionToken). Rows
-	// from before hold the raw token and read token_hashed = 0 (the column's
-	// default); they are converted in one transaction, so every signed-in
-	// browser stays signed in. Converted and new rows are marked 1, so a
-	// second start changes nothing.
-	if err := addColumnIfMissing(db, "sessions", "token_hashed", "INTEGER NOT NULL DEFAULT 0"); err != nil {
-		return fmt.Errorf("failed to add sessions.token_hashed column: %w", err)
-	}
-	if n, err := auth.HashStoredSessionTokens(db); err != nil {
-		return fmt.Errorf("failed to store the sign-ins hashed: %w", err)
-	} else if n > 0 {
-		slog.Info("stored the existing sign-ins hashed; nobody is signed out", "component", "auth", "sessions", n)
+	// 3.2: session tokens are stored hashed (auth.HashSessionToken); see
+	// signout.go. Raw sign-ins from before are ended (everyone signs in
+	// again once), and the server secrets are made afresh, once.
+	if err := signOutRawSessions(db); err != nil {
+		return err
 	}
 
 	// config_archive.notes (v3 migration renames). Nullable, no default.

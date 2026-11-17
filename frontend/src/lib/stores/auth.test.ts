@@ -34,7 +34,8 @@ import {
 	initAuth,
 	login,
 	logout,
-	clearMustChangePassword
+	clearMustChangePassword,
+	signInNotice
 } from './auth';
 import { toast } from './toast';
 import * as api from '$lib/utils/api';
@@ -82,6 +83,18 @@ describe('auth store', () => {
 			await initAuth();
 			expect(get(authFailure)).toBeNull();
 			expect(get(sessionUnsettled)).toBe(false);
+		});
+
+		it('keeps the one-time sign-in notice, and drops it once signed in', async () => {
+			mockApi.checkAuth.mockResolvedValue({ authenticated: false, mustChangePassword: false, signInNotice: 'Why you were signed out.' });
+			await initAuth();
+			expect(get(signInNotice)).toBe('Why you were signed out.');
+			mockApi.login.mockResolvedValue({ mustChangePassword: false });
+			expect(await login('admin', 'pw')).toBe(true);
+			expect(get(signInNotice)).toBe('');
+			mockApi.checkAuth.mockResolvedValue({ authenticated: false, mustChangePassword: false });
+			await initAuth();
+			expect(get(signInNotice)).toBe('');
 		});
 
 		it('checks at once join: one read, not two', async () => {

@@ -17,9 +17,10 @@ func TestOpenBackupForDownloadRefusesSymlink(t *testing.T) {
 	if err := os.Symlink(dbPath, filepath.Join(bm.backupDir, name)); err != nil {
 		t.Fatal(err)
 	}
-	if f, _, err := bm.OpenBackup(name); err == nil {
+	if f, _, done, err := bm.BuildBackupArchive(name); err == nil {
 		f.Close()
-		t.Fatal("a symlinked backup was opened")
+		done()
+		t.Fatal("a symlinked backup was downloaded")
 	}
 	if err := bm.RestoreBackup(nil, name); err == nil {
 		t.Fatal("a symlinked backup was restored")

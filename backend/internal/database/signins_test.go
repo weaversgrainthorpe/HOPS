@@ -92,19 +92,18 @@ func initDB(t *testing.T) (string, *sql.DB) {
 	return dbPath, db
 }
 
-// A database from before tokens were hashed (no token_hashed column, the id
-// is the raw token) is converted at start: still signed in, and a second
-// start changes nothing.
-func TestInitializeHashesRawSessionTokens(t *testing.T) {
-	dbPath := filepath.Join(t.TempDir(), "hops.db")
+// makePre32 turns the database at dbPath into one as an older HOPS left it:
+// no token_hashed column, no notice marker, a raw-token session and a CSRF key.
+func makePre32(t *testing.T, dbPath string) {
+	t.Helper()
 	db, err := Initialize(dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer db.Close()
 	for _, q := range []string{
-		"DROP INDEX IF EXISTS idx_sessions_expires_at",
-		"DROP INDEX IF EXISTS idx_sessions_user_id",
 		"ALTER TABLE sessions DROP COLUMN token_hashed",
+		"DELETE FROM once_markers",
 	} {
 		if _, err := db.Exec(q); err != nil {
 			t.Fatalf("%s: %v", q, err)
@@ -113,25 +112,139 @@ func TestInitializeHashesRawSessionTokens(t *testing.T) {
 	if _, err := db.Exec("INSERT INTO sessions (id, user_id, expires_at) VALUES (?, 1, ?)", rawToken, time.Now().Add(time.Hour)); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := db.Exec("INSERT INTO server_secrets (name, value) VALUES ('csrf_hmac', ?)", knownSecret); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func countRows(t *testing.T, db *sql.DB, q string, args ...any) int {
+	t.Helper()
+	var n int
+	if err := db.QueryRow(q, args...).Scan(&n); err != nil {
+		t.Fatalf("%s: %v", q, err)
+	}
+	return n
+}
+
+// The first 3.2 start on older data signs everyone out once: the raw session
+// is gone, the server secrets are deleted (made afresh on first use) and the
+// sign-in notice is armed. A second start deletes nothing new.
+func TestUpgradeSignsEveryoneOutOnce(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "hops.db")
+	makePre32(t, dbPath)
+
+	db, err := Initialize(dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := auth.NewService(db).ValidateSession(rawToken); err == nil {
+		t.Fatal("a sign-in from before 3.2 still works after the upgrade")
+	}
+	if n := countRows(t, db, "SELECT COUNT(*) FROM sessions"); n != 0 {
+		t.Fatalf("%d sessions left after the upgrade, want 0", n)
+	}
+	if n := countRows(t, db, "SELECT COUNT(*) FROM server_secrets"); n != 0 {
+		t.Fatalf("%d server secrets left after the upgrade, want 0", n)
+	}
+	if p, err := SignInNoticePending(db); err != nil || !p {
+		t.Fatalf("the sign-in notice is not armed: %v %v", p, err)
+	}
+	// After the upgrade: a new (hashed) sign-in and a new secret.
+	r, err := auth.NewService(db).Login("admin", "admin", 24)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec("INSERT INTO server_secrets (name, value) VALUES ('csrf_hmac', x'00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff')"); err != nil {
+		t.Fatal(err)
+	}
 	db.Close()
 
-	for start := 1; start <= 2; start++ {
-		db, err := Initialize(dbPath)
-		if err != nil {
-			t.Fatalf("start %d: %v", start, err)
-		}
-		if _, err := auth.NewService(db).ValidateSession(rawToken); err != nil {
-			t.Fatalf("start %d: signed out: %v", start, err)
-		}
-		var id string
-		var hashed int
-		if err := db.QueryRow("SELECT id, token_hashed FROM sessions").Scan(&id, &hashed); err != nil {
-			t.Fatal(err)
-		}
-		if id == rawToken || id != auth.HashSessionToken(rawToken) || hashed != 1 {
-			t.Fatalf("start %d: the row is not stored hashed", start)
-		}
-		db.Close()
+	// Second start: nothing new deleted, the notice still armed (nobody cleared it).
+	db, err = Initialize(dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err := auth.NewService(db).ValidateSession(r.SessionID); err != nil {
+		t.Fatalf("the second start signed out a 3.2 sign-in: %v", err)
+	}
+	if n := countRows(t, db, "SELECT COUNT(*) FROM server_secrets"); n != 1 {
+		t.Fatalf("the second start deleted the server secrets again (%d left)", n)
+	}
+	if p, _ := SignInNoticePending(db); !p {
+		t.Fatal("the notice was cleared by a restart, not a sign-in")
+	}
+}
+
+// A row an older HOPS writes after the upgrade (downgrade, then upgrade
+// again) is not hashed: it is ended at the next start, without renewing the
+// secrets or arming the notice again.
+func TestRawRowWrittenLaterIsEnded(t *testing.T) {
+	dbPath, db := initDB(t)
+	if _, err := db.Exec("INSERT INTO sessions (id, user_id, expires_at, token_hashed) VALUES (?, 1, ?, 0)", rawToken, time.Now().Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec("INSERT INTO server_secrets (name, value) VALUES ('csrf_hmac', ?)", knownSecret); err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+	db2, err := Initialize(dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db2.Close()
+	if n := countRows(t, db2, "SELECT COUNT(*) FROM sessions"); n != 0 {
+		t.Fatal("a raw row survived a start")
+	}
+	if n := countRows(t, db2, "SELECT COUNT(*) FROM server_secrets"); n != 1 {
+		t.Fatal("the secrets were renewed again")
+	}
+	if p, _ := SignInNoticePending(db2); p {
+		t.Fatal("a fresh install armed the sign-in notice")
+	}
+}
+
+// The notice is cleared by the first sign-in and never comes back.
+func TestSignInNoticeShowsOnce(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "hops.db")
+	makePre32(t, dbPath)
+	db, err := Initialize(dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p, _ := SignInNoticePending(db); !p {
+		t.Fatal("not armed")
+	}
+	if err := ClearSignInNotice(db); err != nil {
+		t.Fatal(err)
+	}
+	if p, _ := SignInNoticePending(db); p {
+		t.Fatal("still pending after the first sign-in")
+	}
+	db.Close()
+	db, err = Initialize(dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if p, _ := SignInNoticePending(db); p {
+		t.Fatal("a restart armed the notice again")
+	}
+}
+
+// After a restore is applied, the live database's sessions and secrets are
+// deleted (a stage left by an older HOPS was never scrubbed).
+func TestScrubLiveSignIns(t *testing.T) {
+	_, db := initDB(t)
+	token := seedSignIns(t, db)
+	if err := ScrubLiveSignIns(db); err != nil {
+		t.Fatal(err)
+	}
+	if countRows(t, db, "SELECT COUNT(*) FROM sessions")+countRows(t, db, "SELECT COUNT(*) FROM server_secrets") != 0 {
+		t.Fatal("sign-ins left")
+	}
+	if _, err := auth.NewService(db).ValidateSession(token); err == nil {
+		t.Fatal("a sign-in still works")
 	}
 }
 
@@ -386,4 +499,17 @@ func TestCreateBackupUnlessCurrent_OldCopyWithSignInsNotReused(t *testing.T) {
 	if err != nil || !existing || p2 != p {
 		t.Fatalf("the scrubbed copy was not reused: existing=%v err=%v", existing, err)
 	}
+}
+
+// A failure to scrub the restored data is a visible notice, saying what to do.
+func TestRecordSignInScrubFailureIsShown(t *testing.T) {
+	dbPath, _ := initDB(t)
+	bm := NewBackupManager(dbPath)
+	bm.RecordSignInScrubFailure(errors.New("disk said no"))
+	for _, p := range bm.Problems() {
+		if p.Kind == ProblemRestoreRecovered && strings.Contains(p.Reason, "Settings › Password") {
+			return
+		}
+	}
+	t.Fatalf("no notice: %+v", bm.Problems())
 }

@@ -95,7 +95,7 @@ c.commit()
 		if (dataDir) fs.rmSync(dataDir, { recursive: true, force: true });
 	});
 
-	const startupNotice = () => page.locator('.server-notice.warning', { hasText: 'The automatic backup taken when HOPS started failed at' });
+	const startupNotice = () => page.locator('.server-notice[role="alert"]', { hasText: 'The automatic backup taken when HOPS started failed at' });
 
 	test('the failed startup backup is a visible notice with its time and reason, and no Dismiss', async () => {
 		await page.goto('/settings/dashboards');
@@ -160,7 +160,7 @@ c.commit()
 		await expect(page.locator('.toast', { hasText: 'Backup created' })).toBeVisible();
 		await expect(modal.locator('.problem')).toHaveCount(0);
 		await page.keyboard.press('Escape');
-		await expect(page.locator('.server-notice.warning')).toHaveCount(0);
+		await expect(page.locator('.server-notice[role="alert"]')).toHaveCount(0);
 	});
 
 	test('a working restore takes its safety backup, restarts, and is applied on the next start', async () => {

@@ -420,6 +420,21 @@ func (bm *BackupManager) RecordRevisionFloorFailure(err error) {
 	bm.saveNoticesLocked()
 }
 
+// RecordSignInScrubFailure records that the sign-ins couldn't be removed
+// from the data just restored (ScrubLiveSignIns at start), as the same
+// dismissible restore notice (added to one already there), with what to do.
+func (bm *BackupManager) RecordSignInScrubFailure(err error) {
+	reason := "HOPS couldn't remove the sign-ins that came with the restored backup (" + plainerr.Reason(err) + "), so a browser " +
+		"signed in when that backup was made may still be signed in. To end every sign-in, change the password in Settings › Password"
+	bm.mu.Lock()
+	defer bm.mu.Unlock()
+	if bm.recovered != nil {
+		reason = bm.recovered.Reason + ". " + reason
+	}
+	bm.recovered = &BackupProblem{Kind: ProblemRestoreRecovered, At: time.Now(), Reason: reason}
+	bm.saveNoticesLocked()
+}
+
 // RecordRestoreFailure records that a staged restore could not be applied
 // at startup (main calls it with ApplyPendingRestore's error).
 func (bm *BackupManager) RecordRestoreFailure(err error) {

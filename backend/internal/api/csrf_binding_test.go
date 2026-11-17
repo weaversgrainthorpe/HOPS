@@ -1,9 +1,12 @@
 package api
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"testing"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/database"
 )
 
 // The CSRF token is bound to its session (HMAC of the session id
@@ -89,5 +92,30 @@ func TestCSRF_KeyMadeAfreshWhenSecretsAreGone(t *testing.T) {
 	}
 	if w := postJSON(h, "/api/auth/logout", nil, s, csrf); w.Code != http.StatusOK {
 		t.Fatalf("CSRF-checked request after the key was remade: %d %s", w.Code, w.Body.String())
+	}
+}
+
+// After the 3.2 upgrade signed everyone out, the signed-out auth check says
+// why, until the first sign-in; never again after it.
+func TestSignInNoticeShownUntilFirstSignIn(t *testing.T) {
+	h, _ := setupTestRouter(t) // its sessions table predates token_hashed: an upgraded install
+	notice := func() string {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest("GET", "/api/auth/check", nil))
+		var body struct {
+			Authenticated bool   `json:"authenticated"`
+			SignInNotice  string `json:"signInNotice"`
+		}
+		if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+			t.Fatal(err)
+		}
+		return body.SignInNotice
+	}
+	if got := notice(); got != database.SignInNoticeText {
+		t.Fatalf("before the first sign-in: notice %q, want %q", got, database.SignInNoticeText)
+	}
+	loginTestUser(t, h)
+	if got := notice(); got != "" {
+		t.Fatalf("after the first sign-in the notice is still shown: %q", got)
 	}
 }

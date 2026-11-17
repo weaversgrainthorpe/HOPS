@@ -65,6 +65,8 @@ What protects the admin side:
   HOPS's own secret keys (they are made again on first use), and a backup
   that can't be cleaned of them fails and says so. Restoring a backup signs
   everyone out.
+  Upgrading to 3.2 signs everyone out once and renews those keys, so
+  sign-ins kept in backups made by older versions can't be used.
 - **CSRF protection.** Every change (POST, PUT, PATCH, DELETE) must carry a
   token tied to the session, sent back in a header and compared in constant
   time (the double-submit cookie pattern). Another website can't make your

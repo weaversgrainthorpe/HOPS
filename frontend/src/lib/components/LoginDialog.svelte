@@ -4,7 +4,7 @@
   import Icon from '@iconify/svelte';
   import Modal from '$lib/components/shared/Modal.svelte';
   import PasswordField from '$lib/components/shared/PasswordField.svelte';
-  import { login, loginError, isLoggingIn } from '$lib/stores/auth';
+  import { login, loginError, isLoggingIn, signInNotice } from '$lib/stores/auth';
 
   // Sign in without leaving the page: the dashboard pencil, and Settings (the gear). Credentials
   // go through the auth store's login(), so the session cookie + CSRF flow is the same everywhere.
@@ -66,6 +66,12 @@
   initialFocus={`#${usernameId}`}
 >
   <p class="intro">{intro}</p>
+  {#if $signInNotice}
+    <p class="sign-in-notice" role="status">
+      <Icon icon="mdi:information" width="18" />
+      <span>{$signInNotice}</span>
+    </p>
+  {/if}
   <form id={formId} onsubmit={handleSubmit}>
     <div class="form-group">
       <label for={usernameId}>Username</label>
@@ -127,6 +133,19 @@
 </Modal>
 
 <style>
+  .sign-in-notice {
+    display: flex;
+    gap: 0.5rem;
+    align-items: flex-start;
+    margin: 0 0 1rem 0;
+    padding: 0.625rem 0.75rem;
+    border-radius: var(--radius-md);
+    border-left: 3px solid var(--info-solid);
+    background: var(--bg-secondary);
+    color: var(--text-primary);
+    font-size: 0.875rem;
+  }
+
   .intro {
     margin: 0 0 1rem 0;
     color: var(--text-secondary);

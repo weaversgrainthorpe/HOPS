@@ -314,49 +314,6 @@ func HashSessionToken(token string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// HashStoredSessionTokens converts session rows written before tokens were
-// hashed (token_hashed = 0: the id is the raw token) to the hashed form, all
-// in one transaction, so every signed-in browser stays signed in. Rows
-// already hashed are marked token_hashed = 1 and left alone: running it again
-// changes nothing. It returns how many rows it converted. Neither a token nor
-// a hash is ever logged.
-func HashStoredSessionTokens(db *sql.DB) (int, error) {
-	tx, err := db.Begin()
-	if err != nil {
-		return 0, fmt.Errorf("could not start converting the sign-ins: %w", err)
-	}
-	defer tx.Rollback() // #nosec G104 -- no-op after Commit; on an error path the primary error is returned
-	rows, err := tx.Query("SELECT id FROM sessions WHERE token_hashed = 0")
-	if err != nil {
-		return 0, fmt.Errorf("could not read the sign-ins to convert: %w", err)
-	}
-	var raw []string
-	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
-			rows.Close() // #nosec G104 -- error path; the scan error is returned
-			return 0, fmt.Errorf("could not read the sign-ins to convert: %w", err)
-		}
-		raw = append(raw, id)
-	}
-	if err := rows.Err(); err != nil {
-		rows.Close() // #nosec G104 -- error path; the read error is returned
-		return 0, fmt.Errorf("could not read the sign-ins to convert: %w", err)
-	}
-	if err := rows.Close(); err != nil {
-		return 0, fmt.Errorf("could not read the sign-ins to convert: %w", err)
-	}
-	for _, id := range raw {
-		if _, err := tx.Exec("UPDATE sessions SET id = ?, token_hashed = 1 WHERE id = ? AND token_hashed = 0", HashSessionToken(id), id); err != nil {
-			return 0, fmt.Errorf("could not convert a sign-in: %w", err)
-		}
-	}
-	if err := tx.Commit(); err != nil {
-		return 0, fmt.Errorf("could not save the converted sign-ins: %w", err)
-	}
-	return len(raw), nil
-}
-
 // generateSessionID creates a random session ID
 func generateSessionID() (string, error) {
 	bytes := make([]byte, 32)

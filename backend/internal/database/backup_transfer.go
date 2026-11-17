@@ -1,7 +1,6 @@
 package database
 
 import (
-	"fmt"
 	"io"
 	"log/slog"
 	"os"
@@ -10,18 +9,9 @@ import (
 // Download and upload of backups (Settings › Backups). Both are admin-only
 // at the API layer; names and contents are validated here as well.
 
-// OpenBackup opens a backup for download.
-func (bm *BackupManager) OpenBackup(name string) (*os.File, os.FileInfo, error) {
-	path, fi, err := bm.backupFile(name)
-	if err != nil {
-		return nil, nil, err
-	}
-	f, err := os.Open(path) // #nosec G304 -- path is built from a validated name under the data dir or a server-chosen temp/backup path, never raw user input
-	if err != nil {
-		return nil, nil, fmt.Errorf("cannot open backup %s: %w", name, err)
-	}
-	return f, fi, nil
-}
+// A download is always the archive (BuildBackupArchive), built from a
+// scrubbed copy: there is deliberately no way to hand out a backup's raw
+// file, which could hold sign-ins if it was made before 3.2.
 
 // StoreUploadedBackup stores an uploaded backup (an archive or a legacy
 // database) with generous fixed caps; see StoreUpload.

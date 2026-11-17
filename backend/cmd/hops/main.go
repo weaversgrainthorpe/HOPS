@@ -200,6 +200,15 @@ func run() bool {
 	}
 	defer db.Close()
 	backupManager.SetLiveDB(db)
+	// After a restore: no sign-in or server secret may come back with it. A
+	// restore staged by this HOPS was scrubbed when it was staged; one staged
+	// by an older HOPS wasn't, so the live database is scrubbed here too.
+	if res.Outcome == database.OutcomeApplied || res.Outcome == database.OutcomeRecoveredApplied {
+		if err := database.ScrubLiveSignIns(db); err != nil {
+			slog.Error("restore: could not remove the sign-ins that came with the restored data", "component", "backup", "error", err)
+			backupManager.RecordSignInScrubFailure(err)
+		}
+	}
 
 	// Create automatic backup on startup. Run async (once the router is up,
 	// so rotation uses the configured retention) so a large DB or slow
