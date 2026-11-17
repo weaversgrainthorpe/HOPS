@@ -19,7 +19,7 @@ import (
 
 // The icon order of every "new tile from an address" route ends with the
 // page's own icon: a candidate until a tile is made, then saved once (by its
-// bytes) into the icon library's "Found on your network", and the tile uses
+// bytes) into the icon library's "Discovered", and the tile uses
 // the library's address, never the device's.
 
 func solidPNG(t *testing.T, c color.Color) []byte {

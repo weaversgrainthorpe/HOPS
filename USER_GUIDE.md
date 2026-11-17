@@ -696,8 +696,23 @@ Simple Icons. Uploaded icons are stored on your HOPS server. Any other
 Iconify name is fetched from the internet the first time it is used.
 **Settings › Icons › Offline and limits** shows the counts.
 
-**Settings › Icons** also manages **Your icons**, laid out like the
-**Duplicates** report: each icon has its own group. Its top line shows the picture,
+**Settings › Icons** has one row of controls at the top, then two
+sections: **Your icons** first, then **Packaged icons** (the icons that
+come with HOPS). The controls filter both sections at once, and each
+section's heading says how many icons match, for example *Your icons (3)*:
+
+- **Search icons** finds one of your icons by its name, or by the name of a
+  tile, dashboard, tab or folder that uses it (type *Media* to find the
+  icons used on your Media tab). Packaged icons are matched by their name.
+- **Category** lists every category with how many icons it holds across
+  both sections, for example *Media & Streaming (14)*: **Uploads** and
+  **Discovered** first, then a thin line, then all the others A to Z.
+- **Sort by**: **Name**, **Most used** or **Not used first**.
+
+When a section has nothing that matches, it says so (*No packaged icons
+match "plex" in Media & Streaming.*).
+
+**Your icons** is laid out like the **Duplicates** report: each icon has its own group. Its top line shows the picture,
 the name, and a small line with its category and how much it is used
 (*used by 3 tiles*, or *not used*). **Edit…** (rename it, or move it to
 another category) and **Delete** are on the right. Under that line, every
@@ -714,26 +729,37 @@ top, each icon says *where used: unknown*, and nothing is listed.
 A name too long for the line ends in "…" (point at it, or click it, to see
 it all), and an upload saved without a name shows only the start of its
 long code name. Without a mouse, Tab to a cut name and press Enter to show
-it whole. **Search icons** finds an icon by its name, or by the name of a
-tile, dashboard, tab or folder that uses it (type *Media* to find the icons
-used on your Media tab). Filter by category (click a category with its
-count, or use **Show category**), and **Sort by** **Name**, **Most used**
-or **Not used first**. **Upload icons** (one or several at a time) into a
-category, or add one **From address**. **Packaged icons**, further down,
-uses the same layout, with **Copy name** instead of Edit… and Delete. Add
-your own categories under **Your categories**.
+it whole. **A bigger picture:** point at an icon's small picture, or Tab to
+it, to see it large with its name and where it comes from; on a phone, tap
+it (tap again, or press Escape, to close it). **Edit…** shows the icon
+large at the top of its dialog too.
+
+**Upload icons** (one or several at a time) into the category chosen in
+**Upload into** (listed in the same order as **Category**), or add one
+**From address**. **Packaged icons** uses the same layout, with **Copy
+name** instead of Edit… and Delete; its **Source** list (next to its
+heading) shows only one set, such as **Material Design**. Add your own
+categories under **Your categories**, below the packaged icons.
+
+**Rows per page.** A long list shows one page at a time, with the same
+page buttons as a folder (« ‹ 1 2 3 › », the page you're on in bold), how
+many it is showing (*Showing 51–100 of 7,421*) and **Rows per page**:
+25, 50, 100 or 200 (50 to start with). Each list remembers your choice in
+this browser. **Packaged icons** always pages; **Your icons** pages once
+you have more than 50. **Settings › Discovery › Icon fingerprints** pages
+the same way.
 
 **Where icons from your devices go.** When you make a tile with a device's
 own icon (the one its web page shows in your browser's tab), HOPS saves a
-copy in **Your icons**, in the category **Found on your network**. You
-find them in **Settings › Icons** under **Your icons** (click **Found on
-your network** to show only those), and in the icon picker under **Your
-icons**. An icon filed somewhere other than where it would normally go
-has a small tag saying where it came from: **Uploaded**,
-**Found on your network** or **From an address** (an upload in
+copy in **Your icons**, in the category **Discovered** (called *Found on
+your network* before 3.2; HOPS renames it when it starts, unless you gave
+it another name). You find them in **Settings › Icons** under **Your
+icons** (choose **Discovered** in **Category** to show only those), and in
+the icon picker under **Your icons**. An icon filed somewhere other than
+where it would normally go has a small tag saying where it came from:
+**Uploaded**, **Discovered** or **From an address** (an upload in
 **Uploads** needs no tag: the category already says it). Pictures added
-**From address** go in **Found on your network**, tagged **From an
-address**.
+**From address** go in **Discovered**, tagged **From an address**.
 If the same picture arrives both ways, HOPS keeps the first one and its tag.
 
 Every uploaded image is listed there. Icons that earlier versions of HOPS

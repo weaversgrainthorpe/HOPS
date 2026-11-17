@@ -1863,7 +1863,7 @@ export async function lookupAddress(url: string, iconUrl?: string): Promise<impo
 
 /**
  * Saves a page's own icon (the lookup's candidate, a data: address) into the icon library when a tile is
- * made with it (Settings › Icons › Found on your network; the same picture twice is one icon) and returns
+ * made with it (Settings › Icons › Discovered; the same picture twice is one icon) and returns
  * its library address.
  */
 export async function saveFoundIcon(dataUrl: string, name: string): Promise<{ url: string; created: boolean }> {
@@ -1880,8 +1880,8 @@ export async function previewIconFromAddress(url: string): Promise<{ dataUrl: st
 }
 
 /**
- * "From address", step 2 (Add): saves the previewed picture into the icon library (Found on your
- * network; the same picture twice is one icon, `created` false) and returns the library icon.
+ * "From address", step 2 (Add): saves the previewed picture into the icon library (Discovered;
+ * the same picture twice is one icon, `created` false) and returns the library icon.
  */
 export async function addIconFromAddress(dataUrl: string, name: string): Promise<{ id: string; url: string; name: string; created: boolean }> {
   return fetchAPI('/icons/from-address', { method: 'POST', body: JSON.stringify({ dataUrl, name }) });

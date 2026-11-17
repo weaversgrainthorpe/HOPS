@@ -49,21 +49,21 @@ export const FOUND_ICON_ID_PREFIX = 'found-';
 /** A picture added From address: its id starts with this (same category and de-duplication as found icons). */
 export const ADDRESS_ICON_ID_PREFIX = 'addr-';
 
-export type IconSource = 'Uploaded' | 'Found on your network' | 'From an address';
+export type IconSource = 'Uploaded' | 'Discovered' | 'From an address';
 
 /** Where one of your icons came from: its small source tag. Kept when the icon moves category. */
 export function iconSourceTag(icon: Pick<Icon, 'id'>): IconSource {
-	if (icon.id.startsWith(FOUND_ICON_ID_PREFIX)) return 'Found on your network';
+	if (icon.id.startsWith(FOUND_ICON_ID_PREFIX)) return 'Discovered';
 	if (icon.id.startsWith(ADDRESS_ICON_ID_PREFIX)) return 'From an address';
 	return 'Uploaded';
 }
 
 /** The category each source is filed in by default: its tag says nothing the category doesn't there. */
-const SOURCE_HOME: Record<IconSource, string> = { Uploaded: 'uploads', 'Found on your network': 'found', 'From an address': '' };
+const SOURCE_HOME: Record<IconSource, string> = { Uploaded: 'uploads', Discovered: 'found', 'From an address': '' };
 
 /**
  * The source tag a row shows next to the category, or null when it would only repeat it: an upload in
- * Uploads, a found icon in Found on your network (or any category named like the tag). Kept where it
+ * Uploads, a found icon in Discovered (or any category named like the tag). Kept where it
  * adds something: an upload filed in your own category, a picture From an address among the found ones.
  */
 export function shownSourceTag(icon: Pick<Icon, 'id' | 'categoryId'>, categoryName: string): IconSource | null {
@@ -208,13 +208,18 @@ export type IconSort = 'name' | 'most-used' | 'unused-first';
  * used nor unused and goes last, so "unknown" is never shown as "not used". Ties keep the name order.
  */
 export function sortIcons<T extends { id: string }>(icons: readonly T[], sort: IconSort, usesOf: (id: string) => readonly IconUse[] | null): T[] {
-	if (sort === 'name') return [...icons];
-	const rank = (i: T): number => {
-		const u = usesOf(i.id);
+	return sortByUse(icons, sort, (i) => usesOf(i.id));
+}
+
+/** sortIcons for any list (the packaged icons too): `usesOf` gives a row's places, null = unknown. */
+export function sortByUse<T>(rows: readonly T[], sort: IconSort, usesOf: (row: T) => readonly IconUse[] | null): T[] {
+	if (sort === 'name') return [...rows];
+	const rank = (r: T): number => {
+		const u = usesOf(r);
 		if (!u) return Number.POSITIVE_INFINITY;
 		return sort === 'most-used' ? -u.length : u.length === 0 ? 0 : 1;
 	};
-	return [...icons].map((icon, at) => ({ icon, at, r: rank(icon) })).sort((a, b) => a.r - b.r || a.at - b.at).map((x) => x.icon);
+	return [...rows].map((row, at) => ({ row, at, r: rank(row) })).sort((a, b) => a.r - b.r || a.at - b.at).map((x) => x.row);
 }
 
 const KIND_LABEL: Record<IconUse['kind'], string> = { tile: 'Tile', folder: 'Folder', tab: 'Tab', dashboard: 'Dashboard' };
@@ -340,7 +345,7 @@ export function iconUrlSummary(iconUrl: string, lib: LibraryForSummary): string 
 	if (/^\/icons\/[^/]+$/.test(u)) {
 		const name = named(false);
 		if (name) {
-			if (u.startsWith(`/icons/${FOUND_ICON_ID_PREFIX}`)) return `Found on your network: ${name}`;
+			if (u.startsWith(`/icons/${FOUND_ICON_ID_PREFIX}`)) return `Discovered: ${name}`;
 			if (u.startsWith(`/icons/${ADDRESS_ICON_ID_PREFIX}`)) return `From an address: ${name}`;
 			return `Uploaded icon: ${name}`;
 		}

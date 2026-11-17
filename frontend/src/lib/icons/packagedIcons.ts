@@ -26,8 +26,9 @@ export const SOURCE_LABEL: Record<PackagedSource, string> = {
 	'simple-icons': 'Simple Icons'
 };
 
-/** At most this many results are drawn at once (the Pi Zero tenet: never thousands of nodes). */
-export const PACKAGED_PAGE_SIZE = 48;
+// At most one page of results is drawn at once (the Pi Zero tenet: never thousands of nodes): the
+// shared pager, rows per page 25 / 50 / 100 / 200 ($lib/utils/pager).
+export { paginate, type Page } from '$lib/utils/pager';
 
 export interface PackagedIcon {
 	/** Unique: "dashboard:<file>", "preset:<row id>", or the Iconify name. */
@@ -62,8 +63,8 @@ const ICONIFY_SETS = new Set<PackagedSource>(['mdi', 'simple-icons']);
 
 const byLabel = (a: PackagedIcon, b: PackagedIcon) => a.label.localeCompare(b.label, undefined, { sensitivity: 'base' });
 
-/** Every packaged icon, in source order (Dashboard Icons, preset library, mdi, simple-icons). */
-export function buildPackagedPool(inp: PackagedInputs): PackagedIcon[] {
+/** The packaged icons that can have a built-in category: Dashboard Icons, then the preset library. */
+function categorisedPackaged(inp: Pick<PackagedInputs, 'dashboardNames' | 'libraryIcons' | 'bundled'>): PackagedIcon[] {
 	const bundled = new Set(inp.bundled);
 	const rowsByImage = new Map<string, Icon>();
 	for (const r of inp.libraryIcons) if (r.isPreset && r.imageUrl?.startsWith(DASHBOARD_ICON_PREFIX)) rowsByImage.set(r.imageUrl, r);
@@ -87,7 +88,12 @@ export function buildPackagedPool(inp: PackagedInputs): PackagedIcon[] {
 		.filter((r) => r.isPreset && !r.imageUrl && r.icon)
 		.map((r) => ({ key: `preset:${r.id}`, label: r.name || r.icon, name: r.icon, source: 'preset' as const, icon: r.icon, offline: bundled.has(r.icon), categoryId: r.categoryId }))
 		.sort(byLabel);
+	return [...dashboard, ...preset];
+}
 
+/** Every packaged icon, in source order (Dashboard Icons, preset library, mdi, simple-icons). */
+export function buildPackagedPool(inp: PackagedInputs): PackagedIcon[] {
+	const bundled = new Set(inp.bundled);
 	const sets: Record<string, PackagedIcon[]> = { mdi: [], 'simple-icons': [] };
 	const seen = new Set<string>();
 	for (const n of [...inp.bundled, ...(inp.allNames ?? [])]) {
@@ -99,7 +105,18 @@ export function buildPackagedPool(inp: PackagedInputs): PackagedIcon[] {
 	}
 	for (const list of Object.values(sets)) list.sort((a, b) => a.name.localeCompare(b.name));
 
-	return [...dashboard, ...preset, ...sets.mdi, ...sets['simple-icons']];
+	return [...categorisedPackaged(inp), ...sets.mdi, ...sets['simple-icons']];
+}
+
+/**
+ * How many packaged icons each built-in category holds (the page's Category list adds your icons'
+ * counts). The same rows the Packaged icons list shows (only Dashboard Icons and preset rows have a
+ * category), so the two always agree.
+ */
+export function packagedCategoryCounts(inp: Pick<PackagedInputs, 'dashboardNames' | 'libraryIcons'>): Map<string, number> {
+	const m = new Map<string, number>();
+	for (const i of categorisedPackaged({ ...inp, bundled: [] })) if (i.categoryId) m.set(i.categoryId, (m.get(i.categoryId) ?? 0) + 1);
+	return m;
 }
 
 /** How well an item matches q (lower case): 0 exact, 1 prefix, 2 word start, 3 contains, -1 no. */
@@ -136,26 +153,6 @@ export function searchPackaged(pool: readonly PackagedIcon[], query: string, sou
 	const rank = (x: PackagedIcon) => SOURCE_ORDER.indexOf(x.source);
 	scored.sort((a, b) => a.s - b.s || rank(a.item) - rank(b.item) || a.tail - b.tail || a.item.name.localeCompare(b.item.name));
 	return scored.map((x) => x.item);
-}
-
-export interface Page<T> {
-	items: T[];
-	/** 1-based, clamped to the pages there are. */
-	page: number;
-	pages: number;
-	/** 1-based positions of the first and last item shown (0 when empty). */
-	start: number;
-	end: number;
-	total: number;
-}
-
-export function paginate<T>(list: readonly T[], page: number, size = PACKAGED_PAGE_SIZE): Page<T> {
-	const total = list.length;
-	const pages = Math.max(1, Math.ceil(total / size));
-	const p = Math.min(Math.max(1, Math.floor(page) || 1), pages);
-	const from = (p - 1) * size;
-	const items = list.slice(from, from + size);
-	return { items, page: p, pages, start: items.length ? from + 1 : 0, end: from + items.length, total };
 }
 
 /** Where a packaged icon is used; null = unknown (usage not loaded, or without the packaged part). */

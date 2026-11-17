@@ -39,7 +39,7 @@ import { IconInUseError, CategoryNotEmptyError } from '$lib/utils/api';
 
 const cats = [
 	{ id: 'uploads', name: 'Uploads', icon: 'mdi:cloud-upload-outline', order: -1, isPreset: true, createdAt: '' },
-	{ id: 'found', name: 'Found on your network', icon: 'mdi:lan', order: -1, isPreset: true, createdAt: '' },
+	{ id: 'found', name: 'Discovered', icon: 'mdi:lan', order: -1, isPreset: true, createdAt: '' },
 	{ id: 'containers', name: 'Containers', icon: 'mdi:docker', order: 0, isPreset: true, createdAt: '' },
 	{ id: 'mine', name: 'Mine', icon: 'mdi:folder', order: 20, isPreset: false, createdAt: '' },
 	{ id: 'spare', name: 'Spare', icon: 'mdi:folder', order: 21, isPreset: false, createdAt: '' }
@@ -101,8 +101,24 @@ describe('IconPickerModal: chips', () => {
 		expect(badge('spare')).toBe('0');
 		expect(screen.queryByText('My uploads')).toBeNull();
 		expect(card('Alpha').querySelector('.source-tag')?.textContent).toBe('Uploaded');
-		expect(card('Router').querySelector('.source-tag')?.textContent).toBe('Found on your network');
+		expect(card('Router').querySelector('.source-tag')?.textContent).toBe('Discovered');
 		expect(card('Web logo').querySelector('.source-tag')?.textContent).toBe('From an address');
+	});
+});
+
+describe('IconPickerModal: chip order', () => {
+	it('Uploads, Discovered, a divider, then every other category A–Z ignoring case (the Settings › Icons order)', async () => {
+		api.getIconCategories.mockResolvedValue([
+			{ id: 'zeta', name: 'zeta', icon: 'mdi:folder', order: 1, isPreset: false, createdAt: '' },
+			...structuredClone(cats),
+			{ id: 'apps', name: 'apps', icon: 'mdi:folder', order: 99, isPreset: false, createdAt: '' }
+		]);
+		open();
+		await screen.findByText('Alpha', { selector: '.icon-name' });
+		const tabs = [...document.querySelectorAll('.category-tabs [data-chip]')].map((e) => e.getAttribute('data-chip'));
+		expect(tabs).toEqual(['my-uploads', 'recently-used', 'uploads', 'found', 'apps', 'containers', 'mine', 'spare', 'zeta']);
+		const found = chip('found');
+		expect(found.nextElementSibling?.classList.contains('category-divider')).toBe(true);
 	});
 });
 

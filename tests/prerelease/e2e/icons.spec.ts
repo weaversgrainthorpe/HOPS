@@ -142,7 +142,7 @@ test.describe('Settings › Icons', () => {
 		await dlg.getByLabel('Category').selectOption({ label: catName });
 		await dlg.getByRole('button', { name: 'Save' }).click();
 		await expect(card(page, name)).toContainText(catName);
-		await page.getByLabel('Show category').selectOption({ label: `${catName} (1)` });
+		await page.getByLabel('Category', { exact: true }).selectOption({ label: `${catName} (1)` });
 		await expect(grid(page).locator(':scope > li')).toHaveCount(1);
 		await expect(card(page, name)).toBeVisible();
 	});

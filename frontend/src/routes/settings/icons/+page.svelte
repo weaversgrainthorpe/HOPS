@@ -13,6 +13,7 @@
   import {
     categoryCounts,
     filterIcons,
+    iconSourceTag,
     isUploadedIcon,
     nameFromFile,
     nameProblem,
@@ -35,17 +36,21 @@
   import PackagedIcons from '$lib/components/admin/PackagedIcons.svelte';
   import UsageGroup from '$lib/components/shared/UsageGroup.svelte';
   import { iconPlace } from '$lib/usage/places';
-  import { packagedCounts, type PackagedInfo } from '$lib/icons/packagedIcons';
+  import { packagedCategoryCounts, packagedCounts, type PackagedInfo } from '$lib/icons/packagedIcons';
+  import CategorySelect from '$lib/components/shared/CategorySelect.svelte';
+  import Pager from '$lib/components/shared/Pager.svelte';
+  import PreviewThumb from '$lib/components/shared/PreviewThumb.svelte';
+  import { paginate, readPageSize, DEFAULT_PAGE_SIZE } from '$lib/utils/pager';
+  import { untrack } from 'svelte';
 
-  // Settings › Icons: Your icons (uploaded, or saved by HOPS from your devices' own pages; the
-  // picker's "Your icons", read from the same shared library) and their own categories, then the
-  // packaged icons (read-only, searchable). Each icon says where it is used, computed by the server
+  // Settings › Icons: one Search, Category and Sort by at the top, filtering both sections: Your icons
+  // (uploaded, or saved by HOPS from your devices' own pages; the picker's "Your icons", read from the
+  // same shared library), then the packaged icons (read-only), then your own categories. Each icon says where it is used, computed by the server
   // from the stored dashboards; deleting one that is in use lists those places first. The manage
   // dialogs and From address are shared with the icon picker, so both offer the same actions.
   // Every failure is shown on the page; names are text only.
 
   const DEFAULT_CATEGORY = 'uploads'; // the built-in Uploads category; the icon editor uses it too
-  const FOUND_CATEGORY = 'found'; // the built-in Found on your network category (pages' own icons, From address)
   const UPLOADS_GROUP = GLOBAL_SETTING_GROUPS.find((g) => g.id === 'uploads')!;
 
   let usage = $state<IconUsage | null>(null);
@@ -63,6 +68,10 @@
   let fileInput = $state<HTMLInputElement | null>(null);
   let showFromAddress = $state(false);
   let sort = $state<IconSort>('name');
+  // Your icons pages only when there are more than 50 (the shared pager, remembered in this browser).
+  const YOURS_KEY = 'settings-icons-yours';
+  let yoursPage = $state(1);
+  let yoursSize = $state(readPageSize(YOURS_KEY));
 
   // Edit icon, Delete (with where it is used) and Delete category: the shared dialogs.
   let manage = $state<IconManageDialogs | null>(null);
@@ -84,9 +93,13 @@
   let uploadCounts = $derived(categoryCounts(uploads));
   let mine = $derived(userCategories(lib.categories));
   let builtIns = $derived(categories.filter((c) => c.isPreset));
-  // The category chips above Your icons: the categories that hold your icons (Uploads, Found on your
-  // network and your own), each counting the icons it shows below.
-  let chipCategories = $derived(categories.filter((c) => !c.isPreset || c.id === DEFAULT_CATEGORY || c.id === FOUND_CATEGORY));
+  // The Category list's counts: your icons plus the packaged icons in each category (both sections).
+  let packagedPerCategory = $derived(packagedCategoryCounts({ dashboardNames: packaged?.dashboardNames ?? null, libraryIcons: lib.icons }));
+  let bothCounts = $derived.by(() => {
+    const m = new Map(packagedPerCategory);
+    for (const [id, n] of uploadCounts) m.set(id, (m.get(id) ?? 0) + n);
+    return m;
+  });
   // The offline Iconify bundle, counted from what is registered in this page.
   const bundledCounts = packagedCounts(listIcons(''));
   const bundledCount = bundledCounts.total;
@@ -100,6 +113,15 @@
   // The search also finds an icon by the name or path of a place that uses it.
   let shown = $derived(filterIcons(lib.icons, query, filterCategory, usesOf));
   let sorted = $derived(sortIcons(shown, sort, usesOf));
+  let yoursPaged = $derived(uploads.length > DEFAULT_PAGE_SIZE);
+  let yoursShown = $derived(yoursPaged ? paginate(sorted, yoursPage, yoursSize).items : sorted);
+  // A new search, category or order starts Your icons at its first page.
+  $effect(() => {
+    void query;
+    void filterCategory;
+    void sort;
+    untrack(() => (yoursPage = 1));
+  });
   const errText = (e: unknown, fallback: string) => (e instanceof Error && e.message ? e.message : fallback);
 
   async function loadUsage() {
@@ -220,53 +242,35 @@
   </div>
 {/if}
 
-<section class="block" aria-labelledby="uploads-heading">
-  <h3 id="uploads-heading" class="sub-title">{YOUR_ICONS.name}</h3>
-  <p class="muted small hint">{YOUR_ICONS.hint}.</p>
-  {#if loaded}
-    <div class="chips" role="group" aria-label="Show your icons by category">
-      <button type="button" class="chip" class:active={filterCategory === ''} aria-pressed={filterCategory === ''} onclick={() => (filterCategory = '')}>
-        All {YOUR_ICONS.name.toLowerCase()} <span class="badge">{uploads.length}</span>
-      </button>
-      {#each chipCategories as c (c.id)}
-        <button type="button" class="chip" class:active={filterCategory === c.id} aria-pressed={filterCategory === c.id} onclick={() => (filterCategory = c.id)}>
-          {c.name} <span class="badge">{uploadCounts.get(c.id) ?? 0}</span>
-        </button>
-      {/each}
-    </div>
-  {/if}
-  <div class="toolbar" role="group" aria-label="Find your icons">
-    <label class="field grow">
-      <span>Search icons</span>
-      <input type="search" bind:value={query} placeholder="Name, or where it is used…" autocomplete="off" />
-    </label>
-    <label class="field">
-      <span>Show category</span>
-      <select bind:value={filterCategory}>
-        <option value="">All categories</option>
-        {#each categories as c (c.id)}
-          <option value={c.id}>{c.name} ({uploadCounts.get(c.id) ?? 0})</option>
-        {/each}
-      </select>
-    </label>
-    <label class="field">
-      <span>Sort by</span>
-      <select bind:value={sort}>
-        <option value="name">Name</option>
-        <option value="most-used">Most used</option>
-        <option value="unused-first">Not used first</option>
-      </select>
-    </label>
+<!-- One Search, Category and Sort by for both sections below. -->
+<div class="toolbar top-toolbar" role="group" aria-label="Find icons">
+  <label class="field grow">
+    <span>Search icons</span>
+    <input type="search" bind:value={query} placeholder="Name, or where it is used…" autocomplete="off" />
+  </label>
+  <!-- A label of its own (for=), so the list's name is "Category", not its options too. -->
+  <div class="field">
+    <label for="icons-category">Category</label>
+    <CategorySelect id="icons-category" categories={lib.categories} counts={bothCounts} allLabel="All categories" bind:value={filterCategory} />
   </div>
+  <label class="field">
+    <span>Sort by</span>
+    <select bind:value={sort}>
+      <option value="name">Name</option>
+      <option value="most-used">Most used</option>
+      <option value="unused-first">Not used first</option>
+    </select>
+  </label>
+</div>
+
+<section class="block" aria-labelledby="uploads-heading">
+  <h3 id="uploads-heading" class="sub-title">{YOUR_ICONS.name}{#if loaded}{' '}<span class="heading-count">({shown.length})</span>{/if}</h3>
+  <p class="muted small hint">{YOUR_ICONS.hint}.</p>
   <div class="toolbar" role="group" aria-label="Add icons">
-    <label class="field">
-      <span>Upload into</span>
-      <select bind:value={uploadCategory} disabled={!loaded}>
-        {#each categories as c (c.id)}
-          <option value={c.id}>{c.name}</option>
-        {/each}
-      </select>
-    </label>
+    <div class="field">
+      <label for="icons-upload-into">Upload into</label>
+      <CategorySelect id="icons-upload-into" categories={lib.categories} bind:value={uploadCategory} disabled={!loaded} />
+    </div>
     <Button icon="mdi:upload" onclick={() => fileInput?.click()} loading={uploading} disabled={uploading || !loaded}>Upload icons</Button>
     <Button variant="secondary" icon="mdi:link-variant" onclick={() => (showFromAddress = !showFromAddress)} disabled={!loaded}>From address</Button>
     <input
@@ -324,7 +328,7 @@
         {shown.length === uploads.length ? `${uploads.length} icon${uploads.length === 1 ? '' : 's'}` : `Showing ${shown.length} of ${uploads.length}`}
       </p>
       <ul class="icon-rows" aria-label={YOUR_ICONS.name}>
-        {#each sorted as icon (icon.id)}
+        {#each yoursShown as icon (icon.id)}
           {@const uses = usesOf(icon.id)}
           {@const catName = categoryName(icon.categoryId)}
           {@const tag = shownSourceTag(icon, catName)}
@@ -339,7 +343,10 @@
             placesLabel={`Where ${icon.name} is used`}
             onplacechanged={refreshUsage}
           >
-            {#snippet thumb()}<img src={iconSrc(icon.imageUrl)} alt="" loading="lazy" decoding="async" />{/snippet}
+            {#snippet thumb()}
+              {#snippet pic(px: number)}<img src={iconSrc(icon.imageUrl)} alt="" loading="lazy" decoding="async" style:width="{px}px" style:height="{px}px" />{/snippet}
+              <PreviewThumb name={icon.name} source={`${iconSourceTag(icon)} · ${catName}`} picture={pic} />
+            {/snippet}
             {#snippet actions()}
               <button
                 type="button"
@@ -359,9 +366,24 @@
           </UsageGroup>
         {/each}
       </ul>
+      {#if yoursPaged}
+        <Pager listKey={YOURS_KEY} total={sorted.length} bind:page={yoursPage} bind:size={yoursSize} name="Your icons" />
+      {/if}
     {/if}
   {/if}
 </section>
+
+<PackagedIcons
+  info={packaged}
+  infoError={packagedError}
+  onRetryInfo={() => void loadPackaged()}
+  {usage}
+  {usageStale}
+  onUsageChanged={refreshUsage}
+  {query}
+  category={filterCategory}
+  {sort}
+/>
 
 <section class="block" aria-labelledby="categories-heading">
   <h3 id="categories-heading" class="sub-title">Your categories</h3>
@@ -400,7 +422,8 @@
     {#if categoryError}<p class="field-error" role="alert">{categoryError}</p>{/if}
     {#if builtIns.length > 0}
       <p class="muted small">
-        Built-in categories can't be renamed or deleted, but your icons can go in them. They are listed under Packaged icons.
+        Built-in categories can't be renamed or deleted, but your icons can go in them. Every category, with how many icons it
+        holds, is in the Category list at the top of this page.
       </p>
     {/if}
   {:else if !loadFailed}
@@ -408,7 +431,6 @@
   {/if}
 </section>
 
-<PackagedIcons info={packaged} infoError={packagedError} onRetryInfo={() => void loadPackaged()} {usage} {usageStale} onUsageChanged={refreshUsage} />
 
 <section class="block note" aria-labelledby="offline-heading">
   <h3 id="offline-heading" class="sub-title">Offline and limits</h3>
@@ -453,6 +475,15 @@
     color: var(--text-primary);
   }
 
+  .heading-count {
+    font-weight: 400;
+    color: var(--text-secondary);
+  }
+
+  .top-toolbar {
+    margin-bottom: 1.25rem;
+  }
+
   .alert-error :global(button) {
     margin-left: 0.5rem;
   }
@@ -479,7 +510,7 @@
   }
 
   .field input,
-  .field select {
+  .field :global(select) {
     padding: 0.45rem 0.6rem;
     border: 1px solid var(--border);
     border-radius: var(--radius-md);
@@ -501,50 +532,10 @@
     margin: -0.5rem 0 0.75rem;
   }
 
-  .chips {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.4rem;
-    margin-bottom: 1rem;
-  }
 
-  .chip {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.4rem;
-    padding: 0.3rem 0.7rem;
-    border: 1px solid var(--border);
-    border-radius: 9999px;
-    background: var(--bg-tertiary);
-    color: var(--text-primary);
-    font: inherit;
-    font-size: 0.85rem;
-    cursor: pointer;
-  }
 
-  .chip.active {
-    background: var(--accent-solid);
-    border-color: var(--accent-solid);
-    color: var(--on-accent);
-  }
 
-  .badge {
-    background: var(--accent-solid);
-    color: var(--on-accent);
-    font-size: 0.75rem;
-    padding: 0.125rem 0.4rem;
-    border-radius: 9999px;
-    font-weight: 600;
-    min-width: 1.25rem;
-    text-align: center;
-  }
 
-  /* On the chosen chip: the chip's own two colours swapped, so the count reads as well as the chip's
-     text on every preset (white with the light accent text was 1.42:1 in the dark mode). */
-  .chip.active .badge {
-    background: var(--on-accent);
-    color: var(--accent-solid);
-  }
 
   .from-address-panel {
     border: 1px solid var(--border);

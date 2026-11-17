@@ -94,7 +94,7 @@
 </div>
 
 {#if foundCandidate && iconUrl && !(noIcon && !isNote)}
-  <small class="found-note" data-testid="found-icon-note">Added to Settings › Icons › Found on your network when the tile is made, and the tile uses it from there.</small>
+  <small class="found-note" data-testid="found-icon-note">Added to Settings › Icons › Discovered when the tile is made, and the tile uses it from there.</small>
 {/if}
 
 {#if open}

@@ -104,16 +104,23 @@ describe('Icon fingerprints page', () => {
     expect(screen.getByText('Jellyfin')).toBeTruthy();
   });
 
-  it('pages the list at 100 rows', async () => {
+  it('pages the list with the shared pager: 50 rows by default, rows per page remembered', async () => {
+    localStorage.removeItem('hops-rows-per-page:settings-fingerprints');
     const many = Array.from({ length: 250 }, (_, i) => fp({ hash: i + 1, name: `Item ${i + 1}` }));
     m.listFingerprints.mockResolvedValue({ fingerprints: many, limit: 5000 });
     render(Page);
     await screen.findByText('Item 1');
-    expect(screen.getAllByRole('row').length).toBe(101); // header + 100
-    expect(screen.getByText(/Page 1 of 3/)).toBeTruthy();
+    expect(screen.getAllByRole('row').length).toBe(51); // header + 50
+    const nav = screen.getByRole('navigation', { name: 'Fingerprint pages' });
+    expect(nav.textContent).toContain('Page 1 of 5');
     await fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
-    expect(screen.getByText(/Page 2 of 3/)).toBeTruthy();
+    expect(nav.textContent).toContain('Page 2 of 5');
     expect(screen.queryByText('Item 1')).toBeNull();
+    await fireEvent.change(screen.getByLabelText('Rows per page'), { target: { value: '100' } });
+    expect(screen.getAllByRole('row').length).toBe(101);
+    expect(screen.getByText('Item 51')).toBeTruthy(); // the first row on screen stays in view
+    expect(localStorage.getItem('hops-rows-per-page:settings-fingerprints')).toBe('100');
+    localStorage.removeItem('hops-rows-per-page:settings-fingerprints');
   });
 
   it('an API error shows a visible banner with Retry, never an empty table', async () => {
@@ -179,8 +186,8 @@ describe('Icon fingerprints page', () => {
     const input = document.querySelector('input[type="file"]') as HTMLInputElement;
     await fireEvent.change(input, { target: { files: [new File(['x'], 'a.csv')] } });
     const table = await screen.findByRole('table', { name: 'Import report' });
-    expect(within(table).getAllByRole('row').length).toBeLessThanOrEqual(101);
-    expect(screen.getByText(/Report page 1 of 50/)).toBeTruthy();
+    expect(within(table).getAllByRole('row').length).toBeLessThanOrEqual(201);
+    expect(screen.getByRole('navigation', { name: 'Report pages' }).textContent).toContain('Page 1 of 100');
     await fireEvent.click(screen.getByLabelText(/Refused only/));
     expect(within(screen.getByRole('table', { name: 'Import report' })).getByText('bad icon')).toBeTruthy();
     expect(within(screen.getByRole('table', { name: 'Import report' })).getAllByRole('row').length).toBe(2);

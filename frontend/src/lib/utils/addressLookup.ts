@@ -62,7 +62,7 @@ export const ICON_NOT_FETCHED = "its icon couldn't be fetched, so it wasn't comp
 export const REVERSE_DNS_WARNING = "The address's host name couldn't be looked up";
 
 /** Where a page's own icon goes when the tile is made (said wherever it is offered). */
-export const FOUND_ICON_NOTE = "the page's own icon, added to Settings › Icons › Found on your network when the tile is made";
+export const FOUND_ICON_NOTE = "the page's own icon, added to Settings › Icons › Discovered when the tile is made";
 
 /** True for a page's own icon still to be saved to the icon library (a data:image address). */
 export function isFoundIconCandidate(iconUrl: string | undefined): boolean {

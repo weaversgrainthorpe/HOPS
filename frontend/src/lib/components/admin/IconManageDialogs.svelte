@@ -14,6 +14,7 @@
   import PlacesList from '$lib/components/shared/PlacesList.svelte';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import Modal from '$lib/components/shared/Modal.svelte';
+  import CategorySelect from '$lib/components/shared/CategorySelect.svelte';
   import { iconSrc } from '$lib/utils/packagedIcon';
   import { toast } from '$lib/stores/toast';
   import { confirm } from '$lib/stores/confirmModal';
@@ -224,21 +225,18 @@
 {#if editing}
   <Modal id="icon-edit-dialog" title="Edit icon" titleIcon="mdi:pencil" onClose={() => (editing = null)} maxWidth="460px" {zIndex}>
     <form class="dialog-form" onsubmit={(e) => { e.preventDefault(); void saveEdit(); }}>
-      <div class="dialog-thumb">
-        {#if editing.imageUrl}<img src={iconSrc(editing.imageUrl)} alt="" />{/if}
+      <!-- The icon large (about 128 px), so you can see what you are renaming. -->
+      <div class="dialog-thumb" data-testid="edit-preview">
+        {#if editing.imageUrl}<img src={iconSrc(editing.imageUrl)} alt={`Preview of ${editing.name}`} width="128" height="128" />{/if}
       </div>
       <label class="field">
         <span>Name</span>
         <input type="text" bind:value={editName} maxlength="100" autocomplete="off" />
       </label>
-      <label class="field">
-        <span>Category</span>
-        <select bind:value={editCategory}>
-          {#each categories as c (c.id)}
-            <option value={c.id}>{c.name}</option>
-          {/each}
-        </select>
-      </label>
+      <div class="field">
+        <label for="icon-edit-category">Category</label>
+        <CategorySelect id="icon-edit-category" categories={categories} bind:value={editCategory} />
+      </div>
       {#if editError}<p class="field-error" role="alert">{editError}</p>{/if}
       <div class="dialog-actions">
         <ActionButton action="cancel" onclick={() => (editing = null)} />
@@ -271,14 +269,10 @@
   <Modal id="category-delete" title="Delete category" titleIcon="mdi:folder-remove-outline" onClose={() => (catDelete = null)} maxWidth="480px" {zIndex}>
     <form class="dialog-form" onsubmit={(e) => { e.preventDefault(); void doCategoryDelete(cd.category, catDeleteTarget); }}>
       <p>"{cd.category.name}" has {cd.count} icon{cd.count === 1 ? '' : 's'}. Icons are never deleted with their category: choose where they go.</p>
-      <label class="field">
-        <span>Move its icons to</span>
-        <select bind:value={catDeleteTarget}>
-          {#each categories.filter((c) => c.id !== cd.category.id) as c (c.id)}
-            <option value={c.id}>{c.name}</option>
-          {/each}
-        </select>
-      </label>
+      <div class="field">
+        <label for="category-delete-target">Move its icons to</label>
+        <CategorySelect id="category-delete-target" categories={categories.filter((c) => c.id !== cd.category.id)} bind:value={catDeleteTarget} />
+      </div>
       {#if catDeleteError}<p class="field-error" role="alert">{catDeleteError}</p>{/if}
       <div class="dialog-actions">
         <ActionButton action="cancel" onclick={() => (catDelete = null)} />
@@ -298,7 +292,7 @@
   }
 
   .field input,
-  .field select {
+  .field :global(select) {
     padding: 0.45rem 0.6rem;
     border: 1px solid var(--border);
     border-radius: var(--radius-md);
@@ -316,8 +310,9 @@
   }
 
   .dialog-thumb {
-    width: 48px;
-    height: 48px;
+    align-self: center;
+    width: 144px;
+    height: 144px;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -326,8 +321,8 @@
   }
 
   .dialog-thumb img {
-    max-width: 40px;
-    max-height: 40px;
+    width: 128px;
+    height: 128px;
     object-fit: contain;
   }
 

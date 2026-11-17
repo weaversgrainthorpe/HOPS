@@ -6,15 +6,17 @@
   import { toast } from '$lib/stores/toast';
   import { iconLibrary } from '$lib/icons/iconLibrary';
   import { loadIconNames } from '$lib/icons/iconNames';
-  import { usedByLine, type IconUsage } from '$lib/icons/iconManage';
+  import { sortByUse, usedByLine, type IconSort, type IconUsage } from '$lib/icons/iconManage';
   import UsageGroup from '$lib/components/shared/UsageGroup.svelte';
+  import Pager from '$lib/components/shared/Pager.svelte';
+  import PreviewThumb from '$lib/components/shared/PreviewThumb.svelte';
+  import { readPageSize } from '$lib/utils/pager';
   import { iconPlace } from '$lib/usage/places';
   import {
     buildPackagedPool,
     packagedUses,
     paginate,
     searchPackaged,
-    PACKAGED_PAGE_SIZE,
     SOURCE_LABEL,
     SOURCE_ORDER,
     type PackagedIcon,
@@ -24,9 +26,10 @@
   import { SuggestionPreviewLoader } from '$lib/utils/suggestionPreview';
   import { copyText } from '$lib/utils/clipboard';
 
-  // Settings › Icons › Packaged icons: read-only. One search across everything that ships with
-  // HOPS (Dashboard Icons, the preset library, Material Design and Simple Icons), a source filter,
-  // and one page of results at a time. Offline icons draw at once; an online-only name is fetched
+  // Settings › Icons › Packaged icons: read-only. The page's one Search, Category and Sort by (at the
+  // top of Settings › Icons, shared with Your icons) across everything that ships with HOPS (Dashboard
+  // Icons, the preset library, Material Design and Simple Icons), this section's own Source filter,
+  // and one page of results at a time (the shared pager, rows per page remembered in this browser). Offline icons draw at once; an online-only name is fetched
   // only after a pause, in one batch (the icon editor's SuggestionPreviewLoader), and a failure
   // shows the "Preview unavailable" glyph. No edit or delete: only "Copy name". Each is a group like
   // Your icons (shared/UsageGroup.svelte): the places that use it are listed under it, each with Locate.
@@ -41,9 +44,13 @@
     usageStale: boolean;
     /** A tile edited (or found gone) from a place row: where icons are used is read again. */
     onUsageChanged?: () => void | Promise<void>;
+    /** The page's Search (packaged icons match by name), Category ('' = any) and Sort by. */
+    query: string;
+    category: string;
+    sort: IconSort;
   }
 
-  let { info, infoError, onRetryInfo, usage, usageStale, onUsageChanged }: Props = $props();
+  let { info, infoError, onRetryInfo, usage, usageStale, onUsageChanged, query, category, sort }: Props = $props();
 
   const bundled = listIcons('');
   let allNames = $state<string[] | null>(null);
@@ -65,23 +72,17 @@
   }
   onMount(loadNames);
 
-  let query = $state('');
+  const LIST_KEY = 'settings-icons-packaged';
   let source = $state<PackagedSource | ''>('');
-  let category = $state('');
   let page = $state(1);
+  let pageSize = $state(readPageSize(LIST_KEY));
 
   let lib = $derived($iconLibrary);
   let pool = $derived(
     buildPackagedPool({ dashboardNames: info?.dashboardNames ?? null, libraryIcons: lib.icons, bundled, allNames })
   );
-  let results = $derived(searchPackaged(pool, query, source, category));
-  let shown = $derived(paginate(results, page, PACKAGED_PAGE_SIZE));
-  let builtIns = $derived([...lib.categories].filter((c) => c.isPreset).sort((a, b) => a.order - b.order));
-  let packagedPerCategory = $derived.by(() => {
-    const m = new Map<string, number>();
-    for (const i of pool) if (i.categoryId) m.set(i.categoryId, (m.get(i.categoryId) ?? 0) + 1);
-    return m;
-  });
+  let results = $derived(sortByUse(searchPackaged(pool, query, source, category), sort, (i) => packagedUses(usage, i)));
+  let shown = $derived(paginate(results, page, pageSize));
   const categoryName = (id: string) => lib.categories.find((c) => c.id === id)?.name ?? id;
 
   // A new search or filter starts at the first page.
@@ -89,6 +90,7 @@
     void query;
     void source;
     void category;
+    void sort;
     untrack(() => (page = 1));
   });
 
@@ -133,20 +135,26 @@
     }
   }
 
-  function showCategory(id: string) {
-    category = id;
-    source = '';
-    document.getElementById('packaged-results')?.scrollIntoView?.({ block: 'start' });
-  }
-
   const fmt = (n: number) => n.toLocaleString('en-GB');
 </script>
 
 <section class="block" aria-labelledby="packaged-heading">
-  <h3 id="packaged-heading" class="sub-title">Packaged icons</h3>
+  <div class="section-head">
+    <h3 id="packaged-heading" class="sub-title">Packaged icons <span class="heading-count">({fmt(results.length)})</span></h3>
+    <!-- Only here: the sets apply to packaged icons alone. -->
+    <div class="field source">
+      <label for="packaged-source">Source</label>
+      <select id="packaged-source" bind:value={source}>
+        <option value="">All sources</option>
+        {#each SOURCE_ORDER as s (s)}
+          <option value={s}>{SOURCE_LABEL[s]}</option>
+        {/each}
+      </select>
+    </div>
+  </div>
   <p class="muted small intro">
-    Icons that come with HOPS. They can't be changed or deleted here; search them, see which set each is from and whether it
-    works with no internet, and copy a name to use in the icon editor.
+    Icons that come with HOPS. They can't be changed or deleted here; see which set each is from and whether it works with no
+    internet, and copy a name to use in the icon editor. The search at the top of the page matches their names.
   </p>
 
   {#if infoError}
@@ -163,35 +171,10 @@
     </div>
   {/if}
 
-  <div class="toolbar">
-    <label class="field grow">
-      <span>Search packaged icons</span>
-      <input type="search" bind:value={query} placeholder="Name, e.g. plex or mdi:server…" autocomplete="off" />
-    </label>
-    <div class="field">
-      <label for="packaged-source">Source</label>
-      <select id="packaged-source" bind:value={source}>
-        <option value="">All sources</option>
-        {#each SOURCE_ORDER as s (s)}
-          <option value={s}>{SOURCE_LABEL[s]}</option>
-        {/each}
-      </select>
-    </div>
-    <div class="field">
-      <label for="packaged-category">Built-in category</label>
-      <select id="packaged-category" bind:value={category}>
-        <option value="">Any category</option>
-        {#each builtIns as c (c.id)}
-          <option value={c.id}>{c.name}</option>
-        {/each}
-      </select>
-    </div>
-  </div>
-
   <div id="packaged-results">
     {#if results.length === 0}
       <p class="muted" role="status">
-        No packaged icons match{query.trim() ? ` "${query.trim()}"` : ''}{source ? ` in ${SOURCE_LABEL[source]}` : ''}{category ? ` in ${categoryName(category)}` : ''}.
+        {#if !query.trim() && !source && !category}No packaged icons are listed.{:else}No packaged icons match{query.trim() ? ` "${query.trim()}"` : ''}{source ? ` in ${SOURCE_LABEL[source]}` : ''}{category ? ` in ${categoryName(category)}` : ''}.{/if}
         {#if namesState === 'loading'}The full name lists are still loading.{/if}
       </p>
     {:else}
@@ -219,28 +202,32 @@
             onplacechanged={onUsageChanged}
           >
             {#snippet thumb()}
-              {#if item.imageUrl}
-                {#if brokenImages[item.imageUrl]}
-                  <span class="unavailable" data-preview="unavailable" role="img" aria-label="Preview unavailable" title="Preview unavailable">
-                    <Icon icon="mdi:image-off-outline" width="28" />
-                  </span>
-                {:else}
-                  {@const url = item.imageUrl}
-                  <img src={iconSrc(url)} alt="" loading="lazy" decoding="async" data-preview="ready" onerror={() => (brokenImages = { ...brokenImages, [url]: true })} />
+              {#snippet pic(px: number)}
+                {@const glyph = Math.round(px * 0.875)}
+                {#if item.imageUrl}
+                  {#if brokenImages[item.imageUrl]}
+                    <span class="unavailable" data-preview="unavailable" role="img" aria-label="Preview unavailable" title="Preview unavailable">
+                      <Icon icon="mdi:image-off-outline" width={glyph} />
+                    </span>
+                  {:else}
+                    {@const url = item.imageUrl}
+                    <img src={iconSrc(url)} alt="" loading="lazy" decoding="async" data-preview="ready" style:width="{px}px" style:height="{px}px" onerror={() => (brokenImages = { ...brokenImages, [url]: true })} />
+                  {/if}
+                {:else if item.icon}
+                  {@const pv = pictureState(item.icon)}
+                  {#if pv === 'ready'}
+                    <span data-preview="ready" aria-hidden="true"><Icon icon={item.icon} width={px} /></span>
+                  {:else if pv === 'loading'}
+                    <span data-preview="loading" role="img" aria-label="Loading preview" title="Loading preview"><span class="loading-mark" style:width="{glyph}px" style:height="{glyph}px"></span></span>
+                  {:else}
+                    {@const why = pv === 'offline' ? 'Preview unavailable (offline)' : 'Preview unavailable'}
+                    <span class="unavailable" data-preview={pv} role="img" aria-label={why} title={why}>
+                      <Icon icon="mdi:image-off-outline" width={glyph} />
+                    </span>
+                  {/if}
                 {/if}
-              {:else if item.icon}
-                {@const pic = pictureState(item.icon)}
-                {#if pic === 'ready'}
-                  <span data-preview="ready" aria-hidden="true"><Icon icon={item.icon} width="32" /></span>
-                {:else if pic === 'loading'}
-                  <span data-preview="loading" role="img" aria-label="Loading preview" title="Loading preview"><span class="loading-mark"></span></span>
-                {:else}
-                  {@const why = pic === 'offline' ? 'Preview unavailable (offline)' : 'Preview unavailable'}
-                  <span class="unavailable" data-preview={pic} role="img" aria-label={why} title={why}>
-                    <Icon icon="mdi:image-off-outline" width="28" />
-                  </span>
-                {/if}
-              {/if}
+              {/snippet}
+              <PreviewThumb name={item.label} source={`${SOURCE_LABEL[item.source]} · ${item.offline ? 'Offline' : 'Online only'}`} picture={pic} />
             {/snippet}
             {#snippet actions()}
               <Button variant="secondary" size="small" icon="mdi:content-copy" onclick={() => void copyName(item)} ariaLabel={`Copy name ${item.name}`} />
@@ -248,32 +235,12 @@
           </UsageGroup>
         {/each}
       </ul>
-      {#if shown.pages > 1}
-        <nav class="pager" aria-label="Packaged icons pages">
-          <Button variant="secondary" size="small" icon="mdi:chevron-left" disabled={shown.page <= 1} onclick={() => (page = shown.page - 1)}>Previous</Button>
-          <span class="muted">Page {fmt(shown.page)} of {fmt(shown.pages)}</span>
-          <Button variant="secondary" size="small" icon="mdi:chevron-right" disabled={shown.page >= shown.pages} onclick={() => (page = shown.page + 1)}>Next</Button>
-        </nav>
+      {#if results.length > 0}
+        <Pager listKey={LIST_KEY} total={results.length} bind:page bind:size={pageSize} name="Packaged icons" />
       {/if}
     {/if}
   </div>
 
-  <h4 class="minor-title">Built-in categories</h4>
-  {#if builtIns.length === 0}
-    <p class="muted">{lib.loadedAt ? 'There are no built-in categories.' : 'Loading…'}</p>
-  {:else}
-    <p class="muted small">They come with HOPS and can't be renamed or deleted; your own icons can go in them.</p>
-    <ul class="cat-list" aria-label="Built-in categories">
-      {#each builtIns as c (c.id)}
-        {@const n = packagedPerCategory.get(c.id) ?? 0}
-        <li class="cat-row">
-          <span class="cat-name">{c.name}</span>
-          <span class="cat-count">{fmt(n)} packaged icon{n === 1 ? '' : 's'}</span>
-          <Button variant="ghost" size="small" onclick={() => showCategory(c.id)} disabled={n === 0} ariaLabel={`Show ${c.name}`}>Show</Button>
-        </li>
-      {/each}
-    </ul>
-  {/if}
 </section>
 
 <style>
@@ -281,17 +248,26 @@
     margin-bottom: 1.75rem;
   }
 
+  .section-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 0.5rem 1rem;
+    margin-bottom: 0.5rem;
+  }
+
   .sub-title {
     font-size: 1.05rem;
-    margin: 0 0 0.5rem;
+    margin: 0;
     color: var(--text-primary);
   }
 
-  .minor-title {
-    font-size: 0.95rem;
-    margin: 1.25rem 0 0.4rem;
-    color: var(--text-primary);
+  .heading-count {
+    font-weight: 400;
+    color: var(--text-secondary);
   }
+
 
   .intro {
     margin: 0 0 0.75rem;
@@ -313,13 +289,6 @@
     margin-left: 0.5rem;
   }
 
-  .toolbar {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: flex-end;
-    gap: 0.75rem 1rem;
-    margin-bottom: 1rem;
-  }
 
   .field {
     display: flex;
@@ -329,11 +298,7 @@
     color: var(--text-secondary);
   }
 
-  .field.grow {
-    flex: 1 1 14rem;
-  }
 
-  .field input,
   .field select {
     padding: 0.45rem 0.6rem;
     border: 1px solid var(--border);
@@ -367,8 +332,6 @@
 
   .loading-mark {
     display: inline-block;
-    width: 28px;
-    height: 28px;
     border-radius: 4px;
     background: var(--text-secondary);
     opacity: 0.25;
@@ -387,45 +350,10 @@
     }
   }
 
-  .pager {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: center;
-    gap: 0.75rem;
-    margin-top: 0.75rem;
-  }
 
-  .cat-list {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-  }
 
-  .cat-row {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.5rem 1rem;
-    padding: 0.4rem 0.75rem;
-    border-bottom: 1px solid var(--border);
-  }
 
-  .cat-row:last-child {
-    border-bottom: none;
-  }
 
-  .cat-name {
-    flex: 1 1 10rem;
-    color: var(--text-primary);
-    overflow-wrap: anywhere;
-  }
 
-  .cat-count {
-    color: var(--text-secondary);
-    font-size: 0.85rem;
-  }
 
 </style>

@@ -13,6 +13,12 @@ const UploadsCategoryID = "uploads"
 // HOPS, Discovery).
 const FoundIconsCategoryID = "found"
 
+// FoundIconsCategoryName is that category's shown name (3.2: "Discovered").
+const FoundIconsCategoryName = "Discovered"
+
+// foundIconsCategoryOldName is the name installs seeded before 3.2 have.
+const foundIconsCategoryOldName = "Found on your network"
+
 // seedIconData seeds the database with icon categories and generic category icons.
 // App-specific icons are loaded from the embedded filesystem by ImportDashboardIcons.
 //
@@ -39,7 +45,7 @@ func seedIconData(db *sql.DB) error {
 		// built in, so it can't be renamed or deleted; no app meaning.
 		{UploadsCategoryID, "Uploads", "mdi:upload", -1},
 		// Pages' own icons, saved when a tile is made with one: built in too.
-		{FoundIconsCategoryID, "Found on your network", "mdi:lan", -1},
+		{FoundIconsCategoryID, FoundIconsCategoryName, "mdi:lan", -1},
 		{"containers", "Containers", "mdi:docker", 0},
 		{"media", "Media & Streaming", "mdi:play-circle", 1},
 		{"downloads", "Downloads", "mdi:download", 2},
@@ -271,6 +277,14 @@ func seedIconData(db *sql.DB) error {
 				return fmt.Errorf("failed to repoint preset icon in %s: %w", table, err)
 			}
 		}
+	}
+
+	// 3.2 renamed the built-in "Found on your network" category to "Discovered". The seed above is
+	// INSERT OR IGNORE, so an existing install keeps the old name: rename it here, only the built-in
+	// row and only while it still has the old name, so a name changed any other way is left alone.
+	if _, err := tx.Exec("UPDATE icon_categories SET name = ? WHERE id = ? AND is_preset = 1 AND name = ?",
+		FoundIconsCategoryName, FoundIconsCategoryID, foundIconsCategoryOldName); err != nil {
+		return fmt.Errorf("failed to rename the %s icon category: %w", FoundIconsCategoryID, err)
 	}
 
 	// Commit transaction

@@ -27,7 +27,7 @@ import (
 
 // A page's own icon (its favicon), found by the address lookup or a scan, is
 // only a candidate until a tile is made with it: then it is saved into the
-// icon library (Settings › Icons › "Found on your network"), once per
+// icon library (Settings › Icons › "Discovered"), once per
 // picture (by a hash of its bytes: the same picture twice is one icon), and
 // the tile uses the library's address. HOPS never links a tile to the
 // device's own icon address. The checks are an upload's: the icon size limit
@@ -36,8 +36,8 @@ import (
 
 // addressIconPrefix starts the id (and file name) of a picture added From
 // address in the icon picker; the rest is the same hash as a found icon's.
-// Both live in "Found on your network"; the prefix is the icon's source tag
-// ("From an address" / "Found on your network").
+// Both live in "Discovered"; the prefix is the icon's source tag
+// ("From an address" / "Discovered").
 const addressIconPrefix = "addr-"
 
 // foundIconPrefix starts the file name (and id) of a found icon; the rest is
@@ -266,7 +266,7 @@ func (r *Router) handleFoundIcon(w http.ResponseWriter, req *http.Request) {
 //     credentials), runs an upload's checks on it, and returns it as a
 //     preview {"dataUrl", "contentType", "bytes"}. Nothing is saved.
 //   - {"dataUrl": "data:image/…", "name": "…"}: Add. The previewed picture is
-//     saved into "Found on your network" with a found icon's de-duplication
+//     saved into "Discovered" with a found icon's de-duplication
 //     (the same picture is one icon) and {"id", "url", "name", "created"} is
 //     returned. The tile then uses the library's address, never the web address.
 //

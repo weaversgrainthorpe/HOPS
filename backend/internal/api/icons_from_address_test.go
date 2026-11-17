@@ -15,7 +15,7 @@ import (
 
 // The icon picker's "From address": the server fetches a pasted picture
 // address once (the lookup's fetcher and SSRF policy), shows it as a preview,
-// and Add saves it into "Found on your network" with a found icon's
+// and Add saves it into "Discovered" with a found icon's
 // de-duplication. Every refusal says what happened and what to do next.
 
 func pictureSite(t *testing.T, pic []byte) *httptest.Server {
@@ -91,7 +91,7 @@ func TestIconFromAddress_PreviewThenAddOnce(t *testing.T) {
 	}
 	var cat string
 	if err := db.QueryRow("SELECT category_id FROM icons WHERE id = ?", saved["id"]).Scan(&cat); err != nil || cat != database.FoundIconsCategoryID {
-		t.Fatalf("saved in %q (%v), want Found on your network", cat, err)
+		t.Fatalf("saved in %q (%v), want Discovered", cat, err)
 	}
 
 	// The same picture again, by address or as a page's favicon: the one icon, not a copy;

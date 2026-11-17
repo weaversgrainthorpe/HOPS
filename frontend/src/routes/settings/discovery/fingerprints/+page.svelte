@@ -13,7 +13,9 @@
     categoryLabel, type Fingerprint, type ImportReport,
   } from '$lib/utils/api';
   import { SIGNED_OUT_TEXT } from '$lib/utils/answerText';
-  import { filterFingerprints, pageOf, pageCount, type FingerprintSourceFilter } from '$lib/settings/fingerprintRows';
+  import { filterFingerprints, type FingerprintSourceFilter } from '$lib/settings/fingerprintRows';
+  import Pager from '$lib/components/shared/Pager.svelte';
+  import { paginate, readPageSize } from '$lib/utils/pager';
 
   let rows = $state<Fingerprint[]>([]);
   let limit = $state(5000);
@@ -22,7 +24,11 @@
   let actionError = $state('');
   let q = $state('');
   let source = $state<FingerprintSourceFilter>('all');
-  let page = $state(0);
+  // The shared pager (1-based pages, rows per page remembered in this browser per list).
+  const LIST_KEY = 'settings-fingerprints';
+  const REPORT_KEY = 'settings-fingerprints-report';
+  let page = $state(1);
+  let pageSize = $state(readPageSize(LIST_KEY));
   // Set by a "Known as" link: show exactly that hash (not every hash containing the digits).
   let exactHash = $state<number | null>(null);
 
@@ -31,18 +37,17 @@
 
   let report = $state<ImportReport | null>(null);
   let importing = $state(false);
-  let reportPage = $state(0);
+  let reportPage = $state(1);
+  let reportSize = $state(readPageSize(REPORT_KEY));
   let refusedOnly = $state(false);
   const reportLines = $derived(report ? (refusedOnly ? report.lines.filter((l) => l.status === 'refused') : report.lines) : []);
-  const reportPages = $derived(pageCount(reportLines.length));
-  const reportShown = $derived(pageOf(reportLines, Math.min(reportPage, reportPages - 1)));
+  const reportShown = $derived(paginate(reportLines, reportPage, reportSize).items);
   let fileInput = $state<HTMLInputElement>();
 
   const SOURCE_LABEL: Record<string, string> = { builtin: 'Built-in', added: 'Added', imported: 'Imported' };
 
   const filtered = $derived(exactHash !== null ? rows.filter((r) => r.hash === exactHash) : filterFingerprints(rows, q, source));
-  const pages = $derived(pageCount(filtered.length));
-  const shown = $derived(pageOf(filtered, Math.min(page, pages - 1)));
+  const shown = $derived(paginate(filtered, page, pageSize).items);
   const counts = $derived({
     all: rows.length,
     builtin: rows.filter((r) => r.source === 'builtin').length,
@@ -51,8 +56,8 @@
   });
 
   // A new filter starts from the first page.
-  function setSource(s: FingerprintSourceFilter) { source = s; page = 0; }
-  function onQuery() { page = 0; exactHash = null; }
+  function setSource(s: FingerprintSourceFilter) { source = s; page = 1; }
+  function onQuery() { page = 1; exactHash = null; }
 
   onMount(async () => {
     await waitForAuthChecked();
@@ -124,7 +129,7 @@
     if (!file) return;
     actionError = '';
     report = null;
-    reportPage = 0;
+    reportPage = 1;
     refusedOnly = false;
     importing = true;
     try {
@@ -197,7 +202,7 @@
       {#if report.blankLines > 0}<p class="muted small">{report.blankLines} blank {report.blankLines === 1 ? 'line' : 'lines'} ignored.</p>{/if}
       {#if report.lines.length > 0}
         {#if report.refused > 0}
-          <label class="check"><input type="checkbox" bind:checked={refusedOnly} onchange={() => (reportPage = 0)} /> Refused only ({report.refused})</label>
+          <label class="check"><input type="checkbox" bind:checked={refusedOnly} onchange={() => (reportPage = 1)} /> Refused only ({report.refused})</label>
         {/if}
         <div class="table-scroll">
           <table class="data-table" aria-label="Import report">
@@ -214,12 +219,8 @@
             </tbody>
           </table>
         </div>
-        {#if reportPages > 1}
-          <nav class="pager" aria-label="Report pages">
-            <button type="button" class="action" aria-label="Previous report page" disabled={reportPage <= 0} onclick={() => (reportPage = Math.max(0, reportPage - 1))}>‹ Previous</button>
-            <span>Report page {Math.min(reportPage, reportPages - 1) + 1} of {reportPages}</span>
-            <button type="button" class="action" aria-label="Next report page" disabled={reportPage >= reportPages - 1} onclick={() => (reportPage = Math.min(reportPages - 1, reportPage + 1))}>Next ›</button>
-          </nav>
+        {#if reportLines.length > 25}
+          <Pager listKey={REPORT_KEY} total={reportLines.length} bind:page={reportPage} bind:size={reportSize} name="Report" />
         {/if}
       {/if}
       <Button variant="secondary" onclick={() => (report = null)}>Dismiss report</Button>
@@ -293,12 +294,8 @@
         </tbody>
       </table></div>
 
-      {#if pages > 1}
-        <nav class="pager" aria-label="Fingerprint pages">
-          <button type="button" class="action" aria-label="Previous page" disabled={page <= 0} onclick={() => (page = Math.max(0, page - 1))}>‹ Previous</button>
-          <span>Page {Math.min(page, pages - 1) + 1} of {pages}</span>
-          <button type="button" class="action" aria-label="Next page" disabled={page >= pages - 1} onclick={() => (page = Math.min(pages - 1, page + 1))}>Next ›</button>
-        </nav>
+      {#if filtered.length > 25}
+        <Pager listKey={LIST_KEY} total={filtered.length} bind:page bind:size={pageSize} name="Fingerprint" />
       {/if}
     {/if}
   {/if}
@@ -338,5 +335,4 @@
   .action:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   .action.danger { background: var(--danger-solid); border-color: var(--danger-solid); color: #fff; }
   .action.danger:hover { background: var(--danger-solid-hover); border-color: var(--danger-solid-hover); }
-  .pager { display: flex; gap: 0.8rem; align-items: center; justify-content: center; margin-top: 1rem; }
 </style>

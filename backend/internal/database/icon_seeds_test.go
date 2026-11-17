@@ -1,6 +1,7 @@
 package database
 
 import (
+	"database/sql"
 	"encoding/json"
 	"os"
 	"strings"
@@ -99,4 +100,66 @@ func TestSeedRepointsAliasIcons(t *testing.T) {
 	if a != "mdi:sitemap" || b != "mdi:upload" || c != "mdi:workflow" {
 		t.Fatalf("preset=%q uploads=%q user=%q", a, b, c)
 	}
+}
+
+// 3.2: the built-in "found" category is called Discovered. A fresh database gets the new name, an
+// install seeded with the old name is renamed, and a name changed any other way is left alone.
+func TestSeedRenamesFoundCategoryToDiscovered(t *testing.T) {
+	name := func(t *testing.T, db interface {
+		QueryRow(string, ...any) *sql.Row
+	}) string {
+		t.Helper()
+		var n string
+		if err := db.QueryRow("SELECT name FROM icon_categories WHERE id=?", FoundIconsCategoryID).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	t.Run("fresh", func(t *testing.T) {
+		db := newSchemaDB(t)
+		if err := seedIconData(db); err != nil {
+			t.Fatal(err)
+		}
+		if n := name(t, db); n != "Discovered" {
+			t.Fatalf("fresh name %q", n)
+		}
+	})
+	t.Run("old name", func(t *testing.T) {
+		db := newSchemaDB(t)
+		if _, err := db.Exec("UPDATE icon_categories SET name='Found on your network', is_preset=1 WHERE id=?", FoundIconsCategoryID); err != nil {
+			t.Fatal(err)
+		}
+		for i := 0; i < 2; i++ { // idempotent: a second start changes nothing
+			if err := seedIconData(db); err != nil {
+				t.Fatal(err)
+			}
+			if n := name(t, db); n != "Discovered" {
+				t.Fatalf("start %d: name %q", i+1, n)
+			}
+		}
+	})
+	t.Run("changed name", func(t *testing.T) {
+		db := newSchemaDB(t)
+		if _, err := db.Exec("UPDATE icon_categories SET name='My network finds', is_preset=1 WHERE id=?", FoundIconsCategoryID); err != nil {
+			t.Fatal(err)
+		}
+		if err := seedIconData(db); err != nil {
+			t.Fatal(err)
+		}
+		if n := name(t, db); n != "My network finds" {
+			t.Fatalf("changed name became %q", n)
+		}
+	})
+	t.Run("not built in", func(t *testing.T) {
+		db := newSchemaDB(t)
+		if _, err := db.Exec("UPDATE icon_categories SET name='Found on your network', is_preset=0 WHERE id=?", FoundIconsCategoryID); err != nil {
+			t.Fatal(err)
+		}
+		if err := seedIconData(db); err != nil {
+			t.Fatal(err)
+		}
+		if n := name(t, db); n != "Found on your network" {
+			t.Fatalf("a non-preset row was renamed to %q", n)
+		}
+	})
 }

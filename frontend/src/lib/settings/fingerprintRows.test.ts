@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { filterFingerprints, pageOf, pageCount } from './fingerprintRows';
+import { filterFingerprints } from './fingerprintRows';
 import type { Fingerprint } from '$lib/utils/api';
 
 const fp = (over: Partial<Fingerprint>): Fingerprint => ({
@@ -33,25 +33,5 @@ describe('filterFingerprints', () => {
   });
   it('combines query and source', () => {
     expect(filterFingerprints(rows, 'network', 'added').map((r) => r.name)).toEqual(['Pi-hole']);
-  });
-});
-
-describe('pageOf', () => {
-  const many = Array.from({ length: 250 }, (_, i) => i);
-  it('pages of 100 by default, zero-based', () => {
-    expect(pageOf(many, 0)).toHaveLength(100);
-    expect(pageOf(many, 2)).toEqual(many.slice(200));
-  });
-  it('past the end is empty, negative clamps to the first page', () => {
-    expect(pageOf(many, 3)).toEqual([]);
-    expect(pageOf(many, -1)[0]).toBe(0);
-  });
-  it('takes a size', () => {
-    expect(pageOf(many, 1, 10)[0]).toBe(10);
-  });
-  it('pageCount is at least 1', () => {
-    expect(pageCount(0)).toBe(1);
-    expect(pageCount(250)).toBe(3);
-    expect(pageCount(200)).toBe(2);
   });
 });

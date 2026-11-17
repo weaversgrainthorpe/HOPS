@@ -66,10 +66,10 @@ describe('group heading words', () => {
 
 	it('the source tag only where it adds to the category (never the same words twice)', () => {
 		expect(shownSourceTag({ id: 'abc', categoryId: 'uploads' }, 'Uploads')).toBeNull();
-		expect(shownSourceTag({ id: 'found-1', categoryId: 'found' }, 'Found on your network')).toBeNull();
+		expect(shownSourceTag({ id: 'found-1', categoryId: 'found' }, 'Discovered')).toBeNull();
 		expect(shownSourceTag({ id: 'abc', categoryId: 'mine' }, 'Mine')).toBe('Uploaded');
-		expect(shownSourceTag({ id: 'found-1', categoryId: 'mine' }, 'Mine')).toBe('Found on your network');
-		expect(shownSourceTag({ id: 'addr-1', categoryId: 'found' }, 'Found on your network')).toBe('From an address');
+		expect(shownSourceTag({ id: 'found-1', categoryId: 'mine' }, 'Mine')).toBe('Discovered');
+		expect(shownSourceTag({ id: 'addr-1', categoryId: 'found' }, 'Discovered')).toBe('From an address');
 		// A category of your own named like the tag: said once.
 		expect(shownSourceTag({ id: 'abc', categoryId: 'my-up' }, 'Uploaded')).toBeNull();
 	});

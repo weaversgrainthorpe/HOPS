@@ -48,7 +48,8 @@ function bundleCounts(): { mdi: number; si: number } {
 const fmt = (n: number) => n.toLocaleString('en-GB');
 const results = (page: Page) => page.getByRole('list', { name: 'Packaged icons' });
 const cardOf = (page: Page, key: string) => results(page).locator(`[data-key="${key}"]`);
-const search = (page: Page) => page.getByLabel('Search packaged icons');
+// The page's one search, at the top: it filters Your icons and Packaged icons together.
+const search = (page: Page) => page.getByLabel('Search icons');
 
 async function openIcons(page: Page) {
 	await page.goto('/settings/icons');
@@ -101,13 +102,66 @@ test.describe('Settings › Icons › Packaged icons', () => {
 		await expect(page.getByText('No packaged icons match "zz-nothing-zz" in Preset library.')).toBeVisible();
 	});
 
-	test('results come one page at a time', async ({ page }) => {
+	test('results come one page at a time: the folder page buttons, Rows per page remembered in this browser', async ({ page }) => {
+		await page.goto('/settings/icons');
+		await page.evaluate(() => localStorage.removeItem('hops-rows-per-page:settings-icons-packaged'));
 		await openIcons(page);
-		await expect(page.getByText(/^Showing 1–48 of [\d,]+/)).toBeVisible();
-		await expect(results(page).locator(':scope > li')).toHaveCount(48);
-		await page.getByRole('button', { name: 'Next' }).click();
-		await expect(page.getByText(/^Showing 49–96 of [\d,]+/)).toBeVisible();
-		await expect(results(page).locator(':scope > li')).toHaveCount(48);
+		const pager = page.locator('[data-pager="settings-icons-packaged"]');
+		await expect(pager.getByText(/^Showing 1–50 of [\d,]+/)).toBeVisible();
+		await expect(results(page).locator(':scope > li')).toHaveCount(50);
+		const nav = page.getByRole('navigation', { name: 'Packaged icons pages' });
+		await expect(nav.getByRole('button', { name: 'Page 1' })).toHaveAttribute('aria-current', 'page');
+		await nav.getByRole('button', { name: 'Next page' }).click();
+		await expect(pager.getByText(/^Showing 51–100 of [\d,]+/)).toBeVisible();
+		await expect(nav.getByRole('button', { name: 'Page 2' })).toHaveAttribute('aria-current', 'page');
+		await pager.getByLabel('Rows per page').selectOption('25');
+		await expect(results(page).locator(':scope > li')).toHaveCount(25);
+		await expect(pager.getByText(/^Showing 51–75 of [\d,]+/)).toBeVisible();
+		await page.reload();
+		await expect(results(page).locator(':scope > li')).toHaveCount(25);
+		await expect(page.locator('[data-pager="settings-icons-packaged"]').getByLabel('Rows per page')).toHaveValue('25');
+		await page.evaluate(() => localStorage.removeItem('hops-rows-per-page:settings-icons-packaged'));
+	});
+
+	test('a thumbnail opens a larger preview, an overlay that stays on screen at 375 px; Escape closes it', async ({ page }) => {
+		await page.setViewportSize({ width: 375, height: 740 });
+		await openIcons(page);
+		await search(page).fill('plex');
+		const thumb = cardOf(page, 'dashboard:plex').getByRole('button', { name: /^Preview / });
+		const before = await page.evaluate(() => document.documentElement.scrollHeight);
+		await thumb.click();
+		await expect(thumb).toHaveAttribute("aria-expanded", "true");
+		const pop = page.locator('[data-preview-pop]');
+		await expect(pop).toBeVisible();
+		await expect(pop).toContainText('Dashboard Icons');
+		const box = (await pop.boundingBox())!;
+		expect(box.x).toBeGreaterThanOrEqual(0);
+		expect(box.x + box.width).toBeLessThanOrEqual(375);
+		expect(box.width).toBeGreaterThanOrEqual(160);
+		// An overlay: the page neither grows nor scrolls sideways.
+		expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(before);
+		expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+		await page.keyboard.press('Escape');
+		await expect(pop).toHaveCount(0);
+		await thumb.blur();
+		await thumb.focus();
+		await expect(pop).toBeVisible();
+	});
+
+	test('typing in the top search narrows both sections, each heading counting its matches', async ({ page }) => {
+		await openIcons(page);
+		await expect(page.getByText(/still loading/)).toHaveCount(0);
+		const pkgHeading = page.getByRole('heading', { name: /^Packaged icons \([\d,]+\)$/, level: 3 });
+		const before = Number((await pkgHeading.textContent())!.replace(/\D/g, ''));
+		await search(page).fill('zz-nothing-zz');
+		await expect(page.getByRole('heading', { name: 'Packaged icons (0)', level: 3 })).toBeVisible();
+		await expect(page.getByRole('heading', { name: 'Your icons (0)', level: 3 })).toBeVisible();
+		await expect(page.getByText('No packaged icons match "zz-nothing-zz".')).toBeVisible();
+		await search(page).fill('plex');
+		const after = Number((await pkgHeading.textContent())!.replace(/\D/g, ''));
+		expect(after).toBeGreaterThan(0);
+		expect(after).toBeLessThan(before);
+		await expect(page.getByRole('searchbox')).toHaveCount(1);
 	});
 
 	test('an online-only name previews after a pause, in one batch, with a mocked API', async ({ page }) => {
@@ -143,14 +197,19 @@ test.describe('Settings › Icons › Packaged icons', () => {
 		await expect(slot.locator('svg')).toBeVisible();
 	});
 
-	test('the built-in categories are listed with counts, read-only, and can be viewed', async ({ page }) => {
+	test('the Category list counts every category (Uploads, Discovered, then A–Z) and filters packaged icons', async ({ page }) => {
 		await openIcons(page);
-		const cats = page.getByRole('list', { name: 'Built-in categories' });
-		const media = cats.getByRole('listitem').filter({ hasText: 'Media & Streaming' });
-		await expect(media).toContainText(/[1-9][\d,]* packaged icons/);
-		await expect(cats.getByRole('button', { name: /Rename|Delete/ })).toHaveCount(0);
-		await media.getByRole('button', { name: 'Show Media & Streaming' }).click();
-		await expect(page.getByLabel('Built-in category')).toHaveValue('media');
+		await expect(page.getByRole('list', { name: 'Built-in categories' })).toHaveCount(0);
+		const cat = page.getByLabel('Category', { exact: true });
+		const labels = await cat.locator('option').allTextContents();
+		expect(labels[0]).toBe('All categories');
+		expect(labels[1]).toMatch(/^Uploads \([\d,]+\)$/);
+		expect(labels[2]).toMatch(/^Discovered \([\d,]+\)$/);
+		expect(labels[3]).toMatch(/^─+$/);
+		const rest = labels.slice(4).map((l) => l.replace(/ \([\d,]+\)$/, ''));
+		expect(rest).toEqual([...rest].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' })));
+		expect(labels.find((l) => l.startsWith('Media & Streaming'))).toMatch(/\([1-9][\d,]*\)$/);
+		await cat.selectOption('media');
 		const cards = results(page).locator(':scope > li');
 		await expect(cards.first()).toContainText('Media & Streaming');
 		const texts = await cards.allTextContents();

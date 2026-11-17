@@ -6,7 +6,7 @@ import {
 	packagedUses,
 	parsePackagedResponse,
 	packagedCounts,
-	PACKAGED_PAGE_SIZE,
+	packagedCategoryCounts,
 	SOURCE_LABEL,
 	type PackagedIcon
 } from './packagedIcons';
@@ -111,7 +111,6 @@ describe('searchPackaged', () => {
 describe('paginate', () => {
 	const list = Array.from({ length: 101 }, (_, i) => i);
 	it('slices a page and reports its range', () => {
-		expect(PACKAGED_PAGE_SIZE).toBeLessThanOrEqual(60);
 		const p = paginate(list, 1, 48);
 		expect(p).toMatchObject({ page: 1, pages: 3, start: 1, end: 48, total: 101 });
 		expect(p.items).toEqual(list.slice(0, 48));
@@ -121,6 +120,19 @@ describe('paginate', () => {
 		expect(paginate(list, 9, 48).page).toBe(3);
 		expect(paginate(list, 0, 48).page).toBe(1);
 		expect(paginate([], 2, 48)).toMatchObject({ page: 1, pages: 1, start: 0, end: 0, total: 0, items: [] });
+	});
+});
+
+describe('packagedCategoryCounts', () => {
+	it('counts the packaged icons per built-in category, the same rows the list shows', () => {
+		const m = packagedCategoryCounts({ dashboardNames: ['plex', 'plex-dark', 'sonarr', 'complex-thing'], libraryIcons: library });
+		expect(Object.fromEntries(m)).toEqual({ media: 2, downloads: 1, networking: 1 });
+		const fromPool = new Map<string, number>();
+		for (const i of pool) if (i.categoryId) fromPool.set(i.categoryId, (fromPool.get(i.categoryId) ?? 0) + 1);
+		expect(m).toEqual(fromPool);
+	});
+	it('without the server list, counts the Dashboard Icons the library has', () => {
+		expect(Object.fromEntries(packagedCategoryCounts({ dashboardNames: null, libraryIcons: library }))).toEqual({ media: 2, downloads: 1, networking: 1 });
 	});
 });
 

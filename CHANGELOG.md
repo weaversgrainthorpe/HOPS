@@ -451,13 +451,27 @@ rest yourself, from the screen, without waiting for a release.
   that uses it is listed, a tile with **Locate** and **Edit…** (change its
   icon there and it moves under its new icon). Search finds an icon by a
   tile or place that uses it too.
+- **Settings › Icons: one search for everything.** One **Search**,
+  **Category** and **Sort by** at the top filter both **Your icons** and
+  **Packaged icons**, and each heading counts its matches. **Category**
+  shows how many icons each category holds, with **Uploads** and
+  **Discovered** first and the rest A to Z (the icon picker and **Upload
+  into** use the same order). Point at, Tab to or tap an icon's picture
+  to see it large with its name and source; **Edit…** shows it large too.
+- **Rows per page.** Packaged icons, Your icons (over 50) and Icon
+  fingerprints page with a folder's page buttons (« ‹ 1 2 3 › »), *Showing
+  x–y of n*, and **Rows per page** 25, 50, 100 or 200, remembered per list
+  in this browser.
+- **"Found on your network" is now "Discovered".** The built-in category
+  for icons HOPS saves from your devices' pages is renamed when HOPS
+  starts, unless you had given it another name.
 - **Services recognised by how their icon looks.** When no app claims a
   page, HOPS compares the page's icon with the icons it ships with; a close
   match names the service and says *Matched by its icon*. Discovery, the
   tile dialog and **Add to HOPS** all use it.
 - **A page's own icon, kept once.** When HOPS knows no icon for an address,
-  a new tile gets the page's own icon, saved once into **Found on your
-  network** in your icons; the same picture is never saved twice.
+  a new tile gets the page's own icon, saved once into **Discovered** in
+  your icons; the same picture is never saved twice.
 - **Act on report rows.** Rows on Dead links, Duplicates, Check all links
   and Blocked status checks have **Locate**, **Edit…**, **Open address** and
   **Delete**, and the report updates the row without being run again.

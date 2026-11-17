@@ -607,7 +607,7 @@ describe('/settings/icons', () => {
 			render(Page);
 			await list();
 			await waitFor(() => expect(pcard('simple-icons:plex')).toBeTruthy());
-			await fireEvent.input(screen.getByLabelText('Search packaged icons'), { target: { value: 'plex' } });
+			await fireEvent.input(screen.getByLabelText('Search icons'), { target: { value: 'plex' } });
 			const keys = () => [...document.querySelectorAll('[aria-label="Packaged icons"] [data-key]')].map((e) => e.getAttribute('data-key'));
 			expect(keys()).toEqual(['dashboard:plex', 'mdi:plex', 'simple-icons:plex']);
 			await fireEvent.change(screen.getByLabelText('Source'), { target: { value: 'simple-icons' } });
@@ -616,15 +616,22 @@ describe('/settings/icons', () => {
 			expect(screen.getByText('No packaged icons match "plex" in Preset library.')).toBeTruthy();
 		});
 
-		it('shows one page at a time', async () => {
+		it('shows one page at a time with the shared pager: 50 rows by default, Rows per page beside it', async () => {
+			localStorage.removeItem('hops-rows-per-page:settings-icons-packaged');
 			names.load.mockResolvedValue({ suggest: Array.from({ length: 120 }, (_, i) => `mdi:n${i}`), known: new Set() });
 			render(Page);
 			await list();
-			await waitFor(() => expect(screen.getByText(/^Showing 1–48 of 1/)).toBeTruthy());
-			expect(document.querySelectorAll('[aria-label="Packaged icons"] > li')).toHaveLength(48);
-			await fireEvent.click(screen.getByRole('button', { name: 'Next' }));
-			expect(screen.getByText(/^Showing 49–96 of/)).toBeTruthy();
-			expect(screen.getByText(/^Page 2 of/)).toBeTruthy();
+			await waitFor(() => expect(screen.getAllByText(/^Showing 1–50 of 1/).length).toBeGreaterThan(0));
+			expect(document.querySelectorAll('[aria-label="Packaged icons"] > li')).toHaveLength(50);
+			const nav = screen.getByRole('navigation', { name: 'Packaged icons pages' });
+			await fireEvent.click(within(nav).getByRole('button', { name: 'Next page' }));
+			expect(screen.getAllByText(/^Showing 51–100 of/).length).toBeGreaterThan(0);
+			expect(within(nav).getByRole('button', { name: 'Page 2' }).getAttribute('aria-current')).toBe('page');
+			await fireEvent.change(screen.getByLabelText('Rows per page'), { target: { value: '25' } });
+			expect(document.querySelectorAll('[aria-label="Packaged icons"] > li')).toHaveLength(25);
+			expect(screen.getAllByText(/^Showing 51–75 of/).length).toBeGreaterThan(0); // the first row stays on screen
+			expect(localStorage.getItem('hops-rows-per-page:settings-icons-packaged')).toBe('25');
+			localStorage.removeItem('hops-rows-per-page:settings-icons-packaged');
 		});
 
 		it('says where a packaged icon is used, and "unknown" without the usage', async () => {
@@ -657,15 +664,24 @@ describe('/settings/icons', () => {
 			await waitFor(() => expect(usedOf(pcard('dashboard:plex'))).toBe('where used: unknown'));
 		});
 
-		it('built-in categories are listed with counts, viewable, not editable', async () => {
+		it('no "Built-in categories" list: their counts are in the Category list, which filters packaged icons too', async () => {
 			render(Page);
-			const cats = await screen.findByRole('list', { name: 'Built-in categories' });
-			const row = within(cats).getByText('Containers').closest('li') as HTMLElement;
-			await waitFor(() => expect(row.textContent).toContain('2 packaged icons'));
-			expect(within(cats).queryAllByRole('button', { name: /Rename|Delete/ })).toHaveLength(0);
-			await fireEvent.click(within(row).getByRole('button', { name: 'Show Containers' }));
+			await list();
+			expect(screen.queryByRole('list', { name: 'Built-in categories' })).toBeNull();
+			expect(screen.queryByText('Built-in categories', { selector: 'h4' })).toBeNull();
+			expect(screen.queryByLabelText('Built-in category')).toBeNull();
+			expect(screen.queryByLabelText('Search packaged icons')).toBeNull();
+			const cat = screen.getByLabelText('Category') as HTMLSelectElement;
+			// Containers: Bravo (yours) + Docker and Container (packaged).
+			await waitFor(() => expect([...cat.options].map((o) => o.textContent)).toContain('Containers (3)'));
+			await fireEvent.change(cat, { target: { value: 'containers' } });
 			const keys = [...document.querySelectorAll('[aria-label="Packaged icons"] [data-key]')].map((e) => e.getAttribute('data-key'));
 			expect(keys).toEqual(['dashboard:docker', 'preset:containers-generic']);
+			expect(screen.getByRole('heading', { name: 'Packaged icons (2)' })).toBeTruthy();
+			expect(screen.getByRole('heading', { name: 'Your icons (1)' })).toBeTruthy();
+			await fireEvent.change(cat, { target: { value: 'spare' } });
+			expect(screen.getByText('No packaged icons match in Spare.')).toBeTruthy();
+			expect(screen.getByText('None of your icons match in Spare.')).toBeTruthy();
 		});
 
 		it('a names list that failed to load is said, with the offline icons still listed', async () => {
@@ -678,36 +694,107 @@ describe('/settings/icons', () => {
 	});
 
 	describe('Your icons (the same name, counts and From address as the icon picker)', () => {
-		it('category chips count the icons they show, 0 included, and filter; a source tag only where it adds to the category', async () => {
+		it('the Category list: Uploads, Discovered, a separator, the rest A–Z with counts across both sections; a source tag only where it adds', async () => {
 			api.getIcons.mockResolvedValue([
 				...structuredClone(icons),
 				{ id: 'found-1', name: 'Router', icon: '', categoryId: 'found', imageUrl: '/icons/found-1.png', isPreset: false, createdAt: '' },
-				// An older Iconify-name entry: not one of Your icons, so no chip counts it.
+				// An older Iconify-name entry: not one of Your icons, so nothing counts it.
 				{ id: 'old-name', name: 'Old', icon: 'mdi:one', categoryId: 'mine', isPreset: false, createdAt: '' }
 			]);
 			api.getIconCategories.mockResolvedValue([
 				...structuredClone(cats),
-				{ id: 'found', name: 'Found on your network', icon: 'mdi:lan', order: -1, isPreset: true, createdAt: '' }
+				{ id: 'found', name: 'Discovered', icon: 'mdi:lan', order: -1, isPreset: true, createdAt: '' },
+				{ id: 'apps', name: 'apps', icon: 'mdi:apps', order: 30, isPreset: false, createdAt: '' }
 			]);
 			render(Page);
 			const grid = await screen.findByRole('list', { name: 'Your icons' });
-			expect(screen.getByRole('heading', { name: 'Your icons' })).toBeTruthy();
-			const chips = screen.getByRole('group', { name: 'Show your icons by category' });
-			const label = (b: HTMLElement) => b.textContent?.replace(/\s+/g, ' ').trim();
-			expect(within(chips).getAllByRole('button').map(label)).toEqual([
-				'All your icons 3',
-				'Uploads 0',
-				'Found on your network 1',
-				'Mine 1',
-				'Spare 0'
-			]);
-			// Found on your network, in Found on your network: said once (Task 46), never "· Found on your network · Found on your network".
+			expect(screen.getByRole('heading', { name: 'Your icons (3)' })).toBeTruthy();
+			expect(screen.queryByRole('group', { name: 'Show your icons by category' })).toBeNull();
+			const cat = screen.getByLabelText('Category') as HTMLSelectElement;
+			await waitFor(() =>
+				expect([...cat.options].map((o) => o.textContent)).toEqual([
+					'All categories', 'Uploads (0)', 'Discovered (1)', '──────────', 'apps (0)', 'Containers (3)', 'Mine (1)', 'Spare (0)'
+				])
+			);
+			const sep = [...cat.options][3];
+			expect(sep.disabled && sep.getAttribute('aria-hidden')).toBe('true');
+			// Upload into: the same order, no counts.
+			const into = screen.getByLabelText('Upload into') as HTMLSelectElement;
+			expect([...into.options].map((o) => o.textContent)).toEqual(['Uploads', 'Discovered', '──────────', 'apps', 'Containers', 'Mine', 'Spare']);
+			// Discovered, in Discovered: said once (Task 46), never "· Discovered · Discovered".
 			expect(card('Router').querySelector('.source-tag')).toBeNull();
-			expect(card('Router').querySelector('.details')!.textContent!.match(/Found on your network/g)).toHaveLength(1);
+			expect(card('Router').querySelector('.details')!.textContent!.match(/Discovered/g)).toHaveLength(1);
 			// An upload filed in Containers: the tag says what the category doesn't.
 			expect(card('Bravo').querySelector('.source-tag')?.textContent).toBe('Uploaded');
-			await fireEvent.click(within(chips).getByRole('button', { name: /Found on your network/ }));
+			await fireEvent.change(cat, { target: { value: 'found' } });
 			expect(rowsOf(grid)).toHaveLength(1);
+			expect(screen.getByRole('heading', { name: 'Your icons (1)' })).toBeTruthy();
+		});
+
+		it('one search at the top narrows both sections, each heading counting its matches', async () => {
+			render(Page);
+			await screen.findByRole('list', { name: 'Your icons' });
+			await waitFor(() => expect(document.querySelector('[data-key="simple-icons:plex"]')).toBeTruthy());
+			expect(screen.getAllByRole('searchbox')).toHaveLength(1);
+			await fireEvent.input(screen.getByLabelText('Search icons'), { target: { value: 'bravo' } });
+			expect(screen.getByRole('heading', { name: 'Your icons (1)' })).toBeTruthy();
+			expect(screen.getByRole('heading', { name: 'Packaged icons (0)' })).toBeTruthy();
+			expect(screen.getByText('No packaged icons match "bravo".')).toBeTruthy();
+			await fireEvent.input(screen.getByLabelText('Search icons'), { target: { value: 'plex' } });
+			// Your icons also match by a place that uses them (Alpha is used by the tile Plex).
+			expect(screen.getByRole('heading', { name: 'Your icons (1)' })).toBeTruthy();
+			expect(screen.getByRole('heading', { name: 'Packaged icons (3)' })).toBeTruthy();
+		});
+
+		it('hovering, focusing or Enter on a thumbnail shows a larger preview with the name and source; Escape closes it', async () => {
+			render(Page);
+			await screen.findByRole('list', { name: 'Your icons' });
+			const thumb = screen.getByRole('button', { name: 'Preview Bravo' });
+			const pop = () => document.querySelector('[data-preview-pop]') as HTMLElement | null;
+			await fireEvent.mouseEnter(thumb);
+			expect(pop()!.textContent).toContain('Bravo');
+			expect(pop()!.textContent).toContain('Uploaded · Containers');
+			expect((pop()!.querySelector('img') as HTMLImageElement).style.width).toBe('160px');
+			await fireEvent.mouseLeave(thumb);
+			expect(pop()).toBeNull();
+			await fireEvent.focus(thumb);
+			expect(pop()).not.toBeNull();
+			await fireEvent.keyDown(thumb, { key: 'Escape' });
+			expect(pop()).toBeNull();
+			await fireEvent.click(thumb, { detail: 0 });
+			expect(pop()).not.toBeNull();
+			// Packaged icons have it too.
+			await waitFor(() => expect(screen.getByRole('button', { name: 'Preview Docker' })).toBeTruthy());
+		});
+
+		it('the Edit… dialog shows the icon large at its top', async () => {
+			render(Page);
+			await screen.findByRole('list', { name: 'Your icons' });
+			await fireEvent.click(screen.getByRole('button', { name: 'Edit Bravo' }));
+			const img = (await screen.findByTestId('edit-preview')).querySelector('img') as HTMLImageElement;
+			expect(img.getAttribute('width')).toBe('128');
+			expect(img.getAttribute('alt')).toBe('Preview of Bravo');
+		});
+
+		it('more than 50 of your icons: the shared pager, Rows per page beside it', async () => {
+			localStorage.removeItem('hops-rows-per-page:settings-icons-yours');
+			api.getIcons.mockResolvedValue(
+				Array.from({ length: 60 }, (_, i) => ({ id: `u${i}`, name: `Up ${String(i).padStart(2, '0')}`, icon: '', categoryId: 'uploads', imageUrl: `/icons/u${i}.png`, isPreset: false, createdAt: '' }))
+			);
+			api.getIconUsage.mockResolvedValue({ fetchedAt: 'now', icons: {} });
+			render(Page);
+			const grid = await screen.findByRole('list', { name: 'Your icons' });
+			expect(rowsOf(grid)).toHaveLength(50);
+			const nav = screen.getByRole('navigation', { name: 'Your icons pages' });
+			await fireEvent.click(within(nav).getByRole('button', { name: 'Page 2' }));
+			expect(rowsOf(grid)).toHaveLength(10);
+			expect(screen.getByRole('heading', { name: 'Your icons (60)' })).toBeTruthy();
+		});
+
+		it('50 or fewer of your icons: no pager', async () => {
+			render(Page);
+			await screen.findByRole('list', { name: 'Your icons' });
+			expect(screen.queryByRole('navigation', { name: 'Your icons pages' })).toBeNull();
 		});
 
 		it('From address: preview, then Add puts it in Your icons; a refusal is shown in words', async () => {

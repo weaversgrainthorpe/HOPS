@@ -23,6 +23,7 @@
   import { focusTrap } from '$lib/utils/focusTrap';
   import { dialogContentKeydown, dialogWindowEscape } from '$lib/utils/dialogKeys';
   import { portal } from '$lib/utils/portal';
+  import { orderCategories } from '$lib/utils/categoryOrder';
 
   interface IconSelection {
     icon: string;
@@ -56,6 +57,7 @@
   let searchQuery = $state('');
   // The lists come from the shared icon library (also used by Settings › Icons), reloaded on open.
   let categories = $derived($iconLibrary.categories);
+  let orderedCats = $derived(orderCategories(categories));
   let icons = $derived($iconLibrary.icons);
   let loading = $derived($iconLibrary.state === 'idle' || ($iconLibrary.state === 'loading' && !$iconLibrary.loadedAt));
   let error = $derived($iconLibrary.state === 'failed' ? `Couldn't load the icons: ${$iconLibrary.error}` : null);
@@ -398,8 +400,9 @@
 
             <div class="category-divider"></div>
 
-            <!-- Regular Categories -->
-            {#each categories as category (category.id)}
+            <!-- Regular Categories: Uploads, Discovered, a divider, then the rest A–Z (the order every
+                 category list on Settings › Icons uses) -->
+            {#snippet catChip(category: IconCategory)}
               {@const n = counts.get(category.id) ?? 0}
               <button
                 class="category-tab"
@@ -412,6 +415,13 @@
                 <span>{category.name}</span>
                 <span class="badge" aria-label={`${n} icon${n === 1 ? '' : 's'}`}>{n}</span>
               </button>
+            {/snippet}
+            {#each orderedCats.head as category (category.id)}
+              {@render catChip(category)}
+            {/each}
+            {#if orderedCats.head.length > 0 && orderedCats.rest.length > 0}<div class="category-divider"></div>{/if}
+            {#each orderedCats.rest as category (category.id)}
+              {@render catChip(category)}
             {/each}
             <button
               class="category-tab add-category-tab"
