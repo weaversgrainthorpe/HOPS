@@ -77,7 +77,7 @@ describe('Add to HOPS copy the details', () => {
     await fireEvent.click(btn);
     await waitFor(() => expect(copyText).toHaveBeenCalledWith(expect.stringContaining('Address: https://example.lan/')));
     expect((await screen.findByText('Copied the details.')).getAttribute('role')).toBe('status');
-    expect(toasts().some((t) => t.type === 'success' && t.message === 'Copied the details')).toBe(true);
+    expect(toasts().some((t) => t.type === 'success')).toBe(false);
   });
   it('says so on the screen, with the details, when copyText throws', async () => {
     copyText.mockRejectedValue(new Error('the browser refused'));

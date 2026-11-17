@@ -158,12 +158,12 @@ describe('/settings/logs copy', () => {
 		copyText.mockReset();
 		copyText.mockResolvedValue(undefined);
 	});
-	it('copies the log text with copyText and says "Copied the log"', async () => {
+	it('copies the log text with copyText and says "Copied 2 log lines"', async () => {
 		render(Page);
 		await screen.findByRole('log');
 		await fireEvent.click(screen.getByRole('button', { name: /^Copy/ }));
 		await waitFor(() => expect(copyText).toHaveBeenCalledWith(expect.stringContaining('HOPS started')));
-		await waitFor(() => expect(toasts().some((t) => t.type === 'success' && t.message === 'Copied the log')).toBe(true));
+		await waitFor(() => expect(toasts().some((t) => t.type === 'success' && t.message === 'Copied 2 log lines')).toBe(true));
 	});
 	it('says so on the screen when copyText throws', async () => {
 		copyText.mockRejectedValue(new Error('the browser refused'));

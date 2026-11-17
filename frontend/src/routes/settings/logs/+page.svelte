@@ -98,7 +98,8 @@
     const text = logText(data, dataLevel);
     try {
       await copyText(text);
-      toast.success('Copied the log');
+      const n = data.records.length;
+      toast.success(`Copied ${n} log line${n === 1 ? '' : 's'}`);
     } catch (e) {
       toast.error(`${copyFailText('log', e, 'it')} Or use Download.`);
     }

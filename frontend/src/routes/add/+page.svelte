@@ -356,7 +356,6 @@
     try {
       await copyText(text);
       copyNote = 'Copied the details.';
-      toast.success('Copied the details');
     } catch (e) {
       copyNote = `${copyFailText('details', e, 'them')} The details: ${text.replace(/\n/g, ' · ')}`;
     }
