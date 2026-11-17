@@ -183,13 +183,18 @@ export class IconInUseError extends Error {
   }
 }
 
-/** 409 from DELETE /api/icon-categories/{id}: it still has icons; choose where they go. */
+/**
+ * 409 from DELETE /api/icon-categories/{id} or /api/backgrounds/categories/{id}: it still holds
+ * icons (or pictures); choose where they go. `count` is how many; `iconCount` is the same number.
+ */
 export class CategoryNotEmptyError extends Error {
+  count: number;
   iconCount: number;
-  constructor(message: string, iconCount: number) {
+  constructor(message: string, count: number) {
     super(message);
     this.name = 'CategoryNotEmptyError';
-    this.iconCount = iconCount;
+    this.count = count;
+    this.iconCount = count;
   }
 }
 
@@ -320,6 +325,9 @@ async function fetchAPI(endpoint: string, options: RequestInit = {}) {
       }
       if (response.status === 409 && typeof parsedBody?.iconCount === 'number') {
         throw new CategoryNotEmptyError(serverMsg || 'This category still has icons.', parsedBody.iconCount);
+      }
+      if (response.status === 409 && typeof parsedBody?.pictureCount === 'number') {
+        throw new CategoryNotEmptyError(serverMsg || 'This category still has pictures.', parsedBody.pictureCount);
       }
       if (response.status === 503 && parsedBody?.error === 'migration_failed') {
         throw new MigrationFailedError(typeof parsedBody.detail === 'string' ? parsedBody.detail : '', typeof parsedBody.kind === 'string' ? parsedBody.kind : '');
@@ -1347,10 +1355,33 @@ export async function getBackgroundUsage(): Promise<BackgroundUsage> {
   return parseBackgroundUsage(await fetchAPI('/backgrounds/usage'));
 }
 
-export async function createBackgroundCategory(category: BackgroundCategory): Promise<void> {
-  await fetchAPI('/backgrounds/categories', {
+/**
+ * POST /api/backgrounds/categories: the category as stored. Its id may differ from the one sent (the
+ * server picks a new one when that is taken), so use the answer's.
+ */
+export async function createBackgroundCategory(category: Partial<BackgroundCategory> & { name: string }): Promise<BackgroundCategory> {
+  return fetchAPI('/backgrounds/categories', {
     method: 'POST',
     body: JSON.stringify(category),
+  });
+}
+
+/** PUT /api/backgrounds/categories/{id}: rename one of your own background categories. */
+export async function updateBackgroundCategory(id: string, change: { name?: string; icon?: string }): Promise<void> {
+  await fetchAPI(`/backgrounds/categories/${encodeURIComponent(id)}`, {
+    method: 'PUT',
+    body: JSON.stringify(change),
+  });
+}
+
+/**
+ * DELETE /api/backgrounds/categories/{id}. A category with pictures is refused (CategoryNotEmptyError)
+ * unless `moveTo` names the category they go to. Pictures are never deleted with it.
+ */
+export async function deleteBackgroundCategory(id: string, opts: { moveTo?: string } = {}): Promise<void> {
+  const q = opts.moveTo ? `?moveTo=${encodeURIComponent(opts.moveTo)}` : '';
+  await fetchAPI(`/backgrounds/categories/${encodeURIComponent(id)}${q}`, {
+    method: 'DELETE',
   });
 }
 

@@ -14,6 +14,9 @@ const api = vi.hoisted(() => ({
 	uploadBackground: vi.fn(),
 	updateBackground: vi.fn(),
 	deleteBackground: vi.fn(),
+	createBackgroundCategory: vi.fn(),
+	updateBackgroundCategory: vi.fn(),
+	deleteBackgroundCategory: vi.fn(),
 	saveDashboardV3: vi.fn()
 }));
 vi.mock('$lib/utils/api', async () => ({
@@ -39,7 +42,7 @@ import { config } from '$lib/stores/config';
 import { LAYOUT_VERSION } from '$lib/layout/geometry';
 import { showOnDashboard } from '$lib/utils/showIt';
 import { BACKGROUND_PRESETS } from '$lib/constants/backgrounds';
-import { ConflictError, EditLeaseError } from '$lib/utils/api';
+import { ConflictError, EditLeaseError, CategoryNotEmptyError } from '$lib/utils/api';
 import { get } from 'svelte/store';
 import * as editSession from '$lib/stores/editSession';
 import * as configStore from '$lib/stores/config';
@@ -762,5 +765,116 @@ describe('Settings › Backgrounds: Edit… on a dashboard, tab or folder place'
 		api.getBackgroundUsage.mockRejectedValue(new Error('timed out'));
 		await fireEvent.click(saveBtn(dlg));
 		await waitFor(() => expect(notices().map((n) => n.textContent).join(' ')).toContain("but the list couldn't be brought up to date: timed out"));
+	});
+});
+
+// Task 60: Your categories, the same section, rename form and delete flow as Settings › Icons.
+describe('Settings › Backgrounds: Your categories', () => {
+	const withMine = () => {
+		const l = structuredClone(list);
+		l.categories.push({ id: 'c-rack', name: 'Rack photos', icon: 'mdi:folder-image' }, { id: 'c-spare', name: 'Spare', icon: 'mdi:folder-image' });
+		l.images[0].category = 'c-rack';
+		return l;
+	};
+	const cats = () => screen.findByRole('list', { name: 'Your categories' });
+
+	it('lists only your own categories, each with how many pictures it holds, and the built-in sentence', async () => {
+		api.getBackgrounds.mockResolvedValue(withMine());
+		render(Page);
+		const ul = await cats();
+		const rows = [...ul.querySelectorAll(':scope > li')].map((li) => li.textContent!.replace(/\s+/g, ' ').trim());
+		expect(rows).toEqual(['Rack photos 1 picture', 'Spare 0 pictures']);
+		expect(screen.getByText(/Built-in categories can't be renamed or deleted, but your pictures can go in them\./)).toBeTruthy();
+		expect(within(ul).queryByRole('button', { name: 'Delete category Uploads' })).toBeNull();
+	});
+
+	it('creates a category; it is in the Category lists straight away', async () => {
+		render(Page);
+		await screen.findByText("You haven't added any categories yet.");
+		api.createBackgroundCategory.mockResolvedValue({ id: 'new1', name: 'Fresh', icon: 'mdi:folder-image' });
+		const after = structuredClone(list);
+		after.categories.push({ id: 'new1', name: 'Fresh', icon: 'mdi:folder-image' });
+		api.getBackgrounds.mockResolvedValue(after);
+		await fireEvent.input(screen.getByLabelText('New category name'), { target: { value: '  Fresh ' } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Add category' }));
+		await waitFor(() => expect(api.createBackgroundCategory).toHaveBeenCalledWith({ name: 'Fresh', icon: 'mdi:folder-image' }));
+		const ul = await cats();
+		expect(ul.textContent).toContain('Fresh');
+		for (const id of ['backgrounds-category', 'backgrounds-upload-into']) {
+			const opts = [...(document.getElementById(id) as HTMLSelectElement).options].map((o) => o.value);
+			expect(opts).toContain('new1');
+		}
+	});
+
+	it('a duplicate name (any case) or "Uploads" is refused with a plain sentence, before asking the server', async () => {
+		api.getBackgrounds.mockResolvedValue(withMine());
+		render(Page);
+		await cats();
+		await fireEvent.input(screen.getByLabelText('New category name'), { target: { value: 'rack PHOTOS' } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Add category' }));
+		expect((await screen.findByText('There is already a category called "rack PHOTOS".')).getAttribute('role')).toBe('alert');
+		await fireEvent.input(screen.getByLabelText('New category name'), { target: { value: 'uploads' } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Add category' }));
+		await screen.findByText('There is already a category called "uploads".');
+		expect(api.createBackgroundCategory).not.toHaveBeenCalled();
+		// The server's refusal (e.g. a name taken since the list was read) is shown the same way.
+		api.createBackgroundCategory.mockRejectedValue(new Error('There is already a category called "Racks".'));
+		await fireEvent.input(screen.getByLabelText('New category name'), { target: { value: 'Racks' } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Add category' }));
+		expect((await screen.findByText(/Couldn't add the category: There is already a category called "Racks"\./)).getAttribute('role')).toBe('alert');
+	});
+
+	it('renames one of your categories with the shared rename form', async () => {
+		api.getBackgrounds.mockResolvedValue(withMine());
+		api.updateBackgroundCategory.mockResolvedValue(undefined);
+		render(Page);
+		await cats();
+		await fireEvent.click(screen.getByRole('button', { name: 'Rename category Spare' }));
+		const input = screen.getByLabelText('New name for Spare');
+		await fireEvent.input(input, { target: { value: 'Extra' } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+		await waitFor(() => expect(api.updateBackgroundCategory).toHaveBeenCalledWith('c-spare', { name: 'Extra' }));
+		await waitFor(() => expect(api.getBackgrounds).toHaveBeenCalledTimes(2));
+	});
+
+	it('an empty category is deleted after the shared delete question', async () => {
+		api.getBackgrounds.mockResolvedValue(withMine());
+		api.deleteBackgroundCategory.mockResolvedValue(undefined);
+		confirmMock.mockResolvedValue(true);
+		render(Page);
+		await cats();
+		await fireEvent.click(screen.getByRole('button', { name: 'Delete category Spare' }));
+		await waitFor(() => expect(confirmMock).toHaveBeenCalledWith(expect.objectContaining({
+			title: 'Delete "Spare"?',
+			message: "This background category has no pictures. This can't be undone.",
+			confirmText: 'Delete',
+			confirmStyle: 'danger'
+		})));
+		await waitFor(() => expect(api.deleteBackgroundCategory).toHaveBeenCalledWith('c-spare', {}));
+	});
+
+	it('a category with pictures asks where they go (Uploads first), never silently', async () => {
+		api.getBackgrounds.mockResolvedValue(withMine());
+		api.deleteBackgroundCategory.mockResolvedValue(undefined);
+		render(Page);
+		await cats();
+		await fireEvent.click(screen.getByRole('button', { name: 'Delete category Rack photos' }));
+		const dlg = await screen.findByRole('dialog', { name: 'Delete "Rack photos"?' });
+		expect(dlg.textContent).toContain('"Rack photos" has 1 picture. Pictures are never deleted with their category: choose where they go.');
+		expect((within(dlg).getByLabelText('Move its pictures to') as HTMLSelectElement).value).toBe('uploaded');
+		expect(confirmMock).not.toHaveBeenCalled();
+		await fireEvent.click(within(dlg).getByRole('button', { name: 'Move pictures and delete' }));
+		await waitFor(() => expect(api.deleteBackgroundCategory).toHaveBeenCalledWith('c-rack', { moveTo: 'uploaded' }));
+	});
+
+	it('a category that gained pictures since the list was read: the server refuses and the dialog asks', async () => {
+		api.getBackgrounds.mockResolvedValue(withMine());
+		api.deleteBackgroundCategory.mockRejectedValueOnce(new CategoryNotEmptyError('This category has 2 pictures; choose where they go before deleting it.', 2));
+		confirmMock.mockResolvedValue(true);
+		render(Page);
+		await cats();
+		await fireEvent.click(screen.getByRole('button', { name: 'Delete category Spare' }));
+		const dlg = await screen.findByRole('dialog', { name: 'Delete "Spare"?' });
+		expect(dlg.textContent).toContain('"Spare" has 2 pictures.');
 	});
 });

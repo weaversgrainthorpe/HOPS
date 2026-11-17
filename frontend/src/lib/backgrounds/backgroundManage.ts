@@ -4,6 +4,8 @@
  * dashboards. Every name here is plain text; nothing is HTML.
  */
 import type { ShowTarget } from '$lib/utils/showIt';
+import { BACKGROUND_CATEGORIES } from '$lib/constants/backgrounds';
+import { sortedCategories } from '$lib/utils/categoryOrder';
 
 /** One dashboard, tab or folder whose background shows a picture, as the server reports it. */
 export interface BackgroundUse {
@@ -218,6 +220,21 @@ export function sortBackgrounds<T extends { url: string; name: string }>(
  * Discovered category if backgrounds ever get one, then a separator and the rest A–Z.
  */
 export const BACKGROUND_FIRST_CATEGORY_IDS: readonly string[] = ['uploaded', 'found'];
+
+/** The built-in Uploads background category's id (the server's uploadedBackgroundCategoryID). */
+export const UPLOADED_BACKGROUND_CATEGORY = 'uploaded';
+
+/** The background categories HOPS ships (the server's defaultCategories): they can't be renamed or deleted. */
+const BUILTIN_BACKGROUND_CATEGORY_IDS: ReadonlySet<string> = new Set([...BACKGROUND_CATEGORIES.map((c) => c.id), UPLOADED_BACKGROUND_CATEGORY]);
+
+export function isBuiltinBackgroundCategory(id: string): boolean {
+	return BUILTIN_BACKGROUND_CATEGORY_IDS.has(id);
+}
+
+/** Your own background categories (not the built-in ones), in the Category list's order (A–Z). */
+export function userBackgroundCategories<T extends { id: string; name: string }>(categories: readonly T[]): T[] {
+	return sortedCategories(categories.filter((c) => !isBuiltinBackgroundCategory(c.id)), BACKGROUND_FIRST_CATEGORY_IDS);
+}
 
 /** The category a picture is in (a built-in one can be in two). */
 const categoriesOf = (p: { category: string; categories?: readonly string[] }) => p.categories ?? [p.category];

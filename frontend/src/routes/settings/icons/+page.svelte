@@ -5,7 +5,7 @@
   import Button from '$lib/components/shared/Button.svelte';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import IconManageDialogs from '$lib/components/admin/IconManageDialogs.svelte';
-  import CategoryRenameForm from '$lib/components/admin/CategoryRenameForm.svelte';
+  import YourCategories from '$lib/components/admin/YourCategories.svelte';
   import IconFromAddress from '$lib/components/admin/IconFromAddress.svelte';
   import { toast } from '$lib/stores/toast';
   import { uploadIcon, getIconUsage, getPackagedIcons, createIconCategory } from '$lib/utils/api';
@@ -16,7 +16,6 @@
     iconSourceTag,
     isUploadedIcon,
     nameFromFile,
-    nameProblem,
     newCategoryId,
     uploadSummary,
     uploadTypeProblem,
@@ -80,11 +79,7 @@
   let manage = $state<IconManageDialogs | null>(null);
   let deletingId = $state<string | null>(null);
 
-  // Categories.
-  let newCategoryName = $state('');
-  let categoryError = $state('');
-  let addingCategory = $state(false);
-  let renamingId = $state<string | null>(null);
+  // A category is being deleted.
   let catBusy = $state(false);
 
   let lib = $derived($iconLibrary);
@@ -188,32 +183,11 @@
     if (results.some((r) => r.ok)) await reload();
   }
 
-  // ── Categories ───────────────────────────────────────────────────────
-  async function addCategory(e: Event) {
-    e.preventDefault();
-    const problem = nameProblem(newCategoryName, 'category');
-    if (problem) {
-      categoryError = problem;
-      return;
-    }
-    const name = newCategoryName.trim();
-    if (lib.categories.some((c) => c.name.toLowerCase() === name.toLowerCase())) {
-      categoryError = `There is already a category called "${name}".`;
-      return;
-    }
-    addingCategory = true;
-    try {
-      const order = lib.categories.reduce((m, c) => Math.max(m, c.order), 0) + 1;
-      await createIconCategory({ id: newCategoryId(name), name, icon: 'mdi:folder-outline', order });
-      newCategoryName = '';
-      categoryError = '';
-      toast.success(`Added category "${name}"`);
-      await loadIconLibrary();
-    } catch (err) {
-      categoryError = `Couldn't add the category: ${errText(err, 'the request failed')}`;
-    } finally {
-      addingCategory = false;
-    }
+  // ── Categories (the shared YourCategories section checks the name first) ──
+  async function addCategory(name: string) {
+    const order = lib.categories.reduce((m, c) => Math.max(m, c.order), 0) + 1;
+    await createIconCategory({ id: newCategoryId(name), name, icon: 'mdi:folder-outline', order });
+    await loadIconLibrary();
   }
 
 </script>
@@ -372,51 +346,18 @@
   {sort}
 />
 
-<section class="block" aria-labelledby="categories-heading">
-  <h3 id="categories-heading" class="sub-title">Your categories</h3>
-  {#if loaded}
-    {#if mine.length === 0}
-      <p class="muted">You haven't added any categories yet.</p>
-    {:else}
-      <ul class="cat-list" aria-label="Your categories">
-        {#each mine as c (c.id)}
-          {@const n = counts.get(c.id) ?? 0}
-          <li class="cat-row">
-            {#if renamingId === c.id}
-              <CategoryRenameForm category={c} onDone={() => (renamingId = null)} />
-            {:else}
-              <span class="cat-name">{c.name}</span>
-              <span class="cat-count">{n} icon{n === 1 ? '' : 's'}</span>
-              <span class="cat-actions">
-                <button type="button" class="btn-secondary btn-icon" onclick={() => (renamingId = c.id)} aria-label={`Rename category ${c.name}`} title="Rename"><Icon icon="mdi:pencil" width="18" /></button>
-                <ActionButton action="delete" iconOnly onclick={() => void manage?.removeCategory(c)} disabled={catBusy} ariaLabel={`Delete category ${c.name}`} />
-              </span>
-            {/if}
-          </li>
-        {/each}
-      </ul>
-    {/if}
-    <form class="add-cat" onsubmit={addCategory}>
-      <label class="field grow">
-        <span>New category name</span>
-        <input type="text" bind:value={newCategoryName} maxlength="100" autocomplete="off" />
-      </label>
-      <div class="field">
-        <span aria-hidden="true">&nbsp;</span>
-        <ActionButton action="add" type="submit" label="Add category" busy={addingCategory} />
-      </div>
-    </form>
-    {#if categoryError}<p class="field-error" role="alert">{categoryError}</p>{/if}
-    {#if builtIns.length > 0}
-      <p class="muted small">
-        Built-in categories can't be renamed or deleted, but your icons can go in them. Every category, with how many icons it
-        holds, is in the Category list at the top of this page.
-      </p>
-    {/if}
-  {:else if !loadFailed}
-    <p class="muted">Loading…</p>
-  {/if}
-</section>
+<YourCategories
+  categories={mine}
+  takenNames={lib.categories.map((c) => c.name)}
+  {counts}
+  noun={{ one: 'icon', many: 'icons' }}
+  {loaded}
+  {loadFailed}
+  hasBuiltIns={builtIns.length > 0}
+  busy={catBusy}
+  create={addCategory}
+  ondelete={(c) => void manage?.removeCategory(c as (typeof mine)[number])}
+/>
 
 <section class="block note" aria-labelledby="offline-heading">
   <h3 id="offline-heading" class="sub-title">Offline and limits</h3>
@@ -463,8 +404,7 @@
     margin-left: 0.5rem;
   }
 
-  .toolbar,
-  .add-cat {
+  .toolbar {
     display: flex;
     flex-wrap: wrap;
     align-items: flex-end;
@@ -562,43 +502,6 @@
     display: flex;
     flex-direction: column;
     gap: 0.75rem;
-  }
-
-  .cat-actions {
-    display: flex;
-    gap: 0.35rem;
-  }
-
-  .cat-list {
-    list-style: none;
-    margin: 0 0 1rem;
-    padding: 0;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-  }
-
-  .cat-row {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.5rem 1rem;
-    padding: 0.5rem 0.75rem;
-    border-bottom: 1px solid var(--border);
-  }
-
-  .cat-row:last-child {
-    border-bottom: none;
-  }
-
-  .cat-name {
-    flex: 1 1 10rem;
-    color: var(--text-primary);
-    overflow-wrap: anywhere;
-  }
-
-  .cat-count {
-    color: var(--text-secondary);
-    font-size: 0.85rem;
   }
 
   .offline-note {

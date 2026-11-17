@@ -1,0 +1,157 @@
+<script lang="ts">
+  /**
+   * THE "delete a category" flow, shared by Settings › Icons, the icon picker (through
+   * IconManageDialogs) and Settings › Backgrounds:
+   *   - an empty category: the shared delete question (Delete "X"?), once;
+   *   - one that holds icons or pictures: a dialog asking where they go ("Move icons and delete").
+   *     They are never deleted with it, and never moved without being asked.
+   * If it gained some since the list was read, the server refuses (CategoryNotEmptyError) and the
+   * dialog opens with the server's count. Every failure is shown: in the open dialog, or as an error
+   * toast when no dialog is open.
+   */
+  import ActionButton from '$lib/components/shared/ActionButton.svelte';
+  import Modal from '$lib/components/shared/Modal.svelte';
+  import CategorySelect from '$lib/components/shared/CategorySelect.svelte';
+  import { toast } from '$lib/stores/toast';
+  import { confirm } from '$lib/stores/confirmModal';
+  import { CategoryNotEmptyError } from '$lib/utils/api';
+
+  type Category = { id: string; name: string };
+
+  interface Props {
+    /** Every category (the dialog offers the others as where the contents go). */
+    categories: readonly Category[];
+    /** The Category list's first entries (CategorySelect). */
+    firstIds?: readonly string[];
+    /** What a category holds: { one: 'icon', many: 'icons' }. */
+    noun: { one: string; many: string };
+    /** "icon category", "background category": the empty category's question. */
+    kind: string;
+    /** Where the contents go by default (the built-in Uploads category's id). */
+    defaultTarget: string;
+    /** Deletes it (moving its contents to `moveTo` when given); a failure throws. */
+    deleteCategory: (id: string, moveTo: string) => Promise<void>;
+    /** Reads what lists the categories again, after a delete. */
+    reload: () => Promise<void>;
+    /** After a category is deleted. */
+    onDeleted?: (category: Category) => void;
+    /** True while a category is being deleted. */
+    busy?: boolean;
+    zIndex?: string;
+  }
+
+  let { categories, firstIds, noun, kind, defaultTarget, deleteCategory, reload, onDeleted, busy = $bindable(false), zIndex }: Props = $props();
+
+  const errText = (e: unknown, fallback: string) => (e instanceof Error && e.message ? e.message : fallback);
+  const categoryName = (id: string) => categories.find((c) => c.id === id)?.name ?? id;
+  const many = (n: number) => `${n} ${n === 1 ? noun.one : noun.many}`;
+  const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+  // Where its contents go by default: Uploads, else the first other category.
+  const moveTarget = (fromId: string) =>
+    (fromId !== defaultTarget && categories.some((x) => x.id === defaultTarget)
+      ? defaultTarget
+      : categories.find((x) => x.id !== fromId)?.id) ?? '';
+
+  let open = $state<{ category: Category; count: number } | null>(null);
+  let target = $state('');
+  let error = $state('');
+
+  /** Start deleting `c`, which holds `count` icons or pictures as far as the caller knows. */
+  export async function remove(c: Category, count: number) {
+    if (count > 0) {
+      open = { category: c, count };
+      target = moveTarget(c.id);
+      error = '';
+      return;
+    }
+    const ok = await confirm({
+      title: `Delete "${c.name}"?`,
+      message: `This ${kind} has no ${noun.many}. This can't be undone.`,
+      confirmText: 'Delete',
+      confirmStyle: 'danger'
+    });
+    if (!ok) return;
+    await run(c, '');
+  }
+
+  async function run(c: Category, moveTo: string) {
+    busy = true;
+    try {
+      await deleteCategory(c.id, moveTo);
+      open = null;
+      toast.success(moveTo ? `Deleted "${c.name}"; its ${noun.many} moved to "${categoryName(moveTo)}"` : `Deleted "${c.name}"`);
+      await reload();
+      onDeleted?.(c);
+    } catch (err) {
+      if (err instanceof CategoryNotEmptyError) {
+        // It gained some since the list was read: ask where they go.
+        open = { category: c, count: err.count };
+        target = moveTarget(c.id);
+        error = '';
+      } else if (open) {
+        error = `Couldn't delete the category: ${errText(err, 'the request failed')}`;
+      } else {
+        toast.error(`Couldn't delete "${c.name}": ${errText(err, 'the request failed')}`);
+      }
+    } finally {
+      busy = false;
+    }
+  }
+</script>
+
+{#if open}
+  {@const cd = open}
+  <Modal id="category-delete" title={`Delete "${cd.category.name}"?`} titleIcon="mdi:folder-remove-outline" onClose={() => (open = null)} maxWidth="480px" {zIndex}>
+    <form class="dialog-form" onsubmit={(e) => { e.preventDefault(); void run(cd.category, target); }}>
+      <p>"{cd.category.name}" has {many(cd.count)}. {capital(noun.many)} are never deleted with their category: choose where they go.</p>
+      <div class="field">
+        <label for="category-delete-target">Move its {noun.many} to</label>
+        <CategorySelect id="category-delete-target" categories={categories.filter((c) => c.id !== cd.category.id)} {firstIds} bind:value={target} />
+      </div>
+      {#if error}<p class="field-error" role="alert">{error}</p>{/if}
+      <div class="dialog-actions">
+        <ActionButton action="cancel" onclick={() => (open = null)} />
+        <ActionButton action="delete" label={`Move ${noun.many} and delete`} type="submit" {busy} disabled={!target} />
+      </div>
+    </form>
+  </Modal>
+{/if}
+
+<style>
+  .field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    font-size: 0.85rem;
+    color: var(--text-secondary);
+  }
+
+  .field :global(select) {
+    min-width: 0;
+  }
+
+  .field-error {
+    margin: 0.25rem 0 0;
+    font-size: 0.875rem;
+    color: var(--color-error-text);
+  }
+
+  .dialog-form {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+
+  .dialog-form p {
+    margin: 0;
+    color: var(--text-primary);
+    overflow-wrap: anywhere;
+  }
+
+  .dialog-actions {
+    display: flex;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+</style>

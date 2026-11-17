@@ -13,6 +13,8 @@
   import { endSentence } from '$lib/utils/errors';
   import PlaceBackgroundEditor from '$lib/components/admin/PlaceBackgroundEditor.svelte';
   import BackgroundDeleteDialogs from '$lib/components/admin/BackgroundDeleteDialogs.svelte';
+  import YourCategories from '$lib/components/admin/YourCategories.svelte';
+  import CategoryDeleteDialog from '$lib/components/admin/CategoryDeleteDialog.svelte';
   import type { BackgroundPlaceRef } from '$lib/editor/reportActions';
   import { toast } from '$lib/stores/toast';
   import { presetUrl } from '$lib/utils/presetUrl';
@@ -23,6 +25,9 @@
     uploadBackground,
     updateBackground,
     deleteBackground,
+    createBackgroundCategory,
+    updateBackgroundCategory,
+    deleteBackgroundCategory,
     type BackgroundImage,
     type BackgroundCategory
   } from '$lib/utils/api';
@@ -35,9 +40,11 @@
     pictureFactsText,
     sortBackgrounds,
     uniquePresets,
+    userBackgroundCategories,
     usedByLine,
     BACKGROUND_FIRST_CATEGORY_IDS,
     BACKGROUND_UPLOAD_TYPES,
+    UPLOADED_BACKGROUND_CATEGORY,
     type BackgroundSort,
     type BackgroundUsage,
     type BackgroundUse
@@ -48,14 +55,15 @@
 
   // Settings › Backgrounds, laid out and working as Settings › Icons does (Task 48): one Search,
   // Category and Sort by at the top, filtering both sections: Your backgrounds (uploaded), then the
-  // built-in ones (read-only), each paged by the shared pager. Each picture is a group
+  // built-in ones (read-only), each paged by the shared pager; then Your categories (Task 60: the
+  // same section, rename form and delete flow as Settings › Icons). Each picture is a group
   // (shared/UsageGroup.svelte) listing every dashboard, tab and folder whose background shows it (read
   // by the server from the saved dashboards), each with Locate and Edit… (its background picker, saved
   // straight to its dashboard). Deleting one that is in use names those places and says what they
   // show afterwards. Every failure is shown on the page; names are text only.
 
   const UPLOADS_GROUP = GLOBAL_SETTING_GROUPS.find((g) => g.id === 'uploads')!;
-  const UPLOADED_CATEGORY = 'uploaded';
+  const UPLOADED_CATEGORY = UPLOADED_BACKGROUND_CATEGORY;
   const YOURS_KEY = 'settings-backgrounds-yours';
   const BUILTIN_KEY = 'settings-backgrounds-builtin';
   /** The bigger picture's width, as the brief asks (about 320 px, its own proportions). */
@@ -105,6 +113,10 @@
   let deletingId = $state<string | null>(null);
   let deleter = $state<BackgroundDeleteDialogs>();
 
+  // Your categories: the shared section and delete flow (Settings › Icons uses the same ones).
+  let catDeleter = $state<CategoryDeleteDialog | null>(null);
+  let catBusy = $state(false);
+
   const presets: Picture[] = uniquePresets(
     BACKGROUND_PRESETS.map((p) => ({ id: p.id, name: p.name, url: p.url, category: p.category, source: 'preset' as const }))
   );
@@ -125,6 +137,9 @@
   // The Category list counts both sections. Until your backgrounds have been read the counts are not
   // shown at all (a failed read must not look like an empty category).
   let bothCounts = $derived(listLoaded ? backgroundCategoryCounts([...mine, ...presets]) : null);
+  // Your categories: how many of your pictures each holds (built-in pictures are never in them).
+  let myCategories = $derived(userBackgroundCategories(allCategories));
+  let mineCounts = $derived(backgroundCategoryCounts(mine));
   // The search also finds a picture by the name of a place that uses it.
   const passes = (p: Picture) => matchesBackground(p, filterCategory, query, categoryName, usesOf(p.url));
   let shownMine = $derived(sortBackgrounds(mine.filter(passes), sort, usesOf, bytesOf));
@@ -298,6 +313,19 @@
       editSaving = false;
     }
   }
+
+  // ── Your categories: add, rename and delete; each reloads the list, so the Category lists show it ──
+  async function addCategory(name: string) {
+    await createBackgroundCategory({ name, icon: 'mdi:folder-image' });
+    await loadList();
+  }
+
+  async function renameCategory(id: string, name: string) {
+    await updateBackgroundCategory(id, { name });
+    await loadList();
+  }
+
+  const deleteCategory = (id: string, moveTo: string) => deleteBackgroundCategory(id, moveTo ? { moveTo } : {});
 
   // ── Delete: the one shared flow (the background picker uses it too). Where it is used is read again
   // first, through this page's own read, so the page's list updates with it.
@@ -513,6 +541,20 @@
   {/if}
 </section>
 
+<YourCategories
+  categories={myCategories}
+  takenNames={allCategories.map((c) => c.name)}
+  counts={mineCounts}
+  noun={{ one: 'picture', many: 'pictures' }}
+  loaded={listLoaded}
+  loadFailed={!!listError}
+  hasBuiltIns={true}
+  busy={catBusy}
+  create={addCategory}
+  rename={renameCategory}
+  ondelete={(c) => void catDeleter?.remove(c, mineCounts.get(c.id) ?? 0)}
+/>
+
 {#if editing}
   {@const target = editing}
   {@const dims = dimsOf(target)}
@@ -567,6 +609,22 @@
     />
   {/key}
 {/if}
+
+<CategoryDeleteDialog
+  bind:this={catDeleter}
+  bind:busy={catBusy}
+  categories={allCategories}
+  firstIds={BACKGROUND_FIRST_CATEGORY_IDS}
+  noun={{ one: 'picture', many: 'pictures' }}
+  kind="background category"
+  defaultTarget={UPLOADED_CATEGORY}
+  {deleteCategory}
+  reload={loadList}
+  onDeleted={(c) => {
+    if (filterCategory === c.id) filterCategory = '';
+    if (uploadCategory === c.id) uploadCategory = UPLOADED_CATEGORY;
+  }}
+/>
 
 <BackgroundDeleteDialogs bind:this={deleter} bind:deletingId loadUses={usageNow} onDeleted={reload} />
 

@@ -4,7 +4,8 @@
    * tab dialogs), so the same action has the same capability wherever it is reached:
    *   - Edit icon: rename it and change its category;
    *   - Delete: asks once when unused; when in use, lists every place first ("Delete anyway");
-   *   - Delete category: asks once when empty; with icons, asks where they go ("Move icons and delete").
+   *   - Delete category: asks once when empty; with icons, asks where they go ("Move icons and delete"),
+ *     through the shared CategoryDeleteDialog (Settings › Backgrounds uses it too).
    * (Renaming a category is CategoryRenameForm, an inline form, also shared.)
    *
    * The caller opens a flow with `edit(icon)`, `remove(icon)` or `removeCategory(category)`
@@ -15,6 +16,7 @@
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import Modal from '$lib/components/shared/Modal.svelte';
   import CategorySelect from '$lib/components/shared/CategorySelect.svelte';
+  import CategoryDeleteDialog from '$lib/components/admin/CategoryDeleteDialog.svelte';
   import { iconSrc } from '$lib/utils/packagedIcon';
   import { toast } from '$lib/stores/toast';
   import { confirm } from '$lib/stores/confirmModal';
@@ -23,7 +25,6 @@
     deleteIcon,
     deleteIconCategory,
     IconInUseError,
-    CategoryNotEmptyError,
     type Icon as IconRow,
     type IconCategory
   } from '$lib/utils/api';
@@ -67,13 +68,7 @@
   let categories = $derived([...lib.categories].sort((a, b) => a.order - b.order));
   let counts = $derived(categoryCounts(lib.icons));
 
-  const categoryName = (id: string) => lib.categories.find((c) => c.id === id)?.name ?? id;
   const errText = (e: unknown, fallback: string) => (e instanceof Error && e.message ? e.message : fallback);
-  // Where a deleted category's icons go by default: Uploads, else the first other category.
-  const moveTarget = (fromId: string) =>
-    (fromId !== DEFAULT_CATEGORY && categories.some((x) => x.id === DEFAULT_CATEGORY)
-      ? DEFAULT_CATEGORY
-      : categories.find((x) => x.id !== fromId)?.id) ?? '';
 
   // ── Edit (rename / recategorise) ─────────────────────────────────────
   let editing = $state<IconRow | null>(null);
@@ -174,52 +169,14 @@
     }
   }
 
-  // ── Delete a category ────────────────────────────────────────────────
-  let catDelete = $state<{ category: IconCategory; count: number } | null>(null);
-  let catDeleteTarget = $state('');
-  let catDeleteError = $state('');
+  // ── Delete a category: the shared flow (CategoryDeleteDialog), told how many icons it holds ──
+  let catDeleter = $state<CategoryDeleteDialog | null>(null);
 
   export async function removeCategory(c: IconCategory) {
-    const count = counts.get(c.id) ?? 0;
-    if (count > 0) {
-      catDelete = { category: c, count };
-      catDeleteTarget = moveTarget(c.id);
-      catDeleteError = '';
-      return;
-    }
-    const ok = await confirm({
-      title: `Delete "${c.name}"?`,
-      message: "This icon category has no icons. This can't be undone.",
-      confirmText: 'Delete',
-      confirmStyle: 'danger'
-    });
-    if (!ok) return;
-    await doCategoryDelete(c, '');
+    await catDeleter?.remove(c, counts.get(c.id) ?? 0);
   }
 
-  async function doCategoryDelete(c: IconCategory, moveTo: string) {
-    categoryBusy = true;
-    try {
-      await deleteIconCategory(c.id, moveTo ? { moveTo } : {});
-      catDelete = null;
-      toast.success(moveTo ? `Deleted "${c.name}"; its icons moved to "${categoryName(moveTo)}"` : `Deleted "${c.name}"`);
-      await loadIconLibrary();
-      onCategoryDeleted?.(c);
-    } catch (err) {
-      if (err instanceof CategoryNotEmptyError) {
-        // It gained icons since the list was read: ask where they go.
-        catDelete = { category: c, count: err.iconCount };
-        catDeleteTarget = moveTarget(c.id);
-        catDeleteError = '';
-      } else if (catDelete) {
-        catDeleteError = `Couldn't delete the category: ${errText(err, 'the request failed')}`;
-      } else {
-        toast.error(`Couldn't delete "${c.name}": ${errText(err, 'the request failed')}`);
-      }
-    } finally {
-      categoryBusy = false;
-    }
-  }
+  const deleteCategory = (id: string, moveTo: string) => deleteIconCategory(id, moveTo ? { moveTo } : {});
 </script>
 
 {#if editing}
@@ -264,23 +221,18 @@
   </Modal>
 {/if}
 
-{#if catDelete}
-  {@const cd = catDelete}
-  <Modal id="category-delete" title={`Delete "${cd.category.name}"?`} titleIcon="mdi:folder-remove-outline" onClose={() => (catDelete = null)} maxWidth="480px" {zIndex}>
-    <form class="dialog-form" onsubmit={(e) => { e.preventDefault(); void doCategoryDelete(cd.category, catDeleteTarget); }}>
-      <p>"{cd.category.name}" has {cd.count} icon{cd.count === 1 ? '' : 's'}. Icons are never deleted with their category: choose where they go.</p>
-      <div class="field">
-        <label for="category-delete-target">Move its icons to</label>
-        <CategorySelect id="category-delete-target" categories={categories.filter((c) => c.id !== cd.category.id)} bind:value={catDeleteTarget} />
-      </div>
-      {#if catDeleteError}<p class="field-error" role="alert">{catDeleteError}</p>{/if}
-      <div class="dialog-actions">
-        <ActionButton action="cancel" onclick={() => (catDelete = null)} />
-        <ActionButton action="delete" label="Move icons and delete" type="submit" busy={categoryBusy} disabled={!catDeleteTarget} />
-      </div>
-    </form>
-  </Modal>
-{/if}
+<CategoryDeleteDialog
+  bind:this={catDeleter}
+  bind:busy={categoryBusy}
+  {categories}
+  noun={{ one: 'icon', many: 'icons' }}
+  kind="icon category"
+  defaultTarget={DEFAULT_CATEGORY}
+  {deleteCategory}
+  reload={loadIconLibrary}
+  onDeleted={(c) => onCategoryDeleted?.(c as IconCategory)}
+  {zIndex}
+/>
 
 <style>
   .field {

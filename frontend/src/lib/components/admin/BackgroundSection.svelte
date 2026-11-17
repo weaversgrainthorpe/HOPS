@@ -401,17 +401,18 @@
     const categoryId = newCategoryName.trim().toLowerCase().replace(/\s+/g, '-');
 
     try {
-      const newCategory: BackgroundCategory = {
+      // The server checks the name (unique ignoring case, "Uploads" reserved) and may give it another
+      // id when that one is taken, so the stored category is the one to list and select.
+      const newCategory: BackgroundCategory = await createBackgroundCategory({
         id: categoryId,
         name: newCategoryName.trim(),
         icon: newCategoryIcon
-      };
-      await createBackgroundCategory(newCategory);
+      });
       categories = [...categories, newCategory];
       newCategoryName = '';
       newCategoryIcon = 'mdi:folder-image';
       showNewCategoryInput = false;
-      selectedCategory = categoryId;
+      selectedCategory = newCategory.id;
     } catch (error) {
       uploadError = `Couldn't create the category: ${(error as Error).message}`;
     }

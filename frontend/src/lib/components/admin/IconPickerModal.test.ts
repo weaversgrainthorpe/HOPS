@@ -291,10 +291,12 @@ describe('one shared component in both places', () => {
 		const src = (p: string) => readFileSync(resolve(__dirname, p), 'utf8');
 		const picker = src('./IconPickerModal.svelte');
 		const page = src('../../../routes/settings/icons/+page.svelte');
-		for (const name of ['IconManageDialogs', 'CategoryRenameForm', 'IconFromAddress']) {
-			expect(picker).toContain(`<${name}`);
-			expect(page).toContain(`<${name}`);
-		}
+		for (const name of ['IconManageDialogs', 'CategoryRenameForm', 'IconFromAddress']) expect(picker).toContain(`<${name}`);
+		for (const name of ['IconManageDialogs', 'YourCategories', 'IconFromAddress']) expect(page).toContain(`<${name}`);
+		// The page's Your categories section (shared with Settings › Backgrounds) renames with CategoryRenameForm,
+		// and every category delete goes through CategoryDeleteDialog.
+		expect(src('./YourCategories.svelte')).toContain('<CategoryRenameForm');
+		expect(src('./IconManageDialogs.svelte')).toContain('<CategoryDeleteDialog');
 		// No second copy of the dialogs: neither builds its own in-use list or Move icons and delete.
 		for (const s of [picker, page]) {
 			expect(s).not.toContain('Delete anyway');
