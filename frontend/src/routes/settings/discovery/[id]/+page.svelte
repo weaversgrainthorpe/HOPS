@@ -926,16 +926,18 @@
             <th>Category</th>
             <th>Name</th>
             <th>URL</th>
-            <th class="actions-col">Actions</th>
           </tr>
         </thead>
-        <tbody>
-          {#each visibleResults as r (r.id)}
-            {@const isPromoted = r.curateState === 'promoted'}
-            {@const shown = shownIcon(r)}
-            {@const rowName = nameDrafts[r.id] || r.suggestedName || r.host}
-            {@const addr = urlDrafts[r.id] || r.suggestedUrl}
-            <tr class:selected={selected[r.id]} class:promoted={isPromoted}>
+        <!-- Each result is its own <tbody>: its fields, then a full-width line with its actions (Task 51
+             fix round 2), so the actions never start past the table's edge. One tbody per result lets
+             the two lines share hover, the selected look and one separator. -->
+        {#each visibleResults as r (r.id)}
+          {@const isPromoted = r.curateState === 'promoted'}
+          {@const shown = shownIcon(r)}
+          {@const rowName = nameDrafts[r.id] || r.suggestedName || r.host}
+          {@const addr = urlDrafts[r.id] || r.suggestedUrl}
+          <tbody class="result" class:selected={selected[r.id]} class:promoted={isPromoted} data-result-id={r.id}>
+            <tr class="fields">
               <td>
                 {#if isPromoted}
                   <Icon icon="mdi:check-circle" width="20" class="promoted-icon" />
@@ -1038,11 +1040,12 @@
                   disabled={isPromoted}
                 />
               </td>
-              <td class="actions-cell">
-                <!-- One wrapping column (Task 51 review I1): Copy or Open first, then Edit…, Create
-                     detector and Recognise this icon…; the last two drop their words when the table is
-                     narrow (.table-scroll container), keeping their names. Copy and Open keep theirs. -->
-                <div class="row-actions">
+            </tr>
+            <tr class="actions-line">
+              <td colspan={diff?.comparable ? 9 : 8}>
+                <!-- Copy or Open first, then Create detector and Recognise this icon…, then Edit…; left-aligned, wrapping.
+                     Names say which result each button belongs to. -->
+                <div class="row-actions" role="group" aria-label={`Actions for ${rowName}`}>
                   {#if isCopyOnlyURL(addr)}
                     <ActionButton
                       action="copy"
@@ -1065,27 +1068,26 @@
                       Open
                     </a>
                   {/if}
-                  {#if !isPromoted}
-                    <ActionButton action="edit" small class="edit-row" ariaLabel={`Edit ${rowName}`} onclick={() => editRow(r)}
-                      title="Edit every setting of the tile this row adds (icon, description, open mode, size, away address, status check, colours)" />
-                  {/if}
                   {#if canBootstrapDetector(r) && !isPromoted}
                     <ActionButton
                       action="create"
                       small
                       label="Create detector"
-                      class="words-fold"
                       ariaLabel={`Create detector from ${rowName}`}
                       onclick={() => (bootstrapSeed = seedFromResult(r))}
                       title="Create a detector from this — HOPS will identify this service in future scans"
                     />
                   {/if}
                   <AddIconAction result={r} />
+                  {#if !isPromoted}
+                    <ActionButton action="edit" small class="edit-row" ariaLabel={`Edit ${rowName}`} onclick={() => editRow(r)}
+                      title="Edit every setting of the tile this row adds (icon, description, open mode, size, away address, status check, colours)" />
+                  {/if}
                 </div>
               </td>
             </tr>
-          {/each}
-        </tbody>
+          </tbody>
+        {/each}
       </table></div>
     {/if}
   {/if}
@@ -1226,7 +1228,13 @@
   /* table.results chrome ships from .data-table. Only padding +
      row-state tweaks specific to the curate view remain. */
   table.results th, table.results td { padding: 0.55rem 0.8rem; vertical-align: top; }
-  table.results tr.selected { background: rgba(79,140,255,0.05); }
+  /* One result = one <tbody>: fields line + actions line, one hover, one selected look, one separator. */
+  table.results tbody.result.selected { background: rgba(79,140,255,0.05); }
+  /* Half a step: the secondary buttons (--bg-tertiary) must not vanish into a hovered result. */
+  table.results tbody.result:hover { background: color-mix(in srgb, var(--bg-tertiary) 45%, transparent); }
+  table.results tbody.result tr.fields td { border-bottom: none; }
+  table.results tbody.result tr.actions-line td { padding-top: 0; border-bottom: 1px solid var(--border); }
+  table.results tbody.result:last-child tr.actions-line td { border-bottom: none; }
   .check-col { width: 1%; }
   .icon-col { width: 1%; }
   .icon-cell { padding: 0.4rem 0.5rem; vertical-align: middle; }
@@ -1237,20 +1245,13 @@
     display: block;
   }
   .icon-cell :global(.muted-icon) { color: var(--text-secondary); opacity: 0.6; }
-  /* Positioned, so the visually hidden words below stay inside the frame (else they widen the page). */
+  /* A container, so the cells tighten when the table frame is narrow (not the window). */
   .results-scroll { container-type: inline-size; position: relative; }
-  .actions-cell { vertical-align: middle; }
   .row-actions { display: flex; flex-wrap: wrap; gap: var(--space-1); align-items: center; }
-  /* Narrow table: the two long words go (still the buttons' names and tooltips); Copy, Open and Edit…
-     keep theirs. Visually hidden, never display:none, so a screen reader still reads them. */
   @container (max-width: 60rem) {
     /* Tighter cells, and Name / Address never squeezed to a few letters. */
     table.results th, table.results td { padding: 0.5rem 0.4rem; }
     .inline-input { min-width: 7rem; }
-    .row-actions :global(.words-fold .action-text) {
-      position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
-      overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
-    }
   }
   .open-link {
     text-decoration: none;
@@ -1297,10 +1298,10 @@
   .diff-summary { color: var(--text-primary); }
   .link-btn { background: none; border: 0; padding: 0; color: var(--accent-solid); text-decoration: underline; cursor: pointer; font: inherit; }
   .diff-error { margin-bottom: 12px; }
-  table.results tr.promoted { background: rgba(168,85,247,0.04); }
-  table.results tr.promoted td { color: var(--text-secondary); }
-  table.results tr.promoted :global(.promoted-icon) { color: #a855f7; }
-  table.results tr.promoted .inline-input:disabled {
+  table.results tbody.result.promoted { background: rgba(168,85,247,0.04); }
+  table.results tbody.result.promoted td { color: var(--text-secondary); }
+  table.results tbody.result.promoted :global(.promoted-icon) { color: #a855f7; }
+  table.results tbody.result.promoted .inline-input:disabled {
     color: var(--text-secondary);
     cursor: not-allowed;
   }

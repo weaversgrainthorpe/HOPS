@@ -111,7 +111,7 @@ c.commit()
 		await expect(page.getByTestId('diff-summary')).toContainText('3 new, 2 gone, 1 changed');
 		await expect(page.getByTestId('diff-summary')).toContainText('since the');
 		// Default filter: New or changed = rows (3 new + 1 changed), the unchanged one is hidden.
-		const rows = page.locator('table.results tbody tr');
+		const rows = page.locator('table.results tbody.result tr.fields');
 		await expect(rows).toHaveCount(4);
 		await expect(page.getByText('192.0.2.1', { exact: true })).toHaveCount(0);
 		await expect(page.getByRole('button', { name: /^All/ })).toContainText('(5)');
@@ -139,21 +139,21 @@ c.commit()
 		await page.goto('/settings/discovery/rescan');
 		// 4 rows shown (all ticked, high confidence); the 5th is unchanged since the last scan, so it is
 		// hidden and not ticked by default — it was on offer last time too.
-		await expect(page.locator('table.results tbody tr')).toHaveCount(4);
+		await expect(page.locator('table.results tbody.result tr.fields')).toHaveCount(4);
 		await expect(page.getByText('4 selected', { exact: true })).toBeVisible();
 		await expect(page.getByRole('button', { name: 'Add 4 to dashboard' })).toBeVisible();
 		await expect(page.getByTestId('hidden-ticked')).toHaveCount(0);
 		await page.getByRole('button', { name: 'All (5)' }).click();
-		await expect(page.locator('table.results tbody tr')).toHaveCount(5);
+		await expect(page.locator('table.results tbody.result tr.fields')).toHaveCount(5);
 		await expect(page.getByText('4 selected', { exact: true })).toBeVisible();
 		// Ticking it yourself, then filtering back, is called out.
-		await page.locator('table.results tbody tr:not(.selected) input[type="checkbox"]').check();
+		await page.locator('table.results tbody.result:not(.selected) input[type="checkbox"]').check();
 		await expect(page.getByText('5 selected', { exact: true })).toBeVisible();
 		await page.getByRole('button', { name: /^New or changed/ }).click();
 		await expect(page.getByText('4 selected', { exact: true })).toBeVisible();
 		await expect(page.getByTestId('hidden-ticked')).toContainText("1 ticked result isn't shown by this filter and won't be added.");
 		await page.getByTestId('hidden-ticked').getByRole('button', { name: 'Show all' }).click();
-		await expect(page.locator('table.results tbody tr')).toHaveCount(5);
+		await expect(page.locator('table.results tbody.result tr.fields')).toHaveCount(5);
 		await expect(page.getByText('5 selected', { exact: true })).toBeVisible();
 		await expect(page.getByTestId('hidden-ticked')).toHaveCount(0);
 	});
@@ -168,7 +168,7 @@ c.commit()
 	test('a first scan of a range says there is nothing to compare', async () => {
 		await page.goto('/settings/discovery/lonely');
 		await expect(page.getByTestId('diff-summary')).toHaveText(/First scan of this range — nothing to compare/);
-		await expect(page.locator('table.results tbody tr')).toHaveCount(1);
+		await expect(page.locator('table.results tbody.result tr.fields')).toHaveCount(1);
 	});
 
 	test('a comparison that cannot load is a visible error, not "nothing new"', async () => {
@@ -176,7 +176,7 @@ c.commit()
 		await page.goto('/settings/discovery/rescan');
 		await expect(page.getByTestId('diff-error')).toContainText('Could not compare with the previous scan');
 		await expect(page.getByTestId('nothing-new')).toHaveCount(0);
-		await expect(page.locator('table.results tbody tr')).toHaveCount(5);
+		await expect(page.locator('table.results tbody.result tr.fields')).toHaveCount(5);
 	});
 
 	// Item 14: unchanged rows must not be ticked by default on any way into the page, not just
@@ -186,18 +186,18 @@ c.commit()
 			${rowSQL('live', 1, '203.0.113.1', 443, 'x/deco', 'Deco', '2026-10-20T10:00:01Z')}`);
 		await page.goto('/settings/discovery/live');
 		await expect(page.getByText(/Scanning 203\.0\.113\.0\/24/)).toBeVisible();
-		await expect(page.locator('table.results tbody tr')).toHaveCount(1);
+		await expect(page.locator('table.results tbody.result tr.fields')).toHaveCount(1);
 		sql(`${rowSQL('live', 2, '203.0.113.2', 443, 'x/deco', 'Deco', '2026-10-20T10:00:02Z')}
 			${rowSQL('live', 3, '203.0.113.3', 13378, 'x/abs', 'Audiobookshelf', '2026-10-20T10:00:03Z')}
 			${rowSQL('live', 4, '203.0.113.9', 3000, 'x/gitea', 'Gitea', '2026-10-20T10:00:04Z')}`);
-		await expect(page.locator('table.results tbody tr')).toHaveCount(4);
+		await expect(page.locator('table.results tbody.result tr.fields')).toHaveCount(4);
 		sql(`UPDATE scans SET state='complete', finished_at='2026-10-20T10:05:00Z' WHERE id='live';`);
 		await expect(page.getByTestId('diff-summary')).toContainText('1 new, 0 gone');
-		await expect(page.locator('table.results tbody tr')).toHaveCount(1);
+		await expect(page.locator('table.results tbody.result tr.fields')).toHaveCount(1);
 		await expect(page.getByText('1 selected', { exact: true })).toBeVisible();
 		await expect(page.getByTestId('hidden-ticked')).toHaveCount(0);
 		await page.getByRole('button', { name: /^All/ }).click();
-		await expect(page.locator('table.results tbody tr.selected')).toHaveCount(1);
+		await expect(page.locator('table.results tbody.result.selected')).toHaveCount(1);
 	});
 
 	test('going back to the list and returning: unchanged rows are still not ticked', async () => {
@@ -231,7 +231,7 @@ c.commit()
 		await expect(page.getByText(/Scanning 203\.0\.113\.0\/24/)).toBeVisible();
 		sql(`${rowSQL('live2', 1, '203.0.113.1', 443, 'x/deco', 'Deco', '2026-10-25T10:00:01Z')}
 			${rowSQL('live2', 2, '203.0.113.9', 3000, 'x/gitea', 'Gitea', '2026-10-25T10:00:02Z')}`);
-		await expect(page.locator('table.results tbody tr')).toHaveCount(2);
+		await expect(page.locator('table.results tbody.result tr.fields')).toHaveCount(2);
 		sql(`${rowSQL('live2', 3, '203.0.113.20', 8080, 'x/new', 'Brand new', '2026-10-25T10:00:03Z')}
 			UPDATE scans SET state='complete', finished_at='2026-10-25T10:05:00Z' WHERE id='live2';`);
 		await expect(page.getByTestId('diff-summary')).toContainText('1 new, 2 gone');
@@ -245,11 +245,11 @@ c.commit()
 		sql(`INSERT INTO scans(id, created_at, cidr, intensity, state) VALUES('live3','2026-10-28T10:00:00Z','203.0.113.0/24','light','running');
 			${rowSQL('live3', 1, '203.0.113.1', 443, 'x/deco', 'Deco', at)}`);
 		await page.goto('/settings/discovery/live3');
-		await expect(page.locator('table.results tbody tr')).toHaveCount(1);
+		await expect(page.locator('table.results tbody.result tr.fields')).toHaveCount(1);
 		// Two more rows in that same second, after the page has seen the first.
 		sql(`${rowSQL('live3', 2, '203.0.113.30', 8080, 'x/a', 'Alpha', at)}
 			${rowSQL('live3', 3, '203.0.113.31', 8081, 'x/b', 'Beta', at)}`);
-		await expect(page.locator('table.results tbody tr')).toHaveCount(3);
+		await expect(page.locator('table.results tbody.result tr.fields')).toHaveCount(3);
 		sql(`UPDATE scans SET state='complete' WHERE id='live3';`);
 		await expect(page.getByRole('button', { name: /^All/ })).toHaveText('All (3)');
 	});

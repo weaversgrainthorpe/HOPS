@@ -70,4 +70,29 @@ describe('discovery copy-only address', () => {
       expect(toasts().some((t) => t.type === 'error' && /^Couldn't copy the address \(the browser refused\)\. Select the address field and press (Ctrl|Cmd)\+C\.$/.test(t.message))).toBe(true)
     );
   });
+
+  it('Task 51 fix round 2: the actions are a full-width line under their result, Copy first; ticking marks both lines', async () => {
+    const { container } = render(Page);
+    const group = await waitFor(() => {
+      const g = container.querySelector<HTMLElement>('tbody.result[data-result-id="r1"]');
+      expect(g).toBeTruthy();
+      return g!;
+    });
+    const lines = group.querySelectorAll('tr');
+    expect(lines.length).toBe(2);
+    expect(lines[0]).toHaveClass('fields');
+    const cell = lines[1].querySelector('td')!;
+    const headers = container.querySelectorAll('table.results thead th').length;
+    expect(Number(cell.getAttribute('colspan'))).toBe(headers);
+    const buttons = Array.from(cell.querySelectorAll('button, a'));
+    expect(buttons[0]).toHaveClass('copy-btn');
+    expect(buttons[0]).toHaveAttribute('aria-label', 'Copy the address of db');
+    expect(container.querySelector('table.results thead')?.textContent).not.toContain('Actions');
+    const box = lines[0].querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+    const was = box.checked;
+    expect(group.classList.contains('selected')).toBe(was);
+    await fireEvent.click(box);
+    await waitFor(() => expect(group.classList.contains('selected')).toBe(!was));
+  });
 });
+

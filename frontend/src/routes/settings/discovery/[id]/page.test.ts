@@ -108,7 +108,7 @@ describe('discovery rows: how HOPS knows', () => {
   it('"Matched by its icon" on the row recognised by its icon, and only there', async () => {
     const { container } = render(Page);
     await waitFor(() => expect(container.querySelectorAll('[data-testid="row-icon"]').length).toBe(5));
-    const rows = Array.from(container.querySelectorAll('tbody tr')).filter((tr) => tr.querySelector('[data-testid="row-icon"]'));
+    const rows = Array.from(container.querySelectorAll('tbody.result tr.fields')).filter((tr) => tr.querySelector('[data-testid="row-icon"]'));
     // The visible label (the text before the screen-reader-only explanation).
     const label = (tr: Element, id: string) => tr.querySelector(`[data-testid="${id}"]`)?.firstChild?.textContent ?? '';
     expect(rows.map((tr) => label(tr, 'row-looks'))).toEqual(['Matched by its icon', '', '', '', '']);
@@ -178,7 +178,7 @@ describe('editing a discovery row with the tile dialog', () => {
       awayUrl: 'https://pve.example.invalid/', openMode: 'iframe', icon: '', iconUrl: '', noIcon: true,
     });
     expect(screen.queryByRole('dialog', { name: 'Edit the tile to add' })).toBeNull();
-    const row = container.querySelectorAll('tbody tr')[0] as HTMLElement;
+    const row = container.querySelectorAll('tbody.result tr.fields')[0] as HTMLElement;
     expect(within(row).getByTestId('row-edited').textContent).toBe('edited');
     expect((within(row).getByLabelText(/Name of the tile/) as HTMLInputElement).value).toBe('Cluster');
     expect(within(row).getByTestId('row-icon').querySelector('img')).toBeNull(); // No icon, as chosen
@@ -193,7 +193,7 @@ describe('editing a discovery row with the tile dialog', () => {
     await fireEvent.click(within(dlg).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(within(dlg).getByTestId('entry-save-error').textContent).toBe(refusal));
     expect(screen.getByRole('dialog', { name: 'Edit the tile to add' })).toBeTruthy();
-    const row = container.querySelectorAll('tbody tr')[0] as HTMLElement;
+    const row = container.querySelectorAll('tbody.result tr.fields')[0] as HTMLElement;
     expect(within(row).queryByTestId('row-edited')).toBeNull();
     expect((within(row).getByLabelText(/Name of the tile/) as HTMLInputElement).value).toBe('svc-r1');
   });
@@ -245,11 +245,11 @@ describe('rows the scan replaces', () => {
         replaced: { r1: { name: 'Grafana', url: 'http://10.0.0.5:3000/', byId: 'r3', byName: 'Grafana', byUrl: 'https://grafana.example.lan/' } },
       });
     const { container } = render(Page);
-    await waitFor(() => expect(container.querySelectorAll('tbody tr').length).toBe(2));
+    await waitFor(() => expect(container.querySelectorAll('tbody.result tr.fields').length).toBe(2));
     await fireEvent.click(container.querySelectorAll<HTMLInputElement>('tbody input[type="checkbox"]')[0]); // tick Grafana (by address)
     await waitFor(() => expect(screen.getByTestId('list-notice').textContent).toContain(
       '1 of the ticked results was replaced while the scan finished (the same service was found by its name on your domain). The list has been refreshed and their ticks and changes moved to the new rows'), { timeout: 4000 });
-    const rows = Array.from(container.querySelectorAll('tbody tr'));
+    const rows = Array.from(container.querySelectorAll('tbody.result tr.fields'));
     expect(rows.length).toBe(2);
     expect(container.innerHTML).not.toContain('http://10.0.0.5:3000/');
     const boxes = container.querySelectorAll<HTMLInputElement>('tbody input[type="checkbox"]');
@@ -268,7 +268,7 @@ describe('rows the scan replaces', () => {
       return { success: true };
     });
     const { container } = render(Page);
-    await waitFor(() => expect(container.querySelectorAll('tbody tr').length).toBe(2));
+    await waitFor(() => expect(container.querySelectorAll('tbody.result tr.fields').length).toBe(2));
     const boxes = container.querySelectorAll<HTMLInputElement>('tbody input[type="checkbox"]');
     await fireEvent.click(boxes[1]);
     replacedNow = true;
@@ -278,7 +278,7 @@ describe('rows the scan replaces', () => {
       // No replacement is known for it, so no cause is claimed.
       '1 of the ticked results was removed from the scan after this page listed them. The list has been refreshed — check the ticks and press Add again.'));
     expect(screen.getAllByTestId('list-notice').length).toBe(1);
-    expect(container.querySelectorAll('tbody tr').length).toBe(1);
+    expect(container.querySelectorAll('tbody.result tr.fields').length).toBe(1);
     expect(errSpy).not.toHaveBeenCalled();
     errSpy.mockRestore();
   });
@@ -313,7 +313,7 @@ describe('Add and rows the scan replaced', () => {
       throw new api.ResultsGoneError('1 of the results is no longer in this scan: the scan replaced "Grafana" at http://10.0.0.5:3000/ (now "Grafana" at https://grafana.example.lan/) when it found the same service by its name on your domain. Reload the results, check the ticks and try again. Nothing was added.');
     });
     const { container } = render(Page);
-    await waitFor(() => expect(container.querySelectorAll('tbody tr').length).toBe(2));
+    await waitFor(() => expect(container.querySelectorAll('tbody.result tr.fields').length).toBe(2));
     await tickAllAndAdd(container);
     await waitFor(() => expect(screen.getByTestId('list-notice').querySelector('span')!.textContent).toBe(
       '1 of the ticked results was replaced while the scan finished (the same service was found by its name on your domain). The list has been refreshed and their ticks and changes moved to the new rows: check them and press Add again.'));
@@ -329,7 +329,7 @@ describe('Add and rows the scan replaced', () => {
     m.updateScanResult.mockResolvedValue({ success: true });
     m.promoteScan.mockRejectedValue(new Error('The settings for "Grafana" at http://10.0.0.5:3000/ were refused: Away address is "x"; it must be an http(s) address. Click Edit… on that row and change it.'));
     const { container } = render(Page);
-    await waitFor(() => expect(container.querySelectorAll('tbody tr').length).toBe(2));
+    await waitFor(() => expect(container.querySelectorAll('tbody.result tr.fields').length).toBe(2));
     await tickAllAndAdd(container);
     await waitFor(() => expect(errSpy).toHaveBeenCalledWith(expect.stringContaining('Away address is "x"')));
     expect(screen.queryByTestId('list-notice')).toBeNull();
@@ -350,10 +350,10 @@ describe('Add and rows the scan replaced', () => {
     const dlg = await screen.findByRole('dialog', { name: 'Edit the tile to add' });
     await fireEvent.input(within(dlg).getByLabelText('Description'), { target: { value: 'kept' } });
     await fireEvent.click(within(dlg).getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(within(container.querySelectorAll('tbody tr')[1] as HTMLElement).getByTestId('row-edited')).toBeTruthy());
+    await waitFor(() => expect(within(container.querySelectorAll('tbody.result tr.fields')[1] as HTMLElement).getByTestId('row-edited')).toBeTruthy());
     done = true;
     await waitFor(() => expect(m.getScan.mock.calls.some(([, since]) => !since) && m.getScan.mock.calls.length >= 4).toBe(true), { timeout: 4000 });
-    await waitFor(() => expect(within(container.querySelectorAll('tbody tr')[1] as HTMLElement).getByTestId('row-edited')).toBeTruthy());
+    await waitFor(() => expect(within(container.querySelectorAll('tbody.result tr.fields')[1] as HTMLElement).getByTestId('row-edited')).toBeTruthy());
     m.updateScanResult.mockClear();
     await fireEvent.click(container.querySelectorAll<HTMLInputElement>('tbody input[type="checkbox"]')[1]);
     await waitFor(() => expect(m.updateScanResult).toHaveBeenCalled());
