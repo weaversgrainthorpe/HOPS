@@ -2643,8 +2643,9 @@ func (r *Router) loadBackgroundData() (*BackgroundData, error) {
 	data, err := os.ReadFile(dataPath) // #nosec G304 -- path is built from a validated name under the data dir or a server-chosen temp/backup path, never raw user input
 	if os.IsNotExist(err) {
 		// Return default data with preset categories
+		// A copy: a change to the list must never change the shared defaults.
 		return &BackgroundData{
-			Categories: defaultCategories,
+			Categories: append([]BackgroundCategory(nil), defaultCategories...),
 			Images:     []BackgroundImage{},
 		}, nil
 	}
@@ -2660,7 +2661,10 @@ func (r *Router) loadBackgroundData() (*BackgroundData, error) {
 	return &bgData, nil
 }
 
-// saveBackgroundData saves background metadata to file
+// saveBackgroundData saves background metadata to file, atomically: it is written to a temporary
+// file beside it, synced, then renamed over it, so a crash or a full disk never leaves a cut-off
+// backgrounds.json (which would lose every picture's record). Callers hold r.bgMu from their
+// loadBackgroundData to this save, so two changes never overwrite each other.
 func (r *Router) saveBackgroundData(data *BackgroundData) error {
 	dataPath := r.getBackgroundDataPath()
 
@@ -2669,7 +2673,35 @@ func (r *Router) saveBackgroundData(data *BackgroundData) error {
 		return err
 	}
 
-	return os.WriteFile(dataPath, jsonData, 0644) // #nosec G306 -- non-secret public asset/metadata (icon, background, port hint); served to the browser anyway
+	tmp, err := os.CreateTemp(filepath.Dir(dataPath), "backgrounds-*.json.tmp")
+	if err != nil {
+		return err
+	}
+	tmpName := tmp.Name()
+	ok := false
+	defer func() {
+		if !ok {
+			_ = tmp.Close()
+			_ = os.Remove(tmpName)
+		}
+	}()
+	if _, err := tmp.Write(jsonData); err != nil {
+		return err
+	}
+	if err := tmp.Sync(); err != nil {
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	if err := os.Chmod(tmpName, 0o644); err != nil { // #nosec G302 -- non-secret public metadata, served to the browser anyway
+		return err
+	}
+	if err := os.Rename(tmpName, dataPath); err != nil {
+		return err
+	}
+	ok = true
+	return nil
 }
 
 // handleUploadBackground handles background image uploads
@@ -2764,7 +2796,18 @@ func (r *Router) handleUploadBackground(w http.ResponseWriter, req *http.Request
 	// A failed metadata save is an error the user sees (never a "success"
 	// whose background then doesn't appear in the list); the file is removed
 	// so nothing is left half-done.
+	r.bgMu.Lock()
+	defer r.bgMu.Unlock()
 	bgData, err := r.loadBackgroundData()
+	if err == nil && backgroundCategoryIndex(bgData, category) < 0 {
+		// The category was deleted (in another tab, say) since the page listed it: never record a
+		// picture in a category no list shows.
+		if rerr := os.Remove(destPath); rerr != nil {
+			slog.Warn("background upload: could not remove the file after refusing its category", "component", "backgrounds", "path", destPath, "error", rerr)
+		}
+		writeJSONError(w, "That category doesn't exist. Reload the page and choose another.", http.StatusBadRequest)
+		return
+	}
 	if err == nil {
 		bgData.Images = append(bgData.Images, BackgroundImage{
 			ID:       imageID,
@@ -3067,6 +3110,8 @@ func (r *Router) handleUpdateBackgroundImage(w http.ResponseWriter, req *http.Re
 		update.Name = name
 	}
 
+	r.bgMu.Lock()
+	defer r.bgMu.Unlock()
 	bgData, err := r.loadBackgroundData()
 	if err != nil {
 		writePlainErrorNext(w, http.StatusInternalServerError, "Couldn't load your pictures", "Reload the page; if it keeps happening, see Settings › Logs.", err)
@@ -3142,6 +3187,8 @@ func (r *Router) handleDeleteBackground(w http.ResponseWriter, req *http.Request
 		return
 	}
 
+	r.bgMu.Lock()
+	defer r.bgMu.Unlock()
 	bgData, err := r.loadBackgroundData()
 	if err != nil {
 		writePlainErrorNext(w, http.StatusInternalServerError, "Couldn't load your pictures", "Reload the page; if it keeps happening, see Settings › Logs.", err)

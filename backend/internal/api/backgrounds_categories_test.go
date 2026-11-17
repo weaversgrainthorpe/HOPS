@@ -1,10 +1,17 @@
 package api
 
 import (
+	"bytes"
 	"encoding/json"
+	"fmt"
+	"image"
+	"image/png"
+	"mime/multipart"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 )
 
@@ -81,7 +88,21 @@ func TestBackgroundCategoriesCreateRenameDelete(t *testing.T) {
 	if code, _ := c.do("DELETE", "/api/backgrounds/categories/"+rackID+"?moveTo=gone", nil); code != http.StatusBadRequest {
 		t.Errorf("moveTo unknown: %d", code)
 	}
-	if code, out := c.do("DELETE", "/api/backgrounds/categories/"+rackID+"?moveTo=uploaded", nil); code != 200 || out["moved"] != float64(1) {
+	// moveTo is honoured: the picture goes to the category named, not to Uploads.
+	code, out = c.do("POST", "/api/backgrounds/categories", map[string]string{"name": "Shelves"})
+	if code != 200 {
+		t.Fatalf("create shelves: %d %v", code, out)
+	}
+	shelvesID, _ := out["id"].(string)
+	if code, out := c.do("DELETE", "/api/backgrounds/categories/"+rackID+"?moveTo="+shelvesID, nil); code != 200 || out["moved"] != float64(1) {
+		t.Fatalf("delete moving to Shelves: %d %v", code, out)
+	}
+	if data, err := r.loadBackgroundData(); err != nil {
+		t.Fatal(err)
+	} else if data.Images[0].Category != shelvesID {
+		t.Fatalf("picture after moveTo Shelves: %+v", data.Images[0])
+	}
+	if code, out := c.do("DELETE", "/api/backgrounds/categories/"+shelvesID+"?moveTo=uploaded", nil); code != 200 || out["moved"] != float64(1) {
 		t.Fatalf("delete moving to Uploads: %d %v", code, out)
 	}
 	// An empty one goes straight away.
@@ -98,5 +119,96 @@ func TestBackgroundCategoriesCreateRenameDelete(t *testing.T) {
 	}
 	if data.Images[0].Category != "uploaded" {
 		t.Errorf("picture after delete: %+v", data.Images[0])
+	}
+}
+
+// Many category adds at once are all kept: backgrounds.json is changed under one lock, so no save
+// overwrites another (I1). Without the lock this loses most of them.
+func TestBackgroundCategoriesConcurrentAddsAllKept(t *testing.T) {
+	dir := t.TempDir()
+	r, h, _ := setupTestRouterInDir(t, dir)
+	c := newClient(t, h)
+	const n = 30
+	var wg sync.WaitGroup
+	codes := make([]int, n)
+	for i := range n {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			b, _ := json.Marshal(map[string]string{"name": fmt.Sprintf("Cat %02d", i)})
+			req := authedRequest("POST", "/api/backgrounds/categories", bytes.NewReader(b), c.token, c.csrf)
+			req.Header.Set("Content-Type", "application/json")
+			w := httptest.NewRecorder()
+			h.ServeHTTP(w, req)
+			codes[i] = w.Code
+		}()
+	}
+	wg.Wait()
+	for i, code := range codes {
+		if code != 200 {
+			t.Errorf("add %d: %d", i, code)
+		}
+	}
+	data, err := r.loadBackgroundData()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := len(data.Categories) - len(defaultCategories); got != n {
+		t.Fatalf("kept %d of %d categories added at once", got, n)
+	}
+	// The save leaves no temporary files behind.
+	if left, _ := filepath.Glob(filepath.Join(dir, "backgrounds-*.json.tmp")); len(left) > 0 {
+		t.Errorf("temporary files left: %v", left)
+	}
+}
+
+// An upload into a category that no longer exists is refused with a plain sentence, and its file
+// is not kept (M1).
+func TestBackgroundUploadIntoDeletedCategoryRefused(t *testing.T) {
+	dir := t.TempDir()
+	r, h, _ := setupTestRouterInDir(t, dir)
+	c := newClient(t, h)
+
+	var pic bytes.Buffer
+	if err := png.Encode(&pic, image.NewRGBA(image.Rect(0, 0, 4, 4))); err != nil {
+		t.Fatal(err)
+	}
+	upload := func(category string) *httptest.ResponseRecorder {
+		var body bytes.Buffer
+		mw := multipart.NewWriter(&body)
+		_ = mw.WriteField("category", category)
+		hdr := map[string][]string{
+			"Content-Disposition": {`form-data; name="file"; filename="p.png"`},
+			"Content-Type":        {"image/png"},
+		}
+		fw, err := mw.CreatePart(hdr)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _ = fw.Write(pic.Bytes())
+		_ = mw.Close()
+		req := authedRequest("POST", "/api/backgrounds", &body, c.token, c.csrf)
+		req.Header.Set("Content-Type", mw.FormDataContentType())
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, req)
+		return w
+	}
+
+	w := upload("gone")
+	if w.Code != http.StatusBadRequest || !bytes.Contains(w.Body.Bytes(), []byte("That category doesn't exist. Reload the page and choose another.")) {
+		t.Fatalf("upload into a deleted category: %d %s", w.Code, w.Body.String())
+	}
+	if files, _ := filepath.Glob(filepath.Join(dir, "backgrounds", "*.png")); len(files) != 0 {
+		t.Errorf("refused upload left files: %v", files)
+	}
+	if w := upload("servers"); w.Code != 200 {
+		t.Fatalf("upload into a built-in category: %d %s", w.Code, w.Body.String())
+	}
+	data, err := r.loadBackgroundData()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(data.Images) != 1 || data.Images[0].Category != "servers" {
+		t.Errorf("images: %+v", data.Images)
 	}
 }

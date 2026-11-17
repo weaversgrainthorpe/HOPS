@@ -78,6 +78,8 @@ func (r *Router) handleBackgroundCategories(w http.ResponseWriter, req *http.Req
 		writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
+	r.bgMu.Lock()
+	defer r.bgMu.Unlock()
 	bgData, err := r.loadBackgroundData()
 	if err != nil {
 		writePlainErrorNext(w, http.StatusInternalServerError, "Couldn't load your pictures", "Reload the page; if it keeps happening, see Settings › Logs.", err)
@@ -146,6 +148,8 @@ func (r *Router) handleBackgroundCategoryActions(w http.ResponseWriter, req *htt
 		writeJSONError(w, "Built-in categories can't be "+verb+".", http.StatusBadRequest)
 		return
 	}
+	r.bgMu.Lock()
+	defer r.bgMu.Unlock()
 	bgData, err := r.loadBackgroundData()
 	if err != nil {
 		writePlainErrorNext(w, http.StatusInternalServerError, "Couldn't load your pictures", "Reload the page; if it keeps happening, see Settings › Logs.", err)

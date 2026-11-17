@@ -412,6 +412,7 @@
       newCategoryName = '';
       newCategoryIcon = 'mdi:folder-image';
       showNewCategoryInput = false;
+      uploadError = ''; // a refused name's message goes once the corrected one is added
       selectedCategory = newCategory.id;
     } catch (error) {
       uploadError = `Couldn't create the category: ${(error as Error).message}`;
@@ -1086,7 +1087,7 @@
     {/if}
 
     {#if uploadError}
-      <p class="upload-error">{uploadError}</p>
+      <p class="upload-error" role="alert">{uploadError}</p>
     {/if}
     {#if loadError}
       <LoadError what="your uploaded pictures" error={loadError} note="Only the built-in pictures are shown." onretry={loadBackgroundData} />

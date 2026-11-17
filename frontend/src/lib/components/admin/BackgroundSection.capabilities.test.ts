@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/svelte';
+import { render, screen, fireEvent, waitFor } from '@testing-library/svelte';
 import BackgroundSection from './BackgroundSection.svelte';
 import {
   backgroundCapabilities,
@@ -196,5 +196,27 @@ describe('BackgroundSection links to Settings › Backgrounds (Task 45)', () => 
     const link = screen.getByRole('link', { name: 'Manage your backgrounds in Settings › Backgrounds' });
     expect(link.getAttribute('href')).toBe('/settings/backgrounds');
     expect(link.getAttribute('target')).toBe('_blank');
+  });
+});
+
+// Task 60 fix M2: a refused category name's message is shown as an alert, and goes once a corrected
+// name is added (never a stale "Couldn't create" beside a category that was made).
+describe("the picker's Add category", () => {
+  it('shows a refusal, then clears it when the corrected name is added', async () => {
+    const api = await import('$lib/utils/api');
+    const create = vi.mocked(api.createBackgroundCategory);
+    create.mockRejectedValueOnce(new Error('There is already a category called "Racks".'));
+    create.mockResolvedValueOnce({ id: 'c1', name: 'Racks 2', icon: 'mdi:folder-image' });
+    render(BackgroundSection, { level: 'tab', runtime: { reducedMotion: false }, background: slideshow(1) });
+    await fireEvent.click(await screen.findByRole('button', { name: 'Add category' }));
+    const input = screen.getByPlaceholderText('Category name');
+    await fireEvent.input(input, { target: { value: 'racks' } });
+    await fireEvent.click(screen.getByRole('button', { name: 'Create' }));
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toBe('Couldn\'t create the category: There is already a category called "Racks".');
+    await fireEvent.input(input, { target: { value: 'Racks 2' } });
+    await fireEvent.click(screen.getByRole('button', { name: 'Create' }));
+    await waitFor(() => expect(screen.queryByText(/Couldn't create the category/)).toBeNull());
+    expect(create).toHaveBeenLastCalledWith({ id: 'racks-2', name: 'Racks 2', icon: 'mdi:folder-image' });
   });
 });
