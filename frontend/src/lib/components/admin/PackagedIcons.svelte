@@ -129,7 +129,7 @@
   async function copyName(item: PackagedIcon) {
     try {
       await copyText(item.name);
-      toast.success(`Copied "${item.name}"`);
+      toast.success(`Copied the name "${item.name}"`);
     } catch (e) {
       toast.error(`Couldn't copy "${item.name}": ${e instanceof Error && e.message ? e.message : 'the browser refused'}`);
     }

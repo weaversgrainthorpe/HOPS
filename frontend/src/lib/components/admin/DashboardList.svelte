@@ -1,5 +1,6 @@
 <script lang="ts">
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
+  import LoadError from '$lib/components/shared/LoadError.svelte';
   import {
     config, configError, dashboards, loadConfig, createDashboard, deleteDashboard, dashboardHref,
     reorderDashboards, duplicateDashboard
@@ -368,10 +369,7 @@
 
   {#if !$config && $configError}
     <!-- Never "No dashboards yet" when they could not be read. -->
-    <div class="load-error" role="alert">
-      <p>The dashboards could not be loaded: {$configError}</p>
-      <ActionButton action="retry" onclick={() => loadConfig()} />
-    </div>
+    <LoadError what="the dashboards" error={$configError} onretry={() => loadConfig()} />
   {:else if !$config}
     <p class="muted" role="status">Loading…</p>
   {:else if $dashboards.length > 0}
@@ -481,10 +479,6 @@
 
   .muted {
     color: var(--text-secondary);
-  }
-
-  .load-error {
-    color: var(--color-error, #ef4444);
   }
 
   .order-note {

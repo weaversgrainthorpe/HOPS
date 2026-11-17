@@ -2,6 +2,7 @@
   import { retentionSentence } from '$lib/utils/backupRetention';
   import { globalSettingsPath } from '$lib/settings/globalGroups';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
+  import LoadError from '$lib/components/shared/LoadError.svelte';
   import Icon from '@iconify/svelte';
   import {
     EditLeaseError, listBackups, createBackup, restoreBackup, deleteBackup, uploadBackup, previewBackupCleanup, confirmBackupCleanup,
@@ -68,7 +69,7 @@
       atticUnknown = result.atticUnknown ?? 0;
       atticUnknownError = result.atticUnknownError ?? '';
     } catch (err) {
-      error = led("Couldn't load the backups", err);
+      error = why(err, 'HOPS gave no reason');
     } finally {
       loading = false;
     }
@@ -145,7 +146,7 @@
     actionError = '';
     try {
       await deleteBackup(backup.name);
-      toast.success('Backup deleted');
+      toast.success(`Deleted "${backup.name}"`);
     } catch (err) {
       actionError = led("Couldn't delete the backup", err);
       toast.error(actionError);
@@ -465,10 +466,7 @@
         <span>Loading backups…</span>
       </div>
     {:else if error}
-      <div class="error-message" role="alert">
-        <Icon icon="mdi:alert-circle" width="18" />
-        {error}
-      </div>
+      <LoadError what="the backups" {error} onretry={loadBackups} />
     {:else if backups.length === 0}
       <div class="empty-state">
         <Icon icon="mdi:database-off-outline" width="32" />
@@ -542,7 +540,7 @@
   }
 
   .attic-error {
-    color: var(--color-error, #dc2626);
+    color: var(--color-error-text);
   }
 
   .problem {

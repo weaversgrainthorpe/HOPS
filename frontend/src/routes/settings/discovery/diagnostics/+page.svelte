@@ -4,6 +4,8 @@
   import Icon from '@iconify/svelte';
   import Button from '$lib/components/shared/Button.svelte';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
+  import LoadError from '$lib/components/shared/LoadError.svelte';
+  import { errorReason, withLead } from '$lib/utils/errors';
   import { isAuthenticated, waitForAuthChecked } from '$lib/stores/auth';
   import { toast } from '$lib/stores/toast';
   import {
@@ -41,7 +43,7 @@
       unidentified = resp?.unidentified ?? [];
       summary = resp?.summary ?? [];
     } catch (e) {
-      loadError = e instanceof Error ? e.message : 'Failed to load diagnostics';
+      loadError = errorReason(e);
     } finally {
       loading = false;
     }
@@ -89,7 +91,7 @@
       // Don't refresh the diagnostics list — the new detector won't
       // affect already-saved rows. Admin re-scans to see it in action.
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Create failed');
+      toast.error(withLead("Couldn't create the detector", errorReason(e)));
     }
   }
 
@@ -146,7 +148,7 @@
   {#if loading}
     <p class="muted">Loading…</p>
   {:else if loadError}
-    <div class="error">{loadError}</div>
+    <LoadError what="the diagnostics" error={loadError} onretry={refresh} />
   {:else}
     <!-- Section 1: Detection summary -->
     <section class="section">
@@ -268,7 +270,6 @@
   .hostname { color: var(--text-secondary); font-size: 0.8rem; }
   .count { color: var(--text-secondary); margin: 0 0 0.5rem; font-size: 0.9rem; }
 
-  .error { background: var(--bg-tertiary); border: 1px solid var(--color-error, #b00); border-radius: var(--radius-md); padding: 0.8rem 1rem; }
 
   .section { margin-bottom: 2rem; }
 

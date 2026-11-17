@@ -114,6 +114,11 @@ export function initNetworkWatcher(reachable?: () => void) {
   heartbeatTimer = setInterval(heartbeat, HEARTBEAT_INTERVAL_MS);
 }
 
+/** Looks now (Retry on the "Can't reach" notice) instead of waiting for the next heartbeat. */
+export function checkConnectionNow(): Promise<void> {
+  return heartbeat();
+}
+
 export function stopNetworkWatcher() {
   if (heartbeatTimer) {
     clearInterval(heartbeatTimer);

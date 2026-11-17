@@ -37,7 +37,7 @@
         qrError = '';
       })
       .catch((err: unknown) => {
-        qrError = err instanceof Error ? err.message : 'Failed to generate QR code';
+        qrError = err instanceof Error && err.message ? err.message : 'no reason was given';
       });
   });
 
@@ -98,7 +98,7 @@
     {#if qrError}
       <div class="alert-error">
         <Icon icon="mdi:alert-circle" width="20" />
-        Failed to generate QR code: {qrError}
+        Couldn't make the QR code: {qrError}
       </div>
     {:else if qrSvg}
       <!-- The qrcode library's SVG plus the bundled HOPS logo (no user input); safe to render -->

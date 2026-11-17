@@ -1132,12 +1132,12 @@
   /* Edit mode: a stored colour that can't be read is drawn as the theme and marked; the note under the
      tab bar says why. An inset shadow, not an outline, so the keyboard focus ring still shows. */
   .tab.colour-unreadable {
-    box-shadow: inset 0 0 0 2px var(--color-error, #b91c1c);
+    box-shadow: inset 0 0 0 2px var(--color-error);
   }
   /* The open tab keeps its glow alongside the marker. */
   .tab.active.colour-unreadable {
     box-shadow:
-      inset 0 0 0 2px var(--color-error, #b91c1c),
+      inset 0 0 0 2px var(--color-error),
       0 0 12px color-mix(in srgb, var(--accent-solid) 55%, transparent);
   }
 

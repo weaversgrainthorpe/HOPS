@@ -1,5 +1,7 @@
 <script lang="ts">
   import { globalAnimations, animationsValue } from '$lib/settings/globalAnimations';
+  import LoadError from '$lib/components/shared/LoadError.svelte';
+  import { errorReason } from '$lib/utils/errors';
   import { onMount, onDestroy } from 'svelte';
   import { afterNavigate } from '$app/navigation';
   import Icon from '@iconify/svelte';
@@ -138,7 +140,7 @@
       units = Object.fromEntries(list.filter(isHoursDays).map((s) => [s.key, splitHours(onValue(s, s.value)).unit]));
       ticked = Object.fromEntries(list.filter(isZeroOff).map((s) => [s.key, Number(s.value) > 0]));
     } catch (e) {
-      loadError = e instanceof Error ? e.message : 'Failed to load settings';
+      loadError = errorReason(e);
     } finally {
       loading = false;
     }
@@ -348,7 +350,7 @@
       setShown(s, value);
       // What waits for a restart is the server's to say (it survives a reload).
       if (s.restartRequired) await refreshServerState();
-      toast.success(`Saved ${labelFor(s.key)}.`);
+      toast.success(`Saved "${labelFor(s.key)}"`);
     } catch (e) {
       const msg = e instanceof Error ? e.message : 'Save failed';
       perKeyError[s.key] = msg;
@@ -634,7 +636,7 @@
 {#if loading}
   <p class="muted">Loading…</p>
 {:else if loadError}
-  <p class="error">Failed to load settings: {loadError}</p>
+  <LoadError what="the settings" error={loadError} onretry={loadSettings} />
 {:else}
   <div class="groups" bind:this={groupsEl} style:--chips-top={navbarH ? `${navbarH}px` : undefined}>
   {#each grouped as g (g.id)}
@@ -1065,8 +1067,8 @@
   }
 
   .cidr-remove:hover {
-    background: rgba(239, 68, 68, 0.15);
-    color: var(--color-error, #ef4444);
+    background: color-mix(in srgb, var(--color-error) 15%, transparent);
+    color: var(--color-error);
   }
 
   .cidr-empty {
@@ -1154,13 +1156,13 @@
     gap: 0.75rem;
     padding: 0.85rem 1.1rem;
     margin: 0 0 1.5rem;
-    background: rgba(239, 68, 68, 0.1);
-    border: 1px solid var(--color-error, #ef4444);
+    background: color-mix(in srgb, var(--color-error) 10%, transparent);
+    border: 1px solid var(--color-error);
     border-radius: var(--radius-lg);
     color: var(--text-primary);
   }
   .fallback-banner :global(svg) {
-    color: var(--color-error, #ef4444);
+    color: var(--color-error);
     flex-shrink: 0;
     margin-top: 0.1rem;
   }
@@ -1265,7 +1267,7 @@
   }
 
   .error {
-    color: var(--color-error, #ef4444);
+    color: var(--color-error-text);
   }
   .error.inline {
     font-size: 0.85rem;

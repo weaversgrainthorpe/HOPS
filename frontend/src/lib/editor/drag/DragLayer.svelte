@@ -209,7 +209,7 @@
     color: var(--text-primary);
   }
   .ghost.invalid {
-    border-color: var(--color-error, #ef4444);
+    border-color: var(--color-error);
     cursor: not-allowed;
   }
   .ghost-label {
@@ -230,7 +230,7 @@
     animation: none;
   }
   .ghost-stack.invalid {
-    border-color: var(--color-error, #ef4444);
+    border-color: var(--color-error);
   }
   .ghost-stack.layer-1 {
     transform: translate(4px, 4px);

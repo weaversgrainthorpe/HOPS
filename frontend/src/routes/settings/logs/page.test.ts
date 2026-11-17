@@ -77,6 +77,9 @@ describe('/settings/logs', () => {
 		await fireEvent.click(screen.getByRole('button', { name: /Refresh/ }));
 		expect((await screen.findByRole('alert')).textContent).toContain('offline');
 		expect(screen.getByText(/were loaded at .+ and may be out of date/)).toBeTruthy();
+		// The shared out-of-date look (audit E6): the old lines are dimmed, and the error has Retry.
+		expect(screen.getByRole('log').closest('.log-box')?.classList.contains('stale-data')).toBe(true);
+		expect(screen.getByRole('button', { name: 'Retry' })).toBeTruthy();
 		// A good refresh clears it.
 		await fireEvent.click(screen.getByRole('button', { name: /Refresh/ }));
 		await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());

@@ -552,7 +552,7 @@
     if (!ok) return;
     try {
       await deleteScan(scan.id);
-      toast.success('Scan deleted');
+      toast.success('Deleted the scan');
       goto('/settings/discovery');
     } catch (e) {
       toast.error(e instanceof Error ? e.message : 'Delete failed');
@@ -1144,9 +1144,9 @@
   .list-notice span { flex: 1; }
   .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
   .error {
-    background: rgba(239,68,68,0.1);
-    border: 1px solid rgba(239,68,68,0.3);
-    color: #ef4444;
+    background: color-mix(in srgb, var(--color-error) 10%, transparent);
+    border: 1px solid color-mix(in srgb, var(--color-error) 30%, transparent);
+    color: var(--color-error-text);
     border-radius: var(--radius-md);
     padding: 0.6rem 0.8rem;
     margin-bottom: 1rem;

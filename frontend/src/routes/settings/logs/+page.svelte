@@ -2,6 +2,7 @@
   import { onMount, tick } from 'svelte';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import Button from '$lib/components/shared/Button.svelte';
+  import LoadError from '$lib/components/shared/LoadError.svelte';
   import { toast } from '$lib/stores/toast';
   import { copyText, copyFailText } from '$lib/utils/clipboard';
   import { getLogs } from '$lib/utils/api';
@@ -157,19 +158,20 @@
 </div>
 
 {#if error}
-  <div class="alert-error load-error" role="alert">
-    Couldn't load the log lines: {error}
-    {#if data}
-      <br />The lines below were loaded at {formatWhen(data.fetchedAt)} and may be out of date{#if behindControls}; they are for the previous Lines/Level choice{/if}.
-    {/if}
-  </div>
+  <LoadError
+    what="the log lines"
+    {error}
+    stale={!!data}
+    staleNote={data ? `The lines below were loaded at ${formatWhen(data.fetchedAt)} and may be out of date${behindControls ? '; they are for the previous Lines/Level choice' : ''}.` : undefined}
+    onretry={load}
+  />
 {/if}
 
 {#if data}
   {#if behindControls && !error}
     <p class="updating" role="status">Updating to match the filter… the lines below are for the previous Lines/Level choice.</p>
   {/if}
-  <div class="meta" class:stale={!!error || behindControls}>
+  <div class="meta" class:stale-data={!!error || behindControls}>
     <p class="since">{sinceLine(data)}</p>
     {#each notices as n, i (i)}
       <p class="notice">
@@ -182,9 +184,9 @@
   </div>
 
   {#if empty}
-    <div class="empty-state" class:stale={!!error || behindControls}><p>{empty}</p></div>
+    <div class="empty-state" class:stale-data={!!error || behindControls}><p>{empty}</p></div>
   {:else}
-    <div class="log-box" class:stale={!!error || behindControls} bind:this={box}>
+    <div class="log-box" class:stale-data={!!error || behindControls} bind:this={box}>
       <ol class="log-lines" role="log" aria-live="off" aria-label="Log lines, newest last">
         {#each data.records as r, i (i)}
           <li class="line lvl-{r.level}"><span class="t">{formatTime(r.time)}</span> <span class="lvl">{r.level.toUpperCase().padEnd(5)}</span> <span class="msg">{r.message}</span>{#if r.attrs.length}{' '}<span class="attrs">{formatAttrs(r.attrs)}</span>{/if}</li>
@@ -239,10 +241,6 @@
     cursor: pointer;
   }
 
-  .load-error {
-    margin-bottom: 1rem;
-  }
-
   .meta p {
     margin: 0 0 0.35rem;
     font-size: 0.9rem;
@@ -270,10 +268,6 @@
     font-size: 0.9rem;
     font-weight: 600;
     color: var(--text-primary);
-  }
-
-  .stale {
-    opacity: 0.6;
   }
 
   .muted {

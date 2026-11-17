@@ -255,7 +255,7 @@
   }
   .error {
     margin: 0;
-    color: var(--color-error, #ef4444);
+    color: var(--color-error-text);
     font-size: 0.85rem;
     max-width: 32rem;
     overflow-wrap: anywhere;

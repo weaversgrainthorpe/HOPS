@@ -13,6 +13,7 @@
   // The list can be filtered and sorted; the
   // filters are this browser's convenience (localStorage), and work without it.
   import { onDestroy, onMount, untrack } from 'svelte';
+  import LoadError from '$lib/components/shared/LoadError.svelte';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import { get } from 'svelte/store';
   import {
@@ -472,10 +473,7 @@
     {:else if lastState === 'none'}
       <p class="muted" data-state="no-last-check">No check since HOPS started.</p>
     {:else if lastState === 'failed'}
-      <p class="error" role="alert" data-state="last-failed">
-        Couldn't load the last check's results: {lastError}.
-        <ActionButton action="retry" small onclick={loadLast} />
-      </p>
+      <div data-state="last-failed"><LoadError what="the last check's results" error={lastError} onretry={loadLast} /></div>
     {/if}
   {/if}
 
@@ -661,7 +659,7 @@
     font-size: 0.9rem;
   }
   .error {
-    color: var(--color-error, #ef4444);
+    color: var(--color-error-text);
   }
   .ok-text {
     color: var(--color-success);

@@ -101,5 +101,5 @@
   .choice { display: flex; align-items: center; gap: 0.3rem; font-weight: 400; cursor: pointer; }
   .hint { color: var(--text-secondary); font-size: 0.8rem; }
   .with-unit { display: inline-flex; align-items: center; gap: 0.5rem; }
-  .field-error { margin: 0; color: var(--error, #dc2626); font-size: 0.85rem; }
+  .field-error { margin: 0; color: var(--color-error-text); font-size: 0.85rem; }
 </style>

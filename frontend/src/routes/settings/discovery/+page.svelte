@@ -4,6 +4,8 @@
   import Icon from '@iconify/svelte';
   import Button from '$lib/components/shared/Button.svelte';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
+  import LoadError from '$lib/components/shared/LoadError.svelte';
+  import { errorReason } from '$lib/utils/errors';
   import DetectorHonestyNote from '$lib/components/settings/DetectorHonestyNote.svelte';
   import { isAuthenticated, waitForAuthChecked } from '$lib/stores/auth';
   import { toast } from '$lib/stores/toast';
@@ -42,7 +44,7 @@
       changes = changesMap ?? {};
       changesErrors = errMap ?? {};
     } catch (e) {
-      loadError = `Couldn't load the scans: ${e instanceof Error && e.message ? e.message : 'HOPS gave no reason'}`;
+      loadError = errorReason(e);
     } finally {
       loading = false;
     }
@@ -68,7 +70,7 @@
     if (!ok) return;
     try {
       await deleteScan(id);
-      toast.success('Scan deleted');
+      toast.success('Deleted the scan');
       await refresh();
     } catch (e) {
       toast.error(`Couldn't delete the scan: ${e instanceof Error && e.message ? e.message : 'HOPS gave no reason'}`);
@@ -136,7 +138,7 @@
   {#if loading}
     <p class="muted">Loading…</p>
   {:else if loadError}
-    <div class="error">{loadError}</div>
+    <LoadError what="the scans" error={loadError} onretry={refresh} />
   {:else if scans.length === 0}
     <div class="empty-state">
       <Icon icon="mdi:radar" width="48" />
@@ -144,7 +146,7 @@
     </div>
   {:else}
     {#if startProblem}
-      <div class="error" role="alert">{startProblem}</div>
+      <div class="alert-error notice" role="alert">{startProblem}</div>
     {/if}
     <div class="table-scroll"><table class="data-table scans">
       <thead>
@@ -215,12 +217,7 @@
   .muted { color: var(--text-secondary); }
   /* Why a scan failed, under its badge (e.g. a restart stopped it). */
   .fail-why { margin-top: 0.25rem; font-size: 0.85em; color: var(--text-secondary); max-width: 22rem; }
-  .error {
-    background: var(--bg-tertiary);
-    border: 1px solid var(--color-error, #b00);
-    border-radius: var(--radius-md);
-    padding: 0.8rem 1rem;
-  }
+  .notice { margin-bottom: 1rem; }
 
   /* table.scans chrome ships from .data-table in app.css */
   .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }

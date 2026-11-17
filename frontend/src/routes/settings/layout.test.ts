@@ -103,7 +103,7 @@ describe("settings shell, can't reach the server", () => {
 	it('says so, and asks nobody to sign in', async () => {
 		renderShell();
 		const alert = await screen.findByRole('alert');
-		expect(alert.textContent).toContain("Can't reach the server");
+		expect(alert.textContent).toContain("Can't reach the HOPS server");
 		expect(screen.queryByRole('dialog', { name: 'Sign in' })).toBeNull();
 		expect(childShown()).toBe(false);
 	});

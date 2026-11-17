@@ -13,6 +13,8 @@
    * dialog's one revision-checked save.
    */
   import { onMount } from 'svelte';
+  import LoadError from '$lib/components/shared/LoadError.svelte';
+  import { errorReason } from '$lib/utils/errors';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import type { DashboardSettings } from '$lib/types';
   import {
@@ -98,7 +100,7 @@
       gate = originalGate;
     } catch (e) {
       if (e instanceof MigrationFailedError) migrationFailure.set(e.detail);
-      loadError = e instanceof Error ? e.message : 'Failed to load dashboard settings';
+      loadError = errorReason(e);
     } finally {
       loading = false;
     }
@@ -218,12 +220,7 @@
 {#if loading}
   <p class="hint">Loading settings…</p>
 {:else if loadError}
-  <div class="error-box" role="alert">
-    Couldn't load this dashboard's settings: {loadError}
-  </div>
-  <div class="retry-row">
-    <ActionButton action="retry" onclick={load} />
-  </div>
+  <LoadError what="this dashboard's settings" error={loadError} onretry={load} />
 {:else if effective}
   <div class="row gate-row">
     <StatusCheckSetting level="dashboard" bind:value={gate} context={gateContext} />
@@ -331,14 +328,5 @@
     cursor: pointer;
   }
   .reset-btn:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
-  .row-error { display: block; margin-top: 0.25rem; color: var(--error, #c0392b); font-size: 0.8rem; }
-  .retry-row { display: flex; justify-content: flex-end; margin-top: 1rem; }
-  .error-box {
-    margin: 1rem 0 0;
-    padding: 0.75rem 1rem;
-    border: 1px solid var(--error, #c0392b);
-    border-radius: 0.5rem;
-    color: var(--error, #c0392b);
-    font-size: 0.875rem;
-  }
+  .row-error { display: block; margin-top: 0.25rem; color: var(--color-error-text); font-size: 0.8rem; }
 </style>

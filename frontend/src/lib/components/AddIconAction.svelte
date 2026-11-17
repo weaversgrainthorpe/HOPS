@@ -5,7 +5,7 @@
   import FingerprintModal from '$lib/components/FingerprintModal.svelte';
   import { fingerprintSeedFromResult, resolveKnownCached, invalidateKnown, onKnownInvalidated, knownLink, LOOKUP_FAILED, type KnownResolution } from '$lib/settings/addIconSeed';
   import { toast } from '$lib/stores/toast';
-  import type { DiscoveryResult } from '$lib/utils/api';
+  import type { DiscoveryResult, Fingerprint } from '$lib/utils/api';
 
   let { result }: { result: DiscoveryResult } = $props();
 
@@ -32,9 +32,9 @@
     return onKnownInvalidated(check);
   });
 
-  function saved() {
+  function saved(f: Fingerprint) {
     open = false;
-    toast.success('Fingerprint saved');
+    toast.success(`Saved "${f.name}"`);
   }
 </script>
 
@@ -74,5 +74,5 @@
   .add { white-space: nowrap; }
   .known { color: var(--text-secondary); text-decoration: none; }
   .known:hover { text-decoration: underline; }
-  .fail { font-size: 0.82rem; color: var(--color-error, #b00); }
+  .fail { font-size: 0.82rem; color: var(--color-error-text); }
 </style>

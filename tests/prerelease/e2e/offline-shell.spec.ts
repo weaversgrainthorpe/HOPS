@@ -95,7 +95,7 @@ test('a page opened with the server down shows the app and the banner, then upda
     await underWorker(page, '/sample');
     const firstTile = page.getByRole('button', { name: /^Open / }).first();
     await expect(firstTile).toBeVisible();
-    const offline = page.getByRole('status').filter({ hasText: "You're offline" });
+    const offline = page.getByRole('status').filter({ hasText: "Can't reach the HOPS server" });
     const savedCopy = page.getByRole('status').filter({ hasText: 'saved copy' });
     await expect(offline).toHaveCount(0);
     const tileName = await firstTile.getAttribute('aria-label');
@@ -139,11 +139,11 @@ test("a signed-in admin opening Settings with the server down isn't asked to sig
     stopServer();
 
     await page.goto('/settings/global?first-offline-page');
-    await expect(page.getByRole('alert').filter({ hasText: "Can't reach the server" })).toBeVisible();
+    await expect(page.getByRole('alert').filter({ hasText: "Can't reach the HOPS server" })).toBeVisible();
     await expect(page.getByRole('dialog', { name: 'Sign in' })).toHaveCount(0);
     await expect(sections).toHaveCount(0);
     // One notice, one Retry: not the general banner and Settings' own as well.
-    await expect(page.getByRole('status').filter({ hasText: "You're offline" })).toHaveCount(0);
+    await expect(page.getByRole('status').filter({ hasText: "Can't reach the HOPS server" })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Retry' })).toHaveCount(1);
 
     await startServer();
@@ -199,10 +199,10 @@ test("Add to HOPS opened with the server down shows one notice, not the general 
     stopServer();
 
     await page.goto('/add?url=https%3A%2F%2Fexample.lan%2F&title=Example&first-offline-page');
-    await expect(page.getByRole('alert').filter({ hasText: "Can't reach the server" })).toBeVisible();
+    await expect(page.getByRole('alert').filter({ hasText: "Can't reach the HOPS server" })).toBeVisible();
     // Long enough for the app to notice it is offline: the banner would be up by then.
     await expect(page.getByRole('button', { name: "Can't reach HOPS" })).toBeVisible({ timeout: 15_000 });
-    await expect(page.getByRole('status').filter({ hasText: "You're offline" })).toHaveCount(0);
+    await expect(page.getByRole('status').filter({ hasText: "Can't reach the HOPS server" })).toHaveCount(0);
   } finally {
     await closeContext(ctx);
   }
@@ -214,7 +214,7 @@ test("Add to HOPS with the server out of reach says so, and Retry carries on", a
     const page = await ctx.newPage();
     await page.route('**/api/auth/check', (route) => route.abort());
     await page.goto('/add?url=https%3A%2F%2Fexample.lan%2F&title=Example');
-    const notice = page.getByRole('alert').filter({ hasText: "Can't reach the server" });
+    const notice = page.getByRole('alert').filter({ hasText: "Can't reach the HOPS server" });
     await expect(notice).toBeVisible();
     await expect(page.getByRole('dialog', { name: 'Sign in' })).toHaveCount(0);
 

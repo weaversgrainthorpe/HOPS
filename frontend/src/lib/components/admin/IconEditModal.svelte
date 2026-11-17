@@ -611,7 +611,7 @@
   }
 
   .clear-icon-btn:hover {
-    color: var(--color-error, #ef4444);
+    color: var(--color-error);
   }
 
   .icon-input-wrapper {
@@ -794,7 +794,7 @@
   }
 
   .error-text {
-    color: var(--color-error, #ef4444);
+    color: var(--color-error-text);
   }
 
   .icon-bg-section {

@@ -7,7 +7,7 @@
   // Never a bare empty list: it says when checks are off everywhere, when nothing is checked, and how far back
   // the failure history goes. "Check all links now" (CheckAllLinks) tests every link tile once, on demand.
   import { onMount } from 'svelte';
-  import ActionButton from '$lib/components/shared/ActionButton.svelte';
+  import LoadError from '$lib/components/shared/LoadError.svelte';
   import { getDeadLinks, type DeadLinksReport } from '$lib/utils/api';
   import { formatHours, failingFor } from '$lib/utils/hoursDays';
   import CheckAllLinks from './CheckAllLinks.svelte';
@@ -76,10 +76,7 @@
   {#if loading}
     <p class="muted">Loading…</p>
   {:else if loadError}
-    <p class="error" role="alert">
-      Couldn't load the dead-link report: {loadError}.
-      <ActionButton action="retry" small onclick={() => load()} />
-    </p>
+    <LoadError what="the dead-link report" error={loadError} onretry={() => load()} />
   {:else if report}
     {#if !report.checksEnabled && report.checkedTiles === 0}
       <!-- Global Off is only the default: a dashboard, tab, folder or tile set to On is still
@@ -137,9 +134,6 @@
     color: var(--text-secondary);
     font-size: 0.9rem;
   }
-  .error {
-    color: var(--color-error, #ef4444);
-  }
   .state {
     padding: 0.6rem 0.8rem;
     border: 1px solid var(--border);
@@ -161,7 +155,7 @@
     justify-content: space-between;
     padding: 0.6rem 0.8rem;
     border: 1px solid var(--border);
-    border-left: 3px solid var(--color-error, #ef4444);
+    border-left: 3px solid var(--color-error);
     border-radius: 0.4rem;
   }
   .what {

@@ -301,7 +301,7 @@ describe('Tab order page', () => {
     configError.set('Server error (500)');
     render(TabOrder, { dashboardId: 'd1' });
     expect(screen.queryByText('Loading…')).toBeNull();
-    expect(screen.getByRole('alert').textContent).toContain('The dashboards could not be loaded: Server error (500)');
+    expect(screen.getByRole('alert').textContent).toContain("Couldn't load the dashboards: Server error (500).");
     await fireEvent.click(btn('Retry'));
     expect(load).toHaveBeenCalledTimes(1);
   });

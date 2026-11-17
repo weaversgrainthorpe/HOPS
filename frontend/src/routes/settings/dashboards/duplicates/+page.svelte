@@ -15,6 +15,6 @@
 
 <style>
   .error {
-    color: var(--color-error, #ef4444);
+    color: var(--color-error-text);
   }
 </style>

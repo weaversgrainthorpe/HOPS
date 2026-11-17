@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
+  import LoadError from '$lib/components/shared/LoadError.svelte';
   import { get } from 'svelte/store';
   import Icon from '@iconify/svelte';
   import { layoutDoc, currentRoute, hasPartialDashboards, dashboardFetches, otherDashboards, sortedDashboards, fetchDashboard } from '$lib/stores/config';
@@ -266,9 +267,14 @@
     </div>
 
     {#if layoutMissing}
-      <div class="search-no-results" role="alert">Search unavailable: the dashboard layout hasn't loaded — reload the page.</div>
-    {:else if scopedFailed}
-      <div class="search-no-results" role="alert">Couldn't load this dashboard: {scopedFailed}</div>
+      <!-- A failure, never drawn like "no matches": the shared error look (shared/LoadError). -->
+      <div class="search-failed">
+        <div class="alert-error" role="alert">Search unavailable: the dashboard layout hasn't loaded. Reload the page.</div>
+      </div>
+    {:else if scopedFailed && scopedId !== undefined}
+      <div class="search-failed">
+        <LoadError what="this dashboard" error={scopedFailed} onretry={() => fetchDashboard(scopedId)} />
+      </div>
     {:else if scopedLoading}
       <div class="search-no-results" role="status">Loading this dashboard…</div>
     {:else}
@@ -524,6 +530,13 @@
     padding: 0.5rem 1.1rem 0;
     color: var(--text-secondary);
     font-size: 0.85rem;
+  }
+
+  .search-failed {
+    padding: 1rem 1.1rem;
+  }
+  .search-failed :global(.load-error) {
+    margin: 0;
   }
 
   .search-no-results code {

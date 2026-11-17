@@ -1,7 +1,8 @@
 <script lang="ts">
   // Settings › Dashboards › Blocked status checks, second section: every tile (any depth) with at
   // least one of its own status rules. A report only: each row opens the tile on its dashboard.
-  import { config, configError, dashboardHref } from '$lib/stores/config';
+  import { config, configError, dashboardHref, loadConfig } from '$lib/stores/config';
+  import LoadError from '$lib/components/shared/LoadError.svelte';
   import { findCustomRules, type CustomRulesRow } from '$lib/editor/customStatusRules';
   import type { LayoutDashboard } from '$lib/types/layout';
   import { showOnDashboard } from '$lib/utils/showIt';
@@ -33,7 +34,7 @@
   <h3 id="csr-title" class="sub-title">Tiles with their own status rules</h3>
   {#if !$config}
     {#if $configError}
-      <p class="error" role="alert">Can't show the tiles with their own status rules ({$configError}).</p>
+      <LoadError what="the dashboards" error={$configError} onretry={() => loadConfig()} />
     {:else}
       <p class="muted">Loading…</p>
     {/if}
@@ -70,7 +71,6 @@
   .custom { margin-top: 1.75rem; }
   p { margin: 0.4rem 0; line-height: 1.45; }
   .muted { color: var(--text-secondary); font-size: 0.9rem; }
-  .error { color: var(--color-error, #ef4444); }
   .state { padding: 0.6rem 0.8rem; border: 1px solid var(--border); border-left: 3px solid var(--accent); border-radius: 0.4rem; }
   .group { margin: 0.75rem 0; padding: 0.6rem 0.8rem; border: 1px solid var(--border); border-left: 3px solid var(--accent); border-radius: 0.4rem; }
   .head { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; align-items: baseline; justify-content: space-between; }

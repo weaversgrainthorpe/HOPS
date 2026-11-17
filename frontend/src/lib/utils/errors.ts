@@ -25,3 +25,23 @@ export function logWarn(message: string): void {
     console.warn(message);
   }
 }
+
+/** Why something failed, from a caught error: its message, or `fallback` when it has none. */
+export function errorReason(e: unknown, fallback = 'HOPS gave no reason'): string {
+  return e instanceof Error && e.message ? e.message : typeof e === 'string' && e ? e : fallback;
+}
+
+/** The text with a full stop at the end, unless it already ends a sentence. */
+export function endSentence(s: string): string {
+  const t = s.trim();
+  return /[.!?]$/.test(t) ? t : `${t}.`;
+}
+
+/**
+ * "<lead>: <reason>", or the reason alone when it already says the lead, so a message from HOPS that
+ * names what failed isn't said twice ("Couldn't load the icons: Couldn't load the icons").
+ */
+export function withLead(lead: string, reason: string): string {
+  const r = reason.trim();
+  return r.toLowerCase().startsWith(lead.toLowerCase()) ? r : `${lead}: ${r}`;
+}

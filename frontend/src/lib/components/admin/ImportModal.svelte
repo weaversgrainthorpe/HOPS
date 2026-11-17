@@ -349,7 +349,7 @@
 
   .alert-error {
     background: color-mix(in srgb, var(--color-error-dark) 10%, transparent);
-    color: var(--color-error-dark);
+    color: var(--color-error-text);
     border: 1px solid color-mix(in srgb, var(--color-error-dark) 20%, transparent);
   }
 

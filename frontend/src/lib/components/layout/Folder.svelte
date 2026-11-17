@@ -1841,7 +1841,7 @@
     align-items: center;
     gap: 0.25rem;
     flex: none;
-    color: var(--danger, #dc2626);
+    color: var(--color-error-text);
     font-size: 0.75rem;
   }
   .bar-box-notes button.bar-fix {
@@ -2494,7 +2494,7 @@
     font-size: 0.875rem;
   }
   .empty-note.unreadable {
-    color: var(--color-error, #dc2626);
+    color: var(--color-error-text);
     text-align: center;
   }
   /* A minimised folder's notes sit in the icon's square. */

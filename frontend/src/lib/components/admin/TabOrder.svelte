@@ -1,6 +1,6 @@
 <script lang="ts">
   import BackLink from '$lib/components/shared/BackLink.svelte';
-  import ActionButton from '$lib/components/shared/ActionButton.svelte';
+  import LoadError from '$lib/components/shared/LoadError.svelte';
   // Settings › Dashboards › Tab order: a list for big reorders of one dashboard's tabs (moving one
   // tab a long way, or rearranging many). Nothing changes on the dashboard until Save, which is one
   // revision-checked save of that dashboard with only the tab order changed (the same operation the
@@ -128,10 +128,7 @@
   {#if !dash && $configError}
     <h2 class="section-title">Tab order</h2>
     <!-- Never "Loading…" forever: the configuration could not be read. -->
-    <div class="error" role="alert">
-      <p>The dashboards could not be loaded: {$configError}</p>
-      <ActionButton action="retry" onclick={() => loadConfig()} />
-    </div>
+    <LoadError what="the dashboards" error={$configError} onretry={() => loadConfig()} />
   {:else if !dash && !$config}
     <h2 class="section-title">Tab order</h2>
     <p class="muted" role="status">Loading…</p>
@@ -152,5 +149,4 @@
   p { margin: 0.4rem 0; line-height: 1.45; }
   .muted { color: var(--text-secondary); font-size: 0.9rem; }
   .count { font-weight: normal; color: var(--text-secondary); font-size: 0.9em; }
-  .error { color: var(--color-error, #ef4444); }
 </style>

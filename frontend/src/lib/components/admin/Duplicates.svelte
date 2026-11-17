@@ -229,7 +229,7 @@
 <style>
   p { margin: 0.4rem 0; line-height: 1.45; }
   .muted { color: var(--text-secondary); font-size: 0.9rem; }
-  .error { color: var(--color-error, #ef4444); }
+  .error { color: var(--color-error-text); }
   .state { padding: 0.6rem 0.8rem; border: 1px solid var(--border); border-left: 3px solid var(--accent); border-radius: 0.4rem; }
   .scope { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; margin: 0.6rem 0; }
   .seg { position: relative; padding: 0.25rem 0.8rem; border: 1px solid var(--border); border-radius: 0.4rem; cursor: pointer; }
@@ -244,7 +244,7 @@
   .text { display: flex; flex-direction: column; min-width: 0; }
   .name { font-weight: 600; }
   .path, .diff { color: var(--text-secondary); font-size: 0.85rem; overflow-wrap: anywhere; }
-  .preview { margin-top: 0.5rem; padding: 0.6rem 0.8rem; border: 1px solid var(--color-error, #ef4444); border-radius: 0.4rem; }
+  .preview { margin-top: 0.5rem; padding: 0.6rem 0.8rem; border: 1px solid var(--color-error); border-radius: 0.4rem; }
   .more { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; }
   .btns { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-top: 0.4rem; }
 </style>

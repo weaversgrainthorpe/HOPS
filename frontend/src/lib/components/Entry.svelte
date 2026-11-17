@@ -475,7 +475,7 @@
     bottom: 0.25rem;
     padding: 0.125rem 0.25rem;
     border-radius: 0.25rem;
-    background: var(--danger, #b91c1c);
+    background: var(--danger-solid);
     color: #fff;
     font-size: 0.7rem;
     line-height: 1.2;
@@ -489,7 +489,7 @@
   }
 
   .entry.url-broken {
-    outline: 2px dashed var(--danger, #b91c1c);
+    outline: 2px dashed var(--danger-solid);
     outline-offset: -2px;
   }
 

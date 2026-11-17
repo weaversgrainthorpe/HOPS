@@ -1,6 +1,5 @@
 <script lang="ts">
   import { onMount, onDestroy } from 'svelte';
-  import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import { goto, afterNavigate } from '$app/navigation';
   import { page } from '$app/stores';
   import Icon from '@iconify/svelte';
@@ -11,6 +10,7 @@
   import OtherDashboardsStatus from '$lib/components/OtherDashboardsStatus.svelte';
   import LoginDialog from '$lib/components/LoginDialog.svelte';
   import SessionCheckNotice from '$lib/components/SessionCheckNotice.svelte';
+  import ConnectionNotice from '$lib/components/shared/ConnectionNotice.svelte';
   import MigrationFailed from '$lib/components/MigrationFailed.svelte';
   import NoticesBanner from '$lib/components/NoticesBanner.svelte';
   import { globalNav, onGroupLinkClick } from '$lib/settings/globalNav';
@@ -220,14 +220,21 @@
       {/if}
 
       {#if $isBackendOffline && !$sessionUnsettled}
-        <div class="offline-banner" role="alert">
-          <Icon icon="mdi:cloud-off-outline" width="24" />
-          <div class="offline-content">
-            <strong>{$backendStatus.status === 'error' ? 'The HOPS server is answering with errors' : "Can't reach the HOPS server"}</strong>
-            <span>Settings can't be changed until HOPS answers. Check that HOPS is running, then press Retry.</span>
-          </div>
-          <ActionButton action="retry" onclick={() => backendStatus.check()} />
-        </div>
+        {#if $backendStatus.status === 'error'}
+          <ConnectionNotice
+            tone="error"
+            icon="mdi:alert-circle-outline"
+            title="The HOPS server is answering with errors"
+            detail="Settings can't be changed until HOPS answers without errors. Press Retry. If this stays, restart HOPS."
+            onretry={() => backendStatus.check()}
+          />
+        {:else}
+          <ConnectionNotice
+            title="Can't reach the HOPS server"
+            detail="Settings can't be changed until HOPS answers. Check that HOPS is running, then press Retry."
+            onretry={() => backendStatus.check()}
+          />
+        {/if}
       {/if}
 
       {#if leaving}
@@ -505,34 +512,6 @@
     color: var(--text-secondary);
   }
 
-  .offline-banner {
-    display: flex;
-    align-items: center;
-    gap: 1rem;
-    padding: 1rem 1.5rem;
-    background: linear-gradient(135deg, rgba(239, 68, 68, 0.15), rgba(239, 68, 68, 0.05));
-    border: 1px solid rgba(239, 68, 68, 0.3);
-    border-radius: 0.75rem;
-    margin-bottom: 1.5rem;
-    color: #ef4444;
-  }
-
-  .offline-content {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    gap: 0.25rem;
-  }
-
-  .offline-content strong {
-    font-size: 0.9rem;
-  }
-
-  .offline-content span {
-    font-size: 0.8rem;
-    opacity: 0.8;
-  }
-
   /* Greyed out while the backend is offline */
   .page-body.greyed-out {
     opacity: 0.4;
@@ -639,10 +618,5 @@
       outline-offset: 2px;
     }
 
-    .offline-banner {
-      flex-direction: column;
-      align-items: flex-start;
-      padding: 0.75rem 1rem;
-    }
   }
 </style>

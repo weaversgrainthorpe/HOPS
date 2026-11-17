@@ -318,7 +318,14 @@ describe('BackgroundConfigModal at every level', () => {
   it('a failed library load is visible (bundled presets only)', async () => {
     getBackgrounds.mockRejectedValue(new Error('HTTP 500'));
     open('tab', { type: 'image', value: '/presets/network-grid.jpg' });
-    await waitFor(() => expect(screen.getByText(/couldn't load your uploaded images/i)).toBeInTheDocument());
+    // The shared load-error look: what failed, why, what is shown instead, and Retry.
+    const alert = await waitFor(() => {
+      const el = document.querySelector('[data-load-error]');
+      expect(el).not.toBeNull();
+      return el as HTMLElement;
+    });
+    expect(alert).toHaveTextContent("Couldn't load your uploaded pictures: HTTP 500. Only the built-in pictures are shown.");
+    expect(alert.querySelector('button[data-action="retry"]')).not.toBeNull();
   });
 
   describe('slideshow timing is bounded', () => {

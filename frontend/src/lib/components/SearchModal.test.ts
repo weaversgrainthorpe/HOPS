@@ -390,8 +390,12 @@ describe('SearchModal while the other dashboards are still arriving', () => {
     dashboardFetches.set({ d2: { error: 'HOPS hit an error' } });
     render(SearchModal, { onClose: () => {} });
     await tick();
-    expect(screen.getByRole('alert')).toHaveTextContent("Couldn't load this dashboard: HOPS hit an error");
+    expect(screen.getByRole('alert')).toHaveTextContent("Couldn't load this dashboard: HOPS hit an error.");
     expect(screen.queryByText(/Loading this dashboard/)).toBeNull();
+    // A failure never looks like "no matches" (audit E5): the shared error look, with Retry, not the grey line.
+    expect(screen.getByRole('alert').closest('.search-no-results')).toBeNull();
+    expect(screen.getByRole('alert').classList.contains('alert-error')).toBe(true);
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
   });
 
   it('on a dashboard page held only as an index entry, scoped search says it is loading, not "no matches"', async () => {

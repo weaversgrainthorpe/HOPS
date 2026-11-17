@@ -169,7 +169,7 @@
 
   .field-error {
     font-size: 0.75rem;
-    color: var(--color-error, #ef4444);
+    color: var(--color-error-text);
   }
 
   .error-message {

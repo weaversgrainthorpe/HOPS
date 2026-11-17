@@ -292,7 +292,7 @@
 <style>
   p { margin: 0.4rem 0; line-height: 1.45; }
   .muted { color: var(--text-secondary); font-size: 0.9rem; }
-  .error { color: var(--color-error, #ef4444); }
+  .error { color: var(--color-error-text); }
   .bar { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin: 0.75rem 0; }
   .find { min-width: 12rem; }
   .pos { display: inline-flex; align-items: center; gap: 0.4rem; }

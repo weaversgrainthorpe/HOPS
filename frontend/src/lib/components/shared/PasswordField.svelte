@@ -90,7 +90,7 @@
   }
 
   input.invalid {
-    border-color: var(--color-error, #ef4444);
+    border-color: var(--color-error);
   }
 
   .reveal {

@@ -14,6 +14,7 @@
    * dialog's Background section; the host reads the result with `build()`.
    */
   import type { Background } from '$lib/types';
+  import LoadError from '$lib/components/shared/LoadError.svelte';
   import { presetUrl } from '$lib/utils/presetUrl';
   import Icon from '@iconify/svelte';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
@@ -22,7 +23,7 @@
   import { getBackgrounds, uploadBackground, deleteBackground, createBackgroundCategory } from '$lib/utils/api';
   import { confirm } from '$lib/stores/confirmModal';
   import { untrack } from 'svelte';
-  import { logError } from '$lib/utils/errors';
+  import { errorReason, logError } from '$lib/utils/errors';
   import { isSafeBackgroundUrl, cssUrl } from '$lib/components/background/backgroundUrl';
   import { galleryImages } from '$lib/components/background/galleryImages';
   import { isKnownTransition, isTransitionAlias, randomTransition, slideshowTransition, type TransitionName } from '$lib/components/background/backgroundTransitions';
@@ -259,10 +260,11 @@
         .map(p => ({ ...p, source: 'preset' as const }));
 
       allImages = [...serverImages, ...presetsToAdd];
+      loadError = '';
     } catch (error) {
       logError('Background load', error);
       // Fallback to local presets, saying so (the user's uploads are missing from the gallery).
-      loadError = `Couldn't load your uploaded images (${(error as Error)?.message ?? 'unknown error'}); showing the built-in pictures only.`;
+      loadError = errorReason(error);
       categories = BACKGROUND_CATEGORIES;
       allImages = BACKGROUND_PRESETS.map(p => ({ ...p, source: 'preset' as const }));
     }
@@ -1090,7 +1092,7 @@
       <p class="upload-error">{uploadError}</p>
     {/if}
     {#if loadError}
-      <p class="upload-error" role="alert">{loadError}</p>
+      <LoadError what="your uploaded pictures" error={loadError} note="Only the built-in pictures are shown." onretry={loadBackgroundData} />
     {/if}
 
     <!-- Category Tabs -->
@@ -1228,7 +1230,7 @@
   }
 
   .selected-image.unsafe {
-    outline: 2px solid var(--color-error, #dc2626);
+    outline: 2px solid var(--color-error);
   }
   .unsafe-note {
     display: flex;
@@ -1236,7 +1238,7 @@
     justify-content: center;
     height: 100%;
     font-size: 0.7rem;
-    color: var(--color-error, #dc2626);
+    color: var(--color-error-text);
     text-align: center;
   }
 

@@ -106,7 +106,7 @@
     editSaving = true;
     try {
       await updateIcon(editing.id, changes);
-      toast.success('Icon saved');
+      toast.success(`Saved "${changes.name ?? editing.name}"`);
       editing = null;
       await loadIconLibrary();
     } catch (e) {

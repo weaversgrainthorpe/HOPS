@@ -93,7 +93,7 @@
   }
 
   .load-failed :global(svg) {
-    color: var(--color-error, #ef4444);
+    color: var(--color-error);
   }
 
   h1 {

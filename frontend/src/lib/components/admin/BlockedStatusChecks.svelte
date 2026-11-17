@@ -7,7 +7,7 @@
   // setting is Disabled nothing is checked anywhere, and the page says only that. An unknown
   // global value is never guessed.
   import { config, dashboardHref } from '$lib/stores/config';
-  import ActionButton from '$lib/components/shared/ActionButton.svelte';
+  import LoadError from '$lib/components/shared/LoadError.svelte';
   import { listSettings } from '$lib/utils/api';
   import { findBlocked, type BlockedRow } from '$lib/editor/blockedStatusChecks';
   import type { LayoutDashboard } from '$lib/types/layout';
@@ -64,10 +64,7 @@
     <p class="muted">Loading…</p>
   {:else if global === null}
     {#if globalError}
-      <p>
-        <span class="error">Can't tell whether status checks are On ({globalError}).</span>
-        <ActionButton action="retry" small ariaLabel="Retry global setting" onclick={loadGlobal} />
-      </p>
+      <LoadError what="the global setting for status checks" error={globalError} retryLabel="Retry global setting" onretry={loadGlobal} />
     {:else}
       <p class="muted" role="status">Checking…</p>
     {/if}
@@ -106,7 +103,6 @@
 <style>
   p { margin: 0.4rem 0; line-height: 1.45; }
   .muted { color: var(--text-secondary); font-size: 0.9rem; }
-  .error { color: var(--color-error, #ef4444); }
   .state { padding: 0.6rem 0.8rem; border: 1px solid var(--border); border-left: 3px solid var(--accent); border-radius: 0.4rem; }
   .group { margin: 0.75rem 0; padding: 0.6rem 0.8rem; border: 1px solid var(--border); border-left: 3px solid var(--accent); border-radius: 0.4rem; }
   .head { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; align-items: baseline; justify-content: space-between; }

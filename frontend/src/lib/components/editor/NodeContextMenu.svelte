@@ -446,7 +446,7 @@
     width: 18px;
   }
   .item.danger {
-    color: var(--color-error, #dc2626);
+    color: var(--color-error-text);
   }
   /* Off wins over the danger colour: a Delete that can't be used is dimmed like every other off item. */
   .item.danger:disabled,
@@ -460,7 +460,7 @@
   }
   .gone {
     margin: 0.5rem 0.75rem;
-    color: var(--color-error, #dc2626);
+    color: var(--color-error-text);
     font-size: 0.875rem;
   }
 </style>

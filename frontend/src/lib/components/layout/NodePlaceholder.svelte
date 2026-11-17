@@ -29,9 +29,9 @@
     gap: 0.15rem;
     padding: 0.5rem;
     overflow: hidden;
-    border: 2px dashed var(--color-error, #dc2626);
+    border: 2px dashed var(--color-error);
     border-radius: 0.5rem;
-    color: var(--color-error, #dc2626);
+    color: var(--color-error-text);
     font-size: 0.8rem;
     overflow-wrap: anywhere;
   }

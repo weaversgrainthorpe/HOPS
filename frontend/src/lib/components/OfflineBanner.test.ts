@@ -46,7 +46,7 @@ describe('OfflineBanner', () => {
     isOffline.set(true);
     showingKept.set(true);
     render(OfflineBanner);
-    expect(screen.getByRole('status').textContent).toContain("You're offline");
+    expect(screen.getByRole('status').textContent).toContain("Can't reach the HOPS server");
     isOffline.set(false);
     await tick();
     expect(screen.getByRole('status').textContent).toContain('saved copy');

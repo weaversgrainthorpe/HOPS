@@ -5,6 +5,8 @@
   import Icon from '@iconify/svelte';
   import Button from '$lib/components/shared/Button.svelte';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
+  import LoadError from '$lib/components/shared/LoadError.svelte';
+  import { errorReason } from '$lib/utils/errors';
   import { isAuthenticated, waitForAuthChecked } from '$lib/stores/auth';
   import { toast } from '$lib/stores/toast';
   import { confirm } from '$lib/stores/confirmModal';
@@ -117,7 +119,7 @@
       detectors = (resp?.detectors ?? []).map(normalise);
       problems = resp?.problems ?? [];
     } catch (e) {
-      loadError = e instanceof Error ? e.message : 'Failed to load detectors';
+      loadError = errorReason(e);
       console.error('listDetectors failed:', e);
     } finally {
       loading = false;
@@ -151,7 +153,7 @@
     try {
       await deleteDetector(d.id);
       detectors = detectors.filter((x) => x.id !== d.id);
-      toast.success('Detector deleted');
+      toast.success(`Deleted "${d.name}"`);
     } catch (e) {
       actionError = `Couldn't delete "${d.name}": ${e instanceof Error ? e.message : 'HOPS gave no reason'}`;
     }
@@ -178,7 +180,7 @@
     try {
       await deleteDetector(p.id);
       problems = problems.filter((x) => x.id !== p.id);
-      toast.success('Unreadable detector deleted');
+      toast.success(`Deleted ${label}`);
     } catch (e) {
       actionError = `Couldn't delete ${label}: ${e instanceof Error ? e.message : 'HOPS gave no reason'}`;
     }
@@ -266,7 +268,7 @@
       // PATCH against the existing or to-be-overridden ID.
       await updateDetector(editing.id, input);
       await refresh(); // re-pull so source/overridden flags refresh
-      toast.success(editing.source === 'bundled' ? 'Customisation saved' : 'Detector saved');
+      toast.success(`Saved "${input.name}"`);
     } else {
       const created = await createDetector(input);
       detectors = [...detectors, normalise(created)];
@@ -378,11 +380,11 @@
   </div>
 
   {#if actionError && !comparing}
-    <div class="error" role="alert">{actionError}</div>
+    <div class="alert-error notice" role="alert">{actionError}</div>
   {/if}
 
   {#if problems.length > 0}
-    <div class="error problems" role="alert">
+    <div class="alert-error notice problems" role="alert">
       <b>{problems.length === 1 ? '1 saved detector' : `${problems.length} saved detectors`} can't be read</b>
       and {problems.length === 1 ? 'is' : 'are'} skipped by scans. Delete {problems.length === 1 ? 'it' : 'them'} to clear this message.
       <ul>
@@ -400,7 +402,7 @@
   {#if loading}
     <p class="muted">Loading…</p>
   {:else if loadError}
-    <div class="error">{loadError}</div>
+    <LoadError what="the detectors" error={loadError} onretry={refresh} />
   {:else if filtered.length === 0}
     <div class="empty-state">
       <Icon icon="mdi:radar" width="48" />
@@ -509,7 +511,7 @@
 {#if comparing}
   <Modal id="detector-compare-modal" title="Compare — {comparing.name}" titleIcon="mdi:compare" maxWidth="820px" onClose={() => { comparing = null; actionError = ''; }}>
     {#if actionError}
-      <div class="error" role="alert">{actionError}</div>
+      <div class="alert-error notice" role="alert">{actionError}</div>
     {/if}
     <p class="muted small">Read-only. The built-in is what this version ships; yours is what is in use.</p>
     <div class="compare">
@@ -561,7 +563,7 @@
   .muted.small { font-size: 0.82rem; }
 
   .filter-bar { margin-bottom: 1rem; }
-  .error { margin-bottom: 1rem; }
+  .notice { margin-bottom: 1rem; }
   .problems ul { margin: 0.5rem 0 0; padding-left: 1.2rem; }
   .problems li { margin: 0.3rem 0; }
   .stale-row td { padding: 0 var(--space-3) 0.6rem; }
@@ -577,7 +579,6 @@
   .compare-col { list-style: none; margin: 0; padding: 0; overflow-wrap: anywhere; }
   .compare-col.differs { background: var(--bg-tertiary); }
 
-  .error { background: var(--bg-tertiary); border: 1px solid var(--color-error, #b00); border-radius: var(--radius-md); padding: 0.8rem 1rem; }
 
   /* table.detectors chrome ships from .data-table. Only sort-header
      + disabled-row tweaks specific to this page remain. */

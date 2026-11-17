@@ -41,6 +41,8 @@
   import Pager from '$lib/components/shared/Pager.svelte';
   import PreviewThumb from '$lib/components/shared/PreviewThumb.svelte';
   import UploadButton from '$lib/components/shared/UploadButton.svelte';
+  import LoadError from '$lib/components/shared/LoadError.svelte';
+  import { endSentence } from '$lib/utils/errors';
   import { paginate, readPageSize, DEFAULT_PAGE_SIZE } from '$lib/utils/pager';
   import { untrack } from 'svelte';
 
@@ -123,8 +125,6 @@
     untrack(() => (yoursPage = 1));
   });
   const errText = (e: unknown, fallback: string) => (e instanceof Error && e.message ? e.message : fallback);
-  /** A message as one sentence: a full stop added only when it doesn't already end with one. */
-  const endSentence = (s: string) => (/[.!?]$/.test(s.trim()) ? s.trim() : `${s.trim()}.`);
 
   async function loadUsage() {
     try {
@@ -226,11 +226,7 @@
 </p>
 
 {#if loadFailed}
-  <div class="alert-error block" role="alert">
-    Couldn't load the icons: {lib.error}
-    {#if loaded}<br />The icons below were loaded earlier and may be out of date.{/if}
-    <ActionButton action="retry" small onclick={() => void reload()} />
-  </div>
+  <LoadError what="the icons" error={lib.error ?? ''} stale={loaded} onretry={reload} />
 {/if}
 {#if usageError}
   <div class="alert-error block" role="alert">
@@ -318,7 +314,7 @@
           {shown.length === uploads.length ? `${uploads.length} icon${uploads.length === 1 ? '' : 's'}` : `Showing ${shown.length} of ${uploads.length}`}
         </p>
       {/if}
-      <ul class="icon-rows" aria-label={YOUR_ICONS.name}>
+      <ul class="icon-rows" class:stale-data={loadFailed} aria-label={YOUR_ICONS.name}>
         {#each yoursShown as icon (icon.id)}
           {@const uses = usesOf(icon.id)}
           {@const catName = categoryName(icon.categoryId)}

@@ -91,7 +91,7 @@ describe('BlockedStatusChecks', () => {
     vi.mocked(api.listSettings).mockRejectedValueOnce(new Error('boom'));
     setConfig(dash('d1', 'Home', [folder('f', [tile('b', true)], false)]));
     render(BlockedStatusChecks);
-    await vi.waitFor(() => expect(section()).toHaveTextContent("Can't tell whether status checks are On (boom)"));
+    await vi.waitFor(() => expect(section()).toHaveTextContent("Couldn't load the global setting for status checks: boom."));
     expect(section()).not.toHaveTextContent('No blocked status checks.');
     screen.getByRole('button', { name: 'Retry global setting' }).click();
     await vi.waitFor(() => expect(document.querySelectorAll('[data-testid="bsc-row"]').length).toBe(1));

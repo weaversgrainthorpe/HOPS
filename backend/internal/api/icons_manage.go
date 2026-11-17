@@ -170,7 +170,7 @@ func (r *Router) handleIconUsage(w http.ResponseWriter, req *http.Request) {
 	usage := iconUsageByURL(doc)
 	rows, err := r.db.Query(`SELECT id, image_url FROM icons WHERE is_preset = 0 AND image_url IS NOT NULL AND image_url != '' LIMIT 10000`)
 	if err != nil {
-		writeJSONError(w, "Failed to load icons", http.StatusInternalServerError)
+		writeJSONError(w, "Couldn't load the icons", http.StatusInternalServerError)
 		return
 	}
 	defer rows.Close()
@@ -178,7 +178,7 @@ func (r *Router) handleIconUsage(w http.ResponseWriter, req *http.Request) {
 	for rows.Next() {
 		var id, img string
 		if err := rows.Scan(&id, &img); err != nil {
-			writeJSONError(w, "Failed to read icons", http.StatusInternalServerError)
+			writeJSONError(w, "Couldn't read the icons", http.StatusInternalServerError)
 			return
 		}
 		uses := usage[img]
@@ -188,7 +188,7 @@ func (r *Router) handleIconUsage(w http.ResponseWriter, req *http.Request) {
 		icons[id] = uses
 	}
 	if err := rows.Err(); err != nil {
-		writeJSONError(w, "Failed to read icons", http.StatusInternalServerError)
+		writeJSONError(w, "Couldn't read the icons", http.StatusInternalServerError)
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
@@ -286,7 +286,7 @@ func (r *Router) handleCreateIcon(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 	if ok, err := r.categoryExists(r.db, body.CategoryID); err != nil {
-		writeJSONError(w, "Failed to check the category", http.StatusInternalServerError)
+		writeJSONError(w, "Couldn't check the category", http.StatusInternalServerError)
 		return
 	} else if !ok {
 		writeJSONError(w, "That category doesn't exist", http.StatusBadRequest)
@@ -294,7 +294,7 @@ func (r *Router) handleCreateIcon(w http.ResponseWriter, req *http.Request) {
 	}
 	var n int
 	if err := r.db.QueryRow(`SELECT COUNT(*) FROM icons WHERE id = ?`, body.ID).Scan(&n); err != nil {
-		writeJSONError(w, "Failed to check the icon", http.StatusInternalServerError)
+		writeJSONError(w, "Couldn't check the icon", http.StatusInternalServerError)
 		return
 	} else if n > 0 {
 		writeJSONError(w, "An icon with that id already exists", http.StatusConflict)
@@ -305,7 +305,7 @@ func (r *Router) handleCreateIcon(w http.ResponseWriter, req *http.Request) {
 		"INSERT INTO icons (id, name, icon, category_id, color, image_url, is_preset) VALUES (?, ?, ?, ?, ?, ?, 0)",
 		body.ID, name, body.Icon, body.CategoryID, nullable(color), nullable(img),
 	); err != nil {
-		writeJSONError(w, "Failed to create icon", http.StatusInternalServerError)
+		writeJSONError(w, "Couldn't create the icon", http.StatusInternalServerError)
 		return
 	}
 	writeJSONSuccess(w)
@@ -337,7 +337,7 @@ func (r *Router) handleUpdateIcon(w http.ResponseWriter, req *http.Request) {
 		writeJSONError(w, "That icon no longer exists", http.StatusNotFound)
 		return
 	} else if err != nil {
-		writeJSONError(w, "Failed to load the icon", http.StatusInternalServerError)
+		writeJSONError(w, "Couldn't load the icon", http.StatusInternalServerError)
 		return
 	}
 	if preset {
@@ -366,7 +366,7 @@ func (r *Router) handleUpdateIcon(w http.ResponseWriter, req *http.Request) {
 	if body.CategoryID != nil {
 		ok, err := r.categoryExists(r.db, *body.CategoryID)
 		if err != nil {
-			writeJSONError(w, "Failed to check the category", http.StatusInternalServerError)
+			writeJSONError(w, "Couldn't check the category", http.StatusInternalServerError)
 			return
 		}
 		if !ok {
@@ -383,7 +383,7 @@ func (r *Router) handleUpdateIcon(w http.ResponseWriter, req *http.Request) {
 	}
 	if _, err := r.db.Exec(`UPDATE icons SET name = ?, icon = ?, category_id = ?, color = ? WHERE id = ?`,
 		name, icon, cat, color, iconID); err != nil {
-		writeJSONError(w, "Failed to update icon", http.StatusInternalServerError)
+		writeJSONError(w, "Couldn't update the icon", http.StatusInternalServerError)
 		return
 	}
 	writeJSONSuccess(w)
@@ -408,7 +408,7 @@ func (r *Router) handleDeleteIcon(w http.ResponseWriter, req *http.Request) {
 		writeJSONError(w, "That icon no longer exists", http.StatusNotFound)
 		return
 	} else if err != nil {
-		writeJSONError(w, "Failed to load the icon", http.StatusInternalServerError)
+		writeJSONError(w, "Couldn't load the icon", http.StatusInternalServerError)
 		return
 	}
 	if preset {
@@ -442,7 +442,7 @@ func (r *Router) handleDeleteIcon(w http.ResponseWriter, req *http.Request) {
 	if img.Valid {
 		var others int
 		if err := r.db.QueryRow(`SELECT COUNT(*) FROM icons WHERE image_url = ? AND id != ?`, img.String, iconID).Scan(&others); err != nil {
-			writeJSONError(w, "Failed to check the icon file", http.StatusInternalServerError)
+			writeJSONError(w, "Couldn't check the icon file", http.StatusInternalServerError)
 			return
 		}
 		if others == 0 && r.iconFilePath(img.String) != "" {
@@ -504,14 +504,14 @@ func (r *Router) handleCreateIconCategory(w http.ResponseWriter, req *http.Reque
 		return
 	}
 	if exists, err := r.categoryExists(r.db, body.ID); err != nil {
-		writeJSONError(w, "Failed to check the category", http.StatusInternalServerError)
+		writeJSONError(w, "Couldn't check the category", http.StatusInternalServerError)
 		return
 	} else if exists {
 		writeJSONError(w, "A category with that id already exists", http.StatusConflict)
 		return
 	}
 	if taken, err := r.categoryNameTaken(name, ""); err != nil {
-		writeJSONError(w, "Failed to check the category", http.StatusInternalServerError)
+		writeJSONError(w, "Couldn't check the category", http.StatusInternalServerError)
 		return
 	} else if taken {
 		writeJSONError(w, fmt.Sprintf("There is already a category called %q", name), http.StatusConflict)
@@ -519,7 +519,7 @@ func (r *Router) handleCreateIconCategory(w http.ResponseWriter, req *http.Reque
 	}
 	if _, err := r.db.Exec(`INSERT INTO icon_categories (id, name, icon, order_num, is_preset) VALUES (?, ?, ?, ?, 0)`,
 		body.ID, name, body.Icon, body.Order); err != nil {
-		writeJSONError(w, "Failed to create category", http.StatusInternalServerError)
+		writeJSONError(w, "Couldn't create the category", http.StatusInternalServerError)
 		return
 	}
 	writeJSONSuccess(w)
@@ -540,7 +540,7 @@ func (r *Router) loadUserCategory(w http.ResponseWriter, id, verb string) (icon 
 		writeJSONError(w, "That category no longer exists", http.StatusNotFound)
 		return "", 0, false
 	} else if err != nil {
-		writeJSONError(w, "Failed to load the category", http.StatusInternalServerError)
+		writeJSONError(w, "Couldn't load the category", http.StatusInternalServerError)
 		return "", 0, false
 	}
 	if preset {
@@ -573,7 +573,7 @@ func (r *Router) handleUpdateIconCategory(w http.ResponseWriter, req *http.Reque
 	}
 	var name string
 	if err := r.db.QueryRow(`SELECT name FROM icon_categories WHERE id = ?`, id).Scan(&name); err != nil {
-		writeJSONError(w, "Failed to load the category", http.StatusInternalServerError)
+		writeJSONError(w, "Couldn't load the category", http.StatusInternalServerError)
 		return
 	}
 	if body.Name != nil {
@@ -583,7 +583,7 @@ func (r *Router) handleUpdateIconCategory(w http.ResponseWriter, req *http.Reque
 			return
 		}
 		if taken, err := r.categoryNameTaken(n, id); err != nil {
-			writeJSONError(w, "Failed to check the category", http.StatusInternalServerError)
+			writeJSONError(w, "Couldn't check the category", http.StatusInternalServerError)
 			return
 		} else if taken {
 			writeJSONError(w, fmt.Sprintf("There is already a category called %q", n), http.StatusConflict)
@@ -598,7 +598,7 @@ func (r *Router) handleUpdateIconCategory(w http.ResponseWriter, req *http.Reque
 		order = *body.Order
 	}
 	if _, err := r.db.Exec(`UPDATE icon_categories SET name = ?, icon = ?, order_num = ? WHERE id = ?`, name, icon, order, id); err != nil {
-		writeJSONError(w, "Failed to update category", http.StatusInternalServerError)
+		writeJSONError(w, "Couldn't update the category", http.StatusInternalServerError)
 		return
 	}
 	writeJSONSuccess(w)
@@ -625,7 +625,7 @@ func (r *Router) handleDeleteIconCategory(w http.ResponseWriter, req *http.Reque
 			return
 		}
 		if ok, err := r.categoryExists(r.db, moveTo); err != nil {
-			writeJSONError(w, "Failed to check the category", http.StatusInternalServerError)
+			writeJSONError(w, "Couldn't check the category", http.StatusInternalServerError)
 			return
 		} else if !ok {
 			writeJSONError(w, "The category chosen for its icons doesn't exist", http.StatusBadRequest)
@@ -634,13 +634,13 @@ func (r *Router) handleDeleteIconCategory(w http.ResponseWriter, req *http.Reque
 	}
 	tx, err := r.db.Begin()
 	if err != nil {
-		writeJSONError(w, "Failed to delete category", http.StatusInternalServerError)
+		writeJSONError(w, "Couldn't delete the category", http.StatusInternalServerError)
 		return
 	}
 	defer tx.Rollback()
 	var count int
 	if err := tx.QueryRow(`SELECT COUNT(*) FROM icons WHERE category_id = ?`, id).Scan(&count); err != nil {
-		writeJSONError(w, "Failed to count the category's icons", http.StatusInternalServerError)
+		writeJSONError(w, "Couldn't count the category's icons", http.StatusInternalServerError)
 		return
 	}
 	if count > 0 && moveTo == "" {
@@ -657,17 +657,17 @@ func (r *Router) handleDeleteIconCategory(w http.ResponseWriter, req *http.Reque
 	if count > 0 {
 		res, err := tx.Exec(`UPDATE icons SET category_id = ? WHERE category_id = ?`, moveTo, id)
 		if err != nil {
-			writeJSONError(w, "Failed to move the category's icons", http.StatusInternalServerError)
+			writeJSONError(w, "Couldn't move the category's icons", http.StatusInternalServerError)
 			return
 		}
 		moved, _ = res.RowsAffected()
 	}
 	if _, err := tx.Exec(`DELETE FROM icon_categories WHERE id = ? AND is_preset = 0`, id); err != nil {
-		writeJSONError(w, "Failed to delete category", http.StatusInternalServerError)
+		writeJSONError(w, "Couldn't delete the category", http.StatusInternalServerError)
 		return
 	}
 	if err := tx.Commit(); err != nil {
-		writeJSONError(w, "Failed to delete category", http.StatusInternalServerError)
+		writeJSONError(w, "Couldn't delete the category", http.StatusInternalServerError)
 		return
 	}
 	writeJSON(w, map[string]any{"success": true, "moved": moved})

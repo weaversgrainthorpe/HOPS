@@ -190,7 +190,7 @@
   .form { display: flex; flex-direction: column; gap: 1rem; }
   .row { display: flex; flex-direction: column; gap: 0.3rem; }
   label { font-weight: 500; font-size: 0.9rem; color: var(--text-primary); }
-  .req { color: var(--color-error, #b00); }
+  .req { color: var(--color-error-text); }
   input[type="text"], select {
     width: 100%; box-sizing: border-box;
     background: var(--bg-tertiary); color: var(--text-primary);
@@ -205,7 +205,7 @@
     flex: none; width: 2.4rem; height: 2.4rem; display: inline-flex; align-items: center; justify-content: center;
     background: var(--bg-tertiary); border: 1px solid var(--border); border-radius: 0.4rem; color: var(--text-primary); cursor: pointer;
   }
-  .error { background: var(--bg-tertiary); border: 1px solid var(--color-error, #b00); border-radius: var(--radius-md); padding: 0.6rem 0.8rem; font-size: 0.9rem; }
+  .error { background: var(--bg-tertiary); border: 1px solid var(--color-error); border-radius: var(--radius-md); padding: 0.6rem 0.8rem; font-size: 0.9rem; }
   .site-icon { display: flex; align-items: center; gap: 0.5rem; font-weight: 400; cursor: pointer; }
   .footer { display: flex; gap: 0.5rem; justify-content: flex-end; }
 </style>

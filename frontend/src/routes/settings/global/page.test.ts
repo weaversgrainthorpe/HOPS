@@ -101,7 +101,7 @@ describe('/settings/global', () => {
 	it('a failed load says so (never an empty page as if there were no settings)', async () => {
 		listSettings.mockRejectedValueOnce(new Error('server unreachable'));
 		render(Page);
-		expect(await screen.findByText(/Failed to load settings: server unreachable/)).toBeTruthy();
+		expect(await screen.findByText(/Couldn't load the settings: server unreachable\./)).toBeTruthy();
 		expect(screen.queryByRole('heading', { level: 3 })).toBeNull();
 	});
 
@@ -320,7 +320,7 @@ describe('/settings/global groups', () => {
 	it('a failed load lists no groups (never a sidebar of groups with nothing behind them)', async () => {
 		listSettings.mockRejectedValueOnce(new Error('down'));
 		render(Page);
-		await screen.findByText(/Failed to load settings: down/);
+		await screen.findByText(/Couldn't load the settings: down\./);
 		expect(screen.queryByRole('navigation', { name: 'Setting groups' })).toBeNull();
 		expect(get(globalNav).groups).toEqual([]);
 	});

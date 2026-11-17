@@ -148,7 +148,7 @@
     padding: 0.75rem 1rem;
     margin-bottom: 1rem;
     border-radius: 0.5rem;
-    border: 1px solid var(--color-error, #ef4444);
+    border: 1px solid var(--color-error);
     color: var(--color-error-text, #b91c1c);
     background: var(--bg-secondary);
     font-size: 0.875rem;

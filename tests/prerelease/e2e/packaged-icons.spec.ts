@@ -309,7 +309,7 @@ test.describe('Settings › Icons › Packaged icons', () => {
 		await expect(results(page).getByRole('button', { name: /Edit|Delete|Rename/ })).toHaveCount(0);
 		await expect(results(page).locator('input, select, textarea')).toHaveCount(0);
 		await cardOf(page, 'dashboard:plex').getByRole('button', { name: 'Copy name plex' }).click();
-		await expect(page.getByText('Copied "plex"')).toBeVisible();
+		await expect(page.getByText('Copied the name "plex"')).toBeVisible();
 		expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('plex');
 	});
 

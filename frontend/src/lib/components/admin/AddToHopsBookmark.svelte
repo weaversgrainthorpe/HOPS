@@ -14,7 +14,7 @@
   async function copy() {
     try {
       await copyText(href);
-      toast.success('Bookmark code copied');
+      toast.success('Copied the bookmark code');
     } catch (e) {
       toast.error(`Couldn't copy (${e instanceof Error && e.message ? e.message : 'the browser refused'}): select the text below and copy it yourself.`);
     }

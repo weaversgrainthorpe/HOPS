@@ -1,6 +1,7 @@
 <script lang="ts">
   import { iconSrc } from '$lib/utils/packagedIcon';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
+  import LoadError from '$lib/components/shared/LoadError.svelte';
   import Icon from '@iconify/svelte';
   import ColoredIcon from '../ColoredIcon.svelte';
   import IconManageDialogs from './IconManageDialogs.svelte';
@@ -60,7 +61,7 @@
   let orderedCats = $derived(orderCategories(categories));
   let icons = $derived($iconLibrary.icons);
   let loading = $derived($iconLibrary.state === 'idle' || ($iconLibrary.state === 'loading' && !$iconLibrary.loadedAt));
-  let error = $derived($iconLibrary.state === 'failed' ? `Couldn't load the icons: ${$iconLibrary.error}` : null);
+  let error = $derived($iconLibrary.state === 'failed' ? ($iconLibrary.error ?? '') : null);
   // Every chip's count: the number of icons it shows (the same counts as Settings › Icons).
   let counts = $derived(categoryCounts(icons));
 
@@ -362,9 +363,8 @@
           <span>Loading icons…</span>
         </div>
       {:else if error}
-        <div class="error-message" role="alert">
-          {error}
-          <ActionButton action="retry" onclick={() => void loadData()} />
+        <div class="error-message">
+          <LoadError what="the icons" {error} onretry={loadData} />
         </div>
       {:else}
         <!-- Search Bar -->
@@ -932,11 +932,14 @@
     line-height: 1.4;
   }
 
-  .loading-message,
-  .error-message {
+  .loading-message {
     text-align: center;
     padding: 3rem;
     font-size: 0.875rem;
+  }
+
+  .error-message {
+    padding: 1.5rem;
   }
 
   .loading-message {
@@ -947,9 +950,6 @@
     gap: 1rem;
   }
 
-  .error-message {
-    color: var(--color-error-text);
-  }
 
   .modal-footer {
     display: flex;

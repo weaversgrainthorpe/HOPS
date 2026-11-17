@@ -389,11 +389,11 @@
     padding: 0.5rem; border: 1px solid var(--border); border-radius: 0.375rem;
     background: var(--bg-secondary); color: var(--text-primary); max-width: 32rem;
   }
-  .field input[aria-invalid='true'] { border-color: var(--color-error, #dc2626); }
+  .field input[aria-invalid='true'] { border-color: var(--color-error); }
   .field small { color: var(--text-secondary); font-size: 0.8rem; }
   .manage-link { margin: 0 0 0.75rem; font-size: 0.85rem; color: var(--text-secondary); }
   .manage-link a { color: var(--text-primary); text-decoration: underline; }
-  .field-problem { margin: 0; color: var(--color-error, #dc2626); font-size: 0.85rem; }
+  .field-problem { margin: 0; color: var(--color-error-text); font-size: 0.85rem; }
   .item-size-row { display: flex; flex-direction: column; gap: 0.35rem; padding: 0 0 0.75rem; border-bottom: 1px solid var(--border); margin-bottom: 0.25rem; }
   .item-size-row .row-label { font-weight: 500; color: var(--text-primary); }
   .item-size-row select {
@@ -433,7 +433,7 @@
     outline-offset: -2px;
   }
   .tabs :global(.tab-alert) {
-    color: var(--color-error, #dc2626);
+    color: var(--color-error-text);
   }
   .visually-hidden {
     position: absolute;
@@ -445,7 +445,7 @@
   }
   .problem {
     margin: 0 auto 0 0;
-    color: var(--color-error, #dc2626);
+    color: var(--color-error-text);
     font-size: 0.85rem;
   }
 </style>

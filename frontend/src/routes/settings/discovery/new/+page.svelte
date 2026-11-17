@@ -1,6 +1,7 @@
 <script lang="ts">
   import BackLink from '$lib/components/shared/BackLink.svelte';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
+  import { errorReason, withLead } from '$lib/utils/errors';
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
@@ -271,7 +272,7 @@
       toast.success('Scan started');
       goto(`/settings/discovery/${scan.id}`);
     } catch (e) {
-      formError = e instanceof Error ? e.message : 'Failed to start scan';
+      formError = withLead("Couldn't start the scan", errorReason(e));
       submitting = false;
     }
   }
@@ -440,7 +441,7 @@
     font-size: 1rem;
     font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   }
-  .field input.invalid { border-color: var(--color-error, #b00); }
+  .field input.invalid { border-color: var(--color-error); }
   .hint { color: var(--text-secondary); font-size: 0.85rem; }
   .hint code {
     background: var(--bg-tertiary);
@@ -480,15 +481,15 @@
     font-style: italic;
   }
   .chip-exclude {
-    background: rgba(239,68,68,0.12) !important;
-    border-color: rgba(239,68,68,0.35) !important;
+    background: color-mix(in srgb, var(--color-error) 12%, transparent) !important;
+    border-color: color-mix(in srgb, var(--color-error) 35%, transparent) !important;
   }
   .chip-marker {
     font-size: 0.68rem;
     font-weight: 700;
     letter-spacing: 0.04em;
-    background: rgba(239,68,68,0.25);
-    color: #ef4444;
+    background: color-mix(in srgb, var(--color-error) 25%, transparent);
+    color: var(--color-error-text);
     padding: 0.05rem 0.4rem;
     border-radius: 0.2rem;
   }
@@ -519,8 +520,8 @@
     padding: 0.05rem;
   }
   .chip-remove:hover {
-    background: rgba(239,68,68,0.15);
-    color: #ef4444;
+    background: color-mix(in srgb, var(--color-error) 15%, transparent);
+    color: var(--color-error);
   }
   .add-row {
     display: flex;
@@ -569,9 +570,9 @@
   }
   .intensity-card:hover { border-color: var(--accent, var(--accent)); }
   .error {
-    background: rgba(239,68,68,0.1);
-    border: 1px solid rgba(239,68,68,0.3);
-    color: #ef4444;
+    background: color-mix(in srgb, var(--color-error) 10%, transparent);
+    border: 1px solid color-mix(in srgb, var(--color-error) 30%, transparent);
+    color: var(--color-error-text);
     border-radius: var(--radius-md);
     padding: 0.6rem 0.8rem;
   }

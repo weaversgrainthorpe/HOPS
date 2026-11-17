@@ -10,6 +10,8 @@
   import Pager from '$lib/components/shared/Pager.svelte';
   import PreviewThumb from '$lib/components/shared/PreviewThumb.svelte';
   import UploadButton from '$lib/components/shared/UploadButton.svelte';
+  import LoadError from '$lib/components/shared/LoadError.svelte';
+  import { endSentence } from '$lib/utils/errors';
   import PlaceBackgroundEditor from '$lib/components/admin/PlaceBackgroundEditor.svelte';
   import type { BackgroundPlaceRef } from '$lib/editor/reportActions';
   import { goto } from '$app/navigation';
@@ -113,8 +115,6 @@
   const presets: Picture[] = uniquePresets(
     BACKGROUND_PRESETS.map((p) => ({ id: p.id, name: p.name, url: p.url, category: p.category, source: 'preset' as const }))
   );
-  /** A message as one sentence: a full stop added only when it doesn't already end with one. */
-  const endSentence = (s: string) => (/[.!?]$/.test(s.trim()) ? s.trim() : `${s.trim()}.`);
   const errText = (e: unknown, fallback: string) => (e instanceof Error && e.message ? e.message : fallback);
 
   let allCategories = $derived(categories.length ? categories : BACKGROUND_CATEGORIES);
@@ -430,11 +430,7 @@
 </p>
 
 {#if listError}
-  <div class="alert-error block" role="alert">
-    Couldn't load your backgrounds: {listError}
-    {#if listLoaded}<br />The backgrounds below were loaded earlier and may be out of date.{/if}
-    <ActionButton action="retry" small onclick={() => void reload()} />
-  </div>
+  <LoadError what="your backgrounds" error={listError} stale={listLoaded} onretry={reload} />
 {/if}
 {#if usageError}
   <div class="alert-error block" role="alert">
@@ -538,7 +534,7 @@
           {shownMine.length === mine.length ? `${mine.length} background${mine.length === 1 ? '' : 's'}` : `Showing ${shownMine.length} of ${mine.length}`}
         </p>
       {/if}
-      <ul class="bg-rows" aria-label="Your backgrounds">
+      <ul class="bg-rows" class:stale-data={!!listError} aria-label="Your backgrounds">
         {#each yoursShown as p (p.url)}{@render row(p, true)}{/each}
       </ul>
       {#if yoursPaged}

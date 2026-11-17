@@ -4,6 +4,8 @@
   import Icon from '@iconify/svelte';
   import Button from '$lib/components/shared/Button.svelte';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
+  import LoadError from '$lib/components/shared/LoadError.svelte';
+  import { errorReason } from '$lib/utils/errors';
   import FingerprintIcon from '$lib/components/FingerprintIcon.svelte';
   import FingerprintModal from '$lib/components/FingerprintModal.svelte';
   import { isAuthenticated, waitForAuthChecked } from '$lib/stores/auth';
@@ -81,7 +83,7 @@
       limit = resp?.limit ?? limit;
     } catch (e) {
       // An error is never shown as an empty list: the table is replaced by the banner.
-      loadError = e instanceof Error ? e.message : 'The fingerprints could not be loaded';
+      loadError = errorReason(e);
     } finally {
       loading = false;
     }
@@ -89,9 +91,9 @@
 
   function openAdd() { modalSeed = null; modalOpen = true; }
   function openEdit(f: Fingerprint) { modalSeed = f; modalOpen = true; }
-  async function saved() {
+  async function saved(f: Fingerprint) {
     modalOpen = false;
-    toast.success('Fingerprint saved');
+    toast.success(`Saved "${f.name}"`);
     await refresh();
   }
 
@@ -106,7 +108,7 @@
     if (!ok) return;
     try {
       await deleteFingerprint(f.hash);
-      toast.success('Fingerprint deleted');
+      toast.success(`Deleted "${f.name}"`);
       await refresh();
     } catch (e) {
       actionError = `Couldn't delete "${f.name}": ${e instanceof Error ? e.message : 'delete failed'}`;
@@ -186,14 +188,14 @@
   </p>
 
   {#if actionError}
-    <div class="error" role="alert">{actionError}</div>
+    <div class="alert-error notice" role="alert">{actionError}</div>
   {/if}
 
   {#if report}
     <section class="report" aria-label="Import result">
       <p class="report-summary"><b>{report.added} added, {report.skipped} skipped, {report.refused} refused</b></p>
       {#if (report.storeErrors ?? 0) > 0}
-        <p class="error" role="alert">{report.storeErrors} {report.storeErrors === 1 ? 'line' : 'lines'} could not be stored because of a database error; see Logs.</p>
+        <p class="alert-error notice" role="alert">{report.storeErrors} {report.storeErrors === 1 ? 'line' : 'lines'} could not be stored because of a database error; see Logs.</p>
       {/if}
       {#if report.blankLines > 0}<p class="muted small">{report.blankLines} blank {report.blankLines === 1 ? 'line' : 'lines'} ignored.</p>{/if}
       {#if report.lines.length > 0}
@@ -226,10 +228,7 @@
   {#if loading}
     <p class="muted">Loading…</p>
   {:else if loadError}
-    <div class="error" role="alert">
-      <p><b>The fingerprints could not be loaded.</b> {loadError}</p>
-      <ActionButton action="retry" onclick={refresh} />
-    </div>
+    <LoadError what="the fingerprints" error={loadError} onretry={refresh} />
   {:else}
     <div class="filter-line">
       <input type="search" class="filter-input" aria-label="Filter fingerprints" placeholder="Filter by name, hash or category" bind:value={q} oninput={onQuery} />
@@ -307,11 +306,10 @@
   .muted { color: var(--text-secondary); }
   .muted.small { font-size: 0.82rem; }
   .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-  .error { margin-bottom: 1rem; background: var(--bg-tertiary); border: 1px solid var(--color-error, #b00); border-radius: var(--radius-md); padding: 0.8rem 1rem; }
-  .error p { margin: 0 0 0.5rem; }
+  .notice { margin: 0 0 1rem; }
   .report { margin-bottom: 1rem; border: 1px solid var(--border); border-radius: var(--radius-md); padding: 0.8rem 1rem; }
   .report-summary { margin: 0 0 0.5rem; }
-  tr.refused td { color: var(--color-error, #b00); }
+  tr.refused td { color: var(--color-error-text); }
   .filter-line { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; margin-bottom: 1rem; }
   .filter-input { flex: 1 1 14rem; max-width: 24rem; padding: 0.45rem 0.6rem; background: var(--bg-tertiary); color: var(--text-primary); border: 1px solid var(--border); border-radius: 0.4rem; font: inherit; }
   table.fingerprints th, table.fingerprints td { padding: 0.6rem var(--space-3); font-size: 0.92rem; vertical-align: middle; }

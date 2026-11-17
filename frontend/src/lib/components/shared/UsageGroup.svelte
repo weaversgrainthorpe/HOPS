@@ -93,7 +93,7 @@
             class:source-tag={p.kind === 'tag'} class:problem={p.kind === 'problem'}>{p.text}</span></span>
         {/each}
         <span class="part"><span class="sep" aria-hidden="true">·</span><span
-          class="used" class:in-use={!!places?.length} class:unknown={!places} class:stale={!!places && stale}
+          class="used" class:in-use={!!places?.length} class:unknown={!places} class:stale={!!places && stale} class:stale-data={!!places && stale}
           data-used>{usedPart}</span></span>
       </div></div>
     </div>
@@ -101,7 +101,7 @@
   </div>
 
   {#if places && places.length > 0}
-    <ul class="places" aria-label={placesLabel}>
+    <ul class="places" class:stale-data={stale} aria-label={placesLabel}>
       {#each listed as p (p.key)}
         <li class="place" data-place={p.key} data-place-kind={p.kind}>
           <div class="what">

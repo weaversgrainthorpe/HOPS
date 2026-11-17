@@ -12,6 +12,7 @@
   import PlacesList from '$lib/components/shared/PlacesList.svelte';
   import { config, configError, needsWholeConfig } from '$lib/stores/config';
   import { tilesUsingComputer } from '$lib/helper/computerTiles';
+  import LoadError from '$lib/components/shared/LoadError.svelte';
   import {
     getHelperComputers,
     getHelperInstallInfo,
@@ -538,7 +539,7 @@
   </div>
 {/if}
 {#if infoError}
-  <div class="alert-error" role="alert">Couldn't load the HOPS helper downloads and address: {infoError}</div>
+  <LoadError what="the HOPS helper downloads and address" error={infoError} onretry={loadInfo} />
 {/if}
 
 <section aria-labelledby="computers-heading">
@@ -548,10 +549,7 @@
   </div>
 
   {#if listError}
-    <div class="alert-error" role="alert">
-      Couldn't load the computers: {listError}
-      {#if computers}<br />The list below may be out of date.{/if}
-    </div>
+    <LoadError what="the computers" error={listError} stale={!!computers} note="HOPS tries again every few seconds." onretry={loadComputers} />
   {/if}
 
   {#if movedFrom && savedAddress}
@@ -573,7 +571,7 @@
       <ActionButton action="add" label="Add a computer" busy={minting} onclick={startAdding} />
     </div>
   {:else if computers.length > 0}
-    <ul class="computers" class:stale={!!listError} bind:this={listEl}>
+    <ul class="computers" class:stale-data={!!listError} bind:this={listEl}>
       {#each computers as c (c.id)}
         {@const state = computerState(c, hopsVersion, !!removed[c.id])}
         {@const platform = platformOf(c)}
@@ -910,9 +908,6 @@
   }
   p {
     margin: 0;
-  }
-  .stale {
-    opacity: 0.6;
   }
   section {
     margin-top: 1.5rem;

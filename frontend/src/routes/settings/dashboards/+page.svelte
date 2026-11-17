@@ -21,7 +21,7 @@
 
 <style>
   .error {
-    color: var(--color-error, #ef4444);
+    color: var(--color-error-text);
   }
 
   /* Phone-only banner explaining the missing edit pencil. The 480px

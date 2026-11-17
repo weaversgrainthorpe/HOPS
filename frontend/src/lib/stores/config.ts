@@ -413,7 +413,7 @@ async function runLoad(seq: number, light: boolean, opts: LoadOptions) {
     }
     logError('Config load', error);
     // A quiet retry that fails over held data leaves it on show: it never swaps a page for a card.
-    if (!quiet || get(config) === null) configError.set(error instanceof Error ? error.message : 'Failed to load configuration');
+    if (!quiet || get(config) === null) configError.set(error instanceof Error && error.message ? error.message : 'HOPS gave no reason');
     // A held index whose reload failed: the other dashboards are not coming either.
     // A quiet retry replaces a background load that was on its way, so waiting on it ends here too.
     if (hasPartialDashboards(get(config)) && (!quiet || get(otherDashboards) === 'loading')) {
@@ -850,7 +850,7 @@ export async function saveDashboardDetails(id: string, look: DashboardLook): Pro
       applySavedLayout(resp);
       // The editing dialogs and the blocked-checks report read this dashboard's status-check gate.
       if (changed) void refreshStatusBase(id);
-      toast.success('Changes saved');
+      toast.success(`Saved "${next.name || 'Untitled'}"`);
       if (resp.warning) showSaveWarning(resp.warning);
       return true;
     } catch (error) {
@@ -874,7 +874,7 @@ export async function deleteDashboard(id: string): Promise<void> {
     try {
       const resp = await apiDeleteDashboard(id, d.revision);
       applySavedLayout(resp);
-      toast.success('Dashboard deleted');
+      toast.success(`Deleted "${d.name || 'Untitled'}"`);
       if (resp.warning) showSaveWarning(resp.warning);
     } catch (error) {
       logError('Dashboard delete', error);

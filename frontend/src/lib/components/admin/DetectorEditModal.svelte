@@ -421,7 +421,7 @@
   textarea { resize: vertical; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.85rem; }
   .hint { color: var(--text-secondary); font-size: 0.78rem; margin: 0.1rem 0 0; }
   .hint.inline { display: inline; font-weight: 400; }
-  .req { color: var(--color-error, #ef4444); }
+  .req { color: var(--color-error-text); }
   fieldset.signatures {
     border: 1px solid var(--border); border-radius: 0.5rem;
     padding: 0.8rem 1rem 1rem; display: flex; flex-direction: column; gap: 0.8rem;
@@ -440,8 +440,8 @@
   .check { display: inline-flex; gap: 0.4rem; align-items: center; cursor: pointer; }
   .enabled-row { display: flex; flex-direction: column; gap: 0.3rem; justify-content: center; }
   .error {
-    background: rgba(239,68,68,0.1); color: #ef4444;
-    border: 1px solid rgba(239,68,68,0.35);
+    background: color-mix(in srgb, var(--color-error) 10%, transparent); color: var(--color-error-text);
+    border: 1px solid color-mix(in srgb, var(--color-error) 35%, transparent);
     border-radius: 0.4rem; padding: 0.5rem 0.8rem;
     font-size: 0.9rem;
   }
