@@ -232,15 +232,32 @@ test.describe('Settings › Icons › Packaged icons', () => {
 		// <hr> styles; the heading is drawn by every browser). It is not an option.
 		await expect(cat.locator('hr')).toHaveCount(0);
 		await expect(cat.locator('optgroup[label="Other categories"]')).toHaveCount(1);
-		// Chromium's real accessibility tree (ariaSnapshot leaves out a select's groups and separators): one
-		// node per option, the group's name, and no separator.
+		// Chromium's real accessibility tree of this list only (ariaSnapshot leaves out a select's groups and
+		// separators): one node per option, the group's name, and no separator.
+		type AX = { nodeId: string; ignored: boolean; role?: { value: string }; name?: { value: string } };
 		const cdp = await page.context().newCDPSession(page);
-		const { nodes } = (await cdp.send('Accessibility.getFullAXTree')) as { nodes: { ignored: boolean; role?: { value: string }; name?: { value: string } }[] };
-		const shown = nodes.filter((n) => !n.ignored);
+		await cdp.send('DOM.getDocument', { depth: 0 });
+		await cdp.send('Accessibility.enable');
+		const selId = await cat.getAttribute('id');
+		expect(selId).toBeTruthy();
+		const { result } = await cdp.send('Runtime.evaluate', { expression: `document.getElementById(${JSON.stringify(selId)})` });
+		const { node } = await cdp.send('DOM.describeNode', { objectId: result.objectId! });
+		const { nodes: roots } = (await cdp.send('Accessibility.getPartialAXTree', { backendNodeId: node.backendNodeId, fetchRelatives: false })) as { nodes: AX[] };
+		const shown: AX[] = [];
+		const visited = new Set<string>();
+		const walk = async (n: AX) => {
+			if (visited.has(n.nodeId)) return; // the partial tree also returns some of the children
+			visited.add(n.nodeId);
+			if (!n.ignored) shown.push(n);
+			const { nodes: kids } = (await cdp.send('Accessibility.getChildAXNodes', { id: n.nodeId })) as { nodes: AX[] };
+			for (const k of kids) await walk(k);
+		};
+		for (const r of roots) await walk(r);
+		expect(shown[0]?.role?.value).toBe('combobox');
 		expect(shown.filter((n) => n.role?.value === 'separator')).toHaveLength(0);
-		expect(shown.filter((n) => n.role?.value === 'group' && n.name?.value === 'Other categories').length).toBeGreaterThan(0);
+		expect(shown.filter((n) => n.role?.value === 'group' && n.name?.value === 'Other categories')).toHaveLength(1);
 		const axOptions = shown.filter((n) => n.role?.value === 'option').map((n) => n.name?.value);
-		for (const l of labels) expect(axOptions).toContain(l);
+		expect(axOptions).toEqual(labels);
 		expect(rest).toEqual([...rest].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' })));
 		expect(labels.find((l) => l.startsWith('Media & Streaming'))).toMatch(/\([1-9][\d,]*\)$/);
 		await cat.selectOption('media');

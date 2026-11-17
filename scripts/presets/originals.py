@@ -394,29 +394,59 @@ def container_stack():
     return _done(img, 61)
 
 
+def _container_box(pen, x, y, w, h, d, c):
+    """A shipping container drawn in oblique view: its long side (w x h) with
+    ribs, its door end (depth d) on the right with locking bars, the roof on
+    top, and grey corner castings at every corner."""
+    side, end, roof = c, _shade(c, 0.72), _shade(c, 1.15)
+    dx, dy = d * 0.55, -d * 0.4
+    # roof
+    pen.polygon([(x, y), (x + w, y), (x + w + dx, y + dy), (x + dx, y + dy)], fill=roof + (255,))
+    # long side with vertical ribs
+    pen.rectangle((x, y, x + w, y + h), fill=side + (255,))
+    rib = max(10, w / 28)
+    xx = x + rib * 0.6
+    while xx < x + w - rib * 0.5:
+        pen.rectangle((xx, y + h * 0.06, xx + rib * 0.42, y + h * 0.94), fill=_shade(c, 1.22) + (255,))
+        pen.rectangle((xx + rib * 0.42, y + h * 0.06, xx + rib * 0.58, y + h * 0.94), fill=_shade(c, 0.6) + (255,))
+        xx += rib
+    pen.rectangle((x, y, x + w, y + h * 0.06), fill=_shade(c, 0.55) + (255,))
+    pen.rectangle((x, y + h * 0.94, x + w, y + h), fill=_shade(c, 0.45) + (255,))
+    # door end, with two doors and four locking bars
+    pen.polygon([(x + w, y), (x + w + dx, y + dy), (x + w + dx, y + h + dy), (x + w, y + h)], fill=end + (255,))
+    for k in (0.2, 0.4, 0.6, 0.8):
+        bx = x + w + dx * k
+        pen.line([(bx, y + dy * k + h * 0.08), (bx, y + dy * k + h * 0.92)], fill=(200, 200, 196, 255), width=max(2, d * 0.025))
+    pen.line([(x + w + dx * 0.5, y + dy * 0.5 + 4), (x + w + dx * 0.5, y + dy * 0.5 + h - 4)], fill=_shade(c, 0.4) + (255,), width=max(2, d * 0.02))
+    # corner castings
+    cs = max(8, h * 0.09)
+    for cx, cy in ((x, y), (x + w, y), (x, y + h), (x + w, y + h), (x + w + dx, y + dy), (x + w + dx, y + h + dy)):
+        pen.rectangle((cx - cs / 2, cy - cs / 2, cx + cs / 2, cy + cs / 2), fill=(150, 150, 146, 255), outline=(90, 90, 88, 255), width=2)
+
+
 def red_containers():
-    """Red containers: red shipping containers stacked side by side, seen up
-    close, against a blue sky with a few soft clouds."""
-    img = _canvas((60, 120, 200), (150, 200, 240))
-    cl = _layer(img)
-    cp = _Pen(cl)
-    for cx, cy, s in ((380, 230, 120), (1350, 170, 90), (1700, 330, 70)):
-        _cloud(cp, cx, cy, s, (255, 255, 255, 170))
-    _blurred(img, cl, 10)
+    """Red containers: a stack of red shipping containers in a port, seen
+    from the side with their door ends, ribs and corner castings, a crane
+    and a blue sky behind."""
+    img = _canvas((52, 110, 190), (170, 205, 230))
     p = _Pen(img)
-    reds = [(176, 44, 38), (160, 36, 34), (190, 58, 44), (150, 40, 40)]
-    ch = 250
-    for r in range(4):
-        y = H - (r + 1) * (ch + 8) + 120
-        x = -200 + (r % 2) * 160
-        k = 0
-        while x < W + 200:
-            w = 1200 if (r + k) % 2 else 600
-            _container_side(p, x, y, w, ch, _shade(reds[(r + k) % 4], 1.0 - 0.06 * r), rib=22)
-            x += w + 8
+    # a crane far behind
+    for x in (1500, 1640):
+        p.rectangle((x, 160, x + 22, 760), fill=(140, 150, 166, 255))
+    p.rectangle((1180, 150, 1900, 190), fill=(140, 150, 166, 255))
+    p.line([(1400, 190), (1400, 420)], fill=(110, 118, 130, 255), width=4)
+    # the quay
+    p.rectangle((0, 1120, W, H), fill=(96, 96, 100, 255))
+    reds = [(178, 44, 38), (160, 36, 34), (196, 60, 46), (150, 42, 40), (186, 52, 42)]
+    cw, ch, d = 760, 230, 300
+    # three tiers, back to front so the nearer ones overlap
+    layout = [(-260, 1120, 3), (560, 1120, 4), (1360, 1120, 2)]
+    k = 0
+    for x0, base, tiers in layout:
+        for t in range(tiers):
+            y = base - (t + 1) * (ch + 6)
+            _container_box(p, x0, y, cw, ch, d, reds[k % len(reds)])
             k += 1
-    sh = _layer(img)
-    _Pen(sh).rectangle((0, 0, W, H), fill=(0, 0, 0, 0))
     return _done(img, 62)
 
 
@@ -513,59 +543,50 @@ def _leds(img, pen, spots, r=5, halo=16):
 
 
 def network_equipment():
-    """Network equipment: the front of a rack of network switches and
-    servers, rows of ports with patch leads and blue and green lights."""
+    """Network equipment: the front of a rack of network switches, every port
+    with a patch lead plugged in, green and amber link lights, and a router
+    at the top."""
     rnd = random.Random(5807)
     img = _canvas((14, 18, 28), (8, 10, 16))
-    _kglow(img, (960, 640), 1000, (30, 70, 140), 0.5)
+    _kglow(img, (960, 640), 1000, (30, 70, 140), 0.45)
     p = _Pen(img)
-    x0, x1 = 360, 1560
-    p.rectangle((x0 - 60, 0, x1 + 60, H), fill=(26, 28, 34, 255))
-    for x in (x0 - 40, x1 + 18):
-        p.rectangle((x, 0, x + 22, H), fill=(44, 46, 54, 255))
+    x0, x1 = 300, 1620
+    p.rectangle((x0 - 70, 0, x1 + 70, H), fill=(24, 26, 32, 255))
+    for x in (x0 - 50, x1 + 26):
+        p.rectangle((x, 0, x + 24, H), fill=(46, 48, 56, 255))
         for y in range(20, H, 44):
-            p.rectangle((x + 7, y, x + 15, y + 12), fill=(16, 16, 20, 255))
+            p.rectangle((x + 8, y, x + 16, y + 12), fill=(14, 14, 18, 255))
     spots = []
-    y = 40
-    kinds = ["switch", "switch", "patch", "switch", "server", "server", "switch", "server", "patch", "switch"]
-    for kind in kinds:
-        u = 2 if kind == "server" else 1
-        h = 92 * u
-        p.rounded_rectangle((x0, y, x1, y + h - 8), radius=6, fill=(48, 52, 62, 255) if kind != "patch" else (34, 36, 42, 255))
-        if kind in ("switch", "patch"):
-            for b in range(4):
-                bx = x0 + 120 + b * 300
-                for k in range(8):
-                    px = bx + k * 34
-                    for row in (0, 1):
-                        py = y + 14 + row * 36
-                        p.rectangle((px, py, px + 28, py + 26), fill=(14, 15, 18, 255))
-                        p.rectangle((px + 8, py + 18, px + 20, py + 26), fill=(30, 32, 36, 255))
-                        if kind == "switch" and rnd.random() < 0.7:
-                            spots.append((px + 6, py - 3, (60, 220, 120) if rnd.random() < 0.8 else (255, 170, 40)))
-            spots.append((x0 + 50, y + 30, (80, 160, 255)))
+    y = 60
+    plug = [(40, 110, 220), (40, 110, 220), (40, 110, 220), (230, 200, 60), (220, 60, 70), (220, 220, 220)]
+    for unit in range(11):
+        h = 96
+        body = (196, 200, 206) if unit == 0 else (52, 56, 66)
+        p.rounded_rectangle((x0, y, x1, y + h - 10), radius=6, fill=body + (255,))
+        if unit == 0:
+            # the router: a few ports and a row of status lights
+            for k in range(6):
+                px = x0 + 700 + k * 70
+                p.rectangle((px, y + 26, px + 50, y + 66), fill=(30, 32, 36, 255))
+            for k in range(8):
+                spots.append((x0 + 80 + k * 40, y + 44, (60, 220, 130) if k != 6 else (80, 160, 255)))
         else:
-            for b in range(6):
-                bx = x0 + 60 + b * 190
-                p.rounded_rectangle((bx, y + 18, bx + 170, y + h - 28), radius=4, fill=(34, 36, 44, 255), outline=(70, 74, 86, 255), width=2)
-                for g in range(6):
-                    p.line([(bx + 20, y + 40 + g * 18), (bx + 150, y + 40 + g * 18)], fill=(24, 26, 30, 255), width=4)
-                spots.append((bx + 150, y + h - 46, (90, 170, 255)))
+            spots.append((x0 + 40, y + 24, (80, 160, 255)))
+            colour = rnd.choice(plug)
+            for b in range(3):
+                bx = x0 + 110 + b * 420
+                for k in range(12):
+                    px = bx + k * 32
+                    for row in (0, 1):
+                        py = y + 12 + row * 38
+                        p.rectangle((px, py, px + 26, py + 28), fill=(12, 13, 16, 255))
+                        if rnd.random() < 0.85:
+                            # a plugged-in lead: the clear plug and its boot in the lead's colour
+                            p.rectangle((px + 3, py + 4, px + 23, py + 26), fill=(200, 210, 220, 255))
+                            p.rectangle((px + 6, py + 14 + row * 0, px + 20, py + 28), fill=colour + (255,))
+                            spots.append((px + 13, py + (-4 if row == 0 else 32), (60, 230, 120) if rnd.random() < 0.8 else (255, 170, 40)))
         y += h
-    # patch leads drooping between switch ports
-    for k in range(14):
-        sx = x0 + 130 + rnd.randint(0, 1000)
-        sy = 40 + 92 * rnd.choice([0, 1, 3, 6, 9]) + 40
-        ex = sx + rnd.randint(-160, 160)
-        ey = sy + 92 * rnd.choice([1, 2]) - 20
-        c = rnd.choice([(40, 110, 220), (40, 110, 220), (230, 200, 60), (220, 60, 70), (200, 200, 200)])
-        pts = []
-        for i in range(21):
-            t = i / 20
-            pts.append((sx + (ex - sx) * t, sy + (ey - sy) * t + math.sin(t * math.pi) * 70))
-        p.line(pts, fill=_shade(c, 0.8) + (255,), width=9, joint="curve")
-        p.line([(a, b - 2) for a, b in pts], fill=_shade(c, 1.1) + (255,), width=3, joint="curve")
-    _leds(img, p, spots, r=4, halo=12)
+    _leds(img, p, spots, r=3, halo=9)
     return _done(img, 65)
 
 
@@ -1089,6 +1110,196 @@ def modern_smart_home():
     return _done(img, 76)
 
 
+def server_room():
+    """Server room: a row of tall server racks along one wall of a quiet room,
+    their doors dark glass, green and blue lights behind, a tiled floor."""
+    rnd = random.Random(5817)
+    img = _canvas((30, 34, 42), (22, 24, 30))
+    p = _Pen(img)
+    p.rectangle((0, 980, W, H), fill=(58, 62, 70, 255))
+    for x in range(0, W, 160):
+        p.line([(x, 980), (x, H)], fill=(48, 52, 60, 255), width=3)
+    p.line([(0, 1130), (W, 1130)], fill=(48, 52, 60, 255), width=3)
+    p.rectangle((0, 120, W, 140), fill=(70, 74, 84, 255))
+    _kglow(img, (960, 130), 900, (200, 220, 255), 0.3)
+    spots = []
+    for r in range(6):
+        x = 70 + r * 300
+        p.rectangle((x, 200, x + 270, 980), fill=(20, 22, 28, 255), outline=(70, 74, 84, 255), width=6)
+        p.rectangle((x + 20, 220, x + 250, 960), fill=(30, 34, 44, 255))
+        for u in range(22):
+            yy = 236 + u * 32
+            p.rectangle((x + 30, yy, x + 240, yy + 26), fill=(40, 44, 54, 255))
+            if rnd.random() < 0.7:
+                spots.append((x + 220, yy + 13, (80, 230, 140) if rnd.random() < 0.6 else (90, 160, 255)))
+        # the glass door's reflection
+        glare = _layer(img)
+        _Pen(glare).polygon([(x + 30, 220), (x + 110, 220), (x + 40, 960), (x + 30, 960)], fill=(255, 255, 255, 18))
+        img.alpha_composite(glare)
+        p.rectangle((x + 240, 560, x + 252, 660), fill=(150, 154, 164, 255))
+    _leds(img, p, spots, r=4, halo=10)
+    return _done(img, 77)
+
+
+def home_server_rack():
+    """Home server rack: a small open rack on a wooden floor at home, a
+    switch, a mini PC, a disk box and a power strip, a plant beside it and a
+    warm lamp."""
+    img = _canvas((70, 60, 56), (48, 42, 40))
+    p = _Pen(img)
+    _kglow(img, (1500, 300), 700, (255, 190, 120), 0.5)
+    p.rectangle((0, 1000, W, H), fill=(122, 86, 58, 255))
+    for y in range(1010, H, 46):
+        p.line([(0, y), (W, y)], fill=(104, 72, 48, 255), width=3)
+    # the rack: an open frame on castors
+    x0, x1, top = 640, 1240, 340
+    for x in (x0, x1 - 30):
+        p.rectangle((x, top, x + 30, 980), fill=(30, 30, 34, 255))
+    p.rectangle((x0, top, x1, top + 24), fill=(30, 30, 34, 255))
+    p.rectangle((x0, 956, x1, 980), fill=(30, 30, 34, 255))
+    for x in (x0 + 15, x1 - 15):
+        p.ellipse((x - 18, 980, x + 18, 1016), fill=(20, 20, 22, 255))
+    spots = []
+    # switch
+    p.rectangle((x0 + 30, 390, x1 - 30, 450), fill=(210, 212, 216, 255))
+    for k in range(16):
+        p.rectangle((x0 + 120 + k * 24, 404, x0 + 138 + k * 24, 424), fill=(30, 32, 36, 255))
+        spots.append((x0 + 129 + k * 24, 436, (60, 220, 130)))
+    # mini PCs on a shelf
+    p.rectangle((x0 + 30, 560, x1 - 30, 574), fill=(50, 50, 56, 255))
+    for k in range(3):
+        bx = x0 + 70 + k * 170
+        p.rounded_rectangle((bx, 490, bx + 150, 560), radius=10, fill=(60, 62, 70, 255))
+        spots.append((bx + 20, 525, (80, 160, 255)))
+    # a disk box
+    p.rounded_rectangle((x0 + 60, 640, x1 - 60, 820), radius=12, fill=(36, 38, 44, 255))
+    for k in range(5):
+        bx = x0 + 90 + k * 90
+        p.rounded_rectangle((bx, 660, bx + 76, 800), radius=6, fill=(26, 28, 32, 255), outline=(80, 84, 94, 255), width=3)
+        spots.append((bx + 38, 780, (60, 220, 130)))
+    # power strip
+    p.rectangle((x0 + 30, 900, x1 - 30, 940), fill=(230, 230, 226, 255))
+    spots.append((x1 - 60, 920, (255, 80, 60)))
+    # a plant at the right
+    p.rounded_rectangle((1420, 860, 1560, 1000), radius=14, fill=(200, 196, 186, 255))
+    for a in range(11):
+        ang = math.pi * (0.1 + 0.8 * a / 10)
+        x2, y2 = 1490 - math.cos(ang) * 210, 860 - math.sin(ang) * 300
+        p.line(_curve((1490, 860), ((1490 + x2) / 2, y2 + 90), (x2, y2), 20), fill=(70, 150, 80, 255), width=18, joint="curve")
+    _leds(img, p, spots, r=4, halo=12)
+    return _done(img, 78)
+
+
+def cloud_infrastructure():
+    """Cloud infrastructure: a cloud built from rows of small servers, each
+    with its light, above the ground lines that feed it."""
+    rnd = random.Random(5818)
+    img = _canvas((8, 24, 34), (4, 12, 20))
+    _kglow(img, (960, 560), 1000, (20, 130, 150), 0.5)
+    mask = _cloud_mask(img, 960, 600, 560)
+    servers = _layer(img)
+    sp = _Pen(servers)
+    spots = []
+    for row in range(26):
+        y = 220 + row * 32
+        for col in range(36):
+            x = 300 + col * 38
+            if mask.getpixel((int((x + 15) * K), int((y + 12) * K))) == 0:
+                continue
+            sp.rounded_rectangle((x, y, x + 34, y + 26), radius=3, fill=(30, 70, 84, 255), outline=(70, 150, 160, 255), width=2)
+            if rnd.random() < 0.5:
+                spots.append((x + 26, y + 13, (90, 240, 200) if rnd.random() < 0.8 else (255, 190, 80)))
+    img.alpha_composite(servers)
+    rim = _layer(img)
+    _cloud(_Pen(rim), 960, 600, 560, (90, 220, 210, 120), grow=26)
+    rim.paste((0, 0, 0, 0), (0, 0), mask)
+    _blurred(img, rim, 12)
+    p = _Pen(img)
+    # feeds from the ground
+    lines = _layer(img)
+    lp = _Pen(lines)
+    for x in range(560, 1400, 120):
+        lp.line([(x, 1000), (x, H)], fill=(90, 220, 210, 160), width=4)
+    _blurred(img, lines, 4)
+    img.alpha_composite(lines)
+    _leds(img, p, spots, r=3, halo=8)
+    return _done(img, 79)
+
+
+def blue_server_lights():
+    """Blue server lights: the fronts of servers up close in the dark, rows
+    of small blue lights and their soft glow, the far ones out of focus."""
+    rnd = random.Random(5819)
+    img = _canvas((6, 8, 16), (4, 6, 12))
+    # far, out of focus: big soft blue dots
+    far = _layer(img)
+    fp = _Pen(far)
+    for _ in range(140):
+        x, y, r = rnd.randint(0, W), rnd.randint(0, H), rnd.randint(14, 40)
+        fp.ellipse((x - r, y - r, x + r, y + r), fill=(60, 120, 255, rnd.randint(40, 110)))
+    _blurred(img, far, 10)
+    p = _Pen(img)
+    # near: three server fronts, slanted, with rows of sharp lights
+    spots = []
+    for s in range(3):
+        y0 = 700 + s * 190
+        p.polygon([(0, y0), (W, y0 - 260), (W, y0 - 120), (0, y0 + 150)], fill=(18, 20, 28, 255))
+        for k in range(60):
+            t = k / 59
+            x = 60 + t * (W - 120)
+            y = y0 + 40 - t * 250
+            if rnd.random() < 0.75:
+                spots.append((x, y, (70, 150, 255) if rnd.random() < 0.9 else (140, 230, 255)))
+        for g in range(30):
+            t = g / 29
+            x = 40 + t * (W - 80)
+            p.line([(x, y0 + 70 - t * 250), (x + 26, y0 + 70 - t * 250 - 3)], fill=(34, 38, 50, 255), width=4)
+    _leds(img, p, spots, r=4, halo=14)
+    return _done(img, 80)
+
+
+def modern_data_center():
+    """Modern data center: a bright, clean hall with long rows of white racks
+    behind glass, light strips in the ceiling and a polished floor."""
+    rnd = random.Random(5820)
+    img = _canvas((214, 222, 230), (188, 196, 204))
+    p = _Pen(img)
+    vx, vy = 1500, 520   # vanishing point, off to the right
+    # floor
+    p.polygon([(0, 760), (vx, vy + 40), (W, vy + 60), (W, H), (0, H)], fill=(226, 230, 234, 255))
+    for i in range(1, 16):
+        x = -1600 + i * 300
+        p.line([(vx, vy + 40), (x, H)], fill=(206, 212, 218, 255), width=2)
+    # ceiling light strips
+    for i in range(3):
+        y = 60 + i * 120
+        p.polygon([(0, y), (0, y + 30), (vx, vy - 200 + i * 20), (vx, vy - 204 + i * 20)], fill=(255, 255, 255, 255))
+    # two rows of racks, receding to the vanishing point
+    spots = []
+    for row, (top0, bot0) in enumerate(((180, 820), (300, 700))):
+        n = 12
+        for r in range(n):
+            t0, t1 = (r / n) ** 0.7, ((r + 1) / n) ** 0.7
+            xa, xb = -40 + (vx - 40) * t0 if row == 0 else 900 + (vx - 900) * t0, -40 + (vx - 40) * t1 if row == 0 else 900 + (vx - 900) * t1
+            ta = top0 + (vy - 160 - top0) * t0
+            tb = top0 + (vy - 160 - top0) * t1
+            ba = bot0 + (vy + 40 - bot0) * t0
+            bb = bot0 + (vy + 40 - bot0) * t1
+            if row == 1 and r == 0:
+                pass
+            p.polygon([(xa, ta), (xb, tb), (xb, bb), (xa, ba)], fill=(244, 246, 248, 255), outline=(170, 178, 188, 255), width=3)
+            p.polygon([(xa + (xb - xa) * 0.1, ta + (tb - ta) * 0.1 + 14 * (1 - t0)), (xb - (xb - xa) * 0.1, tb - (tb - ta) * 0.1 + 14 * (1 - t1)),
+                       (xb - (xb - xa) * 0.1, bb - 14 * (1 - t1)), (xa + (xb - xa) * 0.1, ba - 14 * (1 - t0))], fill=(40, 52, 66, 255))
+            for u in range(10):
+                f = (u + 0.5) / 10
+                x = xa + (xb - xa) * 0.3
+                y = ta + (ba - ta) * f
+                if rnd.random() < 0.7:
+                    spots.append((x, y, (60, 200, 255) if rnd.random() < 0.8 else (90, 230, 150)))
+    _leds(img, p, spots, r=3, halo=8)
+    return _done(img, 81)
+
+
 ORIGINALS = {
     "orange-glow": orange_glow,
     "raspberry-pi": raspberry_pi,
@@ -1114,4 +1325,11 @@ ORIGINALS = {
     "voice-assistant": voice_assistant,
     # Task 58: a new picture for "Modern smart home", which showed another preset's
     "modern-smart-home": modern_smart_home,
+    # Task 58 fix round 1: entries that showed another entry's picture under
+    # another name now have their own
+    "blue-server-lights": blue_server_lights,
+    "cloud-infrastructure": cloud_infrastructure,
+    "home-server-rack": home_server_rack,
+    "modern-data-center": modern_data_center,
+    "server-room": server_room,
 }

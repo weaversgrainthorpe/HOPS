@@ -12,7 +12,7 @@
    *   out, which is why that looked fine before).
    * - The group's bold heading is drawn by both browsers on dark and light lists. It can't be chosen
    *   and is not an option (the options count only real categories); a screen reader gives it as the
-   *   group's name, not as an item in the list.
+   *   group's name, not as one of the list's options.
    * - A browser that ignored <optgroup> would still list every option, in the same order.
    */
   import type { HTMLSelectAttributes } from 'svelte/elements';

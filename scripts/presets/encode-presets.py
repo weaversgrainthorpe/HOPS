@@ -41,9 +41,9 @@ GO_OUT = os.path.join(REPO, "backend", "internal", "assets", "preset_names_gen.g
 ORIGINALS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "jpeg-originals")
 QUALITY = 80
 
-# The 90 presets HOPS has offered since 1.5, plus modern-smart-home (3.2)
-# (frontend/src/lib/constants/backgrounds.ts).
-PRESET_COUNT = 91
+# The 90 presets HOPS has offered since 1.5, plus six drawn in 3.2 so that
+# every entry in frontend/src/lib/constants/backgrounds.ts has its own picture.
+PRESET_COUNT = 96
 # name -> the preset whose picture it is. Empty since Task 58: no two presets
 # share a picture.
 ALIASES = {}
@@ -58,6 +58,24 @@ def psnr(a, b):
     diff = ImageChops.difference(a, b)
     mse = sum(v * v for v in ImageStat.Stat(diff).rms) / 3
     return 99.0 if mse == 0 else 10 * math.log10(255 * 255 / mse)
+
+
+def looks(img):
+    """A small fingerprint for near-identical pictures: a 16x16 difference hash
+    (light and dark layout) and the 8x8 colours."""
+    g = img.convert("L").resize((17, 16), Image.LANCZOS)
+    px = list(g.getdata())
+    bits = [px[r * 17 + c] > px[r * 17 + c + 1] for r in range(16) for c in range(16)]
+    return bits, list(img.convert("RGB").resize((8, 8), Image.LANCZOS).getdata())
+
+
+def near(a, b):
+    """Near-identical: the same layout (at most 10 of 256 bits differ) and
+    nearly the same colours (mean difference under 20 of 255). Gradients with
+    the same direction but other colours are not near."""
+    d = sum(x != y for x, y in zip(a[0], b[0]))
+    c = sum(abs(x - y) for p, q in zip(a[1], b[1]) for x, y in zip(p, q)) / (64 * 3)
+    return d <= 10 and c < 20
 
 
 def main():
@@ -76,6 +94,7 @@ def main():
     out = {}
     rows = []
     seen = {}
+    prints = {}
     for n in names:
         if n in ALIASES:
             rows.append((n, 0, 0, f"same picture as {ALIASES[n]}"))
@@ -97,6 +116,11 @@ def main():
         if webp in seen:
             sys.exit(f"encode-presets: {n} is the same picture as {seen[webp]}")
         seen[webp] = n
+        fp = looks(back)
+        for other, ofp in prints.items():
+            if near(fp, ofp):
+                sys.exit(f"encode-presets: {n} looks the same as {other}")
+        prints[n] = fp
         out[n] = webp
         rows.append((n, len(jpg), len(webp), note or f"PSNR {psnr(img, back):.1f} dB"))
 

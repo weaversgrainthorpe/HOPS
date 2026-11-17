@@ -87,7 +87,7 @@ export const BACKGROUND_PRESETS: BackgroundPreset[] = [
     id: 'server-1',
     name: 'Server room',
     category: 'servers',
-    url: '/presets/network-grid.jpg',
+    url: '/presets/server-room.jpg',
     source: 'preset'
   },
   {
@@ -101,7 +101,7 @@ export const BACKGROUND_PRESETS: BackgroundPreset[] = [
     id: 'server-3',
     name: 'Cloud infrastructure',
     category: 'servers',
-    url: '/presets/apps-cloud-services.jpg',
+    url: '/presets/cloud-infrastructure.jpg',
     source: 'preset'
   },
   {
@@ -122,14 +122,14 @@ export const BACKGROUND_PRESETS: BackgroundPreset[] = [
     id: 'server-6',
     name: 'Blue server lights',
     category: 'servers',
-    url: '/presets/network-equipment.jpg',
+    url: '/presets/blue-server-lights.jpg',
     source: 'preset'
   },
   {
     id: 'server-7',
     name: 'Modern data center',
     category: 'servers',
-    url: '/presets/storage-server-rack.jpg',
+    url: '/presets/modern-data-center.jpg',
     source: 'preset'
   },
   {
@@ -172,7 +172,7 @@ export const BACKGROUND_PRESETS: BackgroundPreset[] = [
   {
     id: 'docker-5',
     name: 'Warehouse shelves',
-    category: 'docker',
+    category: 'storage',
     url: '/presets/container-port.jpg',
     source: 'preset'
   },
@@ -203,7 +203,7 @@ export const BACKGROUND_PRESETS: BackgroundPreset[] = [
     id: 'homelab-1',
     name: 'Home server rack',
     category: 'homelab',
-    url: '/presets/network-grid.jpg',
+    url: '/presets/home-server-rack.jpg',
     source: 'preset'
   },
   {
@@ -294,7 +294,7 @@ export const BACKGROUND_PRESETS: BackgroundPreset[] = [
   },
   {
     id: 'smarthome-6',
-    name: 'Cozy tech home',
+    name: 'Open-plan living room',
     category: 'smarthome',
     url: '/presets/cozy-home.jpg',
     source: 'preset'
@@ -433,42 +433,42 @@ export const BACKGROUND_PRESETS: BackgroundPreset[] = [
   // Minimal / Clean themed
   {
     id: 'minimal-1',
-    name: 'Dark gradient',
+    name: 'Teal to navy',
     category: 'minimal',
     url: '/presets/dark-gradient.jpg',
     source: 'preset'
   },
   {
     id: 'minimal-2',
-    name: 'Blue abstract',
+    name: 'Pink to orange',
     category: 'minimal',
     url: '/presets/blue-abstract.jpg',
     source: 'preset'
   },
   {
     id: 'minimal-3',
-    name: 'Purple waves',
+    name: 'Indigo to pink',
     category: 'minimal',
     url: '/presets/purple-waves.jpg',
     source: 'preset'
   },
   {
     id: 'minimal-4',
-    name: 'Soft gradient',
+    name: 'Pastel blend',
     category: 'minimal',
     url: '/presets/soft-gradient.jpg',
     source: 'preset'
   },
   {
     id: 'minimal-5',
-    name: 'Pink gradient',
+    name: 'Pink fluid paint',
     category: 'minimal',
     url: '/presets/pink-gradient.jpg',
     source: 'preset'
   },
   {
     id: 'minimal-6',
-    name: 'Teal flow',
+    name: 'Cyan to violet',
     category: 'minimal',
     url: '/presets/teal-flow.jpg',
     source: 'preset'
@@ -482,7 +482,7 @@ export const BACKGROUND_PRESETS: BackgroundPreset[] = [
   },
   {
     id: 'minimal-8',
-    name: 'Smooth blue',
+    name: 'Amber to red',
     category: 'minimal',
     url: '/presets/smooth-blue.jpg',
     source: 'preset'
@@ -533,7 +533,7 @@ export const BACKGROUND_PRESETS: BackgroundPreset[] = [
   },
   {
     id: 'apps-7',
-    name: 'DevOps',
+    name: 'Web code badge',
     category: 'apps',
     url: '/presets/apps-devops.jpg',
     source: 'preset'

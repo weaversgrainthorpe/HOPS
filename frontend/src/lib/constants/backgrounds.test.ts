@@ -18,14 +18,16 @@ describe('built-in backgrounds', () => {
     expect(new Set(ids).size).toBe(ids.length);
   });
 
-  it('every one is in a category that exists, and no category lists the same picture twice', () => {
+  it('every one is in a category that exists', () => {
     const cats = new Set(BACKGROUND_CATEGORIES.map((c) => c.id));
-    const inCat = new Set<string>();
+    for (const p of BACKGROUND_PRESETS) expect(cats.has(p.category), `${p.id}: ${p.category}`).toBe(true);
+  });
+
+  it('no two share a picture: one entry, one file, so a picture never shows under two names', () => {
+    const seen = new Map<string, string>();
     for (const p of BACKGROUND_PRESETS) {
-      expect(cats.has(p.category), `${p.id}: ${p.category}`).toBe(true);
-      const key = `${p.category} ${p.url}`;
-      expect(inCat.has(key), `${p.id}: ${key} twice`).toBe(false);
-      inCat.add(key);
+      expect(seen.get(p.url), `${p.id} uses ${p.url}, as ${seen.get(p.url)} does`).toBeUndefined();
+      seen.set(p.url, p.id);
     }
   });
 
@@ -36,5 +38,7 @@ describe('built-in backgrounds', () => {
     expect(byId('storage-4')).toMatchObject({ name: 'Blue-lit motherboard', category: 'tech' });
     expect(byId('server-2')).toMatchObject({ name: 'Soldering at the bench', category: 'homelab' });
     expect(byId('smarthome-1').url).toBe('/presets/modern-smart-home.jpg');
+    expect(byId('docker-5')).toMatchObject({ name: 'Warehouse shelves', category: 'storage' });
+    expect(byId('minimal-2').name).toBe('Pink to orange');
   });
 });
