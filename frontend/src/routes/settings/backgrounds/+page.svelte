@@ -610,11 +610,15 @@
 
 {#if editingPlace}
   {#key editingPlace.seq}
+    {@const seq = editingPlace.seq}
+    <!-- A replaced editor's late close (its open was still pending) must not close the newer picker. -->
     <PlaceBackgroundEditor
       place={editingPlace.ref}
       onchanged={refreshUsage}
       onnotice={notice}
-      onclose={() => (editingPlace = null)}
+      onclose={() => {
+        if (editingPlace?.seq === seq) editingPlace = null;
+      }}
     />
   {/key}
 {/if}

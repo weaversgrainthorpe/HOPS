@@ -42,6 +42,7 @@ import { BACKGROUND_PRESETS } from '$lib/constants/backgrounds';
 import { ConflictError, EditLeaseError } from '$lib/utils/api';
 import { get } from 'svelte/store';
 import * as editSession from '$lib/stores/editSession';
+import * as configStore from '$lib/stores/config';
 import { goto } from '$app/navigation';
 
 const A = '/backgrounds/aaaa.jpg';
@@ -724,6 +725,32 @@ describe('Settings › Backgrounds: Edit… on a dashboard, tab or folder place'
 		expect(within(settings).getByRole('tab', { name: 'Settings' }).getAttribute('aria-selected')).toBe('true');
 		// The picker is still there underneath.
 		expect(screen.getByRole('dialog', { name: 'Folder background' })).toBeTruthy();
+	});
+
+	it("a replaced editor's late close never closes the newer picker (Edit… on A, then on B while A is still opening)", async () => {
+		config.set({ ...(doc(4) as object), dashboards: (doc(4) as { dashboards: unknown[] }).dashboards.map((d) => ({ ...(d as object), partial: true })) } as never);
+		await shown();
+		// A's open waits for the full dashboards; B's finds them already there.
+		let failA!: () => void;
+		const ensure = vi.spyOn(configStore, 'ensureFullConfig').mockImplementationOnce(
+			() => new Promise<void>((_res, rej) => { failA = () => rej(new Error('timed out')); })
+		);
+		try {
+			await fireEvent.click(within(placeRow('Home › Media › Services')).getByRole('button', { name: 'Edit Home › Media › Services' }));
+			await waitFor(() => expect(ensure).toHaveBeenCalledTimes(1));
+			expect(screen.queryByRole('dialog', { name: 'Folder background' })).toBeNull();
+			// B's open: the dashboards are full by the time it looks (set directly here).
+			config.set(doc(4) as never);
+			await fireEvent.click(within(placeRow('Home › Media')).getByRole('button', { name: 'Edit Home › Media' }));
+			await screen.findByRole('dialog', { name: 'Tab background' });
+			// A finishes late: its open fails, so it says so and closes itself.
+			failA();
+			await waitFor(() => expect(notices().map((n) => n.textContent).join(' ')).toContain('the dashboards couldn\'t be read (timed out)'));
+			await new Promise((r) => setTimeout(r, 50));
+			expect(screen.getByRole('dialog', { name: 'Tab background' })).toBeTruthy();
+		} finally {
+			ensure.mockRestore();
+		}
 	});
 
 	it('a failed usage re-read after the save is a page notice, never claimed up to date', async () => {
