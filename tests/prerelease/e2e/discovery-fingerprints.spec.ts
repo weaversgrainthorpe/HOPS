@@ -2,7 +2,7 @@ import { test, expect, type Page } from './fixtures';
 import { getCsrfToken } from '../helpers';
 
 // Settings > Discovery > Icon fingerprints: add / edit / delete, the server's refusals shown inline,
-// CSV import with a per-line report, CSV export, and the honest "no built-ins" state. Pure UI and
+// CSV import with a per-line report, CSV export, and the checked built-ins with their off switch. Pure UI and
 // API; no scan is started, so nothing touches the LAN. Hashes are random per run and cleaned up.
 
 const PAGE = '/settings/discovery/fingerprints';
@@ -163,12 +163,28 @@ test('Export downloads hops-icon-fingerprints.csv starting with the header', asy
   expect(text).toContain(`${hash},Export ${hash}`);
 });
 
-test('no built-in fingerprints ship: the Built-in filter says so, and nothing offers Switch off', async ({ page }) => {
+test('the checked built-ins are listed read-only, and one can be switched off and back on', async ({ page }) => {
   await page.goto(PAGE);
   const filters = page.getByRole('group', { name: 'Show' });
-  await expect(filters.getByRole('button', { name: /^Built-in \(0\)/ })).toBeVisible();
+  await expect(filters.getByRole('button', { name: /^Built-in 16 shown/ })).toBeVisible();
   await filters.getByRole('button', { name: /^Built-in/ }).click();
-  await expect(page.getByText('This version ships no built-in fingerprints')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Switch off' })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Switch on' })).toHaveCount(0);
+  await expect(page.getByText('This version ships no built-in fingerprints')).toHaveCount(0);
+  const row = rowFor(page, 'Sonarr');
+  await expect(row).toContainText('-783485946');
+  await expect(row.getByRole('button', { name: /^(Edit|Delete)/ })).toHaveCount(0);
+  const csrf = await getCsrfToken(page.context());
+  try {
+    await row.getByRole('button', { name: 'Switch off' }).click();
+    await expect(row).toContainText('Switched off');
+    const off = await page.request.get('/api/discovery/fingerprints/-783485946');
+    expect(off.status()).toBe(404); // switched off: it no longer matches
+    await row.getByRole('button', { name: 'Switch on' }).click();
+    await expect(row).not.toContainText('Switched off');
+    const on = await page.request.get('/api/discovery/fingerprints/-783485946');
+    expect(on.status()).toBe(200);
+  } finally {
+    await page.request.post('/api/discovery/fingerprints/-783485946/builtin', {
+      headers: { 'X-CSRF-Token': csrf }, data: { off: false },
+    });
+  }
 });

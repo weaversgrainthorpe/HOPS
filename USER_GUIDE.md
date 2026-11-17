@@ -2588,9 +2588,14 @@ confidence.
 - **Add fingerprint** makes your own entry. The icon can be an uploaded
   icon, a built-in icon or an icon-set name such as `mdi:server`. You can
   edit and delete your own entries.
-- **Switch off** hides a bundled entry that gets in your way (**Switch on**
-  brings it back). This version ships none, so there is nothing to switch
-  off yet.
+- **Built-in entries.** HOPS ships a small list of fingerprints for common
+  apps (for example Sonarr, Radarr, Uptime Kuma and Proxmox). Each one was
+  checked against the favicon the real app serves, so the list is short on
+  purpose. They show **Built-in** in the list; you can't edit or delete
+  them.
+- **Switch off** stops a built-in entry from naming anything, for example
+  if it names one of your services wrongly. Its row shows **Switched off**,
+  and scans and address lookups ignore it. **Switch on** brings it back.
 - **Recognise this icon.** On a scan's result and on an unidentified service in
   [Diagnostics](#diagnostics), **Recognise this icon…**
   opens the form pre-filled, so future scans name the service from its favicon; you can use the site's own icon, converted if

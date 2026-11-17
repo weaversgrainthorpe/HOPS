@@ -8,25 +8,25 @@ package discovery
 // hidden behind reverse proxies that strip identifying body content
 // but still pass the favicon through.
 //
-// Seeding strategy: the values below are starter entries for the
-// homelab apps where (a) the favicon is part of the application
-// itself (not the underlying nginx default) and (b) we've verified
-// the hash either from a live install or a published source. Hashes
-// are signed 32-bit (matches `mmh3.hash(..., signed=True)` and the
-// Shodan corpus convention).
+// The built-in list is a small, checked starter set. An entry ships only if
+// its hash was checked against what the real app actually serves at
+// /favicon.ico: either taken from a real install, or fetched from the app's
+// official container image run locally. The comment on each entry says which.
+// A wrong entry gives a tile the wrong name and icon, which is worse than no
+// entry, so apps whose favicon could not be checked are left out.
 //
-// Phase 4 (GUI-managed detectors) will let admins add their own
-// entries from the hashes their scans already log to slog. Until
-// then this table is the authoritative set; it intentionally grows
-// over time as we verify more hashes from real installs.
+// The hash is faviconHash: signed 32-bit MMH3 of the base64 form of the
+// first faviconReadCap bytes of the /favicon.ico answer. For icons up to
+// 32 KB that equals the Shodan convention; a bigger icon hashes its first
+// 32 KB, so a Shodan hash of a bigger file never matches.
 //
-// Adding an entry safely:
-//   1. Run a scan that finds the app. Look in the server log for
-//      `discovery: favicon hashed` lines — the hash is in the
-//      `mmh3` field.
-//   2. Confirm by checking https://shodan.io/search?query=http.favicon.hash:<hash>
-//      and visually verifying the icon matches the app.
-//   3. Add an entry below with category from categories.go.
+// Each entry can be switched off on Settings › Discovery › Icon fingerprints.
+//
+// Adding more: an admin adds their own on the Icon fingerprints page (or
+// imports a CSV there). With the log level at Debug, a scan logs the hash of
+// every icon it sees as `discovery: favicon hashed` (the `mmh3` field). To add a
+// built-in here, check the hash against the real app the same way and say how
+// in the entry's comment.
 
 // FaviconMatch is the tile suggestion attached to a known favicon
 // hash. SuggestedDesc defaults to "<Name> (favicon match)" when blank.
@@ -37,19 +37,33 @@ type FaviconMatch struct {
 	Desc     string
 }
 
-// faviconHashTable maps int32 MMH3 hashes to suggestions.
-//
-// Empty by default — see seedFaviconHashTable for the starter entries.
-// We keep this var separately so tests / Phase-4 can mutate it without
-// touching the seed function.
+// faviconHashTable maps int32 MMH3 hashes to suggestions. A var so tests can
+// mutate it without touching the seed function.
 var faviconHashTable = seedFaviconHashTable()
 
+// seedFaviconHashTable is the checked starter set. How each was checked:
+// "live" = taken from a real install; "image" = the app's official container
+// image, run locally, served exactly these bytes at /favicon.ico.
 func seedFaviconHashTable() map[int32]FaviconMatch {
+	m := func(name, icon, category string) FaviconMatch {
+		return FaviconMatch{Name: name, Icon: icon, Category: category, Desc: name + " (favicon match)"}
+	}
 	return map[int32]FaviconMatch{
-		// Starter set is intentionally empty — published favicon hash
-		// corpora are noisy and an unverified entry that emits the
-		// wrong icon for the wrong service is worse than no entry.
-		// The user's first scan will log every hash it sees; verified
-		// entries land here as they're confirmed against real installs.
+		1465395509:  m("Audiobookshelf", "audiobookshelf", CategoryMedia), // live + image ghcr.io/advplyr/audiobookshelf
+		459794397:   m("FreshRSS", "freshrss", CategoryDocuments),         // image freshrss/freshrss
+		-799972952:  m("Heimdall", "heimdall", CategoryOther),             // image lscr.io/linuxserver/heimdall
+		-1476542683: m("Lidarr", "lidarr", CategoryDownloads),             // image lscr.io/linuxserver/lidarr
+		152331619:   m("Mealie", "mealie", CategoryDocuments),             // image ghcr.io/mealie-recipes/mealie
+		-1695395035: m("Overseerr", "overseerr", CategoryDownloads),       // image sctx/overseerr
+		62727937:    m("Prowlarr", "prowlarr", CategoryDownloads),         // image lscr.io/linuxserver/prowlarr
+		1059828084:  m("ProxMenux", "proxmenu", CategoryVirtualization),   // live
+		2017541283:  m("Proxmox", "proxmox", CategoryVirtualization),      // live (a Proxmox VE install)
+		-1852112545: m("Radarr", "radarr", CategoryDownloads),             // image lscr.io/linuxserver/radarr
+		-1308238121: m("Reolink", "reolink", CategorySurveillance),        // live (a Reolink camera)
+		-1939892142: m("SABnzbd", "sabnzbd", CategoryDownloads),           // image lscr.io/linuxserver/sabnzbd
+		-783485946:  m("Sonarr", "sonarr", CategoryDownloads),             // image lscr.io/linuxserver/sonarr
+		1752131761:  m("Traefik", "traefik", CategoryNetwork),             // image traefik (dashboard, --api.insecure)
+		1866999254:  m("Uptime Kuma", "uptime-kuma", CategoryMonitoring),  // image louislam/uptime-kuma:1
+		248264621:   m("wallabag", "wallabag", CategoryDocuments),         // image wallabag/wallabag (34 KB: first 32 KB hashed)
 	}
 }

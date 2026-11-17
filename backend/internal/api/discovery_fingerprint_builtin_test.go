@@ -2,8 +2,8 @@
 
 package api
 
-// Built-in fingerprint behaviour needs an injected built-in (the shipped table
-// is empty), so these run with -tags dev.
+// Built-in fingerprint behaviour uses an injected built-in (independent of the
+// shipped table), so these run with -tags dev.
 
 import (
 	"strings"

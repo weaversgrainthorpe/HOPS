@@ -35,8 +35,8 @@ func TestFingerprintCRUD(t *testing.T) {
 	}
 	if l, ok := out["fingerprints"].([]interface{}); !ok {
 		t.Fatalf("fingerprints must be an array, got %v", out["fingerprints"])
-	} else if len(l) != 0 {
-		t.Fatalf("expected empty list, got %v", l)
+	} else if n := adminFingerprintRows(l); n != 0 {
+		t.Fatalf("expected no admin rows (built-ins only), got %d: %v", n, l)
 	}
 
 	code, out = c.do("POST", fpPath, map[string]interface{}{"hash": -12345, "name": "My Wiki", "category": "other", "icon": "MyWiki", "hint": "behind proxy"})
@@ -290,7 +290,19 @@ func TestImportTwoFilesRefused(t *testing.T) {
 	if w.Code != 400 || !strings.Contains(w.Body.String(), "one file") {
 		t.Fatalf("%d %s", w.Code, w.Body.String())
 	}
-	if code, out := c.do("GET", fpPath, nil); code != 200 || len(out["fingerprints"].([]interface{})) != 0 {
+	if code, out := c.do("GET", fpPath, nil); code != 200 || adminFingerprintRows(out["fingerprints"].([]interface{})) != 0 {
 		t.Fatalf("rows were imported: %v", out)
 	}
+}
+
+// adminFingerprintRows counts the listed rows that are not built-ins (the
+// shipped built-in table is not empty, so tests about admin rows skip it).
+func adminFingerprintRows(l []interface{}) int {
+	n := 0
+	for _, r := range l {
+		if r.(map[string]interface{})["source"] != "builtin" {
+			n++
+		}
+	}
+	return n
 }

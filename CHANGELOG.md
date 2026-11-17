@@ -505,6 +505,10 @@ rest yourself, from the screen, without waiting for a release.
   page, HOPS compares the page's icon with the icons it ships with; a close
   match names the service and says *Matched by its icon*. Discovery, the
   tile dialog and **Add to HOPS** all use it.
+- **A small, checked list of built-in icon fingerprints.** HOPS now knows
+  the favicons of 16 apps (Sonarr, Radarr, Uptime Kuma, Proxmox and others),
+  each checked against what the real app serves; switch any off on
+  Settings › Discovery › Icon fingerprints.
 - **A page's own icon, kept once.** When HOPS knows no icon for an address,
   a new tile gets the page's own icon, saved once into **Discovered** in
   your icons; the same picture is never saved twice.
