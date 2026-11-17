@@ -1,0 +1,28 @@
+// Clipboard guard (consistency audit X1, 2026-11-17). Only lib/utils/clipboard.ts may call
+// `navigator.clipboard`: it is undefined on plain http, so a direct call makes Copy fail there for
+// everyone running HOPS at home. Everything else goes through copyText (or CopyButton).
+import { describe, it, expect } from 'vitest';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+
+const SRC = resolve(process.cwd(), 'src');
+
+function shippedFiles(dir: string): string[] {
+  const out: string[] = [];
+  for (const name of readdirSync(dir)) {
+    const p = join(dir, name);
+    if (statSync(p).isDirectory()) out.push(...shippedFiles(p));
+    else if (/\.(ts|svelte)$/.test(name) && !/\.(test|spec)\.ts$/.test(name)) out.push(p);
+  }
+  return out;
+}
+
+describe('clipboard use', () => {
+  it('navigator.clipboard appears only in lib/utils/clipboard.ts', () => {
+    const bad = shippedFiles(SRC)
+      .map((f) => f.slice(SRC.length + 1))
+      .filter((rel) => rel !== join('lib', 'utils', 'clipboard.ts'))
+      .filter((rel) => /navigator\s*\.\s*clipboard/.test(readFileSync(join(SRC, rel), 'utf8')));
+    expect(bad, `use copyText from $lib/utils/clipboard instead in: ${bad.join(', ')}`).toEqual([]);
+  });
+});

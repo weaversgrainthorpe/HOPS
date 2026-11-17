@@ -5,6 +5,7 @@
   import Modal from '$lib/components/shared/Modal.svelte';
   import Button from '$lib/components/shared/Button.svelte';
   import { toast } from '$lib/stores/toast';
+  import { copyText, copyFailText } from '$lib/utils/clipboard';
   import { dashboardHref } from '$lib/stores/config';
 
   interface Props {
@@ -42,10 +43,10 @@
 
   async function handleCopy() {
     try {
-      await navigator.clipboard.writeText(fullUrl);
-      toast.success('Address copied');
-    } catch {
-      toast.error("Couldn't copy the address: select it and copy it yourself.");
+      await copyText(fullUrl);
+      toast.success('Copied the address');
+    } catch (e) {
+      toast.error(copyFailText('address', e));
     }
   }
 

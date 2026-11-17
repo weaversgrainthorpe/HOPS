@@ -33,6 +33,7 @@
   import { session, parkedDraft, begin, apply } from '$lib/stores/editSession';
   import { editMode } from '$lib/stores/editMode';
   import { toast } from '$lib/stores/toast';
+  import { copyText, copyFailText } from '$lib/utils/clipboard';
   import { watchPresence, chooseRoute, newId, type Presence, type PresenceWatch, type AddRoute } from '$lib/utils/editPresence';
   import {
     parseAddParams, foldersOf, readLastTarget, writeLastTarget, readLastViewed, resolveAddDefault,
@@ -353,10 +354,11 @@
     const shown = iconUrl || icon;
     const text = [`Name: ${cleanName(name)}`, `Address: ${url.trim()}`, ...(shown ? [`Icon: ${shown}`] : [])].join('\n');
     try {
-      await navigator.clipboard.writeText(text);
-      copyNote = 'Copied the name and address.';
-    } catch {
-      copyNote = `Couldn't copy (the browser refused). The details: ${text.replace(/\n/g, ' · ')}`;
+      await copyText(text);
+      copyNote = 'Copied the details.';
+      toast.success('Copied the details');
+    } catch (e) {
+      copyNote = `${copyFailText('details', e, 'them')} The details: ${text.replace(/\n/g, ' · ')}`;
     }
   }
 

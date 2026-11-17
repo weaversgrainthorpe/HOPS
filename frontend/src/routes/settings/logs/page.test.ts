@@ -8,6 +8,10 @@ vi.mock('$lib/utils/api', async () => ({
 	getLogs
 }));
 
+const copyText = vi.hoisted(() => vi.fn(async (_t: string) => {}));
+vi.mock('$lib/utils/clipboard', async () => ({ ...(await vi.importActual<object>('$lib/utils/clipboard')), copyText }));
+
+import { toast } from '$lib/stores/toast';
 import Page from './+page.svelte';
 
 const base = {
@@ -139,5 +143,35 @@ describe('/settings/logs', () => {
 		await waitFor(() => expect(screen.getByRole('log').querySelectorAll('li')).toHaveLength(1));
 		expect(screen.queryByText(/Updating to match the filter/)).toBeNull();
 		expect(screen.getByRole('log').querySelector('li.lvl-info')).toBeNull();
+	});
+});
+
+// Task 49 (X1): Copy goes through the shared copyText, with the one wording.
+describe('/settings/logs copy', () => {
+	function toasts() {
+		let list: Array<{ type: string; message: string }> = [];
+		toast.subscribe((t) => (list = t as never))();
+		return list;
+	}
+	beforeEach(() => {
+		toast.clear();
+		copyText.mockReset();
+		copyText.mockResolvedValue(undefined);
+	});
+	it('copies the log text with copyText and says "Copied the log"', async () => {
+		render(Page);
+		await screen.findByRole('log');
+		await fireEvent.click(screen.getByRole('button', { name: /^Copy/ }));
+		await waitFor(() => expect(copyText).toHaveBeenCalledWith(expect.stringContaining('HOPS started')));
+		await waitFor(() => expect(toasts().some((t) => t.type === 'success' && t.message === 'Copied the log')).toBe(true));
+	});
+	it('says so on the screen when copyText throws', async () => {
+		copyText.mockRejectedValue(new Error('the browser refused'));
+		render(Page);
+		await screen.findByRole('log');
+		await fireEvent.click(screen.getByRole('button', { name: /^Copy/ }));
+		await waitFor(() =>
+			expect(toasts().some((t) => t.type === 'error' && /^Couldn't copy the log \(the browser refused\)\. Select it and press (Ctrl|Cmd)\+C\. Or use Download\.$/.test(t.message))).toBe(true)
+		);
 	});
 });

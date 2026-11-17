@@ -2,6 +2,7 @@
   import { onMount, tick } from 'svelte';
   import Button from '$lib/components/shared/Button.svelte';
   import { toast } from '$lib/stores/toast';
+  import { copyText, copyFailText } from '$lib/utils/clipboard';
   import { getLogs } from '$lib/utils/api';
   import {
     LEVEL_OPTIONS,
@@ -96,24 +97,10 @@
     if (!data) return;
     const text = logText(data, dataLevel);
     try {
-      if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(text);
-      } else {
-        // Plain http (no secure context): the old way.
-        const ta = document.createElement('textarea');
-        ta.value = text;
-        ta.setAttribute('readonly', '');
-        ta.style.position = 'fixed';
-        ta.style.opacity = '0';
-        document.body.appendChild(ta);
-        ta.select();
-        const ok = document.execCommand('copy');
-        ta.remove();
-        if (!ok) throw new Error('the browser refused');
-      }
-      toast.success(`Copied ${data.records.length} line${data.records.length === 1 ? '' : 's'}`);
+      await copyText(text);
+      toast.success('Copied the log');
     } catch (e) {
-      toast.error(`Couldn't copy the log lines: ${e instanceof Error && e.message ? e.message : 'the browser refused'}. Use Download instead.`);
+      toast.error(`${copyFailText('log', e, 'it')} Or use Download.`);
     }
   }
 

@@ -9,6 +9,7 @@
   import { isAuthenticated, waitForAuthChecked } from '$lib/stores/auth';
   import { isValidUrl } from '$lib/utils/url';
   import { toast } from '$lib/stores/toast';
+  import { copyText, copyFailText } from '$lib/utils/clipboard';
   import { confirm } from '$lib/stores/confirmModal';
   import { loadConfig, applySavedLayout, dashboardHref, showSaveWarning } from '$lib/stores/config';
   import {
@@ -393,10 +394,10 @@
 
   async function copyToClipboard(text: string) {
     try {
-      await navigator.clipboard.writeText(text);
-      toast.success('URL copied');
-    } catch {
-      toast.error('Copy failed — select the URL field and Ctrl-C');
+      await copyText(text);
+      toast.success('Copied the address');
+    } catch (e) {
+      toast.error(copyFailText('address', e, 'the address field'));
     }
   }
 

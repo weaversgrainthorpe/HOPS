@@ -1,0 +1,69 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, waitFor, fireEvent } from '@testing-library/svelte';
+import { writable } from 'svelte/store';
+
+// Task 49 (X1): the copy-only address button uses the shared copyText, with the one wording.
+const copyText = vi.hoisted(() => vi.fn(async (_t: string) => {}));
+vi.mock('$lib/utils/clipboard', async () => ({ ...(await vi.importActual<object>('$lib/utils/clipboard')), copyText }));
+vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}), beforeNavigate: vi.fn(), afterNavigate: vi.fn() }));
+vi.mock('$app/state', () => ({ page: { params: { id: 's1' }, url: new URL('http://localhost/settings/discovery/s1') } }));
+vi.mock('$lib/stores/auth', () => ({ isAuthenticated: writable(true), waitForAuthChecked: vi.fn(async () => {}) }));
+vi.mock('$lib/stores/confirmModal', () => ({ confirm: vi.fn(async () => true) }));
+vi.mock('$lib/utils/api', async () => ({
+  ...(await vi.importActual<object>('$lib/utils/api')),
+  getScan: vi.fn(),
+  getScanDiff: vi.fn()
+}));
+
+import * as api from '$lib/utils/api';
+import { toast } from '$lib/stores/toast';
+import Page from './+page.svelte';
+
+const m = api as unknown as Record<string, ReturnType<typeof vi.fn>>;
+function toasts() {
+  let list: Array<{ type: string; message: string }> = [];
+  toast.subscribe((t) => (list = t as never))();
+  return list;
+}
+
+beforeEach(() => {
+  toast.clear();
+  copyText.mockReset();
+  copyText.mockResolvedValue(undefined);
+  m.getScanDiff.mockResolvedValue({ baselineId: '', new: [], changed: [], gone: [] });
+  m.getScan.mockResolvedValue({
+    scan: { id: 's1', createdAt: '2026-11-12T10:00:00Z', cidr: '10.0.0.0/24', intensity: 'normal', state: 'complete', progressTotal: 1, progressDone: 1 },
+    results: [{
+      id: 'r1', scanId: 's1', host: '10.0.0.5', port: 5432, detectorId: 'x', confidence: 'high', category: 'other',
+      suggestedName: 'db', suggestedUrl: 'postgres://10.0.0.5:5432', curateState: 'pending', createdAt: '2026-11-12T10:00:00Z'
+    }],
+    recentHosts: [], phase: '', warnings: []
+  });
+});
+
+describe('discovery copy-only address', () => {
+  it('copies with copyText and says "Copied the address"', async () => {
+    const { container } = render(Page);
+    const btn = await waitFor(() => {
+      const b = container.querySelector<HTMLButtonElement>('button.copy-btn');
+      expect(b).toBeTruthy();
+      return b!;
+    });
+    await fireEvent.click(btn);
+    await waitFor(() => expect(copyText).toHaveBeenCalledWith('postgres://10.0.0.5:5432'));
+    await waitFor(() => expect(toasts().some((t) => t.type === 'success' && t.message === 'Copied the address')).toBe(true));
+  });
+  it('says so on the screen when copyText throws', async () => {
+    copyText.mockRejectedValue(new Error('the browser refused'));
+    const { container } = render(Page);
+    const btn = await waitFor(() => {
+      const b = container.querySelector<HTMLButtonElement>('button.copy-btn');
+      expect(b).toBeTruthy();
+      return b!;
+    });
+    await fireEvent.click(btn);
+    await waitFor(() =>
+      expect(toasts().some((t) => t.type === 'error' && /^Couldn't copy the address \(the browser refused\)\. Select the address field and press (Ctrl|Cmd)\+C\.$/.test(t.message))).toBe(true)
+    );
+  });
+});

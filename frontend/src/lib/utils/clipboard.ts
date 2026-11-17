@@ -1,3 +1,5 @@
+import { detectPlatform } from '$lib/helper/computers';
+
 /**
  * Copies text to the clipboard: the Clipboard API where the browser has it and allows it, else
  * (plain http, no secure context, or the API refused) the old hidden-textarea way. Throws when
@@ -33,4 +35,15 @@ export async function copyText(text: string): Promise<void> {
 		before?.focus();
 	}
 	if (!ok) throw new Error('the browser refused');
+}
+
+/**
+ * The words for a failed copy, one form everywhere: "Couldn't copy the address (the browser
+ * refused). Select it and press Ctrl+C." (Cmd+C on a Mac). `what` names the thing copied.
+ */
+export function copyFailText(what: string, err?: unknown, pronoun = 'it'): string {
+	const why = err instanceof Error && err.message ? err.message : 'the browser refused';
+	const nav = typeof navigator === 'undefined' ? undefined : navigator;
+	const mac = detectPlatform(nav) === 'macos';
+	return `Couldn't copy the ${what} (${why}). Select ${pronoun} and press ${mac ? 'Cmd' : 'Ctrl'}+C.`;
 }
