@@ -178,9 +178,10 @@
         {#if namesState === 'loading'}The full name lists are still loading.{/if}
       </p>
     {:else}
-      <p class="muted count" role="status">
-        Showing {fmt(shown.start)}–{fmt(shown.end)} of {fmt(shown.total)}{namesState === 'loading' ? ' (the full name lists are still loading)' : ''}
-      </p>
+      <!-- The pager below has the one "Showing x–y of n"; this only says the list may still grow. -->
+      {#if namesState === 'loading'}
+        <p class="muted count" role="status">The full name lists are still loading, so more icons may appear.</p>
+      {/if}
       <ul class="icon-grid" aria-label="Packaged icons">
         {#each shown.items as item (item.key)}
           {@const uses = packagedUses(usage, item)}
@@ -268,7 +269,6 @@
     color: var(--text-secondary);
   }
 
-
   .intro {
     margin: 0 0 0.75rem;
   }
@@ -289,7 +289,6 @@
     margin-left: 0.5rem;
   }
 
-
   .field {
     display: flex;
     flex-direction: column;
@@ -297,7 +296,6 @@
     font-size: 0.85rem;
     color: var(--text-secondary);
   }
-
 
   .field select {
     padding: 0.45rem 0.6rem;
@@ -349,11 +347,5 @@
       animation: none;
     }
   }
-
-
-
-
-
-
 
 </style>

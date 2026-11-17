@@ -46,6 +46,20 @@ describe('PreviewThumb', () => {
 		expect(pop()).not.toBeNull();
 	});
 
+	it('Escape anywhere closes a preview opened by pointing (focus elsewhere); the button describes itself by it', async () => {
+		render(PreviewThumb, { props });
+		await fireEvent.mouseEnter(btn());
+		expect(btn().getAttribute('aria-describedby')).toBe(pop()!.id);
+		expect(btn().hasAttribute('aria-controls')).toBe(false);
+		await fireEvent.keyDown(document, { key: 'Escape' });
+		expect(pop()).toBeNull();
+		expect(btn().hasAttribute('aria-describedby')).toBe(false);
+		// Pointing again shows it again.
+		await fireEvent.mouseLeave(btn());
+		await fireEvent.mouseEnter(btn());
+		expect(pop()).not.toBeNull();
+	});
+
 	it('a tap opens it (the focus and the click of one tap never cancel out) and a second tap closes it', async () => {
 		render(PreviewThumb, { props });
 		await fireEvent.focus(btn());

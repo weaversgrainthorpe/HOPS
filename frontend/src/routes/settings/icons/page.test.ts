@@ -631,6 +631,9 @@ describe('/settings/icons', () => {
 			expect(document.querySelectorAll('[aria-label="Packaged icons"] > li')).toHaveLength(25);
 			expect(screen.getAllByText(/^Showing 51–75 of/).length).toBeGreaterThan(0); // the first row stays on screen
 			expect(localStorage.getItem('hops-rows-per-page:settings-icons-packaged')).toBe('25');
+			// One "Showing" for the section: the pager's.
+			const sec = screen.getByRole('region', { name: /^Packaged icons/ });
+			expect(within(sec).getAllByText(/Showing/)).toHaveLength(1);
 			localStorage.removeItem('hops-rows-per-page:settings-icons-packaged');
 		});
 
@@ -713,14 +716,15 @@ describe('/settings/icons', () => {
 			const cat = screen.getByLabelText('Category') as HTMLSelectElement;
 			await waitFor(() =>
 				expect([...cat.options].map((o) => o.textContent)).toEqual([
-					'All categories', 'Uploads (0)', 'Discovered (1)', '──────────', 'apps (0)', 'Containers (3)', 'Mine (1)', 'Spare (0)'
+					'All categories', 'Uploads (0)', 'Discovered (1)', 'apps (0)', 'Containers (3)', 'Mine (1)', 'Spare (0)'
 				])
 			);
-			const sep = [...cat.options][3];
-			expect(sep.disabled && sep.getAttribute('aria-hidden')).toBe('true');
+			// The separator: an <hr> after Discovered, not an option.
+			expect(cat.querySelector('hr')?.previousElementSibling?.textContent).toBe('Discovered (1)');
 			// Upload into: the same order, no counts.
 			const into = screen.getByLabelText('Upload into') as HTMLSelectElement;
-			expect([...into.options].map((o) => o.textContent)).toEqual(['Uploads', 'Discovered', '──────────', 'apps', 'Containers', 'Mine', 'Spare']);
+			expect([...into.options].map((o) => o.textContent)).toEqual(['Uploads', 'Discovered', 'apps', 'Containers', 'Mine', 'Spare']);
+			expect(into.querySelector('hr')).toBeTruthy();
 			// Discovered, in Discovered: said once (Task 46), never "· Discovered · Discovered".
 			expect(card('Router').querySelector('.source-tag')).toBeNull();
 			expect(card('Router').querySelector('.details')!.textContent!.match(/Discovered/g)).toHaveLength(1);
@@ -789,6 +793,10 @@ describe('/settings/icons', () => {
 			await fireEvent.click(within(nav).getByRole('button', { name: 'Page 2' }));
 			expect(rowsOf(grid)).toHaveLength(10);
 			expect(screen.getByRole('heading', { name: 'Your icons (60)' })).toBeTruthy();
+			// One count for the section: the pager's.
+			const yours = screen.getByRole('region', { name: /^Your icons/ });
+			expect(within(yours).getAllByText(/Showing/)).toHaveLength(1);
+			expect(within(yours).getByText('Showing 51–60 of 60')).toBeTruthy();
 		});
 
 		it('50 or fewer of your icons: no pager', async () => {

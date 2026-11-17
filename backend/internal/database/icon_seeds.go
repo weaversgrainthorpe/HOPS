@@ -3,6 +3,7 @@ package database
 import (
 	"database/sql"
 	"fmt"
+	"log/slog"
 )
 
 // UploadsCategoryID is the built-in category uploaded icons go into by default.
@@ -282,9 +283,25 @@ func seedIconData(db *sql.DB) error {
 	// 3.2 renamed the built-in "Found on your network" category to "Discovered". The seed above is
 	// INSERT OR IGNORE, so an existing install keeps the old name: rename it here, only the built-in
 	// row and only while it still has the old name, so a name changed any other way is left alone.
-	if _, err := tx.Exec("UPDATE icon_categories SET name = ? WHERE id = ? AND is_preset = 1 AND name = ?",
-		FoundIconsCategoryName, FoundIconsCategoryID, foundIconsCategoryOldName); err != nil {
+	// Category names are unique (any case: the API refuses a second one), so if one of your own
+	// categories is already called Discovered, the built-in keeps its old name and a warning says why.
+	res, err := tx.Exec(`UPDATE icon_categories SET name = ? WHERE id = ? AND is_preset = 1 AND name = ?
+		AND NOT EXISTS (SELECT 1 FROM icon_categories WHERE id <> ? AND lower(name) = lower(?))`,
+		FoundIconsCategoryName, FoundIconsCategoryID, foundIconsCategoryOldName, FoundIconsCategoryID, FoundIconsCategoryName)
+	if err != nil {
 		return fmt.Errorf("failed to rename the %s icon category: %w", FoundIconsCategoryID, err)
+	}
+	if n, err := res.RowsAffected(); err == nil && n == 0 {
+		var taken string
+		if err := tx.QueryRow(`SELECT name FROM icon_categories WHERE id <> ? AND lower(name) = lower(?) LIMIT 1`,
+			FoundIconsCategoryID, FoundIconsCategoryName).Scan(&taken); err == nil {
+			var stillOld int
+			if err := tx.QueryRow(`SELECT COUNT(*) FROM icon_categories WHERE id = ? AND is_preset = 1 AND name = ?`,
+				FoundIconsCategoryID, foundIconsCategoryOldName).Scan(&stillOld); err == nil && stillOld > 0 {
+				slog.Warn("the built-in icon category keeps its old name: one of your own categories already has the new one",
+					"component", "icons", "builtin", foundIconsCategoryOldName, "wanted", FoundIconsCategoryName, "taken_by", taken)
+			}
+		}
 	}
 
 	// Commit transaction

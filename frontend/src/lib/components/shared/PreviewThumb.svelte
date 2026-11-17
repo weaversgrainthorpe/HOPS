@@ -27,7 +27,7 @@
 
   let { name, source = '', picture, size = 32, largeSize = 160, shape = 'icon' }: Props = $props();
 
-  const popId = `preview-${Math.random().toString(36).slice(2, 9)}`;
+  const popId = $props.id();
   let btn = $state<HTMLButtonElement | null>(null);
   let pop = $state<HTMLElement | null>(null);
   let hovered = $state(false);
@@ -95,11 +95,18 @@
     }
     place();
     const again = () => place();
+    // Escape closes it wherever focus is: a preview opened by pointing has no focus of its own
+    // (WCAG 1.4.13, content on hover is dismissible).
+    const escape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && hovered && document.activeElement !== btn) toggled = false;
+    };
     window.addEventListener('scroll', again, true);
     window.addEventListener('resize', again);
+    window.addEventListener('keydown', escape);
     return () => {
       window.removeEventListener('scroll', again, true);
       window.removeEventListener('resize', again);
+      window.removeEventListener('keydown', escape);
     };
   });
 
@@ -112,7 +119,7 @@
   bind:this={btn}
   aria-label={`Preview ${name}`}
   aria-expanded={open}
-  aria-controls={open ? popId : undefined}
+  aria-describedby={open ? popId : undefined}
   data-preview-thumb
   onmouseenter={() => show('hover')}
   onmouseleave={() => hide('hover')}

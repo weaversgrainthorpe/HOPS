@@ -3,6 +3,7 @@ package database
 import (
 	"database/sql"
 	"encoding/json"
+	"log/slog"
 	"os"
 	"strings"
 	"testing"
@@ -148,6 +149,33 @@ func TestSeedRenamesFoundCategoryToDiscovered(t *testing.T) {
 		}
 		if n := name(t, db); n != "My network finds" {
 			t.Fatalf("changed name became %q", n)
+		}
+	})
+	t.Run("your own category is already called Discovered", func(t *testing.T) {
+		db := newSchemaDB(t)
+		if _, err := db.Exec("UPDATE icon_categories SET name='Found on your network', is_preset=1 WHERE id=?", FoundIconsCategoryID); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := db.Exec("INSERT INTO icon_categories (id, name, icon, order_num, is_preset) VALUES ('mine-d', 'discovered', 'mdi:folder', 30, 0)"); err != nil {
+			t.Fatal(err)
+		}
+		var logs strings.Builder
+		prev := slog.Default()
+		slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+		defer slog.SetDefault(prev)
+		if err := seedIconData(db); err != nil {
+			t.Fatal(err)
+		}
+		if n := name(t, db); n != "Found on your network" {
+			t.Fatalf("the built-in became %q next to your own Discovered", n)
+		}
+		var dupes int
+		db.QueryRow("SELECT COUNT(*) FROM icon_categories WHERE lower(name) = 'discovered'").Scan(&dupes)
+		if dupes != 1 {
+			t.Fatalf("%d categories called Discovered", dupes)
+		}
+		if !strings.Contains(logs.String(), "level=WARN") || !strings.Contains(logs.String(), "taken_by=discovered") {
+			t.Fatalf("no warning naming the category: %q", logs.String())
 		}
 	})
 	t.Run("not built in", func(t *testing.T) {

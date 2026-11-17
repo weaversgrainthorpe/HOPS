@@ -149,19 +149,41 @@ test.describe('Settings › Icons › Packaged icons', () => {
 	});
 
 	test('typing in the top search narrows both sections, each heading counting its matches', async ({ page }) => {
-		await openIcons(page);
-		await expect(page.getByText(/still loading/)).toHaveCount(0);
-		const pkgHeading = page.getByRole('heading', { name: /^Packaged icons \([\d,]+\)$/, level: 3 });
-		const before = Number((await pkgHeading.textContent())!.replace(/\D/g, ''));
-		await search(page).fill('zz-nothing-zz');
-		await expect(page.getByRole('heading', { name: 'Packaged icons (0)', level: 3 })).toBeVisible();
-		await expect(page.getByRole('heading', { name: 'Your icons (0)', level: 3 })).toBeVisible();
-		await expect(page.getByText('No packaged icons match "zz-nothing-zz".')).toBeVisible();
-		await search(page).fill('plex');
-		const after = Number((await pkgHeading.textContent())!.replace(/\D/g, ''));
-		expect(after).toBeGreaterThan(0);
-		expect(after).toBeLessThan(before);
-		await expect(page.getByRole('searchbox')).toHaveCount(1);
+		// One icon of your own, so Your icons can be seen narrowing to a real match (removed after).
+		const mine = `plexmine-${Date.now().toString(36)}`;
+		const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+		const headers = { 'X-CSRF-Token': await getCsrfToken(page.context()) };
+		const up = await page.request.post('/api/icons/upload', {
+			headers, multipart: { categoryId: 'uploads', name: mine, file: { name: `${mine}.png`, mimeType: 'image/png', buffer: PNG } }
+		});
+		expect(up.status(), await up.text()).toBe(200);
+		const { id } = (await up.json()) as { id: string };
+		try {
+			await openIcons(page);
+			await expect(page.getByText(/still loading/)).toHaveCount(0);
+			const count = (name: 'Your icons' | 'Packaged icons') => page.getByRole('heading', { name: new RegExp(`^${name} \\([\\d,]+\\)$`), level: 3 });
+			const n = async (name: 'Your icons' | 'Packaged icons') => Number(((await count(name).textContent()) ?? '').replace(/\D/g, ''));
+			await expect(count('Packaged icons')).toHaveText(/\([1-9][\d,]*\)/);
+			const before = await n('Packaged icons');
+
+			await search(page).fill(mine);
+			await expect(page.getByRole('heading', { name: 'Your icons (1)', level: 3 })).toBeVisible();
+			await expect(page.getByRole('list', { name: 'Your icons' }).locator(':scope > li')).toHaveCount(1);
+			await expect(page.getByRole('heading', { name: 'Packaged icons (0)', level: 3 })).toBeVisible();
+			await expect(page.getByText(`No packaged icons match "${mine}".`)).toBeVisible();
+
+			await search(page).fill('zz-nothing-zz');
+			await expect(page.getByRole('heading', { name: 'Your icons (0)', level: 3 })).toBeVisible();
+			await expect(page.getByRole('heading', { name: 'Packaged icons (0)', level: 3 })).toBeVisible();
+
+			await search(page).fill('plex');
+			await expect.poll(() => n('Your icons')).toBeGreaterThanOrEqual(1);
+			await expect.poll(() => n('Packaged icons')).toBeGreaterThan(0);
+			expect(await n('Packaged icons')).toBeLessThan(before);
+			await expect(page.getByRole('searchbox')).toHaveCount(1);
+		} finally {
+			await page.request.delete(`/api/icons/${id}?force=1`, { headers });
+		}
 	});
 
 	test('an online-only name previews after a pause, in one batch, with a mocked API', async ({ page }) => {
@@ -205,8 +227,12 @@ test.describe('Settings › Icons › Packaged icons', () => {
 		expect(labels[0]).toBe('All categories');
 		expect(labels[1]).toMatch(/^Uploads \([\d,]+\)$/);
 		expect(labels[2]).toMatch(/^Discovered \([\d,]+\)$/);
-		expect(labels[3]).toMatch(/^─+$/);
-		const rest = labels.slice(4).map((l) => l.replace(/ \([\d,]+\)$/, ''));
+		const rest = labels.slice(3).map((l) => l.replace(/ \([\d,]+\)$/, ''));
+		// The separator is an <hr> after Discovered: drawn, but not an option, so screen readers never meet it.
+		await expect(cat.locator('hr')).toHaveCount(1);
+		const tree = await cat.ariaSnapshot();
+		expect(tree).not.toMatch(/separator|─/);
+		expect(tree.split('\n').filter((l) => l.trim().startsWith('- option')).length).toBe(labels.length);
 		expect(rest).toEqual([...rest].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' })));
 		expect(labels.find((l) => l.startsWith('Media & Streaming'))).toMatch(/\([1-9][\d,]*\)$/);
 		await cat.selectOption('media');

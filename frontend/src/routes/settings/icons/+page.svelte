@@ -189,7 +189,6 @@
     if (results.some((r) => r.ok)) await reload();
   }
 
-
   // ── Categories ───────────────────────────────────────────────────────
   async function addCategory(e: Event) {
     e.preventDefault();
@@ -324,9 +323,12 @@
     {:else if shown.length === 0}
       <p class="muted" role="status">None of your icons match{query.trim() ? ` "${query.trim()}"` : ''}{filterCategory ? ` in ${categoryName(filterCategory)}` : ''}.</p>
     {:else}
-      <p class="muted count" role="status">
-        {shown.length === uploads.length ? `${uploads.length} icon${uploads.length === 1 ? '' : 's'}` : `Showing ${shown.length} of ${uploads.length}`}
-      </p>
+      <!-- One count: this line, or the pager's "Showing x–y of n" once Your icons pages. -->
+      {#if !yoursPaged}
+        <p class="muted count" role="status">
+          {shown.length === uploads.length ? `${uploads.length} icon${uploads.length === 1 ? '' : 's'}` : `Showing ${shown.length} of ${uploads.length}`}
+        </p>
+      {/if}
       <ul class="icon-rows" aria-label={YOUR_ICONS.name}>
         {#each yoursShown as icon (icon.id)}
           {@const uses = usesOf(icon.id)}
@@ -431,7 +433,6 @@
   {/if}
 </section>
 
-
 <section class="block note" aria-labelledby="offline-heading">
   <h3 id="offline-heading" class="sub-title">Offline and limits</h3>
   <p class="offline-note" data-testid="shipped-counts">
@@ -531,11 +532,6 @@
   .hint {
     margin: -0.5rem 0 0.75rem;
   }
-
-
-
-
-
 
   .from-address-panel {
     border: 1px solid var(--border);

@@ -2,8 +2,10 @@
   /**
    * THE category drop-down (Settings › Icons; Settings › Backgrounds next): Uploads, Discovered, a
    * faint separator, then every other category A–Z ignoring case ($lib/utils/categoryOrder). Each
-   * option can show a count, "Media (14)". The separator is a disabled option that screen readers
-   * skip (aria-hidden) and that can't be chosen, so it works the same in Chrome and Firefox.
+   * option can show a count, "Media (14)". The separator is an <hr> inside the select (Chrome, Firefox
+   * and Safari draw it as a line): it is not an option, has no text, can't be chosen, and is not in the
+   * accessibility tree (checked with Playwright's ariaSnapshot in Chromium 148 and Firefox 150: the
+   * combobox lists only the options).
    */
   import type { HTMLSelectAttributes } from 'svelte/elements';
   import { orderCategories, FIRST_CATEGORY_IDS } from '$lib/utils/categoryOrder';
@@ -37,7 +39,7 @@
     <option value={c.id}>{label(c)}</option>
   {/each}
   {#if ordered.head.length > 0 && ordered.rest.length > 0}
-    <option class="category-separator" disabled aria-hidden="true" value="--separator--" data-separator>──────────</option>
+    <hr class="category-separator" data-separator />
   {/if}
   {#each ordered.rest as c (c.id)}
     <option value={c.id}>{label(c)}</option>
@@ -46,7 +48,8 @@
 
 <style>
   .category-separator {
-    color: var(--text-secondary);
-    font-size: 0.7em;
+    border: 0;
+    border-top: 1px solid var(--border);
+    margin: 0.2em 0;
   }
 </style>
