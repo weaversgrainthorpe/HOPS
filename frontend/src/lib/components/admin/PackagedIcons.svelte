@@ -3,7 +3,6 @@
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import { onDestroy, onMount, untrack } from 'svelte';
   import Icon, { iconLoaded, listIcons, loadIcons } from '@iconify/svelte';
-  import Button from '$lib/components/shared/Button.svelte';
   import { toast } from '$lib/stores/toast';
   import { iconLibrary } from '$lib/icons/iconLibrary';
   import { loadIconNames } from '$lib/icons/iconNames';
@@ -232,7 +231,7 @@
               <PreviewThumb name={item.label} source={`${SOURCE_LABEL[item.source]} · ${item.offline ? 'Offline' : 'Online only'}`} picture={pic} />
             {/snippet}
             {#snippet actions()}
-              <Button variant="secondary" size="small" icon="mdi:content-copy" onclick={() => void copyName(item)} ariaLabel={`Copy name ${item.name}`} />
+              <ActionButton action="copy" iconOnly onclick={() => void copyName(item)} ariaLabel={`Copy name ${item.name}`} title="Copy name" />
             {/snippet}
           </UsageGroup>
         {/each}

@@ -118,7 +118,7 @@ describe('DashboardList Edit dashboard (the one dialog; saves at the stored revi
     render(DashboardList);
     await tick();
     const pencil = row('Fancy').getByRole('button', { name: 'Edit dashboard Fancy' });
-    expect(pencil).toHaveAttribute('title', 'Edit dashboard');
+    expect(pencil).toHaveAttribute('title', 'Edit dashboard…');
     await fireEvent.click(pencil);
     const dlg = await screen.findByRole('dialog', { name: 'Edit dashboard' });
     expect(within(dlg).getByRole('tab', { name: 'Name' })).toHaveAttribute('aria-selected', 'true');

@@ -454,7 +454,7 @@ test.describe('editing changes in a real browser', () => {
     await o.item.click({ button: 'right', position: o.dblAt });
     const menu = page.getByRole('menu');
     await expect(menu).toBeVisible();
-    await menu.getByRole('menuitem', { name: 'Edit', exact: true }).click();
+    await menu.getByRole('menuitem', { name: 'Edit…', exact: true }).click();
     await expect(dlg).toBeVisible();
     await expect(o.field).toHaveValue(o.value);
     await dlg.getByRole('button', { name: 'Cancel', exact: true }).click();
@@ -552,7 +552,7 @@ test.describe('editing changes in a real browser', () => {
     // Duplicate from the menu: the copy is shown.
     await tab.click({ button: 'right' });
     const menu = page.getByRole('menu', { name: 'Tab actions: Two' });
-    await expect(menu.getByRole('menuitem')).toHaveText(['Edit', 'Tick', 'Select everything on Two', 'Select all tabs', 'Move or copy to…', 'Duplicate', 'Delete']);
+    await expect(menu.getByRole('menuitem')).toHaveText(['Edit…', 'Tick', 'Select everything on Two', 'Select all tabs', 'Move or copy to…', 'Duplicate', 'Delete']);
     await menu.getByRole('menuitem', { name: 'Duplicate' }).click();
     const copy = page.getByRole('tab', { name: 'Switch to Two (Copy) tab' });
     await expect(copy).toHaveAttribute('aria-selected', 'true');
@@ -2156,7 +2156,7 @@ test.describe('tile size sets the space it takes', () => {
     await sameBoxes(s0, 'GitHub Small');
     // The menu's Edit on YouTube (GitHub was edited last) opens YouTube's own dialog.
     await cell('YouTube').click({ button: 'right' });
-    await page.getByRole('menu').getByRole('menuitem', { name: 'Edit', exact: true }).click();
+    await page.getByRole('menu').getByRole('menuitem', { name: 'Edit…', exact: true }).click();
     await expect(dlg.locator('input#name')).toHaveValue('YouTube');
     await expect(dlg.getByRole('slider', { name: 'Size' })).toHaveAttribute('aria-valuetext', 'Medium');
     await dlg.getByRole('button', { name: 'Cancel', exact: true }).click();

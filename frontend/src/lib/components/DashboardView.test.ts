@@ -650,7 +650,7 @@ describe('one editing flow: handle, double-click and menu for every item', () =>
     await fireEvent.contextMenu(cellOf(container, 'box'), { clientX: 5, clientY: 5 });
     await tick();
     const menu = screen.getByRole('menu');
-    expect(within(menu).getByRole('menuitem', { name: 'Edit' })).toBeInTheDocument();
+    expect(within(menu).getByRole('menuitem', { name: 'Edit…' })).toBeInTheDocument();
     await fireEvent.click(within(menu).getByRole('menuitem', { name: 'Open' }));
     await tick();
     expect((get(session)!.draft.tabs[0].root.children[1] as any).display).toBe('expanded');
@@ -709,8 +709,8 @@ describe('one editing flow: handle, double-click and menu for every item', () =>
     expect(get(editorMenu)).toEqual({ x: 40, y: 12, target: { kind: 'tab', id: 't2' } });
     await tick();
     const menu = screen.getByRole('menu', { name: 'Tab actions: Second' });
-    expect(within(menu).getAllByRole('menuitem').map((b) => b.textContent?.trim())).toEqual(['Edit', 'Tick', 'Select everything on Second', 'Select all tabs', 'Move or copy to…', 'Duplicate', 'Delete']);
-    await fireEvent.click(within(menu).getByRole('menuitem', { name: 'Edit' }));
+    expect(within(menu).getAllByRole('menuitem').map((b) => b.textContent?.trim())).toEqual(['Edit…', 'Tick', 'Select everything on Second', 'Select all tabs', 'Move or copy to…', 'Duplicate', 'Delete']);
+    await fireEvent.click(within(menu).getByRole('menuitem', { name: 'Edit…' }));
     await tick();
     expect(get(editorDialog)).toEqual({ kind: 'tab', id: 't2' });
     expect((screen.getByLabelText('Name *') as HTMLInputElement).value).toBe('Second');

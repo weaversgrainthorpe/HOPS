@@ -189,7 +189,7 @@
               <Icon icon="mdi:pencil" width="24" />
               <div>
                 <strong>Edit tiles, folders and tabs</strong>
-                <p>Click a tile's or folder's pencil, double-click it, or right-click it and choose Edit.</p>
+                <p>Click a tile's or folder's pencil, double-click it, or right-click it and choose Edit… from its menu.</p>
               </div>
             </div>
             <div class="feature">

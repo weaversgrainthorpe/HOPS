@@ -813,9 +813,7 @@
                       placeholder="e.g. 192.168.1.5/32"
                       onkeydown={(e) => handleCidrKeydown(e, s)}
                     />
-                    <Button variant="secondary" icon="mdi:plus" onclick={() => addCidr(s)}>
-                      Add
-                    </Button>
+                    <ActionButton action="add" onclick={() => addCidr(s)} />
                   </div>
                   {#if cidrInputErrors[s.key]}
                     <div class="error inline">{cidrInputErrors[s.key]}</div>

@@ -325,14 +325,7 @@
           autocomplete="off"
           class:invalid={!!draftError}
         />
-        <Button
-          variant="secondary"
-          icon="mdi:plus"
-          onclick={addDraft}
-          disabled={!draft.trim() || !!draftError}
-        >
-          Add
-        </Button>
+        <ActionButton action="add" onclick={addDraft} disabled={!draft.trim() || !!draftError} />
       </div>
       <div class="hint">
         A whole network (<code>192.168.1.0/24</code> means every address from 192.168.1.0 to

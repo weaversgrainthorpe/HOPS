@@ -50,9 +50,9 @@
       <span>Known as {known.name}</span>
     </a>
   {:else if known}
-    <button type="button" class="add btn-secondary btn-sm" onclick={() => (open = true)} title="Teach Discovery this site's icon: future scans will name the service">
+    <button type="button" class="add btn-secondary btn-sm words-fold" onclick={() => (open = true)} title="Teach Discovery this site's icon: future scans will name the service">
       <Icon icon="mdi:image-plus-outline" width="16" />
-      <span>Recognise this icon…</span>
+      <span class="action-text">Recognise this icon…</span>
     </button>
   {/if}
   {#if open}

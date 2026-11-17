@@ -77,10 +77,10 @@ func rowTileRefusal(name, address, problem string) *apiError {
 }
 
 // rowAddHint ends a refusal at Add; at Save in Edit… (the dialog is open) it is
-// replaced by rowDoneHint.
+// replaced by rowSaveHint.
 const (
 	rowAddHint  = " Click Edit… on that row and change it."
-	rowDoneHint = " Change it and click Save."
+	rowSaveHint = " Change it and click Save."
 )
 
 // The verifier names the item first ("tile "x" ("id"): …", "… item "id": …"):

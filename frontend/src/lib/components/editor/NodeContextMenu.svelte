@@ -148,7 +148,7 @@
     // A menu on any member of a selection of several acts only on the group: no single-item actions.
     const many = group || ids.length > 1;
     const out: Item[] = [];
-    if (!many) out.push({ label: 'Edit', icon: 'mdi:pencil', run: () => openDialog({ kind, id }) });
+    if (!many) out.push({ label: 'Edit…', icon: 'mdi:pencil', run: () => openDialog({ kind, id }) });
     // Folders open in place: a sub-folder opens inside its parent (not saved, forgotten on reload); a
     // folder on the tab opens into the space it kept — in edit mode, as its saved default (undoable).
     const chain = locate(d, id)?.folderChain ?? [];

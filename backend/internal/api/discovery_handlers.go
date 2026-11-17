@@ -408,14 +408,14 @@ func (r *Router) handlePatchResult(w http.ResponseWriter, req *http.Request, sca
 	}
 	overrides := existing.CurateOverrides
 	if body.Overrides != nil {
-		// The row's tile as it would be added, checked now (Done), so a
+		// The row's tile as it would be added, checked now (Save), so a
 		// refusal shows in the dialog, at the row, not later at Add.
 		probe := *existing
 		probe.CurateOverrides = body.Overrides
 		probe.TileIcon, probe.TileIconURL = discovery.SettleResultIcon(&probe, hasPackagedIcon)
 		if _, ae := resultToTile(&probe, "medium"); ae != nil {
 			if m, ok := ae.body["error"].(string); ok {
-				ae.body["error"] = strings.TrimSuffix(m, rowAddHint) + rowDoneHint
+				ae.body["error"] = strings.TrimSuffix(m, rowAddHint) + rowSaveHint
 			}
 			writeAPIError(w, ae)
 			return

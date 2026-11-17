@@ -280,8 +280,8 @@
                   {#if f.source === 'builtin'}
                     <button type="button" class="btn-secondary btn-sm" onclick={() => toggleBuiltin(f)}>{f.enabled ? 'Switch off' : 'Switch on'}</button>
                   {:else}
-                    <ActionButton action="edit" iconOnly ariaLabel="Edit {f.name}" onclick={() => openEdit(f)} />
-                    <ActionButton action="delete" iconOnly ariaLabel="Delete {f.name}" onclick={() => handleDelete(f)} />
+                    <ActionButton action="edit" small ariaLabel="Edit {f.name}" onclick={() => openEdit(f)} />
+                    <ActionButton action="delete" small ariaLabel="Delete {f.name}" onclick={() => handleDelete(f)} />
                   {/if}
                 </div>
               </td>

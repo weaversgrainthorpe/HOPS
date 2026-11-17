@@ -86,7 +86,7 @@ describe('NodeContextMenu — structure and keyboard', () => {
 
   it('a tile offers the v2 actions and no z-order (items never overlap; there is no free layout)', async () => {
     const r = open({ kind: 'node', id: 'a' });
-    for (const n of ['Edit', 'Duplicate', 'Cut', 'Copy', 'Paste', 'Move or copy to…', 'Make a folder', 'Size', 'Status checks', 'Delete']) {
+    for (const n of ['Edit…', 'Duplicate', 'Cut', 'Copy', 'Paste', 'Move or copy to…', 'Make a folder', 'Size', 'Status checks', 'Delete']) {
       expect(item(n)).toBeInTheDocument();
     }
     expect(screen.queryByRole('menuitem', { name: 'Bring forward' })).toBeNull();
@@ -106,12 +106,12 @@ describe('NodeContextMenu — structure and keyboard', () => {
 describe('NodeContextMenu — each action calls the right op', () => {
   it('Edit opens the tile dialog; for a folder, the folder dialog', async () => {
     const r = open({ kind: 'node', id: 'a' });
-    await fireEvent.click(item('Edit'));
+    await fireEvent.click(item('Edit…'));
     expect(get(editorDialog)).toEqual({ kind: 'tile', id: 'a' });
     expect(r.onClose).toHaveBeenCalled();
     r.unmount();
     open({ kind: 'node', id: 'f1' });
-    await fireEvent.click(item('Edit'));
+    await fireEvent.click(item('Edit…'));
     expect(get(editorDialog)).toEqual({ kind: 'folder', id: 'f1' });
   });
 
@@ -150,7 +150,7 @@ describe('NodeContextMenu — each action calls the right op', () => {
     toggleNode('a', false);
     toggleNode('b', true);
     open({ kind: 'node', id: 'b' });
-    expect(screen.queryByRole('menuitem', { name: 'Edit' })).toBeNull(); // single-item actions hidden
+    expect(screen.queryByRole('menuitem', { name: 'Edit…' })).toBeNull(); // single-item actions hidden
     await fireEvent.click(item('Delete 2 tiles'));
     await answerConfirm(true);
     expect(vi.mocked(ops.deleteNodes).mock.calls.at(-1)![1]).toEqual(['a', 'b']);
@@ -161,7 +161,7 @@ describe('NodeContextMenu — each action calls the right op', () => {
     toggleNode('x', true);
     open({ kind: 'node', id: 'x' });
     // The group's menu: no single-item actions for the child that was right-clicked.
-    for (const n of ['Edit', 'Duplicate', 'Open']) expect(screen.queryByRole('menuitem', { name: n })).toBeNull();
+    for (const n of ['Edit…', 'Duplicate', 'Open']) expect(screen.queryByRole('menuitem', { name: n })).toBeNull();
     expect(screen.queryByRole('menuitem', { name: /Delete 2 / })).toBeNull();
     // The group comes down to one item (the folder carries its child): "Delete", as the bar says it.
     await fireEvent.click(item('Delete'));
@@ -177,7 +177,7 @@ describe('NodeContextMenu — each action calls the right op', () => {
     toggleNode('f1', false);
     toggleNode('x', true);
     open({ kind: 'node', id: 'f1' });
-    for (const n of ['Edit', 'Duplicate', 'Take everything out, then delete folder', 'Minimise']) expect(screen.queryByRole('menuitem', { name: n })).toBeNull();
+    for (const n of ['Edit…', 'Duplicate', 'Take everything out, then delete folder', 'Minimise']) expect(screen.queryByRole('menuitem', { name: n })).toBeNull();
     expect(item('Delete')).toBeInTheDocument();
   });
 
@@ -304,12 +304,12 @@ describe('NodeContextMenu — each action calls the right op', () => {
     open({ kind: 'container', ref: { tabId: 't1', folderId: 'f1' }, cell: { x: 4, y: 2 } });
     const names = screen.getAllByRole('menuitem').map((b) => b.textContent!.trim());
     expect(names.slice(0, 3)).toEqual(['Add tile here', 'Add folder here', 'Paste here']);
-    for (const n of ['Edit', 'Duplicate', 'Cut', 'Copy', 'Move or copy to…', 'Make a folder', 'Delete']) expect(names).toContain(n);
+    for (const n of ['Edit…', 'Duplicate', 'Cut', 'Copy', 'Move or copy to…', 'Make a folder', 'Delete']) expect(names).toContain(n);
     // Its "Paste here" (into this folder) stands in for the shared list's Paste: never two.
     expect(names.filter((n) => n === 'Paste here')).toHaveLength(1);
     expect(names).not.toContain('Paste');
     expect(screen.getByRole('menu').getAttribute('aria-label')).toMatch(/^Folder actions: /);
-    await fireEvent.click(item('Edit'));
+    await fireEvent.click(item('Edit…'));
     expect(get(editorDialog)).toEqual({ kind: 'folder', id: 'f1' });
   });
 
@@ -427,7 +427,7 @@ describe('NodeContextMenu — Select all', () => {
     showTabRequest.set(null);
     open({ kind: 'tab', id: 't1' });
     const names = screen.getAllByRole('menuitem').map((b) => b.textContent!.trim());
-    expect(names).toEqual(['Edit', 'Tick', 'Select everything on Main', 'Select all tabs', 'Move or copy to…', 'Duplicate', 'Delete']);
+    expect(names).toEqual(['Edit…', 'Tick', 'Select everything on Main', 'Select all tabs', 'Move or copy to…', 'Duplicate', 'Delete']);
     await fireEvent.click(item('Select everything on Main'));
     // Directly on the tab, in reading order; never what the folders hold.
     expect(ticked()).toEqual(['a', 'b', 'f1', 'c1']);
@@ -578,7 +578,7 @@ describe('NodeContextMenu — the selection\'s one action list (the same as the 
     expect(actionIds(menu)).toEqual(ONE_TAB_ACTION_IDS.filter((x) => x === 'selectall' || x === 'selecttabs' || x === 'edit' || TAB_ACTION_IDS.includes(x)));
     expect(actionIds(bar)).toEqual(actionIds(menu));
     expect(shown(bar)).toEqual(shown(menu));
-    expect(shown(bar).map((x) => x.label)[0]).toBe('Edit');
+    expect(shown(bar).map((x) => x.label)[0]).toBe('Edit…');
     expect(actionIds(bar)).not.toContain('select');
     barR.unmount();
     selectTabsOnly(['t1', 't2']);

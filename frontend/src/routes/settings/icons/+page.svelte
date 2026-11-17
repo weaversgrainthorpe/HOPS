@@ -391,8 +391,8 @@
               <span class="cat-name">{c.name}</span>
               <span class="cat-count">{n} icon{n === 1 ? '' : 's'}</span>
               <span class="cat-actions">
-                <Button variant="secondary" size="small" icon="mdi:pencil" onclick={() => (renamingId = c.id)} ariaLabel={`Rename category ${c.name}`} />
-                <Button variant="danger" size="small" icon="mdi:trash-can" onclick={() => void manage?.removeCategory(c)} disabled={catBusy} ariaLabel={`Delete category ${c.name}`} />
+                <button type="button" class="btn-secondary btn-icon" onclick={() => (renamingId = c.id)} aria-label={`Rename category ${c.name}`} title="Rename"><Icon icon="mdi:pencil" width="18" /></button>
+                <ActionButton action="delete" iconOnly onclick={() => void manage?.removeCategory(c)} disabled={catBusy} ariaLabel={`Delete category ${c.name}`} />
               </span>
             {/if}
           </li>

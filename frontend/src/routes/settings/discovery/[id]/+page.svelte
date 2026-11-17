@@ -914,7 +914,7 @@
         </div>
       </div>
 
-      <div class="table-scroll"><table class="data-table results">
+      <div class="table-scroll results-scroll"><table class="data-table results">
         <thead>
           <tr>
             <th class="check-col"></th>
@@ -926,16 +926,15 @@
             <th>Category</th>
             <th>Name</th>
             <th>URL</th>
-            <th class="open-col"><span class="sr-only">Edit</span></th>
-            <th class="open-col"></th>
-            <th class="open-col"></th>
-            <th class="open-col"></th>
+            <th class="actions-col">Actions</th>
           </tr>
         </thead>
         <tbody>
           {#each visibleResults as r (r.id)}
             {@const isPromoted = r.curateState === 'promoted'}
             {@const shown = shownIcon(r)}
+            {@const rowName = nameDrafts[r.id] || r.suggestedName || r.host}
+            {@const addr = urlDrafts[r.id] || r.suggestedUrl}
             <tr class:selected={selected[r.id]} class:promoted={isPromoted}>
               <td>
                 {#if isPromoted}
@@ -1039,47 +1038,50 @@
                   disabled={isPromoted}
                 />
               </td>
-              <td class="open-cell">
-                {#if !isPromoted}
-                  <ActionButton action="edit" small class="edit-row" onclick={() => editRow(r)}
-                    title="Edit every setting of the tile this row adds (icon, description, open mode, size, away address, status check, colours)" />
-                {/if}
-              </td>
-              <td class="open-cell">
-                {#if canBootstrapDetector(r) && !isPromoted}
-                  <ActionButton
-                    action="create"
-                    small
-                    label="Create detector"
-                    onclick={() => (bootstrapSeed = seedFromResult(r))}
-                    title="Create a detector from this — HOPS will identify this service in future scans"
-                  />
-                {/if}
-              </td>
-              <td class="open-cell">
-                <AddIconAction result={r} />
-              </td>
-              <td class="open-cell">
-                {#if isCopyOnlyURL(urlDrafts[r.id] || r.suggestedUrl)}
-                  <ActionButton
-                    action="copy"
-                    small
-                    class="copy-btn"
-                    onclick={() => copyToClipboard(urlDrafts[r.id] || r.suggestedUrl)}
-                    title="Copy the address, to paste into the program that opens it"
-                  />
-                {:else if isValidUrl(urlDrafts[r.id] || r.suggestedUrl)}
-                  <a
-                    href={urlDrafts[r.id] || r.suggestedUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    class="btn-secondary btn-sm open-link"
-                    title="Open this address in a new tab"
-                  >
-                    <Icon icon="mdi:open-in-new" width="16" />
-                    Open
-                  </a>
-                {/if}
+              <td class="actions-cell">
+                <!-- One wrapping column (Task 51 review I1): Copy or Open first, then Edit…, Create
+                     detector and Recognise this icon…; the last two drop their words when the table is
+                     narrow (.table-scroll container), keeping their names. Copy and Open keep theirs. -->
+                <div class="row-actions">
+                  {#if isCopyOnlyURL(addr)}
+                    <ActionButton
+                      action="copy"
+                      small
+                      class="copy-btn"
+                      ariaLabel={`Copy the address of ${rowName}`}
+                      onclick={() => copyToClipboard(addr)}
+                      title="Copy the address, to paste into the program that opens it"
+                    />
+                  {:else if isValidUrl(addr)}
+                    <a
+                      href={addr}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      class="btn-secondary btn-sm open-link"
+                      aria-label={`Open ${rowName} in a new tab`}
+                      title="Open this address in a new tab"
+                    >
+                      <Icon icon="mdi:open-in-new" width="16" />
+                      Open
+                    </a>
+                  {/if}
+                  {#if !isPromoted}
+                    <ActionButton action="edit" small class="edit-row" ariaLabel={`Edit ${rowName}`} onclick={() => editRow(r)}
+                      title="Edit every setting of the tile this row adds (icon, description, open mode, size, away address, status check, colours)" />
+                  {/if}
+                  {#if canBootstrapDetector(r) && !isPromoted}
+                    <ActionButton
+                      action="create"
+                      small
+                      label="Create detector"
+                      class="words-fold"
+                      ariaLabel={`Create detector from ${rowName}`}
+                      onclick={() => (bootstrapSeed = seedFromResult(r))}
+                      title="Create a detector from this — HOPS will identify this service in future scans"
+                    />
+                  {/if}
+                  <AddIconAction result={r} />
+                </div>
               </td>
             </tr>
           {/each}
@@ -1213,12 +1215,13 @@
 
   .curate-toolbar {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     gap: 1rem;
     margin: 1rem 0;
   }
-  .bulk { display: flex; align-items: center; gap: var(--space-2); }
+  .bulk { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 
   /* table.results chrome ships from .data-table. Only padding +
      row-state tweaks specific to the curate view remain. */
@@ -1226,7 +1229,6 @@
   table.results tr.selected { background: rgba(79,140,255,0.05); }
   .check-col { width: 1%; }
   .icon-col { width: 1%; }
-  .open-col { width: 1%; }
   .icon-cell { padding: 0.4rem 0.5rem; vertical-align: middle; }
   .icon-cell .row-icon {
     width: 28px;
@@ -1235,7 +1237,21 @@
     display: block;
   }
   .icon-cell :global(.muted-icon) { color: var(--text-secondary); opacity: 0.6; }
-  .open-cell { vertical-align: middle; }
+  /* Positioned, so the visually hidden words below stay inside the frame (else they widen the page). */
+  .results-scroll { container-type: inline-size; position: relative; }
+  .actions-cell { vertical-align: middle; }
+  .row-actions { display: flex; flex-wrap: wrap; gap: var(--space-1); align-items: center; }
+  /* Narrow table: the two long words go (still the buttons' names and tooltips); Copy, Open and Edit…
+     keep theirs. Visually hidden, never display:none, so a screen reader still reads them. */
+  @container (max-width: 60rem) {
+    /* Tighter cells, and Name / Address never squeezed to a few letters. */
+    table.results th, table.results td { padding: 0.5rem 0.4rem; }
+    .inline-input { min-width: 7rem; }
+    .row-actions :global(.words-fold .action-text) {
+      position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+      overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+    }
+  }
   .open-link {
     text-decoration: none;
     white-space: nowrap;

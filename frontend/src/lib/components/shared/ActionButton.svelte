@@ -50,7 +50,7 @@
   onclick={(e) => { if (!disabled && !busy) onclick?.(e); }}
 >
   <Icon icon={busy ? 'mdi:loading' : look.icon} width={small && !iconOnly ? 16 : 18} class={busy ? 'spin' : undefined} />
-  {#if !iconOnly}{text}{/if}
+  {#if !iconOnly}<span class="action-text">{text}</span>{/if}
 </button>
 
 <style>

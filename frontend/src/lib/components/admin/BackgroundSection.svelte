@@ -16,6 +16,7 @@
   import type { Background } from '$lib/types';
   import { presetUrl } from '$lib/utils/presetUrl';
   import Icon from '@iconify/svelte';
+  import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import { ACTIONS } from '../shared/actions';
   import { BACKGROUND_PRESETS, BACKGROUND_CATEGORIES, type BackgroundImage, type BackgroundCategory } from '$lib/constants/backgrounds';
   import { getBackgrounds, uploadBackground, deleteBackground, createBackgroundCategory } from '$lib/utils/api';
@@ -1042,10 +1043,7 @@
         oninput={() => (customUrlError = '')}
         onkeydown={(e) => e.key === 'Enter' && handleAddCustomUrl()}
       />
-      <button onclick={handleAddCustomUrl} class="add-btn">
-        <Icon icon="mdi:plus" width="20" />
-        Add
-      </button>
+      <ActionButton action="add" onclick={handleAddCustomUrl} />
     </div>
     {#if customUrlError}
       <p class="field-error" id="custom-image-url-error" role="alert">{customUrlError}</p>
@@ -1704,24 +1702,6 @@
 
   .url-input-group input {
     flex: 1;
-  }
-
-  .add-btn {
-    display: flex;
-    align-items: center;
-    gap: 0.25rem;
-    padding: 0.75rem 1rem;
-    background: var(--accent-solid);
-    color: var(--on-accent);
-    border: none;
-    border-radius: 0.375rem;
-    cursor: pointer;
-    font-weight: 500;
-    transition: all 0.2s;
-  }
-
-  .add-btn:hover {
-    background: var(--accent-solid-hover);
   }
 
   .gallery-section {

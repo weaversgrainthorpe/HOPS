@@ -176,7 +176,11 @@ func TestDiscoveryRow_ValidatesEachOverride(t *testing.T) {
 				}
 			}
 			code, resp := c.do("PATCH", "/api/discovery/scans/"+scanID+"/results/"+rid, map[string]any{"overrides": tc.ov})
-			check("Done", code, resp)
+			check("Save", code, resp)
+			// Refused while the row's Edit… dialog is open: it says to click the dialog's Save (Task 51).
+			if msg, _ := resp["error"].(string); !strings.HasSuffix(msg, " Change it and click Save.") || strings.Contains(msg, "Click Edit… on that row") {
+				t.Errorf("Save: %q should end %q, without the Add hint", msg, " Change it and click Save.")
+			}
 			// Stored by an older page: refused at Add, nothing written.
 			if err := discovery.NewStore(db).UpdateResultCurate(scanID, rid, discovery.CuratePending, tc.ov); err != nil {
 				t.Fatal(err)
@@ -194,7 +198,7 @@ func TestDiscoveryRow_ValidatesEachOverride(t *testing.T) {
 	}
 }
 
-// Unknown settings and wrong types are refused when the row is saved (Done),
+// Unknown settings and wrong types are refused when the row is saved (Save),
 // naming the row and the dialog's label, and again at Add (an older stored row).
 func TestDiscoveryOverrides_UnknownOrWrongTypeRefused(t *testing.T) {
 	for _, tc := range []struct {

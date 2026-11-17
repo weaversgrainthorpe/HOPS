@@ -411,7 +411,7 @@
         {@const dashboard = byId.get(id)}
         {#if dashboard}
           <span class="dashboard-actions" data-dashboard-id={dashboard.id}>
-            <ActionButton action="edit" iconOnly ariaLabel="Edit dashboard {dashboard.name}" title="Edit dashboard" onclick={() => (editingId = dashboard.id)} />
+            <ActionButton action="edit" iconOnly ariaLabel="Edit dashboard {dashboard.name}" title="Edit dashboard…" onclick={() => (editingId = dashboard.id)} />
             <a href="/settings/dashboards/tab-order/{encodeURIComponent(dashboard.id)}" class="btn-secondary btn-icon" aria-label="Tab order for {dashboard.name}" title="Tab order">
               <Icon icon="mdi:sort" width="18" />
             </a>

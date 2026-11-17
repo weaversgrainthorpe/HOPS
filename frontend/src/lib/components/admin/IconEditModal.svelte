@@ -31,7 +31,7 @@
   // parent once it can be drawn without a per-keystroke fetch (see "Live preview" below) and
   // in any case when the field loses focus or the dialog closes, so nothing typed is dropped.
   // The parent's outer Save/Cancel still controls when the whole tile
-  // / group / tab is persisted, so closing this modal with "Done" is a
+  // / group / tab is persisted, so closing this modal with "Close" is a
   // pure UI concern.
 
   interface Props {

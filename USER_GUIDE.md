@@ -318,7 +318,7 @@ In edit mode:
 - **Add tab** (toolbar) opens **New tab**.
 - To change a tab, click the pencil next to its name, or right-click it
   (on a touch screen, press and hold it, then let go). The menu has
-  **Edit**, **Tick**, **Select everything on …**, **Select all tabs**, **Move or copy to…**,
+  **Edit…**, **Tick**, **Select everything on …**, **Select all tabs**, **Move or copy to…**,
   **Duplicate** and **Delete**.
 - **Tick several tabs** to act on them together: point at a tab and a round
   tick box appears at the left of its name (always shown on a touch
@@ -1307,7 +1307,7 @@ too.
 As soon as you tick a tile or folder (or select two or more), a thin bar appears at
 the top of the dashboard, saying how many are selected, with these
 actions. The right-click menu on a ticked tile or folder (or on any single tile or folder) has
-exactly the same list, after its own actions such as **Edit**: what
+exactly the same list, after its own actions such as **Edit…**: what
 you can do to a selection never depends on where you ask.
 
 | Action | What it does |
@@ -1422,12 +1422,12 @@ editing](#touch-editing)):
 
 | On | Menu |
 |----|------|
-| A tile | **Edit**, **Duplicate**, **Tick** (ticks it, when nothing is ticked yet), then the [selection's actions](#the-selection-bar): **Cut**, **Copy**, **Paste** (beside it), **Move or copy to…**, **Make a folder**, **Size**, **Status checks**, **Delete** |
-| A folder | **Edit**, **Open** (if closed) or **Minimise** (if open inside another folder), **Duplicate**, **Tick** (ticks it, when nothing is ticked yet), **Select everything in …**, **Take everything out, then delete folder** (if it holds anything), **Minimise** (if open on a tab), then the selection's actions (**Paste** goes into it) |
+| A tile | **Edit…**, **Duplicate**, **Tick** (ticks it, when nothing is ticked yet), then the [selection's actions](#the-selection-bar): **Cut**, **Copy**, **Paste** (beside it), **Move or copy to…**, **Make a folder**, **Size**, **Status checks**, **Delete** |
+| A folder | **Edit…**, **Open** (if closed) or **Minimise** (if open inside another folder), **Duplicate**, **Tick** (ticks it, when nothing is ticked yet), **Select everything in …**, **Take everything out, then delete folder** (if it holds anything), **Minimise** (if open on a tab), then the selection's actions (**Paste** goes into it) |
 | Any of several selected tiles and folders | The selection's actions, the same as the selection bar's: they act on the whole selection |
 | Empty space on a tab | **Add tile here**, **Add folder here**, **Paste here**, **Select everything on …** (the tab) |
 | Empty space inside an open folder | **Add tile here**, **Add folder here**, **Paste here** (into the folder), then the folder's own actions and the selection's actions, without a second **Paste** |
-| A tab's name | **Edit**, **Tick** (ticks it, when no tab is ticked yet), **Select everything on …**, **Select all tabs** (unless every tab is ticked), then the tabs' actions: **Move or copy to…**, **Duplicate**, **Delete** |
+| A tab's name | **Edit…**, **Tick** (ticks it, when no tab is ticked yet), **Select everything on …**, **Select all tabs** (unless every tab is ticked), then the tabs' actions: **Move or copy to…**, **Duplicate**, **Delete** |
 | Any of several ticked tabs | The tabs' actions, the same as the selection bar's: **Move or copy to…**, **Duplicate**, **Delete N tabs** |
 
 **Take everything out, then delete folder** moves everything in the folder out to where the
@@ -3194,7 +3194,7 @@ recommended.
   a tick box to tick the tile or folder; press and hold a ticked tile or folder, then move, to
   drag all the ticked tiles and folders.
 - Tabs have a tick box too, at the left of the name. Press and hold a tab,
-  then let go without moving, to open its menu (**Edit**, **Tick**, **Select everything on …**,
+  then let go without moving, to open its menu (**Edit…**, **Tick**, **Select everything on …**,
   **Move or copy to…**, **Duplicate**, **Delete** …); hold and move to drag
   it to a new place in the row.
 - Narrower than 768 pixels, resizing isn't available (*Resizing needs a
@@ -3518,7 +3518,7 @@ bar](#the-selection-bar).
 *About 4 minutes. You get: all five sizes side by side, and new tiles at
 the size you want.*
 
-1. In edit mode, open a tile (its **pencil**, or right-click › **Edit**).
+1. In edit mode, open a tile (its **pencil**, or right-click › **Edit…**).
 2. Under **Display**, move the **Size** slider through its five stops:
    *Small*, *Small+*, *Medium*, *Medium+* and *Large*. Each step is a
    little bigger; a Large is four times as wide as a Small. Click **Save**.

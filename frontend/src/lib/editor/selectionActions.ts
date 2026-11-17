@@ -757,7 +757,7 @@ export function tabSelectionActions(ctx: { tabIds: string[]; withSelect?: boolea
     const id = ids[0];
     const name = d?.tabs.find((t) => t.id === id)?.name || 'Untitled';
     own.push({
-      id: 'edit', label: 'Edit', icon: 'mdi:pencil', changes: false, disabledReason: null,
+      id: 'edit', label: 'Edit…', icon: 'mdi:pencil', changes: false, disabledReason: null,
       hint: 'Edit this tab', run: () => openDialog({ kind: 'tab', id })
     });
     if (ctx.withSelect) {

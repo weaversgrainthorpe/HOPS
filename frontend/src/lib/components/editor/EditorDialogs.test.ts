@@ -389,7 +389,7 @@ describe('EditorDialogs (the dialogs edit the draft only)', () => {
     it('Edit on a tile opens the tile dialog', async () => {
       render(EditorDialogs, { tabId: 't1' });
       await menuFor('a');
-      await pick('Edit');
+      await pick('Edit…');
       await tick();
       expect(get(editorMenu)).toBeNull();
       expect(get(editorDialog)).toEqual({ kind: 'tile', id: 'a' });
@@ -398,13 +398,13 @@ describe('EditorDialogs (the dialogs edit the draft only)', () => {
     it('Edit on a folder (expanded or collapsed) opens the folder dialog', async () => {
       render(EditorDialogs, { tabId: 't1' });
       await menuFor('f1');
-      await pick('Edit');
+      await pick('Edit…');
       await tick();
       expect(get(editorDialog)).toEqual({ kind: 'folder', id: 'f1' });
       editorDialog.set(null);
       await tick();
       await menuFor('c1');
-      await pick('Edit');
+      await pick('Edit…');
       await tick();
       expect(get(editorDialog)).toEqual({ kind: 'folder', id: 'c1' });
     });

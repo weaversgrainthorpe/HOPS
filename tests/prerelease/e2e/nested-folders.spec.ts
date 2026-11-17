@@ -488,7 +488,7 @@ test.describe('a sub-folder opens in place, a folder inside a folder', () => {
     const menu = page.getByRole('menu');
     await expect(menu).toBeVisible();
     await expect(menu.getByRole('menuitem', { name: 'Open', exact: true })).toHaveCount(0);
-    await menu.getByRole('menuitem', { name: 'Edit', exact: true }).click();
+    await menu.getByRole('menuitem', { name: 'Edit…', exact: true }).click();
     const dlg = page.getByRole('dialog', { name: 'Edit folder' });
     await expect(dlg.getByRole('textbox', { name: /^Name/ })).toHaveValue('New folder');
     await dlg.getByRole('button', { name: 'Cancel', exact: true }).click();

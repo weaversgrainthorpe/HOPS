@@ -107,7 +107,7 @@ shows the rest of it.
 you choose a size.
 
 1. Point at the *Google* tile and click its small **pencil** (*Edit
-   Google*). Right-clicking it and choosing **Edit** does the same.
+   Google*). Right-clicking it and choosing **Edit…** does the same.
 2. Scroll down to **Display** and move the **Size** slider all the way to
    **Large**.
 3. Click **Save** in the dialog. The tile grows, and the tiles beside it

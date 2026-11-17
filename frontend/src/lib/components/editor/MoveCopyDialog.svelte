@@ -268,9 +268,7 @@
   {#snippet footer()}
     <div class="actions">
       <ActionButton action="cancel" onclick={onClose} />
-      <button type="button" class="btn-secondary" disabled={copyOff} onclick={() => go('copy')}>
-        <Icon icon="mdi:content-copy" width="18" />Copy
-      </button>
+      <ActionButton action="copy" disabled={copyOff} onclick={() => go('copy')} />
       <button type="button" class="btn-primary" disabled={moveOff} onclick={() => go('move')}>
         <Icon icon="mdi:folder-move" width="18" />Move
       </button>
