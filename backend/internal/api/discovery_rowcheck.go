@@ -76,11 +76,11 @@ func rowTileRefusal(name, address, problem string) *apiError {
 	return newAPIError(http.StatusBadRequest, fmt.Sprintf("The settings for %s were refused: %s.%s", where, problem, rowAddHint))
 }
 
-// rowAddHint ends a refusal at Add; at Done (the dialog is open) it is
+// rowAddHint ends a refusal at Add; at Save in Edit… (the dialog is open) it is
 // replaced by rowDoneHint.
 const (
 	rowAddHint  = " Click Edit… on that row and change it."
-	rowDoneHint = " Change it and click Done."
+	rowDoneHint = " Change it and click Save."
 )
 
 // The verifier names the item first ("tile "x" ("id"): …", "… item "id": …"):

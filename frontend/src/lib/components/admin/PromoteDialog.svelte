@@ -137,9 +137,7 @@
   {#snippet footer()}
     <div class="actions">
       <ActionButton action="cancel" onclick={onCancel} />
-      <button type="button" class="btn-primary" disabled={!target || busy} onclick={submit}>
-        <Icon icon="mdi:check-bold" width="18" />{busy ? 'Adding…' : 'Add'}
-      </button>
+      <ActionButton action="add" busy={busy} disabled={!target} onclick={submit} />
     </div>
   {/snippet}
 </Modal>
@@ -167,5 +165,4 @@
   }
   .chip .n { color: var(--text-secondary); }
   .actions { display: flex; justify-content: flex-end; gap: 0.5rem; width: 100%; }
-  .actions button { display: inline-flex; align-items: center; gap: 0.35rem; }
 </style>

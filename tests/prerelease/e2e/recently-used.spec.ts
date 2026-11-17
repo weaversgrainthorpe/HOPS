@@ -81,7 +81,7 @@ async function setShowRecent(page: Page, on: boolean) {
   const box = dlg.getByRole('checkbox', { name: 'Show recently used' });
   if (on) await box.check();
   else await box.uncheck();
-  await dlg.getByRole('button', { name: 'Apply theme' }).click();
+  await dlg.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(dlg).toHaveCount(0);
 }
 

@@ -3,6 +3,7 @@
   // exports what is SAVED: with unsaved changes in the edit session it says so, and offers Save. The
   // export itself is the one Settings › Dashboards uses (exportDashboards).
   import Icon from '@iconify/svelte';
+  import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import Modal from '$lib/components/shared/Modal.svelte';
   import { dashboards } from '$lib/stores/config';
   import { dirty, save as saveDraft } from '$lib/stores/editSession';
@@ -59,9 +60,7 @@
     <div class="unsaved-note" role="status" data-testid="export-unsaved">
       <Icon icon="mdi:alert" width="20" />
       <p>Your unsaved changes aren't in the export. Save first to include them.</p>
-      <button type="button" class="btn-secondary btn-sm" onclick={saveFirst} disabled={saving}>
-        {saving ? 'Saving…' : 'Save'}
-      </button>
+      <ActionButton action="save" small busy={saving} onclick={saveFirst} />
     </div>
   {/if}
 

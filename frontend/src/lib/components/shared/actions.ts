@@ -3,28 +3,37 @@
  * and button class wherever the action appears. The icons are the dashboard edit toolbar's.
  * ActionButton draws a button from this; the edit toolbar and the confirm dialog read it too.
  */
-export type ActionKind = 'save' | 'create' | 'discard' | 'undo' | 'redo' | 'cancel' | 'close' | 'delete' | 'duplicate' | 'reset';
+export type ActionKind =
+  | 'save' | 'create' | 'add' | 'edit' | 'discard' | 'undo' | 'redo' | 'cancel' | 'close' | 'delete' | 'duplicate'
+  | 'reset' | 'retry' | 'copy';
 
 export interface ActionLook {
   icon: string;
   label: string;
-  /** Primary for Save and Create, danger for Delete, secondary for the rest. */
+  /** Primary for Save, Create and Add, danger for Delete, secondary for the rest. */
   style: 'primary' | 'secondary' | 'danger';
-  /** Shown while the action runs (Save only). */
+  /** Shown while the action runs. */
   busyLabel?: string;
 }
 
 export const ACTIONS: Record<ActionKind, ActionLook> = {
   save: { icon: 'mdi:content-save', label: 'Save', style: 'primary', busyLabel: 'Saving…' },
   create: { icon: 'mdi:plus', label: 'Create', style: 'primary', busyLabel: 'Creating…' },
+  /** Puts something that already exists into a list (an icon, a category, found tiles), where Create makes it new. */
+  add: { icon: 'mdi:plus', label: 'Add', style: 'primary', busyLabel: 'Adding…' },
+  /** Opens a dialog to change it, hence the dots. */
+  edit: { icon: 'mdi:pencil', label: 'Edit…', style: 'secondary' },
   discard: { icon: 'mdi:close-circle-outline', label: 'Discard', style: 'secondary' },
   undo: { icon: 'mdi:undo', label: 'Undo', style: 'secondary' },
   redo: { icon: 'mdi:redo', label: 'Redo', style: 'secondary' },
-  cancel: { icon: 'mdi:close', label: 'Cancel', style: 'secondary' },
+  cancel: { icon: 'mdi:close', label: 'Cancel', style: 'secondary', busyLabel: 'Cancelling…' },
   close: { icon: 'mdi:close', label: 'Close', style: 'secondary' },
   delete: { icon: 'mdi:trash-can', label: 'Delete', style: 'danger', busyLabel: 'Deleting…' },
   duplicate: { icon: 'mdi:content-duplicate', label: 'Duplicate', style: 'secondary' },
-  reset: { icon: 'mdi:restart', label: 'Reset to default', style: 'secondary' }
+  reset: { icon: 'mdi:restart', label: 'Reset to default', style: 'secondary' },
+  /** Something didn't load or didn't work: do it again. Never "Try again" or "Reload". */
+  retry: { icon: 'mdi:refresh', label: 'Retry', style: 'secondary', busyLabel: 'Retrying…' },
+  copy: { icon: 'mdi:content-copy', label: 'Copy', style: 'secondary' }
 };
 
 /** The shared button class for an action (app.css). */
@@ -32,8 +41,13 @@ export function actionClass(kind: ActionKind): string {
   return `btn-${ACTIONS[kind].style}`;
 }
 
+/** A label's first word without its dots ("Edit…" is Edit). */
+function firstWord(label: string): string {
+  return label.trim().split(/\s+/)[0].replace(/…$/, '');
+}
+
 const BY_FIRST_WORD = new Map<string, ActionKind>(
-  (Object.keys(ACTIONS) as ActionKind[]).map((k) => [ACTIONS[k].label.split(' ')[0], k])
+  (Object.keys(ACTIONS) as ActionKind[]).map((k) => [firstWord(ACTIONS[k].label), k])
 );
 
 /**
@@ -42,5 +56,5 @@ const BY_FIRST_WORD = new Map<string, ActionKind>(
  */
 export function actionFor(label: string | undefined | null): ActionKind | null {
   if (!label) return null;
-  return BY_FIRST_WORD.get(label.trim().split(/\s+/)[0]) ?? null;
+  return BY_FIRST_WORD.get(firstWord(label)) ?? null;
 }

@@ -3,6 +3,7 @@
   // dashboard, tab or folder is a gate, On or Off, for every tile inside it (stored as
   // enabled / disabled). The row says when an Off gate above stops this one (or the tile) having any effect. The value is
   // the dialog's own state (saved with the dialog; Cancel discards it).
+  import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import {
     contextGateName, dashboardBase, gatePlace, gatesAbove, type Block, type GateSetting, type StatusContext, type TileSetting
   } from '$lib/editor/statusChecks';
@@ -100,9 +101,7 @@
   {#if baseError}
     <p class="row-text warn" role="alert">
       Couldn't check whether status checks are On above this {level}: {baseError}
-      <button type="button" class="retry-btn" onclick={() => context && refreshStatusBase(context.dashboardId)}>
-        Retry
-      </button>
+      <ActionButton action="retry" small class="retry-btn" onclick={() => context && refreshStatusBase(context.dashboardId)} />
     </p>
   {:else if pending}
     <p class="row-text pending" aria-live="polite">Checking…</p>
@@ -143,15 +142,8 @@
     color: var(--text-primary);
     cursor: pointer;
   }
-  .retry-btn {
+  .row-text :global(.retry-btn) {
     margin-left: 0.5rem;
-    background: none;
-    border: 1px solid var(--border);
-    color: var(--text-secondary);
-    border-radius: 0.375rem;
-    padding: 0.25rem 0.6rem;
-    font-size: 0.8rem;
-    cursor: pointer;
   }
   .row-text {
     margin: 0;

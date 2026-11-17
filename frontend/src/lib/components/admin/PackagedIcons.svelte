@@ -1,5 +1,6 @@
 <script lang="ts">
   import { iconSrc } from '$lib/utils/packagedIcon';
+  import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import { onDestroy, onMount, untrack } from 'svelte';
   import Icon, { iconLoaded, listIcons, loadIcons } from '@iconify/svelte';
   import Button from '$lib/components/shared/Button.svelte';
@@ -161,13 +162,13 @@
     <div class="alert-error" role="alert">
       Couldn't load the Dashboard Icons list from the server: {infoError}.{' '}
       {#if lib.loadedAt}Only the Dashboard Icons in the icon library are listed.{/if}
-      <Button variant="secondary" size="small" icon="mdi:refresh" onclick={onRetryInfo}>Retry</Button>
+      <ActionButton action="retry" small onclick={onRetryInfo} />
     </div>
   {/if}
   {#if namesState === 'failed'}
     <div class="alert-error" role="alert">
       Couldn't load the full Material Design and Simple Icons name lists: {namesError}. Only their offline icons are listed.
-      <Button variant="secondary" size="small" icon="mdi:refresh" onclick={loadNames}>Retry</Button>
+      <ActionButton action="retry" small onclick={loadNames} />
     </div>
   {/if}
 

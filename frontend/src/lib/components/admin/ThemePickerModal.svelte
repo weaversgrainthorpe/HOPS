@@ -366,10 +366,7 @@
 
     <div class="modal-footer">
       <ActionButton action="cancel" onclick={onClose} />
-      <button class="btn-primary" onclick={handleApply}>
-        <Icon icon="mdi:check" width="20" />
-        Apply theme
-      </button>
+      <ActionButton action="save" onclick={handleApply} />
     </div>
   </div>
 </div>

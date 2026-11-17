@@ -450,27 +450,19 @@
       <button class="btn-secondary" onclick={() => fileInput?.click()} disabled={uploading || loading}>
         {#if uploading}
           <Icon icon="mdi:loading" width="18" class="spin" />
-          Uploading...
+          Uploading…
         {:else}
           <Icon icon="mdi:upload" width="18" />
           Upload a backup
         {/if}
       </button>
-      <button class="btn-primary" onclick={handleCreate} disabled={creating || loading}>
-        {#if creating}
-          <Icon icon="mdi:loading" width="18" class="spin" />
-          Creating...
-        {:else}
-          <Icon icon="mdi:plus" width="18" />
-          Create backup
-        {/if}
-      </button>
+      <ActionButton action="create" label="Create backup" busy={creating} disabled={loading} onclick={handleCreate} />
     </div>
 
     {#if loading}
       <div class="loading-state">
         <Icon icon="mdi:loading" width="24" class="spin" />
-        <span>Loading backups...</span>
+        <span>Loading backups…</span>
       </div>
     {:else if error}
       <div class="error-message" role="alert">
@@ -497,7 +489,7 @@
             </div>
             <div class="backup-actions">
               <a
-                class="btn-icon"
+                class="btn-secondary btn-icon"
                 title="Download"
                 aria-label={`Download ${backup.name}`}
                 href={backupDownloadUrl(backup.name)}
@@ -507,11 +499,12 @@
                 <Icon icon="mdi:download" width="18" />
               </a>
               <button
-                class="btn-icon"
+                class="btn-secondary btn-icon"
                 title="Restore"
                 aria-label={`Restore ${backup.name}`}
                 onclick={() => handleRestore(backup)}
                 disabled={!!actionInProgress}
+                aria-busy={(busy && actionType === 'restore') || undefined}
               >
                 {#if busy && actionType === 'restore'}
                   <Icon icon="mdi:loading" width="18" class="spin" />
@@ -519,19 +512,14 @@
                   <Icon icon="mdi:restore" width="18" />
                 {/if}
               </button>
-              <button
-                class="btn-icon btn-icon-danger"
-                title="Delete"
-                aria-label={`Delete ${backup.name}`}
-                onclick={() => handleDelete(backup)}
+              <ActionButton
+                action="delete"
+                iconOnly
+                ariaLabel={`Delete ${backup.name}`}
+                busy={busy && actionType === 'delete'}
                 disabled={!!actionInProgress}
-              >
-                {#if busy && actionType === 'delete'}
-                  <Icon icon="mdi:loading" width="18" class="spin" />
-                {:else}
-                  <Icon icon="mdi:trash-can" width="18" />
-                {/if}
-              </button>
+                onclick={() => handleDelete(backup)}
+              />
             </div>
           </div>
         {/each}
@@ -732,46 +720,6 @@
     gap: 0.375rem;
     flex-shrink: 0;
     margin-left: 0.75rem;
-  }
-
-  .btn-icon {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 32px;
-    height: 32px;
-    padding: 0;
-    background: var(--bg-tertiary);
-    border: none;
-    border-radius: 0.375rem;
-    color: var(--text-secondary);
-    cursor: pointer;
-    transition: all 0.15s;
-  }
-
-  /* Hover as btn-secondary: never the page colour. */
-  .btn-icon:hover:not(:disabled) {
-    background: var(--btn-secondary-hover);
-    color: var(--text-primary);
-  }
-
-  /* Delete is drawn one way everywhere: red fill, white bin. */
-  .btn-icon-danger {
-    background: var(--danger-solid);
-    color: #fff;
-  }
-
-  .btn-icon-danger:hover:not(:disabled) {
-    background: var(--danger-solid-hover);
-    color: #fff;
-  }
-
-  /* The one disabled look (app.css). */
-  .btn-icon:disabled {
-    opacity: var(--disabled-opacity);
-    background: var(--disabled-bg);
-    color: var(--disabled-text);
-    cursor: not-allowed;
   }
 
   :global(.spin) {

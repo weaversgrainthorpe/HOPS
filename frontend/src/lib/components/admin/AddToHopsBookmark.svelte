@@ -3,6 +3,7 @@
   // clicking it on any tool's page opens HOPS's /add page with that page's address, name and icon
   // filled in. It lives here because it adds tiles to dashboards, next to the dashboard list.
   import { onMount } from 'svelte';
+  import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import { buildBookmarklet } from '$lib/utils/addToHops';
   import { copyText } from '$lib/utils/clipboard';
   import { toast } from '$lib/stores/toast';
@@ -35,7 +36,7 @@
   </p>
   <div class="copy-row">
     <input type="text" readonly value={href} aria-label="Add to HOPS bookmark code" onfocus={(e) => (e.currentTarget as HTMLInputElement).select()} />
-    <button type="button" class="btn-secondary" onclick={copy}>Copy</button>
+    <ActionButton action="copy" onclick={copy} />
   </div>
   <p class="muted">
     Some sites block bookmarks like this one (a strict security policy), and nothing happens when you click it. There, copy

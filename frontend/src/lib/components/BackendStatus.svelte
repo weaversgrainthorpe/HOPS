@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount, onDestroy } from 'svelte';
+  import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import { get } from 'svelte/store';
   import { backendStatus } from '$lib/stores/backendStatus';
   import { isOffline } from '$lib/stores/network';
@@ -99,13 +100,13 @@
         {#if $backendStatus.responseTime !== null}<span>{$backendStatus.responseTime} ms</span>{/if}
       {:else if $backendStatus.status === 'offline'}
         <span>Can't reach the HOPS server. Check that it's running, then press Retry.</span>
-        <button type="button" class="retry-btn" onclick={() => backendStatus.check()}>Retry</button>
+        <ActionButton action="retry" small class="retry-btn" onclick={() => backendStatus.check()} />
       {:else if $backendStatus.status === 'slow'}
         <span>No reply in 15 s</span>
-        <button type="button" class="retry-btn" onclick={() => backendStatus.check()}>Retry</button>
+        <ActionButton action="retry" small class="retry-btn" onclick={() => backendStatus.check()} />
       {:else if $backendStatus.status === 'error'}
         <span>HOPS answered with an error. See Settings › Logs.</span>
-        <button type="button" class="retry-btn" onclick={() => backendStatus.check()}>Retry</button>
+        <ActionButton action="retry" small class="retry-btn" onclick={() => backendStatus.check()} />
       {/if}
     </div>
   {/if}
@@ -202,14 +203,7 @@
     white-space: nowrap;
   }
 
-  .retry-btn {
+  .backend-tip :global(.retry-btn) {
     align-self: flex-start;
-    padding: 0.15rem 0.5rem;
-    background: var(--bg-tertiary);
-    border: 1px solid var(--border);
-    border-radius: 0.25rem;
-    color: var(--text-primary);
-    font-size: 0.75rem;
-    cursor: pointer;
   }
 </style>

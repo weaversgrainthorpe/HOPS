@@ -48,6 +48,9 @@ describe('discovery results', () => {
     const links = Array.from(container.querySelectorAll('a.open-link'));
     expect(links.some((a) => (a.getAttribute('href') ?? '').toLowerCase().startsWith('javascript:'))).toBe(false);
     expect(links.map((a) => a.getAttribute('href'))).toEqual(['http://10.0.0.5:80/']);
+    // Task 51: Open has its word too, and its tip says "address", never "URL".
+    expect(links[0].textContent?.trim()).toBe('Open');
+    expect(links[0]).toHaveAttribute('title', 'Open this address in a new tab');
   });
 });
 
@@ -119,7 +122,7 @@ describe('discovery rows: how HOPS knows', () => {
   });
 });
 
-// Task 24 (#8): Edit… opens the tile dialog for a row; Done keeps its values on the row, and Add
+// Task 24 (#8): Edit… opens the tile dialog for a row; Save keeps its values on the row, and Add
 // creates each ticked row's tile with its own values.
 describe('editing a discovery row with the tile dialog', () => {
   const scan = { id: 's1', createdAt: '2026-11-12T10:00:00Z', cidr: '10.0.0.0/24', intensity: 'normal', state: 'complete', progressTotal: 1, progressDone: 1 };
@@ -143,14 +146,14 @@ describe('editing a discovery row with the tile dialog', () => {
     return screen.findByRole('dialog', { name: 'Edit the tile to add' });
   }
 
-  it('Edit… opens the tile dialog prefilled from the row, with Done and no dashboard-only controls', async () => {
+  it('Edit… opens the tile dialog prefilled from the row, with Save and no dashboard-only controls', async () => {
     const { container } = render(Page);
     const dlg = await openEdit(container, 0);
     expect((within(dlg).getByLabelText('Name *') as HTMLInputElement).value).toBe('svc-r1');
     expect((within(dlg).getByLabelText('Address *') as HTMLInputElement).value).toBe('https://10.0.0.5:8006/');
     expect((within(dlg).getByLabelText('Description') as HTMLInputElement).value).toBe('Hypervisor');
     expect(within(dlg).getByTestId('icon-summary-text').textContent).toContain('Dashboard icon: proxmox');
-    expect(within(dlg).getByRole('button', { name: 'Done' })).toBeTruthy();
+    expect(within(dlg).getByRole('button', { name: 'Save' })).toBeTruthy();
     expect(within(dlg).queryByRole('button', { name: /Move or copy/ })).toBeNull();
     expect(within(dlg).queryByRole('button', { name: 'Delete' })).toBeNull();
     expect(within(dlg).queryByRole('button', { name: 'Duplicate' })).toBeNull();
@@ -158,7 +161,7 @@ describe('editing a discovery row with the tile dialog', () => {
     expect(types).toEqual(['link', 'ssh']);
   });
 
-  it('Done stores the values on the row: saved, marked edited, the new name and icon shown', async () => {
+  it('Save stores the values on the row: saved, marked edited, the new name and icon shown', async () => {
     const { container } = render(Page);
     const dlg = await openEdit(container, 0);
     await fireEvent.input(within(dlg).getByLabelText('Name *'), { target: { value: 'Cluster' } });
@@ -166,7 +169,7 @@ describe('editing a discovery row with the tile dialog', () => {
     await fireEvent.input(within(dlg).getByLabelText('Away address (optional)'), { target: { value: 'https://pve.example.invalid/' } });
     await fireEvent.change(within(dlg).getByLabelText('When clicked, open'), { target: { value: 'iframe' } });
     await fireEvent.click(within(dlg).getByRole('button', { name: 'No icon' }));
-    await fireEvent.click(within(dlg).getByRole('button', { name: 'Done' }));
+    await fireEvent.click(within(dlg).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(m.updateScanResult).toHaveBeenCalled());
     const [, rid, body] = m.updateScanResult.mock.calls.at(-1)!;
     expect(rid).toBe('r1');
@@ -181,13 +184,13 @@ describe('editing a discovery row with the tile dialog', () => {
     expect(within(row).getByTestId('row-icon').querySelector('img')).toBeNull(); // No icon, as chosen
   });
 
-  it("a value HOPS refuses at Done shows in the dialog, which stays open; the row keeps its old values", async () => {
-    const refusal = 'The settings for "svc-r1" at https://10.0.0.5:8006/ were refused: Status check › Only these answer codes: "abc" isn\'t a code or range: use numbers like 404 or 200-299. Change it and click Done.';
+  it("a value HOPS refuses at Save shows in the dialog, which stays open; the row keeps its old values", async () => {
+    const refusal = 'The settings for "svc-r1" at https://10.0.0.5:8006/ were refused: Status check › Only these answer codes: "abc" isn\'t a code or range: use numbers like 404 or 200-299. Change it and click Save.';
     m.updateScanResult.mockRejectedValueOnce(new Error(refusal));
     const { container } = render(Page);
     const dlg = await openEdit(container, 0);
     await fireEvent.input(within(dlg).getByLabelText('Name *'), { target: { value: 'Cluster' } });
-    await fireEvent.click(within(dlg).getByRole('button', { name: 'Done' }));
+    await fireEvent.click(within(dlg).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(within(dlg).getByTestId('entry-save-error').textContent).toBe(refusal));
     expect(screen.getByRole('dialog', { name: 'Edit the tile to add' })).toBeTruthy();
     const row = container.querySelectorAll('tbody tr')[0] as HTMLElement;
@@ -199,11 +202,11 @@ describe('editing a discovery row with the tile dialog', () => {
     const { container } = render(Page);
     let dlg = await openEdit(container, 0);
     await fireEvent.input(within(dlg).getByLabelText('Description'), { target: { value: 'first' } });
-    await fireEvent.click(within(dlg).getByRole('button', { name: 'Done' }));
+    await fireEvent.click(within(dlg).getByRole('button', { name: 'Save' }));
     dlg = await openEdit(container, 1);
     await fireEvent.input(within(dlg).getByLabelText('Description'), { target: { value: 'second' } });
     await fireEvent.change(within(dlg).getByLabelText('When clicked, open'), { target: { value: 'sametab' } });
-    await fireEvent.click(within(dlg).getByRole('button', { name: 'Done' }));
+    await fireEvent.click(within(dlg).getByRole('button', { name: 'Save' }));
     for (const box of container.querySelectorAll<HTMLInputElement>('tbody input[type="checkbox"]')) await fireEvent.click(box);
     m.updateScanResult.mockClear();
     await fireEvent.click(screen.getByRole('button', { name: 'Add 2 to dashboard' }));
@@ -346,7 +349,7 @@ describe('Add and rows the scan replaced', () => {
     await fireEvent.click(container.querySelectorAll<HTMLButtonElement>('button.edit-row')[1]);
     const dlg = await screen.findByRole('dialog', { name: 'Edit the tile to add' });
     await fireEvent.input(within(dlg).getByLabelText('Description'), { target: { value: 'kept' } });
-    await fireEvent.click(within(dlg).getByRole('button', { name: 'Done' }));
+    await fireEvent.click(within(dlg).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(within(container.querySelectorAll('tbody tr')[1] as HTMLElement).getByTestId('row-edited')).toBeTruthy());
     done = true;
     await waitFor(() => expect(m.getScan.mock.calls.some(([, since]) => !since) && m.getScan.mock.calls.length >= 4).toBe(true), { timeout: 4000 });

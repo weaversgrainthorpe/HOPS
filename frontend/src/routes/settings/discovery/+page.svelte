@@ -3,6 +3,7 @@
   import { goto } from '$app/navigation';
   import Icon from '@iconify/svelte';
   import Button from '$lib/components/shared/Button.svelte';
+  import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import DetectorHonestyNote from '$lib/components/settings/DetectorHonestyNote.svelte';
   import { isAuthenticated, waitForAuthChecked } from '$lib/stores/auth';
   import { toast } from '$lib/stores/toast';
@@ -190,17 +191,15 @@
             </td>
             <td>{scan.label ?? ''}</td>
             <td class="actions">
-              <button class="action" onclick={() => goto(`/settings/discovery/${scan.id}`)} title="Open results" aria-label="Open results">
+              <button class="btn-secondary btn-icon" onclick={() => goto(`/settings/discovery/${scan.id}`)} title="Open results" aria-label="Open results">
                 <Icon icon="mdi:open-in-app" width="18" />
               </button>
               {#if scan.state === 'running' || scan.state === 'pending'}
-                <button class="action" onclick={() => handleCancel(scan.id)} title="Cancel scan" aria-label="Cancel scan">
+                <button class="btn-secondary btn-icon" onclick={() => handleCancel(scan.id)} title="Cancel scan" aria-label="Cancel scan">
                   <Icon icon="mdi:stop" width="18" />
                 </button>
               {/if}
-              <button class="action danger" onclick={() => handleDelete(scan.id)} title="Delete scan" aria-label="Delete scan">
-                <Icon icon="mdi:trash-can" width="18" />
-              </button>
+              <ActionButton action="delete" iconOnly title="Delete scan" ariaLabel="Delete scan" onclick={() => handleDelete(scan.id)} />
             </td>
           </tr>
         {/each}
@@ -230,18 +229,4 @@
 
   .actions-col { width: 1%; white-space: nowrap; }
   .actions { display: flex; gap: 0.35rem; }
-  .action {
-    background: transparent;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    padding: 0.3rem 0.45rem;
-    color: var(--text-primary);
-    cursor: pointer;
-    display: inline-flex;
-    align-items: center;
-  }
-  .action:hover { background: var(--bg-tertiary); }
-  /* Delete is drawn one way everywhere: red fill, white bin (the btn-danger colours). */
-  .action.danger { background: var(--danger-solid); border-color: var(--danger-solid); color: #fff; }
-  .action.danger:hover { background: var(--danger-solid-hover); border-color: var(--danger-solid-hover); }
 </style>

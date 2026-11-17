@@ -11,9 +11,17 @@ describe('the one set of action buttons', () => {
 
   it('has one plain word per action', () => {
     expect(Object.fromEntries(Object.entries(ACTIONS).map(([k, a]) => [k, a.label]))).toEqual({
-      save: 'Save', create: 'Create', discard: 'Discard', undo: 'Undo', redo: 'Redo', cancel: 'Cancel',
-      close: 'Close', delete: 'Delete', duplicate: 'Duplicate', reset: 'Reset to default'
+      save: 'Save', create: 'Create', add: 'Add', edit: 'Edit…', discard: 'Discard', undo: 'Undo', redo: 'Redo',
+      cancel: 'Cancel', close: 'Close', delete: 'Delete', duplicate: 'Duplicate', reset: 'Reset to default',
+      retry: 'Retry', copy: 'Copy'
     });
+  });
+
+  it('Edit… has the pencil, Retry the refresh arrows, Add the plus (Task 51)', () => {
+    expect(ACTIONS.edit.icon).toBe('mdi:pencil');
+    expect(ACTIONS.retry.icon).toBe('mdi:refresh');
+    expect(ACTIONS.add.icon).toBe('mdi:plus');
+    expect(ACTIONS.copy.icon).toBe('mdi:content-copy');
   });
 
   it('Duplicate has its own icon (the menu\'s), never Copy\'s', () => {
@@ -25,11 +33,12 @@ describe('the one set of action buttons', () => {
     for (const a of Object.values(ACTIONS)) expect(a.icon).toMatch(/^mdi:/);
   });
 
-  it('is primary for Save and Create, danger for Delete, secondary for the rest', () => {
+  it('is primary for Save, Create and Add, danger for Delete, secondary for the rest', () => {
     expect(actionClass('save')).toBe('btn-primary');
     expect(actionClass('create')).toBe('btn-primary');
+    expect(actionClass('add')).toBe('btn-primary');
     expect(actionClass('delete')).toBe('btn-danger');
-    for (const k of ['discard', 'undo', 'redo', 'cancel', 'close', 'duplicate', 'reset'] as const) {
+    for (const k of ['edit', 'discard', 'undo', 'redo', 'cancel', 'close', 'duplicate', 'reset', 'retry', 'copy'] as const) {
       expect(actionClass(k)).toBe('btn-secondary');
     }
   });
@@ -44,5 +53,8 @@ describe('the one set of action buttons', () => {
     expect(actionFor('Confirm')).toBeNull();
     expect(actionFor(undefined)).toBeNull();
     expect(actionFor('Saved')).toBeNull();
+    expect(actionFor('Edit…')).toBe('edit');
+    expect(actionFor('Edit')).toBe('edit');
+    expect(actionFor('Retry')).toBe('retry');
   });
 });

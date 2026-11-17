@@ -608,7 +608,7 @@
     }
   }
 
-  /** Edit…'s Done: the dialog's values are the row's (shown, saved on the row, and what Add creates). */
+  /** Edit…'s Save: the dialog's values are the row's (shown, saved on the row, and what Add creates). */
   // Saved first; the row takes the values only when HOPS accepted them. A refusal (the server's
   // tile checks, in the dialog's words) shows in the dialog, which stays open.
   let rowEditError = $state('');
@@ -889,7 +889,7 @@
       {#if listNotice}
         <div class="list-notice" role="alert" data-testid="list-notice">
           <span>{listNotice}</span>
-          <button type="button" class="edit-row" onclick={() => (listNotice = '')}>OK</button>
+          <ActionButton action="close" small onclick={() => (listNotice = '')} />
         </div>
       {/if}
       <div class="curate-toolbar">
@@ -1041,22 +1041,19 @@
               </td>
               <td class="open-cell">
                 {#if !isPromoted}
-                  <button type="button" class="edit-row" onclick={() => editRow(r)}
-                    title="Edit every setting of the tile this row adds (icon, description, open mode, size, away address, status check, colours)">
-                    Edit…
-                  </button>
+                  <ActionButton action="edit" small class="edit-row" onclick={() => editRow(r)}
+                    title="Edit every setting of the tile this row adds (icon, description, open mode, size, away address, status check, colours)" />
                 {/if}
               </td>
               <td class="open-cell">
                 {#if canBootstrapDetector(r) && !isPromoted}
-                  <button
-                    type="button"
-                    class="open-link"
+                  <ActionButton
+                    action="create"
+                    small
+                    label="Create detector"
                     onclick={() => (bootstrapSeed = seedFromResult(r))}
                     title="Create a detector from this — HOPS will identify this service in future scans"
-                  >
-                    <Icon icon="mdi:plus" width="18" />
-                  </button>
+                  />
                 {/if}
               </td>
               <td class="open-cell">
@@ -1064,23 +1061,23 @@
               </td>
               <td class="open-cell">
                 {#if isCopyOnlyURL(urlDrafts[r.id] || r.suggestedUrl)}
-                  <button
-                    type="button"
-                    class="open-link copy-btn"
+                  <ActionButton
+                    action="copy"
+                    small
+                    class="copy-btn"
                     onclick={() => copyToClipboard(urlDrafts[r.id] || r.suggestedUrl)}
-                    title="Copy URL — paste into your client (pgAdmin / DBeaver / terminal)"
-                  >
-                    <Icon icon="mdi:content-copy" width="18" />
-                  </button>
+                    title="Copy the address, to paste into the program that opens it"
+                  />
                 {:else if isValidUrl(urlDrafts[r.id] || r.suggestedUrl)}
                   <a
                     href={urlDrafts[r.id] || r.suggestedUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    class="open-link"
-                    title="Open this URL in a new tab"
+                    class="btn-secondary btn-sm open-link"
+                    title="Open this address in a new tab"
                   >
-                    <Icon icon="mdi:open-in-new" width="18" />
+                    <Icon icon="mdi:open-in-new" width="16" />
+                    Open
                   </a>
                 {/if}
               </td>
@@ -1128,19 +1125,6 @@
 
   .muted { color: var(--text-secondary); }
   .small { font-size: 0.8rem; }
-  .edit-row {
-    padding: 0.25rem 0.6rem;
-    border: 1px solid var(--border);
-    border-radius: 0.35rem;
-    background: var(--bg-secondary);
-    color: var(--text-primary);
-    font: inherit;
-    font-size: 0.85rem;
-    white-space: nowrap;
-    cursor: pointer;
-  }
-  .edit-row:hover,
-  .edit-row:focus-visible { border-color: var(--accent); }
   .edited-mark { margin-left: 0.35rem; font-size: 0.7rem; }
   .looks-note { margin-top: 0.2rem; }
   .list-notice {
@@ -1253,18 +1237,8 @@
   .icon-cell :global(.muted-icon) { color: var(--text-secondary); opacity: 0.6; }
   .open-cell { vertical-align: middle; }
   .open-link {
-    display: inline-flex;
-    align-items: center;
-    padding: 0.25rem 0.4rem;
-    color: var(--text-secondary);
-    border-radius: 0.3rem;
-  }
-  .open-link:hover { background: var(--bg-tertiary); color: var(--text-primary); }
-  .copy-btn {
-    background: transparent;
-    border: 0;
-    cursor: pointer;
-    font: inherit;
+    text-decoration: none;
+    white-space: nowrap;
   }
 
   .inline-input {

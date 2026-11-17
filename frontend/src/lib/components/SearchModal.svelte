@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
+  import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import { get } from 'svelte/store';
   import Icon from '@iconify/svelte';
   import { layoutDoc, currentRoute, hasPartialDashboards, dashboardFetches, otherDashboards, sortedDashboards, fetchDashboard } from '$lib/stores/config';
@@ -276,7 +277,7 @@
       {#each notSearched.fetchFailed as d (d.id)}
         <div class="search-not-searched failed" role="status">
           <span>Not searched (couldn't load): {d.name}. {d.error}</span>
-          <button type="button" class="btn-secondary" aria-label={`Retry loading ${d.name}`} onclick={() => void fetchDashboard(d.id)}>Retry</button>
+          <ActionButton action="retry" small ariaLabel={`Retry loading ${d.name}`} onclick={() => void fetchDashboard(d.id)} />
         </div>
       {/each}
       {#if notSearched.otherFailed}
@@ -470,7 +471,7 @@
     flex-wrap: wrap;
     gap: 0.5rem;
   }
-  .search-not-searched.failed button {
+  .search-not-searched.failed :global(button) {
     min-height: 44px;
   }
 

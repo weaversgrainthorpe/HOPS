@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import Icon from '@iconify/svelte';
   import FingerprintModal from '$lib/components/FingerprintModal.svelte';
   import { fingerprintSeedFromResult, resolveKnownCached, invalidateKnown, onKnownInvalidated, knownLink, LOOKUP_FAILED, type KnownResolution } from '$lib/settings/addIconSeed';
@@ -41,7 +42,7 @@
   {#if failed}
     <span class="fail" role="alert">
       {LOOKUP_FAILED}
-      <button type="button" class="linkish" onclick={() => invalidateKnown(seed.hash)}>Try again</button>
+      <ActionButton action="retry" small onclick={() => invalidateKnown(seed.hash)} />
     </span>
   {:else if known?.known}
     <a class="known" href={knownLink(seed.hash, known.source)}>
@@ -49,7 +50,7 @@
       <span>Known as {known.name}</span>
     </a>
   {:else if known}
-    <button type="button" class="add" onclick={() => (open = true)} title="Teach Discovery this site's icon: future scans will name the service">
+    <button type="button" class="add btn-secondary btn-sm" onclick={() => (open = true)} title="Teach Discovery this site's icon: future scans will name the service">
       <Icon icon="mdi:image-plus-outline" width="16" />
       <span>Recognise this icon…</span>
     </button>
@@ -69,10 +70,9 @@
 {/if}
 
 <style>
-  .add, .known { display: inline-flex; align-items: center; gap: 0.3rem; font-size: 0.85rem; }
-  .add { background: none; border: 1px solid var(--border); border-radius: 0.4rem; padding: 0.2rem 0.5rem; color: var(--text-primary); cursor: pointer; }
+  .known { display: inline-flex; align-items: center; gap: 0.3rem; font-size: 0.85rem; }
+  .add { white-space: nowrap; }
   .known { color: var(--text-secondary); text-decoration: none; }
   .known:hover { text-decoration: underline; }
   .fail { font-size: 0.82rem; color: var(--color-error, #b00); }
-  .linkish { background: none; border: none; padding: 0; color: inherit; text-decoration: underline; cursor: pointer; font: inherit; }
 </style>

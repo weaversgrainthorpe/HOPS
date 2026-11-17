@@ -4,6 +4,7 @@
   import { goto } from '$app/navigation';
   import Icon from '@iconify/svelte';
   import Button from '$lib/components/shared/Button.svelte';
+  import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import { isAuthenticated, waitForAuthChecked } from '$lib/stores/auth';
   import { toast } from '$lib/stores/toast';
   import { confirm } from '$lib/stores/confirmModal';
@@ -388,9 +389,7 @@
         {#each problems as p, i (p.id)}
           <li>
             {p.name?.trim() ? `"${p.name.trim()}"` : `Unreadable detector ${i + 1}`}
-            <button type="button" class="action danger" aria-label="Delete {p.name?.trim() ? `the unreadable detector ${p.name.trim()}` : `unreadable detector ${i + 1}`}" onclick={() => handleDeleteProblem(p)}>
-              <Icon icon="mdi:trash-can" width="16" /> Delete
-            </button>
+            <ActionButton action="delete" small ariaLabel="Delete {p.name?.trim() ? `the unreadable detector ${p.name.trim()}` : `unreadable detector ${i + 1}`}" onclick={() => handleDeleteProblem(p)} />
             <details class="problem-details"><summary>Details</summary>{p.reason}</details>
           </li>
         {/each}
@@ -474,26 +473,16 @@
             </td>
             <td class="actions">
               {#if d.source === 'user'}
-                <button class="action" onclick={() => handleToggle(d)} title={d.enabled ? 'Disable' : 'Enable'} aria-label={(d.enabled ? 'Disable detector ' : 'Enable detector ') + d.name}>
+                <button class="btn-secondary btn-icon" onclick={() => handleToggle(d)} title={d.enabled ? 'Disable' : 'Enable'} aria-label={(d.enabled ? 'Disable detector ' : 'Enable detector ') + d.name}>
                   <Icon icon={d.enabled ? 'mdi:eye' : 'mdi:eye-off'} width="18" />
                 </button>
-                <button class="action" onclick={() => openEdit(d)} title="Edit" aria-label="Edit detector {d.name}">
-                  <Icon icon="mdi:pencil" width="18" />
-                </button>
-                <button class="action danger" onclick={() => handleDelete(d)} title="Delete" aria-label="Delete detector {d.name}">
-                  <Icon icon="mdi:trash-can" width="18" />
-                </button>
+                <ActionButton action="edit" iconOnly ariaLabel="Edit detector {d.name}" onclick={() => openEdit(d)} />
+                <ActionButton action="delete" iconOnly ariaLabel="Delete detector {d.name}" onclick={() => handleDelete(d)} />
               {:else if d.overridden}
-                <button class="action" onclick={() => openEdit(d)} aria-label="Edit {d.name}" title="Edit">
-                  <Icon icon="mdi:pencil" width="18" />
-                </button>
-                <button class="action" onclick={() => handleResetOverride(d)} aria-label="Reset {d.name} to bundled defaults" title="Reset to bundled defaults">
-                  <Icon icon="mdi:restart" width="18" />
-                </button>
+                <ActionButton action="edit" iconOnly ariaLabel="Edit {d.name}" onclick={() => openEdit(d)} />
+                <ActionButton action="reset" iconOnly ariaLabel="Reset {d.name} to bundled defaults" title="Reset to bundled defaults" onclick={() => handleResetOverride(d)} />
               {:else}
-                <button class="action" onclick={() => openEdit(d)} aria-label="Edit {d.name}" title="Edit">
-                  <Icon icon="mdi:tune" width="18" />
-                </button>
+                <ActionButton action="edit" iconOnly ariaLabel="Edit {d.name}" title="Edit… (saves your own copy of the built-in)" onclick={() => openEdit(d)} />
               {/if}
             </td>
           </tr>
@@ -543,7 +532,7 @@
     </div>
     {#snippet footer()}
       <div class="stale-actions">
-        <Button variant="secondary" onclick={() => { comparing = null; actionError = ''; }}>Close</Button>
+        <ActionButton action="close" onclick={() => { comparing = null; actionError = ''; }} />
         {#if comparing}
           {@const c = comparing}
           {#if c.updatedSinceCustomised}
@@ -625,14 +614,4 @@
 
   .actions-col { width: 1%; white-space: nowrap; }
   .actions { display: flex; gap: 0.3rem; align-items: center; }
-  .action {
-    background: transparent; border: 1px solid var(--border);
-    border-radius: var(--radius-md); padding: 0.3rem 0.45rem;
-    color: var(--text-primary); cursor: pointer;
-    display: inline-flex; align-items: center;
-  }
-  .action:hover { background: var(--bg-tertiary); }
-  /* Delete is drawn one way everywhere: red fill, white bin (the btn-danger colours). */
-  .action.danger { background: var(--danger-solid); border-color: var(--danger-solid); color: #fff; }
-  .action.danger:hover { background: var(--danger-solid-hover); border-color: var(--danger-solid-hover); }
 </style>

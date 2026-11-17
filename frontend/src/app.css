@@ -646,6 +646,26 @@ button[aria-busy="true"]:disabled {
   font-size: 0.8125rem;
 }
 
+/* The one icon-only button, for a row of actions in a list (Dashboards, Backups, Discovery): a
+   variant class gives the colour (btn-secondary, or btn-danger for Delete), this the shape. As high
+   as a btn-sm, square, in rem so it follows the text size; a finger gets the 44 px target. Give it a
+   title and an aria-label (ActionButton iconOnly does). */
+.btn-icon {
+  padding: 0.375rem;
+  min-width: 2.25rem;
+  min-height: 2.25rem;
+  font-size: 0.8125rem;
+  line-height: 1;
+  text-decoration: none;
+  flex: none;
+}
+@media (pointer: coarse) {
+  .btn-icon {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
 /* Shared alert styles */
 .alert-error {
   background: color-mix(in srgb, var(--color-error) 15%, transparent);

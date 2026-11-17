@@ -46,4 +46,28 @@ describe('ActionButton', () => {
     render(ActionButton, { props: { action: 'redo', disabled: true } });
     expect(screen.getByRole('button', { name: 'Redo' })).toBeDisabled();
   });
+
+  it('iconOnly: the icon alone in the shared icon-button style, the word as tooltip and name (Task 51)', () => {
+    render(ActionButton, { props: { action: 'edit', iconOnly: true } });
+    const b = screen.getByRole('button', { name: 'Edit…' });
+    expect(b).toHaveClass('btn-secondary');
+    expect(b).toHaveClass('btn-icon');
+    expect(b).not.toHaveClass('btn-sm');
+    expect(b).toHaveAttribute('title', 'Edit…');
+    expect(b.textContent?.trim()).toBe('');
+  });
+
+  it('iconOnly keeps a more specific name and tooltip', () => {
+    render(ActionButton, { props: { action: 'delete', iconOnly: true, ariaLabel: 'Delete Home', title: 'Delete dashboard' } });
+    const b = screen.getByRole('button', { name: 'Delete Home' });
+    expect(b).toHaveClass('btn-danger');
+    expect(b).toHaveAttribute('title', 'Delete dashboard');
+  });
+
+  it('Retry is the one retry button: refresh icon, secondary', () => {
+    render(ActionButton, { props: { action: 'retry' } });
+    const b = screen.getByRole('button', { name: 'Retry' });
+    expect(b).toHaveClass('btn-secondary');
+    expect(b).toHaveAttribute('data-icon', 'mdi:refresh');
+  });
 });

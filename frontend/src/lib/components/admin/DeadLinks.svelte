@@ -7,6 +7,7 @@
   // Never a bare empty list: it says when checks are off everywhere, when nothing is checked, and how far back
   // the failure history goes. "Check all links now" (CheckAllLinks) tests every link tile once, on demand.
   import { onMount } from 'svelte';
+  import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import { getDeadLinks, type DeadLinksReport } from '$lib/utils/api';
   import { formatHours, failingFor } from '$lib/utils/hoursDays';
   import CheckAllLinks from './CheckAllLinks.svelte';
@@ -77,7 +78,7 @@
   {:else if loadError}
     <p class="error" role="alert">
       Couldn't load the dead-link report: {loadError}.
-      <button type="button" class="btn-secondary" onclick={() => load()}>Try again</button>
+      <ActionButton action="retry" small onclick={() => load()} />
     </p>
   {:else if report}
     {#if !report.checksEnabled && report.checkedTiles === 0}

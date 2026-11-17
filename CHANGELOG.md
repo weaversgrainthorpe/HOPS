@@ -547,6 +547,13 @@ rest yourself, from the screen, without waiting for a release.
 - **One word for each action** across the app (for example **Minimise**,
   **Edit dashboard**, **Background…**), and icons that mean the same thing
   everywhere: import, export, upload and download each have their own.
+- **Buttons look and read the same everywhere.** **Edit…**, **Retry**,
+  **Cancel**, **Close** and **Delete** each have one icon, word and look
+  (no more "Try again", "Reload", "OK" or "Done" for the same thing), the
+  rows on Dashboards, Backups and Discovery share one button style, Cancel
+  always comes before the action, and dialogs that keep a change end with
+  **Save**. In a scan's results, an address that isn't a web page has a
+  visible **Copy** button.
 - **A smaller download**: about 62 MB instead of 91 MB (amd64). Pictures
   and icons are stored compressed, and the background presets are smaller
   files that look the same.

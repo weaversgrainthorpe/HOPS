@@ -49,6 +49,10 @@ describe('discovery copy-only address', () => {
       expect(b).toBeTruthy();
       return b!;
     });
+    // Task 51 (owner): a visible "Copy" word beside the icon, sized like the row buttons, and the tip says "address".
+    expect(btn.textContent?.trim()).toBe('Copy');
+    expect(btn).toHaveClass('btn-secondary', 'btn-sm');
+    expect(btn).toHaveAttribute('title', 'Copy the address, to paste into the program that opens it');
     await fireEvent.click(btn);
     await waitFor(() => expect(copyText).toHaveBeenCalledWith('postgres://10.0.0.5:5432'));
     await waitFor(() => expect(toasts().some((t) => t.type === 'success' && t.message === 'Copied the address')).toBe(true));

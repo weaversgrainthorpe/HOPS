@@ -699,12 +699,12 @@ describe('/settings/helpers: Add a computer', () => {
 			expect(row('pgdev').classList.contains('just-connected')).toBe(false);
 			expect(within(note).getByText(/Then add an SSH script tile to a dashboard to run one\./).textContent).toContain('/home/sam/HOPS actions');
 			expect(within(note).getByRole('button', { name: 'Add another computer' })).toBeTruthy();
-			expect(within(note).getByRole('button', { name: 'Done' })).toBeTruthy();
+			expect(within(note).getByRole('button', { name: 'Close' })).toBeTruthy();
 			// Add a computer folds back to its button: no stepper, no used command.
 			expect(screen.queryByText('Command used.')).toBeNull();
 			expect(lineOf('linux')).toBeNull();
 			expect(screen.getByRole('button', { name: 'Add a computer' })).toBeTruthy();
-			// Add another computer gets a fresh command; Done closes.
+			// Add another computer gets a fresh command; Close closes.
 			api.mintHelperCode.mockResolvedValueOnce({ code: 'ZZZZ-ZZZZ-ZZZZ-ZZZZ', expiresAt: iso(Date.now() + hour) });
 			await fireEvent.click(screen.getByRole('button', { name: 'Add another computer' }));
 			await waitFor(() => expect(lineOf('linux')).toContain('code=ZZZZ-ZZZZ-ZZZZ-ZZZZ'));
@@ -883,7 +883,7 @@ describe('/settings/helpers: Add a computer', () => {
 		}
 	});
 
-	it('the confirmation on the new computer: brought into view when it is off screen; Done folds it all away', async () => {
+	it('the confirmation on the new computer: brought into view when it is off screen; Close folds it all away', async () => {
 		vi.useFakeTimers({ shouldAdvanceTime: true });
 		const scrolled: Element[] = [];
 		const proto = Element.prototype as unknown as { scrollIntoView?: (o?: unknown) => void };
@@ -904,7 +904,7 @@ describe('/settings/helpers: Add a computer', () => {
 			await vi.advanceTimersByTimeAsync(5_000);
 			await screen.findByText('newbox is connected.');
 			await waitFor(() => expect(scrolled).toContain(row('newbox')));
-			await fireEvent.click(within(row('newbox')).getByRole('button', { name: 'Done' }));
+			await fireEvent.click(within(row('newbox')).getByRole('button', { name: 'Close' }));
 			expect(screen.queryByTestId('just-connected')).toBeNull();
 			expect(row('newbox').classList.contains('just-connected')).toBe(false);
 			expect(screen.getByRole('button', { name: 'Add a computer' })).toBeTruthy();

@@ -4,6 +4,7 @@
   // an error toast and shows no tick (never a silent failure).
   import { onDestroy, tick } from 'svelte';
   import Button from './Button.svelte';
+  import { ACTIONS } from './actions';
   import { toast } from '$lib/stores/toast';
   import { copyText } from '$lib/utils/clipboard';
   import { COPIED_SHOW_MS, globalAnimationScope, playCopied } from '$lib/editor/drag/flourishes';
@@ -42,7 +43,7 @@
 </script>
 
 <span class="copy-button" bind:this={wrap} data-copied={copied ? 'true' : undefined}>
-  <Button variant="secondary" size="small" icon={copied ? 'mdi:check' : 'mdi:content-copy'} {disabled} onclick={() => void copy()}>Copy</Button>
+  <Button variant="secondary" size="small" icon={copied ? 'mdi:check' : ACTIONS.copy.icon} {disabled} onclick={() => void copy()}>{ACTIONS.copy.label}</Button>
 </span>
 
 <style>

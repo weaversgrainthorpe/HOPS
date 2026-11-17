@@ -1,5 +1,6 @@
 <script lang="ts">
   import { clamp01 } from '$lib/utils/opacity';
+  import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import { iconSrc } from '$lib/utils/packagedIcon';
   import type { HeaderConfig, Background } from '$lib/types';
   import type { LayoutDashboard, LayoutTab } from '$lib/types/layout';
@@ -853,8 +854,8 @@
       <div role="status" class="layout-refreshing">Refreshing layout…</div>
     {:else}
       <div role="alert" class="layout-missing">
-        <span>This tab couldn't be loaded. Reload the page.</span>
-        <button type="button" onclick={() => loadConfig()}>Reload</button>
+        <span>This tab couldn't be loaded.</span>
+        <ActionButton action="retry" small onclick={() => loadConfig()} />
       </div>
     {/if}
   {:else}
@@ -1002,15 +1003,6 @@
     background: color-mix(in srgb, var(--color-error) 15%, transparent);
     color: var(--color-error-text);
     border: 1px solid var(--color-error);
-  }
-
-  .layout-missing button {
-    padding: 0.4rem 0.9rem;
-    border-radius: 0.375rem;
-    border: 1px solid currentColor;
-    background: transparent;
-    color: inherit;
-    cursor: pointer;
   }
 
   .layout-refreshing {

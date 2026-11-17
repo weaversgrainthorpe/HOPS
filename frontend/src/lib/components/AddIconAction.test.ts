@@ -24,13 +24,13 @@ describe('AddIconAction', () => {
     const a = await screen.findByRole('link', { name: /Known as Mine/ });
     expect(a).toHaveAttribute('href', '/settings/discovery/fingerprints?hash=-1234');
   });
-  it('shows the failure banner with Try again, never the button', async () => {
+  it('shows the failure banner with Retry, never the button', async () => {
     const f = vi.fn().mockRejectedValueOnce(new TypeError('x')).mockResolvedValue(new Response('{}', { status: 404 }));
     vi.stubGlobal('fetch', f);
     render(AddIconAction, { result: result() });
     expect(await screen.findByRole('alert')).toHaveTextContent('Could not check whether this icon is already known');
     expect(screen.queryByRole('button', { name: /Recognise this icon/ })).toBeNull();
-    await fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     await waitFor(() => expect(screen.getByRole('button', { name: /Recognise this icon/ })).toBeInTheDocument());
   });
   it('renders nothing without a hash', () => {

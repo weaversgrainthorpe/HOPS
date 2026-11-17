@@ -51,7 +51,7 @@ test('a body pattern that matches the empty string is refused with the reason an
   const name = uniqueName('E2E pat');
   await page.goto(PAGE);
   await fillBasics(page, name);
-  await modal(page).getByLabel('Body patterns (one per line)').fill('.*');
+  await modal(page).getByLabel('Page text patterns (one per line)').fill('.*');
   await modal(page).getByRole('button', { name: 'Create' }).click();
   await expect(modal(page).locator('.error')).toContainText('matches the empty string');
   await expect(modal(page)).toBeVisible();
@@ -87,7 +87,7 @@ test('a valid body-pattern detector saves and the API returns its pattern', asyn
   const name = uniqueName('E2E body');
   await page.goto(PAGE);
   await fillBasics(page, name);
-  await modal(page).getByLabel('Body patterns (one per line)').fill('pi-?hole');
+  await modal(page).getByLabel('Page text patterns (one per line)').fill('pi-?hole');
   await modal(page).getByRole('button', { name: 'Create' }).click();
   await trackByName(page, name);
   await expect(modal(page)).toHaveCount(0);

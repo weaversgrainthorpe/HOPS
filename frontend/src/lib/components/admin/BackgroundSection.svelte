@@ -1154,7 +1154,7 @@
     {#if isLoading}
       <div class="loading">
         <Icon icon="mdi:loading" width="32" class="spin" />
-        <span>Loading images...</span>
+        <span>Loading images…</span>
       </div>
     {:else}
       <div class="image-grid">

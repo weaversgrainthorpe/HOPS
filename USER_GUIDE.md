@@ -681,7 +681,7 @@ nothing jumps to the bottom of the tab. One Undo puts it all back.
   category, named after the file: you'll find it in **Settings › Icons**
   and under **Your icons** in the picker, ready to use on other tiles.
 - **Icon background** puts a colour behind the icon.
-- Click **Done**.
+- Click **Close**.
 
 The tile's editor names the icon it uses, for example *Uploaded icon:
 Plex*. A packaged icon says *Dashboard icon: …*, and a picture from
@@ -801,8 +801,8 @@ Click **Add a computer**. It goes step by step:
    steps fold back to the **Add a computer** button, and the new computer's
    entry in **Your computers** is highlighted (and scrolled into view) with
    *… is connected*, who the scripts run as, **Next:** where to put them,
-   and **Add another computer** or **Done**. If the computer is removed
-   before you click Done, the steps come back, done, and say so; the
+   and **Add another computer** or **Close**. If the computer is removed
+   before you click Close, the steps come back, done, and say so; the
    command that was used is never offered again. **Cancel** closes the
    steps at any time.
 
@@ -1938,7 +1938,7 @@ The right of the top bar is always there. From left to right it can hold:
 | **Home** / **Away** | when the dashboard has a tile with an away address | See [Home and away](#home-and-away). |
 | **Search** | always | See [Search](#search). |
 | **Decrease text size** / **Increase text size** (the two **A** buttons) | always | *Small*, *Medium*, *Large*, *Extra Large*. Dashboards and Settings both follow it. Kept in this browser. |
-| **Theme settings** | always | **Brightness mode** (*Dark*, *Light*, *Auto*), **Theme preset** (Default, Metallic, Modern, Subtle, Cyberpunk, Sunset, Ocean, Forest), **Show recently used** and **Clear history**. Click **Apply theme**. Dashboards and Settings pages, the Settings menu included, follow it. Kept in this browser. |
+| **Theme settings** | always | **Brightness mode** (*Dark*, *Light*, *Auto*), **Theme preset** (Default, Metallic, Modern, Subtle, Cyberpunk, Sunset, Ocean, Forest), **Show recently used** and **Clear history**. Click **Save**. Dashboards and Settings pages, the Settings menu included, follow it. Kept in this browser. |
 | **Export dashboards** | while editing | Opens **Export dashboards**: every dashboard, or any one. See [Export](#export). |
 | **pencil** / **Editing** | on dashboards, not on phones (signed out, unless hidden by the setting below) | Sign in, or enter and leave edit mode. |
 | **Help** | signed in | Keyboard shortcuts and features. |
@@ -2589,7 +2589,7 @@ confidence.
   opens the form pre-filled, so future scans name the service from its favicon; you can use the site's own icon, converted if
   needed. If HOPS already knows the favicon the result shows **Known as
   *name***, linking to the entry. If the check can't be made, the result says
-  "Could not check" and offers **Try again**.
+  "Could not check" and offers **Retry**.
 
 #### Import and export
 
@@ -3539,7 +3539,7 @@ settings](#a-dashboards-own-settings).
 
 1. Click **Theme settings** in the top bar. Choose a **Brightness mode**
    (*Dark*, *Light* or *Auto*) and one of the looks under **Theme preset**,
-   then click **Apply theme**. The two **A** buttons make the text smaller
+   then click **Save**. The two **A** buttons make the text smaller
    or larger. Both are kept in this browser only, so each person and device
    chooses their own.
 2. Edit *My start page*, click **Dashboard** in the toolbar and open
@@ -3616,7 +3616,7 @@ command as an administrator. The scripts run as the account that runs it.
    on Windows) and press Enter. It asks for your password, then installs
    the **HOPS helper**.
 4. Back in HOPS, wait until it says the computer *is connected*, then click
-   **Done**. The install has put four example scripts in the computer's
+   **Close**. The install has put four example scripts in the computer's
    **HOPS actions** folder.
 5. Edit *My start page*. Click **Add tile** and set **Tile type** to **SSH
    script — runs a script on a computer with the HOPS helper**. Choose the

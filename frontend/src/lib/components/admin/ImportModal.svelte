@@ -288,7 +288,7 @@
         <button class="btn-primary" onclick={handleImport} disabled={importing || !ready} data-testid="import-confirm">
           {#if importing}
             <Icon icon="mdi:loading" width="20" class="spin" />
-            Importing...
+            Importing…
           {:else}
             <Icon icon="mdi:import" width="20" />
             Import
@@ -298,7 +298,7 @@
         <button class="btn-primary" onclick={handleCheck} disabled={checking || !selectedFile} data-testid="import-check">
           {#if checking}
             <Icon icon="mdi:loading" width="20" class="spin" />
-            Checking...
+            Checking…
           {:else}
             <Icon icon="mdi:arrow-right" width="20" />
             Next

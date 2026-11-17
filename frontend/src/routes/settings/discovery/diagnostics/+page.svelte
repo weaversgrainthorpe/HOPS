@@ -3,6 +3,7 @@
   import { goto } from '$app/navigation';
   import Icon from '@iconify/svelte';
   import Button from '$lib/components/shared/Button.svelte';
+  import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import { isAuthenticated, waitForAuthChecked } from '$lib/stores/auth';
   import { toast } from '$lib/stores/toast';
   import {
@@ -232,10 +233,7 @@
             <td class="mono small">{httpStatus(r) || '—'}</td>
             <td class="muted small">{fmtTime(r.createdAt)}</td>
             <td class="actions">
-              <button class="action primary" onclick={() => (bootstrapSeed = seedFromResult(r))} title="Create a detector from this row">
-                <Icon icon="mdi:plus" width="16" />
-                <span>Create detector</span>
-              </button>
+              <ActionButton action="create" small label="Create detector" title="Create a detector from this row" onclick={() => (bootstrapSeed = seedFromResult(r))} />
               <AddIconAction result={r} />
               {#if faviconHash(r)}
                 <span class="hash mono" title="This site's icon number — paste it into a detector or icon fingerprint to recognise this service">
@@ -283,21 +281,5 @@
   .icon-cell { width: 36px; text-align: center; }
   .actions-col { width: 1%; white-space: nowrap; }
   .actions { display: flex; gap: 0.5rem; align-items: center; }
-  .action {
-    background: transparent; border: 1px solid var(--border);
-    border-radius: var(--radius-md); padding: 0.3rem 0.6rem;
-    color: var(--text-primary); cursor: pointer;
-    display: inline-flex; align-items: center; gap: 0.3rem;
-    font-size: 0.85rem;
-  }
-  .action:hover { background: var(--bg-tertiary); }
-  /* Accent text on the page itself (no tint, which cost contrast in some themes); the accent border
-     marks it as the primary action. */
-  .action.primary {
-    background: transparent;
-    border-color: color-mix(in srgb, var(--accent-solid) 40%, transparent);
-    color: var(--accent-text);
-  }
-  .action.primary:hover { background: color-mix(in srgb, var(--accent-solid) 14%, transparent); }
   .hash { font-size: 0.72rem; color: var(--text-secondary); }
 </style>

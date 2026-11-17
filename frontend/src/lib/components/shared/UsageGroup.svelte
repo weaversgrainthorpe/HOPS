@@ -14,6 +14,7 @@
   import type { Snippet } from 'svelte';
   import type { HTMLLiAttributes } from 'svelte/elements';
   import Icon from '@iconify/svelte';
+  import ActionButton from './ActionButton.svelte';
   import { goto } from '$app/navigation';
   import ReportRowActions, { type RowChange } from '$lib/components/admin/ReportRowActions.svelte';
   import type { BackgroundPlaceRef } from '$lib/editor/reportActions';
@@ -123,7 +124,7 @@
               {/if}
               {#if p.background && oneditplace}
                 {@const ref = p.background}
-                <button type="button" class="btn-secondary" aria-label={`Edit ${p.name}`} data-place-edit onclick={() => oneditplace(ref)}>Edit…</button>
+                <ActionButton action="edit" ariaLabel={`Edit ${p.name}`} data-place-edit onclick={() => oneditplace(ref)} />
               {/if}
             </div>
           {/if}

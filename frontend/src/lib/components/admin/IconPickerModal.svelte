@@ -359,12 +359,12 @@
       {#if loading}
         <div class="loading-message">
           <Icon icon="mdi:loading" width="32" class="spin" />
-          <span>Loading icons...</span>
+          <span>Loading icons…</span>
         </div>
       {:else if error}
         <div class="error-message" role="alert">
           {error}
-          <button type="button" class="btn-secondary" onclick={() => void loadData()}>Retry</button>
+          <ActionButton action="retry" onclick={() => void loadData()} />
         </div>
       {:else}
         <!-- Search Bar -->
@@ -373,7 +373,7 @@
           <input
             type="text"
             bind:value={searchQuery}
-            placeholder="Search icons..."
+            placeholder="Search icons…"
             aria-label="Search icons"
             class="search-input"
           />
@@ -452,9 +452,7 @@
             {#if addCategoryError}<p class="form-error" role="alert">{addCategoryError}</p>{/if}
             <div class="form-actions">
               <ActionButton action="cancel" onclick={() => { showAddCategory = false; addCategoryError = ''; }} />
-              <button type="submit" class="btn-primary" disabled={saving || !newCategoryName.trim()}>
-                {saving ? 'Adding...' : 'Add category'}
-              </button>
+              <ActionButton action="add" type="submit" label="Add category" busy={saving} disabled={!newCategoryName.trim()} />
             </div>
           </form>
         {/if}
@@ -529,7 +527,7 @@
               <label for="icon-upload" class="upload-btn">
                 {#if uploadingIcon}
                   <Icon icon="mdi:loading" width="20" class="spin" />
-                  Uploading...
+                  Uploading…
                 {:else if newIconImageUrl}
                   <img src={iconSrc(newIconImageUrl)} alt="Uploaded icon" class="upload-preview" />
                   <span>Change image</span>
@@ -543,13 +541,13 @@
             {#if addIconError}<p class="form-error" role="alert">{addIconError}</p>{/if}
             <div class="form-actions">
               <ActionButton action="cancel" onclick={cancelAddIcon} />
-              <button
-                class="btn-primary"
+              <ActionButton
+                action="add"
+                label="Add icon"
+                busy={saving}
+                disabled={!newIconName.trim() || !newIconImageUrl}
                 onclick={handleAddIcon}
-                disabled={saving || !newIconName.trim() || !newIconImageUrl}
-              >
-                {saving ? 'Adding...' : 'Add icon'}
-              </button>
+              />
             </div>
           </div>
         {/if}

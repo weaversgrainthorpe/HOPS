@@ -4,6 +4,7 @@
   // couldn't run in that refusal's own words), the live output with its errors marked, then Run again.
   // Closing it never stops the script.
   import Icon from '@iconify/svelte';
+  import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import Modal from './shared/Modal.svelte';
   import { scriptRuns, runStatus, formatClock, type Runs } from '$lib/helper/runs';
   import { globalAnimations } from '$lib/settings/globalAnimations';
@@ -132,12 +133,12 @@
     {#snippet footer()}
       <div class="actions">
         {#if active}
-          <button type="button" class="btn-secondary" onclick={close}>Close (it keeps running)</button>
+          <ActionButton action="close" label="Close (it keeps running)" onclick={close} />
         {:else}
           {#if canAgain}
             <button type="button" class="btn-secondary" onclick={() => runs.runAgain(run.key)}><Icon icon="mdi:replay" width="18" /> Run again</button>
           {/if}
-          <button type="button" class="btn-primary" onclick={close}>Close</button>
+          <ActionButton action="close" onclick={close} />
         {/if}
       </div>
     {/snippet}

@@ -403,13 +403,12 @@
     {/snippet}
     {#snippet actions()}
       {#if own}
-        <button
-          type="button"
-          class="btn-secondary"
+        <ActionButton
+          action="edit"
           onclick={() => startEdit(p)}
-          aria-label={`Edit ${p.name}`}
+          ariaLabel={`Edit ${p.name}`}
           title="Rename, or move to another category"
-        ><Icon icon="mdi:pencil" width={18} />Edit…</button>
+        />
         <ActionButton
           action="delete"
           busy={deletingId === p.id}
@@ -434,13 +433,13 @@
   <div class="alert-error block" role="alert">
     Couldn't load your backgrounds: {listError}
     {#if listLoaded}<br />The backgrounds below were loaded earlier and may be out of date.{/if}
-    <Button variant="secondary" size="small" icon="mdi:refresh" onclick={() => void reload()}>Retry</Button>
+    <ActionButton action="retry" small onclick={() => void reload()} />
   </div>
 {/if}
 {#if usageError}
   <div class="alert-error block" role="alert">
     Couldn't work out where the backgrounds are used: {endSentence(usageError)}{#if usage}{' '}What each picture shows is from an earlier check and may be out of date.{/if}{' '}Deleting still checks first.
-    <Button variant="secondary" size="small" icon="mdi:refresh" onclick={() => void loadUsage()}>Retry</Button>
+    <ActionButton action="retry" small onclick={() => void loadUsage()} />
   </div>
 {/if}
 {#if usage?.filesError}

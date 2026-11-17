@@ -320,7 +320,7 @@ describe('Settings › Backgrounds', () => {
 		await fireEvent.click(within(items[0]).getByRole('button', { name: 'Locate Home' }));
 		expect(goto).toHaveBeenCalledWith('/home');
 		// Edit… on every place (Task 48): dashboard, tab and folder alike.
-		expect(items.map((li) => within(li).getAllByRole('button').map((b) => b.textContent))).toEqual([
+		expect(items.map((li) => within(li).getAllByRole('button').map((b) => b.textContent?.trim()))).toEqual([
 			['Locate', 'Edit…'], ['Locate', 'Edit…'], ['Locate', 'Edit…']
 		]);
 	});

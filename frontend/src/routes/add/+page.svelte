@@ -454,7 +454,7 @@
       {#if closeNote}<p class="muted" role="status">{closeNote}</p>{/if}
     {:else if $configError && !$config}
       <p class="error" role="alert">Your dashboards couldn't be loaded: {$configError}</p>
-      <button type="button" class="btn-secondary" onclick={() => loadConfig()}>Try again</button>
+      <ActionButton action="retry" onclick={() => loadConfig()} />
     {:else if !$config || $configLoading}
       <p class="muted" role="status">Loading your dashboards…</p>
     {:else if partialHeld}
@@ -499,7 +499,7 @@
         {#if handoffFailed}
           <div class="actions">
             <button type="button" class="btn-secondary" onclick={copyDetails}>Copy the details</button>
-            <button type="button" class="btn-secondary" disabled={busy} onclick={() => add(undefined, true)}>Try again</button>
+            <ActionButton action="retry" disabled={busy} onclick={() => add(undefined, true)} />
           </div>
           {#if copyNote}<p class="muted small" role="status">{copyNote}</p>{/if}
         {/if}

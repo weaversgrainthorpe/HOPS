@@ -3,6 +3,7 @@
   import { goto } from '$app/navigation';
   import Icon from '@iconify/svelte';
   import Button from '$lib/components/shared/Button.svelte';
+  import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import FingerprintIcon from '$lib/components/FingerprintIcon.svelte';
   import FingerprintModal from '$lib/components/FingerprintModal.svelte';
   import { isAuthenticated, waitForAuthChecked } from '$lib/stores/auth';
@@ -174,7 +175,7 @@
     <div class="section-actions">
       <Button variant="secondary" icon="mdi:import" onclick={() => fileInput?.click()} disabled={importing}>Import CSV</Button>
       <Button variant="secondary" icon="mdi:export" onclick={doExport}>Export</Button>
-      <Button variant="primary" icon="mdi:plus" onclick={openAdd}>Add fingerprint</Button>
+      <ActionButton action="add" label="Add fingerprint" onclick={openAdd} />
     </div>
   </header>
   <input bind:this={fileInput} class="visually-hidden" type="file" accept=".csv,text/csv" aria-label="Import CSV file" onchange={onFileChosen} />
@@ -227,7 +228,7 @@
   {:else if loadError}
     <div class="error" role="alert">
       <p><b>The fingerprints could not be loaded.</b> {loadError}</p>
-      <Button variant="secondary" icon="mdi:refresh" onclick={refresh}>Retry</Button>
+      <ActionButton action="retry" onclick={refresh} />
     </div>
   {:else}
     <div class="filter-line">
@@ -277,10 +278,10 @@
               <td>
                 <div class="actions">
                   {#if f.source === 'builtin'}
-                    <Button variant="secondary" onclick={() => toggleBuiltin(f)}>{f.enabled ? 'Switch off' : 'Switch on'}</Button>
+                    <button type="button" class="btn-secondary btn-sm" onclick={() => toggleBuiltin(f)}>{f.enabled ? 'Switch off' : 'Switch on'}</button>
                   {:else}
-                    <button type="button" class="action" aria-label="Edit {f.name}" onclick={() => openEdit(f)}><Icon icon="mdi:pencil" width="16" /> Edit</button>
-                    <button type="button" class="action danger" aria-label="Delete {f.name}" onclick={() => handleDelete(f)}><Icon icon="mdi:trash-can" width="16" /> Delete</button>
+                    <ActionButton action="edit" iconOnly ariaLabel="Edit {f.name}" onclick={() => openEdit(f)} />
+                    <ActionButton action="delete" iconOnly ariaLabel="Delete {f.name}" onclick={() => handleDelete(f)} />
                   {/if}
                 </div>
               </td>
@@ -322,12 +323,4 @@
   .badge--warning.badge--pill { margin-left: 0.3rem; }
   .actions-col { width: 1%; white-space: nowrap; }
   .actions { display: flex; gap: 0.3rem; align-items: center; }
-  .action {
-    background: transparent; border: 1px solid var(--border); border-radius: var(--radius-md); padding: 0.3rem 0.5rem;
-    color: var(--text-primary); cursor: pointer; display: inline-flex; align-items: center; gap: 0.25rem; font: inherit; font-size: 0.85rem;
-  }
-  .action:hover:not(:disabled) { background: var(--bg-tertiary); }
-  .action:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
-  .action.danger { background: var(--danger-solid); border-color: var(--danger-solid); color: #fff; }
-  .action.danger:hover { background: var(--danger-solid-hover); border-color: var(--danger-solid-hover); }
 </style>

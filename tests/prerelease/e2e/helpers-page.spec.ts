@@ -60,6 +60,6 @@ test('Settings › HOPS helpers: Manage by keyboard, and Add a computer step by 
 	await expect(page.locator('code[data-platform]')).toHaveCount(0);
 	await expect(page.getByText('Command used.')).toHaveCount(0);
 	await expect(page.getByRole('button', { name: 'Add a computer' })).toBeVisible();
-	await note.getByRole('button', { name: 'Done' }).click();
+	await note.getByRole('button', { name: 'Close', exact: true }).click();
 	await expect(page.getByTestId('just-connected')).toHaveCount(0);
 });

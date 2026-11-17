@@ -1,5 +1,6 @@
 <script lang="ts">
   import { isOffline, offlineSinceLabel } from '$lib/stores/network';
+  import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import { configReadRunning, keptFailure, retryLoadForPage, showingKept } from '$lib/stores/config';
   import { pageUnsaved, session } from '$lib/stores/editSession';
   import Icon from '@iconify/svelte';
@@ -35,7 +36,7 @@
     </span>
     <!-- Open edits are never re-read under the person making them (see outageRecovery). -->
     {#if $keptFailure && $session === null && !$pageUnsaved}
-      <button type="button" class="retry" disabled={retrying} onclick={retry}>Retry</button>
+      <ActionButton action="retry" small class="retry" busy={retrying} onclick={retry} />
     {/if}
   </div>
 {/if}
@@ -57,17 +58,9 @@
     line-height: 1.4;
   }
 
-  .retry {
+  .offline-banner :global(.retry) {
     flex: none;
     margin-left: auto;
-    padding: 0.2rem 0.75rem;
-    border: 1px solid currentColor;
-    background: none;
-    color: inherit;
-  }
-
-  .retry:hover:not(:disabled) {
-    background: rgba(0, 0, 0, 0.2);
   }
 
   .since {

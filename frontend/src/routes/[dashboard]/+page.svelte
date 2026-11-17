@@ -1,5 +1,6 @@
 <script lang="ts">
   import { page } from '$app/stores';
+  import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import { get } from 'svelte/store';
   import {
     config, configLoading, configError, resolveDashboardRoute, loadConfig, dashboardFetches, fetchDashboard,
@@ -57,7 +58,7 @@
   <div class="error" role="alert">
     <h1>Error</h1>
     <p>{$configError}</p>
-    <button type="button" onclick={() => loadConfig({ dashboard: $page.params.dashboard ?? '' })}>Retry</button>
+    <ActionButton action="retry" onclick={() => loadConfig({ dashboard: $page.params.dashboard ?? '' })} />
   </div>
 {:else if resolved?.partial === true}
   {#if typeof fetchFailed === 'object'}
@@ -65,7 +66,7 @@
       <h1>Couldn't load {resolved.name}</h1>
       <p>{fetchFailed.error}</p>
       <!-- Index and dashboard again: the failure may be that the dashboard has gone since the index. -->
-      <button type="button" onclick={() => loadConfig({ background: true, dashboard: $page.params.dashboard ?? '' })}>Retry</button>
+      <ActionButton action="retry" onclick={() => loadConfig({ background: true, dashboard: $page.params.dashboard ?? '' })} />
     </div>
   {:else}
     <DashboardSkeleton />
@@ -101,7 +102,6 @@
     color: var(--color-error-text);
   }
 
-  .error button,
   .not-found a {
     margin-top: 1rem;
     padding: 0.75rem 1.5rem;
@@ -111,14 +111,11 @@
     text-decoration: none;
   }
 
-  .error button {
+  .error :global(.action-btn) {
+    margin-top: 1rem;
     min-height: 44px;
-    border: none;
-    font: inherit;
-    cursor: pointer;
   }
 
-  .error button:hover,
   .not-found a:hover {
     background: var(--accent-solid-hover);
   }

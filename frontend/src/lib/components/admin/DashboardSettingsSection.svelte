@@ -13,6 +13,7 @@
    * dialog's one revision-checked save.
    */
   import { onMount } from 'svelte';
+  import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import type { DashboardSettings } from '$lib/types';
   import {
     getDashboardSettings,
@@ -221,7 +222,7 @@
     Couldn't load this dashboard's settings: {loadError}
   </div>
   <div class="retry-row">
-    <button type="button" class="btn-secondary" onclick={load}>Retry</button>
+    <ActionButton action="retry" onclick={load} />
   </div>
 {:else if effective}
   <div class="row gate-row">
@@ -247,7 +248,7 @@
         {#if blocked(row)}
           <span class="row-error" role="alert">
             Couldn't load the global settings this one is based on ({globalsError}), so it can't be changed here now.
-            <button type="button" class="reset-btn" onclick={loadGlobals}>Retry</button>
+            <ActionButton action="retry" small onclick={loadGlobals} />
           </span>
         {:else if !enabled[row.key]}
           <span class="inherited">Global setting: {display(row, effective[row.key])}</span>
@@ -332,7 +333,6 @@
   .reset-btn:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
   .row-error { display: block; margin-top: 0.25rem; color: var(--error, #c0392b); font-size: 0.8rem; }
   .retry-row { display: flex; justify-content: flex-end; margin-top: 1rem; }
-  .retry-row button { padding: 0.5rem 1rem; border: none; border-radius: 0.375rem; cursor: pointer; }
   .error-box {
     margin: 1rem 0 0;
     padding: 0.75rem 1rem;

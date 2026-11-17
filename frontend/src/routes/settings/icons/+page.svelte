@@ -229,13 +229,13 @@
   <div class="alert-error block" role="alert">
     Couldn't load the icons: {lib.error}
     {#if loaded}<br />The icons below were loaded earlier and may be out of date.{/if}
-    <Button variant="secondary" size="small" icon="mdi:refresh" onclick={() => void reload()}>Retry</Button>
+    <ActionButton action="retry" small onclick={() => void reload()} />
   </div>
 {/if}
 {#if usageError}
   <div class="alert-error block" role="alert">
     Couldn't work out where the icons are used: {endSentence(usageError)}{#if usage}{' '}What each icon shows is from an earlier check and may be out of date.{/if}{' '}Deleting still checks first.
-    <Button variant="secondary" size="small" icon="mdi:refresh" onclick={() => void loadUsage()}>Retry</Button>
+    <ActionButton action="retry" small onclick={() => void loadUsage()} />
   </div>
 {/if}
 
@@ -339,13 +339,12 @@
               <PreviewThumb name={icon.name} source={`${iconSourceTag(icon)} · ${catName}`} picture={pic} />
             {/snippet}
             {#snippet actions()}
-              <button
-                type="button"
-                class="btn-secondary"
+              <ActionButton
+                action="edit"
                 onclick={() => manage?.edit(icon)}
-                aria-label={`Edit ${icon.name}`}
+                ariaLabel={`Edit ${icon.name}`}
                 title="Rename, or move to another category"
-              ><Icon icon="mdi:pencil" width={18} />Edit…</button>
+              />
               <ActionButton
                 action="delete"
                 busy={deletingId === icon.id}
@@ -407,7 +406,7 @@
       </label>
       <div class="field">
         <span aria-hidden="true">&nbsp;</span>
-        <Button type="submit" icon="mdi:plus" loading={addingCategory}>Add category</Button>
+        <ActionButton action="add" type="submit" label="Add category" busy={addingCategory} />
       </div>
     </form>
     {#if categoryError}<p class="field-error" role="alert">{categoryError}</p>{/if}

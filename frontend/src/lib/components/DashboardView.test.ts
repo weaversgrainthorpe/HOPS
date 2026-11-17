@@ -130,7 +130,7 @@ describe('Dashboard view/edit rendering', () => {
     config.set(cfg([broken]));
     const { container } = render(Dashboard, { dashboard: broken });
     await tick();
-    const banner = screen.getByText("This tab couldn't be loaded. Reload the page.").closest('[role="alert"]');
+    const banner = screen.getByText("This tab couldn't be loaded.").closest('[role="alert"]');
     expect(banner).not.toBeNull();
     expect(container.querySelector('.tab-panel')).toBeNull();
     expect(container.querySelector('.tab-canvas')).toBeNull();

@@ -147,7 +147,7 @@ test('the theme button on Settings changes the one theme: Settings and dashboard
   const dlg = page.getByRole('dialog', { name: 'Theme settings' });
   await expect(dlg).toBeVisible();
   await dlg.getByRole('radio', { name: new RegExp(`^${other}`) }).click();
-  await dlg.getByRole('button', { name: 'Apply theme' }).click();
+  await dlg.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(dlg).toBeHidden();
   await expect(page.locator('html')).toHaveAttribute('data-theme', other.toLowerCase());
   const settingsBg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);

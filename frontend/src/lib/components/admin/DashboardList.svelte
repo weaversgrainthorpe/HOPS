@@ -370,7 +370,7 @@
     <!-- Never "No dashboards yet" when they could not be read. -->
     <div class="load-error" role="alert">
       <p>The dashboards could not be loaded: {$configError}</p>
-      <button type="button" class="btn-secondary" onclick={() => loadConfig()}>Retry</button>
+      <ActionButton action="retry" onclick={() => loadConfig()} />
     </div>
   {:else if !$config}
     <p class="muted" role="status">Loading…</p>
@@ -411,42 +411,37 @@
         {@const dashboard = byId.get(id)}
         {#if dashboard}
           <span class="dashboard-actions" data-dashboard-id={dashboard.id}>
-            <button onclick={() => (editingId = dashboard.id)} class="btn-secondary" aria-label="Edit dashboard {dashboard.name}" title="Edit dashboard">
-              <Icon icon="mdi:pencil" width="20" />
-            </button>
-            <a href="/settings/dashboards/tab-order/{encodeURIComponent(dashboard.id)}" class="btn-secondary" aria-label="Tab order for {dashboard.name}" title="Tab order">
-              <Icon icon="mdi:sort" width="20" />
+            <ActionButton action="edit" iconOnly ariaLabel="Edit dashboard {dashboard.name}" title="Edit dashboard" onclick={() => (editingId = dashboard.id)} />
+            <a href="/settings/dashboards/tab-order/{encodeURIComponent(dashboard.id)}" class="btn-secondary btn-icon" aria-label="Tab order for {dashboard.name}" title="Tab order">
+              <Icon icon="mdi:sort" width="18" />
             </a>
-            <button
-              onclick={() => handleDuplicate(dashboard)}
-              class="btn-secondary"
-              aria-label="Duplicate {dashboard.name}"
-              title="Duplicate"
+            <ActionButton
+              action="duplicate"
+              iconOnly
+              ariaLabel="Duplicate {dashboard.name}"
+              busy={duplicatingId === dashboard.id}
               disabled={duplicatingId !== null}
-            >
-              <Icon icon={duplicatingId === dashboard.id ? 'mdi:loading' : 'mdi:content-duplicate'} width="20" class={duplicatingId === dashboard.id ? 'spin' : ''} />
-            </button>
-            <button onclick={() => handleExport(dashboard)} class="btn-secondary" aria-label="Export {dashboard.name}" title="Export" disabled={exportingId === dashboard.id}>
+              onclick={() => handleDuplicate(dashboard)}
+            />
+            <button onclick={() => handleExport(dashboard)} class="btn-secondary btn-icon" aria-label="Export {dashboard.name}" title="Export" disabled={exportingId === dashboard.id} aria-busy={exportingId === dashboard.id || undefined}>
               {#if exportingId === dashboard.id}
-                <Icon icon="mdi:loading" width="20" class="spin" />
+                <Icon icon="mdi:loading" width="18" class="spin" />
               {:else}
-                <Icon icon="mdi:export" width="20" />
+                <Icon icon="mdi:export" width="18" />
               {/if}
             </button>
             <button
               onclick={() => (qrDashboard = dashboard)}
-              class="btn-secondary"
+              class="btn-secondary btn-icon"
               title="Show QR code (scan with phone)"
               aria-label="Show QR code for {dashboard.name}"
             >
-              <Icon icon="mdi:qrcode" width="20" />
+              <Icon icon="mdi:qrcode" width="18" />
             </button>
-            <a href={dashboardHref(dashboard.path)} target="_blank" class="btn-secondary" aria-label="Open {dashboard.name} in a new tab" title="Open in new tab">
-              <Icon icon="mdi:open-in-new" width="20" />
+            <a href={dashboardHref(dashboard.path)} target="_blank" class="btn-secondary btn-icon" aria-label="Open {dashboard.name} in a new tab" title="Open in new tab">
+              <Icon icon="mdi:open-in-new" width="18" />
             </a>
-            <button onclick={() => handleDelete(dashboard)} class="btn-danger" aria-label="Delete {dashboard.name}" title="Delete">
-              <Icon icon="mdi:trash-can" width="20" />
-            </button>
+            <ActionButton action="delete" iconOnly ariaLabel="Delete {dashboard.name}" onclick={() => handleDelete(dashboard)} />
           </span>
         {/if}
       {/snippet}
@@ -579,13 +574,6 @@
     justify-content: flex-end;
     gap: 0.5rem;
     max-width: 100%;
-  }
-
-  .dashboard-actions :global(.btn-secondary),
-  .dashboard-actions .btn-danger {
-    min-width: 44px;
-    min-height: 44px;
-    padding: 0;
   }
 
   .dashboard-edit-form {

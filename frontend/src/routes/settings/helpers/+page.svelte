@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
+  import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import Icon from '@iconify/svelte';
   import { globalAnimationScope, playAppear, playSoftPulse } from '$lib/editor/drag/flourishes';
   import { globalAnimations, loadGlobalAnimations } from '$lib/settings/globalAnimations';
@@ -505,7 +506,7 @@
       {#if address && address === savedAddress}Saved.{:else if addressSaving}Saving…{:else if address !== savedAddress}Not saved yet{#if savedAddress}: the commands use the saved one, {savedAddress}, until you leave the field{/if}.{/if}
     </p>
     {#if address.trim() && address !== savedAddress}
-      <div><Button variant="secondary" size="small" onclick={() => void saveAddressThenRetry()} loading={addressSaving}>Save the address</Button></div>
+      <div><ActionButton action="save" small label="Save the address" busy={addressSaving} onclick={() => void saveAddressThenRetry()} /></div>
     {/if}
     {#if addressError}<p class="field-error" role="alert">{addressError}</p>{/if}
   {:else}
@@ -569,7 +570,7 @@
         SSH script tiles run scripts on your own computers: back up a NAS, restart a service, wake a PC. First add a
         computer. It takes one command on that computer.
       </p>
-      <Button variant="primary" icon="mdi:plus" onclick={startAdding} loading={minting}>Add a computer</Button>
+      <ActionButton action="add" label="Add a computer" busy={minting} onclick={startAdding} />
     </div>
   {:else if computers.length > 0}
     <ul class="computers" class:stale={!!listError} bind:this={listEl}>
@@ -650,8 +651,8 @@
                   Then add an SSH script tile to a dashboard to run one.
                 </p>
                 <div class="buttons">
-                  <Button variant="primary" size="small" onclick={startAdding}>Add another computer</Button>
-                  <Button variant="secondary" size="small" onclick={stopAdding}>Done</Button>
+                  <ActionButton action="add" small label="Add another computer" onclick={startAdding} />
+                  <ActionButton action="close" small onclick={stopAdding} />
                 </div>
               </div>
             {/if}
@@ -716,7 +717,7 @@
                   {/if}
                   {#if moveError[c.id]}
                     <p class="field-error" role="alert">Couldn't get a command: {moveError[c.id]}</p>
-                    <div><Button variant="secondary" size="small" onclick={() => void moveCommand(c)}>Try again</Button></div>
+                    <div><ActionButton action="retry" small onclick={() => void moveCommand(c)} /></div>
                   {/if}
                   {@render addressEditor(`move-${c.id}`)}
                 {:else if open === 'uninstall' && platform}
@@ -742,12 +743,12 @@
                   {#if platform}{@render uninstallCmd(platform, c.id)}{/if}
                   {#if removeError[c.id]}<p class="field-error" role="alert">Couldn't remove it: {removeError[c.id]}</p>{/if}
                   <div class="buttons">
-                    <Button variant="danger" size="small" onclick={() => void remove(c)}>Remove '{c.name}'</Button>
-                    <Button variant="secondary" size="small" onclick={() => closePanel(c)}>Cancel</Button>
+                    <ActionButton action="cancel" small onclick={() => closePanel(c)} />
+                    <ActionButton action="delete" small label="Remove '{c.name}'" onclick={() => void remove(c)} />
                   </div>
                 {/if}
                 {#if open !== 'remove'}
-                  <div><Button variant="ghost" size="small" onclick={() => closePanel(c)}>Close</Button></div>
+                  <div><ActionButton action="close" small onclick={() => closePanel(c)} /></div>
                 {/if}
               </div>
             {/if}
@@ -806,14 +807,14 @@
         Add a computer you want tiles to run scripts on. You'll copy one command and run it on that computer. It installs
         the HOPS helper, which starts with the computer and connects to HOPS. Nothing on that computer listens on the network.
       </p>
-      <Button variant="primary" icon="mdi:plus" onclick={startAdding} loading={minting}>Add a computer</Button>
+      <ActionButton action="add" label="Add a computer" busy={minting} onclick={startAdding} />
     {:else}
       <h3 id="add-heading" class="sr-only">Add a computer</h3>
     {/if}
   {:else}
     <div class="row-head spread">
       <h3 id="add-heading" class="sub-title">Add a computer</h3>
-      {#if !connected}<Button variant="secondary" size="small" onclick={stopAdding}>Cancel</Button>{/if}
+      {#if !connected}<ActionButton action="cancel" small onclick={stopAdding} />{/if}
     </div>
     <ol class="wiz">
       <li class="wstep">
@@ -877,8 +878,8 @@
             </p>
             <p class="small muted">{connected.name} has since been removed from HOPS. Its command was used, so it no longer works: to add it again, choose Add another computer.</p>
             <div class="buttons">
-              <Button variant="primary" size="small" onclick={startAdding}>Add another computer</Button>
-              <Button variant="secondary" size="small" onclick={stopAdding}>Done</Button>
+              <ActionButton action="add" small label="Add another computer" onclick={startAdding} />
+              <ActionButton action="close" small onclick={stopAdding} />
             </div>
           {:else if code && !codeExpired}
             <p class="row small waiting" role="status">

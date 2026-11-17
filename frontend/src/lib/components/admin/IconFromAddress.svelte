@@ -7,6 +7,7 @@
    * Every refusal is shown under the form in the server's words: what happened and what to do next.
    */
   import Icon from '@iconify/svelte';
+  import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import { previewIconFromAddress, addIconFromAddress } from '$lib/utils/api';
   import { loadIconLibrary } from '$lib/icons/iconLibrary';
   import { nameFromAddress, nameProblem } from '$lib/icons/iconManage';
@@ -111,7 +112,7 @@
     address.
   </small>
   {#if onCancel}
-    <div class="actions"><button type="button" class="btn-secondary" onclick={onCancel}>Cancel</button></div>
+    <div class="actions"><ActionButton action="cancel" onclick={onCancel} /></div>
   {/if}
 </div>
 

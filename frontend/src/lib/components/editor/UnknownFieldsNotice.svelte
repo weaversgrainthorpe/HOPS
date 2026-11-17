@@ -3,6 +3,7 @@
   // older import) and offers to remove them in one save. A failed check or removal is shown with
   // its reason, never swallowed.
   import { getUnknownFields, removeUnknownFields } from '$lib/utils/api';
+  import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import { loadConfig } from '$lib/stores/config';
   import { dirty, expectExternalSave, editLeaseToken } from '$lib/stores/editSession';
 
@@ -83,7 +84,7 @@
 {#if checkError !== null}
   <div class="unknown-notice" role="alert">
     <span>Couldn't check for unrecognised settings ({checkError})</span>
-    <button type="button" class="btn-secondary btn-sm" onclick={() => check(dashboardId, revision)}>Retry</button>
+    <ActionButton action="retry" small onclick={() => check(dashboardId, revision)} />
   </div>
 {:else if fields.length > 0 && !dismissed}
   <div class="unknown-notice" role="status">

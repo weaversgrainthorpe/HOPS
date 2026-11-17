@@ -13,6 +13,12 @@
     busy?: boolean;
     disabled?: boolean;
     small?: boolean;
+    /**
+     * A row of actions in a list (Dashboards, Backups, Discovery): the icon alone, in the shared
+     * icon-button style (app.css .btn-icon). The word becomes the tooltip and the accessible name
+     * unless title / ariaLabel say more ("Delete Home").
+     */
+    iconOnly?: boolean;
     type?: 'button' | 'submit';
     title?: string;
     ariaLabel?: string;
@@ -21,7 +27,7 @@
   }
 
   let {
-    action, label, busy = false, disabled = false, small = false, type = 'button', title, ariaLabel,
+    action, label, busy = false, disabled = false, small = false, iconOnly = false, type = 'button', title, ariaLabel,
     class: className = '', onclick, ...rest
   }: Props = $props();
 
@@ -33,17 +39,18 @@
   {...rest}
   {type}
   class="action-btn {actionClass(action)} {className}"
-  class:btn-sm={small}
+  class:btn-sm={small && !iconOnly}
+  class:btn-icon={iconOnly}
   disabled={disabled || busy}
   aria-busy={busy || undefined}
-  aria-label={ariaLabel}
-  {title}
+  aria-label={ariaLabel ?? (iconOnly ? text : undefined)}
+  title={title ?? (iconOnly ? text : undefined)}
   data-action={action}
   data-icon={look.icon}
   onclick={(e) => { if (!disabled && !busy) onclick?.(e); }}
 >
-  <Icon icon={busy ? 'mdi:loading' : look.icon} width={small ? 16 : 18} class={busy ? 'spin' : undefined} />
-  {text}
+  <Icon icon={busy ? 'mdi:loading' : look.icon} width={small && !iconOnly ? 16 : 18} class={busy ? 'spin' : undefined} />
+  {#if !iconOnly}{text}{/if}
 </button>
 
 <style>

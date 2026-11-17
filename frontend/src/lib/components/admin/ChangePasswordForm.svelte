@@ -138,7 +138,7 @@
       <button type="submit" class="btn-primary" disabled={isSubmitting || $isBackendOffline}>
         {#if isSubmitting}
           <Icon icon="mdi:loading" width="18" class="spin" />
-          Changing...
+          Changing…
         {:else}
           <Icon icon="mdi:key" width="18" />
           {forced ? 'Set password' : 'Change password'}

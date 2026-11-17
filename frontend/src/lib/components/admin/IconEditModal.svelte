@@ -4,6 +4,7 @@
   import { onDestroy, untrack } from 'svelte';
   import { loadIconNames } from '$lib/icons/iconNames';
   import Modal from '../shared/Modal.svelte';
+  import ActionButton from '../shared/ActionButton.svelte';
   import ColoredIcon from '../ColoredIcon.svelte';
   import ColorPicker from './ColorPicker.svelte';
   import IconPickerModal from './IconPickerModal.svelte';
@@ -529,10 +530,10 @@
       />
     </div>
 
-    <div class="footer">
-      <button type="button" class="btn-primary" onclick={close}>Done</button>
-    </div>
   </div>
+  {#snippet footer()}
+    <ActionButton action="close" onclick={close} />
+  {/snippet}
 </Modal>
 
 {#if showIconPicker}
@@ -800,26 +801,6 @@
     margin-top: 0.5rem;
     padding-top: 0.75rem;
     border-top: 1px solid var(--border);
-  }
-
-  .footer {
-    display: flex;
-    justify-content: flex-end;
-    margin-top: 0.75rem;
-  }
-
-  .btn-primary {
-    padding: 0.5rem 1.25rem;
-    border: none;
-    border-radius: 0.4rem;
-    background: var(--accent-solid);
-    color: var(--on-accent);
-    font-weight: 500;
-    cursor: pointer;
-  }
-
-  .btn-primary:hover {
-    filter: brightness(1.1);
   }
 
   :global(.spin) {

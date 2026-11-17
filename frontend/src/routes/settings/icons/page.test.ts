@@ -242,7 +242,7 @@ describe('/settings/icons', () => {
 		const field = within(iconDlg).getByRole('combobox', { name: /Iconify icon name/ });
 		await fireEvent.input(field, { target: { value: 'mdi:one' } });
 		await fireEvent.blur(field);
-		await fireEvent.click(within(iconDlg).getByRole('button', { name: 'Done' }));
+		await fireEvent.click(iconDlg.querySelector<HTMLButtonElement>('button[data-action="close"]')!);
 		await fireEvent.click(within(dlg).getByRole('button', { name: 'Save' }));
 		await waitFor(() => expect(api.saveDashboardV3).toHaveBeenCalledTimes(1));
 		const sent = api.saveDashboardV3.mock.calls[0][1] as { tabs: { root: { children: { icon?: string; iconUrl?: string }[] } }[] };

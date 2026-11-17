@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
+  import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import Button from '$lib/components/shared/Button.svelte';
   import { toast } from '$lib/stores/toast';
   import { copyText, copyFailText } from '$lib/utils/clipboard';
@@ -150,7 +151,7 @@
       <input type="checkbox" bind:checked={autoRefresh} />
       <span>Auto-refresh (5 s)</span>
     </label>
-    <Button variant="secondary" size="small" icon="mdi:content-copy" onclick={copy} disabled={!data}>Copy</Button>
+    <ActionButton action="copy" small onclick={copy} disabled={!data} />
     <Button variant="secondary" size="small" icon="mdi:download" onclick={download} disabled={!data}>Download</Button>
   </div>
 </div>

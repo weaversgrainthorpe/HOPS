@@ -7,6 +7,7 @@
   // setting is Disabled nothing is checked anywhere, and the page says only that. An unknown
   // global value is never guessed.
   import { config, dashboardHref } from '$lib/stores/config';
+  import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import { listSettings } from '$lib/utils/api';
   import { findBlocked, type BlockedRow } from '$lib/editor/blockedStatusChecks';
   import type { LayoutDashboard } from '$lib/types/layout';
@@ -65,7 +66,7 @@
     {#if globalError}
       <p>
         <span class="error">Can't tell whether status checks are On ({globalError}).</span>
-        <button type="button" class="btn-secondary small" aria-label="Retry global setting" onclick={loadGlobal}>Retry</button>
+        <ActionButton action="retry" small ariaLabel="Retry global setting" onclick={loadGlobal} />
       </p>
     {:else}
       <p class="muted" role="status">Checking…</p>
@@ -119,7 +120,6 @@
   .row.warn { border-left: 3px solid var(--color-warning, #f59e0b); padding-left: 0.4rem; }
   .tile, .where, .by { min-width: 0; overflow-wrap: anywhere; }
   .tile { font-weight: 500; }
-  .small { padding: 0.1rem 0.6rem; font-size: 0.85rem; }
   @container (max-width: 34rem) {
     .row { grid-template-columns: minmax(0, 1fr); }
   }

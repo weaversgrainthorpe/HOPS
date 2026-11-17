@@ -1,5 +1,6 @@
 <script lang="ts">
   import Icon from '@iconify/svelte';
+  import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import { authFailure, initAuth } from '$lib/stores/auth';
 
   // Shown on a page that needs a session when the check couldn't say whether there is one. The two
@@ -20,8 +21,8 @@
     {/if}
   </div>
   <div class="actions">
-    <button type="button" onclick={() => initAuth()}>Retry</button>
-    <button type="button" onclick={onSignIn}>Sign in</button>
+    <ActionButton action="retry" small onclick={() => initAuth()} />
+    <button type="button" class="btn-secondary btn-sm" onclick={onSignIn}>Sign in</button>
   </div>
 </div>
 

@@ -3,6 +3,7 @@
   // dashboard (search across them, Settings): "Loading…", or "Couldn't load…" with Retry. Shows
   // nothing once they have arrived. Used only while the store holds index entries.
   import { otherDashboards, retryOtherDashboards } from '$lib/stores/config';
+  import ActionButton from '$lib/components/shared/ActionButton.svelte';
 
   let { onRetry = retryOtherDashboards }: { onRetry?: () => unknown } = $props();
 </script>
@@ -12,7 +13,7 @@
 {:else if typeof $otherDashboards === 'object'}
   <div class="other-dashboards failed" role="alert">
     <span>Couldn't load the other dashboards: {$otherDashboards.error}</span>
-    <button type="button" class="btn-secondary" onclick={() => void onRetry()}>Retry</button>
+    <ActionButton action="retry" onclick={() => void onRetry()} />
   </div>
 {/if}
 
@@ -31,7 +32,7 @@
     gap: 0.5rem;
     color: var(--color-error-text);
   }
-  .failed button {
+  .failed :global(button) {
     min-height: 44px;
   }
 </style>

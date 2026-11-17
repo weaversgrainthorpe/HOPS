@@ -330,7 +330,7 @@ test('a clean edit in another tab: Add saves directly; that tab follows the new 
   }
 });
 
-test('the hand-off is not acknowledged: a visible failure with Copy / Try again; the retry adds nothing twice', async ({ page, context }) => {
+test('the hand-off is not acknowledged: a visible failure with Copy / Retry; the retry adds nothing twice', async ({ page, context }) => {
   const d = await importDash(page, context);
   const a = await context.newPage();
   await openEditing(a, d.path, 'Main');
@@ -354,11 +354,11 @@ test('the hand-off is not acknowledged: a visible failure with Copy / Try again;
     await expect(f.getByRole('button', { name: 'Copy the details' })).toBeVisible();
     expect(JSON.stringify(await storedDash(page, d.id))).not.toContain('Zqx Handoff');
 
-    // The ACKs work again; Try again re-sends the same idempotency id: ACKed, not added a second time.
+    // The ACKs work again; Retry re-sends the same idempotency id: ACKed, not added a second time.
     await a.evaluate(() => {
       BroadcastChannel.prototype.postMessage = (window as unknown as { __post: typeof BroadcastChannel.prototype.postMessage }).__post;
     });
-    await f.getByRole('button', { name: 'Try again' }).click();
+    await f.getByRole('button', { name: 'Retry', exact: true }).click();
     await expect(b.getByText(`Added to your edit of ${d.name} in your other tab. You can close this tab.`)).toBeVisible();
     await expect(a.getByText('Zqx Handoff', { exact: true })).toHaveCount(1);
     expect(JSON.stringify(await storedDash(page, d.id))).not.toContain('Zqx Handoff');

@@ -43,7 +43,7 @@
     checkSize?: (size: TileSize) => string | null;
     /**
      * Edits a Discovery result row (the tile it will become), not a tile on a dashboard: the confirm
-     * button reads Done (it saves to the row), the dialog works outside edit mode, and only the Link
+     * button reads Save (it saves to the row), the dialog works outside edit mode, and only the Link
      * and SSH tile types are offered (a found service is an address). Delete, Duplicate and Move or
      * copy to… are dashboard-only: not passed, so not shown.
      */
@@ -1042,7 +1042,7 @@
       {/if}
       <div class="action-right">
         <ActionButton action="cancel" onclick={onCancel} />
-        <ActionButton action={entry.id || forRow ? 'save' : 'create'} label={forRow ? 'Done' : undefined} type="submit" form="entry-edit-form"
+        <ActionButton action={entry.id || forRow ? 'save' : 'create'} type="submit" form="entry-edit-form"
           disabled={statusSetting === 'on' && !rulesValid} />
       </div>
     </div>

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { goto } from '$app/navigation';
+  import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import Icon from '@iconify/svelte';
   import { isBackendOffline, backendStatus } from '$lib/stores/backendStatus';
   import {
@@ -45,9 +46,7 @@
         <p class="muted">The HOPS server was reached but answered with an error. Sign in and open Settings › Logs, or see the log on the computer running HOPS (Linux: journalctl -u hops; Docker: docker logs hops).</p>
       {/if}
       <div class="actions">
-        <Button variant="primary" icon="mdi:refresh" onclick={() => { backendStatus.check(); void loadConfig({ dashboard: '' }); }}>
-          Retry
-        </Button>
+        <ActionButton action="retry" onclick={() => { backendStatus.check(); void loadConfig({ dashboard: '' }); }} />
       </div>
     </div>
   {:else if first && redirectError}

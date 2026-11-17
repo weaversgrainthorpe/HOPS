@@ -13,6 +13,7 @@
   // The list can be filtered and sorted; the
   // filters are this browser's convenience (localStorage), and work without it.
   import { onDestroy, onMount, untrack } from 'svelte';
+  import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import { get } from 'svelte/store';
   import {
     startLinkCheck, getLinkCheck, getLastLinkCheck, cancelLinkCheck, saveDashboardV3, ConflictError,
@@ -448,7 +449,7 @@
 <div class="check-all" data-testid="check-all-links">
   <div class="bar">
     {#if running}
-      <button type="button" class="btn-secondary" onclick={cancel} disabled={cancelling}>{cancelling ? 'Cancelling…' : 'Cancel'}</button>
+      <ActionButton action="cancel" busy={cancelling} onclick={cancel} />
     {:else}
       <button type="button" class="btn-primary" onclick={start} disabled={starting || watching}>
         {starting ? 'Starting…' : check ? 'Check again' : 'Check all links now'}
@@ -473,7 +474,7 @@
     {:else if lastState === 'failed'}
       <p class="error" role="alert" data-state="last-failed">
         Couldn't load the last check's results: {lastError}.
-        <button type="button" class="btn-secondary" onclick={loadLast}>Retry</button>
+        <ActionButton action="retry" small onclick={loadLast} />
       </p>
     {/if}
   {/if}
@@ -573,9 +574,14 @@
           <button type="button" class="btn-primary" onclick={watchThese} disabled={watching || deleting || tickedRows.length === 0} data-watch-these>
             {watching ? 'Saving…' : tickedRows.length ? `Watch these (${tickedRows.length}${hiddenTicked ? `, ${hiddenTicked} hidden` : ''})` : 'Watch these'}
           </button>
-          <button type="button" class="btn-secondary" onclick={deleteTicked} disabled={watching || deleting || tickedRows.length === 0} data-delete-ticked>
-            {deleting ? 'Deleting…' : tickedRows.length ? `Delete ticked (${tickedRows.length}${hiddenTicked ? `, ${hiddenTicked} hidden` : ''})` : 'Delete ticked'}
-          </button>
+          <ActionButton
+            action="delete"
+            label={tickedRows.length ? `Delete ticked (${tickedRows.length}${hiddenTicked ? `, ${hiddenTicked} hidden` : ''})` : 'Delete ticked'}
+            busy={deleting}
+            disabled={watching || tickedRows.length === 0}
+            onclick={deleteTicked}
+            data-delete-ticked
+          />
           <span class="muted">Watch these turns status checks on for the ticked tiles, so a link that stays down shows up in the Dead links list below. Delete ticked deletes them (it asks first).</span>
         {/if}
       </div>

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount, onDestroy } from 'svelte';
+  import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import { goto, afterNavigate } from '$app/navigation';
   import { page } from '$app/stores';
   import Icon from '@iconify/svelte';
@@ -225,10 +226,7 @@
             <strong>{$backendStatus.status === 'error' ? 'The HOPS server is answering with errors' : "Can't reach the HOPS server"}</strong>
             <span>Settings can't be changed until HOPS answers. Check that HOPS is running, then press Retry.</span>
           </div>
-          <button class="retry-btn" onclick={() => backendStatus.check()}>
-            <Icon icon="mdi:refresh" width="18" />
-            Retry
-          </button>
+          <ActionButton action="retry" onclick={() => backendStatus.check()} />
         </div>
       {/if}
 
@@ -533,24 +531,6 @@
   .offline-content span {
     font-size: 0.8rem;
     opacity: 0.8;
-  }
-
-  .offline-banner .retry-btn {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    padding: 0.5rem 1rem;
-    background: rgba(239, 68, 68, 0.2);
-    border: 1px solid rgba(239, 68, 68, 0.4);
-    border-radius: 0.5rem;
-    color: #ef4444;
-    font-size: 0.875rem;
-    font-weight: 500;
-    cursor: pointer;
-  }
-
-  .offline-banner .retry-btn:hover {
-    background: rgba(239, 68, 68, 0.3);
   }
 
   /* Greyed out while the backend is offline */
