@@ -563,7 +563,7 @@
               <Icon icon="mdi:history" />
               <p>No recently used icons yet. The icons you choose show here, in this browser.</p>
             {:else}
-              <p>No icons in this category yet. Upload one into it, or move icons here with Edit.</p>
+              <p>No icons in this category yet. Click Upload into {selectedCategoryRow?.name ?? 'this category'} above to add one, or choose Your icons in Category, then click the pencil under an icon and choose this category in its Category list.</p>
             {/if}
           </div>
         {/if}
@@ -618,32 +618,6 @@
 
   .search-input::placeholder {
     color: var(--text-secondary);
-  }
-
-
-
-
-
-  .category-bar {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: flex-end;
-    gap: 0.5rem 0.75rem;
-  }
-
-  .category-field {
-    display: flex;
-    flex-direction: column;
-    gap: 0.2rem;
-    font-size: 0.85rem;
-    color: var(--text-secondary);
-    min-width: 0;
-    flex: 0 1 20rem;
-  }
-
-  .category-field :global(select) {
-    width: 100%;
-    min-width: 0;
   }
 
   .category-hint {
@@ -797,15 +771,9 @@
     color: var(--on-accent);
   }
 
-
-
-
-
   .error-message {
     padding: 1.5rem;
   }
-
-
 
   .footer-help {
     margin-right: auto;
@@ -817,19 +785,6 @@
   }
 
   /* .btn-secondary styles are defined globally in app.css */
-
-
-
-
-
-
-
-
-
-
-
-
-
 
   .toolbar {
     display: flex;
@@ -906,8 +861,6 @@
     font-size: 0.75rem;
   }
 
-
-
   .form-actions {
     display: flex;
     justify-content: flex-end;
@@ -933,10 +886,6 @@
     padding: 0.25rem;
     border-radius: 0.375rem;
   }
-
-
-
-
 
   .upload-section {
     display: flex;

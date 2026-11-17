@@ -233,10 +233,10 @@
     <div class="filter-line">
       <input type="search" class="filter-input" aria-label="Search" placeholder="Name, hash or category…" bind:value={q} oninput={onQuery} />
       <div class="filter-toggles" role="group" aria-label="Show">
-        <button type="button" aria-pressed={source === 'all'} onclick={() => setSource('all')}>All <span class="count">{counts.all}</span></button>
-        <button type="button" aria-pressed={source === 'builtin'} onclick={() => setSource('builtin')}>Built-in <span class="count">{counts.builtin}</span></button>
-        <button type="button" aria-pressed={source === 'added'} onclick={() => setSource('added')}>Added <span class="count">{counts.added}</span></button>
-        <button type="button" aria-pressed={source === 'imported'} onclick={() => setSource('imported')}>Imported <span class="count">{counts.imported}</span></button>
+        <button type="button" aria-pressed={source === 'all'} onclick={() => setSource('all')}>All <span class="count" aria-label={`${counts.all} shown`}>{counts.all}</span></button>
+        <button type="button" aria-pressed={source === 'builtin'} onclick={() => setSource('builtin')}>Built-in <span class="count" aria-label={`${counts.builtin} shown`}>{counts.builtin}</span></button>
+        <button type="button" aria-pressed={source === 'added'} onclick={() => setSource('added')}>Added <span class="count" aria-label={`${counts.added} shown`}>{counts.added}</span></button>
+        <button type="button" aria-pressed={source === 'imported'} onclick={() => setSource('imported')}>Imported <span class="count" aria-label={`${counts.imported} shown`}>{counts.imported}</span></button>
       </div>
     </div>
 

@@ -1086,7 +1086,7 @@
 
     <!-- The category drop-down, as Settings › Backgrounds (Task 54, audit L2: many categories take the
          drop-down, not chips), with how many pictures each holds. -->
-    <div class="category-bar">
+    <div class="category-bar gallery-bar">
       <div class="category-field">
         <label for="bg-gallery-category">Category</label>
         <CategorySelect
@@ -1106,7 +1106,7 @@
         onclick={() => showNewCategoryInput = !showNewCategoryInput}
         aria-expanded={showNewCategoryInput}
       >
-        <Icon icon={showNewCategoryInput ? "mdi:close" : "mdi:plus"} width="18" />
+        <Icon icon="mdi:plus" width="18" />
         Add category
       </button>
     </div>
@@ -1211,12 +1211,6 @@
 
 <style>
 
-
-
-
-
-
-
   .form-group {
     margin-bottom: 1.5rem;
   }
@@ -1245,7 +1239,6 @@
     color: var(--bgsec-error-text);
     font-size: 0.85rem;
   }
-
 
   .form-group label {
     display: block;
@@ -1680,7 +1673,6 @@
     opacity: 1;
   }
 
-
   .url-input-group {
     display: flex;
     gap: 0.5rem;
@@ -1754,36 +1746,6 @@
     margin-bottom: 1rem;
   }
 
-
-
-
-
-
-
-
-  .category-bar {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: flex-end;
-    gap: 0.5rem 0.75rem;
-    margin-bottom: 1rem;
-  }
-
-  .category-field {
-    display: flex;
-    flex-direction: column;
-    gap: 0.2rem;
-    font-size: 0.85rem;
-    color: var(--text-secondary);
-    min-width: 0;
-    flex: 0 1 20rem;
-  }
-
-  .category-field :global(select) {
-    width: 100%;
-    min-width: 0;
-  }
-
   .new-category-form {
     display: flex;
     gap: 0.5rem;
@@ -1832,7 +1794,6 @@
   .create-category-btn:hover {
     background: var(--accent-solid-hover);
   }
-
 
   .image-grid {
     display: grid;
@@ -1952,7 +1913,6 @@
     align-items: center;
     justify-content: center;
   }
-
 
   /* .btn-primary, .btn-secondary and .spin styles are defined globally in app.css */
 
@@ -2374,5 +2334,8 @@
     font-size: 0.75rem;
     color: var(--text-secondary);
     margin-top: 0.25rem;
+  }
+  .gallery-bar {
+    margin-bottom: 1rem;
   }
 </style>

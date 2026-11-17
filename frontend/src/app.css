@@ -381,6 +381,29 @@ a:focus-visible {
   color: var(--accent-solid);
 }
 
+/* THE drop-down filter for many categories (Task 54, audit L2): a "Category" label over a
+   shared/CategorySelect, with the bar's own buttons (Add category) beside it. The icon picker and a
+   dashboard's background gallery use it. */
+.category-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.5rem 0.75rem;
+}
+.category-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+  min-width: 0;
+  flex: 0 1 20rem;
+}
+.category-field select {
+  width: 100%;
+  min-width: 0;
+}
+
 /* Report lists (Task 54, audit L1): THE card a report's rows sit in (Duplicates: one per address;
    Blocked status checks: one per dashboard; Dead links and Check all links: one for the list; Settings ›
    Icons and Backgrounds: one per icon or picture, UsageGroup), and the list of ReportRow rows inside
@@ -512,8 +535,9 @@ a:focus-visible {
 }
 
 /* Muted text: THE "Loading…" line (Task 54, audit L5: <p class="muted">Loading…</p> everywhere, no
-   spinner and no "Loading X…"), and any other quiet line. A component's own .muted still wins. */
-.muted {
+   spinner and no "Loading X…"). Scoped to <p> so nothing else that happens to be called "muted" (a
+   folder's placeholder name on the dashboard, a <span>) changes colour; a component's own .muted wins. */
+p.muted {
   color: var(--text-secondary);
 }
 
@@ -533,7 +557,9 @@ a:focus-visible {
   max-width: 50ch;
   margin: 0 auto;
 }
-.empty-state :global(svg) {
+/* The empty state's own picture (a direct child), not the icons in its buttons. Plain CSS: Svelte's global marker
+   here would be an unknown pseudo-class, and the browser would drop the rule. */
+.empty-state > svg {
   color: var(--text-secondary);
   opacity: 0.6;
   width: var(--icon-empty);

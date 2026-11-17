@@ -844,9 +844,9 @@
               since the {fmtDay(diff.baseline.createdAt)} scan{#if diff.baseline.label} ({diff.baseline.label}){/if}
             </div>
             <div class="diff-filter filter-toggles" role="group" aria-label="Show">
-              <button type="button" aria-pressed={diffFilter === 'new'} onclick={() => (diffFilter = 'new')}>New or changed <span class="count">{diff.counts.new + diff.counts.changed}</span></button>
-              <button type="button" aria-pressed={diffFilter === 'all'} onclick={() => (diffFilter = 'all')}>All <span class="count">{results.length}</span></button>
-              <button type="button" aria-pressed={diffFilter === 'gone'} onclick={() => (diffFilter = 'gone')}>Gone <span class="count">{diff.counts.gone}</span></button>
+              <button type="button" aria-pressed={diffFilter === 'new'} onclick={() => (diffFilter = 'new')}>New or changed <span class="count" aria-label={`${diff.counts.new + diff.counts.changed} shown`}>{diff.counts.new + diff.counts.changed}</span></button>
+              <button type="button" aria-pressed={diffFilter === 'all'} onclick={() => (diffFilter = 'all')}>All <span class="count" aria-label={`${results.length} shown`}>{results.length}</span></button>
+              <button type="button" aria-pressed={diffFilter === 'gone'} onclick={() => (diffFilter = 'gone')}>Gone <span class="count" aria-label={`${diff.counts.gone} shown`}>{diff.counts.gone}</span></button>
             </div>
             {#if hiddenTicked > 0}
               <p class="muted" data-testid="hidden-ticked">{hiddenTickedMessage(hiddenTicked)} <button class="link-btn" onclick={() => (diffFilter = 'all')}>Show all</button></p>

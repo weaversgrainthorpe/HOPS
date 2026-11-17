@@ -64,12 +64,18 @@ describe('lists share one approach (Task 54)', () => {
   it('L3: search boxes are labelled "Search" with a placeholder ending in "…"', () => {
     expect(hits(/placeholder="(Find|Filter|Search) [^"]*"/g)).toEqual([]);
     expect(hits(/<input[^>]*aria-label="(Find|Filter) [^"]*"/g)).toEqual([]);
+    // A search box: type="search", or a text box named Search (the icon picker) or by the search
+    // dialog's title (the dashboard search).
     for (const f of files) {
-      for (const m of f.src.matchAll(/<input[^>]*type="search"[^>]*>/g)) {
+      for (const m of f.src.matchAll(/<input\b[^>]*(type="search"|aria-label="Search"|aria-labelledby="search-title)[^>]*>/g)) {
         const ph = /placeholder="([^"]*)"/.exec(m[0])?.[1];
         if (ph !== undefined) expect(ph, `${f.path}: ${m[0]}`).toMatch(/…$/);
       }
     }
+  });
+
+  it('app.css is plain CSS: no :global(), which a browser drops as an unknown pseudo-class', () => {
+    expect(read('app.css')).not.toMatch(/:global\(/);
   });
 
   it("L4: no page keeps its own copy of the empty look", () => {
@@ -86,6 +92,15 @@ describe('lists share one approach (Task 54)', () => {
 
   it('L5: loading is the muted "Loading…" line, never a spinner block', () => {
     expect(hits(/class="(loading-state|loading-message)"/g)).toEqual([]);
-    expect(hits(/Loading (backups|icons|images|settings)(…|\.\.\.)/g)).toEqual([]);
+    // "Loading X…" only where a whole page or the dashboard search waits for something it names.
+    const ALLOWED = new Set([
+      'lib/components/OtherDashboardsStatus.svelte: Loading the other dashboards…',
+      'lib/components/Navbar.svelte: Loading the other dashboards…',
+      'lib/components/SearchModal.svelte: Loading this dashboard…',
+      'lib/components/admin/IconEditModal.svelte: Loading preview…',
+      'routes/+page.svelte: Loading dashboards…',
+      'routes/add/+page.svelte: Loading your dashboards…'
+    ]);
+    expect(hits(/Loading [a-z][a-z ]*(…|\.\.\.)/g).filter((h) => !ALLOWED.has(h))).toEqual([]);
   });
 });

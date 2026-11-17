@@ -8,6 +8,8 @@ vi.mock('$lib/utils/api', async () => {
 
 import * as api from '$lib/utils/api';
 import DeadLinks from './DeadLinks.svelte';
+import { config } from '$lib/stores/config';
+import type { Config } from '$lib/types';
 
 // Status checks are layered: with the global setting Off, a dashboard, tab, folder or tile
 // set to On is still checked. "Turned off" may only be said when nothing is checked at all.
@@ -37,5 +39,39 @@ describe('DeadLinks states', () => {
     await screen.findByText(/No dead links among the 2 tiles with a status check on/);
     expect(container.querySelector('[data-state="checks-off"]')).toBeNull();
     expect(container.querySelector('[data-state="history"]')).not.toBeNull();
+  });
+});
+
+describe('DeadLinks rows (Task 54: THE report row)', () => {
+  beforeEach(() => vi.mocked(api.getDeadLinks).mockReset());
+
+  it("each row shows the tile's own picture from the dashboards, its name and the one path line", async () => {
+    config.set({
+      schemaVersion: 3, layoutVersion: 2,
+      dashboards: [{ id: 'd', name: 'Home', path: '/home', revision: 1, order: 0, tabs: [{ id: 't', name: 'Main', root: { columns: 24, children: [
+        { kind: 'tile', id: 'pic', name: 'Pic', type: 'link', url: 'https://pic.example.lan/', iconUrl: '/icons/pic.png' },
+        { kind: 'tile', id: 'bare', name: 'Bare', type: 'link', url: 'https://bare.example.lan/' }
+      ] } }] }]
+    } as unknown as Config);
+    const link = (id: string, name: string): api.DeadLink => ({
+      id, name, url: `https://${id}.example.lan/`, dashboardId: 'd', dashboardPath: '/home', dashboardName: 'Home',
+      tabId: 't', folderIds: [], path: ['Home', 'Main'], failingSince: '2026-11-01T00:00:00Z', lastChecked: '2026-11-01T00:00:00Z', lastError: ''
+    });
+    vi.mocked(api.getDeadLinks).mockResolvedValue({ ...report(true, 2), links: [link('pic', 'Pic'), link('bare', 'Bare')] });
+    try {
+      const { container } = render(DeadLinks);
+      const row = await vi.waitFor(() => {
+        const el = container.querySelector('[data-dead-link="pic"]');
+        if (!el) throw new Error('no row');
+        return el;
+      });
+      expect(row.querySelector('.row-pic img')?.getAttribute('src')).toBe('/icons/pic.png');
+      expect(row.querySelector('.row-name')?.textContent).toBe('Pic');
+      expect(row.querySelector('.path')?.textContent).toBe('Home › Main');
+      // No picture of its own: the tile glyph, never an empty image.
+      expect(container.querySelector('[data-dead-link="bare"] .row-pic img')).toBeNull();
+    } finally {
+      config.set(null);
+    }
   });
 });

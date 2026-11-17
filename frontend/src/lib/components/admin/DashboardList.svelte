@@ -620,8 +620,6 @@
   /* Base .btn-primary, .btn-secondary, .btn-danger and .btn-sm styles are in app.css */
   /* The row's Delete is the one Delete look (red fill, bin): no local override. */
 
-
-
   @media (max-width: 640px) {
     .dashboard-item {
       flex-direction: column;
