@@ -183,4 +183,17 @@ describe('Manage detectors', () => {
     expect(msg.textContent).toMatch(/^Header pattern "server"/);
     expect(msg.textContent).not.toContain('Header header');
   });
+
+  it('a failed load says which list and why, and Retry loads it (review M10)', async () => {
+    m.listDetectors.mockReset();
+    m.listDetectors.mockRejectedValueOnce(new Error('HOPS hit an error'));
+    m.listDetectors.mockResolvedValue({ detectors: [det()], problems: [] });
+    render(Page);
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent("Couldn't load the detectors: HOPS hit an error.");
+    await fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+    expect(await screen.findByText('Pi-hole')).toBeTruthy();
+  });
 });
+

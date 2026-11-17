@@ -102,7 +102,7 @@ describe('empty states', () => {
 		expect(emptyMessage(resp({ buffered: 0, matching: 0, records: [] }), 'debug')).toMatch(/^No log lines recorded yet since .+\.$/);
 	});
 	it('a filter that matches nothing says so', () => {
-		expect(emptyMessage(resp({ buffered: 5, matching: 0, records: [] }), 'error')).toMatch(/^No Error lines since .+ — the level filter hides 5 lines\.$/);
+		expect(emptyMessage(resp({ buffered: 5, matching: 0, records: [] }), 'error')).toMatch(/^No lines since .+ — the level filter \(Errors only\) hides 5 lines\.$/);
 	});
 	it('not empty: no message', () => {
 		expect(emptyMessage(resp(), 'debug')).toBeNull();

@@ -11,7 +11,7 @@ vi.mock('$lib/utils/showIt', () => ({ showOnDashboard: vi.fn() }));
 import * as api from '$lib/utils/api';
 import { showOnDashboard } from '$lib/utils/showIt';
 import BlockedStatusChecks from './BlockedStatusChecks.svelte';
-import { config } from '$lib/stores/config';
+import { config, configError } from '$lib/stores/config';
 import type { Config } from '$lib/types';
 import type { LayoutDashboard } from '$lib/types/layout';
 
@@ -42,7 +42,10 @@ beforeEach(() => {
   vi.clearAllMocks();
   globalIs('true');
 });
-afterEach(() => config.set(null));
+afterEach(() => {
+  config.set(null);
+  configError.set(null);
+});
 
 describe('BlockedStatusChecks', () => {
   it('lists each blocked tile: where it is, what blocks it, and a link to its dashboard', async () => {
@@ -95,5 +98,13 @@ describe('BlockedStatusChecks', () => {
     expect(section()).not.toHaveTextContent('No blocked status checks.');
     screen.getByRole('button', { name: 'Retry global setting' }).click();
     await vi.waitFor(() => expect(document.querySelectorAll('[data-testid="bsc-row"]').length).toBe(1));
+  });
+
+  it('dashboards that failed to load: never "Loading…" forever (review M7)', () => {
+    config.set(null);
+    configError.set('HOPS hit an error');
+    render(BlockedStatusChecks);
+    expect(section()).not.toHaveTextContent('Loading…');
+    expect(section()).toHaveTextContent("Can't be shown: the dashboards didn't load (see below).");
   });
 });

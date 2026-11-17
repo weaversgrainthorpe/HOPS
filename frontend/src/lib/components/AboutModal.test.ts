@@ -72,12 +72,12 @@ describe('AboutModal backend version', () => {
   it("says it can't reach the server, not a bare Error", async () => {
     vi.mocked(getBackendVersion).mockRejectedValueOnce(new TypeError('Failed to fetch'));
     render(AboutModal, { onClose: () => {} });
-    expect(await screen.findByText("Can't reach the server")).toBeTruthy();
+    expect(await screen.findByText("Can't reach the HOPS server")).toBeTruthy();
   });
   it('a proxy with the backend down is the same', async () => {
     vi.mocked(getBackendVersion).mockRejectedValueOnce(new HttpStatusError('down', 502));
     render(AboutModal, { onClose: () => {} });
-    expect(await screen.findByText("Can't reach the server")).toBeTruthy();
+    expect(await screen.findByText("Can't reach the HOPS server")).toBeTruthy();
   });
   it('a server that answers with an error stays an error', async () => {
     vi.mocked(getBackendVersion).mockRejectedValueOnce(new HttpStatusError('broken', 500));

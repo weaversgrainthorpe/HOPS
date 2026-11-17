@@ -140,7 +140,7 @@
       await reorderDashboards(attempt);
       saved = attempt;
       list?.settle(false);
-      toast.success('Dashboard order saved');
+      toast.success('Saved the dashboard order');
     } catch (e) {
       problem = e instanceof MigrationFailedError
         ? 'Not saved: HOPS could not read its stored configuration. Your order is kept.'

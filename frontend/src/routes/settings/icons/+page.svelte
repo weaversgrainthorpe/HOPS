@@ -226,12 +226,12 @@
 </p>
 
 {#if loadFailed}
-  <LoadError what="the icons" error={lib.error ?? ''} stale={loaded} onretry={reload} />
+  <LoadError what="the icons" error={lib.error ?? ''} stale={loaded} retryLabel="Retry the icons" onretry={reload} />
 {/if}
 {#if usageError}
   <div class="alert-error block" role="alert">
     Couldn't work out where the icons are used: {endSentence(usageError)}{#if usage}{' '}What each icon shows is from an earlier check and may be out of date.{/if}{' '}Deleting still checks first.
-    <ActionButton action="retry" small onclick={() => void loadUsage()} />
+    <ActionButton action="retry" small ariaLabel="Retry where the icons are used" onclick={() => void loadUsage()} />
   </div>
 {/if}
 

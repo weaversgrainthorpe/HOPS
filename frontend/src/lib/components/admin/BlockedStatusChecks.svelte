@@ -6,7 +6,7 @@
   // follows at once (Edit… turning its check Off removes it). When the global
   // setting is Disabled nothing is checked anywhere, and the page says only that. An unknown
   // global value is never guessed.
-  import { config, dashboardHref } from '$lib/stores/config';
+  import { config, configError, dashboardHref } from '$lib/stores/config';
   import LoadError from '$lib/components/shared/LoadError.svelte';
   import { listSettings } from '$lib/utils/api';
   import { findBlocked, type BlockedRow } from '$lib/editor/blockedStatusChecks';
@@ -61,7 +61,12 @@
   <h2 id="bsc-title" class="section-title">Blocked status checks</h2>
   <p class="lede">Tiles whose status check is On but which aren't checked, because a dashboard, tab or folder above them is Disabled.</p>
   {#if !$config}
-    <p class="muted">Loading…</p>
+    {#if $configError}
+      <!-- Never "Loading…" forever: the error and its Retry are just below (Tiles with their own status rules). -->
+      <p class="muted" role="status" data-state="config-failed">Can't be shown: the dashboards didn't load (see below).</p>
+    {:else}
+      <p class="muted">Loading…</p>
+    {/if}
   {:else if global === null}
     {#if globalError}
       <LoadError what="the global setting for status checks" error={globalError} retryLabel="Retry global setting" onretry={loadGlobal} />

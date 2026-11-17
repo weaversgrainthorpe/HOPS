@@ -23,7 +23,7 @@
       const data = await getBackendVersion();
       backendVersion = data.version || 'Unknown (the server sent no version)';
     } catch (e) {
-      backendVersion = isServerDown(e) ? "Can't reach the server" : 'Error';
+      backendVersion = isServerDown(e) ? "Can't reach the HOPS server" : 'Error';
     }
   });
 

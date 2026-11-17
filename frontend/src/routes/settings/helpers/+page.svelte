@@ -539,7 +539,7 @@
   </div>
 {/if}
 {#if infoError}
-  <LoadError what="the HOPS helper downloads and address" error={infoError} onretry={loadInfo} />
+  <LoadError what="the HOPS helper downloads and address" error={infoError} retryLabel="Retry the downloads and address" onretry={loadInfo} />
 {/if}
 
 <section aria-labelledby="computers-heading">
@@ -549,7 +549,7 @@
   </div>
 
   {#if listError}
-    <LoadError what="the computers" error={listError} stale={!!computers} note="HOPS tries again every few seconds." onretry={loadComputers} />
+    <LoadError what="the computers" error={listError} stale={!!computers} note="HOPS tries again every few seconds." retryLabel="Retry the computers" onretry={loadComputers} />
   {/if}
 
   {#if movedFrom && savedAddress}

@@ -555,7 +555,7 @@ rest yourself, from the screen, without waiting for a release.
   **Save**. In a scan's results, an address that isn't a web page has a
   visible **Copy** button.
 - **Problems look the same everywhere.** When a list can't be loaded, every
-  page says which list and why, in the same red box, with **Retry**; if an
+  page says which list and why, in the same red notice, with **Retry**; if an
   older copy is still shown, it is dimmed and says it may be out of date.
   "Can't reach the HOPS server" is one notice, on dashboards and in
   Settings, in your theme's colours, with **Retry**. In Search, a failure no

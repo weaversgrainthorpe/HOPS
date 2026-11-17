@@ -29,7 +29,8 @@ const offending = (re: RegExp, skip: (rel: string) => boolean = () => false) =>
 
 describe('error look', () => {
   it('error text says "Couldn\'t", never "Failed to" or "could not be loaded"', () => {
-    expect(offending(/['"`>]\s*Failed to /)).toEqual([]);
+    // Anywhere in a string or in markup text, not only at its start ("… : Failed to …").
+    expect(offending(/['"`>][^'"`<\n]*\bFailed to [a-z]/)).toEqual([]);
     expect(offending(/could not be loaded/i)).toEqual([]);
   });
 

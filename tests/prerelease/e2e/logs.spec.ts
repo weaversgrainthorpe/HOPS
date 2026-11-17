@@ -55,7 +55,7 @@ test.describe('Settings › Logs', () => {
 		await expect(logList(page).locator('li.lvl-info').first()).toBeVisible();
 		await page.getByLabel('Level').selectOption('warn');
 		await expect(logList(page).locator('li.lvl-info')).toHaveCount(0);
-		await expect(page.getByText(/the level filter( \(Warn and above\))? hides \d+ (lower-level )?lines?/i)).toBeVisible();
+		await expect(page.getByText(/the level filter( \(Warnings and errors\))? hides \d+ (lower-level )?lines?/i)).toBeVisible();
 		await page.getByLabel('Level').selectOption('debug');
 		await expect(logList(page).locator('li.lvl-info').first()).toBeVisible();
 

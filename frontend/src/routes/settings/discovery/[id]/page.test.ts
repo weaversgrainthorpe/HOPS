@@ -360,3 +360,20 @@ describe('Add and rows the scan replaced', () => {
     expect(m.updateScanResult.mock.calls[0][2].overrides).toMatchObject({ edited: true, description: 'kept' });
   });
 });
+
+// Fix round 1 (review I1): the first read failing is said at once, never a blank page.
+describe('scan load errors', () => {
+  it('a failed first load says which scan and why, with Retry, and Retry shows the scan', async () => {
+    const good = await (api.getScan as unknown as () => Promise<unknown>)();
+    m.getScan.mockReset();
+    m.getScan.mockRejectedValueOnce(new Error('HOPS hit an error'));
+    m.getScan.mockResolvedValue(good);
+    const { container } = render(Page);
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent("Couldn't load this scan: HOPS hit an error.");
+    expect(container.querySelectorAll('tr').length).toBe(0);
+    await fireEvent.click(within(alert).getByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(container.querySelectorAll('tr').length).toBeGreaterThan(3));
+    expect(container.querySelector('[data-load-error]')).toBeNull();
+  });
+});

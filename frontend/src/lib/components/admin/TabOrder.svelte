@@ -77,7 +77,7 @@
       const now = findLayoutDashboard(dashboardId, get(config));
       base = { revision: resp.revision, tabs: (now?.tabs ?? d.tabs).map((t) => ({ id: t.id, name: t.name })) };
       list?.settle(false);
-      toast.success('Tab order saved');
+      toast.success('Saved the tab order');
     } catch (e) {
       if (e instanceof ConflictError) await afterConflict();
       else if (e instanceof MigrationFailedError) {

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { clamp01 } from '$lib/utils/opacity';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
+  import LoadError from '$lib/components/shared/LoadError.svelte';
   import { iconSrc } from '$lib/utils/packagedIcon';
   import type { HeaderConfig, Background } from '$lib/types';
   import type { LayoutDashboard, LayoutTab } from '$lib/types/layout';
@@ -8,7 +9,7 @@
   import BackgroundLayer from './background/BackgroundLayer.svelte';
   import PartyTime from './PartyTime.svelte';
   import { partyActive, endParty } from '$lib/stores/easterEggs';
-  import { layoutStale, loadConfig } from '$lib/stores/config';
+  import { layoutStale, loadConfig, configError } from '$lib/stores/config';
   import { revealRequest, takeReveal, type RevealRequest } from '$lib/stores/reveal';
   import { animationsAllowed } from '$lib/editor/drag/dropAnimation';
   import { playTabSlide } from '$lib/editor/drag/flourishes';
@@ -853,9 +854,8 @@
     {:else if $layoutStale}
       <div role="status" class="layout-refreshing">Refreshing layout…</div>
     {:else}
-      <div role="alert" class="layout-missing">
-        <span>This tab couldn't be loaded.</span>
-        <ActionButton action="retry" small onclick={() => loadConfig()} />
+      <div class="layout-missing">
+        <LoadError what="this tab" error={$configError || 'HOPS sent it without its layout'} onretry={() => loadConfig()} />
       </div>
     {/if}
   {:else}
@@ -989,7 +989,10 @@
     outline-offset: -2px;
   }
 
-  .layout-missing,
+  .layout-missing {
+    margin: 2rem;
+  }
+
   .layout-refreshing {
     margin: 2rem;
     padding: 1rem 1.25rem;
@@ -997,12 +1000,6 @@
     display: flex;
     align-items: center;
     gap: 1rem;
-  }
-
-  .layout-missing {
-    background: color-mix(in srgb, var(--color-error) 15%, transparent);
-    color: var(--color-error-text);
-    border: 1px solid var(--color-error);
   }
 
   .layout-refreshing {

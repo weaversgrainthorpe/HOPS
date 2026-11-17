@@ -146,7 +146,7 @@ describe('Tab order page', () => {
     render(TabOrder, { dashboardId: 'd1' });
     await fireEvent.click(btn('Move t1 down'));
     await fireEvent.click(btn('Save'));
-    await waitFor(() => expect(ok).toHaveBeenCalledWith('Tab order saved'));
+    await waitFor(() => expect(ok).toHaveBeenCalledWith('Saved the tab order'));
     expect(save).toHaveBeenCalledTimes(1);
     const [id, d, rev] = save.mock.calls[0];
     expect(id).toBe('d1');

@@ -569,7 +569,7 @@ describe('/settings/icons', () => {
 		await waitFor(() =>
 			expect(document.querySelector('.offline-note')?.textContent).toContain("Dashboard Icons and preset library icons: couldn't be counted (server down)")
 		);
-		expect(screen.getByText(/Couldn't load the Dashboard Icons list from the server: server down/)).toBeTruthy();
+		expect(screen.getByText(/Couldn't load the Dashboard Icons list: server down\./)).toBeTruthy();
 		// The library's Dashboard Icons are still listed.
 		expect(within(screen.getByRole('list', { name: 'Packaged icons' })).getByText('Docker')).toBeTruthy();
 	});

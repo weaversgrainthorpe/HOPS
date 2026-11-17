@@ -79,3 +79,33 @@ describe('the reachable callback', () => {
     expect(get(mod.isOffline)).toBe(false);
   });
 });
+
+// Review M5: an older, slower failed probe can't undo a newer success.
+describe('overlapping probes', () => {
+  afterEach(async () => {
+    const mod = await import('./network');
+    mod.stopNetworkWatcher();
+    vi.unstubAllGlobals();
+  });
+
+  it('only the newest probe started is applied', async () => {
+    vi.resetModules();
+    let failSlow!: () => void;
+    const fetchMock = vi
+      .fn()
+      // the interval's probe: slow, and it fails
+      .mockImplementationOnce(() => new Promise((_, reject) => (failSlow = () => reject(new Error('timeout')))))
+      // the Retry's probe: answers at once
+      .mockResolvedValue({ ok: true, json: async () => ({ version: 'test' }) });
+    vi.stubGlobal('fetch', fetchMock);
+    const mod = await import('./network');
+    mod.isOffline.set(true);
+    mod.initNetworkWatcher(); // starts the slow probe
+    await mod.checkConnectionNow(); // a newer probe succeeds
+    expect(get(mod.isOffline)).toBe(false);
+    failSlow();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(get(mod.isOffline), 'the older failure is ignored').toBe(false);
+  });
+});
+

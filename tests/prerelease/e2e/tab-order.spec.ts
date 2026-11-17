@@ -84,7 +84,7 @@ test.describe('tab order page', () => {
     await page.getByRole('button', { name: 'Move Tab 55 to the top' }).click();
     await expect(page.getByText('Unsaved changes')).toBeVisible();
     await page.getByRole('button', { name: 'Save', exact: true }).click();
-    await expect(page.getByText('Tab order saved')).toBeVisible();
+    await expect(page.getByText('Saved the tab order')).toBeVisible();
     await expect(page.getByText('No changes')).toBeVisible();
     expect((await serverOrder(page, d.id)).slice(0, 3)).toEqual(['Tab 55', 'Tab 1', 'Tab 2']);
   });
@@ -97,7 +97,7 @@ test.describe('tab order page', () => {
     await page.getByRole('spinbutton').fill('2');
     await page.getByRole('button', { name: 'Move', exact: true }).click();
     await page.getByRole('button', { name: 'Save', exact: true }).click();
-    await expect(page.getByText('Tab order saved')).toBeVisible();
+    await expect(page.getByText('Saved the tab order')).toBeVisible();
     expect((await serverOrder(page, d.id)).slice(0, 5)).toEqual(['Tab 1', 'Tab 10', 'Tab 20', 'Tab 30', 'Tab 2']);
   });
 
@@ -109,7 +109,7 @@ test.describe('tab order page', () => {
     await row3.locator('.grip').dragTo(target);
     await expect(page.getByText('Unsaved changes')).toBeVisible();
     await page.getByRole('button', { name: 'Save', exact: true }).click();
-    await expect(page.getByText('Tab order saved')).toBeVisible();
+    await expect(page.getByText('Saved the tab order')).toBeVisible();
     expect((await serverOrder(page, d.id)).slice(0, 3)).toEqual(['Tab 3', 'Tab 1', 'Tab 2']);
   });
 
@@ -169,7 +169,7 @@ test.describe('tab order page', () => {
     await openTabOrder(page, d.name);
     await page.getByRole('button', { name: 'Move Tab 6 to the top' }).click();
     await page.getByRole('button', { name: 'Save', exact: true }).click();
-    await expect(page.getByText('Tab order saved')).toBeVisible();
+    await expect(page.getByText('Saved the tab order')).toBeVisible();
     await page.goto(d.path);
     await expect(page.getByRole('tab').first()).toHaveAccessibleName(/Tab 6/);
   });

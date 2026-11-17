@@ -212,7 +212,9 @@ const themePresets: Record<string, ThemePreset> = {
  * theme.test.ts against every preset's page and surface colours:
  *  --on-accent          text/icons on --accent-solid (>= 4.5:1);
  *  --accent-text        accent-coloured link text (>= 4.5:1 on the page and surface);
- *  --color-error-text   error text (>= 4.5:1 on the page and surface);
+ *  --color-error-text   error text (>= 4.5:1 on the page and surface, and on their 15 % error tint);
+ *  --color-warning-text / --color-success-text  the same for warnings and successes (.alert-*,
+ *                       shared/ConnectionNotice: the -text token on a 15 % tint of its fill);
  *  --status-*           the header status dot fills (>= 3:1 on the navbar), --status-glyph on them.
  */
 const modeTokens: Record<'light' | 'dark', Record<string, string>> = {
@@ -220,6 +222,8 @@ const modeTokens: Record<'light' | 'dark', Record<string, string>> = {
     '--on-accent': '#0f172a',
     '--accent-text': '#bfdbfe',
     '--color-error-text': '#fecaca',
+    '--color-warning-text': '#fde68a',
+    '--color-success-text': '#bbf7d0',
     '--status-online': '#4ade80',
     '--status-degraded': '#fbbf24',
     '--status-offline': '#fca5a5',
@@ -229,7 +233,9 @@ const modeTokens: Record<'light' | 'dark', Record<string, string>> = {
   light: {
     '--on-accent': '#ffffff',
     '--accent-text': '#1d4ed8',
-    '--color-error-text': '#b91c1c',
+    '--color-error-text': '#991b1b',
+    '--color-warning-text': '#92400e',
+    '--color-success-text': '#166534',
     '--status-online': '#15803d',
     '--status-degraded': '#b45309',
     '--status-offline': '#b91c1c',
@@ -237,6 +243,14 @@ const modeTokens: Record<'light' | 'dark', Record<string, string>> = {
     '--status-glyph': '#ffffff'
   }
 };
+
+/** The status fills (app.css --color-error/-warning/-success), the same in every preset and mode. */
+export const STATUS_FILLS = { error: '#ef4444', warning: '#f59e0b', success: '#10b981' } as const;
+
+/** `a` moved `t` (0–1) of the way towards `b`, as #rrggbb: what color-mix(in srgb, b t, a) gives. */
+export function mixColours(a: string, b: string, t: number): string {
+  return mix(a, b, t);
+}
 
 export const THEME_PRESET_IDS: readonly string[] = Object.keys(themePresets);
 

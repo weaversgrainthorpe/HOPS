@@ -1,5 +1,6 @@
 <script lang="ts">
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
+  import LoadError from '$lib/components/shared/LoadError.svelte';
   // "Add to HOPS" (/add): where the bookmarklet lands. The query parameters only PREFILL this form
   // (as plain text, checked: addToHops.parseAddParams); nothing is created until a signed-in user
   // clicks Add. The tile is placed by the tile dialog's own rules (withNewTile). Where it goes:
@@ -453,8 +454,7 @@
       {/if}
       {#if closeNote}<p class="muted" role="status">{closeNote}</p>{/if}
     {:else if $configError && !$config}
-      <p class="error" role="alert">Your dashboards couldn't be loaded: {$configError}</p>
-      <ActionButton action="retry" onclick={() => loadConfig()} />
+      <LoadError what="your dashboards" error={$configError} onretry={() => loadConfig()} />
     {:else if !$config || $configLoading}
       <p class="muted" role="status">Loading your dashboards…</p>
     {:else if partialHeld}

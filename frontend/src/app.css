@@ -72,11 +72,11 @@
   --color-error-dark: #dc2626;
   --color-warning: #f59e0b;
   --color-warning-dark: #d97706;
-  --color-warning-text: #fcd34d; /* warning-coloured TEXT on the page background (≈ 11:1 on #0f172a) */
+  --color-warning-text: #fde68a; /* warning-coloured TEXT on the page, the surface and their warning tint (theme.ts) */
   --color-success: #10b981;
   --color-success-dark: #059669;
   --color-success-alt: #22c55e;
-  --color-success-text: #86efac; /* success-coloured TEXT on the page and surfaces (>= 4.5:1) */
+  --color-success-text: #bbf7d0; /* success-coloured TEXT on the page, the surface and their success tint (theme.ts) */
   --color-primary: #3b82f6;
   --color-primary-dark: #2563eb;
   /* Solid status fills for WHITE text (>= 4.5:1, checked in theme.test.ts). The plain status colours
@@ -185,7 +185,7 @@
   --accent-solid-hover: #1d4ed8;
   --on-accent: #ffffff;
   --accent-text: #1d4ed8;
-  --color-error-text: #b91c1c;
+  --color-error-text: #991b1b;
   --color-warning-text: #92400e; /* ≈ 7:1 on #f1f5f9 */
   --color-success-text: #166534;
   --status-online: #15803d;

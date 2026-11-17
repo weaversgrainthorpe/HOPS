@@ -2,6 +2,8 @@
   import BackLink from '$lib/components/shared/BackLink.svelte';
   import { iconSrc } from '$lib/utils/packagedIcon';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
+  import LoadError from '$lib/components/shared/LoadError.svelte';
+  import { errorReason } from '$lib/utils/errors';
   import { onMount, onDestroy } from 'svelte';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
@@ -176,6 +178,16 @@
     refresh();
   });
 
+  /** Retry on the load error: read now, instead of waiting for the next poll. */
+  async function retryLoad() {
+    if (pollTimer) {
+      clearTimeout(pollTimer);
+      pollTimer = null;
+    }
+    if (!scan) loading = true;
+    await refresh();
+  }
+
   async function refresh() {
     // Capture scanId at the start of the call. By the time getScan
     // resolves, scanId may have changed (rapid navigation, rescan).
@@ -247,13 +259,9 @@
       // instead of giving up. The user sees the previous progress bar
       // until a successful poll arrives.
       pollFailCount++;
-      if (pollFailCount <= 1) {
-        // First failure — don't even mention it; could be a one-off.
-      } else {
-        loadError = e instanceof Error
-          ? `${e.message} (reconnecting…)`
-          : 'Reconnecting to HOPS…';
-      }
+      // Nothing shown yet: say so at once (never a blank page). While polling a scan already on show,
+      // one blip is not mentioned; from the second, the scan stays on show, dimmed, under the error.
+      if (!scan || pollFailCount > 1) loadError = errorReason(e);
       if (!stopped && scan && (scan.state === 'running' || scan.state === 'pending')) {
         const backoffMs = Math.min(15000, 1000 * Math.pow(2, pollFailCount - 1));
         pollTimer = setTimeout(refresh, backoffMs);
@@ -775,11 +783,23 @@
 
   {#if loading && !scan}
     <p class="muted">Loading…</p>
-  {:else if loadError}
-    <div class="error">{loadError}</div>
+  {:else if loadError && !scan}
+    <LoadError what="this scan" error={loadError} onretry={retryLoad} />
   {:else if scan}
     {@const total = scan.progressTotal || 1}
     {@const pct = Math.min(100, Math.round((scan.progressDone / total) * 100))}
+
+    {#if loadError}
+      <LoadError
+        what="this scan"
+        error={loadError}
+        stale
+        staleNote="What is shown below was loaded earlier and may be out of date."
+        note={scan.state === 'running' || scan.state === 'pending' ? 'HOPS keeps trying by itself (reconnecting…).' : undefined}
+        onretry={retryLoad}
+      />
+    {/if}
+    <div class:stale-data={!!loadError}>
 
     {#if scan.state === 'running' || scan.state === 'pending'}
       <div class="progress">
@@ -1090,6 +1110,7 @@
         {/each}
       </table></div>
     {/if}
+    </div>
   {/if}
 </div>
 

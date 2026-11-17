@@ -188,4 +188,15 @@ describe('BackupsPanel', () => {
     await fireEvent.click(screen.getByRole('button', { name: 'Delete it' }));
     expect(confirmUnknownCleanup).toHaveBeenCalledWith(['icons/' + 'a'.repeat(64)]);
   });
+
+  it('a failed load says which list and why, and Retry loads it (review M10)', async () => {
+    vi.mocked(listBackups).mockRejectedValueOnce(new Error('HOPS hit an error'));
+    render(BackupsPanel);
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent("Couldn't load the backups: HOPS hit an error.");
+    await fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(await screen.findByText(backup.name)).toBeTruthy();
+    expect(document.querySelector('[data-load-error]')).toBeNull();
+  });
 });
+

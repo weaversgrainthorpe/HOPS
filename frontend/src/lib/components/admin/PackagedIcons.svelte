@@ -1,6 +1,7 @@
 <script lang="ts">
   import { iconSrc } from '$lib/utils/packagedIcon';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
+  import LoadError from '$lib/components/shared/LoadError.svelte';
   import { onDestroy, onMount, untrack } from 'svelte';
   import Icon, { iconLoaded, listIcons, loadIcons } from '@iconify/svelte';
   import { toast } from '$lib/stores/toast';
@@ -158,17 +159,22 @@
   </p>
 
   {#if infoError}
-    <div class="alert-error" role="alert">
-      Couldn't load the Dashboard Icons list from the server: {infoError}.{' '}
-      {#if lib.loadedAt}Only the Dashboard Icons in the icon library are listed.{/if}
-      <ActionButton action="retry" small onclick={onRetryInfo} />
-    </div>
+    <LoadError
+      what="the Dashboard Icons list"
+      error={infoError}
+      note={lib.loadedAt ? 'Only the Dashboard Icons in the icon library are listed.' : undefined}
+      retryLabel="Retry the Dashboard Icons list"
+      onretry={onRetryInfo}
+    />
   {/if}
   {#if namesState === 'failed'}
-    <div class="alert-error" role="alert">
-      Couldn't load the full Material Design and Simple Icons name lists: {namesError}. Only their offline icons are listed.
-      <ActionButton action="retry" small onclick={loadNames} />
-    </div>
+    <LoadError
+      what="the full Material Design and Simple Icons name lists"
+      error={namesError}
+      note="Only their offline icons are listed."
+      retryLabel="Retry the icon name lists"
+      onretry={loadNames}
+    />
   {/if}
 
   <div id="packaged-results">
@@ -273,14 +279,6 @@
 
   .small {
     font-size: 0.85rem;
-  }
-
-  .alert-error {
-    margin-bottom: 0.75rem;
-  }
-
-  .alert-error :global(button) {
-    margin-left: 0.5rem;
   }
 
   .field {

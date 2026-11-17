@@ -430,12 +430,12 @@
 </p>
 
 {#if listError}
-  <LoadError what="your backgrounds" error={listError} stale={listLoaded} onretry={reload} />
+  <LoadError what="your backgrounds" error={listError} stale={listLoaded} retryLabel="Retry your backgrounds" onretry={reload} />
 {/if}
 {#if usageError}
   <div class="alert-error block" role="alert">
     Couldn't work out where the backgrounds are used: {endSentence(usageError)}{#if usage}{' '}What each picture shows is from an earlier check and may be out of date.{/if}{' '}Deleting still checks first.
-    <ActionButton action="retry" small onclick={() => void loadUsage()} />
+    <ActionButton action="retry" small ariaLabel="Retry where the backgrounds are used" onclick={() => void loadUsage()} />
   </div>
 {/if}
 {#if usage?.filesError}

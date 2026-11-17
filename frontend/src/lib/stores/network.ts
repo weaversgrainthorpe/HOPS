@@ -73,13 +73,19 @@ function setOffline() {
   offlineSince.set(new Date());
 }
 
+// Probes can overlap (a Retry during the interval's probe). Only the newest one started is applied, so
+// a slow, older failure can't bring the banner back after a newer success.
+let probeSeq = 0;
+
 async function heartbeat() {
+  const seq = ++probeSeq;
   const browserOnline = browser ? navigator.onLine : true;
   if (!browserOnline) {
     setOffline();
     return;
   }
   const reachable = await probeServer();
+  if (seq !== probeSeq) return; // a newer probe started; its answer is the one that counts
   if (reachable) {
     setOnline();
     onReachable?.();

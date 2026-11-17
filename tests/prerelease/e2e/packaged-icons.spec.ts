@@ -332,7 +332,7 @@ test.describe('Settings › Icons › Packaged icons', () => {
 		await page.route('**/api/icons/packaged', (route) => route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"embedded files unreadable"}' }));
 		await openIcons(page);
 		await expect(page.getByTestId('shipped-counts')).toContainText("Dashboard Icons and preset library icons: couldn't be counted");
-		await expect(page.getByRole('alert').filter({ hasText: "Couldn't load the Dashboard Icons list from the server" })).toBeVisible();
+		await expect(page.getByRole('alert').filter({ hasText: "Couldn't load the Dashboard Icons list" })).toBeVisible();
 	});
 
 	test('phone width: no sideways scrolling', async ({ page }) => {

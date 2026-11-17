@@ -4,7 +4,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { THEME_PRESET_IDS, themeTokens, TEXT_PRIMARY, contrastRatio, SCROLLBAR_THUMB_CONTRAST } from './theme';
+import { THEME_PRESET_IDS, themeTokens, TEXT_PRIMARY, contrastRatio, SCROLLBAR_THUMB_CONTRAST, STATUS_FILLS, mixColours } from './theme';
 
 const hex = (h: string) => {
   expect(h, `${h} is a #rrggbb colour`).toMatch(/^#[0-9a-f]{6}$/i);
@@ -52,6 +52,19 @@ describe('theme tokens: every preset × light/dark', () => {
           for (const k of ['--accent-text', '--color-error-text']) {
             expect(ratio(t[k], page), `${k} on page`).toBeGreaterThanOrEqual(4.5);
             expect(ratio(t[k], surface), `${k} on surface`).toBeGreaterThanOrEqual(4.5);
+          }
+        });
+
+        // Fix round 1 (review I4): .alert-* and ConnectionNotice draw the -text token on a 15 % tint of
+        // its fill over the page or the surface; it must stay readable there in every preset.
+        it('error, warning and success text are >= 4.5:1 on their 15 % tint of the page and the surface', () => {
+          for (const [kind, fill] of Object.entries(STATUS_FILLS)) {
+            const k = `--color-${kind}-text`;
+            for (const [where, bg] of [['page', page], ['surface', surface]] as const) {
+              const tint = mixColours(bg, fill, 0.15);
+              expect(ratio(t[k], bg), `${k} on ${where}`).toBeGreaterThanOrEqual(4.5);
+              expect(ratio(t[k], tint), `${k} on the ${where}'s ${kind} tint`).toBeGreaterThanOrEqual(4.5);
+            }
           }
         });
 

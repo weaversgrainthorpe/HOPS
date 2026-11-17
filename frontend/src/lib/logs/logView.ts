@@ -150,8 +150,8 @@ export function logNotices(r: LogsResponse, filter: LogLevel): LogNotice[] {
 export function emptyMessage(r: LogsResponse, filter: LogLevel): string | null {
 	if (r.records.length > 0) return null;
 	if (r.buffered === 0) return `No log lines recorded yet since ${formatWhen(r.startedAt)}.`;
-	const which = filter === 'error' ? 'Error' : `${cap(filter)} or higher`;
-	return `No ${which} lines since ${formatWhen(r.startedAt)} — the level filter hides ${plural(r.buffered, 'line', 'lines')}.`;
+	const which = LEVEL_OPTIONS.find((o) => o.value === filter)?.label ?? filter;
+	return `No lines since ${formatWhen(r.startedAt)} — the level filter (${which}) hides ${plural(r.buffered, 'line', 'lines')}.`;
 }
 
 /** The text for Copy and Download: a header saying what the lines are, then one line per record. */

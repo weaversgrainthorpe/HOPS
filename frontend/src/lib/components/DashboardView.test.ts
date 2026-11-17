@@ -130,8 +130,10 @@ describe('Dashboard view/edit rendering', () => {
     config.set(cfg([broken]));
     const { container } = render(Dashboard, { dashboard: broken });
     await tick();
-    const banner = screen.getByText("This tab couldn't be loaded.").closest('[role="alert"]');
-    expect(banner).not.toBeNull();
+    const banner = screen.getByRole('alert');
+    // The shared load error: what failed, a reason (HOPS's, or that the layout is missing), Retry.
+    expect(banner.textContent).toMatch(/Couldn't load this tab: \S/);
+    expect(within(banner).getByRole('button', { name: 'Retry' })).toBeInTheDocument();
     expect(container.querySelector('.tab-panel')).toBeNull();
     expect(container.querySelector('.tab-canvas')).toBeNull();
   });
