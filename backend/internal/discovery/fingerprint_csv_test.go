@@ -68,6 +68,12 @@ func TestImportReportsEveryLine(t *testing.T) {
 			t.Errorf("line %d: %+v, want %v", n, l, w)
 		}
 	}
+	if rep.FiledUnderOther != 1 || !lineOf(t, rep, 9).FiledUnderOther || lineOf(t, rep, 2).FiledUnderOther {
+		t.Errorf("filed under Other: %d, line 9 %+v", rep.FiledUnderOther, lineOf(t, rep, 9))
+	}
+	if !strings.Contains(rep.Summary(), "1 line was added under Other: its category isn't on this HOPS") {
+		t.Errorf("summary: %q", rep.Summary())
+	}
 	if f, ok, _ := s.LookupFingerprint(7); !ok || f.Category != CategoryOther {
 		t.Errorf("line 9 stored as %+v, want category other", f)
 	}

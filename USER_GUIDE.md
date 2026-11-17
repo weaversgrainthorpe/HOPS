@@ -2587,22 +2587,26 @@ like **Your categories** on Settings › Icons and Settings › Backgrounds.
   icon picker), type a **New category name** and press **Add category**. A
   name must be new, ignoring capitals, and can't be a built-in category's
   name.
-- Each row says how many **detectors**, **fingerprints** and **results in the
-  latest scan** use it. Its buttons are **Change icon**, **Rename** and
-  **Delete**.
+- Each row says how many **detectors**, **fingerprints** and **scan results**
+  use it. The scan results are counted from every scan; when only some are in
+  the latest scan, the row says how many in brackets. Its buttons are
+  **Change icon**, **Rename** and **Delete**.
 - **Delete** asks first. If anything uses the category, choose where those
   detectors, icon fingerprints and scan results go (**Other** is offered
-  first). HOPS moves them all at once, then deletes the category.
-- **Built-in categories** are listed under the section, with a lock. They
-  can't be renamed, given another icon or deleted, but your detectors and
-  fingerprints can go in them.
+  first). HOPS moves them all at once, then deletes the category. While a
+  scan is running, Delete is refused: delete the category when the scan
+  finishes.
+- **Built-in categories** can't be renamed, given another icon or deleted,
+  but your detectors and fingerprints can go in them.
 
 Your categories appear in every Category list: a detector's, an icon
 fingerprint's and each scan result's. Each list has **Other** first, then the
-rest A–Z. If something's category no longer exists (for example from an old
-CSV file), it shows as **Other** with a note saying so. It isn't moved until
-you choose a category. An imported CSV line whose category this HOPS doesn't
-have is added under **Other**, and its line in the report says so.
+rest A–Z. If something's category no longer exists (for example a detector
+from a backup made on another HOPS), it shows as **Other** with a note saying
+so. It isn't moved until you choose a category. An imported CSV line whose
+category this HOPS doesn't have is added under **Other**: its line in the
+report says so, the report has a **Filed under Other only** filter, and a line
+above the list says how many were filed there until your next import.
 
 ### Icon fingerprints
 

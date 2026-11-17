@@ -44,7 +44,24 @@
   let reportPage = $state(1);
   let reportSize = $state(readPageSize(REPORT_KEY));
   let refusedOnly = $state(false);
-  const reportLines = $derived(report ? (refusedOnly ? report.lines.filter((l) => l.status === 'refused') : report.lines) : []);
+  let filedOnly = $state(false);
+  // A line filed under Other is never hidden by "Refused only": both are lines to look at.
+  const reportLines = $derived(
+    report
+      ? filedOnly
+        ? report.lines.filter((l) => l.filedUnderOther)
+        : refusedOnly
+          ? report.lines.filter((l) => l.status === 'refused' || l.filedUnderOther)
+          : report.lines
+      : []
+  );
+  // How many lines of the last import were filed under Other: said on the page until the next
+  // import, also after Dismiss report (the fingerprints themselves just show Other).
+  let filedNotice = $state(0);
+  const filedSentence = (n: number) =>
+    n === 1
+      ? "1 line was added under Other: its category isn't on this HOPS (see Detail)."
+      : `${n} lines were added under Other: their category isn't on this HOPS (see Detail).`;
   const reportShown = $derived(paginate(reportLines, reportPage, reportSize).items);
   let fileInput = $state<HTMLInputElement>();
 
@@ -146,9 +163,12 @@
     report = null;
     reportPage = 1;
     refusedOnly = false;
+    filedOnly = false;
+    filedNotice = 0;
     importing = true;
     try {
       report = await importFingerprints(file);
+      filedNotice = report.filedUnderOther ?? 0;
       await refresh();
     } catch (err) {
       // A whole-file refusal: the server's reason, including the expected header.
@@ -203,6 +223,12 @@
     <div class="alert-error notice" role="alert">{actionError}</div>
   {/if}
 
+  {#if filedNotice > 0}
+    <p class="alert-warning notice" role="status" data-testid="filed-under-other">
+      {filedSentence(filedNotice)}{#if !report} Their fingerprints show the category Other; edit one to choose another.{/if}
+    </p>
+  {/if}
+
   {#if report}
     <section class="report" aria-label="Import result">
       <p class="report-summary"><b>{report.added} added, {report.skipped} skipped, {report.refused} refused</b></p>
@@ -212,7 +238,10 @@
       {#if report.blankLines > 0}<p class="muted small">{report.blankLines} blank {report.blankLines === 1 ? 'line' : 'lines'} ignored.</p>{/if}
       {#if report.lines.length > 0}
         {#if report.refused > 0}
-          <label class="check"><input type="checkbox" bind:checked={refusedOnly} onchange={() => (reportPage = 1)} /> Refused only ({report.refused})</label>
+          <label class="check"><input type="checkbox" bind:checked={refusedOnly} onchange={() => { filedOnly = false; reportPage = 1; }} /> Refused only ({report.refused}){#if filedNotice > 0}, with the lines filed under Other{/if}</label>
+        {/if}
+        {#if filedNotice > 0}
+          <label class="check"><input type="checkbox" bind:checked={filedOnly} onchange={() => { refusedOnly = false; reportPage = 1; }} /> Filed under Other only ({filedNotice})</label>
         {/if}
         <div class="table-scroll">
           <table class="data-table" aria-label="Import report">

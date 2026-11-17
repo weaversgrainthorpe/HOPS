@@ -3,7 +3,7 @@
    * Discovery's "Your categories" section (at the bottom of Settings › Discovery › Detectors): the
    * shared YourCategories section and CategoryDeleteDialog that Settings › Icons and Settings ›
    * Backgrounds use, given icons (the shared icon picker) and what uses each category: detectors,
-   * icon fingerprints and results in the latest scan. Built-in categories are listed locked.
+   * icon fingerprints and scan results (and how many of those are in the latest scan).
    *
    * A category in use is deleted only after choosing where its uses go (Other first); the server
    * moves every detector, fingerprint and scan result there in one go. The list is the shared
@@ -39,7 +39,6 @@
   const cats = $derived($discoveryCategories);
   const asRow = (c: DiscoveryCategoryInfo) => ({ id: c.slug, name: c.name, icon: c.icon });
   const mine = $derived(sortedCategories(cats.list.filter((c) => !c.builtin).map(asRow), []));
-  const builtIns = $derived(sortedCategories(cats.list.filter((c) => c.builtin).map(asRow), DISCOVERY_FIRST_CATEGORY_IDS));
   const bySlug = $derived(new Map(cats.list.map((c) => [c.slug, c])));
   // Everything a delete would have to move (results in every scan).
   const totals = $derived(new Map(cats.list.map((c) => [c.slug, c.uses.detectors + c.uses.fingerprints + c.uses.results])));
@@ -49,7 +48,10 @@
     if (cats.usesError) return 'uses unknown';
     const u = bySlug.get(c.id)?.uses;
     if (!u) return 'uses unknown';
-    return `${plural(u.detectors, 'detector', 'detectors')} · ${plural(u.fingerprints, 'fingerprint', 'fingerprints')} · ${plural(u.latestResults, 'result', 'results')} in the latest scan`;
+    // The scan results a delete would move (every scan's), and how many are in the latest scan when
+    // that differs, so the row never says less than the delete then asks about.
+    const results = plural(u.results, 'scan result', 'scan results') + (u.results !== u.latestResults ? ` (${u.latestResults} in the latest scan)` : '');
+    return `${plural(u.detectors, 'detector', 'detectors')} · ${plural(u.fingerprints, 'fingerprint', 'fingerprints')} · ${results}`;
   }
 
   function describeUses(c: { id: string; name: string }, count: number): string {
@@ -58,7 +60,7 @@
     if (u && u.detectors + u.fingerprints + u.results === count) {
       if (u.detectors) parts.push(plural(u.detectors, 'detector', 'detectors'));
       if (u.fingerprints) parts.push(plural(u.fingerprints, 'icon fingerprint', 'icon fingerprints'));
-      if (u.results) parts.push(plural(u.results, 'scan result', 'scan results'));
+      if (u.results) parts.push(plural(u.results, 'scan result', 'scan results') + ' (from every scan)');
     }
     const what = parts.length ? parts.join(', ').replace(/, ([^,]*)$/, ' and $1') : plural(count, 'detector, fingerprint or scan result', 'detectors, fingerprints and scan results');
     return `"${c.name}" is used by ${what}. They are never deleted with their category: choose where they go.`;
@@ -113,13 +115,12 @@
     {busy}
     {create}
     {rename}
-    ondelete={(c) => void deleter?.remove(c, cats.usesError ? 0 : (totals.get(c.id) ?? 0))}
+    ondelete={(c) => void deleter?.remove(c, totals.get(c.id) ?? 0, !!cats.usesError)}
     {pickIcon}
     defaultIcon="mdi:folder"
     {changeIcon}
     {countText}
-    {builtIns}
-    builtInWhere="Every category, with what uses it, is listed here; built-in ones are under Built-in categories."
+    builtInWhere="Every category, built-in ones too, is in the Category list of each detector, icon fingerprint and scan result."
   />
 </div>
 

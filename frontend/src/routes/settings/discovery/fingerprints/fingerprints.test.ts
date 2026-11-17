@@ -21,7 +21,7 @@ vi.mock('$lib/utils/api', async () => ({
 }));
 
 import * as api from '$lib/utils/api';
-import { categoryList } from '$lib/settings/discoveryCategoryFixture';
+import { categoryList } from '../../../../test/discoveryCategoryFixture';
 import Page from './+page.svelte';
 
 const m = api as unknown as Record<string, ReturnType<typeof vi.fn>>;
@@ -208,6 +208,30 @@ describe('Icon fingerprints page', () => {
     await fireEvent.click(screen.getByLabelText(/Refused only/));
     expect(within(screen.getByRole('table', { name: 'Import report' })).getByText('bad icon')).toBeTruthy();
     expect(within(screen.getByRole('table', { name: 'Import report' })).getAllByRole('row').length).toBe(2);
+  });
+
+  it('lines filed under Other: a summary that stays after Dismiss, their own filter, and Refused only keeps them', async () => {
+    const lines = [
+      { line: 2, status: 'added', hash: 1, detail: 'Good' },
+      { line: 3, status: 'added', hash: 2, detail: 'Lab app (filed under Other: there is no category "lab")', filedUnderOther: true },
+      { line: 4, status: 'refused', hash: 3, detail: 'bad icon' },
+    ];
+    m.importFingerprints.mockResolvedValue({ added: 2, skipped: 0, refused: 1, blankLines: 0, filedUnderOther: 1, summary: 's', lines });
+    render(Page);
+    await screen.findByText('Pi-hole');
+    const input = document.querySelector('input[type="file"]') as HTMLInputElement;
+    await fireEvent.change(input, { target: { files: [new File(['x'], 'a.csv')] } });
+    const notice = await screen.findByTestId('filed-under-other');
+    expect(notice.textContent).toContain("1 line was added under Other: its category isn't on this HOPS (see Detail).");
+    const rows = () => within(screen.getByRole('table', { name: 'Import report' })).getAllByRole('row').slice(1).map((r) => r.textContent);
+    await fireEvent.click(screen.getByLabelText(/Refused only/));
+    expect(rows()).toHaveLength(2);
+    expect(rows().join(' ')).toContain('filed under Other');
+    await fireEvent.click(screen.getByLabelText(/Filed under Other only/));
+    expect(rows()).toHaveLength(1);
+    await fireEvent.click(screen.getByRole('button', { name: 'Dismiss report' }));
+    expect(screen.queryByRole('table', { name: 'Import report' })).toBeNull();
+    expect(screen.getByTestId('filed-under-other').textContent).toContain('1 line was added under Other');
   });
 
   it('an expired session says so', async () => {

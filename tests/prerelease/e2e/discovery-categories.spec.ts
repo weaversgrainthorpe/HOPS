@@ -36,7 +36,7 @@ test('Discovery: add a category, use it on a fingerprint, delete it moving its u
   made.categoryName = categoryName;
   await s.getByRole('button', { name: 'Add category' }).click();
   const row = s.getByRole('list', { name: 'Your categories' }).getByRole('listitem').filter({ hasText: categoryName });
-  await expect(row).toContainText('0 detectors · 0 fingerprints · 0 results in the latest scan');
+  await expect(row).toContainText('0 detectors · 0 fingerprints · 0 scan results');
 
   // A built-in's name is refused in plain words.
   await s.getByLabel('New category name').fill('media');

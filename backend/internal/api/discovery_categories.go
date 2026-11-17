@@ -215,6 +215,14 @@ func (r *Router) handleUpdateDiscoveryCategory(w http.ResponseWriter, req *http.
 // handleDeleteDiscoveryCategory answers {deleted, moved, movedTo}: what moved, so the page says so.
 func (r *Router) handleDeleteDiscoveryCategory(w http.ResponseWriter, req *http.Request, slug string) {
 	moveTo := strings.TrimSpace(req.URL.Query().Get("moveTo"))
+	// A running scan read its detectors when it started and keeps saving results in their
+	// categories, so a delete now would leave results in a category that no longer exists.
+	// The scan slot is held for the delete, so no scan starts during it either.
+	if !r.discoveryOrch.Reserve() {
+		writeJSONError(w, "A scan is running. Delete this category when it finishes.", http.StatusConflict)
+		return
+	}
+	defer r.discoveryOrch.Release()
 	moved, err := r.discoveryStore.DeleteCategory(slug, moveTo)
 	if err != nil {
 		writeDiscoveryCategoryError(w, "delete", err)

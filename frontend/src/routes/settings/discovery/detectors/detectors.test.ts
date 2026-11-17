@@ -20,7 +20,7 @@ vi.mock('$lib/utils/api', async () => ({
 }));
 
 import * as api from '$lib/utils/api';
-import { categoryList } from '$lib/settings/discoveryCategoryFixture';
+import { categoryList } from '../../../../test/discoveryCategoryFixture';
 import Page from './+page.svelte';
 
 const m = api as unknown as Record<string, ReturnType<typeof vi.fn>>;

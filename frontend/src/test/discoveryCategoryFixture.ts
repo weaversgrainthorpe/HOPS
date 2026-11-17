@@ -1,6 +1,7 @@
 /**
  * Tests only: GET /api/discovery/categories as a fresh HOPS answers it (the built-in categories,
- * nothing used), for pages whose tests mock the API. Never imported by the app.
+ * nothing used), for pages whose tests mock the API. Never imported by the app. The Go test
+ * TestFrontendCategoryFixtureMatchesBuiltins checks the list row for row against categories.go.
  */
 import type { DiscoveryCategoryInfo, DiscoveryCategoryList } from '$lib/utils/api';
 

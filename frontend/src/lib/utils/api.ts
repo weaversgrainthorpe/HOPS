@@ -2282,6 +2282,8 @@ export interface ImportLine {
   status: 'added' | 'skipped' | 'refused' | string;
   hash?: number | string;
   detail?: string;
+  /** Added under Other: its category isn't on this HOPS (the detail names it). */
+  filedUnderOther?: boolean;
 }
 
 export interface ImportReport {
@@ -2292,6 +2294,8 @@ export interface ImportReport {
   blankLines: number;
   /** Lines that failed because of a database error (also counted in refused). */
   storeErrors?: number;
+  /** Added lines filed under Other because their category isn't on this HOPS. */
+  filedUnderOther?: number;
   summary: string;
 }
 

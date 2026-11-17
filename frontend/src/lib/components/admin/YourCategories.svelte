@@ -8,8 +8,7 @@
    *
    * Settings › Discovery › Detectors uses it too, with icons: each category shows its icon, Add
    * category takes an icon as well as a name (`pickIcon`, the shared icon picker), each row has
-   * Change icon (`changeIcon`), its count line says what uses it (`countText`), and the locked
-   * built-in categories are listed under the sentence (`builtIns`).
+   * Change icon (`changeIcon`), and its count line says what uses it (`countText`).
    */
   import Icon from '@iconify/svelte';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
@@ -53,15 +52,13 @@
     changeIcon?: (id: string, icon: string) => Promise<void>;
     /** The row's count line, instead of "n icons". */
     countText?: (c: Category) => string;
-    /** The built-in categories, listed locked under the sentence (with `countText`). */
-    builtIns?: readonly Category[];
     /** The sentence's second half, instead of "Every category … is in the Category list at the top of this page." */
     builtInWhere?: string;
   }
 
   let {
     categories, takenNames, counts, noun, loaded, loadFailed, hasBuiltIns, busy = false, create, rename, ondelete,
-    pickIcon, defaultIcon = 'mdi:folder', changeIcon, countText, builtIns, builtInWhere
+    pickIcon, defaultIcon = 'mdi:folder', changeIcon, countText, builtInWhere
   }: Props = $props();
 
   // svelte-ignore state_referenced_locally
@@ -136,7 +133,7 @@
     {#if categories.length === 0}
       <p class="muted">You haven't added any categories yet.</p>
     {:else}
-      <ul class="cat-list" aria-label="Your categories">
+      <ul class="cat-list" class:long-count={!!countText} aria-label="Your categories">
         {#each categories as c (c.id)}
           <li class="cat-row">
             {#if renamingId === c.id}
@@ -179,21 +176,6 @@
         Built-in categories can't be renamed or deleted, but your {noun.many} can go in them.
         {#if builtInWhere}{builtInWhere}{:else}Every category, with how many {noun.many} it holds, is in the Category list at the top of this page.{/if}
       </p>
-    {/if}
-    {#if builtIns && builtIns.length > 0}
-      <details class="builtins">
-        <summary>Built-in categories ({builtIns.length})</summary>
-        <ul class="cat-list" aria-label="Built-in categories">
-          {#each builtIns as c (c.id)}
-            <li class="cat-row" data-locked>
-              {#if pickIcon}{@render catIcon(c.icon ?? '')}{/if}
-              <span class="cat-name">{c.name}</span>
-              <span class="cat-count">{countOf(c)}</span>
-              <span class="cat-lock" title="Built-in: can't be renamed, given another icon or deleted"><Icon icon="mdi:lock-outline" width="18" /><span class="sr-only">Built-in, locked</span></span>
-            </li>
-          {/each}
-        </ul>
-      </details>
     {/if}
   {:else if !loadFailed}
     <p class="muted">Loading…</p>
@@ -294,19 +276,28 @@
     justify-content: center;
   }
 
-  .cat-lock {
-    display: inline-flex;
-    color: var(--text-secondary);
+  /* A count wraps inside its own space. A long one (countText, Discovery's) moves under the name
+     when the list is narrow, so the name and the buttons stay on one line. */
+  .cat-list.long-count {
+    container-type: inline-size;
   }
 
-  .builtins summary {
-    cursor: pointer;
-    color: var(--text-secondary);
-    font-size: 0.9rem;
-    margin: 0.5rem 0;
+  @container (max-width: 36rem) {
+    .long-count .cat-name {
+      flex-basis: 4rem;
+    }
+
+    .long-count .cat-count {
+      order: 3;
+      flex-basis: 100%;
+      text-align: left;
+    }
   }
 
   .cat-count {
+    flex: 0 1 auto;
+    min-width: 0;
+    text-align: right;
     color: var(--text-secondary);
     font-size: 0.85rem;
   }

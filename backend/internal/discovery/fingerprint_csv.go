@@ -43,6 +43,9 @@ type ImportLine struct {
 	Status string `json:"status"` // added | skipped | refused
 	Hash   string `json:"hash"`
 	Detail string `json:"detail"`
+	// FiledUnderOther: added under Other because its category isn't on this
+	// HOPS (Detail names it). Shown however the report is filtered.
+	FiledUnderOther bool `json:"filedUnderOther,omitempty"`
 }
 
 // ImportReport accounts for every non-blank data line.
@@ -54,13 +57,29 @@ type ImportReport struct {
 	Lines      []ImportLine `json:"lines"`
 	// StoreErrors counts lines that failed because of a database error (not
 	// a problem with the line). They are also counted as refused.
-	StoreErrors   int `json:"storeErrors"`
-	firstStoreErr error
+	StoreErrors int `json:"storeErrors"`
+	// FiledUnderOther counts added lines whose category this HOPS doesn't
+	// have: they were added under Other (never silently: each line says so,
+	// and the page keeps a summary line for them).
+	FiledUnderOther int `json:"filedUnderOther"`
+	firstStoreErr   error
 }
 
 // Summary is the one-line totals, always stating the blank lines ignored.
 func (r ImportReport) Summary() string {
-	return fmt.Sprintf("%d added, %d skipped, %d refused; blank lines ignored: %d", r.Added, r.Skipped, r.Refused, r.BlankLines)
+	s := fmt.Sprintf("%d added, %d skipped, %d refused; blank lines ignored: %d", r.Added, r.Skipped, r.Refused, r.BlankLines)
+	if r.FiledUnderOther > 0 {
+		s += "; " + FiledUnderOtherSentence(r.FiledUnderOther)
+	}
+	return s
+}
+
+// FiledUnderOtherSentence: the summary line for lines added under Other.
+func FiledUnderOtherSentence(n int) string {
+	if n == 1 {
+		return "1 line was added under Other: its category isn't on this HOPS (see Detail)"
+	}
+	return fmt.Sprintf("%d lines were added under Other: their category isn't on this HOPS (see Detail)", n)
 }
 
 func (r *ImportReport) add(line int, status, hash, detail string) {
@@ -259,6 +278,10 @@ func (s *Store) importOne(rep *ImportReport, line int, rec []string, addedAt map
 	case err == nil:
 		addedAt[f.Hash] = line
 		rep.add(line, "added", hash, f.Name+note)
+		if note != "" {
+			rep.FiledUnderOther++
+			rep.Lines[len(rep.Lines)-1].FiledUnderOther = true
+		}
 	case errors.As(err, &ex):
 		rep.add(line, "skipped", hash, existsDetail(ex))
 	case errors.Is(err, ErrFingerprintLimit):

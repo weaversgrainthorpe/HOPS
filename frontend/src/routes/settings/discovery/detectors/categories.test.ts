@@ -26,7 +26,7 @@ vi.mock('$lib/utils/api', async () => ({
 
 import * as api from '$lib/utils/api';
 import { CategoryNotEmptyError } from '$lib/utils/api';
-import { categoryList } from '$lib/settings/discoveryCategoryFixture';
+import { categoryList } from '../../../../test/discoveryCategoryFixture';
 import Page from './+page.svelte';
 
 const m = api as unknown as Record<string, ReturnType<typeof vi.fn>>;
@@ -57,19 +57,19 @@ const section = () => screen.findByRole('list', { name: 'Your categories' });
 const rowText = (li: Element) => li.textContent!.replace(/\s+/g, ' ').trim();
 
 describe('Settings › Discovery › Detectors: Your categories', () => {
-  it('lists your own categories with their icon and uses, and the built-in ones locked with the shared sentence', async () => {
+  it('lists your own categories with their icon and uses, and the shared built-in sentence (no list of built-ins)', async () => {
     render(Page);
     const ul = await section();
     expect([...ul.querySelectorAll(':scope > li')].map(rowText)).toEqual([
-      'Lab 1 detector · 2 fingerprints · 1 result in the latest scan',
-      'Spare 0 detectors · 0 fingerprints · 0 results in the latest scan',
+      'Lab 1 detector · 2 fingerprints · 3 scan results (1 in the latest scan)',
+      'Spare 0 detectors · 0 fingerprints · 0 scan results',
     ]);
     expect(within(ul).getByRole('button', { name: 'Change the icon of category Lab' })).toBeTruthy();
     expect(within(ul).getByRole('button', { name: 'Rename category Lab' })).toBeTruthy();
     expect(screen.getByText(/Built-in categories can't be renamed or deleted, but your detectors and fingerprints can go in them\./)).toBeTruthy();
-    const builtins = screen.getByRole('list', { name: 'Built-in categories' });
-    expect(builtins.querySelectorAll('li[data-locked]').length).toBe(16);
-    expect(within(builtins).queryByRole('button')).toBeNull();
+    expect(screen.getByText(/Every category, built-in ones too, is in the Category list of each detector, icon fingerprint and scan result\./)).toBeTruthy();
+    expect(screen.queryByRole('list', { name: 'Built-in categories' })).toBeNull();
+    expect(within(ul).queryByRole('button', { name: 'Delete category Media' })).toBeNull();
     // The detector's category is named from the server's list.
     expect(screen.getAllByText('Lab').length).toBeGreaterThan(1);
   });
@@ -117,7 +117,7 @@ describe('Settings › Discovery › Detectors: Your categories', () => {
     await section();
     await fireEvent.click(screen.getByRole('button', { name: 'Delete category Lab' }));
     const dlg = await screen.findByRole('dialog', { name: 'Delete "Lab"?' });
-    expect(dlg.textContent).toContain('"Lab" is used by 1 detector, 2 icon fingerprints and 3 scan results. They are never deleted with their category: choose where they go.');
+    expect(dlg.textContent).toContain('"Lab" is used by 1 detector, 2 icon fingerprints and 3 scan results (from every scan). They are never deleted with their category: choose where they go.');
     const sel = within(dlg).getByLabelText('Move its uses to') as HTMLSelectElement;
     expect(sel.value).toBe('other');
     expect(sel.options[0].value).toBe('other');
@@ -152,6 +152,23 @@ describe('Settings › Discovery › Detectors: Your categories', () => {
     const ul = await section();
     expect(rowText(ul.querySelector('li')!)).toBe('Lab uses unknown');
     expect(screen.getByRole('alert', { name: '' }).textContent).toContain("Couldn't count what uses each category");
+    // Delete never claims "no uses" it couldn't count; the server still decides.
+    confirmMock.mockResolvedValue(false);
+    await fireEvent.click(screen.getByRole('button', { name: 'Delete category Lab' }));
+    await waitFor(() => expect(confirmMock).toHaveBeenCalledWith(expect.objectContaining({
+      title: 'Delete "Lab"?',
+      message: "HOPS couldn't count what uses it. If anything does, you'll be asked where it goes. This can't be undone.",
+    })));
+  });
+
+  it('a delete refused because a scan is running says so in plain words', async () => {
+    m.deleteDiscoveryCategory.mockRejectedValue(new Error('A scan is running. Delete this category when it finishes.'));
+    render(Page);
+    await section();
+    await fireEvent.click(screen.getByRole('button', { name: 'Delete category Lab' }));
+    const dlg = await screen.findByRole('dialog', { name: 'Delete "Lab"?' });
+    await fireEvent.click(within(dlg).getByRole('button', { name: 'Move uses and delete' }));
+    expect((await within(dlg).findByRole('alert')).textContent).toContain('A scan is running. Delete this category when it finishes.');
   });
 
   it("the detector editor's Category drop-down reads the server's list: Other first, then A–Z with yours", async () => {

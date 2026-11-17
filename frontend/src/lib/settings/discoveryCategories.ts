@@ -57,6 +57,12 @@ export interface ShownCategory {
 export const goneCategoryNote = (slug: string) =>
   `Its category "${slug}" no longer exists, so it shows as Other. Choose a category to keep it.`;
 
+/**
+ * The note for a row that can't change its category (a result already added: its tile is on a
+ * dashboard): only the first sentence, without "Choose a category to keep it."
+ */
+export const noteWithoutChoice = (note: string) => note.replace(/\s*Choose a category to keep it\.$/, '');
+
 /** How a stored category shows: itself, or Other with a note when it isn't in the list. */
 export function categoryShown(list: readonly DiscoveryCategoryInfo[], slug: string | undefined | null): ShownCategory {
   const want = slug || OTHER_CATEGORY;

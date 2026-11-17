@@ -3,7 +3,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, resolve, relative } from 'node:path';
 import { categoryShown, pickableCategory } from './discoveryCategories';
-import { categoryList, BUILTIN_DISCOVERY_CATEGORIES } from './discoveryCategoryFixture';
+import { categoryList, BUILTIN_DISCOVERY_CATEGORIES } from '../../test/discoveryCategoryFixture';
 
 describe('categoryShown', () => {
   const list = categoryList([{ slug: 'lab', name: 'Lab', icon: 'mdi:flask' }]).categories;
@@ -28,8 +28,11 @@ function files(dir: string): string[] {
   const out: string[] = [];
   for (const n of readdirSync(dir)) {
     const p = join(dir, n);
-    if (statSync(p).isDirectory()) out.push(...files(p));
-    else if (/\.(ts|svelte)$/.test(n) && !/\.test\.ts$/.test(n) && !n.startsWith('discoveryCategoryFixture')) out.push(p);
+    // src/test holds test-only code (the fixture with the built-ins, checked against the server's
+    // list by the Go test TestFrontendCategoryFixtureMatchesBuiltins); the app never imports it.
+    if (statSync(p).isDirectory()) {
+      if (p !== join(SRC, 'test')) out.push(...files(p));
+    } else if (/\.(ts|svelte)$/.test(n) && !/\.test\.ts$/.test(n)) out.push(p);
   }
   return out;
 }

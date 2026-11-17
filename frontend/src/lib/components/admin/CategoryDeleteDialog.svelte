@@ -61,9 +61,13 @@
   let target = $state('');
   let error = $state('');
 
-  /** Start deleting `c`, which holds `count` icons or pictures as far as the caller knows. */
-  export async function remove(c: Category, count: number) {
-    if (count > 0) {
+  /**
+   * Start deleting `c`, which holds `count` icons or pictures as far as the caller knows. `unknown`:
+   * the caller couldn't count them (the question says so; the server still refuses, and this dialog
+   * then asks where they go, if it holds any).
+   */
+  export async function remove(c: Category, count: number, unknown = false) {
+    if (count > 0 && !unknown) {
       open = { category: c, count };
       target = moveTarget(c.id);
       error = '';
@@ -71,7 +75,9 @@
     }
     const ok = await confirm({
       title: `Delete "${c.name}"?`,
-      message: `This ${kind} has no ${noun.many}. This can't be undone.`,
+      message: unknown
+        ? `HOPS couldn't count what uses it. If anything does, you'll be asked where it goes. This can't be undone.`
+        : `This ${kind} has no ${noun.many}. This can't be undone.`,
       confirmText: 'Delete',
       confirmStyle: 'danger'
     });

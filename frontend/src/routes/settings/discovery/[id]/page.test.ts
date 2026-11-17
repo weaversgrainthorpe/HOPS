@@ -20,7 +20,7 @@ vi.mock('$lib/utils/api', async () => ({
 }));
 
 import * as api from '$lib/utils/api';
-import { categoryList } from '$lib/settings/discoveryCategoryFixture';
+import { categoryList } from '../../../../test/discoveryCategoryFixture';
 import { toast } from '$lib/stores/toast';
 import Page from './+page.svelte';
 
@@ -413,6 +413,17 @@ describe('discovery result categories', () => {
     expect(link.getAttribute('href')).toBe('/settings/discovery/detectors#your-categories');
     await fireEvent.change(sel, { target: { value: 'media' } });
     await waitFor(() => expect(m.updateScanResult).toHaveBeenCalledWith('s1', 'r1', { category: 'media' }));
+  });
+
+  it('an added row (no drop-down) shows only that its category is gone, not "Choose a category"', async () => {
+    m.getScan.mockResolvedValue({
+      scan,
+      results: [{ ...result('r3', 'http://10.0.0.7/'), curateState: 'promoted', category: 'old-lab', categoryNote: 'Its category "old-lab" no longer exists, so it shows as Other. Choose a category to keep it.' }],
+      recentHosts: [], phase: '', warnings: [],
+    });
+    render(Page);
+    const note = await screen.findByTestId('category-note');
+    expect(note.textContent).toBe('Its category "old-lab" no longer exists, so it shows as Other.');
   });
 
   it("a category list that couldn't be read shows LoadError with Retry, not a guessed drop-down", async () => {

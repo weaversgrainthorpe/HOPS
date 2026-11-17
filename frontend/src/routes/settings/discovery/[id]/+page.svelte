@@ -29,7 +29,7 @@
   import { sortedCategories } from '$lib/utils/categoryOrder';
   import ManageDiscoveryCategoriesLink from '$lib/components/admin/ManageDiscoveryCategoriesLink.svelte';
   import {
-    discoveryCategories, loadDiscoveryCategories, categoryOptions, categoryShown, DISCOVERY_FIRST_CATEGORY_IDS, OTHER_CATEGORY
+    discoveryCategories, loadDiscoveryCategories, categoryOptions, categoryShown, noteWithoutChoice, DISCOVERY_FIRST_CATEGORY_IDS, OTHER_CATEGORY
   } from '$lib/settings/discoveryCategories';
   import { promotableRows, hiddenTickedCount, hiddenTickedMessage, untickUnchangedDefaults } from '$lib/settings/discoverySelection';
   import { rowIcon, draftIcon, draftFromOverrides, rowEntry, draftFromEntry, rowOverrides, vanishedRows, vanishedMessage, type RowDraft } from '$lib/settings/discoveryRowTile';
@@ -1060,7 +1060,7 @@
                   <span class="cat-static">{r.category ?? OTHER_CATEGORY}</span>
                 {/if}
                 {#if r.categoryNote}
-                  <div class="muted small cat-note" data-testid="category-note">{r.categoryNote}</div>
+                  <div class="muted small cat-note" data-testid="category-note">{isPromoted ? noteWithoutChoice(r.categoryNote) : r.categoryNote}</div>
                 {/if}
               </td>
               <td>

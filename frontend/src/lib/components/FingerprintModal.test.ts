@@ -10,7 +10,7 @@ vi.mock('$lib/settings/addIconSeed', async (orig) => ({
   uploadableIconFile: vi.fn(async (f: File) => f),
 }));
 import FingerprintModal from './FingerprintModal.svelte';
-import { categoryList } from '$lib/settings/discoveryCategoryFixture';
+import { categoryList } from '../../test/discoveryCategoryFixture';
 
 const PNG = 'data:image/png;base64,AAEC';
 async function open() {

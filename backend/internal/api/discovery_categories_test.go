@@ -200,3 +200,30 @@ func TestPromoteUsesYourCategoryAndNotesUnknown(t *testing.T) {
 		t.Errorf("Other folder (the unknown category): %v", f)
 	}
 }
+
+// A category is never deleted while a scan runs: the scan keeps saving results in the categories
+// its detectors had when it started.
+func TestDiscoveryCategoryDeleteRefusedWhileScanning(t *testing.T) {
+	r, router, db := setupTestRouterInDir(t, t.TempDir())
+	c := newClient(t, router)
+	seed(t, db)
+	if code, out := c.do("POST", dcPath, map[string]interface{}{"name": "Lab", "icon": "mdi:flask"}); code != 201 {
+		t.Fatalf("create: %d %v", code, out)
+	}
+	if !r.discoveryOrch.Reserve() {
+		t.Fatal("reserve")
+	}
+	code, out := c.do("DELETE", dcPath+"/lab", nil)
+	if code != 409 || errText(out) != "A scan is running. Delete this category when it finishes." {
+		t.Errorf("delete during a scan: %d %v", code, out)
+	}
+	r.discoveryOrch.Release()
+	if code, out := c.do("DELETE", dcPath+"/lab", nil); code != 200 {
+		t.Fatalf("delete after the scan: %d %v", code, out)
+	}
+	// The slot is free again: a scan can start after a delete.
+	if !r.discoveryOrch.Reserve() {
+		t.Fatal("the delete kept the scan slot")
+	}
+	r.discoveryOrch.Release()
+}
