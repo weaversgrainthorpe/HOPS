@@ -1,9 +1,17 @@
-import { categoryLabel, type Fingerprint } from '$lib/utils/api';
+import type { Fingerprint } from '$lib/utils/api';
 
 export type FingerprintSourceFilter = 'all' | 'builtin' | 'added' | 'imported';
 
-/** Rows matching the query (name, hash, category slug or label) and the source filter. */
-export function filterFingerprints(rows: Fingerprint[], q: string, source: FingerprintSourceFilter): Fingerprint[] {
+/**
+ * Rows matching the query (name, hash, category slug or label) and the source filter. `categoryLabel`
+ * names a category from the server's list ($lib/settings/discoveryCategories).
+ */
+export function filterFingerprints(
+	rows: Fingerprint[],
+	q: string,
+	source: FingerprintSourceFilter,
+	categoryLabel: (slug: string) => string = (s) => s
+): Fingerprint[] {
 	const needle = q.trim().toLowerCase();
 	return rows.filter((r) => {
 		if (source !== 'all' && r.source !== source) return false;

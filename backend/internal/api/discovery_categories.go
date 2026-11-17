@@ -1,0 +1,224 @@
+package api
+
+import (
+	"errors"
+	"log/slog"
+	"net/http"
+	"strings"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
+)
+
+// Discovery categories (admin-only):
+//   GET    /api/discovery/categories            the merged list (built-in, then yours), each with its uses
+//   POST   /api/discovery/categories            add one of yours {name, icon}
+//   PATCH  /api/discovery/categories/{slug}     rename and/or change its icon {name?, icon?}
+//   DELETE /api/discovery/categories/{slug}     delete; ?moveTo=<slug> says where its uses go
+// The rules are the Icons and Backgrounds categories' (discovery_categories.go in the discovery package).
+
+type discoveryCategoryWire struct {
+	discovery.CategoryInfo
+	Uses discovery.CategoryUses `json:"uses"`
+}
+
+// discoveryCategoryIconProblem: why icon can't be a category's icon (it becomes the icon of
+// the folder Add to dashboard makes), or "" when it can: an Iconify name, an uploaded icon or a
+// packaged icon, as the shared icon picker gives them.
+func discoveryCategoryIconProblem(icon string) string {
+	switch {
+	case icon == "":
+		return "Choose an icon for the category."
+	case iconifyNamePattern.MatchString(icon), validIconImageURL(icon),
+		iconAssetPath.MatchString(icon) && strings.HasPrefix(icon, "/api/icons/dashboard/") && !strings.Contains(icon, ".."):
+		return ""
+	}
+	return "That icon can't be used for a category. Choose one with the icon picker."
+}
+
+// categoryIconFields: the folder fields for a category's icon (an image is the folder's iconUrl).
+func categoryIconFields(icon string) (name, url string) {
+	if strings.HasPrefix(icon, "/") {
+		return "", icon
+	}
+	return icon, ""
+}
+
+// discoveryCategoryList is the merged list, read once per request.
+func (r *Router) discoveryCategoryList() ([]discovery.CategoryInfo, error) {
+	return r.discoveryStore.Categories()
+}
+
+// builtinDetectorCategoryCounts counts the built-in detectors by category, leaving out those
+// with a stored change (counted from the database with your own).
+func (r *Router) builtinDetectorCategoryCounts() (map[string]int, error) {
+	stored, _, err := r.discoveryStore.ListDetectors()
+	if err != nil {
+		return nil, err
+	}
+	changed := map[string]bool{}
+	for _, u := range stored {
+		changed[u.ID] = true
+	}
+	out := map[string]int{}
+	for _, d := range r.discoveryOrch.Registry().BundledSpecific() {
+		v := discovery.DetectorWireView(d)
+		if v == nil || changed[d.ID()] {
+			continue
+		}
+		c := v.Category
+		if c == "" {
+			c = discovery.CategoryOther
+		}
+		out[c]++
+	}
+	return out, nil
+}
+
+func (r *Router) handleDiscoveryCategoriesCollection(w http.ResponseWriter, req *http.Request) {
+	switch req.Method {
+	case http.MethodGet:
+		r.handleListDiscoveryCategories(w)
+	case http.MethodPost:
+		r.handleCreateDiscoveryCategory(w, req)
+	default:
+		writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
+	}
+}
+
+func (r *Router) handleDiscoveryCategoriesItem(w http.ResponseWriter, req *http.Request) {
+	slug := strings.TrimPrefix(req.URL.Path, "/api/discovery/categories/")
+	if slug == "" || strings.Contains(slug, "/") {
+		writeJSONError(w, "Category required", http.StatusBadRequest)
+		return
+	}
+	switch req.Method {
+	case http.MethodPatch:
+		r.handleUpdateDiscoveryCategory(w, req, slug)
+	case http.MethodDelete:
+		r.handleDeleteDiscoveryCategory(w, req, slug)
+	default:
+		writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
+	}
+}
+
+// handleListDiscoveryCategories answers {categories, usesError?}. The uses are read separately:
+// when they can't be, the list still comes back (every drop-down needs it) and usesError says
+// why, so the page shows the counts as unknown, never as 0.
+func (r *Router) handleListDiscoveryCategories(w http.ResponseWriter) {
+	list, err := r.discoveryCategoryList()
+	if err != nil {
+		slog.Error("discovery: category list failed", "component", "discovery", "error", err)
+		writeJSONError(w, plainFailure("Couldn't load the discovery categories", err), http.StatusInternalServerError)
+		return
+	}
+	resp := map[string]any{}
+	var uses map[string]discovery.CategoryUses
+	builtins, err := r.builtinDetectorCategoryCounts()
+	if err == nil {
+		uses, err = r.discoveryStore.CategoryUsage(builtins)
+	}
+	if err != nil {
+		slog.Error("discovery: category uses failed", "component", "discovery", "error", err)
+		resp["usesError"] = plainFailure("Couldn't count what uses each category", err)
+	}
+	out := make([]discoveryCategoryWire, 0, len(list))
+	for _, c := range list {
+		out = append(out, discoveryCategoryWire{CategoryInfo: c, Uses: uses[c.Slug]})
+	}
+	resp["categories"] = out
+	writeJSON(w, resp)
+}
+
+type discoveryCategoryBody struct {
+	Name *string `json:"name"`
+	Icon *string `json:"icon"`
+}
+
+func writeDiscoveryCategoryError(w http.ResponseWriter, what string, err error) {
+	var ne *discovery.CategoryNameError
+	var ve *discovery.ValidationError
+	var iu *discovery.CategoryInUseError
+	switch {
+	case errors.As(err, &ne):
+		writeJSONError(w, ne.Reason, http.StatusBadRequest)
+	case errors.As(err, &ve):
+		writeJSONError(w, ve.Reason, http.StatusBadRequest)
+	case errors.As(err, &iu):
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusConflict)
+		writeJSONBody(w, map[string]any{"error": iu.Error(), "status": http.StatusConflict, "useCount": iu.Uses.Total(), "uses": iu.Uses})
+	case errors.Is(err, discovery.ErrCategoryBuiltin):
+		writeJSONError(w, err.Error(), http.StatusForbidden)
+	case errors.Is(err, discovery.ErrCategoryNotFound):
+		writeJSONError(w, err.Error(), http.StatusNotFound)
+	case errors.Is(err, discovery.ErrCategoryLimit):
+		writeJSONError(w, err.Error(), http.StatusBadRequest)
+	default:
+		slog.Error("discovery: category "+what+" failed", "component", "discovery", "error", err)
+		writePlainErrorNext(w, http.StatusInternalServerError, "Couldn't "+what+" the category", "See Settings › Logs.", err)
+	}
+}
+
+func (r *Router) handleCreateDiscoveryCategory(w http.ResponseWriter, req *http.Request) {
+	var b discoveryCategoryBody
+	if err := decodeJSONBody(req, &b); err != nil {
+		writeJSONError(w, "Invalid request body", http.StatusBadRequest)
+		return
+	}
+	name, icon := "", ""
+	if b.Name != nil {
+		name = *b.Name
+	}
+	if b.Icon != nil {
+		icon = strings.TrimSpace(*b.Icon)
+	}
+	if p := discoveryCategoryIconProblem(icon); p != "" {
+		writeJSONError(w, p, http.StatusBadRequest)
+		return
+	}
+	c, err := r.discoveryStore.CreateCategory(name, icon)
+	if err != nil {
+		writeDiscoveryCategoryError(w, "add", err)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusCreated)
+	writeJSONBody(w, discoveryCategoryWire{CategoryInfo: c})
+}
+
+func (r *Router) handleUpdateDiscoveryCategory(w http.ResponseWriter, req *http.Request, slug string) {
+	var b discoveryCategoryBody
+	if err := decodeJSONBody(req, &b); err != nil {
+		writeJSONError(w, "Invalid request body", http.StatusBadRequest)
+		return
+	}
+	if b.Name == nil && b.Icon == nil {
+		writeJSONError(w, "Nothing to change: send a name or an icon.", http.StatusBadRequest)
+		return
+	}
+	if b.Icon != nil {
+		icon := strings.TrimSpace(*b.Icon)
+		if p := discoveryCategoryIconProblem(icon); p != "" {
+			writeJSONError(w, p, http.StatusBadRequest)
+			return
+		}
+		b.Icon = &icon
+	}
+	c, err := r.discoveryStore.UpdateCategory(slug, b.Name, b.Icon)
+	if err != nil {
+		writeDiscoveryCategoryError(w, "save", err)
+		return
+	}
+	writeJSON(w, discoveryCategoryWire{CategoryInfo: c})
+}
+
+// handleDeleteDiscoveryCategory answers {deleted, moved, movedTo}: what moved, so the page says so.
+func (r *Router) handleDeleteDiscoveryCategory(w http.ResponseWriter, req *http.Request, slug string) {
+	moveTo := strings.TrimSpace(req.URL.Query().Get("moveTo"))
+	moved, err := r.discoveryStore.DeleteCategory(slug, moveTo)
+	if err != nil {
+		writeDiscoveryCategoryError(w, "delete", err)
+		return
+	}
+	writeJSON(w, map[string]any{"deleted": slug, "moved": moved, "movedTo": moveTo})
+}

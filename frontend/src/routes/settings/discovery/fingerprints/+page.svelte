@@ -13,8 +13,9 @@
   import { confirm } from '$lib/stores/confirmModal';
   import {
     listFingerprints, deleteFingerprint, setFingerprintBuiltinOff, importFingerprints, exportFingerprints,
-    categoryLabel, type Fingerprint, type ImportReport,
+    type Fingerprint, type ImportReport,
   } from '$lib/utils/api';
+  import { discoveryCategories, loadDiscoveryCategories, categoryShown } from '$lib/settings/discoveryCategories';
   import { SIGNED_OUT_TEXT } from '$lib/utils/answerText';
   import { filterFingerprints, type FingerprintSourceFilter } from '$lib/settings/fingerprintRows';
   import Pager from '$lib/components/shared/Pager.svelte';
@@ -49,7 +50,11 @@
 
   const SOURCE_LABEL: Record<string, string> = { builtin: 'Built-in', added: 'Added', imported: 'Imported' };
 
-  const filtered = $derived(exactHash !== null ? rows.filter((r) => r.hash === exactHash) : filterFingerprints(rows, q, source));
+  const filtered = $derived(exactHash !== null ? rows.filter((r) => r.hash === exactHash) : filterFingerprints(rows, q, source, categoryLabel));
+  // Each row's category, named from the server's list (one that no longer exists shows as Other, with the row's note).
+  function categoryLabel(slug: string): string {
+    return categoryShown($discoveryCategories.list, slug).name;
+  }
   const shown = $derived(paginate(filtered, page, pageSize).items);
   const counts = $derived({
     all: rows.length,
@@ -77,6 +82,7 @@
   async function refresh() {
     loading = true;
     loadError = '';
+    void loadDiscoveryCategories();
     try {
       const resp = await listFingerprints();
       rows = resp?.fingerprints ?? [];
@@ -231,6 +237,10 @@
     </section>
   {/if}
 
+  {#if $discoveryCategories.error}
+    <!-- Without the list each category shows by its stored name, never as a guess. -->
+    <LoadError what="the discovery categories" error={$discoveryCategories.error} stale={$discoveryCategories.loaded} retryLabel="Retry the discovery categories" onretry={loadDiscoveryCategories} />
+  {/if}
   {#if loading}
     <p class="muted">Loading…</p>
   {:else if loadError}
@@ -272,7 +282,10 @@
                 </span>
               </td>
               <td><div class="name">{f.name}</div></td>
-              <td>{categoryLabel(String(f.category))}</td>
+              <td>
+                {categoryLabel(String(f.category))}
+                {#if f.categoryNote}<div class="muted small cat-note" data-testid="category-note">{f.categoryNote}</div>{/if}
+              </td>
               <td class="mono">{f.hash}</td>
               <td>
                 <span class="badge badge--{f.source === 'builtin' ? 'info' : f.source === 'added' ? 'success' : 'neutral'}">{SOURCE_LABEL[f.source] ?? f.source}</span>

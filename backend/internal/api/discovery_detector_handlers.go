@@ -32,10 +32,12 @@ import (
 // has a saved override (so the row's fields reflect the override, not
 // the original bundled definition).
 type detectorWire struct {
-	ID            string   `json:"id"`
-	Name          string   `json:"name"`
-	Icon          string   `json:"icon"`
-	Category      string   `json:"category"`
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	Icon     string `json:"icon"`
+	Category string `json:"category"`
+	// CategoryNote: the category no longer exists (it shows as Other); set on lists only.
+	CategoryNote  string   `json:"categoryNote,omitempty"`
 	Description   string   `json:"description"`
 	Ports         []int    `json:"ports"`
 	Paths         []string `json:"paths"`
@@ -176,6 +178,15 @@ func (r *Router) handleListDetectors(w http.ResponseWriter, _ *http.Request) {
 	// show them (they can still be deleted by id).
 	if problems == nil {
 		problems = []discovery.DetectorProblem{}
+	}
+	cats, err := r.discoveryCategoryList()
+	if err != nil {
+		slog.Error("discovery: category list failed", "component", "discovery", "error", err)
+		writeJSONError(w, plainFailureNext("Couldn't load the discovery categories", err, "Reload the page; if it keeps happening, see Settings › Logs."), http.StatusInternalServerError)
+		return
+	}
+	for i := range out {
+		_, out[i].CategoryNote = discovery.ResolveCategory(out[i].Category, cats)
 	}
 	writeJSON(w, map[string]interface{}{"detectors": out, "problems": problems})
 }

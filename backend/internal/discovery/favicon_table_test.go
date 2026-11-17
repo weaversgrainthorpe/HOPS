@@ -32,7 +32,7 @@ func TestBuiltinFingerprintsWellFormed(t *testing.T) {
 		if strings.TrimSpace(m.Name) == "" {
 			t.Errorf("%d: no name", h)
 		}
-		if !IsValidCategory(m.Category) {
+		if !IsBuiltinCategory(m.Category) {
 			t.Errorf("%d %s: unknown category %q", h, m.Name, m.Category)
 		}
 		if m.Desc != m.Name+" (favicon match)" {

@@ -4,12 +4,8 @@
   import Icon from '@iconify/svelte';
   import Modal from '../shared/Modal.svelte';
   import IconPickerModal from './IconPickerModal.svelte';
-  import {
-    CATEGORY_LIST,
-    type DiscoveryDetector,
-    type DiscoveryDetectorInput,
-    type DiscoveryCategory,
-  } from '$lib/utils/api';
+  import { type DiscoveryDetector, type DiscoveryDetectorInput } from '$lib/utils/api';
+  import DiscoveryCategoryField from './DiscoveryCategoryField.svelte';
   import { checkPattern, checkHeaderPattern, checkCertName, MAX_PER_LIST } from '$lib/settings/detectorPatterns';
 
   interface Props {
@@ -27,7 +23,7 @@
   // svelte-ignore state_referenced_locally
   let icon = $state(detector?.icon ?? '');
   // svelte-ignore state_referenced_locally
-  let category = $state<DiscoveryCategory>(detector?.category ?? 'other');
+  let category = $state<string>(detector?.category ?? 'other');
   // svelte-ignore state_referenced_locally
   let portsText = $state((detector?.ports ?? []).join(', '));
   // svelte-ignore state_referenced_locally
@@ -250,11 +246,7 @@
     <div class="row row-split">
       <div>
         <label for="d-cat">Category</label>
-        <select id="d-cat" bind:value={category}>
-          {#each CATEGORY_LIST as c (c.slug)}
-            <option value={c.slug}>{c.label}</option>
-          {/each}
-        </select>
+        <DiscoveryCategoryField id="d-cat" bind:value={category} />
       </div>
       <div>
         <label for="d-icon">Icon</label>

@@ -45,6 +45,9 @@ type Fingerprint struct {
 	Source string `json:"source"`
 	// Enabled is false only for a switched-off built-in.
 	Enabled bool `json:"enabled"`
+	// CategoryNote: set by the API when Category no longer exists (it shows
+	// as Other); never stored.
+	CategoryNote string `json:"categoryNote,omitempty"`
 }
 
 var (
@@ -113,9 +116,10 @@ func validateFingerprintWith(f *Fingerprint, iconExists func(string) bool) error
 	if utf8.RuneCountInString(f.Hint) > maxFingerprintHint {
 		return invalidf("hint is too long (max %d characters)", maxFingerprintHint)
 	}
-	if !IsValidCategory(f.Category) {
-		return invalidf("unknown category %q", f.Category)
+	if strings.TrimSpace(f.Category) == "" {
+		return invalid("category is required")
 	}
+	// Whether it exists (built-in or yours) is checked on save (checkCategory).
 	if f.Icon != "" {
 		if iconExists == nil {
 			return invalid("icon check not configured; cannot verify the icon")
@@ -236,6 +240,11 @@ func (s *Store) addFingerprint(f Fingerprint, claimedBy func(int32) string, icon
 	if err := validateFingerprintWith(&f, iconExists); err != nil {
 		return err
 	}
+	s.catMu.RLock()
+	defer s.catMu.RUnlock()
+	if err := s.checkCategory(f.Category); err != nil {
+		return err
+	}
 	m, isBuiltin := builtinFingerprints()[f.Hash]
 	if isBuiltin {
 		off, err := s.builtinIsOff(f.Hash)
@@ -318,6 +327,11 @@ func (s *Store) UpdateFingerprint(f Fingerprint) error {
 		return err
 	}
 	if err := s.validateFingerprint(&f); err != nil {
+		return err
+	}
+	s.catMu.RLock()
+	defer s.catMu.RUnlock()
+	if err := s.checkCategory(f.Category); err != nil {
 		return err
 	}
 	res, err := s.db.Exec(`UPDATE favicon_fingerprints SET name = ?, category = ?, icon = ?, hint = ?, updated_at = ? WHERE hash = ?`,

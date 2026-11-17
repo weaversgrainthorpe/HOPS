@@ -13,10 +13,11 @@
   import {
     listDetectors, createDetector, updateDetector, deleteDetector,
     keepOverride, resetAllOverrides,
-    CATEGORY_LIST,
-    type DiscoveryDetector, type DiscoveryDetectorInput, type DiscoveryCategory,
+    type DiscoveryDetector, type DiscoveryDetectorInput,
     type DetectorProblem,
   } from '$lib/utils/api';
+  import DiscoveryCategoriesSection from '$lib/components/admin/DiscoveryCategoriesSection.svelte';
+  import { discoveryCategories, categoryShown } from '$lib/settings/discoveryCategories';
   import Modal from '$lib/components/shared/Modal.svelte';
   import DetectorEditModal from '$lib/components/admin/DetectorEditModal.svelte';
   import DetectorHonestyNote from '$lib/components/settings/DetectorHonestyNote.svelte';
@@ -49,7 +50,7 @@
   function sortValue(d: DiscoveryDetector, key: SortKey): string | number {
     switch (key) {
       case 'name': return d.name.toLowerCase();
-      case 'category': return d.category;
+      case 'category': return categoryLabel(d.category).toLowerCase();
       case 'ports': return d.ports[0] ?? 0;
       case 'source':
         // bundled-unmodified < bundled-modified < user — gives a natural grouping.
@@ -278,9 +279,8 @@
     creating = false;
   }
 
-  function categoryLabel(slug: DiscoveryCategory): string {
-    return CATEGORY_LIST.find((c) => c.slug === slug)?.label ?? slug;
-  }
+  // From the server's list (a category that no longer exists shows as Other, with the row's note).
+  const categoryLabel = (slug: string) => categoryShown($discoveryCategories.list, slug).name;
 
   function wireInputFromDetector(d: DiscoveryDetector): DiscoveryDetectorInput {
     return {
@@ -461,7 +461,10 @@
                 <div class="desc">{d.description}</div>
               {/if}
             </td>
-            <td>{categoryLabel(d.category)}</td>
+            <td>
+              {categoryLabel(d.category)}
+              {#if d.categoryNote}<div class="desc cat-note" data-testid="category-note">{d.categoryNote}</div>{/if}
+            </td>
             <td class="mono">{portsSummary(d.ports)}</td>
             <td class="muted">{signatureSummary(d)}</td>
             <td>
@@ -506,6 +509,10 @@
       </tbody>
     </table></div>
   {/if}
+
+  <!-- Your categories: as on Settings › Icons and Settings › Backgrounds, at the bottom of the page
+       that holds what goes in them. A change re-reads the detectors (their categories may move). -->
+  <DiscoveryCategoriesSection onchanged={() => void refresh()} />
 </div>
 
 {#if comparing}

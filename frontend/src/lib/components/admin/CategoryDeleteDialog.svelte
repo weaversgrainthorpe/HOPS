@@ -38,9 +38,14 @@
     /** True while a category is being deleted. */
     busy?: boolean;
     zIndex?: string;
+    /**
+     * The dialog's first sentence for a category holding `count`, instead of '"X" has n icons. Icons
+     * are never deleted with their category: choose where they go.' (Discovery says what uses it.)
+     */
+    describe?: (category: Category, count: number) => string;
   }
 
-  let { categories, firstIds, noun, kind, defaultTarget, deleteCategory, reload, onDeleted, busy = $bindable(false), zIndex }: Props = $props();
+  let { categories, firstIds, noun, kind, defaultTarget, deleteCategory, reload, onDeleted, busy = $bindable(false), zIndex, describe }: Props = $props();
 
   const errText = (e: unknown, fallback: string) => (e instanceof Error && e.message ? e.message : fallback);
   const categoryName = (id: string) => categories.find((c) => c.id === id)?.name ?? id;
@@ -103,7 +108,7 @@
   {@const cd = open}
   <Modal id="category-delete" title={`Delete "${cd.category.name}"?`} titleIcon="mdi:folder-remove-outline" onClose={() => (open = null)} maxWidth="480px" {zIndex}>
     <form class="dialog-form" onsubmit={(e) => { e.preventDefault(); void run(cd.category, target); }}>
-      <p>"{cd.category.name}" has {many(cd.count)}. {capital(noun.many)} are never deleted with their category: choose where they go.</p>
+      <p>{describe ? describe(cd.category, cd.count) : `"${cd.category.name}" has ${many(cd.count)}. ${capital(noun.many)} are never deleted with their category: choose where they go.`}</p>
       <div class="field">
         <label for="category-delete-target">Move its {noun.many} to</label>
         <CategorySelect id="category-delete-target" categories={categories.filter((c) => c.id !== cd.category.id)} {firstIds} bind:value={target} />

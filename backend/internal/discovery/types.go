@@ -99,6 +99,9 @@ type Result struct {
 	// never stored.
 	TileIcon    string `json:"tileIcon,omitempty"`
 	TileIconURL string `json:"tileIconUrl,omitempty"`
+	// CategoryNote is set by the API when Category no longer exists (the
+	// row shows, and is added, as Other); never stored.
+	CategoryNote string `json:"categoryNote,omitempty"`
 }
 
 // Probe is everything we already know about a host by the time detectors

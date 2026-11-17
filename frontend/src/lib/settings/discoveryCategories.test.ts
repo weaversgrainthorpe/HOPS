@@ -1,0 +1,51 @@
+// Task 63: the discovery categories have one source, the server (GET /api/discovery/categories).
+import { describe, it, expect } from 'vitest';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { join, resolve, relative } from 'node:path';
+import { categoryShown, pickableCategory } from './discoveryCategories';
+import { categoryList, BUILTIN_DISCOVERY_CATEGORIES } from './discoveryCategoryFixture';
+
+describe('categoryShown', () => {
+  const list = categoryList([{ slug: 'lab', name: 'Lab', icon: 'mdi:flask' }]).categories;
+  it('names a category from the list, yours included', () => {
+    expect(categoryShown(list, 'lab')).toEqual({ slug: 'lab', name: 'Lab', icon: 'mdi:flask', note: '' });
+    expect(categoryShown(list, 'automation').name).toBe('Smart home');
+  });
+  it('shows one that no longer exists as Other, with a note (never silently)', () => {
+    const s = categoryShown(list, 'old-lab');
+    expect(s.slug).toBe('other');
+    expect(s.note).toContain('"old-lab" no longer exists');
+    expect(pickableCategory(list, 'old-lab')).toBe('other');
+  });
+  it('before the list is read, shows the stored name, never a guess', () => {
+    expect(categoryShown([], 'lab')).toMatchObject({ name: 'lab', note: '' });
+  });
+});
+
+// The guard: no copy of the category list is kept in the app's code. Everything reads the server.
+const SRC = resolve(process.cwd(), 'src');
+function files(dir: string): string[] {
+  const out: string[] = [];
+  for (const n of readdirSync(dir)) {
+    const p = join(dir, n);
+    if (statSync(p).isDirectory()) out.push(...files(p));
+    else if (/\.(ts|svelte)$/.test(n) && !/\.test\.ts$/.test(n) && !n.startsWith('discoveryCategoryFixture')) out.push(p);
+  }
+  return out;
+}
+
+describe('no hard-coded discovery category list in the frontend', () => {
+  const app = files(SRC).map((p) => ({ path: relative(SRC, p), src: readFileSync(p, 'utf8') }));
+  it('has no CATEGORY_LIST, no DiscoveryCategory union and no copy of the built-in names', () => {
+    const hits: string[] = [];
+    for (const f of app) {
+      if (/\bCATEGORY_LIST\b|\bDiscoveryCategory\b(?!Info|List)/.test(f.src)) hits.push(`${f.path}: CATEGORY_LIST / DiscoveryCategory`);
+      // Several built-in display names together are a copy of the list ("Other" is the one fallback).
+      const names = BUILTIN_DISCOVERY_CATEGORIES.map((c) => c.name).filter((n) => n !== 'Other' && n !== 'Media' && n !== 'Network' && n !== 'Code');
+      const found = names.filter((n) => f.src.includes(`'${n}'`) || f.src.includes(`"${n}"`));
+      if (found.length >= 3) hits.push(`${f.path}: ${found.join(', ')}`);
+      if (/'mdi:home-automation'|'mdi:cctv'|'mdi:monitor-dashboard'/.test(f.src) && /slug/.test(f.src)) hits.push(`${f.path}: built-in category icons`);
+    }
+    expect(hits).toEqual([]);
+  });
+});

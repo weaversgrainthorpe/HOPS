@@ -306,6 +306,10 @@ func (r *Router) handleGetScan(w http.ResponseWriter, req *http.Request, scanID 
 	for _, res := range results {
 		res.TileIcon, res.TileIconURL = discovery.SettleResultIcon(res, hasPackagedIcon)
 	}
+	if ae := r.noteResultCategories(results); ae != nil {
+		writeAPIError(w, ae)
+		return
+	}
 	writeJSON(w, map[string]interface{}{
 		"scan":    scan,
 		"results": results,
@@ -439,11 +443,12 @@ func (r *Router) handlePatchResult(w http.ResponseWriter, req *http.Request, sca
 
 	if body.Category != nil {
 		cat := strings.TrimSpace(*body.Category)
-		if !discovery.IsValidCategory(cat) {
-			writeJSONError(w, "Invalid category", http.StatusBadRequest)
-			return
-		}
 		if err := r.discoveryStore.UpdateResultCategory(scanID, resultID, cat); err != nil {
+			var ve *discovery.ValidationError
+			if errors.As(err, &ve) {
+				writeJSONError(w, "The category wasn't saved: "+ve.Reason, http.StatusBadRequest)
+				return
+			}
 			if errors.Is(err, discovery.ErrResultGone) {
 				writeResultsGone(w, r.goneResultsText(scanID, []string{resultID}), http.StatusNotFound)
 				return
@@ -562,6 +567,12 @@ func (r *Router) handlePromoteScan(w http.ResponseWriter, req *http.Request, sca
 	// only once they pass, then the write, with the results marked promoted
 	// in the same transaction. The target's revision is bumped, so an open
 	// edit session on it gets the conflict banner on Save.
+	// The merged category list: each folder made is named and iconned from it.
+	cats, err := r.discoveryCategoryList()
+	if err != nil {
+		writePlainErrorNext(w, http.StatusInternalServerError, "Couldn't read the discovery categories, so nothing was added", "Reload the page; if it keeps happening, see Settings › Logs.", err)
+		return
+	}
 	leaseToken := leaseTokenOf(req)
 	update := func(stored configdoc.Obj) (configdoc.Obj, interface{}, error) {
 		// Into a dashboard being edited elsewhere: refused (a new one never is).
@@ -572,7 +583,7 @@ func (r *Router) handlePromoteScan(w http.ResponseWriter, req *http.Request, sca
 				}
 			}
 		}
-		return promoteInto(stored, &body.Target, ordered)
+		return promoteInto(stored, &body.Target, ordered, cats)
 	}
 	// Checked first with the icons as found; only then is a page's own icon
 	// (a data: address) saved to the icon library and the tile given the
@@ -606,7 +617,7 @@ func (r *Router) handlePromoteScan(w http.ResponseWriter, req *http.Request, sca
 
 // promoteInto adds one tile per result to the target in stored (in place) and
 // returns the response body. It is repeatable (no side effects beyond stored).
-func promoteInto(stored configdoc.Obj, t *promoteTarget, results []*discovery.Result) (configdoc.Obj, interface{}, error) {
+func promoteInto(stored configdoc.Obj, t *promoteTarget, results []*discovery.Result, cats []discovery.CategoryInfo) (configdoc.Obj, interface{}, error) {
 	bad := func(format string, a ...any) error {
 		return newAPIError(http.StatusBadRequest, fmt.Sprintf(format, a...))
 	}
@@ -678,21 +689,22 @@ func promoteInto(stored configdoc.Obj, t *promoteTarget, results []*discovery.Re
 		if ae != nil {
 			return nil, nil, ae
 		}
-		// Group by category, in the order each category first appears.
-		var cats []string
+		// Group by category, in the order each category first appears. A
+		// category that no longer exists files under Other (each such row's
+		// note says so on the results and in the preview, before Add).
+		var order []string
 		byCat := map[string][]*discovery.Result{}
+		infos := map[string]discovery.CategoryInfo{}
 		for _, res := range results {
-			cat := res.Category
-			if cat == "" || !discovery.IsValidCategory(cat) {
-				cat = discovery.CategoryOther
+			info, _ := discovery.ResolveCategory(res.Category, cats)
+			if _, seen := byCat[info.Slug]; !seen {
+				order = append(order, info.Slug)
+				infos[info.Slug] = info
 			}
-			if _, seen := byCat[cat]; !seen {
-				cats = append(cats, cat)
-			}
-			byCat[cat] = append(byCat[cat], res)
+			byCat[info.Slug] = append(byCat[info.Slug], res)
 		}
-		for _, cat := range cats {
-			info := discovery.CategoryInfoFor(cat)
+		for _, cat := range order {
+			info := infos[cat]
 			if f := rootFolderNamed(root, info.DisplayName); f != nil {
 				content, _ := f["content"].(configdoc.Obj)
 				if ae := addTiles(content, byCat[cat], newSize); ae != nil {
@@ -789,11 +801,18 @@ func newCategoryFolder(info discovery.CategoryInfo, results []*discovery.Result,
 	if ae := addTiles(content, results, newSize); ae != nil {
 		return nil, ae
 	}
+	icon, iconURL := categoryIconFields(info.Icon)
 	f := configdoc.Obj{
-		"id": id, "kind": "folder", "name": info.DisplayName, "icon": info.Icon,
+		"id": id, "kind": "folder", "name": info.DisplayName,
 		"size": newSize, "contentSize": "medium", "itemSizing": "own", // made in HOPS: each item at its own size; closed at New item size
 		"display": "expanded", "shape": configdoc.ShapeCreated, "showTitle": true, // made in HOPS: Flat
 		"content": content,
+	}
+	if icon != "" {
+		f["icon"] = icon
+	}
+	if iconURL != "" {
+		f["iconUrl"] = iconURL // an image (an uploaded or packaged icon)
 	}
 	// Its open box holds promoteTilesPerRow Medium tiles a row and every
 	// tile on page 1, never below the open-folder minimum (which counts
@@ -1408,4 +1427,17 @@ func goneText(known map[string]discovery.Replacement, ids []string) string {
 // discovery package.
 func newScanID() string {
 	return discovery.NewID()
+}
+
+// noteResultCategories gives each result whose category no longer exists its
+// note (it shows, and is added, as Other); the stored category is kept.
+func (r *Router) noteResultCategories(results []*discovery.Result) *apiError {
+	cats, err := r.discoveryCategoryList()
+	if err != nil {
+		return plainAPIError(http.StatusInternalServerError, "Couldn't read the discovery categories", err)
+	}
+	for _, res := range results {
+		_, res.CategoryNote = discovery.ResolveCategory(res.Category, cats)
+	}
+	return nil
 }

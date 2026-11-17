@@ -592,6 +592,8 @@ func (r *Router) setupRoutes() {
 	r.handle("/api/discovery/detectors/", r.protected(r.handleDiscoveryDetectorsItem))
 	r.handle("/api/discovery/fingerprints", r.protected(r.handleDiscoveryFingerprintsCollection))
 	r.handle("/api/discovery/fingerprints/", r.protected(r.handleDiscoveryFingerprintsItem))
+	r.handle("/api/discovery/categories", r.protected(r.handleDiscoveryCategoriesCollection))
+	r.handle("/api/discovery/categories/", r.protected(r.handleDiscoveryCategoriesItem))
 	r.handle("/api/discovery/diagnostics", r.protected(r.handleDiscoveryDiagnostics))
 	r.handle("/api/discovery/suggest-cidr", r.protected(r.handleSuggestCIDR))
 

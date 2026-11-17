@@ -11,7 +11,7 @@
   import {
     getDiagnostics, createDetector,
     type DiscoveryResult, type DiscoveryDetector,
-    type DiscoveryDetectorInput, type DiscoveryCategory,
+    type DiscoveryDetectorInput,
     type DetectionSummaryEntry,
   } from '$lib/utils/api';
   import AddIconAction from '$lib/components/AddIconAction.svelte';
@@ -63,7 +63,7 @@
       id: '',
       name: r.suggestedName || `Service on ${r.host}`,
       icon: faviconUrl || '',
-      category: (r.category ?? 'other') as DiscoveryCategory,
+      category: r.category ?? 'other',
       description: '',
       ports: r.port ? [r.port] : [],
       paths: [],

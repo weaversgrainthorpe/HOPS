@@ -1,19 +1,19 @@
 package discovery
 
 // Category catalogue. Each detected service is tagged with one category
-// slug; the curate UI shows it (editable per row) and the promote
-// handler uses it to distribute tiles across dashboard groups
-// automatically — "Sonarr" goes to the "Downloads" group, "Pi-hole" to
-// "Network", etc. — without the admin having to pick a target group
-// per result.
+// slug; the scan results show it (editable per row) and Add to dashboard
+// (promote) makes one folder per category, named and iconned from it.
 //
 // The slug is the canonical identifier (stable across versions, used in
-// raw_fingerprint and the API). The display name + icon are what the
-// promote handler uses when creating a new group from a category.
-//
-// Phase 4 (GUI-managed detectors) will let admins add their own
-// categories via the admin UI. Until then this list is the authoritative
-// set; rows from outside it default to CategoryOther.
+// the API, the fingerprint CSV and the stored rows). There are two kinds:
+//   - the built-in categories below, fixed in code and locked (they can't be
+//     renamed, re-iconned or deleted);
+//   - your own categories, added on Settings › Discovery › Detectors and
+//     stored in the discovery_categories table (discovery_categories.go).
+// Store.Categories is the merged list, the one source of truth for the
+// server and (through GET /api/discovery/categories) the frontend. A stored
+// slug in neither list (an old CSV, a backup from elsewhere) is never
+// re-filed silently: it shows as Other with a note (CategoryNote).
 
 const (
 	CategoryAI             = "ai"
@@ -34,61 +34,62 @@ const (
 	CategoryOther          = "other"
 )
 
-// CategoryInfo describes one category for display + group-creation
-// purposes. DisplayName is what shows up as the group name when promote
-// auto-creates a group; Icon is what the new group gets as its icon
-// (mdi-style — these don't need to be in the dashboard-icons bundle).
+// CategoryInfo describes one category (built-in or yours) for display and
+// folder creation: Add to dashboard names the folder DisplayName and gives
+// it Icon (an Iconify name such as mdi:lan, or an uploaded/packaged icon's
+// address for your own categories).
 type CategoryInfo struct {
-	Slug        string
-	DisplayName string
-	Icon        string
+	Slug        string `json:"slug"`
+	DisplayName string `json:"name"`
+	Icon        string `json:"icon"`
+	Builtin     bool   `json:"builtin"`
+	CreatedAt   string `json:"createdAt,omitempty"`
 }
 
-// categoryCatalogue is the canonical list. Order here is the display
-// order in dropdowns — alphabetical by display name so admins can find
-// entries quickly. ("Other" sits naturally between Notifications and
-// Photos.)
+// categoryCatalogue is the built-in list, alphabetical by display name.
+// The frontend orders every Category drop-down itself (Other first, then
+// A–Z with your own categories).
 var categoryCatalogue = []CategoryInfo{
-	{CategoryAI, "AI", "mdi:robot"},
-	{CategoryAuth, "Authentication", "mdi:lock"},
-	{CategoryCode, "Code", "mdi:source-branch"},
-	{CategoryDocuments, "Documents", "mdi:file-document"},
-	{CategoryDownloads, "Downloads", "mdi:download"},
-	{CategoryIoT, "IoT", "mdi:chip"},
-	{CategoryMedia, "Media", "mdi:play-circle"},
-	{CategoryMonitoring, "Monitoring", "mdi:monitor-dashboard"},
-	{CategoryNetwork, "Network", "mdi:lan"},
-	{CategoryNotifications, "Notifications", "mdi:bell"},
-	{CategoryOther, "Other", "mdi:application"},
-	{CategoryPhotos, "Photos", "mdi:image-multiple"},
-	{CategoryAutomation, "Smart home", "mdi:home-automation"},
-	{CategoryStorage, "Storage", "mdi:nas"},
-	{CategorySurveillance, "Surveillance", "mdi:cctv"},
-	{CategoryVirtualization, "Virtualization", "mdi:server"},
+	{CategoryAI, "AI", "mdi:robot", true, ""},
+	{CategoryAuth, "Authentication", "mdi:lock", true, ""},
+	{CategoryCode, "Code", "mdi:source-branch", true, ""},
+	{CategoryDocuments, "Documents", "mdi:file-document", true, ""},
+	{CategoryDownloads, "Downloads", "mdi:download", true, ""},
+	{CategoryIoT, "IoT", "mdi:chip", true, ""},
+	{CategoryMedia, "Media", "mdi:play-circle", true, ""},
+	{CategoryMonitoring, "Monitoring", "mdi:monitor-dashboard", true, ""},
+	{CategoryNetwork, "Network", "mdi:lan", true, ""},
+	{CategoryNotifications, "Notifications", "mdi:bell", true, ""},
+	{CategoryOther, "Other", "mdi:application", true, ""},
+	{CategoryPhotos, "Photos", "mdi:image-multiple", true, ""},
+	{CategoryAutomation, "Smart home", "mdi:home-automation", true, ""},
+	{CategoryStorage, "Storage", "mdi:nas", true, ""},
+	{CategorySurveillance, "Surveillance", "mdi:cctv", true, ""},
+	{CategoryVirtualization, "Virtualization", "mdi:server", true, ""},
 }
 
-// CategoryCatalogue returns a copy of the catalogue (for API exposure).
-func CategoryCatalogue() []CategoryInfo {
+// BuiltinCategories returns a copy of the built-in categories.
+func BuiltinCategories() []CategoryInfo {
 	out := make([]CategoryInfo, len(categoryCatalogue))
 	copy(out, categoryCatalogue)
 	return out
 }
 
-// CategoryInfoFor returns the catalogue entry for a slug, or the "other"
-// entry if the slug isn't recognised (covers legacy rows / typos / Phase
-// 4 categories that haven't been added to the catalogue yet).
-func CategoryInfoFor(slug string) CategoryInfo {
+// BuiltinCategoryInfo returns the built-in entry for a slug, or the "other"
+// entry if the slug isn't a built-in one. Your own categories are looked up
+// through the Store (Store.Categories, ResolveCategory).
+func BuiltinCategoryInfo(slug string) CategoryInfo {
 	for _, c := range categoryCatalogue {
 		if c.Slug == slug {
 			return c
 		}
 	}
-	return CategoryInfo{Slug: CategoryOther, DisplayName: "Other", Icon: "mdi:application"}
+	return CategoryInfo{Slug: CategoryOther, DisplayName: "Other", Icon: "mdi:application", Builtin: true}
 }
 
-// IsValidCategory reports whether the slug is in the catalogue. Used at
-// API edges where untrusted input lands (PATCH curate state, etc.).
-func IsValidCategory(slug string) bool {
+// IsBuiltinCategory reports whether the slug is a built-in category. Whether
+// a slug is valid at all (built-in or yours) is Store.CategoryKnown.
+func IsBuiltinCategory(slug string) bool {
 	for _, c := range categoryCatalogue {
 		if c.Slug == slug {
 			return true

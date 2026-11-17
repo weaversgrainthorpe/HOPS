@@ -2575,6 +2575,35 @@ is broken, scans show a warning instead of quietly skipping it.
 
 Changes apply to the next scan you start.
 
+#### Your categories
+
+Every result has a category, and **Add *n* to dashboard** puts the tiles in
+one folder per category, named and iconned from it. HOPS has 16 built-in
+categories (AI, Media, Network and so on). You can add your own under **Your
+categories**, at the bottom of **Settings › Discovery › Detectors**. It works
+like **Your categories** on Settings › Icons and Settings › Backgrounds.
+
+- **Add category**: choose an **Icon** (the button left of the name opens the
+  icon picker), type a **New category name** and press **Add category**. A
+  name must be new, ignoring capitals, and can't be a built-in category's
+  name.
+- Each row says how many **detectors**, **fingerprints** and **results in the
+  latest scan** use it. Its buttons are **Change icon**, **Rename** and
+  **Delete**.
+- **Delete** asks first. If anything uses the category, choose where those
+  detectors, icon fingerprints and scan results go (**Other** is offered
+  first). HOPS moves them all at once, then deletes the category.
+- **Built-in categories** are listed under the section, with a lock. They
+  can't be renamed, given another icon or deleted, but your detectors and
+  fingerprints can go in them.
+
+Your categories appear in every Category list: a detector's, an icon
+fingerprint's and each scan result's. Each list has **Other** first, then the
+rest A–Z. If something's category no longer exists (for example from an old
+CSV file), it shows as **Other** with a note saying so. It isn't moved until
+you choose a category. An imported CSV line whose category this HOPS doesn't
+have is added under **Other**, and its line in the report says so.
+
 ### Icon fingerprints
 
 When no detector claims a service, HOPS can still name it from its favicon.

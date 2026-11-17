@@ -6,9 +6,10 @@
   import Modal from '$lib/components/shared/Modal.svelte';
   import IconPickerModal from '$lib/components/admin/IconPickerModal.svelte';
   import {
-    CATEGORY_LIST, createFingerprint, updateFingerprint, uploadIcon, deleteIcon,
+    createFingerprint, updateFingerprint, uploadIcon, deleteIcon,
     type Fingerprint, type FingerprintInput,
   } from '$lib/utils/api';
+  import DiscoveryCategoryField from '$lib/components/admin/DiscoveryCategoryField.svelte';
   import { dataUrlToFile, uploadableIconFile, invalidateKnown, SITE_ICON_UNUSABLE } from '$lib/settings/addIconSeed';
 
   interface Props {
@@ -142,11 +143,7 @@
       </div>
       <div class="row">
         <label for="fp-cat">Category</label>
-        <select id="fp-cat" bind:value={category}>
-          {#each CATEGORY_LIST as c (c.slug)}
-            <option value={c.slug}>{c.label}</option>
-          {/each}
-        </select>
+        <DiscoveryCategoryField id="fp-cat" bind:value={category} manageLink />
       </div>
       <div class="row">
         <label for="fp-icon">Icon</label>
@@ -192,7 +189,7 @@
   .row { display: flex; flex-direction: column; gap: 0.3rem; }
   label { font-weight: 500; font-size: 0.9rem; color: var(--text-primary); }
   .req { color: var(--color-error-text); }
-  input[type="text"], select {
+  input[type="text"] {
     width: 100%; box-sizing: border-box;
   }
   input[readonly] { opacity: 0.7; }

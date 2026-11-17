@@ -225,6 +225,25 @@ func (s *Store) importOne(rep *ImportReport, line int, rec []string, addedAt map
 		Source:   "imported",
 	}
 	hash := strconv.FormatInt(n, 10)
+	// A category this HOPS doesn't have (an old file, another HOPS's own
+	// category) files the line under Other, and the line's report says so:
+	// never re-filed silently.
+	note := ""
+	if f.Category != "" {
+		known, err := s.CategoryKnown(f.Category)
+		if err != nil {
+			rep.StoreErrors++
+			if rep.firstStoreErr == nil {
+				rep.firstStoreErr = err
+			}
+			rep.add(line, "refused", hash, importReason(err))
+			return
+		}
+		if !known {
+			note = fmt.Sprintf(" (filed under Other: there is no category %q)", f.Category)
+			f.Category = CategoryOther
+		}
+	}
 	probe := f
 	if err := validateFingerprintWith(&probe, iconExists); err != nil {
 		rep.add(line, "refused", hash, importReason(err))
@@ -239,7 +258,7 @@ func (s *Store) importOne(rep *ImportReport, line int, rec []string, addedAt map
 	switch {
 	case err == nil:
 		addedAt[f.Hash] = line
-		rep.add(line, "added", hash, f.Name)
+		rep.add(line, "added", hash, f.Name+note)
 	case errors.As(err, &ex):
 		rep.add(line, "skipped", hash, existsDetail(ex))
 	case errors.Is(err, ErrFingerprintLimit):

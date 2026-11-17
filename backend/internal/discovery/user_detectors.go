@@ -185,9 +185,8 @@ func ValidateUserDetector(d *UserDetector) error {
 	if len(d.Name) > 200 {
 		return invalid("name too long (max 200)")
 	}
-	if d.Category != "" && !IsValidCategory(d.Category) {
-		return invalidf("unknown category %q", d.Category)
-	}
+	// Whether the category exists (built-in or yours) is checked by the
+	// Store on save (checkCategory): your own categories live in the database.
 	if len(d.Ports) == 0 {
 		return invalid("at least one port is required")
 	}
@@ -391,6 +390,13 @@ func (s *Store) CreateDetector(d *UserDetector) error {
 	if err := ValidateUserDetector(d); err != nil {
 		return err
 	}
+	s.catMu.RLock()
+	defer s.catMu.RUnlock()
+	if d.Category != "" {
+		if err := s.checkCategory(d.Category); err != nil {
+			return err
+		}
+	}
 	d.CertNames = trimCertNames(d.CertNames)
 	// Cap protection: refuse to create if we're already at the limit.
 	// Only counts `user/*` rows — overrides of bundled detectors don't
@@ -498,6 +504,13 @@ func (s *Store) ListDetectors() ([]*UserDetector, []DetectorProblem, error) {
 func (s *Store) UpdateDetector(d *UserDetector) error {
 	if err := ValidateUserDetector(d); err != nil {
 		return err
+	}
+	s.catMu.RLock()
+	defer s.catMu.RUnlock()
+	if d.Category != "" {
+		if err := s.checkCategory(d.Category); err != nil {
+			return err
+		}
 	}
 	d.CertNames = trimCertNames(d.CertNames)
 	now := time.Now().UTC().Format(time.RFC3339)

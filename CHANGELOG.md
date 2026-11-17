@@ -515,6 +515,14 @@ rest yourself, from the screen, without waiting for a release.
   the favicons of 16 apps (Sonarr, Radarr, Uptime Kuma, Proxmox and others),
   each checked against what the real app serves; switch any off on
   Settings › Discovery › Icon fingerprints.
+- **Your own Discovery categories.** Add, rename, re-icon and delete your
+  own categories under **Your categories** at the bottom of Settings ›
+  Discovery › Detectors, as on Settings › Icons and Settings › Backgrounds.
+  Detectors, icon fingerprints and scan results can use them, and
+  **Add *n* to dashboard** names each new folder and gives it its icon from
+  the category. Deleting one that is in use first asks where its detectors,
+  fingerprints and results go (Other first). The built-in categories stay
+  as they are.
 - **A page's own icon, kept once.** When HOPS knows no icon for an address,
   a new tile gets the page's own icon, saved once into **Discovered** in
   your icons; the same picture is never saved twice.

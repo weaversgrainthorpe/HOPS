@@ -8,6 +8,7 @@ import (
 	"net"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -18,6 +19,10 @@ import (
 type Store struct {
 	db         *sql.DB
 	iconExists func(string) bool // optional, see SetIconExists
+	// catMu: a category delete (Lock) never interleaves with a save that
+	// checked its category was there (RLock), so no save lands in a
+	// category deleted under it.
+	catMu sync.RWMutex
 }
 
 // NewStore constructs a Store. Caller owns the *sql.DB lifecycle.
@@ -426,6 +431,11 @@ func (s *Store) DeleteResult(scanID, resultID string) error {
 // on promoted rows (their tile is already on a dashboard; re-categorising
 // would be misleading).
 func (s *Store) UpdateResultCategory(scanID, resultID, category string) error {
+	s.catMu.RLock()
+	defer s.catMu.RUnlock()
+	if err := s.checkCategory(category); err != nil {
+		return err
+	}
 	res, err := s.db.Exec(
 		`UPDATE scan_results SET category = ? WHERE id = ? AND scan_id = ? AND curate_state != ?`,
 		category, resultID, scanID, CuratePromoted,

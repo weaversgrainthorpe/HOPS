@@ -10,6 +10,7 @@ vi.mock('$lib/stores/auth', () => ({
 vi.mock('$lib/stores/confirmModal', () => ({ confirm: vi.fn(async () => true) }));
 vi.mock('$lib/utils/api', async () => ({
   ...(await vi.importActual<object>('$lib/utils/api')),
+  getDiscoveryCategories: vi.fn(),
   listDetectors: vi.fn(),
   createDetector: vi.fn(),
   updateDetector: vi.fn(),
@@ -19,6 +20,7 @@ vi.mock('$lib/utils/api', async () => ({
 }));
 
 import * as api from '$lib/utils/api';
+import { categoryList } from '$lib/settings/discoveryCategoryFixture';
 import Page from './+page.svelte';
 
 const m = api as unknown as Record<string, ReturnType<typeof vi.fn>>;
@@ -35,6 +37,7 @@ function det(over: Record<string, unknown> = {}) {
 beforeEach(() => {
   Object.values(m).forEach((f) => f.mockReset?.());
   m.listDetectors.mockResolvedValue({ detectors: [det()], problems: [] });
+  m.getDiscoveryCategories.mockResolvedValue(categoryList());
 });
 
 describe('Manage detectors', () => {

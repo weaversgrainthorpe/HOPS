@@ -1,0 +1,178 @@
+// Task 63: Your categories at the bottom of Settings › Discovery › Detectors, the same section,
+// rename form and delete flow as Settings › Icons and Settings › Backgrounds, with icons and
+// what uses each category. Every Category drop-down reads the server's list.
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/svelte';
+import { writable } from 'svelte/store';
+
+vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}), beforeNavigate: vi.fn(), afterNavigate: vi.fn() }));
+vi.mock('$lib/stores/auth', () => ({
+  isAuthenticated: writable(true),
+  waitForAuthChecked: vi.fn(async () => {}),
+}));
+const confirmMock = vi.hoisted(() => vi.fn());
+vi.mock('$lib/stores/confirmModal', async () => ({
+  ...(await vi.importActual<object>('$lib/stores/confirmModal')),
+  confirm: confirmMock,
+}));
+vi.mock('$lib/utils/api', async () => ({
+  ...(await vi.importActual<object>('$lib/utils/api')),
+  listDetectors: vi.fn(),
+  getDiscoveryCategories: vi.fn(),
+  createDiscoveryCategory: vi.fn(),
+  updateDiscoveryCategory: vi.fn(),
+  deleteDiscoveryCategory: vi.fn(),
+}));
+
+import * as api from '$lib/utils/api';
+import { CategoryNotEmptyError } from '$lib/utils/api';
+import { categoryList } from '$lib/settings/discoveryCategoryFixture';
+import Page from './+page.svelte';
+
+const m = api as unknown as Record<string, ReturnType<typeof vi.fn>>;
+
+function det(over: Record<string, unknown> = {}) {
+  return {
+    id: 'user/lab-app', name: 'Lab app', icon: '', category: 'lab', description: '', ports: [80],
+    paths: [], urlPath: '', bodyContains: ['lab app'], titleContains: [], headerKeys: [], faviconHashes: [],
+    bodyPatterns: [], titlePatterns: [], headerPatterns: [], certNames: [], certPatterns: [],
+    confidence: 'high', enabled: true, source: 'user', ...over,
+  };
+}
+
+const mine = () =>
+  categoryList([
+    { slug: 'lab', name: 'Lab', icon: 'mdi:flask', uses: { detectors: 1, fingerprints: 2, results: 3, latestResults: 1 } },
+    { slug: 'spare', name: 'Spare', icon: 'mdi:folder' },
+  ]);
+
+beforeEach(() => {
+  Object.values(m).forEach((f) => f.mockReset?.());
+  confirmMock.mockReset();
+  m.listDetectors.mockResolvedValue({ detectors: [det()], problems: [] });
+  m.getDiscoveryCategories.mockResolvedValue(mine());
+});
+
+const section = () => screen.findByRole('list', { name: 'Your categories' });
+const rowText = (li: Element) => li.textContent!.replace(/\s+/g, ' ').trim();
+
+describe('Settings › Discovery › Detectors: Your categories', () => {
+  it('lists your own categories with their icon and uses, and the built-in ones locked with the shared sentence', async () => {
+    render(Page);
+    const ul = await section();
+    expect([...ul.querySelectorAll(':scope > li')].map(rowText)).toEqual([
+      'Lab 1 detector · 2 fingerprints · 1 result in the latest scan',
+      'Spare 0 detectors · 0 fingerprints · 0 results in the latest scan',
+    ]);
+    expect(within(ul).getByRole('button', { name: 'Change the icon of category Lab' })).toBeTruthy();
+    expect(within(ul).getByRole('button', { name: 'Rename category Lab' })).toBeTruthy();
+    expect(screen.getByText(/Built-in categories can't be renamed or deleted, but your detectors and fingerprints can go in them\./)).toBeTruthy();
+    const builtins = screen.getByRole('list', { name: 'Built-in categories' });
+    expect(builtins.querySelectorAll('li[data-locked]').length).toBe(16);
+    expect(within(builtins).queryByRole('button')).toBeNull();
+    // The detector's category is named from the server's list.
+    expect(screen.getAllByText('Lab').length).toBeGreaterThan(1);
+  });
+
+  it('creates a category with a name and an icon; a taken or built-in name is refused first', async () => {
+    render(Page);
+    await section();
+    await fireEvent.input(screen.getByLabelText('New category name'), { target: { value: 'media' } });
+    await fireEvent.click(screen.getByRole('button', { name: 'Add category' }));
+    expect((await screen.findByText('There is already a category called "media".')).getAttribute('role')).toBe('alert');
+    expect(m.createDiscoveryCategory).not.toHaveBeenCalled();
+    m.createDiscoveryCategory.mockResolvedValue({ slug: 'rack', name: 'Rack', icon: 'mdi:folder', builtin: false });
+    m.getDiscoveryCategories.mockResolvedValue(categoryList([{ slug: 'rack', name: 'Rack' }]));
+    await fireEvent.input(screen.getByLabelText('New category name'), { target: { value: ' Rack ' } });
+    await fireEvent.click(screen.getByRole('button', { name: 'Add category' }));
+    await waitFor(() => expect(m.createDiscoveryCategory).toHaveBeenCalledWith({ name: 'Rack', icon: 'mdi:folder' }));
+    await waitFor(async () => expect((await section()).textContent).toContain('Rack'));
+  });
+
+  it('renames one with the shared rename form', async () => {
+    m.updateDiscoveryCategory.mockResolvedValue({});
+    render(Page);
+    await section();
+    await fireEvent.click(screen.getByRole('button', { name: 'Rename category Spare' }));
+    await fireEvent.input(screen.getByLabelText('New name for Spare'), { target: { value: 'Extra' } });
+    await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(m.updateDiscoveryCategory).toHaveBeenCalledWith('spare', { name: 'Extra' }));
+  });
+
+  it('an unused category is deleted after the shared delete question', async () => {
+    m.deleteDiscoveryCategory.mockResolvedValue(undefined);
+    confirmMock.mockResolvedValue(true);
+    render(Page);
+    await section();
+    await fireEvent.click(screen.getByRole('button', { name: 'Delete category Spare' }));
+    await waitFor(() => expect(confirmMock).toHaveBeenCalledWith(expect.objectContaining({
+      title: 'Delete "Spare"?', confirmText: 'Delete', confirmStyle: 'danger',
+    })));
+    await waitFor(() => expect(m.deleteDiscoveryCategory).toHaveBeenCalledWith('spare', {}));
+  });
+
+  it('a category in use asks where its uses go, Other first, and says what uses it', async () => {
+    m.deleteDiscoveryCategory.mockResolvedValue(undefined);
+    render(Page);
+    await section();
+    await fireEvent.click(screen.getByRole('button', { name: 'Delete category Lab' }));
+    const dlg = await screen.findByRole('dialog', { name: 'Delete "Lab"?' });
+    expect(dlg.textContent).toContain('"Lab" is used by 1 detector, 2 icon fingerprints and 3 scan results. They are never deleted with their category: choose where they go.');
+    const sel = within(dlg).getByLabelText('Move its uses to') as HTMLSelectElement;
+    expect(sel.value).toBe('other');
+    expect(sel.options[0].value).toBe('other');
+    expect(confirmMock).not.toHaveBeenCalled();
+    await fireEvent.click(within(dlg).getByRole('button', { name: 'Move uses and delete' }));
+    await waitFor(() => expect(m.deleteDiscoveryCategory).toHaveBeenCalledWith('lab', { moveTo: 'other' }));
+  });
+
+  it('one that gained uses since the list was read: the server refuses and the dialog asks', async () => {
+    m.deleteDiscoveryCategory.mockRejectedValueOnce(new CategoryNotEmptyError('"Spare" is used by 2 scan results.', 2));
+    confirmMock.mockResolvedValue(true);
+    render(Page);
+    await section();
+    await fireEvent.click(screen.getByRole('button', { name: 'Delete category Spare' }));
+    const dlg = await screen.findByRole('dialog', { name: 'Delete "Spare"?' });
+    expect(dlg.textContent).toContain('"Spare" is used by 2 detectors, fingerprints and scan results.');
+  });
+
+  it("a list that couldn't be read shows LoadError with Retry, never an empty section", async () => {
+    m.getDiscoveryCategories.mockRejectedValue(new Error('Server error'));
+    render(Page);
+    expect(await screen.findByText(/Couldn't load the discovery categories: Server error/)).toBeTruthy();
+    expect(screen.queryByText("You haven't added any categories yet.")).toBeNull();
+    m.getDiscoveryCategories.mockResolvedValue(mine());
+    await fireEvent.click(screen.getByRole('button', { name: 'Retry the discovery categories' }));
+    await section();
+  });
+
+  it("uses that couldn't be counted are shown as unknown, never as 0", async () => {
+    m.getDiscoveryCategories.mockResolvedValue({ ...mine(), usesError: "Couldn't count what uses each category: disk I/O error" });
+    render(Page);
+    const ul = await section();
+    expect(rowText(ul.querySelector('li')!)).toBe('Lab uses unknown');
+    expect(screen.getByRole('alert', { name: '' }).textContent).toContain("Couldn't count what uses each category");
+  });
+
+  it("the detector editor's Category drop-down reads the server's list: Other first, then A–Z with yours", async () => {
+    render(Page);
+    await section();
+    await fireEvent.click(screen.getByRole('button', { name: /Add detector/ }));
+    const sel = (await screen.findByLabelText('Category')) as HTMLSelectElement;
+    const opts = [...sel.options].map((o) => o.textContent);
+    expect(opts[0]).toBe('Other');
+    expect(opts).toContain('Lab');
+    expect(opts.indexOf('Lab')).toBeLessThan(opts.indexOf('Media'));
+    expect(sel.querySelector('optgroup')).toBeTruthy();
+  });
+
+  it('a detector whose category no longer exists shows Other with a note, in the list and the editor', async () => {
+    m.listDetectors.mockResolvedValue({ detectors: [det({ category: 'old-lab', categoryNote: 'Its category "old-lab" no longer exists, so it shows as Other. Choose a category to keep it.' })], problems: [] });
+    render(Page);
+    expect((await screen.findByTestId('category-note')).textContent).toContain('"old-lab" no longer exists');
+    await fireEvent.click(screen.getByRole('button', { name: 'Edit detector Lab app' }));
+    const sel = (await screen.findByLabelText('Category')) as HTMLSelectElement;
+    await waitFor(() => expect(sel.value).toBe('other'));
+    expect((await screen.findByTestId('category-gone')).textContent).toContain('"old-lab" no longer exists');
+  });
+});

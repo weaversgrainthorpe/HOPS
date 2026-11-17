@@ -11,6 +11,7 @@ vi.mock('$lib/stores/auth', () => ({
 vi.mock('$lib/stores/confirmModal', () => ({ confirm: vi.fn(async () => true) }));
 vi.mock('$lib/utils/api', async () => ({
   ...(await vi.importActual<object>('$lib/utils/api')),
+  getDiscoveryCategories: vi.fn(),
   getScan: vi.fn(),
   getScanDiff: vi.fn(),
   updateScanResult: vi.fn(),
@@ -19,6 +20,7 @@ vi.mock('$lib/utils/api', async () => ({
 }));
 
 import * as api from '$lib/utils/api';
+import { categoryList } from '$lib/settings/discoveryCategoryFixture';
 import { toast } from '$lib/stores/toast';
 import Page from './+page.svelte';
 
@@ -34,6 +36,7 @@ function result(id: string, suggestedUrl: string) {
 beforeEach(() => {
   Object.values(m).forEach((f) => f.mockReset?.());
   m.getScanDiff.mockResolvedValue({ baselineId: '', new: [], changed: [], gone: [] });
+  m.getDiscoveryCategories.mockResolvedValue(categoryList());
   m.getScan.mockResolvedValue({
     scan: { id: 's1', createdAt: '2026-11-12T10:00:00Z', cidr: '10.0.0.0/24', intensity: 'normal', state: 'complete', progressTotal: 1, progressDone: 1 },
     results: [result('r1', 'javascript:alert(1)'), result('r2', 'http://10.0.0.5:80/'), result('r3', 'http://')],
@@ -375,5 +378,47 @@ describe('scan load errors', () => {
     await fireEvent.click(within(alert).getByRole('button', { name: 'Retry' }));
     await waitFor(() => expect(container.querySelectorAll('tr').length).toBeGreaterThan(3));
     expect(container.querySelector('[data-load-error]')).toBeNull();
+  });
+});
+
+// Task 63: the row's Category drop-down is the shared one, filled from the server's list (Other
+// first, then A–Z with your own); a category that no longer exists shows as Other with a note.
+describe('discovery result categories', () => {
+  const scan = { id: 's1', createdAt: '2026-11-12T10:00:00Z', cidr: '10.0.0.0/24', intensity: 'normal', state: 'complete', progressTotal: 1, progressDone: 1 };
+  beforeEach(() => {
+    m.getDiscoveryCategories.mockResolvedValue(categoryList([{ slug: 'lab', name: 'Lab', icon: 'mdi:flask' }]));
+    m.updateScanResult.mockResolvedValue({ success: true });
+    m.getScan.mockResolvedValue({
+      scan,
+      results: [
+        { ...result('r1', 'http://10.0.0.5/'), category: 'lab' },
+        { ...result('r2', 'http://10.0.0.6/'), category: 'old-lab', categoryNote: 'Its category "old-lab" no longer exists, so it shows as Other. Choose a category to keep it.' },
+      ],
+      recentHosts: [], phase: '', warnings: [],
+    });
+  });
+
+  it("reads the server's list, says where to manage it, and notes a category that no longer exists", async () => {
+    render(Page);
+    const sel = (await screen.findByLabelText('Category of svc-r1')) as HTMLSelectElement;
+    expect(sel.value).toBe('lab');
+    const opts = [...sel.options].map((o) => o.textContent);
+    expect(opts[0]).toBe('Other');
+    expect(opts).toContain('Lab');
+    const gone = screen.getByLabelText('Category of svc-r2') as HTMLSelectElement;
+    expect(gone.value).toBe('other');
+    expect(screen.getByTestId('category-note').textContent).toContain('"old-lab" no longer exists');
+    expect(m.updateScanResult).not.toHaveBeenCalled(); // never re-filed until chosen
+    const link = screen.getByRole('link', { name: 'Manage categories in Settings › Discovery › Detectors' });
+    expect(link.getAttribute('href')).toBe('/settings/discovery/detectors#your-categories');
+    await fireEvent.change(sel, { target: { value: 'media' } });
+    await waitFor(() => expect(m.updateScanResult).toHaveBeenCalledWith('s1', 'r1', { category: 'media' }));
+  });
+
+  it("a category list that couldn't be read shows LoadError with Retry, not a guessed drop-down", async () => {
+    m.getDiscoveryCategories.mockRejectedValue(new Error('Server error'));
+    render(Page);
+    expect(await screen.findByText(/Couldn't load the discovery categories: Server error/)).toBeTruthy();
+    expect(screen.queryByLabelText('Category of svc-r1')).toBeNull();
   });
 });

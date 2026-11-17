@@ -5,7 +5,6 @@ import (
 	"errors"
 	"io/fs"
 	"os"
-	"regexp"
 	"sort"
 	"strings"
 	"testing"
@@ -443,14 +442,14 @@ func TestExcludeTitleVetoesMatch(t *testing.T) {
 // ---- Catalogue invariants ----
 
 func TestCategoryAIExistsAndSorts(t *testing.T) {
-	if !IsValidCategory("ai") || CategoryAI != "ai" {
+	if !IsBuiltinCategory("ai") || CategoryAI != "ai" {
 		t.Fatal("ai category missing")
 	}
-	info := CategoryInfoFor("ai")
+	info := BuiltinCategoryInfo("ai")
 	if info.DisplayName != "AI" || info.Icon != "mdi:robot" {
 		t.Fatalf("ai info = %+v", info)
 	}
-	cat := CategoryCatalogue()
+	cat := BuiltinCategories()
 	if cat[0].Slug != CategoryAI {
 		t.Errorf("AI should sort first, got %q", cat[0].DisplayName)
 	}
@@ -460,26 +459,6 @@ func TestCategoryAIExistsAndSorts(t *testing.T) {
 	}
 	if !sort.StringsAreSorted(names) {
 		t.Errorf("catalogue not alphabetical by display name: %v", names)
-	}
-}
-
-// The frontend's CATEGORY_LIST mirrors the catalogue (slug, label, icon,
-// order); the server rejects slugs outside it, so drift breaks the UI.
-func TestFrontendCategoryListMirrorsCatalogue(t *testing.T) {
-	src, err := os.ReadFile("../../../frontend/src/lib/utils/api.ts")
-	if err != nil {
-		t.Fatal(err)
-	}
-	re := regexp.MustCompile(`\{ slug: '([a-z]+)',\s*label: '([^']+)',\s*icon: '([^']+)' \}`)
-	m := re.FindAllStringSubmatch(string(src), -1)
-	cat := CategoryCatalogue()
-	if len(m) != len(cat) {
-		t.Fatalf("frontend lists %d categories, backend %d", len(m), len(cat))
-	}
-	for i, c := range cat {
-		if m[i][1] != c.Slug || m[i][2] != c.DisplayName || m[i][3] != c.Icon {
-			t.Errorf("row %d: frontend %v, backend %+v", i, m[i][1:], c)
-		}
 	}
 }
 
@@ -501,7 +480,7 @@ func TestBundledDetectorsWellFormed(t *testing.T) {
 			t.Errorf("duplicate detector id %s", hp.id)
 		}
 		ids[hp.id] = true
-		if !IsValidCategory(hp.category) {
+		if !IsBuiltinCategory(hp.category) {
 			t.Errorf("%s: unknown category %q", hp.id, hp.category)
 		}
 		if strings.Contains(hp.icon, ":") {

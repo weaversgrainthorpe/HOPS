@@ -19,13 +19,18 @@
     getScan, cancelScan, deleteScan, updateScanResult, promoteScan, createScan, EditLeaseError, ResultsGoneError,
     createDetector, getScanDiff,
     type ScanDiff,
-    CATEGORY_LIST, categoryLabel, categoryIcon,
-    type DiscoveryScan, type DiscoveryResult, type DiscoveryCategory, type DiscoveryReplacement,
+    type DiscoveryScan, type DiscoveryResult, type DiscoveryReplacement,
     type DiscoveryDetector, type DiscoveryDetectorInput, type PromoteTarget,
   } from '$lib/utils/api';
   import DetectorEditModal from '$lib/components/admin/DetectorEditModal.svelte';
   import AddIconAction from '$lib/components/AddIconAction.svelte';
   import PromoteDialog from '$lib/components/admin/PromoteDialog.svelte';
+  import CategorySelect from '$lib/components/shared/CategorySelect.svelte';
+  import { sortedCategories } from '$lib/utils/categoryOrder';
+  import ManageDiscoveryCategoriesLink from '$lib/components/admin/ManageDiscoveryCategoriesLink.svelte';
+  import {
+    discoveryCategories, loadDiscoveryCategories, categoryOptions, categoryShown, DISCOVERY_FIRST_CATEGORY_IDS, OTHER_CATEGORY
+  } from '$lib/settings/discoveryCategories';
   import { promotableRows, hiddenTickedCount, hiddenTickedMessage, untickUnchangedDefaults } from '$lib/settings/discoverySelection';
   import { rowIcon, draftIcon, draftFromOverrides, rowEntry, draftFromEntry, rowOverrides, vanishedRows, vanishedMessage, type RowDraft } from '$lib/settings/discoveryRowTile';
   import EntryEditModal from '$lib/components/admin/EntryEditModal.svelte';
@@ -65,7 +70,7 @@
   // Local per-row category override before any PATCH lands. Lets the
   // dropdown reflect the user's choice immediately without waiting on
   // the server round-trip.
-  let categoryDrafts = $state<Record<string, DiscoveryCategory>>({});
+  let categoryDrafts = $state<Record<string, string>>({});
 
   // Edit…: a row edited with the tile dialog. Its other tile fields (icon, description, open mode,
   // size, away address, status check, colours) and whether it was edited; saved on the row and used by Add.
@@ -129,6 +134,7 @@
       return;
     }
     await loadConfig();
+    void loadCategories();
     await refresh();
   });
 
@@ -301,7 +307,8 @@
         urlDrafts[r.id] = (ov?.url as string) ?? r.suggestedUrl;
       }
       if (categoryDrafts[r.id] === undefined) {
-        categoryDrafts[r.id] = (r.category ?? 'other') as DiscoveryCategory;
+        // A category that no longer exists shows as Other (the row's note says so); it is never re-saved until chosen.
+        categoryDrafts[r.id] = r.categoryNote ? OTHER_CATEGORY : (r.category ?? OTHER_CATEGORY);
       }
       if (rowDrafts[r.id] === undefined) {
         const ov = r.curateOverrides as Record<string, unknown> | undefined;
@@ -442,7 +449,7 @@
       id: '',
       name: r.suggestedName || `Service on ${r.host}`,
       icon: faviconUrl || '',
-      category: (r.category ?? 'other') as DiscoveryCategory,
+      category: r.categoryNote ? OTHER_CATEGORY : (r.category ?? OTHER_CATEGORY),
       description: '',
       ports: r.port ? [r.port] : [],
       paths: [],
@@ -648,6 +655,13 @@
     editingRow = null;
   }
 
+  // The category list, read afresh when the page opens. Until it is (or when it can't be: LoadError
+  // above the table) each row shows its stored category, never a drop-down from an old copy.
+  let catsReady = $state(false);
+  async function loadCategories() {
+    catsReady = !(await loadDiscoveryCategories());
+  }
+
   async function persistCategory(r: DiscoveryResult) {
     if (!scan) return;
     if (r.curateState === 'promoted') return;
@@ -657,7 +671,7 @@
       await updateScanResult(scan.id, r.id, { category: cat });
       // Reflect the change in the local result so promote-preview
       // counts update without a refetch.
-      results = results.map((x) => (x.id === r.id ? { ...x, category: cat } : x));
+      results = results.map((x) => (x.id === r.id ? { ...x, category: cat, categoryNote: undefined } : x));
     } catch (e) {
       // The row is gone (the scan replaced it): the list is refreshed and that is said, once.
       if (e instanceof ResultsGoneError && (await recheckRows()) > 0) return;
@@ -676,14 +690,16 @@
   // Preview shown in the modal so the admin sees the distribution
   // before committing.
   let categoriesInSelection = $derived.by(() => {
-    const counts = new Map<DiscoveryCategory, number>();
+    // Named and iconned from the server's list, as the folders will be; a category that no longer
+    // exists goes to Other (as the server files it).
+    const counts = new Map<string, { label: string; icon: string; count: number }>();
     for (const r of promotableRows(visibleResults, selected)) {
-      const cat = (categoryDrafts[r.id] ?? r.category ?? 'other') as DiscoveryCategory;
-      counts.set(cat, (counts.get(cat) ?? 0) + 1);
+      const c = categoryShown($discoveryCategories.list, categoryDrafts[r.id] ?? r.category);
+      const cur = counts.get(c.slug);
+      counts.set(c.slug, { label: c.name, icon: c.icon, count: (cur?.count ?? 0) + 1 });
     }
-    return CATEGORY_LIST
-      .filter((c) => counts.has(c.slug))
-      .map((c) => ({ slug: c.slug, label: c.label, icon: c.icon, count: counts.get(c.slug)! }));
+    return sortedCategories([...counts].map(([slug, v]) => ({ id: slug, name: v.label, ...v })), DISCOVERY_FIRST_CATEGORY_IDS)
+      .map((c) => ({ slug: c.id, label: c.label, icon: c.icon, count: c.count }));
   });
 
   function openPromote() {
@@ -934,6 +950,10 @@
         </div>
       </div>
 
+      {#if $discoveryCategories.error}
+        <LoadError what="the discovery categories" error={$discoveryCategories.error} stale={$discoveryCategories.loaded} retryLabel="Retry the discovery categories" onretry={loadCategories} />
+      {/if}
+      <ManageDiscoveryCategoriesLink />
       <div class="table-scroll results-scroll"><table class="data-table results">
         <thead>
           <tr>
@@ -1022,20 +1042,25 @@
               </td>
               <td class="cat-cell">
                 {#if isPromoted}
+                  {@const catShown = categoryShown($discoveryCategories.list, r.category)}
                   <span class="cat-static">
-                    <Icon icon={categoryIcon(r.category ?? 'other')} width="14" />
-                    {categoryLabel(r.category ?? 'other')}
+                    {#if catShown.icon.startsWith('/')}<img src={iconSrc(catShown.icon)} alt="" width="14" height="14" />{:else}<Icon icon={catShown.icon} width="14" />{/if}
+                    {catShown.name}
                   </span>
-                {:else}
-                  <select
+                {:else if catsReady && !$discoveryCategories.error}
+                  <CategorySelect
                     class="cat-select"
+                    aria-label="Category of {nameDrafts[r.id] || r.suggestedName}"
+                    categories={categoryOptions($discoveryCategories.list)}
+                    firstIds={DISCOVERY_FIRST_CATEGORY_IDS}
                     bind:value={categoryDrafts[r.id]}
                     onchange={() => persistCategory(r)}
-                  >
-                    {#each CATEGORY_LIST as c (c.slug)}
-                      <option value={c.slug}>{c.label}</option>
-                    {/each}
-                  </select>
+                  />
+                {:else}
+                  <span class="cat-static">{r.category ?? OTHER_CATEGORY}</span>
+                {/if}
+                {#if r.categoryNote}
+                  <div class="muted small cat-note" data-testid="category-note">{r.categoryNote}</div>
                 {/if}
               </td>
               <td>
@@ -1290,10 +1315,11 @@
      taxonomy in app.css. No page-local CSS needed. */
 
   .cat-cell { vertical-align: middle; }
-  .cat-select {
+  .cat-cell :global(.cat-select) {
     padding: 0.2rem 0.4rem;
     max-width: 9rem;
   }
+  .cat-note { max-width: 14rem; margin-top: 0.2rem; }
 
   .cat-static {
     display: inline-flex;

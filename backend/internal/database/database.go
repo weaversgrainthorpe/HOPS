@@ -375,6 +375,15 @@ func runMigrations(db *sql.DB) error {
 			created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
 			updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 		)`,
+		// Your own discovery categories (Settings › Discovery › Detectors);
+		// the built-in ones stay in code. Additive: rows elsewhere keep
+		// their category slugs untouched.
+		`CREATE TABLE IF NOT EXISTS discovery_categories (
+			slug       TEXT PRIMARY KEY,
+			name       TEXT NOT NULL,
+			icon       TEXT NOT NULL DEFAULT '',
+			created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+		)`,
 		`CREATE TABLE IF NOT EXISTS favicon_builtin_off (
 			hash   INTEGER PRIMARY KEY,
 			off_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP

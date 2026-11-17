@@ -137,6 +137,15 @@ func (r *Router) handleListFingerprints(w http.ResponseWriter) {
 	if list == nil {
 		list = []discovery.Fingerprint{}
 	}
+	cats, err := r.discoveryCategoryList()
+	if err != nil {
+		slog.Error("discovery: category list failed", "component", "discovery", "error", err)
+		writeJSONError(w, plainFailure("Couldn't load the discovery categories", err), http.StatusInternalServerError)
+		return
+	}
+	for i := range list {
+		_, list[i].CategoryNote = discovery.ResolveCategory(list[i].Category, cats)
+	}
 	writeJSON(w, map[string]any{"fingerprints": list, "limit": discovery.MaxFingerprints})
 }
 

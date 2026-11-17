@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/svelte';
 
 const api = vi.hoisted(() => ({
-  uploadIcon: vi.fn(), createFingerprint: vi.fn(), updateFingerprint: vi.fn(), deleteIcon: vi.fn(),
+  uploadIcon: vi.fn(), createFingerprint: vi.fn(), updateFingerprint: vi.fn(), deleteIcon: vi.fn(), getDiscoveryCategories: vi.fn(),
 }));
 vi.mock('$lib/utils/api', async (orig) => ({ ...(await orig<typeof import('$lib/utils/api')>()), ...api }));
 vi.mock('$lib/settings/addIconSeed', async (orig) => ({
@@ -10,6 +10,7 @@ vi.mock('$lib/settings/addIconSeed', async (orig) => ({
   uploadableIconFile: vi.fn(async (f: File) => f),
 }));
 import FingerprintModal from './FingerprintModal.svelte';
+import { categoryList } from '$lib/settings/discoveryCategoryFixture';
 
 const PNG = 'data:image/png;base64,AAEC';
 async function open() {
@@ -20,7 +21,10 @@ async function open() {
   return onSaved;
 }
 
-beforeEach(() => Object.values(api).forEach((m) => m.mockReset()));
+beforeEach(() => {
+  Object.values(api).forEach((m) => m.mockReset());
+  api.getDiscoveryCategories.mockResolvedValue(categoryList());
+});
 
 describe('FingerprintModal site icon', () => {
   it('blocks the save with the reason when the upload fails', async () => {
@@ -61,5 +65,26 @@ describe('FingerprintModal site icon', () => {
     await fireEvent.click(screen.getByRole('button', { name: /create/i }));
     await waitFor(() => expect(onSaved).toHaveBeenCalled());
     expect(api.uploadIcon).toHaveBeenCalledTimes(1);
+  });
+});
+
+// Task 63: the Category drop-down reads the server's list; a category that no longer exists is shown
+// as Other with a note, and saving files it there only because the user saved.
+describe('FingerprintModal category', () => {
+  it("lists the server's categories, Other first, with yours, and links to where they are managed", async () => {
+    api.getDiscoveryCategories.mockResolvedValue(categoryList([{ slug: 'lab', name: 'Lab' }]));
+    render(FingerprintModal, { open: true, seed: { hash: 5, name: 'Thing', category: 'lab', icon: '' }, editing: true, onSaved: vi.fn() });
+    const sel = (await screen.findByLabelText('Category')) as HTMLSelectElement;
+    await waitFor(() => expect(sel.value).toBe('lab'));
+    expect(sel.options[0].value).toBe('other');
+    const link = screen.getByRole('link', { name: 'Manage categories in Settings › Discovery › Detectors' });
+    expect(link.getAttribute('target')).toBe('_blank');
+  });
+
+  it('a category that no longer exists shows as Other with a note', async () => {
+    render(FingerprintModal, { open: true, seed: { hash: 5, name: 'Thing', category: 'old-lab', icon: '' }, editing: true, onSaved: vi.fn() });
+    const sel = (await screen.findByLabelText('Category')) as HTMLSelectElement;
+    await waitFor(() => expect(sel.value).toBe('other'));
+    expect((await screen.findByTestId('category-gone')).textContent).toContain('"old-lab" no longer exists');
   });
 });

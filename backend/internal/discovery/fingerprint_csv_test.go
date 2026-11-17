@@ -44,7 +44,7 @@ func TestImportReportsEveryLine(t *testing.T) {
 		"1,Repeat,other,\n" + // 6 repeat of line 2
 		"abc,X,other,\n" + // 7 non-integer
 		"99999999999,X,other,\n" + // 8 out of range
-		"7,X,nonsense,\n" + // 9 category
+		"7,X,nonsense,\n" + // 9 a category this HOPS doesn't have: filed under Other, said on the line
 		"8,X,other,nosuchicon\n" + // 10 icon
 		"9,,other,\n" + // 11 name
 		"10,X,other,,extra\n" + // 12 extra
@@ -53,13 +53,13 @@ func TestImportReportsEveryLine(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if rep.Added != 2 || rep.Skipped != 4 || rep.Refused != 6 || rep.Added+rep.Skipped+rep.Refused != 12 || len(rep.Lines) != 12 {
+	if rep.Added != 3 || rep.Skipped != 4 || rep.Refused != 5 || rep.Added+rep.Skipped+rep.Refused != 12 || len(rep.Lines) != 12 {
 		t.Fatalf("totals: %+v", rep)
 	}
 	want := map[int][2]string{
 		2: {"added", ""}, 3: {"skipped", "Mine"}, 4: {"skipped", "Plex"}, 5: {"skipped", "Pi-hole"},
 		6: {"skipped", "duplicate of line 2"}, 7: {"refused", "whole number"}, 8: {"refused", "32-bit"},
-		9: {"refused", "category"}, 10: {"refused", "icon"}, 11: {"refused", "name"}, 12: {"refused", "extra column"},
+		9: {"added", `filed under Other: there is no category "nonsense"`}, 10: {"refused", "icon"}, 11: {"refused", "name"}, 12: {"refused", "extra column"},
 		13: {"added", ""},
 	}
 	for n, w := range want {
@@ -67,6 +67,9 @@ func TestImportReportsEveryLine(t *testing.T) {
 		if l.Status != w[0] || !strings.Contains(l.Detail, w[1]) {
 			t.Errorf("line %d: %+v, want %v", n, l, w)
 		}
+	}
+	if f, ok, _ := s.LookupFingerprint(7); !ok || f.Category != CategoryOther {
+		t.Errorf("line 9 stored as %+v, want category other", f)
 	}
 	f, ok, _ := s.LookupFingerprint(11)
 	if !ok || f.Icon != "mdi:cat" || f.Source != "imported" {

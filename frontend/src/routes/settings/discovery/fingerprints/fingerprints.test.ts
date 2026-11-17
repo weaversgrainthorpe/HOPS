@@ -10,6 +10,7 @@ vi.mock('$lib/stores/auth', () => ({
 vi.mock('$lib/stores/confirmModal', () => ({ confirm: vi.fn(async () => true) }));
 vi.mock('$lib/utils/api', async () => ({
   ...(await vi.importActual<object>('$lib/utils/api')),
+  getDiscoveryCategories: vi.fn(),
   listFingerprints: vi.fn(),
   createFingerprint: vi.fn(),
   updateFingerprint: vi.fn(),
@@ -20,6 +21,7 @@ vi.mock('$lib/utils/api', async () => ({
 }));
 
 import * as api from '$lib/utils/api';
+import { categoryList } from '$lib/settings/discoveryCategoryFixture';
 import Page from './+page.svelte';
 
 const m = api as unknown as Record<string, ReturnType<typeof vi.fn>>;
@@ -31,6 +33,7 @@ function fp(over: Record<string, unknown> = {}) {
 beforeEach(() => {
   Object.values(m).forEach((f) => f.mockReset?.());
   m.listFingerprints.mockResolvedValue({ fingerprints: [fp()], limit: 5000 });
+  m.getDiscoveryCategories.mockResolvedValue(categoryList());
 });
 
 describe('Icon fingerprints page', () => {

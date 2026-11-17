@@ -184,8 +184,8 @@ export class IconInUseError extends Error {
 }
 
 /**
- * 409 from DELETE /api/icon-categories/{id} or /api/backgrounds/categories/{id}: it still holds
- * icons (or pictures); choose where they go. `count` is how many; `iconCount` is the same number.
+ * 409 from DELETE /api/icon-categories/{id}, /api/backgrounds/categories/{id} or
+ * /api/discovery/categories/{slug}: it still holds icons (pictures, uses); choose where they go. `count` is how many; `iconCount` is the same number.
  */
 export class CategoryNotEmptyError extends Error {
   count: number;
@@ -325,6 +325,9 @@ async function fetchAPI(endpoint: string, options: RequestInit = {}) {
       }
       if (response.status === 409 && typeof parsedBody?.iconCount === 'number') {
         throw new CategoryNotEmptyError(serverMsg || 'This category still has icons.', parsedBody.iconCount);
+      }
+      if (response.status === 409 && typeof parsedBody?.useCount === 'number') {
+        throw new CategoryNotEmptyError(serverMsg || 'This category is in use.', parsedBody.useCount);
       }
       if (response.status === 409 && typeof parsedBody?.pictureCount === 'number') {
         throw new CategoryNotEmptyError(serverMsg || 'This category still has pictures.', parsedBody.pictureCount);
@@ -1765,41 +1768,51 @@ export interface DiscoveryScan {
   internalDomain?: string;
 }
 
-// Category slugs match the backend categoryCatalogue in
-// backend/internal/discovery/categories.go. Keep in sync — server-side
-// validation rejects anything not in this set.
-export type DiscoveryCategory =
-  | 'ai' | 'network' | 'automation' | 'media' | 'downloads' | 'storage'
-  | 'surveillance' | 'monitoring' | 'virtualization' | 'photos'
-  | 'documents' | 'code' | 'auth' | 'notifications' | 'iot' | 'other';
-
-// CATEGORY_LIST mirrors the backend catalogue order + display name + icon.
-// Alphabetical by label so the dropdown is scan-able. Used by the curate
-// table's per-row category picker and the promote modal's group preview.
-export const CATEGORY_LIST: { slug: DiscoveryCategory; label: string; icon: string }[] = [
-  { slug: 'ai',             label: 'AI',             icon: 'mdi:robot' },
-  { slug: 'auth',           label: 'Authentication', icon: 'mdi:lock' },
-  { slug: 'code',           label: 'Code',           icon: 'mdi:source-branch' },
-  { slug: 'documents',      label: 'Documents',      icon: 'mdi:file-document' },
-  { slug: 'downloads',      label: 'Downloads',      icon: 'mdi:download' },
-  { slug: 'iot',            label: 'IoT',            icon: 'mdi:chip' },
-  { slug: 'media',          label: 'Media',          icon: 'mdi:play-circle' },
-  { slug: 'monitoring',     label: 'Monitoring',     icon: 'mdi:monitor-dashboard' },
-  { slug: 'network',        label: 'Network',        icon: 'mdi:lan' },
-  { slug: 'notifications',  label: 'Notifications',  icon: 'mdi:bell' },
-  { slug: 'other',          label: 'Other',          icon: 'mdi:application' },
-  { slug: 'photos',         label: 'Photos',         icon: 'mdi:image-multiple' },
-  { slug: 'automation',     label: 'Smart home',     icon: 'mdi:home-automation' },
-  { slug: 'storage',        label: 'Storage',        icon: 'mdi:nas' },
-  { slug: 'surveillance',   label: 'Surveillance',   icon: 'mdi:cctv' },
-  { slug: 'virtualization', label: 'Virtualization', icon: 'mdi:server' },
-];
-
-export function categoryLabel(slug: string): string {
-  return CATEGORY_LIST.find((c) => c.slug === slug)?.label ?? 'Other';
+/**
+ * A discovery category, from GET /api/discovery/categories: the one list (built-in ones, locked, then
+ * your own), read from the server everywhere a category is picked or shown. There is no copy of it
+ * here. `uses` counts what is in it: detectors, icon fingerprints, scan results in every scan
+ * (what a delete moves) and in the latest scan.
+ */
+export interface DiscoveryCategoryInfo {
+  slug: string;
+  name: string;
+  icon: string;
+  builtin: boolean;
+  createdAt?: string;
+  uses: { detectors: number; fingerprints: number; results: number; latestResults: number };
 }
-export function categoryIcon(slug: string): string {
-  return CATEGORY_LIST.find((c) => c.slug === slug)?.icon ?? 'mdi:application';
+
+export interface DiscoveryCategoryList {
+  categories: DiscoveryCategoryInfo[];
+  /** Set when the uses couldn't be counted: the list is good, the counts are unknown (never 0). */
+  usesError?: string;
+}
+
+/** GET /api/discovery/categories (admin). */
+export async function getDiscoveryCategories(): Promise<DiscoveryCategoryList> {
+  const r = (await fetchAPI('/discovery/categories')) as DiscoveryCategoryList | null;
+  if (!r || !Array.isArray(r.categories)) throw new Error('HOPS sent no category list');
+  return r;
+}
+
+/** POST /api/discovery/categories: add one of your own, with a name and an icon. */
+export async function createDiscoveryCategory(c: { name: string; icon: string }): Promise<DiscoveryCategoryInfo> {
+  return fetchAPI('/discovery/categories', { method: 'POST', body: JSON.stringify(c) });
+}
+
+/** PATCH /api/discovery/categories/{slug}: rename one of your own and/or change its icon. */
+export async function updateDiscoveryCategory(slug: string, change: { name?: string; icon?: string }): Promise<DiscoveryCategoryInfo> {
+  return fetchAPI(`/discovery/categories/${encodeURIComponent(slug)}`, { method: 'PATCH', body: JSON.stringify(change) });
+}
+
+/**
+ * DELETE /api/discovery/categories/{slug}. One in use is refused (CategoryNotEmptyError, with how
+ * many uses) unless `moveTo` names where its detectors, fingerprints and scan results go.
+ */
+export async function deleteDiscoveryCategory(slug: string, opts: { moveTo?: string } = {}): Promise<void> {
+  const q = opts.moveTo ? `?moveTo=${encodeURIComponent(opts.moveTo)}` : '';
+  await fetchAPI(`/discovery/categories/${encodeURIComponent(slug)}${q}`, { method: 'DELETE' });
 }
 
 export interface DiscoveryResult {
@@ -1810,7 +1823,9 @@ export interface DiscoveryResult {
   port: number;
   detectorId: string;
   confidence: 'high' | 'medium' | 'low';
-  category: DiscoveryCategory;
+  category: string;
+  /** Set when its category no longer exists: it shows as Other with this note. */
+  categoryNote?: string;
   suggestedName: string;
   suggestedIcon?: string;
   suggestedUrl: string;
@@ -1907,7 +1922,7 @@ export async function updateScanResult(
   patch: {
     curateState?: CurateState;
     overrides?: Record<string, unknown>;
-    category?: DiscoveryCategory;
+    category?: string;
   }
 ): Promise<void> {
   await fetchAPI(
@@ -1994,7 +2009,9 @@ export interface DiscoveryDetector {
   id: string;
   name: string;
   icon: string;
-  category: DiscoveryCategory;
+  category: string;
+  /** Set when its category no longer exists: it shows as Other with this note. */
+  categoryNote?: string;
   description: string;
   ports: number[];
   paths: string[];
@@ -2032,7 +2049,7 @@ export interface DiscoveryDetector {
 export interface DiscoveryDetectorInput {
   name: string;
   icon?: string;
-  category?: DiscoveryCategory;
+  category?: string;
   description?: string;
   ports: number[];
   paths?: string[];
@@ -2243,7 +2260,9 @@ export interface Fingerprint {
   // Signed 32-bit MurmurHash3 of the favicon.
   hash: number;
   name: string;
-  category: DiscoveryCategory | string;
+  category: string;
+  /** Set when its category no longer exists: it shows as Other with this note. */
+  categoryNote?: string;
   icon: string;
   hint?: string;
   source: FingerprintSource;
