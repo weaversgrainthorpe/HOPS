@@ -30,7 +30,7 @@
     if (resetRefused()) return;
     const confirmed = await confirm({
       title: 'Reset everything to defaults?',
-      message: 'All dashboards, tabs, folders and tiles are deleted, and everything goes back to how a new HOPS starts. A safety backup is taken first; if that fails, nothing is reset. This can\'t be undone.',
+      message: 'All dashboards, tabs, folders and tiles are deleted, and everything goes back to how a new HOPS starts. A safety backup is taken first; if that fails, nothing is reset. You can get your data back only by restoring that safety backup from Settings › Backups.',
       confirmText: 'Reset everything',
       confirmStyle: 'danger',
     });

@@ -43,7 +43,8 @@
   let { loadUses = getBackgroundUsage, onDeleted, deletingId = $bindable(null), zIndex }: Props = $props();
 
   const errText = (e: unknown, fallback: string) => (e instanceof Error && e.message ? e.message : fallback);
-  const nameOf = (p: DeletablePicture) => p.name?.trim() || 'this background';
+  /** The picture's name in quotes, or plain words when it has none (no quotes around a non-name). */
+  const nameOf = (p: DeletablePicture) => (p.name?.trim() ? `"${p.name.trim()}"` : 'this background');
 
   let inUse = $state<{ picture: DeletablePicture; uses: BackgroundUse[] } | null>(null);
   let inUseError = $state('');
@@ -62,7 +63,7 @@
       return;
     }
     const ok = await confirm({
-      title: `Delete "${nameOf(p)}"?`,
+      title: `Delete ${nameOf(p)}?`,
       message: uses
         ? "No dashboard, tab or folder uses it. This can't be undone."
         : `Where it is used couldn't be checked (${why}). Any dashboard, tab or folder that uses it will show no picture there, and is marked "Background image couldn't be loaded" in edit mode. This can't be undone.`,
@@ -78,11 +79,11 @@
     try {
       await deleteBackground(p.id);
       inUse = null;
-      toast.success(`Deleted "${nameOf(p)}"`);
+      toast.success(`Deleted ${nameOf(p)}`);
       await onDeleted?.(p);
     } catch (e) {
       if (inUse) inUseError = `Couldn't delete it: ${errText(e, 'the request failed')}`;
-      else toast.error(`Couldn't delete "${nameOf(p)}": ${errText(e, 'the request failed')}`);
+      else toast.error(`Couldn't delete ${nameOf(p)}: ${errText(e, 'the request failed')}`);
     } finally {
       deletingId = null;
     }
@@ -106,7 +107,7 @@
 
 {#if inUse}
   {@const target = inUse}
-  <Modal id="background-in-use" title={`Delete "${nameOf(target.picture)}"?`} titleIcon="mdi:alert-outline" onClose={() => (inUse = null)} maxWidth="560px" {zIndex}>
+  <Modal id="background-in-use" title={`Delete ${nameOf(target.picture)}?`} titleIcon="mdi:alert-outline" onClose={() => (inUse = null)} maxWidth="560px" {zIndex}>
     <div class="dialog-form">
       <p>It is used by {target.uses.length === 1 ? 'this place' : `these ${target.uses.length} places`}:</p>
       <PlacesList label="Where it is used" places={placesOf(target.uses)} />

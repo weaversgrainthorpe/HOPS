@@ -287,7 +287,7 @@ test.describe('factory reset: emergency-stop button', () => {
 		await page.getByRole('button', { name: 'Factory reset', exact: true }).click();
 		const dlg = page.getByRole('dialog', { name: 'Reset everything to defaults?' });
 		await expect(dlg).toBeVisible();
-		await expect(dlg).toContainText(/can't be undone/);
+		await expect(dlg).toContainText(/restoring that safety backup/);
 		await dlg.getByRole('button', { name: 'Cancel' }).click();
 		await expect(dlg).toHaveCount(0);
 		expect(resets).toBe(0);

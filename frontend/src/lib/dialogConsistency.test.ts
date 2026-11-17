@@ -23,6 +23,34 @@ function shippedFiles(dir: string): string[] {
   return out;
 }
 
+/**
+ * Every `<Modal …>` opening tag, whole: the tag ends at the first `>` outside `{…}` (an arrow
+ * function's `=>` in `onClose={() => …}` is not its end) and outside quotes.
+ */
+function modalTags(text: string): { tag: string; end: number }[] {
+  const out: { tag: string; end: number }[] = [];
+  for (const m of text.matchAll(/<Modal\b/g)) {
+    let depth = 0;
+    let quote = '';
+    for (let i = m.index! + 6; i < text.length; i++) {
+      const c = text[i];
+      if (quote) {
+        if (c === quote) quote = '';
+      } else if (c === '"' || c === "'" || c === '`') quote = c;
+      else if (c === '{') depth++;
+      else if (c === '}') depth--;
+      else if (c === '>' && depth === 0) {
+        out.push({ tag: text.slice(m.index!, i + 1), end: i + 1 });
+        break;
+      }
+    }
+  }
+  return out;
+}
+
+/** The string literals in a piece of code ('…', "…" or `…`). */
+const literals = (code: string) => [...code.matchAll(/(['"`])((?:(?!\1)[^\\]|\\.)*)\1/g)].map((m) => m[2]);
+
 const files = shippedFiles(SRC).map((p) => ({ path: relative(SRC, p), text: readFileSync(p, 'utf8') }));
 const svelte = files.filter((f) => f.path.endsWith('.svelte'));
 
@@ -50,11 +78,10 @@ describe('dialogs are the shared Modal', () => {
     const missing: string[] = [];
     for (const f of svelte) {
       if (f.path === 'lib/components/shared/Modal.svelte') continue;
-      for (const m of f.text.matchAll(/<Modal\b[^>]*>/g)) {
-        const tag = m[0];
+      for (const { tag, end } of modalTags(f.text)) {
         if (/\btitleIcon=/.test(tag)) continue;
         // A header snippet straight after the tag (About's logo, the background picker's place line).
-        const after = f.text.slice(m.index! + tag.length, m.index! + tag.length + 200);
+        const after = f.text.slice(end, end + 200);
         if (/^\s*{#snippet header\(\)}/.test(after)) continue;
         missing.push(`${f.path}: ${tag.slice(0, 80)}`);
       }
@@ -64,12 +91,31 @@ describe('dialogs are the shared Modal', () => {
 });
 
 describe('confirm questions', () => {
-  const titles = files.flatMap((f) =>
-    [...f.text.matchAll(/\btitle:\s*(['"`])((?:Delete|Restore|Remove|Reset)\b(?:(?!\1).)*)\1/g)].map((m) => ({ path: f.path, title: m[2] }))
-  );
+  // Every title a question could carry: `title: …` / `title = …` in code (a .ts file, or a .svelte
+  // file's <script>), and a Modal's `title=…`. Literal or computed (ternaries, template strings): every
+  // string in the expression that starts with Delete, Restore, Remove or Reset is checked.
+  const QUESTION = /^(Delete|Restore|Remove|Reset)\b/;
+  const titles = files.flatMap((f) => {
+    const code = f.path.endsWith('.svelte')
+      ? [...f.text.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/g)].map((m) => m[1]).join('\n')
+      : f.text;
+    const exprs = [...code.matchAll(/\btitle\s*[:=]\s*([^\n]*)/g)].map((m) => m[1]);
+    if (f.path.endsWith('.svelte')) {
+      for (const { tag } of modalTags(f.text)) {
+        const t = tag.match(/\stitle=(\{[^\n]*?\}|"[^"]*")(?=\s|>|$)/);
+        if (t) exprs.push(t[1]);
+      }
+    }
+    return exprs.flatMap((e) => literals(e)).filter((l) => QUESTION.test(l)).map((title) => ({ path: f.path, title }));
+  });
 
   it('a delete, restore or reset question is a question ("Delete "Name"?"), never a bare noun phrase', () => {
     expect(titles.length).toBeGreaterThan(5);
+    // Computed titles are seen too: a ternary, a `title = …` assignment and a Modal's title={…}.
+    const seen = new Set(titles.map((t) => t.path));
+    for (const p of ['routes/settings/discovery/+page.svelte', 'lib/editor/selectionActions.ts', 'lib/editor/tabActions.ts', 'lib/components/admin/BackgroundDeleteDialogs.svelte']) {
+      expect(seen, p).toContain(p);
+    }
     expect(titles.filter((t) => !t.title.trim().endsWith('?')).map((t) => `${t.path}: ${t.title}`)).toEqual([]);
   });
 

@@ -37,6 +37,11 @@
      * The close button and the backdrop still close the dialog.
      */
     onEscape?: () => void;
+    /**
+     * Every keydown inside the dialog (header, body and footer), before Escape handling: e.g.
+     * Ctrl+Enter saves wherever focus is. Call preventDefault() to stop the default handling.
+     */
+    onKeydown?: (e: KeyboardEvent) => void;
   }
 
   let {
@@ -53,7 +58,8 @@
     footer,
     onBeforeClose,
     initialFocus,
-    onEscape
+    onEscape,
+    onKeydown
   }: Props = $props();
 
   function tryClose() {
@@ -95,7 +101,7 @@
     bind:this={contentEl}
     class="modal-content {contentClass}"
     onclick={(e) => e.stopPropagation()}
-    onkeydown={(e) => dialogContentKeydown(e, escape)}
+    onkeydown={(e) => { onKeydown?.(e); dialogContentKeydown(e, escape); }}
     role="dialog"
     aria-modal="true"
     aria-labelledby="{id}-title"
@@ -236,8 +242,11 @@
   }
 
   @media (max-width: 640px) {
+    /* The whole dialog, footer included, fits the visible screen (dvh: the area a phone's
+       browser bars leave; vh is the fallback). The backdrop's top and bottom padding is 2rem each. */
     .modal-content {
-      max-height: 100vh;
+      max-height: calc(100vh - 4rem);
+      max-height: calc(100dvh - 4rem);
       border-radius: 0;
     }
   }

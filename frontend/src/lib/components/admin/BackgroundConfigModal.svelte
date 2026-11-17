@@ -53,9 +53,9 @@
     onSave(r.value);
   }
 
-  // Ctrl+Enter anywhere in the picker saves (as the dashboard dialog). Escape, the backdrop and the
+  // Ctrl+Enter anywhere in the picker (header, body or footer) saves. Escape, the backdrop and the
   // close button are the shared Modal's: Escape closes only this picker when it is nested.
-  function onBodyKey(e: KeyboardEvent) {
+  function onDialogKey(e: KeyboardEvent) {
     if (e.key !== 'Enter' || !(e.ctrlKey || e.metaKey) || e.defaultPrevented || e.isComposing) return;
     e.preventDefault();
     handleSave();
@@ -63,16 +63,13 @@
 </script>
 
 <!-- Above the tab or folder dialog that opens it; below confirm dialogs (critical). -->
-<Modal id="background-config" onClose={onCancel} maxWidth="1000px" zIndex="var(--z-modal-overlay)">
+<Modal id="background-config" onClose={onCancel} onKeydown={onDialogKey} maxWidth="1000px" zIndex="var(--z-modal-overlay)">
   {#snippet header()}
     <h2 id="background-config-title" class="title"><Icon icon="mdi:image-outline" width="28" />{LEVEL_TEXT[level].title}</h2>
     {#if placeName}<p class="place-name" data-place-name>{placeName}</p>{/if}
   {/snippet}
 
-  <!-- svelte-ignore a11y_no_static_element_interactions -->
-  <div onkeydown={onBodyKey}>
-    <BackgroundSection bind:this={section} {background} {level} {runtime} {onUseAsFolderColour} {onOpenDashboardSettings} {manageLink} />
-  </div>
+  <BackgroundSection bind:this={section} {background} {level} {runtime} {onUseAsFolderColour} {onOpenDashboardSettings} {manageLink} />
 
   {#snippet footer()}
     {#if saveError || hostError}

@@ -502,3 +502,15 @@ describe('BackgroundConfigModal: deleting a picture is the Backgrounds page dele
     expect(screen.queryByTitle('Delete')).toBeNull();
   });
 });
+
+// Task 53 fix round 1 (M3): Ctrl+Enter saves wherever focus is in the picker, footer included.
+describe('BackgroundConfigModal: Ctrl+Enter', () => {
+  it('saves with focus on a footer button, as in the body', async () => {
+    const { onSave } = open('tab', { type: 'color', value: '#123456' });
+    const dlg = screen.getByRole('dialog', { name: /background$/i });
+    const cancel = within(dlg).getByRole('button', { name: 'Cancel' });
+    cancel.focus();
+    await fireEvent.keyDown(cancel, { key: 'Enter', ctrlKey: true });
+    expect(onSave).toHaveBeenCalledTimes(1);
+  });
+});

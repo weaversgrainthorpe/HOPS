@@ -518,7 +518,8 @@
     color: var(--text-secondary);
   }
 
-  .section button {
+  /* Low specificity on purpose: the mode and preset cards' own border and padding must win. */
+  :where(.section) button {
     display: flex;
     align-items: center;
     gap: 0.5rem;
