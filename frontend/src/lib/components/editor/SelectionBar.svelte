@@ -67,19 +67,15 @@
     });
   });
 
-  // Keyboard focus never sits under the bar: while it shows, scrolling a focused item into view
-  // keeps it below the navbar and the bar.
+  // Keyboard focus never sits under the bar: while it shows, the page says so (hops-selection-padding)
+  // and the canvas items' scroll margin (Dashboard.svelte) adds the bar's reach, so scrolling a focused
+  // item into view keeps it below the navbar, any stuck tabs and the bar. Never a page scroll-padding:
+  // that makes Chrome move the page when edit mode swaps the canvas.
   $effect(() => {
-    const root = document.documentElement;
-    if (shown) root.style.setProperty('scroll-padding-top', 'calc(var(--navbar-height, 0px) + var(--stuck-bars, 0px) + var(--selection-bar-reach))');
-    else root.style.removeProperty('scroll-padding-top');
-    // Says so to the canvas: its own scroll margin under the stuck tabs (Dashboard.svelte) stands down meanwhile.
-    root.classList.toggle('hops-selection-padding', shown);
+    document.documentElement.classList.toggle('hops-selection-padding', shown);
   });
   onDestroy(() => {
-    if (typeof document === 'undefined') return;
-    document.documentElement.style.removeProperty('scroll-padding-top');
-    document.documentElement.classList.remove('hops-selection-padding');
+    if (typeof document !== 'undefined') document.documentElement.classList.remove('hops-selection-padding');
   });
 
   /**

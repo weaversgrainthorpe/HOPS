@@ -326,6 +326,18 @@ test.describe('edit mode on or off moves nothing with the tabs kept at the top',
       await pencilOff(page).click();
       await expect(pencilOn(page)).toBeVisible();
       await same('leaving edit mode');
+      // With a tile ticked (the selection bar shows), leaving edit mode moves nothing either.
+      await enterEdit(page);
+      await same('entering edit mode again');
+      await node(page, f.id('target')).hover();
+      const box = node(page, f.id('target')).locator(':scope > [data-tick-box]');
+      await box.click();
+      await expect(box).toHaveAttribute('aria-checked', 'true');
+      await expect(page.getByRole('toolbar', { name: 'Selection' })).toBeVisible();
+      await same('ticking a tile');
+      await pencilOff(page).click();
+      await expect(pencilOn(page)).toBeVisible();
+      await same('leaving edit mode with a tile ticked');
     });
   }
 });

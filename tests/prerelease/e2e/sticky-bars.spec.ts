@@ -168,6 +168,33 @@ for (const vp of [
       await expect(page.getByRole('tab', { name: 'Switch to Other tab' })).toHaveAttribute('aria-selected', 'true');
     });
 
+    test('the Recently used "…" menu opens over the tabs and its items take the click, at the top and scrolled', async ({ page, context }) => {
+      const f = await importTall(page, context);
+      await seedRecent(context, f); // on again at every load
+      const row = page.locator('[data-recent-row]');
+      for (const y of [0, 2000]) {
+        await open(page, f);
+        await scrollTo(page, y);
+        await row.getByRole('button', { name: 'Recently used options' }).click();
+        const hide = page.getByRole('menuitem', { name: 'Hide recently used' });
+        await expect(hide).toBeVisible();
+        if (SHOTS && vp.tall && y > 0) await page.screenshot({ path: path.join(SHOTS, `task-64-${vp.label}-stuck-menu.png`) });
+        if (SHOTS && !vp.tall && y === 0) await page.screenshot({ path: path.join(SHOTS, `task-64-${vp.label}-menu.png`) });
+        // Playwright's actionability check fails if the tab bar would take the click.
+        await hide.click();
+        await expect(row).toHaveCount(0);
+        if (y > 0 && vp.tall) {
+          // Hidden while stuck (a tall screen: on a short one the row scrolled away, so the click
+          // scrolled it back into view first): the tabs close up under the navbar, with no gap left by the row.
+          const b = await boxes(page);
+          expect(b.tabsStuck).toBe(true);
+          expect(Math.abs(b.tabs.top - b.navBottom), `the tabs sit right under the navbar (${b.tabs.top} vs ${b.navBottom})`).toBeLessThanOrEqual(1);
+          const stuck = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--stuck-bars').trim());
+          expect(parseFloat(stuck)).toBeCloseTo(b.tabs.bottom - b.tabs.top, 0);
+        }
+      }
+    });
+
     test('off: the tabs and Recently used scroll away, as before', async ({ page, context }) => {
       const f = await importTall(page, context);
       await seedRecent(context, f);
@@ -257,6 +284,43 @@ for (const vp of [
       await expect
         .poll(() => page.evaluate(() => window.scrollY), { message: 'held under the bars, the page scrolls up by itself' })
         .toBeLessThan(before - 100);
+      await page.keyboard.press('Escape');
+      await page.mouse.up();
+    });
+
+    test('a tile held over a stuck tab switches to that tab', async ({ page, context }) => {
+      const f = await importTall(page, context);
+      await seedRecent(context, f);
+      await open(page, f);
+      await page.locator('[aria-label="Enter edit mode"]').click();
+      await expect(page.getByRole('toolbar', { name: 'Editing' })).toBeVisible();
+      await scrollTo(page, 2500);
+      expect((await boxes(page)).tabsStuck).toBe(true);
+      // A tile in the middle of the screen (the grid reflows by width, so found by place, not name).
+      const mid = vp.size.height / 2;
+      const key = await page.evaluate((mid) => {
+        const els = Array.from(document.querySelectorAll<HTMLElement>('.tab-canvas [data-node-id]'));
+        const dist = (e: HTMLElement) => {
+          const r = e.getBoundingClientRect();
+          return Math.abs((r.top + r.bottom) / 2 - mid);
+        };
+        const el = els.sort((a, b) => dist(a) - dist(b))[0];
+        return el && dist(el) < 150 ? el.getAttribute('data-node-id') : null;
+      }, mid);
+      expect(key, 'a tile mid-screen').not.toBeNull();
+      const t = (await page.locator(`[data-node-id="${key}"]`).boundingBox())!;
+      const other = (await page.getByRole('tab', { name: 'Switch to Other tab' }).boundingBox())!;
+      const x0 = t.x + t.width / 2;
+      const y0 = t.y + t.height / 2;
+      const x1 = other.x + other.width / 2;
+      const y1 = other.y + other.height / 2;
+      await page.mouse.move(x0, y0);
+      await page.mouse.down();
+      for (let i = 1; i <= 20; i++) {
+        await page.mouse.move(x0 + ((x1 - x0) * i) / 20, y0 + ((y1 - y0) * i) / 20);
+        await page.waitForTimeout(16);
+      }
+      await expect(page.getByRole('tab', { name: 'Switch to Other tab' })).toHaveAttribute('aria-selected', 'true', { timeout: 3000 });
       await page.keyboard.press('Escape');
       await page.mouse.up();
     });

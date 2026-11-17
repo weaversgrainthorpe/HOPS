@@ -293,11 +293,11 @@
 
   /**
    * How much of the top of the window is covered: the sticky navbar, the tabs (and Recently used) kept
-   * at the top ([data-sticky-bar]) and, while it shows, the selection bar below them. SelectionBar sets
-   * the page's scroll-padding-top to exactly that reach; the bars' own bottoms are read too, so none is missed.
+   * at the top ([data-sticky-bar]) and, while it shows, the selection bar below them: the lowest bottom
+   * of them all.
    */
   function coveredTop(): number {
-    let top = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
+    let top = 0;
     const bars = [
       document.querySelector<HTMLElement>('nav.navbar'),
       ...document.querySelectorAll<HTMLElement>('[data-sticky-bar]'),
@@ -731,7 +731,12 @@
     return () => ro.disconnect();
   });
   function observeHeight(el: HTMLElement | null, set: (h: number) => void) {
-    if (!el || typeof ResizeObserver === 'undefined') return;
+    // Gone (Recently used hidden): it takes no room, never its last height.
+    if (!el) {
+      set(0);
+      return;
+    }
+    if (typeof ResizeObserver === 'undefined') return;
     const ro = new ResizeObserver(() => set(el.getBoundingClientRect().height));
     ro.observe(el);
     return () => ro.disconnect();
@@ -809,6 +814,7 @@
     <div
       class="recent-band"
       class:sticky={sticky.recent}
+      class:lift={sticky.tabs}
       class:stuck={recentStuck}
       data-sticky-bar={sticky.recent ? '' : undefined}
       style:--stick-top={sticky.recent ? `${navbarH}px` : undefined}
@@ -1119,21 +1125,38 @@
        would let the page jump when the canvas is swapped (entering or leaving edit mode). */
     overflow-anchor: none;
   }
+  /* Recently used above the sticking tabs, so its "…" menu (which opens down over the tabs) is never
+     under them. The band never overlaps the tabs in layout: lifting it only frees its menu. Under the
+     selection bar (navbar − 1, later in the page). */
+  .recent-band.lift {
+    position: relative;
+    z-index: calc(var(--z-navbar) - 1);
+  }
+  .recent-band.lift.sticky {
+    position: sticky;
+  }
   /* Stuck (the page has scrolled): the theme background so no tile shows through, the border line and
-     the shadow under it. Drawn with shadows only, so being stuck changes no size: nothing moves. */
+     the shadow under it. Drawn with shadows only, so being stuck changes no size: nothing moves. Only the
+     lowest stuck bar (the tabs) casts the shadow; Recently used above them keeps just the line. */
   .recent-band.stuck,
   .dashboard-header.stuck {
     background: var(--bg-primary);
+    box-shadow: 0 1px 0 var(--border);
+  }
+  .dashboard-header.stuck {
     box-shadow:
       0 1px 0 var(--border),
-      0 2px 10px var(--shadow, rgba(0, 0, 0, 0.35));
+      0 2px 10px var(--shadow);
   }
   /* A scroll into view of anything on the canvas (Locate, search, Show it, keyboard focus) stops below
-     the navbar and the stuck bars. A margin on the items, never the page's scroll-padding: a page
-     scroll-padding makes Chrome move the page when edit mode swaps the canvas. While the selection bar
-     shows, its own page padding (which includes the stuck bars) does this instead. */
-  :global(:root.hops-stuck-bars:not(.hops-selection-padding) .canvas-panel *) {
+     the navbar, the stuck bars and, while it shows, the selection bar. A margin on the items, never the
+     page's scroll-padding: a page scroll-padding makes Chrome move the page when edit mode swaps the
+     canvas. The second rule must stay after the first (same specificity). */
+  :global(:root.hops-stuck-bars .canvas-panel *) {
     scroll-margin-top: calc(var(--navbar-height, 0px) + var(--stuck-bars, 0px));
+  }
+  :global(:root.hops-selection-padding .canvas-panel *) {
+    scroll-margin-top: calc(var(--navbar-height, 0px) + var(--stuck-bars, 0px) + var(--selection-bar-reach));
   }
 
   .tabs {

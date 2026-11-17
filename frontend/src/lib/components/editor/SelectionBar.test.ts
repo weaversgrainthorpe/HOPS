@@ -418,17 +418,27 @@ describe('SelectionBar — announcing, focus and keys', () => {
     expect(Array.from(bar()!.querySelectorAll<HTMLButtonElement>(':scope > button')).map((b) => b.tabIndex)).toEqual(stops(0).slice(0, n - 1));
   });
 
-  it('while it shows, keyboard focus is kept clear of it (scroll-padding-top), and the padding goes with it', async () => {
+  it('while it shows, keyboard focus is kept clear of it (the page class the canvas margin reads), and the class goes with it; never a page scroll-padding', async () => {
     render(SelectionBar);
-    const pad = () => document.documentElement.style.getPropertyValue('scroll-padding-top');
-    expect(pad()).toBe('');
+    const root = document.documentElement;
+    const pad = () => root.style.getPropertyValue('scroll-padding-top');
+    expect(root.classList.contains('hops-selection-padding')).toBe(false);
     tickNode('a');
     await tick();
-    expect(pad()).toContain('--selection-bar-reach');
-    expect(pad()).toContain('--stuck-bars'); // and below the tabs kept at the top (Task 64)
+    expect(root.classList.contains('hops-selection-padding')).toBe(true);
+    expect(pad()).toBe(''); // a page scroll-padding makes Chrome move the page on the edit-mode canvas swap (Task 64)
     await fireEvent.click(screen.getByRole('button', { name: /Clear/ }));
     await tick();
+    expect(root.classList.contains('hops-selection-padding')).toBe(false);
     expect(pad()).toBe('');
+  });
+  it('the canvas margin adds the bar\'s reach while it shows (Dashboard.svelte), after the stuck-bars rule', () => {
+    const dash = readFileSync(join(resolve(process.cwd(), 'src/lib/components'), 'Dashboard.svelte'), 'utf8');
+    const stuck = dash.indexOf(':global(:root.hops-stuck-bars .canvas-panel *)');
+    const sel = dash.indexOf(':global(:root.hops-selection-padding .canvas-panel *)');
+    expect(stuck).toBeGreaterThan(0);
+    expect(sel).toBeGreaterThan(stuck);
+    expect(dash.slice(sel, sel + 200)).toContain('var(--selection-bar-reach)');
   });
 });
 
