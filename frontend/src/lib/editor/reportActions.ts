@@ -23,7 +23,7 @@ import { contextForNode } from './statusChecks';
 import { locate } from './treeOps';
 import { safeOpenUrl, isValidUrl } from '$lib/utils/url';
 import { isSshUrl, openSshInPlace } from '$lib/utils/ssh';
-import type { LayoutDashboard, LayoutNode, TileNode } from '$lib/types/layout';
+import type { LayoutDashboard, LayoutDoc, LayoutNode, TileNode } from '$lib/types/layout';
 import type { Background } from '$lib/types';
 
 /** A tile a report row is about: where it lives, enough to Locate, Edit and Delete it. */
@@ -133,6 +133,24 @@ export async function saveReportChanges(changes: DashboardChange[], words: Chang
 }
 
 const named = (s: string | undefined) => s || '(no name)';
+
+/**
+ * THE path line of a report row (ReportRow): the names from the dashboard down to the tile's folder,
+ * "Home › Main › Media", a missing name said as "(no name)". Every report and Settings › Icons'
+ * place rows use it, so one tile's path reads the same everywhere.
+ */
+export function reportPath(parts: readonly (string | undefined)[]): string {
+  return parts.map(named).join(' › ');
+}
+
+/** Tile `id`'s icon in dashboard `dashboardId` of `doc` (the row's picture); {} when it has none or is gone. */
+export function tileIconIn(
+  doc: LayoutDoc | null, dashboardId: string, id: string
+): { icon?: string; iconUrl?: string } {
+  const d = findLayoutDashboard(dashboardId, doc);
+  const n = d ? findIn(d, id) : undefined;
+  return n?.kind === 'tile' ? { icon: n.icon || undefined, iconUrl: n.iconUrl || undefined } : {};
+}
 
 /** The tile `id` in its stored dashboard now (undefined: gone from it). */
 export function storedTile(t: Pick<ReportTile, 'id' | 'dashboardId'>): { dashboard: LayoutDashboard; tile: TileNode } | undefined {

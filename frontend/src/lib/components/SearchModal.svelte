@@ -224,18 +224,16 @@
           <button type="button" aria-pressed={scope === 'all'} onclick={() => chooseScope('all')}>All dashboards</button>
         </div>
       {/if}
-      <div class="kind-chips" role="group" aria-label="What to show">
-        <button type="button" class="kind-chip" class:active={allOn(kinds)} aria-pressed={allOn(kinds)} onclick={chipAll} data-chip="all">
+      <div class="kind-chips filter-toggles" role="group" aria-label="What to show">
+        <button type="button" aria-pressed={allOn(kinds)} onclick={chipAll} data-chip="all">
           <span>All</span>
-          {#if counting}<span class="badge" aria-label={matchLabel(allCount)}>{allCount}</span>{/if}
+          {#if counting}<span class="count" aria-label={matchLabel(allCount)}>{allCount}</span>{/if}
         </button>
         {#each SEARCH_KINDS as k (k)}
           {@const on = kinds.has(k)}
           {@const last = on && kinds.size === 1}
           <button
             type="button"
-            class="kind-chip"
-            class:active={on}
             aria-pressed={on}
             title={last ? lastKindReason(k) : undefined}
             onclick={() => chipToggle(k)}
@@ -243,7 +241,7 @@
           >
             <Icon icon={KIND_ICON[k]} width="18" />
             <span>{KIND_LABEL[k]}</span>
-            {#if counting}<span class="badge" aria-label={matchLabel(ranked.counts[k])}>{ranked.counts[k]}</span>{/if}
+            {#if counting}<span class="count" aria-label={matchLabel(ranked.counts[k])}>{ranked.counts[k]}</span>{/if}
           </button>
         {/each}
       </div>
@@ -258,7 +256,7 @@
         bind:this={inputEl}
         bind:value={query}
         type="text"
-        placeholder="Name, address or description"
+        placeholder="Name, address or description…"
         aria-labelledby="search-title search-input-desc"
         oninput={() => (refusedKind = null)}
         onkeydown={handleKeydown}
@@ -407,55 +405,12 @@
     outline: 2px solid var(--text-primary);
     outline-offset: -3px;
   }
-  /* The icon picker's category chips (IconPickerModal .category-tab / .badge), sized for touch. */
+  /* The one chip look (app.css .filter-toggles, with its count), sized for touch here. */
   .kind-chips {
     flex-basis: 100%;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.5rem;
   }
-  .kind-chip {
-    display: flex;
-    align-items: center;
-    gap: 0.4rem;
-    padding: 0.35rem 0.85rem;
+  .kind-chips button {
     min-height: 44px;
-    background: var(--bg-tertiary);
-    border: 1px solid var(--border);
-    border-radius: 0.5rem;
-    color: var(--text-secondary);
-    cursor: pointer;
-    transition: all 0.2s;
-    font-size: 0.875rem;
-    font-weight: 500;
-  }
-  .kind-chip:hover {
-    background: var(--bg-primary);
-    border-color: var(--accent);
-    color: var(--text-primary);
-  }
-  .kind-chip.active {
-    background: var(--accent-solid);
-    border-color: var(--accent-solid);
-    color: var(--on-accent);
-  }
-  .kind-chip:focus-visible {
-    outline: 2px solid var(--text-primary);
-    outline-offset: 2px;
-  }
-  .badge {
-    background: var(--accent-solid);
-    color: var(--on-accent);
-    font-size: 0.75rem;
-    padding: 0.125rem 0.4rem;
-    border-radius: 9999px;
-    font-weight: 600;
-    min-width: 1.25rem;
-    text-align: center;
-  }
-  .kind-chip.active .badge {
-    background: white;
-    color: var(--accent-text);
   }
   .kind-note {
     flex-basis: 100%;

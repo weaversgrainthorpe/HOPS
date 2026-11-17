@@ -59,7 +59,10 @@ const uses = {
 };
 
 const card = (name: string) => screen.getByText(name, { selector: '.icon-name' }).closest('.icon-card') as HTMLElement;
-const chip = (id: string) => document.querySelector(`[data-chip="${id}"]`) as HTMLElement;
+/** The category drop-down (Task 54: many categories take the drop-down, not chips). */
+const picker = () => screen.getByRole('combobox', { name: 'Category' }) as HTMLSelectElement;
+const option = (id: string) => picker().querySelector(`option[value="${id}"]`) as HTMLOptionElement;
+const choose = (id: string) => fireEvent.change(picker(), { target: { value: id } });
 
 function open(props: Record<string, unknown> = {}) {
 	const onSelect = vi.fn();
@@ -85,29 +88,29 @@ beforeEach(() => {
 	}
 });
 
-describe('IconPickerModal: chips', () => {
-	it('every chip shows its count, 0 included; Your icons has its tooltip; source tags show', async () => {
+describe('IconPickerModal: the category drop-down', () => {
+	it('every category shows its count, 0 included; Your icons says what it holds; source tags show', async () => {
 		open();
 		await screen.findByText('Alpha', { selector: '.icon-name' });
-		const badge = (id: string) => chip(id).querySelector('.badge')?.textContent;
-		expect(chip('my-uploads').textContent).toContain('Your icons');
-		expect(chip('my-uploads').getAttribute('title')).toBe('Icons you uploaded or added from a web address, and ones HOPS saved from your devices');
-		expect(badge('my-uploads')).toBe('3');
-		expect(badge('recently-used')).toBe('0');
-		expect(badge('uploads')).toBe('0');
-		expect(badge('found')).toBe('2');
-		expect(badge('containers')).toBe('1');
-		expect(badge('mine')).toBe('1');
-		expect(badge('spare')).toBe('0');
+		const label = (id: string) => option(id).textContent;
+		expect(picker().value).toBe('my-uploads');
+		expect(label('my-uploads')).toBe('Your icons (3)');
+		expect(document.querySelector('[data-category-hint]')?.textContent).toBe('Icons you uploaded or added from a web address, and ones HOPS saved from your devices');
+		expect(label('recently-used')).toBe('Recently used (0)');
+		expect(label('uploads')).toMatch(/\(0\)$/);
+		expect(label('found')).toMatch(/\(2\)$/);
+		expect(label('containers')).toMatch(/\(1\)$/);
+		expect(label('mine')).toMatch(/\(1\)$/);
+		expect(label('spare')).toMatch(/\(0\)$/);
 		expect(screen.queryByText('My uploads')).toBeNull();
 		expect(card('Alpha').querySelector('.source-tag')?.textContent).toBe('Uploaded');
 		expect(card('Router').querySelector('.source-tag')?.textContent).toBe('Discovered');
 		expect(card('Web logo').querySelector('.source-tag')?.textContent).toBe('From an address');
+		// No chips are left (one approach: the drop-down, as Settings › Icons).
+		expect(document.querySelector('[data-chip]')).toBeNull();
 	});
-});
 
-describe('IconPickerModal: chip order', () => {
-	it('Uploads, Discovered, a divider, then every other category A–Z ignoring case (the Settings › Icons order)', async () => {
+	it('Your icons, Recently used, Uploads, Discovered, then the rest A–Z ignoring case under "Other categories" (the Settings › Icons order)', async () => {
 		api.getIconCategories.mockResolvedValue([
 			{ id: 'zeta', name: 'zeta', icon: 'mdi:folder', order: 1, isPreset: false, createdAt: '' },
 			...structuredClone(cats),
@@ -115,10 +118,11 @@ describe('IconPickerModal: chip order', () => {
 		]);
 		open();
 		await screen.findByText('Alpha', { selector: '.icon-name' });
-		const tabs = [...document.querySelectorAll('.category-tabs [data-chip]')].map((e) => e.getAttribute('data-chip'));
-		expect(tabs).toEqual(['my-uploads', 'recently-used', 'uploads', 'found', 'apps', 'containers', 'mine', 'spare', 'zeta']);
-		const found = chip('found');
-		expect(found.nextElementSibling?.classList.contains('category-divider')).toBe(true);
+		const ids = [...picker().querySelectorAll('option')].map((e) => e.value);
+		expect(ids).toEqual(['my-uploads', 'recently-used', 'uploads', 'found', 'apps', 'containers', 'mine', 'spare', 'zeta']);
+		const group = picker().querySelector('optgroup');
+		expect(group?.getAttribute('label')).toBe('Other categories');
+		expect([...group!.querySelectorAll('option')].map((e) => e.value)).toEqual(['apps', 'containers', 'mine', 'spare', 'zeta']);
 	});
 });
 
@@ -184,10 +188,10 @@ describe('IconPickerModal: the same manage actions as Settings › Icons', () =>
 		api.updateIconCategory.mockResolvedValue(undefined);
 		open();
 		await screen.findByText('Alpha', { selector: '.icon-name' });
-		await fireEvent.click(chip('containers'));
+		await choose('containers');
 		expect(screen.queryByRole('button', { name: /Rename category/ })).toBeNull();
 		expect(screen.getByText(/Built-in categories can't be renamed or deleted/)).toBeTruthy();
-		await fireEvent.click(chip('spare'));
+		await choose('spare');
 		await fireEvent.click(screen.getByRole('button', { name: 'Rename category Spare' }));
 		await fireEvent.input(screen.getByLabelText('New name for Spare'), { target: { value: 'Extra' } });
 		await fireEvent.click(within(screen.getByTestId('picker-rename-category')).getByRole('button', { name: 'Save' }));
@@ -198,7 +202,7 @@ describe('IconPickerModal: the same manage actions as Settings › Icons', () =>
 		api.updateIconCategory.mockRejectedValue(new Error('name taken'));
 		open();
 		await screen.findByText('Alpha', { selector: '.icon-name' });
-		await fireEvent.click(chip('spare'));
+		await choose('spare');
 		await fireEvent.click(screen.getByRole('button', { name: 'Rename category Spare' }));
 		await fireEvent.input(screen.getByLabelText('New name for Spare'), { target: { value: 'Extra' } });
 		await fireEvent.click(within(screen.getByTestId('picker-rename-category')).getByRole('button', { name: 'Save' }));
@@ -209,7 +213,7 @@ describe('IconPickerModal: the same manage actions as Settings › Icons', () =>
 		api.deleteIconCategory.mockResolvedValue(undefined);
 		open();
 		await screen.findByText('Alpha', { selector: '.icon-name' });
-		await fireEvent.click(chip('mine'));
+		await choose('mine');
 		await fireEvent.click(screen.getByRole('button', { name: 'Delete category Mine' }));
 		const dlg = await screen.findByRole('dialog', { name: /^Delete ".*"\?$/ });
 		expect(dlg.textContent).toContain('"Mine" has 1 icon');
@@ -219,7 +223,7 @@ describe('IconPickerModal: the same manage actions as Settings › Icons', () =>
 
 		api.deleteIconCategory.mockReset();
 		api.deleteIconCategory.mockRejectedValueOnce(new CategoryNotEmptyError('not empty', 2));
-		await fireEvent.click(chip('spare'));
+		await choose('spare');
 		await fireEvent.click(screen.getByRole('button', { name: 'Delete category Spare' }));
 		const dlg2 = await screen.findByRole('dialog', { name: /^Delete ".*"\?$/ });
 		expect(dlg2.textContent).toContain('"Spare" has 2 icons');

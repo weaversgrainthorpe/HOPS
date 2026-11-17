@@ -562,11 +562,10 @@
   {#if computers === null}
     {#if !listError}<p class="muted">Loading…</p>{/if}
   {:else if noComputers && !adding}
-    <div class="empty" data-testid="no-computers">
-      <h4>No computers yet</h4>
-      <p class="muted small">
-        SSH script tiles run scripts on your own computers: back up a NAS, restart a service, wake a PC. First add a
-        computer. It takes one command on that computer.
+    <div class="empty-state" data-testid="no-computers">
+      <p>
+        No computers yet. SSH script tiles run scripts on your own computers: back up a NAS, restart a service, wake a
+        PC. First add a computer. It takes one command on that computer.
       </p>
       <ActionButton action="add" label="Add a computer" busy={minting} onclick={startAdding} />
     </div>
@@ -819,7 +818,7 @@
         <span class="num done" aria-hidden="true">✓</span>
         <div class="row">
           <span class="small" id="os-label">It's a</span>
-          <span class="seg" role="group" aria-labelledby="os-label">
+          <span class="filter-toggles" role="group" aria-labelledby="os-label">
             {#each PLATFORMS as p (p)}
               <button type="button" aria-pressed={os === p} onclick={() => (os = p)} disabled={!!connected}>{PLATFORM_LABEL[p]}</button>
             {/each}
@@ -915,10 +914,6 @@
   /* Beside its note on one row: the row keeps the gap below. */
   .row-head .sub-title {
     margin: 0;
-  }
-  h4 {
-    margin: 0;
-    font-size: 1rem;
   }
   .path {
     font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
@@ -1262,15 +1257,6 @@
     cursor: pointer;
     font: inherit;
   }
-  /* No computers yet */
-  .empty {
-    display: grid;
-    gap: 0.6rem;
-    justify-items: start;
-    padding: 1.1rem;
-    border: 1px dashed var(--border);
-    border-radius: var(--radius-md);
-  }
   /* Add a computer */
   .intro {
     margin: 0.4rem 0 0.75rem;
@@ -1312,30 +1298,6 @@
     background: var(--bg-secondary);
     color: var(--text-secondary);
     border: 1px solid var(--border);
-  }
-  .seg {
-    display: inline-flex;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    overflow: hidden;
-  }
-  .seg button {
-    all: unset;
-    cursor: pointer;
-    padding: 0.3rem 0.9rem;
-    font-size: 0.88rem;
-  }
-  .seg button:disabled {
-    cursor: not-allowed;
-  }
-  .seg button[aria-pressed='true'] {
-    background: var(--accent-solid);
-    color: var(--on-accent, #fff);
-    font-weight: 600;
-  }
-  .seg button:focus-visible {
-    outline: 2px solid var(--accent-solid);
-    outline-offset: -2px;
   }
   details.more summary {
     cursor: pointer;

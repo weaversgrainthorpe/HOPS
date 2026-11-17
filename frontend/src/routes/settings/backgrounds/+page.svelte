@@ -402,7 +402,7 @@
 <!-- One Search, Category and Sort by for both sections below (as Settings › Icons). -->
 <div class="toolbar top-toolbar" role="group" aria-label="Find backgrounds">
   <label class="field grow">
-    <span>Search backgrounds</span>
+    <span>Search</span>
     <input type="search" bind:value={query} placeholder="Name, category, or where it is used…" autocomplete="off" />
   </label>
   <!-- A label of its own (for=), so the list's name is "Category", not its options too. -->

@@ -231,12 +231,12 @@
     <LoadError what="the fingerprints" error={loadError} onretry={refresh} />
   {:else}
     <div class="filter-line">
-      <input type="search" class="filter-input" aria-label="Filter fingerprints" placeholder="Filter by name, hash or category" bind:value={q} oninput={onQuery} />
+      <input type="search" class="filter-input" aria-label="Search" placeholder="Name, hash or category…" bind:value={q} oninput={onQuery} />
       <div class="filter-toggles" role="group" aria-label="Show">
-        <button type="button" aria-pressed={source === 'all'} onclick={() => setSource('all')}>All ({counts.all})</button>
-        <button type="button" aria-pressed={source === 'builtin'} onclick={() => setSource('builtin')}>Built-in ({counts.builtin})</button>
-        <button type="button" aria-pressed={source === 'added'} onclick={() => setSource('added')}>Added ({counts.added})</button>
-        <button type="button" aria-pressed={source === 'imported'} onclick={() => setSource('imported')}>Imported ({counts.imported})</button>
+        <button type="button" aria-pressed={source === 'all'} onclick={() => setSource('all')}>All <span class="count">{counts.all}</span></button>
+        <button type="button" aria-pressed={source === 'builtin'} onclick={() => setSource('builtin')}>Built-in <span class="count">{counts.builtin}</span></button>
+        <button type="button" aria-pressed={source === 'added'} onclick={() => setSource('added')}>Added <span class="count">{counts.added}</span></button>
+        <button type="button" aria-pressed={source === 'imported'} onclick={() => setSource('imported')}>Imported <span class="count">{counts.imported}</span></button>
       </div>
     </div>
 

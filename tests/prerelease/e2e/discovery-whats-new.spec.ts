@@ -114,7 +114,7 @@ c.commit()
 		const rows = page.locator('table.results tbody.result tr.fields');
 		await expect(rows).toHaveCount(4);
 		await expect(page.getByText('192.0.2.1', { exact: true })).toHaveCount(0);
-		await expect(page.getByRole('button', { name: /^All/ })).toContainText('(5)');
+		await expect(page.getByRole('button', { name: /^All/ }).locator('.count')).toHaveText('5');
 
 		// The filters look like buttons: the chosen one filled, the others outlined (item 13).
 		const filters = page.getByRole('group', { name: 'Show' });
@@ -143,7 +143,7 @@ c.commit()
 		await expect(page.getByText('4 selected', { exact: true })).toBeVisible();
 		await expect(page.getByRole('button', { name: 'Add 4 to dashboard' })).toBeVisible();
 		await expect(page.getByTestId('hidden-ticked')).toHaveCount(0);
-		await page.getByRole('button', { name: 'All (5)' }).click();
+		await page.getByRole('button', { name: 'All 5', exact: true }).click();
 		await expect(page.locator('table.results tbody.result tr.fields')).toHaveCount(5);
 		await expect(page.getByText('4 selected', { exact: true })).toBeVisible();
 		// Ticking it yourself, then filtering back, is called out.
@@ -251,6 +251,6 @@ c.commit()
 			${rowSQL('live3', 3, '203.0.113.31', 8081, 'x/b', 'Beta', at)}`);
 		await expect(page.locator('table.results tbody.result tr.fields')).toHaveCount(3);
 		sql(`UPDATE scans SET state='complete' WHERE id='live3';`);
-		await expect(page.getByRole('button', { name: /^All/ })).toHaveText('All (3)');
+		await expect(page.getByRole('button', { name: /^All/ })).toHaveText('All 3');
 	});
 });

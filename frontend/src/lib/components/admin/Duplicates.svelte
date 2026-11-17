@@ -1,15 +1,13 @@
 <script lang="ts">
-  import { iconSrc } from '$lib/utils/packagedIcon';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   // Settings › Dashboards: tiles that point at the same address (imports, Discovery or copies),
   // with a merge that keeps one and deletes the others. A merge is a normal layout edit: one
   // revision-checked save per dashboard, never silent (a preview and a confirmation first), and
   // refused visibly when a dashboard is being edited or has changed elsewhere.
   import { onMount } from 'svelte';
-  import Icon from '@iconify/svelte';
   import { config } from '$lib/stores/config';
-  import { saveReportChanges, safetyNetText, SAFETY_NET_LINK, undoHint, type ReportTile } from '$lib/editor/reportActions';
-  import ReportRowActions from './ReportRowActions.svelte';
+  import { saveReportChanges, safetyNetText, SAFETY_NET_LINK, undoHint, reportPath, type ReportTile } from '$lib/editor/reportActions';
+  import ReportRow from '$lib/components/shared/ReportRow.svelte';
   import { findDuplicates, removeTiles, scopeGroups, DUP_SCOPES, type DupScope, type ScopedGroup as DupGroup, type DupTile } from '$lib/utils/duplicates';
   import { toast } from '$lib/stores/toast';
 
@@ -52,16 +50,6 @@
       /* not remembered; still works for this visit */
     }
   }
-  function scopeKeys(e: KeyboardEvent) {
-    const i = DUP_SCOPES.findIndex((x) => x.id === scope);
-    const d = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
-    if (!d) return;
-    e.preventDefault();
-    const next = DUP_SCOPES[(i + d + DUP_SCOPES.length) % DUP_SCOPES.length].id;
-    setScope(next);
-    (e.currentTarget as HTMLElement).querySelector<HTMLInputElement>(`input[value="${next}"]`)?.focus();
-  }
-
   /** group address -> id of the tile to keep. */
   let keep = $state<Record<string, string>>({});
   /** The group whose merge preview is open. */
@@ -70,7 +58,7 @@
   let refusal = $state('');
 
   const tileCount = (n: number) => `${n} tile${n === 1 ? '' : 's'}`;
-  const tilePath = (t: DupTile) => [...t.path, t.name || '(no name)'].join(' › ');
+  const tilePath = (t: DupTile) => reportPath([...t.path, t.name]);
 
   /** What differs between the copies, so the user can choose which to keep. */
   function differences(g: DupGroup, t: DupTile): string[] {
@@ -149,31 +137,41 @@
   {#if !$config}
     <p class="muted">Loading…</p>
   {:else}
-    <div class="scope" role="radiogroup" aria-label="Show duplicates" tabindex="-1" onkeydown={scopeKeys}>
+    <!-- A short fixed filter: the one chip look (app.css .filter-toggles, Task 54 / audit L2). -->
+    <div class="scope" role="group" aria-label="Show duplicates">
       <span class="muted">Show</span>
-      {#each DUP_SCOPES as o (o.id)}
-        <label class="seg" class:on={scope === o.id}>
-          <input type="radio" name="dup-scope" value={o.id} checked={scope === o.id} disabled={busy} onchange={() => setScope(o.id)} />
-          {o.label}
-        </label>
-      {/each}
+      <div class="filter-toggles">
+        {#each DUP_SCOPES as o (o.id)}
+          <button type="button" aria-pressed={scope === o.id} disabled={busy} onclick={() => setScope(o.id)} data-dup-scope={o.id}>{o.label}</button>
+        {/each}
+      </div>
     </div>
     {#if !report}
       <p class="muted" role="status" aria-busy="true" data-state="working">Finding duplicates…</p>
     {:else if shown.length === 0}
-      <p class="state ok" role="status" data-state="none">
-        {scope === 'all' ? `No duplicate addresses across ${tileCount(report.totalTiles)}` : `No duplicates ${scopeInfo.within}`}
-      </p>
+      <div class="empty-state" role="status" data-state="none"><p>
+        {scope === 'all' ? `No duplicate addresses across ${tileCount(report.totalTiles)}.` : `No duplicates ${scopeInfo.within}.`}
+      </p></div>
     {:else}
       <p class="muted" role="status" data-dup-count>{shown.length} group{shown.length === 1 ? '' : 's'} {scopeInfo.within}</p>
       {#each visible as g (g.key)}
-        <div class="group" data-dup-group={g.address}>
+        <div class="report-group" data-dup-group={g.address}>
           <div class="addr"><code>{g.address}</code> <span class="muted">{g.tiles.length} tiles</span></div>
-          <ul class="rows">
+          <ul class="report-rows">
             {#each g.tiles as t (t.id)}
               {@const diffs = differences(g, t)}
-              <li class="row" data-dup-tile={t.id}>
-                <label class="what">
+              <ReportRow
+                name={t.name}
+                path={reportPath(t.path)}
+                tile={reportTile(t)}
+                icon={t.icon || ''}
+                iconUrl={t.iconUrl || ''}
+                address={t.url}
+                onchanged={() => rowChanged(g)}
+                labelled
+                data-dup-tile={t.id}
+              >
+                {#snippet lead()}
                   <input
                     type="radio"
                     name={`keep-${g.key}`}
@@ -182,18 +180,10 @@
                     disabled={busy}
                     onchange={() => { keep[g.key] = t.id; if (merging === g.key) refusal = ''; }}
                   />
-                  <span class="icon">
-                    {#if t.iconUrl}<img src={iconSrc(t.iconUrl)} alt="" width="20" height="20" />{:else if t.icon}<Icon icon={t.icon} width="20" height="20" />{/if}
-                  </span>
-                  <span class="text">
-                    <span class="name">{t.name || '(no name)'}</span>
-                    <span class="path">{t.path.join(' › ')}</span>
-                    {#if diffs.length}<span class="diff">{diffs.join(' · ')}</span>{/if}
-                    {#if t.awayUrl && !diffs.some((x) => x.startsWith('away'))}<span class="diff">away address {t.awayUrl}</span>{/if}
-                  </span>
-                </label>
-                <ReportRowActions tile={reportTile(t)} address={t.url} onchanged={() => rowChanged(g)} />
-              </li>
+                {/snippet}
+                {#if diffs.length}<span class="detail">{diffs.join(' · ')}</span>{/if}
+                {#if t.awayUrl && !diffs.some((x) => x.startsWith('away'))}<span class="detail">away address {t.awayUrl}</span>{/if}
+              </ReportRow>
             {/each}
           </ul>
           {#if merging === g.key}
@@ -230,20 +220,8 @@
   p { margin: 0.4rem 0; line-height: 1.45; }
   .muted { color: var(--text-secondary); font-size: 0.9rem; }
   .error { color: var(--color-error-text); }
-  .state { padding: 0.6rem 0.8rem; border: 1px solid var(--border); border-left: 3px solid var(--accent); border-radius: 0.4rem; }
   .scope { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; margin: 0.6rem 0; }
-  .seg { position: relative; padding: 0.25rem 0.8rem; border: 1px solid var(--border); border-radius: 0.4rem; cursor: pointer; }
-  .seg.on { background: var(--accent-solid); color: var(--on-accent); border-color: var(--accent-solid); }
-  .seg input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
-  .seg:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
-  .group { margin: 0.75rem 0; padding: 0.6rem 0.8rem; border: 1px solid var(--border); border-left: 3px solid var(--accent); border-radius: 0.4rem; }
   .addr code { overflow-wrap: anywhere; }
-  .rows { list-style: none; margin: 0.5rem 0; padding: 0; display: flex; flex-direction: column; gap: 0.4rem; }
-  .row { display: flex; flex-wrap: wrap; gap: 0.75rem; justify-content: space-between; align-items: flex-start; }
-  .what { display: flex; gap: 0.5rem; align-items: flex-start; min-width: 0; flex: 1 1 18rem; cursor: pointer; }
-  .text { display: flex; flex-direction: column; min-width: 0; }
-  .name { font-weight: 600; }
-  .path, .diff { color: var(--text-secondary); font-size: 0.85rem; overflow-wrap: anywhere; }
   .preview { margin-top: 0.5rem; padding: 0.6rem 0.8rem; border: 1px solid var(--color-error); border-radius: 0.4rem; }
   .more { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; }
   .btns { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-top: 0.4rem; }

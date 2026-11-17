@@ -238,7 +238,7 @@
 <!-- One Search, Category and Sort by for both sections below. -->
 <div class="toolbar top-toolbar" role="group" aria-label="Find icons">
   <label class="field grow">
-    <span>Search icons</span>
+    <span>Search</span>
     <input type="search" bind:value={query} placeholder="Name, or where it is used…" autocomplete="off" />
   </label>
   <!-- A label of its own (for=), so the list's name is "Category", not its options too. -->

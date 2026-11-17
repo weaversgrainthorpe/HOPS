@@ -13,15 +13,14 @@
    */
   import type { Snippet } from 'svelte';
   import type { HTMLLiAttributes } from 'svelte/elements';
-  import Icon from '@iconify/svelte';
   import ActionButton from './ActionButton.svelte';
   import { goto } from '$app/navigation';
-  import ReportRowActions, { type RowChange } from '$lib/components/admin/ReportRowActions.svelte';
+  import type { RowChange } from '$lib/components/admin/ReportRowActions.svelte';
+  import ReportRow from './ReportRow.svelte';
   import type { BackgroundPlaceRef } from '$lib/editor/reportActions';
   import { showOnDashboard } from '$lib/utils/showIt';
   import { dashboardHref } from '$lib/stores/config';
   import { toast } from '$lib/stores/toast';
-  import { iconSrc } from '$lib/utils/packagedIcon';
   import { PLACES_SHOWN, type UsagePart, type UsagePlace } from '$lib/usage/places';
 
   interface Props extends Omit<HTMLLiAttributes, 'children'> {
@@ -71,7 +70,7 @@
   }
 </script>
 
-<li class="usage-group" {...rest}>
+<li class="report-group usage-group" {...rest}>
   <div class="head">
     <div class="thumb" class:picture={thumbShape === 'picture'}>{@render thumb()}</div>
     <div class="meta">
@@ -101,34 +100,32 @@
   </div>
 
   {#if places && places.length > 0}
-    <ul class="places" class:stale-data={stale} aria-label={placesLabel}>
+    <ul class="report-rows places" class:stale-data={stale} aria-label={placesLabel}>
       {#each listed as p (p.key)}
-        <li class="place" data-place={p.key} data-place-kind={p.kind}>
-          <div class="what">
-            <span class="place-icon" aria-hidden="true">
-              {#if p.iconUrl}<img src={iconSrc(p.iconUrl)} alt="" width="20" height="20" />{:else if p.icon}<Icon icon={p.icon} width="20" height="20" />{:else}<Icon
-                  icon={p.kind === 'dashboard' ? 'mdi:view-dashboard-outline' : p.kind === 'tab' ? 'mdi:tab' : p.kind === 'folder' ? 'mdi:folder-outline' : 'mdi:card-outline'}
-                  width="20" height="20" />{/if}
-            </span>
-            <span class="text">
-              <span class="place-name">{p.name}</span>
-              <span class="path">{p.path}</span>
-            </span>
-          </div>
-          {#if p.tile}
-            <ReportRowActions tile={p.tile} deletable={false} label={p.name} onchanged={onplacechanged} />
-          {:else if p.locate || p.dashboardPath !== undefined || p.background}
-            <div class="btns">
-              {#if p.locate || p.dashboardPath !== undefined}
-                <button type="button" class="btn-secondary" aria-label={`Locate ${p.name}`} onclick={() => locate(p)}>Locate</button>
-              {/if}
-              {#if p.background && oneditplace}
-                {@const ref = p.background}
-                <ActionButton action="edit" ariaLabel={`Edit ${p.name}`} data-place-edit onclick={() => oneditplace(ref)} />
-              {/if}
-            </div>
+        <!-- THE report row (Task 54): the same row as Duplicates and the other reports. -->
+        <ReportRow
+          name={p.name}
+          path={p.path}
+          tile={p.tile}
+          icon={p.icon ?? ''}
+          iconUrl={p.iconUrl ?? ''}
+          glyph={p.kind === 'dashboard' ? 'mdi:view-dashboard-outline' : p.kind === 'tab' ? 'mdi:tab' : p.kind === 'folder' ? 'mdi:folder-outline' : 'mdi:card-outline'}
+          deletable={false}
+          label={p.name}
+          onchanged={onplacechanged}
+          actions={p.tile || !(p.locate || p.dashboardPath !== undefined || p.background) ? undefined : placeButtons}
+          data-place={p.key}
+          data-place-kind={p.kind}
+        />
+        {#snippet placeButtons()}
+          {#if p.locate || p.dashboardPath !== undefined}
+            <button type="button" class="btn-secondary" aria-label={`Locate ${p.name}`} onclick={() => locate(p)}>Locate</button>
           {/if}
-        </li>
+          {#if p.background && oneditplace}
+            {@const ref = p.background}
+            <ActionButton action="edit" ariaLabel={`Edit ${p.name}`} data-place-edit onclick={() => oneditplace(ref)} />
+          {/if}
+        {/snippet}
       {/each}
     </ul>
     {#if places.length > PLACES_SHOWN}
@@ -139,15 +136,10 @@
 </li>
 
 <style>
-  /* The Duplicates group: a bordered box with the accent down its left side. */
+  /* The card is app.css .report-group (the Duplicates group); only its list-item look is reset here. */
   .usage-group {
     list-style: none;
-    padding: 0.6rem 0.8rem;
-    border: 1px solid var(--border);
-    border-left: 3px solid var(--accent);
-    border-radius: 0.4rem;
-    background: var(--bg-secondary);
-    min-width: 0;
+    margin: 0;
   }
 
   .head {
@@ -281,70 +273,11 @@
     justify-content: flex-end;
   }
 
-  /* The places: the Duplicates tile rows. Narrow, the buttons wrap under the path. */
+  /* The places: THE report rows (ReportRow), under a line. */
   .places {
-    list-style: none;
-    margin: 0.5rem 0 0;
-    padding: 0.5rem 0 0;
+    margin-top: 0.5rem;
+    padding-top: 0.5rem;
     border-top: 1px solid var(--border);
-    display: flex;
-    flex-direction: column;
-    gap: 0.4rem;
-  }
-
-  .place {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.4rem 0.75rem;
-    justify-content: space-between;
-    align-items: flex-start;
-    min-width: 0;
-  }
-
-  .what {
-    display: flex;
-    gap: 0.5rem;
-    align-items: flex-start;
-    min-width: 0;
-    flex: 1 1 18rem;
-  }
-
-  .place-icon {
-    flex: none;
-    display: inline-flex;
-    width: 20px;
-    height: 20px;
-    margin-top: 0.1rem;
-    color: var(--text-secondary);
-  }
-
-  .place-icon img {
-    object-fit: contain;
-  }
-
-  .text {
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
-  }
-
-  .place-name {
-    font-weight: 600;
-    color: var(--text-primary);
-    overflow-wrap: anywhere;
-  }
-
-  .path {
-    color: var(--text-secondary);
-    font-size: 0.85rem;
-    overflow-wrap: anywhere;
-  }
-
-  .btns {
-    display: flex;
-    gap: 0.5rem;
-    flex-wrap: wrap;
-    justify-content: flex-end;
   }
 
   .more {

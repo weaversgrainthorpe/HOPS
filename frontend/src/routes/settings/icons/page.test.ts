@@ -84,7 +84,7 @@ const rowsOf = (list: HTMLElement) => list.querySelectorAll(':scope > li');
 const card = (name: string) => screen.getByText(name, { selector: '.name' }).closest('li') as HTMLElement;
 const usedOf = (row: HTMLElement) => row.querySelector('[data-used]')!.textContent;
 const placeRows = (row: HTMLElement) => [...(row.querySelector('.places')?.querySelectorAll<HTMLElement>(':scope > li') ?? [])];
-const placeText = (li: HTMLElement) => [li.querySelector('.place-name')?.textContent, li.querySelector('.path')?.textContent];
+const placeText = (li: HTMLElement) => [li.querySelector('.row-name')?.textContent, li.querySelector('.path')?.textContent];
 
 beforeEach(() => {
 	resetIconLibrary();
@@ -182,7 +182,7 @@ describe('/settings/icons', () => {
 			['Jelly', 'Home › Main › Box']
 		]);
 		// The tile's own picture (the icon itself), like a Duplicates row.
-		expect(rows[0].querySelector('.place-icon img')?.getAttribute('src')).toBe('/icons/a.png');
+		expect(rows[0].querySelector('.row-pic img')?.getAttribute('src')).toBe('/icons/a.png');
 		// The reports' Locate and Edit…, but not Open address or Delete (those are the reports').
 		for (const r of rows) {
 			expect(within(r).getAllByRole('button').map((b) => b.textContent?.trim())).toEqual(['Locate', 'Edit…']);
@@ -298,7 +298,7 @@ describe('/settings/icons', () => {
 		]);
 		for (const r of rows) expect(within(r).getAllByRole('button').map((x) => x.textContent?.trim())).toEqual(['Locate']);
 		// Their kind's symbol, not the icon itself (only a tile shows its own picture).
-		for (const r of rows) expect(r.querySelector('.place-icon img')).toBeNull();
+		for (const r of rows) expect(r.querySelector('.row-pic img')).toBeNull();
 		await fireEvent.click(within(rows[0]).getByRole('button', { name: 'Locate Media' }));
 		expect(showOnDashboard).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'folder', id: 'f9', folderIds: ['f9'], tabId: 'tab1' }));
 		await fireEvent.click(within(rows[2]).getByRole('button', { name: 'Locate Home' }));
@@ -328,13 +328,13 @@ describe('/settings/icons', () => {
 		await screen.findByRole('list', { name: 'Your icons' });
 		// "Box" is the folder Jelly is in, and "Media" a dashboard: both find Alpha, which they use.
 		for (const q of ['box', 'media']) {
-			await fireEvent.input(screen.getByLabelText('Search icons'), { target: { value: q } });
+			await fireEvent.input(screen.getByRole('searchbox', { name: 'Search' }), { target: { value: q } });
 			expect([...rowsOf(screen.getByRole('list', { name: 'Your icons' }))].map((r) => r.getAttribute('data-icon-id'))).toEqual(['ia']);
 		}
-		await fireEvent.input(screen.getByLabelText('Search icons'), { target: { value: 'brav' } });
+		await fireEvent.input(screen.getByRole('searchbox', { name: 'Search' }), { target: { value: 'brav' } });
 		expect(rowsOf(screen.getByRole('list', { name: 'Your icons' }))).toHaveLength(1);
 		expect(screen.getByText('Showing 1 of 2')).toBeTruthy();
-		await fireEvent.input(screen.getByLabelText('Search icons'), { target: { value: 'zzz' } });
+		await fireEvent.input(screen.getByRole('searchbox', { name: 'Search' }), { target: { value: 'zzz' } });
 		expect(screen.getByText('None of your icons match "zzz".')).toBeTruthy();
 	});
 
@@ -607,7 +607,7 @@ describe('/settings/icons', () => {
 			render(Page);
 			await list();
 			await waitFor(() => expect(pcard('simple-icons:plex')).toBeTruthy());
-			await fireEvent.input(screen.getByLabelText('Search icons'), { target: { value: 'plex' } });
+			await fireEvent.input(screen.getByRole('searchbox', { name: 'Search' }), { target: { value: 'plex' } });
 			const keys = () => [...document.querySelectorAll('[aria-label="Packaged icons"] [data-key]')].map((e) => e.getAttribute('data-key'));
 			expect(keys()).toEqual(['dashboard:plex', 'mdi:plex', 'simple-icons:plex']);
 			await fireEvent.change(screen.getByLabelText('Source'), { target: { value: 'simple-icons' } });
@@ -740,11 +740,11 @@ describe('/settings/icons', () => {
 			await screen.findByRole('list', { name: 'Your icons' });
 			await waitFor(() => expect(document.querySelector('[data-key="simple-icons:plex"]')).toBeTruthy());
 			expect(screen.getAllByRole('searchbox')).toHaveLength(1);
-			await fireEvent.input(screen.getByLabelText('Search icons'), { target: { value: 'bravo' } });
+			await fireEvent.input(screen.getByRole('searchbox', { name: 'Search' }), { target: { value: 'bravo' } });
 			expect(screen.getByRole('heading', { name: 'Your icons (1)' })).toBeTruthy();
 			expect(screen.getByRole('heading', { name: 'Packaged icons (0)' })).toBeTruthy();
 			expect(screen.getByText('No packaged icons match "bravo".')).toBeTruthy();
-			await fireEvent.input(screen.getByLabelText('Search icons'), { target: { value: 'plex' } });
+			await fireEvent.input(screen.getByRole('searchbox', { name: 'Search' }), { target: { value: 'plex' } });
 			// Your icons also match by a place that uses them (Alpha is used by the tile Plex).
 			expect(screen.getByRole('heading', { name: 'Your icons (1)' })).toBeTruthy();
 			expect(screen.getByRole('heading', { name: 'Packaged icons (3)' })).toBeTruthy();

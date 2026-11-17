@@ -29,8 +29,9 @@
   } from '$lib/utils/linkCheck';
   import { toast } from '$lib/stores/toast';
   import { tileSetting } from '$lib/editor/statusChecks';
-  import { deleteReportTiles, whereIsTile } from '$lib/editor/reportActions';
-  import ReportRowActions, { type RowChange } from './ReportRowActions.svelte';
+  import { deleteReportTiles, whereIsTile, reportPath } from '$lib/editor/reportActions';
+  import type { RowChange } from './ReportRowActions.svelte';
+  import ReportRow from '$lib/components/shared/ReportRow.svelte';
 
   let { onwatched }: { onwatched?: () => void } = $props();
 
@@ -362,7 +363,7 @@
     }
   }
 
-  const where = (f: LinkCheckFailure) => f.path.map((s) => s || '(no name)').join(' › ');
+  const where = (f: LinkCheckFailure) => reportPath(f.path);
 
   function stoppedText(f: LinkCheckFailure): string {
     switch (f.stoppedBy) {
@@ -546,7 +547,7 @@
         </label>
         <label class="grow">
           <span>Search</span>
-          <input type="search" aria-label="Search" placeholder="Name or address" value={view.text} oninput={(e) => setView({ text: e.currentTarget.value })} />
+          <input type="search" aria-label="Search" placeholder="Name or address…" value={view.text} oninput={(e) => setView({ text: e.currentTarget.value })} />
         </label>
         <label>
           <span>Sort by</span>
@@ -587,51 +588,65 @@
       {#if watchError}<p class="error" role="alert" data-state="watch-failed">{watchError}</p>{/if}
       {#if watchMsg}<p class="ok-text" role="status" data-state="watched">{watchMsg}</p>{/if}
       {#if shown.length === 0}
-        <p class="muted" data-state="none-shown">No rows match these filters. <button type="button" class="link" onclick={clearFilters}>Clear filters</button></p>
-      {/if}
-      <ul class="rows">
-        {#each shown as f (f.id)}
-          <li class="row" class:gone={f.gone} data-check-failed={f.id} data-reason-group={reasonGroup(f)}>
-            <div class="what">
+        <div class="empty-state" data-state="none-shown"><p>Nothing matches these filters.</p><button type="button" class="btn-secondary" onclick={clearFilters}>Clear filters</button></div>
+      {:else}
+      <div class="report-group">
+        <ul class="report-rows" aria-label="Links that didn't answer">
+          {#each shown as f (f.id)}
+            <ReportRow
+              name={f.name}
+              path={where(f)}
+              tile={f}
+              address={f.url}
+              gone={goneWhy(f)}
+              onchanged={rowChanged}
+              faded={!!f.gone}
+              data-check-failed={f.id}
+              data-reason-group={reasonGroup(f)}
+            >
+              {#snippet lead()}
+                <!-- A tick box, or a gap of the same width, so every row's icon and name line up; the
+                     reason a row has no tick box is its badge, on the line under the path. -->
+                {#if f.gone || f.watched || f.stoppedBy}
+                  <span class="tick-gap" aria-hidden="true"></span>
+                {:else}
+                  <input
+                    type="checkbox"
+                    class="tick"
+                    aria-label={`Watch ${f.name || '(no name)'}`}
+                    checked={!!ticked[f.id]}
+                    disabled={watching}
+                    onchange={(e) => (ticked = { ...ticked, [f.id]: e.currentTarget.checked })}
+                  />
+                {/if}
+              {/snippet}
               {#if f.gone}
-                <span class="watched" title="Deleted after this check ran, so it can't be watched">Deleted</span>
+                <span class="detail"><span class="watched" title="Deleted after this check ran, so it can't be watched">Deleted</span></span>
               {:else if f.watched}
-                <span class="watched" title="Its status check is on">Watched</span>
+                <span class="detail"><span class="watched" title="Its status check is on">Watched</span></span>
               {:else if f.stoppedBy}
-                <span class="watched" title={stoppedText(f)}>Not watchable</span>
-              {:else}
-                <input
-                  type="checkbox"
-                  aria-label={`Watch ${f.name || '(no name)'}`}
-                  checked={!!ticked[f.id]}
-                  disabled={watching}
-                  onchange={(e) => (ticked = { ...ticked, [f.id]: e.currentTarget.checked })}
-                />
+                <span class="detail"><span class="watched" title={stoppedText(f)}>Not watchable</span></span>
               {/if}
-              <div class="text">
-                <div class="name">{f.name || '(no name)'}</div>
-                <div class="path">{where(f)}</div>
-                <div class="url"><code>{f.url}</code></div>
-                <div class="reason">Didn't answer{f.ssh ? ' (SSH port)' : ''}: {f.reason || 'no reason given'}</div>
-                {#if f.detail}<div class="detail">{f.detail}</div>{/if}
-                {#if f.gone}
-                  <div class="changed" data-gone>Deleted after this check ran: there is nothing to locate, edit, delete or watch.</div>
-                {/if}
-                {#if f.moved && !f.gone}
-                  <div class="changed" data-moved>Moved since the check: it is now in {where(f)}, and Locate goes there.</div>
-                {/if}
-                {#if f.nowUrl !== undefined && !f.gone}
-                  <div class="changed" data-now-url>
-                    Its address changed since the check: now <code>{f.nowUrl || '(none)'}</code>. Check again to test it.
-                  </div>
-                {/if}
-                {#if !f.watched && f.stoppedBy && !f.gone}<div class="detail" data-stopped-by={f.stoppedBy}>{stoppedText(f)}</div>{/if}
-              </div>
-            </div>
-            <ReportRowActions tile={f} address={f.url} gone={goneWhy(f)} onchanged={rowChanged} />
-          </li>
-        {/each}
-      </ul>
+              <span class="detail"><code>{f.url}</code></span>
+              <span class="detail">Didn't answer{f.ssh ? ' (SSH port)' : ''}: {f.reason || 'no reason given'}</span>
+              {#if f.detail}<span class="detail">{f.detail}</span>{/if}
+              {#if f.gone}
+                <span class="note" data-gone>Deleted after this check ran: there is nothing to locate, edit, delete or watch.</span>
+              {/if}
+              {#if f.moved && !f.gone}
+                <span class="note" data-moved>Moved since the check: it is now in {where(f)}, and Locate goes there.</span>
+              {/if}
+              {#if f.nowUrl !== undefined && !f.gone}
+                <span class="note" data-now-url>
+                  Its address changed since the check: now <code>{f.nowUrl || '(none)'}</code>. Check again to test it.
+                </span>
+              {/if}
+              {#if !f.watched && f.stoppedBy && !f.gone}<span class="detail" data-stopped-by={f.stoppedBy}>{stoppedText(f)}</span>{/if}
+            </ReportRow>
+          {/each}
+        </ul>
+      </div>
+      {/if}
     {/if}
   {/if}
 </div>
@@ -732,72 +747,24 @@
     cursor: pointer;
     font: inherit;
   }
-  .changed {
-    font-size: 0.85rem;
-    color: var(--color-warning);
-    overflow-wrap: anywhere;
-  }
-  .row.gone {
-    border-left-color: var(--border);
-    opacity: 0.85;
-  }
   .all {
     display: inline-flex;
     gap: 0.35rem;
     align-items: center;
   }
-  .rows {
-    list-style: none;
-    margin: 0.5rem 0;
-    padding: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
-  }
-  .row {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.75rem;
-    justify-content: space-between;
-    padding: 0.6rem 0.8rem;
-    border: 1px solid var(--border);
-    border-left: 3px solid var(--color-warning);
-    border-radius: 0.4rem;
-  }
-  .what {
-    display: flex;
-    gap: 0.6rem;
-    align-items: flex-start;
-    min-width: 0;
-    flex: 1 1 18rem;
-  }
-  .what input {
-    margin-top: 0.25rem;
-  }
-  .text {
-    min-width: 0;
-  }
-  .name {
-    font-weight: 600;
-  }
-  .path,
-  .reason,
-  .detail {
-    color: var(--text-secondary);
-    font-size: 0.85rem;
-  }
-  .detail {
-    overflow-wrap: anywhere;
+  .tick,
+  .tick-gap {
+    flex: none;
+    width: 1rem;
+    height: 1rem;
+    margin: 0.2rem 0 0;
   }
   .watched {
+    display: inline-block;
     font-size: 0.75rem;
     padding: 0.05rem 0.4rem;
     border: 1px solid var(--border);
     border-radius: 0.3rem;
     color: var(--text-secondary);
-  }
-  .url code {
-    font-size: 0.8rem;
-    overflow-wrap: anywhere;
   }
 </style>

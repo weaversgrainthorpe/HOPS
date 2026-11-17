@@ -218,7 +218,7 @@
 </script>
 
 {#if loading}
-  <p class="hint">Loading settings…</p>
+  <p class="muted">Loading…</p>
 {:else if loadError}
   <LoadError what="this dashboard's settings" error={loadError} onretry={load} />
 {:else if effective}

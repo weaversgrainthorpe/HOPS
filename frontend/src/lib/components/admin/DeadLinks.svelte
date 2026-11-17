@@ -11,7 +11,9 @@
   import { getDeadLinks, type DeadLinksReport } from '$lib/utils/api';
   import { formatHours, failingFor } from '$lib/utils/hoursDays';
   import CheckAllLinks from './CheckAllLinks.svelte';
-  import ReportRowActions, { type RowChange } from './ReportRowActions.svelte';
+  import type { RowChange } from './ReportRowActions.svelte';
+  import ReportRow from '$lib/components/shared/ReportRow.svelte';
+  import { reportPath } from '$lib/editor/reportActions';
 
   let report = $state<DeadLinksReport | null>(null);
   let loadError = $state('');
@@ -81,41 +83,36 @@
     {#if !report.checksEnabled && report.checkedTiles === 0}
       <!-- Global Off is only the default: a dashboard, tab, folder or tile set to On is still
            checked, so "turned off" is said only when nothing is checked at all. -->
-      <p class="state" role="status" data-state="checks-off">
+      <div class="empty-state" role="status" data-state="checks-off"><p>
         Status checks are turned off in Settings › Global settings, and no dashboard, tab, folder or tile turns
         them on, so HOPS isn't watching for dead links. Turn them on in
         <a href="/settings/global#status-checks">Settings › Global settings › Status checks</a>, or set a
         dashboard, tab, folder or tile to On.
-      </p>
+      </p></div>
     {:else if report.checkedTiles === 0}
-      <p class="state" role="status" data-state="none-checked">
+      <div class="empty-state" role="status" data-state="none-checked"><p>
         No tiles have status checks turned on, so there's nothing to watch. Set "Status checks" to On
         for a tile (or for a whole dashboard, tab or folder) to have it watched, or use Check all links now to test
         every link tile once.
-      </p>
+      </p></div>
     {:else if report.links.length === 0}
-      <p class="state ok" role="status" data-state="none-dead">
+      <div class="empty-state" role="status" data-state="none-dead"><p>
         No dead links among the {report.checkedTiles === 1 ? '1 tile' : `${report.checkedTiles} tiles`} with a status check on.
         Tiles without a status check aren't watched — use Check all links now to test them all.
-      </p>
+      </p></div>
     {:else}
-      <ul class="rows">
-        {#each report.links as l (l.id)}
-          <li class="row" data-dead-link={l.id}>
-            <div class="what">
-              <div class="name">{l.name || '(no name)'}</div>
-              <div class="path">{l.path.join(' › ')}</div>
-              <div class="url"><code>{l.url}</code></div>
-              <div class="since">
-                Failing since {fmtDate(l.failingSince)} — for {failingFor(l.failingSince)}
-              </div>
-              {#if l.lastError}<div class="err">Last error: {l.lastError}</div>{/if}
-              {#if rowNote[l.id]}<div class="changed" role="status" data-row-changed>{rowNote[l.id]}</div>{/if}
-            </div>
-            <ReportRowActions tile={l} address={l.url} onchanged={changed} />
-          </li>
-        {/each}
-      </ul>
+      <div class="report-group">
+        <ul class="report-rows" aria-label="Dead links">
+          {#each report.links as l (l.id)}
+            <ReportRow name={l.name} path={reportPath(l.path)} tile={l} address={l.url} onchanged={changed} data-dead-link={l.id}>
+              <span class="detail"><code>{l.url}</code></span>
+              <span class="detail since">Failing since {fmtDate(l.failingSince)} — for {failingFor(l.failingSince)}</span>
+              {#if l.lastError}<span class="detail">Last error: {l.lastError}</span>{/if}
+              {#if rowNote[l.id]}<span class="note" role="status" data-row-changed>{rowNote[l.id]}</span>{/if}
+            </ReportRow>
+          {/each}
+        </ul>
+      </div>
     {/if}
     {#if (report.checksEnabled || report.checkedTiles > 0) && report.historyStartedAt}
       <p class="muted" data-state="history">
@@ -133,51 +130,5 @@
   .muted {
     color: var(--text-secondary);
     font-size: 0.9rem;
-  }
-  .state {
-    padding: 0.6rem 0.8rem;
-    border: 1px solid var(--border);
-    border-left: 3px solid var(--accent);
-    border-radius: 0.4rem;
-  }
-  .rows {
-    list-style: none;
-    margin: 0.5rem 0;
-    padding: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
-  }
-  .row {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.75rem;
-    justify-content: space-between;
-    padding: 0.6rem 0.8rem;
-    border: 1px solid var(--border);
-    border-left: 3px solid var(--color-error);
-    border-radius: 0.4rem;
-  }
-  .what {
-    min-width: 0;
-    flex: 1 1 18rem;
-  }
-  .name {
-    font-weight: 600;
-  }
-  .path,
-  .since,
-  .err {
-    color: var(--text-secondary);
-    font-size: 0.85rem;
-  }
-  .url code {
-    font-size: 0.8rem;
-    overflow-wrap: anywhere;
-  }
-  .changed {
-    font-size: 0.85rem;
-    color: var(--color-warning);
-    overflow-wrap: anywhere;
   }
 </style>

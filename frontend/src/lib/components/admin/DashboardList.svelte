@@ -453,8 +453,8 @@
     {/if}
   {:else}
     <div class="empty-state">
-      <Icon icon="mdi:view-dashboard-outline" width="64" />
-      <p>No dashboards yet</p>
+      <Icon icon="mdi:view-dashboard-outline" />
+      <p>No dashboards yet. Create one, or import dashboards from a file or another dashboard app.</p>
       <button onclick={handleNew} class="btn-primary">Create your first dashboard</button>
     </div>
   {/if}
@@ -620,19 +620,7 @@
   /* Base .btn-primary, .btn-secondary, .btn-danger and .btn-sm styles are in app.css */
   /* The row's Delete is the one Delete look (red fill, bin): no local override. */
 
-  .empty-state {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    padding: 4rem 2rem;
-    text-align: center;
-    color: var(--text-secondary);
-  }
 
-  .empty-state p {
-    margin: 1rem 0 1.5rem 0;
-  }
 
   @media (max-width: 640px) {
     .dashboard-item {

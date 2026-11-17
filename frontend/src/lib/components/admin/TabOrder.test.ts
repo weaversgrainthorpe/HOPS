@@ -120,7 +120,7 @@ describe('Tab order page', () => {
 
   it('the find box narrows the list but numbers stay the real positions', async () => {
     render(TabOrder, { dashboardId: 'd1' });
-    await fireEvent.input(screen.getByPlaceholderText('Find a tab…'), { target: { value: 't5' } });
+    await fireEvent.input(screen.getByRole('searchbox', { name: 'Search' }), { target: { value: 't5' } });
     expect(rows()).toEqual(['t5']);
     expect(nums()).toEqual(['5']);
   });

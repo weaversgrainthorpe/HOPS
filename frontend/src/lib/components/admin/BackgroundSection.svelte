@@ -15,6 +15,8 @@
    */
   import type { Background } from '$lib/types';
   import LoadError from '$lib/components/shared/LoadError.svelte';
+  import CategorySelect from '$lib/components/shared/CategorySelect.svelte';
+  import { BACKGROUND_FIRST_CATEGORY_IDS } from '$lib/backgrounds/backgroundManage';
   import { presetUrl } from '$lib/utils/presetUrl';
   import Icon from '@iconify/svelte';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
@@ -276,10 +278,12 @@
   let filteredImages = $derived(galleryImages(allImages, selectedCategory));
 
   // Categories with "All" option
-  let allCategories = $derived([
-    { id: 'all', name: 'All', icon: 'mdi:image-multiple' },
-    ...categories
-  ]);
+  /** How many gallery pictures each category holds (the drop-down's counts). */
+  let galleryCounts = $derived.by(() => {
+    const m = new Map<string, number>();
+    for (const img of allImages) m.set(img.category, (m.get(img.category) ?? 0) + 1);
+    return m;
+  });
 
   async function handleFileUpload(event: Event) {
     const input = event.target as HTMLInputElement;
@@ -1005,7 +1009,7 @@
         {/each}
       </div>
     {:else}
-      <p class="empty-message">No images selected. Choose from the gallery below or upload your own.</p>
+      <div class="empty-state"><p>No pictures chosen yet. Choose from the gallery below, or upload your own.</p></div>
     {/if}
     {#if unsafeImages.length > 0}
       <p class="field-error" role="alert">
@@ -1080,27 +1084,30 @@
       <LoadError what="your uploaded pictures" error={loadError} note="Only the built-in pictures are shown." onretry={loadBackgroundData} />
     {/if}
 
-    <!-- Category Tabs -->
-    <div class="category-tabs">
-      {#each allCategories as category}
-        <button
-          class="category-tab"
-          class:active={selectedCategory === category.id}
-          onclick={() => selectedCategory = category.id}
-        >
-          <Icon icon={category.icon} width="18" />
-          <span>{category.name}</span>
-          {#if category.id !== 'all'}
-            <span class="count">({allImages.filter(img => img.category === category.id).length})</span>
-          {/if}
-        </button>
-      {/each}
+    <!-- The category drop-down, as Settings › Backgrounds (Task 54, audit L2: many categories take the
+         drop-down, not chips), with how many pictures each holds. -->
+    <div class="category-bar">
+      <div class="category-field">
+        <label for="bg-gallery-category">Category</label>
+        <CategorySelect
+          id="bg-gallery-category"
+          {categories}
+          counts={galleryCounts}
+          allLabel="All categories"
+          allCount={allImages.length}
+          firstIds={BACKGROUND_FIRST_CATEGORY_IDS}
+          value={selectedCategory === 'all' ? '' : selectedCategory}
+          onchange={(e) => (selectedCategory = e.currentTarget.value || 'all')}
+        />
+      </div>
       <button
-        class="category-tab add-category-btn"
+        type="button"
+        class="btn-secondary"
         onclick={() => showNewCategoryInput = !showNewCategoryInput}
-        title="Add custom category"
+        aria-expanded={showNewCategoryInput}
       >
         <Icon icon={showNewCategoryInput ? "mdi:close" : "mdi:plus"} width="18" />
+        Add category
       </button>
     </div>
 
@@ -1137,10 +1144,7 @@
 
     <!-- Image Grid -->
     {#if isLoading}
-      <div class="loading">
-        <Icon icon="mdi:loading" width="32" class="spin" />
-        <span>Loading images…</span>
-      </div>
+      <p class="muted">Loading…</p>
     {:else}
       <div class="image-grid">
         {#each filteredImages as image (image.id)}
@@ -1676,14 +1680,6 @@
     opacity: 1;
   }
 
-  .empty-message {
-    color: var(--text-secondary);
-    font-size: 0.875rem;
-    padding: 1rem;
-    text-align: center;
-    background: var(--bg-tertiary);
-    border-radius: 0.375rem;
-  }
 
   .url-input-group {
     display: flex;
@@ -1758,53 +1754,34 @@
     margin-bottom: 1rem;
   }
 
-  .category-tabs {
+
+
+
+
+
+
+
+  .category-bar {
     display: flex;
-    gap: 0.5rem;
-    margin-bottom: 1rem;
     flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 0.5rem 0.75rem;
+    margin-bottom: 1rem;
   }
 
-  .category-tab {
+  .category-field {
     display: flex;
-    align-items: center;
-    gap: 0.375rem;
-    padding: 0.5rem 0.75rem;
-    background: var(--bg-tertiary);
-    border: 1px solid var(--border);
-    border-radius: 0.375rem;
+    flex-direction: column;
+    gap: 0.2rem;
+    font-size: 0.85rem;
     color: var(--text-secondary);
-    cursor: pointer;
-    transition: all 0.2s;
-    font-size: 0.8rem;
+    min-width: 0;
+    flex: 0 1 20rem;
   }
 
-  .category-tab:hover {
-    background: var(--bg-primary);
-    border-color: var(--accent);
-    color: var(--text-primary);
-  }
-
-  .category-tab.active {
-    background: var(--accent-solid);
-    border-color: var(--accent-solid);
-    color: var(--on-accent);
-  }
-
-  .category-tab .count {
-    opacity: 0.7;
-    font-size: 0.75rem;
-  }
-
-  .add-category-btn {
-    padding: 0.5rem 0.625rem;
-    background: transparent;
-    border-style: dashed;
-  }
-
-  .add-category-btn:hover {
-    background: var(--bg-primary);
-    border-style: solid;
+  .category-field :global(select) {
+    width: 100%;
+    min-width: 0;
   }
 
   .new-category-form {
@@ -1856,14 +1833,6 @@
     background: var(--accent-solid-hover);
   }
 
-  .loading {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 0.5rem;
-    padding: 2rem;
-    color: var(--text-secondary);
-  }
 
   .image-grid {
     display: grid;
@@ -2329,12 +2298,6 @@
   @media (max-width: 768px) {
     .image-grid {
       grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
-    }
-
-    .category-tabs {
-      overflow-x: auto;
-      flex-wrap: nowrap;
-      -webkit-overflow-scrolling: touch;
     }
   }
 

@@ -49,7 +49,7 @@ const fmt = (n: number) => n.toLocaleString('en-GB');
 const results = (page: Page) => page.getByRole('list', { name: 'Packaged icons' });
 const cardOf = (page: Page, key: string) => results(page).locator(`[data-key="${key}"]`);
 // The page's one search, at the top: it filters Your icons and Packaged icons together.
-const search = (page: Page) => page.getByLabel('Search icons');
+const search = (page: Page) => page.getByRole('searchbox', { name: 'Search', exact: true });
 
 async function openIcons(page: Page) {
 	await page.goto('/settings/icons');
@@ -292,11 +292,11 @@ test.describe('Settings › Icons › Packaged icons', () => {
 		await search(page).fill('1337x');
 		await expect(cardOf(page, 'dashboard:1337x').locator('[data-used]')).toHaveText('used by 1 tile');
 		// The tile is listed under it (Task 46), by name and path.
-		await expect(cardOf(page, 'dashboard:1337x').locator('.places > li .place-name')).toHaveText(['Logo tile']);
+		await expect(cardOf(page, 'dashboard:1337x').locator('.places > li .row-name')).toHaveText(['Logo tile']);
 		await expect(cardOf(page, 'dashboard:1337x').locator('.places > li .path')).toHaveText([`${dashName} › Main`]);
 		await search(page).fill('mdi:abacus');
 		await expect(cardOf(page, 'mdi:abacus').locator('[data-used]')).toHaveText('used by 1 tile');
-		await expect(cardOf(page, 'mdi:abacus').locator('.places > li .place-name')).toHaveText(['Name tile']);
+		await expect(cardOf(page, 'mdi:abacus').locator('.places > li .row-name')).toHaveText(['Name tile']);
 		await search(page).fill('13ft');
 		await expect(cardOf(page, 'dashboard:13ft').locator('[data-used]')).toHaveText('not used');
 	});

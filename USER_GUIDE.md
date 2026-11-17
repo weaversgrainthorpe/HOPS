@@ -170,8 +170,8 @@ position, and nothing changes on the dashboard until you click **Save**.
 - **Move a tab**: drag a row by its handle, or use the buttons on the row:
   **Up** and **Down** move it one place, **To the top** and **To the
   bottom** send it to either end.
-  The **Find a tab** box narrows the list; the numbers still show each
-  tab's real position.
+  The **Search** box narrows the list by tab name; the numbers still show
+  each tab's real position.
 - **Move several together**: tick their boxes, then **Move ticked to top**,
   **Move ticked to bottom**, or type a position and click **Move**. Dragging
   any ticked row moves all the ticked rows. They keep their order relative
@@ -201,8 +201,8 @@ one). It works the same way as [Tab order](#tab-order):
   and **To the bottom** send it to either end.
 - **Move several together**: tick their boxes, then **Move ticked to top**,
   **Move ticked to bottom**, or type a position and click **Move**.
-- **Find a dashboard** narrows the list; the numbers still show each
-  dashboard's real position.
+- **Search** narrows the list by dashboard name; the numbers still show
+  each dashboard's real position.
 - **Sort by name** puts every dashboard in name order (capitals ignored,
   "Beta 2" before "Beta 10").
 - **Undo** takes back the last move, **Discard** goes back to the saved
@@ -660,9 +660,9 @@ nothing jumps to the bottom of the tab. One Undo puts it all back.
 - Type a name for suggestions (↑/↓ to move, Tab or Enter to accept), for
   example `mdi:server`. Any icon name from
   [iconify.design](https://iconify.design) works.
-- **Browse** opens **Choose an icon**, the icon library, with categories,
-  **Your icons** and your recently used icons. Every category shows how
-  many icons it holds. You can manage your own icons right there, the same
+- **Browse** opens **Choose an icon**, the icon library. Its **Category**
+  list (the same order as **Settings › Icons**) picks **Your icons**,
+  **Recently used**, or a category, and shows how many icons each holds. You can manage your own icons right there, the same
   way as in **Settings › Icons**: the pencil under an icon renames it or
   changes its category, the bin deletes it (if it is used somewhere, the
   places are listed first and you choose **Delete anyway** or **Keep
@@ -701,7 +701,7 @@ sections: **Your icons** first, then **Packaged icons** (the icons that
 come with HOPS). The controls filter both sections at once, and each
 section's heading says how many icons match, for example *Your icons (3)*:
 
-- **Search icons** finds one of your icons by its name, or by the name of a
+- **Search** finds one of your icons by its name, or by the name of a
   tile, dashboard, tab or folder that uses it (type *Media* to find the
   icons used on your Media tab). Packaged icons are matched by their name.
 - **Category** lists every category with how many icons it holds across
@@ -2269,8 +2269,9 @@ slash; away addresses are ignored.
 ### Row actions
 
 Every row about a tile on these pages (Dead links, Check all links now,
-Duplicates and Blocked status checks) has the same buttons, in the same
-order, followed by that page's own (**Merge** on Duplicates, **Watch these**
+Duplicates and Blocked status checks) looks the same: the tile's icon, its
+name, where it is (dashboard › tab › folder), then that page's details. It
+has the same buttons, in the same order, followed by that page's own (**Merge** on Duplicates, **Watch these**
 and **Delete ticked** on Check all links now):
 
 - **Locate** takes you to the tile (see [Locate](#locate)).

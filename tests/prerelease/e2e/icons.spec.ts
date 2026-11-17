@@ -223,7 +223,7 @@ test.describe('Settings › Icons', () => {
 		const places = card(page, name).getByRole('list', { name: `Where ${name} is used` });
 		const place = places.getByRole('listitem');
 		await expect(place).toHaveCount(1);
-		await expect(place.locator('.place-name')).toHaveText('Placed tile');
+		await expect(place.locator('.row-name')).toHaveText('Placed tile');
 		await expect(place.locator('.path')).toHaveText(`${dashName} › Main`);
 		await expect(place.locator('[data-row-actions] .btns > button')).toHaveText(['Locate', 'Edit…']);
 		// The imported dashboard's address may have been changed on import: Locate goes wherever it is.
@@ -272,10 +272,10 @@ test.describe('Settings › Icons', () => {
 		await apiUpload(page, `findme-${t}`);
 		await apiUpload(page, `other-${t}`);
 		await openIcons(page);
-		await page.getByLabel('Search icons').fill(`findme-${t}`);
+		await page.getByRole('searchbox', { name: 'Search', exact: true }).fill(`findme-${t}`);
 		await expect(grid(page).locator(':scope > li')).toHaveCount(1);
 		await expect(card(page, `findme-${t}`)).toBeVisible();
-		await page.getByLabel('Search icons').fill(`nothing-${t}`);
+		await page.getByRole('searchbox', { name: 'Search', exact: true }).fill(`nothing-${t}`);
 		await expect(page.getByText(`None of your icons match "nothing-${t}".`)).toBeVisible();
 	});
 

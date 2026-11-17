@@ -12,8 +12,8 @@
   import { findBlocked, type BlockedRow } from '$lib/editor/blockedStatusChecks';
   import type { LayoutDashboard } from '$lib/types/layout';
   import { findIn } from '$lib/editor/editorActions';
-  import ReportRowActions from './ReportRowActions.svelte';
-  import type { ReportTile } from '$lib/editor/reportActions';
+  import ReportRow from '$lib/components/shared/ReportRow.svelte';
+  import { reportPath, type ReportTile } from '$lib/editor/reportActions';
 
   const dashboards = $derived<LayoutDashboard[]>($config?.dashboards ?? []);
 
@@ -40,7 +40,8 @@
   );
 
   const named = (s: string) => s || '(no name)';
-  const where = (d: LayoutDashboard, r: BlockedRow) => [d.name, ...r.path.slice(0, -1)].map(named).join(' › ');
+  /** The path line every report row has (reportPath): the dashboard, tab and folders above the tile. */
+  const where = (d: LayoutDashboard, r: BlockedRow) => reportPath([d.name, ...r.path.slice(0, -1)]);
   function blockedByText(r: BlockedRow): string {
     const b = r.blockedBy;
     const what = b.source === 'invalid' ? `invalid setting on ${b.name}` : `${b.source} ${b.name}`;
@@ -74,29 +75,34 @@
       <p class="muted" role="status">Checking…</p>
     {/if}
   {:else if global === false}
-    <p class="state" role="status" data-state="global-disabled">
+    <div class="empty-state" role="status" data-state="global-disabled"><p>
       Status checks are Off in Settings › Global settings, so nothing is checked.
       <a href="/settings/global#status-checks">Settings › Global settings › Status checks</a>
-    </p>
+    </p></div>
   {:else}
     {#if rows.length === 0}
-      <p class="state ok" role="status" data-state="none">No blocked status checks.</p>
+      <div class="empty-state" role="status" data-state="none"><p>No blocked status checks.</p></div>
     {:else}
       {#each groups as g (g.d.id)}
-        <div class="group" data-bsc-group={g.d.id}>
+        <div class="report-group" data-bsc-group={g.d.id}>
           <div class="head">
             <strong>{named(g.d.name)}</strong>
             <a href={dashboardHref(g.d.path)}>Open dashboard</a>
           </div>
-          <ul class="rows">
+          <ul class="report-rows">
             {#each g.rows as r (r.key)}
-              <li class="row" class:warn={r.blockedBy.source === 'invalid'} data-testid="bsc-row" data-key={r.key}>
-                <span class="tile">{named(r.path[r.path.length - 1])}</span>
-                <span class="where muted">{where(g.d, r)}</span>
-                <span class="by">Blocked by {blockedByText(r)}</span>
-                <!-- The row actions every report row has (Dead links, Duplicates, Check all links). -->
-                <span class="acts"><ReportRowActions tile={reportTile(g.d, r)} address={addressOf(g.d, r)} /></span>
-              </li>
+              <!-- The row every report has (Dead links, Duplicates, Check all links), with its row actions. -->
+              <ReportRow
+                name={r.path[r.path.length - 1] ?? ''}
+                path={where(g.d, r)}
+                tile={reportTile(g.d, r)}
+                address={addressOf(g.d, r)}
+                warn={r.blockedBy.source === 'invalid'}
+                data-testid="bsc-row"
+                data-key={r.key}
+              >
+                <span class="detail by">Blocked by {blockedByText(r)}</span>
+              </ReportRow>
             {/each}
           </ul>
         </div>
@@ -108,20 +114,6 @@
 <style>
   p { margin: 0.4rem 0; line-height: 1.45; }
   .muted { color: var(--text-secondary); font-size: 0.9rem; }
-  .state { padding: 0.6rem 0.8rem; border: 1px solid var(--border); border-left: 3px solid var(--accent); border-radius: 0.4rem; }
-  .group { margin: 0.75rem 0; padding: 0.6rem 0.8rem; border: 1px solid var(--border); border-left: 3px solid var(--accent); border-radius: 0.4rem; }
   .head { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; align-items: baseline; justify-content: space-between; }
   .head a:hover { text-decoration: underline; }
-  /* The list is its own size container: the rows lay out by the width they actually get. */
-  .rows { list-style: none; margin: 0.5rem 0 0; padding: 0; display: flex; flex-direction: column; gap: 0.4rem; container-type: inline-size; }
-  .row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) minmax(0, 1.5fr); gap: 0.25rem 0.75rem; align-items: center; }
-  /* The actions take their own line under the row's facts, so four buttons never squeeze them. */
-  .acts { grid-column: 1 / -1; min-width: 0; }
-  .row + .row { border-top: 1px solid var(--border); padding-top: 0.4rem; }
-  .row.warn { border-left: 3px solid var(--color-warning, #f59e0b); padding-left: 0.4rem; }
-  .tile, .where, .by { min-width: 0; overflow-wrap: anywhere; }
-  .tile { font-weight: 500; }
-  @container (max-width: 34rem) {
-    .row { grid-template-columns: minmax(0, 1fr); }
-  }
 </style>

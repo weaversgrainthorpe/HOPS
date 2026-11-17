@@ -22,7 +22,8 @@
   import { toast } from '$lib/stores/toast';
   import { onDestroy, onMount } from 'svelte';
   import Modal from '$lib/components/shared/Modal.svelte';
-  import { orderCategories } from '$lib/utils/categoryOrder';
+  import { FIRST_CATEGORY_IDS } from '$lib/utils/categoryOrder';
+  import CategorySelect from '$lib/components/shared/CategorySelect.svelte';
 
   interface IconSelection {
     icon: string;
@@ -56,11 +57,10 @@
   let searchQuery = $state('');
   // The lists come from the shared icon library (also used by Settings › Icons), reloaded on open.
   let categories = $derived($iconLibrary.categories);
-  let orderedCats = $derived(orderCategories(categories));
   let icons = $derived($iconLibrary.icons);
   let loading = $derived($iconLibrary.state === 'idle' || ($iconLibrary.state === 'loading' && !$iconLibrary.loadedAt));
   let error = $derived($iconLibrary.state === 'failed' ? ($iconLibrary.error ?? '') : null);
-  // Every chip's count: the number of icons it shows (the same counts as Settings › Icons).
+  // Every category's count: the number of icons it shows (the same counts as Settings › Icons).
   let counts = $derived(categoryCounts(icons));
 
   // Special virtual categories
@@ -153,6 +153,16 @@
       : categoryIcons()
   );
 
+  // The drop-down's choices: the two views of your own (Your icons, Recently used) first, then the
+  // categories in the one order every category list uses.
+  const PICKER_FIRST_IDS: readonly string[] = ['my-uploads', 'recently-used', ...FIRST_CATEGORY_IDS];
+  let pickerCats = $derived([SPECIAL_CATEGORIES['my-uploads'], SPECIAL_CATEGORIES['recently-used'], ...categories]);
+  let pickerCounts = $derived(
+    new Map<string, number>([...counts, ['my-uploads', uploadedIcons.length], ['recently-used', recentIcons.length]])
+  );
+  let selectedSpecial = $derived(
+    selectedCategory === 'my-uploads' || selectedCategory === 'recently-used' ? SPECIAL_CATEGORIES[selectedCategory] : null
+  );
   let selectedCategoryRow = $derived(categories.find((c) => c.id === selectedCategory) ?? null);
 
   // Helper to get category name from ID
@@ -330,10 +340,7 @@
 <Modal id="icon-picker" title="Choose an icon" titleIcon="mdi:emoticon-outline" onClose={onCancel} onEscape={handleEscape} maxWidth="900px" zIndex="var(--z-modal-overlay)">
     <div class="picker-body">
       {#if loading}
-        <div class="loading-message">
-          <Icon icon="mdi:loading" width="32" class="spin" />
-          <span>Loading icons…</span>
-        </div>
+        <p class="muted">Loading…</p>
       {:else if error}
         <div class="error-message">
           <LoadError what="the icons" {error} onretry={loadData} />
@@ -345,65 +352,41 @@
           <input
             type="text"
             bind:value={searchQuery}
-            placeholder="Search icons…"
-            aria-label="Search icons"
+            placeholder="Name, e.g. plex or mdi:server…"
+            aria-label="Search"
             class="search-input"
           />
         </div>
 
-        <!-- Category chips (hidden when searching); every chip shows how many icons it holds -->
+        <!-- The category drop-down (hidden when searching), as Settings › Icons (Task 54, audit L2: many
+             categories take the drop-down): Your icons and Recently used, Uploads, Discovered, then the
+             rest A–Z; each with how many icons it holds. -->
         {#if !searchQuery.trim()}
-          <div class="category-tabs" role="group" aria-label="Icon categories">
-            {#each [SPECIAL_CATEGORIES['my-uploads'], SPECIAL_CATEGORIES['recently-used']] as special (special.id)}
-              {@const n = special.id === 'my-uploads' ? uploadedIcons.length : recentIcons.length}
-              <button
-                class="category-tab special-tab"
-                class:active={selectedCategory === special.id}
-                aria-pressed={selectedCategory === special.id}
-                onclick={() => { selectedCategory = special.id; renamingCategory = null; }}
-                title={special.hint}
-                data-chip={special.id}
-              >
-                <Icon icon={special.icon} width="20" />
-                <span>{special.name}</span>
-                <span class="badge" aria-label={`${n} icon${n === 1 ? '' : 's'}`}>{n}</span>
-              </button>
-            {/each}
-
-            <div class="category-divider"></div>
-
-            <!-- Regular Categories: Uploads, Discovered, a divider, then the rest A–Z (the order every
-                 category list on Settings › Icons uses) -->
-            {#snippet catChip(category: IconCategory)}
-              {@const n = counts.get(category.id) ?? 0}
-              <button
-                class="category-tab"
-                class:active={selectedCategory === category.id}
-                aria-pressed={selectedCategory === category.id}
-                onclick={() => { selectedCategory = category.id; renamingCategory = null; }}
-                data-chip={category.id}
-              >
-                <Icon icon={category.icon} width="20" />
-                <span>{category.name}</span>
-                <span class="badge" aria-label={`${n} icon${n === 1 ? '' : 's'}`}>{n}</span>
-              </button>
-            {/snippet}
-            {#each orderedCats.head as category (category.id)}
-              {@render catChip(category)}
-            {/each}
-            {#if orderedCats.head.length > 0 && orderedCats.rest.length > 0}<div class="category-divider"></div>{/if}
-            {#each orderedCats.rest as category (category.id)}
-              {@render catChip(category)}
-            {/each}
+          <div class="category-bar" role="group" aria-label="Icon categories">
+            <!-- A label of its own (for=), so the list's name is "Category", not its options too. -->
+            <div class="category-field">
+              <label for="picker-category">Category</label>
+              <CategorySelect
+                id="picker-category"
+                categories={pickerCats}
+                counts={pickerCounts}
+                firstIds={PICKER_FIRST_IDS}
+                value={selectedCategory}
+                onchange={(e) => { selectedCategory = e.currentTarget.value; renamingCategory = null; }}
+                data-picker-category
+              />
+            </div>
             <button
-              class="category-tab add-category-tab"
+              type="button"
+              class="btn-secondary"
               onclick={() => { showAddCategory = !showAddCategory; addCategoryError = ''; }}
-              title="Add a new category"
+              aria-expanded={showAddCategory}
             >
-              <Icon icon="mdi:plus" width="20" />
-              <span>Add category</span>
+              <Icon icon="mdi:plus" width="18" />
+              Add category
             </button>
           </div>
+          {#if selectedSpecial}<p class="category-hint" data-category-hint>{selectedSpecial.hint}</p>{/if}
         {/if}
 
         <!-- Add category form (the same rule as Settings › Icons) -->
@@ -568,19 +551,19 @@
         </div>
 
         {#if filteredIcons.length === 0}
-          <div class="empty-message">
+          <!-- The one empty look (app.css .empty-state, Task 54 / audit L4). -->
+          <div class="empty-state" data-picker-empty>
             {#if searchQuery.trim()}
-              No icons found matching "{searchQuery}"
+              <p>Nothing matches "{searchQuery.trim()}".</p>
+              <button type="button" class="btn-secondary" onclick={() => (searchQuery = '')}>Clear search</button>
             {:else if selectedCategory === 'my-uploads'}
-              <Icon icon="mdi:upload" width="48" />
-              <p class="empty-title">No icons of your own yet</p>
-              <p class="empty-hint">Upload an icon, or add one From address. Icons HOPS saves from your devices' own pages show here too.</p>
+              <Icon icon="mdi:upload" />
+              <p>No icons of your own yet. Upload an icon, or add one From address. Icons HOPS saves from your devices' own pages show here too.</p>
             {:else if selectedCategory === 'recently-used'}
-              <Icon icon="mdi:history" width="48" />
-              <p class="empty-title">No recently used icons</p>
-              <p class="empty-hint">Icons you select will appear here for quick access.</p>
+              <Icon icon="mdi:history" />
+              <p>No recently used icons yet. The icons you choose show here, in this browser.</p>
             {:else}
-              No icons in this category
+              <p>No icons in this category yet. Upload one into it, or move icons here with Edit.</p>
             {/if}
           </div>
         {/if}
@@ -637,39 +620,36 @@
     color: var(--text-secondary);
   }
 
-  .category-tabs {
+
+
+
+
+  .category-bar {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.5rem;
-    padding-bottom: 0.5rem;
-    border-bottom: 1px solid var(--border);
+    align-items: flex-end;
+    gap: 0.5rem 0.75rem;
   }
 
-  .category-tab {
+  .category-field {
     display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    padding: 0.5rem 1rem;
-    background: var(--bg-tertiary);
-    border: 1px solid var(--border);
-    border-radius: 0.5rem;
+    flex-direction: column;
+    gap: 0.2rem;
+    font-size: 0.85rem;
     color: var(--text-secondary);
-    cursor: pointer;
-    transition: all 0.2s;
-    font-size: 0.875rem;
-    font-weight: 500;
+    min-width: 0;
+    flex: 0 1 20rem;
   }
 
-  .category-tab:hover {
-    background: var(--bg-primary);
-    border-color: var(--accent);
-    color: var(--text-primary);
+  .category-field :global(select) {
+    width: 100%;
+    min-width: 0;
   }
 
-  .category-tab.active {
-    background: var(--accent-solid);
-    border-color: var(--accent-solid);
-    color: var(--on-accent);
+  .category-hint {
+    margin: 0;
+    font-size: 0.85rem;
+    color: var(--text-secondary);
   }
 
   .icon-grid {
@@ -817,47 +797,14 @@
     color: var(--on-accent);
   }
 
-  .empty-message {
-    text-align: center;
-    padding: 3rem;
-    color: var(--text-secondary);
-    font-size: 0.875rem;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 0.5rem;
-  }
 
-  .empty-title {
-    font-size: 1rem;
-    font-weight: 600;
-    color: var(--text-primary);
-    margin: 0.5rem 0 0 0;
-  }
 
-  .empty-hint {
-    margin: 0;
-    max-width: 300px;
-    line-height: 1.4;
-  }
 
-  .loading-message {
-    text-align: center;
-    padding: 3rem;
-    font-size: 0.875rem;
-  }
 
   .error-message {
     padding: 1.5rem;
   }
 
-  .loading-message {
-    color: var(--text-secondary);
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 1rem;
-  }
 
 
   .footer-help {
@@ -871,53 +818,12 @@
 
   /* .btn-secondary styles are defined globally in app.css */
 
-  .add-category-tab {
-    background: var(--bg-tertiary);
-    border: 1px dashed var(--border);
-    color: var(--text-secondary);
-  }
 
-  .add-category-tab:hover {
-    background: var(--accent-solid);
-    border-color: var(--accent-solid);
-    color: var(--on-accent);
-  }
 
-  .special-tab {
-    background: color-mix(in srgb, var(--accent-solid) 10%, var(--bg-tertiary));
-    border-color: color-mix(in srgb, var(--accent-solid) 30%, var(--border));
-  }
 
-  .special-tab:hover {
-    background: color-mix(in srgb, var(--accent-solid) 20%, var(--bg-primary));
-  }
 
-  .badge {
-    background: var(--accent-solid);
-    color: var(--on-accent);
-    font-size: 0.75rem;
-    padding: 0.125rem 0.4rem;
-    border-radius: 9999px;
-    font-weight: 600;
-    min-width: 1.25rem;
-    text-align: center;
-  }
 
-  .category-tab.active .badge {
-    background: white;
-    color: var(--accent-text);
-  }
 
-  /* Clearly visible on dark and light themes (Task 58): the theme's secondary text colour, not the
-     faint border colour. */
-  .category-divider {
-    width: 2px;
-    height: 28px;
-    border-radius: 1px;
-    background: var(--text-secondary);
-    margin: 0 0.4rem;
-    align-self: center;
-  }
 
 
 

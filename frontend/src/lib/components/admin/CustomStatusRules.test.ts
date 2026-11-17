@@ -50,10 +50,10 @@ describe('CustomStatusRules', () => {
     expect(screen.getByText(/boom/)).toBeTruthy();
     expect(screen.queryByText('No tile has its own status rules.')).toBeNull();
   });
-  it('clicking the tile opens it on its dashboard', () => {
+  it('Locate on the row opens the tile on its dashboard', () => {
     set({ kind: 'folder', id: 'f', name: 'Fol', content: { children: [tile('a', { enabled: true, upCodes: '404' })] } });
     render(CustomStatusRules);
-    screen.getByRole('button', { name: 'A' }).click();
+    screen.getByRole('button', { name: 'Locate A' }).click();
     expect(showOnDashboard).toHaveBeenCalledWith(expect.objectContaining({ kind: 'tile', id: 'a', dashboardId: 'd', tabId: 't', folderIds: ['f'] }));
   });
 });

@@ -184,6 +184,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   page by its own title, the browser tab says which settings page is open (for example **Icons —
   HOPS**), and the pages that aren't in the sidebar (Tab order, a scan's
   results, New discovery scan) have a **‹** link back at the top.
+- **Lists look and work the same everywhere**: every row about a tile on
+  Dead links, Check all links now, Duplicates and Blocked status checks
+  (and the places in Settings › Icons and Backgrounds) shows the tile's
+  icon, its name and where it is, then its details and the same buttons. A
+  short filter (such as Duplicates' **Show**) is one row of chips with their
+  counts, a long list of categories is a **Category** drop-down (now in the
+  icon picker and a dashboard's background gallery too), every search box
+  is called **Search**, an empty list says so in one way, and loading just
+  says **Loading…**.
 - A folder's tab shows its whole name while there is room, instead of
   cutting it short at a fixed width.
 - A script run's result and error lines are readable on dark themes.

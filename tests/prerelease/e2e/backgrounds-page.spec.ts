@@ -92,7 +92,7 @@ test('Settings › Backgrounds: upload, where used, Locate, Delete names the fol
   await expect(row.locator('[data-used]')).toHaveText('used by 1 folder');
   const place = row.getByRole('list', { name: `Where ${pictureName} is used` }).getByRole('listitem');
   await expect(place).toHaveCount(1);
-  await expect(place.locator('.place-name')).toHaveText(`${f.name} › Media › Services`);
+  await expect(place.locator('.row-name')).toHaveText(`${f.name} › Media › Services`);
 
   // Locate opens the dashboard and marks the folder.
   await place.getByRole('button', { name: 'Locate' }).click();
@@ -131,7 +131,7 @@ test('Settings › Backgrounds: one toolbar, built-in pictures paged, listed wit
   // Paged at 50 by the shared pager.
   await expect(builtIn.locator(':scope > li')).toHaveCount(50);
   await expect(page.getByRole('navigation', { name: 'Built-in backgrounds pages' })).toBeVisible();
-  await bar.getByRole('searchbox', { name: 'Search backgrounds' }).fill('Dark server racks');
+  await bar.getByRole('searchbox', { name: 'Search', exact: true }).fill('Dark server racks');
   await expect(page.locator('#builtin-heading')).toHaveText(/^Built-in backgrounds \(\d+\)$/);
   const grid = builtIn.locator(':scope > li[data-bg-url="/presets/network-grid.jpg"]');
   await expect(grid).toHaveCount(1);
@@ -161,7 +161,7 @@ test('Settings › Backgrounds: a picture used in three places at 1024 px and Ex
   const f = await importWithFolder(page, context, p, preset, true);
   await page.setViewportSize({ width: 1024, height: 800 });
   await page.goto('/settings/backgrounds');
-  await page.getByRole('searchbox', { name: 'Search backgrounds' }).fill('Dark server racks');
+  await page.getByRole('searchbox', { name: 'Search', exact: true }).fill('Dark server racks');
   const up = page.locator('.navbar').getByRole('button', { name: 'Increase text size' });
   for (let i = 0; i < 4 && (await up.isEnabled()); i++) await up.click();
   await expect(up).toBeDisabled();
@@ -185,9 +185,9 @@ test('Settings › Backgrounds: a picture used in three places at 1024 px and Ex
   // At 375 px (normal text), a place's Locate drops below its name, as Duplicates' buttons do.
   await page.setViewportSize({ width: 375, height: 800 });
   await page.reload();
-  await page.getByRole('searchbox', { name: 'Search backgrounds' }).fill('Dark server racks');
+  await page.getByRole('searchbox', { name: 'Search', exact: true }).fill('Dark server racks');
   const folderRow = row.locator('.places > li[data-place-kind="folder"]');
-  const nameBox = (await folderRow.locator('.place-name').boundingBox())!;
+  const nameBox = (await folderRow.locator('.row-name').boundingBox())!;
   const btnBox = (await folderRow.getByRole('button', { name: 'Locate' }).boundingBox())!;
   expect(btnBox.y).toBeGreaterThanOrEqual(nameBox.y + nameBox.height - 1);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
@@ -210,7 +210,7 @@ test("Settings › Backgrounds: Edit… on a folder place saves its new picture 
   const to = '/presets/data-center.jpg';
   const f = await importWithFolder(page, context, p, from);
   await page.goto('/settings/backgrounds');
-  const search = page.getByRole('searchbox', { name: 'Search backgrounds' });
+  const search = page.getByRole('searchbox', { name: 'Search', exact: true });
   await search.fill('Dark server racks');
   const builtIn = page.getByRole('list', { name: 'Built-in backgrounds' });
   const grid = builtIn.locator(`:scope > li[data-bg-url="${from}"]`);

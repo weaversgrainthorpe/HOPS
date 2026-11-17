@@ -79,7 +79,7 @@ const rowOf = (list: HTMLElement, url: string) => list.querySelector(`:scope > l
 const usedOf = (row: HTMLElement) => row.querySelector('[data-used]')!.textContent;
 const placesOf = (row: HTMLElement) => row.querySelector('.places') as HTMLElement | null;
 const placeRows = (row: HTMLElement) => [...(placesOf(row)?.querySelectorAll<HTMLElement>(':scope > li') ?? [])];
-const placeText = (li: HTMLElement) => [li.querySelector('.place-name')?.textContent, li.querySelector('.path')?.textContent];
+const placeText = (li: HTMLElement) => [li.querySelector('.row-name')?.textContent, li.querySelector('.path')?.textContent];
 
 beforeEach(() => {
 	for (const f of Object.values(api)) f.mockReset();
@@ -125,7 +125,7 @@ describe('Settings › Backgrounds', () => {
 
 	it('the built-in backgrounds are read-only rows with ?v= pictures, where used and Locate', async () => {
 		await shown();
-		await fireEvent.input(screen.getByRole('searchbox', { name: 'Search backgrounds' }), { target: { value: 'dark server racks' } });
+		await fireEvent.input(screen.getByRole('searchbox', { name: 'Search' }), { target: { value: 'dark server racks' } });
 		const grid = rowOf(builtIn(), GRID);
 		expect(grid.querySelector('img')?.getAttribute('src')).toBe(`${GRID}?v=testpresets`);
 		expect(usedOf(grid)).toBe('used by 1 tab');
@@ -146,7 +146,7 @@ describe('Settings › Backgrounds', () => {
 		expect(screen.queryByRole('group', { name: 'Show backgrounds by category' })).toBeNull();
 		expect(document.querySelector('.chip, .chips')).toBeNull();
 		const bar = screen.getByRole('group', { name: 'Find backgrounds' });
-		expect(within(bar).getByRole('searchbox', { name: 'Search backgrounds' })).toBeTruthy();
+		expect(within(bar).getByRole('searchbox', { name: 'Search' })).toBeTruthy();
 		expect(within(bar).getByRole('combobox', { name: 'Category' })).toBeTruthy();
 		expect(within(bar).getByRole('combobox', { name: 'Sort by' })).toBeTruthy();
 		// One search box on the page.
@@ -164,7 +164,7 @@ describe('Settings › Backgrounds', () => {
 		expect(builtIn().querySelectorAll(':scope > li').length).toBe(Math.min(50, serversPresets));
 		// Search: both sections narrow too; a section with no match says so plainly.
 		await fireEvent.change(within(bar).getByRole('combobox', { name: 'Category' }), { target: { value: '' } });
-		const search = within(bar).getByRole('searchbox', { name: 'Search backgrounds' });
+		const search = within(bar).getByRole('searchbox', { name: 'Search' });
 		await fireEvent.input(search, { target: { value: 'rack room' } });
 		expect(yours().querySelectorAll(':scope > li')).toHaveLength(1);
 		expect(heading('builtin-heading')).toBe('Built-in backgrounds (0)');
@@ -257,7 +257,7 @@ describe('Settings › Backgrounds', () => {
 		vi.stubGlobal('fetch', fetchMock);
 		try {
 			await shown();
-			await fireEvent.input(screen.getByRole('searchbox', { name: 'Search backgrounds' }), { target: { value: 'dark server racks' } });
+			await fireEvent.input(screen.getByRole('searchbox', { name: 'Search' }), { target: { value: 'dark server racks' } });
 			const btn = within(rowOf(builtIn(), GRID)).getByRole('button', { name: 'Preview Dark server racks' });
 			await fireEvent.mouseEnter(btn);
 			await waitFor(() => expect(document.querySelector('[data-preview-pop]')!.textContent).toContain('1.0 MB'));
@@ -269,7 +269,7 @@ describe('Settings › Backgrounds', () => {
 			expect(fetchMock).toHaveBeenCalledTimes(1);
 			await fireEvent.mouseLeave(btn);
 			const openFirst = async (q: string) => {
-				await fireEvent.input(screen.getByRole('searchbox', { name: 'Search backgrounds' }), { target: { value: q } });
+				await fireEvent.input(screen.getByRole('searchbox', { name: 'Search' }), { target: { value: q } });
 				const t = builtIn().querySelector(':scope > li [data-preview-thumb]') as HTMLElement;
 				await fireEvent.mouseEnter(t);
 				return t;
@@ -458,9 +458,9 @@ describe('Settings › Backgrounds when your backgrounds could not be read', () 
 
 	it('a long place name or path wraps; it never widens the group (Task 45 I1)', () => {
 		// jsdom does no layout: the rules are read from the source; the e2e checks the real page.
-		const src = readFileSync(resolve(process.cwd(), 'src/lib/components/shared/UsageGroup.svelte'), 'utf8');
+		const src = readFileSync(resolve(process.cwd(), 'src/lib/components/shared/ReportRow.svelte'), 'utf8');
 		expect(src).toMatch(/\.what \{[^}]*min-width: 0;/);
-		expect(src).toMatch(/\.place-name \{[^}]*overflow-wrap: anywhere;/);
+		expect(src).toMatch(/\.row-name \{[^}]*overflow-wrap: anywhere;/);
 		expect(src).toMatch(/\.path \{[^}]*overflow-wrap: anywhere;/);
 	});
 });
@@ -488,7 +488,7 @@ describe('Settings › Backgrounds: Edit… on a dashboard, tab or folder place'
 			revision: rev, layout: { layoutVersion: LAYOUT_VERSION, dashboards: [{ ...(d as object), revision: rev }] }
 		}));
 	const placeRow = (name: string) =>
-		placeRows(rowOf(yours(), A)).find((li) => li.querySelector('.place-name')?.textContent === name)!;
+		placeRows(rowOf(yours(), A)).find((li) => li.querySelector('.row-name')?.textContent === name)!;
 	const notices = () => [...document.querySelectorAll<HTMLElement>('[data-page-notice]')];
 	async function openPicker(name: string, title: string) {
 		await fireEvent.click(within(placeRow(name)).getByRole('button', { name: `Edit ${name}` }));
@@ -544,7 +544,7 @@ describe('Settings › Backgrounds: Edit… on a dashboard, tab or folder place'
 		// The saved dashboard is what this page holds now (no edit session was opened).
 		expect((get(config) as { dashboards: { revision: number }[] }).dashboards[0].revision).toBe(5);
 		await waitFor(() => expect(placeRows(rowOf(yours(), A)).map((li) => li.getAttribute('data-place-kind'))).toEqual(['dashboard', 'tab']));
-		await fireEvent.input(screen.getByRole('searchbox', { name: 'Search backgrounds' }), { target: { value: 'dark server racks' } });
+		await fireEvent.input(screen.getByRole('searchbox', { name: 'Search' }), { target: { value: 'dark server racks' } });
 		expect(placeRows(rowOf(builtIn(), GRID)).map((li) => li.getAttribute('data-place-kind'))).toEqual(['tab', 'folder']);
 	});
 

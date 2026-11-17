@@ -461,17 +461,13 @@
     </div>
 
     {#if loading}
-      <div class="loading-state">
-        <Icon icon="mdi:loading" width="24" class="spin" />
-        <span>Loading backups…</span>
-      </div>
+      <p class="muted">Loading…</p>
     {:else if error}
       <LoadError what="the backups" {error} onretry={loadBackups} />
     {:else if backups.length === 0}
       <div class="empty-state">
-        <Icon icon="mdi:database-off-outline" width="32" />
-        <p>No backups found</p>
-        <p class="hint">HOPS takes one when it starts and before every save. Use the buttons above to create or upload one now.</p>
+        <Icon icon="mdi:database-off-outline" />
+        <p>No backups yet. HOPS takes one when it starts and before every save; use the buttons above to make or upload one now.</p>
       </div>
     {:else}
       <div class="backup-list">
@@ -640,22 +636,6 @@
   }
 
   /* .btn-primary styles are defined globally in app.css */
-
-  .loading-state, .empty-state {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 0.75rem;
-    padding: 2rem;
-    color: var(--text-secondary);
-    text-align: center;
-  }
-
-  .empty-state .hint {
-    font-size: 0.875rem;
-    opacity: 0.8;
-    margin: 0;
-  }
 
   .error-message {
     display: flex;

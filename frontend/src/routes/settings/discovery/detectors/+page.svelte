@@ -369,13 +369,13 @@
 
   <div class="filter-bar filter-toggles" role="group" aria-label="Show">
     <button type="button" aria-pressed={filter === 'all'} onclick={() => (filter = 'all')}>
-      All ({counts.all})
+      All <span class="count">{counts.all}</span>
     </button>
     <button type="button" aria-pressed={filter === 'bundled'} onclick={() => (filter = 'bundled')}>
-      Built-in ({counts.bundled})
+      Built-in <span class="count">{counts.bundled}</span>
     </button>
     <button type="button" aria-pressed={filter === 'user'} onclick={() => (filter = 'user')}>
-      Yours ({counts.user})
+      Yours <span class="count">{counts.user}</span>
     </button>
   </div>
 

@@ -99,7 +99,7 @@ describe('Icon fingerprints page', () => {
     m.listFingerprints.mockResolvedValue({ fingerprints: [fp(), fp({ hash: 9, name: 'Jellyfin' })], limit: 5000 });
     render(Page);
     await screen.findByText('Jellyfin');
-    await fireEvent.input(screen.getByLabelText('Filter fingerprints'), { target: { value: 'jelly' } });
+    await fireEvent.input(screen.getByRole('searchbox', { name: 'Search' }), { target: { value: 'jelly' } });
     expect(screen.queryByText('Pi-hole')).toBeNull();
     expect(screen.getByText('Jellyfin')).toBeTruthy();
   });

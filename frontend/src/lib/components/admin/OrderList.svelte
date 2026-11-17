@@ -21,7 +21,7 @@
     saved: string[];
     /** Each id's name (an id with none shows itself). */
     names: Map<string, string>;
-    /** What a row is: 'tab' or 'dashboard' (Find a tab…, 3 tabs moved…). */
+    /** What a row is: 'tab' or 'dashboard' (Tab name…, 3 tabs moved…). */
     noun: string;
     /** The data attribute each row carries, with its id (data-tab-row, data-dashboard-row). */
     rowAttr: string;
@@ -228,7 +228,7 @@
   <div class="sr-only" aria-live="polite" data-testid="{noun}-order-announce">{announcement}</div>
   {#if ordering}
   <div class="bar">
-    <input type="search" class="find" placeholder="Find a {noun}…" aria-label="Find a {noun}" bind:value={filter} />
+    <input type="search" class="find" placeholder="{noun[0].toUpperCase() + noun.slice(1)} name…" aria-label="Search" bind:value={filter} />
     <span class="muted">{ticked.size} ticked</span>
     <button type="button" class="btn-secondary" disabled={!ticked.size} onclick={() => moveTicked(0)}>Move ticked to top</button>
     <button type="button" class="btn-secondary" disabled={!ticked.size} onclick={() => moveTicked(order.length)}>Move ticked to bottom</button>

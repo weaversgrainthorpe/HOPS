@@ -433,7 +433,7 @@ describe('SearchModal title and scope switch', () => {
     setPage({ dashboard: 'home' });
     render(SearchModal, { onClose: () => {} });
     await tick();
-    expect(input()).toHaveAttribute('placeholder', 'Name, address or description');
+    expect(input()).toHaveAttribute('placeholder', 'Name, address or description…');
     await type('deep');
     expect(screen.getByRole('heading', { name: 'Search this dashboard' })).toBeVisible();
     expect(input()).toHaveAccessibleName(expect.stringContaining('Search this dashboard'));

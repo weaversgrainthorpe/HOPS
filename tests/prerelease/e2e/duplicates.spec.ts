@@ -1,6 +1,10 @@
 import { test, expect, type Page, type BrowserContext } from './fixtures';
 import { getCsrfToken } from '../helpers';
 
+/** The scope filter: the one chip look (app.css .filter-toggles, Task 54), buttons with aria-pressed. */
+const scopeChip = (page: Page, name: string) =>
+  page.getByRole('group', { name: 'Show duplicates' }).getByRole('button', { name, exact: true });
+
 // Duplicate finder (Settings › Dashboards): tiles with the same address across dashboards, tabs and
 // folders; merge keeps the chosen tile and deletes the rest only after a confirmed preview.
 // Synthetic data only; the unique host keeps the group apart from anything else on the server.
@@ -171,15 +175,15 @@ test.describe('duplicate finder', () => {
     await page.goto('/settings/dashboards/duplicates');
     const group = page.locator(`[data-dup-group="https://${f.host}"]`);
     const count = page.locator('[data-dup-count]');
-    await expect(page.getByRole('radio', { name: 'All' })).toBeChecked();
+    await expect(scopeChip(page, 'All')).toHaveAttribute('aria-pressed', 'true');
     await expect(group).toHaveCount(1);
     await expect(group.locator('[data-dup-tile]')).toHaveCount(4);
-    await page.getByRole('radio', { name: 'Dashboard' }).check();
+    await scopeChip(page, 'Dashboard').click();
     await expect(group).toHaveCount(1);
     await expect(group.locator('[data-dup-tile]')).toHaveCount(3);
     await expect(group.locator(`[data-dup-tile="${f.p}-plex1"]`)).toHaveCount(0);
     await expect(count).toContainText('within the same dashboard');
-    await page.getByRole('radio', { name: 'Folder' }).check();
+    await scopeChip(page, 'Folder').click();
     await expect(group.locator('[data-dup-tile]')).toHaveCount(2);
     await expect(group.locator(`[data-dup-tile="${f.p}-plex2"]`)).toBeVisible();
     await expect(group.locator(`[data-dup-tile="${f.p}-plex3"]`)).toBeVisible();
@@ -187,23 +191,23 @@ test.describe('duplicate finder', () => {
     await expect(count).toContainText('1 group within the same folder');
     // Remembered per browser.
     await page.reload();
-    await expect(page.getByRole('radio', { name: 'Folder' })).toBeChecked();
-    await page.getByRole('radio', { name: 'All' }).check();
+    await expect(scopeChip(page, 'Folder')).toHaveAttribute('aria-pressed', 'true');
+    await scopeChip(page, 'All').click();
     await expect(group.locator('[data-dup-tile]')).toHaveCount(4);
   });
 
   test('scope with nothing left shows a scope-specific empty state', async ({ page, context }) => {
     await setup(page, context); // one copy per dashboard
     await page.goto('/settings/dashboards/duplicates');
-    await page.getByRole('radio', { name: 'Dashboard' }).check();
+    await scopeChip(page, 'Dashboard').click();
     await expect(page.locator('[data-state="none"]')).toContainText('No duplicates within the same dashboard');
-    await page.getByRole('radio', { name: 'All' }).check();
+    await scopeChip(page, 'All').click();
   });
 
   test('merge at the dashboard scope deletes only the shown copies', async ({ page, context }) => {
     const f = await setup(page, context, true);
     await page.goto('/settings/dashboards/duplicates');
-    await page.getByRole('radio', { name: 'Dashboard' }).check();
+    await scopeChip(page, 'Dashboard').click();
     const group = page.locator(`[data-dup-group="https://${f.host}"]`);
     await group.getByRole('button', { name: /Merge/ }).click();
     await expect(group.locator('[data-merge-deletes]')).toContainText('Deletes 2 tiles');
@@ -212,6 +216,6 @@ test.describe('duplicate finder', () => {
     await expect(group).toHaveCount(0);
     expect(await tileIds(page, f.a.id)).toEqual([`${f.p}-plex1`, `${f.p}-www`]);
     expect(await tileIds(page, f.b.id)).toEqual([`${f.p}-plex4`]);
-    await page.getByRole('radio', { name: 'All' }).check();
+    await scopeChip(page, 'All').click();
   });
 });

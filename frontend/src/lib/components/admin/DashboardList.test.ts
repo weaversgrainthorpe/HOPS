@@ -551,7 +551,7 @@ describe('DashboardList: Duplicate a whole dashboard', () => {
     config.set(doc(d('a', 'Alpha', 0), d('b', 'Beta', 1)) as Config);
     render(DashboardList);
     await tick();
-    await fireEvent.input(screen.getByRole('searchbox', { name: 'Find a dashboard' }), { target: { value: 'Beta' } });
+    await fireEvent.input(screen.getByRole('searchbox', { name: 'Search' }), { target: { value: 'Beta' } });
     expect(rows()).toEqual(['b']);
     // The server's copy name ("Bxx" here) doesn't match the Find text, so the new row is hidden by it.
     dup().mockResolvedValue({
@@ -560,7 +560,7 @@ describe('DashboardList: Duplicate a whole dashboard', () => {
     });
     await fireEvent.click(row('Beta').getByRole('button', { name: 'Duplicate Beta' }));
     await vi.waitFor(() => expect(document.querySelector('[data-dashboard-row="b2"]')?.hasAttribute('data-copy-hit')).toBe(true));
-    expect((screen.getByRole('searchbox', { name: 'Find a dashboard' }) as HTMLInputElement).value).toBe('');
+    expect((screen.getByRole('searchbox', { name: 'Search' }) as HTMLInputElement).value).toBe('');
   });
 
   it('a dashboard with unsaved changes in this browser can still be duplicated; the toast says the saved version was copied', async () => {
