@@ -10,6 +10,8 @@
   import Pager from '$lib/components/shared/Pager.svelte';
   import PreviewThumb from '$lib/components/shared/PreviewThumb.svelte';
   import UploadButton from '$lib/components/shared/UploadButton.svelte';
+  import PlaceBackgroundEditor from '$lib/components/admin/PlaceBackgroundEditor.svelte';
+  import type { BackgroundPlaceRef } from '$lib/editor/reportActions';
   import { goto } from '$app/navigation';
   import { toast } from '$lib/stores/toast';
   import { confirm } from '$lib/stores/confirmModal';
@@ -82,8 +84,16 @@
   // Thumbnails that didn't load, by URL; the pixel size of those that did (read from the picture itself).
   let thumbFailed = $state<Record<string, boolean>>({});
   let natural = $state<Record<string, { width: number; height: number }>>({});
-  // A built-in picture's file size, asked of the server when its bigger picture first opens.
-  let presetBytes = $state<Record<string, number | 'loading' | 'unknown'>>({});
+  // A built-in picture's file size, asked of the server when its bigger picture first opens: the size,
+  // 'unknown' (answered, but didn't say), or why it couldn't be checked ("HTTP 404", "no connection").
+  let presetBytes = $state<Record<string, number | 'loading' | 'unknown' | { failed: string }>>({});
+  // Edit… on a place's background: the picker is the page's (it outlives the row), and what it has to
+  // say that isn't a plain success stays here until dismissed (never only a toast).
+  let editingPlace = $state<{ ref: BackgroundPlaceRef; seq: number } | null>(null);
+  let placeSeq = 0;
+  let notices = $state<Array<{ id: number; text: string }>>([]);
+  let noticeSeq = 0;
+  const notice = (text: string) => (notices = [...notices, { id: ++noticeSeq, text }]);
   let yoursPage = $state(1);
   let yoursSize = $state(readPageSize(YOURS_KEY));
   let builtinPage = $state(1);
@@ -195,7 +205,9 @@
       if (f?.missing) return 'File missing';
       return pictureFactsText(dimsOf(p), f ? f.bytes : 'unknown');
     }
-    return pictureFactsText(dimsOf(p), presetBytes[p.url] ?? 'loading');
+    const b = presetBytes[p.url] ?? 'loading';
+    if (typeof b === 'object') return `${pictureFactsText(dimsOf(p), 'unknown').replace(/ · file size unknown$/, '')} · file size: couldn't check (${b.failed})`;
+    return pictureFactsText(dimsOf(p), b);
   }
 
   /** A built-in picture's file size: asked once (HEAD), "file size unknown" when the server doesn't say. */
@@ -204,10 +216,16 @@
     presetBytes[p.url] = 'loading';
     try {
       const r = await fetch(presetUrl(p.url), { method: 'HEAD', credentials: 'same-origin' });
-      const n = Number(r.headers.get('content-length'));
-      presetBytes[p.url] = r.ok && Number.isFinite(n) && n > 0 ? n : 'unknown';
+      if (!r.ok) {
+        // A built-in picture the server doesn't have is a real fault: say so, never "unknown".
+        presetBytes[p.url] = { failed: `HTTP ${r.status}` };
+        return;
+      }
+      const len = r.headers.get('content-length');
+      const n = Number(len);
+      presetBytes[p.url] = len !== null && Number.isFinite(n) && n > 0 ? n : 'unknown';
     } catch {
-      presetBytes[p.url] = 'unknown';
+      presetBytes[p.url] = { failed: 'no connection' };
     }
   }
 
@@ -361,6 +379,7 @@
     stale={usageStale}
     placesLabel={`Where ${p.name} is used`}
     onplacechanged={refreshUsage}
+    oneditplace={(ref) => (editingPlace = { ref, seq: ++placeSeq })}
   >
     {#snippet thumb()}
       {#snippet pic(px: number)}
@@ -427,6 +446,13 @@
 {#if usage?.filesError}
   <div class="alert-error block" role="alert">{usage.filesError}</div>
 {/if}
+
+{#each notices as n (n.id)}
+  <div class="alert-error block page-notice" role="alert" data-page-notice>
+    {n.text}
+    <Button variant="secondary" size="small" onclick={() => (notices = notices.filter((x) => x.id !== n.id))}>Dismiss</Button>
+  </div>
+{/each}
 
 <!-- One Search, Category and Sort by for both sections below (as Settings › Icons). -->
 <div class="toolbar top-toolbar" role="group" aria-label="Find backgrounds">
@@ -571,7 +597,7 @@
         />
       </div>
       {#if editCategoryGone}
-        <p class="muted small" id="bg-edit-category-gone">Its category no longer exists, so Uploaded is chosen. Choose another if you like.</p>
+        <p class="muted small" id="bg-edit-category-gone">Its category no longer exists, so Uploads is chosen. Choose another if you like.</p>
       {/if}
       {#if editError}<p class="field-error" role="alert">{editError}</p>{/if}
       <div class="dialog-actions">
@@ -580,6 +606,17 @@
       </div>
     </form>
   </Modal>
+{/if}
+
+{#if editingPlace}
+  {#key editingPlace.seq}
+    <PlaceBackgroundEditor
+      place={editingPlace.ref}
+      onchanged={refreshUsage}
+      onnotice={notice}
+      onclose={() => (editingPlace = null)}
+    />
+  {/key}
 {/if}
 
 {#if inUse}

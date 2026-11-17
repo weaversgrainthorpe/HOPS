@@ -1836,7 +1836,7 @@ Icons**.
   backgrounds** (a picture's name, its category, or the name of a place
   that uses it), **Category** and **Sort by** (*Name*, *Most used*, *Not
   used first*, *Largest file first*). **Category** shows how many pictures
-  each category holds, across both sections, with **Uploaded** first and
+  each category holds, across both sections, with **Uploads** first and
   the rest A to Z. Each section's heading counts its matches, for example
   *Your backgrounds (3)*, and a section with no matches says so.
 - **Your backgrounds**: the pictures you uploaded, laid out like the
@@ -1863,12 +1863,15 @@ Icons**.
   that place's background picker, the same one as in edit mode. **Save**
   saves it straight to that dashboard; you don't need edit mode. The place
   then moves under its new picture (or leaves the list, if it no longer
-  shows one). If the dashboard was changed somewhere else meanwhile, the
-  row says so, the list is brought up to date, and the picker opens again
-  with your choice kept: check it, then click **Save** again. If the tab or
-  folder was deleted meanwhile, the row says so and nothing is changed. If
-  someone is editing that dashboard, HOPS says who, with **Take over
-  editing**, as the Settings › Dashboards reports do.
+  shows one). If the dashboard was changed somewhere else meanwhile, a red
+  message at the top of the page says so, the list is brought up to date,
+  and the picker opens again with your choice kept: check it, then click
+  **Save** again. If the tab or folder was deleted meanwhile, a red message
+  at the top of the page says so and nothing is changed. These messages
+  stay until you click **Dismiss**. If someone is editing that dashboard,
+  the picker says so and HOPS offers **Take over editing**, as the Settings
+  › Dashboards reports do. For a folder whose moving backgrounds are off,
+  the picker's link opens that dashboard's settings.
 - **Edit…** on a picture of your own renames it or moves it to another
   category, and shows the picture large at the top.
 - **Delete** asks first. If the picture is in use, the question names every

@@ -2608,7 +2608,7 @@ var defaultCategories = []BackgroundCategory{
 	{ID: "tech", Name: "Technology", Icon: "mdi:chip"},
 	{ID: "space", Name: "Space", Icon: "mdi:space-station"},
 	{ID: "minimal", Name: "Minimal", Icon: "mdi:palette-outline"},
-	{ID: "uploaded", Name: "Uploaded", Icon: "mdi:folder-image"},
+	{ID: uploadedBackgroundCategoryID, Name: UploadedBackgroundCategoryName, Icon: "mdi:folder-image"},
 }
 
 // getBackgroundDataPath returns the path to the backgrounds metadata file

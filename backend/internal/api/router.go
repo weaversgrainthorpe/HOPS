@@ -74,6 +74,7 @@ type Router struct {
 	trustedProxies   []*net.IPNet         // parsed at construction from settings.proxy.trusted_cidrs
 	notices          noticeState          // dismissed one-time notices (notices.go)
 	sampleProblem    string               // why the built-in Sample fails the save checks, or "" (sample_check.go)
+	bgRenameProblem  string               // why the Uploaded → Uploads background category rename failed, or "" (backgrounds_rename.go)
 	cleanupStop      chan struct{}        // stops the daily backup cleanup
 	sizeNotes        sizeNoteState        // tiles whose unknown size became Medium (notices.go)
 	grownNotes       sizeNoteState        // folders the move to 3.2 made bigger (notices.go, ruling E)
@@ -390,8 +391,13 @@ func NewRouter(db *sql.DB, authService *auth.Service, cfg *config.Config, settin
 		}
 	})
 
-	r.notices.load(db)     // a failure is logged and retried on GET /api/config
-	r.checkSample()        // a bad built-in Sample is a sticky notice (sample_check.go)
+	r.notices.load(db) // a failure is logged and retried on GET /api/config
+	r.checkSample()    // a bad built-in Sample is a sticky notice (sample_check.go)
+	// 3.2: the background category "Uploaded" becomes "Uploads"; a failure is a notice (backgrounds_rename.go).
+	if err := r.renameUploadedBackgroundCategory(); err != nil {
+		slog.Error("could not rename the Uploaded background category", "component", "backgrounds", "error", err)
+		r.bgRenameProblem = err.Error()
+	}
 	r.sweepIconLeftovers() // interrupted icon deletes; failures become an admin notice
 	r.adoptOrphanIcons()   // icon files without a library row (3.1 and earlier, restores); failures become an admin notice
 	if len(migration.SizeChanges) > 0 {

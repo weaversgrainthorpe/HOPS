@@ -42,7 +42,11 @@ describe('UploadButton', () => {
 		expect(input.accept).toBe('image/png');
 		const f = new File(['x'], 'a.png', { type: 'image/png' });
 		Object.defineProperty(input, 'files', { value: [f], configurable: true });
+		// A file input's value can't be set to a name in a test; watch what is written to it instead.
+		const written: string[] = [];
+		Object.defineProperty(input, 'value', { configurable: true, get: () => 'C:\\fakepath\\a.png', set: (v: string) => written.push(v) });
 		await fireEvent.change(input);
 		expect(onfiles).toHaveBeenCalledWith([f]);
+		expect(written).toEqual(['']);
 	});
 });

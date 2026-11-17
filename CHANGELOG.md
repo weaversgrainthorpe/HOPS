@@ -467,6 +467,9 @@ rest yourself, from the screen, without waiting for a release.
   fingerprints and Settings › Backgrounds page with a folder's page buttons (« ‹ 1 2 3 › »), *Showing
   x–y of n*, and **Rows per page** 25, 50, 100 or 200, remembered per list
   in this browser.
+- **The background category "Uploaded" is now "Uploads",** the same as
+  on Settings › Icons. It is renamed when HOPS starts, unless you had given
+  it another name or one of your own categories is already called Uploads.
 - **"Found on your network" is now "Discovered".** The built-in category
   for icons HOPS saves from your devices' pages is renamed when HOPS
   starts, unless you had given it another name.

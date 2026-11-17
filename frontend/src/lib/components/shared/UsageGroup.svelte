@@ -7,7 +7,7 @@
    *     picture's own buttons on the right;
    *   - under it, always shown, one row per place that uses it (a tile: its icon, its name in bold, its
    *     path in small text, with the reports' Locate and Edit…; a dashboard, tab or folder: Locate, and
-   *     on Settings › Backgrounds Edit… for its background, PlaceBackgroundActions). More than
+   *     on Settings › Backgrounds Edit… for its background, which the page opens: PlaceBackgroundEditor). More than
    *     PLACES_SHOWN: "Show all n".
    * Unknown usage (`places` null) says "where used: unknown" and lists nothing, never "not used".
    */
@@ -16,7 +16,7 @@
   import Icon from '@iconify/svelte';
   import { goto } from '$app/navigation';
   import ReportRowActions, { type RowChange } from '$lib/components/admin/ReportRowActions.svelte';
-  import PlaceBackgroundActions from '$lib/components/admin/PlaceBackgroundActions.svelte';
+  import type { BackgroundPlaceRef } from '$lib/editor/reportActions';
   import { showOnDashboard } from '$lib/utils/showIt';
   import { dashboardHref } from '$lib/stores/config';
   import { toast } from '$lib/stores/toast';
@@ -45,12 +45,14 @@
     /** The heading's own buttons (Edit…, Delete, Copy name). */
     actions?: Snippet;
     /** A place's Edit… or a place found gone: the page reads where things are used again. */
-    onplacechanged?: (c: RowChange | { kind: 'edited' | 'gone' | 'conflict'; id: string }) => void | Promise<void>;
+    onplacechanged?: (c: RowChange) => void | Promise<void>;
+    /** Edit… on a dashboard's, tab's or folder's background (Settings › Backgrounds): the page opens its picker. */
+    oneditplace?: (place: BackgroundPlaceRef) => void;
   }
 
   let {
     name, shownName, thumb, thumbShape = 'icon', parts = [], usedText, places, stale = false, placesLabel,
-    actions, onplacechanged, ...rest
+    actions, onplacechanged, oneditplace, ...rest
   }: Props = $props();
 
   let nameOpen = $state(false);
@@ -114,11 +116,15 @@
           </div>
           {#if p.tile}
             <ReportRowActions tile={p.tile} deletable={false} label={p.name} onchanged={onplacechanged} />
-          {:else if p.background}
-            <PlaceBackgroundActions place={p.background} onlocate={() => locate(p)} onchanged={onplacechanged} />
-          {:else if p.locate || p.dashboardPath !== undefined}
+          {:else if p.locate || p.dashboardPath !== undefined || p.background}
             <div class="btns">
-              <button type="button" class="btn-secondary" aria-label={`Locate ${p.name}`} onclick={() => locate(p)}>Locate</button>
+              {#if p.locate || p.dashboardPath !== undefined}
+                <button type="button" class="btn-secondary" aria-label={`Locate ${p.name}`} onclick={() => locate(p)}>Locate</button>
+              {/if}
+              {#if p.background && oneditplace}
+                {@const ref = p.background}
+                <button type="button" class="btn-secondary" aria-label={`Edit ${p.name}`} data-place-edit onclick={() => oneditplace(ref)}>Edit…</button>
+              {/if}
             </div>
           {/if}
         </li>

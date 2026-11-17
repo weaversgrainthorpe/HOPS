@@ -41,6 +41,7 @@ import { showOnDashboard } from '$lib/utils/showIt';
 import { BACKGROUND_PRESETS } from '$lib/constants/backgrounds';
 import { ConflictError, EditLeaseError } from '$lib/utils/api';
 import { get } from 'svelte/store';
+import * as editSession from '$lib/stores/editSession';
 import { goto } from '$app/navigation';
 
 const A = '/backgrounds/aaaa.jpg';
@@ -50,7 +51,7 @@ const list = {
 	categories: [
 		{ id: 'network', name: 'Network', icon: 'mdi:network' },
 		{ id: 'servers', name: 'Servers', icon: 'mdi:server' },
-		{ id: 'uploaded', name: 'Uploaded', icon: 'mdi:folder-image' }
+		{ id: 'uploaded', name: 'Uploads', icon: 'mdi:folder-image' }
 	],
 	images: [
 		{ id: 'aaaa', name: 'Rack room', url: A, category: 'servers', source: 'uploaded' },
@@ -174,28 +175,28 @@ describe('Settings › Backgrounds', () => {
 		expect(screen.getByText('None of your backgrounds match "zz-nothing".')).toBeTruthy();
 	});
 
-	it('the Category list: Uploaded first, a faint separator, then the rest A–Z ignoring case, with counts across both sections', async () => {
+	it('the Category list: Uploads first, a faint separator, then the rest A–Z ignoring case, with counts across both sections', async () => {
 		const l = structuredClone(list);
 		l.categories.push({ id: 'mine-1', name: 'aardvarks', icon: 'mdi:folder' });
 		api.getBackgrounds.mockResolvedValue(l);
 		await shown();
 		const sel = screen.getByRole('combobox', { name: 'Category' }) as HTMLSelectElement;
 		const opts = [...sel.options].map((o) => o.textContent!.replace(/ \(\d+\)$/, ''));
-		expect(opts.slice(0, 3)).toEqual(['All categories', 'Uploaded', 'aardvarks']);
+		expect(opts.slice(0, 3)).toEqual(['All categories', 'Uploads', 'aardvarks']);
 		const rest = opts.slice(2);
 		expect(rest).toEqual([...rest].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' })));
 		// The separator sits between Uploaded and the rest; it is not an option.
 		const hr = sel.querySelector('hr[data-separator]')!;
-		expect(hr.previousElementSibling?.textContent).toMatch(/^Uploaded/);
+		expect(hr.previousElementSibling?.textContent).toMatch(/^Uploads/);
 		// Counts: yours plus the built-in ones in each category.
 		const count = (id: string) => [...sel.options].find((o) => o.value === id)!.textContent!;
-		expect(count('uploaded')).toBe('Uploaded (1)');
+		expect(count('uploaded')).toBe('Uploads (1)');
 		const builtInServers = BACKGROUND_PRESETS.filter((p) => p.category === 'servers').length;
 		expect(builtInServers).toBeGreaterThan(0);
 		expect(Number(count('servers').match(/\((\d+)\)/)![1])).toBeGreaterThanOrEqual(builtInServers);
 		// Upload into and Edit…'s Category use the same order.
 		const into = screen.getByRole('combobox', { name: 'Upload into' }) as HTMLSelectElement;
-		expect([...into.options].slice(0, 2).map((o) => o.textContent)).toEqual(['Uploaded', 'aardvarks']);
+		expect([...into.options].slice(0, 2).map((o) => o.textContent)).toEqual(['Uploads', 'aardvarks']);
 		expect(into.querySelector('hr[data-separator]')).toBeTruthy();
 	});
 
@@ -249,7 +250,7 @@ describe('Settings › Backgrounds', () => {
 		expect(document.querySelector('[data-preview-pop]')).toBeNull();
 	});
 
-	it("a built-in picture's preview asks the server for its file size once, and says when it can't be known", async () => {
+	it("a built-in picture's preview asks the server for its file size once; no connection, an HTTP error and no size are each said", async () => {
 		const fetchMock = vi.fn(async () => new Response(null, { status: 200, headers: { 'content-length': '1048576' } }));
 		vi.stubGlobal('fetch', fetchMock);
 		try {
@@ -265,11 +266,25 @@ describe('Settings › Backgrounds', () => {
 			await fireEvent.mouseEnter(btn);
 			expect(fetchMock).toHaveBeenCalledTimes(1);
 			await fireEvent.mouseLeave(btn);
+			const openFirst = async (q: string) => {
+				await fireEvent.input(screen.getByRole('searchbox', { name: 'Search backgrounds' }), { target: { value: q } });
+				const t = builtIn().querySelector(':scope > li [data-preview-thumb]') as HTMLElement;
+				await fireEvent.mouseEnter(t);
+				return t;
+			};
+			const popText = () => document.querySelector('[data-preview-pop]')!.textContent;
+			// No connection, the server's error, and an answer without a size: each said differently.
 			fetchMock.mockRejectedValueOnce(new Error('offline'));
-			await fireEvent.input(screen.getByRole('searchbox', { name: 'Search backgrounds' }), { target: { value: 'data center' } });
-			const dc = builtIn().querySelector(':scope > li [data-preview-thumb]') as HTMLElement;
-			await fireEvent.mouseEnter(dc);
-			await waitFor(() => expect(document.querySelector('[data-preview-pop]')!.textContent).toContain('file size unknown'));
+			let t = await openFirst('data center');
+			await waitFor(() => expect(popText()).toContain("file size: couldn't check (no connection)"));
+			await fireEvent.mouseLeave(t);
+			fetchMock.mockResolvedValueOnce(new Response(null, { status: 404 }));
+			t = await openFirst('aurora');
+			await waitFor(() => expect(popText()).toContain("file size: couldn't check (HTTP 404)"));
+			await fireEvent.mouseLeave(t);
+			fetchMock.mockResolvedValueOnce(new Response(null, { status: 200 }));
+			await openFirst('binary code');
+			await waitFor(() => expect(popText()).toContain('· file size unknown'));
 		} finally {
 			vi.unstubAllGlobals();
 		}
@@ -424,7 +439,7 @@ describe('Settings › Backgrounds when your backgrounds could not be read', () 
 		expect(banner.textContent).not.toContain('..');
 	});
 
-	it('Edit… on a picture whose category was deleted starts on Uploaded and says so', async () => {
+	it('Edit… on a picture whose category was deleted starts on Uploads and says so', async () => {
 		const l = structuredClone(list);
 		l.images[0].category = 'gone-category';
 		api.getBackgrounds.mockResolvedValue(l);
@@ -433,7 +448,7 @@ describe('Settings › Backgrounds when your backgrounds could not be read', () 
 		await fireEvent.click(within(rowOf(yours(), A)).getByRole('button', { name: 'Edit Rack room' }));
 		const dlg = await screen.findByRole('dialog', { name: 'Edit background' });
 		expect((within(dlg).getByRole('combobox', { name: 'Category' }) as HTMLSelectElement).value).toBe('uploaded');
-		expect(dlg.textContent).toContain('Its category no longer exists, so Uploaded is chosen.');
+		expect(dlg.textContent).toContain('Its category no longer exists, so Uploads is chosen.');
 		api.updateBackground.mockResolvedValue(undefined);
 		await fireEvent.click(within(dlg).getByRole('button', { name: /Save/ }));
 		await waitFor(() => expect(api.updateBackground).toHaveBeenCalledWith('aaaa', { name: 'Rack room', category: 'uploaded' }));
@@ -472,6 +487,7 @@ describe('Settings › Backgrounds: Edit… on a dashboard, tab or folder place'
 		}));
 	const placeRow = (name: string) =>
 		placeRows(rowOf(yours(), A)).find((li) => li.querySelector('.place-name')?.textContent === name)!;
+	const notices = () => [...document.querySelectorAll<HTMLElement>('[data-page-notice]')];
 	async function openPicker(name: string, title: string) {
 		await fireEvent.click(within(placeRow(name)).getByRole('button', { name: `Edit ${name}` }));
 		const dlg = await screen.findByRole('dialog', { name: title });
@@ -543,7 +559,7 @@ describe('Settings › Backgrounds: Edit… on a dashboard, tab or folder place'
 		expect(screen.queryByRole('dialog', { name: 'Edit dashboard' })).toBeNull();
 	});
 
-	it('conflict: said on the row, the dashboards and usage reloaded, and the picker reopens with the choice kept at the new revision', async () => {
+	it('conflict: a page notice (kept until dismissed), the dashboards and usage reloaded, and the picker reopens with the choice kept at the new revision', async () => {
 		await shown();
 		api.saveDashboardV3.mockRejectedValueOnce(new ConflictError('d1', 6));
 		loadConfigMock.mockImplementation(async () => config.set(doc(6) as never));
@@ -551,11 +567,15 @@ describe('Settings › Backgrounds: Edit… on a dashboard, tab or folder place'
 		await pick(dlg);
 		const reads = api.getBackgroundUsage.mock.calls.length;
 		await fireEvent.click(saveBtn(dlg));
-		await waitFor(() => expect(placeRow('Home › Media').querySelector('[data-row-note]')?.textContent).toContain('changed somewhere else'));
+		await waitFor(() => expect(notices().map((n) => n.textContent).join(' ')).toContain('its dashboard was changed somewhere else meanwhile'));
+		expect(notices()[0].getAttribute('role')).toBe('alert');
 		expect(loadConfigMock).toHaveBeenCalled();
-		expect(api.getBackgroundUsage.mock.calls.length).toBe(reads + 1);
-		const again = await screen.findByRole('dialog', { name: 'Tab background' });
-		expect(within(again).getByRole('alert').textContent).toContain('Not saved: someone else changed this dashboard meanwhile (not this background)');
+		await waitFor(() => expect(api.getBackgroundUsage.mock.calls.length).toBe(reads + 1));
+		const again = await waitFor(() => {
+			const d = screen.getByRole('dialog', { name: 'Tab background' });
+			expect(within(d).getByRole('alert').textContent).toContain('Not saved: someone else changed this dashboard meanwhile (not this background)');
+			return d;
+		});
 		// The choice is kept: Network grid is still the picked picture.
 		expect(again.querySelector('button.image-card.selected')?.getAttribute('title')).toBe('Network grid');
 		savedOk(7);
@@ -563,6 +583,46 @@ describe('Settings › Backgrounds: Edit… on a dashboard, tab or folder place'
 		await waitFor(() => expect(api.saveDashboardV3).toHaveBeenCalledTimes(2));
 		expect(api.saveDashboardV3.mock.calls[1][2]).toBe(6);
 		expect(api.saveDashboardV3.mock.calls[1][1].tabs[0].background).toEqual({ type: 'image', value: GRID });
+		// The notice stays until dismissed.
+		await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Tab background' })).toBeNull());
+		expect(notices()).toHaveLength(1);
+		await fireEvent.click(within(notices()[0]).getByRole('button', { name: 'Dismiss' }));
+		expect(notices()).toHaveLength(0);
+	});
+
+	it('conflict where the other change moved the place off this picture: its row goes, but the picker stays open with the choice', async () => {
+		await shown();
+		api.saveDashboardV3.mockRejectedValueOnce(new ConflictError('d1', 6));
+		loadConfigMock.mockImplementation(async () => config.set(doc(6, { folderBg: { type: 'image', value: B } }) as never));
+		const dlg = await openPicker('Home › Media › Services', 'Folder background');
+		await pick(dlg);
+		const u = movedUsage();
+		api.getBackgroundUsage.mockResolvedValue(u);
+		await fireEvent.click(saveBtn(dlg));
+		await waitFor(() => expect(placeRows(rowOf(yours(), A)).map((li) => li.getAttribute('data-place-kind'))).toEqual(['dashboard', 'tab']));
+		const again = await waitFor(() => {
+			const d = screen.getByRole('dialog', { name: 'Folder background' });
+			expect(within(d).getByRole('alert').textContent).toContain('someone else changed this background meanwhile');
+			return d;
+		});
+		expect(again.querySelector('button.image-card.selected')?.getAttribute('title')).toBe('Network grid');
+	});
+
+	it('conflict whose usage re-read fails: the picker still reopens with the choice, and both say the list is out of date', async () => {
+		await shown();
+		api.saveDashboardV3.mockRejectedValueOnce(new ConflictError('d1', 6));
+		loadConfigMock.mockImplementation(async () => config.set(doc(6) as never));
+		const dlg = await openPicker('Home › Media', 'Tab background');
+		await pick(dlg);
+		api.getBackgroundUsage.mockRejectedValue(new Error('timed out'));
+		await fireEvent.click(saveBtn(dlg));
+		const again = await waitFor(() => {
+			const d = screen.getByRole('dialog', { name: 'Tab background' });
+			expect(within(d).getByRole('alert').textContent).toContain("The list couldn't be brought up to date: timed out");
+			return d;
+		});
+		expect(again.querySelector('button.image-card.selected')?.getAttribute('title')).toBe('Network grid');
+		expect(notices().map((n) => n.textContent).join(' ')).toContain("The list couldn't be brought up to date: timed out");
 	});
 
 	it('conflict on the same background: says what it is now, and Save puts your choice in its place', async () => {
@@ -580,33 +640,43 @@ describe('Settings › Backgrounds: Edit… on a dashboard, tab or folder place'
 		expect(again.querySelector('button.image-card.selected')?.getAttribute('title')).toBe('Network grid');
 	});
 
-	it('gone: a folder deleted since the list was made is said on the row (nothing saved), and the usage is read again', async () => {
+	const goneUsage = () => {
+		const u = structuredClone(usage) as unknown as { uses: Record<string, Array<{ kind: string }>> };
+		u.uses[A] = u.uses[A].filter((x) => x.kind !== 'folder');
+		return u;
+	};
+
+	it('gone: a folder deleted since the list was made; its row leaves with the re-read, and a page notice says so until dismissed', async () => {
 		await shown();
 		config.set(doc(5, { noFolder: true }) as never);
+		api.getBackgroundUsage.mockResolvedValue(goneUsage());
 		const reads = api.getBackgroundUsage.mock.calls.length;
 		await fireEvent.click(within(placeRow('Home › Media › Services')).getByRole('button', { name: 'Edit Home › Media › Services' }));
+		await waitFor(() => expect(api.getBackgroundUsage.mock.calls.length).toBe(reads + 1));
+		await waitFor(() => expect(placeRow('Home › Media › Services')).toBeUndefined());
 		await waitFor(() =>
-			expect(placeRow('Home › Media › Services').querySelector('[data-row-note]')?.textContent).toBe(
+			expect(notices().map((n) => n.textContent!.replace(/\s*Dismiss\s*$/, '').trim())).toEqual([
 				'The folder "Home › Media › Services" was deleted, or moved off "Home" since this list was made, so nothing was changed. The list below has been brought up to date.'
-			)
+			])
 		);
 		expect(screen.queryByRole('dialog', { name: 'Folder background' })).toBeNull();
 		expect(api.saveDashboardV3).not.toHaveBeenCalled();
-		expect(api.getBackgroundUsage.mock.calls.length).toBe(reads + 1);
 	});
 
-	it('gone at Save: the folder was deleted while the picker was open; nothing is saved and the row says so', async () => {
+	it('gone at Save: the folder was deleted while the picker was open; nothing is saved, and the notice outlives the row', async () => {
 		await shown();
 		const dlg = await openPicker('Home › Media › Services', 'Folder background');
 		await pick(dlg);
 		config.set(doc(5, { noFolder: true }) as never);
+		api.getBackgroundUsage.mockResolvedValue(goneUsage());
 		await fireEvent.click(saveBtn(dlg));
 		await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Folder background' })).toBeNull());
 		expect(api.saveDashboardV3).not.toHaveBeenCalled();
-		await waitFor(() => expect(placeRow('Home › Media › Services').querySelector('[data-row-note]')?.textContent).toContain('was deleted'));
+		await waitFor(() => expect(placeRow('Home › Media › Services')).toBeUndefined());
+		expect(notices().map((n) => n.textContent).join(' ')).toContain('was deleted');
 	});
 
-	it("lease refusal: the server's words in the picker (fetchAPI adds Take over editing), nothing reloaded", async () => {
+	it("lease refusal: the server's words in the picker (fetchAPI adds Take over editing), nothing reloaded, the choice kept", async () => {
 		await shown();
 		api.saveDashboardV3.mockRejectedValueOnce(new EditLeaseError('"Home" is being edited in another browser (Laptop) since 10:02.', 'd1', 'Home'));
 		const dlg = await openPicker('Home › Media', 'Tab background');
@@ -615,15 +685,54 @@ describe('Settings › Backgrounds: Edit… on a dashboard, tab or folder place'
 		await waitFor(() => expect(within(dlg).getByRole('alert').textContent).toBe('Not saved: "Home" is being edited in another browser (Laptop) since 10:02.'));
 		expect(loadConfigMock).not.toHaveBeenCalled();
 		expect(screen.getByRole('dialog', { name: 'Tab background' })).toBeTruthy();
+		expect(dlg.querySelector('button.image-card.selected')?.getAttribute('title')).toBe('Network grid');
 	});
 
-	it('a failed usage re-read after the save is said on the row, never claimed up to date', async () => {
+	it("the server's own refusal (not a conflict or lease): said in the picker, which stays open with the choice", async () => {
+		await shown();
+		api.saveDashboardV3.mockRejectedValueOnce(new Error('A slideshow can have at most 200 pictures.'));
+		const dlg = await openPicker('Home › Media', 'Tab background');
+		await pick(dlg);
+		await fireEvent.click(saveBtn(dlg));
+		await waitFor(() => expect(within(dlg).getByRole('alert').textContent).toBe('Not saved: A slideshow can have at most 200 pictures.'));
+		expect(screen.getByRole('dialog', { name: 'Tab background' })).toBeTruthy();
+		expect(dlg.querySelector('button.image-card.selected')?.getAttribute('title')).toBe('Network grid');
+		expect(loadConfigMock).not.toHaveBeenCalled();
+	});
+
+	it('being edited in this browser: refused before anything is sent, said in the picker, the choice kept', async () => {
+		await shown();
+		const ed = vi.spyOn(editSession, 'dashboardsBeingEdited').mockReturnValue(new Set(['d1']));
+		try {
+			const dlg = await openPicker('Home › Media', 'Tab background');
+			await pick(dlg);
+			await fireEvent.click(saveBtn(dlg));
+			await waitFor(() => expect(within(dlg).getByRole('alert').textContent).toContain('Not saved: "Home" has unsaved changes in this browser.'));
+			expect(api.saveDashboardV3).not.toHaveBeenCalled();
+			expect(dlg.querySelector('button.image-card.selected')?.getAttribute('title')).toBe('Network grid');
+		} finally {
+			ed.mockRestore();
+		}
+	});
+
+	it('a folder slideshow whose moving backgrounds are off: the note links to its dashboard settings, opened here above the picker', async () => {
+		config.set(doc(4, { folderBg: { type: 'slideshow', images: [A, GRID] } }) as never);
+		await shown();
+		const dlg = await openPicker('Home › Media › Services', 'Folder background');
+		await fireEvent.click(within(dlg).getByRole('button', { name: /Open dashboard settings/ }));
+		const settings = await screen.findByRole('dialog', { name: 'Edit dashboard' });
+		expect(within(settings).getByRole('tab', { name: 'Settings' }).getAttribute('aria-selected')).toBe('true');
+		// The picker is still there underneath.
+		expect(screen.getByRole('dialog', { name: 'Folder background' })).toBeTruthy();
+	});
+
+	it('a failed usage re-read after the save is a page notice, never claimed up to date', async () => {
 		await shown();
 		savedOk(5);
 		const dlg = await openPicker('Home › Media', 'Tab background');
 		await pick(dlg);
 		api.getBackgroundUsage.mockRejectedValue(new Error('timed out'));
 		await fireEvent.click(saveBtn(dlg));
-		await waitFor(() => expect(placeRow('Home › Media').querySelector('[data-row-note]')?.textContent).toContain("The list couldn't be brought up to date: timed out"));
+		await waitFor(() => expect(notices().map((n) => n.textContent).join(' ')).toContain("but the list couldn't be brought up to date: timed out"));
 	});
 });

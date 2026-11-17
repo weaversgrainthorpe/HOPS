@@ -214,7 +214,7 @@ export function sortBackgrounds<T extends { url: string; name: string }>(
 }
 
 /**
- * The Category list's first entries, as on Settings › Icons (lib/utils/categoryOrder): Uploaded, then a
+ * The Category list's first entries, as on Settings › Icons (lib/utils/categoryOrder): Uploads (id "uploaded"), then a
  * Discovered category if backgrounds ever get one, then a separator and the rest A–Z.
  */
 export const BACKGROUND_FIRST_CATEGORY_IDS: readonly string[] = ['uploaded', 'found'];

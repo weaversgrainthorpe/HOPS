@@ -344,6 +344,9 @@ func (r *Router) currentNotices(stored configdoc.Obj) []notice {
 	if n, ok := r.sampleNotice(); ok {
 		out = append(out, n)
 	}
+	if n, ok := r.bgRenameNotice(); ok {
+		out = append(out, n)
+	}
 	if n, ok := r.listenFallbackNotice(); ok {
 		out = append(out, n)
 	}
