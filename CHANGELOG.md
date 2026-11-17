@@ -559,6 +559,19 @@ rest yourself, from the screen, without waiting for a release.
 
 - **"Orange glow" and "Raspberry Pi cluster" backgrounds** showed another
   preset's picture; each now has its own.
+- **Built-in backgrounds that didn't match their names** have been put right.
+  Every built-in picture is now different from all the others and has a
+  name of its own. Pictures that were copies of another, or showed something
+  else (a piggy bank as "Connected living", for example), have new pictures,
+  and "Voice assistant" shows a modern speaker. Others have clearer names,
+  such as "Blue abstract", now "Pink to orange", and "Smooth blue", now
+  "Amber to red". A few have moved to a better category, such as "Warehouse
+  shelves" to Storage. Dashboards, tabs and folders already using them are
+  unaffected.
+- **Slideshows saved by HOPS 3.0.0 with the "fade" transition** no longer
+  show a warning: "fade" is read as Crossfade and saved that way.
+- **The Category list** on Settings › Icons and Settings › Backgrounds now
+  shows a clear "Other categories" heading below Uploads and Discovered.
 - **A scan interrupted by a restart** no longer shows *Pending* for ever: it
   is marked failed, and the scan list says why.
 - **A folder stored smaller than its contents need** no longer stops you
