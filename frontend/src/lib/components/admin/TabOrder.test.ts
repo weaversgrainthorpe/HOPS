@@ -274,7 +274,20 @@ describe('Tab order page', () => {
   it('says so for an unknown id', () => {
     render(TabOrder, { dashboardId: 'nope' });
     expect(screen.getByText('This dashboard no longer exists. It may have been deleted.')).toBeTruthy();
-    expect(screen.getByRole('link', { name: /Settings › Dashboards/ }).getAttribute('href')).toBe('/settings/dashboards');
+    // The page's one way back: "‹ Dashboards" at the top (as every page off the sidebar).
+    expect(screen.getByRole('link', { name: 'Dashboards' }).getAttribute('href')).toBe('/settings/dashboards');
+  });
+
+  it('has "‹ Dashboards" at the top on the normal page too', () => {
+    setLayout([dash(['t1', 't2'])]);
+    render(TabOrder, { dashboardId: 'd1' });
+    const back = screen.getByRole('link', { name: 'Dashboards' });
+    expect(back.getAttribute('href')).toBe('/settings/dashboards');
+    expect(back.className).toBe('back-link');
+    expect(back.textContent).toMatch(/‹\s*Dashboards/);
+    // Above the title.
+    const h2 = screen.getByRole('heading', { level: 2 });
+    expect(back.compareDocumentPosition(h2) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('says so for a one-tab dashboard', () => {

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, onDestroy } from 'svelte';
   import { goto, afterNavigate } from '$app/navigation';
   import { page } from '$app/stores';
   import Icon from '@iconify/svelte';
@@ -13,6 +13,7 @@
   import MigrationFailed from '$lib/components/MigrationFailed.svelte';
   import NoticesBanner from '$lib/components/NoticesBanner.svelte';
   import { globalNav, onGroupLinkClick } from '$lib/settings/globalNav';
+  import { SECTIONS, DISCOVERY_PAGES, DASHBOARD_PAGES, APP_TITLE, settingsDocumentTitle } from '$lib/settings/settingsPages';
 
   // Settings is the one admin home, one page per section: this shell is shared
   // by all of them. It holds what every settings page needs: the sidebar, the MigrationFailed and
@@ -22,46 +23,27 @@
 
   let { children } = $props();
 
-  // The sections, in order (Icons after Dashboards, Backgrounds after Icons); Sign out is an action (below). Discovery is a section like the others
-  //: its sub-pages (/settings/discovery/new, /[id], …) keep it highlighted.
-  const sections = [
-    { href: '/settings/dashboards', label: 'Dashboards', icon: 'mdi:view-dashboard-outline' },
-    { href: '/settings/icons', label: 'Icons', icon: 'mdi:image-multiple-outline' },
-    { href: '/settings/backgrounds', label: 'Backgrounds', icon: 'mdi:wallpaper' },
-    { href: '/settings/global', label: 'Global settings', icon: 'mdi:tune' },
-    { href: '/settings/discovery', label: 'Discovery', icon: 'mdi:radar' },
-    { href: '/settings/helpers', label: 'HOPS helpers', icon: 'mdi:laptop' },
-    { href: '/settings/backups', label: 'Backups', icon: 'mdi:backup-restore' },
-    { href: '/settings/logs', label: 'Logs', icon: 'mdi:text-box-search-outline' },
-    { href: '/settings/password', label: 'Password', icon: 'mdi:key' },
-    { href: '/settings/reset', label: 'Factory reset', icon: 'mdi:delete-forever' },
-  ];
+  // The sections and the Discovery and Dashboards sub-lists: one list, whose labels are the pages'
+  // titles (settingsPages.ts).
+  const sections = SECTIONS;
 
   let pathname = $derived($page.url.pathname);
   const isCurrent = (href: string) => pathname === href || pathname.startsWith(`${href}/`);
 
-  // Discovery's pages, shown under "Discovery" (and as a chip row on phones) on any Discovery page.
-  // Scan also covers /new and /[id] (a scan's own pages).
-  const discoveryPages = [
-    { href: '/settings/discovery', label: 'Scan' },
-    { href: '/settings/discovery/detectors', label: 'Manage detectors' },
-    { href: '/settings/discovery/fingerprints', label: 'Icon fingerprints' },
-    { href: '/settings/discovery/diagnostics', label: 'Diagnostics' },
-  ];
+  const discoveryPages = DISCOVERY_PAGES;
   let onDiscovery = $derived(isCurrent('/settings/discovery'));
-  // Dashboards' pages, the same way. The list page is /settings/dashboards itself.
-  const dashboardPages = [
-    { href: '/settings/dashboards', label: 'Dashboards' },
-    { href: '/settings/dashboards/add-to-hops', label: 'Add to HOPS bookmark' },
-    { href: '/settings/dashboards/dead-links', label: 'Dead links' },
-    { href: '/settings/dashboards/duplicates', label: 'Duplicates' },
-    { href: '/settings/dashboards/blocked-status-checks', label: 'Blocked status checks' },
-  ];
+  const dashboardPages = DASHBOARD_PAGES;
   let onDashboards = $derived(isCurrent('/settings/dashboards'));
   // The page in view: the longest address that matches, else the section's first page.
   const currentOf = (pages: Array<{ href: string }>, path: string) =>
     pages.filter((p) => path === p.href || path.startsWith(`${p.href}/`)).sort((x, y) => y.href.length - x.href.length)[0]?.href ?? pages[0].href;
   let discoveryCurrent = $derived(currentOf(discoveryPages, pathname));
+  // Every settings page names itself in the browser tab ("Icons — HOPS"), from the same list as the
+  // sidebar. Svelte doesn't put the title back when Settings is left, so leaving does.
+  let documentTitle = $derived(settingsDocumentTitle(pathname));
+  onDestroy(() => {
+    if (typeof document !== 'undefined') document.title = APP_TITLE;
+  });
   let dashboardsCurrent = $derived(currentOf(dashboardPages, pathname));
 
   // The navbar's height: the phones' chip row sticks just under it (as on Global settings).
@@ -166,6 +148,10 @@
     {/each}
   </nav>
 {/snippet}
+
+<svelte:head>
+  <title>{documentTitle}</title>
+</svelte:head>
 
 <div class="settings-shell" class:has-sidebar={showShell}>
   {#if showShell}
@@ -456,7 +442,7 @@
     margin-inline: auto;
   }
 
-  /* "‹ Discovery": the way back from a Discovery sub-page, above its title. */
+  /* "‹ Discovery": the way back from a page that isn't in the sidebar, above its title (BackLink). */
   .settings-content :global(.back-link) {
     display: inline-flex;
     align-items: center;

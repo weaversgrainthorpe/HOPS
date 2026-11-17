@@ -309,9 +309,9 @@
 </script>
 
 <div class="dashboard-list">
-  <div class="list-header">
-    <h2>Dashboards</h2>
-    <div class="header-actions">
+  <header class="section-header">
+    <h2 class="section-title">Dashboards</h2>
+    <div class="section-actions">
       <button onclick={() => showImport = true} class="btn-secondary">
         <Icon icon="mdi:import" width="20" />
         Import
@@ -325,11 +325,12 @@
         New dashboard
       </button>
     </div>
-  </div>
+  </header>
 
-  <p class="export-note" data-testid="export-all-note">
-    <strong>Export all</strong> saves every dashboard in one file, which Import reads back. It is not a backup:
-    a backup is the whole app (settings, icons and so on), in <a href="/settings/backups">Backups</a>.
+  <p class="lede" data-testid="export-all-note">
+    Add, rename, reorder and delete your dashboards. <strong>Export all</strong> saves every dashboard in one file, which
+    Import reads back. It is not a backup: a backup is the whole app (settings, icons and so on), in
+    <a href="/settings/backups">Backups</a>.
   </p>
 
   {#if creatingNew}
@@ -400,7 +401,7 @@
         {@const dashboard = byId.get(id)}
         {#if dashboard}
           <button class="dashboard-info" onclick={() => openDashboard(dashboard)} title="Open dashboard">
-            <h3>{dashboard.name}</h3>
+            <h3 class="row-title">{dashboard.name}</h3>
             <p class="path">{dashboard.path}</p>
             <p class="meta">{dashboard.tabs.length} {dashboard.tabs.length === 1 ? 'tab' : 'tabs'}</p>
           </button>
@@ -481,36 +482,6 @@
 <style>
   .dashboard-list {
     width: 100%;
-  }
-
-  .list-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: 0.75rem;
-    margin-bottom: 1.5rem;
-  }
-
-  h2 {
-    margin: 0;
-    font-size: 1.5rem;
-  }
-
-  .export-note {
-    margin: -0.75rem 0 1.5rem;
-    font-size: 0.875rem;
-    color: var(--text-secondary);
-  }
-
-  .export-note a {
-    color: var(--accent-text);
-  }
-
-  .header-actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.75rem;
   }
 
   .muted {

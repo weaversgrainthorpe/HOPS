@@ -22,7 +22,7 @@
 
 <section class="bookmark" aria-labelledby="add-to-hops-title">
   <h2 id="add-to-hops-title" class="section-title">Add to HOPS bookmark</h2>
-  <p>
+  <p class="lede">
     Drag this to your bookmarks bar. On any tool's page, click it: HOPS opens with that page's address,
     name and icon filled in, ready to add as a tile. It's the quickest way to add things Discovery can't find.
   </p>

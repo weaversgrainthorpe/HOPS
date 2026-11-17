@@ -258,15 +258,9 @@
     margin-bottom: 0.5rem;
   }
 
+  /* Inside the row with the Source list: no gap below. */
   .sub-title {
-    font-size: 1.05rem;
     margin: 0;
-    color: var(--text-primary);
-  }
-
-  .heading-count {
-    font-weight: 400;
-    color: var(--text-secondary);
   }
 
   .intro {

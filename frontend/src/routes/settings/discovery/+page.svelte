@@ -93,10 +93,6 @@
   }
 </script>
 
-<svelte:head>
-  <title>Network discovery — HOPS</title>
-</svelte:head>
-
 <div class="page">
   <header class="section-header">
     <h2 class="section-title">Discovery</h2>

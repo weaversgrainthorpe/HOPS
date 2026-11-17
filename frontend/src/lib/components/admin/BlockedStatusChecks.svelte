@@ -57,7 +57,8 @@
 </script>
 
 <section class="blocked" aria-labelledby="bsc-title" data-testid="blocked-status-checks">
-  <h3 id="bsc-title">Blocked status checks</h3>
+  <h2 id="bsc-title" class="section-title">Blocked status checks</h2>
+  <p class="lede">Tiles whose status check is On but which aren't checked, because a dashboard, tab or folder above them is Disabled.</p>
   {#if !$config}
     <p class="muted">Loading…</p>
   {:else if global === null}
@@ -75,7 +76,6 @@
       <a href="/settings/global#status-checks">Settings › Global settings › Status checks</a>
     </p>
   {:else}
-    <p class="muted">Tiles whose status check is On but which aren't checked, because a dashboard, tab or folder above them is Disabled.</p>
     {#if rows.length === 0}
       <p class="state ok" role="status" data-state="none">No blocked status checks.</p>
     {:else}
@@ -103,8 +103,6 @@
 </section>
 
 <style>
-  .blocked { margin-top: 2rem; padding-top: 1.25rem; border-top: 1px solid var(--border); }
-  h3 { margin: 0 0 0.5rem; }
   p { margin: 0.4rem 0; line-height: 1.45; }
   .muted { color: var(--text-secondary); font-size: 0.9rem; }
   .error { color: var(--color-error, #ef4444); }

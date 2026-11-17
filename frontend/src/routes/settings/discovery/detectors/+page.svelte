@@ -339,13 +339,7 @@
   }
 </script>
 
-<svelte:head>
-  <title>Discovery detectors — HOPS</title>
-</svelte:head>
-
 <div class="page">
-  <!-- The way back to the Discovery list, at the top. -->
-  <a class="back-link" href="/settings/discovery"><span class="chevron" aria-hidden="true">‹</span> Discovery</a>
   <header class="section-header">
     <h2 class="section-title">Discovery detectors</h2>
     <div class="section-actions">

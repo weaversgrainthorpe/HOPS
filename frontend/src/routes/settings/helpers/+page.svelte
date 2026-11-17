@@ -520,6 +520,10 @@
 <header class="section-header">
   <h2 class="section-title">HOPS helpers</h2>
 </header>
+<p class="lede">
+  A HOPS helper lets SSH script tiles run scripts on your own computers: install it on a computer once, and its scripts can
+  be run from a tile.
+</p>
 
 <ol class="how" aria-label="How SSH script tiles work">
   <li><b>1 · Add a computer</b><span>Run one command on it. The HOPS helper installs and connects.</span></li>
@@ -538,7 +542,7 @@
 
 <section aria-labelledby="computers-heading">
   <div class="row-head">
-    <h3 id="computers-heading">Your computers</h3>
+    <h3 id="computers-heading" class="sub-title">Your computers</h3>
     <span class="muted small">Updates by itself</span>
   </div>
 
@@ -797,7 +801,7 @@
   <!-- Folded to its button while the computer it just added shows its confirmation (Your computers). -->
   {#if !adding || (connected && !connectedGone)}
     {#if !noComputers}
-      <h3 id="add-heading">Add a computer</h3>
+      <h3 id="add-heading" class="sub-title">Add a computer</h3>
       <p class="muted small intro">
         Add a computer you want tiles to run scripts on. You'll copy one command and run it on that computer. It installs
         the HOPS helper, which starts with the computer and connects to HOPS. Nothing on that computer listens on the network.
@@ -808,7 +812,7 @@
     {/if}
   {:else}
     <div class="row-head spread">
-      <h3 id="add-heading">Add a computer</h3>
+      <h3 id="add-heading" class="sub-title">Add a computer</h3>
       {#if !connected}<Button variant="secondary" size="small" onclick={stopAdding}>Cancel</Button>{/if}
     </div>
     <ol class="wiz">
@@ -912,9 +916,9 @@
   section {
     margin-top: 1.5rem;
   }
-  h3 {
+  /* Beside its note on one row: the row keeps the gap below. */
+  .row-head .sub-title {
     margin: 0;
-    font-size: 1.1rem;
   }
   h4 {
     margin: 0;

@@ -179,6 +179,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   they are; edit mode's tick boxes, handles and notes are drawn over or
   beside them. A folder too narrow for its **−** is minimised by clicking
   its name, in both modes.
+- **Every Settings page is laid out the same way**: the same title, a short
+  introduction under it and the same sub-headings, the sidebar names each
+  page by its own title (**Discovery detectors**, **Discovery diagnostics**),
+  the browser tab says which settings page is open (for example **Icons —
+  HOPS**), and the pages that aren't in the sidebar (Tab order, a scan's
+  results, New discovery scan) have a **‹** link back at the top.
 - A folder's tab shows its whole name while there is room, instead of
   cutting it short at a fixed width.
 - A script run's result and error lines are readable on dark themes.

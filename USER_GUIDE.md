@@ -2330,7 +2330,8 @@ set to *On*), it is a thick, still outline for 3 seconds instead.
 
 HOPS can scan your network for services with a web page and add the ones
 you pick as tiles. Open **Settings › Discovery**. It has four pages:
-**Scan**, **Manage detectors**, **Icon fingerprints** and **Diagnostics**.
+**Discovery** (your scans), **Discovery detectors**, **Icon fingerprints** and
+**Discovery diagnostics**.
 
 ![Network Discovery](docs/screenshots/discovery.png)
 
@@ -2500,7 +2501,7 @@ the scan.
 
 ### Diagnostics
 
-**Settings › Discovery › Diagnostics** has two parts:
+**Settings › Discovery › Discovery diagnostics** has two parts:
 
 - **Detection summary**: for each detector, how many times it matched,
   on how many hosts, and when it last did.
@@ -2512,9 +2513,10 @@ Click **Create detector** on a row: the detector form opens filled in with
 the port, title, server and favicon hash. Adjust the signatures, save, and
 scan again: the next scan recognises it.
 
-### Manage detectors
+### Discovery detectors
 
-**Settings › Discovery › Manage detectors** lists every detector, filtered
+**Settings › Discovery › Discovery detectors** (or **Manage detectors** on the
+Discovery page) lists every detector, filtered
 by **All**, **Built-in** (comes with HOPS) or **Yours**.
 
 - **Built-in detectors can be changed.** Click a built-in detector's tune
@@ -2814,7 +2816,7 @@ chips at the top of the page.
 | **Dashboards** (with **Add to HOPS bookmark**, **Dead links**, **Duplicates**, **Blocked status checks**) | `/settings/dashboards` |
 | **Icons** | `/settings/icons` |
 | **Global settings** | `/settings/global` |
-| **Discovery** (with **Scan**, **Manage detectors**, **Icon fingerprints**, **Diagnostics**) | `/settings/discovery` (fingerprints: `/settings/discovery/fingerprints`) |
+| **Discovery** (with **Discovery**, **Discovery detectors**, **Icon fingerprints**, **Discovery diagnostics**) | `/settings/discovery` (fingerprints: `/settings/discovery/fingerprints`) |
 | **HOPS helpers** | `/settings/helpers` |
 | **Backups** | `/settings/backups` |
 | **Logs** | `/settings/logs` |

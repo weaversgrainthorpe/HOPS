@@ -639,7 +639,7 @@
   <div class="groups" bind:this={groupsEl} style:--chips-top={navbarH ? `${navbarH}px` : undefined}>
   {#each grouped as g (g.id)}
     <section class="group" id={g.id} aria-labelledby={`group-${g.id}-heading`}>
-      <h3 id={`group-${g.id}-heading`} tabindex="-1" data-group-heading>{g.label}</h3>
+      <h3 id={`group-${g.id}-heading`} class="sub-title" tabindex="-1" data-group-heading>{g.label}</h3>
       {#if g.collapsed}
         <button
           type="button"
@@ -897,14 +897,6 @@
   .group h3:focus-visible {
     outline: 3px solid var(--accent);
     outline-offset: 3px;
-  }
-
-  .group h3 {
-    margin: 0 0 0.75rem;
-    font-size: 1.15rem;
-    color: var(--accent-text);
-    border-bottom: 1px solid var(--border);
-    padding-bottom: 0.4rem;
   }
 
   .rows {

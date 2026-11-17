@@ -1,4 +1,5 @@
 <script lang="ts">
+  import BackLink from '$lib/components/shared/BackLink.svelte';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
@@ -276,16 +277,16 @@
   }
 </script>
 
-<svelte:head>
-  <title>New discovery scan — HOPS</title>
-</svelte:head>
-
 <div class="page">
-  <!-- The way back to the Discovery list, at the top. -->
-  <a class="back-link" href="/settings/discovery"><span class="chevron" aria-hidden="true">‹</span> Discovery</a>
+  <!-- Not in the sidebar: the way back to the Discovery list, at the top. -->
+  <BackLink href="/settings/discovery" label="Discovery" />
   <header class="section-header">
     <h2 class="section-title">New discovery scan</h2>
   </header>
+  <p class="lede">
+    Choose the addresses to scan and how thoroughly. HOPS runs the scan itself, so you can leave this page: the results
+    are kept in Discovery.
+  </p>
 
   <form onsubmit={submit} class="form">
     <div class="field">

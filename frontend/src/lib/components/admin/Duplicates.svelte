@@ -141,14 +141,14 @@
 </script>
 
 <section class="dupes" aria-labelledby="duplicates-title" data-testid="duplicates">
-  <h3 id="duplicates-title">Duplicates</h3>
+  <h2 id="duplicates-title" class="section-title">Duplicates</h2>
+  <p class="lede">
+    Tiles that point at the same address, on any dashboard, tab or folder. Addresses are compared ignoring capitals,
+    a default port and a trailing slash; <code>www.</code> counts as a different address.
+  </p>
   {#if !$config}
     <p class="muted">Loading…</p>
   {:else}
-    <p class="muted">
-      Tiles that point at the same address, on any dashboard, tab or folder. Addresses are compared ignoring capitals,
-      a default port and a trailing slash; <code>www.</code> counts as a different address.
-    </p>
     <div class="scope" role="radiogroup" aria-label="Show duplicates" tabindex="-1" onkeydown={scopeKeys}>
       <span class="muted">Show</span>
       {#each DUP_SCOPES as o (o.id)}
@@ -227,8 +227,6 @@
 </section>
 
 <style>
-  .dupes { margin-top: 2rem; padding-top: 1.25rem; border-top: 1px solid var(--border); }
-  h3 { margin: 0 0 0.5rem; }
   p { margin: 0.4rem 0; line-height: 1.45; }
   .muted { color: var(--text-secondary); font-size: 0.9rem; }
   .error { color: var(--color-error, #ef4444); }

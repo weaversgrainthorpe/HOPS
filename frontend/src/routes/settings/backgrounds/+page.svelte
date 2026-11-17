@@ -645,17 +645,6 @@
     margin-bottom: 1.75rem;
   }
 
-  .sub-title {
-    font-size: 1.05rem;
-    margin: 0 0 0.75rem;
-    color: var(--text-primary);
-  }
-
-  .heading-count {
-    font-weight: 400;
-    color: var(--text-secondary);
-  }
-
   .top-toolbar {
     margin-bottom: 1.25rem;
   }

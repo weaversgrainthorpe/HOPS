@@ -1,4 +1,5 @@
 <script lang="ts">
+  import BackLink from '$lib/components/shared/BackLink.svelte';
   import { iconSrc } from '$lib/utils/packagedIcon';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import { onMount, onDestroy } from 'svelte';
@@ -737,13 +738,9 @@
   }
 </script>
 
-<svelte:head>
-  <title>Scan results — HOPS</title>
-</svelte:head>
-
 <div class="page">
-  <!-- The way back to the Discovery list, at the top. -->
-  <a class="back-link" href="/settings/discovery"><span class="chevron" aria-hidden="true">‹</span> Discovery</a>
+  <!-- Not in the sidebar: the way back to the Discovery list, at the top. -->
+  <BackLink href="/settings/discovery" label="Discovery" />
   <header class="section-header">
     <div class="title-row">
       <div>
@@ -774,6 +771,7 @@
       </div>
     {/if}
   </header>
+  <p class="lede">What this scan found. Tick the devices and services you want, then add them to a dashboard as tiles.</p>
 
   {#if loading && !scan}
     <p class="muted">Loading…</p>

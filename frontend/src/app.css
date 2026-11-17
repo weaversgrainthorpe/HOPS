@@ -154,7 +154,7 @@
      in line. */
   --font-h1: 1.75rem;
   --font-h2: 1.25rem;
-  --font-h3: 1rem;
+  --font-h3: 1.05rem;
 
   /* Icon-size tokens — drop-in widths for Iconify <Icon> components used
      in similar contexts. Keep table-row icons at --icon-md, hover-controls
@@ -431,6 +431,19 @@ a:focus-visible {
   border-bottom: 1px solid var(--border);
   /* --accent is a gradient on three presets and 2.5:1 on subtle light; the text token passes everywhere. */
   color: var(--accent-text);
+}
+
+/* Sub-heading (h3) — the one look for a section inside a settings page (Icons' "Your icons",
+   Global settings' groups, Helpers' "Your computers", Diagnostics' tables): the text colour, a
+   step below the page title, no underline. A count after it uses .heading-count. */
+.sub-title {
+  font-size: var(--font-h3);
+  margin: 0 0 0.75rem;
+  color: var(--text-primary);
+}
+.heading-count {
+  font-weight: 400;
+  color: var(--text-secondary);
 }
 
 /* Lede paragraph — page intro text. Full width: no reading-measure cap. */

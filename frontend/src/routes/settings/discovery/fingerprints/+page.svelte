@@ -168,12 +168,7 @@
   const NO_BUILTIN = 'This version ships no built-in fingerprints. Add your own, or import a list.';
 </script>
 
-<svelte:head>
-  <title>Icon fingerprints — HOPS</title>
-</svelte:head>
-
 <div class="page">
-  <a class="back-link" href="/settings/discovery"><span class="chevron" aria-hidden="true">‹</span> Discovery</a>
   <header class="section-header">
     <h2 class="section-title">Icon fingerprints</h2>
     <div class="section-actions">

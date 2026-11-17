@@ -30,7 +30,7 @@
 </script>
 
 <section class="custom" aria-labelledby="csr-title" data-testid="custom-status-rules">
-  <h3 id="csr-title">Tiles with their own status rules</h3>
+  <h3 id="csr-title" class="sub-title">Tiles with their own status rules</h3>
   {#if !$config}
     {#if $configError}
       <p class="error" role="alert">Can't show the tiles with their own status rules ({$configError}).</p>
@@ -66,8 +66,8 @@
 </section>
 
 <style>
-  .custom { margin-top: 2rem; padding-top: 1.25rem; border-top: 1px solid var(--border); }
-  h3 { margin: 0 0 0.5rem; }
+  /* A section of the Blocked status checks page, under its list. */
+  .custom { margin-top: 1.75rem; }
   p { margin: 0.4rem 0; line-height: 1.45; }
   .muted { color: var(--text-secondary); font-size: 0.9rem; }
   .error { color: var(--color-error, #ef4444); }

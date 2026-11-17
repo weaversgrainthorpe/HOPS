@@ -36,6 +36,7 @@
 	import OtherDashboardsStatus from '$lib/components/OtherDashboardsStatus.svelte';
 	import { initEditPresence } from '$lib/utils/editPresence';
 	import { initEditLease } from '$lib/stores/editLease';
+	import { APP_TITLE } from '$lib/settings/settingsPages';
 	import '../app.css';
 
 	let { children } = $props();
@@ -143,7 +144,7 @@
 </script>
 
 <svelte:head>
-	<title>HOPS - Home Operations Portal System</title>
+	<title>{APP_TITLE}</title>
 </svelte:head>
 
 <svelte:window onkeydown={handleKeyDown} onbeforeunload={guardUnload} />

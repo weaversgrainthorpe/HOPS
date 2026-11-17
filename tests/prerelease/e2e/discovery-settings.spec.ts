@@ -14,12 +14,15 @@ async function scanId(page: Page): Promise<string> {
 	return startScan(page);
 }
 
-/** On a Discovery page inside the settings layout: the sidebar with Discovery current, the h2 title, no back arrow. */
+/** On a Discovery page inside the settings layout: the sidebar with Discovery current, the h2 title, the browser-tab title, no back arrow. */
 async function expectDiscoveryPage(page: Page, path: RegExp, heading: string) {
 	await expect(page).toHaveURL(path);
 	await expect(sidebar(page)).toBeVisible();
 	await expect(sidebar(page).locator('[aria-current="page"]')).toHaveCount(1);
-	await expect(sidebar(page).getByRole('link', { name: 'Discovery', exact: true })).toHaveAttribute('aria-current', 'page');
+	// The section item (its sub-list's first page is called Discovery too).
+	await expect(sidebar(page).locator('a.side-item').filter({ hasText: /^\s*Discovery\s*$/ })).toHaveAttribute('aria-current', 'page');
+	// The browser tab names the page, as on every settings page.
+	await expect(page).toHaveTitle(`${heading} — HOPS`);
 	const h2 = page.locator('.settings-content h2.section-title');
 	await expect(h2).toHaveCount(1);
 	await expect(h2).toHaveText(heading);
@@ -108,7 +111,7 @@ test.describe('Discovery is a normal Settings section', () => {
 		const diag = page.locator('.section-header').getByRole('button', { name: 'Diagnostics', exact: true });
 		if (await diag.isDisabled()) {
 			await expect(page.locator('.section-header [title*="until you have run a scan"]')).toHaveCount(1);
-			await sidebar(page).getByRole('link', { name: 'Diagnostics', exact: true }).click();
+			await sidebar(page).getByRole('link', { name: 'Discovery diagnostics', exact: true }).click();
 		} else {
 			await diag.click();
 		}

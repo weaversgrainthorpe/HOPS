@@ -122,13 +122,7 @@
   }
 </script>
 
-<svelte:head>
-  <title>Discovery diagnostics — HOPS</title>
-</svelte:head>
-
 <div class="page">
-  <!-- The way back to the Discovery list, at the top. -->
-  <a class="back-link" href="/settings/discovery"><span class="chevron" aria-hidden="true">‹</span> Discovery</a>
   <header class="section-header">
     <h2 class="section-title">Discovery diagnostics</h2>
   </header>
@@ -155,7 +149,7 @@
   {:else}
     <!-- Section 1: Detection summary -->
     <section class="section">
-      <h2>Detection summary</h2>
+      <h3 class="sub-title">Detection summary</h3>
       {#if summary.length === 0}
         <div class="empty-state">
           <Icon icon="mdi:radar" width="48" />
@@ -191,7 +185,7 @@
 
     <!-- Section 2: Unidentified services -->
     <section class="section">
-      <h2>Unrecognised services</h2>
+      <h3 class="sub-title">Unrecognised services</h3>
       {#if unidentified.length === 0}
         <div class="empty-state">
           <Icon icon="mdi:check-circle-outline" width="48" />
@@ -279,7 +273,6 @@
   .error { background: var(--bg-tertiary); border: 1px solid var(--color-error, #b00); border-radius: var(--radius-md); padding: 0.8rem 1rem; }
 
   .section { margin-bottom: 2rem; }
-  .section h2 { font-size: var(--font-h2); margin: 0 0 0.5rem; }
 
   /* table.summary and table.diag chrome ship from .data-table in app.css.
      Only the size-specific tweaks remain. */

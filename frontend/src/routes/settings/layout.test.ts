@@ -471,11 +471,11 @@ describe('settings shell, Discovery pages', () => {
 	const subList = () => screen.queryByRole('list', { name: 'Discovery pages' });
 	const chipRow = () => screen.queryByRole('navigation', { name: 'Discovery pages' });
 	const cases: Array<[string, string]> = [
-		['/settings/discovery', 'Scan'],
-		['/settings/discovery/new', 'Scan'],
-		['/settings/discovery/abc123', 'Scan'],
-		['/settings/discovery/diagnostics', 'Diagnostics'],
-		['/settings/discovery/detectors', 'Manage detectors'],
+		['/settings/discovery', 'Discovery'],
+		['/settings/discovery/new', 'Discovery'],
+		['/settings/discovery/abc123', 'Discovery'],
+		['/settings/discovery/diagnostics', 'Discovery diagnostics'],
+		['/settings/discovery/detectors', 'Discovery detectors'],
 		['/settings/discovery/fingerprints', 'Icon fingerprints']
 	];
 
@@ -489,16 +489,16 @@ describe('settings shell, Discovery pages', () => {
 			expect(list.closest('li')!.querySelector('a.side-item')!.textContent?.trim()).toBe('Discovery');
 			const links = within(list).getAllByRole('link');
 			expect(links.map((a) => [a.textContent?.trim(), a.getAttribute('href')])).toEqual([
-				['Scan', '/settings/discovery'],
-				['Manage detectors', '/settings/discovery/detectors'],
+				['Discovery', '/settings/discovery'],
+				['Discovery detectors', '/settings/discovery/detectors'],
 				['Icon fingerprints', '/settings/discovery/fingerprints'],
-				['Diagnostics', '/settings/discovery/diagnostics']
+				['Discovery diagnostics', '/settings/discovery/diagnostics']
 			]);
 			expect(links.every((a) => a.className.includes('sub-item'))).toBe(true);
 			expect(links.filter((a) => a.getAttribute('aria-current') === 'location').map((a) => a.textContent?.trim())).toEqual([current]);
 			// The phone chip row carries the same links and mark.
 			const chips = within(chipRow()!).getAllByRole('link');
-			expect(chips.map((a) => a.textContent?.trim())).toEqual(['Scan', 'Manage detectors', 'Icon fingerprints', 'Diagnostics']);
+			expect(chips.map((a) => a.textContent?.trim())).toEqual(['Discovery', 'Discovery detectors', 'Icon fingerprints', 'Discovery diagnostics']);
 			expect(chips.filter((a) => a.getAttribute('aria-current') === 'location').map((a) => a.textContent?.trim())).toEqual([current]);
 		});
 	}
@@ -638,5 +638,21 @@ describe('settings shell, arriving with the signed-out view', () => {
 		const alert = await screen.findByRole('alert');
 		expect(alert).toHaveTextContent('signed-out view');
 		expect(childShown()).toBe(false);
+	});
+});
+
+// Every settings page names itself in the browser tab, from the sidebar's own list; leaving
+// Settings puts the app's title back (Svelte doesn't).
+describe('settings shell, browser-tab title', () => {
+	it('is "<page> — HOPS", follows the page, and is put back on leaving', async () => {
+		at('/settings/icons');
+		const { unmount } = renderShell();
+		await flush();
+		expect(document.title).toBe('Icons — HOPS');
+		at('/settings/discovery/detectors');
+		await flush();
+		expect(document.title).toBe('Discovery detectors — HOPS');
+		unmount();
+		expect(document.title).toBe('HOPS - Home Operations Portal System');
 	});
 });

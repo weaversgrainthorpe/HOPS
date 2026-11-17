@@ -2,7 +2,7 @@
 //  - Discovery and every settings page use the full content width; one rule for all of them:
 //    prose and boxes alike use the full width (no 75ch cap), a Global settings row's
 //    description too: it takes all the room left of the control (below).
-//  - Discovery's sub-pages have a "‹ Discovery" link back at the top.
+//  - Pages that aren't in the sidebar have a "‹ …" link back at the top; pages in it have none.
 //  - The sidebar is always there, at the left edge, on Discovery pages (no sideways shift).
 //  - Factory reset is an emergency-stop button (CSS/SVG only) and still asks for confirmation.
 // Real browser: widths, fonts and :active need Chromium.
@@ -214,24 +214,35 @@ test.describe('discovery pages keep the sidebar in place', () => {
 	}
 });
 
-test.describe('‹ Discovery back link', () => {
-	for (const pg of PAGES.filter((p) => p.path.startsWith('/settings/discovery/'))) {
-		test(`${pg.heading}: a "‹ Discovery" link at the top goes back to Discovery`, async ({ page }) => {
+// A page that isn't in the sidebar (a scan's results, New discovery scan, Tab order) has "‹ <where it
+// belongs>" above its title; a page that is in the sidebar or its sub-list has none (the sidebar is
+// the way there).
+test.describe('‹ back links', () => {
+	const OFF_SIDEBAR = [
+		{ path: '/settings/discovery/new', heading: 'New discovery scan', back: 'Discovery', to: /\/settings\/discovery$/ },
+		{ path: '/settings/discovery/SCAN', heading: 'Scan results', back: 'Discovery', to: /\/settings\/discovery$/ },
+		// An unknown dashboard: the page still has its title and the way back.
+		{ path: '/settings/dashboards/tab-order/no-such-dashboard', heading: 'Tab order', back: 'Dashboards', to: /\/settings\/dashboards$/ }
+	];
+	for (const pg of OFF_SIDEBAR) {
+		test(`${pg.heading}: a "‹ ${pg.back}" link at the top goes back`, async ({ page }) => {
 			await open(page, pg.path, pg.heading);
-			const back = page.locator('.page-body').getByRole('link', { name: 'Discovery', exact: true });
+			const back = page.locator('.page-body').getByRole('link', { name: pg.back, exact: true });
 			await expect(back).toBeVisible();
-			await expect(back).toHaveText(/‹\s*Discovery/);
+			await expect(back).toHaveText(new RegExp(`‹\\s*${pg.back}`));
 			const [l, h] = await Promise.all([back.boundingBox(), page.getByRole('heading', { level: 2, name: pg.heading, exact: true }).boundingBox()]);
 			expect(l!.y + l!.height).toBeLessThanOrEqual(h!.y + 1);
 			await back.click();
-			await expect(page).toHaveURL(/\/settings\/discovery$/);
-			await expect(page.getByRole('heading', { level: 2, name: 'Discovery', exact: true })).toBeVisible();
+			await expect(page).toHaveURL(pg.to);
+			await expect(page.getByRole('heading', { level: 2, name: pg.back, exact: true })).toBeVisible();
 		});
 	}
 
-	test('the Discovery list itself has no back link', async ({ page }) => {
-		await open(page, '/settings/discovery', 'Discovery');
-		await expect(page.locator('.page-body').getByRole('link', { name: 'Discovery', exact: true })).toHaveCount(0);
+	test('pages in the sidebar have no back link', async ({ page }) => {
+		for (const pg of PAGES.filter((p) => !p.path.endsWith('/new') && !p.path.includes('SCAN'))) {
+			await open(page, pg.path, pg.heading);
+			await expect(page.locator('.page-body a.back-link')).toHaveCount(0);
+		}
 	});
 });
 

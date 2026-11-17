@@ -62,7 +62,14 @@
 </script>
 
 <section class="dead" aria-labelledby="dead-links-title" data-testid="dead-links">
-  <h3 id="dead-links-title">Dead links</h3>
+  <h2 id="dead-links-title" class="section-title">Dead links</h2>
+  <!-- The time is the report's own; until it has loaded, where it is set. -->
+  <p class="lede">
+    Tiles whose status check has failed without a break for more than
+    {#if report}<strong>{formatHours(report.thresholdHours)}</strong>{:else}the time set in Global settings{/if}
+    (<a href="/settings/global#status-checks">change</a>). Locate shows a tile on its dashboard, Edit… fixes its
+    address or turns its status check off, and Delete removes it.
+  </p>
   <!-- Watch these changes how many tiles are watched: the report below is reloaded, never left stale. -->
   <CheckAllLinks onwatched={load} />
   {#if loading}
@@ -73,12 +80,6 @@
       <button type="button" class="btn-secondary" onclick={() => load()}>Try again</button>
     </p>
   {:else if report}
-    <p class="muted">
-      Tiles whose status check has failed without a break for more than
-      <strong>{formatHours(report.thresholdHours)}</strong>
-      (<a href="/settings/global#status-checks">change</a>). Locate shows a tile on its dashboard, Edit… fixes its
-      address or turns its status check off, and Delete removes it.
-    </p>
     {#if !report.checksEnabled && report.checkedTiles === 0}
       <!-- Global Off is only the default: a dashboard, tab, folder or tile set to On is still
            checked, so "turned off" is said only when nothing is checked at all. -->
@@ -127,14 +128,6 @@
 </section>
 
 <style>
-  .dead {
-    margin-top: 2rem;
-    padding-top: 1.25rem;
-    border-top: 1px solid var(--border);
-  }
-  h3 {
-    margin: 0 0 0.5rem;
-  }
   p {
     margin: 0.4rem 0;
     line-height: 1.45;

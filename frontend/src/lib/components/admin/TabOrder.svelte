@@ -1,4 +1,5 @@
 <script lang="ts">
+  import BackLink from '$lib/components/shared/BackLink.svelte';
   // Settings › Dashboards › Tab order: a list for big reorders of one dashboard's tabs (moving one
   // tab a long way, or rearranging many). Nothing changes on the dashboard until Save, which is one
   // revision-checked save of that dashboard with only the tab order changed (the same operation the
@@ -121,24 +122,27 @@
 </script>
 
 <section class="tab-order">
+  <!-- Not in the sidebar (it is opened from a dashboard's row): the way back, at the top, in every state. -->
+  <BackLink href="/settings/dashboards" label="Dashboards" />
   {#if !dash && $configError}
+    <h2 class="section-title">Tab order</h2>
     <!-- Never "Loading…" forever: the configuration could not be read. -->
     <div class="error" role="alert">
       <p>The dashboards could not be loaded: {$configError}</p>
       <button type="button" class="btn-secondary" onclick={() => loadConfig()}>Retry</button>
     </div>
   {:else if !dash && !$config}
+    <h2 class="section-title">Tab order</h2>
     <p class="muted" role="status">Loading…</p>
   {:else if !dash}
+    <h2 class="section-title">Tab order</h2>
     <p>This dashboard no longer exists. It may have been deleted.</p>
-    <p><a href="/settings/dashboards">Back to Settings › Dashboards</a></p>
   {:else if dash.tabs.length < 2}
     <h2 class="section-title">Tab order: {dash.name}</h2>
-    <p>This dashboard has only one tab, so there is nothing to reorder.</p>
-    <p><a href="/settings/dashboards">Back to Settings › Dashboards</a></p>
+    <p class="lede">This dashboard has only one tab, so there is nothing to reorder.</p>
   {:else}
     <h2 class="section-title">Tab order: {dash.name} <span class="count">({order.length} tabs)</span></h2>
-    <p class="muted">Drag a row by its handle, use the arrow buttons, or type a position. Tick several rows to move them together. Nothing changes on the dashboard until you Save.</p>
+    <p class="lede">Drag a row by its handle, use the arrow buttons, or type a position. Tick several rows to move them together. Nothing changes on the dashboard until you Save.</p>
     <OrderList bind:this={list} bind:order bind:saved bind:problem names={nameOf} noun="tab" rowAttr="data-tab-row" {busy} onSave={save} />
   {/if}
 </section>
