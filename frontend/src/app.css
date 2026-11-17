@@ -563,6 +563,9 @@ a:focus-visible {
   border-radius: var(--radius-md);
   font-weight: 500;
   font-size: 0.875rem;
+  /* A link drawn as a button (Open) is as tall as a real one: buttons don't inherit the body's line-height. */
+  line-height: normal;
+  text-decoration: none;
   cursor: pointer;
   transition: background var(--transition-normal);
 }
