@@ -470,6 +470,20 @@
     display: flex;
     margin-right: -0.5rem;
   }
+  /* A phone: the title and the × keep the first line (as every dialog's header); the scope toggle and the chips
+     go on the lines under it (Task 56 fix round 1, M3). */
+  @media (max-width: 480px) {
+    .scope-switch {
+      order: 1;
+      flex-basis: 100%;
+    }
+    .scope-switch button {
+      flex: 1;
+    }
+    .kind-chips {
+      order: 2;
+    }
+  }
 
   .search-empty-hint,
   .search-no-results {

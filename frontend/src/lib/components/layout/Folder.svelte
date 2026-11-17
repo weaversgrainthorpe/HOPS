@@ -488,6 +488,9 @@
   const notes = $derived(model?.notes ?? []);
   /** Notes whose strip doesn't fit beside a page: shown compact in the title bar instead, never dropped. */
   const barNotes = $derived(model?.barNotes ?? []);
+  /** The bar's notes in words (its title, its mark's popup and its screen-reader text) and whether they carry the fix. */
+  const barNotesText = $derived(barNotes.map((n) => n.text).join(' '));
+  const barHasFix = $derived(barNotes.some((n) => n.fix === 'make-big-enough'));
   /**
    * How many warnings the open folder's bar holds in EITHER mode (Task 40 fix round 1, I1): a look that can't
    * be drawn, an unreadable colour, a background that failed, the box's notes in the bar. Most are drawn in
@@ -1433,13 +1436,19 @@
         <!-- The box's notes when their strip doesn't fit beside a page (fix round 1): compact in the bar —
              after the edit handle's slot, so the handle (drawn leftwards from it) never covers their fix —
              a marker that says them (hover / screen reader) and the one-click fix — never dropped. -->
-        <span class="bar-box-notes" role="status" data-folder-notes-in-bar={folder.id} title={barNotes.map((n) => n.text).join(' ')}>
-          <Icon icon="mdi:alert-circle-outline" width="16" />
-          <span class="sr-only">{barNotes.map((n) => n.text).join(' ')}</span>
-          {#if barNotes.some((n) => n.fix === 'make-big-enough')}
+        <span class="bar-box-notes" role="status" data-folder-notes-in-bar={folder.id} title={barNotesText}>
+          <!-- The red mark: the one warning (owner K2). A press (click, tap, Enter, Space) shows the notes in a small
+               popup, with "Make this folder big enough" when they have the fix — the only way to the fix in the
+               tightest bar, where the inline fix gives way to the name (Task 56 fix round 1, M2). -->
+          <span class="bar-mark" data-folder-notes-mark={folder.id}
+            use:revealNote={{ text: barNotesText, danger: true, action: barHasFix ? { label: NOTE_TEXT.makeBigEnough, run: () => makeFolderBigEnough(folder.id) } : undefined }}
+            ><Icon icon="mdi:alert-circle-outline" width="16" /></span>
+          <span class="sr-only">{barNotesText}</span>
+          {#if barHasFix}
             <!-- Compact (an icon, its name on hover and for screen readers): the bar of a box this small has
                  little room, and the fix should stay inside it (batch D2 fix round 1). The red mark before it is
-                 the one warning; this is a normal control whose tip says only what a click does (owner K2). -->
+                 the one warning; this is a normal control whose tip says only what a click does (owner K2). In
+                 the tightest bar it gives way (the mark's popup has it), so the name keeps some text. -->
             <button type="button" class="bar-fix" data-folder-make-big-enough={folder.id} aria-label={NOTE_TEXT.makeBigEnough} title={NOTE_TEXT.makeBigEnough}
               onclick={(e) => { e.stopPropagation(); makeFolderBigEnough(folder.id); }}><Icon icon="mdi:arrow-expand" width="14" /></button>
           {:else if model?.barFix}
@@ -1450,7 +1459,7 @@
       {:else if model?.barWarn}
         <!-- Only the other mode has notes in the bar: their room is kept, unseen, so nothing moves (N1). -->
         <span class="bar-box-notes bar-notes-room" aria-hidden="true">
-          <Icon icon="mdi:alert-circle-outline" width="16" />
+          <span class="bar-mark"><Icon icon="mdi:alert-circle-outline" width="16" /></span>
           {#if model.barFix}<span class="bar-fix bar-fix-room"><Icon icon="mdi:arrow-expand" width="14" /></span>{/if}
         </span>
       {/if}
@@ -1550,17 +1559,21 @@
     flex: 1;
   }
   /* An open folder's bar (not a tab shape), in view and edit mode alike (Task 40: nothing moves when edit mode
-     turns on or off). Its tick box (edit mode) is an overlay centred on the bar's 16 px left padding: it never
-     takes width from the name, hidden or shown, and reaches at most 2 px over the icon or the name's start. */
+     turns on or off). Its tick box (edit mode) is an overlay filling the bar's 16 px left padding: it never takes
+     width from the name, hidden or shown, never reaches past the folder's border, and never lies over the icon or
+     the name. */
   .folder-header.flat {
     position: relative;
   }
   .folder-header.flat > :global(.tick-box) {
     position: absolute;
-    left: calc((1rem - 1.25rem) / 2);
+    /* Exactly the bar's 1rem left padding (Task 56 fix round 1, I1): never past the folder's border and never over
+       the name's start (the icon gives way first in a narrow bar, so the name can start right at the padding), at
+       every text size. Its 24 px target is its ::before, not its drawn size. */
+    left: 0;
     top: 50%;
-    width: 1.25rem;
-    height: 1.25rem;
+    width: 1rem;
+    height: 1rem;
     transform: translateY(-50%);
     z-index: 4;
   }
@@ -1612,12 +1625,17 @@
      shows it in a small popup (utils/revealNote; Escape closes) — and is their title and accessible name.
      Before a warning shrinks, the name gives way, then the icon and minimise: they go below the room they and
      the warnings at their least need — each warning counted at 49 px, the widest one at its least (the box's
-     notes with their fix, 41 px, + the 8 px gap): with n warnings the icon goes below 107.2 + 49n px and
-     minimise below 65.2 + 49n px (and always below 107.2 px). The box's notes keep their one-click fix
-     (alone, in the tightest bar: the fix button carries the notes' text). In the tightest bar (under 107.2 px)
-     the first warning starts at the handle's right edge, warnings sit 2 px apart, and they may use the bar's
-     right padding: two bare warnings (the box's notes and the failed-background badge) fit a Medium-minimum
-     folder on the narrowest grid. */
+     notes with their inline fix: the 16 px red mark, a 4 px gap and the 21 px fix, 41 px, + the 8 px gap): with n
+     warnings the icon goes below 113.2 + 49n px and minimise below 71.2 + 49n px (and always below 107.2 px): the
+     6 px more is what the name's least text (.w1 > h3: about 1.5em past its end room) needs beyond the handle's
+     reach, which the thresholds left out until Task 56 fix round 1 (a Medium-minimum folder with a note at 1280 px
+     drew its minimise 2 px past its edge).
+     In the tightest bar (under 107.2 px) the box's notes are their red mark alone (owner K2: the mark is the one
+     warning and always shows); a press on it shows the notes with "Make this folder big enough" (utils/revealNote),
+     and the folder's menu has that too, so the fix is never out of reach (Task 56 fix round 1, M2). There the
+     first warning starts at the handle's right edge, warnings sit 2 px apart, they may use the bar's right
+     padding, and the name keeps about 1.5em of text: two bare warnings (the box's notes and the
+     failed-background badge) fit a Medium-minimum folder on the narrowest grid. */
   .folder-header.flat {
     container: bar / inline-size;
   }
@@ -1636,12 +1654,25 @@
     .folder-header.flat > :is(.look-note, .bar-box-notes) + :is(.look-note, .bar-box-notes, :global(.bg-failed-badge)) {
       margin-left: -6px;
     }
-    /* The red mark is the one warning, so it always shows (owner K2): the mark and its fix sit closer instead. */
-    .folder-header.flat > .bar-box-notes {
-      gap: 2px;
-    }
+    /* The red mark is the one warning, so it always shows (owner K2). Its fix gives way here, in both modes alike
+       (its room too, so nothing moves): a press on the mark shows the notes with "Make this folder big enough",
+       and the folder's menu has it too (Task 56 fix round 1, M2). The room it frees goes to the name, which keeps
+       about 1.5em of text (with an ellipsis) after its end room, past the 40 % cap. */
     .folder-header.flat > .bar-box-notes > .bar-fix {
-      padding: 0;
+      display: none;
+    }
+    .folder-header.flat.w1 > h3 {
+      min-width: min(calc(var(--handle-hang) - 0.5rem + 1.5em), calc(100% - 20px));
+    }
+    /* …but never so wide that the bare warnings (16 px marks, 2 px apart) are pushed past the folder's edge. */
+    .folder-header.flat.w2 > h3 {
+      min-width: min(calc(var(--handle-hang) - 0.5rem + 1.5em), calc(100% - 38px));
+    }
+    .folder-header.flat.w3 > h3 {
+      min-width: min(calc(var(--handle-hang) - 0.5rem + 1.5em), calc(100% - 56px));
+    }
+    .folder-header.flat.w4 > h3 {
+      min-width: min(calc(var(--handle-hang) - 0.5rem + 1.5em), calc(100% - 74px));
     }
   }
   @container bar (max-width: 65.1px) {
@@ -1649,42 +1680,42 @@
       display: none;
     }
   }
-  @container bar (max-width: 156.1px) {
+  @container bar (max-width: 162.1px) {
     .folder-header.flat.w1 > .folder-icon-backing {
       display: none;
     }
   }
-  @container bar (max-width: 114.1px) {
+  @container bar (max-width: 120.1px) {
     .folder-header.flat.w1 > .folder-controls {
       display: none;
     }
   }
-  @container bar (max-width: 205.1px) {
+  @container bar (max-width: 211.1px) {
     .folder-header.flat.w2 > .folder-icon-backing {
       display: none;
     }
   }
-  @container bar (max-width: 163.1px) {
+  @container bar (max-width: 169.1px) {
     .folder-header.flat.w2 > .folder-controls {
       display: none;
     }
   }
-  @container bar (max-width: 254.1px) {
+  @container bar (max-width: 260.1px) {
     .folder-header.flat.w3 > .folder-icon-backing {
       display: none;
     }
   }
-  @container bar (max-width: 212.1px) {
+  @container bar (max-width: 218.1px) {
     .folder-header.flat.w3 > .folder-controls {
       display: none;
     }
   }
-  @container bar (max-width: 303.1px) {
+  @container bar (max-width: 309.1px) {
     .folder-header.flat.w4 > .folder-icon-backing {
       display: none;
     }
   }
-  @container bar (max-width: 261.1px) {
+  @container bar (max-width: 267.1px) {
     .folder-header.flat.w4 > .folder-controls {
       display: none;
     }
@@ -1853,10 +1884,31 @@
     font-size: 0.75rem;
   }
   .bar-box-notes button.bar-fix {
+    position: relative;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     padding: 0 0.15rem;
+  }
+  /* A 24 x 24 px target (WCAG 2.5.8), as the tick box's, whatever size it is drawn (Task 56 fix round 1, M6). */
+  .bar-box-notes button.bar-fix::before {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 24px;
+    height: 24px;
+    transform: translate(-50%, -50%);
+  }
+  /* The red mark: a press shows the notes (revealNote makes it a button). */
+  .bar-mark {
+    display: inline-flex;
+    align-items: center;
+    border-radius: 50%;
+    cursor: pointer;
+  }
+  .bar-notes-room .bar-mark {
+    cursor: default;
   }
   /* The room of a note or fix only the other mode draws (N1): the same box, unseen and untouchable. */
   .bar-notes-room,

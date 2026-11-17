@@ -14,6 +14,12 @@ export interface RevealNoteOptions {
   text: string;
   /** Drawn as an error (the danger colour) rather than a warning. */
   danger?: boolean;
+  /**
+   * A one-click fix shown under the text as a normal button (a folder's "Make this folder big enough", owner
+   * K2): it runs, then the popup closes. Opened from the keyboard, focus goes to it; Escape closes the popup
+   * and puts focus back on the element; Tab away from it closes it.
+   */
+  action?: { label: string; run: () => void };
 }
 
 let seq = 0;
@@ -30,6 +36,7 @@ export function revealNote(node: HTMLElement, opts: RevealNoteOptions | null) {
   let current = opts;
   let pop: HTMLElement | null = null;
   const id = `reveal-note-${++seq}`;
+  let describedBy = id;
   const was = { role: node.getAttribute('role'), tabindex: node.getAttribute('tabindex'), label: node.getAttribute('aria-label') };
   const restore = (name: string, v: string | null) => (v === null ? node.removeAttribute(name) : node.setAttribute(name, v));
 
@@ -76,18 +83,53 @@ export function revealNote(node: HTMLElement, opts: RevealNoteOptions | null) {
   };
   const onAway = () => close();
 
-  function open() {
+  /** The popup's words (its own element, which describes the element) and its fix button, if any. */
+  function fill() {
+    if (!pop || !current) return;
+    pop.replaceChildren();
+    const words = document.createElement('span');
+    words.id = `${id}-text`;
+    words.textContent = current.text;
+    pop.appendChild(words);
+    pop.classList.toggle('has-action', !!current.action);
+    const act = current.action;
+    if (act) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'btn-secondary btn-sm reveal-note-action';
+      b.textContent = act.label;
+      b.addEventListener('click', (e) => {
+        e.stopPropagation();
+        close();
+        act.run();
+      });
+      b.addEventListener('keydown', (e) => e.stopPropagation());
+      pop.appendChild(b);
+    }
+  }
+
+  const onPopFocusOut = (e: FocusEvent) => {
+    const to = e.relatedTarget;
+    if (to instanceof Node && (node.contains(to) || pop?.contains(to))) return;
+    close();
+  };
+
+  function open(fromKey = false) {
     if (pop || !current) return;
     pop = document.createElement('div');
     pop.id = id;
     pop.className = `reveal-note-pop${current.danger ? ' danger' : ''}`;
     pop.dataset.revealNote = '';
-    pop.textContent = current.text;
+    fill();
     pop.style.visibility = 'hidden';
     document.body.appendChild(pop);
     node.setAttribute('aria-expanded', 'true');
-    node.setAttribute('aria-describedby', id);
+    // Described by the words: the popup itself, or (with a fix button in it) just its words.
+    describedBy = current.action ? `${id}-text` : id;
+    node.setAttribute('aria-describedby', describedBy);
     place();
+    pop.addEventListener('focusout', onPopFocusOut);
+    if (fromKey) (pop.querySelector('button') as HTMLButtonElement | null)?.focus();
     shown.add(close);
     document.addEventListener('pointerdown', onDocPointer, true);
     document.addEventListener('keydown', onDocKey, true);
@@ -97,18 +139,22 @@ export function revealNote(node: HTMLElement, opts: RevealNoteOptions | null) {
 
   function close() {
     if (!pop) return;
+    const hadFocus = pop.contains(document.activeElement);
+    pop.removeEventListener('focusout', onPopFocusOut);
     pop.remove();
     pop = null;
     shown.delete(close);
     if (current) node.setAttribute('aria-expanded', 'false');
-    if (node.getAttribute('aria-describedby') === id) node.removeAttribute('aria-describedby');
+    if (node.getAttribute('aria-describedby') === describedBy) node.removeAttribute('aria-describedby');
+    // Escape (or a fix that left the element in place) from inside the popup: focus goes back to the element.
+    if (hadFocus && node.isConnected) node.focus();
     document.removeEventListener('pointerdown', onDocPointer, true);
     document.removeEventListener('keydown', onDocKey, true);
     document.removeEventListener('scroll', onAway, true);
     window.removeEventListener('resize', onAway);
   }
 
-  const toggle = () => (pop ? close() : open());
+  const toggle = (fromKey = false) => (pop ? close() : open(fromKey));
 
   const onClick = (e: MouseEvent) => {
     if (!current) return;
@@ -123,7 +169,7 @@ export function revealNote(node: HTMLElement, opts: RevealNoteOptions | null) {
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
       e.stopPropagation();
-      toggle();
+      toggle(true);
     }
   };
   const onFocusOut = (e: FocusEvent) => {
@@ -143,7 +189,7 @@ export function revealNote(node: HTMLElement, opts: RevealNoteOptions | null) {
       current = next;
       if (!current) close();
       else if (pop) {
-        pop.textContent = current.text;
+        fill();
         pop.classList.toggle('danger', !!current.danger);
         place();
       }

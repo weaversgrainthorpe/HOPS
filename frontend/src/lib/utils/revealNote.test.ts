@@ -135,3 +135,46 @@ describe('revealNote: a warning whose full text a press shows (touch has no hove
     expect(pops()).toHaveLength(1);
   });
 });
+
+describe('revealNote with a fix (owner K2: a folder too small, in the tightest title bar)', () => {
+  function mkFix() {
+    const run = vi.fn();
+    const node = document.createElement('span');
+    document.body.appendChild(node);
+    const other = document.createElement('button');
+    document.body.appendChild(other);
+    revealNote(node, { text: '“Plex” can\'t be shown at its full size.', danger: true, action: { label: 'Make this folder big enough', run } });
+    return { node, other, run };
+  }
+  const fixBtn = () => document.querySelector('[data-reveal-note] button') as HTMLButtonElement | null;
+
+  it('a press shows the words and a normal button; the button runs the fix and closes the popup', () => {
+    const { node, run } = mkFix();
+    node.click();
+    const btn = fixBtn()!;
+    expect(btn.textContent).toBe('Make this folder big enough');
+    expect(btn.classList.contains('btn-secondary')).toBe(true);
+    expect(document.getElementById(node.getAttribute('aria-describedby')!)!.textContent).toBe('“Plex” can\'t be shown at its full size.');
+    btn.click();
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(pops()).toHaveLength(0);
+  });
+
+  it('from the keyboard: Enter opens it with focus on the fix; Escape closes it and focus goes back', () => {
+    const { node } = mkFix();
+    node.focus();
+    node.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    expect(document.activeElement).toBe(fixBtn());
+    document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(pops()).toHaveLength(0);
+    expect(document.activeElement).toBe(node);
+  });
+
+  it('focus leaving the popup (Tab away) closes it', () => {
+    const { node, other } = mkFix();
+    node.focus();
+    node.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
+    fixBtn()!.dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: other }));
+    expect(pops()).toHaveLength(0);
+  });
+});

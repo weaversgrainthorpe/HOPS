@@ -511,7 +511,9 @@ the size you gave it. On a smaller screen, what doesn't fit goes onto its
 next page, and anything that can't be shown at its full size is shown
 smaller, with a red note naming it. In edit mode, a folder too small for
 what's in it has a red mark in its title bar and a **Make this folder big
-enough** button next to it. Every tile and folder has its pencil, at any depth,
+enough** button next to it (in a narrow folder, click the red mark to see the
+note and the button). The folder's right-click menu has **Make this folder
+big enough** too. Every tile and folder has its pencil, at any depth,
 so you can edit whatever you can see.
 
 ---

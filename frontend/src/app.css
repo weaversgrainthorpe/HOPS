@@ -862,6 +862,16 @@ button[aria-busy="true"]:disabled {
 .reveal-note-pop.danger {
   background: var(--danger-solid);
 }
+/* With a fix (a folder's "Make this folder big enough"): the words, then a normal button on its own line. */
+.reveal-note-pop.has-action {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.4rem;
+}
+.reveal-note-pop .reveal-note-action {
+  font-weight: 600;
+}
 
 /* Edit mode: an item that was Cut and waits for its paste (nodeClipboard cutIds), the usual convention —
    its contents dimmed to half, and a dashed edge in the text colour (high contrast on every preset, light

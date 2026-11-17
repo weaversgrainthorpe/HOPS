@@ -2378,7 +2378,12 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 		if importResp != nil {
 			importResp["iconsAdded"] = added
 			if added > 0 {
-				importResp["message"] = fmt.Sprintf("%v. Added %d icon(s) to Settings › Icons (Uploads)", importResp["message"], added)
+				// The same place words as the UI (frontend iconManage UPLOADS_PLACE), with a proper plural.
+				noun := "icons"
+				if added == 1 {
+					noun = "icon"
+				}
+				importResp["message"] = fmt.Sprintf("%v. Added %d %s to Uploads (Settings › Icons)", importResp["message"], added, noun)
 			}
 			if r.iconAdopt.any() {
 				importResp["message"] = fmt.Sprintf("%v. Some icon files couldn't be added to Settings › Icons (see the notice)", importResp["message"])

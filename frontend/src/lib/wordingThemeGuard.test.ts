@@ -25,6 +25,10 @@ describe('wording (W1, W2, W3)', () => {
       expect(text, p).not.toMatch(/Icons › Uploads|Uploads category \(Settings/);
     }
     expect(read('lib/icons/iconManage.ts')).toContain("export const UPLOADS_PLACE = 'Uploads (Settings › Icons)'");
+    // The server's import message names the place the same way (backend api/handlers.go).
+    const handlers = readFileSync(resolve(process.cwd(), '../backend/internal/api/handlers.go'), 'utf8');
+    expect(handlers).not.toMatch(/Icons \(Uploads\)|icon\(s\) to/);
+    expect(handlers).toContain('to Uploads (Settings › Icons)');
   });
   it('W2: status checks are On or Off in what the reports say, never "Disabled"', () => {
     for (const rel of ['lib/components/admin/BlockedStatusChecks.svelte', 'lib/components/admin/CheckAllLinks.svelte']) {
@@ -53,6 +57,12 @@ describe('theme and text size (T1, T3)', () => {
   });
   it('T1: every top-of-page banner uses the one banner look', () => {
     for (const rel of BANNERS.slice(0, 5)) expect(read(rel), rel).toContain('status-banner');
+  });
+  it('K2: the fix in a folder\'s bar is a normal control: no warning colour in its style', () => {
+    const css = style(read('lib/components/layout/Folder.svelte'));
+    const rules = [...css.matchAll(/([^{}]*\.bar-box-notes button[^{}]*)\{([^}]*)\}/g)];
+    expect(rules.length).toBeGreaterThan(0);
+    for (const [, sel, body] of rules) expect(body, sel).not.toMatch(/currentColor|--color-error|--danger|(?:^|[^-])color:\s*inherit/m);
   });
   it('T3: a folder\'s notes follow the text size (rem, never a fixed px text size)', () => {
     expect(style(read('lib/components/layout/Folder.svelte'))).not.toMatch(/font-size:\s*\d+(\.\d+)?px/);

@@ -5,7 +5,9 @@
   import type { LayoutDashboard, LayoutNode } from '$lib/types/layout';
   import { openDialog } from '$lib/editor/editorUi';
   import { childLevel, locate } from '$lib/editor/treeOps';
-  import { duplicate, extractAndDelete, findIn, setDisplay } from '$lib/editor/editorActions';
+  import { duplicate, extractAndDelete, findIn, makeFolderBigEnough, setDisplay } from '$lib/editor/editorActions';
+  import { folderMinCells } from '$lib/layout/geometry';
+  import { NOTE_TEXT } from '$lib/layout/barNoteTexts';
   import { refusedWhileBusy, session } from '$lib/stores/editSession';
   import {
     clearTabSelection, liveSelection, liveTabSelection, selectOnly, selectTabsOnly, selectedNodes, showTabKeepingSelection,
@@ -191,6 +193,14 @@
     // A folder with items: they all move to its own container and it is deleted (one undo step, no confirm).
     if (!many && node.kind === 'folder' && (node.content?.children?.length ?? 0) > 0) {
       out.push({ label: 'Take everything out, then delete folder', icon: 'mdi:folder-arrow-up-outline', run: () => extractAndDelete(id) });
+    }
+    // A folder stored below its smallest open box (its red mark in the title bar): the fix, reachable without the
+    // bar too — in the tightest bar it is only in the mark's popup (owner K2; Task 56 fix round 1, M2).
+    if (!many && node.kind === 'folder' && !nested && node.display !== 'collapsed' && node.placement) {
+      const m = folderMinCells(node);
+      if (node.placement.w < m.w || node.placement.h < m.h) {
+        out.push({ label: NOTE_TEXT.makeBigEnough, icon: 'mdi:arrow-expand', run: () => makeFolderBigEnough(id) });
+      }
     }
     if (!many && node.kind === 'folder' && !nested && node.display !== 'collapsed') {
       out.push({ label: 'Minimise', icon: 'mdi:window-minimize', run: () => {

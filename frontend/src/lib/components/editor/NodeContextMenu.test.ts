@@ -797,3 +797,26 @@ describe('NodeContextMenu — Paste says truly where it goes, and is off on the 
     expect(item('Delete 1 tile and 1 folder')).toBeInTheDocument();
   });
 });
+
+describe('NodeContextMenu — Make this folder big enough (owner K2; Task 56 fix round 1, M2)', () => {
+  it('a folder stored below its smallest open box offers the fix, and it grows the folder (one undo step)', async () => {
+    const d = home();
+    d.tabs[0].root.children.push(folder('small', p(14, 2, 1, 1), [tile('s1'), tile('s2'), tile('s3')]));
+    resetEditor();
+    setLayout([d]);
+    startSession();
+    open({ kind: 'node', id: 'small' });
+    await fireEvent.click(item('Make this folder big enough'));
+    const grown = nodeIn(draft()!, 'small') as FolderNode;
+    expect(grown.placement!.w).toBeGreaterThan(2);
+    expect(get(session)!.undo).toHaveLength(1);
+  });
+
+  it('is absent for a folder that is big enough, and for a tile', () => {
+    let r = open({ kind: 'node', id: 'f1' });
+    expect(screen.queryByRole('menuitem', { name: 'Make this folder big enough' })).toBeNull();
+    r.unmount();
+    r = open({ kind: 'node', id: 'a' });
+    expect(screen.queryByRole('menuitem', { name: 'Make this folder big enough' })).toBeNull();
+  });
+});

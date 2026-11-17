@@ -126,4 +126,24 @@ test.describe('search closes', () => {
     await close.click();
     await expect(panel(page)).toHaveCount(0);
   });
+
+  test('on a phone (375 px) the title and the × keep the first line, the × at the top right', async ({ page, context }) => {
+    const f = await setup(page, context);
+    await page.setViewportSize({ width: 375, height: 700 });
+    await page.goto(f.path);
+    await search(page, 'sonarr');
+    const close = page.getByRole('button', { name: 'Close search' });
+    const pb = (await panel(page).boundingBox())!;
+    const cb = (await close.boundingBox())!;
+    const tb = (await panel(page).locator('.search-title').boundingBox())!;
+    expect(pb.x + pb.width - (cb.x + cb.width), 'near the right edge').toBeLessThan(24);
+    expect(cb.y - pb.y, 'in the head, at the top').toBeLessThan(24);
+    expect(Math.abs((tb.y + tb.height / 2) - (cb.y + cb.height / 2)), 'the title is on the ×\'s line').toBeLessThan(cb.height / 2);
+    const sb = await panel(page).locator('.scope-switch').boundingBox();
+    expect(sb, 'on a dashboard search has its scope toggle').not.toBeNull();
+    expect(sb!.y, 'the scope toggle is under them').toBeGreaterThanOrEqual(cb.y + cb.height - 1);
+    expect(sb!.x + sb!.width, 'inside the pop-up').toBeLessThanOrEqual(pb.x + pb.width + 0.5);
+    await close.click();
+    await expect(panel(page)).toHaveCount(0);
+  });
 });

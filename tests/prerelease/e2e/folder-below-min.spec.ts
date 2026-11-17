@@ -107,7 +107,13 @@ test('edit mode: the warning says it in plain words, no grid sizes; "Make this f
   const note = page.locator(`[data-folder-below-min="${id('media')}"], [data-folder-item-too-big="${id('media')}"], [data-folder-notes-in-bar="${id('media')}"]`);
   await expect(note).toContainText(/can't be shown at (?:its|their) full size\.|(?:isn't|aren't) shown\.|This folder isn't big enough for what's in it\./);
   await expect(note).not.toContainText(/\d\s*×\s*\d/);
-  await note.getByRole('button', { name: 'Make this folder big enough' }).click();
+  // Inline where the bar has room; in the tightest bar a press on the red mark shows the note with the fix (M2).
+  const inline = note.locator('button.bar-fix, button[data-folder-make-big-enough]').first();
+  if (await inline.isVisible()) await inline.click();
+  else {
+    await note.locator('[data-folder-notes-mark]').click();
+    await page.locator('[data-reveal-note]').getByRole('button', { name: 'Make this folder big enough' }).click();
+  }
   await expect(note).toHaveCount(0);
   await expect(page.locator(`.tab-canvas [data-node-id="${id('media')}"] [data-folder-page-content]`)).toHaveCount(1);
 

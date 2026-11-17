@@ -1037,6 +1037,30 @@ describe('edit mode looks the same (WYSIWYG), plus handles', () => {
       expect(within(inBar).getByRole('button', { name: 'Make this folder big enough' })).toBeInTheDocument();
     }
   });
+  it('K2: the bar\'s red mark is the one warning (its title and popup say the notes); its fix is named only for what it does', async () => {
+    const { container } = await renderEditing([folder('f', [kid('a'), sub('s', kids(12, 'x'))], { placement: { x: 0, y: 0, w: 12, h: 3 } })]);
+    openInPlace('d1', 'f', 's');
+    await tick();
+    const box = el(container, 'f');
+    const inBar = box.querySelector('[data-folder-notes-in-bar]') as HTMLElement;
+    expect(inBar, 'this box has no room for a strip: its notes are in its bar').not.toBeNull();
+    const notes = inBar.getAttribute('title')!;
+    expect(notes).toMatch(/This folder isn't big enough for what's in it|can't be shown at (?:its|their) full size/);
+    // The fix: its tip and accessible name are exactly what a click does, never the note.
+    const fix = inBar.querySelector('.bar-fix') as HTMLButtonElement;
+    expect(fix.getAttribute('title')).toBe('Make this folder big enough');
+    expect(fix.getAttribute('aria-label')).toBe('Make this folder big enough');
+    // The mark: a button named by the notes; a press shows them with the fix (the tightest bar's only way to it).
+    const mark = inBar.querySelector('[data-folder-notes-mark]') as HTMLElement;
+    expect(mark.getAttribute('role')).toBe('button');
+    expect(mark.getAttribute('aria-label')).toBe(notes);
+    await fireEvent.click(mark);
+    const pop = document.querySelector('[data-reveal-note]') as HTMLElement;
+    expect(pop.textContent).toContain(notes);
+    expect(within(pop).getByRole('button', { name: 'Make this folder big enough' })).toBeInTheDocument();
+    await fireEvent.click(mark);
+    expect(document.querySelector('[data-reveal-note]')).toBeNull();
+  });
   it('right-click on a folder open in place\'s bar opens THAT sub-folder\'s menu', async () => {
     openInPlace('d1', 'f', 's');
     const { container } = await renderEditing([folder('f', [kid('a'), sub('s', kids(2, 'x'))], { placement: { x: 0, y: 0, w: 24, h: 12 } })]);

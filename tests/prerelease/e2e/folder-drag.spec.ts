@@ -513,10 +513,13 @@ test.describe('drag and drop in ordered, paged folders', () => {
 
   // The multi-select guard: an open folder's bar at the Medium minimum (3 cells) — its tick box, Edit handle,
   // minimise, icon and any warning — stays inside the folder and off the name's close target, at 1280 and on the
-  // narrowest grid (840: a canvas, less 32 px a side, just over the grid's 768 px start). Warnings never give way
+  // narrowest grid: a viewport whose canvas is just over the grid's 768 px start, worked out from the real page (the
+  // canvas is the viewport less 32 px a side and the page scrollbar's kept gutter, app.css scrollbar-gutter: stable),
+  // so a change to the gutter or the padding can never quietly turn this into a stacked tab. Warnings never give way
   // (compact on a narrow bar); the icon and minimise do (minimise is also in the folder's menu).
-  for (const vw of [1280, 840]) {
-    test(`at the Medium minimum (3 cells), viewport ${vw}: the bar's tick box, Edit handle, minimise and warnings stay off the name's close target and inside the folder (multi-select guard)`, async ({ page, context }) => {
+  for (const which of ['1280', 'narrowest grid'] as const) {
+    test(`at the Medium minimum (3 cells), viewport ${which}: the bar's tick box, Edit handle, minimise and warnings stay off the name's close target and inside the folder (multi-select guard)`, async ({ page, context }) => {
+      let vw = which === '1280' ? 1280 : 900;
       await page.setViewportSize({ width: vw, height: 1200 });
       const f = await importDash(page, context, (id) => [
         folder(id('f'), 'Box', { x: 0, y: 0, w: 3, h: 4 }, kids(id, 2), { icon: 'mdi:home' }),
@@ -547,6 +550,16 @@ test.describe('drag and drop in ordered, paged folders', () => {
         await route.fulfill({ response: resp, json: cfg });
       });
       const errors = await openEditing(page, f.path, f.id('f'));
+      if (vw < 1000) {
+        // From the real canvas: shrink the viewport by what the canvas has over 769 px.
+        const at900 = (await page.locator('.tab-canvas').first().boundingBox())!.width;
+        vw = Math.round(900 - (at900 - 769));
+        await page.setViewportSize({ width: vw, height: 1200 });
+        await expect.poll(async () => (await page.locator('.tab-canvas').first().boundingBox())!.width).toBeLessThan(800);
+        const canvas = (await page.locator('.tab-canvas').first().boundingBox())!;
+        expect(canvas.width, `the canvas at ${vw} px is a grid (at least 768 px), not stacked`).toBeGreaterThanOrEqual(768);
+        expect(canvas.width, `the canvas at ${vw} px is just over the grid's start`).toBeLessThan(800);
+      }
       type R = { x: number; y: number; width: number; height: number };
       const meets = (a: R, b: R) => a.x < b.x + b.width - 0.5 && b.x < a.x + a.width - 0.5 && a.y < b.y + b.height - 0.5 && b.y < a.y + a.height - 0.5;
       const inside = (a: R, o: R) => a.x >= o.x - 0.5 && a.y >= o.y - 0.5 && a.x + a.width <= o.x + o.width + 0.5 && a.y + a.height <= o.y + o.height + 0.5;
@@ -603,22 +616,46 @@ test.describe('drag and drop in ordered, paged folders', () => {
 
       await check('f', 'Box');
       const noted = await check('g', 'Noted', `[data-folder-notes-in-bar="${f.id('g')}"]`);
-      // Its one-click fix stays reachable: what is at the fix button's centre is the button.
-      const fix = noted.getByRole('button', { name: 'Make this folder big enough' });
-      await expect(fix).toBeVisible();
-      // Owner K2: the red mark is the one warning, shown even in this tightest bar; the fix beside it is a normal
-      // control (not red), whose tip says only what a click does.
-      const mark = noted.locator(`[data-folder-notes-in-bar="${f.id('g')}"] > svg`).first();
+      // Owner K2: the red mark is the one warning and always shows. Its one-click fix stays reachable: inline (a
+      // normal control, not red, its tip only what a click does) where the bar has room; in the tightest bar the fix
+      // gives way to the name and a press on the mark shows the notes with the fix (Task 56 fix round 1, M2).
+      const notedBox = await box(node(page, f.id('g')));
+      const mark = noted.locator(`[data-folder-notes-mark="${f.id('g')}"]`);
       await expect(mark).toBeVisible();
-      expect(inside(await box(mark), await box(node(page, f.id('g')))), 'Noted: the red mark is inside the folder').toBe(true);
-      expect(await fix.evaluate((el) => getComputedStyle(el).color), 'Noted: the fix is not drawn in the warning colour')
-        .not.toBe(await mark.evaluate((el) => getComputedStyle(el).color));
-      await expect(fix).toHaveAttribute('title', 'Make this folder big enough');
-      expect(await fix.evaluate((el) => {
+      expect(inside(await box(mark), notedBox), 'Noted: the red mark is inside the folder').toBe(true);
+      const fix = noted.locator('button.bar-fix');
+      const notCovered = (l: typeof fix) => l.evaluate((el) => {
         const r = el.getBoundingClientRect();
         const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
         return !!hit && el.contains(hit);
-      }), 'Noted: the fix button is not covered').toBe(true);
+      });
+      if (await fix.isVisible()) {
+        await expect(fix).toHaveAttribute('title', 'Make this folder big enough');
+        await expect(fix).toHaveAccessibleName('Make this folder big enough');
+        expect(await fix.evaluate((el) => getComputedStyle(el).color), 'Noted: the fix is not drawn in the warning colour')
+          .not.toBe(await mark.evaluate((el) => getComputedStyle(el).color));
+        expect(await notCovered(fix), 'Noted: the fix button is not covered').toBe(true);
+      } else {
+        expect(vw, 'only the tightest bar drops the inline fix').toBeLessThan(1000);
+        // The name keeps some text (about 1.5em, with an ellipsis), not a sliver.
+        const name = noted.locator('h3 .title-text');
+        expect((await box(name)).width, 'Noted: the name keeps some text').toBeGreaterThanOrEqual(10);
+        expect(await notCovered(mark), 'Noted: the red mark is not covered').toBe(true);
+      }
+      // By keyboard: Enter on the mark shows the notes with the fix, focus on it; the popup is on screen; Escape
+      // closes it and focus goes back to the mark.
+      await mark.focus();
+      await page.keyboard.press('Enter');
+      const notePop = page.locator('[data-reveal-note]');
+      await expect(notePop).toBeVisible();
+      const popFix = notePop.getByRole('button', { name: 'Make this folder big enough' });
+      await expect(popFix).toBeFocused();
+      const pb = await box(notePop);
+      const vp = page.viewportSize()!;
+      expect(pb.x >= 0 && pb.y >= 0 && pb.x + pb.width <= vp.width && pb.y + pb.height <= vp.height, 'Noted: the popup is on screen').toBe(true);
+      await page.keyboard.press('Escape');
+      await expect(notePop).toHaveCount(0);
+      await expect(mark).toBeFocused();
       const broken = await check('b', 'Broken', '[data-bg-failed="folder"]');
       // Its full text is reachable without hover (touch): a press shows it in a popup; Escape closes it.
       const bw = broken.locator('[data-bg-failed="folder"]');
@@ -637,16 +674,13 @@ test.describe('drag and drop in ordered, paged folders', () => {
       await expect(bothBadge).toBeVisible();
       const bothBox = await box(node(page, f.id('g2')));
       expect(inside(await box(bothBadge), bothBox), 'Both: the failed-background warning is inside the folder').toBe(true);
-      const bothFix = both.getByRole('button', { name: 'Make this folder big enough' });
-      await expect(bothFix).toBeVisible();
-      const bothMark = both.locator(`[data-folder-notes-in-bar="${f.id('g2')}"] > svg`).first();
+      const bothMark = both.locator(`[data-folder-notes-mark="${f.id('g2')}"]`);
       await expect(bothMark).toBeVisible();
       expect(inside(await box(bothMark), bothBox), 'Both: the red mark is inside the folder').toBe(true);
-      expect(await bothFix.evaluate((el) => {
-        const r = el.getBoundingClientRect();
-        const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-        return !!hit && el.contains(hit);
-      }), 'Both: the fix button is not covered').toBe(true);
+      expect(await notCovered(bothMark), 'Both: the red mark is not covered').toBe(true);
+      const bothFix = both.locator('button.bar-fix');
+      if (await bothFix.isVisible()) expect(await notCovered(bothFix), 'Both: the fix button is not covered').toBe(true);
+      else expect(vw, 'only the tightest bar drops the inline fix').toBeLessThan(1000);
       if (vw >= 1000) {
         // A wide folder says its warning in words (never only the bare "!" mark), with the icon and minimise.
         const broad = await check('wb', 'Broad', '[data-bg-failed="folder"]');
