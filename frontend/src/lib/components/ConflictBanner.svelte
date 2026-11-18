@@ -105,7 +105,7 @@
     </span>
     <Button variant="secondary" size="small" loading={savingNew} disabled={reloading} onclick={saveAsNew}>Save my version as a new dashboard</Button>
     <button type="button" class="btn-secondary btn-sm" onclick={reloadSession} disabled={reloading || savingNew}>
-      {reloading ? 'Reloading…' : 'Reload (lose my draft)'}
+      {reloading ? 'Reloading…' : 'Reload (lose my changes)'}
     </button>
     <button type="button" class="btn-secondary btn-sm" onclick={keepEditingAfterConflict} disabled={reloading || savingNew}>
       Keep editing

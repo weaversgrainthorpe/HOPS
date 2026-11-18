@@ -24,8 +24,8 @@ describe('CustomStatusRules', () => {
     expect(screen.getByRole('heading', { name: 'Tiles with their own status rules' })).toBeTruthy();
     const row = screen.getByTestId('csr-row');
     expect(row).toHaveTextContent('Home › Main › Fol');
-    expect(row).toHaveTextContent('Timeout 20 s');
-    expect(row).toHaveTextContent('Counts as up: 200-299, 404');
+    expect(row).toHaveTextContent('Waits 20 s for an answer');
+    expect(row).toHaveTextContent('Only these answer codes: 200-299, 404');
     expect(row).toHaveTextContent('Must contain: "Welcome"');
     expect(row).not.toHaveTextContent('Check is off');
   });

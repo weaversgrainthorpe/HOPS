@@ -5,8 +5,8 @@
  */
 export const NOTE_TEXT = {
   unknownShape: (_shape: string) => "This folder's look isn't one this HOPS knows, so it shows as Rounded",
-  unknownShapeFix: 'Pick a look in its dialog',
-  unreadableColour: "Colour can't be read — theme colour shown",
+  unknownShapeFix: 'Pick a look in Edit folder › Look',
+  unreadableColour: "Its colour can't be read, so the theme colour shows. Pick a colour in Edit folder.",
   backgroundFailed: "Background image couldn't be loaded",
   /**
    * The size notes (folderNotes.boxNotes), in plain words with no grid sizes (owner K2, 2026-11-17): they

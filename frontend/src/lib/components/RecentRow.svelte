@@ -12,6 +12,9 @@
   import type { Entry as EntryT } from '$lib/types';
   import type { LayoutDashboard } from '$lib/types/layout';
   import { liveTiles, loadRecent, rankRecent, recentVersion, clearRecent, setRecentOn } from '$lib/utils/recentTiles';
+  import { theme } from '$lib/stores/theme';
+  import { hiddenRecentText } from '$lib/utils/recentTiles';
+  import { toast } from '$lib/stores/toast';
 
   let { dashboard, editing = false }: { dashboard: LayoutDashboard; editing?: boolean } = $props();
 
@@ -44,6 +47,13 @@
     const t = e.target as Node | null;
     if (t && (menuEl?.contains(t) || menuBtn?.contains(t))) return;
     closeMenu();
+  }
+
+  /** Hide recently used: says how to get it back, naming the theme button as it looks now. */
+  function hideRow() {
+    setRecentOn(false);
+    closeMenu();
+    toast.success(hiddenRecentText($theme));
   }
 </script>
 
@@ -86,7 +96,7 @@
           <button type="button" role="menuitem" onclick={() => { clearRecent(); closeMenu(); }}>
             <Icon icon="mdi:history" width="18" height="18" /> Clear history
           </button>
-          <button type="button" role="menuitem" onclick={() => { setRecentOn(false); closeMenu(); }}>
+          <button type="button" role="menuitem" onclick={hideRow}>
             <Icon icon="mdi:eye-off-outline" width="18" height="18" /> Hide recently used
           </button>
         </div>

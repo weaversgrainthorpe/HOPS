@@ -334,7 +334,7 @@ describe('save', () => {
 		await flush();
 		const fresh: LayoutDoc = { schemaVersion: 3, layoutVersion: 3, dashboards: [{ ...dash(), revision: 9, name: 'theirs' }] };
 		vi.mocked(api.getConfig).mockResolvedValue(fresh);
-		await fireEvent.click(screen.getByRole('button', { name: 'Reload (lose my draft)' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Reload (lose my changes)' }));
 		await vi.waitFor(() => expect(get(session)?.baseRevision).toBe(9));
 		expect(api.getConfig).toHaveBeenCalled();
 		expect(draft().name).toBe('theirs');

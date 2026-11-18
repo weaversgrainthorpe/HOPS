@@ -24,8 +24,8 @@
   });
   function rulesText(r: CustomRulesRow): string {
     const out: string[] = [];
-    if (r.timeoutSeconds !== undefined) out.push(`Timeout ${r.timeoutSeconds} s`);
-    if (r.upCodes !== undefined) out.push(`Counts as up: ${r.upCodes}`);
+    if (r.timeoutSeconds !== undefined) out.push(`Waits ${r.timeoutSeconds} s for an answer`);
+    if (r.upCodes !== undefined) out.push(`Only these answer codes: ${r.upCodes}`);
     if (r.mustContain !== undefined) out.push(`Must contain: "${r.mustContain}"`);
     return out.join(' · ');
   }

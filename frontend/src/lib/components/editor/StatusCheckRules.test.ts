@@ -6,7 +6,7 @@ type Props = { ssh?: boolean; timeoutSeconds?: string; upMode?: 'normal' | 'cust
 function mount(p: Props = {}) {
   return render(StatusCheckRules, { ssh: false, timeoutSeconds: '', upMode: 'normal', upCodes: '', mustContain: '', valid: true, ...p });
 }
-const timeout = () => screen.getByLabelText('Timeout for this tile') as HTMLInputElement;
+const timeout = () => screen.getByLabelText('Wait for an answer for') as HTMLInputElement;
 const must = () => screen.getByLabelText('Page must contain') as HTMLInputElement;
 const codes = () => screen.queryByPlaceholderText('e.g. 200-299, 404') as HTMLInputElement | null;
 
@@ -14,7 +14,7 @@ describe('StatusCheckRules', () => {
   it('renders three controls for a web tile with the hints', () => {
     mount();
     expect(timeout()).toBeTruthy();
-    expect(screen.getByText("Leave empty to use the dashboard's timeout")).toBeTruthy();
+    expect(screen.getByText("Leave empty to use the dashboard's setting")).toBeTruthy();
     expect(screen.getByRole('group', { name: 'Counts as up' })).toBeTruthy();
     expect(screen.getByRole('radio', { name: 'Normal (any working answer, including one that asks for a sign-in)' })).toBeChecked();
     expect(screen.getByRole('radio', { name: 'Only these answer codes' })).toBeTruthy();

@@ -227,7 +227,7 @@ let leaving = false;
 /**
  * Set when a session save was refused because the dashboard changed somewhere
  * else (HTTP 409). The draft is untouched. ConflictBanner shows it with
- * "Reload (lose my draft)" and "Keep editing".
+ * "Reload (lose my changes)" and "Keep editing".
  */
 export const sessionConflict = writable<{ dashboardId: string; currentRevision: number } | null>(null);
 
@@ -1153,7 +1153,7 @@ export function keepEditingAfterConflict(): void {
 }
 
 /**
- * Conflict banner: reload (lose my draft). Ends the session, reloads the
+ * Conflict banner: reload (lose my changes). Ends the session, reloads the
  * config, and — if the reload succeeded — starts a fresh session on the
  * reloaded dashboard so editing can continue from the current state.
  */

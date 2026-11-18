@@ -1653,7 +1653,7 @@ sees it, and nothing is stored until you click **Save**.
   dashboard was changed somewhere else, so your changes were not saved*.
   Choose **Save my version as a new dashboard** (your changes are kept as a
   new dashboard, with a numbered name such as *Lab (2)* if its name is
-  taken, and the other change is left alone), **Reload (lose my draft)** or
+  taken, and the other change is left alone), **Reload (lose my changes)** or
   **Keep editing**.
 - **Deleted elsewhere.** If the dashboard was deleted from another browser
   while you were editing, a banner says so (at your Save: *Not saved: '…'
@@ -2029,7 +2029,7 @@ Some services need more than the default check. When a tile's **Status
 check** is **On**, its dialog shows three optional settings. Leave them
 alone and the tile is checked exactly as described above.
 
-- **Timeout for this tile** (in seconds). For a service that is slow to
+- **Wait for an answer for** (in seconds). For a service that is slow to
   answer. Enter 1 to 60. Empty uses the dashboard's **Wait for an answer for**
   value. Example: a NAS that wakes its disks on first contact can be given
   30.
@@ -2733,9 +2733,9 @@ dialog reads:
 |--------|------|-----------------|
 | **HOPS export** (HOPS 3) | **Export all**, or a single-dashboard export | As it was. |
 | **HOPS export** (HOPS 2) | An export from HOPS 2 | Converted: each group becomes a folder (see [What changes](#what-changes)). |
-| **Homer YAML** | Homer's `config.yml` | One dashboard; each Homer service group becomes a folder. |
-| **Dashy YAML** | Dashy's `conf.yml` | One dashboard; each section becomes a folder, and a tile that groups links (sub-items) becomes a folder of those links, after its section. |
-| **Heimdall JSON** | Heimdall's list of apps (signed in to Heimdall, open `http://<your-heimdall>/api/item` and save the page as a `.json` file) | A dashboard called *Heimdall Import*; each tag becomes a folder; untagged apps go in *Services*. |
+| **Homer** | Homer's `config.yml` | One dashboard; each Homer service group becomes a folder. |
+| **Dashy** | Dashy's `conf.yml` | One dashboard; each section becomes a folder, and a tile that groups links (sub-items) becomes a folder of those links, after its section. |
+| **Heimdall** | Heimdall's list of apps (signed in to Heimdall, open `http://<your-heimdall>/api/item` and save the page as a `.json` file) | A dashboard called *Heimdall Import*; each tag becomes a folder; untagged apps go in *Services*. |
 
 HOPS works out the format by itself.
 

@@ -34,7 +34,7 @@
   });
   const mustError = $derived.by<string | null>(() => {
     if (ssh || mustContain === '') return null;
-    if (mustContain.trim() === '') return 'Enter some text, or clear the box';
+    if (mustContain.trim() === '') return 'Enter some text, or empty this field';
     if (mustContain.trim().length > 200) return 'Use 200 characters or fewer';
     return null;
   });
@@ -45,7 +45,7 @@
 
 <div class="rules">
   <div class="field">
-    <label for="{uid}-timeout">Timeout for this tile</label>
+    <label for="{uid}-timeout">Wait for an answer for</label>
     <span class="with-unit">
       <input id="{uid}-timeout" type="text" inputmode="numeric" bind:value={timeoutSeconds}
         aria-invalid={timeoutError ? 'true' : undefined}
@@ -55,7 +55,7 @@
     {#if timeoutError}
       <p id="{uid}-timeout-err" class="field-error" role="alert">{timeoutError}</p>
     {:else}
-      <small id="{uid}-timeout-hint" class="hint">Leave empty to use the dashboard's timeout</small>
+      <small id="{uid}-timeout-hint" class="hint">Leave empty to use the dashboard's setting</small>
     {/if}
   </div>
 

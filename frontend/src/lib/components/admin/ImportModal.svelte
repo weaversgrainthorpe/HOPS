@@ -48,7 +48,7 @@
 
   async function handleCheck() {
     if (!selectedFile) {
-      error = 'Please select a file to import';
+      error = 'Choose a file to import.';
       return;
     }
     checking = true;
@@ -256,10 +256,10 @@
     <div class="supported-formats">
       <p class="formats-title">Supported formats:</p>
       <ul>
-        <li><strong>HOPS export</strong> - one dashboard, or Export all</li>
-        <li><strong>Homer YAML</strong> - config.yml from Homer dashboard</li>
-        <li><strong>Dashy YAML</strong> - conf.yml from Dashy dashboard</li>
-        <li><strong>Heimdall JSON</strong> - Export from Heimdall dashboard</li>
+        <li><strong>HOPS export</strong> — one dashboard, or Export all</li>
+        <li><strong>Homer</strong> — its config.yml file</li>
+        <li><strong>Dashy</strong> — its conf.yml file</li>
+        <li><strong>Heimdall</strong> — its list of apps, saved as a .json file</li>
       </ul>
     </div>
 

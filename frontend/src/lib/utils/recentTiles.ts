@@ -172,3 +172,13 @@ export const RECENT_CONTEXT = Symbol('hops-recent');
 export interface RecentContext {
 	record(tileId: string): void;
 }
+
+/** The theme button's look in the top bar, by theme: a moon (dark), a sun (light), half and half (auto). */
+export function themeButtonWords(theme: string): string {
+  return theme === 'dark' ? 'the moon button' : theme === 'light' ? 'the sun button' : 'the half-and-half button';
+}
+
+/** What Hide recently used says: where it went and exactly how to show it again (owner, AJ3). */
+export function hiddenRecentText(theme: string): string {
+  return `Hid Recently used in this browser. To show it again: Theme settings (${themeButtonWords(theme)} in the top bar) › Show recently used.`;
+}

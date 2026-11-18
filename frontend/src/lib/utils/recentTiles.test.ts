@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
 import { get } from 'svelte/store';
 import {
 	recordIn,
+	hiddenRecentText,
 	rankRecent,
 	decayedCount,
 	liveTiles,
@@ -156,4 +157,12 @@ describe('storage (per browser)', () => {
 		expect(loadRecent('d')).toEqual([]);
 		expect(() => clearRecent()).not.toThrow();
 	});
+});
+
+describe('Hide recently used says how to show it again (Task 72, AJ3)', () => {
+  it('names Theme settings by the button as it looks now', () => {
+    expect(hiddenRecentText('dark')).toBe('Hid Recently used in this browser. To show it again: Theme settings (the moon button in the top bar) › Show recently used.');
+    expect(hiddenRecentText('light')).toContain('(the sun button in the top bar)');
+    expect(hiddenRecentText('auto')).toContain('(the half-and-half button in the top bar)');
+  });
 });
