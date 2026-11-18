@@ -76,11 +76,11 @@ Both are the same recording, from the Sample.
    name and address, click **Edit icon** (it says **Choose an icon** when there
    is none), pick one, close it with its **×**, **Create**, then **Save** in
    the toolbar.
-4. **25–35s**: switch to the **Shapes** tab; flip **Home** / **Away** (the
-   Sample has no away addresses, so give one tile an **Away address
-   (optional)** before recording).
-5. **35–45s**: narrow the window to phone width, then open
-   **Settings › Dashboards** and show the QR code.
+4. **35–45s**: leave edit mode and flip **Home** / **Away** (the Sample has
+   no away addresses, so the new tile gets an **Away address (optional)** in
+   step 3).
+
+`run.sh record` follows this storyboard. Keep the clip at 45 s or less.
 
 ### Capture tips
 

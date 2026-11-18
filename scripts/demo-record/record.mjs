@@ -29,19 +29,13 @@ try {
   await page.goto(BASE + '/sample');
   await node('sample-ff').waitFor();
   await page.mouse.move(640, 360);
-  await beat(1800);
+  await beat(1200);
 
   // 2. A folder inside a folder opens where it sits; its name closes it again.
   await p.click(node('sample-f-large-sub'), 400);
   await beat(1600);
   await p.click(node('sample-f-large-sub').getByText('More to watch', { exact: true }).first(), 400);
-  await beat(1200);
-
-  // 3. Another tab: folder shapes.
-  await p.click(page.getByRole('tab', { name: /Shapes/ }), 300);
-  await beat(1700);
-  await p.click(page.getByRole('tab', { name: /Home/ }), 300);
-  await beat(900);
+  await beat(800);
 
   // 4. Edit mode: tick a few tiles and see the selection bar, then drag one tile onto another
   // to make a folder.
@@ -52,7 +46,7 @@ try {
     await tileNamed(name).click({ modifiers: ['Control'] });
     await beat(350);
   }
-  await beat(1300);
+  await beat(1000);
   await page.keyboard.press('Escape');
   await beat(600);
   await p.drag(tileNamed('Backups'), tileNamed('Containers'), { settle: 900 });
@@ -63,7 +57,7 @@ try {
   await beat(300);
   await p.click(folderDlg.getByRole('button', { name: /^Save/ }), 300);
   await folderDlg.waitFor({ state: 'detached' });
-  await beat(1000);
+  await beat(700);
 
   // 5. Add a tile: name, address, away address, icon.
   await p.click(page.getByRole('button', { name: 'Add tile' }), 300);
@@ -72,14 +66,14 @@ try {
   await beat(400);
   await p.type(dlg.locator('input#name'), 'NAS');
   // example.lan / example.net names never resolve: the address lookup reaches nothing real.
-  await p.type(dlg.locator('input#away-url'), 'https://nas.example.net', 40);
-  await p.type(dlg.locator('input#url'), 'http://nas.example.lan:5000', 40);
+  await p.type(dlg.locator('input#away-url'), 'https://nas.example.net', 25);
+  await p.type(dlg.locator('input#url'), 'http://nas.example.lan:5000', 25);
   await beat(600);
   await p.click(dlg.getByRole('button', { name: /(Edit icon|Choose an icon)$/ }).first(), 300);
   const iconDlg = page.getByRole('dialog', { name: 'Edit icon' });
   const iconName = iconDlg.locator('input').first();
   await iconName.waitFor();
-  await p.type(iconName, 'nas', 120);
+  await p.type(iconName, 'nas', 80);
   const pick = iconDlg.getByText('mdi:nas', { exact: true });
   await pick.waitFor({ timeout: 5000 });
   await beat(900);
@@ -90,26 +84,20 @@ try {
   await iconDlg.waitFor({ state: 'detached' });
   await beat(500);
   await p.click(dlg.getByRole('button', { name: /^(Create|Save)$/ }), 300);
-  await beat(1100);
+  await beat(800);
 
   // 6. Save the dashboard and leave edit mode.
   await p.click(page.getByRole('button', { name: 'Save', exact: true }), 400);
-  await beat(1300);
+  await beat(900);
   await p.click(page.getByRole('button', { name: 'Exit edit mode' }), 300);
   await beat(800);
 
   // 7. Home / Away: the button appears once a tile has an away address.
   const away = page.getByRole('button', { name: /Switch to Away/ });
-  await p.click(away, 500);
-  await beat(1200);
-  await p.moveTo(tileNamed('NAS'), 1200);
+  await p.click(away, 400);
+  await beat(900);
+  await p.moveTo(tileNamed('NAS'), 900);
 
-  // 8. Search finds a tile two folders deep.
-  await p.click(page.getByRole('button', { name: 'Search' }), 300);
-  await page.keyboard.type('audio', { delay: 110 });
-  await beat(2000);
-  await page.keyboard.press('Escape');
-  await beat(1000);
 } catch (e) {
   await page.screenshot({ path: path.join(OUTDIR, 'failed.png') });
   console.error('Recording failed (see failed.png):', e.message);
