@@ -91,7 +91,7 @@ const LINUX_UPDATE = "if command -v curl >/dev/null; then curl -gsSL 'http://hop
 /** Manage ▾ › one of its jobs, on that computer's entry. */
 async function manage(name: string, job: string) {
 	await fireEvent.click(within(row(name)).getByRole('button', { name: /^Manage/ }));
-	await fireEvent.click(within(row(name)).getByRole('button', { name: new RegExp(`^${job}`) }));
+	await fireEvent.click(within(row(name)).getByRole('menuitem', { name: new RegExp(`^${job}`) }));
 }
 /** Answer the Remove question (the shared confirm: no tiles use it, or that couldn't be checked). */
 async function answer(yes: boolean) {
@@ -640,7 +640,7 @@ describe('/settings/helpers: your computers', () => {
 		const first = menu.querySelector('button')!;
 		await fireEvent.focusOut(first, { relatedTarget: null });
 		expect(document.getElementById('manage-menu-a1')).not.toBeNull();
-		await fireEvent.click(within(row('pgdev')).getByRole('button', { name: /^Remove from HOPS/ }));
+		await fireEvent.click(within(row('pgdev')).getByRole('menuitem', { name: /^Remove from HOPS/ }));
 		await answer(false);
 		// A click elsewhere on the page still closes an open menu.
 		await fireEvent.click(within(row('pgdev')).getByRole('button', { name: /^Manage/ }));

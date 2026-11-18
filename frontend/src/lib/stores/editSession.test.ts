@@ -685,7 +685,8 @@ describe('sign-out', () => {
 		expect(get(editMode)).toBe(false);
 		expect(get(session)).toBeNull();
 		expect(get(parkedDraft)?.draft).toBe(mine);
-		expect(err).toHaveBeenCalledWith(expect.stringContaining('sign in to save them'));
+		// Its banner says it (Task 74: no second toast saying the same as the banner and the signed-out toast).
+		expect(err).not.toHaveBeenCalled();
 
 		render(ParkedDraftBanner);
 		expect(screen.getByRole('alert').textContent).toMatch(/You were signed out — sign in to save your changes/);

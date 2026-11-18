@@ -566,7 +566,7 @@ describe('folders open in place inside a box (view mode)', () => {
     expect(container.textContent).not.toMatch(/Not enough room/);
     const note = el(container, 'f').querySelector('[data-folder-item-too-big]') as HTMLElement;
     expect(note.getAttribute('role')).toBe('status');
-    expect(note.textContent).toMatch(/“Plex” can't be shown at its full size/);
+    expect(note.textContent).toMatch(/"Plex" can't be shown at its full size/);
     expect(note.textContent).not.toMatch(/too small/i);
   });
   it('notes never cover an item or each other, and the box is never drawn bigger for them: an item drawn smaller, a sub-folder of Large items open', async () => {
@@ -582,7 +582,7 @@ describe('folders open in place inside a box (view mode)', () => {
     const shown = Array.from(strip.querySelectorAll('[role="status"]')).map((n) => n.textContent!.trim());
     // s did not fit after Plex: it opened on page 2 (shown), where the Large tile inside it is drawn smaller.
     expect(shown).toHaveLength(1);
-    expect(shown[0]).toMatch(/“(in|Plex)”.* can't be shown at (?:its|their) full size/);
+    expect(shown[0]).toMatch(/"(in|Plex)".* can't be shown at (?:its|their) full size/);
     expect(shown[0]).not.toMatch(/too small/i);
     expect(container.textContent).not.toMatch(/Not enough room/);
     // The strip is in the flow, after the page (never an overlay on it).
@@ -601,7 +601,7 @@ describe('folders open in place inside a box (view mode)', () => {
     // Plex, drawn smaller, is named on its page (s beside it, or s on the next page: ‹ 2 ›).
     const pbar = box.querySelector('.folder-body > nav.page-bar') as HTMLElement | null;
     if (pbar && within(pbar).queryByRole('button', { name: 'Previous page' })) await fireEvent.click(within(pbar).getByRole('button', { name: 'Previous page' }));
-    expect(box.querySelector('.box-notes')!.textContent).toMatch(/“Plex”.* can't be shown at (?:its|their) full size/);
+    expect(box.querySelector('.box-notes')!.textContent).toMatch(/"Plex".* can't be shown at (?:its|their) full size/);
   });
   it('a notes strip whose words overflow its room is a tab stop named for its folder and fades at its bottom until scrolled to its end; one that fits is neither', async () => {
     // Task 38 review 3, N4: on overlay-scrollbar screens (macOS, phones) nothing else shows that it scrolls.
@@ -610,7 +610,7 @@ describe('folders open in place inside a box (view mode)', () => {
     ]);
     await openSub('s');
     const strip = el(container, 'f').querySelector('.folder-body > .box-notes') as HTMLElement;
-    expect(strip.textContent).toMatch(/“Plex” can't be shown at its full size/);
+    expect(strip.textContent).toMatch(/"Plex" can't be shown at its full size/);
     // Its words fit (jsdom lays nothing out: 0 of 0): no tab stop, no fade; it is still a named group.
     expect(strip.getAttribute('role')).toBe('group');
     expect(strip.getAttribute('aria-label')).toBe('Notes for Media');
@@ -1291,7 +1291,7 @@ describe('an undersized open box is flagged, never clipped silently', () => {
       expect(flow.style.gridTemplateColumns).toBe(cells[0].style.width);
       expect(flow.style.gridAutoRows).toBe(cells[0].style.width);
       const said = Array.from(el(container, 'f').querySelectorAll('[data-folder-item-too-big], [data-folder-notes-in-bar]')).map((n) => `${n.getAttribute('title') ?? ''} ${n.textContent ?? ''}`).join(' ');
-      expect(said).toMatch(/“s1” can't be shown at its full size/);
+      expect(said).toMatch(/"s1" can't be shown at its full size/);
     });
   }
   it('edit mode: the SAVED box is drawn with its page — its items drawn smaller and named, never "too small" (R5)', async () => {
@@ -1320,7 +1320,7 @@ describe('an undersized open box is flagged, never clipped silently', () => {
       const { container } = mode === 'view' ? await renderTab(items) : await renderEditing(items);
       const box = el(container, 'f');
       const said = Array.from(box.querySelectorAll('[data-folder-item-too-big], [data-folder-notes-in-bar]')).map((n) => (n.getAttribute('title') ?? '') + (n.textContent ?? ''));
-      expect(said.join(' '), 'a note names K 1').toMatch(/“K 1”/);
+      expect(said.join(' '), 'a note names K 1').toMatch(/"K 1"/);
       for (const n of box.querySelectorAll('[data-folder-item-too-big], [data-folder-notes-in-bar]')) expect(n.getAttribute('role')).toBe('status');
       // Every item drawn has its slot (its grid area): none is auto-placed past the page.
       const flow = box.querySelector('.folder-body [data-container-id]') as HTMLElement | null;
@@ -1642,7 +1642,7 @@ describe('an item bigger than its own-size folder\'s box', () => {
     expect((c.y + c.h) * 30 + strip).toBeLessThanOrEqual(openFolderContentBox({ widthPx: 720, heightPx: 240 }).heightPx + 0.5);
     expect(c.h).toBeGreaterThanOrEqual(3);
     const note = bigNote(container, 'f')!;
-    expect(note.textContent).toMatch(/“Plex” can't be shown at its full size\./);
+    expect(note.textContent).toMatch(/"Plex" can't be shown at its full size\./);
     expect(within(note).getByRole('button', { name: 'Make this folder big enough' })).toBeInTheDocument();
     expect(note.getAttribute('role')).toBe('status');
     // One note, not two: the general "smaller than it can be drawn" note gives way to it.
@@ -1652,7 +1652,7 @@ describe('an item bigger than its own-size folder\'s box', () => {
     const { container } = await renderTab([folder('f', [kid('L', { size: 'large' })], { itemSizing: 'own', placement: { x: 0, y: 0, w: 3, h: 10 } })]);
     const c = cellsOf(container, 'L');
     expect(c.w).toBeLessThanOrEqual(5); // 162 px of content: 5 cells
-    expect(bigNote(container, 'f')!.textContent).toMatch(/“L” can't be shown at its full size — make this folder bigger in edit mode\./);
+    expect(bigNote(container, 'f')!.textContent).toMatch(/"L" can't be shown at its full size — make this folder bigger in edit mode\./);
   });
 });
 

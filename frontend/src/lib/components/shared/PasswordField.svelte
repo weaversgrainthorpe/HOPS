@@ -51,6 +51,7 @@
     type="button"
     class="reveal"
     aria-label={shown ? 'Hide password' : 'Show password'}
+    title={shown ? 'Hide password' : 'Show password'}
     aria-controls={id}
     {disabled}
     onclick={() => (shown = !shown)}

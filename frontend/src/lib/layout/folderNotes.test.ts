@@ -33,16 +33,16 @@ describe('notesHeightPx: an estimate that is never short (a strip is never cut o
     expect(notesHeightPx([], 300)).toBe(0);
   });
   it('the notes say only what is drawn: an item drawn smaller is named, with the fix (R5: never "too small")', () => {
-    expect(tooBig.map((n) => n.text)).toEqual(["“Plex” can't be shown at its full size — make this folder bigger in edit mode."]);
-    expect(boxNotes({ editing: true, scaled: [{ name: 'X' } as any], belowMin: null })[0].text).toBe("“X” can't be shown at its full size on this screen. Edit on a wider screen, or make this folder bigger.");
+    expect(tooBig.map((n) => n.text)).toEqual([`"Plex" can't be shown at its full size — make this folder bigger in edit mode.`]);
+    expect(boxNotes({ editing: true, scaled: [{ name: 'X' } as any], belowMin: null })[0].text).toBe(`"X" can't be shown at its full size on this screen. Edit on a wider screen, or make this folder bigger.`);
   });
   it('plain words with no grid sizes, in edit and view mode (owner K2): what is not shown or shown smaller, and the fix', () => {
     const two = [{ name: 'Plex' } as any, { name: 'Jellyfin' } as any];
     expect(boxNotes({ editing: true, scaled: two, belowMin: { w: 10, h: 12 } })).toEqual([
-      { kind: 'too-big', text: "“Plex” and 1 more can't be shown at their full size.", fix: 'make-big-enough' }
+      { kind: 'too-big', text: `"Plex" and 1 more can't be shown at their full size.`, fix: 'make-big-enough' }
     ]);
     expect(boxNotes({ editing: false, scaled: [{ name: 'Plex' } as any], hidden: [{ name: 'Radarr' } as any], belowMin: null })[0].text).toBe(
-      "“Plex” can't be shown at its full size, and “Radarr” isn't shown — make this folder bigger in edit mode."
+      `"Plex" can't be shown at its full size, and "Radarr" isn't shown — make this folder bigger in edit mode.`
     );
     expect(belowMin).toEqual([{ kind: 'below-min', text: "This folder isn't big enough for what's in it.", fix: 'make-big-enough' }]);
     for (const editing of [false, true])

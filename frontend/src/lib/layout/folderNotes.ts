@@ -47,11 +47,11 @@ function wrappedLines(text: string, linePx: number): number {
   return lines;
 }
 
-/** "“Plex”", or "“Plex” and 2 more": the items a box draws smaller. */
+/** ""Plex"", or ""Plex" and 2 more": the items a box draws smaller. */
 export function scaledNames(scaled: LayoutNode[]): string | null {
   if (scaled.length === 0) return null;
   const name = (scaled[0] as { name?: unknown }).name;
-  const first = `“${typeof name === 'string' && name.trim() ? name : 'Untitled'}”`;
+  const first = `"${typeof name === 'string' && name.trim() ? name : 'Untitled'}"`;
   return scaled.length === 1 ? first : `${first} and ${scaled.length - 1} more`;
 }
 

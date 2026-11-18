@@ -107,7 +107,7 @@ test('Add puts the tile on the chosen dashboard, tab and folder; then Open the d
   await choose(f, d.name, 'Second');
   await expect(chosenRow(f)).toContainText('Second');
   await f.getByRole('button', { name: 'Add' }).click();
-  await expect(page.getByText(`Added “My Tool” to ${d.name}.`)).toBeVisible();
+  await expect(page.getByText(`Added "My Tool" to ${d.name}.`)).toBeVisible();
   let stored = await storedDash(page, d.id);
   const t2 = stored.tabs.find((t: { id: string }) => t.id === d.t2);
   const tile = t2.root.children.find((n: { name: string }) => n.name === 'My Tool');
@@ -121,7 +121,7 @@ test('Add puts the tile on the chosen dashboard, tab and folder; then Open the d
   await expect(chosenRow(f)).toContainText('Second');
   await choose(f, d.name, 'Second', 'Media');
   await f.getByRole('button', { name: 'Add' }).click();
-  await expect(page.getByText(/Added “In Folder”/)).toBeVisible();
+  await expect(page.getByText(/Added "In Folder"/)).toBeVisible();
   stored = await storedDash(page, d.id);
   const folder = stored.tabs.find((t: { id: string }) => t.id === d.t2).root.children.find((n: { id: string }) => n.id === d.folder);
   expect(folder.content.children.map((n: { name: string }) => n.name)).toEqual(['In Folder']);
@@ -302,7 +302,7 @@ test('an edit with unsaved changes in another tab: told up front; Add hands the 
     await expect(b.getByText(`Added to your edit of ${d.name} in your other tab. You can close this tab.`)).toBeVisible();
 
     // In A: part of the draft, toasted, unsaved; Undo removes it (and only it); nothing was saved.
-    await expect(page.getByText('Added “Grafana” from Add to HOPS — save to keep it.')).toBeVisible();
+    await expect(page.getByText('Added "Grafana" from Add to HOPS — save to keep it.')).toBeVisible();
     await expect(page.getByText('Grafana', { exact: true })).toBeVisible();
     await expect(bar(page).getByRole('status')).toHaveText(/Unsaved changes/);
     await bar(page).getByRole('button', { name: /Undo/ }).click();
@@ -327,7 +327,7 @@ test('a clean edit in another tab: Add saves directly; that tab follows the new 
     await choose(f, d.name, 'Main');
     await expect(b.getByTestId('presence-note')).toHaveText(`${d.name} is open for editing in another tab with no unsaved changes — the tile will be saved and that tab updated.`);
     await f.getByRole('button', { name: 'Add' }).click();
-    await expect(b.getByText(`Added “Direct One” to ${d.name}. The tab editing it was updated.`)).toBeVisible();
+    await expect(b.getByText(`Added "Direct One" to ${d.name}. The tab editing it was updated.`)).toBeVisible();
     expect((await storedDash(page, d.id)).revision).toBeGreaterThan(rev);
 
     // A follows (still editing, still clean), then a change of its own saves without a conflict.

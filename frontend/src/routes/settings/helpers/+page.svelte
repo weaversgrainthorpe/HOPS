@@ -570,6 +570,16 @@
     menuFor = menuFor === id ? null : id;
     if (menuFor) void tick().then(() => document.getElementById(`manage-menu-${id}`)?.querySelector<HTMLElement>('button')?.focus());
   }
+  /** Up and Down (and Home, End) move between the menu's jobs. */
+  function menuKey(e: KeyboardEvent) {
+    const items = [...(e.currentTarget as HTMLElement).querySelectorAll<HTMLElement>('[role="menuitem"]')];
+    const i = items.indexOf(document.activeElement as HTMLElement);
+    const to = e.key === 'ArrowDown' ? (i + 1) % items.length : e.key === 'ArrowUp' ? (i - 1 + items.length) % items.length
+      : e.key === 'Home' ? 0 : e.key === 'End' ? items.length - 1 : -1;
+    if (to < 0) return;
+    e.preventDefault();
+    items[to]?.focus();
+  }
   function closeMenu(focusButton: boolean) {
     const id = menuFor;
     menuFor = null;
@@ -775,18 +785,20 @@
                   type="button"
                   class="btn-secondary manage-btn"
                   id="manage-btn-{c.id}"
+                  aria-haspopup="menu"
                   aria-expanded={menuFor === c.id}
                   aria-controls={menuFor === c.id ? `manage-menu-${c.id}` : undefined}
                   onclick={() => toggleMenu(c.id)}
                 >Manage <Icon icon="mdi:chevron-down" width="16" /></button>
                 {#if menuFor === c.id}
-                  <div class="menu" id="manage-menu-{c.id}" aria-label="Manage {c.name}">
+                  <!-- A menu (rulebook 36): its jobs are menu items, moved between with the arrow keys. -->
+                  <div class="menu" id="manage-menu-{c.id}" role="menu" tabindex="-1" aria-label="Manage {c.name}" onkeydown={menuKey}>
                     {#if platform}
-                      <button type="button" onclick={() => choose(c, 'update')}><span class="t">Update the helper</span><span class="d">After you update HOPS. Keeps everything.</span></button>
-                      <button type="button" onclick={() => choose(c, 'move')}><span class="t">HOPS has a new address</span><span class="d">Points this computer at it. Keeps its tiles.</span></button>
-                      <button type="button" onclick={() => choose(c, 'uninstall')}><span class="t">Uninstall the helper from {c.name}</span><span class="d">Takes the helper off. Your scripts stay.</span></button>
+                      <button type="button" role="menuitem" onclick={() => choose(c, 'update')}><span class="t">Update the helper</span><span class="d">After you update HOPS. Keeps everything.</span></button>
+                      <button type="button" role="menuitem" onclick={() => choose(c, 'move')}><span class="t">HOPS has a new address</span><span class="d">Points this computer at it. Keeps its tiles.</span></button>
+                      <button type="button" role="menuitem" onclick={() => choose(c, 'uninstall')}><span class="t">Uninstall the helper from {c.name}</span><span class="d">Takes the helper off. Your scripts stay.</span></button>
                     {/if}
-                    <button type="button" class="danger" onclick={() => void askRemove(c)}><span class="t">Remove from HOPS</span><span class="d">Its tiles stop working.</span></button>
+                    <button type="button" role="menuitem" class="danger" onclick={() => void askRemove(c)}><span class="t">Remove from HOPS</span><span class="d">Its tiles stop working.</span></button>
                   </div>
                 {/if}
               </div>

@@ -117,11 +117,11 @@ export interface Pixels {
 const near = (p: number, q: number) => Math.abs(p - q) < 0.5;
 const px1 = (v: number) => v.toFixed(1);
 
-/** What a folder's notes say: “first” (and N more) shown smaller; “first” (and N more) not shown. */
+/** What a folder's notes say: "first" (and N more) shown smaller; "first" (and N more) not shown. */
 export function parseNotes(text: string): { smaller: { name: string; count: number } | null; hidden: { name: string; count: number } | null } {
 	// The words of folderNotes (layout/barNoteTexts NOTE_TEXT.shownSmaller / notShown).
 	const part = (verb: string) => {
-		const m = new RegExp(`“([^“”]*)”(?: and (\\d+) more)? ${verb}`).exec(text);
+		const m = new RegExp(`"([^"]*)"(?: and (\\d+) more)? ${verb}`).exec(text);
 		return m ? { name: m[1], count: 1 + Number(m[2] ?? 0) } : null;
 	};
 	return { smaller: part("can't be shown at (?:its|their) full size"), hidden: part("(?:isn't|aren't) shown") };
@@ -243,9 +243,9 @@ async function judgeInside(id: string, ra: B4Box, rb: B4Box, up: number, sv: Ser
 			if (rb.inside![k]?.open) for (const u of sv.under[k] ?? []) may.add(name(u));
 			if (smaller.includes(k)) { may.add(name(k)); break; }
 		}
-		const list = smaller.map((k) => `“${name(k)}”`).join(', ');
+		const list = smaller.map((k) => `"${name(k)}"`).join(', ');
 		if (!s) why.push(`${id} at its saved size draws ${list} smaller than 3.1 did, and its notes don't say so (its notes: ${JSON.stringify(rb.notes ?? '')})`);
-		else if (!may.has(s.name) || s.count < smaller.length) why.push(`${id} at its saved size draws ${list} smaller than 3.1 did, but its notes name “${s.name}” and ${s.count - 1} more`);
+		else if (!may.has(s.name) || s.count < smaller.length) why.push(`${id} at its saved size draws ${list} smaller than 3.1 did, but its notes name "${s.name}" and ${s.count - 1} more`);
 	}
 	// Fewer than 3.1 showed: on its next pages (its page bar), or named as not shown.
 	if (kb.length < ka.length && !rb.barBox) {
@@ -255,7 +255,7 @@ async function judgeInside(id: string, ra: B4Box, rb: B4Box, up: number, sv: Ser
 		const h = notes.hidden;
 		const undrawn = new Set(sv.kids.filter((k) => !kb.includes(k)).map(name));
 		if (!h) why.push(`${id} at its saved size shows ${kb.length} of 3.1's ${ka.length} items with no page bar, and its notes don't name what is not shown (its notes: ${JSON.stringify(rb.notes ?? '')})`);
-		else if (!undrawn.has(h.name) || h.count < missing.length) why.push(`${id} at its saved size does not show ${missing.length} of 3.1's items and has no page bar, but its notes name “${h.name}” and ${h.count - 1} more as not shown`);
+		else if (!undrawn.has(h.name) || h.count < missing.length) why.push(`${id} at its saved size does not show ${missing.length} of 3.1's items and has no page bar, but its notes name "${h.name}" and ${h.count - 1} more as not shown`);
 	}
 }
 

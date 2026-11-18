@@ -10,7 +10,7 @@ export const NOTE_TEXT = {
   backgroundFailed: "Background image couldn't be loaded",
   /**
    * The size notes (folderNotes.boxNotes), in plain words with no grid sizes (owner K2, 2026-11-17): they
-   * name what is shown smaller or not shown, and say how to fix it. `names` is “Plex” or “Plex” and 2 more.
+   * name what is shown smaller or not shown, and say how to fix it. `names` is "Plex" or "Plex" and 2 more.
    */
   shownSmaller: (names: string, many: boolean) => `${names} can't be shown at ${many ? 'their' : 'its'} full size`,
   notShown: (names: string, many: boolean) => `${names} ${many ? "aren't" : "isn't"} shown`,

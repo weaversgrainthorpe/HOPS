@@ -25,7 +25,7 @@ test('Settings › HOPS helpers: Manage by keyboard, and Add a computer step by 
 	await manage.focus();
 	await page.keyboard.press('Enter');
 	await expect(manage).toHaveAttribute('aria-expanded', 'true');
-	await expect(menuPc.getByRole('button', { name: /^Update the helper/ })).toBeFocused();
+	await expect(menuPc.getByRole('menuitem', { name: /^Update the helper/ })).toBeFocused();
 	await page.keyboard.press('Escape');
 	await expect(manage).toHaveAttribute('aria-expanded', 'false');
 	await expect(manage).toBeFocused();
@@ -35,7 +35,7 @@ test('Settings › HOPS helpers: Manage by keyboard, and Add a computer step by 
 	await expect(manage).toHaveAttribute('aria-expanded', 'false');
 	// A job opens its panel.
 	await manage.click();
-	await menuPc.getByRole('button', { name: /^Uninstall the helper from menu-pc/ }).click();
+	await menuPc.getByRole('menuitem', { name: /^Uninstall the helper from menu-pc/ }).click();
 	await expect(menuPc.getByText('sudo /usr/local/bin/hops-helper uninstall')).toBeVisible();
 
 	await page.getByRole('button', { name: 'Add a computer' }).click();

@@ -107,3 +107,22 @@ describe('screen widths', () => {
     expect([...bad, ...appWidths]).toEqual([]);
   });
 });
+
+// UI rulebook 63 (Decision 18), Task 74: names in visible text are in straight double quotes.
+describe('straight quotes', () => {
+  it('no curly double quotes in shipped code (comments aside)', () => {
+    const walk = (dir: string): string[] =>
+      readdirSync(dir).flatMap((f) => {
+        const p = join(dir, f);
+        if (f === 'node_modules') return [];
+        return statSync(p).isDirectory() ? walk(p) : /\.(svelte|ts)$/.test(f) && !/\.test\.ts$/.test(f) ? [p] : [];
+      });
+    const bad: string[] = [];
+    for (const f of walk(SRC)) {
+      readFileSync(f, 'utf8').split('\n').forEach((line, i) => {
+        if (/[“”]/.test(line) && !/^\s*(\/\/|\*|\/\*|<!--)/.test(line)) bad.push(`${relative(SRC, f)}:${i + 1}`);
+      });
+    }
+    expect(bad).toEqual([]);
+  });
+});

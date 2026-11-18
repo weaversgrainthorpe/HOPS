@@ -633,7 +633,7 @@
       if (quiet) return false;
       // The row is gone (the scan replaced it): the list is refreshed and that is said, once.
       if (e instanceof ResultsGoneError && (await recheckRows()) > 0) return false;
-      toast.error(`The changes to “${nameDrafts[r.id] || r.suggestedName}” weren't saved: ${errorReason(e)}`);
+      toast.error(`The changes to "${nameDrafts[r.id] || r.suggestedName}" weren't saved: ${errorReason(e)}`);
       return false;
     }
   }
@@ -690,7 +690,7 @@
     } catch (e) {
       // The row is gone (the scan replaced it): the list is refreshed and that is said, once.
       if (e instanceof ResultsGoneError && (await recheckRows()) > 0) return;
-      toast.error(`The category of “${nameDrafts[r.id] || r.suggestedName}” wasn't saved: ${errorReason(e)}`);
+      toast.error(`The category of "${nameDrafts[r.id] || r.suggestedName}" wasn't saved: ${errorReason(e)}`);
     }
   }
 
@@ -742,7 +742,7 @@
           return;
         }
         const why = errorReasonInline(lastPersistError);
-        toast.error(`Nothing was added: the changes to “${nameDrafts[r.id] || r.suggestedName}” weren't saved (${why})`);
+        toast.error(`Nothing was added: the changes to "${nameDrafts[r.id] || r.suggestedName}" weren't saved (${why})`);
         return;
       }
     }

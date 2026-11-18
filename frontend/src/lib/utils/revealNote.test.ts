@@ -143,7 +143,7 @@ describe('revealNote with a fix (owner K2: a folder too small, in the tightest t
     document.body.appendChild(node);
     const other = document.createElement('button');
     document.body.appendChild(other);
-    revealNote(node, { text: '“Plex” can\'t be shown at its full size.', danger: true, action: { label: 'Make this folder big enough', run } });
+    revealNote(node, { text: '"Plex" can\'t be shown at its full size.', danger: true, action: { label: 'Make this folder big enough', run } });
     return { node, other, run };
   }
   const fixBtn = () => document.querySelector('[data-reveal-note] button') as HTMLButtonElement | null;
@@ -154,7 +154,7 @@ describe('revealNote with a fix (owner K2: a folder too small, in the tightest t
     const btn = fixBtn()!;
     expect(btn.textContent).toBe('Make this folder big enough');
     expect(btn.classList.contains('btn-secondary')).toBe(true);
-    expect(document.getElementById(node.getAttribute('aria-describedby')!)!.textContent).toBe('“Plex” can\'t be shown at its full size.');
+    expect(document.getElementById(node.getAttribute('aria-describedby')!)!.textContent).toBe('"Plex" can\'t be shown at its full size.');
     btn.click();
     expect(run).toHaveBeenCalledTimes(1);
     expect(pops()).toHaveLength(0);

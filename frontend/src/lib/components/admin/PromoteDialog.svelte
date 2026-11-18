@@ -158,7 +158,7 @@
 
     <div class="preview">
       {#if mode === 'existing' && dest?.folderId}
-        <p>All {tiles} go into the folder “{dest.label}”.</p>
+        <p>All {tiles} go into the folder "{dest.label}".</p>
       {:else}
         <p>Each category becomes a folder in the tab (a top-level folder with that name is reused):</p>
         <div class="chips">

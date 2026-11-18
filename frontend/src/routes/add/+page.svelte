@@ -423,7 +423,7 @@
     }
     editMode.set(true);
     writeLastTarget({ dashboardId: target.id, tabId, ...(folderId ? { folderId } : {}) });
-    toast.success(`Added “${tile.name}” to your unsaved changes on ${target.name}. Save to keep it.`);
+    toast.success(`Added "${tile.name}" to your unsaved changes on ${target.name}. Save to keep it.`);
     showTabRequest.set(tabId);
     void goto(dashboardHref(target.path));
   }
@@ -479,7 +479,7 @@
         <p class="muted small">It is part of that tab's unsaved changes: save there to keep it.</p>
       {:else}
         <PanelClose onclick={closeWindow} label="Close this tab" />
-        <p class="ok" role="status">Added “{cleanName(name)}” to {added.dashboardName}.{added.how === 'saved-notified' ? ' The tab editing it was updated.' : ''}</p>
+        <p class="ok" role="status">Added "{cleanName(name)}" to {added.dashboardName}.{added.how === 'saved-notified' ? ' The tab editing it was updated.' : ''}</p>
         <div class="actions">
           <a class="btn-primary" href={added.href}>Open the dashboard</a>
         </div>

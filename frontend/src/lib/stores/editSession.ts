@@ -1007,11 +1007,9 @@ async function doSave(): Promise<'saved' | 'conflict' | 'error'> {
       noteMigrationFailure(error);
     }
     if (error instanceof Error && error.message === 'SESSION_EXPIRED') {
-      toast.error(
-        get(parkedState)
-          ? 'You were signed out, so your changes were not saved. They are kept — sign in to save them.'
-          : 'You were signed out, so your changes were not saved. Sign in again (the gear, top right), then save.'
-      );
+      // Kept as a parked draft: its banner says so, beside the signed-out toast (one message each, not a
+      // second toast saying the same: Task 74).
+      if (!get(parkedState)) toast.error('You were signed out, so your changes were not saved. Sign in again (the gear, top right), then save.');
     } else {
       toast.error(`Not saved: ${errorReason(error)}`);
     }

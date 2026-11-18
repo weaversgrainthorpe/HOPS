@@ -145,7 +145,7 @@ const liveDeps: EditorDeps = {
 		}
 		if (!next) return failure;
 		if (!apply('Add tile', () => next!)) return "the tile couldn't be added to its unsaved changes";
-		toast.success(`Added “${tile.name}” from Add to HOPS — save to keep it.`, 8000);
+		toast.success(`Added "${tile.name}" from Add to HOPS — save to keep it.`, 8000);
 		return true;
 	},
 	externalSave(dashboardId, revision) {
