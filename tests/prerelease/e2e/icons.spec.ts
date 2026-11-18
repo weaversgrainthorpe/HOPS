@@ -21,7 +21,7 @@ const tag = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 
 async function openIcons(page: Page) {
 	await page.goto('/settings/icons');
 	await expect(page.getByRole('heading', { name: 'Icons', level: 2, exact: true })).toBeVisible();
-	await expect(page.getByRole('heading', { name: 'Your categories', level: 3 })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Your icon categories', level: 3 })).toBeVisible();
 }
 
 test.describe('Settings › Icons', () => {
@@ -157,7 +157,7 @@ test.describe('Settings › Icons', () => {
 		await dlg.getByRole('button', { name: 'Delete', exact: true }).click();
 		await expect(card(page, name)).toHaveCount(0);
 		await page.reload();
-		await expect(page.getByRole('heading', { name: 'Your categories' })).toBeVisible();
+		await expect(page.getByRole('heading', { name: 'Your icon categories' })).toBeVisible();
 		await expect(grid(page).getByText(name, { exact: true })).toHaveCount(0);
 	});
 
@@ -241,7 +241,7 @@ test.describe('Settings › Icons', () => {
 		await openIcons(page);
 		await page.getByLabel('New category name').fill(`Mine ${t}`);
 		await page.getByRole('button', { name: 'Add category' }).click();
-		const cats = page.getByRole('list', { name: 'Your categories' });
+		const cats = page.getByRole('list', { name: 'Your icon categories' });
 		const row = cats.getByRole('listitem').filter({ hasText: `Mine ${t}` });
 		await expect(row).toContainText('0 icons');
 		const all = await (await page.request.get('/api/icon-categories')).json();

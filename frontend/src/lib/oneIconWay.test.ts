@@ -28,11 +28,8 @@ describe('one way to choose an icon', () => {
 		expect(using(/<IconPickerModal\b/)).toEqual(['lib/components/admin/IconEditModal.svelte']);
 	});
 
-	it('the icon editor is opened by THE icon field (and by Discovery categories’ Change icon…)', () => {
-		expect(using(/<IconEditModal\b/)).toEqual([
-			'lib/components/admin/DiscoveryCategoriesSection.svelte',
-			'lib/components/admin/TileIconField.svelte'
-		]);
+	it('the icon editor is opened only by THE icon field (no exceptions: categories have no icon to choose)', () => {
+		expect(using(/<IconEditModal\b/)).toEqual(['lib/components/admin/TileIconField.svelte']);
 	});
 
 	it('no dialog draws its own icon row: the summary and No icon are TileIconField’s', () => {
@@ -47,8 +44,8 @@ describe('one way to choose an icon', () => {
 			'lib/components/editor/FolderEditModal.svelte',
 			'lib/components/admin/TabEditModal.svelte',
 			'lib/components/admin/DetectorEditModal.svelte',
-			'lib/components/FingerprintModal.svelte',
-			'lib/components/admin/CategoryAddForm.svelte'
+			'lib/components/FingerprintModal.svelte'
+			// (A category has no icon to choose: Task 74 owner ruling.)
 		]) {
 			expect(read(rel), rel).toMatch(/<TileIconField\b/);
 		}

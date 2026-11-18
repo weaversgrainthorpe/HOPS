@@ -110,7 +110,8 @@ func TestCategoryNameRules(t *testing.T) {
 		t.Errorf("rename onto a built-in name: %v", err)
 	}
 	got, err := s.UpdateCategory(lab.Slug, ptr("LAB"), ptr("mdi:test-tube"))
-	if err != nil || got.DisplayName != "LAB" || got.Icon != "mdi:test-tube" || got.Slug != lab.Slug {
+	// The stored icon is kept, but your categories all show the one icon (Task 74).
+	if err != nil || got.DisplayName != "LAB" || got.Icon != UserCategoryIcon || got.Slug != lab.Slug {
 		t.Fatalf("rename+icon: %+v %v", got, err)
 	}
 	if _, err := s.UpdateCategory(CategoryMedia, ptr("Films"), nil); !errors.Is(err, ErrCategoryBuiltin) {

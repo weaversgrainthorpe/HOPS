@@ -79,6 +79,11 @@ func DescribeUses(u CategoryUses) string {
 	return strings.Join(parts[:len(parts)-1], ", ") + " and " + parts[len(parts)-1]
 }
 
+// UserCategoryIcon is the one icon every category of your own shows (owner ruling, Task 74): as Your icon
+// categories and Your background categories, a Discovery category of your own has no icon to choose. A
+// stored icon (from before) is kept in the row but no longer shown. Built-in categories keep their own.
+const UserCategoryIcon = "mdi:folder"
+
 // userCategories reads your own categories, by name ignoring case.
 func (s *Store) userCategories(q interface {
 	Query(string, ...any) (*sql.Rows, error)
@@ -96,6 +101,7 @@ func (s *Store) userCategories(q interface {
 			return nil, fmt.Errorf("read your categories: %w", err)
 		}
 		c.CreatedAt = created.String
+		c.Icon = UserCategoryIcon
 		out = append(out, c)
 	}
 	if err := rows.Err(); err != nil {
@@ -236,6 +242,9 @@ func categorySlugFor(name string, taken func(string) bool) string {
 
 // CreateCategory adds one of your categories; icon is checked by the caller.
 func (s *Store) CreateCategory(name, icon string) (CategoryInfo, error) {
+	if icon == "" {
+		icon = UserCategoryIcon
+	}
 	name, err := CleanCategoryName(name)
 	if err != nil {
 		return CategoryInfo{}, err
@@ -266,6 +275,7 @@ func (s *Store) CreateCategory(name, icon string) (CategoryInfo, error) {
 		c.Slug, c.DisplayName, c.Icon, c.CreatedAt); err != nil {
 		return CategoryInfo{}, fmt.Errorf("add the category: %w", err)
 	}
+	c.Icon = UserCategoryIcon
 	return c, nil
 }
 
@@ -300,10 +310,12 @@ func (s *Store) UpdateCategory(slug string, name, icon *string) (CategoryInfo, e
 		}
 		cur.DisplayName = n
 	}
+	// The stored icon changes only when one is sent (an old client); it is never shown (UserCategoryIcon).
+	q, args := `UPDATE discovery_categories SET name = ? WHERE slug = ?`, []any{cur.DisplayName, slug}
 	if icon != nil {
-		cur.Icon = *icon
+		q, args = `UPDATE discovery_categories SET name = ?, icon = ? WHERE slug = ?`, []any{cur.DisplayName, *icon, slug}
 	}
-	res, err := s.db.Exec(`UPDATE discovery_categories SET name = ?, icon = ? WHERE slug = ?`, cur.DisplayName, cur.Icon, slug)
+	res, err := s.db.Exec(q, args...)
 	if err != nil {
 		return CategoryInfo{}, fmt.Errorf("save the category: %w", err)
 	}

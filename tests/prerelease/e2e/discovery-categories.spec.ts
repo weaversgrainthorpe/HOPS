@@ -19,7 +19,7 @@ test.afterEach(async ({ page, context }) => {
   }
 });
 
-const section = (page: Page) => page.locator('section', { has: page.getByRole('heading', { name: 'Your categories', level: 3 }) });
+const section = (page: Page) => page.locator('section', { has: page.getByRole('heading', { name: 'Your detector categories', level: 3 }) });
 
 test('Discovery: add a category, use it on a fingerprint, delete it moving its uses to Other', async ({ page }) => {
   const p = `dc${Date.now().toString(36)}`;
@@ -31,11 +31,11 @@ test('Discovery: add a category, use it on a fingerprint, delete it moving its u
   await page.goto('/settings/discovery/detectors');
   const s = section(page);
   await expect(s).toBeVisible();
-  await expect(s.getByText("Built-in categories can't be renamed or deleted, but your detectors, fingerprints and scan results can go in them.")).toBeVisible();
+  await expect(s.getByText("Built-in categories can't be renamed or deleted, but you can use them.")).toBeVisible();
   await s.getByLabel('New category name').fill(categoryName);
   made.categoryName = categoryName;
   await s.getByRole('button', { name: 'Add category' }).click();
-  const row = s.getByRole('list', { name: 'Your categories' }).getByRole('listitem').filter({ hasText: categoryName });
+  const row = s.getByRole('list', { name: 'Your detector categories' }).getByRole('listitem').filter({ hasText: categoryName });
   await expect(row).toContainText('0 detectors · 0 fingerprints · 0 scan results');
 
   // A built-in's name is refused in plain words.

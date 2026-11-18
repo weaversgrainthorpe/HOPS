@@ -2,7 +2,7 @@
   /**
    * Discovery's "Your categories" section (at the bottom of Settings › Discovery › Detectors): the
    * shared YourCategories section and CategoryDeleteDialog that Settings › Icons and Settings ›
-   * Backgrounds use, given icons (the one icon editor) and what uses each category: detectors,
+   * Backgrounds use (the same section, owner ruling Task 74: only the data differs), given what uses each category: detectors,
    * icon fingerprints and scan results (and how many of those are in the latest scan).
    *
    * A category in use is deleted only after choosing where its uses go (Other first); the server
@@ -13,8 +13,6 @@
   import { onMount } from 'svelte';
   import YourCategories from '$lib/components/admin/YourCategories.svelte';
   import CategoryDeleteDialog from '$lib/components/admin/CategoryDeleteDialog.svelte';
-  import IconEditModal from '$lib/components/admin/IconEditModal.svelte';
-  import { joinOneIcon, splitOneIcon } from '$lib/icons/oneIcon';
   import LoadError from '$lib/components/shared/LoadError.svelte';
   import { createDiscoveryCategory, updateDiscoveryCategory, deleteDiscoveryCategory, type DiscoveryCategoryInfo } from '$lib/utils/api';
   import {
@@ -31,15 +29,13 @@
 
   let deleter = $state<CategoryDeleteDialog | null>(null);
   let busy = $state(false);
-  // Change icon…: the one icon editor, open on the category's icon; closing it gives the icon chosen.
-  let picking = $state<{ icon: string; iconUrl: string; done: (icon: string | null) => void } | null>(null);
 
   onMount(() => {
     void loadDiscoveryCategories();
   });
 
   const cats = $derived($discoveryCategories);
-  const asRow = (c: DiscoveryCategoryInfo) => ({ id: c.slug, name: c.name, icon: c.icon });
+  const asRow = (c: DiscoveryCategoryInfo) => ({ id: c.slug, name: c.name });
   const mine = $derived(sortedCategories(cats.list.filter((c) => !c.builtin).map(asRow), []));
   const bySlug = $derived(new Map(cats.list.map((c) => [c.slug, c])));
   // Everything a delete would have to move (results in every scan).
@@ -74,28 +70,14 @@
     onchanged?.();
   }
 
-  const pickIcon = (current: string) =>
-    new Promise<string | null>((resolve) => {
-      picking = { ...splitOneIcon(current), done: resolve };
-    });
 
-  /** The editor closed: its icon. A category always has one: an emptied box keeps the one it had (the editor says so). */
-  function finishPick() {
-    if (!picking) return;
-    picking.done(joinOneIcon(picking.icon, picking.iconUrl) || null);
-    picking = null;
-  }
-
-  async function create(name: string, icon: string) {
-    await createDiscoveryCategory({ name, icon });
+  // No icon is asked for: your categories all show the one folder icon (owner ruling, Task 74).
+  async function create(name: string) {
+    await createDiscoveryCategory({ name });
     await changed();
   }
   async function rename(id: string, name: string) {
     await updateDiscoveryCategory(id, { name });
-    await changed();
-  }
-  async function changeIcon(id: string, icon: string) {
-    await updateDiscoveryCategory(id, { icon });
     await changed();
   }
   const deleteCategory = (id: string, moveTo: string) => deleteDiscoveryCategory(id, moveTo ? { moveTo } : {});
@@ -114,6 +96,7 @@
     />
   {/if}
   <YourCategories
+    kind="detector"
     categories={mine}
     takenNames={cats.list.map((c) => c.name)}
     counts={totals}
@@ -125,11 +108,7 @@
     {create}
     {rename}
     ondelete={(c) => void deleter?.remove(c, totals.get(c.id) ?? 0, !!cats.usesError)}
-    {pickIcon}
-    defaultIcon="mdi:folder"
-    {changeIcon}
     {countText}
-    builtInWhere="Every category, built-in ones too, is in the Category list of each detector, icon fingerprint and scan result."
   />
 </div>
 
@@ -147,16 +126,3 @@
   words={{ move: 'Move them and delete', field: 'Move what uses it to', empty: "This category isn't used yet.", moved: 'what used it' }}
 />
 
-{#if picking}
-  {@const p = picking}
-  <IconEditModal
-    icon={p.icon}
-    iconUrl={p.iconUrl}
-    background={false}
-    allowNone={false}
-    onIconChange={(v) => (p.icon = v ?? '')}
-    onIconUrlChange={(v) => (p.iconUrl = v ?? '')}
-    onIconBgColorChange={() => {}}
-    onClose={finishPick}
-  />
-{/if}

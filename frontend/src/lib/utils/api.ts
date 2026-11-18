@@ -1849,7 +1849,7 @@ export async function getDiscoveryCategories(): Promise<DiscoveryCategoryList> {
 }
 
 /** POST /api/discovery/categories: add one of your own, with a name and an icon. */
-export async function createDiscoveryCategory(c: { name: string; icon: string }): Promise<DiscoveryCategoryInfo> {
+export async function createDiscoveryCategory(c: { name: string; icon?: string }): Promise<DiscoveryCategoryInfo> {
   return fetchAPI('/discovery/categories', { method: 'POST', body: JSON.stringify(c) });
 }
 

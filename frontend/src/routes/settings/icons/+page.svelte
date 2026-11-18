@@ -40,6 +40,7 @@
 <IconList bind:this={list} bind:categoryBusy={catBusy} />
 
 <YourCategories
+  kind="icon"
   categories={mine}
   takenNames={lib.categories.map((c) => c.name)}
   {counts}

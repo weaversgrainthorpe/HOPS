@@ -686,7 +686,7 @@ nothing jumps to the bottom of the tab. One Undo puts it all back.
   **Delete** deletes it (if it is used somewhere, the places are listed
   first, each with **Locate**, and you choose **Delete anyway** or
   **Cancel**). **Upload icons** puts pictures in the category chosen in
-  **Upload into**. Type a **New category name** and press **Add category**
+  **Upload into**. Under **Add a category**, type its **Name** and press **Add category**
   to make a category and upload straight into it. Renaming and deleting
   categories is done in **Settings › Icons** (the link under **Category**).
 - **From address** (in the picker, and in **Settings › Icons**) adds a
@@ -766,7 +766,7 @@ large at the top of its dialog too.
 name** instead of Edit… and Delete; its **Source** buttons (under its
 heading, each with how many icons that set holds) show only one set, such
 as **Material Design**. Add your own
-categories under **Your categories**, below the built-in icons.
+categories under **Your icon categories**, below the built-in icons.
 
 **Rows per page.** A long list shows one page at a time, with the same
 page buttons as a folder (« ‹ 1 2 3 › », the page you're on in bold), how
@@ -1838,7 +1838,7 @@ For pictures:
 - **Upload backgrounds**: your own JPEG, PNG, GIF or WebP, up to 25 MB by
   default (**Settings › Global settings › Uploads › Largest background
   picture**), into the category chosen in **Upload into**. Each file's
-  result is listed. Type a **New category name** and press **Add category**
+  result is listed. Under **Add a category**, type its **Name** and press **Add category**
   to make a category and upload straight into it.
 - **From address**: copy a picture's address in your browser
   (right-click the picture › **Copy image address**), paste it, click
@@ -2628,30 +2628,28 @@ is broken, scans show a warning instead of quietly skipping it.
 
 Changes apply to the next scan you start.
 
-#### Your categories
+#### Your detector categories
 
 Every result has a category, and **Add *n* to dashboard** puts the tiles in
-one folder per category, named and iconned from it. HOPS has 16 built-in
-categories (AI, Media, Network and so on). You can add your own under **Your
-categories**, at the bottom of **Settings › Discovery › Detectors**. It works
-like **Your categories** on Settings › Icons and Settings › Backgrounds.
+one folder per category, named from it. HOPS has 16 built-in categories (AI,
+Media, Network and so on), each with its own icon. You can add your own under
+**Your detector categories**, at the bottom of **Settings › Discovery ›
+Detectors**. It looks and works exactly like **Your icon categories** on
+Settings › Icons and **Your background categories** on Settings › Backgrounds.
+Your own categories all show the same folder icon: there is no icon to choose.
 
-- **Add category**: choose an **Icon** (**Edit icon** opens the icon
-  editor, the same as a tile's), type a **New category name** and press
-  **Add category**. A
-  name must be new, ignoring capitals, and can't be a built-in category's
-  name.
+- **Add a category**: type its **Name** and press **Add category**. A name
+  must be new, ignoring capitals, and can't be a built-in category's name.
 - Each row says how many **detectors**, **fingerprints** and **scan results**
   use it. The scan results are counted from every scan; when only some are in
   the latest scan, the row says how many in brackets. Its buttons are
-  **Change icon**, **Rename** and **Delete**.
+  **Rename** and **Delete**.
 - **Delete** asks first. If anything uses the category, choose where those
   detectors, icon fingerprints and scan results go (**Other** is offered
   first). HOPS moves them all at once, then deletes the category. While a
   scan is running, Delete is refused: delete the category when the scan
   finishes.
-- **Built-in categories** can't be renamed, given another icon or deleted,
-  but your detectors and fingerprints can go in them.
+- **Built-in categories** can't be renamed or deleted, but you can use them.
 
 Your categories appear in every Category list: a detector's, an icon
 fingerprint's and each scan result's. Each list has **Other** first, then the

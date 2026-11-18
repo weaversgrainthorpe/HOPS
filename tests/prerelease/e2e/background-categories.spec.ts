@@ -27,15 +27,15 @@ test('Settings › Backgrounds: add a category, upload into it, see it in the Ca
   const pictureName = `Rack ${p}`;
 
   await page.goto('/settings/backgrounds');
-  const section = page.locator('section', { has: page.getByRole('heading', { name: 'Your categories', level: 3 }) });
+  const section = page.locator('section', { has: page.getByRole('heading', { name: 'Your background categories', level: 3 }) });
   await expect(section).toBeVisible();
-  await expect(section.getByText("Built-in categories can't be renamed or deleted, but your pictures can go in them.")).toBeVisible();
+  await expect(section.getByText("Built-in categories can't be renamed or deleted, but you can use them.")).toBeVisible();
 
   // Add it.
   await section.getByLabel('New category name').fill(categoryName);
   made.categoryName = categoryName;
   await section.getByRole('button', { name: 'Add category' }).click();
-  const row = section.getByRole('list', { name: 'Your categories' }).getByRole('listitem').filter({ hasText: categoryName });
+  const row = section.getByRole('list', { name: 'Your background categories' }).getByRole('listitem').filter({ hasText: categoryName });
   await expect(row).toContainText('0 pictures');
 
   // A second one with the same name in another case is refused in plain words.

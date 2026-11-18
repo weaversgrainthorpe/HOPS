@@ -59,7 +59,6 @@ func TestDiscoveryCategoriesCreateRenameDelete(t *testing.T) {
 
 	// Create: a name and an icon, both checked.
 	for _, bad := range []map[string]interface{}{
-		{"name": "Lab"}, // no icon
 		{"name": "Lab", "icon": "javascript:alert(1)"},      // not an icon
 		{"name": "Lab", "icon": "/icons/../secret"},         // not an icon
 		{"name": "media", "icon": "mdi:flask"},              // a built-in's name
@@ -70,8 +69,9 @@ func TestDiscoveryCategoriesCreateRenameDelete(t *testing.T) {
 			t.Errorf("create %v: %d %v", bad, code, out)
 		}
 	}
-	code, out = c.do("POST", dcPath, map[string]interface{}{"name": "Lab", "icon": "mdi:flask"})
-	if code != 201 || out["slug"] != "lab" || out["name"] != "Lab" || out["builtin"] != false {
+	// Task 74 (owner): no icon is asked for; your categories all show the one icon.
+	code, out = c.do("POST", dcPath, map[string]interface{}{"name": "Lab"})
+	if code != 201 || out["slug"] != "lab" || out["name"] != "Lab" || out["builtin"] != false || out["icon"] != "mdi:folder" {
 		t.Fatalf("create: %d %v", code, out)
 	}
 	if code, out := c.do("POST", dcPath, map[string]interface{}{"name": "LAB", "icon": "mdi:flask"}); code != 400 || !strings.Contains(errText(out), "already a category") {
@@ -93,8 +93,8 @@ func TestDiscoveryCategoriesCreateRenameDelete(t *testing.T) {
 		t.Errorf("result into an unknown category: %d %v", code, out)
 	}
 
-	// Rename and change icon: yours only.
-	if code, out := c.do("PATCH", dcPath+"/lab", map[string]interface{}{"name": "Home lab", "icon": "mdi:test-tube"}); code != 200 || out["name"] != "Home lab" || out["icon"] != "mdi:test-tube" {
+	// Rename: yours only. An icon sent by an old client is still accepted (kept), never shown (Task 74).
+	if code, out := c.do("PATCH", dcPath+"/lab", map[string]interface{}{"name": "Home lab", "icon": "mdi:test-tube"}); code != 200 || out["name"] != "Home lab" || out["icon"] != "mdi:folder" {
 		t.Fatalf("rename: %d %v", code, out)
 	}
 	if code, _ := c.do("PATCH", dcPath+"/media", map[string]interface{}{"name": "Films"}); code != 403 {
@@ -190,10 +190,11 @@ func TestPromoteUsesYourCategoryAndNotesUnknown(t *testing.T) {
 			folders[m["name"].(string)] = m
 		}
 	}
-	if f := folders["Home lab"]; f == nil || f["icon"] != "mdi:flask" || len(contentKids(f)) != 1 {
+	// Your categories show the one icon (Task 74), whatever icon was stored for them before.
+	if f := folders["Home lab"]; f == nil || f["icon"] != "mdi:folder" || len(contentKids(f)) != 1 {
 		t.Errorf("Home lab folder: %v", f)
 	}
-	if f := folders["Rack"]; f == nil || f["iconUrl"] != "/api/icons/dashboard/proxmox.svg" || f["icon"] != nil {
+	if f := folders["Rack"]; f == nil || f["icon"] != "mdi:folder" {
 		t.Errorf("Rack folder: %v", f)
 	}
 	if f := folders["Other"]; f == nil || len(contentKids(f)) != 1 {

@@ -1,122 +1,77 @@
 <script lang="ts">
-  import { errorReason } from '$lib/utils/errors';
   /**
-   * THE "Your categories" section, shared by Settings › Icons and Settings › Backgrounds: your own
-   * categories, each with how many icons (or pictures) it holds, Rename (CategoryRenameForm) and
-   * Delete (the page's CategoryDeleteDialog); then the New category name form. A name is checked
-   * here first (not empty, at most 100 characters, not taken ignoring case) and again by the server;
-   * every failure is shown under the form.
-   *
-   * Settings › Discovery › Detectors uses it too, with icons: each category shows its icon, Add
-   * category takes an icon as well as a name (THE icon field, in CategoryAddForm), each row has
-   * Change icon… (`pickIcon` opens the one icon editor, `changeIcon` saves), and its count line says
-   * what uses it (`countText`). The add form is CategoryAddForm, which the pickers draw too.
+   * THE "Your … categories" section (owner ruling, Task 74): Settings › Icons, Settings › Backgrounds and
+   * Settings › Discovery › Detectors draw exactly this, and only the data differs. Your own categories,
+   * each with what it holds, Rename (CategoryRenameForm) and Delete (the page's CategoryDeleteDialog, with
+   * the in-use question and Locate); the "Add a category" form (CategoryAddForm, which the pickers draw
+   * too); the hint; and every failure. The heading names the kind ("Your detector categories"), so the
+   * three are never mixed up. A category has no icon to choose: yours all show the one folder icon.
    */
   import Icon from '@iconify/svelte';
-  import Button from '$lib/components/shared/Button.svelte';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import CategoryRenameForm from '$lib/components/admin/CategoryRenameForm.svelte';
   import CategoryAddForm from '$lib/components/admin/CategoryAddForm.svelte';
   import EmptyState from '$lib/components/shared/EmptyState.svelte';
-  import { toast } from '$lib/stores/toast';
-  import { iconSrc } from '$lib/utils/packagedIcon';
 
-  type Category = { id: string; name: string; icon?: string };
+  type Category = { id: string; name: string };
 
   interface Props {
+    /** Which page's categories: the heading says "Your <kind> categories". */
+    kind: 'detector' | 'icon' | 'background';
     /** Your own categories, in the order to list them. */
     categories: readonly Category[];
     /** Every category's name, built-in ones too: a new name must not be one of them (any case). */
     takenNames: readonly string[];
-    /** How many icons or pictures each category holds. */
+    /** How many things each category holds. */
     counts: ReadonlyMap<string, number>;
     /** What a category holds: { one: 'icon', many: 'icons' }. */
     noun: { one: string; many: string };
     /** The list has been read (the section shows Loading… until then, nothing when it failed). */
     loaded: boolean;
     loadFailed: boolean;
-    /** There are built-in categories (the sentence saying they can't be changed is shown). */
+    /** There are built-in categories (the hint saying they can't be changed is shown). */
     hasBuiltIns: boolean;
     /** A category is being deleted. */
     busy?: boolean;
     /** Adds a category called `name` and reloads what lists it; a failure throws. */
-    create: (name: string, icon: string) => Promise<string | void>;
+    create: (name: string) => Promise<string | void>;
     /** Renames one (CategoryRenameForm's `rename`); the icon category's by default. */
     rename?: (id: string, name: string) => Promise<void>;
     /** Delete was pressed for `c`. */
     ondelete: (c: Category) => void;
-    /**
-     * Categories have icons: opens the one icon editor on `current` and resolves to the chosen
-     * icon (null when unchanged). Add category then takes an icon, passed to `create`.
-     */
-    pickIcon?: (current: string) => Promise<string | null>;
-    /** The icon a new category starts with (when `pickIcon` is given). */
-    defaultIcon?: string;
-    /** Saves another icon for one of your categories; a failure throws (shown as an error toast). */
-    changeIcon?: (id: string, icon: string) => Promise<void>;
     /** The row's count line, instead of "n icons". */
     countText?: (c: Category) => string;
-    /** The sentence's second half, instead of "Every category … is in the Category list at the top of this page." */
-    builtInWhere?: string;
   }
 
   let {
-    categories, takenNames, counts, noun, loaded, loadFailed, hasBuiltIns, busy = false, create, rename, ondelete,
-    pickIcon, defaultIcon = 'mdi:folder', changeIcon, countText, builtInWhere
+    kind, categories, takenNames, counts, noun, loaded, loadFailed, hasBuiltIns, busy = false, create, rename, ondelete, countText
   }: Props = $props();
-
-  let iconBusyId = $state<string | null>(null);
 
   let renamingId = $state<string | null>(null);
 
   const count = (n: number) => `${n} ${n === 1 ? noun.one : noun.many}`;
   const countOf = (c: Category) => (countText ? countText(c) : count(counts.get(c.id) ?? 0));
-  const isImage = (icon: string) => icon.startsWith('/') || icon.startsWith('http');
-
-  async function chooseIconFor(c: Category) {
-    if (!changeIcon || !pickIcon) return;
-    const icon = await pickIcon(c.icon ?? '');
-    if (!icon || icon === c.icon) return;
-    iconBusyId = c.id;
-    try {
-      await changeIcon(c.id, icon);
-      toast.success(`Changed the icon of "${c.name}"`);
-    } catch (err) {
-      toast.error(`Couldn't change the icon of "${c.name}": ${errorReason(err)}`);
-    } finally {
-      iconBusyId = null;
-    }
-  }
-
+  const title = $derived(`Your ${kind} categories`);
 </script>
 
-{#snippet catIcon(icon: string)}
-  <span class="cat-icon" aria-hidden="true">
-    {#if !icon}<Icon icon="mdi:folder" width="18" />{:else if isImage(icon)}<img src={iconSrc(icon)} alt="" width="18" height="18" />{:else}<Icon {icon} width="18" />{/if}
-  </span>
-{/snippet}
-
 <section class="block" aria-labelledby="categories-heading">
-  <h3 id="categories-heading" class="sub-title">Your categories</h3>
+  <h3 id="categories-heading" class="sub-title" data-categories-kind={kind}>{title}</h3>
   {#if loaded}
     {#if categories.length === 0}
       <EmptyState text="No categories of your own yet. Add one below." />
     {:else}
-      <ul class="cat-list" aria-label="Your categories">
+      <ul class="cat-list" aria-label={title}>
         {#each categories as c (c.id)}
           <li class="cat-row">
             {#if renamingId === c.id}
               <CategoryRenameForm category={c} {rename} onDone={() => (renamingId = null)} />
             {:else}
-              {#if pickIcon}{@render catIcon(c.icon ?? '')}{/if}
+              <span class="cat-icon" aria-hidden="true"><Icon icon="mdi:folder" width="18" /></span>
               <span class="cat-name">{c.name}</span>
               <span class="cat-count">{countOf(c)}</span>
               <span class="cat-actions">
                 <!-- Labelled small buttons, as Your icons' rows (a short row of two or three actions). -->
                 <ActionButton action="rename" small onclick={() => (renamingId = c.id)} ariaLabel={`Rename category ${c.name}`} />
-                {#if changeIcon && pickIcon}
-                  <Button variant="secondary" size="small" icon="mdi:image-edit-outline" loading={iconBusyId === c.id} ariaLabel={`Change the icon of category ${c.name}`} onclick={() => void chooseIconFor(c)}>Change icon…</Button>
-                {/if}
                 <ActionButton action="delete" small onclick={() => ondelete(c)} disabled={busy} ariaLabel={`Delete category ${c.name}`} />
               </span>
             {/if}
@@ -124,12 +79,9 @@
         {/each}
       </ul>
     {/if}
-    <CategoryAddForm {takenNames} {create} withIcon={!!pickIcon} {defaultIcon} spaced={categories.length === 0} />
+    <CategoryAddForm {takenNames} {create} spaced={categories.length === 0} />
     {#if hasBuiltIns}
-      <p class="muted small">
-        Built-in categories can't be renamed or deleted, but your {noun.many} can go in them.
-        {#if builtInWhere}{builtInWhere}{:else}Every category, with how many {noun.many} it holds, is in the Category list at the top of this page.{/if}
-      </p>
+      <p class="hint">Built-in categories can't be renamed or deleted, but you can use them.</p>
     {/if}
   {:else if !loadFailed}
     <p class="muted">Loading…</p>
@@ -145,9 +97,6 @@
     color: var(--text-secondary);
   }
 
-  .small {
-    font-size: var(--font-small);
-  }
 
   .cat-actions {
     display: flex;
@@ -189,9 +138,6 @@
     color: var(--text-secondary);
   }
 
-  .cat-icon img {
-    object-fit: contain;
-  }
 
   .cat-count {
     flex: 0 1 auto;

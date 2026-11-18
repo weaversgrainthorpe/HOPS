@@ -82,6 +82,7 @@
 />
 
 <YourCategories
+  kind="background"
   categories={myCategories}
   takenNames={allCategories.map((c) => c.name)}
   counts={mineCounts}

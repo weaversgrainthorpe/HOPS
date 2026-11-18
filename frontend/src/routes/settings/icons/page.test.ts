@@ -511,7 +511,7 @@ describe('/settings/icons', () => {
 		api.updateIconCategory.mockResolvedValue(undefined);
 		api.deleteIconCategory.mockResolvedValue(undefined);
 		render(Page);
-		const list = await screen.findByRole('list', { name: 'Your categories' });
+		const list = await screen.findByRole('list', { name: 'Your icon categories' });
 		const rows = within(list).getAllByRole('listitem');
 		expect(rows.map((r) => r.querySelector('.cat-name')?.textContent)).toEqual(['Mine', 'Spare']);
 		expect(rows[0].textContent).toContain('1 icon');
@@ -538,7 +538,7 @@ describe('/settings/icons', () => {
 	it('an empty category is deleted after a plain confirmation; a duplicate name is refused', async () => {
 		api.deleteIconCategory.mockResolvedValue(undefined);
 		render(Page);
-		await screen.findByRole('list', { name: 'Your categories' });
+		await screen.findByRole('list', { name: 'Your icon categories' });
 		await fireEvent.click(screen.getByRole('button', { name: 'Delete category Spare' }));
 		await waitFor(() => expect(api.deleteIconCategory).toHaveBeenCalledWith('spare', {}));
 		await fireEvent.input(screen.getByLabelText('New category name'), { target: { value: 'containers' } });
@@ -550,7 +550,7 @@ describe('/settings/icons', () => {
 	it('a category that gained icons since loading asks where they go', async () => {
 		api.deleteIconCategory.mockRejectedValueOnce(new CategoryNotEmptyError('has icons', 4));
 		render(Page);
-		await screen.findByRole('list', { name: 'Your categories' });
+		await screen.findByRole('list', { name: 'Your icon categories' });
 		await fireEvent.click(screen.getByRole('button', { name: 'Delete category Spare' }));
 		const dlg = await screen.findByRole('dialog', { name: /^Delete ".*"\?$/ });
 		expect(dlg.textContent).toContain('"Spare" has 4 icons');
@@ -570,7 +570,7 @@ describe('/settings/icons', () => {
 
 	it('deleting a category offers Uploads for its icons first', async () => {
 		render(Page);
-		await screen.findByRole('list', { name: 'Your categories' });
+		await screen.findByRole('list', { name: 'Your icon categories' });
 		await fireEvent.click(screen.getByRole('button', { name: 'Delete category Mine' }));
 		const dlg = await screen.findByRole('dialog', { name: /^Delete ".*"\?$/ });
 		expect((within(dlg).getByLabelText('Move its icons to') as HTMLSelectElement).value).toBe('uploads');

@@ -53,7 +53,7 @@ beforeEach(() => {
   m.getDiscoveryCategories.mockResolvedValue(mine());
 });
 
-const section = () => screen.findByRole('list', { name: 'Your categories' });
+const section = () => screen.findByRole('list', { name: 'Your detector categories' });
 /** A row's words without its buttons (Rename…, Change icon…, Delete). */
 const rowText = (li: Element) => {
   const c = li.cloneNode(true) as Element;
@@ -62,28 +62,28 @@ const rowText = (li: Element) => {
 };
 
 describe('Settings › Discovery › Detectors: Your categories', () => {
-  it('lists your own categories with their icon and uses, and the shared built-in sentence (no list of built-ins)', async () => {
+  it('lists your own categories with their uses (no icon to choose: Task 74), and the shared built-in hint', async () => {
     render(Page);
     const ul = await section();
     expect([...ul.querySelectorAll(':scope > li')].map(rowText)).toEqual([
       'Lab 1 detector · 2 fingerprints · 3 scan results (1 in the latest scan)',
       'Spare 0 detectors · 0 fingerprints · 0 scan results',
     ]);
-    expect(within(ul).getByRole('button', { name: 'Change the icon of category Lab' })).toBeTruthy();
+    expect(within(ul).queryByRole('button', { name: 'Change the icon of category Lab' })).toBeNull();
     expect(within(ul).getByRole('button', { name: 'Rename category Lab' })).toBeTruthy();
     // Labelled small buttons, as Your icons' rows; Rename has its own icon (the pencil is Edit… alone).
     const lab = ul.querySelector(':scope > li')!;
-    expect([...lab.querySelectorAll('button')].map((b) => b.textContent!.trim())).toEqual(['Rename…', 'Change icon…', 'Delete']);
+    expect([...lab.querySelectorAll('button')].map((b) => b.textContent!.trim())).toEqual(['Rename…', 'Delete']);
     expect(lab.querySelector('button[data-action="rename"]')!.getAttribute('data-icon')).not.toBe('mdi:pencil');
-    expect(screen.getByText(/Built-in categories can't be renamed or deleted, but your detectors, fingerprints and scan results can go in them\./)).toBeTruthy();
-    expect(screen.getByText(/Every category, built-in ones too, is in the Category list of each detector, icon fingerprint and scan result\./)).toBeTruthy();
+    expect(screen.getByText("Built-in categories can't be renamed or deleted, but you can use them.")).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Your detector categories' })).toBeTruthy();
     expect(screen.queryByRole('list', { name: 'Built-in categories' })).toBeNull();
     expect(within(ul).queryByRole('button', { name: 'Delete category Media' })).toBeNull();
     // The detector's category is named from the server's list.
     expect(screen.getAllByText('Lab').length).toBeGreaterThan(1);
   });
 
-  it('creates a category with a name and an icon; a taken or built-in name is refused first', async () => {
+  it('creates a category with a name only (the one add form); a taken or built-in name is refused first', async () => {
     render(Page);
     await section();
     await fireEvent.input(screen.getByLabelText('New category name'), { target: { value: 'media' } });
@@ -94,7 +94,7 @@ describe('Settings › Discovery › Detectors: Your categories', () => {
     m.getDiscoveryCategories.mockResolvedValue(categoryList([{ slug: 'rack', name: 'Rack' }]));
     await fireEvent.input(screen.getByLabelText('New category name'), { target: { value: ' Rack ' } });
     await fireEvent.click(screen.getByRole('button', { name: 'Add category' }));
-    await waitFor(() => expect(m.createDiscoveryCategory).toHaveBeenCalledWith({ name: 'Rack', icon: 'mdi:folder' }));
+    await waitFor(() => expect(m.createDiscoveryCategory).toHaveBeenCalledWith({ name: 'Rack' }));
     await waitFor(async () => expect((await section()).textContent).toContain('Rack'));
   });
 

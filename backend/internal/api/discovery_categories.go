@@ -172,6 +172,9 @@ func (r *Router) handleCreateDiscoveryCategory(w http.ResponseWriter, req *http.
 	if b.Icon != nil {
 		icon = strings.TrimSpace(*b.Icon)
 	}
+	if icon == "" {
+		icon = discovery.UserCategoryIcon // not asked for any more (Task 74): the one icon of your categories
+	}
 	if p := discoveryCategoryIconProblem(icon); p != "" {
 		writeJSONError(w, p, http.StatusBadRequest)
 		return

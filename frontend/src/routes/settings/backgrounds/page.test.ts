@@ -815,7 +815,7 @@ describe('Settings › Backgrounds: Your categories', () => {
 		l.images[0].category = 'c-rack';
 		return l;
 	};
-	const cats = () => screen.findByRole('list', { name: 'Your categories' });
+	const cats = () => screen.findByRole('list', { name: 'Your background categories' });
 
 	it('lists only your own categories, each with how many pictures it holds, and the built-in sentence', async () => {
 		api.getBackgrounds.mockResolvedValue(withMine());
@@ -827,7 +827,7 @@ describe('Settings › Backgrounds: Your categories', () => {
 			return c.textContent!.replace(/\s+/g, ' ').trim();
 		});
 		expect(rows).toEqual(['Rack photos 1 picture', 'Spare 0 pictures']);
-		expect(screen.getByText(/Built-in categories can't be renamed or deleted, but your pictures can go in them\./)).toBeTruthy();
+		expect(screen.getByText("Built-in categories can't be renamed or deleted, but you can use them.")).toBeTruthy();
 		expect(within(ul).queryByRole('button', { name: 'Delete category Uploads' })).toBeNull();
 	});
 
