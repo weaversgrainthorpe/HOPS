@@ -194,13 +194,13 @@
             </td>
             <td>{scan.label ?? ''}</td>
             <td class="actions">
-              <button class="btn-secondary btn-icon" onclick={() => goto(`/settings/discovery/${scan.id}`)} title="Open results" aria-label="Open results">
+              <Button variant="secondary" class="btn-icon" onclick={() => goto(`/settings/discovery/${scan.id}`)} title="Open results" aria-label="Open results">
                 <Icon icon="mdi:open-in-app" width="18" />
-              </button>
+              </Button>
               {#if scan.state === 'running' || scan.state === 'pending'}
-                <button class="btn-secondary btn-icon" onclick={() => handleCancel(scan.id)} title="Cancel scan" aria-label="Cancel scan">
+                <Button variant="secondary" class="btn-icon" onclick={() => handleCancel(scan.id)} title="Cancel scan" aria-label="Cancel scan">
                   <Icon icon="mdi:stop" width="18" />
-                </button>
+                </Button>
               {/if}
               <ActionButton action="delete" iconOnly title="Delete scan" ariaLabel="Delete scan" onclick={() => handleDelete(scan)} />
             </td>

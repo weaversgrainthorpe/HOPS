@@ -79,11 +79,11 @@
       </div>
 
       <div class="action-buttons">
-        <a href={safeHref} target="_blank" class="btn-primary" onclick={(e) => open('_blank', e)}>
+        <a href={safeHref} target="_blank" class="btn btn-primary" onclick={(e) => open('_blank', e)}>
           <Icon icon="mdi:open-in-new" width="20" />
           Open in new tab
         </a>
-        <a href={safeHref} class="btn-secondary" onclick={(e) => open('_self', e)}>
+        <a href={safeHref} class="btn btn-secondary" onclick={(e) => open('_self', e)}>
           <Icon icon="mdi:link" width="20" />
           Open in this tab
         </a>

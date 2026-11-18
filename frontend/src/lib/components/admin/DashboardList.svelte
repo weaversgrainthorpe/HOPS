@@ -403,7 +403,7 @@
         {#if dashboard}
           <span class="dashboard-actions" data-dashboard-id={dashboard.id}>
             <ActionButton action="edit" iconOnly ariaLabel="Edit dashboard {dashboard.name}" title="Edit dashboard…" onclick={() => (editingId = dashboard.id)} />
-            <a href="/settings/dashboards/tab-order/{encodeURIComponent(dashboard.id)}" class="btn-secondary btn-icon" aria-label="Tab order for {dashboard.name}" title="Tab order">
+            <a href="/settings/dashboards/tab-order/{encodeURIComponent(dashboard.id)}" class="btn btn-secondary btn-icon" aria-label="Tab order for {dashboard.name}" title="Tab order">
               <Icon icon="mdi:sort" width="18" />
             </a>
             <ActionButton
@@ -415,15 +415,15 @@
               onclick={() => handleDuplicate(dashboard)}
             />
             <ActionButton action="export" iconOnly ariaLabel="Export {dashboard.name}" busy={exportingId === dashboard.id} onclick={() => handleExport(dashboard)} />
-            <button
+            <Button variant="secondary" class="btn-icon"
               onclick={() => (qrDashboard = dashboard)}
-              class="btn-secondary btn-icon"
+             
               title="Show QR code (scan with phone)"
               aria-label="Show QR code for {dashboard.name}"
             >
               <Icon icon="mdi:qrcode" width="18" />
-            </button>
-            <a href={dashboardHref(dashboard.path)} target="_blank" class="btn-secondary btn-icon" aria-label="Open {dashboard.name} in a new tab" title="Open in new tab">
+            </Button>
+            <a href={dashboardHref(dashboard.path)} target="_blank" class="btn btn-secondary btn-icon" aria-label="Open {dashboard.name} in a new tab" title="Open in new tab">
               <Icon icon="mdi:open-in-new" width="18" />
             </a>
             <ActionButton action="delete" iconOnly ariaLabel="Delete {dashboard.name}" onclick={() => handleDelete(dashboard)} />
@@ -442,7 +442,7 @@
     <div class="empty-state">
       <Icon icon="mdi:view-dashboard-outline" />
       <p>No dashboards yet. Create one, or import dashboards from a file or another dashboard app.</p>
-      <button onclick={handleNew} class="btn-primary">Create your first dashboard</button>
+      <Button variant="primary" onclick={handleNew}>Create your first dashboard</Button>
     </div>
   {/if}
 </div>

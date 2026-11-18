@@ -781,15 +781,15 @@
                 const to = e.relatedTarget as Node | null;
                 if (menuFor === c.id && to && !(e.currentTarget as HTMLElement).contains(to)) menuFor = null;
               }}>
-                <button
-                  type="button"
-                  class="btn-secondary manage-btn"
+                <Button variant="secondary" class="manage-btn"
+                 
+                 
                   id="manage-btn-{c.id}"
                   aria-haspopup="menu"
                   aria-expanded={menuFor === c.id}
                   aria-controls={menuFor === c.id ? `manage-menu-${c.id}` : undefined}
                   onclick={() => toggleMenu(c.id)}
-                >Manage <Icon icon="mdi:chevron-down" width="16" /></button>
+                >Manage <Icon icon="mdi:chevron-down" width="16" /></Button>
                 {#if menuFor === c.id}
                   <!-- A menu (rulebook 36): its jobs are menu items, moved between with the arrow keys. -->
                   <div class="menu" id="manage-menu-{c.id}" role="menu" tabindex="-1" aria-label="Manage {c.name}" onkeydown={menuKey}>
@@ -842,14 +842,14 @@
                   Another computer named '{c.name}' was added after this one (on {when(newerSameName[c.id].createdAt)}). If it's the same
                   computer, this one is out of date: remove it.
                 </span>
-                <button type="button" class="btn-secondary small-btn" onclick={() => void askRemove(c)}>Remove this one</button>
+                <Button variant="secondary" size="small" onclick={() => void askRemove(c)}>Remove this one</Button>
               </div>
             {/if}
 
             {#if note}
               <div class="banner warn" data-testid="update-banner">
                 <span>{note}</span>
-                {#if platform}<button type="button" class="btn-secondary small-btn" onclick={() => choose(c, 'update')}>Show how</button>{/if}
+                {#if platform}<Button variant="secondary" size="small" onclick={() => choose(c, 'update')}>Show how</Button>{/if}
               </div>
             {/if}
 
@@ -867,7 +867,7 @@
                     {#if updateExpired}
                       <div class="banner warn">
                         <span>This command has expired. Update commands work for 1 hour.</span>
-                        <button type="button" class="btn-primary small-btn" onclick={() => void loadInfo()}>Get a new command</button>
+                        <Button variant="primary" size="small" onclick={() => void loadInfo()}>Get a new command</Button>
                       </div>
                     {:else}
                       <p class="muted small">Works for 1 hour.</p>
@@ -890,7 +890,7 @@
                     {#if mExpired}
                       <div class="banner warn">
                         <span>This command has expired. Commands work once, for 1 hour.</span>
-                        <button type="button" class="btn-primary small-btn" onclick={() => void moveCommand(c)}>Get a new command</button>
+                        <Button variant="primary" size="small" onclick={() => void moveCommand(c)}>Get a new command</Button>
                       </div>
                     {:else}
                       <p class="muted small">Works once, for 1 hour ({minutesLeft(mc.expiresAt, now)}).</p>
@@ -1259,7 +1259,7 @@
   .manage {
     position: relative;
   }
-  .manage-btn {
+  :global(.manage-btn) {
     display: inline-flex;
     align-items: center;
     gap: 0.2rem;
@@ -1340,10 +1340,6 @@
   }
   .moved {
     margin: 0 0 0.75rem;
-  }
-  .small-btn {
-    padding: 0.25rem 0.65rem;
-    font-size: var(--font-small);
   }
   .notice {
     font-size: var(--font-small);

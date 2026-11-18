@@ -55,7 +55,7 @@
       <h1>Couldn't open {first.name}</h1>
       <p>{redirectError}</p>
       <div class="actions">
-        <a class="btn-primary" href={dashboardHref(first.path)} data-sveltekit-reload>Open {first.name}</a>
+        <a class="btn btn-primary" href={dashboardHref(first.path)} data-sveltekit-reload>Open {first.name}</a>
       </div>
     </div>
   {:else if first}

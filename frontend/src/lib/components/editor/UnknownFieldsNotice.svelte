@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Button from '$lib/components/shared/Button.svelte';
   // Edit mode: says once when the dashboard stores settings HOPS doesn't recognise (kept from an
   // older import) and offers to remove them in one save. A failed check or removal is shown with
   // its reason, never swallowed.
@@ -92,7 +93,7 @@
       This dashboard has {fields.length} {fields.length === 1 ? 'setting' : 'settings'} HOPS doesn't recognise (kept from an older import).
     </span>
     <span class="actions">
-      <button type="button" class="btn-secondary btn-sm" onclick={remove} disabled={removing || $dirty}>Remove them</button>
+      <Button variant="secondary" size="small" onclick={remove} disabled={removing || $dirty}>Remove them</Button>
       <ActionButton action="dismiss" small onclick={dismiss} disabled={removing} />
     </span>
     <details class="list">

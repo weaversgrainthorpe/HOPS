@@ -247,11 +247,12 @@ a {
   text-underline-offset: 0.15em;
 }
 
-/* Only a plain link: a link drawn as a button (.btn-*) keeps its button's own colours on hover. */
-a:not([class*="btn-"]):hover {
+/* Only a plain link: a link drawn as a button carries the exact .btn marker (as the shared Button does) and
+   keeps its button's own colours on hover. */
+a:not(.btn):hover {
   color: color-mix(in srgb, var(--accent-text) 70%, white);
 }
-[data-theme="light"] a:not([class*="btn-"]):hover {
+[data-theme="light"] a:not(.btn):hover {
   color: color-mix(in srgb, var(--accent-text) 70%, black);
 }
 

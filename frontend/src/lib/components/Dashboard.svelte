@@ -963,7 +963,7 @@
     <div class="empty-dashboard">
       <p>No tabs yet on this dashboard</p>
       <p class="hint">Tabs let you organise tiles and folders by purpose (e.g. Media, Tools, Networking).</p>
-      <a class="btn-primary" href="/settings">Open settings</a>
+      <a class="btn btn-primary" href="/settings">Open settings</a>
     </div>
   {/if}
 </div>

@@ -18,6 +18,7 @@
 </script>
 
 <script lang="ts">
+  import Button from '$lib/components/shared/Button.svelte';
   import Icon from '@iconify/svelte';
   import TileIconField from '../admin/TileIconField.svelte';
   import BackgroundConfigModal from '../admin/BackgroundConfigModal.svelte';
@@ -396,9 +397,9 @@
 
       {#if onFit && !isNew}
         <div class="form-group fit-row">
-          <button type="button" class="btn-secondary fit-btn" data-fit-contents disabled={!!fitBlocked} aria-describedby="folder-fit-hint" onclick={onFit}>
+          <Button variant="secondary" class="fit-btn" data-fit-contents disabled={!!fitBlocked} aria-describedby="folder-fit-hint" onclick={onFit}>
             <Icon icon="mdi:arrow-collapse-all" width="18" /> Fit to contents
-          </button>
+          </Button>
           <small id="folder-fit-hint">
             {fitBlocked ?? 'Makes the open folder on the tab the smallest size that shows everything in it, straight away. Undo (Ctrl+Z) puts it back.'}
           </small>
@@ -420,16 +421,16 @@
             Colour background{shownBackground?.inherit ? ' (off)' : ''} (set the folder colour instead)
           </p>
           {#if legacyColourUse?.ok}
-            <button type="button" class="btn-secondary" onclick={useAsFolderColour}>Use as folder colour</button>
+            <Button variant="secondary" onclick={useAsFolderColour}>Use as folder colour</Button>
           {:else if legacyColourUse}
             <p class="legacy-text">{legacyColourUse.problem}</p>
           {/if}
         </div>
       {/if}
       <div class="background-row">
-        <button type="button" class="btn-secondary background-btn" onclick={() => (showBackgroundConfig = true)}>
+        <Button variant="secondary" class="background-btn" onclick={() => (showBackgroundConfig = true)}>
           <Icon icon="mdi:image-multiple" width="18" /> Background…
-        </button>
+        </Button>
         {#if !legacyColour}
           <small class="background-status">
             {backgroundSummary(shownBackground, "No picture of its own — shows what's behind")}{stagedBackground ? ` — applies when you ${isNew ? 'create' : 'save'} this folder` : ''}
@@ -442,9 +443,9 @@
     {#if onMoveCopy && !isNew}
       <section class="dialog-section" aria-labelledby="folder-move-heading">
         <h3 id="folder-move-heading" class="part-title">Move or copy</h3>
-        <button type="button" class="btn-secondary move-btn" onclick={onMoveCopy}>
+        <Button variant="secondary" class="move-btn" onclick={onMoveCopy}>
           <Icon icon="mdi:folder-move" width="18" /> Move or copy to…
-        </button>
+        </Button>
       </section>
     {/if}
   </form>
@@ -596,7 +597,7 @@
     align-items: center;
     gap: 0.5rem 1rem;
   }
-  .background-btn {
+  :global(.background-btn) {
     display: inline-flex;
     align-items: center;
     gap: 0.5rem;
@@ -636,8 +637,8 @@
     gap: 0.35rem;
     margin-top: 0.85rem;
   }
-  .move-btn,
-  .fit-btn {
+  :global(.move-btn),
+  :global(.fit-btn) {
     display: inline-flex;
     align-items: center;
     gap: 0.5rem;

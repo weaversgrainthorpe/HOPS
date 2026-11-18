@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Button from '$lib/components/shared/Button.svelte';
   import ConnectionNotice from '$lib/components/shared/ConnectionNotice.svelte';
   import { authFailure, initAuth } from '$lib/stores/auth';
 
@@ -16,6 +17,6 @@
   onretry={() => initAuth()}
 >
   {#snippet actions()}
-    <button type="button" class="btn-secondary btn-sm" onclick={onSignIn}>Sign in</button>
+    <Button variant="secondary" size="small" onclick={onSignIn}>Sign in</Button>
   {/snippet}
 </ConnectionNotice>

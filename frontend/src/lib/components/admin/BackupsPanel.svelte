@@ -619,7 +619,7 @@
             </div>
             <div class="backup-actions">
               <a
-                class="btn-secondary btn-icon"
+                class="btn btn-secondary btn-icon"
                 title="Download"
                 aria-label={`Download ${backup.name}`}
                 href={backupDownloadUrl(backup.name)}

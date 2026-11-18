@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Button from '$lib/components/shared/Button.svelte';
   import AmountField from '$lib/components/shared/AmountField.svelte';
   import type { Entry } from '$lib/types';
   import { untrack } from 'svelte';
@@ -1025,9 +1026,9 @@
     {#if onMoveCopy && entry.id}
       <section class="dialog-section" aria-labelledby="entry-move-heading">
         <h3 id="entry-move-heading" class="part-title">Move or copy</h3>
-        <button type="button" class="btn-secondary move-btn" onclick={onMoveCopy}>
+        <Button variant="secondary" class="move-btn" onclick={onMoveCopy}>
           <Icon icon="mdi:folder-move" width="18" /> Move or copy to…
-        </button>
+        </Button>
       </section>
     {/if}
   </form>
@@ -1235,7 +1236,7 @@
     color: var(--text-primary);
   }
 
-  .move-btn {
+  :global(.move-btn) {
     display: inline-flex;
     align-items: center;
     gap: 0.5rem;

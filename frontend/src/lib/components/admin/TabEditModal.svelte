@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Button from '$lib/components/shared/Button.svelte';
   import Icon from '@iconify/svelte';
   import BackgroundConfigModal from './BackgroundConfigModal.svelte';
   import TileIconField from './TileIconField.svelte';
@@ -173,9 +174,9 @@
     <section class="dialog-section" aria-labelledby="tab-background-heading">
       <h3 id="tab-background-heading" class="part-title">Background</h3>
       <div class="background-row">
-        <button type="button" class="btn-secondary background-btn" onclick={() => showBackgroundConfig = true}>
+        <Button variant="secondary" class="background-btn" onclick={() => showBackgroundConfig = true}>
           <Icon icon="mdi:image-multiple" width="18" /> Background…
-        </button>
+        </Button>
         <small class="background-status">
           {backgroundSummary(shownBackground, 'Using the dashboard background')}{stagedBackground ? ` — applies when you ${tabName ? 'save' : 'create'} this tab` : ''}
         </small>
@@ -186,9 +187,9 @@
       <!-- The same section and button as the tile and folder dialogs. -->
       <section class="dialog-section" aria-labelledby="tab-move-heading">
         <h3 id="tab-move-heading" class="part-title">Move or copy</h3>
-        <button type="button" class="btn-secondary move-btn" onclick={onMoveCopy}>
+        <Button variant="secondary" class="move-btn" onclick={onMoveCopy}>
           <Icon icon="mdi:folder-move" width="18" /> Move or copy to…
-        </button>
+        </Button>
       </section>
     {/if}
 
@@ -239,7 +240,7 @@
     color: var(--color-error-text);
   }
 
-  .move-btn {
+  :global(.move-btn) {
     display: inline-flex;
     align-items: center;
     gap: 0.5rem;
@@ -294,17 +295,6 @@
     gap: 0.75rem;
   }
 
-  button {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    padding: 0.625rem 1.25rem;
-    border: none;
-    border-radius: 0.375rem;
-    font-weight: 500;
-    cursor: pointer;
-    transition: all 0.2s;
-  }
 
   /* .btn-primary, .btn-secondary, .btn-danger styles are defined globally in app.css */
 
@@ -314,7 +304,7 @@
     align-items: center;
     gap: 0.5rem 1rem;
   }
-  .background-btn {
+  :global(.background-btn) {
     display: inline-flex;
     align-items: center;
     gap: 0.5rem;

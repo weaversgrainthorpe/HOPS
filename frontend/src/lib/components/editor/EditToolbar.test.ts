@@ -154,7 +154,7 @@ describe('EditToolbar', () => {
     expect(btn).toHaveAttribute('aria-busy', 'true');
     expect(btn).toHaveAccessibleName('Saving…');
     finish({ revision: 6 });
-    await vi.waitFor(() => expect(btn).toHaveAttribute('aria-busy', 'false'));
+    await vi.waitFor(() => expect(btn).not.toHaveAttribute('aria-busy', 'true'));
     expect(btn).toHaveAccessibleName('Save');
   });
 

@@ -33,6 +33,9 @@
   const altText = $derived(state.options?.alternateText ?? '');
   const confirmText = $derived(state.options?.confirmText || 'Confirm');
   const style = $derived(state.options?.confirmStyle ?? 'primary');
+  // A step that destroys something, or a warning (Restore, Restart HOPS: everyone is signed out), opens with
+  // Cancel focused; a plain question opens on its main button.
+  const opensOnCancel = $derived(style === 'danger' || style === 'warning');
 
   // The outline status icons (rulebook 58): a problem for a step that destroys, a warning, or a question.
   const TITLE_ICON = { danger: 'mdi:alert-circle-outline', warning: 'mdi:alert-outline', primary: 'mdi:help-circle-outline' } as const;
@@ -41,8 +44,10 @@
   // focused) on purpose.
   function onKeydown(e: KeyboardEvent) {
     if (!state.isOpen || e.key !== 'Enter' || e.defaultPrevented || style === 'danger') return;
-    // A focused Cancel or alternate button does its own job on Enter, never the main action.
+    // A focused Cancel or alternate button does its own job on Enter, never the main action; so does a focused
+    // link in the question (it is followed).
     const focused = document.activeElement;
+    if (focused instanceof HTMLAnchorElement && focused.closest('[role="dialog"]')) return;
     if (focused instanceof HTMLButtonElement && focused.closest('[role="dialog"]') && !focused.hasAttribute('data-confirm-main')) return;
     e.preventDefault();
     closeConfirmModal(true);
@@ -59,7 +64,7 @@
     size="small"
     zIndex="var(--z-modal-critical)"
     onClose={cancel}
-    initialFocus={style === 'danger' ? '.modal-footer button' : '.modal-footer [data-confirm-main]'}
+    initialFocus={opensOnCancel ? '.modal-footer button' : '.modal-footer [data-confirm-main]'}
     contentClass="confirm-dialog confirm-{style}"
   >
     <div class="dialog-form">

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Button from '$lib/components/shared/Button.svelte';
   import { onMount } from 'svelte';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import Icon from '@iconify/svelte';
@@ -50,10 +51,10 @@
       <span>Known as {known.name}</span>
     </a>
   {:else if known}
-    <button type="button" class="add btn-secondary btn-sm" onclick={() => (open = true)} title="Teach Discovery this site's icon: future scans will name the service">
+    <Button variant="secondary" size="small" class="add-icon-btn" onclick={() => (open = true)} title="Teach Discovery this site's icon: future scans will name the service">
       <Icon icon="mdi:image-plus-outline" width="16" />
       <span class="action-text">Recognise this icon…</span>
-    </button>
+    </Button>
   {/if}
   {#if open}
     <FingerprintModal
@@ -71,6 +72,6 @@
 
 <style>
   .known { display: inline-flex; align-items: center; gap: 0.3rem; font-size: var(--font-small); }
-  .add { white-space: nowrap; }
+  :global(.add-icon-btn) { white-space: nowrap; }
   .fail { font-size: var(--font-small); color: var(--color-error-text); }
 </style>

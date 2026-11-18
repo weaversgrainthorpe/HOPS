@@ -460,9 +460,9 @@
     {#if running}
       <ActionButton action="cancel" busy={cancelling} onclick={cancel} />
     {:else}
-      <button type="button" class="btn-primary" onclick={start} disabled={starting || watching}>
+      <Button variant="primary" onclick={start} disabled={starting || watching}>
         {starting ? 'Starting…' : check ? 'Check again' : 'Check all links now'}
-      </button>
+      </Button>
     {/if}
     <span class="muted">
       Sends one request to every link tile's address (SSH tiles: a connection to their port), including tiles whose
@@ -510,7 +510,7 @@
       <p class="error" role="alert" data-state="check-lost">
         Lost contact with the check ({pollError}), so these results are incomplete. The server stops a check nobody
         asks about.
-        <button type="button" class="btn-secondary" onclick={start}>Run it again</button>
+        <Button variant="secondary" onclick={start}>Run it again</Button>
       </p>
     {:else if pollError && running}
       <p class="muted" role="status">Couldn't get the progress ({pollError}); trying again…</p>
@@ -572,9 +572,9 @@
       <div class="tools">
         {#if tickable.length > 0}
           <TickAll checked={allTicked} some={shownTickable.some((f) => ticked[f.id])} filtered={filtering(view)} disabled={watching || shownTickable.length === 0} onchange={tickAll} />
-          <button type="button" class="btn-primary" onclick={watchThese} disabled={watching || deleting || tickedRows.length === 0} data-watch-these>
+          <Button variant="primary" onclick={watchThese} disabled={watching || deleting || tickedRows.length === 0} data-watch-these>
             {watching ? 'Saving…' : tickedRows.length ? `Turn on status checks (${tickedRows.length}${hiddenTicked ? `, ${hiddenTicked} hidden` : ''})` : 'Turn on status checks'}
-          </button>
+          </Button>
           <ActionButton
             action="delete"
             label={tickedRows.length ? `Delete ticked (${tickedRows.length}${hiddenTicked ? `, ${hiddenTicked} hidden` : ''})` : 'Delete ticked'}

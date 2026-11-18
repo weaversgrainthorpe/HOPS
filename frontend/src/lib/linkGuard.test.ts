@@ -54,8 +54,8 @@ describe('linkGuard: one link look (rulebook 1)', () => {
   it('app.css underlines links, inherits the colour inside coloured text, and darkens or lightens on hover', () => {
     const app = readFileSync(join(SRC, 'app.css'), 'utf8');
     expect(app).toMatch(/\na \{\s*color: var\(--accent-text\);\s*text-decoration: underline;/);
-    expect(app).toMatch(/\na:not\(\[class\*="btn-"\]\):hover \{\s*color: color-mix\(in srgb, var\(--accent-text\) \d+%, white\);/);
-    expect(app).toMatch(/\[data-theme="light"\] a:not\(\[class\*="btn-"\]\):hover \{\s*color: color-mix\(in srgb, var\(--accent-text\) \d+%, black\);/);
+    expect(app).toMatch(/\na:not\(\.btn\):hover \{\s*color: color-mix\(in srgb, var\(--accent-text\) \d+%, white\);/);
+    expect(app).toMatch(/\[data-theme="light"\] a:not\(\.btn\):hover \{\s*color: color-mix\(in srgb, var\(--accent-text\) \d+%, black\);/);
     expect(app).toMatch(/:where\(\.status-banner, \.alert-error, \.alert-warning, \.alert-success, \.info-box, \.field-error, \.lede-aside, \.toast\) a,/);
     expect(app).not.toMatch(/\.settings-link \{[^}]*color:/);
   });
@@ -93,18 +93,34 @@ describe('linkGuard: one link look (rulebook 1)', () => {
       'routes/settings/discovery/[id]/+page.svelte': 1 // Open (a result's address)
     };
     const found: Record<string, number> = {};
+    const unmarked: string[] = [];
     for (const f of files(SRC)) {
       const markup = readFileSync(f, 'utf8').replace(/<style[\s\S]*?<\/style>/, '');
-      const n = [...markup.matchAll(/<a\b[^>]*?\sclass="[^"]*\bbtn-/g)].length;
-      if (n) found[relative(SRC, f)] = n;
+      // Every <a …> start tag, over several lines, with a static class="…" or a dynamic class={…}.
+      for (const m of markup.matchAll(/<a\b((?:[^>{]|\{[^}]*\})*)>/g)) {
+        const attrs = m[1];
+        const stat = attrs.match(/\sclass="([^"]*)"/)?.[1] ?? '';
+        const dyn = attrs.match(/\sclass=\{([^}]*)\}/)?.[1] ?? '';
+        const dirs = [...attrs.matchAll(/\sclass:(btn-[\w-]+)/g)].map((d) => d[1]).join(' ');
+        if (!/\bbtn-(primary|secondary|danger|warning)\b/.test(`${stat} ${dyn} ${dirs}`)) continue;
+        const rel = relative(SRC, f);
+        found[rel] = (found[rel] ?? 0) + 1;
+        // The exact marker app.css reads (a:not(.btn):hover), written out, never built at run time.
+        if (dyn || dirs || !stat.split(/\s+/).includes('btn')) unmarked.push(`${rel}: <a${attrs.slice(0, 60)}…>`);
+      }
     }
     expect(found).toEqual(ALLOWED_BUTTON_LINKS);
+    expect(unmarked).toEqual([]);
   });
 
   it('a link drawn as a button keeps its button colours on hover (the link hover is for plain links only)', () => {
     const app = readFileSync(join(SRC, 'app.css'), 'utf8');
     expect(app).not.toMatch(/(^|\n)a:hover \{/);
-    expect(app).toMatch(/\na:not\(\[class\*="btn-"\]\):hover \{/);
-    expect(app).toMatch(/\[data-theme="light"\] a:not\(\[class\*="btn-"\]\):hover \{/);
+    // An exact marker class, never a substring match (a plain link whose class merely contains "btn-" keeps
+    // its hover colour).
+    expect(app).not.toMatch(/class\*=/);
+    expect(app).toMatch(/\na:not\(\.btn\):hover \{/);
+    expect(app).toMatch(/\[data-theme="light"\] a:not\(\.btn\):hover \{/);
+    expect(readFileSync(join(SRC, 'lib/components/shared/Button.svelte'), 'utf8')).toMatch(/class="btn btn-\{variant\}/);
   });
 });

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Button from '$lib/components/shared/Button.svelte';
   // The SSH script pop-up (mounted once, in the layout): where it runs, one coloured status bar that
   // starts with a bold word (Running · m:ss with Stop, Finished, Failed, Stopped, Ended early, or why it
   // couldn't run in that refusal's own words), the live output with its errors marked, then Run again.
@@ -73,7 +74,7 @@
   <!-- The × closes it (as every dialog); the footer has only Run again, once the run has ended. -->
   {#snippet againFooter()}
     <div class="actions">
-      <button type="button" class="btn-secondary" onclick={() => runs.runAgain(shown.key)}><Icon icon="mdi:replay" width="18" /> Run again</button>
+      <Button variant="secondary" onclick={() => runs.runAgain(shown.key)}><Icon icon="mdi:replay" width="18" /> Run again</Button>
     </div>
   {/snippet}
   <Modal id="script-run" title={run.name} titleIcon="mdi:script-text-play-outline" onClose={close} size="large" contentClass="script-run-modal" footer={!active && canAgain ? againFooter : undefined}>
@@ -89,9 +90,9 @@
           <span class="timer" role="timer" aria-live="off" data-testid="run-timer">· {formatClock(clock - run.startedAt)}</span>
         {/if}
         {#if active && run.runId}
-          <button type="button" class="btn-danger stop" onclick={() => void runs.stop(run.key)} disabled={run.stopping}>
+          <Button variant="danger" class="stop" onclick={() => void runs.stop(run.key)} disabled={run.stopping}>
             <Icon icon="mdi:stop" width="18" /> Stop
-          </button>
+          </Button>
         {/if}
       </div>
       {#if (run.phase === 'failed-to-start' || run.phase === 'lost') && run.error && (run.error.reason || run.error.link)}
@@ -186,7 +187,7 @@
   .state b {
     font-weight: 700;
   }
-  .status .stop {
+  .status :global(.stop) {
     margin-left: auto;
   }
   .spin-wrap {
@@ -242,7 +243,7 @@
     justify-content: flex-end;
     width: 100%;
   }
-  .actions button {
+  .actions :global(button) {
     display: inline-flex;
     align-items: center;
     gap: 0.35rem;

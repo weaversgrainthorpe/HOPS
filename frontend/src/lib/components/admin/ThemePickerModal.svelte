@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Button from '$lib/components/shared/Button.svelte';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import Icon from '@iconify/svelte';
   import { theme, setTheme, applyThemePreset, previewTheme, restoreTheme, snapshotTheme, storedThemePreset } from '$lib/stores/theme';
@@ -344,10 +345,10 @@
           <span>Show recently used</span>
         </label>
         <p class="recent-note">A row of the tiles you open most, above the tabs. Kept in this browser only; nothing is sent to the server.</p>
-        <button type="button" class="btn-secondary recent-clear" onclick={clearRecentHistory}>
+        <Button variant="secondary" class="recent-clear" onclick={clearRecentHistory}>
           <Icon icon="mdi:history" width="18" />
           Clear history
-        </button>
+        </Button>
       </section>
 
       <div class="info-box">
@@ -521,7 +522,7 @@
     font-size: var(--font-tiny);
     color: var(--text-secondary);
   }
-  .recent-clear {
+  :global(.recent-clear) {
     display: inline-flex;
     align-items: center;
     gap: 0.4rem;

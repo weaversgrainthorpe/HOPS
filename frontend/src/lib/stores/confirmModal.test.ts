@@ -123,4 +123,33 @@ describe('confirmModal store', () => {
 		closeConfirmModal(false);
 		await expect(asked).resolves.toBe('cancel');
 	});
+
+	// Task 74 fix round 2: where focus starts. A plain question on its main button; a danger or a warning
+	// (Restore, Restart HOPS) on Cancel, so Enter never runs a step that destroys or signs everyone out.
+	for (const [style, focusedName] of [[undefined, 'Go ahead'], ['danger', 'Cancel'], ['warning', 'Cancel']] as const) {
+		it(`opening focus: ${style ?? 'plain'} question → ${focusedName}`, async () => {
+			const { render, screen, waitFor } = await import('@testing-library/svelte');
+			const ConfirmModal = (await import('$lib/components/ConfirmModal.svelte')).default;
+			render(ConfirmModal);
+			const asked = confirm({ title: 'Sure?', message: 'm', confirmText: 'Go ahead', ...(style ? { confirmStyle: style } : {}) });
+			await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: focusedName })));
+			closeConfirmModal(false);
+			await expect(asked).resolves.toBe(false);
+		});
+	}
+
+	it('Enter on the question\'s link follows the link and does not confirm', async () => {
+		const { render, screen } = await import('@testing-library/svelte');
+		const ConfirmModal = (await import('$lib/components/ConfirmModal.svelte')).default;
+		render(ConfirmModal);
+		const asked = confirm({ title: 'Sure?', message: 'm', link: { href: '#backups', text: 'Which backups HOPS keeps' } });
+		const link = await screen.findByRole('link', { name: 'Which backups HOPS keeps' });
+		link.focus();
+		const ev = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+		link.dispatchEvent(ev);
+		expect(ev.defaultPrevented).toBe(false); // the browser follows the link
+		expect(get(confirmModalState).isOpen).toBe(true);
+		closeConfirmModal(false);
+		await expect(asked).resolves.toBe(false);
+	});
 });

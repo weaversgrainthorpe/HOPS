@@ -76,9 +76,9 @@
     {#if $dirty}
       <Button variant="secondary" size="small" loading={savingNew} onclick={saveAsNew}>Save as a new dashboard</Button>
     {/if}
-    <button type="button" class="btn-secondary btn-sm" onclick={leaveAfterGone} disabled={savingNew}>
+    <Button variant="secondary" size="small" onclick={leaveAfterGone} disabled={savingNew}>
       {$dirty ? 'Leave edit mode (lose my changes)' : 'Leave edit mode'}
-    </button>
+    </Button>
   </div>
 {:else if $leaseLost}
   <!-- Another browser holds this dashboard's edit lease now: the draft is kept, and can't be saved
@@ -92,9 +92,9 @@
     {#if $dirty}
       <Button variant="secondary" size="small" loading={savingNew} onclick={saveAsNew}>Save my version as a new dashboard</Button>
     {/if}
-    <button type="button" class="btn-secondary btn-sm" onclick={leaveAfterGone} disabled={savingNew}>
+    <Button variant="secondary" size="small" onclick={leaveAfterGone} disabled={savingNew}>
       {$dirty ? 'Leave edit mode (lose my changes)' : 'Leave edit mode'}
-    </button>
+    </Button>
   </div>
 {:else if $sessionConflict}
   <div class="conflict-banner status-banner tone-error" role="alert">
@@ -104,12 +104,12 @@
       {#if newProblem}<br />{newProblem}{/if}
     </span>
     <Button variant="secondary" size="small" loading={savingNew} disabled={reloading} onclick={saveAsNew}>Save my version as a new dashboard</Button>
-    <button type="button" class="btn-secondary btn-sm" onclick={reloadSession} disabled={reloading || savingNew}>
+    <Button variant="secondary" size="small" onclick={reloadSession} disabled={reloading || savingNew}>
       {reloading ? 'Reloading…' : 'Reload (lose my changes)'}
-    </button>
-    <button type="button" class="btn-secondary btn-sm" onclick={keepEditingAfterConflict} disabled={reloading || savingNew}>
+    </Button>
+    <Button variant="secondary" size="small" onclick={keepEditingAfterConflict} disabled={reloading || savingNew}>
       Keep editing
-    </button>
+    </Button>
   </div>
 {:else if $saveConflict}
   <div class="conflict-banner status-banner tone-error" role="alert">
@@ -117,9 +117,9 @@
     <span class="text">
       This dashboard was changed somewhere else, so your last change was <strong>not</strong> saved.
     </span>
-    <button type="button" class="btn-secondary btn-sm" onclick={reload} disabled={reloading}>
+    <Button variant="secondary" size="small" onclick={reload} disabled={reloading}>
       {reloading ? 'Reloading…' : 'Reload'}
-    </button>
+    </Button>
   </div>
 {/if}
 

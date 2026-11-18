@@ -277,7 +277,7 @@
   {#snippet footer()}
     <div class="modal-actions">
       {#if preview}
-        <button type="button" class="btn-secondary" onclick={back} disabled={importing}>Back</button>
+        <Button variant="secondary" onclick={back} disabled={importing}>Back</Button>
       {/if}
       <!-- Done: only the × (an information-only dialog has no footer Close). -->
       {#if !done && !partial}<ActionButton action="cancel" onclick={onClose} />{/if}

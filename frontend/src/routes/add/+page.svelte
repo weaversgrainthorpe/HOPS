@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Button from '$lib/components/shared/Button.svelte';
   import DestinationTree, { type TreeRow } from '$lib/components/editor/DestinationTree.svelte';
   import { linkUrlProblem } from '$lib/utils/tileUrl';
   import CopyButton from '$lib/components/shared/CopyButton.svelte';
@@ -489,7 +490,7 @@
         <PanelClose onclick={closeWindow} label="Close this tab" />
         <p class="ok" role="status">Added "{cleanName(name)}" to {added.dashboardName}.{added.how === 'saved-notified' ? ' The tab editing it was updated.' : ''}</p>
         <div class="actions">
-          <a class="btn-primary" href={added.href}>Open the dashboard</a>
+          <a class="btn btn-primary" href={added.href}>Open the dashboard</a>
         </div>
       {/if}
       {#if closeNote}<p class="muted" role="status">{closeNote}</p>{/if}
@@ -559,7 +560,7 @@
 
         <div class="actions">
           <ActionButton action="cancel" onclick={leave} />
-          <button type="submit" class="btn-primary" disabled={busy}>{busy || waitingForLookup ? 'Adding…' : 'Add'}</button>
+          <Button variant="primary" type="submit" disabled={busy}>{busy || waitingForLookup ? 'Adding…' : 'Add'}</Button>
         </div>
       </form>
       {#if closeNote}<p class="muted" role="status">{closeNote}</p>{/if}

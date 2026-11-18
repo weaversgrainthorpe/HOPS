@@ -124,4 +124,20 @@ describe('button vocabulary', () => {
     expect(button).not.toMatch(/\.btn-(primary|secondary|danger|warning|ghost|success)\b[^{]*\{/);
     expect(button).not.toMatch(/'ghost'/);
   });
+
+  // UI rulebook 15 (Decision 10, Task 74 fix round 2): every button is the shared Button or ActionButton.
+  // A raw <button> that draws a button kind itself (class="btn-…", class:btn-…, or one built in class={…})
+  // fails here. Button and ActionButton are the two that may.
+  it('no raw <button> draws a button kind: Button or ActionButton only', () => {
+    const OWNERS = new Set(['lib/components/shared/Button.svelte', 'lib/components/shared/ActionButton.svelte']);
+    const bad: string[] = [];
+    for (const { rel, text } of files) {
+      if (OWNERS.has(rel)) continue;
+      const markup = text.replace(/<style[\s\S]*?<\/style>/, '');
+      for (const m of markup.matchAll(new RegExp(`<button\\b(${ATTRS})>`, 'g'))) {
+        if (/\bbtn-(primary|secondary|danger|warning|sm|icon)\b/.test(m[1])) bad.push(`${rel}:${markup.slice(0, m.index).split('\n').length}`);
+      }
+    }
+    expect(bad).toEqual([]);
+  });
 });

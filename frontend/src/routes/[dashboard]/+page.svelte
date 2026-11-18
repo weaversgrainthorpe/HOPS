@@ -77,7 +77,7 @@
   <div class="not-found">
     <h1>Dashboard not found</h1>
     <p>The dashboard "/{$page.params.dashboard}" doesn't exist.</p>
-    <a class="btn-primary" href="/">Go home</a>
+    <a class="btn btn-primary" href="/">Go home</a>
   </div>
 {/if}
 

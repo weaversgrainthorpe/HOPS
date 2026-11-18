@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Button from '$lib/components/shared/Button.svelte';
   import { errorReason } from '$lib/utils/errors';
   /**
    * THE group for one icon or background picture on Settings › Icons and Settings › Backgrounds, laid
@@ -136,8 +137,8 @@
       {/each}
     </ul>
     {#if places.length > PLACES_SHOWN}
-      <button type="button" class="btn-secondary more" aria-expanded={showAll} onclick={() => (showAll = !showAll)}
-        >{showAll ? 'Show fewer' : `Show all ${places.length}`}</button>
+      <Button variant="secondary" class="usage-more" aria-expanded={showAll} onclick={() => (showAll = !showAll)}
+        >{showAll ? 'Show fewer' : `Show all ${places.length}`}</Button>
     {/if}
   {/if}
 </li>
@@ -279,7 +280,7 @@
     border-top: 1px solid var(--border);
   }
 
-  .more {
+  :global(.usage-more) {
     margin-top: 0.5rem;
   }
 </style>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Button from '$lib/components/shared/Button.svelte';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   // THE one Move or copy dialog ("Move or copy to…" in the selection bar, the item menu, and the
   // tile and folder dialogs), with a tree picker: every dashboard > tab > folder (any depth). The
@@ -269,9 +270,9 @@
     <div class="actions">
       <ActionButton action="cancel" onclick={onClose} />
       <ActionButton action="copy" disabled={copyOff} onclick={() => go('copy')} />
-      <button type="button" class="btn-primary" disabled={moveOff} onclick={() => go('move')}>
+      <Button variant="primary" disabled={moveOff} onclick={() => go('move')}>
         <Icon icon="mdi:folder-move" width="18" />Move
-      </button>
+      </Button>
     </div>
   {/snippet}
 </Modal>
@@ -283,5 +284,5 @@
   .save-first { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
   .note { margin: 0; color: var(--text-secondary); font-size: var(--font-tiny); }
   .actions { display: flex; justify-content: flex-end; gap: 0.5rem; width: 100%; }
-  .actions button { display: inline-flex; align-items: center; gap: 0.35rem; }
+  .actions :global(button) { display: inline-flex; align-items: center; gap: 0.35rem; }
 </style>

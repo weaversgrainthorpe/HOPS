@@ -69,8 +69,8 @@
   class:full-width={fullWidth}
   class:loading
   disabled={isDisabled}
-  aria-busy={loading || undefined}
-  aria-label={ariaLabel}
+  aria-busy={loading || rest['aria-busy'] || undefined}
+  aria-label={ariaLabel ?? rest['aria-label']}
   onclick={onclick}
 >
   {#if loading}

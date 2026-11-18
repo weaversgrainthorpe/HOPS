@@ -1123,7 +1123,7 @@
                       href={addr}
                       target="_blank"
                       rel="noopener noreferrer"
-                      class="btn-secondary btn-sm open-link"
+                      class="btn btn-secondary btn-sm open-link"
                       aria-label={`Open ${rowName} in a new tab`}
                       title="Open this address in a new tab"
                     >

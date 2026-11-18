@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Button from '$lib/components/shared/Button.svelte';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   // Settings › Dashboards: tiles that point at the same address (imports, Discovery or copies),
   // with a merge that keeps one and deletes the others. A merge is a normal layout edit: one
@@ -200,7 +201,7 @@
             </div>
           {:else}
             <div class="btns">
-              <button type="button" class="btn-secondary" disabled={busy} onclick={() => startMerge(g)}>Merge, keeping the selected tile…</button>
+              <Button variant="secondary" disabled={busy} onclick={() => startMerge(g)}>Merge, keeping the selected tile…</Button>
             </div>
           {/if}
           {#if refusal && merging === g.key}<p class="error" role="alert" data-merge-refusal>{refusal}</p>{/if}
@@ -209,7 +210,7 @@
       {#if shown.length > visible.length}
         <p class="more" data-dup-more>
           <span class="muted">Showing {visible.length} of {shown.length} groups.</span>
-          <button type="button" class="btn-secondary" onclick={() => (limit += PAGE)}>Show {Math.min(PAGE, shown.length - visible.length)} more</button>
+          <Button variant="secondary" onclick={() => (limit += PAGE)}>Show {Math.min(PAGE, shown.length - visible.length)} more</Button>
         </p>
       {/if}
     {/if}
