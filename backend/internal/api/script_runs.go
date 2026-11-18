@@ -77,7 +77,7 @@ func (r *Router) dropStream(ip string) {
 func runErrorText(code, computer string) string {
 	switch code {
 	case helpers.CodeOffline:
-		return fmt.Sprintf("'%s' isn't connected to HOPS right now.", computer)
+		return fmt.Sprintf("\"%s\" isn't connected to HOPS right now.", computer)
 	case helpers.CodeUnknown:
 		return "This tile's computer isn't set up on this HOPS."
 	case helpers.CodeSignIn:
@@ -87,7 +87,7 @@ func runErrorText(code, computer string) string {
 	case helpers.CodeRateLimited:
 		return "Too many runs started from here in the last minute. Wait a moment."
 	case helpers.CodeOutdated:
-		return fmt.Sprintf("The helper on '%s' is too old for this HOPS. Update it (Settings › HOPS helpers).", computer)
+		return fmt.Sprintf("The helper on \"%s\" is too old for this HOPS. Update it (Settings › HOPS helpers).", computer)
 	case helpers.CodeNoRun:
 		return "HOPS doesn't have this run any more: it ended over 10 minutes ago, or HOPS restarted."
 	case helpers.CodeTooMany:

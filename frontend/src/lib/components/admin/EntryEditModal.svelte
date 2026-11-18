@@ -816,7 +816,7 @@
               {:else if computers.length === 0}
                 No computer has the HOPS helper yet. <a href="/settings/helpers" target="_blank" rel="noopener">Add one in Settings › HOPS helpers</a>.
               {:else if chosenComputer && !chosenComputer.online}
-                '{chosenComputer.name}' is offline: the tile can't run until it's connected again.
+                "{chosenComputer.name}" is offline: the tile can't run until it's connected again.
               {:else if !chosenComputer}
                 The computers with the HOPS helper (Settings › HOPS helpers). The script runs there.
               {/if}

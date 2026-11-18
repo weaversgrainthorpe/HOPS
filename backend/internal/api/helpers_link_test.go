@@ -676,7 +676,7 @@ func TestHelperActionsLiveThenStale(t *testing.T) {
 	}
 	json.Unmarshal(w.Body.Bytes(), &stale)
 	if w.Code != 200 || !stale.Stale || stale.At == nil || !strings.Contains(string(stale.Listing), "say-hello") ||
-		stale.Problem != "'pgdev' isn't connected to HOPS right now. This is the last list HOPS saw." {
+		stale.Problem != "\"pgdev\" isn't connected to HOPS right now. This is the last list HOPS saw." {
 		t.Errorf("stale: %d %s", w.Code, w.Body)
 	}
 	if w := g.admin("GET", "/api/helpers/nope/actions", ""); w.Code != http.StatusNotFound {

@@ -553,7 +553,7 @@ func (r *Router) handleHelperActions(w http.ResponseWriter, req *http.Request, i
 		case errors.Is(err, helpers.ErrOffline):
 			problem = runErrorText(helpers.CodeOffline, h.Name)
 		default:
-			problem = fmt.Sprintf("'%s' didn't send its actions within %d seconds.", h.Name, int(listWait/time.Second))
+			problem = fmt.Sprintf("\"%s\" didn't send its actions within %d seconds.", h.Name, int(listWait/time.Second))
 			slog.Warn("a helper didn't answer a request for its actions", "component", "helpers", "helper", id, "error", err)
 		}
 	}

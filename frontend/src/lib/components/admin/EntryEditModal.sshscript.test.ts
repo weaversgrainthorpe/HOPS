@@ -262,15 +262,15 @@ describe('EntryEditModal: SSH script tiles', () => {
 
   it('an offline computer: its last known list, marked with its time and why', async () => {
     h.getHelperActions.mockResolvedValue({
-      listing, stale: true, at: '2026-11-08T21:05:00Z', problem: "'nas.example.lan' isn't connected to HOPS right now. This is the last list HOPS saw."
+      listing, stale: true, at: '2026-11-08T21:05:00Z', problem: "\"nas.example.lan\" isn't connected to HOPS right now. This is the last list HOPS saw."
     });
     open({ ...script, computer: 'h-nas' });
     const action = (await screen.findByRole('combobox', { name: 'Script *' })) as HTMLSelectElement;
     expect([...action.options].map((o) => o.value)).toEqual(['', 'backup', 'restart-plex']);
     const stale = screen.getByTestId('script-action-stale');
     expect(stale.textContent).toContain('Last known list, from 8 Nov 2026');
-    expect(stale.textContent).toContain("'nas.example.lan' isn't connected to HOPS right now. This is the last list HOPS saw.");
-    expect(text()).toContain("'nas.example.lan' is offline: the tile can't run until it's connected again.");
+    expect(stale.textContent).toContain("\"nas.example.lan\" isn't connected to HOPS right now. This is the last list HOPS saw.");
+    expect(text()).toContain("\"nas.example.lan\" is offline: the tile can't run until it's connected again.");
   });
 
   it('choosing another computer lists its actions', async () => {
@@ -306,7 +306,7 @@ describe('EntryEditModal: SSH script tiles', () => {
   });
 
   it.each([
-    [{ listing: null, stale: true, at: null, problem: "'pgdev' isn't connected to HOPS right now. HOPS hasn't seen its actions yet." },
+    [{ listing: null, stale: true, at: null, problem: "\"pgdev\" isn't connected to HOPS right now. HOPS hasn't seen its actions yet." },
       "HOPS has no list of the scripts on 'pgdev' yet.", "HOPS hasn't seen its actions yet."],
   ])('no list: a text box saying why (%#)', async (view, why, reason) => {
     h.getHelperActions.mockResolvedValue(view);
@@ -322,11 +322,11 @@ describe('EntryEditModal: SSH script tiles', () => {
   });
 
   it('the actions can\'t be asked for: a text box with HOPS\'s reason', async () => {
-    h.getHelperActions.mockRejectedValue(new Error("'pgdev' didn't send its actions within 10 seconds."));
+    h.getHelperActions.mockRejectedValue(new Error("\"pgdev\" didn't send its actions within 10 seconds."));
     open(script);
     await screen.findByRole('textbox', { name: 'Script *' });
     expect(text()).toContain("HOPS couldn't get the scripts on 'pgdev'.");
-    expect(text()).toContain("'pgdev' didn't send its actions within 10 seconds.");
+    expect(text()).toContain("\"pgdev\" didn't send its actions within 10 seconds.");
   });
 
   it('the HOPS actions folder can\'t be read: its error, and a text box (never an empty list read as fine)', async () => {
