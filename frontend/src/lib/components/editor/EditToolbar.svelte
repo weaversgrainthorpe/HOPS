@@ -196,20 +196,20 @@
   <div class="controls">
     <div class="group">
       <button type="button" class="tb btn-secondary btn-sm" aria-label="Add tile" title="Add tile" onclick={() => openDialog({ kind: 'tile', to: currentContainer(tabId) })}>
-        <Icon icon="mdi:plus" width="16" /><span class="tb-label">Add tile</span>
+        <Icon icon="mdi:plus" width="16" /><span class="label-folds">Add tile</span>
       </button>
       <button type="button" class="tb btn-secondary btn-sm" aria-label="Add folder" title="Add folder" onclick={() => openDialog({ kind: 'folder', to: currentContainer(tabId) })}>
-        <Icon icon="mdi:folder-plus" width="16" /><span class="tb-label">Add folder</span>
+        <Icon icon="mdi:folder-plus" width="16" /><span class="label-folds">Add folder</span>
       </button>
       <button type="button" class="tb btn-secondary btn-sm" aria-label="Add tab" title="Add tab" onclick={onAddTab}>
-        <Icon icon="mdi:tab-plus" width="16" /><span class="tb-label">Add tab</span>
+        <Icon icon="mdi:tab-plus" width="16" /><span class="label-folds">Add tab</span>
       </button>
     </div>
     {#if onEditDashboard}
       <div class="group">
         <!-- The dashboard's own edit button: a pencil and "Dashboard", the same button as its neighbours. -->
         <button type="button" class="tb btn-secondary btn-sm" onclick={onEditDashboard} aria-label="Edit dashboard" title="Edit dashboard">
-          <Icon icon="mdi:pencil" width="16" /><span class="tb-label">Dashboard</span>
+          <Icon icon="mdi:pencil" width="16" /><span class="label-folds">Dashboard</span>
         </button>
       </div>
     {/if}
@@ -229,13 +229,13 @@
       </span>
       <button type="button" class="tb btn-secondary btn-sm" aria-label={ACTIONS.undo.label} onclick={undo} disabled={!canUndo || !!$sessionBusy}
         title={!canUndo && $session?.undoDropped ? `Nothing more to undo: Undo keeps your last ${UNDO_CAP} changes` : undoesMove ? 'Undo the move to another dashboard: puts both dashboards back (Ctrl+Z)' : 'Undo (Ctrl+Z)'}>
-        <Icon icon={ACTIONS.undo.icon} width="16" /><span class="tb-label">{ACTIONS.undo.label}</span>
+        <Icon icon={ACTIONS.undo.icon} width="16" /><span class="label-folds">{ACTIONS.undo.label}</span>
       </button>
       <button type="button" class="tb btn-secondary btn-sm" aria-label={ACTIONS.redo.label} onclick={redo} disabled={!canRedo || !!$sessionBusy} title="Redo (Ctrl+Shift+Z or Ctrl+Y)">
-        <Icon icon={ACTIONS.redo.icon} width="16" /><span class="tb-label">{ACTIONS.redo.label}</span>
+        <Icon icon={ACTIONS.redo.icon} width="16" /><span class="label-folds">{ACTIONS.redo.label}</span>
       </button>
       <button type="button" class="tb btn-secondary btn-sm" aria-label={ACTIONS.discard.label} onclick={() => discard()} disabled={!$dirty || saving} title="Discard all unsaved changes">
-        <Icon icon={ACTIONS.discard.icon} width="16" /><span class="tb-label">{ACTIONS.discard.label}</span>
+        <Icon icon={ACTIONS.discard.icon} width="16" /><span class="label-folds">{ACTIONS.discard.label}</span>
       </button>
       <span class="save-slot">
         <!-- While a save is in flight it says so (a big dashboard on a small server takes seconds). Both
@@ -397,9 +397,9 @@
     font-weight: 600;
     white-space: nowrap;
   }
-  /* Narrow screens (the navbar folds its text-size buttons the same way): the less-used buttons become
-     icon-only (their name stays their accessible name and tip), Save keeps its word, and the row wraps
-     rather than scrolling sideways, so every button, Save above all, is always fully in view. */
+  /* Narrow screens (768 px and under, a fixed breakpoint): the less-used buttons become icon-only
+     (app.css .label-folds; their name stays their accessible name and tip), Save keeps its word, and the
+     row wraps rather than scrolling sideways, so every button, Save above all, is always fully in view. */
   @media (max-width: 768px) {
     .edit-toolbar {
       left: 0.5rem;
@@ -412,14 +412,6 @@
     }
     .controls {
       gap: 0.4rem 0.5rem;
-    }
-    .tb-label {
-      position: absolute;
-      width: 1px;
-      height: 1px;
-      overflow: hidden;
-      clip-path: inset(50%);
-      white-space: nowrap;
     }
     /* Comfortable touch targets on phones. */
     .tb {

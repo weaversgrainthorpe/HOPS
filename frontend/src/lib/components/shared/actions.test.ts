@@ -12,7 +12,7 @@ describe('the one set of action buttons', () => {
   it('has one plain word per action', () => {
     expect(Object.fromEntries(Object.entries(ACTIONS).map(([k, a]) => [k, a.label]))).toEqual({
       save: 'Save', create: 'Create', add: 'Add', edit: 'Edit…', discard: 'Discard', undo: 'Undo', redo: 'Redo',
-      cancel: 'Cancel', close: 'Close', delete: 'Delete', duplicate: 'Duplicate', reset: 'Reset to default',
+      cancel: 'Cancel', delete: 'Delete', duplicate: 'Duplicate', reset: 'Reset to default',
       retry: 'Retry', copy: 'Copy', 'turn-off': 'Turn off', 'turn-on': 'Turn on', dismiss: 'Dismiss', restore: 'Restore', rename: 'Rename…', export: 'Export'
     });
   });
@@ -49,7 +49,7 @@ describe('the one set of action buttons', () => {
     expect(actionClass('create')).toBe('btn-primary');
     expect(actionClass('add')).toBe('btn-primary');
     expect(actionClass('delete')).toBe('btn-danger');
-    for (const k of ['edit', 'discard', 'undo', 'redo', 'cancel', 'close', 'duplicate', 'reset', 'retry', 'copy', 'dismiss'] as const) {
+    for (const k of ['edit', 'discard', 'undo', 'redo', 'cancel', 'duplicate', 'reset', 'retry', 'copy', 'dismiss'] as const) {
       expect(actionClass(k)).toBe('btn-secondary');
     }
   });

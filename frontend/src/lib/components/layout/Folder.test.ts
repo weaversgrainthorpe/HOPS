@@ -1037,7 +1037,7 @@ describe('edit mode looks the same (WYSIWYG), plus handles', () => {
       expect(within(inBar).getByRole('button', { name: 'Make this folder big enough' })).toBeInTheDocument();
     }
   });
-  it('K2: the bar\'s red mark is the one warning (its name and popup say the notes, no native title); its fix is named only for what it does', async () => {
+  it('K2: the bar\'s red mark is the one warning (its name and popup say the notes, no native title); its fix is named, and tipped, only for what it does', async () => {
     const { container } = await renderEditing([folder('f', [kid('a'), sub('s', kids(12, 'x'))], { placement: { x: 0, y: 0, w: 12, h: 3 } })]);
     openInPlace('d1', 'f', 's');
     await tick();
@@ -1050,7 +1050,8 @@ describe('edit mode looks the same (WYSIWYG), plus handles', () => {
     expect(notes).toMatch(/This folder isn't big enough for what's in it|can't be shown at (?:its|their) full size/);
     // The fix: its tip and accessible name are exactly what a click does, never the note.
     const fix = inBar.querySelector('.bar-fix') as HTMLButtonElement;
-    expect(fix.hasAttribute('title')).toBe(false);
+    // An icon-only button always keeps its hover name (only the warning mark drops the native title).
+    expect(fix.getAttribute('title')).toBe('Make this folder big enough');
     expect(fix.getAttribute('aria-label')).toBe('Make this folder big enough');
     // The mark: a button named by the notes; a press shows them with the fix (the tightest bar's only way to it).
     const mark = inBar.querySelector('[data-folder-notes-mark]') as HTMLElement;

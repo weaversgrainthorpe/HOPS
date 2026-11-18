@@ -50,7 +50,8 @@ const UNREADABLE = 'the server sent an unreadable answer';
 
 const isStrList = (v: unknown) => v === undefined || (Array.isArray(v) && v.every((s) => typeof s === 'string'));
 
-function isUse(u: unknown): u is BackgroundUse {
+/** One place a picture is used, as the server sends it (the usage read and a refused delete's 409). */
+export function isUse(u: unknown): u is BackgroundUse {
 	if (!u || typeof u !== 'object') return false;
 	const o = u as Record<string, unknown>;
 	return (

@@ -74,7 +74,7 @@ describe('ScriptRunPopup: a run', () => {
 		[{ status: 'stopped', durationMs: 28300 }, 'Stopped by you after 0:28.', 'warn'],
 		[{ status: 'timed-out', durationMs: 300000 }, 'Stopped after its time limit (5 minutes).', 'warn'],
 		[{ status: 'could-not-start', durationMs: 0, reason: 'permission denied' }, "Couldn't start. Permission denied.", 'bad'],
-		[{ status: 'missing-action', durationMs: 0 }, "Couldn't start. This computer's HOPS actions folder has no script called 'restart-plex'.", 'bad'],
+		[{ status: 'missing-action', durationMs: 0 }, "Couldn't start. This computer's HOPS actions folder has no script called \"restart-plex\".", 'bad'],
 		[{ status: 'lost', durationMs: 0, reason: "The helper on 'pgdev' restarted, which stops a running script, so this run ended early." }, "Ended early. The helper on 'pgdev' restarted, which stops a running script.", 'warn'],
 		[{ status: 'offline', durationMs: 0, reason: "'pgdev' stopped answering while 'restart-plex' ran; its end wasn't seen." }, "Ended early. 'pgdev' stopped answering while 'restart-plex' ran; its end wasn't seen.", 'warn']
 	])('end %o reads "%s" in a %s bar; Stop goes, Run again and Close come', async (e, want, tone) => {
@@ -166,7 +166,7 @@ describe('ScriptRunPopup: a run', () => {
 		const { runs } = setup({ startRun: vi.fn(async () => Promise.reject(new RunError('computer-offline', { computer: 'pgdev' }))) });
 		await runs.run(tileInfo(tile(), 'd1'));
 		await screen.findByRole('dialog', { name: 'Restart Plex' });
-		expect(screen.getByTestId('run-state').textContent).toBe("Couldn't run. 'pgdev' isn't connected to HOPS right now, so 'Restart Plex' can't run.");
+		expect(screen.getByTestId('run-state').textContent).toBe("Couldn't run. \"pgdev\" isn't connected to HOPS right now, so \"Restart Plex\" can't run.");
 		expect(screen.getByTestId('run-where').textContent).toBe('on pgdev');
 	});
 

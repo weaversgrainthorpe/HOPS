@@ -11,6 +11,7 @@
    * Change icon (`changeIcon`), and its count line says what uses it (`countText`).
    */
   import Icon from '@iconify/svelte';
+  import Button from '$lib/components/shared/Button.svelte';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import CategoryRenameForm from '$lib/components/admin/CategoryRenameForm.svelte';
   import EmptyState from '$lib/components/shared/EmptyState.svelte';
@@ -147,7 +148,7 @@
                 <!-- Labelled small buttons, as Your icons' rows (a short row of two or three actions). -->
                 <ActionButton action="rename" small onclick={() => (renamingId = c.id)} ariaLabel={`Rename category ${c.name}`} />
                 {#if changeIcon && pickIcon}
-                  <button type="button" class="btn-secondary btn-sm" onclick={() => void chooseIconFor(c)} disabled={iconBusyId === c.id} aria-busy={iconBusyId === c.id || undefined} aria-label={`Change the icon of category ${c.name}`}><Icon icon="mdi:image-edit-outline" width="16" />Change icon…</button>
+                  <Button variant="secondary" size="small" icon="mdi:image-edit-outline" loading={iconBusyId === c.id} ariaLabel={`Change the icon of category ${c.name}`} onclick={() => void chooseIconFor(c)}>Change icon…</Button>
                 {/if}
                 <ActionButton action="delete" small onclick={() => ondelete(c)} disabled={busy} ariaLabel={`Delete category ${c.name}`} />
               </span>
@@ -227,7 +228,6 @@
   .small {
     font-size: 0.85rem;
   }
-
 
   .cat-actions {
     display: flex;

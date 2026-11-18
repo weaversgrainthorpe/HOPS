@@ -1224,7 +1224,6 @@
     color: var(--color-warning);
   }
 
-
   .form-group label {
     display: block;
     margin-bottom: 0.5rem;

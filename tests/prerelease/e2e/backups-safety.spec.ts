@@ -157,7 +157,7 @@ c.commit()
 		fs.chmodSync(backupsDir, 0o755);
 		const modal = page.locator('#backups');
 		await modal.getByRole('button', { name: 'Create backup' }).click();
-		await expect(page.locator('.toast', { hasText: 'Backup created' })).toBeVisible();
+		await expect(page.locator('.toast', { hasText: /Created ("|the backup)/ })).toBeVisible();
 		await expect(modal.locator('.problem')).toHaveCount(0);
 		await page.keyboard.press('Escape');
 		await expect(page.locator('.server-notice[role="alert"]')).toHaveCount(0);

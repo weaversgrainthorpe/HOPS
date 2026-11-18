@@ -158,7 +158,6 @@
     object-fit: contain;
   }
 
-
   .hint {
     color: var(--text-secondary);
     font-size: 0.75rem;

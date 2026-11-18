@@ -131,7 +131,7 @@ c.commit()
 		const gone = page.getByTestId('gone-table');
 		await expect(gone.locator('tbody tr')).toHaveCount(2);
 		// The added one is clearly marked: its tile may be dead.
-		await expect(gone.locator('tr', { hasText: '192.0.2.3' })).toContainText('added — tile may be dead');
+		await expect(gone.locator('tr', { hasText: '192.0.2.3' })).toContainText('Added — tile may be dead');
 		await expect(gone.locator('tr', { hasText: '192.0.2.4' })).not.toContainText('tile may be dead');
 	});
 

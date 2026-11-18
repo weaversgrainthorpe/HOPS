@@ -81,7 +81,7 @@ describe('endText: each end status has its own words', () => {
 		[{ status: 'stopped', durationMs: 2300 }, 'Stopped by you'],
 		[{ status: 'timed-out', durationMs: 300000 }, 'Stopped after its time limit (5 minutes)'],
 		[{ status: 'could-not-start', durationMs: 0, reason: 'permission denied' }, "Couldn't start: permission denied"],
-		[{ status: 'missing-action', durationMs: 0 }, "This computer's HOPS actions folder has no script called 'restart-plex'"],
+		[{ status: 'missing-action', durationMs: 0 }, "This computer's HOPS actions folder has no script called \"restart-plex\""],
 		[
 			{ status: 'lost', durationMs: 0, reason: "The helper on 'pgdev' restarted, which stops a running script, so this run ended early." },
 			"The helper on 'pgdev' restarted, which stops a running script, so this run ended early."
@@ -97,7 +97,7 @@ describe('endText: each end status has its own words', () => {
 	it('lost and offline without HOPS\'s words still say what happened', () => {
 		expect(endText({ status: 'lost', durationMs: 0 }, ctx)).toBe("The HOPS helper on this tile's computer restarted, which stops a running script, so this run ended early.");
 		expect(endText({ status: 'offline', durationMs: 0 }, ctx)).toBe(
-			"This tile's computer stopped answering while 'restart-plex' ran; its end wasn't seen."
+			"This tile's computer stopped answering while \"restart-plex\" ran; its end wasn't seen."
 		);
 	});
 
@@ -183,7 +183,7 @@ describe('running a tile', () => {
 		await r.run(tileInfo(tile({ whenClicked: 'confirm' }), 'd1'));
 		expect(f.deps.checkTile).toHaveBeenCalledWith('t1', 'd1');
 		expect(f.deps.confirm).toHaveBeenCalledWith(
-			expect.objectContaining({ message: "Run 'Restart Plex' on pgdev?", confirmText: 'Run', cancelText: 'Cancel' })
+			expect.objectContaining({ message: "Run \"Restart Plex\" on pgdev?", confirmText: 'Run', cancelText: 'Cancel' })
 		);
 		expect(f.deps.startRun).not.toHaveBeenCalled();
 		expect(get(r.popup)).toBeNull();
@@ -201,7 +201,7 @@ describe('running a tile', () => {
 		expect(f.deps.startRun).not.toHaveBeenCalled();
 		expect(get(r.runs)[KEY]).toMatchObject({
 			phase: 'failed-to-start',
-			error: { message: "'pgdev' isn't connected to HOPS right now, so 'Restart Plex' can't run." }
+			error: { message: "\"pgdev\" isn't connected to HOPS right now, so \"Restart Plex\" can't run." }
 		});
 		expect(get(r.popup)).toEqual({ kind: 'run', key: KEY });
 	});
@@ -238,19 +238,19 @@ describe('running a tile', () => {
 		r.closePopup();
 		f.streams.get(`run-${KEY}`)!(end({ status: 'failed', exitCode: 3 }));
 		await settle();
-		expect(f.toasts).toEqual([{ kind: 'error', text: "'Restart Plex' failed (the script ended with error code 3)" }]);
+		expect(f.toasts).toEqual([{ kind: 'error', text: "\"Restart Plex\" failed (the script ended with error code 3)" }]);
 	});
 
 	describe('Show the output off: toasts only', () => {
 		it.each<[Partial<EndInfo> & Pick<EndInfo, 'status'>, { kind: string; text: string }]>([
-			[{ status: 'finished', exitCode: 0 }, { kind: 'success', text: "'Restart Plex' finished" }],
-			[{ status: 'failed', exitCode: 3 }, { kind: 'error', text: "'Restart Plex' failed (the script ended with error code 3)" }],
-			[{ status: 'timed-out' }, { kind: 'error', text: "'Restart Plex': Stopped after its time limit" }],
-			[{ status: 'missing-action' }, { kind: 'error', text: "'Restart Plex': This computer's HOPS actions folder has no script called 'restart-plex'" }],
-			[{ status: 'could-not-start', reason: 'exec format error' }, { kind: 'error', text: "'Restart Plex': Couldn't start: exec format error" }],
+			[{ status: 'finished', exitCode: 0 }, { kind: 'success', text: "\"Restart Plex\" finished" }],
+			[{ status: 'failed', exitCode: 3 }, { kind: 'error', text: "\"Restart Plex\" failed (the script ended with error code 3)" }],
+			[{ status: 'timed-out' }, { kind: 'error', text: "\"Restart Plex\": Stopped after its time limit" }],
+			[{ status: 'missing-action' }, { kind: 'error', text: "\"Restart Plex\": This computer's HOPS actions folder has no script called \"restart-plex\"" }],
+			[{ status: 'could-not-start', reason: 'exec format error' }, { kind: 'error', text: '"Restart Plex": Couldn\'t start: exec format error' }],
 			[
 				{ status: 'offline', reason: "'pgdev' stopped answering while 'restart-plex' ran; its end wasn't seen." },
-				{ kind: 'error', text: "'Restart Plex': 'pgdev' stopped answering while 'restart-plex' ran; its end wasn't seen." }
+				{ kind: 'error', text: `"Restart Plex": 'pgdev' stopped answering while 'restart-plex' ran; its end wasn't seen.` }
 			]
 		])('%o', async (e, want) => {
 			const r = createRuns(f.deps);
@@ -276,16 +276,16 @@ describe('running a tile', () => {
 			[
 				'offline',
 				new RunError('computer-offline', { computer: 'pgdev' }),
-				"'pgdev' isn't connected to HOPS right now, so 'Restart Plex' can't run."
+				"\"pgdev\" isn't connected to HOPS right now, so \"Restart Plex\" can't run."
 			],
 			['unknown', new RunError('computer-unknown'), "This tile's computer isn't set up on this HOPS."],
-			['sign-in-needed', new RunError('sign-in-needed'), "'Restart Plex' runs only for people signed in to HOPS. Sign in to run it."],
+			['sign-in-needed', new RunError('sign-in-needed'), "\"Restart Plex\" runs only for people signed in to HOPS. Sign in to run it."],
 			['busy', new RunError('busy-output'), 'HOPS is holding as much script output as it can (8 MB). Try again when a run ends.'],
 			['rate-limited', new RunError('rate-limited'), 'Too many runs started from here in the last minute. Wait a moment.'],
 			[
 				'outdated',
 				new RunError('helper-outdated', { computer: 'pgdev' }),
-				"The HOPS helper on 'pgdev' is too old for this HOPS, so 'Restart Plex' can't run. Update it (Settings › HOPS helpers)."
+				"The HOPS helper on \"pgdev\" is too old for this HOPS, so \"Restart Plex\" can't run. Update it (Settings › HOPS helpers)."
 			],
 			['unreachable', new RunError('unreachable', { reason: 'Failed to fetch' }), "HOPS couldn't be reached. Check the connection to HOPS, then try again."]
 		];
@@ -307,7 +307,7 @@ describe('running a tile', () => {
 			const t = f.toasts.at(-1)!;
 			expect(t.kind).toBe('error');
 			expect(t.text).toContain(want);
-			expect(t.text).toContain("'Restart Plex'");
+			expect(t.text).toContain("\"Restart Plex\"");
 		});
 		it('every message differs from every other', () => {
 			expect(new Set(cases.map((c) => c[2])).size).toBe(cases.length);
@@ -347,8 +347,8 @@ describe('running a tile', () => {
 		r.closePopup();
 		f.streams.get(`run-${KEY}`)!({ type: 'error', error: new RunError('run-unknown') });
 		await settle();
-		expect(get(r.runs)[KEY]).toMatchObject({ phase: 'lost', error: { message: "HOPS restarted while 'Restart Plex' ran; its end wasn't seen." } });
-		expect(f.toasts).toEqual([{ kind: 'error', text: "HOPS restarted while 'Restart Plex' ran; its end wasn't seen." }]);
+		expect(get(r.runs)[KEY]).toMatchObject({ phase: 'lost', error: { message: "HOPS restarted while \"Restart Plex\" ran; its end wasn't seen." } });
+		expect(f.toasts).toEqual([{ kind: 'error', text: "HOPS restarted while \"Restart Plex\" ran; its end wasn't seen." }]);
 	});
 
 	it('Stop asks HOPS to stop the run; a refused stop is shown', async () => {
@@ -412,7 +412,7 @@ describe("what runs on a dashboard (a reload, other browsers)", () => {
 		expect(f.deps.streamRun).toHaveBeenCalledTimes(2);
 		f.streams.get('r1')!(end({ status: 'finished', exitCode: 0 }));
 		await settle();
-		expect(f.toasts).toEqual([{ kind: 'success', text: "'Restart Plex' finished" }]);
+		expect(f.toasts).toEqual([{ kind: 'success', text: "\"Restart Plex\" finished" }]);
 		// Clicking it now runs it again.
 		await r.run(tileInfo(tile(), 'd1'));
 		expect(f.deps.startRun).toHaveBeenCalledTimes(1);
@@ -429,7 +429,7 @@ describe("what runs on a dashboard (a reload, other browsers)", () => {
 		const r2 = createRuns(f.deps);
 		r2.register(tileInfo(tile(), 'd1'));
 		await r2.refresh('d1');
-		expect(f.toasts).toEqual([{ kind: 'error', text: "'Restart Plex' failed (the script ended with error code 3)" }]);
+		expect(f.toasts).toEqual([{ kind: 'error', text: "\"Restart Plex\" failed (the script ended with error code 3)" }]);
 		const r3 = createRuns(f.deps);
 		await r3.refresh('d1');
 		expect(f.toasts).toHaveLength(1);
@@ -450,14 +450,14 @@ describe("what runs on a dashboard (a reload, other browsers)", () => {
 		expect(get(r.runs)[KEY]).toMatchObject({ phase: 'running', runId: 'other' });
 		f.streams.get('other')!(end({ status: 'finished', exitCode: 0 }));
 		await vi.advanceTimersByTimeAsync(0);
-		expect(f.toasts).toEqual([{ kind: 'success', text: "'Restart Plex' finished" }]);
+		expect(f.toasts).toEqual([{ kind: 'success', text: "\"Restart Plex\" finished" }]);
 		// A run that started and ended between two looks: its end shows here too, once.
 		f.deps.activeRuns.mockResolvedValue([
 			info({ runId: 'quick', tileId: 't1', state: 'stopped', end: { status: 'stopped', durationMs: 5 } })
 		]);
 		await vi.advanceTimersByTimeAsync(1000);
 		await vi.advanceTimersByTimeAsync(1000);
-		expect(f.toasts.slice(1)).toEqual([{ kind: 'info', text: "'Restart Plex': Stopped by you" }]);
+		expect(f.toasts.slice(1)).toEqual([{ kind: 'info', text: "\"Restart Plex\": Stopped by you" }]);
 		unwatch();
 		again();
 		const calls = f.deps.activeRuns.mock.calls.length;
@@ -675,15 +675,15 @@ describe('fix round 1', () => {
 		await vi.advanceTimersByTimeAsync(10_000);
 		expect(f.deps.streamRun).toHaveBeenCalledTimes(3);
 		expect(f.toasts.filter((t) => t.kind === 'error').map((t) => t.text)).toEqual([
-			"'Restart Plex': Too many run outputs are open from here at once. Close some and try again.",
-			"'Restart Plex': Too many pages are following this run's output at once. Close some and try again."
+			"\"Restart Plex\": Too many run outputs are open from here at once. Close some and try again.",
+			"\"Restart Plex\": Too many pages are following this run's output at once. Close some and try again."
 		]);
 		// HOPS lists its end: said once, the marker goes.
 		f.deps.activeRuns.mockResolvedValue([info({ runId: 'r1', tileId: 't1', state: 'finished', end: { status: 'finished', durationMs: 5 } })]);
 		f.clock.t += 5000;
 		await vi.advanceTimersByTimeAsync(5000);
 		expect(get(r.runs)[KEY]).toMatchObject({ phase: 'ended', refused: false });
-		expect(f.toasts.at(-1)).toEqual({ kind: 'success', text: "'Restart Plex' finished" });
+		expect(f.toasts.at(-1)).toEqual({ kind: 'success', text: "\"Restart Plex\" finished" });
 		unwatch();
 	});
 
@@ -751,7 +751,7 @@ describe('fix round 1', () => {
 		await vi.advanceTimersByTimeAsync(0);
 		f.streams.get('r1')!(end({ status: 'stopped' }));
 		await vi.advanceTimersByTimeAsync(0);
-		expect(f.toasts).toEqual([{ kind: 'info', text: "'Restart Plex': Stopped by you" }]);
+		expect(f.toasts).toEqual([{ kind: 'info', text: "\"Restart Plex\": Stopped by you" }]);
 		// HOPS lists it, ended, for a while.
 		f.deps.activeRuns.mockResolvedValue([info({ runId: 'r1', tileId: 't1', state: 'stopped', end: { status: 'stopped', durationMs: 5 } })]);
 		await vi.advanceTimersByTimeAsync(2000);
@@ -786,14 +786,14 @@ describe('fix round 1', () => {
 
 	it('m2: a vanished run is worded by the boot id and its age', () => {
 		const now = 10_000_000;
-		expect(vanishedShown('X', { bootId: 'a', startedAt: now - 1000 }, 'b', now).message).toBe("HOPS restarted while 'X' ran; its end wasn't seen.");
+		expect(vanishedShown('X', { bootId: 'a', startedAt: now - 1000 }, 'b', now).message).toBe('HOPS restarted while "X" ran; its end wasn\'t seen.');
 		expect(vanishedShown('X', { bootId: 'a', startedAt: now - 11 * 60_000 }, 'a', now).message).toBe(
-			"'X' ended while this page wasn't following it; its result is no longer kept."
+			'"X" ended while this page wasn\'t following it; its result is no longer kept.'
 		);
 		expect(vanishedShown('X', { startedAt: now - 11 * 60_000 }, undefined, now).message).toBe(
-			"'X' ended while this page wasn't following it; its result is no longer kept."
+			'"X" ended while this page wasn\'t following it; its result is no longer kept.'
 		);
-		expect(vanishedShown('X', { startedAt: now - 1000 }, undefined, now).message).toBe("HOPS restarted while 'X' ran; its end wasn't seen.");
+		expect(vanishedShown('X', { startedAt: now - 1000 }, undefined, now).message).toBe('HOPS restarted while "X" ran; its end wasn\'t seen.');
 	});
 
 	it('m2: a followed run HOPS no longer has (same start of HOPS, started over 10 minutes ago): "ended while this page wasn\'t following it"', async () => {
@@ -804,7 +804,7 @@ describe('fix round 1', () => {
 		f.clock.t += 15 * 60_000; // the laptop slept
 		f.streams.get('r1')!({ type: 'error', error: new RunError('run-unknown', { bootId: 'boot-1' }) });
 		await settle();
-		expect(get(r.runs)[KEY].error?.message).toBe("'Restart Plex' ended while this page wasn't following it; its result is no longer kept.");
+		expect(get(r.runs)[KEY].error?.message).toBe("\"Restart Plex\" ended while this page wasn't following it; its result is no longer kept.");
 	});
 
 	it('m2: … and from another start of HOPS: "HOPS restarted while …"', async () => {
@@ -813,7 +813,7 @@ describe('fix round 1', () => {
 		await r.run(tileInfo(tile(), 'd1'));
 		f.streams.get('r1')!({ type: 'error', error: new RunError('run-unknown', { bootId: 'boot-2' }) });
 		await settle();
-		expect(get(r.runs)[KEY].error?.message).toBe("HOPS restarted while 'Restart Plex' ran; its end wasn't seen.");
+		expect(get(r.runs)[KEY].error?.message).toBe("HOPS restarted while \"Restart Plex\" ran; its end wasn't seen.");
 	});
 
 	it('m3: a restart longer than the stream\'s reconnects: the next answer from a new start of HOPS says it restarted', async () => {
@@ -828,8 +828,8 @@ describe('fix round 1', () => {
 		f.deps.bootId.mockReturnValue('boot-2');
 		f.deps.activeRuns.mockResolvedValue([]);
 		await r.refresh('d1');
-		expect(get(r.runs)[KEY]).toMatchObject({ phase: 'lost', error: { message: "HOPS restarted while 'Restart Plex' ran; its end wasn't seen." } });
-		expect(f.toasts.at(-1)?.text).toBe("HOPS restarted while 'Restart Plex' ran; its end wasn't seen.");
+		expect(get(r.runs)[KEY]).toMatchObject({ phase: 'lost', error: { message: "HOPS restarted while \"Restart Plex\" ran; its end wasn't seen." } });
+		expect(f.toasts.at(-1)?.text).toBe("HOPS restarted while \"Restart Plex\" ran; its end wasn't seen.");
 		await r.refresh('d1'); // said once
 		expect(f.toasts.filter((t) => t.text.startsWith('HOPS restarted'))).toHaveLength(1);
 	});
@@ -839,7 +839,7 @@ describe('fix round 1', () => {
 		const r = createRuns(f.deps);
 		await r.run(tileInfo(tile(), 'd1'));
 		expect(f.deps.sessionExpired).toHaveBeenCalledTimes(1);
-		expect(get(r.runs)[KEY].error?.message).toBe("Your HOPS sign-in has ended. Sign in again to run 'Restart Plex'.");
+		expect(get(r.runs)[KEY].error?.message).toBe("Your HOPS sign-in has ended. Sign in again to run \"Restart Plex\".");
 		await r.run(tileInfo(tile({ showOutput: false }), 'd1'));
 		expect(f.deps.sessionExpired).toHaveBeenCalledTimes(2);
 		expect(f.toasts).toEqual([]); // the session-expired flow gives the one message
@@ -919,7 +919,7 @@ describe('fix round 2', () => {
 		f.deps.startRun.mockRejectedValueOnce(new RunError('sign-in-needed'));
 		const r = createRuns(f.deps);
 		await r.run(tileInfo(tile({ signedInOnly: true }), 'd1'));
-		expect(get(r.runs)[KEY].error?.message).toBe("'Restart Plex' runs only for people signed in to HOPS. Sign in to run it.");
+		expect(get(r.runs)[KEY].error?.message).toBe("\"Restart Plex\" runs only for people signed in to HOPS. Sign in to run it.");
 		expect(get(r.popup)).toEqual({ kind: 'run', key: KEY });
 	});
 
@@ -937,7 +937,7 @@ describe('fix round 2', () => {
 		f.deps.bootId.mockReturnValue('boot-2');
 		f.deps.activeRuns.mockResolvedValue([]);
 		await r.refresh('d1');
-		expect(get(r.runs)[KEY]).toMatchObject({ phase: 'lost', refused: false, error: { message: "HOPS restarted while 'Restart Plex' ran; its end wasn't seen." } });
+		expect(get(r.runs)[KEY]).toMatchObject({ phase: 'lost', refused: false, error: { message: "HOPS restarted while \"Restart Plex\" ran; its end wasn't seen." } });
 	});
 
 	describe('N3: a signed-in-only run missing from the list while the page believes it is signed in', () => {
@@ -967,7 +967,7 @@ describe('fix round 2', () => {
 
 		it('the session holds: then it vanished, worded by the boot id', async () => {
 			const { r } = await lostSignedInOnly('signed-in');
-			expect(get(r.runs)[KEY].error?.message).toBe("HOPS restarted while 'Restart Plex' ran; its end wasn't seen.");
+			expect(get(r.runs)[KEY].error?.message).toBe("HOPS restarted while \"Restart Plex\" ran; its end wasn't seen.");
 		});
 
 		it('HOPS couldn\'t say: not judged yet (the next look asks again)', async () => {

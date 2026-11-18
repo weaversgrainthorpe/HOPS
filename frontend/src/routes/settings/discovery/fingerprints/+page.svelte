@@ -324,7 +324,7 @@
         <!-- Each fingerprint is its own <tbody>: its fields, then a full-width line with its actions (as
              Discovery's results and Detectors), so the buttons are always inside the table. -->
         {#each shown as f (rowKey(f))}
-          <tbody class="fingerprint" class:off={f.source === 'builtin' && !f.enabled} data-fingerprint={rowKey(f)}>
+          <tbody class="fingerprint row-group" class:off={f.source === 'builtin' && !f.enabled} data-fingerprint={rowKey(f)}>
             <tr class="fields">
               <td class="icon-cell">
                 <span class="icon-name">
@@ -388,13 +388,9 @@
   .filter-input { flex: 1 1 14rem; max-width: 24rem; }
   table.fingerprints th, table.fingerprints td { padding: 0.6rem var(--space-3); font-size: 0.92rem; vertical-align: middle; }
   table.fingerprints tbody.off { opacity: 0.55; }
-  /* One fingerprint = one <tbody>: fields line + actions line, one separator (as Discovery's results). */
-  table.fingerprints tbody.fingerprint tr.fields td { border-bottom: none; }
-  table.fingerprints tbody.fingerprint tr.actions-line td { padding-top: 0; border-bottom: 1px solid var(--border); }
-  table.fingerprints tbody.fingerprint:last-child tr.actions-line td { border-bottom: none; }
+  /* One fingerprint = one <tbody class="row-group"> (app.css), as Discovery's results and Detectors. */
   .icon-name { display: inline-flex; align-items: center; gap: 0.4rem; }
   .name { font-weight: 500; }
   .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
   .badge--warning.badge--pill { margin-left: 0.3rem; }
-  .row-actions { display: flex; flex-wrap: wrap; gap: var(--space-1); align-items: center; }
 </style>

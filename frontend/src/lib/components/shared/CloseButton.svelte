@@ -9,11 +9,13 @@
     onclick: () => void;
     /** Its accessible name: "Close", or what it closes ("Close search"). */
     label?: string;
+    /** Escape closes it too (a dialog), so the tip says "(Esc)". An in-page panel (PanelClose): false. */
+    esc?: boolean;
   }
-  let { onclick, label = 'Close' }: Props = $props();
+  let { onclick, label = 'Close', esc = true }: Props = $props();
 </script>
 
-<button type="button" class="close-btn" {onclick} aria-label={label} title="{label} (Esc)">
+<button type="button" class="close-btn" {onclick} aria-label={label} title={esc ? `${label} (Esc)` : label}>
   <Icon icon="mdi:close" width="24" />
 </button>
 

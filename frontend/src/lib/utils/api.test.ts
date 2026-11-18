@@ -263,3 +263,31 @@ describe('exportConfig failure text', () => {
 		expect((err as Error).message).not.toContain('Bad Gateway');
 	});
 });
+
+// Task 68 (C1, fix round 1 M1): a refused picture delete names its places, read as the usage read is.
+describe('deleteBackground', () => {
+	afterEach(() => vi.unstubAllGlobals());
+	const refuse = (usage: unknown) =>
+		vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ error: 'This picture is in use in 1 place.', status: 409, usage }), { status: 409 })));
+
+	it('sends force=1 only when confirmed, and a 409 with its places is BackgroundInUseError', async () => {
+		const { deleteBackground, BackgroundInUseError } = await import('./api');
+		const place = { kind: 'tab', id: 't1', name: 'Media', dashboardId: 'd1', dashboardPath: '/home', dashboard: 'Home', tabId: 't1', tab: 'Media' };
+		refuse([place]);
+		const err = await deleteBackground('abc').catch((e) => e);
+		expect(err).toBeInstanceOf(BackgroundInUseError);
+		expect((err as InstanceType<typeof BackgroundInUseError>).usage).toEqual([place]);
+		const f = vi.fn(async () => new Response('{"success":true}', { status: 200 }));
+		vi.stubGlobal('fetch', f);
+		await deleteBackground('abc', { force: true });
+		expect(String((f.mock.calls[0] as unknown[])[0])).toMatch(/\/backgrounds\/abc\?force=1$/);
+	});
+
+	it('a 409 whose places are malformed is a plain error in words, never a half-drawn list', async () => {
+		const { deleteBackground, BackgroundInUseError } = await import('./api');
+		refuse([{ nonsense: true }]);
+		const err = await deleteBackground('abc').catch((e) => e);
+		expect(err).not.toBeInstanceOf(BackgroundInUseError);
+		expect((err as Error).message).toBe("HOPS couldn't read where this picture is used, so it was not deleted.");
+	});
+});

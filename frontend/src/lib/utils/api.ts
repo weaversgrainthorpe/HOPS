@@ -6,7 +6,7 @@ import { LAYOUT_VERSION } from '$lib/layout/geometry';
 import { checkUploadSize, uploadErrorMessage, sendUpload } from './uploadLimits';
 import { parseLogsResponse, type LogsResponse, type LogLevel, type LineLimit } from '$lib/logs/logView';
 import { parseUsageResponse, type IconUsage, type IconUse } from '$lib/icons/iconManage';
-import { parseBackgroundUsage, type BackgroundUsage, type BackgroundUse } from '$lib/backgrounds/backgroundManage';
+import { isUse, parseBackgroundUsage, type BackgroundUsage, type BackgroundUse } from '$lib/backgrounds/backgroundManage';
 import { parsePackagedResponse, type PackagedInfo } from '$lib/icons/packagedIcons';
 import { parseComputers, parseInstallInfo, type Computer, type InstallInfo, type ActionsView } from '$lib/helper/computers';
 import { KEPT_HEADER, isKept, noteKept } from './swCache';
@@ -1357,7 +1357,12 @@ export async function deleteBackground(id: string, opts: { force?: boolean } = {
       method: 'DELETE',
     });
   } catch (e) {
-    if (e instanceof IconInUseError) throw new BackgroundInUseError(e.message, e.usage as unknown as BackgroundUse[]);
+    if (e instanceof IconInUseError) {
+      // Read as the usage read is: an answer that doesn't name its places is said, never drawn half.
+      const uses: unknown[] = e.usage;
+      if (!uses.every(isUse)) throw new Error("HOPS couldn't read where this picture is used, so it was not deleted.");
+      throw new BackgroundInUseError(e.message, uses);
+    }
     throw e;
   }
 }

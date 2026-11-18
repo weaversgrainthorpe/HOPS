@@ -93,7 +93,8 @@ test.describe('backups keep their images', () => {
 		await openBackups();
 		await backupsDialog().getByRole('button', { name: `Restore ${name}` }).click();
 		await page.locator('[aria-labelledby="confirm-title"]').getByRole('button', { name: 'Restore', exact: true }).click();
-		await expect(page.locator('.toast', { hasText: 'restarting to apply it' })).toBeVisible();
+		// The page waits for the new start (Task 62): its status line says so (as backups-safety).
+		await expect(backupsDialog().getByTestId('restore-status')).toContainText('HOPS is restarting to apply the backup');
 		// Back by itself: a fresh start (a new boot id; comparing uptimes missed a restart that followed
 		// another quickly) while the very same process is still running.
 		await expect.poll(async () => {

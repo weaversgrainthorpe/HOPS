@@ -666,10 +666,6 @@
     padding: 0 0.5rem 0.5rem;
   }
 
-
-
-
-
   .form-error {
     margin: 0 0 0.75rem;
     font-size: 0.875rem;
@@ -681,7 +677,6 @@
     font-size: 0.8rem;
     color: var(--text-secondary);
   }
-
 
   .icon-card:hover {
     background: var(--bg-primary);
@@ -747,8 +742,6 @@
     gap: 0.5rem;
     padding: 0.5rem 0;
   }
-
-
 
   .add-form {
     background: var(--bg-tertiary);
@@ -819,9 +812,6 @@
     gap: 0.5rem;
     margin-bottom: 0.75rem;
   }
-
-
-
 
   .upload-preview {
     width: 64px;

@@ -1139,10 +1139,10 @@ When a tile can't run at all, the bar says **Couldn't run.** and why:
 
 | Message | What to do |
 |---------|-----------|
-| *'…' isn't connected to HOPS right now, so '…' can't run.* | Check the computer is on and its helper is running. |
+| *"…" isn't connected to HOPS right now, so "…" can't run.* | Check the computer is on and its helper is running. |
 | *This tile's computer isn't set up on this HOPS.* | Choose a computer in the tile, or add it in Settings › HOPS helpers. |
-| *The HOPS helper on '…' is too old for this HOPS…* | Update it: **Manage › Update the helper** (Settings › HOPS helpers). |
-| *'…' runs only for people signed in to HOPS. Sign in to run it.* | The tile is set to **Only people signed in to HOPS**. |
+| *The HOPS helper on "…" is too old for this HOPS…* | Update it: **Manage › Update the helper** (Settings › HOPS helpers). |
+| *"…" runs only for people signed in to HOPS. Sign in to run it.* | The tile is set to **Only people signed in to HOPS**. |
 | *Too many runs started from here in the last minute. Wait a moment.* | A limit against runaway clicking. |
 | *Too many run outputs are open from here at once. Close some and try again.* | One network address can have 8 run windows open at once. People behind one router share an address. |
 | *HOPS is holding as much script output as it can (8 MB). Try again when a run ends.* | Many long runs are going at once. |

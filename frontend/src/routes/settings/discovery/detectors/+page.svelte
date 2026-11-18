@@ -462,7 +462,7 @@
       <!-- Each detector is its own <tbody>: its fields, then a full-width line with its actions (as
            Discovery's results), so the buttons are always inside the table, at any width. -->
       {#each shown as d (d.id)}
-        <tbody class="detector" class:disabled={!d.enabled && d.source === 'user'} data-detector-id={d.id}>
+        <tbody class="detector row-group" class:disabled={!d.enabled && d.source === 'user'} data-detector-id={d.id}>
           <tr class="fields">
             <td class="icon-cell">
               {#if !d.icon}
@@ -615,12 +615,7 @@
      disabled-row tweak specific to this page remains. */
   table.detectors th, table.detectors td { padding: 0.6rem var(--space-3); font-size: 0.92rem; vertical-align: middle; }
   table.detectors tbody.disabled { opacity: 0.55; }
-  /* One detector = one <tbody>: fields line + actions line, one separator (as Discovery's results). */
-  table.detectors tbody.detector tr.fields td { border-bottom: none; }
-  table.detectors tbody.detector tr.actions-line td { padding-top: 0; border-bottom: 1px solid var(--border); }
-  table.detectors tbody.detector:last-child tr.actions-line td { border-bottom: none; }
-  table.detectors tbody.detector:has(tr.stale-row) tr.actions-line td { border-bottom: none; }
-  .row-actions { display: flex; flex-wrap: wrap; gap: var(--space-1); align-items: center; }
+  /* One detector = one <tbody class="row-group"> (app.css), as Discovery's results. */
   .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 
   .icon-cell { width: 36px; text-align: center; }

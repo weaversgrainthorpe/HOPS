@@ -1,10 +1,11 @@
 /**
  * The one set of action buttons (Save, Discard, Undo, Redo, Cancel, Delete…): the same icon, word
- * and button class wherever the action appears. The icons are the dashboard edit toolbar's.
+ * and button class wherever the action appears. There is no Close: every dialog closes with its ×
+ * (CloseButton), an in-page panel with PanelClose. The icons are the dashboard edit toolbar's.
  * ActionButton draws a button from this; the edit toolbar and the confirm dialog read it too.
  */
 export type ActionKind =
-  | 'save' | 'create' | 'add' | 'edit' | 'discard' | 'undo' | 'redo' | 'cancel' | 'close' | 'delete' | 'duplicate'
+  | 'save' | 'create' | 'add' | 'edit' | 'discard' | 'undo' | 'redo' | 'cancel' | 'delete' | 'duplicate'
   | 'reset' | 'retry' | 'copy' | 'turn-off' | 'turn-on' | 'dismiss' | 'restore' | 'rename' | 'export';
 
 export interface ActionLook {
@@ -27,7 +28,6 @@ export const ACTIONS: Record<ActionKind, ActionLook> = {
   undo: { icon: 'mdi:undo', label: 'Undo', style: 'secondary' },
   redo: { icon: 'mdi:redo', label: 'Redo', style: 'secondary' },
   cancel: { icon: 'mdi:close', label: 'Cancel', style: 'secondary', busyLabel: 'Cancelling…' },
-  close: { icon: 'mdi:close', label: 'Close', style: 'secondary' },
   delete: { icon: 'mdi:trash-can', label: 'Delete', style: 'danger', busyLabel: 'Deleting…' },
   duplicate: { icon: 'mdi:content-duplicate', label: 'Duplicate', style: 'secondary' },
   reset: { icon: 'mdi:restart', label: 'Reset to default', style: 'secondary' },

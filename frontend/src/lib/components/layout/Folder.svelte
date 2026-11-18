@@ -1449,7 +1449,7 @@
                  little room, and the fix should stay inside it (batch D2 fix round 1). The red mark before it is
                  the one warning; this is a normal control whose tip says only what a click does (owner K2). In
                  the tightest bar it gives way (the mark's popup has it), so the name keeps some text. -->
-            <button type="button" class="bar-fix" data-folder-make-big-enough={folder.id} aria-label={NOTE_TEXT.makeBigEnough}
+            <button type="button" class="bar-fix" data-folder-make-big-enough={folder.id} aria-label={NOTE_TEXT.makeBigEnough} title={NOTE_TEXT.makeBigEnough}
               onclick={(e) => { e.stopPropagation(); makeFolderBigEnough(folder.id); }}><Icon icon="mdi:arrow-expand" width="14" /></button>
           {:else if model?.barFix}
             <!-- The fix is edit mode's only: its room is kept here, unseen, so nothing in the bar moves (N1). -->
@@ -1622,8 +1622,9 @@
      only, so the icon and minimise give way at the same widths in view and edit mode (Task 40 fix round 1, I1). The
      look notes and the badge lead with a fixed "!" mark and show as much of their text as fits (an ellipsis),
      down to the bare 16 px mark; their full text is a press away on touch too — a tap, click, Enter or Space
-     shows it in a small popup (utils/revealNote; Escape closes) — and is their accessible name. They carry
-     no native title where revealNote shows the same words (no double pop-ups, as the hover card).
+     shows it in a small popup (utils/revealNote; Escape closes) — and is their accessible name. The warning
+     marks carry no native title where revealNote shows the same words (no double pop-ups, as the hover
+     card); an icon-only button (the fix) always keeps its hover name.
      Before a warning shrinks, the name gives way, then the icon and minimise: they go below the room they and
      the warnings at their least need — each warning counted at 49 px, the widest one at its least (the box's
      notes with their inline fix: the 16 px red mark, a 4 px gap and the 21 px fix, 41 px, + the 8 px gap): with n

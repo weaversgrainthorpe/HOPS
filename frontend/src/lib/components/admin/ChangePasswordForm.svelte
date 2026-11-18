@@ -160,7 +160,6 @@
     color: var(--text-primary);
   }
 
-
   .error-message {
     display: flex;
     align-items: center;

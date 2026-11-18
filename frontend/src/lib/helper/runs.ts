@@ -209,12 +209,12 @@ export function endText(end: EndInfo, ctx: { action: string; stopAfterMinutes?: 
 		case 'could-not-start':
 			return `Couldn't start: ${end.reason?.trim() || 'no reason was given'}`;
 		case 'missing-action':
-			return `This computer's HOPS actions folder has no script called '${ctx.action}'`;
+			return `This computer's HOPS actions folder has no script called "${ctx.action}"`;
 		// HOPS words these with the computer's name (helpers/runs.go); the fallbacks never show in practice.
 		case 'lost':
 			return end.reason?.trim() || "The HOPS helper on this tile's computer restarted, which stops a running script, so this run ended early.";
 		case 'offline':
-			return end.reason?.trim() || `This tile's computer stopped answering while '${ctx.action}' ran; its end wasn't seen.`;
+			return end.reason?.trim() || `This tile's computer stopped answering while "${ctx.action}" ran; its end wasn't seen.`;
 	}
 }
 
@@ -258,7 +258,7 @@ export function runStatus(run: Pick<TileRun, 'phase' | 'end' | 'error' | 'stoppi
 		case 'could-not-start':
 			return { tone: 'bad', word: "Couldn't start.", rest: sentence(e.reason?.trim() || 'No reason was given.') };
 		case 'missing-action':
-			return { tone: 'bad', word: "Couldn't start.", rest: `This computer's HOPS actions folder has no script called '${run.action}'.` };
+			return { tone: 'bad', word: "Couldn't start.", rest: `This computer's HOPS actions folder has no script called "${run.action}".` };
 		case 'lost':
 		case 'offline':
 			// HOPS's own words may end "…, so this run ended early.": the bold word already says it.
@@ -316,20 +316,20 @@ export function shownFor(e: unknown, tile: { name: string }, signedIn: boolean, 
 	if (!(e instanceof RunError)) {
 		return { message: 'Something went wrong in this page.', reason: e instanceof Error ? e.message : String(e) };
 	}
-	const q = `'${tile.name}'`;
+	const q = `"${tile.name}"`;
 	const withReason = (message: string): Shown => (e.reason ? { message, reason: e.reason } : { message });
 	switch (e.code) {
 		case 'computer-offline':
 			return {
 				message: e.computer
-					? `'${e.computer}' isn't connected to HOPS right now, so ${q} can't run.`
+					? `"${e.computer}" isn't connected to HOPS right now, so ${q} can't run.`
 					: `This tile's computer isn't connected to HOPS right now, so ${q} can't run.`
 			};
 		case 'computer-unknown':
 			return signedIn ? { message: e.message, link: SETUP_LINK } : { message: e.message };
 		case 'helper-outdated': {
 			const message = e.computer
-				? `The HOPS helper on '${e.computer}' is too old for this HOPS, so ${q} can't run. Update it (Settings › HOPS helpers).`
+				? `The HOPS helper on "${e.computer}" is too old for this HOPS, so ${q} can't run. Update it (Settings › HOPS helpers).`
 				: e.message;
 			return signedIn ? { message, link: UPDATE_LINK } : { message };
 		}
@@ -355,7 +355,7 @@ const KEPT_MS = 10 * 60 * 1000;
  * (HOPS keeps an ended run 10 minutes). With no boot id to go on, a recent run means a restart.
  */
 export function vanishedShown(name: string, run: { bootId?: string; startedAt: number }, answerBoot: string | undefined, now: number): Shown {
-	const q = `'${name}'`;
+	const q = `"${name}"`;
 	const restarted: Shown = { message: `HOPS restarted while ${q} ran; its end wasn't seen.` };
 	if (run.bootId && answerBoot && run.bootId !== answerBoot) return restarted;
 	if (now - run.startedAt > KEPT_MS) return { message: `${q} ended while this page wasn't following it; its result is no longer kept.` };
@@ -499,7 +499,7 @@ export function createRuns(deps: RunsDeps): Runs {
 	}
 
 	function endToast(r: Pick<TileRun, 'name' | 'action' | 'stopAfterMinutes'>, e: EndInfo) {
-		const q = `'${r.name}'`;
+		const q = `"${r.name}"`;
 		if (e.status === 'finished') deps.toast.success(`${q} finished`);
 		else if (e.status === 'failed') deps.toast.error(e.exitCode === undefined ? `${q} failed` : `${q} failed (the script ended with error code ${e.exitCode})`, 10000);
 		else if (e.status === 'stopped') deps.toast.info(`${q}: ${endText(e, r)}`);
@@ -605,7 +605,7 @@ export function createRuns(deps: RunsDeps): Runs {
 				refused.set(runId, { code, delay, until: deps.now() + delay });
 				const err = shownFor(e.error, r, deps.signedIn(), 'follow');
 				update(key, (x) => ({ ...x, phase: 'lost', error: err, stopping: false, refused: true }));
-				if ((!prev || prev.code !== code) && !popupOpenFor(key)) deps.toast.error(`'${r.name}': ${both(err)}`, 10000);
+				if ((!prev || prev.code !== code) && !popupOpenFor(key)) deps.toast.error(`"${r.name}": ${both(err)}`, 10000);
 				return;
 			}
 			unfollow(runId);
@@ -615,7 +615,7 @@ export function createRuns(deps: RunsDeps): Runs {
 					? { ...vanishedShown(r.name, r, (e.error as RunError).bootId, deps.now()), vanished: true }
 					: shownFor(e.error, r, deps.signedIn(), 'follow');
 			update(key, (x) => ({ ...x, phase: 'lost', error: err, stopping: false }));
-			if (!popupOpenFor(key)) deps.toast.error(err.message.includes(`'${r.name}'`) ? both(err) : `'${r.name}': ${both(err)}`, 10000);
+			if (!popupOpenFor(key)) deps.toast.error(err.message.includes(`"${r.name}"`) ? both(err) : `"${r.name}": ${both(err)}`, 10000);
 		});
 		streams.set(key, stop);
 	}
@@ -632,7 +632,7 @@ export function createRuns(deps: RunsDeps): Runs {
 		// The page thought it was signed in: the app's session-expired flow says so (and its toast is the one).
 		if (expired) deps.sessionExpired?.();
 		if (info.showOutput) popup.set({ kind: 'run', key: info.key });
-		else if (!expired) deps.toast.error(err.message.includes(`'${info.name}'`) ? both(err) : `'${info.name}' didn't run: ${both(err)}`, 10000);
+		else if (!expired) deps.toast.error(err.message.includes(`"${info.name}"`) ? both(err) : `"${info.name}" didn't run: ${both(err)}`, 10000);
 	}
 
 	/** When HOPS said a run already existed (another browser): its real start time, from HOPS. */
@@ -682,7 +682,7 @@ export function createRuns(deps: RunsDeps): Runs {
 				if (signedOutMeanwhile()) return quietly();
 				const ok = await deps.confirm({
 					title: 'Run this script?',
-					message: `Run '${info.name}' on ${computerName}?`,
+					message: `Run "${info.name}" on ${computerName}?`,
 					confirmText: 'Run',
 					cancelText: 'Cancel',
 					confirmStyle: 'primary'

@@ -1182,7 +1182,6 @@
     color: var(--color-error-text);
   }
 
-
   small {
     font-size: 0.75rem;
     color: var(--text-secondary);

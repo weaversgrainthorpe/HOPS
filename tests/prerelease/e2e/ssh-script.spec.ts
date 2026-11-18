@@ -292,12 +292,12 @@ test.describe.serial('SSH script tiles run on their computer through HOPS', () =
 		await page.goto(dash.path);
 		await tileButton(page, 't-quiet').click();
 		await expect(toastWith(page, '"Quiet" is running…')).toBeVisible();
-		await expect(toastWith(page, "'Quiet' finished")).toBeVisible({ timeout: 10_000 });
+		await expect(toastWith(page, '"Quiet" finished')).toBeVisible({ timeout: 10_000 });
 		await expect(popup(page, 'Quiet')).toHaveCount(0);
 
 		await tileButton(page, 't-missing').click();
 		await expect(popup(page, 'Missing').getByTestId('run-state')).toHaveText(
-			"Couldn't start. This computer's HOPS actions folder has no script called 'no-such-script'.",
+			'Couldn\'t start. This computer\'s HOPS actions folder has no script called "no-such-script".',
 		);
 		await closePopup(page, 'Missing');
 
@@ -315,7 +315,7 @@ test.describe.serial('SSH script tiles run on their computer through HOPS', () =
 			if (isStart(r)) starts++;
 		});
 		await tileButton(page, 't-confirm').click();
-		const confirm = page.getByRole('dialog').filter({ hasText: `Run 'Careful' on ${COMPUTER}?` });
+		const confirm = page.getByRole('dialog').filter({ hasText: `Run "Careful" on ${COMPUTER}?` });
 		await expect(confirm).toBeVisible();
 		await confirm.getByRole('button', { name: 'Cancel' }).click();
 		await expect(confirm).toHaveCount(0);
@@ -324,7 +324,7 @@ test.describe.serial('SSH script tiles run on their computer through HOPS', () =
 		await expect(popup(page, 'Careful')).toHaveCount(0);
 
 		await tileButton(page, 't-confirm').click();
-		await page.getByRole('dialog').filter({ hasText: `Run 'Careful' on ${COMPUTER}?` }).getByRole('button', { name: 'Run' }).click();
+		await page.getByRole('dialog').filter({ hasText: `Run "Careful" on ${COMPUTER}?` }).getByRole('button', { name: 'Run' }).click();
 		await expect(popup(page, 'Careful').getByTestId('run-state')).toHaveText(/^Finished in /);
 		// The window says where it ran.
 		await expect(popup(page, 'Careful').getByTestId('run-where')).toHaveText(`on ${COMPUTER}`);
@@ -370,13 +370,13 @@ test.describe.serial('SSH script tiles run on their computer through HOPS', () =
 			page.on('request', count);
 			await page.reload();
 			await expect(marker(page, 't-wait')).toBeVisible({ timeout: 10_000 });
-			await expect(toastWith(page, "'Waiter' finished")).toBeVisible({ timeout: 15_000 });
+			await expect(toastWith(page, '"Waiter" finished')).toBeVisible({ timeout: 15_000 });
 			await expect(marker(page, 't-wait')).toHaveCount(0);
 			await page.waitForTimeout(1000);
 			page.off('request', count);
 			expect(streams).toHaveLength(1);
 			// The other browser shows the end too.
-			await expect(toastWith(p2, "'Waiter' finished")).toBeVisible({ timeout: 10_000 });
+			await expect(toastWith(p2, '"Waiter" finished')).toBeVisible({ timeout: 10_000 });
 			expect(starts).toBe(1);
 		} finally {
 			await closeContext(other);
@@ -401,13 +401,13 @@ test.describe.serial('SSH script tiles run on their computer through HOPS', () =
 			await expect(marker(p, 't-private')).toHaveCount(0);
 			await tileButton(p, 't-private').click();
 			await expect(popup(p, 'Private').getByTestId('run-state')).toHaveText(
-				"Couldn't run. 'Private' runs only for people signed in to HOPS. Sign in to run it.",
+				'Couldn\'t run. "Private" runs only for people signed in to HOPS. Sign in to run it.',
 			);
 			await expect(popup(p, 'Private').getByRole('log')).toHaveCount(0);
 			await closePopup(p, 'Private');
-			await expect(toastWith(page, "'Private' finished")).toBeVisible({ timeout: 15_000 });
+			await expect(toastWith(page, '"Private" finished')).toBeVisible({ timeout: 15_000 });
 			await p.waitForTimeout(1500);
-			await expect(toastWith(p, "'Private'")).toHaveCount(0);
+			await expect(toastWith(p, '"Private"')).toHaveCount(0);
 		} finally {
 			await closeContext(anon);
 		}
@@ -454,10 +454,10 @@ test.describe.serial('SSH script tiles run on their computer through HOPS', () =
 		await page.goto(dash.path);
 		await tileButton(page, 't-fail').click();
 		await expect(popup(page, 'Fail').getByTestId('run-state')).toHaveText(
-			`Couldn't run. '${COMPUTER}' isn't connected to HOPS right now, so 'Fail' can't run.`,
+			`Couldn't run. "${COMPUTER}" isn't connected to HOPS right now, so "Fail" can't run.`,
 		);
 		await closePopup(page, 'Fail');
 		await tileButton(page, 't-quiet').click();
-		await expect(toastWith(page, `'${COMPUTER}' isn't connected to HOPS right now, so 'Quiet' can't run.`)).toBeVisible();
+		await expect(toastWith(page, `"${COMPUTER}" isn't connected to HOPS right now, so "Quiet" can't run.`)).toBeVisible();
 	});
 });

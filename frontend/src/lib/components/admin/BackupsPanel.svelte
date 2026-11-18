@@ -16,13 +16,13 @@
   import { toast } from '$lib/stores/toast';
   import { anyBeingEditedRefusal } from '$lib/stores/editSession';
   import { onMount } from 'svelte';
-
-  /** What Upload a backup takes: a HOPS backup (.zip) or an older database file (.db). */
-  const BACKUP_UPLOAD_TYPES = ['.zip', '.db', 'application/zip', 'application/vnd.sqlite3', 'application/x-sqlite3'] as const;
   import Button from '$lib/components/shared/Button.svelte';
   import UploadButton from '$lib/components/shared/UploadButton.svelte';
   import OtherRestartWays from '$lib/components/shared/OtherRestartWays.svelte';
   import { waitForRestart, restartAndWait, openAfterRestart, currentBootId, waitWithoutBootId, type RestartRuntime } from '$lib/settings/restartHops';
+
+  /** What Upload a backup takes: a HOPS backup (.zip) or an older database file (.db). */
+  const BACKUP_UPLOAD_TYPES = ['.zip', '.db', 'application/zip', 'application/vnd.sqlite3', 'application/x-sqlite3'] as const;
 
   let backups = $state<BackupInfo[]>([]);
   let problems = $state<BackupProblem[]>([]);
@@ -714,7 +714,6 @@
     flex-wrap: wrap;
     gap: 0.5rem;
   }
-
 
   .retention {
     margin: 0;

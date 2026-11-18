@@ -97,7 +97,6 @@
     overflow-wrap: anywhere;
   }
 
-
   .save-error {
     margin: 0 auto 0 0;
     align-self: center;

@@ -977,7 +977,7 @@
           {@const shown = shownIcon(r)}
           {@const rowName = nameDrafts[r.id] || r.suggestedName || r.host}
           {@const addr = urlDrafts[r.id] || r.suggestedUrl}
-          <tbody class="result" class:selected={selected[r.id]} class:promoted={isPromoted} data-result-id={r.id}>
+          <tbody class="result row-group" class:selected={selected[r.id]} class:promoted={isPromoted} data-result-id={r.id}>
             <tr class="fields">
               <td>
                 {#if isPromoted}
@@ -1281,9 +1281,6 @@
   table.results tbody.result:hover { background: color-mix(in srgb, var(--bg-tertiary) 45%, transparent); }
   /* Hovered and selected: keep the selected tint under the hover. */
   table.results tbody.result.selected:hover { background: color-mix(in srgb, rgba(79,140,255,0.12) 60%, var(--bg-tertiary) 25%); }
-  table.results tbody.result tr.fields td { border-bottom: none; }
-  table.results tbody.result tr.actions-line td { padding-top: 0; border-bottom: 1px solid var(--border); }
-  table.results tbody.result:last-child tr.actions-line td { border-bottom: none; }
   .check-col { width: 1%; }
   .icon-col { width: 1%; }
   .icon-cell { padding: 0.4rem 0.5rem; vertical-align: middle; }
@@ -1296,7 +1293,6 @@
   .icon-cell :global(.muted-icon) { color: var(--text-secondary); opacity: 0.6; }
   /* A container, so the cells tighten when the table frame is narrow (not the window). */
   .results-scroll { container-type: inline-size; position: relative; }
-  .row-actions { display: flex; flex-wrap: wrap; gap: var(--space-1); align-items: center; }
   @container (max-width: 60rem) {
     /* Tighter cells, and Name / Address never squeezed to a few letters. */
     table.results th, table.results td { padding: 0.5rem 0.4rem; }
