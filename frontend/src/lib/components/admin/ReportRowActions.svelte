@@ -215,9 +215,9 @@
 
 <div class="row-actions" data-row-actions>
   <div class="btns">
-    <button type="button" class="btn-secondary" onclick={locate} aria-label={label ? `Locate ${label}` : undefined}>Locate</button>
+    <ActionButton action="locate" onclick={locate} ariaLabel={label ? `Locate ${label}` : undefined} />
     <ActionButton action="edit" onclick={edit} data-row-edit ariaLabel={label ? `Edit ${label}` : undefined} />
-    {#if address}<button type="button" class="btn-secondary" onclick={openAddress}>Open address</button>{/if}
+    {#if address}<ActionButton action="open" onclick={openAddress} />{/if}
     {#if deletable}<ActionButton action="delete" busy={deleting} onclick={remove} data-row-delete />{/if}
   </div>
   {#if note}<p class="error" role="alert" data-row-note>{note}</p>{/if}

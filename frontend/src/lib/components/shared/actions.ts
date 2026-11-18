@@ -6,7 +6,8 @@
  */
 export type ActionKind =
   | 'save' | 'create' | 'add' | 'edit' | 'discard' | 'undo' | 'redo' | 'cancel' | 'delete' | 'duplicate'
-  | 'reset' | 'retry' | 'copy' | 'turn-off' | 'turn-on' | 'dismiss' | 'restore' | 'rename' | 'export';
+  | 'reset' | 'retry' | 'copy' | 'turn-off' | 'turn-on' | 'dismiss' | 'restore' | 'rename' | 'export'
+  | 'locate' | 'open';
 
 export interface ActionLook {
   icon: string;
@@ -44,7 +45,11 @@ export const ACTIONS: Record<ActionKind, ActionLook> = {
   /** Opens a form to change a name only. Its own icon: the pencil means Edit… alone. */
   rename: { icon: 'mdi:form-textbox', label: 'Rename…', style: 'secondary' },
   /** Saves dashboards to a file (the icon vocabulary's Export). */
-  export: { icon: 'mdi:export', label: 'Export', style: 'secondary', busyLabel: 'Exporting…' }
+  export: { icon: 'mdi:export', label: 'Export', style: 'secondary', busyLabel: 'Exporting…' },
+  /** Shows where a tile or picture is: its dashboard, tab and folder, with the tile marked (showOnDashboard). */
+  locate: { icon: 'mdi:crosshairs-gps', label: 'Locate', style: 'secondary' },
+  /** Opens a tile's address in a new browser tab ("Open …" for other destinations). */
+  open: { icon: 'mdi:open-in-new', label: 'Open address', style: 'secondary' }
 };
 
 /** The shared button class for an action (app.css). */

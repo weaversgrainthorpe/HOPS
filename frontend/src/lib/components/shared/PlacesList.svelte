@@ -11,6 +11,7 @@
 </script>
 
 <script lang="ts">
+  import ActionButton from '$lib/components/shared/ActionButton.svelte';
   /**
    * THE list of places that use something about to be removed (an icon in use, a helper computer's
    * SSH script tiles): one line per place, with the one Locate button where the place can be shown.
@@ -23,9 +24,9 @@
 <ul class="places" aria-label={label}>
   {#each places as p (p.key)}
     <!-- No white space around the label: a place's text is exactly its label. -->
-    <li data-place={p.key}><span class="where">{p.label}</span>{#if p.open || p.locate}{@const place = p}<button
-          type="button" class="btn-secondary locate"
-          onclick={() => (place.open ? place.open() : place.locate && showOnDashboard(place.locate))}>Locate</button>{/if}</li>
+    <li data-place={p.key}><span class="where">{p.label}</span>{#if p.open || p.locate}{@const place = p}<ActionButton
+          action="locate" class="locate"
+          onclick={() => (place.open ? place.open() : place.locate && showOnDashboard(place.locate))} />{/if}</li>
   {/each}
 </ul>
 
@@ -41,7 +42,7 @@
   li {
     padding: 0.15rem 0;
   }
-  li:has(.locate) {
+  li:has(:global(.locate)) {
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -50,7 +51,7 @@
   .where {
     min-width: 0;
   }
-  .locate {
+  li :global(.locate) {
     flex: 0 0 auto;
   }
 </style>

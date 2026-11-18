@@ -13,7 +13,8 @@ describe('the one set of action buttons', () => {
     expect(Object.fromEntries(Object.entries(ACTIONS).map(([k, a]) => [k, a.label]))).toEqual({
       save: 'Save', create: 'Create', add: 'Add', edit: 'Edit…', discard: 'Discard', undo: 'Undo', redo: 'Redo',
       cancel: 'Cancel', delete: 'Delete', duplicate: 'Duplicate', reset: 'Reset to default',
-      retry: 'Retry', copy: 'Copy', 'turn-off': 'Turn off', 'turn-on': 'Turn on', dismiss: 'Dismiss', restore: 'Restore', rename: 'Rename…', export: 'Export'
+      retry: 'Retry', copy: 'Copy', 'turn-off': 'Turn off', 'turn-on': 'Turn on', dismiss: 'Dismiss', restore: 'Restore', rename: 'Rename…', export: 'Export',
+      locate: 'Locate', open: 'Open address'
     });
   });
 

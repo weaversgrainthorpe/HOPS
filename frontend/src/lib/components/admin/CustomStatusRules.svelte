@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ActionButton from '$lib/components/shared/ActionButton.svelte';
   // Settings › Dashboards › Blocked status checks, second section: every tile (any depth) with at
   // least one of its own status rules. A report only: each row opens the tile on its dashboard.
   import { config, configError, dashboardHref, loadConfig } from '$lib/stores/config';
@@ -69,7 +70,7 @@
                 {#if !r.checkIsOn}<span class="off">Check is off</span>{/if}
               </span>
               {#snippet actions()}
-                <button type="button" class="btn-secondary" aria-label={`Locate ${named(r.path[r.path.length - 1])}`} onclick={() => show(g.d, r)}>Locate</button>
+                <ActionButton action="locate" ariaLabel={`Locate ${named(r.path[r.path.length - 1])}`} onclick={() => show(g.d, r)} />
               {/snippet}
             </ReportRow>
           {/each}

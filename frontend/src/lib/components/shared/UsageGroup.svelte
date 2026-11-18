@@ -126,7 +126,7 @@
         />
         {#snippet placeButtons()}
           {#if p.locate || p.dashboardPath !== undefined}
-            <button type="button" class="btn-secondary" aria-label={`Locate ${p.name}`} onclick={() => locate(p)}>Locate</button>
+            <ActionButton action="locate" ariaLabel={`Locate ${p.name}`} onclick={() => locate(p)} />
           {/if}
           {#if p.background && oneditplace}
             {@const ref = p.background}
