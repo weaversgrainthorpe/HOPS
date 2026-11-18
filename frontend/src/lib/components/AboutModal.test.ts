@@ -30,7 +30,7 @@ const ABOUT_FEATURES = [
   'Home and away addresses',
   '8 theme presets, dark, light or auto, previewed live',
   'Backgrounds and slideshows on dashboards, tabs and folders',
-  'About 1,900 built-in icons that work offline, plus your own',
+  'About 2,300 app and service icons that work offline, plus your own',
   'Text size and Recently used, chosen per browser',
   'Animations and date style, set once for everyone',
   'Status checks you turn on per tile',
@@ -41,7 +41,7 @@ const ABOUT_FEATURES = [
   'Export and import; tiles from Homer, Dashy and Heimdall',
   "An offline copy when HOPS can't be reached (over https)",
   "Dashboard QR codes and your phone's home screen",
-  "Viewing needs no password; changing anything needs the admin's",
+  "Viewing needs no password; changing anything, and running script tiles, needs the admin's (unless a tile lets visitors)",
   'Check for a newer HOPS when you ask',
   'Restart HOPS from Settings'
 ];

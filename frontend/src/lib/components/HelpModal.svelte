@@ -196,7 +196,7 @@
               <Icon icon="mdi:arrow-collapse-all" width="24" />
               <div>
                 <strong>Fit to contents</strong>
-                <p>Right-click an open folder and choose Fit to contents to make it just big enough for what is in it.</p>
+                <p>Right-click an open folder on a tab and choose Fit to contents to make it just big enough for what is in it. (A folder inside a folder already takes the size of its contents when it is open.)</p>
               </div>
             </div>
             <div class="feature">
@@ -344,7 +344,7 @@
               <Icon icon="mdi:apps" width="24" />
               <div>
                 <strong>Icons</strong>
-                <p>About 1,900 built-in icons for apps and services (with light and dark versions), and over 200,000 more by name (such as mdi:server). Icons on your dashboards work offline; a rarely used name is downloaded the first time you choose it. Add your own in Settings › Icons: upload one, or use From address.</p>
+                <p>About 2,300 icons for apps and services (Dashboard Icons) and a few hundred everyday symbols work offline. About 11,000 more Material Design and Simple Icons are listed too, marked Online only: each is fetched from the internet the first time you use it. Over 200,000 Iconify icons can be used by name (such as mdi:server). Add your own in Settings › Icons: upload one, or use From address.</p>
               </div>
             </div>
           </div>
@@ -360,7 +360,7 @@
                 <strong>Network discovery</strong>
                 <p>Point HOPS at your home network and let it find what's already running. Tell it which addresses to look at (a range like 192.168.1.1-254, a whole network like 192.168.1.0/24, or single addresses, in any mix), pick how thorough to be, and it comes back with a list of everything it spotted. Tick through what you actually want and HOPS adds them to your dashboard, in sensible folders. Scan again later to see what's new, changed or gone. Open <strong>Settings › Discovery</strong>. It's a head start, not magic — what it finds depends on your network and what's blocking it, so expect a few misses and a few false matches. Nothing lands on your dashboard until you accept it.</p>
                 <p>Each thing it finds has a category, and each category becomes a folder when you add them. Add your own under Your detector categories at the bottom of <strong>Settings › Discovery › Detectors</strong>: type a name and click Add category. You can rename and delete them there. A category in use is only deleted once you choose where its detectors, fingerprints and results go.</p>
-                <p>HOPS can also recognise a service by its icon. The icon fingerprints are in <strong>Settings › Discovery › Fingerprints</strong>: add your own, or import a CSV file, which shows a preview before anything changes.</p>
+                <p>HOPS can also recognise a service by its icon. The icon fingerprints are in <strong>Settings › Discovery › Icon fingerprints</strong>: add your own, or import a CSV file, which shows a preview before anything changes.</p>
                 <p><em>Running HOPS in Docker? By default, Docker containers can't "see" the kinds of broadcasts smart TVs, Sonos, and AirPlay use to announce themselves — that's a Docker quirk, not a HOPS one. Port scanning and subdomain lookups still work fine. For full coverage on Linux, run with <code>network_mode: host</code>. The Installation &amp; Deployment Guide has the full picture.</em></p>
               </div>
             </div>
