@@ -94,7 +94,7 @@ test.describe('tab order page', () => {
     await openTabOrder(page, d.name);
     for (const n of [10, 20, 30]) await page.getByRole('checkbox', { name: `Tab ${n}`, exact: true }).check();
     await expect(page.getByText('3 ticked')).toBeVisible();
-    await page.getByRole('spinbutton').fill('2');
+    await page.getByLabel('Move ticked to position').fill('2'); // AmountField (Task 74 D16)
     await page.getByRole('button', { name: 'Move', exact: true }).click();
     await page.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(page.getByText('Saved the tab order')).toBeVisible();
