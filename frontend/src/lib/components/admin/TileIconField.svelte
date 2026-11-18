@@ -204,7 +204,6 @@
 
   .icon-summary-text code {
     font-family: var(--font-mono);
-    font-size: 0.85em;
     color: var(--text-primary);
   }
 

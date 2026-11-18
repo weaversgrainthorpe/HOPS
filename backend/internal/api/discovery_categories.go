@@ -11,8 +11,10 @@ import (
 
 // Discovery categories (admin-only):
 //   GET    /api/discovery/categories            the merged list (built-in, then yours), each with its uses
-//   POST   /api/discovery/categories            add one of yours {name, icon}
-//   PATCH  /api/discovery/categories/{slug}     rename and/or change its icon {name?, icon?}
+//   POST   /api/discovery/categories            add one of yours {name}
+//   PATCH  /api/discovery/categories/{slug}     rename it {name}
+// Your categories have no icon to choose (owner ruling, Task 74): they all show discovery.UserCategoryIcon.
+// An icon an older client still sends is checked and kept in the row, never shown; an empty one is ignored.
 //   DELETE /api/discovery/categories/{slug}     delete; ?moveTo=<slug> says where its uses go
 // The rules are the Icons and Backgrounds categories' (discovery_categories.go in the discovery package).
 
@@ -21,13 +23,10 @@ type discoveryCategoryWire struct {
 	Uses discovery.CategoryUses `json:"uses"`
 }
 
-// discoveryCategoryIconProblem: why icon can't be a category's icon (it becomes the icon of
-// the folder Add to dashboard makes), or "" when it can: an Iconify name, an uploaded icon or a
-// packaged icon, as the shared icon picker gives them.
+// discoveryCategoryIconProblem: why an icon an older client sent can't be kept in the row, or "" when
+// it can: an Iconify name, an uploaded icon or a packaged icon. Callers treat an empty one as none sent.
 func discoveryCategoryIconProblem(icon string) string {
 	switch {
-	case icon == "":
-		return "Choose an icon for the category."
 	case iconifyNamePattern.MatchString(icon), validIconImageURL(icon),
 		iconAssetPath.MatchString(icon) && strings.HasPrefix(icon, "/api/icons/dashboard/") && !strings.Contains(icon, ".."):
 		return ""
@@ -195,8 +194,12 @@ func (r *Router) handleUpdateDiscoveryCategory(w http.ResponseWriter, req *http.
 		writeDevRefusal(w, "Invalid request body", http.StatusBadRequest)
 		return
 	}
+	// An empty icon (an older client clearing the field) changes nothing: there is no icon to choose.
+	if b.Icon != nil && strings.TrimSpace(*b.Icon) == "" {
+		b.Icon = nil
+	}
 	if b.Name == nil && b.Icon == nil {
-		writeJSONError(w, "Nothing to change: send a name or an icon.", http.StatusBadRequest)
+		writeJSONError(w, "Nothing to change: send a new name.", http.StatusBadRequest)
 		return
 	}
 	if b.Icon != nil {

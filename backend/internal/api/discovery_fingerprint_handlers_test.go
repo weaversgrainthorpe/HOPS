@@ -327,3 +327,50 @@ func adminFingerprintRows(l []interface{}) int {
 	}
 	return n
 }
+
+// Task 74 fix round 1 (review RT6): ?preview=1 over HTTP reports and stores nothing; any other preview value
+// is refused (never a real import); the preview needs auth and CSRF like the import.
+func TestImportPreviewStoresNothingAndRefusesOtherValues(t *testing.T) {
+	h, _ := setupTestRouter(t)
+	c := newClient(t, h)
+	csv := []byte("hash,name,category,icon\r\n5,Alpha,other,mdi:cat\r\n")
+	exported := func() string {
+		w := c.rawReq("GET", fpPath+"/export", nil, "")
+		if w.Code != 200 {
+			t.Fatalf("export: %d", w.Code)
+		}
+		return w.Body.String()
+	}
+	empty := exported()
+
+	body, ct := fpMultipart(t, csv)
+	w := c.rawReq("POST", fpPath+"/import?preview=1", body, ct)
+	if w.Code != 200 || !strings.Contains(w.Body.String(), `"added":1`) {
+		t.Fatalf("preview: %d %s", w.Code, w.Body.String())
+	}
+	if got := exported(); got != empty {
+		t.Fatalf("the preview stored something: %q", got)
+	}
+
+	for _, q := range []string{"?preview=true", "?preview=", "?preview=yes", "?preview=1&preview=1"} {
+		body, ct := fpMultipart(t, csv)
+		w := c.rawReq("POST", fpPath+"/import"+q, body, ct)
+		if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "nothing was imported") {
+			t.Errorf("%s: %d %s", q, w.Code, w.Body.String())
+		}
+		if got := exported(); got != empty {
+			t.Fatalf("%s imported: %q", q, got)
+		}
+	}
+
+	tok, _ := loginTestUserWithCSRF(t, h)
+	body, ct = fpMultipart(t, csv)
+	req := httptest.NewRequest("POST", fpPath+"/import?preview=1", bytes.NewReader(body))
+	req.Header.Set("Content-Type", ct)
+	req.Header.Set("Authorization", "Bearer "+tok)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("preview without CSRF: %d", rec.Code)
+	}
+}

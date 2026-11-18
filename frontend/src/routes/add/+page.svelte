@@ -87,6 +87,8 @@
   let treeChosen = $state('');
   let treeSelected = $state<TreeRow | undefined>(undefined);
   let treeGone = $state(false);
+  /** Why Add can't go ahead yet: nothing chosen in the tree, or the chosen place has gone. Shown under it. */
+  let whereError = $state('');
   // Only tabs and folders are destinations.
   function annotateTree(r: TreeRow) {
     if (r.kind === 'dashboard') r.selectable = false;
@@ -94,6 +96,7 @@
   $effect(() => {
     const row = treeSelected;
     if (!row || !row.tabId) return;
+    whereError = '';
     dashboardId = row.dashboardId;
     tabId = row.tabId;
     folderId = row.folderId ?? '';
@@ -261,8 +264,11 @@
       waitingForLookup = false;
     }
     const target = $layoutDoc ? findLayoutDashboard(dashboardId, $layoutDoc) : undefined;
-    if (!target || !tabId) {
-      error = 'Pick a dashboard and a tab first.';
+    // Said at the tree, where it is chosen (rulebook 5): nothing chosen, or the chosen place has gone.
+    if (!target || !tabId || treeGone || !treeSelected) {
+      whereError = treeGone
+        ? 'That place no longer exists. Choose another: open a dashboard and click a tab or folder.'
+        : 'Choose where it goes: open a dashboard and click a tab or folder.';
       return;
     }
     if (!intoDraft) {
@@ -518,7 +524,11 @@
         {:else}
           <p class="muted">Loading…</p>
         {/if}
-        {#if treeGone}<p class="field-error" role="alert">That place no longer exists. Choose another.</p>{/if}
+        {#if whereError}
+          <p class="field-error" role="alert" id="add-where-error">{whereError}</p>
+        {:else if treeGone}
+          <p class="field-error" role="alert">That place no longer exists. Choose another.</p>
+        {/if}
         <p class="hint" id="add-where-hint">
           {#if stored}Adds to {stored.name}{#if tabs.find((t) => t.id === tabId)} › {tabs.find((t) => t.id === tabId)?.name}{/if}{#if folderId && folders.find((f) => f.id === folderId)} › {folders.find((f) => f.id === folderId)?.label}{/if}.{/if}
           Open a dashboard to see its tabs and folders.

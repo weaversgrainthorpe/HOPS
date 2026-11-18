@@ -311,18 +311,18 @@ describe('BackgroundConfigModal at every level', () => {
 
   it('a stored colour that is not a swatch keeps a swatch of its own: shown, picked again after another, never changed silently', async () => {
     const { onSave } = open('tab', { type: 'color', value: '#123457' });
-    const kept = screen.getByRole('button', { name: 'Your colour (#123457)' });
+    const kept = screen.getByRole('button', { name: 'Your colour' });
     expect(kept.getAttribute('aria-pressed')).toBe('true');
     await fireEvent.click(screen.getByRole('button', { name: 'Red' }));
-    expect(screen.getByRole('button', { name: 'Your colour (#123457)' }).getAttribute('aria-pressed')).toBe('false');
-    await fireEvent.click(screen.getByRole('button', { name: 'Your colour (#123457)' }));
+    expect(screen.getByRole('button', { name: 'Your colour' }).getAttribute('aria-pressed')).toBe('false');
+    await fireEvent.click(screen.getByRole('button', { name: 'Your colour' }));
     await save();
     expect((onSave.mock.calls[0][0] as Background).value).toBe('#123457');
   });
 
   it('a stored free-text colour (not hex) is shown and kept as it is', async () => {
     const { onSave } = open('tab', { type: 'color', value: 'rebeccapurple' });
-    expect(screen.getByRole('button', { name: 'Your colour (rebeccapurple)' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('button', { name: 'Your colour' }).getAttribute('aria-pressed')).toBe('true');
     await save();
     expect((onSave.mock.calls[0][0] as Background).value).toBe('rebeccapurple');
   });
@@ -331,7 +331,7 @@ describe('BackgroundConfigModal at every level', () => {
     vi.stubGlobal('CSS', { supports: (_p: string, v: string) => v !== 'not-a-colour' });
     try {
       const { onSave } = open('tab', { type: 'color', value: 'not-a-colour' });
-      const kept = screen.getByRole('button', { name: 'Your colour (not-a-colour)' });
+      const kept = screen.getByRole('button', { name: "Your colour (it can't be shown)" });
       expect(kept.getAttribute('aria-pressed')).toBe('true');
       expect(kept.classList.contains('unknown')).toBe(true);
       expect(kept.textContent?.trim()).toBe('?');

@@ -60,7 +60,7 @@
     {#if categories.length === 0}
       <EmptyState text="No categories of your own yet. Add one below." />
     {:else}
-      <ul class="cat-list" aria-label={title}>
+      <ul class="cat-list" class:stale-data={loadFailed} aria-label={title}>
         {#each categories as c (c.id)}
           <li class="cat-row">
             {#if renamingId === c.id}

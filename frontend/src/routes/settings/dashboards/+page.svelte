@@ -24,12 +24,13 @@
     color: var(--color-error-text);
   }
 
-  /* Phone-only banner explaining the missing edit pencil. The 480px
-     breakpoint matches the navbar rule that hides .edit-toggle. */
+  /* Phone-only banner explaining the missing edit pencil. Its width is the navbar's own (480 px, where the
+     navbar hides .edit-toggle), so the note shows exactly when the pencil is gone: the width guard names it
+     with the navbar's steps. */
   .phone-edit-note {
     display: none;
   }
-  @media (max-width: 640px) {
+  @media (max-width: 480px) {
     .phone-edit-note {
       display: flex;
       align-items: flex-start;

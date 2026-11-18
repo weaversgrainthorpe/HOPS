@@ -67,6 +67,14 @@
   let effective = $state<EffectiveDashboardSettings | null>(null);
   let enabled = $state<Record<string, boolean>>({});
   let values = $state<Record<string, Value>>({});
+  // A number row's box, exactly as typed (AmountField): it is checked as text and turned into a number
+  // only when it is a plain whole number; anything else is refused with the range, never rewritten.
+  let texts = $state<Record<string, string>>({});
+  const textOf = (v: Value) => (typeof v === 'number' && !Number.isNaN(v) ? String(v) : '');
+  function typed(key: string, t: string) {
+    texts[key] = t;
+    values[key] = /^\d+$/.test(t.trim()) ? Number(t.trim()) : NaN;
+  }
   // The dashboard's status-check gate: Enabled / Disabled, not an override of the global setting.
   let gate = $state<GateSetting>('enabled');
   let originalGate: GateSetting = 'enabled';
@@ -99,6 +107,7 @@
       }
       enabled = en;
       values = vals;
+      texts = Object.fromEntries(ROWS.filter((r) => r.kind === 'int').map((r) => [r.key, textOf(vals[r.key])]));
       tickedRows = Object.fromEntries(ROWS.filter((r) => r.zeroOff).map((r) => [r.key, Number(vals[r.key]) > 0]));
       originalGate = gateSetting(original.statusChecksEnabled);
       gate = originalGate;
@@ -150,6 +159,7 @@
     if (ticked) {
       const g = globalOf(r);
       values[r.key] = zeroOffOnAmount(g ?? { default: '0' }, lastAmount[r.key] > 0 ? lastAmount[r.key] : effective?.[r.key]);
+      texts[r.key] = textOf(values[r.key]);
     } else {
       const v = values[r.key];
       if (typeof v === 'number' && v > 0) lastAmount[r.key] = v;
@@ -160,17 +170,14 @@
   // An overridden number field must hold a whole number >= its minimum.
   function rowProblem(r: Row): string | null {
     if (r.kind !== 'int' || !enabled[r.key] || blocked(r)) return null;
-    const v = values[r.key];
+    // The text as typed, never a number read out of it ("1e2" is refused, not taken as 100).
+    const t = texts[r.key] ?? '';
     if (r.zeroOff && !isOn(r)) return null; // unticked: off
     if (r.zeroOff) {
-      const p = parseAmount(Number.isNaN(v) ? '' : v, { max: globalOf(r)?.max });
+      const p = parseAmount(t, { max: globalOf(r)?.max });
       return p.ok ? null : `${p.error}.`;
     }
-    const p = amountProblem(typeof v === 'number' && !Number.isNaN(v) ? String(v) : '', {
-      min: r.min ?? 0,
-      unit: r.unit ? `${r.unit}s` : undefined
-    });
-    return p ? `${p}.` : null;
+    return amountProblem(t, { min: r.min ?? 0, unit: r.unit ? `${r.unit}s` : undefined });
   }
   let hasInvalid = $derived(ROWS.some((r) => rowProblem(r) !== null));
   $effect(() => {
@@ -185,6 +192,7 @@
     if (on && effective) {
       const row = ROWS.find((r) => r.key === key)!;
       values[key] = normalize(row.kind, effective[key]);
+      if (row.kind === 'int') texts[key] = textOf(values[key]);
       if (row.zeroOff) tickedRows[key] = Number(values[key]) > 0;
     }
   }
@@ -279,11 +287,11 @@
           {#if !row.zeroOff || isOn(row)}
             <AmountField
               id={`amount-${row.key}`}
-              value={Number.isNaN(values[row.key]) ? '' : String(values[row.key])}
+              value={texts[row.key] ?? ''}
               unit={row.unit ? unitText(row.unit, values[row.key]) : undefined}
               ariaLabelledby={`lbl-${row.key}`}
               error={rowProblem(row)}
-              oninput={(t) => (values[row.key] = t.trim() === '' ? NaN : Number(t))}
+              oninput={(t) => typed(row.key, t)}
             />
           {/if}
         {/if}

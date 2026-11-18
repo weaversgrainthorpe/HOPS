@@ -414,14 +414,17 @@
       gap: 0.4rem 0.5rem;
     }
     /* Comfortable touch targets on phones. */
-    .tb {
-      min-height: 2.5rem;
-      min-width: 2.5rem;
-    }
     /* "Unsaved changes" keeps no reserved room here: it goes on a row of its own when it shows. */
     .unsaved-slot::before,
     .unsaved-slot::after {
       content: none;
+    }
+  }
+  /* Comfortable touch targets wherever a finger is the pointer: phones, and portrait tablets too. */
+  @media (pointer: coarse) {
+    .tb {
+      min-height: 2.5rem;
+      min-width: 2.5rem;
     }
   }
 </style>

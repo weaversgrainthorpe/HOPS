@@ -556,7 +556,7 @@ test.describe('editing changes in a real browser', () => {
     // Duplicate from the menu: the copy is shown.
     await tab.click({ button: 'right' });
     const menu = page.getByRole('menu', { name: 'Tab actions: Two' });
-    await expect(menu.getByRole('menuitem')).toHaveText(['Edit…', 'Tick', 'Select everything on Two', 'Select all tabs', 'Move or copy to…', 'Duplicate', 'Delete']);
+    await expect(menu.getByRole('menuitem')).toHaveText(['Edit…', 'Tick', 'Select everything on Two', 'Select all tabs', 'Move or copy to…', 'Duplicate', 'Tab order…', 'Delete']);
     await menu.getByRole('menuitem', { name: 'Duplicate' }).click();
     const copy = page.getByRole('tab', { name: 'Switch to Two (Copy) tab' });
     await expect(copy).toHaveAttribute('aria-selected', 'true');

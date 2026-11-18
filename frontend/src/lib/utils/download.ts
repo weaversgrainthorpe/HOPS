@@ -23,9 +23,11 @@ const pad = (n: number) => String(n).padStart(2, '0');
  * THE downloaded file's name: hops-<what>-<date>.<ext> (2026-11-18), with the time after the date
  * (-140305) where several a day are likely (a log). `what` is made safe for a file name.
  */
-export function downloadName(what: string, ext: string, opts: { time?: boolean; now?: Date } = {}): string {
+export function downloadName(what: string, ext: string, opts: { time?: boolean; now?: Date; fallback?: string } = {}): string {
   const now = opts.now ?? new Date();
-  const safe = what.toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '').replace(/-+/g, '-').replace(/^-|-$/g, '') || 'file';
+  const slug = (t: string) => t.toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '').replace(/-+/g, '-').replace(/^-|-$/g, '');
+  // A name with no letters or digits HOPS can use ("Дом") gets the kind of thing instead ("dashboard").
+  const safe = slug(what) || slug(opts.fallback ?? '') || 'file';
   const day = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
   const time = opts.time ? `-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}` : '';
   return `hops-${safe}-${day}${time}.${ext}`;

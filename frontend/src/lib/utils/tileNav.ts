@@ -51,8 +51,24 @@ export function navigateTiles(direction: string, root: ParentNode = document): b
 
 	if (best) {
 		best.focus();
-		best.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+		best.scrollIntoView?.({ block: 'nearest', behavior: smoothAllowed() ? 'smooth' : 'auto' });
 		return true;
 	}
 	return false;
+}
+
+/**
+ * Whether a script may scroll smoothly: the Animations setting the root layout puts on <html data-motion>
+ * (UI rulebook 60): Always yes, Off no, On unless the device asks for reduced motion.
+ */
+function smoothAllowed(): boolean {
+	if (typeof document === 'undefined') return false;
+	const mode = document.documentElement.dataset.motion;
+	if (mode === 'always') return true;
+	if (mode === 'off') return false;
+	try {
+		return !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+	} catch {
+		return false;
+	}
 }

@@ -354,7 +354,7 @@
       if (owns(imagesChanged)) out.images = [...slideshowImages];
       // A typed interval outside its range is refused (never clamped). A stored one that needed clamping is
       // shown clamped with a note and written clamped. A control that isn't shown never writes.
-      if (caps.interval && intervalProblem) return { problem: `Rotation interval: ${intervalProblem}.` };
+      if (caps.interval && intervalProblem) return { problem: `Rotation interval: ${intervalProblem}` };
       transitionDuration = clampDuration(Number(transitionDuration));
       if (caps.interval && (owns(slideshowInterval !== initial.interval) || intervalNormalised !== null)) {
         out.interval = slideshowInterval;
@@ -464,7 +464,7 @@
   {#if caps.inherit.kind === 'checkbox'}
     <!-- On/off as everywhere else (Global settings): a checkbox with the On/Off word beside it. -->
     <div class="onoff-row">
-      <span class="toggle-text" id="bg-inherit-label">{caps.inherit.ownLabel}</span>
+      <span class="toggle-text field-label" id="bg-inherit-label">{caps.inherit.ownLabel}</span>
       <label class="onoff">
         <input
           type="checkbox"
@@ -689,7 +689,7 @@
       id="interval"
       bind:value={intervalText}
       unit={unitText('second', intervalText)}
-      error={intervalProblem ? `${intervalProblem}.` : null}
+      error={intervalProblem}
       describedby="interval-hint"
     />
     <small class="hint" id="interval-hint">How long each picture shows, from {INTERVAL_MIN} to {INTERVAL_MAX} seconds.</small>
@@ -1007,8 +1007,6 @@
   }
 
   .toggle-text {
-    font-weight: 500;
-    color: var(--text-primary);
     line-height: 1.4;
   }
 

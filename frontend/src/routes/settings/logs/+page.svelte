@@ -200,8 +200,6 @@
     display: flex;
     flex-direction: column;
     gap: 0.25rem;
-    font-size: var(--font-small);
-    color: var(--text-secondary);
   }
 
   .buttons {
@@ -215,7 +213,6 @@
     display: inline-flex;
     align-items: center;
     gap: 0.4rem;
-    font-size: var(--font-small);
     color: var(--text-primary);
     cursor: pointer;
   }

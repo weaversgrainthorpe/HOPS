@@ -125,10 +125,10 @@ describe('the Background section at folder level', () => {
   it('a stored colour background is shown with "Use as folder colour"; one click moves it to the folder colour', async () => {
     const onSave = vi.fn();
     render(FolderEditModal, { folder: f({ color: '#ff0000', background: { type: 'color', value: '#123456', opacity: 0.6 } }), onSave, onCancel: vi.fn() });
-    expect(screen.getByText(/Colour background #123456 \(set the folder colour instead\)/)).toBeInTheDocument();
+    expect(screen.getByText(/Colour background \(set the folder colour instead\)/)).toBeInTheDocument();
     await fireEvent.click(screen.getByRole('button', { name: 'Use as folder colour' }));
     expect(screen.queryByText(/set the folder colour instead/)).toBeNull();
-    expect(screen.getByRole('status').textContent).toMatch(/Folder colour set to #123456 at 60% opacity/);
+    expect(screen.getByRole('status').textContent).toMatch(/Folder colour set from its colour background, at 60% opacity/);
     await fireEvent.click(screen.getByRole('button', { name: /^Save/ }));
     expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ color: '#123456', opacity: 0.6, background: null }));
   });

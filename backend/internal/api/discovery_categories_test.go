@@ -228,3 +228,18 @@ func TestDiscoveryCategoryDeleteRefusedWhileScanning(t *testing.T) {
 	}
 	r.discoveryOrch.Release()
 }
+
+// Task 74 fix round 1 (review RT10): an empty icon from an older client changes nothing (no icon to choose).
+func TestDiscoveryCategoryEmptyIconIsNoChange(t *testing.T) {
+	h, _ := setupTestRouter(t)
+	c := newClient(t, h)
+	if code, out := c.do("POST", dcPath, map[string]interface{}{"name": "Lab"}); code != 201 {
+		t.Fatalf("create: %d %v", code, out)
+	}
+	if code, out := c.do("PATCH", dcPath+"/lab", map[string]interface{}{"icon": ""}); code != 400 || !strings.Contains(errText(out), "send a new name") {
+		t.Errorf("empty icon alone: %d %v", code, out)
+	}
+	if code, out := c.do("PATCH", dcPath+"/lab", map[string]interface{}{"name": "Bench", "icon": ""}); code != 200 || out["name"] != "Bench" || out["icon"] != "mdi:folder" {
+		t.Errorf("rename with an empty icon: %d %v", code, out)
+	}
+}

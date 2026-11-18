@@ -95,8 +95,8 @@
         {/if}
       </div>
       {#if (run.phase === 'failed-to-start' || run.phase === 'lost') && run.error && (run.error.reason || run.error.link)}
-        <div class="problem" role="alert" data-testid="run-refused">
-          {#if run.error.reason}<p class="muted">{run.error.reason}</p>{/if}
+        <div class="alert-error refused" role="alert" data-testid="run-refused">
+          {#if run.error.reason}<p>{run.error.reason}</p>{/if}
           {#if run.error.link}
             <p><a href={run.error.link.href} class="settings-link" onclick={close}>{run.error.link.text}</a></p>
           {/if}
@@ -197,11 +197,7 @@
     color: var(--text-secondary);
     font-weight: 500;
   }
-  .problem {
-    border-left: 3px solid var(--color-error);
-    padding: 0.25rem 0.75rem;
-  }
-  .problem p {
+  .refused p {
     margin: 0.2rem 0;
   }
   .muted {

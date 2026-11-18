@@ -257,7 +257,7 @@
       width="5rem"
       bind:value={positionText}
       disabled={!ticked.size}
-      error={ticked.size && positionProblem ? `${positionProblem}.` : null}
+      error={ticked.size && positionProblem ? positionProblem : null}
     />
     <Button variant="secondary" disabled={!ticked.size || !!positionProblem} onclick={moveToPosition}>Move</Button>
     <Button variant="secondary" onclick={sortAz}>Sort by name</Button>

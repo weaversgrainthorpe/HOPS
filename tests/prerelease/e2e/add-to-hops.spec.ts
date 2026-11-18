@@ -148,6 +148,11 @@ test('a javascript: or data: address is refused, visibly, and Add creates nothin
     // Task 74 (D6): the tile dialog's check and words, at the Address field.
     await expect(f.locator('#add-url-error')).toContainText('Enter an address');
     expect((await storedDash(page, d.id)).revision).toBe(before.revision);
+    // Typed into the Address by hand: refused at the field with the tile dialog's words, nothing stored.
+    await f.getByLabel('Address', { exact: true }).fill(bad);
+    await f.getByRole('button', { name: 'Add' }).click();
+    await expect(f.locator('#add-url-error')).toContainText('Enter a valid address');
+    expect((await storedDash(page, d.id)).revision).toBe(before.revision);
   }
 });
 

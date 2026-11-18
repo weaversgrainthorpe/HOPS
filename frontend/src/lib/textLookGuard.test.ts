@@ -15,6 +15,10 @@ const files = (dir: string): string[] =>
 const styleOf = (s: string) => (s.match(/<style[^>]*>([\s\S]*?)<\/style>/)?.[1] ?? '').replace(/\/\*[\s\S]*?\*\//g, '');
 const rules = (css: string) => [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({ sel: m[1].trim().replace(/\s+/g, ' '), body: m[2] }));
 const svelte = files(SRC).map((f) => ({ rel: relative(SRC, f), css: styleOf(readFileSync(f, 'utf8')) }));
+const svelteWithText = files(SRC).map((f) => {
+  const text = readFileSync(f, 'utf8');
+  return { rel: relative(SRC, f), css: styleOf(text), text: text.replace(/<style[\s\S]*?<\/style>/, '') };
+});
 
 // The navbar's own glyphs (the text-size A buttons) are drawn in px on purpose; PartyTime is art.
 const PX_OK = new Set(['lib/components/Navbar.svelte']);
@@ -28,14 +32,26 @@ describe('textLookGuard: the two small-text tokens (rulebook 61)', () => {
     expect(app).toMatch(/--font-mono: /);
   });
 
-  it('no component sets a rem text size below 1rem other than through the tokens, nor a px size', () => {
+  it('no component sets a text size below 1rem (rem, em or px) other than through the tokens', () => {
     const bad: string[] = [];
     for (const { rel, css } of svelte) {
       if (ART.has(rel)) continue;
-      for (const m of css.matchAll(/font-size:\s*([\d.]+)(rem|px)\b/g)) {
+      for (const m of css.matchAll(/font-size:\s*([\d.]+)(rem|em|px)\b/g)) {
         if (m[2] === 'px' && PX_OK.has(rel)) continue;
         if (m[2] === 'px' || Number(m[1]) < 1) bad.push(`${rel}: font-size: ${m[1]}${m[2]}`);
       }
+    }
+    expect(bad).toEqual([]);
+  });
+
+  // A size worked out from the screen (clamp, calc, min, max) is allowed only where the text scales with the
+  // grid: a tile's name and badges and an open folder's bar, sized to their cells. PartyTime is art.
+  const GRID_SCALED = new Set(['lib/components/layout/Folder.svelte', 'lib/components/layout/TileContent.svelte', 'lib/components/Entry.svelte']);
+  it('no clamp() or calc() text size outside the grid-scaled folder bar', () => {
+    const bad: string[] = [];
+    for (const { rel, css } of svelte) {
+      if (ART.has(rel) || GRID_SCALED.has(rel)) continue;
+      for (const m of css.matchAll(/font-size:\s*(clamp|calc|min|max)\(/g)) bad.push(`${rel}: font-size: ${m[1]}(`);
     }
     expect(bad).toEqual([]);
   });
@@ -55,6 +71,21 @@ describe('textLookGuard: one hint and one label look (rulebook 4, 19)', () => {
 
   it('no component sets the size or weight of a field label', () => {
     const bad: string[] = [];
+    for (const { rel, css, text } of svelteWithText) {
+      // Also the classes of whatever labels a control by id (aria-labelledby / labelledby), such as a tree's
+      // "Destination": it is a field label too.
+      const ids = new Set([...text.matchAll(/\blabelledby="([\w-]+)"/g)].map((m) => m[1]));
+      const labelClasses = new Set<string>();
+      // (Headings name a dialog or a section, not a control: they have their own look.)
+      for (const m of text.matchAll(/<(?!h\d)\w+\b[^>]*?\bclass="([^"{]*)"[^>]*?\bid="([\w-]+)"/g)) if (ids.has(m[2])) m[1].split(/\s+/).forEach((c) => c && labelClasses.add(c));
+      for (const m of text.matchAll(/<(?!h\d)\w+\b[^>]*?\bid="([\w-]+)"[^>]*?\bclass="([^"{]*)"/g)) if (ids.has(m[1])) m[2].split(/\s+/).forEach((c) => c && labelClasses.add(c));
+      for (const { sel, body } of rules(css)) {
+        const parts = sel.split(',').map((p) => p.trim().split(' ').pop() ?? '');
+        if (!parts.every((p) => [...p.matchAll(/\.([\w-]+)/g)].some((m) => labelClasses.has(m[1])))) continue;
+        if (parts.some((p) => /^\.(field-label|label-text|sub-title|section-title|part-title)$/.test(p))) continue;
+        if (/(^|[;\s])(font-size|font-weight)\s*:/.test(body)) bad.push(`${rel}: ${sel} (labels a control)`);
+      }
+    }
     for (const { rel, css } of svelte) {
       for (const { sel, body } of rules(css)) {
         const parts = sel.split(',').map((p) => p.trim().split(' ').pop() ?? '');
@@ -94,11 +125,16 @@ describe('colours by meaning, and one motion rule', () => {
 describe('screen widths', () => {
   // The navbar keeps its own fit-to-screen steps (fitBar) and the bar height that goes with them.
   const NAVBAR = new Set(['lib/components/Navbar.svelte']);
+  // The note that explains the missing edit pencil shows at exactly the navbar's width for hiding it.
+  const NAVBAR_TIED: Record<string, string> = { 'routes/settings/dashboards/+page.svelte': '480' };
   it('@media widths are only 640 px and 1024 px (plus pointer and hover), outside the navbar', () => {
     const bad: string[] = [];
     for (const { rel, css } of svelte) {
       if (NAVBAR.has(rel)) continue;
-      for (const m of css.matchAll(/@media[^{]*?(min|max)-width:\s*(\d+)px/g)) if (!['640', '1024'].includes(m[2])) bad.push(`${rel}: ${m[0]}`);
+      for (const m of css.matchAll(/@media[^{]*?(min|max)-width:\s*(\d+)px/g)) {
+        if (['640', '1024'].includes(m[2]) || NAVBAR_TIED[rel] === m[2]) continue;
+        bad.push(`${rel}: ${m[0]}`);
+      }
     }
     const app = readFileSync(join(SRC, 'app.css'), 'utf8');
     const appWidths = [...app.matchAll(/@media[^{]*?(?:min|max)-width:\s*(\d+)px[^{]*\{\s*([^{]*)\{/g)]

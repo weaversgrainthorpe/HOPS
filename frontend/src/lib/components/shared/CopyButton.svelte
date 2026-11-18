@@ -49,8 +49,9 @@
   }
 
   async function copy() {
-    const value = typeof text === 'function' ? text() : text;
     try {
+      // Made inside the try: a builder that fails is said like any other failure (never silent).
+      const value = typeof text === 'function' ? text() : text;
       await copyText(value);
     } catch (e) {
       say(false, copyFailText(what, e, pronoun) + (failExtra ? ` ${failExtra}` : ''));

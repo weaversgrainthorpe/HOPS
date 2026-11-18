@@ -433,3 +433,20 @@ describe('discovery result categories', () => {
     expect(screen.queryByLabelText('Category of svc-r1')).toBeNull();
   });
 });
+
+// Task 74 fix round 1 (review RT1): on any scan, a first one too, ticked rows the search hides are said.
+describe('the search never hides ticked rows quietly', () => {
+  it('a first scan: tick all, search, and the line says how many ticked rows are hidden and won\'t be added', async () => {
+    render(Page);
+    const tickAll = (await screen.findByRole('checkbox', { name: 'Tick all' })) as HTMLInputElement;
+    if (!tickAll.checked) await fireEvent.click(tickAll); // high-confidence rows start ticked
+    expect(tickAll.checked).toBe(true);
+    expect(screen.queryByTestId('hidden-ticked')).toBeNull();
+    await fireEvent.input(screen.getByRole('searchbox', { name: 'Search' }), { target: { value: 'svc-r2' } });
+    await waitFor(() =>
+      expect(screen.getByTestId('hidden-ticked').textContent).toContain("2 ticked results are hidden by the search or filter and won't be added.")
+    );
+    await fireEvent.click(within(screen.getByTestId('hidden-ticked')).getByRole('button', { name: 'Show all' }));
+    await waitFor(() => expect(screen.queryByTestId('hidden-ticked')).toBeNull());
+  });
+});

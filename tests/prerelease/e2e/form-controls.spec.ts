@@ -158,7 +158,7 @@ test('a Colour background uses the swatch picker; a stored non-swatch colour kee
   const dlg = page.getByRole('dialog', { name: 'Edit dashboard' });
   await dlg.getByRole('tab', { name: 'Background' }).click();
   const panel = dlg.getByRole('tabpanel', { name: 'Background' });
-  const kept = panel.getByRole('button', { name: 'Your colour (#123457)' });
+  const kept = panel.getByRole('button', { name: 'Your colour' });
   await expect(kept).toHaveAttribute('aria-pressed', 'true');
   await expect(kept).toHaveCSS('background-color', 'rgb(18, 52, 87)');
   await expect(panel.getByRole('button', { name: 'None (use theme default)' })).toHaveCount(0);

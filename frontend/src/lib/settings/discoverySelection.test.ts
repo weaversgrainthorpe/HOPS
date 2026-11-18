@@ -26,8 +26,8 @@ describe('discovery selection with a filter', () => {
     expect(hiddenTickedMessage(0)).toBe('');
   });
   it('words the line for one and many', () => {
-    expect(hiddenTickedMessage(1)).toBe("1 ticked result isn't shown by this filter and won't be added.");
-    expect(hiddenTickedMessage(16)).toBe("16 ticked results aren't shown by this filter and won't be added.");
+    expect(hiddenTickedMessage(1)).toBe("1 ticked result is hidden by the search or filter and won't be added.");
+    expect(hiddenTickedMessage(16)).toBe("16 ticked results are hidden by the search or filter and won't be added.");
   });
 });
 

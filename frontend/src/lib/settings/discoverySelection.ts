@@ -29,12 +29,12 @@ export function hiddenTickedCount(
   return all.reduce((n, r) => n + (!shown.has(r.id) && selected[r.id] && isOpen(r) ? 1 : 0), 0);
 }
 
-/** The plain line shown next to the filter when hidden rows are ticked. Empty when none. */
+/** The plain line beside Tick all when the search or a filter hides ticked rows (any scan, Task 74). Empty when none. */
 export function hiddenTickedMessage(n: number): string {
   if (n <= 0) return '';
   return n === 1
-    ? "1 ticked result isn't shown by this filter and won't be added."
-    : `${n} ticked results aren't shown by this filter and won't be added.`;
+    ? "1 ticked result is hidden by the search or filter and won't be added."
+    : `${n} ticked results are hidden by the search or filter and won't be added.`;
 }
 
 /**

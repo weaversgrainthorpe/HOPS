@@ -109,4 +109,18 @@ describe('confirmModal store', () => {
 		window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
 		await expect(plain).resolves.toBe(true);
 	});
+
+	it('Enter with Cancel (or the alternate) focused does not pick the main action (Task 74 fix round 1)', async () => {
+		const { render, screen } = await import('@testing-library/svelte');
+		const ConfirmModal = (await import('$lib/components/ConfirmModal.svelte')).default;
+		render(ConfirmModal);
+		const asked = confirmChoice({ title: 'Leave?', message: 'm', confirmText: 'Save', alternateText: 'Discard', cancelText: 'Cancel' });
+		await Promise.resolve();
+		const discard = await screen.findByRole('button', { name: 'Discard' });
+		discard.focus();
+		window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+		expect(get(confirmModalState).isOpen).toBe(true);
+		closeConfirmModal(false);
+		await expect(asked).resolves.toBe('cancel');
+	});
 });

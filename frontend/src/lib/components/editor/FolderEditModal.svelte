@@ -221,7 +221,8 @@
     color = r.color;
     if (r.opacity !== undefined) opacity = r.opacity;
     stagedBackground = { value: undefined };
-    colourNote = `Folder colour set to ${r.color}${r.opacity !== undefined ? ` at ${Math.round(r.opacity * 100)}% opacity` : ''} from its colour background, which is removed — applies when you ${isNew ? 'create' : 'save'} this folder.`;
+    // Never the colour's code or name (owner ruling, Task 74 fix round 1): the swatch under Colour shows it.
+    colourNote = `Folder colour set from its colour background${r.opacity !== undefined ? `, at ${Math.round(r.opacity * 100)}% opacity` : ''}, which is removed — applies when you ${isNew ? 'create' : 'save'} this folder.`;
   }
 
   function handleSave() {
@@ -416,7 +417,7 @@
         <div class="legacy-colour" data-legacy-colour>
           <span class="legacy-swatch" style:background-color={legacyColourUse?.ok ? legacyColourUse.color : undefined} aria-hidden="true"></span>
           <p class="legacy-text">
-            Colour background {shownBackground?.value ?? ''}{shownBackground?.inherit ? ' (off)' : ''} (set the folder colour instead)
+            Colour background{shownBackground?.inherit ? ' (off)' : ''} (set the folder colour instead)
           </p>
           {#if legacyColourUse?.ok}
             <button type="button" class="btn-secondary" onclick={useAsFolderColour}>Use as folder colour</button>

@@ -776,6 +776,13 @@ this browser. Every list follows one rule: it pages once it shows more
 than 25. **Settings › Discovery › Icon fingerprints**, **Settings ›
 Discovery › Detectors** and **Settings › Backgrounds** page the same way.
 
+**Found n of m.** Every list with a **Search** box (Settings › Icons,
+Backgrounds, Detectors, Icon fingerprints, a scan's results, Check all links,
+the dashboard and tab order lists, and the icon and background pickers)
+says how many are left beside the box while the search, a category or a
+filter narrows it: *Found 12 of 2,309*. With nothing left it says *Found 0
+of …* beside the "Nothing matches …" line and its **Clear** button.
+
 **Where icons from your devices go.** When you make a tile with a device's
 own icon (the one its web page shows in your browser's tab), HOPS saves a
 copy in **Your icons**, in the category **Discovered** (called *Found on
@@ -1867,7 +1874,8 @@ For pictures:
 For a slideshow, click pictures to add them to **Selected images**, then
 set:
 
-- **Rotation interval (seconds, 5–3600)**;
+- **Rotation interval**: how many seconds each picture shows, from 5 to
+  3600 (a number outside that is refused, and the box says the range);
 - **Transition effect**: Crossfade, Slide, Slide up, Slide down, Zoom in,
   Zoom out, Fade black, Blur, Flip, Swirl, Wipe, Curtain, Circle, Diamond,
   Dissolve, Flash, Glitch, Ken Burns, Instant, or Random;
@@ -2224,8 +2232,10 @@ A bookmark that adds the page you're on to HOPS as a tile.
    HOPS** page with the page's **Name**, **Address** and **Icon** filled in,
    the same name and icon the tile dialog suggests for that address. Click
    the icon to choose another in the icon picker.
-3. Choose the **Dashboard**, **Tab** and **Folder (optional)** (*None:
-   straight on the tab*). It starts on the dashboard you used last.
+3. Under **Where it goes**, open a dashboard (click its arrow, or press the
+   right arrow key) and click a tab, or open the tab and click a folder in
+   it. This is the same list as **Move or copy**. It opens on the place you
+   used last. If nothing is chosen, **Add** says so under the list.
 4. Click **Add**.
 
 Nothing is added until you click **Add**, and you must be signed in. If that
@@ -2521,16 +2531,19 @@ Each row shows the **Host**, **Port**, **Since last scan**,
 service's own icon where it has one. You can change any name, address or
 category before adding it.
 
-- **Tick all**, **Untick all** and **Tick all likely matches** (a
-  good start).
+- **Search** (above the list): name, address or category. Beside the box,
+  **Found n of m** says how many rows are left.
+- **Tick all** (a tick box) ticks or unticks every row shown; while the
+  search or a filter hides rows it reads **Tick all shown**. **Tick all
+  likely matches** is a good start.
 - Compare with the previous scan of the same range: **New or changed**,
   **All** or **Gone**. Each name is compared with itself, so names that
   share one proxy's address aren't called "changed" when they aren't. A
   gone service that was a tile on a dashboard is marked **Tile's service
   gone**: check it in **Settings › Dashboards › Dead links**. Results already offered in the last scan aren't ticked for you.
-- The selected count and **Add** only take in the rows you can see.
-  Ticks on rows the filter hides are kept, and a line says how many there
-  are, with **Show all**.
+- The ticked count and **Add** only take in the rows you can see. Ticks on
+  rows the search or a filter hides are kept, and a line beside **Tick all**
+  says how many there are and that they won't be added, with **Show all**.
 - A service that is already a tile on one of your dashboards is marked and
   won't be added again.
 - Each row can copy its address or open it in a new tab.
@@ -2573,7 +2586,7 @@ scan again: the next scan recognises it.
 ### Detectors
 
 **Settings › Discovery › Detectors** (or **Manage detectors** on the
-Discovery page) lists every detector, filtered
+Discovery page) lists every detector, with a **Search** (name, category or port), filtered
 by **All**, **Built-in** (comes with HOPS) or **Yours**, and sorted by
 **Sort by** (*Name*, *Category*, *Ports* or *Source*). It pages like the
 other long lists, with **Rows per page**.
@@ -2702,9 +2715,13 @@ number (a whole number, possibly negative, as shown for an unidentified service 
 [Diagnostics](#diagnostics)). A file with a different header is refused
 whole. Limits: 1 MB and 5,000 lines per file, and 5,000 entries in all.
 
-Afterwards a report lists every line as *added*, *skipped* (with why) or
-*refused* (with the line number and reason). Tick **Refused only** to see
-just the problems.
+When you choose a file, HOPS first checks it and shows what it would do,
+storing nothing yet: "would add n, skip n and refuse n", and every line as
+**Will be added**, **Will be skipped** (with why) or **Refused** (with the
+line number and reason). Click **Import n fingerprints** to import them, or
+**Cancel**. Fingerprints you already have are never replaced. Afterwards the
+report lists every line as **Added**, **Skipped** or **Refused**. Tick
+**Refused only** to see just the problems.
 
 **Export** saves your list in the same format, ready to import elsewhere.
 Fingerprints are included in [backups](#backups).

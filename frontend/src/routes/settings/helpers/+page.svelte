@@ -978,7 +978,7 @@
       <li class="wstep">
         <span class="num done" aria-hidden="true">✓</span>
         <div class="row">
-          <span class="small" id="os-label">It's a</span>
+          <span class="field-label" id="os-label">It's a</span>
           <span class="filter-toggles" role="group" aria-labelledby="os-label">
             {#each PLATFORMS as p (p)}
               <button type="button" aria-pressed={os === p} onclick={() => (os = p)} disabled={!!connected}>{PLATFORM_LABEL[p]}</button>
@@ -1096,7 +1096,6 @@
   }
   .path {
     font-family: var(--font-mono);
-    font-size: 0.85em;
     overflow-wrap: anywhere;
   }
   /* How it works */

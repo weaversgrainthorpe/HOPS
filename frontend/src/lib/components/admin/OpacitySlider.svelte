@@ -90,7 +90,7 @@
 <div class="opacity-slider">
   <div class="opacity-header">
     <label for={id}>{label}: {valueText}</label>
-    <ActionButton action="reset" small {disabled} onclick={handleReset} ariaLabel="Reset {label.toLowerCase()} to default" />
+    <ActionButton action="reset" small {disabled} onclick={handleReset} ariaLabel="Reset to default: {label.toLowerCase()}" />
   </div>
   <input
     {id}

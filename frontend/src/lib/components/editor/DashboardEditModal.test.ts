@@ -439,6 +439,22 @@ describe('DashboardEditModal Settings section (from Settings › Dashboards)', (
 		);
 	});
 
+	it('a number is kept exactly as typed and refused with its range: never rewritten (1e2 is not 100)', async () => {
+		vi.mocked(api.getDashboardSettings).mockResolvedValue(
+			serverSettings({ statusCheckTimeoutSeconds: 20 }, { ...effective, statusCheckTimeoutSeconds: 20 })
+		);
+		await openSettings(undefined, { statusCheckTimeoutSeconds: 20 });
+		await screen.findByText('Wait for an answer for');
+		const box = document.getElementById('amount-statusCheckTimeoutSeconds') as HTMLInputElement;
+		for (const typed of ['1e2', 'a', '0x1e']) {
+			await fireEvent.input(box, { target: { value: typed } });
+			expect(box.value).toBe(typed);
+			expect(screen.getByText('Enter a whole number of seconds, 1 or more.')).toBeInTheDocument();
+		}
+		await save();
+		expect(api.saveDashboardV3).not.toHaveBeenCalled();
+	});
+
 	it('updates the store revision and settings after a successful save', async () => {
 		vi.mocked(api.getDashboardSettings).mockResolvedValue(serverSettings());
 		vi.mocked(api.saveDashboardV3).mockResolvedValue(saved(5, { editIdleTimeoutMinutes: 30 }));

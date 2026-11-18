@@ -19,7 +19,7 @@ function reasonOf(e: unknown): string {
 
 /** The file name: hops-all-dashboards-<date>.json or hops-<name>-<date>.json (the one download name rule). */
 export function exportFileName(target: ExportTarget, now = new Date()): string {
-  return downloadName(target === 'all' ? 'all dashboards' : target.name || 'dashboard', 'json', { now });
+  return downloadName(target === 'all' ? 'all dashboards' : target.name, 'json', { now, fallback: 'dashboard' });
 }
 
 /**

@@ -72,6 +72,16 @@
       : null;
   });
 
+  /** Why Add is off, said beside it (rulebook 18: a disabled button says why). */
+  const whyNot = $derived.by((): string => {
+    if (target) return '';
+    if (mode === 'existing') return 'Choose a tab or folder above.';
+    if (mode === 'new-tab' && !tabDash) return 'Choose a dashboard above.';
+    if (mode === 'new-dashboard' && !newDashName.trim()) return 'Type a name for the new dashboard.';
+    if (mode === 'new-dashboard' && pathProblem) return 'Give the new dashboard an address that can be used.';
+    return 'Type a name for the new tab.';
+  });
+
   /** A refused Add (the target dashboard is being edited), shown above the buttons. */
   let problem = $state('');
 
@@ -98,7 +108,7 @@
     </fieldset>
 
     {#if mode === 'existing'}
-      <span class="lbl" id="promote-tree-lbl">Destination</span>
+      <span class="field-label" id="promote-tree-lbl">Destination</span>
       {#if $dashboards.length === 0}
         <p class="why" role="status">There are no dashboards yet — choose "A new dashboard".</p>
       {:else}
@@ -169,11 +179,12 @@
       {/if}
     </div>
     {#if problem}<p class="problem" role="alert" data-testid="promote-problem">{problem}</p>{/if}
+    {#if whyNot}<p class="hint" id="promote-why" data-testid="promote-why">{whyNot}</p>{/if}
   </div>
   {#snippet footer()}
     <div class="actions">
       <ActionButton action="cancel" onclick={onCancel} />
-      <ActionButton action="add" busy={busy} disabled={!target} onclick={submit} />
+      <ActionButton action="add" busy={busy} disabled={!target} title={whyNot || undefined} aria-describedby={whyNot ? 'promote-why' : undefined} onclick={submit} />
     </div>
   {/snippet}
 </Modal>
@@ -184,7 +195,6 @@
   .where { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.35rem; }
   .where legend { margin-bottom: 0.25rem; }
   .where label { display: inline-flex; align-items: center; gap: 0.4rem; cursor: pointer; }
-  .lbl { font-weight: 500; font-size: var(--font-small); }
   .field { display: flex; flex-direction: column; gap: 0.3rem; }
   .why { margin: 0; color: var(--color-warning-text); font-size: var(--font-small); }
   .preview p { margin: 0 0 0.4rem; color: var(--text-secondary); font-size: var(--font-small); }

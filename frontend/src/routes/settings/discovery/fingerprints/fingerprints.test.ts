@@ -316,7 +316,8 @@ describe('Icon fingerprints page', () => {
       render(Page);
       await screen.findByText('Pi-hole');
       await fireEvent.change(input(), { target: { files: [file()] } });
-      const banner = await screen.findByText('2 lines could not be stored because of a database error; see Logs.');
+      // The preview stores nothing, so it says the lines couldn't be checked (review RT7).
+      const banner = await screen.findByText("2 lines couldn't be checked because of a database error; see Settings › Logs.");
       expect(banner.closest('[role="alert"]')).toBeTruthy();
     });
 

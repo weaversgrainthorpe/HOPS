@@ -94,6 +94,6 @@ export function amountProblem(
 	const range = bounds.max !== undefined ? ` from ${bounds.min} to ${bounds.max}` : `, ${bounds.min} or more`;
 	const ok = bounds.decimal ? /^\d+(\.\d+)?$/.test(raw) : /^\d+$/.test(raw);
 	const n = Number(raw);
-	if (!ok || n < bounds.min || (bounds.max !== undefined && n > bounds.max)) return `Enter ${kind}${range}`;
+	if (!ok || n < bounds.min || (bounds.max !== undefined && n > bounds.max)) return `Enter ${kind}${range}.`;
 	return null;
 }

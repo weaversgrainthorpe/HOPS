@@ -151,7 +151,7 @@ c.commit()
 		await expect(page.getByText('5 ticked', { exact: true })).toBeVisible();
 		await page.getByRole('button', { name: /^New or changed/ }).click();
 		await expect(page.getByText('4 ticked', { exact: true })).toBeVisible();
-		await expect(page.getByTestId('hidden-ticked')).toContainText("1 ticked result isn't shown by this filter and won't be added.");
+		await expect(page.getByTestId('hidden-ticked')).toContainText("1 ticked result is hidden by the search or filter and won't be added.");
 		await page.getByTestId('hidden-ticked').getByRole('button', { name: 'Show all' }).click();
 		await expect(page.locator('table.results tbody.result tr.fields')).toHaveCount(5);
 		await expect(page.getByText('5 ticked', { exact: true })).toBeVisible();

@@ -43,7 +43,7 @@ describe('StatusCheckRules', () => {
   it.each(['0', '61', '1.5'])('timeout %s is refused', async (v) => {
     mount();
     await fireEvent.input(timeout(), { target: { value: v } });
-    expect(screen.getByRole('alert').textContent).toBe('Enter a whole number of seconds from 1 to 60');
+    expect(screen.getByRole('alert').textContent).toBe('Enter a whole number of seconds from 1 to 60.');
   });
 
   it('valid timeout and empty timeout show no error', async () => {

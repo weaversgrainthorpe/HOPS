@@ -217,7 +217,7 @@
   /* .lede and .lede-aside ship from app.css */
   .muted { color: var(--text-secondary); }
   /* Why a scan failed, under its badge (e.g. a restart stopped it). */
-  .fail-why { margin-top: 0.25rem; font-size: 0.85em; color: var(--text-secondary); max-width: 22rem; }
+  .fail-why { margin-top: 0.25rem; font-size: var(--font-small); color: var(--text-secondary); max-width: 22rem; }
   .notice { margin-bottom: 1rem; }
 
   /* table.scans chrome ships from .data-table in app.css */

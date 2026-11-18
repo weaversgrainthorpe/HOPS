@@ -41,6 +41,9 @@
   // focused) on purpose.
   function onKeydown(e: KeyboardEvent) {
     if (!state.isOpen || e.key !== 'Enter' || e.defaultPrevented || style === 'danger') return;
+    // A focused Cancel or alternate button does its own job on Enter, never the main action.
+    const focused = document.activeElement;
+    if (focused instanceof HTMLButtonElement && focused.closest('[role="dialog"]') && !focused.hasAttribute('data-confirm-main')) return;
     e.preventDefault();
     closeConfirmModal(true);
   }
@@ -56,7 +59,7 @@
     size="small"
     zIndex="var(--z-modal-critical)"
     onClose={cancel}
-    initialFocus=".modal-footer button"
+    initialFocus={style === 'danger' ? '.modal-footer button' : '.modal-footer [data-confirm-main]'}
     contentClass="confirm-dialog confirm-{style}"
   >
     <div class="dialog-form">
@@ -82,7 +85,7 @@
           onclick={() => closeConfirmModal('alternate')}
         >{altText}</Button>
       {/if}
-      <Button variant={style} icon={iconFor(confirmText)} data-icon={iconFor(confirmText)} onclick={() => closeConfirmModal(true)}>{confirmText}</Button>
+      <Button variant={style} icon={iconFor(confirmText)} data-icon={iconFor(confirmText)} data-confirm-main="" onclick={() => closeConfirmModal(true)}>{confirmText}</Button>
     {/snippet}
   </Modal>
 {/if}

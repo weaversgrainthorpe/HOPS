@@ -44,7 +44,7 @@ test('SSH preset: dialog builds the URL, errors are visible, modes are unavailab
   // The iframe / popup modes are unavailable, and the dialog says why.
   await expect(dlg.locator('#openMode')).toBeDisabled();
   await expect(dlg.locator('#openMode option[value="iframe"], #openMode option[value="popup"]')).toHaveCount(0);
-  await expect(dlg.getByText("SSH opens your computer's SSH app")).toBeVisible();
+  await expect(dlg.getByText("SSH tiles open your computer's SSH app")).toBeVisible();
   await dlg.locator('input#name').fill('Pi');
 
   // Bad input: visible errors, nothing saved.

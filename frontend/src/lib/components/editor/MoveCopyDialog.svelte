@@ -217,7 +217,7 @@
 
 <Modal id="move-copy" title="Move or copy" titleIcon="mdi:folder-move-outline" onClose={onClose} size="medium">
   <div class="body">
-    <span class="lbl" id="move-copy-lbl">Destination</span>
+    <span class="field-label" id="move-copy-lbl">Destination</span>
     {#if tabMode}
       <p class="hint">Move or copy {count} to another dashboard (at the end of its tabs), or copy {tabs.length === 1 ? 'it' : 'them'} on this one.</p>
       {#if allTabsTicked}
@@ -278,7 +278,6 @@
 
 <style>
   .body { display: flex; flex-direction: column; gap: 0.5rem; }
-  .lbl { font-weight: 500; font-size: var(--font-small); }
   .hint { margin: 0; }
   .why { margin: 0; color: var(--color-warning-text); font-size: var(--font-small); }
   .save-first { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }

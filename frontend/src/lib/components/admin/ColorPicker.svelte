@@ -74,7 +74,8 @@
   });
   // A colour the browser can't draw (an old free-text value) still gets its swatch, marked "?".
   const keptDrawable = kept !== null && (typeof CSS === 'undefined' || typeof CSS.supports !== 'function' || CSS.supports('color', kept));
-  const keptLabel = kept ? `Your colour (${kept})` : '';
+  // Named in words, never by its code (owner ruling, Task 74 fix round 1).
+  const keptLabel = kept ? (keptDrawable ? 'Your colour' : "Your colour (it can't be shown)") : '';
   let keptSelected = $derived(same(selectedColor, kept));
 
   // The hex text input. Mirrors the current selection when it's custom; we

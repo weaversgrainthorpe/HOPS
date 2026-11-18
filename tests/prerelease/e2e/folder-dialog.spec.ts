@@ -408,12 +408,14 @@ test.describe('the folder background is pictures only', () => {
     await enterEdit(page);
 
     let dlg = await openEdit(page, f.id('c'), 'Edit folder');
-    await expect(dlg.getByText('Colour background #c82828 (set the folder colour instead)')).toBeVisible();
+    // Owner ruling (Task 74 fix round 1): never a colour's code or name in what is shown.
+    await expect(dlg.getByText('Colour background (set the folder colour instead)')).toBeVisible();
+    await expect(dlg.getByText(/#c82828/)).toHaveCount(0);
     // The picker shows it as its own choice, ticked; Cancel changes nothing.
     await dlg.getByRole('button', { name: /^Background/ }).click();
     const picker = page.getByRole('dialog', { name: 'Folder background' });
     await expect(picker.getByRole('radio', { name: 'Colour background (set the folder colour instead)' })).toBeChecked();
-    await expect(picker.getByText(/#c82828/)).toBeVisible();
+    await expect(picker.getByText(/#c82828/)).toHaveCount(0);
     await picker.getByRole('button', { name: 'Cancel' }).click();
     // Saving the dialog untouched keeps it exactly.
     await dlg.getByRole('textbox', { name: /^Name/ }).fill('Old one');
@@ -426,7 +428,7 @@ test.describe('the folder background is pictures only', () => {
     // One click: the colour becomes the folder colour, the background goes, saved as one change.
     dlg = await openEdit(page, f.id('c'), 'Edit folder');
     await dlg.getByRole('button', { name: 'Use as folder colour' }).click();
-    await expect(dlg.getByRole('status').filter({ hasText: 'Folder colour set to #c82828 at 70% opacity' })).toBeVisible();
+    await expect(dlg.getByRole('status').filter({ hasText: 'Folder colour set from its colour background, at 70% opacity' })).toBeVisible();
     await dlg.getByRole('button', { name: /^Save/ }).click();
     await saveDraft(page);
     stored = await storedNode(page, f.id('dash'), f.id('c'));
@@ -610,7 +612,8 @@ test.describe('coloured tabs: hover on light, unreadable colours', () => {
     await page.goto(f.path);
     await expect(page.getByText(/can't be read/)).toHaveCount(0);
     await enterEdit(page);
-    const note = page.getByRole('status').filter({ hasText: `"Main" tab: its colour (bluish) can't be read` });
+    const note = page.getByRole('status').filter({ hasText: `"Main" tab: its colour can't be read, so the theme colour shows.` });
+    await expect(note).not.toContainText('bluish'); // never a colour's name (owner ruling)
     await expect(note).toBeVisible();
     const tab = page.locator(`[data-tab-button="${f.id('tab')}"]`);
     await expect(tab).toHaveAttribute('aria-describedby', (await note.getAttribute('id'))!);

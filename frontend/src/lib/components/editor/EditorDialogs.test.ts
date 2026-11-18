@@ -537,7 +537,7 @@ describe('FolderEditModal background', () => {
 
     it('is shown in the dialog, and an untouched Save keeps it exactly', async () => {
       await withColourBackground({ type: 'color', value: '#123456', opacity: 0.6 });
-      expect(screen.getByText(/Colour background #123456 \(set the folder colour instead\)/)).toBeInTheDocument();
+      expect(screen.getByText(/Colour background \(set the folder colour instead\)/)).toBeInTheDocument();
       await fireEvent.click(screen.getByRole('button', { name: /^Save$/ }));
       expect((nodeIn(draft(), 'f1') as FolderNode).background).toEqual({ type: 'color', value: '#123456', opacity: 0.6 });
     });
@@ -545,7 +545,7 @@ describe('FolderEditModal background', () => {
     it('"Use as folder colour" sets the colour and opacity and removes the background, as one undo step', async () => {
       await withColourBackground({ type: 'color', value: '#123456', opacity: 0.6 });
       await fireEvent.click(screen.getByRole('button', { name: 'Use as folder colour' }));
-      expect(screen.getByText(/Folder colour set to #123456 at 60% opacity/)).toBeInTheDocument();
+      expect(screen.getByText(/Folder colour set from its colour background, at 60% opacity/)).toBeInTheDocument();
       await fireEvent.click(screen.getByRole('button', { name: /^Save$/ }));
       const f = nodeIn(draft(), 'f1') as FolderNode;
       expect(f.color).toBe('#123456');

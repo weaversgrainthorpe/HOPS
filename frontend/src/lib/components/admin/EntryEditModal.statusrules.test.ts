@@ -63,7 +63,7 @@ describe('EntryEditModal status rules', () => {
   it('Save is disabled with the reason shown while a rule is invalid', async () => {
     const onSave = await open();
     await fireEvent.input(field('Wait for an answer for'), { target: { value: '99' } });
-    expect(screen.getByRole('alert').textContent).toBe('Enter a whole number of seconds from 1 to 60');
+    expect(screen.getByRole('alert').textContent).toBe('Enter a whole number of seconds from 1 to 60.');
     expect((screen.getByRole('button', { name: /^Save/ }) as HTMLButtonElement).disabled).toBe(true);
     await save();
     expect(onSave).not.toHaveBeenCalled();

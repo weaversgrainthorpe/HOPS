@@ -224,7 +224,9 @@
 
   /** A line's result in words: what it will do (the preview) or what it did. */
   const resultWord = (status: string) =>
-    pending ? (status === 'added' ? 'Will be added' : status === 'skipped' ? 'Will be skipped' : 'Refused') : status;
+    pending
+      ? (status === 'added' ? 'Will be added' : status === 'skipped' ? 'Will be skipped' : 'Refused')
+      : (status === 'added' ? 'Added' : status === 'skipped' ? 'Skipped' : 'Refused');
 
   async function doExport() {
     actionError = '';
@@ -276,7 +278,7 @@
         <p class="report-summary"><b>{report.added} added, {report.skipped} skipped, {report.refused} refused</b></p>
       {/if}
       {#if (report.storeErrors ?? 0) > 0}
-        <p class="alert-error notice" role="alert">{report.storeErrors} {report.storeErrors === 1 ? 'line' : 'lines'} could not be stored because of a database error; see Logs.</p>
+        <p class="alert-error notice" role="alert">{report.storeErrors} {report.storeErrors === 1 ? 'line' : 'lines'} {pending ? "couldn't be checked" : 'could not be stored'} because of a database error; see Settings › Logs.</p>
       {/if}
       {#if report.blankLines > 0}<p class="muted small">{report.blankLines} blank {report.blankLines === 1 ? 'line' : 'lines'} ignored.</p>{/if}
       {#if report.lines.length > 0}

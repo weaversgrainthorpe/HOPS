@@ -23,7 +23,7 @@
     RESTART_TOOLTIP,
     OPTION_LABELS
   } from '$lib/settings/globalGroups';
-  import { SETTING_UNITS, unitText, bigAmount, parseAmount, zeroOffOnAmount } from '$lib/settings/units';
+  import { SETTING_UNITS, unitText, bigAmount, parseAmount, zeroOffOnAmount, amountProblem } from '$lib/settings/units';
   import { globalNav, jumpToGroup, onGroupLinkClick, watchGroups, GROUP_JUMP_EVENT } from '$lib/settings/globalNav';
   import { waitForRestart, waitForAddress, addressAfterRestart, originAt, requestRestart, NOT_ANSWERED_TEXT } from '$lib/settings/restartHops';
   import RestartPanel from '$lib/components/shared/RestartPanel.svelte';
@@ -305,6 +305,16 @@
     perKeyError[s.key] = '';
     const raw: unknown = drafts[s.key];
     const switchedOff = isZeroOff(s) && !ticked[s.key];
+    // A plain number (no hours/days choice, no On/Off tick): the one check and words every number box in
+    // HOPS uses (amountProblem: the range, the unit, never rewritten). The server checks again.
+    if (usesNumberInput(s) && !isHoursDays(s) && !isZeroOff(s)) {
+      const unit = fixedUnit(s);
+      const why = amountProblem(raw, { min: s.min ?? 0, max: s.max || undefined, unit: unit ? `${unit}s` : undefined });
+      if (why) {
+        perKeyError[s.key] = why;
+        return;
+      }
+    }
     if (!switchedOff && usesNumberInput(s) && (raw === null || raw === undefined || String(raw).trim() === '' || !Number.isFinite(Number(raw)))) {
       // A cleared number input binds null: refused here, never sent as "null".
       perKeyError[s.key] = 'Enter a number';

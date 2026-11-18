@@ -23,6 +23,7 @@ import (
 //   DELETE /api/discovery/fingerprints/{hash}        delete an admin entry
 //   POST   /api/discovery/fingerprints/import         multipart "file" (CSV, 1 MB): per-line report
 //                                                     ?preview=1: the same report, nothing stored
+//                                                     (any other preview value is refused: never a real import)
 //   GET    /api/discovery/fingerprints/export         admin entries as CSV
 //   POST   /api/discovery/fingerprints/{hash}/builtin  body {"off":bool}: switch a built-in off/on
 //
@@ -369,7 +370,14 @@ func (r *Router) handleImportFingerprints(w http.ResponseWriter, req *http.Reque
 		return
 	}
 	importCSV := r.discoveryStore.ImportFingerprintsCSV
-	if req.URL.Query().Get("preview") == "1" {
+	// Only "1" asks for the dry run. Any other value is refused before anything is imported, so a client that
+	// meant a preview (?preview=true) never gets a real import instead.
+	previewVals, previewAsked := req.URL.Query()["preview"]
+	if previewAsked && (len(previewVals) != 1 || previewVals[0] != "1") {
+		writeJSONError(w, `Use preview=1 to see what an import would do; nothing was imported.`, http.StatusBadRequest)
+		return
+	}
+	if previewAsked {
 		importCSV = r.discoveryStore.PreviewFingerprintsCSV
 	}
 	rep, err := importCSV(file, r.discoveryOrch.Registry().FaviconClaimant(), r.iconExistsLookup)

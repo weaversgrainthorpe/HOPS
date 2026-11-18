@@ -877,9 +877,7 @@
               <button type="button" aria-pressed={diffFilter === 'all'} onclick={() => (diffFilter = 'all')}>All <span class="count" aria-label={`${results.length} in all`}>{results.length}</span></button>
               <button type="button" aria-pressed={diffFilter === 'gone'} onclick={() => (diffFilter = 'gone')}>Gone <span class="count" aria-label={`${diff.counts.gone} in all`}>{diff.counts.gone}</span></button>
             </div>
-            {#if hiddenTicked > 0}
-              <p class="muted" data-testid="hidden-ticked">{hiddenTickedMessage(hiddenTicked)} <Button variant="secondary" size="small" onclick={() => { diffFilter = 'all'; resultQuery = ''; }}>Show all</Button></p>
-            {/if}
+
           {:else}
             <div class="diff-summary" data-testid="diff-summary">First scan of this range — nothing to compare.</div>
           {/if}
@@ -950,6 +948,10 @@
           <TickAll checked={allShownTicked} some={someShownTicked} filtered={resultsFiltered} disabled={visibleResults.length === 0} onchange={toggleAll} />
           <Button variant="secondary" size="small" onclick={selectAllHigh}>Tick all likely matches</Button>
         </div>
+        <!-- Any scan, any narrowing (the search, or What's new): ticked rows it hides are said, never quiet. -->
+        {#if hiddenTicked > 0}
+          <p class="hint hidden-ticked" role="status" data-testid="hidden-ticked">{hiddenTickedMessage(hiddenTicked)} <Button variant="secondary" size="small" onclick={() => { diffFilter = 'all'; resultQuery = ''; }}>Show all</Button></p>
+        {/if}
         <div class="bulk">
           {#if promotedCount > 0}
             <span class="muted">{promotedCount} already added ·</span>
@@ -1246,6 +1248,11 @@
   .dot-running { background: var(--accent); animation: pulse 1.2s infinite; }
   @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.4; } }
 
+  .curate-toolbar .hidden-ticked {
+    flex-basis: 100%;
+    order: 10;
+    margin: 0;
+  }
   .curate-toolbar {
     display: flex;
     flex-wrap: wrap;

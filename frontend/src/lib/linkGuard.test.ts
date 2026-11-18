@@ -54,8 +54,8 @@ describe('linkGuard: one link look (rulebook 1)', () => {
   it('app.css underlines links, inherits the colour inside coloured text, and darkens or lightens on hover', () => {
     const app = readFileSync(join(SRC, 'app.css'), 'utf8');
     expect(app).toMatch(/\na \{\s*color: var\(--accent-text\);\s*text-decoration: underline;/);
-    expect(app).toMatch(/\na:hover \{\s*color: color-mix\(in srgb, var\(--accent-text\) \d+%, white\);/);
-    expect(app).toMatch(/\[data-theme="light"\] a:hover \{\s*color: color-mix\(in srgb, var\(--accent-text\) \d+%, black\);/);
+    expect(app).toMatch(/\na:not\(\[class\*="btn-"\]\):hover \{\s*color: color-mix\(in srgb, var\(--accent-text\) \d+%, white\);/);
+    expect(app).toMatch(/\[data-theme="light"\] a:not\(\[class\*="btn-"\]\):hover \{\s*color: color-mix\(in srgb, var\(--accent-text\) \d+%, black\);/);
     expect(app).toMatch(/:where\(\.status-banner, \.alert-error, \.alert-warning, \.alert-success, \.info-box, \.field-error, \.lede-aside, \.toast\) a,/);
     expect(app).not.toMatch(/\.settings-link \{[^}]*color:/);
   });
@@ -77,5 +77,34 @@ describe('linkGuard: one link look (rulebook 1)', () => {
       }
     }
     expect(bad).toEqual([]);
+  });
+
+  // Rulebook 1: an <a> looks like a button only for "Open …" and a page's main way onwards. These are the
+  // ones allowed (each checked by hand, Task 74 fix round 1); a new one fails here until it is.
+  it('no <a class="btn-…"> except the allowed Open and onwards links', () => {
+    const ALLOWED_BUTTON_LINKS: Record<string, number> = {
+      'lib/components/PopupModal.svelte': 2, // Open in new tab, Open in this tab
+      'lib/components/Dashboard.svelte': 1, // Open settings (an empty dashboard's way onwards)
+      'lib/components/admin/DashboardList.svelte': 2, // Tab order (the row's way onwards), Open in new tab
+      'lib/components/admin/BackupsPanel.svelte': 1, // Download (a server file: an <a download>, rulebook 57)
+      'routes/+page.svelte': 1, // Open <dashboard>
+      'routes/[dashboard]/+page.svelte': 1, // Go home (a missing dashboard's way onwards)
+      'routes/add/+page.svelte': 1, // Open the dashboard
+      'routes/settings/discovery/[id]/+page.svelte': 1 // Open (a result's address)
+    };
+    const found: Record<string, number> = {};
+    for (const f of files(SRC)) {
+      const markup = readFileSync(f, 'utf8').replace(/<style[\s\S]*?<\/style>/, '');
+      const n = [...markup.matchAll(/<a\b[^>]*?\sclass="[^"]*\bbtn-/g)].length;
+      if (n) found[relative(SRC, f)] = n;
+    }
+    expect(found).toEqual(ALLOWED_BUTTON_LINKS);
+  });
+
+  it('a link drawn as a button keeps its button colours on hover (the link hover is for plain links only)', () => {
+    const app = readFileSync(join(SRC, 'app.css'), 'utf8');
+    expect(app).not.toMatch(/(^|\n)a:hover \{/);
+    expect(app).toMatch(/\na:not\(\[class\*="btn-"\]\):hover \{/);
+    expect(app).toMatch(/\[data-theme="light"\] a:not\(\[class\*="btn-"\]\):hover \{/);
   });
 });

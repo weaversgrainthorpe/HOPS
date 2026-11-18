@@ -257,7 +257,7 @@ test.describe('multi-select on a computer', () => {
     const undone = page.waitForResponse((r) => /\/api\/dashboards\/transfer\/undo$/.test(r.url()));
     await undo.click();
     expect((await undone).status()).toBe(200);
-    await expect(toastWith(page, `Moved the 2 tiles back from ${where}.`)).toBeVisible();
+    await expect(toastWith(page, `Moved the 2 tiles back from ${where}`)).toBeVisible();
     for (const id of pair) await expect(node(page, id)).toBeVisible();
     expect((await savedIds(page, home.dashId)).sort()).toEqual([...pair, home.id('c')].sort());
     expect(await savedIds(page, lab.dashId)).toEqual([lab.id('l1'), lab.id('l2')]);
@@ -360,7 +360,7 @@ test.describe('multi-select on a computer', () => {
     // Cut, then Escape: the items return to normal and it is said.
     await cutPair();
     await page.keyboard.press('Escape');
-    await expect(toastWith(page, 'Cut cancelled: the 2 tiles stay where they were.').last()).toBeVisible();
+    await expect(toastWith(page, 'Cut cancelled: the 2 tiles stay where they were').last()).toBeVisible();
     await expect(selectionBar(page)).toHaveCount(0);
     for (const id of pair) expect(await cutLook(id)).toEqual({ cut: false, outline: 'none', kid: '1', badge: false });
 
