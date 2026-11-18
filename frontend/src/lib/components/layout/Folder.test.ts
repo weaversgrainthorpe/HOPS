@@ -936,7 +936,7 @@ describe('a tab-shape folder open in place keeps its tab look (Jonathan 2026-11-
     await fireEvent.click(within(nav).getByRole('button', { name: 'Next page' }));
     expect(inPlaceEl(container, 's')!.querySelector('.inplace-body')!.getAttribute('data-folder-page')).toBe('1');
   });
-  it('edit mode: its tick box is in its tab, which it keeps as in view mode (its bar keeps its room); ticking keeps the rest', async () => {
+  it('edit mode: its tick box is at the bar\'s right end, beside the handle (the tab keeps its look and its bar keeps its room); ticking keeps the rest', async () => {
     const tree = () => [folder('f', [kid('a'), sub('s', kids(40, 'x'), { ...own, shape: 'folder-open', tabPosition: 'right' })], own)];
     openInPlace('d1', 'f', 's');
     const view = await renderTab(tree());
@@ -946,8 +946,8 @@ describe('a tab-shape folder open in place keeps its tab look (Jonathan 2026-11-
     const h = head(container, 's');
     const t = h.querySelector('[data-folder-tab="s"]') as HTMLElement;
     expect(t).not.toBeNull();
-    expect(h.querySelector(':scope > [data-tick-box]')).toBeNull(); // not in the bar
-    const box = within(t).getByRole('checkbox', { name: 'Select s' });
+    expect(t.querySelector('[data-tick-box]')).toBeNull(); // not in the tab
+    const box = within(h.querySelector(':scope > .tick-slot') as HTMLElement).getByRole('checkbox', { name: 'Select s' });
     expect(head(container, 's').querySelector(':scope > nav.inplace-pages')!.textContent).toBe(viewNav);
     toggleNode('a', true);
     await fireEvent.click(box);

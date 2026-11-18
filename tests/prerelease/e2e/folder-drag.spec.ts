@@ -571,7 +571,7 @@ test.describe('drag and drop in ordered, paged folders', () => {
         // Hover the bar at its left edge (not the name), so its tick box and handle show.
         const bb = await box(bar);
         await page.mouse.move(bb.x + 3, bb.y + bb.height / 2);
-        const tick = bar.locator(':scope > .tick-box');
+        const tick = bar.locator(':scope > .tick-slot > .tick-box');
         const handle = page.getByRole('button', { name: `Edit ${name}`, exact: true });
         const minimise = bar.locator(`[data-folder-minimise="${f.id(key)}"]`);
         await expect(tick).toHaveCSS('opacity', '1');
@@ -582,7 +582,7 @@ test.describe('drag and drop in ordered, paged folders', () => {
         const cb = await box(bar.locator('h3 .title-close'));
         const tb = await box(tick);
         const eb = await box(handle);
-        expect(meets(tb, hb), `${name}: the tick box never overlaps the name`).toBe(false);
+        expect(meets(tb, cb), `${name}: the tick box never overlaps the name`).toBe(false);
         expect(meets(eb, cb), `${name}: the Edit handle never covers the name's close target`).toBe(false);
         expect(inside(eb, fb), `${name}: the Edit handle is inside the folder`).toBe(true);
         expect(inside(tb, fb), `${name}: the tick box is inside the folder`).toBe(true);

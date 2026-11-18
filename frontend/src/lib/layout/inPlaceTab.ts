@@ -28,6 +28,13 @@ export interface InPlaceTabInput {
   nav: { page: number; pages: number; budgetPx: number | null } | null;
 }
 
+/**
+ * The room the row keeps, in both modes, for the edit handle and the tick box that hang leftwards from the
+ * bar's slots (Folder.svelte --handle-hang: the handle's 33.2 px reach, a 4 px gap and the 24 px tick box):
+ * it lies between the tab and the row's first part, so neither ever covers the tab's name.
+ */
+export const EDIT_HANG_PX = 33.2 + 4 + 24;
+
 export interface InPlaceTab {
   /** The tab: top 0, the bar's height. */
   tab: InsetRect;
@@ -73,13 +80,13 @@ export function inPlaceTab(o: InPlaceTabInput): InPlaceTab | null {
   const minT = TAB_MIN_PX * scale;
   const target = Math.max(o.wantPx > 0 ? o.wantPx * scale : 0, minT);
   const most = Math.min(TAB_MAX_SHARE * W, Math.max(0, W - 2 * edge));
-  const cap = pos === 'right' ? W - edge - gap - leftPad - rest : W - edge - gap - rightPad - rest;
+  const cap = pos === 'right' ? W - edge - gap - leftPad - rest - EDIT_HANG_PX : W - edge - gap - rightPad - rest - EDIT_HANG_PX;
   const t = Math.max(0, Math.max(Math.min(target, minT, most), Math.min(target, most, cap)));
   let left: number;
   if (pos === 'left') left = edge;
   else if (pos === 'right') left = W - edge - t;
-  else left = Math.max(edge, Math.min((W - t) / 2, W - t - gap - rightPad - rest));
-  const padLeftPx = pos === 'right' ? leftPad : left + t + gap;
+  else left = Math.max(edge, Math.min((W - t) / 2, W - t - gap - rightPad - rest - EDIT_HANG_PX));
+  const padLeftPx = (pos === 'right' ? leftPad : left + t + gap) + EDIT_HANG_PX;
   const padRightPx = pos === 'right' ? W - left + gap : rightPad;
   const region = W - padLeftPx - padRightPx;
   const navBudgetPx = paged ? region - o.notes * INNER_NOTE_PX - close : null;

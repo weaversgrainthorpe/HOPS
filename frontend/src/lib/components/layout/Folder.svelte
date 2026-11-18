@@ -1084,12 +1084,6 @@
       style:padding-right={inTab ? `${inTab.padRightPx}px` : undefined}
       use:dragSource={{ id: folder.id, enabled: editing, onMenu: pressed, measure: (x, y) => grabbedTile(x, y) }}
     >
-      {#if editing && !inTab && !arrowsCantFit}
-        <!-- Its tick box: an overlay centred on the bar's left padding (a tab shape: on its tab's), taking no
-             room, so nothing in the bar moves when edit mode turns on or off (Task 40). A bar with no room even
-             for ‹ › (the more-pages note) has none: the folder is still selected by Ctrl/Cmd-click or its menu. -->
-        <TickBox id={folder.id} name={boxName} checked={selected} placement="inline" />
-      {/if}
       {#if inTab}
         <!-- Its tab, where FolderShape draws it: its icon and name (the name closes it), in its own text colour. -->
         <div
@@ -1102,7 +1096,6 @@
           style:--tab-icon-px="{Math.round((inTab.fontPx * 16) / 14)}px"
           use:hoverCard={showTitle ? folderHoverContent({ name: boxName, description: folder.description }) : null}
         >
-          {#if editing}<TickBox id={folder.id} name={boxName} checked={selected} placement="inline" />{/if}
           {#if showTitle}
             {@render headerIcon(folder, true)}
             <span class="tab-name">{@render closeTitle(boxName, minimiseInPlace)}</span>
@@ -1138,6 +1131,10 @@
           >max {handleLimits.start.cols} × {handleLimits.start.rows}</span
         >
       {/if}
+      <!-- Its tick box, at the bar's right end beside the edit handle (as an open folder's); the name keeps its room. A bar with no room even for ‹ › (the more-pages note) has none: the folder is still selected by Ctrl/Cmd-click or its menu. -->
+      <span class="tick-slot">
+        {#if editing && !arrowsCantFit}<TickBox id={folder.id} name={boxName} checked={selected} placement="inline" />{/if}
+      </span>
       <!-- The edit handle's slot, in view mode too (empty), so the bar is laid out the same in both modes. -->
       <span class="handle-slot">
         {#if editing}<EditHandle name={folder.name} onEdit={edit} placement="inline" />{/if}
@@ -1415,7 +1412,6 @@
             <span class="tab-name">{@render closeTitle(folder.name, minimise)}</span>
           {/if}
         </div>
-        {#if editing}<TickBox id={folder.id} name={boxName} checked={selected} placement="inline" />{/if}
         <span class="title-space"></span>
       {:else if showTitle}
         {@render headerIcon(folder, false)}
@@ -1429,11 +1425,9 @@
            space). In view mode too, empty, so the bar's gaps are the same in both modes. -->
       <!-- Its tick box: hung leftwards from a zero-width slot just beyond the edit handle, at the bar's right
            end beside the handle (a tab-shaped bar keeps its tick box on its tab). The title keeps the left. -->
-      {#if !(tabbed && topTab)}
-        <span class="tick-slot">
-          {#if editing}<TickBox id={folder.id} name={boxName} checked={selected} placement="inline" />{/if}
-        </span>
-      {/if}
+      <span class="tick-slot">
+        {#if editing}<TickBox id={folder.id} name={boxName} checked={selected} placement="inline" />{/if}
+      </span>
       <span class="handle-slot">
         {#if editing}<EditHandle name={folder.name} onEdit={edit} placement="inline" />{/if}
       </span>
@@ -1568,19 +1562,6 @@
      handle; the name keeps that room free at its end (--handle-hang) in both modes. */
   .folder-header.flat {
     position: relative;
-  }
-  /* A tab shape's tick box: in the controls row under its tab, over that row's empty left padding (Task 40 fix
-     round 1, M1: out of the flow, so it can never push the row's notes or its minimise control). Placed from the
-     folder (the row is not positioned: the tab is placed from the folder too): its tab allowance (--tab-top), then
-     the middle of the row (--bar-h) — the same variables the folder's padding and the row's height are set by. */
-  .folder.open.tabbed > .folder-header:not(.flat) > :global(.tick-box) {
-    position: absolute;
-    left: calc(1px + (1rem - 1.25rem) / 2);
-    top: calc(var(--tab-top) + var(--bar-h) / 2);
-    width: 1.25rem;
-    height: 1.25rem;
-    transform: translateY(-50%);
-    z-index: 4;
   }
   /* The edit handle hangs leftwards over the name's end (.handle-slot, 0.5rem gap): the name keeps that much
      room free at its end, so the handle only ever lies over this padding — never over its close target
@@ -1762,7 +1743,7 @@
       padding-right: 0;
     }
   }
-  .folder-header.flat {
+  .folder-header {
     /* The handle's reach left of its slot: its drawn width (EditHandle: a 16 px icon, 0.35rem padding each side,
        a 1 px border each side) plus its 0.25rem inset (.handle-slot > .edit-handle). */
     --handle-reach: calc(16px + 0.7rem + 2px + 0.25rem);
@@ -1846,11 +1827,19 @@
   }
   /* The same bar as .folder-header — name, handle and minimise in the same places — only
      compact (28px, NESTED_CHROME.titlePx). */
+  /* The name's end keeps the room the handle and tick box hang over (the slots take none), in both modes. */
+  .inplace-header .nested-name {
+    box-sizing: border-box;
+    padding-inline-end: calc(var(--handle-hang) - var(--slot-gap));
+  }
   .inplace-header {
-    /* Its left padding, where its tick box is centred in edit mode. */
-    --pad-l: calc(0.75rem + 10px);
-    /* The room its tick box leaves round it inside --pad-l (see .inplace-header > .tick-box). */
-    --tick-gap: 10px;
+    --pad-l: 0.75rem;
+    /* The edit handle's reach left of its slot, and with the tick box beyond it (24 px + a 4 px gap): the
+       name keeps that room free at its end (the handle and tick box hang over it), in both modes. */
+    --handle-reach: calc(16px + 0.7rem + 2px + 0.25rem);
+    --handle-hang: calc(var(--handle-reach) + 4px + 24px);
+    /* The flex gap between the name and the zero-width slots after it (0 in a cells bar, below). */
+    --slot-gap: 0.5rem;
     position: relative;
     display: flex;
     align-items: center;
@@ -1990,6 +1979,7 @@
     --pad-l: calc(var(--nest-cell) * 0.5 - 1px);
     padding: 0 calc(var(--nest-cell) * 0.25) 0 var(--pad-l);
     gap: 0;
+    --slot-gap: 0px;
     font-size: clamp(11px, calc(var(--nest-cell) * 0.4), 15px);
   }
   /* Edit mode's notes in the bar: each an icon in a 24 px box (INNER_NOTE_PX), drawn no taller than the
@@ -2112,6 +2102,12 @@
     justify-content: flex-end;
   }
   /* Not clipped: its name's 24 px target (.title-close::before) reaches below the tab, as in the bar. */
+  /* A tab-shaped bar: the tab's name is not in the row, so the slots come first in it — the handle and the tick
+     box hang left into the room the row keeps for them after the tab (inPlaceTab EDIT_HANG_PX). */
+  .inplace-header.tabbed > .tick-slot,
+  .inplace-header.tabbed > .handle-slot {
+    order: -1;
+  }
   .inplace-header > .shape-tab.nested-tab {
     overflow: visible;
     height: 100%;
@@ -2446,52 +2442,14 @@
      or focus, never while an item inside it is (TickBox's own rule keys on its parent, the bar). */
   .folder:hover:not(:has([data-node-id]:hover)) > .folder-header > .tick-slot > :global(.tick-box),
   .folder:focus-within:not(:has([data-node-id]:focus-within)) > .folder-header > .tick-slot > :global(.tick-box),
-  .folder:hover:not(:has([data-node-id]:hover)) > .folder-header > :global(.tick-box),
-  .folder:focus-within:not(:has([data-node-id]:focus-within)) > .folder-header > :global(.tick-box),
-  .folder:hover:not(:has([data-node-id]:hover)) > .folder-header > .shape-tab > :global(.tick-box),
-  .folder:focus-within:not(:has([data-node-id]:focus-within)) > .folder-header > .shape-tab > :global(.tick-box),
-  .folder.inplace:hover:not(:has([data-node-id]:hover)) > .inplace-header > :global(.tick-box),
-  .folder.inplace:focus-within:not(:has([data-node-id]:focus-within)) > .inplace-header > :global(.tick-box),
-  .folder.inplace:hover:not(:has([data-node-id]:hover)) > .inplace-header > .shape-tab > :global(.tick-box),
-  .folder.inplace:focus-within:not(:has([data-node-id]:focus-within)) > .inplace-header > .shape-tab > :global(.tick-box) {
+  .folder.inplace:hover:not(:has([data-node-id]:hover)) > .inplace-header > .tick-slot > :global(.tick-box),
+  .folder.inplace:focus-within:not(:has([data-node-id]:focus-within)) > .inplace-header > .tick-slot > :global(.tick-box) {
     opacity: 1;
     pointer-events: auto;
   }
-  /* A folder open in place: its tick box (edit mode) as tall as its other controls, an overlay centred on its
-     bar's left padding (a tab shape: on its tab's) — it takes no room, so nothing in the bar moves when edit
-     mode turns on or off (Task 40), and reaches only a few px over the icon or the name's start. */
-  .inplace-header > :global(.tick-box),
-  .inplace-header > .shape-tab > :global(.tick-box) {
-    --tb: var(--ctl, 1.25rem);
-    position: absolute;
-    top: 50%;
-    width: var(--tb);
-    height: var(--tb);
-    transform: translateY(-50%);
-    z-index: 4;
-  }
-  /* A bar: centred on its left padding, drawn no wider than that padding + 4 px, so it reaches at most 2 px over
-     the icon or the name (Task 40 fix round 1, I2); its target stays 24 px (::before below). */
-  .inplace-header > :global(.tick-box) {
-    --tb: min(var(--ctl, 1.25rem), calc(var(--pad-l) + 4px - var(--tick-gap, 0px)));
-    left: calc((var(--pad-l) - var(--tb)) / 2);
-  }
-  /* A tab: as a bar's, centred on the tab's left padding (0.6em of the tab's text: the tick box takes that text
-     size to work it out), drawn no wider than that padding + 4 px, so it reaches at most 2 px past either side
-     of the padding: over the icon or the name, or past the tab's left edge (the grid gap, wider than 2 px,
-     keeps it off the tile or folder beside it, where it once lay: Task 40 re-review N2). Its target stays 24 px
-     (::before below). */
-  .inplace-header > .shape-tab > :global(.tick-box) {
-    font-size: inherit;
-    --tb: min(var(--ctl, 1.25rem), calc(0.6em + 4px));
-    left: calc((0.6em - var(--tb)) / 2);
-  }
   /* Every folder's tick box keeps a 24 x 24 px target however small it is drawn (Task 40 fix round 1, I3): an
      invisible hit area centred on it. */
-  .folder-header > :global(.tick-box::before),
-  .folder-header > .tick-slot > :global(.tick-box::before),
-  .inplace-header > :global(.tick-box::before),
-  .inplace-header > .shape-tab > :global(.tick-box::before) {
+  .tick-slot > :global(.tick-box::before) {
     content: '';
     position: absolute;
     left: 50%;
@@ -2531,16 +2489,17 @@
     width: 0;
     align-self: stretch;
     /* Takes no room, gap included: the bar's controls sit where they did. */
-    margin-right: -0.5rem;
+    margin-right: calc(-1 * var(--slot-gap, 0.5rem));
   }
   /* Its tick box: 24 px like every tick box, just beyond the edit handle (4 px gap), centred in the bar. */
   .tick-slot > :global(.tick-box) {
     position: absolute;
-    top: 50%;
     right: calc(var(--handle-reach) + 4px);
     width: 24px;
     height: 24px;
-    transform: translateY(-50%);
+    /* Centred in the bar, but never above its top: a bar shorter than 24 px lets it reach down, not out. */
+    top: max(0px, calc(50% - 12px));
+    transform: none;
     z-index: 4;
   }
   .handle-slot {
