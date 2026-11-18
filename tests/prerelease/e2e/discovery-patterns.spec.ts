@@ -86,6 +86,9 @@ test('a certificate-name-only detector saves and appears in the list', async ({ 
   const row = page.getByRole('row').filter({ hasText: name });
   await expect(row).toBeVisible();
   await expect(row).toHaveAttribute('data-copy-hit', /^(pulse|still)$/);
+  // The mark is drawn on the row's cells (an outline on a <tr> is unreliable and the table clips it).
+  const firstCell = row.locator('td').first();
+  expect(await firstCell.evaluate((td) => getComputedStyle(td).boxShadow)).not.toBe('none');
   await expect(page.getByRole('group', { name: 'Show' }).getByRole('button', { name: /^All / })).toHaveAttribute('aria-pressed', 'true');
 });
 

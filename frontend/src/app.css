@@ -925,3 +925,40 @@ button[aria-busy="true"]:disabled {
   50% { outline-offset: 8px; } /* the colour stays full: >= 3:1 throughout */
   100% { outline-offset: 3px; }
 }
+/* The same mark on a table row (Task 67: a row you just added or edited on Detectors or Fingerprints,
+   lib/utils/revealRow). An outline on a <tr> is drawn unreliably, can't be rounded, and .data-table /
+   .table-scroll clip anything outside the cells, so the row's cells carry it instead: inset edges
+   (top and bottom on every cell, left on the first, right on the last) that stay inside the cells, and
+   a light accent tint. Still: 4px edges. Pulse: 3px edges and the tint swells once. */
+tr[data-copy-hit] {
+  outline: none;
+  border-radius: 0;
+  animation: none;
+  --row-hit: 3px;
+}
+tr[data-copy-hit='still'] {
+  --row-hit: 4px;
+}
+tr[data-copy-hit] > td {
+  background: color-mix(in srgb, var(--accent-solid) 14%, transparent);
+  box-shadow: inset 0 var(--row-hit) 0 var(--accent-solid), inset 0 calc(-1 * var(--row-hit)) 0 var(--accent-solid);
+}
+tr[data-copy-hit] > td:first-child {
+  box-shadow: inset var(--row-hit) 0 0 var(--accent-solid), inset 0 var(--row-hit) 0 var(--accent-solid),
+    inset 0 calc(-1 * var(--row-hit)) 0 var(--accent-solid);
+}
+tr[data-copy-hit] > td:last-child {
+  box-shadow: inset calc(-1 * var(--row-hit)) 0 0 var(--accent-solid), inset 0 var(--row-hit) 0 var(--accent-solid),
+    inset 0 calc(-1 * var(--row-hit)) 0 var(--accent-solid);
+}
+tr[data-copy-hit] > td:only-child {
+  box-shadow: inset 0 0 0 var(--row-hit) var(--accent-solid);
+}
+tr[data-copy-hit='pulse'] > td {
+  animation: copy-hit-row 1.5s ease-in-out 1;
+}
+@keyframes copy-hit-row {
+  0% { background-color: color-mix(in srgb, var(--accent-solid) 14%, transparent); }
+  50% { background-color: color-mix(in srgb, var(--accent-solid) 30%, transparent); }
+  100% { background-color: color-mix(in srgb, var(--accent-solid) 14%, transparent); }
+}
