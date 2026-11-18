@@ -50,6 +50,9 @@ Bigger, but each one is self-contained.
 - **Custom CSS.** Paste your own styles in Settings, with a one-click
   reset for the "I broke it" moment. It would have to work within
   HOPS's browser security policy.
+- **HOPS in your language** (planned for 3.3). Choose a language in
+  Settings, and HOPS's own buttons, menus and messages change. Your
+  dashboards, tabs, folders and tiles keep the names you gave them.
 
 ## Stretch things: much bigger jobs
 

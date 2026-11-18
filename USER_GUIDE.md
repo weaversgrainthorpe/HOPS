@@ -2748,7 +2748,7 @@ confidence.
   *name***, linking to the entry. If the check can't be made, the result says
   "Could not check" and offers **Retry**.
 
-#### Import and export
+#### Importing and exporting fingerprints
 
 **Import CSV** adds many entries at once. The first line must be exactly
 `hash,name,category,icon`; `icon` is optional. `hash` is the site icon
@@ -3644,7 +3644,7 @@ See [Troubleshooting](DEPLOY.md#troubleshooting) in the deployment guide.
 
 ## Guided tour
 
-*Appendix. About 65–80 minutes in all, in eleven short parts.*
+*Appendix. About 70–85 minutes in all, in twelve short parts.*
 
 This tour picks up where [Zero to Dashboard Hero](QUICKSTART.md) stops,
 with *My start page* (a Large *Router* tile and a *Watch and read*
@@ -3665,6 +3665,7 @@ Each one links to the full reference above.
 | [9](#tour-9-dead-links) | Every link tested in one click | 3 |
 | [10](#tour-10-backups) | A backup of everything, kept somewhere safe | 3 |
 | [11](#tour-11-on-your-phone) | HOPS on your phone's home screen | 5 |
+| [12](#tour-12-the-32-extras) | Dates in the style you like, and a look at the 3.2 lists and picture chooser | 5 |
 
 Sign in first (the **gear**, or the **pencil** on a dashboard). Unless a
 part says otherwise, remember that in edit mode nothing is kept until you
@@ -3913,6 +3914,39 @@ for viewing: at 480 pixels wide or narrower, the pencil is hidden. Tablets
 can edit too, though a mouse is easier. More: [Phones, tablets and
 touch](#phones-tablets-and-touch) and [When HOPS can't be
 reached](#when-hops-cant-be-reached).
+
+### Tour 12: The 3.2 extras
+
+*About 5 minutes. You get: dates in the style you like, and a look at how
+3.2's lists, picture chooser and imports work.*
+
+1. Open **Settings › Global settings** and go to **Look & motion**. Under
+   **Date and time style**, pick another style (each choice shows the time
+   now in that style) and click **Save** on its row. Open **Settings ›
+   Backups**: every date there now uses it, for everyone who opens HOPS.
+2. Open **Settings › Icons** and type `prox` in **Search**. Beside the
+   search box, *Found n of m* says how many icons match. Every list with a
+   search in HOPS says the same.
+3. Edit *My start page*, click a tile's small **pencil**, and click **Edit
+   icon** in its dialog, then **Browse**. It is the same list as Settings ›
+   Icons, with the same **Search**, **Category** and **Sort by**, and **From
+   address** adds a picture by its web address. Close it with the **×**,
+   click **Cancel** in the tile dialog, and leave edit mode.
+4. On your computer, make a text file called `fingerprints.csv` with these
+   two lines:
+
+   ```
+   hash,name,category,icon
+   123456789,My test service,Other,mdi:server
+   ```
+
+5. Go to **Settings › Discovery › Icon fingerprints**, click **Import CSV**
+   and choose the file. Nothing is stored yet: HOPS shows what it would do
+   (*would add 1, skip 0 and refuse 0*), with the line marked **Will be
+   added**. Click **Cancel**, as this was only a test.
+
+More: [Dates and times](#dates-and-times), [Icons](#icons) and [Importing and exporting
+fingerprints](#importing-and-exporting-fingerprints).
 
 That's the tour. Everything else is in the sections above; the
 [Contents](#contents) at the top lists them all.

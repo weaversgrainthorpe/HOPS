@@ -160,11 +160,12 @@ That's it: a live dashboard in about 15 minutes.
 ## Where next
 
 The **[Guided tour](USER_GUIDE.md#guided-tour)** in the User Guide picks up
-from *My start page* and takes about an hour and a quarter (65 to 80
+from *My start page* and takes about an hour and a quarter (70 to 85
 minutes), in short parts you can do in
 any order: the Sample, tabs, ticking many tiles at once, all five sizes,
 themes and backgrounds, Network Discovery, importing from another
-dashboard, SSH script tiles, dead links, backups and your phone.
+dashboard, SSH script tiles, dead links, backups, your phone and the 3.2
+extras.
 
 Or jump straight to:
 
