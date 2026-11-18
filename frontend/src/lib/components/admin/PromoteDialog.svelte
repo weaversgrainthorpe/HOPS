@@ -154,7 +154,7 @@
   .field label { font-weight: 500; font-size: 0.875rem; }
 
   .hint { font-size: 0.8rem; color: var(--text-secondary); }
-  .why { margin: 0; color: var(--color-warning); font-size: 0.85rem; }
+  .why { margin: 0; color: var(--color-warning-text); font-size: 0.85rem; }
   .preview p { margin: 0 0 0.4rem; color: var(--text-secondary); font-size: 0.85rem; }
   .chips { display: flex; flex-wrap: wrap; gap: 0.4rem; }
   .chip {

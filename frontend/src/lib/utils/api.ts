@@ -1490,7 +1490,6 @@ export async function renameHelperComputer(id: string, name: string): Promise<Co
   return c;
 }
 
-/** DELETE /api/helpers/{id}: forgets a computer (its credential stops working). */
 /** Remove from HOPS refused: SSH script tiles run on that computer (the server's sentence, and how many). */
 export class ComputerInUseError extends Error {
   constructor(message: string, readonly tiles: number) {
@@ -1500,8 +1499,8 @@ export class ComputerInUseError extends Error {
 }
 
 /**
- * DELETE /api/helpers/{id}: as a picture in use, the server checks which tiles run on it first and
- * refuses (ComputerInUseError) while any do, unless `force` (the admin saw them and chose Remove anyway).
+ * DELETE /api/helpers/{id}: forgets a computer (its credential stops working). As a picture in use,
+ * the server checks which tiles run on it first and refuses (ComputerInUseError) while any do, unless `force` (the admin saw them and chose Remove anyway).
  */
 export async function removeHelperComputer(id: string, opts: { force?: boolean } = {}): Promise<void> {
   await fetchHelpersAPI(`/helpers/${encodeURIComponent(id)}${opts.force ? '?force=1' : ''}`, { method: 'DELETE' });
@@ -1763,19 +1762,20 @@ export async function listSettings(): Promise<{ settings: SettingDef[]; runtime?
   return fetchAPI('/settings');
 }
 
-/** Restart HOPS (Settings › Global settings): it answers first, with the boot id a restart changes. */
 /** Who else a restart, a restore or a factory reset reaches (GET /api/also-affected, admin). */
 export interface AlsoAffected {
   /** The other live sign-ins (this one left out), most recently used first. */
   otherSignIns: { lastActive: string }[];
-  /** Dashboards being edited now; `here`: in this browser. */
+  /** Dashboards being edited now; `here`: in this browser. `dashboardName` is '' when HOPS couldn't read it. */
   editing: { dashboardId: string; dashboardName: string; here: boolean }[];
 }
 
+/** Asked before a question opens its "Also affected" line: a slow server is a plain failure, never a wait. */
 export async function getAlsoAffected(): Promise<AlsoAffected> {
-  return fetchAPI('/also-affected');
+  return fetchWithin('/also-affected', 4_000);
 }
 
+/** Restart HOPS (Settings › Global settings): it answers first, with the boot id a restart changes. */
 export async function restartHops(): Promise<{ restarting: boolean; bootId: string; message: string }> {
   return fetchAPI('/restart', { method: 'POST' });
 }

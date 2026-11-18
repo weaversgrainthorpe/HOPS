@@ -65,12 +65,15 @@ func (r *Router) handleAlsoAffected(w http.ResponseWriter, req *http.Request) {
 	}
 	live := r.leases.liveLeases()
 	if len(live) > 0 {
+		// A name that can't be read is sent empty (the page says so), never the id as if it were a name.
 		var dashes map[string]configdoc.Obj
 		if stored, err := configdoc.Load(r.db); err == nil {
 			dashes = storedDashboards(stored)
+		} else {
+			slog.Warn("couldn't read the dashboards to name the ones being edited", "component", "settings", "error", err)
 		}
 		for id, l := range live {
-			name := id
+			name := ""
 			if d, ok := dashes[id]; ok {
 				name = dashboardLabel(d)
 			}

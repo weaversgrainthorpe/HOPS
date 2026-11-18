@@ -810,7 +810,7 @@
     background: var(--bg-secondary);
     border: 1px solid var(--border);
     border-radius: 0.5rem;
-    box-shadow: 0 8px 24px var(--shadow, rgba(0, 0, 0, 0.35));
+    box-shadow: 0 8px 24px var(--shadow);
   }
 
   .switcher-item {
@@ -1405,7 +1405,7 @@
       border-radius: 24px;
       border: 1px solid var(--border);
       background: var(--bg-secondary);
-      box-shadow: 0 8px 24px var(--shadow, rgba(0, 0, 0, 0.35));
+      box-shadow: 0 8px 24px var(--shadow);
     }
 
     .c8 .text-size.open .text-size-btn {

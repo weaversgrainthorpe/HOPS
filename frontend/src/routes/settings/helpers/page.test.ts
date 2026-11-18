@@ -11,7 +11,8 @@ const api = vi.hoisted(() => ({
 	renameHelperComputer: vi.fn(),
 	removeHelperComputer: vi.fn(),
 	getHelperActions: vi.fn(),
-	listSettings: vi.fn()
+	listSettings: vi.fn(),
+	getConfig: vi.fn()
 }));
 vi.mock('$lib/utils/api', async () => ({
 	...(await vi.importActual<object>('$lib/utils/api')),
@@ -1324,7 +1325,7 @@ describe('/settings/helpers: Remove from HOPS lists the tiles that use the compu
 		await manage('pgdev', 'Remove from HOPS');
 		const dialog = await screen.findByRole('dialog', { name: 'Remove "pgdev" from HOPS?' });
 		expect(within(dialog).getByText('It is used by these 2 places:')).toBeTruthy();
-		expect(dialog.textContent).toContain('If you remove it: Its helper can no longer reach HOPS');
+		expect(dialog.textContent).toContain('If you remove it: its helper can no longer reach HOPS');
 		const items = within(dialog).getAllByRole('listitem');
 		expect(items.map((li) => li.querySelector('.where')?.textContent)).toEqual(['Home › Main › Backup', 'Home › Main › Admin › Reboot']);
 		await fireEvent.click(within(items[1]).getByRole('button', { name: 'Locate' }));
@@ -1355,6 +1356,21 @@ describe('/settings/helpers: Remove from HOPS lists the tiles that use the compu
 		expect(msg).not.toContain('No tile uses it');
 		expect(msg).toContain("Where it is used couldn't be checked (the dashboards haven't loaded: the server could not be reached)");
 		closeConfirmModal(false);
+	});
+
+	it('the server refuses and the dashboards, read again, have a tile on it: the in-use question, "put to use since"', async () => {
+		config.set({ schemaVersion: 3, layoutVersion: 3, dashboards: [dash('d1', 'Home', [])] } as unknown as Config);
+		api.removeHelperComputer.mockRejectedValueOnce(new ComputerInUseError('1 tile runs scripts on this computer; removing it would stop that tile working.', 1));
+		api.getConfig.mockResolvedValue({ schemaVersion: 3, layoutVersion: 3, dashboards: [dash('d1', 'Home', [ssh('t1', 'Backup', 'a1')])] });
+		render(Page);
+		await screen.findByText('Offline · last seen 3 hours ago');
+		await removeIt('pgdev');
+		const dialog = await screen.findByRole('dialog', { name: 'Remove "pgdev" from HOPS?' });
+		expect(dialog.textContent).toContain('It has been put to use since this list was read.');
+		expect(within(dialog).getAllByRole('listitem').map((li) => li.querySelector('.where')?.textContent)).toEqual(['Home › Main › Backup']);
+		api.removeHelperComputer.mockResolvedValueOnce(undefined);
+		await fireEvent.click(within(dialog).getByRole('button', { name: 'Remove anyway' }));
+		await waitFor(() => expect(api.removeHelperComputer).toHaveBeenLastCalledWith('a1', { force: true }));
 	});
 
 	it('the server refuses (a tile was added since): the error is shown, never a silent remove', async () => {

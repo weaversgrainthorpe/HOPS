@@ -1,7 +1,8 @@
 <script lang="ts">
   /**
-   * THE "delete something that is in use" question, shared by icons (IconManageDialogs) and
-   * background pictures (BackgroundDeleteDialogs), so both ask it the same way:
+   * THE "delete something that is in use" question, shared by icons (IconManageDialogs), background
+   * pictures (BackgroundDeleteDialogs) and helper computers (Settings › HOPS helpers' Remove from HOPS,
+   * with verb "remove"), so all ask it the same way:
    *   - every place that uses it, each with Locate where it can be shown;
    *   - "If you delete it: …", what those places show afterwards;
    *   - Cancel, or "Delete anyway".

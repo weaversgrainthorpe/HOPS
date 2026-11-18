@@ -25,7 +25,7 @@
   import { globalNav, jumpToGroup, onGroupLinkClick, watchGroups, GROUP_JUMP_EVENT } from '$lib/settings/globalNav';
   import { waitForRestart, waitForAddress, addressAfterRestart, originAt, requestRestart, NOT_ANSWERED_TEXT } from '$lib/settings/restartHops';
   import RestartPanel from '$lib/components/shared/RestartPanel.svelte';
-  import { readAlsoAffected } from '$lib/settings/alsoAffected';
+  import { confirmWithAlsoAffected } from '$lib/settings/alsoAffected';
 
   // Settings › Global settings. The settings shell shows this page only once signed in
   // with no pending password change (the server refuses the rest until then), so it loads the
@@ -423,8 +423,7 @@
 
   async function restartNow() {
     const newAddress = portMoves && Number.isFinite(savedPort) ? addressAfterRestart(location, savedPort) : '';
-    const also = await readAlsoAffected();
-    const ok = await confirm({
+    const ok = await confirmWithAlsoAffected({
       title: 'Restart HOPS?',
       message:
         'HOPS stops and starts again, which takes a few seconds; dashboards open in other browsers reconnect by themselves. ' +
@@ -432,7 +431,6 @@
           ? `Then it uses what you saved: ${pendingRestart.map((s) => labelFor(s.key)).join(', ')}.`
           : 'Nothing is waiting for a restart, so nothing changes.') +
         (newAddress ? ` HOPS should then answer at ${newAddress}: this page checks, and shows that link.` : ''),
-      notes: [also],
       confirmText: 'Restart HOPS',
       confirmStyle: 'warning'
     });

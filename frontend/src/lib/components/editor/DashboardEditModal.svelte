@@ -333,7 +333,9 @@
   </div>
   <div role="tabpanel" id="dash-edit-panel-background" aria-labelledby="dash-edit-tab-background" hidden={active !== 'background'}>
     <!-- Whatever type is chosen (the gallery's own link is hidden here, so it isn't said twice). A new
-         browser tab, so this dialog and its unsaved changes stay as they are. -->
+         browser tab, so this dialog and its unsaved changes stay as they are. The one place the manage
+         link isn't under the Category drop-down (Task 69 review M2, kept): Task 45 asked for it on this
+         tab whatever type is chosen, and the gallery (with its Category) shows only for a picture. -->
     <ManageLink to="backgrounds" />
     {#if backgroundShown}
       <BackgroundSection

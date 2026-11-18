@@ -97,6 +97,12 @@
     align-items: center;
     gap: 0.5rem 1rem;
   }
+  /* On the card's tint the accent colour is too faint to read (settings-contrast): the page's text colour,
+     underlined, as a link to another place is. */
+  .restart-text :global(.other-ways summary) {
+    color: var(--text-primary);
+    text-decoration: underline;
+  }
   .restart-text :global(a) {
     overflow-wrap: anywhere;
   }

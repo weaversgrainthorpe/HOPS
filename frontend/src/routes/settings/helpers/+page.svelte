@@ -1042,7 +1042,7 @@
     id="computer-in-use"
     title={`Remove "${r.computer.name}" from HOPS?`}
     places={r.places.map((p) => ({ label: p.label, usage: { key: p.key, kind: 'tile', name: p.label, path: '', locate: p.locate } }))}
-    afterText={`${REMOVE_EFFECT} Its uninstall command is shown here afterwards.`}
+    afterText={`${REMOVE_EFFECT[0].toLowerCase()}${REMOVE_EFFECT.slice(1)} Its uninstall command is shown here afterwards.`}
     verb="remove"
     note={r.note}
     error={r.error}

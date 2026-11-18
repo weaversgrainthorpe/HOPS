@@ -247,7 +247,7 @@ test('every Settings page and dialog is readable on every preset × mode; hover 
   await visit('/settings/dashboards', 'Dashboards');
   await sweep('Dashboards');
   await visit('/settings/icons', /Icons/);
-  await expect(page.getByRole('heading', { name: 'Packaged icons', level: 3 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /^Built-in icons/, level: 3 })).toBeVisible();
   await sweep('Icons');
   await visit('/settings/global', 'Global settings');
   await expect(page.locator('section.group').first()).toBeVisible();

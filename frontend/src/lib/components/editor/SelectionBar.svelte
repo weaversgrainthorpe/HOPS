@@ -436,7 +436,7 @@
     background: var(--accent-solid);
     color: var(--on-accent);
     border-radius: 0.375rem;
-    box-shadow: 0 2px 10px var(--shadow, rgba(0, 0, 0, 0.35));
+    box-shadow: 0 2px 10px var(--shadow);
     font-size: 0.8125rem;
     line-height: 1.2;
   }
@@ -597,7 +597,7 @@
     color: var(--text-primary);
     border: 1px solid var(--border);
     border-radius: 0.5rem;
-    box-shadow: 0 8px 24px var(--shadow, rgba(0, 0, 0, 0.35));
+    box-shadow: 0 8px 24px var(--shadow);
   }
   .mi {
     display: flex;

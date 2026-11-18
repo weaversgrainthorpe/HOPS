@@ -110,7 +110,7 @@
     border-radius: 0.375rem;
     background: var(--bg-primary);
     color: var(--text-primary);
-    box-shadow: 0 2px 6px var(--shadow, rgba(0, 0, 0, 0.35));
+    box-shadow: 0 2px 6px var(--shadow);
     cursor: pointer;
     /* Hidden until the host is hovered or holds focus (below); never removed, so Tab reaches it. */
     opacity: 0;

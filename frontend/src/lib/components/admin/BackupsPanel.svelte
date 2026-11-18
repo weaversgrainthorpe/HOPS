@@ -19,7 +19,7 @@
   import Button from '$lib/components/shared/Button.svelte';
   import UploadButton from '$lib/components/shared/UploadButton.svelte';
   import RestartPanel from '$lib/components/shared/RestartPanel.svelte';
-  import { readAlsoAffected } from '$lib/settings/alsoAffected';
+  import { confirmWithAlsoAffected } from '$lib/settings/alsoAffected';
   import { waitForRestart, restartAndWait, openAfterRestart, currentBootId, waitWithoutBootId, type RestartRuntime } from '$lib/settings/restartHops';
 
   /** What Upload a backup takes: a HOPS backup (.zip) or an older database file (.db). */
@@ -148,11 +148,9 @@
 
   async function handleRestore(backup: BackupInfo) {
     if (restoreRefused()) return;
-    const also = await readAlsoAffected();
-    const confirmed = await confirm({
+    const confirmed = await confirmWithAlsoAffected({
       title: `Restore "${backup.name}"?`,
       message: `A safety backup of the current data is taken first; if that fails, nothing is restored. HOPS then restarts to apply the restore: changes made in the next few seconds won't be included. A backup never holds a sign-in, so everyone is signed out and signs in again afterwards.`,
-      notes: [also],
       confirmText: 'Restore',
       confirmStyle: 'warning',
     });
@@ -223,12 +221,10 @@
   /** "Restart HOPS" on a restore that is still waiting: the Restart HOPS flow of Settings › Global settings. */
   async function handleRestartNow() {
     if (restartRefused()) return;
-    const also = await readAlsoAffected();
-    const ok = await confirm({
+    const ok = await confirmWithAlsoAffected({
       title: 'Restart HOPS?',
       message:
         "HOPS stops and starts again, which takes a few seconds, and applies the waiting restore. Changes made since you clicked Restore aren't included. Everyone is signed out: sign in again once HOPS is back.",
-      notes: [also],
       confirmText: 'Restart HOPS',
       confirmStyle: 'warning'
     });

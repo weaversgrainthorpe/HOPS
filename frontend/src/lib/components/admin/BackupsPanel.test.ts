@@ -28,7 +28,10 @@ vi.mock('$lib/settings/restartHops', async (orig) => ({
   currentBootId: vi.fn(async () => 'b0'),
   waitWithoutBootId: vi.fn(async () => {})
 }));
-vi.mock('$lib/stores/confirmModal', () => ({ confirm: vi.fn(async () => true) }));
+vi.mock('$lib/stores/confirmModal', async () => {
+  const { writable } = await import('svelte/store');
+  return { confirm: vi.fn(async () => true), confirmModalState: writable({ isOpen: false, options: null, resolve: null }) };
+});
 vi.mock('$lib/stores/config', () => ({ refreshServerNotices: vi.fn(async () => {}) }));
 vi.mock('$lib/stores/editSession', () => ({ anyBeingEditedRefusal: vi.fn(() => '') }));
 import { render, screen, fireEvent } from '@testing-library/svelte';
@@ -70,26 +73,15 @@ describe('BackupsPanel', () => {
     }
   });
 
-  it('the Restore question says who else is affected (owner: "Also affected")', async () => {
+  it('the Restore question opens at once with its "Also affected" line being checked (owner: "Also affected")', async () => {
     vi.mocked(restoreBackup).mockRejectedValueOnce(new Error('stop here'));
-    vi.mocked(getAlsoAffected).mockResolvedValueOnce({
-      otherSignIns: [{ lastActive: new Date(Date.now() - 4 * 60_000).toISOString() }],
-      editing: [{ dashboardId: 'home', dashboardName: 'Home', here: false }]
-    });
+    // The server never answers: the question still opens at once (the line is filled in later, alsoAffected.test.ts).
+    vi.mocked(getAlsoAffected).mockImplementationOnce(() => new Promise(() => {}));
     render(BackupsPanel);
     await fireEvent.click(await screen.findByRole('button', { name: `Restore ${backup.name}` }));
     await vi.waitFor(() => expect(confirm).toHaveBeenCalled());
-    expect(vi.mocked(confirm).mock.calls.at(-1)![0].notes).toEqual([
-      'Also affected: the admin is signed in on 1 other browser (active 4 minutes ago), and "Home" is being edited in that browser; its unsaved changes will be lost. Anyone viewing a dashboard will see it reload.'
-    ]);
-    // It couldn't be read: said plainly, and the admin can still go ahead.
-    vi.mocked(getAlsoAffected).mockRejectedValueOnce(new Error('HTTP 500'));
-    vi.mocked(restoreBackup).mockRejectedValueOnce(new Error('stop here'));
-    const calls = vi.mocked(confirm).mock.calls.length;
-    await vi.waitFor(() => expect(screen.getByRole('button', { name: `Restore ${backup.name}` }).hasAttribute('disabled')).toBe(false));
-    await fireEvent.click(screen.getByRole('button', { name: `Restore ${backup.name}` }));
-    await vi.waitFor(() => expect(vi.mocked(confirm).mock.calls.length).toBe(calls + 1));
-    await vi.waitFor(() => expect(vi.mocked(confirm).mock.calls.at(-1)![0].notes?.[0]).toContain("HOPS couldn't tell who else is signed in."));
+    expect(vi.mocked(confirm).mock.calls.at(-1)![0].notes).toEqual(['Checking who else is affected…']);
+    expect(getAlsoAffected).toHaveBeenCalled();
   });
 
   it('shows a backup problem from the list as an alert', async () => {

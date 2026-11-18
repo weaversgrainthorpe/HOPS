@@ -105,14 +105,20 @@ describe('restart, errors and notices (batch K)', () => {
       expect(body, sel).not.toMatch(/background|border:|color:/);
     }
   });
-  it('T1: .info-box, .manage-link and .settings-link are app.css looks only; no filled information icon; no hex fallbacks', () => {
+  it('T1: .info-box, .manage-link and .settings-link are app.css looks only; no filled information icon; no literal colour fallbacks', () => {
     for (const { p, text } of shipped.filter((f) => f.p.endsWith('.svelte'))) {
       expect(css(text), p).not.toMatch(/(^|[\s,}])\.(info-box|manage-link|settings-link)\s*\{/m);
       expect(text, p).not.toMatch(/['"]mdi:information['"]/);
-      expect(css(text), p).not.toMatch(/var\(--[a-z-]+,\s*#[0-9a-fA-F]{3,8}\)/);
+      expect(css(text), p).not.toMatch(/var\(--[a-z0-9-]+,\s*(#|rgba?\(|hsla?\()/);
     }
     const app = readFileSync(join(SRC, 'app.css'), 'utf8');
     for (const cls of ['.info-box {', '.manage-link {', '.settings-link {']) expect(app).toContain(cls);
+  });
+  it('T1 (review M5): the changed text lines use the warning TEXT token, and white on a solid fill is the theme token', () => {
+    for (const rel of ['lib/components/admin/DashboardList.svelte', 'lib/components/admin/OrderList.svelte', 'lib/components/admin/PromoteDialog.svelte', 'lib/components/editor/MoveCopyDialog.svelte', 'lib/components/editor/EditToolbar.svelte']) {
+      expect(css(read(rel)), rel).not.toMatch(/(^|[^-])color:\s*var\(--color-warning\)/m);
+    }
+    expect(css(read('lib/components/editor/EditToolbar.svelte'))).not.toMatch(/color:\s*#fff/);
   });
   it('P1: the one manage link sits under every category drop-down in a dialog and picker', () => {
     for (const rel of ['lib/components/admin/DiscoveryCategoryField.svelte', 'lib/components/admin/BackgroundSection.svelte', 'lib/components/admin/IconPickerModal.svelte', 'lib/components/admin/EditPictureDialog.svelte', 'lib/components/editor/DashboardEditModal.svelte']) {

@@ -629,3 +629,49 @@ func TestHashSessionToken(t *testing.T) {
 		t.Fatalf("HashSessionToken(abc) = %s", got)
 	}
 }
+
+// OtherSignIns ("Also affected"): the caller's own sign-in, expired ones and idle-limited ones are
+// left out; the rest come most recently used first (review M6b).
+func TestOtherSignIns(t *testing.T) {
+	cases := []struct {
+		name string
+		idle time.Duration
+		set  func(db *sql.DB, other string)
+		want int
+	}{
+		{"another live sign-in is counted", 0, func(*sql.DB, string) {}, 1},
+		{"an expired one is not", 0, func(db *sql.DB, other string) {
+			db.Exec("UPDATE sessions SET expires_at = ? WHERE id = ?", time.Now().Add(-time.Hour), HashSessionToken(other))
+		}, 0},
+		{"one idle past the limit is not", time.Hour, func(db *sql.DB, other string) {
+			db.Exec("UPDATE sessions SET last_used_at = ? WHERE id = ?", time.Now().Add(-2*time.Hour), HashSessionToken(other))
+		}, 0},
+		{"one idle within the limit is", time.Hour, func(db *sql.DB, other string) {
+			db.Exec("UPDATE sessions SET last_used_at = ? WHERE id = ?", time.Now().Add(-30*time.Minute), HashSessionToken(other))
+		}, 1},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			svc, _, db := idleService(t, c.idle)
+			me, _ := svc.Login("admin", "testpass", 24)
+			other, _ := svc.Login("admin", "testpass", 24)
+			c.set(db, other.SessionID)
+			got, err := svc.OtherSignIns(me.SessionID)
+			if err != nil || len(got) != c.want {
+				t.Fatalf("got %v, %v; want %d", got, err, c.want)
+			}
+		})
+	}
+	t.Run("most recently used first, the caller left out", func(t *testing.T) {
+		svc, _, db := idleService(t, 0)
+		me, _ := svc.Login("admin", "testpass", 24)
+		a, _ := svc.Login("admin", "testpass", 24)
+		b, _ := svc.Login("admin", "testpass", 24)
+		db.Exec("UPDATE sessions SET last_used_at = ? WHERE id = ?", time.Now().Add(-time.Hour), HashSessionToken(a.SessionID))
+		db.Exec("UPDATE sessions SET last_used_at = ? WHERE id = ?", time.Now().Add(-time.Minute), HashSessionToken(b.SessionID))
+		got, err := svc.OtherSignIns(me.SessionID)
+		if err != nil || len(got) != 2 || !got[0].After(got[1]) {
+			t.Fatalf("got %v, %v", got, err)
+		}
+	})
+}

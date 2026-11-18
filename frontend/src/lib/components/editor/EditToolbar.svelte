@@ -289,7 +289,7 @@
     background: var(--bg-secondary);
     border: 1px solid var(--border);
     border-radius: 0.75rem;
-    box-shadow: 0 6px 24px var(--shadow, rgba(0, 0, 0, 0.4));
+    box-shadow: 0 6px 24px var(--shadow);
   }
   .controls {
     display: flex;
@@ -331,7 +331,7 @@
     top: -0.55rem;
     right: -0.55rem;
     display: inline-flex;
-    color: #fff;
+    color: var(--on-status-solid);
     background: var(--success-solid);
     border-radius: 50%;
     padding: 1px;
@@ -392,7 +392,7 @@
   .unsaved {
     display: inline-flex;
     align-items: center;
-    color: var(--color-warning);
+    color: var(--color-warning-text);
     font-size: 0.875rem;
     font-weight: 600;
     white-space: nowrap;
