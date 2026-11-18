@@ -1,10 +1,11 @@
 // Reported bug: "Contrast on Image URL in Background" (seen in the FOLDER background dialog, preset
-// "Default (Classic blue)", dark mode). The background section is one shared component, so its URL
-// fields must be readable on EVERY theme preset × light/dark, and look IDENTICAL wherever the section
-// is used (the dashboard, tab and folder levels): no host may restyle them.
+// "Default (Classic blue)", dark mode). The background section is one shared component, so its web
+// address field must be readable on EVERY theme preset × light/dark, and look IDENTICAL wherever the
+// section is used (the dashboard, tab and folder levels).
 // - Text (the label, the typed value, the error) >= 4.5:1; the placeholder and the input's border >= 3:1.
-// - The Image URL field's computed colours are the same at all three levels, per theme.
-// - "Add custom image URL" (a slideshow) is held to the same bar.
+// - Since Task 68b the address field is From address in the picture list (it copies the picture into
+//   HOPS); the old Image URL and "Add custom image URL" fields are gone.
+// - The section's own fields (the slideshow interval) keep their look when a host re-scopes the theme.
 import { test, expect, type Page, type BrowserContext, type Locator } from './fixtures';
 import { getCsrfToken } from '../helpers';
 
@@ -208,7 +209,7 @@ function expectReadable(where: string, l: FieldLook, worst: { r: number; at: str
 }
 
 for (const mode of ['dark', 'light'] as const) {
-  test(`${mode}: the Image URL field is readable and identical at the dashboard, tab and folder levels on every preset`, async ({ page, context }) => {
+  test(`${mode}: the web address field (From address) is readable and identical at the dashboard, tab and folder levels on every preset`, async ({ page, context }) => {
     test.setTimeout(180_000);
     const d = await importDash(page, context);
     const worst: { r: number; at: string }[] = [];
@@ -221,21 +222,27 @@ for (const mode of ['dark', 'light'] as const) {
         await page.locator('[aria-label="Enter edit mode"]').click();
         await expect(page.getByRole('toolbar', { name: 'Editing' })).toBeVisible();
         const scope = await openLevel(page, level, d.id('f'));
-        const input = scope.locator('#imageUrl');
+        // From address, in the picture list (Settings › Backgrounds' own list, in choose mode).
+        const list = scope.locator('[data-bg-list="choose"]');
+        await list.getByRole('button', { name: 'From address' }).click();
+        const form = list.getByTestId('background-from-address');
+        const input = form.getByRole('textbox', { name: "Picture's web address" });
+        const label = form.locator('label.field').first();
         await expect(input).toBeVisible();
         await page.mouse.move(2, 2); // nothing hovered or focused: the resting look
         const where = `${mode}/${preset}/${level}`;
-        const l = await look(input, scope.locator('label[for="imageUrl"]'));
+        const l = await look(input, label);
         // The placeholder shows only when empty: measure it then (the field's colours are unchanged).
         await input.fill('');
         await page.locator('body').evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-        const empty = await look(input, scope.locator('label[for="imageUrl"]'));
+        const empty = await look(input, label);
         l.placeholder = empty.placeholder;
         expectReadable(where, l, worst);
         looks[level] = l;
-        // The error text, for a URL that can't be used.
-        await input.fill('ftp://example.com/x.jpg');
-        const err = scope.locator('#imageUrl-error');
+        // The error text, for an address that can't be used (refused before anything is sent).
+        await input.fill('ftp://example.invalid/x.jpg');
+        await form.getByRole('button', { name: 'Preview' }).click();
+        const err = form.locator('.field-error');
         await expect(err).toBeVisible();
         await page.locator('body').evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
         const e = await errorLook(err);
@@ -249,34 +256,6 @@ for (const mode of ['dark', 'light'] as const) {
     worst.sort((a, b) => a.r - b.r);
     console.log(`[url-contrast] ${mode} worst: ${worst.slice(0, 3).map((w) => `${w.r.toFixed(2)} ${w.at}`).join(' | ')}`);
   });
-
-  test(`${mode}: "Add custom image URL" is readable on every preset (folder level)`, async ({ page, context }) => {
-    test.setTimeout(120_000);
-    const d = await importDash(page, context);
-    const worst: { r: number; at: string }[] = [];
-    for (const preset of PRESETS) {
-      await usePreset(page, mode, preset);
-      await page.goto(d.path);
-      await expect(page.locator('html')).toHaveAttribute('data-theme', mode);
-      await page.locator('[aria-label="Enter edit mode"]').click();
-      const scope = await openLevel(page, 'folder', d.id('f'));
-      await scope.getByRole('button', { name: /Slideshow/ }).click();
-      const input = scope.locator('#custom-image-url');
-      await expect(input).toBeVisible();
-      await page.mouse.move(2, 2);
-      const l = await look(input, scope.locator('label[for="custom-image-url"]'));
-      expectReadable(`${mode}/${preset}/custom`, l, worst);
-      await input.fill('ftp://example.com/x.jpg');
-      await scope.getByRole('button', { name: 'Add', exact: true }).click();
-      const err = scope.locator('#custom-image-url-error');
-      await expect(err).toBeVisible();
-      const e = await errorLook(err);
-      worst.push({ r: e.ratio, at: `${mode}/${preset}/custom error: ${e.fg} on ${e.bg}` });
-      expect.soft(e.ratio, `${mode}/${preset}: custom error ${e.fg} on ${e.bg}`).toBeGreaterThanOrEqual(4.5);
-    }
-    worst.sort((a, b) => a.r - b.r);
-    console.log(`[url-contrast] ${mode} custom worst: ${worst.slice(0, 3).map((w) => `${w.r.toFixed(2)} ${w.at}`).join(' | ')}`);
-  });
 }
 
 test('a host that re-scopes theme tokens around the section does not change its fields', async ({ page, context }) => {
@@ -284,10 +263,11 @@ test('a host that re-scopes theme tokens around the section does not change its 
   await usePreset(page, 'dark', 'default');
   await page.goto(d.path);
   await page.locator('[aria-label="Enter edit mode"]').click();
-  const scope = await openLevel(page, 'folder', d.id('f'));
-  const input = scope.locator('#imageUrl');
+  const scope = await openLevel(page, 'tab', d.id('f'));
+  await scope.getByRole('button', { name: /Slideshow/ }).click();
+  const input = scope.locator('#interval');
   await expect(input).toBeVisible();
-  const label = scope.locator('label[for="imageUrl"]');
+  const label = scope.locator('label[for="interval"]');
   const before = (await look(input, label)).colours;
   // A host overriding the theme tokens on an ancestor of the section (the dialog itself).
   await scope.evaluate((el) => {

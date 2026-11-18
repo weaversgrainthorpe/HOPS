@@ -42,13 +42,19 @@ test('Theme settings: Cancel and Save in the footer are on screen and clickable 
   await expect(dlg).toHaveCount(0);
 });
 
-test('icon picker: Cancel in the footer is on screen and clickable on a phone', async ({ page }) => {
+test('icon picker: a click chooses, so no footer and no Cancel; its × is on screen and closes it on a phone (Task 68b)', async ({ page }) => {
   await page.goto('/settings/discovery/fingerprints');
   await page.getByRole('button', { name: 'Add fingerprint' }).click();
-  await page.getByRole('button', { name: 'Choose icon' }).click();
+  // THE icon field: Choose an icon opens the one icon editor; Browse opens the picker inside it.
+  await page.getByRole('dialog', { name: 'Add fingerprint' }).getByRole('button', { name: /Choose an icon/ }).click();
+  await page.getByRole('dialog', { name: 'Edit icon' }).getByRole('button', { name: /Browse/ }).click();
   const dlg = page.getByRole('dialog', { name: 'Choose an icon' });
   await expect(dlg).toBeVisible();
-  const cancel = await footerFits(page, dlg, 'Cancel');
-  await cancel.click();
+  await expect(dlg.locator('.modal-footer')).toHaveCount(0);
+  await expect(dlg.getByRole('button', { name: 'Cancel' })).toHaveCount(0);
+  await page.setViewportSize({ width: W, height: H });
+  const close = dlg.locator('.modal-header').getByRole('button', { name: 'Close' });
+  await expect(close).toBeInViewport({ ratio: 1 });
+  await close.click();
   await expect(dlg).toHaveCount(0);
 });

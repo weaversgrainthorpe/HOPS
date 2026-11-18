@@ -161,6 +161,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Smaller changes
 
+- **One way to choose a picture**: every icon (tiles, folders, tabs, detectors, icon fingerprints and Discovery
+  categories) is chosen in the same icon editor, and its **Browse** list is **Settings › Icons** itself, so the
+  same search finds the same icons, Material Design and Simple Icons included (one that needs the internet is
+  marked **Online only**). The background picker is **Settings › Backgrounds**' list, with its search, sorting,
+  pages and bigger previews; **From address** copies a picture into HOPS for backgrounds as it does for icons
+  (a background still pointing at another site says **Online only** and offers **Copy into HOPS**), and both
+  pickers add a category with the same form as Settings.
 - **Plainer words everywhere**: when something fails, HOPS says what happened and what to do, in one sentence when
   it has no reason to give (*HOPS didn't say why. Try again; if it keeps happening, see Settings › Logs.*), never
   *Invalid JSON*, *Config unavailable* or a raw network error; **Check all links now** describes each failure in the

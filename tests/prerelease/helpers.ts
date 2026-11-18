@@ -477,3 +477,12 @@ export function folderButtonName(name: string, n: number): RegExp {
 	}
 	return new RegExp(`^${esc}, folder with (?:${splits.join('|')})\\b`);
 }
+
+/**
+ * The background picker's picture list is Settings › Backgrounds' own list in choose mode (Task 68b):
+ * find a picture by its name with the list's Search, then click its Choose (or Add to slideshow).
+ */
+export async function choosePicture(picker: Locator, name: string): Promise<void> {
+  await picker.locator('[data-bg-list="choose"]').getByRole('searchbox', { name: 'Search' }).fill(name);
+  await picker.getByRole('button', { name: new RegExp(`^(Choose ${name}|Add ${name} to the slideshow)$`) }).click();
+}

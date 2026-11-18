@@ -94,8 +94,8 @@ test.describe('uploaded icons are in the library', () => {
 		await dlg.getByRole('button', { name: /Edit icon/ }).click();
 		await iconDlg.getByRole('button', { name: /Browse/ }).click();
 		const picker = page.getByRole('dialog', { name: 'Choose an icon' });
-		await picker.getByLabel('Category', { exact: true }).selectOption('my-uploads');
-		await expect(picker.locator('.icon-card').filter({ hasText: iconName })).toHaveCount(1);
+		// The picker is Settings › Icons' own list: Your icons lists it, with Choose.
+		await expect(picker.getByRole('list', { name: 'Your icons' }).getByRole('button', { name: `Choose ${iconName}` })).toHaveCount(1);
 		await picker.locator('.modal-header .close-btn').click();
 		await iconDlg.locator('.modal-header .close-btn').click();
 		await dlg.getByRole('button', { name: 'Save', exact: true }).click();
@@ -112,6 +112,53 @@ test.describe('uploaded icons are in the library', () => {
 		await expect(card(page, iconName)).toBeVisible();
 		await expect(card(page, iconName)).toContainText('Uploads');
 		await expect(card(page, iconName).locator('[data-used]')).toHaveText('used by 1 tile');
+	});
+
+	// Task 68b: the picker searches what Settings › Icons searches (Material Design and Simple Icons
+	// too), marks an icon outside the offline bundle Online only, and choosing it stores its Iconify
+	// name on the tile, as typing it in the icon editor does. The Iconify hosts are blocked: no outside
+	// host is contacted (the preview then says it is unavailable).
+	test('the picker finds mdi:test-tube by "test-tube", marked Online only, and choosing it sets the tile\'s icon', async ({ page, context }) => {
+		await context.route(/(api\.)?(iconify\.design|simplesvg\.com|unisvg\.com)/, (r) => r.abort());
+		const p = `it${tag()}`;
+		const cfg = await (await page.request.get('/api/config')).json();
+		const { dash, doc } = dashDoc(p, cfg.layoutVersion, { name: `Tube ${p}`, icon: 'mdi:server' });
+		await importDoc(page, context, doc);
+		madeDashes.push(dash.id);
+
+		await page.goto(dash.path);
+		await page.locator('[aria-label="Enter edit mode"]').click();
+		await page.locator(`[data-node-id="${p}-t1"]`).dblclick();
+		const dlg = page.getByRole('dialog', { name: 'Edit tile' });
+		await dlg.getByRole('button', { name: /Edit icon/ }).click();
+		const iconDlg = page.getByRole('dialog', { name: 'Edit icon' });
+		await iconDlg.getByRole('button', { name: /Browse/ }).click();
+		const picker = page.getByRole('dialog', { name: 'Choose an icon' });
+		await picker.getByRole('searchbox', { name: 'Search' }).fill('test-tube');
+		const row = picker.locator('[data-key="mdi:test-tube"]');
+		await expect(row).toBeVisible({ timeout: 15_000 });
+		await expect(row.locator('[data-source-tag]')).toContainText(['Material Design', 'Online only']);
+		await expect(picker.locator('[data-online-tip]')).toHaveText("Online only: shown from the internet the first time; it won't show on a network with no internet.");
+		// Settings › Icons finds the same icons for the same search, in the same order.
+		const pickerKeys = await picker.locator('[data-key]').evaluateAll((els) => els.map((e) => e.getAttribute('data-key')));
+		await row.getByRole('button', { name: 'Choose mdi:test-tube' }).click();
+		await expect(picker).toHaveCount(0);
+		await iconDlg.locator('.modal-header .close-btn').click();
+		await expect(dlg.getByTestId('icon-summary-text')).toHaveText('mdi:test-tube');
+		await dlg.getByRole('button', { name: 'Save', exact: true }).click();
+		await expect(dlg).toHaveCount(0);
+		await page.getByRole('toolbar', { name: 'Editing' }).getByRole('button', { name: /Save/ }).click();
+		await expect.poll(async () => {
+			const c = await (await page.request.get('/api/config')).json();
+			return JSON.stringify(c.dashboards.find((d: { id: string }) => d.id === dash.id));
+		}).toContain('"icon":"mdi:test-tube"');
+
+		await page.goto('/settings/icons');
+		await page.getByRole('searchbox', { name: 'Search' }).fill('test-tube');
+		const builtIn = page.getByRole('list', { name: 'Built-in icons' });
+		await expect(builtIn.locator('[data-key="mdi:test-tube"]')).toBeVisible({ timeout: 15_000 });
+		const pageKeys = await builtIn.locator('[data-key]').evaluateAll((els) => els.map((e) => e.getAttribute('data-key')));
+		expect(pageKeys).toEqual(pickerKeys);
 	});
 });
 

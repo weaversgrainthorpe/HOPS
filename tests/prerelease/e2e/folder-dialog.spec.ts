@@ -206,7 +206,8 @@ test.describe('the folder dialog order and sections', () => {
     await page.goto(f.path);
     await enterEdit(page);
     const dlg = await openEdit(page, f.id('f'), 'Edit folder');
-    const icon = dlg.getByRole('button', { name: /Edit icon/ });
+    // A folder with no icon of its own: THE icon field (the tile dialog's) says Choose an icon.
+    const icon = dlg.getByRole('button', { name: /Choose an icon/ });
     const look = dlg.getByRole('radiogroup', { name: 'Look' });
     const tabPos = dlg.getByRole('radiogroup', { name: 'Tab position' });
     const colour = dlg.locator('.color-label', { hasText: 'Colour' });

@@ -49,7 +49,12 @@ test('add, edit and delete a fingerprint', async ({ page }) => {
   await modal(page).getByLabel(/^Icon number/).fill(String(hash));
   await modal(page).getByLabel(/^Name/).fill(name);
   await modal(page).getByLabel('Category').selectOption('other');
-  await modal(page).getByLabel('Icon', { exact: true }).fill('mdi:dns');
+  // THE icon field: Choose an icon opens the one icon editor (Task 68b); type the name there.
+  await modal(page).getByRole('button', { name: /Choose an icon/ }).click();
+  const iconDlg = page.getByRole('dialog', { name: 'Edit icon' });
+  await iconDlg.getByRole('combobox', { name: /Iconify icon name/ }).fill('mdi:dns');
+  await iconDlg.locator('.modal-header .close-btn').click();
+  await expect(modal(page).getByTestId('icon-summary-text')).toHaveText('mdi:dns');
   await modal(page).getByRole('button', { name: 'Create' }).click();
   await expect(modal(page)).toHaveCount(0);
 

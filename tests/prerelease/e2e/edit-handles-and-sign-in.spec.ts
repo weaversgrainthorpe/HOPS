@@ -173,16 +173,20 @@ test.describe('editing changes in a real browser', () => {
     await picker.getByRole('radio', { name: 'Its own picture' }).check();
     await picker.getByRole('button', { name: /^Image$/ }).click();
 
-    // /presets/network-grid.jpg (Dark server racks): one card, and every card a different picture.
-    const cards = picker.locator('.image-card:has(img[src^="/presets/network-grid.jpg?v="])');
-    await expect(cards).toHaveCount(1);
-    await cards.click();
-    await expect(picker.locator('.image-card.selected')).toHaveCount(1);
-    await expect(picker.locator('.image-card.selected img')).toHaveAttribute('src', /^\/presets\/network-grid\.jpg\?v=/); // drawn with the build's version
-    // Every card in the "All" view is a different picture.
-    const srcs = await picker.locator('.image-card img').evaluateAll((els) => els.map((e) => e.getAttribute('src')));
-    expect(srcs.length).toBeGreaterThan(0);
-    expect(new Set(srcs).size).toBe(srcs.length);
+    // /presets/network-grid.jpg (Dark server racks): one row in the picture list (Settings › Backgrounds'
+    // own, in choose mode), and every row a different picture.
+    const rows = picker.locator('[data-bg-list="choose"] li[data-bg-url="/presets/network-grid.jpg"]');
+    await picker.getByRole('searchbox', { name: 'Search' }).fill('Dark server racks');
+    await expect(rows).toHaveCount(1);
+    await rows.getByRole('button', { name: 'Choose Dark server racks' }).click();
+    await expect(picker.locator('[data-bg-list="choose"] [data-chosen]')).toHaveCount(1);
+    await expect(rows.locator('img').first()).toHaveAttribute('src', /^\/presets\/network-grid\.jpg\?v=/); // drawn with the build's version
+    await expect(picker.locator('[data-chosen-picture] .chosen-name')).toHaveText('Dark server racks');
+    // Every row in the unfiltered list is a different picture.
+    await picker.getByRole('searchbox', { name: 'Search' }).fill('');
+    const urls = await picker.locator('[data-bg-list="choose"] li[data-bg-url]').evaluateAll((els) => els.map((e) => e.getAttribute('data-bg-url')));
+    expect(urls.length).toBeGreaterThan(0);
+    expect(new Set(urls).size).toBe(urls.length);
   });
 
   // ---- tile opacity fades the background only
@@ -779,9 +783,9 @@ test.describe('one dashboard dialog', () => {
     await dlg.getByLabel(/Custom title/).fill('Walkthrough Title');
     await dlg.getByRole('tab', { name: 'Background' }).click();
     await dlg.getByRole('button', { name: /^Image$/ }).click();
-    const card = dlg.locator('.image-card:has(img[src^="/presets/network-grid.jpg?v="])');
-    await card.click();
-    await expect(dlg.locator('.image-card.selected img')).toHaveAttribute('src', /^\/presets\/network-grid\.jpg\?v=/); // drawn with the build's version
+    await dlg.getByRole('searchbox', { name: 'Search' }).fill('Dark server racks');
+    await dlg.getByRole('button', { name: 'Choose Dark server racks' }).click();
+    await expect(dlg.locator('[data-chosen-picture] img')).toHaveAttribute('src', /^\/presets\/network-grid\.jpg\?v=/); // drawn with the build's version
     await dlg.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(dlg).toHaveCount(0);
     await expect(page.locator('nav').getByText('Walkthrough Title')).toBeVisible();

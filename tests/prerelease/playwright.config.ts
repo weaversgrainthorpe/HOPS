@@ -43,7 +43,8 @@ export default defineConfig({
   },
 
   projects: [
-    { name: 'setup', testMatch: /setup\.ts$/ },
+    // Only ./setup.ts: census/census-setup.ts belongs to the census config (npm run census).
+    { name: 'setup', testMatch: /(^|[\\/])setup\.ts$/ },
     {
       name: 'chromium',
       use: { ...devices['Desktop Chrome'], storageState: 'auth.json' },

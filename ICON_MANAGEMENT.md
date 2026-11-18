@@ -48,17 +48,26 @@ separate from the tile's background and text.
 
 ### The icon library
 
-**Browse** opens **Choose an Icon**:
+**Browse** opens **Choose an icon**, the same list as **Settings › Icons**
+(below), with the same **Search**, **Category** and **Sort by**:
 
-- **Search icons...** searches every category at once.
-- **My Uploads** lists the icons you've uploaded. **Recently Used** lists the
-  last 20 icons you picked in this browser.
-- The category tabs show the built-in categories and any you've added.
-  **Add Category** adds one.
-- **Add Icon to** *category* adds an icon to the category you're looking at,
-  either an Iconify name (with an optional colour) or an uploaded image.
+- **Search** looks through **Your icons** and every built-in icon at once:
+  Dashboard Icons, the Icon library, Material Design and Simple Icons. The
+  same search finds the same icons as on **Settings › Icons**.
+- An icon marked **Online only** isn't in HOPS's offline set: it is shown
+  from the internet the first time, and won't show on a network with no
+  internet. You can still choose it.
+- **Upload icons** (into the category chosen in **Upload into**) and
+  **From address** add your own; **New category name** and **Add category**
+  make a category to upload into. Renaming and deleting categories is done
+  on **Settings › Icons**.
 
-Click an icon to use it.
+Click **Choose** on an icon to use it. The **×** at the top right closes the
+picker.
+
+Folders, tabs, detectors, icon fingerprints and Discovery categories choose
+their icon the same way: **Edit icon** (or **Choose an icon**) opens the same
+icon editor as a tile's.
 
 ### Importing
 

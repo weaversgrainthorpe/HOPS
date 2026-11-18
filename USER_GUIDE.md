@@ -673,15 +673,22 @@ nothing jumps to the bottom of the tab. One Undo puts it all back.
 - Type a name for suggestions (↑/↓ to move, Tab or Enter to accept), for
   example `mdi:server`. Any icon name from
   [iconify.design](https://iconify.design) works.
-- **Browse** opens **Choose an icon**, the icon library. Its **Category**
-  list (the same order as **Settings › Icons**) picks **Your icons**,
-  **Recently used**, or a category, and shows how many icons each holds. You can manage your own icons right there, the same
-  way as in **Settings › Icons**: **Edit…** (the pencil) under an icon renames it or
-  changes its category, **Delete** (the bin) deletes it (if it is used somewhere, the
-  places are listed first, each with **Locate**, and you choose **Delete anyway** or
-  **Cancel**), and a category of your own has **Rename category…** and **Delete
-  category** (its icons move to the category you choose). **Upload into …**
-  opens the file chooser: pick an image, name it, then click **Add icon**.
+- **Browse** opens **Choose an icon**: the same list as **Settings › Icons**,
+  with the same **Search**, **Category** and **Sort by**. A search looks
+  through **Your icons** and every built-in icon at once (Dashboard Icons,
+  the Icon library, Material Design and Simple Icons), so the picker finds
+  exactly what **Settings › Icons** finds. Click **Choose** on an icon to
+  use it; the **×** at the top right closes the picker without choosing.
+  An icon marked **Online only** is not kept in HOPS: it is shown from the
+  internet the first time, and won't show on a network with no internet.
+  You can manage your own icons right there, the same way as in **Settings ›
+  Icons**: **Edit…** renames an icon or changes its category, and
+  **Delete** deletes it (if it is used somewhere, the places are listed
+  first, each with **Locate**, and you choose **Delete anyway** or
+  **Cancel**). **Upload icons** puts pictures in the category chosen in
+  **Upload into**. Type a **New category name** and press **Add category**
+  to make a category and upload straight into it. Renaming and deleting
+  categories is done in **Settings › Icons** (the link under **Category**).
 - **From address** (in the picker, and in **Settings › Icons**) adds a
   picture from the web: in your browser, right-click the picture and choose
   **Copy image address**, paste it, click **Preview**, then **Add and use**
@@ -1820,21 +1827,35 @@ later.
 
 For pictures:
 
-- **Image gallery**: pictures that come with HOPS, in categories such as
-  Network, Servers, Homelab and Space. They work with no internet
-  connection.
-- **Upload**: your own JPEG, PNG, GIF or WebP, up to 25 MB by default
-  (**Settings › Global settings › Uploads › Largest background picture**).
-  Uploads appear in the gallery for reuse.
+- The pictures to choose from are the same list as **Settings ›
+  Backgrounds**: **Your backgrounds**, then **Built-in backgrounds** (in
+  categories such as Network, Servers, Homelab and Space; they work with no
+  internet connection), with the same **Search**, **Category** and **Sort
+  by**. Click **Choose** on a picture (for a slideshow, **Add to slideshow**
+  or **Remove from slideshow**). Point at a picture, or tap it, for a
+  bigger view.
+- **Upload backgrounds**: your own JPEG, PNG, GIF or WebP, up to 25 MB by
+  default (**Settings › Global settings › Uploads › Largest background
+  picture**), into the category chosen in **Upload into**. Each file's
+  result is listed. Type a **New category name** and press **Add category**
+  to make a category and upload straight into it.
+- **From address**: copy a picture's address in your browser
+  (right-click the picture › **Copy image address**), paste it, click
+  **Preview**, then **Add and use**. HOPS fetches it once and keeps its own
+  copy in **Your backgrounds**, so it shows with no internet. (The same
+  **From address** is on **Settings › Backgrounds**.)
 - **Manage your backgrounds in Settings › Backgrounds** (at the top of the
   dashboard's Background tab, and under the gallery's **Category** in the tab
   and folder pickers) opens that page in a new browser tab, so the dialog
-  stays as it is. The picker chooses, uploads and deletes pictures; adding,
-  renaming and deleting categories is done there. The same kind of link sits
+  stays as it is. The picker chooses, uploads, edits and deletes pictures,
+  and adds categories; renaming and deleting categories is done there. The same kind of link sits
   under every **Category** in a dialog: the icon picker and its **Edit
   icon** (Settings › Icons), and the detector and fingerprint dialogs
   (Settings › Discovery › Detectors).
-- **Image URL**: a picture on another site.
+- A background saved earlier with a picture on another site still works,
+  marked **Online only** (it is shown from that site each time, and won't
+  show on a network with no internet). **Copy into HOPS** fetches it once,
+  keeps a copy in **Your backgrounds** and uses that instead.
 - **Image fit**: *Cover* (fills the area, may crop), *Contain* (whole
   picture visible, may leave bars) or *Fill* (stretches).
 - **Overlay darkness** and **Overlay blur**: darken and soften the picture
@@ -2614,8 +2635,9 @@ categories (AI, Media, Network and so on). You can add your own under **Your
 categories**, at the bottom of **Settings › Discovery › Detectors**. It works
 like **Your categories** on Settings › Icons and Settings › Backgrounds.
 
-- **Add category**: choose an **Icon** (the button left of the name opens the
-  icon picker), type a **New category name** and press **Add category**. A
+- **Add category**: choose an **Icon** (**Edit icon** opens the icon
+  editor, the same as a tile's), type a **New category name** and press
+  **Add category**. A
   name must be new, ignoring capitals, and can't be a built-in category's
   name.
 - Each row says how many **detectors**, **fingerprints** and **scan results**
@@ -3198,7 +3220,6 @@ anyone else sees:
   history** empties them);
 - which folders on a tab are minimised or open, and which page each one
   shows (which folders inside folders are open is not kept);
-- your recently used icons in the icon picker.
 
 Clearing the browser's site data resets them. In a private window they
 last only until it is closed.
@@ -3663,8 +3684,8 @@ settings](#a-dashboards-own-settings).
    chooses their own.
 2. Edit *My start page*, click **Dashboard** in the toolbar and open
    **Background**. Turn on **Show background picture**, set **Background
-   type** to **Image**, and click a picture in the **Image gallery** (or
-   **Upload** your own). Try **Overlay darkness** if the tiles get hard to
+   type** to **Image**, and click **Choose** on a picture in the list (or
+   **Upload backgrounds** your own). Try **Overlay darkness** if the tiles get hard to
    read.
 3. Click **Save** in the dialog, then **Save** in the toolbar.
 4. Give a tile a **Colour** in its dialog. **Text colour** stays on *Auto*,

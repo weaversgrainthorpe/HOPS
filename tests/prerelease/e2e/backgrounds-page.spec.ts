@@ -1,5 +1,5 @@
 import { test, expect, type Page, type BrowserContext } from './fixtures';
-import { getCsrfToken } from '../helpers';
+import { getCsrfToken, choosePicture } from '../helpers';
 
 // Settings › Backgrounds (Tasks 45, 46, 48), in a real browser: upload a picture, see it listed, put it on a
 // folder, see it listed under the picture, its Locate goes there, Delete asks first and names the folder, and afterwards edit
@@ -223,7 +223,7 @@ test("Settings › Backgrounds: Edit… on a folder place saves its new picture 
   const picker = page.getByRole('dialog', { name: 'Folder background' });
   await expect(picker).toBeVisible();
   await expect(picker).toContainText(`${f.name} › Media › Services`);
-  await picker.locator(`.image-card img[src^="${to}?v="]`).first().click();
+  await choosePicture(picker, 'Patch panel cables');
   await picker.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(picker).toBeHidden();
   // Saved on the server (no edit mode), and the place moved to its new picture.
