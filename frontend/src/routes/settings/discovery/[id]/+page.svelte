@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { formatDate, dateStyle } from '$lib/utils/dateTime';
+  import { formatDate, dateStyle, isKnownTime } from '$lib/utils/dateTime';
   import ProgressBar from '$lib/components/shared/ProgressBar.svelte';
   import CopyButton from '$lib/components/shared/CopyButton.svelte';
   import BackLink from '$lib/components/shared/BackLink.svelte';
@@ -145,7 +145,8 @@
       visibleResults.every((r) => r.curateState === 'promoted' || selected[r.id])
   );
   const someShownTicked = $derived(visibleResults.some((r) => r.curateState !== 'promoted' && selected[r.id]));
-  const fmtDay = (ts?: string) => formatDate(ts, 'date', $dateStyle);
+  // "the 18 Nov 2026 scan"; one whose time HOPS didn't send reads "the earlier scan", never a blank.
+  const scanOf = (ts?: string) => (isKnownTime(ts) ? `the ${formatDate(ts, 'date', $dateStyle)} scan` : 'the earlier scan');
 
   onMount(async () => {
     await waitForAuthChecked();
@@ -862,7 +863,7 @@
           {#if diff.comparable && diff.baseline}
             <div class="diff-summary" data-testid="diff-summary">
               <strong>{diff.counts.new} new, {diff.counts.gone} gone</strong>{#if diff.counts.changed > 0}, {diff.counts.changed} changed{/if}
-              since the {fmtDay(diff.baseline.createdAt)} scan{#if diff.baseline.label} ({diff.baseline.label}){/if}
+              since {scanOf(diff.baseline.createdAt)}{#if diff.baseline.label} ({diff.baseline.label}){/if}
             </div>
             <div class="diff-filter filter-toggles" role="group" aria-label="Show">
               <button type="button" aria-pressed={diffFilter === 'new'} onclick={() => (diffFilter = 'new')}>New or changed <span class="count" aria-label={`${diff.counts.new + diff.counts.changed} in all`}>{diff.counts.new + diff.counts.changed}</span></button>
@@ -875,7 +876,7 @@
           {/if}
           {#each diff.ignored as ig (ig.id)}
             <div class="muted small" data-testid="diff-ignored">
-              Not compared with the {fmtDay(ig.createdAt)} scan of this range — it {ig.state === 'failed' ? 'failed' : 'was cancelled'}, so its list is incomplete.
+              Not compared with {scanOf(ig.createdAt)} of this range — it {ig.state === 'failed' ? 'failed' : 'was cancelled'}, so its list is incomplete.
             </div>
           {/each}
         </div>
@@ -884,7 +885,7 @@
 
     {#if diff?.comparable && diffFilter === 'gone'}
       {#if diff.gone.length === 0}
-        <p class="muted" data-testid="gone-empty">Nothing has disappeared since the {fmtDay(diff.baseline?.createdAt)} scan.</p>
+        <p class="muted" data-testid="gone-empty">Nothing has disappeared since {scanOf(diff.baseline?.createdAt)}.</p>
       {:else}
         <div class="table-scroll"><table class="data-table results gone-table" data-testid="gone-table">
           <thead><tr><th>Host</th><th>Port</th><th>Name</th><th>URL</th><th></th></tr></thead>
@@ -927,7 +928,7 @@
       {#if visibleResults.length === 0 && resultQuery.trim()}
         <EmptyState text={nothingMatches(resultQuery)} clear={{ label: clearLabel(), onclick: () => (resultQuery = ''), focus: () => resultSearchBox }} />
       {:else if visibleResults.length === 0}
-        <p class="muted" data-testid="nothing-new">Nothing new since the {fmtDay(diff?.baseline?.createdAt)} scan. Choose "All" to see everything this scan found.</p>
+        <p class="muted" data-testid="nothing-new">Nothing new since {scanOf(diff?.baseline?.createdAt)}. Choose "All" to see everything this scan found.</p>
       {/if}
       {#if listNotice}
         <div class="list-notice" role="alert" data-testid="list-notice">

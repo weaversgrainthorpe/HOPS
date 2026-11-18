@@ -67,6 +67,29 @@ describe('GET /api/config', () => {
     expect(await getConfig()).toEqual({ ...doc, notices: [], noticesUnreadable: 1 });
   });
 
+  it('keeps a notice\'s link (the settings page to act from) and its moment; malformed ones are dropped', async () => {
+    const link = { href: '/settings/global#status-checks', label: 'Status check settings' };
+    respond(200, { ...doc, notices: [
+      { id: 'status-checks-behind', text: 'Slow', link },
+      { id: 'status-save-failed', text: 'since 14:02', at: '2026-11-18T14:02:00Z', atText: '14:02' },
+      { id: 'bad', text: 't', link: { href: 3 }, at: 4 }
+    ] });
+    expect(await getConfig()).toEqual({ ...doc, notices: [
+      { id: 'status-checks-behind', text: 'Slow', link },
+      { id: 'status-save-failed', text: 'since 14:02', at: '2026-11-18T14:02:00Z', atText: '14:02' },
+      { id: 'bad', text: 't' }
+    ] });
+  });
+
+  it('takes the Date and time style; one this page doesn\'t know is kept aside, never used', async () => {
+    respond(200, { ...doc, dateStyle: 'us' });
+    expect(await getConfig()).toEqual({ ...doc, dateStyle: 'us' });
+    respond(200, { ...doc, dateStyle: 'klingon' });
+    expect(await getConfig()).toEqual({ ...doc, dateStyleUnreadable: 'klingon' });
+    respond(200, { ...doc });
+    expect(await getConfig()).toEqual({ ...doc });
+  });
+
   it('keeps a notice\'s warning level and stickiness (backup problems); unknown values are dropped', async () => {
     respond(200, { ...doc, notices: [{ id: 'backup-x', text: 'Backup failed', level: 'warning', sticky: true }, { id: 'n', text: 't', level: 'loud', sticky: 'yes' }] });
     expect(await getConfig()).toEqual({ ...doc, notices: [{ id: 'backup-x', text: 'Backup failed', level: 'warning', sticky: true }, { id: 'n', text: 't' }] });

@@ -43,6 +43,9 @@ test.describe('Settings › Logs', () => {
 		const line = logList(page).locator('li', { hasText: 'setting updated' }).filter({ hasText: 'key=discovery.max_parallel_probes' });
 		await expect(line.first()).toBeVisible();
 		await expect(line.first()).toHaveClass(/lvl-info/);
+		// On screen a line shows its time with seconds ("14:02:33"); the date is in its hover name.
+		await expect(line.first().locator('.t')).toHaveText(/^\d{2}:\d{2}:\d{2}$/);
+		await expect(line.first().locator('.t')).toHaveAttribute('title', /^\d{1,2} [A-Z][a-z]{2} \d{4}, \d{2}:\d{2}:\d{2}$/);
 		// The newest line is at the bottom: the request for this page is logged after the setting change.
 		const texts = await logList(page).locator('li').allTextContents();
 		const lastSetting = texts.map((t) => t.includes('setting updated')).lastIndexOf(true);
@@ -94,8 +97,8 @@ test.describe('Settings › Logs', () => {
 		const file = await dl.path();
 		const text = fs.readFileSync(file!, 'utf8');
 		expect(text).toMatch(/^# HOPS log — Showing lines since HOPS started at /);
-		// Each line's date and time with seconds, in the Date and time style (default "18 Nov 2026, 14:02:33").
-		expect(text).toMatch(/\n\d{1,2} [A-Z][a-z]{2} \d{4}, \d{2}:\d{2}:\d{2} (INFO |WARN |ERROR|DEBUG) /);
+		// Each line's full instant (milliseconds and the zone's offset), whatever the Date and time style.
+		expect(text).toMatch(/\n\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}[+-]\d{2}:\d{2} (INFO |WARN |ERROR|DEBUG) /);
 	});
 	test('a level change while a slow fetch is in flight is not dropped: the list ends up at the new level', async ({ page }) => {
 		let delayNext = false;

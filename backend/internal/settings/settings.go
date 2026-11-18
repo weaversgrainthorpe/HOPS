@@ -18,6 +18,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -542,11 +543,23 @@ func (s *Service) DefaultMoves() []DefaultMove {
 }
 
 // clampOnLoad brings a stored byte-size setting that is outside its bounds
-// (e.g. a limit saved under an older, higher ceiling) back inside them, and
-// records the stored value so the admin UI can say what was lowered or raised.
+// (e.g. a limit saved under an older, higher ceiling) back inside them, and a
+// stored choice that is not one of an enum's to its default, and records the
+// stored value so the admin UI can say what was changed.
 func (s *Service) clampOnLoad(key, value string) string {
 	def, ok := defByKey[key]
-	if !ok || def.Type != "bytes" {
+	if !ok {
+		return value
+	}
+	// A stored choice this HOPS doesn't offer (saved by a newer or older HOPS) is used as the
+	// default, and reported the same way, until the admin saves the setting.
+	if def.Type == "enum" && len(def.Enum) > 0 && !slices.Contains(def.Enum, value) {
+		s.adjusted[key] = value
+		slog.Warn("stored setting is not one of its choices; using the default until it is saved",
+			"component", "settings", "key", key, "stored", value, "using", def.Default)
+		return def.Default
+	}
+	if def.Type != "bytes" {
 		return value
 	}
 	v, err := strconv.Atoi(value)

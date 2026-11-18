@@ -126,6 +126,8 @@ export interface Config extends LayoutDoc {
   notices?: ServerNotice[];
   /** How many notices the server sent that this build could not read (shown, never dropped silently). */
   noticesUnreadable?: number;
+  /** A Date and time style the server sent that this build doesn't know (shown; the default is used). */
+  dateStyleUnreadable?: string;
 }
 
 export interface ServerNotice {

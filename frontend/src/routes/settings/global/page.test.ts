@@ -726,3 +726,27 @@ function rowOf2(el: HTMLElement): HTMLElement {
 function rowBadge(el: HTMLElement): HTMLElement {
 	return rowOf2(el).querySelector('.badge') as HTMLElement;
 }
+
+describe('/settings/global Date and time style', () => {
+	const STYLE = { key: 'display.date_style', value: 'named', default: 'named', type: 'enum', enum: ['named', 'numeric', 'iso', 'us'], description: "How every date and time in HOPS looks, for everyone, each shown in the viewer's own time zone.", restartRequired: false };
+
+	it('offers each style as the time now in that style', async () => {
+		listSettings.mockResolvedValue({ settings: [STYLE] });
+		render(Page);
+		const sel = (await screen.findByLabelText(/Date and time style/)) as HTMLSelectElement;
+		const labels = Array.from(sel.options).map((o) => o.textContent ?? '');
+		expect(labels[0]).toMatch(/^\d{1,2} [A-Z][a-z]{2} \d{4}, \d{2}:\d{2}$/);
+		expect(labels[1]).toMatch(/^\d{2}\/\d{2}\/\d{4} \d{2}:\d{2}$/);
+		expect(labels[2]).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/);
+		expect(labels[3]).toMatch(/^[A-Z][a-z]{2} \d{1,2}, \d{4}, \d{1,2}:\d{2} [AP]M$/);
+	});
+
+	it('says when a saved style this HOPS doesn\'t offer was replaced by the default', async () => {
+		listSettings.mockResolvedValue({ settings: [{ ...STYLE, adjustedFrom: 'klingon' }] });
+		render(Page);
+		await screen.findByLabelText(/Date and time style/);
+		const banner = document.querySelector('.adjusted-banner') as HTMLElement;
+		expect(banner.textContent).toContain("Some saved settings couldn't be used as they were and have been changed. Save each one to confirm.");
+		expect(banner.textContent).toMatch(/Date and time style: The saved choice "klingon" isn't one this HOPS offers, so it uses \d{1,2} [A-Z][a-z]{2} \d{4}, \d{2}:\d{2}\./);
+	});
+});

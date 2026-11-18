@@ -10,7 +10,8 @@ import type { LayoutDashboard } from '$lib/types/layout';
 // The server's refusal body for a write to a dashboard being edited in another browser.
 const SINCE = '2026-11-13T09:42:00Z';
 const at = new Date(SINCE);
-const local = `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`;
+// A lease from another day shows its date too (the time alone would read as today).
+const local = `${at.getDate()} Nov 2026, ${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`;
 const serverWords = (lead = '') => `${lead}"Lab" is being edited in another browser (Chrome on Windows, since 23:59). Save or discard there first.`;
 const localWords = (lead = '') => serverWords(lead).replace('since 23:59', `since ${local}`);
 const body = (lead = '') => ({
@@ -21,6 +22,12 @@ const body = (lead = '') => ({
 describe('leaseRefusalText', () => {
 	it('keeps the server\'s words and gives the time in this browser\'s clock', () => {
 		expect(leaseRefusalText(body())).toBe(localWords());
+	});
+	it('a lease taken today shows the time alone', () => {
+		const now = new Date();
+		now.setSeconds(0, 0);
+		const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+		expect(leaseRefusalText({ ...body(), since: now.toISOString() })).toBe(serverWords().replace('since 23:59', `since ${hhmm}`));
 	});
 	it('gives a taken-over message\'s "at" time in this browser\'s clock too', () => {
 		const over = "Editing \"Lab\" was taken over in another browser (Firefox on Linux, at 23:59). Your changes here were not saved there.";

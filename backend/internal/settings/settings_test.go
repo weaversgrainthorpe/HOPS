@@ -907,3 +907,22 @@ func TestMinZeroSettingRefusesNegative(t *testing.T) {
 		t.Errorf("0 (Off) refused: %v", err)
 	}
 }
+
+// A stored choice this HOPS doesn't offer (a newer HOPS's Date and time style,
+// say) is used as the default and reported through Adjustments, the same way
+// as a clamped limit, until the admin saves the setting.
+func TestUnknownStoredChoiceUsesDefaultAndIsReported(t *testing.T) {
+	s, _ := newServiceWithRows(t, map[string]string{KeyDisplayDateStyle: "klingon"})
+	if got := s.Get(KeyDisplayDateStyle); got != DateStyleNamed {
+		t.Fatalf("in use = %q, want the default %q", got, DateStyleNamed)
+	}
+	if got := s.Adjustments()[KeyDisplayDateStyle]; got != "klingon" {
+		t.Fatalf("adjustment = %q, want the stored value reported", got)
+	}
+	if err := s.Set(KeyDisplayDateStyle, DateStyleUS); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := s.Adjustments()[KeyDisplayDateStyle]; ok {
+		t.Error("after a save the adjustment must go")
+	}
+}

@@ -3,7 +3,7 @@
  * missing from them (lines from before this start, lines dropped when the buffer filled, levels
  * the configured log level never records, lines the filter or the line count hides).
  */
-import { formatDate } from '$lib/utils/dateTime';
+import { formatDate, isoStamp, type DateStyle } from '$lib/utils/dateTime';
 import { downloadName } from '$lib/utils/download';
 
 export type LogLevel = 'error' | 'warn' | 'info' | 'debug';
@@ -82,15 +82,20 @@ export function parseLogsResponse(raw: unknown): LogsResponse {
 }
 
 /**
- * A log line's moment: its date and the time with seconds (the one date module, in this browser's
- * time and the Date and time style): "25 Oct 2026, 14:03:05".
+ * A log line's time on screen: the time with seconds (the one date module, in this browser's time
+ * and the Date and time style): "14:03:05".
  */
-export function formatTime(iso: string): string {
-	return formatDate(iso, 'dateTimeSeconds');
+export function formatTime(iso: string, style?: DateStyle): string {
+	return formatDate(iso, 'timeSeconds', style);
 }
 
-/** The same, for sentences ("since HOPS started at …"). */
-export const formatWhen = formatTime;
+/** A moment in a sentence on screen ("since HOPS started at 25 Oct 2026, 14:03:05"). */
+export function formatWhen(iso: string, style?: DateStyle): string {
+	return formatDate(iso, 'dateTimeSeconds', style);
+}
+
+/** How a moment is written: on screen (formatWhen) or in the copied/downloaded text (isoStamp). */
+type When = (iso: string) => string;
 
 /** A value as in the server's text log: quoted when empty or holding spaces, quotes, = or control characters. */
 export function formatValue(v: string): string {
@@ -102,16 +107,17 @@ export function formatAttrs(attrs: LogAttr[]): string {
 	return attrs.map((a) => `${a.key}=${formatValue(a.value)}`).join(' ');
 }
 
+/** A line of the copied or downloaded log: the full instant (isoStamp), level, message and attributes. */
 export function formatLine(r: LogRecord): string {
 	const attrs = formatAttrs(r.attrs);
-	return `${formatTime(r.time)} ${r.level.toUpperCase().padEnd(5)} ${r.message}${attrs ? ` ${attrs}` : ''}`;
+	return `${isoStamp(r.time)} ${r.level.toUpperCase().padEnd(5)} ${r.message}${attrs ? ` ${attrs}` : ''}`;
 }
 
 const cap = (l: LogLevel) => l.charAt(0).toUpperCase() + l.slice(1);
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
-export function sinceLine(r: LogsResponse): string {
-	return `Showing lines since HOPS started at ${formatWhen(r.startedAt)}.`;
+export function sinceLine(r: LogsResponse, when: When = formatWhen): string {
+	return `Showing lines since HOPS started at ${when(r.startedAt)}.`;
 }
 
 export interface LogNotice {
@@ -146,18 +152,22 @@ export function logNotices(r: LogsResponse, filter: LogLevel): LogNotice[] {
 }
 
 /** Why nothing is listed (null when lines are listed). */
-export function emptyMessage(r: LogsResponse, filter: LogLevel): string | null {
+export function emptyMessage(r: LogsResponse, filter: LogLevel, when: When = formatWhen): string | null {
 	if (r.records.length > 0) return null;
-	if (r.buffered === 0) return `No log lines recorded yet since ${formatWhen(r.startedAt)}.`;
+	if (r.buffered === 0) return `No log lines recorded yet since ${when(r.startedAt)}.`;
 	const which = LEVEL_OPTIONS.find((o) => o.value === filter)?.label ?? filter;
-	return `No lines since ${formatWhen(r.startedAt)} — the level filter (${which}) hides ${plural(r.buffered, 'line', 'lines')}.`;
+	return `No lines since ${when(r.startedAt)} — the level filter (${which}) hides ${plural(r.buffered, 'line', 'lines')}.`;
 }
 
-/** The text for Copy and Download: a header saying what the lines are, then one line per record. */
+/**
+ * The text for Copy and Download: a header saying what the lines are, then one line per record. Every
+ * moment is a full instant (isoStamp, to the millisecond with the zone's offset), whatever the Date and
+ * time style, so the file reads, sorts and searches the same for everyone.
+ */
 export function logText(r: LogsResponse, filter: LogLevel): string {
 	const notices = logNotices(r, filter).map((n) => `# ${n.text}${n.link ? ` ${n.link.label}` : ''}${n.link ? '.' : ''}`);
-	const head = [`# HOPS log — ${sinceLine(r)} Fetched at ${formatWhen(r.fetchedAt)}.`, ...notices];
-	const empty = emptyMessage(r, filter);
+	const head = [`# HOPS log — ${sinceLine(r, isoStamp)} Fetched at ${isoStamp(r.fetchedAt)}.`, ...notices];
+	const empty = emptyMessage(r, filter, isoStamp);
 	const body = empty ? [`# ${empty}`] : r.records.map(formatLine);
 	return [...head, ...body].join('\n') + '\n';
 }

@@ -72,8 +72,13 @@ export const config = writable<Config | null>(null);
 
 // The "Date and time style" setting reaches every page (public dashboards too) with each config read,
 // the way signedOutButtons does: lib/utils/dateTime.ts formats by it.
+// Only a change in what HOPS sent is applied: an unrelated config update carrying an older copy never
+// puts back a style Global settings has just saved.
+let servedDateStyle: unknown;
 config.subscribe((c) => {
-  const style = dateStyleValue(c?.dateStyle);
+  if (!c || c.dateStyle === servedDateStyle) return;
+  servedDateStyle = c.dateStyle;
+  const style = dateStyleValue(c.dateStyle);
   if (style) dateStyle.set(style);
 });
 
@@ -762,7 +767,7 @@ async function refreshNotices(): Promise<void> {
     const freshDisplay = new Map((fresh.dashboards ?? []).map((d) => [d.id, d.display] as const));
     config.update((c) => {
       if (!c) return c;
-      const { notices: _old, noticesUnreadable: _u, signedOutButtons: _b, dateStyle: _ds, ...rest } = c;
+      const { notices: _old, noticesUnreadable: _u, signedOutButtons: _b, dateStyle: _ds, dateStyleUnreadable: _dsu, ...rest } = c;
       const kept = (fresh.notices ?? []).filter((n) => !dismissedNotices.has(n.id));
       const dashboards = c.dashboards.map((d) => {
         if (!freshDisplay.has(d.id)) return d;
@@ -775,6 +780,7 @@ async function refreshNotices(): Promise<void> {
         dashboards,
         ...(fresh.signedOutButtons !== undefined ? { signedOutButtons: fresh.signedOutButtons } : {}),
         ...(fresh.dateStyle !== undefined ? { dateStyle: fresh.dateStyle } : {}),
+        ...(fresh.dateStyleUnreadable !== undefined ? { dateStyleUnreadable: fresh.dateStyleUnreadable } : {}),
         ...(kept.length > 0 ? { notices: kept } : {}),
         ...(fresh.noticesUnreadable ? { noticesUnreadable: fresh.noticesUnreadable } : {})
       };

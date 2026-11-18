@@ -1,5 +1,5 @@
 // A setting stored in hours but set in hours or days (status.dead_after_hours,
-// auth.session_idle_hours), and the "for 9 days" wording of the dead-link report.
+// auth.session_idle_hours). How long a link has been failing is durationSince (lib/utils/dateTime.ts).
 // A setting where 0 means off is not handled here: the settings page shows it as a tick box and only
 // asks for an amount (and this unit) when ticked, so what is parsed here is always a real, positive amount.
 
@@ -36,14 +36,4 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 export function formatHours(hours: number): string {
   if (hours === 0) return 'Off';
   return hours % 24 === 0 ? plural(hours / 24, 'day') : plural(hours, 'hour');
-}
-
-/** How long since `since` (ISO time), in whole days, else whole hours. */
-export function failingFor(since: string, now: Date = new Date()): string {
-  const ms = now.getTime() - new Date(since).getTime();
-  const hours = Math.floor(ms / 3_600_000);
-  if (!Number.isFinite(hours)) return 'an unknown time';
-  if (hours < 1) return 'less than an hour';
-  if (hours < 24) return plural(hours, 'hour');
-  return plural(Math.floor(hours / 24), 'day');
 }

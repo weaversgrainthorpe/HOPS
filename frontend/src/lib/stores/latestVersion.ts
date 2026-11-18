@@ -10,7 +10,7 @@
 import { writable } from 'svelte/store';
 import { getLatestVersion, checkLatestVersionNow, type LatestVersion } from '$lib/utils/api';
 import { NO_REASON } from '$lib/utils/errors';
-import { formatDate, sameDay } from '$lib/utils/dateTime';
+import { formatDate, formatTimeOrDateTime, type DateStyle } from '$lib/utils/dateTime';
 
 export type LatestView =
 	| { kind: 'loading' }
@@ -85,11 +85,9 @@ export const ABOUT_LABEL_NEWER = 'About HOPS — a newer version is available';
  * The time today ("10:42"), the date and time another day ("12 Nov 2026, 10:42"; always with
  * `dated`): the one date module, in this browser's time.
  */
-export function whenChecked(iso: string | undefined, now: Date = new Date(), dated = false): string {
+export function whenChecked(iso: string | undefined, now: Date = new Date(), dated = false, style?: DateStyle): string {
 	if (!iso) return '';
-	const d = new Date(iso);
-	if (Number.isNaN(d.getTime())) return '';
-	return formatDate(d, !dated && sameDay(d, now) ? 'time' : 'dateTime');
+	return dated ? formatDate(iso, 'dateTime', style) : formatTimeOrDateTime(iso, now, style);
 }
 
 /** About HOPS's version line, in parts the dialog draws (one source for its words). */
@@ -108,11 +106,11 @@ export interface LatestLine {
 export const NEVER_CHECKED =
 	"HOPS doesn't check by itself. Check now asks GitHub for the latest version; it sends nothing about you, and GitHub sees this server's IP address.";
 
-export function latestLine(view: LatestView, now: Date = new Date()): LatestLine {
+export function latestLine(view: LatestView, now: Date = new Date(), style?: DateStyle): LatestLine {
 	if (view.kind === 'loading') return { tone: 'normal', text: 'Loading what HOPS last found…' };
 	if (view.kind === 'unreachable') return { tone: 'error', text: `Couldn't ask HOPS about newer versions: ${view.message}` };
 	const a = view.answer;
-	const checked = whenChecked(a.checkedAt, now);
+	const checked = whenChecked(a.checkedAt, now, false, style);
 	switch (a.state) {
 		case 'newer':
 			return {
@@ -138,11 +136,11 @@ export function latestLine(view: LatestView, now: Date = new Date()): LatestLine
 			return { tone: 'normal', text: 'Checking GitHub…' };
 		case 'failed': {
 			const err = (a.error || NO_REASON).replace(/\.$/, '');
-			const failed = whenChecked(a.failedAt, now);
+			const failed = whenChecked(a.failedAt, now, false, style);
 			return {
 				tone: 'error',
 				text: `Couldn't check GitHub for a newer HOPS: ${err}.${failed ? ` Tried ${failed}.` : ''}`,
-				...(a.stale && a.latest ? { lastKnown: `Last known: ${a.latest}, checked ${whenChecked(a.checkedAt, now, true)} (old)` } : {})
+				...(a.stale && a.latest ? { lastKnown: `Last known: ${a.latest}, checked ${whenChecked(a.checkedAt, now, true, style)} (old)` } : {})
 			};
 		}
 	}

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { splitHours, toHours, parseHoursDays, formatHours, failingFor } from './hoursDays';
+import { splitHours, toHours, parseHoursDays, formatHours } from './hoursDays';
 
 describe('hours/days conversion', () => {
   it('shows whole days as days, anything else as hours', () => {
@@ -28,14 +28,6 @@ describe('hours/days conversion', () => {
     expect(formatHours(24)).toBe('1 day');
     expect(formatHours(1)).toBe('1 hour');
     expect(formatHours(30)).toBe('30 hours');
-  });
-
-  it('words how long a tile has been failing', () => {
-    const now = new Date('2026-10-26T12:00:00Z');
-    expect(failingFor('2026-10-17T12:00:00Z', now)).toBe('9 days');
-    expect(failingFor('2026-10-26T07:00:00Z', now)).toBe('5 hours');
-    expect(failingFor('2026-10-26T11:30:00Z', now)).toBe('less than an hour');
-    expect(failingFor('2026-10-25T12:00:00Z', now)).toBe('1 day');
   });
 });
 

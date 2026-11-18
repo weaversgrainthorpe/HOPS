@@ -44,10 +44,23 @@ export const dateStyle = writable<DateStyle>(DEFAULT_DATE_STYLE);
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const pad = (n: number, w = 2) => String(n).padStart(w, '0');
 
-/** A moment as a Date, or null when it can't be read. */
-function toDate(when: string | number | Date): Date | null {
+/** How a missing, unreadable or zero time reads, everywhere ("Failing since an unknown time"). */
+export const UNKNOWN_TIME = 'an unknown time';
+
+/**
+ * A moment as a Date, or null when there is none, it can't be read, or it is a zero value (a Go zero
+ * time, 0001-01-01, or the Unix epoch): nothing HOPS shows is from before 2000.
+ */
+function toDate(when: string | number | Date | null | undefined): Date | null {
+	if (when === null || when === undefined || when === '') return null;
 	const d = when instanceof Date ? when : new Date(when);
-	return Number.isNaN(d.getTime()) ? null : d;
+	const t = d.getTime();
+	return Number.isNaN(t) || t <= 0 || d.getUTCFullYear() < 2000 ? null : d;
+}
+
+/** Whether `when` is a real moment formatDate can show (not missing, unreadable or zero). */
+export function isKnownTime(when: string | number | Date | null | undefined): boolean {
+	return toDate(when) !== null;
 }
 
 function datePart(d: Date, style: DateStyle): string {
@@ -80,13 +93,12 @@ const joiner = (style: DateStyle) => (style === 'named' || style === 'us' ? ', '
 
 /**
  * A moment in one of the shapes, in the given style (the setting's when left out), in this
- * browser's time zone. Something that can't be read as a date is shown as it came (a string), or
- * as '' (nothing given).
+ * browser's time zone. A missing, unreadable or zero time reads as UNKNOWN_TIME, never as raw text,
+ * "Invalid Date" or 1970.
  */
 export function formatDate(when: string | number | Date | null | undefined, shape: DateShape, style: DateStyle = get(dateStyle)): string {
-	if (when === null || when === undefined || when === '') return '';
 	const d = toDate(when);
-	if (!d) return typeof when === 'string' ? when : '';
+	if (!d) return UNKNOWN_TIME;
 	switch (shape) {
 		case 'date':
 			return datePart(d, style);
@@ -99,6 +111,35 @@ export function formatDate(when: string | number | Date | null | undefined, shap
 		default:
 			return `${datePart(d, style)}${joiner(style)}${timePart(d, style, false)}`;
 	}
+}
+
+/**
+ * The time alone when the moment is today, else the date and time ("14:02" / "17 Nov 2026, 14:02"):
+ * for "since …" and "checked …" moments that are usually today but may not be.
+ */
+export function formatTimeOrDateTime(when: string | number | Date | null | undefined, now: Date = new Date(), style: DateStyle = get(dateStyle)): string {
+	const d = toDate(when);
+	if (!d) return UNKNOWN_TIME;
+	return formatDate(d, sameDay(d, now) ? 'time' : 'dateTime', style);
+}
+
+/**
+ * A full, fixed instant for files (the downloaded log): local date and time to the millisecond with
+ * the zone's offset, "2026-11-18T14:02:33.123+00:00", whatever the Date and time style. Unreadable:
+ * UNKNOWN_TIME.
+ */
+export function isoStamp(when: string | number | Date | null | undefined): string {
+	const d = toDate(when);
+	if (!d) return UNKNOWN_TIME;
+	const off = -d.getTimezoneOffset();
+	const sign = off < 0 ? '-' : '+';
+	const zone = `${sign}${pad(Math.floor(Math.abs(off) / 60))}:${pad(Math.abs(off) % 60)}`;
+	return `${fileDateStamp(d).slice(0, 10)}T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}.${pad(d.getMilliseconds(), 3)}${zone}`;
+}
+
+/** Now as an RFC 3339 instant, for data kept or sent (never shown): "2026-11-18T14:02:33.123Z". */
+export function nowStamp(): string {
+	return new Date().toISOString();
 }
 
 /** Whether two moments fall on the same day in this browser's time zone. */
@@ -118,7 +159,9 @@ export function daysBetween(a: Date, b: Date): number {
  * setting's style instead. Unreadable or missing parts: the message as it came.
  */
 export function withLocalTime(text: string, at: unknown, atText: unknown, shape: DateShape = 'dateTime', style?: DateStyle): string {
-	if (typeof at !== 'string' || typeof atText !== 'string' || !atText || !toDate(at)) return text;
+	if (typeof atText !== 'string' || !atText) return text;
+	// A moment HOPS sent but this page can't read: the words say so, never the server's own clock.
+	if (typeof at !== 'string' || !toDate(at)) return at === undefined ? text : text.split(atText).join(UNKNOWN_TIME);
 	return text.split(atText).join(formatDate(at, shape, style));
 }
 
@@ -134,16 +177,39 @@ export function agoText(ms: number): string {
 	return `${plural(Math.floor(h / 24), 'day')} ago`;
 }
 
-/** THE length of something that ran: "2.3 s", "1 min 5 s", "1 h 2 min". */
+/**
+ * THE length of time, in words, two units at most (the server's notices say lengths the same way):
+ * "40 seconds", "1 minute 5 seconds", "22 minutes", "1 hour 5 minutes", "9 days 2 hours".
+ */
 export function formatDuration(ms: number): string {
-	const s = Math.max(0, ms) / 1000;
-	if (s < 60) return `${s.toFixed(1)} s`;
-	const whole = Math.floor(s);
-	if (whole < 3600) return `${Math.floor(whole / 60)} min ${whole % 60} s`;
-	return `${Math.floor(whole / 3600)} h ${Math.floor((whole % 3600) / 60)} min`;
+	const s = Math.max(0, Math.floor((Number.isFinite(ms) ? ms : 0) / 1000));
+	const two = (a: number, aw: string, b: number, bw: string) => (b ? `${plural(a, aw)} ${plural(b, bw)}` : plural(a, aw));
+	if (s < 60) return plural(s, 'second');
+	if (s < 3600) return two(Math.floor(s / 60), 'minute', s % 60, 'second');
+	if (s < 86400) return two(Math.floor(s / 3600), 'hour', Math.floor((s % 3600) / 60), 'minute');
+	return two(Math.floor(s / 86400), 'day', Math.floor((s % 86400) / 3600), 'hour');
 }
 
-/** A running timer (time so far, not a clock time): 0:07, 12:03, 1:02:03. */
+/** A length set in minutes ("Stop after"): the duration shape, "1 hour 30 minutes". */
+export function formatMinutes(minutes: number): string {
+	return formatDuration(minutes * 60000);
+}
+
+/** How long since `since` ("for 9 days 2 hours"); UNKNOWN_TIME when it can't be read. */
+export function durationSince(since: string | number | Date | null | undefined, now: Date = new Date()): string {
+	const d = toDate(since);
+	return d ? formatDuration(now.getTime() - d.getTime()) : UNKNOWN_TIME;
+}
+
+/** Time left until `until`, rounded down to whole minutes: "about 42 minutes left", "less than a minute left". */
+export function timeLeftText(until: string | number | Date | null | undefined, now: number): string {
+	const d = toDate(until);
+	const m = d ? Math.floor((d.getTime() - now) / 60000) : NaN;
+	if (Number.isNaN(m) || m < 1) return 'less than a minute left';
+	return `about ${formatMinutes(m)} left`;
+}
+
+/** THE ticking timer while something runs (time so far, never a finished length): 0:07, 12:03, 1:02:03. */
 export function formatElapsed(ms: number): string {
 	const t = Math.max(0, Math.floor(ms / 1000));
 	const h = Math.floor(t / 3600);

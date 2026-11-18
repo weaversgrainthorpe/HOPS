@@ -1,5 +1,5 @@
 import type { EditLeaseError } from './api';
-import { formatDate } from './dateTime';
+import { formatTimeOrDateTime, isKnownTime } from './dateTime';
 
 /**
  * The server's refusal for a write to a dashboard being edited in another browser (an edit lease,
@@ -14,8 +14,9 @@ export function leaseRefusalText(body: Record<string, unknown> | null | undefine
 	if (!text) return '';
 	const since = typeof body.since === 'string' ? body.since : '';
 	const server = typeof body.sinceText === 'string' ? body.sinceText : '';
-	const local = since ? formatDate(since, 'time') : '';
-	if (!local || local === since || !server) return text;
+	if (!isKnownTime(since) || !server) return text;
+	// The time when it is today, else the date too (a lease kept since yesterday).
+	const local = formatTimeOrDateTime(since);
 	// "since HH:MM)" in a refusal, "at HH:MM)" when this browser's edit was taken over.
 	return text.replace(`since ${server})`, `since ${local})`).replace(`at ${server})`, `at ${local})`);
 }

@@ -1,6 +1,7 @@
 <script lang="ts">
-  import { config, migrationNoticesDismissed, noticesStale, dismissServerNotice } from '$lib/stores/config';
+  import { config, configError, migrationNoticesDismissed, noticesStale, dismissServerNotice } from '$lib/stores/config';
   import { toast } from '$lib/stores/toast';
+  import { isBackendOffline } from '$lib/stores/backendStatus';
   import { logError, errorReason } from '$lib/utils/errors';
   import Icon from '@iconify/svelte';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
@@ -13,6 +14,11 @@
   let renames = $derived($config?.migrationNotices ?? []);
   let serverNotices = $derived($config?.notices ?? []);
   let unreadable = $derived($config?.noticesUnreadable ?? 0);
+  // The Date and time style in use isn't the saved one: HOPS sent one this page doesn't know, or the
+  // settings couldn't be read at all. Dates then show in the default style, and this says so.
+  let styleUnreadable = $derived($config?.dateStyleUnreadable);
+  // HOPS not answering at all is said once, by the page's outage notice, not here as well.
+  let styleNotLoaded = $derived($config === null && $configError !== null && !$isBackendOffline ? $configError : null);
   let dismissing = $state<Record<string, boolean>>({});
 
   async function dismiss(id: string) {
@@ -56,6 +62,18 @@
     {/if}
   </div>
 {/each}
+
+{#if styleUnreadable !== undefined || styleNotLoaded !== null}
+  <div class="migration-notices unreadable status-banner boxed" role="alert" data-testid="date-style-unknown">
+    <Icon icon="mdi:alert-outline" width="20" />
+    <div class="text">
+      {styleNotLoaded !== null
+        ? `HOPS couldn't send its settings to this page (${styleNotLoaded}), so dates and times show in the standard style (18 Nov 2026, 14:02), which may not be the one chosen in Settings › Global settings › Look & motion › Date and time style.`
+        : 'HOPS sent a date and time style this page doesn\'t know, so dates and times show in the standard style (18 Nov 2026, 14:02).'}
+      Reload the page; if this stays, see Settings › Logs.
+    </div>
+  </div>
+{/if}
 
 {#if unreadable > 0}
   <div class="migration-notices unreadable status-banner boxed" role="alert">

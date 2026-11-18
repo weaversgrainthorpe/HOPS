@@ -68,10 +68,10 @@ describe('ScriptRunPopup: a run', () => {
 	});
 
 	it.each<[Partial<EndInfo> & Pick<EndInfo, 'status'>, string, string]>([
-		[{ status: 'finished', exitCode: 0, durationMs: 65300 }, 'Finished in 1:05. It worked.', 'ok'],
-		[{ status: 'failed', exitCode: 3, durationMs: 2300 }, 'Failed after 0:02: the script ended with error code 3.', 'bad'],
-		[{ status: 'failed', durationMs: 2300 }, 'Failed after 0:02.', 'bad'],
-		[{ status: 'stopped', durationMs: 28300 }, 'Stopped by you after 0:28.', 'warn'],
+		[{ status: 'finished', exitCode: 0, durationMs: 65300 }, 'Finished in 1 minute 5 seconds. It worked.', 'ok'],
+		[{ status: 'failed', exitCode: 3, durationMs: 2300 }, 'Failed after 2 seconds: the script ended with error code 3.', 'bad'],
+		[{ status: 'failed', durationMs: 2300 }, 'Failed after 2 seconds.', 'bad'],
+		[{ status: 'stopped', durationMs: 28300 }, 'Stopped by you after 28 seconds.', 'warn'],
 		[{ status: 'timed-out', durationMs: 300000 }, 'Stopped after its time limit (5 minutes).', 'warn'],
 		[{ status: 'could-not-start', durationMs: 0, reason: 'permission denied' }, "Couldn't start. Permission denied.", 'bad'],
 		[{ status: 'missing-action', durationMs: 0 }, "Couldn't start. This computer's HOPS actions folder has no script called \"restart-plex\".", 'bad'],
@@ -97,7 +97,7 @@ describe('ScriptRunPopup: a run', () => {
 		const on = streams.get('r1')!;
 		on({ type: 'err', seq: 1, line: 'ERROR: not enough space' });
 		on({ type: 'end', seq: 2, status: 'failed', exitCode: 3, durationMs: 2300 });
-		await waitFor(() => expect(screen.getByTestId('run-state').textContent).toBe('Failed after 0:02: the script ended with error code 3. Its error messages are marked in red below.'));
+		await waitFor(() => expect(screen.getByTestId('run-state').textContent).toBe('Failed after 2 seconds: the script ended with error code 3. Its error messages are marked in red below.'));
 	});
 
 	it('says where it runs, once HOPS has named the computer', async () => {
@@ -219,7 +219,7 @@ describe('ScriptRunPopup: accessibility (I-4) and starting (I-2)', () => {
 		expect(screen.getByRole('log', { name: 'Output' }).getAttribute('aria-live')).toBe('off');
 
 		streams.get('r1')!({ type: 'end', seq: 2, status: 'finished', exitCode: 0, durationMs: 2300 });
-		await waitFor(() => expect(screen.getByTestId('run-state').textContent).toBe('Finished in 0:02. It worked.'));
+		await waitFor(() => expect(screen.getByTestId('run-state').textContent).toBe('Finished in 2 seconds. It worked.'));
 		expect(screen.getByTestId('run-state')).toBe(status);
 		expect(screen.queryByTestId('run-timer')).toBeNull();
 	});

@@ -54,8 +54,8 @@ describe('parseLogsResponse', () => {
 describe('formatLine / formatValue', () => {
 	it('time, padded level, message, then key=value with quoting where needed', () => {
 		const line = formatLine(resp().records[1]);
-		// The one date module's date and time with seconds (Date and time style, default "18 Nov 2026, 14:02:33").
-		expect(line).toMatch(/^\d{1,2} [A-Z][a-z]{2} \d{4}, \d{2}:\d{2}:\d{2} ERROR boom error="disk full now"$/);
+		// The copied/downloaded line: the full instant (milliseconds, offset), whatever the Date and time style.
+		expect(line).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}[+-]\d{2}:\d{2} ERROR boom error="disk full now"$/);
 		expect(formatLine(resp().records[0])).toMatch(/ INFO  HOPS started port=8080$/);
 	});
 	it('quotes empty values, spaces, quotes and equals signs', () => {

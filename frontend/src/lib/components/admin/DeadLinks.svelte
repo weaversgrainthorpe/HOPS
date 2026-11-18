@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { formatDate, dateStyle } from '$lib/utils/dateTime';
+  import { formatDate, dateStyle, durationSince } from '$lib/utils/dateTime';
   import { errorReason } from '$lib/utils/errors';
   // Settings › Dashboards: tiles whose status check has failed without a break for longer than
   // Settings › Global settings › Status checks › "Treat a link as dead after". Each row has the reports' row
@@ -11,7 +11,7 @@
   import { onMount } from 'svelte';
   import LoadError from '$lib/components/shared/LoadError.svelte';
   import { getDeadLinks, type DeadLinksReport } from '$lib/utils/api';
-  import { formatHours, failingFor } from '$lib/utils/hoursDays';
+  import { formatHours } from '$lib/utils/hoursDays';
   import CheckAllLinks from './CheckAllLinks.svelte';
   import type { RowChange } from './ReportRowActions.svelte';
   import ReportRow from '$lib/components/shared/ReportRow.svelte';
@@ -102,7 +102,7 @@
           {#each report.links as l (l.id)}
             <ReportRow name={l.name} path={reportPath(l.path)} tile={l} address={l.url} onchanged={changed} data-dead-link={l.id}>
               <span class="detail"><code>{l.url}</code></span>
-              <span class="detail since">Failing since {fmtDate(l.failingSince)} — for {failingFor(l.failingSince)}</span>
+              <span class="detail since">Failing since {fmtDate(l.failingSince)} — for {durationSince(l.failingSince)}</span>
               {#if l.lastError}<span class="detail">Last error: {l.lastError}</span>{/if}
               {#if rowNote[l.id]}<span class="note" role="status" data-row-changed>{rowNote[l.id]}</span>{/if}
             </ReportRow>

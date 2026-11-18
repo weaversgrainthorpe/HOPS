@@ -13,7 +13,7 @@ import { KEPT_HEADER, isKept, noteKept } from './swCache';
 import { isBackendDownStatus } from './errors';
 import { missingAssetsFromHeader, MISSING_ASSETS_HEADER, importWarningFromHeader, IMPORT_WARNING_HEADER, type MissingAsset } from './exportResult';
 import { leaseRefusalText } from './editLeaseText';
-import { dateStyleValue, formatDate } from './dateTime';
+import { dateStyleValue, formatTimeOrDateTime, isKnownTime } from './dateTime';
 
 const API_BASE = import.meta.env.VITE_API_BASE || '/api';
 
@@ -125,10 +125,9 @@ function editLeaseErrorOf(body: Record<string, unknown>, fallback = ''): EditLea
   );
 }
 
-/** The time in this browser's clock for an RFC 3339 moment ('' when unreadable). */
+/** The moment in this browser's clock: the time today, else the date and time ('' when unreadable). */
 function localClock(v: unknown): string {
-  const at = typeof v === 'string' ? formatDate(v, 'time') : '';
-  return at === v ? '' : at;
+  return typeof v === 'string' && isKnownTime(v) ? formatTimeOrDateTime(v) : '';
 }
 
 /**
@@ -604,6 +603,8 @@ function readConfigDocument(resp: any, what: string): Config {
   if (typeof resp.signedOutButtons === 'boolean') out.signedOutButtons = resp.signedOutButtons;
   const style = dateStyleValue(resp.dateStyle);
   if (style) out.dateStyle = style;
+  // A style this page doesn't know (a newer HOPS): the default is used, and the banner says so.
+  else if (resp.dateStyle !== undefined) out.dateStyleUnreadable = String(resp.dateStyle);
   if (resp.signedOutView === true) out.signedOutView = true;
   if (Array.isArray(resp.migrationNotices)) out.migrationNotices = resp.migrationNotices;
   if (resp.notices !== undefined) {
@@ -615,13 +616,15 @@ function readConfigDocument(resp: any, what: string): Config {
         !!n && typeof (n as { id?: unknown }).id === 'string' && typeof (n as { text?: unknown }).text === 'string'
     );
     out.notices = good.map((n) => {
-      const raw = n as { level?: unknown; sticky?: unknown; at?: unknown; atText?: unknown };
+      const raw = n as { level?: unknown; sticky?: unknown; at?: unknown; atText?: unknown; link?: { href?: unknown; label?: unknown } };
       return {
         id: n.id,
         text: n.text,
         ...(raw.level === 'warning' ? { level: 'warning' as const } : {}),
         ...(raw.sticky === true ? { sticky: true } : {}),
-        ...(typeof raw.at === 'string' && typeof raw.atText === 'string' ? { at: raw.at, atText: raw.atText } : {})
+        ...(typeof raw.at === 'string' && typeof raw.atText === 'string' ? { at: raw.at, atText: raw.atText } : {}),
+        // The settings page the notice can be acted on from (the banner draws only /settings/ links).
+        ...(typeof raw.link?.href === 'string' && typeof raw.link?.label === 'string' ? { link: { href: raw.link.href, label: raw.link.label } } : {})
       };
     });
     const bad = list.length - good.length;

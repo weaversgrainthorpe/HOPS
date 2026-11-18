@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { dateStyle } from '$lib/utils/dateTime';
   import ProgressBar from '$lib/components/shared/ProgressBar.svelte';
   import SearchField from '$lib/components/shared/SearchField.svelte';
   import { errorReason, errorReasonInline, NO_REASON, NO_REASON_SHORT } from '$lib/utils/errors';
@@ -245,7 +246,7 @@
   const setView = (patch: Partial<ResultView>) => (view = { ...view, ...patch });
   const clearFilters = () => (view = { ...DEFAULT_VIEW, sort: view.sort });
   let searchBox = $state<HTMLInputElement>();
-  const provenance = $derived(check && !running ? provenanceText(check, now) : '');
+  const provenance = $derived(check && !running ? provenanceText(check, now, $dateStyle) : '');
 
   // ---- results: tick tiles, then Watch these
   let ticked = $state<Record<string, boolean>>({});

@@ -181,7 +181,7 @@ test.describe.serial('SSH script tiles run on their computer through HOPS', () =
 		// The editor told the page the computer's name: the window names it from the start.
 		await expect(run.getByTestId('run-where')).toHaveText(`on ${COMPUTER}`, { timeout: 1000 });
 		await expect(run.getByRole('log', { name: 'Output' })).toHaveText(/one\s*two\s*three/);
-		await expect(run.getByTestId('run-state')).toHaveText(/^Finished in (\d+:\d\d|under a second)\. It worked\.$/);
+		await expect(run.getByTestId('run-state')).toHaveText(/^Finished in (\d+ seconds?|\d+ minutes?( \d+ seconds?)?|under a second)\. It worked\.$/);
 		// The tile's own end: the ring over its icon closes and a tick shows, 1.5 s.
 		await expect.poll(() => page.evaluate(() => (window as unknown as { __runAnims: { tag: string; duration: number }[] }).__runAnims)).toEqual(
 			expect.arrayContaining([{ tag: 'circle', duration: 1500 }, { tag: 'span', duration: 1500 }])

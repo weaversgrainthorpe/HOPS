@@ -1,3 +1,4 @@
+import { timeLeftText } from '$lib/utils/dateTime';
 import { describe, it, expect } from 'vitest';
 import {
 	LINK_VERSION,
@@ -8,7 +9,6 @@ import {
 	expired,
 	installLine,
 	lineOrder,
-	minutesLeft,
 	needsUpdate,
 	parseComputers,
 	parseInstallInfo,
@@ -301,7 +301,7 @@ describe('time', () => {
 		expect(expired('2026-11-09T10:05:00Z', now)).toBe(true);
 		expect(expired('2026-11-09T10:06:00Z', now)).toBe(false);
 		expect(expired('', now)).toBe(true);
-		expect(minutesLeft('2026-11-09T11:04:59Z', now)).toBe('about 59 minutes left');
-		expect(minutesLeft('2026-11-09T10:05:30Z', now)).toBe('less than a minute left');
+		expect(timeLeftText('2026-11-09T11:04:59Z', now)).toBe('about 59 minutes left');
+		expect(timeLeftText('2026-11-09T10:05:30Z', now)).toBe('less than a minute left');
 	});
 });

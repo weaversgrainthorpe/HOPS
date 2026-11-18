@@ -228,6 +228,8 @@
   // The notice for a value clamped on load (the stored value was outside the new bounds).
   function adjustmentNotice(s: SettingDef): string {
     if (!s.adjustedFrom) return '';
+    // A stored choice this HOPS doesn't offer (saved by another version): the default is in use.
+    if (s.enum) return `The saved choice "${s.adjustedFrom}" isn't one this HOPS offers, so it uses ${optionLabel(s, s.value)}.`;
     const from = Number(s.adjustedFrom);
     const to = Number(s.value);
     return from > to
@@ -627,7 +629,7 @@
   <div class="adjusted-banner status-banner boxed tone-info" role="status">
     <Icon icon="mdi:information-outline" width="20" />
     <div>
-      <strong>Some stored limits were outside the allowed range and have been changed. Save each one to confirm.</strong>
+      <strong>Some saved settings couldn't be used as they were and have been changed. Save each one to confirm.</strong>
       <ul>
         {#each adjustedSettings as s (s.key)}
           <li>{labelFor(s.key)}: {adjustmentNotice(s)}</li>

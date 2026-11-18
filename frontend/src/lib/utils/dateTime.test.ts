@@ -9,6 +9,14 @@ import {
 	withLocalTime,
 	agoText,
 	formatDuration,
+	formatMinutes,
+	durationSince,
+	timeLeftText,
+	formatTimeOrDateTime,
+	isoStamp,
+	nowStamp,
+	isKnownTime,
+	UNKNOWN_TIME,
 	formatElapsed,
 	fileDateStamp,
 	sameDay,
@@ -108,12 +116,32 @@ describe('the one date module: every shape in every style', () => {
 		expect(formatDate(AT, 'date')).toBe('2026-11-18');
 	});
 
-	it('something that is not a date is shown as it came; nothing is nothing', () => {
-		expect(formatDate('soon', 'date')).toBe('soon');
-		expect(formatDate('', 'date')).toBe('');
-		expect(formatDate(undefined, 'dateTime')).toBe('');
-		expect(formatDate(null, 'time')).toBe('');
-		expect(formatDate(NaN, 'time')).toBe('');
+	it('a missing, unreadable or zero time reads "an unknown time", never raw text, Invalid Date or 1970', () => {
+		for (const bad of ['garbage', '', undefined, null, NaN, 0, '1970-01-01T00:00:00Z', '0001-01-01T00:00:00Z', new Date(NaN)]) {
+			for (const shape of ['date', 'dateTime', 'time', 'timeSeconds', 'dateTimeSeconds'] as DateShape[]) {
+				expect(formatDate(bad, shape, 'named'), `${String(bad)} ${shape}`).toBe(UNKNOWN_TIME);
+			}
+			expect(isKnownTime(bad)).toBe(false);
+			expect(formatTimeOrDateTime(bad)).toBe(UNKNOWN_TIME);
+			expect(isoStamp(bad)).toBe(UNKNOWN_TIME);
+			expect(durationSince(bad)).toBe(UNKNOWN_TIME);
+		}
+		expect(UNKNOWN_TIME).toBe('an unknown time');
+		expect(isKnownTime(AT)).toBe(true);
+	});
+
+	it('the time alone today, the date and time another day', () => {
+		const now = new Date('2026-11-18T20:00:00Z');
+		expect(formatTimeOrDateTime(AT, now, 'named')).toBe('14:02');
+		expect(formatTimeOrDateTime('2026-11-17T14:02:33Z', now, 'named')).toBe('17 Nov 2026, 14:02');
+		expect(formatTimeOrDateTime('2026-11-17T14:02:33Z', now, 'us')).toBe('Nov 17, 2026, 2:02 PM');
+	});
+
+	it('a file gets the full instant with milliseconds and the offset, whatever the style', () => {
+		dateStyle.set('us');
+		expect(isoStamp('2026-11-18T14:02:33.123Z')).toBe('2026-11-18T14:02:33.123+00:00');
+		expect(isoStamp('2026-07-18T14:02:33.004Z')).toBe('2026-07-18T15:02:33.004+01:00');
+		expect(nowStamp()).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
 	});
 });
 
@@ -136,11 +164,12 @@ describe('server text with a moment in it', () => {
 		);
 		expect(withLocalTime(text, AT, '09:02', 'time', 'us')).toBe("HOPS couldn't save status check results (since 2:02 PM: database is locked).");
 	});
-	it('leaves the text as it came when the parts are missing or unreadable', () => {
+	it('leaves the text as it came when no moment was sent; an unreadable one reads as unknown', () => {
 		const text = 'A backup failed at 18 Nov 2026 14:02:33 UTC: disk full.';
 		expect(withLocalTime(text, undefined, '18 Nov 2026 14:02:33 UTC')).toBe(text);
-		expect(withLocalTime(text, 'soon', '18 Nov 2026 14:02:33 UTC')).toBe(text);
 		expect(withLocalTime(text, AT, '')).toBe(text);
+		expect(withLocalTime(text, 'soon', '18 Nov 2026 14:02:33 UTC')).toBe('A backup failed at an unknown time: disk full.');
+		expect(withLocalTime(text, '0001-01-01T00:00:00Z', '18 Nov 2026 14:02:33 UTC')).toBe('A backup failed at an unknown time: disk full.');
 	});
 });
 
@@ -153,10 +182,31 @@ describe('relative times, durations and file names', () => {
 		expect(agoText(2 * 3600000)).toBe('2 hours ago');
 		expect(agoText(49 * 3600000)).toBe('2 days ago');
 	});
-	it('how long something ran, and a running timer', () => {
-		expect(formatDuration(2300)).toBe('2.3 s');
-		expect(formatDuration(65_000)).toBe('1 min 5 s');
-		expect(formatDuration(3_725_000)).toBe('1 h 2 min');
+	it('THE length of time: words, two units at most', () => {
+		expect(formatDuration(0)).toBe('0 seconds');
+		expect(formatDuration(1000)).toBe('1 second');
+		expect(formatDuration(2300)).toBe('2 seconds');
+		expect(formatDuration(60_000)).toBe('1 minute');
+		expect(formatDuration(65_000)).toBe('1 minute 5 seconds');
+		expect(formatDuration(22 * 60_000)).toBe('22 minutes');
+		expect(formatDuration(3_725_000)).toBe('1 hour 2 minutes');
+		expect(formatDuration(3_600_000)).toBe('1 hour');
+		expect(formatDuration((9 * 24 + 2) * 3_600_000)).toBe('9 days 2 hours');
+		expect(formatDuration(NaN)).toBe('0 seconds');
+		expect(formatMinutes(1)).toBe('1 minute');
+		expect(formatMinutes(60)).toBe('1 hour');
+		expect(formatMinutes(90)).toBe('1 hour 30 minutes');
+	});
+	it('how long since, and time left', () => {
+		const now = new Date('2026-10-26T12:00:00Z');
+		expect(durationSince('2026-10-17T12:00:00Z', now)).toBe('9 days');
+		expect(durationSince('2026-10-26T07:00:00Z', now)).toBe('5 hours');
+		expect(durationSince('2026-10-26T11:30:00Z', now)).toBe('30 minutes');
+		expect(timeLeftText('2026-10-26T12:59:59Z', now.getTime())).toBe('about 59 minutes left');
+		expect(timeLeftText('2026-10-26T12:00:30Z', now.getTime())).toBe('less than a minute left');
+		expect(timeLeftText('garbage', now.getTime())).toBe('less than a minute left');
+	});
+	it('the ticking timer', () => {
 		expect(formatElapsed(7000)).toBe('0:07');
 		expect(formatElapsed(723_000)).toBe('12:03');
 		expect(formatElapsed(3_723_000)).toBe('1:02:03');

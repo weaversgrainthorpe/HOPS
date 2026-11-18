@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { formatDate, dateStyle } from '$lib/utils/dateTime';
+  import { formatDate, dateStyle, formatMinutes } from '$lib/utils/dateTime';
   import Button from '$lib/components/shared/Button.svelte';
   import AmountField from '$lib/components/shared/AmountField.svelte';
   import type { Entry } from '$lib/types';
@@ -24,7 +24,7 @@
   import { fieldsForType, sshScriptProblems, startsSignedInOnly } from '$lib/utils/tileType';
   import { getHelperComputers, getHelperActions } from '$lib/utils/api';
   import type { Computer, ActionsView } from '$lib/helper/computers';
-  import { limitText, rememberComputerNames } from '$lib/helper/runs';
+  import { rememberComputerNames } from '$lib/helper/runs';
 
   interface Props {
     entry: Entry;
@@ -283,8 +283,7 @@
   });
   /** "9 Nov 2026, 14:03" for a stale list's time. */
   function listedAt(iso: string | null): string {
-    const t = iso ? Date.parse(iso) : NaN;
-    return Number.isNaN(t) ? 'an unknown time' : formatDate(t, 'dateTime', $dateStyle);
+    return formatDate(iso, 'dateTime', $dateStyle); // "an unknown time" when it can't be read
   }
   const listedNames = $derived(actionList.kind === 'listed' ? actionList.listing.actions.map((a) => a.name) : []);
   /** "In short": what a click on this tile does, in one sentence (once a computer and script are chosen). */
@@ -294,7 +293,7 @@
     const as = chosenComputer.account ? ` as ${chosenComputer.account}` : '';
     const out = scriptShowOutput ? 'and shows what it prints' : 'and shows a message when it starts and ends';
     const parts = [`${as} ${out}.`];
-    if (stopMinutes !== undefined && !scriptErrors.stopAfter) parts.push(`HOPS stops it after ${limitText(stopMinutes)}.`);
+    if (stopMinutes !== undefined && !scriptErrors.stopAfter) parts.push(`HOPS stops it after ${formatMinutes(stopMinutes)}.`);
     parts.push(scriptSignedInOnly ? 'Only people signed in to HOPS can run it.' : 'Anyone who can see this dashboard can run it.');
     if (scriptWhenClicked === 'confirm') parts.push('It asks first.');
     return { script, computer: chosenComputer.name, tail: parts.join(' ') };

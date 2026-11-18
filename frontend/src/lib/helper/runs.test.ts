@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { get } from 'svelte/store';
-import { formatDuration } from '$lib/utils/dateTime';
-import { createRuns, endText, limitText, runStatus, tileInfo, vanishedShown, type RunsDeps, type TileRun } from './runs';
+import { formatDuration, formatMinutes } from '$lib/utils/dateTime';
+import { createRuns, endText, runStatus, tileInfo, vanishedShown, type RunsDeps, type TileRun } from './runs';
 import { RunError, type EndInfo, type RunEvent, type RunInfo } from './runApi';
 import type { Entry } from '$lib/types';
 
@@ -78,8 +78,8 @@ const info = (over: Partial<RunInfo> & Pick<RunInfo, 'runId' | 'tileId'>): RunIn
 describe('endText: each end status has its own words', () => {
 	const ctx = { action: 'restart-plex', stopAfterMinutes: 5 };
 	it.each<[EndInfo, string]>([
-		[{ status: 'finished', exitCode: 0, durationMs: 2300 }, 'Finished in 2.3 s'],
-		[{ status: 'failed', exitCode: 3, durationMs: 2300 }, 'Failed: the script ended with error code 3 after 2.3 s'],
+		[{ status: 'finished', exitCode: 0, durationMs: 2300 }, 'Finished in 2 seconds'],
+		[{ status: 'failed', exitCode: 3, durationMs: 2300 }, 'Failed: the script ended with error code 3 after 2 seconds'],
 		[{ status: 'stopped', durationMs: 2300 }, 'Stopped by you'],
 		[{ status: 'timed-out', durationMs: 300000 }, 'Stopped after its time limit (5 minutes)'],
 		[{ status: 'could-not-start', durationMs: 0, reason: 'permission denied' }, "Couldn't start: permission denied"],
@@ -115,12 +115,12 @@ describe('endText: each end status has its own words', () => {
 	});
 
 	it('durations and limits read naturally', () => {
-		expect(formatDuration(2300)).toBe('2.3 s');
-		expect(formatDuration(65_000)).toBe('1 min 5 s');
-		expect(formatDuration(3_725_000)).toBe('1 h 2 min');
-		expect(limitText(1)).toBe('1 minute');
-		expect(limitText(60)).toBe('1 hour');
-		expect(limitText(90)).toBe('90 minutes');
+		expect(formatDuration(2300)).toBe('2 seconds');
+		expect(formatDuration(65_000)).toBe('1 minute 5 seconds');
+		expect(formatDuration(3_725_000)).toBe('1 hour 2 minutes');
+		expect(formatMinutes(1)).toBe('1 minute');
+		expect(formatMinutes(60)).toBe('1 hour');
+		expect(formatMinutes(90)).toBe('1 hour 30 minutes');
 	});
 });
 
@@ -1003,7 +1003,7 @@ describe('clarity: the status bar, the computer\'s name, Run again', () => {
 	it('under a second reads as such, never 0:00; reasons read as sentences; "ended early" is said once', () => {
 		expect(bar({ end: { status: 'finished', exitCode: 0, durationMs: 400 } })).toEqual({ tone: 'ok', word: 'Finished', rest: 'in under a second. It worked.' });
 		expect(bar({ end: { status: 'failed', exitCode: 3, durationMs: 400 } }).rest).toBe('within a second: the script ended with error code 3.');
-		expect(bar({ end: { status: 'stopped', durationMs: 65_000 } }).rest).toBe('by you after 1:05.');
+		expect(bar({ end: { status: 'stopped', durationMs: 65_000 } }).rest).toBe('by you after 1 minute 5 seconds.');
 		expect(bar({ end: { status: 'could-not-start', durationMs: 0, reason: 'permission denied' } }).rest).toBe('Permission denied.');
 		expect(bar({ end: { status: 'lost', durationMs: 0, reason: "The helper on \"pgdev\" restarted, which stops a running script, so this run ended early." } }))
 			.toEqual({ tone: 'warn', word: 'Ended early.', rest: "The helper on \"pgdev\" restarted, which stops a running script." });

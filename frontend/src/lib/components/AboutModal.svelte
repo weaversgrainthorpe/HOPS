@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { dateStyle } from '$lib/utils/dateTime';
   import { isServerDown } from '$lib/stores/backendStatus';
   import Icon from '@iconify/svelte';
   import { onMount } from 'svelte';
@@ -40,7 +41,7 @@
   onMount(() => {
     void refreshLatestVersion();
   });
-  let latest = $derived(latestLine($latestVersion));
+  let latest = $derived(latestLine($latestVersion, new Date(), $dateStyle));
   let offline = $derived(offlineCopyLine($offlineCopy, $isAuthenticated));
   let checkingNow = $state(false);
   let checkNowRefused = $state('');

@@ -1,4 +1,5 @@
 import { writable, derived, get, type Readable } from 'svelte/store';
+import { nowStamp } from '$lib/utils/dateTime';
 import type { LayoutDashboard, LayoutDoc } from '$lib/types/layout';
 import { saveDashboardV3, undoTransfer, httpStatusOf, outcomeUnknown, ConflictError, EditLeaseError, MigrationFailedError, previewImport, importConfig } from '$lib/utils/api';
 import { importProblems } from '$lib/utils/importResult';
@@ -1231,7 +1232,7 @@ export async function saveDraftAsNewDashboard(): Promise<{ name: string; path: s
     const d = clone(get(state)!.draft) as Record<string, unknown>;
     for (const k of ['revision', 'display', 'order', 'partial', 'signedOutView']) delete d[k];
     const doc = {
-      format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard',
+      format: 'hops-export', schemaVersion: 3, exportedAt: nowStamp(), exportType: 'single-dashboard',
       config: { layoutVersion: LAYOUT_VERSION, dashboards: [d] }
     };
     const file = new File([JSON.stringify(doc)], 'unsaved-changes.json', { type: 'application/json' });

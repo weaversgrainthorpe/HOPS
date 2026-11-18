@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { dateStyle } from '$lib/utils/dateTime';
   import CopyButton from '$lib/components/shared/CopyButton.svelte';
   import { downloadBlob, downloadName } from '$lib/utils/download';
   import { errorReason } from '$lib/utils/errors';
@@ -48,7 +49,7 @@
   let box = $state<HTMLElement | null>(null);
 
   let notices = $derived(data ? logNotices(data, dataLevel) : []);
-  let empty = $derived(data ? emptyMessage(data, dataLevel) : null);
+  let empty = $derived(data ? emptyMessage(data, dataLevel, (iso) => formatWhen(iso, $dateStyle)) : null);
   // The list shown was fetched for other Lines/Level than the controls show: say so until it matches.
   let behindControls = $derived(!!data && (dataLevel !== level || dataLimit !== limit));
 
@@ -151,7 +152,7 @@
     what="the log lines"
     {error}
     stale={!!data}
-    staleNote={data ? `The lines below were loaded at ${formatWhen(data.fetchedAt)} and may be out of date${behindControls ? '; they are for the previous Lines/Level choice' : ''}.` : undefined}
+    staleNote={data ? `The lines below were loaded at ${formatWhen(data.fetchedAt, $dateStyle)} and may be out of date${behindControls ? '; they are for the previous Lines/Level choice' : ''}.` : undefined}
     onretry={load}
   />
 {/if}
@@ -161,7 +162,7 @@
     <p class="updating" role="status">Updating to match the filter… the lines below are for the previous Lines/Level choice.</p>
   {/if}
   <div class="meta" class:stale-data={!!error || behindControls}>
-    <p class="since">{sinceLine(data)}</p>
+    <p class="since">{sinceLine(data, (iso) => formatWhen(iso, $dateStyle))}</p>
     {#each notices as n, i (i)}
       <p class="notice">
         {n.text}{#if n.link}{' '}<a href={n.link.href}>{n.link.label}</a>.{/if}
@@ -178,7 +179,7 @@
     <div class="log-box" class:stale-data={!!error || behindControls} bind:this={box}>
       <ol class="log-lines" role="log" aria-live="off" aria-label="Log lines, newest last">
         {#each data.records as r, i (i)}
-          <li class="line lvl-{r.level}"><span class="t">{formatTime(r.time)}</span> <span class="lvl">{r.level.toUpperCase().padEnd(5)}</span> <span class="msg">{r.message}</span>{#if r.attrs.length}{' '}<span class="attrs">{formatAttrs(r.attrs)}</span>{/if}</li>
+          <li class="line lvl-{r.level}"><span class="t" title={formatWhen(r.time, $dateStyle)}>{formatTime(r.time, $dateStyle)}</span> <span class="lvl">{r.level.toUpperCase().padEnd(5)}</span> <span class="msg">{r.message}</span>{#if r.attrs.length}{' '}<span class="attrs">{formatAttrs(r.attrs)}</span>{/if}</li>
         {/each}
       </ol>
     </div>

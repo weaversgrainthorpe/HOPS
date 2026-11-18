@@ -1810,9 +1810,12 @@ They never delay your change.
 Every date and time in HOPS looks the same way: on the Backups list, in
 Logs, in Discovery, in About HOPS and in every message. A date reads
 *18 Nov 2026*, a date and time *18 Nov 2026, 14:02*, and a time on its own
-*14:02*. Seconds show only where they matter: log lines in **Settings ›
-Logs**. Times are always in the time zone of the device you're looking on,
-so a HOPS on a server in another country still shows your own clock.
+*14:02*. Seconds show only where they matter: each line in **Settings ›
+Logs** shows its time with seconds (*14:02:33*; point at it to see its
+date). Lengths of time read in words (*1 minute 5 seconds*, *9 days 2
+hours*), and a time HOPS doesn't know reads *an unknown time*. Times are
+always in the time zone of the device you're looking on, so a HOPS on a
+server in another country still shows your own clock.
 
 To choose another look, open **Settings › Global settings**, go to **Look &
 motion**, pick one under **Date and time style**, and click **Save** on its
@@ -1820,7 +1823,8 @@ row. Each choice shows the time now in that style: *18 Nov 2026, 14:02*
 (the default), *18/11/2026 14:02*, *2026-11-18 14:02*, or *Nov 18, 2026,
 2:02 PM* (a 12-hour clock). It applies to everyone who opens HOPS, signed in
 or not. A downloaded file's name always uses *2026-11-18*, so the files sort
-in date order.
+in date order, and a downloaded or copied log gives each line's full time
+(*2026-11-18T14:02:33.123+00:00*), whichever style is chosen.
 
 ---
 

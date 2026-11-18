@@ -6,7 +6,8 @@ import { render, screen, fireEvent } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import { get } from 'svelte/store';
 import NoticesBanner from './NoticesBanner.svelte';
-import { config, migrationNoticesDismissed, noticesStale } from '$lib/stores/config';
+import { config, configError, migrationNoticesDismissed, noticesStale } from '$lib/stores/config';
+import { dateStyle } from '$lib/utils/dateTime';
 import type { Config } from '$lib/types';
 import { dismissNotice } from '$lib/utils/api';
 import { toast } from '$lib/stores/toast';
@@ -196,5 +197,48 @@ describe('NoticesBanner: notice link', () => {
     config.set({ schemaVersion: 3, dashboards: [], notices: [base] });
     render(NoticesBanner);
     expect(screen.queryByRole('link')).toBeNull();
+  });
+});
+
+describe('NoticesBanner: times, links and the Date and time style', () => {
+  beforeEach(() => {
+    config.set(null);
+    configError.set(null);
+    dateStyle.set('named');
+  });
+
+  it('shows a server moment in this browser\'s time and style, and the notice\'s settings link', () => {
+    const at = '2026-11-18T14:02:00Z';
+    const d = new Date(at);
+    const hhmm = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+    config.set({
+      schemaVersion: 3, dashboards: [], notices: [
+        { id: 'status-save-failed', text: "HOPS couldn't save status check results (since 99:99: locked).", level: 'warning', sticky: true, at, atText: '99:99' },
+        { id: 'status-checks-behind', text: 'Checks are behind.', level: 'warning', sticky: true, link: { href: '/settings/global#status-checks', label: 'Status check settings' } }
+      ]
+    });
+    const { container } = render(NoticesBanner);
+    expect(container.textContent).toContain(`(since ${d.getDate()} Nov 2026, ${hhmm}: locked)`);
+    expect(container.textContent).not.toContain('99:99');
+    const a = screen.getByRole('link', { name: 'Status check settings' });
+    expect(a.getAttribute('href')).toBe('/settings/global#status-checks');
+  });
+
+  it('says so when HOPS sent a style this page doesn\'t know', () => {
+    config.set({ schemaVersion: 3, dashboards: [], dateStyleUnreadable: 'klingon' });
+    render(NoticesBanner);
+    expect(screen.getByTestId('date-style-unknown').textContent).toContain("HOPS sent a date and time style this page doesn't know");
+  });
+
+  it('says so when the settings could not be read at all', () => {
+    configError.set('HOPS answered with an error');
+    render(NoticesBanner);
+    expect(screen.getByTestId('date-style-unknown').textContent).toContain("HOPS couldn't send its settings to this page (HOPS answered with an error)");
+  });
+
+  it('says nothing about the style when it was read', () => {
+    config.set({ schemaVersion: 3, dashboards: [], dateStyle: 'us' });
+    render(NoticesBanner);
+    expect(screen.queryByTestId('date-style-unknown')).toBeNull();
   });
 });

@@ -32,6 +32,8 @@ function offenders(re: RegExp, allowed: string[]): string[] {
 		readFileSync(f, 'utf8')
 			.split('\n')
 			.forEach((line, i) => {
+				// A comment that names a pattern ("12 minutes ago") is not code.
+				if (/^\s*(\/\/|\*|\/\*|<!--)/.test(line)) return;
 				if (re.test(line)) bad.push(`${rel}:${i + 1}: ${line.trim()}`);
 			});
 	}
@@ -39,8 +41,9 @@ function offenders(re: RegExp, allowed: string[]): string[] {
 }
 
 describe('dates and times: one module', () => {
-	it("no date or time is formatted by the browser's locale outside lib/utils/dateTime.ts", () => {
-		const bad = offenders(/\.toLocale(Date|Time)String\s*\(|Intl\s*\.\s*(DateTimeFormat|RelativeTimeFormat)\b/, [DATE_MODULE]);
+	it("no date or time is formatted by the browser's locale or by a Date's own text outside lib/utils/dateTime.ts", () => {
+		// toISOString().slice(0, 10) is the usual hand-made date; data stamps use nowStamp() instead.
+		const bad = offenders(/\.(toLocaleDateString|toLocaleTimeString|toISOString|toUTCString|toDateString|toTimeString|toGMTString)\s*\(/, [DATE_MODULE]);
 		expect(bad, `use formatDate from $lib/utils/dateTime instead:\n${bad.join('\n')}`).toEqual([]);
 	});
 
@@ -50,8 +53,25 @@ describe('dates and times: one module', () => {
 	});
 
 	it('no "N minutes ago" of its own outside lib/utils/dateTime.ts', () => {
-		const bad = offenders(/\}\s+ago\b|\bago`|' ago'/, [DATE_MODULE]);
+		const bad = offenders(/\}\s+ago\b|\bago`|['"] ago\b|\bago['"]/, [DATE_MODULE]);
 		expect(bad, `use agoText from $lib/utils/dateTime instead:\n${bad.join('\n')}`).toEqual([]);
+	});
+
+	it('no Intl date or number formatter outside the two modules, even split over lines', () => {
+		const bad: string[] = [];
+		for (const f of shippedFiles(SRC)) {
+			const rel = f.slice(SRC.length + 1);
+			const text = readFileSync(f, 'utf8');
+			if (rel !== DATE_MODULE && /\bIntl\s*\.\s*(DateTimeFormat|RelativeTimeFormat|DurationFormat)\b/.test(text)) bad.push(rel);
+			if (rel !== COUNT_MODULE && /\bIntl\s*\.\s*NumberFormat\b/.test(text)) bad.push(rel);
+			if (/\.\s*\n\s*toLocale\w*String\s*\(/.test(text) && rel !== COUNT_MODULE) bad.push(rel);
+		}
+		expect(bad).toEqual([]);
+	});
+
+	it('every duration and "time left" goes through the module (no hand-made "N minutes" from a time)', () => {
+		const bad = offenders(/\b(failingFor|minutesLeft|limitText|formatClock)\s*\(/, []);
+		expect(bad).toEqual([]);
 	});
 
 	it('humanDate (the old browser-language helper) is gone', () => {

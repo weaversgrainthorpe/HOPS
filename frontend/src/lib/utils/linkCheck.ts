@@ -3,7 +3,7 @@
  * (always what was and wasn't checked, never a bare "all fine") and the edit behind "Turn on status checks"
  * (the ticked tiles' own status check turned On). Pure, so both are unit-tested.
  */
-import { formatDate, daysBetween, agoText } from './dateTime';
+import { formatDate, daysBetween, agoText, type DateStyle } from './dateTime';
 import type { LinkCheck, LinkCheckFailure, LinkCheckNotChecked } from './api';
 import type { Container, LayoutDashboard, LayoutNode } from '$lib/types/layout';
 
@@ -273,13 +273,13 @@ export function hiddenTickedText(n: number): string {
  * Where the shown results come from: "Results of the check at 10:42 today (12 minutes ago)." A check
  * that stopped early says its results are partial. '' while it runs or when the time is unreadable.
  */
-export function provenanceText(c: LinkCheck, now: Date = new Date()): string {
+export function provenanceText(c: LinkCheck, now: Date = new Date(), style?: DateStyle): string {
   if (c.state === 'running') return '';
   const at = new Date(c.finishedAt || c.startedAt);
   if (Number.isNaN(at.getTime())) return '';
   const days = daysBetween(at, now);
-  const clock = formatDate(at, 'time');
-  const when = days === 0 ? `at ${clock} today` : days === 1 ? `at ${clock} yesterday` : `on ${formatDate(at, 'date')} at ${clock}`;
+  const clock = formatDate(at, 'time', style);
+  const when = days === 0 ? `at ${clock} today` : days === 1 ? `at ${clock} yesterday` : `on ${formatDate(at, 'date', style)} at ${clock}`;
   const partial =
     c.state === 'done'
       ? ''

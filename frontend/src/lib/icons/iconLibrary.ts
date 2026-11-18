@@ -7,6 +7,7 @@
  * kept but `state` says 'failed', so a caller can tell "couldn't load" from "nothing there".
  */
 import { writable, get } from 'svelte/store';
+import { nowStamp } from '$lib/utils/dateTime';
 import { createIconCategory, getIconCategories, getIcons, type Icon, type IconCategory } from '$lib/utils/api';
 import { newCategoryId } from './iconManage';
 import { errorReason } from '$lib/utils/errors';
@@ -33,7 +34,7 @@ async function loadOnce(): Promise<void> {
 	try {
 		const [categories, icons] = await Promise.all([getIconCategories(), getIcons()]);
 		if (!Array.isArray(categories) || !Array.isArray(icons)) throw new Error('the server sent an unreadable answer');
-		iconLibrary.set({ state: 'ok', error: null, icons, categories, loadedAt: new Date().toISOString() });
+		iconLibrary.set({ state: 'ok', error: null, icons, categories, loadedAt: nowStamp() });
 	} catch (e) {
 		const error = errorReason(e);
 		iconLibrary.update((s) => ({ ...s, state: 'failed', error }));

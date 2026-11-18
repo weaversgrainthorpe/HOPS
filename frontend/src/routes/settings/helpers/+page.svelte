@@ -11,7 +11,7 @@
   import { loadGlobalAnimations } from '$lib/settings/globalAnimations';
   import Button from '$lib/components/shared/Button.svelte';
   import { toast } from '$lib/stores/toast';
-  import { formatDate, dateStyle } from '$lib/utils/dateTime';
+  import { formatDate, dateStyle, timeLeftText } from '$lib/utils/dateTime';
   import { rememberComputerNames } from '$lib/helper/runs';
   import CopyButton from '$lib/components/shared/CopyButton.svelte';
   import { type Place } from '$lib/components/shared/PlacesList.svelte';
@@ -49,7 +49,6 @@
     updateNote,
     whereToRun,
     takeOffText,
-    minutesLeft,
     type ActionsView,
     type Computer,
     type InstallInfo,
@@ -893,7 +892,7 @@
                         <Button variant="primary" size="small" onclick={() => void moveCommand(c)}>Get a new command</Button>
                       </div>
                     {:else}
-                      <p class="muted small">Works once, for 1 hour ({minutesLeft(mc.expiresAt, now)}).</p>
+                      <p class="muted small">Works once, for 1 hour ({timeLeftText(mc.expiresAt, now)}).</p>
                     {/if}
                   {:else if !moveError[c.id]}
                     <p class="muted small">Getting a command…</p>
@@ -1009,7 +1008,7 @@
                   <Button variant="primary" size="small" onclick={() => void newCommand()} loading={minting}>Get a new command</Button>
                 </div>
               {:else}
-                <p class="muted small">Works once, for 1 hour ({minutesLeft(code.expiresAt, now)}).</p>
+                <p class="muted small">Works once, for 1 hour ({timeLeftText(code.expiresAt, now)}).</p>
               {/if}
             {:else if minting}
               <p class="muted small">Getting a command…</p>

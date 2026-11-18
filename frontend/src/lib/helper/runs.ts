@@ -14,7 +14,7 @@
 //
 // Nothing here is a scheduler: HOPS only runs the script and shows what it prints.
 
-import { formatDuration, formatElapsed } from '$lib/utils/dateTime';
+import { formatDuration, formatMinutes } from '$lib/utils/dateTime';
 import { writable, get, type Readable } from 'svelte/store';
 import type { Entry } from '$lib/types';
 import { RunError, runApi, type EndInfo, type RunEvent, type RunInfo } from './runApi';
@@ -167,14 +167,6 @@ export interface RunsDeps {
 
 // ---- words ------------------------------------------------------------------------------
 
-export function limitText(minutes: number): string {
-	if (minutes % 60 === 0) {
-		const h = minutes / 60;
-		return `${h} hour${h === 1 ? '' : 's'}`;
-	}
-	return `${minutes} minute${minutes === 1 ? '' : 's'}`;
-}
-
 /** The pop-up's end line for each end status. */
 export function endText(end: EndInfo, ctx: { action: string; stopAfterMinutes?: number }): string {
 	switch (end.status) {
@@ -188,7 +180,7 @@ export function endText(end: EndInfo, ctx: { action: string; stopAfterMinutes?: 
 			return 'Stopped by you';
 		case 'timed-out':
 			return ctx.stopAfterMinutes
-				? `Stopped after its time limit (${limitText(ctx.stopAfterMinutes)})`
+				? `Stopped after its time limit (${formatMinutes(ctx.stopAfterMinutes)})`
 				: 'Stopped after its time limit';
 		case 'could-not-start':
 			return `Couldn't start: ${end.reason?.trim() || 'no reason was given'}`;
@@ -226,8 +218,8 @@ export function runStatus(run: Pick<TileRun, 'phase' | 'end' | 'error' | 'stoppi
 	if (!e) return { tone: 'run', word: '', rest: '' };
 	// Under a second reads as such, never "0:00".
 	const quick = e.durationMs < 1000;
-	const inTime = quick ? 'in under a second' : `in ${formatElapsed(e.durationMs)}`;
-	const after = quick ? 'within a second' : `after ${formatElapsed(e.durationMs)}`;
+	const inTime = quick ? 'in under a second' : `in ${formatDuration(e.durationMs)}`;
+	const after = quick ? 'within a second' : `after ${formatDuration(e.durationMs)}`;
 	switch (e.status) {
 		case 'finished':
 			return { tone: 'ok', word: 'Finished', rest: `${inTime}. It worked.` };
@@ -238,7 +230,7 @@ export function runStatus(run: Pick<TileRun, 'phase' | 'end' | 'error' | 'stoppi
 		case 'stopped':
 			return { tone: 'warn', word: 'Stopped', rest: `by you ${after}.` };
 		case 'timed-out':
-			return { tone: 'warn', word: 'Stopped', rest: `after its time limit${run.stopAfterMinutes ? ` (${limitText(run.stopAfterMinutes)})` : ''}.` };
+			return { tone: 'warn', word: 'Stopped', rest: `after its time limit${run.stopAfterMinutes ? ` (${formatMinutes(run.stopAfterMinutes)})` : ''}.` };
 		case 'could-not-start':
 			return { tone: 'bad', word: "Couldn't start.", rest: sentence(e.reason?.trim() || 'No reason was given.') };
 		case 'missing-action':
