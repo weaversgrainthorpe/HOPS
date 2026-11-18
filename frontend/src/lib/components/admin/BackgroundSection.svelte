@@ -14,6 +14,7 @@
    * dialog's Background section; the host reads the result with `build()`.
    */
   import type { Background } from '$lib/types';
+  import ManageLink from '$lib/components/shared/ManageLink.svelte';
   import LoadError from '$lib/components/shared/LoadError.svelte';
   import CategorySelect from '$lib/components/shared/CategorySelect.svelte';
   import { BACKGROUND_FIRST_CATEGORY_IDS, BACKGROUND_UPLOAD_TYPES } from '$lib/backgrounds/backgroundManage';
@@ -23,7 +24,7 @@
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import { ACTIONS } from '../shared/actions';
   import { BACKGROUND_PRESETS, BACKGROUND_CATEGORIES, type BackgroundImage, type BackgroundCategory } from '$lib/constants/backgrounds';
-  import { getBackgrounds, uploadBackground, createBackgroundCategory } from '$lib/utils/api';
+  import { getBackgrounds, uploadBackground } from '$lib/utils/api';
   import BackgroundDeleteDialogs from './BackgroundDeleteDialogs.svelte';
   import ColorPicker from './ColorPicker.svelte';
   import { untrack } from 'svelte';
@@ -242,9 +243,6 @@
   let hoverPreviewPosition = $state({ x: 0, y: 0 });
 
   // Category management
-  let showNewCategoryInput = $state(false);
-  let newCategoryName = $state('');
-  let newCategoryIcon = $state('mdi:folder-image');
 
   // Load data on mount
   $effect(() => {
@@ -390,30 +388,6 @@
       singleImageUrl = url;
     }
     customImageUrl = '';
-  }
-
-  async function handleCreateCategory() {
-    if (!newCategoryName.trim()) return;
-
-    const categoryId = newCategoryName.trim().toLowerCase().replace(/\s+/g, '-');
-
-    try {
-      // The server checks the name (unique ignoring case, "Uploads" reserved) and may give it another
-      // id when that one is taken, so the stored category is the one to list and select.
-      const newCategory: BackgroundCategory = await createBackgroundCategory({
-        id: categoryId,
-        name: newCategoryName.trim(),
-        icon: newCategoryIcon
-      });
-      categories = [...categories, newCategory];
-      newCategoryName = '';
-      newCategoryIcon = 'mdi:folder-image';
-      showNewCategoryInput = false;
-      uploadError = ''; // a refused name's message goes once the corrected one is added
-      selectedCategory = newCategory.id;
-    } catch (error) {
-      uploadError = `Couldn't create the category: ${(error as Error).message}`;
-    }
   }
 
   function handleImageHover(e: MouseEvent, imageUrl: string) {
@@ -1063,14 +1037,6 @@
       />
     </div>
 
-    <!-- Opens in a new browser tab, so this dialog and its unsaved changes stay as they are. -->
-    {#if manageLink}
-      <p class="manage-link">
-        <a href="/settings/backgrounds" target="_blank" rel="noopener">Manage your backgrounds in Settings › Backgrounds</a>
-        (where each picture is used, rename, delete)
-      </p>
-    {/if}
-
     {#if uploadError}
       <p class="upload-error" role="alert">{uploadError}</p>
     {/if}
@@ -1094,47 +1060,10 @@
           onchange={(e) => (selectedCategory = e.currentTarget.value || 'all')}
         />
       </div>
-      <button
-        type="button"
-        class="btn-secondary"
-        onclick={() => showNewCategoryInput = !showNewCategoryInput}
-        aria-expanded={showNewCategoryInput}
-      >
-        <Icon icon="mdi:plus" width="18" />
-        Add category
-      </button>
     </div>
-
-    <!-- New Category Form -->
-    {#if showNewCategoryInput}
-      <div class="new-category-form">
-        <input
-          type="text"
-          bind:value={newCategoryName}
-          placeholder="Category name"
-          class="new-category-input bg-field"
-          onkeydown={(e) => e.key === 'Enter' && handleCreateCategory()}
-        />
-        <select bind:value={newCategoryIcon} class="icon-select bg-field">
-          <option value="mdi:folder-image">Folder</option>
-          <option value="mdi:image-multiple">Images</option>
-          <option value="mdi:camera">Camera</option>
-          <option value="mdi:image-filter-hdr">Landscape</option>
-          <option value="mdi:city">City</option>
-          <option value="mdi:nature">Nature</option>
-          <option value="mdi:water">Water</option>
-          <option value="mdi:weather-night">Night</option>
-          <option value="mdi:palette">Art</option>
-          <option value="mdi:heart">Favorites</option>
-          <option value="mdi:star">Featured</option>
-          <option value="mdi:briefcase">Work</option>
-        </select>
-        <button onclick={handleCreateCategory} class="create-category-btn">
-          <Icon icon="mdi:check" width="18" />
-          Create
-        </button>
-      </div>
-    {/if}
+    <!-- Categories are managed on Settings › Backgrounds (the one rule for pickers): a new browser tab, so
+         this dialog and its unsaved changes stay as they are. -->
+    {#if manageLink}<ManageLink to="backgrounds" />{/if}
 
     <!-- Image Grid -->
     {#if isLoading}
@@ -1616,59 +1545,10 @@
     font-weight: 600;
   }
 
-  .manage-link {
-    margin: -0.25rem 0 0.75rem;
-    font-size: 0.85rem;
-    color: var(--text-secondary);
-  }
-
-  .manage-link a {
-    color: var(--text-primary);
-    text-decoration: underline;
-  }
-
   .upload-error {
     color: var(--color-error-text);
     font-size: 0.875rem;
     margin-bottom: 1rem;
-  }
-
-  .new-category-form {
-    display: flex;
-    gap: 0.5rem;
-    margin-bottom: 1rem;
-    padding: 0.75rem;
-    background: var(--bg-tertiary);
-    border-radius: 0.375rem;
-    border: 1px solid var(--border);
-  }
-
-  .new-category-input {
-    flex: 1;
-    min-width: 150px;
-  }
-
-  .icon-select {
-    cursor: pointer;
-  }
-
-  .create-category-btn {
-    display: flex;
-    align-items: center;
-    gap: 0.375rem;
-    padding: 0.5rem 0.75rem;
-    background: var(--accent-solid);
-    color: var(--on-accent);
-    border: none;
-    border-radius: 0.375rem;
-    cursor: pointer;
-    font-weight: 500;
-    font-size: 0.875rem;
-    transition: all 0.2s;
-  }
-
-  .create-category-btn:hover {
-    background: var(--accent-solid-hover);
   }
 
   .image-grid {

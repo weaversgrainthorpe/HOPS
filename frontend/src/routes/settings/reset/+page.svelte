@@ -6,6 +6,7 @@
   import { isBackendOffline } from '$lib/stores/backendStatus';
   import { resetConfig, EditLeaseError } from '$lib/utils/api';
   import { loadConfig, configError, refreshServerNotices } from '$lib/stores/config';
+  import { readAlsoAffected } from '$lib/settings/alsoAffected';
 
   // Settings → Factory reset: on its own page, never next to everyday settings.
   // The button is an emergency stop — a round red mushroom cap on a yellow housing, drawn
@@ -28,9 +29,11 @@
 
   async function handleFactoryReset() {
     if (resetRefused()) return;
+    const also = await readAlsoAffected();
     const confirmed = await confirm({
       title: 'Reset everything to defaults?',
       message: 'All dashboards, tabs, folders and tiles are deleted, and everything goes back to how a new HOPS starts. A safety backup is taken first; if that fails, nothing is reset. You can get your data back only by restoring that safety backup from Settings › Backups.',
+      notes: [also],
       confirmText: 'Reset everything',
       confirmStyle: 'danger',
     });

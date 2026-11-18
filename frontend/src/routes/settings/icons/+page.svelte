@@ -45,7 +45,6 @@
   import UploadResults from '$lib/components/shared/UploadResults.svelte';
   import type { UploadOutcome } from '$lib/utils/uploadResults';
   import LoadError from '$lib/components/shared/LoadError.svelte';
-  import { endSentence } from '$lib/utils/errors';
   import { paginate, readPageSize } from '$lib/utils/pager';
   import { tick, untrack } from 'svelte';
   import { markRow, pageHolding } from '$lib/utils/revealRow';
@@ -239,10 +238,16 @@
   <LoadError what="the icons" error={lib.error ?? ''} stale={loaded} retryLabel="Retry the icons" onretry={reload} />
 {/if}
 {#if usageError}
-  <div class="alert-error block" role="alert">
-    Couldn't work out where the icons are used: {endSentence(usageError)}{#if usage}{' '}What each icon shows is from an earlier check and may be out of date.{/if}{' '}Deleting still checks first.
-    <ActionButton action="retry" small ariaLabel="Retry where the icons are used" onclick={() => void loadUsage()} />
-  </div>
+  <LoadError
+    what="where the icons are used"
+    error={`Couldn't work out where the icons are used: ${usageError}`}
+    whole
+    note="Deleting still checks first."
+    stale={!!usage}
+    staleNote="What each icon shows is from an earlier check and may be out of date."
+    retryLabel="Retry where the icons are used"
+    onretry={loadUsage}
+  />
 {/if}
 
 <!-- One Search, Category and Sort by for both sections below. -->
@@ -270,6 +275,10 @@
     <UploadButton what="icons" inputLabel="Choose icon images to upload" accept={ICON_UPLOAD_TYPES} {uploading} disabled={!loaded} onfiles={(f) => void handleFiles(f)} />
     <Button variant="secondary" icon="mdi:link-variant" onclick={() => (showFromAddress = !showFromAddress)} disabled={!loaded}>From address</Button>
   </div>
+  <!-- Where the upload is: the largest file it takes (one sentence, as on Settings › Backgrounds). -->
+  <p class="muted small limit-note" data-testid="upload-limit">
+    The largest icon file you can upload is set in <a class="settings-link" href={`/settings/global#${UPLOADS_GROUP.id}`}>Settings › Global settings › {UPLOADS_GROUP.label}</a>.
+  </p>
 
   {#if showFromAddress}
     <div class="from-address-panel">
@@ -375,7 +384,7 @@
 />
 
 <section class="block note" aria-labelledby="offline-heading">
-  <h3 id="offline-heading" class="sub-title">Offline and limits</h3>
+  <h3 id="offline-heading" class="sub-title">Offline</h3>
   <p class="offline-note" data-testid="shipped-counts">
     Built-in icons:
     {#if packaged}{fmt(packaged.dashboardCount)} Dashboard Icons (including light and dark variants of some logos), served by this HOPS server;
@@ -389,9 +398,6 @@
   {#if bundledCount === 0}
     <p class="field-error" role="alert">The offline icon set is not loaded in this page, so interface icons need the internet. Reload the page; if it stays, the HOPS build is incomplete.</p>
   {/if}
-  <p class="offline-note">
-    The largest icon file you can upload is set in <a href={`/settings/global#${UPLOADS_GROUP.id}`}>Settings › Global settings › {UPLOADS_GROUP.label}</a>.
-  </p>
 </section>
 
 <IconManageDialogs
@@ -414,10 +420,6 @@
 
   .top-toolbar {
     margin-bottom: 1.25rem;
-  }
-
-  .alert-error :global(button) {
-    margin-left: 0.5rem;
   }
 
   .toolbar {
@@ -484,9 +486,8 @@
     font-size: 0.9rem;
   }
 
-  .offline-note a {
-    color: var(--text-primary);
-    text-decoration: underline;
+  .limit-note {
+    margin: -0.5rem 0 1rem;
   }
 
 </style>

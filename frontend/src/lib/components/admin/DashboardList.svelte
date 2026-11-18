@@ -477,7 +477,7 @@
   .order-changes p {
     margin: 0.4rem 0;
     font-size: 0.9rem;
-    color: var(--color-warning, #f59e0b);
+    color: var(--color-warning);
   }
 
   /* A row of the order list (OrderList draws the row; this page fills it). */

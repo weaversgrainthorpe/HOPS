@@ -149,24 +149,9 @@
     color: var(--text-secondary);
   }
 
-  .info-box {
-    display: flex;
-    gap: 0.75rem;
-    padding: 1rem;
-    background: var(--bg-secondary);
-    border: 1px solid var(--border);
-    border-radius: 0.5rem;
-  }
-
+  /* The note is app.css .info-box; its title sits on a line of its own. */
   .info-box strong {
     display: block;
     margin-bottom: 0.25rem;
-    color: var(--text-primary);
-  }
-
-  .info-box p {
-    margin: 0;
-    font-size: 0.875rem;
-    color: var(--text-secondary);
   }
 </style>

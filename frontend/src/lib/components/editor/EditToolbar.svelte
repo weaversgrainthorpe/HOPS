@@ -332,7 +332,7 @@
     right: -0.55rem;
     display: inline-flex;
     color: #fff;
-    background: var(--success-solid, #15803d);
+    background: var(--success-solid);
     border-radius: 50%;
     padding: 1px;
     opacity: 0;
@@ -392,7 +392,7 @@
   .unsaved {
     display: inline-flex;
     align-items: center;
-    color: var(--color-warning, #d97706);
+    color: var(--color-warning);
     font-size: 0.875rem;
     font-weight: 600;
     white-space: nowrap;

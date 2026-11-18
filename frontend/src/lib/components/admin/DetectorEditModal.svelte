@@ -246,7 +246,7 @@
     <div class="row row-split">
       <div>
         <label for="d-cat">Category</label>
-        <DiscoveryCategoryField id="d-cat" bind:value={category} />
+        <DiscoveryCategoryField id="d-cat" bind:value={category} manageLink />
       </div>
       <div>
         <label for="d-icon">Icon</label>

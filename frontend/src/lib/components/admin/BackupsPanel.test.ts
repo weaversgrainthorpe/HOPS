@@ -15,7 +15,8 @@ vi.mock('$lib/utils/api', () => ({
   checkBackupImages: vi.fn(async () => ({ included: [], missing: [], ambiguous: [] })),
   previewUnknownCleanup: vi.fn(),
   confirmUnknownCleanup: vi.fn(),
-  restartHops: vi.fn(async () => ({ restarting: true, bootId: 'b2', message: '' }))
+  restartHops: vi.fn(async () => ({ restarting: true, bootId: 'b2', message: '' })),
+  getAlsoAffected: vi.fn(async () => ({ otherSignIns: [], editing: [] }))
 }));
 // The Restart HOPS flow (restartHops.ts) is shared with Settings › Global settings: the waits are
 // stubbed here, otherList (the wording) is the real one.
@@ -33,7 +34,7 @@ vi.mock('$lib/stores/editSession', () => ({ anyBeingEditedRefusal: vi.fn(() => '
 import { render, screen, fireEvent } from '@testing-library/svelte';
 import { waitForRestart, restartAndWait, openAfterRestart, waitWithoutBootId, currentBootId, NOT_ANSWERED_TEXT } from '$lib/settings/restartHops';
 import BackupsPanel from './BackupsPanel.svelte';
-import { restartHops, listBackups, restoreBackup, uploadBackup, previewBackupCleanup, confirmBackupCleanup, discardPendingRestore, checkBackupImages, previewUnknownCleanup, confirmUnknownCleanup } from '$lib/utils/api';
+import { getAlsoAffected, restartHops, listBackups, restoreBackup, uploadBackup, previewBackupCleanup, confirmBackupCleanup, discardPendingRestore, checkBackupImages, previewUnknownCleanup, confirmUnknownCleanup } from '$lib/utils/api';
 import { confirm } from '$lib/stores/confirmModal';
 import { toast } from '$lib/stores/toast';
 import { anyBeingEditedRefusal } from '$lib/stores/editSession';
@@ -49,7 +50,7 @@ describe('BackupsPanel', () => {
     vi.mocked(restoreBackup).mockRejectedValue(new Error("Couldn't take a safety backup first, so nothing was restored: disk full"));
     render(BackupsPanel);
     await fireEvent.click(await screen.findByRole('button', { name: `Restore ${backup.name}` }));
-    const alert = await screen.findByText("Couldn't take a safety backup first, so nothing was restored: disk full", { selector: 'span' });
+    const alert = await screen.findByText("Couldn't take a safety backup first, so nothing was restored: disk full", { selector: '.alert-error' });
     expect(alert.closest('[role="alert"]')).toBeTruthy();
   });
 
@@ -60,13 +61,35 @@ describe('BackupsPanel', () => {
     try {
       render(BackupsPanel);
       await fireEvent.click(await screen.findByRole('button', { name: `Restore ${backup.name}` }));
-      const alert = await screen.findByText(why, { selector: 'span' });
+      const alert = await screen.findByText(why, { selector: '.alert-error' });
       expect(alert.closest('[role="alert"]')).toBeTruthy();
       expect(restoreBackup).not.toHaveBeenCalled();
       expect(anyBeingEditedRefusal).toHaveBeenCalledWith('Not restored', 'restore the backup');
     } finally {
       vi.mocked(anyBeingEditedRefusal).mockReturnValue('');
     }
+  });
+
+  it('the Restore question says who else is affected (owner: "Also affected")', async () => {
+    vi.mocked(restoreBackup).mockRejectedValueOnce(new Error('stop here'));
+    vi.mocked(getAlsoAffected).mockResolvedValueOnce({
+      otherSignIns: [{ lastActive: new Date(Date.now() - 4 * 60_000).toISOString() }],
+      editing: [{ dashboardId: 'home', dashboardName: 'Home', here: false }]
+    });
+    render(BackupsPanel);
+    await fireEvent.click(await screen.findByRole('button', { name: `Restore ${backup.name}` }));
+    await vi.waitFor(() => expect(confirm).toHaveBeenCalled());
+    expect(vi.mocked(confirm).mock.calls.at(-1)![0].notes).toEqual([
+      'Also affected: the admin is signed in on 1 other browser (active 4 minutes ago), and "Home" is being edited in that browser; its unsaved changes will be lost. Anyone viewing a dashboard will see it reload.'
+    ]);
+    // It couldn't be read: said plainly, and the admin can still go ahead.
+    vi.mocked(getAlsoAffected).mockRejectedValueOnce(new Error('HTTP 500'));
+    vi.mocked(restoreBackup).mockRejectedValueOnce(new Error('stop here'));
+    const calls = vi.mocked(confirm).mock.calls.length;
+    await vi.waitFor(() => expect(screen.getByRole('button', { name: `Restore ${backup.name}` }).hasAttribute('disabled')).toBe(false));
+    await fireEvent.click(screen.getByRole('button', { name: `Restore ${backup.name}` }));
+    await vi.waitFor(() => expect(vi.mocked(confirm).mock.calls.length).toBe(calls + 1));
+    await vi.waitFor(() => expect(vi.mocked(confirm).mock.calls.at(-1)![0].notes?.[0]).toContain("HOPS couldn't tell who else is signed in."));
   });
 
   it('shows a backup problem from the list as an alert', async () => {
@@ -165,7 +188,7 @@ describe('BackupsPanel', () => {
       vi.mocked(listBackups).mockResolvedValue({ backups: [backup], problems: [] });
     });
 
-    it('no new start within the wait: says so, and shows the waiting restore with Restart HOPS now', async () => {
+    it('no new start within the wait: says so, and shows the waiting restore with Restart HOPS', async () => {
       vi.mocked(waitForRestart).mockResolvedValueOnce({ ok: false, reason: 'timeout' });
       vi.mocked(listBackups).mockResolvedValue({ backups: [backup], problems: [] });
       render(BackupsPanel);
@@ -175,7 +198,7 @@ describe('BackupsPanel', () => {
       await vi.waitFor(() => expect(screen.getByTestId('restore-status')).toHaveTextContent("HOPS didn't restart, so the restore is still waiting."));
       const banner = await screen.findByTestId('restore-waiting');
       expect(banner).toHaveTextContent('A restore is waiting for HOPS to restart.');
-      expect(screen.getByRole('button', { name: 'Restart HOPS now' })).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'Restart HOPS' })).toBeTruthy();
       expect(screen.getByRole('button', { name: 'Cancel the restore' })).toBeTruthy();
       // The real service, as the server says; never a guessed "hops".
       expect(banner).toHaveTextContent('sudo systemctl restart hops-staging');
@@ -184,17 +207,17 @@ describe('BackupsPanel', () => {
       vi.mocked(listBackups).mockResolvedValue({ backups: [backup], problems: [] });
     });
 
-    it('Restart HOPS now uses the shared Restart HOPS flow, and says when HOPS does not come back', async () => {
+    it('Restart HOPS uses the shared Restart HOPS flow, and says when HOPS does not come back', async () => {
       vi.mocked(listBackups).mockResolvedValue({ backups: [backup], problems: [], pendingRestore: true });
       vi.mocked(restartAndWait).mockResolvedValueOnce({ ok: false, reason: 'timeout', text: NOT_ANSWERED_TEXT });
       render(BackupsPanel);
-      await fireEvent.click(await screen.findByRole('button', { name: 'Restart HOPS now' }));
+      await fireEvent.click(await screen.findByRole('button', { name: 'Restart HOPS' }));
       await vi.waitFor(() => expect(restartAndWait).toHaveBeenCalledWith(restartHops));
       await vi.waitFor(() => expect(screen.getByTestId('restore-status')).toHaveTextContent(NOT_ANSWERED_TEXT));
       expect(screen.getByTestId('restore-waiting')).toBeTruthy();
       // Back: Backups opens afresh (sign in).
       vi.mocked(restartAndWait).mockResolvedValueOnce({ ok: true });
-      await fireEvent.click(screen.getByRole('button', { name: 'Restart HOPS now' }));
+      await fireEvent.click(screen.getByRole('button', { name: 'Restart HOPS' }));
       await vi.waitFor(() => expect(openAfterRestart).toHaveBeenCalledWith('/settings/backups'));
       vi.mocked(listBackups).mockResolvedValue({ backups: [backup], problems: [] });
     });
@@ -250,22 +273,22 @@ describe('BackupsPanel', () => {
       vi.mocked(listBackups).mockResolvedValue({ backups: [backup], problems: [] });
     });
 
-    it('Restart HOPS now is refused while a dashboard is being edited, and its question says what is lost (I3)', async () => {
+    it('Restart HOPS is refused while a dashboard is being edited, and its question says what is lost (I3)', async () => {
       vi.mocked(listBackups).mockResolvedValue({ backups: [backup], problems: [], pendingRestore: true });
       vi.mocked(restartAndWait).mockClear();
       const why = 'Not restarted: "Home" has unsaved changes in this browser.';
       vi.mocked(anyBeingEditedRefusal).mockReturnValue(why);
       try {
         render(BackupsPanel);
-        await fireEvent.click(await screen.findByRole('button', { name: 'Restart HOPS now' }));
-        expect(await screen.findByText(why, { selector: 'span' })).toBeTruthy();
+        await fireEvent.click(await screen.findByRole('button', { name: 'Restart HOPS' }));
+        expect(await screen.findByText(why, { selector: '.alert-error' })).toBeTruthy();
         expect(restartAndWait).not.toHaveBeenCalled();
         expect(anyBeingEditedRefusal).toHaveBeenCalledWith('Not restarted', 'restart HOPS');
       } finally {
         vi.mocked(anyBeingEditedRefusal).mockReturnValue('');
       }
       vi.mocked(restartAndWait).mockResolvedValueOnce({ ok: true });
-      await fireEvent.click(screen.getByRole('button', { name: 'Restart HOPS now' }));
+      await fireEvent.click(screen.getByRole('button', { name: 'Restart HOPS' }));
       expect(vi.mocked(confirm).mock.calls.at(-1)![0].message).toContain("Changes made since you clicked Restore aren't included.");
       await vi.waitFor(() => expect(restartAndWait).toHaveBeenCalled());
       vi.mocked(listBackups).mockResolvedValue({ backups: [backup], problems: [] });
@@ -326,7 +349,9 @@ describe('BackupsPanel', () => {
     render(BackupsPanel);
     const err = await screen.findByTestId('backup-attic');
     expect(err.textContent).toContain('permission denied');
-    expect(err.getAttribute('role')).toBe('alert');
+    // The shared LoadError (with Retry), never a bare line.
+    expect(err.querySelector('[role="alert"][data-load-error]')).toBeTruthy();
+    expect(err.textContent).not.toMatch(/Couldn't load/);
   });
 
   it('an unknown-images count that could not be read is shown as an error, never as none', async () => {
@@ -337,7 +362,7 @@ describe('BackupsPanel', () => {
     render(BackupsPanel);
     const err = await screen.findByTestId('backup-attic-unknown-error');
     expect(err.textContent).toContain("Couldn't count the unknown images");
-    expect(err.getAttribute('role')).toBe('alert');
+    expect(err.querySelector('[role="alert"][data-load-error]')).toBeTruthy();
   });
 
   it('Clean up unknown images previews first, with why they were kept, and deletes only after confirming', async () => {

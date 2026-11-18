@@ -111,6 +111,19 @@ test.describe('Restart HOPS and the port', () => {
 		const ask = page.locator('[aria-labelledby="confirm-title"]');
 		await expect(ask).toContainText('Restart HOPS?');
 		await expect(ask).toContainText('Keep an unused connection open for');
+		// Also affected (owner, 2026-11-18): only this browser is signed in, so just the viewer sentence.
+		await expect(ask).toContainText('Also affected: anyone viewing a dashboard will see it reload.');
+		await ask.getByRole('button', { name: 'Cancel' }).click();
+		// Another browser signs in: the question says so, with how recently it was active ("the admin", never "you").
+		const other = await page.context().browser()!.newContext({ baseURL: BASE, storageState: { cookies: [], origins: [] } });
+		try {
+			const login = await other.request.post('/api/auth/login', { data: { username: ADMIN_USERNAME, password: ADMIN_TEST_PASSWORD } });
+			expect(login.ok()).toBe(true);
+			await restartPanel().getByRole('button', { name: 'Restart HOPS' }).click();
+			await expect(ask).toContainText('Also affected: the admin is signed in on 1 other browser (active just now). Anyone viewing a dashboard will see it reload.');
+		} finally {
+			await other.close();
+		}
 		// Cancel restarts nothing.
 		await ask.getByRole('button', { name: 'Cancel' }).click();
 		await page.waitForTimeout(1500);

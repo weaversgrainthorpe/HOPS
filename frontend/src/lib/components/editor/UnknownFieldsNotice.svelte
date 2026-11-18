@@ -119,7 +119,7 @@
     border-radius: 0.5rem;
     border: 1px solid var(--color-warning, currentColor);
     /* Solid, so it stays readable over a busy background image. */
-    background: color-mix(in srgb, var(--color-warning, #b45309) 12%, var(--bg-primary));
+    background: color-mix(in srgb, var(--color-warning) 12%, var(--bg-primary));
     display: flex;
     flex-wrap: wrap;
     align-items: center;

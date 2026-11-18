@@ -67,11 +67,11 @@
     </div>
 
     <div class="modal-body">
-      <div class="info-box">
+      <div class="info-box opening">
         <Icon icon="mdi:information-outline" width="24" />
         <div>
           <p><strong>Opening:</strong> {title}</p>
-          <p style="margin-top: 0.5rem; color: var(--text-secondary);">{url}</p>
+          <p class="url">{url}</p>
           {#if !webUrl}
             <p role="alert" style="margin-top: 0.5rem;">This address can't be opened from here: only web addresses (http:// or https://) can. Edit the tile and set "When clicked, open" to In a new tab.</p>
           {/if}
@@ -158,20 +158,6 @@
     padding: 2rem 1.5rem;
   }
 
-  .info-box {
-    display: flex;
-    gap: 1rem;
-    padding: 1rem;
-    background: var(--bg-secondary);
-    border: 1px solid var(--border);
-    border-radius: 0.5rem;
-    margin-bottom: 2rem;
-  }
-
-  .info-box p {
-    margin: 0;
-    color: var(--text-primary);
-  }
 
   .action-buttons {
     display: flex;
@@ -204,5 +190,12 @@
 
   .btn-secondary:hover {
     border-color: var(--accent);
+  }
+  /* The note is app.css .info-box; here it leads the dialog. */
+  .opening {
+    margin-bottom: 2rem;
+  }
+  .opening .url {
+    overflow-wrap: anywhere;
   }
 </style>

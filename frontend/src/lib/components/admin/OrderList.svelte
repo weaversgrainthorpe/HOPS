@@ -309,5 +309,5 @@
   .acts { display: inline-flex; flex-wrap: wrap; gap: 0.5rem; max-width: 100%; }
   .foot { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; justify-content: flex-end; margin-top: 0.75rem; }
   .status { margin-right: auto; color: var(--text-secondary); font-size: 0.9rem; }
-  .status.unsaved { color: var(--color-warning, #f59e0b); font-weight: 600; }
+  .status.unsaved { color: var(--color-warning); font-weight: 600; }
 </style>

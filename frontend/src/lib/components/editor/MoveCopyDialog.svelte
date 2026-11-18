@@ -280,7 +280,7 @@
   .body { display: flex; flex-direction: column; gap: 0.5rem; }
   .lbl { font-weight: 500; font-size: 0.875rem; }
   .hint { margin: 0; color: var(--text-secondary); font-size: 0.85rem; }
-  .why { margin: 0; color: var(--color-warning, #d97706); font-size: 0.85rem; }
+  .why { margin: 0; color: var(--color-warning); font-size: 0.85rem; }
   .save-first { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
   .note { margin: 0; color: var(--text-secondary); font-size: 0.8rem; }
   .actions { display: flex; justify-content: flex-end; gap: 0.5rem; width: 100%; }

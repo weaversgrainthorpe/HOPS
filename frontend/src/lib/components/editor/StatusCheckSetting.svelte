@@ -154,6 +154,6 @@
     font-style: italic;
   }
   .row-text.warn {
-    color: var(--warning, #b45309);
+    color: var(--color-warning-text);
   }
 </style>

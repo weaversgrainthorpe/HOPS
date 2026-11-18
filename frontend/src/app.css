@@ -855,6 +855,47 @@ button[aria-busy="true"]:disabled {
   color: var(--color-error-text);
 }
 
+/* THE link to another Settings place ("Settings › Global settings › Uploads", "Change in Settings › …"):
+   the page's own text colour, underlined, on every page (consistency P1). */
+.settings-link {
+  color: var(--text-primary);
+  text-decoration: underline;
+}
+
+/* THE "manage it in Settings" line under a picker's or a dialog's category drop-down
+   (shared/ManageLink.svelte): what to manage, where, and in brackets what it does there. */
+.manage-link {
+  margin: 0.25rem 0 0.75rem;
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+}
+
+/* THE information note in a dialog (Export, Import, Theme, the header's right section, Opening):
+   an outline information icon and a few quiet sentences on the panel colour. */
+.info-box {
+  display: flex;
+  gap: 0.75rem;
+  padding: 1rem;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  color: var(--text-secondary);
+  font-size: 0.875rem;
+}
+.info-box > svg {
+  flex: none;
+  color: var(--accent-text);
+}
+.info-box p {
+  margin: 0;
+}
+.info-box p + p {
+  margin-top: 0.5rem;
+}
+.info-box strong {
+  color: var(--text-primary);
+}
+
 /* Shared alert styles */
 .alert-error {
   background: color-mix(in srgb, var(--color-error) 15%, transparent);

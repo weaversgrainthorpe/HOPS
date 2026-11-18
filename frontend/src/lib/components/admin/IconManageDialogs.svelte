@@ -53,6 +53,8 @@
     categoryBusy?: boolean;
     /** Stacking for dialogs opened above another dialog (the icon picker). */
     zIndex?: string;
+    /** Opened away from Settings › Icons (the icon picker): Edit icon links to it under its Category. */
+    manageLink?: boolean;
   }
 
   let {
@@ -63,7 +65,8 @@
     onCategoryDeleted,
     deletingId = $bindable(null),
     categoryBusy = $bindable(false),
-    zIndex
+    zIndex,
+    manageLink = false
   }: Props = $props();
 
   // The built-in Uploads category: where a deleted category's icons go by default.
@@ -175,6 +178,7 @@
     category={icon.categoryId}
     {categories}
     facts={iconFactsText(icon, categoryName(icon.categoryId), editSize)}
+    manage={manageLink ? 'icons' : undefined}
     save={(changes) => saveEdit(icon, changes)}
     onsaved={() => afterSave(icon)}
     onclose={() => (editing = null)}

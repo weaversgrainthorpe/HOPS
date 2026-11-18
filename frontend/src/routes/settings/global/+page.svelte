@@ -24,7 +24,8 @@
   import { SETTING_UNITS, unitText, bigAmount, parseAmount, zeroOffOnAmount } from '$lib/settings/units';
   import { globalNav, jumpToGroup, onGroupLinkClick, watchGroups, GROUP_JUMP_EVENT } from '$lib/settings/globalNav';
   import { waitForRestart, waitForAddress, addressAfterRestart, originAt, requestRestart, NOT_ANSWERED_TEXT } from '$lib/settings/restartHops';
-  import OtherRestartWays from '$lib/components/shared/OtherRestartWays.svelte';
+  import RestartPanel from '$lib/components/shared/RestartPanel.svelte';
+  import { readAlsoAffected } from '$lib/settings/alsoAffected';
 
   // Settings › Global settings. The settings shell shows this page only once signed in
   // with no pending password change (the server refuses the rest until then), so it loads the
@@ -257,7 +258,7 @@
     if (s.key === 'server.port' && inContainer) return CONTAINER_PORT_NOTE;
     if (s.key === 'server.listen' && inContainer) return CONTAINER_LISTEN_NOTE;
     if (s.key === 'server.listen' && runtime.hostOverride)
-      return `HOPS was started with --host ${runtime.hostOverride}, which decides where it listens, so this has no effect. To choose here, remove --host ${runtime.hostOverride} from the command that starts HOPS (for a service: its service file, e.g. sudo systemctl edit hops on Linux), then restart HOPS.`;
+      return `HOPS was started with --host ${runtime.hostOverride}, which decides where it listens, so this has no effect. To choose here, remove --host ${runtime.hostOverride} from the command that starts HOPS (for a service: its service file, e.g. sudo systemctl edit hops on Linux), then restart HOPS (Settings › Global settings › Restart HOPS).`;
     return '';
   }
 
@@ -422,6 +423,7 @@
 
   async function restartNow() {
     const newAddress = portMoves && Number.isFinite(savedPort) ? addressAfterRestart(location, savedPort) : '';
+    const also = await readAlsoAffected();
     const ok = await confirm({
       title: 'Restart HOPS?',
       message:
@@ -430,6 +432,7 @@
           ? `Then it uses what you saved: ${pendingRestart.map((s) => labelFor(s.key)).join(', ')}.`
           : 'Nothing is waiting for a restart, so nothing changes.') +
         (newAddress ? ` HOPS should then answer at ${newAddress}: this page checks, and shows that link.` : ''),
+      notes: [also],
       confirmText: 'Restart HOPS',
       confirmStyle: 'warning'
     });
@@ -562,17 +565,15 @@
 </p>
 
 {#if runtime.fallbackText}
-  <div class="fallback-banner" role="alert" data-testid="listen-fallback">
+  <div class="fallback-banner status-banner boxed tone-error" role="alert" data-testid="listen-fallback">
     <Icon icon="mdi:alert-outline" width="20" />
     <div>{runtime.fallbackText}</div>
   </div>
 {/if}
 
 {#if !loading && !loadError}
-  <section class="restart-panel" class:pending={pendingRestart.length > 0} aria-labelledby="restart-heading" data-testid="restart-panel">
-    <Icon icon="mdi:restart" width="20" />
-    <div class="restart-panel-text">
-      <strong id="restart-heading" class="restart-heading">Restart HOPS</strong>
+  <RestartPanel waiting={pendingRestart.length > 0} busy={restartBusy} onrestart={restartNow} {runtime} error={restart.phase === 'failed' ? restart.text : ''}>
+    {#snippet status()}
       {#if pendingRestart.length > 0}
         <p role="status" data-testid="restart-banner">
           <strong>{RESTART_BADGE}:</strong> {pendingRestart.map((s) => labelFor(s.key)).join(', ')}. HOPS keeps using the old {pendingRestart.length === 1 ? 'value' : 'values'} until it restarts.
@@ -580,40 +581,32 @@
       {:else}
         <p data-testid="restart-banner-empty">Nothing you saved is waiting for a restart.</p>
       {/if}
-      <div class="restart-actions">
-        <Button variant={pendingRestart.length > 0 ? 'warning' : 'secondary'} icon="mdi:restart" loading={restartBusy} onclick={restartNow}>
-          Restart HOPS
-        </Button>
-        {#if restart.phase === 'restarting'}
-          <span role="status" data-testid="restart-status">Restarting HOPS… waiting for it to answer again.</span>
-        {:else if restart.phase === 'done'}
-          <span role="status" class="ok" data-testid="restart-status">{restart.text}</span>
-        {:else if restart.phase === 'moved'}
-          <span role="status" class="ok" data-testid="restart-status">
-            HOPS restarted and now answers at its new address: <a href={restart.href}>{restart.href}</a>. Open it, and update your
-            bookmarks.
-          </span>
-        {:else if restart.phase === 'unseen'}
-          <span role="alert" class="error" data-testid="restart-status">
-            HOPS should now answer at <a href={restart.href}>{restart.href}</a>, but this page hasn't seen it answer there or here
-            for a minute. 1. Open that link. 2. If it doesn't open, open <a href={restart.oldHref}>{restart.oldHref}</a>: HOPS may
-            have gone back to its old port, and says why at the top of this page. 3. If neither opens, either something between
-            this browser and HOPS blocks port {restart.port}, or HOPS didn't start again. A firewall: on the HOPS computer, sudo ufw
-            status lists the allowed ports; sudo ufw allow {restart.port} opens it (on Windows, allow it in Windows Defender
-            Firewall). A reverse proxy: change it to forward to port {restart.port}. If neither applies, restart HOPS the way
-            you installed it (Other ways to restart HOPS, below), then open the first link.
-          </span>
-        {:else if restart.phase === 'failed'}
-          <span role="alert" class="error" data-testid="restart-status">{restart.text}</span>
-        {/if}
-      </div>
-      <OtherRestartWays {runtime} />
-    </div>
-  </section>
+    {/snippet}
+    {#snippet result()}
+      {#if restart.phase === 'done'}
+        <p role="status" class="ok" data-testid="restart-status">{restart.text}</p>
+      {:else if restart.phase === 'moved'}
+        <p role="status" class="ok" data-testid="restart-status">
+          HOPS restarted and now answers at its new address: <a href={restart.href}>{restart.href}</a>. Open it, and update your
+          bookmarks.
+        </p>
+      {:else if restart.phase === 'unseen'}
+        <div role="alert" class="alert-error" data-testid="restart-status">
+          HOPS should now answer at <a href={restart.href}>{restart.href}</a>, but this page hasn't seen it answer there or here
+          for a minute. 1. Open that link. 2. If it doesn't open, open <a href={restart.oldHref}>{restart.oldHref}</a>: HOPS may
+          have gone back to its old port, and says why at the top of this page. 3. If neither opens, either something between
+          this browser and HOPS blocks port {restart.port}, or HOPS didn't start again. A firewall: on the HOPS computer, sudo ufw
+          status lists the allowed ports; sudo ufw allow {restart.port} opens it (on Windows, allow it in Windows Defender
+          Firewall). A reverse proxy: change it to forward to port {restart.port}. If neither applies, restart HOPS the way
+          you installed it (Other ways to restart HOPS, below), then open the first link.
+        </div>
+      {/if}
+    {/snippet}
+  </RestartPanel>
 {/if}
 
 {#if adjustedSettings.length > 0}
-  <div class="adjusted-banner" role="status">
+  <div class="adjusted-banner status-banner boxed tone-info" role="status">
     <Icon icon="mdi:information-outline" width="20" />
     <div>
       <strong>Some stored limits were outside the allowed range and have been changed. Save each one to confirm.</strong>
@@ -1084,26 +1077,7 @@
     flex-wrap: wrap;
   }
 
-  /* Aggregate "you need to restart" banner. Appears at the top of the
-     page once a restart-required setting has been saved, and stays
-     visible across further edits — the page-level signal is more
-     useful than per-key toasts that vanish after a few seconds. */
-  .adjusted-banner {
-    display: flex;
-    align-items: flex-start;
-    gap: 0.75rem;
-    padding: 0.85rem 1.1rem;
-    margin: 0 0 1.5rem;
-    background: rgba(59, 130, 246, 0.1);
-    border: 1px solid var(--accent);
-    border-radius: var(--radius-lg);
-    color: var(--text-primary);
-  }
-  .adjusted-banner :global(svg) {
-    color: var(--accent-text);
-    flex-shrink: 0;
-    margin-top: 0.1rem;
-  }
+  /* Stored limits adjusted on load: what changed, until each is saved. */
   .adjusted-banner ul {
     margin: 0.35rem 0 0;
     padding-left: 1.1rem;
@@ -1136,72 +1110,18 @@
 
   /* Restart-pill is now .badge.badge--warning.badge--pill — see app.css */
 
-  /* The start couldn't use the saved port: which one HOPS uses, and why (never only a log line). */
-  .fallback-banner {
-    display: flex;
+  /* The start couldn't use the saved port (error), stored limits adjusted on load (information): app.css
+     .status-banner.boxed, the theme's colours; only the layout is here. */
+  .fallback-banner,
+  .adjusted-banner {
     align-items: flex-start;
-    gap: 0.75rem;
     padding: 0.85rem 1.1rem;
     margin: 0 0 1.5rem;
-    background: color-mix(in srgb, var(--color-error) 10%, transparent);
-    border: 1px solid var(--color-error);
-    border-radius: var(--radius-lg);
-    color: var(--text-primary);
-  }
-  .fallback-banner :global(svg) {
-    color: var(--color-error);
-    flex-shrink: 0;
-    margin-top: 0.1rem;
+    font-size: inherit;
   }
 
-  /* Restart HOPS: what waits for a restart (from the server), the button, and other ways. */
-  .restart-panel {
-    display: flex;
-    align-items: flex-start;
-    gap: 0.75rem;
-    padding: 0.85rem 1.1rem;
-    margin: 0 0 1.5rem;
-    background: var(--bg-secondary);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-lg);
-    color: var(--text-primary);
-  }
-  .restart-panel.pending {
-    background: rgba(245, 158, 11, 0.1);
-    border-color: var(--color-warning);
-  }
-  .restart-panel > :global(svg) {
-    color: var(--text-secondary);
-    flex-shrink: 0;
-    margin-top: 0.1rem;
-  }
-  .restart-panel.pending > :global(svg) {
-    color: var(--color-warning);
-  }
-  .restart-panel-text {
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
-    min-width: 0;
-  }
-  .restart-panel-text p {
-    margin: 0;
-  }
-  .restart-heading {
-    margin: 0;
-    font-size: 1rem;
-  }
-  .restart-actions {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.5rem 1rem;
-  }
-  .restart-actions a {
-    overflow-wrap: anywhere;
-  }
   .ok {
-    color: var(--color-success-text, #22c55e);
+    color: var(--color-success-text);
   }
   /* Saved, not in use yet: what HOPS uses until it restarts, on the row itself. */
   .pending-note {

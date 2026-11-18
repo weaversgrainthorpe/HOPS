@@ -467,20 +467,6 @@
     accent-color: var(--accent);
   }
 
-  .info-box {
-    display: flex;
-    gap: 0.75rem;
-    padding: 1rem;
-    background: var(--bg-secondary);
-    border: 1px solid var(--border);
-    border-radius: 0.5rem;
-  }
-
-  .info-box p {
-    margin: 0;
-    font-size: 0.875rem;
-    color: var(--text-secondary);
-  }
 
   .supported-formats {
     margin: 0 0 1rem 0;

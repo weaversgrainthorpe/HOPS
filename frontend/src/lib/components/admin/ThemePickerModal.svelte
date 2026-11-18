@@ -354,7 +354,7 @@
         <Icon icon="mdi:information-outline" width="20" />
         <div>
           <p><strong>How it works:</strong> Click a brightness mode (Dark, Light or Auto) and a theme preset: the page shows each one as you click it. Save keeps it; Cancel puts back what you had. Each preset adapts to both light and dark modes.</p>
-          <p style="margin-top: 0.5rem;">Your theme is saved in this browser, so each device can have its own.</p>
+          <p>Your theme is saved in this browser, so each device can have its own.</p>
         </div>
       </div>
 
@@ -527,20 +527,6 @@
     gap: 0.4rem;
   }
 
-  .info-box {
-    display: flex;
-    gap: 0.75rem;
-    padding: 1rem;
-    background: var(--bg-secondary);
-    border: 1px solid var(--border);
-    border-radius: 0.5rem;
-  }
-
-  .info-box p {
-    margin: 0;
-    font-size: 0.875rem;
-    color: var(--text-secondary);
-  }
 
   /* Low specificity on purpose: the mode and preset cards' own border and padding must win. */
   :where(.section) button {

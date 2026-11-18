@@ -16,6 +16,7 @@
    *
    * Cancel (or Escape) discards everything.
    */
+  import ManageLink from '$lib/components/shared/ManageLink.svelte';
   import Icon from '@iconify/svelte';
   import { tick } from 'svelte';
   import { get } from 'svelte/store';
@@ -333,10 +334,7 @@
   <div role="tabpanel" id="dash-edit-panel-background" aria-labelledby="dash-edit-tab-background" hidden={active !== 'background'}>
     <!-- Whatever type is chosen (the gallery's own link is hidden here, so it isn't said twice). A new
          browser tab, so this dialog and its unsaved changes stay as they are. -->
-    <p class="manage-link">
-      <a href="/settings/backgrounds" target="_blank" rel="noopener">Manage your backgrounds in Settings › Backgrounds</a>
-      (where each picture is used, rename, delete)
-    </p>
+    <ManageLink to="backgrounds" />
     {#if backgroundShown}
       <BackgroundSection
         bind:this={backgroundSection}
@@ -389,8 +387,6 @@
   }
   .field input[aria-invalid='true'] { border-color: var(--color-error); }
   .field small { color: var(--text-secondary); font-size: 0.8rem; }
-  .manage-link { margin: 0 0 0.75rem; font-size: 0.85rem; color: var(--text-secondary); }
-  .manage-link a { color: var(--text-primary); text-decoration: underline; }
   .field-problem { margin: 0; color: var(--color-error-text); font-size: 0.85rem; }
   .item-size-row { display: flex; flex-direction: column; gap: 0.35rem; padding: 0 0 0.75rem; border-bottom: 1px solid var(--border); margin-bottom: 0.25rem; }
   .item-size-row .row-label { font-weight: 500; color: var(--text-primary); }

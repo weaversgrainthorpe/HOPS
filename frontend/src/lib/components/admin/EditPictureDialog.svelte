@@ -12,6 +12,7 @@
   import Modal from '$lib/components/shared/Modal.svelte';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import CategorySelect from '$lib/components/shared/CategorySelect.svelte';
+  import ManageLink, { type ManagePlace } from '$lib/components/shared/ManageLink.svelte';
   import { toast } from '$lib/stores/toast';
   import { nameProblem } from '$lib/icons/iconManage';
 
@@ -37,6 +38,8 @@
     /** One line under it: where it comes from and its size. */
     facts: string;
     /** Saves the changes (only what changed); a failure throws. */
+    /** Opened away from the Settings page that manages these: the link to it, under the Category drop-down. */
+    manage?: ManagePlace;
     save: (changes: { name?: string; category?: string }) => Promise<void>;
     /** After a save (the dialog has closed). */
     onsaved?: () => void | Promise<void>;
@@ -45,7 +48,7 @@
   }
 
   let {
-    id, title, noun, name, category, startCategory, categoryNote = '', categories, firstIds, preview, facts, save, onsaved, onclose, zIndex
+    id, title, noun, name, category, startCategory, categoryNote = '', categories, firstIds, preview, facts, manage, save, onsaved, onclose, zIndex
   }: Props = $props();
 
   // The fields start from the stored values (the dialog is opened anew for each picture).
@@ -108,6 +111,7 @@
       <CategorySelect id={categoryId} {categories} {firstIds} bind:value={editCategory} aria-describedby={categoryNote ? noteId : undefined} />
     </div>
     {#if categoryNote}<p class="muted small" id={noteId}>{categoryNote}</p>{/if}
+    {#if manage}<ManageLink to={manage} />{/if}
     {#if error}<p class="field-error" role="alert">{error}</p>{/if}
   </form>
   {#snippet footer()}

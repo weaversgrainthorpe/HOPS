@@ -13,6 +13,8 @@
     what: string;
     /** Why, as HOPS or the browser said it. */
     error: string;
+    /** `error` is already HOPS's whole sentence saying what couldn't be read ("Couldn't count …"): shown as it is. */
+    whole?: boolean;
     /** What was read earlier is still shown below it. */
     stale?: boolean;
     /** Says what is out of date when the plain "The <what> below were loaded earlier…" doesn't fit. */
@@ -25,7 +27,7 @@
     retryLabel?: string;
   }
 
-  let { what, error, stale = false, staleNote, note, onretry, retryLabel }: Props = $props();
+  let { what, error, whole = false, stale = false, staleNote, note, onretry, retryLabel }: Props = $props();
 
   let busy = $state(false);
   async function retry() {
@@ -37,7 +39,7 @@
     }
   }
 
-  const message = $derived(endSentence(withLead(`Couldn't load ${what}`, error || 'HOPS gave no reason')));
+  const message = $derived(endSentence(whole && error ? error : withLead(`Couldn't load ${what}`, error || 'HOPS gave no reason')));
   const plural = $derived(what.replace(/^(the|your|these)\s+/i, ''));
   const outOfDate = $derived(staleNote ?? `The ${plural} below were loaded earlier and may be out of date.`);
 </script>

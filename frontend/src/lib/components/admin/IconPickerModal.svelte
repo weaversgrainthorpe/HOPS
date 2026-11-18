@@ -9,6 +9,7 @@
   import Icon from '@iconify/svelte';
   import ColoredIcon from '../ColoredIcon.svelte';
   import IconManageDialogs from './IconManageDialogs.svelte';
+  import ManageLink from '$lib/components/shared/ManageLink.svelte';
   import CategoryRenameForm from './CategoryRenameForm.svelte';
   import IconFromAddress from './IconFromAddress.svelte';
   import { createIconCategory, deleteIcon, getIconUsage, updateIcon, uploadIcon, type Icon as IconType, type IconCategory } from '$lib/utils/api';
@@ -391,6 +392,8 @@
             />
           </div>
           {#if selectedSpecial}<p class="category-hint" data-category-hint>{selectedSpecial.hint}</p>{/if}
+          <!-- Everything this picker doesn't do itself is on Settings › Icons (a new browser tab). -->
+          <ManageLink to="icons" />
         {/if}
 
         <!-- Add category form (the same rule as Settings › Icons) -->
@@ -577,6 +580,7 @@
   onIconDeleted={iconDeleted}
   onCategoryDeleted={categoryDeleted}
   zIndex="var(--z-modal-critical)"
+  manageLink
 />
 
 <style>

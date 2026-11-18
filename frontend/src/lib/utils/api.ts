@@ -1448,7 +1448,8 @@ async function fetchHelpersAPI(endpoint: string, options: RequestInit = {}): Pro
     body = null;
   }
   if (!response.ok) {
-    const b = body as { message?: unknown; error?: unknown } | null;
+    const b = body as { message?: unknown; error?: unknown; tiles?: unknown } | null;
+    if (b && b.error === 'in-use' && typeof b.message === 'string') throw new ComputerInUseError(b.message, typeof b.tiles === 'number' ? b.tiles : 0);
     if (b && typeof b.message === 'string' && b.message) throw new Error(b.message);
     if (b && typeof b.error === 'string' && b.error) throw new Error(b.error);
     if (isBackendDownStatus(response.status)) throw new Error("HOPS isn't answering right now.");
@@ -1490,8 +1491,20 @@ export async function renameHelperComputer(id: string, name: string): Promise<Co
 }
 
 /** DELETE /api/helpers/{id}: forgets a computer (its credential stops working). */
-export async function removeHelperComputer(id: string): Promise<void> {
-  await fetchHelpersAPI(`/helpers/${encodeURIComponent(id)}`, { method: 'DELETE' });
+/** Remove from HOPS refused: SSH script tiles run on that computer (the server's sentence, and how many). */
+export class ComputerInUseError extends Error {
+  constructor(message: string, readonly tiles: number) {
+    super(message);
+    this.name = 'ComputerInUseError';
+  }
+}
+
+/**
+ * DELETE /api/helpers/{id}: as a picture in use, the server checks which tiles run on it first and
+ * refuses (ComputerInUseError) while any do, unless `force` (the admin saw them and chose Remove anyway).
+ */
+export async function removeHelperComputer(id: string, opts: { force?: boolean } = {}): Promise<void> {
+  await fetchHelpersAPI(`/helpers/${encodeURIComponent(id)}${opts.force ? '?force=1' : ''}`, { method: 'DELETE' });
 }
 
 /** GET /api/helpers/{id}/actions: its actions, live or the last list HOPS saw. */
@@ -1751,6 +1764,18 @@ export async function listSettings(): Promise<{ settings: SettingDef[]; runtime?
 }
 
 /** Restart HOPS (Settings › Global settings): it answers first, with the boot id a restart changes. */
+/** Who else a restart, a restore or a factory reset reaches (GET /api/also-affected, admin). */
+export interface AlsoAffected {
+  /** The other live sign-ins (this one left out), most recently used first. */
+  otherSignIns: { lastActive: string }[];
+  /** Dashboards being edited now; `here`: in this browser. */
+  editing: { dashboardId: string; dashboardName: string; here: boolean }[];
+}
+
+export async function getAlsoAffected(): Promise<AlsoAffected> {
+  return fetchAPI('/also-affected');
+}
+
 export async function restartHops(): Promise<{ restarting: boolean; bootId: string; message: string }> {
   return fetchAPI('/restart', { method: 'POST' });
 }

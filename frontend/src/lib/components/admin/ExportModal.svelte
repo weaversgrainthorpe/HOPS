@@ -99,7 +99,7 @@
     </div>
   {/if}
 
-  <div class="info-box">
+  <div class="info-box tip">
     <Icon icon="mdi:information-outline" width="20" />
     <div>
       <p><strong>Tip:</strong> A single dashboard can be imported into any HOPS. It is added alongside the dashboards already there, with its address changed if another dashboard already uses it.</p>
@@ -122,7 +122,7 @@
     gap: 0.75rem;
     padding: 0.75rem 1rem;
     margin-bottom: 1rem;
-    border: 1px solid var(--color-warning, #f59e0b);
+    border: 1px solid var(--color-warning);
     border-radius: 0.5rem;
     background: var(--bg-secondary);
     color: var(--text-primary);
@@ -137,7 +137,7 @@
     margin-bottom: 1rem;
     border-radius: 0.5rem;
     border: 1px solid var(--color-error);
-    color: var(--color-error-text, #b91c1c);
+    color: var(--color-error-text);
     background: var(--bg-secondary);
     font-size: 0.875rem;
   }
@@ -197,22 +197,11 @@
     font-family: monospace;
   }
 
-  .info-box {
-    display: flex;
-    gap: 0.75rem;
-    padding: 1rem;
-    background: var(--bg-secondary);
-    border: 1px solid var(--border);
-    border-radius: 0.5rem;
-    margin-top: 0.5rem;
-  }
-
-  .info-box p {
-    margin: 0;
-    font-size: 0.8125rem;
-    color: var(--text-secondary);
-  }
 
   /* .btn-primary, .btn-secondary, .btn-sm styles are defined globally in app.css */
   /* .spin animation is defined globally in app.css */
+  /* The tip is app.css .info-box. */
+  .tip {
+    margin-top: 0.5rem;
+  }
 </style>

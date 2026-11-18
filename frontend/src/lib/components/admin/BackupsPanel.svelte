@@ -18,7 +18,8 @@
   import { onMount } from 'svelte';
   import Button from '$lib/components/shared/Button.svelte';
   import UploadButton from '$lib/components/shared/UploadButton.svelte';
-  import OtherRestartWays from '$lib/components/shared/OtherRestartWays.svelte';
+  import RestartPanel from '$lib/components/shared/RestartPanel.svelte';
+  import { readAlsoAffected } from '$lib/settings/alsoAffected';
   import { waitForRestart, restartAndWait, openAfterRestart, currentBootId, waitWithoutBootId, type RestartRuntime } from '$lib/settings/restartHops';
 
   /** What Upload a backup takes: a HOPS backup (.zip) or an older database file (.db). */
@@ -30,7 +31,7 @@
   let pendingRestore = $state(false);
   // How HOPS runs (container, systemd service), so the ways to restart it by hand name the real service.
   let runtime = $state<RestartRuntime>({});
-  // A restore's restart (or Restart HOPS now) and the wait for the new start. While it runs, the list's
+  // A restore's restart (or Restart HOPS) and the wait for the new start. While it runs, the list's
   // "a restore is waiting" is never shown: it would be read before the restart and be stale (Task 62).
   type RestartState =
     | { phase: 'idle' }
@@ -41,6 +42,8 @@
     | { phase: 'over'; text: string };
   let restart = $state<RestartState>({ phase: 'idle' });
   let restartBusy = $derived(restart.phase === 'restoring' || restart.phase === 'restarting');
+  // The waiting restore's Restart HOPS panel: not while a restore's own restart is being waited for.
+  let waitingShown = $derived(pendingRestore && restart.phase !== 'restoring');
   let attic = $state<AtticUsage | null>(null);
   let atticError = $state('');
   let atticUnknownError = $state('');
@@ -100,7 +103,7 @@
       atticError = result.atticError ?? '';
       atticUnknown = result.atticUnknown ?? 0;
       atticUnknownError = result.atticUnknownError ?? '';
-      // "HOPS didn't restart…" (or a failed Restart HOPS now) is about a waiting restore: once HOPS says
+      // "HOPS didn't restart…" (or a failed Restart HOPS) is about a waiting restore: once HOPS says
       // none waits, it is no longer true, so it never stays on screen as if it were.
       if (restart.phase === 'failed' && !pendingRestore) {
         restart = {
@@ -145,9 +148,11 @@
 
   async function handleRestore(backup: BackupInfo) {
     if (restoreRefused()) return;
+    const also = await readAlsoAffected();
     const confirmed = await confirm({
       title: `Restore "${backup.name}"?`,
       message: `A safety backup of the current data is taken first; if that fails, nothing is restored. HOPS then restarts to apply the restore: changes made in the next few seconds won't be included. A backup never holds a sign-in, so everyone is signed out and signs in again afterwards.`,
+      notes: [also],
       confirmText: 'Restore',
       confirmStyle: 'warning',
     });
@@ -205,7 +210,7 @@
     }
   }
 
-  /** Restart HOPS now applies the waiting restore: refused (before and after the question) while any dashboard is being edited. */
+  /** Restart HOPS applies the waiting restore: refused (before and after the question) while any dashboard is being edited. */
   function restartRefused(): boolean {
     const refusal = anyBeingEditedRefusal('Not restarted', 'restart HOPS');
     if (refusal) {
@@ -215,13 +220,15 @@
     return !!refusal;
   }
 
-  /** "Restart HOPS now" on a restore that is still waiting: the Restart HOPS flow of Settings › Global settings. */
+  /** "Restart HOPS" on a restore that is still waiting: the Restart HOPS flow of Settings › Global settings. */
   async function handleRestartNow() {
     if (restartRefused()) return;
+    const also = await readAlsoAffected();
     const ok = await confirm({
       title: 'Restart HOPS?',
       message:
         "HOPS stops and starts again, which takes a few seconds, and applies the waiting restore. Changes made since you clicked Restore aren't included. Everyone is signed out: sign in again once HOPS is back.",
+      notes: [also],
       confirmText: 'Restart HOPS',
       confirmStyle: 'warning'
     });
@@ -422,60 +429,84 @@
   }
 </script>
 
-<div class="backup-content" id="backups">
-    <!-- What a backup is and when HOPS makes one is the Backups page's lede, said once. -->
+<!-- #backups: the whole page (its title row's buttons included), as the tests and links address it. -->
+<div id="backups">
+<header class="section-header">
+  <h2 class="section-title">Backups</h2>
+  <div class="section-actions">
+    <Button variant="secondary" icon="mdi:broom" loading={cleaning} disabled={loading} onclick={handleCleanupPreview}>Clean up now</Button>
+    <UploadButton
+      what="a backup"
+      multiple={false}
+      variant="secondary"
+      inputLabel="Backup file to upload"
+      accept={BACKUP_UPLOAD_TYPES}
+      {uploading}
+      disabled={loading}
+      onfiles={(f) => void handleUpload(f)}
+    />
+    <ActionButton action="create" label="Create backup" busy={creating} disabled={loading} onclick={handleCreate} />
+  </div>
+</header>
+<!-- The page's one explanation: what a backup holds, when HOPS makes one, and what to do with one. -->
+<p class="lede">
+  A backup holds your dashboards, settings, a scrambled copy of the password, and Discovery scans and detectors. It never
+  holds a sign-in. It isn't encrypted: keep a downloaded backup somewhere private.
+  HOPS backs up automatically: when it starts, before every save, before a restore or a factory reset, and before an
+  upgrade. You can also create one yourself. Restoring takes a safety backup first, then restarts HOPS to apply it.
+  Download gives a file that also holds the icons and backgrounds the backup uses: keep it somewhere other than the
+  HOPS computer.
+</p>
+
+<div class="backup-content">
+    <!-- Warnings: app.css .status-banner (boxed, warning), the theme's colours. -->
     {#each problems as p (p.kind + p.at)}
-      <div class="problem" role="alert">
+      <div class="problem status-banner boxed" role="alert">
         <Icon icon="mdi:alert-outline" width="18" />
         <span>{problemText(p)}</span>
       </div>
     {/each}
 
     {#if restart.phase === 'restoring'}
-      <p class="restart-status" role="status" data-testid="restore-status">
-        <Icon icon="mdi:loading" width="18" class="spin" />
+      <p class="restart-status status-banner boxed tone-info" role="status" data-testid="restore-status">
+        <Icon icon="mdi:information-outline" width="18" />
         <span>Restoring… HOPS is restarting to apply the backup. Everyone is signed out: this page asks you to sign in again once HOPS is back.</span>
       </p>
-    {:else if restart.phase === 'restarting'}
-      <p class="restart-status" role="status" data-testid="restore-status">
-        <Icon icon="mdi:loading" width="18" class="spin" />
-        <span>Restarting HOPS… waiting for it to answer again.</span>
-      </p>
-    {:else if restart.phase === 'failed'}
-      <div class="error-message action-error" role="alert" data-testid="restore-status">
-        <Icon icon="mdi:alert-circle" width="18" />
-        <span>{restart.text}</span>
-      </div>
+    {:else if restart.phase === 'failed' && !waitingShown}
+      <div class="alert-error action-error" role="alert" data-testid="restore-status">{restart.text}</div>
     {:else if restart.phase === 'over'}
-      <p class="restart-status" role="status" data-testid="restore-status">
+      <p class="restart-status status-banner boxed tone-info" role="status" data-testid="restore-status">
         <Icon icon="mdi:information-outline" width="18" />
         <span>{restart.text}</span>
       </p>
     {/if}
 
-    {#if pendingRestore && !restartBusy}
-      <div class="problem pending" role="alert" data-testid="restore-waiting">
-        <Icon icon="mdi:alert-outline" width="18" />
-        <div class="pending-text">
-          <span>A restore is waiting for HOPS to restart. Restart HOPS now to finish it, or cancel it.</span>
-          <OtherRestartWays {runtime} />
-        </div>
-        <div class="pending-actions">
-          <Button variant="warning" icon="mdi:restart" onclick={handleRestartNow}>Restart HOPS now</Button>
-          <ActionButton action="discard" label="Cancel the restore" onclick={handleDiscardPending} />
-        </div>
-      </div>
+    {#if waitingShown}
+      <!-- The one Restart HOPS panel (Settings › Global settings has the same), with the restore's own Cancel. -->
+      <RestartPanel
+        waiting
+        busy={restart.phase === 'restarting'}
+        onrestart={handleRestartNow}
+        {runtime}
+        testid="restore-waiting"
+        errorTestid="restore-status"
+        error={restart.phase === 'failed' ? restart.text : ''}
+      >
+        {#snippet status()}
+          <p role="alert">A restore is waiting for HOPS to restart. Restart HOPS to finish it, or cancel it.</p>
+        {/snippet}
+        {#snippet actions()}
+          <ActionButton action="cancel" label="Cancel the restore" disabled={restart.phase === 'restarting'} onclick={handleDiscardPending} />
+        {/snippet}
+      </RestartPanel>
     {/if}
 
     {#if actionError}
-      <div class="error-message action-error" role="alert">
-        <Icon icon="mdi:alert-circle" width="18" />
-        <span>{actionError}</span>
-      </div>
+      <div class="alert-error action-error" role="alert">{actionError}</div>
     {/if}
 
     {#if actionWarning}
-      <div class="problem action-warning" role="alert">
+      <div class="problem action-warning status-banner boxed" role="alert">
         <Icon icon="mdi:alert-outline" width="18" />
         <span>{actionWarning}</span>
       </div>
@@ -484,12 +515,14 @@
     {#if retention}
       <p class="retention" data-testid="backup-retention">
         {retentionSentence(retention)}
-        <a href="/settings/global#backups">Change in {globalSettingsPath('backups')}</a>
+        <a class="settings-link" href="/settings/global#backups">Change in {globalSettingsPath('backups')}</a>
       </p>
     {/if}
 
     {#if atticError}
-      <p class="retention attic-error" role="alert" data-testid="backup-attic">{atticError}</p>
+      <div data-testid="backup-attic">
+        <LoadError what="the deleted pictures kept for older backups" error={atticError} whole retryLabel="Retry the deleted pictures" onretry={() => loadBackups({ quiet: true })} />
+      </div>
     {:else if attic}
       <p class="retention" data-testid="backup-attic">
         {#if attic.files === 0}
@@ -502,7 +535,9 @@
     {/if}
 
     {#if atticUnknownError}
-      <p class="retention attic-error" role="alert" data-testid="backup-attic-unknown-error">{atticUnknownError}</p>
+      <div data-testid="backup-attic-unknown-error">
+        <LoadError what="the leftover pictures" error={atticUnknownError} whole retryLabel="Retry the leftover pictures" onretry={() => loadBackups({ quiet: true })} />
+      </div>
     {/if}
     {#if atticUnknown > 0 && !unknownPreview}
       <div class="retention unknown-row">
@@ -510,7 +545,7 @@
           {atticUnknown === 1 ? '1 leftover picture' : `${atticUnknown} leftover pictures`}: pictures in HOPS's folder that no dashboard or backup uses.
           HOPS keeps them until you delete them.
         </span>
-        <button class="btn-secondary" onclick={handleUnknownPreview} disabled={unknownBusy}>Delete leftover pictures</button>
+        <Button variant="secondary" loading={unknownBusy} onclick={handleUnknownPreview}>Delete leftover pictures</Button>
       </div>
     {/if}
 
@@ -563,24 +598,6 @@
         {/if}
       </div>
     {/if}
-
-    <div class="actions-bar">
-      <button class="btn-secondary" onclick={handleCleanupPreview} disabled={cleaning || loading}>
-        <Icon icon="mdi:broom" width="18" />
-        Clean up now
-      </button>
-      <UploadButton
-        what="a backup"
-        multiple={false}
-        variant="secondary"
-        inputLabel="Backup file to upload"
-        accept={BACKUP_UPLOAD_TYPES}
-        {uploading}
-        disabled={loading}
-        onfiles={(f) => void handleUpload(f)}
-      />
-      <ActionButton action="create" label="Create backup" busy={creating} disabled={loading} onclick={handleCreate} />
-    </div>
 
     {#if loading}
       <p class="muted">Loading…</p>
@@ -636,6 +653,7 @@
       </div>
     {/if}
 </div>
+</div>
 
 <style>
   .backup-content {
@@ -651,68 +669,23 @@
     gap: 0.5rem;
   }
 
-  .attic-error {
-    color: var(--color-error-text);
-  }
-
-  .problem {
-    display: flex;
+  /* Warnings are app.css .status-banner (boxed, warning) and failures .alert-error: only the layout is here. */
+  .problem,
+  .restart-status {
     align-items: flex-start;
-    gap: 0.6rem;
+    margin: 0;
     padding: 0.75rem 1rem;
-    /* The theme's warning colours (app.css .alert-warning), never fixed ones (consistency T1). */
-    background: color-mix(in srgb, var(--color-warning) 15%, var(--bg-secondary));
-    color: var(--text-primary);
-    border: 1px solid var(--color-warning);
-    border-radius: var(--radius-md);
-    font-size: 0.8125rem;
     line-height: 1.4;
-    word-break: break-word;
+    overflow-wrap: anywhere;
   }
 
   .problem :global(svg),
-  .action-error :global(svg) {
-    flex-shrink: 0;
+  .restart-status :global(svg) {
     margin-top: 1px;
   }
 
-  .problem.pending {
-    align-items: center;
-    flex-wrap: wrap;
-  }
-
-  .problem.pending .pending-text {
-    flex: 1;
-    min-width: 12rem;
-    display: flex;
-    flex-direction: column;
-    gap: 0.4rem;
-  }
-
-  .pending-actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.5rem;
-  }
-
-  .restart-status {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    margin: 0;
-    color: var(--text-primary);
-  }
-
-  .action-error {
-    align-items: flex-start;
-    word-break: break-word;
-  }
-
-  .actions-bar {
-    display: flex;
-    justify-content: flex-end;
-    flex-wrap: wrap;
-    gap: 0.5rem;
+  .alert-error {
+    overflow-wrap: anywhere;
   }
 
   .retention {
@@ -723,7 +696,6 @@
   }
 
   .retention a {
-    color: var(--accent-text);
     margin-left: 0.25rem;
   }
 
@@ -759,19 +731,6 @@
 
   .kept {
     font-style: italic;
-  }
-
-  /* .btn-primary styles are defined globally in app.css */
-
-  .error-message {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    padding: 0.75rem;
-    background: color-mix(in srgb, var(--color-error) 15%, transparent);
-    color: var(--color-error-text);
-    border-radius: 0.375rem;
-    font-size: 0.875rem;
   }
 
   .backup-list {
@@ -826,12 +785,4 @@
     margin-left: 0.75rem;
   }
 
-  :global(.spin) {
-    animation: spin 1s linear infinite;
-  }
-
-  @keyframes spin {
-    from { transform: rotate(0deg); }
-    to { transform: rotate(360deg); }
-  }
 </style>

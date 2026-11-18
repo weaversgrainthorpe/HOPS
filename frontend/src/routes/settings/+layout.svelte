@@ -1,4 +1,5 @@
 <script lang="ts">
+  import OtherRestartWays from '$lib/components/shared/OtherRestartWays.svelte';
   import { onMount, onDestroy } from 'svelte';
   import { goto, afterNavigate } from '$app/navigation';
   import { page } from '$app/stores';
@@ -225,9 +226,10 @@
             tone="error"
             icon="mdi:alert-circle-outline"
             title="The HOPS server is answering with errors"
-            detail="Settings can't be changed until HOPS answers without errors. Press Retry. If this stays, restart HOPS."
+            detail="Settings can't be changed until HOPS answers without errors. Press Retry. If this stays, restart HOPS the way you installed it (Other ways to restart HOPS, below): its Restart HOPS button may not work while it answers with errors."
             onretry={() => backendStatus.check()}
           />
+          <div class="restart-ways" data-testid="error-restart-ways"><OtherRestartWays /></div>
         {:else}
           <ConnectionNotice
             title="Can't reach the HOPS server"
@@ -501,6 +503,12 @@
     display: flex;
     flex-wrap: wrap;
     gap: 0.75rem;
+  }
+
+  /* Under "answering with errors": the hand restart list (every kind of install: the server can't say which). */
+  .restart-ways {
+    margin: 0 0 1rem;
+    font-size: 0.9rem;
   }
 
   .settings-content :global(.lede) {

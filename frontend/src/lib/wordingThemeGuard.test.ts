@@ -79,3 +79,46 @@ describe('the standard close button (owner: search\'s "Esc" box)', () => {
     expect(read('lib/components/SearchModal.svelte')).not.toMatch(/<button[^>]*>\s*<kbd>Esc<\/kbd>/);
   });
 });
+
+// Consistency batch K (Task 69, audit R1, R2, E1, T1, P1, P2, X1): cheap checks so it doesn't come back.
+describe('restart, errors and notices (batch K)', () => {
+  const css = (text: string) => style(text);
+  it('R1: one Restart HOPS panel, on Global settings and for a waiting restore on Backups', () => {
+    for (const rel of ['routes/settings/global/+page.svelte', 'lib/components/admin/BackupsPanel.svelte']) {
+      expect(read(rel), rel).toMatch(/<RestartPanel\b/);
+      expect(read(rel), rel).not.toMatch(/Restart HOPS now|<OtherRestartWays\b/);
+    }
+  });
+  it('R2: messages the server writes while it answers say where Restart HOPS is', () => {
+    const how = 'restart HOPS (Settings › Global settings › Restart HOPS)';
+    for (const rel of ['internal/api/server_state.go', 'internal/api/backgrounds_rename.go', 'internal/database/backup.go']) {
+      const go = readFileSync(resolve(process.cwd(), '../backend', rel), 'utf8');
+      expect(go, rel).not.toMatch(/(and|then) restart HOPS\.|restart HOPS to resolve/);
+    }
+    expect(readFileSync(resolve(process.cwd(), '../backend/internal/api/server_state.go'), 'utf8')).toContain(`const restartHow = "${how}"`);
+    expect(read('routes/settings/+layout.svelte')).toMatch(/<OtherRestartWays\b/);
+  });
+  it('E1: Backups keeps no local copies of the error and warning looks', () => {
+    const text = read('lib/components/admin/BackupsPanel.svelte');
+    expect(text).not.toMatch(/error-message/);
+    for (const [, sel, body] of css(text).matchAll(/([^{}]*\.(?:problem|alert-error|restart-status)[^{}]*)\{([^}]*)\}/g)) {
+      expect(body, sel).not.toMatch(/background|border:|color:/);
+    }
+  });
+  it('T1: .info-box, .manage-link and .settings-link are app.css looks only; no filled information icon; no hex fallbacks', () => {
+    for (const { p, text } of shipped.filter((f) => f.p.endsWith('.svelte'))) {
+      expect(css(text), p).not.toMatch(/(^|[\s,}])\.(info-box|manage-link|settings-link)\s*\{/m);
+      expect(text, p).not.toMatch(/['"]mdi:information['"]/);
+      expect(css(text), p).not.toMatch(/var\(--[a-z-]+,\s*#[0-9a-fA-F]{3,8}\)/);
+    }
+    const app = readFileSync(join(SRC, 'app.css'), 'utf8');
+    for (const cls of ['.info-box {', '.manage-link {', '.settings-link {']) expect(app).toContain(cls);
+  });
+  it('P1: the one manage link sits under every category drop-down in a dialog and picker', () => {
+    for (const rel of ['lib/components/admin/DiscoveryCategoryField.svelte', 'lib/components/admin/BackgroundSection.svelte', 'lib/components/admin/IconPickerModal.svelte', 'lib/components/admin/EditPictureDialog.svelte', 'lib/components/editor/DashboardEditModal.svelte']) {
+      expect(read(rel), rel).toMatch(/<ManageLink\b/);
+    }
+    expect(read('lib/components/admin/DetectorEditModal.svelte')).toMatch(/<DiscoveryCategoryField[^>]*\bmanageLink\b/);
+    expect(read('lib/components/admin/BackgroundSection.svelte')).not.toMatch(/createBackgroundCategory|Add category/);
+  });
+});

@@ -210,5 +210,5 @@
   .confirm-list li { margin: 0.15rem 0; overflow-wrap: anywhere; }
   .confirm-note { font-size: 0.9rem; }
   .confirm-link { font-size: 0.85rem; }
-  .confirm-link a { color: var(--accent-primary, #60a5fa); text-decoration: underline; }
+  .confirm-link a { color: var(--accent-text); text-decoration: underline; }
 </style>

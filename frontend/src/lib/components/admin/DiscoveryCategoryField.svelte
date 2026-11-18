@@ -10,7 +10,7 @@
   import { onMount } from 'svelte';
   import CategorySelect from '$lib/components/shared/CategorySelect.svelte';
   import LoadError from '$lib/components/shared/LoadError.svelte';
-  import ManageDiscoveryCategoriesLink from '$lib/components/admin/ManageDiscoveryCategoriesLink.svelte';
+  import ManageLink from '$lib/components/shared/ManageLink.svelte';
   import {
     discoveryCategories, loadDiscoveryCategories, categoryOptions, goneCategoryNote, DISCOVERY_FIRST_CATEGORY_IDS, OTHER_CATEGORY
   } from '$lib/settings/discoveryCategories';
@@ -65,7 +65,7 @@
 {:else}
   <p class="muted">Loading…</p>
 {/if}
-{#if manageLink}<ManageDiscoveryCategoriesLink newTab />{/if}
+{#if manageLink}<ManageLink to="discovery-categories" />{/if}
 
 <style>
   .gone {

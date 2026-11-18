@@ -18,7 +18,7 @@
     type DetectorProblem,
   } from '$lib/utils/api';
   import DiscoveryCategoriesSection from '$lib/components/admin/DiscoveryCategoriesSection.svelte';
-  import { discoveryCategories, categoryShown } from '$lib/settings/discoveryCategories';
+  import { discoveryCategories, loadDiscoveryCategories, categoryShown } from '$lib/settings/discoveryCategories';
   import Modal from '$lib/components/shared/Modal.svelte';
   import DetectorEditModal from '$lib/components/admin/DetectorEditModal.svelte';
   import DetectorHonestyNote from '$lib/components/settings/DetectorHonestyNote.svelte';
@@ -435,6 +435,11 @@
     </div>
   {/if}
 
+  <!-- The Category column depends on this list: said above the table, as on Fingerprints and scan results. -->
+  {#if $discoveryCategories.error}
+    <LoadError what="the discovery categories" error={$discoveryCategories.error} stale={$discoveryCategories.loaded} retryLabel="Retry the discovery categories" onretry={loadDiscoveryCategories} />
+  {/if}
+
   {#if loading}
     <p class="muted">Loading…</p>
   {:else if loadError}
@@ -516,8 +521,9 @@
           {#if d.updatedSinceCustomised}
             <tr class="stale-row">
               <td colspan="6">
-                <div class="stale-banner">
-                  <span><b>Updated in this version since you customised it.</b> The built-in {d.name} changed; your customised copy still applies and is not updated automatically.</span>
+                <div class="stale-banner status-banner boxed">
+                  <Icon icon="mdi:alert-outline" width="18" />
+                  <span class="stale-text"><b>Updated in this version since you customised it.</b> The built-in {d.name} changed; your customised copy still applies and is not updated automatically.</span>
                   <span class="stale-actions">
                     <Button variant="secondary" onclick={() => { actionError = ''; comparing = d; }}>Compare</Button>
                     <Button variant="secondary" onclick={() => handleKeepMine(d)}>Keep mine</Button>
@@ -598,11 +604,9 @@
   .problems ul { margin: 0.5rem 0 0; padding-left: 1.2rem; }
   .problems li { margin: 0.3rem 0; }
   .stale-row td { padding: 0 var(--space-3) 0.6rem; }
-  .stale-banner {
-    display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; justify-content: space-between;
-    background: var(--bg-tertiary); border: 1px solid var(--color-warning, #d97706);
-    border-radius: var(--radius-md); padding: 0.6rem 0.8rem; font-size: 0.88rem;
-  }
+  /* The look is app.css .status-banner (boxed, warning): the theme's colours. */
+  .stale-banner { flex-wrap: wrap; gap: 0.6rem; padding: 0.6rem 0.8rem; }
+  .stale-text { flex: 1 1 16rem; min-width: 0; }
   .stale-actions { display: inline-flex; gap: 0.4rem; flex-wrap: wrap; }
   .compare { display: grid; grid-template-columns: 9rem 1fr 1fr; gap: 0.4rem 0.8rem; font-size: 0.88rem; margin-top: 0.6rem; }
   .compare-head { font-weight: 600; border-bottom: 1px solid var(--border); padding-bottom: 0.3rem; }

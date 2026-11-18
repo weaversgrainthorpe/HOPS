@@ -98,11 +98,16 @@
 </script>
 
 <div id="your-categories">
-  {#if cats.error}
-    <LoadError what="the discovery categories" error={cats.error} stale={cats.loaded} retryLabel="Retry the discovery categories" onretry={loadDiscoveryCategories} />
-  {/if}
+  <!-- A list that couldn't be read is said above the detectors table (the page's), as on Fingerprints and scan results. -->
   {#if cats.usesError}
-    <p class="alert-error uses-error" role="alert">{cats.usesError}. The counts below are unknown; a delete still asks where the uses go.</p>
+    <LoadError
+      what="what uses each category"
+      error={cats.usesError}
+      whole
+      note="The counts below are unknown; a delete still asks where the uses go."
+      retryLabel="Retry what uses each category"
+      onretry={loadDiscoveryCategories}
+    />
   {/if}
   <YourCategories
     categories={mine}
@@ -147,9 +152,3 @@
     onCancel={() => finishPick(null)}
   />
 {/if}
-
-<style>
-  .uses-error {
-    margin-bottom: 1rem;
-  }
-</style>

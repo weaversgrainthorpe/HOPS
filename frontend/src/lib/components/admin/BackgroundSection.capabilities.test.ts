@@ -199,24 +199,15 @@ describe('BackgroundSection links to Settings › Backgrounds (Task 45)', () => 
   });
 });
 
-// Task 60 fix M2: a refused category name's message is shown as an alert, and goes once a corrected
-// name is added (never a stale "Couldn't create" beside a category that was made).
-describe("the picker's Add category", () => {
-  it('shows a refusal, then clears it when the corrected name is added', async () => {
-    const api = await import('$lib/utils/api');
-    const create = vi.mocked(api.createBackgroundCategory);
-    create.mockRejectedValueOnce(new Error('There is already a category called "Racks".'));
-    create.mockResolvedValueOnce({ id: 'c1', name: 'Racks 2', icon: 'mdi:folder-image' });
+// Consistency P1: a picker chooses, uploads and deletes its own pictures; categories are managed in
+// Settings › Backgrounds, through the shared link under the Category drop-down.
+describe("the picker's categories", () => {
+  it('has no Add category of its own: the manage link sits under the Category drop-down', async () => {
     render(BackgroundSection, { level: 'tab', runtime: { reducedMotion: false }, background: slideshow(1) });
-    await fireEvent.click(await screen.findByRole('button', { name: 'Add category' }));
-    const input = screen.getByPlaceholderText('Category name');
-    await fireEvent.input(input, { target: { value: 'racks' } });
-    await fireEvent.click(screen.getByRole('button', { name: 'Create' }));
-    const alert = await screen.findByRole('alert');
-    expect(alert.textContent).toBe('Couldn\'t create the category: There is already a category called "Racks".');
-    await fireEvent.input(input, { target: { value: 'Racks 2' } });
-    await fireEvent.click(screen.getByRole('button', { name: 'Create' }));
-    await waitFor(() => expect(screen.queryByText(/Couldn't create the category/)).toBeNull());
-    expect(create).toHaveBeenLastCalledWith({ id: 'racks-2', name: 'Racks 2', icon: 'mdi:folder-image' });
+    const select = await screen.findByLabelText('Category');
+    expect(screen.queryByRole('button', { name: 'Add category' })).toBeNull();
+    const link = document.querySelector('[data-manage-link="backgrounds"]')!;
+    expect(link).toBeTruthy();
+    expect(select.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });

@@ -28,7 +28,7 @@
   import PromoteDialog from '$lib/components/admin/PromoteDialog.svelte';
   import CategorySelect from '$lib/components/shared/CategorySelect.svelte';
   import { sortedCategories } from '$lib/utils/categoryOrder';
-  import ManageDiscoveryCategoriesLink from '$lib/components/admin/ManageDiscoveryCategoriesLink.svelte';
+  import ManageLink from '$lib/components/shared/ManageLink.svelte';
   import {
     discoveryCategories, loadDiscoveryCategories, categoryOptions, categoryShown, noteWithoutChoice, DISCOVERY_FIRST_CATEGORY_IDS, OTHER_CATEGORY
   } from '$lib/settings/discoveryCategories';
@@ -954,7 +954,7 @@
       {#if $discoveryCategories.error}
         <LoadError what="the discovery categories" error={$discoveryCategories.error} stale={$discoveryCategories.loaded} retryLabel="Retry the discovery categories" onretry={loadCategories} />
       {/if}
-      <ManageDiscoveryCategoriesLink />
+      <ManageLink to="discovery-categories" newTab={false} />
       <div class="table-scroll results-scroll"><table class="data-table results">
         <thead>
           <tr>

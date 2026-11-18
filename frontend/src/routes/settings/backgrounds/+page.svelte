@@ -14,7 +14,6 @@
   import UploadResults from '$lib/components/shared/UploadResults.svelte';
   import type { UploadOutcome } from '$lib/utils/uploadResults';
   import LoadError from '$lib/components/shared/LoadError.svelte';
-  import { endSentence } from '$lib/utils/errors';
   import PlaceBackgroundEditor from '$lib/components/admin/PlaceBackgroundEditor.svelte';
   import BackgroundDeleteDialogs from '$lib/components/admin/BackgroundDeleteDialogs.svelte';
   import YourCategories from '$lib/components/admin/YourCategories.svelte';
@@ -409,13 +408,19 @@
   <LoadError what="your backgrounds" error={listError} stale={listLoaded} retryLabel="Retry your backgrounds" onretry={reload} />
 {/if}
 {#if usageError}
-  <div class="alert-error block" role="alert">
-    Couldn't work out where the backgrounds are used: {endSentence(usageError)}{#if usage}{' '}What each picture shows is from an earlier check and may be out of date.{/if}{' '}Deleting still checks first.
-    <ActionButton action="retry" small ariaLabel="Retry where the backgrounds are used" onclick={() => void loadUsage()} />
-  </div>
+  <LoadError
+    what="where the backgrounds are used"
+    error={`Couldn't work out where the backgrounds are used: ${usageError}`}
+    whole
+    note="Deleting still checks first."
+    stale={!!usage}
+    staleNote="What each picture shows is from an earlier check and may be out of date."
+    retryLabel="Retry where the backgrounds are used"
+    onretry={loadUsage}
+  />
 {/if}
 {#if usage?.filesError}
-  <div class="alert-error block" role="alert">{usage.filesError}</div>
+  <LoadError what="the picture files" error={usage.filesError} whole retryLabel="Retry the picture files" onretry={loadUsage} />
 {/if}
 
 {#each notices as n (n.id)}
@@ -470,6 +475,10 @@
       onfiles={(f) => void handleFiles(f)}
     />
   </div>
+  <!-- Where the upload is: the largest file it takes (one sentence, as on Settings › Icons). -->
+  <p class="muted small limit-note" data-testid="upload-limit">
+    The largest picture you can upload is set in <a class="settings-link" href={`/settings/global#${UPLOADS_GROUP.id}`}>Settings › Global settings › {UPLOADS_GROUP.label}</a>.
+  </p>
   {#if uploadProgress}
     <p class="muted" role="status">{uploadProgress}</p>
   {/if}
@@ -492,9 +501,6 @@
       <Pager listKey={YOURS_KEY} total={shownMine.length} all={mine.length} bind:page={yoursPage} bind:size={yoursSize} name="Your backgrounds" />
     {/if}
   {/if}
-  <p class="muted small limit-note">
-    The largest picture you can upload is set in <a href={`/settings/global#${UPLOADS_GROUP.id}`}>Settings › Global settings › {UPLOADS_GROUP.label}</a>.
-  </p>
 </section>
 
 <section class="block" aria-labelledby="builtin-heading">
@@ -603,10 +609,6 @@
     margin-bottom: 1.25rem;
   }
 
-  .alert-error :global(button) {
-    margin-left: 0.5rem;
-  }
-
   .toolbar {
     display: flex;
     flex-wrap: wrap;
@@ -647,12 +649,7 @@
   }
 
   .limit-note {
-    margin: 0.75rem 0 0;
-  }
-
-  .small a {
-    color: var(--text-primary);
-    text-decoration: underline;
+    margin: -0.5rem 0 1rem;
   }
 
   /* One group per picture (shared/UsageGroup.svelte), laid out like the Duplicates groups and Settings › Icons. */

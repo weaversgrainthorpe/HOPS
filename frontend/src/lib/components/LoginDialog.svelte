@@ -68,8 +68,8 @@
 >
   <p class="intro">{intro}</p>
   {#if $signInNotice}
-    <p class="sign-in-notice" role="status">
-      <Icon icon="mdi:information" width="18" />
+    <p class="sign-in-notice status-banner boxed tone-info" role="status">
+      <Icon icon="mdi:information-outline" width="18" />
       <span>{$signInNotice}</span>
     </p>
   {/if}
@@ -129,16 +129,11 @@
 </Modal>
 
 <style>
+  /* The look is app.css .status-banner (boxed, information): the theme's colours. */
   .sign-in-notice {
-    display: flex;
-    gap: 0.5rem;
     align-items: flex-start;
     margin: 0 0 1rem 0;
     padding: 0.625rem 0.75rem;
-    border-radius: var(--radius-md);
-    border-left: 3px solid var(--info-solid);
-    background: var(--bg-secondary);
-    color: var(--text-primary);
     font-size: 0.875rem;
   }
 
