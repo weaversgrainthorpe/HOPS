@@ -57,6 +57,10 @@ async function openIcons(page: Page) {
 	await expect(results(page)).toBeVisible();
 }
 
+/** One of Built-in icons' Source chips (Task 67: the one chip look, each with its count "n in all"). */
+const sourceChip = (page: Page, name: string) =>
+	page.getByRole('group', { name: 'Source' }).getByRole('button', { name: new RegExp(`^${name} [\\d,]+ in all$`) });
+
 test.describe('Settings › Icons › Built-in icons', () => {
 	const madeDashes: string[] = [];
 
@@ -86,20 +90,25 @@ test.describe('Settings › Icons › Built-in icons', () => {
 		await expect(srv.locator('[data-preview="ready"] svg')).toBeVisible();
 	});
 
-	test('the source filter narrows the results to one set', async ({ page }) => {
+	test('the Source chips narrow the results to one set; no match has Clear filters', async ({ page }) => {
 		await openIcons(page);
 		await search(page).fill('plex');
 		await expect(results(page).locator('[data-source="dashboard"]').first()).toBeVisible();
 		for (const [label, src] of [['Simple Icons', 'simple-icons'], ['Dashboard Icons', 'dashboard'], ['Material Design', 'mdi']] as const) {
-			await page.getByLabel('Source', { exact: true }).selectOption({ label });
+			await sourceChip(page, label).click();
+			await expect(sourceChip(page, label)).toHaveAttribute('aria-pressed', 'true');
 			const cards = results(page).locator(':scope > li');
 			await expect(cards.first()).toHaveAttribute('data-source', src);
 			const sources = await cards.evaluateAll((els) => els.map((e) => e.getAttribute('data-source')));
 			expect(new Set(sources)).toEqual(new Set([src]));
 		}
-		await page.getByLabel('Source', { exact: true }).selectOption({ label: 'Icon library' });
+		await sourceChip(page, 'Icon library').click();
 		await search(page).fill('zz-nothing-zz');
-		await expect(page.getByText('No built-in icons match "zz-nothing-zz" in Icon library.')).toBeVisible();
+		const none = page.locator('#packaged-results [data-empty="no-match"]');
+		await expect(none).toContainText('Nothing matches "zz-nothing-zz" in Icon library.');
+		await none.getByRole('button', { name: 'Clear filters' }).click();
+		await expect(search(page)).toHaveValue('');
+		await expect(sourceChip(page, 'All')).toHaveAttribute('aria-pressed', 'true');
 	});
 
 	test('results come one page at a time: the folder page buttons, Rows per page remembered in this browser', async ({ page }) => {
@@ -148,7 +157,7 @@ test.describe('Settings › Icons › Built-in icons', () => {
 		await expect(pop).toBeVisible();
 	});
 
-	test('typing in the top search narrows both sections, each heading counting its matches', async ({ page }) => {
+	test('typing in the top search narrows both sections; the headings keep their totals, the pager place says Showing', async ({ page }) => {
 		// One icon of your own, so Your icons can be seen narrowing to a real match (removed after).
 		const mine = `plexmine-${Date.now().toString(36)}`;
 		const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
@@ -166,20 +175,25 @@ test.describe('Settings › Icons › Built-in icons', () => {
 			await expect(count('Built-in icons')).toHaveText(/\([1-9][\d,]*\)/);
 			const before = await n('Built-in icons');
 
+			const yoursBefore = await n('Your icons');
 			await search(page).fill(mine);
-			await expect(page.getByRole('heading', { name: 'Your icons (1)', level: 3 })).toBeVisible();
 			await expect(page.getByRole('list', { name: 'Your icons' }).locator(':scope > li')).toHaveCount(1);
-			await expect(page.getByRole('heading', { name: 'Built-in icons (0)', level: 3 })).toBeVisible();
-			await expect(page.getByText(`No built-in icons match "${mine}".`)).toBeVisible();
+			await expect.poll(() => n('Your icons')).toBe(yoursBefore);
+			await expect.poll(() => n('Built-in icons')).toBe(before);
+			await expect(page.getByText(`Nothing matches "${mine}".`)).toBeVisible();
 
 			await search(page).fill('zz-nothing-zz');
-			await expect(page.getByRole('heading', { name: 'Your icons (0)', level: 3 })).toBeVisible();
-			await expect(page.getByRole('heading', { name: 'Built-in icons (0)', level: 3 })).toBeVisible();
+			await expect(page.getByText('Nothing matches "zz-nothing-zz".')).toHaveCount(2);
 
 			await search(page).fill('plex');
-			await expect.poll(() => n('Your icons')).toBeGreaterThanOrEqual(1);
-			await expect.poll(() => n('Built-in icons')).toBeGreaterThan(0);
-			expect(await n('Built-in icons')).toBeLessThan(before);
+			const shownOf = page.locator('[data-pager="settings-icons-packaged"] [data-showing]');
+			// A short list: "Showing n of m" (m the total); a longer one pages: "Showing 1–x of n".
+			await expect(shownOf).toHaveText(/^Showing [\d,]+(–[\d,]+)? of [\d,]+$/);
+			const nums = ((await shownOf.textContent()) ?? '').replace(/,/g, '').match(/\d+/g)!.map(Number);
+			const matched = nums.length === 2 ? nums[0] : nums[2];
+			if (nums.length === 2) expect(nums[1]).toBe(before);
+			expect(matched).toBeGreaterThan(0);
+			expect(matched).toBeLessThan(before);
 			await expect(page.getByRole('searchbox')).toHaveCount(1);
 		} finally {
 			await page.request.delete(`/api/icons/${id}?force=1`, { headers });
@@ -224,7 +238,7 @@ test.describe('Settings › Icons › Built-in icons', () => {
 		await expect(page.getByRole('list', { name: 'Built-in categories' })).toHaveCount(0);
 		const cat = page.getByLabel('Category', { exact: true });
 		const labels = await cat.locator('option').allTextContents();
-		expect(labels[0]).toBe('All categories');
+		expect(labels[0]).toMatch(/^All categories \([\d,]+\)$/); // every icon, both sections (Task 67)
 		expect(labels[1]).toMatch(/^Uploads \([\d,]+\)$/);
 		expect(labels[2]).toMatch(/^Discovered \([\d,]+\)$/);
 		const rest = labels.slice(3).map((l) => l.replace(/ \([\d,]+\)$/, ''));

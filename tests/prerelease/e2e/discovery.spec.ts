@@ -19,7 +19,7 @@ test('discovery index page loads', async ({ page }) => {
   ).toBeVisible({ timeout: 10_000 });
 });
 
-test('detector list returns the bundled set + sortable list page loads', async ({ page, request }) => {
+test('detector list returns the bundled set; the page sorts with Sort by and pages with the shared pager', async ({ page, request }) => {
   const resp = await request.get('/api/discovery/detectors');
   expect(resp.ok()).toBeTruthy();
   const body = await resp.json();
@@ -32,6 +32,18 @@ test('detector list returns the bundled set + sortable list page loads', async (
   await page.goto('/settings/discovery/detectors');
   await expect(page.getByRole('heading', { name: 'Detectors', level: 2 })).toBeVisible({ timeout: 10_000 });
   await expect(page.getByText(/detector/i).first()).toBeVisible({ timeout: 10_000 });
+  // Task 67: the one sort control (Sort by, as Settings › Icons), headers that don't sort, and the
+  // shared pager (more than 25 detectors), its count "Showing 1–x of n".
+  const table = page.locator('table.detectors');
+  await expect(table.locator('thead button')).toHaveCount(0);
+  const sort = page.getByRole('combobox', { name: 'Sort by' });
+  await expect(sort.locator('option')).toHaveText(['Name', 'Category', 'Ports', 'Source']);
+  await expect(page.getByRole('navigation', { name: 'Detectors pages' })).toBeVisible();
+  await expect(page.locator('[data-pager="settings-detectors"] [data-showing]')).toHaveText(/^Showing 1–\d+ of \d+$/);
+  await sort.selectOption('category');
+  await expect(sort).toHaveValue('category');
+  // The chips' counts are totals: "n in all".
+  await expect(page.getByRole('group', { name: 'Show' }).getByRole('button', { name: /^All \d+ in all$/ })).toBeVisible();
 });
 
 test('create a discovery scan against loopback and confirm it lands', async ({ page, context, request }) => {

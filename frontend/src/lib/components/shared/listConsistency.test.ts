@@ -103,4 +103,55 @@ describe('lists share one approach (Task 54)', () => {
     ]);
     expect(hits(/Loading [a-z][a-z ]*(…|\.\.\.)/g).filter((h) => !ALLOWED.has(h))).toEqual([]);
   });
+
+  // Task 67 (consistency audit 2 L1–L3, F1).
+  it('audit 2 L1: no-match and empty use shared/EmptyState; no "None of your …" / "No … match" lines', () => {
+    expect(hits(/None of your [a-z]+ match/g)).toEqual([]);
+    expect(hits(/No [a-z -]+ (match|in this view)\b/g)).toEqual([]);
+    expect(hits(/haven't added any/g)).toEqual([]);
+    // A hand-made no-match box (a Clear button inside an .empty-state div) is retired.
+    expect(hits(/<div class="empty-state"[^>]*>[^\n]*Clear (search|filters)/g)).toEqual([]);
+    for (const p of [
+      'routes/settings/icons/+page.svelte',
+      'routes/settings/backgrounds/+page.svelte',
+      'lib/components/admin/PackagedIcons.svelte',
+      'routes/settings/discovery/fingerprints/+page.svelte',
+      'routes/settings/discovery/detectors/+page.svelte',
+      'lib/components/admin/CheckAllLinks.svelte',
+      'lib/components/admin/IconPickerModal.svelte',
+      'lib/components/admin/YourCategories.svelte'
+    ]) {
+      expect(read(p), p).toMatch(/<EmptyState\b/);
+    }
+  });
+
+  it('audit 2 L2/L3: every Pager follows the one rule (no own condition), has a plural name and is the one count', () => {
+    for (const f of files) {
+      if (f.path === 'lib/components/shared/Pager.svelte' || f.path === 'lib/components/shared/PagerTestHarness.svelte') continue;
+      for (const m of f.src.matchAll(/<Pager\b[^>]*>/g)) {
+        expect(m[0], `${f.path}: name a plural`).toMatch(/name="[^"]*s"/);
+        expect(m[0], `${f.path}: pass all= so a short filtered list says "Showing n of m"`).toMatch(/\ball=\{/);
+      }
+      // The page's own pager condition ("> 25", "> DEFAULT_PAGE_SIZE") is gone: Pager decides.
+      if (/<Pager\b/.test(f.src)) {
+        expect(f.src, `${f.path} decides on its own when to page`).not.toMatch(/DEFAULT_PAGE_SIZE|\.length > 25\b|Paged\b/);
+      }
+    }
+    // A second count line beside the heading's "(n)" is retired.
+    expect(hits(/`Showing \$\{[^}]+\} of \$\{/g).filter((h) => !h.startsWith('lib/components/shared/Pager.svelte'))).toEqual([]);
+    // Chip counts are totals: "n in all", never "n shown".
+    expect(hits(/aria-label=\{`\$\{[^}]+\} shown`\}/g)).toEqual([]);
+  });
+
+  it('audit 2 F1: one sort control (shared/SortBy), no clickable sort headers; Built-in icons\' Source is chips', () => {
+    // Check all links' "Sort by" is the same drop-down, laid out with the other fields of its filter bar.
+    const ok = ['lib/components/shared/SortBy.svelte', 'lib/components/admin/CheckAllLinks.svelte'];
+    expect(hits(/class="sortable"|sortAsc|<span>Sort by<\/span>/g).filter((h) => !ok.some((p) => h.startsWith(p)))).toEqual([]);
+    for (const p of ['routes/settings/icons/+page.svelte', 'routes/settings/backgrounds/+page.svelte', 'routes/settings/discovery/detectors/+page.svelte']) {
+      expect(read(p), p).toMatch(/<SortBy\b/);
+    }
+    const packaged = read('lib/components/admin/PackagedIcons.svelte');
+    expect(packaged).not.toMatch(/<select/);
+    expect(packaged).toMatch(/class="filter-toggles[^"]*" role="group" aria-label="Source"/);
+  });
 });

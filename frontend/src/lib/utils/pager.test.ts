@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
-import { DEFAULT_PAGE_SIZE, PAGE_SIZES, pageKeepingFirstRow, paginate, readPageSize, writePageSize } from './pager';
+import { DEFAULT_PAGE_SIZE, PAGE_SIZES, pageKeepingFirstRow, pagerShows, paginate, readPageSize, writePageSize } from './pager';
 
 beforeEach(() => localStorage.clear());
 afterEach(() => vi.restoreAllMocks());
@@ -56,5 +56,13 @@ describe('pageKeepingFirstRow', () => {
 		// Page 2 of 100 starts at row 101: at 25 rows it is page 5.
 		expect(pageKeepingFirstRow(2, 100, 25, 300)).toBe(5);
 		expect(pageKeepingFirstRow(1, 50, 200, 0)).toBe(1);
+	});
+});
+
+describe('pagerShows (Task 67, audit 2 L2)', () => {
+	it('one rule: a list pages only when it is longer than the smallest page size (25)', () => {
+		expect(pagerShows(0)).toBe(false);
+		expect(pagerShows(25)).toBe(false);
+		expect(pagerShows(26)).toBe(true);
 	});
 });

@@ -1,7 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
-  import Icon from '@iconify/svelte';
   import Button from '$lib/components/shared/Button.svelte';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import LoadError from '$lib/components/shared/LoadError.svelte';
@@ -19,6 +18,8 @@
   import { SIGNED_OUT_TEXT } from '$lib/utils/answerText';
   import { filterFingerprints, type FingerprintSourceFilter } from '$lib/settings/fingerprintRows';
   import Pager from '$lib/components/shared/Pager.svelte';
+  import EmptyState from '$lib/components/shared/EmptyState.svelte';
+  import { clearLabel, nothingMatches } from '$lib/utils/noMatch';
   import { paginate, readPageSize } from '$lib/utils/pager';
 
   let rows = $state<Fingerprint[]>([]);
@@ -83,6 +84,9 @@
   // A new filter starts from the first page.
   function setSource(s: FingerprintSourceFilter) { source = s; page = 1; }
   function onQuery() { page = 1; exactHash = null; }
+  // No match: "Nothing matches …", and the button resets the search and the Show chips.
+  const chosen = $derived([source !== 'all' ? (SOURCE_LABEL[source] ?? source) : '']);
+  function clearFind() { q = ''; exactHash = null; source = 'all'; page = 1; }
 
   onMount(async () => {
     await waitForAuthChecked();
@@ -258,9 +262,7 @@
             </tbody>
           </table>
         </div>
-        {#if reportLines.length > 25}
-          <Pager listKey={REPORT_KEY} total={reportLines.length} bind:page={reportPage} bind:size={reportSize} name="Report" />
-        {/if}
+        <Pager listKey={REPORT_KEY} total={reportLines.length} all={report.lines.length} bind:page={reportPage} bind:size={reportSize} name="Import report lines" />
       {/if}
       <Button variant="secondary" onclick={() => (report = null)}>Dismiss report</Button>
     </section>
@@ -278,24 +280,21 @@
     <div class="filter-line">
       <input type="search" class="filter-input" aria-label="Search" placeholder="Name, hash or category…" bind:value={q} oninput={onQuery} />
       <div class="filter-toggles" role="group" aria-label="Show">
-        <button type="button" aria-pressed={source === 'all'} onclick={() => setSource('all')}>All <span class="count" aria-label={`${counts.all} shown`}>{counts.all}</span></button>
-        <button type="button" aria-pressed={source === 'builtin'} onclick={() => setSource('builtin')}>Built-in <span class="count" aria-label={`${counts.builtin} shown`}>{counts.builtin}</span></button>
-        <button type="button" aria-pressed={source === 'added'} onclick={() => setSource('added')}>Yours <span class="count" aria-label={`${counts.added} shown`}>{counts.added}</span></button>
-        <button type="button" aria-pressed={source === 'imported'} onclick={() => setSource('imported')}>Imported <span class="count" aria-label={`${counts.imported} shown`}>{counts.imported}</span></button>
+        <button type="button" aria-pressed={source === 'all'} onclick={() => setSource('all')}>All <span class="count" aria-label={`${counts.all} in all`}>{counts.all}</span></button>
+        <button type="button" aria-pressed={source === 'builtin'} onclick={() => setSource('builtin')}>Built-in <span class="count" aria-label={`${counts.builtin} in all`}>{counts.builtin}</span></button>
+        <button type="button" aria-pressed={source === 'added'} onclick={() => setSource('added')}>Yours <span class="count" aria-label={`${counts.added} in all`}>{counts.added}</span></button>
+        <button type="button" aria-pressed={source === 'imported'} onclick={() => setSource('imported')}>Imported <span class="count" aria-label={`${counts.imported} in all`}>{counts.imported}</span></button>
       </div>
     </div>
 
     {#if filtered.length === 0}
-      <div class="empty-state">
-        <Icon icon="mdi:fingerprint" width="48" />
-        {#if source === 'builtin' && counts.builtin === 0}
-          <p>{NO_BUILTIN}</p>
-        {:else if rows.length === 0}
-          <p>No fingerprints yet. {NO_BUILTIN}</p>
-        {:else}
-          <p>No fingerprints match.</p>
-        {/if}
-      </div>
+      {#if rows.length === 0}
+        <EmptyState icon="mdi:fingerprint" text={`No fingerprints yet. ${NO_BUILTIN}`} />
+      {:else if source === 'builtin' && counts.builtin === 0 && !q.trim()}
+        <EmptyState icon="mdi:fingerprint" text={NO_BUILTIN} />
+      {:else}
+        <EmptyState text={nothingMatches(q, chosen)} clear={{ label: clearLabel(chosen), onclick: clearFind }} />
+      {/if}
     {:else}
       <div class="table-scroll"><table class="data-table fingerprints">
         <thead>
@@ -340,9 +339,7 @@
         </tbody>
       </table></div>
 
-      {#if filtered.length > 25}
-        <Pager listKey={LIST_KEY} total={filtered.length} bind:page bind:size={pageSize} name="Fingerprint" />
-      {/if}
+      <Pager listKey={LIST_KEY} total={filtered.length} all={rows.length} bind:page bind:size={pageSize} name="Fingerprints" />
     {/if}
   {/if}
 </div>

@@ -157,6 +157,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Smaller changes
 
+- **Lists work the same way everywhere**: a long list pages once it shows more than 25 (now Detectors too);
+  each list has one count (its heading's total, and *Showing 3 of 12* while a search or filter is on); a search
+  with no results says *Nothing matches …* with **Clear search** or **Clear filters**; **Built-in icons**'
+  Source is a row of buttons with counts; and Detectors sorts with **Sort by**, like Icons and Backgrounds.
 - **One set of words for the same things**: anything HOPS comes with is **Built-in** and anything you made is
   **Yours** (Detectors, Fingerprints, icons); on and off is always **On** / **Off** with a **Turn off** /
   **Turn on** button; messages say what happened with the name in quotes (`Renamed "Old" to "New"`); errors say

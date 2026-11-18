@@ -143,7 +143,7 @@ c.commit()
 		await expect(page.getByText('4 selected', { exact: true })).toBeVisible();
 		await expect(page.getByRole('button', { name: 'Add 4 to dashboard' })).toBeVisible();
 		await expect(page.getByTestId('hidden-ticked')).toHaveCount(0);
-		await page.getByRole('button', { name: 'All 5 shown', exact: true }).click();
+		await page.getByRole('button', { name: 'All 5 in all', exact: true }).click();
 		await expect(page.locator('table.results tbody.result tr.fields')).toHaveCount(5);
 		await expect(page.getByText('4 selected', { exact: true })).toBeVisible();
 		// Ticking it yourself, then filtering back, is called out.

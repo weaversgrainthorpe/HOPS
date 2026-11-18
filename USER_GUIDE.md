@@ -721,8 +721,12 @@ section's heading says how many icons match, for example *Your icons (3)*:
   **Discovered** first, then a thin line, then all the others A to Z.
 - **Sort by**: **Name**, **Most used** or **Not used first**.
 
-When a section has nothing that matches, it says so (*No built-in icons
-match "plex" in Media & Streaming.*).
+When a section has nothing that matches, it says so (*Nothing matches
+"plex" in Media & Streaming.*), with **Clear search** (or **Clear
+filters**, when you chose a category or source too) to show everything
+again. Each heading counts everything in its section, for example *Your
+icons (12)*; while a search or filter is on, the section says how many it
+is showing, *Showing 3 of 12*, where its page buttons would be.
 
 **Your icons** is laid out like the **Duplicates** report: each icon has its own group. Its top line shows the picture,
 the name, and a small line with its category and how much it is used
@@ -749,17 +753,18 @@ large at the top of its dialog too.
 **Upload icons** (one or several at a time) into the category chosen in
 **Upload into** (listed in the same order as **Category**), or add one
 **From address**. **Built-in icons** uses the same layout, with **Copy
-name** instead of Edit… and Delete; its **Source** list (next to its
-heading) shows only one set, such as **Material Design**. Add your own
+name** instead of Edit… and Delete; its **Source** buttons (under its
+heading, each with how many icons that set holds) show only one set, such
+as **Material Design**. Add your own
 categories under **Your categories**, below the built-in icons.
 
 **Rows per page.** A long list shows one page at a time, with the same
 page buttons as a folder (« ‹ 1 2 3 › », the page you're on in bold), how
 many it is showing (*Showing 51–100 of 7,421*) and **Rows per page**:
 25, 50, 100 or 200 (50 to start with). Each list remembers your choice in
-this browser. **Built-in icons** always pages; **Your icons** pages once
-you have more than 50. **Settings › Discovery › Icon fingerprints** and
-**Settings › Backgrounds** page the same way.
+this browser. Every list follows one rule: it pages once it shows more
+than 25. **Settings › Discovery › Icon fingerprints**, **Settings ›
+Discovery › Detectors** and **Settings › Backgrounds** page the same way.
 
 **Where icons from your devices go.** When you make a tile with a device's
 own icon (the one its web page shows in your browser's tab), HOPS saves a
@@ -1851,8 +1856,11 @@ Icons**.
   that uses it), **Category** and **Sort by** (*Name*, *Most used*, *Not
   used first*, *Largest file first*). **Category** shows how many pictures
   each category holds, across both sections, with **Uploads** first and
-  the rest A to Z. Each section's heading counts its matches, for example
-  *Your backgrounds (3)*, and a section with no matches says so.
+  the rest A to Z. Each section's heading counts everything in it, for
+  example *Your backgrounds (3)*; while a search or filter is on, the
+  section says *Showing 1 of 3* where its page buttons would be. A section
+  with no matches says *Nothing matches …*, with **Clear search** (or
+  **Clear filters**).
 - **Your backgrounds**: the pictures you uploaded, laid out like the
   **Duplicates** report: each picture has its own group. Its top line shows a small
   picture, the name, and a small line with its category, its file size and
@@ -1898,10 +1906,9 @@ Icons**.
 - **Built-in backgrounds** lists the pictures that come with HOPS, in the
   same layout. They can't be changed or deleted, but each lists the places
   that use it, with **Locate** and **Edit…**.
-- **Rows per page.** **Built-in backgrounds** always pages, and **Your
-  backgrounds** pages once you have more than 50, with the same page
-  buttons and **Rows per page** as Settings › Icons, remembered per list in
-  this browser.
+- **Rows per page.** Each list pages once it shows more than 25, with the
+  same page buttons and **Rows per page** as Settings › Icons, remembered
+  per list in this browser.
 
 ### Folder backgrounds
 
@@ -2533,7 +2540,9 @@ scan again: the next scan recognises it.
 
 **Settings › Discovery › Detectors** (or **Manage detectors** on the
 Discovery page) lists every detector, filtered
-by **All**, **Built-in** (comes with HOPS) or **Yours**.
+by **All**, **Built-in** (comes with HOPS) or **Yours**, and sorted by
+**Sort by** (*Name*, *Category*, *Ports* or *Source*). It pages like the
+other long lists, with **Rows per page**.
 
 - **Built-in detectors can be changed.** Click a built-in detector's tune
   button to open it. Saving creates your own version, which replaces the

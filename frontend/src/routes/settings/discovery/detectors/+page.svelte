@@ -21,6 +21,11 @@
   import Modal from '$lib/components/shared/Modal.svelte';
   import DetectorEditModal from '$lib/components/admin/DetectorEditModal.svelte';
   import DetectorHonestyNote from '$lib/components/settings/DetectorHonestyNote.svelte';
+  import Pager from '$lib/components/shared/Pager.svelte';
+  import EmptyState from '$lib/components/shared/EmptyState.svelte';
+  import SortBy from '$lib/components/shared/SortBy.svelte';
+  import { clearLabel, nothingMatches } from '$lib/utils/noMatch';
+  import { paginate, readPageSize } from '$lib/utils/pager';
 
   let detectors = $state<DiscoveryDetector[]>([]);
   let loading = $state(true);
@@ -34,18 +39,25 @@
   let editing = $state<DiscoveryDetector | null>(null);
   let creating = $state(false);
 
+  // One sort control, the "Sort by" drop-down Settings › Icons and Backgrounds use (Task 67, audit 2 F1).
   type SortKey = 'name' | 'category' | 'ports' | 'source';
   let sortKey = $state<SortKey>('name');
-  let sortAsc = $state(true);
+  const SORTS: { value: SortKey; label: string }[] = [
+    { value: 'name', label: 'Name' },
+    { value: 'category', label: 'Category' },
+    { value: 'ports', label: 'Ports' },
+    { value: 'source', label: 'Source' }
+  ];
 
-  function sortBy(key: SortKey) {
-    if (sortKey === key) {
-      sortAsc = !sortAsc;
-    } else {
-      sortKey = key;
-      sortAsc = true;
-    }
-  }
+  // The shared pager (Task 67, audit 2 L2): it shows once the list is longer than 25.
+  const LIST_KEY = 'settings-detectors';
+  let page = $state(1);
+  let pageSize = $state(readPageSize(LIST_KEY));
+  function setFilter(f: typeof filter) { filter = f; page = 1; }
+  $effect(() => {
+    void sortKey;
+    page = 1;
+  });
 
   function sortValue(d: DiscoveryDetector, key: SortKey): string | number {
     switch (key) {
@@ -65,12 +77,15 @@
       .sort((a, b) => {
         const av = sortValue(a, sortKey);
         const bv = sortValue(b, sortKey);
-        if (av < bv) return sortAsc ? -1 : 1;
-        if (av > bv) return sortAsc ? 1 : -1;
+        if (av < bv) return -1;
+        if (av > bv) return 1;
         // Tiebreak by name ascending for stable, predictable order.
         return a.name.toLowerCase().localeCompare(b.name.toLowerCase());
       })
   );
+
+  const shown = $derived(paginate(filtered, page, pageSize).items);
+  const FILTER_LABEL = { all: '', bundled: 'Built-in', user: 'Yours' } as const;
 
   const counts = $derived({
     all: detectors.length,
@@ -367,16 +382,19 @@
   </p>
   <DetectorHonestyNote />
 
-  <div class="filter-bar filter-toggles" role="group" aria-label="Show">
-    <button type="button" aria-pressed={filter === 'all'} onclick={() => (filter = 'all')}>
-      All <span class="count" aria-label={`${counts.all} shown`}>{counts.all}</span>
-    </button>
-    <button type="button" aria-pressed={filter === 'bundled'} onclick={() => (filter = 'bundled')}>
-      Built-in <span class="count" aria-label={`${counts.bundled} shown`}>{counts.bundled}</span>
-    </button>
-    <button type="button" aria-pressed={filter === 'user'} onclick={() => (filter = 'user')}>
-      Yours <span class="count" aria-label={`${counts.user} shown`}>{counts.user}</span>
-    </button>
+  <div class="filter-bar">
+    <div class="filter-toggles" role="group" aria-label="Show">
+      <button type="button" aria-pressed={filter === 'all'} onclick={() => setFilter('all')}>
+        All <span class="count" aria-label={`${counts.all} in all`}>{counts.all}</span>
+      </button>
+      <button type="button" aria-pressed={filter === 'bundled'} onclick={() => setFilter('bundled')}>
+        Built-in <span class="count" aria-label={`${counts.bundled} in all`}>{counts.bundled}</span>
+      </button>
+      <button type="button" aria-pressed={filter === 'user'} onclick={() => setFilter('user')}>
+        Yours <span class="count" aria-label={`${counts.user} in all`}>{counts.user}</span>
+      </button>
+    </div>
+    <SortBy bind:value={sortKey} options={SORTS} />
   </div>
 
   {#if actionError && !comparing}
@@ -404,45 +422,28 @@
   {:else if loadError}
     <LoadError what="the detectors" error={loadError} onretry={refresh} />
   {:else if filtered.length === 0}
-    <div class="empty-state">
-      <Icon icon="mdi:radar" width="48" />
-      {#if filter === 'user'}
-        <p>You have no detectors of your own yet. Press <b>Add detector</b> to define one.</p>
-      {:else}
-        <p>No detectors in this view.</p>
-      {/if}
-    </div>
+    {#if detectors.length === 0}
+      <EmptyState icon="mdi:radar" text="No detectors yet. Click Add detector at the top of the page to add one." />
+    {:else if filter === 'user'}
+      <EmptyState icon="mdi:radar" text="No detectors of your own yet. Click Add detector at the top of the page to add one." />
+    {:else}
+      <EmptyState text={nothingMatches('', [FILTER_LABEL[filter]])} clear={{ label: clearLabel([FILTER_LABEL[filter]]), onclick: () => setFilter('all') }} />
+    {/if}
   {:else}
     <div class="table-scroll"><table class="data-table detectors">
       <thead>
         <tr>
           <th>Icon</th>
-          <th class="sortable">
-            <button type="button" onclick={() => sortBy('name')}>
-              Name {#if sortKey === 'name'}<span class="arrow">{sortAsc ? '▲' : '▼'}</span>{/if}
-            </button>
-          </th>
-          <th class="sortable">
-            <button type="button" onclick={() => sortBy('category')}>
-              Category {#if sortKey === 'category'}<span class="arrow">{sortAsc ? '▲' : '▼'}</span>{/if}
-            </button>
-          </th>
-          <th class="sortable">
-            <button type="button" onclick={() => sortBy('ports')}>
-              Ports {#if sortKey === 'ports'}<span class="arrow">{sortAsc ? '▲' : '▼'}</span>{/if}
-            </button>
-          </th>
+          <th>Name</th>
+          <th>Category</th>
+          <th>Ports</th>
           <th>Match signatures</th>
-          <th class="sortable">
-            <button type="button" onclick={() => sortBy('source')}>
-              Source {#if sortKey === 'source'}<span class="arrow">{sortAsc ? '▲' : '▼'}</span>{/if}
-            </button>
-          </th>
+          <th>Source</th>
           <th class="actions-col">Actions</th>
         </tr>
       </thead>
       <tbody>
-        {#each filtered as d (d.id)}
+        {#each shown as d (d.id)}
           <tr class:disabled={!d.enabled && d.source === 'user'}>
             <td class="icon-cell">
               {#if !d.icon}
@@ -506,6 +507,7 @@
         {/each}
       </tbody>
     </table></div>
+    <Pager listKey={LIST_KEY} total={filtered.length} all={detectors.length} bind:page bind:size={pageSize} name="Detectors" />
   {/if}
 
   <!-- Your categories: as on Settings › Icons and Settings › Backgrounds, at the bottom of the page
@@ -567,7 +569,7 @@
   .muted { color: var(--text-secondary); }
   .muted.small { font-size: 0.82rem; }
 
-  .filter-bar { margin-bottom: 1rem; }
+  .filter-bar { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 0.75rem 1rem; margin-bottom: 1rem; }
   .notice { margin-bottom: 1rem; }
   .problems ul { margin: 0.5rem 0 0; padding-left: 1.2rem; }
   .problems li { margin: 0.3rem 0; }
@@ -585,26 +587,9 @@
   .compare-col.differs { background: var(--bg-tertiary); }
 
 
-  /* table.detectors chrome ships from .data-table. Only sort-header
-     + disabled-row tweaks specific to this page remain. */
+  /* table.detectors chrome ships from .data-table (its headers don't sort: Sort by does). Only the
+     disabled-row tweak specific to this page remains. */
   table.detectors th, table.detectors td { padding: 0.6rem var(--space-3); font-size: 0.92rem; vertical-align: middle; }
-  table.detectors thead th.sortable { padding: 0; }
-  table.detectors thead th.sortable button {
-    width: 100%;
-    text-align: left;
-    background: transparent;
-    border: 0;
-    padding: 0.6rem var(--space-3);
-    font: inherit;
-    font-weight: 600;
-    color: var(--text-primary);
-    cursor: pointer;
-    display: flex;
-    align-items: center;
-    gap: var(--space-1);
-  }
-  table.detectors thead th.sortable button:hover { background: var(--bg-secondary); }
-  table.detectors thead th.sortable .arrow { font-size: 0.7rem; color: var(--text-secondary); }
   table.detectors tbody tr.disabled { opacity: 0.55; }
   .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 

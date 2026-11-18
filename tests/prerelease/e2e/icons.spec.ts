@@ -276,7 +276,11 @@ test.describe('Settings › Icons', () => {
 		await expect(grid(page).locator(':scope > li')).toHaveCount(1);
 		await expect(card(page, `findme-${t}`)).toBeVisible();
 		await page.getByRole('searchbox', { name: 'Search', exact: true }).fill(`nothing-${t}`);
-		await expect(page.getByText(`None of your icons match "nothing-${t}".`)).toBeVisible();
+		// No match (Task 67): "Nothing matches …" in Your icons, with Clear search.
+		const none = page.locator('section[aria-labelledby="uploads-heading"] [data-empty="no-match"]');
+		await expect(none).toContainText(`Nothing matches "nothing-${t}".`);
+		await none.getByRole('button', { name: 'Clear search' }).click();
+		await expect(page.getByRole('searchbox', { name: 'Search', exact: true })).toHaveValue('');
 	});
 
 	test('your icons are rows: every name is one line high at 1024 and 1600 px, long and hash names cut with "…"', async ({ page }) => {
@@ -363,7 +367,7 @@ test.describe('Settings › Icons', () => {
 	test('the offline note gives the bundled counts and links to Global settings › Uploads', async ({ page }) => {
 		await openIcons(page);
 		// The exact counts are checked in packaged-icons.spec.ts.
-		await expect(page.getByTestId('shipped-counts')).toContainText(/Shipped with HOPS: [\d,]+ Dashboard Icons .* [\d,]+ Iconify icons in the offline bundle/s);
+		await expect(page.getByTestId('shipped-counts')).toContainText(/Built-in icons: [\d,]+ Dashboard Icons .* [\d,]+ Iconify icons in the offline bundle/s);
 		await page.getByRole('link', { name: 'Settings › Global settings › Uploads' }).click();
 		await expect(page).toHaveURL(/\/settings\/global#uploads$/);
 		await expect(page.getByRole('heading', { name: 'Uploads' })).toBeVisible();

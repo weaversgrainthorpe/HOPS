@@ -10,6 +10,8 @@
   import { sortByUse, usedByLine, type IconSort, type IconUsage } from '$lib/icons/iconManage';
   import UsageGroup from '$lib/components/shared/UsageGroup.svelte';
   import Pager from '$lib/components/shared/Pager.svelte';
+  import EmptyState from '$lib/components/shared/EmptyState.svelte';
+  import { clearLabel, nothingMatches } from '$lib/utils/noMatch';
   import PreviewThumb from '$lib/components/shared/PreviewThumb.svelte';
   import { readPageSize } from '$lib/utils/pager';
   import { iconPlace } from '$lib/usage/places';
@@ -29,8 +31,8 @@
 
   // Settings › Icons › Built-in icons: read-only. The page's one Search, Category and Sort by (at the
   // top of Settings › Icons, shared with Your icons) across everything that ships with HOPS (Dashboard
-  // Icons, the preset library, Material Design and Simple Icons), this section's own Source filter,
-  // and one page of results at a time (the shared pager, rows per page remembered in this browser). Offline icons draw at once; an online-only name is fetched
+  // Icons, the Icon library, Material Design and Simple Icons), this section's own Source chips (each
+  // with how many it holds in all), and one page of results at a time (the shared pager, rows per page remembered in this browser). Offline icons draw at once; an online-only name is fetched
   // only after a pause, in one batch (the icon editor's SuggestionPreviewLoader), and a failure
   // shows the "Preview unavailable" glyph. No edit or delete: only "Copy name". Each is a group like
   // Your icons (shared/UsageGroup.svelte): the places that use it are listed under it, each with Locate.
@@ -45,13 +47,18 @@
     usageStale: boolean;
     /** A tile edited (or found gone) from a place row: where icons are used is read again. */
     onUsageChanged?: () => void | Promise<void>;
-    /** The page's Search (packaged icons match by name), Category ('' = any) and Sort by. */
+    /** The page's Search (packaged icons match by name), Category ('' = any) and Sort by; no match's Clear filters resets Search and Category. */
     query: string;
     category: string;
     sort: IconSort;
+    /** Out: how many built-in icons there are in all (the page's "All categories (n)"). */
+    total?: number;
   }
 
-  let { info, infoError, onRetryInfo, usage, usageStale, onUsageChanged, query, category, sort }: Props = $props();
+  let {
+    info, infoError, onRetryInfo, usage, usageStale, onUsageChanged,
+    query = $bindable(), category = $bindable(), sort, total = $bindable(0)
+  }: Props = $props();
 
   const bundled = listIcons('');
   let allNames = $state<string[] | null>(null);
@@ -85,6 +92,21 @@
   let results = $derived(sortByUse(searchPackaged(pool, query, source, category), sort, (i) => packagedUses(usage, i)));
   let shown = $derived(paginate(results, page, pageSize));
   const categoryName = (id: string) => lib.categories.find((c) => c.id === id)?.name ?? id;
+  // Each Source chip's count: how many that set holds in all (not only what the search shows).
+  let sourceCounts = $derived.by(() => {
+    const m: Record<PackagedSource, number> = { dashboard: 0, preset: 0, mdi: 0, 'simple-icons': 0 };
+    for (const i of pool) m[i.source]++;
+    return m;
+  });
+  $effect(() => {
+    total = pool.length;
+  });
+  let chosen = $derived([source ? SOURCE_LABEL[source] : '', category ? categoryName(category) : '']);
+  function clearFind() {
+    query = '';
+    category = '';
+    source = '';
+  }
 
   // A new search or filter starts at the first page.
   $effect(() => {
@@ -140,23 +162,19 @@
 </script>
 
 <section class="block" aria-labelledby="packaged-heading">
-  <div class="section-head">
-    <h3 id="packaged-heading" class="sub-title">Built-in icons <span class="heading-count">({fmt(results.length)})</span></h3>
-    <!-- Only here: the sets apply to packaged icons alone. -->
-    <div class="field source">
-      <label for="packaged-source">Source</label>
-      <select id="packaged-source" bind:value={source}>
-        <option value="">All sources</option>
-        {#each SOURCE_ORDER as s (s)}
-          <option value={s}>{SOURCE_LABEL[s]}</option>
-        {/each}
-      </select>
-    </div>
-  </div>
+  <h3 id="packaged-heading" class="sub-title">Built-in icons <span class="heading-count">({fmt(pool.length)})</span></h3>
   <p class="muted small intro">
     Icons that come with HOPS. They can't be changed or deleted here; see which set each is from and whether it works with no
     internet, and copy a name to use in the icon editor. The search at the top of the page matches their names.
   </p>
+
+  <!-- Only here: the sets apply to built-in icons alone. The one chip look for a short fixed filter. -->
+  <div class="filter-toggles source" role="group" aria-label="Source">
+    <button type="button" aria-pressed={source === ''} onclick={() => (source = '')}>All <span class="count" aria-label={`${fmt(pool.length)} in all`}>{fmt(pool.length)}</span></button>
+    {#each SOURCE_ORDER as s (s)}
+      <button type="button" aria-pressed={source === s} onclick={() => (source = s)}>{SOURCE_LABEL[s]} <span class="count" aria-label={`${fmt(sourceCounts[s])} in all`}>{fmt(sourceCounts[s])}</span></button>
+    {/each}
+  </div>
 
   {#if infoError}
     <LoadError
@@ -179,14 +197,17 @@
 
   <div id="packaged-results">
     {#if results.length === 0}
-      <p class="muted" role="status">
-        {#if !query.trim() && !source && !category}No built-in icons are listed.{:else}No built-in icons match{query.trim() ? ` "${query.trim()}"` : ''}{source ? ` in ${SOURCE_LABEL[source]}` : ''}{category ? ` in ${categoryName(category)}` : ''}.{/if}
-        {#if namesState === 'loading'}The full name lists are still loading.{/if}
-      </p>
+      {@const loadingNote = namesState === 'loading' ? ' The full name lists are still loading.' : ''}
+      {#if pool.length === 0}
+        <!-- Nothing could be listed: the errors above say why. -->
+        <EmptyState text={`No built-in icons could be listed.${loadingNote}`} />
+      {:else}
+        <EmptyState text={`${nothingMatches(query, chosen)}${loadingNote}`} clear={{ label: clearLabel(chosen), onclick: clearFind }} />
+      {/if}
     {:else}
-      <!-- The pager below has the one "Showing x–y of n"; this only says the list may still grow. -->
+      <!-- The heading's (n) is the total; the pager below says "Showing …" when it pages or a filter is on. This only says the list may still grow. -->
       {#if namesState === 'loading'}
-        <p class="muted count" role="status">The full name lists are still loading, so more icons may appear.</p>
+        <p class="muted still-loading" role="status">The full name lists are still loading, so more icons may appear.</p>
       {/if}
       <ul class="icon-grid" aria-label="Built-in icons">
         {#each shown.items as item (item.key)}
@@ -242,9 +263,7 @@
           </UsageGroup>
         {/each}
       </ul>
-      {#if results.length > 0}
-        <Pager listKey={LIST_KEY} total={results.length} bind:page bind:size={pageSize} name="Built-in icons" />
-      {/if}
+      <Pager listKey={LIST_KEY} total={results.length} all={pool.length} bind:page bind:size={pageSize} name="Built-in icons" />
     {/if}
   </div>
 
@@ -255,18 +274,8 @@
     margin-bottom: 1.75rem;
   }
 
-  .section-head {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: flex-end;
-    justify-content: space-between;
-    gap: 0.5rem 1rem;
-    margin-bottom: 0.5rem;
-  }
-
-  /* Inside the row with the Source list: no gap below. */
-  .sub-title {
-    margin: 0;
+  .source {
+    margin-bottom: 0.75rem;
   }
 
   .intro {
@@ -281,19 +290,7 @@
     font-size: 0.85rem;
   }
 
-  .field {
-    display: flex;
-    flex-direction: column;
-    gap: 0.25rem;
-    font-size: 0.85rem;
-    color: var(--text-secondary);
-  }
-
-  .field select {
-    min-width: 0;
-  }
-
-  .count {
+  .still-loading {
     margin: 0 0 0.5rem;
     font-size: 0.85rem;
   }

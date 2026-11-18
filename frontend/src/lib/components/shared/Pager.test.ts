@@ -65,4 +65,28 @@ describe('Pager', () => {
 		await fireEvent.change(sizeBox(), { target: { value: '100' } });
 		expect(rows()).toHaveLength(100);
 	});
+
+	it('one rule (Task 67): no pager for 25 rows or fewer; past 25 it pages', () => {
+		const { unmount } = render(Harness, { props: { total: 25 } });
+		expect(rows()).toHaveLength(25);
+		expect(screen.queryByRole('navigation')).toBeNull();
+		expect(screen.queryByLabelText('Rows per page')).toBeNull();
+		expect(screen.queryByText(/Showing/)).toBeNull();
+		unmount();
+		render(Harness, { props: { total: 26 } });
+		expect(screen.getByRole('navigation', { name: 'Test pages' })).toBeTruthy();
+		expect(screen.getByText(/Showing 1–26 of 26/)).toBeTruthy();
+	});
+
+	it('a short filtered list says "Showing n of m" in the pager\'s place, once; unfiltered or empty, nothing', () => {
+		const { unmount } = render(Harness, { props: { total: 12, all: 40 } });
+		expect(screen.getByRole('status').textContent).toBe('Showing 12 of 40');
+		expect(screen.queryByRole('navigation')).toBeNull();
+		unmount();
+		const second = render(Harness, { props: { total: 12, all: 12 } });
+		expect(screen.queryByText(/Showing/)).toBeNull();
+		second.unmount();
+		render(Harness, { props: { total: 0, all: 12 } });
+		expect(screen.queryByText(/Showing/)).toBeNull();
+	});
 });

@@ -144,7 +144,7 @@ describe('Settings › Backgrounds', () => {
 		});
 	});
 
-	it('no chips: one toolbar (Search, Category, Sort by) filters both sections, with the counts in the headings', async () => {
+	it('no chips: one toolbar (Search, Category, Sort by) filters both sections; the heading keeps the total, the pager place the shown count', async () => {
 		await shown();
 		expect(screen.queryByRole('group', { name: 'Show backgrounds by category' })).toBeNull();
 		expect(document.querySelector('.chip, .chips')).toBeNull();
@@ -161,8 +161,10 @@ describe('Settings › Backgrounds', () => {
 		// Category: both sections narrow.
 		await fireEvent.change(within(bar).getByRole('combobox', { name: 'Category' }), { target: { value: 'servers' } });
 		expect(yours().querySelectorAll(':scope > li')).toHaveLength(1);
-		expect(heading('mine-heading')).toBe('Your backgrounds (1)');
-		const serversPresets = Number(heading('builtin-heading').match(/\((\d+)\)/)![1]);
+		expect(heading('mine-heading')).toBe('Your backgrounds (2)');
+		expect(yours().closest('section')!.querySelector('[data-showing]')!.textContent).toBe('Showing 1 of 2');
+		const builtinShowing = builtIn().closest('section')!.querySelector('[data-showing]')!.textContent!;
+		const serversPresets = Number(builtinShowing.match(/^Showing (?:1–\d+ of )?(\d+)/)![1]);
 		expect(serversPresets).toBeGreaterThan(0);
 		expect(builtIn().querySelectorAll(':scope > li').length).toBe(Math.min(50, serversPresets));
 		// Search: both sections narrow too; a section with no match says so plainly.
@@ -170,13 +172,17 @@ describe('Settings › Backgrounds', () => {
 		const search = within(bar).getByRole('searchbox', { name: 'Search' });
 		await fireEvent.input(search, { target: { value: 'rack room' } });
 		expect(yours().querySelectorAll(':scope > li')).toHaveLength(1);
-		expect(heading('builtin-heading')).toBe('Built-in backgrounds (0)');
-		expect(screen.getByText('No built-in backgrounds match "rack room".')).toBeTruthy();
+		expect(heading('builtin-heading')).toMatch(/^Built-in backgrounds \(\d+\)$/);
+		expect(screen.getByText('Nothing matches "rack room".')).toBeTruthy();
 		// "Services" is no picture's name or category: it is the folder that uses Rack room.
 		await fireEvent.input(search, { target: { value: 'services' } });
 		expect([...yours().querySelectorAll(':scope > li')].map((li) => li.getAttribute('data-bg-url'))).toEqual([A]);
 		await fireEvent.input(search, { target: { value: 'zz-nothing' } });
-		expect(screen.getByText('None of your backgrounds match "zz-nothing".')).toBeTruthy();
+		expect(screen.getAllByText('Nothing matches "zz-nothing".')).toHaveLength(2);
+		// Clear search empties the page's search: both lists come back.
+		await fireEvent.click(screen.getAllByRole('button', { name: 'Clear search' })[0]);
+		expect((search as HTMLInputElement).value).toBe('');
+		expect(yours().querySelectorAll(':scope > li')).toHaveLength(2);
 	});
 
 	it('the Category list: Uploads first, a faint separator, then the rest A–Z ignoring case, with counts across both sections', async () => {
@@ -205,7 +211,7 @@ describe('Settings › Backgrounds', () => {
 		expect(into.querySelector('optgroup[data-separator]')).toBeTruthy();
 	});
 
-	it('the built-in list is paged by the shared pager (50, Rows per page remembered per list); Your backgrounds pages over 50', async () => {
+	it('the built-in list is paged by the shared pager (50, Rows per page remembered per list); Your backgrounds pages over 25', async () => {
 		await shown();
 		const region = builtIn().closest('section')!;
 		expect(builtIn().querySelectorAll(':scope > li')).toHaveLength(50);
@@ -214,14 +220,15 @@ describe('Settings › Backgrounds', () => {
 		expect(region.querySelector('[data-showing]')!.textContent).toMatch(/^Showing 51–/);
 		await fireEvent.change(within(region).getByRole('combobox', { name: 'Rows per page' }), { target: { value: '25' } });
 		expect(localStorage.getItem('hops-rows-per-page:settings-backgrounds-builtin')).toBe('25');
-		// Your backgrounds: only 2, so no pager there (one count line instead).
+		// Your backgrounds: only 2 and no filter on, so no pager and no count line (the heading's (2) is the count).
 		const mineRegion = yours().closest('section')!;
 		expect(mineRegion.querySelector('[data-pager]')).toBeNull();
-		expect(within(mineRegion).getByText('2 backgrounds')).toBeTruthy();
+		expect(mineRegion.querySelector('[data-showing]')).toBeNull();
+		expect(document.getElementById('mine-heading')!.textContent).toContain('(2)');
 		localStorage.removeItem('hops-rows-per-page:settings-backgrounds-builtin');
 	});
 
-	it('Your backgrounds gets the pager when it has more than 50', async () => {
+	it('Your backgrounds gets the pager when it shows more than 25 (the one rule)', async () => {
 		const l = structuredClone(list);
 		l.images = Array.from({ length: 51 }, (_, i) => ({ id: `u${i}`, name: `Up ${String(i).padStart(2, '0')}`, url: `/backgrounds/u${i}.jpg`, category: 'uploaded', source: 'uploaded' }));
 		api.getBackgrounds.mockResolvedValue(l);
@@ -790,7 +797,7 @@ describe('Settings › Backgrounds: Your categories', () => {
 
 	it('creates a category; it is in the Category lists straight away', async () => {
 		render(Page);
-		await screen.findByText("You haven't added any categories yet.");
+		await screen.findByText('No categories of your own yet. Add one below.');
 		api.createBackgroundCategory.mockResolvedValue({ id: 'new1', name: 'Fresh', icon: 'mdi:folder-image' });
 		const after = structuredClone(list);
 		after.categories.push({ id: 'new1', name: 'Fresh', icon: 'mdi:folder-image' });

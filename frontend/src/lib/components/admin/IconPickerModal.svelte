@@ -2,6 +2,8 @@
   import { iconSrc } from '$lib/utils/packagedIcon';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import LoadError from '$lib/components/shared/LoadError.svelte';
+  import EmptyState from '$lib/components/shared/EmptyState.svelte';
+  import { nothingMatches } from '$lib/utils/noMatch';
   import Icon from '@iconify/svelte';
   import ColoredIcon from '../ColoredIcon.svelte';
   import IconManageDialogs from './IconManageDialogs.svelte';
@@ -554,21 +556,16 @@
         </div>
 
         {#if filteredIcons.length === 0}
-          <!-- The one empty look (app.css .empty-state, Task 54 / audit L4). -->
-          <div class="empty-state" data-picker-empty>
-            {#if searchQuery.trim()}
-              <p>Nothing matches "{searchQuery.trim()}".</p>
-              <button type="button" class="btn-secondary" onclick={() => (searchQuery = '')}>Clear search</button>
-            {:else if selectedCategory === 'my-uploads'}
-              <Icon icon="mdi:upload" />
-              <p>No icons of your own yet. Upload an icon, or add one From address. Icons HOPS saves from your devices' own pages show here too.</p>
-            {:else if selectedCategory === 'recently-used'}
-              <Icon icon="mdi:history" />
-              <p>No recently used icons yet. The icons you choose show here, in this browser.</p>
-            {:else}
-              <p>No icons in this category yet. Click Upload into {selectedCategoryRow?.name ?? 'this category'} above to add one, or choose Your icons in Category, then click the pencil under an icon and choose this category in its Category list.</p>
-            {/if}
-          </div>
+          <!-- The one empty and no-match look (shared/EmptyState, Task 67 / audit 2 L1). -->
+          {#if searchQuery.trim()}
+            <EmptyState data-picker-empty text={nothingMatches(searchQuery)} clear={{ label: 'Clear search', onclick: () => (searchQuery = '') }} />
+          {:else if selectedCategory === 'my-uploads'}
+            <EmptyState data-picker-empty icon="mdi:upload" text="No icons of your own yet. Upload an icon, or add one From address. Icons HOPS saves from your devices' own pages show here too." />
+          {:else if selectedCategory === 'recently-used'}
+            <EmptyState data-picker-empty icon="mdi:history" text="No recently used icons yet. The icons you choose show here, in this browser." />
+          {:else}
+            <EmptyState data-picker-empty text={`No icons in this category yet. Click Upload into ${selectedCategoryRow?.name ?? 'this category'} above to add one, or choose Your icons in Category, then click the pencil under an icon and choose this category in its Category list.`} />
+          {/if}
         {/if}
       {/if}
     </div>

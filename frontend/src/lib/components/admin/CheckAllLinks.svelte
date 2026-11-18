@@ -14,6 +14,7 @@
   // filters are this browser's convenience (localStorage), and work without it.
   import { onDestroy, onMount, untrack } from 'svelte';
   import LoadError from '$lib/components/shared/LoadError.svelte';
+  import EmptyState from '$lib/components/shared/EmptyState.svelte';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import { get } from 'svelte/store';
   import {
@@ -588,7 +589,7 @@
       {#if watchError}<p class="error" role="alert" data-state="watch-failed">{watchError}</p>{/if}
       {#if watchMsg}<p class="ok-text" role="status" data-state="watched">{watchMsg}</p>{/if}
       {#if shown.length === 0}
-        <div class="empty-state" data-state="none-shown"><p>Nothing matches these filters.</p><button type="button" class="btn-secondary" onclick={clearFilters}>Clear filters</button></div>
+        <EmptyState data-state="none-shown" text="Nothing matches these filters." clear={{ label: 'Clear filters', onclick: clearFilters }} />
       {:else}
       <div class="report-group">
         <ul class="report-rows" aria-label="Links that didn't answer">

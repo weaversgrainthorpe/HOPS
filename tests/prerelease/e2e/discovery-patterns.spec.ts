@@ -80,6 +80,8 @@ test('a certificate-name-only detector saves and appears in the list', async ({ 
   await modal(page).getByRole('button', { name: 'Create' }).click();
   await trackByName(page, name);
   await expect(modal(page)).toHaveCount(0);
+  // The list pages (Task 67): Yours shows your own detectors, so the new one is on the first page.
+  await page.getByRole('group', { name: 'Show' }).getByRole('button', { name: /^Yours / }).click();
   await expect(page.getByRole('row').filter({ hasText: name })).toBeVisible();
 });
 
@@ -91,6 +93,8 @@ test('a valid body-pattern detector saves and the API returns its pattern', asyn
   await modal(page).getByRole('button', { name: 'Create' }).click();
   await trackByName(page, name);
   await expect(modal(page)).toHaveCount(0);
+  // The list pages (Task 67): Yours shows your own detectors, so the new one is on the first page.
+  await page.getByRole('group', { name: 'Show' }).getByRole('button', { name: /^Yours / }).click();
   await expect(page.getByRole('row').filter({ hasText: name })).toBeVisible();
   const r = await page.request.get('/api/discovery/detectors');
   const body = await r.json();

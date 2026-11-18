@@ -118,7 +118,16 @@ describe('Icon fingerprints page', () => {
     await screen.findByText('Jellyfin');
     await fireEvent.input(screen.getByRole('searchbox', { name: 'Search' }), { target: { value: 'jelly' } });
     expect(screen.queryByText('Pi-hole')).toBeNull();
-    expect(screen.getByText('Jellyfin')).toBeTruthy();
+    expect(screen.getByText('Jellyfin')).toBeTruthy();    // One count (Task 67): a short filtered list says "Showing n of m" in the pager's place.
+    expect(screen.getByText('Showing 1 of 2')).toBeTruthy();
+    // No match: "Nothing matches …" with Clear search, which brings every row back.
+    await fireEvent.input(screen.getByRole('searchbox', { name: 'Search' }), { target: { value: 'zzz' } });
+    expect(screen.getByText('Nothing matches "zzz".')).toBeTruthy();
+    await fireEvent.click(screen.getByRole('button', { name: 'Clear search' }));
+    expect(screen.getByText('Pi-hole')).toBeTruthy();
+    expect(screen.queryByText(/Showing/)).toBeNull();
+    // The chips' counts are totals: "n in all".
+    expect(screen.getByRole('button', { name: 'All 2 in all' })).toBeTruthy();
   });
 
   it('pages the list with the shared pager: 50 rows by default, rows per page remembered', async () => {
@@ -128,7 +137,7 @@ describe('Icon fingerprints page', () => {
     render(Page);
     await screen.findByText('Item 1');
     expect(screen.getAllByRole('row').length).toBe(51); // header + 50
-    const nav = screen.getByRole('navigation', { name: 'Fingerprint pages' });
+    const nav = screen.getByRole('navigation', { name: 'Fingerprints pages' });
     expect(nav.textContent).toContain('Page 1 of 5');
     await fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
     expect(nav.textContent).toContain('Page 2 of 5');
@@ -204,7 +213,7 @@ describe('Icon fingerprints page', () => {
     await fireEvent.change(input, { target: { files: [new File(['x'], 'a.csv')] } });
     const table = await screen.findByRole('table', { name: 'Import report' });
     expect(within(table).getAllByRole('row').length).toBeLessThanOrEqual(201);
-    expect(screen.getByRole('navigation', { name: 'Report pages' }).textContent).toContain('Page 1 of 100');
+    expect(screen.getByRole('navigation', { name: 'Import report lines pages' }).textContent).toContain('Page 1 of 100');
     await fireEvent.click(screen.getByLabelText(/Refused only/));
     expect(within(screen.getByRole('table', { name: 'Import report' })).getByText('bad icon')).toBeTruthy();
     expect(within(screen.getByRole('table', { name: 'Import report' })).getAllByRole('row').length).toBe(2);

@@ -140,7 +140,7 @@ describe('Settings › Discovery › Detectors: Your categories', () => {
     m.getDiscoveryCategories.mockRejectedValue(new Error('Server error'));
     render(Page);
     expect(await screen.findByText(/Couldn't load the discovery categories: Server error/)).toBeTruthy();
-    expect(screen.queryByText("You haven't added any categories yet.")).toBeNull();
+    expect(screen.queryByText('No categories of your own yet. Add one below.')).toBeNull();
     m.getDiscoveryCategories.mockResolvedValue(mine());
     await fireEvent.click(screen.getByRole('button', { name: 'Retry the discovery categories' }));
     await section();

@@ -9,6 +9,15 @@ export const DEFAULT_PAGE_SIZE = 50;
 
 const KEY_PREFIX = 'hops-rows-per-page:';
 
+/**
+ * THE rule for when a list pages (Task 67, consistency audit 2 L2): the pager shows only when the
+ * (filtered) list is longer than the smallest page size, so one short page never shows "Showing 1–12
+ * of 12" and Rows per page. Every paged list asks this (shared/Pager.svelte does).
+ */
+export function pagerShows(total: number): boolean {
+	return total > PAGE_SIZES[0];
+}
+
 /** The rows per page this browser chose for the list `listKey`, else 50. */
 export function readPageSize(listKey: string): number {
 	try {

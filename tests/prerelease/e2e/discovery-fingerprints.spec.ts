@@ -176,7 +176,7 @@ test('Export downloads hops-icon-fingerprints.csv starting with the header', asy
 test('the checked built-ins are listed read-only, and one can be switched off and back on', async ({ page }) => {
   await page.goto(PAGE);
   const filters = page.getByRole('group', { name: 'Show' });
-  await expect(filters.getByRole('button', { name: /^Built-in \d+ shown/ })).toBeVisible();
+  await expect(filters.getByRole('button', { name: /^Built-in \d+ in all/ })).toBeVisible();
   await filters.getByRole('button', { name: /^Built-in/ }).click();
   await expect(page.getByText('This version ships no built-in fingerprints')).toHaveCount(0);
   const row = rowFor(page, 'Sonarr');

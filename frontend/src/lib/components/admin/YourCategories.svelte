@@ -13,6 +13,7 @@
   import Icon from '@iconify/svelte';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import CategoryRenameForm from '$lib/components/admin/CategoryRenameForm.svelte';
+  import EmptyState from '$lib/components/shared/EmptyState.svelte';
   import { toast } from '$lib/stores/toast';
   import { nameProblem } from '$lib/icons/iconManage';
   import { iconSrc } from '$lib/utils/packagedIcon';
@@ -131,7 +132,7 @@
   <h3 id="categories-heading" class="sub-title">Your categories</h3>
   {#if loaded}
     {#if categories.length === 0}
-      <p class="muted">You haven't added any categories yet.</p>
+      <EmptyState text="No categories of your own yet. Add one below." />
     {:else}
       <ul class="cat-list" aria-label="Your categories">
         {#each categories as c (c.id)}
@@ -154,7 +155,7 @@
         {/each}
       </ul>
     {/if}
-    <form class="add-cat" onsubmit={add}>
+    <form class="add-cat" class:after-empty={categories.length === 0} onsubmit={add}>
       {#if pickIcon}
         <div class="field">
           <span>Icon</span>
@@ -185,6 +186,11 @@
 <style>
   .block {
     margin-bottom: 1.75rem;
+  }
+
+  /* Room between "No categories of your own yet." (shared/EmptyState) and the form it points to. */
+  .add-cat.after-empty {
+    margin-top: 1rem;
   }
 
   .add-cat {

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { iconSrc } from '$lib/utils/packagedIcon';
   import { onMount } from 'svelte';
-  import Icon, { listIcons } from '@iconify/svelte';
+  import { listIcons } from '@iconify/svelte';
   import Button from '$lib/components/shared/Button.svelte';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import IconManageDialogs from '$lib/components/admin/IconManageDialogs.svelte';
@@ -39,11 +39,14 @@
   import { packagedCategoryCounts, packagedCounts, type PackagedInfo } from '$lib/icons/packagedIcons';
   import CategorySelect from '$lib/components/shared/CategorySelect.svelte';
   import Pager from '$lib/components/shared/Pager.svelte';
+  import EmptyState from '$lib/components/shared/EmptyState.svelte';
+  import SortBy from '$lib/components/shared/SortBy.svelte';
+  import { clearLabel, nothingMatches } from '$lib/utils/noMatch';
   import PreviewThumb from '$lib/components/shared/PreviewThumb.svelte';
   import UploadButton from '$lib/components/shared/UploadButton.svelte';
   import LoadError from '$lib/components/shared/LoadError.svelte';
   import { endSentence } from '$lib/utils/errors';
-  import { paginate, readPageSize, DEFAULT_PAGE_SIZE } from '$lib/utils/pager';
+  import { paginate, readPageSize } from '$lib/utils/pager';
   import { untrack } from 'svelte';
 
   // Settings › Icons: one Search, Category and Sort by at the top, filtering both sections: Your icons
@@ -70,7 +73,7 @@
   let uploadResults = $state<UploadOutcome[]>([]);
   let showFromAddress = $state(false);
   let sort = $state<IconSort>('name');
-  // Your icons pages only when there are more than 50 (the shared pager, remembered in this browser).
+  // Your icons pages when the list shown is longer than 25 (the shared pager's one rule, rows per page remembered in this browser).
   const YOURS_KEY = 'settings-icons-yours';
   let yoursPage = $state(1);
   let yoursSize = $state(readPageSize(YOURS_KEY));
@@ -111,8 +114,20 @@
   // The search also finds an icon by the name or path of a place that uses it.
   let shown = $derived(filterIcons(lib.icons, query, filterCategory, usesOf));
   let sorted = $derived(sortIcons(shown, sort, usesOf));
-  let yoursPaged = $derived(uploads.length > DEFAULT_PAGE_SIZE);
-  let yoursShown = $derived(yoursPaged ? paginate(sorted, yoursPage, yoursSize).items : sorted);
+  let yoursShown = $derived(paginate(sorted, yoursPage, yoursSize).items);
+  // Every built-in icon (Built-in icons says how many), for "All categories (n)".
+  let packagedTotal = $state(0);
+  // No match: the button resets the page's Search and Category (both sections share them).
+  let chosen = $derived([filterCategory ? categoryName(filterCategory) : '']);
+  const clearFind = () => {
+    query = '';
+    filterCategory = '';
+  };
+  const SORTS: { value: IconSort; label: string }[] = [
+    { value: 'name', label: 'Name' },
+    { value: 'most-used', label: 'Most used' },
+    { value: 'unused-first', label: 'Not used first' }
+  ];
   // A new search, category or order starts Your icons at its first page.
   $effect(() => {
     void query;
@@ -219,20 +234,13 @@
   <!-- A label of its own (for=), so the list's name is "Category", not its options too. -->
   <div class="field">
     <label for="icons-category">Category</label>
-    <CategorySelect id="icons-category" categories={lib.categories} counts={bothCounts} allLabel="All categories" bind:value={filterCategory} />
+    <CategorySelect id="icons-category" categories={lib.categories} counts={bothCounts} allLabel="All categories" allCount={uploads.length + packagedTotal} bind:value={filterCategory} />
   </div>
-  <label class="field">
-    <span>Sort by</span>
-    <select bind:value={sort}>
-      <option value="name">Name</option>
-      <option value="most-used">Most used</option>
-      <option value="unused-first">Not used first</option>
-    </select>
-  </label>
+  <SortBy bind:value={sort} options={SORTS} />
 </div>
 
 <section class="block" aria-labelledby="uploads-heading">
-  <h3 id="uploads-heading" class="sub-title">{YOUR_ICONS.name}{#if loaded}{' '}<span class="heading-count">({shown.length})</span>{/if}</h3>
+  <h3 id="uploads-heading" class="sub-title">{YOUR_ICONS.name}{#if loaded}{' '}<span class="heading-count">({uploads.length})</span>{/if}</h3>
   <p class="muted small hint">{YOUR_ICONS.hint}.</p>
   <div class="toolbar" role="group" aria-label="Add icons">
     <div class="field">
@@ -276,19 +284,14 @@
     <p class="muted">Loading…</p>
   {:else if loaded}
     {#if uploads.length === 0}
-      <div class="empty-state">
-        <Icon icon="mdi:image-multiple-outline" />
-        <p>No icons of your own yet. Upload {ICON_UPLOAD_KINDS} images, one or several at a time, or add one From address.</p>
-      </div>
+      <EmptyState
+        icon="mdi:image-multiple-outline"
+        text={`No icons of your own yet. Upload ${ICON_UPLOAD_KINDS} images, one or several at a time, or add one From address.`}
+      />
     {:else if shown.length === 0}
-      <p class="muted" role="status">None of your icons match{query.trim() ? ` "${query.trim()}"` : ''}{filterCategory ? ` in ${categoryName(filterCategory)}` : ''}.</p>
+      <EmptyState text={nothingMatches(query, chosen)} clear={{ label: clearLabel(chosen), onclick: clearFind }} />
     {:else}
-      <!-- One count: this line, or the pager's "Showing x–y of n" once Your icons pages. -->
-      {#if !yoursPaged}
-        <p class="muted count" role="status">
-          {shown.length === uploads.length ? `${uploads.length} icon${uploads.length === 1 ? '' : 's'}` : `Showing ${shown.length} of ${uploads.length}`}
-        </p>
-      {/if}
+      <!-- One count: the heading's (n); the pager below says "Showing …" when it pages or a filter is on. -->
       <ul class="icon-rows" class:stale-data={loadFailed} aria-label={YOUR_ICONS.name}>
         {#each yoursShown as icon (icon.id)}
           {@const uses = usesOf(icon.id)}
@@ -327,9 +330,7 @@
           </UsageGroup>
         {/each}
       </ul>
-      {#if yoursPaged}
-        <Pager listKey={YOURS_KEY} total={sorted.length} bind:page={yoursPage} bind:size={yoursSize} name="Your icons" />
-      {/if}
+      <Pager listKey={YOURS_KEY} total={sorted.length} all={uploads.length} bind:page={yoursPage} bind:size={yoursSize} name="Your icons" />
     {/if}
   {/if}
 </section>
@@ -341,9 +342,10 @@
   {usage}
   {usageStale}
   onUsageChanged={refreshUsage}
-  {query}
-  category={filterCategory}
+  bind:query
+  bind:category={filterCategory}
   {sort}
+  bind:total={packagedTotal}
 />
 
 <YourCategories
@@ -449,11 +451,6 @@
   }
 
   .small {
-    font-size: 0.85rem;
-  }
-
-  .count {
-    margin: 0 0 0.5rem;
     font-size: 0.85rem;
   }
 

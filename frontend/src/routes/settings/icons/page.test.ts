@@ -100,6 +100,9 @@ beforeEach(() => {
 	bundled.names = ['mdi:one', 'mdi:two'];
 });
 
+/** The count in a list's pager place (shared/Pager): settings-icons-yours or settings-icons-packaged. */
+const pagerText = (list: 'yours' | 'packaged') => document.querySelector(`[data-pager="settings-icons-${list}"]`)?.textContent?.trim() ?? '';
+
 describe('/settings/icons', () => {
 	it('lists only uploads, names as text, with where each is used', async () => {
 		render(Page);
@@ -335,7 +338,11 @@ describe('/settings/icons', () => {
 		expect(rowsOf(screen.getByRole('list', { name: 'Your icons' }))).toHaveLength(1);
 		expect(screen.getByText('Showing 1 of 2')).toBeTruthy();
 		await fireEvent.input(screen.getByRole('searchbox', { name: 'Search' }), { target: { value: 'zzz' } });
-		expect(screen.getByText('None of your icons match "zzz".')).toBeTruthy();
+		// No match (Task 67): "Nothing matches …" in both sections, each with Clear search, which empties the search.
+		expect(screen.getAllByText('Nothing matches "zzz".')).toHaveLength(2);
+		await fireEvent.click(screen.getAllByRole('button', { name: 'Clear search' })[0]);
+		expect((screen.getByRole('searchbox', { name: 'Search' }) as HTMLInputElement).value).toBe('');
+		expect(rowsOf(screen.getByRole('list', { name: 'Your icons' }))).toHaveLength(2);
 	});
 
 	it('a failed load is a visible error, never "no icons"', async () => {
@@ -603,17 +610,26 @@ describe('/settings/icons', () => {
 			expect(within(l).getByRole('button', { name: 'Copy name mdi:plex' })).toBeTruthy();
 		});
 
-		it('one search across the sources, Dashboard Icons first; the source filter narrows it', async () => {
+		it('one search across the sources, Dashboard Icons first; the Source chips narrow it', async () => {
 			render(Page);
 			await list();
 			await waitFor(() => expect(pcard('simple-icons:plex')).toBeTruthy());
 			await fireEvent.input(screen.getByRole('searchbox', { name: 'Search' }), { target: { value: 'plex' } });
 			const keys = () => [...document.querySelectorAll('[aria-label="Built-in icons"] [data-key]')].map((e) => e.getAttribute('data-key'));
 			expect(keys()).toEqual(['dashboard:plex', 'mdi:plex', 'simple-icons:plex']);
-			await fireEvent.change(screen.getByLabelText('Source'), { target: { value: 'simple-icons' } });
+			// Source is the one chip look (Task 67), each chip with how many that set holds in all.
+			const chips = screen.getByRole('group', { name: 'Source' });
+			const chip = (name: string) => within(chips).getByRole('button', { name: new RegExp(`^${name} \\d+ in all$`) });
+			expect(chip('All').getAttribute('aria-pressed')).toBe('true');
+			await fireEvent.click(chip('Simple Icons'));
+			expect(chip('Simple Icons').getAttribute('aria-pressed')).toBe('true');
 			expect(keys()).toEqual(['simple-icons:plex']);
-			await fireEvent.change(screen.getByLabelText('Source'), { target: { value: 'preset' } });
-			expect(screen.getByText('No built-in icons match "plex" in Icon library.')).toBeTruthy();
+			await fireEvent.click(chip('Icon library'));
+			expect(screen.getByText('Nothing matches "plex" in Icon library.')).toBeTruthy();
+			// Clear filters resets the search and the chips.
+			await fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+			expect(chip('All').getAttribute('aria-pressed')).toBe('true');
+			expect((screen.getByRole('searchbox', { name: 'Search' }) as HTMLInputElement).value).toBe('');
 		});
 
 		it('shows one page at a time with the shared pager: 50 rows by default, Rows per page beside it', async () => {
@@ -680,11 +696,12 @@ describe('/settings/icons', () => {
 			await fireEvent.change(cat, { target: { value: 'containers' } });
 			const keys = [...document.querySelectorAll('[aria-label="Built-in icons"] [data-key]')].map((e) => e.getAttribute('data-key'));
 			expect(keys).toEqual(['dashboard:docker', 'preset:containers-generic']);
-			expect(screen.getByRole('heading', { name: 'Built-in icons (2)' })).toBeTruthy();
-			expect(screen.getByRole('heading', { name: 'Your icons (1)' })).toBeTruthy();
+			// One count per list (Task 67): the heading keeps the total, the pager's place says "Showing n of m".
+			expect(pagerText('packaged')).toMatch(/^Showing 2 of \d+$/);
+			expect(pagerText('yours')).toBe('Showing 1 of 2');
 			await fireEvent.change(cat, { target: { value: 'spare' } });
-			expect(screen.getByText('No built-in icons match in Spare.')).toBeTruthy();
-			expect(screen.getByText('None of your icons match in Spare.')).toBeTruthy();
+			expect(screen.getAllByText('Nothing matches this filter.')).toHaveLength(2);
+			expect(screen.getAllByRole('button', { name: 'Clear filters' })).toHaveLength(2);
 		});
 
 		it('a names list that failed to load is said, with the offline icons still listed', async () => {
@@ -716,7 +733,7 @@ describe('/settings/icons', () => {
 			const cat = screen.getByLabelText('Category') as HTMLSelectElement;
 			await waitFor(() =>
 				expect([...cat.options].map((o) => o.textContent)).toEqual([
-					'All categories', 'Uploads (0)', 'Discovered (1)', 'apps (0)', 'Containers (3)', 'Mine (1)', 'Spare (0)'
+					expect.stringMatching(/^All categories \(\d+\)$/), 'Uploads (0)', 'Discovered (1)', 'apps (0)', 'Containers (3)', 'Mine (1)', 'Spare (0)'
 				])
 			);
 			// The divider: the "Other categories" group after Discovered, not an option.
@@ -732,22 +749,23 @@ describe('/settings/icons', () => {
 			expect(card('Bravo').querySelector('.source-tag')?.textContent).toBe('Uploaded');
 			await fireEvent.change(cat, { target: { value: 'found' } });
 			expect(rowsOf(grid)).toHaveLength(1);
-			expect(screen.getByRole('heading', { name: 'Your icons (1)' })).toBeTruthy();
+			expect(screen.getByRole('heading', { name: 'Your icons (3)' })).toBeTruthy();
+			expect(pagerText('yours')).toBe('Showing 1 of 3');
 		});
 
-		it('one search at the top narrows both sections, each heading counting its matches', async () => {
+		it('one search at the top narrows both sections, each saying "Showing n of m" (the heading keeps the total)', async () => {
 			render(Page);
 			await screen.findByRole('list', { name: 'Your icons' });
 			await waitFor(() => expect(document.querySelector('[data-key="simple-icons:plex"]')).toBeTruthy());
 			expect(screen.getAllByRole('searchbox')).toHaveLength(1);
 			await fireEvent.input(screen.getByRole('searchbox', { name: 'Search' }), { target: { value: 'bravo' } });
-			expect(screen.getByRole('heading', { name: 'Your icons (1)' })).toBeTruthy();
-			expect(screen.getByRole('heading', { name: 'Built-in icons (0)' })).toBeTruthy();
-			expect(screen.getByText('No built-in icons match "bravo".')).toBeTruthy();
+			expect(screen.getByRole('heading', { name: 'Your icons (2)' })).toBeTruthy();
+			expect(pagerText('yours')).toBe('Showing 1 of 2');
+			expect(screen.getByText('Nothing matches "bravo".')).toBeTruthy();
 			await fireEvent.input(screen.getByRole('searchbox', { name: 'Search' }), { target: { value: 'plex' } });
 			// Your icons also match by a place that uses them (Alpha is used by the tile Plex).
-			expect(screen.getByRole('heading', { name: 'Your icons (1)' })).toBeTruthy();
-			expect(screen.getByRole('heading', { name: 'Built-in icons (3)' })).toBeTruthy();
+			expect(pagerText('yours')).toBe('Showing 1 of 2');
+			expect(pagerText('packaged')).toMatch(/^Showing 3 of \d+$/);
 		});
 
 		it('hovering, focusing or Enter on a thumbnail shows a larger preview with the name and source; Escape closes it', async () => {

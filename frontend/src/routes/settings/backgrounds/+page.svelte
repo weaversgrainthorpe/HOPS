@@ -7,6 +7,9 @@
   import UsageGroup from '$lib/components/shared/UsageGroup.svelte';
   import CategorySelect from '$lib/components/shared/CategorySelect.svelte';
   import Pager from '$lib/components/shared/Pager.svelte';
+  import EmptyState from '$lib/components/shared/EmptyState.svelte';
+  import SortBy from '$lib/components/shared/SortBy.svelte';
+  import { clearLabel, nothingMatches } from '$lib/utils/noMatch';
   import PreviewThumb from '$lib/components/shared/PreviewThumb.svelte';
   import UploadButton from '$lib/components/shared/UploadButton.svelte';
   import LoadError from '$lib/components/shared/LoadError.svelte';
@@ -18,7 +21,7 @@
   import type { BackgroundPlaceRef } from '$lib/editor/reportActions';
   import { toast } from '$lib/stores/toast';
   import { presetUrl } from '$lib/utils/presetUrl';
-  import { paginate, readPageSize, DEFAULT_PAGE_SIZE } from '$lib/utils/pager';
+  import { paginate, readPageSize } from '$lib/utils/pager';
   import {
     getBackgrounds,
     getBackgroundUsage,
@@ -144,9 +147,8 @@
   const passes = (p: Picture) => matchesBackground(p, filterCategory, query, categoryName, usesOf(p.url));
   let shownMine = $derived(sortBackgrounds(mine.filter(passes), sort, usesOf, bytesOf));
   let shownPresets = $derived(sortBackgrounds(presets.filter(passes), sort, usesOf, bytesOf));
-  // Your backgrounds pages only when you have more than 50 (as Your icons); the built-in ones always.
-  let yoursPaged = $derived(mine.length > DEFAULT_PAGE_SIZE);
-  let yoursShown = $derived(yoursPaged ? paginate(shownMine, yoursPage, yoursSize).items : shownMine);
+  // Each list pages when what it shows is longer than 25 (the shared pager's one rule).
+  let yoursShown = $derived(paginate(shownMine, yoursPage, yoursSize).items);
   let builtinShown = $derived(paginate(shownPresets, builtinPage, builtinSize).items);
   // A new search, category or order starts both lists at their first page.
   $effect(() => {
@@ -159,9 +161,18 @@
     });
   });
 
-  /** "None of your backgrounds match "x" in Network." */
-  const noMatch = (lead: string) =>
-    `${lead}${query.trim() ? ` "${query.trim()}"` : ''}${filterCategory ? ` in ${categoryName(filterCategory)}` : ''}.`;
+  // No match: "Nothing matches "x" in Network.", and the button resets the page's Search and Category.
+  let chosen = $derived([filterCategory ? categoryName(filterCategory) : '']);
+  const clearFind = () => {
+    query = '';
+    filterCategory = '';
+  };
+  const SORTS: { value: BackgroundSort; label: string }[] = [
+    { value: 'name', label: 'Name' },
+    { value: 'most-used', label: 'Most used' },
+    { value: 'unused-first', label: 'Not used first' },
+    { value: 'largest', label: 'Largest file first' }
+  ];
 
   async function loadList() {
     try {
@@ -441,23 +452,16 @@
       categories={allCategories}
       counts={bothCounts}
       allLabel="All categories"
+      allCount={listLoaded ? mine.length + presets.length : undefined}
       firstIds={BACKGROUND_FIRST_CATEGORY_IDS}
       bind:value={filterCategory}
     />
   </div>
-  <label class="field">
-    <span>Sort by</span>
-    <select bind:value={sort}>
-      <option value="name">Name</option>
-      <option value="most-used">Most used</option>
-      <option value="unused-first">Not used first</option>
-      <option value="largest">Largest file first</option>
-    </select>
-  </label>
+  <SortBy bind:value={sort} options={SORTS} />
 </div>
 
 <section class="block" aria-labelledby="mine-heading">
-  <h3 id="mine-heading" class="sub-title">Your backgrounds{#if listLoaded}{' '}<span class="heading-count">({shownMine.length})</span>{/if}</h3>
+  <h3 id="mine-heading" class="sub-title">Your backgrounds{#if listLoaded}{' '}<span class="heading-count">({mine.length})</span>{/if}</h3>
   <p class="muted small hint">Pictures you uploaded, for your dashboards, tabs and folders.</p>
   <div class="toolbar" role="group" aria-label="Add backgrounds">
     <div class="field">
@@ -499,25 +503,15 @@
     <p class="muted">Loading…</p>
   {:else if listLoaded}
     {#if mine.length === 0}
-      <div class="empty-state">
-        <Icon icon="mdi:image-multiple-outline" />
-        <p>No backgrounds of your own yet. Upload JPEG, PNG, GIF or WebP pictures, one or several at a time.</p>
-      </div>
+      <EmptyState icon="mdi:image-multiple-outline" text="No backgrounds of your own yet. Upload JPEG, PNG, GIF or WebP pictures, one or several at a time." />
     {:else if shownMine.length === 0}
-      <p class="muted" role="status">{noMatch('None of your backgrounds match')}</p>
+      <EmptyState text={nothingMatches(query, chosen)} clear={{ label: clearLabel(chosen), onclick: clearFind }} />
     {:else}
-      <!-- One count: this line, or the pager's "Showing x–y of n" once Your backgrounds pages. -->
-      {#if !yoursPaged}
-        <p class="muted count" role="status">
-          {shownMine.length === mine.length ? `${mine.length} background${mine.length === 1 ? '' : 's'}` : `Showing ${shownMine.length} of ${mine.length}`}
-        </p>
-      {/if}
+      <!-- One count: the heading's (n); the pager below says "Showing …" when it pages or a filter is on. -->
       <ul class="bg-rows" class:stale-data={!!listError} aria-label="Your backgrounds">
         {#each yoursShown as p (p.url)}{@render row(p, true)}{/each}
       </ul>
-      {#if yoursPaged}
-        <Pager listKey={YOURS_KEY} total={shownMine.length} bind:page={yoursPage} bind:size={yoursSize} name="Your backgrounds" />
-      {/if}
+      <Pager listKey={YOURS_KEY} total={shownMine.length} all={mine.length} bind:page={yoursPage} bind:size={yoursSize} name="Your backgrounds" />
     {/if}
   {/if}
   <p class="muted small limit-note">
@@ -526,18 +520,18 @@
 </section>
 
 <section class="block" aria-labelledby="builtin-heading">
-  <h3 id="builtin-heading" class="sub-title">Built-in backgrounds <span class="heading-count">({shownPresets.length})</span></h3>
+  <h3 id="builtin-heading" class="sub-title">Built-in backgrounds <span class="heading-count">({presets.length})</span></h3>
   <p class="muted small hint">
     Pictures that come with HOPS. They can't be changed or deleted here. The search at the top of the page matches their names,
     categories and the places that use them.
   </p>
   {#if shownPresets.length === 0}
-    <p class="muted" role="status">{noMatch('No built-in backgrounds match')}</p>
+    <EmptyState text={nothingMatches(query, chosen)} clear={{ label: clearLabel(chosen), onclick: clearFind }} />
   {:else}
     <ul class="bg-rows" aria-label="Built-in backgrounds">
       {#each builtinShown as p (p.url)}{@render row(p, false)}{/each}
     </ul>
-    <Pager listKey={BUILTIN_KEY} total={shownPresets.length} bind:page={builtinPage} bind:size={builtinSize} name="Built-in backgrounds" />
+    <Pager listKey={BUILTIN_KEY} total={shownPresets.length} all={presets.length} bind:page={builtinPage} bind:size={builtinSize} name="Built-in backgrounds" />
   {/if}
 </section>
 
@@ -687,11 +681,6 @@
   .small a {
     color: var(--text-primary);
     text-decoration: underline;
-  }
-
-  .count {
-    margin: 0 0 0.5rem;
-    font-size: 0.85rem;
   }
 
   .upload-results {
