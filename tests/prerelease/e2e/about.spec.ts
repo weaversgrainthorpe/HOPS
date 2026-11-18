@@ -56,7 +56,14 @@ test('About: Offline copy is a plain line, not a version box; the dialog wraps a
   const dlg = page.getByRole('dialog', { name: 'HOPS' });
   await expect(dlg).toBeVisible();
   await page.setViewportSize({ width: 375, height: 800 });
-  await expect(dlg.locator('.version-item')).toHaveCount(2);
+  // One Version line (the page's and the server's version are one), inside the dialog's width.
+  const version = dlg.locator('.version-item');
+  await expect(version).toHaveCount(1);
+  await expect(version.locator('.caption')).toHaveText('Version');
+  await expect(version.locator('.value')).toHaveText(/^\d+\.\d+\.\d+/);
+  const vBox = await version.boundingBox();
+  const dBox = await dlg.locator('.modal-body').boundingBox();
+  expect(vBox && dBox && vBox.x + vBox.width <= dBox.x + dBox.width + 1, 'Version line fits the dialog').toBeTruthy();
   const line = dlg.getByTestId('offline-copy');
   await expect(line).toContainText(/^\s*Offline copy: \S.{20,}/);
   await expect(line.locator('xpath=ancestor::*[contains(@class,"version-info")]')).toHaveCount(0);
