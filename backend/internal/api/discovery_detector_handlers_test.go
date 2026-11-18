@@ -338,3 +338,46 @@ func TestDetectorSaveErrorsAre400WithReasonAndStoreErrorIs500(t *testing.T) {
 		t.Errorf("store error: %d %v, want 500", code, out)
 	}
 }
+
+// A detector's icon is what the icon editor gives (an Iconify name, an icon
+// library picture, a packaged Dashboard Icons picture), a packaged slug, or
+// none; anything else is refused in words, on create and on edit.
+func TestDetectorIconShapes(t *testing.T) {
+	h, db := setupTestRouter(t)
+	c := newClient(t, h)
+	names, err := shippedDashboardIcons()
+	if err != nil || len(names) == 0 {
+		t.Fatalf("no packaged icons: %v", err)
+	}
+	db.Exec("INSERT INTO icons (id, name, icon, category_id, image_url) VALUES ('addr-ab12','A','', 'uploads','/icons/addr-ab12.png')")
+	n := 0
+	create := func(icon string) (int, map[string]interface{}) {
+		n++
+		return c.do("POST", "/api/discovery/detectors", map[string]interface{}{
+			"name": "icon-shape-" + strings.Repeat("x", n), "ports": []int{8123}, "titleContains": []string{"Icon shape"}, "icon": icon,
+		})
+	}
+	for _, ok := range []string{"", "mdi:server", names[0], "/api/icons/dashboard/" + names[0] + ".svg", "/icons/addr-ab12.png"} {
+		code, out := create(ok)
+		if code != http.StatusCreated || out["icon"] != ok {
+			t.Errorf("%q: %d %v", ok, code, out)
+		}
+	}
+	for _, bad := range []string{"/icons/not-in-the-library.png", "/etc/passwd", "https://example.invalid/x.png", "no-such-packaged-icon-zzz"} {
+		code, out := create(bad)
+		if code != http.StatusBadRequest || !strings.Contains(errText(out), "Choose one with Edit icon") {
+			t.Errorf("%q should be refused: %d %v", bad, code, out)
+		}
+	}
+	code, out := create("mdi:server")
+	if code != http.StatusCreated {
+		t.Fatalf("create: %d %v", code, out)
+	}
+	id := out["id"].(string)
+	code, out = c.do("PATCH", "/api/discovery/detectors/"+id, map[string]interface{}{
+		"name": "icon-shape-edit", "ports": []int{8123}, "titleContains": []string{"Icon shape"}, "icon": "/etc/passwd",
+	})
+	if code != http.StatusBadRequest || !strings.Contains(errText(out), "Choose one with Edit icon") {
+		t.Errorf("edit with a bad icon: %d %v", code, out)
+	}
+}

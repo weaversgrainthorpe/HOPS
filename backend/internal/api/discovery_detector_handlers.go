@@ -222,6 +222,21 @@ func (r *Router) handleGetDetector(w http.ResponseWriter, _ *http.Request, id st
 
 // handleCreateDetector: POST /api/discovery/detectors
 // Body is a detectorWire-like payload; server generates ID from name.
+// detectorIconProblem: why a detector can't have this icon, or "" when it
+// can. The icon is what the icon editor gives (an Iconify name, or a picture
+// HOPS serves: one of the icon library's or a packaged Dashboard Icons
+// picture), a packaged slug (a built-in detector's own), or none. It is the
+// fingerprints' rule (iconExistsLookup), so a tile made from a scan result
+// always gets an icon that draws (discovery.RouteTileIcon). The icon is
+// trimmed in place.
+func (r *Router) detectorIconProblem(icon *string) string {
+	*icon = strings.TrimSpace(*icon)
+	if *icon == "" || r.iconExistsLookup(*icon) {
+		return ""
+	}
+	return "That icon can't be used for a detector. Choose one with Edit icon beside Icon."
+}
+
 func (r *Router) handleCreateDetector(w http.ResponseWriter, req *http.Request) {
 	var body detectorWire
 	if err := json.NewDecoder(req.Body).Decode(&body); err != nil {
@@ -231,6 +246,10 @@ func (r *Router) handleCreateDetector(w http.ResponseWriter, req *http.Request) 
 	body.Name = strings.TrimSpace(body.Name)
 	if body.Name == "" {
 		writeJSONError(w, "Give the detector a name.", http.StatusBadRequest)
+		return
+	}
+	if p := r.detectorIconProblem(&body.Icon); p != "" {
+		writeJSONError(w, p, http.StatusBadRequest)
 		return
 	}
 	id, err := r.uniqueUserDetectorID(body.Name)
@@ -289,6 +308,10 @@ func (r *Router) handleUpdateDetector(w http.ResponseWriter, req *http.Request, 
 	body.Name = strings.TrimSpace(body.Name)
 	if body.Name == "" {
 		writeJSONError(w, "Give the detector a name.", http.StatusBadRequest)
+		return
+	}
+	if p := r.detectorIconProblem(&body.Icon); p != "" {
+		writeJSONError(w, p, http.StatusBadRequest)
 		return
 	}
 

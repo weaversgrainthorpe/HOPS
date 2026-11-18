@@ -665,6 +665,7 @@ func (r *Router) setupRoutes() {
 	}))
 	// Where each background picture is used, and each upload's size (admin-only, GET only): Settings › Backgrounds.
 	r.handle("/api/backgrounds/usage", r.protected(r.handleBackgroundUsage))
+	r.handle("/api/backgrounds/from-address", r.protected(r.handleBackgroundFromAddress))
 	r.handle("/api/backgrounds/categories", r.protected(r.handleBackgroundCategories))
 	r.handle("/api/backgrounds/categories/", r.protected(r.handleBackgroundCategoryActions))
 	r.handle("/api/backgrounds/", r.protected(r.handleBackgroundActions))

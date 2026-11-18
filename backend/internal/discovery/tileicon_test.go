@@ -88,6 +88,9 @@ func TestRouteTileIcon(t *testing.T) {
 		{"", "", ""},
 		{"mdi:server", "mdi:server", ""},
 		{"proxmox", "", "/api/icons/dashboard/proxmox.svg"},
+		// What the icon editor stores for a detector, fingerprint or category: the tile's picture as it is.
+		{"/icons/addr-1a2b.png", "", "/icons/addr-1a2b.png"},
+		{"/api/icons/dashboard/plex.svg", "", "/api/icons/dashboard/plex.svg"},
 	} {
 		if n, u := RouteTileIcon(c.in); n != c.name || u != c.url {
 			t.Errorf("RouteTileIcon(%q) = %q, %q; want %q, %q", c.in, n, u, c.name, c.url)

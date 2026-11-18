@@ -1,0 +1,193 @@
+package api
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
+)
+
+// POST /api/backgrounds/from-address: "From address" for backgrounds, on
+// Settings › Backgrounds and in the background picker (the icons' From
+// address, for pictures). The picture is always copied into HOPS, so a
+// dashboard's backdrop never depends on another site. Admin-only (protected).
+//
+//   - {"url": "https://…/photo.jpg"}: the server fetches the picture once
+//     (the lookup's fetcher: the shared SSRF policy, bounded redirects, no
+//     credentials), runs a background upload's checks on it (the background
+//     size limit, JPEG/PNG/GIF/WebP, the header check), and returns it as a
+//     preview {"dataUrl", "contentType", "bytes"}. Nothing is saved.
+//   - {"dataUrl": "data:image/…", "name": "…", "category": "…"}: Add. The
+//     previewed picture is saved as one of Your backgrounds in that category
+//     (Uploads when none). The same picture twice is one background (named by
+//     a hash of its bytes); {"id", "url", "name", "category", "created"} is
+//     returned.
+//
+// Every refusal says what happened and what to do next.
+
+// addressBackgroundPrefix starts the id (and file name) of a background added
+// From address; the rest is a hash of its bytes.
+const addressBackgroundPrefix = "addr-"
+
+// backgroundTypes are the pictures a background can be, with their file extensions.
+var backgroundTypes = map[string]string{
+	"image/jpeg": ".jpg",
+	"image/png":  ".png",
+	"image/gif":  ".gif",
+	"image/webp": ".webp",
+}
+
+// checkBackgroundPicture runs a background upload's checks on a fetched
+// picture: its type and its header. The error is in words.
+func checkBackgroundPicture(ct string, data []byte) (string, error) {
+	ext, ok := backgroundTypes[ct]
+	if !ok {
+		return "", fmt.Errorf("the picture is of a type a background can't be (%s); a background can be a JPEG, PNG, GIF or WebP picture", ct)
+	}
+	format, err := checkImageHeader(data)
+	if err != nil {
+		return "", fmt.Errorf("the picture can't be used: %s", err.Error())
+	}
+	if !formatMatchesContentType(format, ct) {
+		return "", errors.New("the picture can't be used: " + unreadablePicture)
+	}
+	return ext, nil
+}
+
+func (r *Router) handleBackgroundFromAddress(w http.ResponseWriter, req *http.Request) {
+	if req.Method != http.MethodPost {
+		writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	limit := int64(r.settings.GetInt(uploadBackground.key))
+	var body struct {
+		URL      string `json:"url"`
+		DataURL  string `json:"dataUrl"`
+		Name     string `json:"name"`
+		Category string `json:"category"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, req.Body, limit*4/3+multipartOverhead)).Decode(&body); err != nil {
+		var mbe *http.MaxBytesError
+		if errors.As(err, &mbe) {
+			writeJSONError(w, uploadTooLargeMessage(uploadBackground, 0, limit), http.StatusRequestEntityTooLarge)
+			return
+		}
+		writeDevRefusal(w, "The request needs a JSON body: {\"url\": \"https://…\"} to fetch a picture, or {\"dataUrl\": \"data:image/…\", \"name\": \"…\", \"category\": \"…\"} to add it", http.StatusBadRequest)
+		return
+	}
+
+	if body.DataURL != "" {
+		r.addBackgroundFromAddress(w, body.DataURL, body.Name, body.Category, limit)
+		return
+	}
+
+	u, err := discovery.ParseLookupURL(body.URL)
+	if err != nil {
+		writeJSONError(w, "Paste the picture's whole web address, starting with http:// or https:// (for example https://example.com/photo.jpg).", http.StatusBadRequest)
+		return
+	}
+	if !r.lookupLimiter.Allow(r.clientIP(req)) {
+		writeJSONError(w, "Too many picture addresses were tried in the last minute. Wait a minute, then try again.", http.StatusTooManyRequests)
+		return
+	}
+	select {
+	case r.lookupSlots <- struct{}{}:
+		defer func() { <-r.lookupSlots }()
+	default:
+		writeJSONError(w, "HOPS is already getting several pictures. Try again in a moment.", http.StatusTooManyRequests)
+		return
+	}
+	img, err := discovery.FetchImage(req.Context(), u, limit, nil)
+	if err != nil {
+		if fe, ok := discovery.IsImageFetchError(err); ok && fe.TooLarge {
+			writeJSONError(w, fmt.Sprintf("The picture at that address is larger than the largest %s (%s). Choose a smaller picture, or raise the limit in Settings › Global settings › Uploads.", uploadBackground.largest, formatMB(limit)), http.StatusRequestEntityTooLarge)
+			return
+		}
+		writeJSONError(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	// The same checks Add runs, so a picture that can't be used is said now.
+	if _, err := checkBackgroundPicture(img.ContentType, img.Data); err != nil {
+		msg := err.Error()
+		writeJSONError(w, strings.ToUpper(msg[:1])+msg[1:]+". Choose another picture.", http.StatusBadRequest)
+		return
+	}
+	writeJSON(w, map[string]interface{}{
+		"dataUrl":     discovery.FaviconDataURL(img.ContentType, img.Data),
+		"contentType": img.ContentType,
+		"bytes":       len(img.Data),
+	})
+}
+
+// addBackgroundFromAddress saves a previewed picture (a data: address) as one
+// of Your backgrounds, unless the same picture is already one.
+func (r *Router) addBackgroundFromAddress(w http.ResponseWriter, dataURL, name, category string, limit int64) {
+	ct, data, err := decodeImageDataURL(dataURL)
+	if err != nil {
+		writeJSONError(w, "The picture couldn't be added: "+strings.Replace(err.Error(), pageIconSubject, pictureSubject, 1)+". Click Preview again.", http.StatusBadRequest)
+		return
+	}
+	if int64(len(data)) > limit {
+		writeJSONError(w, uploadTooLargeMessage(uploadBackground, int64(len(data)), limit), http.StatusRequestEntityTooLarge)
+		return
+	}
+	ext, err := checkBackgroundPicture(ct, data)
+	if err != nil {
+		writeJSONError(w, "The picture couldn't be added: "+err.Error()+". Choose another picture.", http.StatusBadRequest)
+		return
+	}
+	name = strings.TrimSpace(name)
+	if name == "" {
+		writeJSONError(w, "Give the picture a name.", http.StatusBadRequest)
+		return
+	}
+	if len([]rune(name)) > maxIconNameLen {
+		writeJSONError(w, fmt.Sprintf("The name is too long: at most %d characters.", maxIconNameLen), http.StatusBadRequest)
+		return
+	}
+	if category == "" {
+		category = "uploaded"
+	}
+	id := addressBackgroundPrefix + pictureHash(data)
+
+	// The same picture already one of Your backgrounds: that one, not a copy.
+	r.bgMu.Lock()
+	existing, lerr := r.loadBackgroundData()
+	if lerr == nil {
+		for _, im := range existing.Images {
+			if im.ID == id {
+				r.bgMu.Unlock()
+				writeJSON(w, map[string]interface{}{"id": im.ID, "url": im.URL, "name": im.Name, "category": im.Category, "created": false})
+				return
+			}
+		}
+	}
+	r.bgMu.Unlock()
+	if lerr != nil {
+		slog.Error("background from address: could not read the backgrounds list", "component", "backgrounds", "error", lerr)
+		writeJSONError(w, plainFailure("Couldn't read Settings › Backgrounds", lerr), http.StatusInternalServerError)
+		return
+	}
+
+	dir := filepath.Join(r.config.DataDir, "backgrounds")
+	if err := os.MkdirAll(dir, 0755); err != nil { // #nosec G301 -- data dir for non-secret files (icons, backgrounds); HOPS is the only service user, accepted in triage
+		writePlainErrorNext(w, http.StatusInternalServerError, "Couldn't save the picture", "See Settings › Logs.", err)
+		return
+	}
+	saved, status, words, err := r.storeBackground(dir, id, id+ext, data, name, category)
+	if status != 0 {
+		if err != nil {
+			writePlainErrorNext(w, status, words, "See Settings › Logs.", err)
+		} else {
+			writeJSONError(w, words, status)
+		}
+		return
+	}
+	writeJSON(w, map[string]interface{}{"id": saved.ID, "url": saved.URL, "name": saved.Name, "category": saved.Category, "created": true})
+}

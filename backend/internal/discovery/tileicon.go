@@ -16,13 +16,17 @@ import (
 const DashboardIconPrefix = "/api/icons/dashboard/"
 
 // RouteTileIcon routes a suggested icon into a tile's fields: an Iconify name
-// ("mdi:server", anything with a colon) stays an icon; a bare slug
-// ("proxmox") is the packaged Dashboard Icon of that name. At most one of the
-// two is set; "" gives neither.
+// ("mdi:server", anything with a colon) stays an icon; a picture HOPS serves
+// ("/icons/…", "/api/icons/dashboard/….svg": what the icon editor stores for
+// a detector, a fingerprint or a category) is the tile's picture as it is; a
+// bare slug ("proxmox") is the packaged Dashboard Icon of that name. At most
+// one of the two is set; "" gives neither.
 func RouteTileIcon(icon string) (iconName, iconURL string) {
 	switch {
 	case icon == "":
 		return "", ""
+	case strings.HasPrefix(icon, "/"):
+		return "", icon
 	case strings.Contains(icon, ":"):
 		return icon, ""
 	default:

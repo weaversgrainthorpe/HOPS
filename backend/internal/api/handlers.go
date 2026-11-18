@@ -2776,46 +2776,54 @@ func (r *Router) handleUploadBackground(w http.ResponseWriter, req *http.Request
 		return
 	}
 
-	// Save file
-	destPath := filepath.Join(backgroundsDir, filename)
-	if err := os.WriteFile(destPath, fileData, 0644); err != nil { // #nosec G306 -- non-secret public asset/metadata (icon, background, port hint); served to the browser anyway
-		_ = os.Remove(destPath)
-		writePlainErrorNext(w, http.StatusInternalServerError, "Couldn't save the file", "See Settings › Logs.", err)
-		return
-	}
-
 	// Use original filename as name if not provided
 	if name == "" {
 		name = strings.TrimSuffix(header.Filename, filepath.Ext(header.Filename))
 	}
+	saved, status, words, err := r.storeBackground(backgroundsDir, imageID, filename, fileData, name, category)
+	if status != 0 {
+		if err != nil {
+			writePlainErrorNext(w, status, words, "See Settings › Logs.", err)
+		} else {
+			writeJSONError(w, words, status)
+		}
+		return
+	}
+	writeJSON(w, map[string]interface{}{
+		"success":  true,
+		"id":       saved.ID,
+		"url":      saved.URL,
+		"name":     saved.Name,
+		"category": saved.Category,
+		"source":   "uploaded",
+	})
+}
 
-	// Return the URL path for the uploaded file
-	urlPath := "/backgrounds/" + filename
+// storeBackground writes a checked picture into the backgrounds folder and
+// records it in Settings › Backgrounds (an upload and From address both end
+// here). A refusal or failure returns its HTTP status and words (with the
+// raw error for the log when it is a server fault); status 0 is success. A
+// failed record removes the file again, so nothing is left half-done, and a
+// category deleted meanwhile is refused (never a picture no list shows).
+func (r *Router) storeBackground(dir, id, filename string, data []byte, name, category string) (BackgroundImage, int, string, error) {
+	destPath := filepath.Join(dir, filename)
+	if err := os.WriteFile(destPath, data, 0644); err != nil { // #nosec G306 -- non-secret public asset/metadata (icon, background, port hint); served to the browser anyway
+		_ = os.Remove(destPath)
+		return BackgroundImage{}, http.StatusInternalServerError, "Couldn't save the file", err
+	}
+	img := BackgroundImage{ID: id, Name: name, URL: "/backgrounds/" + filename, Category: category, Source: "uploaded"}
 
-	// Add to background metadata
-	// A failed metadata save is an error the user sees (never a "success"
-	// whose background then doesn't appear in the list); the file is removed
-	// so nothing is left half-done.
 	r.bgMu.Lock()
 	defer r.bgMu.Unlock()
 	bgData, err := r.loadBackgroundData()
 	if err == nil && backgroundCategoryIndex(bgData, category) < 0 {
-		// The category was deleted (in another tab, say) since the page listed it: never record a
-		// picture in a category no list shows.
 		if rerr := os.Remove(destPath); rerr != nil {
 			slog.Warn("background upload: could not remove the file after refusing its category", "component", "backgrounds", "path", destPath, "error", rerr)
 		}
-		writeJSONError(w, "That category doesn't exist. Reload the page and choose another.", http.StatusBadRequest)
-		return
+		return BackgroundImage{}, http.StatusBadRequest, "That category doesn't exist. Reload the page and choose another.", nil
 	}
 	if err == nil {
-		bgData.Images = append(bgData.Images, BackgroundImage{
-			ID:       imageID,
-			Name:     name,
-			URL:      urlPath,
-			Category: category,
-			Source:   "uploaded",
-		})
+		bgData.Images = append(bgData.Images, img)
 		err = r.saveBackgroundData(bgData)
 	}
 	if err != nil {
@@ -2823,18 +2831,9 @@ func (r *Router) handleUploadBackground(w http.ResponseWriter, req *http.Request
 		if rerr := os.Remove(destPath); rerr != nil {
 			slog.Warn("background upload: could not remove the file after a failed save", "component", "backgrounds", "path", destPath, "error", rerr)
 		}
-		writeJSONError(w, plainFailure("Couldn't add the picture to Settings › Backgrounds", err), http.StatusInternalServerError)
-		return
+		return BackgroundImage{}, http.StatusInternalServerError, plainFailure("Couldn't add the picture to Settings › Backgrounds", err), nil
 	}
-
-	writeJSON(w, map[string]interface{}{
-		"success":  true,
-		"id":       imageID,
-		"url":      urlPath,
-		"name":     name,
-		"category": category,
-		"source":   "uploaded",
-	})
+	return img, 0, "", nil
 }
 
 // handleUploadIcon handles icon image uploads with automatic resizing

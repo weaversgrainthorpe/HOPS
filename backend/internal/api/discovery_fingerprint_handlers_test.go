@@ -196,6 +196,20 @@ func TestFingerprintIconForms(t *testing.T) {
 			t.Errorf("%q should be refused: %d %v", bad, code, out)
 		}
 	}
+	// The pictures the icon editor gives: a packaged Dashboard Icons picture, and a picture of the
+	// icon library (kept as it is: a file name's case matters). A picture that isn't one is refused.
+	if code, out := add("/api/icons/dashboard/" + slug + ".svg"); code != 201 || out["icon"] != "/api/icons/dashboard/"+slug+".svg" {
+		t.Errorf("packaged picture: %d %v", code, out)
+	}
+	db.Exec("INSERT INTO icons (id, name, icon, category_id, image_url) VALUES ('addr-Ab12','A','', 'uploads','/icons/addr-Ab12.png')")
+	if code, out := add("/icons/addr-Ab12.png"); code != 201 || out["icon"] != "/icons/addr-Ab12.png" {
+		t.Errorf("library picture: %d %v", code, out)
+	}
+	for _, bad := range []string{"/icons/not-in-the-library.png", "/api/icons/dashboard/no-such-packaged-icon-zzz.svg", "/etc/passwd", "/icons/../x.png"} {
+		if code, out := add(bad); code != 400 || !strings.Contains(errText(out), "unknown icon") {
+			t.Errorf("%q should be refused: %d %v", bad, code, out)
+		}
+	}
 	// Mixed case is stored lowercase.
 	code, out := add("MDI:Server")
 	if code != 201 || out["icon"] != "mdi:server" {

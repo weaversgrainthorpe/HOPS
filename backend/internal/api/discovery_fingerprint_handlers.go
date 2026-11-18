@@ -159,7 +159,7 @@ func (r *Router) handleAddFingerprint(w http.ResponseWriter, req *http.Request) 
 		writeJSONError(w, "Enter the icon number.", http.StatusBadRequest)
 		return
 	}
-	f := discovery.Fingerprint{Hash: *b.Hash, Name: str(b.Name), Category: str(b.Category), Icon: strings.ToLower(strings.TrimSpace(str(b.Icon))), Hint: str(b.Hint), Source: str(b.Source)}
+	f := discovery.Fingerprint{Hash: *b.Hash, Name: str(b.Name), Category: str(b.Category), Icon: fingerprintIcon(str(b.Icon)), Hint: str(b.Hint), Source: str(b.Source)}
 	if err := r.discoveryStore.AddFingerprint(f, r.discoveryOrch.Registry().FaviconClaimant()); err != nil {
 		writeFingerprintErr(w, "add", err)
 		return
@@ -229,7 +229,7 @@ func (r *Router) handleUpdateFingerprint(w http.ResponseWriter, req *http.Reques
 		cur.Category = *b.Category
 	}
 	if b.Icon != nil {
-		cur.Icon = strings.ToLower(strings.TrimSpace(*b.Icon))
+		cur.Icon = fingerprintIcon(*b.Icon)
 	}
 	if b.Hint != nil {
 		cur.Hint = *b.Hint
@@ -303,11 +303,40 @@ func packagedIconKnown(slug string) bool {
 	return packagedIconSet[slug]
 }
 
+// fingerprintIcon is how a fingerprint's icon is stored: a name (an Iconify
+// name, a packaged slug or an icon id) in lower case; a picture HOPS serves
+// (what the icon editor gives for an uploaded or Dashboard Icons picture) as
+// it is, since a file name's case matters.
+func fingerprintIcon(icon string) string {
+	icon = strings.TrimSpace(icon)
+	if strings.HasPrefix(icon, "/") {
+		return icon
+	}
+	return strings.ToLower(icon)
+}
+
 // iconExistsLookup is the Store's icon check. An icon is valid when it is an
-// icons.id row, a packaged Dashboard Icons slug, or an Iconify "prefix:name".
-// The caller stores the lowercased value. A lookup error is logged and
-// refuses the icon (fail closed).
+// icons.id row, a packaged Dashboard Icons slug, an Iconify "prefix:name", or
+// a picture the icon editor gives: an icon library picture (/icons/…, a row
+// of the library) or a packaged Dashboard Icons picture
+// (/api/icons/dashboard/<slug>.svg). A lookup error is logged and refuses the
+// icon (fail closed).
 func (r *Router) iconExistsLookup(id string) bool {
+	if strings.HasPrefix(id, "/") {
+		if slug, ok := strings.CutPrefix(id, "/api/icons/dashboard/"); ok {
+			slug, svg := strings.CutSuffix(slug, ".svg")
+			return svg && packagedIconKnown(slug)
+		}
+		if !validIconImageURL(id) {
+			return false
+		}
+		var n int
+		if err := r.db.QueryRow(`SELECT COUNT(*) FROM icons WHERE image_url = ?`, id).Scan(&n); err != nil {
+			slog.Error("discovery: icon existence check failed", "component", "discovery", "icon", id, "error", err)
+			return false
+		}
+		return n > 0
+	}
 	id = strings.ToLower(id)
 	if iconifyName.MatchString(id) || packagedIconKnown(id) {
 		return true
