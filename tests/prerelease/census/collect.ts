@@ -215,9 +215,17 @@ export function collectInPage(args: CollectArgs): CollectResult {
     e.matches(BUTTONISH) && !shownText(e) && !!e.querySelector('svg, img, [class*="icon"], iconify-icon') && !e.matches('input');
 
   // ---- role
+  // A control's state is part of its role, so a disabled Save or the chosen chip isn't counted as
+  // "another look" of the enabled or unchosen one.
+  const stateOf = (e: Element, role: string) => {
+    if (!/^(button|field|chip|tab|menu-item)/.test(role)) return '';
+    if (e.matches(':disabled, [aria-disabled=true]')) return ' (disabled)';
+    if (e.matches('[aria-pressed=true], [aria-selected=true], [aria-current]:not([aria-current=false]), [aria-checked=true]:not(input)')) return ' (chosen)';
+    return '';
+  };
   const roleOf = (e: Element): string | null => {
-    if (e.matches(BUTTONISH) && isIconOnly(e)) return 'button-icon';
-    for (const [role, sel] of ROLE_RULES) if (e.matches(sel)) return role;
+    if (e.matches(BUTTONISH) && isIconOnly(e)) return 'button-icon' + stateOf(e, 'button-icon');
+    for (const [role, sel] of ROLE_RULES) if (e.matches(sel)) return role + stateOf(e, role);
     return null;
   };
 
@@ -403,7 +411,7 @@ export function collectInPage(args: CollectArgs): CollectResult {
       if (role) result.elements.push({ role, sel, text, look: lookOf(e, role) });
 
       // icon-only buttons: an accessible name and a hover name
-      if (role === 'button-icon') {
+      if (role?.startsWith('button-icon')) {
         result.iconButtonCount++;
         const name = accName(e);
         const hover = (e.getAttribute('title') ?? '').trim();

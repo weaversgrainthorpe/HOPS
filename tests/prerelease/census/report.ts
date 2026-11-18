@@ -175,7 +175,9 @@ export function buildReport(): { reportPath: string; galleryPath: string; summar
   lines.push('');
   lines.push('Distinct looks per role in each theme and size. A look is the computed colour, background, font size and weight, ' +
     'style, line height, decoration, padding, radius, border, family (and height for buttons, fields, chips, badges, tabs and menu items). ' +
-    `Details below are for ${PRIMARY}; the phone sections list only looks that the desktop size of the same theme doesn't have.`);
+    `Details below are for ${PRIMARY}; the phone sections list only looks that the desktop size of the same theme doesn't have. ` +
+    'Disabled and chosen (pressed, selected, current) controls are counted under their own role, e.g. "button-primary (disabled)". ' +
+    'Tones by meaning (a red and a green toast, a warning and an info badge) count as different looks: read them against rulebook entry 2.');
   lines.push('');
   lines.push(`| Role | ${VARIANTS.map((v) => v.id).join(' | ')} | Elements (${PRIMARY}) |`);
   lines.push(`|---|${VARIANTS.map(() => '---:').join('|')}|---:|`);
