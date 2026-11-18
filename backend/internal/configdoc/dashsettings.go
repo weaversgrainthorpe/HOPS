@@ -31,6 +31,26 @@ var SettingKeys = map[string]string{
 	"animatedFolderBackgrounds":  settings.KeyFoldersAnimatedBackgrounds,
 }
 
+// overrideLabels name each dashboard setting as Edit dashboard › Settings
+// labels its row (the global setting's label, frontend SETTING_LABELS), so a
+// refusal never shows a key.
+var overrideLabels = map[string]string{
+	"statusChecksEnabled":        "Status checks for tiles in this dashboard",
+	"statusCheckIntervalMinutes": "Check every",
+	"statusCheckTimeoutSeconds":  "Wait for an answer for",
+	"editIdleTimeoutMinutes":     "Leave edit mode after",
+	"animatedFolderBackgrounds":  "Moving folder backgrounds",
+}
+
+// overrideLabel is k's row label in quotes, or the key itself for one without
+// a label (a newer page).
+func overrideLabel(k string) string {
+	if l, ok := overrideLabels[k]; ok {
+		return `"` + l + `"`
+	}
+	return fmt.Sprintf("%q", k)
+}
+
 // settingsKeys is the sorted key list, derived from SettingKeys so the two
 // can never drift.
 var settingsKeys = func() []string {
@@ -150,7 +170,7 @@ func ValidateOverrides(svc *settings.Service, overrides Obj) error {
 			return fmt.Errorf("dashboard setting %q: wrong type %T", k, v)
 		}
 		if err := svc.Validate(gk, s); err != nil {
-			return fmt.Errorf("dashboard setting %q: %w", k, err)
+			return fmt.Errorf("%s: %w", overrideLabel(k), err)
 		}
 	}
 	return nil

@@ -103,8 +103,13 @@ func TestSettingsKeysDerivedFromSettingKeys(t *testing.T) {
 func TestValidateOverrides(t *testing.T) {
 	svc := newSvc(t)
 	if err := ValidateOverrides(svc, Obj{"statusCheckIntervalMinutes": float64(0)}); err == nil ||
-		!strings.Contains(err.Error(), "minimum") {
+		err.Error() != `"Check every": Use a whole number of minutes from 1 to 1440.` {
 		t.Errorf("interval 0: want minimum error, got %v", err)
+	}
+	for k := range SettingKeys {
+		if overrideLabels[k] == "" {
+			t.Errorf("%s has no row label", k)
+		}
 	}
 	if err := ValidateOverrides(svc, Obj{"bogus": float64(1)}); err == nil {
 		t.Error("unknown key should error")
