@@ -603,8 +603,9 @@ function readConfigDocument(resp: any, what: string): Config {
   if (typeof resp.signedOutButtons === 'boolean') out.signedOutButtons = resp.signedOutButtons;
   const style = dateStyleValue(resp.dateStyle);
   if (style) out.dateStyle = style;
-  // A style this page doesn't know (a newer HOPS): the default is used, and the banner says so.
-  else if (resp.dateStyle !== undefined) out.dateStyleUnreadable = String(resp.dateStyle);
+  // HOPS sends only the choices it offers (a stored value it doesn't offer is replaced by the default
+  // and shown on Global settings), so another value means a page from another version: logged.
+  else if (resp.dateStyle !== undefined) console.error(`${what}: unknown dateStyle`, resp.dateStyle);
   if (resp.signedOutView === true) out.signedOutView = true;
   if (Array.isArray(resp.migrationNotices)) out.migrationNotices = resp.migrationNotices;
   if (resp.notices !== undefined) {

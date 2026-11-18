@@ -166,6 +166,9 @@ describe('the results list', () => {
       'Results of the check on 9 Nov 2026 at 08:05 (2 days ago).'
     );
     expect(provenanceText(check({ state: 'running' }), now)).toBe('');
+    // A zero or unreadable time gives no provenance line, never "on an unknown time at an unknown time".
+    expect(provenanceText(check({ finishedAt: '0001-01-01T00:00:00Z', startedAt: '0001-01-01T00:00:00Z' }), now)).toBe('');
+    expect(provenanceText(check({ finishedAt: 'garbage', startedAt: '' }), now)).toBe('');
   });
 });
 

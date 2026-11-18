@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { formatDate, dateStyle, durationSince } from '$lib/utils/dateTime';
+  import { formatDate, dateStyle, durationSince, isKnownTime } from '$lib/utils/dateTime';
   import { errorReason } from '$lib/utils/errors';
   // Settings › Dashboards: tiles whose status check has failed without a break for longer than
   // Settings › Global settings › Status checks › "Treat a link as dead after". Each row has the reports' row
@@ -110,7 +110,8 @@
         </ul>
       </div>
     {/if}
-    {#if (report.checksEnabled || report.checkedTiles > 0) && report.historyStartedAt}
+    {#if (report.checksEnabled || report.checkedTiles > 0) && isKnownTime(report.historyStartedAt)}
+      <!-- An unknown start is left out: "started on an unknown time" says nothing useful. -->
       <p class="muted" data-state="history">
         Failure history started on {fmtDay(report.historyStartedAt)}, so a failure older than that may be longer than shown.
       </p>

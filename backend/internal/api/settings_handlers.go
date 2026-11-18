@@ -39,10 +39,11 @@ type settingDTO struct {
 	Enum            []string `json:"enum,omitempty"`
 	// ZeroOff: 0 means off; the admin UI shows a tick box (see settings.Definition).
 	ZeroOff bool `json:"zeroOff,omitempty"`
-	// AdjustedFrom is the out-of-range value that was stored when the setting
-	// was clamped on load; empty otherwise. The admin UI shows it
-	// as a notice until the setting is saved.
-	AdjustedFrom string `json:"adjustedFrom,omitempty"`
+	// AdjustedFrom is the value that was stored when the setting was changed
+	// on load (out of range, or not one of its choices); absent otherwise. A
+	// pointer, so an empty stored value is still reported. The admin UI shows
+	// it as a notice until the setting is saved.
+	AdjustedFrom *string `json:"adjustedFrom,omitempty"`
 	// InUse is, for a setting that applies after a restart, the value the
 	// running server uses (read when it started); PendingRestart is true
 	// when the saved value differs from it. The page's "Applies after
@@ -81,7 +82,7 @@ func (r *Router) handleSettingsList(w http.ResponseWriter, req *http.Request) {
 			Max:             d.Max,
 			Enum:            d.Enum,
 			ZeroOff:         d.ZeroOff,
-			AdjustedFrom:    adjusted[d.Key],
+			AdjustedFrom:    adjustedFrom(adjusted, d.Key),
 			InUse:           inUse,
 			PendingRestart:  pending,
 		})
@@ -145,4 +146,13 @@ func (r *Router) handleSettingUpdate(w http.ResponseWriter, req *http.Request) {
 
 	slog.Info("setting updated", "component", "settings", "key", key)
 	writeJSONSuccess(w)
+}
+
+// adjustedFrom is the stored value a setting was changed from on load, or nil
+// when it wasn't changed (an empty stored value is still reported).
+func adjustedFrom(adjusted map[string]string, key string) *string {
+	if v, ok := adjusted[key]; ok {
+		return &v
+	}
+	return nil
 }

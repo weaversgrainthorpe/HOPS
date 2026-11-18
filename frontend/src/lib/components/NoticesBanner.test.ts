@@ -224,16 +224,13 @@ describe('NoticesBanner: times, links and the Date and time style', () => {
     expect(a.getAttribute('href')).toBe('/settings/global#status-checks');
   });
 
-  it('says so when HOPS sent a style this page doesn\'t know', () => {
-    config.set({ schemaVersion: 3, dashboards: [], dateStyleUnreadable: 'klingon' });
-    render(NoticesBanner);
-    expect(screen.getByTestId('date-style-unknown').textContent).toContain("HOPS sent a date and time style this page doesn't know");
-  });
-
-  it('says so when the settings could not be read at all', () => {
+  it('says so when the settings could not be read at all, without repeating the error or pointing at Settings', () => {
     configError.set('HOPS answered with an error');
     render(NoticesBanner);
-    expect(screen.getByTestId('date-style-unknown').textContent).toContain("HOPS couldn't send its settings to this page (HOPS answered with an error)");
+    const t = screen.getByTestId('date-style-unknown').textContent ?? '';
+    expect(t).toContain("HOPS couldn't send its settings to this page, so dates and times show in the standard style (18 Nov 2026, 14:02)");
+    expect(t).not.toContain('HOPS answered with an error');
+    expect(t).not.toContain('Settings');
   });
 
   it('says nothing about the style when it was read', () => {

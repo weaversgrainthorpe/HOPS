@@ -227,9 +227,12 @@
 
   // The notice for a value clamped on load (the stored value was outside the new bounds).
   function adjustmentNotice(s: SettingDef): string {
-    if (!s.adjustedFrom) return '';
+    if (s.adjustedFrom === undefined) return '';
     // A stored choice this HOPS doesn't offer (saved by another version): the default is in use.
-    if (s.enum) return `The saved choice "${s.adjustedFrom}" isn't one this HOPS offers, so it uses ${optionLabel(s, s.value)}.`;
+    if (s.enum)
+      return s.adjustedFrom === ''
+        ? `No choice was saved, so it uses ${optionLabel(s, s.value)}.`
+        : `The saved choice "${s.adjustedFrom}" isn't one this HOPS offers, so it uses ${optionLabel(s, s.value)}.`;
     const from = Number(s.adjustedFrom);
     const to = Number(s.value);
     return from > to
@@ -266,7 +269,7 @@
     return '';
   }
 
-  let adjustedSettings = $derived(settings.filter((s) => s.adjustedFrom));
+  let adjustedSettings = $derived(settings.filter((s) => s.adjustedFrom !== undefined));
   // Saved settings the running HOPS doesn't use yet (from the server, so a reload keeps them).
   let pendingRestart = $derived(settings.filter((s) => s.restartRequired && s.pendingRestart));
   // The saved port or Listen on differs from the one in use: HOPS answers elsewhere after the restart.
@@ -277,8 +280,8 @@
 
   function isDirty(s: SettingDef): boolean {
     // A clamped value is saved to acknowledge it, so its Save stays available.
-    if (compareAsNumber(s)) return draftNum(s) !== Number(s.value) || !!s.adjustedFrom;
-    return String(drafts[s.key]) !== shown(s, s.value) || !!s.adjustedFrom;
+    if (compareAsNumber(s)) return draftNum(s) !== Number(s.value) || s.adjustedFrom !== undefined;
+    return String(drafts[s.key]) !== shown(s, s.value) || s.adjustedFrom !== undefined;
   }
 
   /**
@@ -807,7 +810,7 @@
                 </div>
               {:else if s.type === 'bytes'}
                 <AmountField id={`setting-${s.key}`} decimal unit="MB" bind:value={drafts[s.key]} />
-                {#if s.adjustedFrom}
+                {#if s.adjustedFrom !== undefined}
                   <div class="adjusted inline" role="status">{adjustmentNotice(s)} Save to confirm.</div>
                 {/if}
               {:else if fixedUnit(s)}

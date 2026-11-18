@@ -81,11 +81,14 @@ describe('GET /api/config', () => {
     ] });
   });
 
-  it('takes the Date and time style; one this page doesn\'t know is kept aside, never used', async () => {
+  it('takes the Date and time style; one this page doesn\'t know is never used', async () => {
     respond(200, { ...doc, dateStyle: 'us' });
     expect(await getConfig()).toEqual({ ...doc, dateStyle: 'us' });
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
     respond(200, { ...doc, dateStyle: 'klingon' });
-    expect(await getConfig()).toEqual({ ...doc, dateStyleUnreadable: 'klingon' });
+    expect(await getConfig()).toEqual({ ...doc });
+    expect(err).toHaveBeenCalled();
+    err.mockRestore();
     respond(200, { ...doc });
     expect(await getConfig()).toEqual({ ...doc });
   });

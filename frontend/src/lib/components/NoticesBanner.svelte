@@ -14,11 +14,10 @@
   let renames = $derived($config?.migrationNotices ?? []);
   let serverNotices = $derived($config?.notices ?? []);
   let unreadable = $derived($config?.noticesUnreadable ?? 0);
-  // The Date and time style in use isn't the saved one: HOPS sent one this page doesn't know, or the
-  // settings couldn't be read at all. Dates then show in the default style, and this says so.
-  let styleUnreadable = $derived($config?.dateStyleUnreadable);
+  // HOPS's settings couldn't be read at all, so dates show in the default style; this says so (the
+  // page's own load error, where it has one, says why: not repeated here).
   // HOPS not answering at all is said once, by the page's outage notice, not here as well.
-  let styleNotLoaded = $derived($config === null && $configError !== null && !$isBackendOffline ? $configError : null);
+  let styleNotLoaded = $derived($config === null && $configError !== null && !$isBackendOffline);
   let dismissing = $state<Record<string, boolean>>({});
 
   async function dismiss(id: string) {
@@ -63,14 +62,12 @@
   </div>
 {/each}
 
-{#if styleUnreadable !== undefined || styleNotLoaded !== null}
+{#if styleNotLoaded}
   <div class="migration-notices unreadable status-banner boxed" role="alert" data-testid="date-style-unknown">
     <Icon icon="mdi:alert-outline" width="20" />
     <div class="text">
-      {styleNotLoaded !== null
-        ? `HOPS couldn't send its settings to this page (${styleNotLoaded}), so dates and times show in the standard style (18 Nov 2026, 14:02), which may not be the one chosen in Settings › Global settings › Look & motion › Date and time style.`
-        : 'HOPS sent a date and time style this page doesn\'t know, so dates and times show in the standard style (18 Nov 2026, 14:02).'}
-      Reload the page; if this stays, see Settings › Logs.
+      HOPS couldn't send its settings to this page, so dates and times show in the standard style (18 Nov 2026, 14:02),
+      which may not be the one chosen for this HOPS. Reload the page to try again.
     </div>
   </div>
 {/if}

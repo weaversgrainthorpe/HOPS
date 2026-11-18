@@ -912,6 +912,23 @@ func TestMinZeroSettingRefusesNegative(t *testing.T) {
 // say) is used as the default and reported through Adjustments, the same way
 // as a clamped limit, until the admin saves the setting.
 func TestUnknownStoredChoiceUsesDefaultAndIsReported(t *testing.T) {
+	// Every enum setting, an empty stored value included.
+	for key, bad := range map[string]string{KeyServerListen: "everywhere", KeyDisplayAnimations: "sometimes", KeyDisplayDateStyle: ""} {
+		s, _ := newServiceWithRows(t, map[string]string{key: bad})
+		def, _ := s.Definition(key)
+		if got := s.Get(key); got != def.Default {
+			t.Errorf("%s: in use %q, want the default %q", key, got, def.Default)
+		}
+		if got, ok := s.Adjustments()[key]; !ok || got != bad {
+			t.Errorf("%s: adjustment = %q (%v), want %q reported", key, got, ok, bad)
+		}
+		if err := s.Set(key, def.Enum[len(def.Enum)-1]); err != nil {
+			t.Fatal(err)
+		}
+		if _, ok := s.Adjustments()[key]; ok {
+			t.Errorf("%s: after a save the adjustment must go", key)
+		}
+	}
 	s, _ := newServiceWithRows(t, map[string]string{KeyDisplayDateStyle: "klingon"})
 	if got := s.Get(KeyDisplayDateStyle); got != DateStyleNamed {
 		t.Fatalf("in use = %q, want the default %q", got, DateStyleNamed)

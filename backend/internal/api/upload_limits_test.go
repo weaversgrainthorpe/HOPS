@@ -139,18 +139,18 @@ func TestSettingsListReportsClampedValues(t *testing.T) {
 	if imp.Value != strconv.Itoa(200<<20) {
 		t.Errorf("value = %s, want the 200 MB ceiling", imp.Value)
 	}
-	if imp.AdjustedFrom != strconv.Itoa(1<<30) {
-		t.Errorf("adjustedFrom = %q, want the stored 1 GB", imp.AdjustedFrom)
+	if imp.AdjustedFrom == nil || *imp.AdjustedFrom != strconv.Itoa(1<<30) {
+		t.Errorf("adjustedFrom = %v, want the stored 1 GB", imp.AdjustedFrom)
 	}
-	if bg := findSetting(t, list, settings.KeyUploadMaxBytesBackground); bg.AdjustedFrom != "" {
-		t.Errorf("background adjustedFrom = %q, want empty", bg.AdjustedFrom)
+	if bg := findSetting(t, list, settings.KeyUploadMaxBytesBackground); bg.AdjustedFrom != nil {
+		t.Errorf("background adjustedFrom = %q, want none", *bg.AdjustedFrom)
 	}
 	// Saving clears it.
 	if w := putSetting(t, router, tok, csrf, settings.KeyUploadMaxBytesImport, strconv.Itoa(200<<20)); w.Code != http.StatusOK {
 		t.Fatal(w.Body.String())
 	}
-	if imp := findSetting(t, getSettings(t, router, tok, csrf), settings.KeyUploadMaxBytesImport); imp.AdjustedFrom != "" {
-		t.Errorf("after save adjustedFrom = %q, want empty", imp.AdjustedFrom)
+	if imp := findSetting(t, getSettings(t, router, tok, csrf), settings.KeyUploadMaxBytesImport); imp.AdjustedFrom != nil {
+		t.Errorf("after save adjustedFrom = %q, want none", *imp.AdjustedFrom)
 	}
 }
 
@@ -187,5 +187,26 @@ func TestLargeUploadSpillsToDiskNotMemory(t *testing.T) {
 	}
 	if _, onDisk := file.(*os.File); !onDisk {
 		t.Fatalf("the 3 MB file part is held in memory (%T); it should spill to a temp file", file)
+	}
+}
+
+// A stored choice that isn't one of an enum's, an empty one included, is
+// replaced by the default AND reported (an empty value must not vanish
+// through omitempty: the admin would never be told).
+func TestSettingsListReportsUnknownChoicesEvenEmpty(t *testing.T) {
+	router, _ := setupTestRouterWithSettingsRows(t, "", nil, map[string]string{
+		settings.KeyDisplayDateStyle:  "",
+		settings.KeyDisplayAnimations: "sometimes",
+	})
+	tok, csrf := loginTestUserWithCSRF(t, router)
+	list := getSettings(t, router, tok, csrf)
+	for key, want := range map[string]string{settings.KeyDisplayDateStyle: "", settings.KeyDisplayAnimations: "sometimes"} {
+		s := findSetting(t, list, key)
+		if s.Value != s.Default {
+			t.Errorf("%s: value %q, want the default %q", key, s.Value, s.Default)
+		}
+		if s.AdjustedFrom == nil || *s.AdjustedFrom != want {
+			t.Errorf("%s: adjustedFrom = %v, want %q reported", key, s.AdjustedFrom, want)
+		}
 	}
 }
