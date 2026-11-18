@@ -538,7 +538,7 @@ describe('/settings/global tick boxes and units', () => {
 		render(Page);
 		// The HTTP timeouts are in Advanced, collapsed until opened.
 		await fireEvent.click(await screen.findByRole('button', { name: /Show the 1 advanced settings/ }));
-		const read = (await screen.findByLabelText(/Longest time to receive a request/)) as HTMLInputElement;
+		const read = (await screen.findByLabelText(/Longest time for a browser to send/)) as HTMLInputElement;
 		const unit = rowOf(read).querySelector('.mb-unit') as HTMLElement;
 		expect(unit.textContent).toBe('second');
 		expect(read.getAttribute('aria-describedby')).toBe(unit.id);
@@ -612,7 +612,7 @@ describe('/settings/global restart, badges and Advanced', () => {
 		await fireEvent.click(await screen.findByRole('button', { name: 'Restart HOPS' }));
 		await waitFor(() => expect(get(confirmModalState).isOpen).toBe(true));
 		expect(get(confirmModalState).options?.title).toBe('Restart HOPS?');
-		expect(get(confirmModalState).options?.message).toContain('Keep an unused connection open for');
+		expect(get(confirmModalState).options?.message).toContain('Keep an idle connection open for');
 		closeConfirmModal(false);
 		await new Promise((r) => setTimeout(r, 0));
 		expect(restart).not.toHaveBeenCalled();
@@ -670,10 +670,11 @@ describe('/settings/global restart, badges and Advanced', () => {
 		expect(status.getAttribute('role')).toBe('alert');
 		expect(status.textContent).not.toContain('now answers at');
 		const words = status.textContent!.replace(/\s+/g, ' ');
-		expect(words).toContain('either something between this browser and HOPS blocks port 9090, or HOPS didn\'t start again');
+		expect(words).toContain('A firewall may block port 9090');
 		expect(words).toContain('sudo ufw allow 9090');
-		expect(words).toContain('change it to forward to port 9090');
-		expect(words).toContain('restart HOPS the way you installed it (Other ways to restart HOPS, below)');
+		expect(words).toContain('a reverse proxy may need to forward to port 9090');
+		expect(words).toContain('restart it the way you installed it (Other ways to restart HOPS, below)');
+		expect(status.querySelectorAll('ol > li')).toHaveLength(3);
 	});
 
 	it('a start that fell back to the last port that worked is shown at the top', async () => {
@@ -687,15 +688,15 @@ describe('/settings/global restart, badges and Advanced', () => {
 		render(Page);
 		const toggle = await screen.findByRole('button', { name: /Show the 1 advanced settings/ });
 		expect(toggle.getAttribute('aria-expanded')).toBe('false');
-		expect(screen.queryByLabelText(/Keep an unused connection open for/)).toBeNull();
+		expect(screen.queryByLabelText(/Keep an idle connection open for/)).toBeNull();
 		await fireEvent.click(toggle);
-		expect(screen.getByLabelText(/Keep an unused connection open for/)).toBeTruthy();
+		expect(screen.getByLabelText(/Keep an idle connection open for/)).toBeTruthy();
 		await fireEvent.click(screen.getByRole('button', { name: /Hide the 1 advanced settings/ }));
-		expect(screen.queryByLabelText(/Keep an unused connection open for/)).toBeNull();
+		expect(screen.queryByLabelText(/Keep an idle connection open for/)).toBeNull();
 		// The chip (or the sidebar) link to Advanced opens it.
 		const chip = screen.getByRole('navigation', { name: 'Setting groups' }).querySelector('a[data-group="advanced"]') as HTMLElement;
 		await fireEvent.click(chip);
-		await waitFor(() => expect(screen.getByLabelText(/Keep an unused connection open for/)).toBeTruthy());
+		await waitFor(() => expect(screen.getByLabelText(/Keep an idle connection open for/)).toBeTruthy());
 	});
 
 	it('per-dashboard defaults carry a "Default for dashboards" tag', async () => {

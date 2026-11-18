@@ -95,7 +95,7 @@ async function openDashboardBackground(page: Page) {
   return dlg.getByRole('tabpanel', { name: 'Background' });
 }
 
-const FOLDER_NOTE = "Pictures show as the first image, still, on this dashboard. Turn on 'Animated folder backgrounds' in Dashboard settings to play them.";
+const FOLDER_NOTE = "Pictures show as the first image, still, on this dashboard. Turn on Moving folder backgrounds in this dashboard's settings (Edit dashboard › Settings) to play them.";
 const REDUCED_NOTE = /on this device, because it asks for reduced motion/;
 
 /** The full set of slideshow motion controls is (shown = true) or is not on screen. */
@@ -137,11 +137,11 @@ test.describe('background dialog driven by the capability table', () => {
     const panel = dash.getByRole('tabpanel', { name: 'Settings' });
     // The setting the note named is brought into view and marked; the dialog is on top, so its
     // controls take the clicks.
-    await expect(panel.locator('.row.asked-for')).toContainText('Animated folder backgrounds');
+    await expect(panel.locator('.row.asked-for')).toContainText('Moving folder backgrounds');
     await expect(panel.locator('.row.asked-for')).toBeInViewport();
-    const override = panel.getByRole('checkbox', { name: 'Different for this dashboard: Animated folder backgrounds' });
+    const override = panel.getByRole('checkbox', { name: 'Different for this dashboard: Moving folder backgrounds' });
     await expect(override).toBeChecked();
-    const value = panel.getByRole('checkbox', { name: 'Animated folder backgrounds', exact: true });
+    const value = panel.getByRole('checkbox', { name: 'Moving folder backgrounds', exact: true });
     await expect(value).not.toBeChecked();
     await value.check();
     // Into the draft (the toolbar's Save, Undo and Discard cover it): nothing is sent now.

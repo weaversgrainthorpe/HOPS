@@ -96,11 +96,11 @@ test.describe('Restart HOPS and the port', () => {
 		await row.getByRole('button', { name: 'Save', exact: true }).click();
 		await expect(row.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
 		const banner = page.getByTestId('restart-banner');
-		await expect(banner).toHaveText('Applies after restart: Keep an unused connection open for. HOPS keeps using the old value until it restarts.');
+		await expect(banner).toHaveText('Applies after restart: Keep an idle connection open for. HOPS keeps using the old value until it restarts.');
 		await expect(row.getByTestId(`pending-${KEY}`)).toHaveText('Saved. HOPS still uses 2 minutes until it restarts.');
 
 		await page.reload();
-		await expect(page.getByTestId('restart-banner')).toContainText('Keep an unused connection open for');
+		await expect(page.getByTestId('restart-banner')).toContainText('Keep an idle connection open for');
 		await expect(page.getByTestId('restart-banner')).not.toContainText(KEY);
 	});
 
@@ -110,7 +110,7 @@ test.describe('Restart HOPS and the port', () => {
 		await restartPanel().getByRole('button', { name: 'Restart HOPS' }).click();
 		const ask = page.locator('[aria-labelledby="confirm-title"]');
 		await expect(ask).toContainText('Restart HOPS?');
-		await expect(ask).toContainText('Keep an unused connection open for');
+		await expect(ask).toContainText('Keep an idle connection open for');
 		// Also affected (owner, 2026-11-18): only this browser is signed in, so just the viewer sentence.
 		await expect(ask).toContainText('Also affected: anyone viewing a dashboard will see it reload.');
 		await ask.getByRole('button', { name: 'Cancel' }).click();

@@ -58,7 +58,7 @@ describe('BackgroundSection renders exactly the capability table', () => {
         expect(has(() => screen.queryByLabelText(/^(Background|Picture) opacity/)), 'opacity').toBe(caps.opacity);
         expect(has(() => screen.queryByText(SEE_THROUGH_NOTE)), 'see-through note').toBe(caps.overlayNote === 'seeThroughTab');
 
-        const folderNote = screen.queryByText(/on this dashboard\. Turn on 'Animated folder backgrounds' in Dashboard settings to play them\./);
+        const folderNote = screen.queryByText(/on this dashboard\. Turn on Moving folder backgrounds in this dashboard's settings \(Edit dashboard › Settings\) to play them\./);
         expect(folderNote !== null, 'folder-animations note').toBe(caps.motionNotes.includes('folderAnimationsOff'));
         expect(screen.queryByRole('button', { name: 'Open dashboard settings' }) !== null, 'settings link').toBe(
           caps.motionNotes.includes('folderAnimationsOff')

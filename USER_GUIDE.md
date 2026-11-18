@@ -278,8 +278,8 @@ dialog. It has four parts:
 
   | Row | Global setting it overrides |
   |-----|-----------------------------|
-  | **Check interval** (minutes) | Settings › Global settings › Status checks › **Check every** |
-  | **Check timeout** (seconds) | Settings › Global settings › Status checks › **Wait for an answer for** |
+  | **Check every** (minutes) | Settings › Global settings › Status checks › **Check every** |
+  | **Wait for an answer for** (seconds) | Settings › Global settings › Status checks › **Wait for an answer for** |
   | **Leave edit mode after** (a tick box, then minutes) | Settings › Global settings › Editing › **Leave edit mode after** |
   | **Moving folder backgrounds** | Settings › Global settings › Look & motion › **Moving folder backgrounds** |
 
@@ -2975,7 +2975,7 @@ when HOPS can't tell, it shows `<service name>` and how to find it.
 |-------|---------|---------|-------|
 | **Server** | **Port HOPS answers on** | 8080 | **Applies after restart.** See [Changing the port](#changing-the-port). |
 | | **Listen on** | Every network connection | Or **This computer only (a proxy on the same machine)**. **Applies after restart.** See [Listen on](#listen-on). |
-| | **How much HOPS writes to its log** | Info (normal) | Debug, Info, Warn, Error. |
+| | **How much HOPS writes to its log** | Normal | Everything (for tracking down a problem), Normal, Warnings and errors, Errors only. |
 | **Sign-in & security** | **Stay signed in for** | 365 days | Hours or days. A change applies the next time you sign in. |
 | | **Sign out when unused for** | Off | A tick box; tick it, then set hours or days. Only things you do count, such as saving; viewing pages and status dots don't. |
 | | **Failed sign-ins allowed per minute** | 20 sign-ins | Wrong passwords only, per device. Behind a reverse proxy, add it under **Trusted proxy addresses**, or every device shares one allowance. |
@@ -2997,10 +2997,10 @@ when HOPS can't tell, it shows `<service name>` and how to find it.
 | | **Time per port** | 1 second | How long a scan waits for each service on each device. |
 | | **Longest scan** | 30 minutes | |
 | **Backups** | **Always keep the newest**, **Also keep every backup newer than**, **Never keep more than** | 10 backups, Off, 100 backups | See [Retention](#retention). |
-| **Advanced** (collapsed: click **Show the 4 advanced settings**) | **Wait for a browser to start its request** | 10 seconds | **Applies after restart.** You shouldn't need to change these four. |
-| | **Longest time to receive a request** | 1 minute | **Applies after restart.** Uploads of backups, imports and pictures get the time their size needs instead. |
+| **Advanced** (collapsed: click **Show the 4 advanced settings**) | **Wait for a browser to start sending** | 10 seconds | **Applies after restart.** You shouldn't need to change these four. |
+| | **Longest time for a browser to send** | 1 minute | **Applies after restart.** Uploads of backups, imports and pictures get the time their size needs instead. |
 | | **Longest time to send a reply** | 2 minutes | **Applies after restart.** Backup downloads and exports get the time their size needs instead. |
-| | **Keep an unused connection open for** | 2 minutes | **Applies after restart.** |
+| | **Keep an idle connection open for** | 2 minutes | **Applies after restart.** |
 
 A setting with a fixed unit shows it after the box (for example **Check
 every** `5` minutes). A setting that can be turned off (**Sign out when
@@ -3067,12 +3067,12 @@ many **Lines** and the lowest **Level** to show, then **Refresh**, or tick
 **Auto-refresh (5 s)** (paused while the page is hidden). **Copy** and
 **Download** are for when you ask for help. For more detail, set
 **Settings › Global settings › Server › How much HOPS writes to its log**
-to *Debug* for a while, then back to *Info*.
+to *Everything (for tracking down a problem)* for a while, then back to *Normal*.
 
 ### Newer versions
 
 **About HOPS** (the ⓘ button in the top bar, signed in) says, under the
-version numbers, whether a newer HOPS was out the last time you pressed
+version, whether a newer HOPS was out the last time you pressed
 **Check now**. HOPS never checks by itself, so until you press it About
 HOPS says: *HOPS doesn't check by itself. Check now asks GitHub for the
 latest version; it sends nothing about you, and GitHub sees this server's IP
@@ -3222,7 +3222,7 @@ agrees with the banner.
   copy, and HOPS simply won't open during an outage. See
   [HTTPS](DEPLOY.md#https) in the deployment guide.
 - **Is it there?** **About HOPS** has an **Offline copy** line under the
-  version numbers. As you are signed in to open it, it says *off while
+  version. As you are signed in to open it, it says *off while
   you're signed in*, or why the copy can't work in this browser at all (for
   example *Browsers only keep an offline copy of a site opened with
   https://*, with a link to how to set that up). A copy that couldn't be

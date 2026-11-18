@@ -2,6 +2,7 @@ package settings
 
 import (
 	"database/sql"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -821,5 +822,27 @@ func TestUnknownStoredKeyIsIgnored(t *testing.T) {
 	s, _ := newServiceWithRows(t, map[string]string{"made.up_key": "x"})
 	if _, ok := s.All()["made.up_key"]; ok {
 		t.Fatal("an unknown stored key is listed")
+	}
+}
+
+// Task 72 (plain words 4.1, guard 4): a refused value says what to do in
+// plain words, never the setting's key ("backup.max_count") or Go error text.
+func TestValidateErrorsNameNoKeys(t *testing.T) {
+	s := newTestService(t)
+	key := regexp.MustCompile(`\b[a-z]+\.[a-z_]+\b`)
+	bad := []string{"abc", "-5", "99999999999", "maybe", `["not-a-cidr"]`, "{", "x"}
+	for _, d := range Definitions {
+		for _, v := range bad {
+			err := s.Validate(d.Key, v)
+			if err == nil {
+				continue
+			}
+			if key.MatchString(err.Error()) || strings.Contains(err.Error(), "strconv") || strings.Contains(err.Error(), "invalid character") {
+				t.Errorf("%s=%q: %q names a key or a Go error", d.Key, v, err.Error())
+			}
+		}
+	}
+	if err := s.Set(KeyBackupMaxCount, "5"); err == nil || !strings.Contains(err.Error(), `"Never keep more than" can't be less than "Always keep the newest"`) {
+		t.Errorf("max below keep: %v", err)
 	}
 }

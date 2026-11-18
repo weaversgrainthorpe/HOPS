@@ -19,7 +19,8 @@
     settingLabel,
     DASHBOARD_DEFAULT_KEYS,
     RESTART_BADGE,
-    RESTART_TOOLTIP
+    RESTART_TOOLTIP,
+    OPTION_LABELS
   } from '$lib/settings/globalGroups';
   import { SETTING_UNITS, unitText, bigAmount, parseAmount, zeroOffOnAmount } from '$lib/settings/units';
   import { globalNav, jumpToGroup, onGroupLinkClick, watchGroups, GROUP_JUMP_EVENT } from '$lib/settings/globalNav';
@@ -227,13 +228,7 @@
       : `Raised from ${formatMB(from)} to the new minimum ${formatMB(to)}.`;
   }
 
-  // The words of each choice, in the order the server lists them.
-  const optionLabels: Record<string, Record<string, string>> = {
-    'display.animations': { on: 'On', off: 'Off', always: 'Always' },
-    'log.level': { debug: 'Debug (everything)', info: 'Info (normal)', warn: 'Warn (problems only)', error: 'Error (failures only)' },
-    'server.listen': { all: 'Every network connection', local: 'This computer only (a proxy on the same machine)' }
-  };
-  const optionLabel = (s: SettingDef, v: string) => optionLabels[s.key]?.[v] ?? v;
+  const optionLabel = (s: SettingDef, v: string) => OPTION_LABELS[s.key]?.[v] ?? v;
   // A bool's words beside its checkbox.
   const boolWord = (on: boolean) => (on ? 'On' : 'Off');
   const COMPOSE_STEP =
@@ -590,13 +585,12 @@
         </p>
       {:else if restart.phase === 'unseen'}
         <div role="alert" class="alert-error" data-testid="restart-status">
-          HOPS should now answer at <a href={restart.href}>{restart.href}</a>, but this page hasn't seen it answer there or here
-          for a minute. 1. Open that link. 2. If it doesn't open, open <a href={restart.oldHref}>{restart.oldHref}</a>: HOPS may
-          have gone back to its old port, and says why at the top of this page. 3. If neither opens, either something between
-          this browser and HOPS blocks port {restart.port}, or HOPS didn't start again. A firewall: on the HOPS computer, sudo ufw
-          status lists the allowed ports; sudo ufw allow {restart.port} opens it (on Windows, allow it in Windows Defender
-          Firewall). A reverse proxy: change it to forward to port {restart.port}. If neither applies, restart HOPS the way
-          you installed it (Other ways to restart HOPS, below), then open the first link.
+          <p>HOPS should now answer at <a href={restart.href}>{restart.href}</a>, but this page hasn't heard from it for a minute.</p>
+          <ol class="restart-steps">
+            <li>Open <a href={restart.href}>{restart.href}</a>.</li>
+            <li>If that doesn't open, open <a href={restart.oldHref}>{restart.oldHref}</a>. HOPS may have gone back to its old port, and says why at the top of the page.</li>
+            <li>Still nothing? A firewall may block port {restart.port} (Linux: <code>sudo ufw allow {restart.port}</code>; Windows: allow it in Windows Defender Firewall), a reverse proxy may need to forward to port {restart.port}, or HOPS didn't start: restart it the way you installed it (Other ways to restart HOPS, below).</li>
+          </ol>
         </div>
       {/if}
     {/snippet}
@@ -868,6 +862,13 @@
 {/if}
 
 <style>
+  [data-testid='restart-status'] p {
+    margin: 0;
+  }
+  .restart-steps {
+    margin: 0.5em 0 0;
+    padding-left: 1.4em;
+  }
   .group {
     margin-bottom: 2.5rem;
     /* A link brings the heading in under the sticky navbar, not behind it. */

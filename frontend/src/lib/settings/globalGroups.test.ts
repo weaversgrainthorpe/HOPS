@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import registry from '../../../../backend/internal/settings/testdata/setting_keys.json';
-import { GLOBAL_SETTING_GROUPS, OTHER_GROUP, SETTING_LABELS, DASHBOARD_DEFAULT_KEYS, globalSettingsPath, groupSettings, jumpBehaviour, settingLabel } from './globalGroups';
+import { OPTION_LABELS, GLOBAL_SETTING_GROUPS, OTHER_GROUP, SETTING_LABELS, DASHBOARD_DEFAULT_KEYS, globalSettingsPath, groupSettings, jumpBehaviour, settingLabel } from './globalGroups';
 
 // THE grouping table for Global settings (group → ordered keys). The server registry's key
 // list is shared with the Go suite through backend/internal/settings/testdata/setting_keys.json
@@ -137,5 +139,28 @@ describe('global setting labels', () => {
 		const labels = Object.values(SETTING_LABELS);
 		expect(new Set(labels).size).toBe(labels.length);
 		expect(settingLabel('new.some_thing')).toBe('Some thing');
+	});
+});
+
+// Task 72 (plain words 4.2, 4.4, guard 6): one label for one setting, and every choice in words.
+describe('one name for each setting', () => {
+	const goSrc = readFileSync(resolve(__dirname, '../../../../backend/internal/settings/settings.go'), 'utf8');
+	const consts = new Map([...goSrc.matchAll(/^\s*(\w+)\s*=\s*"([^"]*)"/gm)].map((m) => [m[1], m[2]]));
+	const val = (t: string) => (t.startsWith('"') ? t.slice(1, -1) : consts.get(t) ?? t);
+	it('every server setting with a list has words for each of its choices', () => {
+		const lists = [...goSrc.matchAll(/Key: (\w+), Type: "(?:enum|log_level)"[\s\S]*?Enum: \[\]string\{([^}]*)\}/g)];
+		expect(lists.length).toBeGreaterThanOrEqual(3);
+		for (const [, keyConst, enumList] of lists) {
+			const key = val(keyConst);
+			for (const v of enumList.split(',').map((x) => val(x.trim()))) {
+				expect(OPTION_LABELS[key]?.[v], `${key}=${v}`).toBeTruthy();
+			}
+		}
+	});
+	it("Edit dashboard › Settings names each row by its global setting's label", () => {
+		const src = readFileSync(resolve(__dirname, '../components/admin/DashboardSettingsSection.svelte'), 'utf8');
+		const rows = src.slice(src.indexOf('const ROWS'), src.indexOf('];', src.indexOf('const ROWS')));
+		expect(rows).not.toMatch(/label: '/);
+		expect(rows.match(/label: settingLabel\('/g)?.length).toBe(4);
 	});
 });

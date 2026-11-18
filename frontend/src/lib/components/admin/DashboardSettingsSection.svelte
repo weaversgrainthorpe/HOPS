@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { settingLabel } from '$lib/settings/globalGroups';
   /**
    * The dashboard's own settings (overrides of the global ones), the dashboard dialog's Settings
    * section. Every row is per dashboard (stored in the dashboard's `settings`).
@@ -50,10 +51,11 @@
   // the amount (at least 1) shows only when ticked; unticked is stored as 0.
   type Row = { key: Key; label: string; kind: Kind; min?: number; unit?: UnitWord; zeroOff?: boolean; globalKey?: string };
   const ROWS: Row[] = [
-    { key: 'statusCheckIntervalMinutes', label: 'Check interval', kind: 'int', min: 1, unit: 'minute' },
-    { key: 'statusCheckTimeoutSeconds', label: 'Check timeout', kind: 'int', min: 1, unit: 'second' },
-    { key: 'editIdleTimeoutMinutes', label: 'Leave edit mode after', kind: 'int', min: 0, unit: 'minute', zeroOff: true, globalKey: 'editmode.idle_timeout_minutes' },
-    { key: 'animatedFolderBackgrounds', label: 'Animated folder backgrounds', kind: 'bool' }
+    // Each row's label is its global setting's (SETTING_LABELS): one name for one setting.
+    { key: 'statusCheckIntervalMinutes', label: settingLabel('status.check_interval_minutes'), kind: 'int', min: 1, unit: 'minute' },
+    { key: 'statusCheckTimeoutSeconds', label: settingLabel('status.check_timeout_seconds'), kind: 'int', min: 1, unit: 'second' },
+    { key: 'editIdleTimeoutMinutes', label: settingLabel('editmode.idle_timeout_minutes'), kind: 'int', min: 0, unit: 'minute', zeroOff: true, globalKey: 'editmode.idle_timeout_minutes' },
+    { key: 'animatedFolderBackgrounds', label: settingLabel('folders.animated_backgrounds'), kind: 'bool' }
   ];
 
   let loading = $state(true);

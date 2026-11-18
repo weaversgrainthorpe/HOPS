@@ -59,10 +59,10 @@ export const SETTING_LABELS: Readonly<Record<string, string>> = {
 	'server.port': 'Port HOPS answers on',
 	'server.listen': 'Listen on',
 	'log.level': 'How much HOPS writes to its log',
-	'http.read_header_timeout_seconds': 'Wait for a browser to start its request',
-	'http.read_timeout_seconds': 'Longest time to receive a request',
+	'http.read_header_timeout_seconds': 'Wait for a browser to start sending',
+	'http.read_timeout_seconds': 'Longest time for a browser to send',
 	'http.write_timeout_seconds': 'Longest time to send a reply',
-	'http.idle_timeout_seconds': 'Keep an unused connection open for',
+	'http.idle_timeout_seconds': 'Keep an idle connection open for',
 	'backup.keep_count': 'Always keep the newest',
 	'backup.keep_days': 'Also keep every backup newer than',
 	'backup.max_count': 'Never keep more than',
@@ -86,6 +86,16 @@ export const SETTING_LABELS: Readonly<Record<string, string>> = {
 	'discovery.max_parallel_probes': 'Devices scanned at once',
 	'discovery.per_host_timeout_seconds': 'Time per port',
 	'discovery.max_scan_minutes': 'Longest scan'
+};
+
+/**
+ * The words of each choice of a setting with a list (enum, log_level), by stored value: never the raw
+ * value. globalGroups.test.ts fails when a server setting with a list has a choice without words here.
+ */
+export const OPTION_LABELS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+	'display.animations': { on: 'On', off: 'Off', always: 'Always' },
+	'log.level': { debug: 'Everything (for tracking down a problem)', info: 'Normal', warn: 'Warnings and errors', error: 'Errors only' },
+	'server.listen': { all: 'Every network connection', local: 'This computer only (a proxy on the same machine)' }
 };
 
 /**

@@ -205,12 +205,12 @@ func TestSettingsPUTRejects_outOfRange(t *testing.T) {
 	sessionToken, csrfToken := loginTestUserWithCSRF(t, router)
 
 	tests := []struct{ key, value, mustMention string }{
-		{settings.KeyServerPort, "0", "minimum"},
-		{settings.KeyServerPort, "70000", "maximum"},
-		{settings.KeyServerPort, "abc", "integer"},
-		{settings.KeyAuthLoginRateLimitPerMin, "0", "minimum"},
-		{settings.KeyAuthSessionLifetimeHours, "999999", "maximum"},
-		{settings.KeyHTTPReadTimeoutSeconds, "-5", "minimum"},
+		{settings.KeyServerPort, "0", "use a whole number from 1 to 65535."},
+		{settings.KeyServerPort, "70000", "use a whole number from 1 to 65535."},
+		{settings.KeyServerPort, "abc", "use a whole number from 1 to 65535."},
+		{settings.KeyAuthLoginRateLimitPerMin, "0", "from 1 to 1000"},
+		{settings.KeyAuthSessionLifetimeHours, "999999", "number of hours from 1 to"},
+		{settings.KeyHTTPReadTimeoutSeconds, "-5", "number of seconds from 1 to 3600"},
 	}
 	for _, tt := range tests {
 		w := putSetting(t, router, sessionToken, csrfToken, tt.key, tt.value)

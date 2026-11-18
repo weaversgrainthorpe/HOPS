@@ -14,6 +14,7 @@ package settings
 import (
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net"
@@ -135,15 +136,13 @@ var Definitions = []Definition{
 		Key: KeyServerListen, Type: "enum", Default: ListenAll, RestartRequired: true,
 		Enum: []string{ListenAll, ListenLocal},
 		Description: "Every network connection: any device that can reach this computer can open HOPS. " +
-			"This computer only: HOPS answers only programs on this computer, such as a reverse proxy (Nginx Proxy Manager, Caddy, Traefik…) " +
-			"running here, which must then forward to http://127.0.0.1 and the port above. Choose it only once you open HOPS through that proxy: " +
-			"other devices can't reach HOPS directly after the restart. A reverse proxy running in a Docker container on this " +
-			"computer usually can't reach it either (to the container, 127.0.0.1 is the container itself): keep Every network connection for that.",
+			"This computer only: only programs on this computer can reach HOPS. Choose it only when you already open HOPS through a " +
+			"reverse proxy on this computer (not one in Docker), set to forward to http://127.0.0.1 and the port above.",
 	},
 	{
 		Key: KeyLogLevel, Type: "log_level", Default: "info",
-		Description: "What HOPS records in Settings › Logs. Info suits everyday use. Choose Debug for a while when you're tracking down " +
-			"a problem (it writes much more); Warn or Error keep only problems. Changes apply at once.",
+		Description: "What HOPS records in Settings › Logs. Normal suits everyday use. Choose Everything for a while when you're " +
+			"tracking down a problem (it writes much more). Changes apply at once.",
 		Enum: []string{"debug", "info", "warn", "error"},
 	},
 	{
@@ -163,7 +162,7 @@ var Definitions = []Definition{
 	{
 		Key: KeyAuthSessionLifetimeHours, Type: "duration_hours", Default: "8760",
 		Description: "How long you stay signed in on a browser before HOPS asks for your password again. Applies the next time you " +
-			"sign in; browsers already signed in keep the time they had. Log out on a browser to end it sooner.",
+			"sign in; browsers already signed in keep the time they had. Sign out on a browser to end it sooner.",
 		Min: 1, Max: 24 * 365 * 5,
 	},
 	{
@@ -263,13 +262,13 @@ var Definitions = []Definition{
 	},
 	{
 		Key: KeyHTTPReadHeaderTimeoutSeconds, Type: "duration_seconds", Default: "10", RestartRequired: true,
-		Description: "How long HOPS waits for a browser or app to send the start of a request before giving up on the connection. " +
+		Description: "How long HOPS waits for a browser or app to start sending what it sends before giving up on the connection. " +
 			"Protects HOPS from connections that open and then send nothing. You shouldn't need to change this.",
 		Min: 1, Max: 3600,
 	},
 	{
 		Key: KeyHTTPReadTimeoutSeconds, Type: "duration_seconds", Default: "60", RestartRequired: true,
-		Description: "How long HOPS gives a browser to send one request. Backups, imports and pictures you upload aren't limited by " +
+		Description: "How long HOPS gives a browser to send what it sends. Backups, imports and pictures you upload aren't limited by " +
 			"this: HOPS gives each the time its size needs (2 minutes, plus about a minute for every 4 MB). Protects HOPS from " +
 			"connections that send very slowly. You shouldn't need to change this.",
 		Min: 1, Max: 3600,
@@ -282,7 +281,7 @@ var Definitions = []Definition{
 	},
 	{
 		Key: KeyHTTPIdleTimeoutSeconds, Type: "duration_seconds", Default: "120", RestartRequired: true,
-		Description: "How long HOPS keeps a browser's connection open between requests so the next page loads faster. " +
+		Description: "How long HOPS keeps a browser's connection open between what it sends, so the next page loads faster. " +
 			"You shouldn't need to change this.",
 		Min: 1, Max: 3600,
 	},
@@ -649,11 +648,11 @@ func (s *Service) crossCheck(key, value string) error {
 	switch key {
 	case KeyBackupMaxCount:
 		if keep := s.GetInt(KeyBackupKeepCount); v < keep {
-			return fmt.Errorf("%s: %d is below the number of newest backups always kept (%d)", key, v, keep)
+			return fmt.Errorf("\"Never keep more than\" can't be less than \"Always keep the newest\" (%d). Raise it, or lower that one first.", keep)
 		}
 	case KeyBackupKeepCount:
 		if ceiling := s.GetInt(KeyBackupMaxCount); v > ceiling {
-			return fmt.Errorf("%s: %d is above the backup ceiling (%d); raise that first", key, v, ceiling)
+			return fmt.Errorf("\"Always keep the newest\" can't be more than \"Never keep more than\" (%d). Raise that one first.", ceiling)
 		}
 	}
 	return nil
@@ -715,42 +714,60 @@ func validate(def Definition, value string) error {
 	switch def.Type {
 	case "int", "duration_seconds", "duration_minutes", "duration_hours", "bytes":
 		v, err := strconv.Atoi(value)
-		if err != nil {
-			return fmt.Errorf("%s: not an integer (%v)", def.Key, err)
-		}
-		if def.Min != 0 && v < def.Min {
-			return fmt.Errorf("%s: %d is below minimum %d", def.Key, v, def.Min)
-		}
-		if def.Max != 0 && v > def.Max {
-			return fmt.Errorf("%s: %d is above maximum %d", def.Key, v, def.Max)
+		if err != nil || (def.Min != 0 && v < def.Min) || (def.Max != 0 && v > def.Max) {
+			return errors.New(rangeText(def))
 		}
 	case "bool":
 		if value != "true" && value != "false" {
-			return fmt.Errorf("%s: %q must be \"true\" or \"false\"", def.Key, value)
+			return errors.New("Choose On or Off.")
 		}
 	case "log_level":
 		if !containsString(def.Enum, strings.ToLower(value)) {
-			return fmt.Errorf("%s: %q is not one of %v", def.Key, value, def.Enum)
+			return errors.New(chooseFromList)
 		}
 	case "enum":
 		// Exact match: no trimming or case folding, so "grid " and "Grid" fail.
 		if !containsString(def.Enum, value) {
-			return fmt.Errorf("%s: %q is not one of %v", def.Key, value, def.Enum)
+			return errors.New(chooseFromList)
 		}
 	case "cidr_list":
 		var list []string
 		if err := json.Unmarshal([]byte(value), &list); err != nil {
-			return fmt.Errorf("%s: not a JSON string array (%v)", def.Key, err)
+			return errors.New("HOPS couldn't read this list of addresses. Reload the page and try again.")
 		}
 		for _, cidr := range list {
 			if _, _, err := net.ParseCIDR(cidr); err != nil {
-				return fmt.Errorf("%s: %q is not a valid CIDR (try 10.0.0.0/8 or 192.168.1.5/32)", def.Key, cidr)
+				return fmt.Errorf("%q isn't an address with a range. Write it like 192.168.1.5/32 (one machine) or 172.17.0.0/16 (a network).", cidr)
 			}
 		}
 	default:
-		return fmt.Errorf("%s: unknown setting type %q (internal bug)", def.Key, def.Type)
+		return errors.New("This setting can't be saved: HOPS doesn't know its kind (a fault in HOPS).")
 	}
 	return nil
+}
+
+// chooseFromList is the refusal for a choice that isn't one of the setting's own.
+const chooseFromList = "Choose one of the options in the list."
+
+// rangeText is the refusal for a number outside a setting's range, in the
+// unit its row is typed in: never the setting's key.
+func rangeText(def Definition) string {
+	lo, hi := def.Min, def.Max
+	unit := ""
+	switch def.Type {
+	case "bytes":
+		return fmt.Sprintf("Use a size from %d MB to %d MB.", lo>>20, hi>>20)
+	case "duration_seconds":
+		unit = " of seconds"
+	case "duration_minutes":
+		unit = " of minutes"
+	case "duration_hours":
+		unit = " of hours"
+	}
+	if hi == 0 {
+		return fmt.Sprintf("Use a whole number%s of at least %d.", unit, lo)
+	}
+	return fmt.Sprintf("Use a whole number%s from %d to %d.", unit, lo, hi)
 }
 
 func containsString(haystack []string, needle string) bool {

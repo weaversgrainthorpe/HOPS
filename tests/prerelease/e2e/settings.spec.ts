@@ -21,9 +21,9 @@ test('settings page loads and shows all expected groups', async ({ page }) => {
   // Advanced (the four HTTP timeouts) is collapsed until opened.
   const toggle = page.getByRole('button', { name: 'Show the 4 advanced settings' });
   await expect(toggle).toHaveAttribute('aria-expanded', 'false');
-  await expect(page.getByLabel('Longest time to receive a request', { exact: true })).toHaveCount(0);
+  await expect(page.getByLabel('Longest time for a browser to send', { exact: true })).toHaveCount(0);
   await toggle.click();
-  await expect(page.getByLabel('Longest time to receive a request', { exact: true })).toBeVisible();
+  await expect(page.getByLabel('Longest time for a browser to send', { exact: true })).toBeVisible();
   // One restart phrase everywhere; no key chips.
   await expect(page.locator('.lede .badge')).toHaveText('Applies after restart');
   await expect(page.locator('#server .badge', { hasText: 'Applies after restart' })).toHaveCount(2);

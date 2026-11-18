@@ -776,7 +776,7 @@
         <p class="motion-note" role="note">
           <Icon icon="mdi:pause-circle-outline" width="18" />
           {#if note === 'folderAnimationsOff'}
-            <span>Pictures show as the first image, still, on this dashboard. Turn on 'Animated folder backgrounds' in Dashboard settings to play them.</span>
+            <span>Pictures show as the first image, still, on this dashboard. Turn on Moving folder backgrounds in this dashboard's settings (Edit dashboard › Settings) to play them.</span>
           {:else}
             <span>Pictures show as the first image, still, on this device, because it asks for reduced motion. Turn off reduced motion in the device's settings to play them.</span>
           {/if}

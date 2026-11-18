@@ -109,7 +109,7 @@ describe('DashboardEditModal: one dialog, one Save, one Cancel', () => {
 
 	it('one Save applies the header and background to the draft as ONE undo step', async () => {
 		open();
-		await screen.findByText('Check timeout');
+		await screen.findByText('Wait for an answer for');
 		await fireEvent.input(screen.getByLabelText(/Custom title/), { target: { value: 'New title' } });
 		await section('Background');
 		await fireEvent.click(screen.getByRole('button', { name: 'Blue' }));
@@ -131,7 +131,7 @@ describe('DashboardEditModal: one dialog, one Save, one Cancel', () => {
 	it('a Save with nothing changed adds no undo step and sends nothing', async () => {
 		const onClose = vi.fn();
 		open(onClose);
-		await screen.findByText('Check timeout');
+		await screen.findByText('Wait for an answer for');
 		await save();
 		await waitFor(() => expect(onClose).toHaveBeenCalled());
 		expect(undoDepth()).toBe(0);
@@ -142,7 +142,7 @@ describe('DashboardEditModal: one dialog, one Save, one Cancel', () => {
 	it('settings go into the draft with the header as ONE undo step; nothing is sent until the toolbar\'s Save, which sends them in the same write', async () => {
 		const onClose = vi.fn();
 		open(onClose);
-		await screen.findByText('Check timeout');
+		await screen.findByText('Wait for an answer for');
 		await fireEvent.input(screen.getByLabelText(/Custom title/), { target: { value: 'Both' } });
 		await section('Settings');
 		await fireEvent.click(screen.getByLabelText('Different for this dashboard: Leave edit mode after'));
@@ -164,7 +164,7 @@ describe('DashboardEditModal: one dialog, one Save, one Cancel', () => {
 	it('the editor moved to a newer version while the dialog was open: refused with the reason, nothing applied', async () => {
 		const onClose = vi.fn();
 		open(onClose);
-		await screen.findByText('Check timeout');
+		await screen.findByText('Wait for an answer for');
 		await fireEvent.input(screen.getByLabelText(/Custom title/), { target: { value: 'Old' } });
 		// A change made elsewhere comes in; the clean session follows it.
 		config.set({ schemaVersion: 3, layoutVersion: LAYOUT_VERSION, dashboards: [{ ...dash(7), header: { centerTitle: 'Theirs' } }] } as never);
@@ -181,7 +181,7 @@ describe('DashboardEditModal: one dialog, one Save, one Cancel', () => {
 	it('Cancel discards everything: no request, no draft change', async () => {
 		const onClose = vi.fn();
 		open(onClose);
-		await screen.findByText('Check timeout');
+		await screen.findByText('Wait for an answer for');
 		const before = draft();
 		await fireEvent.input(screen.getByLabelText(/Custom title/), { target: { value: 'Gone' } });
 		await section('Settings');
@@ -197,7 +197,7 @@ describe('DashboardEditModal: one dialog, one Save, one Cancel', () => {
 		vi.mocked(api.saveDashboardSettings).mockResolvedValue(saved(5));
 		const onClose = vi.fn();
 		open(onClose);
-		await screen.findByText('Check timeout');
+		await screen.findByText('Wait for an answer for');
 		await section('Settings');
 		await fireEvent.click(screen.getByLabelText('Different for this dashboard: Leave edit mode after'));
 		await section('Background');
@@ -219,7 +219,7 @@ describe('DashboardEditModal: one dialog, one Save, one Cancel', () => {
 		render(DashboardEditModal, { props: { dashboardId: 'd1', saveTo: 'server', onClose } });
 		const done = { revision: 5, layout: { schemaVersion: 3, layoutVersion: LAYOUT_VERSION, dashboards: [{ ...dash(5, { editIdleTimeoutMinutes: 15 }), header: { centerTitle: 'During' } }] } };
 		try {
-			await screen.findByText('Check timeout');
+			await screen.findByText('Wait for an answer for');
 			await section('Header');
 			await fireEvent.input(screen.getByLabelText(/Custom title/), { target: { value: 'During' } });
 			await section('Settings');
@@ -248,7 +248,7 @@ describe('DashboardEditModal: one dialog, one Save, one Cancel', () => {
 	it('Enter in a header text field saves', async () => {
 		const onClose = vi.fn();
 		open(onClose);
-		await screen.findByText('Check timeout');
+		await screen.findByText('Wait for an answer for');
 		const title = screen.getByLabelText(/Custom title/);
 		await fireEvent.input(title, { target: { value: 'By Enter' } });
 		await fireEvent.keyDown(title, { key: 'Enter' });
@@ -259,10 +259,10 @@ describe('DashboardEditModal: one dialog, one Save, one Cancel', () => {
 	it('Ctrl+Enter saves from the Settings section', async () => {
 		const onClose = vi.fn();
 		open(onClose);
-		await screen.findByText('Check timeout');
+		await screen.findByText('Wait for an answer for');
 		await fireEvent.input(screen.getByLabelText(/Custom title/), { target: { value: 'By Ctrl' } });
 		await section('Settings');
-		await fireEvent.keyDown(screen.getByLabelText('Different for this dashboard: Check timeout'), { key: 'Enter', ctrlKey: true });
+		await fireEvent.keyDown(screen.getByLabelText('Different for this dashboard: Wait for an answer for'), { key: 'Enter', ctrlKey: true });
 		await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
 		expect((draft().header as { centerTitle?: string }).centerTitle).toBe('By Ctrl');
 	});
@@ -270,7 +270,7 @@ describe('DashboardEditModal: one dialog, one Save, one Cancel', () => {
 	it('the dialog\'s Escape cancels it (no request, no draft change)', async () => {
 		const onClose = vi.fn();
 		open(onClose);
-		await screen.findByText('Check timeout');
+		await screen.findByText('Wait for an answer for');
 		await fireEvent.input(screen.getByLabelText(/Custom title/), { target: { value: 'Gone' } });
 		await fireEvent.keyDown(screen.getByLabelText(/Custom title/), { key: 'Escape' });
 		expect(onClose).toHaveBeenCalled();
@@ -308,10 +308,10 @@ describe('DashboardEditModal Settings section in edit mode (into the draft)', ()
 		const onClose = vi.fn();
 		open(onClose);
 		await section('Settings');
-		await screen.findByText('Check timeout');
-		await fireEvent.click(screen.getByLabelText('Different for this dashboard: Check interval'));
-		await fireEvent.input(screen.getByLabelText('Check interval'), { target: { value: '9' } });
-		await fireEvent.click(screen.getByLabelText('Different for this dashboard: Animated folder backgrounds'));
+		await screen.findByText('Wait for an answer for');
+		await fireEvent.click(screen.getByLabelText('Different for this dashboard: Check every'));
+		await fireEvent.input(screen.getByLabelText('Check every'), { target: { value: '9' } });
+		await fireEvent.click(screen.getByLabelText('Different for this dashboard: Moving folder backgrounds'));
 		await save();
 		await waitFor(() => expect(onClose).toHaveBeenCalled());
 		expect(settingsOfDraft()).toMatchObject({ statusCheckIntervalMinutes: 9, animatedFolderBackgrounds: false });
@@ -330,9 +330,9 @@ describe('DashboardEditModal Settings section in edit mode (into the draft)', ()
 		const onClose = vi.fn();
 		open(onClose);
 		await section('Settings');
-		await screen.findByText('Check timeout');
-		await fireEvent.click(screen.getByLabelText('Different for this dashboard: Animated folder backgrounds'));
-		await fireEvent.click(screen.getByRole('checkbox', { name: 'Animated folder backgrounds' }));
+		await screen.findByText('Wait for an answer for');
+		await fireEvent.click(screen.getByLabelText('Different for this dashboard: Moving folder backgrounds'));
+		await fireEvent.click(screen.getByRole('checkbox', { name: 'Moving folder backgrounds' }));
 		await save();
 		await waitFor(() => expect(onClose).toHaveBeenCalled());
 		expect(settingsOfDraft().animatedFolderBackgrounds).toBe(true);
@@ -348,8 +348,8 @@ describe('DashboardEditModal Settings section in edit mode (into the draft)', ()
 		vi.mocked(api.getDashboardSettings).mockResolvedValue({ ...serverSettings(), inherited: { ...effective, statusCheckIntervalMinutes: 6 } } as never);
 		open();
 		await section('Settings');
-		await screen.findByText('Check timeout');
-		expect((screen.getByLabelText('Check timeout') as HTMLInputElement).value).toBe('25');
+		await screen.findByText('Wait for an answer for');
+		expect((screen.getByLabelText('Wait for an answer for') as HTMLInputElement).value).toBe('25');
 		expect(screen.getByText('Global setting: 6 minutes')).toBeInTheDocument();
 	});
 
@@ -390,7 +390,7 @@ describe('DashboardEditModal Settings section (from Settings › Dashboards)', (
 		vi.mocked(api.saveDashboardV3).mockResolvedValue(saved(5, { editIdleTimeoutMinutes: 30 }));
 		const onClose = vi.fn();
 		await openSettings(onClose, { statusCheckTimeoutSeconds: 20 });
-		await screen.findByText('Check timeout');
+		await screen.findByText('Wait for an answer for');
 		await fireEvent.click(screen.getByLabelText('Different for this dashboard: Leave edit mode after'));
 		await fireEvent.input(screen.getByLabelText('Leave edit mode after'), { target: { value: '30' } });
 		await save();
@@ -430,8 +430,8 @@ describe('DashboardEditModal Settings section (from Settings › Dashboards)', (
 		);
 		vi.mocked(api.saveDashboardV3).mockResolvedValue(saved(5, { statusCheckTimeoutSeconds: null }));
 		await openSettings(undefined, { statusCheckTimeoutSeconds: 20 });
-		await screen.findByText('Check timeout');
-		await fireEvent.click(screen.getByRole('button', { name: 'Use the global setting: Check timeout' }));
+		await screen.findByText('Wait for an answer for');
+		await fireEvent.click(screen.getByRole('button', { name: 'Use the global setting: Wait for an answer for' }));
 		await save();
 		await waitFor(() =>
 			expect(api.saveDashboardV3).toHaveBeenCalledWith('d1', expect.anything(), 4, { settings: { statusCheckTimeoutSeconds: null } })
@@ -442,7 +442,7 @@ describe('DashboardEditModal Settings section (from Settings › Dashboards)', (
 		vi.mocked(api.getDashboardSettings).mockResolvedValue(serverSettings());
 		vi.mocked(api.saveDashboardV3).mockResolvedValue(saved(5, { editIdleTimeoutMinutes: 30 }));
 		await openSettings();
-		await screen.findByText('Check timeout');
+		await screen.findByText('Wait for an answer for');
 		await fireEvent.click(screen.getByLabelText('Different for this dashboard: Leave edit mode after'));
 		await fireEvent.input(screen.getByLabelText('Leave edit mode after'), { target: { value: '30' } });
 		await save();
@@ -456,7 +456,7 @@ describe('DashboardEditModal Settings section (from Settings › Dashboards)', (
 		vi.mocked(api.saveDashboardV3).mockRejectedValue(new api.ConflictError('d1', 9));
 		const onClose = vi.fn();
 		await openSettings(onClose);
-		await screen.findByText('Check timeout');
+		await screen.findByText('Wait for an answer for');
 		await fireEvent.click(screen.getByLabelText('Different for this dashboard: Leave edit mode after'));
 		await save();
 		expect(await screen.findByRole('alert')).toHaveTextContent(/changed somewhere else/i);
@@ -469,7 +469,7 @@ describe('DashboardEditModal Settings section (from Settings › Dashboards)', (
 		vi.mocked(api.saveDashboardV3).mockRejectedValue(new api.ConflictError('d1', 6));
 		const onClose = vi.fn();
 		await openSettings(onClose);
-		await screen.findByText('Check timeout');
+		await screen.findByText('Wait for an answer for');
 		await fireEvent.click(screen.getByLabelText('Different for this dashboard: Leave edit mode after'));
 		await save();
 		expect(await screen.findByRole('alert')).toHaveTextContent(/changed somewhere else/i);
@@ -483,8 +483,8 @@ describe('DashboardEditModal Settings section (from Settings › Dashboards)', (
 		vi.mocked(api.getDashboardSettings).mockResolvedValue(serverSettings());
 		vi.mocked(api.saveDashboardV3).mockRejectedValue(new Error('interval must be at least 1'));
 		await openSettings();
-		await screen.findByText('Check timeout');
-		await fireEvent.click(screen.getByLabelText('Different for this dashboard: Check interval'));
+		await screen.findByText('Wait for an answer for');
+		await fireEvent.click(screen.getByLabelText('Different for this dashboard: Check every'));
 		await save();
 		expect(await screen.findByRole('alert')).toHaveTextContent('interval must be at least 1');
 	});
@@ -493,8 +493,8 @@ describe('DashboardEditModal Settings section (from Settings › Dashboards)', (
 		vi.mocked(api.getDashboardSettings).mockResolvedValue(serverSettings());
 		vi.mocked(api.saveDashboardV3).mockRejectedValue(new api.MigrationFailedError('boom'));
 		await openSettings();
-		await screen.findByText('Check timeout');
-		await fireEvent.click(screen.getByLabelText('Different for this dashboard: Check interval'));
+		await screen.findByText('Wait for an answer for');
+		await fireEvent.click(screen.getByLabelText('Different for this dashboard: Check every'));
 		await save();
 		await waitFor(() => expect(get(migrationFailure)).toBe('boom'));
 	});
@@ -508,13 +508,13 @@ describe('DashboardEditModal Settings section (from Settings › Dashboards)', (
 		expect(document.getElementById('dash-edit-settings-failed')).toHaveTextContent(/couldn't load/i);
 		await section('Settings');
 		expect(await screen.findByRole('alert')).toHaveTextContent('nope');
-		expect(screen.queryByText('Check timeout')).not.toBeInTheDocument();
+		expect(screen.queryByText('Wait for an answer for')).not.toBeInTheDocument();
 	});
 
 	it('rejects an emptied number field inline and disables Save', async () => {
 		vi.mocked(api.getDashboardSettings).mockResolvedValue(serverSettings());
 		await openSettings();
-		await screen.findByText('Check timeout');
+		await screen.findByText('Wait for an answer for');
 		await fireEvent.click(screen.getByLabelText('Different for this dashboard: Leave edit mode after'));
 		await fireEvent.input(screen.getByLabelText('Leave edit mode after'), { target: { value: '' } });
 		expect(await screen.findByText(/whole number/i)).toBeInTheDocument();
@@ -527,7 +527,7 @@ describe('DashboardEditModal Settings section (from Settings › Dashboards)', (
 		vi.mocked(api.saveDashboardV3).mockResolvedValue(saved(5, { editIdleTimeoutMinutes: 0 }));
 		const onClose = vi.fn();
 		await openSettings(onClose);
-		await screen.findByText('Check timeout');
+		await screen.findByText('Wait for an answer for');
 		await fireEvent.click(screen.getByLabelText('Different for this dashboard: Leave edit mode after'));
 		// Overridden: on (the global 15 minutes), the amount with its unit after it.
 		const tick = screen.getByLabelText('Leave edit mode after: On') as HTMLInputElement;
@@ -553,7 +553,7 @@ describe('DashboardEditModal Settings section (from Settings › Dashboards)', (
 	it('ticking it on again brings back the last amount', async () => {
 		vi.mocked(api.getDashboardSettings).mockResolvedValue(serverSettings());
 		await openSettings();
-		await screen.findByText('Check timeout');
+		await screen.findByText('Wait for an answer for');
 		await fireEvent.click(screen.getByLabelText('Different for this dashboard: Leave edit mode after'));
 		await fireEvent.input(screen.getByLabelText('Leave edit mode after'), { target: { value: '40' } });
 		await fireEvent.click(screen.getByLabelText('Leave edit mode after: On'));
@@ -564,7 +564,7 @@ describe('DashboardEditModal Settings section (from Settings › Dashboards)', (
 	it('a ticked amount above the global maximum is refused in the dialog, as the global page does; the tick box is named by its visible word (m-d, m-e)', async () => {
 		vi.mocked(api.getDashboardSettings).mockResolvedValue(serverSettings());
 		await openSettings();
-		await screen.findByText('Check timeout');
+		await screen.findByText('Wait for an answer for');
 		await fireEvent.click(screen.getByLabelText('Different for this dashboard: Leave edit mode after'));
 		const tick = screen.getByLabelText('Leave edit mode after: On') as HTMLInputElement;
 		expect(tick.closest('label')!.textContent!.trim()).toBe('On'); // its name contains the visible word
@@ -582,7 +582,7 @@ describe('DashboardEditModal Settings section (from Settings › Dashboards)', (
 		vi.mocked(api.saveDashboardV3).mockResolvedValue(saved(5, { statusCheckIntervalMinutes: 9 }));
 		const onClose = vi.fn();
 		await openSettings(onClose);
-		await screen.findByText('Check timeout');
+		await screen.findByText('Wait for an answer for');
 		// The edit-idle row: a visible reason, its override can't be switched, no amount box.
 		const idleRow = screen.getByText('Leave edit mode after').closest('.row') as HTMLElement;
 		await waitFor(() => expect(idleRow.textContent).toMatch(/Couldn't load the global settings/));
@@ -590,10 +590,10 @@ describe('DashboardEditModal Settings section (from Settings › Dashboards)', (
 		expect(screen.getByLabelText('Different for this dashboard: Leave edit mode after')).toBeDisabled();
 		expect(screen.queryByLabelText('Leave edit mode after')).toBeNull();
 		// The other rows work: override, edit and save one.
-		const interval = screen.getByLabelText('Different for this dashboard: Check interval');
+		const interval = screen.getByLabelText('Different for this dashboard: Check every');
 		expect(interval).not.toBeDisabled();
 		await fireEvent.click(interval);
-		await fireEvent.input(screen.getByLabelText('Check interval'), { target: { value: '9' } });
+		await fireEvent.input(screen.getByLabelText('Check every'), { target: { value: '9' } });
 		expect(screen.getByRole('button', { name: 'Save' })).not.toBeDisabled();
 		await save();
 		await waitFor(() => expect(api.saveDashboardV3).toHaveBeenCalledWith('d1', expect.anything(), 4, { settings: { statusCheckIntervalMinutes: 9 } }));
@@ -603,7 +603,7 @@ describe('DashboardEditModal Settings section (from Settings › Dashboards)', (
 	it('an inherited 0 reads Off', async () => {
 		vi.mocked(api.getDashboardSettings).mockResolvedValue(serverSettings({}, { ...effective, editIdleTimeoutMinutes: 0 }));
 		await openSettings();
-		await screen.findByText('Check timeout');
+		await screen.findByText('Wait for an answer for');
 		expect(screen.getByText('Leave edit mode after').closest('.row')!.textContent).toContain('Global setting: Off');
 	});
 });
@@ -623,7 +623,7 @@ describe('DashboardEditModal Name section', () => {
 		config.set({ schemaVersion: 3, layoutVersion: LAYOUT_VERSION, dashboards: [dash(4), { ...dash(2), id: 'o', name: 'Other', path: '/other' }] } as never);
 		const onClose = vi.fn();
 		open(onClose);
-		await screen.findByText('Check timeout');
+		await screen.findByText('Wait for an answer for');
 		await fireEvent.input(nameBox(), { target: { value: '   ' } });
 		expect(screen.getByText('A dashboard name is required')).toBeInTheDocument();
 		expect(nameBox()).toHaveAttribute('aria-invalid', 'true');
@@ -651,7 +651,7 @@ describe('DashboardEditModal Name section', () => {
 		startSession('d1');
 		const onClose = vi.fn();
 		open(onClose);
-		await screen.findByText('Check timeout');
+		await screen.findByText('Wait for an answer for');
 		expect(screen.queryByText(/reserved/)).toBeNull();
 		await save();
 		await waitFor(() => expect(onClose).toHaveBeenCalled());
@@ -659,7 +659,7 @@ describe('DashboardEditModal Name section', () => {
 
 	it('in edit mode a rename goes into the draft with the header as ONE undo step; Undo takes it back; Save sends it', async () => {
 		open();
-		await screen.findByText('Check timeout');
+		await screen.findByText('Wait for an answer for');
 		await fireEvent.input(nameBox(), { target: { value: 'Den' } });
 		await fireEvent.input(pathBox(), { target: { value: '/den' } });
 		await section('Header');
@@ -686,7 +686,7 @@ describe('DashboardEditModal Name section', () => {
 	it('Enter in the name field saves', async () => {
 		const onClose = vi.fn();
 		open(onClose);
-		await screen.findByText('Check timeout');
+		await screen.findByText('Wait for an answer for');
 		await fireEvent.input(nameBox(), { target: { value: 'By Enter' } });
 		await fireEvent.keyDown(nameBox(), { key: 'Enter' });
 		await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
@@ -720,7 +720,7 @@ describe('DashboardEditModal from Settings › Dashboards (saves directly)', () 
 		} as never);
 		const onClose = vi.fn();
 		openDirect(onClose);
-		await screen.findByText('Check timeout');
+		await screen.findByText('Wait for an answer for');
 		await fireEvent.input(screen.getByLabelText('Dashboard name'), { target: { value: 'Den' } });
 		await fireEvent.input(screen.getByLabelText('Address'), { target: { value: '/den' } });
 		await section('Header');
@@ -746,7 +746,7 @@ describe('DashboardEditModal from Settings › Dashboards (saves directly)', () 
 		vi.mocked(api.saveDashboardV3).mockRejectedValue(new Error('/den is already the address of \"Den\". Choose another.'));
 		const onClose = vi.fn();
 		openDirect(onClose);
-		await screen.findByText('Check timeout');
+		await screen.findByText('Wait for an answer for');
 		await fireEvent.input(screen.getByLabelText('Dashboard name'), { target: { value: 'Den' } });
 		await save();
 		expect(await screen.findByRole('alert')).toHaveTextContent('Not saved: /den is already the address of "Den". Choose another.');
@@ -758,7 +758,7 @@ describe('DashboardEditModal from Settings › Dashboards (saves directly)', () 
 		vi.mocked(api.saveDashboardV3).mockRejectedValue(new api.ConflictError('d1', 9));
 		const onClose = vi.fn();
 		openDirect(onClose);
-		await screen.findByText('Check timeout');
+		await screen.findByText('Wait for an answer for');
 		await fireEvent.input(screen.getByLabelText('Dashboard name'), { target: { value: 'Den' } });
 		await save();
 		expect(await screen.findByRole('alert')).toHaveTextContent(/changed somewhere else/);
@@ -770,7 +770,7 @@ describe('DashboardEditModal from Settings › Dashboards (saves directly)', () 
 		startSession('d1');
 		const onClose = vi.fn();
 		openDirect(onClose);
-		await screen.findByText('Check timeout');
+		await screen.findByText('Wait for an answer for');
 		await fireEvent.input(screen.getByLabelText('Dashboard name'), { target: { value: 'Den' } });
 		await section('Settings');
 		await fireEvent.click(screen.getByLabelText('Different for this dashboard: Leave edit mode after'));
@@ -787,7 +787,7 @@ describe('DashboardEditModal from Settings › Dashboards (saves directly)', () 
 		apply('Change', (d) => ({ ...d, name: 'Unsaved' }));
 		expect(park()).toBe(true);
 		openDirect();
-		await screen.findByText('Check timeout');
+		await screen.findByText('Wait for an answer for');
 		await fireEvent.input(screen.getByLabelText('Dashboard name'), { target: { value: 'Den' } });
 		await save();
 		expect(await screen.findByRole('alert')).toHaveTextContent(/has unsaved changes in this browser/);
@@ -797,7 +797,7 @@ describe('DashboardEditModal from Settings › Dashboards (saves directly)', () 
 	it('changed elsewhere since it opened (a newer revision in the store): refused before ANY write, saying what to do', async () => {
 		const onClose = vi.fn();
 		openDirect(onClose);
-		await screen.findByText('Check timeout');
+		await screen.findByText('Wait for an answer for');
 		// A background reload brings in someone else's header change.
 		config.set({ schemaVersion: 3, layoutVersion: LAYOUT_VERSION, dashboards: [{ ...dash(7), header: { centerTitle: 'Theirs' } }] } as never);
 		await fireEvent.input(screen.getByLabelText('Dashboard name'), { target: { value: 'Only the name' } });
@@ -817,7 +817,7 @@ describe('DashboardEditModal from Settings › Dashboards (saves directly)', () 
 		vi.mocked(api.saveDashboardV3).mockRejectedValueOnce(new Error('/den is already the address of \"Den\". Choose another'));
 		const onClose = vi.fn();
 		openDirect(onClose);
-		await screen.findByText('Check timeout');
+		await screen.findByText('Wait for an answer for');
 		await fireEvent.input(screen.getByLabelText('Dashboard name'), { target: { value: 'Den' } });
 		await section('Settings');
 		await fireEvent.click(screen.getByLabelText('Different for this dashboard: Leave edit mode after'));
@@ -842,7 +842,7 @@ describe('DashboardEditModal from Settings › Dashboards (saves directly)', () 
 		} as never);
 		const onClose = vi.fn();
 		openDirect(onClose);
-		await screen.findByText('Check timeout');
+		await screen.findByText('Wait for an answer for');
 		await fireEvent.input(screen.getByLabelText('Dashboard name'), { target: { value: '  Den  ' } });
 		await save();
 		await waitFor(() => expect(onClose).toHaveBeenCalled());
@@ -852,7 +852,7 @@ describe('DashboardEditModal from Settings › Dashboards (saves directly)', () 
 	it('nothing changed: nothing is sent and the dialog closes', async () => {
 		const onClose = vi.fn();
 		openDirect(onClose);
-		await screen.findByText('Check timeout');
+		await screen.findByText('Wait for an answer for');
 		await save();
 		await waitFor(() => expect(onClose).toHaveBeenCalled());
 		expect(api.saveDashboardV3).not.toHaveBeenCalled();

@@ -13,7 +13,7 @@ test('a fixed unit sits after its box, singular for 1, and the label no longer c
     await page.goto('/settings/global#advanced');
     const input = page.locator(`[id="setting-${KEY}"]`);
     const row = page.locator('.row', { has: input });
-    await expect(row.locator('.label-text')).toContainText('Longest time to receive a request');
+    await expect(row.locator('.label-text')).toContainText('Longest time for a browser to send');
     await expect(row.locator('.label-text')).not.toContainText('(seconds)');
     const unit = row.locator('.mb-unit');
     await expect(unit).toHaveText('seconds');
