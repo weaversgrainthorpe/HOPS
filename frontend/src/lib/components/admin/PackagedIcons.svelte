@@ -327,10 +327,5 @@
     }
   }
 
-  @media (prefers-reduced-motion: reduce) {
-    .loading-mark {
-      animation: none;
-    }
-  }
 
 </style>

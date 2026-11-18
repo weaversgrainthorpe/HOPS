@@ -7,7 +7,7 @@
   import PanelClose from '$lib/components/shared/PanelClose.svelte';
   import Icon from '@iconify/svelte';
   import { globalAnimationScope, playAppear, playSoftPulse } from '$lib/editor/drag/flourishes';
-  import { globalAnimations, loadGlobalAnimations } from '$lib/settings/globalAnimations';
+  import { loadGlobalAnimations } from '$lib/settings/globalAnimations';
   import Button from '$lib/components/shared/Button.svelte';
   import { toast } from '$lib/stores/toast';
   import { humanDay, humanDayTime } from '$lib/utils/humanDate';
@@ -1023,7 +1023,7 @@
             </div>
           {:else if code && !codeExpired}
             <p class="row small waiting" role="status">
-              <span class="spin" class:spin-off={$globalAnimations === 'off'} class:spin-always={$globalAnimations === 'always'} aria-hidden="true"></span>
+              <span class="spin" aria-hidden="true"></span>
               <b>Waiting for the computer to connect…</b>
             </p>
             <p class="muted small">This usually takes under a minute after you press Enter. If the command shows an error on that computer, it says what went wrong there. If it has connected already, it shows in Your computers above.</p>
@@ -1465,14 +1465,6 @@
     border-top-color: var(--accent-solid);
     display: inline-block;
     animation: helper-spin 1s linear infinite;
-  }
-  .spin.spin-off {
-    animation: none;
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .spin:not(.spin-always) {
-      animation: none;
-    }
   }
   @keyframes helper-spin {
     to {

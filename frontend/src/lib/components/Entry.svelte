@@ -836,11 +836,6 @@
       transform: rotate(360deg);
     }
   }
-  @media (prefers-reduced-motion: reduce) {
-    .run-badge {
-      animation: none;
-    }
-  }
 
   .entry.custom-color:hover {
     filter: brightness(1.1);

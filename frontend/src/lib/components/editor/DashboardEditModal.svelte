@@ -282,7 +282,7 @@
       >
         {s.label}
         {#if (s.id === 'settings' && settingsLoadFailed) || (s.id === 'name' && (nameProblem || pathProblem))}
-          <Icon icon="mdi:alert-circle" width="16" class="tab-alert" />
+          <Icon icon="mdi:alert-circle-outline" width="16" class="tab-alert" />
         {/if}
       </button>
     {/each}

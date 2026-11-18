@@ -179,9 +179,6 @@
     50% { opacity: 0.4; }
   }
 
-  @media (prefers-reduced-motion: reduce) {
-    .pulse { animation: none; }
-  }
 
   .backend-tip {
     position: absolute;

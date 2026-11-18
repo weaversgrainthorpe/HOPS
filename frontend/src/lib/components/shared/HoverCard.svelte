@@ -97,17 +97,15 @@
     line-height: 1.3;
     color: var(--text-secondary);
   }
-  @media (prefers-reduced-motion: no-preference) {
-    .hover-card {
-      animation: hc-in 0.12s ease-out;
+  .hover-card {
+    animation: hc-in 0.12s ease-out;
+  }
+  @keyframes hc-in {
+    from {
+      opacity: 0;
     }
-    @keyframes hc-in {
-      from {
-        opacity: 0;
-      }
-      to {
-        opacity: 1;
-      }
+    to {
+      opacity: 1;
     }
   }
 </style>

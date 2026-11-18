@@ -77,7 +77,7 @@
 
 {#if success}
   <div class="success-message" role="status">
-    <Icon icon="mdi:check-circle" width={forced ? 48 : 22} />
+    <Icon icon="mdi:check-circle-outline" width={forced ? 48 : 22} />
     <p>
       Password changed successfully!
       {#if !forced}You're still signed in here; every other browser and device has been signed out.{/if}
@@ -131,7 +131,7 @@
 
     {#if error}
       <div class="error-message" role="alert">
-        <Icon icon="mdi:alert-circle" width="18" />
+        <Icon icon="mdi:alert-circle-outline" width="18" />
         {error}
       </div>
     {/if}

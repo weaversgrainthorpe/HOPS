@@ -23,7 +23,9 @@ const VOCAB: Record<string, string> = {
 // image-filter-hdr). mdi:workflow is not here: it is a stored-value alias, kept in icon-keep.txt.
 const RETIRED = [
   'mdi:tray-arrow-up', 'mdi:tray-arrow-down', 'mdi:cloud-upload', 'mdi:cloud-upload-outline', 'mdi:file-upload',
-  'mdi:download-multiple', 'mdi:airplay', 'mdi:home-export-outline', 'mdi:landscape'
+  'mdi:download-multiple', 'mdi:airplay', 'mdi:home-export-outline', 'mdi:landscape',
+  // UI rulebook 58 (Task 74): status icons are outline everywhere.
+  'mdi:alert', 'mdi:alert-circle', 'mdi:check-circle'
 ];
 
 function shippedFiles(dir: string): string[] {

@@ -13,9 +13,9 @@
 
   function getIcon(type: Toast['type']): string {
     switch (type) {
-      case 'success': return 'mdi:check-circle';
-      case 'error': return 'mdi:alert-circle';
-      case 'warning': return 'mdi:alert';
+      case 'success': return 'mdi:check-circle-outline';
+      case 'error': return 'mdi:alert-circle-outline';
+      case 'warning': return 'mdi:alert-outline';
       case 'info': return 'mdi:information-outline';
     }
   }
@@ -45,7 +45,7 @@
             }}>{act.label}</button
           >
         {/if}
-        <button class="toast-close" onclick={() => toast.remove(t.id)} aria-label="Dismiss">
+        <button class="toast-close" onclick={() => toast.remove(t.id)} aria-label="Dismiss" title="Dismiss">
           <Icon icon="mdi:close" width="16" />
         </button>
       </div>
@@ -67,15 +67,17 @@
     max-width: 400px;
   }
 
+  /* UI rulebook 34: a status fill with the text and icon that are made for it (--on-status-solid), and the
+     information toast in the theme's accent (--accent-solid with --on-accent). */
   .toast {
     display: flex;
     align-items: center;
     gap: 0.75rem;
     padding: 0.875rem 1rem;
-    border-radius: 0.5rem;
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-lg);
     animation: slideIn 0.3s ease-out;
-    color: white;
+    color: var(--on-status-solid);
   }
 
   @keyframes slideIn {
@@ -102,7 +104,8 @@
   }
 
   .toast-info {
-    background: var(--info-solid);
+    background: var(--accent-solid);
+    color: var(--on-accent);
   }
 
   .toast-message {
@@ -111,40 +114,40 @@
     font-weight: 500;
   }
 
+  /* The action and the x sit on the toast's own fill, faintly tinted with its text colour, so their words
+     keep >= 4.5:1 (a white wash over the fill dropped "Take over editing" to 4.2:1). */
+  .toast-close,
+  .toast-action {
+    background: color-mix(in srgb, currentColor 12%, transparent);
+    color: inherit;
+    cursor: pointer;
+  }
+
   .toast-close {
     display: flex;
     align-items: center;
     justify-content: center;
-    background: rgba(255, 255, 255, 0.2);
     border: none;
-    border-radius: 0.25rem;
+    border-radius: var(--radius-sm);
     padding: 0.25rem;
-    cursor: pointer;
     transition: background 0.2s;
-    color: inherit;
   }
 
   .toast-action {
-    background: rgba(255, 255, 255, 0.25);
-    border: 1px solid rgba(255, 255, 255, 0.6);
-    border-radius: 0.25rem;
+    border: 1px solid currentColor;
+    border-radius: var(--radius-sm);
     padding: 0.2rem 0.6rem;
     font-size: var(--font-tiny);
     font-weight: 600;
-    cursor: pointer;
-    color: inherit;
   }
 
   .toast-action:hover,
-  .toast-action:focus-visible {
-    background: rgba(255, 255, 255, 0.4);
-  }
-
+  .toast-action:focus-visible,
   .toast-close:hover {
-    background: rgba(255, 255, 255, 0.3);
+    background: color-mix(in srgb, currentColor 20%, transparent);
   }
 
-  @media (max-width: 480px) {
+  @media (max-width: 640px) {
     .toast-container {
       left: 1rem;
       right: 1rem;

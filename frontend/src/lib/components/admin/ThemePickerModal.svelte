@@ -283,7 +283,7 @@
                 <div class="mode-desc">{mode.description}</div>
               </div>
               {#if selectedMode === mode.id}
-                <Icon icon="mdi:check-circle" width="24" class="check-icon" />
+                <Icon icon="mdi:check-circle-outline" width="24" class="check-icon" />
               {/if}
             </button>
           {/each}
@@ -330,7 +330,7 @@
                 <div class="preset-desc">{preset.description}</div>
               </div>
               {#if selectedPreset === preset.id}
-                <Icon icon="mdi:check-circle" width="20" class="check-icon" />
+                <Icon icon="mdi:check-circle-outline" width="20" class="check-icon" />
               {/if}
             </button>
           {/each}

@@ -70,3 +70,22 @@ describe('textLookGuard: one hint and one label look (rulebook 4, 19)', () => {
     expect(app).toMatch(/\.field-error:has\(\+ \.hint, \+ small\) \{\s*margin-bottom: var\(--space-2\);/);
   });
 });
+
+// UI rulebook 2, 7, 34 (information is the theme's accent) and 60 (motion), Task 74.
+describe('colours by meaning, and one motion rule', () => {
+  const sources = files(SRC).map((f) => ({ rel: relative(SRC, f), text: readFileSync(f, 'utf8') }));
+
+  it('no component colours by the fixed palette (COLORS.) or draws information in --info-solid', () => {
+    const bad = sources.filter((f) => /\bCOLORS\./.test(f.text) || /--info-solid/.test(f.text)).map((f) => f.rel);
+    expect(bad).toEqual([]);
+  });
+
+  it('every animation and transition obeys the Animations setting through app.css (no component tests reduced motion)', () => {
+    const bad = sources.filter((f) => /@media[^{]*prefers-reduced-motion/.test(styleOf(f.text))).map((f) => f.rel);
+    expect(bad).toEqual([]);
+    const app = readFileSync(join(SRC, 'app.css'), 'utf8');
+    expect(app).toMatch(/:root\[data-motion="off"\] \*,/);
+    expect(app).toMatch(/@media \(prefers-reduced-motion: reduce\) \{\s*:root:not\(\[data-motion="always"\]\) \*,/);
+    expect(readFileSync(join(SRC, 'routes/+layout.svelte'), 'utf8')).toMatch(/document\.documentElement\.dataset\.motion = motionMode/);
+  });
+});

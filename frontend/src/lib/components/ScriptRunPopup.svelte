@@ -6,7 +6,6 @@
   import Icon from '@iconify/svelte';
   import Modal from './shared/Modal.svelte';
   import { scriptRuns, runStatus, formatClock, type Runs } from '$lib/helper/runs';
-  import { globalAnimations } from '$lib/settings/globalAnimations';
 
   interface Props {
     /** The page's runs (tests pass their own). */
@@ -84,7 +83,7 @@
            Running, Stopping…, then the end), so screen readers read each change, and the end. The timer
            sits outside it (role=timer, never live), so it isn't read out every second. -->
       <div class="status tone-{status?.tone ?? 'run'}" data-testid="run-status">
-        {#if active}<span class="spin-wrap" class:spin-off={$globalAnimations === 'off'} class:spin-always={$globalAnimations === 'always'} aria-hidden="true"><Icon icon="mdi:loading" width="18" class="script-spin" /></span>{/if}
+        {#if active}<span class="spin-wrap" aria-hidden="true"><Icon icon="mdi:loading" width="18" class="spin" /></span>{/if}
         <p class="state" role="status" aria-live="polite" data-testid="run-state">{#if status?.word}<b>{status.word}</b>{/if}{#if status?.rest}{' '}{status.rest}{/if}</p>
         {#if run.phase === 'running'}
           <span class="timer" role="timer" aria-live="off" data-testid="run-timer">· {formatClock(clock - run.startedAt)}</span>
@@ -251,22 +250,5 @@
     display: inline-flex;
     align-items: center;
     gap: 0.35rem;
-  }
-  :global(.script-spin) {
-    animation: script-spin 1s linear infinite;
-  }
-  @keyframes script-spin {
-    to {
-      transform: rotate(360deg);
-    }
-  }
-  /* The Animations setting: Off never spins; On follows the device's reduced motion; Always spins. */
-  .spin-wrap.spin-off :global(.script-spin) {
-    animation: none;
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .spin-wrap:not(.spin-always) :global(.script-spin) {
-      animation: none;
-    }
   }
 </style>

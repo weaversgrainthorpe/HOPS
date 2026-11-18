@@ -43,6 +43,8 @@
      tiles of any colour; grey for "not known / couldn't say" (never a real state). */
   --tile-dot-backdrop: rgba(0, 0, 0, 0.4);
   --tile-dot-unsure: rgba(148, 163, 184, 0.85);
+  /* The badge's own colour while it checks or is off (the theme's status colours are the others). */
+  --tile-dot-grey: #6b7280;
 
   /* Border and shadow */
   --border: #475569;
@@ -613,7 +615,7 @@ a:focus-visible {
 .lede-aside {
   border-left: 3px solid var(--color-warning);
   padding: var(--space-2) var(--space-3);
-  background: rgba(245, 158, 11, 0.05);
+  background: color-mix(in srgb, var(--color-warning) 5%, transparent);
   color: var(--text-secondary);
   margin: 0 0 var(--space-6);
   border-radius: 0 var(--radius-md) var(--radius-md) 0;
@@ -664,7 +666,7 @@ p.muted {
   color: var(--text-secondary);
   border: 1px dashed var(--border);
   border-radius: var(--radius-lg);
-  background: rgba(255, 255, 255, 0.01);
+  background: transparent;
   max-width: 50ch;
   margin: 0 auto;
 }
@@ -692,13 +694,13 @@ p.muted {
   line-height: 1.4;
   white-space: nowrap;
 }
-.badge--neutral  { color: var(--text-secondary); background: rgba(148, 163, 184, 0.18); }
-.badge--info     { color: var(--accent-text);  background: rgba(59, 130, 246, 0.18); }
-.badge--success  { color: color-mix(in srgb, var(--color-success-text) 60%, white);             background: rgba(34, 197, 94, 0.18); }
+.badge--neutral  { color: var(--text-secondary); background: color-mix(in srgb, var(--text-secondary) 18%, transparent); }
+.badge--info     { color: var(--accent-text);  background: color-mix(in srgb, var(--accent-solid) 18%, transparent); }
+.badge--success  { color: color-mix(in srgb, var(--color-success-text) 60%, white);             background: color-mix(in srgb, var(--color-success) 18%, transparent); }
 /* Badge text stays >= 4.5:1 over its tint on the most saturated presets (ocean, forest, sunset). */
-.badge--warning  { color: color-mix(in srgb, var(--color-warning-text) 60%, white); background: rgba(245, 158, 11, 0.18); }
-.badge--danger   { color: var(--color-error-text); background: rgba(239, 68, 68, 0.18); }
-.badge--accent   { color: #c4b5fd;             background: rgba(139, 92, 246, 0.18); }
+.badge--warning  { color: color-mix(in srgb, var(--color-warning-text) 60%, white); background: color-mix(in srgb, var(--color-warning) 18%, transparent); }
+.badge--danger   { color: var(--color-error-text); background: color-mix(in srgb, var(--color-error) 18%, transparent); }
+.badge--accent   { color: #c4b5fd;             background: color-mix(in srgb, var(--color-accent-violet) 18%, transparent); }
 /* The light-on-dark badge text above is 1.5–2:1 on a light page; darker shades in the light theme. */
 [data-theme="light"] .badge--success { color: color-mix(in srgb, var(--color-success-text) 80%, black); }
 [data-theme="light"] .badge--warning { color: #92400e; }
@@ -710,6 +712,33 @@ p.muted {
 .badge--pill {
   font-size: var(--font-tiny);
   font-weight: 600;
+}
+
+/* THE motion rule (UI rulebook 60): every animation and transition in HOPS obeys the Animations setting
+   (Settings › Global settings › Look & motion), which the root layout puts on <html data-motion>:
+     off    — nothing moves;
+     on     — things move unless the device asks for reduced motion;
+     always — things move whatever the device asks.
+   Stopped motion ends at once (a near-zero duration, so code waiting for an animation's end still hears
+   it), and a spinner shows a still icon; its busy word still shows. Components declare their motion
+   plainly and never test for reduced motion themselves (motionGuard in textLookGuard.test.ts). */
+:root[data-motion="off"] *,
+:root[data-motion="off"] *::before,
+:root[data-motion="off"] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion="always"]) *,
+  :root:not([data-motion="always"]) *::before,
+  :root:not([data-motion="always"]) *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 /* Shared animations */

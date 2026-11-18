@@ -59,7 +59,7 @@
 
   {#if $dirty}
     <div class="unsaved-note" role="status" data-testid="export-unsaved">
-      <Icon icon="mdi:alert" width="20" />
+      <Icon icon="mdi:alert-outline" width="20" />
       <p>Your unsaved changes aren't in the export. Save first to include them.</p>
       <ActionButton action="save" small busy={saving} onclick={saveFirst} />
     </div>

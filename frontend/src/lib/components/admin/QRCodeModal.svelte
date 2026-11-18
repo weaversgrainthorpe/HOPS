@@ -96,7 +96,7 @@
 
     {#if qrError}
       <div class="alert-error">
-        <Icon icon="mdi:alert-circle" width="20" />
+        <Icon icon="mdi:alert-circle-outline" width="20" />
         Couldn't make the QR code: {qrError}
       </div>
     {:else if qrSvg}

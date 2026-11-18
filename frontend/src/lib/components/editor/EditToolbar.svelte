@@ -252,7 +252,7 @@
           </span>
         </button>
         <!-- Drawn only while its flourish plays (invisible otherwise); the toast says "Changes saved" either way. -->
-        <span class="saved-tick" data-saved-tick aria-hidden="true" bind:this={tickEl}><Icon icon="mdi:check-circle" width="20" /></span>
+        <span class="saved-tick" data-saved-tick aria-hidden="true" bind:this={tickEl}><Icon icon="mdi:check-circle-outline" width="20" /></span>
       </span>
     </div>
   </div>

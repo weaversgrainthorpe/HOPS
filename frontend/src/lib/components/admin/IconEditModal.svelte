@@ -681,9 +681,6 @@
     50% { opacity: 0.1; }
   }
 
-  @media (prefers-reduced-motion: reduce) {
-    .suggestion-loading { animation: none; }
-  }
 
   .suggestion-unavailable {
     color: var(--text-secondary);

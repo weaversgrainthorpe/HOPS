@@ -854,24 +854,24 @@
         <div class="bar"><div class="bar-fill" style:width="{pct}%"></div></div>
       </div>
     {:else if scan.state === 'failed'}
-      <div class="error">Couldn't finish the scan{scan.errorMessage ? `: ${scan.errorMessage.replace(/\.$/, '')}` : ''}.</div>
+      <div class="alert-error scan-error" role="alert">Couldn't finish the scan{scan.errorMessage ? `: ${scan.errorMessage.replace(/\.$/, '')}` : ''}.</div>
     {/if}
 
     {#if warnings.length > 0}
-      <div class="warnings" role="alert">
-        <div class="warnings-head">
-          <Icon icon="mdi:alert-outline" width="20" />
-          <span>{warningsHeading(scan.state)}</span>
+      <div class="status-banner boxed warnings" role="alert">
+        <Icon icon="mdi:alert-outline" width="20" />
+        <div>
+          <strong>{warningsHeading(scan.state)}</strong>
+          <ul>
+            {#each warnings as w}<li>{w}</li>{/each}
+          </ul>
         </div>
-        <ul>
-          {#each warnings as w}<li>{w}</li>{/each}
-        </ul>
       </div>
     {/if}
 
     {#if finished}
       {#if diffError}
-        <div class="error diff-error" role="alert" data-testid="diff-error">
+        <div class="alert-error diff-error" role="alert" data-testid="diff-error">
           Could not compare with the previous scan: {diffError}. The list below is everything this scan found, not just what is new.
         </div>
       {:else if diff}
@@ -1004,7 +1004,7 @@
             <tr class="fields">
               <td>
                 {#if isPromoted}
-                  <Icon icon="mdi:check-circle" width="20" class="promoted-icon" />
+                  <Icon icon="mdi:check-circle-outline" width="20" class="promoted-icon" />
                 {:else}
                   <input
                     type="checkbox"
@@ -1213,14 +1213,7 @@
   }
   .list-notice span { flex: 1; }
   .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
-  .error {
-    background: color-mix(in srgb, var(--color-error) 10%, transparent);
-    border: 1px solid color-mix(in srgb, var(--color-error) 30%, transparent);
-    color: var(--color-error-text);
-    border-radius: var(--radius-md);
-    padding: 0.6rem 0.8rem;
-    margin-bottom: 1rem;
-  }
+  .scan-error { margin-bottom: 1rem; }
   .note {
     background: var(--bg-tertiary);
     border: 1px solid var(--border);
@@ -1250,22 +1243,10 @@
     margin: 0.25rem 0 0.4rem 1rem;
     font-style: italic;
   }
+  /* The look is app.css .status-banner.boxed (warning): the theme's colours. */
   .warnings {
-    background: rgba(245, 158, 11, 0.08);
-    border: 1px solid rgba(245, 158, 11, 0.4);
-    color: var(--text-primary);
-    border-radius: var(--radius-md);
-    padding: 0.6rem 0.9rem;
+    align-items: flex-start;
     margin: 0 0 1rem;
-  }
-  .warnings-head {
-    display: flex;
-    align-items: center;
-    gap: 0.4rem;
-    color: #f59e0b;
-    font-weight: 600;
-    font-size: var(--font-small);
-    margin-bottom: 0.3rem;
   }
   .warnings ul { margin: 0; padding-left: 1.4rem; font-size: var(--font-small); }
   .warnings li { margin: 0.15rem 0; }
@@ -1353,9 +1334,9 @@
   .diff-bar { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin: 0 0 12px; }
   .diff-summary { color: var(--text-primary); }
   .diff-error { margin-bottom: 12px; }
-  table.results tbody.result.promoted { background: rgba(168,85,247,0.04); }
+  table.results tbody.result.promoted { background: color-mix(in srgb, var(--color-accent-violet) 4%, transparent); }
   table.results tbody.result.promoted td { color: var(--text-secondary); }
-  table.results tbody.result.promoted :global(.promoted-icon) { color: #a855f7; }
+  table.results tbody.result.promoted :global(.promoted-icon) { color: var(--color-success-text); }
   table.results tbody.result.promoted .inline-input:disabled {
     color: var(--text-secondary);
     cursor: not-allowed;

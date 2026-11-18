@@ -1147,7 +1147,7 @@
         {#each editing ? innerBarNotes : [] as n (n.kind)}
           <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
           <span class="note-icon" class:danger={n.danger} role="status" tabindex="0" {...n.attrs}
-            ><Icon icon="mdi:alert-circle" /><span class="sr-only">{n.text}</span><span class="note-tip" aria-hidden="true">{n.text}</span></span
+            ><Icon icon="mdi:alert-circle-outline" /><span class="sr-only">{n.text}</span><span class="note-tip" aria-hidden="true">{n.text}</span></span
           >
         {/each}
       {:else}

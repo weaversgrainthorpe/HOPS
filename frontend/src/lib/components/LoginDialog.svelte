@@ -102,7 +102,7 @@
 
     {#if $loginError}
       <div class="error-message" role="alert">
-        <Icon icon="mdi:alert-circle" width="18" />
+        <Icon icon="mdi:alert-circle-outline" width="18" />
         <span>{$loginError}</span>
       </div>
     {/if}

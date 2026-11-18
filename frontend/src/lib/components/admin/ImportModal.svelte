@@ -132,14 +132,14 @@
 >
   {#if error}
     <div class="alert alert-error" role="alert" data-testid="import-error">
-      <Icon icon="mdi:alert-circle" width="24" />
+      <Icon icon="mdi:alert-circle-outline" width="24" />
       <span>{error}</span>
     </div>
   {/if}
 
   {#if done}
     <div class="alert alert-success" data-testid="import-success">
-      <Icon icon="mdi:check-circle" width="24" />
+      <Icon icon="mdi:check-circle-outline" width="24" />
       <div>
         <p class="alert-title">{done.message}</p>
         {#if done.lines.length}
@@ -155,7 +155,7 @@
 
   {#if partial}
     <div class="alert alert-warning" role="alert" data-testid="import-warning">
-      <Icon icon="mdi:alert" width="24" />
+      <Icon icon="mdi:alert-outline" width="24" />
       <div>
         <p class="alert-title">Imported, but not everything succeeded</p>
         <p>{partial.message}</p>

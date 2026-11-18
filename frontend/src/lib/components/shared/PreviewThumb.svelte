@@ -229,17 +229,15 @@
   }
 
   /* The hover card's fade (shared/HoverCard.svelte). */
-  @media (prefers-reduced-motion: no-preference) {
-    .preview-pop {
-      animation: preview-in 0.12s ease-out;
+  .preview-pop {
+    animation: preview-in 0.12s ease-out;
+  }
+  @keyframes preview-in {
+    from {
+      opacity: 0;
     }
-    @keyframes preview-in {
-      from {
-        opacity: 0;
-      }
-      to {
-        opacity: 1;
-      }
+    to {
+      opacity: 1;
     }
   }
 

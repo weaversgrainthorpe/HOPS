@@ -37,6 +37,7 @@
 	import { initEditPresence } from '$lib/utils/editPresence';
 	import { initEditLease } from '$lib/stores/editLease';
 	import { APP_TITLE } from '$lib/settings/settingsPages';
+	import { globalAnimations, animationsValue } from '$lib/settings/globalAnimations';
 	import '../app.css';
 
 	let { children } = $props();
@@ -55,6 +56,16 @@
 		if (guardNavigation(nav, (href) => goto(href), r?.id ?? null)) return;
 		cancelDropAnimations(); // no drop animation outlives the page it was drawn on
 		revealNavigation(r ? r.id : null);
+	});
+
+	// THE motion switch (UI rulebook 60): the Animations setting on the root element, read by app.css's one
+	// motion rule. The global setting when HOPS has sent it (Settings pages), else the copy every dashboard
+	// carries; not known yet: On (animate unless the device asks for reduced motion).
+	const motionMode = $derived(
+		$globalAnimations ?? animationsValue($config?.dashboards?.[0]?.display?.animations) ?? 'on'
+	);
+	$effect(() => {
+		document.documentElement.dataset.motion = motionMode;
 	});
 
 	// In edit mode the session follows the route's dashboard.

@@ -52,8 +52,8 @@
 
   const ICONS: Record<Exclude<Dot['look'], 'none'>, string> = {
     checking: 'mdi:loading',
-    online: 'mdi:check-circle',
-    offline: 'mdi:alert-circle',
+    online: 'mdi:check-circle-outline',
+    offline: 'mdi:alert-circle-outline',
     unsure: 'mdi:help-circle-outline'
   };
 </script>
@@ -121,10 +121,5 @@
   @keyframes dot-spin {
     from { transform: rotate(0deg); }
     to { transform: rotate(360deg); }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .spin {
-      animation: none;
-    }
   }
 </style>

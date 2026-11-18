@@ -1,7 +1,6 @@
 <script lang="ts">
   import { statusStore, subscribeToStatus, isStatusStale, staleReason, now, type StatusInfo } from '$lib/stores/status';
   import { isOffline } from '$lib/stores/network';
-  import { COLORS } from '$lib/constants/colors';
   import Icon from '@iconify/svelte';
   import { onMount, onDestroy, getContext } from 'svelte';
   import { FOLDER_VIEW_CONTEXT, type FolderViewContext } from '$lib/stores/folderView';
@@ -65,19 +64,18 @@
 
   function getStatusColor(s: StatusInfo['status']) {
     switch (s) {
-      case 'up': return COLORS.success.DEFAULT;
-      case 'down': return COLORS.error.DEFAULT;
-      case 'error': return COLORS.warning.DEFAULT;
-      case 'loading': return COLORS.neutral.gray[500];
-      default: return COLORS.neutral.gray[500];
+      case 'up': return 'var(--color-success)';
+      case 'down': return 'var(--color-error)';
+      case 'error': return 'var(--color-warning)';
+      default: return 'var(--tile-dot-grey)';
     }
   }
 
   function getStatusIcon(s: StatusInfo['status']) {
     switch (s) {
-      case 'up': return 'mdi:check-circle';
-      case 'down': return 'mdi:alert-circle';
-      case 'error': return 'mdi:alert';
+      case 'up': return 'mdi:check-circle-outline';
+      case 'down': return 'mdi:alert-circle-outline';
+      case 'error': return 'mdi:alert-outline';
       case 'loading': return 'mdi:loading';
       case 'disabled': return 'mdi:pause-circle-outline';
       default: return 'mdi:help-circle-outline';

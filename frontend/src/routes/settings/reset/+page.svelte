@@ -178,9 +178,4 @@
     opacity: var(--disabled-opacity);
   }
 
-  @media (prefers-reduced-motion: reduce) {
-    .estop-cap {
-      transition: none;
-    }
-  }
 </style>
