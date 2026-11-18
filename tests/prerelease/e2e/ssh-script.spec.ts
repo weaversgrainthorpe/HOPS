@@ -7,7 +7,8 @@ import { getCsrfToken, closeContext } from '../helpers';
 // SSH script tiles against the REAL dev HOPS helper, paired with the test HOPS by start-test-server.sh
 // (run --test-hops/--test-code/--test-folder --test-time-scale 60: a 1-minute limit lasts 1 s). The
 // browser only ever talks to HOPS; HOPS asks the helper. Synthetic scripts only, written here into the
-// helper's temporary actions folder. Covers: the editor's Computer and Script lists and its In short line; Run and
+// helper's temporary actions folder. Covers: the editor's Computer and Script lists, its In short line and
+// a new tile starting on Only people signed in to HOPS; Run and
 // Confirm-then-run; the pop-up (where it runs, lines, red errors, timer, Stop, each end in its status bar, Run again); toasts with the output
 // off; one run per tile; a reload reattaching with one stream; a second browser seeing the same run;
 // a signed-out viewer (an open tile runs, a signed-in-only one shows nothing); 5 MiB of output; the
@@ -146,14 +147,19 @@ test.describe.serial('SSH script tiles run on their computer through HOPS', () =
 		await action.selectOption('say-hello');
 		await expect(dlg.locator('input#name')).toHaveValue('say-hello');
 		await expect(dlg.getByTestId('script-in-short')).toContainText(`In short: clicking this tile runs say-hello on ${COMPUTER}`);
+		// Safe by default: a new SSH script tile starts on Only people signed in to HOPS.
+		await expect(dlg.getByRole('radio', { name: 'Only people signed in to HOPS' })).toBeChecked();
+		await expect(dlg.getByRole('radio', { name: 'Anyone who can see this dashboard' })).not.toBeChecked();
+		await expect(dlg.locator('#script-anyone-hint')).toHaveText('Anyone who can see this dashboard can run this script, without signing in.');
+		await expect(dlg.getByTestId('script-in-short')).toContainText('Only people signed in to HOPS can run it.');
 		await dlg.getByRole('button', { name: 'Create' }).click();
 		const saved = page.waitForResponse((r) => r.request().method() === 'PUT' && /\/api\/dashboards\//.test(r.url()));
 		await toolbar.getByRole('button', { name: /Save/ }).click();
 		expect((await saved).status()).toBe(200);
 		const stored = (await (await page.request.get('/api/config')).json()).dashboards.find((d: { id: string }) => d.id === dash.id);
 		const made = stored.tabs[0].root.children.find((c: { name: string }) => c.name === 'say-hello');
-		expect(made).toMatchObject({ type: 'sshScript', computer: computerId, action: 'say-hello' });
-		for (const k of ['url', 'awayUrl', 'openMode', 'statusCheck', 'signedInOnly']) expect(made).not.toHaveProperty(k);
+		expect(made).toMatchObject({ type: 'sshScript', computer: computerId, action: 'say-hello', signedInOnly: true });
+		for (const k of ['url', 'awayUrl', 'openMode', 'statusCheck']) expect(made).not.toHaveProperty(k);
 		await page.locator('[aria-label="Exit edit mode"]').click();
 		await expect(page.locator('[aria-label="Enter edit mode"]')).toBeVisible();
 

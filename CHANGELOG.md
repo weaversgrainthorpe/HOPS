@@ -29,8 +29,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 #### Added
 - **SSH script** tiles with **Computer**, **Script**, **When it's clicked**
   (*Run straight away*, or ask first), **Show what the script prints**,
-  **Stop it after** a number of minutes or hours, and **Only people signed
-  in to HOPS** (otherwise anyone who can see the tile can run it).
+  **Stop it after** a number of minutes or hours, and **Who can run it**.
+  A new SSH script tile starts on **Only people signed in to HOPS**, so it
+  is safe by default; choose **Anyone who can see this dashboard** to let
+  anyone who can open HOPS run it without signing in. A duplicate, a copy
+  and a HOPS import keep the tile's own setting.
 - **The run window**: output line by line with a timer and **Stop**, error
   lines marked, and a clear end: *Finished*, *Failed: the script ended with error code N*, *Stopped by
   you*, *Stopped after its time limit*, or why the end wasn't seen. Stop and
@@ -662,6 +665,14 @@ rest yourself, from the screen, without waiting for a release.
 
 ### Fixed
 
+- **Imports from Homer, Dashy and Heimdall list everything they leave
+  out.** Before, tags, Homer's theme, header links and smart cards, Dashy's
+  status checks and app settings, every Heimdall icon, and settings HOPS
+  doesn't know were dropped without a word. Now each is listed when the
+  import finishes, starting *Not brought in:* and naming the tiles,
+  folders or apps it is about, with what to do where there is something
+  to do (choose an icon under **Icon** in the tile's dialog, turn on a
+  **Status check**, pick a theme in **Theme settings**).
 - **The note when you drag a folder smaller than it can go** is now short and in plain words ("It can't be any shorter: it needs room for its title, one tile and the page bar."), with no grid numbers.
 - **"Orange glow" and "Raspberry Pi cluster" backgrounds** showed another
   preset's picture; each now has its own.

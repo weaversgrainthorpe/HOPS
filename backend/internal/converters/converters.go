@@ -121,8 +121,14 @@ func iconNote(lost []string) []string {
 	if len(lost) == 0 {
 		return nil
 	}
-	return []string{fmt.Sprintf("%d icon(s) couldn't be carried over (Font Awesome, emoji, \"favicon\", or an image stored on the old dashboard's own server); those tiles got an icon matched by name, or the generic one: %s", len(lost), noteList(lost))}
+	return []string{fmt.Sprintf("Not brought in: icons for %s, because HOPS can't draw them (Font Awesome, emoji, \"favicon\", or a picture stored on the old dashboard's own server): %s. %s", countNoun(len(lost), "tile"), noteList(lost), iconAdvice)}
 }
+
+// themeAdvice ends a note that lists another dashboard's theme.
+const themeAdvice = "To choose a HOPS theme, click Theme settings in the top bar."
+
+// statusAdvice ends a note that lists another dashboard's status checks.
+const statusAdvice = "Imported tiles start with status checks Off: to turn one on, open the tile's dialog in edit mode and use Status check."
 
 // statusOff is an imported tile's status-check setting: {"enabled": false}.
 // Imported tiles arrive Off; the user turns checks On per tile.
@@ -140,6 +146,22 @@ func ConvertFromHomer(yamlData []byte) ([]byte, []string, error) {
 	if err := yaml.Unmarshal(yamlData, &homer); err != nil {
 		return nil, nil, fmt.Errorf("failed to parse Homer config: %w", err)
 	}
+	// The same file as plain maps, to list what isn't brought in.
+	var raw map[string]any
+	if err := yaml.Unmarshal(yamlData, &raw); err != nil {
+		return nil, nil, fmt.Errorf("failed to parse Homer config: %w", err)
+	}
+	rawServices := asList(raw["services"])
+	tiles := newLeftOut("tile", []string{"name", "logo", "icon", "subtitle", "url", "target"},
+		leftKind{label: "tags", keys: []string{"tag", "tagstyle"}, advice: "HOPS has no tags."},
+		leftKind{label: "smart cards (Homer's live information; here they are plain links)", keys: []string{"type"}},
+		leftKind{label: "search keywords", keys: []string{"keywords"}},
+		leftKind{label: "background colours", keys: []string{"background"}},
+	)
+	folders := newLeftOut("folder", []string{"name", "items"},
+		leftKind{label: "icons", keys: []string{"icon", "logo"}},
+	)
+	var otherTargets []string
 
 	name := strings.TrimSpace(homer.Title)
 	if name == "" {
@@ -155,7 +177,16 @@ func ConvertFromHomer(yamlData []byte) ([]byte, []string, error) {
 			gname = "Services" // Homer allows a group with only items
 		}
 		group := models.Group{ID: fmt.Sprintf("group-%d", i), Name: gname, Order: i, Entries: make([]models.Entry, 0)}
+		var rawItems []any
+		if i < len(rawServices) {
+			rs := asMap(rawServices[i])
+			folders.check(rs, gname)
+			rawItems = asList(rs["items"])
+		}
 		for j, item := range service.Items {
+			if j < len(rawItems) {
+				tiles.check(asMap(rawItems[j]), item.Name)
+			}
 			// Homer shows the logo when there is one, else the icon.
 			icon, iconURL, usable := "", "", false
 			if item.Logo != "" {
@@ -171,8 +202,12 @@ func ConvertFromHomer(yamlData []byte) ([]byte, []string, error) {
 				lostIcons = append(lostIcons, item.Name)
 			}
 			openMode := "newtab"
-			if item.Target == "_self" {
+			switch item.Target {
+			case "", "_blank":
+			case "_self":
 				openMode = "sametab"
+			default: // _parent, _top, a named window
+				otherTargets = append(otherTargets, fmt.Sprintf("%s (%s)", item.Name, item.Target))
 			}
 			group.Entries = append(group.Entries, models.Entry{
 				ID: fmt.Sprintf("entry-%d-%d", i, j), Name: item.Name, Description: item.Subtitle,
@@ -183,8 +218,27 @@ func ConvertFromHomer(yamlData []byte) ([]byte, []string, error) {
 		tab.Groups = append(tab.Groups, group)
 	}
 	dashboard.Tabs = append(dashboard.Tabs, tab)
+
+	notes := iconNote(lostIcons)
+	if len(otherTargets) > 0 {
+		notes = append(notes, fmt.Sprintf("These tiles opened another way in Homer and now open in a new tab: %s.", noteList(otherTargets)))
+	}
+	notes = append(notes, tiles.notes()...)
+	notes = append(notes, folders.notes()...)
+	notes = append(notes, pageLeftOut("Homer's", raw, []string{"title", "services"}, []pageKind{
+		{key: "theme", label: "theme and colours"},
+		{key: "colors", label: "theme and colours"},
+		{key: "stylesheet", label: "theme and colours"},
+		{key: "links", label: "header links", names: namesIn("name")},
+		{key: "message", label: "message"},
+		{key: "footer", label: "footer"},
+		{key: "subtitle", label: "subtitle"},
+		{key: "logo", label: "logo"},
+		{key: "icon", label: "logo"},
+		{key: "columns", label: "number of columns"},
+	}, themeAdvice, "theme", "colors", "stylesheet")...)
 	out, err := json.Marshal(map[string]interface{}{"dashboards": []models.Dashboard{dashboard}})
-	return out, iconNote(lostIcons), err
+	return out, notes, err
 }
 
 // ConvertFromDashy converts Dashy config to HOPS format
@@ -196,6 +250,23 @@ func ConvertFromDashy(yamlData []byte) ([]byte, []string, error) {
 	if err := yaml.Unmarshal(yamlData, &dashy); err != nil {
 		return nil, nil, fmt.Errorf("failed to parse Dashy config: %w", err)
 	}
+	// The same file as plain maps, to list what isn't brought in.
+	var raw map[string]any
+	if err := yaml.Unmarshal(yamlData, &raw); err != nil {
+		return nil, nil, fmt.Errorf("failed to parse Dashy config: %w", err)
+	}
+	rawSections := asList(raw["sections"])
+	tiles := newLeftOut("tile", []string{"title", "description", "icon", "url", "target"},
+		leftKind{label: "tags", keys: []string{"tags"}, advice: "HOPS has no tags."},
+		leftKind{label: "status checks", keys: []string{"statusCheck", "statusCheckUrl", "statusCheckHeaders", "statusCheckAllowInsecure", "statusCheckAcceptCodes", "statusCheckMaxRedirects"}, present: truthy, advice: statusAdvice},
+		leftKind{label: "colours", keys: []string{"color", "backgroundColor"}},
+		leftKind{label: "grouped links (sub-items)", keys: []string{"subItems"}},
+		leftKind{label: "keyboard shortcuts", keys: []string{"hotkey"}},
+	)
+	folders := newLeftOut("folder", []string{"name", "items", "widgets"},
+		leftKind{label: "icons", keys: []string{"icon"}},
+		leftKind{label: "display settings", keys: []string{"displayData"}},
+	)
 
 	name := strings.TrimSpace(dashy.PageInfo.Title)
 	if name == "" {
@@ -213,7 +284,16 @@ func ConvertFromDashy(yamlData []byte) ([]byte, []string, error) {
 			continue // a widgets-only section: nothing HOPS can show
 		}
 		group := models.Group{ID: fmt.Sprintf("group-%d", i), Name: section.Name, Order: i, Entries: make([]models.Entry, 0)}
+		var rawItems []any
+		if i < len(rawSections) {
+			rs := asMap(rawSections[i])
+			folders.check(rs, section.Name)
+			rawItems = asList(rs["items"])
+		}
 		for j, item := range section.Items {
+			if j < len(rawItems) {
+				tiles.check(asMap(rawItems[j]), item.Title)
+			}
 			icon, iconURL, usable := convertIcon(item.Icon)
 			if !usable {
 				lostIcons = append(lostIcons, item.Title)
@@ -238,18 +318,37 @@ func ConvertFromDashy(yamlData []byte) ([]byte, []string, error) {
 
 	notes := iconNote(lostIcons)
 	if len(widgetSections) > 0 {
-		notes = append(notes, fmt.Sprintf("Dashy widgets aren't supported, so the widgets in these sections were left out (a section with only widgets is not imported): %s", noteList(widgetSections)))
+		notes = append(notes, fmt.Sprintf("Not brought in: Dashy widgets, which HOPS doesn't have, in these sections (a section with only widgets became no folder): %s.", noteList(widgetSections)))
 	}
 	if len(otherTargets) > 0 {
-		notes = append(notes, fmt.Sprintf("These items opened another way in Dashy and now open in a new tab: %s", noteList(otherTargets)))
+		notes = append(notes, fmt.Sprintf("These tiles opened another way in Dashy and now open in a new tab: %s.", noteList(otherTargets)))
 	}
 	if len(dashy.Pages) > 0 {
 		var pages []string
 		for _, p := range dashy.Pages {
 			pages = append(pages, p.Name)
 		}
-		notes = append(notes, fmt.Sprintf("This config links %d other Dashy page(s), which live in their own files; import each of those to bring them in: %s", len(pages), noteList(pages)))
+		notes = append(notes, fmt.Sprintf("This config links %d other Dashy page(s), which live in their own files; import each of those to bring them in: %s.", len(pages), noteList(pages)))
 	}
+	notes = append(notes, tiles.notes()...)
+	notes = append(notes, folders.notes()...)
+	// The page-wide settings: the top level, and pageInfo's own fields (named pageInfo.<field>).
+	page := map[string]any{}
+	for k, v := range raw {
+		if k != "pageInfo" {
+			page[k] = v
+		}
+	}
+	for k, v := range asMap(raw["pageInfo"]) {
+		page["pageInfo."+k] = v
+	}
+	notes = append(notes, pageLeftOut("Dashy's", page, []string{"sections", "pages", "pageInfo.title"}, []pageKind{
+		{key: "appConfig", label: "app settings", names: keysOf},
+		{key: "pageInfo.description", label: "page description"},
+		{key: "pageInfo.navLinks", label: "header links", names: namesIn("title")},
+		{key: "pageInfo.footerText", label: "footer"},
+		{key: "pageInfo.logo", label: "logo"},
+	}, themeAdvice, "appConfig")...)
 	out, err := json.Marshal(map[string]interface{}{"dashboards": []models.Dashboard{dashboard}})
 	return out, notes, err
 }
@@ -275,6 +374,22 @@ func ConvertFromHeimdall(jsonData []byte) ([]byte, []string, error) {
 	if err := json.Unmarshal(jsonData, &items); err != nil {
 		return nil, nil, fmt.Errorf("failed to parse Heimdall config: %w", err)
 	}
+	// The same file as plain maps, to list what isn't brought in.
+	var raw []map[string]any
+	if err := json.Unmarshal(jsonData, &raw); err != nil {
+		return nil, nil, fmt.Errorf("failed to parse Heimdall config: %w", err)
+	}
+	// Heimdall's own bookkeeping (ids, order, timestamps, which app it is) holds nothing to bring
+	// in; its icon is listed for every app below.
+	apps := newLeftOut("app", []string{"title", "colour", "url", "description", "appdescription", "tags", "icon",
+		"id", "appid", "class", "type", "order", "pinned_order", "user_id", "created_at", "updated_at", "deleted_at"},
+		leftKind{label: "enhanced app settings (Heimdall's live information, which can hold API keys)", keys: []string{"description"},
+			present: func(v any) bool { return strings.HasPrefix(asString(v), "{") }},
+		leftKind{label: "Heimdall's pinning (they weren't pinned to its dashboard; here they are tiles like the rest)", keys: []string{"pinned"}, present: notPinned},
+		leftKind{label: "colours HOPS can't read", keys: []string{"colour"},
+			present: func(v any) bool { s := asString(v); return s != "" && !strings.HasPrefix(s, "#") }},
+	)
+	var allApps []string
 
 	dashboard := models.Dashboard{ID: "heimdall", Name: "Heimdall Import", Path: "/heimdall", Tabs: make([]models.Tab, 0)}
 	tab := models.Tab{ID: "main", Name: "Main", Groups: make([]models.Group, 0)}
@@ -282,6 +397,10 @@ func ConvertFromHeimdall(jsonData []byte) ([]byte, []string, error) {
 	var multiTag []string
 
 	for i, item := range items {
+		if i < len(raw) {
+			apps.check(raw[i], item.Title)
+		}
+		allApps = append(allApps, item.Title)
 		// The description holds an enhanced app's settings (JSON, with API keys): never imported.
 		description := ""
 		if item.AppDescription != nil && *item.AppDescription != "" {
@@ -319,9 +438,14 @@ func ConvertFromHeimdall(jsonData []byte) ([]byte, []string, error) {
 	dashboard.Tabs = append(dashboard.Tabs, tab)
 
 	var notes []string
-	if len(multiTag) > 0 {
-		notes = append(notes, fmt.Sprintf("Apps with several tags are placed in their first tag's folder only: %s", noteList(multiTag)))
+	if len(allApps) > 0 {
+		// Heimdall's export names an icon file on Heimdall's own server, which HOPS can't fetch.
+		notes = append(notes, fmt.Sprintf("Not brought in: icons for %s, because Heimdall keeps them on its own server: %s. %s", countNoun(len(allApps), "app"), noteList(allApps), iconAdvice))
 	}
+	if len(multiTag) > 0 {
+		notes = append(notes, fmt.Sprintf("Apps with several tags are placed in their first tag's folder only: %s.", noteList(multiTag)))
+	}
+	notes = append(notes, apps.notes()...)
 	out, err := json.Marshal(map[string]interface{}{"dashboards": []models.Dashboard{dashboard}})
 	return out, notes, err
 }

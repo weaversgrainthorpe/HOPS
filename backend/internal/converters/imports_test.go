@@ -113,7 +113,7 @@ func TestHomerUpstreamExample(t *testing.T) {
 			t.Errorf("%q kept a Font Awesome icon HOPS can't draw: %q", e.Name, e.Icon)
 		}
 	}
-	notesContain(t, notes, "5 icon(s)", "Get started")
+	notesContain(t, notes, "icons for 5 tiles", "Get started")
 }
 
 func TestHomerHomelab(t *testing.T) {
@@ -189,11 +189,14 @@ func TestHeimdallExport(t *testing.T) {
 // stay Off through the v2->v3 conversion.
 func TestImportedTilesAreOff(t *testing.T) {
 	cases := map[string]func([]byte) ([]byte, []string, error){
-		"homer-upstream.yml":   ConvertFromHomer,
-		"homer-homelab.yml":    ConvertFromHomer,
-		"dashy-upstream.yml":   ConvertFromDashy,
-		"dashy-homelab.yml":    ConvertFromDashy,
-		"heimdall-export.json": ConvertFromHeimdall,
+		"homer-upstream.yml":    ConvertFromHomer,
+		"homer-homelab.yml":     ConvertFromHomer,
+		"dashy-upstream.yml":    ConvertFromDashy,
+		"dashy-homelab.yml":     ConvertFromDashy,
+		"heimdall-export.json":  ConvertFromHeimdall,
+		"homer-leftout.yml":     ConvertFromHomer,
+		"dashy-leftout.yml":     ConvertFromDashy,
+		"heimdall-leftout.json": ConvertFromHeimdall,
 	}
 	isOff := func(sc any) bool {
 		m, ok := sc.(map[string]any)

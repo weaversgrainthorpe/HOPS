@@ -121,6 +121,32 @@ func TestRunsSignedInOnlyTile(t *testing.T) {
 	}
 }
 
+// A signed-out start of a tile set to Only people signed in to HOPS is refused by the SERVER (not
+// only hidden by the page): nothing is sent to the helper, no run is listed, and the "can it run?"
+// ask gives the same refusal. The browser's own ask is not trusted (Task 76).
+func TestRunsSignedInOnlyRefusedOnServer(t *testing.T) {
+	g, f := linked(t)
+	tile := scriptTile("t1", f.id)
+	tile["signedInOnly"] = true
+	g.putTiles(tile)
+	g.wantCode(g.startRun(false, "t1"), 401, "sign-in-needed", "Sign in to run this.")
+	g.wantCode(g.anon("GET", "/api/runs/tile?dashboardId=home&tileId=t1", ""), 401, "sign-in-needed", "")
+	deadline := time.After(300 * time.Millisecond)
+	for waiting := true; waiting; {
+		select {
+		case c := <-f.cmds:
+			if c.Type != "ping" {
+				t.Fatalf("a refused start sent the helper %+v", c)
+			}
+		case <-deadline:
+			waiting = false
+		}
+	}
+	if l := g.list(true); len(l) != 0 {
+		t.Errorf("a refused start is listed: %+v", l)
+	}
+}
+
 // A signed-in caller's POSTs need the CSRF token; any POST must be JSON.
 func TestRunsPostsNeedJSONAndCSRF(t *testing.T) {
 	g, f := linked(t)

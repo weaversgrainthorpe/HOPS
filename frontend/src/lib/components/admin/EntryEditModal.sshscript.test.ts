@@ -88,15 +88,20 @@ describe('EntryEditModal: SSH script tiles', () => {
     expect((screen.getByRole('checkbox', { name: 'Show what the script prints' }) as HTMLInputElement).checked).toBe(true);
     expect((screen.getByRole('radio', { name: 'Run straight away' }) as HTMLInputElement).checked).toBe(true);
     expect((screen.getByRole('checkbox', { name: "Stop it if it's still running after" }) as HTMLInputElement).checked).toBe(false);
-    expect((screen.getByRole('radio', { name: 'Anyone who can see this dashboard' }) as HTMLInputElement).checked).toBe(true);
-    expect((screen.getByRole('radio', { name: 'Only people signed in to HOPS' }) as HTMLInputElement).checked).toBe(false);
+    // Safe by default: a tile becoming an SSH script tile starts on Only people signed in to HOPS.
+    expect((screen.getByRole('radio', { name: 'Anyone who can see this dashboard' }) as HTMLInputElement).checked).toBe(false);
+    expect((screen.getByRole('radio', { name: 'Only people signed in to HOPS' }) as HTMLInputElement).checked).toBe(true);
+    expect(screen.getByRole('radio', { name: 'Anyone who can see this dashboard' }).getAttribute('aria-describedby')).toBe('script-anyone-hint');
+    expect(document.getElementById('script-anyone-hint')?.textContent).toBe('Anyone who can see this dashboard can run this script, without signing in.');
     // The four groups, under their labels.
     for (const g of ['What it runs', "When it's clicked", 'While it runs', 'Who can run it']) expect(text()).toContain(g);
     // "In short" waits for a script.
     expect(screen.queryByTestId('script-in-short')).toBeNull();
 
     await fireEvent.change(action, { target: { value: 'backup' } });
-    expect(screen.getByTestId('script-in-short').textContent).toBe('In short: clicking this tile runs backup on pgdev as sam and shows what it prints.');
+    expect(screen.getByTestId('script-in-short').textContent).toBe(
+      'In short: clicking this tile runs backup on pgdev as sam and shows what it prints. Only people signed in to HOPS can run it.'
+    );
     expect(text()).toContain('Scripts in /home/sam/HOPS actions on pgdev.');
     await save();
     expect(onSave).toHaveBeenCalledTimes(1);
@@ -105,9 +110,10 @@ describe('EntryEditModal: SSH script tiles', () => {
     expect(out.computer).toBe('h-pg');
     expect(out.action).toBe('backup');
     // The link fields are cleared (undefined = removed on save), the defaults stored as absent.
-    for (const k of ['url', 'awayUrl', 'openMode', 'statusCheck', 'showOutput', 'whenClicked', 'stopAfterMinutes', 'signedInOnly']) {
+    for (const k of ['url', 'awayUrl', 'openMode', 'statusCheck', 'showOutput', 'whenClicked', 'stopAfterMinutes']) {
       expect(k in out ? out[k] : undefined).toBeUndefined();
     }
+    expect(out.signedInOnly).toBe(true);
     expect('url' in out).toBe(true);
   });
 
@@ -122,6 +128,34 @@ describe('EntryEditModal: SSH script tiles', () => {
     const out = onSave.mock.calls[0][0] as Entry;
     expect(out.name).toBe('restart-plex');
     expect(out.icon).toBe('mdi:script-text-play-outline');
+  });
+
+  it('an existing SSH script tile set to Anyone keeps Anyone (stored as absent; no change on save)', async () => {
+    const { onSave } = open(script);
+    await tick();
+    expect((screen.getByRole('radio', { name: 'Anyone who can see this dashboard' }) as HTMLInputElement).checked).toBe(true);
+    expect((screen.getByRole('radio', { name: 'Only people signed in to HOPS' }) as HTMLInputElement).checked).toBe(false);
+    await waitFor(async () => expect((await computerSelect()).value).toBe('h-pg'));
+    const action = (await screen.findByRole('combobox', { name: 'Script *' })) as HTMLSelectElement;
+    await waitFor(() => expect(action.value).toBe('restart-plex'));
+    await save();
+    const out = onSave.mock.calls[0][0] as Record<string, unknown>;
+    expect(out.signedInOnly).toBeUndefined();
+  });
+
+  it('a new tile made an SSH script tile and switched to Anyone saves Anyone', async () => {
+    const { onSave } = open({ ...link, id: '', name: '', icon: '', url: '' });
+    await fireEvent.change(typeSelect(), { target: { value: 'script' } });
+    await chooseComputer('h-pg');
+    const action = (await screen.findByRole('combobox', { name: 'Script *' })) as HTMLSelectElement;
+    await fireEvent.change(action, { target: { value: 'backup' } });
+    await fireEvent.click(screen.getByRole('radio', { name: 'Anyone who can see this dashboard' }));
+    expect(screen.getByTestId('script-in-short').textContent).toBe(
+      'In short: clicking this tile runs backup on pgdev as sam and shows what it prints. Anyone who can see this dashboard can run it.'
+    );
+    await save();
+    const out = onSave.mock.calls[0][0] as Record<string, unknown>;
+    expect(out.signedInOnly).toBeUndefined();
   });
 
   it('an existing tile shows its stored fields; Confirm, output off, a limit in hours and Only when signed in are saved', async () => {

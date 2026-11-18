@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { fieldsForType, sshScriptProblems } from './tileType';
+import { fieldsForType, sshScriptProblems, startsSignedInOnly } from './tileType';
 import type { Entry } from '$lib/types';
 
 const ssh: Entry = {
@@ -70,5 +70,19 @@ describe('sshScriptProblems: the same rules as the server (verify.go checkSshScr
 
   it('counts characters as the server does (code points, not UTF-16 units)', () => {
     expect(sshScriptProblems({ computer: 'h1', action: '😀'.repeat(200) })).toEqual({});
+  });
+});
+
+describe('startsSignedInOnly (safe by default)', () => {
+  it('a new tile, or a link or note becoming an SSH script tile, starts on Only people signed in to HOPS', () => {
+    expect(startsSignedInOnly({})).toBe(true);
+    expect(startsSignedInOnly(link)).toBe(true);
+    expect(startsSignedInOnly({ type: 'note' })).toBe(true);
+    expect(startsSignedInOnly({ type: undefined })).toBe(true);
+  });
+  it('an existing SSH script tile (or its duplicate, copy or HOPS import) keeps its own setting', () => {
+    expect(startsSignedInOnly(ssh)).toBe(true);
+    expect(startsSignedInOnly({ ...ssh, signedInOnly: undefined })).toBe(false);
+    expect(startsSignedInOnly({ ...ssh, signedInOnly: false })).toBe(false);
   });
 });

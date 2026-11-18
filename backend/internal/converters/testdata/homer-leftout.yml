@@ -1,0 +1,38 @@
+# Written for HOPS's import tests: one of each thing Homer has that HOPS doesn't bring in (tags,
+# smart cards, search keywords, background colours, an unknown tile field, a folder icon, an
+# unknown folder field, a target HOPS can't use, the theme, colours, header links, message, footer,
+# subtitle, logo, and an unknown page setting), so each must be listed after the import.
+title: "Left out"
+subtitle: "Home"
+logo: "assets/logo.png"
+theme: default
+colors:
+  light:
+    background: "#f5f5f5"
+links:
+  - name: "Wiki"
+    url: "https://wiki.example.lan"
+message:
+  title: "Hello"
+footer: false
+connectivityCheck: true
+services:
+  - name: "Apps"
+    icon: "fas fa-cloud"
+    class: "highlight"
+    items:
+      - name: "Tagged"
+        tag: "app"
+        tagstyle: "is-success"
+        url: "https://tagged.example.lan"
+      - name: "Smart"
+        type: "Ping"
+        endpoint: "https://smart.example.lan"
+        url: "https://smart.example.lan"
+      - name: "Keyworded"
+        keywords: "find me"
+        background: "#123456"
+        url: "https://kw.example.lan"
+      - name: "Parent"
+        target: "_parent"
+        url: "https://parent.example.lan"

@@ -13,11 +13,14 @@ import (
 // types, so nothing foreign passes through to be reported.
 func TestConvertedFilesHaveNoUnknownFields(t *testing.T) {
 	cases := map[string]func([]byte) ([]byte, []string, error){
-		"homer-homelab.yml":    ConvertFromHomer,
-		"homer-upstream.yml":   ConvertFromHomer,
-		"dashy-homelab.yml":    ConvertFromDashy,
-		"dashy-upstream.yml":   ConvertFromDashy,
-		"heimdall-export.json": ConvertFromHeimdall,
+		"homer-homelab.yml":     ConvertFromHomer,
+		"homer-upstream.yml":    ConvertFromHomer,
+		"dashy-homelab.yml":     ConvertFromDashy,
+		"dashy-upstream.yml":    ConvertFromDashy,
+		"heimdall-export.json":  ConvertFromHeimdall,
+		"homer-leftout.yml":     ConvertFromHomer,
+		"dashy-leftout.yml":     ConvertFromDashy,
+		"heimdall-leftout.json": ConvertFromHeimdall,
 	}
 	for file, convert := range cases {
 		data, err := os.ReadFile("testdata/" + file)

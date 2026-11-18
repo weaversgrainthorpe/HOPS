@@ -46,8 +46,11 @@ test("Homer's own example: every tile draws an icon, and the lost Font Awesome i
   await importSample(page, 'homer-upstream.yml');
   const warning = page.getByTestId('import-warning');
   await expect(warning).toBeVisible();
-  await expect(warning).toContainText("5 icon(s) couldn't be carried over");
+  await expect(warning).toContainText('Not brought in: icons for 5 tiles');
   await expect(warning).toContainText('Get started');
+  // What else Homer has that HOPS doesn't bring in is listed too, never dropped silently.
+  await expect(warning).toContainText('Not brought in: tags on 5 tiles');
+  await expect(warning).toContainText("Not brought in: Homer's theme and colours, header links (Contribute, Wiki)");
   const p = await importedPath(page, 'Demo dashboard');
   try {
     await page.goto(p);
@@ -60,6 +63,7 @@ test("Homer's own example: every tile draws an icon, and the lost Font Awesome i
 test('Heimdall export: tags become folders, colours kept, packaged icons matched', async ({ page }) => {
   await importSample(page, 'heimdall-export.json');
   await expect(page.getByTestId('import-warning')).toContainText("first tag's folder");
+  await expect(page.getByTestId('import-warning')).toContainText('Not brought in: icons for 5 apps, because Heimdall keeps them on its own server');
   const p = await importedPath(page, 'Heimdall Import');
   try {
     await page.goto(p);

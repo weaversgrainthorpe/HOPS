@@ -18,7 +18,7 @@
   import { lookupAddress, saveFoundIcon } from '$lib/utils/api';
   import { isFoundIconCandidate } from '$lib/utils/addressLookup';
   import { applyLookup, lookupFailedMessage, lookupMessage, lookupStillApplies, lookupTarget, shouldLookUp, withHttps, type Suggested } from '$lib/utils/addressLookup';
-  import { fieldsForType, sshScriptProblems } from '$lib/utils/tileType';
+  import { fieldsForType, sshScriptProblems, startsSignedInOnly } from '$lib/utils/tileType';
   import { getHelperComputers, getHelperActions } from '$lib/utils/api';
   import type { Computer, ActionsView } from '$lib/helper/computers';
   import { limitText, rememberComputerNames } from '$lib/helper/runs';
@@ -160,7 +160,7 @@
   // svelte-ignore state_referenced_locally
   let scriptWhenClicked = $state<'run' | 'confirm'>(entry.whenClicked === 'confirm' ? 'confirm' : 'run');
   // svelte-ignore state_referenced_locally
-  let scriptSignedInOnly = $state(entry.signedInOnly === true);
+  let scriptSignedInOnly = $state(startsSignedInOnly(entry));
   let stopTicked = $state(false);
   let stopAmount = $state('');
   let stopUnit = $state<StopUnit>('minutes');
@@ -168,7 +168,7 @@
   function resetScript(e: Entry) {
     scriptComputer = e.computer ?? '';
     scriptAction = e.action ?? '';
-    scriptSignedInOnly = e.signedInOnly === true;
+    scriptSignedInOnly = startsSignedInOnly(e);
     scriptShowOutput = e.showOutput !== false;
     scriptWhenClicked = e.whenClicked === 'confirm' ? 'confirm' : 'run';
     const m = typeof e.stopAfterMinutes === 'number' ? e.stopAfterMinutes : undefined;
@@ -292,7 +292,7 @@
     const out = scriptShowOutput ? 'and shows what it prints' : 'and shows a message when it starts and ends';
     const parts = [`${as} ${out}.`];
     if (stopMinutes !== undefined && !scriptErrors.stopAfter) parts.push(`HOPS stops it after ${limitText(stopMinutes)}.`);
-    if (scriptSignedInOnly) parts.push('Only people signed in to HOPS can run it.');
+    parts.push(scriptSignedInOnly ? 'Only people signed in to HOPS can run it.' : 'Anyone who can see this dashboard can run it.');
     if (scriptWhenClicked === 'confirm') parts.push('It asks first.');
     return { script, computer: chosenComputer.name, tail: parts.join(' ') };
   });
@@ -886,10 +886,13 @@
         </fieldset>
         <fieldset class="form-group full-width script-group">
           <legend class="group-label">Who can run it</legend>
-          <label class="tick">
-            <input type="radio" name="script-who" checked={!scriptSignedInOnly} onchange={() => (scriptSignedInOnly = false)} />
-            Anyone who can see this dashboard
-          </label>
+          <div class="tick-block">
+            <label class="tick">
+              <input type="radio" name="script-who" checked={!scriptSignedInOnly} onchange={() => (scriptSignedInOnly = false)} aria-describedby="script-anyone-hint" />
+              Anyone who can see this dashboard
+            </label>
+            <small id="script-anyone-hint" class="tick-hint">Anyone who can see this dashboard can run this script, without signing in.</small>
+          </div>
           <div class="tick-block">
             <label class="tick">
               <input type="radio" name="script-who" checked={scriptSignedInOnly} onchange={() => (scriptSignedInOnly = true)} aria-describedby="script-signed-in-hint" />

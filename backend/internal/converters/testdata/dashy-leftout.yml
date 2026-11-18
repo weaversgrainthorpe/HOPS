@@ -1,0 +1,45 @@
+# Written for HOPS's import tests: one of each thing Dashy has that HOPS doesn't bring in (tags,
+# status checks, colours, sub-items, hotkeys, an unknown tile field, a folder icon, display
+# settings, an unknown folder field, app settings, the page description, header links, footer, logo
+# and an unknown page setting), so each must be listed after the import.
+pageInfo:
+  title: Left out
+  description: Everything
+  navLinks:
+    - title: Docs
+      path: https://docs.example.lan
+  footerText: Bye
+  logo: https://logo.example.lan/logo.png
+appConfig:
+  theme: nord
+  statusCheck: true
+extraTop: 1
+sections:
+  - name: Apps
+    icon: fas fa-rocket
+    displayData:
+      cols: 2
+    collapsedByDefault: true
+    items:
+      - title: Tagged
+        url: https://tagged.example.lan
+        tags: [media]
+      - title: Checked
+        url: https://checked.example.lan
+        statusCheck: true
+        statusCheckUrl: https://checked.example.lan/health
+      - title: Unchecked
+        url: https://unchecked.example.lan
+        statusCheck: false
+      - title: Coloured
+        url: https://coloured.example.lan
+        color: '#ff0000'
+        backgroundColor: '#00ff00'
+        hotkey: 3
+      - title: Grouped
+        subItems:
+          - title: One
+            url: https://one.example.lan
+      - title: Provided
+        url: https://provided.example.lan
+        provider: Example

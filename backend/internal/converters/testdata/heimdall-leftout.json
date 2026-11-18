@@ -1,0 +1,6 @@
+[
+  {"id":1,"title":"Iconed","colour":"#222222","icon":"icons/iconed.png","url":"https://iconed.example.lan","description":null,"appid":"null","appdescription":null,"pinned":1,"order":0,"type":0,"user_id":1,"created_at":"2026-01-01 00:00:00","updated_at":"2026-01-01 00:00:00","deleted_at":null,"tags":["Apps"]},
+  {"id":2,"title":"Enhanced","colour":"#2193b5","icon":"icons/enhanced.png","url":"https://enhanced.example.lan","description":"{\"enabled\":true,\"apikey\":\"not-a-real-key\"}","appid":"5b1f0c9a","appdescription":"TV","pinned":1,"tags":["Apps"]},
+  {"id":3,"title":"Unpinned","colour":"#e57000","url":"https://unpinned.example.lan","pinned":0,"tags":[]},
+  {"id":4,"title":"Odd colour","colour":"red","url":"https://odd.example.lan","pinned":1,"tags":[],"weather":"sunny"}
+]

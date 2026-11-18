@@ -1055,7 +1055,7 @@ The settings come in labelled groups:
 | **When it's clicked** | **Run straight away** or **Ask "Run …?" first** | Run straight away is the default. Asking first, HOPS asks *Run 'name' on computer?* before it runs. |
 | **While it runs** | **Show what the script prints** | On (the default): a window opens and shows what the script prints, as it prints it. Off: you only get a message when it starts and when it ends. Errors always show. Off also keeps what the script prints from anyone who isn't signed in: they get only how it ended. |
 | | **Stop it if it's still running after** | Tick it and give minutes or hours: HOPS stops the script if it's still running then. |
-| **Who can run it** | **Anyone who can see this dashboard** or **Only people signed in to HOPS** | Anyone is the default. Only people signed in: signed-out visitors see the tile but not its computer or script, can't run it, and see nothing of its runs. |
+| **Who can run it** | **Anyone who can see this dashboard** or **Only people signed in to HOPS** | A new SSH script tile starts on **Only people signed in to HOPS**: signed-out visitors see the tile but not its computer or script, can't run it, and see nothing of its runs. Choose **Anyone who can see this dashboard** only when anyone who can open HOPS may run the script, without signing in. An existing tile keeps its setting. |
 
 Under the groups, **In short** says in one sentence what a click on the
 tile will do (which script, on which computer, as which account, and how),
@@ -1249,8 +1249,9 @@ The honest limits:
 
 - Someone who controls your HOPS can run the scripts its tiles name. Put
   only scripts in the folder that you're happy for a tile to run.
-- Anyone who can see a tile can run it, unless its **Who can run it** is
-  **Only people signed in to HOPS**. Choose that for anything risky.
+- A tile set to **Anyone who can see this dashboard** can be run by
+  anyone who can open HOPS, without signing in. New SSH script tiles start
+  on **Only people signed in to HOPS**; keep that for anything risky.
 - On Windows, the Yes/No prompt during the install protects against
   someone else installing as you, not against malware already running as
   you.
@@ -2774,9 +2775,20 @@ Good to know:
 - **Paths.** Kept where they are free. If a path is taken by a dashboard
   you keep, the new one gets a suffix (`/home` becomes `/home-1`).
 - **What couldn't come across** is listed when the import finishes, so
-  nothing is lost silently. For example:
+  nothing is lost silently. Each line starts *Not brought in:* and names
+  the tiles, folders or apps it is about. For example:
   - icons HOPS can't draw (Font Awesome, emoji, an image on the old
     dashboard's own server) get a generic icon (or a matched one);
+  - every Heimdall icon, because Heimdall keeps its icons on its own
+    server (HOPS matches icons by name when **Auto-match icons** is
+    ticked);
+  - tags (Homer and Dashy), Homer's smart cards, Dashy's status checks
+    (imported tiles start with status checks **Off**), and tile colours;
+  - folder icons and Dashy's section display settings;
+  - the other dashboard's theme, colours, header links, message and
+    footer (to choose a HOPS theme, click **Theme settings** in the top
+    bar);
+  - any other setting HOPS doesn't know, by its name in the file;
   - Dashy widgets are left out (a section with only widgets is not
     imported), and tiles that opened another way in Dashy open in a new
     tab;
