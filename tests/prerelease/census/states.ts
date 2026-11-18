@@ -11,8 +11,10 @@
 // Factory reset, Restart HOPS, Restore); never start anything that contacts another host (Check
 // all links, a scan of anything but 127.0.0.1); Cancel or leave dialogs as they are.
 
+import * as fs from 'node:fs';
 import { expect, type Page, type Route } from '@playwright/test';
-import { startScan } from '../helpers';
+import { recordEditLeases, startScan } from '../helpers';
+import { SEED_FILE, type Seed } from './paths';
 
 export type Kind =
   | 'dashboard'
@@ -25,6 +27,7 @@ export type Kind =
   | 'toast'
   | 'empty or no match'
   | 'load error'
+  | 'banner'
   | 'signed out';
 
 export interface CensusState {
@@ -46,6 +49,9 @@ export interface CensusState {
   atPhone?: (page: Page) => Promise<void>;
   /** Screenshot the whole page height (long pages). Default true for pages, false otherwise. */
   fullPage?: boolean;
+  /** Outside hosts (matched on the host name) that the browser answers itself with a small census
+   *  page instead of refusing: an "inside HOPS" tile's frame. They are never contacted. */
+  fakeHosts?: RegExp;
 }
 
 export const DEFAULT_SCOPE: Partial<Record<Kind, string>> = {
@@ -117,6 +123,71 @@ async function sampleId(page: Page): Promise<string> {
   if (!d) throw new Error('the seeded Sample dashboard is missing');
   return d.id;
 }
+
+
+/** A fixture census-setup.ts seeded; a failed seed fails the state with its reason. */
+function seeded(name: string): Record<string, unknown> {
+  let seed: Seed;
+  try {
+    seed = JSON.parse(fs.readFileSync(SEED_FILE, 'utf8'));
+  } catch (e) {
+    throw new Error(`the census fixtures weren't seeded (${SEED_FILE}): ${e instanceof Error ? e.message : e}`);
+  }
+  const item = seed.items[name];
+  if (!item) throw new Error(`census fixture "${name}" was never seeded`);
+  if (!item.ok) throw new Error(`census fixture "${name}" couldn't be seeded: ${item.error}`);
+  return item;
+}
+
+async function onCensus(page: Page) {
+  seeded('dashboard');
+  if (!/\/census$/.test(new URL(page.url()).pathname)) await page.goto('/census');
+  await expect(page.locator('.tab-canvas .entry').first()).toBeVisible({ timeout: 10_000 });
+  await settled(page);
+}
+
+async function censusEdit(page: Page) {
+  await onCensus(page);
+  await page.getByRole('button', { name: 'Enter edit mode' }).click();
+  await expect(page.getByRole('toolbar', { name: 'Editing' })).toBeVisible();
+  await contextMenuOn(page, 'Alpha');
+  await page.getByRole('menuitem', { name: 'Duplicate' }).click();
+  await settled(page);
+}
+
+const json = (route: Route, status: number, body: unknown, headers: Record<string, string> = {}) =>
+  route.fulfill({ status, contentType: 'application/json', headers, body: JSON.stringify(body) });
+
+/** The SSH script run, answered in the browser: HOPS's /api/runs calls for the census run never reach
+ *  the helper (a synthetic run with output, an error line and a failed end). */
+async function stubScriptRun(page: Page) {
+  const helper = seeded('helper');
+  await page.route(/\/api\/runs(\/|\?|$)/, (route) => {
+    const u = new URL(route.request().url());
+    const m = route.request().method();
+    if (m === 'GET' && u.pathname === '/api/runs/tile') return json(route, 200, { computer: helper.id, computerName: helper.name || 'census computer' });
+    if (m === 'POST' && u.pathname === '/api/runs') return json(route, 200, { runId: 'census-run', existing: false });
+    if (m === 'GET' && u.pathname === '/api/runs') return json(route, 200, []);
+    if (m === 'GET' && u.pathname === '/api/runs/census-run/events') {
+      const ev = (id: number, event: string, data: unknown) => `id: ${id}\nevent: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
+      return route.fulfill({
+        status: 200,
+        contentType: 'text/event-stream',
+        body:
+          ev(1, 'out', { line: 'Checking the census computer…' }) +
+          ev(2, 'out', { line: 'Disk /data: 71% used' }) +
+          ev(3, 'err', { line: 'warning: backup folder is missing' }) +
+          ev(4, 'end', { status: 'failed', exitCode: 1, durationMs: 4200 })
+      });
+    }
+    return route.fallback();
+  });
+}
+
+const deadLink = (extra: Record<string, unknown>) => ({
+  id: 'census-alpha', name: 'Alpha', url: 'https://census-alpha.example.lan/', dashboardId: 'census-dash', dashboardPath: '/census',
+  dashboardName: 'Census', tabId: 'census-tab', folderIds: [], path: ['Census', 'Main'], ...extra
+});
 
 // ---------------------------------------------------------------- the states
 
@@ -388,6 +459,172 @@ export const STATES: CensusState[] = [
   { id: 'err-backups', kind: 'load error', title: "Settings › Backups, couldn't load", path: '/settings/backups', ready: '.alert-error', setup: async (p) => { await fail(p, /\/api\/backups(\?|$)/); await p.reload(); await settingsReady(p); } },
   { id: 'err-logs', kind: 'load error', title: "Settings › Logs, couldn't load", path: '/settings/logs', ready: '.alert-error', setup: async (p) => { await fail(p, /\/api\/logs(\?|$)/); await p.reload(); await settingsReady(p); } },
   { id: 'err-dashboard', kind: 'load error', title: "Dashboard, couldn't load (the configuration read fails)", path: '/sample', ready: 'button:has-text("Retry")', setup: async (p) => { await fail(p, /\/api\/config(\?|$)/); await p.reload(); await settled(p, 1500); } },
+
+
+  // ---- seeded by census-setup.ts (the Census dashboard, an icon in use, a category with icons)
+  { id: 'dash-census', kind: 'dashboard', title: 'Census dashboard (seeded: uploaded icon, script tile)', path: '/census', setup: onCensus },
+  {
+    id: 'q-delete-icon-in-use', kind: 'question', title: 'Delete an icon in use ("Delete anyway")', path: '/settings/icons',
+    setup: async (p) => { seeded('icon-in-use'); await settingsReady(p); await p.getByRole('button', { name: 'Delete census-icon', exact: true }).click(); await expect(p.getByRole('dialog')).toBeVisible(); }
+  },
+  {
+    id: 'q-delete-category', kind: 'question', title: 'Delete a category with icons', path: '/settings/icons',
+    setup: async (p) => { seeded('icon-category'); await settingsReady(p); await p.getByRole('button', { name: 'Delete category Census icons' }).click(); await expect(p.getByRole('dialog')).toBeVisible(); }
+  },
+  {
+    id: 'dlg-iframe', kind: 'dialog', title: 'A tile opened inside HOPS (the site is a census stub)', path: '/census', fakeHosts: /^census-frame\.example\.lan$/,
+    setup: async (p) => { await onCensus(p); await p.getByRole('button', { name: 'Open Inside HOPS' }).click(); await expect(p.getByRole('dialog')).toBeVisible(); await settled(p, 600); }
+  },
+  {
+    id: 'dlg-ask-each-time', kind: 'dialog', title: 'A tile that asks each time how to open', path: '/census',
+    setup: async (p) => { await onCensus(p); await p.getByRole('button', { name: 'Open Ask each time' }).click(); await expect(p.getByRole('dialog')).toBeVisible(); }
+  },
+  {
+    id: 'dlg-script-run', kind: 'dialog', title: 'SSH script run pop-up (the run is stubbed in the browser)', path: '/census',
+    setup: async (p) => {
+      await stubScriptRun(p);
+      await onCensus(p);
+      await p.locator('.tab-canvas [data-node-id="census-script"] button').first().click();
+      await expect(p.getByRole('dialog')).toBeVisible();
+      await expect(p.getByRole('dialog')).toContainText('warning: backup folder is missing');
+      await settled(p, 500);
+    }
+  },
+  {
+    id: 'dash-recently-used', kind: 'dashboard', title: 'Census dashboard with Recently used', path: '/census', ready: '[data-recent-row]',
+    setup: async (p) => {
+      await onCensus(p);
+      await p.evaluate(() => {
+        const now = Date.now();
+        localStorage.setItem('hops_recent_on', 'on');
+        localStorage.setItem('hops_recent_tiles', JSON.stringify({ v: 1, d: { 'census-dash': [
+          { id: 'census-charlie', count: 5, last: now }, { id: 'census-bravo', count: 3, last: now - 60_000 }, { id: 'census-alpha', count: 1, last: now - 120_000 }
+        ] } }));
+      });
+      await p.reload();
+      await expect(p.locator('[data-recent-row]')).toBeVisible({ timeout: 10_000 });
+    }
+  },
+  {
+    id: 'menu-recently-used', kind: 'menu', title: 'Recently used options menu', path: '/census',
+    setup: async (p) => {
+      await onCensus(p);
+      await p.evaluate(() => {
+        localStorage.setItem('hops_recent_on', 'on');
+        localStorage.setItem('hops_recent_tiles', JSON.stringify({ v: 1, d: { 'census-dash': [{ id: 'census-alpha', count: 2, last: Date.now() }] } }));
+      });
+      await p.reload();
+      await p.getByRole('button', { name: 'Recently used options' }).click();
+      await expect(p.getByRole('menu')).toBeVisible();
+    },
+    atPhone: async (p) => { await p.getByRole('button', { name: 'Recently used options' }).click(); await expect(p.getByRole('menu')).toBeVisible(); }
+  },
+  {
+    id: 'pop-reveal-note', kind: 'pop-up', title: "A folder's warning pop-up (stored below its minimum, served so in the browser; edit mode)", path: '/census-folders', scope: '.reveal-note-pop',
+    setup: async (p) => {
+      seeded('small-folder');
+      // As folder-below-min.spec does: the stored folder is served narrower than its minimum (no write path makes one).
+      await p.route('**/api/config', async (route) => {
+        if (route.request().method() !== 'GET') return route.fallback();
+        const resp = await route.fetch();
+        const cfg = await resp.json();
+        for (const d of cfg.dashboards ?? []) for (const t of d.tabs ?? []) for (const n of t.root?.children ?? []) {
+          if (n.id === 'census-small-folder') n.placement = { ...n.placement, w: 3, h: 8 };
+        }
+        return route.fulfill({ response: resp, json: cfg });
+      });
+      await p.reload();
+      await expect(p.locator('.tab-canvas [data-node-id="census-small-folder"]').first()).toBeVisible({ timeout: 10_000 });
+      await p.getByRole('button', { name: 'Enter edit mode' }).click();
+      await expect(p.getByRole('toolbar', { name: 'Editing' })).toBeVisible();
+      await p.locator('[data-folder-notes-mark]').first().click();
+      await expect(p.locator('.reveal-note-pop')).toBeVisible();
+    },
+    atPhone: async (p) => { await p.locator('[data-folder-notes-mark]').first().click(); await expect(p.locator('.reveal-note-pop')).toBeVisible(); }
+  },
+  {
+    id: 'menu-helper-manage', kind: 'menu', title: 'HOPS helpers, a computer\'s Manage menu (it has no menu role: measured by its id)', path: '/settings/helpers', scope: '[role=menu], [id^="manage-menu-"]',
+    setup: async (p) => { seeded('helper'); await settingsReady(p); await p.getByRole('button', { name: 'Manage' }).first().click(); await settled(p); }
+  },
+
+  // ---- banners and notices (made in the browser: route interception, offline mode)
+  {
+    id: 'banner-parked-draft', kind: 'banner', title: 'Unsaved changes kept after signing out (parked draft)', path: '/census', ready: '.parked-banner',
+    setup: async (p) => {
+      const leases = recordEditLeases(p);
+      await censusEdit(p);
+      // The save finds the session gone (401, made in the browser): the draft is parked.
+      await p.route(/\/api\/dashboards\/[^/]+$/, (r) => (r.request().method() === 'GET' ? r.fallback() : json(r, 401, { error: 'not signed in' })));
+      await p.getByRole('toolbar', { name: 'Editing' }).getByRole('button', { name: /Save/ }).click();
+      await expect(p.locator('.parked-banner')).toBeVisible();
+      // If the server still holds this page's lease (only the browser thinks it was signed out), give it
+      // back so the next state can edit the Census dashboard. Already given back is fine too.
+      const token = leases.get('census-dash');
+      if (token) {
+        const c = (await p.context().cookies()).find((x) => x.name === 'hops_csrf')?.value ?? '';
+        const r = await p.request.delete('/api/dashboards/census-dash/edit-lease', { headers: { 'X-CSRF-Token': c, 'Content-Type': 'application/json' }, data: JSON.stringify({ token }) });
+        if (!r.ok()) throw new Error(`couldn't give back the Census edit lease: HTTP ${r.status()} ${await r.text()}`);
+      }
+    }
+  },
+  {
+    id: 'banner-conflict', kind: 'banner', title: 'Save refused: the dashboard changed elsewhere (conflict)', path: '/census', ready: '.conflict-banner',
+    setup: async (p) => {
+      await censusEdit(p);
+      await p.route(/\/api\/dashboards\/[^/]+$/, (r) => (r.request().method() === 'GET' ? r.fallback() : json(r, 409, { error: 'conflict', currentRevision: 99 })));
+      await p.getByRole('toolbar', { name: 'Editing' }).getByRole('button', { name: /Save/ }).click();
+      await expect(p.locator('.conflict-banner')).toBeVisible();
+    }
+  },
+  {
+    id: 'banner-offline', kind: 'banner', title: "Can't reach the HOPS server (the browser is offline)", path: '/sample', ready: "text=Can't reach the HOPS server",
+    setup: async (p) => { await onSample(p); await p.context().setOffline(true); await expect(p.getByText("Can't reach the HOPS server")).toBeVisible({ timeout: 15_000 }); }
+  },
+  {
+    id: 'banner-version', kind: 'banner', title: 'This page is an older copy of HOPS (version mismatch)', path: '/sample', ready: '.version-banner',
+    setup: async (p) => {
+      await p.route(/\/api\/version(\?|$)/, async (r) => {
+        const real = await r.fetch();
+        const body = await real.json();
+        return json(r, 200, { ...body, version: '9.9.9' }, Object.fromEntries(Object.entries(real.headers()).filter(([k]) => /^x-/i.test(k))));
+      });
+      await p.reload();
+      await expect(p.locator('.version-banner')).toBeVisible({ timeout: 20_000 });
+    }
+  },
+  {
+    id: 'set-dead-links-results', kind: 'settings page', title: 'Settings › Dashboards › Dead links, with results (answered in the browser)', path: '/settings/dashboards/dead-links',
+    setup: async (p) => {
+      seeded('dashboard');
+      const at = new Date().toISOString();
+      await p.route('**/api/dead-links', (r) => json(r, 200, {
+        checksEnabled: true, thresholdHours: 168, historyStartedAt: '2026-09-01T00:00:00Z', checkedTiles: 6,
+        links: [deadLink({ failingSince: new Date(Date.now() - 9 * 86_400_000).toISOString(), lastChecked: at, lastError: 'HTTP 502' })]
+      }));
+      await p.route('**/api/dead-links/check-all**', (r) => json(r, 200, { last: {
+        id: 'census-scan', state: 'done', total: 6, sshTotal: 1, checked: 5, answered: 3, startedAt: at, finishedAt: at,
+        notChecked: { sshScripts: 1, notes: 0, noAddress: 0, notWeb: 0, blocked: 0 },
+        failed: [
+          deadLink({ order: 0, reason: "Offline: the name couldn't be found", kind: 'connect', ssh: false, watched: false }),
+          deadLink({ id: 'census-bravo', name: 'Bravo', url: 'https://census-bravo.example.lan/', order: 1, reason: "Offline: the service says it's unavailable (503)", kind: 'http5', ssh: false, watched: true })
+        ]
+      } }));
+      await p.reload();
+      await settingsReady(p);
+      await expect(p.locator('[data-dead-link]').first()).toBeVisible();
+    }
+  },
+  {
+    id: 'dlg-forced-password', kind: 'dialog', title: 'Set a new password (forced, as on first sign-in)', path: '/sample',
+    setup: async (p) => {
+      await p.route(/\/api\/auth\/check(\?|$)/, async (r) => {
+        const real = await r.fetch();
+        return json(r, 200, { ...(await real.json()), mustChangePassword: true });
+      });
+      await p.reload();
+      await expect(p.getByRole('heading', { name: 'Set a new password' })).toBeVisible({ timeout: 10_000 });
+    }
+  },
 
   // ---- signed out
   { id: 'out-dashboard', kind: 'signed out', title: 'Sample, signed out', path: '/sample', signedOut: true, setup: (p) => onSample(p) },

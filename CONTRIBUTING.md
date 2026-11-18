@@ -168,7 +168,8 @@ against the real release binary from `scripts/build.sh` instead. See
 
 To find visual inconsistencies by machine, rebuild the frontend (`cd frontend && npm run build`), then run
 `cd tests/prerelease && npm run census`. It starts its own throwaway HOPS (port 18090, the seeded Sample
-dashboard, nothing else contacted), visits every state listed in `tests/prerelease/census/states.ts` (pages,
+dashboard plus a few fixtures it seeds through that server's API, its own signed-in session in `census-out/`;
+nothing else contacted: outside addresses are refused or answered in the browser), visits every state listed in `tests/prerelease/census/states.ts` (pages,
 edit mode, dialogs, questions, menus, pop-ups, toasts, empty, no-match and couldn't-load states) at 1280×800
 and 375×740 in a dark and a light theme, and measures every element by role. It writes
 `tests/prerelease/census-out/report.md` (each role's distinct looks and where they are used, differences from

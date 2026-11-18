@@ -1,8 +1,5 @@
 import { defineConfig, devices } from '@playwright/test';
-import * as path from 'node:path';
-import { fileURLToPath } from 'node:url';
-
-const HERE = path.dirname(fileURLToPath(import.meta.url));
+import { AUTH_FILE } from './paths';
 
 // The screen census (Task 79): visits every state in census/states.ts at two sizes in a dark and a
 // light theme, measures every element by role and writes a report and a screenshot gallery to
@@ -10,7 +7,8 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 //
 // It runs ONLY against the harness's own HOPS (start-test-server.sh: a fresh, disposable data
 // folder on 127.0.0.1 with the seeded Sample), never hops-staging, prod or any other host. Its own port
-// (18090) keeps it apart from the main suite's 18080. Every request to any other host is refused in
+// (18090) and its own signed-in session (census-out/auth.json, written by census-setup.ts, which also
+// seeds the census fixtures) keep it apart from the main suite (18080, tests/prerelease/auth.json). Every request to any other host is refused in
 // the browser (census.census.ts) and counted in the report.
 //
 // Run: cd tests/prerelease && npm run census   (see CONTRIBUTING.md, "Screen census")
@@ -21,7 +19,7 @@ const BASE_URL = `http://localhost:${PORT}`;
 export default defineConfig({
   testDir: '..',
   // The census file is named *.census.ts so the main suite (testMatch **/*.spec.ts) never runs it.
-  testMatch: ['census/census.census.ts', 'setup.ts'],
+  testMatch: ['census/census.census.ts', 'census/census-setup.ts'],
   fullyParallel: false,
   workers: 1,
   retries: 0,
@@ -42,12 +40,12 @@ export default defineConfig({
     serviceWorkers: 'block'
   },
   projects: [
-    { name: 'setup', testMatch: /(^|[\\/])setup\.ts$/ },
+    { name: 'census-setup', testMatch: /census[\\/]census-setup\.ts$/ },
     {
       name: 'census',
       testMatch: /census\.census\.ts$/,
-      use: { ...devices['Desktop Chrome'], storageState: path.join(HERE, '../auth.json') },
-      dependencies: ['setup']
+      use: { ...devices['Desktop Chrome'], storageState: AUTH_FILE },
+      dependencies: ['census-setup']
     }
   ],
   webServer: {

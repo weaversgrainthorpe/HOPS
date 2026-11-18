@@ -53,10 +53,21 @@ for (const s of STATES) {
         serviceWorkers: 'block'
       });
       const blocked: string[] = [];
+      const stubbed: string[] = [];
       await ctx.route(
         (url) => !LOCAL_HOSTS.has(url.hostname) && /^(https?|wss?):$/.test(url.protocol),
         (route) => {
-          blocked.push(route.request().url());
+          const url = new URL(route.request().url());
+          // A state's own fake host (an "inside HOPS" frame) is answered here, never contacted.
+          if (s.fakeHosts?.test(url.hostname)) {
+            stubbed.push(url.href);
+            return route.fulfill({
+              status: 200,
+              contentType: 'text/html',
+              body: `<!doctype html><title>Census stub</title><body style="font:16px system-ui;padding:2rem"><h1>Census stub page</h1><p>${url.hostname} was answered by the census in the browser; nothing was contacted.</p></body>`
+            });
+          }
+          blocked.push(url.href);
           return route.abort('blockedbyclient');
         }
       );
@@ -79,6 +90,7 @@ for (const s of STATES) {
         theme: theme.id,
         captures: [],
         blocked,
+        stubbed,
         pageErrors
       };
       const started = Date.now();

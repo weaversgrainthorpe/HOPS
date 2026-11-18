@@ -8,7 +8,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import type { CensusElement } from './collect';
-import { DATA_DIR, OUT_DIR, RUN_FILE, SIZES, THEMES, type StateRecord } from './paths';
+import { DATA_DIR, OUT_DIR, RUN_FILE, SEED_FILE, SIZES, THEMES, type Seed, type StateRecord } from './paths';
 import { RULEBOOK, RULEBOOK_SOURCE } from './rulebook-map';
 import { STATES, type Kind } from './states';
 
@@ -19,7 +19,7 @@ const VARIANTS = THEMES.flatMap((t) => SIZES.map((s) => ({ id: `${t.id}·${s.id}
   // dark·desktop, light·desktop, dark·phone, light·phone
   .sort((a, b) => SIZES.findIndex((s) => s.id === a.size) - SIZES.findIndex((s) => s.id === b.size));
 const PRIMARY = VARIANTS[0].id;
-const KIND_ORDER: Kind[] = ['dashboard', 'settings page', 'other page', 'dialog', 'question', 'menu', 'pop-up', 'toast', 'empty or no match', 'load error', 'signed out'];
+const KIND_ORDER: Kind[] = ['dashboard', 'settings page', 'other page', 'dialog', 'question', 'menu', 'pop-up', 'toast', 'empty or no match', 'load error', 'banner', 'signed out'];
 const PROP_ORDER = ['color', 'background', 'font-size', 'font-weight', 'font-style', 'line-height', 'text-decoration', 'padding', 'radius', 'border', 'height', 'font'];
 
 const lookKey = (l: Record<string, string>) => PROP_ORDER.filter((p) => p in l).map((p) => `${p}=${l[p]}`).join('|');
@@ -61,6 +61,16 @@ export function buildReport(): { reportPath: string; galleryPath: string; summar
   const notRun: string[] = [];
   for (const s of STATES) for (const t of THEMES) if (!byKey.has(`${s.id}__${t.id}`)) notRun.push(`${s.id} · ${t.id}`);
   const failed: { state: string; variant: string; error: string; shot: string }[] = [];
+  let seed: Seed | null = null;
+  try {
+    seed = JSON.parse(fs.readFileSync(SEED_FILE, 'utf8'));
+  } catch {
+    seed = null;
+  }
+  const seedProblems = seed
+    ? Object.entries(seed.items).filter(([, v]) => !v.ok).map(([k, v]) => `${k}: ${v.error}`)
+    : [`no seed record (${SEED_FILE}): census-setup.ts didn't finish, so the seeded states can't be reached`];
+  const stubbedHosts = new Map<string, Set<string>>();
   let okCaptures = 0;
 
   // role -> variant -> lookKey -> group
@@ -81,6 +91,7 @@ export function buildReport(): { reportPath: string; galleryPath: string; summar
 
   for (const r of records) {
     for (const u of r.blocked) (blocked.get(u) ?? blocked.set(u, new Set()).get(u)!).add(r.state.id);
+    for (const u of r.stubbed ?? []) (stubbedHosts.get(u) ?? stubbedHosts.set(u, new Set()).get(u)!).add(r.state.id);
     for (const e of r.pageErrors) (pageErrors.get(e) ?? pageErrors.set(e, new Set()).get(e)!).add(r.state.id);
     const ps = perState.get(r.state.id) ?? { clipped: 0, contrast: 0, unnamed: 0 };
     perState.set(r.state.id, ps);
@@ -142,7 +153,8 @@ export function buildReport(): { reportPath: string; galleryPath: string; summar
   const lines: string[] = [];
   const summary = [
     `Census: ${okCaptures} of ${totalCaptures} captures OK (${STATES.length} states × ${THEMES.length} themes × ${SIZES.length} sizes)` +
-      (failed.length || notRun.length ? `; ${failed.length} FAILED, ${notRun.length} state·theme NOT RUN` : ''),
+      (failed.length || notRun.length ? `; ${failed.length} FAILED, ${notRun.length} state·theme NOT RUN` : '') +
+      (seedProblems.length ? `; ${seedProblems.length} fixture(s) NOT SEEDED` : ''),
     `  roles with more than one look: ${multiLook.length} of ${looks.size}`,
     `  clipped text: ${clipped.size} (${hardClips.length} with no way to see the rest)`,
     `  contrast below the minimum: ${contrast.size}`,
@@ -165,7 +177,8 @@ export function buildReport(): { reportPath: string; galleryPath: string; summar
   // ---- failures first
   lines.push('## Captures that failed');
   lines.push('');
-  if (!failed.length && !notRun.length) lines.push('None: every state was reached and measured in every theme and size.');
+  for (const sp of seedProblems) lines.push(`- **FIXTURE NOT SEEDED** ${md(sp)}`);
+  if (!failed.length && !notRun.length && !seedProblems.length) lines.push('None: every fixture was seeded, and every state was reached and measured in every theme and size.');
   for (const n of notRun) lines.push(`- **NOT RUN** \`${n}\`: the test wrote no result (it crashed, timed out or was skipped).`);
   for (const f of failed) lines.push(`- **FAILED** \`${f.state}\` ${f.variant}: ${md(f.error)} (screenshot of what was shown: shots/${f.shot})`);
   lines.push('');
@@ -308,6 +321,8 @@ export function buildReport(): { reportPath: string; galleryPath: string; summar
   lines.push('');
   lines.push(`- Requests to other hosts refused in the browser: ${blocked.size ? '' : 'none.'}`);
   for (const [u, s] of blocked) lines.push(`  - ${md(u)} (from ${[...s].join(', ')})`);
+  lines.push(`- Outside addresses answered by the census in the browser (never contacted): ${stubbedHosts.size ? '' : 'none.'}`);
+  for (const [u, s] of stubbedHosts) lines.push(`  - ${md(u)} (from ${[...s].join(', ')})`);
   lines.push(`- Page errors (uncaught exceptions in the page): ${pageErrors.size ? '' : 'none.'}`);
   for (const [e, s] of pageErrors) lines.push(`  - ${md(e)} (in ${[...s].join(', ')})`);
   lines.push(`- Elements measured: ${elementCount}.`);
