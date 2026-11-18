@@ -163,8 +163,9 @@ its own pages: `/add`, `/admin`, `/settings`, `/api`, `/icons`,
 ### Tab order
 
 For moving a tab a long way, or rearranging many, use **Tab order** on the
-dashboard's row in **Settings › Dashboards** (dragging tabs on the dashboard
-is still the quick way for a small move). It lists every tab with its
+dashboard's row in **Settings › Dashboards**, or **Tab order…** in a tab's
+right-click menu in edit mode (dragging tabs on the dashboard is still the
+quick way for a small move). It lists every tab with its
 position, and nothing changes on the dashboard until you click **Save**.
 
 - **Move a tab**: drag a row by its handle, or use the buttons on the row:
@@ -707,7 +708,8 @@ connection: the Dashboard Icons set (logos for homelab apps, some with
 light and dark versions) and an offline bundle of Material Design and
 Simple Icons. Uploaded icons are stored on your HOPS server. Any other
 Iconify name is fetched from the internet the first time it is used.
-**Settings › Icons › Offline and limits** shows the counts.
+**Settings › Icons › Offline** shows the counts. The largest icon file you
+can upload is said under the **Upload** button.
 
 **Settings › Icons** has one row of controls at the top, then two
 sections: **Your icons** first, then **Built-in icons** (the icons that
@@ -940,15 +942,15 @@ says when you'd use it, and opens its command only when you choose it:
   computer that has ever linked, so you usually remove it here too with
   **Remove from HOPS**: until you do, a copy of its old pairing still
   works.
-- **Remove from HOPS**: takes the computer out of HOPS, after asking. Its
-  helper can no longer reach HOPS and its tiles stop running. Before you
-  confirm, it lists the SSH script tiles that use the computer (dashboard ›
-  tab › folder › tile, each with **Locate**; see [Locate](#locate)), as
-  deleting an icon in use lists where it is used; with none it says *No
-  tiles use this computer.*, and if the dashboards couldn't be read it says
-  it couldn't check. The uninstall
-  command is shown with it, with where and how to run it, and the computer
-  stays in the list until you click **Dismiss**.
+- **Remove from HOPS**: takes the computer out of HOPS, after asking, the
+  same question as deleting an icon or picture in use. Its helper can no
+  longer reach HOPS and its tiles stop running. When SSH script tiles use
+  the computer, the question lists them (dashboard › tab › folder › tile,
+  each with **Locate**; see [Locate](#locate)) and its button is **Remove
+  anyway**. With none it says *No tile uses it.*; if the dashboards couldn't
+  be read it says so, and HOPS checks as it removes and stops if a tile uses
+  it. Afterwards the uninstall command is shown, with where and how to run
+  it, and the computer stays in the list until you click **Dismiss**.
 
   To run the helper program itself by hand to uninstall it, it must run with
   administrator rights. It says so if it doesn't: on Linux and macOS
@@ -1824,9 +1826,13 @@ For pictures:
   (**Settings › Global settings › Uploads › Largest background picture**).
   Uploads appear in the gallery for reuse.
 - **Manage your backgrounds in Settings › Backgrounds** (at the top of the
-  dashboard's Background tab, and under the gallery in the tab and folder
-  pickers) opens that page in a new browser tab, so the dialog stays as it
-  is.
+  dashboard's Background tab, and under the gallery's **Category** in the tab
+  and folder pickers) opens that page in a new browser tab, so the dialog
+  stays as it is. The picker chooses, uploads and deletes pictures; adding,
+  renaming and deleting categories is done there. The same kind of link sits
+  under every **Category** in a dialog: the icon picker and its **Edit
+  icon** (Settings › Icons), and the detector and fingerprint dialogs
+  (Settings › Discovery › Detectors).
 - **Image URL**: a picture on another site.
 - **Image fit**: *Cover* (fills the area, may crop), *Contain* (whole
   picture visible, may leave bars) or *Fill* (stretches).
@@ -2831,7 +2837,8 @@ backup fails, nothing is changed.
   `.db` file, accepted with a warning). It is checked and added to the
   list; nothing is restored until you click **Restore**. Files bigger than
   **Largest backup you can upload** (500 MB by default) are refused.
-- **Restore**: asks first. HOPS takes a safety backup of the current data
+- **Restore**: asks first (its *Also affected* line says who else is signed
+  in and what is being edited). HOPS takes a safety backup of the current data
   (if that fails, nothing is restored), then restarts to apply the restore.
   While any dashboard is being edited, here or in another browser, Restore
   refuses and says so (see [While a dashboard is being edited](#while-a-dashboard-is-being-edited)).
@@ -2841,7 +2848,7 @@ backup fails, nothing is changed.
   you to sign in, then opens **Settings › Backups** again with the restored
   backups. If HOPS doesn't restart within a minute, the page says
   "HOPS didn't restart, so the restore is still waiting." and shows the
-  waiting restore with **Restart HOPS now** (which restarts HOPS and finishes
+  waiting restore in the **Restart HOPS** box, with **Restart HOPS** (which restarts HOPS and finishes
   the restore; it isn't offered while a dashboard is being edited, and
   changes made since you clicked Restore aren't included) and **Cancel the
   restore**. Under them, **Other ways to restart HOPS** lists the commands
@@ -2939,8 +2946,10 @@ with a reason and the running value stays as it was.
 every saved setting HOPS isn't using yet (it asks HOPS, so it is still
 right after you reload the page), and each such row says what HOPS still
 uses until then. Click **Restart HOPS**, then **Restart HOPS** again in the
-question: HOPS stops and starts again in a few seconds, and the page says
-when it is back. A restart from this button takes no start-up backup (it
+question (its last line, *Also affected*, says who else is signed in, any
+dashboard being edited whose unsaved changes would be lost, and that anyone
+viewing a dashboard sees it reload): HOPS stops and starts again in a few
+seconds, and the page says when it is back. A restart from this button takes no start-up backup (it
 changes no data), so it never pushes older automatic backups out. If you changed the port, the page gives you the new
 address instead. **Other ways to restart HOPS** under the button lists the
 commands for the system HOPS runs on. It names the service HOPS really runs
@@ -3082,7 +3091,8 @@ GitHub sees this server's IP address, as with any website it visits.
 
 **Settings › Factory reset** deletes every dashboard, tab, folder and tile,
 and puts the [Sample](#the-sample) back. It asks first (**Reset
-everything**). A safety backup is taken first; if that fails, nothing is
+everything**; its *Also affected* line says who else is signed in and what
+is being edited). A safety backup is taken first; if that fails, nothing is
 reset. Your password, Global settings, uploaded icons and backups are not
 touched. While any dashboard is being edited, here or in another browser,
 the reset refuses and says so (see [While a dashboard is being edited](#while-a-dashboard-is-being-edited)).

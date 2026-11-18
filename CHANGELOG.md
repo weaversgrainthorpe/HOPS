@@ -157,6 +157,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Smaller changes
 
+- **Restarting, errors and notices look and read the same everywhere**: **Restart HOPS** is one box on Global settings
+  and for a restore waiting on **Backups**; Restart HOPS, Restore and Factory reset end with an *Also affected* line
+  (who else is signed in, a dashboard being edited and its unsaved changes, and that viewers see a reload); messages
+  that say to restart HOPS say where (**Settings › Global settings › Restart HOPS**), and when the server answers
+  with errors Settings lists the other ways to restart it; every *Couldn't load …* has **Retry**; information and
+  warning notes take the theme's colours; pickers and dialogs link to the Settings page that manages their
+  categories (the background picker's own **Add category** moved there); **Backups**' buttons are in its title
+  row; the upload size limit sits under **Upload** on Icons and Backgrounds; **Remove from HOPS** asks the same
+  question as deleting an icon in use; a tab's right-click menu has **Tab order…**; and Recently used's **⋯**
+  button reads on any background picture.
 - **Dialogs and buttons work the same way everywhere**: every pop-up closes with the **×** at its top right
   (no second **Close** at the bottom); a dialog's buttons sit at its foot, with **Cancel** beside the action;
   deleting a background picture HOPS couldn't check now stops if the picture is in use and lists where, as icons
