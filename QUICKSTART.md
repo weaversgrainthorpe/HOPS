@@ -1,6 +1,6 @@
 # Zero to Dashboard Hero
 
-Build your first working HOPS dashboard in about 12 minutes. By the end you
+Build your first working HOPS dashboard in about 15 minutes. By the end you
 will have a start page with your own tiles, live green "it's up" dots, a
 folder, one big tile, and the same page open on your phone.
 
@@ -14,12 +14,12 @@ same machine).
 | Step | What you get | Minutes |
 |---|---|---|
 | [1](#step-1-sign-in-and-make-a-dashboard) | Signed in, with an empty dashboard called *My start page* | 2 |
-| [2](#step-2-add-tiles-by-typing-an-address) | Three tiles that named themselves and found their own icons | 3 |
+| [2](#step-2-add-tiles-by-typing-an-address) | Two tiles that named themselves and found their own icons | 2 |
 | [3](#step-3-add-one-of-your-own) | A tile for your own router | 1 |
 | [4](#step-4-turn-on-status-checks) | Status checks on every tile, in one go | 1 |
-| [5](#step-5-make-one-tile-bigger) | One big tile for the site you use most | 1 |
+| [5](#step-5-make-one-tile-bigger) | One big tile for the service you use most | 1 |
 | [6](#step-6-make-a-folder) | Two tiles tidied into a folder | 2 |
-| [7](#step-7-save-and-open-it-on-your-phone) | Saved, green dots showing, and the page on your phone | 2–3 |
+| [7](#step-7-save-and-open-it-on-your-phone) | Saved, green dots showing, and the page on your phone | 3–4 |
 
 Your first visit lands on the **Sample** dashboard. It shows off what HOPS
 can do, but its addresses are made up, so its tiles don't go anywhere.
@@ -27,8 +27,8 @@ You'll build a real one beside it.
 
 ## Step 1: Sign in and make a dashboard
 
-*About 2 minutes.* Anyone on your network can view dashboards; you sign in
-only to change things.
+*About 2 minutes.* Anyone who can reach HOPS can view your dashboards; you
+sign in to change things.
 
 1. Click the **gear** (Settings) at the top right. HOPS asks you to **Sign
    in**: type username `admin` and password `admin`.
@@ -36,32 +36,31 @@ only to change things.
    Type `admin` as the current password, then your new one twice (8 to 72
    characters), and click **Set password**. You land on **Settings ›
    Dashboards**.
-3. Click **New dashboard**. Type the **Name** `My start page`. The **URL
-   path** fills itself in (`/my-start-page`). Click **Save**.
+3. Click **New dashboard**. Type the **Name** `My start page`. The
+   **Address** under it fills itself in (`/my-start-page`). Click
+   **Create**.
 4. Click *My start page* in the list to open it. It has one empty tab,
    called *Home*.
 5. Click the **pencil** at the top right (*Enter edit mode*). A toolbar
    appears at the bottom of the screen: **Add tile**, **Add folder**,
    **Add tab** and **Dashboard** on the left; **Undo**, **Redo**,
-   **Discard** and **Save** on the right.
+   **Discard** and **Save** on the right. (On a narrow window the buttons
+   show only their icons; point at one for its name.)
 
 ## Step 2: Add tiles by typing an address
 
-*About 3 minutes.* You type an address; HOPS visits it and fills in the
+*About 2 minutes.* You type an address; HOPS visits it and fills in the
 name and the icon for you.
 
 1. Click **Add tile**. Leave **Tile type** as it is (*Link*).
-2. In **Address**, type `https://google.com`, then press **Tab**.
-3. Within a second, **Name** says *Google*, the **Icon** shows the Google
+2. In **Address**, type `youtube.com`, then press **Tab**. HOPS puts
+   `https://` in front for you.
+3. Within a second, **Name** says *YouTube*, the **Icon** shows the YouTube
    logo, and a line under the **Address** says what HOPS filled in. Click
    **Create**.
 
-Do the same for `https://youtube.com` and `https://wikipedia.org`. Each new
-tile goes on the end of the row.
+Do the same for `wikipedia.org`. The new tile goes on the end of the row.
 
-- Start the address with `https://` (or `http://`). With a bare
-  `google.com`, nothing is filled in, and **Create** says *Please enter a
-  URL*.
 - Some sites give themselves a long name (GitHub's is a whole sentence).
   The **Name** is only a suggestion: type over it before you click
   **Create**.
@@ -89,13 +88,13 @@ are the same.
 
 *About 1 minute.* A status check asks each tile's address every few minutes
 whether it is up, and puts a small dot on the tile. Checks are off for a new
-tile, so turn them on for all four at once:
+tile, so turn them on for all three at once:
 
 1. Right-click an empty part of the tab (not a tile) and choose **Select
-   all in Home**. Every tile is ticked, and a bar at the top says *4
+   everything on Home**. Every tile is ticked, and a bar at the top says *3
    selected*.
 2. In that bar, click **Status checks ▾**, then **On**. HOPS says *Status
-   checks on for 4 tiles.*
+   checks on for 3 tiles.*
 3. Press **Escape** to clear the ticks.
 
 That bar works on any tiles you tick; the [Guided tour](USER_GUIDE.md#guided-tour)
@@ -106,8 +105,8 @@ shows the rest of it.
 *About 1 minute.* Tiles come in five sizes. There are no corners to drag:
 you choose a size.
 
-1. Point at the *Google* tile and click its small **pencil** (*Edit
-   Google*). Right-clicking it and choosing **Edit…** does the same.
+1. Point at your *Router* tile (or whatever HOPS named it) and click its
+   small **pencil** (*Edit Router*). Right-clicking it and choosing **Edit…** does the same.
 2. Scroll down to **Display** and move the **Size** slider all the way to
    **Large**.
 3. Click **Save** in the dialog. The tile grows, and the tiles beside it
@@ -133,16 +132,15 @@ the toolbar (or press Ctrl+Z) and try again, holding a little longer.
 
 ## Step 7: Save and open it on your phone
 
-*About 2–3 minutes.*
+*About 3–4 minutes.*
 
 1. Click **Save** in the toolbar. Then click the orange pencil at the top
    right (*Exit edit mode*; on a wide screen it says **Editing**) to leave
-   edit mode. Your dashboard is now live for everyone
-   on your network.
+   edit mode. Your dashboard is now live for anyone who can reach HOPS.
 2. Wait a few moments. Within about a minute, a green dot with a tick
    appears on each tile that answers. Point at a dot to see more, for
-   example *Online (84ms)*. If your router's dot isn't green, point at it:
-   it says why, for example *Offline: timed out after 10 s*. Tiles in a
+   example *Online (84 ms)*. If your router's dot isn't green, point at it:
+   it says why, for example *Offline: no answer in 10 s*. Tiles in a
    closed folder show their dots when you open it.
 3. Click the **gear**. On **Settings › Dashboards**, find *My start page*
    and click its **QR code** button (it says *Show QR code (scan with
@@ -157,12 +155,13 @@ example `http://192.168.1.20:8080`) and show the QR code from there, so
 your phone can reach it. Phones are for viewing: on a phone, the pencil
 is hidden.
 
-That's it: a live dashboard in about 12 minutes.
+That's it: a live dashboard in about 15 minutes.
 
 ## Where next
 
 The **[Guided tour](USER_GUIDE.md#guided-tour)** in the User Guide picks up
-from *My start page* and takes about an hour, in short parts you can do in
+from *My start page* and takes about an hour and a quarter (65 to 80
+minutes), in short parts you can do in
 any order: the Sample, tabs, ticking many tiles at once, all five sizes,
 themes and backgrounds, Network Discovery, importing from another
 dashboard, SSH script tiles, dead links, backups and your phone.
