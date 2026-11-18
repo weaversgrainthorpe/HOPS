@@ -391,10 +391,10 @@ and [Rolling back from 3.x to 2.2.1](DEPLOY.md#rolling-back-from-3x-to-221).
   Proxmox, Home Assistant, the *arr apps, UniFi, OPNsense/pfSense, TrueNAS,
   Synology, Vaultwarden, Immich, Grafana, Traefik, AI tools such as Open
   WebUI and ComfyUI, and many more
-- **Three intensities**: *Passive only* listens for services that announce
-  themselves (mDNS, UPnP) and asks your DNS, the ARP cache and SNMP without
-  probing web ports. *Light active* (the default) checks about 65 ports.
-  *Full active* sweeps about 115
+- **Three intensities**: *Listen only* finds devices that announce
+  themselves on the network, without knocking on any ports. *Light* (the
+  default) also knocks on about 65 common ports. *Thorough* knocks on about
+  115
 - **Knows about subdomains**: give it your internal domain and it tries
   common names, so services behind a reverse proxy aren't missed
 - **Review before adding**: every scan is a draft. Tick what you want, edit
