@@ -377,7 +377,7 @@
 
 <svelte:window ononline={() => previewTick++} onoffline={() => previewTick++} />
 
-<Modal id="icon-edit" {title} titleIcon="mdi:image-edit-outline" onClose={close} maxWidth="560px">
+<Modal id="icon-edit" {title} titleIcon="mdi:image-edit-outline" onClose={close} size="medium">
   <div class="body">
     {#if iconUrl}
       <!-- Custom uploaded icon — preview reflects the chosen icon

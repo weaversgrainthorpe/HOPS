@@ -58,7 +58,6 @@ const svelte = files.filter((f) => f.path.endsWith('.svelte'));
 // audit's "special panels": Search, the page-in-a-window and pop-up tiles, the party easter egg).
 const OWN_DIALOG_MARKUP = new Set([
   'lib/components/shared/Modal.svelte',
-  'lib/components/ConfirmModal.svelte',
   'lib/components/SearchModal.svelte',
   'lib/components/IframeModal.svelte',
   'lib/components/PopupModal.svelte',
@@ -163,5 +162,15 @@ describe('dialog buttons and closing', () => {
     for (const p of ['lib/components/admin/IconManageDialogs.svelte', 'lib/components/admin/BackgroundList.svelte']) {
       expect(text(p), p).toContain('<EditPictureDialog');
     }
+  });
+});
+
+// UI rulebook 31 (Task 74): four dialog sizes, set by Modal's `size`, never a width of its own.
+describe('dialog sizes', () => {
+  it('no Modal sets a width of its own (maxWidth=…px): small, medium, large or xlarge only', () => {
+    const bad = svelte.filter((f) => /<Modal\b[^>]*\bmaxWidth=/.test(f.text) || /\bmaxWidth="\d+px"/.test(f.text)).map((f) => f.path);
+    expect(bad).toEqual([]);
+    const modal = svelte.find((f) => f.path === 'lib/components/shared/Modal.svelte')!.text;
+    expect(modal).toMatch(/small: '420px', medium: '560px', large: '760px', xlarge: '1000px'/);
   });
 });

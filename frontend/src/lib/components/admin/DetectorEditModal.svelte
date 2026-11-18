@@ -232,7 +232,7 @@
   titleIcon="mdi:radar"
   onClose={onCancel}
   onBeforeClose={handleBeforeClose}
-  maxWidth="720px"
+  size="large"
 >
   <div class="form">
     <div class="row">

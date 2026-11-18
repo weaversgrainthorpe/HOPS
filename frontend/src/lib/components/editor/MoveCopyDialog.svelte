@@ -215,7 +215,7 @@
   }
 </script>
 
-<Modal id="move-copy" title="Move or copy" titleIcon="mdi:folder-move-outline" onClose={onClose} maxWidth="520px">
+<Modal id="move-copy" title="Move or copy" titleIcon="mdi:folder-move-outline" onClose={onClose} size="medium">
   <div class="body">
     <span class="lbl" id="move-copy-lbl">Destination</span>
     {#if tabMode}

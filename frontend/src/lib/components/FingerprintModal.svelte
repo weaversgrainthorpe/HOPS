@@ -136,7 +136,7 @@
 </script>
 
 {#if open}
-  <Modal id="fingerprint-modal" title={title || (editing ? 'Edit fingerprint' : 'Add fingerprint')} titleIcon="mdi:fingerprint" onClose={close} onBeforeClose={beforeClose} maxWidth="520px">
+  <Modal id="fingerprint-modal" title={title || (editing ? 'Edit fingerprint' : 'Add fingerprint')} titleIcon="mdi:fingerprint" onClose={close} onBeforeClose={beforeClose} size="medium">
     <div class="form">
       {#if intro}<p class="intro">{intro}</p>{/if}
       <div class="row">

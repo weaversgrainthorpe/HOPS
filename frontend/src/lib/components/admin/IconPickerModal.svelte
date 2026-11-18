@@ -38,7 +38,7 @@
 </script>
 
 <!-- Above the dialog that opens it (the icon editor). -->
-<Modal id="icon-picker" title="Choose an icon" titleIcon="mdi:emoticon-outline" onClose={onCancel} maxWidth="1000px" zIndex="var(--z-modal-overlay)">
+<Modal id="icon-picker" title="Choose an icon" titleIcon="mdi:emoticon-outline" onClose={onCancel} size="xlarge" zIndex="var(--z-modal-overlay)">
   <div class="picker-body" data-icon-picker>
     <IconList
       mode="choose"

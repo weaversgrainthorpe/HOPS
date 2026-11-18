@@ -559,7 +559,7 @@
 </div>
 
 {#if comparing}
-  <Modal id="detector-compare-modal" title="Compare — {comparing.name}" titleIcon="mdi:compare" maxWidth="820px" onClose={() => { comparing = null; actionError = ''; }}>
+  <Modal id="detector-compare-modal" title="Compare — {comparing.name}" titleIcon="mdi:compare" size="large" onClose={() => { comparing = null; actionError = ''; }}>
     {#if actionError}
       <div class="alert-error notice" role="alert">{actionError}</div>
     {/if}

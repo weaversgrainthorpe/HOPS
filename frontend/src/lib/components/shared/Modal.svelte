@@ -15,8 +15,12 @@
     titleIcon?: string;
     /** Close callback function */
     onClose: () => void;
-    /** Maximum width of the modal (default: 600px) */
-    maxWidth?: string;
+    /**
+     * One of the four dialog sizes (UI rulebook 31): small 420 px (sign-in, QR code, questions, Edit
+     * picture), medium 560 px (the default: tile, folder, tab and most others), large 760 px (detector,
+     * script output, compare), xlarge 1000 px (Dashboard, Background, the icon picker).
+     */
+    size?: 'small' | 'medium' | 'large' | 'xlarge';
     /** Z-index CSS variable name (default: --z-modal) */
     zIndex?: string;
     /** Whether to show the close button (default: true) */
@@ -50,7 +54,7 @@
     title = '',
     titleIcon,
     onClose,
-    maxWidth = '600px',
+    size = 'medium',
     zIndex = 'var(--z-modal)',
     showCloseButton = true,
     contentClass = '',
@@ -62,6 +66,8 @@
     onEscape,
     onKeydown
   }: Props = $props();
+
+  const SIZES = { small: '420px', medium: '560px', large: '760px', xlarge: '1000px' } as const;
 
   function tryClose() {
     if (onBeforeClose && onBeforeClose() === false) return;
@@ -108,7 +114,8 @@
     aria-labelledby="{id}-title"
     tabindex="-1"
     use:focusTrap={{ initialFocus }}
-    style:--modal-max-width={maxWidth}
+    data-size={size}
+    style:--modal-max-width={SIZES[size]}
   >
     {#if header || title}
       <div class="modal-header">
@@ -161,7 +168,7 @@
     background: var(--bg-secondary);
     border-radius: 0.75rem;
     width: 100%;
-    max-width: var(--modal-max-width, 600px);
+    max-width: var(--modal-max-width, 560px);
     max-height: 85vh;
     display: flex;
     flex-direction: column;

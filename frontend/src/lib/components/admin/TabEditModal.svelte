@@ -134,7 +134,7 @@
   titleIcon="mdi:tab"
   onClose={onCancel}
   onBeforeClose={handleBeforeClose}
-  maxWidth="520px"
+  size="medium"
 >
   <form id="tab-edit-form" onsubmit={(e) => { e.preventDefault(); handleSave(); }}>
     <div class="form-group">

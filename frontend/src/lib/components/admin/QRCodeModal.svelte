@@ -89,7 +89,7 @@
   title="QR code"
   titleIcon="mdi:qrcode"
   onClose={onClose}
-  maxWidth="420px"
+  size="small"
 >
   <div class="qr-content">
     <h3 class="dashboard-name">{dashboard.name}</h3>

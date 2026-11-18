@@ -53,7 +53,7 @@
 </script>
 
 <!-- The shared dialog: its backdrop, Escape (only the topmost dialog closes), close button and portal. -->
-<Modal id="about" {onClose} maxWidth="480px">
+<Modal id="about" {onClose} size="medium">
   {#snippet header()}
     <div class="about-header">
       <img class="logo" src="/logo.svg" alt="" width="48" height="48" />

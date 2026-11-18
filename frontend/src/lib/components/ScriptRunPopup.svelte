@@ -77,7 +77,7 @@
       <button type="button" class="btn-secondary" onclick={() => runs.runAgain(shown.key)}><Icon icon="mdi:replay" width="18" /> Run again</button>
     </div>
   {/snippet}
-  <Modal id="script-run" title={run.name} titleIcon="mdi:script-text-play-outline" onClose={close} maxWidth="760px" contentClass="script-run-modal" footer={!active && canAgain ? againFooter : undefined}>
+  <Modal id="script-run" title={run.name} titleIcon="mdi:script-text-play-outline" onClose={close} size="large" contentClass="script-run-modal" footer={!active && canAgain ? againFooter : undefined}>
     <div class="script-run" data-testid="script-run">
       {#if run.computer}<p class="where" data-testid="run-where">on {run.computer}</p>{/if}
       <!-- ONE status region for the whole run, there from the start: only its words change (Starting…,

@@ -63,7 +63,7 @@
 </script>
 
 <!-- Above the tab or folder dialog that opens it; below confirm dialogs (critical). -->
-<Modal id="background-config" onClose={onCancel} onKeydown={onDialogKey} maxWidth="1000px" zIndex="var(--z-modal-overlay)">
+<Modal id="background-config" onClose={onCancel} onKeydown={onDialogKey} size="xlarge" zIndex="var(--z-modal-overlay)">
   {#snippet header()}
     <h2 id="background-config-title" class="title"><Icon icon="mdi:image-outline" width="28" />{LEVEL_TEXT[level].title}</h2>
     {#if placeName}<p class="place-name" data-place-name>{placeName}</p>{/if}

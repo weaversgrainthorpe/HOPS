@@ -62,7 +62,7 @@
   title="Sign in"
   titleIcon="mdi:account-key"
   onClose={cancel}
-  maxWidth="400px"
+  size="small"
   zIndex="var(--z-modal-overlay)"
   initialFocus={`#${usernameId}`}
 >

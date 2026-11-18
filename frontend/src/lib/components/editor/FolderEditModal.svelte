@@ -269,7 +269,7 @@
   titleIcon="mdi:folder-edit-outline"
   onClose={onCancel}
   onBeforeClose={handleBeforeClose}
-  maxWidth="520px"
+  size="medium"
 >
   <form id="folder-edit-form" onsubmit={(e) => { e.preventDefault(); handleSave(); }}>
     <div class="form-group">

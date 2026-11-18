@@ -99,7 +99,7 @@
   }
 </script>
 
-<Modal {id} {title} titleIcon="mdi:pencil" onClose={onclose} maxWidth="460px" {zIndex}>
+<Modal {id} {title} titleIcon="mdi:pencil" onClose={onclose} size="small" {zIndex}>
   <form id={formId} class="dialog-form" onsubmit={(e) => { e.preventDefault(); void submit(); }}>
     <div class="edit-preview" data-testid="edit-preview">{@render preview()}</div>
     <p class="muted small preview-facts" data-testid="edit-facts">{facts}</p>

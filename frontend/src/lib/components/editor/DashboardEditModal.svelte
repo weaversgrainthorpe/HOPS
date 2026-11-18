@@ -259,7 +259,7 @@
   titleIcon="mdi:view-dashboard-edit-outline"
   {onClose}
   onBeforeClose={() => !saving}
-  maxWidth="1000px"
+  size="xlarge"
   zIndex={raised ? 'calc(var(--z-modal-overlay) + 50)' : undefined}
 >
   <!-- svelte-ignore a11y_no_static_element_interactions -->

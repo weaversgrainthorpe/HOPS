@@ -53,7 +53,7 @@
   title="Export dashboards"
   titleIcon="mdi:export"
   onClose={onClose}
-  maxWidth="550px"
+  size="medium"
 >
   <p class="description">Save dashboards to a file that Import can read back. Each export holds the dashboards with their tabs, folders and tiles, and the pictures they use. Settings, the theme and the icons library are not included: they are in <a href="/settings/backups">Settings › Backups</a>.</p>
 

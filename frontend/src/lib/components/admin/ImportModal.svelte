@@ -128,7 +128,7 @@
   title="Import dashboards"
   titleIcon="mdi:import"
   onClose={onClose}
-  maxWidth="600px"
+  size="medium"
 >
   {#if error}
     <div class="alert alert-error" role="alert" data-testid="import-error">
