@@ -27,8 +27,6 @@
     display: flex;
     flex-direction: column;
     gap: 0.25rem;
-    font-size: var(--font-small);
-    color: var(--text-secondary);
   }
 
   select {

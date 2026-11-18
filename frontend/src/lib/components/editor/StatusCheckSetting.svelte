@@ -135,7 +135,6 @@
     display: flex;
     align-items: center;
     gap: 0.3rem;
-    font-size: var(--font-small);
     color: var(--text-primary);
     cursor: pointer;
   }
