@@ -176,7 +176,7 @@ and 375×740 in a dark and a light theme, and measures every element by role. It
 the UI rulebook as mapped in `census/rulebook-map.ts`, clipped text, contrast below 4.5:1 or 3:1 for large
 text, icon-only buttons without a name) and a screenshot gallery, `census-out/index.html`, grouped by kind.
 The folder is gitignored and deleted at the start of each run; a state it can't reach is listed as FAILED
-at the top of both. A full run takes about 6 minutes. When you add a page, dialog or message, add its state to
+at the top of both. A full run takes about 7 minutes. When you add a page, dialog or message, add its state to
 `states.ts`.
 
 #### Checks on real computers before a release
