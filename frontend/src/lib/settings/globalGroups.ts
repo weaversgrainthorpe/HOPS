@@ -19,7 +19,7 @@ export interface SettingGroupDef {
 
 export const GLOBAL_SETTING_GROUPS: readonly SettingGroupDef[] = [
 	// Owner order (2026-11-16): the sidebar and the page sections follow this list.
-	{ id: 'server', label: 'Server', keys: ['server.port', 'server.listen', 'log.level', 'updates.check_github'] },
+	{ id: 'server', label: 'Server', keys: ['server.port', 'server.listen', 'log.level'] },
 	{
 		id: 'sign-in-security',
 		label: 'Sign-in & security',
@@ -59,7 +59,6 @@ export const SETTING_LABELS: Readonly<Record<string, string>> = {
 	'server.port': 'Port HOPS answers on',
 	'server.listen': 'Listen on',
 	'log.level': 'How much HOPS writes to its log',
-	'updates.check_github': 'Check GitHub for a newer HOPS',
 	'http.read_header_timeout_seconds': 'Wait for a browser to start its request',
 	'http.read_timeout_seconds': 'Longest time to receive a request',
 	'http.write_timeout_seconds': 'Longest time to send a reply',

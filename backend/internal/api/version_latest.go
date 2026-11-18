@@ -12,9 +12,8 @@ import (
 
 // versionLatestPerMinute: reads of GET /api/version/latest one client may make
 // per minute. The page asks once when an admin signs in and once when About
-// HOPS opens (a few more while GitHub is being asked); the answer is HOPS's
-// own memory, so a client over the limit only gets a 429, never a new request
-// to GitHub (that is at most every 12 hours whatever the traffic).
+// HOPS opens; the answer is HOPS's own memory, so a client over the limit only
+// gets a 429, never a request to GitHub.
 const versionLatestPerMinute = 60
 
 // SetVersionCheckClient gives the GitHub version check its HTTP client
@@ -23,33 +22,17 @@ const versionLatestPerMinute = 60
 func (r *Router) SetVersionCheckClient(c *http.Client) { r.versionCheck.SetClient(c) }
 
 // handleVersionLatest is GET /api/version/latest: the latest HOPS on GitHub
-// and what it means for this one (updatecheck.Result). Public and read-only
-// for a signed-out caller (never a request to GitHub); a signed-in admin's
-// read starts a check when one is due. The dot on ⓘ is the page's, admin only.
+// and what it means for this one (updatecheck.Result), as HOPS last found it.
+// Public and read-only, from memory: never a request to GitHub. Only the POST
+// (an admin's Check now) asks. The dot on ⓘ is the page's, admin only.
 func (r *Router) handleVersionLatest(w http.ResponseWriter, req *http.Request) {
 	if !r.versionLimiter.Allow(r.clientIP(req)) {
 		w.Header().Set("Retry-After", "60")
 		writeJSONError(w, "Too many version checks from here in the last minute. Try again in a minute.", http.StatusTooManyRequests)
 		return
 	}
-	sessionDependent(w) // private, no-store; the answer may differ signed in
-	// Only a signed-in admin's page may make HOPS ask GitHub; anyone else reads what HOPS already knows.
-	if r.signedInAdmin(req) {
-		writeJSON(w, r.versionCheck.StatusRefresh())
-		return
-	}
-	writeJSON(w, r.versionCheck.Status())
-}
-
-// signedInAdmin reports whether a read carries a valid session (HOPS has one
-// account, the admin). A read never extends the session (as in authMiddleware).
-func (r *Router) signedInAdmin(req *http.Request) bool {
-	id := extractSessionID(req)
-	if id == "" {
-		return false
-	}
-	_, err := r.authService.ValidateSession(id)
-	return err == nil
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, r.versionCheck.Status()) // from memory: a read never makes HOPS ask GitHub
 }
 
 // handleVersionCheckNow is POST /api/version/latest (admin, CSRF): ask GitHub

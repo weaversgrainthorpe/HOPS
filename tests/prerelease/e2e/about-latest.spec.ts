@@ -1,8 +1,8 @@
 import { test, expect } from './fixtures';
 import type { Page } from '@playwright/test';
 
-// About HOPS's latest-version line and the dot on ⓘ (Task 57). The test server never asks GitHub
-// (start-test-server.sh turns the check off); here the endpoint's answer is mocked in the browser.
+// About HOPS's latest-version line and the dot on ⓘ (Task 57, on demand only since 66b). HOPS asks GitHub
+// only when Check now is pressed, and no test presses it for real: the endpoint's answers are mocked in the browser.
 
 const NEWER = {
   state: 'newer',
@@ -57,6 +57,17 @@ test('a signed-in admin sees the dot and the line; nothing in the bar moves', as
   await expect(link).toHaveAttribute('target', '_blank');
   await expect(line).toContainText(/Checked \d/);
   await expect(dlg.getByRole('button', { name: 'Check now' })).toBeVisible();
+});
+
+test('before any check: HOPS says it does not check by itself, and there is no dot', async ({ page }) => {
+  await answerWith(page, { state: 'never', current: '3.2.0', stale: false });
+  await page.goto('/');
+  await expect(page.getByRole('button', { name: 'About HOPS', exact: true })).toBeVisible();
+  await expect(page.getByTestId('newer-dot')).toHaveCount(0);
+  await page.getByRole('button', { name: 'About HOPS', exact: true }).click();
+  const line = page.getByRole('dialog', { name: 'HOPS' }).getByTestId('latest-version');
+  await expect(line).toContainText("HOPS doesn't check by itself. Check now asks GitHub for the latest version");
+  await expect(line).toContainText("GitHub sees this server's IP address");
 });
 
 test("a viewer doesn't see the dot or the line", async ({ browser }) => {

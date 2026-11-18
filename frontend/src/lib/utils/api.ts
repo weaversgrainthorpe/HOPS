@@ -460,8 +460,8 @@ export async function getAbout(): Promise<{ dataDir: string }> {
 }
 
 /** The states of GET /api/version/latest (backend internal/updatecheck). */
-export type LatestVersionState = 'newer' | 'current' | 'ahead' | 'off' | 'failed' | 'checking';
-const LATEST_STATES: readonly string[] = ['newer', 'current', 'ahead', 'off', 'failed', 'checking'];
+export type LatestVersionState = 'newer' | 'current' | 'ahead' | 'never' | 'failed' | 'checking';
+const LATEST_STATES: readonly string[] = ['newer', 'current', 'ahead', 'never', 'failed', 'checking'];
 
 /** The latest HOPS on GitHub, as this HOPS last heard it (About HOPS, the dot on ⓘ). */
 export interface LatestVersion {
@@ -496,12 +496,12 @@ function readLatestVersion(resp: any): LatestVersion {
   };
 }
 
-/** GET /api/version/latest: public; HOPS asks GitHub at most every 12 hours. */
+/** GET /api/version/latest: public; what HOPS last found, from its memory (never a request to GitHub). */
 export async function getLatestVersion(): Promise<LatestVersion> {
   return readLatestVersion(await fetchAPI('/version/latest'));
 }
 
-/** POST /api/version/latest: an admin's Check now (at most once a minute; a refusal throws its words). */
+/** POST /api/version/latest: an admin's Check now, the only thing that asks GitHub (at most once a minute; a refusal throws its words). */
 export async function checkLatestVersionNow(): Promise<LatestVersion> {
   return readLatestVersion(await fetchAPI('/version/latest', { method: 'POST' }));
 }

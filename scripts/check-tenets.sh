@@ -38,9 +38,15 @@ else
 fi
 
 echo "▸ Tenet 10 (No telemetry): no analytics / telemetry / update-check hosts in source"
+# The version check's one GitHub address lives in backend/internal/updatecheck/updatecheck.go only
+# (the admin's Check now). That it is ON DEMAND ONLY is guarded by the Go test
+# TestStatusNeverCallsClient in that package (Status never touches the HTTP client), and the router
+# test TestVersionLatestPublicRead (reads never reach GitHub); this grep only keeps the address
+# out of every other file.
 if grep -rniE 'sentry\.io|posthog|google-analytics|googletagmanager|mixpanel|amplitude|api\.github\.com/repos' \
      backend frontend/src --include='*.go' --include='*.ts' --include='*.svelte' 2>/dev/null | grep -v '_test.go' \
-     | grep -v '^frontend/src/lib/icons/icon-names.ts:'; then  # generated icon-name list (has an mdi "google-analytics" icon), not a host
+     | grep -v '^frontend/src/lib/icons/icon-names.ts:' \
+     | grep -v '^backend/internal/updatecheck/updatecheck.go:'; then  # generated icon-name list (has an mdi "google-analytics" icon), not a host
   fail=1; note "✗ telemetry/analytics/update-check reference found — HOPS must never phone home (TENET 10)."
 else
   note "✓ no telemetry/analytics/update-check references"

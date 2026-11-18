@@ -7,6 +7,7 @@
   import { getAbout, getBackendVersion } from '$lib/utils/api';
   import { offlineCopy, offlineCopyLine } from '$lib/stores/offlineCopy';
   import { isAuthenticated } from '$lib/stores/auth';
+  import Button from '$lib/components/shared/Button.svelte';
   import { latestVersion, latestLine, refreshLatestVersion, checkLatestNow } from '$lib/stores/latestVersion';
 
   interface Props {
@@ -36,7 +37,7 @@
     }
   });
 
-  // The latest HOPS on GitHub (the server asks at most every 12 hours): one line in normal text.
+  // The latest HOPS on GitHub, as the last Check now found it (this only reads HOPS's memory; HOPS asks GitHub only when Check now is pressed): one line in normal text.
   onMount(() => {
     void refreshLatestVersion();
   });
@@ -93,9 +94,9 @@
       {#if latest.lastKnown && !checkingNow}
         <p class="last-known">{latest.lastKnown}</p>
       {/if}
-      {#if $isAuthenticated && !($latestVersion.kind === 'answer' && $latestVersion.answer.state === 'off')}
+      {#if $isAuthenticated}
         <p class="check-now-row">
-          <button type="button" class="check-now" onclick={checkNow} disabled={checkingNow}>Check now</button>
+          <Button variant="secondary" size="small" icon="mdi:update" loading={checkingNow} onclick={checkNow}>Check now</Button>
           {#if checkNowRefused}<span class="check-now-refused" role="status">{checkNowRefused}</span>{/if}
         </p>
       {/if}
@@ -268,26 +269,6 @@
     flex-wrap: wrap;
     gap: 0.5rem;
     margin-top: 0.5rem !important;
-  }
-
-  .check-now {
-    padding: 0.25rem 0.75rem;
-    border-radius: 0.375rem;
-    border: 1px solid var(--border);
-    background: var(--bg-tertiary);
-    color: var(--text-primary);
-    font-size: 0.8rem;
-    cursor: pointer;
-  }
-
-  .check-now:hover:not(:disabled) {
-    background: var(--accent-solid);
-    color: var(--on-accent);
-  }
-
-  .check-now:disabled {
-    cursor: progress;
-    opacity: 0.7;
   }
 
   .check-now-refused {

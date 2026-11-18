@@ -112,7 +112,8 @@ What protects the network HOPS sits on:
   [Why it works this way](USER_GUIDE.md#why-it-works-this-way) and
   [The HOPS helper's security model](#the-hops-helpers-security-model).
 - **No telemetry.** HOPS never contacts its author or any other service on
-  its own. See [TENETS.md](TENETS.md#10-no-telemetry-fully-offline-capable).
+  its own (the one exception you trigger yourself: **Check now** in About
+  HOPS asks GitHub for the latest version). See [TENETS.md](TENETS.md#10-no-telemetry-fully-offline-capable).
 
 Other protections: backup names from requests are checked strictly (no path
 separators, no links), uploads have size limits (**Settings › Global
@@ -153,18 +154,16 @@ purpose, so you know what you are trusting.
   database doesn't contain the key for it.
 - **HOPS's version and uptime are public** (the health and version
   addresses). The update and reachability checks use them.
-- **HOPS asks GitHub for its latest version.** By itself at most twice a
-  day (an hour after a failed try), and only while a signed-in admin has
-  HOPS open, HOPS asks
-  `api.github.com` for the number of its latest full release, so About HOPS
-  can say whether a newer one is out. The request carries only the
-  User-Agent `HOPS/<version>`; nothing about you, your dashboards or your
-  network. GitHub sees the server's IP address. It goes through the same
-  outbound guard as other connections. Turn it off in **Settings › Global
-  settings › Server › Check GitHub for a newer HOPS**: HOPS then sends
-  nothing. The answer HOPS already has (version numbers only) is readable
-  without signing in, but a signed-out read never makes HOPS ask GitHub;
-  only a signed-in admin can ask at once (**Check now**, once a minute).
+- **HOPS asks GitHub for its latest version only when an admin presses
+  Check now.** In About HOPS, **Check now** (signed in, once a minute) asks
+  `api.github.com` for the number of HOPS's latest full release, so About
+  HOPS can say whether a newer one is out. HOPS never does this by itself:
+  no timer, no check at start-up, nothing for a visitor. The request carries
+  only the User-Agent `HOPS/<version>`; nothing about you, your dashboards
+  or your network. GitHub sees the server's IP address. It goes through the
+  same outbound guard as other connections. The last answer (version
+  numbers, and when it was found) is readable without signing in, but a
+  read never makes HOPS ask GitHub.
 - **Filling in a tile's Name and Icon fetches the address you typed.** When
   you leave the tile dialog's **Address** field, HOPS reads that page's
   title (and icon) to suggest a name. It can do this for the HOPS machine

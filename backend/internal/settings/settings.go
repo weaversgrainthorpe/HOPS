@@ -117,7 +117,6 @@ const (
 	KeyBackupKeepCount              = "backup.keep_count"
 	KeyBackupKeepDays               = "backup.keep_days"
 	KeyBackupMaxCount               = "backup.max_count"
-	KeyUpdatesCheckGitHub           = "updates.check_github"
 )
 
 // Definitions is the authoritative list of every setting HOPS exposes. Each
@@ -146,12 +145,6 @@ var Definitions = []Definition{
 		Description: "What HOPS records in Settings › Logs. Info suits everyday use. Choose Debug for a while when you're tracking down " +
 			"a problem (it writes much more); Warn or Error keep only problems. Changes apply at once.",
 		Enum: []string{"debug", "info", "warn", "error"},
-	},
-	// Read on every ask by internal/updatecheck: off means nothing is ever sent to GitHub.
-	{
-		Key: KeyUpdatesCheckGitHub, Type: "bool", Default: "true",
-		Description: "HOPS checks GitHub by itself at most twice a day (an admin's Check now asks at once). Nothing about you " +
-			"is sent; GitHub sees this server's IP address.",
 	},
 	{
 		Key: KeyProxyTrustedCIDRs, Type: "cidr_list", Default: "[]", RestartRequired: true,
@@ -437,6 +430,11 @@ func (s *Service) seedAndLoad() error {
 		); err != nil {
 			return fmt.Errorf("seed %q: %w", d.Key, err)
 		}
+	}
+	// "updates.check_github" (a setting of earlier dev builds) is gone: the version check is on
+	// demand only. A stored row is dropped so it neither shows nor counts.
+	if _, err := s.db.Exec("DELETE FROM app_settings WHERE key = 'updates.check_github'"); err != nil {
+		return fmt.Errorf("drop retired setting: %w", err)
 	}
 	// Load every row into the cache.
 	rows, err := s.db.Query("SELECT key, value FROM app_settings")

@@ -4,16 +4,14 @@
 //
 // What is sent: one GET to the GitHub API's "latest release" address, with
 // the User-Agent "HOPS/<version>" and nothing else about the user or this
-// server. GitHub sees this server's IP address. When the "Check GitHub for a
-// newer HOPS" setting is off, nothing is ever sent.
+// server. GitHub sees this server's IP address.
 //
-// Pi Zero tenet: there is no timer and no background loop. A check runs (in
-// one short-lived goroutine) only when a signed-in admin's page asks for the
-// answer and the last good answer is at least Interval old (a failed try:
-// RetryAfterFailure), or an admin presses Check now. Anyone else only reads
-// what HOPS already knows. The last
-// good answer and the last failure are kept in memory and in the database,
-// so a restart doesn't ask again at once.
+// On demand only (tenet 10, "never phones home"): HOPS never asks GitHub by
+// itself. No timer, no check at start-up, nothing from Status(), nothing for a
+// visitor. The one outbound call is CheckNow, an admin pressing Check now in
+// About HOPS. TestStatusNeverCallsClient guards that. The last result (good or
+// failed) is kept in memory and in the database, with its time, so About HOPS
+// can say what was found and when.
 //
 // No silent failures: every outcome is a distinct State. A failed try never
 // hides behind an older good answer: the answer says "failed", with the
@@ -49,9 +47,7 @@ const (
 
 // Timings.
 const (
-	Interval          = 12 * time.Hour   // at most one automatic check this often after a good answer
-	RetryAfterFailure = time.Hour        // after a failed try, the next automatic one waits this long
-	maxTagLen         = 64               // a longer tag_name is refused as unreadable
+	maxTagLen     = 64               // a longer tag_name is refused as unreadable
 	Timeout       = 10 * time.Second // one check gives up after this
 	CheckNowEvery = time.Minute      // Check now: at most once this often
 	maxBody       = 1 << 20          // GitHub's answer is read up to this many bytes
@@ -62,7 +58,7 @@ const (
 	StateNewer    = "newer"
 	StateCurrent  = "current"
 	StateAhead    = "ahead" // this HOPS is newer than GitHub's latest full release
-	StateOff      = "off"
+	StateNever    = "never" // HOPS has never been asked to check: nothing known yet
 	StateFailed   = "failed"
 	StateChecking = "checking"
 )
@@ -74,10 +70,10 @@ const (
 	ErrTextRefused     = "couldn't reach GitHub (the connection was refused)"
 	ErrTextNoRoute     = "couldn't reach GitHub (no network route to it; is this server online?)"
 	ErrTextCert        = "couldn't reach GitHub (GitHub's certificate couldn't be checked; is the server's clock right, or is a proxy in the way?)"
-	ErrTextTimeout    = "GitHub didn't answer within 10 seconds"
-	ErrTextBlocked    = "HOPS's network rules refused the connection to GitHub"
-	ErrTextUnreadable = "GitHub's answer couldn't be read"
-	ErrTextNoClient   = "this HOPS has no way to reach GitHub (a fault in HOPS)"
+	ErrTextTimeout     = "GitHub didn't answer within 10 seconds"
+	ErrTextBlocked     = "HOPS's network rules refused the connection to GitHub"
+	ErrTextUnreadable  = "GitHub's answer couldn't be read"
+	ErrTextNoClient    = "this HOPS has no way to reach GitHub (a fault in HOPS)"
 )
 
 // ErrTooSoon is returned by CheckNow within CheckNowEvery of the last one.
@@ -118,20 +114,9 @@ func (r record) lastTry() time.Time {
 	return r.CheckedAt
 }
 
-// nextDue is when the next automatic check may run: Interval after a good
-// answer, RetryAfterFailure after a failed try (a server that started before
-// its network was up recovers within the hour).
-func (r record) nextDue() time.Time {
-	if r.FailedAt.After(r.CheckedAt) {
-		return r.FailedAt.Add(RetryAfterFailure)
-	}
-	return r.CheckedAt.Add(Interval)
-}
-
 // Checker asks GitHub, remembers the answer and says what it means.
 type Checker struct {
 	current string
-	enabled func() bool
 	db      *sql.DB
 	now     func() time.Time
 	url     string
@@ -147,16 +132,15 @@ type Checker struct {
 	stopped    bool
 }
 
-// New makes a Checker for this HOPS's version. enabled reads the setting;
-// db (may be nil in tests) keeps the answer across restarts. The HTTP client
+// New makes a Checker for this HOPS's version. db (may be nil in tests) keeps the answer across restarts. The HTTP client
 // is set with SetClient: until then every check fails visibly, so a test can
 // never reach GitHub by accident.
-func New(current string, enabled func() bool, db *sql.DB) *Checker {
-	return newChecker(current, enabled, db, time.Now)
+func New(current string, db *sql.DB) *Checker {
+	return newChecker(current, db, time.Now)
 }
 
-func newChecker(current string, enabled func() bool, db *sql.DB, now func() time.Time) *Checker {
-	c := &Checker{current: current, enabled: enabled, db: db, now: now, url: LatestReleaseURL, timeout: Timeout}
+func newChecker(current string, db *sql.DB, now func() time.Time) *Checker {
+	c := &Checker{current: current, db: db, now: now, url: LatestReleaseURL, timeout: Timeout}
 	c.base, c.cancel = context.WithCancel(context.Background())
 	c.load()
 	return c
@@ -195,24 +179,11 @@ func DefaultClient() *http.Client {
 	}
 }
 
-// Status is the answer HOPS already has; it never asks GitHub. With no
-// answer yet it says so (failed, "HOPS hasn't asked GitHub yet").
-func (c *Checker) Status() Result { return c.status(false) }
-
-// StatusRefresh is Status for a signed-in admin's page: when checking is on
-// and the next check is due (or there has been none), it starts one and
-// says "checking".
-func (c *Checker) StatusRefresh() Result { return c.status(true) }
-
-func (c *Checker) status(refresh bool) Result {
-	if !c.enabled() {
-		return Result{State: StateOff, Current: c.current}
-	}
+// Status is the answer HOPS already has, from memory. It never asks GitHub
+// (never anything but CheckNow does). With no check yet it says "never".
+func (c *Checker) Status() Result {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if refresh && c.running == nil && !c.stopped && !c.now().Before(c.rec.nextDue()) {
-		c.startLocked()
-	}
 	return c.resultLocked()
 }
 
@@ -229,14 +200,10 @@ func (c *Checker) Stop() {
 	}
 }
 
-// CheckNow (an admin's Check now) asks GitHub at once, at most once every
-// CheckNowEvery, and waits for the answer (or ctx). It returns ErrTooSoon
-// with the time left when asked again too soon. When checking is off it
-// sends nothing and answers "off".
+// CheckNow (an admin's Check now) is the only thing that asks GitHub. It asks
+// at once, at most once every CheckNowEvery, and waits for the answer (or
+// ctx). It returns ErrTooSoon with the time left when asked again too soon.
 func (c *Checker) CheckNow(ctx context.Context) (Result, time.Duration, error) {
-	if !c.enabled() {
-		return Result{State: StateOff, Current: c.current}, 0, nil
-	}
 	c.mu.Lock()
 	now := c.now()
 	if !c.lastManual.IsZero() {
@@ -314,9 +281,7 @@ func (c *Checker) resultLocked() Result {
 		return r
 	}
 	if r.CheckedAt == nil {
-		// Never asked and nothing under way (a signed-out read before an admin's page has
-		// asked). Said, never an invented answer.
-		r.State, r.Error = StateFailed, "HOPS hasn't asked GitHub yet"
+		r.State = StateNever // never asked: said as such, never an invented answer
 		return r
 	}
 	latest, ok := parseSemver(c.rec.Latest)

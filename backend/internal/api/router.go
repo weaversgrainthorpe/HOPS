@@ -375,9 +375,7 @@ func NewRouter(db *sql.DB, authService *auth.Service, cfg *config.Config, settin
 		leases:           newEditLeases(),
 	}
 	// No HTTP client until main.go sets one (SetVersionCheckClient): a test router never reaches GitHub.
-	r.versionCheck = updatecheck.New(version.String(), func() bool {
-		return settingsSvc.GetBool(settings.KeyUpdatesCheckGitHub)
-	}, db)
+	r.versionCheck = updatecheck.New(version.String(), db)
 	r.helperStore = helpers.NewStore(db)
 	r.helperReg = helpers.NewRegistry()
 	r.helperRuns = helpers.NewRuns(r.helperStore, r.helperReg)

@@ -70,7 +70,6 @@ import sqlite3, sys
 c = sqlite3.connect(sys.argv[1])
 c.execute("CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at DATETIME DEFAULT CURRENT_TIMESTAMP)")
 c.execute("INSERT OR REPLACE INTO app_settings(key, value) VALUES('server.port', ?)", (sys.argv[2],))
-c.execute("INSERT OR REPLACE INTO app_settings(key, value) VALUES('updates.check_github', 'false')")  # no test asks GitHub
 c.commit()
 `, path.join(dir, 'hops.db'), String(PORT)]);
 }

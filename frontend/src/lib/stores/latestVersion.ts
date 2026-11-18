@@ -1,7 +1,8 @@
 /**
  * The latest HOPS on GitHub, as this HOPS last heard it: About HOPS's version line and the dot on
- * the ⓘ button (a signed-in admin only). The server asks GitHub at most every 12 hours
- * (backend internal/updatecheck); this page only asks the server.
+ * the ⓘ button (a signed-in admin only). HOPS asks GitHub only when an admin presses Check now
+ * (on demand only, backend internal/updatecheck); every other call here only reads what HOPS last
+ * found, from its memory.
  *
  * Every outcome is its own state and is said: HOPS not answering is not "no newer version", and a
  * failed check never shows an older answer as fresh (the server marks it stale).
@@ -101,10 +102,11 @@ export interface LatestLine {
 	lastKnown?: string;
 }
 
-export const SETTING_LINK = '/settings/global#server';
+export const NEVER_CHECKED =
+	"HOPS doesn't check by itself. Check now asks GitHub for the latest version; it sends nothing about you, and GitHub sees this server's IP address.";
 
 export function latestLine(view: LatestView, admin: boolean, now: Date = new Date()): LatestLine {
-	if (view.kind === 'loading') return { tone: 'normal', text: 'Checking for a newer HOPS…' };
+	if (view.kind === 'loading') return { tone: 'normal', text: 'Loading what HOPS last found…' };
 	if (view.kind === 'unreachable') return { tone: 'error', text: `Couldn't ask HOPS about newer versions: ${view.message}` };
 	const a = view.answer;
 	const checked = whenChecked(a.checkedAt, now);
@@ -127,21 +129,16 @@ export function latestLine(view: LatestView, admin: boolean, now: Date = new Dat
 				text: `You're running HOPS ${mine}, newer than the latest release on GitHub (${a.latest}).${checked ? ` Checked ${checked}.` : ''}`
 			};
 		}
-		case 'off':
-			return admin
-				? {
-						tone: 'normal',
-						text: 'Checking for newer versions is off. ',
-						link: { href: SETTING_LINK, label: 'Turn it on in Settings › Global settings.', newTab: false }
-					}
-				: { tone: 'normal', text: 'Checking for newer versions is off.' };
+		case 'never':
+			return { tone: 'normal', text: NEVER_CHECKED };
 		case 'checking':
 			return { tone: 'normal', text: 'Checking GitHub…' };
 		case 'failed': {
 			const err = (a.error || 'no reason given').replace(/\.$/, '');
+			const failed = whenChecked(a.failedAt, now);
 			return {
 				tone: 'error',
-				text: `Couldn't check GitHub for a newer HOPS: ${err}.`,
+				text: `Couldn't check GitHub for a newer HOPS: ${err}.${failed ? ` Tried ${failed}.` : ''}`,
 				...(a.stale && a.latest ? { lastKnown: `Last known: ${a.latest}, checked ${whenChecked(a.checkedAt, now, true)} (old)` } : {})
 			};
 		}

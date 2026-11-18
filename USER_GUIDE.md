@@ -2941,7 +2941,6 @@ when HOPS can't tell, it shows `<service name>` and how to find it.
 | **Server** | **Port HOPS answers on** | 8080 | **Applies after restart.** See [Changing the port](#changing-the-port). |
 | | **Listen on** | Every network connection | Or **This computer only (a proxy on the same machine)**. **Applies after restart.** See [Listen on](#listen-on). |
 | | **How much HOPS writes to its log** | Info (normal) | Debug, Info, Warn, Error. |
-| | **Check GitHub for a newer HOPS** | On | See [Newer versions](#newer-versions). |
 | **Sign-in & security** | **Stay signed in for** | 365 days | Hours or days. A change applies the next time you sign in. |
 | | **Sign out when unused for** | Off | A tick box; tick it, then set hours or days. Only things you do count, such as saving; viewing pages and status dots don't. |
 | | **Failed sign-ins allowed per minute** | 20 sign-ins | Wrong passwords only, per device. Behind a reverse proxy, add it under **Trusted proxy addresses**, or every device shares one allowance. |
@@ -3038,7 +3037,11 @@ to *Debug* for a while, then back to *Info*.
 ### Newer versions
 
 **About HOPS** (the ⓘ button in the top bar, signed in) says, under the
-version numbers, whether a newer HOPS is out:
+version numbers, whether a newer HOPS was out the last time you pressed
+**Check now**. HOPS never checks by itself, so until you press it About
+HOPS says: *HOPS doesn't check by itself. Check now asks GitHub for the
+latest version; it sends nothing about you, and GitHub sees this server's IP
+address.* After a check it says what was found and when:
 
 - **A newer HOPS is available: 3.2.1.** with a **What's new and how to
   upgrade →** link to that release's page on GitHub (it opens in a new
@@ -3050,23 +3053,19 @@ version numbers, whether a newer HOPS is out:
   pre-release build). There is no dot on the ⓘ button for this.
 - **Couldn't check GitHub for a newer HOPS:** and the reason (for example
   *couldn't reach GitHub (couldn't look up api.github.com)*, or *GitHub
-  answered 403 (rate limit)*). HOPS tries again by itself after about an
-  hour. If HOPS
-  had an answer before, it is shown below as **Last known**, with its date,
+  answered 403 (rate limit)*), and when HOPS tried. Press **Check now**
+  to try again. If HOPS had an answer before, it is shown below as **Last known**, with its date,
   marked *(old)*.
 
-**Check now** asks GitHub at once (at most once a minute).
+**Check now** asks GitHub (at most once a minute). It is the only thing
+that does: HOPS never asks GitHub on its own, not at start-up, not on a
+timer, and not when someone who isn't signed in opens a page. The dot on
+the ⓘ button shows only while your last check found a newer version.
 
-**What is sent.** HOPS checks GitHub by itself for the number of its
-latest full release (never a test version) at most twice a day (an hour
-after a failed try), and only while a signed-in admin has HOPS open;
-**Check now** asks at once. The request names only the HOPS version
+**What is sent.** The number of HOPS's latest full release is requested
+(never a test version). The request names only the HOPS version
 (`HOPS/3.2.0`); nothing about you, your dashboards or your network is sent.
 GitHub sees this server's IP address, as with any website it visits.
-
-**Turning it off.** Untick **Settings › Global settings › Server › Check
-GitHub for a newer HOPS** and click **Save**. HOPS then sends nothing to
-GitHub, and About HOPS says checking is off.
 
 ### Factory reset
 

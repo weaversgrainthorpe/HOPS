@@ -49,13 +49,15 @@ describe('About HOPS: every latest-version state has its words', () => {
 		expect(l.text).toBe(`You're running HOPS 3.2.0, newer than the latest release on GitHub (3.1.0). Checked ${whenChecked(TODAY, NOW)}.`);
 		expect(l.link).toBeUndefined();
 	});
-	it('off: a link to the setting for an admin, plain words for a viewer', () => {
-		const admin = latestLine(answer({ state: 'off' }), true, NOW);
-		expect(flat(admin)).toBe('Checking for newer versions is off. Turn it on in Settings › Global settings.');
-		expect(admin.link).toEqual({ href: '/settings/global#server', label: 'Turn it on in Settings › Global settings.', newTab: false });
-		const viewer = latestLine(answer({ state: 'off' }), false, NOW);
-		expect(flat(viewer)).toBe('Checking for newer versions is off.');
-		expect(viewer.link).toBeUndefined();
+	it('never: says HOPS does not check by itself, what Check now does and what is sent', () => {
+		for (const admin of [true, false]) {
+			const l = latestLine(answer({ state: 'never' }), admin, NOW);
+			expect(l.text).toBe(
+				"HOPS doesn't check by itself. Check now asks GitHub for the latest version; it sends nothing about you, and GitHub sees this server's IP address."
+			);
+			expect(l.tone).toBe('normal');
+			expect(l.link).toBeUndefined();
+		}
 	});
 	it('checking', () => {
 		expect(flat(latestLine(answer({ state: 'checking' }), true, NOW))).toBe('Checking GitHub…');
@@ -69,6 +71,8 @@ describe('About HOPS: every latest-version state has its words', () => {
 	it('failed with an older answer: it is the last known one, dated and marked old', () => {
 		const l = latestLine(answer({ state: 'failed', error: 'GitHub answered 403 (rate limit)', latest: '3.2.1', checkedAt: EARLIER, stale: true }), true, NOW);
 		expect(l.text).toBe("Couldn't check GitHub for a newer HOPS: GitHub answered 403 (rate limit).");
+		const tried = latestLine(answer({ state: 'failed', error: 'GitHub answered 403 (rate limit)', failedAt: TODAY }), true, NOW);
+		expect(tried.text).toBe(`Couldn't check GitHub for a newer HOPS: GitHub answered 403 (rate limit). Tried ${whenChecked(TODAY, NOW)}.`);
 		expect(l.lastKnown).toBe(`Last known: 3.2.1, checked ${whenChecked(EARLIER, NOW, true)} (old)`);
 		expect(l.lastKnown).toMatch(/12/); // the date, not only a time
 	});
@@ -83,7 +87,7 @@ describe('the dot on ⓘ', () => {
 	it('only for a signed-in admin, and only when newer', () => {
 		expect(showsNewerDot(answer({ state: 'newer', latest: '3.2.1' }), true)).toBe(true);
 		expect(showsNewerDot(answer({ state: 'newer', latest: '3.2.1' }), false)).toBe(false);
-		for (const state of ['current', 'ahead', 'off', 'failed', 'checking'] as const) {
+		for (const state of ['current', 'ahead', 'never', 'failed', 'checking'] as const) {
 			expect(showsNewerDot(answer({ state, latest: '3.2.1', stale: state === 'failed' }), true)).toBe(false);
 		}
 		expect(showsNewerDot({ kind: 'loading' }, true)).toBe(false);

@@ -3,7 +3,6 @@
     "server.port",
     "server.listen",
     "log.level",
-    "updates.check_github",
     "proxy.trusted_cidrs",
     "auth.login_rate_limit_per_min",
     "auth.session_lifetime_hours",

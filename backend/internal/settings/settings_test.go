@@ -51,7 +51,6 @@ func TestEveryKeyHasADefinition(t *testing.T) {
 		KeyHTTPWriteTimeoutSeconds, KeyHTTPIdleTimeoutSeconds,
 		KeyDiscoveryMaxParallelProbes, KeyDiscoveryPerHostTimeoutSecs, KeyDiscoveryMaxScanMinutes,
 		KeyFoldersAnimatedBackgrounds, KeyDisplayAnimations, KeyDisplaySignedOutButtons, KeyDisplayStickyBars, KeyBackupKeepCount, KeyBackupKeepDays, KeyBackupMaxCount,
-		KeyUpdatesCheckGitHub,
 	}
 	for _, k := range keys {
 		if _, ok := defByKey[k]; !ok {
@@ -814,5 +813,16 @@ func TestListenOnSetting(t *testing.T) {
 	}
 	if err := s.Set(KeyServerListen, ListenLocal); err != nil || s.Get(KeyServerListen) != ListenLocal {
 		t.Fatalf("Set local: %v", err)
+	}
+}
+
+func TestRetiredCheckGitHubRowIsDropped(t *testing.T) {
+	s, db := newServiceWithRows(t, map[string]string{"updates.check_github": "false"})
+	if _, ok := s.All()["updates.check_github"]; ok {
+		t.Fatal("the retired updates.check_github setting is still listed")
+	}
+	var n int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM app_settings WHERE key = 'updates.check_github'`).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("row still stored (%d, %v)", n, err)
 	}
 }

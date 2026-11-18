@@ -375,7 +375,7 @@
               <Icon icon="mdi:information-outline" width="24" />
               <div>
                 <strong>About HOPS</strong>
-                <p>The ⓘ button in the top bar shows this HOPS's version, its data folder, and whether a newer HOPS is on GitHub, with a link to what's new and how to upgrade. A dot on ⓘ means there is one. HOPS checks GitHub by itself at most twice a day (Check now asks at once) and sends nothing about you; GitHub sees this server's IP address. To stop it asking, untick Check GitHub for a newer HOPS in Settings › Global settings › Server.</p>
+                <p>The ⓘ button in the top bar shows this HOPS's version, its data folder, and what the last Check now found out about a newer HOPS on GitHub, and when, with a link to what's new and how to upgrade. A dot on ⓘ means that check found one. HOPS never checks GitHub by itself: only an admin pressing Check now asks. It sends nothing about you; GitHub sees this server's IP address.</p>
               </div>
             </div>
             <div class="feature">

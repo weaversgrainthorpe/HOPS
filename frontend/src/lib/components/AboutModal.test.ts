@@ -169,23 +169,22 @@ describe('AboutModal latest version line', () => {
     expect(await screen.findByText(/^You have the latest HOPS \(checked \d/)).toBeTruthy();
   });
 
-  it('off: a link to the setting for an admin', async () => {
+  it('never: says HOPS does not check by itself, and an admin gets a Check now button', async () => {
     isAuthenticated.set(true);
-    vi.mocked(getLatestVersion).mockResolvedValueOnce({ state: 'off', current: '3.0.0', stale: false });
+    vi.mocked(getLatestVersion).mockResolvedValueOnce({ state: 'never', current: '3.0.0', stale: false });
     render(AboutModal, { onClose: () => {} });
-    const link = await screen.findByRole('link', { name: 'Turn it on in Settings › Global settings.' });
-    expect(link.getAttribute('href')).toBe('/settings/global#server');
-    expect(line().textContent?.trim()).toBe('Checking for newer versions is off. Turn it on in Settings › Global settings.');
-    expect(screen.queryByRole('button', { name: 'Check now' })).toBeNull();
+    await waitFor(() => expect(line().textContent).toContain("HOPS doesn't check by itself. Check now asks GitHub for the latest version"));
+    expect(line().textContent).toContain("GitHub sees this server's IP address");
+    expect(screen.getByRole('button', { name: 'Check now' })).toBeTruthy();
     isAuthenticated.set(false);
   });
 
-  it('off: plain words for a viewer', async () => {
+  it('never: a viewer reads the same words and has no Check now button', async () => {
     isAuthenticated.set(false);
-    vi.mocked(getLatestVersion).mockResolvedValueOnce({ state: 'off', current: '3.0.0', stale: false });
+    vi.mocked(getLatestVersion).mockResolvedValueOnce({ state: 'never', current: '3.0.0', stale: false });
     render(AboutModal, { onClose: () => {} });
-    expect(await screen.findByText('Checking for newer versions is off.')).toBeTruthy();
-    expect(screen.queryByRole('link', { name: /Turn it on/ })).toBeNull();
+    await waitFor(() => expect(line().textContent).toContain("HOPS doesn't check by itself."));
+    expect(screen.queryByRole('button', { name: 'Check now' })).toBeNull();
   });
 
   it('checking', async () => {
@@ -201,7 +200,7 @@ describe('AboutModal latest version line', () => {
       state: 'failed', current: '3.0.0', error: 'GitHub answered 403 (rate limit)', latest: '3.2.1', checkedAt: '2026-11-12T09:05:00Z', failedAt: now, stale: true
     });
     render(AboutModal, { onClose: () => {} });
-    expect(await screen.findByText("Couldn't check GitHub for a newer HOPS: GitHub answered 403 (rate limit).")).toBeTruthy();
+    expect(await screen.findByText(/^Couldn't check GitHub for a newer HOPS: GitHub answered 403 \(rate limit\)\. Tried \d/)).toBeTruthy();
     expect(line().classList.contains('error')).toBe(true);
     await waitFor(() => expect(line().querySelector('svg')).not.toBeNull());
     expect(screen.getByText(/^Last known: 3\.2\.1, checked .+ \(old\)$/)).toBeTruthy();

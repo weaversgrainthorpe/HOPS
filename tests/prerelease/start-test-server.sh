@@ -120,8 +120,6 @@ conn.execute("""CREATE TABLE IF NOT EXISTS app_settings (
     updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
 )""")
 conn.execute("INSERT OR REPLACE INTO app_settings(key, value) VALUES('server.port', '$PORT')")
-# No test may contact GitHub: the latest-version check is off (e2e/about-latest.spec.ts mocks its answer).
-conn.execute("INSERT OR REPLACE INTO app_settings(key, value) VALUES('updates.check_github', 'false')")
 conn.commit()
 conn.close()
 EOF
