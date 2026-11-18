@@ -2728,14 +2728,7 @@ func (r *Router) handleUploadBackground(w http.ResponseWriter, req *http.Request
 
 	// Validate file type
 	contentType := header.Header.Get("Content-Type")
-	validTypes := map[string]string{
-		"image/jpeg": ".jpg",
-		"image/png":  ".png",
-		"image/gif":  ".gif",
-		"image/webp": ".webp",
-	}
-
-	ext, ok := validTypes[contentType]
+	ext, ok := backgroundTypes[contentType]
 	if !ok {
 		writeJSONError(w, "That file isn't a picture HOPS can use. Choose a JPEG, PNG, GIF or WebP picture.", http.StatusBadRequest)
 		return
@@ -2806,6 +2799,15 @@ func (r *Router) handleUploadBackground(w http.ResponseWriter, req *http.Request
 // failed record removes the file again, so nothing is left half-done, and a
 // category deleted meanwhile is refused (never a picture no list shows).
 func (r *Router) storeBackground(dir, id, filename string, data []byte, name, category string) (BackgroundImage, int, string, error) {
+	r.bgMu.Lock()
+	defer r.bgMu.Unlock()
+	return r.storeBackgroundLocked(dir, id, filename, data, name, category)
+}
+
+// storeBackgroundLocked is storeBackground for a caller that already holds
+// r.bgMu (From address: its "already one of Your backgrounds" check and the
+// store are one step, so two identical Adds never make two records).
+func (r *Router) storeBackgroundLocked(dir, id, filename string, data []byte, name, category string) (BackgroundImage, int, string, error) {
 	destPath := filepath.Join(dir, filename)
 	if err := os.WriteFile(destPath, data, 0644); err != nil { // #nosec G306 -- non-secret public asset/metadata (icon, background, port hint); served to the browser anyway
 		_ = os.Remove(destPath)
@@ -2813,8 +2815,6 @@ func (r *Router) storeBackground(dir, id, filename string, data []byte, name, ca
 	}
 	img := BackgroundImage{ID: id, Name: name, URL: "/backgrounds/" + filename, Category: category, Source: "uploaded"}
 
-	r.bgMu.Lock()
-	defer r.bgMu.Unlock()
 	bgData, err := r.loadBackgroundData()
 	if err == nil && backgroundCategoryIndex(bgData, category) < 0 {
 		if rerr := os.Remove(destPath); rerr != nil {

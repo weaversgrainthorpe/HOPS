@@ -52,7 +52,7 @@ func (r *Router) ensureFoundIcon(dataURL, nameHint string) (string, bool, error)
 	if err != nil {
 		return "", false, err
 	}
-	saved, err := r.saveFoundPicture(ct, data, nameHint, pageIconSubject, foundIconPrefix)
+	saved, err := r.saveFoundPicture(ct, data, nameHint, pageIconSubject, foundIconPrefix, "")
 	if err != nil {
 		return "", false, err
 	}
@@ -119,7 +119,10 @@ func (r *Router) prepareFoundPicture(ct string, data []byte, subject string) ([]
 // prefix is the picture's source (foundIconPrefix or addressIconPrefix). The
 // same picture already saved by either source is that icon, reused with its
 // own source: the first one saved wins.
-func (r *Router) saveFoundPicture(ct string, data []byte, nameHint, subject, prefix string) (savedFound, error) {
+func (r *Router) saveFoundPicture(ct string, data []byte, nameHint, subject, prefix, category string) (savedFound, error) {
+	if category == "" {
+		category = database.FoundIconsCategoryID
+	}
 	hash := pictureHash(data)
 	id := prefix + hash
 
@@ -167,7 +170,7 @@ func (r *Router) saveFoundPicture(ct string, data []byte, nameHint, subject, pre
 	url := "/icons/" + file
 	if _, err := r.db.Exec(
 		"INSERT INTO icons (id, name, icon, category_id, image_url, is_preset) VALUES (?, ?, '', ?, ?, 0)",
-		id, name, database.FoundIconsCategoryID, url,
+		id, name, category, url,
 	); err != nil {
 		_ = os.Remove(path)
 		return savedFound{}, foundErr("the icon couldn't be added to Your icons; try again", err)
@@ -278,9 +281,10 @@ func (r *Router) handleIconFromAddress(w http.ResponseWriter, req *http.Request)
 	}
 	limit := int64(r.settings.GetInt(uploadIcon.key))
 	var body struct {
-		URL     string `json:"url"`
-		DataURL string `json:"dataUrl"`
-		Name    string `json:"name"`
+		URL      string `json:"url"`
+		DataURL  string `json:"dataUrl"`
+		Name     string `json:"name"`
+		Category string `json:"category"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, req.Body, limit*4/3+multipartOverhead)).Decode(&body); err != nil {
 		var mbe *http.MaxBytesError
@@ -298,7 +302,20 @@ func (r *Router) handleIconFromAddress(w http.ResponseWriter, req *http.Request)
 			writeJSONError(w, "The picture couldn't be added: "+strings.Replace(err.Error(), pageIconSubject, pictureSubject, 1)+". Click Preview again.", http.StatusBadRequest)
 			return
 		}
-		saved, err := r.saveFoundPicture(ct, data, body.Name, pictureSubject, addressIconPrefix)
+		// The category chosen in Upload into (Discovered when none): one that exists, or the add is refused.
+		if body.Category != "" {
+			var n int
+			if err := r.db.QueryRow("SELECT COUNT(*) FROM icon_categories WHERE id = ?", body.Category).Scan(&n); err != nil {
+				slog.Error("icon from address: could not check the category", "component", "icons", "error", err)
+				writeJSONError(w, plainFailure("Couldn't read your icon categories", err), http.StatusInternalServerError)
+				return
+			}
+			if n == 0 {
+				writeJSONError(w, "That category doesn't exist. Reload the page and choose another in Upload into.", http.StatusBadRequest)
+				return
+			}
+		}
+		saved, err := r.saveFoundPicture(ct, data, body.Name, pictureSubject, addressIconPrefix, body.Category)
 		if err != nil {
 			writeJSONError(w, "The picture couldn't be added to your icons: "+err.Error()+".", http.StatusBadRequest)
 			return

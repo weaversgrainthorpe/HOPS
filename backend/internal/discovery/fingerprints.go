@@ -105,6 +105,10 @@ func (s *Store) validateFingerprint(f *Fingerprint) error {
 	return validateFingerprintWith(f, s.iconExists)
 }
 
+// UnknownIconWords is the refusal for an icon HOPS can't draw (an icon id, a
+// name that isn't one, a picture that isn't in the library). The API matches it.
+const UnknownIconWords = "isn't an icon HOPS can draw: use an icon name such as mdi:server, or choose one with Edit icon beside Icon"
+
 // validateFingerprintWith validates and normalises f using the given icon check.
 func validateFingerprintWith(f *Fingerprint, iconExists func(string) bool) error {
 	f.Name = strings.TrimSpace(f.Name)
@@ -126,7 +130,7 @@ func validateFingerprintWith(f *Fingerprint, iconExists func(string) bool) error
 			return invalid("icon check not configured; cannot verify the icon")
 		}
 		if !iconExists(f.Icon) {
-			return invalidf("unknown icon %q", f.Icon)
+			return invalidf("%q %s", f.Icon, UnknownIconWords)
 		}
 	}
 	return nil

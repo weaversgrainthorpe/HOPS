@@ -365,7 +365,7 @@ func TestDetectorIconShapes(t *testing.T) {
 	}
 	for _, bad := range []string{"/icons/not-in-the-library.png", "/etc/passwd", "https://example.invalid/x.png", "no-such-packaged-icon-zzz"} {
 		code, out := create(bad)
-		if code != http.StatusBadRequest || !strings.Contains(errText(out), "Choose one with Edit icon") {
+		if code != http.StatusBadRequest || !strings.Contains(errText(out), "choose one with Edit icon beside Icon") {
 			t.Errorf("%q should be refused: %d %v", bad, code, out)
 		}
 	}
@@ -377,7 +377,37 @@ func TestDetectorIconShapes(t *testing.T) {
 	code, out = c.do("PATCH", "/api/discovery/detectors/"+id, map[string]interface{}{
 		"name": "icon-shape-edit", "ports": []int{8123}, "titleContains": []string{"Icon shape"}, "icon": "/etc/passwd",
 	})
-	if code != http.StatusBadRequest || !strings.Contains(errText(out), "Choose one with Edit icon") {
+	if code != http.StatusBadRequest || !strings.Contains(errText(out), "choose one with Edit icon beside Icon") {
 		t.Errorf("edit with a bad icon: %d %v", code, out)
+	}
+}
+
+// An icon is stored as it will draw: names in lower case; a bare icon id is refused; a detector
+// whose own icon was deleted since is told which icon, not refused in general words (Task 68b fix
+// round 1, GO3 and GO5).
+func TestDetectorIconNormalisedAndStale(t *testing.T) {
+	h, db := setupTestRouter(t)
+	c := newClient(t, h)
+	body := func(name, icon string) map[string]interface{} {
+		return map[string]interface{}{"name": name, "ports": []int{8123}, "titleContains": []string{"Icon shape"}, "icon": icon}
+	}
+	code, out := c.do("POST", "/api/discovery/detectors", body("icon-case", "MDI:Server"))
+	if code != http.StatusCreated || out["icon"] != "mdi:server" {
+		t.Errorf("mixed case: %d %v", code, out)
+	}
+	db.Exec("INSERT INTO icons (id, name, icon, category_id, image_url) VALUES ('old1','Old','', 'uploads','/icons/old1.png')")
+	code, out = c.do("POST", "/api/discovery/detectors", body("icon-id", "old1"))
+	if code != http.StatusBadRequest || !strings.Contains(errText(out), "That icon (old1) can't be used for a detector") {
+		t.Errorf("bare id: %d %v", code, out)
+	}
+	code, out = c.do("POST", "/api/discovery/detectors", body("icon-stale", "/icons/old1.png"))
+	if code != http.StatusCreated {
+		t.Fatalf("create: %d %v", code, out)
+	}
+	id := out["id"].(string)
+	db.Exec("DELETE FROM icons WHERE id = 'old1'")
+	code, out = c.do("PATCH", "/api/discovery/detectors/"+id, body("icon-stale renamed", "/icons/old1.png"))
+	if code != http.StatusBadRequest || !strings.Contains(errText(out), "This detector's icon (/icons/old1.png) no longer exists") {
+		t.Errorf("stale icon: %d %v", code, out)
 	}
 }

@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
 )
 
 const fpPath = "/api/discovery/fingerprints"
@@ -39,7 +41,7 @@ func TestFingerprintCRUD(t *testing.T) {
 		t.Fatalf("expected no admin rows (built-ins only), got %d: %v", n, l)
 	}
 
-	code, out = c.do("POST", fpPath, map[string]interface{}{"hash": -12345, "name": "My Wiki", "category": "other", "icon": "MyWiki", "hint": "behind proxy"})
+	code, out = c.do("POST", fpPath, map[string]interface{}{"hash": -12345, "name": "My Wiki", "category": "other", "icon": "mdi:book-open-variant", "hint": "behind proxy"})
 	if code != 201 || out["source"] != "added" || out["enabled"] != true || out["name"] != "My Wiki" {
 		t.Fatalf("add: %d %v", code, out)
 	}
@@ -48,7 +50,7 @@ func TestFingerprintCRUD(t *testing.T) {
 		t.Fatalf("get: %d %v", code, out)
 	}
 	code, out = c.do("PATCH", fpPath+"/-12345", map[string]interface{}{"name": "Renamed"})
-	if code != 200 || out["name"] != "Renamed" || out["hint"] != "behind proxy" || out["icon"] != "mywiki" {
+	if code != 200 || out["name"] != "Renamed" || out["hint"] != "behind proxy" || out["icon"] != "mdi:book-open-variant" {
 		t.Fatalf("patch should overlay only sent fields: %d %v", code, out)
 	}
 	code, out = c.do("POST", fpPath, map[string]interface{}{"hash": -12345, "name": "Dup", "category": "other"})
@@ -86,7 +88,7 @@ func TestAddUnknownIconRefused(t *testing.T) {
 	h, _ := setupTestRouter(t)
 	c := newClient(t, h)
 	code, out := c.do("POST", fpPath, map[string]interface{}{"hash": 5, "name": "X", "category": "other", "icon": "nope"})
-	if code != 400 || !strings.Contains(errText(out), "unknown icon") {
+	if code != 400 || !strings.Contains(errText(out), discovery.UnknownIconWords) {
 		t.Fatalf("%d %v", code, out)
 	}
 }
@@ -192,7 +194,7 @@ func TestFingerprintIconForms(t *testing.T) {
 		t.Errorf("iconify: %d %v", code, out)
 	}
 	for _, bad := range []string{"foo:", ":bar", "a:b:c", "no-such-packaged-icon-zzz", "Mdi:Foo Bar"} {
-		if code, out := add(bad); code != 400 || !strings.Contains(errText(out), "unknown icon") {
+		if code, out := add(bad); code != 400 || !strings.Contains(errText(out), discovery.UnknownIconWords) {
 			t.Errorf("%q should be refused: %d %v", bad, code, out)
 		}
 	}
@@ -206,7 +208,7 @@ func TestFingerprintIconForms(t *testing.T) {
 		t.Errorf("library picture: %d %v", code, out)
 	}
 	for _, bad := range []string{"/icons/not-in-the-library.png", "/api/icons/dashboard/no-such-packaged-icon-zzz.svg", "/etc/passwd", "/icons/../x.png"} {
-		if code, out := add(bad); code != 400 || !strings.Contains(errText(out), "unknown icon") {
+		if code, out := add(bad); code != 400 || !strings.Contains(errText(out), discovery.UnknownIconWords) {
 			t.Errorf("%q should be refused: %d %v", bad, code, out)
 		}
 	}
@@ -217,12 +219,17 @@ func TestFingerprintIconForms(t *testing.T) {
 	}
 	// PATCH: a stored icon that is no longer known says so.
 	db.Exec("INSERT INTO icon_categories (id, name, icon, order_num) VALUES ('c2','C','x',0)")
-	db.Exec("INSERT INTO icons (id, name, icon, category_id) VALUES ('gone','G','x','c2')")
-	if code, out := add("gone"); code != 201 {
-		t.Fatalf("row icon: %d %v", code, out)
+	db.Exec("INSERT INTO icons (id, name, icon, category_id, image_url) VALUES ('gone','G','','c2','/icons/gone.png')")
+	if code, out := add("/icons/gone.png"); code != 201 {
+		t.Fatalf("library picture: %d %v", code, out)
+	}
+	goneHash := hash
+	// A bare icon id is refused (a tile made from it would draw nothing).
+	if code, out := add("gone"); code != 400 || !strings.Contains(errText(out), discovery.UnknownIconWords) {
+		t.Errorf("bare icon id: %d %v", code, out)
 	}
 	db.Exec("DELETE FROM icons WHERE id = 'gone'")
-	code, out = c.do("PATCH", fpPath+"/"+strconv.Itoa(hash), map[string]interface{}{"name": "Renamed"})
+	code, out = c.do("PATCH", fpPath+"/"+strconv.Itoa(goneHash), map[string]interface{}{"name": "Renamed"})
 	if code != 400 || !strings.Contains(errText(out), "no longer exists. Choose another icon, or No icon") {
 		t.Errorf("patch stale icon: %d %v", code, out)
 	}

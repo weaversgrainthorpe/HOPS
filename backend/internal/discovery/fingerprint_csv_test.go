@@ -287,3 +287,26 @@ func TestImportCountsStoreErrors(t *testing.T) {
 		t.Fatalf("%+v", rep)
 	}
 }
+
+// A picture path keeps its case on import (a file name's case matters), so an exported
+// fingerprint imports back; a name is lower-cased as before (Task 68b fix round 1, GO6).
+func TestImportKeepsAPicturePathsCase(t *testing.T) {
+	s, _ := newDetectorStore(t)
+	seen := []string{}
+	exists := func(id string) bool { seen = append(seen, id); return true }
+	in := csvHdr + "21,Pic,other,/icons/addr-Ab12.png\n" + "22,Name,other,MDI:Server\n"
+	rep, err := s.ImportFingerprintsCSV(strings.NewReader(in), claimDet, exists)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rep.Added != 2 {
+		t.Fatalf("report: %+v", rep)
+	}
+	f, ok, err := s.LookupFingerprint(21)
+	if err != nil || !ok || f.Icon != "/icons/addr-Ab12.png" {
+		t.Fatalf("picture path: %+v %v %v", f, ok, err)
+	}
+	if g, _, _ := s.LookupFingerprint(22); g.Icon != "mdi:server" {
+		t.Fatalf("name: %q", g.Icon)
+	}
+}

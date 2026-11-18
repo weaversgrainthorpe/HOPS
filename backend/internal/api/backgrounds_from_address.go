@@ -43,19 +43,28 @@ var backgroundTypes = map[string]string{
 	"image/webp": ".webp",
 }
 
+// backgroundUnreadable is the words for a file that isn't a picture a
+// background can be (the decoder's own text is logged by checkImageHeader).
+const backgroundUnreadable = "it is damaged or isn't a picture a background can be (JPEG, PNG, GIF or WebP)"
+
 // checkBackgroundPicture runs a background upload's checks on a fetched
-// picture: its type and its header. The error is in words.
+// picture: its type and its header. The error is words that follow "That
+// picture can't be used: " (what is wrong with it, not what to do).
 func checkBackgroundPicture(ct string, data []byte) (string, error) {
 	ext, ok := backgroundTypes[ct]
 	if !ok {
-		return "", fmt.Errorf("the picture is of a type a background can't be (%s); a background can be a JPEG, PNG, GIF or WebP picture", ct)
+		return "", fmt.Errorf("it is of a type a background can't be (%s); a background can be a JPEG, PNG, GIF or WebP picture", ct)
 	}
 	format, err := checkImageHeader(data)
 	if err != nil {
-		return "", fmt.Errorf("the picture can't be used: %s", err.Error())
+		if err.Error() == unreadablePicture {
+			return "", errors.New(backgroundUnreadable)
+		}
+		return "", err // its size, already in words
 	}
 	if !formatMatchesContentType(format, ct) {
-		return "", errors.New("the picture can't be used: " + unreadablePicture)
+		// The upload's own sentence: the bytes say one type, the picture claims another.
+		return "", fmt.Errorf("it's really a %s but says it is a %s", strings.ToUpper(format), contentTypeWord(ct))
 	}
 	return ext, nil
 }
@@ -114,8 +123,7 @@ func (r *Router) handleBackgroundFromAddress(w http.ResponseWriter, req *http.Re
 	}
 	// The same checks Add runs, so a picture that can't be used is said now.
 	if _, err := checkBackgroundPicture(img.ContentType, img.Data); err != nil {
-		msg := err.Error()
-		writeJSONError(w, strings.ToUpper(msg[:1])+msg[1:]+". Choose another picture.", http.StatusBadRequest)
+		writeJSONError(w, "That picture can't be used: "+err.Error()+". Choose another picture.", http.StatusBadRequest)
 		return
 	}
 	writeJSON(w, map[string]interface{}{
@@ -156,31 +164,31 @@ func (r *Router) addBackgroundFromAddress(w http.ResponseWriter, dataURL, name, 
 	}
 	id := addressBackgroundPrefix + pictureHash(data)
 
-	// The same picture already one of Your backgrounds: that one, not a copy.
-	r.bgMu.Lock()
-	existing, lerr := r.loadBackgroundData()
-	if lerr == nil {
-		for _, im := range existing.Images {
-			if im.ID == id {
-				r.bgMu.Unlock()
-				writeJSON(w, map[string]interface{}{"id": im.ID, "url": im.URL, "name": im.Name, "category": im.Category, "created": false})
-				return
-			}
-		}
-	}
-	r.bgMu.Unlock()
-	if lerr != nil {
-		slog.Error("background from address: could not read the backgrounds list", "component", "backgrounds", "error", lerr)
-		writeJSONError(w, plainFailure("Couldn't read Settings › Backgrounds", lerr), http.StatusInternalServerError)
-		return
-	}
-
 	dir := filepath.Join(r.config.DataDir, "backgrounds")
 	if err := os.MkdirAll(dir, 0755); err != nil { // #nosec G301 -- data dir for non-secret files (icons, backgrounds); HOPS is the only service user, accepted in triage
 		writePlainErrorNext(w, http.StatusInternalServerError, "Couldn't save the picture", "See Settings › Logs.", err)
 		return
 	}
-	saved, status, words, err := r.storeBackground(dir, id, id+ext, data, name, category)
+
+	// One step under bgMu: "already one of Your backgrounds" and the store, so two identical Adds
+	// (a double click, two tabs) give one record and one file, and a refused Add never removes a
+	// file another Add recorded.
+	r.bgMu.Lock()
+	defer r.bgMu.Unlock()
+	existing, lerr := r.loadBackgroundData()
+	if lerr != nil {
+		slog.Error("background from address: could not read the backgrounds list", "component", "backgrounds", "error", lerr)
+		writeJSONError(w, plainFailure("Couldn't read Settings › Backgrounds", lerr), http.StatusInternalServerError)
+		return
+	}
+	for _, im := range existing.Images {
+		if im.ID == id {
+			// The same picture: that one, not a copy.
+			writeJSON(w, map[string]interface{}{"id": im.ID, "url": im.URL, "name": im.Name, "category": im.Category, "created": false})
+			return
+		}
+	}
+	saved, status, words, err := r.storeBackgroundLocked(dir, id, id+ext, data, name, category)
 	if status != 0 {
 		if err != nil {
 			writePlainErrorNext(w, status, words, "See Settings › Logs.", err)

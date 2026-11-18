@@ -235,7 +235,7 @@ func (r *Router) handleUpdateFingerprint(w http.ResponseWriter, req *http.Reques
 		cur.Hint = *b.Hint
 	}
 	if err := r.discoveryStore.UpdateFingerprint(cur); err != nil {
-		if b.Icon == nil && found && cur.Icon != "" && isValidationErr(err) && strings.Contains(err.Error(), "unknown icon") {
+		if b.Icon == nil && found && cur.Icon != "" && isValidationErr(err) && strings.Contains(err.Error(), discovery.UnknownIconWords) {
 			slog.Warn("fingerprint: its stored icon is no longer known", "component", "discovery", "icon", cur.Icon, "error", err)
 			writeJSONError(w, "This fingerprint's icon ("+cur.Icon+") no longer exists. Choose another icon, or No icon, and save.", http.StatusBadRequest)
 			return
@@ -303,32 +303,25 @@ func packagedIconKnown(slug string) bool {
 	return packagedIconSet[slug]
 }
 
-// fingerprintIcon is how a fingerprint's icon is stored: a name (an Iconify
-// name, a packaged slug or an icon id) in lower case; a picture HOPS serves
-// (what the icon editor gives for an uploaded or Dashboard Icons picture) as
-// it is, since a file name's case matters.
-func fingerprintIcon(icon string) string {
-	icon = strings.TrimSpace(icon)
-	if strings.HasPrefix(icon, "/") {
-		return icon
-	}
-	return strings.ToLower(icon)
-}
+// fingerprintIcon is how a fingerprint's icon is stored (discovery.NormaliseIcon).
+func fingerprintIcon(icon string) string { return discovery.NormaliseIcon(icon) }
 
-// iconExistsLookup is the Store's icon check. An icon is valid when it is an
-// icons.id row, a packaged Dashboard Icons slug, an Iconify "prefix:name", or
-// a picture the icon editor gives: an icon library picture (/icons/…, a row
-// of the library) or a packaged Dashboard Icons picture
-// (/api/icons/dashboard/<slug>.svg). A lookup error is logged and refuses the
-// icon (fail closed).
+// iconExistsLookup is the Store's icon check (fingerprints, and detectors
+// through detectorIconProblem): an icon is valid only when a tile made from it
+// draws (discovery.RouteTileIcon). That is an Iconify "prefix:name", a
+// packaged Dashboard Icons slug, a packaged Dashboard Icons picture
+// (/api/icons/dashboard/<slug>.svg), or a picture of the icon library
+// (/icons/…, with its row). A bare icon id is refused: it would be routed as a
+// Dashboard Icons slug and draw nothing. A lookup error is logged and refuses
+// the icon (fail closed).
 func (r *Router) iconExistsLookup(id string) bool {
 	if strings.HasPrefix(id, "/") {
+		if !discovery.IsServedIconPath(id) {
+			return false
+		}
 		if slug, ok := strings.CutPrefix(id, "/api/icons/dashboard/"); ok {
 			slug, svg := strings.CutSuffix(slug, ".svg")
 			return svg && packagedIconKnown(slug)
-		}
-		if !validIconImageURL(id) {
-			return false
 		}
 		var n int
 		if err := r.db.QueryRow(`SELECT COUNT(*) FROM icons WHERE image_url = ?`, id).Scan(&n); err != nil {
@@ -338,15 +331,7 @@ func (r *Router) iconExistsLookup(id string) bool {
 		return n > 0
 	}
 	id = strings.ToLower(id)
-	if iconifyName.MatchString(id) || packagedIconKnown(id) {
-		return true
-	}
-	var n int
-	if err := r.db.QueryRow(`SELECT COUNT(*) FROM icons WHERE id = ?`, id).Scan(&n); err != nil {
-		slog.Error("discovery: icon existence check failed", "component", "discovery", "icon", id, "error", err)
-		return false
-	}
-	return n > 0
+	return iconifyName.MatchString(id) || packagedIconKnown(id)
 }
 
 // handleImportFingerprints imports a CSV (one file, 1 MB). A whole-file

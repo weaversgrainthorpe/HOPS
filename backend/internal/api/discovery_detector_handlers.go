@@ -220,23 +220,27 @@ func (r *Router) handleGetDetector(w http.ResponseWriter, _ *http.Request, id st
 	writeJSONError(w, "That detector is no longer there. Reload the page.", http.StatusNotFound)
 }
 
-// handleCreateDetector: POST /api/discovery/detectors
-// Body is a detectorWire-like payload; server generates ID from name.
 // detectorIconProblem: why a detector can't have this icon, or "" when it
 // can. The icon is what the icon editor gives (an Iconify name, or a picture
 // HOPS serves: one of the icon library's or a packaged Dashboard Icons
-// picture), a packaged slug (a built-in detector's own), or none. It is the
+// picture), a packaged slug (a built-in detector's own), or none: the
 // fingerprints' rule (iconExistsLookup), so a tile made from a scan result
-// always gets an icon that draws (discovery.RouteTileIcon). The icon is
-// trimmed in place.
-func (r *Router) detectorIconProblem(icon *string) string {
-	*icon = strings.TrimSpace(*icon)
+// gets an icon that draws (discovery.RouteTileIcon). The icon is normalised in
+// place (discovery.NormaliseIcon). stored is the icon the detector has now
+// ("" for a new one): when that one is no longer usable, the words name it.
+func (r *Router) detectorIconProblem(icon *string, stored string) string {
+	*icon = discovery.NormaliseIcon(*icon)
 	if *icon == "" || r.iconExistsLookup(*icon) {
 		return ""
 	}
-	return "That icon can't be used for a detector. Choose one with Edit icon beside Icon."
+	if stored != "" && discovery.NormaliseIcon(stored) == *icon {
+		return "This detector's icon (" + *icon + ") no longer exists. Choose another icon with Edit icon beside Icon, or No icon, and save."
+	}
+	return "That icon (" + *icon + ") can't be used for a detector: use an icon name such as mdi:server, or choose one with Edit icon beside Icon."
 }
 
+// handleCreateDetector: POST /api/discovery/detectors
+// Body is a detectorWire-like payload; server generates ID from name.
 func (r *Router) handleCreateDetector(w http.ResponseWriter, req *http.Request) {
 	var body detectorWire
 	if err := json.NewDecoder(req.Body).Decode(&body); err != nil {
@@ -248,7 +252,7 @@ func (r *Router) handleCreateDetector(w http.ResponseWriter, req *http.Request) 
 		writeJSONError(w, "Give the detector a name.", http.StatusBadRequest)
 		return
 	}
-	if p := r.detectorIconProblem(&body.Icon); p != "" {
+	if p := r.detectorIconProblem(&body.Icon, ""); p != "" {
 		writeJSONError(w, p, http.StatusBadRequest)
 		return
 	}
@@ -310,10 +314,6 @@ func (r *Router) handleUpdateDetector(w http.ResponseWriter, req *http.Request, 
 		writeJSONError(w, "Give the detector a name.", http.StatusBadRequest)
 		return
 	}
-	if p := r.detectorIconProblem(&body.Icon); p != "" {
-		writeJSONError(w, p, http.StatusBadRequest)
-		return
-	}
 
 	isOverride := !strings.HasPrefix(id, "user/")
 	if isOverride && !r.isBundledDetectorID(id) {
@@ -334,6 +334,20 @@ func (r *Router) handleUpdateDetector(w http.ResponseWriter, req *http.Request, 
 		slog.Error("discovery: failed to load detector for update",
 			"component", "discovery", "id", id, "error", err)
 		writeJSONError(w, plainFailureNext("Couldn't load the detector", err, "Reload the page; if it keeps happening, see Settings › Logs."), http.StatusInternalServerError)
+		return
+	}
+	// The icon, checked once the detector it replaces is known (its own icon, if no longer
+	// usable, is named; a built-in's override starts from the built-in's icon).
+	stored := ""
+	if existing != nil {
+		stored = existing.Icon
+	} else if b := r.bundledDetector(id); b != nil {
+		if v := discovery.DetectorWireView(b); v != nil {
+			stored = v.Icon
+		}
+	}
+	if p := r.detectorIconProblem(&body.Icon, stored); p != "" {
+		writeJSONError(w, p, http.StatusBadRequest)
 		return
 	}
 

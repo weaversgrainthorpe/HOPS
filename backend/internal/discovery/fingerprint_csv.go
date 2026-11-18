@@ -240,7 +240,7 @@ func (s *Store) importOne(rep *ImportReport, line int, rec []string, addedAt map
 		Hash:     int32(n),
 		Name:     csvUnguard(strings.TrimSpace(rec[1])),
 		Category: strings.TrimSpace(rec[2]),
-		Icon:     strings.ToLower(csvUnguard(strings.TrimSpace(rec[3]))),
+		Icon:     NormaliseIcon(csvUnguard(strings.TrimSpace(rec[3]))),
 		Source:   "imported",
 	}
 	hash := strconv.FormatInt(n, 10)

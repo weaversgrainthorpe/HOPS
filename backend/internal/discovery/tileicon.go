@@ -26,12 +26,40 @@ func RouteTileIcon(icon string) (iconName, iconURL string) {
 	case icon == "":
 		return "", ""
 	case strings.HasPrefix(icon, "/"):
-		return "", icon
+		// Only a picture HOPS serves: never "//host/…" (another site) or any other path.
+		if IsServedIconPath(icon) {
+			return "", icon
+		}
+		return "", ""
 	case strings.Contains(icon, ":"):
 		return icon, ""
 	default:
-		return "", DashboardIconPrefix + icon + ".svg"
+		// Packaged slugs are lower case ("Plex" from older data is plex.svg).
+		return "", DashboardIconPrefix + strings.ToLower(icon) + ".svg"
 	}
+}
+
+// IsServedIconPath reports whether p is a picture HOPS serves as an icon: an
+// icon library picture (/icons/<file>) or a packaged Dashboard Icons picture
+// (/api/icons/dashboard/<file>), one plain file name, no "..".
+func IsServedIconPath(p string) bool {
+	for _, prefix := range []string{"/icons/", DashboardIconPrefix} {
+		if rest, ok := strings.CutPrefix(p, prefix); ok {
+			return rest != "" && !strings.ContainsAny(rest, "/\\") && !strings.Contains(rest, "..")
+		}
+	}
+	return false
+}
+
+// NormaliseIcon is how a detector's or fingerprint's icon is stored: a picture
+// path as it is (a file name's case matters), anything else (an Iconify name
+// or a packaged slug, which are lower case) trimmed and lower-cased.
+func NormaliseIcon(icon string) string {
+	icon = strings.TrimSpace(icon)
+	if strings.HasPrefix(icon, "/") {
+		return icon
+	}
+	return strings.ToLower(icon)
 }
 
 // SettleResultIcon is the icon a tile made from a scan result gets, by the

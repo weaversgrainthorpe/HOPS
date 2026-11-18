@@ -237,3 +237,27 @@ func TestIconFromAddress_BodyOverItsLimit(t *testing.T) {
 		t.Fatalf("over the limit: %d %v", code, resp)
 	}
 }
+
+// From address puts the picture in the category chosen in Upload into (Discovered when none), and
+// refuses one that doesn't exist before anything is saved (Task 68b fix round 1, UI3).
+func TestIconFromAddress_IntoTheChosenCategory(t *testing.T) {
+	_, h, db := setupTestRouterInDir(t, t.TempDir())
+	c := newClient(t, h)
+	srv := pictureSite(t, solidPNG(t, color.RGBA{1, 2, 3, 255}))
+	_, prev := c.do("POST", "/api/icons/from-address", map[string]any{"url": srv.URL + "/logo.png"})
+	code, resp := c.do("POST", "/api/icons/from-address", map[string]any{"dataUrl": prev["dataUrl"], "name": "Logo", "category": "no-such-category"})
+	if msg, _ := resp["error"].(string); code != 400 || !strings.Contains(msg, "That category doesn't exist") {
+		t.Fatalf("unknown category: %d %v", code, resp)
+	}
+	if n := foundIconCount(t, db); n != 0 {
+		t.Fatalf("a refused add saved %d icons", n)
+	}
+	code, saved := c.do("POST", "/api/icons/from-address", map[string]any{"dataUrl": prev["dataUrl"], "name": "Logo", "category": "uploads"})
+	if code != 200 || saved["created"] != true {
+		t.Fatalf("add: %d %v", code, saved)
+	}
+	var cat string
+	if err := db.QueryRow("SELECT category_id FROM icons WHERE id = ?", saved["id"]).Scan(&cat); err != nil || cat != "uploads" {
+		t.Fatalf("saved in %q (%v), want uploads", cat, err)
+	}
+}
