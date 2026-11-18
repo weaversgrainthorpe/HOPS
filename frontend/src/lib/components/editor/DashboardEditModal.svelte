@@ -23,7 +23,8 @@
   import { get } from 'svelte/store';
   import type { Background, HeaderConfig } from '$lib/types';
   import type { ItemSize } from '$lib/types/layout';
-  import { ITEM_SIZES, SIZE_LABELS, sizeOf } from '$lib/layout/geometry';
+  import { sizeOf } from '$lib/layout/geometry';
+  import SizeSlider from '$lib/components/shared/SizeSlider.svelte';
   import Modal from '../shared/Modal.svelte';
   import ActionButton from '../shared/ActionButton.svelte';
   import HeaderSection from '../admin/HeaderSection.svelte';
@@ -351,11 +352,7 @@
   <div role="tabpanel" id="dash-edit-panel-settings" aria-labelledby="dash-edit-tab-settings" hidden={active !== 'settings'} bind:this={settingsPanel}>
     <div class="row item-size-row">
       <label class="row-label" for="dash-new-item-size">Size for new tiles and folders</label>
-      <select id="dash-new-item-size" bind:value={itemSize} aria-describedby="dash-new-item-size-help">
-        {#each ITEM_SIZES as s (s)}
-          <option value={s}>{SIZE_LABELS[s]}</option>
-        {/each}
-      </select>
+      <SizeSlider id="dash-new-item-size" label="Size for new tiles and folders" value={itemSize} describedby="dash-new-item-size-help" onchange={(v) => (itemSize = v)} />
       <small id="dash-new-item-size-help">The size of tiles and folders you add from now on. Tiles and folders you already have keep their size.</small>
     </div>
     <DashboardSettingsSection
@@ -390,9 +387,6 @@
   .field input[aria-invalid='true'] { border-color: var(--color-error); }
   .field-problem { margin: 0; color: var(--color-error-text); font-size: var(--font-small); }
   .item-size-row { display: flex; flex-direction: column; gap: 0.35rem; padding: 0 0 0.75rem; border-bottom: 1px solid var(--border); margin-bottom: 0.25rem; }
-  .item-size-row .row-label { font-weight: 500; color: var(--text-primary); }
-  .item-size-row select { max-width: 16rem;
-  }
   .tabs {
     display: flex;
     gap: 0.25rem;

@@ -711,7 +711,8 @@ describe('DashboardEditModal from Settings › Dashboards (saves directly)', () 
 		await section('Header');
 		expect((screen.getByLabelText(/Custom title/) as HTMLInputElement).value).toBe('Saved title');
 		await section('Settings');
-		expect((screen.getByLabelText('Size for new tiles and folders') as HTMLSelectElement).value).toBe('large');
+		// The shared SizeSlider (D3): its spoken value is the size's name.
+		expect(screen.getByLabelText('Size for new tiles and folders')).toHaveAttribute('aria-valuetext', 'Large');
 	});
 
 	it('Save sends the settings, name, address and header in ONE revision-checked save, and says so', async () => {
