@@ -8,15 +8,17 @@ everything else you run. You build it by clicking and dragging in the
 browser. There are no config files to write.
 
 It's one program with its own database (SQLite) and web interface built in.
-Download it, run it, open it in a browser. It runs on a Raspberry Pi, a spare
-PC, a VM or container, Docker, or Windows.
+Download it, run it, open it in a browser. It runs on Linux, Windows, Docker
+or a Proxmox container. It's built for 64-bit Raspberry Pi (Zero 2 W and up),
+tested in a simulated Pi environment but not yet on a real one.
 
 ![HOPS demo](docs/screenshots/demo.gif)
 
 **New to HOPS?** [Install it](#install) (a few minutes), then follow
 **[Zero to Dashboard Hero](QUICKSTART.md)** to build your first live
-dashboard in about 12 minutes. The [Guided tour](USER_GUIDE.md#guided-tour)
-takes it from there, in about an hour.
+dashboard in about 15 minutes. The [Guided tour](USER_GUIDE.md#guided-tour)
+takes it from there, in about an hour and a quarter, in short parts you can
+do in any order.
 
 ## Why another dashboard?
 
@@ -42,18 +44,66 @@ editing YAML indentation at 11pm, or wished you could just *click* to add a
 new bookmark, give it a try. Already on Homer, Dashy or Heimdall? HOPS can
 import your existing setup, so trying it doesn't mean starting over.
 
-## What's new in v3
+## New in 3.2
+
+- **Run scripts from a tile.** An **SSH script** tile runs a script on one
+  of your computers and shows what it prints. Add the computer in
+  **Settings › HOPS helpers** with one line; HOPS holds no SSH keys or
+  passwords. A new script tile can be run only by someone signed in, unless
+  you choose **Anyone who can see this dashboard**.
+- **Tick many at once.** Tiles, folders and tabs have tick boxes, and one bar
+  at the top deletes, moves, resizes or makes a folder of everything ticked.
+- **Five sizes and a finer grid**, from Small to Large. Your 3.0 and 3.1
+  dashboards move over by themselves and look as they did.
+- **Folders that open where they sit.** A folder keeps the size you gave it
+  and pages what doesn't fit. **Fit to contents** makes it just big enough.
+- **Smarter status checks.** Each tile can have its own wait time, the
+  answers that count as up, and text the page must contain. A failed check
+  says why in plain words.
+- **One way to choose a picture.** One icon editor and one search. Add icons
+  and backgrounds by their web address (**From address**), and keep them in
+  your own categories.
+- **Discovery knows more.** It recognises services by their icon too (add
+  your own icon fingerprints, or import a CSV with a preview first), and you
+  can **Edit…** a result before adding it.
+- **Search everything.** Search tabs, folders and tiles on every dashboard.
+  Every list says *Found n of m* beside its search box.
+- **One editor at a time.** Two browsers never overwrite each other's work,
+  and **Take over editing** ends an edit left open somewhere else.
+- **Settings you'll use.** **Date and time style**, **Animations**, tabs that
+  stay at the top while you scroll, **Restart HOPS**, and **Listen on** and
+  **Port**, checked before they're saved.
+- **Tab order** and dashboard order lists: tick rows, move them to the top,
+  the bottom or a place you choose, or sort by name.
+- **Add to HOPS** shows a tree of your dashboards, tabs and folders, so you
+  pick where the new tile goes.
+- **Dead links** remembers its last **Check all links now**, and you can
+  filter and sort it. **Duplicates** shows what a merge keeps.
+- **Imports say what they left out**, one line each, starting *Not brought
+  in:*.
+- **A newer version, when you ask.** **About HOPS › Check now** asks GitHub
+  only when you click it. HOPS never checks by itself.
+- **Safer by default.** Backups never hold a sign-in, people who aren't
+  signed in aren't sent status-check reasons or script details, and request
+  sizes are limited.
+- **The same look everywhere.** Links are underlined, a yes/no question is a
+  normal dialog, and on a phone-sized window the edit toolbar folds to icons.
+
+See the [Changelog](CHANGELOG.md) for everything.
+
+## HOPS 3: the big rework
 
 HOPS 3 is a big rework of how dashboards are laid out and edited.
 
 - **Folders, and folders inside folders.** Tiles and folders sit anywhere on
   each tab's grid, in five sizes. A folder can hold tiles, other folders,
   or both. Folders page when they're full, can start minimised, and come in
-  seven **Look**s: Rounded box, Simple tab, and five folder shapes, with the
+  seven **Look**s: Rounded, Simple tab, and five folder shapes, with the
   tab on the left, centre or right.
 - **A new drag-and-drop editor.** Drag tiles and folders around, drop a
   tile on another and hold to make a folder, or drag onto a tab's name to
-  move it there. Ctrl-click to select several. Right-click for **Edit**,
+  move it there. Tick several (tick boxes, or Ctrl-click) and act on them
+  together. Right-click for **Edit**,
   **Duplicate**, **Cut**, **Copy**, **Move or copy to…** and more, and paste
   across tabs and dashboards. **Undo** and **Redo** step back through every
   change, and nothing is kept until you click **Save**.
@@ -65,13 +115,14 @@ HOPS 3 is a big rework of how dashboards are laid out and edited.
   by each browser, so your phone and your desktop can differ, and nobody
   else's view changes.
 - **Status checks that stay quiet.** A tile's check is **On** or **Off**
-  (Off by default). The global setting, dashboards, tabs and folders are
-  gates that can be **Enabled** or **Disabled**, and one Disabled gate stops
-  every check beneath it. Checks accept self-signed HTTPS and count a login
+  (Off by default). The global setting, dashboards, tabs and folders can
+  each turn status checks **Off** for everything inside them. Checks accept self-signed HTTPS and count a login
   prompt as up. **Settings › Dashboards › Blocked status checks** lists
-  tiles that are On but stopped by a gate.
+  tiles that are On but stopped that way.
 - **Add to HOPS.** Drag a bookmark to your browser's bar. On any service's
-  page, click it, and HOPS opens with the address, name and icon filled in.
+  page, click it, and HOPS opens with the address, name and icon filled in;
+  then pick where the tile goes in a tree of your dashboards, tabs and
+  folders.
 - **Dead links and duplicates.** One page lists tiles whose status check has
   been failing for a while; another finds tiles that point at the same
   address and merges them on your say-so.
@@ -98,11 +149,8 @@ HOPS 3 is a big rework of how dashboards are laid out and edited.
 - **New ways to install:** a one-line Linux installer and a Proxmox VE
   container script.
 
-Since 3.0, HOPS also has **Export all** and an import that asks about each
-dashboard, **Text colour** on tiles and tabs, folder descriptions, an
-**offline copy** that opens your dashboards when the server can't be
-reached, and a dashboard that loads first while the rest arrive in the
-background. See the [Changelog](CHANGELOG.md) for everything.
+3.1 added **Export all**, **Text colour**, folder descriptions and the
+**offline copy** that opens your dashboards when HOPS can't be reached.
 
 ## Screenshots
 
@@ -127,7 +175,7 @@ background. See the [Changelog](CHANGELOG.md) for everything.
   <tr>
     <td width="25%" valign="top" align="center">
       <a href="docs/screenshots/icon-picker.png"><img src="docs/screenshots/icon-picker.png" alt="Icon picker" /></a>
-      <p align="center"><sub><b>Icon picker</b>: thousands of icons that work offline, or upload your own</sub></p>
+      <p align="center"><sub><b>Icon picker</b>: about 1,900 built-in service icons that work offline, or your own</sub></p>
     </td>
     <td width="25%" valign="top" align="center">
       <a href="docs/screenshots/settings.png"><img src="docs/screenshots/settings.png" alt="The Settings page" /></a>
@@ -138,8 +186,8 @@ background. See the [Changelog](CHANGELOG.md) for everything.
       <p align="center"><sub><b>QR codes</b>: open any dashboard on a phone, no typing</sub></p>
     </td>
     <td width="25%" valign="top" align="center">
-      <a href="docs/screenshots/discovery.png"><img src="docs/screenshots/discovery.png" alt="Network Discovery results" /></a>
-      <p align="center"><sub><b>Network Discovery</b>: find what's already running, tick what you want</sub></p>
+      <a href="docs/screenshots/discovery.png"><img src="docs/screenshots/discovery.png" alt="Starting a Network Discovery scan" /></a>
+      <p align="center"><sub><b>Network Discovery</b>: tell it where to look and how thoroughly</sub></p>
     </td>
   </tr>
 </table>
@@ -180,8 +228,8 @@ bash hops-proxmox.sh
 ```
 
 **Docker** (x86-64 and 64-bit ARM). Use the
-[`docker-compose.yml`](docker-compose.yml) in this repo, or the one in the
-Quick Start, then:
+[`docker-compose.yml`](docker-compose.yml) in this repo (or the one in the
+[Installation & Deployment Guide](DEPLOY.md)), then:
 
 ```bash
 docker compose up -d
@@ -226,10 +274,11 @@ HOPS makes you choose a new password straight away.
 
 - HOPS needs a **64-bit** OS. 32-bit systems aren't supported, and the
   installer refuses them. The original Pi Zero / Zero W can't run a 64-bit
-  OS; the smallest Pi HOPS runs on is a Zero 2 W with 64-bit Raspberry Pi OS.
+  OS; the smallest Pi HOPS is built for is a Zero 2 W with 64-bit Raspberry
+  Pi OS.
 - Linux (x86-64) and Windows are tested on real machines.
-- **Not yet tried on real hardware:** the Raspberry Pi / ARM64 build (run
-  under emulation only) and the macOS builds. If you try one, please
+- **Raspberry Pi / ARM64:** tested in a simulated Pi environment, not yet on
+  a real one. **macOS:** not yet tried. If you try one, please
   [tell us how it went](https://github.com/weaversgrainthorpe/HOPS/issues).
 
 ### Upgrading from 3.0 or 3.1
@@ -269,20 +318,27 @@ and [Rolling back from 3.x to 2.2.1](DEPLOY.md#rolling-back-from-3x-to-221).
   **Contents size**
 - A minimised folder shows a preview of the icons inside, or its own icon
   (**When minimised, show** in its dialog)
-- A folder opened inside another folder makes its outer folder taller, so
-  you see all its items. Only the view changes, not the saved layout
+- A folder inside a folder opens where it sits, among the other tiles.
+  Folders keep the size you gave them, and what doesn't fit goes on the next
+  page. **Fit to contents** makes a folder just big enough
 - Drag and drop for tabs, folders and tiles; hold a tile over another to make
   a folder; resize folders by their edges
-- Select several with Ctrl-click; copy, cut and paste, and **Move or copy
-  to…** any dashboard, tab or folder
+- Tick several tiles and folders (their tick boxes, or Ctrl-click) and use
+  the bar at the top: **Delete**, **Make a folder**, **Move or copy to…**,
+  **Size ▾**, **Status checks ▾**; or drag them as one. Tick several tabs to
+  move, duplicate or delete them together
+- Copy, cut and paste, and **Move or copy to…** any dashboard, tab or folder
+- Only one browser edits a dashboard at a time; **Take over editing** ends
+  an edit left open somewhere else
 - Right-click menus on tiles, folders, tabs and the empty space inside them
 - **Duplicate** in the tile, folder and tab dialogs, as well as on
   right-click
 - Undo / redo; edits are a draft until you click **Save**
 - Edit mode switches itself off after a while with no activity, and never
   throws away unsaved changes
-- Search (`/`) finds tiles and folders at any depth on the dashboard you're
-  viewing, and can show you where each one lives. **Esc** closes it
+- Search (`/`) finds tabs, folders and tiles at any depth, on this
+  dashboard or on all of them, and **Locate** shows you where each one
+  lives. **Esc** closes it
 - Arrow-key navigation between tiles
 - Hover over a tile or folder (or move to it with the keyboard) to see its
   name, then its description
@@ -291,10 +347,14 @@ and [Rolling back from 3.x to 2.2.1](DEPLOY.md#rolling-back-from-3x-to-221).
 - **Link** (opens a URL), **SSH** (opens your SSH app), **SSH script**
   (runs a script on another computer through the HOPS helper) and **Note**
   (text only) tile types
-- Open modes: New tab, Same tab, iFrame modal, Popup modal
+- **When clicked, open**: In a new tab, In this tab, Inside HOPS (in a
+  window over the dashboard), or Ask each time
 - **Address** and optional **Away address**, with a per-browser Home / Away
   switch
-- Status badge with response time; tiles On / Off; dashboard, tab, folder and global gates
+- Status badge with response time; each tile's check On or Off, and Off
+  for everything inside a dashboard, tab or folder, or everywhere. A tile
+  can have its own wait time, answers that count as up, and text the page
+  must contain
 - Descriptions, custom colours, and separate background, text and icon
   opacity
 - **Text colour** on tiles, folders and tabs: *Auto* picks whichever of
@@ -306,10 +366,20 @@ and [Rolling back from 3.x to 2.2.1](DEPLOY.md#rolling-back-from-3x-to-221).
   per browser
 - Backgrounds on the dashboard, each tab and each folder: a colour, a
   picture, or a slideshow with 18 transition effects
-- About 90 built-in background pictures that work offline, or upload your own
-- About 2,300 built-in service icons (Dashboard Icons), Iconify icons by name,
-  and your own uploads; **Settings › Icons** shows where each upload is used
-- Optional animations for drops and folder moves (On / Always / Off)
+- About 90 built-in background pictures that work offline; upload your own,
+  or add one by its web address (**From address**)
+- About 1,900 built-in service icons (Dashboard Icons, with light and dark
+  versions) that work offline, Iconify icons by name (an uncommon one is
+  downloaded the first time), your own uploads, or a picture's web address
+  (**From address**). **Settings › Icons** lists them all, with where each
+  is used and your own categories
+- **Animations** (tiles flying into folders, spinners, pages gliding): On,
+  Always or Off for everyone, in **Settings › Global settings › Look &
+  motion**
+- **Date and time style**: one of four, for everyone, each shown in the
+  viewer's own time zone
+- An optional **Recently used** row, and tabs that stay at the top while you
+  scroll
 - Header with your own text and title
 - Tabs with their own icon, colour, **Text colour** and background; a
   coloured tab shows hover with its border, so its text stays readable
@@ -344,8 +414,8 @@ and [Rolling back from 3.x to 2.2.1](DEPLOY.md#rolling-back-from-3x-to-221).
 > [Network Discovery on Docker](DEPLOY.md#network-discovery-on-docker--important).
 
 ### Settings (signed in)
-- Create, reorder, rename, export and delete dashboards; a **QR code** for
-  each
+- Create, duplicate, reorder, rename, export and delete dashboards; put each
+  dashboard's tabs in order (**Tab order**); a **QR code** for each
 - **Add to HOPS** bookmark, **Dead links**, **Duplicates** and **Blocked status
   checks**
 - Export one dashboard, or every dashboard in one file with **Export all**.
@@ -355,7 +425,8 @@ and [Rolling back from 3.x to 2.2.1](DEPLOY.md#rolling-back-from-3x-to-221).
   file's dashboards before it changes anything: one with a name you already
   have offers **Replace**, **Keep both** or **Skip**, and any other can be
   added or skipped, so you can take only part of a file. Fields HOPS doesn't
-  recognise are listed, before and after
+  recognise are listed, before and after. From Homer, Dashy and Heimdall,
+  the result lists everything that wasn't brought in
 - **Backups**: create, download, upload, restore and clean up, with
   retention rules. A failed backup shows a warning until one succeeds
 - **Global settings**: every server setting, grouped, each with its default.
@@ -363,6 +434,9 @@ and [Rolling back from 3.x to 2.2.1](DEPLOY.md#rolling-back-from-3x-to-221).
   tidier bar for people who only view; go to `/settings` on your HOPS
   address to sign in. An installed HOPS app always keeps the gear, since it
   has no address bar
+- **Restart HOPS** on Global settings, which says whether everything you
+  saved is in use; **Listen on** and **Port** are checked before saving
+- **HOPS helpers**: the computers your SSH script tiles run on
 - **Logs**, **Password** and **Factory reset** (which backs up first)
 
 ### Phones and tablets
@@ -390,7 +464,9 @@ and [Rolling back from 3.x to 2.2.1](DEPLOY.md#rolling-back-from-3x-to-221).
   copy while you're signed in to it. Signed-out viewers keep theirs
 
 ### Security
-- No login to view; one admin login to edit and change settings
+- Anyone who can reach HOPS can view every dashboard. Changing anything,
+  and running an SSH script tile (unless its admin allows visitors), needs
+  the admin password
 - Bcrypt password hashing, forced change of the default password on first
   sign-in
 - Forgotten password: run the HOPS program with `reset-password` on the HOPS
@@ -401,7 +477,7 @@ and [Rolling back from 3.x to 2.2.1](DEPLOY.md#rolling-back-from-3x-to-221).
   `.\hops-windows-amd64.exe reset-password` from the HOPS folder (Windows,
   as Administrator). Add `--data <folder>` if it can't find your data
 - HttpOnly session cookies and CSRF protection
-- Login rate limiting per IP (20 a minute by default)
+- Sign-in limits: 20 failed sign-ins a minute from one address, by default
 - Browser security headers, checked uploads, and hardened outbound requests
   for status checks and discovery
 
@@ -411,7 +487,7 @@ See [SECURITY.md](SECURITY.md) to report a vulnerability.
 
 | Shortcut | Action | Mode |
 |----------|--------|------|
-| `/` | Search this dashboard | Anywhere |
+| `/` | Search (this dashboard or all of them) | Anywhere |
 | `↑ ↓ ← →` | Move between tiles | Viewing |
 | `Enter` | Open the highlighted tile | Viewing |
 | `Escape` | Close a dialog, or search (wherever the focus is) | Anywhere |
@@ -435,7 +511,7 @@ See [SECURITY.md](SECURITY.md) to report a vulnerability.
 ## Documentation
 
 - **[Zero to Dashboard Hero](QUICKSTART.md)**: your first dashboard in about
-  12 minutes, once HOPS is installed
+  15 minutes, once HOPS is installed
 - **[User Guide](USER_GUIDE.md)**: full feature reference
 - **[Installation & Deployment Guide](DEPLOY.md)**: services, reverse
   proxies, HTTPS, backups and security
