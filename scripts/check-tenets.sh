@@ -22,7 +22,11 @@ echo "▸ Tenet 1 (GUI-first, zero config files): no env-var / config-file runti
 # HOPS reads only CLI bootstrap flags; everything user-tunable lives in the
 # SQLite-backed Settings GUI. An os.Getenv / os.LookupEnv creeping into the
 # backend is the tell that config is leaking out of the GUI.
-if grep -rnE 'os\.(Getenv|LookupEnv)' backend --include='*.go' | grep -v '_test.go'; then
+# The ONE allowed call: restart_service.go reads INVOCATION_ID, which systemd sets for a service's
+# processes, only to tell whether HOPS runs under systemd (to word the restart instructions). It is
+# process/deployment environment, not a setting. Allowed by file + variable name; any other call fails.
+if grep -rnE 'os\.(Getenv|LookupEnv)' backend --include='*.go' | grep -v '_test.go' \
+     | grep -vE '^backend/internal/api/restart_service\.go:[0-9]+:.*os\.Getenv\("INVOCATION_ID"\)'; then
   fail=1; note "✗ env-var config found in backend — runtime config must go through the GUI/SQLite (TENET 1)."
 else
   note "✓ no env-var config in backend"

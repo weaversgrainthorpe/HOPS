@@ -642,6 +642,7 @@ rest yourself, from the screen, without waiting for a release.
 
 ### Fixed
 
+- **The note when you drag a folder smaller than it can go** is now short and in plain words ("It can't be any shorter: it needs room for its title, one tile and the page bar."), with no grid numbers.
 - **"Orange glow" and "Raspberry Pi cluster" backgrounds** showed another
   preset's picture; each now has its own.
 - **Built-in backgrounds that didn't match their names** have been put right.

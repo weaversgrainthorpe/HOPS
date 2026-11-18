@@ -55,7 +55,7 @@ describe('the owner\'s case: why "Services" stops getting narrower', () => {
     if (r.kind !== 'resize') throw new Error(r.reason);
     expect(r.at.w).toBe(14);
     expect(r.limit).toBe(
-      'Can\'t be any narrower than 14 half-steps across: it needs room for "this folder has a much longer name" to open inside it, with its title bar and a row of what\'s inside'
+      'It can\'t be any narrower: it needs room for "this folder has a much longer name" to open inside it, with its title bar and a row of what\'s inside.'
     );
   });
   it('Shift+Arrow says the same reason', () => {

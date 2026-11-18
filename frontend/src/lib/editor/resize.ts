@@ -174,13 +174,12 @@ export function setInnerLimits(id: string, l: InnerResize | null, was?: InnerRes
  * that must be able to open there, or one of its items).
  */
 function limitNote(at: Placement, w: number, h: number, why?: { w: string; h: string }): string | undefined {
+  // Plain words only: never the grid's half-steps or cells (a guard test bans them in visible text).
   const notes: string[] = [];
-  if (at.h > h) notes.push(`can't be any shorter than ${at.h} half-steps down: it needs ${why?.h ?? 'room for its title, one tile and the page bar'}`);
-  if (at.w > w) notes.push(`can't be any narrower than ${at.w} half-steps across: it needs ${why?.w ?? 'room for one tile'}`);
-  if (at.w < w) notes.push("can't be any wider here: it reaches the edge of the tab");
-  if (!notes.length) return undefined;
-  const text = notes.join('; and ');
-  return text[0].toUpperCase() + text.slice(1);
+  if (at.h > h) notes.push(`It can't be any shorter: it needs ${why?.h ?? 'room for its title, one tile and the page bar'}.`);
+  if (at.w > w) notes.push(`It can't be any narrower: it needs ${why?.w ?? 'room for one tile'}.`);
+  if (at.w < w) notes.push("It can't be any wider here: it reaches the edge of the tab.");
+  return notes.length ? notes.join(' ') : undefined;
 }
 
 /** True when the target changes nothing (same size, nothing pushed). */

@@ -431,11 +431,6 @@ func (s *Service) seedAndLoad() error {
 			return fmt.Errorf("seed %q: %w", d.Key, err)
 		}
 	}
-	// "updates.check_github" (a setting of earlier dev builds) is gone: the version check is on
-	// demand only. A stored row is dropped so it neither shows nor counts.
-	if _, err := s.db.Exec("DELETE FROM app_settings WHERE key = 'updates.check_github'"); err != nil {
-		return fmt.Errorf("drop retired setting: %w", err)
-	}
 	// Load every row into the cache.
 	rows, err := s.db.Query("SELECT key, value FROM app_settings")
 	if err != nil {
@@ -446,6 +441,9 @@ func (s *Service) seedAndLoad() error {
 		var k, v string
 		if err := rows.Scan(&k, &v); err != nil {
 			return err
+		}
+		if _, known := defByKey[k]; !known {
+			continue // a stored key no definition knows is ignored: never listed, never an error
 		}
 		s.cache[k] = s.clampOnLoad(k, v)
 	}

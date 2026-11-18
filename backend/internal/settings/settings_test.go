@@ -816,13 +816,10 @@ func TestListenOnSetting(t *testing.T) {
 	}
 }
 
-func TestRetiredCheckGitHubRowIsDropped(t *testing.T) {
-	s, db := newServiceWithRows(t, map[string]string{"updates.check_github": "false"})
-	if _, ok := s.All()["updates.check_github"]; ok {
-		t.Fatal("the retired updates.check_github setting is still listed")
-	}
-	var n int
-	if err := db.QueryRow(`SELECT COUNT(*) FROM app_settings WHERE key = 'updates.check_github'`).Scan(&n); err != nil || n != 0 {
-		t.Fatalf("row still stored (%d, %v)", n, err)
+// A stored key no definition knows (a leftover from some other build) is ignored: not listed, no error.
+func TestUnknownStoredKeyIsIgnored(t *testing.T) {
+	s, _ := newServiceWithRows(t, map[string]string{"made.up_key": "x"})
+	if _, ok := s.All()["made.up_key"]; ok {
+		t.Fatal("an unknown stored key is listed")
 	}
 }
