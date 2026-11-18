@@ -20,36 +20,41 @@ import { getAbout, getBackendVersion, getLatestVersion, checkLatestVersionNow, H
 import { fireEvent, waitFor } from '@testing-library/svelte';
 
 const ABOUT_FEATURES = [
-  'Multiple dashboards',
-  'Tabbed organisation',
-  'Drag-and-drop editing',
-  'Backgrounds & slideshows',
-  '8 theme presets',
-  'Status checks, per tile, with on/off switches above',
-  'Custom icon uploads',
-  'Homer / Dashy / Heimdall import',
-  'Dashboard QR codes',
-  'Automatic safety backups',
-  'Secure sign-in',
-  'Text size controls',
-  'Folders (nested, paged)',
-  'Network discovery',
-  'Add to HOPS from any web page',
-  'Home & away addresses',
-  'SSH and note tiles',
-  'Dead link & duplicate finder',
-  'Search & keyboard navigation',
-  'Undo / redo while editing',
-  "Add to your phone's home screen",
-  'Animations (optional)'
+  'Everything set in the browser: no config files',
+  'Multiple dashboards, each with its own tabs',
+  'Folders inside folders, in seven looks',
+  'Tiles in five sizes: drag and drop, tick several, undo and redo',
+  'Link, SSH, SSH script and note tiles',
+  'Run scripts on your computers through the HOPS helper',
+  'Search every dashboard; keyboard navigation',
+  'Home and away addresses',
+  '8 theme presets, dark, light or auto, previewed live',
+  'Backgrounds and slideshows on dashboards, tabs and folders',
+  'About 1,900 built-in icons that work offline, plus your own',
+  'Text size and Recently used, chosen per browser',
+  'Animations and date style, set once for everyone',
+  'Status checks you turn on per tile',
+  'Network discovery of 90+ homelab services',
+  'Dead link and duplicate finder',
+  'Add to HOPS bookmark for any web page',
+  'Automatic backups; download, upload and restore',
+  'Export and import; tiles from Homer, Dashy and Heimdall',
+  "An offline copy when HOPS can't be reached (over https)",
+  "Dashboard QR codes and your phone's home screen",
+  "Viewing needs no password; changing anything needs the admin's",
+  'Check for a newer HOPS when you ask',
+  'Restart HOPS from Settings'
 ];
 
+const ABOUT_GROUPS = ['Build', 'Look', 'Find and check', 'Keep and share'];
+
 describe('AboutModal features', () => {
-  it("lists v3's features, and nothing about shapes or the upgrade", () => {
+  it("lists 3.2's features in four groups, and nothing about shapes or the upgrade", () => {
     render(AboutModal, { onClose: () => {} });
-    const list = screen.getByRole('heading', { name: 'Features' }).parentElement!.querySelector('ul')!;
+    const list = screen.getByRole('heading', { name: 'Features' }).parentElement!;
     const items = within(list).getAllByRole('listitem');
     expect(items.map((li) => li.textContent?.trim())).toEqual(ABOUT_FEATURES);
+    expect(within(list).getAllByRole('heading', { level: 3 }).map((h) => h.textContent?.trim())).toEqual(ABOUT_GROUPS);
     expect(list.textContent).not.toMatch(/shape|v2|upgrade|migrat/i);
   });
 });

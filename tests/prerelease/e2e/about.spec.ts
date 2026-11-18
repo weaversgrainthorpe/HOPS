@@ -4,12 +4,30 @@ import { test, expect } from './fixtures';
 // (no request to the Iconify API), and says nothing about folder shapes or the v2 upgrade.
 
 const FEATURES = [
-  'Multiple dashboards', 'Tabbed organisation', 'Drag-and-drop editing', 'Backgrounds & slideshows',
-  '8 theme presets', 'Status checks, per tile, with on/off switches above', 'Custom icon uploads', 'Homer / Dashy / Heimdall import',
-  'Dashboard QR codes', 'Automatic safety backups', 'Secure sign-in', 'Text size controls',
-  'Folders (nested, paged)', 'Network discovery', 'Add to HOPS from any web page', 'Home & away addresses',
-  'SSH and note tiles', 'Dead link & duplicate finder', 'Search & keyboard navigation', 'Undo / redo while editing',
-  "Add to your phone's home screen", 'Animations (optional)'
+  'Everything set in the browser: no config files',
+  'Multiple dashboards, each with its own tabs',
+  'Folders inside folders, in seven looks',
+  'Tiles in five sizes: drag and drop, tick several, undo and redo',
+  'Link, SSH, SSH script and note tiles',
+  'Run scripts on your computers through the HOPS helper',
+  'Search every dashboard; keyboard navigation',
+  'Home and away addresses',
+  '8 theme presets, dark, light or auto, previewed live',
+  'Backgrounds and slideshows on dashboards, tabs and folders',
+  'About 1,900 built-in icons that work offline, plus your own',
+  'Text size and Recently used, chosen per browser',
+  'Animations and date style, set once for everyone',
+  'Status checks you turn on per tile',
+  'Network discovery of 90+ homelab services',
+  'Dead link and duplicate finder',
+  'Add to HOPS bookmark for any web page',
+  'Automatic backups; download, upload and restore',
+  'Export and import; tiles from Homer, Dashy and Heimdall',
+  "An offline copy when HOPS can't be reached (over https)",
+  "Dashboard QR codes and your phone's home screen",
+  "Viewing needs no password; changing anything needs the admin's",
+  'Check for a newer HOPS when you ask',
+  'Restart HOPS from Settings'
 ];
 
 test('About lists v3 features with offline icons', async ({ page }) => {

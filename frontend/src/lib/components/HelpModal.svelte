@@ -186,6 +186,34 @@
               </div>
             </div>
             <div class="feature">
+              <Icon icon="mdi:checkbox-marked-circle-outline" width="24" />
+              <div>
+                <strong>Tick several at once</strong>
+                <p>Tick tiles, folders or tabs with their tick boxes (or Ctrl-click them), then use the bar at the top: Delete, Make a folder, Move or copy to…, Size ▾ and Status checks ▾. Press Esc to clear the ticks.</p>
+              </div>
+            </div>
+            <div class="feature">
+              <Icon icon="mdi:arrow-collapse-all" width="24" />
+              <div>
+                <strong>Fit to contents</strong>
+                <p>Right-click an open folder and choose Fit to contents to make it just big enough for what is in it.</p>
+              </div>
+            </div>
+            <div class="feature">
+              <Icon icon="mdi:sort" width="24" />
+              <div>
+                <strong>Tab order</strong>
+                <p>Right-click a tab and choose Tab order…, or use the Tab order button on the dashboard's row in Settings › Dashboards. It is a list for big moves: tick tabs and move them to the top, the bottom or a place you choose.</p>
+              </div>
+            </div>
+            <div class="feature">
+              <Icon icon="mdi:account-lock-outline" width="24" />
+              <div>
+                <strong>One browser edits at a time</strong>
+                <p>While one browser edits a dashboard, another sees that it is being edited, so nobody overwrites anyone. If an edit was left open somewhere, Take over editing ends it (it asks first).</p>
+              </div>
+            </div>
+            <div class="feature">
               <Icon icon="mdi:undo" width="24" />
               <div>
                 <strong>Undo, save and discard</strong>
@@ -202,7 +230,7 @@
             <div class="feature">
               <Icon icon="mdi:palette" width="24" />
               <div>
-                <strong>Colors</strong>
+                <strong>Colours</strong>
                 <p>Set your own colours for tabs, folders and tiles.</p>
               </div>
             </div>
@@ -225,6 +253,13 @@
               <div>
                 <strong>Folders</strong>
                 <p>Folders can hold tiles and other folders. Pick a Look (Rounded, a simple tab or a folder style), put its tab on the left, centre or right, and choose whether it starts open or minimised. A full folder shows its contents a page at a time.</p>
+              </div>
+            </div>
+            <div class="feature">
+              <Icon icon="mdi:animation-play" width="24" />
+              <div>
+                <strong>Animations</strong>
+                <p>Tiles flying into folders, spinners while a script runs, and pages gliding to a section. Choose On, Always or Off in Settings › Global settings › Look &amp; motion › Animations. It applies to everyone.</p>
               </div>
             </div>
           </div>
@@ -260,7 +295,7 @@
               <Icon icon="mdi:upload" width="24" />
               <div>
                 <strong>Upload pictures</strong>
-                <p>Upload your own background pictures (JPEG, PNG, GIF, WebP) for dashboards, tabs and folders. Settings › Backgrounds shows where each one is used.</p>
+                <p>Upload your own pictures (JPEG, PNG, GIF, WebP) for dashboards, tabs and folders, or add one by its web address with From address. Settings › Backgrounds lists every picture, with where each is used and your own categories.</p>
               </div>
             </div>
           </div>
@@ -274,7 +309,14 @@
               <Icon icon="mdi:console" width="24" />
               <div>
                 <strong>Tile types</strong>
-                <p>A Link opens an address. An SSH tile opens your computer's SSH app. A Note is text only, with no link.</p>
+                <p>A Link opens an address. An SSH tile opens your computer's SSH app. An SSH script tile runs a script on one of your computers and shows what it prints. A Note is text only, with no link.</p>
+              </div>
+            </div>
+            <div class="feature">
+              <Icon icon="mdi:script-text-play-outline" width="24" />
+              <div>
+                <strong>SSH script tiles and HOPS helpers</strong>
+                <p>In Settings › HOPS helpers, click Add a computer and run the one line it gives you on that computer. Its scripts are the files in its HOPS actions folder. Make an SSH script tile, choose the computer and the script, and click the tile to run it; the tile shows whether its computer is connected. HOPS holds no SSH keys or passwords. A new script tile can be run only by someone signed in, unless you choose Anyone who can see this dashboard under Who can run it.</p>
               </div>
             </div>
             <div class="feature">
@@ -295,14 +337,14 @@
               <Icon icon="mdi:heart-pulse" width="24" />
               <div>
                 <strong>Status checks</strong>
-                <p>Turn a tile's status check On and it shows a badge: Online (with the response time), Offline or Answering with an error. Hover over the badge to see why. New tiles start Off. Dashboards, tabs and folders can turn status checks Off for every tile inside them, and Settings › Global settings › Status checks can turn them Off everywhere; one level set to Off stops every check beneath it. Settings › Dashboards › Blocked status checks lists tiles that are On but stopped that way.</p>
+                <p>Turn a tile's status check On and it shows a badge: Online (with the response time), Offline or Answering with an error. Hover over the badge to see why. New tiles start Off. Dashboards, tabs and folders can turn status checks Off for every tile inside them, and Settings › Global settings › Status checks can turn them Off everywhere; one level set to Off stops every check beneath it. Settings › Dashboards › Blocked status checks lists tiles that are On but stopped that way. A tile's own rules (how long to wait, which answers count as up, and text the page must contain) are in its dialog under Status check.</p>
               </div>
             </div>
             <div class="feature">
               <Icon icon="mdi:apps" width="24" />
               <div>
-                <strong>Thousands of icons</strong>
-                <p>About 2,300 built-in icons for apps and services, and over 200,000 more by name (such as mdi:server). Icons on your dashboards work offline; a rarely used name is downloaded the first time you choose it. Add your own in Settings › Icons.</p>
+                <strong>Icons</strong>
+                <p>About 1,900 built-in icons for apps and services (with light and dark versions), and over 200,000 more by name (such as mdi:server). Icons on your dashboards work offline; a rarely used name is downloaded the first time you choose it. Add your own in Settings › Icons: upload one, or use From address.</p>
               </div>
             </div>
           </div>
@@ -318,6 +360,7 @@
                 <strong>Network discovery</strong>
                 <p>Point HOPS at your home network and let it find what's already running. Tell it which addresses to look at (a range like 192.168.1.1-254, a whole network like 192.168.1.0/24, or single addresses, in any mix), pick how thorough to be, and it comes back with a list of everything it spotted. Tick through what you actually want and HOPS adds them to your dashboard, in sensible folders. Scan again later to see what's new, changed or gone. Open <strong>Settings › Discovery</strong>. It's a head start, not magic — what it finds depends on your network and what's blocking it, so expect a few misses and a few false matches. Nothing lands on your dashboard until you accept it.</p>
                 <p>Each thing it finds has a category, and each category becomes a folder when you add them. Add your own under Your detector categories at the bottom of <strong>Settings › Discovery › Detectors</strong>: type a name and click Add category. You can rename and delete them there. A category in use is only deleted once you choose where its detectors, fingerprints and results go.</p>
+                <p>HOPS can also recognise a service by its icon. The icon fingerprints are in <strong>Settings › Discovery › Fingerprints</strong>: add your own, or import a CSV file, which shows a preview before anything changes.</p>
                 <p><em>Running HOPS in Docker? By default, Docker containers can't "see" the kinds of broadcasts smart TVs, Sonos, and AirPlay use to announce themselves — that's a Docker quirk, not a HOPS one. Port scanning and subdomain lookups still work fine. For full coverage on Linux, run with <code>network_mode: host</code>. The Installation &amp; Deployment Guide has the full picture.</em></p>
               </div>
             </div>
@@ -325,14 +368,14 @@
               <Icon icon="mdi:bookmark-plus-outline" width="24" />
               <div>
                 <strong>Add to HOPS bookmark</strong>
-                <p>Drag the Add to HOPS button from Settings › Dashboards › Add to HOPS bookmark to your bookmarks bar. Click it on any service's page and HOPS opens with a new tile filled in.</p>
+                <p>Drag the Add to HOPS button from Settings › Dashboards › Add to HOPS bookmark to your bookmarks bar. Click it on any service's page and HOPS opens with a new tile filled in; pick where it goes from the tree of your dashboards, tabs and folders.</p>
               </div>
             </div>
             <div class="feature">
               <Icon icon="mdi:sort" width="24" />
               <div>
                 <strong>Dashboard order</strong>
-                <p>Put your dashboards in order in Settings › Dashboards: use the arrow buttons on a dashboard's row, drag the row by its handle, or click Sort by name, then click Save under the list. The top dashboard is the one HOPS opens first, and the dashboard menu in the top bar uses the same order.</p>
+                <p>Put your dashboards in order in Settings › Dashboards: use the arrow buttons on a dashboard's row, drag the row by its handle, tick rows (Tick all ticks them all) and move them together, or click Sort by name, then click Save under the list. The top dashboard is the one HOPS opens first, and the dashboard menu in the top bar uses the same order.</p>
               </div>
             </div>
             <div class="feature">
@@ -371,10 +414,31 @@
               </div>
             </div>
             <div class="feature">
+              <Icon icon="mdi:shape-outline" width="24" />
+              <div>
+                <strong>Your icon and background categories</strong>
+                <p>Add, rename and delete your own categories under Your icon categories at the bottom of Settings › Icons, and Your background categories at the bottom of Settings › Backgrounds.</p>
+              </div>
+            </div>
+            <div class="feature">
+              <Icon icon="mdi:restart" width="24" />
+              <div>
+                <strong>Restart HOPS</strong>
+                <p>The Restart HOPS button is on Settings › Global settings; it says whether everything you saved is now in use. Listen on and Port are checked before they are saved.</p>
+              </div>
+            </div>
+            <div class="feature">
               <Icon icon="mdi:information-outline" width="24" />
               <div>
                 <strong>About HOPS</strong>
                 <p>The ⓘ button in the top bar shows this HOPS's version, its data folder, and what the last Check now found out about a newer HOPS on GitHub, and when, with a link to what's new and how to upgrade. A dot on ⓘ means that check found one. HOPS never checks GitHub by itself: only an admin pressing Check now asks. It sends nothing about you; GitHub sees this server's IP address.</p>
+              </div>
+            </div>
+            <div class="feature">
+              <Icon icon="mdi:account-key-outline" width="24" />
+              <div>
+                <strong>Who can do what</strong>
+                <p>Anyone who can reach HOPS can view every dashboard. Changing anything, and running an SSH script tile (unless its admin allows visitors), needs the admin password.</p>
               </div>
             </div>
             <div class="feature">

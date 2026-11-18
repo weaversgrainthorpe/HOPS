@@ -122,29 +122,41 @@
 
     <div class="features">
       <h2>Features</h2>
+      <h3>Build</h3>
       <ul>
-        <li><Icon icon="mdi:view-dashboard" width="18" /> Multiple dashboards</li>
-        <li><Icon icon="mdi:tab" width="18" /> Tabbed organisation</li>
-        <li><Icon icon="mdi:drag" width="18" /> Drag-and-drop editing</li>
-        <li><Icon icon="mdi:image" width="18" /> Backgrounds & slideshows</li>
-        <li><Icon icon="mdi:palette" width="18" /> 8 theme presets</li>
-        <li><Icon icon="mdi:heart-pulse" width="18" /> Status checks, per tile, with on/off switches above</li>
-        <li><Icon icon="mdi:upload" width="18" /> Custom icon uploads</li>
-        <li><Icon icon="mdi:import" width="18" /> Homer / Dashy / Heimdall import</li>
-        <li><Icon icon="mdi:qrcode" width="18" /> Dashboard QR codes</li>
-        <li><Icon icon="mdi:backup-restore" width="18" /> Automatic safety backups</li>
-        <li><Icon icon="mdi:shield-key" width="18" /> Secure sign-in</li>
-        <li><Icon icon="mdi:format-size" width="18" /> Text size controls</li>
-        <li><Icon icon="mdi:folder-multiple" width="18" /> Folders (nested, paged)</li>
-        <li><Icon icon="mdi:radar" width="18" /> Network discovery</li>
-        <li><Icon icon="mdi:bookmark-plus-outline" width="18" /> Add to HOPS from any web page</li>
-        <li><Icon icon="mdi:home-switch-outline" width="18" /> Home & away addresses</li>
-        <li><Icon icon="mdi:console" width="18" /> SSH and note tiles</li>
-        <li><Icon icon="mdi:link" width="18" /> Dead link & duplicate finder</li>
-        <li><Icon icon="mdi:keyboard" width="18" /> Search & keyboard navigation</li>
-        <li><Icon icon="mdi:undo-variant" width="18" /> Undo / redo while editing</li>
-        <li><Icon icon="mdi:cellphone-arrow-down" width="18" /> Add to your phone's home screen</li>
-        <li><Icon icon="mdi:animation-play" width="18" /> Animations (optional)</li>
+        <li><Icon icon="mdi:cog-outline" width="18" /> Everything set in the browser: no config files</li>
+        <li><Icon icon="mdi:view-dashboard" width="18" /> Multiple dashboards, each with its own tabs</li>
+        <li><Icon icon="mdi:folder-multiple" width="18" /> Folders inside folders, in seven looks</li>
+        <li><Icon icon="mdi:drag" width="18" /> Tiles in five sizes: drag and drop, tick several, undo and redo</li>
+        <li><Icon icon="mdi:console" width="18" /> Link, SSH, SSH script and note tiles</li>
+        <li><Icon icon="mdi:script-text-play-outline" width="18" /> Run scripts on your computers through the HOPS helper</li>
+        <li><Icon icon="mdi:keyboard" width="18" /> Search every dashboard; keyboard navigation</li>
+        <li><Icon icon="mdi:home-switch-outline" width="18" /> Home and away addresses</li>
+      </ul>
+      <h3>Look</h3>
+      <ul>
+        <li><Icon icon="mdi:palette" width="18" /> 8 theme presets, dark, light or auto, previewed live</li>
+        <li><Icon icon="mdi:image" width="18" /> Backgrounds and slideshows on dashboards, tabs and folders</li>
+        <li><Icon icon="mdi:apps" width="18" /> About 1,900 built-in icons that work offline, plus your own</li>
+        <li><Icon icon="mdi:format-size" width="18" /> Text size and Recently used, chosen per browser</li>
+        <li><Icon icon="mdi:animation-play" width="18" /> Animations and date style, set once for everyone</li>
+      </ul>
+      <h3>Find and check</h3>
+      <ul>
+        <li><Icon icon="mdi:heart-pulse" width="18" /> Status checks you turn on per tile</li>
+        <li><Icon icon="mdi:radar" width="18" /> Network discovery of 90+ homelab services</li>
+        <li><Icon icon="mdi:link" width="18" /> Dead link and duplicate finder</li>
+        <li><Icon icon="mdi:bookmark-plus-outline" width="18" /> Add to HOPS bookmark for any web page</li>
+      </ul>
+      <h3>Keep and share</h3>
+      <ul>
+        <li><Icon icon="mdi:backup-restore" width="18" /> Automatic backups; download, upload and restore</li>
+        <li><Icon icon="mdi:export" width="18" /> Export and import; tiles from Homer, Dashy and Heimdall</li>
+        <li><Icon icon="mdi:cloud-off-outline" width="18" /> An offline copy when HOPS can't be reached (over https)</li>
+        <li><Icon icon="mdi:qrcode" width="18" /> Dashboard QR codes and your phone's home screen</li>
+        <li><Icon icon="mdi:shield-key" width="18" /> Viewing needs no password; changing anything needs the admin's</li>
+        <li><Icon icon="mdi:update" width="18" /> Check for a newer HOPS when you ask</li>
+        <li><Icon icon="mdi:restart" width="18" /> Restart HOPS from Settings</li>
       </ul>
     </div>
 
@@ -314,6 +326,13 @@
     margin: 0 0 0.75rem 0;
     color: var(--text-secondary);
     font-weight: 500;
+  }
+
+  .features h3 {
+    font-size: var(--font-small);
+    margin: 0.75rem 0 0.4rem 0;
+    color: var(--text-secondary);
+    font-weight: 600;
   }
 
   .features ul {
