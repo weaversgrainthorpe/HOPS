@@ -472,7 +472,7 @@
   }
   /* A phone: the title and the × keep the first line (as every dialog's header); the scope toggle and the chips
      go on the lines under it (Task 56 fix round 1, M3). */
-  @media (max-width: 480px) {
+  @media (max-width: 640px) {
     .scope-switch {
       order: 1;
       flex-basis: 100%;

@@ -386,8 +386,9 @@ a:focus-visible {
 }
 
 /* A button's word that folds away on narrow screens (the edit toolbar's less-used buttons): shown
-   from 769 px, then hidden as .sr-only is, the button keeping its aria-label and tip. */
-@media (max-width: 768px) {
+   wider than the tablet width (1024 px, rulebook 61), then hidden as .sr-only is, the button keeping its
+   aria-label and tip. */
+@media (max-width: 1024px) {
   .label-folds {
     position: absolute;
     width: 1px;
@@ -924,7 +925,7 @@ button[aria-busy="true"]:disabled {
 .status-banner strong {
   color: var(--banner-tone-text);
 }
-@media (max-width: 600px) {
+@media (max-width: 640px) {
   .status-banner {
     flex-wrap: wrap;
     font-size: var(--font-small);
@@ -1033,6 +1034,8 @@ button[aria-busy="true"]:disabled {
   opacity: 0.6;
 }
 
+/* The navbar's own height step, with the navbar's own fit-to-screen steps (Navbar.svelte): the one place
+   with widths other than the phone (640 px) and tablet (1024 px) widths (Task 74 report). */
 @media (max-width: 768px) {
   :root {
     --navbar-bar: 60px;

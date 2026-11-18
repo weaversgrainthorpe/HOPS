@@ -397,10 +397,10 @@
     font-weight: 600;
     white-space: nowrap;
   }
-  /* Narrow screens (768 px and under, a fixed breakpoint): the less-used buttons become icon-only
+  /* Narrow screens (the tablet width, 1024 px and under: rulebook 61): the less-used buttons become icon-only
      (app.css .label-folds; their name stays their accessible name and tip), Save keeps its word, and the
      row wraps rather than scrolling sideways, so every button, Save above all, is always fully in view. */
-  @media (max-width: 768px) {
+  @media (max-width: 1024px) {
     .edit-toolbar {
       left: 0.5rem;
       right: 0.5rem;

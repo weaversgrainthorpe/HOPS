@@ -89,3 +89,21 @@ describe('colours by meaning, and one motion rule', () => {
     expect(readFileSync(join(SRC, 'routes/+layout.svelte'), 'utf8')).toMatch(/document\.documentElement\.dataset\.motion = motionMode/);
   });
 });
+
+// UI rulebook 61 (Decision 17), Task 74: one phone width (640 px) and one tablet width (1024 px).
+describe('screen widths', () => {
+  // The navbar keeps its own fit-to-screen steps (fitBar) and the bar height that goes with them.
+  const NAVBAR = new Set(['lib/components/Navbar.svelte']);
+  it('@media widths are only 640 px and 1024 px (plus pointer and hover), outside the navbar', () => {
+    const bad: string[] = [];
+    for (const { rel, css } of svelte) {
+      if (NAVBAR.has(rel)) continue;
+      for (const m of css.matchAll(/@media[^{]*?(min|max)-width:\s*(\d+)px/g)) if (!['640', '1024'].includes(m[2])) bad.push(`${rel}: ${m[0]}`);
+    }
+    const app = readFileSync(join(SRC, 'app.css'), 'utf8');
+    const appWidths = [...app.matchAll(/@media[^{]*?(?:min|max)-width:\s*(\d+)px[^{]*\{\s*([^{]*)\{/g)]
+      .filter((m) => !['640', '1024'].includes(m[1]) && !(m[1] === '768' && /:root/.test(m[2])))
+      .map((m) => `app.css: ${m[1]}px`);
+    expect([...bad, ...appWidths]).toEqual([]);
+  });
+});

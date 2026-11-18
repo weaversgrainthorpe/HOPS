@@ -29,7 +29,7 @@
   .phone-edit-note {
     display: none;
   }
-  @media (max-width: 480px) {
+  @media (max-width: 640px) {
     .phone-edit-note {
       display: flex;
       align-items: flex-start;

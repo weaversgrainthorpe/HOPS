@@ -234,7 +234,7 @@
   }
 
   /* Mobile: stack footer buttons */
-  @media (max-width: 480px) {
+  @media (max-width: 640px) {
     .modal-actions {
       flex-direction: column-reverse;
     }

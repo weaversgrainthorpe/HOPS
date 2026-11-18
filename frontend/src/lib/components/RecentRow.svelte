@@ -234,7 +234,7 @@
     flex: 0 0 auto;
     min-width: 0;
   }
-  @media (max-width: 768px) {
+  @media (max-width: 1024px) {
     .recent-row {
       margin: 0.5rem 1rem 0;
     }

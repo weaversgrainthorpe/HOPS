@@ -724,7 +724,7 @@
     width: 100%;
     min-width: 0;
   }
-  @media (max-width: 600px) {
+  @media (max-width: 640px) {
     .filters label,
     .filters :global(label.grow) {
       flex: 1 1 100%;
