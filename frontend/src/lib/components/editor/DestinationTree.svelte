@@ -195,7 +195,7 @@
       }}
     >
       {#if r.expandable}
-        <button type="button" class="chev" tabindex="-1" aria-label={r.expanded ? 'Collapse' : 'Expand'} onclick={(e) => { e.stopPropagation(); toggle(r); }}>
+        <button type="button" class="chev" tabindex="-1" aria-label={r.expanded ? 'Collapse' : 'Expand'} title={r.expanded ? 'Collapse' : 'Expand'} onclick={(e) => { e.stopPropagation(); toggle(r); }}>
           <Icon icon={r.expanded ? 'mdi:chevron-down' : 'mdi:chevron-right'} width="16" />
         </button>
       {:else}<span class="chev"></span>{/if}

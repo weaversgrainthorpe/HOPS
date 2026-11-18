@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { suggestDashboardPath, dashboardPathProblem } from '$lib/utils/dashboardPath';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   // Discovery "Promote to tiles": where the new tiles land. Pick a
   // tab (one folder per category is created there, an existing top-level
@@ -31,9 +32,23 @@
   let chosen = $state('');
   let dest = $state<TreeRow | undefined>(undefined);
   let gone = $state(false);
-  let tabDashId = $state('');
   let newTabName = $state('');
   let newDashName = $state('');
+  // The one new-dashboard rule (Settings › Dashboards' New dashboard, audit D5): a name, and an address
+  // made from it that can be changed.
+  let newDashPath = $state('');
+  let pathEdited = $state(false);
+  const takenPaths = $derived($dashboards.map((d) => d.path ?? ''));
+  $effect(() => {
+    if (!pathEdited) newDashPath = newDashName.trim() ? suggestDashboardPath(newDashName, takenPaths) : '';
+  });
+  const pathProblem = $derived(mode === 'new-dashboard' && newDashName.trim() ? dashboardPathProblem(newDashPath, '', $dashboards) : '');
+  // A new tab's dashboard: the same tree, dashboards only (as Move or copy chooses one for a whole tab).
+  let tabDashChosen = $state('');
+  let tabDashRow = $state<TreeRow | undefined>(undefined);
+  function annotateDashboards(r: TreeRow) {
+    r.selectable = r.kind === 'dashboard';
+  }
 
   // Dashboards are only containers of tabs here; tabs and folders are targets.
   function annotate(r: TreeRow) {
@@ -41,7 +56,7 @@
   }
 
   const tiles = $derived(count === 1 ? '1 tile' : `${count} tiles`);
-  const tabDash = $derived(tabDashId || $dashboards[0]?.id || '');
+  const tabDash = $derived(tabDashRow?.dashboardId ?? '');
 
   const target = $derived.by((): PromoteTarget | null => {
     if (mode === 'existing') {
@@ -52,7 +67,9 @@
     }
     if (!newTabName.trim()) return null;
     if (mode === 'new-tab') return tabDash ? { dashboardId: tabDash, newTab: { name: newTabName.trim() } } : null;
-    return newDashName.trim() ? { newDashboard: { name: newDashName.trim() }, newTab: { name: newTabName.trim() } } : null;
+    return newDashName.trim() && !pathProblem
+      ? { newDashboard: { name: newDashName.trim(), path: newDashPath.trim() }, newTab: { name: newTabName.trim() } }
+      : null;
   });
 
   /** A refused Add (the target dashboard is being edited), shown above the buttons. */
@@ -101,18 +118,36 @@
     {:else}
       {#if mode === 'new-tab'}
         <div class="field">
-          <label for="promote-dash">Dashboard</label>
-          <select id="promote-dash" value={tabDash} onchange={(e) => (tabDashId = (e.currentTarget as HTMLSelectElement).value)}>
-            {#each $dashboards as d (d.id)}
-              <option value={d.id}>{d.name || d.path}</option>
-            {/each}
-          </select>
+          <span class="field-label" id="promote-dash-lbl">Dashboard</span>
+          <DestinationTree
+            dashboards={$dashboards}
+            annotate={annotateDashboards}
+            labelledby="promote-dash-lbl"
+            idPrefix="promote-dash"
+            dashboardsOnly
+            bind:chosen={tabDashChosen}
+            bind:selected={tabDashRow}
+          />
         </div>
       {:else}
         <div class="field">
           <label for="promote-new-dash">New dashboard name</label>
           <input id="promote-new-dash" type="text" placeholder="e.g. Media" bind:value={newDashName} autocomplete="off" />
-          <span class="hint">A URL path is made from the name.</span>
+        </div>
+        <div class="field">
+          <label for="promote-new-path">Address</label>
+          <input
+            id="promote-new-path"
+            type="text"
+            placeholder="e.g. /media"
+            bind:value={newDashPath}
+            oninput={() => (pathEdited = true)}
+            autocomplete="off"
+            aria-invalid={pathProblem ? 'true' : undefined}
+            aria-describedby={pathProblem ? 'promote-new-path-error promote-new-path-hint' : 'promote-new-path-hint'}
+          />
+          {#if pathProblem}<p class="field-error" id="promote-new-path-error" role="alert">{pathProblem}.</p>{/if}
+          <small class="hint" id="promote-new-path-hint">Made from the name; change it if you like.</small>
         </div>
       {/if}
       <div class="field">

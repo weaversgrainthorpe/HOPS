@@ -88,6 +88,29 @@ export function foldersOf(d: LayoutDashboard, tabId: string): { id: string; labe
 	return out;
 }
 
+/**
+ * Where the destination tree (DestinationTree, audit D5) opens for a remembered place: the rows to expand
+ * (the dashboard, the tab and every folder above the chosen one) and the chosen row's key.
+ */
+export function treePlace(d: LayoutDashboard, tabId: string, folderId?: string): { expanded: string[]; chosen: string } {
+	const expanded = [`d:${d.id}`, `t:${d.id}:${tabId}`];
+	const tab = d.tabs.find((t) => t.id === tabId);
+	if (!tab) return { expanded: [`d:${d.id}`], chosen: '' };
+	if (!folderId) return { expanded: [`d:${d.id}`], chosen: `t:${d.id}:${tabId}` };
+	const path = (c: Container | undefined, trail: string[]): string[] | null => {
+		for (const n of Array.isArray(c?.children) ? c!.children : []) {
+			if (n?.kind !== 'folder') continue;
+			if (n.id === folderId) return trail;
+			const deeper = path(n.content, [...trail, `f:${d.id}:${n.id}`]);
+			if (deeper) return deeper;
+		}
+		return null;
+	};
+	const above = path(tab.root, []);
+	if (!above) return { expanded: [`d:${d.id}`], chosen: `t:${d.id}:${tabId}` };
+	return { expanded: [...expanded, ...above], chosen: `f:${d.id}:${folderId}` };
+}
+
 // ---------------------------------------------------------------- per-browser memory
 
 const LAST_KEY = 'hops.addToHops.last';

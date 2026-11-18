@@ -1,4 +1,5 @@
 import { test, expect, type Page, type BrowserContext } from './fixtures';
+import type { Locator } from '@playwright/test';
 import { getCsrfToken, signInDialog, openSettings, setSetting, closeContext } from '../helpers';
 
 // "Add to HOPS": the bookmarklet on Settings › Dashboards, and the /add page it opens. The query
@@ -57,6 +58,22 @@ async function storedDash(page: Page, id: string) {
 }
 
 const addForm = (page: Page) => page.getByRole('form', { name: 'Add to HOPS' });
+
+// Task 74 (D5): where the tile goes is the shared destination tree (dashboards › tabs › folders).
+const treeRow = (f: Locator, label: string) =>
+  f.getByRole('tree').locator('li[role=treeitem]').filter({ has: f.page().locator('span.name', { hasText: new RegExp(`^\\s*${label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(\\s*\\(this dashboard\\))?\\s*$`) }) });
+async function expand(row: Locator) {
+  if ((await row.getAttribute('aria-expanded')) !== 'true') await row.locator('button.chev').click();
+}
+/** Chooses a tab (and a folder in it) on a dashboard. */
+async function choose(f: Locator, dash: string, tab: string, folder?: string) {
+  await expand(treeRow(f, dash));
+  if (!folder) return treeRow(f, tab).locator('span.name').click();
+  await expand(treeRow(f, tab));
+  await treeRow(f, folder).locator('span.name').click();
+}
+/** The chosen place's row. */
+const chosenRow = (f: Locator) => f.getByRole('tree').locator('li[role=treeitem][aria-selected=true]');
 const addUrl = (o: Record<string, string>) => `/add?${new URLSearchParams(o).toString()}`;
 
 test('signed out: /add asks to sign in first, then shows the prefilled form', async ({ browser, page: admin }) => {
@@ -87,9 +104,8 @@ test('Add puts the tile on the chosen dashboard, tab and folder; then Open the d
   const d = await importDash(page, context);
   await page.goto(addUrl({ url: 'https://tool.addh.test/', name: 'My Tool' }));
   const f = addForm(page);
-  await f.getByLabel('Dashboard').selectOption({ label: d.name });
-  await f.getByLabel('Tab').selectOption({ label: 'Second' });
-  await expect(f.getByLabel('Folder (optional)')).toHaveValue('');
+  await choose(f, d.name, 'Second');
+  await expect(chosenRow(f)).toContainText('Second');
   await f.getByRole('button', { name: 'Add' }).click();
   await expect(page.getByText(`Added “My Tool” to ${d.name}.`)).toBeVisible();
   let stored = await storedDash(page, d.id);
@@ -102,9 +118,8 @@ test('Add puts the tile on the chosen dashboard, tab and folder; then Open the d
 
   // The browser remembers where it last added; into the folder this time.
   await page.goto(addUrl({ url: 'https://tool2.addh.test/', name: 'In Folder' }));
-  await expect(f.getByLabel('Dashboard')).toHaveValue(d.id);
-  await expect(f.getByLabel('Tab')).toHaveValue(d.t2);
-  await f.getByLabel('Folder (optional)').selectOption({ label: 'Media' });
+  await expect(chosenRow(f)).toContainText('Second');
+  await choose(f, d.name, 'Second', 'Media');
   await f.getByRole('button', { name: 'Add' }).click();
   await expect(page.getByText(/Added “In Folder”/)).toBeVisible();
   stored = await storedDash(page, d.id);
@@ -123,9 +138,10 @@ test('a javascript: or data: address is refused, visibly, and Add creates nothin
     const f = addForm(page);
     await expect(page.getByRole('alert', { name: 'Problems with the page details' })).toContainText("The page address can't be used");
     await expect(f.getByLabel('Address', { exact: true })).toHaveValue('');
-    await f.getByLabel('Dashboard').selectOption({ label: d.name });
+    await choose(f, d.name, 'Main');
     await f.getByRole('button', { name: 'Add' }).click();
-    await expect(f.locator('#add-error')).toContainText("That URL can't be used");
+    // Task 74 (D6): the tile dialog's check and words, at the Address field.
+    await expect(f.locator('#add-url-error')).toContainText('Enter an address');
     expect((await storedDash(page, d.id)).revision).toBe(before.revision);
   }
 });
@@ -143,7 +159,7 @@ test('opening /add creates nothing until Add is clicked', async ({ page, context
   });
   await page.goto(addUrl({ url: 'https://idle.addh.test/', name: 'Zqx Unclicked' }));
   await expect(addForm(page)).toBeVisible();
-  await addForm(page).getByLabel('Dashboard').selectOption({ label: d.name });
+  await choose(addForm(page), d.name, 'Main');
   await expect(addForm(page).getByTestId('add-lookup')).toHaveText(/^Couldn't look up this address: /);
   await page.waitForTimeout(500);
   expect(writes).toEqual([]);
@@ -199,8 +215,8 @@ test('while editing: /add proposes that dashboard and tab, adds INTO the draft (
 
   await bookmarkOnHops(page, { url: 'https://showcase.addh.test/', name: 'Showcase Tool' });
   const f = addForm(page);
-  await expect(f.getByLabel('Dashboard')).toHaveValue(d.id);
-  await expect(f.getByLabel('Tab')).toHaveValue(d.t2);
+  await expect(chosenRow(f)).toContainText('Second');
+  await expect(f.locator('#add-where-hint')).toContainText(d.name);
   await expect(page.getByTestId('add-target')).toHaveText(`Adding to ${d.name}`);
   await expect(page.getByText(`Adds to your unsaved changes on ${d.name}.`)).toBeVisible();
   await f.getByRole('button', { name: 'Add' }).click();
@@ -230,8 +246,8 @@ test('not editing: /add proposes the dashboard last viewed in this browser', asy
   await page.getByRole('tab', { name: 'Second' }).click();
   await page.goto(addUrl({ url: 'https://viewed.addh.test/', name: 'Viewed' }));
   const f = addForm(page);
-  await expect(f.getByLabel('Dashboard')).toHaveValue(d.id);
-  await expect(f.getByLabel('Tab')).toHaveValue(d.t2);
+  await expect(chosenRow(f)).toContainText('Second');
+  await expect(f.locator('#add-where-hint')).toContainText(d.name);
   await expect(page.getByTestId('add-target')).toHaveText(`Adding to ${d.name}`);
   await expect(page.getByText(/Adds to your unsaved changes/)).toHaveCount(0);
 });
@@ -278,7 +294,7 @@ test('an edit with unsaved changes in another tab: told up front; Add hands the 
   try {
     await b.goto(addUrl({ url: 'https://grafana.addh.test/', name: 'Grafana' }));
     const f = addForm(b);
-    await f.getByLabel('Dashboard').selectOption(d.id);
+    await choose(f, d.name, 'Main');
     // Before any input: the note says where the tile will go.
     await expect(b.getByTestId('presence-note')).toHaveText(`${d.name} is open for editing in another tab — the tile will be added to that edit.`);
     await expect(b.getByTestId('add-lookup')).toHaveText(/^Couldn't look up this address: .+\. Choose a name and icon yourself\.$/); // never silent
@@ -308,7 +324,7 @@ test('a clean edit in another tab: Add saves directly; that tab follows the new 
   try {
     await b.goto(addUrl({ url: 'https://direct.addh.test/', name: 'Direct One' }));
     const f = addForm(b);
-    await f.getByLabel('Dashboard').selectOption(d.id);
+    await choose(f, d.name, 'Main');
     await expect(b.getByTestId('presence-note')).toHaveText(`${d.name} is open for editing in another tab with no unsaved changes — the tile will be saved and that tab updated.`);
     await f.getByRole('button', { name: 'Add' }).click();
     await expect(b.getByText(`Added “Direct One” to ${d.name}. The tab editing it was updated.`)).toBeVisible();
@@ -347,7 +363,7 @@ test('the hand-off is not acknowledged: a visible failure with Copy / Retry; the
   try {
     await b.goto(addUrl({ url: 'https://handoff.addh.test/', name: 'Zqx Handoff' }));
     const f = addForm(b);
-    await f.getByLabel('Dashboard').selectOption(d.id);
+    await choose(f, d.name, 'Main');
     await expect(b.getByTestId('presence-note')).toContainText('the tile will be added to that edit');
     await f.getByRole('button', { name: 'Add' }).click();
     await expect(f.locator('#add-error')).toContainText("didn't confirm it took the tile", { timeout: 6000 });

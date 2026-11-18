@@ -1,4 +1,5 @@
 <script lang="ts">
+  import DestinationTree, { type TreeRow } from '$lib/components/editor/DestinationTree.svelte';
   import { linkUrlProblem } from '$lib/utils/tileUrl';
   import CopyButton from '$lib/components/shared/CopyButton.svelte';
   import { errorReason } from '$lib/utils/errors';
@@ -40,7 +41,7 @@
   import { toast } from '$lib/stores/toast';
   import { watchPresence, chooseRoute, newId, type Presence, type PresenceWatch, type AddRoute } from '$lib/utils/editPresence';
   import {
-    parseAddParams, foldersOf, readLastTarget, writeLastTarget, readLastViewed, resolveAddDefault,
+    parseAddParams, foldersOf, treePlace, readLastTarget, writeLastTarget, readLastViewed, resolveAddDefault,
     cleanName, URL_MAX
   } from '$lib/utils/addToHops';
   import type { LayoutDashboard, TileNode } from '$lib/types/layout';
@@ -78,6 +79,25 @@
   const dash = $derived(intoDraft && editingDraft ? editingDraft : stored);
   const tabs = $derived(dash?.tabs ?? []);
   const folders = $derived(dash && tabId ? foldersOf(dash, tabId) : []);
+  // THE destination chooser (DestinationTree, audit D5): the dashboards, each with its tabs and folders,
+  // the edited dashboard as its draft. It opens on the remembered place once that is known.
+  const treeDashboards = $derived(list.map((d) => (d.id === editingId && editingDraft ? editingDraft : d)));
+  let treeReady = $state(false);
+  let treeOpen = $state<{ expanded: string[]; chosen: string }>({ expanded: [], chosen: '' });
+  let treeChosen = $state('');
+  let treeSelected = $state<TreeRow | undefined>(undefined);
+  let treeGone = $state(false);
+  // Only tabs and folders are destinations.
+  function annotateTree(r: TreeRow) {
+    if (r.kind === 'dashboard') r.selectable = false;
+  }
+  $effect(() => {
+    const row = treeSelected;
+    if (!row || !row.tabId) return;
+    dashboardId = row.dashboardId;
+    tabId = row.tabId;
+    folderId = row.folderId ?? '';
+  });
 
   // Default: the dashboard you came from (resolveAddDefault: open edit, last viewed, last added to).
   let defaulted = false;
@@ -89,6 +109,13 @@
     dashboardId = d.dashboardId;
     tabId = d.tabId ?? '';
     folderId = d.folderId ?? '';
+  });
+  // The tree opens once the default is known (it reads where to open only when it is first drawn).
+  $effect(() => {
+    if (treeReady || !defaulted || !dash || !tabId) return;
+    treeOpen = treePlace(dash, tabId, folderId || undefined);
+    treeChosen = treeOpen.chosen;
+    treeReady = true;
   });
   // A dashboard picked (or a remembered tab gone): its remembered tab, else its first.
   $effect(() => {
@@ -473,21 +500,27 @@
         </ul>
       {/if}
       <form onsubmit={add} aria-label="Add to HOPS" novalidate>
-        <label for="add-dashboard">Dashboard</label>
-        <select id="add-dashboard" bind:value={dashboardId} onchange={() => { tabId = ''; folderId = ''; }}>
-          {#each list as d (d.id)}<option value={d.id}>{d.name}</option>{/each}
-        </select>
-
-        <label for="add-tab">Tab</label>
-        <select id="add-tab" bind:value={tabId} onchange={() => (folderId = '')}>
-          {#each tabs as t (t.id)}<option value={t.id}>{t.name}</option>{/each}
-        </select>
-
-        <label for="add-folder">Folder (optional)</label>
-        <select id="add-folder" bind:value={folderId}>
-          <option value="">None: straight on the tab</option>
-          {#each folders as f (f.id)}<option value={f.id}>{f.label}</option>{/each}
-        </select>
+        <span class="field-label" id="add-where-label">Where it goes</span>
+        {#if treeReady}
+          <DestinationTree
+            dashboards={treeDashboards}
+            annotate={annotateTree}
+            labelledby="add-where-label"
+            idPrefix="add-where"
+            initiallyExpanded={treeOpen.expanded}
+            currentId={editingId ?? ''}
+            bind:chosen={treeChosen}
+            bind:selected={treeSelected}
+            bind:gone={treeGone}
+          />
+        {:else}
+          <p class="muted">Loading…</p>
+        {/if}
+        {#if treeGone}<p class="field-error" role="alert">That place no longer exists. Choose another.</p>{/if}
+        <p class="hint" id="add-where-hint">
+          {#if stored}Adds to {stored.name}{#if tabs.find((t) => t.id === tabId)} › {tabs.find((t) => t.id === tabId)?.name}{/if}{#if folderId && folders.find((f) => f.id === folderId)} › {folders.find((f) => f.id === folderId)?.label}{/if}.{/if}
+          Open a dashboard to see its tabs and folders.
+        </p>
 
         <label for="add-name">Name</label>
         <input id="add-name" type="text" bind:value={name} maxlength="100" autocomplete="off" />
@@ -554,8 +587,7 @@
   .field-label {
     margin-top: 0.5rem;
   }
-  input,
-  select {
+  input {
     width: 100%;
     box-sizing: border-box;
   }

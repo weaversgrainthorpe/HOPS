@@ -54,7 +54,13 @@ async function setSize(page: Page, label: string) {
   const dlg = page.getByRole('dialog', { name: 'Edit dashboard' });
   await dlg.getByRole('tab', { name: 'Settings' }).click();
   await expect(dlg.getByText('The size of tiles and folders you add from now on. Tiles and folders you already have keep their size.')).toBeVisible();
-  await dlg.getByLabel('Size for new tiles and folders').selectOption({ label });
+  // The shared SizeSlider (Task 74 D3): Home to the smallest, then one step right per size.
+  const slider = dlg.getByRole('slider', { name: 'Size for new tiles and folders' });
+  const SIZES = ['Small', 'Small+', 'Medium', 'Medium+', 'Large'];
+  await slider.focus();
+  await slider.press('Home');
+  for (let i = 0; i < SIZES.indexOf(label); i++) await slider.press('ArrowRight');
+  await expect(slider).toHaveAttribute('aria-valuetext', label);
   await dlg.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(dlg).toHaveCount(0);
 }
