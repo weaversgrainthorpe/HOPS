@@ -72,7 +72,5 @@
 <style>
   .known { display: inline-flex; align-items: center; gap: 0.3rem; font-size: 0.85rem; }
   .add { white-space: nowrap; }
-  .known { color: var(--text-secondary); text-decoration: none; }
-  .known:hover { text-decoration: underline; }
   .fail { font-size: 0.82rem; color: var(--color-error-text); }
 </style>

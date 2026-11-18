@@ -116,5 +116,4 @@
   p { margin: 0.4rem 0; line-height: 1.45; }
   .muted { color: var(--text-secondary); font-size: 0.9rem; }
   .head { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; align-items: baseline; justify-content: space-between; }
-  .head a:hover { text-decoration: underline; }
 </style>

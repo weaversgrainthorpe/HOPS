@@ -660,7 +660,7 @@
   {:else}
     <p class="muted small">
       Computers reach HOPS at <span class="path">{savedAddress}</span>. Change this only if that computer reaches HOPS by another address.
-      <button type="button" class="link" onclick={() => (editingAddress = true)}>Change</button>
+      <Button variant="secondary" size="small" onclick={() => (editingAddress = true)}>Change</Button>
     </p>
   {/if}
   {@render httpWarning()}
@@ -1400,15 +1400,6 @@
   /* Text uses the section's width (the settings width rule); an input keeps a sensible width. */
   .field input {
     max-width: 40rem;
-  }
-  .link {
-    background: none;
-    border: none;
-    padding: 0;
-    color: inherit;
-    text-decoration: underline;
-    cursor: pointer;
-    font: inherit;
   }
   /* Add a computer */
   .intro {

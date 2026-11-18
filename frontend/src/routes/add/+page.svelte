@@ -560,9 +560,6 @@
     margin-top: 1rem;
     flex-wrap: wrap;
   }
-  .actions a {
-    text-decoration: none;
-  }
   .muted {
     color: var(--text-secondary);
   }

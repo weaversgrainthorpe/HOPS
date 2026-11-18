@@ -249,11 +249,6 @@
     color: var(--text-secondary);
   }
 
-  .notice a {
-    color: inherit;
-    text-decoration: underline;
-  }
-
   .updating {
     margin: 0 0 0.5rem;
     font-size: 0.9rem;

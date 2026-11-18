@@ -867,7 +867,7 @@
               <button type="button" aria-pressed={diffFilter === 'gone'} onclick={() => (diffFilter = 'gone')}>Gone <span class="count" aria-label={`${diff.counts.gone} in all`}>{diff.counts.gone}</span></button>
             </div>
             {#if hiddenTicked > 0}
-              <p class="muted" data-testid="hidden-ticked">{hiddenTickedMessage(hiddenTicked)} <button class="link-btn" onclick={() => (diffFilter = 'all')}>Show all</button></p>
+              <p class="muted" data-testid="hidden-ticked">{hiddenTickedMessage(hiddenTicked)} <Button variant="secondary" size="small" onclick={() => (diffFilter = 'all')}>Show all</Button></p>
             {/if}
           {:else}
             <div class="diff-summary" data-testid="diff-summary">First scan of this range — nothing to compare.</div>
@@ -932,9 +932,9 @@
       {/if}
       <div class="curate-toolbar">
         <div class="bulk">
-          <Button variant="ghost" size="small" onclick={() => toggleAll(true)}>Tick all</Button>
-          <Button variant="ghost" size="small" onclick={() => toggleAll(false)}>Untick all</Button>
-          <Button variant="ghost" size="small" onclick={selectAllHigh}>Tick all likely matches</Button>
+          <Button variant="secondary" size="small" onclick={() => toggleAll(true)}>Tick all</Button>
+          <Button variant="secondary" size="small" onclick={() => toggleAll(false)}>Untick all</Button>
+          <Button variant="secondary" size="small" onclick={selectAllHigh}>Tick all likely matches</Button>
         </div>
         <div class="bulk">
           {#if promotedCount > 0}
@@ -1300,7 +1300,6 @@
     .inline-input { min-width: 7rem; }
   }
   .open-link {
-    text-decoration: none;
     white-space: nowrap;
   }
 
@@ -1331,7 +1330,6 @@
      the checkbox cell takes the row's accent so it doesn't look ticked. */
   .diff-bar { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin: 0 0 12px; }
   .diff-summary { color: var(--text-primary); }
-  .link-btn { background: none; border: 0; padding: 0; color: var(--accent-solid); text-decoration: underline; cursor: pointer; font: inherit; }
   .diff-error { margin-bottom: 12px; }
   table.results tbody.result.promoted { background: rgba(168,85,247,0.04); }
   table.results tbody.result.promoted td { color: var(--text-secondary); }

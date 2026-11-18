@@ -229,13 +229,52 @@ body {
   line-height: 1.6;
 }
 
+/* THE link (UI rulebook 1): underlined everywhere, in the accent text colour. Hover goes darker on light
+   themes and lighter on dark ones, so it only ever gains contrast (--accent-text is >= 4.5:1 on every
+   preset). Visited looks the same. No component keeps a link style of its own (linkGuard.test.ts). */
 a {
   color: var(--accent-text);
-  text-decoration: none;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
 }
 
 a:hover {
-  color: var(--accent-hover);
+  color: color-mix(in srgb, var(--accent-text) 70%, white);
+}
+[data-theme="light"] a:hover {
+  color: color-mix(in srgb, var(--accent-text) 70%, black);
+}
+
+/* Inside problem, warning or information text (a banner, alert, information box, field error, careful
+   intro or toast) a link takes the colour of the words around it, still underlined. :where() keeps
+   this as weak as `a`, so a link drawn as a button (.btn-*) keeps its own colours. */
+:where(.status-banner, .alert-error, .alert-warning, .alert-success, .info-box, .field-error, .lede-aside, .toast) a,
+:where(.status-banner, .alert-error, .alert-warning, .alert-success, .info-box, .field-error, .lede-aside, .toast) a:hover {
+  color: inherit;
+}
+:where(.status-banner, .alert-error, .alert-warning, .alert-success, .info-box, .field-error, .lede-aside, .toast) a:hover {
+  text-decoration-thickness: 2px;
+}
+
+/* The only links that aren't underlined: navigation menus (the navbar, the dashboard switcher) and the
+   Settings sidebar. Their own components give them their colours. */
+:where(nav, [role="menu"]) a {
+  text-decoration: none;
+}
+
+/* THE way back from a Settings page that isn't in the sidebar (shared/BackLink): "‹ Parent", above the
+   title. A link like any other: accent and underlined. */
+.back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin: 0 0 0.75rem;
+  padding: 0.25rem 0.1rem;
+  font-weight: 500;
+}
+.back-link .chevron {
+  font-size: 1.3em;
+  line-height: 1;
 }
 
 button {
@@ -858,10 +897,10 @@ button[aria-busy="true"]:disabled {
 }
 
 /* THE link to another Settings place ("Settings › Global settings › Uploads", "Change in Settings › …"):
-   the page's own text colour, underlined, on every page (consistency P1). */
+   a link like any other (rulebook 1: accent in normal text, the colour around it inside coloured text).
+   The class stays as the marker the tests and the census look for. */
 .settings-link {
-  color: var(--text-primary);
-  text-decoration: underline;
+  overflow-wrap: anywhere;
 }
 
 /* THE "manage it in Settings" line under a picker's or a dialog's category drop-down

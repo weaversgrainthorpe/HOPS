@@ -105,9 +105,7 @@
   }
 
   .notice-link {
-    color: inherit;
     font-weight: 600;
-    text-decoration: underline;
     white-space: nowrap;
   }
 

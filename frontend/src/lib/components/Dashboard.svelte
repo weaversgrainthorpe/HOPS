@@ -1,6 +1,7 @@
 <script lang="ts">
   import { clamp01 } from '$lib/utils/opacity';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
+  import Button from '$lib/components/shared/Button.svelte';
   import LoadError from '$lib/components/shared/LoadError.svelte';
   import { iconSrc } from '$lib/utils/packagedIcon';
   import type { HeaderConfig, Background } from '$lib/types';
@@ -933,10 +934,7 @@
         <div class="empty-dashboard">
           <p>No tabs yet on this dashboard</p>
           <p class="hint">Tabs let you organise tiles and folders by purpose (e.g. Media, Tools, Networking).</p>
-          <button class="add-first-tab-btn" onclick={handleAddTab}>
-            <Icon icon="mdi:plus" width="20" />
-            Add your first tab
-          </button>
+          <Button variant="primary" icon="mdi:plus" class="add-first-tab-btn" onclick={handleAddTab}>Add your first tab</Button>
         </div>
       {/if}
       <EditorDialogs
@@ -965,7 +963,7 @@
     <div class="empty-dashboard">
       <p>No tabs yet on this dashboard</p>
       <p class="hint">Tabs let you organise tiles and folders by purpose (e.g. Media, Tools, Networking).</p>
-      <a href="/settings">Open settings</a>
+      <a class="btn-primary" href="/settings">Open settings</a>
     </div>
   {/if}
 </div>
@@ -1405,25 +1403,4 @@
     max-width: 32rem;
   }
 
-  .empty-dashboard a,
-  .add-first-tab-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.5rem;
-    padding: 0.75rem 1.5rem;
-    background: var(--accent-solid);
-    color: var(--on-accent);
-    border: none;
-    border-radius: 0.5rem;
-    text-decoration: none;
-    font-size: 0.9375rem;
-    font-weight: 500;
-    cursor: pointer;
-    transition: background var(--transition-normal);
-  }
-
-  .empty-dashboard a:hover,
-  .add-first-tab-btn:hover {
-    background: var(--accent-solid-hover);
-  }
 </style>

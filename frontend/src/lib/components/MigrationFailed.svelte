@@ -65,11 +65,11 @@
     Please report the problem, with the message above, at
     <a href="https://github.com/weaversgrainthorpe/HOPS/issues" rel="noopener noreferrer" target="_blank">github.com/weaversgrainthorpe/HOPS/issues</a>.
     {#if signedIn}
-      Your backups are also listed in <a class="open-backups btn-secondary btn-sm" href="/settings/backups">Settings › Backups</a>.
+      Your backups are also listed in <a class="settings-link" href="/settings/backups">Settings › Backups</a>.
     {:else if onSettingsPage}
       Signed in, your backups are listed under Backups on this page.
     {:else}
-      Signed in, your backups are listed in <a href="/settings">Settings › Backups</a>.
+      Signed in, your backups are listed in <a class="settings-link" href="/settings">Settings › Backups</a>.
     {/if}
   </p>
 </main>
@@ -103,14 +103,4 @@
     font-size: 0.85rem;
   }
 
-  .open-backups {
-    margin-left: 0.5rem;
-    text-decoration: none;
-  }
-
-  a:not(.open-backups) {
-    color: var(--accent-text);
-    font-weight: 600;
-    text-decoration: underline;
-  }
 </style>

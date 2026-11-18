@@ -17,6 +17,7 @@
   import LoadError from '$lib/components/shared/LoadError.svelte';
   import EmptyState from '$lib/components/shared/EmptyState.svelte';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
+  import Button from '$lib/components/shared/Button.svelte';
   import { get } from 'svelte/store';
   import {
     startLinkCheck, getLinkCheck, getLastLinkCheck, cancelLinkCheck, saveDashboardV3, ConflictError,
@@ -565,7 +566,7 @@
       </div>
       <p class="showing" data-showing>
         {showingText(shown.length, rows.length)}
-        {#if filtering(view)}· <button type="button" class="link" onclick={clearFilters}>Clear filters</button>{/if}
+        {#if filtering(view)}· <Button variant="secondary" size="small" onclick={clearFilters}>Clear filters</Button>{/if}
       </p>
       <div class="tools">
         {#if tickable.length > 0}
@@ -739,15 +740,6 @@
   .showing {
     color: var(--text-secondary);
     font-size: 0.9rem;
-  }
-  .link {
-    background: none;
-    border: none;
-    padding: 0;
-    color: var(--accent-solid);
-    text-decoration: underline;
-    cursor: pointer;
-    font: inherit;
   }
   .all {
     display: inline-flex;

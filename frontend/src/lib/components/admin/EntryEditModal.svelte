@@ -1191,15 +1191,6 @@
     color: var(--text-secondary);
   }
 
-  small a {
-    color: var(--accent-text);
-    text-decoration: none;
-  }
-
-  small a:hover {
-    text-decoration: underline;
-  }
-
   .modal-actions {
     display: flex;
     align-items: center;

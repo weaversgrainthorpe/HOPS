@@ -29,11 +29,11 @@ describe('Button component', () => {
 		expect(container.querySelector('button')).toHaveClass('btn-danger');
 	});
 
-	it('applies the requested size class', () => {
-		const { container } = render(Button, {
-			props: { size: 'large', children: textSnippet('Big') }
-		});
-		expect(container.querySelector('button')).toHaveClass('btn-large');
+	it('draws small as the shared .btn-sm, medium as the plain kind', () => {
+		const small = render(Button, { props: { size: 'small', children: textSnippet('Small') } });
+		expect(small.container.querySelector('button')).toHaveClass('btn-sm');
+		const medium = render(Button, { props: { children: textSnippet('Medium') } });
+		expect(medium.container.querySelector('button')).not.toHaveClass('btn-sm');
 	});
 
 	it('applies full-width modifier', () => {

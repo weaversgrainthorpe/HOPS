@@ -99,7 +99,7 @@
         <div class="problem" role="alert" data-testid="run-refused">
           {#if run.error.reason}<p class="muted">{run.error.reason}</p>{/if}
           {#if run.error.link}
-            <p><a href={run.error.link.href} class="btn-primary helper-link" onclick={close}><Icon icon="mdi:cog-outline" width="18" /> {run.error.link.text}</a></p>
+            <p><a href={run.error.link.href} class="settings-link" onclick={close}>{run.error.link.text}</a></p>
           {/if}
         </div>
       {/if}
@@ -247,14 +247,10 @@
     justify-content: flex-end;
     width: 100%;
   }
-  .actions button,
-  .helper-link {
+  .actions button {
     display: inline-flex;
     align-items: center;
     gap: 0.35rem;
-  }
-  .helper-link {
-    text-decoration: none;
   }
   :global(.script-spin) {
     animation: script-spin 1s linear infinite;

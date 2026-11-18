@@ -114,4 +114,14 @@ describe('button vocabulary', () => {
       .sort();
     expect(own).toEqual(KNOWN_FILE_INPUTS);
   });
+
+  // UI rulebook 15 (Decision 10): "ghost" is retired, and Button draws app.css's .btn-* classes with no
+  // copy of its own.
+  it('no ghost buttons, and Button keeps no copy of the .btn-* look', () => {
+    const ghosts = files.filter((f) => /variant=["']ghost["']/.test(f.text)).map((f) => f.rel);
+    expect(ghosts).toEqual([]);
+    const button = files.find((f) => f.rel === 'lib/components/shared/Button.svelte')!.text;
+    expect(button).not.toMatch(/\.btn-(primary|secondary|danger|warning|ghost|success)\b[^{]*\{/);
+    expect(button).not.toMatch(/'ghost'/);
+  });
 });

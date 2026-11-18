@@ -624,13 +624,6 @@
     color: var(--text-secondary);
   }
 
-  /* The accent blue is ~3.9:1 on the dark --bg-secondary, and theme presets change that
-     background; the hint's link uses the primary text colour, underlined, so it stays
-     readable on every preset. */
-  .hint a {
-    color: var(--text-primary);
-    text-decoration: underline;
-  }
 
   .suggestions {
     position: absolute;

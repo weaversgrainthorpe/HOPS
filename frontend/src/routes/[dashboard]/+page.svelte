@@ -77,7 +77,7 @@
   <div class="not-found">
     <h1>Dashboard not found</h1>
     <p>The dashboard "/{$page.params.dashboard}" doesn't exist.</p>
-    <a href="/">Go home</a>
+    <a class="btn-primary" href="/">Go home</a>
   </div>
 {/if}
 
@@ -104,19 +104,10 @@
 
   .not-found a {
     margin-top: 1rem;
-    padding: 0.75rem 1.5rem;
-    background: var(--accent-solid);
-    color: var(--on-accent);
-    border-radius: 0.5rem;
-    text-decoration: none;
   }
 
   .error :global(.action-btn) {
     margin-top: 1rem;
     min-height: 44px;
-  }
-
-  .not-found a:hover {
-    background: var(--accent-solid-hover);
   }
 </style>

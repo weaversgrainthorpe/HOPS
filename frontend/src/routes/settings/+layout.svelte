@@ -452,28 +452,6 @@
   }
 
   /* "‹ Discovery": the way back from a page that isn't in the sidebar, above its title (BackLink). */
-  .settings-content :global(.back-link) {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.35rem;
-    margin: 0 0 0.75rem;
-    padding: 0.25rem 0.1rem;
-    color: var(--text-secondary);
-    font-size: 0.95rem;
-    font-weight: 500;
-    text-decoration: none;
-  }
-
-  .settings-content :global(.back-link:hover) {
-    color: var(--text-primary);
-    text-decoration: underline;
-  }
-
-  .settings-content :global(.back-link .chevron) {
-    font-size: 1.3em;
-    line-height: 1;
-  }
-
   .page-title {
     margin: 0 0 1.5rem;
     font-size: var(--font-h1);

@@ -148,11 +148,11 @@
     </div>
 
     <div class="links">
-      <a href="https://github.com/weaversgrainthorpe/HOPS" target="_blank" rel="noopener noreferrer" class="link-btn">
+      <a href="https://github.com/weaversgrainthorpe/HOPS" target="_blank" rel="noopener noreferrer" class="about-link">
         <Icon icon="mdi:github" width="20" />
         GitHub
       </a>
-      <a href="https://github.com/weaversgrainthorpe/HOPS/issues" target="_blank" rel="noopener noreferrer" class="link-btn">
+      <a href="https://github.com/weaversgrainthorpe/HOPS/issues" target="_blank" rel="noopener noreferrer" class="about-link">
         <Icon icon="mdi:bug" width="20" />
         Report issue
       </a>
@@ -255,10 +255,6 @@
     margin-right: 0.25rem;
   }
 
-  .latest a {
-    color: var(--accent-text);
-  }
-
   .latest-note,
   .last-known {
     color: var(--text-secondary);
@@ -295,9 +291,6 @@
     color: var(--color-error-text);
   }
 
-  .offline-copy a {
-    color: var(--accent-text);
-  }
 
   .data-dir {
     margin: 0 0 1.5rem 0;
@@ -346,29 +339,17 @@
 
   .links {
     display: flex;
-    gap: 0.75rem;
+    justify-content: center;
+    gap: 1.5rem;
     margin-bottom: 1.5rem;
   }
 
-  .link-btn {
-    flex: 1;
-    display: flex;
+  .about-link {
+    display: inline-flex;
     align-items: center;
-    justify-content: center;
-    gap: 0.5rem;
-    padding: 0.75rem;
-    background: var(--bg-tertiary);
-    border-radius: 0.5rem;
-    color: var(--text-primary);
-    text-decoration: none;
+    gap: 0.4rem;
     font-size: 0.875rem;
     font-weight: 500;
-    transition: all 0.2s;
-  }
-
-  .link-btn:hover {
-    background: var(--accent-solid);
-    color: var(--on-accent);
   }
 
   .credits {
