@@ -62,7 +62,7 @@ func release(t *testing.T, c *apiClient, id string) map[string]interface{} {
 	return resp
 }
 
-const wantRefusal = "'First' is being edited in another browser (Chrome on Windows, since 10:42). Save or discard there first."
+const wantRefusal = "\"First\" is being edited in another browser (Chrome on Windows, since 10:42). Save or discard there first."
 
 // assertLeaseRefusal checks a 409 lease refusal and its words.
 func assertLeaseRefusal(t *testing.T, what string, code int, resp map[string]interface{}, want string) {
@@ -325,7 +325,7 @@ func TestEditLease_RestoreAndResetRefusedWhileAnyLeaseIsLive(t *testing.T) {
 	take(t, b, "d2", true)
 	c := newClient(t, h) // a third sign-in: both leases are someone else's
 	code, resp = c.do("POST", "/api/config/reset", nil)
-	want := "Nothing was reset: 'First' is being edited in another browser (Chrome on Windows, since 10:42), and so is 1 other dashboard. Save or discard there first."
+	want := "Nothing was reset: \"First\" is being edited in another browser (Chrome on Windows, since 10:42), and so is 1 other dashboard. Save or discard there first."
 	assertLeaseRefusal(t, "reset, two leases", code, resp, want)
 	if resp["others"] != float64(1) {
 		t.Fatalf("others: %v", resp)
@@ -479,7 +479,7 @@ func TestEditLease_TakeOver(t *testing.T) {
 	b.lease = resp["token"].(string)
 
 	// A's renewal and A's save are refused, saying it was taken over.
-	want := "Editing 'First' was taken over in another browser (Firefox on Linux, at 10:42). Your changes here were not saved there."
+	want := "Editing \"First\" was taken over in another browser (Firefox on Linux, at 10:42). Your changes here were not saved there."
 	code, resp = take(t, a, "d1", false)
 	if code != 409 || resp["takenOver"] != true || resp["error"] != want {
 		t.Fatalf("A's renewal: %d %v", code, resp)

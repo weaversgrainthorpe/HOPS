@@ -38,10 +38,8 @@ describe('plain words (batch L)', () => {
     }
   });
   it('1.4: a developer refusal is turned into the plain sentence by its code, wherever HOPS answers', () => {
-    const api = readFileSync(join(SRC, 'lib/utils/api.ts'), 'utf8');
-    expect(api).toMatch(/parsedBody\?\.code === DEVELOPER_REFUSAL_CODE/);
-    for (const rel of ['lib/utils/answerText.ts', 'lib/utils/uploadLimits.ts']) {
-      expect(readFileSync(join(SRC, rel), 'utf8'), rel).toMatch(/\.code === DEVELOPER_REFUSAL_CODE/);
+    for (const rel of ['lib/utils/api.ts', 'lib/utils/answerText.ts', 'lib/utils/uploadLimits.ts']) {
+      expect(readFileSync(join(SRC, rel), 'utf8'), rel).toMatch(/developerRefusalText\(/);
     }
   });
   it('7: no internal words in what the pages say', () => {
@@ -71,5 +69,17 @@ describe('plain words on the server (batch L)', () => {
     expect(go('database/retention.go')).not.toMatch(/Reason: fmt\.Sprintf\("[^"]*ceiling/);
     expect(go('database/backup.go')).not.toMatch(/Reason: fmt\.Sprintf\("[^"]*(ceiling|backup\(s\))/);
     expect(go('api/backup_notices.go')).not.toMatch(/raise the ceiling/);
+  });
+});
+
+describe('Discovery names a tile field as the tile dialog labels it (fix round 1, I-3)', () => {
+  it('every label in discovery_rowcheck.go fieldLabels appears in the tile dialog', () => {
+    const go = readFileSync(resolve(process.cwd(), '../backend/internal/api/discovery_rowcheck.go'), 'utf8');
+    const labels = [...go.matchAll(/\{"[\w.]+", "([^"]+)"\}/g)].map((m) => m[1].split(' › ').pop()!);
+    expect(labels.length).toBeGreaterThan(8);
+    const dialog = ['lib/components/admin/EntryEditModal.svelte', 'lib/components/editor/StatusCheckRules.svelte',
+      'lib/components/editor/StatusCheckSetting.svelte', 'lib/components/editor/TextColourSetting.svelte']
+      .map((rel) => readFileSync(join(SRC, rel), 'utf8')).join('\n');
+    for (const l of labels) expect(dialog, l).toContain(l);
   });
 });

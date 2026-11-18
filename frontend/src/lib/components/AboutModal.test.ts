@@ -86,6 +86,13 @@ describe('AboutModal backend version', () => {
     expect(screen.getByText('This page')).toBeTruthy();
     expect(screen.getByText('HOPS server')).toBeTruthy();
   });
+  it('an rc server with the same version is one Version line, its label shown (fix round 1, I-5)', async () => {
+    vi.mocked(getBackendVersion).mockResolvedValueOnce({ version: `${__APP_VERSION__}-rc1` } as never);
+    render(AboutModal, { onClose: () => {} });
+    expect(await screen.findByText(`${__APP_VERSION__}-rc1`)).toBeTruthy();
+    expect(screen.getByText('Version')).toBeTruthy();
+    expect(screen.queryByText('HOPS server')).toBeNull();
+  });
   it('one Version line when the page and the server agree, never Frontend or Backend', async () => {
     vi.mocked(getBackendVersion).mockResolvedValueOnce({ version: __APP_VERSION__ } as never);
     render(AboutModal, { onClose: () => {} });

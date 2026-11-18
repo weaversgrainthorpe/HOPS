@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { errorReason } from '$lib/utils/errors';
+  import { errorReasonInline, endSentence } from '$lib/utils/errors';
   import { get } from 'svelte/store';
   import { toast } from '$lib/stores/toast';
   import { confirm } from '$lib/stores/confirmModal';
@@ -40,11 +40,11 @@
     try {
       await resetConfig();
     } catch (e) {
-      const msg = errorReason(e);
+      const msg = errorReasonInline(e);
       // Being edited in another browser: already said, with Take over editing (editLease.ts).
       if (e instanceof EditLeaseError) return;
       // The server's sentence may already say nothing was changed ("…so nothing was reset: …").
-      toast.error(/nothing was (reset|changed)/i.test(msg) ? msg : `Factory reset failed: ${msg}. Nothing was changed.`, 0);
+      toast.error(/nothing was (reset|changed)/i.test(msg) ? endSentence(msg) : `Factory reset failed: ${msg}. Nothing was changed.`, 0);
       // A failed safety backup is also a Settings notice until a backup works.
       void refreshServerNotices();
       return;

@@ -11,7 +11,7 @@ import type { LayoutDashboard } from '$lib/types/layout';
 const SINCE = '2026-11-13T09:42:00Z';
 const at = new Date(SINCE);
 const local = `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`;
-const serverWords = (lead = '') => `${lead}'Lab' is being edited in another browser (Chrome on Windows, since 23:59). Save or discard there first.`;
+const serverWords = (lead = '') => `${lead}"Lab" is being edited in another browser (Chrome on Windows, since 23:59). Save or discard there first.`;
 const localWords = (lead = '') => serverWords(lead).replace('since 23:59', `since ${local}`);
 const body = (lead = '') => ({
 	error: serverWords(lead), detail: serverWords(lead), status: 409, editLease: true, dashboardId: 'lab',
@@ -23,7 +23,7 @@ describe('leaseRefusalText', () => {
 		expect(leaseRefusalText(body())).toBe(localWords());
 	});
 	it('gives a taken-over message\'s "at" time in this browser\'s clock too', () => {
-		const over = "Editing 'Lab' was taken over in another browser (Firefox on Linux, at 23:59). Your changes here were not saved there.";
+		const over = "Editing \"Lab\" was taken over in another browser (Firefox on Linux, at 23:59). Your changes here were not saved there.";
 		expect(leaseRefusalText({ ...body(), error: over, detail: over, takenOver: true })).toBe(over.replace('at 23:59', `at ${local}`));
 	});
 	it('is empty for any other refusal, and keeps the words when the time is unreadable', () => {

@@ -213,15 +213,15 @@ func NewRuns(store *Store, reg *Registry) *Runs {
 func tileKey(dash, tile string) string { return dash + "\x00" + tile }
 
 func lostReason(computer string) string {
-	return fmt.Sprintf("The helper on '%s' restarted, which stops a running script, so this run ended early.", computer)
+	return fmt.Sprintf("The helper on \"%s\" restarted, which stops a running script, so this run ended early.", computer)
 }
 
 func offlineReason(computer, action string) string {
-	return fmt.Sprintf("'%s' stopped answering while '%s' ran; its end wasn't seen.", computer, action)
+	return fmt.Sprintf("\"%s\" stopped answering while \"%s\" ran; its end wasn't seen.", computer, action)
 }
 
 func removedReason(computer string) string {
-	return fmt.Sprintf("'%s' was removed from HOPS during this run; its end wasn't seen.", computer)
+	return fmt.Sprintf("\"%s\" was removed from HOPS during this run; its end wasn't seen.", computer)
 }
 
 // What an SSH script tile's dot says about its computer (ComputerStates).

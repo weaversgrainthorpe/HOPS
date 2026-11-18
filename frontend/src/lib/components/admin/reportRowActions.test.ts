@@ -221,13 +221,13 @@ describe.each(cases)('$name rows', (c) => {
   it("another browser's edit lease: the server's words are shown on the row, and the row stays", async () => {
     vi.mocked(confirm).mockResolvedValue(true);
     vi.mocked(api.saveDashboardV3).mockRejectedValue(
-      new api.EditLeaseError("'Home' is being edited in another browser (Chrome on Windows, since 10:42). Save or discard there first.", 'd', 'Home')
+      new api.EditLeaseError("\"Home\" is being edited in another browser (Chrome on Windows, since 10:42). Save or discard there first.", 'd', 'Home')
     );
     c.render();
     const row = await c.row('plex');
     await fireEvent.click(within(row).getByRole('button', { name: 'Delete' }));
     const note = await waitFor(() => { const n = row.querySelector('[data-row-note]'); if (!n) throw new Error('no note'); return n; });
-    expect(note.textContent).toBe("Not deleted: 'Home' is being edited in another browser (Chrome on Windows, since 10:42). Save or discard there first.");
+    expect(note.textContent).toBe("Not deleted: \"Home\" is being edited in another browser (Chrome on Windows, since 10:42). Save or discard there first.");
     expect(document.querySelector(c.rowSelector('plex'))).not.toBeNull();
   });
 
@@ -501,7 +501,7 @@ describe('the safety net and one message', () => {
 
   it("a lease refusal is said on the row once; the toast is fetchAPI's own (with Take over editing)", async () => {
     vi.mocked(confirm).mockResolvedValue(true);
-    const words = "'Home' is being edited in another browser (Chrome on Windows, since 10:42). Save or discard there first.";
+    const words = "\"Home\" is being edited in another browser (Chrome on Windows, since 10:42). Save or discard there first.";
     vi.mocked(api.saveDashboardV3).mockRejectedValue(new api.EditLeaseError(words, 'd', 'Home'));
     render(Duplicates);
     const row = await found('[data-dup-tile="plex"]', 2000);

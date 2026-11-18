@@ -37,7 +37,7 @@ func TestDeveloperRefusalsAreMarked(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	devShaped := regexp.MustCompile(`writeJSONError\(w, "(Invalid JSON|Invalid request body|[A-Za-z ]* (ID|IDs|id|key) required|Missing or invalid|Either |[a-zA-Z]+ must be |Unknown export scope)`)
+	devShaped := regexp.MustCompile(`writeJSONError\(w, "(Invalid JSON|Invalid request body|[A-Za-z ]* (ID|IDs|id|key) required|Missing or invalid|Either |[a-zA-Z]+ must be |Unknown export scope|Not found"|Unknown setting")`)
 	for _, f := range files {
 		if strings.HasSuffix(f, "_test.go") {
 			continue

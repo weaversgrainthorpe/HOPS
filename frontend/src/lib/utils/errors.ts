@@ -32,6 +32,12 @@ export function logWarn(message: string): void {
  */
 export const NO_REASON = "HOPS didn't say why. Try again; if it keeps happening, see Settings › Logs.";
 
+/**
+ * NO_REASON's first clause alone, for a reason shown in brackets while the page is already trying again
+ * (so it never says "Try again" itself).
+ */
+export const NO_REASON_SHORT = "HOPS didn't say why";
+
 /** Why something failed, from a caught error: its message, or NO_REASON (or `fallback`) when it has none. */
 export function errorReason(e: unknown, fallback = NO_REASON): string {
   return e instanceof Error && e.message ? e.message : typeof e === 'string' && e ? e : fallback;

@@ -2,9 +2,20 @@
 // else a plain sentence by status. Never the HTTP status text ("Internal Server Error").
 
 /** The plain refusal for a request HOPS found malformed (a bug in this page, not the user's doing). */
-export const REFUSED_AS_INVALID = 'HOPS refused the change as not valid. Reload the page and try again.';
+export const REFUSED_AS_INVALID = 'HOPS refused that as not valid. Reload the page and try again; if it keeps happening, see Settings › Logs.';
 /** The code HOPS puts on a refusal only a bug in a page can cause (writeDevRefusal on the server). */
 export const DEVELOPER_REFUSAL_CODE = 'developer_refusal';
+
+/**
+ * The plain sentence for an answer body HOPS marked as a developer refusal (its words go to the console and
+ * HOPS's log), else null: the one check every reader of a failed answer uses.
+ */
+export function developerRefusalText(body: unknown, where = ''): string | null {
+  if (!body || typeof body !== 'object' || (body as { code?: unknown }).code !== DEVELOPER_REFUSAL_CODE) return null;
+  const words = (body as { error?: unknown }).error;
+  console.warn(`HOPS refused ${where || 'a request'}: ${typeof words === 'string' ? words : ''}`);
+  return REFUSED_AS_INVALID;
+}
 
 /** What a page says when a change finds this browser signed out. */
 export const SIGNED_OUT_TEXT = "You've been signed out. Reload the page, then sign in again (the gear, top right).";
@@ -36,7 +47,8 @@ export async function failedAnswerText(response: Response): Promise<string> {
     try {
       const b = JSON.parse(text) as { error?: unknown; message?: unknown; code?: unknown } | null;
       // A refusal only a bug in this page can cause: the plain sentence, never the developer's words.
-      if (b && b.code === DEVELOPER_REFUSAL_CODE) return REFUSED_AS_INVALID;
+      const refused = developerRefusalText(b, response.url);
+      if (refused) return refused;
       if (b && typeof b.message === 'string' && b.message) return b.message;
       if (b && typeof b.error === 'string' && b.error) return b.error;
     } catch { /* not JSON: a proxy's page */ }

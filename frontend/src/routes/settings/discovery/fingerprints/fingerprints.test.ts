@@ -290,7 +290,7 @@ describe('Icon fingerprints page', () => {
       await fireEvent.change(input(), { target: { files: [file()] } });
       expect(await screen.findByText('1 added, 1 skipped, 1 refused')).toBeTruthy();
       const table = screen.getByRole('table', { name: 'Import report' });
-      for (const h of ['Line', 'Result', 'Hash', 'Detail']) expect(within(table).getByRole('columnheader', { name: h })).toBeTruthy();
+      for (const h of ['Line', 'Result', 'Icon number', 'Detail']) expect(within(table).getByRole('columnheader', { name: h })).toBeTruthy();
       expect(within(table).getByText('Unknown category "foo"')).toBeTruthy();
       expect(within(table).getByText('Already known as Jellyfin')).toBeTruthy();
       expect(m.importFingerprints).toHaveBeenCalledTimes(1);

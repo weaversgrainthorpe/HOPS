@@ -349,9 +349,10 @@
       if (s.restartRequired) await refreshServerState();
       toast.success(`Saved "${labelFor(s.key)}"`);
     } catch (e) {
-      const msg = e instanceof Error ? e.message : "Couldn't save the setting";
+      const msg = errorReason(e);
       perKeyError[s.key] = msg;
-      toast.error(msg);
+      // The row names the setting; a toast read on its own must too.
+      toast.error(`Not saved "${labelFor(s.key)}": ${msg}`);
     } finally {
       savingKey = null;
     }

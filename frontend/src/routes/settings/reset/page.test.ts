@@ -80,6 +80,18 @@ describe('/settings/reset', () => {
 		expect(seen.some((t) => t.startsWith('success:'))).toBe(false);
 	});
 
+	it('refused with no words from HOPS: one sentence, never a double full stop (Task 72 fix round 1, I-2)', async () => {
+		(api.resetConfig as unknown as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new Error(''));
+		const { seen, unsub } = watchToasts();
+		render(Page);
+		await fireEvent.click(screen.getByRole('button', { name: 'Factory reset' }));
+		await vi.waitFor(() => expect(get(confirmModalState).isOpen).toBe(true));
+		closeConfirmModal(true);
+		await waitFor(() => expect(seen.some((t) => t.startsWith('error:'))).toBe(true));
+		unsub();
+		expect(seen.find((t) => t.startsWith('error:'))).toBe("error:Factory reset failed: HOPS didn't say why. Try again; if it keeps happening, see Settings › Logs. Nothing was changed.");
+	});
+
 	it('done but the reload failed: says exactly that, not "reset failed"', async () => {
 		(api.getConfig as unknown as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new Error('server unreachable'));
 		const { seen, unsub } = watchToasts();

@@ -1,4 +1,4 @@
-import { statusFallbackText, failedAnswerText, SIGNED_OUT_TEXT, REFUSED_AS_INVALID, DEVELOPER_REFUSAL_CODE } from './answerText';
+import { statusFallbackText, failedAnswerText, SIGNED_OUT_TEXT, REFUSED_AS_INVALID, DEVELOPER_REFUSAL_CODE, developerRefusalText } from './answerText';
 import type { Config, DashboardSettings } from '$lib/types';
 import type { LayoutDoc, LayoutDashboard } from '$lib/types/layout';
 import type { ImportResult, ImportPreview, ImportChoice } from './importResult';
@@ -90,7 +90,7 @@ export class ConflictError extends Error {
 
 /**
  * 409 from a write to a dashboard that is being edited in another browser (HOPS's edit lease). The
- * message is the server's sentence ("'Lab' is being edited in another browser (Chrome on Windows,
+ * message is the server's sentence (""Lab" is being edited in another browser (Chrome on Windows,
  * since 10:42). Save or discard there first."), with the time in this browser's clock.
  */
 export class EditLeaseError extends Error {
@@ -345,10 +345,8 @@ async function fetchAPI(endpoint: string, options: RequestInit = {}) {
       }
       // HOPS marks a refusal only a bug in this page can cause with code developer_refusal (Invalid
       // JSON, a missing id): the user gets the plain sentence, the server's words go to the console.
-      if (serverMsg && parsedBody?.code === DEVELOPER_REFUSAL_CODE) {
-        console.warn(`HOPS refused ${endpoint}: ${serverMsg}`);
-        throw new Error(REFUSED_AS_INVALID);
-      }
+      const refused = developerRefusalText(parsedBody, endpoint);
+      if (refused) throw new Error(refused);
       if (serverMsg && response.status === 400 && /^\/dashboards(\/|$|\?)/.test(endpoint) && DEVELOPER_REFUSAL.test(serverMsg)) {
         // The dashboard routes' API-shape refusals are for developers: only a bug sends one. The
         // user gets a plain sentence; the server's words go to the console.

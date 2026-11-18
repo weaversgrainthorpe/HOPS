@@ -739,6 +739,9 @@ func TestAnimationsOldBooleanIsMigrated(t *testing.T) {
 
 func TestBackupCeilingNeverBelowKeepCount(t *testing.T) {
 	s := newTestService(t)
+	if err := s.Validate(KeyBackupKeepDays, "99999"); err == nil || err.Error() != "Use a whole number from 1 to 3650 (or switch it off)." {
+		t.Errorf("ZeroOff range: %v", err)
+	}
 	if err := s.Set(KeyBackupMaxCount, "5"); err == nil {
 		t.Fatal("ceiling 5 below keep 10 accepted")
 	}
@@ -841,6 +844,9 @@ func TestValidateErrorsNameNoKeys(t *testing.T) {
 				t.Errorf("%s=%q: %q names a key or a Go error", d.Key, v, err.Error())
 			}
 		}
+	}
+	if err := s.Validate(KeyBackupKeepDays, "99999"); err == nil || err.Error() != "Use a whole number from 1 to 3650 (or switch it off)." {
+		t.Errorf("ZeroOff range: %v", err)
 	}
 	if err := s.Set(KeyBackupMaxCount, "5"); err == nil || !strings.Contains(err.Error(), `"Never keep more than" can't be less than "Always keep the newest"`) {
 		t.Errorf("max below keep: %v", err)

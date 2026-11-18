@@ -20,7 +20,7 @@ export function folderColourFromBackground(
   if (!bg || bg.type !== 'color') return { ok: false, problem: 'This folder has no colour background.' };
   const v = typeof bg.value === 'string' ? bg.value.trim() : '';
   if (!/^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(v)) {
-    return { ok: false, problem: `Its colour (${v || 'empty'}) isn't a #rrggbb colour, so it can't be used as the folder colour. Pick a folder colour instead.` };
+    return { ok: false, problem: "Its colour can't be read, so it can't become the folder colour. Pick a colour under Colour in Edit folder instead." };
   }
   const op = bg.opacity;
   const opacity = !bg.inherit && typeof op === 'number' && Number.isFinite(op) && op < 1 ? Math.max(0, op) : undefined;

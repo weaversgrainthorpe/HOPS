@@ -262,13 +262,13 @@ var Definitions = []Definition{
 	},
 	{
 		Key: KeyHTTPReadHeaderTimeoutSeconds, Type: "duration_seconds", Default: "10", RestartRequired: true,
-		Description: "How long HOPS waits for a browser or app to start sending what it sends before giving up on the connection. " +
+		Description: "How long HOPS waits for a browser or app to start sending before it gives up on the connection. " +
 			"Protects HOPS from connections that open and then send nothing. You shouldn't need to change this.",
 		Min: 1, Max: 3600,
 	},
 	{
 		Key: KeyHTTPReadTimeoutSeconds, Type: "duration_seconds", Default: "60", RestartRequired: true,
-		Description: "How long HOPS gives a browser to send what it sends. Backups, imports and pictures you upload aren't limited by " +
+		Description: "How long HOPS gives a browser to send one page's worth or one change. Backups, imports and pictures you upload aren't limited by " +
 			"this: HOPS gives each the time its size needs (2 minutes, plus about a minute for every 4 MB). Protects HOPS from " +
 			"connections that send very slowly. You shouldn't need to change this.",
 		Min: 1, Max: 3600,
@@ -281,7 +281,7 @@ var Definitions = []Definition{
 	},
 	{
 		Key: KeyHTTPIdleTimeoutSeconds, Type: "duration_seconds", Default: "120", RestartRequired: true,
-		Description: "How long HOPS keeps a browser's connection open between what it sends, so the next page loads faster. " +
+		Description: "How long HOPS keeps a browser's idle connection open, so the next page loads faster. " +
 			"You shouldn't need to change this.",
 		Min: 1, Max: 3600,
 	},
@@ -714,7 +714,7 @@ func validate(def Definition, value string) error {
 	switch def.Type {
 	case "int", "duration_seconds", "duration_minutes", "duration_hours", "bytes":
 		v, err := strconv.Atoi(value)
-		if err != nil || (def.Min != 0 && v < def.Min) || (def.Max != 0 && v > def.Max) {
+		if err != nil || v < def.Min || (def.Max != 0 && v > def.Max) {
 			return errors.New(rangeText(def))
 		}
 	case "bool":
@@ -764,10 +764,15 @@ func rangeText(def Definition) string {
 	case "duration_hours":
 		unit = " of hours"
 	}
-	if hi == 0 {
-		return fmt.Sprintf("Use a whole number%s of at least %d.", unit, lo)
+	off := ""
+	if def.ZeroOff && lo <= 0 {
+		// 0 is "off" (its row's tick box), not an amount.
+		lo, off = 1, " (or switch it off)"
 	}
-	return fmt.Sprintf("Use a whole number%s from %d to %d.", unit, lo, hi)
+	if hi == 0 {
+		return fmt.Sprintf("Use a whole number%s of at least %d%s.", unit, lo, off)
+	}
+	return fmt.Sprintf("Use a whole number%s from %d to %d%s.", unit, lo, hi, off)
 }
 
 func containsString(haystack []string, needle string) bool {

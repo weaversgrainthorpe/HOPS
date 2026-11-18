@@ -2541,10 +2541,11 @@ the scan.
   on how many hosts, and when it last did.
 - **Unrecognised services**: every web service from your past scans that
   no detector recognised, one row per host and port, with its title,
-  server header, HTTP status and favicon hash.
+  server header, HTTP status and site icon number (the number that
+  identifies the small icon a site shows in the browser tab).
 
 Click **Create detector** on a row: the detector form opens filled in with
-the port, title, server and favicon hash. Adjust the signatures, save, and
+the port, title, server and site icon number. Adjust the signatures, save, and
 scan again: the next scan recognises it.
 
 ### Detectors
@@ -2573,8 +2574,9 @@ other long lists, with **Rows per page**.
   - **Header keys (one per line)**: a response header that gives the
     service away (for example a custom `X-…` header);
   - **Site icon numbers (one per line)**: the number that identifies the
-    page's favicon. Often the most reliable, as favicons rarely change
-    between versions. A detector with only a favicon hash is fine.
+    small icon the site shows in the browser tab. Often the most reliable,
+    as a site's icon rarely changes between versions. A detector with only
+    a site icon number is fine.
   - **Body patterns, Title patterns and Header patterns**: the same
     idea, but each line is a case-insensitive regular expression, so a
     renamed page or a slightly different title still matches. Write a
@@ -2639,42 +2641,43 @@ above the list says how many were filed there until your next import.
 
 ### Icon fingerprints
 
-When no detector claims a service, HOPS can still name it from its favicon.
+When no detector claims a service, HOPS can still name it from its site
+icon (the small icon it shows in the browser tab).
 **Settings › Discovery › Icon fingerprints** is that list: each entry has a
-favicon hash, a name, a category and an icon. A detector's own favicon
-hashes are checked first; this list is the fallback, and gives *Medium*
+site icon number, a name, a category and an icon. A detector's own site
+icon numbers are checked first; this list is the fallback, and gives *Medium*
 confidence.
 
-- **Browse and filter.** Filter by name, hash or category; the list shows
+- **Browse and filter.** Filter by name, icon number or category; the list shows
   100 entries a page.
 - **Add fingerprint** makes your own entry. The icon can be an uploaded
   icon, a built-in icon or an icon-set name such as `mdi:server`. You can
   edit and delete your own entries.
 - **Built-in entries.** HOPS ships a small list of fingerprints for common
   apps (for example Sonarr, Radarr, Uptime Kuma and Proxmox). Each one was
-  checked against the favicon the real app serves, so the list is short on
+  checked against the site icon the real app serves, so the list is short on
   purpose. They show **Built-in** in the list; you can't edit or delete
   them.
 - **Turn off** stops a built-in entry from naming anything, for example
   if it names one of your services wrongly. Its row shows **Off**,
   and scans and address lookups ignore it. **Turn on** brings it back.
 - **Your own name for a built-in's icon.** Switch the built-in off first;
-  then **Add fingerprint** (or **Recognise this icon…**) with the same hash
-  gives it your own name, category and icon. While your own entry exists,
+  then **Add fingerprint** (or **Recognise this icon…**) with the same icon
+  number gives it your own name, category and icon. While your own entry exists,
   **Turn on** on the built-in is refused, and its row says to delete your
   own one first: one icon is only ever matched by one entry.
 - **Recognise this icon.** On a scan's result and on an unidentified service in
   [Diagnostics](#diagnostics), **Recognise this icon…**
-  opens the form pre-filled, so future scans name the service from its favicon; you can use the site's own icon, converted if
-  needed. If HOPS already knows the favicon the result shows **Known as
+  opens the form pre-filled, so future scans name the service from its site icon; you can use the site's own icon, converted if
+  needed. If HOPS already knows the site icon the result shows **Known as
   *name***, linking to the entry. If the check can't be made, the result says
   "Could not check" and offers **Retry**.
 
 #### Import and export
 
 **Import CSV** adds many entries at once. The first line must be exactly
-`hash,name,category,icon`; `icon` is optional. The hash is the signed
-32-bit favicon hash (the number shown for an unidentified service in
+`hash,name,category,icon`; `icon` is optional. `hash` is the site icon
+number (a whole number, possibly negative, as shown for an unidentified service in
 [Diagnostics](#diagnostics)). A file with a different header is refused
 whole. Limits: 1 MB and 5,000 lines per file, and 5,000 entries in all.
 

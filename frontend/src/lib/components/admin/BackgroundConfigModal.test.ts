@@ -512,7 +512,7 @@ describe('folder background: pictures only', () => {
         level: 'folder', background: { type: 'color', value: 'rebeccapurple' }, onSave: vi.fn(), onCancel: vi.fn(), onUseAsFolderColour: vi.fn()
       });
       expect(screen.queryByRole('button', { name: 'Use as folder colour' })).toBeNull();
-      expect(screen.getByText(/rebeccapurple.*can't be used as the folder colour/)).toBeInTheDocument();
+      expect(screen.getByText("Its colour can't be read, so it can't become the folder colour. Pick a colour under Colour in Edit folder instead.")).toBeInTheDocument();
     });
 
     it('choosing "No picture of its own" removes it, and says so before Save', async () => {

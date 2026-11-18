@@ -84,12 +84,12 @@ describe('endText: each end status has its own words', () => {
 		[{ status: 'could-not-start', durationMs: 0, reason: 'permission denied' }, "Couldn't start: permission denied"],
 		[{ status: 'missing-action', durationMs: 0 }, "This computer's HOPS actions folder has no script called \"restart-plex\""],
 		[
-			{ status: 'lost', durationMs: 0, reason: "The helper on 'pgdev' restarted, which stops a running script, so this run ended early." },
-			"The helper on 'pgdev' restarted, which stops a running script, so this run ended early."
+			{ status: 'lost', durationMs: 0, reason: "The helper on \"pgdev\" restarted, which stops a running script, so this run ended early." },
+			"The helper on \"pgdev\" restarted, which stops a running script, so this run ended early."
 		],
 		[
-			{ status: 'offline', durationMs: 0, reason: "'pgdev' stopped answering while 'restart-plex' ran; its end wasn't seen." },
-			"'pgdev' stopped answering while 'restart-plex' ran; its end wasn't seen."
+			{ status: 'offline', durationMs: 0, reason: "\"pgdev\" stopped answering while \"restart-plex\" ran; its end wasn't seen." },
+			"\"pgdev\" stopped answering while \"restart-plex\" ran; its end wasn't seen."
 		]
 	])('%o → %s', (e, want) => {
 		expect(endText(e, ctx)).toBe(want);
@@ -256,8 +256,8 @@ describe('running a tile', () => {
 			[{ status: 'missing-action' }, { kind: 'error', text: "\"Restart Plex\": This computer's HOPS actions folder has no script called \"restart-plex\"" }],
 			[{ status: 'could-not-start', reason: 'exec format error' }, { kind: 'error', text: '"Restart Plex": Couldn\'t start: exec format error' }],
 			[
-				{ status: 'offline', reason: "'pgdev' stopped answering while 'restart-plex' ran; its end wasn't seen." },
-				{ kind: 'error', text: `"Restart Plex": 'pgdev' stopped answering while 'restart-plex' ran; its end wasn't seen.` }
+				{ status: 'offline', reason: "\"pgdev\" stopped answering while \"restart-plex\" ran; its end wasn't seen." },
+				{ kind: 'error', text: `"Restart Plex": "pgdev" stopped answering while "restart-plex" ran; its end wasn't seen.` }
 			]
 		])('%o', async (e, want) => {
 			const r = createRuns(f.deps);
@@ -1004,8 +1004,8 @@ describe('clarity: the status bar, the computer\'s name, Run again', () => {
 		expect(bar({ end: { status: 'failed', exitCode: 3, durationMs: 400 } }).rest).toBe('within a second: the script ended with error code 3.');
 		expect(bar({ end: { status: 'stopped', durationMs: 65_000 } }).rest).toBe('by you after 1:05.');
 		expect(bar({ end: { status: 'could-not-start', durationMs: 0, reason: 'permission denied' } }).rest).toBe('Permission denied.');
-		expect(bar({ end: { status: 'lost', durationMs: 0, reason: "The helper on 'pgdev' restarted, which stops a running script, so this run ended early." } }))
-			.toEqual({ tone: 'warn', word: 'Ended early.', rest: "The helper on 'pgdev' restarted, which stops a running script." });
+		expect(bar({ end: { status: 'lost', durationMs: 0, reason: "The helper on \"pgdev\" restarted, which stops a running script, so this run ended early." } }))
+			.toEqual({ tone: 'warn', word: 'Ended early.', rest: "The helper on \"pgdev\" restarted, which stops a running script." });
 		expect(bar({ phase: 'running', end: undefined }).word).toBe('Running');
 		expect(bar({ phase: 'running', end: undefined, stopping: true }).word).toBe('Stopping…');
 	});

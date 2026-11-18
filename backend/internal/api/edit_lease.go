@@ -270,7 +270,7 @@ func leaseClock(t time.Time) string { return t.Local().Format("15:04") }
 
 // beingEditedText is the refusal, in words.
 func beingEditedText(name string, l editLease) string {
-	return fmt.Sprintf("'%s' is being edited in another browser (%s, since %s). Save or discard there first.", name, l.holder, leaseClock(l.since))
+	return fmt.Sprintf("\"%s\" is being edited in another browser (%s, since %s). Save or discard there first.", name, l.holder, leaseClock(l.since))
 }
 
 // leaseError is the 409 for a write refused by a live lease.
@@ -288,7 +288,7 @@ func leaseError(id, name, text string, l editLease) *apiError {
 
 // takenOverText is what an edit whose lease was taken over is told.
 func takenOverText(name string, rv revokedLease) string {
-	return fmt.Sprintf("Editing '%s' was taken over in another browser (%s, at %s). Your changes here were not saved there.", name, rv.by, leaseClock(rv.at))
+	return fmt.Sprintf("Editing \"%s\" was taken over in another browser (%s, at %s). Your changes here were not saved there.", name, rv.by, leaseClock(rv.at))
 }
 
 // takenOverError is the 409 for a renewal or write under a token taken over.
@@ -362,7 +362,7 @@ func (r *Router) anyEditLeaseRefusal(lead string, w leaseWriter) *apiError {
 		if more == 1 {
 			word = "dashboard"
 		}
-		text = fmt.Sprintf("'%s' is being edited in another browser (%s, since %s), and so is %d other %s. Save or discard there first.",
+		text = fmt.Sprintf("\"%s\" is being edited in another browser (%s, since %s), and so is %d other %s. Save or discard there first.",
 			name, l.holder, leaseClock(l.since), more, word)
 		if more > 1 {
 			text = strings.Replace(text, "and so is", "and so are", 1)

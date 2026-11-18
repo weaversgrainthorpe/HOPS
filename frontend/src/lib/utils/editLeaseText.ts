@@ -23,5 +23,5 @@ export function leaseRefusalText(body: Record<string, unknown> | null | undefine
 export function takeOverQuestion(e: Pick<EditLeaseError, 'dashboardName' | 'holderLabel' | 'since'>): string {
 	const name = e.dashboardName || 'This dashboard';
 	const where = e.holderLabel ? ` (${e.holderLabel}${e.since ? `, since ${e.since}` : ''})` : '';
-	return `'${name}' is being edited in another browser${where}. Take over? Changes not saved there stay there: when that browser saves, it is told the dashboard changed and can keep its changes as a new dashboard.`;
+	return `"${name}" is being edited in another browser${where}. Take over? Changes not saved there stay there: when that browser saves, it is told the dashboard changed and can keep its changes as a new dashboard.`;
 }

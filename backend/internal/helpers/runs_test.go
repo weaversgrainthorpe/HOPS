@@ -340,7 +340,7 @@ func TestRunsHelloEndsMissingRunsLost(t *testing.T) {
 		t.Errorf("kept/fresh %+v %+v", states[kept], states[fresh])
 	}
 	l := states[lost]
-	if l.State != StatusLost || l.End == nil || l.End.Reason != "The helper on 'pgdev' restarted, which stops a running script, so this run ended early." {
+	if l.State != StatusLost || l.End == nil || l.End.Reason != "The helper on \"pgdev\" restarted, which stops a running script, so this run ended early." {
 		t.Errorf("lost %+v", l)
 	}
 	if got := lines(replay(t, g, lost, 0)); got != "end:lost" {
@@ -367,7 +367,7 @@ func TestRunsStopWithNoWordEndsLost(t *testing.T) {
 	for {
 		v := g.runs.Visible("home", Caller{})
 		if v[0].State == StatusLost {
-			if v[0].End.Reason != "The helper on 'pgdev' restarted, which stops a running script, so this run ended early." {
+			if v[0].End.Reason != "The helper on \"pgdev\" restarted, which stops a running script, so this run ended early." {
 				t.Errorf("reason %q", v[0].End.Reason)
 			}
 			break
@@ -418,7 +418,7 @@ func TestRunsHelperGoneEndsOffline(t *testing.T) {
 		t.Errorf("replay %s", got)
 	}
 	ri := g.runs.Visible("home", Caller{})[0]
-	if want := fmt.Sprintf("'%s' stopped answering while '%s' ran; its end wasn't seen.", ri.ComputerName, ri.Action); ri.End == nil || ri.End.Reason != want {
+	if want := fmt.Sprintf("\"%s\" stopped answering while \"%s\" ran; its end wasn't seen.", ri.ComputerName, ri.Action); ri.End == nil || ri.End.Reason != want {
 		t.Errorf("offline reason %+v, want %q", ri.End, want)
 	}
 }

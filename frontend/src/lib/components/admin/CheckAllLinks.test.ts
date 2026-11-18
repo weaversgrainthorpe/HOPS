@@ -16,6 +16,7 @@ vi.mock('$lib/utils/api', async () => {
 import * as api from '$lib/utils/api';
 import { config } from '$lib/stores/config';
 import type { Config } from '$lib/types';
+import { toast } from '$lib/stores/toast';
 import CheckAllLinks from './CheckAllLinks.svelte';
 
 const none = { sshScripts: 0, notes: 0, noAddress: 0, notWeb: 0, blocked: 0 };
@@ -77,6 +78,25 @@ describe('Check all links now', () => {
     render(CheckAllLinks);
     await fireEvent.click(screen.getByRole('button', { name: 'Check all links now' }));
     expect((await screen.findByRole('alert')).textContent).toContain("Couldn't start the check: Config unavailable");
+  });
+
+  it('a check that cannot start, with no words from HOPS, has one full stop (Task 72 fix round 1, I-2)', async () => {
+    vi.mocked(api.startLinkCheck).mockRejectedValue(new Error(''));
+    render(CheckAllLinks);
+    await fireEvent.click(screen.getByRole('button', { name: 'Check all links now' }));
+    expect((await screen.findByRole('alert')).textContent).toBe("Couldn't start the check: HOPS didn't say why. Try again; if it keeps happening, see Settings › Logs.");
+  });
+
+  it('a cancel that fails with no words from HOPS has one full stop (Task 72 fix round 1, I-2)', async () => {
+    vi.mocked(api.startLinkCheck).mockResolvedValue(check({ state: 'running', checked: 0 }));
+    vi.mocked(api.cancelLinkCheck).mockRejectedValue(new Error(''));
+    const seen: string[] = [];
+    const unsub = toast.subscribe((l) => l.forEach((t) => seen.push(t.message)));
+    render(CheckAllLinks);
+    await fireEvent.click(screen.getByRole('button', { name: 'Check all links now' }));
+    await fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }));
+    await vi.waitFor(() => expect(seen).toContain("Couldn't cancel the check: HOPS didn't say why. Try again; if it keeps happening, see Settings › Logs."));
+    unsub();
   });
 
   it('Watch these turns the ticked tiles On in one dashboard save', async () => {

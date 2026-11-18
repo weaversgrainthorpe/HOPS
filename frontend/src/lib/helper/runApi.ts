@@ -14,6 +14,7 @@
 
 import { SSEParser, type SSEMessage } from './sse';
 import { withCSRFHeader } from '$lib/utils/api';
+import { REFUSED_AS_INVALID } from '$lib/utils/answerText';
 
 
 /**
@@ -141,7 +142,7 @@ export const RUN_ERROR_MESSAGES: Record<RunErrorCode, string> = {
 	'not-a-script-tile': "This tile doesn't name a script to run. Edit the tile and choose one.",
 	'config-unreadable': "HOPS can't read its dashboards right now, so it can't run this. See Settings › Logs.",
 	'json-only': 'HOPS refused the request: this page sent it in a form HOPS doesn\'t take. Reload the page.',
-	'bad-request': 'HOPS refused the request as not valid. Reload the page and try again.',
+	'bad-request': REFUSED_AS_INVALID,
 	'server-error': "HOPS hit a problem running this. See Settings › Logs.",
 	'dashboard-unknown': "This dashboard isn't on HOPS any more. Reload the page.",
 	csrf: "HOPS refused this because the page's sign-in check is out of date. Reload the page and try again.",

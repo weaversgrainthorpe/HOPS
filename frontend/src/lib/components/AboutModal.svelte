@@ -67,10 +67,12 @@
 
     <!-- One version line; this page's and the HOPS server's only when they differ (VersionMismatchBanner explains). -->
     <div class="version-info">
-      {#if backendVersion === frontendVersion || backendVersion === '...'}
+      <!-- The same comparison as the mismatch banner (uiVersionMismatch): a pre-release label ("-rc1") is the
+           server's only, so 3.2.0-rc1 and 3.2.0 are one version, shown with its label. -->
+      {#if backendVersion.split('-')[0] === frontendVersion || backendVersion === '...'}
         <div class="version-item">
           <span class="label">Version</span>
-          <span class="value">{frontendVersion}</span>
+          <span class="value">{backendVersion === '...' ? frontendVersion : backendVersion}</span>
         </div>
       {:else}
         <div class="version-item">

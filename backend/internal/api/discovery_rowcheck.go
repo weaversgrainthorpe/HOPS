@@ -90,7 +90,7 @@ var rowCheckPrefix = regexp.MustCompile(`^.*` + regexp.QuoteMeta(rowCheckID) + `
 // fieldLabels maps a tile's JSON key (as the verifier names it) to the tile
 // dialog's label, longest first.
 var fieldLabels = []struct{ key, label string }{
-	{"statusCheck.timeoutSeconds", "Status check › Timeout for this tile"},
+	{"statusCheck.timeoutSeconds", "Status check › Wait for an answer for"},
 	{"statusCheck.upCodes", "Status check › Only these answer codes"},
 	{"statusCheck.mustContain", "Status check › Page must contain"},
 	{"statusCheck.enabled", "Status check"},
@@ -98,7 +98,7 @@ var fieldLabels = []struct{ key, label string }{
 	{"awayUrl", "Away address"},
 	{"textColor", "Text colour"},
 	{"iconUrl", "Icon"},
-	{"openMode", "Open mode"},
+	{"openMode", "When clicked, open"},
 	{"description", "Description"},
 	{"size", "Size"},
 	{"url", "Address"},

@@ -2220,7 +2220,7 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 				path = ensureUniqueDashboardPath(taken, path)
 				d["path"] = path
 				d["id"] = strings.TrimPrefix(path, "/")
-				renames = append(renames, fmt.Sprintf("Dashboard '%s' moved to %s because %s is a HOPS page", dashboardLabel(d), path, "/"+strings.ToLower(strings.SplitN(strings.TrimLeft(originalPath, "/"), "/", 2)[0])))
+				renames = append(renames, fmt.Sprintf("Dashboard \"%s\" moved to %s because %s is a HOPS page", dashboardLabel(d), path, "/"+strings.ToLower(strings.SplitN(strings.TrimLeft(originalPath, "/"), "/", 2)[0])))
 				originalPath = path
 			}
 			suffix := 1
@@ -2229,7 +2229,7 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 				suffix++
 			}
 			if path != originalPath {
-				renames = append(renames, fmt.Sprintf("Dashboard '%s' moved to %s because %s is already taken", dashboardLabel(d), path, originalPath))
+				renames = append(renames, fmt.Sprintf("Dashboard \"%s\" moved to %s because %s is already taken", dashboardLabel(d), path, originalPath))
 				d["path"] = path
 				if choice != importKeep { // a Keep both copy already has a fresh id
 					d["id"] = strings.TrimPrefix(path, "/")

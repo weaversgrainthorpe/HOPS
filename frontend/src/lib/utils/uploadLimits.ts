@@ -4,7 +4,7 @@
 // means a big file is refused at once instead of being sent and cut off mid-transfer.
 
 import { leaseRefusalText } from './editLeaseText';
-import { statusFallbackText, REFUSED_AS_INVALID, DEVELOPER_REFUSAL_CODE } from './answerText';
+import { statusFallbackText, developerRefusalText } from './answerText';
 
 const API_BASE = import.meta.env.VITE_API_BASE || '/api';
 
@@ -87,7 +87,8 @@ export async function uploadErrorMessage(response: Response, fallback: string): 
 			// Being edited in another browser: the server's words, in this browser's time.
 			const lease = leaseRefusalText(parsed);
 			if (lease) return lease;
-			if (parsed && parsed.code === DEVELOPER_REFUSAL_CODE) return REFUSED_AS_INVALID;
+			const refused = developerRefusalText(parsed, response.url);
+			if (refused) return refused;
 			if (parsed && typeof parsed.error === 'string' && parsed.error) return parsed.error;
 		} catch {
 			/* not JSON: fall through */

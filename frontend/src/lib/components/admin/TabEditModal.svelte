@@ -206,7 +206,7 @@
       {iconOpacity} onIconOpacity={(o) => (iconOpacity = o)}
       showIconOpacity={!!icon || !!iconUrl}>
       {#if textOn.invalid}
-        <p class="colour-problem" role="status" data-colour-unreadable>Its colour ({color}) can't be read, so the tab shows the theme colour. Choose a colour above.</p>
+        <p class="colour-problem" role="status" data-colour-unreadable>Its colour can't be read, so the theme colour shows. Pick a colour above.</p>
       {/if}
     </ColourBlock>
 

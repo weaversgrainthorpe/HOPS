@@ -898,7 +898,7 @@
       </TabRail>
     {/if}
     {#each unreadableTabs as t (t.id)}
-      <p class="tab-colour-note" id={tabNoteId(t.id)} role="status">"{t.name}" tab: its colour ({t.color}) can't be read — theme colour shown. Choose a colour in its Edit tab dialog.</p>
+      <p class="tab-colour-note" id={tabNoteId(t.id)} role="status">"{t.name}" tab: its colour can't be read, so the theme colour shows. Pick a colour in Edit tab.</p>
     {/each}
   </div>
 

@@ -113,7 +113,7 @@ func (r *Router) handleSettingUpdate(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 	if _, ok := r.settings.Definition(key); !ok {
-		writeJSONError(w, "Unknown setting", http.StatusNotFound)
+		writeDevRefusal(w, "Unknown setting", http.StatusNotFound)
 		return
 	}
 

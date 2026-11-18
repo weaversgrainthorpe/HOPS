@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { errorReason, errorReasonInline, NO_REASON } from '$lib/utils/errors';
+  import { errorReason, errorReasonInline, NO_REASON, NO_REASON_SHORT } from '$lib/utils/errors';
   // Settings › Dashboards › Dead links › "Check all links now": a one-off probe of every link
   // tile's address, whatever its status-check settings at any level, run by the server with the
   // status checker's own probe and rules (timeout, tile rules; ssh:// by connecting to its port).
@@ -91,7 +91,7 @@
     } catch (e) {
       if (destroyed || mine !== gen || check?.id !== c.id) return;
       pollFailures += 1;
-      pollError = errorReason(e);
+      pollError = errorReason(e, NO_REASON_SHORT);
       if (pollFailures >= MAX_POLL_FAILURES) {
         lostContact = true;
         return;
@@ -170,7 +170,7 @@
       if (check.state === 'running') schedule();
     } catch (e) {
       check = null;
-      startError = errorReason(e);
+      startError = errorReasonInline(e);
     } finally {
       starting = false;
     }
@@ -186,8 +186,8 @@
       check = await cancelLinkCheck(c.id);
       now = new Date();
     } catch (e) {
-      pollError = errorReason(e);
-      toast.error(`Couldn't cancel the check: ${pollError}.`);
+      pollError = errorReason(e, NO_REASON_SHORT);
+      toast.error(`Couldn't cancel the check: ${errorReasonInline(e)}.`);
     } finally {
       cancelling = false;
     }
@@ -584,7 +584,7 @@
             onclick={deleteTicked}
             data-delete-ticked
           />
-          <span class="muted">Turn on status checks turns them on for the ticked tiles, so a link that stays down shows up in the Dead links list below. Delete ticked deletes them (it asks first).</span>
+          <span class="muted"><strong>Turn on status checks</strong> gives the ticked tiles a status check, so a link that stays down shows up in the Dead links list below. Delete ticked deletes them (it asks first).</span>
         {/if}
       </div>
       {#if hiddenTicked > 0}<p class="muted" data-hidden-ticked>{hiddenTickedText(hiddenTicked)}</p>{/if}

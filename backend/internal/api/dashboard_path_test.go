@@ -198,7 +198,7 @@ func TestImport_ReservedPathIsRenamedAndReported(t *testing.T) {
 			t.Fatalf("import: %d %v", code, resp)
 		}
 		msg := resp["message"].(string)
-		if !strings.Contains(msg, "Dashboard 'Admin Board' moved to /Admin-2/x because /admin is a HOPS page") {
+		if !strings.Contains(msg, "Dashboard \"Admin Board\" moved to /Admin-2/x because /admin is a HOPS page") {
 			t.Errorf("message: %q", msg)
 		}
 		if pathMoves(resp) != 1 {

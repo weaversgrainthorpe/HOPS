@@ -5,6 +5,7 @@
   import PanelClose from '$lib/components/shared/PanelClose.svelte';
   import LoadError from '$lib/components/shared/LoadError.svelte';
   import { errorReason, errorReasonInline } from '$lib/utils/errors';
+  import { warningsHeading } from '$lib/utils/scanWarnings';
   import { onMount, onDestroy } from 'svelte';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
@@ -828,7 +829,7 @@
           <div class="phase">{phase}</div>
         {/if}
         {#if recentHosts.length > 0}
-          <div class="recent mono">probing {recentHosts.slice(0, 5).join(', ')}…</div>
+          <div class="recent mono">Checking {recentHosts.slice(0, 5).join(', ')}…</div>
         {/if}
         <div class="bar"><div class="bar-fill" style:width="{pct}%"></div></div>
       </div>
@@ -840,7 +841,7 @@
       <div class="warnings" role="alert">
         <div class="warnings-head">
           <Icon icon="mdi:alert-outline" width="20" />
-          <span>The scan finished, but some things may be missing:</span>
+          <span>{warningsHeading(scan.state)}</span>
         </div>
         <ul>
           {#each warnings as w}<li>{w}</li>{/each}

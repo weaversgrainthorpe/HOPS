@@ -100,6 +100,8 @@ const devRefusalCode = "developer_refusal"
 // writeDevRefusal writes a developer refusal: {"error": message, "status": status, "code":
 // "developer_refusal"}. The message is for developers; users never see it.
 func writeDevRefusal(w http.ResponseWriter, message string, status int) {
+	// The page shows only a plain sentence, so Settings › Logs keeps what was refused.
+	slog.Warn("refused a malformed request (a page bug)", "component", "api", "status", status, "error", message)
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	writeJSONBody(w, map[string]any{"error": message, "status": status, "code": devRefusalCode})

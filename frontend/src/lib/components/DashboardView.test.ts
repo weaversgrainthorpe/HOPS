@@ -849,7 +849,7 @@ describe('coloured tabs: hover and unreadable colours', () => {
     enterEdit('d1');
     const { container } = render(Dashboard, { dashboard: bad });
     await tick();
-    const note = screen.getByText(/"Main" tab: its colour \(bluish\) can't be read — theme colour shown/);
+    const note = screen.getByText(/"Main" tab: its colour can't be read, so the theme colour shows\. Pick a colour in Edit tab\./);
     expect(note.getAttribute('role')).toBe('status');
     const tab = container.querySelector('[data-tab-button="t1"]') as HTMLElement;
     expect(tab.classList.contains('colour-unreadable')).toBe(true);

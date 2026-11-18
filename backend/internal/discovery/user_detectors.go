@@ -677,10 +677,6 @@ func (s *Store) LoadUserDetectorsForScan() (dets []Detector, warnings []string) 
 	return dets, warnings
 }
 
-// scanUserDetector decodes one row into a UserDetector. Takes the row's
-// Scan method as a callback so it can be used for both QueryRow and
-// rows.Next() loops. On a JSON decode failure it returns the partly
-// filled detector (ID set) together with the error so callers can name it.
 // capitalizeFirst upper-cases a warning's first letter.
 func capitalizeFirst(s string) string {
 	if s == "" {
@@ -689,6 +685,10 @@ func capitalizeFirst(s string) string {
 	return strings.ToUpper(s[:1]) + s[1:]
 }
 
+// scanUserDetector decodes one row into a UserDetector. Takes the row's
+// Scan method as a callback so it can be used for both QueryRow and
+// rows.Next() loops. On a JSON decode failure it returns the partly
+// filled detector (ID set) together with the error so callers can name it.
 func scanUserDetector(scan func(dest ...any) error) (*UserDetector, error) {
 	var (
 		d                                                                   UserDetector

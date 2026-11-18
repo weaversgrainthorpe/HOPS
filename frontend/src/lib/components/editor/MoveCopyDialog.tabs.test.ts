@@ -287,7 +287,7 @@ describe('Move or copy for tabs (the one dialog, a dashboard as the destination)
     const offered = vi.fn();
     api.setEditLeaseRefusedHandler(offered);
     try {
-      const words = "'Lab' is being edited in another browser (Chrome on Windows, since 10:42). Save or discard there first.";
+      const words = "\"Lab\" is being edited in another browser (Chrome on Windows, since 10:42). Save or discard there first.";
       vi.mocked(api.transferNodes).mockRejectedValue(
         api.withHttpStatus(new api.EditLeaseError(words, 'lab', 'Lab', 'Chrome on Windows', '10:42'), 409)
       );

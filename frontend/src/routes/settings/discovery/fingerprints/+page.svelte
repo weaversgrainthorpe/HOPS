@@ -270,7 +270,7 @@
         {/if}
         <div class="table-scroll">
           <table class="data-table" aria-label="Import report">
-            <thead><tr><th>Line</th><th>Result</th><th>Hash</th><th>Detail</th></tr></thead>
+            <thead><tr><th>Line</th><th>Result</th><th>Icon number</th><th>Detail</th></tr></thead>
             <tbody>
               {#each reportShown as l (l.line)}
                 <tr class:refused={l.status === 'refused'}>
@@ -319,7 +319,7 @@
     {:else}
       <div class="table-scroll"><table class="data-table fingerprints">
         <thead>
-          <tr><th>Icon</th><th>Name</th><th>Category</th><th>Hash</th><th>Source</th></tr>
+          <tr><th>Icon</th><th>Name</th><th>Category</th><th>Icon number</th><th>Source</th></tr>
         </thead>
         <!-- Each fingerprint is its own <tbody>: its fields, then a full-width line with its actions (as
              Discovery's results and Detectors), so the buttons are always inside the table. -->

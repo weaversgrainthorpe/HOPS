@@ -203,7 +203,7 @@ test('two devices: while A edits a dashboard, B\'s Delete, rename and Edit are r
   await tabDlg.getByRole('button', { name: 'Create' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Unsaved changes' })).toBeVisible();
   const words = new RegExp(
-    `'${name}' is being edited in another browser \\(Chrome on Windows, since \\d\\d:\\d\\d\\)\\. Save or discard there first\\.`
+    `"${name}" is being edited in another browser \\(Chrome on Windows, since \\d\\d:\\d\\d\\)\\. Save or discard there first\\.`
   );
 
   // Device B: its own browser and its own sign-in (the tabs of one browser share a sign-in, and
@@ -247,7 +247,7 @@ test('two devices: while A edits a dashboard, B\'s Delete, rename and Edit are r
     // Take over: asked first, in words; then B edits it.
     await refusal.last().getByRole('button', { name: 'Take over editing' }).click();
     const ask = y.getByRole('dialog').filter({ hasText: 'Take over?' });
-    await expect(ask).toContainText(`'${name}' is being edited in another browser (Chrome on Windows, since`);
+    await expect(ask).toContainText(`"${name}" is being edited in another browser (Chrome on Windows, since`);
     await expect(ask).toContainText('when that browser saves, it is told the dashboard changed and can keep its changes as a new dashboard.');
     await ask.getByRole('button', { name: 'Take over editing' }).click();
     await expect(y.getByRole('toolbar', { name: 'Editing' })).toBeVisible();
@@ -255,7 +255,7 @@ test('two devices: while A edits a dashboard, B\'s Delete, rename and Edit are r
     // A saves: refused, told it was taken over, its draft kept with Save as a new dashboard offered.
     await page.getByRole('toolbar', { name: 'Editing' }).getByRole('button', { name: /Save/ }).click();
     const lost = page.getByTestId('lease-lost');
-    await expect(lost).toContainText(`Editing '${name}' was taken over in another browser (Firefox on Linux, at`);
+    await expect(lost).toContainText(`Editing "${name}" was taken over in another browser (Firefox on Linux, at`);
     await expect(lost.getByRole('button', { name: 'Save my version as a new dashboard' })).toBeVisible();
     await expect(page.getByRole('tab', { name: 'Switch to A draft tab' })).toBeVisible();
     await lost.getByRole('button', { name: 'Leave edit mode (lose my changes)' }).click();

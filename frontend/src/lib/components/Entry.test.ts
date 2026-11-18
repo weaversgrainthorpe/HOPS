@@ -331,7 +331,7 @@ describe('Entry text colour', () => {
     await tick();
     expect(textOf(container)).toBe('');
     expect((container.querySelector('.entry-bg') as HTMLElement).style.backgroundColor).toBe('');
-    expect(container.querySelector('[data-testid="tile-colour-unreadable"]')?.textContent).toMatch(/Colour can't be read/);
+    expect(container.querySelector('[data-testid="tile-colour-unreadable"]')?.textContent).toBe("Its colour can't be read, so the theme colour shows. Pick a colour in Edit tile.");
   });
 });
 

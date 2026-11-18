@@ -35,7 +35,7 @@ import ConflictBanner from '$lib/components/ConflictBanner.svelte';
 import type { LayoutDashboard, LayoutDoc, LayoutNode } from '$lib/types/layout';
 import type { Config } from '$lib/types';
 
-const WORDS = "'D' is being edited in another browser (Chrome on Windows, since 10:42). Save or discard there first.";
+const WORDS = "\"D\" is being edited in another browser (Chrome on Windows, since 10:42). Save or discard there first.";
 
 function dash(id = 'd', name = 'D'): LayoutDashboard {
 	return {
@@ -135,7 +135,7 @@ describe('the edit lease', () => {
 		const q = get(confirmModalState);
 		expect(q.isOpen).toBe(true);
 		expect(q.options?.message).toBe(
-			"'D' is being edited in another browser (Chrome on Windows, since 10:42). Take over? Changes not saved there stay there: when that browser saves, it is told the dashboard changed and can keep its changes as a new dashboard."
+			"\"D\" is being edited in another browser (Chrome on Windows, since 10:42). Take over? Changes not saved there stay there: when that browser saves, it is told the dashboard changed and can keep its changes as a new dashboard."
 		);
 		take.mockResolvedValue({ token: 'tok-9', since: '', holderLabel: '', retaken: false, idle: false, takenOver: true });
 		closeConfirmModal(true);
@@ -175,7 +175,7 @@ describe('the edit lease', () => {
 		await enableEditMode();
 		edit();
 		await flush();
-		const over = "Editing 'D' was taken over in another browser (Firefox on Linux, at 11:00). Your changes here were not saved there.";
+		const over = "Editing \"D\" was taken over in another browser (Firefox on Linux, at 11:00). Your changes here were not saved there.";
 		take.mockRejectedValue(new EditLeaseError(over, 'd', 'D', 'Firefox on Linux', '11:00', true));
 		vi.advanceTimersByTime(LEASE_RENEW_MS);
 		await flush();

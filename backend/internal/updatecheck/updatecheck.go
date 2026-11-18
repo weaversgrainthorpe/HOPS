@@ -365,6 +365,8 @@ func shortTag(tag string) string {
 // claims more than it knows: a DNS failure or a refused connection isn't
 // "no internet".
 func transportError(err error) string {
+	// The plain words go to the page; the raw error (the refused address, the network error) to Settings › Logs.
+	slog.Warn("update check: the request to GitHub failed", "component", "updatecheck", "error", err)
 	if errors.Is(err, netguard.ErrBlocked) {
 		return ErrTextBlocked
 	}

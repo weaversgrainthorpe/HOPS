@@ -93,7 +93,7 @@ describe('TabEditModal text colour', () => {
 describe('TabEditModal unreadable colour (fix round 2)', () => {
   it('a stored colour that cannot be read is named in the dialog; a picked colour clears it', async () => {
     render(TabEditModal, { tabName: 'Media', tabColor: 'bluish', onSave: vi.fn(), onCancel: vi.fn() });
-    expect(screen.getByText(/Its colour \(bluish\) can't be read/)).toBeTruthy();
+    expect(screen.getByText("Its colour can't be read, so the theme colour shows. Pick a colour above.")).toBeTruthy();
     await fireEvent.click(screen.getByRole('button', { name: 'Blue' }));
     expect(screen.queryByText(/can't be read/)).toBeNull();
   });

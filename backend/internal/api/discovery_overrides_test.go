@@ -144,7 +144,7 @@ func TestDiscoveryRow_ValidatesEachOverride(t *testing.T) {
 		want string
 	}{
 		{"away address", map[string]any{"awayUrl": "javascript:alert(1)"}, "Away address is"},
-		{"status check timeout", map[string]any{"statusCheck": map[string]any{"enabled": true, "timeoutSeconds": 0}}, "Status check › Timeout for this tile"},
+		{"status check timeout", map[string]any{"statusCheck": map[string]any{"enabled": true, "timeoutSeconds": 0}}, "Status check › Wait for an answer for"},
 		{"status check codes", map[string]any{"statusCheck": map[string]any{"enabled": true, "upCodes": "abc"}}, "Status check › Only these answer codes"},
 		{"status check unknown field", map[string]any{"statusCheck": map[string]any{"enabled": true, "bogus": 1}}, "bogus"},
 		{"text colour", map[string]any{"color": "#000000", "textColor": "purple"}, "Text colour is"},
