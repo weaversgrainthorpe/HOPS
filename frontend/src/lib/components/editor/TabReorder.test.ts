@@ -178,7 +178,7 @@ describe('tab reorder with the drag engine', () => {
     await fireEvent.keyDown(tabEl('Main'), { key: 'ArrowRight', altKey: true });
     await tick();
     expect(draftIds()).toEqual(['t2', 't1', 't3']);
-    expect(get(toast).at(-1)?.message).toBe('Moved "Main" to position 2 of 3.');
+    expect(get(toast).at(-1)?.message).toBe('Moved "Main" to position 2 of 3');
     expect(document.activeElement).toBe(tabEl('Main'));
   });
 

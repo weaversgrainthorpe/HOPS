@@ -51,49 +51,49 @@ describe('Icon fingerprints page', () => {
     expect(within(row).getByText('-1338575550')).toBeTruthy();
     expect(within(row).getByText('Network')).toBeTruthy();
     expect(within(row).getByText('pi-hole')).toBeTruthy();
-    expect(within(row).getByText('Added')).toBeTruthy();
+    expect(within(row).getByText('Yours')).toBeTruthy();
     expect(within(screen.getByText('Imported one').closest('tr')!).getByText('Imported')).toBeTruthy();
     expect(within(screen.getByText('Shipped one').closest('tr')!).getByText('Built-in')).toBeTruthy();
   });
 
-  it('added rows have Edit and Delete; a built-in has Switch off and neither', async () => {
+  it('added rows have Edit and Delete; a built-in has Turn off and neither', async () => {
     m.listFingerprints.mockResolvedValue({ fingerprints: [fp(), fp({ hash: 7, name: 'Shipped one', source: 'builtin' })], limit: 5000 });
     render(Page);
     const added = (await screen.findByText('Pi-hole')).closest('tr')!;
     expect(within(added).getByRole('button', { name: /Edit/ })).toBeTruthy();
     expect(within(added).getByRole('button', { name: /Delete/ })).toBeTruthy();
-    expect(within(added).queryByRole('button', { name: /Switch off/ })).toBeNull();
+    expect(within(added).queryByRole('button', { name: /Turn off/ })).toBeNull();
     const built = screen.getByText('Shipped one').closest('tr')!;
-    expect(within(built).getByRole('button', { name: 'Switch off' })).toBeTruthy();
+    expect(within(built).getByRole('button', { name: /^Turn off/ })).toBeTruthy();
     expect(within(built).queryByRole('button', { name: /Edit/ })).toBeNull();
     expect(within(built).queryByRole('button', { name: /Delete/ })).toBeNull();
   });
 
-  it('Switch off calls the endpoint and the row then shows Switched off with Switch on', async () => {
+  it('Turn off calls the endpoint and the row then shows Off with Turn on', async () => {
     const built = fp({ hash: 7, name: 'Shipped one', source: 'builtin' });
     m.listFingerprints
       .mockResolvedValueOnce({ fingerprints: [built], limit: 5000 })
       .mockResolvedValue({ fingerprints: [{ ...built, enabled: false }], limit: 5000 });
     m.setFingerprintBuiltinOff.mockResolvedValue(undefined);
     render(Page);
-    await fireEvent.click(await screen.findByRole('button', { name: 'Switch off' }));
+    await fireEvent.click(await screen.findByRole('button', { name: /^Turn off/ }));
     await waitFor(() => expect(m.setFingerprintBuiltinOff).toHaveBeenCalledWith(7, true));
-    const row = (await screen.findByText('Switched off')).closest('tr')!;
-    expect(within(row).getByRole('button', { name: 'Switch on' })).toBeTruthy();
-    await fireEvent.click(within(row).getByRole('button', { name: 'Switch on' }));
+    const row = (await screen.findByText('Off')).closest('tr')!;
+    expect(within(row).getByRole('button', { name: /^Turn on/ })).toBeTruthy();
+    await fireEvent.click(within(row).getByRole('button', { name: /^Turn on/ }));
     await waitFor(() => expect(m.setFingerprintBuiltinOff).toHaveBeenCalledWith(7, false));
   });
 
-  it('a switched-off built-in and your own row on the same hash both show; a refused Switch on says why on its row', async () => {
+  it('a switched-off built-in and your own row on the same hash both show; a refused Turn on says why on its row', async () => {
     const built = fp({ hash: 7, name: 'Shipped one', source: 'builtin', enabled: false });
     const own = fp({ hash: 7, name: 'My own one', source: 'added' });
     m.listFingerprints.mockResolvedValue({ fingerprints: [built, own], limit: 5000 });
-    m.setFingerprintBuiltinOff.mockRejectedValue(new Error('Your own fingerprint "My own one" uses this icon. Delete your own one first, then switch this one back on.'));
+    m.setFingerprintBuiltinOff.mockRejectedValue(new Error('Your own fingerprint "My own one" uses this icon. Delete your own one first, then turn this one back on.'));
     render(Page);
     const ownRow = (await screen.findByText('My own one')).closest('tr')!;
     expect(within(ownRow).getByRole('button', { name: /Delete/ })).toBeTruthy();
     const row = screen.getByText('Shipped one').closest('tr')!;
-    await fireEvent.click(within(row).getByRole('button', { name: 'Switch on' }));
+    await fireEvent.click(within(row).getByRole('button', { name: /^Turn on/ }));
     await waitFor(() => expect(within(row).getByRole('alert').textContent).toMatch(/Delete your own one first/));
     expect(within(ownRow).queryByRole('alert')).toBeNull();
   });

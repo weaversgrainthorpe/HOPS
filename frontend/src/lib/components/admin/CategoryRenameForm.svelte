@@ -50,7 +50,7 @@
     busy = true;
     try {
       await rename(category.id, renameText.trim());
-      toast.success('Category renamed');
+      toast.success(`Renamed "${category.name}" to "${renameText.trim()}"`);
       onDone();
     } catch (err) {
       renameError = `Couldn't rename the category: ${err instanceof Error && err.message ? err.message : 'the request failed'}`;

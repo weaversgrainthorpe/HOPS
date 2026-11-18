@@ -221,7 +221,7 @@ function sayAfter(fn: (() => void) | undefined): void {
   try {
     fn?.();
   } catch (e) {
-    console.error('Closing failed', e);
+    console.error("Couldn't close", e);
     toast.error('Done, but HOPS couldn\'t tidy the page afterwards. Reload the page.');
   }
 }

@@ -10,7 +10,7 @@ icons that work with no internet connection, and you can upload your own.
 | Source | What it is | Needs the internet? |
 |--------|------------|---------------------|
 | **Dashboard Icons** | About 2,300 app and service logos (Plex, Proxmox, Home Assistant, …), some with light and dark variants, from the [Dashboard Icons](https://github.com/homarr-labs/dashboard-icons) collection. Built into HOPS and served by your HOPS server. | No |
-| **Preset library** | Generic icons in the built-in categories (Containers, Media & Streaming, Networking, …). | No, for the ones in the offline bundle (below) |
+| **Icon library** | Generic icons in the built-in categories (Containers, Media & Streaming, Networking, …). | No, for the ones in the offline bundle (below) |
 | **Offline bundle** | The Material Design and Simple Icons icons HOPS uses itself and suggests, built into the web interface. | No |
 | **Your uploads** | PNG, JPG, GIF, WebP or SVG images you upload. Stored on your HOPS server. | No |
 | **Any other Iconify name** | Any of the 200,000+ icons at [iconify.design](https://icon-sets.iconify.design/), typed by name (for example `mdi:server`). | Yes: fetched from the Iconify service when first shown |

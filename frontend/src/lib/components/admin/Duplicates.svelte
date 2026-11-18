@@ -104,7 +104,7 @@
           dashboardName: tiles[0].dashboardName,
           change: (d) => removeTiles(d, new Set(tiles.map((t) => t.id)))
         })),
-        { refused: 'Not merged', then: 'merge', conflictUndone: 'nothing more was deleted', failed: 'Merge failed' }
+        { refused: 'Not merged', then: 'merge', conflictUndone: 'nothing more was deleted', failed: "Couldn't merge" }
       );
       if (!r.ok) {
         refusal = r.message;

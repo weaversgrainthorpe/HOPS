@@ -52,7 +52,7 @@ describe('buildPackagedPool', () => {
 		expect(pool.find((i) => i.key === 'mdi:server')).toMatchObject({ source: 'mdi', offline: true });
 		expect(pool.find((i) => i.key === 'mdi:server-network')).toMatchObject({ source: 'mdi', offline: false });
 		expect(pool.find((i) => i.key === 'simple-icons:jellyfin')).toMatchObject({ source: 'simple-icons', offline: false });
-		expect(SOURCE_LABEL).toEqual({ dashboard: 'Dashboard Icons', preset: 'Preset library', mdi: 'Material Design', 'simple-icons': 'Simple Icons' });
+		expect(SOURCE_LABEL).toEqual({ dashboard: 'Dashboard Icons', preset: 'Icon library', mdi: 'Material Design', 'simple-icons': 'Simple Icons' });
 	});
 
 	it('never includes uploads, other icon sets, or duplicates', () => {

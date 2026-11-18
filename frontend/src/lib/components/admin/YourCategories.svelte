@@ -112,7 +112,7 @@
       newName = '';
       newIcon = defaultIcon;
       error = '';
-      toast.success(`Added category "${name}"`);
+      toast.success(`Added "${name}"`);
     } catch (err) {
       error = `Couldn't add the category: ${err instanceof Error && err.message ? err.message : 'the request failed'}`;
     } finally {

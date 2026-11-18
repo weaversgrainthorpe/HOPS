@@ -14,7 +14,7 @@ describe('categoryShown', () => {
   it('shows one that no longer exists as Other, with a note (never silently)', () => {
     const s = categoryShown(list, 'old-lab');
     expect(s.slug).toBe('other');
-    expect(s.note).toContain('"old-lab" no longer exists');
+    expect(s.note).toContain('Its category no longer exists');
     expect(pickableCategory(list, 'old-lab')).toBe('other');
   });
   it('before the list is read, shows the stored name, never a guess', () => {

@@ -21,7 +21,7 @@ export const SOURCE_ORDER: readonly PackagedSource[] = ['dashboard', 'preset', '
 
 export const SOURCE_LABEL: Record<PackagedSource, string> = {
 	dashboard: 'Dashboard Icons',
-	preset: 'Preset library',
+	preset: 'Icon library',
 	mdi: 'Material Design',
 	'simple-icons': 'Simple Icons'
 };
@@ -169,7 +169,7 @@ export interface PackagedInfo {
 	dashboardCount: number;
 	/** How many of them are icon-library rows. */
 	dashboardRows: number;
-	/** Preset library rows (built-in Iconify icons). */
+	/** Icon library rows (built-in Iconify icons). */
 	presetRows: number;
 }
 

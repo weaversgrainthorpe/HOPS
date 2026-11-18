@@ -165,7 +165,8 @@ func ResolveCategory(slug string, list []CategoryInfo) (CategoryInfo, string) {
 
 // CategoryNote is the note on a row whose category no longer exists.
 func CategoryNote(slug string) string {
-	return fmt.Sprintf("Its category %q no longer exists, so it shows as Other. Choose a category to keep it.", slug)
+	// Names nothing: the slug is an id the user never saw.
+	return "Its category no longer exists, so it is in Other. Choose another to keep it."
 }
 
 // categoryNameProblem: why name can't be used by the category exceptSlug

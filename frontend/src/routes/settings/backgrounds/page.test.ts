@@ -453,7 +453,7 @@ describe('Settings › Backgrounds when your backgrounds could not be read', () 
 		await fireEvent.click(within(rowOf(yours(), A)).getByRole('button', { name: 'Edit Rack room' }));
 		const dlg = await screen.findByRole('dialog', { name: 'Edit background' });
 		expect((within(dlg).getByRole('combobox', { name: 'Category' }) as HTMLSelectElement).value).toBe('uploaded');
-		expect(dlg.textContent).toContain('Its category no longer exists, so Uploads is chosen.');
+		expect(dlg.textContent).toContain('Its category no longer exists, so it is in Uploads.');
 		api.updateBackground.mockResolvedValue(undefined);
 		await fireEvent.click(within(dlg).getByRole('button', { name: /Save/ }));
 		await waitFor(() => expect(api.updateBackground).toHaveBeenCalledWith('aaaa', { name: 'Rack room', category: 'uploaded' }));

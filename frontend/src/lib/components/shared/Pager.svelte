@@ -20,7 +20,7 @@
     total: number;
     page: number;
     size: number;
-    /** What is paged: the navigation is "<name> pages" (e.g. "Packaged icons pages"). */
+    /** What is paged: the navigation is "<name> pages" (e.g. "Built-in icons pages"). */
     name: string;
   }
 

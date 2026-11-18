@@ -237,7 +237,7 @@ func TestResolveCategoryUnknownShowsAsOtherWithNote(t *testing.T) {
 		t.Errorf("empty: %+v %q", c, note)
 	}
 	c, note := ResolveCategory("old-lab", list)
-	if c.Slug != CategoryOther || !strings.Contains(note, `"old-lab" no longer exists`) {
+	if c.Slug != CategoryOther || !strings.Contains(note, "Its category no longer exists, so it is in Other") || strings.Contains(note, "old-lab") {
 		t.Errorf("unknown: %+v %q", c, note)
 	}
 }

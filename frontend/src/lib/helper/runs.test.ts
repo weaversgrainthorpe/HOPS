@@ -256,7 +256,7 @@ describe('running a tile', () => {
 			const r = createRuns(f.deps);
 			await r.run(tileInfo(tile({ showOutput: false }), 'd1'));
 			expect(get(r.popup)).toBeNull();
-			expect(f.toasts).toEqual([{ kind: 'info', text: "'Restart Plex' is running…" }]);
+			expect(f.toasts).toEqual([{ kind: 'info', text: '"Restart Plex" is running…' }]);
 			f.streams.get(`run-${KEY}`)!(end(e));
 			await settle();
 			expect(f.toasts[1]).toEqual(want);

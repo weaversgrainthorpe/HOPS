@@ -54,14 +54,13 @@ export interface ShownCategory {
 }
 
 /** The note on a row whose category no longer exists. The server words it the same (CategoryNote). */
-export const goneCategoryNote = (slug: string) =>
-  `Its category "${slug}" no longer exists, so it shows as Other. Choose a category to keep it.`;
+export const goneCategoryNote = () => 'Its category no longer exists, so it is in Other. Choose another to keep it.';
 
 /**
  * The note for a row that can't change its category (a result already added: its tile is on a
- * dashboard): only the first sentence, without "Choose a category to keep it."
+ * dashboard): only the first sentence, without "Choose another to keep it."
  */
-export const noteWithoutChoice = (note: string) => note.replace(/\s*Choose a category to keep it\.$/, '');
+export const noteWithoutChoice = (note: string) => note.replace(/\s*Choose another to keep it\.$/, '');
 
 /** How a stored category shows: itself, or Other with a note when it isn't in the list. */
 export function categoryShown(list: readonly DiscoveryCategoryInfo[], slug: string | undefined | null): ShownCategory {
@@ -72,7 +71,7 @@ export function categoryShown(list: readonly DiscoveryCategoryInfo[], slug: stri
   const c = list.find((x) => x.slug === want);
   if (c) return { slug: c.slug, name: c.name, icon: c.icon, note: '' };
   const other = list.find((x) => x.slug === OTHER_CATEGORY) ?? OTHER_FALLBACK;
-  return { slug: other.slug, name: other.name, icon: other.icon, note: goneCategoryNote(want) };
+  return { slug: other.slug, name: other.name, icon: other.icon, note: goneCategoryNote() };
 }
 
 /** The value a Category drop-down starts on: the stored one when it exists, else Other. */

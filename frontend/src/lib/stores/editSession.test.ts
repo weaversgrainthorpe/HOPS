@@ -1081,7 +1081,7 @@ describe('cross-dashboard move: Undo only while safe (decision 5)', () => {
 		const ok = vi.spyOn(toast, 'success');
 		answer({ sourceRevision: 9, targetRevision: 3, layout: restored() });
 		expect(await third).toBe(true);
-		expect(ok).toHaveBeenCalledWith('Moved the tile back from O \u203a OT.');
+		expect(ok).toHaveBeenCalledWith('Moved the tile back from O \u203a OT');
 		expect(get(session)!.baseRevision).toBe(9);
 		expect(draft().tabs[0].root.children.map((n) => n.id)).toContain('a');
 		expect([...get(selectedNodes)]).toEqual(['a']);

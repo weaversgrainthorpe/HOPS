@@ -473,9 +473,9 @@
     try {
       await createDetector(input);
       bootstrapSeed = null;
-      toast.success(`Detector created — re-scan to see "${input.name}" identified`);
+      toast.success(`Created "${input.name}". Re-scan to see it identified`);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Create failed');
+      toast.error(e instanceof Error ? e.message : "Couldn't create the detector");
     }
   }
 
@@ -486,7 +486,7 @@
       toast.success('Scan cancelled');
       await refresh();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Cancel failed');
+      toast.error(e instanceof Error ? e.message : "Couldn't cancel the scan");
     }
   }
 
@@ -570,7 +570,7 @@
       toast.success('Deleted the scan');
       goto('/settings/discovery');
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Delete failed');
+      toast.error(e instanceof Error ? e.message : "Couldn't delete the scan");
     }
   }
 
@@ -832,7 +832,7 @@
         <div class="bar"><div class="bar-fill" style:width="{pct}%"></div></div>
       </div>
     {:else if scan.state === 'failed'}
-      <div class="error">Scan failed{scan.errorMessage ? `: ${scan.errorMessage.replace(/\.$/, '')}` : ''}.</div>
+      <div class="error">Couldn't finish the scan{scan.errorMessage ? `: ${scan.errorMessage.replace(/\.$/, '')}` : ''}.</div>
     {/if}
 
     {#if warnings.length > 0}

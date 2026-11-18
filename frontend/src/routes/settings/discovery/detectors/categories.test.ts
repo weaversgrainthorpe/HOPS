@@ -184,12 +184,12 @@ describe('Settings › Discovery › Detectors: Your categories', () => {
   });
 
   it('a detector whose category no longer exists shows Other with a note, in the list and the editor', async () => {
-    m.listDetectors.mockResolvedValue({ detectors: [det({ category: 'old-lab', categoryNote: 'Its category "old-lab" no longer exists, so it shows as Other. Choose a category to keep it.' })], problems: [] });
+    m.listDetectors.mockResolvedValue({ detectors: [det({ category: 'old-lab', categoryNote: 'Its category no longer exists, so it is in Other. Choose another to keep it.' })], problems: [] });
     render(Page);
-    expect((await screen.findByTestId('category-note')).textContent).toContain('"old-lab" no longer exists');
+    expect((await screen.findByTestId('category-note')).textContent).toContain('Its category no longer exists');
     await fireEvent.click(screen.getByRole('button', { name: 'Edit detector Lab app' }));
     const sel = (await screen.findByLabelText('Category')) as HTMLSelectElement;
     await waitFor(() => expect(sel.value).toBe('other'));
-    expect((await screen.findByTestId('category-gone')).textContent).toContain('"old-lab" no longer exists');
+    expect((await screen.findByTestId('category-gone')).textContent).toContain('Its category no longer exists');
   });
 });

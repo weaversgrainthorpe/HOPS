@@ -303,7 +303,7 @@
               <Icon icon="mdi:apps" width="24" />
               <div>
                 <strong>Thousands of icons</strong>
-                <p>~2,300 bundled app/service icons (homarr-labs) plus access to 200,000+ icons by name via Iconify (the ones HOPS uses are embedded for offline rendering; an uncommon name you type is fetched on demand), plus your own uploads. Manage them in Settings › Icons: one Search, Category and Sort by at the top filter Your icons and the packaged icons together (pages of 25 to 200 rows, set in Rows per page); point at an icon to see it large; under each icon are the tiles, folders, tabs and dashboards that use it, a tile with Locate and Edit…. Icons HOPS saves from your devices go in Discovered.</p>
+                <p>~2,300 built-in app/service icons (homarr-labs) plus access to 200,000+ icons by name via Iconify (the ones HOPS uses are embedded for offline rendering; an uncommon name you type is fetched on demand), plus your own uploads. Manage them in Settings › Icons: one Search, Category and Sort by at the top filter Your icons and the built-in icons together (pages of 25 to 200 rows, set in Rows per page); point at an icon to see it large; under each icon are the tiles, folders, tabs and dashboards that use it, a tile with Locate and Edit…. Icons HOPS saves from your devices go in Discovered.</p>
               </div>
             </div>
           </div>

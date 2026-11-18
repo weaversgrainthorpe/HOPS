@@ -58,7 +58,7 @@
   />
   </div>
   {#if gone && value === OTHER_CATEGORY}
-    <p class="hint gone" id={`${id}-gone`} data-testid="category-gone">{goneCategoryNote(gone)}</p>
+    <p class="hint gone" id={`${id}-gone`} data-testid="category-gone">{goneCategoryNote()}</p>
   {/if}
 {:else if $discoveryCategories.error}
   <LoadError what="the discovery categories" error={$discoveryCategories.error} retryLabel="Retry the discovery categories" onretry={retry} />

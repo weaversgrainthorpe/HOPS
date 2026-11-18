@@ -136,9 +136,9 @@
     try {
       await updateDetector(d.id, input);
       d.enabled = !d.enabled;
-      toast.success(d.enabled ? 'Detector enabled' : 'Detector disabled');
+      toast.success(`${d.enabled ? 'Turned on' : 'Turned off'} "${d.name}"`);
     } catch (e) {
-      actionError = `Couldn't ${d.enabled ? 'disable' : 'enable'} "${d.name}": ${e instanceof Error ? e.message : 'toggle failed'}`;
+      actionError = `Couldn't turn ${d.enabled ? 'off' : 'on'} "${d.name}": ${e instanceof Error ? e.message : 'HOPS gave no reason'}`;
     }
   }
 
@@ -217,7 +217,7 @@
       await deleteDetector(d.id);
       comparing = null;
       await refresh();
-      toast.success(`"${d.name}" reset to built-in`);
+      toast.success(`Reset "${d.name}" to built-in`);
     } catch (e) {
       actionError = `Couldn't reset "${d.name}": ${e instanceof Error && e.message ? e.message : 'HOPS gave no reason'}`;
     }
@@ -237,7 +237,7 @@
     try {
       const { resetCount } = await resetAllOverrides();
       await refresh();
-      toast.success(`${resetCount} customisation${resetCount === 1 ? '' : 's'} reset`);
+      toast.success(`Reset ${resetCount} customisation${resetCount === 1 ? '' : 's'}`);
     } catch (e) {
       actionError = `Couldn't reset customisations: ${e instanceof Error ? e.message : 'reset failed'}`;
     }
@@ -273,7 +273,7 @@
     } else {
       const created = await createDetector(input);
       detectors = [...detectors, normalise(created)];
-      toast.success('Detector created');
+      toast.success(`Created "${input.name}"`);
     }
     editing = null;
     creating = false;
@@ -407,7 +407,7 @@
     <div class="empty-state">
       <Icon icon="mdi:radar" width="48" />
       {#if filter === 'user'}
-        <p>No user detectors yet. Press <b>Add detector</b> to define one.</p>
+        <p>You have no detectors of your own yet. Press <b>Add detector</b> to define one.</p>
       {:else}
         <p>No detectors in this view.</p>
       {/if}
@@ -468,24 +468,22 @@
             <td class="mono">{portsSummary(d.ports)}</td>
             <td class="muted">{signatureSummary(d)}</td>
             <td>
-              <span class="badge badge--{d.source === 'user' ? 'success' : 'info'}">{d.source}</span>
+              <span class="badge badge--{d.source === 'user' ? 'success' : 'info'}">{d.source === 'user' ? 'Yours' : 'Built-in'}</span>
               {#if d.source === 'bundled' && d.overridden}
-                <span class="badge badge--warning badge--pill" title="You've customized this bundled detector">modified</span>
+                <span class="badge badge--warning badge--pill" title="You've customised this built-in detector">modified</span>
               {/if}
               {#if d.source === 'user' && !d.enabled}
-                <span class="badge badge--neutral badge--pill">disabled</span>
+                <span class="badge badge--neutral badge--pill">Off</span>
               {/if}
             </td>
             <td class="actions">
               {#if d.source === 'user'}
-                <button class="btn-secondary btn-icon" onclick={() => handleToggle(d)} title={d.enabled ? 'Disable' : 'Enable'} aria-label={(d.enabled ? 'Disable detector ' : 'Enable detector ') + d.name}>
-                  <Icon icon={d.enabled ? 'mdi:eye' : 'mdi:eye-off'} width="18" />
-                </button>
+                <ActionButton action={d.enabled ? 'turn-off' : 'turn-on'} small ariaLabel="{d.enabled ? 'Turn off' : 'Turn on'} detector {d.name}" onclick={() => handleToggle(d)} />
                 <ActionButton action="edit" iconOnly ariaLabel="Edit detector {d.name}" onclick={() => openEdit(d)} />
                 <ActionButton action="delete" iconOnly ariaLabel="Delete detector {d.name}" onclick={() => handleDelete(d)} />
               {:else if d.overridden}
                 <ActionButton action="edit" iconOnly ariaLabel="Edit {d.name}" onclick={() => openEdit(d)} />
-                <ActionButton action="reset" iconOnly ariaLabel="Reset {d.name} to bundled defaults" title="Reset to bundled defaults" onclick={() => handleResetOverride(d)} />
+                <ActionButton action="reset" iconOnly ariaLabel="Reset {d.name} to built-in defaults" title="Reset to built-in defaults" onclick={() => handleResetOverride(d)} />
               {:else}
                 <ActionButton action="edit" iconOnly ariaLabel="Edit {d.name}" title="Edit… (saves your own copy of the built-in)" onclick={() => openEdit(d)} />
               {/if}

@@ -49,7 +49,7 @@ describe('ExportModal with only the index of the other dashboards', () => {
     vi.mocked(api.getConfig).mockRejectedValue(new Error('HOPS hit an error'));
     render(ExportModal, { onClose: () => {} });
     await fireEvent.click(screen.getByRole('button', { name: /Export all/ }));
-    await waitFor(() => expect(err).toHaveBeenCalledWith("Export failed: couldn't load all your dashboards: HOPS hit an error"));
+    await waitFor(() => expect(err).toHaveBeenCalledWith("Couldn't export: couldn't load all your dashboards: HOPS hit an error"));
     expect(api.exportConfig).not.toHaveBeenCalled();
     resetPartialLoadingForTests();
     config.set(null);
@@ -59,7 +59,7 @@ describe('ExportModal with only the index of the other dashboards', () => {
 describe('ExportModal: one export, its reason on failure, and the unsaved-changes note (audit #5)', () => {
   const home = () => ({ id: 'd1', name: 'Home', path: '/home', order: 0, revision: 4, tabs: [{ id: 't1', name: 'Main', root: { columns: 48, children: [] } }] });
 
-  it('a failed export shows its reason in the dialog (and the toast), never only "Export failed"', async () => {
+  it('a failed export shows its reason in the dialog (and the toast), never only "Couldn\'t export"', async () => {
     const api = await import('$lib/utils/api');
     const { toast } = await import('$lib/stores/toast');
     const { fireEvent, waitFor } = await import('@testing-library/svelte');
@@ -69,11 +69,11 @@ describe('ExportModal: one export, its reason on failure, and the unsaved-change
     const onClose = vi.fn();
     render(ExportModal, { onClose });
     await fireEvent.click(screen.getByRole('button', { name: 'Export Home' }));
-    expect(await screen.findByTestId('export-error')).toHaveTextContent('Export failed: Server error (500): disk full');
-    await waitFor(() => expect(err).toHaveBeenCalledWith('Export failed: Server error (500): disk full'));
+    expect(await screen.findByTestId('export-error')).toHaveTextContent("Couldn't export: Server error (500): disk full");
+    await waitFor(() => expect(err).toHaveBeenCalledWith("Couldn't export: Server error (500): disk full"));
     await fireEvent.click(screen.getByRole('button', { name: /Export all/ }));
     await waitFor(() => expect(api.exportConfig).toHaveBeenCalledTimes(2));
-    expect(screen.getByRole('alert')).toHaveTextContent('Export failed: Server error (500): disk full');
+    expect(screen.getByRole('alert')).toHaveTextContent("Couldn't export: Server error (500): disk full");
     expect(onClose).not.toHaveBeenCalled();
   });
 

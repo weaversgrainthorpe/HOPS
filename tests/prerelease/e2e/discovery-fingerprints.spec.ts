@@ -55,7 +55,7 @@ test('add, edit and delete a fingerprint', async ({ page }) => {
   const row = rowFor(page, name);
   await expect(row).toBeVisible();
   await expect(row).toContainText(String(hash));
-  await expect(row).toContainText('Added');
+  await expect(row).toContainText('Yours');
 
   // Edit: the hash is fixed, the name changes.
   await page.getByRole('button', { name: `Edit ${name}` }).click();
@@ -174,12 +174,12 @@ test('the checked built-ins are listed read-only, and one can be switched off an
   await expect(row.getByRole('button', { name: /^(Edit|Delete)/ })).toHaveCount(0);
   const csrf = await getCsrfToken(page.context());
   try {
-    await row.getByRole('button', { name: 'Switch off' }).click();
-    await expect(row).toContainText('Switched off');
+    await row.getByRole('button', { name: /^Turn off/ }).click();
+    await expect(row).toContainText('Off');
     const off = await page.request.get('/api/discovery/fingerprints/-783485946');
     expect(off.status()).toBe(404); // switched off: it no longer matches
-    await row.getByRole('button', { name: 'Switch on' }).click();
-    await expect(row).not.toContainText('Switched off');
+    await row.getByRole('button', { name: /^Turn on/ }).click();
+    await expect(row).not.toContainText('Off');
     const on = await page.request.get('/api/discovery/fingerprints/-783485946');
     expect(on.status()).toBe(200);
   } finally {

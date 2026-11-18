@@ -307,7 +307,7 @@ and [Rolling back from 3.x to 2.2.1](DEPLOY.md#rolling-back-from-3x-to-221).
 - Backgrounds on the dashboard, each tab and each folder: a colour, a
   picture, or a slideshow with 18 transition effects
 - About 90 built-in background pictures that work offline, or upload your own
-- About 2,300 bundled service icons (Dashboard Icons), Iconify icons by name,
+- About 2,300 built-in service icons (Dashboard Icons), Iconify icons by name,
   and your own uploads; **Settings › Icons** shows where each upload is used
 - Optional animations for drops and folder moves (On / Always / Off)
 - Header with your own text and title

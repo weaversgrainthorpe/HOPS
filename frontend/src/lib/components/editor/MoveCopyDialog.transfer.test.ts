@@ -221,7 +221,7 @@ describe('Move or copy to another dashboard (the one dialog, as the bar used to 
       source: { id: 'd1', revision: 6, dashboard: home() },
       target: { id: 'lab', revision: 4, dashboard: lab() }
     });
-    await waitFor(() => expect(ok).toHaveBeenCalledWith('Moved the 2 tiles back from Lab \u203a Main.'));
+    await waitFor(() => expect(ok).toHaveBeenCalledWith('Moved the 2 tiles back from Lab \u203a Main'));
     expect(nodeIn(draft(), 'a')).toBeTruthy();
     expect(get(session)!.baseRevision).toBe(7);
     expect([...get(selectedNodes)]).toEqual(['a', 'b']);

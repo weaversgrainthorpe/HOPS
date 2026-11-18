@@ -71,7 +71,7 @@ type BuiltinShadowedError struct {
 }
 
 func (e *BuiltinShadowedError) Error() string {
-	return fmt.Sprintf("Your own fingerprint %q uses this icon. Delete your own one first, then switch this one back on.", e.Own)
+	return fmt.Sprintf("Your own fingerprint %q uses this icon. Delete your own one first, then turn this one back on.", e.Own)
 }
 
 func (e *BuiltinShadowedError) Is(target error) bool { return target == ErrFingerprintBuiltinShadowed }

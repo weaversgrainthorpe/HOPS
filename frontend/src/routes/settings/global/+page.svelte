@@ -353,7 +353,7 @@
       if (s.restartRequired) await refreshServerState();
       toast.success(`Saved "${labelFor(s.key)}"`);
     } catch (e) {
-      const msg = e instanceof Error ? e.message : 'Save failed';
+      const msg = e instanceof Error ? e.message : "Couldn't save the setting";
       perKeyError[s.key] = msg;
       toast.error(msg);
     } finally {
@@ -455,7 +455,7 @@
     ]);
     if (seenAtNew && !outcome.ok) {
       restart = { phase: 'moved', href: newAddress };
-      toast.success('HOPS restarted and answers at its new address.');
+      toast.success('HOPS restarted and answers at its new address');
     } else if (outcome.ok) {
       await loadSettings();
       const still = settings.filter((s) => s.restartRequired && s.pendingRestart);

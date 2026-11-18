@@ -157,6 +157,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Smaller changes
 
+- **One set of words for the same things**: anything HOPS comes with is **Built-in** and anything you made is
+  **Yours** (Detectors, Fingerprints, icons); on and off is always **On** / **Off** with a **Turn off** /
+  **Turn on** button; messages say what happened with the name in quotes (`Renamed "Old" to "New"`); errors say
+  "Couldn't …"; and a category that no longer exists is explained the same way everywhere.
 - **Plainer wording throughout**: buttons, labels, messages and errors say what
   they do for you, where to look and what to do next, in HOPS's own words
   (dashboards, tabs, folders and tiles); no raw error text or internal ids.

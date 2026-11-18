@@ -467,7 +467,7 @@
         renameError = errors;
       }
       rememberComputerNames([next]);
-      toast.success(`Renamed to '${next.name}'`);
+      toast.success(`Renamed "${c.name}" to "${next.name}"`);
     } catch (e) {
       renameError = { ...renameError, [c.id]: errText(e) };
     } finally {

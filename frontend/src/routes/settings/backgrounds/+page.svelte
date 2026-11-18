@@ -259,7 +259,7 @@
           const r = await uploadBackground(file, uploadCategory);
           results.push({ file: file.name, ok: true, message: `Added as "${r.name}"` });
         } catch (err) {
-          results.push({ file: file.name, ok: false, message: errText(err, 'Upload failed') });
+          results.push({ file: file.name, ok: false, message: errText(err, "Couldn't upload the file") });
         }
       }
     } finally {
@@ -584,7 +584,7 @@
         />
       </div>
       {#if editCategoryGone}
-        <p class="muted small" id="bg-edit-category-gone">Its category no longer exists, so Uploads is chosen. Choose another if you like.</p>
+        <p class="muted small" id="bg-edit-category-gone">Its category no longer exists, so it is in Uploads. Choose another to keep it.</p>
       {/if}
       {#if editError}<p class="field-error" role="alert">{editError}</p>{/if}
       <div class="dialog-actions">

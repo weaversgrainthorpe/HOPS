@@ -172,7 +172,7 @@
           const r = await uploadIcon(file, { categoryId: uploadCategory, name: nameFromFile(file.name) });
           results.push({ file: file.name, ok: true, message: `Added as "${r.name}"` });
         } catch (err) {
-          results.push({ file: file.name, ok: false, message: errText(err, 'Upload failed') });
+          results.push({ file: file.name, ok: false, message: errText(err, "Couldn't upload the file") });
         }
       }
     } finally {
@@ -362,9 +362,9 @@
 <section class="block note" aria-labelledby="offline-heading">
   <h3 id="offline-heading" class="sub-title">Offline and limits</h3>
   <p class="offline-note" data-testid="shipped-counts">
-    Shipped with HOPS:
+    Built-in icons:
     {#if packaged}{fmt(packaged.dashboardCount)} Dashboard Icons (including light and dark variants of some logos), served by this HOPS server;
-      {fmt(packaged.presetRows)} preset library icons;{:else if packagedError}Dashboard Icons and preset library icons: couldn't be counted ({packagedError});{:else}Dashboard Icons and preset library icons: counting…;{/if}
+      {fmt(packaged.presetRows)} in the Icon library;{:else if packagedError}Dashboard Icons and the Icon library: couldn't be counted ({packagedError});{:else}Dashboard Icons and the Icon library: counting…;{/if}
     {#if bundledCount > 0}{fmt(bundledCount)} Iconify icons in the offline bundle ({fmt(bundledCounts.mdi)} Material Design, {fmt(bundledCounts['simple-icons'])} Simple Icons).{:else}Iconify icons in the offline bundle: couldn't be counted.{/if}
   </p>
   <p class="offline-note">

@@ -27,7 +27,7 @@
   import { SuggestionPreviewLoader } from '$lib/utils/suggestionPreview';
   import { copyText } from '$lib/utils/clipboard';
 
-  // Settings › Icons › Packaged icons: read-only. The page's one Search, Category and Sort by (at the
+  // Settings › Icons › Built-in icons: read-only. The page's one Search, Category and Sort by (at the
   // top of Settings › Icons, shared with Your icons) across everything that ships with HOPS (Dashboard
   // Icons, the preset library, Material Design and Simple Icons), this section's own Source filter,
   // and one page of results at a time (the shared pager, rows per page remembered in this browser). Offline icons draw at once; an online-only name is fetched
@@ -141,7 +141,7 @@
 
 <section class="block" aria-labelledby="packaged-heading">
   <div class="section-head">
-    <h3 id="packaged-heading" class="sub-title">Packaged icons <span class="heading-count">({fmt(results.length)})</span></h3>
+    <h3 id="packaged-heading" class="sub-title">Built-in icons <span class="heading-count">({fmt(results.length)})</span></h3>
     <!-- Only here: the sets apply to packaged icons alone. -->
     <div class="field source">
       <label for="packaged-source">Source</label>
@@ -180,7 +180,7 @@
   <div id="packaged-results">
     {#if results.length === 0}
       <p class="muted" role="status">
-        {#if !query.trim() && !source && !category}No packaged icons are listed.{:else}No packaged icons match{query.trim() ? ` "${query.trim()}"` : ''}{source ? ` in ${SOURCE_LABEL[source]}` : ''}{category ? ` in ${categoryName(category)}` : ''}.{/if}
+        {#if !query.trim() && !source && !category}No built-in icons are listed.{:else}No built-in icons match{query.trim() ? ` "${query.trim()}"` : ''}{source ? ` in ${SOURCE_LABEL[source]}` : ''}{category ? ` in ${categoryName(category)}` : ''}.{/if}
         {#if namesState === 'loading'}The full name lists are still loading.{/if}
       </p>
     {:else}
@@ -188,7 +188,7 @@
       {#if namesState === 'loading'}
         <p class="muted count" role="status">The full name lists are still loading, so more icons may appear.</p>
       {/if}
-      <ul class="icon-grid" aria-label="Packaged icons">
+      <ul class="icon-grid" aria-label="Built-in icons">
         {#each shown.items as item (item.key)}
           {@const uses = packagedUses(usage, item)}
           {@const cat = item.categoryId ? categoryName(item.categoryId) : ''}
@@ -243,7 +243,7 @@
         {/each}
       </ul>
       {#if results.length > 0}
-        <Pager listKey={LIST_KEY} total={results.length} bind:page bind:size={pageSize} name="Packaged icons" />
+        <Pager listKey={LIST_KEY} total={results.length} bind:page bind:size={pageSize} name="Built-in icons" />
       {/if}
     {/if}
   </div>

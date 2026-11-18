@@ -257,7 +257,7 @@ async function pasteAcross(clip: NodeClipboard, ids: string[], to: ContainerRef)
       target: to.folderId ? { tabId: to.tabId, folderId: to.folderId } : { tabId: to.tabId, atEnd: true }
     },
     `Copied ${theseItems(clip.nodes)} from ‘${source.name || 'another dashboard'}’ and saved.`,
-    'Paste failed',
+    "Couldn't paste",
     {}
   );
   return ok;

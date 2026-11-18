@@ -581,7 +581,7 @@ export function extractAndDelete(id: string): boolean {
     if (parent) forgetMovedOutFolders(d, itemIds, parent);
   });
   const n = itemIds.length;
-  toast.success(`Moved ${countedIds(d, itemIds)} out of '${folder.name || 'Untitled'}' and deleted the folder.`);
+  toast.success(`Moved ${countedIds(d, itemIds)} out of "${folder.name || 'Untitled'}" and deleted the folder`);
   safely(() => playExtract(start));
   return true;
 }

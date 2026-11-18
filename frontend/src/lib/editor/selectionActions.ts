@@ -672,7 +672,7 @@ function sayAfter(fn: (() => void) | undefined): void {
   try {
     fn?.();
   } catch (e) {
-    console.error('Closing failed', e);
+    console.error("Couldn't close", e);
     toast.error('Done, but HOPS couldn\'t tidy the page afterwards. Reload the page.');
   }
 }
@@ -1010,8 +1010,8 @@ export async function runSelectionAction(a: SelectionAction, choice?: SelectionC
     return true;
   } catch (err) {
     // Never fail silently.
-    console.error(`${label} failed`, err);
-    toast.error(`${label.replace(/…$/, '')} failed: ${err instanceof Error ? err.message : String(err)}`);
+    console.error(`Couldn't run ${label}`, err);
+    toast.error(`Couldn't ${label.replace(/…$/, '').replace(/^./, (c) => c.toLowerCase())}: ${err instanceof Error ? err.message : String(err)}`);
     return false;
   }
 }

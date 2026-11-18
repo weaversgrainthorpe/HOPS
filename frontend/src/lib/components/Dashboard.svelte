@@ -696,7 +696,7 @@
     const focusId = ids[to];
     // The active tab is followed by id when the draft's tab order changes.
     if (apply('Reorder tabs', (d) => reorderTabs(d, ids))) {
-      toast.info(`Moved "${name}" to position ${to + 1} of ${ids.length}.`);
+      toast.info(`Moved "${name}" to position ${to + 1} of ${ids.length}`);
       void tick().then(() => document.querySelector<HTMLElement>(`[data-drag-tab="${CSS.escape(focusId)}"]`)?.focus());
     }
   }

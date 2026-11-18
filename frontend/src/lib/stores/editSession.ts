@@ -839,7 +839,7 @@ async function runCrossUndo(m: CrossMove, timedOut: () => boolean = () => false)
     const s = get(state);
     if (!s || (s.dashboardId !== m.source.id && s.dashboardId !== m.target.id)) {
       // Editing ended meanwhile: the layout just applied already shows it.
-      toast.success(`Moved ${m.label} back from ${m.where}.`);
+      toast.success(`Moved ${m.label} back from ${m.where}`);
       return true;
     }
     if (!rebaseCleanSession(resp.layout)) {
@@ -847,7 +847,7 @@ async function runCrossUndo(m: CrossMove, timedOut: () => boolean = () => false)
       return true;
     }
     if (sessionId === m.source.id) crossMoveRestored?.(m.tabIds?.length ? m.tabIds : m.nodeIds);
-    toast.success(`Moved ${m.label} back from ${m.where}.`);
+    toast.success(`Moved ${m.label} back from ${m.where}`);
     return true;
   } catch (e) {
     logError('Undo move to another dashboard', e);

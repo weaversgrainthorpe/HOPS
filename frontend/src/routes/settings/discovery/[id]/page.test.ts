@@ -392,7 +392,7 @@ describe('discovery result categories', () => {
       scan,
       results: [
         { ...result('r1', 'http://10.0.0.5/'), category: 'lab' },
-        { ...result('r2', 'http://10.0.0.6/'), category: 'old-lab', categoryNote: 'Its category "old-lab" no longer exists, so it shows as Other. Choose a category to keep it.' },
+        { ...result('r2', 'http://10.0.0.6/'), category: 'old-lab', categoryNote: 'Its category no longer exists, so it is in Other. Choose another to keep it.' },
       ],
       recentHosts: [], phase: '', warnings: [],
     });
@@ -407,7 +407,7 @@ describe('discovery result categories', () => {
     expect(opts).toContain('Lab');
     const gone = screen.getByLabelText('Category of svc-r2') as HTMLSelectElement;
     expect(gone.value).toBe('other');
-    expect(screen.getByTestId('category-note').textContent).toContain('"old-lab" no longer exists');
+    expect(screen.getByTestId('category-note').textContent).toContain('Its category no longer exists');
     expect(m.updateScanResult).not.toHaveBeenCalled(); // never re-filed until chosen
     const link = screen.getByRole('link', { name: 'Manage categories in Settings › Discovery › Detectors' });
     expect(link.getAttribute('href')).toBe('/settings/discovery/detectors#your-categories');
@@ -418,12 +418,12 @@ describe('discovery result categories', () => {
   it('an added row (no drop-down) shows only that its category is gone, not "Choose a category"', async () => {
     m.getScan.mockResolvedValue({
       scan,
-      results: [{ ...result('r3', 'http://10.0.0.7/'), curateState: 'promoted', category: 'old-lab', categoryNote: 'Its category "old-lab" no longer exists, so it shows as Other. Choose a category to keep it.' }],
+      results: [{ ...result('r3', 'http://10.0.0.7/'), curateState: 'promoted', category: 'old-lab', categoryNote: 'Its category no longer exists, so it is in Other. Choose another to keep it.' }],
       recentHosts: [], phase: '', warnings: [],
     });
     render(Page);
     const note = await screen.findByTestId('category-note');
-    expect(note.textContent).toBe('Its category "old-lab" no longer exists, so it shows as Other.');
+    expect(note.textContent).toBe('Its category no longer exists, so it is in Other.');
   });
 
   it("a category list that couldn't be read shows LoadError with Retry, not a guessed drop-down", async () => {

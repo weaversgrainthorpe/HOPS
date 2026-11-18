@@ -1260,7 +1260,7 @@ export async function uploadIcon(file: File, opts: { categoryId: string; name?: 
     body: formData,
   });
   if (!response.ok) {
-    throw new Error(await uploadErrorMessage(response, 'Upload failed'));
+    throw new Error(await uploadErrorMessage(response, "Couldn't upload the file"));
   }
   return response.json();
 }
@@ -1330,7 +1330,7 @@ export async function uploadBackground(file: File, category: string): Promise<Ba
   });
 
   if (!response.ok) {
-    throw new Error(await uploadErrorMessage(response, 'Upload failed'));
+    throw new Error(await uploadErrorMessage(response, "Couldn't upload the file"));
   }
 
   return response.json();
@@ -1645,7 +1645,7 @@ export async function uploadBackup(file: File): Promise<{ name: string; message:
     body: formData,
   });
   if (!response.ok) {
-    throw new Error(await uploadErrorMessage(response, 'Upload failed'));
+    throw new Error(await uploadErrorMessage(response, "Couldn't upload the file"));
   }
   const resp = await response.json();
   if (!resp || typeof resp.name !== 'string') throw new Error("HOPS didn't confirm the upload. Reload the page to check it's there.");
@@ -2354,6 +2354,6 @@ export async function exportFingerprints(): Promise<Blob> {
     noteSessionExpired();
     throw new Error('SESSION_EXPIRED');
   }
-  if (!response.ok) throw new Error(await uploadErrorMessage(response, 'Export failed'));
+  if (!response.ok) throw new Error(await uploadErrorMessage(response, "Couldn't export"));
   return response.blob();
 }

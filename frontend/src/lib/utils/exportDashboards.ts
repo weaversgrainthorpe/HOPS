@@ -43,7 +43,7 @@ export async function exportDashboards(target: ExportTarget): Promise<string | n
   try {
     await ensureFullConfig();
   } catch (e) {
-    const msg = `Export failed: couldn't load all your dashboards: ${reasonOf(e)}`;
+    const msg = `Couldn't export: couldn't load all your dashboards: ${reasonOf(e)}`;
     toast.error(msg);
     return msg;
   }
@@ -56,7 +56,7 @@ export async function exportDashboards(target: ExportTarget): Promise<string | n
     if (!warning && !importWarning) toast.success(target === 'all' ? 'All dashboards exported' : `Exported "${target.name}"`);
     return null;
   } catch (e) {
-    const msg = `Export failed: ${reasonOf(e)}`;
+    const msg = `Couldn't export: ${reasonOf(e)}`;
     toast.error(msg);
     return msg;
   }

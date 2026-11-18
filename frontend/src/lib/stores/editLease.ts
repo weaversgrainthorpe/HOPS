@@ -176,7 +176,7 @@ function offerTakeOver(e: EditLeaseError): void {
 						held = null;
 						remember(null);
 					}
-					toast.success(`You took over ${e.dashboardName ? `'${e.dashboardName}'` : 'this dashboard'}: it is no longer being edited in the other browser. Try again.`);
+					toast.success(`You took over ${e.dashboardName ? `"${e.dashboardName}"` : 'this dashboard'}: it is no longer being edited in the other browser. Try again.`);
 				})();
 			}
 		}

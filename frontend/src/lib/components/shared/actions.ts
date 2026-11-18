@@ -5,7 +5,7 @@
  */
 export type ActionKind =
   | 'save' | 'create' | 'add' | 'edit' | 'discard' | 'undo' | 'redo' | 'cancel' | 'close' | 'delete' | 'duplicate'
-  | 'reset' | 'retry' | 'copy';
+  | 'reset' | 'retry' | 'copy' | 'turn-off' | 'turn-on';
 
 export interface ActionLook {
   icon: string;
@@ -33,7 +33,10 @@ export const ACTIONS: Record<ActionKind, ActionLook> = {
   reset: { icon: 'mdi:restart', label: 'Reset to default', style: 'secondary' },
   /** Something didn't load or didn't work: do it again. Never "Try again" or "Reload". */
   retry: { icon: 'mdi:refresh', label: 'Retry', style: 'secondary', busyLabel: 'Retrying…' },
-  copy: { icon: 'mdi:content-copy', label: 'Copy', style: 'secondary' }
+  copy: { icon: 'mdi:content-copy', label: 'Copy', style: 'secondary' },
+  /** Switches a detector or fingerprint off or on (a badge beside it reads "Off"). Never Disable / Enable / Switch. */
+  'turn-off': { icon: 'mdi:toggle-switch-off-outline', label: 'Turn off', style: 'secondary' },
+  'turn-on': { icon: 'mdi:toggle-switch-outline', label: 'Turn on', style: 'secondary' }
 };
 
 /** The shared button class for an action (app.css). */

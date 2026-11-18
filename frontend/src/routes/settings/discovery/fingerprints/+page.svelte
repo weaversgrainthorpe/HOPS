@@ -65,7 +65,7 @@
   const reportShown = $derived(paginate(reportLines, reportPage, reportSize).items);
   let fileInput = $state<HTMLInputElement>();
 
-  const SOURCE_LABEL: Record<string, string> = { builtin: 'Built-in', added: 'Added', imported: 'Imported' };
+  const SOURCE_LABEL: Record<string, string> = { builtin: 'Built-in', added: 'Yours', imported: 'Imported' };
 
   const filtered = $derived(exactHash !== null ? rows.filter((r) => r.hash === exactHash) : filterFingerprints(rows, q, source, categoryLabel));
   // Each row's category, named from the server's list (one that no longer exists shows as Other, with the row's note).
@@ -151,7 +151,7 @@
       await setFingerprintBuiltinOff(f.hash, off);
       await refresh();
     } catch (e) {
-      rowError = { key: rowKey(f), message: `Couldn't switch ${off ? 'off' : 'on'} "${f.name}": ${e instanceof Error ? e.message : 'request failed'}` };
+      rowError = { key: rowKey(f), message: `Couldn't turn ${off ? 'off' : 'on'} "${f.name}": ${e instanceof Error ? e.message : 'HOPS gave no reason'}` };
     }
   }
 
@@ -196,7 +196,7 @@
     } catch (err) {
       actionError = err instanceof Error && err.message === 'SESSION_EXPIRED'
         ? SIGNED_OUT_TEXT
-        : `Export failed: ${err instanceof Error && err.message ? err.message : 'HOPS gave no reason'}`;
+        : `Couldn't export: ${err instanceof Error && err.message ? err.message : 'HOPS gave no reason'}`;
     }
   }
 
@@ -280,7 +280,7 @@
       <div class="filter-toggles" role="group" aria-label="Show">
         <button type="button" aria-pressed={source === 'all'} onclick={() => setSource('all')}>All <span class="count" aria-label={`${counts.all} shown`}>{counts.all}</span></button>
         <button type="button" aria-pressed={source === 'builtin'} onclick={() => setSource('builtin')}>Built-in <span class="count" aria-label={`${counts.builtin} shown`}>{counts.builtin}</span></button>
-        <button type="button" aria-pressed={source === 'added'} onclick={() => setSource('added')}>Added <span class="count" aria-label={`${counts.added} shown`}>{counts.added}</span></button>
+        <button type="button" aria-pressed={source === 'added'} onclick={() => setSource('added')}>Yours <span class="count" aria-label={`${counts.added} shown`}>{counts.added}</span></button>
         <button type="button" aria-pressed={source === 'imported'} onclick={() => setSource('imported')}>Imported <span class="count" aria-label={`${counts.imported} shown`}>{counts.imported}</span></button>
       </div>
     </div>
@@ -319,13 +319,13 @@
               <td>
                 <span class="badge badge--{f.source === 'builtin' ? 'info' : f.source === 'added' ? 'success' : 'neutral'}">{SOURCE_LABEL[f.source] ?? f.source}</span>
                 {#if f.source === 'builtin' && !f.enabled}
-                  <span class="badge badge--warning badge--pill">Switched off</span>
+                  <span class="badge badge--warning badge--pill">Off</span>
                 {/if}
               </td>
               <td>
                 <div class="actions">
                   {#if f.source === 'builtin'}
-                    <button type="button" class="btn-secondary btn-sm" onclick={() => toggleBuiltin(f)}>{f.enabled ? 'Switch off' : 'Switch on'}</button>
+                    <ActionButton action={f.enabled ? 'turn-off' : 'turn-on'} small ariaLabel="{f.enabled ? 'Turn off' : 'Turn on'} {f.name}" onclick={() => toggleBuiltin(f)} />
                   {:else}
                     <ActionButton action="edit" small ariaLabel="Edit {f.name}" onclick={() => openEdit(f)} />
                     <ActionButton action="delete" small ariaLabel="Delete {f.name}" onclick={() => handleDelete(f)} />

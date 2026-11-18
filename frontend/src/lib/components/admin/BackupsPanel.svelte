@@ -117,8 +117,9 @@
     creating = true;
     actionError = '';
     try {
-      await createBackup('manual');
-      toast.success('Backup created');
+      const made = await createBackup('manual');
+      const madeName = made.path?.split(/[\\/]/).pop();
+      toast.success(madeName ? `Created "${madeName}"` : 'Created the backup');
     } catch (err) {
       actionError = led("Couldn't create the backup", err);
       toast.error(actionError);

@@ -103,7 +103,7 @@ test.describe('backups: retention, download, upload', () => {
 		await openBackups(page);
 		const dlg = backupsDialog(page);
 		await dlg.getByRole('button', { name: 'Create backup' }).click();
-		await expect(page.locator('.toast', { hasText: 'Backup created' })).toBeVisible();
+		await expect(page.locator('.toast', { hasText: 'Created "' })).toBeVisible();
 		const name = (await list(page)).backups.find((b) => b.name.endsWith('_manual.db'))!.name;
 		await expect(dlg.locator(`.backup-item[data-backup-name="${name}"]`)).toBeVisible();
 		const download = page.waitForEvent('download');

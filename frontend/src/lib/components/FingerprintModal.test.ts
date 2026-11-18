@@ -85,6 +85,6 @@ describe('FingerprintModal category', () => {
     render(FingerprintModal, { open: true, seed: { hash: 5, name: 'Thing', category: 'old-lab', icon: '' }, editing: true, onSaved: vi.fn() });
     const sel = (await screen.findByLabelText('Category')) as HTMLSelectElement;
     await waitFor(() => expect(sel.value).toBe('other'));
-    expect((await screen.findByTestId('category-gone')).textContent).toContain('"old-lab" no longer exists');
+    expect((await screen.findByTestId('category-gone')).textContent).toContain('Its category no longer exists');
   });
 });

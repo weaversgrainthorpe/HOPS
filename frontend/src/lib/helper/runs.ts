@@ -712,7 +712,7 @@ export function createRuns(deps: RunsDeps): Runs {
 				bootId: started.bootId ?? deps.bootId?.(),
 				...(startedAt !== undefined ? { startedAt } : {})
 			}));
-			if (!info.showOutput) deps.toast.info(`'${info.name}' is running…`);
+			if (!info.showOutput) deps.toast.info(`"${info.name}" is running…`);
 			watch(info.key, started.runId);
 		} finally {
 			busy.delete(info.key);

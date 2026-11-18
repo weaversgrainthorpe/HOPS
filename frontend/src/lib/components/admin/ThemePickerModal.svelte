@@ -217,7 +217,7 @@
   let showRecent = $state($recentOn);
   function clearRecentHistory() {
     clearRecent();
-    toast.success('Recently used history cleared in this browser.');
+    toast.success('Recently used history cleared in this browser');
   }
 
   function handleApply() {

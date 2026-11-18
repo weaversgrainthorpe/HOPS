@@ -372,7 +372,7 @@
       toast.success(`Uploaded "${result.name}" to ${UPLOADS_PLACE}`);
       void loadIconLibrary();
     } catch (err) {
-      uploadError = err instanceof Error ? err.message : 'Upload failed';
+      uploadError = err instanceof Error ? err.message : "Couldn't upload the file";
     } finally {
       isUploadingIcon = false;
       input.value = '';

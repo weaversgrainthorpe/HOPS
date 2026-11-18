@@ -34,6 +34,10 @@ describe('error look', () => {
     expect(offending(/could not be loaded/i)).toEqual([]);
   });
 
+  it('error text says "Couldn\'t <verb>", never "<Verb> failed" (Task 66, W4)', () => {
+    expect(offending(/['"`>][^'"`<\n]*\b[A-Z][a-z]+ failed\b/)).toEqual([]);
+  });
+
   it('no hard-coded #ef4444 red outside the theme definitions and the colour picker', () => {
     expect(offending(/#ef4444/i, (rel) => rel === 'app.css' || rel.endsWith('ColorPicker.svelte') || rel.includes('stores/theme') || rel.endsWith('constants/colors.ts'))).toEqual([]);
   });

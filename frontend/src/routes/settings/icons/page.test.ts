@@ -556,7 +556,7 @@ describe('/settings/icons', () => {
 		const note = () => document.querySelector('.offline-note')?.textContent?.replace(/\s+/g, ' ');
 		await waitFor(() =>
 			expect(note()).toContain(
-				'Shipped with HOPS: 3 Dashboard Icons (including light and dark variants of some logos), served by this HOPS server; 1 preset library icons; 2 Iconify icons in the offline bundle (2 Material Design, 0 Simple Icons).'
+				'Built-in icons: 3 Dashboard Icons (including light and dark variants of some logos), served by this HOPS server; 1 in the Icon library; 2 Iconify icons in the offline bundle (2 Material Design, 0 Simple Icons).'
 			)
 		);
 		expect(screen.queryByRole('alert')).toBeNull();
@@ -567,11 +567,11 @@ describe('/settings/icons', () => {
 		render(Page);
 		await screen.findByRole('list', { name: 'Your icons' });
 		await waitFor(() =>
-			expect(document.querySelector('.offline-note')?.textContent).toContain("Dashboard Icons and preset library icons: couldn't be counted (server down)")
+			expect(document.querySelector('.offline-note')?.textContent).toContain("Dashboard Icons and the Icon library: couldn't be counted (server down)")
 		);
 		expect(screen.getByText(/Couldn't load the Dashboard Icons list: server down\./)).toBeTruthy();
 		// The library's Dashboard Icons are still listed.
-		expect(within(screen.getByRole('list', { name: 'Packaged icons' })).getByText('Docker')).toBeTruthy();
+		expect(within(screen.getByRole('list', { name: 'Built-in icons' })).getByText('Docker')).toBeTruthy();
 	});
 
 	it('an offline set that did not load is said, not shown as "0 icons bundled"', async () => {
@@ -583,7 +583,7 @@ describe('/settings/icons', () => {
 	});
 
 	describe('packaged icons', () => {
-		const list = () => screen.findByRole('list', { name: 'Packaged icons' });
+		const list = () => screen.findByRole('list', { name: 'Built-in icons' });
 		const pcard = (key: string) => document.querySelector(`[data-key="${key}"]`) as HTMLElement;
 
 		it('lists every source with its set and whether it works offline; read-only', async () => {
@@ -594,7 +594,7 @@ describe('/settings/icons', () => {
 			expect(pcard('dashboard:plex').textContent).toContain('Offline');
 			expect(pcard('dashboard:docker').textContent).toContain('Docker');
 			expect(pcard('dashboard:docker').textContent).toContain('Containers');
-			expect(pcard('preset:containers-generic').textContent).toContain('Preset library');
+			expect(pcard('preset:containers-generic').textContent).toContain('Icon library');
 			expect(pcard('mdi:one').textContent).toContain('Material Design');
 			expect(pcard('mdi:one').textContent).toContain('Offline');
 			expect(pcard('mdi:plex').textContent).toContain('Online only');
@@ -608,12 +608,12 @@ describe('/settings/icons', () => {
 			await list();
 			await waitFor(() => expect(pcard('simple-icons:plex')).toBeTruthy());
 			await fireEvent.input(screen.getByRole('searchbox', { name: 'Search' }), { target: { value: 'plex' } });
-			const keys = () => [...document.querySelectorAll('[aria-label="Packaged icons"] [data-key]')].map((e) => e.getAttribute('data-key'));
+			const keys = () => [...document.querySelectorAll('[aria-label="Built-in icons"] [data-key]')].map((e) => e.getAttribute('data-key'));
 			expect(keys()).toEqual(['dashboard:plex', 'mdi:plex', 'simple-icons:plex']);
 			await fireEvent.change(screen.getByLabelText('Source'), { target: { value: 'simple-icons' } });
 			expect(keys()).toEqual(['simple-icons:plex']);
 			await fireEvent.change(screen.getByLabelText('Source'), { target: { value: 'preset' } });
-			expect(screen.getByText('No packaged icons match "plex" in Preset library.')).toBeTruthy();
+			expect(screen.getByText('No built-in icons match "plex" in Icon library.')).toBeTruthy();
 		});
 
 		it('shows one page at a time with the shared pager: 50 rows by default, Rows per page beside it', async () => {
@@ -622,17 +622,17 @@ describe('/settings/icons', () => {
 			render(Page);
 			await list();
 			await waitFor(() => expect(screen.getAllByText(/^Showing 1–50 of 1/).length).toBeGreaterThan(0));
-			expect(document.querySelectorAll('[aria-label="Packaged icons"] > li')).toHaveLength(50);
-			const nav = screen.getByRole('navigation', { name: 'Packaged icons pages' });
+			expect(document.querySelectorAll('[aria-label="Built-in icons"] > li')).toHaveLength(50);
+			const nav = screen.getByRole('navigation', { name: 'Built-in icons pages' });
 			await fireEvent.click(within(nav).getByRole('button', { name: 'Next page' }));
 			expect(screen.getAllByText(/^Showing 51–100 of/).length).toBeGreaterThan(0);
 			expect(within(nav).getByRole('button', { name: 'Page 2' }).getAttribute('aria-current')).toBe('page');
 			await fireEvent.change(screen.getByLabelText('Rows per page'), { target: { value: '25' } });
-			expect(document.querySelectorAll('[aria-label="Packaged icons"] > li')).toHaveLength(25);
+			expect(document.querySelectorAll('[aria-label="Built-in icons"] > li')).toHaveLength(25);
 			expect(screen.getAllByText(/^Showing 51–75 of/).length).toBeGreaterThan(0); // the first row stays on screen
 			expect(localStorage.getItem('hops-rows-per-page:settings-icons-packaged')).toBe('25');
 			// One "Showing" for the section: the pager's.
-			const sec = screen.getByRole('region', { name: /^Packaged icons/ });
+			const sec = screen.getByRole('region', { name: /^Built-in icons/ });
 			expect(within(sec).getAllByText(/Showing/)).toHaveLength(1);
 			localStorage.removeItem('hops-rows-per-page:settings-icons-packaged');
 		});
@@ -673,17 +673,17 @@ describe('/settings/icons', () => {
 			expect(screen.queryByRole('list', { name: 'Built-in categories' })).toBeNull();
 			expect(screen.queryByText('Built-in categories', { selector: 'h4' })).toBeNull();
 			expect(screen.queryByLabelText('Built-in category')).toBeNull();
-			expect(screen.queryByLabelText('Search packaged icons')).toBeNull();
+			expect(screen.queryByLabelText('Search built-in icons')).toBeNull();
 			const cat = screen.getByLabelText('Category') as HTMLSelectElement;
 			// Containers: Bravo (yours) + Docker and Container (packaged).
 			await waitFor(() => expect([...cat.options].map((o) => o.textContent)).toContain('Containers (3)'));
 			await fireEvent.change(cat, { target: { value: 'containers' } });
-			const keys = [...document.querySelectorAll('[aria-label="Packaged icons"] [data-key]')].map((e) => e.getAttribute('data-key'));
+			const keys = [...document.querySelectorAll('[aria-label="Built-in icons"] [data-key]')].map((e) => e.getAttribute('data-key'));
 			expect(keys).toEqual(['dashboard:docker', 'preset:containers-generic']);
-			expect(screen.getByRole('heading', { name: 'Packaged icons (2)' })).toBeTruthy();
+			expect(screen.getByRole('heading', { name: 'Built-in icons (2)' })).toBeTruthy();
 			expect(screen.getByRole('heading', { name: 'Your icons (1)' })).toBeTruthy();
 			await fireEvent.change(cat, { target: { value: 'spare' } });
-			expect(screen.getByText('No packaged icons match in Spare.')).toBeTruthy();
+			expect(screen.getByText('No built-in icons match in Spare.')).toBeTruthy();
 			expect(screen.getByText('None of your icons match in Spare.')).toBeTruthy();
 		});
 
@@ -742,12 +742,12 @@ describe('/settings/icons', () => {
 			expect(screen.getAllByRole('searchbox')).toHaveLength(1);
 			await fireEvent.input(screen.getByRole('searchbox', { name: 'Search' }), { target: { value: 'bravo' } });
 			expect(screen.getByRole('heading', { name: 'Your icons (1)' })).toBeTruthy();
-			expect(screen.getByRole('heading', { name: 'Packaged icons (0)' })).toBeTruthy();
-			expect(screen.getByText('No packaged icons match "bravo".')).toBeTruthy();
+			expect(screen.getByRole('heading', { name: 'Built-in icons (0)' })).toBeTruthy();
+			expect(screen.getByText('No built-in icons match "bravo".')).toBeTruthy();
 			await fireEvent.input(screen.getByRole('searchbox', { name: 'Search' }), { target: { value: 'plex' } });
 			// Your icons also match by a place that uses them (Alpha is used by the tile Plex).
 			expect(screen.getByRole('heading', { name: 'Your icons (1)' })).toBeTruthy();
-			expect(screen.getByRole('heading', { name: 'Packaged icons (3)' })).toBeTruthy();
+			expect(screen.getByRole('heading', { name: 'Built-in icons (3)' })).toBeTruthy();
 		});
 
 		it('hovering, focusing or Enter on a thumbnail shows a larger preview with the name and source; Escape closes it', async () => {
@@ -767,7 +767,7 @@ describe('/settings/icons', () => {
 			expect(pop()).toBeNull();
 			await fireEvent.click(thumb, { detail: 0 });
 			expect(pop()).not.toBeNull();
-			// Packaged icons have it too.
+			// Built-in icons have it too.
 			await waitFor(() => expect(screen.getByRole('button', { name: 'Preview Docker' })).toBeTruthy());
 		});
 

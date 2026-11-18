@@ -209,7 +209,7 @@
       };
       await onSave(input);
     } catch (e) {
-      saveError = e instanceof Error ? e.message : 'Save failed';
+      saveError = e instanceof Error ? e.message : "Couldn't save the detector";
     } finally {
       saving = false;
     }

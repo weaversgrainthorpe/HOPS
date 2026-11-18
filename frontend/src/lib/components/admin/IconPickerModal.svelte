@@ -277,7 +277,7 @@
       newIconImageUrl = '';
       addIconError = '';
       showAddIcon = false;
-      toast.success('Icon added');
+      toast.success(`Added "${newIconName.trim()}"`);
     } catch (err) {
       addIconError = `Couldn't add the icon: ${err instanceof Error && err.message ? err.message : 'the request failed'}`;
     } finally {
@@ -308,7 +308,7 @@
       addCategoryError = '';
       showAddCategory = false;
       selectedCategory = id;
-      toast.success(`Added category "${name}"`);
+      toast.success(`Added "${name}"`);
     } catch (err) {
       addCategoryError = `Couldn't add the category: ${err instanceof Error && err.message ? err.message : 'the request failed'}`;
     } finally {

@@ -696,7 +696,7 @@ nothing jumps to the bottom of the tab. One Undo puts it all back.
 - Click **Close**.
 
 The tile's editor names the icon it uses, for example *Uploaded icon:
-Plex*. A packaged icon says *Dashboard icon: …*, and a picture from
+Plex*. A built-in icon says *Dashboard icon: …*, and a picture from
 the web says which site it comes from.
 
 ![The icon picker](docs/screenshots/icon-picker.png)
@@ -709,19 +709,19 @@ Iconify name is fetched from the internet the first time it is used.
 **Settings › Icons › Offline and limits** shows the counts.
 
 **Settings › Icons** has one row of controls at the top, then two
-sections: **Your icons** first, then **Packaged icons** (the icons that
+sections: **Your icons** first, then **Built-in icons** (the icons that
 come with HOPS). The controls filter both sections at once, and each
 section's heading says how many icons match, for example *Your icons (3)*:
 
 - **Search** finds one of your icons by its name, or by the name of a
   tile, dashboard, tab or folder that uses it (type *Media* to find the
-  icons used on your Media tab). Packaged icons are matched by their name.
+  icons used on your Media tab). Built-in icons are matched by their name.
 - **Category** lists every category with how many icons it holds across
   both sections, for example *Media & Streaming (14)*: **Uploads** and
   **Discovered** first, then a thin line, then all the others A to Z.
 - **Sort by**: **Name**, **Most used** or **Not used first**.
 
-When a section has nothing that matches, it says so (*No packaged icons
+When a section has nothing that matches, it says so (*No built-in icons
 match "plex" in Media & Streaming.*).
 
 **Your icons** is laid out like the **Duplicates** report: each icon has its own group. Its top line shows the picture,
@@ -748,16 +748,16 @@ large at the top of its dialog too.
 
 **Upload icons** (one or several at a time) into the category chosen in
 **Upload into** (listed in the same order as **Category**), or add one
-**From address**. **Packaged icons** uses the same layout, with **Copy
+**From address**. **Built-in icons** uses the same layout, with **Copy
 name** instead of Edit… and Delete; its **Source** list (next to its
 heading) shows only one set, such as **Material Design**. Add your own
-categories under **Your categories**, below the packaged icons.
+categories under **Your categories**, below the built-in icons.
 
 **Rows per page.** A long list shows one page at a time, with the same
 page buttons as a folder (« ‹ 1 2 3 › », the page you're on in bold), how
 many it is showing (*Showing 51–100 of 7,421*) and **Rows per page**:
 25, 50, 100 or 200 (50 to start with). Each list remembers your choice in
-this browser. **Packaged icons** always pages; **Your icons** pages once
+this browser. **Built-in icons** always pages; **Your icons** pages once
 you have more than 50. **Settings › Discovery › Icon fingerprints** and
 **Settings › Backgrounds** page the same way.
 
@@ -2538,7 +2538,7 @@ by **All**, **Built-in** (comes with HOPS) or **Yours**.
 - **Built-in detectors can be changed.** Click a built-in detector's tune
   button to open it. Saving creates your own version, which replaces the
   shipped one from the next scan, and the row is marked *modified*. **Reset
-  to bundled defaults** drops your version. **Reset all customizations**
+  to built-in defaults** drops your version. **Reset all customisations**
   resets every one.
 - **Add detector** makes your own. A detector has a **Name**, an optional
   **Description**, a **Category**, an **Icon**, its **Ports**, a **Page
@@ -2572,10 +2572,10 @@ match an empty piece of text, if it is shorter than 4 characters or longer
 than 200, or if a list has more than 20.
 
 **Updated in this version since you customised it.** If a new version of
-HOPS changes a bundled detector you had customised, the row says so. Your
+HOPS changes a built-in detector you had customised, the row says so. Your
 customised copy keeps working and is not changed for you. Click **Compare**
 to see the two side by side, **Keep mine** to dismiss the notice, or **Reset
-to built-in** to take the new bundled version. Editing the detector does
+to built-in** to take the new built-in version. Editing the detector does
 not clear the notice.
 
 A detector whose stored record is damaged and can't be read is listed
@@ -2635,13 +2635,13 @@ confidence.
   checked against the favicon the real app serves, so the list is short on
   purpose. They show **Built-in** in the list; you can't edit or delete
   them.
-- **Switch off** stops a built-in entry from naming anything, for example
-  if it names one of your services wrongly. Its row shows **Switched off**,
-  and scans and address lookups ignore it. **Switch on** brings it back.
+- **Turn off** stops a built-in entry from naming anything, for example
+  if it names one of your services wrongly. Its row shows **Off**,
+  and scans and address lookups ignore it. **Turn on** brings it back.
 - **Your own name for a built-in's icon.** Switch the built-in off first;
   then **Add fingerprint** (or **Recognise this icon…**) with the same hash
   gives it your own name, category and icon. While your own entry exists,
-  **Switch on** on the built-in is refused, and its row says to delete your
+  **Turn on** on the built-in is refused, and its row says to delete your
   own one first: one icon is only ever matched by one entry.
 - **Recognise this icon.** On a scan's result and on an unidentified service in
   [Diagnostics](#diagnostics), **Recognise this icon…**

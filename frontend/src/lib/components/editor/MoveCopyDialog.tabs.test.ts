@@ -215,7 +215,7 @@ describe('Move or copy for tabs (the one dialog, a dashboard as the destination)
     expect(req.source.id).toBe('d1');
     expect(req.source.dashboard.tabs.map((t) => t.id)).toEqual(['t1', 't2']);
     await waitFor(() => expect(draft().tabs.map((t) => t.id)).toEqual(['t1', 't2']));
-    await waitFor(() => expect(messages()).toContain('Moved the tab "Two" back from ‘Lab’.'));
+    await waitFor(() => expect(messages()).toContain('Moved the tab "Two" back from ‘Lab’'));
     expect(get(liveTabSelection)).toEqual(['t2']);
   });
 

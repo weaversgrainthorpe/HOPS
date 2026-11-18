@@ -173,7 +173,7 @@ func TestPromoteUsesYourCategoryAndNotesUnknown(t *testing.T) {
 			t.Errorf("the stored category was re-filed: %v", m["category"])
 		}
 	}
-	if notes[rid] != "" || notes["result-0010"] != "" || !strings.Contains(notes["result-0011"], `"old-gone" no longer exists, so it shows as Other`) {
+	if notes[rid] != "" || notes["result-0010"] != "" || !strings.Contains(notes["result-0011"], `Its category no longer exists, so it is in Other`) {
 		t.Errorf("notes: %v", notes)
 	}
 

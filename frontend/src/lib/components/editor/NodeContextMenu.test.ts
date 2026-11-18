@@ -391,7 +391,7 @@ describe('NodeContextMenu — Extract and delete', () => {
     await fireEvent.click(item('Take everything out, then delete folder'));
     expect(nodeIn(draft(), 'f1')).toBeUndefined();
     expect(nodeIn(draft(), 'x')?.placement).toBeDefined();
-    expect(toasts()).toContain("Moved 1 tile out of 'F1' and deleted the folder.");
+    expect(toasts()).toContain('Moved 1 tile out of "F1" and deleted the folder');
     undo();
     expect(nodeIn(draft(), 'f1')).toBeDefined();
     expect((nodeIn(draft(), 'f1') as FolderNode).content.children.map((n) => n.id)).toEqual(['x']);

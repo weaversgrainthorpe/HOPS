@@ -4,7 +4,7 @@ import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { getCsrfToken, deleteDashboardsNamed } from '../helpers';
 
-// Settings › Icons › Packaged icons, in a REAL browser and server: one search across the icons
+// Settings › Icons › Built-in icons, in a REAL browser and server: one search across the icons
 // that ship with HOPS, the source filter, offline drawing (the Iconify API is blocked), online-only
 // previews fetched after a pause in one batch (mocked API) or "unavailable" when blocked, the
 // built-in categories read-only, "where used" for a packaged icon, no edit or delete, and the
@@ -46,18 +46,18 @@ function bundleCounts(): { mdi: number; si: number } {
 }
 
 const fmt = (n: number) => n.toLocaleString('en-GB');
-const results = (page: Page) => page.getByRole('list', { name: 'Packaged icons' });
+const results = (page: Page) => page.getByRole('list', { name: 'Built-in icons' });
 const cardOf = (page: Page, key: string) => results(page).locator(`[data-key="${key}"]`);
-// The page's one search, at the top: it filters Your icons and Packaged icons together.
+// The page's one search, at the top: it filters Your icons and Built-in icons together.
 const search = (page: Page) => page.getByRole('searchbox', { name: 'Search', exact: true });
 
 async function openIcons(page: Page) {
 	await page.goto('/settings/icons');
-	await expect(page.getByRole('heading', { name: 'Packaged icons', level: 3 })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Built-in icons', level: 3 })).toBeVisible();
 	await expect(results(page)).toBeVisible();
 }
 
-test.describe('Settings › Icons › Packaged icons', () => {
+test.describe('Settings › Icons › Built-in icons', () => {
 	const madeDashes: string[] = [];
 
 	test.beforeEach(async ({ page }) => {
@@ -97,9 +97,9 @@ test.describe('Settings › Icons › Packaged icons', () => {
 			const sources = await cards.evaluateAll((els) => els.map((e) => e.getAttribute('data-source')));
 			expect(new Set(sources)).toEqual(new Set([src]));
 		}
-		await page.getByLabel('Source', { exact: true }).selectOption({ label: 'Preset library' });
+		await page.getByLabel('Source', { exact: true }).selectOption({ label: 'Icon library' });
 		await search(page).fill('zz-nothing-zz');
-		await expect(page.getByText('No packaged icons match "zz-nothing-zz" in Preset library.')).toBeVisible();
+		await expect(page.getByText('No built-in icons match "zz-nothing-zz" in Icon library.')).toBeVisible();
 	});
 
 	test('results come one page at a time: the folder page buttons, Rows per page remembered in this browser', async ({ page }) => {
@@ -109,7 +109,7 @@ test.describe('Settings › Icons › Packaged icons', () => {
 		const pager = page.locator('[data-pager="settings-icons-packaged"]');
 		await expect(pager.getByText(/^Showing 1–50 of [\d,]+/)).toBeVisible();
 		await expect(results(page).locator(':scope > li')).toHaveCount(50);
-		const nav = page.getByRole('navigation', { name: 'Packaged icons pages' });
+		const nav = page.getByRole('navigation', { name: 'Built-in icons pages' });
 		await expect(nav.getByRole('button', { name: 'Page 1' })).toHaveAttribute('aria-current', 'page');
 		await nav.getByRole('button', { name: 'Next page' }).click();
 		await expect(pager.getByText(/^Showing 51–100 of [\d,]+/)).toBeVisible();
@@ -161,25 +161,25 @@ test.describe('Settings › Icons › Packaged icons', () => {
 		try {
 			await openIcons(page);
 			await expect(page.getByText(/still loading/)).toHaveCount(0);
-			const count = (name: 'Your icons' | 'Packaged icons') => page.getByRole('heading', { name: new RegExp(`^${name} \\([\\d,]+\\)$`), level: 3 });
-			const n = async (name: 'Your icons' | 'Packaged icons') => Number(((await count(name).textContent()) ?? '').replace(/\D/g, ''));
-			await expect(count('Packaged icons')).toHaveText(/\([1-9][\d,]*\)/);
-			const before = await n('Packaged icons');
+			const count = (name: 'Your icons' | 'Built-in icons') => page.getByRole('heading', { name: new RegExp(`^${name} \\([\\d,]+\\)$`), level: 3 });
+			const n = async (name: 'Your icons' | 'Built-in icons') => Number(((await count(name).textContent()) ?? '').replace(/\D/g, ''));
+			await expect(count('Built-in icons')).toHaveText(/\([1-9][\d,]*\)/);
+			const before = await n('Built-in icons');
 
 			await search(page).fill(mine);
 			await expect(page.getByRole('heading', { name: 'Your icons (1)', level: 3 })).toBeVisible();
 			await expect(page.getByRole('list', { name: 'Your icons' }).locator(':scope > li')).toHaveCount(1);
-			await expect(page.getByRole('heading', { name: 'Packaged icons (0)', level: 3 })).toBeVisible();
-			await expect(page.getByText(`No packaged icons match "${mine}".`)).toBeVisible();
+			await expect(page.getByRole('heading', { name: 'Built-in icons (0)', level: 3 })).toBeVisible();
+			await expect(page.getByText(`No built-in icons match "${mine}".`)).toBeVisible();
 
 			await search(page).fill('zz-nothing-zz');
 			await expect(page.getByRole('heading', { name: 'Your icons (0)', level: 3 })).toBeVisible();
-			await expect(page.getByRole('heading', { name: 'Packaged icons (0)', level: 3 })).toBeVisible();
+			await expect(page.getByRole('heading', { name: 'Built-in icons (0)', level: 3 })).toBeVisible();
 
 			await search(page).fill('plex');
 			await expect.poll(() => n('Your icons')).toBeGreaterThanOrEqual(1);
-			await expect.poll(() => n('Packaged icons')).toBeGreaterThan(0);
-			expect(await n('Packaged icons')).toBeLessThan(before);
+			await expect.poll(() => n('Built-in icons')).toBeGreaterThan(0);
+			expect(await n('Built-in icons')).toBeLessThan(before);
 			await expect(page.getByRole('searchbox')).toHaveCount(1);
 		} finally {
 			await page.request.delete(`/api/icons/${id}?force=1`, { headers });
@@ -322,8 +322,8 @@ test.describe('Settings › Icons › Packaged icons', () => {
 		await openIcons(page);
 		const note = page.getByTestId('shipped-counts');
 		await expect(note).toHaveText(
-			`Shipped with HOPS: ${fmt(info.dashboardIcons.count)} Dashboard Icons (including light and dark variants of some logos), served by this HOPS server; ` +
-				`${fmt(info.presetRows)} preset library icons; ${fmt(b.mdi + b.si)} Iconify icons in the offline bundle (${fmt(b.mdi)} Material Design, ${fmt(b.si)} Simple Icons).`,
+			`Built-in icons: ${fmt(info.dashboardIcons.count)} Dashboard Icons (including light and dark variants of some logos), served by this HOPS server; ` +
+				`${fmt(info.presetRows)} in the Icon library; ${fmt(b.mdi + b.si)} Iconify icons in the offline bundle (${fmt(b.mdi)} Material Design, ${fmt(b.si)} Simple Icons).`,
 			{ useInnerText: true }
 		);
 	});
@@ -331,7 +331,7 @@ test.describe('Settings › Icons › Packaged icons', () => {
 	test('a failed count says "couldn\'t be counted", never 0', async ({ page }) => {
 		await page.route('**/api/icons/packaged', (route) => route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"embedded files unreadable"}' }));
 		await openIcons(page);
-		await expect(page.getByTestId('shipped-counts')).toContainText("Dashboard Icons and preset library icons: couldn't be counted");
+		await expect(page.getByTestId('shipped-counts')).toContainText("Dashboard Icons and the Icon library: couldn't be counted");
 		await expect(page.getByRole('alert').filter({ hasText: "Couldn't load the Dashboard Icons list" })).toBeVisible();
 	});
 
