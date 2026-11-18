@@ -184,7 +184,7 @@ func TestPersistsAcrossRestart(t *testing.T) {
 	settle(t, c2)
 	c3 := newTestChecker(t, "3.2.0", db, &fakeGitHub{answer: release("v9.9.9")}, clk)
 	r = c3.Status()
-	if r.State != StateFailed || r.Error != "GitHub answered 500" || !r.Stale || r.Latest != "3.2.1" {
+	if r.State != StateFailed || r.Error != "GitHub had a problem (error 500). Try again later" || !r.Stale || r.Latest != "3.2.1" {
 		t.Fatalf("after restart with a failure kept: %+v", r)
 	}
 }
@@ -223,9 +223,9 @@ func TestFailures(t *testing.T) {
 		{"refused by netguard", func(*http.Request) (*http.Response, error) {
 			return nil, fmt.Errorf("dial: %w", netguard.ErrBlocked)
 		}, ErrTextBlocked},
-		{"403 rate limit", tagAnswer(403, `{"message":"API rate limit exceeded"}`), "GitHub answered 403 (rate limit)"},
-		{"429 rate limit", tagAnswer(429, ``), "GitHub answered 429 (rate limit)"},
-		{"404", tagAnswer(404, `{"message":"Not Found"}`), "GitHub answered 404"},
+		{"403 rate limit", tagAnswer(403, `{"message":"API rate limit exceeded"}`), ErrTextRateLimited},
+		{"429 rate limit", tagAnswer(429, ``), ErrTextRateLimited},
+		{"404", tagAnswer(404, `{"message":"Not Found"}`), "GitHub had a problem (error 404). Try again later"},
 		{"not JSON", tagAnswer(200, `<html>proxy</html>`), "GitHub's answer couldn't be read"},
 		{"no tag", tagAnswer(200, `{"name":"x"}`), "GitHub's answer couldn't be read"},
 		{"bad tag", release("latest-and-greatest"), "GitHub's latest release has a version HOPS can't read (latest-and-greatest)"},
@@ -258,7 +258,7 @@ func TestFailureAfterGoodAnswerIsStale(t *testing.T) {
 	clk.add(12 * time.Hour)
 	gh.answer = tagAnswer(403, "")
 	r := settle(t, c)
-	if r.State != StateFailed || !r.Stale || r.Latest != "3.2.1" || r.CheckedAt == nil || r.Error != "GitHub answered 403 (rate limit)" {
+	if r.State != StateFailed || !r.Stale || r.Latest != "3.2.1" || r.CheckedAt == nil || r.Error != ErrTextRateLimited {
 		t.Fatalf("got %+v: the older answer must be marked stale, never shown as fresh", r)
 	}
 	// A good answer afterwards clears it.

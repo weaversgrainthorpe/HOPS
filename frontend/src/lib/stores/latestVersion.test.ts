@@ -67,10 +67,10 @@ describe('About HOPS: every latest-version state has its words', () => {
 		expect(l.lastKnown).toBeUndefined();
 	});
 	it('failed with an older answer: it is the last known one, dated and marked old', () => {
-		const l = latestLine(answer({ state: 'failed', error: 'GitHub answered 403 (rate limit)', latest: '3.2.1', checkedAt: EARLIER, stale: true }), NOW);
-		expect(l.text).toBe("Couldn't check GitHub for a newer HOPS: GitHub answered 403 (rate limit).");
-		const tried = latestLine(answer({ state: 'failed', error: 'GitHub answered 403 (rate limit)', failedAt: TODAY }), NOW);
-		expect(tried.text).toBe(`Couldn't check GitHub for a newer HOPS: GitHub answered 403 (rate limit). Tried ${whenChecked(TODAY, NOW)}.`);
+		const l = latestLine(answer({ state: 'failed', error: 'GitHub is limiting how often it can be asked. Try again in an hour', latest: '3.2.1', checkedAt: EARLIER, stale: true }), NOW);
+		expect(l.text).toBe("Couldn't check GitHub for a newer HOPS: GitHub is limiting how often it can be asked. Try again in an hour.");
+		const tried = latestLine(answer({ state: 'failed', error: 'GitHub is limiting how often it can be asked. Try again in an hour', failedAt: TODAY }), NOW);
+		expect(tried.text).toBe(`Couldn't check GitHub for a newer HOPS: GitHub is limiting how often it can be asked. Try again in an hour. Tried ${whenChecked(TODAY, NOW)}.`);
 		expect(l.lastKnown).toBe(`Last known: 3.2.1, checked ${whenChecked(EARLIER, NOW, true)} (old)`);
 		expect(l.lastKnown).toMatch(/12/); // the date, not only a time
 	});

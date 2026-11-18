@@ -24,7 +24,7 @@
       const data = await getBackendVersion();
       backendVersion = data.version || 'Unknown (the server sent no version)';
     } catch (e) {
-      backendVersion = isServerDown(e) ? "Can't reach the HOPS server" : 'Error';
+      backendVersion = isServerDown(e) ? "Can't reach the HOPS server" : "Couldn't ask HOPS for its version. Reload the page.";
     }
   });
 
@@ -32,7 +32,7 @@
     try {
       dataDir = (await getAbout()).dataDir;
     } catch (e) {
-      dataDir = `Not known: ${e instanceof Error ? e.message : String(e)}`;
+      dataDir = "Not known: HOPS didn't say. Reload the page.";
     }
   });
 
@@ -65,15 +65,23 @@
     </div>
   {/snippet}
 
+    <!-- One version line; this page's and the HOPS server's only when they differ (VersionMismatchBanner explains). -->
     <div class="version-info">
-      <div class="version-item">
-        <span class="label">Frontend</span>
-        <span class="value">{frontendVersion}</span>
-      </div>
-      <div class="version-item">
-        <span class="label">Backend</span>
-        <span class="value">{backendVersion}</span>
-      </div>
+      {#if backendVersion === frontendVersion || backendVersion === '...'}
+        <div class="version-item">
+          <span class="label">Version</span>
+          <span class="value">{frontendVersion}</span>
+        </div>
+      {:else}
+        <div class="version-item">
+          <span class="label">This page</span>
+          <span class="value">{frontendVersion}</span>
+        </div>
+        <div class="version-item">
+          <span class="label">HOPS server</span>
+          <span class="value">{backendVersion}</span>
+        </div>
+      {/if}
     </div>
 
     <div class="latest" class:error={latest.tone === 'error' && !checkingNow} data-testid="latest-version">

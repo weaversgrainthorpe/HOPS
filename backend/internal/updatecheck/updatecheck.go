@@ -71,7 +71,8 @@ const (
 	ErrTextNoRoute     = "couldn't reach GitHub (no network route to it; is this server online?)"
 	ErrTextCert        = "couldn't reach GitHub (GitHub's certificate couldn't be checked; is the server's clock right, or is a proxy in the way?)"
 	ErrTextTimeout     = "GitHub didn't answer within 10 seconds"
-	ErrTextBlocked     = "HOPS's network rules refused the connection to GitHub"
+	ErrTextBlocked     = "HOPS didn't contact GitHub, because it never connects to that kind of address. See Settings › Logs"
+	ErrTextRateLimited = "GitHub is limiting how often it can be asked. Try again in an hour"
 	ErrTextUnreadable  = "GitHub's answer couldn't be read"
 	ErrTextNoClient    = "this HOPS has no way to reach GitHub (a fault in HOPS)"
 )
@@ -327,9 +328,9 @@ func (c *Checker) fetch(client *http.Client) (latest, page, errText string) {
 	defer resp.Body.Close()
 	switch {
 	case resp.StatusCode == http.StatusForbidden || resp.StatusCode == http.StatusTooManyRequests:
-		return "", "", fmt.Sprintf("GitHub answered %d (rate limit)", resp.StatusCode)
+		return "", "", ErrTextRateLimited
 	case resp.StatusCode != http.StatusOK:
-		return "", "", fmt.Sprintf("GitHub answered %d", resp.StatusCode)
+		return "", "", fmt.Sprintf("GitHub had a problem (error %d). Try again later", resp.StatusCode)
 	}
 	var body struct {
 		TagName string `json:"tag_name"`

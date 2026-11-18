@@ -64,7 +64,7 @@ describe('AboutModal data folder', () => {
   it('says plainly when the data folder could not be fetched', async () => {
     vi.mocked(getAbout).mockRejectedValueOnce(new Error('SESSION_EXPIRED'));
     render(AboutModal, { onClose: () => {} });
-    expect(await screen.findByText(/Not known: SESSION_EXPIRED/)).toBeTruthy();
+    expect(await screen.findByText("Not known: HOPS didn't say. Reload the page.")).toBeTruthy();
   });
 });
 
@@ -82,7 +82,17 @@ describe('AboutModal backend version', () => {
   it('a server that answers with an error stays an error', async () => {
     vi.mocked(getBackendVersion).mockRejectedValueOnce(new HttpStatusError('broken', 500));
     render(AboutModal, { onClose: () => {} });
-    expect(await screen.findByText('Error')).toBeTruthy();
+    expect(await screen.findByText("Couldn't ask HOPS for its version. Reload the page.")).toBeTruthy();
+    expect(screen.getByText('This page')).toBeTruthy();
+    expect(screen.getByText('HOPS server')).toBeTruthy();
+  });
+  it('one Version line when the page and the server agree, never Frontend or Backend', async () => {
+    vi.mocked(getBackendVersion).mockResolvedValueOnce({ version: __APP_VERSION__ } as never);
+    render(AboutModal, { onClose: () => {} });
+    expect(await screen.findByText('Version')).toBeTruthy();
+    expect(screen.queryByText('Frontend')).toBeNull();
+    expect(screen.queryByText('Backend')).toBeNull();
+    expect(screen.queryByText('HOPS server')).toBeNull();
   });
 });
 
@@ -196,10 +206,10 @@ describe('AboutModal latest version line', () => {
 
   it('failed: error colour, an icon, the error, and the older answer marked old', async () => {
     vi.mocked(getLatestVersion).mockResolvedValueOnce({
-      state: 'failed', current: '3.0.0', error: 'GitHub answered 403 (rate limit)', latest: '3.2.1', checkedAt: '2026-11-12T09:05:00Z', failedAt: now, stale: true
+      state: 'failed', current: '3.0.0', error: 'GitHub is limiting how often it can be asked. Try again in an hour', latest: '3.2.1', checkedAt: '2026-11-12T09:05:00Z', failedAt: now, stale: true
     });
     render(AboutModal, { onClose: () => {} });
-    expect(await screen.findByText(/^Couldn't check GitHub for a newer HOPS: GitHub answered 403 \(rate limit\)\. Tried \d/)).toBeTruthy();
+    expect(await screen.findByText(/^Couldn't check GitHub for a newer HOPS: GitHub is limiting how often it can be asked\. Try again in an hour\. Tried \d/)).toBeTruthy();
     expect(line().classList.contains('error')).toBe(true);
     await waitFor(() => expect(line().querySelector('svg')).not.toBeNull());
     expect(screen.getByText(/^Last known: 3\.2\.1, checked .+ \(old\)$/)).toBeTruthy();

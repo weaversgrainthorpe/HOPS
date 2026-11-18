@@ -9,6 +9,7 @@
  */
 import { writable } from 'svelte/store';
 import { getLatestVersion, checkLatestVersionNow, type LatestVersion } from '$lib/utils/api';
+import { NO_REASON } from '$lib/utils/errors';
 
 export type LatestView =
 	| { kind: 'loading' }
@@ -134,7 +135,7 @@ export function latestLine(view: LatestView, now: Date = new Date()): LatestLine
 		case 'checking':
 			return { tone: 'normal', text: 'Checking GitHub…' };
 		case 'failed': {
-			const err = (a.error || 'no reason given').replace(/\.$/, '');
+			const err = (a.error || NO_REASON).replace(/\.$/, '');
 			const failed = whenChecked(a.failedAt, now);
 			return {
 				tone: 'error',
