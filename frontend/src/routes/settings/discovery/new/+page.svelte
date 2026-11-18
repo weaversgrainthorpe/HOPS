@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { formatCount } from '$lib/utils/formatCount';
   import BackLink from '$lib/components/shared/BackLink.svelte';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import { errorReason, withLead } from '$lib/utils/errors';
@@ -343,7 +344,7 @@
         {:else if effectiveCount === 0}
           <div class="count-bad">The addresses to skip cover everything, so nothing would be scanned. Remove one that starts with !.</div>
         {:else}
-          <div class="count-good">{effectiveCount.toLocaleString()} address{effectiveCount === 1 ? '' : 'es'} will be scanned.</div>
+          <div class="count-good">{formatCount(effectiveCount)} address{effectiveCount === 1 ? '' : 'es'} will be scanned.</div>
         {/if}
       {/if}
     </div>
@@ -419,7 +420,7 @@
     <div class="actions">
       <ActionButton action="cancel" onclick={() => goto('/settings/discovery')} />
       <Button type="submit" variant="primary" icon="mdi:radar" disabled={submitting || targets.length === 0 || effectiveCount === 0 || includeCount === 0}>
-        {submitting ? 'Starting…' : `Start scan (${effectiveCount.toLocaleString()} address${effectiveCount === 1 ? '' : 'es'})`}
+        {submitting ? 'Starting…' : `Start scan (${formatCount(effectiveCount)} address${effectiveCount === 1 ? '' : 'es'})`}
       </Button>
     </div>
   </form>

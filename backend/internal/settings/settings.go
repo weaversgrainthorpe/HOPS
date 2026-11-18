@@ -68,6 +68,16 @@ const (
 	AnimationsAlways = "always"
 )
 
+// The values of the "Date and time style" setting (display.date_style): how
+// every date and time in HOPS looks. The browser formats them
+// (frontend/src/lib/utils/dateTime.ts), in the viewer's own time zone.
+const (
+	DateStyleNamed   = "named"   // 18 Nov 2026, 14:02
+	DateStyleNumeric = "numeric" // 18/11/2026 14:02
+	DateStyleISO     = "iso"     // 2026-11-18 14:02
+	DateStyleUS      = "us"      // Nov 18, 2026, 2:02 PM
+)
+
 // The values of the "Listen on" setting (server.listen).
 const (
 	ListenAll   = "all"   // every network connection
@@ -115,6 +125,7 @@ const (
 	KeyDisplayAnimations            = "display.animations"
 	KeyDisplaySignedOutButtons      = "display.signed_out_buttons"
 	KeyDisplayStickyBars            = "display.sticky_bars"
+	KeyDisplayDateStyle             = "display.date_style"
 	KeyBackupKeepCount              = "backup.keep_count"
 	KeyBackupKeepDays               = "backup.keep_days"
 	KeyBackupMaxCount               = "backup.max_count"
@@ -334,6 +345,13 @@ var Definitions = []Definition{
 		Key: KeyDisplayStickyBars, Type: "bool", Default: "true",
 		Description: "On a short screen (a phone, or a window under about 700 px tall) only the tabs stay; Recently used " +
 			"scrolls away to leave room for your tiles.",
+	},
+	// Read live by every page, through the top-level dateStyle of every public
+	// config read, so a viewer with no session follows it too.
+	{
+		Key: KeyDisplayDateStyle, Type: "enum", Default: DateStyleNamed,
+		Enum:        []string{DateStyleNamed, DateStyleNumeric, DateStyleISO, DateStyleUS},
+		Description: "How every date and time in HOPS looks, for everyone, each shown in the viewer's own time zone.",
 	},
 }
 

@@ -102,7 +102,8 @@ c.commit()
 		const n = startupNotice();
 		await expect(n).toBeVisible();
 		await expect(n).toHaveAttribute('role', 'alert');
-		await expect(n).toContainText(/started failed at \d{1,2} \w{3} \d{4} \d{2}:\d{2}:\d{2}/);
+		// The moment in this browser's time, in the Date and time style (default "18 Nov 2026, 14:02").
+		await expect(n).toContainText(/started failed at \d{1,2} \w{3} \d{4}, \d{2}:\d{2}:/);
 		await expect(n).toContainText(/couldn't create a file it needs|isn't allowed to use a file/);
 		await expect(n.getByRole('button', { name: 'Dismiss' })).toHaveCount(0);
 		// It persists across a reload (it lasts until a backup succeeds).

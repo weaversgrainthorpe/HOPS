@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { formatDate, dateStyle } from '$lib/utils/dateTime';
   import { errorReason } from '$lib/utils/errors';
   // Settings › Dashboards: tiles whose status check has failed without a break for longer than
   // Settings › Global settings › Status checks › "Treat a link as dead after". Each row has the reports' row
@@ -54,14 +55,8 @@
   }
   onMount(() => void load());
 
-  const fmtDate = (iso: string) => {
-    const d = new Date(iso);
-    return Number.isNaN(d.getTime()) ? iso : d.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
-  };
-  const fmtDay = (iso: string) => {
-    const d = new Date(iso);
-    return Number.isNaN(d.getTime()) ? iso : d.toLocaleDateString(undefined, { dateStyle: 'medium' });
-  };
+  const fmtDate = (iso: string) => formatDate(iso, 'dateTime', $dateStyle);
+  const fmtDay = (iso: string) => formatDate(iso, 'date', $dateStyle);
 
 </script>
 

@@ -5,11 +5,11 @@
  * ends with what anyone viewing a dashboard sees. Never silent: when the server can't say, the line
  * says so (the admin can still go ahead).
  *
- * Relative times use linkCheck's agoText, the one "N minutes ago" helper (Task 71 unifies the rest).
+ * Relative times use agoText, the one "N minutes ago" helper (lib/utils/dateTime.ts).
  */
 import { getAlsoAffected, type AlsoAffected } from '$lib/utils/api';
 import { confirm, confirmModalState, type ConfirmOptions } from '$lib/stores/confirmModal';
-import { agoText } from '$lib/utils/linkCheck';
+import { agoText } from '$lib/utils/dateTime';
 
 export const VIEWERS_TEXT = 'Anyone viewing a dashboard will see it reload.';
 export const UNKNOWN_TEXT = "HOPS couldn't tell who else is signed in.";

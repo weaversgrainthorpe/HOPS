@@ -1,0 +1,68 @@
+// Dates, times and numbers guard (TENETS.md tenet 12 "Dates, times and numbers"; UI rulebook 54 and
+// 55; Task 71). Every visible date or time goes through the one date module, lib/utils/dateTime.ts,
+// which follows the Date and time style setting and the viewer's time zone; every count goes through
+// formatCount (lib/utils/formatCount.ts). No other file formats a date, a time or a number by hand:
+// not with the browser's locale (toLocaleString / toLocaleDateString / toLocaleTimeString /
+// Intl.DateTimeFormat / Intl.NumberFormat), not with a Date's parts (getHours, getMonth, … with
+// padStart), and not with its own "N minutes ago".
+import { describe, it, expect } from 'vitest';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+
+const SRC = resolve(process.cwd(), 'src');
+const DATE_MODULE = join('lib', 'utils', 'dateTime.ts');
+const COUNT_MODULE = join('lib', 'utils', 'formatCount.ts');
+
+function shippedFiles(dir: string): string[] {
+	const out: string[] = [];
+	for (const name of readdirSync(dir)) {
+		const p = join(dir, name);
+		if (statSync(p).isDirectory()) out.push(...shippedFiles(p));
+		else if (/\.(ts|svelte)$/.test(name) && !/\.(test|spec)\.ts$/.test(name)) out.push(p);
+	}
+	return out;
+}
+
+/** Each shipped file (relative to src) except `allowed`, with every line that matches `re`. */
+function offenders(re: RegExp, allowed: string[]): string[] {
+	const bad: string[] = [];
+	for (const f of shippedFiles(SRC)) {
+		const rel = f.slice(SRC.length + 1);
+		if (allowed.includes(rel)) continue;
+		readFileSync(f, 'utf8')
+			.split('\n')
+			.forEach((line, i) => {
+				if (re.test(line)) bad.push(`${rel}:${i + 1}: ${line.trim()}`);
+			});
+	}
+	return bad;
+}
+
+describe('dates and times: one module', () => {
+	it("no date or time is formatted by the browser's locale outside lib/utils/dateTime.ts", () => {
+		const bad = offenders(/\.toLocale(Date|Time)String\s*\(|Intl\s*\.\s*(DateTimeFormat|RelativeTimeFormat)\b/, [DATE_MODULE]);
+		expect(bad, `use formatDate from $lib/utils/dateTime instead:\n${bad.join('\n')}`).toEqual([]);
+	});
+
+	it("no date or time is built from a Date's parts outside lib/utils/dateTime.ts", () => {
+		const bad = offenders(/\.(getHours|getMinutes|getSeconds|getMilliseconds|getMonth|getDate|getFullYear|getDay|getUTC[A-Za-z]+)\s*\(/, [DATE_MODULE]);
+		expect(bad, `use formatDate (or fileDateStamp for a file name) from $lib/utils/dateTime instead:\n${bad.join('\n')}`).toEqual([]);
+	});
+
+	it('no "N minutes ago" of its own outside lib/utils/dateTime.ts', () => {
+		const bad = offenders(/\}\s+ago\b|\bago`|' ago'/, [DATE_MODULE]);
+		expect(bad, `use agoText from $lib/utils/dateTime instead:\n${bad.join('\n')}`).toEqual([]);
+	});
+
+	it('humanDate (the old browser-language helper) is gone', () => {
+		const bad = offenders(/utils\/humanDate|\bhumanDay(Time)?\(/, []);
+		expect(bad).toEqual([]);
+	});
+});
+
+describe('numbers: one formatCount', () => {
+	it('toLocaleString (dates and numbers alike) appears only in lib/utils/formatCount.ts', () => {
+		const bad = offenders(/\.toLocaleString\s*\(|Intl\s*\.\s*NumberFormat\b/, [COUNT_MODULE]);
+		expect(bad, `use formatCount from $lib/utils/formatCount (a count) or formatDate from $lib/utils/dateTime (a date) instead:\n${bad.join('\n')}`).toEqual([]);
+	});
+});

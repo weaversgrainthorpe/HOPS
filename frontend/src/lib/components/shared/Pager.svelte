@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { formatCount } from '$lib/utils/formatCount';
   /**
    * THE pager for a list (Settings › Icons, Icon fingerprints; Settings › Backgrounds next). It looks
    * and works like a folder's page navigator, « ‹ 1 2 3 … › » (it IS layout/PageNav.svelte, its page-bar
@@ -43,7 +44,6 @@
   let current = $derived(Math.min(Math.max(1, page), pages));
   let start = $derived(total === 0 ? 0 : (current - 1) * size + 1);
   let end = $derived(Math.min(total, current * size));
-  const fmt = (n: number) => n.toLocaleString('en-GB');
   const sizeId = $props.id();
 
   function setSize(e: Event) {
@@ -57,7 +57,7 @@
 
 {#if paged}
   <div class="pager" data-pager={listKey}>
-    <span class="showing" data-showing>Showing {fmt(start)}–{fmt(end)} of {fmt(total)}</span>
+    <span class="showing" data-showing>Showing {formatCount(start)}–{formatCount(end)} of {formatCount(total)}</span>
     <PageNav page={current - 1} {pages} {name} go={(_e, to) => (page = to + 1)} metrics={PAGE_BAR_NAV} variant="bar" />
     <span class="size">
       <label for={sizeId}>Rows per page</label>
@@ -70,7 +70,7 @@
   </div>
 {:else if filteredCount}
   <div class="pager" data-pager={listKey} data-pager-count>
-    <span class="showing" data-showing role="status">Showing {fmt(total)} of {fmt(all ?? total)}</span>
+    <span class="showing" data-showing role="status">Showing {formatCount(total)} of {formatCount(all ?? total)}</span>
   </div>
 {/if}
 

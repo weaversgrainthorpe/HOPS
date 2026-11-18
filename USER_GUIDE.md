@@ -1805,6 +1805,23 @@ Animations** is *On* (the default: plays them unless your device asks for
 reduced motion), *Always* or *Off*; with them off, the change just appears.
 They never delay your change.
 
+### Dates and times
+
+Every date and time in HOPS looks the same way: on the Backups list, in
+Logs, in Discovery, in About HOPS and in every message. A date reads
+*18 Nov 2026*, a date and time *18 Nov 2026, 14:02*, and a time on its own
+*14:02*. Seconds show only where they matter: log lines in **Settings ›
+Logs**. Times are always in the time zone of the device you're looking on,
+so a HOPS on a server in another country still shows your own clock.
+
+To choose another look, open **Settings › Global settings**, go to **Look &
+motion**, pick one under **Date and time style**, and click **Save** on its
+row. Each choice shows the time now in that style: *18 Nov 2026, 14:02*
+(the default), *18/11/2026 14:02*, *2026-11-18 14:02*, or *Nov 18, 2026,
+2:02 PM* (a 12-hour clock). It applies to everyone who opens HOPS, signed in
+or not. A downloaded file's name always uses *2026-11-18*, so the files sort
+in date order.
+
 ---
 
 ## Backgrounds
@@ -3025,6 +3042,7 @@ when HOPS can't tell, it shows `<service name>` and how to find it.
 | | **Moving folder backgrounds** | On | **Default for dashboards.** See [Folder backgrounds](#folder-backgrounds). |
 | | **Show the edit and Settings buttons to visitors** | On | Off hides the pencil and the gear from people who aren't signed in. See [Hiding the buttons from visitors](#addresses-and-signing-in). |
 | | **Keep the tabs and Recently used at the top while scrolling** | On | On a short screen (a phone, or a window under about 700 px tall) only the tabs stay; Recently used scrolls away to leave room for your tiles. Off: both scroll away with the page. See [Tabs](#tabs). |
+| | **Date and time style** | 18 Nov 2026, 14:02 | Or 18/11/2026 14:02, 2026-11-18 14:02, or Nov 18, 2026, 2:02 PM (each choice shows the time now). Every date and time in HOPS follows it, for everyone, in each viewer's own time zone. See [Dates and times](#dates-and-times). |
 | **Uploads** | **Largest background picture** | 25 MB | Up to 100 MB. Pictures inside an import or a backup aren't limited by this. |
 | | **Largest icon picture** | 2 MB | Up to 10 MB. Icons inside an import or a backup aren't limited by this. |
 | | **Largest import file** | 50 MB | Up to 200 MB. |

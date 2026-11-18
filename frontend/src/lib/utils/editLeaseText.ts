@@ -1,8 +1,9 @@
 import type { EditLeaseError } from './api';
+import { formatDate } from './dateTime';
 
 /**
  * The server's refusal for a write to a dashboard being edited in another browser (an edit lease,
- * HTTP 409 with `editLease: true`), in its own words, with "since HH:MM" in this browser's time:
+ * HTTP 409 with `editLease: true`), in its own words, with "since HH:MM" in this browser's time (the one date module's time shape):
  * the server says it in ITS local time (`sinceText`) and also sends the moment (`since`). A
  * taken-over message's "at HH:MM" is the same moment and is rewritten the same way.
  * Any other body gives ''.
@@ -11,10 +12,10 @@ export function leaseRefusalText(body: Record<string, unknown> | null | undefine
 	if (!body || body.editLease !== true) return '';
 	const text = typeof body.detail === 'string' && body.detail ? body.detail : typeof body.error === 'string' ? body.error : '';
 	if (!text) return '';
-	const at = typeof body.since === 'string' ? new Date(body.since) : null;
+	const since = typeof body.since === 'string' ? body.since : '';
 	const server = typeof body.sinceText === 'string' ? body.sinceText : '';
-	if (!at || Number.isNaN(at.getTime()) || !server) return text;
-	const local = `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`;
+	const local = since ? formatDate(since, 'time') : '';
+	if (!local || local === since || !server) return text;
 	// "since HH:MM)" in a refusal, "at HH:MM)" when this browser's edit was taken over.
 	return text.replace(`since ${server})`, `since ${local})`).replace(`at ${server})`, `at ${local})`);
 }

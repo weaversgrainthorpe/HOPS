@@ -11,7 +11,7 @@
   import { loadGlobalAnimations } from '$lib/settings/globalAnimations';
   import Button from '$lib/components/shared/Button.svelte';
   import { toast } from '$lib/stores/toast';
-  import { humanDay, humanDayTime } from '$lib/utils/humanDate';
+  import { formatDate, dateStyle } from '$lib/utils/dateTime';
   import { rememberComputerNames } from '$lib/helper/runs';
   import CopyButton from '$lib/components/shared/CopyButton.svelte';
   import { type Place } from '$lib/components/shared/PlacesList.svelte';
@@ -608,10 +608,10 @@
     menuFor = null;
   }
 
-  // One date style on the whole page: "13 Nov 2026, 06:08" (no seconds), the day alone where the time
-  // doesn't matter.
-  const when = humanDayTime;
-  const day = humanDay;
+  // The one date module: a date and time ("13 Nov 2026, 06:08", no seconds), the date alone where the
+  // time doesn't matter, in the Date and time style.
+  const when = (iso: string) => formatDate(iso, 'dateTime', $dateStyle);
+  const day = (iso: string) => formatDate(iso, 'date', $dateStyle);
   const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
 </script>
 

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { formatCount } from '$lib/utils/formatCount';
   import UploadButton from '$lib/components/shared/UploadButton.svelte';
   import { downloadBlob, downloadName } from '$lib/utils/download';
   import SearchField from '$lib/components/shared/SearchField.svelte';
@@ -254,7 +255,7 @@
 
   <p class="lede">
     A website's small icon (favicon) can identify the service behind it, even when its page says nothing useful.
-    Each fingerprint matches a site's icon to a name, category and icon. Scans check this list after the detectors. Changes apply to the next scan. You can keep up to {limit.toLocaleString('en-GB')} fingerprints.
+    Each fingerprint matches a site's icon to a name, category and icon. Scans check this list after the detectors. Changes apply to the next scan. You can keep up to {formatCount(limit)} fingerprints.
   </p>
 
   {#if actionError}

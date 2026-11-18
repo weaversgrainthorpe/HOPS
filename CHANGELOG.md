@@ -465,6 +465,11 @@ rest yourself, from the screen, without waiting for a release.
 
 ### New
 
+- **One look for dates and times.** Every date and time in HOPS now looks the
+  same way (*18 Nov 2026, 14:02*), in each viewer's own time zone, with
+  seconds only in Settings › Logs. Choose another look for everyone in
+  Settings › Global settings › Look & motion › **Date and time style**:
+  *18/11/2026 14:02*, *2026-11-18 14:02* or *Nov 18, 2026, 2:02 PM*.
 - **A newer HOPS is easy to spot.** About HOPS says whether a newer HOPS is
   on GitHub (as of your last Check now), with a link to what's new and how to upgrade, and a dot on the
   ⓘ button tells a signed-in admin. HOPS never checks by itself: only an

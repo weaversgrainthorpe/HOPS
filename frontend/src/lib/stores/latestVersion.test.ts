@@ -42,7 +42,7 @@ describe('About HOPS: every latest-version state has its words', () => {
 		expect(latestLine(answer({ state: 'current', latest: '3.2.0', checkedAt: TODAY }), NOW).text).toBe(
 			`You have the latest HOPS (checked ${whenChecked(TODAY, NOW)}).`
 		);
-		expect(whenChecked(TODAY, NOW)).toMatch(/^\d{1,2}[:.]\d{2}/); // a time today, no date
+		expect(whenChecked(TODAY, NOW)).toMatch(/^\d{2}:\d{2}$/); // a time today, no date
 	});
 	it('ahead: a dev build says it is newer than the latest release, no link', () => {
 		const l = latestLine(answer({ state: 'ahead', current: '3.2.0-dev.57.c4fcfa41', latest: '3.1.0', checkedAt: TODAY }), NOW);
@@ -72,7 +72,7 @@ describe('About HOPS: every latest-version state has its words', () => {
 		const tried = latestLine(answer({ state: 'failed', error: 'GitHub is limiting how often it can be asked. Try again in an hour', failedAt: TODAY }), NOW);
 		expect(tried.text).toBe(`Couldn't check GitHub for a newer HOPS: GitHub is limiting how often it can be asked. Try again in an hour. Tried ${whenChecked(TODAY, NOW)}.`);
 		expect(l.lastKnown).toBe(`Last known: 3.2.1, checked ${whenChecked(EARLIER, NOW, true)} (old)`);
-		expect(l.lastKnown).toMatch(/12/); // the date, not only a time
+		expect(l.lastKnown).toBe('Last known: 3.2.1, checked 12 Nov 2026, 09:05 (old)'); // the date, not only a time
 	});
 	it('HOPS not answering is its own error, never "no newer version"', () => {
 		const l = latestLine({ kind: 'unreachable', message: 'Failed to fetch' }, NOW);

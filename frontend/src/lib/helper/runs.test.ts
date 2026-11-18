@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { get } from 'svelte/store';
-import { createRuns, endText, formatDuration, limitText, runStatus, tileInfo, vanishedShown, type RunsDeps, type TileRun } from './runs';
+import { formatDuration } from '$lib/utils/dateTime';
+import { createRuns, endText, limitText, runStatus, tileInfo, vanishedShown, type RunsDeps, type TileRun } from './runs';
 import { RunError, type EndInfo, type RunEvent, type RunInfo } from './runApi';
 import type { Entry } from '$lib/types';
 

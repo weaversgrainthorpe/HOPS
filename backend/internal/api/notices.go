@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
@@ -28,6 +29,18 @@ type notice struct {
 	Sticky bool `json:"sticky,omitempty"`
 	// Link points at the settings page where the notice can be acted on.
 	Link *noticeLink `json:"link,omitempty"`
+	// At is the moment the text names (RFC 3339) and AtText how the text
+	// says it in the server's clock: the page puts that moment in the
+	// viewer's own time zone and date style in place of AtText.
+	At     string `json:"at,omitempty"`
+	AtText string `json:"atText,omitempty"`
+}
+
+// withMoment marks the moment the notice's text names as atText.
+func (n notice) withMoment(at time.Time, atText string) notice {
+	n.At = at.UTC().Format(time.RFC3339)
+	n.AtText = atText
+	return n
 }
 
 // noticeLink is a labelled in-app link (the page renders it as text + <a>,

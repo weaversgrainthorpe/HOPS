@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { formatDate, dateStyle } from '$lib/utils/dateTime';
   import { errorReason } from '$lib/utils/errors';
   import { retentionSentence } from '$lib/utils/backupRetention';
   import { globalSettingsPath } from '$lib/settings/globalGroups';
@@ -393,22 +394,22 @@
   }
 
   function problemText(p: BackupProblem): string {
-    const when = formatDate(p.at);
-    if (p.kind === 'rotation-failed') return `Old backups couldn't be deleted (${when}): ${p.reason}`;
-    if (p.kind === 'ceiling-deleted') return `${p.reason} (${when}).`;
-    if (p.kind === 'restore-failed') return `A restore couldn't be applied when HOPS restarted (${when}): ${p.reason}`;
-    if (p.kind === 'restore-images') return `${p.reason} (${when}).`;
-    if (p.kind === 'attic-blocked') return `Deleted pictures couldn't be cleaned up, so none were deleted (${when}): ${p.reason}. HOPS tries again after the next backup and once a day; delete or replace the unreadable backup below.`;
-    if (p.kind === 'attic-delete-failed') return `Deleted pictures couldn't be cleaned up (${when}): ${p.reason}. HOPS tries again after the next backup and once a day; if this stays, check that HOPS can use its data folder (About HOPS, the i in the top bar, shows where it is).`;
-    if (p.kind === 'attic-large' || p.kind === 'attic-index-rebuilt') return `${p.reason} (${when}).`;
-    if (p.kind === 'restore-recovered' || p.kind === 'notices-unreadable' || p.kind === 'notices-unsaved' || p.kind === 'restore-journal-left') return `${p.reason} (${when}).`;
+    const at = when(p.at);
+    if (p.kind === 'rotation-failed') return `Old backups couldn't be deleted (${at}): ${p.reason}`;
+    if (p.kind === 'ceiling-deleted') return `${p.reason} (${at}).`;
+    if (p.kind === 'restore-failed') return `A restore couldn't be applied when HOPS restarted (${at}): ${p.reason}`;
+    if (p.kind === 'restore-images') return `${p.reason} (${at}).`;
+    if (p.kind === 'attic-blocked') return `Deleted pictures couldn't be cleaned up, so none were deleted (${at}): ${p.reason}. HOPS tries again after the next backup and once a day; delete or replace the unreadable backup below.`;
+    if (p.kind === 'attic-delete-failed') return `Deleted pictures couldn't be cleaned up (${at}): ${p.reason}. HOPS tries again after the next backup and once a day; if this stays, check that HOPS can use its data folder (About HOPS, the i in the top bar, shows where it is).`;
+    if (p.kind === 'attic-large' || p.kind === 'attic-index-rebuilt') return `${p.reason} (${at}).`;
+    if (p.kind === 'restore-recovered' || p.kind === 'notices-unreadable' || p.kind === 'notices-unsaved' || p.kind === 'restore-journal-left') return `${p.reason} (${at}).`;
     const what =
       p.trigger === 'startup' ? 'The backup when HOPS started' :
       p.trigger === 'pre-config-update' ? 'The safety backup before a save' :
       p.trigger === 'pre-restore' ? 'The safety backup before a restore' :
       p.trigger === 'pre-factory-reset' ? 'The safety backup before a factory reset' :
       'A backup';
-    return `${what} failed (${when}): ${p.reason}`;
+    return `${what} failed (${at}): ${p.reason}`;
   }
 
   function formatSize(bytes: number): string {
@@ -417,13 +418,7 @@
     return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
   }
 
-  function formatDate(dateStr: string): string {
-    try {
-      return new Date(dateStr).toLocaleString();
-    } catch {
-      return dateStr;
-    }
-  }
+  const when = (dateStr: string) => formatDate(dateStr, 'dateTime', $dateStyle);
 </script>
 
 <!-- #backups: the whole page (its title row's buttons included), as the tests and links address it. -->
@@ -555,7 +550,7 @@
           <p><strong>These {unknownPreview.items.length} leftover picture{unknownPreview.items.length === 1 ? '' : 's'} would be deleted for good:</strong></p>
           <ul>
             {#each unknownPreview.items as it (it.id)}
-              <li>{it.kind === 'icons' ? 'An icon' : 'A background'}, {formatSize(it.size)}, deleted {formatDate(it.modifiedAt)}</li>
+              <li>{it.kind === 'icons' ? 'An icon' : 'A background'}, {formatSize(it.size)}, deleted {when(it.modifiedAt)}</li>
             {/each}
           </ul>
           {#if unknownPreview.warnings.length > 0}
@@ -613,7 +608,7 @@
             <div class="backup-info">
               <span class="backup-name" title={backup.name}>{backup.name}</span>
               <span class="backup-meta">
-                {formatSize(backup.size)} &middot; {formatDate(backup.createdAt)}
+                {formatSize(backup.size)} &middot; {when(backup.createdAt)}
                 {#if backup.protected}&middot; <span class="kept">kept until you delete it</span>{/if}
               </span>
             </div>

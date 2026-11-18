@@ -23,13 +23,16 @@ func (r *Router) statusNotices(now time.Time) []notice {
 	h := r.statusHealth()
 	var out []notice
 	if h.SaveError != "" {
+		// The text says the time in the server's clock; the notice carries the moment too,
+		// so the page shows it in the viewer's own time and date style.
+		since := h.SaveErrorAt.Local().Format("15:04")
 		out = append(out, notice{
 			ID: "status-save-failed",
 			Text: fmt.Sprintf("HOPS couldn't save status check results (since %s: %s). Status badges may be out of date; "+
-				"see Settings › Logs. This goes once a save works.", h.SaveErrorAt.Local().Format("15:04"), h.SaveError),
+				"see Settings › Logs. This goes once a save works.", since, h.SaveError),
 			Level:  "warning",
 			Sticky: true,
-		})
+		}.withMoment(h.SaveErrorAt, since))
 	}
 	if h.Behind(now) {
 		var what string

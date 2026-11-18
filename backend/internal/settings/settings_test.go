@@ -51,7 +51,7 @@ func TestEveryKeyHasADefinition(t *testing.T) {
 		KeyHTTPReadHeaderTimeoutSeconds, KeyHTTPReadTimeoutSeconds,
 		KeyHTTPWriteTimeoutSeconds, KeyHTTPIdleTimeoutSeconds,
 		KeyDiscoveryMaxParallelProbes, KeyDiscoveryPerHostTimeoutSecs, KeyDiscoveryMaxScanMinutes,
-		KeyFoldersAnimatedBackgrounds, KeyDisplayAnimations, KeyDisplaySignedOutButtons, KeyDisplayStickyBars, KeyBackupKeepCount, KeyBackupKeepDays, KeyBackupMaxCount,
+		KeyFoldersAnimatedBackgrounds, KeyDisplayAnimations, KeyDisplaySignedOutButtons, KeyDisplayStickyBars, KeyDisplayDateStyle, KeyBackupKeepCount, KeyBackupKeepDays, KeyBackupMaxCount,
 	}
 	for _, k := range keys {
 		if _, ok := defByKey[k]; !ok {
@@ -716,6 +716,42 @@ func TestStickyBarsSettingDefaultsOn(t *testing.T) {
 	}
 	if s.GetBool(KeyDisplayStickyBars) {
 		t.Fatal("after Set false: still on")
+	}
+}
+
+// "Date and time style" is a GUI-set choice of four, "named" (18 Nov 2026,
+// 14:02) by default, that applies live; anything else is refused.
+func TestDateStyleSettingDefaultsNamed(t *testing.T) {
+	if KeyDisplayDateStyle != "display.date_style" {
+		t.Fatalf("key = %q", KeyDisplayDateStyle)
+	}
+	def, ok := defByKey[KeyDisplayDateStyle]
+	if !ok {
+		t.Fatal("no definition")
+	}
+	if def.Type != "enum" || def.Default != "named" || def.RestartRequired ||
+		strings.Join(def.Enum, ",") != "named,numeric,iso,us" {
+		t.Fatalf("definition = %+v, want enum named,numeric,iso,us, default named, applies live", def)
+	}
+	if strings.Count(def.Description, ".") != 1 {
+		t.Fatalf("help %q: want one plain sentence", def.Description)
+	}
+	s := newTestService(t)
+	if got := s.Get(KeyDisplayDateStyle); got != "named" {
+		t.Fatalf("fresh install: %q, want named", got)
+	}
+	for _, v := range []string{"numeric", "iso", "us", "named"} {
+		if err := s.Set(KeyDisplayDateStyle, v); err != nil {
+			t.Fatalf("Set %q: %v", v, err)
+		}
+		if got := s.Get(KeyDisplayDateStyle); got != v {
+			t.Fatalf("after Set %q: %q", v, got)
+		}
+	}
+	for _, bad := range []string{"", "US", "dd/mm/yyyy"} {
+		if err := s.Set(KeyDisplayDateStyle, bad); err == nil {
+			t.Errorf("Set %q: accepted, want refused", bad)
+		}
 	}
 }
 

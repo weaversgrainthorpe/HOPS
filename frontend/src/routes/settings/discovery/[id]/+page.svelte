@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { formatDate, dateStyle } from '$lib/utils/dateTime';
   import ProgressBar from '$lib/components/shared/ProgressBar.svelte';
   import CopyButton from '$lib/components/shared/CopyButton.svelte';
   import BackLink from '$lib/components/shared/BackLink.svelte';
@@ -144,11 +145,7 @@
       visibleResults.every((r) => r.curateState === 'promoted' || selected[r.id])
   );
   const someShownTicked = $derived(visibleResults.some((r) => r.curateState !== 'promoted' && selected[r.id]));
-  function fmtDay(ts?: string): string {
-    if (!ts) return '';
-    const d = new Date(ts);
-    return isNaN(d.getTime()) ? ts : d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
-  }
+  const fmtDay = (ts?: string) => formatDate(ts, 'date', $dateStyle);
 
   onMount(async () => {
     await waitForAuthChecked();
@@ -769,12 +766,7 @@
     }
   }
 
-  function fmtTime(ts?: string): string {
-    if (!ts) return '';
-    const d = new Date(ts);
-    if (isNaN(d.getTime())) return ts;
-    return d.toLocaleString();
-  }
+  const fmtTime = (ts?: string) => formatDate(ts, 'dateTime', $dateStyle);
 </script>
 
 <div class="page">

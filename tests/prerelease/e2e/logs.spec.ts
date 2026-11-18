@@ -39,7 +39,7 @@ test.describe('Settings › Logs', () => {
 		const before = await setSetting(page, 'discovery.max_parallel_probes', '63');
 		await setSetting(page, 'discovery.max_parallel_probes', before);
 		await openLogs(page);
-		await expect(page.getByText(/^Showing lines since HOPS started at \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.$/)).toBeVisible();
+		await expect(page.getByText(/^Showing lines since HOPS started at \d{1,2} [A-Z][a-z]{2} \d{4}, \d{2}:\d{2}:\d{2}\.$/)).toBeVisible();
 		const line = logList(page).locator('li', { hasText: 'setting updated' }).filter({ hasText: 'key=discovery.max_parallel_probes' });
 		await expect(line.first()).toBeVisible();
 		await expect(line.first()).toHaveClass(/lvl-info/);
@@ -94,7 +94,8 @@ test.describe('Settings › Logs', () => {
 		const file = await dl.path();
 		const text = fs.readFileSync(file!, 'utf8');
 		expect(text).toMatch(/^# HOPS log — Showing lines since HOPS started at /);
-		expect(text).toMatch(/\n\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3} (INFO |WARN |ERROR|DEBUG) /);
+		// Each line's date and time with seconds, in the Date and time style (default "18 Nov 2026, 14:02:33").
+		expect(text).toMatch(/\n\d{1,2} [A-Z][a-z]{2} \d{4}, \d{2}:\d{2}:\d{2} (INFO |WARN |ERROR|DEBUG) /);
 	});
 	test('a level change while a slow fetch is in flight is not dropped: the list ends up at the new level', async ({ page }) => {
 		let delayNext = false;

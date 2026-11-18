@@ -29,6 +29,7 @@
     "folders.animated_backgrounds",
     "display.animations",
     "display.signed_out_buttons",
-    "display.sticky_bars"
+    "display.sticky_bars",
+    "display.date_style"
   ]
 }

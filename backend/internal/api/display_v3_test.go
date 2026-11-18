@@ -200,3 +200,43 @@ func TestPublicConfigCarriesSignedOutButtons(t *testing.T) {
 		t.Fatalf("anonymous GET /api/settings: %d, want 401", w.Code)
 	}
 }
+
+// Every public config read carries the "Date and time style" setting at the
+// top level, to a viewer with no session too, so dates on a public dashboard
+// follow it; a write's `layout` carries it as well.
+func TestPublicConfigCarriesDateStyle(t *testing.T) {
+	router, db := setupTestRouter(t)
+	c := newClient(t, router)
+	seed(t, db)
+	anon := func(path string) map[string]interface{} {
+		t.Helper()
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
+		if w.Code != 200 {
+			t.Fatalf("anonymous GET %s: %d %s", path, w.Code, w.Body.String())
+		}
+		var v map[string]interface{}
+		if err := json.Unmarshal(w.Body.Bytes(), &v); err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	for _, path := range []string{"/api/config", "/api/config?dashboard="} {
+		if got := anon(path)["dateStyle"]; got != "named" {
+			t.Fatalf("default: GET %s dateStyle = %v, want named", path, got)
+		}
+	}
+	if w := putSetting(t, router, c.token, c.csrf, "display.date_style", "us"); w.Code != 200 {
+		t.Fatalf("put setting: %d %s", w.Code, w.Body.String())
+	}
+	for _, path := range []string{"/api/config", "/api/config?dashboard="} {
+		if got := anon(path)["dateStyle"]; got != "us" {
+			t.Fatalf("us: GET %s dateStyle = %v, want us", path, got)
+		}
+	}
+	code, resp := c.do("PUT", "/api/dashboards/d1/settings", map[string]interface{}{
+		"overrides": map[string]interface{}{"statusCheckIntervalMinutes": 9}, "revision": 1})
+	if layout, ok := resp["layout"].(map[string]interface{}); !ok || layout["dateStyle"] != "us" {
+		t.Fatalf("write response %d: layout.dateStyle missing: %v", code, resp["layout"])
+	}
+}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { formatCount } from '$lib/utils/formatCount';
   import CopyButton from '$lib/components/shared/CopyButton.svelte';
   import { iconSrc } from '$lib/utils/packagedIcon';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
@@ -135,11 +136,10 @@
   let brokenImages = $state<Record<string, true>>({});
 
 
-  const fmt = (n: number) => n.toLocaleString('en-GB');
 </script>
 
 <section class="block" aria-labelledby={choosing ? 'picker-packaged-heading' : 'packaged-heading'}>
-  <h3 id={choosing ? 'picker-packaged-heading' : 'packaged-heading'} class="sub-title">Built-in icons <span class="heading-count">({fmt(pool.length)})</span></h3>
+  <h3 id={choosing ? 'picker-packaged-heading' : 'packaged-heading'} class="sub-title">Built-in icons <span class="heading-count">({formatCount(pool.length)})</span></h3>
   {#if choosing}
     <p class="muted small intro">Icons that come with HOPS: click Choose to use one. The search above matches their names.</p>
   {:else}
@@ -151,9 +151,9 @@
 
   <!-- Only here: the sets apply to built-in icons alone. The one chip look for a short fixed filter. -->
   <div class="filter-toggles source" role="group" aria-label="Source">
-    <button type="button" aria-pressed={source === ''} onclick={() => (source = '')}>All <span class="count" aria-label={`${fmt(pool.length)} in all`}>{fmt(pool.length)}</span></button>
+    <button type="button" aria-pressed={source === ''} onclick={() => (source = '')}>All <span class="count" aria-label={`${formatCount(pool.length)} in all`}>{formatCount(pool.length)}</span></button>
     {#each SOURCE_ORDER as s (s)}
-      <button type="button" aria-pressed={source === s} onclick={() => (source = s)}>{SOURCE_LABEL[s]} <span class="count" aria-label={`${fmt(sourceCounts[s])} in all`}>{fmt(sourceCounts[s])}</span></button>
+      <button type="button" aria-pressed={source === s} onclick={() => (source = s)}>{SOURCE_LABEL[s]} <span class="count" aria-label={`${formatCount(sourceCounts[s])} in all`}>{formatCount(sourceCounts[s])}</span></button>
     {/each}
   </div>
 

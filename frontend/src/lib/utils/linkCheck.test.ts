@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  REASON_GROUPS, summaryText, notCheckedText, watchTiles, reasonGroup, filterRows, sortRows, validView, provenanceText, agoText,
+  REASON_GROUPS, summaryText, notCheckedText, watchTiles, reasonGroup, filterRows, sortRows, validView, provenanceText,
   folderOptions, viewFrom, hiddenTickedText, showingText, DEFAULT_VIEW
 } from './linkCheck';
 import type { LinkCheck, LinkCheckFailure } from './api';
@@ -153,10 +153,6 @@ describe('the results list', () => {
     expect(hiddenTickedText(3)).toBe('3 ticked rows are hidden by the filters; Turn on status checks includes them.');
     expect(showingText(40, 743)).toBe('Showing 40 of 743');
     expect(showingText(5, 5)).toBe('Showing all 5');
-    expect(agoText(30000)).toBe('just now');
-    expect(agoText(60000)).toBe('1 minute ago');
-    expect(agoText(12 * 60000)).toBe('12 minutes ago');
-    expect(agoText(2 * 3600000)).toBe('2 hours ago');
   });
 
   it('says when the results are from, and that a stopped check is partial', () => {
@@ -167,7 +163,7 @@ describe('the results list', () => {
       'Results of the check at 10:42 today (12 minutes ago). It stopped before it finished, so these results are partial.'
     );
     expect(provenanceText(check({ finishedAt: new Date(2026, 10, 9, 8, 5).toISOString() }), now)).toBe(
-      'Results of the check on 9 Nov at 08:05 (2 days ago).'
+      'Results of the check on 9 Nov 2026 at 08:05 (2 days ago).'
     );
     expect(provenanceText(check({ state: 'running' }), now)).toBe('');
   });

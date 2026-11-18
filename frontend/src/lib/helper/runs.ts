@@ -14,6 +14,7 @@
 //
 // Nothing here is a scheduler: HOPS only runs the script and shows what it prints.
 
+import { formatDuration, formatElapsed } from '$lib/utils/dateTime';
 import { writable, get, type Readable } from 'svelte/store';
 import type { Entry } from '$lib/types';
 import { RunError, runApi, type EndInfo, type RunEvent, type RunInfo } from './runApi';
@@ -166,23 +167,6 @@ export interface RunsDeps {
 
 // ---- words ------------------------------------------------------------------------------
 
-export function formatDuration(ms: number): string {
-	const s = Math.max(0, ms) / 1000;
-	if (s < 60) return `${s.toFixed(1)} s`;
-	const whole = Math.floor(s);
-	if (whole < 3600) return `${Math.floor(whole / 60)} min ${whole % 60} s`;
-	return `${Math.floor(whole / 3600)} h ${Math.floor((whole % 3600) / 60)} min`;
-}
-
-/** A running timer: 0:07, 12:03, 1:02:03. */
-export function formatClock(ms: number): string {
-	const t = Math.max(0, Math.floor(ms / 1000));
-	const h = Math.floor(t / 3600);
-	const m = Math.floor((t % 3600) / 60);
-	const s = String(t % 60).padStart(2, '0');
-	return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${s}` : `${m}:${s}`;
-}
-
 export function limitText(minutes: number): string {
 	if (minutes % 60 === 0) {
 		const h = minutes / 60;
@@ -242,8 +226,8 @@ export function runStatus(run: Pick<TileRun, 'phase' | 'end' | 'error' | 'stoppi
 	if (!e) return { tone: 'run', word: '', rest: '' };
 	// Under a second reads as such, never "0:00".
 	const quick = e.durationMs < 1000;
-	const inTime = quick ? 'in under a second' : `in ${formatClock(e.durationMs)}`;
-	const after = quick ? 'within a second' : `after ${formatClock(e.durationMs)}`;
+	const inTime = quick ? 'in under a second' : `in ${formatElapsed(e.durationMs)}`;
+	const after = quick ? 'within a second' : `after ${formatElapsed(e.durationMs)}`;
 	switch (e.status) {
 		case 'finished':
 			return { tone: 'ok', word: 'Finished', rest: `${inTime}. It worked.` };

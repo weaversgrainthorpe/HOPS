@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { formatCount } from '$lib/utils/formatCount';
   /**
    * THE category drop-down (Settings › Icons and Settings › Backgrounds): Uploads, Discovered, a
    * divider, then every other category A–Z ignoring case ($lib/utils/categoryOrder). Each option can
@@ -35,15 +36,14 @@
   }: Props = $props();
 
   let ordered = $derived(orderCategories(categories, firstIds));
-  const fmt = (n: number) => n.toLocaleString('en-GB');
   /** The heading of the group after Uploads and Discovered. */
   const OTHERS_LABEL = 'Other categories';
-  const label = (c: { id: string; name: string }) => (counts ? `${c.name} (${fmt(counts.get(c.id) ?? 0)})` : c.name);
+  const label = (c: { id: string; name: string }) => (counts ? `${c.name} (${formatCount(counts.get(c.id) ?? 0)})` : c.name);
 </script>
 
 <select bind:value {...rest}>
   {#if allLabel !== undefined}
-    <option value="">{allLabel}{allCount !== undefined ? ` (${fmt(allCount)})` : ''}</option>
+    <option value="">{allLabel}{allCount !== undefined ? ` (${formatCount(allCount)})` : ''}</option>
   {/if}
   {#each ordered.head as c (c.id)}
     <option value={c.id}>{label(c)}</option>

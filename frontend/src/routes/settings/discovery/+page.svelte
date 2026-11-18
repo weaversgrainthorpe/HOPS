@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { formatDate, dateStyle } from '$lib/utils/dateTime';
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
   import Icon from '@iconify/svelte';
@@ -89,12 +90,7 @@
     }
   }
 
-  function fmtTime(ts?: string): string {
-    if (!ts) return '';
-    const d = new Date(ts);
-    if (isNaN(d.getTime())) return ts;
-    return d.toLocaleString();
-  }
+  const fmtTime = (ts?: string) => formatDate(ts, 'dateTime', $dateStyle);
 </script>
 
 <div class="page">

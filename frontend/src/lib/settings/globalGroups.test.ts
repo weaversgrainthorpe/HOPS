@@ -24,8 +24,10 @@ describe('global settings grouping table', () => {
 		expect(keysOf('sign-in-security')).toEqual([
 			'auth.session_lifetime_hours', 'auth.session_idle_hours', 'auth.login_rate_limit_per_min', 'proxy.trusted_cidrs'
 		]);
-		// The signed-out buttons are in Look & motion (there is no "General" group).
-		expect(keysOf('look-motion')).toEqual(['display.animations', 'folders.animated_backgrounds', 'display.signed_out_buttons', 'display.sticky_bars']);
+		// The signed-out buttons and the Date and time style are in Look & motion (there is no "General" group).
+		expect(keysOf('look-motion')).toEqual([
+			'display.animations', 'folders.animated_backgrounds', 'display.signed_out_buttons', 'display.sticky_bars', 'display.date_style'
+		]);
 		expect(keysOf('editing')).toEqual(['editmode.idle_timeout_minutes']);
 		expect(keysOf('status-checks')).toEqual([
 			'status.checks_enabled', 'status.check_interval_minutes', 'status.check_timeout_seconds', 'status.dead_after_hours'

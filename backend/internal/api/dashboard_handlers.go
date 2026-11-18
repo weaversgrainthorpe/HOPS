@@ -311,6 +311,8 @@ func (r *Router) publicDoc(stored configdoc.Obj, signedIn bool) map[string]inter
 		"schemaVersion":    configdoc.SchemaVersion,
 		"dashboards":       dashes,
 		"signedOutButtons": r.settings.GetBool(settings.KeyDisplaySignedOutButtons),
+		// The global "Date and time style"; the browser formats every date by it.
+		"dateStyle": r.settings.Get(settings.KeyDisplayDateStyle),
 	}
 	// The layout-form marker is served, so the frontend can refuse (visibly)
 	// to save into a document that is not in the form it writes. Start-up

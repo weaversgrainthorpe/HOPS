@@ -7,6 +7,8 @@
  * at the end. globalGroups.test.ts fails when the server registry (shared fixture
  * backend/internal/settings/testdata/setting_keys.json) has a key this table lacks.
  */
+import { DATE_STYLES, formatDate } from '$lib/utils/dateTime';
+
 export interface SettingGroupDef {
 	/** The section's id, which is also its URL hash (#look-motion). */
 	id: string;
@@ -25,7 +27,11 @@ export const GLOBAL_SETTING_GROUPS: readonly SettingGroupDef[] = [
 		label: 'Sign-in & security',
 		keys: ['auth.session_lifetime_hours', 'auth.session_idle_hours', 'auth.login_rate_limit_per_min', 'proxy.trusted_cidrs']
 	},
-	{ id: 'look-motion', label: 'Look & motion', keys: ['display.animations', 'folders.animated_backgrounds', 'display.signed_out_buttons', 'display.sticky_bars'] },
+	{
+		id: 'look-motion',
+		label: 'Look & motion',
+		keys: ['display.animations', 'folders.animated_backgrounds', 'display.signed_out_buttons', 'display.sticky_bars', 'display.date_style']
+	},
 	{ id: 'uploads', label: 'Uploads', keys: ['upload.max_bytes_background', 'upload.max_bytes_icon', 'upload.max_bytes_import', 'upload.max_bytes_backup'] },
 	{ id: 'editing', label: 'Editing', keys: ['editmode.idle_timeout_minutes'] },
 	{
@@ -76,6 +82,7 @@ export const SETTING_LABELS: Readonly<Record<string, string>> = {
 	'upload.max_bytes_backup': 'Largest backup you can upload',
 	'editmode.idle_timeout_minutes': 'Leave edit mode after',
 	'display.animations': 'Animations',
+	'display.date_style': 'Date and time style',
 	'display.signed_out_buttons': 'Show the edit and Settings buttons to visitors',
 	'display.sticky_bars': 'Keep the tabs and Recently used at the top while scrolling',
 	'folders.animated_backgrounds': 'Moving folder backgrounds',
@@ -94,6 +101,11 @@ export const SETTING_LABELS: Readonly<Record<string, string>> = {
  */
 export const OPTION_LABELS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
 	'display.animations': { on: 'On', off: 'Off', always: 'Always' },
+	// Each choice reads as an example of the current moment in that style ("18 Nov 2026, 14:02").
+	'display.date_style': Object.defineProperties(
+		{},
+		Object.fromEntries(DATE_STYLES.map((st) => [st, { enumerable: true, get: () => formatDate(new Date(), 'dateTime', st) }]))
+	) as Record<string, string>,
 	'log.level': { debug: 'Everything (for tracking down a problem)', info: 'Normal', warn: 'Warnings and errors', error: 'Errors only' },
 	'server.listen': { all: 'Every network connection', local: 'This computer only (a proxy on the same machine)' }
 };

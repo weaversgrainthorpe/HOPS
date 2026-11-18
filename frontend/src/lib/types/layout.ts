@@ -1,4 +1,5 @@
 import type { Background, Entry } from './index';
+import type { DateStyle } from '$lib/utils/dateTime';
 
 /**
  * The five square item sizes, smallest first (geometry.ITEM_SIZES): Small 2 x 2 cells, Small+ 3 x 3,
@@ -156,6 +157,11 @@ export interface LayoutDoc {
    * never stored. Absent (an older server): on. Read it through signedOutButtonsHidden.
    */
   signedOutButtons?: boolean;
+  /**
+   * The global "Date and time style" setting, computed per read and never stored. Absent (an older
+   * server): the default. lib/utils/dateTime.ts follows it.
+   */
+  dateStyle?: DateStyle;
   /**
    * Set when the server sent the signed-out view (no full sign-in): a signed-in-only script tile
    * without its computer, script and time limit, and status checks without their rules. Never

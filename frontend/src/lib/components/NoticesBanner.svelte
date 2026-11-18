@@ -4,6 +4,7 @@
   import { logError, errorReason } from '$lib/utils/errors';
   import Icon from '@iconify/svelte';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
+  import { withLocalTime, dateStyle } from '$lib/utils/dateTime';
 
   // Two kinds of notice:
   // - the startup migration's id renames (`migrationNotices`): dismissed for this session only;
@@ -40,7 +41,8 @@
     <Icon icon={notice.level === 'warning' ? 'mdi:alert-outline' : 'mdi:information-outline'} width="20" />
     <!-- Rendered as text: the server's notice text is never markup. -->
     <div class="text">
-      {notice.text}
+      <!-- A moment the server names in its own clock is shown in this browser's time and style. -->
+      {withLocalTime(notice.text, notice.at, notice.atText, 'dateTime', $dateStyle)}
       <!-- Server data: a link is shown only when its href is a string inside /settings/. -->
       {#if typeof notice.link?.href === 'string' && notice.link.href.startsWith('/settings/')}
         <a class="notice-link" href={notice.link.href}>{notice.link.label}</a>

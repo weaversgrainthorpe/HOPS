@@ -137,4 +137,10 @@ export interface ServerNotice {
   sticky?: boolean;
   /** An in-app page the notice can be acted on from; the banner only renders hrefs under /settings/. */
   link?: { href: string; label: string };
+  /**
+   * The moment the text names (RFC 3339) and how the text says it in the server's clock (`atText`):
+   * the banner shows that moment in this browser's time and the date and time style instead.
+   */
+  at?: string;
+  atText?: string;
 }

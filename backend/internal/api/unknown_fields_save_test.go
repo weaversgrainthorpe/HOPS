@@ -77,6 +77,7 @@ func TestPutDashboard_TransientKeysNeverTrigger(t *testing.T) {
 	d["layout"] = map[string]any{"a": 1}
 	d["display"] = map[string]any{"b": 1}
 	d["signedOutButtons"] = true
+	d["dateStyle"] = "us"
 	if code, resp := v3Put(c, "d1", d, d["revision"]); code != 200 {
 		t.Fatalf("got %d %v", code, resp)
 	}

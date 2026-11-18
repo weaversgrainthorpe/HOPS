@@ -10,6 +10,7 @@
 import { writable } from 'svelte/store';
 import { getLatestVersion, checkLatestVersionNow, type LatestVersion } from '$lib/utils/api';
 import { NO_REASON } from '$lib/utils/errors';
+import { formatDate, sameDay } from '$lib/utils/dateTime';
 
 export type LatestView =
 	| { kind: 'loading' }
@@ -80,14 +81,15 @@ export function showsNewerDot(view: LatestView, admin: boolean): boolean {
 export const ABOUT_LABEL = 'About HOPS';
 export const ABOUT_LABEL_NEWER = 'About HOPS — a newer version is available';
 
-/** "10:42" today, "12 Nov 10:42" another day (always the date with `dated`), in this browser's time. */
+/**
+ * The time today ("10:42"), the date and time another day ("12 Nov 2026, 10:42"; always with
+ * `dated`): the one date module, in this browser's time.
+ */
 export function whenChecked(iso: string | undefined, now: Date = new Date(), dated = false): string {
 	if (!iso) return '';
 	const d = new Date(iso);
 	if (Number.isNaN(d.getTime())) return '';
-	const time = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-	if (!dated && d.toDateString() === now.toDateString()) return time;
-	return `${d.toLocaleDateString([], { day: 'numeric', month: 'short' })} ${time}`;
+	return formatDate(d, !dated && sameDay(d, now) ? 'time' : 'dateTime');
 }
 
 /** About HOPS's version line, in parts the dialog draws (one source for its words). */

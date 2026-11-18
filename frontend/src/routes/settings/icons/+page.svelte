@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { formatCount } from '$lib/utils/formatCount';
   import { listIcons } from '@iconify/svelte';
   import IconList from '$lib/components/admin/IconList.svelte';
   import YourCategories from '$lib/components/admin/YourCategories.svelte';
@@ -26,7 +27,6 @@
   // The offline Iconify bundle, counted from what is registered in this page.
   const bundledCounts = packagedCounts(listIcons(''));
   const bundledCount = bundledCounts.total;
-  const fmt = (n: number) => n.toLocaleString('en-GB');
 </script>
 
 <header class="section-header">
@@ -57,9 +57,9 @@
   <h3 id="offline-heading" class="sub-title">Offline</h3>
   <p class="offline-note" data-testid="shipped-counts">
     Built-in icons:
-    {#if built.info}{fmt(built.info.dashboardCount)} Dashboard Icons (including light and dark variants of some logos), served by this HOPS server;
-      {fmt(built.info.presetRows)} in the Icon library;{:else if built.infoError}Dashboard Icons and the Icon library: couldn't be counted ({built.infoError});{:else}Dashboard Icons and the Icon library: counting…;{/if}
-    {#if bundledCount > 0}{fmt(bundledCount)} Iconify icons in the offline bundle ({fmt(bundledCounts.mdi)} Material Design, {fmt(bundledCounts['simple-icons'])} Simple Icons).{:else}Iconify icons in the offline bundle: couldn't be counted.{/if}
+    {#if built.info}{formatCount(built.info.dashboardCount)} Dashboard Icons (including light and dark variants of some logos), served by this HOPS server;
+      {formatCount(built.info.presetRows)} in the Icon library;{:else if built.infoError}Dashboard Icons and the Icon library: couldn't be counted ({built.infoError});{:else}Dashboard Icons and the Icon library: counting…;{/if}
+    {#if bundledCount > 0}{formatCount(bundledCount)} Iconify icons in the offline bundle ({formatCount(bundledCounts.mdi)} Material Design, {formatCount(bundledCounts['simple-icons'])} Simple Icons).{:else}Iconify icons in the offline bundle: couldn't be counted.{/if}
   </p>
   <p class="offline-note">
     Dashboard Icons and the offline bundle draw with no internet connection; uploaded icons are stored on this HOPS server. Any other

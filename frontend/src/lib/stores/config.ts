@@ -26,6 +26,7 @@ import { refreshStatusBase, refreshAllStatusBases } from './statusCheckBase';
 import { refreshAllStatuses } from './status';
 import { LAYOUT_VERSION } from '$lib/layout/geometry';
 import { withLook, settingsChanges, type DashboardLook } from '$lib/editor/dashboardLook';
+import { dateStyle, dateStyleValue } from '$lib/utils/dateTime';
 
 /**
  * This build writes the layout form of LAYOUT_VERSION, so it never saves into a document
@@ -68,6 +69,13 @@ export function assertLayoutForm(): void {
 // The stored v3 document as GET /api/config serves it: {schemaVersion: 3,
 // dashboards, migrationNotices?}. null until it has loaded (or when it failed).
 export const config = writable<Config | null>(null);
+
+// The "Date and time style" setting reaches every page (public dashboards too) with each config read,
+// the way signedOutButtons does: lib/utils/dateTime.ts formats by it.
+config.subscribe((c) => {
+  const style = dateStyleValue(c?.dateStyle);
+  if (style) dateStyle.set(style);
+});
 
 /**
  * Dashboards in display order: by `order` (PUT /api/dashboards/order rewrites
@@ -692,6 +700,7 @@ export function applySavedLayout(fresh: FreshLayout | undefined): void {
       // The marker comes from the fresh document only: a response without it blocks the next save.
       ...(layout.layoutVersion !== undefined ? { layoutVersion: layout.layoutVersion } : {}),
       ...(layout.signedOutButtons !== undefined ? { signedOutButtons: layout.signedOutButtons } : {}),
+      ...(layout.dateStyle !== undefined ? { dateStyle: layout.dateStyle } : {}),
       dashboards: layout.dashboards,
       ...(notices ? { migrationNotices: notices } : {}),
       ...(serverNotices ? { notices: serverNotices } : {}),
@@ -753,7 +762,7 @@ async function refreshNotices(): Promise<void> {
     const freshDisplay = new Map((fresh.dashboards ?? []).map((d) => [d.id, d.display] as const));
     config.update((c) => {
       if (!c) return c;
-      const { notices: _old, noticesUnreadable: _u, signedOutButtons: _b, ...rest } = c;
+      const { notices: _old, noticesUnreadable: _u, signedOutButtons: _b, dateStyle: _ds, ...rest } = c;
       const kept = (fresh.notices ?? []).filter((n) => !dismissedNotices.has(n.id));
       const dashboards = c.dashboards.map((d) => {
         if (!freshDisplay.has(d.id)) return d;
@@ -765,6 +774,7 @@ async function refreshNotices(): Promise<void> {
         ...rest,
         dashboards,
         ...(fresh.signedOutButtons !== undefined ? { signedOutButtons: fresh.signedOutButtons } : {}),
+        ...(fresh.dateStyle !== undefined ? { dateStyle: fresh.dateStyle } : {}),
         ...(kept.length > 0 ? { notices: kept } : {}),
         ...(fresh.noticesUnreadable ? { noticesUnreadable: fresh.noticesUnreadable } : {})
       };

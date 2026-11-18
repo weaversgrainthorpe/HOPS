@@ -1,6 +1,7 @@
 // The limits a save enforces on one dashboard, checked while editing so a change that could never
 // be saved is refused when it is made, not hours later at Save. Twins of configdoc's
 // MaxDashboardNodes, MaxNestingDepth and MaxTabs (backend/internal/configdoc/verify.go).
+import { formatCount } from '$lib/utils/formatCount';
 import type { LayoutDashboard, LayoutNode } from '$lib/types/layout';
 
 export const MAX_DASHBOARD_NODES = 5000;
@@ -46,7 +47,7 @@ export function boundsProblem(before: LayoutDashboard | null, after: LayoutDashb
   const b = before ? measureBounds(before) : { tabs: 0, nodes: 0, depth: 0 };
   if (a.depth > MAX_NESTING_DEPTH && a.depth > b.depth) return tooDeepMessage(a.depth);
   if (a.nodes > MAX_DASHBOARD_NODES && a.nodes > b.nodes) {
-    return `That would make ${a.nodes.toLocaleString()} tiles and folders on this dashboard; a dashboard holds at most ${MAX_DASHBOARD_NODES.toLocaleString()}.`;
+    return `That would make ${formatCount(a.nodes)} tiles and folders on this dashboard; a dashboard holds at most ${formatCount(MAX_DASHBOARD_NODES)}.`;
   }
   if (a.tabs > MAX_TABS && a.tabs > b.tabs) return `That would make ${a.tabs} tabs; a dashboard holds at most ${MAX_TABS}.`;
   return null;

@@ -3,6 +3,7 @@
  * (always what was and wasn't checked, never a bare "all fine") and the edit behind "Turn on status checks"
  * (the ticked tiles' own status check turned On). Pure, so both are unit-tested.
  */
+import { formatDate, daysBetween, agoText } from './dateTime';
 import type { LinkCheck, LinkCheckFailure, LinkCheckNotChecked } from './api';
 import type { Container, LayoutDashboard, LayoutNode } from '$lib/types/layout';
 
@@ -268,19 +269,6 @@ export function hiddenTickedText(n: number): string {
   return `${count(n, 'ticked row')} ${n === 1 ? 'is' : 'are'} hidden by the filters; Turn on status checks includes ${n === 1 ? 'it' : 'them'}.`;
 }
 
-const pad = (n: number) => String(n).padStart(2, '0');
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-
-/** "just now", "1 minute ago", "12 minutes ago", "3 hours ago", "2 days ago". */
-export function agoText(ms: number): string {
-  const min = Math.floor(Math.max(0, ms) / 60000);
-  if (min < 1) return 'just now';
-  if (min < 60) return `${count(min, 'minute')} ago`;
-  const h = Math.floor(min / 60);
-  if (h < 24) return `${count(h, 'hour')} ago`;
-  return `${count(Math.floor(h / 24), 'day')} ago`;
-}
-
 /**
  * Where the shown results come from: "Results of the check at 10:42 today (12 minutes ago)." A check
  * that stopped early says its results are partial. '' while it runs or when the time is unreadable.
@@ -289,11 +277,9 @@ export function provenanceText(c: LinkCheck, now: Date = new Date()): string {
   if (c.state === 'running') return '';
   const at = new Date(c.finishedAt || c.startedAt);
   if (Number.isNaN(at.getTime())) return '';
-  const day = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-  const days = Math.round((day(now) - day(at)) / 86400000);
-  const clock = `${pad(at.getHours())}:${pad(at.getMinutes())}`;
-  const when =
-    days === 0 ? `at ${clock} today` : days === 1 ? `at ${clock} yesterday` : `on ${at.getDate()} ${MONTHS[at.getMonth()]} at ${clock}`;
+  const days = daysBetween(at, now);
+  const clock = formatDate(at, 'time');
+  const when = days === 0 ? `at ${clock} today` : days === 1 ? `at ${clock} yesterday` : `on ${formatDate(at, 'date')} at ${clock}`;
   const partial =
     c.state === 'done'
       ? ''

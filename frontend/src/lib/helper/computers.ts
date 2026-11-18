@@ -8,6 +8,8 @@
 // line (the address, the code, the folder) is quoted for its shell, so no
 // character in a folder name or an address can change what the line does.
 
+import { agoText } from '$lib/utils/dateTime';
+
 /** The link protocol this HOPS speaks; a helper's hello names its own. */
 export const LINK_VERSION = 1;
 
@@ -127,16 +129,10 @@ export function computerState(c: Computer, hopsVersion: string, removed = false)
 	return needsUpdate(c, hopsVersion) ? 'outdated' : 'online';
 }
 
-/** "just now", "5 minutes ago", "3 hours ago", "2 days ago". */
+/** "just now", "5 minutes ago", "3 hours ago", "2 days ago": the one relative-time helper (agoText). */
 export function ago(iso: string, now: number): string {
 	const t = Date.parse(iso);
-	if (Number.isNaN(t)) return 'at an unknown time';
-	const s = Math.max(0, Math.round((now - t) / 1000));
-	const unit = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'} ago`;
-	if (s < 60) return 'just now';
-	if (s < 3600) return unit(Math.floor(s / 60), 'minute');
-	if (s < 86400) return unit(Math.floor(s / 3600), 'hour');
-	return unit(Math.floor(s / 86400), 'day');
+	return Number.isNaN(t) ? 'at an unknown time' : agoText(now - t);
 }
 
 /** The words for a computer's state. */

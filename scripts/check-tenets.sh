@@ -85,7 +85,7 @@ echo "▸ Tenet 12 (One way to do each thing): consistency guard tests present"
 # makes sure none of them has been deleted or renamed away.
 missing=0
 for g in buttonVocabulary dialogConsistency formControlConsistency iconVocabulary \
-         errorLookGuard wordingThemeGuard clipboardGuard settings/settingsPages; do
+         errorLookGuard wordingThemeGuard clipboardGuard dateTimeGuard settings/settingsPages; do
   if [[ ! -f "frontend/src/lib/$g.test.ts" ]]; then
     missing=1; note "✗ frontend/src/lib/$g.test.ts is missing (TENET 12)."
   fi

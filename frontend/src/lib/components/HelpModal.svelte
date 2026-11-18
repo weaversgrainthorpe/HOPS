@@ -412,6 +412,13 @@
                 <p>On a long dashboard the tabs stay at the top while you scroll, and so does Recently used, except on a short screen (a phone, or a window under about 700 px tall), where only the tabs stay. Turn it off in Settings › Global settings › Look & motion › Keep the tabs and Recently used at the top while scrolling.</p>
               </div>
             </div>
+            <div class="feature">
+              <Icon icon="mdi:calendar-clock" width="24" />
+              <div>
+                <strong>Dates and times</strong>
+                <p>Every date and time in HOPS looks the same way, in each viewer's own time zone. Choose how in Settings › Global settings › Look & motion › Date and time style: 18 Nov 2026, 14:02 (the default), 18/11/2026 14:02, 2026-11-18 14:02 or Nov 18, 2026, 2:02 PM.</p>
+              </div>
+            </div>
           </div>
         </div>
 

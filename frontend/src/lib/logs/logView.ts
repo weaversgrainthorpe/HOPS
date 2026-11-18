@@ -3,6 +3,7 @@
  * missing from them (lines from before this start, lines dropped when the buffer filled, levels
  * the configured log level never records, lines the filter or the line count hides).
  */
+import { formatDate } from '$lib/utils/dateTime';
 import { downloadName } from '$lib/utils/download';
 
 export type LogLevel = 'error' | 'warn' | 'info' | 'debug';
@@ -80,19 +81,16 @@ export function parseLogsResponse(raw: unknown): LogsResponse {
 	};
 }
 
-const pad = (n: number, w = 2) => String(n).padStart(w, '0');
-
-/** Local date and time, to the millisecond: 2026-10-25 14:03:05.123. */
+/**
+ * A log line's moment: its date and the time with seconds (the one date module, in this browser's
+ * time and the Date and time style): "25 Oct 2026, 14:03:05".
+ */
 export function formatTime(iso: string): string {
-	const d = new Date(iso);
-	if (Number.isNaN(d.getTime())) return iso;
-	return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}.${pad(d.getMilliseconds(), 3)}`;
+	return formatDate(iso, 'dateTimeSeconds');
 }
 
-/** Local date and time to the second, for sentences. */
-export function formatWhen(iso: string): string {
-	return formatTime(iso).replace(/\.\d{3}$/, '');
-}
+/** The same, for sentences ("since HOPS started at …"). */
+export const formatWhen = formatTime;
 
 /** A value as in the server's text log: quoted when empty or holding spaces, quotes, = or control characters. */
 export function formatValue(v: string): string {

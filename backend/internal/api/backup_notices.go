@@ -37,8 +37,16 @@ func backupFailedWhat(trigger string) string {
 	}
 }
 
-// backupProblemNotice renders one problem as a sticky warning notice.
+// backupProblemNotice renders one problem as a warning notice. Its text names
+// when it happened in the server's clock; the notice also carries that moment
+// (RFC 3339), so the page shows it in the viewer's own time and date style.
 func backupProblemNotice(p database.BackupProblem) notice {
+	n := backupProblemWords(p)
+	return n.withMoment(p.At, p.At.Format(backupNoticeTime))
+}
+
+// backupProblemWords is the notice for one problem, in the server's clock.
+func backupProblemWords(p database.BackupProblem) notice {
 	at := p.At.Format(backupNoticeTime)
 	var text string
 	switch p.Kind {

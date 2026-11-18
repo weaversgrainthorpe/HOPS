@@ -13,6 +13,7 @@ import { KEPT_HEADER, isKept, noteKept } from './swCache';
 import { isBackendDownStatus } from './errors';
 import { missingAssetsFromHeader, MISSING_ASSETS_HEADER, importWarningFromHeader, IMPORT_WARNING_HEADER, type MissingAsset } from './exportResult';
 import { leaseRefusalText } from './editLeaseText';
+import { dateStyleValue, formatDate } from './dateTime';
 
 const API_BASE = import.meta.env.VITE_API_BASE || '/api';
 
@@ -124,11 +125,10 @@ function editLeaseErrorOf(body: Record<string, unknown>, fallback = ''): EditLea
   );
 }
 
-/** HH:MM in this browser's clock for an RFC 3339 moment ('' when unreadable). */
+/** The time in this browser's clock for an RFC 3339 moment ('' when unreadable). */
 function localClock(v: unknown): string {
-  const at = typeof v === 'string' ? new Date(v) : null;
-  if (!at || Number.isNaN(at.getTime())) return '';
-  return `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`;
+  const at = typeof v === 'string' ? formatDate(v, 'time') : '';
+  return at === v ? '' : at;
 }
 
 /**
@@ -602,6 +602,8 @@ function readConfigDocument(resp: any, what: string): Config {
   // document at another version, so it must never be dropped (or invented) here.
   if (resp.layoutVersion !== undefined) out.layoutVersion = resp.layoutVersion;
   if (typeof resp.signedOutButtons === 'boolean') out.signedOutButtons = resp.signedOutButtons;
+  const style = dateStyleValue(resp.dateStyle);
+  if (style) out.dateStyle = style;
   if (resp.signedOutView === true) out.signedOutView = true;
   if (Array.isArray(resp.migrationNotices)) out.migrationNotices = resp.migrationNotices;
   if (resp.notices !== undefined) {
@@ -613,12 +615,13 @@ function readConfigDocument(resp: any, what: string): Config {
         !!n && typeof (n as { id?: unknown }).id === 'string' && typeof (n as { text?: unknown }).text === 'string'
     );
     out.notices = good.map((n) => {
-      const raw = n as { level?: unknown; sticky?: unknown };
+      const raw = n as { level?: unknown; sticky?: unknown; at?: unknown; atText?: unknown };
       return {
         id: n.id,
         text: n.text,
         ...(raw.level === 'warning' ? { level: 'warning' as const } : {}),
-        ...(raw.sticky === true ? { sticky: true } : {})
+        ...(raw.sticky === true ? { sticky: true } : {}),
+        ...(typeof raw.at === 'string' && typeof raw.atText === 'string' ? { at: raw.at, atText: raw.atText } : {})
       };
     });
     const bad = list.length - good.length;

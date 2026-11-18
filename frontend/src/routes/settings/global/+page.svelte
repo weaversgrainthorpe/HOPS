@@ -1,6 +1,7 @@
 <script lang="ts">
   import AmountField from '$lib/components/shared/AmountField.svelte';
   import { globalAnimations, animationsValue } from '$lib/settings/globalAnimations';
+  import { dateStyle, dateStyleValue } from '$lib/utils/dateTime';
   import LoadError from '$lib/components/shared/LoadError.svelte';
   import { errorReason, errorReasonInline } from '$lib/utils/errors';
   import { onMount, onDestroy } from 'svelte';
@@ -71,6 +72,11 @@
     }));
   });
   onDestroy(() => globalNav.set({ groups: [], active: null }));
+  // The saved Date and time style shows at once on every page, like Animations.
+  let savedDateStyle = $derived(dateStyleValue(settings.find((s) => s.key === 'display.date_style')?.value));
+  $effect(() => {
+    if (savedDateStyle) dateStyle.set(savedDateStyle);
+  });
 
   // Once the groups are drawn: a deep link (#uploads) moves to its group, and the group in view is
   // highlighted as the page scrolls. Re-run only when the set of groups changes, not on each save.

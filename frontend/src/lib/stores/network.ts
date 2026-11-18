@@ -1,3 +1,4 @@
+import { agoText } from '$lib/utils/dateTime';
 import { writable, derived, get } from 'svelte/store';
 import { browser } from '$app/environment';
 
@@ -132,15 +133,5 @@ export function stopNetworkWatcher() {
   }
 }
 
-/** Human-friendly "X minutes ago"-style label derived from `offlineSince`. */
-export const offlineSinceLabel = derived(offlineSince, ($since) => {
-  if (!$since) return '';
-  const seconds = Math.max(0, Math.floor((Date.now() - $since.getTime()) / 1000));
-  if (seconds < 60) return 'just now';
-  const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return `${minutes} minute${minutes === 1 ? '' : 's'} ago`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours} hour${hours === 1 ? '' : 's'} ago`;
-  const days = Math.floor(hours / 24);
-  return `${days} day${days === 1 ? '' : 's'} ago`;
-});
+/** "X minutes ago" since `offlineSince`: the one relative-time helper (agoText). */
+export const offlineSinceLabel = derived(offlineSince, ($since) => ($since ? agoText(Date.now() - $since.getTime()) : ''));

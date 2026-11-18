@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { formatDate, dateStyle } from '$lib/utils/dateTime';
   import Button from '$lib/components/shared/Button.svelte';
   import AmountField from '$lib/components/shared/AmountField.svelte';
   import type { Entry } from '$lib/types';
@@ -283,7 +284,7 @@
   /** "9 Nov 2026, 14:03" for a stale list's time. */
   function listedAt(iso: string | null): string {
     const t = iso ? Date.parse(iso) : NaN;
-    return Number.isNaN(t) ? 'an unknown time' : new Date(t).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+    return Number.isNaN(t) ? 'an unknown time' : formatDate(t, 'dateTime', $dateStyle);
   }
   const listedNames = $derived(actionList.kind === 'listed' ? actionList.listing.actions.map((a) => a.name) : []);
   /** "In short": what a click on this tile does, in one sentence (once a computer and script are chosen). */

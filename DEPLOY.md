@@ -439,7 +439,7 @@ The groups are:
   addresses** (applies after restart; see [Reverse proxy](#reverse-proxy)).
 - **Look & motion:** **Animations**, **Moving folder backgrounds**, **Show
   the edit and Settings buttons to visitors**, **Keep the tabs and Recently
-  used at the top while scrolling**.
+  used at the top while scrolling**, **Date and time style**.
 - **Editing:** **Leave edit mode after**.
 - **Status checks:** **Check whether tiles are up** (Off checks nothing),
   **Check every**, **Wait for an answer for**, **Treat a link as dead after**.

@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { formatCount } from '$lib/utils/formatCount';
+  import { formatDate, dateStyle } from '$lib/utils/dateTime';
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
   import Icon from '@iconify/svelte';
@@ -117,12 +119,7 @@
     return typeof h === 'number' ? String(h) : '';
   }
 
-  function fmtTime(ts?: string): string {
-    if (!ts) return '';
-    const d = new Date(ts);
-    if (isNaN(d.getTime())) return ts;
-    return d.toLocaleString();
-  }
+  const fmtTime = (ts?: string) => formatDate(ts, 'dateTime', $dateStyle);
 </script>
 
 <div class="page">
@@ -160,7 +157,7 @@
         </div>
       {:else}
         <p class="count">
-          {totalDetections.toLocaleString()} total detection{totalDetections === 1 ? '' : 's'}
+          {formatCount(totalDetections)} total detection{totalDetections === 1 ? '' : 's'}
           across {distinctDetectors} distinct detector{distinctDetectors === 1 ? '' : 's'}.
         </p>
         <div class="table-scroll"><table class="data-table summary">
@@ -176,8 +173,8 @@
             {#each summary as s (s.detectorId)}
               <tr>
                 <td class="mono">{s.detectorId}</td>
-                <td class="num">{s.count.toLocaleString()}</td>
-                <td class="num">{s.distinctHosts.toLocaleString()}</td>
+                <td class="num">{formatCount(s.count)}</td>
+                <td class="num">{formatCount(s.distinctHosts)}</td>
                 <td class="muted small">{fmtTime(s.lastSeen)}</td>
               </tr>
             {/each}

@@ -43,7 +43,7 @@ import { globalAnimations } from '$lib/settings/globalAnimations';
 import { setAnimationEnv, resetDropAnimationForTests, type AnimationsMode } from '$lib/editor/drag/dropAnimation';
 import { SOFT_PULSE_MS, APPEAR_MS, PULSE_RING_GAP_MS } from '$lib/editor/drag/flourishes';
 import type { Computer, InstallInfo } from '$lib/helper/computers';
-import { humanDayTime } from '$lib/utils/humanDate';
+import { formatDate } from '$lib/utils/dateTime';
 import { get } from 'svelte/store';
 import { pageUnsaved } from '$lib/stores/editSession';
 import { confirmModalState, closeConfirmModal } from '$lib/stores/confirmModal';
@@ -547,7 +547,7 @@ describe('/settings/helpers: your computers', () => {
 		const pc = (id: string) => pcs.find((li) => li.dataset.computerId === id)!;
 		const note = within(pc('w1')).getByTestId('same-name');
 		expect(note.textContent?.replace(/\s+/g, ' ').trim()).toContain(
-			`Another computer named 'DESKTOP-MJ2ENDD' was added after this one (on ${humanDayTime(newer.createdAt)}). If it's the same computer, this one is out of date: remove it.`
+			`Another computer named 'DESKTOP-MJ2ENDD' was added after this one (on ${formatDate(newer.createdAt, 'dateTime')}). If it's the same computer, this one is out of date: remove it.`
 		);
 		expect(within(pc('w2')).queryByTestId('same-name')).toBeNull();
 		expect(within(pc('w3')).queryByTestId('same-name')).toBeNull();
@@ -598,8 +598,8 @@ describe('/settings/helpers: your computers', () => {
 		expect(win.getByText(/This is the last list HOPS saw/)).toBeTruthy();
 		// The one date style of the page: "13 Nov 2026, 06:08", no seconds.
 		const from = win.getByText(/This is the last list HOPS saw/).textContent ?? '';
-		const day = humanDayTime(iso(Date.now() - hour)).split(', ')[0];
-		expect(from).toMatch(new RegExp(`\\(from ${day}, \\d{1,2}:\\d{2}( [AP]M)?\\)`));
+		const day = formatDate(iso(Date.now() - hour), 'date');
+		expect(from).toMatch(new RegExp(`\\(from ${day}, \\d{2}:\\d{2}\\)`));
 		// Asked once each, not on every refresh.
 		expect(api.getHelperActions.mock.calls.filter(([id]) => id === 'a1')).toHaveLength(1);
 	});

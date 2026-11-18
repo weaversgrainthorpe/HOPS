@@ -18,6 +18,7 @@ import { dashboardsBeingEdited, beingEditedMessage } from '$lib/stores/editSessi
 import { saveDashboardV3, ConflictError, EditLeaseError } from '$lib/utils/api';
 import { confirm } from '$lib/stores/confirmModal';
 import { removeTiles } from '$lib/utils/duplicates';
+import { formatDate } from '$lib/utils/dateTime';
 import { findIn, withNodeEdit, backgroundOf, withOwnerBackground, type TileSize, type BackgroundOwner } from './editorActions';
 import { contextForNode } from './statusChecks';
 import { locate } from './treeOps';
@@ -220,8 +221,7 @@ export const SAFETY_NET_LINK = { href: '/settings/global#backups', text: 'Which 
 
 /** After a saved change: how to get it back, with the time to look for in Settings › Backups. */
 export function undoHint(at: Date): string {
-  const hhmm = at.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
-  return `To get it back: Settings (the gear) › Backups, Restore the first backup from ${hhmm} (it puts back every dashboard as it was then).`;
+  return `To get it back: Settings (the gear) › Backups, Restore the first backup from ${formatDate(at, 'time')} (it puts back every dashboard as it was then).`;
 }
 
 const DELETE_WORDS = (n: number, conflictTail?: string): ChangeWords => ({

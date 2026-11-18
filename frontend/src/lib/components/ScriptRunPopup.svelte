@@ -6,7 +6,9 @@
   // Closing it never stops the script.
   import Icon from '@iconify/svelte';
   import Modal from './shared/Modal.svelte';
-  import { scriptRuns, runStatus, formatClock, type Runs } from '$lib/helper/runs';
+  import { scriptRuns, runStatus, type Runs } from '$lib/helper/runs';
+  import { formatElapsed } from '$lib/utils/dateTime';
+  import { formatCount } from '$lib/utils/formatCount';
 
   interface Props {
     /** The page's runs (tests pass their own). */
@@ -26,7 +28,7 @@
   /** Which limit trimmed this window's output, in words. */
   const keepsText = $derived.by(() => {
     const by = run?.trimmedBy ?? {};
-    const lines = by.lines ? `the last ${by.lines.toLocaleString('en-GB')} lines` : '';
+    const lines = by.lines ? `the last ${formatCount(by.lines)} lines` : '';
     const size = by.bytes ? `about ${by.bytes >= 1024 * 1024 ? `${Math.round(by.bytes / (1024 * 1024))} MB` : `${Math.round(by.bytes / 1024)} KB`}` : '';
     return lines && size ? `${lines} and ${size}` : lines || size || 'only the newest output';
   });
@@ -87,7 +89,7 @@
         {#if active}<span class="spin-wrap" aria-hidden="true"><Icon icon="mdi:loading" width="18" class="spin" /></span>{/if}
         <p class="state" role="status" aria-live="polite" data-testid="run-state">{#if status?.word}<b>{status.word}</b>{/if}{#if status?.rest}{' '}{status.rest}{/if}</p>
         {#if run.phase === 'running'}
-          <span class="timer" role="timer" aria-live="off" data-testid="run-timer">· {formatClock(clock - run.startedAt)}</span>
+          <span class="timer" role="timer" aria-live="off" data-testid="run-timer">· {formatElapsed(clock - run.startedAt)}</span>
         {/if}
         {#if active && run.runId}
           <Button variant="danger" class="stop" onclick={() => void runs.stop(run.key)} disabled={run.stopping}>

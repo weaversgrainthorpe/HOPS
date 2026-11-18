@@ -1,0 +1,82 @@
+import { test, expect, type Page } from './fixtures';
+import { setSetting } from '../helpers';
+
+// The "Date and time style" setting (Settings › Global settings › Look & motion, Task 71): every date
+// in HOPS follows it, in the viewer's own time zone. Shown here on Settings › Backups, whose list
+// dates each backup. In a REAL browser with a time zone far from the server's, so a time formatted on
+// the server (or in UTC) would not match.
+
+const KEY = 'display.date_style';
+const ZONE = 'Pacific/Auckland';
+test.use({ timezoneId: ZONE });
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** The moment's parts in ZONE (the test computes them itself, not with HOPS's code). */
+function partsIn(iso: string) {
+	const p = Object.fromEntries(
+		new Intl.DateTimeFormat('en-GB', { timeZone: ZONE, year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit', hourCycle: 'h23' })
+			.formatToParts(new Date(iso))
+			.map((x) => [x.type, x.value])
+	);
+	return { y: p.year, m: Number(p.month), d: Number(p.day), h: Number(p.hour), min: p.minute };
+}
+
+const named = (iso: string) => {
+	const t = partsIn(iso);
+	return `${t.d} ${MONTHS[t.m - 1]} ${t.y}, ${String(t.h).padStart(2, '0')}:${t.min}`;
+};
+const us = (iso: string) => {
+	const t = partsIn(iso);
+	return `${MONTHS[t.m - 1]} ${t.d}, ${t.y}, ${t.h % 12 === 0 ? 12 : t.h % 12}:${t.min} ${t.h < 12 ? 'AM' : 'PM'}`;
+};
+
+async function newestBackup(page: Page): Promise<{ name: string; createdAt: string }> {
+	const list = (await (await page.request.get('/api/backups')).json()) as { backups: { name: string; createdAt: string }[] };
+	expect(list.backups.length, 'HOPS keeps at least the backup it took when it started').toBeGreaterThan(0);
+	return list.backups[0];
+}
+
+test.describe('Date and time style', () => {
+	test.afterEach(async ({ page }) => {
+		await setSetting(page, KEY, 'named'); // later specs share this server
+	});
+
+	test('the choice changes the dates on Settings › Backups, in the viewer\'s time zone', async ({ page }) => {
+		await setSetting(page, KEY, 'named');
+		const b = await newestBackup(page);
+		const meta = page.locator(`[data-backup-name="${b.name}"] .backup-meta`);
+
+		// The default: 18 Nov 2026, 14:02, in this browser's zone.
+		await page.goto('/settings/backups');
+		await expect(meta).toContainText(named(b.createdAt));
+
+		// Settings › Global settings › Look & motion: four choices, each the time now in its style.
+		await page.goto('/settings/global#look-motion');
+		const select = page.locator(`[id="setting-${KEY}"]`);
+		const row = page.locator('.row', { has: select });
+		await expect(row).toContainText('Date and time style');
+		await expect(row).toContainText("How every date and time in HOPS looks, for everyone, each shown in the viewer's own time zone.");
+		const labels = await select.locator('option').allTextContents();
+		expect(labels).toHaveLength(4);
+		expect(labels[0]).toMatch(/^\d{1,2} [A-Z][a-z]{2} \d{4}, \d{2}:\d{2}$/);
+		expect(labels[1]).toMatch(/^\d{2}\/\d{2}\/\d{4} \d{2}:\d{2}$/);
+		expect(labels[2]).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/);
+		expect(labels[3]).toMatch(/^[A-Z][a-z]{2} \d{1,2}, \d{4}, \d{1,2}:\d{2} [AP]M$/);
+
+		await select.selectOption('us');
+		await row.getByRole('button', { name: 'Save' }).click();
+		await expect(row.getByRole('button', { name: 'Save' })).toBeDisabled();
+		const stored = (await (await page.request.get('/api/settings')).json()).settings.find((s: { key: string }) => s.key === KEY).value;
+		expect(stored).toBe('us');
+
+		// Settings › Backups now shows the US style, still in this browser's zone.
+		await page.goto('/settings/backups');
+		await expect(meta).toContainText(us(b.createdAt));
+		await expect(meta).not.toContainText(named(b.createdAt));
+
+		// A fresh page load reads the style from HOPS (not only from the page that saved it).
+		await page.reload();
+		await expect(meta).toContainText(us(b.createdAt));
+	});
+});
