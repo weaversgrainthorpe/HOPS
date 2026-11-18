@@ -852,3 +852,22 @@ func TestValidateErrorsNameNoKeys(t *testing.T) {
 		t.Errorf("max below keep: %v", err)
 	}
 }
+
+// Task 72 fix round 2: a setting whose minimum is 0 (0 is Off) refuses a
+// negative number with the plain range, never stores it.
+func TestMinZeroSettingRefusesNegative(t *testing.T) {
+	s := newTestService(t)
+	want := "Use a whole number from 1 to 3650 (or switch it off)."
+	if err := s.Validate(KeyBackupKeepDays, "-5"); err == nil || err.Error() != want {
+		t.Errorf("Validate -5 = %v, want %q", err, want)
+	}
+	if err := s.Set(KeyBackupKeepDays, "-5"); err == nil || err.Error() != want {
+		t.Errorf("Set -5 = %v, want %q", err, want)
+	}
+	if got := s.Get(KeyBackupKeepDays); got == "-5" {
+		t.Errorf("stored %q", got)
+	}
+	if err := s.Validate(KeyBackupKeepDays, "0"); err != nil {
+		t.Errorf("0 (Off) refused: %v", err)
+	}
+}

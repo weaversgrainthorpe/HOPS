@@ -142,7 +142,7 @@ describe('the Background section at folder level', () => {
   it('a colour that is not #rrggbb says why it cannot be used (and offers no button)', () => {
     render(FolderEditModal, { folder: f({ background: { type: 'color', value: 'rebeccapurple' } }), onSave: vi.fn(), onCancel: vi.fn() });
     expect(screen.queryByRole('button', { name: 'Use as folder colour' })).toBeNull();
-    expect(screen.getByText("Its colour can't be read, so it can't become the folder colour. Pick a colour under Colour in Edit folder instead.")).toBeInTheDocument();
+    expect(screen.getByText("Its colour can't be read, so it can't become the folder colour. Pick a colour under Colour above instead.")).toBeInTheDocument();
   });
 });
 

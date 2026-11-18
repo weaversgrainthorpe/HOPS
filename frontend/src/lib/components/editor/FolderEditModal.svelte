@@ -89,7 +89,7 @@
   // A colour background stored before folders took their colour from this dialog. It keeps
   // rendering and is shown here with a one-click "Use as folder colour" — never dropped silently.
   const legacyColour = $derived(isLegacyFolderColour(shownBackground));
-  const legacyColourUse = $derived(legacyColour ? folderColourFromBackground(shownBackground) : null);
+  const legacyColourUse = $derived(legacyColour ? folderColourFromBackground(shownBackground, 'here') : null);
   /** What "Use as folder colour" did (shown until Save or Cancel). */
   let colourNote = $state('');
 
@@ -226,7 +226,7 @@
 
   /** "Use as folder colour": the colour background becomes the folder colour, and is removed (staged). */
   function useAsFolderColour() {
-    const r = folderColourFromBackground(shownBackground);
+    const r = folderColourFromBackground(shownBackground, 'here');
     showBackgroundConfig = false;
     if (!r.ok) {
       colourNote = r.problem;
