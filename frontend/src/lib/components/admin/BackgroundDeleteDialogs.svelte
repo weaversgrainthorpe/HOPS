@@ -101,7 +101,7 @@
   }
 
   function openDashboard(u: BackgroundUse) {
-    goto(dashboardHref(u.dashboardPath)).catch((e) => toast.error(`Couldn't open "${u.dashboard}": ${errText(e, 'navigation failed')}`));
+    goto(dashboardHref(u.dashboardPath)).catch((e) => toast.error(`Couldn't open "${u.dashboard}": ${errText(e, 'HOPS gave no reason')}`));
   }
 </script>
 

@@ -688,7 +688,7 @@
     const to = index + (e.key === 'ArrowLeft' ? -1 : 1);
     const name = barTabs[index]?.name || 'Tab';
     if (to < 0 || to >= barTabs.length) {
-      toast.info(`"${name}" is already ${to < 0 ? 'first' : 'last'} (position ${index + 1} of ${barTabs.length}).`);
+      toast.info(`"${name}" is already ${to < 0 ? 'first' : 'last'} (position ${index + 1} of ${barTabs.length})`);
       return;
     }
     const ids = barTabs.map((t) => t.id);

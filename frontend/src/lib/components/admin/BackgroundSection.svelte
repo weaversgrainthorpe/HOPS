@@ -634,7 +634,7 @@
       <div class="legacy-colour" data-legacy-colour>
         <span class="legacy-swatch" style:background-color={legacyColourUse?.ok ? legacyColourUse.color : undefined} aria-hidden="true"></span>
         <p class="radio-hint-text">
-          This folder has a colour background ({background?.value ?? 'no value'}){background?.inherit ? ', switched off' : ''}.
+          This folder has a colour background ({background?.value ?? 'no value'}){background?.inherit ? ', off' : ''}.
           Folders take their colour from Edit folder now; it keeps showing until you change it.
         </p>
         {#if legacyColourUse && !legacyColourUse.ok}

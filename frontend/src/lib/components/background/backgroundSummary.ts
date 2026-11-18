@@ -11,7 +11,7 @@ export function backgroundSummary(bg: Background | undefined, none: string): str
     bg.type === 'color' ? `Colour ${bg.value ?? ''}`.trim()
     : bg.type === 'image' ? 'Image'
     : `Slideshow (${Array.isArray(bg.images) ? bg.images.length : 0} images)`;
-  if (bg.inherit) return `${none} (own ${what.toLowerCase()} kept, switched off)`;
+  if (bg.inherit) return `${none} (own ${what.toLowerCase()} kept, off)`;
   const op = typeof bg.opacity === 'number' && Number.isFinite(bg.opacity) ? Math.min(1, Math.max(0, bg.opacity)) : 1;
   return op < 1 ? `${what}, ${Math.round(op * 100)}% opacity` : what;
 }

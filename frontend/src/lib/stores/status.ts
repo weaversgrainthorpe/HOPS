@@ -97,7 +97,7 @@ export async function fetchStatus(entryId: string, previous?: StatusInfo): Promi
     return toInfo(await apiGetStatus(entryId));
   } catch (error) {
     logError('Status fetch', error);
-    return failed(previous, error instanceof Error ? error.message : 'fetch failed');
+    return failed(previous, error instanceof Error ? error.message : 'HOPS gave no reason');
   }
 }
 
@@ -143,7 +143,7 @@ export async function fetchStatuses(ids: string[]): Promise<Map<string, StatusIn
       }
     } catch (error) {
       logError('Status fetch', error);
-      const message = error instanceof Error ? error.message : 'fetch failed';
+      const message = error instanceof Error ? error.message : 'HOPS gave no reason';
       for (const id of chunk) out.set(id, failed(getStatus(id), message));
     }
   }));

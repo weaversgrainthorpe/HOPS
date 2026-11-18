@@ -64,7 +64,7 @@
     if (p.locate) return showOnDashboard(p.locate);
     if (p.dashboardPath !== undefined) {
       goto(dashboardHref(p.dashboardPath)).catch((e) =>
-        toast.error(`Couldn't open "${p.dashboardName ?? p.name}": ${e instanceof Error && e.message ? e.message : 'navigation failed'}`)
+        toast.error(`Couldn't open "${p.dashboardName ?? p.name}": ${e instanceof Error && e.message ? e.message : 'HOPS gave no reason'}`)
       );
     }
   }

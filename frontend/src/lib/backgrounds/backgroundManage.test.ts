@@ -28,7 +28,7 @@ describe('backgroundManage', () => {
 		expect(placeLabel(tab)).toBe('Home › Media');
 		expect(placeLabel(folder)).toBe('Home › Media › Outer › Services');
 		expect(placeLabel({ ...folder, folders: ['Services'], folderIds: ['f2'] })).toBe('Home › Media › Services');
-		expect(placeLabel({ ...tab, off: true })).toBe('Home › Media (switched off)');
+		expect(placeLabel({ ...tab, off: true })).toBe('Home › Media (off)');
 		expect(placeLabel({ ...tab, tab: '' })).toBe('Home › (no name)');
 	});
 

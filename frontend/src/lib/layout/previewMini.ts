@@ -150,7 +150,7 @@ export function statusWords(info: { status?: string; fetchError?: string } | und
   switch (info.status) {
     case 'up': return 'up';
     case 'down': return 'down';
-    case 'error': return 'check failed';
+    case 'error': return "couldn't be checked";
     case 'loading': return 'checking';
     default: return '';
   }

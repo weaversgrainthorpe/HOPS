@@ -64,7 +64,7 @@ export function cancelCut(): boolean {
   const c = get(state);
   if (c?.mode !== 'cut') return false;
   state.set(null);
-  toast.info(`Cut cancelled: ${theseItems(c.nodes)} stay${c.nodes.length === 1 ? 's' : ''} where ${c.nodes.length === 1 ? 'it was' : 'they were'}.`);
+  toast.info(`Cut cancelled: ${theseItems(c.nodes)} stay${c.nodes.length === 1 ? 's' : ''} where ${c.nodes.length === 1 ? 'it was' : 'they were'}`);
   return true;
 }
 

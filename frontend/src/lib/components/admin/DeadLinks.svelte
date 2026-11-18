@@ -27,7 +27,7 @@
       report = await getDeadLinks();
     } catch (e) {
       report = null;
-      loadError = e instanceof Error ? e.message : 'request failed';
+      loadError = e instanceof Error ? e.message : 'HOPS gave no reason';
     } finally {
       loading = false;
     }

@@ -87,7 +87,7 @@
             const up = await uploadIcon(siteFile, { categoryId: 'uploads', name: trimmed });
             uploadedId = String(up.id).toLowerCase();
           } catch (e) {
-            saveError = `The site's icon was not uploaded, so nothing was saved: ${e instanceof Error ? e.message : 'upload failed'}`;
+            saveError = `The site's icon was not uploaded, so nothing was saved: ${e instanceof Error ? e.message : 'HOPS gave no reason'}`;
             return;
           }
         }

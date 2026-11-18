@@ -120,7 +120,7 @@ export async function uploadableIconFile(file: File): Promise<File> {
   const url = URL.createObjectURL(file);
   try {
     const img = new Image();
-    await new Promise<void>((res, rej) => { img.onload = () => res(); img.onerror = () => rej(new Error('decode failed')); img.src = url; });
+    await new Promise<void>((res, rej) => { img.onload = () => res(); img.onerror = () => rej(new Error('the picture could not be read')); img.src = url; });
     const w = img.naturalWidth || 32, h = img.naturalHeight || 32;
     const canvas = document.createElement('canvas');
     canvas.width = w; canvas.height = h;

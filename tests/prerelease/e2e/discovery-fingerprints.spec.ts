@@ -76,7 +76,7 @@ test('add, edit and delete a fingerprint', async ({ page }) => {
   expect((body.fingerprints as { hash: number }[]).some((f) => f.hash === hash)).toBe(false);
 });
 
-test('an unknown category is refused with the server reason, shown inline, nothing stored', async ({ page }) => {
+test('an unknown category: the form resets it to Other and says so; the server still refuses it', async ({ page }) => {
   const hash = freshHash();
   await page.goto(PAGE);
   await page.getByRole('button', { name: 'Add fingerprint' }).click();
@@ -90,11 +90,20 @@ test('an unknown category is refused with the server reason, shown inline, nothi
     el.value = 'nonsense';
     el.dispatchEvent(new Event('change', { bubbles: true }));
   });
-  await modal(page).getByRole('button', { name: 'Create' }).click();
-  await expect(modal(page).getByRole('alert')).toContainText('unknown category');
-  await expect(modal(page)).toBeVisible();
+  // The field puts an unknown value back to Other and says its category no longer exists.
+  await expect(modal(page).getByTestId('category-gone')).toContainText('Its category no longer exists');
+  await expect(modal(page).getByLabel('Category')).toHaveValue('other');
   await modal(page).getByRole('button', { name: 'Cancel' }).click();
   await expect(page.getByRole('row').filter({ hasText: 'Bad category' })).toHaveCount(0);
+
+  // A direct request with an unknown category is still refused, with the reason.
+  const csrf = await getCsrfToken(page.context());
+  const res = await page.request.post('/api/discovery/fingerprints', {
+    headers: { 'X-CSRF-Token': csrf },
+    data: { hash, name: 'Bad category', category: 'nonsense', icon: '' },
+  });
+  expect(res.status()).toBe(400);
+  expect(await res.text()).toContain('unknown category');
 });
 
 test('a bad hash and an empty name are refused inline', async ({ page }) => {
@@ -105,31 +114,32 @@ test('a bad hash and an empty name are refused inline', async ({ page }) => {
   await expect(modal(page).getByRole('alert')).toContainText("isn't an icon number HOPS can use");
 });
 
-test('CSV import reports every line: 1 added, 1 skipped, 1 refused with its line number', async ({ page }) => {
+test('CSV import reports every line: 2 added (one filed under Other), 1 skipped, 1 refused with its line number', async ({ page }) => {
   const good = freshHash();
   const bad = freshHash();
   const csv = [
     'hash,name,category,icon',
     `${good},Import good ${good},other,mdi:dns`, // line 2: added
     `${good},Import repeat,other,`, // line 3: duplicate of line 2 -> skipped
-    `${bad},Import bad,nonsense,`, // line 4: refused (category)
+    `${bad},Import bad,nonsense,`, // line 4: added under Other (its category is not on this HOPS)
+    'abc,Import refused,other,', // line 5: refused (not a number)
     '',
   ].join('\n');
   await page.goto(PAGE);
   await page.locator('input[type=file]').setInputFiles({ name: 'fp.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
 
   const report = page.getByRole('region', { name: 'Import result' });
-  await expect(report.getByText('1 added, 1 skipped, 1 refused')).toBeVisible();
+  await expect(report.getByText('2 added, 1 skipped, 1 refused')).toBeVisible();
   const table = report.getByRole('table', { name: 'Import report' });
-  await expect(table.getByRole('row').filter({ hasText: 'added' })).toContainText('2');
+  await expect(table.getByRole('row').filter({ hasText: 'added' }).filter({ hasText: `Import good ${good}` })).toContainText('2');
+  await expect(table.getByRole('row').filter({ hasText: `Import bad` })).toContainText('filed under Other');
   await expect(table.getByRole('row').filter({ hasText: 'skipped' })).toContainText('duplicate of line 2');
   const refused = table.getByRole('row').filter({ hasText: 'refused' });
-  await expect(refused).toContainText('4');
-  await expect(refused).toContainText('category');
+  await expect(refused).toContainText('5');
 
   // The refused-only toggle narrows the report to the refused line.
   await report.getByRole('checkbox', { name: /Refused only/ }).check();
-  await expect(table.getByRole('row')).toHaveCount(2); // header + the refused line
+  await expect(table.getByRole('row')).toHaveCount(3); // header + the refused line + the line filed under Other (never hidden)
   await expect(page.getByRole('row').filter({ hasText: `Import good ${good}` })).toBeVisible();
   await report.getByRole('button', { name: 'Dismiss report' }).click();
   await expect(report).toHaveCount(0);
@@ -175,11 +185,11 @@ test('the checked built-ins are listed read-only, and one can be switched off an
   const csrf = await getCsrfToken(page.context());
   try {
     await row.getByRole('button', { name: /^Turn off/ }).click();
-    await expect(row).toContainText('Off');
+    await expect(row.locator('.badge', { hasText: /^Off$/ })).toBeVisible();
     const off = await page.request.get('/api/discovery/fingerprints/-783485946');
     expect(off.status()).toBe(404); // switched off: it no longer matches
     await row.getByRole('button', { name: /^Turn on/ }).click();
-    await expect(row).not.toContainText('Off');
+    await expect(row.locator('.badge', { hasText: /^Off$/ })).toHaveCount(0);
     const on = await page.request.get('/api/discovery/fingerprints/-783485946');
     expect(on.status()).toBe(200);
   } finally {

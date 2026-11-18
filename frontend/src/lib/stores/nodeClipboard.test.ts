@@ -320,7 +320,7 @@ describe('cut then paste', () => {
     const info = vi.spyOn(toast, 'info');
     const before = draft();
     expect(cancelCut()).toBe(true);
-    expect(info).toHaveBeenCalledWith('Cut cancelled: the tile stays where it was.');
+    expect(info).toHaveBeenCalledWith('Cut cancelled: the tile stays where it was');
     expect(get(nodeClipboard)).toBeNull();
     expect(get(cutIds).size).toBe(0);
     expect(draft()).toBe(before);

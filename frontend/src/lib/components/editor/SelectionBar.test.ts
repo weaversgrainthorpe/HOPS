@@ -178,7 +178,7 @@ describe('SelectionBar', () => {
     await fireEvent.click(cancel);
     await tick();
     expect(get(nodeClipboard)).toBeNull();
-    expect(info).toHaveBeenCalledWith('Cut cancelled: the 2 tiles stay where they were.');
+    expect(info).toHaveBeenCalledWith('Cut cancelled: the 2 tiles stay where they were');
     expect(bar()).toBeNull();
     info.mockRestore();
   });

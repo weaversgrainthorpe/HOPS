@@ -101,7 +101,7 @@ export function placeLabel(u: BackgroundUse): string {
 	const parts = [named(u.dashboard)];
 	if (u.kind !== 'dashboard') parts.push(named(u.tab));
 	if (u.kind === 'folder') parts.push(...(u.folders && u.folders.length ? u.folders : [u.name]).map(named));
-	return parts.join(' › ') + (u.off ? ' (switched off)' : '');
+	return parts.join(' › ') + (u.off ? ' (off)' : '');
 }
 
 function count(n: number, word: string): string {

@@ -362,9 +362,9 @@
       <div class="enabled-row">
         <label class="check">
           <input type="checkbox" bind:checked={enabled} />
-          <span>Enabled</span>
+          <span>On</span>
         </label>
-        <p class="hint">Disabled detectors stay in the list but don't match during scans.</p>
+        <p class="hint">A detector that is Off stays in the list but doesn't match during scans.</p>
       </div>
     </div>
 

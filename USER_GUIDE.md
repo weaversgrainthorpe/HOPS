@@ -2544,7 +2544,7 @@ by **All**, **Built-in** (comes with HOPS) or **Yours**.
   **Description**, a **Category**, an **Icon**, its **Ports**, a **Page
   to open**, optional **Extra pages to check (one per line)**, a **Confidence** (*High*
   results are ticked for you in the scan results; *Medium* are not) and
-  **Enabled**.
+  **On**.
 - It recognises a service by any one or more **Match signatures**:
   - **Body contains (one per line)**: text in the page that is unique to
     that service (case-sensitive);

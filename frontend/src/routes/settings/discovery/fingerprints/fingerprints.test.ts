@@ -78,7 +78,7 @@ describe('Icon fingerprints page', () => {
     render(Page);
     await fireEvent.click(await screen.findByRole('button', { name: /^Turn off/ }));
     await waitFor(() => expect(m.setFingerprintBuiltinOff).toHaveBeenCalledWith(7, true));
-    const row = (await screen.findByText('Off')).closest('tr')!;
+    const row = (await screen.findByText(/^Off$/)).closest('tr')!;
     expect(within(row).getByRole('button', { name: /^Turn on/ })).toBeTruthy();
     await fireEvent.click(within(row).getByRole('button', { name: /^Turn on/ }));
     await waitFor(() => expect(m.setFingerprintBuiltinOff).toHaveBeenCalledWith(7, false));

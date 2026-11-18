@@ -196,7 +196,7 @@
       await refresh();
       toast.success(`Keeping your version of "${d.name}"`);
     } catch (e) {
-      actionError = `Couldn't keep your version of "${d.name}": ${e instanceof Error ? e.message : 'request failed'}`;
+      actionError = `Couldn't keep your version of "${d.name}": ${e instanceof Error ? e.message : 'HOPS gave no reason'}`;
     }
   }
 
@@ -239,7 +239,7 @@
       await refresh();
       toast.success(`Reset ${resetCount} customisation${resetCount === 1 ? '' : 's'}`);
     } catch (e) {
-      actionError = `Couldn't reset customisations: ${e instanceof Error ? e.message : 'reset failed'}`;
+      actionError = `Couldn't reset customisations: ${e instanceof Error ? e.message : 'HOPS gave no reason'}`;
     }
   }
 

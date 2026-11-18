@@ -1264,7 +1264,7 @@ export async function saveDraftAsNewDashboard(): Promise<{ name: string; path: s
     await loadConfig();
     const made = !get(configError) && (get(layoutDoc)?.dashboards ?? []).find((x) => x.name === name);
     if (!made) return endAfterSavedAsNew(name, `HOPS couldn't open it${get(configError) ? ` (${get(configError)})` : ''}`);
-    toast.success(`Your changes were saved as a new dashboard, "${name}".`);
+    toast.success(`Your changes were saved as a new dashboard, "${name}"`);
     return { name, path: made.path };
   } finally {
     release();

@@ -88,7 +88,7 @@ describe('fix round 1, M-2: a drawn dot is said in words', async () => {
   it('up, down, a failed check, checking, old data; nothing for no check', () => {
     expect(statusWords({ status: 'up' })).toBe('up');
     expect(statusWords({ status: 'down' })).toBe('down');
-    expect(statusWords({ status: 'error' })).toBe('check failed');
+    expect(statusWords({ status: 'error' })).toBe("couldn't be checked");
     expect(statusWords({ status: 'loading' })).toBe('checking');
     expect(statusWords({ status: 'up', fetchError: 'x' })).toBe('status out of date');
     expect(statusWords({ status: 'up' }, true)).toBe('status out of date');

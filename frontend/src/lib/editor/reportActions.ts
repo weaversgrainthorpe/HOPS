@@ -127,7 +127,7 @@ export async function saveReportChanges(changes: DashboardChange[], words: Chang
       };
     }
     // Being edited in another browser: the server's words (and, from fetchAPI, Take over editing).
-    const why = (e instanceof Error && e.message ? e.message : 'request failed').replace(/\.$/, '');
+    const why = (e instanceof Error && e.message ? e.message : 'HOPS gave no reason').replace(/\.$/, '');
     return { ok: false, saved, savedIds, message: `${words.failed}: ${why}.${partial}`, leaseRefused: e instanceof EditLeaseError };
   }
 }

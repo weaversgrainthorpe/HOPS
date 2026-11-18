@@ -46,12 +46,12 @@ describe('backgroundPlace', () => {
 		expect(ps.map((p) => [p.name, p.path])).toEqual([
 			['Home', 'Dashboard'],
 			['Home › Media', 'Tab, one of its slideshow pictures'],
-			['Home › Media › Services (switched off)', 'Folder']
+			['Home › Media › Services (off)', 'Folder']
 		]);
 		expect(ps.map((p) => p.background)).toEqual([
 			{ kind: 'dashboard', id: 'd1', name: 'Home', dashboardId: 'd1', dashboardName: 'Home' },
 			{ kind: 'tab', id: 't1', name: 'Home › Media', dashboardId: 'd1', dashboardName: 'Home' },
-			{ kind: 'folder', id: 'f1', name: 'Home › Media › Services (switched off)', dashboardId: 'd1', dashboardName: 'Home' }
+			{ kind: 'folder', id: 'f1', name: 'Home › Media › Services (off)', dashboardId: 'd1', dashboardName: 'Home' }
 		]);
 		expect(ps[0].dashboardPath).toBe('/home');
 		expect(ps[2].locate).toMatchObject({ kind: 'folder', id: 'f1', folderIds: ['f1'] });

@@ -171,10 +171,10 @@ describe('tab reorder with the drag engine', () => {
     await tick();
     await fireEvent.keyDown(tabEl('Main'), { key: 'ArrowLeft', altKey: true });
     expect(draftIds()).toEqual(['t1', 't2', 't3']);
-    expect(get(toast).at(-1)?.message).toBe('"Main" is already first (position 1 of 3).');
+    expect(get(toast).at(-1)?.message).toBe('"Main" is already first (position 1 of 3)');
     await fireEvent.keyDown(tabEl('Third'), { key: 'ArrowRight', altKey: true });
     expect(draftIds()).toEqual(['t1', 't2', 't3']);
-    expect(get(toast).at(-1)?.message).toBe('"Third" is already last (position 3 of 3).');
+    expect(get(toast).at(-1)?.message).toBe('"Third" is already last (position 3 of 3)');
     await fireEvent.keyDown(tabEl('Main'), { key: 'ArrowRight', altKey: true });
     await tick();
     expect(draftIds()).toEqual(['t2', 't1', 't3']);

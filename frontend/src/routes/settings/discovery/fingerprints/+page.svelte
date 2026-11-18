@@ -134,7 +134,7 @@
       toast.success(`Deleted "${f.name}"`);
       await refresh();
     } catch (e) {
-      actionError = `Couldn't delete "${f.name}": ${e instanceof Error ? e.message : 'delete failed'}`;
+      actionError = `Couldn't delete "${f.name}": ${e instanceof Error ? e.message : 'HOPS gave no reason'}`;
     }
   }
 

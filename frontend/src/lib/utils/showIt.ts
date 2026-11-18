@@ -40,7 +40,7 @@ export function showOnDashboard(r: ShowTarget, activate = false, extra: Pick<Rev
   if (here?.id !== r.dashboardId) {
     goto(dashboardHref(r.dashboardPath)).catch((e) => {
       revealRequest.set(null);
-      toast.error(`Couldn't open "${r.dashboardName}": ${e instanceof Error ? e.message : 'navigation failed'}`);
+      toast.error(`Couldn't open "${r.dashboardName}": ${e instanceof Error ? e.message : 'HOPS gave no reason'}`);
     });
   }
 }

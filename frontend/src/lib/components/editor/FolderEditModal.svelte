@@ -447,7 +447,7 @@
         <div class="legacy-colour" data-legacy-colour>
           <span class="legacy-swatch" style:background-color={legacyColourUse?.ok ? legacyColourUse.color : undefined} aria-hidden="true"></span>
           <p class="legacy-text">
-            Colour background {shownBackground?.value ?? ''}{shownBackground?.inherit ? ' (switched off)' : ''} (set the folder colour instead)
+            Colour background {shownBackground?.value ?? ''}{shownBackground?.inherit ? ' (off)' : ''} (set the folder colour instead)
           </p>
           {#if legacyColourUse?.ok}
             <button type="button" class="btn-secondary" onclick={useAsFolderColour}>Use as folder colour</button>

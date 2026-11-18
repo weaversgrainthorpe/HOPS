@@ -369,7 +369,7 @@
   </p>
   <p class="offline-note">
     Dashboard Icons and the offline bundle draw with no internet connection; uploaded icons are stored on this HOPS server. Any other
-    Iconify name, including a preset library icon that is not in the offline bundle, is fetched from the internet when first used.
+    Iconify name, including an icon from the Icon library that is not in the offline bundle, is fetched from the internet when first used.
   </p>
   {#if bundledCount === 0}
     <p class="field-error" role="alert">The offline icon set is not loaded in this page, so interface icons need the internet. Reload the page; if it stays, the HOPS build is incomplete.</p>

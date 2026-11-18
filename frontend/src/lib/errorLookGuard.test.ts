@@ -36,6 +36,8 @@ describe('error look', () => {
 
   it('error text says "Couldn\'t <verb>", never "<Verb> failed" (Task 66, W4)', () => {
     expect(offending(/['"`>][^'"`<\n]*\b[A-Z][a-z]+ failed\b/)).toEqual([]);
+    // Lowercase fallbacks too: a whole string that is only "<word> failed" ('fetch failed', 'reset failed').
+    expect(offending(/['"`](fetch|navigation|request|delete|upload|reset|decode|save|check|toggle|load) failed['"`]/)).toEqual([]);
   });
 
   it('no hard-coded #ef4444 red outside the theme definitions and the colour picker', () => {
