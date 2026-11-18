@@ -28,9 +28,10 @@ const SCRIPTS: Record<string, string> = {
 };
 
 type Tile = Record<string, unknown> & { id: string; name: string };
+// Open to all (signedInOnly false) unless extra says otherwise: a tile WITHOUT the field is signed-in only.
 function scriptTile(id: string, name: string, computer: string, action: string, x: number, extra: Record<string, unknown> = {}): Tile {
 	return {
-		id, kind: 'tile', type: 'sshScript', name, computer, action, icon: 'mdi:script-text-play-outline', size: 'medium', order: x,
+		id, kind: 'tile', type: 'sshScript', name, computer, action, icon: 'mdi:script-text-play-outline', size: 'medium', order: x, signedInOnly: false,
 		placement: { x: (x % 12) * 2, y: Math.floor(x / 12) * 2, w: 2, h: 2 }, ...extra,
 	};
 }
@@ -158,8 +159,9 @@ test.describe.serial('SSH script tiles run on their computer through HOPS', () =
 		expect((await saved).status()).toBe(200);
 		const stored = (await (await page.request.get('/api/config')).json()).dashboards.find((d: { id: string }) => d.id === dash.id);
 		const made = stored.tabs[0].root.children.find((c: { name: string }) => c.name === 'say-hello');
-		expect(made).toMatchObject({ type: 'sshScript', computer: computerId, action: 'say-hello', signedInOnly: true });
-		for (const k of ['url', 'awayUrl', 'openMode', 'statusCheck']) expect(made).not.toHaveProperty(k);
+		expect(made).toMatchObject({ type: 'sshScript', computer: computerId, action: 'say-hello' });
+		// Only people signed in to HOPS is stored as absent (the safe default the server reads too).
+		for (const k of ['url', 'awayUrl', 'openMode', 'statusCheck', 'signedInOnly']) expect(made).not.toHaveProperty(k);
 		await page.locator('[aria-label="Exit edit mode"]').click();
 		await expect(page.locator('[aria-label="Enter edit mode"]')).toBeVisible();
 

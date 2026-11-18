@@ -1055,7 +1055,7 @@ The settings come in labelled groups:
 | **When it's clicked** | **Run straight away** or **Ask "Run …?" first** | Run straight away is the default. Asking first, HOPS asks *Run 'name' on computer?* before it runs. |
 | **While it runs** | **Show what the script prints** | On (the default): a window opens and shows what the script prints, as it prints it. Off: you only get a message when it starts and when it ends. Errors always show. Off also keeps what the script prints from anyone who isn't signed in: they get only how it ended. |
 | | **Stop it if it's still running after** | Tick it and give minutes or hours: HOPS stops the script if it's still running then. |
-| **Who can run it** | **Anyone who can see this dashboard** or **Only people signed in to HOPS** | A new SSH script tile starts on **Only people signed in to HOPS**: signed-out visitors see the tile but not its computer or script, can't run it, and see nothing of its runs. Choose **Anyone who can see this dashboard** only when anyone who can open HOPS may run the script, without signing in. An existing tile keeps its setting. |
+| **Who can run it** | **Anyone who can see this dashboard** or **Only people signed in to HOPS** | A new SSH script tile starts on **Only people signed in to HOPS**: signed-out visitors see the tile but not its computer or script, can't run it, and see nothing of its runs. Choose **Anyone who can see this dashboard** only when anyone who can open HOPS may run the script, without signing in. A tile that doesn't say (one in a file you import, for example) counts as **Only people signed in to HOPS**: visitors can run a tile only when it is set to Anyone. |
 
 Under the groups, **In short** says in one sentence what a click on the
 tile will do (which script, on which computer, as which account, and how),
@@ -2732,7 +2732,7 @@ dialog reads:
 | **HOPS export** (HOPS 3) | **Export all**, or a single-dashboard export | As it was. |
 | **HOPS export** (HOPS 2) | An export from HOPS 2 | Converted: each group becomes a folder (see [What changes](#what-changes)). |
 | **Homer YAML** | Homer's `config.yml` | One dashboard; each Homer service group becomes a folder. |
-| **Dashy YAML** | Dashy's `conf.yml` | One dashboard; each section becomes a folder. |
+| **Dashy YAML** | Dashy's `conf.yml` | One dashboard; each section becomes a folder, and a tile that groups links (sub-items) becomes a folder of those links, after its section. |
 | **Heimdall JSON** | Heimdall's list of apps (signed in to Heimdall, open `http://<your-heimdall>/api/item` and save the page as a `.json` file) | A dashboard called *Heimdall Import*; each tag becomes a folder; untagged apps go in *Services*. |
 
 HOPS works out the format by itself.
@@ -2784,7 +2784,8 @@ Good to know:
     ticked);
   - tags (Homer and Dashy), Homer's smart cards, Dashy's status checks
     (imported tiles start with status checks **Off**), and tile colours;
-  - folder icons and Dashy's section display settings;
+  - folder icons HOPS can't draw (those it can draw are brought in), and
+    Dashy's section display settings other than *collapsed*;
   - the other dashboard's theme, colours, header links, message and
     footer (to choose a HOPS theme, click **Theme settings** in the top
     bar);

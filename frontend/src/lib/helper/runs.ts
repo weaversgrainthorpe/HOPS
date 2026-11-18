@@ -303,7 +303,8 @@ export function tileInfo(entry: Entry, dashboardId: string): ScriptTileInfo {
 		showOutput: entry.showOutput !== false,
 		whenClicked: entry.whenClicked === 'confirm' ? 'confirm' : 'run',
 		stopAfterMinutes: typeof entry.stopAfterMinutes === 'number' ? entry.stopAfterMinutes : undefined,
-		signedInOnly: entry.signedInOnly === true,
+		// Absent is signed-in only (safe by default); only an explicit false lets visitors run it.
+		signedInOnly: entry.signedInOnly !== false,
 		...(entry.computer ? { computer: entry.computer } : {})
 	};
 }

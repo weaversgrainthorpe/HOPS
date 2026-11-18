@@ -110,10 +110,10 @@ describe('EntryEditModal: SSH script tiles', () => {
     expect(out.computer).toBe('h-pg');
     expect(out.action).toBe('backup');
     // The link fields are cleared (undefined = removed on save), the defaults stored as absent.
-    for (const k of ['url', 'awayUrl', 'openMode', 'statusCheck', 'showOutput', 'whenClicked', 'stopAfterMinutes']) {
+    // Only people signed in to HOPS is the safe default, stored as absent.
+    for (const k of ['url', 'awayUrl', 'openMode', 'statusCheck', 'showOutput', 'whenClicked', 'stopAfterMinutes', 'signedInOnly']) {
       expect(k in out ? out[k] : undefined).toBeUndefined();
     }
-    expect(out.signedInOnly).toBe(true);
     expect('url' in out).toBe(true);
   });
 
@@ -130,8 +130,14 @@ describe('EntryEditModal: SSH script tiles', () => {
     expect(out.icon).toBe('mdi:script-text-play-outline');
   });
 
-  it('an existing SSH script tile set to Anyone keeps Anyone (stored as absent; no change on save)', async () => {
-    const { onSave } = open(script);
+  it('an existing SSH script tile without the field is Only people signed in to HOPS (safe by default)', async () => {
+    open(script);
+    await tick();
+    expect((screen.getByRole('radio', { name: 'Only people signed in to HOPS' }) as HTMLInputElement).checked).toBe(true);
+  });
+
+  it('an existing SSH script tile set to Anyone keeps Anyone (stored as false)', async () => {
+    const { onSave } = open({ ...script, signedInOnly: false });
     await tick();
     expect((screen.getByRole('radio', { name: 'Anyone who can see this dashboard' }) as HTMLInputElement).checked).toBe(true);
     expect((screen.getByRole('radio', { name: 'Only people signed in to HOPS' }) as HTMLInputElement).checked).toBe(false);
@@ -140,7 +146,7 @@ describe('EntryEditModal: SSH script tiles', () => {
     await waitFor(() => expect(action.value).toBe('restart-plex'));
     await save();
     const out = onSave.mock.calls[0][0] as Record<string, unknown>;
-    expect(out.signedInOnly).toBeUndefined();
+    expect(out.signedInOnly).toBe(false);
   });
 
   it('a new tile made an SSH script tile and switched to Anyone saves Anyone', async () => {
@@ -155,11 +161,11 @@ describe('EntryEditModal: SSH script tiles', () => {
     );
     await save();
     const out = onSave.mock.calls[0][0] as Record<string, unknown>;
-    expect(out.signedInOnly).toBeUndefined();
+    expect(out.signedInOnly).toBe(false);
   });
 
   it('an existing tile shows its stored fields; Confirm, output off, a limit in hours and Only when signed in are saved', async () => {
-    const { onSave } = open({ ...script, showOutput: false, whenClicked: 'confirm', stopAfterMinutes: 120 });
+    const { onSave } = open({ ...script, showOutput: false, whenClicked: 'confirm', stopAfterMinutes: 120, signedInOnly: false });
     await tick();
     expect(typeSelect().value).toBe('script');
     await waitFor(async () => expect((await computerSelect()).value).toBe('h-pg'));
@@ -178,8 +184,9 @@ describe('EntryEditModal: SSH script tiles', () => {
     await save();
     const out = onSave.mock.calls[0][0] as Entry;
     expect(out).toMatchObject({
-      type: 'sshScript', computer: 'h-pg', action: 'restart-plex', showOutput: false, whenClicked: 'confirm', stopAfterMinutes: 180, signedInOnly: true
+      type: 'sshScript', computer: 'h-pg', action: 'restart-plex', showOutput: false, whenClicked: 'confirm', stopAfterMinutes: 180
     });
+    expect(out.signedInOnly).toBeUndefined(); // Only people signed in: stored as absent
   });
 
   it('Stop it after ticked: minutes by default; a bad amount is refused with the server\'s rule', async () => {

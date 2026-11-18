@@ -1153,7 +1153,8 @@ const (
 // type a field that is present (and not null) is refused by name, never dropped quietly. On an sshScript
 // tile: computer is required (the HOPS helper's id, 1 to 64 characters); action is required (1 to 200
 // characters, not only whitespace, no path separator); whenClicked, when present, is "run" or "confirm";
-// showOutput and signedInOnly are bools; stopAfterMinutes is a whole number from 1 to 10080. Each
+// showOutput and signedInOnly are bools (signedInOnly absent means signed-in only: visitors may run the
+// tile only when it is false); stopAfterMinutes is a whole number from 1 to 10080. Each
 // refusal names the dashboard, the tile and the field.
 func (v *verifier) checkSshScripts(d Obj) {
 	dash, _ := d["id"].(string)

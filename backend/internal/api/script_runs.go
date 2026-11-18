@@ -239,7 +239,7 @@ func (r *Router) scriptTile(w http.ResponseWriter, dashboardID, tileID string) (
 	ref := helpers.TileRef{DashboardID: dashboardID, TileID: tileID}
 	ref.Computer, _ = tile["computer"].(string)
 	ref.Action, _ = tile["action"].(string)
-	ref.SignedInOnly, _ = tile["signedInOnly"].(bool)
+	ref.SignedInOnly = scriptSignedInOnly(tile)
 	// "Show what the script prints": absent is On.
 	ref.ShowOutput = tile["showOutput"] != false
 	if m, ok := tile["stopAfterMinutes"].(float64); ok && m >= 1 {
@@ -363,7 +363,7 @@ func (r *Router) handleRunComputers(w http.ResponseWriter, req *http.Request) {
 				ref := helpers.TileRef{DashboardID: dashboardID}
 				ref.TileID, _ = n["id"].(string)
 				ref.Computer, _ = n["computer"].(string)
-				ref.SignedInOnly, _ = n["signedInOnly"].(bool)
+				ref.SignedInOnly = scriptSignedInOnly(n)
 				if ref.TileID != "" {
 					tiles = append(tiles, ref)
 				}

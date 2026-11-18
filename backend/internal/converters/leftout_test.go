@@ -7,7 +7,8 @@ import (
 
 // Each *-leftout fixture holds one of each thing its dashboard has that HOPS doesn't bring in; every
 // one is listed in plain words, naming the tiles (or folders, or apps) that had it, so an import
-// never drops anything silently.
+// never drops anything silently. What can be brought in (folder icons, a closed section, grouped
+// links) is brought in, and not listed.
 
 // noteWith is the one note that contains prefix, failing when there isn't exactly one.
 func noteWith(t *testing.T, notes []string, prefix string) string {
@@ -24,80 +25,147 @@ func noteWith(t *testing.T, notes []string, prefix string) string {
 	return found[0]
 }
 
+// neverShown fails when a note names any of never (a value, or a field that holds nothing to bring).
+func neverShown(t *testing.T, notes []string, never ...string) {
+	t.Helper()
+	all := strings.Join(notes, "\n")
+	for _, n := range never {
+		if strings.Contains(all, n) {
+			t.Errorf("notes name %q:\n%s", n, all)
+		}
+	}
+}
+
 func TestHomerLeftOutIsListed(t *testing.T) {
-	_, notes := convertFixture(t, "homer-leftout.yml", ConvertFromHomer)
+	d, notes := convertFixture(t, "homer-leftout.yml", ConvertFromHomer)
 	if n := noteWith(t, notes, "Not brought in: tags on 1 tile"); !strings.Contains(n, "Tagged") || !strings.Contains(n, "HOPS has no tags") {
 		t.Errorf("tags: %s", n)
 	}
+	// A smart card's own settings (endpoint, apikey) are part of the one smart-cards line.
 	if n := noteWith(t, notes, "Not brought in: smart cards"); !strings.Contains(n, "on 1 tile: Smart.") {
 		t.Errorf("smart cards: %s", n)
 	}
 	noteWith(t, notes, "Not brought in: search keywords on 1 tile: Keyworded.")
-	noteWith(t, notes, "Not brought in: background colours on 1 tile: Keyworded.")
-	noteWith(t, notes, `Not brought in: tile settings HOPS doesn't know: "endpoint" (Smart).`)
-	noteWith(t, notes, "Not brought in: icons on 1 folder: Apps.")
+	noteWith(t, notes, "Not brought in: background colours on 1 tile: Keyworded. To set one, open the tile's dialog in edit mode and use Colour.")
 	noteWith(t, notes, `Not brought in: folder settings HOPS doesn't know: "class" (Apps).`)
 	noteWith(t, notes, "opened another way in Homer and now open in a new tab: Parent (_parent).")
+	// Folder icons: drawn ones are carried over; a Font Awesome one is listed, with the folder.
+	if n := noteWith(t, notes, "Not brought in: icons for 1 folder"); !strings.Contains(n, "server): Apps.") || !strings.Contains(n, "folder's dialog") {
+		t.Errorf("folder icon: %s", n)
+	}
+	if g := folderNamed(t, d, "Drawn"); g.Icon != "mdi:server" || g.IconURL != "" {
+		t.Errorf("Drawn folder icon: %q %q", g.Icon, g.IconURL)
+	}
+	if g := folderNamed(t, d, "Logo first"); g.IconURL != "https://logo.example.lan/folder.svg" || g.Icon != "" {
+		t.Errorf("Logo first folder icon: %q %q", g.Icon, g.IconURL)
+	}
+	if g := folderNamed(t, d, "Apps"); g.Icon != "" || g.IconURL != "" {
+		t.Errorf("Apps folder kept an icon HOPS can't draw: %q %q", g.Icon, g.IconURL)
+	}
 	page := noteWith(t, notes, "Not brought in: Homer's ")
-	for _, want := range []string{"theme and colours", "header links (Wiki)", "message", "footer", "subtitle", "logo", `the settings "connectivityCheck"`, "Theme settings"} {
+	for _, want := range []string{"theme and colours", "header links (Wiki)", "message", "footer", "subtitle", "logo", "number of columns", `the settings "connectivityCheck"`, "Theme settings"} {
 		if !strings.Contains(page, want) {
 			t.Errorf("page note lacks %q: %s", want, page)
 		}
 	}
-	// Colours and the theme are said once.
-	if strings.Count(page, "theme and colours") != 1 {
-		t.Errorf("theme and colours said more than once: %s", page)
+	// Colours, the theme and the stylesheet are said once; the logo and the page icon once.
+	if strings.Count(page, "theme and colours") != 1 || strings.Count(page, "logo") != 1 {
+		t.Errorf("said more than once: %s", page)
 	}
+	neverShown(t, notes, "secret-homer-key", `"apikey"`, `"endpoint"`, `"stylesheet"`, `"icon"`)
 }
 
 func TestDashyLeftOutIsListed(t *testing.T) {
-	_, notes := convertFixture(t, "dashy-leftout.yml", ConvertFromDashy)
-	noteWith(t, notes, "Not brought in: tags on 1 tile: Tagged. HOPS has no tags.")
+	d, notes := convertFixture(t, "dashy-leftout.yml", ConvertFromDashy)
+	// The sub-item One's tag is listed too: sub-items are checked like any tile.
+	noteWith(t, notes, "Not brought in: tags on 2 tiles: Tagged, One. HOPS has no tags.")
 	// statusCheck: false is a check that was off: nothing lost.
 	if n := noteWith(t, notes, "Not brought in: status checks on 1 tile: Checked."); !strings.Contains(n, "Status check") {
 		t.Errorf("status checks: %s", n)
 	}
-	noteWith(t, notes, "Not brought in: colours on 1 tile: Coloured.")
-	noteWith(t, notes, "Not brought in: grouped links (sub-items) on 1 tile: Grouped.")
+	noteWith(t, notes, "Not brought in: colours on 1 tile: Coloured. To set one, open the tile's dialog in edit mode and use Colour.")
 	noteWith(t, notes, "Not brought in: keyboard shortcuts on 1 tile: Coloured.")
 	noteWith(t, notes, `Not brought in: tile settings HOPS doesn't know: "provider" (Provided).`)
-	noteWith(t, notes, "Not brought in: icons on 1 folder: Apps.")
+	noteWith(t, notes, "Not brought in: icons for 1 folder")
 	noteWith(t, notes, "Not brought in: display settings on 1 folder: Apps.")
 	noteWith(t, notes, `Not brought in: folder settings HOPS doesn't know: "collapsedByDefault" (Apps).`)
 	page := noteWith(t, notes, "Not brought in: Dashy's ")
-	for _, want := range []string{"app settings (statusCheck, theme)", "page description", "header links (Docs)", "footer", "logo", `the settings "extraTop"`, "Theme settings"} {
+	for _, want := range []string{`app settings (status checks for every tile, theme, "someNewSetting")`, "page description", "header links (Docs)", "footer", "logo", `the settings "extraTop"`, "Theme settings", "use Status check"} {
 		if !strings.Contains(page, want) {
 			t.Errorf("page note lacks %q: %s", want, page)
 		}
 	}
+	// Dashy's own ids and a closed section are nothing lost; a value is never shown.
+	neverShown(t, notes, `"id"`, "0_apps", "secret-dashy-token", "Bearer", "Closed", "grouped links")
+
+	// Brought in: a folder icon HOPS can draw, a closed section.
+	closed := folderNamed(t, d, "Closed")
+	if closed.Icon != "mdi:lan" || !closed.Collapsed {
+		t.Errorf("Closed: icon %q, collapsed %v", closed.Icon, closed.Collapsed)
+	}
+	// Grouped links: a folder of their own (with the item's icon), after their section; no
+	// empty-address tile for the group.
+	apps := folderNamed(t, d, "Apps")
+	for _, e := range apps.Entries {
+		if e.Name == "Grouped" || e.URL == "" {
+			t.Errorf("Apps kept a tile with no address: %+v", e)
+		}
+	}
+	grouped := folderNamed(t, d, "Grouped")
+	if grouped.Icon != "mdi:link" || len(grouped.Entries) != 2 {
+		t.Fatalf("Grouped folder: %+v", grouped)
+	}
+	if e := tileNamed(t, grouped, "One"); e.URL != "https://one.example.lan" || e.OpenMode != "newtab" {
+		t.Errorf("One: %+v", e)
+	}
+	if e := tileNamed(t, grouped, "Two"); e.OpenMode != "sametab" {
+		t.Errorf("Two: %+v", e)
+	}
+	order := map[string]int{}
+	for i, g := range d.Tabs[0].Groups {
+		order[g.Name] = i
+		if g.Order != i {
+			t.Errorf("folder %q order %d at %d", g.Name, g.Order, i)
+		}
+	}
+	if !(order["Apps"] < order["Grouped"] && order["Grouped"] < order["Closed"]) {
+		t.Errorf("folder order %v", order)
+	}
+}
+
+// An item with an address AND sub-items keeps its tile, and its sub-items get a folder.
+func TestDashySubItemsWithAddress(t *testing.T) {
+	data := "sections:\n  - name: S\n    items:\n      - title: Both\n        url: https://both.example.lan\n        subItems:\n          - title: In\n            url: https://in.example.lan\n            subItems:\n              - title: Deep\n                url: https://deep.example.lan\n"
+	_, notes, err := ConvertFromDashy([]byte(data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, _ := convertFixtureBytes(t, []byte(data), ConvertFromDashy)
+	tileNamed(t, folderNamed(t, d, "S"), "Both")
+	tileNamed(t, folderNamed(t, d, "Both"), "In")
+	noteWith(t, notes, "Not brought in: grouped links inside grouped links on 1 tile: In.")
 }
 
 func TestHeimdallLeftOutIsListed(t *testing.T) {
 	_, notes := convertFixture(t, "heimdall-leftout.json", ConvertFromHeimdall)
-	if n := noteWith(t, notes, "Not brought in: icons for 4 apps"); !strings.Contains(n, "Iconed, Enhanced, Unpinned, Odd colour") || !strings.Contains(n, "use Icon") {
+	if n := noteWith(t, notes, "Not brought in: icons for 5 apps"); !strings.Contains(n, "Iconed, Enhanced, Unpinned, Odd colour, Two descriptions") || !strings.Contains(n, "use Icon") {
 		t.Errorf("icons: %s", n)
 	}
 	if n := noteWith(t, notes, "Not brought in: enhanced app settings"); !strings.HasSuffix(n, "on 1 app: Enhanced.") {
 		t.Errorf("enhanced: %s", n)
 	}
-	if n := noteWith(t, notes, "Heimdall's pinning"); !strings.HasSuffix(n, "on 1 app: Unpinned.") {
-		t.Errorf("pinning: %s", n)
-	}
+	noteWith(t, notes, `Not brought in: Heimdall's "not pinned" setting on 1 app: Unpinned. In HOPS it is a tile like the rest.`)
 	noteWith(t, notes, "Not brought in: colours HOPS can't read on 1 app: Odd colour.")
 	noteWith(t, notes, `Not brought in: app settings HOPS doesn't know: "weather" (Odd colour).`)
+	noteWith(t, notes, "Not brought in: descriptions on 1 app, because each also had an app description, which HOPS used: Two descriptions.")
 	// Heimdall's bookkeeping (ids, timestamps, order) is nothing lost; a value is never shown.
-	all := strings.Join(notes, "\n")
-	for _, never := range []string{"created_at", `"id"`, "user_id", "not-a-real-key", "sunny"} {
-		if strings.Contains(all, never) {
-			t.Errorf("notes name %q:\n%s", never, all)
-		}
-	}
+	neverShown(t, notes, "created_at", `"id"`, "user_id", "not-a-real-key", "sunny", "My own words")
 }
 
 // A file with nothing left out has no "Not brought in" notes (no false alarms).
 func TestNothingLeftOutNoNotes(t *testing.T) {
-	homer := "title: Home\nservices:\n  - name: Apps\n    items:\n      - name: A\n        url: https://a.example.lan\n        icon: mdi:home\n"
-	dashy := "pageInfo:\n  title: Home\nsections:\n  - name: Apps\n    items:\n      - title: A\n        url: https://a.example.lan\n        icon: mdi-home\n"
+	homer := "title: Home\nservices:\n  - name: Apps\n    icon: mdi-apps\n    items:\n      - name: A\n        url: https://a.example.lan\n        icon: mdi:home\n"
+	dashy := "pageInfo:\n  title: Home\nsections:\n  - name: Apps\n    id: 0_apps\n    displayData:\n      collapsed: true\n    items:\n      - title: A\n        id: 0_a\n        url: https://a.example.lan\n        icon: mdi-home\n"
 	for name, c := range map[string]struct {
 		data string
 		conv func([]byte) ([]byte, []string, error)

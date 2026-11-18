@@ -33,7 +33,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   A new SSH script tile starts on **Only people signed in to HOPS**, so it
   is safe by default; choose **Anyone who can see this dashboard** to let
   anyone who can open HOPS run it without signing in. A duplicate, a copy
-  and a HOPS import keep the tile's own setting.
+  and a HOPS import keep the tile's own setting, and a tile that doesn't
+  say (in a file you import, say) counts as signed-in only.
 - **The run window**: output line by line with a timer and **Stop**, error
   lines marked, and a clear end: *Finished*, *Failed: the script ended with error code N*, *Stopped by
   you*, *Stopped after its time limit*, or why the end wasn't seen. Stop and
@@ -672,7 +673,9 @@ rest yourself, from the screen, without waiting for a release.
   import finishes, starting *Not brought in:* and naming the tiles,
   folders or apps it is about, with what to do where there is something
   to do (choose an icon under **Icon** in the tile's dialog, turn on a
-  **Status check**, pick a theme in **Theme settings**).
+  **Status check**, pick a theme in **Theme settings**). Folder icons HOPS
+  can draw now come across, a closed Dashy section stays closed, and a
+  Dashy tile of grouped links becomes a folder of those links.
 - **The note when you drag a folder smaller than it can go** is now short and in plain words ("It can't be any shorter: it needs room for its title, one tile and the page bar."), with no grid numbers.
 - **"Orange glow" and "Raspberry Pi cluster" backgrounds** showed another
   preset's picture; each now has its own.

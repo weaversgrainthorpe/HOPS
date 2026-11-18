@@ -1,7 +1,9 @@
 # Written for HOPS's import tests: one of each thing Dashy has that HOPS doesn't bring in (tags,
-# status checks, colours, sub-items, hotkeys, an unknown tile field, a folder icon, display
+# status checks, colours, hotkeys, an unknown tile field, a folder icon HOPS can't draw, display
 # settings, an unknown folder field, app settings, the page description, header links, footer, logo
-# and an unknown page setting), so each must be listed after the import.
+# and an unknown page setting), so each must be listed after the import; and what is brought in: a
+# folder icon HOPS can draw, a closed section, Dashy's own ids, and grouped links (sub-items) as a
+# folder of their own. The token below is not a real one: it must never be shown.
 pageInfo:
   title: Left out
   description: Everything
@@ -13,21 +15,26 @@ pageInfo:
 appConfig:
   theme: nord
   statusCheck: true
+  someNewSetting: 1
 extraTop: 1
 sections:
   - name: Apps
+    id: 0_apps
     icon: fas fa-rocket
     displayData:
       cols: 2
     collapsedByDefault: true
     items:
       - title: Tagged
+        id: 0_tagged
         url: https://tagged.example.lan
         tags: [media]
       - title: Checked
         url: https://checked.example.lan
         statusCheck: true
         statusCheckUrl: https://checked.example.lan/health
+        statusCheckHeaders:
+          Authorization: Bearer secret-dashy-token-0000
       - title: Unchecked
         url: https://unchecked.example.lan
         statusCheck: false
@@ -37,9 +44,21 @@ sections:
         backgroundColor: '#00ff00'
         hotkey: 3
       - title: Grouped
+        icon: mdi-link
         subItems:
           - title: One
             url: https://one.example.lan
+            tags: [sub]
+          - title: Two
+            url: https://two.example.lan
+            target: sametab
       - title: Provided
         url: https://provided.example.lan
         provider: Example
+  - name: Closed
+    icon: mdi-lan
+    displayData:
+      collapsed: true
+    items:
+      - title: C
+        url: https://c.example.lan

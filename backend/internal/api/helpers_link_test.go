@@ -722,8 +722,10 @@ func (g *helperRig) putTiles(tiles ...configdoc.Obj) {
 	}
 }
 
+// scriptTile is an SSH script tile set to Anyone (signedInOnly false), so the
+// run tests can start it signed out; a tile without the field is signed-in only.
 func scriptTile(id, computer string) configdoc.Obj {
-	return configdoc.Obj{"id": id, "type": "sshScript", "name": "Say hello", "action": "say-hello", "computer": computer}
+	return configdoc.Obj{"id": id, "type": "sshScript", "name": "Say hello", "action": "say-hello", "computer": computer, "signedInOnly": false}
 }
 
 func (g *helperRig) wantCode(w *httptest.ResponseRecorder, status int, code, message string) {

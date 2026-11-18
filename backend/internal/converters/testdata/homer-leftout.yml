@@ -1,14 +1,20 @@
 # Written for HOPS's import tests: one of each thing Homer has that HOPS doesn't bring in (tags,
-# smart cards, search keywords, background colours, an unknown tile field, a folder icon, an
-# unknown folder field, a target HOPS can't use, the theme, colours, header links, message, footer,
-# subtitle, logo, and an unknown page setting), so each must be listed after the import.
+# smart cards with their settings, search keywords, background colours, an unknown tile field, a
+# folder icon HOPS can't draw, an unknown folder field, a target HOPS can't use, the theme, colours,
+# a stylesheet, header links, message, footer, subtitle, logo and icon, columns, and an unknown page
+# setting), so each must be listed after the import; and folder icons HOPS can draw, carried over.
+# The key below is not a real one: it must never be shown.
 title: "Left out"
 subtitle: "Home"
 logo: "assets/logo.png"
+icon: "fas fa-home"
 theme: default
 colors:
   light:
     background: "#f5f5f5"
+stylesheet:
+  - "assets/custom.css"
+columns: 3
 links:
   - name: "Wiki"
     url: "https://wiki.example.lan"
@@ -28,6 +34,7 @@ services:
       - name: "Smart"
         type: "Ping"
         endpoint: "https://smart.example.lan"
+        apikey: "secret-homer-key-0000"
         url: "https://smart.example.lan"
       - name: "Keyworded"
         keywords: "find me"
@@ -36,3 +43,14 @@ services:
       - name: "Parent"
         target: "_parent"
         url: "https://parent.example.lan"
+  - name: "Drawn"
+    icon: "mdi-server"
+    items:
+      - name: "A"
+        url: "https://a.example.lan"
+  - name: "Logo first"
+    logo: "https://logo.example.lan/folder.svg"
+    icon: "fas fa-cloud"
+    items:
+      - name: "B"
+        url: "https://b.example.lan"

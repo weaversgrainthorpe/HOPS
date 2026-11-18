@@ -169,14 +169,20 @@ describe('dotFor: what a tile shows', () => {
 	};
 
 	it('green, red, red for a computer not set up here, red for a helper too old', () => {
-		expect(dotFor({ id: 'on' }, dash, false)).toEqual({ look: 'online', text: "'pgdev' is connected." });
-		expect(dotFor({ id: 'off' }, dash, false)).toEqual({
+		expect(dotFor({ id: 'on', signedInOnly: false }, dash, false)).toEqual({ look: 'online', text: "'pgdev' is connected." });
+		expect(dotFor({ id: 'off', signedInOnly: false }, dash, false)).toEqual({
 			look: 'offline',
 			text: "'pgdev' is offline: this tile can't run until it connects."
 		});
-		expect(dotFor({ id: 'ghost' }, dash, false)).toEqual({ look: 'offline', text: "This tile's computer isn't set up on this HOPS." });
-		expect(dotFor({ id: 'old' }, dash, false).look).toBe('offline');
-		expect(dotFor({ id: 'old' }, dash, false).text).toContain("'nas' is too old");
+		expect(dotFor({ id: 'ghost', signedInOnly: false }, dash, false)).toEqual({ look: 'offline', text: "This tile's computer isn't set up on this HOPS." });
+		expect(dotFor({ id: 'old', signedInOnly: false }, dash, false).look).toBe('offline');
+		expect(dotFor({ id: 'old', signedInOnly: false }, dash, false).text).toContain("'nas' is too old");
+	});
+
+	it('signed out, a tile without signedInOnly is signed-in only (safe by default): no dot', () => {
+		expect(dotFor({ id: 'on' }, dash, false)).toEqual({ look: 'none', text: '' });
+		expect(dotFor({ id: 'on', signedInOnly: true }, dash, false)).toEqual({ look: 'none', text: '' });
+		expect(dotFor({ id: 'on' }, dash, true).look).toBe('online');
 	});
 
 	it('grey while not known yet, or when HOPS left the tile out; never green', () => {

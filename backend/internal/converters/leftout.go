@@ -112,31 +112,25 @@ type pageKind struct {
 }
 
 // pageLeftOut is one line naming the other dashboard's page-wide settings HOPS doesn't bring in
-// (theme, colours, header links, ...), or none. advice is added when any setting is listed whose
-// key is in adviceFor.
-func pageLeftOut(whose string, fields map[string]any, used []string, kinds []pageKind, advice string, adviceFor ...string) []string {
+// (theme, colours, header links, ...), or none.
+func pageLeftOut(whose string, fields map[string]any, used []string, kinds []pageKind) []string {
 	isUsed := map[string]bool{}
 	for _, k := range used {
 		isUsed[k] = true
 	}
 	var parts, unknown []string
 	seen := map[string]bool{}
-	give := false
+	labels := map[string]bool{}
 	for _, k := range kinds {
 		v, ok := fields[k.key]
 		if !ok || v == nil {
 			continue
 		}
 		seen[k.key] = true
-		for _, a := range adviceFor {
-			if a == k.key {
-				give = true
-			}
-		}
-		if seen["label:"+k.label] {
+		if labels[k.label] {
 			continue // colours and a stylesheet are one "theme and colours"
 		}
-		seen["label:"+k.label] = true
+		labels[k.label] = true
 		part := k.label
 		if k.names != nil {
 			if ns := k.names(v); len(ns) > 0 {
@@ -156,11 +150,17 @@ func pageLeftOut(whose string, fields map[string]any, used []string, kinds []pag
 	if len(parts) == 0 {
 		return nil
 	}
-	line := fmt.Sprintf("Not brought in: %s %s.", whose, joinAnd(parts))
-	if give && advice != "" {
-		line += " " + advice
+	return []string{fmt.Sprintf("Not brought in: %s %s.", whose, joinAnd(parts))}
+}
+
+// withAdvice adds a sentence to the end of a one-line note (nothing when there is no note).
+func withAdvice(lines []string, advice string) []string {
+	if len(lines) == 0 {
+		return lines
 	}
-	return []string{line}
+	out := append([]string{}, lines...)
+	out[len(out)-1] += " " + advice
+	return out
 }
 
 // namesIn lists the field field of each map in a list (a list of header links' names).
@@ -176,7 +176,7 @@ func namesIn(field string) func(v any) []string {
 	}
 }
 
-// keysOf lists the field names of a map value (Dashy's app settings).
+// keysOf lists the field names of a map value.
 func keysOf(v any) []string { return sortedKeys(asMap(v)) }
 
 // truthy is false for false, 0 and "" (Dashy's statusCheck: false is a check that is off).

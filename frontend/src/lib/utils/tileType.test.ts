@@ -80,9 +80,9 @@ describe('startsSignedInOnly (safe by default)', () => {
     expect(startsSignedInOnly({ type: 'note' })).toBe(true);
     expect(startsSignedInOnly({ type: undefined })).toBe(true);
   });
-  it('an existing SSH script tile (or its duplicate, copy or HOPS import) keeps its own setting', () => {
+  it('an existing SSH script tile (or its duplicate, copy or HOPS import) keeps its own setting; absent is signed-in only', () => {
     expect(startsSignedInOnly(ssh)).toBe(true);
-    expect(startsSignedInOnly({ ...ssh, signedInOnly: undefined })).toBe(false);
+    expect(startsSignedInOnly({ ...ssh, signedInOnly: undefined })).toBe(true);
     expect(startsSignedInOnly({ ...ssh, signedInOnly: false })).toBe(false);
   });
 });

@@ -34,7 +34,10 @@ func seedSecrets(t *testing.T, g *helperRig, publicComputer string) {
 		configdoc.Obj{"kind": "tile", "id": "sio", "type": "sshScript", "name": "Restart",
 			"computer": secretComputer, "action": secretAction, "stopAfterMinutes": float64(5), "signedInOnly": true},
 		configdoc.Obj{"kind": "tile", "id": "pub", "type": "sshScript", "name": "Say hello",
-			"computer": publicComputer, "action": "say-hello"},
+			"computer": publicComputer, "action": "say-hello", "signedInOnly": false},
+		// No signedInOnly field: signed-in only (safe by default), so redacted too.
+		configdoc.Obj{"kind": "tile", "id": "nofield", "type": "sshScript", "name": "Reboot",
+			"computer": secretComputer, "action": secretAction},
 		configdoc.Obj{"kind": "tile", "id": "lnk", "name": "Plex", "url": "http://plex.example.lan",
 			"statusCheck": configdoc.Obj{"enabled": true, "mustContain": secretText, "upCodes": secretCodes}},
 	}
@@ -105,6 +108,9 @@ func TestSignedOutConfigHidesScriptAndCheckSecrets(t *testing.T) {
 		sio := tileIn(t, w.Body.Bytes(), "sio")
 		if sio["id"] != "sio" || sio["name"] != "Restart" || sio["type"] != "sshScript" || sio["signedInOnly"] != true {
 			t.Errorf("%s: signed-in-only tile %v", path, sio)
+		}
+		if nf := tileIn(t, w.Body.Bytes(), "nofield"); nf["name"] != "Reboot" || nf["computer"] != nil || nf["action"] != nil {
+			t.Errorf("%s: a script tile without signedInOnly isn't hidden: %v", path, nf)
 		}
 		if _, has := sio["stopAfterMinutes"]; has {
 			t.Errorf("%s: stopAfterMinutes kept: %v", path, sio)

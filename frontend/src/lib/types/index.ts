@@ -39,7 +39,7 @@ export interface Entry {
   whenClicked?: 'run' | 'confirm';
   /** SSH script tile: stop the run after this many minutes (1–10080). Missing = never. */
   stopAfterMinutes?: number;
-  /** SSH script tile: only signed-in people may run it (signed-out viewers see nothing of its runs, nor its computer, action or time limit: the server leaves those out of their config). Missing = false. */
+  /** SSH script tile: only signed-in people may run it (signed-out viewers see nothing of its runs, nor its computer, action or time limit: the server leaves those out of their config). Missing = true (safe by default): only an explicit false lets visitors run it. */
   signedInOnly?: boolean;
   name: string;
   url: string;

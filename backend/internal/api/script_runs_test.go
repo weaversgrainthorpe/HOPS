@@ -147,6 +147,39 @@ func TestRunsSignedInOnlyRefusedOnServer(t *testing.T) {
 	}
 }
 
+// Safe by default: a tile with NO signedInOnly field (an import, a PUT, a
+// hand-written file) is signed-in only. A signed-out run is refused, nothing
+// reaches the helper (its computer and script are hidden from a signed-out
+// viewer: TestSignedOutConfigHidesScriptAndCheckSecrets). Only an explicit
+// false lets visitors run it.
+func TestRunsSignedInOnlyWhenFieldAbsent(t *testing.T) {
+	g, f := linked(t)
+	absent := scriptTile("t-absent", f.id)
+	delete(absent, "signedInOnly")
+	g.putTiles(absent, scriptTile("t-open", f.id))
+	g.wantCode(g.startRun(false, "t-absent"), 401, "sign-in-needed", "Sign in to run this.")
+	g.wantCode(g.anon("GET", "/api/runs/tile?dashboardId=home&tileId=t-absent", ""), 401, "sign-in-needed", "")
+	deadline := time.After(300 * time.Millisecond)
+	for waiting := true; waiting; {
+		select {
+		case c := <-f.cmds:
+			if c.Type != "ping" {
+				t.Fatalf("a refused start sent the helper %+v", c)
+			}
+		case <-deadline:
+			waiting = false
+		}
+	}
+	if l := g.list(true); len(l) != 0 {
+		t.Errorf("a refused start is listed: %+v", l)
+	}
+	// Explicit false: visitors may run it.
+	id, _ := runIDOf(t, g.startRun(false, "t-open"))
+	if c := f.next(); c.Type != "run" || c.RunID != id {
+		t.Errorf("command %+v", c)
+	}
+}
+
 // A signed-in caller's POSTs need the CSRF token; any POST must be JSON.
 func TestRunsPostsNeedJSONAndCSRF(t *testing.T) {
 	g, f := linked(t)

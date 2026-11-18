@@ -25,7 +25,7 @@
   // While the tile is shown, the page asks HOPS about its dashboard's computers (one ask for all). A
   // signed-in-only tile while signed out shows nothing, so it doesn't ask either.
   // (signedInOnly read once into a $derived: an edit gives a new tile object, which mustn't re-watch.)
-  const signedInOnly = $derived(tile.signedInOnly === true);
+  const signedInOnly = $derived(tile.signedInOnly !== false); // absent: signed-in only
   $effect(() => {
     if (signedInOnly && !$isAuthenticated) return;
     return page.watch(dashboardId);

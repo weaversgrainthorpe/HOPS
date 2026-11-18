@@ -51,11 +51,11 @@ export function sshScriptProblems(f: { computer: string; action: string; stopAft
 }
 
 /**
- * Whether the tile dialog starts on **Only people signed in to HOPS** for this tile. A tile that is not
- * yet an SSH script tile (a new tile, or one being changed to SSH script) starts there: safe by default.
- * An existing SSH script tile (and its duplicate or copy, and one imported from a HOPS file) keeps its
- * own setting, which is stored as absent when it is Anyone.
+ * Whether an SSH script tile runs only for people signed in to HOPS. Safe by default: a tile without the
+ * field (a new tile, one being changed to SSH script, an import or a hand-written file) is signed-in only;
+ * visitors may run it only when the field is explicitly false (stored as Anyone). The server reads it the
+ * same way (scriptSignedInOnly). Duplicates and copies keep the tile's own value.
  */
 export function startsSignedInOnly(entry: Partial<Entry>): boolean {
-  return entry.type === 'sshScript' ? entry.signedInOnly === true : true;
+  return entry.signedInOnly !== false;
 }

@@ -516,7 +516,8 @@
         showOutput: scriptShowOutput ? undefined : false,
         whenClicked: scriptWhenClicked === 'confirm' ? ('confirm' as const) : undefined,
         stopAfterMinutes: stopMinutes,
-        signedInOnly: scriptSignedInOnly ? true : undefined,
+        // Signed-in only is stored as absent (the safe default); Anyone as an explicit false.
+        signedInOnly: scriptSignedInOnly ? undefined : false,
         showStatus: undefined
       };
       onSave(withCleared(fields, fieldsForType(fields, 'sshScript')), sizePicked ? { size: sizeValue as TileSize } : {});

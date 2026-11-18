@@ -178,7 +178,7 @@ export function dotFor(
 	signedIn: boolean,
 	ctx: DotContext = {}
 ): Dot {
-	if (tile.signedInOnly && !signedIn) return { look: 'none', text: '' };
+	if (tile.signedInOnly !== false && !signedIn) return { look: 'none', text: '' };
 	if (!dash) return { look: 'checking', text: "Checking whether this tile's computer is connected…" };
 	if (dash.error !== undefined) {
 		return { look: 'unsure', text: `HOPS couldn't say whether this tile's computer is connected: ${dash.error}` };

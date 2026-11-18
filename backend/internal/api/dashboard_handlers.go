@@ -324,6 +324,11 @@ func (r *Router) publicDoc(stored configdoc.Obj, signedIn bool) map[string]inter
 	return out
 }
 
+// scriptSignedInOnly is whether an SSH script tile runs only for people
+// signed in to HOPS: safe by default, so a tile without the field is
+// signed-in only, and visitors may run it only when it is explicitly false.
+func scriptSignedInOnly(n configdoc.Obj) bool { return n["signedInOnly"] != false }
+
 // signedInOnlyScriptKeys are what a signed-out viewer never sees of a
 // signed-in-only SSH script tile: which computer, which script, how long.
 var signedInOnlyScriptKeys = []string{"computer", "action", "stopAfterMinutes"}
@@ -336,7 +341,7 @@ var signedOutCheckKeys = []string{"mustContain", "upCodes"}
 // signed-out viewer may see: a signed-in-only SSH script tile without its
 // computer, script and time limit, and a status check without its rules.
 func redactInPlace(n configdoc.Obj) {
-	if n["type"] == "sshScript" && n["signedInOnly"] == true {
+	if n["type"] == "sshScript" && scriptSignedInOnly(n) {
 		for _, k := range signedInOnlyScriptKeys {
 			delete(n, k)
 		}

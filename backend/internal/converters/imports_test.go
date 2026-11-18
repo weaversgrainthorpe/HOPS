@@ -20,6 +20,13 @@ func convertFixture(t *testing.T, name string, conv func([]byte) ([]byte, []stri
 	if err != nil {
 		t.Fatal(err)
 	}
+	return convertFixtureBytes(t, data, conv)
+}
+
+// convertFixtureBytes converts data as convertFixture does.
+func convertFixtureBytes(t *testing.T, data []byte, conv func([]byte) ([]byte, []string, error)) (models.Dashboard, []string) {
+	t.Helper()
+	name := "data"
 	out, notes, err := conv(data)
 	if err != nil {
 		t.Fatalf("%s: %v", name, err)

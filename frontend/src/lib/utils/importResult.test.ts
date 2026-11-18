@@ -28,7 +28,7 @@ describe('importProblems', () => {
   });
 
   it('lists what another dashboard\'s file had that could not be carried over', () => {
-    const line = '2 icon(s) couldn\'t be carried over (Font Awesome, …): Radarr, Router';
+    const line = "Not brought in: icons for 2 tiles, because HOPS can't draw them (Font Awesome, …): Radarr, Router.";
     expect(importProblems({ success: true, message: 'ok', notCarried: [line] })).toEqual([line]);
   });
 

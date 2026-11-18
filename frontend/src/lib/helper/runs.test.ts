@@ -54,6 +54,7 @@ const tile = (over: Partial<Entry> = {}): Entry =>
 		name: 'Restart Plex',
 		computer: 'h1',
 		action: 'restart-plex',
+		signedInOnly: false, // open to all (a tile without the field is signed-in only)
 		url: '',
 		icon: '',
 		openMode: 'newtab',
@@ -123,7 +124,13 @@ describe('endText: each end status has its own words', () => {
 });
 
 describe('tileInfo', () => {
-	it('reads the SSH script fields with their defaults (show output on, run at once, no limit, open to all)', () => {
+	it('a tile without signedInOnly is signed-in only (safe by default); only false opens it', () => {
+		expect(tileInfo(tile({ signedInOnly: undefined }), 'd1').signedInOnly).toBe(true);
+		expect(tileInfo(tile({ signedInOnly: true }), 'd1').signedInOnly).toBe(true);
+		expect(tileInfo(tile({ signedInOnly: false }), 'd1').signedInOnly).toBe(false);
+	});
+
+	it('reads the SSH script fields with their defaults (show output on, run at once, no limit)', () => {
 		expect(tileInfo(tile(), 'd1')).toEqual({
 			key: KEY,
 			dashboardId: 'd1',
