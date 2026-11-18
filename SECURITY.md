@@ -37,13 +37,18 @@ appreciated.
 HOPS is a launcher for a home network. Its design assumes that:
 
 - **There is one admin.** HOPS has a single admin account (`admin`) and no
-  user accounts or roles. Signing in is needed to change anything.
+  user accounts or roles. Signing in is needed to change anything, and to
+  run an SSH script tile unless its admin chose **Anyone who can see this
+  dashboard** (new script tiles start signed-in only).
 - **Dashboards are public to anyone who can reach HOPS.** Anyone who can
   open HOPS can view *every* dashboard and its tiles, whichever dashboard
   address they were given. There is no per-dashboard privacy. Don't put
   anything you consider private on a dashboard, and if any of it is
   sensitive, put the whole of HOPS behind a restricted network, a VPN, or an
   authenticating reverse proxy.
+- **Visitors get less.** People who aren't signed in see a status check's
+  reason only when it holds no address, never a tile's own status rules,
+  and, for a signed-in-only script tile, no computer, script or output.
 
 What protects the admin side:
 
@@ -59,8 +64,8 @@ What protects the admin side:
   HOPS stores a session only as a SHA-256 hash of the cookie's random
   token, so the database holds nothing a browser could sign in with.
 - **Backups.** A backup holds your dashboards, settings, a scrambled copy
-  of the password, and Discovery scans and detectors. It never holds a
-  sign-in. It isn't encrypted: keep a downloaded backup somewhere private.
+  of the password, and Discovery scans, detectors and icon fingerprints.
+  It never holds a sign-in. It isn't encrypted: keep a downloaded backup somewhere private.
   Every backup, download, upload and restore leaves out the sessions and
   HOPS's own secret keys (they are made again on first use), and a backup
   that can't be cleaned of them fails and says so. Restoring a backup signs
@@ -83,6 +88,9 @@ What protects the browser:
 - **Uploaded files are sandboxed.** Uploaded icons and backgrounds,
   including SVG files, are served with a policy that stops them running
   scripts.
+- **No offline copy for a signed-in browser.** A browser signed in to HOPS
+  keeps no offline copy of your dashboards, and drops one it had; visitors'
+  browsers keep theirs.
 - Other headers: `X-Content-Type-Options: nosniff`, `X-Frame-Options`,
   `Referrer-Policy: same-origin` (your dashboard addresses don't leak to the
   services you open), and a `Permissions-Policy` that turns off camera,
@@ -106,8 +114,9 @@ What protects the network HOPS sits on:
   HOPS. The helper connects out to HOPS, so nothing on the computer listens
   on the network, and scripts run as the account that installed it, not
   elevated. The limits: whoever controls HOPS can run the scripts its tiles
-  name, and anyone who can see a tile can run it unless the tile is set to
-  **Only people signed in to HOPS**. On plain `http://` the install line and the
+  name, and only people signed in can run a script tile, unless its admin
+  chose **Anyone who can see this dashboard** in the tile's **Who can run
+  it** (new tiles start signed-in only). On plain `http://` the install line and the
   helper's link aren't encrypted. See
   [Why it works this way](USER_GUIDE.md#why-it-works-this-way) and
   [The HOPS helper's security model](#the-hops-helpers-security-model).
@@ -136,8 +145,9 @@ purpose, so you know what you are trusting.
   HOPS, but not as any other computer, and it can't move the computer
   without a pairing code. Removing the computer in HOPS ends its pairing;
   uninstalling the helper alone doesn't, so do both.
-- **Anyone who can see a tile can start or stop its run**, unless the tile
-  is set to **Only people signed in to HOPS**. Turn **Show what the script prints** off to
+- **Only people signed in can start or stop a script tile's run**, unless
+  its admin chose **Anyone who can see this dashboard** (new tiles start
+  signed-in only; a tile that doesn't say counts as signed-in only). Turn **Show what the script prints** off to
   keep the output from visitors who aren't signed in.
 - **Stop and the time limit end the script and what it started.** A script
   that deliberately leaves its process group keeps running. On Linux,
@@ -173,8 +183,8 @@ purpose, so you know what you are trusting.
 ## Reverse proxies
 
 If you run HOPS behind a reverse proxy, add the proxy's address under
-**Settings › Global settings › Sign-in & security › Trusted proxy ranges
-(CIDR)** (for example `192.168.1.5/32`) and restart HOPS. Only then does
+**Settings › Global settings › Sign-in & security › Trusted proxy
+addresses** (for example `192.168.1.5/32`) and restart HOPS. Only then does
 HOPS believe the `X-Forwarded-For` / `X-Forwarded-Proto` headers, for the
 per-client sign-in limit and for marking cookies `Secure`. Left empty (the
 default), HOPS ignores those headers, so they can't be faked to get round

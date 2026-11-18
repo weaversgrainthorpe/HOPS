@@ -2,9 +2,9 @@
 
 This is the reference for HOPS 3: what every part of HOPS does, where to
 find it, and what the defaults are. New to HOPS? Start with
-[Zero to Dashboard Hero](QUICKSTART.md): your first dashboard in about 12
+[Zero to Dashboard Hero](QUICKSTART.md): your first dashboard in about 15
 minutes. Then the [Guided tour](#guided-tour) at the end of this guide
-shows the rest of HOPS, in about an hour. Come back here when you want to
+shows the rest of HOPS, in about an hour and a quarter. Come back here when you want to
 look something up.
 
 For installing, running as a service, reverse proxies and HTTPS, see the
@@ -108,8 +108,8 @@ Everything about the list of dashboards is on **Settings › Dashboards**:
   dashboards at all, the page shows **Create your first dashboard**
   instead.
 - **Import** and **Export all**: see [Import and export](#import-and-export).
-- **Put the dashboards in order** (with two or more dashboards): the list
-  itself does it, with one **Save**; see [Dashboard order](#dashboard-order).
+- **Dashboard order** (with two or more dashboards): the list itself sets
+  it, with one **Save**; see [Dashboard order](#dashboard-order).
 - Each dashboard in the list has these buttons (they work straight away;
   only the order waits for **Save**):
   - **To the top**, **Up**, **Down** and **To the bottom**: move it in the
@@ -173,7 +173,8 @@ position, and nothing changes on the dashboard until you click **Save**.
   bottom** send it to either end.
   The **Search** box narrows the list by tab name; the numbers still show
   each tab's real position.
-- **Move several together**: tick their boxes, then **Move ticked to top**,
+- **Move several together**: tick their boxes (**Tick all** ticks every
+  row, or every row shown while you search), then **Move ticked to top**,
   **Move ticked to bottom**, or type a position and click **Move**. Dragging
   any ticked row moves all the ticked rows. They keep their order relative
   to each other.
@@ -200,7 +201,8 @@ one). It works the same way as [Tab order](#tab-order):
   handle drags, so you can still select a row's text), or use the
   buttons on the row: **Up** and **Down** move it one place, **To the top**
   and **To the bottom** send it to either end.
-- **Move several together**: tick their boxes, then **Move ticked to top**,
+- **Move several together**: tick their boxes (**Tick all** ticks every
+  row, or every row shown while you search), then **Move ticked to top**,
   **Move ticked to bottom**, or type a position and click **Move**.
 - **Search** narrows the list by dashboard name; the numbers still show
   each dashboard's real position.
@@ -346,7 +348,7 @@ The tab dialog (**New tab** or **Edit tab**) has:
 | Part | Field | Notes |
 |------|-------|-------|
 | | **Name** | Required. |
-| | **Icon** | **Edit icon** opens the icon editor (see [Icons](#icons)). **No icon** (when it has one) removes it. |
+| | **Icon** | **Choose an icon** (**Edit icon** once it has one) opens the icon editor (see [Icons](#icons)). **No icon** (when it has one) removes it. |
 | **Colour** | **Colour** | The tab's own colour. *None* uses the theme's. The same **Colour** part as the tile and folder dialogs. |
 | | **Background opacity** | How see-through the tab's colour is. |
 | | **Text colour** | *Auto* (default), *Light*, *Dark*. See [Text colour](#text-colour). |
@@ -397,7 +399,7 @@ Step by step: [Make a folder](QUICKSTART.md#step-6-make-a-folder).
 |------|-------|----------------------|
 | | **Name** | Required. |
 | | **Description** | Optional. Shown when you hover over the folder (see [The hover popup](#the-hover-popup)). Up to 2,000 characters. |
-| | **Icon** | **Edit icon**; see [Icons](#icons). **No icon** (when it has one) removes it. |
+| | **Icon** | **Choose an icon** (**Edit icon** once it has one) opens the icon editor (see [Icons](#icons)). **No icon** (when it has one) removes it. |
 | | **When minimised, show** | *Icons of what's inside, 2 × 2* (default) or *3 × 3*: the folder tile previews what is inside, each tile a small copy of how it looks in the open folder — a tile in its own colour with its status dot, a folder inside it in its colour and shape with its own first tiles and folders (or its own icon). *A folder icon*: it shows the folder's own **Icon** instead; with no icon set, it shows a plain folder icon, and the dialog says so. |
 | **Look** | (the shape) | *Rounded*, *Simple tab*, *Folder (flat)*, *Folder with paper*, *Folder (outlined)*, *Folder (cartoon)*, *Folder (open flap)*. Each has a live preview. A folder you make with **Add folder** starts as *Folder (flat)*. |
 | | **Tab position** | *Left*, *Centre*, *Right*. Every look except Rounded has a tab. |
@@ -668,7 +670,8 @@ nothing jumps to the bottom of the tab. One Undo puts it all back.
 
 ### Icons
 
-**Edit icon** opens the icon editor:
+**Edit icon** (or **Choose an icon**, on a tab, folder or note with no icon
+yet) opens the icon editor:
 
 - Type a name for suggestions (↑/↓ to move, Tab or Enter to accept), for
   example `mdi:server`. Any icon name from
@@ -720,8 +723,8 @@ can upload is said under the **Upload** button.
 
 **Settings › Icons** has one row of controls at the top, then two
 sections: **Your icons** first, then **Built-in icons** (the icons that
-come with HOPS). The controls filter both sections at once, and each
-section's heading says how many icons match, for example *Your icons (3)*:
+come with HOPS). The controls filter both sections at once; each section's
+heading says how many icons it holds, for example *Your icons (3)*:
 
 - **Search** finds one of your icons by its name, or by the name of a
   tile, dashboard, tab or folder that uses it (type *Media* to find the
@@ -906,11 +909,9 @@ itself up to date (there's nothing to refresh):
   computers can share a name.
 - Its scripts, listed straight away, with the folder they're in. While the
   computer is offline you see the last list HOPS saw, marked *Last known*,
-  with why and when (*from 13 Nov 2026, 06:12*). Files it doesn't use are
-  listed with the reason.
-
-Dates on this page are all written one way, such as *13 Nov 2026, 06:08*
-(in your browser's language), with the time only where it matters.
+  with why and when (*from 13 Nov 2026, 06:12*, in the
+  [Date and time style](#dates-and-times)). Files it doesn't use are listed
+  with the reason.
 - When its helper is older (or newer) than HOPS, a banner says so, with
   **Show how**. A helper too old for this HOPS gets no runs.
 
@@ -983,11 +984,11 @@ it's a script you can pick, delete it and it's gone.
 |----------|--------|-------------------------|
 | Linux | `~/HOPS actions` (in the home folder of the account that ran the command) | A `.sh` file, or any file marked executable (its `#!` line is used) |
 | macOS | `~/HOPS actions` (in the home folder of the account that ran the command) | As on Linux, and a `.command` file too |
+| Windows | `Documents\HOPS actions` | `.bat`, `.cmd`, `.ps1` and `.exe` |
 
 A `.sh` or `.command` file that isn't marked executable is run by `sh`,
 whatever its `#!` line says. To have its `#!` line used (zsh, bash,
 python), mark it executable: `chmod +x file`.
-| Windows | `Documents\HOPS actions` | `.bat`, `.cmd`, `.ps1` and `.exe` |
 
 Hidden files are skipped, and so are two files with the same name (for
 example `backup.sh` and `backup.bat`): the computer's entry under **Your
@@ -1198,12 +1199,12 @@ The account needs to be allowed to use Docker (for example, in the
 ```sh
 #!/bin/sh
 # Restart Plex on the media server, with this account's SSH key.
-ssh -o BatchMode=yes jo@media.example.lan 'sudo systemctl restart plexmediaserver'
+ssh -o BatchMode=yes admin@media.example.lan 'sudo systemctl restart plexmediaserver'
 ```
 
 `BatchMode=yes` makes ssh fail at once instead of waiting for a password.
 Connect once by hand as the same account first, so the server's key is
-already known. On the server, `jo` needs a `NOPASSWD` sudo rule for that
+already known. On the server, `admin` needs a `NOPASSWD` sudo rule for that
 one command.
 
 **Windows: a command on another machine with PuTTY's plink**
@@ -1212,12 +1213,12 @@ one command.
 ```bat
 @echo off
 rem Restart file sharing on the NAS, with a PuTTY key.
-plink -batch -i "%USERPROFILE%\.ssh\nas.ppk" jo@nas.example.lan "sudo systemctl restart smbd"
+plink -batch -i "%USERPROFILE%\.ssh\nas.ppk" admin@nas.example.lan "sudo systemctl restart smbd"
 ```
 
 `-batch` makes plink fail instead of asking a question. Connect once by
 hand first so the NAS's key is known. Windows' own `ssh` works the same
-way: `ssh -o BatchMode=yes jo@nas.example.lan "..."`.
+way: `ssh -o BatchMode=yes admin@nas.example.lan "..."`.
 
 **Windows: PowerShell** (`Documents\HOPS actions\Disk space.ps1`):
 
@@ -1295,8 +1296,11 @@ Pinned to the bottom of the screen while you edit, from left to right:
 | **Save** (Ctrl+S) | Stores your draft. A *Changes saved* message confirms it. |
 
 Save is always at the right-hand end, as in every dialog (Cancel, then the
-main action). On a narrow screen the toolbar scrolls sideways and Save
-stays in view. Notices sit above the toolbar, so they never cover Save.
+main action). At phone width (640 px and narrower) the toolbar's buttons
+show only their icons (point at one, or hold it, for its name), except
+Save, which keeps its word. The toolbar wraps onto a second row rather
+than scrolling, so every button, Save above all, stays in view. Notices
+sit above the toolbar, so they never cover Save.
 
 On a Mac, use Cmd where this guide says Ctrl.
 
@@ -1315,7 +1319,7 @@ take one round per tile or folder.
 - **Tick boxes.** Point at a tile or folder and a round tick box appears in
   its top-left corner. Click it to add the tile or folder to the selection, or take
   it out, without losing the others. Once something is ticked, every
-  its tick box shows, so you can go on ticking. On a touch screen the
+  tile's and folder's tick box shows, so you can go on ticking. On a touch screen the
   tick boxes are always shown: tap one to tick it.
 - Ctrl-click (Cmd-click on a Mac) adds a tile or folder to the selection, or takes
   it out, the same as its tick box.
@@ -1328,7 +1332,7 @@ take one round per tile or folder.
 - **Escape**, or **Clear (Esc)** in the selection bar, clears the
   selection. Switching tab, leaving edit mode or going to another dashboard
   clears it too, so an action only ever acts on tiles and folders you can see. (**Select
-  all in …** on another tab's menu, and an **Undo** that brings ticked tiles and folders
+  everything on …** in another tab's menu, and an **Undo** that brings ticked tiles and folders
   back on another tab, show that tab with the tiles and folders still ticked.)
 
 Tiles and folders can be mixed. A ticked folder carries everything inside
@@ -1775,7 +1779,7 @@ HOPS keeps trying every minute.
 | Keys | Where | Does |
 |------|-------|------|
 | `/` | anywhere | Opens [Search](#search). |
-| Arrow keys | viewing | Move between tiles; the focused tile has a blue halo. |
+| Arrow keys | viewing | Move between tiles; the focused tile has an outline in your accent colour. |
 | Enter | viewing | Opens the focused tile. |
 | Ctrl+S | editing | Save. |
 | Ctrl+Z | editing | Undo. |
@@ -1911,9 +1915,9 @@ shows every background picture and where it is used, so you can tidy up
 without opening each dashboard. It is laid out and works like **Settings ›
 Icons**.
 
-- **One toolbar at the top** filters both sections below it: **Search
-  backgrounds** (a picture's name, its category, or the name of a place
-  that uses it), **Category** and **Sort by** (*Name*, *Most used*, *Not
+- **One toolbar at the top** filters both sections below it: **Search**
+  (a picture's name, its category, or the name of a place that uses it;
+  *Found n of m* beside it while it narrows the list), **Category** and **Sort by** (*Name*, *Most used*, *Not
   used first*, *Largest file first*). **Category** shows how many pictures
   each category holds, across both sections, with **Uploads** first and
   the rest A to Z. Each section's heading counts everything in it, for
@@ -1969,6 +1973,10 @@ Icons**.
 - **Rows per page.** Each list pages once it shows more than 25, with the
   same page buttons and **Rows per page** as Settings › Icons, remembered
   per list in this browser.
+- **Your background categories**, at the bottom of the page: add a
+  category, or **Rename** or **Delete** one of your own (deleting asks where
+  its pictures should go). Built-in categories can't be renamed or deleted,
+  but you can use them.
 
 ### Folder backgrounds
 
@@ -2022,8 +2030,8 @@ The right of the top bar is always there. From left to right it can hold:
 | **Theme settings** | always | **Brightness mode** (*Dark*, *Light*, *Auto*), **Theme preset** (Default, Metallic, Modern, Subtle, Cyberpunk, Sunset, Ocean, Forest), **Show recently used** and **Clear history**. The page shows each mode and preset as you click it; click **Save** to keep it, or **Cancel** to put back what you had. Dashboards and Settings pages, the Settings menu included, follow it. Kept in this browser. |
 | **Export dashboards** | while editing | Opens **Export dashboards**: every dashboard, or any one. See [Export](#export). |
 | **pencil** / **Editing** | on dashboards, not on phones (signed out, unless hidden by the setting below) | Sign in, or enter and leave edit mode. |
-| **Help** | signed in | Keyboard shortcuts and features. |
-| **About HOPS** | signed in | The version, whether a [newer HOPS](#newer-versions) is out (a dot on the button when there is), the data folder, whether this browser has an [offline copy](#when-hops-cant-be-reached), and what HOPS can do. |
+| **Help** | signed in, not on phones | Keyboard shortcuts and features. |
+| **About HOPS** | signed in, not on phones | The version, whether a [newer HOPS](#newer-versions) is out (a dot on the button when there is), the data folder, whether this browser has an [offline copy](#when-hops-cant-be-reached), and what HOPS can do. |
 | **Settings** (gear) | always, unless hidden while signed out by **Show the edit and Settings buttons to visitors** (an installed HOPS app always keeps it) | Settings (asks you to sign in). |
 | **Sign out** | signed in (on a phone, in Settings) | Signs this browser out. |
 
@@ -2058,8 +2066,8 @@ tiles open.
 ## Status checks
 
 A status check asks a tile's service, every few minutes, whether it is up,
-and shows a small badge on the tile. Hover over it for *Online* (with the
-response time), *Offline* or *Answering with an error*. Hover over the badge to see why, in
+and shows a small badge on the tile: *Online* (with the response time),
+*Offline* or *Answering with an error*. Hover over the badge to see why, in
 plain words (for example *Offline: nothing answered at this address*).
 
 - **What counts as up.** The check asks whether the service is reachable
@@ -2101,17 +2109,19 @@ When a check fails, hover over the tile's badge to see why:
 
 | It says | It means |
 |---|---|
-| *timed out after 10 s* | No answer within the timeout. |
-| *unexpected answer 404* | The service answered with a code that doesn't count as up. |
-| *text not found in the first 256 KB* | The page loaded but didn't contain your text early enough. |
-| *couldn't read the page: …* | The connection worked but the page couldn't be read; the reason follows. |
+| *Offline: no answer in 10 s* | No answer within the timeout. |
+| *Answering with an error: page not found (404)* | The service answered with a code that doesn't count as up. |
+| *it answered 404, which isn't in this tile's "Only these answer codes" list* | The code isn't on the tile's own list. |
+| *the page doesn't contain the text this tile looks for* | The page loaded, but your text wasn't in its first 256 KB. |
+| *the page started to load, then the connection broke* | The connection worked, but the page couldn't be read. |
+| *couldn't connect. Details in Settings › Logs* | Something else went wrong: **Settings › Logs** has the details. |
 
-Only you, signed in as the admin, see the full reason. Anyone who isn't
-signed in sees a short one: the same *timed out* and *unexpected answer*
-messages, and *couldn't connect* for anything else, so addresses and error
-text never reach people viewing the dashboard. When the page didn't
-contain your text, they see only that the tile is down: your text and your
-up codes are never shown to anyone who isn't signed in.
+Anyone who isn't signed in sees the same plain words when they hold no
+address (*no answer in 10 s*, *page not found (404)*, *connection
+refused*…), and *couldn't connect* for anything else, so addresses and
+error text never reach people viewing the dashboard. When the page didn't
+contain your text, they see only *Offline*: your text and your list of
+codes are never shown to anyone who isn't signed in.
 
 Changing a tile's rules rechecks it at the next pass, so you don't wait
 for the old result to expire. If a stored rule is invalid (for example a
@@ -2155,8 +2165,9 @@ A tile whose setting is damaged (for example by a hand-edited import) is
 listed too, as *invalid setting on this tile*: it is never checked. Fix a
 tile by enabling the gate in its dashboard, tab or folder, or turn the
 tile's own check Off with **Edit…** (its row then goes). If **Check whether
-tiles are up** is Off, the page says only *Status monitoring is disabled in
-Settings, so nothing is checked.* with a link to that setting. When nothing
+tiles are up** is Off, the page says only *Status checks are Off in
+Settings › Global settings, so nothing is checked.*, with a link to that
+setting. When nothing
 is blocked it says *No blocked status checks.*
 
 Below that, **Tiles with their own status rules** lists every tile that has
@@ -2251,12 +2262,15 @@ A bookmark that adds the page you're on to HOPS as a tile.
    box below it (**Copy**).
 2. On any service's web page, click the bookmark. HOPS opens its **Add to
    HOPS** page with the page's **Name**, **Address** and **Icon** filled in,
-   the same name and icon the tile dialog suggests for that address. Click
-   the icon to choose another in the icon picker.
+   the same name and icon the tile dialog suggests for that address. To
+   choose another, click **Edit icon**: the same icon editor as the tile
+   dialog (**Browse**, upload, or **From address**).
 3. Under **Where it goes**, open a dashboard (click its arrow, or press the
    right arrow key) and click a tab, or open the tab and click a folder in
-   it. This is the same list as **Move or copy**. It opens on the place you
-   used last. If nothing is chosen, **Add** says so under the list.
+   it. This is the same list as **Move or copy**. It opens on the dashboard
+   you are editing, or the tab you last looked at, or the place you last
+   added to. If nothing is chosen, **Add** says *Choose where it goes: …*
+   under the list.
 4. Click **Add**.
 
 Nothing is added until you click **Add**, and you must be signed in. If that
@@ -2311,8 +2325,9 @@ and so does leaving the page.
   502…)*, *Other*; each row still shows its exact reason), with **Only tiles
   that can be turned on**, or by searching names and addresses.
   **Sort by** *Where it is* (dashboards, tabs and folders in reading order,
-  the default), *Name*, *Address* or *Reason*. The list says how many it
-  shows (*Showing 40 of 743*), and **Clear filters** shows them all again.
+  the default), *Name*, *Address* or *Reason*. Beside the search box,
+  **Found 40 of 743** says how many are left, and **Clear filters** shows
+  them all again.
   Your filters and sort are remembered in this browser only.
 - Tick the ones you want HOPS to keep an eye on and click **Turn on status
   checks**: their status checks are turned on (saved like any dashboard
@@ -2568,6 +2583,9 @@ category before adding it.
 - A service that is already a tile on one of your dashboards is marked and
   won't be added again.
 - Each row can copy its address or open it in a new tab.
+- **Edit…** on a row opens the tile dialog, so you can set its icon,
+  description and how it opens before adding it; the row is then marked
+  **Edited**.
 
 Click **Add *n* to dashboard**. **Where should the tiles go?**
 
@@ -2612,10 +2630,10 @@ by **All**, **Built-in** (comes with HOPS) or **Yours**, and sorted by
 **Sort by** (*Name*, *Category*, *Ports* or *Source*). It pages like the
 other long lists, with **Rows per page**.
 
-- **Built-in detectors can be changed.** Click a built-in detector's tune
-  button to open it. Saving creates your own version, which replaces the
-  shipped one from the next scan, and the row is marked *modified*. **Reset
-  to built-in defaults** drops your version. **Reset all customisations**
+- **Built-in detectors can be changed.** Click **Edit…** (the pencil) on a
+  built-in detector. Saving creates your own version, which replaces the
+  shipped one from the next scan, and the row is marked **Modified**.
+  **Reset to built-in** drops your version. **Reset all customisations**
   resets every one.
 - **Add detector** makes your own. A detector has a **Name**, an optional
   **Description**, a **Category**, an **Icon**, its **Ports**, a **Page
@@ -2623,17 +2641,17 @@ other long lists, with **Rows per page**.
   results are ticked for you in the scan results; *Medium* are not) and
   **On**.
 - It recognises a service by any one or more **Match signatures**:
-  - **Body contains (one per line)**: text in the page that is unique to
+  - **Page text contains (one per line)**: text in the page that is unique to
     that service (case-sensitive);
   - **Title contains (one per line)**: text in the page's title (not
     case-sensitive, at least 3 characters);
-  - **Header keys (one per line)**: a response header that gives the
+  - **Response headers present (one per line)**: a response header that gives the
     service away (for example a custom `X-…` header);
   - **Site icon numbers (one per line)**: the number that identifies the
     small icon the site shows in the browser tab. Often the most reliable,
     as a site's icon rarely changes between versions. A detector with only
     a site icon number is fine.
-  - **Body patterns, Title patterns and Header patterns**: the same
+  - **Page text patterns, Title patterns and Header patterns**: the same
     idea, but each line is a case-insensitive regular expression, so a
     renamed page or a slightly different title still matches. Write a
     header pattern as `name: pattern`.
@@ -2703,8 +2721,10 @@ site icon number, a name, a category and an icon. A detector's own site
 icon numbers are checked first; this list is the fallback, and gives *Medium*
 confidence.
 
-- **Browse and filter.** Filter by name, icon number or category; the list shows
-  100 entries a page.
+- **Browse and search.** Search by name, icon number or category
+  (**Found n of m** says how many are left), and show **All**,
+  **Built-in**, **Yours** or **Imported**. Choose how many show with
+  **Rows per page**.
 - **Add fingerprint** makes your own entry. The icon can be an uploaded
   icon, a built-in icon or an icon-set name such as `mdi:server`. You can
   edit and delete your own entries.
@@ -2768,7 +2788,7 @@ everything (settings, theme, icons library, password), use
   changes, the dialog says *Your unsaved changes aren't in the export. Save
   first to include them.*, with a **Save** button right there.
 
-If an export fails, HOPS says why (*Export failed: …*), the same from
+If an export fails, HOPS says why (*Couldn't export: …*), the same from
 either place.
 
 An export is a HOPS JSON file holding the dashboards with their tabs,
@@ -2883,7 +2903,8 @@ Import is **not** the way to upgrade from HOPS 2: see [Upgrading from HOPS
 ## Backups
 
 A backup holds your dashboards, settings, a scrambled copy of the password,
-and Discovery scans and detectors. It never holds a sign-in. It isn't
+Discovery scans, detectors and icon fingerprints, and (in a download) the
+icons and backgrounds it uses. It never holds a sign-in. It isn't
 encrypted: keep a downloaded backup somewhere private.
 
 ![Settings](docs/screenshots/settings.png)
@@ -2978,6 +2999,7 @@ chips at the top of the page.
 |---------|---------|
 | **Dashboards** (with **Add to HOPS bookmark**, **Dead links**, **Duplicates**, **Blocked status checks**) | `/settings/dashboards` |
 | **Icons** | `/settings/icons` |
+| **Backgrounds** | `/settings/backgrounds` |
 | **Global settings** | `/settings/global` |
 | **Discovery** (with **Discovery**, **Detectors**, **Icon fingerprints**, **Diagnostics**) | `/settings/discovery` (fingerprints: `/settings/discovery/fingerprints`) |
 | **HOPS helpers** | `/settings/helpers` |
@@ -3238,7 +3260,9 @@ in) shows the data folder of the HOPS you are using. The sign-in dialog's
   you sign in again.
 
 HOPS has one admin account. There are no other user accounts or roles:
-anyone on your network can view dashboards; only the admin can change them.
+anyone who can reach HOPS can view every dashboard. Changing anything, and
+running an SSH script tile (unless its admin chose **Anyone who can see
+this dashboard**), needs the admin password.
 
 For HTTPS and other security advice, see the
 [Installation & Deployment Guide](DEPLOY.md#security).
@@ -3258,6 +3282,10 @@ anyone else sees:
   history** empties them);
 - which folders on a tab are minimised or open, and which page each one
   shows (which folders inside folders are open is not kept);
+- in search, **This dashboard** or **All dashboards**, and which of
+  **Tabs**, **Folders** and **Tiles** are on;
+- the filters and sort on Check all links now, and **Rows per page** on
+  long lists.
 
 Clearing the browser's site data resets them. In a private window they
 last only until it is closed.
@@ -3328,7 +3356,7 @@ agrees with the banner.
   closed with the same message.
 - At 480 pixels wide or narrower (phones), the edit button is hidden:
   phones are for viewing. The gear (Settings) is still there, so you can
-  manage backups, the password and everything else. On a phone, **Log
+  manage backups, the password and everything else. On a phone, **Sign
   out** is in Settings.
 
 ### Open HOPS like an app
@@ -3429,8 +3457,8 @@ anything.
    `hops-backup-<date>_pre-v3-migration.db`. It is never deleted
    automatically, and it is your way back to HOPS 2.
 2. If that backup fails, HOPS **refuses to convert**. Your HOPS 2 data is
-   left exactly as it was, and HOPS shows *HOPS couldn't migrate your
-   configuration* with the reason. No copy was saved and nothing was
+   left exactly as it was, and HOPS shows *HOPS couldn't update your
+   saved dashboards to this version* with the reason. No copy was saved and nothing was
    converted, so HOPS 2.2.1 opens the data as before. Fix the cause shown
    (often disk space, or HOPS not being allowed to write to its backups
    folder), then start HOPS 3 again.
@@ -3480,7 +3508,10 @@ and [Rolling back from 3.x to 2.2.1](DEPLOY.md#rolling-back-from-3x-to-221).
 
 **I can't see the edit button.**
 Sign in first (the pencil asks you to). On a phone (480 pixels wide or
-less) editing is hidden; use a tablet or computer.
+less) editing is hidden; use a tablet or computer. If there's no pencil at
+all, the buttons are hidden from visitors (**Settings › Global settings ›
+Look & motion › Show the edit and Settings buttons to visitors**): type
+`/settings` after your HOPS address to sign in.
 
 **My changes disappeared.**
 Changes are a draft until you click **Save** in the toolbar. A dialog's
@@ -3489,8 +3520,9 @@ timed out, HOPS asked before leaving and kept your changes until you
 chose.
 
 **"This dashboard was changed somewhere else".**
-It was saved from another browser or tab while you edited. **Reload (lose
-my draft)** to start from the saved version, or **Keep editing** to look
+It was saved from another browser or tab while you edited. **Save my
+version as a new dashboard** keeps your changes as a copy; **Reload (lose
+my changes)** starts from the saved version; **Keep editing** lets you look
 first. To avoid it, edit a dashboard in one place at a time.
 
 **"'Lab' is being edited in another browser (…)".**
@@ -3512,18 +3544,20 @@ from home, check the **Home** / **Away** button.
 *Answering with an error: page not found (404)* means the address answers with 404: check the path.
 *Offline* means the HOPS server couldn't reach it: HOPS checks from the
 server, using the home address, so the server must be able to reach that
-address. For a slow service, raise **Give up after**.
+address. For a slow service, raise **Wait for an answer for** in the
+tile's dialog (under **Status check**), or for the whole dashboard.
 
 **Status checks stopped.**
 Check that the tile's **Status check** is **On**, that **Settings › Global
-settings › Status checks › Status monitoring** is **Enabled**, and that the
-dashboard, tab and folders are **Enabled**. **Settings › Dashboards ›
+settings › Status checks › Check whether tiles are up** is **On**, and that
+the dashboard, tab and folders are **On**. **Settings › Dashboards ›
 Blocked status checks** lists tiles that are On but blocked.
 
 **A background picture doesn't show.**
-The edit toolbar says when one can't be loaded. Check an **Image URL** in
-a browser; a page served over HTTPS may refuse an `http://` picture. An
-uploaded or gallery picture always works offline.
+The edit toolbar says when one can't be loaded. Choose another under
+**Background**, or add the picture again with **From address** (**Settings
+› Backgrounds**): HOPS keeps its own copy, so uploaded, From-address and
+built-in pictures all show with no internet.
 
 **An icon is missing without internet.**
 Only the Dashboard Icons, the offline bundle and your uploads work offline.
@@ -3577,6 +3611,14 @@ changed. What the page advises depends on why it failed:
   the cause in the message, then start HOPS 3 again.
 - **The data is from a pre-release build of HOPS 3:** that data has no
   update path; the message says what to do.
+- **Updating from 3.0 or 3.1 failed:** nothing was changed, and a copy
+  ending `pre-3.2-upgrade` is in **Settings › Backups**. HOPS 3.1 still
+  opens your data, so you can go back to it (see [Upgrading from 3.0 or
+  3.1](#upgrading-from-30-or-31)).
+- **The pre-3.2 copy couldn't be saved:** nothing was converted; fix the
+  cause in the message (often disk space), then start HOPS again.
+- **Your data can't be read:** restore a recent backup from **Settings ›
+  Backups**.
 
 **Settings › Logs** has the details.
 
@@ -3602,24 +3644,24 @@ See [Troubleshooting](DEPLOY.md#troubleshooting) in the deployment guide.
 
 ## Guided tour
 
-*Appendix. About 60–75 minutes in all, in eleven short parts.*
+*Appendix. About 65–80 minutes in all, in eleven short parts.*
 
 This tour picks up where [Zero to Dashboard Hero](QUICKSTART.md) stops,
-with *My start page* (a Large *Google* tile, a *Watch and read* folder and
-your *Router*). Each part says what you'll get, takes 3 to 15 minutes, and
+with *My start page* (a Large *Router* tile and a *Watch and read*
+folder). Each part says what you'll get, takes 3 to 20 minutes, and
 stands on its own, so do them in any order and stop whenever you like.
 Each one links to the full reference above.
 
 | Part | What you get | Minutes |
 |---|---|---|
-| [1](#tour-1-the-sample) | A feel for what HOPS can do, from the Sample | 5 |
+| [1](#tour-1-the-sample) | A feel for what HOPS can do, from the Sample | 5–8 |
 | [2](#tour-2-tabs) | A second tab, and a tile moved onto it | 4 |
-| [3](#tour-3-tick-many-tiles-at-once) | Many tiles changed in one step, and undone | 5 |
-| [4](#tour-4-all-five-sizes) | All five sizes, and new tiles at the size you want | 4 |
+| [3](#tour-3-tick-many-tiles-at-once) | Many tiles changed in one step, and undone | 6–8 |
+| [4](#tour-4-all-five-sizes) | All five sizes, and new tiles at the size you want | 5–6 |
 | [5](#tour-5-themes-and-backgrounds) | Your own colours and a background picture | 6 |
 | [6](#tour-6-network-discovery) | HOPS finding the services on your network for you | 10–15 |
 | [7](#tour-7-import) | A dashboard brought in from a file | 5 |
-| [8](#tour-8-ssh-script-tiles) | A tile that runs a script on another computer | 10–15 |
+| [8](#tour-8-ssh-script-tiles) | A tile that runs a script on another computer | 15–20 |
 | [9](#tour-9-dead-links) | Every link tested in one click | 3 |
 | [10](#tour-10-backups) | A backup of everything, kept somewhere safe | 3 |
 | [11](#tour-11-on-your-phone) | HOPS on your phone's home screen | 5 |
@@ -3631,7 +3673,7 @@ a time.
 
 ### Tour 1: The Sample
 
-*About 5 minutes. You get: a feel for what HOPS can do.*
+*About 5–8 minutes. You get: a feel for what HOPS can do.*
 
 Open the **Sample** (the dashboard name in the middle of the top bar is a
 menu of your dashboards). Its addresses are made up, so its tiles don't go
@@ -3671,7 +3713,7 @@ folders; many mix the two. More: [Tabs](#tabs).
 
 ### Tour 3: Tick many tiles at once
 
-*About 5 minutes. You get: several tiles changed in one step, and undone.*
+*About 6–8 minutes. You get: several tiles changed in one step, and undone.*
 
 Add two or three more tiles first (any sites you like, as in the quick
 start), so there is something to tick.
@@ -3693,7 +3735,7 @@ bar](#the-selection-bar).
 
 ### Tour 4: All five sizes
 
-*About 4 minutes. You get: all five sizes side by side, and new tiles at
+*About 5–6 minutes. You get: all five sizes side by side, and new tiles at
 the size you want.*
 
 1. In edit mode, open a tile (its **pencil**, or right-click › **Edit…**).
@@ -3702,7 +3744,7 @@ the size you want.*
    little bigger; a Large is four times as wide as a Small. Click **Save**.
 3. Do the same for four more tiles, so you have one of each.
 4. Folders have a size too: open a folder's dialog and try **Size when
-   closed**.
+   minimised**.
 5. Click **Dashboard** in the toolbar, open **Settings**, and set **Size for new
    tiles and folders**, for example to *Small*. Tiles and folders you add from now
    on start at that size. Click **Save** in the dialog, then **Save** in the
@@ -3766,7 +3808,8 @@ Coming from Homer, Dashy or Heimdall? Use your own file (Homer's
 `config.yml`, Dashy's `conf.yml`, or Heimdall's app list; see
 [Import](#import)). Otherwise, try it with a copy of *My start page*:
 
-1. On **Settings › Dashboards**, click **Export** in *My start page*'s row.
+1. On **Settings › Dashboards**, click the **Export** button (the arrow
+   leaving a tray; its tooltip says Export) in *My start page*'s row.
    HOPS downloads it as a file.
 2. Click **Import**, then **Select file**, and choose that file (or your
    Homer, Dashy or Heimdall file). Leave **Auto-match icons** ticked.
@@ -3780,7 +3823,7 @@ More: [Import and export](#import-and-export).
 
 ### Tour 8: SSH script tiles
 
-*About 10–15 minutes. You get: a tile that runs a script on another
+*About 15–20 minutes. You get: a tile that runs a script on another
 computer and shows you what it prints.*
 
 You need a second computer (Linux, Windows or macOS) where you can run a
@@ -3799,7 +3842,10 @@ command as an administrator. The scripts run as the account that runs it.
 5. Edit *My start page*. Click **Add tile** and set **Tile type** to **SSH
    script — runs a script on a computer with the HOPS helper**. Choose the
    **Computer**, then the **Script** *example-say-hello*. The **Name** fills
-   itself in. Click **Create**, then **Save** in the toolbar.
+   itself in. Under **Who can run it**, the tile starts on **Only people
+   signed in to HOPS**: visitors can't run it. Choose **Anyone who can see
+   this dashboard** only for a script that is safe for everyone. Click
+   **Create**, then **Save** in the toolbar.
 6. The tile's dot turns green when its computer is connected. Leave edit
    mode and click the tile. A window opens and shows what the script
    prints: a greeting naming the computer and the account.
@@ -3819,8 +3865,8 @@ click.*
 1. Go to **Settings › Dashboards › Dead links** (in the Settings sidebar).
 2. Click **Check all links now**. A bar shows how far it has got.
 3. The summary says what was and wasn't tested. Each tile that didn't
-   answer shows where it lives, its address and why, for example *timed out
-   after 10 s*.
+   answer shows where it lives, its address and why, for example *Offline: no
+   answer in 10 s*.
 4. Click **Locate** on one: HOPS takes you to the tile.
 
 The **Duplicates** page next to it finds tiles that point at the same
@@ -3848,8 +3894,8 @@ More: [Backups](#backups).
 
 *About 5 minutes. You get: HOPS on your phone's home screen, one tap away.*
 
-1. On **Settings › Dashboards**, click *My start page*'s **QR code**
-   button and scan it with the phone's camera. (Make the code from an
+1. On **Settings › Dashboards**, click the QR button in *My start page*'s
+   row (its tooltip says *Show QR code (scan with phone)*) and scan it with the phone's camera. (Make the code from an
    address your phone can reach, not `localhost`.)
 2. Put it on the home screen:
    - **Android**: in Chrome, tap the **⋮** menu, then **Add to Home

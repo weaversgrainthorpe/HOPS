@@ -36,13 +36,15 @@ backing it up and removing it. For a step-by-step first install, see
 
 HOPS needs a **64-bit** OS. 32-bit systems are not supported, and the
 original Raspberry Pi Zero / Zero W can't run a 64-bit OS. The smallest
-supported machine is a Raspberry Pi Zero 2 W running 64-bit Raspberry Pi OS.
+machine HOPS is built for is a Raspberry Pi Zero 2 W running 64-bit
+Raspberry Pi OS.
 
-> **Not yet tried on real hardware:** the Linux ARM64 build (Raspberry Pi and
-> other ARM64 boards) and both macOS builds. They come from the same code as
-> the Linux x86-64 and Windows builds, which have been tested on real
-> machines; the ARM64 build has been run under emulation only. If you run
-> one, please [report how it went](https://github.com/weaversgrainthorpe/HOPS/issues).
+> **Raspberry Pi:** HOPS is built for 64-bit Raspberry Pi (Zero 2 W and
+> up). It has been tested in a simulated Pi environment, not yet on a real
+> one. The macOS builds haven't been tried on a real Mac yet either. They
+> come from the same code as the Linux x86-64 and Windows builds, which have
+> been tested on real machines. If you run one, please
+> [report how it went](https://github.com/weaversgrainthorpe/HOPS/issues).
 
 ---
 
@@ -258,7 +260,7 @@ installed. It's here for people who already run a Docker / Compose stack.
 
 A ready-to-use `docker-compose.yml` ships with each release. It pulls the
 published multi-arch image (x86-64 and ARM64; the ARM64 image has so far
-been run under emulation only):
+been tested in a simulated environment only):
 
 ```yaml
 services:
@@ -579,8 +581,9 @@ addresses** instead.
 in the browser, keep a connection open to HOPS and stream over it. HOPS
 asks nginx not to buffer these (`X-Accel-Buffering: no`), so the examples
 below work as they are. A helper can't get past a sign-in proxy (one that
-asks for a password before HOPS), so set **Settings › HOPS helpers › HOPS
-address for helpers** to an address that reaches HOPS directly. See
+asks for a password before HOPS), so set **Address computers use for
+HOPS** on **Settings › HOPS helpers** to an address that reaches HOPS
+directly. See
 [SSH script tiles](USER_GUIDE.md#ssh-script-tiles).
 
 ### Caddy
@@ -635,7 +638,9 @@ as last seen, with a warning, while the server is down. Browsers only allow it
 on `https://` addresses and `localhost`, so on a plain `http://` address the
 page simply won't open during an outage. **About** shows whether this browser
 has the copy. If a sign-in proxy guards HOPS, the copy can't be saved until you
-are signed in, and HOPS says so if it couldn't save it.
+are signed in, and HOPS says so if it couldn't save it. A browser signed in
+to HOPS keeps no copy, so the copy is there for visitors' browsers, and for
+yours once you sign out. **About HOPS** says which applies.
 
 ---
 
