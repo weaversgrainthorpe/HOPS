@@ -114,9 +114,9 @@ test('Undo, Discard and Save look the same on Tab order, a Global settings row a
 
   // A Global settings row: Reset to default, Discard, Save.
   await page.goto('/settings/global');
-  const row = page.locator('.row', { has: page.locator('input[type=number]') }).first();
+  const row = page.locator('.row', { has: page.locator('.amount-field input') }).first(); // AmountField (Task 74 D16)
   await expect(row.getByRole('button', { name: 'Discard', exact: true })).toBeDisabled();
-  const input = row.locator('input[type=number]').first();
+  const input = row.locator('.amount-field input').first();
   const was = await input.inputValue();
   await input.fill(String(Number(was) + 1));
   const words = await row.locator('.row-actions button').evaluateAll((bs) => bs.map((b) => (b.textContent ?? '').trim()));

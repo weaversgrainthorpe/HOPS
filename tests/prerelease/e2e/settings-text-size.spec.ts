@@ -85,7 +85,9 @@ test('Settings has the text-size buttons and Theme settings in its bar, and a te
   };
   expect(large.heading, `the page heading grows (${small.heading} → ${large.heading} px)`).toBeGreaterThan(small.heading * 1.3);
   expect(large.side, `the sidebar's sections grow (${small.side} → ${large.side} px)`).toBeGreaterThan(small.side * 1.3);
-  expect(large.field, `a field's text grows (${small.field} → ${large.field} px)`).toBeGreaterThan(small.field * 1.3);
+  // A field never goes below 16 px (no zoom on iOS), so from Small (16) to Extra large (20) it grows by 1.25
+  // (Task 74: Global settings' fields lost their monospace, which Chrome drew smaller and so grew more).
+  expect(large.field, `a field's text grows (${small.field} → ${large.field} px)`).toBeGreaterThanOrEqual(small.field * 1.25);
   expect(large.button, `a button's text grows (${small.button} → ${large.button} px)`).toBeGreaterThan(small.button * 1.3);
   // The choice is the same one dashboards use: still Extra large on a dashboard.
   await page.goto('/sample');

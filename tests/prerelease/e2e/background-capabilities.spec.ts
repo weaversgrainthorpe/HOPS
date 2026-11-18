@@ -191,11 +191,11 @@ test.describe('background dialog driven by the capability table', () => {
     await expect(tab.getByText(/^Overlay darkness/)).toBeVisible();
     await expect(note).toHaveCount(0);
     const slider = tab.getByLabel(/^Background opacity/);
-    await slider.fill('0.5');
+    await slider.fill('50'); // the shared OpacitySlider is in % (Task 74 D2)
     await expect(note).toBeVisible();
     await expect(tab.getByText(/^Overlay darkness/)).toHaveCount(0);
     await expect(tab.getByText(/^Overlay blur/)).toHaveCount(0);
-    await slider.fill('1');
+    await slider.fill('100');
     await expect(note).toHaveCount(0);
     await expect(tab.getByText(/^Overlay darkness/)).toBeVisible();
   });

@@ -635,7 +635,7 @@
     }
   }
   /* Phones: closer to the edges; still one row (it scrolls sideways), never wrapped. */
-  @media (max-width: 1024px) {
+  @media (max-width: 640px) {
     .selection-bar {
       left: 0.5rem;
       right: 0.5rem;

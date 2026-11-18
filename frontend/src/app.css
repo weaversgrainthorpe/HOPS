@@ -386,9 +386,9 @@ a:focus-visible {
 }
 
 /* A button's word that folds away on narrow screens (the edit toolbar's less-used buttons): shown
-   wider than the tablet width (1024 px, rulebook 61), then hidden as .sr-only is, the button keeping its
+   wider than the phone width (640 px, rulebook 61), then hidden as .sr-only is, the button keeping its
    aria-label and tip. */
-@media (max-width: 1024px) {
+@media (max-width: 640px) {
   .label-folds {
     position: absolute;
     width: 1px;
