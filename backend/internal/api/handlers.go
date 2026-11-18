@@ -3174,7 +3174,11 @@ func (r *Router) handleUpdateBackgroundImage(w http.ResponseWriter, req *http.Re
 	writeJSONSuccess(w)
 }
 
-// handleDeleteBackground deletes an uploaded background image
+// handleDeleteBackground: DELETE /api/backgrounds/{id}[?force=1] (admin),
+// as handleDeleteIcon does for icons: a picture that a dashboard, tab or
+// folder uses is refused with 409 and the list of places unless force=1 (the
+// user saw that list and confirmed). When where it is used can't be read, the
+// delete is refused (never guessed as "not used").
 func (r *Router) handleDeleteBackground(w http.ResponseWriter, req *http.Request) {
 	if req.Method != http.MethodDelete {
 		writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -3211,6 +3215,9 @@ func (r *Router) handleDeleteBackground(w http.ResponseWriter, req *http.Request
 	// refer to them); a failure refuses the delete, visibly.
 	if imageToDelete == nil {
 		if name, ok := r.unrecordedBackgroundFile(imageID, false); ok {
+			if !r.backgroundDeleteAllowed(w, req, "/backgrounds/"+name) {
+				return
+			}
 			if _, err := r.backupManager.MoveToAttic("backgrounds", name); err != nil {
 				slog.Error("background delete: could not move the file to the attic", "component", "backgrounds", "file", name, "error", err)
 				writeJSONError(w, plainFailure("Couldn't move the picture's file aside, so it was not deleted", err), http.StatusInternalServerError)
@@ -3221,6 +3228,10 @@ func (r *Router) handleDeleteBackground(w http.ResponseWriter, req *http.Request
 			return
 		}
 		writeJSONError(w, "Image not found", http.StatusNotFound)
+		return
+	}
+
+	if !r.backgroundDeleteAllowed(w, req, imageToDelete.URL) {
 		return
 	}
 
@@ -3260,6 +3271,30 @@ func (r *Router) handleDeleteBackground(w http.ResponseWriter, req *http.Request
 	slog.Info("background deleted", "component", "backgrounds", "id", imageID)
 
 	writeJSONSuccess(w)
+}
+
+// backgroundDeleteAllowed checks where the picture at url is used before a
+// delete. It answers the request itself (and returns false) when the layout
+// can't be read (500: not deleted) or when the picture is in use and the
+// request has no force=1 (409 with the places, as an icon in use is).
+func (r *Router) backgroundDeleteAllowed(w http.ResponseWriter, req *http.Request, url string) bool {
+	doc, err := configdoc.Load(r.db)
+	if err != nil {
+		writePlainError(w, http.StatusInternalServerError, "Couldn't check where this picture is used, so it was not deleted", err)
+		return false
+	}
+	uses := backgroundUsageByURL(doc)[url]
+	if len(uses) > 0 && req.URL.Query().Get("force") != "1" {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusConflict)
+		writeJSONBody(w, map[string]any{
+			"error":  fmt.Sprintf("This picture is in use in %d place%s; deleting it would leave those backgrounds empty.", len(uses), plural(len(uses))),
+			"status": http.StatusConflict,
+			"usage":  uses,
+		})
+		return false
+	}
+	return true
 }
 
 // reservedPath reports whether p's first segment is one HOPS itself serves.

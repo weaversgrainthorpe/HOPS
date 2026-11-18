@@ -328,3 +328,92 @@ func TestBackgroundUsageUnreadableLayout(t *testing.T) {
 		t.Error("an error answer must not carry a usage map")
 	}
 }
+
+// Deleting a picture in use is refused with the places, as an icon in use
+// is (409 + usage), unless force=1; an unused picture deletes at once; a
+// layout that can't be read refuses the delete rather than guessing.
+func TestBackgroundDeleteInUseIsRefusedWithThePlaces(t *testing.T) {
+	dir := t.TempDir()
+	bgDir := filepath.Join(dir, "backgrounds")
+	if err := os.MkdirAll(bgDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writePNG(t, filepath.Join(bgDir, "aaaa1111.png"), 4, 4)
+	writePNG(t, filepath.Join(bgDir, "cccc3333.png"), 4, 4)
+	r, h, db := setupTestRouterInDir(t, dir)
+	bgUsageDoc(t, r)
+	data, err := r.loadBackgroundData()
+	if err != nil {
+		t.Fatal(err)
+	}
+	data.Images = append(data.Images,
+		BackgroundImage{ID: "aaaa1111", Name: "Used", URL: bgA, Category: "uploaded", Source: "uploaded"},
+		BackgroundImage{ID: "cccc3333", Name: "Spare", URL: "/backgrounds/cccc3333.png", Category: "uploaded", Source: "uploaded"})
+	if err := r.saveBackgroundData(data); err != nil {
+		t.Fatal(err)
+	}
+	c := newClient(t, h)
+	recorded := func(id string) bool {
+		d, err := r.loadBackgroundData()
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, im := range d.Images {
+			if im.ID == id {
+				return true
+			}
+		}
+		return false
+	}
+
+	code, body := c.do("DELETE", "/api/backgrounds/aaaa1111", nil)
+	if code != http.StatusConflict {
+		t.Fatalf("delete in use: %d %v", code, body)
+	}
+	if uses, _ := body["usage"].([]any); len(uses) != 3 {
+		t.Fatalf("409 lists the three places: %v", body)
+	}
+	if msg, _ := body["error"].(string); !bytes.Contains([]byte(msg), []byte("in use")) {
+		t.Errorf("error message: %q", msg)
+	}
+	if !recorded("aaaa1111") {
+		t.Fatal("refused delete removed the picture")
+	}
+	if _, err := os.Stat(filepath.Join(bgDir, "aaaa1111.png")); err != nil {
+		t.Fatalf("refused delete moved the file: %v", err)
+	}
+
+	// Confirmed: force=1 deletes it.
+	if code, body := c.do("DELETE", "/api/backgrounds/aaaa1111?force=1", nil); code != 200 {
+		t.Fatalf("forced delete: %d %v", code, body)
+	}
+	if recorded("aaaa1111") {
+		t.Fatal("forced delete kept the picture")
+	}
+
+	// Unused: deleted without force.
+	if code, body := c.do("DELETE", "/api/backgrounds/cccc3333", nil); code != 200 {
+		t.Fatalf("delete unused: %d %v", code, body)
+	}
+
+	// An unrecorded file that is in use is refused too.
+	writePNG(t, filepath.Join(bgDir, "bbbb2222.png"), 4, 4)
+	if code, _ := c.do("DELETE", "/api/backgrounds/bbbb2222", nil); code != http.StatusConflict {
+		t.Fatalf("unrecorded file in use: %d, want 409", code)
+	}
+	if _, err := os.Stat(filepath.Join(bgDir, "bbbb2222.png")); err != nil {
+		t.Fatalf("refused delete moved the unrecorded file: %v", err)
+	}
+
+	// A layout that can't be read: refused (even forced), nothing deleted.
+	if _, err := db.Exec(`UPDATE config SET data = '{not json' WHERE id = 1`); err != nil {
+		t.Fatal(err)
+	}
+	w := c.rawReq("DELETE", "/api/backgrounds/bbbb2222?force=1", nil, "")
+	if w.Code != http.StatusInternalServerError || !bytes.Contains(w.Body.Bytes(), []byte("Couldn't check where this picture is used, so it was not deleted")) {
+		t.Fatalf("unreadable layout: %d %s", w.Code, w.Body.String())
+	}
+	if _, err := os.Stat(filepath.Join(bgDir, "bbbb2222.png")); err != nil {
+		t.Fatalf("delete went ahead without a check: %v", err)
+	}
+}
