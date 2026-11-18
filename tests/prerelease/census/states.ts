@@ -389,11 +389,7 @@ export const STATES: CensusState[] = [
     id: 'dlg-detector-edit', kind: 'dialog', title: 'Edit a built-in detector', path: '/settings/discovery/detectors',
     setup: async (p) => { await settingsReady(p); await p.getByRole('button', { name: 'Edit AdGuard Home' }).click(); }
   },
-  {
-    id: 'dlg-category-icon', kind: 'dialog', title: "A new category's icon: the one icon editor (Detectors)", path: '/settings/discovery/detectors',
-    // Task 68b: the add form draws THE icon field; its Edit icon opens the same icon editor as a tile's.
-    setup: async (p) => { await settingsReady(p); await p.locator('#your-categories [data-category-add-form]').getByRole('button', { name: /Edit icon|Choose an icon/ }).click(); await expect(p.getByRole('dialog', { name: 'Edit icon' })).toBeVisible(); await settled(p, 800); }
-  },
+  // (dlg-category-icon is gone: Task 74 owner ruling, a category has no icon to choose.)
   {
     id: 'dlg-fingerprint-new', kind: 'dialog', title: 'Add fingerprint', path: '/settings/discovery/fingerprints',
     setup: async (p) => { await settingsReady(p); await p.getByRole('button', { name: 'Add fingerprint' }).click(); }

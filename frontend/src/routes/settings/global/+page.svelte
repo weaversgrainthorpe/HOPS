@@ -962,7 +962,7 @@
     display: flex;
     align-items: center;
     gap: 0.5rem;
-    font-weight: 600;
+    font-weight: 400;
     cursor: pointer;
   }
 
@@ -1026,12 +1026,14 @@
 
   .cidr-add {
     display: flex;
+    flex-wrap: wrap;
     gap: 0.5rem;
     align-items: stretch;
   }
 
+  /* Wide enough for an address range; Add wraps under it when the column is narrow. */
   .cidr-add input {
-    flex: 1;
+    flex: 1 1 13rem;
     min-width: 0;
     font-family: var(--font-mono);
   }

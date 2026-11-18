@@ -991,10 +991,11 @@
   }
 
   .onoff {
+    /* A choice beside its tick box: normal weight (rulebook 19). */
     display: inline-flex !important;
     align-items: center;
     gap: 0.5rem;
-    font-weight: 600;
+    font-weight: 400;
     cursor: pointer;
     margin-bottom: 0;
   }

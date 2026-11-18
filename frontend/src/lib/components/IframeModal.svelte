@@ -68,7 +68,7 @@
   }
 
   .modal-content {
-    background: var(--bg-primary);
+    background: var(--bg-secondary);
     border-radius: 0.75rem;
     box-shadow: 0 10px 40px var(--shadow);
     width: 100%;

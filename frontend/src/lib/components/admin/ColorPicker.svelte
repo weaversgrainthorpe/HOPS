@@ -286,8 +286,6 @@
     align-items: center;
     gap: 0.4rem;
     cursor: pointer;
-    color: var(--text-secondary);
-    font-size: var(--font-small);
     user-select: none;
   }
 

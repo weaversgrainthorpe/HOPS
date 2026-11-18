@@ -78,6 +78,7 @@
     box-shadow: var(--shadow-lg);
     animation: slideIn 0.3s ease-out;
     color: var(--on-status-solid);
+    font-size: var(--font-small);
   }
 
   @keyframes slideIn {

@@ -326,7 +326,7 @@
     <LoadError what="the fingerprints" error={loadError} onretry={refresh} />
   {:else}
     <div class="filter-line">
-      <SearchField class="filter-input" bind:value={q} bind:input={searchBox} placeholder="Name, icon number or category…" oninput={onQuery}
+      <SearchField class="filter-input" bind:value={q} bind:input={searchBox} placeholder="Name, number or category…" oninput={onQuery}
         found={filtered.length} total={rows.length} narrowed={source !== 'all' || exactHash !== null} />
       <div class="filter-toggles" role="group" aria-label="Show">
         <button type="button" aria-pressed={source === 'all'} onclick={() => setSource('all')}>All <span class="count" aria-label={`${counts.all} in all`}>{counts.all}</span></button>

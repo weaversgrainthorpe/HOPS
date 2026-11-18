@@ -706,7 +706,7 @@
     flex-direction: column;
     gap: 0.2rem;
     min-width: 0;
-    flex: 0 1 11rem;
+    flex: 0 1 13rem;
   }
   .filters :global(label.grow) {
     flex: 1 1 12rem;

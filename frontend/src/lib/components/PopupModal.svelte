@@ -108,7 +108,7 @@
   }
 
   .modal-content {
-    background: var(--bg-primary);
+    background: var(--bg-secondary);
     border-radius: 0.75rem;
     box-shadow: 0 10px 40px var(--shadow);
     width: 100%;
@@ -170,7 +170,6 @@
   .btn-primary,
   .btn-secondary {
     padding: 0.875rem 1.5rem;
-    border-radius: 0.5rem;
     border: 1px solid;
     text-decoration: none;
   }

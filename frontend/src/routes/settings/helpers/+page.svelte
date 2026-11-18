@@ -1276,8 +1276,8 @@
     display: grid;
     border: 1px solid var(--border);
     border-radius: var(--radius-md);
-    background: var(--bg-primary);
-    box-shadow: 0 8px 24px rgb(0 0 0 / 0.25);
+    background: var(--bg-secondary);
+    box-shadow: var(--shadow-lg);
     overflow: hidden;
   }
   .menu button {

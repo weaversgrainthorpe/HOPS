@@ -460,7 +460,6 @@
   /* Shared by every settings page. */
   .settings-content :global(.section-title) {
     margin: 0 0 0.75rem;
-    font-size: 1.4rem;
   }
 
   /* A section's header: its title with the section's own actions on the same row (Dashboards'

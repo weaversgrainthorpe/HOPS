@@ -67,7 +67,6 @@
     align-items: center;
     gap: 0.4rem;
     font-weight: 400;
-    font-size: var(--font-small);
     color: var(--text-primary);
   }
   .hint {

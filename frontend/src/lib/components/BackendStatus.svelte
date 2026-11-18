@@ -193,8 +193,8 @@
     background: var(--bg-secondary);
     color: var(--text-primary);
     border: 1px solid var(--border);
-    border-radius: 0.4rem;
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+    border-radius: 0.5rem;
+    box-shadow: var(--shadow-md);
     font-size: var(--font-tiny);
     font-weight: 400;
     white-space: nowrap;
