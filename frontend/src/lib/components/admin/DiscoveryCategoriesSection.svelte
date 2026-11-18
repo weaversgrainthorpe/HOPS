@@ -2,7 +2,7 @@
   /**
    * Discovery's "Your categories" section (at the bottom of Settings › Discovery › Detectors): the
    * shared YourCategories section and CategoryDeleteDialog that Settings › Icons and Settings ›
-   * Backgrounds use, given icons (the shared icon picker) and what uses each category: detectors,
+   * Backgrounds use, given icons (the one icon editor) and what uses each category: detectors,
    * icon fingerprints and scan results (and how many of those are in the latest scan).
    *
    * A category in use is deleted only after choosing where its uses go (Other first); the server
@@ -13,7 +13,8 @@
   import { onMount } from 'svelte';
   import YourCategories from '$lib/components/admin/YourCategories.svelte';
   import CategoryDeleteDialog from '$lib/components/admin/CategoryDeleteDialog.svelte';
-  import IconPickerModal from '$lib/components/admin/IconPickerModal.svelte';
+  import IconEditModal from '$lib/components/admin/IconEditModal.svelte';
+  import { joinOneIcon, splitOneIcon } from '$lib/icons/oneIcon';
   import LoadError from '$lib/components/shared/LoadError.svelte';
   import { createDiscoveryCategory, updateDiscoveryCategory, deleteDiscoveryCategory, type DiscoveryCategoryInfo } from '$lib/utils/api';
   import {
@@ -30,7 +31,8 @@
 
   let deleter = $state<CategoryDeleteDialog | null>(null);
   let busy = $state(false);
-  let picking = $state<{ current: string; done: (icon: string | null) => void } | null>(null);
+  // Change icon…: the one icon editor, open on the category's icon; closing it gives the icon chosen.
+  let picking = $state<{ icon: string; iconUrl: string; done: (icon: string | null) => void } | null>(null);
 
   onMount(() => {
     void loadDiscoveryCategories();
@@ -74,11 +76,13 @@
 
   const pickIcon = (current: string) =>
     new Promise<string | null>((resolve) => {
-      picking = { current, done: resolve };
+      picking = { ...splitOneIcon(current), done: resolve };
     });
 
-  function finishPick(icon: string | null) {
-    picking?.done(icon);
+  /** The editor closed: its icon (a category always has one, so No icon keeps the one it had). */
+  function finishPick() {
+    if (!picking) return;
+    picking.done(joinOneIcon(picking.icon, picking.iconUrl) || null);
     picking = null;
   }
 
@@ -145,10 +149,14 @@
 
 {#if picking}
   {@const p = picking}
-  <IconPickerModal
-    currentIcon={p.current.startsWith('/') ? '' : p.current}
-    currentImageUrl={p.current.startsWith('/') ? p.current : undefined}
-    onSelect={(sel) => finishPick(sel.imageUrl || sel.icon || null)}
-    onCancel={() => finishPick(null)}
+  <IconEditModal
+    title="Category icon"
+    icon={p.icon}
+    iconUrl={p.iconUrl}
+    background={false}
+    onIconChange={(v) => (p.icon = v ?? '')}
+    onIconUrlChange={(v) => (p.iconUrl = v ?? '')}
+    onIconBgColorChange={() => {}}
+    onClose={finishPick}
   />
 {/if}

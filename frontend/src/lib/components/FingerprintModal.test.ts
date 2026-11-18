@@ -36,13 +36,13 @@ describe('FingerprintModal site icon', () => {
     expect(onSaved).not.toHaveBeenCalled();
   });
 
-  it('stores the lowercase uploaded id on the entry', async () => {
-    api.uploadIcon.mockResolvedValue({ id: 'ABC123' });
+  it("stores the uploaded icon's picture address on the entry, as the icon editor gives an uploaded icon", async () => {
+    api.uploadIcon.mockResolvedValue({ id: 'ABC123', url: '/icons/ABC123.png' });
     api.createFingerprint.mockResolvedValue({ hash: 5 });
     const onSaved = await open();
     await fireEvent.click(screen.getByRole('button', { name: /create/i }));
     await waitFor(() => expect(onSaved).toHaveBeenCalled());
-    expect(api.createFingerprint).toHaveBeenCalledWith(expect.objectContaining({ icon: 'abc123' }));
+    expect(api.createFingerprint).toHaveBeenCalledWith(expect.objectContaining({ icon: '/icons/ABC123.png' }));
   });
 
   it('deletes the just-uploaded icon when the fingerprint save fails', async () => {

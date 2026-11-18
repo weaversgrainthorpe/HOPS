@@ -1,11 +1,10 @@
 <script lang="ts">
   import { errorReason } from '$lib/utils/errors';
-  import Icon from '@iconify/svelte';
   import { UPLOADS_PLACE } from '$lib/icons/iconManage';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
-  import FingerprintIcon from '$lib/components/FingerprintIcon.svelte';
   import Modal from '$lib/components/shared/Modal.svelte';
-  import IconPickerModal from '$lib/components/admin/IconPickerModal.svelte';
+  import TileIconField from '$lib/components/admin/TileIconField.svelte';
+  import { joinOneIcon, splitOneIcon } from '$lib/icons/oneIcon';
   import {
     createFingerprint, updateFingerprint, uploadIcon, deleteIcon,
     type Fingerprint, type FingerprintInput,
@@ -39,14 +38,18 @@
   let name = $state(seed?.name ?? '');
   // svelte-ignore state_referenced_locally
   let category = $state(seed?.category ?? 'other');
+  // The icon, in the icon editor's two fields (one string on the server: $lib/icons/oneIcon).
   // svelte-ignore state_referenced_locally
-  let icon = $state(seed?.icon ?? '');
+  const startIcon = splitOneIcon(seed?.icon);
+  let icon = $state<string | undefined>(startIcon.icon);
+  let iconUrl = $state<string | undefined>(startIcon.iconUrl);
   let saving = $state(false);
   let saveError = $state('');
-  let showPicker = $state(false);
+  let showPicker = $state(false);  // the icon editor is open
   let useSiteIcon = $state(false);
   // An icon uploaded by a save that then failed: reused on retry, deleted when the save fails.
   let uploadedId = $state('');
+  let uploadedUrl = $state('');
   let siteFile = $state<File | null>(null);
   let siteIconProblem = $state('');
   $effect(() => {
@@ -80,19 +83,21 @@
     if (!trimmed) { saveError = 'Give the fingerprint a name'; return; }
     saving = true;
     try {
-      let chosenIcon = icon.trim();
+      let chosenIcon = joinOneIcon(icon, iconUrl, seed?.icon);
       if (useSiteIcon && siteFile) {
         // An upload failure blocks the save: the entry is never stored without the icon asked for.
         if (!uploadedId) {
           try {
             const up = await uploadIcon(siteFile, { categoryId: 'uploads', name: trimmed });
-            uploadedId = String(up.id).toLowerCase();
+            uploadedId = String(up.id);
+            uploadedUrl = up.url;
           } catch (e) {
             saveError = `The site's icon was not uploaded, so nothing was saved: ${errorReason(e)}`;
             return;
           }
         }
-        chosenIcon = uploadedId;
+        // Stored as the picture's address, as the icon editor gives an uploaded icon.
+        chosenIcon = uploadedUrl;
       }
       // An edit sends only what changed, so the server's own message about a stored icon that is
       // no longer known stays reachable when the icon is not being touched.
@@ -113,6 +118,7 @@
         try {
           await deleteIcon(uploadedId);
           uploadedId = '';
+          uploadedUrl = '';
         } catch {
           saveError += ` The icon stays in ${UPLOADS_PLACE}.`;
         }
@@ -147,13 +153,9 @@
         <DiscoveryCategoryField id="fp-cat" bind:value={category} manageLink />
       </div>
       <div class="row">
-        <label for="fp-icon">Icon</label>
-        <div class="icon-row">
-          <button type="button" class="icon-pick" aria-label="Choose icon" onclick={() => (showPicker = true)}>
-            <FingerprintIcon {icon} />
-          </button>
-          <input id="fp-icon" type="text" bind:value={icon} disabled={useSiteIcon} placeholder="Pick one, or type a name such as pi-hole or mdi:dns" />
-        </div>
+        <span class="label-text">Icon</span>
+        <!-- THE icon field: Edit icon opens the one icon editor (a fingerprint stores one icon, no background colour). -->
+        <TileIconField bind:icon bind:iconUrl bind:open={showPicker} emptyIsNoIcon background={false} ownerName={name} disabled={useSiteIcon} />
         {#if faviconDataUrl && siteIconProblem}
           <p class="hint">{siteIconProblem}</p>
         {:else if faviconDataUrl && siteFile}
@@ -177,18 +179,11 @@
   </Modal>
 {/if}
 
-{#if open && showPicker}
-  <IconPickerModal
-    currentIcon={icon}
-    onSelect={(sel) => { icon = (sel.imageUrl ? sel.id : '') || sel.icon || sel.id || ''; showPicker = false; }}
-    onCancel={() => (showPicker = false)}
-  />
-{/if}
 
 <style>
   .form { display: flex; flex-direction: column; gap: 1rem; }
   .row { display: flex; flex-direction: column; gap: 0.3rem; }
-  label { font-weight: 500; font-size: 0.9rem; color: var(--text-primary); }
+  label, .label-text { font-weight: 500; font-size: 0.9rem; color: var(--text-primary); }
   .req { color: var(--color-error-text); }
   input[type="text"] {
     width: 100%; box-sizing: border-box;
@@ -196,11 +191,6 @@
   input[readonly] { opacity: 0.7; }
   .hint { margin: 0; font-size: 0.82rem; color: var(--text-secondary); }
   .intro { margin: 0; font-size: 0.9rem; color: var(--text-secondary); }
-  .icon-row { display: flex; gap: 0.5rem; align-items: center; }
-  .icon-pick {
-    flex: none; width: 2.4rem; height: 2.4rem; display: inline-flex; align-items: center; justify-content: center;
-    background: var(--bg-tertiary); border: 1px solid var(--border); border-radius: 0.4rem; color: var(--text-primary); cursor: pointer;
-  }
   .error { background: var(--bg-tertiary); border: 1px solid var(--color-error); border-radius: var(--radius-md); padding: 0.6rem 0.8rem; font-size: 0.9rem; }
   .site-icon { display: flex; align-items: center; gap: 0.5rem; font-weight: 400; cursor: pointer; }
   .footer { display: flex; gap: 0.5rem; justify-content: flex-end; }

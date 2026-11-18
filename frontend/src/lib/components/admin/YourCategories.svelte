@@ -8,16 +8,17 @@
    * every failure is shown under the form.
    *
    * Settings › Discovery › Detectors uses it too, with icons: each category shows its icon, Add
-   * category takes an icon as well as a name (`pickIcon`, the shared icon picker), each row has
-   * Change icon (`changeIcon`), and its count line says what uses it (`countText`).
+   * category takes an icon as well as a name (THE icon field, in CategoryAddForm), each row has
+   * Change icon… (`pickIcon` opens the one icon editor, `changeIcon` saves), and its count line says
+   * what uses it (`countText`). The add form is CategoryAddForm, which the pickers draw too.
    */
   import Icon from '@iconify/svelte';
   import Button from '$lib/components/shared/Button.svelte';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import CategoryRenameForm from '$lib/components/admin/CategoryRenameForm.svelte';
+  import CategoryAddForm from '$lib/components/admin/CategoryAddForm.svelte';
   import EmptyState from '$lib/components/shared/EmptyState.svelte';
   import { toast } from '$lib/stores/toast';
-  import { nameProblem } from '$lib/icons/iconManage';
   import { iconSrc } from '$lib/utils/packagedIcon';
 
   type Category = { id: string; name: string; icon?: string };
@@ -39,14 +40,14 @@
     /** A category is being deleted. */
     busy?: boolean;
     /** Adds a category called `name` and reloads what lists it; a failure throws. */
-    create: (name: string, icon: string) => Promise<void>;
+    create: (name: string, icon: string) => Promise<string | void>;
     /** Renames one (CategoryRenameForm's `rename`); the icon category's by default. */
     rename?: (id: string, name: string) => Promise<void>;
     /** Delete was pressed for `c`. */
     ondelete: (c: Category) => void;
     /**
-     * Categories have icons: opens the shared icon picker on `current` and resolves to the chosen
-     * icon (null when cancelled). Add category then takes an icon, passed to `create`.
+     * Categories have icons: opens the one icon editor on `current` and resolves to the chosen
+     * icon (null when unchanged). Add category then takes an icon, passed to `create`.
      */
     pickIcon?: (current: string) => Promise<string | null>;
     /** The icon a new category starts with (when `pickIcon` is given). */
@@ -64,23 +65,13 @@
     pickIcon, defaultIcon = 'mdi:folder', changeIcon, countText, builtInWhere
   }: Props = $props();
 
-  // svelte-ignore state_referenced_locally
-  let newIcon = $state(defaultIcon);
   let iconBusyId = $state<string | null>(null);
 
-  let newName = $state('');
-  let error = $state('');
-  let adding = $state(false);
   let renamingId = $state<string | null>(null);
 
   const count = (n: number) => `${n} ${n === 1 ? noun.one : noun.many}`;
   const countOf = (c: Category) => (countText ? countText(c) : count(counts.get(c.id) ?? 0));
   const isImage = (icon: string) => icon.startsWith('/') || icon.startsWith('http');
-
-  async function chooseNewIcon() {
-    const icon = await pickIcon?.(newIcon);
-    if (icon) newIcon = icon;
-  }
 
   async function chooseIconFor(c: Category) {
     if (!changeIcon || !pickIcon) return;
@@ -97,31 +88,6 @@
     }
   }
 
-  async function add(e: Event) {
-    e.preventDefault();
-    const problem = nameProblem(newName, 'category');
-    if (problem) {
-      error = problem;
-      return;
-    }
-    const name = newName.trim();
-    if (takenNames.some((n) => n.trim().toLowerCase() === name.toLowerCase())) {
-      error = `There is already a category called "${name}".`;
-      return;
-    }
-    adding = true;
-    try {
-      await create(name, newIcon);
-      newName = '';
-      newIcon = defaultIcon;
-      error = '';
-      toast.success(`Added "${name}"`);
-    } catch (err) {
-      error = `Couldn't add the category: ${errorReason(err)}`;
-    } finally {
-      adding = false;
-    }
-  }
 </script>
 
 {#snippet catIcon(icon: string)}
@@ -158,23 +124,7 @@
         {/each}
       </ul>
     {/if}
-    <form class="add-cat" class:after-empty={categories.length === 0} onsubmit={add}>
-      {#if pickIcon}
-        <div class="field">
-          <span>Icon</span>
-          <button type="button" class="btn-secondary icon-choose" onclick={() => void chooseNewIcon()} aria-label="Choose the new category's icon" title="Choose icon">{@render catIcon(newIcon)}</button>
-        </div>
-      {/if}
-      <label class="field grow">
-        <span>New category name</span>
-        <input type="text" bind:value={newName} maxlength="100" autocomplete="off" />
-      </label>
-      <div class="field">
-        <span aria-hidden="true">&nbsp;</span>
-        <ActionButton action="add" type="submit" label="Add category" busy={adding} />
-      </div>
-    </form>
-    {#if error}<p class="field-error" role="alert">{error}</p>{/if}
+    <CategoryAddForm {takenNames} {create} withIcon={!!pickIcon} {defaultIcon} spaced={categories.length === 0} />
     {#if hasBuiltIns}
       <p class="muted small">
         Built-in categories can't be renamed or deleted, but your {noun.many} can go in them.
@@ -189,37 +139,6 @@
 <style>
   .block {
     margin-bottom: 1.75rem;
-  }
-
-  /* Room between "No categories of your own yet." (shared/EmptyState) and the form it points to. */
-  .add-cat.after-empty {
-    margin-top: 1rem;
-  }
-
-  .add-cat {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: flex-end;
-    gap: 0.75rem 1rem;
-    margin-bottom: 1rem;
-  }
-
-  .field {
-    display: flex;
-    flex-direction: column;
-    gap: 0.25rem;
-    font-size: 0.85rem;
-    color: var(--text-secondary);
-  }
-
-  .field.grow {
-    flex: 1 1 14rem;
-  }
-
-  .field input {
-    min-width: 0;
-    box-sizing: border-box;
-    min-height: 2.4rem;
   }
 
   .muted {
@@ -272,14 +191,6 @@
 
   .cat-icon img {
     object-fit: contain;
-  }
-
-  .icon-choose {
-    min-height: 2.4rem;
-    min-width: 2.4rem;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
   }
 
   .cat-count {

@@ -18,12 +18,8 @@
 </script>
 
 <script lang="ts">
-  import { iconSrc } from '$lib/utils/packagedIcon';
   import Icon from '@iconify/svelte';
-  import ColoredIcon from '../ColoredIcon.svelte';
-  import IconEditModal from '../admin/IconEditModal.svelte';
-  import { iconLibrary, ensureIconLibrary } from '$lib/icons/iconLibrary';
-  import { iconUrlSummary } from '$lib/icons/iconManage';
+  import TileIconField from '../admin/TileIconField.svelte';
   import BackgroundConfigModal from '../admin/BackgroundConfigModal.svelte';
   import { editedAnimatedFolderBackgrounds } from '$lib/stores/editSession';
   import { reducedMotion } from '$lib/stores/backgroundAnimation';
@@ -38,7 +34,6 @@
   import { NO_OWN_ICON_NOTE } from '$lib/layout/folderIcon';
   import LookPreview from './LookPreview.svelte';
   import ColourBlock from './ColourBlock.svelte';
-  import NoIconButton from './NoIconButton.svelte';
   import SizeSlider from '$lib/components/shared/SizeSlider.svelte';
   import type { FolderShape, ItemSize, TabPosition } from '$lib/types/layout';
   import { itemSizingOf, type ItemSizing } from '$lib/layout/inPlace';
@@ -102,11 +97,7 @@
   // svelte-ignore state_referenced_locally
   let icon = $state(folder.icon ?? '');
   // svelte-ignore state_referenced_locally
-  let iconUrl = $state(folder.iconUrl ?? '');
-  // The summary names an image icon from the icon library ("Uploaded icon: <name>").
-  $effect(() => {
-    if (iconUrl) void ensureIconLibrary();
-  });
+  let iconUrl = $state<string | undefined>(folder.iconUrl ?? '');
   // svelte-ignore state_referenced_locally
   let iconBgColor = $state<string | undefined>(folder.iconBgColor);
   // svelte-ignore state_referenced_locally
@@ -219,11 +210,6 @@
     return true;
   }
 
-  function chooseNoIcon() {
-    icon = '';
-    iconUrl = '';
-  }
-
   /** "Use as folder colour": the colour background becomes the folder colour, and is removed (staged). */
   function useAsFolderColour() {
     const r = folderColourFromBackground(shownBackground, 'here');
@@ -299,26 +285,9 @@
 
     <div class="form-group">
       <span class="label">Icon</span>
-      <div class="icon-row">
-      <button type="button" class="icon-summary" onclick={() => (showIconEditor = true)}>
-        <span class="icon-preview-tile" class:has-bg={iconBgColor} style:background-color={iconBgColor}>
-          {#if iconUrl}
-            <img src={iconSrc(iconUrl)} alt="" />
-          {:else if icon}
-            <ColoredIcon {icon} width="28" />
-          {:else}
-            <ColoredIcon icon="mdi:folder-outline" width="28" />
-          {/if}
-        </span>
-        <span class="icon-summary-text">
-          {#if iconUrl}{iconUrlSummary(iconUrl, $iconLibrary)}{:else if icon}<code>{icon}</code>{:else}No icon{/if}
-        </span>
-        <span class="edit-cta"><Icon icon="mdi:pencil" width="16" /> Edit icon</span>
-      </button>
-      {#if icon || iconUrl}
-        <!-- The tile dialog's No icon: the folder then shows no icon of its own. -->
-        <NoIconButton onclick={chooseNoIcon} />
-      {/if}
+      <!-- THE icon field (the tile dialog's): Edit icon opens the one icon editor; No icon beside it. -->
+      <div class="icon-field">
+        <TileIconField bind:icon bind:iconUrl bind:iconBgColor bind:open={showIconEditor} emptyIsNoIcon ownerName={name} />
       </div>
       <div class="choice-row" role="radiogroup" aria-labelledby="folder-min-icon-legend">
         <span id="folder-min-icon-legend" class="label">When minimised, show</span>
@@ -516,18 +485,6 @@
   />
 {/if}
 
-{#if showIconEditor}
-  <IconEditModal
-    ownerName={name}
-    {icon}
-    {iconUrl}
-    {iconBgColor}
-    onIconChange={(v) => (icon = v ?? '')}
-    onIconUrlChange={(v) => (iconUrl = v ?? '')}
-    onIconBgColorChange={(v) => (iconBgColor = v)}
-    onClose={() => (showIconEditor = false)}
-  />
-{/if}
 
 <style>
   .form-group {
@@ -572,16 +529,9 @@
     font-size: 0.875rem;
     opacity: 0.85;
   }
-  /* The icon summary and No icon side by side, as in the tile dialog. */
-  .icon-row {
-    display: flex;
-    gap: 0.5rem;
-    align-items: stretch;
+  /* Room between the icon field (TileIconField) and "When minimised, show". */
+  .icon-field {
     margin-bottom: 0.75rem;
-  }
-  .icon-row .icon-summary {
-    flex: 1 1 auto;
-    min-width: 0;
   }
   .choice-row {
     display: flex;
@@ -632,52 +582,6 @@
     width: 1px;
     height: 1px;
     margin: 0;
-  }
-  .icon-summary {
-    display: flex;
-    align-items: center;
-    gap: 0.75rem;
-    width: 100%;
-    padding: 0.6rem 0.85rem;
-    border: 1px solid var(--border);
-    border-radius: 0.5rem;
-    background: var(--bg-secondary);
-    color: var(--text-primary);
-    cursor: pointer;
-    text-align: left;
-  }
-  .icon-summary:hover {
-    border-color: var(--accent);
-  }
-  .icon-preview-tile {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 2.25rem;
-    height: 2.25rem;
-    border-radius: 0.4rem;
-    color: var(--accent-text);
-    flex-shrink: 0;
-  }
-  .icon-preview-tile.has-bg {
-    padding: 0.25rem;
-  }
-  .icon-preview-tile img {
-    width: 100%;
-    height: 100%;
-    object-fit: contain;
-  }
-  .icon-summary-text {
-    flex: 1;
-    color: var(--text-secondary);
-    font-size: 0.875rem;
-  }
-  .edit-cta {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.3rem;
-    color: var(--accent-text);
-    font-size: 0.875rem;
   }
   /* Each part of the dialog is its own section, with a heading and room around it. */
   .dialog-section {

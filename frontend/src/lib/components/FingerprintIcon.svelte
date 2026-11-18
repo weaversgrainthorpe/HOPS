@@ -8,9 +8,12 @@
   $effect(() => { icon; failed = false; });
 </script>
 
-{#if icon.includes(':')}
+{#if icon.startsWith('/') && !failed}
+  <!-- A picture HOPS serves (what the icon editor gives for an uploaded or Dashboard Icons picture). -->
+  <img src={iconSrc(icon)} alt="" width="22" height="22" loading="lazy" onerror={() => (failed = true)} />
+{:else if icon.includes(':')}
   <Icon {icon} width="22" />
-{:else if icon && !failed}
+{:else if icon && !icon.startsWith('/') && !failed}
   <img src={iconSrc(`/api/icons/dashboard/${icon}.svg`)} alt="" width="22" height="22" loading="lazy" onerror={() => (failed = true)} />
 {:else}
   <span title="Custom icon" data-testid="custom-icon"><Icon icon="mdi:image-outline" width="22" /></span>

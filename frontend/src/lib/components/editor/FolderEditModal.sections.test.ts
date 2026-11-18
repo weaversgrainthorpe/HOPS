@@ -18,7 +18,8 @@ const follows = (a: Element, b: Element) => !!(a.compareDocumentPosition(b) & No
 describe('the dialog order and sections', () => {
   it('the look (picker and tab position) sits between Icon and the colour and Background', () => {
     render(FolderEditModal, { folder: f({ shape: 'folder-flat' }), onSave: vi.fn(), onCancel: vi.fn(), onMoveCopy: vi.fn() });
-    const icon = screen.getByRole('button', { name: /Edit icon/ });
+    // A folder with no icon of its own: the one icon field says Choose an icon (as the tab dialog).
+    const icon = screen.getByRole('button', { name: /Choose an icon/ });
     const look = screen.getByRole('radiogroup', { name: 'Look' });
     const tabPos = screen.getByRole('radiogroup', { name: 'Tab position' });
     const colour = document.querySelector('.color-label')!;
@@ -149,7 +150,7 @@ describe('the Background section at folder level', () => {
 describe('closed preview choice (the radios: FolderEditModal.test.ts)', () => {
   it('"When closed, show" sits under the icon', () => {
     render(FolderEditModal, { folder: f(), onSave: vi.fn(), onCancel: vi.fn() });
-    expect(follows(screen.getByRole('button', { name: /Edit icon/ }), screen.getByRole('radiogroup', { name: 'When minimised, show' }))).toBe(true);
+    expect(follows(screen.getByRole('button', { name: /Choose an icon/ }), screen.getByRole('radiogroup', { name: 'When minimised, show' }))).toBe(true);
   });
   it('A folder icon with no icon set says it shows a plain folder icon', async () => {
     render(FolderEditModal, { folder: f(), onSave: vi.fn(), onCancel: vi.fn() });

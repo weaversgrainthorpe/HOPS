@@ -48,7 +48,7 @@ describe('EntryEditModal field order', () => {
       screen.getByLabelText('Tile type'),
       screen.getByLabelText('Name *'),
       screen.getByLabelText('Body text'),
-      screen.getByRole('button', { name: /Edit icon/ }),
+      screen.getByRole('button', { name: /Choose an icon/ }),
       screen.getByRole('slider', { name: /^Size/ }),
       screen.getByRole('heading', { name: 'Colour' })
     ]);

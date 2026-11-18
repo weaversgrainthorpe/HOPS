@@ -1,9 +1,8 @@
 <script lang="ts">
-  import { iconSrc } from '$lib/utils/packagedIcon';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
-  import Icon from '@iconify/svelte';
   import Modal from '../shared/Modal.svelte';
-  import IconPickerModal from './IconPickerModal.svelte';
+  import TileIconField from './TileIconField.svelte';
+  import { joinOneIcon, splitOneIcon } from '$lib/icons/oneIcon';
   import { type DiscoveryDetector, type DiscoveryDetectorInput } from '$lib/utils/api';
   import DiscoveryCategoryField from './DiscoveryCategoryField.svelte';
   import { checkPattern, checkHeaderPattern, checkCertName, MAX_PER_LIST } from '$lib/settings/detectorPatterns';
@@ -20,8 +19,11 @@
   let name = $state(detector?.name ?? '');
   // svelte-ignore state_referenced_locally
   let description = $state(detector?.description ?? '');
+  // The icon, in the icon editor's two fields (one string on the server: $lib/icons/oneIcon).
   // svelte-ignore state_referenced_locally
-  let icon = $state(detector?.icon ?? '');
+  const startIcon = splitOneIcon(detector?.icon);
+  let icon = $state<string | undefined>(startIcon.icon);
+  let iconUrl = $state<string | undefined>(startIcon.iconUrl);
   // svelte-ignore state_referenced_locally
   let category = $state<string>(detector?.category ?? 'other');
   // svelte-ignore state_referenced_locally
@@ -55,7 +57,7 @@
 
   let saving = $state(false);
   let saveError = $state('');
-  let showIconPicker = $state(false);
+  let showIconEditor = $state(false);
 
   // The modal handles four distinct flows. They all share the same form
   // but the title and save-button text differ so the admin knows what's
@@ -190,7 +192,7 @@
       const input: DiscoveryDetectorInput = {
         name: name.trim(),
         description: description.trim(),
-        icon,
+        icon: joinOneIcon(icon, iconUrl, detector?.icon),
         category,
         ports: parsePorts(portsText),
         paths: splitLines(pathsText),
@@ -216,8 +218,8 @@
   }
 
   function handleBeforeClose(): boolean {
-    if (showIconPicker) {
-      showIconPicker = false;
+    if (showIconEditor) {
+      showIconEditor = false;
       return false;
     }
     return true;
@@ -243,28 +245,15 @@
       <input id="d-desc" type="text" bind:value={description} placeholder="Short one-line description shown in the scan results" />
     </div>
 
-    <div class="row row-split">
-      <div>
-        <label for="d-cat">Category</label>
-        <DiscoveryCategoryField id="d-cat" bind:value={category} manageLink />
-      </div>
-      <div>
-        <label for="d-icon">Icon</label>
-        <div class="icon-row">
-          <button type="button" class="icon-pick" onclick={() => (showIconPicker = true)}>
-            {#if !icon}
-              <Icon icon="mdi:image" width="22" />
-            {:else if icon.startsWith('/') || icon.startsWith('http')}
-              <img src={iconSrc(icon)} alt="" width="22" height="22" />
-            {:else if icon.includes(':')}
-              <Icon icon={icon} width="22" />
-            {:else}
-              <img src={iconSrc(`/api/icons/dashboard/${icon}.svg`)} alt="" width="22" height="22" />
-            {/if}
-            <span class="icon-label">{icon || 'Choose…'}</span>
-          </button>
-        </div>
-      </div>
+    <div class="row">
+      <label for="d-cat">Category</label>
+      <DiscoveryCategoryField id="d-cat" bind:value={category} manageLink />
+    </div>
+
+    <div class="row">
+      <span class="label-text">Icon</span>
+      <!-- THE icon field: Edit icon opens the one icon editor (a detector stores one icon, no background colour). -->
+      <TileIconField bind:icon bind:iconUrl bind:open={showIconEditor} emptyIsNoIcon background={false} ownerName={name} />
     </div>
 
     <div class="row row-split">
@@ -381,28 +370,13 @@
   {/snippet}
 </Modal>
 
-{#if showIconPicker}
-  <IconPickerModal
-    currentIcon={icon}
-    onSelect={(selection) => {
-      // The picker returns either an Iconify name (selection.icon set)
-      // or an uploaded image URL (selection.imageUrl set, icon empty).
-      // We store both shapes in the single string field — the
-      // renderer below disambiguates by checking for a leading slash
-      // / http or an Iconify colon.
-      icon = selection.imageUrl || selection.icon;
-      showIconPicker = false;
-    }}
-    onCancel={() => (showIconPicker = false)}
-  />
-{/if}
 
 <style>
   .form { display: flex; flex-direction: column; gap: 1rem; }
   .row { display: flex; flex-direction: column; gap: 0.3rem; }
   .row-split { flex-direction: row; gap: 1rem; }
   .row-split > div { flex: 1; display: flex; flex-direction: column; gap: 0.3rem; }
-  label { font-weight: 500; font-size: 0.9rem; color: var(--text-primary); }
+  label, .label-text { font-weight: 500; font-size: 0.9rem; color: var(--text-primary); }
   input[type="text"], select, textarea {
     width: 100%; box-sizing: border-box;
   }
@@ -415,16 +389,6 @@
     padding: 0.8rem 1rem 1rem; display: flex; flex-direction: column; gap: 0.8rem;
   }
   fieldset.signatures legend { font-weight: 600; font-size: 0.9rem; padding: 0 0.5rem; }
-  .icon-row { display: flex; gap: 0.5rem; }
-  .icon-pick {
-    background: var(--bg-tertiary); color: var(--text-primary);
-    border: 1px solid var(--border); border-radius: 0.4rem;
-    padding: 0.45rem 0.6rem; cursor: pointer;
-    display: inline-flex; gap: 0.5rem; align-items: center;
-    font-size: 0.9rem; flex: 1; justify-content: flex-start;
-  }
-  .icon-pick:hover { background: var(--bg-secondary); }
-  .icon-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
   .check { display: inline-flex; gap: 0.4rem; align-items: center; cursor: pointer; }
   .enabled-row { display: flex; flex-direction: column; gap: 0.3rem; justify-content: center; }
   .error {

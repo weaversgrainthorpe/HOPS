@@ -42,6 +42,8 @@
     icon?: string;
     iconUrl?: string;
     iconBgColor?: string;
+    /** Offer the icon background colour (off where the thing stores one icon and no colour: detectors, fingerprints, Discovery categories). */
+    background?: boolean;
     onIconChange: (icon: string | undefined) => void;
     onIconUrlChange: (iconUrl: string | undefined) => void;
     onIconBgColorChange: (c: string | undefined) => void;
@@ -54,6 +56,7 @@
     icon,
     iconUrl,
     iconBgColor,
+    background = true,
     onIconChange,
     onIconUrlChange,
     onIconBgColorChange,
@@ -499,13 +502,15 @@
 
     <small class="hint">Type a name for suggestions (↑/↓ to move, Tab or Enter to accept), browse the icon library, use any name from <a href="https://icon-sets.iconify.design/" target="_blank" rel="noopener">iconify.design</a>, or upload your own</small>
 
-    <div class="icon-bg-section">
-      <ColorPicker
-        label="Icon background"
-        selectedColor={iconBgColor}
-        onSelect={onIconBgColorChange}
-      />
-    </div>
+    {#if background}
+      <div class="icon-bg-section">
+        <ColorPicker
+          label="Icon background"
+          selectedColor={iconBgColor}
+          onSelect={onIconBgColorChange}
+        />
+      </div>
+    {/if}
 
   </div>
 </Modal>

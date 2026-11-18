@@ -232,7 +232,7 @@ describe('EntryEditModal sections, words and Text colour', () => {
     open({ ...entry, type: 'note', url: '', icon: '' });
     await tick();
     expect(screen.getByLabelText('Body text')).toBeTruthy();
-    expect(screen.getByRole('button', { name: /Edit icon/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Choose an icon/ })).toBeTruthy();
     expect(screen.queryByLabelText('Open mode')).toBeNull();
     // Icon opacity only once the note has an icon.
     expect(screen.queryByRole('slider', { name: /^Icon opacity/ })).toBeNull();

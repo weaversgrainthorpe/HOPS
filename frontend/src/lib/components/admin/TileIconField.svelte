@@ -1,8 +1,10 @@
 <script lang="ts">
   /**
-   * THE tile icon field: a preview with the icon's name, which opens the icon picker (IconEditModal:
-   * the library, an Iconify name, an upload, the icon background), and No icon beside it. Used by the
-   * tile dialog and by Add to HOPS, so a tile's icon is chosen the same way everywhere.
+   * THE icon field: a preview with the icon's name, which opens the one icon editor (IconEditModal:
+   * the icon library, an Iconify name, an upload, From address, the icon background), and No icon
+   * beside it. Every place that sets an icon draws it, so an icon is chosen the same way everywhere:
+   * the tile dialog, Add to HOPS, the folder and tab dialogs, detectors, icon fingerprints and
+   * Discovery categories (ruled by a grep guard, oneIconWay.test.ts).
    */
   import { iconSrc } from '$lib/utils/packagedIcon';
   import Icon from '@iconify/svelte';
@@ -18,8 +20,15 @@
     iconBgColor?: string;
     /** The tile is drawn as text only (no icon). */
     noIcon?: boolean;
-    /** A note: no icon is simply no icon (never "text only"), and No icon shows only when it has one. */
-    isNote?: boolean;
+    /**
+     * Nothing chosen means no icon (a note, a folder, a tab, a detector…): never "text only" or a
+     * default icon, and No icon shows only when it has one.
+     */
+    emptyIsNoIcon?: boolean;
+    /** The icon editor offers an icon background colour (off where the thing stores none). */
+    background?: boolean;
+    /** The field can't be changed now (the reason is said beside it). */
+    disabled?: boolean;
     /** The tile's name: an upload's name when its file name gives none. */
     ownerName?: string;
     /** The icon picker is open (the dialog's Escape closes it first). */
@@ -33,7 +42,9 @@
     iconUrl = $bindable(),
     iconBgColor = $bindable(),
     noIcon = $bindable(),
-    isNote = false,
+    emptyIsNoIcon = false,
+    background = true,
+    disabled = false,
     ownerName = '',
     open = $bindable(false),
     foundCandidate = false
@@ -44,22 +55,23 @@
     if (iconUrl) void ensureIconLibrary();
   });
 
-  const textOnlyChosen = $derived(!isNote && noIcon === true);
+  const textOnlyChosen = $derived(!emptyIsNoIcon && noIcon === true);
+  const nothingChosen = $derived(textOnlyChosen || (emptyIsNoIcon && !icon && !iconUrl));
   function chooseNoIcon() {
     icon = '';
     iconUrl = undefined;
-    if (!isNote) noIcon = true;
+    if (!emptyIsNoIcon) noIcon = true;
   }
 </script>
 
 <div class="icon-row">
-  <button type="button" class="icon-summary" onclick={() => (open = true)}>
+  <button type="button" class="icon-summary" onclick={() => (open = true)} {disabled}>
     <span class="icon-preview-tile"
-          class:has-bg={iconBgColor && !textOnlyChosen}
-          class:no-icon={textOnlyChosen}
-          style:background-color={textOnlyChosen ? undefined : iconBgColor}>
-      {#if textOnlyChosen}
-        <!-- nothing: the tile is text only -->
+          class:has-bg={iconBgColor && !nothingChosen}
+          class:no-icon={nothingChosen}
+          style:background-color={nothingChosen ? undefined : iconBgColor}>
+      {#if nothingChosen}
+        <!-- nothing: no icon (a tile drawn as text only) -->
       {:else if iconUrl}
         <img src={iconSrc(iconUrl)} alt="" data-testid="icon-summary-image" />
       {:else if icon}
@@ -77,7 +89,7 @@
         {iconUrlSummary(iconUrl, $iconLibrary)}
       {:else if icon}
         <code>{icon}</code>
-      {:else if isNote}
+      {:else if emptyIsNoIcon}
         No icon
       {:else}
         Default icon
@@ -85,15 +97,15 @@
     </span>
     <span class="edit-cta">
       <Icon icon="mdi:pencil" width="16" />
-      {textOnlyChosen ? 'Choose an icon' : 'Edit icon'}
+      {nothingChosen ? 'Choose an icon' : 'Edit icon'}
     </span>
   </button>
-  {#if !textOnlyChosen && (!isNote || icon || iconUrl)}
+  {#if !textOnlyChosen && (!emptyIsNoIcon || icon || iconUrl) && !disabled}
     <NoIconButton onclick={chooseNoIcon} />
   {/if}
 </div>
 
-{#if foundCandidate && iconUrl && !(noIcon && !isNote)}
+{#if foundCandidate && iconUrl && !(noIcon && !emptyIsNoIcon)}
   <small class="found-note" data-testid="found-icon-note">Added to Settings › Icons › Discovered when the tile is made, and the tile uses it from there.</small>
 {/if}
 
@@ -103,6 +115,7 @@
     {icon}
     {iconUrl}
     {iconBgColor}
+    {background}
     onIconChange={(v) => { icon = v ?? ''; if (v) noIcon = undefined; }}
     onIconUrlChange={(v) => { iconUrl = v; if (v) noIcon = undefined; }}
     onIconBgColorChange={(v) => (iconBgColor = v)}
@@ -148,7 +161,12 @@
     transition: border-color 0.15s, background 0.15s;
   }
 
-  .icon-summary:hover {
+  .icon-summary:disabled {
+    cursor: not-allowed;
+    opacity: var(--disabled-opacity);
+  }
+
+  .icon-summary:hover:not(:disabled) {
     border-color: var(--accent);
     background: var(--bg-tertiary);
   }

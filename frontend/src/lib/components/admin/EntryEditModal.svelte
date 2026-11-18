@@ -957,7 +957,7 @@
         <span class="label">Icon</span>
         <TileIconField bind:icon={editedEntry.icon} bind:iconUrl={editedEntry.iconUrl}
           bind:iconBgColor={editedEntry.iconBgColor} bind:noIcon={editedEntry.noIcon}
-          bind:open={showIconEditor} {isNote} ownerName={editedEntry.name}
+          bind:open={showIconEditor} emptyIsNoIcon={isNote} ownerName={editedEntry.name}
           foundCandidate={isFoundIconCandidate(editedEntry.iconUrl) && (forRow || editedEntry.iconUrl === suggested?.iconUrl)} />
       </div>
 

@@ -1,11 +1,7 @@
 <script lang="ts">
-  import { iconSrc } from '$lib/utils/packagedIcon';
   import Icon from '@iconify/svelte';
-  import ColoredIcon from '../ColoredIcon.svelte';
   import BackgroundConfigModal from './BackgroundConfigModal.svelte';
-  import IconEditModal from './IconEditModal.svelte';
-  import { iconLibrary, ensureIconLibrary } from '$lib/icons/iconLibrary';
-  import { iconUrlSummary } from '$lib/icons/iconManage';
+  import TileIconField from './TileIconField.svelte';
   import Modal from '../shared/Modal.svelte';
   import ActionButton from '../shared/ActionButton.svelte';
   import type { Background } from '$lib/types';
@@ -15,7 +11,6 @@
   import StatusCheckSetting from '../editor/StatusCheckSetting.svelte';
   import { gateSetting, type GateSetting, type StatusContext } from '$lib/editor/statusChecks';
   import ColourBlock from '../editor/ColourBlock.svelte';
-  import NoIconButton from '../editor/NoIconButton.svelte';
   import { textColourOn, type TextColorMode } from '$lib/utils/colorContrast';
 
   // Close modal when edit mode is turned off
@@ -66,13 +61,9 @@
   // svelte-ignore state_referenced_locally
   let name = $state(tabName);
   // svelte-ignore state_referenced_locally
-  let icon = $state(tabIcon || '');
+  let icon = $state<string | undefined>(tabIcon || '');
   // svelte-ignore state_referenced_locally
-  let iconUrl = $state(tabIconUrl || '');
-  // The summary names an image icon from the icon library ("Uploaded icon: <name>").
-  $effect(() => {
-    if (iconUrl) void ensureIconLibrary();
-  });
+  let iconUrl = $state<string | undefined>(tabIconUrl || '');
   // svelte-ignore state_referenced_locally
   let iconBgColor = $state<string | undefined>(tabIconBgColor);
   // svelte-ignore state_referenced_locally
@@ -135,11 +126,6 @@
     showBackgroundConfig = false;
   }
 
-  // Icon picking lives in IconEditModal; No icon (beside it, as in the tile dialog) removes it.
-  function chooseNoIcon() {
-    icon = '';
-    iconUrl = '';
-  }
 </script>
 
 <Modal
@@ -162,40 +148,10 @@
       />
     </div>
 
-    <!-- Icon: small preview + button to open the icon sub-modal. -->
+    <!-- Icon: THE icon field (the tile dialog's): Edit icon opens the one icon editor; No icon beside it. -->
     <div class="form-group">
       <span class="label">Icon</span>
-      <div class="icon-row">
-      <button type="button" class="icon-summary" onclick={() => showIconEditor = true}>
-        <!-- A tab with no icon shows none: the preview is empty then (never a stand-in icon). -->
-        <span class="icon-preview-tile"
-              class:has-bg={iconBgColor && (icon || iconUrl)}
-              class:no-icon={!icon && !iconUrl}
-              style:background-color={icon || iconUrl ? iconBgColor : undefined}>
-          {#if iconUrl}
-            <img src={iconSrc(iconUrl)} alt="" />
-          {:else if icon}
-            <ColoredIcon {icon} width="28" />
-          {/if}
-        </span>
-        <span class="icon-summary-text">
-          {#if iconUrl}
-            {iconUrlSummary(iconUrl, $iconLibrary)}
-          {:else if icon}
-            <code>{icon}</code>
-          {:else}
-            No icon
-          {/if}
-        </span>
-        <span class="edit-cta">
-          <Icon icon="mdi:pencil" width="16" />
-          {icon || iconUrl ? 'Edit icon' : 'Choose an icon'}
-        </span>
-      </button>
-      {#if icon || iconUrl}
-        <NoIconButton onclick={chooseNoIcon} />
-      {/if}
-      </div>
+      <TileIconField bind:icon bind:iconUrl bind:iconBgColor bind:open={showIconEditor} emptyIsNoIcon ownerName={name} />
     </div>
 
     <ColourBlock idPrefix="tab" {color} onColor={(c) => (color = c)}
@@ -270,18 +226,6 @@
   />
 {/if}
 
-{#if showIconEditor}
-  <IconEditModal
-    ownerName={name}
-    {icon}
-    {iconUrl}
-    {iconBgColor}
-    onIconChange={(v) => icon = v ?? ''}
-    onIconUrlChange={(v) => iconUrl = v ?? ''}
-    onIconBgColorChange={(v) => iconBgColor = v}
-    onClose={() => showIconEditor = false}
-  />
-{/if}
 
 <style>
   /* Modal body already pads; no extra padding here. */
@@ -289,89 +233,10 @@
     padding: 0;
   }
 
-  /* Icon summary row — clickable button that opens the icon sub-modal. */
-  .icon-summary {
-    display: flex;
-    align-items: center;
-    gap: 0.75rem;
-    width: 100%;
-    padding: 0.6rem 0.85rem;
-    border: 1px solid var(--border);
-    border-radius: 0.5rem;
-    background: var(--bg-secondary);
-    color: var(--text-primary);
-    cursor: pointer;
-    text-align: left;
-    transition: border-color 0.15s, background 0.15s;
-  }
-
-  .icon-summary:hover {
-    border-color: var(--accent);
-    background: var(--bg-tertiary);
-  }
-
-  .icon-preview-tile {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 2.25rem;
-    height: 2.25rem;
-    border-radius: 0.4rem;
-    color: var(--accent-text);
-    flex-shrink: 0;
-  }
-
-  .icon-preview-tile.has-bg {
-    padding: 0.25rem;
-  }
-
-  .icon-preview-tile.no-icon {
-    border: 1px dashed var(--border);
-  }
-
-  /* The icon summary and No icon side by side, as in the tile dialog. */
-  .icon-row {
-    display: flex;
-    gap: 0.5rem;
-    align-items: stretch;
-  }
-
-  .icon-row .icon-summary {
-    flex: 1 1 auto;
-    min-width: 0;
-  }
-
   .label {
     font-weight: 500;
     font-size: 0.875rem;
     color: var(--text-primary);
-  }
-
-  .icon-preview-tile img {
-    width: 100%;
-    height: 100%;
-    object-fit: contain;
-  }
-
-  .icon-summary-text {
-    flex: 1;
-    color: var(--text-secondary);
-    font-size: 0.875rem;
-  }
-
-  .icon-summary-text code {
-    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-    font-size: 0.85em;
-    color: var(--text-primary);
-  }
-
-  .edit-cta {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.3rem;
-    color: var(--accent-text);
-    font-size: 0.875rem;
-    font-weight: 500;
   }
 
   .colour-problem {
@@ -470,6 +335,4 @@
     font-size: 0.875rem;
     color: var(--text-secondary);
   }
-
-  /* Old inline-icon CSS removed — IconEditModal owns the picker UI now. */
 </style>
