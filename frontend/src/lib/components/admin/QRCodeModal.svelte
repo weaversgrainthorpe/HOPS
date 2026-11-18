@@ -1,11 +1,11 @@
 <script lang="ts">
+  import CopyButton from '$lib/components/shared/CopyButton.svelte';
   import { downloadBlob, downloadName } from '$lib/utils/download';
   import { buildQrSvg, withNameLabel } from '$lib/utils/qrLogo';
   import Icon from '@iconify/svelte';
   import Modal from '$lib/components/shared/Modal.svelte';
   import Button from '$lib/components/shared/Button.svelte';
   import { toast } from '$lib/stores/toast';
-  import { copyText, copyFailText } from '$lib/utils/clipboard';
   import { dashboardHref } from '$lib/stores/config';
 
   interface Props {
@@ -41,14 +41,6 @@
       });
   });
 
-  async function handleCopy() {
-    try {
-      await copyText(fullUrl);
-      toast.success('Copied the address');
-    } catch (e) {
-      toast.error(copyFailText('address', e));
-    }
-  }
 
   function handleDownload() {
     if (!qrSvg) return;
@@ -92,15 +84,7 @@
       <p class="qr-hint">Scan with a phone camera to open this dashboard.</p>
       <div class="url-row">
         <code class="url-text" title={fullUrl}>{fullUrl}</code>
-        <button
-          type="button"
-          class="copy-btn"
-          onclick={handleCopy}
-          title="Copy address"
-          aria-label="Copy address"
-        >
-          <Icon icon="mdi:content-copy" width="18" />
-        </button>
+        <CopyButton text={fullUrl} what="address" label="Copy address" iconOnly />
       </div>
     {:else}
       <div class="loading">
@@ -184,23 +168,7 @@
     background: transparent;
   }
 
-  .copy-btn {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background: transparent;
-    border: none;
-    cursor: pointer;
-    color: var(--text-secondary);
-    padding: 0.375rem;
-    border-radius: var(--radius-sm);
-    transition: all var(--transition-normal);
-  }
 
-  .copy-btn:hover {
-    background: var(--bg-secondary);
-    color: var(--text-primary);
-  }
 
   .loading {
     display: flex;

@@ -2,23 +2,14 @@
   // Settings › Dashboards › Add to HOPS bookmark: the "Add to HOPS" bookmark (bookmarklet). Dragged to the bookmarks bar,
   // clicking it on any tool's page opens HOPS's /add page with that page's address, name and icon
   // filled in. It lives here because it adds tiles to dashboards, next to the dashboard list.
+  import CopyButton from '$lib/components/shared/CopyButton.svelte';
   import { onMount } from 'svelte';
-  import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import { buildBookmarklet } from '$lib/utils/addToHops';
-  import { copyText } from '$lib/utils/clipboard';
   import { toast } from '$lib/stores/toast';
 
   let href = $state('');
   onMount(() => (href = buildBookmarklet(window.location.origin)));
 
-  async function copy() {
-    try {
-      await copyText(href);
-      toast.success('Copied the bookmark code');
-    } catch (e) {
-      toast.error(`Couldn't copy (${e instanceof Error && e.message ? e.message : 'the browser refused'}): select the text below and copy it yourself.`);
-    }
-  }
 </script>
 
 <section class="bookmark" aria-labelledby="add-to-hops-title">
@@ -29,14 +20,14 @@
   </p>
   {#if href}
     <!-- svelte-ignore a11y_no_static_element_interactions -->
-    <a class="bookmarklet" {href} draggable="true" onclick={(e) => { e.preventDefault(); toast.info('Drag this button to your bookmarks bar, then click it there while on a tool’s page.'); }}>Add to HOPS</a>
+    <a class="bookmarklet" {href} draggable="true" onclick={(e) => { e.preventDefault(); toast.info("Drag this button to your bookmarks bar, then click it there while on a tool's page."); }}>Add to HOPS</a>
   {/if}
   <p class="muted">
     For desktop browsers. If your browser won't let you drag it, make a new bookmark and paste this as its address:
   </p>
   <div class="copy-row">
     <input type="text" readonly value={href} aria-label="Add to HOPS bookmark code" onfocus={(e) => (e.currentTarget as HTMLInputElement).select()} />
-    <ActionButton action="copy" onclick={copy} />
+    <CopyButton text={href} what="bookmark code" pronoun="the code below" size="medium" />
   </div>
   <p class="muted">
     Some sites block bookmarks like this one (a strict security policy), and nothing happens when you click it. There, copy

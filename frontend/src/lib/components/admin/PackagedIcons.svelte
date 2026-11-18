@@ -1,4 +1,5 @@
 <script lang="ts">
+  import CopyButton from '$lib/components/shared/CopyButton.svelte';
   import { iconSrc } from '$lib/utils/packagedIcon';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import Button from '$lib/components/shared/Button.svelte';
@@ -26,7 +27,6 @@
     type PackagedSource
   } from '$lib/icons/packagedIcons';
   import { SuggestionPreviewLoader } from '$lib/utils/suggestionPreview';
-  import { copyText } from '$lib/utils/clipboard';
 
   // The shared icon list's "Built-in icons" section (IconList: Settings › Icons and the icon picker).
   // Everything that ships with HOPS (Dashboard Icons, the Icon library, Material Design and Simple
@@ -134,14 +134,6 @@
   // Dashboard Icons images that failed to load (shown as unavailable, never a blank box).
   let brokenImages = $state<Record<string, true>>({});
 
-  async function copyName(item: PackagedIcon) {
-    try {
-      await copyText(item.name);
-      toast.success(`Copied the name "${item.name}"`);
-    } catch (e) {
-      toast.error(`Couldn't copy "${item.name}": ${e instanceof Error && e.message ? e.message : 'the browser refused'}`);
-    }
-  }
 
   const fmt = (n: number) => n.toLocaleString('en-GB');
 </script>
@@ -256,7 +248,7 @@
               {#if choosing}
                 <Button variant="secondary" size="small" icon="mdi:check" ariaLabel={`Choose ${item.label}`} onclick={() => onchoose?.(item)}>Choose</Button>
               {:else}
-                <ActionButton action="copy" iconOnly onclick={() => void copyName(item)} ariaLabel={`Copy name ${item.name}`} title="Copy name" />
+                <CopyButton text={item.name} what="name" label="Copy name" iconOnly ariaLabel={`Copy name ${item.name}`} copiedText={() => `Copied the name "${item.name}"`} />
               {/if}
             {/snippet}
           </UsageGroup>

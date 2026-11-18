@@ -5,7 +5,7 @@ import { get } from 'svelte/store';
 // A Copy button for a line to paste: a copy that worked shows a tick for a moment (with a small
 // turn-and-pop when motion is allowed) and a success toast; a failed copy shows no tick and the error toast.
 const copyText = vi.hoisted(() => vi.fn(async (_t: string) => {}));
-vi.mock('$lib/utils/clipboard', () => ({ copyText }));
+vi.mock('$lib/utils/clipboard', async () => ({ ...(await vi.importActual<object>('$lib/utils/clipboard')), copyText }));
 
 import '$lib/icons/offline-bundle'; // the icons drawn as in the app (the tick's svg is what turns)
 import CopyButton from './CopyButton.svelte';
@@ -67,7 +67,7 @@ describe('CopyButton', () => {
     copyText.mockRejectedValue(new Error('the browser refused'));
     render(CopyButton, { text: 'x', what: 'update line' });
     await fireEvent.click(screen.getByRole('button', { name: 'Copy' }));
-    await waitFor(() => expect(toasts().some((t) => t.message.startsWith("Couldn't copy the update line: the browser refused"))).toBe(true));
+    await waitFor(() => expect(toasts().some((t) => /^Couldn't copy the update line \(the browser refused\)\. Select it and press (Ctrl|Cmd)\+C\.$/.test(t.message))).toBe(true));
     expect(copied()).toBe(false);
     expect(anims).toEqual([]);
   });

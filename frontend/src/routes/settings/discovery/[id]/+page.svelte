@@ -1,4 +1,5 @@
 <script lang="ts">
+  import CopyButton from '$lib/components/shared/CopyButton.svelte';
   import BackLink from '$lib/components/shared/BackLink.svelte';
   import { iconSrc } from '$lib/utils/packagedIcon';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
@@ -18,7 +19,6 @@
   import { isAuthenticated, waitForAuthChecked } from '$lib/stores/auth';
   import { isValidUrl } from '$lib/utils/url';
   import { toast } from '$lib/stores/toast';
-  import { copyText, copyFailText } from '$lib/utils/clipboard';
   import { confirm } from '$lib/stores/confirmModal';
   import { loadConfig, applySavedLayout, dashboardHref, showSaveWarning } from '$lib/stores/config';
   import {
@@ -430,14 +430,6 @@
     return !lower.startsWith('http://') && !lower.startsWith('https://');
   }
 
-  async function copyToClipboard(text: string) {
-    try {
-      await copyText(text);
-      toast.success('Copied the address');
-    } catch (e) {
-      toast.error(copyFailText('address', e, 'the address field'));
-    }
-  }
 
   // Rows where the bundled detectors didn't identify the service — the
   // bootstrap-detector affordance is most useful here, since the admin
@@ -1116,12 +1108,12 @@
                      Names say which result each button belongs to. -->
                 <div class="row-actions" role="group" aria-label={`Actions for ${rowName}`}>
                   {#if isCopyOnlyURL(addr)}
-                    <ActionButton
-                      action="copy"
-                      small
+                    <CopyButton
+                      text={addr}
+                      what="address"
+                      pronoun="the address field"
                       class="copy-btn"
                       ariaLabel={`Copy the address of ${rowName}`}
-                      onclick={() => copyToClipboard(addr)}
                       title="Copy the address, to paste into the program that opens it"
                     />
                   {:else if isValidUrl(addr)}

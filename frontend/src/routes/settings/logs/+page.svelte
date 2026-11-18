@@ -1,4 +1,5 @@
 <script lang="ts">
+  import CopyButton from '$lib/components/shared/CopyButton.svelte';
   import { downloadBlob, downloadName } from '$lib/utils/download';
   import { errorReason } from '$lib/utils/errors';
   import { onMount, tick } from 'svelte';
@@ -6,7 +7,6 @@
   import Button from '$lib/components/shared/Button.svelte';
   import LoadError from '$lib/components/shared/LoadError.svelte';
   import { toast } from '$lib/stores/toast';
-  import { copyText, copyFailText } from '$lib/utils/clipboard';
   import { getLogs } from '$lib/utils/api';
   import {
     LEVEL_OPTIONS,
@@ -97,17 +97,6 @@
     return () => clearInterval(id);
   });
 
-  async function copy() {
-    if (!data) return;
-    const text = logText(data, dataLevel);
-    try {
-      await copyText(text);
-      const n = data.records.length;
-      toast.success(`Copied ${n} log line${n === 1 ? '' : 's'}`);
-    } catch (e) {
-      toast.error(`${copyFailText('log', e, 'it')} Or use Download.`);
-    }
-  }
 
   function download() {
     if (!data) return;
@@ -146,7 +135,13 @@
       <input type="checkbox" bind:checked={autoRefresh} />
       <span>Auto-refresh (5 s)</span>
     </label>
-    <ActionButton action="copy" small onclick={copy} disabled={!data} />
+    <CopyButton
+      text={() => (data ? logText(data, dataLevel) : '')}
+      what="log"
+      failExtra="Or use Download."
+      copiedText={() => { const n = data?.records.length ?? 0; return `Copied ${n} log line${n === 1 ? '' : 's'}`; }}
+      disabled={!data}
+    />
     <Button variant="secondary" size="small" icon="mdi:download" onclick={download} disabled={!data}>Download</Button>
   </div>
 </div>

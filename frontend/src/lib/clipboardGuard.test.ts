@@ -25,4 +25,14 @@ describe('clipboard use', () => {
       .filter((rel) => /navigator\s*(\.\s*clipboard|\[\s*['"`]clipboard['"`]\s*\])/.test(readFileSync(join(SRC, rel), 'utf8')));
     expect(bad, `use copyText from $lib/utils/clipboard instead in: ${bad.join(', ')}`).toEqual([]);
   });
+
+  // UI rulebook 56 (Task 74, audit D13): every copy is the shared CopyButton, with its one success toast,
+  // its tick and its one failure sentence (copyFailText).
+  it('copyText is called only by CopyButton', () => {
+    const bad = shippedFiles(SRC)
+      .map((f) => f.slice(SRC.length + 1))
+      .filter((rel) => rel !== join('lib', 'utils', 'clipboard.ts') && rel !== join('lib', 'components', 'shared', 'CopyButton.svelte'))
+      .filter((rel) => /\bcopyText\(/.test(readFileSync(join(SRC, rel), 'utf8')));
+    expect(bad).toEqual([]);
+  });
 });

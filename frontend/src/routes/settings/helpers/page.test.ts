@@ -19,7 +19,7 @@ vi.mock('$lib/utils/api', async () => ({
 	...api
 }));
 const copyText = vi.hoisted(() => vi.fn(async () => {}));
-vi.mock('$lib/utils/clipboard', () => ({ copyText }));
+vi.mock('$lib/utils/clipboard', async () => ({ ...(await vi.importActual<object>('$lib/utils/clipboard')), copyText }));
 
 vi.mock('$lib/utils/showIt', () => ({ showOnDashboard: vi.fn() }));
 // The page's Save for the leave prompt, as registered (the prompt itself is editSession's, tested there).

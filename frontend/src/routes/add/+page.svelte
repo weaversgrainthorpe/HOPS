@@ -1,4 +1,5 @@
 <script lang="ts">
+  import CopyButton from '$lib/components/shared/CopyButton.svelte';
   import { errorReason } from '$lib/utils/errors';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import PanelClose from '$lib/components/shared/PanelClose.svelte';
@@ -36,7 +37,6 @@
   import { session, parkedDraft, begin, apply } from '$lib/stores/editSession';
   import { editMode } from '$lib/stores/editMode';
   import { toast } from '$lib/stores/toast';
-  import { copyText, copyFailText } from '$lib/utils/clipboard';
   import { watchPresence, chooseRoute, newId, type Presence, type PresenceWatch, type AddRoute } from '$lib/utils/editPresence';
   import {
     parseAddParams, foldersOf, readLastTarget, writeLastTarget, readLastViewed, resolveAddDefault,
@@ -353,15 +353,14 @@
   }
 
   /** The tile's details as text, to paste somewhere when the hand-off failed. */
-  async function copyDetails() {
+  function detailsText(): string {
     const shown = iconUrl || icon;
-    const text = [`Name: ${cleanName(name)}`, `Address: ${url.trim()}`, ...(shown ? [`Icon: ${shown}`] : [])].join('\n');
-    try {
-      await copyText(text);
-      copyNote = 'Copied the details.';
-    } catch (e) {
-      copyNote = `${copyFailText('details', e, 'them')} The details: ${text.replace(/\n/g, ' · ')}`;
-    }
+    return [`Name: ${cleanName(name)}`, `Address: ${url.trim()}`, ...(shown ? [`Icon: ${shown}`] : [])].join('\n');
+  }
+  // The result shows in the note under the buttons (it has a place on screen: no toast as well); a failure
+  // also shows the details themselves, to select by hand.
+  function copyResult(ok: boolean, message: string) {
+    copyNote = ok ? `${message}.` : `${message} The details: ${detailsText().replace(/\n/g, ' · ')}`;
   }
 
   /** Into this tab's edit draft (an undoable edit, saved with the rest), then back to the editor on it. */
@@ -498,7 +497,7 @@
         {#if error}<p class="error" role="alert" id="add-error">{error}</p>{/if}
         {#if handoffFailed}
           <div class="actions">
-            <button type="button" class="btn-secondary" onclick={copyDetails}>Copy the details</button>
+            <CopyButton text={detailsText} what="details" label="Copy the details" pronoun="them" size="medium" onresult={copyResult} />
             <ActionButton action="retry" disabled={busy} onclick={() => add(undefined, true)} />
           </div>
           {#if copyNote}<p class="muted small" role="status">{copyNote}</p>{/if}
