@@ -12,8 +12,11 @@
   import { humanDay, humanDayTime } from '$lib/utils/humanDate';
   import { rememberComputerNames } from '$lib/helper/runs';
   import CopyButton from '$lib/components/shared/CopyButton.svelte';
-  import PlacesList from '$lib/components/shared/PlacesList.svelte';
-  import { config, configError, needsWholeConfig } from '$lib/stores/config';
+  import { type Place } from '$lib/components/shared/PlacesList.svelte';
+  import InUseDeleteDialog from '$lib/components/admin/InUseDeleteDialog.svelte';
+  import { confirm } from '$lib/stores/confirmModal';
+  import { PUT_TO_USE_SINCE, uncheckedDeleteText, unusedDeleteText } from '$lib/utils/deleteQuestions';
+  import { config, configError, loadConfig, needsWholeConfig } from '$lib/stores/config';
   import { tilesUsingComputer } from '$lib/helper/computerTiles';
   import LoadError from '$lib/components/shared/LoadError.svelte';
   import {
@@ -23,6 +26,7 @@
     mintHelperCode,
     renameHelperComputer,
     removeHelperComputer,
+    ComputerInUseError,
     getHelperActions
   } from '$lib/utils/api';
   import {
@@ -64,6 +68,9 @@
 
   // Removed on this page: kept in view with the uninstall command until dismissed.
   let removed = $state<Record<string, true>>({});
+  // Remove from HOPS with tiles that run on it: the one in-use question (InUseDeleteDialog), as an icon's.
+  let removing = $state<{ computer: Computer; places: Place[]; note: string; error: string; busy: boolean } | null>(null);
+  // A remove that failed after a plain confirm: said on the computer's entry until the next try.
   let removeError = $state<Record<string, string>>({});
   let renameError = $state<Record<string, string>>({});
   // A computer's name as typed, until saved (Save) or put back (Cancel). Only the computers being
@@ -75,7 +82,7 @@
   const actionsAskedFor: Record<string, string> = {};
 
   // Manage: one menu and one panel open at a time.
-  type PanelKind = 'update' | 'move' | 'uninstall' | 'remove';
+  type PanelKind = 'update' | 'move' | 'uninstall';
   let menuFor = $state<string | null>(null);
   let panel = $state<{ id: string; kind: PanelKind } | null>(null);
 
@@ -485,21 +492,62 @@
     renameError = errors;
   }
 
-  async function remove(c: Computer) {
-    try {
-      await removeHelperComputer(c.id);
-      removed = { ...removed, [c.id]: true };
-      // Its panel and Manage go: focus moves to its Dismiss, never lost to the page.
-      void tick().then(() => document.querySelector<HTMLElement>(`[data-computer-id="${c.id}"] .dismiss`)?.focus());
-      // Forgotten at once: if it is paired again it slides in as new.
-      lastOnline?.delete(c.id);
-      delete actionsAskedFor[c.id];
-      panel = null;
-      const { [c.id]: _, ...rest } = removeError;
-      removeError = rest;
-    } catch (e) {
-      removeError = { ...removeError, [c.id]: errText(e) };
+  /** What removing does, said in every Remove question. */
+  const REMOVE_EFFECT = 'Its helper can no longer reach HOPS, and tiles that run its scripts stop working.';
+
+  /**
+   * Manage › Remove from HOPS: the delete question icons and pictures use. Tiles run on it: the in-use
+   * question, each with Locate. None: a plain confirm. The dashboards couldn't be read: the confirm says
+   * so, and the server checks as it removes and refuses if a tile uses it.
+   */
+  async function askRemove(c: Computer) {
+    closeMenu(false);
+    panel = null;
+    const users = tilesUsing(c.id);
+    if (users && users.length > 0) {
+      removing = { computer: c, places: users, note: '', error: '', busy: false };
+      return;
     }
+    const why = users === null ? `the dashboards haven't loaded${$configError ? `: ${$configError}` : ''}` : '';
+    const ok = await confirm({
+      title: `Remove "${c.name}" from HOPS?`,
+      message: `${REMOVE_EFFECT} ${users === null ? uncheckedDeleteText(why, 'removing') : unusedDeleteText('tile')}`,
+      confirmText: 'Remove',
+      confirmStyle: 'danger'
+    });
+    if (ok) await remove(c, false);
+  }
+
+  /** Remove it (force: the admin saw the tiles that use it). Every failure is shown. */
+  async function remove(c: Computer, force: boolean) {
+    if (removing) removing = { ...removing, busy: true, error: '' };
+    const { [c.id]: _, ...rest } = removeError;
+    removeError = rest;
+    try {
+      await removeHelperComputer(c.id, { force });
+    } catch (e) {
+      if (e instanceof ComputerInUseError && !force) {
+        // Put to use since the list was read: read the dashboards again and ask with the places.
+        await loadConfig();
+        const users = tilesUsing(c.id);
+        if (users && users.length > 0) {
+          removing = { computer: c, places: users, note: PUT_TO_USE_SINCE, error: '', busy: false };
+          return;
+        }
+      }
+      const text = `Couldn't remove "${c.name}": ${errText(e)}`;
+      if (removing) removing = { ...removing, busy: false, error: text };
+      else removeError = { ...removeError, [c.id]: text };
+      return;
+    }
+    removing = null;
+    removed = { ...removed, [c.id]: true };
+    // Its Manage goes: focus moves to its Dismiss, never lost to the page.
+    void tick().then(() => document.querySelector<HTMLElement>(`[data-computer-id="${c.id}"] .dismiss`)?.focus());
+    // Forgotten at once: if it is paired again it slides in as new.
+    lastOnline?.delete(c.id);
+    delete actionsAskedFor[c.id];
+    toast.success(`Removed "${c.name}" from HOPS`);
   }
 
   function dismiss(c: Computer) {
@@ -728,13 +776,14 @@
                       <button type="button" onclick={() => choose(c, 'move')}><span class="t">HOPS has a new address</span><span class="d">Points this computer at it. Keeps its tiles.</span></button>
                       <button type="button" onclick={() => choose(c, 'uninstall')}><span class="t">Uninstall the helper from {c.name}</span><span class="d">Takes the helper off. Your scripts stay.</span></button>
                     {/if}
-                    <button type="button" class="danger" onclick={() => choose(c, 'remove')}><span class="t">Remove from HOPS</span><span class="d">Its tiles stop working.</span></button>
+                    <button type="button" class="danger" onclick={() => void askRemove(c)}><span class="t">Remove from HOPS</span><span class="d">Its tiles stop working.</span></button>
                   </div>
                 {/if}
               </div>
             {/if}
           </div>
           {#if renameError[c.id]}<p class="field-error" role="alert">Couldn't rename it: {renameError[c.id]}</p>{/if}
+          {#if removeError[c.id]}<p class="field-error" role="alert">{removeError[c.id]}</p>{/if}
 
           {#if state === 'removed'}
             <p class="small">{stateText(c, state, hopsVersion, now)}</p>
@@ -771,7 +820,7 @@
                   Another computer named '{c.name}' was added after this one (on {when(newerSameName[c.id].createdAt)}). If it's the same
                   computer, this one is out of date: remove it.
                 </span>
-                <button type="button" class="btn-secondary small-btn" onclick={() => choose(c, 'remove')}>Remove this one</button>
+                <button type="button" class="btn-secondary small-btn" onclick={() => void askRemove(c)}>Remove this one</button>
               </div>
             {/if}
 
@@ -783,8 +832,8 @@
             {/if}
 
             {#if open}
-              <div class="panel" id="panel-{c.id}" tabindex="-1" role="group" aria-label={open === 'remove' ? `Remove ${c.name}?` : undefined}>
-                {#if open !== 'remove'}<PanelClose onclick={() => closePanel(c)} />{/if}
+              <div class="panel" id="panel-{c.id}" tabindex="-1" role="group">
+                <PanelClose onclick={() => closePanel(c)} />
                 {#if open === 'update' && platform}
                   <p class="hint">Update the HOPS helper on {c.name} to this HOPS's version. It keeps its pairing and folder. {whereToRun(platform)}</p>
                   {#if info && !savedAddress}
@@ -836,28 +885,6 @@
                   <p class="hint">Takes the HOPS helper off {c.name}. Its HOPS actions folder and your scripts stay. {whereToRun(platform, true)}</p>
                   {@render uninstallCmd(platform, c.id)}
                   <p class="muted small">Then remove the computer here (Manage › Remove from HOPS): until you do, a copy of its old connection key still works.</p>
-                {:else if open === 'remove'}
-                  {@const users = tilesUsing(c.id)}
-                  <p>
-                    Remove '{c.name}' from HOPS? Its helper can no longer reach HOPS, and tiles that run its scripts stop working.
-                  </p>
-                  <!-- The tiles that stop working, with Locate each (the same list as an icon in use); never
-                       "none" when the dashboards could not be read. -->
-                  {#if users === null}
-                    <p class="field-error" role="alert" data-computer-tiles="unknown">Couldn't check which tiles use it: the dashboards haven't loaded{$configError ? ` (${$configError})` : ''}. Reload the page to see them before you remove it.</p>
-                  {:else if users.length === 0}
-                    <p data-computer-tiles="none">No tiles use this computer.</p>
-                  {:else}
-                    <p data-computer-tiles="some">{users.length === 1 ? 'This tile uses it' : `These ${users.length} tiles use it`}:</p>
-                    <PlacesList label="Tiles that use {c.name}" places={users} />
-                  {/if}
-                  {#if platform}<p>{takeOffText(platform, 'Then, to take the HOPS helper off that computer')}</p>{/if}
-                  {#if platform}{@render uninstallCmd(platform, c.id)}{/if}
-                  {#if removeError[c.id]}<p class="field-error" role="alert">Couldn't remove it: {removeError[c.id]}</p>{/if}
-                  <div class="buttons">
-                    <ActionButton action="cancel" small onclick={() => closePanel(c)} />
-                    <ActionButton action="delete" small label="Remove '{c.name}'" onclick={() => void remove(c)} />
-                  </div>
                 {/if}
               </div>
             {/if}
@@ -1007,6 +1034,23 @@
     </ol>
   {/if}
 </section>
+
+{#if removing}
+  {@const r = removing}
+  <!-- The one in-use question (icons and pictures ask it the same way): the tiles, each with Locate. -->
+  <InUseDeleteDialog
+    id="computer-in-use"
+    title={`Remove "${r.computer.name}" from HOPS?`}
+    places={r.places.map((p) => ({ label: p.label, usage: { key: p.key, kind: 'tile', name: p.label, path: '', locate: p.locate } }))}
+    afterText={`${REMOVE_EFFECT} Its uninstall command is shown here afterwards.`}
+    verb="remove"
+    note={r.note}
+    error={r.error}
+    busy={r.busy}
+    oncancel={() => (removing = null)}
+    ondelete={() => void remove(r.computer, true)}
+  />
+{/if}
 
 <style>
   .hint {
@@ -1260,9 +1304,6 @@
   .panel:focus {
     outline: none;
   }
-  .panel[aria-label] {
-    border-color: var(--color-error-text);
-  }
   .banner {
     display: flex;
     flex-wrap: wrap;
@@ -1399,7 +1440,7 @@
     font-weight: 700;
     font-size: 0.85rem;
     background: var(--accent-solid);
-    color: var(--on-accent, #fff);
+    color: var(--on-accent);
   }
   .num.done {
     background: var(--color-success-dark);

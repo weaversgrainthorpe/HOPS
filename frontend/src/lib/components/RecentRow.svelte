@@ -73,6 +73,7 @@
         class="recent-menu-btn"
         bind:this={menuBtn}
         aria-label="Recently used options"
+        title="Recently used options"
         aria-haspopup="menu"
         aria-expanded={menuOpen}
         onclick={() => (menuOpen = !menuOpen)}
@@ -146,22 +147,28 @@
     position: relative;
     flex: 0 0 auto;
   }
+  /* Drawn like the chips beside it (Entry .recent-chip: the panel colour, its border, 40px), with the
+     main text colour, so it reads over any dashboard background picture and in every theme preset. */
   .recent-menu-btn {
     display: inline-flex;
     align-items: center;
     justify-content: center;
+    box-sizing: border-box;
     width: 40px;
     height: 40px;
-    border-radius: 0.375rem;
-    border: 1px solid transparent;
-    background: transparent;
-    color: var(--text-secondary);
+    padding: 0;
+    border-radius: 0.5rem;
+    border: 1px solid var(--border);
+    background: var(--bg-secondary);
+    color: var(--text-primary);
     cursor: pointer;
+  }
+  .recent-menu-btn :global(svg) {
+    flex: none;
   }
   .recent-menu-btn:hover,
   .recent-menu-btn:focus-visible {
-    border-color: var(--border);
-    color: var(--text-primary);
+    background: var(--bg-tertiary);
   }
   .recent-menu {
     position: absolute;

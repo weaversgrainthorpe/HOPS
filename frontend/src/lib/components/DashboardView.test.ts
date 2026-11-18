@@ -768,7 +768,7 @@ describe('one editing flow: handle, double-click and menu for every item', () =>
     expect(get(editorMenu)).toEqual({ x: 40, y: 12, target: { kind: 'tab', id: 't2' } });
     await tick();
     const menu = screen.getByRole('menu', { name: 'Tab actions: Second' });
-    expect(within(menu).getAllByRole('menuitem').map((b) => b.textContent?.trim())).toEqual(['Edit…', 'Tick', 'Select everything on Second', 'Select all tabs', 'Move or copy to…', 'Duplicate', 'Delete']);
+    expect(within(menu).getAllByRole('menuitem').map((b) => b.textContent?.trim())).toEqual(['Edit…', 'Tick', 'Select everything on Second', 'Select all tabs', 'Move or copy to…', 'Duplicate', 'Tab order…', 'Delete']);
     await fireEvent.click(within(menu).getByRole('menuitem', { name: 'Edit…' }));
     await tick();
     expect(get(editorDialog)).toEqual({ kind: 'tab', id: 't2' });

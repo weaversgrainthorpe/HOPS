@@ -140,7 +140,7 @@
     <p class="lede">This dashboard has only one tab, so there is nothing to reorder.</p>
   {:else}
     <h2 class="section-title">Tab order: {dash.name} <span class="count">({order.length} tabs)</span></h2>
-    <p class="lede">Drag a row by its handle, use the arrow buttons, or type a position. Tick several rows to move them together. Nothing changes on the dashboard until you Save.</p>
+    <p class="lede">Drag a row by its handle, use the arrow buttons, or type a position. Tick several rows to move them together. Nothing changes on the dashboard until you Save. You can also drag tabs in edit mode.</p>
     <OrderList bind:this={list} bind:order bind:saved bind:problem names={nameOf} noun="tab" rowAttr="data-tab-row" {busy} onSave={save} />
   {/if}
 </section>

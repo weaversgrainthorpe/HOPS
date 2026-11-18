@@ -133,7 +133,26 @@ test('Clear history empties the row; the toggle persists across reloads (Theme s
   await expect(row(page)).toBeVisible();
   expect(await rowNames(page)).toEqual(['Alpha']);
 
-  await row(page).getByRole('button', { name: 'Recently used options' }).click();
+  // The options button is drawn like the chips beside it (owner: "contrast … appalling" over a picture):
+  // the chip's surface, border and height, the main text colour, and a visible name on hover.
+  const opts = row(page).getByRole('button', { name: 'Recently used options' });
+  await expect(opts).toHaveAttribute('title', 'Recently used options');
+  const look = await page.evaluate(() => {
+    const pick = (el: Element) => {
+      const c = getComputedStyle(el);
+      return { bg: c.backgroundColor, border: c.borderTopColor, h: (el as HTMLElement).getBoundingClientRect().height };
+    };
+    const btn = document.querySelector('[data-recent-row] .recent-menu-btn')!;
+    const chip = document.querySelector('[data-recent-row] .recent-chip')!;
+    return { btn: pick(btn), chip: pick(chip), color: getComputedStyle(btn).color, text: getComputedStyle(document.body).color, icon: btn.querySelector('svg')!.getBoundingClientRect().width };
+  });
+  // Its icon is drawn at full size (never squeezed by the button's padding).
+  expect(look.icon).toBe(20);
+  delete (look as { icon?: number }).icon;
+  expect(look.btn).toEqual(look.chip);
+  expect(look.btn.bg).not.toBe('rgba(0, 0, 0, 0)');
+  expect(look.color).toBe(look.text);
+  await opts.click();
   await page.getByRole('menuitem', { name: 'Clear history' }).click();
   await expect(row(page)).toHaveCount(0);
   await page.reload();

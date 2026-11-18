@@ -24,6 +24,8 @@
     places: Array<{ label: string; usage: UsagePlace }>;
     /** What the places show once it is gone (after "If you delete it: "). */
     afterText: string;
+    /** The verb, where it isn't a delete (a helper computer is removed): "remove" → "If you remove it", "Remove anyway". */
+    verb?: string;
     /** Said first, when it matters ("It has been put on a dashboard since this list was read."). */
     note?: string;
     /** A failed delete, shown in the dialog. */
@@ -34,7 +36,7 @@
     ondelete: () => void;
   }
 
-  let { id, title, places, afterText, note = '', error = '', busy = false, zIndex, oncancel, ondelete }: Props = $props();
+  let { id, title, places, afterText, verb = 'delete', note = '', error = '', busy = false, zIndex, oncancel, ondelete }: Props = $props();
 
   // Locate: a tab or folder is shown on its dashboard, a tile is found there, a dashboard is opened.
   function listed(label: string, u: UsagePlace, at: number): Place {
@@ -60,11 +62,11 @@
   <div class="dialog-form">
     <p>{#if note}{note}{' '}{/if}It is used by {places.length === 1 ? 'this place' : `these ${places.length} places`}:</p>
     <PlacesList label="Where it is used" places={shown} />
-    <p>If you delete it: {afterText}</p>
+    <p>If you {verb} it: {afterText}</p>
     {#if error}<p class="field-error" role="alert">{error}</p>{/if}
   </div>
   {#snippet footer()}
     <ActionButton action="cancel" onclick={oncancel} />
-    <ActionButton action="delete" label="Delete anyway" {busy} onclick={ondelete} />
+    <ActionButton action="delete" label={`${verb[0].toUpperCase()}${verb.slice(1)} anyway`} {busy} onclick={ondelete} />
   {/snippet}
 </Modal>

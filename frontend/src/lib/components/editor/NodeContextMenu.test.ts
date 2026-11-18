@@ -5,6 +5,9 @@ import { tick } from 'svelte';
 
 // Spy on the tree ops while keeping their real behaviour, so a test can see
 // which op an action ran AND what it did to the draft.
+const gotoMock = vi.hoisted(() => vi.fn(() => Promise.resolve()));
+vi.mock('$app/navigation', () => ({ goto: gotoMock }));
+
 vi.mock('$lib/editor/treeOps', async () => {
   const real = await vi.importActual<typeof import('$lib/editor/treeOps')>('$lib/editor/treeOps');
   const spy = <K extends keyof typeof real>(k: K) => vi.fn(real[k] as (...a: unknown[]) => unknown);
@@ -427,12 +430,19 @@ describe('NodeContextMenu — Select all', () => {
     showTabRequest.set(null);
     open({ kind: 'tab', id: 't1' });
     const names = screen.getAllByRole('menuitem').map((b) => b.textContent!.trim());
-    expect(names).toEqual(['Edit…', 'Tick', 'Select everything on Main', 'Select all tabs', 'Move or copy to…', 'Duplicate', 'Delete']);
+    expect(names).toEqual(['Edit…', 'Tick', 'Select everything on Main', 'Select all tabs', 'Move or copy to…', 'Duplicate', 'Tab order…', 'Delete']);
     await fireEvent.click(item('Select everything on Main'));
     // Directly on the tab, in reading order; never what the folders hold.
     expect(ticked()).toEqual(['a', 'b', 'f1', 'c1']);
     expect(get(ticking)).toBe(true);
     expect(get(showTabRequest)).toBe('t1');
+  });
+
+  it('Tab order… opens Settings › Dashboards › Tab order for this dashboard (owner ruling D10: both ways kept)', async () => {
+    open({ kind: 'tab', id: 't1' });
+    gotoMock.mockClear();
+    await fireEvent.click(item('Tab order…'));
+    expect(gotoMock).toHaveBeenCalledWith(`/settings/dashboards/tab-order/${encodeURIComponent(get(session)!.dashboardId)}`);
   });
 
   it('Select everything on ANOTHER tab survives the real switch to that tab (R1); a plain switch afterwards clears it', async () => {

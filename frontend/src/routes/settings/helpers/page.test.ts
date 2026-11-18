@@ -45,6 +45,8 @@ import type { Computer, InstallInfo } from '$lib/helper/computers';
 import { humanDayTime } from '$lib/utils/humanDate';
 import { get } from 'svelte/store';
 import { pageUnsaved } from '$lib/stores/editSession';
+import { confirmModalState, closeConfirmModal } from '$lib/stores/confirmModal';
+import { ComputerInUseError } from '$lib/utils/api';
 
 const hour = 3600_000;
 const iso = (ms: number) => new Date(ms).toISOString();
@@ -90,9 +92,14 @@ async function manage(name: string, job: string) {
 	await fireEvent.click(within(row(name)).getByRole('button', { name: /^Manage/ }));
 	await fireEvent.click(within(row(name)).getByRole('button', { name: new RegExp(`^${job}`) }));
 }
+/** Answer the Remove question (the shared confirm: no tiles use it, or that couldn't be checked). */
+async function answer(yes: boolean) {
+	await waitFor(() => expect(get(confirmModalState).isOpen).toBe(true));
+	closeConfirmModal(yes);
+}
 async function removeIt(name: string) {
 	await manage(name, 'Remove from HOPS');
-	await fireEvent.click(within(row(name)).getByRole('button', { name: `Remove '${name}'` }));
+	await answer(true);
 }
 const addedDay = (at: string) => new Date(at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 const startAdding = async () => fireEvent.click(await screen.findByRole('button', { name: 'Add a computer' }));
@@ -304,25 +311,24 @@ describe('/settings/helpers: your computers', () => {
 		await waitFor(() => expect(api.getHelperInstallInfo.mock.calls.length).toBe(calls + 1));
 	});
 
-	it('Remove from HOPS asks first, showing the uninstall command, then shows it removed with that command', async () => {
+	it('Remove from HOPS asks first (the shared question), then shows it removed with its uninstall command', async () => {
 		api.removeHelperComputer.mockResolvedValue(undefined);
 		render(Page);
 		await screen.findByText('Offline · last seen 3 hours ago');
 		await manage('winbox', 'Remove from HOPS');
-		const confirm = within(row('winbox')).getByRole('group', { name: 'Remove winbox?' });
-		expect(within(confirm).getByText(WIN_UNINSTALL)).toBeTruthy();
-		expect(confirm.textContent?.replace(/\s+/g, ' ')).toContain('Then, to take the HOPS helper off that computer, open PowerShell on it (click Start, type powershell, press Enter) and paste this.');
-		expect(api.removeHelperComputer).not.toHaveBeenCalled();
+		await waitFor(() => expect(get(confirmModalState).isOpen).toBe(true));
+		expect(get(confirmModalState).options?.title).toBe('Remove "winbox" from HOPS?');
+		// The dashboards aren't loaded here: said, and the server checks as it removes.
+		expect(get(confirmModalState).options?.message).toContain("Where it is used couldn't be checked");
+		expect(get(confirmModalState).options?.message).toContain('so HOPS checks before removing and stops if it is in use');
 		// Cancel leaves it.
-		await fireEvent.click(within(confirm).getByRole('button', { name: 'Cancel' }));
-		expect(within(row('winbox')).queryByRole('group', { name: 'Remove winbox?' })).toBeNull();
+		closeConfirmModal(false);
+		await new Promise((r) => setTimeout(r, 0));
+		expect(api.removeHelperComputer).not.toHaveBeenCalled();
 
-		await manage('pgdev', 'Remove from HOPS');
-		const c2 = within(row('pgdev')).getByRole('group', { name: 'Remove pgdev?' });
-		expect(within(c2).getByText('sudo /usr/local/bin/hops-helper uninstall')).toBeTruthy();
-		await fireEvent.click(within(c2).getByRole('button', { name: "Remove 'pgdev'" }));
+		await removeIt('pgdev');
 		await waitFor(() => expect(row('pgdev').dataset.state).toBe('removed'));
-		expect(api.removeHelperComputer).toHaveBeenCalledWith('a1');
+		expect(api.removeHelperComputer).toHaveBeenCalledWith('a1', { force: false });
 		expect(within(row('pgdev')).getByText(/Removed from HOPS/)).toBeTruthy();
 		// One sentence that says where and how (no "…is kept): In a terminal…").
 		expect(within(row('pgdev')).getByText(
@@ -550,8 +556,11 @@ describe('/settings/helpers: your computers', () => {
 		expect(pc('w2').querySelector('.facts')?.textContent).toContain(`added ${addedDay(newer.createdAt)}`);
 		// Its button opens this computer's Remove confirmation.
 		await fireEvent.click(within(note).getByRole('button', { name: 'Remove this one' }));
-		expect(within(pc('w1')).getByRole('group', { name: 'Remove DESKTOP-MJ2ENDD?' })).toBeTruthy();
-		expect(within(pc('w2')).queryByRole('group')).toBeNull();
+		await waitFor(() => expect(get(confirmModalState).isOpen).toBe(true));
+		expect(get(confirmModalState).options?.title).toBe('Remove "DESKTOP-MJ2ENDD" from HOPS?');
+		api.removeHelperComputer.mockResolvedValue(undefined);
+		closeConfirmModal(true);
+		await waitFor(() => expect(api.removeHelperComputer).toHaveBeenCalledWith('w1', { force: false }));
 	});
 
 	it('a failed remove says so and keeps the computer', async () => {
@@ -559,7 +568,7 @@ describe('/settings/helpers: your computers', () => {
 		render(Page);
 		await screen.findByText('Offline · last seen 3 hours ago');
 		await removeIt('pgdev');
-		expect(await within(row('pgdev')).findByText(/Couldn't remove it: HOPS couldn't remove it/)).toBeTruthy();
+		expect((await within(row('pgdev')).findByText(/Couldn't remove "pgdev": HOPS couldn't remove it/)).getAttribute('role')).toBe('alert');
 		expect(row('pgdev').dataset.state).toBe('online');
 	});
 
@@ -631,7 +640,7 @@ describe('/settings/helpers: your computers', () => {
 		await fireEvent.focusOut(first, { relatedTarget: null });
 		expect(document.getElementById('manage-menu-a1')).not.toBeNull();
 		await fireEvent.click(within(row('pgdev')).getByRole('button', { name: /^Remove from HOPS/ }));
-		expect(within(row('pgdev')).getByRole('group', { name: 'Remove pgdev?' })).toBeTruthy();
+		await answer(false);
 		// A click elsewhere on the page still closes an open menu.
 		await fireEvent.click(within(row('pgdev')).getByRole('button', { name: /^Manage/ }));
 		expect(document.getElementById('manage-menu-a1')).not.toBeNull();
@@ -833,8 +842,7 @@ describe('/settings/helpers: Add a computer', () => {
 			api.getHelperComputers.mockResolvedValue(withNew);
 			await vi.advanceTimersByTimeAsync(5_000);
 			await screen.findByText('newbox is connected.');
-			await manage('newbox', 'Remove from HOPS');
-			await fireEvent.click(within(row('newbox')).getByRole('button', { name: "Remove 'newbox'" }));
+			await removeIt('newbox');
 			await waitFor(() => expect(row('newbox').dataset.state).toBe('removed'));
 			api.getHelperComputers.mockResolvedValue([computer({})]);
 			await fireEvent.click(within(row('newbox')).getByRole('button', { name: 'Dismiss' }));
@@ -1306,30 +1314,34 @@ describe('/settings/helpers: Remove from HOPS lists the tiles that use the compu
 		configError.set(null);
 	});
 
-	it('two tiles use it: both listed with their path and a Locate each', async () => {
+	it('two tiles use it: the shared in-use question, both listed with their path and a Locate each; Remove anyway forces', async () => {
 		config.set({ schemaVersion: 3, layoutVersion: 3, dashboards: [
 			dash('d1', 'Home', [ssh('t1', 'Backup', 'a1'), ssh('t2', 'Other', 'b2'), { kind: 'folder', id: 'f', name: 'Admin', content: { children: [ssh('t3', 'Reboot', 'a1')] } }])
 		] } as unknown as Config);
+		api.removeHelperComputer.mockResolvedValue(undefined);
 		render(Page);
 		await screen.findByText('Offline · last seen 3 hours ago');
 		await manage('pgdev', 'Remove from HOPS');
-		const confirm = within(row('pgdev')).getByRole('group', { name: 'Remove pgdev?' });
-		expect(within(confirm).getByText('These 2 tiles use it:')).toBeTruthy();
-		const list = within(confirm).getByRole('list', { name: 'Tiles that use pgdev' });
-		const items = within(list).getAllByRole('listitem');
+		const dialog = await screen.findByRole('dialog', { name: 'Remove "pgdev" from HOPS?' });
+		expect(within(dialog).getByText('It is used by these 2 places:')).toBeTruthy();
+		expect(dialog.textContent).toContain('If you remove it: Its helper can no longer reach HOPS');
+		const items = within(dialog).getAllByRole('listitem');
 		expect(items.map((li) => li.querySelector('.where')?.textContent)).toEqual(['Home › Main › Backup', 'Home › Main › Admin › Reboot']);
 		await fireEvent.click(within(items[1]).getByRole('button', { name: 'Locate' }));
 		expect(showOnDashboard).toHaveBeenCalledWith(expect.objectContaining({ kind: 'tile', id: 't3', dashboardId: 'd1', tabId: 'd1-t', folderIds: ['f'] }));
+		await fireEvent.click(within(dialog).getByRole('button', { name: 'Remove anyway' }));
+		await waitFor(() => expect(api.removeHelperComputer).toHaveBeenCalledWith('a1', { force: true }));
+		await waitFor(() => expect(row('pgdev').dataset.state).toBe('removed'));
 	});
 
-	it('none use it: says so', async () => {
+	it('none use it: the plain question says so', async () => {
 		config.set({ schemaVersion: 3, layoutVersion: 3, dashboards: [dash('d1', 'Home', [ssh('t2', 'Other', 'b2')])] } as unknown as Config);
 		render(Page);
 		await screen.findByText('Offline · last seen 3 hours ago');
 		await manage('pgdev', 'Remove from HOPS');
-		const confirm = within(row('pgdev')).getByRole('group', { name: 'Remove pgdev?' });
-		expect(within(confirm).getByText('No tiles use this computer.')).toBeTruthy();
-		expect(within(confirm).queryByRole('list', { name: /Tiles that use/ })).toBeNull();
+		await waitFor(() => expect(get(confirmModalState).isOpen).toBe(true));
+		expect(get(confirmModalState).options?.message).toContain("No tile uses it. This can't be undone.");
+		closeConfirmModal(false);
 	});
 
 	it('the dashboards could not be read: says it could not check, never "no tiles"', async () => {
@@ -1338,9 +1350,20 @@ describe('/settings/helpers: Remove from HOPS lists the tiles that use the compu
 		render(Page);
 		await screen.findByText('Offline · last seen 3 hours ago');
 		await manage('pgdev', 'Remove from HOPS');
-		const confirm = within(row('pgdev')).getByRole('group', { name: 'Remove pgdev?' });
-		expect(within(confirm).queryByText('No tiles use this computer.')).toBeNull();
-		expect(within(confirm).getByRole('alert').textContent).toContain("Couldn't check which tiles use it");
-		expect(within(confirm).getByRole('alert').textContent).toContain('the server could not be reached');
+		await waitFor(() => expect(get(confirmModalState).isOpen).toBe(true));
+		const msg = get(confirmModalState).options?.message ?? '';
+		expect(msg).not.toContain('No tile uses it');
+		expect(msg).toContain("Where it is used couldn't be checked (the dashboards haven't loaded: the server could not be reached)");
+		closeConfirmModal(false);
+	});
+
+	it('the server refuses (a tile was added since): the error is shown, never a silent remove', async () => {
+		config.set({ schemaVersion: 3, layoutVersion: 3, dashboards: [dash('d1', 'Home', [])] } as unknown as Config);
+		api.removeHelperComputer.mockRejectedValue(new ComputerInUseError('1 tile runs scripts on this computer; removing it would stop that tile working.', 1));
+		render(Page);
+		await screen.findByText('Offline · last seen 3 hours ago');
+		await removeIt('pgdev');
+		expect(await within(row('pgdev')).findByText(/1 tile runs scripts on this computer/)).toBeTruthy();
+		expect(row('pgdev').dataset.state).not.toBe('removed');
 	});
 });
