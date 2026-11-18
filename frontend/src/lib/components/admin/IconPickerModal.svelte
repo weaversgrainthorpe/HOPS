@@ -558,7 +558,7 @@
           {:else if selectedCategory === 'recently-used'}
             <EmptyState data-picker-empty icon="mdi:history" text="No recently used icons yet. The icons you choose show here, in this browser." />
           {:else}
-            <EmptyState data-picker-empty text={`No icons in this category yet. Click Upload into ${selectedCategoryRow?.name ?? 'this category'} above to add one, or choose Your icons in Category, then click the pencil under an icon and choose this category in its Category list.`} />
+            <EmptyState data-picker-empty text={`No icons in ${selectedCategoryRow?.name ?? 'this category'} yet. Upload one above, or move one of Your icons here: click its pencil and choose ${selectedCategoryRow?.name ?? 'this category'} as its category.`} />
           {/if}
         {/if}
       {/if}

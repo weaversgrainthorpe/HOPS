@@ -488,7 +488,7 @@
         editedEntry.iconUrl = saved.url;
         if (suggested) suggested = { ...suggested, iconUrl: saved.url };
       } catch (e) {
-        iconSaveError = `Not saved: ${e instanceof Error && e.message ? e.message : "the page's icon couldn't be saved to the icon library"}. Choose another icon, or No icon, and save again.`;
+        iconSaveError = `Not saved: ${e instanceof Error && e.message ? e.message.trim().replace(/\.+$/, '') : "the page's icon couldn't be added to Your icons"}. Choose another icon, or No icon, and save again.`;
         return;
       } finally {
         iconSaving = false;

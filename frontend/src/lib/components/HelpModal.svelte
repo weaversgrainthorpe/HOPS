@@ -259,8 +259,8 @@
             <div class="feature">
               <Icon icon="mdi:upload" width="24" />
               <div>
-                <strong>Upload images</strong>
-                <p>Upload your own background images (JPEG, PNG, GIF, WebP). Settings › Backgrounds works like Settings › Icons: one Search, Category and Sort by at the top for your pictures and the built-in ones, Rows per page, and a bigger picture when you point at or tap one. Under each picture are the dashboards, tabs and folders that use it, each with Locate and Edit… (choose its background, saved straight away, no edit mode needed). It can also upload, rename and delete your pictures.</p>
+                <strong>Upload pictures</strong>
+                <p>Upload your own background pictures (JPEG, PNG, GIF, WebP) for dashboards, tabs and folders. Settings › Backgrounds shows where each one is used.</p>
               </div>
             </div>
           </div>
@@ -302,7 +302,7 @@
               <Icon icon="mdi:apps" width="24" />
               <div>
                 <strong>Thousands of icons</strong>
-                <p>~2,300 built-in app/service icons (homarr-labs) plus access to 200,000+ icons by name via Iconify (the ones HOPS uses are embedded for offline rendering; an uncommon name you type is fetched on demand), plus your own uploads. Manage them in Settings › Icons: one Search, Category and Sort by at the top filter Your icons and the built-in icons together (pages of 25 to 200 rows, set in Rows per page); point at an icon to see it large; under each icon are the tiles, folders, tabs and dashboards that use it, a tile with Locate and Edit…. Icons HOPS saves from your devices go in Discovered.</p>
+                <p>About 2,300 built-in icons for apps and services, and over 200,000 more by name (such as mdi:server). Icons on your dashboards work offline; a rarely used name is downloaded the first time you choose it. Add your own in Settings › Icons.</p>
               </div>
             </div>
           </div>
@@ -353,7 +353,7 @@
               <Icon icon="mdi:backup-restore" width="24" />
               <div>
                 <strong>Automatic backups</strong>
-                <p>HOPS backs up when it starts (not after Restart HOPS), before every save, before a restore or factory reset, and before an upgrade. A backup holds your dashboards, settings, a scrambled copy of the password, and Discovery scans and detectors. It never holds a sign-in. It isn't encrypted: keep a downloaded backup somewhere private. Restoring one signs everyone out. Create, download, upload and restore backups from Settings › Backups.</p>
+                <p>HOPS backs up your dashboards and settings when it starts and before every change. Restore, download or upload backups in Settings › Backups. A backup isn't encrypted, so keep a downloaded one somewhere private.</p>
               </div>
             </div>
             <div class="feature">

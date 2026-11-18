@@ -295,7 +295,7 @@
 
     for (const file of files) {
       if (!file.type.startsWith('image/')) {
-        uploadError = 'Only image files are allowed';
+        uploadError = "That file isn't a picture. Choose a JPEG, PNG, GIF or WebP file.";
         continue;
       }
 
@@ -605,8 +605,8 @@
       <div class="legacy-colour" data-legacy-colour>
         <span class="legacy-swatch" style:background-color={legacyColourUse?.ok ? legacyColourUse.color : undefined} aria-hidden="true"></span>
         <p class="radio-hint-text">
-          This folder has a colour background ({background?.value ?? 'no value'}){background?.inherit ? ', off' : ''}.
-          Folders take their colour from Edit folder now; it keeps showing until you change it.
+          This folder still has an old-style colour background.
+          Folder colours are now set under Colour in Edit folder{#if onUseAsFolderColour && !(legacyColourUse && !legacyColourUse.ok)}: click Use as folder colour to move it there{/if}.
         </p>
         {#if legacyColourUse && !legacyColourUse.ok}
           <p class="radio-hint-text">{legacyColourUse.problem}</p>

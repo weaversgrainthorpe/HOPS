@@ -270,7 +270,7 @@ test.describe('icon type-ahead', () => {
 		await page.keyboard.type('mdi:serv');
 		const options = page.getByRole('listbox', { name: 'Icon suggestions' }).getByRole('option');
 		await expect(options.first()).toContainText('mdi:server');
-		await expect(page.locator('#icon-suggest-status')).not.toContainText('Loading dashboard-icons');
+		await expect(page.locator('#icon-suggest-status')).not.toContainText('Loading the Dashboard Icons');
 		await page.waitForTimeout(800);
 		requested.length = 0;
 		await context.setOffline(true);

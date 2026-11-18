@@ -486,7 +486,8 @@ describe('folder background: pictures only', () => {
     it('is shown as "Colour background (set the folder colour instead)", ticked, with its colour', () => {
       open('folder', colourBg);
       expect(legacyOption().checked).toBe(true);
-      expect(screen.getByText(/#123456/)).toBeInTheDocument();
+      expect(screen.getByText(/This folder still has an old-style colour background\. Folder colours are now set under Colour in Edit folder/)).toBeInTheDocument();
+      expect(screen.queryByText(/#123456/)).toBeNull();
       expect(screen.queryByRole('button', { name: /^Colour$/ })).toBeNull();
     });
 

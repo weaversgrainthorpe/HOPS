@@ -129,11 +129,11 @@
   const suggestStatus = $derived.by(() => {
     const parts: string[] = [];
     if (listShown && suggestions.length === 0) parts.push('No matching icons.');
-    if (bundled.length === 0) parts.push('The offline icon set is not loaded.');
+    if (bundled.length === 0) parts.push("The built-in icons couldn't be loaded. Reload the page.");
     if (namesState === 'failed') parts.push(`Couldn't load the full icon names list: ${namesError}`);
-    if (dashboardState === 'failed') parts.push(`Couldn't load the icon list (dashboard-icons): ${dashboardError}`);
-    else if (dashboardState === 'empty') parts.push('The imported dashboard-icons list is empty.');
-    else if (dashboardState === 'loading' && listShown) parts.push('Loading dashboard-icons…');
+    if (dashboardState === 'failed') parts.push(`Couldn't load the Dashboard Icons: ${dashboardError}`);
+    else if (dashboardState === 'empty') parts.push('The Dashboard Icons list came back empty. Reload the page.');
+    else if (dashboardState === 'loading' && listShown) parts.push('Loading the Dashboard Icons…');
     return parts.join(' ');
   });
 
@@ -242,8 +242,8 @@
   const previewMessage = $derived(
     previewState === 'offline' ? 'Preview unavailable (offline).'
     : previewState === 'unknown' ? 'No preview: not a known icon name.'
-    : previewState === 'unchecked' ? 'No preview here: only mdi and simple-icons names can be checked.'
-    : previewState === 'nolist' ? "Preview unavailable: couldn't load the icon names list."
+    : previewState === 'unchecked' ? 'No preview here: HOPS can only preview names that start with mdi: or simple-icons:.'
+    : previewState === 'nolist' ? "No preview: the list of icon names couldn't be loaded. Reload the page."
     : previewState === 'loading' ? 'Loading preview…'
     : ''
   );

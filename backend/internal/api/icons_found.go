@@ -135,10 +135,10 @@ func (r *Router) saveFoundPicture(ct string, data []byte, nameHint, subject, pre
 			}
 			// The row without its file: made again below.
 			if _, derr := r.db.Exec("DELETE FROM icons WHERE id = ?", p+hash); derr != nil {
-				return savedFound{}, foundErr("the icon library couldn't be updated; try again", derr)
+				return savedFound{}, foundErr("Your icons couldn't be updated; try again", derr)
 			}
 		case !errors.Is(err, sql.ErrNoRows):
-			return savedFound{}, foundErr("the icon library couldn't be read; try again", err)
+			return savedFound{}, foundErr("Your icons couldn't be read; try again", err)
 		}
 	}
 
@@ -170,7 +170,7 @@ func (r *Router) saveFoundPicture(ct string, data []byte, nameHint, subject, pre
 		id, name, database.FoundIconsCategoryID, url,
 	); err != nil {
 		_ = os.Remove(path)
-		return savedFound{}, foundErr("the icon couldn't be added to the icon library; try again", err)
+		return savedFound{}, foundErr("the icon couldn't be added to Your icons; try again", err)
 	}
 	slog.Info("found icon saved to the icon library", "component", "icons", "id", id, "name", name)
 	return savedFound{ID: id, URL: url, Name: name, Created: true}, nil
@@ -252,7 +252,7 @@ func (r *Router) handleFoundIcon(w http.ResponseWriter, req *http.Request) {
 	}
 	url, created, err := r.ensureFoundIcon(body.DataURL, body.Name)
 	if err != nil {
-		writeJSONError(w, "The page's icon couldn't be saved to the icon library: "+err.Error(), http.StatusBadRequest)
+		writeJSONError(w, "The page's icon couldn't be added to Your icons: "+err.Error(), http.StatusBadRequest)
 		return
 	}
 	writeJSON(w, map[string]interface{}{"url": url, "created": created})
@@ -295,7 +295,7 @@ func (r *Router) handleIconFromAddress(w http.ResponseWriter, req *http.Request)
 	if body.DataURL != "" {
 		ct, data, err := decodeImageDataURL(body.DataURL)
 		if err != nil {
-			writeJSONError(w, "The picture couldn't be added: "+strings.Replace(err.Error(), pageIconSubject, pictureSubject, 1)+". Fetch it again with Preview.", http.StatusBadRequest)
+			writeJSONError(w, "The picture couldn't be added: "+strings.Replace(err.Error(), pageIconSubject, pictureSubject, 1)+". Click Preview again.", http.StatusBadRequest)
 			return
 		}
 		saved, err := r.saveFoundPicture(ct, data, body.Name, pictureSubject, addressIconPrefix)
@@ -313,14 +313,14 @@ func (r *Router) handleIconFromAddress(w http.ResponseWriter, req *http.Request)
 		return
 	}
 	if !r.lookupLimiter.Allow(r.clientIP(req)) {
-		writeJSONError(w, "Too many addresses fetched in the last minute. Wait a moment and try again.", http.StatusTooManyRequests)
+		writeJSONError(w, "Too many picture addresses were tried in the last minute. Wait a minute, then try again.", http.StatusTooManyRequests)
 		return
 	}
 	select {
 	case r.lookupSlots <- struct{}{}:
 		defer func() { <-r.lookupSlots }()
 	default:
-		writeJSONError(w, "HOPS is already fetching several addresses. Try again in a moment.", http.StatusTooManyRequests)
+		writeJSONError(w, "HOPS is already getting several pictures. Try again in a moment.", http.StatusTooManyRequests)
 		return
 	}
 	img, err := discovery.FetchImage(req.Context(), u, limit, nil)

@@ -25,11 +25,11 @@ describe('HelpModal', () => {
     expect(row).toHaveTextContent(/All, Tabs, Folders and Tiles/);
   });
 
-  it('says what a backup holds, that it never holds a sign-in, and that it is not encrypted', async () => {
+  it('says what a backup holds, where to manage backups, and that it is not encrypted', async () => {
     vi.stubGlobal('__APP_VERSION__', 'test');
     const { container } = render(HelpModal, { onClose: () => {} });
     await fireEvent.click(screen.getByRole('button', { name: /Features/ }));
     const text = (container.ownerDocument.body.textContent ?? '').replace(/\s+/g, ' ');
-    expect(text).toContain("A backup holds your dashboards, settings, a scrambled copy of the password, and Discovery scans and detectors. It never holds a sign-in. It isn't encrypted: keep a downloaded backup somewhere private.");
+    expect(text).toContain("HOPS backs up your dashboards and settings when it starts and before every change. Restore, download or upload backups in Settings › Backups. A backup isn't encrypted, so keep a downloaded one somewhere private.");
   });
 });
