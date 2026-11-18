@@ -161,6 +161,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Smaller changes
 
+- **Plainer words everywhere**: when something fails, HOPS says what happened and what to do, in one sentence when
+  it has no reason to give (*HOPS didn't say why. Try again; if it keeps happening, see Settings › Logs.*), never
+  *Invalid JSON*, *Config unavailable* or a raw network error; **Check all links now** describes each failure in the
+  tile badge's own words and its button is **Turn on status checks**; a scan says *Checking 254 addresses…* and
+  what may be missing instead of naming ARP or mDNS; a refused setting names the setting by its label and says the
+  allowed range; **About HOPS** shows one **Version** line; the log level choices are *Everything*, *Normal*,
+  *Warnings and errors* and *Errors only*; **Edit dashboard › Settings** names its rows like Global settings;
+  the restore question is three short sentences; and **Hide recently used** says how to show it again.
 - **Restarting, errors and notices look and read the same everywhere**: **Restart HOPS** is one box on Global settings
   and for a restore waiting on **Backups**; Restart HOPS, Restore and Factory reset end with an *Also affected* line
   (who else is signed in, a dashboard being edited and its unsaved changes, and that viewers see a reload); messages
