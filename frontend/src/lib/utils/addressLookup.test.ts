@@ -153,7 +153,7 @@ describe('the status line: matched by its icon', () => {
   it("an icon that couldn't be fetched is said as that, not as \"no icon\" or \"not compared\"", () => {
     const unfetched: LookupResult = { host: 'box.example.lan', reached: true, name: 'Box', nameSource: 'title', iconCheck: 'unfetched' };
     expect(lookupMessage(unfetched, { name: true, icon: false })).toBe(
-      "Name filled in from the page title; its icon couldn't be fetched, so it wasn't compared with HOPS's icons"
+      "Name filled in from the page title; HOPS couldn't get its icon, so it wasn't compared with HOPS's icons"
     );
   });
 });

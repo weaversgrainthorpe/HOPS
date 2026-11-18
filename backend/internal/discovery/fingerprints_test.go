@@ -230,7 +230,7 @@ func TestScanWarnsWhenFingerprintStoreFails(t *testing.T) {
 		t.Errorf("fallback must be skipped on store error, got %v", fps)
 	}
 	w := o.Warnings("scanX")
-	if len(w) != 1 || !strings.HasPrefix(w[0], "Icon fingerprints could not be read: ") {
+	if len(w) != 1 || !strings.HasPrefix(w[0], "Icon matching was skipped for this scan: HOPS couldn't read its fingerprints") {
 		t.Errorf("warnings: %v", w)
 	}
 	if o.emitFaviconFingerprint("scanX", "h", "", 80, false, 1, "x", nil) {

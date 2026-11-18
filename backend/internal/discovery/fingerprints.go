@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"log/slog"
 	"sort"
 	"strings"
@@ -436,7 +437,8 @@ func (r *Registry) faviconClaims() map[int32]faviconClaim {
 func (o *Orchestrator) loadFingerprintsForScan(scanID string) map[int32]Fingerprint {
 	list, err := o.store.ListFingerprints()
 	if err != nil {
-		o.addWarning(scanID, "Icon fingerprints could not be read: "+err.Error()+". Icon matching was skipped for this scan.")
+		slog.Warn("discovery: couldn't read the icon fingerprints", "component", "discovery", "error", err)
+		o.addWarning(scanID, "Icon matching was skipped for this scan: HOPS couldn't read its fingerprints ("+plainerr.Reason(err)+").")
 		return nil
 	}
 	m := make(map[int32]Fingerprint, len(list))

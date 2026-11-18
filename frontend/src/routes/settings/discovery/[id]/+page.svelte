@@ -35,7 +35,7 @@
   import { promotableRows, hiddenTickedCount, hiddenTickedMessage, untickUnchangedDefaults } from '$lib/settings/discoverySelection';
   import { rowIcon, draftIcon, draftFromOverrides, rowEntry, draftFromEntry, rowOverrides, vanishedRows, vanishedMessage, type RowDraft } from '$lib/settings/discoveryRowTile';
   import EntryEditModal from '$lib/components/admin/EntryEditModal.svelte';
-  import { MATCHED_BY_ICON, MATCHED_BY_ICON_HINT, ICON_NOT_COMPARED, ICON_NOT_FETCHED } from '$lib/utils/addressLookup';
+  import { MATCHED_BY_ICON, MATCHED_BY_ICON_HINT } from '$lib/utils/addressLookup';
   import type { Entry } from '$lib/types';
 
   const scanId = $derived(page.params.id ?? '');
@@ -822,7 +822,7 @@
       <div class="progress">
         <div class="progress-label">
           <span class="dot dot-running"></span>
-          Scanning {scan.cidr} — {scan.progressDone} / {scan.progressTotal} hosts
+          Scanning {scan.cidr} — {scan.progressDone} / {scan.progressTotal} addresses
         </div>
         {#if phase}
           <div class="phase">{phase}</div>
@@ -840,7 +840,7 @@
       <div class="warnings" role="alert">
         <div class="warnings-head">
           <Icon icon="mdi:alert-outline" width="20" />
-          <span>Scan completed with {warnings.length} warning{warnings.length === 1 ? '' : 's'}:</span>
+          <span>The scan finished, but some things may be missing:</span>
         </div>
         <ul>
           {#each warnings as w}<li>{w}</li>{/each}
@@ -895,7 +895,7 @@
                 <td class="mono small">{g.suggestedUrl}</td>
                 <td>
                   {#if g.wasPromoted}
-                    <span class="badge badge--danger" title="This service was a tile on one of your dashboards. It no longer answers, so the tile may be dead.">Added — tile may be dead</span>
+                    <span class="badge badge--danger" title="This is a tile on one of your dashboards, and it didn't answer this scan. Check it in Settings › Dashboards › Dead links.">Tile's service gone</span>
                   {:else}
                     <span class="badge badge--neutral">Gone</span>
                   {/if}
@@ -914,7 +914,7 @@
       {:else if scan.state === 'complete'}
         <div class="empty-state">
           <Icon icon="mdi:magnify-close" width="48" />
-          <p>Scan finished — nothing detected on the requested range.</p>
+          <p>The scan finished and found nothing at {scan.cidr}. Check the addresses, or scan again with Light or Thorough (New scan).</p>
         </div>
       {:else}
         <p class="muted">No results yet…</p>
@@ -931,9 +931,9 @@
       {/if}
       <div class="curate-toolbar">
         <div class="bulk">
-          <Button variant="ghost" size="small" onclick={() => toggleAll(true)}>Select all</Button>
-          <Button variant="ghost" size="small" onclick={() => toggleAll(false)}>Select none</Button>
-          <Button variant="ghost" size="small" onclick={selectAllHigh}>Select all high-confidence</Button>
+          <Button variant="ghost" size="small" onclick={() => toggleAll(true)}>Tick all</Button>
+          <Button variant="ghost" size="small" onclick={() => toggleAll(false)}>Untick all</Button>
+          <Button variant="ghost" size="small" onclick={selectAllHigh}>Tick all likely matches</Button>
         </div>
         <div class="bulk">
           {#if promotedCount > 0}
@@ -1022,7 +1022,7 @@
                 {@const ds = diff.states[r.id]}
                 <td data-testid="diff-state">
                   {#if ds === 'new'}<span class="badge badge--success">New</span>
-                  {:else if ds === 'changed'}<span class="badge badge--warning" title="Was {diff.previous[r.id]?.suggestedName} ({diff.previous[r.id]?.detectorId})">Changed</span>
+                  {:else if ds === 'changed'}<span class="badge badge--warning" title="Was {diff.previous[r.id]?.suggestedName} in the last scan">Changed</span>
                   {:else}<span class="muted small">unchanged</span>{/if}
                 </td>
               {/if}
@@ -1036,9 +1036,9 @@
                 {#if r.detectorId === 'core/icon-looks'}
                   <div class="muted small looks-note" data-testid="row-looks" title={MATCHED_BY_ICON_HINT}>{MATCHED_BY_ICON}<span class="sr-only">: {MATCHED_BY_ICON_HINT}</span></div>
                 {:else if (r.rawFingerprint as Record<string, unknown> | undefined)?.icon_looks === 'unreadable'}
-                  <div class="muted small looks-note" data-testid="row-looks-unread" title="Not recognised, and {ICON_NOT_COMPARED} (an SVG, or a picture HOPS can't read)">Icon not compared<span class="sr-only">: not recognised, and {ICON_NOT_COMPARED}</span></div>
+                  <div class="muted small looks-note" data-testid="row-looks-unread" title="HOPS can't compare this kind of picture">Icon not checked<span class="sr-only">: HOPS can't compare this kind of picture</span></div>
                 {:else if (r.rawFingerprint as Record<string, unknown> | undefined)?.icon_looks === 'unfetched'}
-                  <div class="muted small looks-note" data-testid="row-looks-unfetched" title="Not recognised, and {ICON_NOT_FETCHED} (it didn't answer in time, answered with an error, or redirected to another address HOPS doesn't follow)">Icon couldn't be fetched<span class="sr-only">: not recognised, and {ICON_NOT_FETCHED}</span></div>
+                  <div class="muted small looks-note" data-testid="row-looks-unfetched" title="It didn't answer in time, answered with an error, or sent HOPS to another address">Couldn't get its icon<span class="sr-only">: it didn't answer in time, answered with an error, or sent HOPS to another address</span></div>
                 {/if}
               </td>
               <td class="cat-cell">
@@ -1127,7 +1127,7 @@
                   <AddIconAction result={r} />
                   {#if !isPromoted}
                     <ActionButton action="edit" small class="edit-row" ariaLabel={`Edit ${rowName}`} onclick={() => editRow(r)}
-                      title="Edit every setting of the tile this row adds (icon, description, open mode, size, away address, status check, colours)" />
+                      title="Edit the tile this adds" />
                   {/if}
                 </div>
               </td>

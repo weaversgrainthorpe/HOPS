@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"log/slog"
 	"net"
 	"strconv"
@@ -368,7 +369,7 @@ func (o *Orchestrator) runScan(scanID string) {
 	// + (for hosts not in the active port list) standalone Results for
 	// broadcast-only services. Errors are logged and ignored — passive
 	// is enrichment, never a hard requirement.
-	o.setPhase(scanID, "Passive discovery (ARP, mDNS, DNS, UPnP, SNMP)…")
+	o.setPhase(scanID, "Listening for devices that announce themselves…")
 	hints := o.runPassivePrelude(ctx, scanID, allow, scan.InternalDomain)
 
 	// Forward-DNS enumeration of the admin-supplied internal domain.
@@ -396,7 +397,7 @@ func (o *Orchestrator) runScan(scanID string) {
 			if err != nil {
 				slog.Info("discovery: forward enum failed",
 					"component", "discovery", "scan_id", scanID, "error", err)
-				o.addWarning(scanID, "Forward DNS enumeration of "+scan.InternalDomain+" failed: "+err.Error())
+				o.addWarning(scanID, "Names on "+scan.InternalDomain+" may be missing: HOPS couldn't try them ("+plainerr.Reason(err)+").")
 				return
 			}
 			forwardEnumMu.Lock()
@@ -416,7 +417,7 @@ func (o *Orchestrator) runScan(scanID string) {
 
 	// Skip the active host probe entirely for passive-only scans.
 	if scan.Intensity != IntensityPassive {
-		o.setPhase(scanID, fmt.Sprintf("Probing %d hosts…", total))
+		o.setPhase(scanID, fmt.Sprintf("Checking %d addresses…", total))
 		// Worker pool — semaphore-bounded by the live setting.
 		maxParallel := o.settings.GetInt(settings.KeyDiscoveryMaxParallelProbes)
 		if maxParallel <= 0 {
@@ -494,12 +495,12 @@ func (o *Orchestrator) runScan(scanID string) {
 	// candidates before we emit + dedup. We don't need every active
 	// probe to finish first, but the candidate list needs to be ready.
 	if scan.InternalDomain != "" {
-		o.setPhase(scanID, "Forward DNS enumeration ("+scan.InternalDomain+")…")
+		o.setPhase(scanID, "Trying common names on "+scan.InternalDomain+"…")
 	} else {
-		o.setPhase(scanID, "Finalising…")
+		o.setPhase(scanID, "Finishing…")
 	}
 	scanWG.Wait()
-	o.setPhase(scanID, "Finalising…")
+	o.setPhase(scanID, "Finishing…")
 
 	// Insert forward-enum candidates with in-memory dedup against the
 	// active-loop results we've already persisted. A forward-enum hit
@@ -940,9 +941,9 @@ func (o *Orchestrator) runPassivePrelude(ctx context.Context, scanID string, all
 	defer mcancel()
 	entries, err := browseMDNS(mctx, allow)
 	if err != nil {
-		slog.Debug("discovery: mDNS browse failed",
+		slog.Warn("discovery: mDNS browse failed",
 			"component", "discovery", "error", err)
-		o.addWarning(scanID, "mDNS browse failed (broadcast services like HomeKit / AirPlay may be missed): "+err.Error())
+		o.addWarning(scanID, "Devices that announce themselves (Apple TV, AirPlay, printers) may be missing: HOPS couldn't listen for them here ("+plainerr.Reason(err)+").")
 	}
 	// Whatever arrived before a failure is still real.
 	for _, e := range entries {
@@ -971,9 +972,9 @@ func (o *Orchestrator) runPassivePrelude(ctx context.Context, scanID string, all
 	sctx, scancel := context.WithTimeout(ctx, ssdpListenWindow+3*time.Second)
 	devs, err := browseSSDP(sctx, allow)
 	if err != nil {
-		slog.Debug("discovery: SSDP browse failed",
+		slog.Warn("discovery: SSDP browse failed",
 			"component", "discovery", "error", err)
-		o.addWarning(scanID, "SSDP / UPnP browse failed (smart TVs / media renderers / IGD routers may be missed): "+err.Error())
+		o.addWarning(scanID, "Smart TVs and media players may be missing: HOPS couldn't ask for them here ("+plainerr.Reason(err)+").")
 	}
 	for _, d := range devs {
 		hints.putSSDP(d.Host, d)
@@ -993,7 +994,8 @@ func (o *Orchestrator) runPassivePrelude(ctx context.Context, scanID string, all
 	}
 	snmpResults, err := snmpProbeHosts(snctx, allowedIPs)
 	if err != nil {
-		o.addWarning(scanID, "SNMP sweep incomplete (printers / switches / UPS units may be missed): "+err.Error())
+		slog.Warn("discovery: SNMP sweep incomplete", "component", "discovery", "error", err)
+		o.addWarning(scanID, "Printers, switches and UPSes may be missing: HOPS couldn't ask all of them ("+plainerr.Reason(err)+").")
 	}
 	for _, r := range snmpResults {
 		hints.putSNMP(r.Host, r)
@@ -1014,11 +1016,11 @@ func (o *Orchestrator) collectARP(scanID string, allow hostAllowlist, hints *Pas
 	entries, err := readARPTableForHosts(allow)
 	switch {
 	case errors.Is(err, errARPUnavailable):
-		o.addWarning(scanID, "ARP isn't available on this system, so devices that answer only to ARP may be missed.")
+		o.addWarning(scanID, "Some devices may be missing: this system doesn't let HOPS see which devices this computer has talked to recently.")
 		return
 	case err != nil:
 		slog.Warn("discovery: ARP table read failed", "component", "discovery", "error", err)
-		o.addWarning(scanID, "ARP table couldn't be read ("+err.Error()+"), so devices that answer only to ARP may be missed.")
+		o.addWarning(scanID, "Some devices may be missing: HOPS couldn't read which devices this computer has talked to recently ("+plainerr.Reason(err)+").")
 		return
 	}
 	for _, e := range entries {

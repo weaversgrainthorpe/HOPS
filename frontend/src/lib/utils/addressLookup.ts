@@ -57,7 +57,7 @@ export const MATCHED_BY_ICON_HINT =
 export const ICON_NOT_COMPARED = "its icon couldn't be read, so it wasn't compared with HOPS's icons";
 
 /** The words for a page whose icon couldn't be fetched (no answer, or an error answer): not "it has none". */
-export const ICON_NOT_FETCHED = "its icon couldn't be fetched, so it wasn't compared with HOPS's icons";
+export const ICON_NOT_FETCHED = "HOPS couldn't get its icon, so it wasn't compared with HOPS's icons";
 
 /** The start of the server's warning for a reverse-DNS lookup it couldn't do (discovery.ReverseDNSWarning). */
 export const REVERSE_DNS_WARNING = "The address's host name couldn't be looked up";

@@ -200,7 +200,7 @@ func (r *Router) handleGetFingerprint(w http.ResponseWriter, h int32) {
 		writeJSON(w, map[string]any{"source": "detector", "name": name, "detectorId": id, "hash": h})
 		return
 	}
-	writeJSONError(w, "No fingerprint or detector knows that hash", http.StatusNotFound)
+	writeJSONError(w, "No fingerprint or detector knows that icon number", http.StatusNotFound)
 }
 
 func (r *Router) handleUpdateFingerprint(w http.ResponseWriter, req *http.Request, h int32) {
@@ -236,7 +236,8 @@ func (r *Router) handleUpdateFingerprint(w http.ResponseWriter, req *http.Reques
 	}
 	if err := r.discoveryStore.UpdateFingerprint(cur); err != nil {
 		if b.Icon == nil && found && cur.Icon != "" && isValidationErr(err) && strings.Contains(err.Error(), "unknown icon") {
-			writeJSONError(w, "The icon stored on this fingerprint ("+cur.Icon+") is no longer known; choose another icon or clear it. ("+err.Error()+")", http.StatusBadRequest)
+			slog.Warn("fingerprint: its stored icon is no longer known", "component", "discovery", "icon", cur.Icon, "error", err)
+			writeJSONError(w, "This fingerprint's icon ("+cur.Icon+") no longer exists. Choose another icon, or No icon, and save.", http.StatusBadRequest)
 			return
 		}
 		writeFingerprintErr(w, "update", err)

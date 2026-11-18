@@ -119,9 +119,9 @@ describe('discovery rows: how HOPS knows', () => {
     expect(looks.getAttribute('title')).toContain('check the name and icon are right');
     // The hint reaches keyboard, touch and screen-reader users too, not only a mouse hover.
     expect(looks.querySelector('.sr-only')?.textContent).toContain('check the name and icon are right');
-    expect(rows.map((tr) => label(tr, 'row-looks-unread'))).toEqual(['', 'Icon not compared', '', '', '']);
+    expect(rows.map((tr) => label(tr, 'row-looks-unread'))).toEqual(['', 'Icon not checked', '', '', '']);
     // "Couldn't be fetched" is its own state: not "no icon", not "not compared".
-    expect(rows.map((tr) => label(tr, 'row-looks-unfetched'))).toEqual(['', '', '', '', "Icon couldn't be fetched"]);
+    expect(rows.map((tr) => label(tr, 'row-looks-unfetched'))).toEqual(['', '', '', '', "Couldn't get its icon"]);
   });
 });
 

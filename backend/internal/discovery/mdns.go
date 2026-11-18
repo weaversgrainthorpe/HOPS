@@ -46,7 +46,7 @@ var commonMDNSTypes = []string{
 	"_http._tcp.local.",
 	"_https._tcp.local.",
 	"_homeassistant._tcp.local.",
-	"_hap._tcp.local.",    // HomeKit Accessory Protocol
+	"_hap._tcp.local.",     // HomeKit Accessory Protocol
 	"_airplay._tcp.local.", // AirPlay receivers
 	"_raop._tcp.local.",    // AirPlay audio
 	"_googlecast._tcp.local.",

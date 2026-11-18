@@ -299,7 +299,7 @@
     <LoadError what="the fingerprints" error={loadError} onretry={refresh} />
   {:else}
     <div class="filter-line">
-      <input type="search" class="filter-input" aria-label="Search" placeholder="Name, hash or category…" bind:value={q} bind:this={searchBox} oninput={onQuery} />
+      <input type="search" class="filter-input" aria-label="Search" placeholder="Name, icon number or category…" bind:value={q} bind:this={searchBox} oninput={onQuery} />
       <div class="filter-toggles" role="group" aria-label="Show">
         <button type="button" aria-pressed={source === 'all'} onclick={() => setSource('all')}>All <span class="count" aria-label={`${counts.all} in all`}>{counts.all}</span></button>
         <button type="button" aria-pressed={source === 'builtin'} onclick={() => setSource('builtin')}>Built-in <span class="count" aria-label={`${counts.builtin} in all`}>{counts.builtin}</span></button>

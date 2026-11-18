@@ -352,7 +352,7 @@
     if (body > 0) parts.push(`body × ${body}`);
     if (header > 0) parts.push(`header × ${header}`);
     if (cert > 0) parts.push(`certificate × ${cert}`);
-    if ((d.faviconHashes?.length ?? 0) > 0) parts.push(`favicon × ${d.faviconHashes.length}`);
+    if ((d.faviconHashes?.length ?? 0) > 0) parts.push(`icon number × ${d.faviconHashes.length}`);
     return parts.join(', ') || '—';
   }
 
@@ -365,7 +365,7 @@
     ['Header patterns', (d) => d.headerPatterns],
     ['Certificate names', (d) => d.certNames],
     ['Certificate patterns', (d) => d.certPatterns],
-    ['Favicon hashes', (d) => (d.faviconHashes ?? []).map(String)],
+    ['Site icon numbers', (d) => (d.faviconHashes ?? []).map(String)],
     ['Ports', (d) => d.ports.map(String)],
     ['Probe paths', (d) => d.paths],
   ];

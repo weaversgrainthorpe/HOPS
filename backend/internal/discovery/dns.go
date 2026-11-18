@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"io"
 	"log/slog"
 	"net"
@@ -90,7 +91,8 @@ func axfrWarning(zone string, adminNamed bool, err error) string {
 	if errors.As(err, &dialErr) && !adminNamed {
 		return ""
 	}
-	return "DNS zone transfer of " + zone + " failed (host names from it may be missing): " + err.Error()
+	slog.Warn("discovery: DNS zone transfer failed", "component", "discovery", "zone", zone, "error", err)
+	return "Names on " + zone + " may be missing: its name server wouldn't list them (" + plainerr.Reason(err) + ")."
 }
 
 // enrichDNSForHosts runs the two enrichment sources and returns the scan
@@ -110,15 +112,17 @@ func enrichDNSForHosts(ctx context.Context, allow hostAllowlist, hints *PassiveH
 	// PTR sweep first — fast and reliable for any host with a reverse
 	// DNS record. Runs concurrently across the host list.
 	if failed, total, firstErr := bulkReverseDNS(ctx, allowHostList(allow), hints); failed > 0 {
+		slog.Warn("discovery: reverse DNS failed for some addresses", "component", "discovery", "failed", failed, "total", total, "error", firstErr)
 		warnings = append(warnings, fmt.Sprintf(
-			"Reverse DNS failed for %d of %d hosts (those show without a DNS name): %v", failed, total, firstErr))
+			"Some device names may be missing: %d of %d addresses couldn't be looked up.", failed, total))
 	}
 
 	// AXFR is opportunistic. Pick a resolver IP + a candidate zone; if
 	// either is unavailable, skip.
 	resolverIP, err := resolverFromResolvConf()
 	if err != nil {
-		return append(warnings, "Couldn't read "+resolvConfPath+" for a DNS zone transfer: "+err.Error())
+		slog.Warn("discovery: couldn't read the name server settings", "component", "discovery", "file", resolvConfPath, "error", err)
+		return append(warnings, "Names on your local domain may be missing: HOPS couldn't read this computer's name server settings ("+plainerr.Reason(err)+").")
 	}
 	if resolverIP == "" {
 		return warnings

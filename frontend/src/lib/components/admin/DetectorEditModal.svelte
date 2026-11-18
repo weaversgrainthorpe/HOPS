@@ -75,7 +75,7 @@
   const modalTitle = $derived(
     mode === 'new' ? 'New detector'
     : mode === 'edit-user' ? `Edit detector — ${detector?.name}`
-    : mode === 'edit-override' ? `Edit override — ${detector?.name}`
+    : mode === 'edit-override' ? `Edit ${detector?.name} (your changes)`
     : `Customize — ${detector?.name}`
   );
 
@@ -111,18 +111,18 @@
       if (!p) continue;
       const n = Number(p);
       if (!Number.isFinite(n) || !Number.isInteger(n)) {
-        throw new Error(`Invalid favicon hash "${p}" — must be an integer`);
+        throw new Error(`"${p}" isn't a site icon number: use a whole number, like -1338575550`);
       }
       // Coerce to signed int32 range.
       let v = n;
       if (v > 2147483647) v -= 4294967296;
       if (v < -2147483648 || v > 2147483647) {
-        throw new Error(`Favicon hash "${p}" out of 32-bit range`);
+        throw new Error(`"${p}" is too big or too small to be a site icon number`);
       }
       out.push(v);
     }
     if (out.length > 100) {
-      throw new Error('Too many favicon hashes (max 100)');
+      throw new Error('Too many site icon numbers (at most 100)');
     }
     return out;
   }
@@ -173,7 +173,7 @@
       patternCount += items.length;
     }
     if (body.length + title.length + headers.length + favicons.length + patternCount === 0) {
-      return 'At least one body / title / header / favicon-hash / pattern / certificate name signature is required';
+      return 'Add at least one thing to match: page text, page title, header, site icon number, pattern or certificate name';
     }
     return '';
   }

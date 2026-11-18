@@ -209,7 +209,7 @@ func TestFingerprintIconForms(t *testing.T) {
 	}
 	db.Exec("DELETE FROM icons WHERE id = 'gone'")
 	code, out = c.do("PATCH", fpPath+"/"+strconv.Itoa(hash), map[string]interface{}{"name": "Renamed"})
-	if code != 400 || !strings.Contains(errText(out), "stored on this fingerprint") {
+	if code != 400 || !strings.Contains(errText(out), "no longer exists. Choose another icon, or No icon") {
 		t.Errorf("patch stale icon: %d %v", code, out)
 	}
 }

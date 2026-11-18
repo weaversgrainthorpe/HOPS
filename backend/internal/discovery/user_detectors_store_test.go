@@ -135,7 +135,7 @@ func TestLoadForScanReportsBadRow(t *testing.T) {
 	if len(dets) != 1 || dets[0].ID() != "user/good" {
 		t.Fatalf("good row not loaded: %v", dets)
 	}
-	if len(warns) != 1 || !strings.Contains(warns[0], `Detector "user/bad" was skipped: `) {
+	if len(warns) != 1 || !strings.Contains(warns[0], `was skipped: HOPS couldn't read it`) {
 		t.Fatalf("warnings = %q", warns)
 	}
 }
@@ -153,7 +153,7 @@ func TestLoadForScanReportsBadPatternRow(t *testing.T) {
 		t.Fatal(err)
 	}
 	dets, warns := s.LoadUserDetectorsForScan()
-	if len(dets) != 0 || len(warns) != 1 || !strings.Contains(warns[0], `Detector "user/badre" was skipped: `) {
+	if len(dets) != 0 || len(warns) != 1 || !strings.Contains(warns[0], `was skipped: one of its patterns can't be used`) {
 		t.Fatalf("dets=%v warns=%q", dets, warns)
 	}
 }
@@ -172,7 +172,7 @@ func TestLoadForScanReportsScanError(t *testing.T) {
 		t.Fatal(err)
 	}
 	dets, warns := s.LoadUserDetectorsForScan()
-	if len(dets) != 0 || len(warns) != 1 || !strings.Contains(warns[0], `Detector "user/nulled" was skipped: `) {
+	if len(dets) != 0 || len(warns) != 1 || !strings.Contains(warns[0], `was skipped: HOPS couldn't read it`) {
 		t.Fatalf("dets=%v warns=%q", dets, warns)
 	}
 }
@@ -184,7 +184,7 @@ func TestLoadForScanReportsQueryError(t *testing.T) {
 	if len(dets) != 0 {
 		t.Fatalf("dets = %v", dets)
 	}
-	if len(warns) != 1 || !strings.HasPrefix(warns[0], "Custom detectors could not be loaded: ") {
+	if len(warns) != 1 || !strings.HasPrefix(warns[0], "Your detectors weren't used in this scan") {
 		t.Fatalf("warnings = %q", warns)
 	}
 }

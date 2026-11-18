@@ -135,9 +135,9 @@ type Probe struct {
 // app serves a generic JS shell or sits behind a reverse proxy. Empty
 // strings/slices for plain HTTP or when the cert had no usable subject.
 type HTTPSnapshot struct {
-	Status        int
-	Headers       map[string]string
-	Body          []byte // truncated at httpBodyReadCap
-	TLSCertCN     string
-	TLSCertSANs   []string
+	Status      int
+	Headers     map[string]string
+	Body        []byte // truncated at httpBodyReadCap
+	TLSCertCN   string
+	TLSCertSANs []string
 }

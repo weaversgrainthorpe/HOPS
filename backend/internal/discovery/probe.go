@@ -131,8 +131,8 @@ func (p *Probe) tlsFor(port int) bool {
 // produce a useful "Web service on X" entry. Order doesn't matter; the
 // per-host probe loop runs them in parallel.
 var fullActivePorts = []int{
-	22,    // SSH banner (admin-curated note tile)
-	53,    // DNS — TCP probe just confirms presence
+	22, // SSH banner (admin-curated note tile)
+	53, // DNS — TCP probe just confirms presence
 	80, 81, 88, 110, 111, 139, 143, 389, 443, 445, 465, 514, 515, 587, 631,
 	993, 995, 1080, 1194, 1433, 1521, 1880, // node-RED
 	2049, 2375, 2376, 2812, // monit

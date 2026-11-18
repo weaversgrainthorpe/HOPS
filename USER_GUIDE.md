@@ -2499,13 +2499,13 @@ Each row shows the **Host**, **Port**, **Since last scan**,
 service's own icon where it has one. You can change any name, address or
 category before adding it.
 
-- **Select all**, **Select none** and **Select all high-confidence** (a
+- **Tick all**, **Untick all** and **Tick all likely matches** (a
   good start).
 - Compare with the previous scan of the same range: **New or changed**,
   **All** or **Gone**. Each name is compared with itself, so names that
   share one proxy's address aren't called "changed" when they aren't. A
-  gone service that was a tile on a dashboard is flagged: that tile may be
-  dead. Results already offered in the last scan aren't ticked for you.
+  gone service that was a tile on a dashboard is marked **Tile's service
+  gone**: check it in **Settings › Dashboards › Dead links**. Results already offered in the last scan aren't ticked for you.
 - The selected count and **Add** only take in the rows you can see.
   Ticks on rows the filter hides are kept, and a line says how many there
   are, with **Show all**.
@@ -3683,7 +3683,7 @@ on your network, ready to add as tiles.*
    **Start scan**.
 3. A home network usually takes a few minutes. The scan results page shows what HOPS is
    doing while it runs; you can carry on with something else.
-4. When it's done, click **Select all high-confidence**. Change any name or
+4. When it's done, click **Tick all likely matches**. Change any name or
    category you don't like.
 5. Click **Add *n* to dashboard**. Under **Where should the tiles go?**
    choose **A new tab on an existing dashboard**, pick *My start page*, type

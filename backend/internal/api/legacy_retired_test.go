@@ -440,7 +440,7 @@ func TestPromote_BoundedInput(t *testing.T) {
 	}
 	code, resp := c.do("POST", "/api/discovery/scans/"+scanID+"/promote", map[string]interface{}{
 		"target": map[string]interface{}{"dashboardId": "d1", "tabId": "t1"}, "resultIds": ids})
-	if code != 400 || !strings.Contains(resp["error"].(string), "can be added at once") {
+	if code != 400 || !strings.Contains(resp["error"].(string), "That's more than 5,000 tiles. Untick some") {
 		t.Fatalf("too many results: %d %v", code, resp)
 	}
 	code, _ = c.do("POST", "/api/discovery/scans/"+scanID+"/promote", map[string]interface{}{

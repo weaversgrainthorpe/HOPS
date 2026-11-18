@@ -115,7 +115,7 @@ func TestScanSurfacesBrokenDetectorWarning(t *testing.T) {
 	// Even a passive-only scan reports it: the set is loaded at scan start.
 	runLoopbackScan(t, o, store, "broken", "127.0.0.1", IntensityPassive)
 	ws := o.Warnings("broken")
-	if !hasWarning(ws, `Detector "user/x" was skipped`) {
+	if !hasWarning(ws, `Your detector "X" was skipped`) {
 		t.Fatalf("warnings = %q, want the skipped-detector warning", ws)
 	}
 	if strings.Count(strings.Join(ws, "\n"), "was skipped") != 1 {

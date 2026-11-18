@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
+	"log/slog"
 	"regexp"
 	"strings"
 	"time"
@@ -645,28 +647,32 @@ func (s *Store) LoadUserDetectorsForScan() (dets []Detector, warnings []string) 
 	}
 	rows, err := s.db.Query(`SELECT ` + userDetectorColumns + ` FROM user_detectors WHERE enabled = 1`)
 	if err != nil {
-		return nil, []string{fmt.Sprintf("Custom detectors could not be loaded: %v", err)}
+		slog.Warn("discovery: couldn't load your detectors", "component", "discovery", "error", err)
+		return nil, []string{"Your detectors weren't used in this scan: HOPS couldn't read them (" + plainerr.Reason(err) + ")."}
 	}
 	defer rows.Close()
 	for rows.Next() {
 		d, err := scanUserDetector(rows.Scan)
 		if err != nil {
-			id := "(unreadable row)"
-			if d != nil && d.ID != "" {
-				id = d.ID
+			name := "one of your detectors"
+			if d != nil && d.Name != "" {
+				name = fmt.Sprintf("Your detector %q", d.Name)
 			}
-			warnings = append(warnings, fmt.Sprintf("Detector %q was skipped: %v", id, err))
+			slog.Warn("discovery: a detector couldn't be read", "component", "discovery", "error", err)
+			warnings = append(warnings, capitalizeFirst(name)+" was skipped: HOPS couldn't read it. Fix it in Settings › Discovery › Detectors.")
 			continue
 		}
 		det, err := d.ToDetector()
 		if err != nil {
-			warnings = append(warnings, fmt.Sprintf("Detector %q was skipped: %v", d.ID, err))
+			slog.Warn("discovery: a detector's patterns can't be used", "component", "discovery", "detector", d.ID, "error", err)
+			warnings = append(warnings, fmt.Sprintf("Your detector %q was skipped: one of its patterns can't be used. Fix it in Settings › Discovery › Detectors.", d.Name))
 			continue
 		}
 		dets = append(dets, det)
 	}
 	if err := rows.Err(); err != nil {
-		warnings = append(warnings, fmt.Sprintf("Custom detectors could not be fully loaded: %v", err))
+		slog.Warn("discovery: couldn't load all your detectors", "component", "discovery", "error", err)
+		warnings = append(warnings, "Some of your detectors weren't used in this scan: HOPS couldn't read them all ("+plainerr.Reason(err)+").")
 	}
 	return dets, warnings
 }
@@ -675,6 +681,14 @@ func (s *Store) LoadUserDetectorsForScan() (dets []Detector, warnings []string) 
 // Scan method as a callback so it can be used for both QueryRow and
 // rows.Next() loops. On a JSON decode failure it returns the partly
 // filled detector (ID set) together with the error so callers can name it.
+// capitalizeFirst upper-cases a warning's first letter.
+func capitalizeFirst(s string) string {
+	if s == "" {
+		return s
+	}
+	return strings.ToUpper(s[:1]) + s[1:]
+}
+
 func scanUserDetector(scan func(dest ...any) error) (*UserDetector, error) {
 	var (
 		d                                                                   UserDetector

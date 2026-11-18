@@ -509,7 +509,7 @@ func (r *Router) handlePromoteScan(w http.ResponseWriter, req *http.Request, sca
 		return
 	}
 	if len(body.ResultIDs) > configdoc.MaxDashboardNodes {
-		writeJSONError(w, fmt.Sprintf("At most %d tiles can be added at once", configdoc.MaxDashboardNodes), http.StatusBadRequest)
+		writeJSONError(w, fmt.Sprintf("That's more than %s tiles. Untick some and add them in two goes.", groupThousands(configdoc.MaxDashboardNodes)), http.StatusBadRequest)
 		return
 	}
 
@@ -523,7 +523,7 @@ func (r *Router) handlePromoteScan(w http.ResponseWriter, req *http.Request, sca
 		return
 	}
 	if scan.State != discovery.StateComplete && scan.State != discovery.StateCancelled {
-		writeJSONError(w, "The scan must be complete or cancelled before its results are added", http.StatusBadRequest)
+		writeJSONError(w, "Wait for the scan to finish (or cancel it), then add its results.", http.StatusBadRequest)
 		return
 	}
 
@@ -1440,4 +1440,14 @@ func (r *Router) noteResultCategories(results []*discovery.Result) *apiError {
 		_, res.CategoryNote = discovery.ResolveCategory(res.Category, cats)
 	}
 	return nil
+}
+
+// groupThousands writes n with a comma between each group of three digits
+// (5000 → "5,000"), as the pages write counts.
+func groupThousands(n int) string {
+	s := strconv.Itoa(n)
+	for i := len(s) - 3; i > 0 && s[i-1] != '-'; i -= 3 {
+		s = s[:i] + "," + s[i:]
+	}
+	return s
 }

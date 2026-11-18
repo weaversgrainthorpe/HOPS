@@ -37,13 +37,13 @@ const (
 	snmpMaxResponseLen = 4096
 
 	// BER tags we need.
-	tagInteger      = 0x02
-	tagOctetString  = 0x04
-	tagNull         = 0x05
-	tagOID          = 0x06
-	tagSequence     = 0x30
-	tagGetRequest   = 0xa0
-	tagGetResponse  = 0xa2
+	tagInteger     = 0x02
+	tagOctetString = 0x04
+	tagNull        = 0x05
+	tagOID         = 0x06
+	tagSequence    = 0x30
+	tagGetRequest  = 0xa0
+	tagGetResponse = 0xa2
 )
 
 // snmpResult is the subset of sysX OIDs we surface as a tile. Empty

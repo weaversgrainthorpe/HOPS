@@ -71,7 +71,7 @@ func TestCollectARP_UnavailableBecomesScanNotice(t *testing.T) {
 	withARP(t, false, "/proc/net/arp")
 	o := NewOrchestrator(nil, nil)
 	o.collectARP("s1", newHostAllowlist([]string{"10.0.0.5"}), newPassiveHints())
-	if ws := o.Warnings("s1"); !hasWarning(ws, "ARP isn't available on this system") {
+	if ws := o.Warnings("s1"); !hasWarning(ws, "this system doesn't let HOPS see which devices") {
 		t.Fatalf("warnings = %q, want the ARP-unavailable notice", ws)
 	}
 }
@@ -80,7 +80,7 @@ func TestCollectARP_UnreadableBecomesScanNotice(t *testing.T) {
 	withARP(t, true, t.TempDir())
 	o := NewOrchestrator(nil, nil)
 	o.collectARP("s2", newHostAllowlist([]string{"10.0.0.5"}), newPassiveHints())
-	if ws := o.Warnings("s2"); !hasWarning(ws, "ARP table couldn't be read") {
+	if ws := o.Warnings("s2"); !hasWarning(ws, "HOPS couldn't read which devices this computer has talked to recently") {
 		t.Fatalf("warnings = %q, want the ARP-unreadable notice", ws)
 	}
 }
@@ -132,7 +132,7 @@ func TestEnrichDNS_ReverseFailuresBecomeWarning(t *testing.T) {
 	}
 	resolvConfPath = filepath.Join(t.TempDir(), "absent") // no AXFR attempt
 	ws := enrichDNSForHosts(context.Background(), newHostAllowlist([]string{"10.0.0.7"}), newPassiveHints(), "")
-	if !hasWarning(ws, "Reverse DNS failed for 1 of 1") {
+	if !hasWarning(ws, "Some device names may be missing: 1 of 1 addresses") {
 		t.Fatalf("warnings = %q, want the reverse-DNS failure", ws)
 	}
 }
@@ -143,7 +143,7 @@ func TestEnrichDNS_UnreadableResolvConfBecomesWarning(t *testing.T) {
 	lookupAddr = func(context.Context, string) ([]string, error) { return []string{"a.lan."}, nil }
 	resolvConfPath = t.TempDir() // a directory: unreadable as a file
 	ws := enrichDNSForHosts(context.Background(), newHostAllowlist([]string{"10.0.0.7"}), newPassiveHints(), "")
-	if !hasWarning(ws, "for a DNS zone transfer") {
+	if !hasWarning(ws, "couldn't read this computer's name server settings") {
 		t.Fatalf("warnings = %q, want the resolv.conf read failure", ws)
 	}
 }
