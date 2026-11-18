@@ -1,4 +1,5 @@
 <script lang="ts" module>
+  import { uploadingText } from '$lib/utils/uploadResults';
   import SearchField from '$lib/components/shared/SearchField.svelte';
   import type { BackgroundImage } from '$lib/utils/api';
   /** A picture in the list: one of yours, or a built-in one (which can be in two categories). */
@@ -312,7 +313,7 @@
     const added: string[] = [];
     try {
       for (const [i, file] of files.entries()) {
-        uploadProgress = files.length > 1 ? `Uploading ${i + 1} of ${files.length}…` : 'Uploading…';
+        uploadProgress = uploadingText(i, files.length);
         const bad = backgroundTypeProblem(file);
         if (bad) {
           results.push({ file: file.name, ok: false, message: bad });

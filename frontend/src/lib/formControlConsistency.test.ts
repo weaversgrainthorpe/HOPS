@@ -140,3 +140,21 @@ describe('one control per kind of input', () => {
     expect(bad).toEqual([]);
   });
 });
+
+// UI rulebook 52 (Task 74, audit D15): one progress bar, one upload counter.
+describe('one progress', () => {
+  it('a long job shows the shared ProgressBar (no <progress> or hand-made bar elsewhere)', () => {
+    const bad = svelteFiles
+      .filter((f) => !f.endsWith('ProgressBar.svelte'))
+      .filter((f) => /<progress\b|class="bar-fill"/.test(readFileSync(f, 'utf8')))
+      .map(rel);
+    expect(bad).toEqual([]);
+  });
+  it('"Uploading i of n…" is written once (uploadingText)', () => {
+    const bad = shippedFiles(SRC, /\.(svelte|ts)$/)
+      .filter((f) => !f.endsWith('uploadResults.ts'))
+      .filter((f) => /`Uploading \$\{/.test(readFileSync(f, 'utf8')))
+      .map(rel);
+    expect(bad).toEqual([]);
+  });
+});

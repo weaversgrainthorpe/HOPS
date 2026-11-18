@@ -23,3 +23,8 @@ export function uploadSummary(results: readonly UploadOutcome[], noun: UploadNou
 	if (ok === 0) return results.length === 1 ? 'The upload failed.' : `All ${results.length} uploads failed.`;
 	return `Uploaded ${n(ok)}; ${failed} failed.`;
 }
+
+/** The upload's progress line, the same in every upload place: "Uploading 2 of 5…", or "Uploading…" for one. */
+export function uploadingText(index: number, count: number): string {
+  return count > 1 ? `Uploading ${index + 1} of ${count}…` : 'Uploading…';
+}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ProgressBar from '$lib/components/shared/ProgressBar.svelte';
   import SearchField from '$lib/components/shared/SearchField.svelte';
   import { errorReason, errorReasonInline, NO_REASON, NO_REASON_SHORT } from '$lib/utils/errors';
   // Settings › Dashboards › Dead links › "Check all links now": a one-off probe of every link
@@ -494,7 +495,7 @@
     {/if}
     <div class="summary" role="status" aria-live="polite" data-check-state={lostContact ? 'lost' : check.state}>
       {#if running && check.total > 0}
-        <progress max={check.total} value={check.checked} aria-label="Links checked"></progress>
+        <ProgressBar value={check.checked} max={check.total} label="Links checked" />
       {/if}
       <p class="headline">{summaryText(check)}</p>
       {#if notChecked}<p class="muted" data-not-checked>{notChecked}</p>{/if}
@@ -687,10 +688,6 @@
   }
   .headline {
     font-weight: 600;
-  }
-  progress {
-    width: 100%;
-    accent-color: var(--accent);
   }
   .provenance {
     margin-top: 0.75rem;

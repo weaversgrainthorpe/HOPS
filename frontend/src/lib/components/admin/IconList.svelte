@@ -13,6 +13,7 @@
 </script>
 
 <script lang="ts">
+  import { uploadingText } from '$lib/utils/uploadResults';
   import SearchField from '$lib/components/shared/SearchField.svelte';
   import { errorReason } from '$lib/utils/errors';
   import { iconSrc } from '$lib/utils/packagedIcon';
@@ -236,7 +237,7 @@
     let firstUrl = '';
     try {
       for (const [i, file] of files.entries()) {
-        uploadProgress = files.length > 1 ? `Uploading ${i + 1} of ${files.length}…` : 'Uploading…';
+        uploadProgress = uploadingText(i, files.length);
         const bad = uploadTypeProblem(file);
         if (bad) {
           results.push({ file: file.name, ok: false, message: bad });

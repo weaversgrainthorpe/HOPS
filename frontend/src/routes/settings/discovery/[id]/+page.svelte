@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ProgressBar from '$lib/components/shared/ProgressBar.svelte';
   import CopyButton from '$lib/components/shared/CopyButton.svelte';
   import BackLink from '$lib/components/shared/BackLink.svelte';
   import { iconSrc } from '$lib/utils/packagedIcon';
@@ -816,8 +817,6 @@
   {:else if loadError && !scan}
     <LoadError what="this scan" error={loadError} onretry={retryLoad} />
   {:else if scan}
-    {@const total = scan.progressTotal || 1}
-    {@const pct = Math.min(100, Math.round((scan.progressDone / total) * 100))}
 
     {#if loadError}
       <LoadError
@@ -843,7 +842,7 @@
         {#if recentHosts.length > 0}
           <div class="recent mono">Checking {recentHosts.slice(0, 5).join(', ')}…</div>
         {/if}
-        <div class="bar"><div class="bar-fill" style:width="{pct}%"></div></div>
+        <ProgressBar value={scan.progressDone} max={scan.progressTotal} label="Addresses scanned" />
       </div>
     {:else if scan.state === 'failed'}
       <div class="alert-error scan-error" role="alert">Couldn't finish the scan{scan.errorMessage ? `: ${scan.errorMessage.replace(/\.$/, '')}` : ''}.</div>
@@ -1245,18 +1244,6 @@
   .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
   .dot-running { background: var(--accent); animation: pulse 1.2s infinite; }
   @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.4; } }
-  .bar {
-    width: 100%;
-    height: 6px;
-    background: var(--bg-tertiary);
-    border-radius: 999px;
-    overflow: hidden;
-  }
-  .bar-fill {
-    height: 100%;
-    background: var(--accent);
-    transition: width 0.3s ease;
-  }
 
   .curate-toolbar {
     display: flex;
