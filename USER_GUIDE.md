@@ -1811,8 +1811,8 @@ Every date and time in HOPS looks the same way: on the Backups list, in
 Logs, in Discovery, in About HOPS and in every message. A date reads
 *18 Nov 2026*, a date and time *18 Nov 2026, 14:02*, and a time on its own
 *14:02*. Seconds show only where they matter: each line in **Settings ›
-Logs** shows its time with seconds (*14:02:33*; point at it to see its
-date). Lengths of time read in words (*1 minute 5 seconds*, *9 days 2
+Logs** shows its time with seconds (*14:02:33*), with its date in front
+when it isn't from today. Lengths of time read in words (*1 minute 5 seconds*, *9 days 2
 hours*), and a time HOPS doesn't know reads *an unknown time*. Times are
 always in the time zone of the device you're looking on, so a HOPS on a
 server in another country still shows your own clock.

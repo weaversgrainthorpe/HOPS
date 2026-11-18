@@ -135,6 +135,11 @@ describe('the one date module: every shape in every style', () => {
 		expect(formatTimeOrDateTime(AT, now, 'named')).toBe('14:02');
 		expect(formatTimeOrDateTime('2026-11-17T14:02:33Z', now, 'named')).toBe('17 Nov 2026, 14:02');
 		expect(formatTimeOrDateTime('2026-11-17T14:02:33Z', now, 'us')).toBe('Nov 17, 2026, 2:02 PM');
+		// With seconds (log lines): the time alone today, the date too another day.
+		expect(formatTimeOrDateTime(AT, now, 'named', true)).toBe('14:02:33');
+		expect(formatTimeOrDateTime('2026-11-17T14:02:33Z', now, 'named', true)).toBe('17 Nov 2026, 14:02:33');
+		expect(formatTimeOrDateTime('2026-11-17T14:02:33Z', now, 'us', true)).toBe('Nov 17, 2026, 2:02:33 PM');
+		expect(formatTimeOrDateTime(AT, now, 'us', true)).toBe('2:02:33 PM');
 	});
 
 	it('a file gets the full instant with milliseconds and the offset, whatever the style', () => {

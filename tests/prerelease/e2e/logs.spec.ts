@@ -43,9 +43,8 @@ test.describe('Settings › Logs', () => {
 		const line = logList(page).locator('li', { hasText: 'setting updated' }).filter({ hasText: 'key=discovery.max_parallel_probes' });
 		await expect(line.first()).toBeVisible();
 		await expect(line.first()).toHaveClass(/lvl-info/);
-		// On screen a line shows its time with seconds ("14:02:33"); the date is in its hover name.
-		await expect(line.first().locator('.t')).toHaveText(/^\d{2}:\d{2}:\d{2}$/);
-		await expect(line.first().locator('.t')).toHaveAttribute('title', /^\d{1,2} [A-Z][a-z]{2} \d{4}, \d{2}:\d{2}:\d{2}$/);
+		// On screen a line from today shows its time with seconds ("14:02:33"); another day's adds its date.
+		await expect(line.first().locator('.t')).toHaveText(/^(\d{1,2} [A-Z][a-z]{2} \d{4}, )?\d{2}:\d{2}:\d{2}$/);
 		// The newest line is at the bottom: the request for this page is logged after the setting change.
 		const texts = await logList(page).locator('li').allTextContents();
 		const lastSetting = texts.map((t) => t.includes('setting updated')).lastIndexOf(true);

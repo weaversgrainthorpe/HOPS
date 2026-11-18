@@ -179,7 +179,7 @@
     <div class="log-box" class:stale-data={!!error || behindControls} bind:this={box}>
       <ol class="log-lines" role="log" aria-live="off" aria-label="Log lines, newest last">
         {#each data.records as r, i (i)}
-          <li class="line lvl-{r.level}"><span class="t" title={formatWhen(r.time, $dateStyle)}>{formatTime(r.time, $dateStyle)}</span> <span class="lvl">{r.level.toUpperCase().padEnd(5)}</span> <span class="msg">{r.message}</span>{#if r.attrs.length}{' '}<span class="attrs">{formatAttrs(r.attrs)}</span>{/if}</li>
+          <li class="line lvl-{r.level}"><span class="t">{formatTime(r.time, $dateStyle)}</span> <span class="lvl">{r.level.toUpperCase().padEnd(5)}</span> <span class="msg">{r.message}</span>{#if r.attrs.length}{' '}<span class="attrs">{formatAttrs(r.attrs)}</span>{/if}</li>
         {/each}
       </ol>
     </div>

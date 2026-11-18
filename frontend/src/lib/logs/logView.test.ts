@@ -8,6 +8,7 @@ import {
 	sinceLine,
 	logText,
 	downloadFilename,
+	formatTime,
 	type LogsResponse
 } from './logView';
 
@@ -48,6 +49,15 @@ describe('parseLogsResponse', () => {
 	it('a record without attrs gets an empty list', () => {
 		const r = parseLogsResponse({ ...resp(), records: [{ time: START, level: 'warn', message: 'x' }] });
 		expect(r.records[0].attrs).toEqual([]);
+	});
+});
+
+describe('a log line\'s time on screen', () => {
+	it('is the time with seconds today, with the date another day', () => {
+		const now = new Date(2026, 10, 18, 20, 0);
+		expect(formatTime(new Date(2026, 10, 18, 14, 2, 33).toISOString(), 'named', now)).toBe('14:02:33');
+		expect(formatTime(new Date(2026, 10, 17, 14, 2, 33).toISOString(), 'named', now)).toBe('17 Nov 2026, 14:02:33');
+		expect(formatTime(new Date(2026, 10, 17, 14, 2, 33).toISOString(), 'us', now)).toBe('Nov 17, 2026, 2:02:33 PM');
 	});
 });
 

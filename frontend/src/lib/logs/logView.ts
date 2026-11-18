@@ -3,7 +3,7 @@
  * missing from them (lines from before this start, lines dropped when the buffer filled, levels
  * the configured log level never records, lines the filter or the line count hides).
  */
-import { formatDate, isoStamp, type DateStyle } from '$lib/utils/dateTime';
+import { formatDate, formatTimeOrDateTime, isoStamp, type DateStyle } from '$lib/utils/dateTime';
 import { downloadName } from '$lib/utils/download';
 
 export type LogLevel = 'error' | 'warn' | 'info' | 'debug';
@@ -82,11 +82,11 @@ export function parseLogsResponse(raw: unknown): LogsResponse {
 }
 
 /**
- * A log line's time on screen: the time with seconds (the one date module, in this browser's time
- * and the Date and time style): "14:03:05".
+ * A log line's time on screen (the one date module, in this browser's time and the Date and time
+ * style): the time with seconds today ("14:03:05"), with its date another day ("17 Nov 2026, 14:03:05").
  */
-export function formatTime(iso: string, style?: DateStyle): string {
-	return formatDate(iso, 'timeSeconds', style);
+export function formatTime(iso: string, style?: DateStyle, now: Date = new Date()): string {
+	return formatTimeOrDateTime(iso, now, style, true);
 }
 
 /** A moment in a sentence on screen ("since HOPS started at 25 Oct 2026, 14:03:05"). */

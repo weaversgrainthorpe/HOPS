@@ -115,12 +115,19 @@ export function formatDate(when: string | number | Date | null | undefined, shap
 
 /**
  * The time alone when the moment is today, else the date and time ("14:02" / "17 Nov 2026, 14:02"):
- * for "since …" and "checked …" moments that are usually today but may not be.
+ * for "since …" and "checked …" moments that are usually today but may not be. With `seconds` (log
+ * lines): "14:02:33" today, "17 Nov 2026, 14:02:33" another day.
  */
-export function formatTimeOrDateTime(when: string | number | Date | null | undefined, now: Date = new Date(), style: DateStyle = get(dateStyle)): string {
+export function formatTimeOrDateTime(
+	when: string | number | Date | null | undefined,
+	now: Date = new Date(),
+	style: DateStyle = get(dateStyle),
+	seconds = false
+): string {
 	const d = toDate(when);
 	if (!d) return UNKNOWN_TIME;
-	return formatDate(d, sameDay(d, now) ? 'time' : 'dateTime', style);
+	const today = sameDay(d, now);
+	return formatDate(d, seconds ? (today ? 'timeSeconds' : 'dateTimeSeconds') : today ? 'time' : 'dateTime', style);
 }
 
 /**
