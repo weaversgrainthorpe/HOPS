@@ -411,7 +411,8 @@
   <DetectorHonestyNote />
 
   <div class="filter-bar">
-    <SearchField bind:value={query} bind:input={searchBox} placeholder="Name, category or port…" oninput={() => (page = 1)} />
+    <SearchField bind:value={query} bind:input={searchBox} placeholder="Name, category or port…" oninput={() => (page = 1)}
+      found={filtered.length} total={detectors.length} narrowed={filter !== 'all'} />
     <div class="filter-toggles" role="group" aria-label="Show">
       <button type="button" aria-pressed={filter === 'all'} onclick={() => setFilter('all')} bind:this={allChip}>
         All <span class="count" aria-label={`${counts.all} in all`}>{counts.all}</span>

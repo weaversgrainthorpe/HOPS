@@ -473,7 +473,8 @@
 
   <!-- One Search, Category and Sort by for both sections below (as Settings › Icons). -->
   <div class="toolbar top-toolbar" role="group" aria-label="Find backgrounds">
-    <SearchField class="field grow" bind:value={query} bind:input={searchBox} placeholder="Name, category, or where it is used…" />
+    <SearchField class="field grow" bind:value={query} bind:input={searchBox} placeholder="Name, category, or where it is used…"
+      found={found.yours.length + found.builtIn.length} total={mine.length + presets.length} narrowed={filterCategory !== ''} />
     <!-- A label of its own (for=), so the list's name is "Category", not its options too. -->
     <div class="field">
       <label for={ids.category}>Category</label>

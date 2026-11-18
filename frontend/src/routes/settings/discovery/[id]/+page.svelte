@@ -932,7 +932,8 @@
         <p class="muted">No results yet…</p>
       {/if}
     {:else}
-      <SearchField bind:value={resultQuery} bind:input={resultSearchBox} placeholder="Name, address or category…" />
+      <SearchField bind:value={resultQuery} bind:input={resultSearchBox} placeholder="Name, address or category…"
+        found={visibleResults.length} total={results.length} narrowed={diffFilter !== 'all'} />
       {#if visibleResults.length === 0 && resultQuery.trim()}
         <EmptyState text={nothingMatches(resultQuery)} clear={{ label: clearLabel(), onclick: () => (resultQuery = ''), focus: () => resultSearchBox }} />
       {:else if visibleResults.length === 0}

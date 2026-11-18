@@ -309,11 +309,12 @@ describe('Check all links now', () => {
     vi.mocked(api.getLastLinkCheck).mockResolvedValue(check({ failed: rows }));
     render(CheckAllLinks);
     await screen.findByText(/didn't answer/);
-    expect(document.querySelector('[data-showing]')?.textContent).toContain('Showing all 3');
+    // Nothing narrows the list yet: no number found (rulebook 47).
+    expect(document.querySelector('[data-found]')?.textContent).toBe('');
     const reason = screen.getByRole('combobox', { name: 'Reason' }) as HTMLSelectElement;
     await fireEvent.change(reason, { target: { value: 'http5' } });
     expect(document.querySelectorAll('[data-check-failed]')).toHaveLength(1);
-    expect(document.querySelector('[data-showing]')?.textContent).toContain('Showing 1 of 3');
+    expect(document.querySelector('[data-found]')?.textContent).toBe('Found 1 of 3');
     await fireEvent.click(screen.getByRole('checkbox', { name: 'Tick all shown' }));
     expect(screen.getByRole('button', { name: 'Turn on status checks (1)' })).toBeTruthy();
     await fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));

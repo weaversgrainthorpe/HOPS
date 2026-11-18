@@ -168,3 +168,24 @@ describe('lists share one approach (Task 54)', () => {
     }
   });
 });
+
+// Owner ruling (rulebook 47, Task 74): every searchable list says "Found n of m" beside its search box,
+// from the one SearchField, whenever a search, category or filter chip narrows it.
+describe('the number found beside the search box', () => {
+  it('every SearchField is given how many were found and how many there are', () => {
+    const bad: string[] = [];
+    for (const f of svelteFiles(SRC)) {
+      const s = readFileSync(f, 'utf8');
+      for (const m of s.matchAll(/<SearchField\b[\s\S]*?\/>/g)) {
+        if (!/\bfound=\{/.test(m[0]) || !/\btotal=\{/.test(m[0])) bad.push(`${relative(SRC, f)}: ${m[0].slice(0, 80)}`);
+      }
+    }
+    expect(bad).toEqual([]);
+  });
+
+  it('SearchField says "Found n of m" with formatCount, politely, outside the box label', () => {
+    const s = readFileSync(join(SRC, 'lib/components/shared/SearchField.svelte'), 'utf8');
+    expect(s).toMatch(/Found \$\{formatCount\(found!\)\} of \$\{formatCount\(total!\)\}/);
+    expect(s).toMatch(/aria-live="polite"/);
+  });
+});

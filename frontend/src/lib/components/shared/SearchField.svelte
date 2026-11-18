@@ -3,7 +3,12 @@
    * THE search box for a list (UI rulebook 28, same-job audit D8): a type="search" box labelled
    * "Search", whose placeholder lists what is searched and ends with "…". The list's no-match line
    * (EmptyState) has the Clear button and puts focus back here (`bind:input`).
+   *
+   * Beside it, the number found (owner ruling, rulebook 47): whenever the search, a category or a filter
+   * chip narrows the list, "Found n of m", read out politely as it changes. Give `found` and `total`.
    */
+  import { formatCount } from '$lib/utils/formatCount';
+
   interface Props {
     value?: string;
     /** What is searched, ending "…" ("Name, or where it is used…"). */
@@ -13,24 +18,42 @@
     id?: string;
     /** The layout class the list's toolbar gives its fields (e.g. "field grow"). */
     class?: string;
+    /** How many the search and filters leave, and how many there are with none on. */
+    found?: number;
+    total?: number;
+    /** The list is narrowed although every row matches (a filter is on): still say so. */
+    narrowed?: boolean;
     oninput?: (text: string) => void;
   }
 
-  let { value = $bindable(''), placeholder, input = $bindable(), id, class: className = '', oninput }: Props = $props();
+  let {
+    value = $bindable(''), placeholder, input = $bindable(), id, class: className = '', found, total, narrowed = false, oninput
+  }: Props = $props();
+
+  const ownId = $props.id();
+  const inputId = $derived(id ?? `${ownId}-search`);
+  const counting = $derived(found !== undefined && total !== undefined);
+  const showFound = $derived(counting && (found! < total! || narrowed || value.trim() !== ''));
 </script>
 
-<label class="search-field {className}">
-  <span>Search</span>
-  <input
-    bind:this={input}
-    {id}
-    type="search"
-    {placeholder}
-    autocomplete="off"
-    bind:value
-    oninput={() => oninput?.(value)}
-  />
-</label>
+<!-- The number found sits outside the label, so the box's name stays "Search". -->
+<div class="search-field {className}">
+  <label for={inputId}>Search</label>
+  <span class="search-row">
+    <input
+      bind:this={input}
+      id={inputId}
+      type="search"
+      {placeholder}
+      autocomplete="off"
+      bind:value
+      oninput={() => oninput?.(value)}
+    />
+    {#if counting}
+      <span class="found" role="status" aria-live="polite" data-found>{showFound ? `Found ${formatCount(found!)} of ${formatCount(total!)}` : ''}</span>
+    {/if}
+  </span>
+</div>
 
 <style>
   .search-field {
@@ -40,8 +63,23 @@
     min-width: 0;
     flex: 1 1 14rem;
   }
-  .search-field input {
+  .search-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.25rem 0.75rem;
+    min-width: 0;
+  }
+  .search-row input {
+    flex: 1 1 10rem;
     width: 100%;
     min-width: 0;
+  }
+  .found {
+    flex: none;
+    font-size: var(--font-small);
+    font-weight: 400;
+    color: var(--text-secondary);
+    white-space: nowrap;
   }
 </style>

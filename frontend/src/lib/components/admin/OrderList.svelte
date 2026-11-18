@@ -246,7 +246,7 @@
   <div class="sr-only" aria-live="polite" data-testid="{noun}-order-announce">{announcement}</div>
   {#if ordering}
   <div class="bar">
-    <SearchField class="find" bind:value={filter} placeholder="{noun[0].toUpperCase() + noun.slice(1)} name…" />
+    <SearchField class="find" bind:value={filter} placeholder="{noun[0].toUpperCase() + noun.slice(1)} name…" found={shown.length} total={order.length} />
     <TickAll checked={allShownTicked} some={someShownTicked} filtered={shown.length < order.length} disabled={!shown.length} onchange={tickShown} />
     <span class="muted">{ticked.size} ticked{hiddenTicked ? ` (${hiddenTicked} hidden by the search)` : ''}</span>
     <Button variant="secondary" disabled={!ticked.size} onclick={() => moveTicked(0)}>Move ticked to top</Button>

@@ -31,7 +31,7 @@
   import {
     summaryText, notCheckedText, watchTiles, count, watchable, provenanceText, reasonGroup, REASON_GROUPS, RESULT_SORTS,
     DEFAULT_VIEW, viewFrom, validView, filtering, filterRows, sortRows, dashboardOptions, tabOptions, folderOptions,
-    reasonOptions, showingText, hiddenTickedText, type ResultView
+    reasonOptions, hiddenTickedText, type ResultView
   } from '$lib/utils/linkCheck';
   import { toast } from '$lib/stores/toast';
   import { tileSetting } from '$lib/editor/statusChecks';
@@ -552,7 +552,8 @@
             {/each}
           </select>
         </label>
-        <SearchField class="grow" value={view.text} bind:input={searchBox} placeholder="Name or address…" oninput={(t) => setView({ text: t })} />
+        <SearchField class="grow" value={view.text} bind:input={searchBox} placeholder="Name or address…" oninput={(t) => setView({ text: t })}
+          found={shown.length} total={rows.length} narrowed={filtering(view)} />
         <label>
           <span>Sort by</span>
           <select aria-label="Sort by" value={view.sort} onchange={(e) => setView({ sort: e.currentTarget.value as ResultView['sort'] })}>
@@ -564,10 +565,10 @@
           Only tiles that can be turned on
         </label>
       </div>
-      <p class="showing" data-showing>
-        {showingText(shown.length, rows.length)}
-        {#if filtering(view)}· <Button variant="secondary" size="small" onclick={clearFilters}>Clear filters</Button>{/if}
-      </p>
+      <!-- The number found is beside the search box (SearchField, rulebook 47). -->
+      {#if filtering(view)}
+        <p class="showing"><Button variant="secondary" size="small" onclick={clearFilters}>Clear filters</Button></p>
+      {/if}
       <div class="tools">
         {#if tickable.length > 0}
           <TickAll checked={allTicked} some={shownTickable.some((f) => ticked[f.id])} filtered={filtering(view)} disabled={watching || shownTickable.length === 0} onchange={tickAll} />
