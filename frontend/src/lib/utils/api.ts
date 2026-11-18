@@ -2055,6 +2055,22 @@ export async function addIconFromAddress(dataUrl: string, name: string): Promise
   return fetchAPI('/icons/from-address', { method: 'POST', body: JSON.stringify({ dataUrl, name }) });
 }
 
+/**
+ * Backgrounds' "From address", step 1 (Preview): the HOPS server fetches the picture once and runs
+ * a background upload's checks; nothing is saved.
+ */
+export async function previewBackgroundFromAddress(url: string): Promise<{ dataUrl: string; contentType: string; bytes: number }> {
+  return fetchAPI('/backgrounds/from-address', { method: 'POST', body: JSON.stringify({ url }) });
+}
+
+/**
+ * Backgrounds' "From address", step 2 (Add): copies the previewed picture into Your backgrounds in
+ * `category` (the same picture twice is one background, `created` false).
+ */
+export async function addBackgroundFromAddress(dataUrl: string, name: string, category: string): Promise<{ id: string; url: string; name: string; category: string; created: boolean }> {
+  return fetchAPI('/backgrounds/from-address', { method: 'POST', body: JSON.stringify({ dataUrl, name, category }) });
+}
+
 // ---- Phase 4: admin-defined detectors ----
 
 export interface DiscoveryDetector {

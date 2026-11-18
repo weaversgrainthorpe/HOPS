@@ -45,6 +45,7 @@ vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}), beforeNavigate:
 
 import Page from './+page.svelte';
 import { resetIconLibrary } from '$lib/icons/iconLibrary';
+import { resetBuiltInIcons } from '$lib/icons/builtInIcons';
 import { IconInUseError, CategoryNotEmptyError } from '$lib/utils/api';
 import { showOnDashboard } from '$lib/utils/showIt';
 import { goto } from '$app/navigation';
@@ -88,6 +89,7 @@ const placeText = (li: HTMLElement) => [li.querySelector('.row-name')?.textConte
 
 beforeEach(() => {
 	resetIconLibrary();
+	resetBuiltInIcons();
 	for (const f of Object.values(api)) f.mockReset();
 	confirmMock.mockReset();
 	api.getIcons.mockResolvedValue(structuredClone(icons));

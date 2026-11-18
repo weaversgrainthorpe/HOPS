@@ -306,3 +306,44 @@ export function backgroundTypeProblem(file: { type: string; name: string }): str
 	if ((BACKGROUND_UPLOAD_TYPES as readonly string[]).includes(file.type)) return null;
 	return "That file isn't a picture HOPS can use. Choose a JPEG, PNG, GIF or WebP picture.";
 }
+
+/** What the shared picture search needs to know about where pictures are used. */
+export interface BackgroundQuery<T extends { url: string; name: string; category: string; categories?: readonly string[] }> {
+	/** Your backgrounds (uploaded, or copied in From address). */
+	mine: readonly T[];
+	/** The built-in pictures (uniquePresets). */
+	presets: readonly T[];
+	query: string;
+	/** '' = any category. */
+	category: string;
+	sort: BackgroundSort;
+	categoryName: (id: string) => string;
+	/** Where a picture is used; null = unknown (the search then matches names and categories only). */
+	usesOf: (url: string) => readonly BackgroundUse[] | null;
+	bytesOf?: (url: string) => number | null;
+}
+
+/**
+ * THE picture search (Task 68b): one function behind Settings › Backgrounds and the background picker
+ * (both draw the shared BackgroundList, which calls it), so the same query gives the same pictures in
+ * the same order in both: Your backgrounds, then the built-in ones, each matched by name, category or
+ * a place that uses it (matchesBackground), in the Sort by order.
+ */
+export function searchBackgrounds<T extends { url: string; name: string; category: string; categories?: readonly string[] }>(
+	q: BackgroundQuery<T>
+): { yours: T[]; builtIn: T[] } {
+	const passes = (p: T) => matchesBackground(p, q.category, q.query, q.categoryName, q.usesOf(p.url));
+	return {
+		yours: sortBackgrounds(q.mine.filter(passes), q.sort, q.usesOf, q.bytesOf),
+		builtIn: sortBackgrounds(q.presets.filter(passes), q.sort, q.usesOf, q.bytesOf)
+	};
+}
+
+/** A background that points at another site (not kept in HOPS): it carries the "Online only" mark. */
+export function isOutsideBackground(url: string): boolean {
+	return /^https?:\/\//i.test(url.trim());
+}
+
+/** What the "Online only" mark means on a background (fetched from its own site on every view). */
+export const BACKGROUND_ONLINE_ONLY_TIP =
+	"shown from its own site each time it is viewed; it won't show on a network with no internet. Copy into HOPS keeps a copy here.";

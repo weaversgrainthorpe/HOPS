@@ -111,14 +111,14 @@ describe('lists share one approach (Task 54)', () => {
     expect(hits(/haven't added any/g)).toEqual([]);
     // A hand-made no-match box (a Clear button inside an .empty-state div) is retired.
     expect(hits(/<div class="empty-state"[^>]*>[^\n]*Clear (search|filters)/g)).toEqual([]);
+    // Settings › Icons and Settings › Backgrounds draw the shared lists the pickers draw too (Task 68b).
     for (const p of [
-      'routes/settings/icons/+page.svelte',
-      'routes/settings/backgrounds/+page.svelte',
+      'lib/components/admin/IconList.svelte',
+      'lib/components/admin/BackgroundList.svelte',
       'lib/components/admin/PackagedIcons.svelte',
       'routes/settings/discovery/fingerprints/+page.svelte',
       'routes/settings/discovery/detectors/+page.svelte',
       'lib/components/admin/CheckAllLinks.svelte',
-      'lib/components/admin/IconPickerModal.svelte',
       'lib/components/admin/YourCategories.svelte'
     ]) {
       expect(read(p), p).toMatch(/<EmptyState\b/);
@@ -147,7 +147,7 @@ describe('lists share one approach (Task 54)', () => {
     // Check all links' "Sort by" is the same drop-down, laid out with the other fields of its filter bar.
     const ok = ['lib/components/shared/SortBy.svelte', 'lib/components/admin/CheckAllLinks.svelte'];
     expect(hits(/class="sortable"|sortAsc|<span>Sort by<\/span>/g).filter((h) => !ok.some((p) => h.startsWith(p)))).toEqual([]);
-    for (const p of ['routes/settings/icons/+page.svelte', 'routes/settings/backgrounds/+page.svelte', 'routes/settings/discovery/detectors/+page.svelte']) {
+    for (const p of ['lib/components/admin/IconList.svelte', 'lib/components/admin/BackgroundList.svelte', 'routes/settings/discovery/detectors/+page.svelte']) {
       expect(read(p), p).toMatch(/<SortBy\b/);
     }
     const packaged = read('lib/components/admin/PackagedIcons.svelte');
@@ -157,8 +157,8 @@ describe('lists share one approach (Task 54)', () => {
 
   it('fix round 1: a paged list you add to or edit shows the changed row (lib/utils/revealRow)', () => {
     for (const p of [
-      'routes/settings/icons/+page.svelte',
-      'routes/settings/backgrounds/+page.svelte',
+      'lib/components/admin/IconList.svelte',
+      'lib/components/admin/BackgroundList.svelte',
       'routes/settings/discovery/fingerprints/+page.svelte',
       'routes/settings/discovery/detectors/+page.svelte'
     ]) {

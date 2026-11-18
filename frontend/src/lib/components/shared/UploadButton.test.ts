@@ -25,8 +25,8 @@ describe('UploadButton', () => {
 		expect(one.className).toContain('btn-primary');
 	});
 
-	it('both pages use it, and neither draws an upload button of its own', () => {
-		for (const page of ['src/routes/settings/icons/+page.svelte', 'src/routes/settings/backgrounds/+page.svelte']) {
+	it('both pages use it (through the shared lists the pickers draw too), and neither draws an upload button of its own', () => {
+		for (const page of ['src/lib/components/admin/IconList.svelte', 'src/lib/components/admin/BackgroundList.svelte']) {
 			const s = src(page);
 			expect(s, page).toMatch(/<UploadButton\b/);
 			expect(s, page).not.toMatch(/mdi:upload/);
@@ -53,8 +53,6 @@ describe('UploadButton', () => {
 	// Task 68 (B1): THE upload button everywhere a file is uploaded.
 	it('the pickers, the icon editor and Backups use it too: no upload button of their own', () => {
 		for (const f of [
-			'src/lib/components/admin/BackgroundSection.svelte',
-			'src/lib/components/admin/IconPickerModal.svelte',
 			'src/lib/components/admin/IconEditModal.svelte',
 			'src/lib/components/admin/BackupsPanel.svelte'
 		]) {

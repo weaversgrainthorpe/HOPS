@@ -16,21 +16,24 @@
   import type { Background } from '$lib/types';
   import ManageLink from '$lib/components/shared/ManageLink.svelte';
   import LoadError from '$lib/components/shared/LoadError.svelte';
-  import CategorySelect from '$lib/components/shared/CategorySelect.svelte';
-  import { BACKGROUND_FIRST_CATEGORY_IDS, BACKGROUND_UPLOAD_TYPES } from '$lib/backgrounds/backgroundManage';
-  import UploadButton from '$lib/components/shared/UploadButton.svelte';
   import { presetUrl } from '$lib/utils/presetUrl';
+  import BackgroundList, { type Picture } from './BackgroundList.svelte';
+  import CategoryAddForm from './CategoryAddForm.svelte';
+  import Button from '$lib/components/shared/Button.svelte';
+  import SourceTag from '$lib/components/shared/SourceTag.svelte';
+  import { BACKGROUND_ONLINE_ONLY_TIP, isOutsideBackground, UPLOADED_BACKGROUND_CATEGORY } from '$lib/backgrounds/backgroundManage';
+  import { addBackgroundCategory } from '$lib/backgrounds/backgroundCategories';
+  import { ONLINE_ONLY } from '$lib/icons/packagedIcons';
+  import { nameFromAddress } from '$lib/icons/iconManage';
   import Icon from '@iconify/svelte';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import { ACTIONS } from '../shared/actions';
-  import { BACKGROUND_PRESETS, BACKGROUND_CATEGORIES, type BackgroundImage, type BackgroundCategory } from '$lib/constants/backgrounds';
-  import { getBackgrounds, uploadBackground } from '$lib/utils/api';
-  import BackgroundDeleteDialogs from './BackgroundDeleteDialogs.svelte';
+  import { BACKGROUND_PRESETS } from '$lib/constants/backgrounds';
+  import { addBackgroundFromAddress, previewBackgroundFromAddress, type BackgroundCategory } from '$lib/utils/api';
   import ColorPicker from './ColorPicker.svelte';
   import { untrack } from 'svelte';
-  import { errorReason, logError } from '$lib/utils/errors';
+  import { errorReason } from '$lib/utils/errors';
   import { isSafeBackgroundUrl, cssUrl } from '$lib/components/background/backgroundUrl';
-  import { galleryImages } from '$lib/components/background/galleryImages';
   import { isKnownTransition, isTransitionAlias, randomTransition, slideshowTransition, type TransitionName } from '$lib/components/background/backgroundTransitions';
   import { folderColourFromBackground } from '$lib/components/background/legacyFolderColour';
   import {
@@ -63,7 +66,7 @@
      * dialog, which owns the folder's colour. Without it the button is not offered.
      */
     onUseAsFolderColour?: () => void;
-    /** The gallery's "Manage your backgrounds…" link (default on). Off where the host shows its own. */
+    /** The picture list's "Manage your backgrounds…" link (default on). Off where the host shows its own. */
     manageLink?: boolean;
   }
 
@@ -209,13 +212,9 @@
   }));
   /** Saved slideshow entries the renderer would refuse (legacy data): shown, never re-saved silently. */
   const unsafeImages = $derived(slideshowImages.filter((u) => !isSafeBackgroundUrl(u)));
-  let selectedCategory = $state('all');
-  let customImageUrl = $state('');
-  // Visible problems (no silent failures): a refused custom URL, a failed library load. (A refused
-  // Save is the host's to show: build() returns it.)
-  let customUrlError = $state('');
-  let loadError = $state('');
-  const URL_RULE = "That address can't be used: use a web address starting https:// (or http://), or pick a picture from the gallery below.";
+  // Visible problems (no silent failures): a stored picture that can't be used. (A refused Save is the
+  // host's to show: build() returns it.)
+  const URL_RULE = "That picture can't be used as a background. Choose another below, or add one From address.";
   const singleUrlBad = $derived(singleImageUrl.trim() !== '' && !isSafeBackgroundUrl(singleImageUrl.trim()));
 
   // Animation preview state
@@ -230,126 +229,70 @@
   let curtainPreviousImage = $state('');
   let curtainAnimating = $state(false);
 
-  // Unified image data
-  let categories = $state<BackgroundCategory[]>([]);
-  let allImages = $state<BackgroundImage[]>([]);
-  let deleter = $state<BackgroundDeleteDialogs>();
-  let isLoading = $state(true);
-  let isUploading = $state(false);
-  let uploadError = $state('');
-
-  // Hover preview state
-  let hoverPreviewUrl = $state<string | null>(null);
-  let hoverPreviewPosition = $state({ x: 0, y: 0 });
-
-  // Category management
-
-  // Load data on mount
-  $effect(() => {
-    loadBackgroundData();
-  });
-
-  async function loadBackgroundData() {
-    isLoading = true;
-    try {
-      const data = await getBackgrounds();
-      categories = data.categories || BACKGROUND_CATEGORIES;
-
-      // Merge server images with presets
-      const serverImages: BackgroundImage[] = data.images || [];
-      const serverUrls = new Set(serverImages.map((img: BackgroundImage) => img.url));
-
-      // Add presets that aren't already in server data
-      const presetsToAdd = BACKGROUND_PRESETS
-        .filter(p => !serverUrls.has(p.url))
-        .map(p => ({ ...p, source: 'preset' as const }));
-
-      allImages = [...serverImages, ...presetsToAdd];
-      loadError = '';
-    } catch (error) {
-      logError('Background load', error);
-      // Fallback to local presets, saying so (the user's uploads are missing from the gallery).
-      loadError = errorReason(error);
-      categories = BACKGROUND_CATEGORIES;
-      allImages = BACKGROUND_PRESETS.map(p => ({ ...p, source: 'preset' as const }));
-    }
-    isLoading = false;
+  // The picture list (Settings › Backgrounds' own, in choose mode): its categories, for the add form.
+  let pictureList = $state<BackgroundList | null>(null);
+  let listCategories = $state<BackgroundCategory[]>([]);
+  let uploadCategory = $state(UPLOADED_BACKGROUND_CATEGORY);
+  /** A picture's name for the Chosen line: yours or a built-in one, else its address. */
+  let listMine = $state<Picture[]>([]);
+  function pictureName(url: string): string {
+    return listMine.find((p) => p.url === url)?.name ?? BACKGROUND_PRESETS.find((p) => p.url === url)?.name ?? url;
   }
 
-  // Filter images by category; each picture (URL) appears once per view
-  let filteredImages = $derived(galleryImages(allImages, selectedCategory));
-
-  // Categories with "All" option
-  /** How many gallery pictures each category holds (the drop-down's counts). */
-  let galleryCounts = $derived.by(() => {
-    const m = new Map<string, number>();
-    for (const img of allImages) m.set(img.category, (m.get(img.category) ?? 0) + 1);
-    return m;
-  });
-
-  async function handleFileUpload(files: File[]) {
-    if (files.length === 0) return;
-
-    isUploading = true;
-    uploadError = '';
-
-    for (const file of files) {
-      if (!file.type.startsWith('image/')) {
-        uploadError = "That file isn't a picture. Choose a JPEG, PNG, GIF or WebP file.";
-        continue;
-      }
-
-      try {
-        const category = selectedCategory === 'all' ? 'uploaded' : selectedCategory;
-        const result = await uploadBackground(file, category);
-
-        // Add to local state immediately
-        const newImage: BackgroundImage = {
-          id: result.id,
-          name: result.name,
-          url: result.url,
-          category: result.category,
-          source: 'uploaded'
-        };
-        allImages = [...allImages, newImage];
-
-        // Auto-add to selection
-        if (backgroundType === 'slideshow') {
-          if (!slideshowImages.includes(result.url)) {
-            slideshowImages = [...slideshowImages, result.url];
-          }
-        } else if (backgroundType === 'image') {
-          singleImageUrl = result.url;
-        }
-      } catch (error) {
-        uploadError = `Couldn't upload the picture: ${(error as Error).message}`;
-      }
-    }
-
-    isUploading = false;
-  }
-
-  async function handleDeleteImage(image: BackgroundImage) {
-    if (image.source === 'preset') {
-      // Just hide preset from view (don't actually delete)
-      allImages = allImages.filter(img => img.id !== image.id);
-      return;
-    }
-
-    // The one delete flow (Settings › Backgrounds' own): it lists where the picture is used first.
-    await deleter?.remove(image);
-  }
-
-  /** After the shared delete: drop it from the gallery and from this background's choices. */
+  /** After the shared delete: drop it from this background's choices. */
   function imageDeleted(image: { id: string; url: string }) {
-    allImages = allImages.filter(img => img.id !== image.id);
     slideshowImages = slideshowImages.filter(url => url !== image.url);
     if (singleImageUrl === image.url) {
       singleImageUrl = '';
     }
   }
 
-  function handleToggleImage(image: BackgroundImage) {
+  // ── Online only: a picture that points at another site (an older background, or a stored address).
+  // Copy into HOPS fetches it once into Your backgrounds (the From address route) and uses that copy.
+  const outsideSlides = $derived(slideshowImages.filter((u) => isOutsideBackground(u)));
+  let copying = $state(false);
+  let copyProblems = $state<string[]>([]);
+
+  async function copyOne(url: string): Promise<string> {
+    const prev = await previewBackgroundFromAddress(url);
+    const saved = await addBackgroundFromAddress(prev.dataUrl, nameFromAddress(url) || 'Background', UPLOADED_BACKGROUND_CATEGORY);
+    return saved.url;
+  }
+
+  /** Copy into HOPS: every online-only picture this background uses (the one, or the slideshow's). */
+  async function copyIntoHops() {
+    copying = true;
+    copyProblems = [];
+    const problems: string[] = [];
+    let last = '';
+    try {
+      if (backgroundType === 'image') {
+        const url = singleImageUrl.trim();
+        try {
+          last = await copyOne(url);
+          singleImageUrl = last;
+        } catch (e) {
+          problems.push(`Couldn't copy ${url} into HOPS: ${errorReason(e)}`);
+        }
+      } else {
+        for (const url of outsideSlides) {
+          try {
+            const copied = await copyOne(url);
+            slideshowImages = slideshowImages.map((u) => (u === url ? copied : u));
+            last = copied;
+          } catch (e) {
+            problems.push(`Couldn't copy ${url} into HOPS: ${errorReason(e)}`);
+          }
+        }
+      }
+    } finally {
+      copying = false;
+      copyProblems = problems;
+    }
+    if (last) await pictureList?.added(last);
+  }
+
+  function handleToggleImage(image: Picture) {
     if (backgroundType === 'slideshow') {
       // Toggle: add if not present, remove if present
       if (slideshowImages.includes(image.url)) {
@@ -364,60 +307,6 @@
 
   function handleRemoveFromSlideshow(index: number) {
     slideshowImages = slideshowImages.filter((_, i) => i !== index);
-  }
-
-  function handleAddCustomUrl() {
-    const url = customImageUrl.trim();
-    if (!url) return;
-    // The same rule the renderer uses: a URL it would refuse is never stored.
-    if (!isSafeBackgroundUrl(url)) {
-      customUrlError = URL_RULE;
-      return;
-    }
-    if (backgroundType === 'slideshow' && !slideshowImages.includes(url) && slideshowImages.length >= MAX_IMAGES) {
-      customUrlError = `A slideshow can have at most ${MAX_IMAGES} images.`;
-      return;
-    }
-    customUrlError = '';
-
-    if (backgroundType === 'slideshow') {
-      if (!slideshowImages.includes(url)) {
-        slideshowImages = [...slideshowImages, url];
-      }
-    } else if (backgroundType === 'image') {
-      singleImageUrl = url;
-    }
-    customImageUrl = '';
-  }
-
-  function handleImageHover(e: MouseEvent, imageUrl: string) {
-    hoverPreviewUrl = imageUrl;
-    // Position preview to the left or right of the thumbnail, whichever fits better
-    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
-    const previewWidth = 300;
-    const previewHeight = 200;
-    const gap = 20;
-
-    // Try left side first, if not enough space use right side
-    let x = rect.left - previewWidth - gap;
-    if (x < 10) {
-      // Not enough space on left, try right side
-      x = rect.right + gap;
-      // If still off-screen, clamp to viewport
-      if (x + previewWidth > window.innerWidth - 10) {
-        x = window.innerWidth - previewWidth - 10;
-      }
-    }
-
-    // Vertical: center on thumbnail, but keep within viewport
-    let y = rect.top + (rect.height / 2) - (previewHeight / 2);
-    y = Math.max(10, Math.min(y, window.innerHeight - previewHeight - 10));
-
-    hoverPreviewPosition = { x, y };
-  }
-
-  function handleImageHoverEnd() {
-    hoverPreviewUrl = null;
   }
 
   /** The picture the form describes (undefined for None), or a reason it can't be saved. */
@@ -444,7 +333,7 @@
       if (owns(colorValue !== initial.color)) out.value = colorValue;
     } else if (backgroundType === 'image') {
       const url = singleImageUrl.trim();
-      if (!url) return { problem: 'Choose a picture from the gallery, or enter its web address.' };
+      if (!url) return { problem: 'Choose a picture: Choose on a picture below, or upload one, or add one From address.' };
       if (!isSafeBackgroundUrl(url)) return { problem: URL_RULE };
       if (owns(singleImageUrl !== initial.image)) out.value = url;
     } else if (backgroundType === 'slideshow') {
@@ -742,29 +631,29 @@
   </div>
 {/if}
 
-<!-- Single image URL -->
+<!-- The chosen picture (one picture): what it is, and whether it is kept in HOPS. -->
 {#if backgroundType === 'image'}
-  <div class="form-group">
-    <label for="imageUrl">Picture address</label>
-    <input
-      id="imageUrl"
-      class="bg-field"
-      type="text"
-      bind:value={singleImageUrl}
-      placeholder="https://example.com/image.jpg or /backgrounds/image.jpg"
-      aria-invalid={singleUrlBad}
-      aria-describedby={singleUrlBad ? 'imageUrl-error' : undefined}
-    />
-    {#if singleUrlBad}
-      <p class="field-error" id="imageUrl-error" role="alert">{URL_RULE}</p>
+  <div class="form-group" data-chosen-picture>
+    <span class="label-text">Chosen picture</span>
+    {#if !singleImageUrl.trim()}
+      <p class="muted chosen-none">No picture chosen yet. Click Choose on a picture below, upload one, or add one From address.</p>
+    {:else if singleUrlBad}
+      <p class="field-error" role="alert">{URL_RULE}</p>
+    {:else}
+      <div class="chosen">
+        <img class="chosen-preview" src={presetUrl(singleImageUrl)} alt={`Preview of ${pictureName(singleImageUrl)}`} />
+        <div class="chosen-meta">
+          <span class="chosen-name">{pictureName(singleImageUrl)}</span>
+          {#if isOutsideBackground(singleImageUrl)}
+            <span><SourceTag text={ONLINE_ONLY} /></span>
+            <p class="muted small online-tip">{ONLINE_ONLY}: {BACKGROUND_ONLINE_ONLY_TIP}</p>
+            <div><Button variant="secondary" size="small" icon="mdi:download" loading={copying} onclick={() => void copyIntoHops()}>Copy into HOPS</Button></div>
+          {/if}
+        </div>
+      </div>
     {/if}
+    {#each copyProblems as p (p)}<p class="field-error" role="alert">{p}</p>{/each}
   </div>
-
-  {#if singleImageUrl && !singleUrlBad}
-    <div class="preview">
-      <img src={presetUrl(singleImageUrl)} alt="Preview" />
-    </div>
-  {/if}
 {/if}
 
 <!-- Slideshow Configuration -->
@@ -978,6 +867,7 @@
           <div class="selected-image" class:unsafe={!isSafeBackgroundUrl(imageUrl)}>
             {#if isSafeBackgroundUrl(imageUrl)}
               <img src={presetUrl(imageUrl)} alt="Slide {index + 1}" />
+              {#if isOutsideBackground(imageUrl)}<span class="slide-online"><SourceTag text={ONLINE_ONLY} /></span>{/if}
             {:else}
               <span class="unsafe-note" title={imageUrl}>Can't be used</span>
             {/if}
@@ -989,7 +879,7 @@
         {/each}
       </div>
     {:else}
-      <div class="empty-state"><p>No pictures chosen yet. Choose from the gallery below, or upload your own.</p></div>
+      <div class="empty-state"><p>No pictures chosen yet. Click Add to slideshow on pictures below, upload your own, or add one From address.</p></div>
     {/if}
     {#if unsafeImages.length > 0}
       <p class="field-error" role="alert">
@@ -997,136 +887,54 @@
         (not http(s), /backgrounds/… or /presets/…): {unsafeImages.slice(0, 3).join(', ')}{unsafeImages.length > 3 ? ', …' : ''}. Remove {unsafeImages.length === 1 ? 'it' : 'them'} to save.
       </p>
     {/if}
-  </div>
-
-  <!-- Custom URL Input -->
-  <div class="form-group">
-    <label for="custom-image-url">Add a picture by its web address</label>
-    <div class="url-input-group">
-      <input
-        id="custom-image-url"
-        class="bg-field"
-        type="text"
-        bind:value={customImageUrl}
-        placeholder="https://example.com/image.jpg"
-        aria-invalid={customUrlError !== ''}
-        aria-describedby={customUrlError ? 'custom-image-url-error' : undefined}
-        oninput={() => (customUrlError = '')}
-        onkeydown={(e) => e.key === 'Enter' && handleAddCustomUrl()}
-      />
-      <ActionButton action="add" onclick={handleAddCustomUrl} />
-    </div>
-    {#if customUrlError}
-      <p class="field-error" id="custom-image-url-error" role="alert">{customUrlError}</p>
+    {#if outsideSlides.length > 0}
+      <p class="muted small online-tip" data-online-slides>
+        {outsideSlides.length === 1 ? 'One picture' : `${outsideSlides.length} pictures`} in this slideshow {outsideSlides.length === 1 ? 'is' : 'are'} {ONLINE_ONLY.toLowerCase()}: {BACKGROUND_ONLINE_ONLY_TIP}
+      </p>
+      <div><Button variant="secondary" size="small" icon="mdi:download" loading={copying} onclick={() => void copyIntoHops()}>Copy into HOPS</Button></div>
     {/if}
+    {#each copyProblems as p (p)}<p class="field-error" role="alert">{p}</p>{/each}
   </div>
 {/if}
 
-<!-- Image gallery (for image and slideshow) -->
+<!-- The pictures to choose from: Settings › Backgrounds' own list (BackgroundList) in choose mode. -->
 {#if backgroundType === 'image' || backgroundType === 'slideshow'}
-  <div class="gallery-section">
-    <div class="gallery-header">
-      <h3>Image gallery</h3>
-      <!-- THE upload button (Settings › Backgrounds' own), so uploading looks the same everywhere. -->
-      <UploadButton
-        what="backgrounds"
-        inputLabel="Choose background pictures to upload"
-        accept={BACKGROUND_UPLOAD_TYPES}
-        uploading={isUploading}
-        onfiles={(f) => void handleFileUpload(f)}
-      />
-    </div>
-
-    {#if uploadError}
-      <p class="upload-error" role="alert">{uploadError}</p>
-    {/if}
-    {#if loadError}
-      <LoadError what="your uploaded pictures" error={loadError} note="Only the built-in pictures are shown." onretry={loadBackgroundData} />
-    {/if}
-
-    <!-- The category drop-down, as Settings › Backgrounds (Task 54, audit L2: many categories take the
-         drop-down, not chips), with how many pictures each holds. -->
-    <div class="category-bar gallery-bar">
-      <div class="category-field">
-        <label for="bg-gallery-category">Category</label>
-        <CategorySelect
-          id="bg-gallery-category"
-          {categories}
-          counts={galleryCounts}
-          allLabel="All categories"
-          allCount={allImages.length}
-          firstIds={BACKGROUND_FIRST_CATEGORY_IDS}
-          value={selectedCategory === 'all' ? '' : selectedCategory}
-          onchange={(e) => (selectedCategory = e.currentTarget.value || 'all')}
+  <div class="gallery-section" data-picture-list>
+    <BackgroundList
+      bind:this={pictureList}
+      mode="choose"
+      selected={backgroundType === 'slideshow' ? slideshowImages : singleImageUrl ? [singleImageUrl] : []}
+      multiple={backgroundType === 'slideshow'}
+      onchoose={handleToggleImage}
+      ondeleted={imageDeleted}
+      bind:uploadCategory
+      bind:categories={listCategories}
+      bind:mine={listMine}
+      dialogZ="var(--z-modal-critical)"
+    >
+      {#snippet belowToolbar()}
+        <!-- Categories are renamed and deleted on Settings › Backgrounds (the one rule for pickers): a new
+             browser tab, so this dialog and its unsaved changes stay as they are. -->
+        {#if manageLink}<ManageLink to="backgrounds" />{/if}
+      {/snippet}
+      {#snippet belowUpload()}
+        <!-- The one add-a-category form (Settings › Backgrounds' own): a new category is chosen in Upload into at once. -->
+        <CategoryAddForm
+          takenNames={listCategories.map((c) => c.name)}
+          create={async (name) => {
+            const id = await addBackgroundCategory(name);
+            await pictureList?.loadList();
+            return id;
+          }}
+          onadded={(c) => {
+            if (c.id) uploadCategory = c.id;
+          }}
         />
-      </div>
-    </div>
-    <!-- Categories are managed on Settings › Backgrounds (the one rule for pickers): a new browser tab, so
-         this dialog and its unsaved changes stay as they are. -->
-    {#if manageLink}<ManageLink to="backgrounds" />{/if}
-
-    <!-- Image Grid -->
-    {#if isLoading}
-      <p class="muted">Loading…</p>
-    {:else}
-      <div class="image-grid">
-        {#each filteredImages as image (image.id)}
-          <div class="image-cell">
-            <button
-              class="image-card"
-              class:selected={backgroundType === 'image' ? singleImageUrl === image.url : slideshowImages.includes(image.url)}
-              onclick={() => handleToggleImage(image)}
-              onmouseenter={(e) => handleImageHover(e, image.url)}
-              onmouseleave={handleImageHoverEnd}
-              title={image.name}
-            >
-              <img src={presetUrl(image.url)} alt={image.name} loading="lazy" />
-              <div class="image-overlay">
-                {#if backgroundType === 'slideshow' && slideshowImages.includes(image.url)}
-                  <Icon icon="mdi:minus-circle" width="32" />
-                {:else}
-                  <Icon icon="mdi:plus" width="32" />
-                {/if}
-                <span class="image-name">{image.name}</span>
-              </div>
-              {#if image.source === 'preset'}
-                <span class="preset-badge" title="Built-in picture">
-                  <Icon icon="mdi:star" width="12" />
-                </span>
-              {/if}
-              {#if (backgroundType === 'image' && singleImageUrl === image.url) || (backgroundType === 'slideshow' && slideshowImages.includes(image.url))}
-                <span class="selected-badge">
-                  <Icon icon="mdi:check" width="14" />
-                </span>
-              {/if}
-            </button>
-            <!-- Delete is a button of its own beside the card's, never a control inside it. -->
-            {#if image.source === 'uploaded'}
-              <div class="card-actions">
-                <ActionButton action="delete" iconOnly small ariaLabel={`Delete ${image.name}`} onclick={() => void handleDeleteImage(image)} />
-              </div>
-            {/if}
-          </div>
-        {/each}
-      </div>
-    {/if}
+      {/snippet}
+    </BackgroundList>
   </div>
 {/if}
-
-<!-- Hover preview -->
 {/if}
-
-{#if hoverPreviewUrl}
-  <div
-    class="hover-preview"
-    style:left="{hoverPreviewPosition.x}px"
-    style:top="{hoverPreviewPosition.y}px"
-  >
-    <img src={presetUrl(hoverPreviewUrl)} alt="Preview" />
-  </div>
-{/if}
-<!-- Above the background picker (a dialog itself); the shared Settings › Backgrounds delete. -->
-<BackgroundDeleteDialogs bind:this={deleter} onDeleted={imageDeleted} zIndex="var(--z-modal-critical)" />
 
 <style>
 
@@ -1352,7 +1160,6 @@
     --bgsec-error-text: var(--color-error-text);
   }
 
-  .form-group input[type="text"],
   .form-group input[type="number"] {
     width: 100%;
   }
@@ -1366,10 +1173,6 @@
   .bg-field::placeholder {
     color: var(--bgsec-field-placeholder);
     opacity: 1;
-  }
-
-  .bg-field[aria-invalid="true"] {
-    border-color: var(--bgsec-error-text);
   }
 
   .type-buttons, .fit-buttons, .transition-buttons {
@@ -1454,19 +1257,6 @@
     margin-top: 0.25rem;
   }
 
-  .preview {
-    margin-top: 1rem;
-    border-radius: 0.5rem;
-    overflow: hidden;
-    border: 1px solid var(--border);
-  }
-
-  .preview img {
-    width: 100%;
-    height: 200px;
-    object-fit: cover;
-  }
-
   .selected-images {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
@@ -1517,157 +1307,65 @@
     opacity: 1;
   }
 
-  .url-input-group {
-    display: flex;
-    gap: 0.5rem;
-  }
-
-  .url-input-group input {
-    flex: 1;
-  }
-
   .gallery-section {
     margin-top: 2rem;
     padding-top: 2rem;
     border-top: 1px solid var(--border);
   }
 
-  .gallery-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    margin-bottom: 1rem;
-  }
-
-  .gallery-header h3 {
-    margin: 0;
-    font-size: 1.125rem;
+  /* The chosen picture (one picture): its preview, its name, and the Online only mark when it isn't kept in HOPS. */
+  .label-text {
+    display: block;
     font-weight: 600;
+    margin-bottom: 0.5rem;
   }
 
-  .upload-error {
-    color: var(--color-error-text);
-    font-size: 0.875rem;
-    margin-bottom: 1rem;
+  .chosen {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem 1rem;
+    align-items: flex-start;
   }
 
-  .image-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-    gap: 0.75rem;
-  }
-
-  .image-card {
-    position: relative;
-    aspect-ratio: 16/9;
-    border-radius: 0.5rem;
-    overflow: hidden;
-    border: 2px solid var(--border);
-    background: var(--bg-tertiary);
-    cursor: pointer;
-    transition: all 0.2s;
-  }
-
-  .image-card:hover {
-    transform: translateY(-2px);
-    border-color: var(--accent);
-    box-shadow: 0 4px 6px rgba(0, 0, 0, 0.2);
-  }
-
-  .image-card.selected {
-    border-color: var(--color-success-alt);
-    box-shadow: 0 0 0 2px rgba(34, 197, 94, 0.3);
-  }
-
-  .image-card img {
-    width: 100%;
-    height: 100%;
+  .chosen-preview {
+    width: 12rem;
+    max-width: 100%;
+    aspect-ratio: 16 / 9;
     object-fit: cover;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border);
   }
 
-  .image-overlay {
-    position: absolute;
-    inset: 0;
-    background: rgba(0, 0, 0, 0.6);
+  .chosen-meta {
     display: flex;
     flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 0.25rem;
-    opacity: 0;
-    transition: opacity 0.2s;
-    color: white;
+    gap: 0.4rem;
+    flex: 1 1 12rem;
+    min-width: 0;
   }
 
-  .image-card:hover .image-overlay {
-    opacity: 1;
+  .chosen-name {
+    color: var(--text-primary);
+    overflow-wrap: anywhere;
   }
 
-  .image-name {
-    font-size: 0.75rem;
-    font-weight: 500;
-    text-align: center;
-    padding: 0 0.5rem;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    max-width: 100%;
+  .chosen-none,
+  .online-tip {
+    margin: 0;
   }
 
-  .preset-badge {
+  .muted {
+    color: var(--text-secondary);
+  }
+
+  .small {
+    font-size: 0.875rem;
+  }
+
+  .slide-online {
     position: absolute;
-    top: 0.25rem;
     left: 0.25rem;
-    background: var(--warning-solid);
-    color: white;
-    padding: 0.125rem 0.25rem;
-    border-radius: 0.25rem;
-    font-size: 0.625rem;
-    display: flex;
-    align-items: center;
-  }
-
-  /* A card and its own buttons (Delete), side by side in one cell: never a control inside the card's button. */
-  .image-cell {
-    position: relative;
-  }
-
-  .image-cell .image-card {
-    width: 100%;
-  }
-
-  .card-actions {
-    position: absolute;
-    top: 0.375rem;
-    right: 0.375rem;
-    display: flex;
-    gap: 0.25rem;
-  }
-
-  /* Shown on pointing or keyboard focus; always on a touch screen (no hover there). */
-  @media (hover: hover) {
-    .card-actions {
-      opacity: 0;
-      transition: opacity 0.2s;
-    }
-    .image-cell:hover .card-actions,
-    .card-actions:focus-within {
-      opacity: 1;
-    }
-  }
-
-  .selected-badge {
-    position: absolute;
     bottom: 0.25rem;
-    right: 0.25rem;
-    background: var(--success-solid);
-    color: white;
-    width: 22px;
-    height: 22px;
-    border-radius: 50%;
-    display: flex;
-    align-items: center;
-    justify-content: center;
   }
 
   /* .btn-primary, .btn-secondary and .spin styles are defined globally in app.css */
@@ -2011,32 +1709,6 @@
     z-index: 2;
   }
 
-  @media (max-width: 768px) {
-    .image-grid {
-      grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
-    }
-  }
-
-  /* Hover preview */
-  .hover-preview {
-    position: fixed;
-    z-index: var(--z-modal-critical);
-    width: 300px;
-    height: 200px;
-    background: var(--bg-primary);
-    border: 2px solid var(--accent);
-    border-radius: 0.5rem;
-    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
-    overflow: hidden;
-    pointer-events: none;
-  }
-
-  .hover-preview img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-  }
-
   .slider-header {
     display: flex;
     justify-content: space-between;
@@ -2090,8 +1762,5 @@
     font-size: 0.75rem;
     color: var(--text-secondary);
     margin-top: 0.25rem;
-  }
-  .gallery-bar {
-    margin-bottom: 1rem;
   }
 </style>

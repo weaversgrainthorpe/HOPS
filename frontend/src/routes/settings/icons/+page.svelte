@@ -1,230 +1,32 @@
 <script lang="ts">
-  import { errorReason } from '$lib/utils/errors';
-  import { iconSrc } from '$lib/utils/packagedIcon';
-  import { onMount } from 'svelte';
   import { listIcons } from '@iconify/svelte';
-  import Button from '$lib/components/shared/Button.svelte';
-  import ActionButton from '$lib/components/shared/ActionButton.svelte';
-  import IconManageDialogs from '$lib/components/admin/IconManageDialogs.svelte';
+  import IconList from '$lib/components/admin/IconList.svelte';
   import YourCategories from '$lib/components/admin/YourCategories.svelte';
-  import IconFromAddress from '$lib/components/admin/IconFromAddress.svelte';
-  import { toast } from '$lib/stores/toast';
-  import { uploadIcon, getIconUsage, getPackagedIcons, createIconCategory } from '$lib/utils/api';
-  import { iconLibrary, loadIconLibrary } from '$lib/icons/iconLibrary';
-  import {
-    categoryCounts,
-    filterIcons,
-    iconFactsText,
-    isUploadedIcon,
-    nameFromFile,
-    newCategoryId,
-    uploadTypeProblem,
-    shownIconName,
-    shownSourceTag,
-    sortIcons,
-    usedByLine,
-    userCategories,
-    ICON_UPLOAD_TYPES,
-    ICON_UPLOAD_KINDS,
-    YOUR_ICONS,
-    type IconUsage,
-    type IconSort,
-    type IconUse
-  } from '$lib/icons/iconManage';
-  import { GLOBAL_SETTING_GROUPS } from '$lib/settings/globalGroups';
-  import PackagedIcons from '$lib/components/admin/PackagedIcons.svelte';
-  import UsageGroup from '$lib/components/shared/UsageGroup.svelte';
-  import { iconPlace } from '$lib/usage/places';
-  import { packagedCategoryCounts, packagedCounts, type PackagedInfo } from '$lib/icons/packagedIcons';
-  import CategorySelect from '$lib/components/shared/CategorySelect.svelte';
-  import Pager from '$lib/components/shared/Pager.svelte';
-  import EmptyState from '$lib/components/shared/EmptyState.svelte';
-  import SortBy from '$lib/components/shared/SortBy.svelte';
-  import { clearLabel, nothingMatches } from '$lib/utils/noMatch';
-  import PreviewThumb from '$lib/components/shared/PreviewThumb.svelte';
-  import UploadButton from '$lib/components/shared/UploadButton.svelte';
-  import UploadResults from '$lib/components/shared/UploadResults.svelte';
-  import type { UploadOutcome } from '$lib/utils/uploadResults';
-  import LoadError from '$lib/components/shared/LoadError.svelte';
-  import { paginate, readPageSize } from '$lib/utils/pager';
-  import { tick, untrack } from 'svelte';
-  import { markRow, pageHolding } from '$lib/utils/revealRow';
+  import { addIconCategory, iconLibrary } from '$lib/icons/iconLibrary';
+  import { categoryCounts, userCategories } from '$lib/icons/iconManage';
+  import { builtInIcons } from '$lib/icons/builtInIcons';
+  import { packagedCounts } from '$lib/icons/packagedIcons';
 
-  // Settings › Icons: one Search, Category and Sort by at the top, filtering both sections: Your icons
-  // (uploaded, or saved by HOPS from your devices' own pages; the picker's "Your icons", read from the
-  // same shared library), then the packaged icons (read-only), then your own categories. Each icon says where it is used, computed by the server
-  // from the stored dashboards; deleting one that is in use lists those places first. The manage
-  // dialogs and From address are shared with the icon picker, so both offer the same actions.
-  // Every failure is shown on the page; names are text only.
+  // Settings › Icons: THE icon list (IconList, the icon picker's too: one Search, Category and Sort by
+  // over Your icons and the built-in icons, through the one icon search), then your own categories,
+  // then what works offline. Each icon says where it is used, computed by the server from the stored
+  // dashboards; deleting one that is in use lists those places first. Every failure is shown on the
+  // page; names are text only.
 
-  const DEFAULT_CATEGORY = 'uploads'; // the built-in Uploads category; the icon editor uses it too
-  const UPLOADS_GROUP = GLOBAL_SETTING_GROUPS.find((g) => g.id === 'uploads')!;
-
-  let usage = $state<IconUsage | null>(null);
-  let usageError = $state<string | null>(null);
-  // What ships with HOPS, counted by the server (the Dashboard Icons files, the preset rows).
-  let packaged = $state<PackagedInfo | null>(null);
-  let packagedError = $state<string | null>(null);
-
-  let query = $state('');
-  let filterCategory = $state('');
-  let uploadCategory = $state(DEFAULT_CATEGORY);
-  let uploading = $state(false);
-  let uploadProgress = $state('');
-  let uploadResults = $state<UploadOutcome[]>([]);
-  let showFromAddress = $state(false);
-  let sort = $state<IconSort>('name');
-  // Your icons pages when the list shown is longer than 25 (the shared pager's one rule, rows per page remembered in this browser).
-  const YOURS_KEY = 'settings-icons-yours';
-  let yoursPage = $state(1);
-  let yoursSize = $state(readPageSize(YOURS_KEY));
-
-  // Edit icon, Delete (with where it is used) and Delete category: the shared dialogs.
-  let manage = $state<IconManageDialogs | null>(null);
-  let deletingId = $state<string | null>(null);
-
-  // A category is being deleted.
+  let list = $state<IconList | null>(null);
   let catBusy = $state(false);
 
   let lib = $derived($iconLibrary);
+  let built = $derived($builtInIcons);
   let loadFailed = $derived(lib.state === 'failed');
   let loaded = $derived(lib.loadedAt !== null);
-  let categories = $derived([...lib.categories].sort((a, b) => a.order - b.order));
-  let uploads = $derived(lib.icons.filter(isUploadedIcon));
   let counts = $derived(categoryCounts(lib.icons));
-  let uploadCounts = $derived(categoryCounts(uploads));
   let mine = $derived(userCategories(lib.categories));
-  let builtIns = $derived(categories.filter((c) => c.isPreset));
-  // The Category list's counts: your icons plus the packaged icons in each category (both sections).
-  let packagedPerCategory = $derived(packagedCategoryCounts({ dashboardNames: packaged?.dashboardNames ?? null, libraryIcons: lib.icons }));
-  let bothCounts = $derived.by(() => {
-    const m = new Map(packagedPerCategory);
-    for (const [id, n] of uploadCounts) m.set(id, (m.get(id) ?? 0) + n);
-    return m;
-  });
+  let builtIns = $derived(lib.categories.filter((c) => c.isPreset));
   // The offline Iconify bundle, counted from what is registered in this page.
   const bundledCounts = packagedCounts(listIcons(''));
   const bundledCount = bundledCounts.total;
   const fmt = (n: number) => n.toLocaleString('en-GB');
-
-  const categoryName = (id: string) => lib.categories.find((c) => c.id === id)?.name ?? id;
-  // Unknown (null) when the usage couldn't be read or doesn't cover this icon yet (never "Not used").
-  const usesOf = (id: string): IconUse[] | null => (usage && Object.hasOwn(usage.icons, id) ? usage.icons[id] : null);
-  // The last usage refresh failed: what is shown is from an earlier check and may be out of date.
-  let usageStale = $derived(!!usageError && !!usage);
-  // The search also finds an icon by the name or path of a place that uses it.
-  let shown = $derived(filterIcons(lib.icons, query, filterCategory, usesOf));
-  let sorted = $derived(sortIcons(shown, sort, usesOf));
-  let yoursShown = $derived(paginate(sorted, yoursPage, yoursSize).items);
-  // Every built-in icon (Built-in icons says how many), for "All categories (n)".
-  let packagedTotal = $state(0);
-  // No match: the button resets the page's Search and Category (both sections share them).
-  let chosen = $derived([filterCategory ? categoryName(filterCategory) : '']);
-  let searchBox = $state<HTMLInputElement>();
-  const clearFind = () => {
-    query = '';
-    filterCategory = '';
-  };
-  const SORTS: { value: IconSort; label: string }[] = [
-    { value: 'name', label: 'Name' },
-    { value: 'most-used', label: 'Most used' },
-    { value: 'unused-first', label: 'Not used first' }
-  ];
-  // A new search, category or order starts Your icons at its first page.
-  $effect(() => {
-    void query;
-    void filterCategory;
-    void sort;
-    untrack(() => (yoursPage = 1));
-  });
-  const errText = (e: unknown, fallback: string) => (e instanceof Error && e.message ? e.message : fallback);
-
-  /**
-   * One of Your icons was just added or changed: clear a Search or Category that hides it, show the
-   * page that holds it and mark it briefly ($lib/utils/revealRow), so it never lands unseen.
-   */
-  async function revealIcon(id: string) {
-    if (!sorted.some((i) => i.id === id) && uploads.some((i) => i.id === id)) {
-      query = '';
-      filterCategory = '';
-      await tick(); // the new search's "first page" has happened
-    }
-    const p = pageHolding(sorted, (i) => i.id === id, yoursSize);
-    if (p) yoursPage = p;
-    await markRow(`[data-icon-id="${CSS.escape(id)}"]`);
-  }
-
-  async function loadUsage() {
-    try {
-      usage = await getIconUsage();
-      usageError = null;
-    } catch (e) {
-      usageError = errorReason(e);
-    }
-  }
-
-  /** After a place's Edit… (or a tile found gone): read where icons are used again; a failure throws, so the row says so. */
-  async function refreshUsage() {
-    await loadUsage();
-    if (usageError) throw new Error(usageError);
-  }
-
-  async function loadPackaged() {
-    try {
-      packaged = await getPackagedIcons();
-      packagedError = null;
-    } catch (e) {
-      packagedError = errorReason(e);
-    }
-  }
-
-  async function reload() {
-    await Promise.all([loadIconLibrary(), loadUsage()]);
-  }
-
-  onMount(() => {
-    void reload();
-    void loadPackaged();
-  });
-
-  // ── Upload (one or several) ──────────────────────────────────────────
-  async function handleFiles(files: File[]) {
-    uploading = true;
-    uploadResults = [];
-    const results: UploadOutcome[] = [];
-    let firstAdded: string | null = null;
-    try {
-      for (const [i, file] of files.entries()) {
-        uploadProgress = files.length > 1 ? `Uploading ${i + 1} of ${files.length}…` : 'Uploading…';
-        const bad = uploadTypeProblem(file);
-        if (bad) {
-          results.push({ file: file.name, ok: false, message: bad });
-          continue;
-        }
-        try {
-          const r = await uploadIcon(file, { categoryId: uploadCategory, name: nameFromFile(file.name) });
-          results.push({ file: file.name, ok: true, message: `Added as "${r.name}"` });
-          firstAdded ??= r.id;
-        } catch (err) {
-          results.push({ file: file.name, ok: false, message: errText(err, "Couldn't upload the file") });
-        }
-      }
-    } finally {
-      uploadResults = results;
-      uploading = false;
-      uploadProgress = '';
-    }
-    if (results.some((r) => r.ok)) await reload();
-    if (firstAdded) await revealIcon(firstAdded);
-  }
-
-  // ── Categories (the shared YourCategories section checks the name first) ──
-  async function addCategory(name: string) {
-    const order = lib.categories.reduce((m, c) => Math.max(m, c.order), 0) + 1;
-    await createIconCategory({ id: newCategoryId(name), name, icon: 'mdi:folder-outline', order });
-    await loadIconLibrary();
-  }
-
 </script>
 
 <header class="section-header">
@@ -235,141 +37,7 @@
   each with Locate (and Edit… for a tile), so you can change them or delete an icon safely.
 </p>
 
-{#if loadFailed}
-  <LoadError what="the icons" error={lib.error ?? ''} stale={loaded} retryLabel="Retry the icons" onretry={reload} />
-{/if}
-{#if usageError}
-  <LoadError
-    what="where the icons are used"
-    error={`Couldn't work out where the icons are used: ${usageError}`}
-    whole
-    note="Deleting still checks first."
-    stale={!!usage}
-    staleNote="What each icon shows is from an earlier check and may be out of date."
-    retryLabel="Retry where the icons are used"
-    onretry={loadUsage}
-  />
-{/if}
-
-<!-- One Search, Category and Sort by for both sections below. -->
-<div class="toolbar top-toolbar" role="group" aria-label="Find icons">
-  <label class="field grow">
-    <span>Search</span>
-    <input type="search" bind:value={query} bind:this={searchBox} placeholder="Name, or where it is used…" autocomplete="off" />
-  </label>
-  <!-- A label of its own (for=), so the list's name is "Category", not its options too. -->
-  <div class="field">
-    <label for="icons-category">Category</label>
-    <CategorySelect id="icons-category" categories={lib.categories} counts={bothCounts} allLabel="All categories" allCount={loaded ? uploads.length + packagedTotal : undefined} bind:value={filterCategory} />
-  </div>
-  <SortBy bind:value={sort} options={SORTS} />
-</div>
-
-<section class="block" aria-labelledby="uploads-heading">
-  <h3 id="uploads-heading" class="sub-title">{YOUR_ICONS.name}{#if loaded}{' '}<span class="heading-count">({uploads.length})</span>{/if}</h3>
-  <p class="muted small hint">{YOUR_ICONS.hint}.</p>
-  <div class="toolbar" role="group" aria-label="Add icons">
-    <div class="field">
-      <label for="icons-upload-into">Upload into</label>
-      <CategorySelect id="icons-upload-into" categories={lib.categories} bind:value={uploadCategory} disabled={!loaded} />
-    </div>
-    <UploadButton what="icons" inputLabel="Choose icon images to upload" accept={ICON_UPLOAD_TYPES} {uploading} disabled={!loaded} onfiles={(f) => void handleFiles(f)} />
-    <Button variant="secondary" icon="mdi:link-variant" onclick={() => (showFromAddress = !showFromAddress)} disabled={!loaded}>From address</Button>
-  </div>
-  <!-- Where the upload is: the largest file it takes (one sentence, as on Settings › Backgrounds). -->
-  <p class="muted small limit-note" data-testid="upload-limit">
-    The largest icon file you can upload is set in <a class="settings-link" href={`/settings/global#${UPLOADS_GROUP.id}`}>Settings › Global settings › {UPLOADS_GROUP.label}</a>.
-  </p>
-
-  {#if showFromAddress}
-    <div class="from-address-panel">
-      <IconFromAddress
-        onAdded={(saved) => {
-          showFromAddress = false;
-          toast.success(saved.created ? `Added "${saved.name}" to ${YOUR_ICONS.name} (From an address)` : `That picture was already in ${YOUR_ICONS.name}, as "${saved.name}"`);
-          void loadUsage();
-          void revealIcon(saved.id);
-        }}
-        onCancel={() => (showFromAddress = false)}
-      />
-    </div>
-  {/if}
-
-  {#if uploadProgress}
-    <p class="muted" role="status">{uploadProgress}</p>
-  {/if}
-  {#if uploadResults.length > 0}
-    <UploadResults results={uploadResults} noun={{ one: 'icon', many: 'icons' }} ondismiss={() => (uploadResults = [])} />
-  {/if}
-
-  {#if !loaded && !loadFailed}
-    <p class="muted">Loading…</p>
-  {:else if loaded}
-    {#if uploads.length === 0}
-      <EmptyState
-        icon="mdi:image-multiple-outline"
-        text={`No icons of your own yet. Upload ${ICON_UPLOAD_KINDS} images, one or several at a time, or add one From address.`}
-      />
-    {:else if shown.length === 0}
-      <EmptyState text={nothingMatches(query, chosen)} clear={{ label: clearLabel(chosen), onclick: clearFind, focus: () => searchBox }} />
-    {:else}
-      <!-- One count: the heading's (n); the pager below says "Showing …" when it pages or a filter is on. -->
-      <ul class="icon-rows" class:stale-data={loadFailed} aria-label={YOUR_ICONS.name}>
-        {#each yoursShown as icon (icon.id)}
-          {@const uses = usesOf(icon.id)}
-          {@const catName = categoryName(icon.categoryId)}
-          {@const tag = shownSourceTag(icon, catName)}
-          <UsageGroup
-            data-icon-id={icon.id}
-            name={icon.name}
-            shownName={shownIconName(icon.name)}
-            parts={[{ text: catName }, ...(tag ? [{ text: tag, kind: 'tag' as const }] : [])]}
-            usedText={uses ? usedByLine(uses) : ''}
-            places={uses ? uses.map((u, i) => iconPlace(u, i, u.kind === 'tile' ? { iconUrl: icon.imageUrl } : {})) : null}
-            stale={usageStale}
-            placesLabel={`Where ${icon.name} is used`}
-            onplacechanged={refreshUsage}
-          >
-            {#snippet thumb()}
-              {#snippet pic(px: number)}<img src={iconSrc(icon.imageUrl)} alt="" loading="lazy" decoding="async" style:width="{px}px" style:height="{px}px" />{/snippet}
-              <PreviewThumb name={icon.name} source={iconFactsText(icon, catName)} picture={pic} />
-            {/snippet}
-            {#snippet actions()}
-              <ActionButton
-                action="edit"
-                onclick={() => manage?.edit(icon)}
-                ariaLabel={`Edit ${icon.name}`}
-                title="Rename, or move to another category"
-              />
-              <ActionButton
-                action="delete"
-                busy={deletingId === icon.id}
-                disabled={deletingId !== null}
-                ariaLabel={`Delete ${icon.name}`}
-                onclick={() => void manage?.remove(icon)}
-              />
-            {/snippet}
-          </UsageGroup>
-        {/each}
-      </ul>
-      <Pager listKey={YOURS_KEY} total={sorted.length} all={uploads.length} bind:page={yoursPage} bind:size={yoursSize} name="Your icons" />
-    {/if}
-  {/if}
-</section>
-
-<PackagedIcons
-  info={packaged}
-  infoError={packagedError}
-  onRetryInfo={() => void loadPackaged()}
-  {usage}
-  {usageStale}
-  onUsageChanged={refreshUsage}
-  bind:query
-  bind:category={filterCategory}
-  {sort}
-  bind:total={packagedTotal}
-  {searchBox}
-/>
+<IconList bind:this={list} bind:categoryBusy={catBusy} />
 
 <YourCategories
   categories={mine}
@@ -380,16 +48,16 @@
   {loadFailed}
   hasBuiltIns={builtIns.length > 0}
   busy={catBusy}
-  create={addCategory}
-  ondelete={(c) => void manage?.removeCategory(c as (typeof mine)[number])}
+  create={(name) => addIconCategory(name, lib.categories)}
+  ondelete={(c) => list?.removeCategory(c as (typeof mine)[number])}
 />
 
 <section class="block note" aria-labelledby="offline-heading">
   <h3 id="offline-heading" class="sub-title">Offline</h3>
   <p class="offline-note" data-testid="shipped-counts">
     Built-in icons:
-    {#if packaged}{fmt(packaged.dashboardCount)} Dashboard Icons (including light and dark variants of some logos), served by this HOPS server;
-      {fmt(packaged.presetRows)} in the Icon library;{:else if packagedError}Dashboard Icons and the Icon library: couldn't be counted ({packagedError});{:else}Dashboard Icons and the Icon library: counting…;{/if}
+    {#if built.info}{fmt(built.info.dashboardCount)} Dashboard Icons (including light and dark variants of some logos), served by this HOPS server;
+      {fmt(built.info.presetRows)} in the Icon library;{:else if built.infoError}Dashboard Icons and the Icon library: couldn't be counted ({built.infoError});{:else}Dashboard Icons and the Icon library: counting…;{/if}
     {#if bundledCount > 0}{fmt(bundledCount)} Iconify icons in the offline bundle ({fmt(bundledCounts.mdi)} Material Design, {fmt(bundledCounts['simple-icons'])} Simple Icons).{:else}Iconify icons in the offline bundle: couldn't be counted.{/if}
   </p>
   <p class="offline-note">
@@ -401,84 +69,10 @@
   {/if}
 </section>
 
-<IconManageDialogs
-  bind:this={manage}
-  bind:deletingId
-  bind:categoryBusy={catBusy}
-  {usesOf}
-  onIconDeleted={() => void loadUsage()}
-  onIconSaved={(icon) => void revealIcon(icon.id)}
-  onCategoryDeleted={(c) => {
-    if (filterCategory === c.id) filterCategory = '';
-    if (uploadCategory === c.id) uploadCategory = DEFAULT_CATEGORY;
-  }}
-/>
 
 <style>
   .block {
     margin-bottom: 1.75rem;
-  }
-
-  .top-toolbar {
-    margin-bottom: 1.25rem;
-  }
-
-  .toolbar {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: flex-end;
-    gap: 0.75rem 1rem;
-    margin-bottom: 1rem;
-  }
-
-  .field {
-    display: flex;
-    flex-direction: column;
-    gap: 0.25rem;
-    font-size: 0.85rem;
-    color: var(--text-secondary);
-  }
-
-  .field.grow {
-    flex: 1 1 14rem;
-  }
-
-  .field input,
-  .field :global(select) {
-    min-width: 0;
-    /* The search box and the lists the same height, so their labels line up. */
-    box-sizing: border-box;
-    min-height: 2.4rem;
-  }
-
-  .hint {
-    margin: -0.5rem 0 0.75rem;
-  }
-
-  .from-address-panel {
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    padding: 0.75rem 0.9rem;
-    margin-bottom: 1rem;
-    background: var(--bg-secondary);
-  }
-
-  .muted {
-    color: var(--text-secondary);
-  }
-
-  .small {
-    font-size: 0.85rem;
-  }
-
-  /* Your icons: one group each (shared/UsageGroup.svelte), laid out like the Duplicates groups. */
-  .icon-rows {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 0.75rem;
   }
 
   .offline-note {
@@ -486,9 +80,4 @@
     color: var(--text-secondary);
     font-size: 0.9rem;
   }
-
-  .limit-note {
-    margin: -0.5rem 0 1rem;
-  }
-
 </style>

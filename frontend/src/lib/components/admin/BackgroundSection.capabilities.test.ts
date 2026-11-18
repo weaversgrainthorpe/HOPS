@@ -12,11 +12,12 @@ import type { Background } from '$lib/types';
 // state the controls on screen are exactly the ones the table lists — no control without an
 // effect. (The table's own values are pinned by hand in backgroundCapabilities.test.ts; a few are
 // also written out by hand below.)
-vi.mock('$lib/utils/api', () => ({
+vi.mock('$lib/utils/api', async (orig) => ({
+  ...(await orig<object>()),
   getBackgrounds: vi.fn().mockResolvedValue({ categories: [], images: [] }),
   uploadBackground: vi.fn(),
   deleteBackground: vi.fn(),
-  getBackgroundUsage: vi.fn(),
+  getBackgroundUsage: vi.fn().mockResolvedValue({ uses: {}, files: {} }),
   createBackgroundCategory: vi.fn()
 }));
 
@@ -182,8 +183,8 @@ describe('BackgroundSection renders exactly the capability table', () => {
     await fireEvent.click(screen.getByRole('button', { name: /^Slideshow$/ }));
     expect(screen.queryByLabelText(/^Rotation interval/)).toBeNull();
     // Pick an image so the slideshow can be saved.
-    await fireEvent.input(screen.getByLabelText(/^Add a picture by its web address/), { target: { value: IMGS[1] } });
-    await fireEvent.click(screen.getByRole('button', { name: /^Add$/ }));
+    await fireEvent.input(await screen.findByRole('searchbox', { name: 'Search' }), { target: { value: 'Teal to navy' } });
+    await fireEvent.click(await screen.findByRole('button', { name: 'Add Teal to navy to the slideshow' }));
     const r = (component as unknown as { build(): { ok: boolean; value?: Background } }).build();
     expect(r.ok).toBe(true);
     expect(r.value).toMatchObject({ type: 'slideshow', interval: 77, transition: 'flip', transitionDuration: 3, images: [IMGS[1]] });
@@ -202,10 +203,13 @@ describe('BackgroundSection links to Settings › Backgrounds (Task 45)', () => 
 // Consistency P1: a picker chooses, uploads and deletes its own pictures; categories are managed in
 // Settings › Backgrounds, through the shared link under the Category drop-down.
 describe("the picker's categories", () => {
-  it('has no Add category of its own: the manage link sits under the Category drop-down', async () => {
+  it('adds a category with the one shared form; rename and delete are on Settings only, through the manage link under Category', async () => {
     render(BackgroundSection, { level: 'tab', runtime: { reducedMotion: false }, background: slideshow(1) });
     const select = await screen.findByLabelText('Category');
-    expect(screen.queryByRole('button', { name: 'Add category' })).toBeNull();
+    expect(document.querySelectorAll('[data-category-add-form]')).toHaveLength(1);
+    expect(screen.getByRole('button', { name: 'Add category' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^Rename/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Delete category/ })).toBeNull();
     const link = document.querySelector('[data-manage-link="backgrounds"]')!;
     expect(link).toBeTruthy();
     expect(select.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();

@@ -1,28 +1,35 @@
 <script lang="ts">
   import { errorReason } from '$lib/utils/errors';
   /**
-   * THE "From address" form, shared by the icon picker (tile, folder and tab dialogs, Add to HOPS) and
-   * Settings › Icons: paste a picture's web address, Preview (the HOPS server fetches it once and runs
-   * an upload's checks), then Add (it is saved into Your icons, tagged From an address; the
-   * same picture twice is one icon). A tile then uses HOPS's own copy, never the web address.
-   * Every refusal is shown under the form in the server's words: what happened and what to do next.
+   * THE "From address" form for pictures, shared by Settings › Icons and the icon picker (`kind`
+   * 'icon') and by Settings › Backgrounds and the background picker ('background'): paste a picture's
+   * web address, Preview (the HOPS server fetches it once and runs an upload's checks), then Add (it
+   * is copied into Your icons, tagged From an address, or into Your backgrounds in `category`; the
+   * same picture twice is one). A tile or background then uses HOPS's own copy, never the web
+   * address, so it works with no internet. Every refusal is shown under the form in the server's
+   * words: what happened and what to do next.
    */
   import Icon from '@iconify/svelte';
   import Button from '$lib/components/shared/Button.svelte';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
-  import { previewIconFromAddress, addIconFromAddress } from '$lib/utils/api';
+  import { previewIconFromAddress, addIconFromAddress, previewBackgroundFromAddress, addBackgroundFromAddress } from '$lib/utils/api';
   import { loadIconLibrary } from '$lib/icons/iconLibrary';
   import { nameFromAddress, nameProblem } from '$lib/icons/iconManage';
 
   interface Props {
-    /** The picture is in the icon library (the library is already reloaded). */
-    onAdded: (icon: { id: string; url: string; name: string; created: boolean }) => void;
+    /** The picture is in the icon library (the library is already reloaded) or Your backgrounds. */
+    onAdded: (saved: { id: string; url: string; name: string; created: boolean }) => void;
     onCancel?: () => void;
-    /** The Add button's words (the picker: "Add and use"). */
+    /** The Add button's words (the pickers: "Add and use"). */
     addLabel?: string;
+    /** What the picture becomes: one of Your icons (default) or one of Your backgrounds. */
+    kind?: 'icon' | 'background';
+    /** A background's category (Upload into). */
+    category?: string;
   }
 
-  let { onAdded, onCancel, addLabel = 'Add' }: Props = $props();
+  let { onAdded, onCancel, addLabel = 'Add', kind = 'icon', category = 'uploaded' }: Props = $props();
+  const isIcon = $derived(kind === 'icon');
 
   let address = $state('');
   let name = $state('');
@@ -42,7 +49,7 @@
     }
     busy = 'preview';
     try {
-      const r = await previewIconFromAddress(a);
+      const r = isIcon ? await previewIconFromAddress(a) : await previewBackgroundFromAddress(a);
       preview = { dataUrl: r.dataUrl, address: a };
       if (!name.trim()) name = nameFromAddress(a);
     } catch (e) {
@@ -54,7 +61,7 @@
 
   async function doAdd() {
     if (!preview) return;
-    const problem = nameProblem(name, 'icon');
+    const problem = nameProblem(name, isIcon ? 'icon' : 'picture');
     if (problem) {
       error = problem;
       return;
@@ -62,8 +69,8 @@
     error = '';
     busy = 'add';
     try {
-      const saved = await addIconFromAddress(preview.dataUrl, name.trim());
-      await loadIconLibrary();
+      const saved = isIcon ? await addIconFromAddress(preview.dataUrl, name.trim()) : await addBackgroundFromAddress(preview.dataUrl, name.trim(), category);
+      if (isIcon) await loadIconLibrary();
       address = '';
       name = '';
       preview = null;
@@ -76,7 +83,7 @@
   }
 </script>
 
-<div class="from-address" data-testid="icon-from-address">
+<div class="from-address" data-testid={isIcon ? 'icon-from-address' : 'background-from-address'}>
   <form class="row" novalidate onsubmit={(e) => { e.preventDefault(); void doPreview(); }}>
     <label class="field grow">
       <span>Picture's web address</span>
@@ -84,7 +91,7 @@
         type="url"
         bind:value={address}
         oninput={() => { preview = null; error = ''; }}
-        placeholder="https://example.com/logo.png"
+        placeholder={isIcon ? "https://example.com/logo.png" : "https://example.com/photo.jpg"}
         autocomplete="off"
         spellcheck="false"
       />
@@ -103,9 +110,15 @@
   {/if}
   {#if error}<p class="field-error" role="alert">{error}</p>{/if}
   <small class="hint">
-    Copy a picture's address in your browser (right-click the picture › Copy image address) and paste it here. HOPS
-    fetches it once and keeps its own copy in Your icons, tagged From an address, so the tile never links to the web
-    address.
+    {#if isIcon}
+      Copy a picture's address in your browser (right-click the picture › Copy image address) and paste it here. HOPS
+      fetches it once and keeps its own copy in Your icons, tagged From an address, so the tile never links to the web
+      address.
+    {:else}
+      Copy a picture's address in your browser (right-click the picture › Copy image address) and paste it here. HOPS
+      fetches it once and keeps its own copy in Your backgrounds, so it shows with no internet and never links to the web
+      address.
+    {/if}
   </small>
   {#if onCancel}
     <div class="actions"><ActionButton action="cancel" onclick={onCancel} /></div>

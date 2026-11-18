@@ -8,12 +8,15 @@ const getBackgrounds = vi.fn();
 const confirmMock = vi.hoisted(() => vi.fn());
 vi.mock('$lib/stores/confirmModal', async (orig) => ({ ...(await orig<object>()), confirm: (...a: unknown[]) => confirmMock(...a) }));
 
-vi.mock('$lib/utils/api', () => ({
+vi.mock('$lib/utils/api', async (orig) => ({
+  ...(await orig<object>()),
   getBackgrounds: (...a: unknown[]) => getBackgrounds(...a),
   uploadBackground: vi.fn(),
   deleteBackground: vi.fn(),
-  getBackgroundUsage: vi.fn(),
+  getBackgroundUsage: vi.fn().mockResolvedValue({ uses: {}, files: {} }),
   createBackgroundCategory: vi.fn(),
+  previewBackgroundFromAddress: vi.fn(),
+  addBackgroundFromAddress: vi.fn(),
   BackgroundInUseError: class BackgroundInUseError extends Error {
     usage: unknown[];
     constructor(message: string, usage: unknown[]) {
@@ -37,6 +40,11 @@ function open(level: Level, background?: Background) {
   render(BackgroundConfigModal, { runtime: MOVING, level, background, onSave, onCancel });
   return { onSave, onCancel };
 }
+/** Choose on a picture's row in the picture list (Settings › Backgrounds' own list, in choose mode). */
+const choose = async (name: string) => {
+  await fireEvent.input(await screen.findByRole('searchbox', { name: 'Search' }), { target: { value: name } });
+  await fireEvent.click(await screen.findByRole('button', { name: `Choose ${name}` }));
+};
 const save = () => fireEvent.click(within(screen.getByRole('dialog', { name: /background$/i })).getByRole('button', { name: 'Save' }));
 // Plain wording per level: the dashboard has an on/off checkbox "Show background picture"
 // (on = not inherit); tab and folder have a two-choice radio group.
@@ -90,7 +98,7 @@ describe('BackgroundConfigModal at every level', () => {
     const { onSave } = open('folder');
     await fireEvent.click(pictureOption());
     await fireEvent.click(screen.getByRole('button', { name: /^Image$/ }));
-    await fireEvent.input(screen.getByLabelText(/^Picture address/), { target: { value: '/presets/network-grid.jpg' } });
+    await choose('Dark server racks');
     await save();
     const out = onSave.mock.calls[0][0] as Background;
     expect(out).toMatchObject({ type: 'image', value: '/presets/network-grid.jpg' });
@@ -98,13 +106,29 @@ describe('BackgroundConfigModal at every level', () => {
     expect(out).not.toHaveProperty('overlayBlur');
   });
 
-  it('picking a picture listed under several names selects exactly one card', async () => {
+  it('choosing a picture marks exactly one row Chosen, and the list is the shared one (PreviewThumb, no hover preview)', async () => {
     open('dashboard', { type: 'image', value: '/presets/dark-gradient.jpg' });
-    const card = await screen.findByTitle('Dark server racks');
-    await fireEvent.click(card);
-    expect(document.querySelectorAll('.image-card.selected')).toHaveLength(1);
-    // The card draws the preset with this build's version (presetUrl); the stored value stays plain.
-    expect(document.querySelectorAll('.image-card img[src="/presets/network-grid.jpg?v=testpresets"]')).toHaveLength(1);
+    await choose('Dark server racks');
+    const chosen = document.querySelectorAll('[data-picture-list] [data-chosen]');
+    expect(chosen).toHaveLength(1);
+    expect(chosen[0].getAttribute('data-bg-url')).toBe('/presets/network-grid.jpg');
+    expect(chosen[0].textContent).toContain('Chosen');
+    // The row draws the preset with this build's version (presetUrl); the stored value stays plain.
+    expect(chosen[0].querySelector('img[src="/presets/network-grid.jpg?v=testpresets"]')).not.toBeNull();
+    expect(within(chosen[0] as HTMLElement).getByRole('button', { name: /^Preview / })).toBeTruthy();
+    expect(document.querySelector('.hover-preview')).toBeNull();
+    // The chosen picture is named above the list.
+    expect(document.querySelector('[data-chosen-picture]')?.textContent).toContain('Dark server racks');
+  });
+
+  it('a slideshow: Add to slideshow and Remove from slideshow on each row', async () => {
+    const { onSave } = open('tab', { type: 'slideshow', images: ['/presets/dark-gradient.jpg'] });
+    await fireEvent.input(await screen.findByRole('searchbox', { name: 'Search' }), { target: { value: 'Dark server racks' } });
+    await fireEvent.click(await screen.findByRole('button', { name: 'Add Dark server racks to the slideshow' }));
+    await fireEvent.input(screen.getByRole('searchbox', { name: 'Search' }), { target: { value: 'Teal to navy' } });
+    await fireEvent.click(await screen.findByRole('button', { name: 'Remove Teal to navy from the slideshow' }));
+    await save();
+    expect((onSave.mock.calls[0][0] as Background).images).toEqual(['/presets/network-grid.jpg']);
   });
 
   describe('plain on/off wording per level', () => {
@@ -323,36 +347,36 @@ describe('BackgroundConfigModal at every level', () => {
     expect(screen.getByLabelText(/^(Background|Picture) opacity/)).toBeInTheDocument();
   });
 
-  it('an invalid custom URL shows an inline error and is not added', async () => {
-    const { onSave } = open('tab', { type: 'slideshow', images: ['/presets/network-grid.jpg'] });
-    const input = screen.getByLabelText(/Add a picture by its web address/i);
-    for (const bad of ['javascript:alert(1)', '/api/config', 'ftp://x.example/a.jpg', '/backgrounds/../api/x']) {
-      await fireEvent.input(input, { target: { value: bad } });
-      await fireEvent.click(screen.getByRole('button', { name: /^Add$/ }));
-      const err = screen.getByRole('alert');
-      expect(err.textContent).toMatch(/can't be used/i);
-      expect(input.getAttribute('aria-invalid')).toBe('true');
-    }
+  it('a picture at another site keeps working, marked Online only, with Copy into HOPS', async () => {
+    const api = await import('$lib/utils/api');
+    vi.mocked(api.previewBackgroundFromAddress).mockResolvedValue({ dataUrl: 'data:image/png;base64,AAAA', contentType: 'image/png', bytes: 3 });
+    vi.mocked(api.addBackgroundFromAddress).mockResolvedValue({ id: 'addr-1', url: '/backgrounds/addr-1.png', name: 'photo', category: 'uploaded', created: true });
+    const { onSave } = open('tab', { type: 'slideshow', images: ['https://img.example.invalid/photo.jpg', '/presets/network-grid.jpg'] });
+    const note = document.querySelector('[data-online-slides]');
+    expect(note?.textContent).toContain('One picture in this slideshow is online only');
+    await fireEvent.click(screen.getByRole('button', { name: 'Copy into HOPS' }));
+    await waitFor(() => expect(api.addBackgroundFromAddress).toHaveBeenCalledWith('data:image/png;base64,AAAA', 'photo', 'uploaded'));
+    expect(api.previewBackgroundFromAddress).toHaveBeenCalledWith('https://img.example.invalid/photo.jpg');
+    await waitFor(() => expect(document.querySelector('[data-online-slides]')).toBeNull());
     await save();
-    expect((onSave.mock.calls[0][0] as Background).images).toEqual(['/presets/network-grid.jpg']);
+    expect((onSave.mock.calls[0][0] as Background).images).toEqual(['/backgrounds/addr-1.png', '/presets/network-grid.jpg']);
   });
 
-  it('a valid custom URL is added (and clears the error)', async () => {
-    const { onSave } = open('tab', { type: 'slideshow', images: [] });
-    const input = screen.getByLabelText(/Add a picture by its web address/i);
-    await fireEvent.input(input, { target: { value: 'javascript:alert(1)' } });
-    await fireEvent.click(screen.getByRole('button', { name: /^Add$/ }));
-    expect(screen.getByRole('alert')).toBeInTheDocument();
-    await fireEvent.input(input, { target: { value: 'https://img.example.com/photo (1).jpg' } });
-    await fireEvent.click(screen.getByRole('button', { name: /^Add$/ }));
-    expect(screen.queryByRole('alert')).toBeNull();
+  it('a failed Copy into HOPS is said, and the picture stays as it was', async () => {
+    const api = await import('$lib/utils/api');
+    vi.mocked(api.previewBackgroundFromAddress).mockRejectedValue(new Error('That address answered with an error (HTTP 404 Not Found), not a picture.'));
+    const { onSave } = open('tab', { type: 'image', value: 'https://img.example.invalid/gone.jpg' });
+    expect(document.querySelector('[data-chosen-picture]')?.textContent).toContain('Online only');
+    await fireEvent.click(screen.getByRole('button', { name: 'Copy into HOPS' }));
+    await waitFor(() =>
+      expect(screen.getAllByRole('alert').some((a) => (a.textContent ?? '').includes("Couldn't copy https://img.example.invalid/gone.jpg into HOPS: That address answered with an error"))).toBe(true)
+    );
     await save();
-    expect((onSave.mock.calls[0][0] as Background).images).toEqual(['https://img.example.com/photo (1).jpg']);
+    expect(onSave.mock.calls[0][0]).toMatchObject({ type: 'image', value: 'https://img.example.invalid/gone.jpg' });
   });
 
-  it('an invalid single image URL blocks Save with a visible error', async () => {
-    const { onSave } = open('tab', { type: 'image', value: '/presets/network-grid.jpg' });
-    await fireEvent.input(screen.getByLabelText(/^Picture address/), { target: { value: 'javascript:alert(1)' } });
+  it("a stored single picture that can't be used blocks Save with a visible error", async () => {
+    const { onSave } = open('tab', { type: 'image', value: 'javascript:alert(1)' });
     await save();
     expect(onSave).not.toHaveBeenCalled();
     expect(screen.getAllByRole('alert').some((a) => /can't be used/i.test(a.textContent ?? ''))).toBe(true);
@@ -381,7 +405,7 @@ describe('BackgroundConfigModal at every level', () => {
       expect(el).not.toBeNull();
       return el as HTMLElement;
     });
-    expect(alert).toHaveTextContent("Couldn't load your uploaded pictures: HTTP 500. Only the built-in pictures are shown.");
+    expect(alert).toHaveTextContent("Couldn't load your backgrounds: HTTP 500. Only the built-in pictures are shown.");
     expect(alert.querySelector('button[data-action="retry"]')).not.toBeNull();
   });
 
@@ -526,7 +550,7 @@ describe('folder background: pictures only', () => {
     it('choosing "Its own picture" replaces it with a picture', async () => {
       const { onSave } = open('folder', colourBg);
       await fireEvent.click(pictureOption());
-      await fireEvent.input(screen.getByLabelText(/^Picture address/), { target: { value: '/presets/network-grid.jpg' } });
+      await choose('Dark server racks');
       await save();
       expect(onSave.mock.calls[0][0]).toMatchObject({ type: 'image', value: '/presets/network-grid.jpg' });
     });
@@ -547,16 +571,20 @@ describe('BackgroundConfigModal: deleting a picture is the Backgrounds page dele
     });
     vi.mocked(api.deleteBackground).mockResolvedValue(undefined);
     open('tab', { type: 'image', value: url });
-    const del = await screen.findByTitle('Delete');
+    const del = await screen.findByRole('button', { name: 'Delete Rack room' });
     await fireEvent.click(del);
     const dlg = await screen.findByRole('dialog', { name: 'Delete "Rack room"?' });
     const places = within(dlg).getByRole('list', { name: 'Where it is used' });
     expect(within(places).getAllByRole('listitem').map((li) => li.querySelector('.where')?.textContent)).toEqual(['Home › Media']);
     expect(dlg.textContent).not.toContain('open Settings › Backgrounds');
+    // The server no longer lists it once deleted.
+    getBackgrounds.mockResolvedValue({ categories: [], images: [] });
     await fireEvent.click(within(dlg).getByRole('button', { name: 'Delete anyway' }));
     await waitFor(() => expect(api.deleteBackground).toHaveBeenCalledWith('rk', { force: true }));
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Delete "Rack room"?' })).toBeNull());
-    expect(screen.queryByTitle('Delete')).toBeNull();
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Delete Rack room' })).toBeNull());
+    // The background no longer uses it.
+    expect(document.querySelector('[data-chosen-picture]')?.textContent).toContain('No picture chosen yet');
   });
 
   // Task 68 (C1): where it is used couldn't be read. The question says so, the delete goes without
@@ -572,14 +600,14 @@ describe('BackgroundConfigModal: deleting a picture is the Backgrounds page dele
     confirmMock.mockResolvedValue(true);
     const asked = confirmMock;
     open('tab', { type: 'image', value: url });
-    await fireEvent.click(await screen.findByTitle('Delete'));
+    await fireEvent.click(await screen.findByRole('button', { name: 'Delete Rack room' }));
     await waitFor(() => expect(asked).toHaveBeenCalled());
     expect(asked.mock.calls[0][0].message).toContain("Where it is used couldn't be checked (layout unreadable), so HOPS checks before deleting and stops if it is in use.");
     await waitFor(() => expect(api.deleteBackground).toHaveBeenCalledWith('rk', { force: false }));
     const dlg = await screen.findByRole('dialog', { name: 'Delete "Rack room"?' });
     expect(within(within(dlg).getByRole('list', { name: 'Where it is used' })).getAllByRole('listitem')).toHaveLength(1);
     // Not deleted: it is still in the gallery, and the only way on is "Delete anyway" (or Cancel).
-    expect(screen.getByTitle('Delete')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Delete Rack room' })).toBeTruthy();
     expect(within(dlg).getByRole('button', { name: 'Cancel' })).toBeTruthy();
     confirmMock.mockReset();
   });

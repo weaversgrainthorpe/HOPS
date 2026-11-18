@@ -1,0 +1,73 @@
+import { describe, it, expect } from 'vitest';
+import { searchIcons } from './iconSearch';
+import { buildPackagedPool } from './packagedIcons';
+import type { Icon } from '$lib/utils/api';
+import type { IconUsage } from './iconManage';
+
+// THE icon search (Task 68b): Settings › Icons and the icon picker both draw IconList, which calls
+// searchIcons, so a query gives the same icons, in the same order, from the same sources in both.
+
+const row = (id: string, name: string, extra: Partial<Icon> = {}): Icon => ({
+	id,
+	name,
+	icon: '',
+	categoryId: 'uploads',
+	isPreset: false,
+	createdAt: '',
+	...extra
+});
+
+const library: Icon[] = [
+	row('plex', 'Plex', { imageUrl: '/api/icons/dashboard/plex.svg', categoryId: 'media', isPreset: true }),
+	row('lab', 'Lab test bench', { imageUrl: '/icons/lab.png' }),
+	row('tube', 'Test tube photo', { imageUrl: '/icons/tube.png', categoryId: 'media' }),
+	row('garden', 'Garden', { imageUrl: '/icons/garden.png' })
+];
+
+const pool = buildPackagedPool({
+	dashboardNames: ['plex', 'speedtest-tracker'],
+	libraryIcons: library,
+	bundled: ['mdi:server', 'mdi:test-tube'],
+	allNames: ['mdi:server', 'mdi:test-tube', 'mdi:test-tube-off', 'mdi:test-tube-empty', 'simple-icons:vitest']
+});
+
+const usage: IconUsage = {
+	icons: { garden: [{ kind: 'tile', dashboard: 'Home', dashboardPath: 'home', tab: 'Lab', name: 'Sprinklers' } as never] },
+	packaged: { images: {}, names: {} }
+} as unknown as IconUsage;
+
+const base = { library, pool, query: '', category: '', source: '' as const, sort: 'name' as const, usage: null };
+
+describe('searchIcons: one search for Settings › Icons and the icon picker', () => {
+	it('"test-tube" finds the Material Design icons, online only or not, as Settings › Icons does', () => {
+		const r = searchIcons({ ...base, query: 'test-tube' });
+		expect(r.builtIn.map((i) => i.key)).toEqual(['mdi:test-tube', 'mdi:test-tube-off', 'mdi:test-tube-empty']);
+		expect(r.builtIn.find((i) => i.key === 'mdi:test-tube')).toMatchObject({ source: 'mdi', offline: true });
+		expect(r.builtIn.find((i) => i.key === 'mdi:test-tube-off')).toMatchObject({ source: 'mdi', offline: false });
+	});
+
+	it('searches every source at once: Your icons, Dashboard Icons, Material Design and Simple Icons', () => {
+		const r = searchIcons({ ...base, query: 'test' });
+		expect(r.yours.map((i) => i.id)).toEqual(['lab', 'tube']);
+		expect(new Set(r.builtIn.map((i) => i.source))).toEqual(new Set(['dashboard', 'mdi', 'simple-icons']));
+	});
+
+	it('is a pure function of its inputs: the same query gives the same icons in the same order', () => {
+		const q = { ...base, query: 'te', usage };
+		expect(searchIcons(q)).toEqual(searchIcons({ ...q }));
+	});
+
+	it('Category narrows both sections; Source narrows the built-in icons only', () => {
+		const r = searchIcons({ ...base, query: '', category: 'media' });
+		expect(r.yours.map((i) => i.id)).toEqual(['tube']);
+		expect(r.builtIn.map((i) => i.key)).toEqual(['dashboard:plex']);
+		const s = searchIcons({ ...base, query: 'test', source: 'simple-icons' });
+		expect(s.yours.map((i) => i.id)).toEqual(['lab', 'tube']);
+		expect(s.builtIn.map((i) => i.key)).toEqual(['simple-icons:vitest']);
+	});
+
+	it('finds one of Your icons by a place that uses it, when where icons are used is known', () => {
+		expect(searchIcons({ ...base, query: 'sprinklers', usage }).yours.map((i) => i.id)).toEqual(['garden']);
+		expect(searchIcons({ ...base, query: 'sprinklers' }).yours).toEqual([]);
+	});
+});

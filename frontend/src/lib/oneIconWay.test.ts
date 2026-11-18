@@ -1,0 +1,107 @@
+// One way to choose a picture (Task 68b, rulebook entries 45 and 50). Every icon is set through the one
+// icon editor (IconEditModal, opened from THE icon field, TileIconField); the icon picker opens only
+// inside it; Settings › Icons and the picker are one list with one search, and so are Settings ›
+// Backgrounds and the background picker; a category is added with one form. These greps stop the
+// second ways coming back.
+import { describe, it, expect } from 'vitest';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+
+const SRC = resolve(process.cwd(), 'src');
+
+function files(dir: string, ext: RegExp): string[] {
+	const out: string[] = [];
+	for (const name of readdirSync(dir)) {
+		const p = join(dir, name);
+		if (statSync(p).isDirectory()) out.push(...files(p, ext));
+		else if (ext.test(name) && !name.endsWith('.test.ts')) out.push(p);
+	}
+	return out;
+}
+
+const all = files(SRC, /\.(svelte|ts)$/).map((f) => ({ rel: f.slice(SRC.length + 1), text: readFileSync(f, 'utf8') }));
+const using = (re: RegExp) => all.filter((f) => re.test(f.text)).map((f) => f.rel).sort();
+const read = (rel: string) => readFileSync(join(SRC, rel), 'utf8');
+
+describe('one way to choose an icon', () => {
+	it('the icon picker is opened only by the one icon editor', () => {
+		expect(using(/<IconPickerModal\b/)).toEqual(['lib/components/admin/IconEditModal.svelte']);
+	});
+
+	it('the icon editor is opened by THE icon field (and by Discovery categories’ Change icon…)', () => {
+		expect(using(/<IconEditModal\b/)).toEqual([
+			'lib/components/admin/DiscoveryCategoriesSection.svelte',
+			'lib/components/admin/TileIconField.svelte'
+		]);
+	});
+
+	it('no dialog draws its own icon row: the summary and No icon are TileIconField’s', () => {
+		expect(using(/class="icon-summary"/)).toEqual(['lib/components/admin/TileIconField.svelte']);
+		expect(using(/<NoIconButton\b/)).toEqual(['lib/components/admin/TileIconField.svelte']);
+	});
+
+	it('every place that sets an icon draws THE icon field', () => {
+		for (const rel of [
+			'lib/components/admin/EntryEditModal.svelte',
+			'routes/add/+page.svelte',
+			'lib/components/editor/FolderEditModal.svelte',
+			'lib/components/admin/TabEditModal.svelte',
+			'lib/components/admin/DetectorEditModal.svelte',
+			'lib/components/FingerprintModal.svelte',
+			'lib/components/admin/CategoryAddForm.svelte'
+		]) {
+			expect(read(rel), rel).toMatch(/<TileIconField\b/);
+		}
+	});
+
+	it('no hard-coded list of icons to choose from (the old 12-icon category drop-down)', () => {
+		expect(using(/<option[^>]*value=["'](mdi|simple-icons):/)).toEqual([]);
+	});
+});
+
+describe('one list and one search for icons and for pictures', () => {
+	it('Settings › Icons and the icon picker draw the one icon list, which uses the one icon search', () => {
+		expect(read('routes/settings/icons/+page.svelte')).toMatch(/<IconList\b/);
+		expect(read('lib/components/admin/IconPickerModal.svelte')).toMatch(/<IconList\b[^>]*\bmode="choose"/);
+		expect(using(/<IconList\b/)).toEqual(['lib/components/admin/IconPickerModal.svelte', 'routes/settings/icons/+page.svelte']);
+		expect(read('lib/components/admin/IconList.svelte')).toMatch(/\bsearchIcons\(/);
+		// Nothing else searches the icon library its own way.
+		expect(using(/\bsearchPackaged\(|\bfilterIcons\(/)).toEqual(['lib/icons/iconManage.ts', 'lib/icons/iconSearch.ts', 'lib/icons/packagedIcons.ts']);
+	});
+
+	it('Settings › Backgrounds and the background picker draw the one picture list, which uses the one picture search', () => {
+		expect(read('routes/settings/backgrounds/+page.svelte')).toMatch(/<BackgroundList\b/);
+		expect(read('lib/components/admin/BackgroundSection.svelte')).toMatch(/<BackgroundList\b[\s\S]*?mode="choose"/);
+		expect(using(/<BackgroundList\b/)).toEqual(['lib/components/admin/BackgroundSection.svelte', 'routes/settings/backgrounds/+page.svelte']);
+		expect(read('lib/components/admin/BackgroundList.svelte')).toMatch(/\bsearchBackgrounds\(/);
+		expect(using(/\bmatchesBackground\(/)).toEqual(['lib/backgrounds/backgroundManage.ts']);
+	});
+
+	it('the background picker has no hover preview of its own (PreviewThumb, from the shared list)', () => {
+		const section = read('lib/components/admin/BackgroundSection.svelte');
+		expect(section).not.toMatch(/hover-preview|onmouseenter/);
+	});
+});
+
+describe('one way to add a category', () => {
+	it('YourCategories and both pickers draw the one add form', () => {
+		expect(using(/<CategoryAddForm\b/)).toEqual([
+			'lib/components/admin/BackgroundSection.svelte',
+			'lib/components/admin/IconPickerModal.svelte',
+			'lib/components/admin/YourCategories.svelte'
+		]);
+	});
+
+	it('an icon or background category is made in one place each', () => {
+		expect(using(/\bcreateIconCategory\(/)).toEqual(['lib/icons/iconLibrary.ts', 'lib/utils/api.ts']);
+		expect(using(/\bcreateBackgroundCategory\(/)).toEqual(['lib/backgrounds/backgroundCategories.ts', 'lib/utils/api.ts']);
+	});
+
+	it('pickers never rename or delete a category (Settings only, through the manage link)', () => {
+		for (const rel of ['lib/components/admin/IconPickerModal.svelte', 'lib/components/admin/BackgroundSection.svelte', 'lib/components/admin/BackgroundList.svelte']) {
+			expect(read(rel), rel).not.toMatch(/<CategoryRenameForm\b|removeCategory\(|deleteBackgroundCategory|deleteIconCategory/);
+		}
+		// The shared icon list only passes Settings › Icons' Delete category on to the shared dialogs.
+		expect(read('lib/components/admin/IconList.svelte')).not.toMatch(/<CategoryRenameForm\b/);
+	});
+});

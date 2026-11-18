@@ -64,7 +64,7 @@ describe('IconEditModal', () => {
 		api.deleteIcon.mockResolvedValue(undefined);
 		const p = open();
 		await fireEvent.click(screen.getByRole('button', { name: /Browse/ }));
-		await screen.findByText('Alpha', { selector: '.icon-name' });
+		await screen.findByRole('button', { name: 'Choose Alpha' });
 		await fireEvent.click(screen.getByRole('button', { name: 'Delete Alpha' }));
 		const dlg = await screen.findByRole('dialog', { name: /^Delete ".*"\?$/ });
 		api.getIcons.mockResolvedValue([]);

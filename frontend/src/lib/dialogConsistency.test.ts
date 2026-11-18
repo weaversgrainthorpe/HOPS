@@ -160,7 +160,7 @@ describe('dialog buttons and closing', () => {
       expect(text(p), p).toContain('<InUseDeleteDialog');
       expect(text(p), p).toContain('uncheckedDeleteText(');
     }
-    for (const p of ['lib/components/admin/IconManageDialogs.svelte', 'routes/settings/backgrounds/+page.svelte']) {
+    for (const p of ['lib/components/admin/IconManageDialogs.svelte', 'lib/components/admin/BackgroundList.svelte']) {
       expect(text(p), p).toContain('<EditPictureDialog');
     }
   });

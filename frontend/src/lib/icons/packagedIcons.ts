@@ -26,6 +26,14 @@ export const SOURCE_LABEL: Record<PackagedSource, string> = {
 	'simple-icons': 'Simple Icons'
 };
 
+/**
+ * THE mark on a picture that is fetched from the internet, not kept in HOPS (a built-in icon outside
+ * the offline bundle, a background that points at another site), and what it means: one wording for
+ * Settings › Icons, the icon picker and the background picker.
+ */
+export const ONLINE_ONLY = 'Online only';
+export const ONLINE_ONLY_TIP = "shown from the internet the first time; it won't show on a network with no internet.";
+
 // At most one page of results is drawn at once (the Pi Zero tenet: never thousands of nodes): the
 // shared pager, rows per page 25 / 50 / 100 / 200 ($lib/utils/pager).
 export { paginate, type Page } from '$lib/utils/pager';

@@ -7,7 +7,8 @@
  * kept but `state` says 'failed', so a caller can tell "couldn't load" from "nothing there".
  */
 import { writable, get } from 'svelte/store';
-import { getIconCategories, getIcons, type Icon, type IconCategory } from '$lib/utils/api';
+import { createIconCategory, getIconCategories, getIcons, type Icon, type IconCategory } from '$lib/utils/api';
+import { newCategoryId } from './iconManage';
 import { errorReason } from '$lib/utils/errors';
 
 export interface IconLibrary {
@@ -75,3 +76,20 @@ export function resetIconLibrary() {
 	again = false;
 	iconLibrary.set(initial);
 }
+
+/**
+ * Adds one of your icon categories called `name` (checked first by the add form, CategoryAddForm)
+ * and reloads the icon library, so every list shows it; resolves to its id. The one place an icon
+ * category is made (Settings › Icons and the icon picker). Its icon is shown nowhere in HOPS, so none
+ * is asked for: every icon category gets the same one.
+ */
+export async function addIconCategory(name: string, categories: readonly IconCategory[]): Promise<string> {
+	const id = newCategoryId(name);
+	const order = categories.reduce((m, c) => Math.max(m, c.order), 0) + 1;
+	await createIconCategory({ id, name, icon: ICON_CATEGORY_ICON, order });
+	await loadIconLibrary();
+	return id;
+}
+
+/** The icon every icon category has (not shown in HOPS; the server needs one). */
+export const ICON_CATEGORY_ICON = 'mdi:folder-outline';

@@ -438,7 +438,10 @@ describe('FolderEditModal background', () => {
     await fireEvent.click(screen.getByRole('button', { name: /Background/ }));
     expect(screen.getByRole('heading', { name: /Folder background/i })).toBeInTheDocument();
     await fireEvent.click(screen.getByRole('radio', { name: 'Its own picture' }));
-    await fireEvent.input(screen.getByLabelText(/^Picture address/), { target: { value: '/presets/network-grid.jpg' } });
+    // Choose it in the picture list (Settings › Backgrounds' own list, in choose mode).
+    const bgDialog = screen.getByRole('dialog', { name: /background$/i });
+    await fireEvent.input(within(bgDialog).getByRole('searchbox', { name: 'Search' }), { target: { value: 'Dark server racks' } });
+    await fireEvent.click(await within(bgDialog).findByRole('button', { name: 'Choose Dark server racks' }));
     expect(screen.queryByText(/Overlay darkness/i)).toBeNull();
     await fireEvent.input(document.getElementById('bg-opacity')!, { target: { value: '0.5' } }); // the picker's own slider
     await fireEvent.click(within(screen.getByRole('dialog', { name: /background$/i })).getByRole('button', { name: 'Save' }));
@@ -447,8 +450,9 @@ describe('FolderEditModal background', () => {
   }
   const noWrites = () => {
     for (const [url, init] of fetchSpy.mock.calls) {
-      // Reads only: the backgrounds list, and the status-check row's reads of the gates above.
-      expect(String(url)).toMatch(/\/api\/(backgrounds|settings|dashboards\/[^/]+\/settings)$/);
+      // Reads only: the backgrounds list and where pictures are used (the picture list's), and the
+      // status-check row's reads of the gates above.
+      expect(String(url)).toMatch(/\/api\/(backgrounds|backgrounds\/usage|settings|dashboards\/[^/]+\/settings)$/);
       expect((init as RequestInit | undefined)?.method ?? 'GET').toBe('GET');
     }
   };

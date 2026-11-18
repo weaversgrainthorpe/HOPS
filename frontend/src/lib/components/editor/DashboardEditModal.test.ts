@@ -5,6 +5,7 @@ import { get } from 'svelte/store';
 vi.mock('$lib/utils/api', async () => {
 	const actual = await vi.importActual<typeof import('$lib/utils/api')>('$lib/utils/api');
 	return {
+		...actual,
 		ConflictError: actual.ConflictError,
 		EditLeaseError: actual.EditLeaseError,
 		MigrationFailedError: actual.MigrationFailedError,
@@ -13,7 +14,7 @@ vi.mock('$lib/utils/api', async () => {
 		saveDashboardV3: vi.fn(),
 		listSettings: vi.fn(),
 		getBackgrounds: vi.fn(() => Promise.resolve({ categories: [], images: [] })),
-		getBackgroundUsage: vi.fn(),
+		getBackgroundUsage: vi.fn(() => Promise.resolve({ uses: {}, files: {} })),
 		deleteBackground: vi.fn()
 	};
 });

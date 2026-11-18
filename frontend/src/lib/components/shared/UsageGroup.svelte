@@ -15,6 +15,7 @@
   import type { Snippet } from 'svelte';
   import type { HTMLLiAttributes } from 'svelte/elements';
   import ActionButton from './ActionButton.svelte';
+  import SourceTag from './SourceTag.svelte';
   import { goto } from '$app/navigation';
   import type { RowChange } from '$lib/components/admin/ReportRowActions.svelte';
   import ReportRow from './ReportRow.svelte';
@@ -49,11 +50,16 @@
     onplacechanged?: (c: RowChange) => void | Promise<void>;
     /** Edit… on a dashboard's, tab's or folder's background (Settings › Backgrounds): the page opens its picker. */
     oneditplace?: (place: BackgroundPlaceRef) => void;
+    /**
+     * A picker's row (choose mode of the shared icon and picture lists): the details line still says
+     * where it is used, but the places are not listed under it (Locate would leave the dialog).
+     */
+    compact?: boolean;
   }
 
   let {
     name, shownName, thumb, thumbShape = 'icon', parts = [], usedText, places, stale = false, placesLabel,
-    actions, onplacechanged, oneditplace, ...rest
+    actions, onplacechanged, oneditplace, compact = false, ...rest
   }: Props = $props();
 
   let nameOpen = $state(false);
@@ -89,8 +95,8 @@
            wrapped line never ends (or starts) with a lone "·" (Task 42). -->
       <div class="details-clip"><div class="details">
         {#each parts as p, i (i)}
-          <span class="part"><span class="sep" aria-hidden="true">·</span><span
-            class:source-tag={p.kind === 'tag'} class:problem={p.kind === 'problem'}>{p.text}</span></span>
+          <span class="part"><span class="sep" aria-hidden="true">·</span>{#if p.kind === 'tag'}<SourceTag text={p.text} />{:else}<span
+            class:problem={p.kind === 'problem'}>{p.text}</span>{/if}</span>
         {/each}
         <span class="part"><span class="sep" aria-hidden="true">·</span><span
           class="used" class:in-use={!!places?.length} class:unknown={!places} class:stale={!!places && stale} class:stale-data={!!places && stale}
@@ -100,7 +106,7 @@
     {#if actions}<div class="actions">{@render actions()}</div>{/if}
   </div>
 
-  {#if places && places.length > 0}
+  {#if places && places.length > 0 && !compact}
     <ul class="report-rows places" class:stale-data={stale} aria-label={placesLabel}>
       {#each listed as p (p.key)}
         <!-- THE report row (Task 54): the same row as Duplicates and the other reports. -->
@@ -243,14 +249,6 @@
     flex: none;
     width: var(--sep);
     text-align: center;
-  }
-
-  .source-tag {
-    display: inline-block;
-    font-size: 0.75rem;
-    padding: 0 0.35rem;
-    border: 1px solid var(--border);
-    border-radius: 9999px;
   }
 
   .problem {

@@ -10,6 +10,8 @@ import {
 	parseBackgroundUsage,
 	placeLabel,
 	sortBackgrounds,
+	searchBackgrounds,
+	isOutsideBackground,
 	usageShort,
 	backgroundTypeProblem,
 	type BackgroundUse
@@ -118,5 +120,44 @@ describe('backgroundManage', () => {
 	it('upload types', () => {
 		expect(backgroundTypeProblem({ type: 'image/png', name: 'a.png' })).toBeNull();
 		expect(backgroundTypeProblem({ type: 'image/svg+xml', name: 'a.svg' })).toMatch(/JPEG, PNG, GIF or WebP/);
+	});
+});
+
+describe('searchBackgrounds: one search for Settings › Backgrounds and the background picker', () => {
+	const mine = [
+		{ url: '/backgrounds/b.jpg', name: 'Beach', category: 'uploaded' },
+		{ url: '/backgrounds/a.jpg', name: 'Alps', category: 'nature' }
+	];
+	const presets = [
+		{ url: '/presets/sea.jpg', name: 'Sea', category: 'nature', categories: ['nature', 'water'] },
+		{ url: '/presets/city.jpg', name: 'City', category: 'urban' }
+	];
+	const names: Record<string, string> = { uploaded: 'Uploads', nature: 'Nature', water: 'Water', urban: 'Urban' };
+	const q = {
+		mine,
+		presets,
+		query: '',
+		category: '',
+		sort: 'name' as const,
+		categoryName: (id: string) => names[id] ?? id,
+		usesOf: () => null
+	};
+
+	it('gives both sections in the Sort by order, matched by name or category', () => {
+		expect(searchBackgrounds(q).yours.map((p) => p.name)).toEqual(['Alps', 'Beach']);
+		expect(searchBackgrounds({ ...q, query: 'nature' }).yours.map((p) => p.name)).toEqual(['Alps']);
+		expect(searchBackgrounds({ ...q, query: 'water' }).builtIn.map((p) => p.name)).toEqual(['Sea']);
+		expect(searchBackgrounds({ ...q, category: 'water' }).builtIn.map((p) => p.name)).toEqual(['Sea']);
+	});
+
+	it('is a pure function of its inputs: the same query gives the same pictures in the same order', () => {
+		expect(searchBackgrounds({ ...q, query: 'a' })).toEqual(searchBackgrounds({ ...q, query: 'a' }));
+	});
+
+	it('marks a picture that points at another site as online only', () => {
+		expect(isOutsideBackground('https://example.invalid/a.jpg')).toBe(true);
+		expect(isOutsideBackground('http://example.invalid/a.jpg')).toBe(true);
+		expect(isOutsideBackground('/backgrounds/a.jpg')).toBe(false);
+		expect(isOutsideBackground('/presets/a.jpg')).toBe(false);
 	});
 });

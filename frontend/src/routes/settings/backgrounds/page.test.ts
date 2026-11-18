@@ -76,8 +76,10 @@ const usage = {
 	files: { [A]: { bytes: 2_097_152, width: 1920, height: 1080 }, [B]: { bytes: 0, missing: true } }
 };
 
-const yours = () => screen.getByRole('list', { name: 'Your backgrounds' });
-const builtIn = () => screen.getByRole('list', { name: 'Built-in backgrounds' });
+// The page's own list (a place's Edit… opens the picker, which draws the same list in choose mode).
+const pageList = () => document.querySelector('[data-bg-list="manage"]') as HTMLElement;
+const yours = () => within(pageList()).getByRole('list', { name: 'Your backgrounds' });
+const builtIn = () => within(pageList()).getByRole('list', { name: 'Built-in backgrounds' });
 const rowOf = (list: HTMLElement, url: string) => list.querySelector(`:scope > li[data-bg-url="${url}"]`) as HTMLElement;
 const usedOf = (row: HTMLElement) => row.querySelector('[data-used]')!.textContent;
 const placesOf = (row: HTMLElement) => row.querySelector('.places') as HTMLElement | null;
@@ -530,10 +532,12 @@ describe('Settings › Backgrounds: Edit… on a dashboard, tab or folder place'
 	async function openPicker(name: string, title: string) {
 		await fireEvent.click(within(placeRow(name)).getByRole('button', { name: `Edit ${name}` }));
 		const dlg = await screen.findByRole('dialog', { name: title });
-		await waitFor(() => expect(dlg.querySelector(`button.image-card[title="Dark server racks"]`)).toBeTruthy());
+		// The picture list (Settings › Backgrounds' own, in choose mode): find Dark server racks.
+		await fireEvent.input(await within(dlg).findByRole('searchbox', { name: 'Search' }), { target: { value: 'Dark server racks' } });
+		await within(dlg).findByRole('button', { name: /^(Choose|Add|Remove) Dark server racks/ });
 		return dlg;
 	}
-	const pick = (dlg: HTMLElement) => fireEvent.click(dlg.querySelector(`button.image-card[title="Dark server racks"]`)!);
+	const pick = (dlg: HTMLElement) => fireEvent.click(within(dlg).getByRole('button', { name: 'Choose Dark server racks' }));
 	const saveBtn = (dlg: HTMLElement) => within(dlg).getByRole('button', { name: /^Save/ });
 	const movedUsage = () => {
 		const u = structuredClone(usage) as unknown as { uses: Record<string, Array<{ kind: string }>> };
@@ -609,14 +613,15 @@ describe('Settings › Backgrounds: Edit… on a dashboard, tab or folder place'
 		await waitFor(() => expect(notices().map((n) => n.textContent).join(' ')).toContain('its dashboard was changed somewhere else meanwhile'));
 		expect(notices()[0].getAttribute('role')).toBe('alert');
 		expect(loadConfigMock).toHaveBeenCalled();
-		await waitFor(() => expect(api.getBackgroundUsage.mock.calls.length).toBe(reads + 1));
+		// The page reads where pictures are used again (the reopened picker's own list reads it too).
+		await waitFor(() => expect(api.getBackgroundUsage.mock.calls.length).toBeGreaterThanOrEqual(reads + 1));
 		const again = await waitFor(() => {
 			const d = screen.getByRole('dialog', { name: 'Tab background' });
 			expect(within(d).getByRole('alert').textContent).toContain('Not saved: someone else changed this dashboard meanwhile (not this background)');
 			return d;
 		});
 		// The choice is kept: Dark server racks is still the picked picture.
-		expect(again.querySelector('button.image-card.selected')?.getAttribute('title')).toBe('Dark server racks');
+		expect(again.querySelector('[data-chosen-picture] .chosen-name')?.textContent).toBe('Dark server racks');
 		savedOk(7);
 		await fireEvent.click(saveBtn(again));
 		await waitFor(() => expect(api.saveDashboardV3).toHaveBeenCalledTimes(2));
@@ -644,7 +649,7 @@ describe('Settings › Backgrounds: Edit… on a dashboard, tab or folder place'
 			expect(within(d).getByRole('alert').textContent).toContain('someone else changed this background meanwhile');
 			return d;
 		});
-		expect(again.querySelector('button.image-card.selected')?.getAttribute('title')).toBe('Dark server racks');
+		expect(again.querySelector('[data-chosen-picture] .chosen-name')?.textContent).toBe('Dark server racks');
 	});
 
 	it('conflict whose usage re-read fails: the picker still reopens with the choice, and both say the list is out of date', async () => {
@@ -657,10 +662,10 @@ describe('Settings › Backgrounds: Edit… on a dashboard, tab or folder place'
 		await fireEvent.click(saveBtn(dlg));
 		const again = await waitFor(() => {
 			const d = screen.getByRole('dialog', { name: 'Tab background' });
-			expect(within(d).getByRole('alert').textContent).toContain("The list couldn't be brought up to date: timed out");
+			expect(within(d).getAllByRole('alert').some((a) => (a.textContent ?? '').includes("The list couldn't be brought up to date: timed out"))).toBe(true);
 			return d;
 		});
-		expect(again.querySelector('button.image-card.selected')?.getAttribute('title')).toBe('Dark server racks');
+		expect(again.querySelector('[data-chosen-picture] .chosen-name')?.textContent).toBe('Dark server racks');
 		expect(notices().map((n) => n.textContent).join(' ')).toContain("The list couldn't be brought up to date: timed out");
 	});
 
@@ -676,7 +681,7 @@ describe('Settings › Backgrounds: Edit… on a dashboard, tab or folder place'
 			expect(within(d).getByRole('alert').textContent).toContain('someone else changed this background meanwhile (it is now: Colour #112233');
 			return d;
 		});
-		expect(again.querySelector('button.image-card.selected')?.getAttribute('title')).toBe('Dark server racks');
+		expect(again.querySelector('[data-chosen-picture] .chosen-name')?.textContent).toBe('Dark server racks');
 	});
 
 	const goneUsage = () => {
@@ -724,7 +729,7 @@ describe('Settings › Backgrounds: Edit… on a dashboard, tab or folder place'
 		await waitFor(() => expect(within(dlg).getByRole('alert').textContent).toBe('Not saved: "Home" is being edited in another browser (Laptop) since 10:02.'));
 		expect(loadConfigMock).not.toHaveBeenCalled();
 		expect(screen.getByRole('dialog', { name: 'Tab background' })).toBeTruthy();
-		expect(dlg.querySelector('button.image-card.selected')?.getAttribute('title')).toBe('Dark server racks');
+		expect(dlg.querySelector('[data-chosen-picture] .chosen-name')?.textContent).toBe('Dark server racks');
 	});
 
 	it("the server's own refusal (not a conflict or lease): said in the picker, which stays open with the choice", async () => {
@@ -735,7 +740,7 @@ describe('Settings › Backgrounds: Edit… on a dashboard, tab or folder place'
 		await fireEvent.click(saveBtn(dlg));
 		await waitFor(() => expect(within(dlg).getByRole('alert').textContent).toBe('Not saved: A slideshow can have at most 200 pictures.'));
 		expect(screen.getByRole('dialog', { name: 'Tab background' })).toBeTruthy();
-		expect(dlg.querySelector('button.image-card.selected')?.getAttribute('title')).toBe('Dark server racks');
+		expect(dlg.querySelector('[data-chosen-picture] .chosen-name')?.textContent).toBe('Dark server racks');
 		expect(loadConfigMock).not.toHaveBeenCalled();
 	});
 
@@ -748,7 +753,7 @@ describe('Settings › Backgrounds: Edit… on a dashboard, tab or folder place'
 			await fireEvent.click(saveBtn(dlg));
 			await waitFor(() => expect(within(dlg).getByRole('alert').textContent).toContain('Not saved: "Home" has unsaved changes in this browser.'));
 			expect(api.saveDashboardV3).not.toHaveBeenCalled();
-			expect(dlg.querySelector('button.image-card.selected')?.getAttribute('title')).toBe('Dark server racks');
+			expect(dlg.querySelector('[data-chosen-picture] .chosen-name')?.textContent).toBe('Dark server racks');
 		} finally {
 			ed.mockRestore();
 		}
