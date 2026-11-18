@@ -150,6 +150,25 @@ test.describe('duplicate finder', () => {
     expect(mb.x + mb.width).toBeLessThanOrEqual(360);
     const o2 = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, client: document.documentElement.clientWidth }));
     expect(o2.scroll).toBeLessThanOrEqual(o2.client);
+
+    // Fit, not screen width (Task 74 fix round 4): at 800 px, the same button in a narrow place wraps inside
+    // it, centred; with room it stays on one line. Never cut off.
+    await page.setViewportSize({ width: 800, height: 800 });
+    const fit = await merge.evaluate((b) => {
+      const one = (b as HTMLElement).getBoundingClientRect().height;
+      const box = document.createElement('div');
+      box.style.cssText = 'width: 140px; display: flex;';
+      const copy = b.cloneNode(true) as HTMLElement;
+      box.appendChild(copy);
+      document.body.appendChild(box);
+      const r = { one, narrow: copy.getBoundingClientRect().height, width: copy.getBoundingClientRect().width, scroll: copy.scrollWidth, client: copy.clientWidth, align: getComputedStyle(copy).textAlign };
+      box.remove();
+      return r;
+    });
+    expect(fit.width).toBeLessThanOrEqual(140);
+    expect(fit.scroll).toBeLessThanOrEqual(fit.client); // nothing cut off inside it
+    expect(fit.narrow).toBeGreaterThan(fit.one); // wrapped onto more lines
+    expect(fit.align).toBe('center');
   });
 
   test('cancel leaves everything as it was', async ({ page, context }) => {

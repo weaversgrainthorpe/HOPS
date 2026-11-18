@@ -54,9 +54,6 @@
 </button>
 
 <style>
-  .action-btn {
-    white-space: nowrap;
-  }
   .action-btn :global(svg) {
     flex: none;
   }
