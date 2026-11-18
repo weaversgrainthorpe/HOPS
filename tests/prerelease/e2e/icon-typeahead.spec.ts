@@ -463,6 +463,6 @@ test.describe('icon type-ahead', () => {
 		await page.keyboard.type('mdi:serv');
 		const list = page.getByRole('listbox', { name: 'Icon suggestions' });
 		await expect(list.getByRole('option').first()).toContainText('mdi:server');
-		await expect(page.locator('#icon-suggest-status')).toContainText("Couldn't load the icon list");
+		await expect(page.locator('#icon-suggest-status')).toContainText("Couldn't load the Dashboard Icons");
 	});
 });
