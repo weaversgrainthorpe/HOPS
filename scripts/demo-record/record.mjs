@@ -3,7 +3,7 @@
 import { chromium } from 'playwright';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { signIn, beat, CURSOR_SCRIPT, pointer } from './lib.mjs';
+import { signIn, beat, CURSOR_SCRIPT, pointer, noOutsideLookups } from './lib.mjs';
 
 const [BASE, OUTDIR] = process.argv.slice(2);
 if (!BASE || !OUTDIR) { console.error('Usage: node record.mjs <base-url> <out-dir>'); process.exit(2); }
@@ -18,6 +18,7 @@ const context = await browser.newContext({
   viewport: VIEWPORT, storageState, colorScheme: 'dark',
   recordVideo: { dir: OUTDIR, size: VIEWPORT }
 });
+await noOutsideLookups(context);
 await context.addInitScript(CURSOR_SCRIPT);
 const page = await context.newPage();
 const p = pointer(page);
@@ -65,9 +66,10 @@ try {
   await dlg.locator('input#name').waitFor();
   await beat(400);
   await p.type(dlg.locator('input#name'), 'NAS');
-  // example.lan / example.net names never resolve: the address lookup reaches nothing real.
-  await p.type(dlg.locator('input#away-url'), 'https://nas.example.net', 25);
-  await p.type(dlg.locator('input#url'), 'http://nas.example.lan:5000', 25);
+  // Reserved .invalid names, and the lookup is answered in the browser (noOutsideLookups):
+  // nothing leaves this machine.
+  await p.type(dlg.locator('input#away-url'), 'https://nas.away.invalid', 25);
+  await p.type(dlg.locator('input#url'), 'http://nas.home.invalid:5000', 25);
   await beat(600);
   await p.click(dlg.getByRole('button', { name: /(Edit icon|Choose an icon)$/ }).first(), 300);
   const iconDlg = page.getByRole('dialog', { name: 'Edit icon' });

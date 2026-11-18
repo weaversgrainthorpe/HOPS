@@ -4,7 +4,7 @@
 import { chromium } from 'playwright';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { signIn, beat } from './lib.mjs';
+import { signIn, beat, noOutsideLookups } from './lib.mjs';
 
 const [RAW_BASE, OUT] = process.argv.slice(2);
 if (!RAW_BASE || !OUT) { console.error('Usage: node screenshots.mjs <base-url> <out-dir>'); process.exit(2); }
@@ -19,6 +19,7 @@ async function shoot(name, { width = 1600, height = 900, mobile = false } = {}, 
     viewport: { width, height }, deviceScaleFactor: mobile ? 2 : 1, isMobile: mobile, hasTouch: mobile,
     storageState, colorScheme: 'dark'
   });
+  await noOutsideLookups(context);
   const page = await context.newPage();
   try {
     const target = await act(page);
@@ -64,13 +65,18 @@ const sample = async (page, tab) => {
 try {
   await shoot('dashboard-hero.png', { width: 1920, height: 1080 }, (page) => sample(page));
   await shoot('folders.png', {}, (page) => sample(page, 'Shapes'));
-  await shoot('edit-mode.png', {}, async (page) => {
+  await shoot('edit-mode.png', { width: 1920, height: 1080 }, async (page) => {
+    // Wide, with the Network folder of Small tiles minimised (an unsaved change in the draft), so
+    // the tick boxes cover no tile names but one Small tile's.
     await sample(page);
     await enterEdit(page);
+    await page.getByRole('button', { name: 'Minimise Network' }).first().click();
+    await beat(900);
     await tileNamed(page, 'Containers').click({ modifiers: ['Control'] });
     await tileNamed(page, 'Backups').click({ modifiers: ['Control'] });
-    await tileNamed(page, 'Printer').click({ modifiers: ['Control'] });
+    await tileNamed(page, 'Cameras').click({ modifiers: ['Control'] });
     await page.getByLabel('Selection').getByText('3 selected').waitFor();
+    await page.mouse.move(960, 1000);
     await page.mouse.move(800, 600);
   });
   await shoot('edit-tile.png', { width: 1280, height: 1000 }, async (page) => {
@@ -80,10 +86,10 @@ try {
     const dlg = page.getByRole('dialog');
     await dlg.locator('input#name').fill('NAS');
     await dlg.locator('input#description').fill('Files and photos').catch(() => {});
-    await dlg.locator('input#away-url').fill('https://nas.example.net');
-    // Filled last and left focused: the address is looked up only when you leave the field, so
-    // nothing is looked up (example.lan names never resolve on any real network anyway).
-    await dlg.locator('input#url').fill('http://nas.example.lan:5000');
+    await dlg.locator('input#away-url').fill('https://nas.away.invalid');
+    // Filled last and left focused, so no lookup starts (one would be answered in the browser by
+    // noOutsideLookups anyway): reserved .invalid names, and nothing leaves this machine.
+    await dlg.locator('input#url').fill('http://nas.home.invalid:5000');
     return dlg.locator('.modal, [class*="modal"]').first().or(dlg).first();
   });
   await shoot('icon-picker.png', { width: 1280, height: 1600 }, async (page) => {

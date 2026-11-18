@@ -68,17 +68,18 @@ Both are the same recording, from the Sample.
 
 ### Suggested storyboard
 
-1. **0–5s**: the Sample in view mode. Open a folder inside a folder (it
+1. **0–5 s**: the Sample in view mode. Open a folder inside a folder (it
    opens where it sits), then click its name to close it.
-2. **5–15s**: click the pencil. Drag a tile onto another and hold to make a
-   folder. Press Ctrl+Z to undo it, then Ctrl+Shift+Z to redo.
-3. **15–25s**: tick three tiles to show the selection bar; **Add tile**: type a
-   name and address, click **Edit icon** (it says **Choose an icon** when there
-   is none), pick one, close it with its **×**, **Create**, then **Save** in
-   the toolbar.
-4. **35–45s**: leave edit mode and flip **Home** / **Away** (the Sample has
-   no away addresses, so the new tile gets an **Away address (optional)** in
-   step 3).
+2. **5–15 s**: click the pencil. Tick three tiles to show the selection bar,
+   then press Esc. Drag one tile onto another and hold to make a folder,
+   then click **Save** in its dialog.
+3. **15–35 s**: **Add tile**: type a name, an away address and an address,
+   click **Edit icon**, pick one, close it with its **×**, click
+   **Create**, then **Save** in the toolbar.
+4. **35–45 s**: leave edit mode and flip **Home** / **Away**.
+
+Use made-up addresses that never leave the machine (the recorder types
+`.invalid` names and answers the tile dialog's address lookup itself).
 
 `run.sh record` follows this storyboard. Keep the clip at 45 s or less.
 

@@ -42,6 +42,20 @@ async function signInWith(page, dlg, password, must = false) {
   }
 }
 
+/**
+ * No outside lookups: the tile dialog's address lookup (POST /api/lookup) would make the throwaway
+ * HOPS fetch the typed address. Answer it in the browser instead, as an address HOPS couldn't reach,
+ * so the HOPS server never contacts anything. (The Sample has status checks off, so nothing else
+ * reaches out either, and the recorder never starts a discovery scan.)
+ */
+export async function noOutsideLookups(context) {
+  await context.route('**/api/lookup', async (route) => {
+    let host = '';
+    try { host = new URL(JSON.parse(route.request().postData() || '{}').url).hostname; } catch { /* left empty */ }
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ host, reached: false }) });
+  });
+}
+
 export const beat = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** A visible pointer for recordings: headless Chromium draws none. */
