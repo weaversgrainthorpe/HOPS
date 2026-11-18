@@ -68,7 +68,9 @@ export function collectInPage(args: CollectArgs): CollectResult {
     ['toast', '.toast'],
     ['dialog', '[role=dialog], [role=alertdialog]'],
     ['menu', '[role=menu], [role=listbox]'],
-    ['hover-card', '.hover-card, [role=tooltip], .reveal-note-pop, .preview-pop'],
+    // Rulebook 35: the warning pop-up is a solid warning fill, not a hover card.
+    ['warning-pop', '.reveal-note-pop'],
+    ['hover-card', '.hover-card, [role=tooltip], .preview-pop'],
     ['menu-item', '[role=menuitem], [role=menuitemradio], [role=menuitemcheckbox], [role=option]'],
     ['tab', '[role=tab]'],
     ['chip', '.filter-toggles button, .chip, .chips button'],
@@ -80,6 +82,8 @@ export function collectInPage(args: CollectArgs): CollectResult {
     ['button-warning', '.btn-warning'],
     ['button-other', 'button, [role=button], input[type=button], input[type=submit], input[type=reset]'],
     ['link-nav', 'nav a[href], .navbar a[href], [role=navigation] a[href], .side-item[href]'],
+    // Rulebook 1: a link inside problem, warning or information text takes the colour around it.
+    ['link-in-tone', ':is(.status-banner, [class*="alert-"], .info-box, .field-error, .lede-aside, .toast) a[href]'],
     ['link', 'a[href]'],
     ['page-title', 'h2.section-title'],
     ['sub-title', 'h3.sub-title'],
@@ -93,6 +97,8 @@ export function collectInPage(args: CollectArgs): CollectResult {
     ['field-search', 'input[type=search]'],
     ['field-select', 'select'],
     ['field-text', 'input:not([type=hidden]):not([type=file]):not([type=color]):not([type=checkbox]):not([type=radio]):not([type=range]), textarea'],
+    // Rulebook 19: a choice label beside a tick box or radio is normal weight; a field label is bold.
+    ['label-choice', 'label:has(> input[type=checkbox]), label:has(> input[type=radio])'],
     ['label', 'label, legend'],
     ['problem', '.field-error, .alert-error, .error, .problem, .form-error, .error-text, .err'],
     ['warning', '.alert-warning, .status-banner:not(.tone-info):not(.tone-error), .warnings, .lede-aside, .warning'],
