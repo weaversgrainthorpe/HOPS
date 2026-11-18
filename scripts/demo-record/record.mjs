@@ -1,4 +1,4 @@
-// HOPS demo video: a ~45 s walk through v3 on the shipped Sample, recorded as WebM.
+// HOPS demo video: a ~45 s walk through 3.2 on the shipped Sample, recorded as WebM.
 // Run by run.sh against a throwaway instance:  node record.mjs <base-url> <out-dir>
 import { chromium } from 'playwright';
 import fs from 'node:fs/promises';
@@ -31,11 +31,10 @@ try {
   await page.mouse.move(640, 360);
   await beat(1800);
 
-  // 2. Into a folder within a folder, and back up.
+  // 2. A folder inside a folder opens where it sits; its name closes it again.
   await p.click(node('sample-f-large-sub'), 400);
-  await beat(1300);
-  const up = page.locator('[data-crumb="sample-f-large"]').first();
-  await p.click(up, 400);
+  await beat(1600);
+  await p.click(node('sample-f-large-sub').getByText('More to watch', { exact: true }).first(), 400);
   await beat(1200);
 
   // 3. Another tab: folder shapes.
@@ -44,9 +43,18 @@ try {
   await p.click(page.getByRole('tab', { name: /Home/ }), 300);
   await beat(900);
 
-  // 4. Edit mode: drag one tile onto another to make a folder.
-  await p.click(page.getByRole('button', { name: 'Enter Edit Mode' }), 300);
+  // 4. Edit mode: tick a few tiles and see the selection bar, then drag one tile onto another
+  // to make a folder.
+  await p.click(page.getByRole('button', { name: 'Enter edit mode' }), 300);
   await beat(800);
+  for (const name of ['Cameras', 'Media server', 'Printer']) {
+    await p.moveTo(tileNamed(name), 250);
+    await tileNamed(name).click({ modifiers: ['Control'] });
+    await beat(350);
+  }
+  await beat(1300);
+  await page.keyboard.press('Escape');
+  await beat(600);
   await p.drag(tileNamed('Backups'), tileNamed('Containers'), { settle: 900 });
   const folderDlg = page.getByRole('dialog');
   await folderDlg.locator('#folder-name').waitFor({ timeout: 8000 });
@@ -63,10 +71,11 @@ try {
   await dlg.locator('input#name').waitFor();
   await beat(400);
   await p.type(dlg.locator('input#name'), 'NAS');
-  await p.type(dlg.locator('input#url'), 'http://192.168.1.20:5000', 40);
-  await p.type(dlg.locator('input#away-url'), 'https://nas.example.lan', 40);
+  // example.lan / example.net names never resolve: the address lookup reaches nothing real.
+  await p.type(dlg.locator('input#away-url'), 'https://nas.example.net', 40);
+  await p.type(dlg.locator('input#url'), 'http://nas.example.lan:5000', 40);
   await beat(600);
-  await p.click(dlg.getByRole('button', { name: 'Edit icon' }), 300);
+  await p.click(dlg.getByRole('button', { name: /(Edit icon|Choose an icon)$/ }).first(), 300);
   const iconDlg = page.getByRole('dialog', { name: 'Edit icon' });
   const iconName = iconDlg.locator('input').first();
   await iconName.waitFor();
@@ -76,7 +85,8 @@ try {
   await beat(900);
   await p.click(pick, 400);
   await beat(900);
-  await p.click(iconDlg.getByRole('button', { name: 'Done' }), 300);
+  // The icon editor keeps your choice as you make it; its × closes it.
+  await p.click(iconDlg.getByRole('button', { name: 'Close' }).first(), 300);
   await iconDlg.waitFor({ state: 'detached' });
   await beat(500);
   await p.click(dlg.getByRole('button', { name: /^(Create|Save)$/ }), 300);
@@ -85,7 +95,7 @@ try {
   // 6. Save the dashboard and leave edit mode.
   await p.click(page.getByRole('button', { name: 'Save', exact: true }), 400);
   await beat(1300);
-  await p.click(page.getByRole('button', { name: 'Exit Edit Mode' }), 300);
+  await p.click(page.getByRole('button', { name: 'Exit edit mode' }), 300);
   await beat(800);
 
   // 7. Home / Away: the button appears once a tile has an away address.

@@ -30,17 +30,17 @@ execFileSync(ffmpegPath, [
 ], { stdio: ['ignore', 'inherit', 'inherit'] });
 console.log(`  → ${MP4} (${Math.round(fs.statSync(MP4).size / 1024)} KB)`);
 
-console.log('▸ converting to GIF (900px wide, 15fps, palette-optimized)');
+console.log('▸ converting to GIF (720px wide, 8fps, palette-optimized, under about 5 MB)');
 // Two-pass: extract palette, then encode using it. Yields much better quality.
 const palette = path.join(OUTDIR, 'palette.png');
 execFileSync(ffmpegPath, [
   '-y', '-i', SRC,
-  '-vf', 'fps=15,scale=900:-1:flags=lanczos,palettegen=max_colors=128',
+  '-vf', 'fps=8,scale=720:-1:flags=lanczos,palettegen=max_colors=96:stats_mode=diff',
   palette,
 ], { stdio: ['ignore', 'inherit', 'inherit'] });
 execFileSync(ffmpegPath, [
   '-y', '-i', SRC, '-i', palette,
-  '-lavfi', 'fps=15,scale=900:-1:flags=lanczos [x]; [x][1:v] paletteuse=dither=bayer:bayer_scale=5',
+  '-lavfi', 'fps=8,scale=720:-1:flags=lanczos [x]; [x][1:v] paletteuse=dither=bayer:bayer_scale=5:diff_mode=rectangle',
   GIF,
 ], { stdio: ['ignore', 'inherit', 'inherit'] });
 fs.unlinkSync(palette);

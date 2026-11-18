@@ -35,6 +35,23 @@ async function shoot(name, { width = 1600, height = 900, mobile = false } = {}, 
   }
 }
 
+// Each shot is its own browser, and only one browser edits a dashboard at a time: take over
+// the edit an earlier shot left open (it is this same throwaway instance's own session).
+async function enterEdit(page) {
+  await page.getByRole('button', { name: 'Enter edit mode' }).click();
+  const exit = page.getByRole('button', { name: 'Exit edit mode' });
+  const takeOver = page.getByRole('button', { name: 'Take over editing' }).first();
+  await Promise.race([exit.waitFor(), takeOver.waitFor()]);
+  if (await takeOver.isVisible()) {
+    await takeOver.click();
+    await page.getByRole('dialog', { name: /Take over editing/ }).getByRole('button', { name: 'Take over editing' }).click();
+    await exit.waitFor();
+  }
+  await beat(800);
+}
+
+const tileNamed = (page, name) => page.locator('[data-node-id]').filter({ has: page.getByText(name, { exact: true }) }).first();
+
 const sample = async (page, tab) => {
   await page.goto(BASE + '/sample');
   await page.locator('[data-node-id="sample-ff"]').first().waitFor();
@@ -48,35 +65,38 @@ try {
   await shoot('dashboard-hero.png', { width: 1920, height: 1080 }, (page) => sample(page));
   await shoot('folders.png', {}, (page) => sample(page, 'Shapes'));
   await shoot('edit-mode.png', {}, async (page) => {
-    await sample(page, 'Folders');
-    await page.getByRole('button', { name: 'Enter Edit Mode' }).click();
-    await beat(800);
-    await page.locator('[data-node-id="sample-mf"]').first().click({ position: { x: 40, y: 12 } });
-    await page.locator('[data-node-id="sample-mg"]').first().click({ position: { x: 40, y: 12 }, modifiers: ['Control'] });
+    await sample(page);
+    await enterEdit(page);
+    await tileNamed(page, 'Containers').click({ modifiers: ['Control'] });
+    await tileNamed(page, 'Backups').click({ modifiers: ['Control'] });
+    await tileNamed(page, 'Printer').click({ modifiers: ['Control'] });
+    await page.getByLabel('Selection').getByText('3 selected').waitFor();
+    await page.mouse.move(800, 600);
   });
   await shoot('edit-tile.png', { width: 1280, height: 1000 }, async (page) => {
     await sample(page);
-    await page.getByRole('button', { name: 'Enter Edit Mode' }).click();
-    await beat(600);
+    await enterEdit(page);
     await page.getByRole('button', { name: 'Add tile' }).click();
     const dlg = page.getByRole('dialog');
     await dlg.locator('input#name').fill('NAS');
     await dlg.locator('input#description').fill('Files and photos').catch(() => {});
-    await dlg.locator('input#url').fill('http://192.168.1.20:5000');
-    await dlg.locator('input#away-url').fill('https://nas.example.lan');
+    await dlg.locator('input#away-url').fill('https://nas.example.net');
+    // Filled last and left focused: the address is looked up only when you leave the field, so
+    // nothing is looked up (example.lan names never resolve on any real network anyway).
+    await dlg.locator('input#url').fill('http://nas.example.lan:5000');
     return dlg.locator('.modal, [class*="modal"]').first().or(dlg).first();
   });
-  await shoot('icon-picker.png', { width: 1280, height: 900 }, async (page) => {
+  await shoot('icon-picker.png', { width: 1280, height: 1600 }, async (page) => {
     await sample(page);
-    await page.getByRole('button', { name: 'Enter Edit Mode' }).click();
-    await beat(600);
+    await enterEdit(page);
     await page.getByRole('button', { name: 'Add tile' }).click();
-    await page.getByRole('dialog').getByRole('button', { name: 'Edit icon' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: /(Edit icon|Choose an icon)$/ }).first().click();
     await page.getByRole('button', { name: /Browse/ }).click();
     await beat(800);
-    const search = page.getByRole('dialog').last().getByRole('textbox').first();
-    await search.fill('server');
+    const picker = page.getByRole('dialog', { name: 'Choose an icon' });
+    await picker.getByRole('searchbox', { name: 'Search' }).fill('prox');
     await beat(1200);
+    return picker;
   });
   await shoot('mobile.png', { width: 390, height: 844, mobile: true }, (page) => sample(page));
   await shoot('settings.png', { width: 1440, height: 900 }, async (page) => {
@@ -95,7 +115,7 @@ try {
     // The form pre-fills the network this machine is on: never publish that. Swap in an example.
     const chips = page.locator('button[aria-label^="Remove"]');
     while (await chips.count()) await chips.first().click();
-    const field = page.getByPlaceholder(/CIDR, range, or IP/);
+    const field = page.locator('#target-input');
     await field.fill('192.168.1.0/24');
     await field.press('Enter');
     await beat(500);
