@@ -450,7 +450,7 @@ The groups are:
 - **Uploads:** **Largest background picture**, **Largest icon picture**,
   **Largest import file**, **Largest backup you can upload**.
 - **Backups:** **Always keep the newest**, **Also keep every backup newer
-  than**, **Never keep more than** (see [Backups](#backups)).
+  than**, **Never keep more than** (see [Backup & restore](#backup--restore)).
 - **Server:** **Port HOPS answers on** and **Listen on** (both apply after
   restart; checked before saving, and read-only in a container), **How much
   HOPS writes to its log**.

@@ -1,8 +1,9 @@
 # Icons in HOPS (v3.2.0)
 
-Every tile, folder and tab can have an icon. HOPS comes with about 1,900
-service icons, and more symbols, that work with no internet connection, and
-you can add your own.
+Every tile, folder and tab can have an icon. HOPS comes with about 2,300
+app and service icons and a few hundred everyday symbols that work with no
+internet connection. It lists about 11,000 more, marked **Online only**,
+that are fetched the first time you use one, and you can add your own.
 
 ![The icon picker](docs/screenshots/icon-picker.png)
 
@@ -10,7 +11,7 @@ you can add your own.
 
 | Source | What it is | Needs the internet? |
 |--------|------------|---------------------|
-| **Dashboard Icons** | About 1,900 app and service logos (Plex, Proxmox, Home Assistant, …), many with light and dark versions, from the [Dashboard Icons](https://github.com/homarr-labs/dashboard-icons) collection. Built into HOPS and served by your HOPS server. | No |
+| **Dashboard Icons** | About 2,300 app and service logos (Plex, Proxmox, Home Assistant, …), some with light and dark versions, from the [Dashboard Icons](https://github.com/homarr-labs/dashboard-icons) collection. Built into HOPS and served by your HOPS server. | No |
 | **Icon library** | Generic icons in the built-in categories (Containers, Media & Streaming, Networking, …). | No, for the ones in the offline bundle (below) |
 | **Offline bundle** | The Material Design and Simple Icons icons HOPS uses itself and suggests, built into the web interface. | No |
 | **Your uploads** | PNG, JPG, GIF, WebP or SVG images you upload. Stored on your HOPS server. | No |

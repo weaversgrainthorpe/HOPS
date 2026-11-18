@@ -35,7 +35,8 @@ picker and message in HOPS look and read the same.
 - **Tick many at once.** Tick tiles, folders or tabs and delete, move,
   resize or make a folder of them in one step, with one **Undo**.
 - **Folders that open where they sit,** keep the size you gave them, and
-  page what doesn't fit. **Fit to contents** makes one just big enough.
+  page what doesn't fit. **Fit to contents** makes a folder on a tab just
+  big enough.
 - **Five sizes**, from Small to Large, on a finer grid.
 - **One way to choose a picture.** One icon editor, one list for icons and
   one for backgrounds, **From address** for both, and your own categories.
@@ -43,8 +44,8 @@ picker and message in HOPS look and read the same.
   fingerprints, and you can edit a result before adding it.
 - **Only one browser edits a dashboard at a time,** so nobody overwrites
   anyone.
-- **Restart HOPS**, **Listen on** and **Port** from Settings, checked before
-  they're saved.
+- **Listen on** and **Port** are checked before they're saved, and **Restart
+  HOPS** is in Settings.
 - **Search every dashboard**, and every list says *Found n of m*.
 - **A newer HOPS, when you ask.** About HOPS › **Check now** asks GitHub
   only when you click it. HOPS never checks by itself.
@@ -162,8 +163,9 @@ picker and message in HOPS look and read the same.
 - **Five sizes on one slider:** Small, Small+, Medium, Medium+ and Large,
   for tiles and for the contents of folders. Folders can be placed and
   resized in smaller steps, so they line up more closely.
-- **Fit to contents** (a folder's right-click menu, or the bar) makes a
-  folder just big enough for what's in it. Each contents size has a
+- **Fit to contents** (a folder's right-click menu, or the bar) makes an
+  open folder on a tab just big enough for what's in it (a folder inside a
+  folder already takes the size of its contents). Each contents size has a
   smallest folder; dragging below it stops there and says why in plain
   words.
 - **The most a folder inside a folder shows:** 4 × 3 tiles by default, then
@@ -268,7 +270,7 @@ picker and message in HOPS look and read the same.
   with the reason.
 - **Certificate names.** A detector can match the name on a service's
   certificate.
-- **Icon fingerprints** (Settings › Discovery › Fingerprints) name services
+- **Icon fingerprints** (Settings › Discovery › Icon fingerprints) name services
   by their icon. 16 built-in apps are known; add, edit and delete your own,
   switch built-in ones off, and import or export them as a CSV file. An
   import shows a preview of what it would add, skip and refuse before
@@ -377,7 +379,7 @@ picker and message in HOPS look and read the same.
   **Yours**, on and off is always **On** / **Off**, and failures start
   *Couldn't …*. **Locate** goes to a tile, folder or tab everywhere and marks
   where it landed.
-- **Buttons:** **Edit…**, **Retry**, **Cancel**, **Close** and **Delete**
+- **Buttons:** **Edit…**, **Retry**, **Cancel**, **Save** and **Delete**
   each have one icon, word and look; a button you can't use is dimmed;
   **Cancel** comes before the action.
 - **Dialogs:** one look with a title bar and an icon, closed with the **×**

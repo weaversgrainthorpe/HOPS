@@ -56,7 +56,8 @@ import your existing setup, so trying it doesn't mean starting over.
 - **Five sizes and a finer grid**, from Small to Large. Your 3.0 and 3.1
   dashboards move over by themselves and look as they did.
 - **Folders that open where they sit.** A folder keeps the size you gave it
-  and pages what doesn't fit. **Fit to contents** makes it just big enough.
+  and pages what doesn't fit. **Fit to contents** makes a folder on a tab
+  just big enough.
 - **Smarter status checks.** Each tile can have its own wait time, the
   answers that count as up, and text the page must contain. A failed check
   says why in plain words.
@@ -175,7 +176,7 @@ HOPS 3 is a big rework of how dashboards are laid out and edited.
   <tr>
     <td width="25%" valign="top" align="center">
       <a href="docs/screenshots/icon-picker.png"><img src="docs/screenshots/icon-picker.png" alt="Icon picker" /></a>
-      <p align="center"><sub><b>Icon picker</b>: about 1,900 built-in service icons that work offline, or your own</sub></p>
+      <p align="center"><sub><b>Icon picker</b>: about 2,300 app and service icons that work offline, or your own</sub></p>
     </td>
     <td width="25%" valign="top" align="center">
       <a href="docs/screenshots/settings.png"><img src="docs/screenshots/settings.png" alt="The Settings page" /></a>
@@ -320,7 +321,7 @@ and [Rolling back from 3.x to 2.2.1](DEPLOY.md#rolling-back-from-3x-to-221).
   (**When minimised, show** in its dialog)
 - A folder inside a folder opens where it sits, among the other tiles.
   Folders keep the size you gave them, and what doesn't fit goes on the next
-  page. **Fit to contents** makes a folder just big enough
+  page. **Fit to contents** makes a folder on a tab just big enough
 - Drag and drop for tabs, folders and tiles; hold a tile over another to make
   a folder; resize folders by their edges
 - Tick several tiles and folders (their tick boxes, or Ctrl-click) and use
@@ -368,10 +369,11 @@ and [Rolling back from 3.x to 2.2.1](DEPLOY.md#rolling-back-from-3x-to-221).
   picture, or a slideshow with 18 transition effects
 - About 90 built-in background pictures that work offline; upload your own,
   or add one by its web address (**From address**)
-- About 1,900 built-in service icons (Dashboard Icons, with light and dark
-  versions) that work offline, Iconify icons by name (an uncommon one is
-  downloaded the first time), your own uploads, or a picture's web address
-  (**From address**). **Settings › Icons** lists them all, with where each
+- About 2,300 app and service icons (Dashboard Icons, some in light and
+  dark versions) and a few hundred everyday symbols that work offline; about
+  11,000 more Material Design and Simple Icons marked **Online only**
+  (fetched the first time you use one); any other Iconify icon by name; your
+  own uploads, or a picture's web address (**From address**). **Settings › Icons** lists them all, with where each
   is used and your own categories
 - **Animations** (tiles flying into folders, spinners, pages gliding): On,
   Always or Off for everyone, in **Settings › Global settings › Look &

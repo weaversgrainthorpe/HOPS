@@ -559,13 +559,13 @@ Windows Terminal) before SSH tiles open anything.
 | **Description** | Link, SSH | Small text under the name, also shown in the [hover popup](#the-hover-popup). Up to 2,000 characters. For a Note this field is **Body text**. |
 | **Host**, **Port**, **User** | SSH | **Port** is 22 if left blank; **User** is optional. |
 | **Away host (optional)**, **Away port** | SSH | See [Home and away](#home-and-away). |
-| **Icon** | all | **Edit icon**; see [Icons](#icons). **No icon** draws the tile as text only (below). Optional for a Note. |
+| **Icon** | all | **Edit icon** (**Choose an icon** while there is none); see [Icons](#icons). **No icon** draws the tile as text only (below). Optional for a Note. |
 | **Colour** › **Colour** | all | A swatch, **Custom**, or *None* for the theme's colour. |
 | **Colour** › **Background opacity** | all | Fades the tile's background only. |
 | **Colour** › **Text colour** | all | *Auto* (default), *Light*, *Dark*. See [Text colour](#text-colour). |
 | **Colour** › **Text opacity** | all | Fades the text. |
 | **Colour** › **Icon opacity** | Link, SSH | Fades the icon. The status badge is never faded. |
-| **Display** › **Size** | all | A slider with five stops: *Small*, *Small+*, *Medium* (default), *Medium+*, *Large*. See [Sizes and the grid](#sizes-and-the-grid). |
+| **Size** | all | A slider with five stops: *Small*, *Small+*, *Medium* (default), *Medium+*, *Large* (under **Icon**; on an SSH tile it is under **Display**). See [Sizes and the grid](#sizes-and-the-grid). |
 | **Display** › **When clicked, open** | Link | See [When clicked, open](#open-modes). SSH tiles always open in your SSH app. |
 | **Status check** | Link, SSH | **On** or **Off** (Off by default). See [Status checks](#status-checks). |
 | **Move or copy** › **Move or copy to…** | all | See [Move or copy to…](#move-or-copy-to). |
@@ -713,10 +713,11 @@ the web says which site it comes from.
 
 ![The icon picker](docs/screenshots/icon-picker.png)
 
-**Offline icons.** HOPS ships thousands of icons that work with no internet
-connection: the Dashboard Icons set (logos for homelab apps, some with
-light and dark versions) and an offline bundle of Material Design and
-Simple Icons. Uploaded icons are stored on your HOPS server. Any other
+**Offline icons.** HOPS ships about 2,300 app and service icons that work
+with no internet connection (the Dashboard Icons set: logos for homelab
+apps, some with light and dark versions), and an offline bundle of a few
+hundred Material Design and Simple Icons symbols. About 11,000 more are
+listed under **Built-in icons** marked **Online only**. Uploaded icons are stored on your HOPS server. Any other
 Iconify name is fetched from the internet the first time it is used.
 **Settings › Icons › Offline** shows the counts. The largest icon file you
 can upload is said under the **Upload** button.
@@ -3618,7 +3619,8 @@ changed. What the page advises depends on why it failed:
 - **The pre-3.2 copy couldn't be saved:** nothing was converted; fix the
   cause in the message (often disk space), then start HOPS again.
 - **Your data can't be read:** restore a recent backup from **Settings ›
-  Backups**.
+  Backups**, or, if Settings won't open, use a `hops-backup-*.db` file from
+  the backups folder (see [Backup & restore](DEPLOY.md#backup--restore)).
 
 **Settings › Logs** has the details.
 
@@ -3644,7 +3646,7 @@ See [Troubleshooting](DEPLOY.md#troubleshooting) in the deployment guide.
 
 ## Guided tour
 
-*Appendix. About 70–85 minutes in all, in twelve short parts.*
+*Appendix. About 75–90 minutes in all, in twelve short parts.*
 
 This tour picks up where [Zero to Dashboard Hero](QUICKSTART.md) stops,
 with *My start page* (a Large *Router* tile and a *Watch and read*
@@ -3740,7 +3742,7 @@ bar](#the-selection-bar).
 the size you want.*
 
 1. In edit mode, open a tile (its **pencil**, or right-click › **Edit…**).
-2. Under **Display**, move the **Size** slider through its five stops:
+2. Move the **Size** slider (under **Icon**) through its five stops:
    *Small*, *Small+*, *Medium*, *Medium+* and *Large*. Each step is a
    little bigger; a Large is four times as wide as a Small. Click **Save**.
 3. Do the same for four more tiles, so you have one of each.
