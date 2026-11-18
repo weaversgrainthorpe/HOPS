@@ -151,7 +151,7 @@ func TestRenameUploadedBackgroundCategory(t *testing.T) {
 		}
 		r := &Router{bgRenameProblem: "boom"}
 		if n, ok := r.bgRenameNotice(); !ok || !strings.Contains(n.Text, "boom") || n.Level != "warning" ||
-			!strings.Contains(n.Text, "then restart HOPS (Settings › Global settings › Restart HOPS).") {
+			!strings.Contains(n.Text, "Then restart HOPS (Settings › Global settings › Restart HOPS).") || !strings.Contains(n.Text, "About HOPS") {
 			t.Fatalf("notice = %+v", n)
 		}
 	})

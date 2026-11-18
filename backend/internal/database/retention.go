@@ -124,12 +124,12 @@ func PlanRetention(backups []BackupInfo, policy RetentionPolicy, now time.Time) 
 		}
 		if p.KeepDays == 0 {
 			out = append(out, RetentionDeletion{Name: b.Name, CreatedAt: b.CreatedAt, Size: b.Size,
-				Reason: fmt.Sprintf("not among the newest %d", p.KeepCount)})
+				Reason: fmt.Sprintf("not one of the newest %d", p.KeepCount)})
 			continue
 		}
 		if now.Sub(b.CreatedAt) > window {
 			out = append(out, RetentionDeletion{Name: b.Name, CreatedAt: b.CreatedAt, Size: b.Size,
-				Reason: fmt.Sprintf("older than %d days and not among the newest %d", p.KeepDays, p.KeepCount)})
+				Reason: fmt.Sprintf("older than %d days and not one of the newest %d", p.KeepDays, p.KeepCount)})
 			continue
 		}
 		inWindow = append(inWindow, b)
@@ -139,7 +139,7 @@ func PlanRetention(backups []BackupInfo, policy RetentionPolicy, now time.Time) 
 		excess := kept - p.MaxCount // <= len(inWindow), since MaxCount >= KeepCount
 		for _, b := range inWindow[len(inWindow)-excess:] {
 			out = append(out, RetentionDeletion{Name: b.Name, CreatedAt: b.CreatedAt, Size: b.Size, OverCeiling: true,
-				Reason: fmt.Sprintf("newer than %d days, but over the ceiling of %d backups", p.KeepDays, p.MaxCount)})
+				Reason: fmt.Sprintf("newer than %d days, but HOPS keeps at most %d", p.KeepDays, p.MaxCount)})
 		}
 	}
 	sortDeletionsNewestFirst(out)

@@ -373,9 +373,11 @@ func (bm *BackupManager) RecordJournalMode(reason string) {
 func (bm *BackupManager) RecordJournalLeft(reason string) {
 	bm.mu.Lock()
 	defer bm.mu.Unlock()
+	slog.Error("the restore journal couldn't be removed", "component", "backup",
+		"file", bm.dbPath+restoreJournalSuffix, "error", reason)
 	bm.journalErr = &BackupProblem{Kind: ProblemJournalLeft, At: time.Now(),
-		Reason: "the restore journal (" + filepath.Base(bm.dbPath+restoreJournalSuffix) + ") couldn't be removed: " + reason +
-			". HOPS tries again before the next restore and at the next start; until it is gone, a new restore may be refused"}
+		Reason: "HOPS couldn't tidy up after the last restore (details in Settings › Logs). A new restore may be refused " +
+			"until it can; HOPS tries again before the next restore and at each start"}
 }
 
 // RecordRestoreRecovery records what startup did with an interrupted
@@ -1249,9 +1251,11 @@ func recoverInterrupted(dbPath string) (RestoreResult, bool, error) {
 		if err := renameFile(pending, dbPath+FailedRestoreSuffix); err != nil {
 			slog.Error("could not set the undone restore aside", "component", "backup", "error", err)
 			if rerr := os.Remove(pending); rerr != nil { // never retried silently
-				res.Detail = fmt.Sprintf("The staged restore couldn't be set aside (%v) or removed (%v): delete %s", err, rerr, pending)
+				slog.Error("could not remove the undone restore either", "component", "backup", "file", pending, "error", rerr)
+				res.Detail = fmt.Sprintf("The restore that was undone couldn't be put aside or deleted: delete %s from HOPS's data "+
+					"folder (About HOPS, the ⓘ in the top bar, shows where it is)", filepath.Base(pending))
 			} else {
-				res.Detail = fmt.Sprintf("The staged restore couldn't be kept as %s (%v), so it was removed", filepath.Base(dbPath+FailedRestoreSuffix), err)
+				res.Detail = "The restore that was undone couldn't be put aside, so it was deleted"
 			}
 		}
 		slog.Warn("undid an interrupted restore; running on the data from before it", "component", "backup")
@@ -1507,7 +1511,7 @@ func (bm *BackupManager) deletePlanned(plan []RetentionDeletion) ([]string, erro
 		p := bm.Retention()
 		bm.mu.Lock()
 		bm.ceiling = &BackupProblem{Kind: ProblemCeilingDeleted, At: time.Now(),
-			Reason: fmt.Sprintf("Deleted %d backup(s) newer than %d days to stay under the %d-backup ceiling", ceiling, p.KeepDays, p.MaxCount)}
+			Reason: fmt.Sprintf("HOPS deleted %d automatic %s newer than %d days, so that it keeps no more than %d", ceiling, map[bool]string{true: "backup", false: "backups"}[ceiling == 1], p.KeepDays, p.MaxCount)}
 		bm.saveNoticesLocked()
 		bm.mu.Unlock()
 	}

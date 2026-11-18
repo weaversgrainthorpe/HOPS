@@ -60,7 +60,7 @@ func backupProblemNotice(p database.BackupProblem) notice {
 		// Not a failure, so it can be dismissed; but it must be seen.
 		return notice{
 			ID: fmt.Sprintf("%s%s-%d", noticeBackupPrefix, p.Kind, p.At.Unix()),
-			Text: fmt.Sprintf("%s (%s). To keep more, raise the ceiling or lower the days in Settings › Global settings › Backups.",
+			Text: fmt.Sprintf("%s (%s). To keep more, raise \"Never keep more than\" in Settings › Global settings › Backups.",
 				p.Reason, at),
 			Level: "warning",
 		}

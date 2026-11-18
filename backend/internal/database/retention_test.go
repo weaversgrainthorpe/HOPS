@@ -146,7 +146,7 @@ func TestPlanRetentionReasons(t *testing.T) {
 	var old, ceil int
 	for _, d := range got {
 		switch {
-		case d.OverCeiling && strings.Contains(d.Reason, "over the ceiling of 8"):
+		case d.OverCeiling && strings.Contains(d.Reason, "HOPS keeps at most 8"):
 			ceil++
 		case !d.OverCeiling && strings.Contains(d.Reason, "older than 10 days"):
 			old++

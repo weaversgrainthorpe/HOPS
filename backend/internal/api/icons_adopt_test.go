@@ -269,7 +269,7 @@ func TestAdoptUnreadableFolderIsANoticeAboutTheFolder(t *testing.T) {
 			text = m["text"].(string)
 		}
 	}
-	if !strings.Contains(text, "HOPS couldn't check "+icons) || !strings.Contains(text, "the icons folder ("+icons+") can't be read") || strings.Contains(text, "1 icon file") {
+	if !strings.Contains(text, "HOPS couldn't look in "+icons) || !strings.Contains(text, "the folder can't be read") || strings.Contains(text, "1 icon file") {
 		t.Errorf("notice: %q", text)
 	}
 	// Fixed: the next load adds the file and the notice goes.

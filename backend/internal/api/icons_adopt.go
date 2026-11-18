@@ -163,13 +163,13 @@ func (r *Router) adoptOrphanIconsLocked() ([]string, map[string]string, string) 
 	}
 	if err != nil {
 		slog.Error("icons: could not read the icons folder to add its files to the library", "component", "icons", "dir", dir, "error", err)
-		return nil, failed, "the icons folder (" + dir + ") can't be read: " + err.Error()
+		return nil, failed, "the folder can't be read: " + plainOr(err, "details in Settings › Logs")
 	}
 
 	// The image URLs and ids that already have a row.
 	libraryErr := func(err error) ([]string, map[string]string, string) {
 		slog.Error("icons: could not read the icon library to add files to it", "component", "icons", "error", err)
-		return nil, failed, "the icon library can't be read: " + err.Error()
+		return nil, failed, "HOPS couldn't read Your icons: " + plainOr(err, "details in Settings › Logs")
 	}
 	have := map[string]bool{}
 	ids := map[string]bool{}
@@ -243,7 +243,12 @@ func (r *Router) adoptOrphanIconsLocked() ([]string, map[string]string, string) 
 			continue
 		}
 		if err := readable(filepath.Join(dir, name)); err != nil {
-			failed[name] = "it can't be read: " + err.Error()
+			why := errEmptyIconFile.Error()
+			if !errors.Is(err, errEmptyIconFile) {
+				logRaw("icons: an icon file can't be read", err, "file", name)
+				why = plainOr(err, "details in Settings › Logs")
+			}
+			failed[name] = "it can't be read: " + why
 			continue
 		}
 		stem := strings.TrimSuffix(name, filepath.Ext(name))
@@ -256,7 +261,7 @@ func (r *Router) adoptOrphanIconsLocked() ([]string, map[string]string, string) 
 			id = fmt.Sprintf("%s-%d", base, i)
 		}
 		if !iconIDPattern.MatchString(id) {
-			failed[name] = "no usable icon id can be made from its name"
+			failed[name] = "HOPS can't make a name for it from its file name; rename the file"
 			continue
 		}
 		iconName := adoptedName(usage[url], stem)
@@ -264,7 +269,8 @@ func (r *Router) adoptOrphanIconsLocked() ([]string, map[string]string, string) 
 			"INSERT INTO icons (id, name, icon, category_id, image_url, is_preset) VALUES (?, ?, '', ?, ?, 0)",
 			id, iconName, database.UploadsCategoryID, url,
 		); err != nil {
-			failed[name] = "it couldn't be added to the library: " + err.Error()
+			logRaw("icons: an icon file couldn't be added", err, "file", name)
+			failed[name] = "it couldn't be added to Your icons: " + plainOr(err, "details in Settings › Logs")
 			continue
 		}
 		ids[id] = true
@@ -281,6 +287,9 @@ func (r *Router) adoptOrphanIconsLocked() ([]string, map[string]string, string) 
 }
 
 // readable opens the file and reads its first byte (an empty file is not an image).
+// errEmptyIconFile is readable's plain refusal for an empty file.
+var errEmptyIconFile = errors.New("the file is empty")
+
 func readable(path string) error {
 	f, err := os.Open(path) // #nosec G304 -- path is a validated name under the data dir's icons folder
 	if err != nil {
@@ -290,7 +299,7 @@ func readable(path string) error {
 	var b [1]byte
 	if _, err := f.Read(b[:]); err != nil {
 		if errors.Is(err, io.EOF) {
-			return errors.New("the file is empty")
+			return errEmptyIconFile
 		}
 		return err
 	}
@@ -315,8 +324,8 @@ func (r *Router) iconAdoptNotice() (notice, bool) {
 	if folder != "" {
 		return notice{
 			ID: "icon-adopt-failed",
-			Text: "HOPS couldn't check " + dir + " for icon files missing from your icons (Settings › Icons): " + folder +
-				". Icons uploaded before 3.2, or brought in by an import or a restore, may be missing from that list until this is fixed; HOPS tries again each time this page loads.",
+			Text: "HOPS couldn't look in " + dir + " for icon files to add to Settings › Icons: " + folder +
+				". Some of your icons may be missing from that list. " + checkDataFolder + " HOPS tries again each time this page loads.",
 			Level: "warning", Sticky: true, Link: link,
 		}, true
 	}
@@ -325,11 +334,10 @@ func (r *Router) iconAdoptNotice() (notice, bool) {
 	}
 	return notice{
 		ID: "icon-adopt-failed",
-		Text: fmt.Sprintf("HOPS couldn't add %d icon file%s in %s to your icons (Settings › Icons): %s. "+
-			"A tile that uses %s may not show its picture, and it can't be found, reused or managed there. "+
-			"Fix the cause (or remove the file by hand if nothing uses it); HOPS tries again when the file changes.",
+		Text: fmt.Sprintf("HOPS couldn't add %d icon file%s in %s to Settings › Icons: %s. "+
+			"Tiles that use %s may show no picture. %s HOPS tries again when the files change.",
 			len(files), plural(len(files)), dir, strings.Join(files, ", "),
-			map[bool]string{true: "it", false: "one"}[len(files) == 1]),
+			map[bool]string{true: "it", false: "them"}[len(files) == 1], checkDataFolder),
 		Level:  "warning",
 		Sticky: true,
 		Link:   link,

@@ -151,7 +151,7 @@
     if (restoreRefused()) return;
     const confirmed = await confirmWithAlsoAffected({
       title: `Restore "${backup.name}"?`,
-      message: `A safety backup of the current data is taken first; if that fails, nothing is restored. HOPS then restarts to apply the restore: changes made in the next few seconds won't be included. A backup never holds a sign-in, so everyone is signed out and signs in again afterwards.`,
+      message: 'Every dashboard and setting goes back to how it was in this backup. HOPS takes a safety backup first, then restarts. Everyone is signed out.',
       confirmText: 'Restore',
       confirmStyle: 'warning',
     });
@@ -523,9 +523,9 @@
     {:else if attic}
       <p class="retention" data-testid="backup-attic">
         {#if attic.files === 0}
-          Downloads include the images each backup uses. No deleted images are being kept for older backups.
+          Downloads include the pictures each backup uses. No deleted pictures are being kept for older backups.
         {:else}
-          Downloads include the images each backup uses. Deleted images kept for older backups:
+          Downloads include the pictures each backup uses. Deleted pictures kept for older backups:
           {attic.files === 1 ? '1 file' : `${attic.files} files`}, {formatSize(attic.bytes)}. They go once no backup uses them.
         {/if}
       </p>

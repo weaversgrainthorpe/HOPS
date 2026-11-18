@@ -62,7 +62,7 @@
 </script>
 
 <h2 class="section-title">Factory reset</h2>
-<p class="lede">Delete every dashboard, tab, folder and tile and start again. A safety backup is taken first; to get your data back, restore it from <a href="/settings/backups">Settings › Backups</a>.</p>
+<p class="lede">Delete every dashboard, tab, folder and tile and start again. A safety backup is taken first; to get your data back, restore it from <a href="/settings/backups">Settings › Backups</a>. You'll be asked to confirm before anything is deleted.</p>
 <button
   type="button"
   class="estop"

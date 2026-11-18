@@ -9,6 +9,10 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 )
 
+// checkDataFolder is the one next step for a file HOPS couldn't read or write
+// in its data folder: what to check, and where to find the folder.
+const checkDataFolder = "Check that HOPS can read and write its data folder (About HOPS, the ⓘ in the top bar, shows where it is)."
+
 // seeLogs is where a plain failure points for the technical detail.
 const seeLogs = plainerr.SeeLogs
 

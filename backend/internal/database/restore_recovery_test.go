@@ -365,7 +365,7 @@ func TestUndoneStageSetAsideFailureInDetail(t *testing.T) {
 		return os.Rename(from, to)
 	}
 	res, err := RecoverAndApplyRestore(dbPath)
-	if err != nil || res.Outcome != OutcomeUndone || !strings.Contains(res.Detail, "injected") {
+	if err != nil || res.Outcome != OutcomeUndone || !strings.Contains(res.Detail, "couldn't be put aside, so it was deleted") || strings.Contains(res.Detail, "injected") {
 		t.Fatalf("%+v %v", res, err)
 	}
 	if _, err := os.Stat(PendingRestorePath(dbPath)); !os.IsNotExist(err) {
@@ -373,7 +373,7 @@ func TestUndoneStageSetAsideFailureInDetail(t *testing.T) {
 	}
 	bm := NewBackupManager(dbPath)
 	bm.RecordRestoreRecovery(res.Outcome, res.Detail)
-	if ps := bm.Problems(); len(ps) != 1 || !strings.Contains(ps[0].Reason, "injected") {
+	if ps := bm.Problems(); len(ps) != 1 || !strings.Contains(ps[0].Reason, "couldn't be put aside, so it was deleted") {
 		t.Fatalf("%+v", ps)
 	}
 }

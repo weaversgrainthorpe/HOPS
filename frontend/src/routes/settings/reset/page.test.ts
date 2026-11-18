@@ -35,7 +35,7 @@ describe('/settings/reset', () => {
 		expect(screen.getByRole('heading', { name: 'Factory reset', level: 2 })).toBeTruthy();
 		// The page says what the confirm question says, briefly (owner 2026-11-17): a safety backup, and where to restore it.
 		const lede = document.querySelector('.lede') as HTMLElement;
-		expect(lede.textContent).toBe('Delete every dashboard, tab, folder and tile and start again. A safety backup is taken first; to get your data back, restore it from Settings › Backups.');
+		expect(lede.textContent).toBe('Delete every dashboard, tab, folder and tile and start again. A safety backup is taken first; to get your data back, restore it from Settings › Backups. You'll be asked to confirm before anything is deleted.');
 		expect(screen.getByRole('link', { name: 'Settings › Backups' }).getAttribute('href')).toBe('/settings/backups');
 		const buttons = screen.getAllByRole('button');
 		expect(buttons).toHaveLength(1);

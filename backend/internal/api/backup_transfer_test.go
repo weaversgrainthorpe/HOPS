@@ -271,7 +271,7 @@ func TestCeilingDeletionNotice(t *testing.T) {
 		t.Fatalf("%d %v", code, r)
 	}
 	n := backupNotice(t, c)
-	if n == nil || !strings.Contains(n["text"].(string), "Deleted 3 backup(s) newer than 3650 days to stay under the 5-backup ceiling") {
+	if n == nil || !strings.Contains(n["text"].(string), "HOPS deleted 3 automatic backups newer than 3650 days, so that it keeps no more than 5") {
 		t.Fatalf("no ceiling notice: %v", n)
 	}
 	if n["sticky"] == true {
@@ -415,7 +415,7 @@ func TestJournalLeftNotice(t *testing.T) {
 	_, bm, _ := backupsOf(t, c)
 	bm.RecordJournalLeft("permission denied")
 	n := backupNotice(t, c)
-	if n == nil || !strings.Contains(n["text"].(string), "restore journal") || !strings.Contains(n["text"].(string), "permission denied") || n["sticky"] != true {
+	if n == nil || !strings.Contains(n["text"].(string), "HOPS couldn't tidy up after the last restore") || strings.Contains(n["text"].(string), "permission denied") || n["sticky"] != true {
 		t.Fatalf("journal-left notice: %v", n)
 	}
 }

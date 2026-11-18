@@ -133,11 +133,11 @@ describe('BackupsPanel', () => {
     expect(await screen.findByText("This file can't be used as a backup: this file is not a HOPS backup. Nothing was stored.")).toBeTruthy();
   });
 
-  it('warns that changes in the next few seconds are not included in a restore', async () => {
+  it('the restore question is short: what goes back, the safety backup and the restart (Task 72)', async () => {
     vi.mocked(restoreBackup).mockResolvedValue({ success: true, message: 'ok', restarting: true });
     render(BackupsPanel);
     await fireEvent.click(await screen.findByRole('button', { name: `Restore ${backup.name}` }));
-    expect(vi.mocked(confirm).mock.calls.at(-1)![0].message).toContain("changes made in the next few seconds won't be included");
+    expect(vi.mocked(confirm).mock.calls.at(-1)![0].message).toContain('HOPS takes a safety backup first, then restarts.');
   });
 
   it('says a restore signs everyone out, in the question and the message after it', async () => {
@@ -147,7 +147,7 @@ describe('BackupsPanel', () => {
     vi.mocked(waitForRestart).mockReturnValueOnce(new Promise((r) => (finish = r)));
     render(BackupsPanel);
     await fireEvent.click(await screen.findByRole('button', { name: `Restore ${backup.name}` }));
-    expect(vi.mocked(confirm).mock.calls.at(-1)![0].message).toContain('A backup never holds a sign-in, so everyone is signed out and signs in again afterwards.');
+    expect(vi.mocked(confirm).mock.calls.at(-1)![0].message).toBe('Every dashboard and setting goes back to how it was in this backup. HOPS takes a safety backup first, then restarts. Everyone is signed out.');
     expect(await screen.findByTestId('restore-status')).toHaveTextContent('Everyone is signed out: this page asks you to sign in again once HOPS is back.');
     finish({ ok: true });
   });
