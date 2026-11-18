@@ -933,7 +933,10 @@ test.describe('a small folder with a warning in its bar moves nothing either', (
       const drawn = (await tinyNotes.boundingBox())!;
       expect(Math.abs(drawn.x - roomBox!.x), 'the red mark starts where its room was').toBeLessThanOrEqual(SAME_PX);
       expect(Math.abs(drawn.width - roomBox!.width), 'the mark and its fix fill exactly their room').toBeLessThanOrEqual(SAME_PX);
-      for (const what of ['folder title', 'folder icon', 'folder button']) {
+      // The bar's tick box takes room at its end (like the edit handle), so at 1280 px the Tiny folder's bar is
+      // under the width where its icon and "−" give way (by design, in view and edit mode alike): its title is
+      // always measured, its icon and "−" where the bar has room for them (1920 px).
+      for (const what of width >= 1920 ? ['folder title', 'folder icon', 'folder button'] : ['folder title']) {
         expect(Object.keys(view).some((k) => k.startsWith(`${f.id('tiny')} ${what}`)), `the Tiny folder's ${what} is measured`).toBe(true);
       }
       expect(Object.keys(view).filter((k) => k.startsWith(`${f.id('tiny')}-k`) && k.includes('tile name')).length, 'the Tiny folder\'s tile names are measured').toBeGreaterThan(0);
@@ -982,7 +985,7 @@ test.describe('a folder\'s tick box: not clipped, over no neighbour, a 24 px tar
         const onTab = [...document.querySelectorAll('.folder.open.tabbed > .folder-header:not(.flat) > .tick-box')];
         const inPlace = [...document.querySelectorAll('.inplace-header > .shape-tab > .tick-box')];
         const tabbed = [...onTab, ...inPlace];
-        const all = [...document.querySelectorAll('.folder-header > .tick-box, .inplace-header > .tick-box, .inplace-header > .shape-tab > .tick-box')];
+        const all = [...document.querySelectorAll('.folder-header > .tick-box, .folder-header > .tick-slot > .tick-box, .inplace-header > .tick-box, .inplace-header > .shape-tab > .tick-box')];
         const clipped: string[] = [];
         const over: string[] = [];
         const small: string[] = [];

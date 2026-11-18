@@ -10,7 +10,7 @@
    * No transition: it appears and disappears at once, whatever the Animations setting or reduced motion.
    */
   import Icon from '@iconify/svelte';
-  import { cornerHandleFit } from '$lib/editor/handleFit';
+  import { cornerHandleFit, HANDLE_MIN_PX } from '$lib/editor/handleFit';
   import { tickNode, ticking } from '$lib/stores/nodeSelection';
 
   interface Props {
@@ -46,7 +46,8 @@
       if (!host) return;
       const r = host.getBoundingClientRect();
       const f = cornerHandleFit(r.width, r.height);
-      el.style.setProperty('--tb-size', `${f.sizePx}px`);
+      // One size for every tick box (a tile's, a folder's): the smallest tap-sized handle.
+      el.style.setProperty('--tb-size', `${HANDLE_MIN_PX}px`);
       el.style.setProperty('--tb-offset', `${f.offsetPx}px`);
       // A tile with room for a description (as TileContent's) keeps it along the bottom: the box goes to the
       // middle of the left edge, over the icon's side. A shorter one (Small) has none: the bottom-left.
@@ -163,8 +164,9 @@
      (Small), else the middle of its left edge (.mid): over the icon's side, never its centre or any text. */
   .tick-box.tile {
     position: absolute;
+    /* In from the left edge, flush with the bottom: a Small tile has no height to spare below its name. */
     bottom: var(--tb-offset, 0.25rem);
-    left: var(--tb-offset, 0.25rem);
+    left: max(var(--tb-offset, 0.25rem), 2px);
     z-index: 4;
     width: var(--tb-size, 1.75rem);
     height: var(--tb-size, 1.75rem);

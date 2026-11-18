@@ -581,24 +581,36 @@ test.describe('a tile\'s tick box stays clear of its name', () => {
         expect(apart, `${k}: tick box ${JSON.stringify(tb)} overlaps ${part} ${JSON.stringify(nb)}`).toBe(true);
       }
     }
-    // A folder's tick box never touches its title or icon: at least 2 px clear, and nothing overlaps.
-    await node(page, f.id('f')).locator(':scope > .folder-header h3').hover();
-    await expect(node(page, f.id('f')).locator(':scope > .folder-header > .tick-box')).toBeVisible();
-    const gaps = await page.evaluate(() => {
-      const out: string[] = [];
-      for (const t of document.querySelectorAll<HTMLElement>('.folder-header > .tick-box, .inplace-header > .tick-box')) {
-        const tb = t.getBoundingClientRect();
-        for (const o of t.parentElement!.querySelectorAll<HTMLElement>(':scope > h3, :scope > .nested-name, :scope > .folder-icon, :scope > .folder-icon-backing')) {
-          const r = o.getBoundingClientRect();
-          if (!r.width) continue;
-          const gap = r.left - tb.right;
-          const vert = r.top < tb.bottom && r.bottom > tb.top;
-          if (vert && gap < 2) out.push(`${o.className || o.tagName}: gap ${gap.toFixed(1)}px`);
-        }
-      }
-      return out;
-    });
-    expect(gaps, 'a folder tick box touches or covers its title').toEqual([]);
+    // A folder's tick box is the same size as a tile's, and sits at the right end of its bar, fully inside it.
+    const folderEl = node(page, f.id('f'));
+    await folderEl.locator(':scope > .folder-header h3').hover();
+    const ft = folderEl.locator(':scope > .folder-header .tick-box');
+    await expect(ft).toBeVisible();
+    const fb = await box(ft);
+    const sizes = [(await box(tickBox(page, f.id('s')))), (await box(tickBox(page, f.id('m')))), (await box(tickBox(page, f.id('l'))))];
+    for (const sz of sizes) {
+      expect([sz.width, sz.height], 'a tile\'s tick box is 24 x 24').toEqual([24, 24]);
+    }
+    expect([fb.width, fb.height], 'a folder\'s tick box is the same size as a tile\'s').toEqual([24, 24]);
+    // Every tick box lies fully inside its tile or folder, and clear of the name or title.
+    const inside = async (k: string, hostSel: string) => {
+      const h = await box(hostSel === ':scope' ? node(page, f.id(k)) : node(page, f.id(k)).locator(hostSel).first());
+      const t = await box(k === 'f' ? ft : tickBox(page, f.id(k)));
+      expect(t.x, `${k}: tick box left edge inside`).toBeGreaterThanOrEqual(h.x - 0.5);
+      expect(t.y, `${k}: tick box top edge inside`).toBeGreaterThanOrEqual(h.y - 0.5);
+      expect(t.x + t.width, `${k}: tick box right edge inside`).toBeLessThanOrEqual(h.x + h.width + 0.5);
+      expect(t.y + t.height, `${k}: tick box bottom edge inside`).toBeLessThanOrEqual(h.y + h.height + 0.5);
+    };
+    for (const k of ['s', 'm', 'l']) {
+      // The visible tile (its Entry), not just its cell.
+      await inside(k, '.entry');
+      await inside(k, ':scope');
+    }
+    await inside('f', ':scope');
+    const title = await box(folderEl.locator(':scope > .folder-header h3 .title-text').first());
+    const apart = fb.x + fb.width <= title.x + 1 || title.x + title.width <= fb.x + 1;
+    // The title's box runs to the end room kept for the handle and the tick box: its box and the tick box never meet.
+    expect(apart, `the folder's tick box ${JSON.stringify(fb)} overlaps its title ${JSON.stringify(title)}`).toBe(true);
     expect(errors).toEqual([]);
   });
 });
