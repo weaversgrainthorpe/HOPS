@@ -5,10 +5,13 @@
    *  - a search or filter with no results: "Nothing matches …" with a Clear search (only a search was
    *    typed) or Clear filters (something was chosen too) button, `clear`, that resets what was typed
    *    or chosen. Never a big picture: the list isn't empty.
-   * Either way it is a status, so a screen reader hears it when the list changes to it.
+   * It carries role="status": a screen reader that reads live regions as they appear says it, but many
+   * don't announce one created with its words, so it is not relied on (the list's own heading and the
+   * search box stay where they were). Clearing puts keyboard focus back where the person was searching
+   * (`clear.focus`, usually the Search box): the button itself goes away as the list comes back.
    */
   import Icon from '@iconify/svelte';
-  import type { Snippet } from 'svelte';
+  import { tick, type Snippet } from 'svelte';
 
   interface Props {
     /** The sentence. Or pass `children` for one with markup. */
@@ -17,17 +20,25 @@
     /** A big picture for an empty list; ignored when `clear` is given. */
     icon?: string;
     /** No match: the button's word and what it resets. */
-    clear?: { label: 'Clear search' | 'Clear filters'; onclick: () => void };
+    clear?: { label: 'Clear search' | 'Clear filters'; onclick: () => void; focus?: () => HTMLElement | null | undefined };
     [attr: `data-${string}`]: string | boolean | undefined;
   }
 
   let { text, children, icon, clear, ...rest }: Props = $props();
+
+  async function doClear() {
+    if (!clear) return;
+    const { onclick, focus } = clear;
+    onclick();
+    await tick();
+    focus?.()?.focus();
+  }
 </script>
 
 <div class="empty-state" role="status" data-empty={clear ? 'no-match' : 'empty'} {...rest}>
   {#if icon && !clear}<Icon {icon} />{/if}
   <p>{#if children}{@render children()}{:else}{text}{/if}</p>
   {#if clear}
-    <button type="button" class="btn-secondary" onclick={clear.onclick}>{clear.label}</button>
+    <button type="button" class="btn-secondary" onclick={() => void doClear()}>{clear.label}</button>
   {/if}
 </div>

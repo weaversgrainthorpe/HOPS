@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { onMount, untrack } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
+  import { markRow, pageHolding } from '$lib/utils/revealRow';
   import Icon from '@iconify/svelte';
   import Button from '$lib/components/shared/Button.svelte';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
@@ -163,6 +164,7 @@
 
   // No match: "Nothing matches "x" in Network.", and the button resets the page's Search and Category.
   let chosen = $derived([filterCategory ? categoryName(filterCategory) : '']);
+  let searchBox = $state<HTMLInputElement>();
   const clearFind = () => {
     query = '';
     filterCategory = '';
@@ -173,6 +175,21 @@
     { value: 'unused-first', label: 'Not used first' },
     { value: 'largest', label: 'Largest file first' }
   ];
+
+  /**
+   * One of Your backgrounds was just added or changed: clear a Search or Category that hides it, show
+   * the page that holds it and mark it briefly ($lib/utils/revealRow), so it never lands unseen.
+   */
+  async function revealBackground(url: string) {
+    if (!shownMine.some((p) => p.url === url) && mine.some((p) => p.url === url)) {
+      query = '';
+      filterCategory = '';
+      await tick(); // the new search's "first page" has happened
+    }
+    const p = pageHolding(shownMine, (x) => x.url === url, yoursSize);
+    if (p) yoursPage = p;
+    await markRow(`ul[aria-label="Your backgrounds"] > [data-bg-url="${CSS.escape(url)}"]`);
+  }
 
   async function loadList() {
     try {
@@ -258,6 +275,7 @@
     uploading = true;
     uploadResults = [];
     const results: typeof uploadResults = [];
+    let firstAdded: string | null = null;
     try {
       for (const [i, file] of files.entries()) {
         uploadProgress = files.length > 1 ? `Uploading ${i + 1} of ${files.length}…` : 'Uploading…';
@@ -269,6 +287,7 @@
         try {
           const r = await uploadBackground(file, uploadCategory);
           results.push({ file: file.name, ok: true, message: `Added as "${r.name}"` });
+          firstAdded ??= r.url;
         } catch (err) {
           results.push({ file: file.name, ok: false, message: errText(err, "Couldn't upload the file") });
         }
@@ -279,6 +298,7 @@
       uploadProgress = '';
     }
     if (results.some((r) => r.ok)) await reload();
+    if (firstAdded) await revealBackground(firstAdded);
   }
 
   function uploadSummary(rs: typeof uploadResults): string {
@@ -314,10 +334,12 @@
     }
     editSaving = true;
     try {
+      const url = editing.url;
       await updateBackground(editing.id, { name, category: editCategory });
       toast.success(`Saved "${name}"`);
       editing = null;
       await loadList();
+      await revealBackground(url);
     } catch (e) {
       editError = `Couldn't save it: ${errText(e, 'the request failed')}`;
     } finally {
@@ -442,7 +464,7 @@
 <div class="toolbar top-toolbar" role="group" aria-label="Find backgrounds">
   <label class="field grow">
     <span>Search</span>
-    <input type="search" bind:value={query} placeholder="Name, category, or where it is used…" autocomplete="off" />
+    <input type="search" bind:value={query} bind:this={searchBox} placeholder="Name, category, or where it is used…" autocomplete="off" />
   </label>
   <!-- A label of its own (for=), so the list's name is "Category", not its options too. -->
   <div class="field">
@@ -505,7 +527,7 @@
     {#if mine.length === 0}
       <EmptyState icon="mdi:image-multiple-outline" text="No backgrounds of your own yet. Upload JPEG, PNG, GIF or WebP pictures, one or several at a time." />
     {:else if shownMine.length === 0}
-      <EmptyState text={nothingMatches(query, chosen)} clear={{ label: clearLabel(chosen), onclick: clearFind }} />
+      <EmptyState text={nothingMatches(query, chosen)} clear={{ label: clearLabel(chosen), onclick: clearFind, focus: () => searchBox }} />
     {:else}
       <!-- One count: the heading's (n); the pager below says "Showing …" when it pages or a filter is on. -->
       <ul class="bg-rows" class:stale-data={!!listError} aria-label="Your backgrounds">
@@ -526,7 +548,7 @@
     categories and the places that use them.
   </p>
   {#if shownPresets.length === 0}
-    <EmptyState text={nothingMatches(query, chosen)} clear={{ label: clearLabel(chosen), onclick: clearFind }} />
+    <EmptyState text={nothingMatches(query, chosen)} clear={{ label: clearLabel(chosen), onclick: clearFind, focus: () => searchBox }} />
   {:else}
     <ul class="bg-rows" aria-label="Built-in backgrounds">
       {#each builtinShown as p (p.url)}{@render row(p, false)}{/each}

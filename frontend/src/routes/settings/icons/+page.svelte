@@ -47,7 +47,8 @@
   import LoadError from '$lib/components/shared/LoadError.svelte';
   import { endSentence } from '$lib/utils/errors';
   import { paginate, readPageSize } from '$lib/utils/pager';
-  import { untrack } from 'svelte';
+  import { tick, untrack } from 'svelte';
+  import { markRow, pageHolding } from '$lib/utils/revealRow';
 
   // Settings › Icons: one Search, Category and Sort by at the top, filtering both sections: Your icons
   // (uploaded, or saved by HOPS from your devices' own pages; the picker's "Your icons", read from the
@@ -119,6 +120,7 @@
   let packagedTotal = $state(0);
   // No match: the button resets the page's Search and Category (both sections share them).
   let chosen = $derived([filterCategory ? categoryName(filterCategory) : '']);
+  let searchBox = $state<HTMLInputElement>();
   const clearFind = () => {
     query = '';
     filterCategory = '';
@@ -136,6 +138,21 @@
     untrack(() => (yoursPage = 1));
   });
   const errText = (e: unknown, fallback: string) => (e instanceof Error && e.message ? e.message : fallback);
+
+  /**
+   * One of Your icons was just added or changed: clear a Search or Category that hides it, show the
+   * page that holds it and mark it briefly ($lib/utils/revealRow), so it never lands unseen.
+   */
+  async function revealIcon(id: string) {
+    if (!sorted.some((i) => i.id === id) && uploads.some((i) => i.id === id)) {
+      query = '';
+      filterCategory = '';
+      await tick(); // the new search's "first page" has happened
+    }
+    const p = pageHolding(sorted, (i) => i.id === id, yoursSize);
+    if (p) yoursPage = p;
+    await markRow(`[data-icon-id="${CSS.escape(id)}"]`);
+  }
 
   async function loadUsage() {
     try {
@@ -175,6 +192,7 @@
     uploading = true;
     uploadResults = [];
     const results: UploadOutcome[] = [];
+    let firstAdded: string | null = null;
     try {
       for (const [i, file] of files.entries()) {
         uploadProgress = files.length > 1 ? `Uploading ${i + 1} of ${files.length}…` : 'Uploading…';
@@ -186,6 +204,7 @@
         try {
           const r = await uploadIcon(file, { categoryId: uploadCategory, name: nameFromFile(file.name) });
           results.push({ file: file.name, ok: true, message: `Added as "${r.name}"` });
+          firstAdded ??= r.id;
         } catch (err) {
           results.push({ file: file.name, ok: false, message: errText(err, "Couldn't upload the file") });
         }
@@ -196,6 +215,7 @@
       uploadProgress = '';
     }
     if (results.some((r) => r.ok)) await reload();
+    if (firstAdded) await revealIcon(firstAdded);
   }
 
   // ── Categories (the shared YourCategories section checks the name first) ──
@@ -229,12 +249,12 @@
 <div class="toolbar top-toolbar" role="group" aria-label="Find icons">
   <label class="field grow">
     <span>Search</span>
-    <input type="search" bind:value={query} placeholder="Name, or where it is used…" autocomplete="off" />
+    <input type="search" bind:value={query} bind:this={searchBox} placeholder="Name, or where it is used…" autocomplete="off" />
   </label>
   <!-- A label of its own (for=), so the list's name is "Category", not its options too. -->
   <div class="field">
     <label for="icons-category">Category</label>
-    <CategorySelect id="icons-category" categories={lib.categories} counts={bothCounts} allLabel="All categories" allCount={uploads.length + packagedTotal} bind:value={filterCategory} />
+    <CategorySelect id="icons-category" categories={lib.categories} counts={bothCounts} allLabel="All categories" allCount={loaded ? uploads.length + packagedTotal : undefined} bind:value={filterCategory} />
   </div>
   <SortBy bind:value={sort} options={SORTS} />
 </div>
@@ -258,6 +278,7 @@
           showFromAddress = false;
           toast.success(saved.created ? `Added "${saved.name}" to ${YOUR_ICONS.name} (From an address)` : `That picture was already in ${YOUR_ICONS.name}, as "${saved.name}"`);
           void loadUsage();
+          void revealIcon(saved.id);
         }}
         onCancel={() => (showFromAddress = false)}
       />
@@ -289,7 +310,7 @@
         text={`No icons of your own yet. Upload ${ICON_UPLOAD_KINDS} images, one or several at a time, or add one From address.`}
       />
     {:else if shown.length === 0}
-      <EmptyState text={nothingMatches(query, chosen)} clear={{ label: clearLabel(chosen), onclick: clearFind }} />
+      <EmptyState text={nothingMatches(query, chosen)} clear={{ label: clearLabel(chosen), onclick: clearFind, focus: () => searchBox }} />
     {:else}
       <!-- One count: the heading's (n); the pager below says "Showing …" when it pages or a filter is on. -->
       <ul class="icon-rows" class:stale-data={loadFailed} aria-label={YOUR_ICONS.name}>
@@ -346,6 +367,7 @@
   bind:category={filterCategory}
   {sort}
   bind:total={packagedTotal}
+  {searchBox}
 />
 
 <YourCategories
@@ -387,6 +409,7 @@
   bind:categoryBusy={catBusy}
   {usesOf}
   onIconDeleted={() => void loadUsage()}
+  onIconSaved={(icon) => void revealIcon(icon.id)}
   onCategoryDeleted={(c) => {
     if (filterCategory === c.id) filterCategory = '';
     if (uploadCategory === c.id) uploadCategory = DEFAULT_CATEGORY;

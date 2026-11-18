@@ -41,6 +41,8 @@
     loadUses?: () => Promise<Record<string, IconUse[]>>;
     /** After an icon is deleted (the library is already reloaded). */
     onIconDeleted?: (icon: IconRow) => void;
+    /** After Edit icon saved a change (the library is already reloaded): Settings › Icons shows its row. */
+    onIconSaved?: (icon: IconRow) => void;
     /** After a category is deleted (the library is already reloaded). */
     onCategoryDeleted?: (category: IconCategory) => void;
     /** The icon being deleted (for a busy mark on its button), else null. */
@@ -55,6 +57,7 @@
     usesOf,
     loadUses,
     onIconDeleted,
+    onIconSaved,
     onCategoryDeleted,
     deletingId = $bindable(null),
     categoryBusy = $bindable(false),
@@ -100,10 +103,12 @@
     }
     editSaving = true;
     try {
-      await updateIcon(editing.id, changes);
-      toast.success(`Saved "${changes.name ?? editing.name}"`);
+      const saved = editing;
+      await updateIcon(saved.id, changes);
+      toast.success(`Saved "${changes.name ?? saved.name}"`);
       editing = null;
       await loadIconLibrary();
+      onIconSaved?.(saved);
     } catch (e) {
       editError = `Couldn't save the icon: ${errText(e, 'the request failed')}`;
     } finally {

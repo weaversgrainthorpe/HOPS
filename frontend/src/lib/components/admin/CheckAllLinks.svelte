@@ -239,6 +239,7 @@
   const reasonOpts = $derived(reasonOptions(rows));
   const setView = (patch: Partial<ResultView>) => (view = { ...view, ...patch });
   const clearFilters = () => (view = { ...DEFAULT_VIEW, sort: view.sort });
+  let searchBox = $state<HTMLInputElement>();
   const provenance = $derived(check && !running ? provenanceText(check, now) : '');
 
   // ---- results: tick tiles, then Watch these
@@ -548,7 +549,7 @@
         </label>
         <label class="grow">
           <span>Search</span>
-          <input type="search" aria-label="Search" placeholder="Name or address…" value={view.text} oninput={(e) => setView({ text: e.currentTarget.value })} />
+          <input type="search" aria-label="Search" placeholder="Name or address…" bind:this={searchBox} value={view.text} oninput={(e) => setView({ text: e.currentTarget.value })} />
         </label>
         <label>
           <span>Sort by</span>
@@ -589,7 +590,7 @@
       {#if watchError}<p class="error" role="alert" data-state="watch-failed">{watchError}</p>{/if}
       {#if watchMsg}<p class="ok-text" role="status" data-state="watched">{watchMsg}</p>{/if}
       {#if shown.length === 0}
-        <EmptyState data-state="none-shown" text="Nothing matches these filters." clear={{ label: 'Clear filters', onclick: clearFilters }} />
+        <EmptyState data-state="none-shown" text="Nothing matches these filters." clear={{ label: 'Clear filters', onclick: clearFilters, focus: () => searchBox }} />
       {:else}
       <div class="report-group">
         <ul class="report-rows" aria-label="Links that didn't answer">

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { iconSrc } from '$lib/utils/packagedIcon';
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
+  import { markRow, pageHolding } from '$lib/utils/revealRow';
   import { goto } from '$app/navigation';
   import Icon from '@iconify/svelte';
   import Button from '$lib/components/shared/Button.svelte';
@@ -54,6 +55,8 @@
   let page = $state(1);
   let pageSize = $state(readPageSize(LIST_KEY));
   function setFilter(f: typeof filter) { filter = f; page = 1; }
+  // Clear filters puts focus on the All button it pressed.
+  let allChip = $state<HTMLButtonElement>();
   $effect(() => {
     void sortKey;
     page = 1;
@@ -280,18 +283,35 @@
   //   - creating a brand-new user detector (no editing) → POST /detectors
   // A refused save throws: the form shows the server's reason inline and stays open.
   async function handleSave(input: DiscoveryDetectorInput) {
+    let id: string;
     if (editing) {
       // PATCH against the existing or to-be-overridden ID.
-      await updateDetector(editing.id, input);
+      id = editing.id;
+      await updateDetector(id, input);
       await refresh(); // re-pull so source/overridden flags refresh
       toast.success(`Saved "${input.name}"`);
     } else {
       const created = await createDetector(input);
+      id = created.id;
       detectors = [...detectors, normalise(created)];
       toast.success(`Created "${input.name}"`);
     }
     editing = null;
     creating = false;
+    await revealDetector(id);
+  }
+
+  /**
+   * A detector was just created or changed: switch the Show buttons to All if they hide it, show the
+   * page that holds it and mark it briefly ($lib/utils/revealRow), so it never lands unseen.
+   */
+  async function revealDetector(id: string) {
+    const it = (d: DiscoveryDetector) => d.id === id;
+    if (!filtered.some(it) && detectors.some(it)) setFilter('all');
+    await tick();
+    const p = pageHolding(filtered, it, pageSize);
+    if (p) page = p;
+    await markRow(`tr[data-detector-id="${CSS.escape(id)}"]`);
   }
 
   // From the server's list (a category that no longer exists shows as Other, with the row's note).
@@ -384,7 +404,7 @@
 
   <div class="filter-bar">
     <div class="filter-toggles" role="group" aria-label="Show">
-      <button type="button" aria-pressed={filter === 'all'} onclick={() => setFilter('all')}>
+      <button type="button" aria-pressed={filter === 'all'} onclick={() => setFilter('all')} bind:this={allChip}>
         All <span class="count" aria-label={`${counts.all} in all`}>{counts.all}</span>
       </button>
       <button type="button" aria-pressed={filter === 'bundled'} onclick={() => setFilter('bundled')}>
@@ -427,7 +447,7 @@
     {:else if filter === 'user'}
       <EmptyState icon="mdi:radar" text="No detectors of your own yet. Click Add detector at the top of the page to add one." />
     {:else}
-      <EmptyState text={nothingMatches('', [FILTER_LABEL[filter]])} clear={{ label: clearLabel([FILTER_LABEL[filter]]), onclick: () => setFilter('all') }} />
+      <EmptyState text={nothingMatches('', [FILTER_LABEL[filter]])} clear={{ label: clearLabel([FILTER_LABEL[filter]]), onclick: () => setFilter('all'), focus: () => allChip }} />
     {/if}
   {:else}
     <div class="table-scroll"><table class="data-table detectors">
@@ -444,7 +464,7 @@
       </thead>
       <tbody>
         {#each shown as d (d.id)}
-          <tr class:disabled={!d.enabled && d.source === 'user'}>
+          <tr class:disabled={!d.enabled && d.source === 'user'} data-detector-id={d.id}>
             <td class="icon-cell">
               {#if !d.icon}
                 <Icon icon="mdi:radar" width="22" />

@@ -154,4 +154,17 @@ describe('lists share one approach (Task 54)', () => {
     expect(packaged).not.toMatch(/<select/);
     expect(packaged).toMatch(/class="filter-toggles[^"]*" role="group" aria-label="Source"/);
   });
+
+  it('fix round 1: a paged list you add to or edit shows the changed row (lib/utils/revealRow)', () => {
+    for (const p of [
+      'routes/settings/icons/+page.svelte',
+      'routes/settings/backgrounds/+page.svelte',
+      'routes/settings/discovery/fingerprints/+page.svelte',
+      'routes/settings/discovery/detectors/+page.svelte'
+    ]) {
+      const s = read(p);
+      expect(s, p).toMatch(/import \{ markRow, pageHolding \} from '\$lib\/utils\/revealRow'/);
+      expect(s, p).toMatch(/pageHolding\(/);
+    }
+  });
 });

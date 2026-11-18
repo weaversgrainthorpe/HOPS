@@ -59,6 +59,7 @@
 
   let selectedCategory = $state('my-uploads');
   let searchQuery = $state('');
+  let searchBox = $state<HTMLInputElement>();
   // The lists come from the shared icon library (also used by Settings › Icons), reloaded on open.
   let categories = $derived($iconLibrary.categories);
   let icons = $derived($iconLibrary.icons);
@@ -357,6 +358,7 @@
           <input
             type="text"
             bind:value={searchQuery}
+            bind:this={searchBox}
             placeholder="Name, e.g. plex or mdi:server…"
             aria-label="Search"
             class="search-input"
@@ -558,7 +560,7 @@
         {#if filteredIcons.length === 0}
           <!-- The one empty and no-match look (shared/EmptyState, Task 67 / audit 2 L1). -->
           {#if searchQuery.trim()}
-            <EmptyState data-picker-empty text={nothingMatches(searchQuery)} clear={{ label: 'Clear search', onclick: () => (searchQuery = '') }} />
+            <EmptyState data-picker-empty text={nothingMatches(searchQuery)} clear={{ label: 'Clear search', onclick: () => (searchQuery = ''), focus: () => searchBox }} />
           {:else if selectedCategory === 'my-uploads'}
             <EmptyState data-picker-empty icon="mdi:upload" text="No icons of your own yet. Upload an icon, or add one From address. Icons HOPS saves from your devices' own pages show here too." />
           {:else if selectedCategory === 'recently-used'}

@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
+  import { markRow, pageHolding } from '$lib/utils/revealRow';
   import { goto } from '$app/navigation';
   import Button from '$lib/components/shared/Button.svelte';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
@@ -86,6 +87,7 @@
   function onQuery() { page = 1; exactHash = null; }
   // No match: "Nothing matches …", and the button resets the search and the Show chips.
   const chosen = $derived([source !== 'all' ? (SOURCE_LABEL[source] ?? source) : '']);
+  let searchBox = $state<HTMLInputElement>();
   function clearFind() { q = ''; exactHash = null; source = 'all'; page = 1; }
 
   onMount(async () => {
@@ -122,6 +124,25 @@
     modalOpen = false;
     toast.success(`Saved "${f.name}"`);
     await refresh();
+    await revealFingerprint(f.hash);
+  }
+
+  /**
+   * Your fingerprint was just added or changed: clear a search or chip that hides it, show the page
+   * that holds it and mark it briefly ($lib/utils/revealRow), so it never lands unseen.
+   */
+  async function revealFingerprint(hash: number) {
+    const mine = (r: Fingerprint) => r.hash === hash && r.source !== 'builtin';
+    if (!filtered.some(mine) && rows.some(mine)) {
+      q = '';
+      exactHash = null;
+      source = 'all';
+      await tick();
+    }
+    const p = pageHolding(filtered, mine, pageSize);
+    if (p) page = p;
+    const row = rows.find(mine);
+    if (row) await markRow(`tr[data-fingerprint="${CSS.escape(rowKey(row))}"]`);
   }
 
   async function handleDelete(f: Fingerprint) {
@@ -278,7 +299,7 @@
     <LoadError what="the fingerprints" error={loadError} onretry={refresh} />
   {:else}
     <div class="filter-line">
-      <input type="search" class="filter-input" aria-label="Search" placeholder="Name, hash or category…" bind:value={q} oninput={onQuery} />
+      <input type="search" class="filter-input" aria-label="Search" placeholder="Name, hash or category…" bind:value={q} bind:this={searchBox} oninput={onQuery} />
       <div class="filter-toggles" role="group" aria-label="Show">
         <button type="button" aria-pressed={source === 'all'} onclick={() => setSource('all')}>All <span class="count" aria-label={`${counts.all} in all`}>{counts.all}</span></button>
         <button type="button" aria-pressed={source === 'builtin'} onclick={() => setSource('builtin')}>Built-in <span class="count" aria-label={`${counts.builtin} in all`}>{counts.builtin}</span></button>
@@ -293,7 +314,7 @@
       {:else if source === 'builtin' && counts.builtin === 0 && !q.trim()}
         <EmptyState icon="mdi:fingerprint" text={NO_BUILTIN} />
       {:else}
-        <EmptyState text={nothingMatches(q, chosen)} clear={{ label: clearLabel(chosen), onclick: clearFind }} />
+        <EmptyState text={nothingMatches(q, chosen)} clear={{ label: clearLabel(chosen), onclick: clearFind, focus: () => searchBox }} />
       {/if}
     {:else}
       <div class="table-scroll"><table class="data-table fingerprints">
@@ -302,7 +323,7 @@
         </thead>
         <tbody>
           {#each shown as f (rowKey(f))}
-            <tr class:off={f.source === 'builtin' && !f.enabled}>
+            <tr class:off={f.source === 'builtin' && !f.enabled} data-fingerprint={rowKey(f)}>
               <td class="icon-cell">
                 <span class="icon-name">
                   <FingerprintIcon icon={f.icon} />

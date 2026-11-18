@@ -441,6 +441,42 @@ describe('/settings/icons', () => {
 		await waitFor(() => expect(api.getIcons).toHaveBeenCalledTimes(2));
 	});
 
+	it('an upload that lands on another page, or behind a search, is shown: the search clears, its page opens, it is marked', async () => {
+		localStorage.removeItem('hops-rows-per-page:settings-icons-yours');
+		const many = Array.from({ length: 60 }, (_, i) => ({
+			id: `u${i}`, name: `Icon ${String(i).padStart(2, '0')}`, icon: '', categoryId: 'mine', imageUrl: `/icons/u${i}.png`, isPreset: false, createdAt: ''
+		}));
+		api.getIcons.mockResolvedValue(many);
+		api.uploadIcon.mockImplementation(async () => {
+			api.getIcons.mockResolvedValue([...many, { id: 'new', name: 'Zulu', icon: '', categoryId: 'mine', imageUrl: '/icons/new.png', isPreset: false, createdAt: '' }]);
+			return { id: 'new', url: '/icons/new.png', name: 'Zulu', categoryId: 'mine' };
+		});
+		render(Page);
+		await screen.findByRole('list', { name: 'Your icons' });
+		const search = screen.getByRole('searchbox', { name: 'Search' }) as HTMLInputElement;
+		await fireEvent.input(search, { target: { value: 'Icon 0' } });
+		const input = screen.getByLabelText('Choose icon images to upload') as HTMLInputElement;
+		Object.defineProperty(input, 'files', { value: [new File(['a'], 'zulu.png', { type: 'image/png' })], configurable: true });
+		await fireEvent.change(input);
+		const row = await waitFor(() => {
+			const el = document.querySelector('[data-icon-id="new"]');
+			expect(el).toBeTruthy();
+			return el as HTMLElement;
+		});
+		expect(search.value).toBe('');
+		expect(screen.getByRole('navigation', { name: 'Your icons pages' }).textContent).toContain('Page 2 of 2');
+		await waitFor(() => expect(row.getAttribute('data-copy-hit')).toMatch(/^(pulse|still)$/));
+	});
+
+	it('Clear search puts focus back in the Search box', async () => {
+		render(Page);
+		await screen.findByRole('list', { name: 'Your icons' });
+		const search = screen.getByRole('searchbox', { name: 'Search' }) as HTMLInputElement;
+		await fireEvent.input(search, { target: { value: 'zzz' } });
+		await fireEvent.click(screen.getAllByRole('button', { name: 'Clear search' })[0]);
+		await waitFor(() => expect(document.activeElement).toBe(search));
+	});
+
 	it('rename and recategorise save only what changed', async () => {
 		api.updateIcon.mockResolvedValue(undefined);
 		render(Page);

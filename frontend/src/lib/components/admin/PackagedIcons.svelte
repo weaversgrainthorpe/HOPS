@@ -53,11 +53,13 @@
     sort: IconSort;
     /** Out: how many built-in icons there are in all (the page's "All categories (n)"). */
     total?: number;
+    /** The page's Search box: Clear filters puts focus back in it. */
+    searchBox?: HTMLInputElement;
   }
 
   let {
     info, infoError, onRetryInfo, usage, usageStale, onUsageChanged,
-    query = $bindable(), category = $bindable(), sort, total = $bindable(0)
+    query = $bindable(), category = $bindable(), sort, total = $bindable(0), searchBox
   }: Props = $props();
 
   const bundled = listIcons('');
@@ -202,7 +204,7 @@
         <!-- Nothing could be listed: the errors above say why. -->
         <EmptyState text={`No built-in icons could be listed.${loadingNote}`} />
       {:else}
-        <EmptyState text={`${nothingMatches(query, chosen)}${loadingNote}`} clear={{ label: clearLabel(chosen), onclick: clearFind }} />
+        <EmptyState text={`${nothingMatches(query, chosen)}${loadingNote}`} clear={{ label: clearLabel(chosen), onclick: clearFind, focus: () => searchBox }} />
       {/if}
     {:else}
       <!-- The heading's (n) is the total; the pager below says "Showing …" when it pages or a filter is on. This only says the list may still grow. -->
