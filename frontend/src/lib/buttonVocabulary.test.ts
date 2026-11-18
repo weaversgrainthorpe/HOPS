@@ -128,15 +128,31 @@ describe('button vocabulary', () => {
   // UI rulebook 15 (Decision 10, Task 74 fix round 2): every button is the shared Button or ActionButton.
   // A raw <button> that draws a button kind itself (class="btn-…", class:btn-…, or one built in class={…})
   // fails here. Button and ActionButton are the two that may.
+  // Any btn-<word> class on a raw <button> (a kind, a size, btn-icon, or one not yet invented).
+  const rawButtonsDrawingAKind = (markup: string): number[] => {
+    const lines: number[] = [];
+    for (const m of markup.matchAll(new RegExp(`<button\\b(${ATTRS})>`, 'g'))) {
+      if (/(^|[\s"'`{:])btn-(\w|\$\{)/.test(m[1])) lines.push(markup.slice(0, m.index).split('\n').length);
+    }
+    return lines;
+  };
+
+  it('the raw-button check catches a raw button with any btn- class (self-test)', () => {
+    expect(rawButtonsDrawingAKind('<button type="button" class="btn-secondary btn-sm" onclick={go}>Go</button>')).toEqual([1]);
+    expect(rawButtonsDrawingAKind('<p>x</p>\n<button class="x btn-success">Done</button>')).toEqual([2]);
+    expect(rawButtonsDrawingAKind('<button class:btn-danger={bad} onclick={() => go(1)}>Go</button>')).toEqual([1]);
+    expect(rawButtonsDrawingAKind("<button class={`btn-${kind}`}>Go</button>")).toEqual([1]);
+    expect(rawButtonsDrawingAKind('<button class="chip" onclick={go}>Go</button>')).toEqual([]);
+    expect(rawButtonsDrawingAKind('<Button variant="secondary">Go</Button>')).toEqual([]);
+  });
+
   it('no raw <button> draws a button kind: Button or ActionButton only', () => {
     const OWNERS = new Set(['lib/components/shared/Button.svelte', 'lib/components/shared/ActionButton.svelte']);
     const bad: string[] = [];
     for (const { rel, text } of files) {
       if (OWNERS.has(rel)) continue;
       const markup = text.replace(/<style[\s\S]*?<\/style>/, '');
-      for (const m of markup.matchAll(new RegExp(`<button\\b(${ATTRS})>`, 'g'))) {
-        if (/\bbtn-(primary|secondary|danger|warning|sm|icon)\b/.test(m[1])) bad.push(`${rel}:${markup.slice(0, m.index).split('\n').length}`);
-      }
+      for (const line of rawButtonsDrawingAKind(markup)) bad.push(`${rel}:${line}`);
     }
     expect(bad).toEqual([]);
   });

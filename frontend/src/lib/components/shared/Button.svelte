@@ -69,7 +69,7 @@
   class:full-width={fullWidth}
   class:loading
   disabled={isDisabled}
-  aria-busy={loading || rest['aria-busy'] || undefined}
+  aria-busy={loading ? true : (rest['aria-busy'] ?? undefined)}
   aria-label={ariaLabel ?? rest['aria-label']}
   onclick={onclick}
 >
@@ -85,8 +85,18 @@
 
 <style>
   /* The look is app.css's .btn-* (UI rulebook 15): this component keeps no copy of it. */
+  /* A button never makes the page wider (Task 74 fix round 3): it is at most as wide as where it sits, its
+     words stay on one line where there is room, and on a phone they wrap, centred, rather than overflow. */
   .btn {
     white-space: nowrap;
+    max-width: 100%;
+  }
+  @media (max-width: 640px) {
+    .btn {
+      white-space: normal;
+      text-align: center;
+      overflow-wrap: anywhere;
+    }
   }
 
   .full-width {

@@ -141,6 +141,15 @@ test.describe('duplicate finder', () => {
     await expect(group.locator('[data-row-actions]')).toHaveCount(2);
     const o = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, client: document.documentElement.clientWidth }));
     expect(o.scroll).toBeLessThanOrEqual(o.client);
+    // The smallest phone width (Task 74 fix round 3): "Merge, keeping the selected tile…" wraps inside the
+    // screen and the page never scrolls sideways.
+    await page.setViewportSize({ width: 360, height: 800 });
+    const merge = group.getByRole('button', { name: 'Merge, keeping the selected tile…' });
+    const mb = (await merge.boundingBox())!;
+    expect(mb.x).toBeGreaterThanOrEqual(0);
+    expect(mb.x + mb.width).toBeLessThanOrEqual(360);
+    const o2 = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, client: document.documentElement.clientWidth }));
+    expect(o2.scroll).toBeLessThanOrEqual(o2.client);
   });
 
   test('cancel leaves everything as it was', async ({ page, context }) => {

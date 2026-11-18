@@ -279,6 +279,17 @@ test.describe('dead-link report', () => {
     await expect(box.locator('[data-check-failed]')).toHaveCount(1);
     await box.getByRole('button', { name: 'Clear filters' }).first().click();
     await expect(box.locator('[data-check-failed]')).toHaveCount(3);
+    // The longest button words at the smallest phone width (Task 74 fix round 3): "Turn on status checks
+    // (n, m hidden)" wraps inside the screen rather than pushing the page wider.
+    await page.setViewportSize({ width: 360, height: 800 });
+    await box.getByRole('checkbox', { name: 'Tick all' }).check();
+    await box.getByRole('combobox', { name: 'Reason' }).selectOption('http5');
+    const watch = box.locator('[data-watch-these]');
+    await expect(watch).toHaveText(/Turn on status checks \(\d+, \d+ hidden\)/);
+    const wb = (await watch.boundingBox())!;
+    expect(wb.x).toBeGreaterThanOrEqual(0);
+    expect(wb.x + wb.width).toBeLessThanOrEqual(360);
+    await box.getByRole('button', { name: 'Clear filters' }).first().click();
     // No sideways scroll at phone width.
     // (The page keeps a scrollbar gutter, so innerWidth includes it: compare with clientWidth.)
     const o = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, client: document.documentElement.clientWidth }));
