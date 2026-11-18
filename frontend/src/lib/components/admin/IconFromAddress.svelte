@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pictureAddressProblem } from '$lib/utils/tileUrl';
   import { errorReason } from '$lib/utils/errors';
   /**
    * THE "From address" form for pictures, shared by Settings › Icons and the icon picker (`kind`
@@ -43,8 +44,9 @@
     const a = address.trim();
     error = '';
     preview = null;
-    if (!/^https?:\/\/\S+$/i.test(a)) {
-      error = "Paste the picture's whole web address, starting with http:// or https:// (for example https://example.com/logo.png).";
+    const bad = pictureAddressProblem(a);
+    if (bad) {
+      error = `${bad}.`;
       return;
     }
     busy = 'preview';

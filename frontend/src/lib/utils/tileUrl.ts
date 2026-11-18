@@ -61,6 +61,34 @@ export function keptAddressMessage(u: string): string | null {
 	return `This address uses ${m[1].toLowerCase()}:, which HOPS doesn't open. Change it or leave the tile as it is.`;
 }
 
+/**
+ * The check of a picture's web address (From address, for an icon or a background): only http and https
+ * are fetched. The same helpful words as a tile's address (audit D6).
+ */
+export function pictureAddressProblem(u: string | undefined): string | null {
+	const a = (u ?? '').trim();
+	const example = 'https://example.com/logo.png';
+	if (a === '') return `Paste the picture's web address, e.g. ${example}`;
+	if (/^https?:\/\/\S+$/i.test(a)) return null;
+	if (/^\s*https?\/\//i.test(a)) return `A colon is missing after the scheme, e.g. ${example}`;
+	if (a.includes('\\')) return `Use forward slashes (/), not backslashes (\\), e.g. ${example}`;
+	return `Enter the picture's whole web address, starting with http:// or https://, e.g. ${example}`;
+}
+
+/**
+ * The check of the address computers use to reach HOPS (Settings › HOPS helpers): http or https, with the
+ * same helpful words (audit D6). The server checks it too.
+ */
+export function hopsAddressProblem(u: string | undefined): string | null {
+	const a = (u ?? '').trim();
+	const example = 'http://192.168.1.10:8080';
+	if (a === '') return `Enter the address computers use to reach HOPS, e.g. ${example}`;
+	if (/^https?:\/\/[^\s/]+(\/\S*)?$/i.test(a)) return null;
+	if (/^\s*https?\/\//i.test(a)) return `A colon is missing after the scheme, e.g. ${example}`;
+	if (a.includes('\\')) return `Use forward slashes (/), not backslashes (\\), e.g. ${example}`;
+	return `Enter an address starting with http:// or https://, e.g. ${example}`;
+}
+
 function addressProblem(u: string, example: string, stored?: string): string | null {
 	if (isValidUrl(u.trim())) return null;
 	if (stored !== undefined && u.trim() === stored.trim()) {

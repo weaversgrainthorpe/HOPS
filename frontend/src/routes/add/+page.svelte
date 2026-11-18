@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { linkUrlProblem } from '$lib/utils/tileUrl';
   import CopyButton from '$lib/components/shared/CopyButton.svelte';
   import { errorReason } from '$lib/utils/errors';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
@@ -170,6 +171,8 @@
 
   let busy = $state(false);
   let error = $state('');
+  /** Why the Address can't be used (the tile dialog's words), shown under it. */
+  let urlError = $state('');
   let added = $state<{ href: string; dashboardName: string; how: 'saved' | 'saved-notified' | 'handoff'; note?: string } | null>(null);
   let closeNote = $state('');
   // The hand-off got no answer: offer Copy the details / Try again. The id stays the same for a retry
@@ -217,6 +220,9 @@
     e?.preventDefault();
     if (busy || waitingForLookup) return;
     error = '';
+    // The tile dialog's own check and words (tileUrl.ts, audit D6), at the field, before anything else.
+    urlError = linkUrlProblem(url) ?? '';
+    if (urlError) return;
     // An Address changed without leaving the field (Enter), or still being looked up: its name and
     // icon first, then the add.
     waitingForLookup = true;
@@ -466,7 +472,7 @@
           {#each params.problems as p (p)}<li>{p}</li>{/each}
         </ul>
       {/if}
-      <form onsubmit={add} aria-label="Add to HOPS">
+      <form onsubmit={add} aria-label="Add to HOPS" novalidate>
         <label for="add-dashboard">Dashboard</label>
         <select id="add-dashboard" bind:value={dashboardId} onchange={() => { tabId = ''; folderId = ''; }}>
           {#each list as d (d.id)}<option value={d.id}>{d.name}</option>{/each}
@@ -487,8 +493,11 @@
         <input id="add-name" type="text" bind:value={name} maxlength="100" autocomplete="off" />
 
         <label for="add-url">Address</label>
-        <input id="add-url" type="url" bind:value={url} maxlength={URL_MAX} autocomplete="off" placeholder="https://"
-          onblur={() => void lookUp()} aria-describedby="add-lookup" />
+        <input id="add-url" type="url" bind:value={url} maxlength={URL_MAX} autocomplete="off" placeholder="e.g. http://192.168.1.1"
+          onblur={() => void lookUp()} oninput={() => (urlError = '')}
+          aria-invalid={urlError ? 'true' : undefined}
+          aria-describedby={urlError ? 'add-url-error add-lookup' : 'add-lookup'} />
+        {#if urlError}<p class="field-error" id="add-url-error" role="alert">{urlError}</p>{/if}
         <p id="add-lookup" class="small lookup" class:muted={!lookupFailed} class:error={lookupFailed} role="status" data-testid="add-lookup">{lookupStatus}</p>
 
         <span class="field-label">Icon</span>

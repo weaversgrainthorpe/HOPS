@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { hopsAddressProblem } from '$lib/utils/tileUrl';
   import { errorReason } from '$lib/utils/errors';
   import { onDestroy, onMount, tick } from 'svelte';
   import { afterNavigate } from '$app/navigation';
@@ -337,6 +338,13 @@
   }
 
   async function doSaveAddress(): Promise<boolean> {
+    // The same check and words as every address field (tileUrl.ts, audit D6), before HOPS is asked.
+    const bad = hopsAddressProblem(address);
+    if (bad) {
+      addressError = `${bad}.`;
+      editingAddress = true;
+      return false;
+    }
     addressSaving = true;
     try {
       const before = savedAddress;
@@ -635,13 +643,14 @@
         id="{idPrefix}-address"
         type="url"
         bind:value={address}
-        placeholder="http://hops.example.lan:8080"
-        oninput={() => (addressTouched = true)}
+        placeholder="e.g. http://hops.example.lan:8080"
+        oninput={() => { addressTouched = true; addressError = null; }}
+        aria-invalid={addressError ? 'true' : undefined}
         onkeydown={(e) => {
           if (e.key === 'Enter' && address.trim() && address !== savedAddress) { e.preventDefault(); void saveAddressThenRetry(); }
           else if (e.key === 'Escape' && (addressTouched || editingAddress)) { e.preventDefault(); cancelAddress(); }
         }}
-        aria-describedby="{idPrefix}-address-hint"
+        aria-describedby={addressError ? `${idPrefix}-address-error ${idPrefix}-address-hint` : `${idPrefix}-address-hint`}
       />
     </label>
     <p class="muted small" id="{idPrefix}-address-hint">
@@ -656,7 +665,7 @@
         {/if}
       </div>
     {/if}
-    {#if addressError}<p class="field-error" role="alert">{addressError}</p>{/if}
+    {#if addressError}<p class="field-error" id="{idPrefix}-address-error" role="alert">{addressError}</p>{/if}
   {:else}
     <p class="muted small">
       Computers reach HOPS at <span class="path">{savedAddress}</span>. Change this only if that computer reaches HOPS by another address.
