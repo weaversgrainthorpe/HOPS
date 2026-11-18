@@ -140,21 +140,21 @@ c.commit()
 		// 4 rows shown (all ticked, high confidence); the 5th is unchanged since the last scan, so it is
 		// hidden and not ticked by default — it was on offer last time too.
 		await expect(page.locator('table.results tbody.result tr.fields')).toHaveCount(4);
-		await expect(page.getByText('4 selected', { exact: true })).toBeVisible();
+		await expect(page.getByText('4 ticked', { exact: true })).toBeVisible();
 		await expect(page.getByRole('button', { name: 'Add 4 to dashboard' })).toBeVisible();
 		await expect(page.getByTestId('hidden-ticked')).toHaveCount(0);
 		await page.getByRole('button', { name: 'All 5 in all', exact: true }).click();
 		await expect(page.locator('table.results tbody.result tr.fields')).toHaveCount(5);
-		await expect(page.getByText('4 selected', { exact: true })).toBeVisible();
+		await expect(page.getByText('4 ticked', { exact: true })).toBeVisible();
 		// Ticking it yourself, then filtering back, is called out.
 		await page.locator('table.results tbody.result:not(.selected) input[type="checkbox"]').check();
-		await expect(page.getByText('5 selected', { exact: true })).toBeVisible();
+		await expect(page.getByText('5 ticked', { exact: true })).toBeVisible();
 		await page.getByRole('button', { name: /^New or changed/ }).click();
-		await expect(page.getByText('4 selected', { exact: true })).toBeVisible();
+		await expect(page.getByText('4 ticked', { exact: true })).toBeVisible();
 		await expect(page.getByTestId('hidden-ticked')).toContainText("1 ticked result isn't shown by this filter and won't be added.");
 		await page.getByTestId('hidden-ticked').getByRole('button', { name: 'Show all' }).click();
 		await expect(page.locator('table.results tbody.result tr.fields')).toHaveCount(5);
-		await expect(page.getByText('5 selected', { exact: true })).toBeVisible();
+		await expect(page.getByText('5 ticked', { exact: true })).toBeVisible();
 		await expect(page.getByTestId('hidden-ticked')).toHaveCount(0);
 	});
 
@@ -194,7 +194,7 @@ c.commit()
 		sql(`UPDATE scans SET state='complete', finished_at='2026-10-20T10:05:00Z' WHERE id='live';`);
 		await expect(page.getByTestId('diff-summary')).toContainText('1 new, 0 gone');
 		await expect(page.locator('table.results tbody.result tr.fields')).toHaveCount(1);
-		await expect(page.getByText('1 selected', { exact: true })).toBeVisible();
+		await expect(page.getByText('1 ticked', { exact: true })).toBeVisible();
 		await expect(page.getByTestId('hidden-ticked')).toHaveCount(0);
 		await page.getByRole('button', { name: /^All/ }).click();
 		await expect(page.locator('table.results tbody.result.selected')).toHaveCount(1);
@@ -208,12 +208,12 @@ c.commit()
 		await page.locator('table.scans tbody tr').filter({ hasText: '203.0.113.0/24' }).first().getByRole('button', { name: 'Open results' }).click();
 		await expect(page).toHaveURL(/\/settings\/discovery\/live$/);
 		await expect(page.getByTestId('diff-summary')).toContainText('1 new, 0 gone');
-		await expect(page.getByText('1 selected', { exact: true })).toBeVisible();
+		await expect(page.getByText('1 ticked', { exact: true })).toBeVisible();
 		await expect(page.getByTestId('hidden-ticked')).toHaveCount(0);
 		await page.goBack();
 		await page.goForward();
 		await expect(page.getByTestId('diff-summary')).toContainText('1 new, 0 gone');
-		await expect(page.getByText('1 selected', { exact: true })).toBeVisible();
+		await expect(page.getByText('1 ticked', { exact: true })).toBeVisible();
 		await expect(page.getByTestId('hidden-ticked')).toHaveCount(0);
 	});
 
@@ -235,7 +235,7 @@ c.commit()
 		sql(`${rowSQL('live2', 3, '203.0.113.20', 8080, 'x/new', 'Brand new', '2026-10-25T10:00:03Z')}
 			UPDATE scans SET state='complete', finished_at='2026-10-25T10:05:00Z' WHERE id='live2';`);
 		await expect(page.getByTestId('diff-summary')).toContainText('1 new, 2 gone');
-		await expect(page.getByText('1 selected', { exact: true })).toBeVisible();
+		await expect(page.getByText('1 ticked', { exact: true })).toBeVisible();
 		await expect(page.getByTestId('hidden-ticked')).toHaveCount(0);
 		await page.unroute('**/api/discovery/scans');
 	});

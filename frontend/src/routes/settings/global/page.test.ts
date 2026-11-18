@@ -484,12 +484,12 @@ describe('/settings/global tick boxes and units', () => {
 		await fireEvent.click(edit);
 		const editAmount = screen.getByLabelText('Leave edit mode after: amount') as HTMLInputElement;
 		expect(editAmount.value).toBe('15');
-		expect(rowOf(edit).querySelector('.mb-unit')!.textContent).toBe('minutes');
+		expect(rowOf(edit).querySelector('.setting-unit')!.textContent).toBe('minutes');
 		const keep = (await screen.findByLabelText('Also keep every backup newer than')) as HTMLInputElement;
 		await fireEvent.click(keep);
 		const keepAmount = screen.getByLabelText('Also keep every backup newer than: amount') as HTMLInputElement;
 		expect(keepAmount.value).toBe('1');
-		expect(rowOf(keep).querySelector('.mb-unit')!.textContent).toBe('day');
+		expect(rowOf(keep).querySelector('.setting-unit')!.textContent).toBe('day');
 		const idle = (await screen.findByLabelText('Sign out when unused for')) as HTMLInputElement;
 		await fireEvent.click(idle);
 		// Ruled: ticking idle sign-out offers 1 day (24 hours), not 1 hour.
@@ -539,7 +539,7 @@ describe('/settings/global tick boxes and units', () => {
 		// The HTTP timeouts are in Advanced, collapsed until opened.
 		await fireEvent.click(await screen.findByRole('button', { name: /Show the 1 advanced settings/ }));
 		const read = (await screen.findByLabelText(/Longest time for a browser to send/)) as HTMLInputElement;
-		const unit = rowOf(read).querySelector('.mb-unit') as HTMLElement;
+		const unit = rowOf(read).querySelector('.setting-unit') as HTMLElement;
 		expect(unit.textContent).toBe('second');
 		expect(read.getAttribute('aria-describedby')).toBe(unit.id);
 		expect(unit.previousElementSibling).toBe(read);
@@ -550,7 +550,7 @@ describe('/settings/global tick boxes and units', () => {
 		expect(rowOf(read).querySelector('.meta-defaults')!.textContent).toContain('can be set from 1 second up to 1 hour');
 		// Counts have a unit too.
 		const rate = (await screen.findByLabelText('Failed sign-ins allowed per minute')) as HTMLInputElement;
-		expect(rowOf(rate).querySelector('.mb-unit')!.textContent).toBe('sign-ins');
+		expect(rowOf(rate).querySelector('.setting-unit')!.textContent).toBe('sign-ins');
 		expect(rowOf(rate).querySelector('.meta-defaults')!.textContent).toContain('Default 20 sign-ins');
 	});
 

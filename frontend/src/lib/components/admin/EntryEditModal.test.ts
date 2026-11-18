@@ -59,7 +59,7 @@ describe('EntryEditModal opacity sliders', () => {
     const { onSave } = open({ ...entry, iconOpacity: 0.3 });
     await tick();
     const group = slider(/^Icon opacity/).closest('.opacity-slider') as HTMLElement;
-    await fireEvent.click(group.querySelector('.reset-btn')!);
+    await fireEvent.click(group.querySelector('[data-action="reset"]')!);
     expect(slider(/^Icon opacity/).value).toBe('100');
     await save();
     expect((onSave.mock.calls[0][0] as Entry).iconOpacity).toBeUndefined();

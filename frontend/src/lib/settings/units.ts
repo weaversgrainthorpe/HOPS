@@ -78,3 +78,22 @@ export function zeroOffOnAmount(def: { default: string; key?: string }, current?
 	const d = Number(def.default);
 	return d > 0 ? d : 1;
 }
+
+/**
+ * Why an amount typed into an AmountField can't be used, or null when it can (UI rulebook 21, audit D16).
+ * The sentence always states the range, and the value is never clamped: an out-of-range amount is refused.
+ * `optional`: an empty box is fine (it means "use the setting above this one").
+ */
+export function amountProblem(
+	text: unknown,
+	bounds: { min: number; max?: number; decimal?: boolean; optional?: boolean; unit?: string }
+): string | null {
+	const raw = text === null || text === undefined ? '' : String(text).trim();
+	if (raw === '' && bounds.optional) return null;
+	const kind = (bounds.decimal ? 'a number' : 'a whole number') + (bounds.unit ? ` of ${bounds.unit}` : '');
+	const range = bounds.max !== undefined ? ` from ${bounds.min} to ${bounds.max}` : `, ${bounds.min} or more`;
+	const ok = bounds.decimal ? /^\d+(\.\d+)?$/.test(raw) : /^\d+$/.test(raw);
+	const n = Number(raw);
+	if (!ok || n < bounds.min || (bounds.max !== undefined && n > bounds.max)) return `Enter ${kind}${range}`;
+	return null;
+}

@@ -1,4 +1,5 @@
 <script lang="ts" module>
+  import SearchField from '$lib/components/shared/SearchField.svelte';
   import type { BackgroundImage } from '$lib/utils/api';
   /** A picture in the list: one of yours, or a built-in one (which can be in two categories). */
   export type Picture = BackgroundImage & { categories?: string[] };
@@ -471,10 +472,7 @@
 
   <!-- One Search, Category and Sort by for both sections below (as Settings › Icons). -->
   <div class="toolbar top-toolbar" role="group" aria-label="Find backgrounds">
-    <label class="field grow">
-      <span>Search</span>
-      <input type="search" bind:value={query} bind:this={searchBox} placeholder="Name, category, or where it is used…" autocomplete="off" />
-    </label>
+    <SearchField class="field grow" bind:value={query} bind:input={searchBox} placeholder="Name, category, or where it is used…" />
     <!-- A label of its own (for=), so the list's name is "Category", not its options too. -->
     <div class="field">
       <label for={ids.category}>Category</label>
@@ -637,15 +635,15 @@
     display: flex;
     flex-direction: column;
     gap: 0.25rem;
-    font-size: 0.85rem;
+    font-size: var(--font-small);
     color: var(--text-secondary);
   }
 
-  .field.grow {
+  .toolbar :global(.field.grow) {
     flex: 1 1 14rem;
   }
 
-  .field input,
+  .toolbar :global(.field input),
   .field :global(select) {
     min-width: 0;
     box-sizing: border-box;
@@ -661,7 +659,7 @@
   }
 
   .small {
-    font-size: 0.85rem;
+    font-size: var(--font-small);
   }
 
   .limit-note {

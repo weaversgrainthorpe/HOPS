@@ -1,4 +1,5 @@
 <script lang="ts">
+  import AmountField from '$lib/components/shared/AmountField.svelte';
   import type { Entry } from '$lib/types';
   import { untrack } from 'svelte';
   import Icon from '@iconify/svelte';
@@ -872,18 +873,21 @@
               Stop it if it's still running after
             </label>
             {#if stopTicked}
-              <input type="text" inputmode="numeric" aria-label="Stop it after: amount" bind:value={stopAmount}
-                aria-invalid={scriptShowErrors && scriptErrors.stopAfter ? 'true' : undefined}
-                aria-describedby={scriptShowErrors && scriptErrors.stopAfter ? 'script-stop-error' : undefined} />
-              <select aria-label="Stop it after: unit" bind:value={stopUnit}>
-                <option value="minutes">minutes</option>
-                <option value="hours">hours</option>
-              </select>
+              <AmountField
+                id="script-stop-amount"
+                bind:value={stopAmount}
+                ariaLabel="Stop it after: amount"
+                error={scriptShowErrors && scriptErrors.stopAfter ? scriptErrors.stopAfter : null}
+              >
+                {#snippet unitChoice()}
+                  <select aria-label="Stop it after: unit" bind:value={stopUnit}>
+                    <option value="minutes">minutes</option>
+                    <option value="hours">hours</option>
+                  </select>
+                {/snippet}
+              </AmountField>
             {/if}
           </div>
-          {#if scriptShowErrors && scriptErrors.stopAfter}
-            <p id="script-stop-error" class="field-error" role="alert">{scriptErrors.stopAfter}</p>
-          {/if}
         </fieldset>
         <fieldset class="form-group full-width script-group">
           <legend class="group-label">Who can run it</legend>
@@ -1100,7 +1104,7 @@
   }
   /* SSH script: small uppercase group labels, each group under a thin line. */
   .group-label {
-    font-size: 0.75rem;
+    font-size: var(--font-tiny);
     font-weight: 700;
     letter-spacing: 0.06em;
     text-transform: uppercase;
@@ -1147,11 +1151,11 @@
     border-left: 3px solid var(--accent-solid);
     border-radius: 0.25rem;
     background: var(--bg-secondary);
-    font-size: 0.9rem;
+    font-size: var(--font-small);
     color: var(--text-primary);
   }
-  .stop-row input {
-    width: calc(7ch + 1.5rem);
+  .stop-row :global(.field-error) {
+    flex-basis: 100%;
   }
   .script-list-note .stale-list {
     display: block;
@@ -1165,30 +1169,18 @@
     color: var(--text-secondary);
   }
 
-  label,
-  .label {
-    font-weight: 500;
-    font-size: 0.875rem;
-    color: var(--text-primary);
-  }
-
   .ssh-hint {
     line-height: 1.4;
   }
 
   .lookup-status {
     margin: 0;
-    font-size: 0.8rem;
+    font-size: var(--font-tiny);
     color: var(--text-secondary);
   }
   /* Kept rendered when empty (a live region must exist before its text changes); it takes no room then. */
   .lookup-status.failed {
     color: var(--color-error-text);
-  }
-
-  small {
-    font-size: 0.75rem;
-    color: var(--text-secondary);
   }
 
   .modal-actions {
@@ -1219,7 +1211,7 @@
     order: 1;
     flex-basis: 100%;
     margin: 0;
-    font-size: 0.875rem;
+    font-size: var(--font-small);
     color: var(--text-secondary);
   }
 

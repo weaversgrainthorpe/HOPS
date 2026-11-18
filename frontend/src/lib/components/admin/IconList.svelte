@@ -13,6 +13,7 @@
 </script>
 
 <script lang="ts">
+  import SearchField from '$lib/components/shared/SearchField.svelte';
   import { errorReason } from '$lib/utils/errors';
   import { iconSrc } from '$lib/utils/packagedIcon';
   import { onMount, tick, untrack, type Snippet } from 'svelte';
@@ -300,10 +301,7 @@
 
 <!-- One Search, Category and Sort by for both sections below. -->
 <div class="toolbar top-toolbar" role="group" aria-label="Find icons">
-  <label class="field grow">
-    <span>Search</span>
-    <input type="search" bind:value={query} bind:this={searchBox} placeholder="Name, or where it is used…" autocomplete="off" />
-  </label>
+  <SearchField class="field grow" bind:value={query} bind:input={searchBox} placeholder="Name, or where it is used…" />
   <!-- A label of its own (for=), so the list's name is "Category", not its options too. -->
   <div class="field">
     <label for={choosing ? 'picker-category' : 'icons-category'}>Category</label>
@@ -469,15 +467,15 @@
     display: flex;
     flex-direction: column;
     gap: 0.25rem;
-    font-size: 0.85rem;
+    font-size: var(--font-small);
     color: var(--text-secondary);
   }
 
-  .field.grow {
+  .toolbar :global(.field.grow) {
     flex: 1 1 14rem;
   }
 
-  .field input,
+  .toolbar :global(.field input),
   .field :global(select) {
     min-width: 0;
     /* The search box and the lists the same height, so their labels line up. */
@@ -502,7 +500,7 @@
   }
 
   .small {
-    font-size: 0.85rem;
+    font-size: var(--font-small);
   }
 
   /* Your icons: one group each (shared/UsageGroup.svelte), laid out like the Duplicates groups. */

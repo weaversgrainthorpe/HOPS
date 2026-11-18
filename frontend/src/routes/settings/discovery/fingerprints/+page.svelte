@@ -1,4 +1,5 @@
 <script lang="ts">
+  import SearchField from '$lib/components/shared/SearchField.svelte';
   import { onMount, tick } from 'svelte';
   import { markRow, pageHolding } from '$lib/utils/revealRow';
   import { goto } from '$app/navigation';
@@ -299,7 +300,7 @@
     <LoadError what="the fingerprints" error={loadError} onretry={refresh} />
   {:else}
     <div class="filter-line">
-      <input type="search" class="filter-input" aria-label="Search" placeholder="Name, icon number or category…" bind:value={q} bind:this={searchBox} oninput={onQuery} />
+      <SearchField class="filter-input" bind:value={q} bind:input={searchBox} placeholder="Name, icon number or category…" oninput={onQuery} />
       <div class="filter-toggles" role="group" aria-label="Show">
         <button type="button" aria-pressed={source === 'all'} onclick={() => setSource('all')}>All <span class="count" aria-label={`${counts.all} in all`}>{counts.all}</span></button>
         <button type="button" aria-pressed={source === 'builtin'} onclick={() => setSource('builtin')}>Built-in <span class="count" aria-label={`${counts.builtin} in all`}>{counts.builtin}</span></button>
@@ -377,16 +378,16 @@
 <style>
   .page { color: var(--text-primary); }
   .muted { color: var(--text-secondary); }
-  .muted.small { font-size: 0.82rem; }
+  .muted.small { font-size: var(--font-small); }
   .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .notice { margin: 0 0 1rem; }
   .report { margin-bottom: 1rem; border: 1px solid var(--border); border-radius: var(--radius-md); padding: 0.8rem 1rem; }
   .report-summary { margin: 0 0 0.5rem; }
   tr.refused td { color: var(--color-error-text); }
-  .row-error { margin: 0.25rem 0 0; color: var(--color-error-text); font-size: 0.85rem; max-width: 22rem; white-space: normal; }
+  .row-error { margin: 0.25rem 0 0; color: var(--color-error-text); font-size: var(--font-small); max-width: 22rem; white-space: normal; }
   .filter-line { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; margin-bottom: 1rem; }
-  .filter-input { flex: 1 1 14rem; max-width: 24rem; }
-  table.fingerprints th, table.fingerprints td { padding: 0.6rem var(--space-3); font-size: 0.92rem; vertical-align: middle; }
+  .filter-line :global(.filter-input) { flex: 1 1 14rem; max-width: 24rem; }
+  table.fingerprints th, table.fingerprints td { padding: 0.6rem var(--space-3); font-size: var(--font-small); vertical-align: middle; }
   table.fingerprints tbody.off { opacity: 0.55; }
   /* One fingerprint = one <tbody class="row-group"> (app.css), as Discovery's results and Detectors. */
   .icon-name { display: inline-flex; align-items: center; gap: 0.4rem; }

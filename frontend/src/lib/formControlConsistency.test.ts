@@ -114,3 +114,29 @@ describe('F5: one list of icon upload types', () => {
     expect(bad).toEqual([]);
   });
 });
+
+// Task 74 (UI rulebook 21, 25, 28, 48; same-job audit D2, D3, D8, D9, D16): one control per kind of input.
+describe('one control per kind of input', () => {
+  const only = (pattern: RegExp, owners: string[]) =>
+    svelteFiles.filter((f) => pattern.test(readFileSync(f, 'utf8'))).map(rel).filter((f) => !owners.includes(f)).sort();
+
+  it('a number with a unit is the shared AmountField (no type="number" anywhere)', () => {
+    expect(only(/type=["']number["']/, [])).toEqual([]);
+  });
+
+  it('a slider is SizeSlider (sizes) or OpacitySlider (opacities, and amounts on a scale)', () => {
+    expect(only(/type=["']range["']/, ['lib/components/shared/SizeSlider.svelte', 'lib/components/admin/OpacitySlider.svelte'])).toEqual([]);
+  });
+
+  it('a search box is the shared SearchField', () => {
+    expect(only(/type=["']search["']/, ['lib/components/shared/SearchField.svelte'])).toEqual([]);
+  });
+
+  it('ticking every row shown is the shared TickAll, never "Select all"', () => {
+    const bad = svelteFiles
+      .filter((f) => !f.endsWith('TickAll.svelte'))
+      .filter((f) => /(>|')\s*(Tick all(?! likely)|Untick all|Select all|Select none)\b/.test(readFileSync(f, 'utf8')))
+      .map(rel);
+    expect(bad).toEqual([]);
+  });
+});

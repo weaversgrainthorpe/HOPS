@@ -1,4 +1,5 @@
 <script lang="ts">
+  import SearchField from '$lib/components/shared/SearchField.svelte';
   import { errorReason, errorReasonInline, NO_REASON, NO_REASON_SHORT } from '$lib/utils/errors';
   // Settings › Dashboards › Dead links › "Check all links now": a one-off probe of every link
   // tile's address, whatever its status-check settings at any level, run by the server with the
@@ -18,6 +19,7 @@
   import EmptyState from '$lib/components/shared/EmptyState.svelte';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import Button from '$lib/components/shared/Button.svelte';
+  import TickAll from '$lib/components/shared/TickAll.svelte';
   import { get } from 'svelte/store';
   import {
     startLinkCheck, getLinkCheck, getLastLinkCheck, cancelLinkCheck, saveDashboardV3, ConflictError,
@@ -549,10 +551,7 @@
             {/each}
           </select>
         </label>
-        <label class="grow">
-          <span>Search</span>
-          <input type="search" aria-label="Search" placeholder="Name or address…" bind:this={searchBox} value={view.text} oninput={(e) => setView({ text: e.currentTarget.value })} />
-        </label>
+        <SearchField class="grow" value={view.text} bind:input={searchBox} placeholder="Name or address…" oninput={(t) => setView({ text: t })} />
         <label>
           <span>Sort by</span>
           <select aria-label="Sort by" value={view.sort} onchange={(e) => setView({ sort: e.currentTarget.value as ResultView['sort'] })}>
@@ -570,10 +569,7 @@
       </p>
       <div class="tools">
         {#if tickable.length > 0}
-          <label class="all">
-            <input type="checkbox" checked={allTicked} disabled={watching || shownTickable.length === 0} onchange={(e) => tickAll(e.currentTarget.checked)} />
-            Tick all{filtering(view) ? ' shown' : ''}
-          </label>
+          <TickAll checked={allTicked} some={shownTickable.some((f) => ticked[f.id])} filtered={filtering(view)} disabled={watching || shownTickable.length === 0} onchange={tickAll} />
           <button type="button" class="btn-primary" onclick={watchThese} disabled={watching || deleting || tickedRows.length === 0} data-watch-these>
             {watching ? 'Saving…' : tickedRows.length ? `Turn on status checks (${tickedRows.length}${hiddenTicked ? `, ${hiddenTicked} hidden` : ''})` : 'Turn on status checks'}
           </button>
@@ -674,7 +670,7 @@
   }
   .muted {
     color: var(--text-secondary);
-    font-size: 0.9rem;
+    font-size: var(--font-small);
   }
   .error {
     color: var(--color-error-text);
@@ -711,12 +707,10 @@
     display: flex;
     flex-direction: column;
     gap: 0.2rem;
-    font-size: 0.85rem;
-    color: var(--text-secondary);
     min-width: 0;
     flex: 0 1 11rem;
   }
-  .filters label.grow {
+  .filters :global(label.grow) {
     flex: 1 1 12rem;
   }
   .filters label.inline {
@@ -726,25 +720,19 @@
     flex: 0 0 auto;
     padding-bottom: 0.4rem;
   }
-  .filters select,
-  .filters input[type='search'] {
+  .filters select {
     width: 100%;
     min-width: 0;
   }
   @media (max-width: 600px) {
     .filters label,
-    .filters label.grow {
+    .filters :global(label.grow) {
       flex: 1 1 100%;
     }
   }
   .showing {
     color: var(--text-secondary);
-    font-size: 0.9rem;
-  }
-  .all {
-    display: inline-flex;
-    gap: 0.35rem;
-    align-items: center;
+    font-size: var(--font-small);
   }
   .tick,
   .tick-gap {
@@ -755,7 +743,7 @@
   }
   .watched {
     display: inline-block;
-    font-size: 0.75rem;
+    font-size: var(--font-tiny);
     padding: 0.05rem 0.4rem;
     border: 1px solid var(--border);
     border-radius: 0.3rem;

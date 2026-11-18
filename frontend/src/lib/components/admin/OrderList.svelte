@@ -6,12 +6,17 @@
   // nothing is written until Save, which is the parent's (`onSave`). An unsaved order joins the
   // editor's leave guard, so leaving the page asks first. A parent can draw a row's own content
   // (`main`) and add its own buttons after the reorder ones (`actions`).
+  import SearchField from '$lib/components/shared/SearchField.svelte';
   import { tick, onDestroy, type Snippet } from 'svelte';
   import { afterNavigate } from '$app/navigation';
   import Icon from '@iconify/svelte';
   import { pageUnsaved, setPageSave } from '$lib/stores/editSession';
   import { moveBlock, sortByName, sameOrder } from '$lib/editor/tabOrder';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
+  import Button from '$lib/components/shared/Button.svelte';
+  import AmountField from '$lib/components/shared/AmountField.svelte';
+  import TickAll from '$lib/components/shared/TickAll.svelte';
+  import { amountProblem } from '$lib/settings/units';
   import ReorderButtons, { type ReorderMove } from '$lib/components/shared/ReorderButtons.svelte';
 
   interface Props {
@@ -53,7 +58,7 @@
   let history = $state<string[][]>([]);
   let ticked = $state(new Set<string>());
   let filter = $state('');
-  let position = $state<number | null>(1);
+  let positionText = $state('1');
 
   /** After a Save or a merge onto the latest version: no Undo across it, and ticks only on rows still listed (none after a Save). */
   export function settle(keepTicks: boolean) {
@@ -133,12 +138,25 @@
     if (!ticked.size) return;
     moveIds(new Set(ticked), to);
   }
-  const positionOk = $derived(typeof position === 'number' && Number.isInteger(position) && position >= 1);
+  // The ticked block fits from position 1 to the last one that leaves room for it; anything else is refused
+  // with the range (never clamped).
+  const lastPosition = $derived(Math.max(1, order.length - ticked.size + 1));
+  const positionProblem = $derived(amountProblem(positionText, { min: 1, max: lastPosition }));
   function moveToPosition() {
-    if (!positionOk || !ticked.size) return;
-    // The block lands within the list; show where it actually went.
-    position = Math.min(position as number, order.length - ticked.size + 1);
-    moveTicked(position - 1);
+    if (positionProblem || !ticked.size) return;
+    moveTicked(Number(positionText) - 1);
+  }
+  // Tick all: the rows shown (a search may hide some; their ticks stay).
+  const allShownTicked = $derived(shown.length > 0 && shown.every((r) => ticked.has(r.id)));
+  const someShownTicked = $derived(shown.some((r) => ticked.has(r.id)));
+  const hiddenTicked = $derived([...ticked].filter((id) => !shown.some((r) => r.id === id)).length);
+  function tickShown(on: boolean) {
+    const next = new Set(ticked);
+    for (const r of shown) {
+      if (on) next.add(r.id);
+      else next.delete(r.id);
+    }
+    ticked = next;
   }
   function sortAz() {
     commit(sortByName(order.map((id) => ({ id, name: nameOf(id) }))));
@@ -228,16 +246,21 @@
   <div class="sr-only" aria-live="polite" data-testid="{noun}-order-announce">{announcement}</div>
   {#if ordering}
   <div class="bar">
-    <input type="search" class="find" placeholder="{noun[0].toUpperCase() + noun.slice(1)} name…" aria-label="Search" bind:value={filter} />
-    <span class="muted">{ticked.size} ticked</span>
-    <button type="button" class="btn-secondary" disabled={!ticked.size} onclick={() => moveTicked(0)}>Move ticked to top</button>
-    <button type="button" class="btn-secondary" disabled={!ticked.size} onclick={() => moveTicked(order.length)}>Move ticked to bottom</button>
-    <label class="pos">Move ticked to position
-      <input type="number" min="1" max={order.length} bind:value={position} disabled={!ticked.size} />
-    </label>
-    <button type="button" class="btn-secondary" disabled={!ticked.size || !positionOk} onclick={moveToPosition}>Move</button>
-    {#if ticked.size && !positionOk}<span class="error" role="status">Type a whole number from 1 to {order.length}.</span>{/if}
-    <button type="button" class="btn-secondary" onclick={sortAz}>Sort by name</button>
+    <SearchField class="find" bind:value={filter} placeholder="{noun[0].toUpperCase() + noun.slice(1)} name…" />
+    <TickAll checked={allShownTicked} some={someShownTicked} filtered={shown.length < order.length} disabled={!shown.length} onchange={tickShown} />
+    <span class="muted">{ticked.size} ticked{hiddenTicked ? ` (${hiddenTicked} hidden by the search)` : ''}</span>
+    <Button variant="secondary" disabled={!ticked.size} onclick={() => moveTicked(0)}>Move ticked to top</Button>
+    <Button variant="secondary" disabled={!ticked.size} onclick={() => moveTicked(order.length)}>Move ticked to bottom</Button>
+    <label class="pos" for="{noun}-order-position">Move ticked to position</label>
+    <AmountField
+      id="{noun}-order-position"
+      width="5rem"
+      bind:value={positionText}
+      disabled={!ticked.size}
+      error={ticked.size && positionProblem ? `${positionProblem}.` : null}
+    />
+    <Button variant="secondary" disabled={!ticked.size || !!positionProblem} onclick={moveToPosition}>Move</Button>
+    <Button variant="secondary" onclick={sortAz}>Sort by name</Button>
   </div>
   {/if}
 
@@ -277,7 +300,7 @@
     {/each}
   </ul>
 
-  {#if problem}<p class="error" role="alert" data-order-problem {...{ [`data-${noun}-order-problem`]: '' }}>{problem}</p>{/if}
+  {#if problem}<p class="field-error" role="alert" data-order-problem {...{ [`data-${noun}-order-problem`]: '' }}>{problem}</p>{/if}
 
   {#if ordering}
   <div class="foot">
@@ -291,12 +314,12 @@
 
 <style>
   p { margin: 0.4rem 0; line-height: 1.45; }
-  .muted { color: var(--text-secondary); font-size: 0.9rem; }
-  .error { color: var(--color-error-text); }
+  .muted { color: var(--text-secondary); font-size: var(--font-small); }
   .bar { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin: 0.75rem 0; }
-  .find { min-width: 12rem; }
+  .bar :global(.find) { min-width: 12rem; }
   .pos { display: inline-flex; align-items: center; gap: 0.4rem; }
-  .pos input { width: 4.5rem; }
+  /* The position's problem goes on its own line under the bar. */
+  .bar :global(.field-error) { order: 10; flex-basis: 100%; margin: 0; }
   .list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--border); border-radius: 0.5rem; }
   .list.scroll { max-height: 60vh; overflow: auto; }
   .row { display: flex; align-items: center; gap: 0.6rem; padding: 0.35rem 0.6rem; border-bottom: 1px solid var(--border); }
@@ -308,6 +331,6 @@
   .name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
   .acts { display: inline-flex; flex-wrap: wrap; gap: 0.5rem; max-width: 100%; }
   .foot { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; justify-content: flex-end; margin-top: 0.75rem; }
-  .status { margin-right: auto; color: var(--text-secondary); font-size: 0.9rem; }
+  .status { margin-right: auto; color: var(--text-secondary); font-size: var(--font-small); }
   .status.unsaved { color: var(--color-warning-text); font-weight: 600; }
 </style>

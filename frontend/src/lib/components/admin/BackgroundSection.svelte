@@ -31,6 +31,9 @@
   import { BACKGROUND_PRESETS } from '$lib/constants/backgrounds';
   import { addBackgroundFromAddress, previewBackgroundFromAddress, type BackgroundCategory } from '$lib/utils/api';
   import ColorPicker from './ColorPicker.svelte';
+  import OpacitySlider from './OpacitySlider.svelte';
+  import AmountField from '$lib/components/shared/AmountField.svelte';
+  import { amountProblem, unitText } from '$lib/settings/units';
   import { untrack } from 'svelte';
   import { errorReason } from '$lib/utils/errors';
   import { isSafeBackgroundUrl, cssUrl } from '$lib/components/background/backgroundUrl';
@@ -42,7 +45,8 @@
     INTERVAL_MIN,
     INTERVAL_MAX,
     DURATION_MIN,
-    DURATION_MAX
+    DURATION_MAX,
+    DURATION_DEFAULT
   } from '$lib/components/background/backgroundTiming';
   import {
     backgroundCapabilities,
@@ -157,7 +161,10 @@
     background?.type === 'slideshow' && background.images ? [...background.images] : []
   );
   // svelte-ignore state_referenced_locally
-  let slideshowInterval = $state(clampInterval(background?.interval));
+  let intervalText = $state(String(clampInterval(background?.interval)));
+  // Typed as text (AmountField): an amount outside INTERVAL_MIN–INTERVAL_MAX is refused, never clamped.
+  const slideshowInterval = $derived(Number(intervalText));
+  const intervalProblem = $derived(amountProblem(intervalText, { min: INTERVAL_MIN, max: INTERVAL_MAX, unit: 'seconds' }));
   // svelte-ignore state_referenced_locally
   let transitionEffect = $state<TransitionName>(slideshowTransition(background?.transition));
   // A stored name HOPS can't draw is shown as Crossfade and saved that way — and the picker says so.
@@ -180,7 +187,7 @@
   // picker says so (never a silent change).
   // svelte-ignore state_referenced_locally
   const intervalNormalised =
-    background?.type === 'slideshow' && background.interval !== undefined && background.interval !== slideshowInterval
+    background?.type === 'slideshow' && background.interval !== undefined && background.interval !== clampInterval(background.interval)
       ? String(background.interval) : null;
   // svelte-ignore state_referenced_locally
   const durationNormalised =
@@ -345,9 +352,9 @@
       const imagesChanged =
         slideshowImages.length !== initial.images.length || slideshowImages.some((u, i) => u !== initial.images[i]);
       if (owns(imagesChanged)) out.images = [...slideshowImages];
-      // Clamped; written when changed, or when the stored value needed clamping.
-      // A control that isn't shown never writes: its stored value is kept exactly.
-      slideshowInterval = clampInterval(Number(slideshowInterval));
+      // A typed interval outside its range is refused (never clamped). A stored one that needed clamping is
+      // shown clamped with a note and written clamped. A control that isn't shown never writes.
+      if (caps.interval && intervalProblem) return { problem: `Rotation interval: ${intervalProblem}.` };
       transitionDuration = clampDuration(Number(transitionDuration));
       if (caps.interval && (owns(slideshowInterval !== initial.interval) || intervalNormalised !== null)) {
         out.interval = slideshowInterval;
@@ -580,18 +587,15 @@
 
 <!-- One show-through opacity for this level's surface (call 2). -->
 {#if caps.opacity && backgroundType !== 'none'}
-  <div class="form-group">
-    <div class="slider-header">
-      <label for="bg-opacity">{caps.opacityLabel}: {Math.round(Number(surfaceOpacity) * 100)}%</label>
-      <button type="button" class="reset-link" onclick={() => surfaceOpacity = 1}><Icon icon={ACTIONS.reset.icon} width="14" />{ACTIONS.reset.label}</button>
-    </div>
-    <input id="bg-opacity" type="range" min="0" max="1" step="0.05" bind:value={surfaceOpacity} aria-describedby="bg-opacity-hint" />
-    <div class="slider-labels">
-      <span>See-through</span>
-      <span>Solid</span>
-    </div>
-    <p class="slider-hint" id="bg-opacity-hint">Lower lets what is behind this {caps.opacityNoun} show through.</p>
-  </div>
+  <OpacitySlider
+    id="bg-opacity"
+    label={caps.opacityLabel}
+    opacity={Number(surfaceOpacity)}
+    defaultValue={1}
+    resetValue={1}
+    hint="Lower lets what is behind this {caps.opacityNoun} show through."
+    onSelect={(v) => (surfaceOpacity = v ?? 1)}
+  />
 {/if}
 
 <!-- Overlay darkness and blur, where the level has its own (not folders: one overlay, at canvas level — call 1;
@@ -604,31 +608,29 @@
   </p>
 {/if}
 {#if caps.overlay && (backgroundType === 'image' || backgroundType === 'slideshow')}
-  <div class="form-group">
-    <div class="slider-header">
-      <!-- svelte-ignore a11y_label_has_associated_control -->
-      <label>Overlay darkness: {Math.round(overlayOpacity * 100)}%</label>
-      <button type="button" class="reset-link" onclick={() => overlayOpacity = 0.7}><Icon icon={ACTIONS.reset.icon} width="14" />{ACTIONS.reset.label}</button>
-    </div>
-    <input type="range" min="0" max="1" step="0.05" bind:value={overlayOpacity} />
-    <div class="slider-labels">
-      <span>Clear</span>
-      <span>Dark</span>
-    </div>
-  </div>
-
-  <div class="form-group">
-    <div class="slider-header">
-      <!-- svelte-ignore a11y_label_has_associated_control -->
-      <label>Overlay blur: {overlayBlur}px</label>
-      <button type="button" class="reset-link" onclick={() => overlayBlur = 10}><Icon icon={ACTIONS.reset.icon} width="14" />{ACTIONS.reset.label}</button>
-    </div>
-    <input type="range" min="0" max="20" step="1" bind:value={overlayBlur} />
-    <div class="slider-labels">
-      <span>None</span>
-      <span>Heavy</span>
-    </div>
-  </div>
+  <OpacitySlider
+    id="bg-overlay-darkness"
+    label="Overlay darkness"
+    opacity={overlayOpacity}
+    defaultValue={0.7}
+    resetValue={0.7}
+    minLabel="Clear"
+    maxLabel="Dark"
+    onSelect={(v) => (overlayOpacity = v ?? 0.7)}
+  />
+  <OpacitySlider
+    id="bg-overlay-blur"
+    label="Overlay blur"
+    opacity={overlayBlur}
+    defaultValue={10}
+    resetValue={10}
+    unit="px"
+    min={0}
+    max={20}
+    minLabel="None"
+    maxLabel="Heavy"
+    onSelect={(v) => (overlayBlur = v ?? 10)}
+  />
 {/if}
 
 <!-- The chosen picture (one picture): what it is, and whether it is kept in HOPS. -->
@@ -682,17 +684,15 @@
   {/if}
   {#if caps.interval}
   <div class="form-group">
-    <label for="interval">Rotation interval (seconds, {INTERVAL_MIN}–{INTERVAL_MAX})</label>
-    <input
+    <label for="interval">Rotation interval</label>
+    <AmountField
       id="interval"
-      class="bg-field"
-      type="number"
-      bind:value={slideshowInterval}
-      min={INTERVAL_MIN}
-      max={INTERVAL_MAX}
-      step="5"
-      onchange={() => (slideshowInterval = clampInterval(Number(slideshowInterval)))}
+      bind:value={intervalText}
+      unit={unitText('second', intervalText)}
+      error={intervalProblem ? `${intervalProblem}.` : null}
+      describedby="interval-hint"
     />
+    <small class="hint" id="interval-hint">How long each picture shows, from {INTERVAL_MIN} to {INTERVAL_MAX} seconds.</small>
     {#if intervalNormalised !== null}
       <p class="field-note" role="status">
         The stored interval ({intervalNormalised}) is outside {INTERVAL_MIN}–{INTERVAL_MAX} s; it is used as {clampInterval(background?.interval)} s and saved that way.
@@ -799,12 +799,21 @@
 
   {#if caps.duration}
   <div class="form-group">
-    <label for="transitionDuration">Transition duration ({transitionDuration}s)</label>
-    <input id="transitionDuration" type="range" bind:value={transitionDuration} min={DURATION_MIN} max={DURATION_MAX} step="0.5" class="range-input" disabled={transitionEffect === 'none'} />
-    <div class="range-labels">
-      <span>{DURATION_MIN}s</span>
-      <span>{DURATION_MAX}s</span>
-    </div>
+    <OpacitySlider
+      id="transitionDuration"
+      label="Transition duration"
+      opacity={transitionDuration}
+      defaultValue={DURATION_DEFAULT}
+      resetValue={DURATION_DEFAULT}
+      unit="s"
+      min={DURATION_MIN}
+      max={DURATION_MAX}
+      step={0.5}
+      minLabel="Quick"
+      maxLabel="Slow"
+      disabled={transitionEffect === 'none'}
+      onSelect={(v) => (transitionDuration = v ?? DURATION_DEFAULT)}
+    />
     {#if durationNormalised !== null}
       <p class="field-note" role="status">
         The stored transition duration ({durationNormalised}) is outside {DURATION_MIN}–{DURATION_MAX} s; it is used as {clampDuration(background?.transitionDuration)} s and saved that way.
@@ -950,22 +959,20 @@
     align-items: center;
     justify-content: center;
     height: 100%;
-    font-size: 0.7rem;
+    font-size: var(--font-tiny);
     color: var(--color-error-text);
     text-align: center;
   }
 
   .field-note {
     margin: 0.35rem 0 0;
-    font-size: 0.8rem;
+    font-size: var(--font-tiny);
     color: var(--color-warning);
   }
 
   .form-group label {
     display: block;
     margin-bottom: 0.5rem;
-    font-weight: 500;
-    color: var(--text-primary);
   }
 
   /* The on/off row: the setting's name, then a checkbox with the On/Off word (as Global settings). */
@@ -998,12 +1005,6 @@
     margin: 0;
   }
 
-  .slider-hint {
-    margin: 0.4rem 0 0;
-    font-size: 0.8rem;
-    color: var(--text-secondary);
-  }
-
   .toggle-text {
     font-weight: 500;
     color: var(--text-primary);
@@ -1024,7 +1025,7 @@
   }
   .toggle-hint {
     margin: 0.75rem 0 0 0;
-    font-size: 0.875rem;
+    font-size: var(--font-small);
     color: var(--text-secondary);
   }
 
@@ -1049,7 +1050,7 @@
   .radio-hint-text {
     margin: 0;
     flex: 1 1 16rem;
-    font-size: 0.875rem;
+    font-size: var(--font-small);
     color: var(--text-secondary);
   }
   .use-colour-btn,
@@ -1059,7 +1060,7 @@
     color: var(--text-primary);
     border-radius: 0.375rem;
     padding: 0.4rem 0.8rem;
-    font-size: 0.875rem;
+    font-size: var(--font-small);
     cursor: pointer;
   }
   .remove-kept-btn {
@@ -1085,7 +1086,7 @@
     gap: 0.5rem;
     margin: 0 0 0.5rem;
     color: var(--text-primary);
-    font-size: 0.9rem;
+    font-size: var(--font-small);
     line-height: 1.45;
   }
   .motion-note :global(svg) {
@@ -1096,7 +1097,7 @@
   .motion-note-kept {
     margin: 0.5rem 0 0;
     color: var(--text-secondary);
-    font-size: 0.85rem;
+    font-size: var(--font-small);
   }
   .open-settings-btn {
     display: inline-flex;
@@ -1108,7 +1109,7 @@
     color: var(--text-primary);
     border-radius: 0.375rem;
     padding: 0.4rem 0.8rem;
-    font-size: 0.875rem;
+    font-size: var(--font-small);
     cursor: pointer;
   }
   .open-settings-btn:hover {
@@ -1127,7 +1128,7 @@
     border-radius: 0.5rem;
     background: var(--bg-tertiary);
     color: var(--text-primary);
-    font-size: 0.9rem;
+    font-size: var(--font-small);
   }
   .overlay-note :global(svg) {
     flex-shrink: 0;
@@ -1138,13 +1139,13 @@
     flex-basis: 100%;
     padding-left: 1.6rem;
     color: var(--text-secondary);
-    font-size: 0.85rem;
+    font-size: var(--font-small);
   }
 
   .label-hint {
     font-weight: 400;
     color: var(--text-secondary);
-    font-size: 0.85rem;
+    font-size: var(--font-small);
   }
 
   /*
@@ -1160,12 +1161,7 @@
     --bgsec-error-text: var(--color-error-text);
   }
 
-  .form-group input[type="number"] {
-    width: 100%;
-  }
-
-  .bg-field,
-  .form-group .bg-field {
+  .bg-field {
     color: var(--bgsec-field-text);
     opacity: 1;
   }
@@ -1225,38 +1221,6 @@
     border-style: solid;
   }
 
-  .range-input {
-    width: 100%;
-    height: 8px;
-    -webkit-appearance: none;
-    appearance: none;
-    background: var(--bg-tertiary);
-    border-radius: 4px;
-    outline: none;
-  }
-
-  .range-input::-webkit-slider-thumb {
-    -webkit-appearance: none;
-    width: 20px;
-    height: 20px;
-    border-radius: 50%;
-    background: var(--accent);
-    cursor: pointer;
-  }
-
-  .range-input:disabled {
-    opacity: var(--disabled-opacity);
-    cursor: not-allowed;
-  }
-
-  .range-labels {
-    display: flex;
-    justify-content: space-between;
-    font-size: 0.75rem;
-    color: var(--text-secondary);
-    margin-top: 0.25rem;
-  }
-
   .selected-images {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
@@ -1285,7 +1249,7 @@
     color: white;
     padding: 0.125rem 0.375rem;
     border-radius: 0.25rem;
-    font-size: 0.75rem;
+    font-size: var(--font-tiny);
     font-weight: 500;
   }
 
@@ -1316,7 +1280,6 @@
   /* The chosen picture (one picture): its preview, its name, and the Online only mark when it isn't kept in HOPS. */
   .label-text {
     display: block;
-    font-weight: 600;
     margin-bottom: 0.5rem;
   }
 
@@ -1359,7 +1322,7 @@
   }
 
   .small {
-    font-size: 0.875rem;
+    font-size: var(--font-small);
   }
 
   .slide-online {
@@ -1383,7 +1346,6 @@
     display: flex;
     align-items: center;
     gap: 0.5rem;
-    font-size: 0.875rem;
     margin-bottom: 0.75rem;
   }
 
@@ -1709,58 +1671,4 @@
     z-index: 2;
   }
 
-  .slider-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-  }
-
-  .slider-header label {
-    font-weight: 500;
-    font-size: 0.875rem;
-    color: var(--text-primary);
-  }
-
-  .reset-link {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.25rem;
-    background: none;
-    border: none;
-    color: var(--accent-text);
-    cursor: pointer;
-    font-size: 0.8rem;
-    padding: 0;
-  }
-
-  .reset-link:hover {
-    text-decoration: underline;
-  }
-
-  input[type="range"] {
-    width: 100%;
-    height: 8px;
-    -webkit-appearance: none;
-    appearance: none;
-    background: var(--bg-tertiary);
-    border-radius: 4px;
-    outline: none;
-  }
-
-  input[type="range"]::-webkit-slider-thumb {
-    -webkit-appearance: none;
-    width: 20px;
-    height: 20px;
-    border-radius: 50%;
-    background: var(--accent);
-    cursor: pointer;
-  }
-
-  .slider-labels {
-    display: flex;
-    justify-content: space-between;
-    font-size: 0.75rem;
-    color: var(--text-secondary);
-    margin-top: 0.25rem;
-  }
 </style>

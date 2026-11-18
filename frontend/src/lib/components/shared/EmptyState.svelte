@@ -11,6 +11,7 @@
    * (`clear.focus`, usually the Search box): the button itself goes away as the list comes back.
    */
   import Icon from '@iconify/svelte';
+  import Button from './Button.svelte';
   import { tick, type Snippet } from 'svelte';
 
   interface Props {
@@ -39,6 +40,6 @@
   {#if icon && !clear}<Icon {icon} />{/if}
   <p>{#if children}{@render children()}{:else}{text}{/if}</p>
   {#if clear}
-    <button type="button" class="btn-secondary" onclick={() => void doClear()}>{clear.label}</button>
+    <Button variant="secondary" onclick={() => void doClear()}>{clear.label}</Button>
   {/if}
 </div>

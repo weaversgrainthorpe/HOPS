@@ -1,4 +1,5 @@
 <script lang="ts">
+  import AmountField from '$lib/components/shared/AmountField.svelte';
   import { globalAnimations, animationsValue } from '$lib/settings/globalAnimations';
   import LoadError from '$lib/components/shared/LoadError.svelte';
   import { errorReason, errorReasonInline } from '$lib/utils/errors';
@@ -536,6 +537,14 @@
   }
 </script>
 
+<!-- The hours-or-days choice after an amount (AmountField's unit choice). -->
+{#snippet hoursDays(s: SettingDef)}
+  <select aria-label="Unit" data-unit-for={s.key} bind:value={units[s.key]}>
+    <option value="hours">hours</option>
+    <option value="days">days</option>
+  </select>
+{/snippet}
+
 <h2 class="section-title">Global settings</h2>
 {#if !loading && !loadError && grouped.length > 0}
   <!-- Phones: the groups as a chip row at the top of the page; wider, the sidebar lists them. -->
@@ -706,51 +715,29 @@
                   </label>
                   {#if ticked[s.key]}
                     {#if isHoursDays(s)}
-                      <div class="mb-input">
-                        <input
-                          id={`setting-${s.key}-amount`}
-                          type="text"
-                          inputmode="decimal"
-                          aria-label={`${labelFor(s.key)}: amount`}
-                          bind:value={drafts[s.key]}
-                        />
-                        <select aria-label="Unit" data-unit-for={s.key} bind:value={units[s.key]}>
-                          <option value="hours">hours</option>
-                          <option value="days">days</option>
-                        </select>
-                      </div>
+                      <AmountField
+                        id={`setting-${s.key}-amount`}
+                        decimal
+                        ariaLabel={`${labelFor(s.key)}: amount`}
+                        bind:value={drafts[s.key]}
+                      >
+                        {#snippet unitChoice()}{@render hoursDays(s)}{/snippet}
+                      </AmountField>
                     {:else}
-                      <div class="mb-input">
-                        <input
-                          id={`setting-${s.key}-amount`}
-                          type="number"
-                          min="1"
-                          max={s.max || undefined}
-                          style:width={numberWidth(s)}
-                          aria-label={`${labelFor(s.key)}: amount`}
-                          aria-describedby={fixedUnit(s) ? `setting-${s.key}-unit` : undefined}
-                          bind:value={drafts[s.key]}
-                        />
-                        {#if fixedUnit(s)}
-                          <span class="mb-unit" id={`setting-${s.key}-unit`}>{unitText(fixedUnit(s)!, drafts[s.key])}</span>
-                        {/if}
-                      </div>
+                      <AmountField
+                        id={`setting-${s.key}-amount`}
+                        width={numberWidth(s)}
+                        ariaLabel={`${labelFor(s.key)}: amount`}
+                        unit={fixedUnit(s) ? unitText(fixedUnit(s)!, drafts[s.key]) : undefined}
+                        bind:value={drafts[s.key]}
+                      />
                     {/if}
                   {/if}
                 </div>
               {:else if isHoursDays(s)}
-                <div class="mb-input">
-                  <input
-                    id={`setting-${s.key}`}
-                    type="text"
-                    inputmode="decimal"
-                    bind:value={drafts[s.key]}
-                  />
-                  <select aria-label="Unit" data-unit-for={s.key} bind:value={units[s.key]}>
-                    <option value="hours">hours</option>
-                    <option value="days">days</option>
-                  </select>
-                </div>
+                <AmountField id={`setting-${s.key}`} decimal bind:value={drafts[s.key]}>
+                  {#snippet unitChoice()}{@render hoursDays(s)}{/snippet}
+                </AmountField>
               {:else if (s.type === 'log_level' || s.type === 'enum') && s.enum}
                 <select id={`setting-${s.key}`} bind:value={drafts[s.key]} disabled={!!readOnlyWhy(s)}>
                   {#each s.enum as opt (opt)}
@@ -797,50 +784,31 @@
                     <ActionButton action="add" onclick={() => addCidr(s)} />
                   </div>
                   {#if cidrInputErrors[s.key]}
-                    <div class="error inline">{cidrInputErrors[s.key]}</div>
+                    <p class="field-error" role="alert">{cidrInputErrors[s.key]}</p>
                   {/if}
                 </div>
               {:else if s.type === 'bytes'}
-                <div class="mb-input">
-                  <input
-                    id={`setting-${s.key}`}
-                    type="text"
-                    inputmode="decimal"
-                    bind:value={drafts[s.key]}
-                    aria-describedby={`setting-${s.key}-unit`}
-                  />
-                  <span class="mb-unit" id={`setting-${s.key}-unit`}>MB</span>
-                </div>
+                <AmountField id={`setting-${s.key}`} decimal unit="MB" bind:value={drafts[s.key]} />
                 {#if s.adjustedFrom}
                   <div class="adjusted inline" role="status">{adjustmentNotice(s)} Save to confirm.</div>
                 {/if}
               {:else if fixedUnit(s)}
-                <div class="mb-input">
-                  <input
-                    id={`setting-${s.key}`}
-                    type="number"
-                    style:width={numberWidth(s)}
-                    bind:value={drafts[s.key]}
-                    min={s.min || undefined}
-                    max={s.max || undefined}
-                    aria-describedby={`setting-${s.key}-unit`}
-                  />
-                  <span class="mb-unit" id={`setting-${s.key}-unit`}>{unitText(fixedUnit(s)!, drafts[s.key])}</span>
-                </div>
-              {:else}
-                <input
+                <AmountField
                   id={`setting-${s.key}`}
-                  type="number"
-                  style:width={numberWidth(s)}
+                  width={numberWidth(s)}
+                  unit={unitText(fixedUnit(s)!, drafts[s.key])}
                   bind:value={drafts[s.key]}
-                  min={s.min || undefined}
-                  max={s.max || undefined}
+                />
+              {:else}
+                <AmountField
+                  id={`setting-${s.key}`}
+                  width={numberWidth(s)}
                   readonly={!!readOnlyWhy(s)}
-                  aria-readonly={readOnlyWhy(s) ? 'true' : undefined}
+                  bind:value={drafts[s.key]}
                 />
               {/if}
               {#if perKeyError[s.key]}
-                <div class="error inline">{perKeyError[s.key]}</div>
+                <p class="field-error" role="alert">{perKeyError[s.key]}</p>
               {/if}
               </div>
               <div class="row-actions">
@@ -916,7 +884,6 @@
   }
 
   .row-label .label-text {
-    font-weight: 600;
     display: flex;
     align-items: center;
     flex-wrap: wrap;
@@ -925,7 +892,7 @@
 
   .desc {
     color: var(--text-secondary);
-    font-size: 0.92rem;
+    font-size: var(--font-small);
     margin: 0.25rem 0 0.5rem;
   }
 
@@ -940,12 +907,12 @@
     border-radius: 0.25rem;
     background: var(--bg-tertiary);
     color: var(--text-primary);
-    font-size: 0.92rem;
+    font-size: var(--font-small);
   }
 
   .meta {
     color: var(--text-secondary);
-    font-size: 0.78rem;
+    font-size: var(--font-tiny);
     display: flex;
     align-items: center;
     gap: 0.75rem;
@@ -1022,7 +989,7 @@
     border: 1px solid var(--border);
     border-radius: 0.375rem;
     padding: 0.25rem 0.4rem 0.25rem 0.6rem;
-    font-size: 0.9rem;
+    font-size: var(--font-small);
     align-self: flex-start;
     max-width: 100%;
   }
@@ -1054,7 +1021,7 @@
   .cidr-empty {
     color: var(--text-secondary);
     font-style: italic;
-    font-size: 0.88rem;
+    font-size: var(--font-small);
   }
 
   .cidr-add {
@@ -1084,7 +1051,7 @@
   }
   .adjusted.inline {
     margin-top: 0.4rem;
-    font-size: 0.85rem;
+    font-size: var(--font-small);
     color: var(--text-primary);
   }
   .zero-off {
@@ -1093,21 +1060,6 @@
     flex-wrap: wrap;
     gap: 0.5rem 1rem;
   }
-  .mb-input {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-  }
-  .mb-input input {
-    flex: none;
-    width: calc(9ch + 1.5rem);
-    min-width: 0;
-  }
-  .mb-unit {
-    color: var(--text-secondary);
-    font-weight: 600;
-  }
-
   /* Restart-pill is now .badge.badge--warning.badge--pill — see app.css */
 
   /* The start couldn't use the saved port (error), stored limits adjusted on load (information): app.css
@@ -1130,7 +1082,7 @@
     border-left: 3px solid var(--color-warning);
     border-radius: 0.25rem;
     background: var(--bg-tertiary);
-    font-size: 0.92rem;
+    font-size: var(--font-small);
   }
 
   /* A collapsed group (Advanced): its button, and a line saying what is inside. */
@@ -1155,12 +1107,6 @@
     margin: 0;
   }
 
-  .error {
-    color: var(--color-error-text);
-  }
-  .error.inline {
-    font-size: 0.85rem;
-  }
 
   .muted {
     color: var(--text-secondary);

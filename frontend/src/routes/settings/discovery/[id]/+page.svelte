@@ -3,6 +3,10 @@
   import { iconSrc } from '$lib/utils/packagedIcon';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import PanelClose from '$lib/components/shared/PanelClose.svelte';
+  import SearchField from '$lib/components/shared/SearchField.svelte';
+  import TickAll from '$lib/components/shared/TickAll.svelte';
+  import EmptyState from '$lib/components/shared/EmptyState.svelte';
+  import { nothingMatches, clearLabel } from '$lib/utils/noMatch';
   import LoadError from '$lib/components/shared/LoadError.svelte';
   import { errorReason, errorReasonInline } from '$lib/utils/errors';
   import { warningsHeading } from '$lib/utils/scanWarnings';
@@ -118,11 +122,27 @@
       diffError = e instanceof Error ? e.message : 'Could not load the comparison';
     });
   });
-  const visibleResults = $derived(
+  // The search (SearchField, rulebook 28): name, address, host or category.
+  let resultQuery = $state('');
+  let resultSearchBox = $state<HTMLInputElement>();
+  const diffShown = $derived(
     diff?.comparable && diffFilter === 'new'
       ? results.filter((r) => diff!.states[r.id] === 'new' || diff!.states[r.id] === 'changed')
       : results
   );
+  const visibleResults = $derived.by(() => {
+    const q = resultQuery.trim().toLowerCase();
+    if (!q) return diffShown;
+    return diffShown.filter((r) =>
+      [r.suggestedName, r.suggestedUrl, r.host, r.hostname ?? '', r.category].some((t) => t.toLowerCase().includes(q))
+    );
+  });
+  const resultsFiltered = $derived(visibleResults.length < results.length);
+  const allShownTicked = $derived(
+    visibleResults.some((r) => r.curateState !== 'promoted') &&
+      visibleResults.every((r) => r.curateState === 'promoted' || selected[r.id])
+  );
+  const someShownTicked = $derived(visibleResults.some((r) => r.curateState !== 'promoted' && selected[r.id]));
   function fmtDay(ts?: string): string {
     if (!ts) return '';
     const d = new Date(ts);
@@ -867,7 +887,7 @@
               <button type="button" aria-pressed={diffFilter === 'gone'} onclick={() => (diffFilter = 'gone')}>Gone <span class="count" aria-label={`${diff.counts.gone} in all`}>{diff.counts.gone}</span></button>
             </div>
             {#if hiddenTicked > 0}
-              <p class="muted" data-testid="hidden-ticked">{hiddenTickedMessage(hiddenTicked)} <Button variant="secondary" size="small" onclick={() => (diffFilter = 'all')}>Show all</Button></p>
+              <p class="muted" data-testid="hidden-ticked">{hiddenTickedMessage(hiddenTicked)} <Button variant="secondary" size="small" onclick={() => { diffFilter = 'all'; resultQuery = ''; }}>Show all</Button></p>
             {/if}
           {:else}
             <div class="diff-summary" data-testid="diff-summary">First scan of this range — nothing to compare.</div>
@@ -921,7 +941,10 @@
         <p class="muted">No results yet…</p>
       {/if}
     {:else}
-      {#if visibleResults.length === 0}
+      <SearchField bind:value={resultQuery} bind:input={resultSearchBox} placeholder="Name, address or category…" />
+      {#if visibleResults.length === 0 && resultQuery.trim()}
+        <EmptyState text={nothingMatches(resultQuery)} clear={{ label: clearLabel(), onclick: () => (resultQuery = ''), focus: () => resultSearchBox }} />
+      {:else if visibleResults.length === 0}
         <p class="muted" data-testid="nothing-new">Nothing new since the {fmtDay(diff?.baseline?.createdAt)} scan. Choose "All" to see everything this scan found.</p>
       {/if}
       {#if listNotice}
@@ -932,15 +955,14 @@
       {/if}
       <div class="curate-toolbar">
         <div class="bulk">
-          <Button variant="secondary" size="small" onclick={() => toggleAll(true)}>Tick all</Button>
-          <Button variant="secondary" size="small" onclick={() => toggleAll(false)}>Untick all</Button>
+          <TickAll checked={allShownTicked} some={someShownTicked} filtered={resultsFiltered} disabled={visibleResults.length === 0} onchange={toggleAll} />
           <Button variant="secondary" size="small" onclick={selectAllHigh}>Tick all likely matches</Button>
         </div>
         <div class="bulk">
           {#if promotedCount > 0}
             <span class="muted">{promotedCount} already added ·</span>
           {/if}
-          <span class="muted">{selectedCount} selected</span>
+          <span class="muted">{selectedCount} ticked</span>
           <Button
             variant="primary"
             icon="mdi:check-bold"
@@ -1173,11 +1195,11 @@
 <style>
   /* Width, title and header-action layout come from the settings shell. */
   .page { color: var(--text-primary); }
-  .sub { color: var(--text-secondary); font-size: 0.9rem; margin-top: 0.2rem; }
+  .sub { color: var(--text-secondary); font-size: var(--font-small); margin-top: 0.2rem; }
 
   .muted { color: var(--text-secondary); }
-  .small { font-size: 0.8rem; }
-  .edited-mark { margin-left: 0.35rem; font-size: 0.7rem; }
+  .small { font-size: var(--font-tiny); }
+  .edited-mark { margin-left: 0.35rem; font-size: var(--font-tiny); }
   .looks-note { margin-top: 0.2rem; }
   .list-notice {
     display: flex;
@@ -1218,13 +1240,13 @@
   .progress-label { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.4rem; }
   .recent {
     color: var(--text-secondary);
-    font-size: 0.82rem;
+    font-size: var(--font-small);
     margin: 0 0 0.5rem 1rem;
     opacity: 0.85;
   }
   .phase {
     color: var(--text-secondary);
-    font-size: 0.88rem;
+    font-size: var(--font-small);
     margin: 0.25rem 0 0.4rem 1rem;
     font-style: italic;
   }
@@ -1242,10 +1264,10 @@
     gap: 0.4rem;
     color: #f59e0b;
     font-weight: 600;
-    font-size: 0.9rem;
+    font-size: var(--font-small);
     margin-bottom: 0.3rem;
   }
-  .warnings ul { margin: 0; padding-left: 1.4rem; font-size: 0.88rem; }
+  .warnings ul { margin: 0; padding-left: 1.4rem; font-size: var(--font-small); }
   .warnings li { margin: 0.15rem 0; }
   .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
   .dot-running { background: var(--accent); animation: pulse 1.2s infinite; }
@@ -1323,7 +1345,7 @@
     align-items: center;
     gap: 0.3rem;
     color: var(--text-secondary);
-    font-size: 0.88rem;
+    font-size: var(--font-small);
   }
 
   /* Promoted rows fade slightly to signal "this one's done"; the icon in

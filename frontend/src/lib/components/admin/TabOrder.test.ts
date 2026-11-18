@@ -94,7 +94,7 @@ describe('Tab order page', () => {
     render(TabOrder, { dashboardId: 'd1' });
     await tickRow('t1');
     await tickRow('t2');
-    await fireEvent.input(screen.getByRole('spinbutton'), { target: { value: '4' } });
+    await fireEvent.input(screen.getByLabelText('Move ticked to position'), { target: { value: '4' } });
     await fireEvent.click(btn('Move'));
     expect(rows()).toEqual(['t3', 't4', 't5', 't1', 't2', 't6']);
   });
@@ -232,24 +232,27 @@ describe('Tab order page', () => {
   it('Move to position is off with an empty or fractional box, and says why', async () => {
     render(TabOrder, { dashboardId: 'd1' });
     await tickRow('t1');
-    const box = screen.getByRole('spinbutton');
+    const box = screen.getByLabelText('Move ticked to position');
     await fireEvent.input(box, { target: { value: '' } });
     expect(btn('Move').disabled).toBe(true);
-    expect(screen.getByText('Type a whole number from 1 to 6.')).toBeTruthy();
+    expect(screen.getByText('Enter a whole number from 1 to 6.')).toBeTruthy();
     await fireEvent.input(box, { target: { value: '2.5' } });
     expect(btn('Move').disabled).toBe(true);
     expect(rows()).toEqual(SIX);
   });
 
-  it('an out-of-range position is clamped and the box shows where the block went', async () => {
+  it('an out-of-range position is refused with the range, never clamped (rulebook 21)', async () => {
     render(TabOrder, { dashboardId: 'd1' });
     await tickRow('t1');
     await tickRow('t2');
-    const box = screen.getByRole('spinbutton') as HTMLInputElement;
+    const box = screen.getByLabelText('Move ticked to position') as HTMLInputElement;
     await fireEvent.input(box, { target: { value: '99' } });
+    expect(btn('Move').disabled).toBe(true);
+    expect(screen.getByText('Enter a whole number from 1 to 5.')).toBeTruthy();
+    expect(box.value).toBe('99');
+    await fireEvent.input(box, { target: { value: '5' } });
     await fireEvent.click(btn('Move'));
     expect(rows()).toEqual(['t3', 't4', 't5', 't6', 't1', 't2']);
-    expect(box.value).toBe('5');
   });
 
   it('config changed elsewhere while open: Save sends nothing, merges onto the latest, second Save uses the new revision', async () => {

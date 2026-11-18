@@ -23,6 +23,7 @@
   import DetectorEditModal from '$lib/components/admin/DetectorEditModal.svelte';
   import DetectorHonestyNote from '$lib/components/settings/DetectorHonestyNote.svelte';
   import Pager from '$lib/components/shared/Pager.svelte';
+  import SearchField from '$lib/components/shared/SearchField.svelte';
   import EmptyState from '$lib/components/shared/EmptyState.svelte';
   import SortBy from '$lib/components/shared/SortBy.svelte';
   import { clearLabel, nothingMatches } from '$lib/utils/noMatch';
@@ -74,8 +75,17 @@
     }
   }
 
+  // The search (SearchField, rulebook 28): name, category or a port.
+  let query = $state('');
+  let searchBox = $state<HTMLInputElement>();
+  const matchesQuery = (d: DiscoveryDetector) => {
+    const q = query.trim().toLowerCase();
+    if (!q) return true;
+    return [d.name, categoryLabel(d.category), d.ports.join(' ')].some((t) => t.toLowerCase().includes(q));
+  };
   const filtered = $derived(
     (filter === 'all' ? detectors : detectors.filter((d) => d.source === filter))
+      .filter(matchesQuery)
       .slice()
       .sort((a, b) => {
         const av = sortValue(a, sortKey);
@@ -401,6 +411,7 @@
   <DetectorHonestyNote />
 
   <div class="filter-bar">
+    <SearchField bind:value={query} bind:input={searchBox} placeholder="Name, category or port…" oninput={() => (page = 1)} />
     <div class="filter-toggles" role="group" aria-label="Show">
       <button type="button" aria-pressed={filter === 'all'} onclick={() => setFilter('all')} bind:this={allChip}>
         All <span class="count" aria-label={`${counts.all} in all`}>{counts.all}</span>
@@ -447,10 +458,13 @@
   {:else if filtered.length === 0}
     {#if detectors.length === 0}
       <EmptyState icon="mdi:radar" text="No detectors yet. Click Add detector at the top of the page to add one." />
-    {:else if filter === 'user'}
+    {:else if filter === 'user' && !query.trim()}
       <EmptyState icon="mdi:radar" text="No detectors of your own yet. Click Add detector at the top of the page to add one." />
     {:else}
-      <EmptyState text={nothingMatches('', [FILTER_LABEL[filter]])} clear={{ label: clearLabel([FILTER_LABEL[filter]]), onclick: () => setFilter('all'), focus: () => allChip }} />
+      <EmptyState
+        text={nothingMatches(query, [FILTER_LABEL[filter]])}
+        clear={{ label: clearLabel([FILTER_LABEL[filter]]), onclick: () => { query = ''; setFilter('all'); }, focus: () => (query.trim() ? searchBox : allChip) }}
+      />
     {/if}
   {:else}
     <div class="table-scroll"><table class="data-table detectors">
@@ -597,7 +611,7 @@
   .page { color: var(--text-primary); }
   /* .lede ships from app.css */
   .muted { color: var(--text-secondary); }
-  .muted.small { font-size: 0.82rem; }
+  .muted.small { font-size: var(--font-small); }
 
   .filter-bar { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 0.75rem 1rem; margin-bottom: 1rem; }
   .notice { margin-bottom: 1rem; }
@@ -608,7 +622,7 @@
   .stale-banner { flex-wrap: wrap; gap: 0.6rem; padding: 0.6rem 0.8rem; }
   .stale-text { flex: 1 1 16rem; min-width: 0; }
   .stale-actions { display: inline-flex; gap: 0.4rem; flex-wrap: wrap; }
-  .compare { display: grid; grid-template-columns: 9rem 1fr 1fr; gap: 0.4rem 0.8rem; font-size: 0.88rem; margin-top: 0.6rem; }
+  .compare { display: grid; grid-template-columns: 9rem 1fr 1fr; gap: 0.4rem 0.8rem; font-size: var(--font-small); margin-top: 0.6rem; }
   .compare-head { font-weight: 600; border-bottom: 1px solid var(--border); padding-bottom: 0.3rem; }
   .compare-label { color: var(--text-secondary); }
   .compare-col { list-style: none; margin: 0; padding: 0; overflow-wrap: anywhere; }
@@ -617,14 +631,14 @@
 
   /* table.detectors chrome ships from .data-table (its headers don't sort: Sort by does). Only the
      disabled-row tweak specific to this page remains. */
-  table.detectors th, table.detectors td { padding: 0.6rem var(--space-3); font-size: 0.92rem; vertical-align: middle; }
+  table.detectors th, table.detectors td { padding: 0.6rem var(--space-3); font-size: var(--font-small); vertical-align: middle; }
   table.detectors tbody.disabled { opacity: 0.55; }
   /* One detector = one <tbody class="row-group"> (app.css), as Discovery's results. */
   .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 
   .icon-cell { width: 36px; text-align: center; }
   .name { font-weight: 500; }
-  .desc { color: var(--text-secondary); font-size: 0.82rem; margin-top: 0.1rem; }
+  .desc { color: var(--text-secondary); font-size: var(--font-small); margin-top: 0.1rem; }
 
   /* .badge / .badge--{tone} live in app.css: the words as written ("Built-in"), never forced capitals. */
   .badge--warning.badge--pill,

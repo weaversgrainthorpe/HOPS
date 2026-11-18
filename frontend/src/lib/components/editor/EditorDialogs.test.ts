@@ -443,7 +443,7 @@ describe('FolderEditModal background', () => {
     await fireEvent.input(within(bgDialog).getByRole('searchbox', { name: 'Search' }), { target: { value: 'Dark server racks' } });
     await fireEvent.click(await within(bgDialog).findByRole('button', { name: 'Choose Dark server racks' }));
     expect(screen.queryByText(/Overlay darkness/i)).toBeNull();
-    await fireEvent.input(document.getElementById('bg-opacity')!, { target: { value: '0.5' } }); // the picker's own slider
+    await fireEvent.input(document.getElementById('bg-opacity')!, { target: { value: '50' } }); // the picker's own slider
     await fireEvent.click(within(screen.getByRole('dialog', { name: /background$/i })).getByRole('button', { name: 'Save' }));
     await tick();
     expect(screen.queryByRole('heading', { name: /Folder background/i })).toBeNull();

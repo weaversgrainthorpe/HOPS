@@ -105,13 +105,13 @@ describe('BackgroundSection renders exactly the capability table', () => {
     const slider = screen.getByLabelText(/^(Background|Picture) opacity/);
     expect(screen.getByText(/^Overlay darkness/)).toBeInTheDocument();
     expect(screen.queryByText(SEE_THROUGH_NOTE)).toBeNull();
-    await fireEvent.input(slider, { target: { value: '0.5' } });
+    await fireEvent.input(slider, { target: { value: '50' } });
     expect(screen.queryByText(/^Overlay darkness/)).toBeNull();
     expect(screen.getByText(SEE_THROUGH_NOTE)).toBeInTheDocument();
     // Saved see-through: the stored darkness and blur are kept exactly.
     const r = (component as unknown as { build(): { ok: boolean; value?: Background } }).build();
     expect(r).toEqual({ ok: true, value: { ...slideshow(), opacity: 0.5 } });
-    await fireEvent.input(slider, { target: { value: '1' } });
+    await fireEvent.input(slider, { target: { value: '100' } });
     expect(screen.getByText(/^Overlay darkness/)).toBeInTheDocument();
     expect(screen.queryByText(SEE_THROUGH_NOTE)).toBeNull();
   });

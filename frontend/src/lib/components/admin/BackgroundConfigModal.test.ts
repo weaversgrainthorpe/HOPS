@@ -232,7 +232,7 @@ describe('BackgroundConfigModal at every level', () => {
     it('a slideshow keeps a stored value, and changing one field writes only that field', async () => {
       const bg: Background = { type: 'slideshow', images: ['/presets/network-grid.jpg'], value: '/backgrounds/old.jpg' };
       const { onSave } = open('folder', structuredClone(bg));
-      await fireEvent.input(screen.getByLabelText(/^(Background|Picture) opacity/), { target: { value: '0.5' } });
+      await fireEvent.input(screen.getByLabelText(/^(Background|Picture) opacity/), { target: { value: '50' } });
       await save();
       expect(onSave.mock.calls[0][0]).toEqual({ ...bg, opacity: 0.5 });
     });
@@ -281,14 +281,14 @@ describe('BackgroundConfigModal at every level', () => {
     expect(onSave).toHaveBeenCalledWith({ inherit: true });
   });
 
-  it('one opacity slider writes background.opacity (0–1)', async () => {
+  it('one opacity slider (the shared OpacitySlider, in %) writes background.opacity (0–1)', async () => {
     const { onSave } = open('folder', { type: 'image', value: '/presets/network-grid.jpg' });
     const slider = screen.getByLabelText(/^(Background|Picture) opacity/) as HTMLInputElement;
     expect(slider.type).toBe('range');
     expect(slider.min).toBe('0');
-    expect(slider.max).toBe('1');
-    expect(slider.value).toBe('1');
-    await fireEvent.input(slider, { target: { value: '0.5' } });
+    expect(slider.max).toBe('100');
+    expect(slider.value).toBe('100');
+    await fireEvent.input(slider, { target: { value: '50' } });
     await save();
     expect((onSave.mock.calls[0][0] as Background).opacity).toBe(0.5);
   });
@@ -431,8 +431,8 @@ describe('BackgroundConfigModal at every level', () => {
 
     it('the inputs carry the bounds', () => {
       open('tab', { type: 'slideshow', images: imgs });
-      expect(interval().min).toBe('5');
-      expect(interval().max).toBe('3600');
+      // The interval says its range in its hint (AmountField: text, refused out of range).
+      expect(screen.getByText('How long each picture shows, from 5 to 3600 seconds.')).toBeInTheDocument();
       expect(duration().min).toBe('0.5');
       expect(duration().max).toBe('5');
     });
@@ -448,19 +448,19 @@ describe('BackgroundConfigModal at every level', () => {
       expect(onSave.mock.calls[0][0]).toEqual({ type: 'slideshow', images: imgs, interval: 5, transitionDuration: 5 });
     });
 
-    it('a typed value outside the bounds is clamped in the input and on Save', async () => {
+    it('a typed interval outside the bounds is refused with the range, never clamped (rulebook 21)', async () => {
       const { onSave } = open('tab', { type: 'slideshow', images: imgs, interval: 30 });
-      await fireEvent.input(interval(), { target: { value: '0.1' } });
-      await fireEvent.change(interval());
-      expect(interval().value).toBe('5');
-      await fireEvent.input(interval(), { target: { value: '99999' } });
-      await fireEvent.change(interval());
-      expect(interval().value).toBe('3600');
-      // Typed and saved without a change event: still clamped.
-      await fireEvent.input(interval(), { target: { value: '-5' } });
+      for (const typed of ['0.1', '99999', '-5', '4']) {
+        await fireEvent.input(interval(), { target: { value: typed } });
+        expect(interval().value).toBe(typed);
+        expect(interval().getAttribute('aria-invalid')).toBe('true');
+        expect(screen.getAllByText('Enter a whole number of seconds from 5 to 3600.').length).toBeGreaterThan(0);
+        await save();
+        expect(onSave).not.toHaveBeenCalled();
+      }
+      await fireEvent.input(interval(), { target: { value: '3600' } });
       await save();
-      expect(onSave.mock.calls[0][0]).toEqual({ type: 'slideshow', images: imgs, interval: 5 });
-      expect(interval().value).toBe('5');
+      expect(onSave.mock.calls[0][0]).toEqual({ type: 'slideshow', images: imgs, interval: 3600 });
     });
 
     it('in-range values show no note and round-trip unchanged', async () => {

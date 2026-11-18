@@ -3,7 +3,8 @@
   // text the page must contain. Saved with the dialog. An SSH tile has only the timeout (the other
   // two are about web answers). `valid` reports whether every shown field is acceptable.
   import { parseUpCodes } from '$lib/editor/upCodes';
-  import { unitText } from '$lib/settings/units';
+  import { unitText, amountProblem } from '$lib/settings/units';
+  import AmountField from '$lib/components/shared/AmountField.svelte';
 
   interface Props {
     ssh: boolean;
@@ -20,13 +21,7 @@
 
   const uid = `status-rules-${Math.random().toString(36).slice(2, 9)}`;
 
-  const timeoutError = $derived.by<string | null>(() => {
-    const t = timeoutSeconds.trim();
-    if (t === '') return null;
-    return /^[0-9]{1,3}$/.test(t) && Number(t) >= 1 && Number(t) <= 60
-      ? null
-      : 'Enter a whole number of seconds from 1 to 60';
-  });
+  const timeoutError = $derived(amountProblem(timeoutSeconds, { min: 1, max: 60, optional: true, unit: 'seconds' }));
   const codesError = $derived.by<string | null>(() => {
     if (ssh || upMode !== 'custom') return null;
     const r = parseUpCodes(upCodes);
@@ -46,17 +41,14 @@
 <div class="rules">
   <div class="field">
     <label for="{uid}-timeout">Wait for an answer for</label>
-    <span class="with-unit">
-      <input id="{uid}-timeout" type="text" inputmode="numeric" bind:value={timeoutSeconds}
-        aria-invalid={timeoutError ? 'true' : undefined}
-        aria-describedby="{timeoutError ? `${uid}-timeout-err` : `${uid}-timeout-hint`} {uid}-timeout-unit" />
-      <span class="setting-unit" id="{uid}-timeout-unit">{unitText('second', timeoutSeconds.trim())}</span>
-    </span>
-    {#if timeoutError}
-      <p id="{uid}-timeout-err" class="field-error" role="alert">{timeoutError}</p>
-    {:else}
-      <small id="{uid}-timeout-hint" class="hint">Leave empty to use the dashboard's setting</small>
-    {/if}
+    <AmountField
+      id="{uid}-timeout"
+      bind:value={timeoutSeconds}
+      unit={unitText('second', timeoutSeconds.trim())}
+      error={timeoutError}
+      describedby="{uid}-timeout-hint"
+    />
+    <small id="{uid}-timeout-hint" class="hint">Leave empty to use the dashboard's setting</small>
   </div>
 
   {#if !ssh}
@@ -97,8 +89,6 @@
 <style>
   .rules { display: flex; flex-direction: column; gap: 0.8rem; margin-top: 0.6rem; }
   .field { display: flex; flex-direction: column; gap: 0.3rem; border: none; padding: 0; margin: 0; }
-  label, legend { font-size: 0.875rem; font-weight: 500; color: var(--text-primary); padding: 0; }
+  label, legend { padding: 0; }
   .choice { display: flex; align-items: center; gap: 0.3rem; font-weight: 400; cursor: pointer; }
-  .hint { color: var(--text-secondary); font-size: 0.8rem; }
-  .with-unit { display: inline-flex; align-items: center; gap: 0.5rem; }
 </style>

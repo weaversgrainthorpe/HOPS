@@ -17,6 +17,8 @@
   import LoadError from '$lib/components/shared/LoadError.svelte';
   import { errorReason } from '$lib/utils/errors';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
+  import Button from '$lib/components/shared/Button.svelte';
+  import AmountField from '$lib/components/shared/AmountField.svelte';
   import type { DashboardSettings } from '$lib/types';
   import {
     getDashboardSettings,
@@ -29,7 +31,7 @@
   import { migrationFailure } from '$lib/stores/config';
   import StatusCheckSetting from '../editor/StatusCheckSetting.svelte';
   import { contextForTab, gateSetting, type GateSetting } from '$lib/editor/statusChecks';
-  import { unitText, withUnit, parseAmount, zeroOffOnAmount, type UnitWord } from '$lib/settings/units';
+  import { unitText, withUnit, parseAmount, zeroOffOnAmount, amountProblem, type UnitWord } from '$lib/settings/units';
 
   interface Props {
     dashboardId: string;
@@ -164,11 +166,11 @@
       const p = parseAmount(Number.isNaN(v) ? '' : v, { max: globalOf(r)?.max });
       return p.ok ? null : `${p.error}.`;
     }
-    const min = r.min ?? 0;
-    if (typeof v !== 'number' || !Number.isInteger(v) || v < min) {
-      return `Enter a whole number of at least ${min}.`;
-    }
-    return null;
+    const p = amountProblem(typeof v === 'number' && !Number.isNaN(v) ? String(v) : '', {
+      min: r.min ?? 0,
+      unit: r.unit ? `${r.unit}s` : undefined
+    });
+    return p ? `${p}.` : null;
   }
   let hasInvalid = $derived(ROWS.some((r) => rowProblem(r) !== null));
   $effect(() => {
@@ -245,7 +247,7 @@
       </div>
       <div class="row-body">
         {#if blocked(row)}
-          <span class="row-error" role="alert">
+          <span class="field-error blocked" role="alert">
             Couldn't load the global settings this one is based on ({globalsError}), so it can't be changed here now.
             <ActionButton action="retry" small onclick={loadGlobals} />
           </span>
@@ -275,59 +277,44 @@
             </label>
           {/if}
           {#if !row.zeroOff || isOn(row)}
-            <input
-              type="number"
-              step="1"
-              min={row.zeroOff ? 1 : row.min}
-              aria-labelledby={`lbl-${row.key}`}
-              aria-describedby={row.unit ? `unit-${row.key}` : undefined}
-              value={values[row.key]}
-              oninput={(e) => (values[row.key] = e.currentTarget.value.trim() === '' ? NaN : Number(e.currentTarget.value))}
+            <AmountField
+              id={`amount-${row.key}`}
+              value={Number.isNaN(values[row.key]) ? '' : String(values[row.key])}
+              unit={row.unit ? unitText(row.unit, values[row.key]) : undefined}
+              ariaLabelledby={`lbl-${row.key}`}
+              error={rowProblem(row)}
+              oninput={(t) => (values[row.key] = t.trim() === '' ? NaN : Number(t))}
             />
-            {#if row.unit}<span class="setting-unit" id={`unit-${row.key}`}>{unitText(row.unit, values[row.key])}</span>{/if}
           {/if}
         {/if}
-        <button
-          type="button"
-          class="reset-btn"
+        <Button
+          variant="secondary"
+          size="small"
+          class="use-global"
           disabled={!enabled[row.key] || blocked(row)}
-          aria-label={`Use the global setting: ${row.label}`}
+          ariaLabel={`Use the global setting: ${row.label}`}
           onclick={() => toggle(row.key, false)}
         >
           Use the global setting
-        </button>
+        </Button>
       </div>
-      {#if rowProblem(row)}
-        <small class="row-error" role="alert">{rowProblem(row)}</small>
-      {/if}
     </div>
   {/each}
 
 {/if}
 
 <style>
-  .hint { color: var(--text-secondary); font-size: 0.875rem; margin: 1rem 0 0.25rem; }
+  .hint { margin: 1rem 0 0.25rem; }
   .gate-row { padding-top: 0; }
   .row { padding: 0.75rem 0; border-bottom: 1px solid var(--border); }
   .row-head { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
-  .row-label { font-weight: 500; color: var(--text-primary); }
-  .override-toggle { display: flex; align-items: center; gap: 0.4rem; font-size: 0.8rem; color: var(--text-secondary); cursor: pointer; }
-  .row-body { display: flex; align-items: center; gap: 0.75rem; margin-top: 0.5rem; min-height: 2rem; }
-  .tick { display: inline-flex; align-items: center; gap: 0.4rem; font-size: 0.875rem; color: var(--text-primary); }
-  .inherited { color: var(--text-secondary); font-size: 0.875rem; flex: 1; }
-  .row-body input[type='number'] {
-    flex: 1;
-  }
-  .reset-btn {
-    margin-left: auto;
-    background: none;
-    border: 1px solid var(--border);
-    color: var(--text-secondary);
-    border-radius: 0.375rem;
-    padding: 0.25rem 0.6rem;
-    font-size: 0.8rem;
-    cursor: pointer;
-  }
-  .reset-btn:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
-  .row-error { display: block; margin-top: 0.25rem; color: var(--color-error-text); font-size: 0.8rem; }
+  .row-label { font-weight: 600; color: var(--text-primary); }
+  .override-toggle { display: flex; align-items: center; gap: 0.4rem; font-size: var(--font-tiny); color: var(--text-secondary); cursor: pointer; }
+  .row-body { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; margin-top: 0.5rem; min-height: 2rem; }
+  .tick { display: inline-flex; align-items: center; gap: 0.4rem; font-size: var(--font-small); color: var(--text-primary); }
+  .inherited { color: var(--text-secondary); font-size: var(--font-small); flex: 1; }
+  .row-body :global(.use-global) { margin-left: auto; }
+  /* The amount's problem goes on its own line under the row's controls. */
+  .row-body :global(.field-error) { order: 10; flex-basis: 100%; margin: 0; }
+  .row-body .blocked { order: 0; flex: 1; }
 </style>
