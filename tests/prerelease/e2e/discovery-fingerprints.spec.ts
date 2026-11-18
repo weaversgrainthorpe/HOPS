@@ -171,7 +171,7 @@ test('Export downloads hops-icon-fingerprints.csv starting with the header', asy
     page.waitForEvent('download'),
     page.getByRole('button', { name: 'Export', exact: true }).click(),
   ]);
-  expect(dl.suggestedFilename()).toBe('hops-icon-fingerprints.csv');
+  expect(dl.suggestedFilename()).toMatch(/^hops-icon-fingerprints-\d{4}-\d{2}-\d{2}\.csv$/);
   const stream = await dl.createReadStream();
   let text = '';
   for await (const chunk of stream) text += chunk.toString();

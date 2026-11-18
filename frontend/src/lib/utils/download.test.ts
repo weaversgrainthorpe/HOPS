@@ -1,0 +1,42 @@
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { join, relative, resolve } from 'node:path';
+import { downloadBlob, downloadName, REVOKE_AFTER_MS } from './download';
+
+afterEach(() => vi.useRealTimers());
+
+describe('downloadBlob (rulebook 57, audit D12)', () => {
+  it('clicks a link to the blob and revokes its URL only well after the click', () => {
+    vi.useFakeTimers();
+    const create = vi.fn(() => 'blob:x');
+    const revoke = vi.fn();
+    Object.assign(URL, { createObjectURL: create, revokeObjectURL: revoke });
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    downloadBlob(new Blob(['a']), 'hops-x-2026-11-18.txt');
+    expect(click).toHaveBeenCalledOnce();
+    expect(revoke).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(REVOKE_AFTER_MS);
+    expect(revoke).toHaveBeenCalledWith('blob:x');
+    expect(document.querySelector('a[download]')).toBeNull();
+  });
+
+  it('names files hops-<what>-<date>.<ext>, with the time where asked', () => {
+    const now = new Date(2026, 10, 18, 14, 3, 5);
+    expect(downloadName('icon fingerprints', 'csv', { now })).toBe('hops-icon-fingerprints-2026-11-18.csv');
+    expect(downloadName('QR Home!', 'svg', { now })).toBe('hops-qr-home-2026-11-18.svg');
+    expect(downloadName('log', 'txt', { now, time: true })).toBe('hops-log-2026-11-18-140305.txt');
+  });
+
+  it('is the only place that makes an object URL', () => {
+    const SRC = resolve(process.cwd(), 'src');
+    const walk = (d: string): string[] =>
+      readdirSync(d).flatMap((f) => {
+        const p = join(d, f);
+        if (f === 'node_modules') return [];
+        return statSync(p).isDirectory() ? walk(p) : /\.(svelte|ts)$/.test(f) && !/\.test\.ts$/.test(f) ? [p] : [];
+      });
+    const bad = walk(SRC).filter((f) => /createObjectURL/.test(readFileSync(f, 'utf8'))).map((f) => relative(SRC, f));
+    // addIconSeed reads a picture the person chose (to convert it), which is not a download.
+    expect(bad.sort()).toEqual(['lib/settings/addIconSeed.ts', 'lib/utils/download.ts']);
+  });
+});

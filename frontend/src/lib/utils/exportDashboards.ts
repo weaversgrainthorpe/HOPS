@@ -7,6 +7,7 @@ import { ensureFullConfig } from '$lib/stores/config';
 import { toast } from '$lib/stores/toast';
 import { missingAssetsWarning } from '$lib/utils/exportResult';
 import { errorReasonInline } from '$lib/utils/errors';
+import { downloadBlob as download, downloadName } from '$lib/utils/download';
 
 /** Every dashboard, or one. */
 export type ExportTarget = 'all' | { id: string; name: string };
@@ -16,23 +17,9 @@ function reasonOf(e: unknown): string {
   return errorReasonInline(e);
 }
 
-function download(blob: Blob, filename: string): void {
-  const url = window.URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  window.URL.revokeObjectURL(url);
-  document.body.removeChild(a);
-}
-
-/** The file name: hops-all-dashboards-<date>.json or hops-<name>-<date>.json. */
+/** The file name: hops-all-dashboards-<date>.json or hops-<name>-<date>.json (the one download name rule). */
 export function exportFileName(target: ExportTarget, now = new Date()): string {
-  const day = now.toISOString().split('T')[0];
-  if (target === 'all') return `hops-all-dashboards-${day}.json`;
-  const safe = target.name.toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '');
-  return `hops-${safe || 'dashboard'}-${day}.json`;
+  return downloadName(target === 'all' ? 'all dashboards' : target.name || 'dashboard', 'json', { now });
 }
 
 /**

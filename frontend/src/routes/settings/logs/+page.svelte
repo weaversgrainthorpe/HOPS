@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { downloadBlob, downloadName } from '$lib/utils/download';
   import { errorReason } from '$lib/utils/errors';
   import { onMount, tick } from 'svelte';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
@@ -110,15 +111,7 @@
 
   function download() {
     if (!data) return;
-    const blob = new Blob([logText(data, dataLevel)], { type: 'text/plain;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = downloadFilename();
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    downloadBlob(new Blob([logText(data, dataLevel)], { type: 'text/plain;charset=utf-8' }), downloadFilename());
   }
 </script>
 

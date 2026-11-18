@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { downloadBlob, downloadName } from '$lib/utils/download';
   import SearchField from '$lib/components/shared/SearchField.svelte';
   import { onMount, tick } from 'svelte';
   import { markRow, pageHolding } from '$lib/utils/revealRow';
@@ -210,15 +211,7 @@
   async function doExport() {
     actionError = '';
     try {
-      const blob = await exportFingerprints();
-      const url = window.URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = 'hops-icon-fingerprints.csv';
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      setTimeout(() => window.URL.revokeObjectURL(url), 1000);
+      downloadBlob(await exportFingerprints(), downloadName('icon fingerprints', 'csv'));
     } catch (err) {
       actionError = err instanceof Error && err.message === 'SESSION_EXPIRED'
         ? SIGNED_OUT_TEXT

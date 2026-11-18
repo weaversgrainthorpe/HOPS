@@ -3,6 +3,7 @@
  * missing from them (lines from before this start, lines dropped when the buffer filled, levels
  * the configured log level never records, lines the filter or the line count hides).
  */
+import { downloadName } from '$lib/utils/download';
 
 export type LogLevel = 'error' | 'warn' | 'info' | 'debug';
 export type LineLimit = 100 | 500 | 1000 | 'all';
@@ -163,6 +164,7 @@ export function logText(r: LogsResponse, filter: LogLevel): string {
 	return [...head, ...body].join('\n') + '\n';
 }
 
+/** hops-log-<date>-<time>.txt: the one download name rule, with the time (several a day are likely). */
 export function downloadFilename(now: Date = new Date()): string {
-	return `hops-log-${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}.txt`;
+	return downloadName('log', 'txt', { time: true, now });
 }

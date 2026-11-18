@@ -120,6 +120,6 @@ describe('logText (Copy / Download)', () => {
 		expect(t.endsWith('\n')).toBe(true);
 	});
 	it('the filename is dated', () => {
-		expect(downloadFilename(new Date(2026, 9, 25, 14, 3, 5))).toBe('hops-log-20261025-140305.txt');
+		expect(downloadFilename(new Date(2026, 9, 25, 14, 3, 5))).toBe('hops-log-2026-10-25-140305.txt');
 	});
 });

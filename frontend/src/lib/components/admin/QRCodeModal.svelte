@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { downloadBlob, downloadName } from '$lib/utils/download';
   import { buildQrSvg, withNameLabel } from '$lib/utils/qrLogo';
   import Icon from '@iconify/svelte';
   import Modal from '$lib/components/shared/Modal.svelte';
@@ -62,26 +63,10 @@
       toast.error("Couldn't make the QR code picture. Reload the page and try again.");
       return;
     }
-    const blob = new Blob([labelled], { type: 'image/svg+xml' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `qr-${slugify(dashboard.name)}.svg`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+    downloadBlob(new Blob([labelled], { type: 'image/svg+xml' }), downloadName(`qr ${dashboard.name}`, 'svg'));
   }
 
   // Convert dashboard name to a safe filename
-  function slugify(name: string): string {
-    return (
-      name
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, '-')
-        .replace(/^-+|-+$/g, '') || 'dashboard'
-    );
-  }
 </script>
 
 <Modal

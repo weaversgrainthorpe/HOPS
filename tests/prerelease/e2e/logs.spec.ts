@@ -90,7 +90,7 @@ test.describe('Settings › Logs', () => {
 		await openLogs(page);
 		await expect(logList(page).locator('li').first()).toBeVisible();
 		const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: /Download/ }).click()]);
-		expect(dl.suggestedFilename()).toMatch(/^hops-log-\d{8}-\d{6}\.txt$/);
+		expect(dl.suggestedFilename()).toMatch(/^hops-log-\d{4}-\d{2}-\d{2}-\d{6}\.txt$/);
 		const file = await dl.path();
 		const text = fs.readFileSync(file!, 'utf8');
 		expect(text).toMatch(/^# HOPS log — Showing lines since HOPS started at /);
