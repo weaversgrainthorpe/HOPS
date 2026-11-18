@@ -70,6 +70,18 @@ else
   note "• frontend/build not present — skipping built-UI check (run 'npm run build' first)"
 fi
 
+echo "▸ Tenet 12 (One way to do each thing): consistency guard tests present"
+# The guards themselves run in vitest (CI frontend job). This static check only
+# makes sure none of them has been deleted or renamed away.
+missing=0
+for g in buttonVocabulary dialogConsistency formControlConsistency iconVocabulary \
+         errorLookGuard wordingThemeGuard clipboardGuard settings/settingsPages; do
+  if [[ ! -f "frontend/src/lib/$g.test.ts" ]]; then
+    missing=1; note "✗ frontend/src/lib/$g.test.ts is missing (TENET 12)."
+  fi
+done
+if [[ $missing -ne 0 ]]; then fail=1; else note "✓ consistency guard tests present"; fi
+
 echo
 if [[ $fail -ne 0 ]]; then
   echo "✗ tenet guard FAILED — a change conflicts with TENETS.md. Fix it, or if the"
