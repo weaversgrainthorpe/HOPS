@@ -63,7 +63,12 @@ const addForm = (page: Page) => page.getByRole('form', { name: 'Add to HOPS' });
 const treeRow = (f: Locator, label: string) =>
   f.getByRole('tree').locator('li[role=treeitem]').filter({ has: f.page().locator('span.name', { hasText: new RegExp(`^\\s*${label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(\\s*\\(this dashboard\\))?\\s*$`) }) });
 async function expand(row: Locator) {
-  if ((await row.getAttribute('aria-expanded')) !== 'true') await row.locator('button.chev').click();
+  // A dashboard row can't be chosen (aria-disabled), so Playwright won't click inside it: the arrow key opens it.
+  if ((await row.getAttribute('aria-expanded')) !== 'true') {
+    await row.focus();
+    await row.press('ArrowRight');
+    await expect(row).toHaveAttribute('aria-expanded', 'true');
+  }
 }
 /** Chooses a tab (and a folder in it) on a dashboard. */
 async function choose(f: Locator, dash: string, tab: string, folder?: string) {

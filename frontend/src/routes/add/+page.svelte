@@ -111,9 +111,11 @@
     folderId = d.folderId ?? '';
   });
   // The tree opens once the default is known (it reads where to open only when it is first drawn).
+  // With no remembered place it opens with nothing chosen.
   $effect(() => {
-    if (treeReady || !defaulted || !dash || !tabId) return;
-    treeOpen = treePlace(dash, tabId, folderId || undefined);
+    if (treeReady || !list.length) return;
+    if (dash && !tabId) return; // the dashboard's tab is still being picked
+    treeOpen = dash && tabId ? treePlace(dash, tabId, folderId || undefined) : { expanded: [], chosen: '' };
     treeChosen = treeOpen.chosen;
     treeReady = true;
   });
