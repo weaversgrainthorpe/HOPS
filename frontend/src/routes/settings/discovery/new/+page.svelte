@@ -322,7 +322,7 @@
           type="text"
           bind:value={draft}
           onkeydown={handleDraftKeydown}
-          placeholder="e.g. 192.168.1.0/24, 192.168.1.10-50 or 192.168.1.5 — start with ! to skip"
+          placeholder="e.g. 192.168.1.0/24"
           autocomplete="off"
           class:invalid={!!draftError}
         />
@@ -354,7 +354,7 @@
         id="label"
         type="text"
         bind:value={label}
-        placeholder="e.g. main LAN, Tailscale subnet, …"
+        placeholder="e.g. Main LAN"
         autocomplete="off"
       />
       <div class="hint">Just a note to help you tell scans apart later.</div>
@@ -366,7 +366,7 @@
         id="internal-domain"
         type="text"
         bind:value={internalDomain}
-        placeholder="e.g. internal, lan, home.arpa, example.lan"
+        placeholder="e.g. home.arpa"
         autocomplete="off"
         class:invalid={!!domainError}
       />
@@ -432,7 +432,7 @@
   .form { display: flex; flex-direction: column; gap: 1.2rem; }
   .field { display: flex; flex-direction: column; gap: 0.4rem; }
   .field input {
-    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-family: var(--font-mono);
   }
   .field input.invalid { border-color: var(--color-error); }
   .hint code {
@@ -497,7 +497,7 @@
   }
   .chip code {
     background: transparent;
-    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-family: var(--font-mono);
     font-size: var(--font-small);
     padding: 0;
   }

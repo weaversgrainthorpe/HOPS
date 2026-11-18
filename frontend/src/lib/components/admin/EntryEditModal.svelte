@@ -730,7 +730,7 @@
         </div>
         <div class="form-group">
           <label for="ssh-away-host">Away host (optional)</label>
-          <input id="ssh-away-host" type="text" bind:value={sshAwayHost} placeholder="e.g. nas.your-tailnet.ts.net"
+          <input id="ssh-away-host" type="text" bind:value={sshAwayHost} placeholder="e.g. nas.tailnet.ts.net"
             autocomplete="off" spellcheck="false" onblur={() => sshShowErrors = true}
             aria-invalid={sshShowErrors && sshAwayErrors.host ? 'true' : undefined}
             aria-describedby={sshShowErrors && sshAwayErrors.host ? 'ssh-away-host-error' : 'away-hint'} />
@@ -942,7 +942,7 @@
             id="away-url"
             type="url"
             bind:value={awayUrlText}
-            placeholder="e.g. https://nas.your-tailnet.ts.net"
+            placeholder="e.g. https://nas.tailnet.ts.net"
             onblur={() => awayShowError = true}
             aria-invalid={awayShowError && awayError ? 'true' : undefined}
             aria-describedby={awayShowError && awayError ? 'away-url-error away-hint' : 'away-hint'}
@@ -1142,7 +1142,7 @@
     margin-top: -0.5rem;
   }
   .path {
-    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-family: var(--font-mono);
     overflow-wrap: anywhere;
   }
   .in-short {
@@ -1163,7 +1163,7 @@
   }
   .script-list-note .reason {
     display: block;
-    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-family: var(--font-mono);
   }
   .responsibility {
     color: var(--text-secondary);

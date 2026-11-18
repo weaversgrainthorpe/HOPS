@@ -323,7 +323,8 @@
               </div>
               <div class="result-text">
                 <div class="result-name">{r.name}</div>
-                <div class="result-meta">
+                <!-- Cut short on a narrow screen: the whole line is its hover name (rulebook 33). -->
+                <div class="result-meta" title={`${scoped ? '' : `${r.dashboardName} › `}${r.path}${r.entry && r.entry.type !== 'note' && r.entry.url ? ` — ${r.entry.url}` : ''}`}>
                   {#if !scoped}{`${r.dashboardName} › `}{/if}<span class="result-path">{r.path}</span>
                   {#if r.entry && r.entry.type !== 'note' && r.entry.url}
                     <span class="result-url">— {r.entry.url}</span>
@@ -456,7 +457,7 @@
   }
 
   kbd {
-    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-family: var(--font-mono);
     font-size: var(--font-tiny);
     background: var(--bg-tertiary);
     border: 1px solid var(--border);
@@ -572,7 +573,8 @@
     white-space: nowrap;
   }
 
+  /* No fading: it keeps the hint colour's >= 4.5:1. */
   .result-url {
-    opacity: 0.75;
+    font-weight: 400;
   }
 </style>

@@ -340,7 +340,7 @@
   .hex-input {
     flex: 1;
     max-width: 9rem;
-    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-family: var(--font-mono);
   }
 
   /* Readable placeholder (>= 4.5:1); the browser default grey is 3.2–4.2:1. */

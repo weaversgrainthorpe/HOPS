@@ -126,3 +126,19 @@ describe('straight quotes', () => {
     expect(bad).toEqual([]);
   });
 });
+
+// UI rulebook 9 (Task 74): one monospace token, used only for text typed or compared exactly.
+describe('one monospace', () => {
+  it('no font-family in components except inherit or var(--font-mono) (the navbar\'s serif text-size glyph aside)', () => {
+    const bad: string[] = [];
+    for (const { rel, css } of svelte) {
+      for (const m of css.matchAll(/font-family:\s*([^;}]+)/g)) {
+        const v = m[1].trim();
+        if (v === 'inherit' || v === 'var(--font-mono)') continue;
+        if (rel === 'lib/components/Navbar.svelte' && v === 'serif') continue;
+        bad.push(`${rel}: ${v}`);
+      }
+    }
+    expect(bad).toEqual([]);
+  });
+});

@@ -539,7 +539,7 @@
     margin: 0.25rem 0;
     color: var(--accent-text);
     font-size: var(--font-small);
-    font-family: monospace;
+    font-family: var(--font-mono);
   }
 
   .meta {
@@ -580,7 +580,7 @@
 
   .field label .optional {
     font-weight: 400;
-    opacity: 0.7;
+    color: var(--text-secondary);
   }
 
   .field input {

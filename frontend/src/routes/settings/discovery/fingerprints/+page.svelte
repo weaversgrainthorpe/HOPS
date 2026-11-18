@@ -419,6 +419,6 @@
   /* One fingerprint = one <tbody class="row-group"> (app.css), as Discovery's results and Detectors. */
   .icon-name { display: inline-flex; align-items: center; gap: 0.4rem; }
   .name { font-weight: 500; }
-  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  .mono { font-family: var(--font-mono); }
   .badge--warning.badge--pill { margin-left: 0.3rem; }
 </style>

@@ -194,7 +194,7 @@
   .dashboard-path {
     font-size: var(--font-tiny);
     color: var(--accent-text);
-    font-family: monospace;
+    font-family: var(--font-mono);
   }
 
 

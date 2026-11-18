@@ -941,10 +941,10 @@
     min-width: 0;
   }
 
+  /* The normal font (rulebook 9): only an address range is typed exactly (the CIDR box, below). */
   .row-input input,
   .row-input textarea,
   .row-input select {
-    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     box-sizing: border-box;
     max-width: 100%;
   }
@@ -997,7 +997,7 @@
   .cidr-chip code {
     background: transparent;
     padding: 0;
-    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-family: var(--font-mono);
     color: var(--text-primary);
   }
 
@@ -1033,6 +1033,7 @@
   .cidr-add input {
     flex: 1;
     min-width: 0;
+    font-family: var(--font-mono);
   }
 
   /* Reset to default, Discard, Save: right-aligned in their column, so Discard and Save never move. */

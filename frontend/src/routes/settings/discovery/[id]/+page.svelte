@@ -1204,7 +1204,7 @@
     color: var(--text-primary);
   }
   .list-notice span { flex: 1; }
-  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  .mono { font-family: var(--font-mono); }
   .scan-error { margin-bottom: 1rem; }
   .note {
     background: var(--bg-tertiary);

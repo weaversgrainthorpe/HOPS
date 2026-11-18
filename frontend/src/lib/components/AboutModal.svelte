@@ -228,7 +228,7 @@
   .version-item .value {
     font-size: 1.25rem;
     font-weight: 600;
-    font-family: monospace;
+    font-family: var(--font-mono);
     color: var(--accent-text);
   }
 

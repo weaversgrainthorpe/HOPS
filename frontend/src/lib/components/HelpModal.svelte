@@ -532,7 +532,7 @@
     background: var(--bg-primary);
     border: 1px solid var(--border);
     border-radius: 0.25rem;
-    font-family: monospace;
+    font-family: var(--font-mono);
     font-size: var(--font-tiny);
     font-weight: 600;
     color: var(--text-primary);

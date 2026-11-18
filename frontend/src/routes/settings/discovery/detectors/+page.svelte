@@ -635,7 +635,7 @@
   table.detectors th, table.detectors td { padding: 0.6rem var(--space-3); font-size: var(--font-small); vertical-align: middle; }
   table.detectors tbody.disabled { opacity: 0.55; }
   /* One detector = one <tbody class="row-group"> (app.css), as Discovery's results. */
-  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  .mono { font-family: var(--font-mono); }
 
   .icon-cell { width: 36px; text-align: center; }
   .name { font-weight: 500; }

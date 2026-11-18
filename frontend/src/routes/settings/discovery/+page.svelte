@@ -221,7 +221,7 @@
   .notice { margin-bottom: 1rem; }
 
   /* table.scans chrome ships from .data-table in app.css */
-  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  .mono { font-family: var(--font-mono); }
 
   /* .badge + .badge--{tone} now live in app.css — see the badge taxonomy. */
 

@@ -159,7 +159,7 @@
 
   .url-text {
     flex: 1;
-    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-family: var(--font-mono);
     font-size: var(--font-tiny);
     color: var(--text-primary);
     overflow: hidden;

@@ -214,7 +214,7 @@
     font-style: italic;
   }
   .log {
-    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-family: var(--font-mono);
     font-size: var(--font-tiny);
     line-height: 1.4;
     background: var(--bg-primary);

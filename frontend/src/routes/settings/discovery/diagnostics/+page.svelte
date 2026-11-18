@@ -266,7 +266,7 @@
   /* .lede ships from app.css */
   .muted { color: var(--text-secondary); }
   .small { font-size: var(--font-small); }
-  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  .mono { font-family: var(--font-mono); }
   .hostname { color: var(--text-secondary); font-size: var(--font-tiny); }
   .count { color: var(--text-secondary); margin: 0 0 0.5rem; font-size: var(--font-small); }
 

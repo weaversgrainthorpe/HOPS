@@ -242,7 +242,7 @@
 
     <div class="row">
       <label for="d-desc">Description</label>
-      <input id="d-desc" type="text" bind:value={description} placeholder="Short one-line description shown in the scan results" />
+      <input id="d-desc" type="text" bind:value={description} placeholder="e.g. Media server" />
     </div>
 
     <div class="row">
@@ -292,7 +292,7 @@
 
       <div class="row">
         <label for="d-headers">Response headers present (one per line)</label>
-        <textarea id="d-headers" bind:value={headersText} rows="2" placeholder="x-myapp-version&#10;x-served-by"></textarea>
+        <textarea id="d-headers" bind:value={headersText} rows="2" placeholder="e.g. x-served-by"></textarea>
         <p class="hint">Any of these response headers being present counts as a match.</p>
       </div>
 
@@ -375,11 +375,13 @@
   .form { display: flex; flex-direction: column; gap: 1rem; }
   .row { display: flex; flex-direction: column; gap: 0.3rem; }
   .row-split { flex-direction: row; gap: 1rem; }
+  /* Phones: one field per line, so a field's words are never cut short. */
+  @media (max-width: 640px) { .row-split { flex-direction: column; } }
   .row-split > div { flex: 1; display: flex; flex-direction: column; gap: 0.3rem; }
   input[type="text"], select, textarea {
     width: 100%; box-sizing: border-box;
   }
-  textarea { resize: vertical; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  textarea { resize: vertical; font-family: var(--font-mono); }
   .hint { margin: 0.1rem 0 0; }
   .hint.inline { display: inline; font-weight: 400; }
   .req { color: var(--color-error-text); }

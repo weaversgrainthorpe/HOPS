@@ -63,6 +63,6 @@
   .copy-row input {
     flex: 1;
     min-width: 0;
-    font-family: monospace;
+    font-family: var(--font-mono);
   }
 </style>

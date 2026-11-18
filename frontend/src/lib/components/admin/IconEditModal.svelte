@@ -609,7 +609,7 @@
   .icon-input input {
     width: 100%;
     padding: 0.5rem 2.5rem 0.5rem 0.75rem;
-    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-family: var(--font-mono);
   }
 
   /* The placeholder is readable — the theme's secondary text colour at full
@@ -644,7 +644,7 @@
     border-radius: 0.3rem;
     cursor: pointer;
     color: var(--text-primary);
-    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-family: var(--font-mono);
     font-size: var(--font-small);
   }
 

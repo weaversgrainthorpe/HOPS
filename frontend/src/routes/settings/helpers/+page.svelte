@@ -1095,7 +1095,7 @@
     margin: 0;
   }
   .path {
-    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
+    font-family: var(--font-mono);
     font-size: 0.85em;
     overflow-wrap: anywhere;
   }
@@ -1121,7 +1121,7 @@
     font-size: var(--font-tiny);
     letter-spacing: 0.04em;
     text-transform: uppercase;
-    color: var(--accent-solid);
+    color: var(--accent-text);
   }
   @media (max-width: 640px) {
     .how {
