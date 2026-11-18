@@ -19,8 +19,8 @@
     /** The item's name, for the accessible label "Select <name>". */
     name: string;
     checked: boolean;
-    /** corner: pinned inside the host's top-left (the host is positioned); inline: in the flow (a title bar). */
-    placement?: 'corner' | 'inline';
+    /** corner: pinned inside the host's top-left (the host is positioned); tile: for a tile, whose name runs along the top and description along the bottom: the middle of its left edge, or the bottom-left where the tile is too short for a description; inline: in the flow (a title bar). */
+    placement?: 'corner' | 'tile' | 'inline';
     /**
      * What a click does (default: tick or untick item `id`). A tab's tick box ticks the tab (Task 18):
      * the same control and look, another kind of selection.
@@ -35,6 +35,9 @@
 
   const label = $derived(`Select ${name?.trim() ? name : 'Untitled'}`);
 
+  /** A tile at least this tall (px) may show a description under its icon (TileContent drops it below 90 px inside). */
+  const TILE_DESC_MIN_PX = 92;
+
   /** Sized to its host like the edit handle (handleFit): inside the corner, never over the centre. */
   function fitCorner(el: HTMLElement, on: boolean) {
     let ro: ResizeObserver | null = null;
@@ -45,6 +48,9 @@
       const f = cornerHandleFit(r.width, r.height);
       el.style.setProperty('--tb-size', `${f.sizePx}px`);
       el.style.setProperty('--tb-offset', `${f.offsetPx}px`);
+      // A tile with room for a description (as TileContent's) keeps it along the bottom: the box goes to the
+      // middle of the left edge, over the icon's side. A shorter one (Small) has none: the bottom-left.
+      el.classList.toggle('mid', placement === 'tile' && !!host.querySelector('.tc-icon') && r.height >= TILE_DESC_MIN_PX);
     };
     const start = (yes: boolean) => {
       ro?.disconnect();
@@ -104,7 +110,7 @@
   title={label}
   data-tick-box
   use:ownEvents={id}
-  use:fitCorner={placement === 'corner'}
+  use:fitCorner={placement !== 'inline'}
 >
   {#if checked}<Icon icon="mdi:check-bold" width="82%" />{/if}
 </button>
@@ -151,6 +157,22 @@
     z-index: 4;
     width: var(--tb-size, 1.75rem);
     height: var(--tb-size, 1.75rem);
+  }
+  /* A tile: its name runs along the top and its description along the bottom, and the status dot and edit
+     handle take the top corners. The tick box takes the bottom-left of a tile too short for a description
+     (Small), else the middle of its left edge (.mid): over the icon's side, never its centre or any text. */
+  .tick-box.tile {
+    position: absolute;
+    bottom: var(--tb-offset, 0.25rem);
+    left: var(--tb-offset, 0.25rem);
+    z-index: 4;
+    width: var(--tb-size, 1.75rem);
+    height: var(--tb-size, 1.75rem);
+  }
+  .tick-box.tile.mid {
+    bottom: auto;
+    top: 50%;
+    transform: translateY(-50%);
   }
   /* Shown on the host's hover or keyboard focus (the host is the tick box's parent) — only the
      INNERMOST item's; on every item while multi-select is on; always on touch. */

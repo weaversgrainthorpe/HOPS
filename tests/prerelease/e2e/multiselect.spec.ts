@@ -545,3 +545,60 @@ test.describe('multi-select on a 390 x 844 phone', () => {
     expect(errors).toEqual([]);
   });
 });
+
+// A tile's tick box never covers its name, at any tile size (3.2 polish: it covered the first letter of a
+// Small tile's name). The tick box takes the tile's bottom-left; the name runs along the top.
+test.describe('a tile\'s tick box stays clear of its name', () => {
+  test('Small, Medium and Large tiles: the tick box and the name do not overlap', async ({ page, context }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const sized = (id: string, name: string, size: string, x: number, w: number, h: number): Child => ({
+      ...tile(id, name.replace(/ /g, ''), x, 0), name, description: 'Containers and snapshots', size, placement: { x, y: 0, w, h }
+    });
+    const f = await importDash(page, context, 'Tick clear', (id) => [
+      sized(id('s'), 'Home automation', 'small', 0, 1, 1),
+      sized(id('m'), 'Home automation', 'medium', 2, 2, 2),
+      sized(id('l'), 'Home automation and more', 'large', 4, 4, 4),
+      {
+        id: id('f'), kind: 'folder', name: 'Infrastructure', display: 'expanded', shape: 'rounded', size: 'medium', contentSize: 'medium',
+        placement: { x: 8, y: 0, w: 4, h: 3 }, order: 0,
+        content: { children: [kid(id('fk'), 'Inner')] }
+      }
+    ]);
+    const errors = await openEditing(page, f.path, f.id('s'));
+    for (const k of ['s', 'm', 'l']) {
+      await node(page, f.id(k)).hover();
+      const t = tickBox(page, f.id(k));
+      await expect(t).toBeVisible();
+      const tb = await box(t);
+      // Its name and its description (a Small tile shows none) are text: the tick box covers neither.
+      for (const part of ['.tc-name', '.tc-desc']) {
+        const l = node(page, f.id(k)).locator(part);
+        if (!(await l.count())) continue;
+        const nb = await l.first().boundingBox();
+        if (!nb || !nb.width) continue; // not drawn at this size
+        const e = 1; // a line box's rounding: under 1 px, never over the letters
+        const apart = tb.x + tb.width <= nb.x + e || nb.x + nb.width <= tb.x + e || tb.y + tb.height <= nb.y + e || nb.y + nb.height <= tb.y + e;
+        expect(apart, `${k}: tick box ${JSON.stringify(tb)} overlaps ${part} ${JSON.stringify(nb)}`).toBe(true);
+      }
+    }
+    // A folder's tick box never touches its title or icon: at least 2 px clear, and nothing overlaps.
+    await node(page, f.id('f')).locator(':scope > .folder-header h3').hover();
+    await expect(node(page, f.id('f')).locator(':scope > .folder-header > .tick-box')).toBeVisible();
+    const gaps = await page.evaluate(() => {
+      const out: string[] = [];
+      for (const t of document.querySelectorAll<HTMLElement>('.folder-header > .tick-box, .inplace-header > .tick-box')) {
+        const tb = t.getBoundingClientRect();
+        for (const o of t.parentElement!.querySelectorAll<HTMLElement>(':scope > h3, :scope > .nested-name, :scope > .folder-icon, :scope > .folder-icon-backing')) {
+          const r = o.getBoundingClientRect();
+          if (!r.width) continue;
+          const gap = r.left - tb.right;
+          const vert = r.top < tb.bottom && r.bottom > tb.top;
+          if (vert && gap < 2) out.push(`${o.className || o.tagName}: gap ${gap.toFixed(1)}px`);
+        }
+      }
+      return out;
+    });
+    expect(gaps, 'a folder tick box touches or covers its title').toEqual([]);
+    expect(errors).toEqual([]);
+  });
+});

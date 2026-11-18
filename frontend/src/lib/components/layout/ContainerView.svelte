@@ -235,7 +235,7 @@
             dashboardId={dashboard.id}
           />
           {#if editing}
-            <TickBox id={node.id} name={node.name} checked={$selectedNodes.has(node.id)} />
+            <TickBox id={node.id} name={node.name} checked={$selectedNodes.has(node.id)} placement="tile" />
             <EditHandle name={node.name} onEdit={() => openDialog({ kind: 'tile', id: node.id })} />
           {/if}
         </div>

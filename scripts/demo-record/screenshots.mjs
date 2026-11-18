@@ -66,8 +66,8 @@ try {
   await shoot('dashboard-hero.png', { width: 1920, height: 1080 }, (page) => sample(page));
   await shoot('folders.png', {}, (page) => sample(page, 'Shapes'));
   await shoot('edit-mode.png', { width: 1920, height: 1080 }, async (page) => {
-    // Wide, with the Network folder of Small tiles minimised (an unsaved change in the draft), so
-    // the tick boxes cover no tile names but one Small tile's.
+    // Wide, with the Network folder of Small tiles minimised (an unsaved change in the draft); the tick
+    // boxes sit clear of every name.
     await sample(page);
     await enterEdit(page);
     await page.getByRole('button', { name: 'Minimise Network' }).first().click();

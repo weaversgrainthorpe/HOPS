@@ -1570,10 +1570,11 @@
     /* Exactly the bar's 1rem left padding (Task 56 fix round 1, I1): never past the folder's border and never over
        the name's start (the icon gives way first in a narrow bar, so the name can start right at the padding), at
        every text size. Its 24 px target is its ::before, not its drawn size. */
-    left: 0;
+    /* 0.75rem drawn, 1px in from the border and 3px clear of the icon or name: it never touches the title. */
+    left: 1px;
     top: 50%;
-    width: 1rem;
-    height: 1rem;
+    width: 0.75rem;
+    height: 0.75rem;
     transform: translateY(-50%);
     z-index: 4;
   }
@@ -1854,7 +1855,9 @@
      compact (28px, NESTED_CHROME.titlePx). */
   .inplace-header {
     /* Its left padding, where its tick box is centred in edit mode. */
-    --pad-l: 0.75rem;
+    --pad-l: calc(0.75rem + 10px);
+    /* The room its tick box leaves round it inside --pad-l (see .inplace-header > .tick-box). */
+    --tick-gap: 10px;
     position: relative;
     display: flex;
     align-items: center;
@@ -2475,7 +2478,7 @@
   /* A bar: centred on its left padding, drawn no wider than that padding + 4 px, so it reaches at most 2 px over
      the icon or the name (Task 40 fix round 1, I2); its target stays 24 px (::before below). */
   .inplace-header > :global(.tick-box) {
-    --tb: min(var(--ctl, 1.25rem), calc(var(--pad-l) + 4px));
+    --tb: min(var(--ctl, 1.25rem), calc(var(--pad-l) + 4px - var(--tick-gap, 0px)));
     left: calc((var(--pad-l) - var(--tb)) / 2);
   }
   /* A tab: as a bar's, centred on the tab's left padding (0.6em of the tab's text: the tick box takes that text
