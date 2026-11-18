@@ -9,6 +9,7 @@
     "test:headed": "playwright test --headed",
     "test:ui": "playwright test --ui",
     "show-report": "playwright show-report",
+    "census": "playwright test -c census/playwright.census.config.ts",
     "test:upgrade": "./upgrade/build-new.sh && playwright test -c upgrade/playwright.upgrade.config.ts"
   },
   "devDependencies": {

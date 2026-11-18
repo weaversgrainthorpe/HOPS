@@ -164,6 +164,20 @@ By default the suite uses a `dev` build (`backend/hops-testdev`) serving
 against the real release binary from `scripts/build.sh` instead. See
 [tests/prerelease/README.md](tests/prerelease/README.md) for more.
 
+#### Screen census
+
+To find visual inconsistencies by machine, rebuild the frontend (`cd frontend && npm run build`), then run
+`cd tests/prerelease && npm run census`. It starts its own throwaway HOPS (port 18090, the seeded Sample
+dashboard, nothing else contacted), visits every state listed in `tests/prerelease/census/states.ts` (pages,
+edit mode, dialogs, questions, menus, pop-ups, toasts, empty, no-match and couldn't-load states) at 1280×800
+and 375×740 in a dark and a light theme, and measures every element by role. It writes
+`tests/prerelease/census-out/report.md` (each role's distinct looks and where they are used, differences from
+the UI rulebook as mapped in `census/rulebook-map.ts`, clipped text, contrast below 4.5:1 or 3:1 for large
+text, icon-only buttons without a name) and a screenshot gallery, `census-out/index.html`, grouped by kind.
+The folder is gitignored and deleted at the start of each run; a state it can't reach is listed as FAILED
+at the top of both. A full run takes about 6 minutes. When you add a page, dialog or message, add its state to
+`states.ts`.
+
 #### Checks on real computers before a release
 
 The HOPS helper installs a service and runs scripts on other computers,
