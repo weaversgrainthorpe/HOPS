@@ -24,9 +24,14 @@
     uploading?: boolean;
     disabled?: boolean;
     onfiles: (files: File[]) => void;
+    /** The icon: mdi:upload (default); mdi:import for an import, mdi:folder-open-outline for Select file
+     *  (rulebook 27, 58). */
+    icon?: 'mdi:upload' | 'mdi:import' | 'mdi:folder-open-outline';
+    /** A test hook on the file input (data-testid). */
+    testid?: string;
   }
 
-  let { what, label, multiple = true, variant = 'primary', inputLabel, accept, uploading = false, disabled = false, onfiles }: Props = $props();
+  let { what, label, multiple = true, variant = 'primary', inputLabel, accept, uploading = false, disabled = false, onfiles, icon = 'mdi:upload', testid }: Props = $props();
 
   let input = $state<HTMLInputElement | null>(null);
 
@@ -38,8 +43,8 @@
   }
 </script>
 
-<Button {variant} icon="mdi:upload" class="upload-button" onclick={() => input?.click()} loading={uploading} disabled={uploading || disabled}>{label ?? `Upload ${what}`}</Button>
-<input bind:this={input} class="file-input" type="file" {multiple} accept={accept.join(',')} onchange={changed} aria-label={inputLabel} />
+<Button {variant} {icon} class="upload-button" onclick={() => input?.click()} loading={uploading} disabled={uploading || disabled}>{label ?? `Upload ${what}`}</Button>
+<input bind:this={input} class="file-input" type="file" {multiple} accept={accept.join(',')} onchange={changed} aria-label={inputLabel} data-testid={testid} />
 
 <style>
   .file-input {

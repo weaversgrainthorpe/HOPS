@@ -134,6 +134,12 @@ test('CSV import reports every line: 2 added (one filed under Other), 1 skipped,
   await page.goto(PAGE);
   await page.locator('input[type=file]').setInputFiles({ name: 'fp.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
 
+  // Task 74 (D11): first what the import will do, with nothing stored; then Import.
+  const preview = page.getByRole('region', { name: 'What the import will do' });
+  await expect(preview.getByTestId('import-preview')).toContainText('would add 2, skip 1 and refuse 1');
+  await expect(rowFor(page, `Import good ${good}`)).toHaveCount(0);
+  await preview.getByRole('button', { name: 'Import 2 fingerprints' }).click();
+
   const report = page.getByRole('region', { name: 'Import result' });
   await expect(report.getByText('2 added, 1 skipped, 1 refused')).toBeVisible();
   const table = report.getByRole('table', { name: 'Import report' });

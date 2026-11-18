@@ -230,6 +230,8 @@ describe('Icon fingerprints page', () => {
     await screen.findByText('Pi-hole');
     const input = document.querySelector('input[type="file"]') as HTMLInputElement;
     await fireEvent.change(input, { target: { files: [new File(['x'], 'a.csv')] } });
+    // Task 74 (D11): first what the import will do, then Import.
+    await fireEvent.click(await screen.findByRole('button', { name: 'Import 2 fingerprints' }));
     const notice = await screen.findByTestId('filed-under-other');
     expect(notice.textContent).toContain("1 line was added under Other: its category isn't on this HOPS (see Detail).");
     const rows = () => within(screen.getByRole('table', { name: 'Import report' })).getAllByRole('row').slice(1).map((r) => r.textContent);
@@ -288,12 +290,18 @@ describe('Icon fingerprints page', () => {
       render(Page);
       await screen.findByText('Pi-hole');
       await fireEvent.change(input(), { target: { files: [file()] } });
+      // Task 74 (D11): the preview first (nothing stored), each line saying what it will do; then Import.
+      expect((await screen.findByTestId('import-preview')).textContent).toContain('would add 1, skip 1 and refuse 1');
+      expect(m.importFingerprints).toHaveBeenLastCalledWith(expect.any(File), true);
+      expect(screen.getByText('Will be skipped')).toBeTruthy();
+      await fireEvent.click(screen.getByRole('button', { name: 'Import 1 fingerprint' }));
       expect(await screen.findByText('1 added, 1 skipped, 1 refused')).toBeTruthy();
+      expect(m.importFingerprints).toHaveBeenLastCalledWith(expect.any(File), false);
       const table = screen.getByRole('table', { name: 'Import report' });
       for (const h of ['Line', 'Result', 'Icon number', 'Detail']) expect(within(table).getByRole('columnheader', { name: h })).toBeTruthy();
       expect(within(table).getByText('Unknown category "foo"')).toBeTruthy();
       expect(within(table).getByText('Already known as Jellyfin')).toBeTruthy();
-      expect(m.importFingerprints).toHaveBeenCalledTimes(1);
+      expect(m.importFingerprints).toHaveBeenCalledTimes(2);
       await waitFor(() => expect(m.listFingerprints).toHaveBeenCalledTimes(2));
     });
 

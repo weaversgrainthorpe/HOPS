@@ -310,3 +310,40 @@ func TestImportKeepsAPicturePathsCase(t *testing.T) {
 		t.Fatalf("name: %q", g.Icon)
 	}
 }
+
+// Task 74 (D11): the preview gives the import's report, line by line, and stores nothing.
+func TestPreviewReportsAsImportAndStoresNothing(t *testing.T) {
+	withBuiltins(t, map[int32]FaviconMatch{500: {Name: "Plex", Category: CategoryOther}})
+	s, _ := newDetectorStore(t)
+	if err := s.AddFingerprint(Fingerprint{Hash: 100, Name: "Mine", Category: CategoryOther}, noClaim); err != nil {
+		t.Fatal(err)
+	}
+	in := csvHdr + "1,Good,other,\n" + "100,Again,other,\n" + "500,Plexy,other,\n" + "1,Repeat,other,\n" + "abc,X,other,\n"
+	before, err := s.ListFingerprints()
+	if err != nil {
+		t.Fatal(err)
+	}
+	prev, err := s.PreviewFingerprintsCSV(strings.NewReader(in), noClaim, iconOK)
+	if err != nil {
+		t.Fatal(err)
+	}
+	after, err := s.ListFingerprints()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(after) != len(before) {
+		t.Fatalf("the preview stored something: %d rows before, %d after", len(before), len(after))
+	}
+	rep, err := s.ImportFingerprintsCSV(strings.NewReader(in), noClaim, iconOK)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if prev.Summary() != rep.Summary() || len(prev.Lines) != len(rep.Lines) {
+		t.Fatalf("preview %q, import %q", prev.Summary(), rep.Summary())
+	}
+	for i := range rep.Lines {
+		if prev.Lines[i] != rep.Lines[i] {
+			t.Errorf("line %d: preview %+v, import %+v", rep.Lines[i].Line, prev.Lines[i], rep.Lines[i])
+		}
+	}
+}

@@ -22,6 +22,7 @@ import (
 //   PATCH  /api/discovery/fingerprints/{hash}        edit an admin entry
 //   DELETE /api/discovery/fingerprints/{hash}        delete an admin entry
 //   POST   /api/discovery/fingerprints/import         multipart "file" (CSV, 1 MB): per-line report
+//                                                     ?preview=1: the same report, nothing stored
 //   GET    /api/discovery/fingerprints/export         admin entries as CSV
 //   POST   /api/discovery/fingerprints/{hash}/builtin  body {"off":bool}: switch a built-in off/on
 //
@@ -367,7 +368,11 @@ func (r *Router) handleImportFingerprints(w http.ResponseWriter, req *http.Reque
 		writeJSONError(w, tooBig, http.StatusRequestEntityTooLarge)
 		return
 	}
-	rep, err := r.discoveryStore.ImportFingerprintsCSV(file, r.discoveryOrch.Registry().FaviconClaimant(), r.iconExistsLookup)
+	importCSV := r.discoveryStore.ImportFingerprintsCSV
+	if req.URL.Query().Get("preview") == "1" {
+		importCSV = r.discoveryStore.PreviewFingerprintsCSV
+	}
+	rep, err := importCSV(file, r.discoveryOrch.Registry().FaviconClaimant(), r.iconExistsLookup)
 	if err != nil {
 		var fe *discovery.ImportFileError
 		if errors.As(err, &fe) {

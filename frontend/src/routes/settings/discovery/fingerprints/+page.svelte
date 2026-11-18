@@ -1,4 +1,5 @@
 <script lang="ts">
+  import UploadButton from '$lib/components/shared/UploadButton.svelte';
   import { downloadBlob, downloadName } from '$lib/utils/download';
   import SearchField from '$lib/components/shared/SearchField.svelte';
   import { onMount, tick } from 'svelte';
@@ -44,6 +45,8 @@
   let modalSeed = $state<Fingerprint | null>(null);
 
   let report = $state<ImportReport | null>(null);
+  /** The chosen file while its preview shows (Task 74 D11): nothing is imported until Import is clicked. */
+  let pending = $state<File | null>(null);
   let importing = $state(false);
   let reportPage = $state(1);
   let reportSize = $state(readPageSize(REPORT_KEY));
@@ -67,7 +70,6 @@
       ? "1 line was added under Other: its category isn't on this HOPS (see Detail)."
       : `${n} lines were added under Other: their category isn't on this HOPS (see Detail).`;
   const reportShown = $derived(paginate(reportLines, reportPage, reportSize).items);
-  let fileInput = $state<HTMLInputElement>();
 
   const SOURCE_LABEL: Record<string, string> = { builtin: 'Built-in', added: 'Yours', imported: 'Imported' };
 
@@ -182,21 +184,29 @@
     }
   }
 
-  async function onFileChosen(e: Event) {
-    const el = e.currentTarget as HTMLInputElement;
-    const file = el.files?.[0];
+  /** A file was chosen: HOPS checks it and shows what it would do (the preview); nothing is stored yet. */
+  async function onFileChosen(files: File[]) {
+    const file = files[0];
     if (!file) return;
+    await run(file, true);
+  }
+
+  async function run(file: File, preview: boolean) {
     actionError = '';
     report = null;
     reportPage = 1;
     refusedOnly = false;
     filedOnly = false;
     filedNotice = 0;
+    pending = null;
     importing = true;
     try {
-      report = await importFingerprints(file);
-      filedNotice = report.filedUnderOther ?? 0;
-      await refresh();
+      report = await importFingerprints(file, preview);
+      if (preview) pending = file;
+      else {
+        filedNotice = report.filedUnderOther ?? 0;
+        await refresh();
+      }
     } catch (err) {
       // A whole-file refusal: the server's reason, including the expected header.
       actionError = err instanceof Error && err.message === 'SESSION_EXPIRED'
@@ -204,9 +214,17 @@
         : `Not imported: ${errorReason(err)}`;
     } finally {
       importing = false;
-      try { el.value = ''; } catch { /* some test environments forbid it */ }
     }
   }
+
+  function cancelImport() {
+    pending = null;
+    report = null;
+  }
+
+  /** A line's result in words: what it will do (the preview) or what it did. */
+  const resultWord = (status: string) =>
+    pending ? (status === 'added' ? 'Will be added' : status === 'skipped' ? 'Will be skipped' : 'Refused') : status;
 
   async function doExport() {
     actionError = '';
@@ -226,12 +244,11 @@
   <header class="section-header">
     <h2 class="section-title">Icon fingerprints</h2>
     <div class="section-actions">
-      <Button variant="secondary" icon="mdi:import" onclick={() => fileInput?.click()} disabled={importing}>Import CSV</Button>
+      <UploadButton what="CSV" label="Import CSV" icon="mdi:import" variant="secondary" multiple={false} inputLabel="Import CSV file" accept={['.csv', 'text/csv']} uploading={importing} disabled={!!pending} onfiles={(f) => void onFileChosen(f)} />
       <ActionButton action="export" onclick={doExport} />
       <ActionButton action="add" label="Add fingerprint" onclick={openAdd} />
     </div>
   </header>
-  <input bind:this={fileInput} class="visually-hidden" type="file" accept=".csv,text/csv" aria-label="Import CSV file" onchange={onFileChosen} />
 
   <p class="lede">
     A website's small icon (favicon) can identify the service behind it, even when its page says nothing useful.
@@ -249,8 +266,15 @@
   {/if}
 
   {#if report}
-    <section class="report" aria-label="Import result">
-      <p class="report-summary"><b>{report.added} added, {report.skipped} skipped, {report.refused} refused</b></p>
+    <section class="report" aria-label={pending ? 'What the import will do' : 'Import result'}>
+      {#if pending}
+        <p class="report-summary" data-testid="import-preview">
+          <b>"{pending.name}" would add {report.added}, skip {report.skipped} and refuse {report.refused}.</b>
+          Nothing is imported until you click Import. Fingerprints you already have are never replaced.
+        </p>
+      {:else}
+        <p class="report-summary"><b>{report.added} added, {report.skipped} skipped, {report.refused} refused</b></p>
+      {/if}
       {#if (report.storeErrors ?? 0) > 0}
         <p class="alert-error notice" role="alert">{report.storeErrors} {report.storeErrors === 1 ? 'line' : 'lines'} could not be stored because of a database error; see Logs.</p>
       {/if}
@@ -269,7 +293,7 @@
               {#each reportShown as l (l.line)}
                 <tr class:refused={l.status === 'refused'}>
                   <td>{l.line}</td>
-                  <td>{l.status}</td>
+                  <td>{resultWord(l.status)}</td>
                   <td class="mono">{l.hash ?? ''}</td>
                   <td>{l.detail ?? ''}</td>
                 </tr>
@@ -279,7 +303,16 @@
         </div>
         <Pager listKey={REPORT_KEY} total={reportLines.length} all={report.lines.length} bind:page={reportPage} bind:size={reportSize} name="Import report lines" />
       {/if}
-      <ActionButton action="dismiss" small label="Dismiss report" onclick={() => (report = null)} />
+      {#if pending}
+        <div class="preview-actions">
+          <ActionButton action="cancel" onclick={cancelImport} />
+          <Button variant="primary" icon="mdi:import" loading={importing} disabled={report.added === 0} onclick={() => pending && void run(pending, false)}>
+            {report.added === 0 ? 'Nothing to import' : `Import ${report.added} ${report.added === 1 ? 'fingerprint' : 'fingerprints'}`}
+          </Button>
+        </div>
+      {:else}
+        <ActionButton action="dismiss" small label="Dismiss report" onclick={() => (report = null)} />
+      {/if}
     </section>
   {/if}
 
@@ -372,10 +405,10 @@
   .page { color: var(--text-primary); }
   .muted { color: var(--text-secondary); }
   .muted.small { font-size: var(--font-small); }
-  .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .notice { margin: 0 0 1rem; }
   .report { margin-bottom: 1rem; border: 1px solid var(--border); border-radius: var(--radius-md); padding: 0.8rem 1rem; }
   .report-summary { margin: 0 0 0.5rem; }
+  .preview-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.5rem; margin-top: 0.75rem; }
   tr.refused td { color: var(--color-error-text); }
   .row-error { margin: 0.25rem 0 0; color: var(--color-error-text); font-size: var(--font-small); max-width: 22rem; white-space: normal; }
   .filter-line { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; margin-bottom: 1rem; }

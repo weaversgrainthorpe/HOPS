@@ -1,4 +1,5 @@
 <script lang="ts">
+  import UploadButton from '$lib/components/shared/UploadButton.svelte';
   import { errorReason } from '$lib/utils/errors';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import Icon from '@iconify/svelte';
@@ -30,7 +31,6 @@
   // Set when the import was saved but part of it failed: shown as a warning
   // that stays until the user closes the dialog.
   let partial = $state<{ message: string; lines: string[]; problems: string[] } | null>(null);
-  let fileInput = $state<HTMLInputElement>();
   let selectedFile = $state<File | null>(null);
   let autoMatchIcons = $state(true);
 
@@ -38,9 +38,8 @@
   const nothing = $derived(allSkipped(choices));
   const clashes = $derived(preview ? preview.dashboards.filter((d) => d.clash).length : 0);
 
-  function handleFileChange(e: Event) {
-    const target = e.target as HTMLInputElement;
-    selectedFile = target.files?.[0] || null;
+  function handleFileChange(files: File[]) {
+    selectedFile = files[0] || null;
     preview = null;
     choices = [];
     error = null;
@@ -116,10 +115,6 @@
     preview = null;
     choices = [];
     error = null;
-  }
-
-  function selectFile() {
-    fileInput?.click();
   }
 </script>
 
@@ -236,18 +231,17 @@
     <p class="description">Choose a file. HOPS checks it and lists its dashboards before anything is imported.</p>
 
     <div class="file-input-container">
-      <input
-        type="file"
-        accept=".json,.yml,.yaml"
-        bind:this={fileInput}
-        onchange={handleFileChange}
-        style="display: none;"
-        data-testid="import-file"
+      <UploadButton
+        what="file"
+        label="Select file"
+        icon="mdi:folder-open-outline"
+        variant="secondary"
+        multiple={false}
+        inputLabel="File to import"
+        accept={['.json', '.yml', '.yaml']}
+        testid="import-file"
+        onfiles={handleFileChange}
       />
-      <button class="btn-secondary" onclick={selectFile}>
-        <Icon icon="mdi:folder-open-outline" width="20" />
-        Select file
-      </button>
       {#if selectedFile}
         <span class="file-name">{selectedFile.name}</span>
       {/if}

@@ -134,6 +134,16 @@ func countLines(b []byte) int {
 // whole-file refusal (*ImportFileError): nothing was imported. claimedBy and
 // iconExists are as for AddFingerprint (iconExists lowercase-matches icons).
 func (s *Store) ImportFingerprintsCSV(r io.Reader, claimedBy func(int32) string, iconExists func(string) bool) (ImportReport, error) {
+	return s.importFingerprintsCSV(r, claimedBy, iconExists, false)
+}
+
+// PreviewFingerprintsCSV is the import's dry run (the page's preview step, Task 74 D11): the same
+// report, line by line, as ImportFingerprintsCSV would give, with nothing stored.
+func (s *Store) PreviewFingerprintsCSV(r io.Reader, claimedBy func(int32) string, iconExists func(string) bool) (ImportReport, error) {
+	return s.importFingerprintsCSV(r, claimedBy, iconExists, true)
+}
+
+func (s *Store) importFingerprintsCSV(r io.Reader, claimedBy func(int32) string, iconExists func(string) bool, dry bool) (ImportReport, error) {
 	data, err := io.ReadAll(io.LimitReader(r, MaxImportBytes+1))
 	if err != nil {
 		return ImportReport{}, fmt.Errorf("read import file: %w", err)
@@ -199,7 +209,7 @@ func (s *Store) ImportFingerprintsCSV(r io.Reader, claimedBy func(int32) string,
 			rep.BlankLines++
 			continue
 		}
-		s.importOne(&rep, line, rec, addedAt, claimedBy, iconExists)
+		s.importOne(&rep, line, rec, addedAt, claimedBy, iconExists, dry)
 	}
 	if tail := total - (consumed - 1); tail > 0 {
 		rep.BlankLines += tail
@@ -217,7 +227,7 @@ func firstLine(b []byte) []byte {
 	return bytes.TrimRight(b, "\r")
 }
 
-func (s *Store) importOne(rep *ImportReport, line int, rec []string, addedAt map[int32]int, claimedBy func(int32) string, iconExists func(string) bool) {
+func (s *Store) importOne(rep *ImportReport, line int, rec []string, addedAt map[int32]int, claimedBy func(int32) string, iconExists func(string) bool, dry bool) {
 	raw := strings.TrimSpace(rec[0])
 	if len(rec) != 4 {
 		kind := "missing column(s)"
@@ -272,7 +282,11 @@ func (s *Store) importOne(rep *ImportReport, line int, rec []string, addedAt map
 		rep.add(line, "skipped", hash, fmt.Sprintf("duplicate of line %d", prev))
 		return
 	}
-	err = s.addFingerprint(f, claimedBy, iconExists)
+	planned := -1
+	if dry {
+		planned = rep.Added
+	}
+	err = s.addFingerprint(f, claimedBy, iconExists, planned)
 	var ex *FingerprintExistsError
 	switch {
 	case err == nil:

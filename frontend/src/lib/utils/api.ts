@@ -2400,10 +2400,14 @@ export async function setFingerprintBuiltinOff(hash: number, off: boolean): Prom
 }
 
 /** Posts one CSV file (multipart field `file`). A whole-file refusal throws with the server's reason. */
-export async function importFingerprints(file: File): Promise<ImportReport> {
+/**
+ * Imports a fingerprints CSV. `preview`: the same line-by-line report with nothing stored (the page shows
+ * it first and imports only when Import is clicked, as dashboard import does).
+ */
+export async function importFingerprints(file: File, preview = false): Promise<ImportReport> {
   const formData = new FormData();
   formData.append('file', file);
-  const response = await sendUpload(`${API_BASE}/discovery/fingerprints/import`, {
+  const response = await sendUpload(`${API_BASE}/discovery/fingerprints/import${preview ? '?preview=1' : ''}`, {
     method: 'POST',
     credentials: 'same-origin',
     headers: withCSRFHeader({}, 'POST'),

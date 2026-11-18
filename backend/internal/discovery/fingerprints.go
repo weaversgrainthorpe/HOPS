@@ -232,10 +232,13 @@ func (s *Store) LookupFingerprint(h int32) (Fingerprint, bool, error) {
 // AddFingerprint validates and stores an admin row. claimedBy returns the
 // name of a detector that already declares the hash ("" if none).
 func (s *Store) AddFingerprint(f Fingerprint, claimedBy func(int32) string) error {
-	return s.addFingerprint(f, claimedBy, s.iconExists)
+	return s.addFingerprint(f, claimedBy, s.iconExists, -1)
 }
 
-func (s *Store) addFingerprint(f Fingerprint, claimedBy func(int32) string, iconExists func(string) bool) error {
+// addFingerprint stores f. With planned >= 0 it is a dry run (the import's preview): every check is
+// made, nothing is written, and the entry limit counts the `planned` lines the preview would add before
+// this one.
+func (s *Store) addFingerprint(f Fingerprint, claimedBy func(int32) string, iconExists func(string) bool, planned int) error {
 	if f.Source == "" {
 		f.Source = "added"
 	}
@@ -270,6 +273,16 @@ func (s *Store) addFingerprint(f Fingerprint, claimedBy func(int32) string, icon
 		if name := claimedBy(f.Hash); name != "" {
 			return &FingerprintExistsError{Hash: f.Hash, Claimant: name + " (detector)"}
 		}
+	}
+	if planned >= 0 {
+		var n int
+		if err := s.db.QueryRow(`SELECT COUNT(*) FROM favicon_fingerprints`).Scan(&n); err != nil {
+			return fmt.Errorf("count fingerprints: %w", err)
+		}
+		if n+planned >= maxFingerprints {
+			return ErrFingerprintLimit
+		}
+		return nil
 	}
 	now := time.Now().UTC().Format(time.RFC3339)
 	// For a built-in's hash the insert also requires it to be switched off
