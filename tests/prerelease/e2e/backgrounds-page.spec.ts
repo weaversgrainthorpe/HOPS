@@ -74,7 +74,7 @@ test('Settings › Backgrounds: upload, where used, Locate, Delete names the fol
   await page.goto('/settings/backgrounds');
   await expect(page.getByRole('heading', { name: 'Backgrounds', level: 2, exact: true })).toBeVisible();
   await page.getByLabel('Choose background pictures to upload').setInputFiles({ name: `${pictureName}.png`, mimeType: 'image/png', buffer: PNG });
-  await expect(page.getByText('Added 1 background.')).toBeVisible();
+  await expect(page.getByText('Uploaded 1 background.')).toBeVisible();
 
   // Listed, not used yet.
   const mine = page.getByRole('list', { name: 'Your backgrounds' });
@@ -243,4 +243,41 @@ test("Settings › Backgrounds: Edit… on a folder place saves its new picture 
   await expect
     .poll(() => page.locator(`${sel} .folder-surface .background-root`).evaluate((el) => [...el.querySelectorAll('.background-layer')].map((l) => getComputedStyle(l).backgroundImage).join(' ')))
     .toContain('data-center.jpg');
+});
+
+// Task 68 (C1): when HOPS couldn't check where a picture is used, Delete says so, and the server still
+// refuses a picture in use: the in-use question then opens with its places (each with Locate), as an
+// icon's does. Nothing is deleted until "Delete anyway".
+test("a picture whose use couldn't be checked is refused by the server when in use, and its places are shown", async ({ page, context }) => {
+  const p = `bgc${Date.now().toString(36)}`;
+  const pictureName = `Picture ${p}`;
+  await page.goto('/settings/backgrounds');
+  await page.getByLabel('Choose background pictures to upload').setInputFiles({ name: `${pictureName}.png`, mimeType: 'image/png', buffer: PNG });
+  await expect(page.getByText('Uploaded 1 background.')).toBeVisible();
+  const row = page.getByRole('list', { name: 'Your backgrounds' }).locator(':scope > li').filter({ has: page.getByRole('button', { name: pictureName, exact: true }) });
+  const url = await row.getAttribute('data-bg-url');
+  made.pictureId = (await row.getAttribute('data-bg-id')) ?? undefined;
+  const f = await importWithFolder(page, context, p, url!);
+
+  // Where pictures are used can't be read now (the delete's own server check still can).
+  await page.route('**/api/backgrounds/usage', (r) => r.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: 'Test: usage unreadable' }) }));
+  await page.reload();
+  await row.getByRole('button', { name: `Delete ${pictureName}` }).click();
+  const ask = page.getByRole('dialog', { name: `Delete "${pictureName}"?` });
+  await expect(ask).toContainText("Where it is used couldn't be checked");
+  await expect(ask).toContainText('so HOPS checks before deleting and stops if it is in use');
+  await ask.getByRole('button', { name: 'Delete' }).click();
+
+  // The server refused: the places, with Locate, and the same buttons as an icon's question.
+  const inUse = page.getByRole('dialog', { name: `Delete "${pictureName}"?` });
+  await expect(inUse.getByRole('list', { name: 'Where it is used' })).toContainText(`${f.name} › Media › Services`);
+  await expect(inUse.getByRole('list', { name: 'Where it is used' }).getByRole('button', { name: 'Locate' })).toHaveCount(1);
+  await expect(inUse).toContainText('If you delete it:');
+  await expect(inUse.locator('.modal-footer').getByRole('button')).toHaveText(['Cancel', 'Delete anyway']);
+  await inUse.getByRole('button', { name: 'Cancel' }).click();
+  await expect(inUse).toHaveCount(0);
+  // Not deleted.
+  await page.unroute('**/api/backgrounds/usage');
+  await page.reload();
+  await expect(row).toHaveCount(1);
 });

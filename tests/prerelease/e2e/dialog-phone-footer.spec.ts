@@ -22,11 +22,12 @@ async function footerFits(page: Page, dlg: Locator, button: string) {
   return btn;
 }
 
-test('About: Close in the footer is on screen and clickable on a phone', async ({ page }) => {
+test('About: its × (top right, no footer Close) is on screen and clickable on a phone', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: /^About HOPS/ }).click();
   const dlg = page.getByRole('dialog', { name: 'HOPS' });
-  const close = await footerFits(page, dlg, 'Close');
+  const close = dlg.locator('.modal-header').getByRole('button', { name: 'Close' });
+  await expect(close).toBeInViewport({ ratio: 1 });
   await close.click();
   await expect(dlg).toHaveCount(0);
 });

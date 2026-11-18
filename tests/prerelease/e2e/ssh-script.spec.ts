@@ -291,7 +291,7 @@ test.describe.serial('SSH script tiles run on their computer through HOPS', () =
 	test('output off: toasts only; a script the folder lacks says so; a computer HOPS doesn\'t know says so', async () => {
 		await page.goto(dash.path);
 		await tileButton(page, 't-quiet').click();
-		await expect(toastWith(page, "'Quiet' is running…")).toBeVisible();
+		await expect(toastWith(page, '"Quiet" is running…')).toBeVisible();
 		await expect(toastWith(page, "'Quiet' finished")).toBeVisible({ timeout: 10_000 });
 		await expect(popup(page, 'Quiet')).toHaveCount(0);
 

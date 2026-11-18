@@ -196,7 +196,7 @@ c.commit()
 		// The backup from before the delete.
 		await openBackups();
 		await backupsDialog().getByRole('button', { name: 'Create backup' }).click();
-		await expect(page.locator('.toast', { hasText: 'Backup created' })).toBeVisible();
+		await expect(page.locator('.toast', { hasText: /Created ("|the backup)/ })).toBeVisible();
 		beforeDelete = (await list()).backups.find((b) => b.name.endsWith('_manual.db'))!.name;
 
 		// Delete the icon (confirmed although in use) and the dashboard that used it.
@@ -347,7 +347,7 @@ with zipfile.ZipFile(src) as zin, zipfile.ZipFile(dst, "w") as zout:
 		expect(b1.status(), await b1.text()).toBe(200);
 		const b1Name = path.basename((await b1.json()).path);
 		const delBg = async () => {
-			const r = await page.request.delete('/api/backgrounds/verx', { headers: await csrf() });
+			const r = await page.request.delete('/api/backgrounds/verx?force=1', { headers: await csrf() });
 			expect(r.status(), await r.text()).toBe(200);
 			expect(fs.existsSync(file)).toBe(false);
 		};
@@ -386,7 +386,7 @@ with zipfile.ZipFile(src) as zin, zipfile.ZipFile(dst, "w") as zout:
 
 		await openBackups();
 		await backupsDialog().getByRole('button', { name: 'Create backup' }).click(); // its cleanup rebuilds the index
-		await expect(page.locator('.toast', { hasText: 'Backup created' })).toBeVisible();
+		await expect(page.locator('.toast', { hasText: /Created ("|the backup)/ })).toBeVisible();
 		expect(fs.existsSync(file), 'kept while a dashboard image is missing').toBe(true);
 		const notice = backupsDialog().locator('.problem', { hasText: 'rebuilt it from the backups' });
 		await expect(notice).toBeVisible();

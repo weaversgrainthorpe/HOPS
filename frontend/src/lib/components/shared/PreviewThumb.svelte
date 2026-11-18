@@ -15,7 +15,7 @@
    */
   import type { Snippet } from 'svelte';
   import { onDestroy, untrack } from 'svelte';
-  import { HOVER_DELAY_MS, placeCard } from '$lib/utils/hoverCard';
+  import { FOCUS_SCROLL_MS, HOVER_DELAY_MS, placeCard } from '$lib/utils/hoverCard';
 
   interface Props {
     /** What the picture is: the button's name ("Preview Plex") and the popover's first line. */
@@ -129,11 +129,14 @@
     const escape = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && hovered && document.activeElement !== btn) toggled = false;
     };
-    window.addEventListener('scroll', dismiss, true);
+    // The scroll that opening causes (a focus or tap scrolling the thumbnail into view) places it
+    // again, as the hover card keeps a keyboard focus's popup; any later scroll hides it.
+    const scrolled = () => (Date.now() - shownAt < FOCUS_SCROLL_MS ? place() : dismiss());
+    window.addEventListener('scroll', scrolled, true);
     window.addEventListener('resize', dismiss);
     window.addEventListener('keydown', escape);
     return () => {
-      window.removeEventListener('scroll', dismiss, true);
+      window.removeEventListener('scroll', scrolled, true);
       window.removeEventListener('resize', dismiss);
       window.removeEventListener('keydown', escape);
     };

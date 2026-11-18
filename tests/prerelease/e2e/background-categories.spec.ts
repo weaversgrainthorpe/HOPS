@@ -47,7 +47,7 @@ test('Settings › Backgrounds: add a category, upload into it, see it in the Ca
   const uploadInto = page.getByLabel('Upload into');
   await uploadInto.selectOption({ label: categoryName });
   await page.getByLabel('Choose background pictures to upload').setInputFiles({ name: `${pictureName}.png`, mimeType: 'image/png', buffer: PNG });
-  await expect(page.getByText('Added 1 background.')).toBeVisible();
+  await expect(page.getByText('Uploaded 1 background.')).toBeVisible();
   const pic = page.getByRole('list', { name: 'Your backgrounds' }).locator(':scope > li').filter({ hasText: pictureName });
   await expect(pic).toBeVisible();
   made.pictureId = (await pic.getAttribute('data-bg-id')) ?? undefined;

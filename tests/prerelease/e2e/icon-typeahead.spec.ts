@@ -398,7 +398,7 @@ test.describe('icon type-ahead', () => {
 		await expect(field).not.toBeFocused();
 
 		// The tile editor picked the accepted icon up: Close, then the tile preview shows it.
-		await page.getByRole('dialog', { name: 'Edit icon' }).locator('button[data-action="close"]').click();
+		await page.getByRole('dialog', { name: 'Edit icon' }).locator('.modal-header .close-btn').click();
 		await page.getByRole('dialog', { name: 'Edit tile' }).getByRole('button', { name: 'Edit icon' }).click();
 		await expect(page.getByRole('combobox', { name: /Iconify icon name/ })).toHaveValue('mdi:server-minus-outline');
 	});

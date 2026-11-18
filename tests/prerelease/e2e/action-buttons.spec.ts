@@ -160,3 +160,35 @@ test('the tile and folder dialogs: Delete and Duplicate on the left, Cancel then
   expect(rowDelete.bg).toBe(dialogDelete.bg);
   expect(rowDelete.color).toBe(dialogDelete.color);
 });
+
+// Task 68 (owner screenshot, ~420 px): the edit toolbar never scrolls sideways and Save is always fully in
+// view; the less-used buttons fold to their icons (their names stay as accessible names and tips).
+for (const width of [320, 375, 420]) {
+  test(`the edit toolbar fits a ${width} px screen with Save fully in view`, async ({ page, context }) => {
+    const d = await seed(page, context);
+    // The pencil is hidden on phone widths (under 480 px): edit mode starts wide, then the window
+    // narrows, as in the owner's screenshot.
+    await page.goto(`/${d.p}`);
+    await page.locator('[aria-label="Enter edit mode"]').click();
+    const bar = page.getByRole('toolbar', { name: 'Editing' });
+    await expect(bar).toBeVisible();
+    await page.setViewportSize({ width, height: 740 });
+    const save = bar.getByRole('button', { name: 'Save', exact: true });
+    await expect(save).toBeInViewport({ ratio: 1 });
+    const box = (await save.boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(width);
+    // No sideways scrolling, in the toolbar or the page.
+    const over = await bar.evaluate((el) => [...el.querySelectorAll('*'), el]
+      .filter((e) => ['auto', 'scroll'].includes(getComputedStyle(e).overflowX) && e.scrollWidth - e.clientWidth > 1).length);
+    expect(over, 'nothing in the toolbar scrolls sideways').toBe(0);
+    const barBox = (await bar.boundingBox())!;
+    expect(barBox.x).toBeGreaterThanOrEqual(0);
+    expect(barBox.x + barBox.width).toBeLessThanOrEqual(width);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+    // Every button is inside the screen and keeps its name.
+    for (const name of ['Add tile', 'Add folder', 'Add tab', 'Edit dashboard', 'Undo', 'Redo', 'Discard']) {
+      await expect(bar.getByRole('button', { name, exact: true })).toBeInViewport({ ratio: 1 });
+    }
+  });
+}

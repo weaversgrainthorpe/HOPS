@@ -56,7 +56,7 @@ test('a body pattern that matches the empty string is refused with the reason an
   await expect(modal(page).locator('.error')).toContainText('matches the empty string');
   await expect(modal(page)).toBeVisible();
   await modal(page).getByRole('button', { name: 'Cancel' }).click();
-  await expect(page.getByRole('row').filter({ hasText: name })).toHaveCount(0);
+  await expect(page.locator('tbody.detector').filter({ hasText: name })).toHaveCount(0);
   expect(await userDetectorNames(page)).not.toContain(name);
 });
 
@@ -83,11 +83,11 @@ test('a certificate-name-only detector saves and appears in the list', async ({ 
   await trackByName(page, name);
   await expect(modal(page)).toHaveCount(0);
   // The list pages (Task 67): straight after Create it shows All and the page holding the new row, marked.
-  const row = page.getByRole('row').filter({ hasText: name });
+  const row = page.locator('tbody.detector').filter({ hasText: name });
   await expect(row).toBeVisible();
   await expect(row).toHaveAttribute('data-copy-hit', /^(pulse|still)$/);
   // The mark is drawn on the row's cells (an outline on a <tr> is unreliable and the table clips it).
-  const firstCell = row.locator('td').first();
+  const firstCell = row.locator('tr').first().locator('td').first();
   expect(await firstCell.evaluate((td) => getComputedStyle(td).boxShadow)).not.toBe('none');
   await expect(page.getByRole('group', { name: 'Show' }).getByRole('button', { name: /^All / })).toHaveAttribute('aria-pressed', 'true');
 });
@@ -101,9 +101,32 @@ test('a valid body-pattern detector saves and the API returns its pattern', asyn
   await trackByName(page, name);
   await expect(modal(page)).toHaveCount(0);
   // The list pages (Task 67): straight after Create it shows the page holding the new row, marked.
-  await expect(page.getByRole('row').filter({ hasText: name })).toBeVisible();
+  await expect(page.locator('tbody.detector').filter({ hasText: name })).toBeVisible();
   const r = await page.request.get('/api/discovery/detectors');
   const body = await r.json();
   const list = (Array.isArray(body) ? body : body.detectors ?? []) as { name: string; bodyPatterns?: string[] }[];
   expect(list.find((d) => d.name === name)?.bodyPatterns).toEqual(['pi-?hole']);
 });
+
+// Task 68 (task-67-row-mark.png): each detector's buttons are inside the table and fully visible at
+// 1024 to 1920 px (on their own line under the row, as Discovery's results), and on a phone too.
+for (const width of [375, 1024, 1280, 1920]) {
+  test(`the detectors' row buttons are inside the table at ${width} px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(PAGE);
+    const table = page.locator('table.detectors');
+    await expect(table).toBeVisible();
+    const frame = (await page.locator('.table-scroll').first().boundingBox())!;
+    const buttons = table.locator('tbody.detector .row-actions button');
+    const n = Math.min(await buttons.count(), 12);
+    expect(n).toBeGreaterThan(0);
+    for (let i = 0; i < n; i++) {
+      const b = (await buttons.nth(i).boundingBox())!;
+      expect(b.x, `button ${i} left`).toBeGreaterThanOrEqual(frame.x - 0.5);
+      expect(b.x + b.width, `button ${i} right`).toBeLessThanOrEqual(frame.x + frame.width + 0.5);
+    }
+    // Badges say their words as written ("Built-in"), never forced capitals.
+    const badge = table.locator('.badge').first();
+    expect(await badge.evaluate((e) => getComputedStyle(e).textTransform)).toBe('none');
+  });
+}

@@ -25,7 +25,8 @@ test.afterEach(async ({ page }) => {
 });
 
 const modal = (p: Page) => p.getByRole('dialog', { name: /fingerprint/i });
-const rowFor = (p: Page, name: string) => p.getByRole('row').filter({ hasText: name });
+// One fingerprint is one <tbody>: its fields line, then its actions line (as Discovery's results).
+const rowFor = (p: Page, name: string) => p.locator('tbody.fingerprint').filter({ hasText: name });
 
 test('the sidebar lists Icon fingerprints under Discovery and the page is titled Icon fingerprints', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
@@ -94,7 +95,7 @@ test('an unknown category: the form resets it to Other and says so; the server s
   await expect(modal(page).getByTestId('category-gone')).toContainText('Its category no longer exists');
   await expect(modal(page).getByLabel('Category')).toHaveValue('other');
   await modal(page).getByRole('button', { name: 'Cancel' }).click();
-  await expect(page.getByRole('row').filter({ hasText: 'Bad category' })).toHaveCount(0);
+  await expect(rowFor(page, 'Bad category')).toHaveCount(0);
 
   // A direct request with an unknown category is still refused, with the reason.
   const csrf = await getCsrfToken(page.context());
@@ -140,7 +141,7 @@ test('CSV import reports every line: 2 added (one filed under Other), 1 skipped,
   // The refused-only toggle narrows the report to the refused line.
   await report.getByRole('checkbox', { name: /Refused only/ }).check();
   await expect(table.getByRole('row')).toHaveCount(3); // header + the refused line + the line filed under Other (never hidden)
-  await expect(page.getByRole('row').filter({ hasText: `Import good ${good}` })).toBeVisible();
+  await expect(rowFor(page, `Import good ${good}`)).toBeVisible();
   await report.getByRole('button', { name: 'Dismiss report' }).click();
   await expect(report).toHaveCount(0);
 });
@@ -198,3 +199,24 @@ test('the checked built-ins are listed read-only, and one can be switched off an
     });
   }
 });
+
+// Task 68: each fingerprint's buttons are inside the table (their own line under the row, as Detectors
+// and Discovery's results), at desktop and phone widths.
+for (const width of [375, 1280]) {
+  test(`the fingerprints' row buttons are inside the table at ${width} px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto('/settings/discovery/fingerprints');
+    const table = page.locator('table.fingerprints');
+    await expect(table).toBeVisible();
+    const frame = (await page.locator('.table-scroll').first().boundingBox())!;
+    const buttons = table.locator('tbody.fingerprint .row-actions button');
+    const n = Math.min(await buttons.count(), 10);
+    expect(n).toBeGreaterThan(0);
+    for (let i = 0; i < n; i++) {
+      const b = (await buttons.nth(i).boundingBox())!;
+      expect(b.x).toBeGreaterThanOrEqual(frame.x - 0.5);
+      expect(b.x + b.width).toBeLessThanOrEqual(frame.x + frame.width + 0.5);
+    }
+    expect(await table.locator('.badge').first().evaluate((e) => getComputedStyle(e).textTransform)).toBe('none');
+  });
+}

@@ -202,7 +202,7 @@ test.describe('oversize uploads are refused with a message naming the limit and 
 		const picker = page.getByRole('dialog', { name: 'Folder background' });
 		await picker.getByRole('radio', { name: 'Its own picture' }).check();
 		await picker.getByRole('button', { name: /^Image$/ }).click();
-		await picker.locator('input#bg-file-upload').setInputFiles(big('huge.png', 'image/png'));
+		await picker.getByLabel('Choose background pictures to upload').setInputFiles(big('huge.png', 'image/png'));
 		await expect(picker.locator('.upload-error')).toContainText(/This file is 1\.5 MB, but the largest background image allowed is 1 MB/);
 	});
 

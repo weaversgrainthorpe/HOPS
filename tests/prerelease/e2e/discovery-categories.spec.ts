@@ -31,7 +31,7 @@ test('Discovery: add a category, use it on a fingerprint, delete it moving its u
   await page.goto('/settings/discovery/detectors');
   const s = section(page);
   await expect(s).toBeVisible();
-  await expect(s.getByText("Built-in categories can't be renamed or deleted, but your detectors and fingerprints can go in them.")).toBeVisible();
+  await expect(s.getByText("Built-in categories can't be renamed or deleted, but your detectors, fingerprints and scan results can go in them.")).toBeVisible();
   await s.getByLabel('New category name').fill(categoryName);
   made.categoryName = categoryName;
   await s.getByRole('button', { name: 'Add category' }).click();
@@ -56,7 +56,7 @@ test('Discovery: add a category, use it on a fingerprint, delete it moving its u
   await dlg.getByRole('button', { name: 'Create' }).click();
   made.hash = hash;
   await expect(dlg).toHaveCount(0);
-  const printRow = page.getByRole('row').filter({ hasText: printName });
+  const printRow = page.locator('tbody.fingerprint').filter({ hasText: printName });
   await expect(printRow).toContainText(categoryName);
 
   // Delete the category: it asks where the fingerprint goes, with Other chosen.
@@ -65,13 +65,13 @@ test('Discovery: add a category, use it on a fingerprint, delete it moving its u
   await s.getByRole('button', { name: `Delete category ${categoryName}` }).click();
   const del = page.getByRole('dialog', { name: `Delete "${categoryName}"?` });
   await expect(del).toContainText(`"${categoryName}" is used by 1 icon fingerprint.`);
-  await expect(del.getByLabel('Move its uses to')).toHaveValue('other');
-  await del.getByRole('button', { name: 'Move uses and delete' }).click();
+  await expect(del.getByLabel('Move what uses it to')).toHaveValue('other');
+  await del.getByRole('button', { name: 'Move them and delete' }).click();
   await expect(del).toHaveCount(0);
-  await expect(page.getByText(`Deleted "${categoryName}"; its uses moved to "Other"`)).toBeVisible();
+  await expect(page.getByText(`Deleted "${categoryName}"; what used it moved to "Other"`)).toBeVisible();
   await expect(row).toHaveCount(0);
 
   // The fingerprint is now in Other.
   await page.goto('/settings/discovery/fingerprints');
-  await expect(page.getByRole('row').filter({ hasText: printName })).toContainText('Other');
+  await expect(page.locator('tbody.fingerprint').filter({ hasText: printName })).toContainText('Other');
 });

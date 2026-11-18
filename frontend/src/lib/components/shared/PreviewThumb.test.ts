@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/svelte';
 import { createRawSnippet } from 'svelte';
 import PreviewThumb from './PreviewThumb.svelte';
-import { HOVER_DELAY_MS } from '$lib/utils/hoverCard';
+import { FOCUS_SCROLL_MS, HOVER_DELAY_MS } from '$lib/utils/hoverCard';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
@@ -95,6 +95,10 @@ describe('PreviewThumb', () => {
 		expect(pop()).toBeNull();
 		await wait(HOVER_DELAY_MS + 20);
 		expect(pop()).not.toBeNull();
+		// The scroll that opening causes keeps it (placed again); a later one hides it.
+		await fireEvent.scroll(window);
+		expect(pop()).not.toBeNull();
+		await wait(FOCUS_SCROLL_MS + 20);
 		await fireEvent.scroll(window);
 		expect(pop()).toBeNull();
 		// Passing over (leaving before the delay) shows nothing.

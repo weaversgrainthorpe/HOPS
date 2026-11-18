@@ -87,7 +87,7 @@ test.describe('uploaded icons are in the library', () => {
 		expect(made.categoryId).toBe('uploads');
 
 		// The tile editor's summary names it (never "Custom uploaded icon").
-		await iconDlg.locator('button[data-action="close"]').click();
+		await iconDlg.locator('.modal-header .close-btn').click();
 		await expect(dlg.getByTestId('icon-summary-text')).toHaveText(`Uploaded icon: ${iconName}`);
 
 		// The picker's Your icons lists it.
@@ -97,7 +97,7 @@ test.describe('uploaded icons are in the library', () => {
 		await picker.getByLabel('Category', { exact: true }).selectOption('my-uploads');
 		await expect(picker.locator('.icon-card').filter({ hasText: iconName })).toHaveCount(1);
 		await picker.locator('.modal-header .close-btn').click();
-		await iconDlg.locator('button[data-action="close"]').click();
+		await iconDlg.locator('.modal-header .close-btn').click();
 		await dlg.getByRole('button', { name: 'Save', exact: true }).click();
 		await expect(dlg).toHaveCount(0);
 		// The dashboard is saved from the editing toolbar.

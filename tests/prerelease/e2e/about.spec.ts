@@ -49,7 +49,8 @@ test('About: Offline copy is a plain line, not a version box; the dialog wraps a
   // No sideways scroll in the dialog at phone width.
   const body = dlg.locator('.modal-body');
   expect(await body.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
-  // It ends like every information dialog: Close in the footer.
-  await dlg.locator('.modal-footer').getByRole('button', { name: 'Close' }).click();
+  // Closed like every dialog: the × top right (an information dialog has no footer Close).
+  await expect(dlg.locator('.modal-footer')).toHaveCount(0);
+  await dlg.locator('.modal-header').getByRole('button', { name: 'Close' }).click();
   await expect(dlg).toHaveCount(0);
 });
