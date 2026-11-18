@@ -734,3 +734,23 @@ func (g *helperRig) wantCode(w *httptest.ResponseRecorder, status int, code, mes
 		g.t.Errorf("got %d %s, want %d %s %q", w.Code, w.Body, status, code, message)
 	}
 }
+
+// Remove from HOPS, as a picture in use: a computer whose scripts tiles run is refused (409 in-use, how
+// many) unless force=1; with none, or with force, it is removed.
+func TestHelperRemoveInUseIsRefusedUnlessForced(t *testing.T) {
+	g := newHelperRig(t)
+	f := g.newHelper()
+	other := g.newHelper()
+	g.putTiles(scriptTile("t1", f.id), scriptTile("t2", f.id))
+	w := g.admin("DELETE", "/api/helpers/"+f.id, "")
+	g.wantCode(w, http.StatusConflict, "in-use", "2 tiles run scripts on this computer; removing it would stop them working.")
+	if !strings.Contains(w.Body.String(), `"tiles":2`) {
+		t.Errorf("no count: %s", w.Body)
+	}
+	if w := g.admin("DELETE", "/api/helpers/"+other.id, ""); w.Code != http.StatusNoContent {
+		t.Fatalf("unused: %d %s", w.Code, w.Body)
+	}
+	if w := g.admin("DELETE", "/api/helpers/"+f.id+"?force=1", ""); w.Code != http.StatusNoContent {
+		t.Fatalf("force: %d %s", w.Code, w.Body)
+	}
+}

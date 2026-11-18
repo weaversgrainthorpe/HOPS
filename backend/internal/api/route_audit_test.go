@@ -110,6 +110,7 @@ var routeClasses = map[string]routeRule{
 	"/api/upload-limits":           {class: classProtected, reason: "upload size limits for the admin UI"},
 	"/api/settings/":               {class: classProtected, reason: "updates one app setting (admin)"},
 	"/api/restart-probe.png":       {class: classPublic, reason: "a 1×1 picture only when HOPS started under another boot id than ?not= (the boot id /api/health already shows): proves a new start answers on a new port; read-only, nothing secret"},
+	"/api/also-affected":           {class: classProtected, reason: "who else a restart, restore or factory reset reaches (other sign-ins, edits in progress), admin"},
 	"/api/restart":                 {class: classProtected, reason: "restarts HOPS to apply the settings marked Applies after restart (admin)"},
 	"/api/logs":                    {class: classProtected, reason: "recent server log lines (admin; may hold internal addresses)"},
 	"/api/dead-links":              {class: classProtected, reason: "dead-link report: tile names, paths and addresses that keep failing (admin)"},

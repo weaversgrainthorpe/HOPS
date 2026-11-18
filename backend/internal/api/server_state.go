@@ -137,6 +137,10 @@ func (r *Router) listenFallbackNotice() (notice, bool) {
 	}, true
 }
 
+// restartHow is "restart HOPS" with where and how, for every message the
+// server writes while it still answers (the page's Restart HOPS button works).
+const restartHow = "restart HOPS (Settings › Global settings › Restart HOPS)"
+
 // listenFallbackText says which address HOPS uses and why.
 func listenFallbackText(fb *ListenFallback) string {
 	using := fmt.Sprintf("port %d", fb.UsingPort)
@@ -150,11 +154,11 @@ func listenFallbackText(fb *ListenFallback) string {
 	if fb.WantedPort == fb.UsingPort {
 		// The port was fine: it was the Listen on choice that couldn't be used.
 		return fmt.Sprintf("HOPS couldn't listen on %s when it started (%s), so it is using %s, the last choice that worked. "+
-			"Check Listen on in Settings › Global settings › Server and restart HOPS.",
+			"Check Listen on in Settings › Global settings › Server, then "+restartHow+".",
 			listenWords(fb.WantedListen), fb.Reason, listenWords(fb.UsingListen))
 	}
 	return fmt.Sprintf("HOPS couldn't use the saved %s when it started (%s), so it is using %s, the last one that worked. "+
-		"Open HOPS at port %d, then choose a port that's free in Settings › Global settings › Server and restart HOPS.",
+		"Open HOPS at port %d, choose a port that's free in Settings › Global settings › Server, then "+restartHow+".",
 		wanted, fb.Reason, using, fb.UsingPort)
 }
 
@@ -242,7 +246,7 @@ func (r *Router) checkServerSetting(req *http.Request, key, value string) string
 	case settings.KeyServerListen:
 		if serving.HostOverride != "" {
 			return fmt.Sprintf("HOPS was started with --host %s, which decides where it listens. To choose here, remove --host from "+
-				"the command that starts HOPS (for a service: its service file), then restart HOPS. Nothing was changed.", serving.HostOverride)
+				"the command that starts HOPS (for a service: its service file), then "+restartHow+". Nothing was changed.", serving.HostOverride)
 		}
 		if value == settings.ListenLocal {
 			if ip := net.ParseIP(remoteAddrIP(req.RemoteAddr)); ip == nil || !ip.IsLoopback() {

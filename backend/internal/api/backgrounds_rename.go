@@ -117,7 +117,7 @@ func (r *Router) bgRenameNotice() (notice, bool) {
 	return notice{
 		ID: noticeBgRename,
 		Text: "HOPS couldn't rename the background category \"Uploaded\" to \"Uploads\" when it started (" + r.bgRenameProblem +
-			"). Your pictures are fine; the category keeps its old name. See Settings › Logs, fix the data folder, then restart HOPS.",
+			"). Your pictures are fine; the category keeps its old name. See Settings › Logs, fix the data folder, then " + restartHow + ".",
 		Level: "warning",
 	}, true
 }

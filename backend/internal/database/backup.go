@@ -1120,11 +1120,11 @@ func ClearLeftoverJournal(dbPath string) error {
 	}
 	var j restoreJournal
 	if err != nil || json.Unmarshal(raw, &j) != nil || j.State != "applied" {
-		return fmt.Errorf("an earlier restore's journal (%s) is still there and isn't from a finished restore; restart HOPS to resolve it first", dbPath+restoreJournalSuffix)
+		return fmt.Errorf("an earlier restore's journal (%s) is still there and isn't from a finished restore; restart HOPS (Settings › Global settings › Restart HOPS) to resolve it first", dbPath+restoreJournalSuffix)
 	}
 	for _, suf := range dbFileSuffixes {
 		if _, err := os.Lstat(dbPath + preApplySuffix + suf); err == nil {
-			return fmt.Errorf("an earlier restore isn't finished (%s exists); restart HOPS to resolve it first", dbPath+preApplySuffix+suf)
+			return fmt.Errorf("an earlier restore isn't finished (%s exists); restart HOPS (Settings › Global settings › Restart HOPS) to resolve it first", dbPath+preApplySuffix+suf)
 		}
 	}
 	if err := removeJournal(dbPath); err != nil {

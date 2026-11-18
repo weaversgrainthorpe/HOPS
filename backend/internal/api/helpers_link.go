@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 	"github.com/weaversgrainthorpe/HOPS/internal/helpers"
 )
 
@@ -364,7 +365,7 @@ func (r *Router) handleHelperItem(w http.ResponseWriter, req *http.Request) {
 	case id != "" && sub == "" && req.Method == http.MethodPatch:
 		r.handleHelperRename(w, req, id)
 	case id != "" && sub == "" && req.Method == http.MethodDelete:
-		r.handleHelperRemove(w, id)
+		r.handleHelperRemove(w, req, id)
 	case id != "" && (sub == "" || sub == "actions"):
 		writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
 	default:
@@ -413,11 +414,52 @@ func (r *Router) handleHelperRename(w http.ResponseWriter, req *http.Request, id
 	writeJSON(w, helperView{Helper: h, Online: r.helperReg.Online(id)})
 }
 
-func (r *Router) handleHelperRemove(w http.ResponseWriter, id string) {
+// handleHelperRemove: DELETE /api/helpers/{id}[?force=1] (admin). As a
+// picture in use is: where it is used is checked before anything changes. A
+// computer whose scripts tiles run is refused with 409 in-use and how many
+// tiles, unless force=1 (the admin saw them and chose Remove anyway); when the
+// dashboards can't be read nothing is removed (500), even with force.
+func (r *Router) handleHelperRemove(w http.ResponseWriter, req *http.Request, id string) {
+	doc, err := configdoc.Load(r.db)
+	if err != nil {
+		slog.Error("couldn't read the dashboards to check which tiles use a helper", "component", "helpers", "helper", id, "error", err)
+		writeCode(w, http.StatusInternalServerError, "server-error", "HOPS couldn't check which tiles use this computer, so it was not removed. See HOPS's log.")
+		return
+	}
+	if n := tilesRunningOn(doc, id); n > 0 && req.URL.Query().Get("force") != "1" {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusConflict)
+		writeJSONBody(w, map[string]any{
+			"error":   "in-use",
+			"message": tilesInUseText(n),
+			"tiles":   n,
+		})
+		return
+	}
 	if r.removeHelper(w, id) {
 		slog.Info("helper removed", "component", "helpers", "helper", id)
 		w.WriteHeader(http.StatusNoContent)
 	}
+}
+
+// tilesInUseText is the in-use refusal, in words.
+func tilesInUseText(n int) string {
+	if n == 1 {
+		return "1 tile runs scripts on this computer; removing it would stop that tile working."
+	}
+	return fmt.Sprintf("%d tiles run scripts on this computer; removing it would stop them working.", n)
+}
+
+// tilesRunningOn counts the SSH script tiles that run on computer id.
+func tilesRunningOn(doc configdoc.Obj, id string) int {
+	n := 0
+	configdoc.Walk(doc, func(_, _ configdoc.Obj, _ []configdoc.Obj, node configdoc.Obj) bool {
+		if node["kind"] != "folder" && node["type"] == "sshScript" && node["computer"] == id {
+			n++
+		}
+		return true
+	})
+	return n
 }
 
 // removeHelper takes helper id out of HOPS: its row (so its credential

@@ -450,3 +450,36 @@ func ResetPassword(db *sql.DB) (username, temp string, users int, err error) {
 	}
 	return username, temp, users, nil
 }
+
+// OtherSignIns returns when each other live sign-in (not sessionID's) was
+// last used, most recent first: for "Also affected" before a restart, a
+// restore or a factory reset. Only what HOPS already keeps (last_used_at) is
+// read; nothing new is recorded. A sign-in past its lifetime or its idle
+// limit is not counted (it is signed out on its next request).
+func (s *Service) OtherSignIns(sessionID string) ([]time.Time, error) {
+	now := s.now()
+	rows, err := s.db.Query(
+		"SELECT last_used_at FROM sessions WHERE id <> ? AND expires_at > ? ORDER BY last_used_at DESC",
+		HashSessionToken(sessionID), now,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	idle := s.idleLimit()
+	out := []time.Time{}
+	for rows.Next() {
+		var used sql.NullTime
+		if err := rows.Scan(&used); err != nil {
+			return nil, err
+		}
+		if !used.Valid {
+			continue // never used since last_used_at existed: nothing to say about it
+		}
+		if idle > 0 && now.Sub(used.Time) > idle {
+			continue
+		}
+		out = append(out, used.Time)
+	}
+	return out, rows.Err()
+}

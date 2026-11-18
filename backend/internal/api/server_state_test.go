@@ -145,7 +145,8 @@ func TestListenOnLockOutCare(t *testing.T) {
 
 	rt.SetServing(Serving{Port: 8080, Listen: settings.ListenAll, HostOverride: "127.0.0.1"})
 	w = putValue(c, settings.KeyServerListen, settings.ListenAll)
-	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "--host 127.0.0.1") {
+	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "--host 127.0.0.1") ||
+		!strings.Contains(w.Body.String(), "then restart HOPS (Settings › Global settings › Restart HOPS).") {
 		t.Fatalf("with --host: %d %s", w.Code, w.Body.String())
 	}
 	_, runtime := settingsRuntime(t, c)
@@ -309,5 +310,11 @@ func TestListenFallbackTextNamesWhatFailed(t *testing.T) {
 	listen := listenFallbackText(&ListenFallback{WantedPort: 8080, WantedListen: settings.ListenLocal, UsingPort: 8080, UsingListen: settings.ListenAll, Reason: "r"})
 	if strings.Contains(listen, "choose a port") || !strings.Contains(listen, "couldn't listen on this computer only") || !strings.Contains(listen, "Check Listen on") {
 		t.Fatal(listen)
+	}
+	// Both say where and how to restart (the Restart HOPS button still works: the server answers).
+	for _, text := range []string{port, listen} {
+		if !strings.HasSuffix(text, "then restart HOPS (Settings › Global settings › Restart HOPS).") {
+			t.Fatalf("no how-to-restart: %s", text)
+		}
 	}
 }

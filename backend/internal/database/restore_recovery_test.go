@@ -458,3 +458,16 @@ func TestRaiseFloorWithoutADatabaseCreatesNone(t *testing.T) {
 		t.Fatal("created hops.db")
 	}
 }
+
+// A journal that isn't from a finished restore refuses the new restore, and says where to restart
+// HOPS (shown on Settings › Backups, where the server still answers).
+func TestClearLeftoverJournalSaysHowToRestart(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "hops.db")
+	if err := os.WriteFile(dbPath+restoreJournalSuffix, []byte("{not json"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	err := ClearLeftoverJournal(dbPath)
+	if err == nil || !strings.Contains(err.Error(), "restart HOPS (Settings › Global settings › Restart HOPS) to resolve it first") {
+		t.Fatalf("err = %v", err)
+	}
+}

@@ -556,6 +556,8 @@ func (r *Router) setupRoutes() {
 	r.handle("/api/settings/", r.protected(r.handleSettingUpdate))
 	// Restart HOPS (admin): applies the settings marked "Applies after restart".
 	r.handle("/api/restart", r.protected(r.handleRestart))
+	// Who else a restart, a restore or a factory reset reaches (admin): the confirm's "Also affected".
+	r.handle("/api/also-affected", r.protected(r.handleAlsoAffected))
 	// Public: proof that a new start of HOPS answers here (server_state.go).
 	r.handle("/api/restart-probe.png", r.handleRestartProbe)
 
