@@ -1,6 +1,6 @@
 /**
  * Settings › Dashboards › Dead links › "Check all links now": the wording of a scan's summary
- * (always what was and wasn't checked, never a bare "all fine") and the edit behind "Watch these"
+ * (always what was and wasn't checked, never a bare "all fine") and the edit behind "Turn on status checks"
  * (the ticked tiles' own status check turned On). Pure, so both are unit-tested.
  */
 import type { LinkCheck, LinkCheckFailure, LinkCheckNotChecked } from './api';
@@ -15,7 +15,7 @@ export function notCheckedParts(nc: LinkCheckNotChecked): string[] {
     [nc.sshScripts, count(nc.sshScripts, 'SSH script tile')],
     [nc.notes, count(nc.notes, 'note')],
     [nc.noAddress, count(nc.noAddress, 'tile with no address', 'tiles with no address')],
-    [nc.notWeb, count(nc.notWeb, "tile whose address isn't http(s) or ssh", "tiles whose address isn't http(s) or ssh")],
+    [nc.notWeb, count(nc.notWeb, "tile whose address isn't a web or SSH address", "tiles whose address isn't a web or SSH address")],
     [nc.blocked, `${nc.blocked} blocked`]
   ];
   return parts.filter(([n]) => n > 0).map(([, s]) => s);
@@ -101,13 +101,16 @@ export type ReasonGroup = 'timeout' | 'connect' | 'http4' | 'http5' | 'other';
 export const REASON_GROUPS: ReadonlyArray<[ReasonGroup, string]> = [
   ['timeout', 'Timed out'],
   ['connect', "Couldn't connect"],
-  ['http4', 'HTTP 4xx'],
-  ['http5', 'HTTP 5xx'],
+  ['http4', 'Answered with an error (404, 403…)'],
+  ['http5', 'Service problem (500, 502…)'],
   ['other', 'Other']
 ];
 
 /** The group a failure's reason falls in (the row keeps its exact reason text). */
-export function reasonGroup(f: Pick<LinkCheckFailure, 'reason' | 'detail'>): ReasonGroup {
+export function reasonGroup(f: Pick<LinkCheckFailure, 'reason' | 'detail' | 'kind'>): ReasonGroup {
+  // HOPS names the group (by answer code, or the failure's cause); the text match is for a check
+  // kept from before it did.
+  if (f.kind && REASON_GROUPS.some(([g]) => g === f.kind)) return f.kind;
   const r = (f.reason || '').trim().toLowerCase();
   const all = `${r} ${(f.detail || '').toLowerCase()}`;
   if (/^http 4\d\d\b/.test(r)) return 'http4';
@@ -119,7 +122,7 @@ export function reasonGroup(f: Pick<LinkCheckFailure, 'reason' | 'detail'>): Rea
   return 'other';
 }
 
-/** A row can be ticked for Watch these: not watched, nothing above it Disabled, still exists. */
+/** A row can be ticked for Turn on status checks: not watched, nothing above it Disabled, still exists. */
 export const watchable = (f: LinkCheckFailure): boolean => !f.watched && !f.stoppedBy && !f.gone;
 
 export type ResultSort = 'where' | 'name' | 'address' | 'reason';
@@ -262,7 +265,7 @@ export function showingText(shown: number, total: number): string {
 /** "3 ticked rows are hidden by the filters" or ''. */
 export function hiddenTickedText(n: number): string {
   if (n <= 0) return '';
-  return `${count(n, 'ticked row')} ${n === 1 ? 'is' : 'are'} hidden by the filters; Watch these includes ${n === 1 ? 'it' : 'them'}.`;
+  return `${count(n, 'ticked row')} ${n === 1 ? 'is' : 'are'} hidden by the filters; Turn on status checks includes ${n === 1 ? 'it' : 'them'}.`;
 }
 
 const pad = (n: number) => String(n).padStart(2, '0');

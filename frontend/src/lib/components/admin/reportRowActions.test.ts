@@ -296,8 +296,8 @@ describe('Check all links: Delete ticked', () => {
     vi.mocked(api.getLastLinkCheck).mockResolvedValue(lastCheck([failure('plex', 'Plex'), failure('plex2', 'Plex 2')]));
     render(CheckAllLinks);
     await waitFor(() => expect(document.querySelectorAll('[data-check-failed]')).toHaveLength(2));
-    await fireEvent.click(screen.getByRole('checkbox', { name: 'Watch Plex' }));
-    await fireEvent.click(screen.getByRole('checkbox', { name: 'Watch Plex 2' }));
+    await fireEvent.click(screen.getByRole('checkbox', { name: 'Tick Plex' }));
+    await fireEvent.click(screen.getByRole('checkbox', { name: 'Tick Plex 2' }));
     await fireEvent.click(screen.getByRole('button', { name: 'Delete ticked (2)' }));
     await waitFor(() => expect(document.querySelectorAll('[data-check-failed]')).toHaveLength(0));
     expect(vi.mocked(confirm).mock.calls[0][0].title).toBe('Delete these 2 tiles?');
@@ -438,7 +438,7 @@ describe('Check all links: Delete ticked, harder cases', () => {
   }) as unknown as LayoutDashboard;
   const nas = (): api.LinkCheckFailure => ({ ...failure('nas', 'NAS'), dashboardId: 'e', dashboardName: 'Lab', dashboardPath: '/lab', tabId: 'u', folderIds: [], path: ['Lab', 'Bench'] });
   const tickAndDelete = async (names: string[], button: string) => {
-    for (const n of names) await fireEvent.click(screen.getByRole('checkbox', { name: `Watch ${n}` }));
+    for (const n of names) await fireEvent.click(screen.getByRole('checkbox', { name: `Tick ${n}` }));
     await fireEvent.click(screen.getByRole('button', { name: button }));
   };
 

@@ -192,13 +192,13 @@ func TestRunScan_OutcomesAndNoHistory(t *testing.T) {
 	if !got["up"].Up {
 		t.Errorf("up: %+v", got["up"])
 	}
-	if o := got["five"]; o.Up || o.Reason != "HTTP 503" {
+	if o := got["five"]; o.Up || o.Reason != "Offline: the service says it's unavailable (503)" || o.Kind != "http5" {
 		t.Errorf("five: %+v", o)
 	}
-	if o := got["gone"]; o.Up || o.Reason != "connection refused" || o.Detail == "" {
+	if o := got["gone"]; o.Up || o.Reason != "Offline: nothing answered at this address (connection refused)" || o.Kind != "connect" || strings.Contains(o.Reason, "dial tcp") {
 		t.Errorf("gone: %+v", o)
 	}
-	if o := got["ssh"]; o.Up || o.Reason != "connection refused" {
+	if o := got["ssh"]; o.Up || o.Reason != "Offline: nothing answered at this address (connection refused)" {
 		t.Errorf("ssh (TCP connect to a closed port): %+v", o)
 	}
 	if hidden.Load() != 1 || !got["hidden"].Up {
@@ -315,7 +315,7 @@ func TestRunScan_NameResolvingToRefusedAddressIsBlocked(t *testing.T) {
 			t.Errorf("%s: %+v, want Blocked", id, o)
 		}
 	}
-	if o := got["nx"]; o.Blocked || o.Reason != "name not found (DNS)" {
+	if o := got["nx"]; o.Blocked || o.Reason != "Offline: the name couldn't be found" {
 		t.Errorf("nx: %+v, want a DNS failure, not blocked", o)
 	}
 }
@@ -354,8 +354,31 @@ func TestRunScan_RedirectToRefusedAddressIsAFailure(t *testing.T) {
 	})
 	for _, id := range []string{"literal", "name"} {
 		o := got[id]
-		if o.Blocked || o.Up || o.Reason != "redirected to an address HOPS never contacts" {
+		if o.Blocked || o.Up || o.Reason != "Offline: "+shownRedirectBlock {
 			t.Errorf("%s: %+v, want a failure: redirected to an address HOPS never contacts", id, o)
+		}
+	}
+}
+
+// Task 72 (plain words 3.1, guard 8): Check all links uses the badge's words
+// (shown.go), never the raw error or the "HTTP 404" class.
+func TestScanReasonUsesTheBadgeWords(t *testing.T) {
+	cases := []struct {
+		res        statusCheckResult
+		want, kind string
+	}{
+		{statusCheckResult{status: "error", shown: "page not found (404)", httpCode: 404}, "Answering with an error: page not found (404)", "http4"},
+		{statusCheckResult{status: "error", shown: `it answered 404, which isn't in this tile's "Only these answer codes" list`, httpCode: 404}, `Answering with an error: it answered 404, which isn't in this tile's "Only these answer codes" list`, "http4"},
+		{statusCheckResult{status: "down", shown: shownTimedOut(10 * time.Second), cause: causeTimeout}, "Offline: no answer in 10 s", "timeout"},
+		{statusCheckResult{status: "error", shown: shownBadAddress}, shownBadAddress, "other"},
+		{statusCheckResult{status: "down", detail: "dial tcp: weird", rawLog: "dial tcp: weird"}, "Offline: " + shownUnknown, "other"},
+	}
+	for _, c := range cases {
+		if got := scanReason(c.res); got != c.want {
+			t.Errorf("scanReason(%+v) = %q, want %q", c.res, got, c.want)
+		}
+		if got := scanKind(c.res); got != c.kind {
+			t.Errorf("scanKind(%+v) = %q, want %q", c.res, got, c.kind)
 		}
 	}
 }

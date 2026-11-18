@@ -89,13 +89,13 @@ describe('Check all links now', () => {
     await fireEvent.click(screen.getByRole('button', { name: 'Check all links now' }));
     await screen.findByText(/didn't answer/);
     // An already watched tile has no tickbox.
-    expect(screen.queryByRole('checkbox', { name: 'Watch Tile w' })).toBeNull();
-    await fireEvent.click(screen.getByRole('checkbox', { name: 'Watch Tile b' }));
-    await fireEvent.click(screen.getByRole('button', { name: 'Watch these (1)' }));
+    expect(screen.queryByRole('checkbox', { name: 'Tick Tile w' })).toBeNull();
+    await fireEvent.click(screen.getByRole('checkbox', { name: 'Tick Tile b' }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Turn on status checks (1)' }));
     await vi.waitFor(() => {
       const el = document.querySelector('[data-state="watched"]');
       if (!el) throw new Error('no watched message');
-      expect(el.textContent).toBe('Status checks turned on for 1 tile. It now feeds the dead links history.');
+      expect(el.textContent).toBe('Status checks turned on for 1 tile. If it stays down, it’ll be listed under Dead links.');
     });
     expect(api.saveDashboardV3).toHaveBeenCalledTimes(1);
     const [id, saved, rev] = vi.mocked(api.saveDashboardV3).mock.calls[0];
@@ -105,7 +105,7 @@ describe('Check all links now', () => {
     expect(kids.find((k) => k.id === 'b')?.statusCheck?.enabled).toBe(true);
     expect(kids.find((k) => k.id === 'a')?.statusCheck).toBeUndefined();
     expect(onwatched).toHaveBeenCalledTimes(1);
-    expect(screen.queryByRole('checkbox', { name: 'Watch Tile b' })).toBeNull();
+    expect(screen.queryByRole('checkbox', { name: 'Tick Tile b' })).toBeNull();
   });
 
   it('a tile stopped by a Disabled level has no tickbox and says why', async () => {
@@ -113,10 +113,10 @@ describe('Check all links now', () => {
     render(CheckAllLinks);
     await fireEvent.click(screen.getByRole('button', { name: 'Check all links now' }));
     await screen.findByText(/didn't answer/);
-    expect(screen.queryByRole('checkbox', { name: 'Watch Tile a' })).toBeNull();
+    expect(screen.queryByRole('checkbox', { name: 'Tick Tile a' })).toBeNull();
     expect(document.querySelector('[data-stopped-by="folder"]')?.textContent).toContain('status checks are Off for its folder');
     expect(document.querySelector('[data-stopped-by="global"]')?.textContent).toContain('turned off in Settings › Global settings › Status checks');
-    expect(screen.queryByRole('button', { name: /Watch these/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Turn on status checks/ })).toBeNull();
   });
 
   it('blocked addresses are named as a fixed safety rule', async () => {
@@ -132,8 +132,8 @@ describe('Check all links now', () => {
     vi.mocked(api.saveDashboardV3).mockRejectedValue(new Error('disk full'));
     render(CheckAllLinks);
     await fireEvent.click(screen.getByRole('button', { name: 'Check all links now' }));
-    await fireEvent.click(await screen.findByRole('checkbox', { name: 'Watch Tile a' }));
-    await fireEvent.click(screen.getByRole('button', { name: 'Watch these (1)' }));
+    await fireEvent.click(await screen.findByRole('checkbox', { name: 'Tick Tile a' }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Turn on status checks (1)' }));
     expect((await screen.findByRole('alert')).textContent).toContain('Not saved: disk full');
   });
 
@@ -142,8 +142,8 @@ describe('Check all links now', () => {
     vi.mocked(api.saveDashboardV3).mockRejectedValue(new Error('Not saved: this page holds the signed-out view. Reload the page.'));
     render(CheckAllLinks);
     await fireEvent.click(screen.getByRole('button', { name: 'Check all links now' }));
-    await fireEvent.click(await screen.findByRole('checkbox', { name: 'Watch Tile a' }));
-    await fireEvent.click(screen.getByRole('button', { name: 'Watch these (1)' }));
+    await fireEvent.click(await screen.findByRole('checkbox', { name: 'Tick Tile a' }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Turn on status checks (1)' }));
     expect((await screen.findByRole('alert')).textContent).toBe('Not saved: this page holds the signed-out view. Reload the page.');
   });
 
@@ -212,7 +212,7 @@ describe('Check all links now', () => {
     render(CheckAllLinks);
     await fireEvent.click(screen.getByRole('button', { name: 'Check all links now' }));
     await fireEvent.click(await screen.findByRole('checkbox', { name: 'Tick all' }));
-    await fireEvent.click(screen.getByRole('button', { name: 'Watch these (2)' }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Turn on status checks (2)' }));
     const alert = await vi.waitFor(() => {
       const el = document.querySelector('[data-state="watch-failed"]');
       if (!el) throw new Error('no failure');
@@ -220,8 +220,8 @@ describe('Check all links now', () => {
     });
     expect(alert.textContent).toBe('Not saved: disk full. Already saved before this failed: Home.');
     // The tile that was saved is shown as watched; the other keeps its tickbox.
-    expect(screen.queryByRole('checkbox', { name: 'Watch Tile a' })).toBeNull();
-    expect(screen.getByRole('checkbox', { name: 'Watch Tile c' })).toBeTruthy();
+    expect(screen.queryByRole('checkbox', { name: 'Tick Tile a' })).toBeNull();
+    expect(screen.getByRole('checkbox', { name: 'Tick Tile c' })).toBeTruthy();
   });
 
   it('with no check since HOPS started it says so', async () => {
@@ -267,7 +267,7 @@ describe('Check all links now', () => {
     vi.mocked(api.getLastLinkCheck).mockResolvedValue(check({ failed: [{ ...failure('a'), gone: true }, { ...failure('b'), moved: true, path: ['Home', 'Other'] }] }));
     render(CheckAllLinks);
     await screen.findByText(/didn't answer/);
-    expect(screen.queryByRole('checkbox', { name: 'Watch Tile a' })).toBeNull();
+    expect(screen.queryByRole('checkbox', { name: 'Tick Tile a' })).toBeNull();
     expect(document.querySelector('[data-gone]')?.textContent).toContain('Deleted after this check ran');
     expect(document.querySelector('[data-moved]')?.textContent).toContain('Moved since the check: it is now in Home › Other');
     await fireEvent.click(screen.getAllByRole('button', { name: 'Locate' })[0]);
@@ -295,13 +295,13 @@ describe('Check all links now', () => {
     expect(document.querySelectorAll('[data-check-failed]')).toHaveLength(1);
     expect(document.querySelector('[data-showing]')?.textContent).toContain('Showing 1 of 3');
     await fireEvent.click(screen.getByRole('checkbox', { name: 'Tick all shown' }));
-    expect(screen.getByRole('button', { name: 'Watch these (1)' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Turn on status checks (1)' })).toBeTruthy();
     await fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
     expect(document.querySelectorAll('[data-check-failed]')).toHaveLength(3);
     // Search by name: the ticked row is hidden and said so.
     await fireEvent.input(screen.getByRole('searchbox', { name: 'Search' }), { target: { value: 'printer' } });
     expect(document.querySelectorAll('[data-check-failed]')).toHaveLength(1);
-    expect(document.querySelector('[data-hidden-ticked]')?.textContent).toBe('1 ticked row is hidden by the filters; Watch these includes it.');
+    expect(document.querySelector('[data-hidden-ticked]')?.textContent).toBe('1 ticked row is hidden by the filters; Turn on status checks includes it.');
     // Remembered in this browser.
     expect(JSON.parse(localStorage.getItem('hops.checkAllLinks.view') ?? '{}').text).toBe('printer');
   });
@@ -359,15 +359,15 @@ describe('Check all links now', () => {
     }) as unknown as Awaited<ReturnType<typeof api.saveDashboardV3>>);
     render(CheckAllLinks);
     await screen.findByText(/didn't answer/);
-    await fireEvent.click(screen.getByRole('checkbox', { name: 'Watch Tile a' }));
+    await fireEvent.click(screen.getByRole('checkbox', { name: 'Tick Tile a' }));
     await fireEvent.change(screen.getByRole('combobox', { name: 'Reason' }), { target: { value: 'http5' } });
     await fireEvent.click(screen.getByRole('checkbox', { name: 'Tick all shown' }));
-    expect(screen.getByRole('button', { name: 'Watch these (2, 1 hidden)' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Turn on status checks (2, 1 hidden)' })).toBeTruthy();
     await fireEvent.click(screen.getByRole('checkbox', { name: 'Tick all shown' }));
     // b unticked; a, hidden, stays ticked.
-    expect(screen.getByRole('button', { name: 'Watch these (1, 1 hidden)' })).toBeTruthy();
-    await fireEvent.click(screen.getByRole('checkbox', { name: 'Watch Tile b' }));
-    await fireEvent.click(screen.getByRole('button', { name: 'Watch these (2, 1 hidden)' }));
+    expect(screen.getByRole('button', { name: 'Turn on status checks (1, 1 hidden)' })).toBeTruthy();
+    await fireEvent.click(screen.getByRole('checkbox', { name: 'Tick Tile b' }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Turn on status checks (2, 1 hidden)' }));
     await vi.waitFor(() => expect(api.saveDashboardV3).toHaveBeenCalledTimes(1));
     const kids = vi.mocked(api.saveDashboardV3).mock.calls[0][1].tabs[0].root.children as unknown as Array<{ id: string; statusCheck?: { enabled?: boolean } }>;
     expect(kids.find((k) => k.id === 'a')?.statusCheck?.enabled).toBe(true);

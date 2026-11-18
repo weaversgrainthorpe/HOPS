@@ -318,6 +318,10 @@ type statusCheckResult struct {
 	// rawLog, when set, is a failure with no plain cause: the badge points
 	// to Settings › Logs, so saveResults logs it (once per change).
 	rawLog string
+	// cause classifies a request that failed before any answer; httpCode is
+	// the answer's code when there was one. Check all links groups by them.
+	cause    failCause
+	httpCode int
 	// blocked: netguard refused the tile's own address (an IP literal or a
 	// name that resolved to a refused address): nothing was contacted. A
 	// redirect to a refused address is not "blocked": the tile's address
@@ -664,6 +668,7 @@ func (c *Checker) checkEntryCtx(parent context.Context, entry Entry) statusCheck
 		result.status = "down"
 		result.detail = failText(err, timeout)
 		result.reason = reasonOf(err, timeout)
+		result.cause = failCauseOf(err)
 		if shown, known := shownFail(err, timeout); known {
 			result.shown = shown
 		} else {
@@ -685,6 +690,7 @@ func (c *Checker) checkEntryCtx(parent context.Context, entry Entry) statusCheck
 
 	result.responseTime = time.Since(start).Milliseconds()
 	result.status, result.detail = judgeRules(resp.StatusCode, entry.Rules.UpCodes)
+	result.httpCode = resp.StatusCode
 	result.shown = shownCode(resp.StatusCode, result.status, len(entry.Rules.UpCodes) > 0)
 	if mustContain && result.status == "up" {
 		// The code passed; now the page text. A failed read is never "text
@@ -693,6 +699,7 @@ func (c *Checker) checkEntryCtx(parent context.Context, entry Entry) statusCheck
 		switch {
 		case rerr != nil && errors.Is(ctx.Err(), context.DeadlineExceeded):
 			result.status, result.detail, result.shown = "down", timedOut, shownTimedOut(timeout)
+			result.cause = causeTimeout
 		case rerr != nil:
 			result.status, result.detail = "down", "couldn't read the page: "+errText(rerr)
 			result.shown, result.rawLog = shownReadFailed, result.detail
@@ -805,6 +812,7 @@ func (c *Checker) checkTCP(parent context.Context, entry Entry) statusCheckResul
 		result.status = "down"
 		result.detail = failText(err, timeout)
 		result.reason = reasonOf(err, timeout)
+		result.cause = failCauseOf(err)
 		if shown, known := shownFail(err, timeout); known {
 			result.shown = shown
 		} else {

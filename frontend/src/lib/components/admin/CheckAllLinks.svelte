@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { errorReason, errorReasonInline } from '$lib/utils/errors';
+  import { errorReason, errorReasonInline, NO_REASON } from '$lib/utils/errors';
   // Settings › Dashboards › Dead links › "Check all links now": a one-off probe of every link
   // tile's address, whatever its status-check settings at any level, run by the server with the
   // status checker's own probe and rules (timeout, tile rules; ssh:// by connecting to its port).
@@ -371,13 +371,13 @@
   function stoppedText(f: LinkCheckFailure): string {
     switch (f.stoppedBy) {
       case 'global':
-        return 'Can’t be watched yet: status checks are turned off in Settings › Global settings › Status checks.';
+        return 'Its status check can’t be turned on yet: status checks are turned off in Settings › Global settings › Status checks.';
       case 'invalid':
-        return 'Can’t be watched yet: its status-check setting (or one above it) is unreadable. Set it again in the dialog.';
+        return 'Its status check can’t be turned on yet: its setting (or one above it) can’t be read. Click Edit… and set Status check to On or Off.';
       case 'dashboard':
       case 'tab':
       case 'folder':
-        return `Can’t be watched yet: status checks are Off for its ${f.stoppedBy}. Turn them On there first.`;
+        return `Its status check can’t be turned on yet: status checks are Off for its ${f.stoppedBy}. Turn them On there first.`;
     }
     return '';
   }
@@ -438,7 +438,7 @@
       }
     }
     if (turnedOn.size) {
-      watchMsg = `Status checks turned on for ${count(turnedOn.size, 'tile')}. ${turnedOn.size === 1 ? 'It now feeds' : 'They now feed'} the dead links history.`;
+      watchMsg = `Status checks turned on for ${count(turnedOn.size, 'tile')}. ${turnedOn.size === 1 ? 'If it stays down, it’ll' : 'If they stay down, they’ll'} be listed under Dead links.`;
       toast.success(watchMsg);
       onwatched?.();
     }
@@ -560,7 +560,7 @@
         </label>
         <label class="inline">
           <input type="checkbox" checked={view.watchableOnly} onchange={(e) => setView({ watchableOnly: e.currentTarget.checked })} />
-          Watchable only
+          Only tiles that can be turned on
         </label>
       </div>
       <p class="showing" data-showing>
@@ -574,7 +574,7 @@
             Tick all{filtering(view) ? ' shown' : ''}
           </label>
           <button type="button" class="btn-primary" onclick={watchThese} disabled={watching || deleting || tickedRows.length === 0} data-watch-these>
-            {watching ? 'Saving…' : tickedRows.length ? `Watch these (${tickedRows.length}${hiddenTicked ? `, ${hiddenTicked} hidden` : ''})` : 'Watch these'}
+            {watching ? 'Saving…' : tickedRows.length ? `Turn on status checks (${tickedRows.length}${hiddenTicked ? `, ${hiddenTicked} hidden` : ''})` : 'Turn on status checks'}
           </button>
           <ActionButton
             action="delete"
@@ -584,7 +584,7 @@
             onclick={deleteTicked}
             data-delete-ticked
           />
-          <span class="muted">Watch these turns status checks on for the ticked tiles, so a link that stays down shows up in the Dead links list below. Delete ticked deletes them (it asks first).</span>
+          <span class="muted">Turn on status checks turns them on for the ticked tiles, so a link that stays down shows up in the Dead links list below. Delete ticked deletes them (it asks first).</span>
         {/if}
       </div>
       {#if hiddenTicked > 0}<p class="muted" data-hidden-ticked>{hiddenTickedText(hiddenTicked)}</p>{/if}
@@ -594,7 +594,7 @@
         <EmptyState data-state="none-shown" text="Nothing matches these filters." clear={{ label: 'Clear filters', onclick: clearFilters, focus: () => searchBox }} />
       {:else}
       <div class="report-group">
-        <ul class="report-rows" aria-label="Links that didn't answer">
+        <ul class="report-rows" aria-label="Links that aren't working">
           {#each shown as f (f.id)}
             <ReportRow
               name={f.name}
@@ -616,7 +616,7 @@
                   <input
                     type="checkbox"
                     class="tick"
-                    aria-label={`Watch ${f.name || '(no name)'}`}
+                    aria-label={`Tick ${f.name || '(no name)'}`}
                     checked={!!ticked[f.id]}
                     disabled={watching}
                     onchange={(e) => (ticked = { ...ticked, [f.id]: e.currentTarget.checked })}
@@ -624,17 +624,16 @@
                 {/if}
               {/snippet}
               {#if f.gone}
-                <span class="detail"><span class="watched" title="Deleted after this check ran, so it can't be watched">Deleted</span></span>
+                <span class="detail"><span class="watched" title="Deleted after this check ran, so its status check can't be turned on">Deleted</span></span>
               {:else if f.watched}
-                <span class="detail"><span class="watched" title="Its status check is on">Watched</span></span>
+                <span class="detail"><span class="watched" title="Its status check is on">Status check on</span></span>
               {:else if f.stoppedBy}
-                <span class="detail"><span class="watched" title={stoppedText(f)}>Not watchable</span></span>
+                <span class="detail"><span class="watched" title={stoppedText(f)}>Can’t turn on</span></span>
               {/if}
               <span class="detail"><code>{f.url}</code></span>
-              <span class="detail">Didn't answer{f.ssh ? ' (SSH port)' : ''}: {f.reason || 'no reason given'}</span>
-              {#if f.detail}<span class="detail">{f.detail}</span>{/if}
+              <span class="detail" data-reason>{f.reason || NO_REASON}{f.ssh ? ' (SSH port)' : ''}</span>
               {#if f.gone}
-                <span class="note" data-gone>Deleted after this check ran: there is nothing to locate, edit, delete or watch.</span>
+                <span class="note" data-gone>Deleted after this check ran: there is nothing to locate, edit, delete or turn on.</span>
               {/if}
               {#if f.moved && !f.gone}
                 <span class="note" data-moved>Moved since the check: it is now in {where(f)}, and Locate goes there.</span>

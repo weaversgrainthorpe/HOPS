@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  summaryText, notCheckedText, watchTiles, reasonGroup, filterRows, sortRows, validView, provenanceText, agoText,
+  REASON_GROUPS, summaryText, notCheckedText, watchTiles, reasonGroup, filterRows, sortRows, validView, provenanceText, agoText,
   folderOptions, viewFrom, hiddenTickedText, showingText, DEFAULT_VIEW
 } from './linkCheck';
 import type { LinkCheck, LinkCheckFailure } from './api';
@@ -66,7 +66,7 @@ describe('summaryText', () => {
 describe('notCheckedText', () => {
   it('lists every reason, plural-correct', () => {
     expect(notCheckedText(check({ notChecked: { sshScripts: 3, notes: 2, noAddress: 1, notWeb: 1, blocked: 2 } })))
-      .toBe("Not checked: 3 SSH script tiles, 2 notes, 1 tile with no address, 1 tile whose address isn't http(s) or ssh, 2 blocked.");
+      .toBe("Not checked: 3 SSH script tiles, 2 notes, 1 tile with no address, 1 tile whose address isn't a web or SSH address, 2 blocked.");
     expect(notCheckedText(check({ notChecked: { ...none, sshScripts: 1, notes: 1 } }))).toBe('Not checked: 1 SSH script tile, 1 note.');
     expect(notCheckedText(check({}))).toBe('');
   });
@@ -150,7 +150,7 @@ describe('the results list', () => {
 
   it('wording is plural-correct', () => {
     expect(hiddenTickedText(0)).toBe('');
-    expect(hiddenTickedText(3)).toBe('3 ticked rows are hidden by the filters; Watch these includes them.');
+    expect(hiddenTickedText(3)).toBe('3 ticked rows are hidden by the filters; Turn on status checks includes them.');
     expect(showingText(40, 743)).toBe('Showing 40 of 743');
     expect(showingText(5, 5)).toBe('Showing all 5');
     expect(agoText(30000)).toBe('just now');
@@ -170,5 +170,15 @@ describe('the results list', () => {
       'Results of the check on 9 Nov at 08:05 (2 days ago).'
     );
     expect(provenanceText(check({ state: 'running' }), now)).toBe('');
+  });
+});
+
+describe('reasonGroup (Task 72, plain words 3.2)', () => {
+  it("uses HOPS's group when it sends one, so a custom answer code groups by its code", () => {
+    expect(reasonGroup({ reason: `Answering with an error: it answered 404, which isn't in this tile's "Only these answer codes" list`, kind: 'http4' })).toBe('http4');
+    expect(reasonGroup({ reason: 'Offline: no answer in 10 s', kind: 'timeout' })).toBe('timeout');
+  });
+  it('the Reason filter names the groups in plain words, never HTTP 4xx', () => {
+    expect(REASON_GROUPS.map(([, l]) => l).join(' ')).not.toMatch(/HTTP [45]xx/);
   });
 });

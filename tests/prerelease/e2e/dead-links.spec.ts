@@ -123,7 +123,7 @@ test.describe('dead-link report', () => {
       id: f.id('nas'), name: 'Deadnas', url: 'https://deadnas.example.lan/',
       dashboardId: f.id('dash'), dashboardPath: f.path, dashboardName: f.name,
       tabId: f.id('t2'), folderIds: [f.id('srv')], path: [f.name, 'Media', 'Servers'],
-      reason: 'name not found (DNS)', detail: 'lookup deadnas.example.lan: no such host', ssh: false, watched: false
+      reason: "Offline: the name couldn't be found", kind: 'connect', ssh: false, watched: false
     }];
     const base = {
       id: 'scan1', total: 2, sshTotal: 0, notChecked: { sshScripts: 1, notes: 2, noAddress: 0, notWeb: 0, blocked: 1 },
@@ -149,12 +149,12 @@ test.describe('dead-link report', () => {
     await expect(box).toContainText('Not checked: 1 SSH script tile, 2 notes, 1 blocked.');
     const row = page.locator(`[data-check-failed="${f.id('nas')}"]`);
     await expect(row).toContainText(`${f.name} › Media › Servers`);
-    await expect(row).toContainText("Didn't answer: name not found (DNS)");
+    await expect(row).toContainText("Offline: the name couldn't be found");
 
-    await row.getByRole('checkbox', { name: 'Watch Deadnas' }).check();
-    await box.getByRole('button', { name: 'Watch these (1)' }).click();
-    await expect(box.locator('[data-state="watched"]')).toContainText('Status checks turned on for 1 tile. It now feeds the dead links history.');
-    await expect(row).toContainText('Watched');
+    await row.getByRole('checkbox', { name: 'Tick Deadnas' }).check();
+    await box.getByRole('button', { name: 'Turn on status checks (1)' }).click();
+    await expect(box.locator('[data-state="watched"]')).toContainText('Status checks turned on for 1 tile. If it stays down, it’ll be listed under Dead links.');
+    await expect(row).toContainText('Status check on');
 
     const cfg = await (await page.request.get('/api/config')).json();
     const dash = cfg.dashboards.find((d: { id: string }) => d.id === f.id('dash'));
@@ -197,7 +197,7 @@ test.describe('dead-link report', () => {
     const f = await setup(page, context);
     const row = (id: string, name: string, extra: Record<string, unknown>) => ({
       id, name, url: `https://${name.toLowerCase()}.example.lan/`, dashboardId: f.id('dash'), dashboardPath: f.path, dashboardName: f.name,
-      reason: 'HTTP 503', ssh: false, watched: false, ...extra
+      reason: "Offline: the service says it's unavailable (503)", kind: 'http5', ssh: false, watched: false, ...extra
     });
     const at = new Date().toISOString();
     const last = {
@@ -213,8 +213,8 @@ test.describe('dead-link report', () => {
     await page.goto('/settings/dashboards/dead-links');
     const box = page.getByTestId('check-all-links');
     await expect(box.locator('[data-check-failed]')).toHaveCount(2);
-    await box.getByRole('checkbox', { name: 'Watch Plainone' }).check();
-    await box.getByRole('checkbox', { name: 'Watch Deadnas' }).check();
+    await box.getByRole('checkbox', { name: 'Tick Plainone' }).check();
+    await box.getByRole('checkbox', { name: 'Tick Deadnas' }).check();
     await box.getByRole('button', { name: 'Delete ticked (2)' }).click();
     const ask = page.getByRole('alertdialog').or(page.getByRole('dialog', { name: /^Delete / }));
     // Several: a short list, one tile and its place per line (owner, fix round 1).
@@ -248,15 +248,15 @@ test.describe('dead-link report', () => {
     const at = new Date(Date.now() - 12 * 60_000).toISOString();
     const row = (id: string, name: string, extra: Record<string, unknown>) => ({
       id, name, url: `https://${name.toLowerCase()}.example.lan/`, dashboardId: f.id('dash'), dashboardPath: f.path, dashboardName: f.name,
-      tabId: f.id('t2'), folderIds: [f.id('srv')], path: [f.name, 'Media', 'Servers'], reason: 'HTTP 503', ssh: false, watched: false, ...extra
+      tabId: f.id('t2'), folderIds: [f.id('srv')], path: [f.name, 'Media', 'Servers'], reason: "Offline: the service says it's unavailable (503)", kind: 'http5', ssh: false, watched: false, ...extra
     });
     const last = {
       id: 'scan9', state: 'done', total: 3, sshTotal: 0, checked: 3, answered: 0, startedAt: at, finishedAt: at,
       notChecked: { sshScripts: 0, notes: 0, noAddress: 0, notWeb: 0, blocked: 0 },
       failed: [
         row(f.id('nas'), 'Deadnas', { order: 1, moved: true }),
-        row(f.id('old'), 'Oldcam', { order: 2, gone: true, reason: 'timed out after 10 s' }),
-        row(f.id('plain'), 'Plainone', { order: 0, tabId: f.id('t1'), folderIds: [], path: [f.name, 'Main'], reason: 'connection refused' })
+        row(f.id('old'), 'Oldcam', { order: 2, gone: true, reason: 'Offline: no answer in 10 s', kind: 'timeout' }),
+        row(f.id('plain'), 'Plainone', { order: 0, tabId: f.id('t1'), folderIds: [], path: [f.name, 'Main'], reason: 'Offline: nothing answered at this address (connection refused)', kind: 'connect' })
       ]
     };
     await page.route('**/api/dead-links/check-all**', (r) =>

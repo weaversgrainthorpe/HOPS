@@ -2230,10 +2230,12 @@ export interface LinkCheckFailure {
   folderIds: string[];
   /** Names from the dashboard down to the tile's folder: dashboard, tab, folders. */
   path: string[];
-  /** Short: "connection refused", "HTTP 503", "timed out after 10 s"… */
+  /** The tile badge's words: "Offline: nothing answered at this address (connection refused)"… */
   reason: string;
-  /** The full error, when it says more than the reason. */
+  /** Only in an older kept check: the full error. Never shown. */
   detail?: string;
+  /** The Reason filter's group, from HOPS: timeout, connect, http4, http5 or other. */
+  kind?: 'timeout' | 'connect' | 'http4' | 'http5' | 'other';
   /** An ssh:// address, tested by connecting to its port. */
   ssh: boolean;
   /** Its status check is in effect: it already feeds the dead links history. */

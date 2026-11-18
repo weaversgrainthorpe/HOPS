@@ -1695,8 +1695,8 @@ is changed:
 
 - on **Settings › Dashboards**: **Save** in the **Edit dashboard** dialog
   (a new name, for example), **Delete** and **Tab order**;
-- **Merge, keeping the selected tile…** on **Duplicates**, **Watch these**
-  on **Dead links**, a report row's **Edit…** and **Delete** (see [Row
+- **Merge, keeping the selected tile…** on **Duplicates**, **Turn on status
+  checks** on **Dead links**, a report row's **Edit…** and **Delete** (see [Row
   actions](#row-actions)), and **Add** tiles into it from Network Discovery;
 - **Import** with **Replace** for it;
 - moving or copying tiles into it from another dashboard's edit mode;
@@ -2245,29 +2245,31 @@ and so does leaving the page.
   didn't answer. Not checked: 3 SSH script tiles, 2 notes, 1 blocked.*
   **Blocked** means an address HOPS never contacts (link-local, cloud
   metadata and similar): a fixed safety rule, not a setting.
-- Each tile that didn't answer shows where it lives, its address and why
-  (*connection refused*, *timed out after 10 s*, *HTTP 503*, *name not
-  found (DNS)*…), with the [row actions](#row-actions). A tile whose
+- Each tile that didn't answer shows where it lives, its address and why,
+  in the same words as its status badge (*Offline: nothing answered at this
+  address (connection refused)*, *Offline: no answer in 10 s*, *Answering
+  with an error: page not found (404)*…), with the [row actions](#row-actions). A tile whose
   address you change with **Edit…** says so (check again to test the new
   one); a deleted one leaves the list.
 - A long list can be narrowed and sorted. Filter by **Dashboard**, then
   **Tab** (the chosen dashboard's) and **Folder** (the chosen tab's; a folder
   includes the folders inside it), by **Reason** (*Timed out*, *Couldn't
-  connect*, *HTTP 4xx*, *HTTP 5xx*, *Other*; each row still shows its exact
-  reason), with **Watchable only**, or by searching names and addresses.
+  connect*, *Answered with an error (404, 403…)*, *Service problem (500,
+  502…)*, *Other*; each row still shows its exact reason), with **Only tiles
+  that can be turned on**, or by searching names and addresses.
   **Sort by** *Where it is* (dashboards, tabs and folders in reading order,
   the default), *Name*, *Address* or *Reason*. The list says how many it
   shows (*Showing 40 of 743*), and **Clear filters** shows them all again.
   Your filters and sort are remembered in this browser only.
-- Tick the ones you want HOPS to keep an eye on and click **Watch these**:
-  their status checks are turned on (saved like any dashboard change), so a
-  link that stays down appears in the Dead links list below. Tiles already watched are
-  marked **Watched**. A tile under a dashboard, tab or folder whose status
+- Tick the ones you want HOPS to keep an eye on and click **Turn on status
+  checks**: their status checks are turned on (saved like any dashboard
+  change), so a link that stays down appears in the Dead links list below.
+  Tiles whose status check is already on are marked **Status check on**. A tile under a dashboard, tab or folder whose status
   checks are **Off** (or with status checks off in **Settings › Global settings › Status checks**) is
-  marked **Not watchable** and says where to enable them first. **Tick all**
+  marked **Can't turn on** and says where to turn them on first. **Tick all**
   ticks only the rows shown. Rows you ticked and then hid with a filter stay
   ticked, and the page says so (*1 ticked row is hidden by the filters*):
-  **Watch these** includes them. **Delete ticked** deletes the ticked tiles
+  **Turn on status checks** includes them. **Delete ticked** deletes the ticked tiles
   instead, after one confirmation that names each one and where it is.
 - It sends a request to every link tile, including ones whose status checks
   are off. If a tile's address *does* something when opened (a smart plug's
@@ -2302,7 +2304,7 @@ slash; away addresses are ignored.
 Every row about a tile on these pages (Dead links, Check all links now,
 Duplicates and Blocked status checks) looks the same: the tile's icon, its
 name, where it is (dashboard › tab › folder), then that page's details. It
-has the same buttons, in the same order, followed by that page's own (**Merge** on Duplicates, **Watch these**
+has the same buttons, in the same order, followed by that page's own (**Merge** on Duplicates, **Turn on status checks**
 and **Delete ticked** on Check all links now):
 
 - **Locate** takes you to the tile (see [Locate](#locate)).

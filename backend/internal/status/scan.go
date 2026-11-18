@@ -2,6 +2,7 @@ package status
 
 import (
 	"context"
+	"log/slog"
 	"net"
 	"net/url"
 	"strings"
@@ -75,10 +76,14 @@ type ScanOutcome struct {
 	// not checked", not a failure. A redirect to such an address is a
 	// failure instead (the tile's address answered).
 	Blocked bool
-	// Reason is short ("connection refused", "HTTP 503", "timed out after
-	// 10 s", …); Detail is the full error when it says more.
+	// Reason is the tile badge's own words, after its status ("Offline:
+	// nothing answered at this address (connection refused)", "Answering
+	// with an error: page not found (404)"): never a raw error, which goes to
+	// the log when it has no plain cause.
 	Reason string
-	Detail string
+	// Kind groups the failure for the results list's Reason filter: timeout,
+	// connect, http4, http5 or other.
+	Kind string
 }
 
 // PlanScan reads the stored config and sorts every tile into "probe" or a
@@ -231,13 +236,12 @@ func (c *Checker) RunScan(ctx context.Context, tiles []ScanTile, workers int, on
 				if ctx.Err() != nil {
 					continue
 				}
-				reason := res.reason
-				if reason == "" {
-					reason = res.detail
-				}
-				o := ScanOutcome{Up: res.status == "up", Blocked: res.blocked, Reason: reason}
-				if res.detail != reason {
-					o.Detail = res.detail
+				o := ScanOutcome{Up: res.status == "up", Blocked: res.blocked}
+				if !o.Up {
+					o.Reason, o.Kind = scanReason(res), scanKind(res)
+					if res.rawLog != "" {
+						slog.Warn("check all links: a tile failed with no plain cause", "component", "status", "tile", res.entryID, "error", res.rawLog)
+					}
 				}
 				onResult(i, o)
 			}
@@ -253,6 +257,41 @@ feed:
 	}
 	close(jobs)
 	wg.Wait()
+}
+
+// scanReason is a failed check's row text in Check all links: the badge's
+// status word and its words (shown.go), or a "Not checked: …" sentence alone.
+func scanReason(res statusCheckResult) string {
+	shown := res.shown
+	if shown == "" {
+		shown = shownUnknown
+	}
+	if first := shown[0]; first >= 'A' && first <= 'Z' {
+		return shown
+	}
+	if res.status == "error" {
+		return "Answering with an error: " + shown
+	}
+	return "Offline: " + shown
+}
+
+// scanKind is a failed check's group for the Reason filter: by its answer
+// code when it answered (so "Only these answer codes" refusals group by code
+// too), else by the cause of the failure.
+func scanKind(res statusCheckResult) string {
+	switch {
+	case res.httpCode >= 400 && res.httpCode < 500:
+		return "http4"
+	case res.httpCode >= 500 && res.httpCode < 600:
+		return "http5"
+	}
+	switch res.cause {
+	case causeTimeout:
+		return "timeout"
+	case causeNameNotFound, causeNameLookup, causeRefused, causeReset, causeHostUnreachable, causeNetUnreachable:
+		return "connect"
+	}
+	return "other"
 }
 
 // reasonOf names a failed request's cause in plain words, or "" when it is

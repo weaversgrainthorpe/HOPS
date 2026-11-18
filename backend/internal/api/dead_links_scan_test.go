@@ -93,14 +93,14 @@ func TestCheckAll_ReportsFailuresAndWhatWasNotChecked(t *testing.T) {
 	if v.State != scanDone || v.Checked != 4 || v.Answered != 1 || len(v.Failed) != 3 {
 		t.Fatalf("done: %+v", v)
 	}
-	if f := v.Failed[0]; f.ID != "bad" || f.Reason != "HTTP 503" || f.DashboardPath != "/home" || f.TabID != "t1" ||
+	if f := v.Failed[0]; f.ID != "bad" || f.Reason != "Offline: the service says it's unavailable (503)" || f.Kind != "http5" || f.DashboardPath != "/home" || f.TabID != "t1" ||
 		len(f.Path) != 3 || f.Path[2] != "Servers" || f.Watched {
 		t.Errorf("first failure = %+v", f)
 	}
-	if f := v.Failed[1]; f.ID != "gone" || f.Reason != "connection refused" {
+	if f := v.Failed[1]; f.ID != "gone" || f.Reason != "Offline: nothing answered at this address (connection refused)" || f.Kind != "connect" {
 		t.Errorf("second failure = %+v", f)
 	}
-	if f := v.Failed[2]; f.ID != "box" || !f.SSH || f.Reason != "connection refused" {
+	if f := v.Failed[2]; f.ID != "box" || !f.SSH || f.Reason != "Offline: nothing answered at this address (connection refused)" {
 		t.Errorf("ssh failure = %+v", f)
 	}
 	if v.NotChecked.Notes != 1 || v.NotChecked.Blocked != 0 || v.FinishedAt == "" {

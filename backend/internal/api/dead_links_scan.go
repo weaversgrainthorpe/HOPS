@@ -72,7 +72,7 @@ type scanFailure struct {
 	FolderIDs     []string `json:"folderIds"`
 	Path          []string `json:"path"`
 	Reason        string   `json:"reason"`
-	Detail        string   `json:"detail,omitempty"`
+	Kind          string   `json:"kind,omitempty"`
 	// SSH: an ssh:// address, tested with a TCP connect to its port.
 	SSH bool `json:"ssh"`
 	// Watched: the tile's status check is in effect (it feeds the history).
@@ -334,7 +334,7 @@ func (r *Router) startLinkScan(w http.ResponseWriter) {
 				index: i, ID: t.Entry.ID, Name: t.Name, URL: t.Entry.URL,
 				DashboardID: t.DashboardID, DashboardPath: t.DashboardPath, DashboardName: t.DashboardName,
 				TabID: t.TabID, FolderIDs: append([]string{}, t.FolderIDs...), Path: t.Path,
-				Reason: o.Reason, Detail: o.Detail, SSH: t.SSH, Watched: t.Watched, StoppedBy: t.StoppedBy,
+				Reason: o.Reason, Kind: o.Kind, SSH: t.SSH, Watched: t.Watched, StoppedBy: t.StoppedBy,
 			})
 		})
 		s.mu.Lock()
