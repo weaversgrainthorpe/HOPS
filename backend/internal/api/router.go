@@ -508,8 +508,8 @@ func (r *Router) setupRoutes() {
 	// Public API routes
 	r.handle("/api/health", r.handleGetHealth)
 	r.handle("/api/version", r.handleGetVersion)
-	// The latest HOPS on GitHub (version_latest.go): GET is public and asks GitHub at most every
-	// 12 hours; POST is an admin's Check now, at most once a minute.
+	// The latest HOPS on GitHub (version_latest.go): GET is public and read-only from
+	// memory; POST is an admin's Check now, at most once a minute.
 	r.handle("/api/version/latest", r.publicRead(r.handleVersionLatest, map[string]http.HandlerFunc{
 		http.MethodPost: r.handleVersionCheckNow,
 	}))

@@ -64,7 +64,7 @@ var routeClasses = map[string]routeRule{
 	// ---- public ----
 	"/api/health":                {class: classPublic, reason: "liveness probe for the container/monitoring; no data"},
 	"/api/version":               {class: classPublic, reason: "build version shown on the login page and in the footer"},
-	"/api/version/latest":        {class: classPublic, reason: "the latest HOPS on GitHub for About HOPS (version numbers only, from HOPS's memory; GitHub is asked at most every 12 hours, and never when the setting is off); POST (Check now) goes through protected via publicRead", protectedMethods: []string{"POST"}},
+	"/api/version/latest":        {class: classPublic, reason: "the latest HOPS on GitHub for About HOPS (version numbers only, from HOPS's memory; GitHub is asked only by POST Check now); POST (Check now) goes through protected via publicRead", protectedMethods: []string{"POST"}},
 	"/api/config":                {class: classPublic, reason: "dashboards are public to view (SECURITY.md); serves dashboard content only, GET only"},
 	"/api/config/dashboard/":     {class: classPublic, reason: "one dashboard of the public config, same visibility as GET /api/config; GET only"},
 	"/api/status/":               {class: classPublic, reason: "tile status dots for viewers on public dashboards; keyed by random entry ids"},

@@ -41,7 +41,7 @@
   onMount(() => {
     void refreshLatestVersion();
   });
-  let latest = $derived(latestLine($latestVersion, $isAuthenticated));
+  let latest = $derived(latestLine($latestVersion));
   let offline = $derived(offlineCopyLine($offlineCopy, $isAuthenticated));
   let checkingNow = $state(false);
   let checkNowRefused = $state('');

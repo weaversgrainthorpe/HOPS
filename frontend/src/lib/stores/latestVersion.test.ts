@@ -32,52 +32,50 @@ const flat = (l: ReturnType<typeof latestLine>) =>
 
 describe('About HOPS: every latest-version state has its words', () => {
 	it('newer: the version, a link to its release page in a new tab, and when', () => {
-		const l = latestLine(answer({ state: 'newer', latest: '3.2.1', url: 'https://github.com/weaversgrainthorpe/HOPS/releases/tag/v3.2.1', checkedAt: TODAY }), true, NOW);
+		const l = latestLine(answer({ state: 'newer', latest: '3.2.1', url: 'https://github.com/weaversgrainthorpe/HOPS/releases/tag/v3.2.1', checkedAt: TODAY }), NOW);
 		expect(flat(l)).toBe(`A newer HOPS is available: 3.2.1. What's new and how to upgrade → Checked ${whenChecked(TODAY, NOW)}`);
 		expect(l.version).toBe('3.2.1');
 		expect(l.link).toEqual({ href: 'https://github.com/weaversgrainthorpe/HOPS/releases/tag/v3.2.1', label: "What's new and how to upgrade →", newTab: true });
 		expect(l.tone).toBe('normal');
 	});
 	it('current', () => {
-		expect(latestLine(answer({ state: 'current', latest: '3.2.0', checkedAt: TODAY }), true, NOW).text).toBe(
+		expect(latestLine(answer({ state: 'current', latest: '3.2.0', checkedAt: TODAY }), NOW).text).toBe(
 			`You have the latest HOPS (checked ${whenChecked(TODAY, NOW)}).`
 		);
 		expect(whenChecked(TODAY, NOW)).toMatch(/^\d{1,2}[:.]\d{2}/); // a time today, no date
 	});
 	it('ahead: a dev build says it is newer than the latest release, no link', () => {
-		const l = latestLine(answer({ state: 'ahead', current: '3.2.0-dev.57.c4fcfa41', latest: '3.1.0', checkedAt: TODAY }), true, NOW);
+		const l = latestLine(answer({ state: 'ahead', current: '3.2.0-dev.57.c4fcfa41', latest: '3.1.0', checkedAt: TODAY }), NOW);
 		expect(l.text).toBe(`You're running HOPS 3.2.0, newer than the latest release on GitHub (3.1.0). Checked ${whenChecked(TODAY, NOW)}.`);
 		expect(l.link).toBeUndefined();
 	});
 	it('never: says HOPS does not check by itself, what Check now does and what is sent', () => {
-		for (const admin of [true, false]) {
-			const l = latestLine(answer({ state: 'never' }), admin, NOW);
-			expect(l.text).toBe(
-				"HOPS doesn't check by itself. Check now asks GitHub for the latest version; it sends nothing about you, and GitHub sees this server's IP address."
-			);
-			expect(l.tone).toBe('normal');
-			expect(l.link).toBeUndefined();
-		}
+		const l = latestLine(answer({ state: 'never' }), NOW);
+		expect(l.text).toBe(
+			"HOPS doesn't check by itself. Check now asks GitHub for the latest version; it sends nothing about you, and GitHub sees this server's IP address."
+		);
+		expect(l.tone).toBe('normal');
+		expect(l.link).toBeUndefined();
 	});
 	it('checking', () => {
-		expect(flat(latestLine(answer({ state: 'checking' }), true, NOW))).toBe('Checking GitHub…');
+		expect(flat(latestLine(answer({ state: 'checking' }), NOW))).toBe('Checking GitHub…');
 	});
 	it('failed: the error colour, the plain error, and no older answer when there is none', () => {
-		const l = latestLine(answer({ state: 'failed', error: "couldn't reach GitHub (couldn't look up api.github.com)" }), true, NOW);
+		const l = latestLine(answer({ state: 'failed', error: "couldn't reach GitHub (couldn't look up api.github.com)" }), NOW);
 		expect(l.tone).toBe('error');
 		expect(l.text).toBe("Couldn't check GitHub for a newer HOPS: couldn't reach GitHub (couldn't look up api.github.com).");
 		expect(l.lastKnown).toBeUndefined();
 	});
 	it('failed with an older answer: it is the last known one, dated and marked old', () => {
-		const l = latestLine(answer({ state: 'failed', error: 'GitHub answered 403 (rate limit)', latest: '3.2.1', checkedAt: EARLIER, stale: true }), true, NOW);
+		const l = latestLine(answer({ state: 'failed', error: 'GitHub answered 403 (rate limit)', latest: '3.2.1', checkedAt: EARLIER, stale: true }), NOW);
 		expect(l.text).toBe("Couldn't check GitHub for a newer HOPS: GitHub answered 403 (rate limit).");
-		const tried = latestLine(answer({ state: 'failed', error: 'GitHub answered 403 (rate limit)', failedAt: TODAY }), true, NOW);
+		const tried = latestLine(answer({ state: 'failed', error: 'GitHub answered 403 (rate limit)', failedAt: TODAY }), NOW);
 		expect(tried.text).toBe(`Couldn't check GitHub for a newer HOPS: GitHub answered 403 (rate limit). Tried ${whenChecked(TODAY, NOW)}.`);
 		expect(l.lastKnown).toBe(`Last known: 3.2.1, checked ${whenChecked(EARLIER, NOW, true)} (old)`);
 		expect(l.lastKnown).toMatch(/12/); // the date, not only a time
 	});
 	it('HOPS not answering is its own error, never "no newer version"', () => {
-		const l = latestLine({ kind: 'unreachable', message: 'Failed to fetch' }, true, NOW);
+		const l = latestLine({ kind: 'unreachable', message: 'Failed to fetch' }, NOW);
 		expect(l.tone).toBe('error');
 		expect(l.text).toBe("Couldn't ask HOPS about newer versions: Failed to fetch");
 	});

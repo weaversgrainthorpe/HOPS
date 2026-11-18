@@ -105,7 +105,7 @@ export interface LatestLine {
 export const NEVER_CHECKED =
 	"HOPS doesn't check by itself. Check now asks GitHub for the latest version; it sends nothing about you, and GitHub sees this server's IP address.";
 
-export function latestLine(view: LatestView, admin: boolean, now: Date = new Date()): LatestLine {
+export function latestLine(view: LatestView, now: Date = new Date()): LatestLine {
 	if (view.kind === 'loading') return { tone: 'normal', text: 'Loading what HOPS last found…' };
 	if (view.kind === 'unreachable') return { tone: 'error', text: `Couldn't ask HOPS about newer versions: ${view.message}` };
 	const a = view.answer;
