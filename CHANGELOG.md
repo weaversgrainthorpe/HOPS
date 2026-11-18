@@ -236,6 +236,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   icon picker and a dashboard's background gallery too), every search box
   is called **Search**, an empty list says so in one way, and loading just
   says **Loading…**.
+- **One control for each kind of input, one look for each kind of thing**:
+  links are underlined everywhere; dialogs come in four sizes; the delete
+  question is a normal dialog with its × at the top right; field labels are
+  bold, hints sit under any error; every slider, number with a unit, search
+  box, Tick all, progress bar, Copy and download works the same way; a
+  number out of range is refused with the range, never quietly changed; a
+  search says **Found n of m** beside the box; Add to HOPS picks where a
+  tile goes in the same tree as Move or copy; importing fingerprints shows
+  what will happen before anything is imported; the three **Your …
+  categories** sections are one and the same (no category icon to choose);
+  and every animation follows **Animations** (Settings › Global settings ›
+  Look & motion).
 - **Same words, same colours**: notices across the top of the page (offline,
   unsaved changes kept, a newer HOPS, a save conflict, HOPS's own notices)
   follow your theme preset like every other notice; a folder's size notes
