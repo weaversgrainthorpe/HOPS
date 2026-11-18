@@ -1,6 +1,8 @@
 <script lang="ts">
   import { iconSrc } from '$lib/utils/packagedIcon';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
+  import Button from '$lib/components/shared/Button.svelte';
+  import UploadButton from '$lib/components/shared/UploadButton.svelte';
   import LoadError from '$lib/components/shared/LoadError.svelte';
   import EmptyState from '$lib/components/shared/EmptyState.svelte';
   import { nothingMatches } from '$lib/utils/noMatch';
@@ -200,10 +202,8 @@
     });
   }
 
-  async function handleFileUpload(event: Event) {
-    const target = event.target as HTMLInputElement;
-    const file = target.files?.[0];
-    target.value = '';
+  async function handleFileUpload(files: File[]) {
+    const file = files[0];
     if (!file) return;
     addIconError = '';
 
@@ -383,15 +383,12 @@
                 data-picker-category
               />
             </div>
-            <button
-              type="button"
-              class="btn-secondary"
+            <ActionButton
+              action="add"
+              label="Add category"
               onclick={() => { showAddCategory = !showAddCategory; addCategoryError = ''; }}
               aria-expanded={showAddCategory}
-            >
-              <Icon icon="mdi:plus" width="18" />
-              Add category
-            </button>
+            />
           </div>
           {#if selectedSpecial}<p class="category-hint" data-category-hint>{selectedSpecial.hint}</p>{/if}
         {/if}
@@ -422,24 +419,24 @@
         <!-- Toolbar: From address (anywhere), and the chosen category's own actions -->
         {#if !searchQuery.trim() && !showAddCategory}
           <div class="toolbar">
-            <button class="btn-add-icon" onclick={() => { showFromAddress = !showFromAddress; }} aria-expanded={showFromAddress}>
-              <Icon icon="mdi:link-variant" width="18" />
-              From address
-            </button>
             {#if selectedCategoryRow}
-              <button class="btn-add-icon" onclick={() => { if (showAddIcon) cancelAddIcon(); else showAddIcon = true; }} aria-expanded={showAddIcon}>
-                <Icon icon="mdi:upload" width="18" />
-                Upload into {selectedCategoryRow.name}
-              </button>
-              {#if !selectedCategoryRow.isPreset}
-                {@const cat = selectedCategoryRow}
-                <button type="button" class="btn-secondary tool" onclick={() => (renamingCategory = cat)} aria-label={`Rename category ${cat.name}`}>
-                  <Icon icon="mdi:pencil" width="16" /> Rename category
-                </button>
-                <button type="button" class="btn-secondary tool danger" onclick={() => void manage?.removeCategory(cat)} disabled={categoryBusy} aria-label={`Delete category ${cat.name}`}>
-                  <Icon icon={categoryBusy ? 'mdi:loading' : 'mdi:trash-can'} width="16" class={categoryBusy ? 'spin' : ''} /> Delete category
-                </button>
-              {/if}
+              <!-- THE upload button: it opens the file chooser; the chosen image is uploaded into this
+                   category and the form below names it. -->
+              <UploadButton
+                what="an icon"
+                label={`Upload into ${selectedCategoryRow.name}`}
+                multiple={false}
+                inputLabel={`Choose an icon image to upload into ${selectedCategoryRow.name}`}
+                accept={ICON_UPLOAD_TYPES}
+                uploading={uploadingIcon}
+                onfiles={(f) => { showAddIcon = true; void handleFileUpload(f); }}
+              />
+            {/if}
+            <Button variant="secondary" icon="mdi:link-variant" onclick={() => { showFromAddress = !showFromAddress; }}>From address</Button>
+            {#if selectedCategoryRow && !selectedCategoryRow.isPreset}
+              {@const cat = selectedCategoryRow}
+              <ActionButton action="rename" small label="Rename category…" ariaLabel={`Rename category ${cat.name}`} onclick={() => (renamingCategory = cat)} />
+              <ActionButton action="delete" small label="Delete category" busy={categoryBusy} ariaLabel={`Delete category ${cat.name}`} onclick={() => void manage?.removeCategory(cat)} />
             {/if}
           </div>
           {#if selectedCategoryRow?.isPreset}
@@ -479,25 +476,19 @@
               />
             </div>
             <div class="upload-section">
-              <input
-                type="file"
-                accept={ICON_UPLOAD_TYPES.join(',')}
-                onchange={handleFileUpload}
-                class="file-input"
-                id="icon-upload"
+              {#if newIconImageUrl}
+                <img src={iconSrc(newIconImageUrl)} alt="Uploaded icon" class="upload-preview" />
+              {/if}
+              <UploadButton
+                what="an icon"
+                label={newIconImageUrl ? 'Change image' : `Choose a ${ICON_UPLOAD_KINDS} file`}
+                multiple={false}
+                variant="secondary"
+                inputLabel={`Choose an icon image for ${selectedCategoryRow.name}`}
+                accept={ICON_UPLOAD_TYPES}
+                uploading={uploadingIcon}
+                onfiles={(f) => void handleFileUpload(f)}
               />
-              <label for="icon-upload" class="upload-btn">
-                {#if uploadingIcon}
-                  <Icon icon="mdi:loading" width="20" class="spin" />
-                  Uploading…
-                {:else if newIconImageUrl}
-                  <img src={iconSrc(newIconImageUrl)} alt="Uploaded icon" class="upload-preview" />
-                  <span>Change image</span>
-                {:else}
-                  <Icon icon="mdi:upload" width="24" />
-                  <span>Choose a {ICON_UPLOAD_KINDS} file</span>
-                {/if}
-              </label>
               <small class="help-text-inline">Up to the icon size limit in Settings › Global settings › Uploads. Pictures are shrunk to 128×128; an SVG is kept as it is.</small>
             </div>
             {#if addIconError}<p class="form-error" role="alert">{addIconError}</p>{/if}
@@ -538,19 +529,16 @@
               </button>
               {#if !iconData.isPreset}
                 <div class="card-actions">
-                  <button type="button" class="card-action" onclick={() => manage?.edit(iconData)} aria-label={`Edit ${iconData.name}`} title="Edit icon (rename, change category)">
-                    <Icon icon="mdi:pencil" width="14" />
-                  </button>
-                  <button
-                    type="button"
-                    class="card-action danger"
-                    onclick={() => void manage?.remove(iconData)}
+                  <ActionButton action="edit" iconOnly small ariaLabel={`Edit ${iconData.name}`} title="Edit icon (rename, change category)" onclick={() => manage?.edit(iconData)} />
+                  <ActionButton
+                    action="delete"
+                    iconOnly
+                    small
+                    ariaLabel={`Delete ${iconData.name}`}
+                    busy={deletingIconId === iconData.id}
                     disabled={deletingIconId !== null}
-                    aria-label={`Delete ${iconData.name}`}
-                    title="Delete icon"
-                  >
-                    <Icon icon={deletingIconId === iconData.id ? 'mdi:loading' : 'mdi:trash-can'} width="14" class={deletingIconId === iconData.id ? 'spin' : ''} />
-                  </button>
+                    onclick={() => void manage?.remove(iconData)}
+                  />
                 </div>
               {/if}
             </div>
@@ -678,37 +666,9 @@
     padding: 0 0.5rem 0.5rem;
   }
 
-  .card-action {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-width: 28px;
-    min-height: 28px;
-    padding: 0.2rem;
-    background: var(--bg-secondary);
-    border: 1px solid var(--border);
-    border-radius: 0.3rem;
-    color: var(--text-secondary);
-    cursor: pointer;
-  }
 
-  .card-action:hover,
-  .card-action:focus-visible {
-    color: var(--text-primary);
-    border-color: var(--accent);
-  }
 
-  .card-action.danger:hover,
-  .card-action.danger:focus-visible {
-    background: var(--danger-solid);
-    border-color: var(--color-error-text);
-    color: white;
-  }
 
-  .card-action:disabled {
-    opacity: 0.5;
-    cursor: default;
-  }
 
   .form-error {
     margin: 0 0 0.75rem;
@@ -722,11 +682,6 @@
     color: var(--text-secondary);
   }
 
-  .tool {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.35rem;
-  }
 
   .icon-card:hover {
     background: var(--bg-primary);
@@ -793,25 +748,7 @@
     padding: 0.5rem 0;
   }
 
-  .btn-add-icon {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    padding: 0.5rem 1rem;
-    background: var(--accent-solid);
-    border: none;
-    border-radius: 0.5rem;
-    color: var(--on-accent);
-    font-weight: 500;
-    font-size: 0.875rem;
-    cursor: pointer;
-    transition: all 0.2s;
-  }
 
-  .btn-add-icon:hover {
-    opacity: 0.9;
-    transform: translateY(-1px);
-  }
 
   .add-form {
     background: var(--bg-tertiary);
@@ -878,34 +815,13 @@
   .upload-section {
     display: flex;
     flex-direction: column;
+    align-items: flex-start;
     gap: 0.5rem;
     margin-bottom: 0.75rem;
   }
 
-  .file-input {
-    display: none;
-  }
 
-  .upload-btn {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 0.5rem;
-    padding: 1.5rem;
-    background: var(--bg-primary);
-    border: 2px dashed var(--border);
-    border-radius: 0.5rem;
-    color: var(--text-secondary);
-    cursor: pointer;
-    transition: all 0.2s;
-    min-height: 100px;
-  }
 
-  .upload-btn:hover {
-    border-color: var(--accent);
-    color: var(--accent-text);
-  }
 
   .upload-preview {
     width: 64px;

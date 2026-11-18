@@ -2,20 +2,20 @@
   /**
    * THE icon management dialogs, shared by Settings › Icons and the icon picker (tile, folder and
    * tab dialogs), so the same action has the same capability wherever it is reached:
-   *   - Edit icon: rename it and change its category;
-   *   - Delete: asks once when unused; when in use, lists every place first ("Delete anyway");
+   *   - Edit icon: rename it and change its category, through the shared EditPictureDialog
+   *     (Settings › Backgrounds' Edit background is the same dialog);
+   *   - Delete: asks once when unused; when in use, lists every place (with Locate) first, through
+   *     the shared InUseDeleteDialog ("Delete anyway"), as a background picture's delete does;
    *   - Delete category: asks once when empty; with icons, asks where they go ("Move icons and delete"),
- *     through the shared CategoryDeleteDialog (Settings › Backgrounds uses it too).
+   *     through the shared CategoryDeleteDialog (Settings › Backgrounds uses it too).
    * (Renaming a category is CategoryRenameForm, an inline form, also shared.)
    *
    * The caller opens a flow with `edit(icon)`, `remove(icon)` or `removeCategory(category)`
    * (bind:this). Every change reloads the shared icon library, so every list showing it updates.
    * Every failure is shown: in the open dialog, or as an error toast when no dialog is open.
    */
-  import PlacesList from '$lib/components/shared/PlacesList.svelte';
-  import ActionButton from '$lib/components/shared/ActionButton.svelte';
-  import Modal from '$lib/components/shared/Modal.svelte';
-  import CategorySelect from '$lib/components/shared/CategorySelect.svelte';
+  import InUseDeleteDialog from '$lib/components/admin/InUseDeleteDialog.svelte';
+  import EditPictureDialog from '$lib/components/admin/EditPictureDialog.svelte';
   import CategoryDeleteDialog from '$lib/components/admin/CategoryDeleteDialog.svelte';
   import { iconSrc } from '$lib/utils/packagedIcon';
   import { toast } from '$lib/stores/toast';
@@ -29,7 +29,9 @@
     type IconCategory
   } from '$lib/utils/api';
   import { iconLibrary, loadIconLibrary } from '$lib/icons/iconLibrary';
-  import { categoryCounts, nameProblem, usePlace, type IconUse } from '$lib/icons/iconManage';
+  import { categoryCounts, iconFactsText, usePlace, type IconUse } from '$lib/icons/iconManage';
+  import { iconPlace } from '$lib/usage/places';
+  import { PUT_TO_USE_SINCE, uncheckedDeleteText, unusedDeleteText } from '$lib/utils/deleteQuestions';
 
   interface Props {
     /**
@@ -66,57 +68,38 @@
 
   // The built-in Uploads category: where a deleted category's icons go by default.
   const DEFAULT_CATEGORY = 'uploads';
+  /** What can use an icon, for the "not used" question. */
+  const ICON_PLACES = 'dashboard, tab, folder or tile';
+  /** What the places show once the icon is gone. */
+  const ICON_AFTER_DELETE = 'each of these shows no icon until you choose another one.';
 
   let lib = $derived($iconLibrary);
   let categories = $derived([...lib.categories].sort((a, b) => a.order - b.order));
   let counts = $derived(categoryCounts(lib.icons));
+  const categoryName = (id: string) => categories.find((c) => c.id === id)?.name ?? id;
 
   const errText = (e: unknown, fallback: string) => (e instanceof Error && e.message ? e.message : fallback);
 
-  // ── Edit (rename / recategorise) ─────────────────────────────────────
+  // ── Edit (rename / recategorise): the shared Edit picture dialog ──
   let editing = $state<IconRow | null>(null);
-  let editName = $state('');
-  let editCategory = $state('');
-  let editError = $state('');
-  let editSaving = $state(false);
+  // The picture's size in pixels, read from the dialog's preview once it loads.
+  let editSize = $state<{ width: number; height: number } | null>(null);
 
   export function edit(icon: IconRow) {
     editing = icon;
-    editName = icon.name;
-    editCategory = icon.categoryId;
-    editError = '';
+    editSize = null;
   }
 
-  async function saveEdit() {
-    if (!editing) return;
-    const problem = nameProblem(editName, 'icon');
-    if (problem) {
-      editError = problem;
-      return;
-    }
-    const changes: { name?: string; categoryId?: string } = {};
-    if (editName.trim() !== editing.name) changes.name = editName.trim();
-    if (editCategory !== editing.categoryId) changes.categoryId = editCategory;
-    if (Object.keys(changes).length === 0) {
-      editing = null;
-      return;
-    }
-    editSaving = true;
-    try {
-      const saved = editing;
-      await updateIcon(saved.id, changes);
-      toast.success(`Saved "${changes.name ?? saved.name}"`);
-      editing = null;
-      await loadIconLibrary();
-      onIconSaved?.(saved);
-    } catch (e) {
-      editError = `Couldn't save the icon: ${errText(e, 'the request failed')}`;
-    } finally {
-      editSaving = false;
-    }
+  async function saveEdit(icon: IconRow, changes: { name?: string; category?: string }) {
+    await updateIcon(icon.id, { ...(changes.name !== undefined ? { name: changes.name } : {}), ...(changes.category !== undefined ? { categoryId: changes.category } : {}) });
   }
 
-  // ── Delete ───────────────────────────────────────────────────────────
+  async function afterSave(icon: IconRow) {
+    await loadIconLibrary();
+    onIconSaved?.(icon);
+  }
+
+  // ── Delete: the shared in-use question (InUseDeleteDialog), as background pictures ──
   let inUse = $state<{ icon: IconRow; uses: IconUse[]; note?: string } | null>(null);
   let inUseError = $state('');
 
@@ -141,17 +124,15 @@
     }
     const ok = await confirm({
       title: `Delete "${icon.name}"?`,
-      message: uses
-        ? "It isn't used on any dashboard. Its image file is removed from HOPS. This can't be undone."
-        : `Where it is used couldn't be checked here${why ? ` (${why})` : ''}, so HOPS checks before deleting and stops if it is in use. This can't be undone.`,
+      message: uses ? unusedDeleteText(ICON_PLACES) : uncheckedDeleteText(why),
       confirmText: 'Delete',
       confirmStyle: 'danger'
     });
     if (!ok) return;
-    await doDelete(icon, false);
+    await doDelete(icon, false, uses !== null);
   }
 
-  async function doDelete(icon: IconRow, force: boolean) {
+  async function doDelete(icon: IconRow, force: boolean, listed = true) {
     deletingId = icon.id;
     try {
       await deleteIcon(icon.id, { force });
@@ -161,11 +142,11 @@
       onIconDeleted?.(icon);
     } catch (e) {
       if (e instanceof IconInUseError) {
-        // In use after all (it changed since the list was read): show the places before anything goes.
-        inUse = { icon, uses: e.usage, note: 'It has been put on a dashboard since this list was read.' };
+        // In use after all: show the places before anything goes.
+        inUse = { icon, uses: e.usage, note: listed ? PUT_TO_USE_SINCE : undefined };
         inUseError = '';
       } else if (inUse) {
-        inUseError = `Couldn't delete the icon: ${errText(e, 'the request failed')}`;
+        inUseError = `Couldn't delete "${icon.name}": ${errText(e, 'the request failed')}`;
       } else {
         toast.error(`Couldn't delete "${icon.name}": ${errText(e, 'the request failed')}`);
       }
@@ -185,45 +166,52 @@
 </script>
 
 {#if editing}
-  <Modal id="icon-edit-dialog" title="Edit icon" titleIcon="mdi:pencil" onClose={() => (editing = null)} maxWidth="460px" {zIndex}>
-    <form class="dialog-form" onsubmit={(e) => { e.preventDefault(); void saveEdit(); }}>
+  {@const icon = editing}
+  <EditPictureDialog
+    id="icon-edit-dialog"
+    title="Edit icon"
+    noun="icon"
+    name={icon.name}
+    category={icon.categoryId}
+    {categories}
+    facts={iconFactsText(icon, categoryName(icon.categoryId), editSize)}
+    save={(changes) => saveEdit(icon, changes)}
+    onsaved={() => afterSave(icon)}
+    onclose={() => (editing = null)}
+    {zIndex}
+  >
+    {#snippet preview()}
       <!-- The icon large (about 128 px), so you can see what you are renaming. -->
-      <div class="dialog-thumb" data-testid="edit-preview">
-        {#if editing.imageUrl}<img src={iconSrc(editing.imageUrl)} alt={`Preview of ${editing.name}`} width="128" height="128" />{/if}
+      <div class="dialog-thumb">
+        {#if icon.imageUrl}<img
+            src={iconSrc(icon.imageUrl)}
+            alt={`Preview of ${icon.name}`}
+            width="128"
+            height="128"
+            onload={(e) => {
+              const img = e.currentTarget as HTMLImageElement;
+              if (img.naturalWidth > 0) editSize = { width: img.naturalWidth, height: img.naturalHeight };
+            }}
+          />{/if}
       </div>
-      <label class="field">
-        <span>Name</span>
-        <input type="text" bind:value={editName} maxlength="100" autocomplete="off" />
-      </label>
-      <div class="field">
-        <label for="icon-edit-category">Category</label>
-        <CategorySelect id="icon-edit-category" categories={categories} bind:value={editCategory} />
-      </div>
-      {#if editError}<p class="field-error" role="alert">{editError}</p>{/if}
-      <div class="dialog-actions">
-        <ActionButton action="cancel" onclick={() => (editing = null)} />
-        <ActionButton action="save" type="submit" busy={editSaving} />
-      </div>
-    </form>
-  </Modal>
+    {/snippet}
+  </EditPictureDialog>
 {/if}
 
 {#if inUse}
   {@const target = inUse}
-  <Modal id="icon-in-use" title={`Delete "${target.icon.name}"?`} titleIcon="mdi:alert-outline" onClose={() => (inUse = null)} maxWidth="560px" {zIndex}>
-    <div class="dialog-form">
-      <p>
-        "{target.icon.name}" is used in {target.uses.length} place{target.uses.length === 1 ? '' : 's'}.{#if target.note}{' '}{target.note}{/if}{' '}If you delete it, these will show no image:
-      </p>
-      <PlacesList label="Where it is used" places={target.uses.map((u, i) => ({ key: String(i), label: usePlace(u) }))} />
-      {#if inUseError}<p class="field-error" role="alert">{inUseError}</p>{/if}
-      <div class="dialog-actions">
-        <!-- A "don't do it" choice: a plain secondary button, no icon (like Keep editing). -->
-        <button type="button" class="btn-secondary" onclick={() => (inUse = null)}>Keep icon</button>
-        <ActionButton action="delete" label="Delete anyway" busy={deletingId === target.icon.id} onclick={() => void doDelete(target.icon, true)} />
-      </div>
-    </div>
-  </Modal>
+  <InUseDeleteDialog
+    id="icon-in-use"
+    title={`Delete "${target.icon.name}"?`}
+    places={target.uses.map((u, i) => ({ label: usePlace(u), usage: iconPlace(u, i) }))}
+    afterText={ICON_AFTER_DELETE}
+    note={target.note}
+    error={inUseError}
+    busy={deletingId === target.icon.id}
+    oncancel={() => (inUse = null)}
+    ondelete={() => void doDelete(target.icon, true)}
+    {zIndex}
+  />
 {/if}
 
 <CategoryDeleteDialog
@@ -240,27 +228,7 @@
 />
 
 <style>
-  .field {
-    display: flex;
-    flex-direction: column;
-    gap: 0.25rem;
-    font-size: 0.85rem;
-    color: var(--text-secondary);
-  }
-
-  .field input,
-  .field :global(select) {
-    min-width: 0;
-  }
-
-  .field-error {
-    margin: 0.25rem 0 0;
-    font-size: 0.875rem;
-    color: var(--color-error-text);
-  }
-
   .dialog-thumb {
-    align-self: center;
     width: 144px;
     height: 144px;
     display: flex;
@@ -274,24 +242,5 @@
     width: 128px;
     height: 128px;
     object-fit: contain;
-  }
-
-  .dialog-form {
-    display: flex;
-    flex-direction: column;
-    gap: 0.75rem;
-  }
-
-  .dialog-form p {
-    margin: 0;
-    color: var(--text-primary);
-    overflow-wrap: anywhere;
-  }
-
-  .dialog-actions {
-    display: flex;
-    justify-content: flex-end;
-    flex-wrap: wrap;
-    gap: 0.5rem;
   }
 </style>

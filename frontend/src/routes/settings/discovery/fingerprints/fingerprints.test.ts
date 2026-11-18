@@ -47,23 +47,23 @@ describe('Icon fingerprints page', () => {
       limit: 5000,
     });
     render(Page);
-    const row = (await screen.findByText('Pi-hole')).closest('tr')!;
+    const row = (await screen.findByText('Pi-hole')).closest('tbody')!;
     expect(within(row).getByText('-1338575550')).toBeTruthy();
     expect(within(row).getByText('Network')).toBeTruthy();
     expect(within(row).getByText('pi-hole')).toBeTruthy();
     expect(within(row).getByText('Yours')).toBeTruthy();
-    expect(within(screen.getByText('Imported one').closest('tr')!).getByText('Imported')).toBeTruthy();
-    expect(within(screen.getByText('Shipped one').closest('tr')!).getByText('Built-in')).toBeTruthy();
+    expect(within(screen.getByText('Imported one').closest('tbody')!).getByText('Imported')).toBeTruthy();
+    expect(within(screen.getByText('Shipped one').closest('tbody')!).getByText('Built-in')).toBeTruthy();
   });
 
   it('added rows have Edit and Delete; a built-in has Turn off and neither', async () => {
     m.listFingerprints.mockResolvedValue({ fingerprints: [fp(), fp({ hash: 7, name: 'Shipped one', source: 'builtin' })], limit: 5000 });
     render(Page);
-    const added = (await screen.findByText('Pi-hole')).closest('tr')!;
+    const added = (await screen.findByText('Pi-hole')).closest('tbody')!;
     expect(within(added).getByRole('button', { name: /Edit/ })).toBeTruthy();
     expect(within(added).getByRole('button', { name: /Delete/ })).toBeTruthy();
     expect(within(added).queryByRole('button', { name: /Turn off/ })).toBeNull();
-    const built = screen.getByText('Shipped one').closest('tr')!;
+    const built = screen.getByText('Shipped one').closest('tbody')!;
     expect(within(built).getByRole('button', { name: /^Turn off/ })).toBeTruthy();
     expect(within(built).queryByRole('button', { name: /Edit/ })).toBeNull();
     expect(within(built).queryByRole('button', { name: /Delete/ })).toBeNull();
@@ -78,7 +78,7 @@ describe('Icon fingerprints page', () => {
     render(Page);
     await fireEvent.click(await screen.findByRole('button', { name: /^Turn off/ }));
     await waitFor(() => expect(m.setFingerprintBuiltinOff).toHaveBeenCalledWith(7, true));
-    const row = (await screen.findByText(/^Off$/)).closest('tr')!;
+    const row = (await screen.findByText(/^Off$/)).closest('tbody')!;
     expect(within(row).getByRole('button', { name: /^Turn on/ })).toBeTruthy();
     await fireEvent.click(within(row).getByRole('button', { name: /^Turn on/ }));
     await waitFor(() => expect(m.setFingerprintBuiltinOff).toHaveBeenCalledWith(7, false));
@@ -90,9 +90,9 @@ describe('Icon fingerprints page', () => {
     m.listFingerprints.mockResolvedValue({ fingerprints: [built, own], limit: 5000 });
     m.setFingerprintBuiltinOff.mockRejectedValue(new Error('Your own fingerprint "My own one" uses this icon. Delete your own one first, then turn this one back on.'));
     render(Page);
-    const ownRow = (await screen.findByText('My own one')).closest('tr')!;
+    const ownRow = (await screen.findByText('My own one')).closest('tbody')!;
     expect(within(ownRow).getByRole('button', { name: /Delete/ })).toBeTruthy();
-    const row = screen.getByText('Shipped one').closest('tr')!;
+    const row = screen.getByText('Shipped one').closest('tbody')!;
     await fireEvent.click(within(row).getByRole('button', { name: /^Turn on/ }));
     await waitFor(() => expect(within(row).getByRole('alert').textContent).toMatch(/Delete your own one first/));
     expect(within(ownRow).queryByRole('alert')).toBeNull();
@@ -136,14 +136,14 @@ describe('Icon fingerprints page', () => {
     m.listFingerprints.mockResolvedValue({ fingerprints: many, limit: 5000 });
     render(Page);
     await screen.findByText('Item 1');
-    expect(screen.getAllByRole('row').length).toBe(51); // header + 50
+    expect(document.querySelectorAll('tbody.fingerprint').length).toBe(50); // one <tbody> per fingerprint
     const nav = screen.getByRole('navigation', { name: 'Fingerprints pages' });
     expect(nav.textContent).toContain('Page 1 of 5');
     await fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
     expect(nav.textContent).toContain('Page 2 of 5');
     expect(screen.queryByText('Item 1')).toBeNull();
     await fireEvent.change(screen.getByLabelText('Rows per page'), { target: { value: '100' } });
-    expect(screen.getAllByRole('row').length).toBe(101);
+    expect(document.querySelectorAll('tbody.fingerprint').length).toBe(100);
     expect(screen.getByText('Item 51')).toBeTruthy(); // the first row on screen stays in view
     expect(localStorage.getItem('hops-rows-per-page:settings-fingerprints')).toBe('100');
     localStorage.removeItem('hops-rows-per-page:settings-fingerprints');
@@ -185,7 +185,7 @@ describe('Icon fingerprints page', () => {
   it('Edit: the hash is fixed and Save sends only the changed fields to PATCH', async () => {
     m.updateFingerprint.mockResolvedValue(fp({ name: 'Pi-hole 6' }));
     render(Page);
-    await fireEvent.click(within((await screen.findByText('Pi-hole')).closest('tr')!).getByRole('button', { name: /Edit/ }));
+    await fireEvent.click(within((await screen.findByText('Pi-hole')).closest('tbody')!).getByRole('button', { name: /Edit/ }));
     const hash = (await screen.findByLabelText(/^Icon number/)) as HTMLInputElement;
     expect(hash.readOnly || hash.disabled).toBe(true);
     await fireEvent.input(screen.getByLabelText(/^Name/), { target: { value: 'Pi-hole 6' } });
@@ -198,7 +198,7 @@ describe('Icon fingerprints page', () => {
 
   it('uploaded-icon ids show a custom-icon placeholder when no image loads', async () => {
     render(Page);
-    const row = (await screen.findByText('Pi-hole')).closest('tr')!;
+    const row = (await screen.findByText('Pi-hole')).closest('tbody')!;
     const img = row.querySelector('img') as HTMLImageElement;
     await fireEvent.error(img);
     expect(within(row).getByTestId('custom-icon')).toBeTruthy();
@@ -253,7 +253,7 @@ describe('Icon fingerprints page', () => {
   it('Delete confirms, then calls DELETE and refreshes', async () => {
     m.deleteFingerprint.mockResolvedValue(undefined);
     render(Page);
-    await fireEvent.click(within((await screen.findByText('Pi-hole')).closest('tr')!).getByRole('button', { name: /Delete/ }));
+    await fireEvent.click(within((await screen.findByText('Pi-hole')).closest('tbody')!).getByRole('button', { name: /Delete/ }));
     await waitFor(() => expect(m.deleteFingerprint).toHaveBeenCalledWith(-1338575550));
     await waitFor(() => expect(m.listFingerprints).toHaveBeenCalledTimes(2));
   });
@@ -261,7 +261,7 @@ describe('Icon fingerprints page', () => {
   it('a failed Delete shows an error banner', async () => {
     m.deleteFingerprint.mockRejectedValue(new Error('cannot delete right now'));
     render(Page);
-    await fireEvent.click(within((await screen.findByText('Pi-hole')).closest('tr')!).getByRole('button', { name: /Delete/ }));
+    await fireEvent.click(within((await screen.findByText('Pi-hole')).closest('tbody')!).getByRole('button', { name: /Delete/ }));
     expect((await screen.findByRole('alert')).textContent).toContain('cannot delete right now');
   });
 

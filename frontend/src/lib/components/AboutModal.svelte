@@ -3,7 +3,6 @@
   import Icon from '@iconify/svelte';
   import { onMount } from 'svelte';
   import Modal from '$lib/components/shared/Modal.svelte';
-  import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import { getAbout, getBackendVersion } from '$lib/utils/api';
   import { offlineCopy, offlineCopyLine } from '$lib/stores/offlineCopy';
   import { isAuthenticated } from '$lib/stores/auth';
@@ -155,9 +154,6 @@
       <p class="heart-text">Made with <Icon icon="mdi:heart" width="14" class="heart" /> for the self-hosted community</p>
     </div>
 
-  {#snippet footer()}
-    <ActionButton action="close" onclick={onClose} />
-  {/snippet}
 </Modal>
 
 <style>

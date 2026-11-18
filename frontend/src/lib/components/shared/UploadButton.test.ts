@@ -49,4 +49,26 @@ describe('UploadButton', () => {
 		expect(onfiles).toHaveBeenCalledWith([f]);
 		expect(written).toEqual(['']);
 	});
+
+	// Task 68 (B1): THE upload button everywhere a file is uploaded.
+	it('the pickers, the icon editor and Backups use it too: no upload button of their own', () => {
+		for (const f of [
+			'src/lib/components/admin/BackgroundSection.svelte',
+			'src/lib/components/admin/IconPickerModal.svelte',
+			'src/lib/components/admin/IconEditModal.svelte',
+			'src/lib/components/admin/BackupsPanel.svelte'
+		]) {
+			const s = src(f);
+			expect(s, f).toMatch(/<UploadButton\b/);
+			expect(s, f).not.toMatch(/type="file"/);
+			expect(s, f).not.toMatch(/class="upload-btn"/);
+		}
+	});
+
+	it('takes one file when `multiple` is false, and draws secondary when asked, with its own label', () => {
+		render(UploadButton, { what: 'a backup', label: 'Upload a backup', multiple: false, variant: 'secondary', inputLabel: 'Backup file', accept: ['.zip'], onfiles: () => {} });
+		expect((screen.getByLabelText('Backup file') as HTMLInputElement).multiple).toBe(false);
+		const b = screen.getByRole('button', { name: 'Upload a backup' });
+		expect(b.className).toContain('btn-secondary');
+	});
 });

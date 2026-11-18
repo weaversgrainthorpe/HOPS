@@ -182,7 +182,7 @@ describe('editing a discovery row with the tile dialog', () => {
     });
     expect(screen.queryByRole('dialog', { name: 'Edit the tile to add' })).toBeNull();
     const row = container.querySelectorAll('tbody.result tr.fields')[0] as HTMLElement;
-    expect(within(row).getByTestId('row-edited').textContent).toBe('edited');
+    expect(within(row).getByTestId('row-edited').textContent).toBe('Edited');
     expect((within(row).getByLabelText(/Name of the tile/) as HTMLInputElement).value).toBe('Cluster');
     expect(within(row).getByTestId('row-icon').querySelector('img')).toBeNull(); // No icon, as chosen
   });

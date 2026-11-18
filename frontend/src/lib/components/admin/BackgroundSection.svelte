@@ -16,7 +16,8 @@
   import type { Background } from '$lib/types';
   import LoadError from '$lib/components/shared/LoadError.svelte';
   import CategorySelect from '$lib/components/shared/CategorySelect.svelte';
-  import { BACKGROUND_FIRST_CATEGORY_IDS } from '$lib/backgrounds/backgroundManage';
+  import { BACKGROUND_FIRST_CATEGORY_IDS, BACKGROUND_UPLOAD_TYPES } from '$lib/backgrounds/backgroundManage';
+  import UploadButton from '$lib/components/shared/UploadButton.svelte';
   import { presetUrl } from '$lib/utils/presetUrl';
   import Icon from '@iconify/svelte';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
@@ -235,7 +236,6 @@
   let isLoading = $state(true);
   let isUploading = $state(false);
   let uploadError = $state('');
-  let fileInput = $state<HTMLInputElement | null>(null);
 
   // Hover preview state
   let hoverPreviewUrl = $state<string | null>(null);
@@ -289,10 +289,8 @@
     return m;
   });
 
-  async function handleFileUpload(event: Event) {
-    const input = event.target as HTMLInputElement;
-    const files = input.files;
-    if (!files || files.length === 0) return;
+  async function handleFileUpload(files: File[]) {
+    if (files.length === 0) return;
 
     isUploading = true;
     uploadError = '';
@@ -331,7 +329,6 @@
     }
 
     isUploading = false;
-    input.value = '';
   }
 
   async function handleDeleteImage(image: BackgroundImage) {
@@ -1056,26 +1053,14 @@
   <div class="gallery-section">
     <div class="gallery-header">
       <h3>Image gallery</h3>
-      <!-- Upload Button -->
-      <div class="upload-inline">
-        <input
-          bind:this={fileInput}
-          type="file"
-          accept="image/jpeg,image/png,image/gif,image/webp"
-          multiple
-          onchange={handleFileUpload}
-          class="file-input"
-          id="bg-file-upload"
-        />
-        <label for="bg-file-upload" class="upload-btn">
-          {#if isUploading}
-            <Icon icon="mdi:loading" width="20" class="spin" />
-          {:else}
-            <Icon icon="mdi:upload" width="20" />
-          {/if}
-          Upload
-        </label>
-      </div>
+      <!-- THE upload button (Settings › Backgrounds' own), so uploading looks the same everywhere. -->
+      <UploadButton
+        what="backgrounds"
+        inputLabel="Choose background pictures to upload"
+        accept={BACKGROUND_UPLOAD_TYPES}
+        uploading={isUploading}
+        onfiles={(f) => void handleFileUpload(f)}
+      />
     </div>
 
     <!-- Opens in a new browser tab, so this dialog and its unsaved changes stay as they are. -->
@@ -1157,46 +1142,42 @@
     {:else}
       <div class="image-grid">
         {#each filteredImages as image (image.id)}
-          <button
-            class="image-card"
-            class:selected={backgroundType === 'image' ? singleImageUrl === image.url : slideshowImages.includes(image.url)}
-            onclick={() => handleToggleImage(image)}
-            onmouseenter={(e) => handleImageHover(e, image.url)}
-            onmouseleave={handleImageHoverEnd}
-            title={image.name}
-          >
-            <img src={presetUrl(image.url)} alt={image.name} loading="lazy" />
-            <div class="image-overlay">
-              {#if backgroundType === 'slideshow' && slideshowImages.includes(image.url)}
-                <Icon icon="mdi:minus-circle" width="32" />
-              {:else}
-                <Icon icon="mdi:plus" width="32" />
+          <div class="image-cell">
+            <button
+              class="image-card"
+              class:selected={backgroundType === 'image' ? singleImageUrl === image.url : slideshowImages.includes(image.url)}
+              onclick={() => handleToggleImage(image)}
+              onmouseenter={(e) => handleImageHover(e, image.url)}
+              onmouseleave={handleImageHoverEnd}
+              title={image.name}
+            >
+              <img src={presetUrl(image.url)} alt={image.name} loading="lazy" />
+              <div class="image-overlay">
+                {#if backgroundType === 'slideshow' && slideshowImages.includes(image.url)}
+                  <Icon icon="mdi:minus-circle" width="32" />
+                {:else}
+                  <Icon icon="mdi:plus" width="32" />
+                {/if}
+                <span class="image-name">{image.name}</span>
+              </div>
+              {#if image.source === 'preset'}
+                <span class="preset-badge" title="Built-in picture">
+                  <Icon icon="mdi:star" width="12" />
+                </span>
               {/if}
-              <span class="image-name">{image.name}</span>
-            </div>
-            {#if image.source === 'preset'}
-              <span class="preset-badge" title="Built-in picture">
-                <Icon icon="mdi:star" width="12" />
-              </span>
-            {/if}
+              {#if (backgroundType === 'image' && singleImageUrl === image.url) || (backgroundType === 'slideshow' && slideshowImages.includes(image.url))}
+                <span class="selected-badge">
+                  <Icon icon="mdi:check" width="14" />
+                </span>
+              {/if}
+            </button>
+            <!-- Delete is a button of its own beside the card's, never a control inside it. -->
             {#if image.source === 'uploaded'}
-              <span
-                class="delete-btn"
-                role="button"
-                tabindex="0"
-                onclick={(e) => { e.stopPropagation(); handleDeleteImage(image); }}
-                onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.stopPropagation(); e.preventDefault(); handleDeleteImage(image); } }}
-                title="Delete"
-              >
-                <Icon icon="mdi:trash-can" width="16" />
-              </span>
+              <div class="card-actions">
+                <ActionButton action="delete" iconOnly small ariaLabel={`Delete ${image.name}`} onclick={() => void handleDeleteImage(image)} />
+              </div>
             {/if}
-            {#if (backgroundType === 'image' && singleImageUrl === image.url) || (backgroundType === 'slideshow' && slideshowImages.includes(image.url))}
-              <span class="selected-badge">
-                <Icon icon="mdi:check" width="14" />
-              </span>
-            {/if}
-          </button>
+          </div>
         {/each}
       </div>
     {/if}
@@ -1243,11 +1224,6 @@
     color: var(--color-warning);
   }
 
-  .field-error {
-    margin: 0.4rem 0 0;
-    color: var(--bgsec-error-text);
-    font-size: 0.85rem;
-  }
 
   .form-group label {
     display: block;
@@ -1641,34 +1617,6 @@
     font-weight: 600;
   }
 
-  .upload-inline {
-    position: relative;
-  }
-
-  .file-input {
-    position: absolute;
-    width: 0;
-    height: 0;
-    opacity: 0;
-  }
-
-  .upload-btn {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    padding: 0.5rem 1rem;
-    background: var(--accent-solid);
-    color: var(--on-accent);
-    border-radius: 0.375rem;
-    cursor: pointer;
-    font-weight: 500;
-    transition: all 0.2s;
-  }
-
-  .upload-btn:hover {
-    background: var(--accent-solid-hover);
-  }
-
   .manage-link {
     margin: -0.25rem 0 0.75rem;
     font-size: 0.85rem;
@@ -1800,33 +1748,33 @@
     align-items: center;
   }
 
-  .delete-btn {
+  /* A card and its own buttons (Delete), side by side in one cell: never a control inside the card's button. */
+  .image-cell {
+    position: relative;
+  }
+
+  .image-cell .image-card {
+    width: 100%;
+  }
+
+  .card-actions {
     position: absolute;
     top: 0.375rem;
     right: 0.375rem;
     display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 24px;
-    height: 24px;
-    border-radius: 50%;
-    border: 2px solid white;
-    cursor: pointer;
-    background: var(--danger-solid);
-    color: white;
-    opacity: 0;
-    transition: all 0.2s;
-    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.3);
-    padding: 0;
+    gap: 0.25rem;
   }
 
-  .image-card:hover .delete-btn {
-    opacity: 1;
-  }
-
-  .delete-btn:hover {
-    background: var(--danger-solid-hover);
-    transform: scale(1.15);
+  /* Shown on pointing or keyboard focus; always on a touch screen (no hover there). */
+  @media (hover: hover) {
+    .card-actions {
+      opacity: 0;
+      transition: opacity 0.2s;
+    }
+    .image-cell:hover .card-actions,
+    .card-actions:focus-within {
+      opacity: 1;
+    }
   }
 
   .selected-badge {

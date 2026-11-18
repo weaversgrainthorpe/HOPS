@@ -1,5 +1,6 @@
 <script lang="ts">
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
+  import PanelClose from '$lib/components/shared/PanelClose.svelte';
   import LoadError from '$lib/components/shared/LoadError.svelte';
   // "Add to HOPS" (/add): where the bookmarklet lands. The query parameters only PREFILL this form
   // (as plain text, checked: addToHops.parseAddParams); nothing is created until a signed-in user
@@ -439,17 +440,15 @@
       <p class="muted" role="status">Set a new password to continue.</p>
     {:else if added}
       {#if added.how === 'handoff'}
+        <PanelClose onclick={closeWindow} label="Close this tab" />
         <p class="ok" role="status">Added to your edit of {added.dashboardName} in your other tab. You can close this tab.</p>
         {#if added.note}<p class="muted">{added.note}</p>{/if}
         <p class="muted small">It is part of that tab's unsaved changes: save there to keep it.</p>
-        <div class="actions">
-          <ActionButton action="close" onclick={closeWindow} />
-        </div>
       {:else}
+        <PanelClose onclick={closeWindow} label="Close this tab" />
         <p class="ok" role="status">Added “{cleanName(name)}” to {added.dashboardName}.{added.how === 'saved-notified' ? ' The tab editing it was updated.' : ''}</p>
         <div class="actions">
           <a class="btn-primary" href={added.href}>Open the dashboard</a>
-          <ActionButton action="close" onclick={closeWindow} />
         </div>
       {/if}
       {#if closeNote}<p class="muted" role="status">{closeNote}</p>{/if}

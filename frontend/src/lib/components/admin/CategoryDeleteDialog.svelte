@@ -43,9 +43,21 @@
      * are never deleted with their category: choose where they go.' (Discovery says what uses it.)
      */
     describe?: (category: Category, count: number) => string;
+    /**
+     * Words for a category whose contents aren't one kind of thing (Discovery: detectors,
+     * fingerprints and scan results): the button ("Move them and delete"), the field ("Move what
+     * uses it to"), the empty category's sentence ("This category isn't used yet.") and what moved
+     * in the toast ("what used it"). Default: from `noun` ("Move icons and delete", "Move its icons to").
+     */
+    words?: { move: string; field: string; empty: string; moved: string };
   }
 
-  let { categories, firstIds, noun, kind, defaultTarget, deleteCategory, reload, onDeleted, busy = $bindable(false), zIndex, describe }: Props = $props();
+  let { categories, firstIds, noun, kind, defaultTarget, deleteCategory, reload, onDeleted, busy = $bindable(false), zIndex, describe, words }: Props = $props();
+
+  const moveLabel = $derived(words?.move ?? `Move ${noun.many} and delete`);
+  const fieldLabel = $derived(words?.field ?? `Move its ${noun.many} to`);
+  const emptyText = $derived(words?.empty ?? `This ${kind} has no ${noun.many}.`);
+  const movedWhat = $derived(words?.moved ?? `its ${noun.many}`);
 
   const errText = (e: unknown, fallback: string) => (e instanceof Error && e.message ? e.message : fallback);
   const categoryName = (id: string) => categories.find((c) => c.id === id)?.name ?? id;
@@ -77,7 +89,7 @@
       title: `Delete "${c.name}"?`,
       message: unknown
         ? `HOPS couldn't count what uses it. If anything does, you'll be asked where it goes. This can't be undone.`
-        : `This ${kind} has no ${noun.many}. This can't be undone.`,
+        : `${emptyText} This can't be undone.`,
       confirmText: 'Delete',
       confirmStyle: 'danger'
     });
@@ -90,7 +102,7 @@
     try {
       await deleteCategory(c.id, moveTo);
       open = null;
-      toast.success(moveTo ? `Deleted "${c.name}"; its ${noun.many} moved to "${categoryName(moveTo)}"` : `Deleted "${c.name}"`);
+      toast.success(moveTo ? `Deleted "${c.name}"; ${movedWhat} moved to "${categoryName(moveTo)}"` : `Deleted "${c.name}"`);
       await reload();
       onDeleted?.(c);
     } catch (err) {
@@ -113,18 +125,18 @@
 {#if open}
   {@const cd = open}
   <Modal id="category-delete" title={`Delete "${cd.category.name}"?`} titleIcon="mdi:folder-remove-outline" onClose={() => (open = null)} maxWidth="480px" {zIndex}>
-    <form class="dialog-form" onsubmit={(e) => { e.preventDefault(); void run(cd.category, target); }}>
+    <form id="category-delete-form" class="dialog-form" onsubmit={(e) => { e.preventDefault(); void run(cd.category, target); }}>
       <p>{describe ? describe(cd.category, cd.count) : `"${cd.category.name}" has ${many(cd.count)}. ${capital(noun.many)} are never deleted with their category: choose where they go.`}</p>
       <div class="field">
-        <label for="category-delete-target">Move its {noun.many} to</label>
+        <label for="category-delete-target">{fieldLabel}</label>
         <CategorySelect id="category-delete-target" categories={categories.filter((c) => c.id !== cd.category.id)} {firstIds} bind:value={target} />
       </div>
       {#if error}<p class="field-error" role="alert">{error}</p>{/if}
-      <div class="dialog-actions">
-        <ActionButton action="cancel" onclick={() => (open = null)} />
-        <ActionButton action="delete" label={`Move ${noun.many} and delete`} type="submit" {busy} disabled={!target} />
-      </div>
     </form>
+    {#snippet footer()}
+      <ActionButton action="cancel" onclick={() => (open = null)} />
+      <ActionButton action="delete" label={moveLabel} type="submit" form="category-delete-form" {busy} disabled={!target} />
+    {/snippet}
   </Modal>
 {/if}
 
@@ -139,30 +151,5 @@
 
   .field :global(select) {
     min-width: 0;
-  }
-
-  .field-error {
-    margin: 0.25rem 0 0;
-    font-size: 0.875rem;
-    color: var(--color-error-text);
-  }
-
-  .dialog-form {
-    display: flex;
-    flex-direction: column;
-    gap: 0.75rem;
-  }
-
-  .dialog-form p {
-    margin: 0;
-    color: var(--text-primary);
-    overflow-wrap: anywhere;
-  }
-
-  .dialog-actions {
-    display: flex;
-    justify-content: flex-end;
-    flex-wrap: wrap;
-    gap: 0.5rem;
   }
 </style>

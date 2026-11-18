@@ -3,6 +3,7 @@
   import { afterNavigate } from '$app/navigation';
   import { pageUnsaved, setPageSave } from '$lib/stores/editSession';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
+  import PanelClose from '$lib/components/shared/PanelClose.svelte';
   import Icon from '@iconify/svelte';
   import { globalAnimationScope, playAppear, playSoftPulse } from '$lib/editor/drag/flourishes';
   import { globalAnimations, loadGlobalAnimations } from '$lib/settings/globalAnimations';
@@ -741,7 +742,7 @@
               <p class="hint">{takeOffText(platform, 'To take the HOPS helper off that computer (its HOPS actions folder is kept)')}</p>
               {@render uninstallCmd(platform, c.id)}
             {/if}
-            <div><Button variant="ghost" size="small" class="dismiss" onclick={() => dismiss(c)}>Dismiss</Button></div>
+            <div><ActionButton action="dismiss" small class="dismiss" onclick={() => dismiss(c)} /></div>
           {:else}
             <p class="facts">
               {systemText(c)} · scripts run as <b>{c.account || 'not known yet'}</b> · helper {c.version || 'not known yet'}{c.createdAt ? ` · added ${day(c.createdAt)}` : ''}
@@ -750,6 +751,7 @@
             {#if connectedNow?.id === c.id}
               <!-- Add a computer's confirmation, on the computer it added (the stepper folds back). -->
               <div class="connected-note" data-testid="just-connected">
+                <PanelClose onclick={stopAdding} />
                 <p class="okmsg" role="status">
                   <b>{c.name} is connected.</b> Scripts run there as <b>{c.account || 'its account'}</b>.
                 </p>
@@ -759,7 +761,6 @@
                 </p>
                 <div class="buttons">
                   <ActionButton action="add" small label="Add another computer" onclick={startAdding} />
-                  <ActionButton action="close" small onclick={stopAdding} />
                 </div>
               </div>
             {/if}
@@ -783,6 +784,7 @@
 
             {#if open}
               <div class="panel" id="panel-{c.id}" tabindex="-1" role="group" aria-label={open === 'remove' ? `Remove ${c.name}?` : undefined}>
+                {#if open !== 'remove'}<PanelClose onclick={() => closePanel(c)} />{/if}
                 {#if open === 'update' && platform}
                   <p class="hint">Update the HOPS helper on {c.name} to this HOPS's version. It keeps its pairing and folder. {whereToRun(platform)}</p>
                   {#if info && !savedAddress}
@@ -856,9 +858,6 @@
                     <ActionButton action="cancel" small onclick={() => closePanel(c)} />
                     <ActionButton action="delete" small label="Remove '{c.name}'" onclick={() => void remove(c)} />
                   </div>
-                {/if}
-                {#if open !== 'remove'}
-                  <div><ActionButton action="close" small onclick={() => closePanel(c)} /></div>
                 {/if}
               </div>
             {/if}
@@ -986,13 +985,13 @@
         <div class="wbody">
           {#if connected}
             <!-- Shown here only once the computer has gone (removed): otherwise on its own entry above. -->
+            <PanelClose onclick={stopAdding} />
             <p class="okmsg" role="status">
               <b>{connected.name} is connected.</b> Scripts run there as <b>{connected.account || 'its account'}</b>.
             </p>
             <p class="small muted">{connected.name} has since been removed from HOPS. Its command was used, so it no longer works: to add it again, choose Add another computer.</p>
             <div class="buttons">
               <ActionButton action="add" small label="Add another computer" onclick={startAdding} />
-              <ActionButton action="close" small onclick={stopAdding} />
             </div>
           {:else if code && !codeExpired}
             <p class="row small waiting" role="status">
@@ -1359,10 +1358,6 @@
   /* Text uses the section's width (the settings width rule); an input keeps a sensible width. */
   .field input {
     max-width: 40rem;
-  }
-  .field-error {
-    color: var(--color-error-text);
-    font-size: 0.9rem;
   }
   .link {
     background: none;

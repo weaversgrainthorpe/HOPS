@@ -6,7 +6,7 @@ import { LAYOUT_VERSION } from '$lib/layout/geometry';
 import { checkUploadSize, uploadErrorMessage, sendUpload } from './uploadLimits';
 import { parseLogsResponse, type LogsResponse, type LogLevel, type LineLimit } from '$lib/logs/logView';
 import { parseUsageResponse, type IconUsage, type IconUse } from '$lib/icons/iconManage';
-import { parseBackgroundUsage, type BackgroundUsage } from '$lib/backgrounds/backgroundManage';
+import { parseBackgroundUsage, type BackgroundUsage, type BackgroundUse } from '$lib/backgrounds/backgroundManage';
 import { parsePackagedResponse, type PackagedInfo } from '$lib/icons/packagedIcons';
 import { parseComputers, parseInstallInfo, type Computer, type InstallInfo, type ActionsView } from '$lib/helper/computers';
 import { KEPT_HEADER, isKept, noteKept } from './swCache';
@@ -179,6 +179,16 @@ export class IconInUseError extends Error {
   constructor(message: string, usage: IconUse[]) {
     super(message);
     this.name = 'IconInUseError';
+    this.usage = usage;
+  }
+}
+
+/** 409 from DELETE /api/backgrounds/{id}: the picture is in use; `usage` lists the places. */
+export class BackgroundInUseError extends Error {
+  usage: BackgroundUse[];
+  constructor(message: string, usage: BackgroundUse[]) {
+    super(message);
+    this.name = 'BackgroundInUseError';
     this.usage = usage;
   }
 }
@@ -1336,10 +1346,20 @@ export async function uploadBackground(file: File, category: string): Promise<Ba
   return response.json();
 }
 
-export async function deleteBackground(id: string): Promise<void> {
-  await fetchAPI(`/backgrounds/${id}`, {
-    method: 'DELETE',
-  });
+/**
+ * DELETE /api/backgrounds/{id}, as deleteIcon: a picture in use is refused with
+ * BackgroundInUseError (listing the places) unless `force` is set — only after the user has seen
+ * that list and confirmed. When where it is used can't be read, the server refuses (an error).
+ */
+export async function deleteBackground(id: string, opts: { force?: boolean } = {}): Promise<void> {
+  try {
+    await fetchAPI(`/backgrounds/${encodeURIComponent(id)}${opts.force ? '?force=1' : ''}`, {
+      method: 'DELETE',
+    });
+  } catch (e) {
+    if (e instanceof IconInUseError) throw new BackgroundInUseError(e.message, e.usage as unknown as BackgroundUse[]);
+    throw e;
+  }
 }
 
 /** PUT /api/backgrounds/{id}: a picture's name and category (Settings › Backgrounds' Edit…). */

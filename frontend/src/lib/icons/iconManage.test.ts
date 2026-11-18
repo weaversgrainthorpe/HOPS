@@ -14,7 +14,6 @@ import {
 	newCategoryId,
 	parseUsageResponse,
 	uploadTypeProblem,
-	uploadSummary,
 	isUploadedIcon,
 	iconUrlSummary,
 	iconSourceTag,
@@ -198,12 +197,6 @@ describe('uploads', () => {
 	it('refuses non-images before sending', () => {
 		expect(uploadTypeProblem({ type: 'text/plain', name: 'a.txt' })).toMatch(/PNG, JPG, GIF, WebP or SVG/);
 		expect(uploadTypeProblem({ type: 'image/svg+xml', name: 'a.svg' })).toBeNull();
-	});
-	it('summarises a batch', () => {
-		expect(uploadSummary([{ file: 'a', ok: true, message: '' }, { file: 'b', ok: true, message: '' }])).toBe('Uploaded 2 icons.');
-		expect(uploadSummary([{ file: 'a', ok: true, message: '' }, { file: 'b', ok: false, message: 'x' }])).toBe('Uploaded 1 icon; 1 failed.');
-		expect(uploadSummary([{ file: 'a', ok: false, message: 'x' }])).toBe('The upload failed.');
-		expect(uploadSummary([{ file: 'a', ok: false, message: 'x' }, { file: 'b', ok: false, message: 'x' }])).toBe('All 2 uploads failed.');
 	});
 });
 

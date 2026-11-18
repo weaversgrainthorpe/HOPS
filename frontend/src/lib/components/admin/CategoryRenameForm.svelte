@@ -81,9 +81,4 @@
     min-width: 0;
   }
 
-  .field-error {
-    margin: 0.25rem 0 0;
-    font-size: 0.875rem;
-    color: var(--color-error-text);
-  }
 </style>

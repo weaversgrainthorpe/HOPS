@@ -129,15 +129,14 @@ describe('AboutModal offline copy', () => {
 });
 
 describe('AboutModal is the shared dialog', () => {
-  it('has the shared header, close button and a Close in the footer', async () => {
+  it('has the shared header and its × close button, and no footer Close (one rule for closing)', async () => {
     const onClose = vi.fn();
     render(AboutModal, { onClose });
     const dlg = screen.getByRole('dialog', { name: 'HOPS' });
     expect(dlg.querySelector('.modal-header')).not.toBeNull();
     expect(dlg.querySelector('.modal-header .close-btn')?.getAttribute('title')).toBe('Close (Esc)');
-    const footerClose = dlg.querySelector('.modal-footer button[data-action="close"]') as HTMLButtonElement;
-    expect(footerClose).not.toBeNull();
-    await fireEvent.click(footerClose);
+    expect(dlg.querySelector('.modal-footer')).toBeNull();
+    await fireEvent.click(dlg.querySelector('.modal-header .close-btn') as HTMLButtonElement);
     expect(onClose).toHaveBeenCalled();
   });
 });

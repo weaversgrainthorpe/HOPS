@@ -167,7 +167,7 @@
     position: absolute;
     right: 0;
     top: calc(100% + 0.25rem);
-    z-index: 50;
+    z-index: var(--z-dropdown);
     min-width: 12rem;
     padding: 0.25rem;
     border-radius: 0.5rem;

@@ -1,5 +1,4 @@
 <script lang="ts">
-  import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import Icon from '@iconify/svelte';
   import Modal from '$lib/components/shared/Modal.svelte';
 
@@ -441,7 +440,6 @@
 
   {#snippet footer()}
     <span class="version">HOPS v{appVersion}</span>
-    <ActionButton action="close" onclick={onClose} />
   {/snippet}
 </Modal>
 

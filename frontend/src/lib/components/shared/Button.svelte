@@ -1,8 +1,10 @@
 <script lang="ts">
   import Icon from '@iconify/svelte';
   import type { Snippet } from 'svelte';
+  import type { HTMLButtonAttributes } from 'svelte/elements';
 
-  interface Props {
+  /** Any other button attribute (data-…, aria-expanded, title) passes straight through. */
+  interface Props extends Omit<HTMLButtonAttributes, 'type' | 'class' | 'onclick' | 'disabled' | 'children' | 'form'> {
     /** Button variant determines the color scheme */
     variant?: 'primary' | 'secondary' | 'danger' | 'warning' | 'success' | 'ghost';
     /** Size of the button */
@@ -19,6 +21,8 @@
     loading?: boolean;
     /** Button type for form submission */
     type?: 'button' | 'submit' | 'reset';
+    /** The form it submits, when it is outside it (a Modal footer: `form=` the form's id). */
+    form?: string;
     /** Additional CSS class */
     class?: string;
     /** Accessible name — required for icon-only buttons (no children). */
@@ -38,10 +42,12 @@
     disabled = false,
     loading = false,
     type = 'button',
+    form,
     class: className = '',
     ariaLabel,
     onclick,
-    children
+    children,
+    ...rest
   }: Props = $props();
 
   const defaultIconSizes = {
@@ -55,7 +61,9 @@
 </script>
 
 <button
+  {...rest}
   {type}
+  {form}
   class="btn btn-{variant} btn-{size} {className}"
   class:full-width={fullWidth}
   class:loading

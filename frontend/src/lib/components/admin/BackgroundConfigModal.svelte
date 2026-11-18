@@ -97,11 +97,6 @@
     overflow-wrap: anywhere;
   }
 
-  .field-error {
-    margin: 0;
-    color: var(--color-error-text);
-    font-size: 0.85rem;
-  }
 
   .save-error {
     margin: 0 auto 0 0;

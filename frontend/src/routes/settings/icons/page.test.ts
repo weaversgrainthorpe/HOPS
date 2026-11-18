@@ -245,7 +245,7 @@ describe('/settings/icons', () => {
 		const field = within(iconDlg).getByRole('combobox', { name: /Iconify icon name/ });
 		await fireEvent.input(field, { target: { value: 'mdi:one' } });
 		await fireEvent.blur(field);
-		await fireEvent.click(iconDlg.querySelector<HTMLButtonElement>('button[data-action="close"]')!);
+		await fireEvent.click(iconDlg.querySelector<HTMLButtonElement>('.modal-header .close-btn')!);
 		await fireEvent.click(within(dlg).getByRole('button', { name: 'Save' }));
 		await waitFor(() => expect(api.saveDashboardV3).toHaveBeenCalledTimes(1));
 		const sent = api.saveDashboardV3.mock.calls[0][1] as { tabs: { root: { children: { icon?: string; iconUrl?: string }[] } }[] };
@@ -371,7 +371,7 @@ describe('/settings/icons', () => {
 		await screen.findByRole('list', { name: 'Your icons' });
 		await fireEvent.click(screen.getByRole('button', { name: 'Delete Bravo' }));
 		await waitFor(() => expect(api.deleteIcon).toHaveBeenCalledWith('ib', { force: false }));
-		expect(confirmMock.mock.calls[0][0].message).toContain("isn't used");
+		expect(confirmMock.mock.calls[0][0].message).toBe("No dashboard, tab, folder or tile uses it. This can't be undone.");
 	});
 
 	it('deleting an icon in use lists the places first; Delete anyway forces', async () => {
@@ -381,11 +381,15 @@ describe('/settings/icons', () => {
 		await fireEvent.click(screen.getByRole('button', { name: 'Delete Alpha <b>bold</b>' }));
 		const dlg = await screen.findByRole('dialog', { name: /^Delete ".*"\?$/ });
 		const places = within(dlg).getByRole('list', { name: 'Where it is used' });
-		expect(within(places).getAllByRole('listitem').map((l) => l.textContent)).toEqual([
+		expect(within(places).getAllByRole('listitem').map((l) => l.querySelector('.where')!.textContent)).toEqual([
 			'Tile "Plex" on Home › Main',
 			'Tile "Emby" on Media › Tab',
 			'Tile "Jelly" on Home › Main, in folder "Box"'
 		]);
+		// Each place has Locate, as a background picture's places do (C1: one in-use question).
+		expect(within(places).getAllByRole('button', { name: 'Locate' })).toHaveLength(3);
+		expect(dlg.textContent).toContain('If you delete it: each of these shows no icon until you choose another one.');
+		expect(within(dlg).getByRole('button', { name: 'Cancel' }).closest('.modal-footer')).toBeTruthy();
 		expect(api.deleteIcon).not.toHaveBeenCalled();
 		expect(confirmMock).not.toHaveBeenCalled();
 		await fireEvent.click(within(dlg).getByRole('button', { name: 'Delete anyway' }));
@@ -810,6 +814,7 @@ describe('/settings/icons', () => {
 			const thumb = screen.getByRole('button', { name: 'Preview Bravo' });
 			const pop = () => document.querySelector('[data-preview-pop]') as HTMLElement | null;
 			await fireEvent.mouseEnter(thumb);
+			await waitFor(() => expect(pop()).toBeTruthy()); // after the hover card's delay
 			expect(pop()!.textContent).toContain('Bravo');
 			expect(pop()!.textContent).toContain('Uploaded · Containers');
 			expect((pop()!.querySelector('img') as HTMLImageElement).style.width).toBe('160px');

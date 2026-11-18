@@ -2,6 +2,7 @@
   import BackLink from '$lib/components/shared/BackLink.svelte';
   import { iconSrc } from '$lib/utils/packagedIcon';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
+  import PanelClose from '$lib/components/shared/PanelClose.svelte';
   import LoadError from '$lib/components/shared/LoadError.svelte';
   import { errorReason } from '$lib/utils/errors';
   import { onMount, onDestroy } from 'svelte';
@@ -894,9 +895,9 @@
                 <td class="mono small">{g.suggestedUrl}</td>
                 <td>
                   {#if g.wasPromoted}
-                    <span class="badge badge--danger" title="This service was a tile on one of your dashboards. It no longer answers, so the tile may be dead.">added — tile may be dead</span>
+                    <span class="badge badge--danger" title="This service was a tile on one of your dashboards. It no longer answers, so the tile may be dead.">Added — tile may be dead</span>
                   {:else}
-                    <span class="badge badge--neutral">gone</span>
+                    <span class="badge badge--neutral">Gone</span>
                   {/if}
                 </td>
               </tr>
@@ -925,7 +926,7 @@
       {#if listNotice}
         <div class="list-notice" role="alert" data-testid="list-notice">
           <span>{listNotice}</span>
-          <ActionButton action="close" small onclick={() => (listNotice = '')} />
+          <PanelClose onclick={() => (listNotice = '')} />
         </div>
       {/if}
       <div class="curate-toolbar">
@@ -1020,16 +1021,16 @@
               {#if diff?.comparable}
                 {@const ds = diff.states[r.id]}
                 <td data-testid="diff-state">
-                  {#if ds === 'new'}<span class="badge badge--success">new</span>
-                  {:else if ds === 'changed'}<span class="badge badge--warning" title="Was {diff.previous[r.id]?.suggestedName} ({diff.previous[r.id]?.detectorId})">changed</span>
+                  {#if ds === 'new'}<span class="badge badge--success">New</span>
+                  {:else if ds === 'changed'}<span class="badge badge--warning" title="Was {diff.previous[r.id]?.suggestedName} ({diff.previous[r.id]?.detectorId})">Changed</span>
                   {:else}<span class="muted small">unchanged</span>{/if}
                 </td>
               {/if}
               <td>
                 {#if isPromoted}
-                  <span class="badge badge--accent" title="This service is already a tile on one of your dashboards — it won't be added again.">added</span>
+                  <span class="badge badge--accent" title="This service is already a tile on one of your dashboards — it won't be added again.">Added</span>
                 {:else}
-                  <span class="badge badge--{r.confidence === 'high' ? 'success' : r.confidence === 'medium' ? 'warning' : 'neutral'}">{r.confidence}</span>
+                  <span class="badge badge--{r.confidence === 'high' ? 'success' : r.confidence === 'medium' ? 'warning' : 'neutral'}">{r.confidence.charAt(0).toUpperCase() + r.confidence.slice(1)}</span>
                 {/if}
                 <!-- How HOPS knows (Task 28): recognised only by how its favicon looks, or its icon couldn't be compared. -->
                 {#if r.detectorId === 'core/icon-looks'}
@@ -1073,7 +1074,7 @@
                   disabled={isPromoted}
                 />
                 {#if editedRows[r.id]}
-                  <span class="badge badge--neutral edited-mark" data-testid="row-edited" title="Edited with Edit…: Add creates the tile with these settings">edited</span>
+                  <span class="badge badge--neutral edited-mark" data-testid="row-edited" title="Edited with Edit…: Add creates the tile with these settings">Edited</span>
                 {/if}
               </td>
               <td>

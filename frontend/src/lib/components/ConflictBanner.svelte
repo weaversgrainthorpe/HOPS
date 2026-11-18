@@ -6,6 +6,7 @@
   import { dashboardHref } from '$lib/stores/config';
   import { goto } from '$app/navigation';
   import Icon from '@iconify/svelte';
+  import Button from '$lib/components/shared/Button.svelte';
 
   let reloading = $state(false);
   let savingNew = $state(false);
@@ -72,9 +73,7 @@
       {#if newProblem}<br />{newProblem}{/if}
     </span>
     {#if $dirty}
-      <button type="button" class="btn-secondary btn-sm" onclick={saveAsNew} disabled={savingNew}>
-        {savingNew ? 'Saving…' : 'Save as a new dashboard'}
-      </button>
+      <Button variant="secondary" size="small" loading={savingNew} onclick={saveAsNew}>Save as a new dashboard</Button>
     {/if}
     <button type="button" class="btn-secondary btn-sm" onclick={leaveAfterGone} disabled={savingNew}>
       {$dirty ? 'Leave edit mode (lose my changes)' : 'Leave edit mode'}
@@ -90,9 +89,7 @@
       {#if newProblem}<br />{newProblem}{/if}
     </span>
     {#if $dirty}
-      <button type="button" class="btn-secondary btn-sm" onclick={saveAsNew} disabled={savingNew}>
-        {savingNew ? 'Saving…' : 'Save my version as a new dashboard'}
-      </button>
+      <Button variant="secondary" size="small" loading={savingNew} onclick={saveAsNew}>Save my version as a new dashboard</Button>
     {/if}
     <button type="button" class="btn-secondary btn-sm" onclick={leaveAfterGone} disabled={savingNew}>
       {$dirty ? 'Leave edit mode (lose my changes)' : 'Leave edit mode'}
@@ -105,9 +102,7 @@
       This dashboard was changed somewhere else, so your changes were <strong>not</strong> saved.
       {#if newProblem}<br />{newProblem}{/if}
     </span>
-    <button type="button" class="btn-secondary btn-sm" onclick={saveAsNew} disabled={reloading || savingNew}>
-      {savingNew ? 'Saving…' : 'Save my version as a new dashboard'}
-    </button>
+    <Button variant="secondary" size="small" loading={savingNew} disabled={reloading} onclick={saveAsNew}>Save my version as a new dashboard</Button>
     <button type="button" class="btn-secondary btn-sm" onclick={reloadSession} disabled={reloading || savingNew}>
       {reloading ? 'Reloading…' : 'Reload (lose my draft)'}
     </button>

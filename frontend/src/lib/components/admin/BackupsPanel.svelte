@@ -2,6 +2,7 @@
   import { retentionSentence } from '$lib/utils/backupRetention';
   import { globalSettingsPath } from '$lib/settings/globalGroups';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
+  import PanelClose from '$lib/components/shared/PanelClose.svelte';
   import LoadError from '$lib/components/shared/LoadError.svelte';
   import Icon from '@iconify/svelte';
   import {
@@ -15,7 +16,11 @@
   import { toast } from '$lib/stores/toast';
   import { anyBeingEditedRefusal } from '$lib/stores/editSession';
   import { onMount } from 'svelte';
+
+  /** What Upload a backup takes: a HOPS backup (.zip) or an older database file (.db). */
+  const BACKUP_UPLOAD_TYPES = ['.zip', '.db', 'application/zip', 'application/vnd.sqlite3', 'application/x-sqlite3'] as const;
   import Button from '$lib/components/shared/Button.svelte';
+  import UploadButton from '$lib/components/shared/UploadButton.svelte';
   import OtherRestartWays from '$lib/components/shared/OtherRestartWays.svelte';
   import { waitForRestart, restartAndWait, openAfterRestart, currentBootId, waitWithoutBootId, type RestartRuntime } from '$lib/settings/restartHops';
 
@@ -46,7 +51,6 @@
   // A warning from the last upload or download (e.g. images it is missing): shown until the next action.
   let actionWarning = $state('');
   let uploading = $state(false);
-  let fileInput = $state<HTMLInputElement | null>(null);
   // "Clean up now": the preview (exactly what would be deleted, and why) shown before anything is deleted.
   let cleanupPreview = $state<CleanupDeletion[] | null>(null);
   let cleaning = $state(false);
@@ -332,10 +336,8 @@
     await loadBackups();
   }
 
-  async function handleUpload(e: Event) {
-    const input = e.currentTarget as HTMLInputElement;
-    const file = input.files?.[0];
-    input.value = '';
+  async function handleUpload(files: File[]) {
+    const file = files[0];
     if (!file) return;
     uploading = true;
     actionError = '';
@@ -515,10 +517,8 @@
     {#if unknownPreview}
       <div class="cleanup-preview" role="region" aria-label="Leftover pictures preview">
         {#if unknownPreview.items.length === 0}
+          <PanelClose onclick={() => (unknownPreview = null)} />
           <p>Nothing to delete: no leftover pictures.</p>
-          <div class="preview-actions">
-            <ActionButton action="close" onclick={() => (unknownPreview = null)} />
-          </div>
         {:else}
           <p><strong>These {unknownPreview.items.length} leftover picture{unknownPreview.items.length === 1 ? '' : 's'} would be deleted for good:</strong></p>
           <ul>
@@ -546,10 +546,8 @@
     {#if cleanupPreview}
       <div class="cleanup-preview" role="region" aria-label="Clean up preview">
         {#if cleanupPreview.length === 0}
+          <PanelClose onclick={() => (cleanupPreview = null)} />
           <p>Nothing to delete: every backup is within the number HOPS keeps.</p>
-          <div class="preview-actions">
-            <ActionButton action="close" onclick={() => (cleanupPreview = null)} />
-          </div>
         {:else}
           <p><strong>These {cleanupPreview.length} backups would be deleted:</strong></p>
           <ul>
@@ -567,27 +565,20 @@
     {/if}
 
     <div class="actions-bar">
-      <input
-        type="file"
-        accept=".zip,.db,application/zip,application/vnd.sqlite3,application/x-sqlite3"
-        class="visually-hidden-input"
-        aria-label="Backup file to upload"
-        bind:this={fileInput}
-        onchange={handleUpload}
-      />
       <button class="btn-secondary" onclick={handleCleanupPreview} disabled={cleaning || loading}>
         <Icon icon="mdi:broom" width="18" />
         Clean up now
       </button>
-      <button class="btn-secondary" onclick={() => fileInput?.click()} disabled={uploading || loading}>
-        {#if uploading}
-          <Icon icon="mdi:loading" width="18" class="spin" />
-          Uploading…
-        {:else}
-          <Icon icon="mdi:upload" width="18" />
-          Upload a backup
-        {/if}
-      </button>
+      <UploadButton
+        what="a backup"
+        multiple={false}
+        variant="secondary"
+        inputLabel="Backup file to upload"
+        accept={BACKUP_UPLOAD_TYPES}
+        {uploading}
+        disabled={loading}
+        onfiles={(f) => void handleUpload(f)}
+      />
       <ActionButton action="create" label="Create backup" busy={creating} disabled={loading} onclick={handleCreate} />
     </div>
 
@@ -623,20 +614,14 @@
               >
                 <Icon icon="mdi:download" width="18" />
               </a>
-              <button
-                class="btn-secondary btn-icon"
-                title="Restore"
-                aria-label={`Restore ${backup.name}`}
-                onclick={() => handleRestore(backup)}
+              <ActionButton
+                action="restore"
+                iconOnly
+                ariaLabel={`Restore ${backup.name}`}
+                busy={busy && actionType === 'restore'}
                 disabled={!!actionInProgress}
-                aria-busy={(busy && actionType === 'restore') || undefined}
-              >
-                {#if busy && actionType === 'restore'}
-                  <Icon icon="mdi:loading" width="18" class="spin" />
-                {:else}
-                  <Icon icon="mdi:restore" width="18" />
-                {/if}
-              </button>
+                onclick={() => handleRestore(backup)}
+              />
               <ActionButton
                 action="delete"
                 iconOnly
@@ -730,13 +715,6 @@
     gap: 0.5rem;
   }
 
-  .visually-hidden-input {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    opacity: 0;
-    pointer-events: none;
-  }
 
   .retention {
     margin: 0;

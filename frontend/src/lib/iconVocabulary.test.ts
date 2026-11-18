@@ -14,7 +14,9 @@ const VOCAB: Record<string, string> = {
   import: 'mdi:import',
   export: 'mdi:export',
   upload: 'mdi:upload',
-  download: 'mdi:download'
+  download: 'mdi:download',
+  // The pencil is Edit… alone; Rename has its own (shared/actions.ts, B2).
+  rename: 'mdi:form-textbox'
 };
 // Retired for the actions above (and for Select file, which is mdi:folder-open-outline), plus the
 // names the audit moved off: airplay and home-export-outline (now export), landscape (now
@@ -40,7 +42,7 @@ function shippedFiles(dir: string): string[] {
 
 const ICON_RE = /mdi:[a-z0-9-]+/g;
 // A visible label that starts with the action word: `>Import CSV`, `> Export all`, or `label: 'Upload'`.
-const LABEL_RE = />\s*(Import|Export|Upload|Download)\b|label:\s*['"`](Import|Export|Upload|Download)\b/;
+const LABEL_RE = />\s*(Import|Export|Upload|Download|Rename)\b|label:\s*['"`](Import|Export|Upload|Download|Rename)\b/;
 
 describe('icon vocabulary', () => {
   const files = shippedFiles(SRC).map((f) => ({ rel: f.slice(SRC.length + 1), lines: readFileSync(f, 'utf8').split('\n') }));

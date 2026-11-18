@@ -142,7 +142,7 @@
     const p = pageHolding(filtered, mine, pageSize);
     if (p) page = p;
     const row = rows.find(mine);
-    if (row) await markRow(`tr[data-fingerprint="${CSS.escape(rowKey(row))}"]`);
+    if (row) await markRow(`tbody[data-fingerprint="${CSS.escape(rowKey(row))}"]`);
   }
 
   async function handleDelete(f: Fingerprint) {
@@ -233,7 +233,7 @@
     <h2 class="section-title">Icon fingerprints</h2>
     <div class="section-actions">
       <Button variant="secondary" icon="mdi:import" onclick={() => fileInput?.click()} disabled={importing}>Import CSV</Button>
-      <Button variant="secondary" icon="mdi:export" onclick={doExport}>Export</Button>
+      <ActionButton action="export" onclick={doExport} />
       <ActionButton action="add" label="Add fingerprint" onclick={openAdd} />
     </div>
   </header>
@@ -285,7 +285,7 @@
         </div>
         <Pager listKey={REPORT_KEY} total={reportLines.length} all={report.lines.length} bind:page={reportPage} bind:size={reportSize} name="Import report lines" />
       {/if}
-      <Button variant="secondary" onclick={() => (report = null)}>Dismiss report</Button>
+      <ActionButton action="dismiss" small label="Dismiss report" onclick={() => (report = null)} />
     </section>
   {/if}
 
@@ -319,11 +319,13 @@
     {:else}
       <div class="table-scroll"><table class="data-table fingerprints">
         <thead>
-          <tr><th>Icon</th><th>Name</th><th>Category</th><th>Hash</th><th>Source</th><th class="actions-col">Actions</th></tr>
+          <tr><th>Icon</th><th>Name</th><th>Category</th><th>Hash</th><th>Source</th></tr>
         </thead>
-        <tbody>
-          {#each shown as f (rowKey(f))}
-            <tr class:off={f.source === 'builtin' && !f.enabled} data-fingerprint={rowKey(f)}>
+        <!-- Each fingerprint is its own <tbody>: its fields, then a full-width line with its actions (as
+             Discovery's results and Detectors), so the buttons are always inside the table. -->
+        {#each shown as f (rowKey(f))}
+          <tbody class="fingerprint" class:off={f.source === 'builtin' && !f.enabled} data-fingerprint={rowKey(f)}>
+            <tr class="fields">
               <td class="icon-cell">
                 <span class="icon-name">
                   <FingerprintIcon icon={f.icon} />
@@ -342,8 +344,10 @@
                   <span class="badge badge--warning badge--pill">Off</span>
                 {/if}
               </td>
-              <td>
-                <div class="actions">
+            </tr>
+            <tr class="actions-line">
+              <td colspan="5">
+                <div class="row-actions" role="group" aria-label="Actions for {f.name}">
                   {#if f.source === 'builtin'}
                     <ActionButton action={f.enabled ? 'turn-off' : 'turn-on'} small ariaLabel="{f.enabled ? 'Turn off' : 'Turn on'} {f.name}" onclick={() => toggleBuiltin(f)} />
                   {:else}
@@ -356,8 +360,8 @@
                 {/if}
               </td>
             </tr>
-          {/each}
-        </tbody>
+          </tbody>
+        {/each}
       </table></div>
 
       <Pager listKey={LIST_KEY} total={filtered.length} all={rows.length} bind:page bind:size={pageSize} name="Fingerprints" />
@@ -383,12 +387,14 @@
   .filter-line { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; margin-bottom: 1rem; }
   .filter-input { flex: 1 1 14rem; max-width: 24rem; }
   table.fingerprints th, table.fingerprints td { padding: 0.6rem var(--space-3); font-size: 0.92rem; vertical-align: middle; }
-  table.fingerprints tbody tr.off { opacity: 0.55; }
+  table.fingerprints tbody.off { opacity: 0.55; }
+  /* One fingerprint = one <tbody>: fields line + actions line, one separator (as Discovery's results). */
+  table.fingerprints tbody.fingerprint tr.fields td { border-bottom: none; }
+  table.fingerprints tbody.fingerprint tr.actions-line td { padding-top: 0; border-bottom: 1px solid var(--border); }
+  table.fingerprints tbody.fingerprint:last-child tr.actions-line td { border-bottom: none; }
   .icon-name { display: inline-flex; align-items: center; gap: 0.4rem; }
   .name { font-weight: 500; }
   .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
-  .badge { text-transform: uppercase; letter-spacing: 0.04em; }
   .badge--warning.badge--pill { margin-left: 0.3rem; }
-  .actions-col { width: 1%; white-space: nowrap; }
-  .actions { display: flex; gap: 0.3rem; align-items: center; }
+  .row-actions { display: flex; flex-wrap: wrap; gap: var(--space-1); align-items: center; }
 </style>

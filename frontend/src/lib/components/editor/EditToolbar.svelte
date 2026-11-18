@@ -195,21 +195,21 @@
 <div class="edit-toolbar" role="toolbar" aria-label="Editing" bind:this={barEl}>
   <div class="controls">
     <div class="group">
-      <button type="button" class="tb btn-secondary btn-sm" onclick={() => openDialog({ kind: 'tile', to: currentContainer(tabId) })}>
-        <Icon icon="mdi:plus" width="16" /> Add tile
+      <button type="button" class="tb btn-secondary btn-sm" aria-label="Add tile" title="Add tile" onclick={() => openDialog({ kind: 'tile', to: currentContainer(tabId) })}>
+        <Icon icon="mdi:plus" width="16" /><span class="tb-label">Add tile</span>
       </button>
-      <button type="button" class="tb btn-secondary btn-sm" onclick={() => openDialog({ kind: 'folder', to: currentContainer(tabId) })}>
-        <Icon icon="mdi:folder-plus" width="16" /> Add folder
+      <button type="button" class="tb btn-secondary btn-sm" aria-label="Add folder" title="Add folder" onclick={() => openDialog({ kind: 'folder', to: currentContainer(tabId) })}>
+        <Icon icon="mdi:folder-plus" width="16" /><span class="tb-label">Add folder</span>
       </button>
-      <button type="button" class="tb btn-secondary btn-sm" onclick={onAddTab}>
-        <Icon icon="mdi:tab-plus" width="16" /> Add tab
+      <button type="button" class="tb btn-secondary btn-sm" aria-label="Add tab" title="Add tab" onclick={onAddTab}>
+        <Icon icon="mdi:tab-plus" width="16" /><span class="tb-label">Add tab</span>
       </button>
     </div>
     {#if onEditDashboard}
       <div class="group">
         <!-- The dashboard's own edit button: a pencil and "Dashboard", the same button as its neighbours. -->
         <button type="button" class="tb btn-secondary btn-sm" onclick={onEditDashboard} aria-label="Edit dashboard" title="Edit dashboard">
-          <Icon icon="mdi:pencil" width="16" /> Dashboard
+          <Icon icon="mdi:pencil" width="16" /><span class="tb-label">Dashboard</span>
         </button>
       </div>
     {/if}
@@ -227,15 +227,15 @@
           </span>
         {/if}
       </span>
-      <button type="button" class="tb btn-secondary btn-sm" onclick={undo} disabled={!canUndo || !!$sessionBusy}
+      <button type="button" class="tb btn-secondary btn-sm" aria-label={ACTIONS.undo.label} onclick={undo} disabled={!canUndo || !!$sessionBusy}
         title={!canUndo && $session?.undoDropped ? `Nothing more to undo: Undo keeps your last ${UNDO_CAP} changes` : undoesMove ? 'Undo the move to another dashboard: puts both dashboards back (Ctrl+Z)' : 'Undo (Ctrl+Z)'}>
-        <Icon icon={ACTIONS.undo.icon} width="16" /> {ACTIONS.undo.label}
+        <Icon icon={ACTIONS.undo.icon} width="16" /><span class="tb-label">{ACTIONS.undo.label}</span>
       </button>
-      <button type="button" class="tb btn-secondary btn-sm" onclick={redo} disabled={!canRedo || !!$sessionBusy} title="Redo (Ctrl+Shift+Z or Ctrl+Y)">
-        <Icon icon={ACTIONS.redo.icon} width="16" /> {ACTIONS.redo.label}
+      <button type="button" class="tb btn-secondary btn-sm" aria-label={ACTIONS.redo.label} onclick={redo} disabled={!canRedo || !!$sessionBusy} title="Redo (Ctrl+Shift+Z or Ctrl+Y)">
+        <Icon icon={ACTIONS.redo.icon} width="16" /><span class="tb-label">{ACTIONS.redo.label}</span>
       </button>
-      <button type="button" class="tb btn-secondary btn-sm" onclick={() => discard()} disabled={!$dirty || saving} title="Discard all unsaved changes">
-        <Icon icon={ACTIONS.discard.icon} width="16" /> {ACTIONS.discard.label}
+      <button type="button" class="tb btn-secondary btn-sm" aria-label={ACTIONS.discard.label} onclick={() => discard()} disabled={!$dirty || saving} title="Discard all unsaved changes">
+        <Icon icon={ACTIONS.discard.icon} width="16" /><span class="tb-label">{ACTIONS.discard.label}</span>
       </button>
       <span class="save-slot">
         <!-- While a save is in flight it says so (a big dashboard on a small server takes seconds). Both
@@ -397,8 +397,9 @@
     font-weight: 600;
     white-space: nowrap;
   }
-  /* Phones: the buttons stay on one row that scrolls sideways (the toolbar's height stays small and
-     the page is never wider than the screen); the warnings and the hint wrap below it. */
+  /* Narrow screens (the navbar folds its text-size buttons the same way): the less-used buttons become
+     icon-only (their name stays their accessible name and tip), Save keeps its word, and the row wraps
+     rather than scrolling sideways, so every button, Save above all, is always fully in view. */
   @media (max-width: 768px) {
     .edit-toolbar {
       left: 0.5rem;
@@ -410,31 +411,25 @@
       padding: 0.4rem 0.5rem;
     }
     .controls {
-      flex-wrap: nowrap;
-      justify-content: flex-start;
-      overflow-x: auto;
-      scrollbar-width: thin;
-      gap: 0.5rem;
-      padding-bottom: 2px;
+      gap: 0.4rem 0.5rem;
     }
-    /* The groups step aside so Save can stay pinned to the right of the whole row, however far it
-       is scrolled: the main action is never off-screen. */
-    .group {
-      display: contents;
-    }
-    .group > :global(*) {
-      flex: none;
+    .tb-label {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
     }
     /* Comfortable touch targets on phones. */
     .tb {
       min-height: 2.5rem;
+      min-width: 2.5rem;
     }
-    .save-slot {
-      position: sticky;
-      right: 0;
-      z-index: 1;
-      padding-left: 0.5rem;
-      background: var(--bg-secondary);
+    /* "Unsaved changes" keeps no reserved room here: it goes on a row of its own when it shows. */
+    .unsaved-slot::before,
+    .unsaved-slot::after {
+      content: none;
     }
   }
 </style>

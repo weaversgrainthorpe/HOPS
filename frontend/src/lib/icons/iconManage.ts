@@ -64,6 +64,16 @@ export function iconSourceTag(icon: Pick<Icon, 'id'>): IconSource {
 	return 'Uploaded';
 }
 
+/**
+ * An icon's facts line: where it comes from and its category ("Uploaded · Uploads"), then its size in
+ * pixels when known ("· 256×256"). The row's preview pop-up and the Edit icon dialog both show it.
+ */
+export function iconFactsText(icon: Pick<Icon, 'id'>, categoryName: string, size?: { width: number; height: number } | null): string {
+	const parts: string[] = [iconSourceTag(icon), categoryName];
+	if (size && size.width > 0 && size.height > 0) parts.push(`${size.width}×${size.height}`);
+	return parts.filter((p) => !!p).join(' · ');
+}
+
 /** The category each source is filed in by default: its tag says nothing the category doesn't there. */
 const SOURCE_HOME: Record<IconSource, string> = { Uploaded: 'uploads', Discovered: 'found', 'From an address': '' };
 
@@ -286,8 +296,11 @@ export function nameFromFile(filename: string, fallback = 'Uploaded icon'): stri
 	return (base || fallback.trim() || 'Uploaded icon').slice(0, 100);
 }
 
-/** The name rules the server applies (trimmed, 1–100 characters); null when fine. */
-export function nameProblem(name: string, what: 'icon' | 'category'): string | null {
+/**
+ * The name rules the server applies (trimmed, 1–100 characters); null when fine. `what` is the noun
+ * ('icon', 'picture', 'category'): "The picture name can't be empty."
+ */
+export function nameProblem(name: string, what: 'icon' | 'picture' | 'category'): string | null {
 	const n = name.trim();
 	if (!n) return `The ${what} name can't be empty.`;
 	if ([...n].length > 100) return `The ${what} name is too long (at most 100 characters).`;
@@ -333,21 +346,6 @@ export function uploadTypeProblem(file: Pick<File, 'type' | 'name'>): string | n
 	return (ICON_UPLOAD_TYPES as readonly string[]).includes(file.type)
 		? null
 		: `Not an image HOPS can use. Use ${ICON_UPLOAD_KINDS}.`;
-}
-
-export interface UploadOutcome {
-	file: string;
-	ok: boolean;
-	message: string;
-}
-
-/** The summary line for a batch of uploads. */
-export function uploadSummary(results: readonly UploadOutcome[]): string {
-	const ok = results.filter((r) => r.ok).length;
-	const failed = results.length - ok;
-	if (failed === 0) return `Uploaded ${count(ok, 'icon')}.`;
-	if (ok === 0) return results.length === 1 ? 'The upload failed.' : `All ${results.length} uploads failed.`;
-	return `Uploaded ${count(ok, 'icon')}; ${failed} failed.`;
 }
 
 /** What the icon library has to name an image by, as the shared iconLibrary store holds it. */

@@ -13,7 +13,7 @@ describe('the one set of action buttons', () => {
     expect(Object.fromEntries(Object.entries(ACTIONS).map(([k, a]) => [k, a.label]))).toEqual({
       save: 'Save', create: 'Create', add: 'Add', edit: 'Edit…', discard: 'Discard', undo: 'Undo', redo: 'Redo',
       cancel: 'Cancel', close: 'Close', delete: 'Delete', duplicate: 'Duplicate', reset: 'Reset to default',
-      retry: 'Retry', copy: 'Copy', 'turn-off': 'Turn off', 'turn-on': 'Turn on'
+      retry: 'Retry', copy: 'Copy', 'turn-off': 'Turn off', 'turn-on': 'Turn on', dismiss: 'Dismiss', restore: 'Restore', rename: 'Rename…', export: 'Export'
     });
   });
 
@@ -22,6 +22,17 @@ describe('the one set of action buttons', () => {
     expect(ACTIONS.retry.icon).toBe('mdi:refresh');
     expect(ACTIONS.add.icon).toBe('mdi:plus');
     expect(ACTIONS.copy.icon).toBe('mdi:content-copy');
+  });
+
+  it('Dismiss is a small secondary with the close cross (B3)', () => {
+    expect(ACTIONS.dismiss).toMatchObject({ icon: 'mdi:close', label: 'Dismiss', style: 'secondary' });
+    expect(actionFor('Dismiss')).toBe('dismiss');
+    expect(actionFor('Dismiss report')).toBe('dismiss');
+  });
+
+  it('Rename… has its own icon, never the pencil (the pencil is Edit… alone; B2)', () => {
+    expect(ACTIONS.rename.icon).not.toBe(ACTIONS.edit.icon);
+    expect(actionFor('Rename category…')).toBe('rename');
   });
 
   it('Duplicate has its own icon (the menu\'s), never Copy\'s', () => {
@@ -38,7 +49,7 @@ describe('the one set of action buttons', () => {
     expect(actionClass('create')).toBe('btn-primary');
     expect(actionClass('add')).toBe('btn-primary');
     expect(actionClass('delete')).toBe('btn-danger');
-    for (const k of ['edit', 'discard', 'undo', 'redo', 'cancel', 'close', 'duplicate', 'reset', 'retry', 'copy'] as const) {
+    for (const k of ['edit', 'discard', 'undo', 'redo', 'cancel', 'close', 'duplicate', 'reset', 'retry', 'copy', 'dismiss'] as const) {
       expect(actionClass(k)).toBe('btn-secondary');
     }
   });

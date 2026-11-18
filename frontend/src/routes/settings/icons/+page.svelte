@@ -13,11 +13,10 @@
   import {
     categoryCounts,
     filterIcons,
-    iconSourceTag,
+    iconFactsText,
     isUploadedIcon,
     nameFromFile,
     newCategoryId,
-    uploadSummary,
     uploadTypeProblem,
     shownIconName,
     shownSourceTag,
@@ -29,8 +28,7 @@
     YOUR_ICONS,
     type IconUsage,
     type IconSort,
-    type IconUse,
-    type UploadOutcome
+    type IconUse
   } from '$lib/icons/iconManage';
   import { GLOBAL_SETTING_GROUPS } from '$lib/settings/globalGroups';
   import PackagedIcons from '$lib/components/admin/PackagedIcons.svelte';
@@ -44,6 +42,8 @@
   import { clearLabel, nothingMatches } from '$lib/utils/noMatch';
   import PreviewThumb from '$lib/components/shared/PreviewThumb.svelte';
   import UploadButton from '$lib/components/shared/UploadButton.svelte';
+  import UploadResults from '$lib/components/shared/UploadResults.svelte';
+  import type { UploadOutcome } from '$lib/utils/uploadResults';
   import LoadError from '$lib/components/shared/LoadError.svelte';
   import { endSentence } from '$lib/utils/errors';
   import { paginate, readPageSize } from '$lib/utils/pager';
@@ -289,16 +289,7 @@
     <p class="muted" role="status">{uploadProgress}</p>
   {/if}
   {#if uploadResults.length > 0}
-    {@const failed = uploadResults.filter((r) => !r.ok)}
-    <div class="upload-results" class:has-failed={failed.length > 0} role={failed.length ? 'alert' : 'status'}>
-      <p class="results-summary">{uploadSummary(uploadResults)}</p>
-      <ul>
-        {#each uploadResults as r, i (i)}
-          <li class:failed={!r.ok}><span class="file">{r.file}</span>: {r.ok ? r.message : `failed: ${r.message}`}</li>
-        {/each}
-      </ul>
-      <Button variant="ghost" size="small" onclick={() => (uploadResults = [])}>Dismiss</Button>
-    </div>
+    <UploadResults results={uploadResults} noun={{ one: 'icon', many: 'icons' }} ondismiss={() => (uploadResults = [])} />
   {/if}
 
   {#if !loaded && !loadFailed}
@@ -331,7 +322,7 @@
           >
             {#snippet thumb()}
               {#snippet pic(px: number)}<img src={iconSrc(icon.imageUrl)} alt="" loading="lazy" decoding="async" style:width="{px}px" style:height="{px}px" />{/snippet}
-              <PreviewThumb name={icon.name} source={`${iconSourceTag(icon)} · ${catName}`} picture={pic} />
+              <PreviewThumb name={icon.name} source={iconFactsText(icon, catName)} picture={pic} />
             {/snippet}
             {#snippet actions()}
               <ActionButton
@@ -475,43 +466,6 @@
 
   .small {
     font-size: 0.85rem;
-  }
-
-  .upload-results {
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    padding: 0.6rem 0.9rem;
-    margin-bottom: 1rem;
-    background: var(--bg-secondary);
-  }
-
-  .upload-results.has-failed {
-    border-color: var(--color-error);
-  }
-
-  .upload-results ul {
-    margin: 0.25rem 0 0.5rem;
-    padding-left: 1.2rem;
-  }
-
-  .upload-results li.failed,
-  .field-error {
-    color: var(--color-error-text);
-  }
-
-  .results-summary {
-    margin: 0;
-    font-weight: 600;
-    color: var(--text-primary);
-  }
-
-  .file {
-    overflow-wrap: anywhere;
-  }
-
-  .field-error {
-    margin: 0.25rem 0 0;
-    font-size: 0.875rem;
   }
 
   /* Your icons: one group each (shared/UsageGroup.svelte), laid out like the Duplicates groups. */

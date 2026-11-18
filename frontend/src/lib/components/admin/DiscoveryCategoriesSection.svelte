@@ -108,7 +108,7 @@
     categories={mine}
     takenNames={cats.list.map((c) => c.name)}
     counts={totals}
-    noun={{ one: 'detector', many: 'detectors and fingerprints' }}
+    noun={{ one: 'detector', many: 'detectors, fingerprints and scan results' }}
     loaded={cats.loaded}
     loadFailed={!!cats.error}
     hasBuiltIns={true}
@@ -135,6 +135,7 @@
   {deleteCategory}
   reload={changed}
   describe={describeUses}
+  words={{ move: 'Move them and delete', field: 'Move what uses it to', empty: "This category isn't used yet.", moved: 'what used it' }}
 />
 
 {#if picking}

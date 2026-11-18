@@ -82,9 +82,12 @@ import finishes.
   it in **Name**, **Most used** or **Not used first** order.
 - Each row's **Edit…** button lets you change the icon's **Name** and
   **Category**.
-- Deleting an icon that's in use opens **This icon is in use**, which lists
-  every dashboard, tab, folder and tile that uses it. **Keep icon** backs
-  out; **Delete anyway** deletes it, and those places then show no image.
+- Deleting an icon that's in use asks *Delete "Name"?* and lists every
+  dashboard, tab, folder and tile that uses it, each with **Locate**.
+  **Cancel** backs out; **Delete anyway** deletes it, and those places then
+  show no icon. If HOPS couldn't check where it is used, it says so, and
+  still refuses to delete an icon that is in use: the list then opens.
+  Background pictures are deleted the same way.
 
 ### Your categories
 

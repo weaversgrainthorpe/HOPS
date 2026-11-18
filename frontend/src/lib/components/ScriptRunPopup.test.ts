@@ -88,7 +88,7 @@ describe('ScriptRunPopup: a run', () => {
 		expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull();
 		expect(screen.queryByTestId('run-timer')).toBeNull();
 		expect(screen.getByRole('button', { name: 'Run again' })).toBeTruthy();
-		expect(screen.queryByRole('button', { name: 'Close (it keeps running)' })).toBeNull();
+		expect(screen.queryByTestId('run-keeps-running')).toBeNull();
 	});
 
 	it('a failed run with error lines says they are marked in red', async () => {
@@ -106,13 +106,14 @@ describe('ScriptRunPopup: a run', () => {
 		expect((await screen.findByTestId('run-where')).textContent).toBe('on pgdev');
 	});
 
-	it('while it runs: Stop sits in the bar and Close says it keeps running', async () => {
+	it('while it runs: Stop sits in the bar and a note says closing leaves it running (the × closes it)', async () => {
 		const { runs } = setup();
 		await runs.run(tileInfo(tile(), 'd1'));
 		await waitFor(() => expect(screen.getByTestId('run-state').textContent).toBe('Running'));
 		const bar = screen.getByTestId('run-status');
 		expect(bar.contains(screen.getByRole('button', { name: 'Stop' }))).toBe(true);
-		expect(screen.getByRole('button', { name: 'Close (it keeps running)' })).toBeTruthy();
+		expect(screen.getByTestId('run-keeps-running').textContent).toBe('Closing this leaves the script running.');
+		expect(screen.getAllByRole('button', { name: 'Close' })).toHaveLength(1);
 		expect(screen.queryByRole('button', { name: 'Run again' })).toBeNull();
 	});
 

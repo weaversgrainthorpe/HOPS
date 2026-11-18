@@ -17,6 +17,7 @@
   import { tick, untrack } from 'svelte';
   import { get } from 'svelte/store';
   import Icon from '@iconify/svelte';
+  import Button from '$lib/components/shared/Button.svelte';
   import ImportModal from './ImportModal.svelte';
   import OrderList from './OrderList.svelte';
   import { suggestDashboardPath } from '$lib/utils/dashboardPath';
@@ -313,18 +314,9 @@
   <header class="section-header">
     <h2 class="section-title">Dashboards</h2>
     <div class="section-actions">
-      <button onclick={() => showImport = true} class="btn-secondary">
-        <Icon icon="mdi:import" width="20" />
-        Import
-      </button>
-      <button onclick={handleExportAll} class="btn-secondary" disabled={exportingAll || $dashboards.length === 0}>
-        <Icon icon={exportingAll ? 'mdi:loading' : 'mdi:export'} width="20" class={exportingAll ? 'spin' : ''} />
-        Export all
-      </button>
-      <button onclick={handleNew} class="btn-primary">
-        <Icon icon="mdi:plus" width="20" />
-        New dashboard
-      </button>
+      <Button variant="secondary" icon="mdi:import" onclick={() => (showImport = true)}>Import</Button>
+      <Button variant="secondary" icon="mdi:export" loading={exportingAll} disabled={$dashboards.length === 0} onclick={handleExportAll}>Export all</Button>
+      <Button icon="mdi:plus" onclick={handleNew}>New dashboard</Button>
     </div>
   </header>
 
@@ -421,13 +413,7 @@
               disabled={duplicatingId !== null}
               onclick={() => handleDuplicate(dashboard)}
             />
-            <button onclick={() => handleExport(dashboard)} class="btn-secondary btn-icon" aria-label="Export {dashboard.name}" title="Export" disabled={exportingId === dashboard.id} aria-busy={exportingId === dashboard.id || undefined}>
-              {#if exportingId === dashboard.id}
-                <Icon icon="mdi:loading" width="18" class="spin" />
-              {:else}
-                <Icon icon="mdi:export" width="18" />
-              {/if}
-            </button>
+            <ActionButton action="export" iconOnly ariaLabel="Export {dashboard.name}" busy={exportingId === dashboard.id} onclick={() => handleExport(dashboard)} />
             <button
               onclick={() => (qrDashboard = dashboard)}
               class="btn-secondary btn-icon"

@@ -2,12 +2,19 @@ import { describe, it, expect } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/svelte';
 import { createRawSnippet } from 'svelte';
 import PreviewThumb from './PreviewThumb.svelte';
+import { HOVER_DELAY_MS } from '$lib/utils/hoverCard';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 const picture = createRawSnippet((size: () => number) => ({ render: () => `<span data-size="${size()}">pic</span>` }));
 const pop = () => document.querySelector('[data-preview-pop]') as HTMLElement | null;
 const btn = () => screen.getByRole('button', { name: 'Preview Plex' });
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** Points at it and waits the hover card's delay. */
+async function point() {
+	await fireEvent.mouseEnter(btn());
+	await wait(HOVER_DELAY_MS + 20);
+}
 
 describe('PreviewThumb', () => {
 	const props = { name: 'Plex', source: 'Dashboard Icons', picture };
@@ -16,7 +23,7 @@ describe('PreviewThumb', () => {
 		render(PreviewThumb, { props });
 		expect(btn().querySelector('[data-size]')!.getAttribute('data-size')).toBe('32');
 		expect(pop()).toBeNull();
-		await fireEvent.mouseEnter(btn());
+		await point();
 		expect(pop()).not.toBeNull();
 		expect(pop()!.querySelector('[data-size]')!.getAttribute('data-size')).toBe('160');
 		expect(pop()!.textContent).toContain('Plex');
@@ -39,7 +46,7 @@ describe('PreviewThumb', () => {
 		await fireEvent.blur(btn());
 		expect(pop()).toBeNull();
 		// Escape, then a new hover or focus: shown again.
-		await fireEvent.mouseEnter(btn());
+		await point();
 		await fireEvent.keyDown(btn(), { key: 'Escape' });
 		expect(pop()).toBeNull();
 		await fireEvent.focus(btn());
@@ -48,7 +55,7 @@ describe('PreviewThumb', () => {
 
 	it('Escape anywhere closes a preview opened by pointing (focus elsewhere); the button describes itself by it', async () => {
 		render(PreviewThumb, { props });
-		await fireEvent.mouseEnter(btn());
+		await point();
 		expect(btn().getAttribute('aria-describedby')).toBe(pop()!.id);
 		expect(btn().hasAttribute('aria-controls')).toBe(false);
 		await fireEvent.keyDown(document, { key: 'Escape' });
@@ -56,7 +63,7 @@ describe('PreviewThumb', () => {
 		expect(btn().hasAttribute('aria-describedby')).toBe(false);
 		// Pointing again shows it again.
 		await fireEvent.mouseLeave(btn());
-		await fireEvent.mouseEnter(btn());
+		await point();
 		expect(pop()).not.toBeNull();
 	});
 
@@ -72,7 +79,7 @@ describe('PreviewThumb', () => {
 
 	it('is an overlay, fixed above the page (never in its flow)', async () => {
 		render(PreviewThumb, { props });
-		await fireEvent.mouseEnter(btn());
+		await point();
 		// Placed by left/top (position: fixed in its CSS; jsdom has no layout), outside the button.
 		expect(pop()!.classList.contains('preview-pop')).toBe(true);
 		expect(pop()!.style.left).toMatch(/px$/);
@@ -80,5 +87,30 @@ describe('PreviewThumb', () => {
 		expect(pop()!.getAttribute('role')).toBe('tooltip');
 		const css = readFileSync(resolve(process.cwd(), 'src/lib/components/shared/PreviewThumb.svelte'), 'utf8');
 		expect(css).toMatch(/\.preview-pop \{\s*position: fixed;/);
+	});
+
+	it('pointing shows it after the hover card delay, not at once; a scroll hides it (as the hover card)', async () => {
+		render(PreviewThumb, { props });
+		await fireEvent.mouseEnter(btn());
+		expect(pop()).toBeNull();
+		await wait(HOVER_DELAY_MS + 20);
+		expect(pop()).not.toBeNull();
+		await fireEvent.scroll(window);
+		expect(pop()).toBeNull();
+		// Passing over (leaving before the delay) shows nothing.
+		await fireEvent.mouseLeave(btn());
+		await fireEvent.mouseEnter(btn());
+		await fireEvent.mouseLeave(btn());
+		await wait(HOVER_DELAY_MS + 20);
+		expect(pop()).toBeNull();
+	});
+
+	it('is placed and drawn as the hover card is (placeCard, its radius, text sizes and fade)', () => {
+		const src = readFileSync(resolve(process.cwd(), 'src/lib/components/shared/PreviewThumb.svelte'), 'utf8');
+		expect(src).toContain('placeCard(');
+		expect(src).toMatch(/\.preview-pop \{[^}]*border-radius: 0\.5rem;/);
+		expect(src).toMatch(/\.pop-name \{[^}]*font-size: 1rem;/);
+		expect(src).toMatch(/\.pop-source \{[^}]*font-size: 0\.875rem;/);
+		expect(src).toContain('animation: preview-in');
 	});
 });

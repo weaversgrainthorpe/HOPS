@@ -4,6 +4,7 @@
   // export itself is the one Settings › Dashboards uses (exportDashboards).
   import Icon from '@iconify/svelte';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
+  import Button from '$lib/components/shared/Button.svelte';
   import Modal from '$lib/components/shared/Modal.svelte';
   import { dashboards } from '$lib/stores/config';
   import { dirty, save as saveDraft } from '$lib/stores/editSession';
@@ -71,15 +72,7 @@
   <div class="export-section">
     <h3>Export all</h3>
     <p class="section-description">Saves every dashboard in one file. It is not a backup of the app.</p>
-    <button class="btn-primary" onclick={() => run('all')} disabled={exporting}>
-      {#if exporting}
-        <Icon icon="mdi:loading" width="20" class="spin" />
-        Exporting…
-      {:else}
-        <Icon icon="mdi:export" width="20" />
-        Export all ({allDashboards.length} dashboards)
-      {/if}
-    </button>
+    <Button icon="mdi:export" loading={exporting} onclick={() => run('all')}>{exporting ? 'Exporting…' : `Export all (${allDashboards.length} dashboards)`}</Button>
   </div>
 
   {#if allDashboards.length > 0}
@@ -93,19 +86,13 @@
               <span class="dashboard-name">{dashboard.name}</span>
               <span class="dashboard-path">{dashboard.path}</span>
             </div>
-            <button
-              class="btn-secondary btn-sm"
+            <ActionButton
+              action="export"
+              small
+              ariaLabel={`Export ${dashboard.name}`}
+              busy={exportingId === dashboard.id}
               onclick={() => run({ id: dashboard.id, name: dashboard.name })}
-              disabled={exportingId === dashboard.id}
-              aria-label={`Export ${dashboard.name}`}
-            >
-              {#if exportingId === dashboard.id}
-                <Icon icon="mdi:loading" width="18" class="spin" />
-              {:else}
-                <Icon icon="mdi:export" width="18" />
-              {/if}
-              Export
-            </button>
+            />
           </div>
         {/each}
       </div>
@@ -119,9 +106,6 @@
     </div>
   </div>
 
-  {#snippet footer()}
-    <ActionButton action="close" onclick={onClose} />
-  {/snippet}
 </Modal>
 
 <style>

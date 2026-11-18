@@ -26,12 +26,25 @@ function svelteFiles(dir: string): string[] {
   return out;
 }
 
-const WORDS = 'Save|Cancel|Close|Delete|Edit…?|Retry|Try again|Reload|Done|OK|Copy|Add';
+const WORDS = 'Save|Cancel|Close|Delete|Edit…?|Retry|Try again|Reload|Done|OK|Copy|Add|Dismiss|Restore|Rename…?|Export';
 // Attributes: anything but > and {, or a {…} value (which may hold => and >).
 const ATTRS = '(?:[^>{]|\\{[^}]*\\})*';
 const RAW_BUTTON = new RegExp(`<(button|Button)\\b${ATTRS}>\\s*(?:<Icon${ATTRS}/>\\s*)?(${WORDS})\\s*</(button|Button)>`, 'g');
 // A letter then three dots, not a spread ({...rest} always has a brace or comma before the dots).
 const THREE_DOTS = /[A-Za-z]\.\.\.(?![A-Za-z_$({[])/;
+// File choosers that are not an upload of a picture or a backup: imports read a file in the browser
+// (dashboards, fingerprints CSV, a restore of settings), so they keep their own Import button.
+const KNOWN_FILE_INPUTS = ['lib/components/admin/ImportModal.svelte', 'routes/settings/discovery/fingerprints/+page.svelte'];
+// Where a spinner inside a button is not a button's busy mark, or is the button itself: Button and
+// ActionButton; a tile's running badge (Entry); the navbar's large edit pencil (its own size); the edit
+// toolbar's Save, whose two labels share one cell so the toolbar never moves.
+const SPINNER_OWNERS = new Set([
+  'lib/components/shared/Button.svelte',
+  'lib/components/shared/ActionButton.svelte',
+  'lib/components/Entry.svelte',
+  'lib/components/Navbar.svelte',
+  'lib/components/editor/EditToolbar.svelte'
+]);
 const LOCAL_LOOKALIKE = /^\s*\.(btn-icon|action|retry-btn)\s*[{,:]/;
 
 describe('button vocabulary', () => {
@@ -79,5 +92,26 @@ describe('button vocabulary', () => {
       });
     }
     expect(bad).toEqual([]);
+  });
+
+  // Task 68 (X1, B1): a button's spinner is Button `loading` or ActionButton `busy`, never drawn by hand,
+  // and every upload is the shared UploadButton.
+  it('no button draws its own mdi:loading spinner', () => {
+    const bad: string[] = [];
+    const SPIN_IN_BUTTON = new RegExp(`<button\\b${ATTRS}>(?:(?!</button>)[\\s\\S])*?mdi:loading`, 'g');
+    for (const { rel, text } of files) {
+      if (SPINNER_OWNERS.has(rel)) continue;
+      for (const m of text.matchAll(SPIN_IN_BUTTON)) bad.push(`${rel}:${text.slice(0, m.index).split('\n').length}`);
+    }
+    expect(bad).toEqual([]);
+  });
+
+  it('every file chooser is the shared UploadButton (no <input type="file"> of its own)', () => {
+    const own = files
+      .filter((f) => f.rel !== 'lib/components/shared/UploadButton.svelte')
+      .filter((f) => /<input\b[^>]*type="file"/.test(f.text))
+      .map((f) => f.rel)
+      .sort();
+    expect(own).toEqual(KNOWN_FILE_INPUTS);
   });
 });

@@ -675,11 +675,12 @@ nothing jumps to the bottom of the tab. One Undo puts it all back.
 - **Browse** opens **Choose an icon**, the icon library. Its **Category**
   list (the same order as **Settings › Icons**) picks **Your icons**,
   **Recently used**, or a category, and shows how many icons each holds. You can manage your own icons right there, the same
-  way as in **Settings › Icons**: the pencil under an icon renames it or
-  changes its category, the bin deletes it (if it is used somewhere, the
-  places are listed first and you choose **Delete anyway** or **Keep
-  icon**), and a category of your own has **Rename category** and **Delete
-  category** (its icons move to the category you choose).
+  way as in **Settings › Icons**: **Edit…** (the pencil) under an icon renames it or
+  changes its category, **Delete** (the bin) deletes it (if it is used somewhere, the
+  places are listed first, each with **Locate**, and you choose **Delete anyway** or
+  **Cancel**), and a category of your own has **Rename category…** and **Delete
+  category** (its icons move to the category you choose). **Upload into …**
+  opens the file chooser: pick an image, name it, then click **Add icon**.
 - **From address** (in the picker, and in **Settings › Icons**) adds a
   picture from the web: in your browser, right-click the picture and choose
   **Copy image address**, paste it, click **Preview**, then **Add and use**
@@ -693,7 +694,7 @@ nothing jumps to the bottom of the tab. One Undo puts it all back.
   category, named after the file: you'll find it in **Settings › Icons**
   and under **Your icons** in the picker, ready to use on other tiles.
 - **Icon background** puts a colour behind the icon.
-- Click **Close**.
+- Close it with the **×** at its top right.
 
 The tile's editor names the icon it uses, for example *Uploaded icon:
 Plex*. A built-in icon says *Dashboard icon: …*, and a picture from
@@ -818,8 +819,8 @@ Click **Add a computer**. It goes step by step:
    steps fold back to the **Add a computer** button, and the new computer's
    entry in **Your computers** is highlighted (and scrolled into view) with
    *… is connected*, who the scripts run as, **Next:** where to put them,
-   and **Add another computer** or **Close**. If the computer is removed
-   before you click Close, the steps come back, done, and say so; the
+   and **Add another computer**, with the **×** at its top right to close it. If the
+   computer is removed before you close it, the steps come back, done, and say so; the
    command that was used is never offered again. **Cancel** closes the
    steps at any time.
 
@@ -1103,7 +1104,8 @@ how it ended (below).
   errors are marked in the error colour.
 - **Stop**, and **Stop it if it's still running after**, end the whole
   script, including any programs it started.
-- **Close (it keeps running)** closes the window; the script carries on.
+- The **×** at the top right closes the window; while the script runs, the window
+  says *Closing this leaves the script running*, and the script carries on.
   Click the tile again to open its window: one run per tile at a time, so a
   click while it's running shows that run instead of starting another.
 - Once the run is over, **Run again** runs the same tile again, just as a
@@ -3704,8 +3706,8 @@ command as an administrator. The scripts run as the account that runs it.
    as, paste the command (in a terminal, Terminal on a Mac, or PowerShell
    on Windows) and press Enter. It asks for your password, then installs
    the **HOPS helper**.
-4. Back in HOPS, wait until it says the computer *is connected*, then click
-   **Close**. The install has put four example scripts in the computer's
+4. Back in HOPS, wait until it says the computer *is connected*, then close
+   that note with the **×** at its top right. The install has put four example scripts in the computer's
    **HOPS actions** folder.
 5. Edit *My start page*. Click **Add tile** and set **Tile type** to **SSH
    script — runs a script on a computer with the HOPS helper**. Choose the

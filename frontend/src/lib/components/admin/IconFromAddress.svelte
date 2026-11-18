@@ -7,6 +7,7 @@
    * Every refusal is shown under the form in the server's words: what happened and what to do next.
    */
   import Icon from '@iconify/svelte';
+  import Button from '$lib/components/shared/Button.svelte';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import { previewIconFromAddress, addIconFromAddress } from '$lib/utils/api';
   import { loadIconLibrary } from '$lib/icons/iconLibrary';
@@ -87,10 +88,7 @@
         spellcheck="false"
       />
     </label>
-    <button type="submit" class="btn-secondary" disabled={busy !== null || !address.trim()}>
-      {#if busy === 'preview'}<Icon icon="mdi:loading" width="16" class="spin" />{/if}
-      Preview
-    </button>
+    <Button type="submit" variant="secondary" loading={busy === 'preview'} disabled={busy !== null || !address.trim()}>Preview</Button>
   </form>
   {#if preview}
     <form class="row" onsubmit={(e) => { e.preventDefault(); void doAdd(); }}>
@@ -99,10 +97,7 @@
         <span>Name</span>
         <input type="text" bind:value={name} maxlength="100" autocomplete="off" />
       </label>
-      <button type="submit" class="btn-primary" disabled={busy !== null}>
-        {#if busy === 'add'}<Icon icon="mdi:loading" width="16" class="spin" />{/if}
-        {addLabel}
-      </button>
+      <Button type="submit" loading={busy === 'add'} disabled={busy !== null}>{addLabel}</Button>
     </form>
   {/if}
   {#if error}<p class="field-error" role="alert">{error}</p>{/if}
@@ -146,12 +141,6 @@
     min-width: 0;
   }
 
-  .row button {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.35rem;
-  }
-
   .thumb {
     width: 48px;
     height: 48px;
@@ -169,11 +158,6 @@
     object-fit: contain;
   }
 
-  .field-error {
-    margin: 0;
-    font-size: 0.875rem;
-    color: var(--color-error-text);
-  }
 
   .hint {
     color: var(--text-secondary);

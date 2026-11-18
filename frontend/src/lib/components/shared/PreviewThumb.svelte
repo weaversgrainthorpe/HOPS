@@ -7,12 +7,15 @@
    * never moves the layout and stays on screen on a 375 px phone.
    *
    * `picture(size)` draws the picture at `size` px: once small in the button, once large in the
-   * popover. `shape` 'picture' makes the large one wider, as a background is: `largeSize` wide (Settings ›
+   * popover. It is placed and drawn as the tiles' hover card is (`placeCard`: below the thumbnail, else
+   * above; the same corner radius, text sizes, fade and hover delay), and a scroll hides it, as the
+   * hover card's does. `shape` 'picture' makes the large one wider, as a background is: `largeSize` wide (Settings ›
    * Backgrounds: 320), at the picture's own proportions (`aspect`, width ÷ height; 16:9 until known),
    * never wider than the window allows.
    */
   import type { Snippet } from 'svelte';
   import { onDestroy, untrack } from 'svelte';
+  import { HOVER_DELAY_MS, placeCard } from '$lib/utils/hoverCard';
 
   interface Props {
     /** What the picture is: the button's name ("Preview Plex") and the popover's first line. */
@@ -45,6 +48,12 @@
   // When hover or focus last opened it: the click of the same tap must not close it again.
   let shownAt = 0;
 
+  let hoverTimer: ReturnType<typeof setTimeout> | undefined;
+  const stopTimer = () => {
+    if (hoverTimer !== undefined) clearTimeout(hoverTimer);
+    hoverTimer = undefined;
+  };
+
   function show(kind: 'hover' | 'focus') {
     // A new hover or focus shows it again, even after Escape or a tap closed it.
     if (kind === 'hover' ? !hovered : !focused) toggled = null;
@@ -53,13 +62,25 @@
     else focused = true;
   }
 
+  /** Pointing shows it after the hover card's delay (a pointer passing over shows nothing). */
+  function pointIn() {
+    stopTimer();
+    hoverTimer = setTimeout(() => {
+      hoverTimer = undefined;
+      show('hover');
+    }, HOVER_DELAY_MS);
+  }
+
   function hide(kind: 'hover' | 'focus') {
-    if (kind === 'hover') hovered = false;
-    else focused = false;
+    if (kind === 'hover') {
+      stopTimer();
+      hovered = false;
+    } else focused = false;
     if (!hovered && !focused) toggled = null;
   }
 
   function onclick(e: MouseEvent) {
+    stopTimer();
     // A pointer tap that has just opened it by hover or focus (a touch screen sends both) keeps it open.
     if (e.detail > 0 && open && Date.now() - shownAt < 500) {
       toggled = true;
@@ -77,21 +98,23 @@
     }
   }
 
-  // Placed beside the thumbnail, inside the window (8 px from every edge): on the right when it fits,
-  // else on the left, else over it.
+  // Placed as the hover card is (placeCard): below the thumbnail, else above, inside the window.
   function place() {
     if (!btn || !pop) return;
-    const r = btn.getBoundingClientRect();
-    const w = pop.offsetWidth;
-    const h = pop.offsetHeight;
-    const vw = document.documentElement.clientWidth || window.innerWidth;
-    const vh = window.innerHeight;
-    const gap = 8;
-    let left = r.right + gap;
-    if (left + w > vw - gap) left = r.left - gap - w;
-    left = Math.max(gap, Math.min(left, vw - gap - w));
-    const top = Math.max(gap, Math.min(r.top + r.height / 2 - h / 2, vh - gap - h));
-    pos = { left, top };
+    const p = placeCard(
+      btn.getBoundingClientRect(),
+      { width: pop.offsetWidth, height: pop.offsetHeight },
+      { width: document.documentElement.clientWidth || window.innerWidth, height: window.innerHeight }
+    );
+    pos = { left: p.left, top: p.top };
+  }
+
+  /** A scroll or resize moves the thumbnail: the preview goes rather than float loose (as the hover card). */
+  function dismiss() {
+    stopTimer();
+    hovered = false;
+    focused = false;
+    toggled = null;
   }
 
   $effect(() => {
@@ -101,23 +124,25 @@
     }
     untrack(() => onopen?.());
     place();
-    const again = () => place();
     // Escape closes it wherever focus is: a preview opened by pointing has no focus of its own
     // (WCAG 1.4.13, content on hover is dismissible).
     const escape = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && hovered && document.activeElement !== btn) toggled = false;
     };
-    window.addEventListener('scroll', again, true);
-    window.addEventListener('resize', again);
+    window.addEventListener('scroll', dismiss, true);
+    window.addEventListener('resize', dismiss);
     window.addEventListener('keydown', escape);
     return () => {
-      window.removeEventListener('scroll', again, true);
-      window.removeEventListener('resize', again);
+      window.removeEventListener('scroll', dismiss, true);
+      window.removeEventListener('resize', dismiss);
       window.removeEventListener('keydown', escape);
     };
   });
 
-  onDestroy(() => (pos = null));
+  onDestroy(() => {
+    stopTimer();
+    pos = null;
+  });
 </script>
 
 <button
@@ -128,7 +153,7 @@
   aria-expanded={open}
   aria-describedby={open ? popId : undefined}
   data-preview-thumb
-  onmouseenter={() => show('hover')}
+  onmouseenter={pointIn}
   onmouseleave={() => hide('hover')}
   onfocus={() => show('focus')}
   onblur={() => hide('focus')}
@@ -193,11 +218,26 @@
     box-sizing: border-box;
     padding: 0.6rem;
     border: 1px solid var(--border);
-    border-radius: var(--radius-md);
+    border-radius: 0.5rem;
     background: var(--bg-secondary);
     color: var(--text-primary);
     box-shadow: var(--shadow-modal);
     pointer-events: none;
+  }
+
+  /* The hover card's fade (shared/HoverCard.svelte). */
+  @media (prefers-reduced-motion: no-preference) {
+    .preview-pop {
+      animation: preview-in 0.12s ease-out;
+    }
+    @keyframes preview-in {
+      from {
+        opacity: 0;
+      }
+      to {
+        opacity: 1;
+      }
+    }
   }
 
   .large {
@@ -226,16 +266,20 @@
     object-fit: contain;
   }
 
+  /* The hover card's text: the name at 1rem, the second line at 0.875rem. */
   .pop-name {
     margin-top: 0.4rem;
     max-width: 160px;
+    font-size: 1rem;
+    line-height: 1.3;
     font-weight: 600;
     overflow-wrap: anywhere;
   }
 
   .pop-source {
     max-width: 160px;
-    font-size: 0.8rem;
+    font-size: 0.875rem;
+    line-height: 1.35;
     color: var(--text-secondary);
     overflow-wrap: anywhere;
   }

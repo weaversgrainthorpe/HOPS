@@ -131,8 +131,8 @@ describe('QRCodeModal', () => {
 		const onClose = vi.fn();
 		render(QRCodeModal, { props: { dashboard, onClose } });
 
-		// Wait for the modal to fully render then click "Close"
-		const closeBtn = await waitFor(() => screen.getByText('Close'));
+		// The × top right (no footer Close: one rule for closing every dialog).
+		const closeBtn = await waitFor(() => screen.getByRole('button', { name: 'Close' }));
 		await fireEvent.click(closeBtn);
 
 		expect(onClose).toHaveBeenCalled();

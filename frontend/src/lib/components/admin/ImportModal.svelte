@@ -1,6 +1,7 @@
 <script lang="ts">
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import Icon from '@iconify/svelte';
+  import Button from '$lib/components/shared/Button.svelte';
   import Modal from '$lib/components/shared/Modal.svelte';
   import { importConfig, previewImport } from '$lib/utils/api';
   import {
@@ -283,27 +284,12 @@
       {#if preview}
         <button type="button" class="btn-secondary" onclick={back} disabled={importing}>Back</button>
       {/if}
-      <ActionButton action={done || partial ? 'close' : 'cancel'} onclick={onClose} />
+      <!-- Done: only the × (an information-only dialog has no footer Close). -->
+      {#if !done && !partial}<ActionButton action="cancel" onclick={onClose} />{/if}
       {#if preview}
-        <button class="btn-primary" onclick={handleImport} disabled={importing || !ready} data-testid="import-confirm">
-          {#if importing}
-            <Icon icon="mdi:loading" width="20" class="spin" />
-            Importing…
-          {:else}
-            <Icon icon="mdi:import" width="20" />
-            Import
-          {/if}
-        </button>
+        <Button data-testid="import-confirm" icon="mdi:import" loading={importing} disabled={!ready} onclick={handleImport}>{importing ? 'Importing…' : 'Import'}</Button>
       {:else if !done && !partial}
-        <button class="btn-primary" onclick={handleCheck} disabled={checking || !selectedFile} data-testid="import-check">
-          {#if checking}
-            <Icon icon="mdi:loading" width="20" class="spin" />
-            Checking…
-          {:else}
-            <Icon icon="mdi:arrow-right" width="20" />
-            Next
-          {/if}
-        </button>
+        <Button data-testid="import-check" icon="mdi:arrow-right" loading={checking} disabled={!selectedFile} onclick={handleCheck}>{checking ? 'Checking…' : 'Next'}</Button>
       {/if}
     </div>
   {/snippet}

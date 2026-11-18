@@ -1182,11 +1182,6 @@
     color: var(--color-error-text);
   }
 
-  .field-error {
-    margin: 0;
-    font-size: 0.8rem;
-    color: var(--color-error-text);
-  }
 
   small {
     font-size: 0.75rem;

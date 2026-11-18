@@ -245,6 +245,8 @@ describe('Settings › Backgrounds', () => {
 		const a = rowOf(yours(), A);
 		const btn = within(a).getByRole('button', { name: 'Preview Rack room' });
 		await fireEvent.mouseEnter(btn);
+		// The hover card's delay first (PreviewThumb is drawn and timed as the hover card).
+		await waitFor(() => expect(document.querySelector('[data-preview-pop]')).toBeTruthy());
 		const pop = document.querySelector('[data-preview-pop]') as HTMLElement;
 		expect(pop).toBeTruthy();
 		const large = pop.querySelector('.large') as HTMLElement;
@@ -311,8 +313,9 @@ describe('Settings › Backgrounds', () => {
 		expect(box.classList.contains('dialog-preview')).toBe(true);
 		expect(box.style.aspectRatio.replace(/\s/g, '')).toBe('1920/1080');
 		expect(dlg.textContent).toContain('1920×1080 · 2.0 MB');
-		// The first thing in the dialog.
-		expect(dlg.querySelector('form')!.firstElementChild).toBe(box);
+		// The first thing in the dialog (the shared Edit picture dialog's preview holds it).
+		expect(dlg.querySelector('form')!.firstElementChild!.firstElementChild).toBe(box);
+		expect(within(dlg).getByTestId('edit-facts').textContent).toBe('1920×1080 · 2.0 MB');
 	});
 
 	it('each place is listed by name with its own Locate (folder opens its chain, dashboard opens) and Edit…', async () => {
@@ -367,7 +370,7 @@ describe('Settings › Backgrounds', () => {
 		expect(dlg.textContent).toContain(`"Background image couldn't be loaded"`);
 		expect(confirmMock).not.toHaveBeenCalled();
 		await fireEvent.click(within(dlg).getByRole('button', { name: 'Delete anyway' }));
-		await waitFor(() => expect(api.deleteBackground).toHaveBeenCalledWith('aaaa'));
+		await waitFor(() => expect(api.deleteBackground).toHaveBeenCalledWith('aaaa', { force: true }));
 		await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Delete "Rack room"?' })).toBeNull());
 	});
 
@@ -402,11 +405,34 @@ describe('Settings › Backgrounds', () => {
 		await fireEvent.input(within(dlg).getByRole('textbox', { name: 'Name' }), { target: { value: 'Racks' } });
 		await fireEvent.change(within(dlg).getByRole('combobox', { name: 'Category' }), { target: { value: 'network' } });
 		await fireEvent.click(within(dlg).getByRole('button', { name: /Save/ }));
-		await waitFor(() => expect(within(dlg).getByRole('alert').textContent).toContain("Couldn't save it: That category doesn't exist."));
+		await waitFor(() => expect(within(dlg).getByRole('alert').textContent).toContain('Couldn\'t save "Rack room": That category doesn\'t exist.'));
 		api.updateBackground.mockResolvedValueOnce(undefined);
 		await fireEvent.click(within(dlg).getByRole('button', { name: /Save/ }));
 		await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Edit background' })).toBeNull());
 		expect(api.updateBackground).toHaveBeenLastCalledWith('aaaa', { name: 'Racks', category: 'network' });
+	});
+
+	it('Edit… with nothing changed closes without saving (as Edit icon: one shared Edit picture dialog)', async () => {
+		await shown();
+		api.updateBackground.mockClear();
+		await fireEvent.click(within(rowOf(yours(), A)).getByRole('button', { name: 'Edit Rack room' }));
+		const dlg = await screen.findByRole('dialog', { name: 'Edit background' });
+		await fireEvent.click(within(dlg).getByRole('button', { name: /Save/ }));
+		await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Edit background' })).toBeNull());
+		expect(api.updateBackground).not.toHaveBeenCalled();
+	});
+
+	it('Edit…: an empty name is refused in the nameProblem words (generalised to "picture")', async () => {
+		await shown();
+		await fireEvent.click(within(rowOf(yours(), A)).getByRole('button', { name: 'Edit Rack room' }));
+		const dlg = await screen.findByRole('dialog', { name: 'Edit background' });
+		await fireEvent.input(within(dlg).getByRole('textbox', { name: 'Name' }), { target: { value: '  ' } });
+		await fireEvent.click(within(dlg).getByRole('button', { name: /Save/ }));
+		expect(within(dlg).getByRole('alert').textContent).toBe("The picture name can't be empty.");
+		// The buttons are in the Modal footer (M1), Save wired to the form.
+		const save = within(dlg).getByRole('button', { name: /Save/ });
+		expect(save.closest('.modal-footer')).toBeTruthy();
+		expect(save.getAttribute('form')).toBe(dlg.querySelector('form')!.id);
 	});
 
 	it('upload: a wrong type is refused in words; a refusal from the server is shown per file', async () => {
@@ -416,7 +442,7 @@ describe('Settings › Backgrounds', () => {
 		const files = [new File(['x'], 'a.svg', { type: 'image/svg+xml' }), new File(['x'], 'big.jpg', { type: 'image/jpeg' })];
 		Object.defineProperty(input, 'files', { value: files, configurable: true });
 		await fireEvent.change(input);
-		const res = await screen.findByText(/None of the 2 backgrounds were added/);
+		const res = await screen.findByText('All 2 uploads failed.');
 		const box = res.closest('[role="alert"]') as HTMLElement;
 		expect(box.textContent).toContain("a.svg: failed: That file isn't a picture HOPS can use");
 		expect(box.textContent).toContain('big.jpg: failed: This picture is too large');
@@ -463,7 +489,8 @@ describe('Settings › Backgrounds when your backgrounds could not be read', () 
 		expect(dlg.textContent).toContain('Its category no longer exists, so it is in Uploads.');
 		api.updateBackground.mockResolvedValue(undefined);
 		await fireEvent.click(within(dlg).getByRole('button', { name: /Save/ }));
-		await waitFor(() => expect(api.updateBackground).toHaveBeenCalledWith('aaaa', { name: 'Rack room', category: 'uploaded' }));
+		// Only what changed is sent: the name stayed, the category moved to Uploads.
+		await waitFor(() => expect(api.updateBackground).toHaveBeenCalledWith('aaaa', { category: 'uploaded' }));
 	});
 
 	it('a long place name or path wraps; it never widens the group (Task 45 I1)', () => {
@@ -789,7 +816,11 @@ describe('Settings › Backgrounds: Your categories', () => {
 		api.getBackgrounds.mockResolvedValue(withMine());
 		render(Page);
 		const ul = await cats();
-		const rows = [...ul.querySelectorAll(':scope > li')].map((li) => li.textContent!.replace(/\s+/g, ' ').trim());
+		const rows = [...ul.querySelectorAll(':scope > li')].map((li) => {
+			const c = li.cloneNode(true) as Element;
+			c.querySelectorAll('button').forEach((b) => b.remove());
+			return c.textContent!.replace(/\s+/g, ' ').trim();
+		});
 		expect(rows).toEqual(['Rack photos 1 picture', 'Spare 0 pictures']);
 		expect(screen.getByText(/Built-in categories can't be renamed or deleted, but your pictures can go in them\./)).toBeTruthy();
 		expect(within(ul).queryByRole('button', { name: 'Delete category Uploads' })).toBeNull();

@@ -2,9 +2,7 @@
   import { onMount, tick, untrack } from 'svelte';
   import { markRow, pageHolding } from '$lib/utils/revealRow';
   import Icon from '@iconify/svelte';
-  import Button from '$lib/components/shared/Button.svelte';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
-  import Modal from '$lib/components/shared/Modal.svelte';
   import UsageGroup from '$lib/components/shared/UsageGroup.svelte';
   import CategorySelect from '$lib/components/shared/CategorySelect.svelte';
   import Pager from '$lib/components/shared/Pager.svelte';
@@ -13,12 +11,15 @@
   import { clearLabel, nothingMatches } from '$lib/utils/noMatch';
   import PreviewThumb from '$lib/components/shared/PreviewThumb.svelte';
   import UploadButton from '$lib/components/shared/UploadButton.svelte';
+  import UploadResults from '$lib/components/shared/UploadResults.svelte';
+  import type { UploadOutcome } from '$lib/utils/uploadResults';
   import LoadError from '$lib/components/shared/LoadError.svelte';
   import { endSentence } from '$lib/utils/errors';
   import PlaceBackgroundEditor from '$lib/components/admin/PlaceBackgroundEditor.svelte';
   import BackgroundDeleteDialogs from '$lib/components/admin/BackgroundDeleteDialogs.svelte';
   import YourCategories from '$lib/components/admin/YourCategories.svelte';
   import CategoryDeleteDialog from '$lib/components/admin/CategoryDeleteDialog.svelte';
+  import EditPictureDialog from '$lib/components/admin/EditPictureDialog.svelte';
   import type { BackgroundPlaceRef } from '$lib/editor/reportActions';
   import { toast } from '$lib/stores/toast';
   import { presetUrl } from '$lib/utils/presetUrl';
@@ -88,7 +89,7 @@
   let uploadCategory = $state(UPLOADED_CATEGORY);
   let uploading = $state(false);
   let uploadProgress = $state('');
-  let uploadResults = $state<Array<{ file: string; ok: boolean; message: string }>>([]);
+  let uploadResults = $state<UploadOutcome[]>([]);
   // Thumbnails that didn't load, by URL; the pixel size of those that did (read from the picture itself).
   let thumbFailed = $state<Record<string, boolean>>({});
   let natural = $state<Record<string, { width: number; height: number }>>({});
@@ -109,11 +110,6 @@
 
   // Edit… and Delete.
   let editing = $state<Picture | null>(null);
-  let editName = $state('');
-  let editCategory = $state('');
-  let editError = $state('');
-  let editCategoryGone = $state(false);
-  let editSaving = $state(false);
   let deletingId = $state<string | null>(null);
   let deleter = $state<BackgroundDeleteDialogs>();
 
@@ -301,50 +297,19 @@
     if (firstAdded) await revealBackground(firstAdded);
   }
 
-  function uploadSummary(rs: typeof uploadResults): string {
-    const ok = rs.filter((r) => r.ok).length;
-    const bad = rs.length - ok;
-    if (bad === 0) return ok === 1 ? 'Added 1 background.' : `Added ${ok} backgrounds.`;
-    if (ok === 0) return rs.length === 1 ? "The background wasn't added." : `None of the ${rs.length} backgrounds were added.`;
-    return `Added ${ok} of ${rs.length} backgrounds; ${bad} failed.`;
-  }
 
-  // ── Edit… (name and category) ──
+  // ── Edit… (name and category): the shared Edit picture dialog (Edit icon is the same one) ──
   function startEdit(p: Picture) {
     editing = p;
-    editName = p.name;
-    // A category deleted since: the list would show its first entry while the old id is still bound (and
-    // the server refuses it). Start on Uploaded instead, and say why.
-    const known = allCategories.some((c) => c.id === p.category);
-    editCategory = known ? p.category : UPLOADED_CATEGORY;
-    editCategoryGone = !!p.category && !known;
-    editError = '';
   }
 
-  async function saveEdit() {
-    if (!editing) return;
-    const name = editName.trim();
-    if (!name) {
-      editError = 'Give the picture a name.';
-      return;
-    }
-    if (name.length > 100) {
-      editError = 'The name is too long (at most 100 characters).';
-      return;
-    }
-    editSaving = true;
-    try {
-      const url = editing.url;
-      await updateBackground(editing.id, { name, category: editCategory });
-      toast.success(`Saved "${name}"`);
-      editing = null;
-      await loadList();
-      await revealBackground(url);
-    } catch (e) {
-      editError = `Couldn't save it: ${errText(e, 'the request failed')}`;
-    } finally {
-      editSaving = false;
-    }
+  async function savePicture(p: Picture, changes: { name?: string; category?: string }) {
+    await updateBackground(p.id, changes);
+  }
+
+  async function afterSave(p: Picture) {
+    await loadList();
+    await revealBackground(p.url);
   }
 
   // ── Your categories: add, rename and delete; each reloads the list, so the Category lists show it ──
@@ -456,7 +421,7 @@
 {#each notices as n (n.id)}
   <div class="alert-error block page-notice" role="alert" data-page-notice>
     {n.text}
-    <Button variant="secondary" size="small" onclick={() => (notices = notices.filter((x) => x.id !== n.id))}>Dismiss</Button>
+    <ActionButton action="dismiss" small onclick={() => (notices = notices.filter((x) => x.id !== n.id))} />
   </div>
 {/each}
 
@@ -509,16 +474,7 @@
     <p class="muted" role="status">{uploadProgress}</p>
   {/if}
   {#if uploadResults.length > 0}
-    {@const failed = uploadResults.filter((r) => !r.ok)}
-    <div class="upload-results" class:has-failed={failed.length > 0} role={failed.length ? 'alert' : 'status'}>
-      <p class="results-summary">{uploadSummary(uploadResults)}</p>
-      <ul>
-        {#each uploadResults as r, i (i)}
-          <li class:failed={!r.ok}><span class="file">{r.file}</span>: {r.ok ? r.message : `failed: ${r.message}`}</li>
-        {/each}
-      </ul>
-      <Button variant="ghost" size="small" onclick={() => (uploadResults = [])}>Dismiss</Button>
-    </div>
+    <UploadResults results={uploadResults} noun={{ one: 'background', many: 'backgrounds' }} ondismiss={() => (uploadResults = [])} />
   {/if}
 
   {#if !listLoaded && !listError}
@@ -574,9 +530,26 @@
 {#if editing}
   {@const target = editing}
   {@const dims = dimsOf(target)}
-  <Modal id="background-edit-dialog" title="Edit background" titleIcon="mdi:pencil" onClose={() => (editing = null)} maxWidth="460px">
-    <form class="dialog-form" onsubmit={(e) => { e.preventDefault(); void saveEdit(); }}>
-      <!-- The picture large (about 320 px wide, its own proportions), as Edit… on Settings › Icons shows the icon. -->
+  <!-- A category deleted since: the list would show its first entry while the old id is still bound (and
+       the server refuses it). It starts on Uploads instead, and says why. -->
+  {@const known = allCategories.some((c) => c.id === target.category)}
+  <EditPictureDialog
+    id="background-edit-dialog"
+    title="Edit background"
+    noun="picture"
+    name={target.name}
+    category={target.category}
+    startCategory={known ? target.category : UPLOADED_CATEGORY}
+    categoryNote={target.category && !known ? 'Its category no longer exists, so it is in Uploads. Choose another to keep it.' : ''}
+    categories={allCategories}
+    firstIds={BACKGROUND_FIRST_CATEGORY_IDS}
+    facts={factsOf(target, true)}
+    save={(changes) => savePicture(target, changes)}
+    onsaved={() => afterSave(target)}
+    onclose={() => (editing = null)}
+  >
+    {#snippet preview()}
+      <!-- The picture large (about 320 px wide, its own proportions). -->
       <div class="dialog-preview" style:aspect-ratio={dims ? `${dims.width} / ${dims.height}` : '16 / 9'}>
         {#if thumbFailed[target.url] || usage?.files[target.url]?.missing}
           <span class="unavailable" role="img" aria-label="Picture unavailable"><Icon icon="mdi:image-off-outline" width={48} /></span>
@@ -584,31 +557,8 @@
           <img src={presetUrl(target.url)} alt={`Preview of ${target.name}`} />
         {/if}
       </div>
-      <p class="muted small preview-facts">{factsOf(target, true)}</p>
-      <label class="field">
-        <span>Name</span>
-        <input type="text" bind:value={editName} maxlength="100" autocomplete="off" />
-      </label>
-      <div class="field">
-        <label for="bg-edit-category">Category</label>
-        <CategorySelect
-          id="bg-edit-category"
-          categories={allCategories}
-          firstIds={BACKGROUND_FIRST_CATEGORY_IDS}
-          bind:value={editCategory}
-          aria-describedby={editCategoryGone ? 'bg-edit-category-gone' : undefined}
-        />
-      </div>
-      {#if editCategoryGone}
-        <p class="muted small" id="bg-edit-category-gone">Its category no longer exists, so it is in Uploads. Choose another to keep it.</p>
-      {/if}
-      {#if editError}<p class="field-error" role="alert">{editError}</p>{/if}
-      <div class="dialog-actions">
-        <ActionButton action="cancel" onclick={() => (editing = null)} />
-        <ActionButton action="save" type="submit" busy={editSaving} />
-      </div>
-    </form>
-  </Modal>
+    {/snippet}
+  </EditPictureDialog>
 {/if}
 
 {#if editingPlace}
@@ -705,43 +655,6 @@
     text-decoration: underline;
   }
 
-  .upload-results {
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    padding: 0.6rem 0.9rem;
-    margin-bottom: 1rem;
-    background: var(--bg-secondary);
-  }
-
-  .upload-results.has-failed {
-    border-color: var(--color-error);
-  }
-
-  .upload-results ul {
-    margin: 0.25rem 0 0.5rem;
-    padding-left: 1.2rem;
-  }
-
-  .upload-results li.failed,
-  .field-error {
-    color: var(--color-error-text);
-  }
-
-  .results-summary {
-    margin: 0;
-    font-weight: 600;
-    color: var(--text-primary);
-  }
-
-  .file {
-    overflow-wrap: anywhere;
-  }
-
-  .field-error {
-    margin: 0.25rem 0 0;
-    font-size: 0.875rem;
-  }
-
   /* One group per picture (shared/UsageGroup.svelte), laid out like the Duplicates groups and Settings › Icons. */
   .bg-rows {
     list-style: none;
@@ -750,18 +663,6 @@
     display: flex;
     flex-direction: column;
     gap: 0.75rem;
-  }
-
-  .dialog-form {
-    display: flex;
-    flex-direction: column;
-    gap: 0.75rem;
-  }
-
-  .dialog-form p {
-    margin: 0;
-    color: var(--text-primary);
-    overflow-wrap: anywhere;
   }
 
   /* Edit…'s picture: about 320 px wide at its own proportions, never wider than the dialog. */
@@ -785,23 +686,10 @@
     object-fit: contain;
   }
 
-  .dialog-form .preview-facts {
-    margin: -0.25rem 0 0;
-    text-align: center;
-    color: var(--text-secondary);
-  }
-
   .unavailable {
     display: inline-flex;
     align-items: center;
     justify-content: center;
     color: var(--text-secondary);
-  }
-
-  .dialog-actions {
-    display: flex;
-    justify-content: flex-end;
-    flex-wrap: wrap;
-    gap: 0.5rem;
   }
 </style>

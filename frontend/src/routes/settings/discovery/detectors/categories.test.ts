@@ -54,7 +54,12 @@ beforeEach(() => {
 });
 
 const section = () => screen.findByRole('list', { name: 'Your categories' });
-const rowText = (li: Element) => li.textContent!.replace(/\s+/g, ' ').trim();
+/** A row's words without its buttons (Rename…, Change icon…, Delete). */
+const rowText = (li: Element) => {
+  const c = li.cloneNode(true) as Element;
+  c.querySelectorAll('button').forEach((b) => b.remove());
+  return c.textContent!.replace(/\s+/g, ' ').trim();
+};
 
 describe('Settings › Discovery › Detectors: Your categories', () => {
   it('lists your own categories with their icon and uses, and the shared built-in sentence (no list of built-ins)', async () => {
@@ -66,7 +71,11 @@ describe('Settings › Discovery › Detectors: Your categories', () => {
     ]);
     expect(within(ul).getByRole('button', { name: 'Change the icon of category Lab' })).toBeTruthy();
     expect(within(ul).getByRole('button', { name: 'Rename category Lab' })).toBeTruthy();
-    expect(screen.getByText(/Built-in categories can't be renamed or deleted, but your detectors and fingerprints can go in them\./)).toBeTruthy();
+    // Labelled small buttons, as Your icons' rows; Rename has its own icon (the pencil is Edit… alone).
+    const lab = ul.querySelector(':scope > li')!;
+    expect([...lab.querySelectorAll('button')].map((b) => b.textContent!.trim())).toEqual(['Rename…', 'Change icon…', 'Delete']);
+    expect(lab.querySelector('button[data-action="rename"]')!.getAttribute('data-icon')).not.toBe('mdi:pencil');
+    expect(screen.getByText(/Built-in categories can't be renamed or deleted, but your detectors, fingerprints and scan results can go in them\./)).toBeTruthy();
     expect(screen.getByText(/Every category, built-in ones too, is in the Category list of each detector, icon fingerprint and scan result\./)).toBeTruthy();
     expect(screen.queryByRole('list', { name: 'Built-in categories' })).toBeNull();
     expect(within(ul).queryByRole('button', { name: 'Delete category Media' })).toBeNull();
@@ -107,6 +116,7 @@ describe('Settings › Discovery › Detectors: Your categories', () => {
     await fireEvent.click(screen.getByRole('button', { name: 'Delete category Spare' }));
     await waitFor(() => expect(confirmMock).toHaveBeenCalledWith(expect.objectContaining({
       title: 'Delete "Spare"?', confirmText: 'Delete', confirmStyle: 'danger',
+      message: "This category isn't used yet. This can't be undone.",
     })));
     await waitFor(() => expect(m.deleteDiscoveryCategory).toHaveBeenCalledWith('spare', {}));
   });
@@ -118,11 +128,11 @@ describe('Settings › Discovery › Detectors: Your categories', () => {
     await fireEvent.click(screen.getByRole('button', { name: 'Delete category Lab' }));
     const dlg = await screen.findByRole('dialog', { name: 'Delete "Lab"?' });
     expect(dlg.textContent).toContain('"Lab" is used by 1 detector, 2 icon fingerprints and 3 scan results (from every scan). They are never deleted with their category: choose where they go.');
-    const sel = within(dlg).getByLabelText('Move its uses to') as HTMLSelectElement;
+    const sel = within(dlg).getByLabelText('Move what uses it to') as HTMLSelectElement;
     expect(sel.value).toBe('other');
     expect(sel.options[0].value).toBe('other');
     expect(confirmMock).not.toHaveBeenCalled();
-    await fireEvent.click(within(dlg).getByRole('button', { name: 'Move uses and delete' }));
+    await fireEvent.click(within(dlg).getByRole('button', { name: 'Move them and delete' }));
     await waitFor(() => expect(m.deleteDiscoveryCategory).toHaveBeenCalledWith('lab', { moveTo: 'other' }));
   });
 
@@ -167,7 +177,7 @@ describe('Settings › Discovery › Detectors: Your categories', () => {
     await section();
     await fireEvent.click(screen.getByRole('button', { name: 'Delete category Lab' }));
     const dlg = await screen.findByRole('dialog', { name: 'Delete "Lab"?' });
-    await fireEvent.click(within(dlg).getByRole('button', { name: 'Move uses and delete' }));
+    await fireEvent.click(within(dlg).getByRole('button', { name: 'Move them and delete' }));
     expect((await within(dlg).findByRole('alert')).textContent).toContain('A scan is running. Delete this category when it finishes.');
   });
 

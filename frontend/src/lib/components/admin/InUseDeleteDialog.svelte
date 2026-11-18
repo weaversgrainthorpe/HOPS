@@ -1,0 +1,70 @@
+<script lang="ts">
+  /**
+   * THE "delete something that is in use" question, shared by icons (IconManageDialogs) and
+   * background pictures (BackgroundDeleteDialogs), so both ask it the same way:
+   *   - every place that uses it, each with Locate where it can be shown;
+   *   - "If you delete it: …", what those places show afterwards;
+   *   - Cancel, or "Delete anyway".
+   * The question that comes before it (unused, or where it is used couldn't be checked) is
+   * `unusedDeleteText` / `uncheckedDeleteText` in lib/utils/deleteQuestions.
+   */
+  import Modal from '$lib/components/shared/Modal.svelte';
+  import ActionButton from '$lib/components/shared/ActionButton.svelte';
+  import PlacesList, { type Place } from '$lib/components/shared/PlacesList.svelte';
+  import { goto } from '$app/navigation';
+  import { toast } from '$lib/stores/toast';
+  import { dashboardHref } from '$lib/stores/config';
+  import type { UsagePlace } from '$lib/usage/places';
+
+  interface Props {
+    id: string;
+    /** `Delete "Name"?` */
+    title: string;
+    /** Each place that uses it: its line, and where Locate goes (iconPlace / backgroundPlace). */
+    places: Array<{ label: string; usage: UsagePlace }>;
+    /** What the places show once it is gone (after "If you delete it: "). */
+    afterText: string;
+    /** Said first, when it matters ("It has been put on a dashboard since this list was read."). */
+    note?: string;
+    /** A failed delete, shown in the dialog. */
+    error?: string;
+    busy?: boolean;
+    zIndex?: string;
+    oncancel: () => void;
+    ondelete: () => void;
+  }
+
+  let { id, title, places, afterText, note = '', error = '', busy = false, zIndex, oncancel, ondelete }: Props = $props();
+
+  // Locate: a tab or folder is shown on its dashboard, a tile is found there, a dashboard is opened.
+  function listed(label: string, u: UsagePlace, at: number): Place {
+    const t = u.tile;
+    const key = `${at}:${u.key}`;
+    if (u.locate) return { key, label, locate: u.locate };
+    if (t) return { key, label, locate: { kind: 'tile', id: t.id, dashboardId: t.dashboardId, dashboardPath: t.dashboardPath, dashboardName: t.dashboardName, tabId: t.tabId, folderIds: t.folderIds } };
+    if (u.dashboardPath !== undefined) {
+      const path = u.dashboardPath;
+      const name = u.dashboardName ?? '';
+      return {
+        key,
+        label,
+        open: () => goto(dashboardHref(path)).catch((e) => toast.error(`Couldn't open "${name}": ${e instanceof Error && e.message ? e.message : 'HOPS gave no reason'}`))
+      };
+    }
+    return { key, label };
+  }
+  let shown = $derived(places.map((p, i) => listed(p.label, p.usage, i)));
+</script>
+
+<Modal {id} {title} titleIcon="mdi:alert-outline" onClose={oncancel} maxWidth="560px" {zIndex}>
+  <div class="dialog-form">
+    <p>{#if note}{note}{' '}{/if}It is used by {places.length === 1 ? 'this place' : `these ${places.length} places`}:</p>
+    <PlacesList label="Where it is used" places={shown} />
+    <p>If you delete it: {afterText}</p>
+    {#if error}<p class="field-error" role="alert">{error}</p>{/if}
+  </div>
+  {#snippet footer()}
+    <ActionButton action="cancel" onclick={oncancel} />
+    <ActionButton action="delete" label="Delete anyway" {busy} onclick={ondelete} />
+  {/snippet}
+</Modal>

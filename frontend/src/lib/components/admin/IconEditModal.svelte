@@ -4,7 +4,8 @@
   import { onDestroy, untrack } from 'svelte';
   import { loadIconNames } from '$lib/icons/iconNames';
   import Modal from '../shared/Modal.svelte';
-  import ActionButton from '../shared/ActionButton.svelte';
+  import Button from '../shared/Button.svelte';
+  import UploadButton from '../shared/UploadButton.svelte';
   import ColoredIcon from '../ColoredIcon.svelte';
   import ColorPicker from './ColorPicker.svelte';
   import IconPickerModal from './IconPickerModal.svelte';
@@ -65,7 +66,6 @@
   let showIconPicker = $state(false);
   let isUploadingIcon = $state(false);
   let uploadError = $state('');
-  let iconFileInput: HTMLInputElement;
 
   // Sync iconSearch when the parent swaps the icon out from under us
   // (e.g. picking from the library closes that modal and updates icon).
@@ -342,9 +342,8 @@
     deletedNotice = `The icon "${deleted.name}" was deleted from your icons, so this uses its default icon now. Choose another icon if you want one.`;
   }
 
-  async function handleIconUpload(e: Event) {
-    const input = e.target as HTMLInputElement;
-    const file = input.files?.[0];
+  async function handleIconUpload(files: File[]) {
+    const file = files[0];
     if (!file) return;
 
     const typeProblem = uploadTypeProblem(file);
@@ -375,7 +374,6 @@
       uploadError = err instanceof Error ? err.message : "Couldn't upload the file";
     } finally {
       isUploadingIcon = false;
-      input.value = '';
     }
   }
 </script>
@@ -478,37 +476,16 @@
           </ul>
         {/if}
       </div>
-      <button
-        type="button"
-        class="browse-btn"
-        onclick={() => showIconPicker = true}
-        title="Browse icon library"
-        disabled={isUploadingIcon}
-      >
-        <Icon icon="mdi:apps" width="20" />
-        Browse
-      </button>
-      <button
-        type="button"
-        class="upload-btn"
-        onclick={() => iconFileInput?.click()}
-        title="Upload custom icon"
-        disabled={isUploadingIcon}
-      >
-        {#if isUploadingIcon}
-          <Icon icon="mdi:loading" width="20" class="spin" />
-        {:else}
-          <Icon icon="mdi:upload" width="20" />
-        {/if}
-        Upload
-      </button>
-      <input
-        type="file"
-        accept={ICON_UPLOAD_TYPES.join(',')}
-        onchange={handleIconUpload}
-        bind:this={iconFileInput}
-        style="display: none;"
-        aria-label="Upload custom icon image"
+      <Button variant="secondary" icon="mdi:apps" onclick={() => (showIconPicker = true)} disabled={isUploadingIcon}>Browse</Button>
+      <UploadButton
+        what="an icon"
+        label="Upload"
+        multiple={false}
+        variant="secondary"
+        inputLabel="Upload custom icon image"
+        accept={ICON_UPLOAD_TYPES}
+        uploading={isUploadingIcon}
+        onfiles={(f) => void handleIconUpload(f)}
       />
     </div>
 
@@ -531,9 +508,6 @@
     </div>
 
   </div>
-  {#snippet footer()}
-    <ActionButton action="close" onclick={close} />
-  {/snippet}
 </Modal>
 
 {#if showIconPicker}
@@ -762,25 +736,6 @@
     /* Override the negative-position trick — we still want a coloured box,
        not a tiny pill behind the icon. */
     right: 0.3rem;
-  }
-
-  .browse-btn,
-  .upload-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.35rem;
-    padding: 0.5rem 0.85rem;
-    border: 1px solid var(--border);
-    border-radius: 0.4rem;
-    background: var(--bg-secondary);
-    color: var(--text-primary);
-    cursor: pointer;
-    font-size: 0.9rem;
-  }
-
-  .browse-btn:hover,
-  .upload-btn:hover {
-    border-color: var(--accent);
   }
 
   .error-text {

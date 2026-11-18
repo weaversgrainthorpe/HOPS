@@ -954,12 +954,12 @@
     {@const p = lookProblems(f)}
     {#if p.unknownShape !== null}
       {@const full = `${NOTE_TEXT.unknownShape(p.unknownShape)}. ${NOTE_TEXT.unknownShapeFix}`}
-      <span class="look-note {cls}" role="status" data-shape-unknown={f.id} title={full} use:revealNote={cls === 'bar-note' ? { text: full } : null}
+      <span class="look-note {cls}" role="status" data-shape-unknown={f.id} title={cls === 'bar-note' ? undefined : full} use:revealNote={cls === 'bar-note' ? { text: full } : null}
         >{NOTE_TEXT.unknownShape(p.unknownShape)}</span
       >
     {/if}
     {#if p.unreadableColour}
-      <span class="look-note {cls}" role="status" data-colour-unreadable={f.id} title={NOTE_TEXT.unreadableColour}
+      <span class="look-note {cls}" role="status" data-colour-unreadable={f.id} title={cls === 'bar-note' ? undefined : NOTE_TEXT.unreadableColour}
         use:revealNote={cls === 'bar-note' ? { text: NOTE_TEXT.unreadableColour } : null}>{NOTE_TEXT.unreadableColour}</span>
     {/if}
   {/if}
@@ -1436,7 +1436,7 @@
         <!-- The box's notes when their strip doesn't fit beside a page (fix round 1): compact in the bar —
              after the edit handle's slot, so the handle (drawn leftwards from it) never covers their fix —
              a marker that says them (hover / screen reader) and the one-click fix — never dropped. -->
-        <span class="bar-box-notes" role="status" data-folder-notes-in-bar={folder.id} title={barNotesText}>
+        <span class="bar-box-notes" role="status" data-folder-notes-in-bar={folder.id}>
           <!-- The red mark: the one warning (owner K2). A press (click, tap, Enter, Space) shows the notes in a small
                popup, with "Make this folder big enough" when they have the fix — the only way to the fix in the
                tightest bar, where the inline fix gives way to the name (Task 56 fix round 1, M2). -->
@@ -1449,7 +1449,7 @@
                  little room, and the fix should stay inside it (batch D2 fix round 1). The red mark before it is
                  the one warning; this is a normal control whose tip says only what a click does (owner K2). In
                  the tightest bar it gives way (the mark's popup has it), so the name keeps some text. -->
-            <button type="button" class="bar-fix" data-folder-make-big-enough={folder.id} aria-label={NOTE_TEXT.makeBigEnough} title={NOTE_TEXT.makeBigEnough}
+            <button type="button" class="bar-fix" data-folder-make-big-enough={folder.id} aria-label={NOTE_TEXT.makeBigEnough}
               onclick={(e) => { e.stopPropagation(); makeFolderBigEnough(folder.id); }}><Icon icon="mdi:arrow-expand" width="14" /></button>
           {:else if model?.barFix}
             <!-- The fix is edit mode's only: its room is kept here, unseen, so nothing in the bar moves (N1). -->
@@ -1622,7 +1622,8 @@
      only, so the icon and minimise give way at the same widths in view and edit mode (Task 40 fix round 1, I1). The
      look notes and the badge lead with a fixed "!" mark and show as much of their text as fits (an ellipsis),
      down to the bare 16 px mark; their full text is a press away on touch too — a tap, click, Enter or Space
-     shows it in a small popup (utils/revealNote; Escape closes) — and is their title and accessible name.
+     shows it in a small popup (utils/revealNote; Escape closes) — and is their accessible name. They carry
+     no native title where revealNote shows the same words (no double pop-ups, as the hover card).
      Before a warning shrinks, the name gives way, then the icon and minimise: they go below the room they and
      the warnings at their least need — each warning counted at 49 px, the widest one at its least (the box's
      notes with their inline fix: the 16 px red mark, a 4 px gap and the 21 px fix, 41 px, + the 8 px gap): with n

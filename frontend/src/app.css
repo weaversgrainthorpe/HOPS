@@ -597,11 +597,10 @@ p.muted {
 [data-theme="light"] .badge--danger  { color: color-mix(in srgb, var(--color-error-text) 75%, black); }
 [data-theme="light"] .badge--info    { color: color-mix(in srgb, var(--accent-text) 75%, black); }
 [data-theme="light"] .badge--accent  { color: #6d28d9; }
-/* "Modified" / "Restart" small uppercase pill variant of warning. */
+/* "Modified" / "Restart" / "Off": a slightly smaller, bolder badge. The words as written, never forced
+   capitals (one look with the chips and text that say "Built-in"). */
 .badge--pill {
   font-size: 0.72rem;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
   font-weight: 600;
 }
 
@@ -796,6 +795,32 @@ button[aria-busy="true"]:disabled {
   }
 }
 
+/* THE line under a field (or at the foot of a dialog) saying what is wrong: one look everywhere. */
+.field-error {
+  margin: 0.25rem 0 0;
+  font-size: 0.875rem;
+  color: var(--color-error-text);
+  overflow-wrap: anywhere;
+}
+
+/* THE body of a small dialog (Edit icon, Edit picture, the delete questions): a column of
+   sentences and fields. Its buttons are in the Modal footer, never in here. */
+.dialog-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.dialog-form p {
+  margin: 0;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+.dialog-form p.field-error {
+  color: var(--color-error-text);
+}
+
 /* Shared alert styles */
 .alert-error {
   background: color-mix(in srgb, var(--color-error) 15%, transparent);
@@ -955,6 +980,26 @@ tr[data-copy-hit] > td:only-child {
   box-shadow: inset 0 0 0 var(--row-hit) var(--accent-solid);
 }
 tr[data-copy-hit='pulse'] > td {
+  animation: copy-hit-row 1.5s ease-in-out 1;
+}
+/* The same mark on a row drawn as one <tbody> of two lines (its fields, then its actions: Detectors,
+   Fingerprints, as Discovery's results): one box round both lines. */
+tbody[data-copy-hit] {
+  --row-hit: 3px;
+}
+tbody[data-copy-hit='still'] {
+  --row-hit: 4px;
+}
+tbody[data-copy-hit] > tr > td {
+  background: color-mix(in srgb, var(--accent-solid) 14%, transparent);
+  box-shadow: inset var(--hit-l, 0) 0 0 var(--accent-solid), inset calc(-1 * var(--hit-r, 0px)) 0 0 var(--accent-solid),
+    inset 0 var(--hit-t, 0) 0 var(--accent-solid), inset 0 calc(-1 * var(--hit-b, 0px)) 0 var(--accent-solid);
+}
+tbody[data-copy-hit] > tr > td:first-child { --hit-l: var(--row-hit); }
+tbody[data-copy-hit] > tr > td:last-child { --hit-r: var(--row-hit); }
+tbody[data-copy-hit] > tr:first-child > td { --hit-t: var(--row-hit); }
+tbody[data-copy-hit] > tr:last-child > td { --hit-b: var(--row-hit); }
+tbody[data-copy-hit='pulse'] > tr > td {
   animation: copy-hit-row 1.5s ease-in-out 1;
 }
 @keyframes copy-hit-row {

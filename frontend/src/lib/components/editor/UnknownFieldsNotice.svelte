@@ -93,7 +93,7 @@
     </span>
     <span class="actions">
       <button type="button" class="btn-secondary btn-sm" onclick={remove} disabled={removing || $dirty}>Remove them</button>
-      <button type="button" class="btn-secondary btn-sm" onclick={dismiss} disabled={removing}>Dismiss</button>
+      <ActionButton action="dismiss" small onclick={dismiss} disabled={removing} />
     </span>
     <details class="list">
       <summary>Show which</summary>

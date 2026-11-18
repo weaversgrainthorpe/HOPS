@@ -5,7 +5,7 @@
  */
 export type ActionKind =
   | 'save' | 'create' | 'add' | 'edit' | 'discard' | 'undo' | 'redo' | 'cancel' | 'close' | 'delete' | 'duplicate'
-  | 'reset' | 'retry' | 'copy' | 'turn-off' | 'turn-on';
+  | 'reset' | 'retry' | 'copy' | 'turn-off' | 'turn-on' | 'dismiss' | 'restore' | 'rename' | 'export';
 
 export interface ActionLook {
   icon: string;
@@ -36,7 +36,15 @@ export const ACTIONS: Record<ActionKind, ActionLook> = {
   copy: { icon: 'mdi:content-copy', label: 'Copy', style: 'secondary' },
   /** Switches a detector or fingerprint off or on (a badge beside it reads "Off"). Never Disable / Enable / Switch. */
   'turn-off': { icon: 'mdi:toggle-switch-off-outline', label: 'Turn off', style: 'secondary' },
-  'turn-on': { icon: 'mdi:toggle-switch-outline', label: 'Turn on', style: 'secondary' }
+  'turn-on': { icon: 'mdi:toggle-switch-outline', label: 'Turn on', style: 'secondary' },
+  /** Takes a notice or a report off the page (it changes nothing else). Drawn small (ActionButton `small`). */
+  dismiss: { icon: 'mdi:close', label: 'Dismiss', style: 'secondary' },
+  /** Puts a backup back (Backups' rows). */
+  restore: { icon: 'mdi:restore', label: 'Restore', style: 'secondary', busyLabel: 'Restoring…' },
+  /** Opens a form to change a name only. Its own icon: the pencil means Edit… alone. */
+  rename: { icon: 'mdi:form-textbox', label: 'Rename…', style: 'secondary' },
+  /** Saves dashboards to a file (the icon vocabulary's Export). */
+  export: { icon: 'mdi:export', label: 'Export', style: 'secondary', busyLabel: 'Exporting…' }
 };
 
 /** The shared button class for an action (app.css). */

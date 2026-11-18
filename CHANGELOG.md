@@ -157,6 +157,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Smaller changes
 
+- **Dialogs and buttons work the same way everywhere**: every pop-up closes with the **×** at its top right
+  (no second **Close** at the bottom); a dialog's buttons sit at its foot, with **Cancel** beside the action;
+  deleting a background picture HOPS couldn't check now stops if the picture is in use and lists where, as icons
+  do, each place with **Locate**; **Edit…** on an icon and on a background is one dialog; every upload, **Dismiss**,
+  **Rename…** and busy button looks the same; the editing toolbar fits a phone screen with **Save** always in view;
+  Detectors' and Fingerprints' buttons sit on their own line under each row; and badges say *Built-in* as written.
 - **Lists work the same way everywhere**: a long list pages once it shows more than 25 (now Detectors too);
   each list has one count (its heading's total, and *Showing 3 of 12* while a search or filter is on); a search
   with no results says *Nothing matches …* with **Clear search** or **Clear filters**; **Built-in icons**'

@@ -3,6 +3,7 @@
   import { toast } from '$lib/stores/toast';
   import { logError } from '$lib/utils/errors';
   import Icon from '@iconify/svelte';
+  import ActionButton from '$lib/components/shared/ActionButton.svelte';
 
   // Two kinds of notice:
   // - the startup migration's id renames (`migrationNotices`): dismissed for this session only;
@@ -49,14 +50,7 @@
       {/if}
     </div>
     {#if !notice.sticky}
-      <button
-        type="button"
-        class="dismiss btn-secondary btn-sm"
-        disabled={dismissing[notice.id]}
-        onclick={() => dismiss(notice.id)}
-      >
-        Dismiss
-      </button>
+      <ActionButton action="dismiss" small class="dismiss" busy={dismissing[notice.id]} onclick={() => dismiss(notice.id)} />
     {/if}
   </div>
 {/each}
@@ -86,9 +80,7 @@
         {/each}
       </ul>
     </div>
-    <button type="button" class="dismiss btn-secondary btn-sm" onclick={() => migrationNoticesDismissed.set(true)}>
-      Dismiss
-    </button>
+    <ActionButton action="dismiss" small class="dismiss" onclick={() => migrationNoticesDismissed.set(true)} />
   </div>
 {/if}
 

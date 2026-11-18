@@ -1,5 +1,6 @@
 <script lang="ts">
   import Icon from '@iconify/svelte';
+  import Button from '$lib/components/shared/Button.svelte';
   import PasswordField from '$lib/components/shared/PasswordField.svelte';
   import { changePassword } from '$lib/utils/api';
   import { validatePassword, validateMatch } from '$lib/utils/validation';
@@ -135,15 +136,7 @@
     {/if}
 
     <div class="form-actions">
-      <button type="submit" class="btn-primary" disabled={isSubmitting || $isBackendOffline}>
-        {#if isSubmitting}
-          <Icon icon="mdi:loading" width="18" class="spin" />
-          Changing…
-        {:else}
-          <Icon icon="mdi:key" width="18" />
-          {forced ? 'Set password' : 'Change password'}
-        {/if}
-      </button>
+      <Button type="submit" icon="mdi:key" loading={isSubmitting} disabled={$isBackendOffline}>{isSubmitting ? 'Changing…' : forced ? 'Set password' : 'Change password'}</Button>
     </div>
   </form>
 {/if}
@@ -167,10 +160,6 @@
     color: var(--text-primary);
   }
 
-  .field-error {
-    font-size: 0.75rem;
-    color: var(--color-error-text);
-  }
 
   .error-message {
     display: flex;

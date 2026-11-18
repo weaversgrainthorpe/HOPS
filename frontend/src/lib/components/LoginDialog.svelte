@@ -2,6 +2,7 @@
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import { onMount, tick } from 'svelte';
   import Icon from '@iconify/svelte';
+  import Button from '$lib/components/shared/Button.svelte';
   import Modal from '$lib/components/shared/Modal.svelte';
   import PasswordField from '$lib/components/shared/PasswordField.svelte';
   import { login, loginError, isLoggingIn, signInNotice } from '$lib/stores/auth';
@@ -122,12 +123,7 @@
   {#snippet footer()}
     <div class="modal-actions">
       <ActionButton action="cancel" onclick={cancel} disabled={$isLoggingIn} />
-      <button type="submit" form={formId} class="btn-primary" disabled={$isLoggingIn}>
-        {#if $isLoggingIn}
-          <Icon icon="mdi:loading" width="18" class="spin" />
-        {/if}
-        Sign in
-      </button>
+      <Button type="submit" form={formId} loading={$isLoggingIn}>Sign in</Button>
     </div>
   {/snippet}
 </Modal>

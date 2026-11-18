@@ -166,7 +166,7 @@ describe('IconPickerModal: the same manage actions as Settings › Icons', () =>
 		await screen.findByText('Router', { selector: '.icon-name' });
 		await fireEvent.click(screen.getByRole('button', { name: 'Delete Router' }));
 		await waitFor(() => expect(api.deleteIcon).toHaveBeenCalledWith('found-abc', { force: false }));
-		expect(confirmMock.mock.calls[0][0].message).toContain("isn't used");
+		expect(confirmMock.mock.calls[0][0].message).toBe("No dashboard, tab, folder or tile uses it. This can't be undone.");
 		const dlg = await screen.findByRole('dialog', { name: /^Delete ".*"\?$/ });
 		expect(dlg.textContent).toContain('since this list was read');
 		expect(toastMock.error).not.toHaveBeenCalled();
@@ -180,7 +180,7 @@ describe('IconPickerModal: the same manage actions as Settings › Icons', () =>
 		await screen.findByText('Router', { selector: '.icon-name' });
 		await fireEvent.click(screen.getByRole('button', { name: 'Delete Router' }));
 		await waitFor(() => expect(confirmMock).toHaveBeenCalled());
-		expect(confirmMock.mock.calls[0][0].message).toContain("couldn't be checked here (layout unreadable)");
+		expect(confirmMock.mock.calls[0][0].message).toContain("couldn't be checked (layout unreadable), so HOPS checks before deleting and stops if it is in use");
 		await waitFor(() => expect(api.deleteIcon).toHaveBeenCalledWith('found-abc', { force: false }));
 	});
 

@@ -411,7 +411,8 @@
     z-index: calc(var(--z-modal) - 10);
     min-width: 12rem;
     padding: 0.25rem;
-    background: var(--bg-primary);
+    /* The one menu surface (the navbar switcher and Recently used's menu are the same). */
+    background: var(--bg-secondary);
     color: var(--text-primary);
     border: 1px solid var(--border);
     border-radius: 0.5rem;

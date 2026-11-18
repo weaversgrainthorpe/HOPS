@@ -311,7 +311,7 @@
     await tick();
     const p = pageHolding(filtered, it, pageSize);
     if (p) page = p;
-    await markRow(`tr[data-detector-id="${CSS.escape(id)}"]`);
+    await markRow(`tbody[data-detector-id="${CSS.escape(id)}"]`);
   }
 
   // From the server's list (a category that no longer exists shows as Other, with the row's note).
@@ -386,9 +386,7 @@
           Reset all customisations ({overrideCount})
         </Button>
       {/if}
-      <Button variant="primary" icon="mdi:plus" onclick={openCreate}>
-        Add detector
-      </Button>
+      <ActionButton action="add" label="Add detector" onclick={openCreate} />
     </div>
   </header>
 
@@ -459,12 +457,13 @@
           <th>Ports</th>
           <th>Match signatures</th>
           <th>Source</th>
-          <th class="actions-col">Actions</th>
         </tr>
       </thead>
-      <tbody>
-        {#each shown as d (d.id)}
-          <tr class:disabled={!d.enabled && d.source === 'user'} data-detector-id={d.id}>
+      <!-- Each detector is its own <tbody>: its fields, then a full-width line with its actions (as
+           Discovery's results), so the buttons are always inside the table, at any width. -->
+      {#each shown as d (d.id)}
+        <tbody class="detector" class:disabled={!d.enabled && d.source === 'user'} data-detector-id={d.id}>
+          <tr class="fields">
             <td class="icon-cell">
               {#if !d.icon}
                 <Icon icon="mdi:radar" width="22" />
@@ -491,28 +490,32 @@
             <td>
               <span class="badge badge--{d.source === 'user' ? 'success' : 'info'}">{d.source === 'user' ? 'Yours' : 'Built-in'}</span>
               {#if d.source === 'bundled' && d.overridden}
-                <span class="badge badge--warning badge--pill" title="You've customised this built-in detector">modified</span>
+                <span class="badge badge--warning badge--pill" title="You've customised this built-in detector">Modified</span>
               {/if}
               {#if d.source === 'user' && !d.enabled}
                 <span class="badge badge--neutral badge--pill">Off</span>
               {/if}
             </td>
-            <td class="actions">
+          </tr>
+          <tr class="actions-line">
+            <td colspan="6">
+              <div class="row-actions" role="group" aria-label="Actions for {d.name}">
               {#if d.source === 'user'}
                 <ActionButton action={d.enabled ? 'turn-off' : 'turn-on'} small ariaLabel="{d.enabled ? 'Turn off' : 'Turn on'} detector {d.name}" onclick={() => handleToggle(d)} />
-                <ActionButton action="edit" iconOnly ariaLabel="Edit detector {d.name}" onclick={() => openEdit(d)} />
-                <ActionButton action="delete" iconOnly ariaLabel="Delete detector {d.name}" onclick={() => handleDelete(d)} />
+                <ActionButton action="edit" small ariaLabel="Edit detector {d.name}" onclick={() => openEdit(d)} />
+                <ActionButton action="delete" small ariaLabel="Delete detector {d.name}" onclick={() => handleDelete(d)} />
               {:else if d.overridden}
-                <ActionButton action="edit" iconOnly ariaLabel="Edit {d.name}" onclick={() => openEdit(d)} />
-                <ActionButton action="reset" iconOnly ariaLabel="Reset {d.name} to built-in defaults" title="Reset to built-in defaults" onclick={() => handleResetOverride(d)} />
+                <ActionButton action="edit" small ariaLabel="Edit {d.name}" onclick={() => openEdit(d)} />
+                <ActionButton action="reset" small label="Reset to built-in" ariaLabel="Reset {d.name} to built-in defaults" onclick={() => handleResetOverride(d)} />
               {:else}
-                <ActionButton action="edit" iconOnly ariaLabel="Edit {d.name}" title="Edit… (saves your own copy of the built-in)" onclick={() => openEdit(d)} />
+                <ActionButton action="edit" small ariaLabel="Edit {d.name}" title="Edit… (saves your own copy of the built-in)" onclick={() => openEdit(d)} />
               {/if}
+              </div>
             </td>
           </tr>
           {#if d.updatedSinceCustomised}
             <tr class="stale-row">
-              <td colspan="7">
+              <td colspan="6">
                 <div class="stale-banner">
                   <span><b>Updated in this version since you customised it.</b> The built-in {d.name} changed; your customised copy still applies and is not updated automatically.</span>
                   <span class="stale-actions">
@@ -524,8 +527,8 @@
               </td>
             </tr>
           {/if}
-        {/each}
-      </tbody>
+        </tbody>
+      {/each}
     </table></div>
     <Pager listKey={LIST_KEY} total={filtered.length} all={detectors.length} bind:page bind:size={pageSize} name="Detectors" />
   {/if}
@@ -561,7 +564,8 @@
     </div>
     {#snippet footer()}
       <div class="stale-actions">
-        <ActionButton action="close" onclick={() => { comparing = null; actionError = ''; }} />
+        <!-- Cancel beside the actions (the × closes it too); never a footer Close. -->
+        <ActionButton action="cancel" onclick={() => { comparing = null; actionError = ''; }} />
         {#if comparing}
           {@const c = comparing}
           {#if c.updatedSinceCustomised}
@@ -610,19 +614,21 @@
   /* table.detectors chrome ships from .data-table (its headers don't sort: Sort by does). Only the
      disabled-row tweak specific to this page remains. */
   table.detectors th, table.detectors td { padding: 0.6rem var(--space-3); font-size: 0.92rem; vertical-align: middle; }
-  table.detectors tbody tr.disabled { opacity: 0.55; }
+  table.detectors tbody.disabled { opacity: 0.55; }
+  /* One detector = one <tbody>: fields line + actions line, one separator (as Discovery's results). */
+  table.detectors tbody.detector tr.fields td { border-bottom: none; }
+  table.detectors tbody.detector tr.actions-line td { padding-top: 0; border-bottom: 1px solid var(--border); }
+  table.detectors tbody.detector:last-child tr.actions-line td { border-bottom: none; }
+  table.detectors tbody.detector:has(tr.stale-row) tr.actions-line td { border-bottom: none; }
+  .row-actions { display: flex; flex-wrap: wrap; gap: var(--space-1); align-items: center; }
   .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 
   .icon-cell { width: 36px; text-align: center; }
   .name { font-weight: 500; }
   .desc { color: var(--text-secondary); font-size: 0.82rem; margin-top: 0.1rem; }
 
-  /* .badge / .badge--{tone} live in app.css. The page-local "source"
-     badge stays uppercase via .badge--pill applied as needed. */
-  .badge { text-transform: uppercase; letter-spacing: 0.04em; }
+  /* .badge / .badge--{tone} live in app.css: the words as written ("Built-in"), never forced capitals. */
   .badge--warning.badge--pill,
   .badge--neutral.badge--pill { margin-left: 0.3rem; }
 
-  .actions-col { width: 1%; white-space: nowrap; }
-  .actions { display: flex; gap: 0.3rem; align-items: center; }
 </style>

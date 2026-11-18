@@ -5,12 +5,22 @@ import type { Background } from '$lib/types';
 
 // One picker at every level.
 const getBackgrounds = vi.fn();
+const confirmMock = vi.hoisted(() => vi.fn());
+vi.mock('$lib/stores/confirmModal', async (orig) => ({ ...(await orig<object>()), confirm: (...a: unknown[]) => confirmMock(...a) }));
+
 vi.mock('$lib/utils/api', () => ({
   getBackgrounds: (...a: unknown[]) => getBackgrounds(...a),
   uploadBackground: vi.fn(),
   deleteBackground: vi.fn(),
   getBackgroundUsage: vi.fn(),
-  createBackgroundCategory: vi.fn()
+  createBackgroundCategory: vi.fn(),
+  BackgroundInUseError: class BackgroundInUseError extends Error {
+    usage: unknown[];
+    constructor(message: string, usage: unknown[]) {
+      super(message);
+      this.usage = usage;
+    }
+  }
 }));
 
 beforeEach(() => {
@@ -543,9 +553,34 @@ describe('BackgroundConfigModal: deleting a picture is the Backgrounds page dele
     expect(within(places).getAllByRole('listitem').map((li) => li.querySelector('.where')?.textContent)).toEqual(['Home › Media']);
     expect(dlg.textContent).not.toContain('open Settings › Backgrounds');
     await fireEvent.click(within(dlg).getByRole('button', { name: 'Delete anyway' }));
-    await waitFor(() => expect(api.deleteBackground).toHaveBeenCalledWith('rk'));
+    await waitFor(() => expect(api.deleteBackground).toHaveBeenCalledWith('rk', { force: true }));
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Delete "Rack room"?' })).toBeNull());
     expect(screen.queryByTitle('Delete')).toBeNull();
+  });
+
+  // Task 68 (C1): where it is used couldn't be read. The question says so, the delete goes without
+  // force, the server refuses a picture in use, and the in-use question opens with its places (as icons).
+  it("a picture whose use couldn't be checked is refused by the server when in use, and the places are shown", async () => {
+    const api = await import('$lib/utils/api');
+    const url = '/backgrounds/rack.jpg';
+    getBackgrounds.mockResolvedValue({ categories: [], images: [{ id: 'rk', name: 'Rack room', url, category: 'uploaded', source: 'uploaded' }] });
+    vi.mocked(api.getBackgroundUsage).mockRejectedValue(new Error('layout unreadable'));
+    const place = { kind: 'tab', id: 't1', name: 'Media', tabId: 't1', tab: 'Media', dashboardId: 'd1', dashboardPath: '/home', dashboard: 'Home' };
+    vi.mocked(api.deleteBackground).mockReset();
+    vi.mocked(api.deleteBackground).mockRejectedValueOnce(new api.BackgroundInUseError('This picture is in use in 1 place.', [place] as never));
+    confirmMock.mockResolvedValue(true);
+    const asked = confirmMock;
+    open('tab', { type: 'image', value: url });
+    await fireEvent.click(await screen.findByTitle('Delete'));
+    await waitFor(() => expect(asked).toHaveBeenCalled());
+    expect(asked.mock.calls[0][0].message).toContain("Where it is used couldn't be checked (layout unreadable), so HOPS checks before deleting and stops if it is in use.");
+    await waitFor(() => expect(api.deleteBackground).toHaveBeenCalledWith('rk', { force: false }));
+    const dlg = await screen.findByRole('dialog', { name: 'Delete "Rack room"?' });
+    expect(within(within(dlg).getByRole('list', { name: 'Where it is used' })).getAllByRole('listitem')).toHaveLength(1);
+    // Not deleted: it is still in the gallery, and the only way on is "Delete anyway" (or Cancel).
+    expect(screen.getByTitle('Delete')).toBeTruthy();
+    expect(within(dlg).getByRole('button', { name: 'Cancel' })).toBeTruthy();
+    confirmMock.mockReset();
   });
 });
 

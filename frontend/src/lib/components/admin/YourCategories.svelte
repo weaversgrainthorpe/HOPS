@@ -144,11 +144,12 @@
               <span class="cat-name">{c.name}</span>
               <span class="cat-count">{countOf(c)}</span>
               <span class="cat-actions">
+                <!-- Labelled small buttons, as Your icons' rows (a short row of two or three actions). -->
+                <ActionButton action="rename" small onclick={() => (renamingId = c.id)} ariaLabel={`Rename category ${c.name}`} />
                 {#if changeIcon && pickIcon}
-                  <button type="button" class="btn-secondary btn-icon" onclick={() => void chooseIconFor(c)} disabled={iconBusyId === c.id} aria-label={`Change the icon of category ${c.name}`} title="Change icon"><Icon icon="mdi:image-edit-outline" width="18" /></button>
+                  <button type="button" class="btn-secondary btn-sm" onclick={() => void chooseIconFor(c)} disabled={iconBusyId === c.id} aria-busy={iconBusyId === c.id || undefined} aria-label={`Change the icon of category ${c.name}`}><Icon icon="mdi:image-edit-outline" width="16" />Change icon…</button>
                 {/if}
-                <button type="button" class="btn-secondary btn-icon" onclick={() => (renamingId = c.id)} aria-label={`Rename category ${c.name}`} title="Rename"><Icon icon="mdi:pencil" width="18" /></button>
-                <ActionButton action="delete" iconOnly onclick={() => ondelete(c)} disabled={busy} ariaLabel={`Delete category ${c.name}`} />
+                <ActionButton action="delete" small onclick={() => ondelete(c)} disabled={busy} ariaLabel={`Delete category ${c.name}`} />
               </span>
             {/if}
           </li>
@@ -227,15 +228,10 @@
     font-size: 0.85rem;
   }
 
-  .field-error {
-    margin: 0.25rem 0 0;
-    font-size: 0.875rem;
-    color: var(--color-error-text);
-  }
 
   .cat-actions {
     display: flex;
-    flex: none;
+    flex-wrap: wrap;
     margin-left: auto;
     gap: 0.35rem;
   }

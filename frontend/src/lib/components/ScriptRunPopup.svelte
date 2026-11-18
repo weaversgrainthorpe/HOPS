@@ -4,7 +4,6 @@
   // couldn't run in that refusal's own words), the live output with its errors marked, then Run again.
   // Closing it never stops the script.
   import Icon from '@iconify/svelte';
-  import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import Modal from './shared/Modal.svelte';
   import { scriptRuns, runStatus, formatClock, type Runs } from '$lib/helper/runs';
   import { globalAnimations } from '$lib/settings/globalAnimations';
@@ -71,7 +70,14 @@
 </script>
 
 {#if run}
-  <Modal id="script-run" title={run.name} titleIcon="mdi:script-text-play-outline" onClose={close} maxWidth="760px" contentClass="script-run-modal">
+  {@const shown = run}
+  <!-- The × closes it (as every dialog); the footer has only Run again, once the run has ended. -->
+  {#snippet againFooter()}
+    <div class="actions">
+      <button type="button" class="btn-secondary" onclick={() => runs.runAgain(shown.key)}><Icon icon="mdi:replay" width="18" /> Run again</button>
+    </div>
+  {/snippet}
+  <Modal id="script-run" title={run.name} titleIcon="mdi:script-text-play-outline" onClose={close} maxWidth="760px" contentClass="script-run-modal" footer={!active && canAgain ? againFooter : undefined}>
     <div class="script-run" data-testid="script-run">
       {#if run.computer}<p class="where" data-testid="run-where">on {run.computer}</p>{/if}
       <!-- ONE status region for the whole run, there from the start: only its words change (Starting…,
@@ -130,18 +136,7 @@
         </div>
       {/if}
     </div>
-    {#snippet footer()}
-      <div class="actions">
-        {#if active}
-          <ActionButton action="close" label="Close (it keeps running)" onclick={close} />
-        {:else}
-          {#if canAgain}
-            <button type="button" class="btn-secondary" onclick={() => runs.runAgain(run.key)}><Icon icon="mdi:replay" width="18" /> Run again</button>
-          {/if}
-          <ActionButton action="close" onclick={close} />
-        {/if}
-      </div>
-    {/snippet}
+    {#if active}<p class="muted keeps-running" data-testid="run-keeps-running">Closing this leaves the script running.</p>{/if}
   </Modal>
 {/if}
 

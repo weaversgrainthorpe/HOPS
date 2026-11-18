@@ -124,3 +124,44 @@ describe('confirm questions', () => {
     expect(odd).toEqual([]);
   });
 });
+
+// Task 68 (batch J, M1 and X1; owner 2026-11-18 "Closing pop-ups, one rule").
+describe('dialog buttons and closing', () => {
+  const footers = (text: string) => [...text.matchAll(/\{#snippet (?:footer|\w*[Ff]ooter)\(\)\}([\s\S]*?)\{\/snippet\}/g)].map((m) => m[1]);
+
+  it('every dialog closes with the × top right: no footer Close, and no ActionButton "close" anywhere', () => {
+    const bad: string[] = [];
+    for (const f of svelte) {
+      if (/<ActionButton\b[^>]*\baction=(?:"close"|\{[^}]*'close')/.test(f.text)) bad.push(`${f.path}: ActionButton close`);
+      for (const body of footers(f.text)) if (/>\s*Close\b/.test(body)) bad.push(`${f.path}: a footer Close`);
+    }
+    expect(bad).toEqual([]);
+  });
+
+  it('dialog buttons are in the Modal footer, never a .dialog-actions row in the body (M1)', () => {
+    expect(svelte.filter((f) => /class="[^"]*\bdialog-actions\b/.test(f.text)).map((f) => f.path)).toEqual([]);
+  });
+
+  it('the "don\'t do it" button of a delete question is Cancel, never "Keep icon" / "Keep picture" (M1)', () => {
+    expect(svelte.filter((f) => />\s*Keep (icon|picture)\b/.test(f.text)).map((f) => f.path)).toEqual([]);
+  });
+
+  it('.field-error and .dialog-form are drawn once, in app.css (X1)', () => {
+    const copies = svelte.filter((f) => /^\s*\.(field-error|dialog-form)\s*\{/m.test(f.text)).map((f) => f.path);
+    expect(copies).toEqual([]);
+    const app = readFileSync(join(SRC, 'app.css'), 'utf8');
+    expect(app).toMatch(/^\.field-error \{/m);
+    expect(app).toMatch(/^\.dialog-form \{/m);
+  });
+
+  it('icons and pictures share one in-use question and one Edit picture dialog (C1, M3)', () => {
+    const text = (p: string) => files.find((f) => f.path === p)!.text;
+    for (const p of ['lib/components/admin/IconManageDialogs.svelte', 'lib/components/admin/BackgroundDeleteDialogs.svelte']) {
+      expect(text(p), p).toContain('<InUseDeleteDialog');
+      expect(text(p), p).toContain('uncheckedDeleteText(');
+    }
+    for (const p of ['lib/components/admin/IconManageDialogs.svelte', 'routes/settings/backgrounds/+page.svelte']) {
+      expect(text(p), p).toContain('<EditPictureDialog');
+    }
+  });
+});
