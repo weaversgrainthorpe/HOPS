@@ -4,6 +4,7 @@
  * says "restarted" without seeing it; never waits for ever.
  */
 export type RestartOutcome = { ok: true } | { ok: false; reason: 'timeout' };
+import { errorReason, errorReasonInline } from '$lib/utils/errors';
 
 export interface WaitOptions {
 	/** How long to wait in all (default 60 s). */
@@ -118,7 +119,7 @@ export interface RestartRuntime {
 
 /** Said when HOPS refused or didn't answer the restart request: nothing changed. */
 export function restartRefusedText(e: unknown): string {
-	return `HOPS didn't restart: ${e instanceof Error && e.message ? e.message : 'the request failed'}. Nothing changed.`;
+	return `HOPS didn't restart: ${errorReasonInline(e)}. Nothing changed.`;
 }
 
 /** Said when HOPS hasn't answered as a new start within the wait. */

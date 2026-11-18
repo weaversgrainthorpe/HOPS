@@ -25,6 +25,7 @@ import { safeOpenUrl, isValidUrl } from '$lib/utils/url';
 import { isSshUrl, openSshInPlace } from '$lib/utils/ssh';
 import type { LayoutDashboard, LayoutDoc, LayoutNode, TileNode } from '$lib/types/layout';
 import type { Background } from '$lib/types';
+import { errorReason, errorReasonInline } from '$lib/utils/errors';
 
 /** A tile a report row is about: where it lives, enough to Locate, Edit and Delete it. */
 export interface ReportTile {
@@ -116,7 +117,7 @@ export async function saveReportChanges(changes: DashboardChange[], words: Chang
         await loadConfig({ background: true });
         reloadError = get(configError) ?? undefined;
       } catch (x) {
-        reloadError = x instanceof Error && x.message ? x.message : 'the request failed';
+        reloadError = errorReason(x);
       }
       const then = reloadError
         ? `Reloading the dashboards failed too (${reloadError.replace(/\.$/, '')}): reload the page to see them as they are now.`
@@ -127,7 +128,7 @@ export async function saveReportChanges(changes: DashboardChange[], words: Chang
       };
     }
     // Being edited in another browser: the server's words (and, from fetchAPI, Take over editing).
-    const why = (e instanceof Error && e.message ? e.message : 'HOPS gave no reason').replace(/\.$/, '');
+    const why = errorReasonInline(e);
     return { ok: false, saved, savedIds, message: `${words.failed}: ${why}.${partial}`, leaseRefused: e instanceof EditLeaseError };
   }
 }

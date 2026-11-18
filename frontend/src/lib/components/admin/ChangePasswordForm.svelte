@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { errorReason } from '$lib/utils/errors';
   import Icon from '@iconify/svelte';
   import Button from '$lib/components/shared/Button.svelte';
   import PasswordField from '$lib/components/shared/PasswordField.svelte';
@@ -67,7 +68,7 @@
       clearMustChangePassword();
       if (onDone) setTimeout(onDone, 1500);
     } catch (err) {
-      error = err instanceof Error && err.message ? err.message : "The password wasn't changed: HOPS gave no reason. Try again.";
+      error = err instanceof Error && err.message ? err.message : `The password wasn't changed: ${errorReason(err)}`;
     } finally {
       isSubmitting = false;
     }

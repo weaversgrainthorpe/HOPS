@@ -43,7 +43,7 @@ func (r *Router) handleDeadLinks(w http.ResponseWriter, req *http.Request) {
 	doc, err := configdoc.Load(r.db)
 	if err != nil {
 		slog.Error("dead links: cannot load config", "component", "api", "error", err)
-		writeJSONError(w, "Config unavailable", http.StatusServiceUnavailable)
+		writeJSONError(w, "HOPS couldn't read your dashboards, so no links were checked. Reload the page; if it keeps happening, see Settings › Logs.", http.StatusServiceUnavailable)
 		return
 	}
 
@@ -51,28 +51,31 @@ func (r *Router) handleDeadLinks(w http.ResponseWriter, req *http.Request) {
 	rows, err := r.db.Query("SELECT entry_id, since, last_checked, last_error FROM status_failing")
 	if err != nil {
 		slog.Error("dead links: cannot read status_failing", "component", "api", "error", err)
-		writeJSONError(w, "Failure history unavailable", http.StatusInternalServerError)
+		writeJSONError(w, "HOPS couldn't read its record of failed checks. Reload the page; if it keeps happening, see Settings › Logs.", http.StatusInternalServerError)
 		return
 	}
 	for rows.Next() {
 		var id, since, checked, lastErr string
 		if err := rows.Scan(&id, &since, &checked, &lastErr); err != nil {
 			rows.Close() // #nosec G104 -- Close on an error path or after a read-only/bounded read; the primary error is already surfaced and nothing was written
-			writeJSONError(w, "Failure history unreadable", http.StatusInternalServerError)
+			slog.Error("dead links: cannot read the failure history", "component", "api", "error", err)
+			writeJSONError(w, "HOPS couldn't read its record of failed checks. Reload the page; if it keeps happening, see Settings › Logs.", http.StatusInternalServerError)
 			return
 		}
 		failing[id] = [3]string{since, checked, lastErr}
 	}
 	if err := rows.Err(); err != nil {
 		rows.Close() // #nosec G104 -- Close on an error path or after a read-only/bounded read; the primary error is already surfaced and nothing was written
-		writeJSONError(w, "Failure history unreadable", http.StatusInternalServerError)
+		slog.Error("dead links: cannot read the failure history", "component", "api", "error", err)
+		writeJSONError(w, "HOPS couldn't read its record of failed checks. Reload the page; if it keeps happening, see Settings › Logs.", http.StatusInternalServerError)
 		return
 	}
 	rows.Close() // #nosec G104 -- Close on an error path or after a read-only/bounded read; the primary error is already surfaced and nothing was written
 
 	var started sql.NullString
 	if err := r.db.QueryRow("SELECT started_at FROM status_history WHERE id = 1").Scan(&started); err != nil && err != sql.ErrNoRows {
-		writeJSONError(w, "Failure history unavailable", http.StatusInternalServerError)
+		slog.Error("dead links: cannot read the failure history", "component", "api", "error", err)
+		writeJSONError(w, "HOPS couldn't read its record of failed checks. Reload the page; if it keeps happening, see Settings › Logs.", http.StatusInternalServerError)
 		return
 	}
 

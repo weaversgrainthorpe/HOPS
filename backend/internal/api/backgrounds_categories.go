@@ -92,7 +92,7 @@ func (r *Router) handleBackgroundCategories(w http.ResponseWriter, req *http.Req
 
 	var body BackgroundCategory
 	if err := decodeJSONBody(req, &body); err != nil {
-		writeJSONError(w, "Invalid JSON", http.StatusBadRequest)
+		writeDevRefusal(w, "Invalid JSON", http.StatusBadRequest)
 		return
 	}
 	name, err := cleanDisplayName(body.Name, "The category")
@@ -137,7 +137,7 @@ func (r *Router) handleBackgroundCategoryActions(w http.ResponseWriter, req *htt
 	}
 	categoryID := strings.TrimPrefix(req.URL.Path, "/api/backgrounds/categories/")
 	if categoryID == "" {
-		writeJSONError(w, "Category ID required", http.StatusBadRequest)
+		writeDevRefusal(w, "Category ID required", http.StatusBadRequest)
 		return
 	}
 	if isBuiltinBackgroundCategory(categoryID) {
@@ -167,7 +167,7 @@ func (r *Router) handleBackgroundCategoryActions(w http.ResponseWriter, req *htt
 			Icon *string `json:"icon"`
 		}
 		if err := decodeJSONBody(req, &body); err != nil {
-			writeJSONError(w, "Invalid JSON", http.StatusBadRequest)
+			writeDevRefusal(w, "Invalid JSON", http.StatusBadRequest)
 			return
 		}
 		if body.Name != nil {

@@ -71,7 +71,7 @@ func (r *Router) handleDiscoveryFingerprintsItem(w http.ResponseWriter, req *htt
 	}
 	hashPart, sub, _ := strings.Cut(rest, "/")
 	if hashPart == "" {
-		writeJSONError(w, "Fingerprint hash required", http.StatusBadRequest)
+		writeDevRefusal(w, "Fingerprint hash required", http.StatusBadRequest)
 		return
 	}
 	n, err := strconv.ParseInt(hashPart, 10, 32)
@@ -99,7 +99,7 @@ func (r *Router) handleDiscoveryFingerprintsItem(w http.ResponseWriter, req *htt
 		}
 		r.handleSwitchBuiltin(w, req, h)
 	default:
-		writeJSONError(w, "Not found", http.StatusNotFound)
+		writeJSONError(w, "That's no longer on HOPS. Reload the page.", http.StatusNotFound)
 	}
 }
 
@@ -152,11 +152,11 @@ func (r *Router) handleListFingerprints(w http.ResponseWriter) {
 func (r *Router) handleAddFingerprint(w http.ResponseWriter, req *http.Request) {
 	var b fingerprintBody
 	if err := decodeJSONBody(req, &b); err != nil {
-		writeJSONError(w, "Invalid request body", http.StatusBadRequest)
+		writeDevRefusal(w, "Invalid request body", http.StatusBadRequest)
 		return
 	}
 	if b.Hash == nil {
-		writeJSONError(w, "hash is required", http.StatusBadRequest)
+		writeJSONError(w, "Enter the icon number.", http.StatusBadRequest)
 		return
 	}
 	f := discovery.Fingerprint{Hash: *b.Hash, Name: str(b.Name), Category: str(b.Category), Icon: strings.ToLower(strings.TrimSpace(str(b.Icon))), Hint: str(b.Hint), Source: str(b.Source)}
@@ -206,7 +206,7 @@ func (r *Router) handleGetFingerprint(w http.ResponseWriter, h int32) {
 func (r *Router) handleUpdateFingerprint(w http.ResponseWriter, req *http.Request, h int32) {
 	var b fingerprintBody
 	if err := decodeJSONBody(req, &b); err != nil {
-		writeJSONError(w, "Invalid request body", http.StatusBadRequest)
+		writeDevRefusal(w, "Invalid request body", http.StatusBadRequest)
 		return
 	}
 	// Overlay the sent fields on the current row. When there is no row
@@ -335,7 +335,7 @@ func (r *Router) handleImportFingerprints(w http.ResponseWriter, req *http.Reque
 			writeJSONError(w, tooBig, http.StatusRequestEntityTooLarge)
 			return
 		}
-		writeJSONError(w, "The upload could not be read (malformed form data).", http.StatusBadRequest)
+		writeJSONError(w, "HOPS couldn't read the upload. Try again.", http.StatusBadRequest)
 		return
 	}
 	if n := countFileParts(req.MultipartForm); n > 1 {
@@ -344,7 +344,7 @@ func (r *Router) handleImportFingerprints(w http.ResponseWriter, req *http.Reque
 	}
 	file, header, err := req.FormFile("file")
 	if err != nil {
-		writeJSONError(w, "No file provided", http.StatusBadRequest)
+		writeJSONError(w, "Choose a file first.", http.StatusBadRequest)
 		return
 	}
 	defer file.Close()

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { errorReason } from '$lib/utils/errors';
   /**
    * THE "rename a category" form, shared by Settings › Icons and Settings › Backgrounds (in the
    * category's row, YourCategories) and the icon picker (above its icons): the same check, the same
@@ -53,7 +54,7 @@
       toast.success(`Renamed "${category.name}" to "${renameText.trim()}"`);
       onDone();
     } catch (err) {
-      renameError = `Couldn't rename the category: ${err instanceof Error && err.message ? err.message : 'the request failed'}`;
+      renameError = `Couldn't rename the category: ${errorReason(err)}`;
     } finally {
       busy = false;
     }

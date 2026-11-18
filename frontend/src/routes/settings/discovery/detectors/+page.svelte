@@ -156,7 +156,7 @@
       d.enabled = !d.enabled;
       toast.success(`${d.enabled ? 'Turned on' : 'Turned off'} "${d.name}"`);
     } catch (e) {
-      actionError = `Couldn't turn ${d.enabled ? 'off' : 'on'} "${d.name}": ${e instanceof Error ? e.message : 'HOPS gave no reason'}`;
+      actionError = `Couldn't turn ${d.enabled ? 'off' : 'on'} "${d.name}": ${errorReason(e)}`;
     }
   }
 
@@ -174,7 +174,7 @@
       detectors = detectors.filter((x) => x.id !== d.id);
       toast.success(`Deleted "${d.name}"`);
     } catch (e) {
-      actionError = `Couldn't delete "${d.name}": ${e instanceof Error ? e.message : 'HOPS gave no reason'}`;
+      actionError = `Couldn't delete "${d.name}": ${errorReason(e)}`;
     }
   }
 
@@ -201,7 +201,7 @@
       problems = problems.filter((x) => x.id !== p.id);
       toast.success(`Deleted ${label}`);
     } catch (e) {
-      actionError = `Couldn't delete ${label}: ${e instanceof Error ? e.message : 'HOPS gave no reason'}`;
+      actionError = `Couldn't delete ${label}: ${errorReason(e)}`;
     }
   }
 
@@ -214,7 +214,7 @@
       await refresh();
       toast.success(`Keeping your version of "${d.name}"`);
     } catch (e) {
-      actionError = `Couldn't keep your version of "${d.name}": ${e instanceof Error ? e.message : 'HOPS gave no reason'}`;
+      actionError = `Couldn't keep your version of "${d.name}": ${errorReason(e)}`;
     }
   }
 
@@ -237,7 +237,7 @@
       await refresh();
       toast.success(`Reset "${d.name}" to built-in`);
     } catch (e) {
-      actionError = `Couldn't reset "${d.name}": ${e instanceof Error && e.message ? e.message : 'HOPS gave no reason'}`;
+      actionError = `Couldn't reset "${d.name}": ${errorReason(e)}`;
     }
   }
 
@@ -257,7 +257,7 @@
       await refresh();
       toast.success(`Reset ${resetCount} customisation${resetCount === 1 ? '' : 's'}`);
     } catch (e) {
-      actionError = `Couldn't reset customisations: ${e instanceof Error ? e.message : 'HOPS gave no reason'}`;
+      actionError = `Couldn't reset customisations: ${errorReason(e)}`;
     }
   }
 

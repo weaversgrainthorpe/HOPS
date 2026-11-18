@@ -539,7 +539,7 @@ func (r *Router) handleDashboards(w http.ResponseWriter, req *http.Request) {
 	rest := strings.TrimPrefix(req.URL.Path, "/api/dashboards/")
 	id, sub, _ := strings.Cut(rest, "/")
 	if id == "" {
-		writeJSONError(w, "Dashboard id required", http.StatusBadRequest)
+		writeDevRefusal(w, "Dashboard id required", http.StatusBadRequest)
 		return
 	}
 	if id == "transfer" && sub == "undo" {
@@ -583,7 +583,7 @@ func (r *Router) handleDashboards(w http.ResponseWriter, req *http.Request) {
 	case sub == "" || sub == "settings" || sub == "unknown-fields" || sub == "unknown-fields/remove" || sub == "duplicate":
 		writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
 	default:
-		writeJSONError(w, "Not found", http.StatusNotFound)
+		writeJSONError(w, "That's no longer on HOPS. Reload the page.", http.StatusNotFound)
 	}
 }
 
@@ -635,12 +635,12 @@ func (r *Router) handlePutDashboard(w http.ResponseWriter, req *http.Request, id
 func (r *Router) handleDeleteDashboard(w http.ResponseWriter, req *http.Request, id string) {
 	raw := req.URL.Query().Get("revision")
 	if raw == "" {
-		writeJSONError(w, "revision query parameter required: DELETE /api/dashboards/{id}?revision=n", http.StatusBadRequest)
+		writeDevRefusal(w, "revision query parameter required: DELETE /api/dashboards/{id}?revision=n", http.StatusBadRequest)
 		return
 	}
 	rev, err := strconv.Atoi(raw)
 	if err != nil {
-		writeJSONError(w, "revision must be an integer", http.StatusBadRequest)
+		writeDevRefusal(w, "revision must be an integer", http.StatusBadRequest)
 		return
 	}
 	r.updateDocWithBackup(w, func(stored configdoc.Obj) (configdoc.Obj, interface{}, error) {
@@ -758,7 +758,7 @@ func (r *Router) handlePutDashboardSettings(w http.ResponseWriter, req *http.Req
 		return
 	}
 	if body.Overrides == nil {
-		writeJSONError(w, "Invalid JSON: expected {\"overrides\": {...}, \"revision\": n}", http.StatusBadRequest)
+		writeDevRefusal(w, "Invalid JSON: expected {\"overrides\": {...}, \"revision\": n}", http.StatusBadRequest)
 		return
 	}
 	if err := configdoc.ValidateOverrides(r.settings, body.Overrides); err != nil {

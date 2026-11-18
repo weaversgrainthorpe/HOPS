@@ -1,4 +1,4 @@
-import { statusFallbackText, failedAnswerText, SIGNED_OUT_TEXT } from './answerText';
+import { statusFallbackText, failedAnswerText, SIGNED_OUT_TEXT, REFUSED_AS_INVALID, DEVELOPER_REFUSAL_CODE } from './answerText';
 import type { Config, DashboardSettings } from '$lib/types';
 import type { LayoutDoc, LayoutDashboard } from '$lib/types/layout';
 import type { ImportResult, ImportPreview, ImportChoice } from './importResult';
@@ -254,10 +254,8 @@ const LAYOUT_VERSION_REFUSED = 'HOPS was updated since this page was loaded, so 
 
 // Helper to make API requests. Session auth is handled via HttpOnly cookies,
 // CSRF protection via the double-submit cookie pattern.
-export { statusFallbackText, failedAnswerText, SIGNED_OUT_TEXT };
+export { statusFallbackText, failedAnswerText, SIGNED_OUT_TEXT, REFUSED_AS_INVALID, DEVELOPER_REFUSAL_CODE };
 
-/** The plain refusal for a request HOPS found malformed (a bug in this page, not the user's doing). */
-export const REFUSED_AS_INVALID = 'HOPS refused the change as not valid. Reload the page and try again.';
 /** The dashboard routes' developer refusals (request shape, not the user's input): see fetchAPI. */
 const DEVELOPER_REFUSAL = /^Invalid JSON|^HOPS couldn't read that request \(it isn't valid JSON\)|query parameter required|\b(sourceId|targetId|nodeIds|tabIds|target\.tabId|source\.id|target\.id|source\.dashboard|target\.dashboard)\b|^Send either|must be empty for tabs|does not match its id/;
 
@@ -344,6 +342,12 @@ async function fetchAPI(endpoint: string, options: RequestInit = {}) {
       }
       if (response.status === 503 && parsedBody?.error === 'migration_failed') {
         throw new MigrationFailedError(typeof parsedBody.detail === 'string' ? parsedBody.detail : '', typeof parsedBody.kind === 'string' ? parsedBody.kind : '');
+      }
+      // HOPS marks a refusal only a bug in this page can cause with code developer_refusal (Invalid
+      // JSON, a missing id): the user gets the plain sentence, the server's words go to the console.
+      if (serverMsg && parsedBody?.code === DEVELOPER_REFUSAL_CODE) {
+        console.warn(`HOPS refused ${endpoint}: ${serverMsg}`);
+        throw new Error(REFUSED_AS_INVALID);
       }
       if (serverMsg && response.status === 400 && /^\/dashboards(\/|$|\?)/.test(endpoint) && DEVELOPER_REFUSAL.test(serverMsg)) {
         // The dashboard routes' API-shape refusals are for developers: only a bug sends one. The
@@ -1068,7 +1072,7 @@ export type SettingsChanges = Partial<Record<keyof DashboardSettings, string | n
 export async function getDashboardSettings(id: string): Promise<DashboardSettingsResponse> {
   const resp = await fetchAPI(`/dashboards/${encodeURIComponent(id)}/settings`);
   if (!resp || typeof resp.overrides !== 'object' || typeof resp.effective !== 'object' || typeof resp.revision !== 'number') {
-    throw new Error('The server returned an unexpected settings response.');
+    throw new Error("HOPS sent settings this page can't read. Reload the page.");
   }
   return resp as DashboardSettingsResponse;
 }

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { errorReason } from '$lib/utils/errors';
   import { get } from 'svelte/store';
   import { toast } from '$lib/stores/toast';
   import { confirm } from '$lib/stores/confirmModal';
@@ -39,7 +40,7 @@
     try {
       await resetConfig();
     } catch (e) {
-      const msg = e instanceof Error && e.message ? e.message : 'the request failed';
+      const msg = errorReason(e);
       // Being edited in another browser: already said, with Take over editing (editLease.ts).
       if (e instanceof EditLeaseError) return;
       // The server's sentence may already say nothing was changed ("…so nothing was reset: …").

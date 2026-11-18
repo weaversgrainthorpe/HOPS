@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { errorReason } from '$lib/utils/errors';
   /**
    * THE "Your categories" section, shared by Settings › Icons and Settings › Backgrounds: your own
    * categories, each with how many icons (or pictures) it holds, Rename (CategoryRenameForm) and
@@ -90,7 +91,7 @@
       await changeIcon(c.id, icon);
       toast.success(`Changed the icon of "${c.name}"`);
     } catch (err) {
-      toast.error(`Couldn't change the icon of "${c.name}": ${err instanceof Error && err.message ? err.message : 'the request failed'}`);
+      toast.error(`Couldn't change the icon of "${c.name}": ${errorReason(err)}`);
     } finally {
       iconBusyId = null;
     }
@@ -116,7 +117,7 @@
       error = '';
       toast.success(`Added "${name}"`);
     } catch (err) {
-      error = `Couldn't add the category: ${err instanceof Error && err.message ? err.message : 'the request failed'}`;
+      error = `Couldn't add the category: ${errorReason(err)}`;
     } finally {
       adding = false;
     }

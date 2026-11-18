@@ -247,7 +247,7 @@ func (r *Router) handleFoundIcon(w http.ResponseWriter, req *http.Request) {
 			writeJSONError(w, uploadTooLargeMessage(uploadIcon, 0, limit), http.StatusRequestEntityTooLarge)
 			return
 		}
-		writeJSONError(w, "The icon needs a JSON body: {\"dataUrl\": \"data:image/…\", \"name\": \"…\"}", http.StatusBadRequest)
+		writeDevRefusal(w, "The icon needs a JSON body: {\"dataUrl\": \"data:image/…\", \"name\": \"…\"}", http.StatusBadRequest)
 		return
 	}
 	url, created, err := r.ensureFoundIcon(body.DataURL, body.Name)
@@ -288,7 +288,7 @@ func (r *Router) handleIconFromAddress(w http.ResponseWriter, req *http.Request)
 			writeJSONError(w, uploadTooLargeMessage(uploadIcon, 0, limit), http.StatusRequestEntityTooLarge)
 			return
 		}
-		writeJSONError(w, "The request needs a JSON body: {\"url\": \"https://…\"} to fetch a picture, or {\"dataUrl\": \"data:image/…\", \"name\": \"…\"} to add it", http.StatusBadRequest)
+		writeDevRefusal(w, "The request needs a JSON body: {\"url\": \"https://…\"} to fetch a picture, or {\"dataUrl\": \"data:image/…\", \"name\": \"…\"} to add it", http.StatusBadRequest)
 		return
 	}
 

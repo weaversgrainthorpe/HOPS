@@ -8,6 +8,7 @@
 </script>
 
 <script lang="ts">
+  import { errorReason } from '$lib/utils/errors';
   /**
    * THE background picture delete, shared by Settings › Backgrounds and the background picker in the
    * dashboard, tab and folder dialogs (as IconManageDialogs is for icons), so deleting a picture asks
@@ -44,7 +45,6 @@
 
   /** What can use a picture, for the "not used" question. */
   const PICTURE_PLACES = 'dashboard, tab or folder';
-  const errText = (e: unknown, fallback: string) => (e instanceof Error && e.message ? e.message : fallback);
   /** The picture's name in quotes, or plain words when it has none (no quotes around a non-name). */
   const nameOf = (p: DeletablePicture) => (p.name?.trim() ? `"${p.name.trim()}"` : 'this background');
 
@@ -57,7 +57,7 @@
     try {
       uses = (await loadUses()).uses[p.url] ?? [];
     } catch (e) {
-      why = errText(e, 'the request failed');
+      why = errorReason(e);
     }
     if (uses && uses.length > 0) {
       inUse = { picture: p, uses };
@@ -89,8 +89,8 @@
       if (e instanceof BackgroundInUseError) {
         inUse = { picture: p, uses: e.usage, note: listed ? PUT_TO_USE_SINCE : undefined };
         inUseError = '';
-      } else if (inUse) inUseError = `Couldn't delete ${nameOf(p)}: ${errText(e, 'the request failed')}`;
-      else toast.error(`Couldn't delete ${nameOf(p)}: ${errText(e, 'the request failed')}`);
+      } else if (inUse) inUseError = `Couldn't delete ${nameOf(p)}: ${errorReason(e)}`;
+      else toast.error(`Couldn't delete ${nameOf(p)}: ${errorReason(e)}`);
     } finally {
       deletingId = null;
     }

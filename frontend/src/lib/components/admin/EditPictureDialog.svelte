@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { errorReason } from '$lib/utils/errors';
   /**
    * THE "Edit picture" dialog: rename an icon or a background picture and change its category.
    * Edit icon (IconManageDialogs: Settings › Icons and the icon picker) and Edit background
@@ -82,7 +83,7 @@
     try {
       await save(changes);
     } catch (e) {
-      error = `Couldn't save "${was}": ${e instanceof Error && e.message ? e.message : 'the request failed'}`;
+      error = `Couldn't save "${was}": ${errorReason(e)}`;
       saving = false;
       return;
     }
@@ -93,7 +94,7 @@
     try {
       await onsaved?.();
     } catch (e) {
-      toast.error(`Saved "${changes.name ?? was}", but the list couldn't be read again: ${e instanceof Error && e.message ? e.message : 'the request failed'}`);
+      toast.error(`Saved "${changes.name ?? was}", but the list couldn't be read again: ${errorReason(e)}`);
     }
   }
 </script>

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { globalAnimations, animationsValue } from '$lib/settings/globalAnimations';
   import LoadError from '$lib/components/shared/LoadError.svelte';
-  import { errorReason } from '$lib/utils/errors';
+  import { errorReason, errorReasonInline } from '$lib/utils/errors';
   import { onMount, onDestroy } from 'svelte';
   import { afterNavigate } from '$app/navigation';
   import Icon from '@iconify/svelte';
@@ -163,7 +163,7 @@
       runtime = rt ?? {};
     } catch (e) {
       // Saved, but the banner can't be brought up to date: said, never a banner that silently lags.
-      toast.error(`Saved, but couldn't read which settings wait for a restart: ${e instanceof Error ? e.message : 'the request failed'}. Reload the page.`);
+      toast.error(`Saved, but couldn't read which settings wait for a restart: ${errorReasonInline(e)}. Reload the page.`);
     }
   }
 

@@ -6,7 +6,7 @@
    * empty list in its place: can't read is not the same as nothing there.
    */
   import ActionButton from './ActionButton.svelte';
-  import { endSentence, withLead } from '$lib/utils/errors';
+  import { endSentence, withLead, NO_REASON } from '$lib/utils/errors';
 
   interface Props {
     /** What didn't load, as it finishes "Couldn't load …": "the icons", "your backgrounds", "this dashboard's settings". */
@@ -39,7 +39,7 @@
     }
   }
 
-  const message = $derived(endSentence(whole && error ? error : withLead(`Couldn't load ${what}`, error || 'HOPS gave no reason')));
+  const message = $derived(endSentence(whole && error ? error : withLead(`Couldn't load ${what}`, error || NO_REASON)));
   const plural = $derived(what.replace(/^(the|your|these)\s+/i, ''));
   const outOfDate = $derived(staleNote ?? `The ${plural} below were loaded earlier and may be out of date.`);
 </script>

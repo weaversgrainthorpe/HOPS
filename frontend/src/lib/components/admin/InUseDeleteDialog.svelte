@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { errorReason } from '$lib/utils/errors';
   /**
    * THE "delete something that is in use" question, shared by icons (IconManageDialogs), background
    * pictures (BackgroundDeleteDialogs) and helper computers (Settings › HOPS helpers' Remove from HOPS,
@@ -51,7 +52,7 @@
       return {
         key,
         label,
-        open: () => goto(dashboardHref(path)).catch((e) => toast.error(`Couldn't open "${name}": ${e instanceof Error && e.message ? e.message : 'HOPS gave no reason'}`))
+        open: () => goto(dashboardHref(path)).catch((e) => toast.error(`Couldn't open "${name}": ${errorReason(e)}`))
       };
     }
     return { key, label };

@@ -23,7 +23,7 @@ import {
 } from './config';
 import { confirm, confirmChoice } from './confirmModal';
 import { toast } from './toast';
-import { logError } from '$lib/utils/errors';
+import { logError, errorReason } from '$lib/utils/errors';
 
 // Edit session (Tenet 5).
 //
@@ -1013,7 +1013,7 @@ async function doSave(): Promise<'saved' | 'conflict' | 'error'> {
           : 'You were signed out, so your changes were not saved. Sign in again (the gear, top right), then save.'
       );
     } else {
-      toast.error(error instanceof Error && error.message ? `Not saved: ${error.message}` : 'Not saved: HOPS gave no reason. Try again.');
+      toast.error(`Not saved: ${errorReason(error)}`);
     }
     return 'error';
   }

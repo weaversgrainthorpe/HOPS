@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { errorReason } from '$lib/utils/errors';
   // Settings › Dashboards › Blocked status checks: every tile whose own status check is On but
   // which is not checked because a dashboard, tab or folder above it is Disabled (or holds a
   // wrong-typed value). Each row has the reports' row actions (ReportRowActions: Locate, Edit…, Open
@@ -29,7 +30,7 @@
       if (!s || (s.value !== 'true' && s.value !== 'false')) throw new Error('the server did not list the setting');
       global = s.value === 'true';
     } catch (e) {
-      globalError = e instanceof Error && e.message ? e.message : 'the request failed';
+      globalError = errorReason(e);
     }
   }
   void loadGlobal();

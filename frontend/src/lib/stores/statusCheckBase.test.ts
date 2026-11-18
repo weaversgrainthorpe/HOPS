@@ -5,7 +5,7 @@ vi.mock('$lib/utils/api', async () => {
   const actual = await vi.importActual<typeof import('$lib/utils/api')>('$lib/utils/api');
   return { MigrationFailedError: actual.MigrationFailedError, getDashboardSettings: vi.fn(), listSettings: vi.fn() };
 });
-vi.mock('$lib/utils/errors', () => ({ logError: vi.fn() }));
+vi.mock('$lib/utils/errors', async (orig) => ({ ...(await orig<typeof import('$lib/utils/errors')>()), logError: vi.fn() }));
 
 import { getDashboardSettings, listSettings, type DashboardSettingsResponse } from '$lib/utils/api';
 import { statusBaseFor, freshStatusBaseFor, settledStatusBase, refreshStatusBase, refreshAllStatusBases, resetStatusBaseCache } from './statusCheckBase';

@@ -142,7 +142,7 @@ export const RUN_ERROR_MESSAGES: Record<RunErrorCode, string> = {
 	'config-unreadable': "HOPS can't read its dashboards right now, so it can't run this. See Settings › Logs.",
 	'json-only': 'HOPS refused the request: this page sent it in a form HOPS doesn\'t take. Reload the page.',
 	'bad-request': 'HOPS refused the request as not valid. Reload the page and try again.',
-	'server-error': "Something went wrong in HOPS. See Settings › Logs.",
+	'server-error': "HOPS hit a problem running this. See Settings › Logs.",
 	'dashboard-unknown': "This dashboard isn't on HOPS any more. Reload the page.",
 	csrf: "HOPS refused this because the page's sign-in check is out of date. Reload the page and try again.",
 	unreachable: "HOPS couldn't be reached. Check the connection to HOPS, then try again.",

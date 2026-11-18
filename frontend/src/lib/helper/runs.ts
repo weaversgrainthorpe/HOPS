@@ -315,7 +315,7 @@ const UPDATE_LINK = { href: '/settings/helpers', text: 'Update it in Settings â€
 /** Why a tile couldn't run (or be followed, or stopped), in its own words for each code. */
 export function shownFor(e: unknown, tile: { name: string }, signedIn: boolean, during: 'start' | 'follow' | 'stop' = 'start'): Shown {
 	if (!(e instanceof RunError)) {
-		return { message: 'Something went wrong in this page.', reason: e instanceof Error ? e.message : String(e) };
+		return { message: 'This page hit a problem. Reload the page and try again.', reason: e instanceof Error ? e.message : String(e) };
 	}
 	const q = `"${tile.name}"`;
 	const withReason = (message: string): Shown => (e.reason ? { message, reason: e.reason } : { message });

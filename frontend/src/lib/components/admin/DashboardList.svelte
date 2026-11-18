@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { errorReasonInline } from '$lib/utils/errors';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import LoadError from '$lib/components/shared/LoadError.svelte';
   import {
@@ -144,8 +145,8 @@
       toast.success('Saved the dashboard order');
     } catch (e) {
       problem = e instanceof MigrationFailedError
-        ? 'Not saved: HOPS could not read its stored configuration. Your order is kept.'
-        : `Not saved: ${e instanceof Error && e.message ? e.message.trim().replace(/\.+$/, '') : 'the request failed'}. Your order is kept.`;
+        ? "Not saved: HOPS couldn't read your saved dashboards. Your order is kept. Reload the page; if it keeps happening, see Settings › Logs."
+        : `Not saved: ${errorReasonInline(e)}. Your order is kept.`;
       if (!(e instanceof MigrationFailedError)) await afterRefusal(attempt);
     } finally {
       saving = false;
@@ -322,7 +323,7 @@
 
   <p class="lede" data-testid="export-all-note">
     Add, rename, reorder and delete your dashboards. <strong>Export all</strong> saves every dashboard in one file, which
-    Import reads back. It is not a backup: a backup is a copy of HOPS's whole database (dashboards, settings and the rest), in
+    Import reads back. It is not a backup: a backup is a copy of everything in HOPS (dashboards, settings and the rest), in
     <a href="/settings/backups">Backups</a>.
   </p>
 

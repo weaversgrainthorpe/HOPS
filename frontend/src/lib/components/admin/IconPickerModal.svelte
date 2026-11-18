@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { errorReason } from '$lib/utils/errors';
   import { iconSrc } from '$lib/utils/packagedIcon';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import Button from '$lib/components/shared/Button.svelte';
@@ -228,7 +229,7 @@
       newIconUploadId = result.id;
       if (!newIconName.trim()) newIconName = result.name;
     } catch (err) {
-      addIconError = `Couldn't upload the image: ${err instanceof Error && err.message ? err.message : 'the request failed'}`;
+      addIconError = `Couldn't upload the image: ${errorReason(err)}`;
     } finally {
       uploadingIcon = false;
     }
@@ -242,7 +243,7 @@
     try {
       await deleteIcon(id);
     } catch (err) {
-      toast.error(`The image uploaded first couldn't be removed, so it stays in Your icons: ${err instanceof Error ? err.message : 'the request failed'}`);
+      toast.error(`The image uploaded first couldn't be removed, so it stays in Your icons: ${errorReason(err)}`);
     }
     void loadData();
   }
@@ -283,7 +284,7 @@
       showAddIcon = false;
       toast.success(`Added "${newIconName.trim()}"`);
     } catch (err) {
-      addIconError = `Couldn't add the icon: ${err instanceof Error && err.message ? err.message : 'the request failed'}`;
+      addIconError = `Couldn't add the icon: ${errorReason(err)}`;
     } finally {
       saving = false;
     }
@@ -314,7 +315,7 @@
       selectedCategory = id;
       toast.success(`Added "${name}"`);
     } catch (err) {
-      addCategoryError = `Couldn't add the category: ${err instanceof Error && err.message ? err.message : 'the request failed'}`;
+      addCategoryError = `Couldn't add the category: ${errorReason(err)}`;
     } finally {
       saving = false;
     }

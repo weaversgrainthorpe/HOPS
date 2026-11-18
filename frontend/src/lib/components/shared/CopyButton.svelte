@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { errorReason, errorReasonInline } from '$lib/utils/errors';
   // A "Copy" button for a line to paste (install, update, move, uninstall). A copy that worked says so
   // with a toast and its icon turns into a tick for a moment, then back; one that failed says why with
   // an error toast and shows no tick (never a silent failure).
@@ -22,7 +23,7 @@
   let wrap = $state<HTMLElement | null>(null);
   let timer: ReturnType<typeof setTimeout> | undefined;
 
-  const errText = (e: unknown) => (e instanceof Error && e.message ? e.message : 'the request failed');
+  const errText = (e: unknown) => errorReasonInline(e);
 
   async function copy() {
     try {

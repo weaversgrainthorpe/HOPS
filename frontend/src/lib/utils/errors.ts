@@ -26,9 +26,20 @@ export function logWarn(message: string): void {
   }
 }
 
-/** Why something failed, from a caught error: its message, or `fallback` when it has none. */
-export function errorReason(e: unknown, fallback = 'HOPS gave no reason'): string {
+/**
+ * The one sentence for a failure HOPS gave no words for (an empty answer, a dropped connection): every
+ * screen uses this, never its own "the request failed" or "HOPS gave no reason".
+ */
+export const NO_REASON = "HOPS didn't say why. Try again; if it keeps happening, see Settings › Logs.";
+
+/** Why something failed, from a caught error: its message, or NO_REASON (or `fallback`) when it has none. */
+export function errorReason(e: unknown, fallback = NO_REASON): string {
   return e instanceof Error && e.message ? e.message : typeof e === 'string' && e ? e : fallback;
+}
+
+/** errorReason without its closing full stop, for a reason that more words follow in the same message. */
+export function errorReasonInline(e: unknown): string {
+  return errorReason(e).trim().replace(/\.+$/, '');
 }
 
 /** The text with a full stop at the end, unless it already ends a sentence. */

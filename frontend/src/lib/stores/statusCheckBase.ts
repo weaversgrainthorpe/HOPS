@@ -8,7 +8,7 @@
 import { get, writable, type Readable, type Writable } from 'svelte/store';
 import { getDashboardSettings, listSettings, MigrationFailedError } from '$lib/utils/api';
 import { dashboardBase, type DashboardBase } from '$lib/editor/statusChecks';
-import { logError } from '$lib/utils/errors';
+import { logError, errorReason } from '$lib/utils/errors';
 
 export type BaseState =
   | { state: 'loading' }
@@ -31,7 +31,7 @@ async function fetchInto(id: string, store: Writable<BaseState>): Promise<void> 
       logError('Dashboard status-check setting', e);
       const msg =
         e instanceof MigrationFailedError ? 'the configuration failed to migrate' :
-        e instanceof Error && e.message ? e.message : 'the request failed';
+        errorReason(e);
       store.set({ state: 'error', message: msg });
     } finally {
       inflight.delete(id);

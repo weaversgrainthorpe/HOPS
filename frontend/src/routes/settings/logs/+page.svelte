@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { errorReason } from '$lib/utils/errors';
   import { onMount, tick } from 'svelte';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import Button from '$lib/components/shared/Button.svelte';
@@ -68,7 +69,7 @@
       await tick();
       if (atBottom && box) box.scrollTop = box.scrollHeight;
     } catch (e) {
-      error = e instanceof Error && e.message ? e.message : 'the request failed';
+      error = errorReason(e);
     } finally {
       loading = false;
       if (queued) {

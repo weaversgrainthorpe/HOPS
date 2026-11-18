@@ -278,18 +278,18 @@ func (r *Router) startLinkScan(w http.ResponseWriter) {
 	scanner := r.linkScanner
 	r.linkScanMu.Unlock()
 	if scanner == nil {
-		writeJSONError(w, "Link checks are unavailable: the status checker isn't running", http.StatusServiceUnavailable)
+		writeJSONError(w, "Links can't be checked yet: HOPS's status checks haven't started. Restart HOPS (Settings › Global settings › Restart HOPS).", http.StatusServiceUnavailable)
 		return
 	}
 	plan, err := scanner.PlanScan()
 	if err != nil {
 		slog.Error("check all links: cannot load config", "component", "api", "error", err)
-		writeJSONError(w, "Config unavailable, so no links were checked", http.StatusServiceUnavailable)
+		writeJSONError(w, "HOPS couldn't read your dashboards, so no links were checked. Reload the page; if it keeps happening, see Settings › Logs.", http.StatusServiceUnavailable)
 		return
 	}
 	var b [12]byte
 	if _, err := rand.Read(b[:]); err != nil {
-		writeJSONError(w, "Couldn't start the check", http.StatusInternalServerError)
+		writePlainErrorNext(w, http.StatusInternalServerError, "Couldn't start the check", "Try again; if it keeps happening, see Settings › Logs.", err)
 		return
 	}
 	ctx, cancel := context.WithCancel(context.Background())
@@ -357,7 +357,7 @@ func (r *Router) watchLinkScan(s *linkScan, idleLimit, tick time.Duration) {
 	for {
 		select {
 		case <-r.streamsClosing:
-			s.finish(scanStopped, "the server is stopping")
+			s.finish(scanStopped, "HOPS was restarting or stopping")
 		case <-s.done:
 			return
 		case <-t.C:
@@ -366,7 +366,7 @@ func (r *Router) watchLinkScan(s *linkScan, idleLimit, tick time.Duration) {
 			s.mu.Unlock()
 			if running && idle > idleLimit {
 				slog.Info("check all links abandoned: the page stopped asking", "component", "api")
-				s.finish(scanAbandoned, "the page stopped asking for progress, for example because it was left or in the background")
+				s.finish(scanAbandoned, "this page was closed or hidden, so the check stopped. Click Check again")
 			}
 		}
 	}
@@ -378,6 +378,6 @@ func (r *Router) stopLinkScan() {
 	s := r.linkScan
 	r.linkScanMu.Unlock()
 	if s != nil {
-		s.finish(scanStopped, "the server is stopping")
+		s.finish(scanStopped, "HOPS was restarting or stopping")
 	}
 }

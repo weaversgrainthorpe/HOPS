@@ -6,13 +6,14 @@ import { exportConfig } from '$lib/utils/api';
 import { ensureFullConfig } from '$lib/stores/config';
 import { toast } from '$lib/stores/toast';
 import { missingAssetsWarning } from '$lib/utils/exportResult';
+import { errorReasonInline } from '$lib/utils/errors';
 
 /** Every dashboard, or one. */
 export type ExportTarget = 'all' | { id: string; name: string };
 
 /** The reason of a failure, in words (never just "failed"). */
 function reasonOf(e: unknown): string {
-  return e instanceof Error && e.message ? e.message.trim().replace(/\.+$/, '') : 'the request failed';
+  return errorReasonInline(e);
 }
 
 function download(blob: Blob, filename: string): void {

@@ -109,7 +109,7 @@ func (r *Router) handleSettingUpdate(w http.ResponseWriter, req *http.Request) {
 
 	key := strings.TrimPrefix(req.URL.Path, "/api/settings/")
 	if key == "" || strings.Contains(key, "/") {
-		writeJSONError(w, "Setting key required", http.StatusBadRequest)
+		writeDevRefusal(w, "Setting key required", http.StatusBadRequest)
 		return
 	}
 	if _, ok := r.settings.Definition(key); !ok {
@@ -121,7 +121,7 @@ func (r *Router) handleSettingUpdate(w http.ResponseWriter, req *http.Request) {
 		Value string `json:"value"`
 	}
 	if err := json.NewDecoder(req.Body).Decode(&body); err != nil {
-		writeJSONError(w, "Invalid JSON body", http.StatusBadRequest)
+		writeDevRefusal(w, "Invalid JSON body", http.StatusBadRequest)
 		return
 	}
 

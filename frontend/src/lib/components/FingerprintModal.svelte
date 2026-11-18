@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { errorReason } from '$lib/utils/errors';
   import Icon from '@iconify/svelte';
   import { UPLOADS_PLACE } from '$lib/icons/iconManage';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
@@ -87,7 +88,7 @@
             const up = await uploadIcon(siteFile, { categoryId: 'uploads', name: trimmed });
             uploadedId = String(up.id).toLowerCase();
           } catch (e) {
-            saveError = `The site's icon was not uploaded, so nothing was saved: ${e instanceof Error ? e.message : 'HOPS gave no reason'}`;
+            saveError = `The site's icon was not uploaded, so nothing was saved: ${errorReason(e)}`;
             return;
           }
         }

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { errorReason, errorReasonInline } from '$lib/utils/errors';
   // Settings › Dashboards › Dead links › "Check all links now": a one-off probe of every link
   // tile's address, whatever its status-check settings at any level, run by the server with the
   // status checker's own probe and rules (timeout, tile rules; ssh:// by connecting to its port).
@@ -90,7 +91,7 @@
     } catch (e) {
       if (destroyed || mine !== gen || check?.id !== c.id) return;
       pollFailures += 1;
-      pollError = e instanceof Error && e.message ? e.message : 'the request failed';
+      pollError = errorReason(e);
       if (pollFailures >= MAX_POLL_FAILURES) {
         lostContact = true;
         return;
@@ -134,7 +135,7 @@
     } catch (e) {
       if (destroyed || mine !== gen || check) return;
       lastState = 'failed';
-      lastError = e instanceof Error && e.message ? e.message : 'the request failed';
+      lastError = errorReason(e);
     }
   }
 
@@ -169,7 +170,7 @@
       if (check.state === 'running') schedule();
     } catch (e) {
       check = null;
-      startError = e instanceof Error && e.message ? e.message : 'the request failed';
+      startError = errorReason(e);
     } finally {
       starting = false;
     }
@@ -185,7 +186,7 @@
       check = await cancelLinkCheck(c.id);
       now = new Date();
     } catch (e) {
-      pollError = e instanceof Error && e.message ? e.message : 'the request failed';
+      pollError = errorReason(e);
       toast.error(`Couldn't cancel the check: ${pollError}.`);
     } finally {
       cancelling = false;
@@ -424,7 +425,7 @@
         void loadConfig({ background: true });
       } else {
         // A reason that already starts "Not saved:" (or ends in a full stop) is not doubled.
-        const why = (e instanceof Error && e.message ? e.message : 'the request failed').replace(/^Not saved:\s*/, '').replace(/\.$/, '');
+        const why = errorReasonInline(e).replace(/^Not saved:\s*/, '');
         watchError = `Not saved: ${why}.${partial}`;
       }
     } finally {

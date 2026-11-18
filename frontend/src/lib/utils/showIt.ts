@@ -4,6 +4,7 @@ import { page } from '$app/stores';
 import { config, resolveDashboardRoute, dashboardHref } from '$lib/stores/config';
 import { requestReveal, revealRequest, type RevealRequest } from '$lib/stores/reveal';
 import { toast } from '$lib/stores/toast';
+import { errorReason } from '$lib/utils/errors';
 
 /** Where a tile or folder lives: enough to open its dashboard and reveal it there. */
 export interface ShowTarget {
@@ -40,7 +41,7 @@ export function showOnDashboard(r: ShowTarget, activate = false, extra: Pick<Rev
   if (here?.id !== r.dashboardId) {
     goto(dashboardHref(r.dashboardPath)).catch((e) => {
       revealRequest.set(null);
-      toast.error(`Couldn't open "${r.dashboardName}": ${e instanceof Error ? e.message : 'HOPS gave no reason'}`);
+      toast.error(`Couldn't open "${r.dashboardName}": ${errorReason(e)}`);
     });
   }
 }

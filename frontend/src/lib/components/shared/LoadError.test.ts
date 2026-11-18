@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/svelte';
 import LoadError from './LoadError.svelte';
-import { endSentence, errorReason, withLead } from '$lib/utils/errors';
+import { endSentence, errorReason, errorReasonInline, NO_REASON, withLead } from '$lib/utils/errors';
 
 describe('LoadError (the one "couldn\'t load" look, audit E1)', () => {
   it('says what failed and why, as an alert with Retry', async () => {
@@ -41,7 +41,7 @@ describe('LoadError (the one "couldn\'t load" look, audit E1)', () => {
 
   it('an empty reason still says something', () => {
     render(LoadError, { what: 'the scans', error: '', onretry: () => {} });
-    expect(screen.getByRole('alert')).toHaveTextContent("Couldn't load the scans: HOPS gave no reason.");
+    expect(screen.getByRole('alert')).toHaveTextContent("Couldn't load the scans: HOPS didn't say why. Try again; if it keeps happening, see Settings › Logs.");
   });
 });
 
@@ -52,7 +52,8 @@ describe('error text helpers', () => {
   });
   it('errorReason uses the message, else the fallback', () => {
     expect(errorReason(new Error('boom'))).toBe('boom');
-    expect(errorReason(new Error(''))).toBe('HOPS gave no reason');
+    expect(errorReason(new Error(''))).toBe(NO_REASON);
+    expect(errorReasonInline(new Error(''))).toBe(NO_REASON.replace(/\.$/, ''));
     expect(errorReason(null, 'x')).toBe('x');
   });
   it('withLead never repeats the lead', () => {

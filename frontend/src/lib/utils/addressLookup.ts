@@ -1,3 +1,4 @@
+import { errorReasonInline } from '$lib/utils/errors';
 /**
  * The tile dialog's "fill in Name and Icon from the Address" (batch T). The server looks the address
  * up (POST /api/lookup); this module decides what the dialog does with the answer:
@@ -274,5 +275,5 @@ export function settleAddLookup(
 export function addLookupFailedMessage(err: unknown): string {
   const why = (err instanceof Error ? err.message : String(err)).replace(/[.\s]+$/, '');
   if (why === 'SESSION_EXPIRED') return "Couldn't look up this address: you are signed out. Sign in again, then click in the Address field and click outside it to look it up again, or choose a name and icon yourself.";
-  return `Couldn't look up this address: ${why || 'the request failed'}. Choose a name and icon yourself.`;
+  return `Couldn't look up this address: ${why || errorReasonInline(undefined)}. Choose a name and icon yourself.`;
 }

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { errorReason } from '$lib/utils/errors';
   /**
    * THE "delete a category" flow, shared by Settings › Icons, the icon picker (through
    * IconManageDialogs) and Settings › Backgrounds:
@@ -59,7 +60,6 @@
   const emptyText = $derived(words?.empty ?? `This ${kind} has no ${noun.many}.`);
   const movedWhat = $derived(words?.moved ?? `its ${noun.many}`);
 
-  const errText = (e: unknown, fallback: string) => (e instanceof Error && e.message ? e.message : fallback);
   const categoryName = (id: string) => categories.find((c) => c.id === id)?.name ?? id;
   const many = (n: number) => `${n} ${n === 1 ? noun.one : noun.many}`;
   const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -112,9 +112,9 @@
         target = moveTarget(c.id);
         error = '';
       } else if (open) {
-        error = `Couldn't delete the category: ${errText(err, 'the request failed')}`;
+        error = `Couldn't delete the category: ${errorReason(err)}`;
       } else {
-        toast.error(`Couldn't delete "${c.name}": ${errText(err, 'the request failed')}`);
+        toast.error(`Couldn't delete "${c.name}": ${errorReason(err)}`);
       }
     } finally {
       busy = false;

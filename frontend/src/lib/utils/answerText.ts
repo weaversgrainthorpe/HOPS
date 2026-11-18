@@ -1,6 +1,11 @@
 // The words for a failed HTTP answer, for every client call: HOPS's own message when it sent one,
 // else a plain sentence by status. Never the HTTP status text ("Internal Server Error").
 
+/** The plain refusal for a request HOPS found malformed (a bug in this page, not the user's doing). */
+export const REFUSED_AS_INVALID = 'HOPS refused the change as not valid. Reload the page and try again.';
+/** The code HOPS puts on a refusal only a bug in a page can cause (writeDevRefusal on the server). */
+export const DEVELOPER_REFUSAL_CODE = 'developer_refusal';
+
 /** What a page says when a change finds this browser signed out. */
 export const SIGNED_OUT_TEXT = "You've been signed out. Reload the page, then sign in again (the gear, top right).";
 
@@ -9,13 +14,13 @@ export const SIGNED_OUT_TEXT = "You've been signed out. Reload the page, then si
  * body): a plain sentence by status, never the HTTP status text.
  */
 export function statusFallbackText(status: number): string {
-  if (status === 403) return "You don't have permission to do that.";
+  if (status === 403) return 'HOPS refused that. Reload the page (sign in again if asked), then try again.';
   if (status === 404) return "That's no longer on HOPS. Reload the page.";
   if (status === 409) return 'This was changed somewhere else since the page loaded. Reload the page and try again.';
-  if (status === 413) return 'That upload is too big.';
+  if (status === 413) return 'That file is bigger than HOPS accepts. Choose a smaller file, or raise the limit in Settings › Global settings › Uploads.';
   if (status === 429) return 'HOPS is getting too many requests from this browser. Wait a minute, then try again.';
   if (status >= 500) return 'HOPS hit a problem. See Settings › Logs for what happened.';
-  return 'Something went wrong with that request. Try again.';
+  return 'HOPS refused that change. Reload the page and try again.';
 }
 
 /**
@@ -29,7 +34,9 @@ export async function failedAnswerText(response: Response): Promise<string> {
   } catch { /* body unreadable */ }
   if (text) {
     try {
-      const b = JSON.parse(text) as { error?: unknown; message?: unknown } | null;
+      const b = JSON.parse(text) as { error?: unknown; message?: unknown; code?: unknown } | null;
+      // A refusal only a bug in this page can cause: the plain sentence, never the developer's words.
+      if (b && b.code === DEVELOPER_REFUSAL_CODE) return REFUSED_AS_INVALID;
       if (b && typeof b.message === 'string' && b.message) return b.message;
       if (b && typeof b.error === 'string' && b.error) return b.error;
     } catch { /* not JSON: a proxy's page */ }

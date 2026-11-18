@@ -159,7 +159,7 @@
       toast.success(`Deleted "${f.name}"`);
       await refresh();
     } catch (e) {
-      actionError = `Couldn't delete "${f.name}": ${e instanceof Error ? e.message : 'HOPS gave no reason'}`;
+      actionError = `Couldn't delete "${f.name}": ${errorReason(e)}`;
     }
   }
 
@@ -176,7 +176,7 @@
       await setFingerprintBuiltinOff(f.hash, off);
       await refresh();
     } catch (e) {
-      rowError = { key: rowKey(f), message: `Couldn't turn ${off ? 'off' : 'on'} "${f.name}": ${e instanceof Error ? e.message : 'HOPS gave no reason'}` };
+      rowError = { key: rowKey(f), message: `Couldn't turn ${off ? 'off' : 'on'} "${f.name}": ${errorReason(e)}` };
     }
   }
 
@@ -199,7 +199,7 @@
       // A whole-file refusal: the server's reason, including the expected header.
       actionError = err instanceof Error && err.message === 'SESSION_EXPIRED'
         ? SIGNED_OUT_TEXT
-        : `Not imported: ${err instanceof Error && err.message ? err.message : 'HOPS gave no reason'}`;
+        : `Not imported: ${errorReason(err)}`;
     } finally {
       importing = false;
       try { el.value = ''; } catch { /* some test environments forbid it */ }
@@ -221,7 +221,7 @@
     } catch (err) {
       actionError = err instanceof Error && err.message === 'SESSION_EXPIRED'
         ? SIGNED_OUT_TEXT
-        : `Couldn't export: ${err instanceof Error && err.message ? err.message : 'HOPS gave no reason'}`;
+        : `Couldn't export: ${errorReason(err)}`;
     }
   }
 

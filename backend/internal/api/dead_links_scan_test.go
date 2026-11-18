@@ -189,7 +189,7 @@ func TestCheckAll_StopEndsRunningScan(t *testing.T) {
 	_, v := scanCall(t, h, http.MethodPost, "", tok, csrf)
 	r.stopLinkScan()
 	_, after := scanCall(t, h, http.MethodGet, v.ID, tok, "")
-	if after.State != scanStopped || after.StopReason != "the server is stopping" {
+	if after.State != scanStopped || after.StopReason != "HOPS was restarting or stopping" {
 		t.Fatalf("after stop: %+v", after)
 	}
 }

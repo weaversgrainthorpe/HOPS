@@ -8,6 +8,7 @@
  */
 import { writable, get } from 'svelte/store';
 import { getIconCategories, getIcons, type Icon, type IconCategory } from '$lib/utils/api';
+import { errorReason } from '$lib/utils/errors';
 
 export interface IconLibrary {
 	state: 'idle' | 'loading' | 'ok' | 'failed';
@@ -33,7 +34,7 @@ async function loadOnce(): Promise<void> {
 		if (!Array.isArray(categories) || !Array.isArray(icons)) throw new Error('the server sent an unreadable answer');
 		iconLibrary.set({ state: 'ok', error: null, icons, categories, loadedAt: new Date().toISOString() });
 	} catch (e) {
-		const error = e instanceof Error && e.message ? e.message : 'the request failed';
+		const error = errorReason(e);
 		iconLibrary.update((s) => ({ ...s, state: 'failed', error }));
 	}
 }

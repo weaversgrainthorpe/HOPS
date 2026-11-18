@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { errorReason, NO_REASON } from '$lib/utils/errors';
   import { onMount, tick, untrack } from 'svelte';
   import { markRow, pageHolding } from '$lib/utils/revealRow';
   import Icon from '@iconify/svelte';
@@ -194,7 +195,7 @@
       listError = null;
       listLoaded = true;
     } catch (e) {
-      listError = errText(e, 'the request failed');
+      listError = errorReason(e);
     }
   }
 
@@ -204,7 +205,7 @@
       usageError = null;
       return usage;
     } catch (e) {
-      usageError = errText(e, 'the request failed');
+      usageError = errorReason(e);
       return null;
     }
   }
@@ -328,7 +329,7 @@
   // first, through this page's own read, so the page's list updates with it.
   async function usageNow(): Promise<BackgroundUsage> {
     const u = await loadUsage();
-    if (!u) throw new Error(usageError ?? 'the request failed');
+    if (!u) throw new Error(usageError ?? NO_REASON);
     return u;
   }
 </script>

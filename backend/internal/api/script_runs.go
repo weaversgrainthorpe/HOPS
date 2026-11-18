@@ -267,7 +267,7 @@ func (r *Router) handleRunItem(w http.ResponseWriter, req *http.Request) {
 	id, sub, _ := strings.Cut(strings.TrimPrefix(req.URL.Path, "/api/runs/"), "/")
 	switch {
 	case id == "" || (sub != "events" && sub != "stop"):
-		writeJSONError(w, "Not found", http.StatusNotFound)
+		writeJSONError(w, "That's no longer on HOPS. Reload the page.", http.StatusNotFound)
 	case sub == "events" && req.Method == http.MethodGet:
 		r.handleRunEvents(w, req, id)
 	case sub == "stop" && req.Method == http.MethodPost:

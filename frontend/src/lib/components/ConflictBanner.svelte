@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { errorReasonInline } from '$lib/utils/errors';
   import { saveConflict, loadConfig } from '$lib/stores/config';
   import {
     sessionConflict, sessionGone, leaseLost, keepEditingAfterConflict, reloadAfterConflict, saveDraftAsNewDashboard, leaveAfterGone, dirty, MaybeSavedError
@@ -22,7 +23,7 @@
       // null: saved, but it can't be opened here; a message that stays says so and edit mode is left.
       if (made) await goto(dashboardHref(made.path));
     } catch (e) {
-      const why = e instanceof Error && e.message ? e.message.replace(/\.+$/, '') : 'the request failed';
+      const why = errorReasonInline(e);
       newProblem = e instanceof MaybeSavedError
         ? `${why}. Your changes are still here.`
         : `Not saved as a new dashboard: ${why}. Your changes are still here.`;

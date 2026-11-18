@@ -56,7 +56,7 @@
       toast.success('Scan cancelled');
       await refresh();
     } catch (e) {
-      toast.error(`Couldn't cancel the scan: ${e instanceof Error && e.message ? e.message : 'HOPS gave no reason'}`);
+      toast.error(`Couldn't cancel the scan: ${errorReason(e)}`);
     }
   }
 
@@ -74,7 +74,7 @@
       toast.success('Deleted the scan');
       await refresh();
     } catch (e) {
-      toast.error(`Couldn't delete the scan: ${e instanceof Error && e.message ? e.message : 'HOPS gave no reason'}`);
+      toast.error(`Couldn't delete the scan: ${errorReason(e)}`);
     }
   }
 

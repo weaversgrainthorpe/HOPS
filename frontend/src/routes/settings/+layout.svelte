@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { errorReason } from '$lib/utils/errors';
   import OtherRestartWays from '$lib/components/shared/OtherRestartWays.svelte';
   import { onMount, onDestroy } from 'svelte';
   import { goto, afterNavigate } from '$app/navigation';
@@ -117,7 +118,7 @@
     } catch (e) {
       // Signed out but still here: say why, and show the sign-in dialog rather than an empty page.
       leaving = false;
-      toast.error(`Signed out, but couldn't leave Settings: ${e instanceof Error && e.message ? e.message : 'HOPS gave no reason'}`);
+      toast.error(`Signed out, but couldn't leave Settings: ${errorReason(e)}`);
     }
   }
 </script>

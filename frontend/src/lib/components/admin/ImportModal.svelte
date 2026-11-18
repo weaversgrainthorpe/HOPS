@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { errorReason } from '$lib/utils/errors';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import Icon from '@iconify/svelte';
   import Button from '$lib/components/shared/Button.svelte';
@@ -104,7 +105,7 @@
       preview = null;
       onImportSuccess?.(); // show what was saved
     } catch (err) {
-      error = err instanceof Error && err.message ? err.message : 'Not imported: HOPS gave no reason. Try again.';
+      error = err instanceof Error && err.message ? err.message : `Not imported: ${errorReason(err)}`;
       toast.error('Not imported — see the message in the Import dialog.');
     } finally {
       importing = false;

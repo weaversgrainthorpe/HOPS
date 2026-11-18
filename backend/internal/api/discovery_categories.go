@@ -88,7 +88,7 @@ func (r *Router) handleDiscoveryCategoriesCollection(w http.ResponseWriter, req 
 func (r *Router) handleDiscoveryCategoriesItem(w http.ResponseWriter, req *http.Request) {
 	slug := strings.TrimPrefix(req.URL.Path, "/api/discovery/categories/")
 	if slug == "" || strings.Contains(slug, "/") {
-		writeJSONError(w, "Category required", http.StatusBadRequest)
+		writeDevRefusal(w, "Category required", http.StatusBadRequest)
 		return
 	}
 	switch req.Method {
@@ -162,7 +162,7 @@ func writeDiscoveryCategoryError(w http.ResponseWriter, what string, err error) 
 func (r *Router) handleCreateDiscoveryCategory(w http.ResponseWriter, req *http.Request) {
 	var b discoveryCategoryBody
 	if err := decodeJSONBody(req, &b); err != nil {
-		writeJSONError(w, "Invalid request body", http.StatusBadRequest)
+		writeDevRefusal(w, "Invalid request body", http.StatusBadRequest)
 		return
 	}
 	name, icon := "", ""
@@ -189,7 +189,7 @@ func (r *Router) handleCreateDiscoveryCategory(w http.ResponseWriter, req *http.
 func (r *Router) handleUpdateDiscoveryCategory(w http.ResponseWriter, req *http.Request, slug string) {
 	var b discoveryCategoryBody
 	if err := decodeJSONBody(req, &b); err != nil {
-		writeJSONError(w, "Invalid request body", http.StatusBadRequest)
+		writeDevRefusal(w, "Invalid request body", http.StatusBadRequest)
 		return
 	}
 	if b.Name == nil && b.Icon == nil {

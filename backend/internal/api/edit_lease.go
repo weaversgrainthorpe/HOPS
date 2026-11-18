@@ -411,7 +411,7 @@ func (r *Router) handleEditLease(w http.ResponseWriter, req *http.Request, id st
 	switch req.Method {
 	case http.MethodDelete:
 		if body.Token == "" {
-			writeJSONError(w, "token required: DELETE /api/dashboards/{id}/edit-lease with {\"token\": \"...\"}", http.StatusBadRequest)
+			writeDevRefusal(w, "token required: DELETE /api/dashboards/{id}/edit-lease with {\"token\": \"...\"}", http.StatusBadRequest)
 			return
 		}
 		r.leases.mu.Lock()

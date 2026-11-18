@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { errorReason } from '$lib/utils/errors';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import PanelClose from '$lib/components/shared/PanelClose.svelte';
   import LoadError from '$lib/components/shared/LoadError.svelte';
@@ -315,7 +316,7 @@
       } else if (err instanceof Error && err.message === 'SESSION_EXPIRED') {
         error = 'You were signed out, so the tile was not added. Sign in and click Add again.';
       } else {
-        error = `The tile was not added: ${err instanceof Error && err.message ? err.message : 'HOPS gave no reason'}`;
+        error = `The tile was not added: ${errorReason(err)}`;
       }
     } finally {
       busy = false;

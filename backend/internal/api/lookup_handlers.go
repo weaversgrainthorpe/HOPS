@@ -40,7 +40,7 @@ func (r *Router) handleLookup(w http.ResponseWriter, req *http.Request) {
 		IconURL string `json:"iconUrl"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, req.Body, maxLookupBody)).Decode(&body); err != nil {
-		writeJSONError(w, "The lookup needs a JSON body with the address: {\"url\": \"http://…\"}", http.StatusBadRequest)
+		writeDevRefusal(w, "The lookup needs a JSON body with the address: {\"url\": \"http://…\"}", http.StatusBadRequest)
 		return
 	}
 	u, err := discovery.ParseLookupURL(body.URL)

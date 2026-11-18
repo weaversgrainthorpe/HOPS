@@ -6,7 +6,7 @@ vi.mock('$lib/utils/api', () => {
   const getStatuses = vi.fn(async (ids: string[]) => Object.fromEntries(await Promise.all(ids.map(async (id) => [id, await getStatus(id)]))));
   return { getStatus, getStatuses, STATUS_BATCH_MAX: 200 };
 });
-vi.mock('$lib/utils/errors', () => ({ logError: vi.fn() }));
+vi.mock('$lib/utils/errors', async (orig) => ({ ...(await orig<typeof import('$lib/utils/errors')>()), logError: vi.fn() }));
 
 import { getStatus as apiGetStatus } from '$lib/utils/api';
 import { fetchStatus, isStatusStale, staleReason } from './status';

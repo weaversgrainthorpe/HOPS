@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { errorReasonInline } from '$lib/utils/errors';
   /**
    * The one dashboard dialog: Name (name and address), Header, Background and Settings, with one
    * Save and one Cancel. It opens from edit mode (the toolbar's Dashboard button) and from Settings ›
@@ -218,7 +219,7 @@
         // The store has toasted it too; here it stays in view, and the dialog keeps the changes.
         const why = e instanceof ConflictError
           ? CHANGED_ELSEWHERE
-          : e instanceof Error && e.message ? e.message.trim().replace(/^Not saved:\s*/i, '').replace(/\.+$/, '') : 'the request failed';
+          : errorReasonInline(e).replace(/^Not saved:\s*/i, '');
         problem = `Not saved: ${why}.`;
         return;
       }

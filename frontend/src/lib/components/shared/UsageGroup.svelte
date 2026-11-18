@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { errorReason } from '$lib/utils/errors';
   /**
    * THE group for one icon or background picture on Settings › Icons and Settings › Backgrounds, laid
    * out like a Duplicates group (Task 46, "Always listed"):
@@ -64,7 +65,7 @@
     if (p.locate) return showOnDashboard(p.locate);
     if (p.dashboardPath !== undefined) {
       goto(dashboardHref(p.dashboardPath)).catch((e) =>
-        toast.error(`Couldn't open "${p.dashboardName ?? p.name}": ${e instanceof Error && e.message ? e.message : 'HOPS gave no reason'}`)
+        toast.error(`Couldn't open "${p.dashboardName ?? p.name}": ${errorReason(e)}`)
       );
     }
   }

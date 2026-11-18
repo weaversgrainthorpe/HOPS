@@ -1,6 +1,6 @@
 import { writable, readable, get } from 'svelte/store';
 import { STATUS_BATCH_MAX, getStatus as apiGetStatus, getStatuses as apiGetStatuses } from '$lib/utils/api';
-import { logError } from '$lib/utils/errors';
+import { logError, errorReason } from '$lib/utils/errors';
 
 export interface StatusInfo {
   status: 'up' | 'down' | 'error' | 'unknown' | 'loading' | 'disabled';
@@ -97,7 +97,7 @@ export async function fetchStatus(entryId: string, previous?: StatusInfo): Promi
     return toInfo(await apiGetStatus(entryId));
   } catch (error) {
     logError('Status fetch', error);
-    return failed(previous, error instanceof Error ? error.message : 'HOPS gave no reason');
+    return failed(previous, errorReason(error));
   }
 }
 
@@ -143,7 +143,7 @@ export async function fetchStatuses(ids: string[]): Promise<Map<string, StatusIn
       }
     } catch (error) {
       logError('Status fetch', error);
-      const message = error instanceof Error ? error.message : 'HOPS gave no reason';
+      const message = errorReason(error);
       for (const id of chunk) out.set(id, failed(getStatus(id), message));
     }
   }));

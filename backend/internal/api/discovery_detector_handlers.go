@@ -85,7 +85,7 @@ func (r *Router) handleDiscoveryDetectorsCollection(w http.ResponseWriter, req *
 func (r *Router) handleDiscoveryDetectorsItem(w http.ResponseWriter, req *http.Request) {
 	rest := strings.TrimPrefix(req.URL.Path, "/api/discovery/detectors/")
 	if rest == "" {
-		writeJSONError(w, "Detector ID required", http.StatusBadRequest)
+		writeDevRefusal(w, "Detector ID required", http.StatusBadRequest)
 		return
 	}
 
@@ -225,12 +225,12 @@ func (r *Router) handleGetDetector(w http.ResponseWriter, _ *http.Request, id st
 func (r *Router) handleCreateDetector(w http.ResponseWriter, req *http.Request) {
 	var body detectorWire
 	if err := json.NewDecoder(req.Body).Decode(&body); err != nil {
-		writeJSONError(w, "Invalid JSON", http.StatusBadRequest)
+		writeDevRefusal(w, "Invalid JSON", http.StatusBadRequest)
 		return
 	}
 	body.Name = strings.TrimSpace(body.Name)
 	if body.Name == "" {
-		writeJSONError(w, "Name is required", http.StatusBadRequest)
+		writeJSONError(w, "Give the detector a name.", http.StatusBadRequest)
 		return
 	}
 	id, err := r.uniqueUserDetectorID(body.Name)
@@ -283,12 +283,12 @@ func (r *Router) handleCreateDetector(w http.ResponseWriter, req *http.Request) 
 func (r *Router) handleUpdateDetector(w http.ResponseWriter, req *http.Request, id string) {
 	var body detectorWire
 	if err := json.NewDecoder(req.Body).Decode(&body); err != nil {
-		writeJSONError(w, "Invalid JSON", http.StatusBadRequest)
+		writeDevRefusal(w, "Invalid JSON", http.StatusBadRequest)
 		return
 	}
 	body.Name = strings.TrimSpace(body.Name)
 	if body.Name == "" {
-		writeJSONError(w, "Name is required", http.StatusBadRequest)
+		writeJSONError(w, "Give the detector a name.", http.StatusBadRequest)
 		return
 	}
 

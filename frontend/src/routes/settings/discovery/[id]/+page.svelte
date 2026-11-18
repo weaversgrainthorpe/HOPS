@@ -4,7 +4,7 @@
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import PanelClose from '$lib/components/shared/PanelClose.svelte';
   import LoadError from '$lib/components/shared/LoadError.svelte';
-  import { errorReason } from '$lib/utils/errors';
+  import { errorReason, errorReasonInline } from '$lib/utils/errors';
   import { onMount, onDestroy } from 'svelte';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
@@ -525,7 +525,7 @@
     const safety = setTimeout(() => {
       if (resolved) return;
       rescanning = false;
-      toast.error('Re-scan timed out — check the server logs and try again');
+      toast.error("The new scan didn't start in time. Click Re-scan again; if it keeps happening, see Settings › Logs.");
     }, 15_000);
     try {
       const fresh = await createScan({
@@ -552,7 +552,7 @@
     } catch (e) {
       resolved = true;
       clearTimeout(safety);
-      toast.error(e instanceof Error ? e.message : 'Re-scan failed');
+      toast.error(`Couldn't start the new scan: ${errorReason(e)}`);
       rescanning = false;
     }
   }
@@ -619,7 +619,7 @@
       if (quiet) return false;
       // The row is gone (the scan replaced it): the list is refreshed and that is said, once.
       if (e instanceof ResultsGoneError && (await recheckRows()) > 0) return false;
-      toast.error(`The changes to “${nameDrafts[r.id] || r.suggestedName}” weren't saved: ${e instanceof Error && e.message ? e.message : 'the request failed'}`);
+      toast.error(`The changes to “${nameDrafts[r.id] || r.suggestedName}” weren't saved: ${errorReason(e)}`);
       return false;
     }
   }
@@ -676,7 +676,7 @@
     } catch (e) {
       // The row is gone (the scan replaced it): the list is refreshed and that is said, once.
       if (e instanceof ResultsGoneError && (await recheckRows()) > 0) return;
-      toast.error(`The category of “${nameDrafts[r.id] || r.suggestedName}” wasn't saved: ${e instanceof Error && e.message ? e.message : 'the request failed'}`);
+      toast.error(`The category of “${nameDrafts[r.id] || r.suggestedName}” wasn't saved: ${errorReason(e)}`);
     }
   }
 
@@ -727,7 +727,7 @@
           showPromote = false;
           return;
         }
-        const why = lastPersistError instanceof Error && lastPersistError.message ? lastPersistError.message : 'the request failed';
+        const why = errorReasonInline(lastPersistError);
         toast.error(`Nothing was added: the changes to “${nameDrafts[r.id] || r.suggestedName}” weren't saved (${why})`);
         return;
       }

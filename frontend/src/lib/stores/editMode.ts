@@ -7,7 +7,7 @@ import { takeOverQuestion } from '$lib/utils/editLeaseText';
 import type { EditLeaseError } from '$lib/utils/api';
 import { page } from '$app/stores';
 import { toast } from './toast';
-import { logWarn } from '$lib/utils/errors';
+import { logWarn, errorReason } from '$lib/utils/errors';
 
 // Global edit mode state. Edit mode = an edit session (editSession.ts):
 // turning it on begins a session on the route's dashboard; turning it off
@@ -55,7 +55,7 @@ export async function enableEditMode(): Promise<boolean> {
     await ensureFullConfig();
   } catch (e) {
     if (waiting) editEntry.set({ dashboardId: id, busy: false });
-    toast.error(`Couldn't load all your dashboards, so editing can't start: ${e instanceof Error && e.message ? e.message : 'the request failed'}`);
+    toast.error(`Couldn't load all your dashboards, so editing can't start: ${errorReason(e)}`);
     return false;
   }
   editEntry.set(null);

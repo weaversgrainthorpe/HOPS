@@ -382,7 +382,7 @@ func (r *Router) handleNotices(w http.ResponseWriter, req *http.Request) {
 	rest := strings.TrimPrefix(req.URL.Path, "/api/notices/")
 	id, action, ok := strings.Cut(rest, "/")
 	if !ok || action != "dismiss" {
-		writeJSONError(w, "Not found", http.StatusNotFound)
+		writeJSONError(w, "That's no longer on HOPS. Reload the page.", http.StatusNotFound)
 		return
 	}
 	if req.Method != http.MethodPost {
@@ -415,7 +415,7 @@ func (r *Router) handleNotices(w http.ResponseWriter, req *http.Request) {
 	}
 	if _, err := r.db.Exec(`INSERT OR IGNORE INTO dismissed_notices (id) VALUES (?)`, id); err != nil {
 		slog.Error("notices: cannot store dismissal", "component", "api", "notice", id, "error", err)
-		writeJSONError(w, "Could not save the dismissal", http.StatusInternalServerError)
+		writeJSONError(w, plainFailureNext("Couldn't hide the notice", err, "Try again; if it keeps happening, see Settings › Logs."), http.StatusInternalServerError)
 		return
 	}
 	r.notices.dismiss(id)

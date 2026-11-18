@@ -62,7 +62,7 @@ func (r *Router) handleBackups(w http.ResponseWriter, req *http.Request) {
 		_ = json.NewDecoder(http.MaxBytesReader(w, req.Body, maxSmallBodyBytes)).Decode(&reqData)
 		reason, err := database.SanitizeManualReason(reqData.Reason)
 		if err != nil {
-			writeJSONError(w, "Invalid backup reason: "+err.Error(), http.StatusBadRequest)
+			writeDevRefusal(w, "Invalid backup reason: "+err.Error(), http.StatusBadRequest)
 			return
 		}
 

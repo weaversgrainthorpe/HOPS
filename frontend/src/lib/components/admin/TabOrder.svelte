@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { errorReasonInline } from '$lib/utils/errors';
   import BackLink from '$lib/components/shared/BackLink.svelte';
   import LoadError from '$lib/components/shared/LoadError.svelte';
   // Settings › Dashboards › Tab order: a list for big reorders of one dashboard's tabs (moving one
@@ -82,8 +83,8 @@
       if (e instanceof ConflictError) await afterConflict();
       else if (e instanceof MigrationFailedError) {
         noteMigrationFailure(e);
-        problem = 'Not saved: HOPS could not read its stored configuration. Your order is kept.';
-      } else problem = `Not saved: ${e instanceof Error ? e.message.trim().replace(/\.+$/, '') : 'the request failed'}. Your order is kept.`;
+        problem = "Not saved: HOPS couldn't read your saved dashboards. Your order is kept. Reload the page; if it keeps happening, see Settings › Logs.";
+      } else problem = `Not saved: ${errorReasonInline(e)}. Your order is kept.`;
     } finally {
       busy = false;
     }

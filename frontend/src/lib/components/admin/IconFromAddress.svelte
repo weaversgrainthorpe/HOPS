@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { errorReason } from '$lib/utils/errors';
   /**
    * THE "From address" form, shared by the icon picker (tile, folder and tab dialogs, Add to HOPS) and
    * Settings › Icons: paste a picture's web address, Preview (the HOPS server fetches it once and runs
@@ -29,7 +30,7 @@
   let error = $state('');
   let busy = $state<'preview' | 'add' | null>(null);
 
-  const errText = (e: unknown) => (e instanceof Error && e.message ? e.message : 'the request failed');
+  const errText = (e: unknown) => errorReason(e);
 
   async function doPreview() {
     const a = address.trim();

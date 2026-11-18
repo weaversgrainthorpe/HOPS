@@ -54,7 +54,7 @@ func (r *Router) handleDiscoveryScansItem(w http.ResponseWriter, req *http.Reque
 	rest := strings.TrimPrefix(req.URL.Path, "/api/discovery/scans/")
 	parts := strings.Split(rest, "/")
 	if len(parts) == 0 || parts[0] == "" {
-		writeJSONError(w, "Scan ID required", http.StatusBadRequest)
+		writeDevRefusal(w, "Scan ID required", http.StatusBadRequest)
 		return
 	}
 	scanID := parts[0]
@@ -94,7 +94,7 @@ func (r *Router) handleDiscoveryScansItem(w http.ResponseWriter, req *http.Reque
 		r.handlePromoteScan(w, req, scanID)
 	case "results":
 		if len(parts) != 3 || parts[2] == "" {
-			writeJSONError(w, "Result ID required", http.StatusBadRequest)
+			writeDevRefusal(w, "Result ID required", http.StatusBadRequest)
 			return
 		}
 		if req.Method != http.MethodPatch {
@@ -103,7 +103,7 @@ func (r *Router) handleDiscoveryScansItem(w http.ResponseWriter, req *http.Reque
 		}
 		r.handlePatchResult(w, req, scanID, parts[2])
 	default:
-		writeJSONError(w, "Not found", http.StatusNotFound)
+		writeJSONError(w, "That's no longer on HOPS. Reload the page.", http.StatusNotFound)
 	}
 }
 
@@ -117,7 +117,7 @@ func (r *Router) handleCreateScan(w http.ResponseWriter, req *http.Request) {
 		InternalDomain string `json:"internalDomain"`
 	}
 	if err := json.NewDecoder(req.Body).Decode(&body); err != nil {
-		writeJSONError(w, "Invalid JSON", http.StatusBadRequest)
+		writeDevRefusal(w, "Invalid JSON", http.StatusBadRequest)
 		return
 	}
 
@@ -384,7 +384,7 @@ func (r *Router) handlePatchResult(w http.ResponseWriter, req *http.Request, sca
 		Category    *string                `json:"category"`
 	}
 	if err := json.NewDecoder(req.Body).Decode(&body); err != nil {
-		writeJSONError(w, "Invalid JSON", http.StatusBadRequest)
+		writeDevRefusal(w, "Invalid JSON", http.StatusBadRequest)
 		return
 	}
 
@@ -406,7 +406,7 @@ func (r *Router) handlePatchResult(w http.ResponseWriter, req *http.Request, sca
 		case discovery.CuratePending, discovery.CurateSelected, discovery.CurateIgnored:
 			newState = body.CurateState
 		default:
-			writeJSONError(w, "curateState must be one of: pending, selected, ignored", http.StatusBadRequest)
+			writeDevRefusal(w, "curateState must be one of: pending, selected, ignored", http.StatusBadRequest)
 			return
 		}
 	}
@@ -505,7 +505,7 @@ func (r *Router) handlePromoteScan(w http.ResponseWriter, req *http.Request, sca
 		return
 	}
 	if len(body.ResultIDs) == 0 {
-		writeJSONError(w, "At least one resultId is required", http.StatusBadRequest)
+		writeDevRefusal(w, "At least one resultId is required", http.StatusBadRequest)
 		return
 	}
 	if len(body.ResultIDs) > configdoc.MaxDashboardNodes {

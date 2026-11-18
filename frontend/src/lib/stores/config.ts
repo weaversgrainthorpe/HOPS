@@ -21,7 +21,7 @@ import {
 import { SIGNED_OUT_TEXT } from '$lib/utils/answerText';
 import { page } from '$app/stores';
 import { toast } from './toast';
-import { logError } from '$lib/utils/errors';
+import { logError, errorReason, errorReasonInline } from '$lib/utils/errors';
 import { refreshStatusBase, refreshAllStatusBases } from './statusCheckBase';
 import { refreshAllStatuses } from './status';
 import { LAYOUT_VERSION } from '$lib/layout/geometry';
@@ -428,13 +428,13 @@ async function runLoad(seq: number, light: boolean, opts: LoadOptions) {
     }
     logError('Config load', error);
     // A quiet retry that fails over held data leaves it on show: it never swaps a page for a card.
-    if (!quiet || get(config) === null) configError.set(error instanceof Error && error.message ? error.message : 'HOPS gave no reason');
+    if (!quiet || get(config) === null) configError.set(errorReason(error));
     // A held index whose reload failed: the other dashboards are not coming either.
     // A quiet retry replaces a background load that was on its way, so waiting on it ends here too.
     if (hasPartialDashboards(get(config)) && (!quiet || get(otherDashboards) === 'loading')) {
-      otherDashboards.set({ error: message(error, 'the request failed') });
+      otherDashboards.set({ error: errorReason(error) });
     }
-    if (quiet && get(showingKept)) keptFailure.set(message(error, 'the request failed'));
+    if (quiet && get(showingKept)) keptFailure.set(errorReason(error));
   } finally {
     if (seq === loadSeq) configLoading.set(false);
   }
@@ -497,7 +497,7 @@ async function loadRest(seq: number, afterMismatch: boolean): Promise<void> {
   } catch (error) {
     if (seq !== loadSeq) return; // superseded: the newer load reports its own outcome
     logError('Other dashboards load', error);
-    otherDashboards.set({ error: message(error, 'the request failed') });
+    otherDashboards.set({ error: errorReason(error) });
     throw error;
   }
   if (seq !== loadSeq) return; // superseded: the newer load fetches its own
@@ -594,7 +594,7 @@ export async function forgetSignedInView(): Promise<void> {
   } catch (error) {
     // The admin answers are no longer kept (swMayCache); this clears copies an older HOPS kept.
     logError('Dropping the offline copies of the dashboards', error);
-    toast.error(`Couldn't clear this browser's offline copy of the dashboards: ${message(error, 'the request failed')}`);
+    toast.error(`Couldn't clear this browser's offline copy of the dashboards: ${errorReason(error)}`);
   }
   const id = (get(page) as { route?: { id?: string | null } } | undefined)?.route?.id;
   const viewer = id === '/' || id === '/[dashboard]';
@@ -671,7 +671,7 @@ export async function fetchDashboard(id: string): Promise<void> {
       return;
     }
     logError('Dashboard load', error);
-    settle({ error: message(error, 'the request failed') });
+    settle({ error: errorReason(error) });
   }
 }
 
@@ -773,7 +773,7 @@ async function refreshNotices(): Promise<void> {
   } catch (error) {
     if (mine !== refreshSeq) return; // superseded: the newer read reports its own outcome
     logError('Notices refresh', error);
-    const why = error instanceof Error && error.message ? error.message : 'the request failed';
+    const why = errorReasonInline(error);
     noticesStale.set(why);
     toast.error(`Couldn't refresh the notices and dashboard display settings: ${why} (reload to update them).`);
   }

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { config, migrationNoticesDismissed, noticesStale, dismissServerNotice } from '$lib/stores/config';
   import { toast } from '$lib/stores/toast';
-  import { logError } from '$lib/utils/errors';
+  import { logError, errorReason } from '$lib/utils/errors';
   import Icon from '@iconify/svelte';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
 
@@ -21,7 +21,7 @@
       await dismissServerNotice(id);
     } catch (e) {
       logError('Dismiss notice', e);
-      toast.error(`Couldn't dismiss the notice: ${e instanceof Error && e.message ? e.message : 'the request failed'}`);
+      toast.error(`Couldn't dismiss the notice: ${errorReason(e)}`);
     } finally {
       dismissing[id] = false;
     }

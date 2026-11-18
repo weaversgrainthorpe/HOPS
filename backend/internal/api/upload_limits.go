@@ -84,7 +84,7 @@ func (r *Router) readLimitedUpload(w http.ResponseWriter, req *http.Request, kin
 			writeJSONError(w, uploadTooLargeMessage(kind, 0, limit), http.StatusRequestEntityTooLarge)
 			return nil, nil, false
 		}
-		writeJSONError(w, "The upload could not be read (malformed form data).", http.StatusBadRequest)
+		writeJSONError(w, "HOPS couldn't read the upload. Try again.", http.StatusBadRequest)
 		return nil, nil, false
 	}
 	// One file per request: a second one would otherwise be ignored silently.
@@ -94,7 +94,7 @@ func (r *Router) readLimitedUpload(w http.ResponseWriter, req *http.Request, kin
 	}
 	file, header, err := req.FormFile("file")
 	if err != nil {
-		writeJSONError(w, "No file provided", http.StatusBadRequest)
+		writeJSONError(w, "Choose a file first.", http.StatusBadRequest)
 		return nil, nil, false
 	}
 	if header.Size > limit {

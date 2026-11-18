@@ -255,7 +255,7 @@ func (r *Router) handleLogin(w http.ResponseWriter, req *http.Request) {
 			writeJSONError(w, "The sign-in details are too long.", http.StatusRequestEntityTooLarge)
 			return
 		}
-		writeJSONError(w, "Invalid JSON", http.StatusBadRequest)
+		writeDevRefusal(w, "Invalid JSON", http.StatusBadRequest)
 		return
 	}
 
@@ -503,7 +503,7 @@ func (r *Router) handleChangePassword(w http.ResponseWriter, req *http.Request) 
 			writeJSONError(w, "The password details are too long.", http.StatusRequestEntityTooLarge)
 			return
 		}
-		writeJSONError(w, "Invalid JSON", http.StatusBadRequest)
+		writeDevRefusal(w, "Invalid JSON", http.StatusBadRequest)
 		return
 	}
 
@@ -527,7 +527,7 @@ func (r *Router) handleChangePassword(w http.ResponseWriter, req *http.Request) 
 		return
 	case err != nil:
 		slog.Error("password change failed", "component", "auth", "error", err)
-		writeJSONError(w, "The password could not be changed (server error); it is unchanged", http.StatusInternalServerError)
+		writeJSONError(w, plainFailureNext("The password wasn't changed", err, "Try again; if it keeps happening, see Settings › Logs."), http.StatusInternalServerError)
 		return
 	}
 
@@ -552,7 +552,7 @@ func (r *Router) handleGetStatus(w http.ResponseWriter, req *http.Request) {
 	// Extract entry ID from URL path
 	entryID := req.URL.Path[len("/api/status/"):]
 	if entryID == "" {
-		writeJSONError(w, "Entry ID required", http.StatusBadRequest)
+		writeDevRefusal(w, "Entry ID required", http.StatusBadRequest)
 		return
 	}
 
@@ -618,7 +618,7 @@ func (r *Router) handleGetStatusBatch(w http.ResponseWriter, req *http.Request) 
 		}
 	}
 	if len(ids) == 0 {
-		writeJSONError(w, "Entry IDs required (id=a&id=b)", http.StatusBadRequest)
+		writeDevRefusal(w, "Entry IDs required (id=a&id=b)", http.StatusBadRequest)
 		return
 	}
 	if len(ids) > maxStatusBatch {
@@ -1160,7 +1160,7 @@ func (r *Router) handleExportConfig(w http.ResponseWriter, req *http.Request) {
 		exportType = "dashboards"
 		filename = "hops-all-dashboards"
 	case scope != "":
-		writeJSONError(w, "Unknown export scope "+strconv.Quote(scope)+": use scope=dashboards (without dashboardId) for Export all", http.StatusBadRequest)
+		writeDevRefusal(w, "Unknown export scope "+strconv.Quote(scope)+": use scope=dashboards (without dashboardId) for Export all", http.StatusBadRequest)
 		return
 	}
 
@@ -2823,7 +2823,7 @@ func (r *Router) handleUploadBackground(w http.ResponseWriter, req *http.Request
 		if rerr := os.Remove(destPath); rerr != nil {
 			slog.Warn("background upload: could not remove the file after a failed save", "component", "backgrounds", "path", destPath, "error", rerr)
 		}
-		writeJSONError(w, "The image was received but could not be saved as a background", http.StatusInternalServerError)
+		writeJSONError(w, plainFailure("Couldn't add the picture to Settings › Backgrounds", err), http.StatusInternalServerError)
 		return
 	}
 
@@ -2980,7 +2980,7 @@ func (r *Router) handleUploadIcon(w http.ResponseWriter, req *http.Request) {
 		if rerr := os.Remove(destPath); rerr != nil {
 			slog.Warn("icon upload: could not remove the file after a failed save", "component", "icons", "path", destPath, "error", rerr)
 		}
-		writeJSONError(w, "The image was received but could not be saved as an icon", http.StatusInternalServerError)
+		writePlainError(w, http.StatusInternalServerError, "Couldn't add the picture to Your icons", err)
 		return
 	}
 	writeJSON(w, map[string]interface{}{
@@ -3087,7 +3087,7 @@ func (r *Router) handleUpdateBackgroundImage(w http.ResponseWriter, req *http.Re
 
 	imageID := req.URL.Path[len("/api/backgrounds/"):]
 	if imageID == "" {
-		writeJSONError(w, "Image ID required", http.StatusBadRequest)
+		writeDevRefusal(w, "Image ID required", http.StatusBadRequest)
 		return
 	}
 
@@ -3096,7 +3096,7 @@ func (r *Router) handleUpdateBackgroundImage(w http.ResponseWriter, req *http.Re
 		Category string `json:"category"`
 	}
 	if err := decodeJSONBody(req, &update); err != nil {
-		writeJSONError(w, "Invalid JSON", http.StatusBadRequest)
+		writeDevRefusal(w, "Invalid JSON", http.StatusBadRequest)
 		return
 	}
 	// A name is text only (Settings › Backgrounds shows it): not blank when
@@ -3187,7 +3187,7 @@ func (r *Router) handleDeleteBackground(w http.ResponseWriter, req *http.Request
 
 	imageID := req.URL.Path[len("/api/backgrounds/"):]
 	if imageID == "" {
-		writeJSONError(w, "Image ID required", http.StatusBadRequest)
+		writeDevRefusal(w, "Image ID required", http.StatusBadRequest)
 		return
 	}
 
@@ -3227,7 +3227,7 @@ func (r *Router) handleDeleteBackground(w http.ResponseWriter, req *http.Request
 			writeJSONSuccess(w)
 			return
 		}
-		writeJSONError(w, "Image not found", http.StatusNotFound)
+		writeJSONError(w, "That picture is no longer on HOPS. Reload the page.", http.StatusNotFound)
 		return
 	}
 

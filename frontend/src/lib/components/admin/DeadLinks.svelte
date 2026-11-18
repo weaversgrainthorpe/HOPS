@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { errorReason } from '$lib/utils/errors';
   // Settings › Dashboards: tiles whose status check has failed without a break for longer than
   // Settings › Global settings › Status checks › "Treat a link as dead after". Each row has the reports' row
   // actions (ReportRowActions): Locate, Edit… (fix the address), Open address and Delete. A deleted
@@ -27,7 +28,7 @@
       report = await getDeadLinks();
     } catch (e) {
       report = null;
-      loadError = e instanceof Error ? e.message : 'HOPS gave no reason';
+      loadError = errorReason(e);
     } finally {
       loading = false;
     }

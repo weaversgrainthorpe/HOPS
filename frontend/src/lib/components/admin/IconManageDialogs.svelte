@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { errorReason } from '$lib/utils/errors';
   /**
    * THE icon management dialogs, shared by Settings › Icons and the icon picker (tile, folder and
    * tab dialogs), so the same action has the same capability wherever it is reached:
@@ -81,7 +82,6 @@
   let counts = $derived(categoryCounts(lib.icons));
   const categoryName = (id: string) => categories.find((c) => c.id === id)?.name ?? id;
 
-  const errText = (e: unknown, fallback: string) => (e instanceof Error && e.message ? e.message : fallback);
 
   // ── Edit (rename / recategorise): the shared Edit picture dialog ──
   let editing = $state<IconRow | null>(null);
@@ -114,7 +114,7 @@
       const all = await loadUses();
       return { uses: Object.hasOwn(all, id) ? all[id] : null, why: '' };
     } catch (e) {
-      return { uses: null, why: errText(e, 'the request failed') };
+      return { uses: null, why: errorReason(e) };
     }
   }
 
@@ -149,9 +149,9 @@
         inUse = { icon, uses: e.usage, note: listed ? PUT_TO_USE_SINCE : undefined };
         inUseError = '';
       } else if (inUse) {
-        inUseError = `Couldn't delete "${icon.name}": ${errText(e, 'the request failed')}`;
+        inUseError = `Couldn't delete "${icon.name}": ${errorReason(e)}`;
       } else {
-        toast.error(`Couldn't delete "${icon.name}": ${errText(e, 'the request failed')}`);
+        toast.error(`Couldn't delete "${icon.name}": ${errorReason(e)}`);
       }
     } finally {
       deletingId = null;

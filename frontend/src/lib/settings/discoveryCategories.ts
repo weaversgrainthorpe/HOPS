@@ -9,6 +9,7 @@
  */
 import { writable, get } from 'svelte/store';
 import { getDiscoveryCategories, type DiscoveryCategoryInfo } from '$lib/utils/api';
+import { errorReason } from '$lib/utils/errors';
 
 /** Other comes first in every discovery Category drop-down, then a separator, then A–Z. */
 export const OTHER_CATEGORY = 'other';
@@ -34,7 +35,7 @@ export async function loadDiscoveryCategories(): Promise<string> {
     discoveryCategories.set({ list: r.categories, loaded: true, error: '', usesError: r.usesError ?? '' });
     return '';
   } catch (e) {
-    const error = e instanceof Error && e.message ? e.message : 'the request failed';
+    const error = errorReason(e);
     discoveryCategories.update((s) => ({ ...s, error }));
     return error;
   }

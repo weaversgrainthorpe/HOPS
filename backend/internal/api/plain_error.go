@@ -87,3 +87,16 @@ func countOf(n int, one, many string) string {
 	}
 	return strconv.Itoa(n) + " " + many
 }
+
+// devRefusalCode marks a refusal only a bug in a page can cause (a body that isn't JSON, a missing id,
+// a bad query parameter): the page shows its own plain sentence ("HOPS refused the change as not
+// valid. Reload the page and try again.") and keeps these words for the browser console.
+const devRefusalCode = "developer_refusal"
+
+// writeDevRefusal writes a developer refusal: {"error": message, "status": status, "code":
+// "developer_refusal"}. The message is for developers; users never see it.
+func writeDevRefusal(w http.ResponseWriter, message string, status int) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	writeJSONBody(w, map[string]any{"error": message, "status": status, "code": devRefusalCode})
+}

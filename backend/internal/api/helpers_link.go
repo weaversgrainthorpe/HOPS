@@ -369,7 +369,7 @@ func (r *Router) handleHelperItem(w http.ResponseWriter, req *http.Request) {
 	case id != "" && (sub == "" || sub == "actions"):
 		writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
 	default:
-		writeJSONError(w, "Not found", http.StatusNotFound)
+		writeJSONError(w, "That's no longer on HOPS. Reload the page.", http.StatusNotFound)
 	}
 }
 

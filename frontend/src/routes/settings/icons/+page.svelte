@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { errorReason } from '$lib/utils/errors';
   import { iconSrc } from '$lib/utils/packagedIcon';
   import { onMount } from 'svelte';
   import { listIcons } from '@iconify/svelte';
@@ -158,7 +159,7 @@
       usage = await getIconUsage();
       usageError = null;
     } catch (e) {
-      usageError = errText(e, 'the request failed');
+      usageError = errorReason(e);
     }
   }
 
@@ -173,7 +174,7 @@
       packaged = await getPackagedIcons();
       packagedError = null;
     } catch (e) {
-      packagedError = errText(e, 'the request failed');
+      packagedError = errorReason(e);
     }
   }
 

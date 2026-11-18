@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { errorReason } from '$lib/utils/errors';
   import { onDestroy, onMount, tick } from 'svelte';
   import { afterNavigate } from '$app/navigation';
   import { pageUnsaved, setPageSave } from '$lib/stores/editSession';
@@ -176,7 +177,7 @@
   // Leaving clears the flag; a navigation that keeps this page open sets it again.
   afterNavigate(() => pageUnsaved.set(anyUnsaved));
 
-  const errText = (e: unknown) => (e instanceof Error && e.message ? e.message : 'the request failed');
+  const errText = (e: unknown) => errorReason(e);
 
   /** The SSH script tiles that run on this computer (Remove from HOPS lists them), or null when the
    *  dashboards aren't loaded (then that is said, never "no tiles"). */

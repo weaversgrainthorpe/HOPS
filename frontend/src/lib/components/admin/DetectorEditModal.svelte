@@ -128,7 +128,7 @@
   }
 
   function validate(): string {
-    if (!name.trim()) return 'Name is required';
+    if (!name.trim()) return 'Give the detector a name.';
     if (name.length > 200) return 'Name must be 200 characters or fewer';
     try {
       const ports = parsePorts(portsText);

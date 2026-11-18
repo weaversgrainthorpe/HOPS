@@ -31,7 +31,7 @@ func (r *Router) handleLogs(w http.ResponseWriter, req *http.Request) {
 	if s := q.Get("limit"); s != "" && s != "all" {
 		n, err := strconv.Atoi(s)
 		if err != nil || n < 1 || n > snap.Capacity {
-			writeJSONError(w, "limit must be a number from 1 to "+strconv.Itoa(snap.Capacity)+", or all", http.StatusBadRequest)
+			writeDevRefusal(w, "limit must be a number from 1 to "+strconv.Itoa(snap.Capacity)+", or all", http.StatusBadRequest)
 			return
 		}
 		limit = n
@@ -40,7 +40,7 @@ func (r *Router) handleLogs(w http.ResponseWriter, req *http.Request) {
 	if s := q.Get("level"); s != "" {
 		l, ok := logbuf.ParseLevel(s)
 		if !ok {
-			writeJSONError(w, "level must be debug, info, warn or error", http.StatusBadRequest)
+			writeDevRefusal(w, "level must be debug, info, warn or error", http.StatusBadRequest)
 			return
 		}
 		min = l
