@@ -22,7 +22,7 @@
     background: var(--bg-secondary);
     color: var(--text-primary);
     font: inherit;
-    font-size: 0.875rem;
+    font-size: var(--font-small);
     cursor: pointer;
   }
   .no-icon-btn:hover,

@@ -70,7 +70,7 @@
 <style>
   .gone {
     margin: 0.25rem 0 0;
-    font-size: 0.82rem;
+    font-size: var(--font-small);
     color: var(--text-secondary);
   }
 

@@ -37,7 +37,7 @@
   .bg-failed-badge {
     padding: 0.1rem 0.45rem;
     border-radius: 0.25rem;
-    font-size: 0.72rem;
+    font-size: var(--font-tiny);
     line-height: 1.35;
     font-weight: 500;
     background: var(--danger-solid);

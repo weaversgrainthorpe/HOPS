@@ -385,17 +385,14 @@
     border-radius: 0.375rem;
   }
   .field { display: flex; flex-direction: column; gap: 0.35rem; margin-bottom: 1rem; }
-  .field label { font-weight: 500; color: var(--text-primary); }
   .field input { max-width: 32rem;
   }
   .field input[aria-invalid='true'] { border-color: var(--color-error); }
-  .field small { color: var(--text-secondary); font-size: 0.8rem; }
-  .field-problem { margin: 0; color: var(--color-error-text); font-size: 0.85rem; }
+  .field-problem { margin: 0; color: var(--color-error-text); font-size: var(--font-small); }
   .item-size-row { display: flex; flex-direction: column; gap: 0.35rem; padding: 0 0 0.75rem; border-bottom: 1px solid var(--border); margin-bottom: 0.25rem; }
   .item-size-row .row-label { font-weight: 500; color: var(--text-primary); }
   .item-size-row select { max-width: 16rem;
   }
-  .item-size-row small { color: var(--text-secondary); font-size: 0.8rem; }
   .tabs {
     display: flex;
     gap: 0.25rem;
@@ -412,7 +409,7 @@
     margin-bottom: -1px;
     padding: 0.6rem 1rem;
     color: var(--text-secondary);
-    font-size: 0.95rem;
+    font-size: 1rem;
     font-weight: 500;
     cursor: pointer;
   }
@@ -441,6 +438,6 @@
   .problem {
     margin: 0 auto 0 0;
     color: var(--color-error-text);
-    font-size: 0.85rem;
+    font-size: var(--font-small);
   }
 </style>

@@ -149,7 +149,7 @@
   }
   .where {
     margin: -0.35rem 0 0;
-    font-size: 0.9rem;
+    font-size: var(--font-small);
     color: var(--text-secondary);
   }
   /* One coloured bar: its tone says how it's going or how it ended (theme tokens only). */
@@ -210,13 +210,13 @@
   }
   .note {
     margin: 0;
-    font-size: 0.875rem;
+    font-size: var(--font-small);
     color: var(--text-secondary);
     font-style: italic;
   }
   .log {
     font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-    font-size: 0.8125rem;
+    font-size: var(--font-tiny);
     line-height: 1.4;
     background: var(--bg-primary);
     border: 1px solid var(--border);

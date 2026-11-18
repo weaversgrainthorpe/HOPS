@@ -359,7 +359,7 @@
     gap: 0.35rem;
     margin: 0;
     color: var(--text-secondary);
-    font-size: 0.8125rem;
+    font-size: var(--font-tiny);
   }
   .unsaved-slot {
     display: inline-grid;
@@ -372,7 +372,7 @@
     grid-area: 1 / 1;
     visibility: hidden;
     padding-left: 18px;
-    font-size: 0.875rem;
+    font-size: var(--font-small);
     font-weight: 600;
     white-space: nowrap;
   }
@@ -393,7 +393,7 @@
     display: inline-flex;
     align-items: center;
     color: var(--color-warning-text);
-    font-size: 0.875rem;
+    font-size: var(--font-small);
     font-weight: 600;
     white-space: nowrap;
   }

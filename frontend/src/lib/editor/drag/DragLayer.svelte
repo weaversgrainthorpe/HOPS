@@ -214,7 +214,7 @@
   }
   .ghost-label {
     font-weight: 600;
-    font-size: 0.875rem;
+    font-size: var(--font-small);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -257,7 +257,7 @@
     justify-content: center;
     background: var(--accent-solid);
     color: var(--on-accent);
-    font-size: 0.75rem;
+    font-size: var(--font-tiny);
     font-weight: 700;
     font-variant-numeric: tabular-nums;
   }
@@ -314,7 +314,7 @@
     border-radius: 0.375rem;
     background: color-mix(in srgb, var(--bg-primary) 85%, transparent);
     color: var(--text-primary);
-    font-size: 0.75rem;
+    font-size: var(--font-tiny);
     font-weight: 600;
     white-space: nowrap;
   }
@@ -324,7 +324,7 @@
     border-radius: 0.375rem;
     background: var(--accent-solid);
     color: var(--on-accent);
-    font-size: 0.8125rem;
+    font-size: var(--font-tiny);
     font-weight: 600;
     white-space: nowrap;
   }
@@ -338,7 +338,7 @@
     border-radius: 0.375rem;
     background: var(--danger-solid);
     color: white;
-    font-size: 0.8125rem;
+    font-size: var(--font-tiny);
   }
   /* The live "cols × rows" of a folder inside a folder's maximum: a plain readout, not a warning. */
   .reason.readout {

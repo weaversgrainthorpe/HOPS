@@ -32,7 +32,7 @@
     border: 2px dashed var(--color-error);
     border-radius: 0.5rem;
     color: var(--color-error-text);
-    font-size: 0.8rem;
+    font-size: var(--font-tiny);
     overflow-wrap: anywhere;
   }
   .reason { opacity: 0.8; }

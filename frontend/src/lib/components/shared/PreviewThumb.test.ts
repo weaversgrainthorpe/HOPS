@@ -114,7 +114,7 @@ describe('PreviewThumb', () => {
 		expect(src).toContain('placeCard(');
 		expect(src).toMatch(/\.preview-pop \{[^}]*border-radius: 0\.5rem;/);
 		expect(src).toMatch(/\.pop-name \{[^}]*font-size: 1rem;/);
-		expect(src).toMatch(/\.pop-source \{[^}]*font-size: 0\.875rem;/);
+		expect(src).toMatch(/\.pop-source \{[^}]*font-size: var\(--font-small\);/);
 		expect(src).toContain('animation: preview-in');
 	});
 });

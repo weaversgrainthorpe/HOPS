@@ -507,27 +507,14 @@
   .one-size.off label {
     color: var(--text-secondary);
   }
-  label,
-  legend,
-  .label {
-    font-weight: 500;
-    font-size: 0.875rem;
-    color: var(--text-primary);
-  }
-
-  small {
-    color: var(--text-secondary);
-  }
   /* Text in this dialog reaches 4.5:1 on every preset, light and dark (theme tokens; the plain error and accent colours don't). */
   .problem {
     margin: 0;
     color: var(--color-error-text);
-    font-size: 0.875rem;
+    font-size: var(--font-small);
   }
   .hint {
     margin: 0.25rem 0 0;
-    font-size: 0.875rem;
-    opacity: 0.85;
   }
   /* Room between the icon field (TileIconField) and "When minimised, show". */
   .icon-field {
@@ -564,7 +551,7 @@
     border-radius: 0.5rem;
     cursor: pointer;
     font-weight: 400;
-    font-size: 0.8rem;
+    font-size: var(--font-tiny);
     text-align: center;
   }
   .shape-choice.chosen {
@@ -614,7 +601,7 @@
     gap: 0.5rem;
   }
   .background-status {
-    font-size: 0.875rem;
+    font-size: var(--font-small);
   }
   .legacy-colour {
     display: flex;
@@ -633,12 +620,12 @@
   .legacy-text {
     margin: 0;
     flex: 1 1 14rem;
-    font-size: 0.875rem;
+    font-size: var(--font-small);
     color: var(--text-secondary);
   }
   .colour-note {
     margin: 0.75rem 0 0;
-    font-size: 0.875rem;
+    font-size: var(--font-small);
     color: var(--text-primary);
   }
   .fit-row {
@@ -675,7 +662,7 @@
     order: 1;
     flex-basis: 100%;
     margin: 0;
-    font-size: 0.875rem;
+    font-size: var(--font-small);
     color: var(--text-secondary);
   }
   /* Placeholders readable (>= 4.5:1 on every preset); the browser default grey is 3.2–4.2:1. */

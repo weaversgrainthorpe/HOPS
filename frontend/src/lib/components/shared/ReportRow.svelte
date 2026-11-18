@@ -141,19 +141,19 @@
   }
   .path {
     color: var(--text-secondary);
-    font-size: 0.85rem;
+    font-size: var(--font-small);
     overflow-wrap: anywhere;
   }
   .text :global(.detail) {
     color: var(--text-secondary);
-    font-size: 0.85rem;
+    font-size: var(--font-small);
     overflow-wrap: anywhere;
   }
   .text :global(.detail code) {
-    font-size: 0.8rem;
+    font-size: var(--font-tiny);
   }
   .text :global(.note) {
-    font-size: 0.85rem;
+    font-size: var(--font-small);
     color: var(--color-warning);
     overflow-wrap: anywhere;
   }

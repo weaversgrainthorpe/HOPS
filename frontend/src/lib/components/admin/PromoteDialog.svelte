@@ -144,22 +144,19 @@
 </Modal>
 
 <style>
-  .problem { margin: 0 0 0.5rem; color: var(--color-error-text); font-size: 0.9rem; }
+  .problem { margin: 0 0 0.5rem; color: var(--color-error-text); font-size: var(--font-small); }
   .body { display: flex; flex-direction: column; gap: 0.75rem; }
   .where { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.35rem; }
-  .where legend { font-weight: 500; font-size: 0.875rem; margin-bottom: 0.25rem; }
-  .where label { display: inline-flex; align-items: center; gap: 0.4rem; font-size: 0.9rem; cursor: pointer; }
-  .lbl { font-weight: 500; font-size: 0.875rem; }
+  .where legend { margin-bottom: 0.25rem; }
+  .where label { display: inline-flex; align-items: center; gap: 0.4rem; cursor: pointer; }
+  .lbl { font-weight: 500; font-size: var(--font-small); }
   .field { display: flex; flex-direction: column; gap: 0.3rem; }
-  .field label { font-weight: 500; font-size: 0.875rem; }
-
-  .hint { font-size: 0.8rem; color: var(--text-secondary); }
-  .why { margin: 0; color: var(--color-warning-text); font-size: 0.85rem; }
-  .preview p { margin: 0 0 0.4rem; color: var(--text-secondary); font-size: 0.85rem; }
+  .why { margin: 0; color: var(--color-warning-text); font-size: var(--font-small); }
+  .preview p { margin: 0 0 0.4rem; color: var(--text-secondary); font-size: var(--font-small); }
   .chips { display: flex; flex-wrap: wrap; gap: 0.4rem; }
   .chip {
     display: inline-flex; align-items: center; gap: 0.3rem; padding: 0.2rem 0.55rem;
-    border: 1px solid var(--border); border-radius: 999px; font-size: 0.8rem;
+    border: 1px solid var(--border); border-radius: 999px; font-size: var(--font-tiny);
   }
   .chip .n { color: var(--text-secondary); }
   .actions { display: flex; justify-content: flex-end; gap: 0.5rem; width: 100%; }

@@ -80,7 +80,7 @@
   }
   .hc-desc {
     margin-top: 0.15rem;
-    font-size: 0.875rem;
+    font-size: var(--font-small);
     line-height: 1.35;
     color: var(--text-secondary);
     white-space: pre-line;
@@ -93,7 +93,7 @@
   }
   .hc-line {
     margin-top: 0.25rem;
-    font-size: 0.8125rem;
+    font-size: var(--font-tiny);
     line-height: 1.3;
     color: var(--text-secondary);
   }

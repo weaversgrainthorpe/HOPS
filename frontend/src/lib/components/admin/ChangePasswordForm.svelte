@@ -155,12 +155,6 @@
     gap: 0.5rem;
   }
 
-  label {
-    font-weight: 500;
-    font-size: 0.875rem;
-    color: var(--text-primary);
-  }
-
   .error-message {
     display: flex;
     align-items: center;
@@ -169,7 +163,7 @@
     background: color-mix(in srgb, var(--color-error) 15%, transparent);
     color: var(--color-error-text);
     border-radius: 0.375rem;
-    font-size: 0.875rem;
+    font-size: var(--font-small);
   }
 
   .forced-notice {
@@ -182,7 +176,7 @@
     color: var(--text-primary);
     border-left: 3px solid var(--color-warning);
     border-radius: 0.375rem;
-    font-size: 0.875rem;
+    font-size: var(--font-small);
   }
 
   .success-message {
@@ -198,7 +192,7 @@
 
   .success-message p {
     margin: 0;
-    font-size: 0.875rem;
+    font-size: var(--font-small);
     font-weight: 500;
     color: var(--text-primary);
   }
@@ -206,11 +200,6 @@
   .form-actions {
     display: flex;
     justify-content: flex-end;
-  }
-
-  .hint {
-    font-size: 0.75rem;
-    color: var(--text-secondary);
   }
 
   /* .btn-primary, .btn-secondary styles are defined globally in app.css */

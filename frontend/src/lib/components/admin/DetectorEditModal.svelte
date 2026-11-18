@@ -376,26 +376,25 @@
   .row { display: flex; flex-direction: column; gap: 0.3rem; }
   .row-split { flex-direction: row; gap: 1rem; }
   .row-split > div { flex: 1; display: flex; flex-direction: column; gap: 0.3rem; }
-  label, .label-text { font-weight: 500; font-size: 0.9rem; color: var(--text-primary); }
   input[type="text"], select, textarea {
     width: 100%; box-sizing: border-box;
   }
   textarea { resize: vertical; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
-  .hint { color: var(--text-secondary); font-size: 0.78rem; margin: 0.1rem 0 0; }
+  .hint { margin: 0.1rem 0 0; }
   .hint.inline { display: inline; font-weight: 400; }
   .req { color: var(--color-error-text); }
   fieldset.signatures {
     border: 1px solid var(--border); border-radius: 0.5rem;
     padding: 0.8rem 1rem 1rem; display: flex; flex-direction: column; gap: 0.8rem;
   }
-  fieldset.signatures legend { font-weight: 600; font-size: 0.9rem; padding: 0 0.5rem; }
+  fieldset.signatures legend { padding: 0 0.5rem; }
   .check { display: inline-flex; gap: 0.4rem; align-items: center; cursor: pointer; }
   .enabled-row { display: flex; flex-direction: column; gap: 0.3rem; justify-content: center; }
   .error {
     background: color-mix(in srgb, var(--color-error) 10%, transparent); color: var(--color-error-text);
     border: 1px solid color-mix(in srgb, var(--color-error) 35%, transparent);
     border-radius: 0.4rem; padding: 0.5rem 0.8rem;
-    font-size: 0.9rem;
+    font-size: var(--font-small);
   }
   .footer { display: flex; justify-content: flex-end; gap: 0.5rem; padding-top: 0.5rem; }
 </style>

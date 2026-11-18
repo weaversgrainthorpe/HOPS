@@ -111,7 +111,7 @@
 <style>
   .description {
     margin: 0 0 1.5rem 0;
-    font-size: 0.875rem;
+    font-size: var(--font-small);
     color: var(--text-secondary);
     line-height: 1.5;
   }
@@ -130,7 +130,7 @@
   .unsaved-note p {
     flex: 1;
     margin: 0;
-    font-size: 0.875rem;
+    font-size: var(--font-small);
   }
   .error-box {
     padding: 0.75rem 1rem;
@@ -139,7 +139,7 @@
     border: 1px solid var(--color-error);
     color: var(--color-error-text);
     background: var(--bg-secondary);
-    font-size: 0.875rem;
+    font-size: var(--font-small);
   }
 
   .export-section {
@@ -158,7 +158,7 @@
 
   .section-description {
     margin: 0 0 1rem 0;
-    font-size: 0.8125rem;
+    font-size: var(--font-tiny);
     color: var(--text-secondary);
   }
 
@@ -188,11 +188,11 @@
   .dashboard-name {
     font-weight: 500;
     color: var(--text-primary);
-    font-size: 0.875rem;
+    font-size: var(--font-small);
   }
 
   .dashboard-path {
-    font-size: 0.75rem;
+    font-size: var(--font-tiny);
     color: var(--accent-text);
     font-family: monospace;
   }

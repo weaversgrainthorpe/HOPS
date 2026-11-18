@@ -83,7 +83,7 @@
     gap: 0.5rem 1.25rem;
     margin-top: 0.75rem;
     color: var(--text-primary);
-    font-size: 0.9rem;
+    font-size: var(--font-small);
   }
 
   .showing,

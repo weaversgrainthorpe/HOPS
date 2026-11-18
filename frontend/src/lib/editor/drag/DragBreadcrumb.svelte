@@ -79,7 +79,7 @@
     border-radius: 999px;
     color: var(--text-secondary);
     font: inherit;
-    font-size: 0.875rem;
+    font-size: var(--font-small);
     padding: 0.35rem 0.75rem;
     white-space: nowrap;
     cursor: inherit;

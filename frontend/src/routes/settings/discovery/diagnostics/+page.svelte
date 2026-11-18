@@ -265,22 +265,22 @@
   .page { color: var(--text-primary); }
   /* .lede ships from app.css */
   .muted { color: var(--text-secondary); }
-  .small { font-size: 0.82rem; }
+  .small { font-size: var(--font-small); }
   .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
-  .hostname { color: var(--text-secondary); font-size: 0.8rem; }
-  .count { color: var(--text-secondary); margin: 0 0 0.5rem; font-size: 0.9rem; }
+  .hostname { color: var(--text-secondary); font-size: var(--font-tiny); }
+  .count { color: var(--text-secondary); margin: 0 0 0.5rem; font-size: var(--font-small); }
 
 
   .section { margin-bottom: 2rem; }
 
   /* table.summary and table.diag chrome ship from .data-table in app.css.
      Only the size-specific tweaks remain. */
-  table.summary th, table.summary td { padding: var(--space-2) var(--space-3); font-size: 0.9rem; }
-  table.diag th, table.diag td { padding: 0.6rem var(--space-3); font-size: 0.9rem; vertical-align: middle; }
+  table.summary th, table.summary td { padding: var(--space-2) var(--space-3); font-size: var(--font-small); }
+  table.diag th, table.diag td { padding: 0.6rem var(--space-3); font-size: var(--font-small); vertical-align: middle; }
   .num { font-variant-numeric: tabular-nums; }
 
   .icon-cell { width: 36px; text-align: center; }
   .actions-col { width: 1%; white-space: nowrap; }
   .actions { display: flex; gap: 0.5rem; align-items: center; }
-  .hash { font-size: 0.72rem; color: var(--text-secondary); }
+  .hash { font-size: var(--font-tiny); color: var(--text-secondary); }
 </style>

@@ -143,7 +143,7 @@
     display: flex;
     flex-direction: column;
     gap: 0.25rem;
-    font-size: 0.85rem;
+    font-size: var(--font-small);
     color: var(--text-secondary);
   }
 
@@ -170,11 +170,6 @@
     max-width: 40px;
     max-height: 40px;
     object-fit: contain;
-  }
-
-  .hint {
-    color: var(--text-secondary);
-    font-size: 0.75rem;
   }
 
   .actions {

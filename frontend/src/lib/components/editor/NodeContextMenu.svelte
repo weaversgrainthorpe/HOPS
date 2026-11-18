@@ -440,7 +440,7 @@
     border-radius: 0.375rem;
     background: transparent;
     color: inherit;
-    font-size: 0.9rem;
+    font-size: var(--font-small);
     text-align: left;
     cursor: pointer;
   }
@@ -484,6 +484,6 @@
   .gone {
     margin: 0.5rem 0.75rem;
     color: var(--color-error-text);
-    font-size: 0.875rem;
+    font-size: var(--font-small);
   }
 </style>

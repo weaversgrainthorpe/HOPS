@@ -286,7 +286,7 @@
   }
 
   .small {
-    font-size: 0.85rem;
+    font-size: var(--font-small);
   }
 
   .online-tip {
@@ -295,7 +295,7 @@
 
   .still-loading {
     margin: 0 0 0.5rem;
-    font-size: 0.85rem;
+    font-size: var(--font-small);
   }
 
   /* One group each (shared/UsageGroup.svelte), in one column like Your icons. */

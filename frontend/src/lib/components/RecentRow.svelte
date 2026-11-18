@@ -133,7 +133,7 @@
   .recent-title {
     flex: 0 0 auto;
     margin: 0;
-    font-size: 0.8125rem;
+    font-size: var(--font-tiny);
     font-weight: 600;
     color: var(--text-secondary);
     letter-spacing: 0.02em;
@@ -149,7 +149,7 @@
     background: var(--bg-secondary);
     border: 1px solid var(--border);
     color: var(--text-primary);
-    font-size: 0.75rem;
+    font-size: var(--font-tiny);
     white-space: nowrap;
     pointer-events: none;
   }
@@ -203,7 +203,7 @@
     border-radius: 0.375rem;
     background: transparent;
     color: var(--text-primary);
-    font-size: 0.875rem;
+    font-size: var(--font-small);
     text-align: left;
     cursor: pointer;
   }

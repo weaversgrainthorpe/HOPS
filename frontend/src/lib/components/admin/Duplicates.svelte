@@ -218,7 +218,7 @@
 
 <style>
   p { margin: 0.4rem 0; line-height: 1.45; }
-  .muted { color: var(--text-secondary); font-size: 0.9rem; }
+  .muted { color: var(--text-secondary); font-size: var(--font-small); }
   .error { color: var(--color-error-text); }
   .scope { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; margin: 0.6rem 0; }
   .addr code { overflow-wrap: anywhere; }

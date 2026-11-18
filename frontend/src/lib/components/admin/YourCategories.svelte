@@ -146,7 +146,7 @@
   }
 
   .small {
-    font-size: 0.85rem;
+    font-size: var(--font-small);
   }
 
   .cat-actions {
@@ -198,7 +198,7 @@
     min-width: 0;
     text-align: right;
     color: var(--text-secondary);
-    font-size: 0.85rem;
+    font-size: var(--font-small);
   }
 
   /* One rule for all three pages: the name and the buttons always share a line; the count sits

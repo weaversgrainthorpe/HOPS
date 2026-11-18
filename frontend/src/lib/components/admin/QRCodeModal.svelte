@@ -173,7 +173,7 @@
 
   .qr-hint {
     margin: 0;
-    font-size: 0.875rem;
+    font-size: var(--font-small);
     color: var(--text-secondary);
     text-align: center;
   }
@@ -191,7 +191,7 @@
   .url-text {
     flex: 1;
     font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-    font-size: 0.8125rem;
+    font-size: var(--font-tiny);
     color: var(--text-primary);
     overflow: hidden;
     text-overflow: ellipsis;

@@ -212,7 +212,7 @@
     display: flex;
     flex-direction: column;
     gap: 0.25rem;
-    font-size: 0.85rem;
+    font-size: var(--font-small);
     color: var(--text-secondary);
   }
 
@@ -227,14 +227,14 @@
     display: inline-flex;
     align-items: center;
     gap: 0.4rem;
-    font-size: 0.9rem;
+    font-size: var(--font-small);
     color: var(--text-primary);
     cursor: pointer;
   }
 
   .meta p {
     margin: 0 0 0.35rem;
-    font-size: 0.9rem;
+    font-size: var(--font-small);
   }
 
   .meta {
@@ -251,7 +251,7 @@
 
   .updating {
     margin: 0 0 0.5rem;
-    font-size: 0.9rem;
+    font-size: var(--font-small);
     font-weight: 600;
     color: var(--text-primary);
   }
@@ -274,7 +274,7 @@
     margin: 0;
     padding: 0.5rem 0.75rem;
     font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
-    font-size: 0.8rem;
+    font-size: var(--font-tiny);
     line-height: 1.45;
   }
 

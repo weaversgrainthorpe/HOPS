@@ -344,7 +344,7 @@
     background: transparent;
     color: var(--sb-text);
     font: inherit;
-    font-size: 0.95rem;
+    font-size: 1rem;
     text-align: left;
     text-decoration: none;
     cursor: pointer;
@@ -394,7 +394,7 @@
     border-left: 3px solid transparent;
     border-radius: 0.3rem;
     color: var(--sb-text);
-    font-size: 0.875rem;
+    font-size: var(--font-small);
     text-decoration: none;
   }
 
@@ -487,7 +487,7 @@
   /* Under "answering with errors": the hand restart list (every kind of install: the server can't say which). */
   .restart-ways {
     margin: 0 0 1rem;
-    font-size: 0.9rem;
+    font-size: var(--font-small);
   }
 
   .settings-content :global(.lede) {
@@ -548,7 +548,7 @@
       border-left: none;
       border: 1px solid var(--sb-border);
       border-radius: 999px;
-      font-size: 0.875rem;
+      font-size: var(--font-small);
     }
 
     .side-item[aria-current='page'] {
@@ -587,7 +587,7 @@
       border-radius: 999px;
       background: var(--bg-secondary);
       color: var(--text-primary);
-      font-size: 0.875rem;
+      font-size: var(--font-small);
       white-space: nowrap;
       text-decoration: none;
     }

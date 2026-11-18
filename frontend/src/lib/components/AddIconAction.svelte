@@ -70,7 +70,7 @@
 {/if}
 
 <style>
-  .known { display: inline-flex; align-items: center; gap: 0.3rem; font-size: 0.85rem; }
+  .known { display: inline-flex; align-items: center; gap: 0.3rem; font-size: var(--font-small); }
   .add { white-space: nowrap; }
-  .fail { font-size: 0.82rem; color: var(--color-error-text); }
+  .fail { font-size: var(--font-small); color: var(--color-error-text); }
 </style>

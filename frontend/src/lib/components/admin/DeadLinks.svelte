@@ -130,6 +130,6 @@
   }
   .muted {
     color: var(--text-secondary);
-    font-size: 0.9rem;
+    font-size: var(--font-small);
   }
 </style>

@@ -134,13 +134,13 @@
     align-items: flex-start;
     margin: 0 0 1rem 0;
     padding: 0.625rem 0.75rem;
-    font-size: 0.875rem;
+    font-size: var(--font-small);
   }
 
   .intro {
     margin: 0 0 1rem 0;
     color: var(--text-secondary);
-    font-size: 0.875rem;
+    font-size: var(--font-small);
   }
 
   form {
@@ -153,12 +153,6 @@
     display: flex;
     flex-direction: column;
     gap: 0.5rem;
-  }
-
-  label {
-    font-weight: 500;
-    font-size: 0.875rem;
-    color: var(--text-primary);
   }
 
   input {
@@ -178,12 +172,12 @@
     background: color-mix(in srgb, var(--color-error) 15%, transparent);
     color: var(--color-error-text);
     border-radius: 0.375rem;
-    font-size: 0.875rem;
+    font-size: var(--font-small);
   }
 
   .forgot {
     margin-top: 1rem;
-    font-size: 0.8125rem;
+    font-size: var(--font-tiny);
     color: var(--text-secondary);
   }
 
@@ -198,7 +192,7 @@
   }
 
   .forgot code {
-    font-size: 0.8125rem;
+    font-size: var(--font-tiny);
   }
 
   .modal-actions {

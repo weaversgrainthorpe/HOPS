@@ -132,7 +132,7 @@
     display: block;
     margin-top: 0.35rem;
     color: var(--text-secondary);
-    font-size: 0.8rem;
+    font-size: var(--font-tiny);
   }
 
   /* Compact "Edit icon" summary row — clickable button that opens the
@@ -199,7 +199,7 @@
   .icon-summary-text {
     flex: 1;
     color: var(--text-secondary);
-    font-size: 0.875rem;
+    font-size: var(--font-small);
   }
 
   .icon-summary-text code {
@@ -213,7 +213,7 @@
     align-items: center;
     gap: 0.3rem;
     color: var(--accent-text);
-    font-size: 0.875rem;
+    font-size: var(--font-small);
     font-weight: 500;
   }
 </style>

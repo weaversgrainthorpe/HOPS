@@ -437,7 +437,7 @@
     color: var(--on-accent);
     border-radius: 0.375rem;
     box-shadow: 0 2px 10px var(--shadow);
-    font-size: 0.8125rem;
+    font-size: var(--font-tiny);
     line-height: 1.2;
   }
   .row {
@@ -609,7 +609,7 @@
     border-radius: 0.375rem;
     background: transparent;
     color: inherit;
-    font-size: 0.875rem;
+    font-size: var(--font-small);
     text-align: left;
     white-space: nowrap;
     cursor: pointer;

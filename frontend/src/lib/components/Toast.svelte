@@ -107,7 +107,7 @@
 
   .toast-message {
     flex: 1;
-    font-size: 0.875rem;
+    font-size: var(--font-small);
     font-weight: 500;
   }
 
@@ -129,7 +129,7 @@
     border: 1px solid rgba(255, 255, 255, 0.6);
     border-radius: 0.25rem;
     padding: 0.2rem 0.6rem;
-    font-size: 0.8125rem;
+    font-size: var(--font-tiny);
     font-weight: 600;
     cursor: pointer;
     color: inherit;

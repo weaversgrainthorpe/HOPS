@@ -545,8 +545,6 @@
   label,
   .field-label {
     margin-top: 0.5rem;
-    font-weight: 600;
-    font-size: 0.9rem;
   }
   input,
   select {
@@ -564,7 +562,7 @@
     color: var(--text-secondary);
   }
   .small {
-    font-size: 0.85rem;
+    font-size: var(--font-small);
     margin: 0.2rem 0 0;
   }
   .error,
@@ -584,7 +582,7 @@
   }
   .presence {
     margin: 0 0 0.75rem;
-    font-size: 0.9rem;
+    font-size: var(--font-small);
   }
   .draft-note {
     margin: 0 0 0.75rem;

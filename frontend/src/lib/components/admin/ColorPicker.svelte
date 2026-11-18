@@ -208,7 +208,7 @@
 
   .color-label {
     font-weight: 500;
-    font-size: 0.875rem;
+    font-size: var(--font-small);
     color: var(--text-primary);
     margin-bottom: 0.5rem;
   }
@@ -287,7 +287,7 @@
     gap: 0.4rem;
     cursor: pointer;
     color: var(--text-secondary);
-    font-size: 0.875rem;
+    font-size: var(--font-small);
     user-select: none;
   }
 
@@ -334,7 +334,7 @@
   }
 
   .custom-picker-text {
-    font-size: 0.875rem;
+    font-size: var(--font-small);
   }
 
   .hex-input {

@@ -78,6 +78,6 @@
   .offline-note {
     margin: 0 0 0.4rem;
     color: var(--text-secondary);
-    font-size: 0.9rem;
+    font-size: var(--font-small);
   }
 </style>

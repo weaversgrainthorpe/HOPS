@@ -100,7 +100,7 @@
     border: 1px solid var(--border);
     padding: 0.75rem;
     border-radius: 0.25rem;
-    font-size: 0.85rem;
+    font-size: var(--font-small);
   }
 
 </style>

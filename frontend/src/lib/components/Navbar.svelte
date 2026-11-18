@@ -877,7 +877,7 @@
   }
 
   .version {
-    font-size: 0.75rem;
+    font-size: var(--font-tiny);
     font-weight: 500;
     color: var(--text-primary);
     background: var(--bg-primary);
@@ -944,7 +944,7 @@
   }
 
   .edit-label {
-    font-size: 0.875rem;
+    font-size: var(--font-small);
     font-weight: 500;
   }
 
@@ -965,7 +965,7 @@
     white-space: nowrap;
     flex-shrink: 0;
     transition: all 0.2s;
-    font-size: 0.875rem;
+    font-size: var(--font-small);
     font-weight: 600;
   }
 
@@ -1007,7 +1007,7 @@
     border: 1px solid var(--border);
     background: transparent;
     color: var(--text-secondary);
-    font-size: 0.8rem;
+    font-size: var(--font-tiny);
     cursor: pointer;
     white-space: nowrap;
     transition: all 0.2s;
@@ -1339,7 +1339,7 @@
     }
 
     .c7 .center-title {
-      font-size: 0.9375rem;
+      font-size: var(--font-small);
     }
 
     /* The compact "Dashboards ▾" never shrinks, so at the last level it becomes an icon. */

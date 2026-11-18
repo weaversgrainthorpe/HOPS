@@ -418,7 +418,7 @@
   }
 
   .mode-desc {
-    font-size: 0.875rem;
+    font-size: var(--font-small);
     color: var(--text-secondary);
   }
 
@@ -495,7 +495,7 @@
   }
 
   .preset-desc {
-    font-size: 0.875rem;
+    font-size: var(--font-small);
     color: var(--text-secondary);
   }
 
@@ -518,7 +518,7 @@
   }
   .recent-note {
     margin: 0.5rem 0 0.75rem;
-    font-size: 0.8125rem;
+    font-size: var(--font-tiny);
     color: var(--text-secondary);
   }
   .recent-clear {

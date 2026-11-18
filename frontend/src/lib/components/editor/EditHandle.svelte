@@ -117,7 +117,7 @@
     /* Hidden, it never takes a click meant for the item (a tile's corner, a short tab). */
     pointer-events: none;
     transition: opacity 0.15s;
-    font-size: 0.85rem;
+    font-size: var(--font-small);
     line-height: 1;
   }
   /* Top-right, inside the item, sized to it and clear of its centre (fitCorner sets the two values).

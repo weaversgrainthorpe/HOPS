@@ -80,7 +80,7 @@
     /* Opaque: a bar sits over a dashboard's background picture. */
     background: color-mix(in srgb, var(--cn-tone) 15%, var(--bg-secondary));
     color: var(--text-primary);
-    font-size: 0.9rem;
+    font-size: var(--font-small);
   }
   .tone-error {
     --cn-tone: var(--color-error);

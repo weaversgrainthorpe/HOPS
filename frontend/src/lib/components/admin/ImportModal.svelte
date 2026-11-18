@@ -299,7 +299,7 @@
 <style>
   .description {
     margin: 0 0 1rem 0;
-    font-size: 0.875rem;
+    font-size: var(--font-small);
     color: var(--text-secondary);
     line-height: 1.5;
   }
@@ -312,7 +312,7 @@
   }
 
   .file-name {
-    font-size: 0.875rem;
+    font-size: var(--font-small);
     color: var(--text-secondary);
   }
 
@@ -418,21 +418,21 @@
 
   .row-meta,
   .hint {
-    font-size: 0.8125rem;
+    font-size: var(--font-tiny);
     color: var(--text-secondary);
   }
 
   /* Fields HOPS doesn't recognise: imported, but said so before the import. */
   .row-unknown {
     margin: 0.25rem 0 0;
-    font-size: 0.8125rem;
+    font-size: var(--font-tiny);
     color: var(--text-secondary);
     overflow-wrap: anywhere;
   }
 
   .nothing-note {
     margin: 0 0 1rem;
-    font-size: 0.875rem;
+    font-size: var(--font-small);
     color: var(--text-secondary);
   }
 
@@ -449,8 +449,6 @@
   .row-choice legend {
     padding: 0;
     margin-bottom: 0.25rem;
-    font-size: 0.875rem;
-    color: var(--text-primary);
   }
 
   .row-choice label {
@@ -459,8 +457,6 @@
     align-items: center;
     gap: 0.375rem;
     min-height: 2rem;
-    font-size: 0.875rem;
-    color: var(--text-primary);
     cursor: pointer;
   }
 
@@ -479,7 +475,7 @@
 
   .formats-title {
     margin: 0 0 0.5rem 0;
-    font-size: 0.875rem;
+    font-size: var(--font-small);
     font-weight: 600;
     color: var(--text-primary);
   }
@@ -491,7 +487,7 @@
   }
 
   .supported-formats li {
-    font-size: 0.875rem;
+    font-size: var(--font-small);
     color: var(--text-secondary);
     margin-bottom: 0.25rem;
   }
@@ -536,7 +532,7 @@
   .checkbox-description {
     width: 100%;
     margin-left: 1.625rem;
-    font-size: 0.8125rem;
+    font-size: var(--font-tiny);
     color: var(--text-secondary);
   }
 

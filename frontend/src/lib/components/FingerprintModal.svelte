@@ -183,15 +183,14 @@
 <style>
   .form { display: flex; flex-direction: column; gap: 1rem; }
   .row { display: flex; flex-direction: column; gap: 0.3rem; }
-  label, .label-text { font-weight: 500; font-size: 0.9rem; color: var(--text-primary); }
   .req { color: var(--color-error-text); }
   input[type="text"] {
     width: 100%; box-sizing: border-box;
   }
   input[readonly] { opacity: 0.7; }
-  .hint { margin: 0; font-size: 0.82rem; color: var(--text-secondary); }
-  .intro { margin: 0; font-size: 0.9rem; color: var(--text-secondary); }
-  .error { background: var(--bg-tertiary); border: 1px solid var(--color-error); border-radius: var(--radius-md); padding: 0.6rem 0.8rem; font-size: 0.9rem; }
+  .hint { margin: 0; }
+  .intro { margin: 0; font-size: var(--font-small); color: var(--text-secondary); }
+  .error { background: var(--bg-tertiary); border: 1px solid var(--color-error); border-radius: var(--radius-md); padding: 0.6rem 0.8rem; font-size: var(--font-small); }
   .site-icon { display: flex; align-items: center; gap: 0.5rem; font-weight: 400; cursor: pointer; }
   .footer { display: flex; gap: 0.5rem; justify-content: flex-end; }
 </style>

@@ -234,7 +234,7 @@
     align-items: baseline;
     row-gap: 0.1rem;
     margin-left: calc(-1 * var(--sep));
-    font-size: 0.85rem;
+    font-size: var(--font-small);
     color: var(--text-secondary);
   }
 

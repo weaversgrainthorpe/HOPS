@@ -83,7 +83,7 @@
   /* A section of the Blocked status checks page, under its list. */
   .custom { margin-top: 1.75rem; }
   p { margin: 0.4rem 0; line-height: 1.45; }
-  .muted { color: var(--text-secondary); font-size: 0.9rem; }
+  .muted { color: var(--text-secondary); font-size: var(--font-small); }
   .head { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; align-items: baseline; justify-content: space-between; }
-  .off { margin-left: 0.4rem; padding: 0 0.4rem; border: 1px solid var(--color-warning); border-radius: 0.3rem; font-size: 0.85rem; }
+  .off { margin-left: 0.4rem; padding: 0 0.4rem; border: 1px solid var(--color-warning); border-radius: 0.3rem; font-size: var(--font-small); }
 </style>

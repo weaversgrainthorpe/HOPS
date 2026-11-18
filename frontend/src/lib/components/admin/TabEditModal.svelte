@@ -233,15 +233,9 @@
     padding: 0;
   }
 
-  .label {
-    font-weight: 500;
-    font-size: 0.875rem;
-    color: var(--text-primary);
-  }
-
   .colour-problem {
     margin: 0.5rem 0 0;
-    font-size: 0.875rem;
+    font-size: var(--font-small);
     color: var(--color-error-text);
   }
 
@@ -270,12 +264,6 @@
     margin-bottom: 1.5rem;
   }
 
-  label {
-    font-weight: 500;
-    font-size: 0.875rem;
-    color: var(--text-primary);
-  }
-
   .modal-actions {
     display: flex;
     gap: 0.75rem;
@@ -297,7 +285,7 @@
     order: 1;
     flex-basis: 100%;
     margin: 0;
-    font-size: 0.875rem;
+    font-size: var(--font-small);
     color: var(--text-secondary);
   }
 
@@ -332,7 +320,7 @@
     gap: 0.5rem;
   }
   .background-status {
-    font-size: 0.875rem;
+    font-size: var(--font-small);
     color: var(--text-secondary);
   }
 </style>

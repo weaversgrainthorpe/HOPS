@@ -21,7 +21,7 @@
     margin: 0;
     padding: 0.6rem 1.1rem;
     color: var(--text-secondary);
-    font-size: 0.9rem;
+    font-size: var(--font-small);
   }
   .failed :global(.load-error) {
     margin: 0;

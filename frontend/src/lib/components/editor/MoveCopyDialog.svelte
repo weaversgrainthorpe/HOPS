@@ -278,11 +278,11 @@
 
 <style>
   .body { display: flex; flex-direction: column; gap: 0.5rem; }
-  .lbl { font-weight: 500; font-size: 0.875rem; }
-  .hint { margin: 0; color: var(--text-secondary); font-size: 0.85rem; }
-  .why { margin: 0; color: var(--color-warning-text); font-size: 0.85rem; }
+  .lbl { font-weight: 500; font-size: var(--font-small); }
+  .hint { margin: 0; }
+  .why { margin: 0; color: var(--color-warning-text); font-size: var(--font-small); }
   .save-first { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
-  .note { margin: 0; color: var(--text-secondary); font-size: 0.8rem; }
+  .note { margin: 0; color: var(--text-secondary); font-size: var(--font-tiny); }
   .actions { display: flex; justify-content: flex-end; gap: 0.5rem; width: 100%; }
   .actions button { display: inline-flex; align-items: center; gap: 0.35rem; }
 </style>

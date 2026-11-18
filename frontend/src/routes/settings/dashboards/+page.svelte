@@ -41,7 +41,7 @@
       border-radius: 0.4rem;
       background: rgba(79, 140, 255, 0.07);
       color: var(--text-secondary);
-      font-size: 0.85rem;
+      font-size: var(--font-small);
       line-height: 1.45;
     }
     .phone-edit-note :global(svg) {

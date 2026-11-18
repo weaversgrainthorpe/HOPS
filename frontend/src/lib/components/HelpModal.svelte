@@ -466,7 +466,7 @@
     border-radius: 0.375rem;
     color: var(--text-secondary);
     cursor: pointer;
-    font-size: 0.875rem;
+    font-size: var(--font-small);
     font-weight: 500;
     transition: all 0.2s;
   }
@@ -499,7 +499,7 @@
   .section-desc {
     margin: 0 0 1rem 0;
     color: var(--text-secondary);
-    font-size: 0.875rem;
+    font-size: var(--font-small);
   }
 
   .shortcut-list {
@@ -533,7 +533,7 @@
     border: 1px solid var(--border);
     border-radius: 0.25rem;
     font-family: monospace;
-    font-size: 0.75rem;
+    font-size: var(--font-tiny);
     font-weight: 600;
     color: var(--text-primary);
     min-width: 1.5rem;
@@ -542,7 +542,7 @@
 
   .desc {
     color: var(--text-secondary);
-    font-size: 0.875rem;
+    font-size: var(--font-small);
   }
 
   .feature-list {
@@ -573,14 +573,14 @@
 
   .feature p {
     margin: 0;
-    font-size: 0.875rem;
+    font-size: var(--font-small);
     color: var(--text-secondary);
     line-height: 1.4;
   }
 
   .version {
     margin-right: auto;
-    font-size: 0.75rem;
+    font-size: var(--font-tiny);
     color: var(--text-secondary);
   }
 

@@ -121,9 +121,6 @@
 
   label {
     display: block;
-    font-weight: 500;
-    font-size: 0.875rem;
-    color: var(--text-primary);
     margin-bottom: 0.5rem;
   }
 
@@ -145,8 +142,6 @@
   small {
     display: block;
     margin-top: 0.25rem;
-    font-size: 0.75rem;
-    color: var(--text-secondary);
   }
 
   /* The note is app.css .info-box; its title sits on a line of its own. */

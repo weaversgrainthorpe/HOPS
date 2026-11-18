@@ -431,29 +431,27 @@
 
   .form { display: flex; flex-direction: column; gap: 1.2rem; }
   .field { display: flex; flex-direction: column; gap: 0.4rem; }
-  .field label { font-weight: 600; font-size: 0.9rem; }
   .field input {
     font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   }
   .field input.invalid { border-color: var(--color-error); }
-  .hint { color: var(--text-secondary); font-size: 0.85rem; }
   .hint code {
     background: var(--bg-tertiary);
     padding: 0.05rem 0.3rem;
     border-radius: var(--radius-sm);
-    font-size: 0.83rem;
+    font-size: var(--font-small);
   }
   .err { color: var(--color-error-text); margin-left: 0.5rem; }
   .count-good {
     margin-top: 0.4rem;
     color: var(--color-success-text);
-    font-size: 0.85rem;
+    font-size: var(--font-small);
     font-weight: 500;
   }
   .count-bad {
     margin-top: 0.4rem;
     color: var(--color-error-text);
-    font-size: 0.85rem;
+    font-size: var(--font-small);
     font-weight: 500;
   }
 
@@ -471,7 +469,7 @@
   .chips.empty { padding: 0.6rem 0.7rem; }
   .chips-empty {
     color: var(--text-secondary);
-    font-size: 0.88rem;
+    font-size: var(--font-small);
     font-style: italic;
   }
   .chip-exclude {
@@ -479,7 +477,7 @@
     border-color: color-mix(in srgb, var(--color-error) 35%, transparent) !important;
   }
   .chip-marker {
-    font-size: 0.68rem;
+    font-size: var(--font-tiny);
     font-weight: 700;
     letter-spacing: 0.04em;
     background: color-mix(in srgb, var(--color-error) 25%, transparent);
@@ -495,12 +493,12 @@
     border: 1px solid var(--border);
     border-radius: 999px;
     padding: 0.2rem 0.55rem 0.2rem 0.7rem;
-    font-size: 0.88rem;
+    font-size: var(--font-small);
   }
   .chip code {
     background: transparent;
     font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-    font-size: 0.88rem;
+    font-size: var(--font-small);
     padding: 0;
   }
   .chip-remove {
@@ -523,8 +521,6 @@
     align-items: stretch;
   }
   .add-row input { flex: 1; }
-
-  .field .label { font-weight: 600; font-size: 0.9rem; }
   .intensity-grid {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
@@ -551,11 +547,11 @@
     align-items: center;
     gap: 0.4rem;
     font-weight: 600;
-    font-size: 0.95rem;
+    font-size: 1rem;
   }
   .intensity-card .card-body {
     color: var(--text-secondary);
-    font-size: 0.83rem;
+    font-size: var(--font-small);
     line-height: 1.35;
   }
   .intensity-card.active {

@@ -131,7 +131,7 @@
   }
   .list {
     flex-basis: 100%;
-    font-size: 0.85rem;
+    font-size: var(--font-small);
   }
   .list ul {
     margin: 0.4rem 0 0;
@@ -142,7 +142,7 @@
   }
   .why {
     flex-basis: 100%;
-    font-size: 0.85rem;
+    font-size: var(--font-small);
   }
   .why.error {
     color: var(--color-error-text);

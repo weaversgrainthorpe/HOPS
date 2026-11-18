@@ -157,6 +157,13 @@
   --font-h1: 1.75rem;
   --font-h2: 1.25rem;
   --font-h3: 1.15rem;
+  /* The two small text sizes (UI rulebook 61), and nothing smaller. --font-small: hints, field errors,
+     alerts, information boxes, toasts. --font-tiny: badges, chip counts, the pager, small buttons,
+     warning pop-ups. Text sizes outside app.css are 1rem and up, or one of these two. */
+  --font-small: 0.875rem;
+  --font-tiny: 0.8125rem;
+  /* THE monospace stack (rulebook 9): only for text typed or compared exactly, never web addresses. */
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
 
   /* Icon-size tokens — drop-in widths for Iconify <Icon> components used
      in similar contexts. Keep table-row icons at --icon-md, hover-controls
@@ -427,7 +434,7 @@ a:focus-visible {
 .filter-toggles button { display: inline-flex; align-items: center; gap: 0.4rem; }
 .filter-toggles button:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
 .filter-toggles .count {
-  font-size: 0.75rem;
+  font-size: var(--font-tiny);
   font-weight: 600;
   padding: 0.05rem 0.4rem;
   min-width: 1.25rem;
@@ -454,8 +461,9 @@ a:focus-visible {
   display: flex;
   flex-direction: column;
   gap: 0.2rem;
-  font-size: 0.85rem;
-  color: var(--text-secondary);
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--text-primary);
   min-width: 0;
   flex: 0 1 20rem;
 }
@@ -612,6 +620,31 @@ a:focus-visible {
   line-height: 1.55;
 }
 
+/* THE hint (UI rulebook 4): a quiet note under its control saying what it takes or what happens. Grey and
+   small, never italic, never inside a problem box. <small> under a field is a hint too. */
+.hint,
+:where(small) {
+  color: var(--text-secondary);
+  font-size: var(--font-small);
+  font-style: normal;
+}
+/* When the field has a problem, the hint stays under the error with clear space between them. */
+.field-error:has(+ .hint, + small) {
+  margin-bottom: var(--space-2);
+}
+
+/* THE field label (UI rulebook 19): above its control, bold, 1rem, the page's text colour. A choice beside
+   a tick box or radio is normal weight. :where() keeps these weak, so a component that needs a different
+   look for something that isn't a field label (a heading, a caption) still can. */
+:where(label, legend, .label, .label-text, .field-label) {
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+:where(label:has(> input[type="checkbox"], > input[type="radio"])) {
+  font-weight: 400;
+}
+
 /* Muted text: THE "Loading…" line (Task 54, audit L5: <p class="muted">Loading…</p> everywhere, no
    spinner and no "Loading X…"). Scoped to <p> so nothing else that happens to be called "muted" (a
    folder's placeholder name on the dashboard, a <span>) changes colour; a component's own .muted wins. */
@@ -652,7 +685,7 @@ p.muted {
   display: inline-flex;
   align-items: center;
   gap: 0.25rem;
-  font-size: 0.78rem;
+  font-size: var(--font-tiny);
   font-weight: 500;
   padding: 0.15rem 0.55rem;
   border-radius: var(--radius-full);
@@ -675,7 +708,7 @@ p.muted {
 /* "Modified" / "Restart" / "Off": a slightly smaller, bolder badge. The words as written, never forced
    capitals (one look with the chips and text that say "Built-in"). */
 .badge--pill {
-  font-size: 0.72rem;
+  font-size: var(--font-tiny);
   font-weight: 600;
 }
 
@@ -720,7 +753,7 @@ p.muted {
   border: none;
   border-radius: var(--radius-md);
   font-weight: 500;
-  font-size: 0.875rem;
+  font-size: var(--font-small);
   /* A link drawn as a button (Open) is as tall as a real one: buttons don't inherit the body's line-height. */
   line-height: normal;
   text-decoration: none;
@@ -804,7 +837,7 @@ button[aria-busy="true"]:disabled {
 /* Smaller button modifier */
 .btn-sm {
   padding: 0.375rem 0.75rem;
-  font-size: 0.8125rem;
+  font-size: var(--font-tiny);
 }
 
 /* The one icon-only button, for a row of actions in a list (Dashboards, Backups, Discovery): a
@@ -815,7 +848,7 @@ button[aria-busy="true"]:disabled {
   padding: 0.375rem;
   min-width: 2.25rem;
   min-height: 2.25rem;
-  font-size: 0.8125rem;
+  font-size: var(--font-tiny);
   line-height: 1;
   text-decoration: none;
   flex: none;
@@ -865,7 +898,7 @@ button[aria-busy="true"]:disabled {
 @media (max-width: 600px) {
   .status-banner {
     flex-wrap: wrap;
-    font-size: 0.85rem;
+    font-size: var(--font-small);
     padding: 0.45rem 0.75rem;
   }
 }
@@ -873,7 +906,7 @@ button[aria-busy="true"]:disabled {
 /* THE line under a field (or at the foot of a dialog) saying what is wrong: one look everywhere. */
 .field-error {
   margin: 0.25rem 0 0;
-  font-size: 0.875rem;
+  font-size: var(--font-small);
   color: var(--color-error-text);
   overflow-wrap: anywhere;
 }
@@ -907,7 +940,7 @@ button[aria-busy="true"]:disabled {
    (shared/ManageLink.svelte): what to manage, where, and in brackets what it does there. */
 .manage-link {
   margin: 0.25rem 0 0.75rem;
-  font-size: 0.85rem;
+  font-size: var(--font-small);
   color: var(--text-secondary);
 }
 
@@ -921,7 +954,7 @@ button[aria-busy="true"]:disabled {
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   color: var(--text-secondary);
-  font-size: 0.875rem;
+  font-size: var(--font-small);
 }
 .info-box > svg {
   flex: none;
@@ -944,7 +977,7 @@ button[aria-busy="true"]:disabled {
   color: var(--color-error-text);
   padding: 0.75rem 1rem;
   border-radius: var(--radius-md);
-  font-size: 0.875rem;
+  font-size: var(--font-small);
 }
 
 .alert-success {
@@ -953,7 +986,7 @@ button[aria-busy="true"]:disabled {
   color: var(--color-success-text);
   padding: 0.75rem 1rem;
   border-radius: var(--radius-md);
-  font-size: 0.875rem;
+  font-size: var(--font-small);
 }
 
 .alert-warning {
@@ -962,7 +995,7 @@ button[aria-busy="true"]:disabled {
   color: var(--color-warning-text);
   padding: 0.75rem 1rem;
   border-radius: var(--radius-md);
-  font-size: 0.875rem;
+  font-size: var(--font-small);
 }
 
 /* Shown, but loaded earlier: the read since then failed (shared/LoadError.svelte says so above it).
@@ -992,7 +1025,7 @@ button[aria-busy="true"]:disabled {
   max-width: min(20rem, calc(100vw - 16px));
   padding: 0.35rem 0.6rem;
   border-radius: 0.375rem;
-  font-size: 0.8125rem;
+  font-size: var(--font-tiny);
   font-weight: 600;
   line-height: 1.35;
   overflow-wrap: anywhere;
@@ -1038,7 +1071,7 @@ button[aria-busy="true"]:disabled {
   border-radius: 0.25rem;
   background: var(--text-primary);
   color: var(--bg-primary);
-  font-size: 0.65rem;
+  font-size: var(--font-tiny);
   font-weight: 700;
   line-height: 1.5;
   pointer-events: none;

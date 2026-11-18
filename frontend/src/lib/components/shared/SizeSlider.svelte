@@ -97,7 +97,7 @@
     flex-direction: column;
     align-items: center;
     transform: translateX(-50%);
-    font-size: 0.75rem;
+    font-size: var(--font-tiny);
     color: var(--text-secondary, inherit);
   }
   .tick {

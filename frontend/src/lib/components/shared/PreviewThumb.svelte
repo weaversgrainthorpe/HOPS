@@ -281,7 +281,7 @@
 
   .pop-source {
     max-width: 160px;
-    font-size: 0.875rem;
+    font-size: var(--font-small);
     line-height: 1.35;
     color: var(--text-secondary);
     overflow-wrap: anywhere;

@@ -122,9 +122,6 @@
     gap: 0.4rem;
   }
   legend {
-    font-weight: 500;
-    font-size: 0.875rem;
-    color: var(--text-primary);
     padding: 0;
     margin-bottom: 0.4rem;
   }
@@ -138,7 +135,7 @@
     display: flex;
     align-items: center;
     gap: 0.3rem;
-    font-size: 0.875rem;
+    font-size: var(--font-small);
     color: var(--text-primary);
     cursor: pointer;
   }
@@ -148,7 +145,7 @@
   .row-text {
     margin: 0;
     color: var(--text-secondary);
-    font-size: 0.85rem;
+    font-size: var(--font-small);
   }
   .row-text.pending {
     font-style: italic;

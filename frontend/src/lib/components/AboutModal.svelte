@@ -71,16 +71,16 @@
            server's only, so 3.2.0-rc1 and 3.2.0 are one version, shown with its label. -->
       {#if backendVersion.split('-')[0] === frontendVersion || backendVersion === '...'}
         <div class="version-item">
-          <span class="label">Version</span>
+          <span class="caption">Version</span>
           <span class="value">{backendVersion === '...' ? frontendVersion : backendVersion}</span>
         </div>
       {:else}
         <div class="version-item">
-          <span class="label">This page</span>
+          <span class="caption">This page</span>
           <span class="value">{frontendVersion}</span>
         </div>
         <div class="version-item">
-          <span class="label">HOPS server</span>
+          <span class="caption">HOPS server</span>
           <span class="value">{backendVersion}</span>
         </div>
       {/if}
@@ -191,7 +191,7 @@
 
   .acronym {
     color: var(--accent-text);
-    font-size: 0.85rem;
+    font-size: var(--font-small);
     font-weight: 500;
     margin: 0;
     letter-spacing: 0.05em;
@@ -199,7 +199,7 @@
 
   .tagline {
     color: var(--text-secondary);
-    font-size: 0.9rem;
+    font-size: var(--font-small);
     margin: 0;
   }
 
@@ -220,8 +220,8 @@
     border-radius: 0.5rem;
   }
 
-  .version-item .label {
-    font-size: 0.75rem;
+  .version-item .caption {
+    font-size: var(--font-tiny);
     color: var(--text-secondary);
   }
 
@@ -235,7 +235,7 @@
   /* The latest-version line: normal body text, never the version-number style above. */
   .latest {
     margin: -0.75rem 0 0.75rem 0;
-    font-size: 0.85rem;
+    font-size: var(--font-small);
     color: var(--text-primary);
     text-align: center;
     overflow-wrap: anywhere;
@@ -275,13 +275,13 @@
 
   .check-now-refused {
     color: var(--color-error-text);
-    font-size: 0.8rem;
+    font-size: var(--font-tiny);
   }
 
   /* The offline copy line: the latest-version line's normal text (never the version-number style). */
   .offline-copy {
     margin: 0 0 0.5rem 0;
-    font-size: 0.85rem;
+    font-size: var(--font-small);
     color: var(--text-primary);
     text-align: center;
     overflow-wrap: anywhere;
@@ -294,7 +294,7 @@
 
   .data-dir {
     margin: 0 0 1.5rem 0;
-    font-size: 0.8rem;
+    font-size: var(--font-tiny);
     color: var(--text-secondary);
     text-align: center;
     overflow-wrap: anywhere;
@@ -328,7 +328,7 @@
     display: flex;
     align-items: center;
     gap: 0.5rem;
-    font-size: 0.875rem;
+    font-size: var(--font-small);
     color: var(--text-primary);
   }
 
@@ -348,7 +348,7 @@
     display: inline-flex;
     align-items: center;
     gap: 0.4rem;
-    font-size: 0.875rem;
+    font-size: var(--font-small);
     font-weight: 500;
   }
 
@@ -360,12 +360,12 @@
 
   .credits p {
     margin: 0 0 0.5rem 0;
-    font-size: 0.75rem;
+    font-size: var(--font-tiny);
     color: var(--text-secondary);
   }
 
   .credits .authors {
-    font-size: 0.85rem;
+    font-size: var(--font-small);
     color: var(--text-primary);
     font-weight: 500;
   }

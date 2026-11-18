@@ -377,7 +377,7 @@
   }
   .search-title {
     margin: 0 auto 0 0;
-    font-size: 0.95rem;
+    font-size: 1rem;
     font-weight: 600;
     color: var(--text-primary);
   }
@@ -391,7 +391,7 @@
     background: transparent;
     border: none;
     color: var(--text-secondary);
-    font-size: 0.85rem;
+    font-size: var(--font-small);
     padding: 0.35rem 0.75rem;
     min-height: 44px;
     cursor: pointer;
@@ -419,13 +419,13 @@
     flex-basis: 100%;
     margin: 0;
     color: var(--text-secondary);
-    font-size: 0.85rem;
+    font-size: var(--font-small);
   }
   .search-not-searched {
     margin: 0;
     padding: 0 1.1rem 0.4rem;
     color: var(--text-secondary);
-    font-size: 0.85rem;
+    font-size: var(--font-small);
   }
   .search-not-searched.failed {
     color: var(--color-error-text);
@@ -457,7 +457,7 @@
 
   kbd {
     font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-    font-size: 0.78rem;
+    font-size: var(--font-tiny);
     background: var(--bg-tertiary);
     border: 1px solid var(--border);
     border-radius: 0.25rem;
@@ -489,12 +489,12 @@
   .search-no-results {
     padding: 1.25rem 1.1rem;
     color: var(--text-secondary);
-    font-size: 0.92rem;
+    font-size: var(--font-small);
   }
   .search-partial-note {
     padding: 0.5rem 1.1rem 0;
     color: var(--text-secondary);
-    font-size: 0.85rem;
+    font-size: var(--font-small);
   }
 
   .search-failed {
@@ -512,7 +512,7 @@
     padding: 0.6rem 1.1rem;
     border-top: 1px solid var(--border);
     color: var(--text-secondary);
-    font-size: 0.85rem;
+    font-size: var(--font-small);
   }
 
   .search-results {
@@ -558,7 +558,7 @@
 
   .result-name {
     font-weight: 600;
-    font-size: 0.95rem;
+    font-size: 1rem;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -566,7 +566,7 @@
 
   .result-meta {
     color: var(--text-secondary);
-    font-size: 0.82rem;
+    font-size: var(--font-small);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;

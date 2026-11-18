@@ -198,7 +198,7 @@
     border: 1px solid var(--border);
     border-radius: 0.4rem;
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
-    font-size: 0.8rem;
+    font-size: var(--font-tiny);
     font-weight: 400;
     white-space: nowrap;
   }

@@ -435,7 +435,7 @@
     border-radius: 0.5rem;
     background: var(--bg-secondary);
     color: var(--text-primary);
-    font-size: 0.875rem;
+    font-size: var(--font-small);
     cursor: pointer;
   }
   .recent-chip:hover,
@@ -477,7 +477,7 @@
     border-radius: 0.25rem;
     background: var(--danger-solid);
     color: #fff;
-    font-size: 0.7rem;
+    font-size: var(--font-tiny);
     line-height: 1.2;
     text-align: center;
     z-index: 2;
@@ -592,7 +592,7 @@
 
   .note-body {
     margin-top: 0.4rem;
-    font-size: 0.9rem;
+    font-size: var(--font-small);
     color: var(--text-secondary);
     line-height: 1.45;
     white-space: pre-wrap;

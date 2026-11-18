@@ -1285,7 +1285,7 @@
 
   .tab-colour-note {
     margin: 0.5rem 0 0;
-    font-size: 0.875rem;
+    font-size: var(--font-small);
     color: var(--color-error-text);
   }
 
@@ -1398,8 +1398,6 @@
   }
 
   .empty-dashboard .hint {
-    font-size: 0.875rem;
-    opacity: 0.8;
     max-width: 32rem;
   }
 

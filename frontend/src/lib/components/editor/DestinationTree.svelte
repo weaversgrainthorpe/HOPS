@@ -213,7 +213,7 @@
     list-style: none; margin: 0; padding: 0.25rem; max-height: 50vh; overflow: auto;
     border: 1px solid var(--border); border-radius: 0.375rem; background: var(--bg-secondary);
   }
-  .row { display: flex; align-items: center; gap: 0.25rem; padding: 0.25rem 0.4rem; border-radius: 0.25rem; cursor: pointer; color: var(--text-primary); font-size: 0.9rem; }
+  .row { display: flex; align-items: center; gap: 0.25rem; padding: 0.25rem 0.4rem; border-radius: 0.25rem; cursor: pointer; color: var(--text-primary); font-size: var(--font-small); }
   .row:hover { background: var(--bg-tertiary); }
   .row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
   .row.sel { background: var(--accent-solid); color: var(--on-accent); }
@@ -223,5 +223,5 @@
   .row.off:not(:has(.chev button)) { cursor: not-allowed; }
   .name { display: inline-flex; align-items: center; gap: 0.35rem; }
   .chev { width: 1.1rem; display: inline-flex; background: none; border: 0; padding: 0; color: inherit; cursor: pointer; }
-  .why-inline { margin-left: auto; font-size: 0.75rem; opacity: 0.85; }
+  .why-inline { margin-left: auto; font-size: var(--font-tiny); opacity: 0.85; }
 </style>

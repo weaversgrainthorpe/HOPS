@@ -534,7 +534,7 @@
     border-radius: 0.375rem;
     background: var(--bg-tertiary);
     color: var(--text-primary);
-    font-size: 0.875rem;
+    font-size: var(--font-small);
   }
 
   .body {
@@ -577,7 +577,7 @@
   .custom-icon-label {
     flex: 1;
     color: var(--text-primary);
-    font-size: 0.9rem;
+    font-size: var(--font-small);
   }
 
   .clear-icon-btn {
@@ -620,10 +620,6 @@
     font-style: italic;
   }
 
-  .hint {
-    color: var(--text-secondary);
-  }
-
 
   .suggestions {
     position: absolute;
@@ -649,7 +645,7 @@
     cursor: pointer;
     color: var(--text-primary);
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-    font-size: 0.85rem;
+    font-size: var(--font-small);
   }
 
   .suggestions li.active {
@@ -708,7 +704,7 @@
 
   .suggest-status {
     margin: 0;
-    font-size: 0.8rem;
+    font-size: var(--font-tiny);
     color: var(--text-secondary);
   }
 

@@ -470,14 +470,14 @@
 
   .order-note {
     margin: 0 0 0.25rem;
-    font-size: 0.875rem;
+    font-size: var(--font-small);
     line-height: 1.45;
     color: var(--text-secondary);
   }
 
   .order-changes p {
     margin: 0.4rem 0;
-    font-size: 0.9rem;
+    font-size: var(--font-small);
     color: var(--color-warning-text);
   }
 
@@ -538,14 +538,14 @@
   .path {
     margin: 0.25rem 0;
     color: var(--accent-text);
-    font-size: 0.875rem;
+    font-size: var(--font-small);
     font-family: monospace;
   }
 
   .meta {
     margin: 0.5rem 0 0 0;
     color: var(--text-secondary);
-    font-size: 0.875rem;
+    font-size: var(--font-small);
   }
 
   /* Wraps onto a second line when the row is narrow, so nothing runs past the edge. */
@@ -576,12 +576,6 @@
     display: flex;
     flex-direction: column;
     gap: 0.25rem;
-  }
-
-  .field label {
-    font-size: 0.75rem;
-    font-weight: 500;
-    color: var(--text-secondary);
   }
 
   .field label .optional {

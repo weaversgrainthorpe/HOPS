@@ -13,7 +13,7 @@
 <style>
   .source-tag {
     display: inline-block;
-    font-size: 0.75rem;
+    font-size: var(--font-tiny);
     padding: 0 0.35rem;
     border: 1px solid var(--border);
     border-radius: 9999px;

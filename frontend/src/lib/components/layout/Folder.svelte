@@ -1734,7 +1734,7 @@
     height: 16px;
     padding: 0 0.35rem 0 16px;
     border-radius: 8px;
-    font-size: 0.6875rem;
+    font-size: var(--font-tiny);
     line-height: 16px;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -1754,7 +1754,7 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: 0.6875rem;
+    font-size: var(--font-tiny);
     font-weight: 700;
     line-height: 1;
   }
@@ -1812,7 +1812,7 @@
     overflow: hidden;
     white-space: nowrap;
     text-overflow: clip;
-    font-size: 0.7rem;
+    font-size: var(--font-tiny);
     font-weight: 600;
     font-variant-numeric: tabular-nums;
     opacity: 0.8;
@@ -1844,7 +1844,7 @@
     border-radius: 0.25rem;
     background: var(--bg-primary);
     color: var(--text-primary);
-    font-size: 0.7rem;
+    font-size: var(--font-tiny);
     font-weight: 600;
     line-height: 1.4;
     white-space: nowrap;
@@ -1883,7 +1883,7 @@
     gap: 0.25rem;
     flex: none;
     color: var(--color-error-text);
-    font-size: 0.75rem;
+    font-size: var(--font-tiny);
   }
   .bar-box-notes button.bar-fix {
     position: relative;
@@ -2037,7 +2037,7 @@
     left: 0;
     z-index: 20;
     white-space: nowrap;
-    font-size: 0.6875rem;
+    font-size: var(--font-tiny);
     font-weight: 600;
     line-height: 1.3;
     padding: 2px 6px;
@@ -2183,7 +2183,7 @@
     min-width: 0;
     overflow: hidden;
     z-index: 1;
-    font-size: 0.875rem;
+    font-size: var(--font-small);
     font-weight: 600;
     line-height: 24px;
   }
@@ -2218,7 +2218,7 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-size: 0.6875rem;
+    font-size: var(--font-tiny);
     font-weight: 600;
     font-style: normal;
     line-height: 1.3;
@@ -2252,7 +2252,7 @@
     margin: 0;
     padding: 4px 8px;
     border-radius: 0.25rem;
-    font-size: 0.75rem;
+    font-size: var(--font-tiny);
     font-weight: 600;
     line-height: 1.125rem;
     text-align: center;
@@ -2304,7 +2304,7 @@
   .nested-name {
     flex: 1 1 auto;
     min-width: 0;
-    font-size: 0.9375rem;
+    font-size: var(--font-small);
     font-weight: 600;
     white-space: nowrap;
   }
@@ -2553,12 +2553,12 @@
     right: 0.15rem;
   }
   .empty-note {
-    font-size: 0.75rem;
+    font-size: var(--font-tiny);
     color: var(--text-secondary);
   }
   .empty-note.open-empty {
     margin: auto;
-    font-size: 0.875rem;
+    font-size: var(--font-small);
   }
   .empty-note.unreadable {
     color: var(--color-error-text);
@@ -2566,7 +2566,7 @@
   }
   /* A minimised folder's notes sit in the icon's square. */
   .folder-collapsed-tile .empty-note {
-    font-size: 0.6875rem;
+    font-size: var(--font-tiny);
     line-height: 1.1;
     text-align: center;
   }

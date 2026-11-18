@@ -1055,12 +1055,10 @@
 
 <style>
   .hint {
-    color: var(--text-secondary);
-    font-size: 0.9rem;
     margin: 0;
   }
   .small {
-    font-size: 0.85rem;
+    font-size: var(--font-small);
   }
   .muted {
     color: var(--text-secondary);
@@ -1096,10 +1094,10 @@
     border: 1px solid var(--border);
     border-radius: var(--radius-md);
     background: var(--bg-secondary);
-    font-size: 0.9rem;
+    font-size: var(--font-small);
   }
   .how b {
-    font-size: 0.75rem;
+    font-size: var(--font-tiny);
     letter-spacing: 0.04em;
     text-transform: uppercase;
     color: var(--accent-solid);
@@ -1207,7 +1205,7 @@
     background: var(--color-error);
   }
   .pill {
-    font-size: 0.8rem;
+    font-size: var(--font-tiny);
     font-weight: 600;
     padding: 0.05rem 0.6rem;
     border-radius: 999px;
@@ -1231,7 +1229,7 @@
   }
   .facts {
     color: var(--text-secondary);
-    font-size: 0.88rem;
+    font-size: var(--font-small);
     overflow-wrap: anywhere;
   }
   .facts b {
@@ -1246,7 +1244,7 @@
     align-items: center;
     gap: 0.2rem;
     padding: 0.3rem 0.7rem;
-    font-size: 0.85rem;
+    font-size: var(--font-small);
   }
   .menu {
     position: absolute;
@@ -1283,11 +1281,11 @@
   }
   .menu .t {
     font-weight: 600;
-    font-size: 0.9rem;
+    font-size: var(--font-small);
     color: var(--text-primary);
   }
   .menu .d {
-    font-size: 0.8rem;
+    font-size: var(--font-tiny);
     color: var(--text-secondary);
   }
   .menu .danger .t {
@@ -1313,7 +1311,7 @@
     gap: 0.5rem 0.75rem;
     padding: 0.5rem 0.75rem;
     border-radius: var(--radius-md);
-    font-size: 0.88rem;
+    font-size: var(--font-small);
   }
   .banner.warn {
     color: var(--color-warning-text);
@@ -1325,10 +1323,10 @@
   }
   .small-btn {
     padding: 0.25rem 0.65rem;
-    font-size: 0.82rem;
+    font-size: var(--font-small);
   }
   .notice {
-    font-size: 0.88rem;
+    font-size: var(--font-small);
     color: var(--color-warning-text);
   }
   /* Scripts */
@@ -1346,7 +1344,7 @@
     gap: 0.35rem;
   }
   .chip {
-    font-size: 0.82rem;
+    font-size: var(--font-small);
     padding: 0.05rem 0.6rem;
     border: 1px solid var(--border);
     border-radius: 999px;
@@ -1356,7 +1354,7 @@
   .ignored {
     margin: 0;
     padding-left: 1.25rem;
-    font-size: 0.85rem;
+    font-size: var(--font-small);
   }
   /* Commands */
   .cmd {
@@ -1373,7 +1371,7 @@
     border: 1px solid var(--border);
     border-radius: var(--radius-md);
     background: var(--bg-primary);
-    font-size: 0.8rem;
+    font-size: var(--font-tiny);
     white-space: pre-wrap;
     overflow-wrap: anywhere;
     user-select: all;
@@ -1394,7 +1392,7 @@
     display: flex;
     flex-direction: column;
     gap: 0.25rem;
-    font-size: 0.85rem;
+    font-size: var(--font-small);
     color: var(--text-secondary);
   }
   /* Text uses the section's width (the settings width rule); an input keeps a sensible width. */
@@ -1430,7 +1428,7 @@
     display: grid;
     place-items: center;
     font-weight: 700;
-    font-size: 0.85rem;
+    font-size: var(--font-small);
     background: var(--accent-solid);
     color: var(--on-accent);
   }
@@ -1446,7 +1444,7 @@
   details.more summary {
     cursor: pointer;
     color: var(--text-secondary);
-    font-size: 0.88rem;
+    font-size: var(--font-small);
   }
   details.more[open] {
     display: grid;
@@ -1457,7 +1455,7 @@
     border-radius: var(--radius-md);
     color: var(--color-success-text);
     background: color-mix(in srgb, var(--color-success) 14%, transparent);
-    font-size: 0.9rem;
+    font-size: var(--font-small);
   }
   .spin {
     width: 0.9rem;

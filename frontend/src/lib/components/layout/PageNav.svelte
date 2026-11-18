@@ -204,7 +204,7 @@
      24 x 24 target), the … one 12 px slot. */
   .page-bar.compact {
     gap: 0;
-    font-size: 0.875rem;
+    font-size: var(--font-small);
   }
   .page-bar.compact button,
   .page-bar.compact .nav-spacer:not(.gap) {

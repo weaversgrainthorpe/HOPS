@@ -687,7 +687,7 @@
 
   .retention {
     margin: 0;
-    font-size: 0.8125rem;
+    font-size: var(--font-tiny);
     color: var(--text-secondary);
     line-height: 1.4;
   }
@@ -701,7 +701,7 @@
     border: 1px solid var(--border);
     border-radius: 0.5rem;
     background: var(--bg-tertiary);
-    font-size: 0.8125rem;
+    font-size: var(--font-tiny);
   }
 
   .cleanup-preview p {
@@ -762,7 +762,7 @@
   }
 
   .backup-name {
-    font-size: 0.875rem;
+    font-size: var(--font-small);
     font-weight: 500;
     color: var(--text-primary);
     white-space: nowrap;
@@ -771,7 +771,7 @@
   }
 
   .backup-meta {
-    font-size: 0.75rem;
+    font-size: var(--font-tiny);
     color: var(--text-secondary);
   }
 

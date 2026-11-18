@@ -183,7 +183,7 @@
   p {
     margin: 0 0 1.5rem 0;
     color: var(--text-secondary);
-    font-size: 0.9375rem;
+    font-size: var(--font-small);
     line-height: 1.5;
   }
 
@@ -208,6 +208,6 @@
     color: var(--text-primary);
   }
   .confirm-list li { margin: 0.15rem 0; overflow-wrap: anywhere; }
-  .confirm-note { font-size: 0.9rem; }
-  .confirm-link { font-size: 0.85rem; }
+  .confirm-note { font-size: var(--font-small); }
+  .confirm-link { font-size: var(--font-small); }
 </style>

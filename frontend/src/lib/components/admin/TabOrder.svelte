@@ -148,6 +148,6 @@
 
 <style>
   p { margin: 0.4rem 0; line-height: 1.45; }
-  .muted { color: var(--text-secondary); font-size: 0.9rem; }
+  .muted { color: var(--text-secondary); font-size: var(--font-small); }
   .count { font-weight: normal; color: var(--text-secondary); font-size: 0.9em; }
 </style>
