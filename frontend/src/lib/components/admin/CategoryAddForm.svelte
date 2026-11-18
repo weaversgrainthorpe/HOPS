@@ -85,7 +85,7 @@
   {#if withIcon}
     <div class="field icon-field">
       <span>Icon</span>
-      <TileIconField bind:icon={newIcon} bind:iconUrl={newIconUrl} bind:open={iconOpen} emptyIsNoIcon background={false} ownerName={newName} />
+      <TileIconField bind:icon={newIcon} bind:iconUrl={newIconUrl} bind:open={iconOpen} emptyIsNoIcon background={false} allowNone={false} ownerName={newName} />
     </div>
   {/if}
   <label class="field grow" for={`${fieldId}-name`}>

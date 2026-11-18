@@ -5,7 +5,8 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { loadIconNames } from './iconNames';
-import { bundledSuggestions, rankIconSuggestions } from '$lib/utils/iconSuggest';
+import { topIcons } from './iconSearch';
+import { buildPackagedPool } from './packagedIcons';
 
 describe('full icon names list', () => {
 	it('lists every mdi and simple-icons name as prefix:name', async () => {
@@ -20,12 +21,13 @@ describe('full icon names list', () => {
 		}
 	});
 
-	it('mdi:ser gives 5 suggestions including mdi:server; mdi:server-m narrows to minus', async () => {
-		const pool = bundledSuggestions((await loadIconNames()).suggest);
-		const ser = rankIconSuggestions(pool, 'mdi:ser').map((s) => s.label);
+	it('mdi:ser gives 5 suggestions including mdi:server; mdi:server-m narrows to minus (the one icon search)', async () => {
+		const pool = buildPackagedPool({ dashboardNames: [], libraryIcons: [], bundled: [], allNames: (await loadIconNames()).suggest });
+		const q = { library: [], pool, category: '', source: '' as const, sort: 'name' as const, usage: null };
+		const ser = topIcons({ ...q, query: 'mdi:ser' }).map((s) => s.label);
 		expect(ser).toHaveLength(5);
 		expect(ser[0]).toBe('mdi:server');
-		const m = rankIconSuggestions(pool, 'mdi:server-m').map((s) => s.label);
+		const m = topIcons({ ...q, query: 'mdi:server-m' }).map((s) => s.label);
 		expect(m[0]).toBe('mdi:server-minus');
 		expect(m.every((l) => l.startsWith('mdi:server-m'))).toBe(true);
 	});

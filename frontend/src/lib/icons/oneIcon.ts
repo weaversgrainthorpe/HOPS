@@ -5,6 +5,7 @@
  * icon uses the same editor and the string stays what the server accepts:
  *  - "mdi:server" (anything with a colon): an Iconify name;
  *  - "/icons/…", "/api/icons/dashboard/….svg": a picture (an icon library or Dashboard Icons one);
+ *  - "https://…": a picture at another site (older data), shown as a picture;
  *  - a bare slug ("proxmox", a built-in detector's own): the packaged Dashboard Icons picture.
  */
 import { DASHBOARD_ICON_PREFIX } from '$lib/utils/iconSuggest';
@@ -19,6 +20,9 @@ export function splitOneIcon(stored: string | null | undefined): IconFields {
 	const s = (stored ?? '').trim();
 	if (!s) return { icon: '', iconUrl: '' };
 	if (s.startsWith('/')) return { icon: '', iconUrl: s };
+	// A picture at another site (stored before the icon editor was used for these): a picture, never
+	// an Iconify name, so it shows as what it is (and the server asks for another when it is saved).
+	if (/^https?:\/\//i.test(s)) return { icon: '', iconUrl: s };
 	if (s.includes(':')) return { icon: s, iconUrl: '' };
 	return { icon: '', iconUrl: `${DASHBOARD_ICON_PREFIX}${s}.svg` };
 }

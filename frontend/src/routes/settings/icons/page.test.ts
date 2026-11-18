@@ -878,7 +878,7 @@ describe('/settings/icons', () => {
 			expect((await screen.findByText("That address didn't return a picture (it returned a web page).")).getAttribute('role')).toBe('alert');
 			await fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
 			await fireEvent.click(await screen.findByRole('button', { name: 'Add' }));
-			await waitFor(() => expect(api.addIconFromAddress).toHaveBeenCalledWith('data:image/png;base64,AAAA', 'logo'));
+			await waitFor(() => expect(api.addIconFromAddress).toHaveBeenCalledWith('data:image/png;base64,AAAA', 'logo', 'uploads'));
 		});
 	});
 });

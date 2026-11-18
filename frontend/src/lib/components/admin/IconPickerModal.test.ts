@@ -159,6 +159,21 @@ describe('IconPickerModal: the Settings › Icons list, in choose mode', () => {
 	});
 });
 
+describe('IconPickerModal: an upload made in the picker is chosen (as From address)', () => {
+	it('uploads into Upload into and chooses it', async () => {
+		api.uploadIcon.mockResolvedValue({ id: 'up1', url: '/icons/up1.png', name: 'up', categoryId: 'uploads' });
+		const { onSelect } = open();
+		await loaded();
+		api.getIcons.mockResolvedValue([...structuredClone(icons), { id: 'up1', name: 'up', icon: '', categoryId: 'uploads', imageUrl: '/icons/up1.png', isPreset: false, createdAt: '' }]);
+		const input = screen.getByLabelText('Choose icon images to upload') as HTMLInputElement;
+		const f = new File([new Uint8Array([137, 80, 78, 71])], 'up.png', { type: 'image/png' });
+		Object.defineProperty(input, 'files', { value: [f], configurable: true });
+		await fireEvent.change(input);
+		await waitFor(() => expect(onSelect).toHaveBeenCalledWith({ icon: '', imageUrl: '/icons/up1.png', id: 'up1' }));
+		expect(api.uploadIcon).toHaveBeenCalledWith(f, { categoryId: 'uploads', name: 'up' });
+	});
+});
+
 describe('IconPickerModal: the same manage actions as Settings › Icons', () => {
 	it('Edit icon renames and recategorises with the shared dialog; the list updates', async () => {
 		api.updateIcon.mockResolvedValue(undefined);
@@ -234,7 +249,7 @@ describe('IconPickerModal: From address', () => {
 		expect(img.getAttribute('src')).toBe('data:image/png;base64,AAAA');
 		expect((screen.getByLabelText('Name') as HTMLInputElement).value).toBe('logo');
 		await fireEvent.click(screen.getByRole('button', { name: 'Add and use' }));
-		await waitFor(() => expect(api.addIconFromAddress).toHaveBeenCalledWith('data:image/png;base64,AAAA', 'logo'));
+		await waitFor(() => expect(api.addIconFromAddress).toHaveBeenCalledWith('data:image/png;base64,AAAA', 'logo', 'uploads'));
 		await waitFor(() => expect(onSelect).toHaveBeenCalledWith({ icon: '', imageUrl: '/icons/found-new.png', id: 'found-new' }));
 	});
 

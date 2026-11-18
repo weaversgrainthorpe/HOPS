@@ -2051,8 +2051,8 @@ export async function previewIconFromAddress(url: string): Promise<{ dataUrl: st
  * "From address", step 2 (Add): saves the previewed picture into the icon library (Discovered;
  * the same picture twice is one icon, `created` false) and returns the library icon.
  */
-export async function addIconFromAddress(dataUrl: string, name: string): Promise<{ id: string; url: string; name: string; created: boolean }> {
-  return fetchAPI('/icons/from-address', { method: 'POST', body: JSON.stringify({ dataUrl, name }) });
+export async function addIconFromAddress(dataUrl: string, name: string, category?: string): Promise<{ id: string; url: string; name: string; created: boolean }> {
+  return fetchAPI('/icons/from-address', { method: 'POST', body: JSON.stringify({ dataUrl, name, ...(category ? { category } : {}) }) });
 }
 
 /**

@@ -347,6 +347,21 @@ describe('BackgroundConfigModal at every level', () => {
     expect(screen.getByLabelText(/^(Background|Picture) opacity/)).toBeInTheDocument();
   });
 
+  it('an upload made in the picker is chosen (as From address): the one picture, or every one into the slideshow', async () => {
+    const api = await import('$lib/utils/api');
+    const up = (id: string) => ({ id, name: id, url: `/backgrounds/${id}.jpg`, category: 'uploaded', source: 'uploaded' as const });
+    vi.mocked(api.uploadBackground).mockResolvedValueOnce(up('u1')).mockResolvedValueOnce(up('u2'));
+    getBackgrounds.mockResolvedValue({ categories: [], images: [up('u1'), up('u2')] });
+    const { onSave } = open('tab', { type: 'slideshow', images: ['/presets/network-grid.jpg'] });
+    const input = await screen.findByLabelText('Choose background pictures to upload');
+    const files = ['u1.jpg', 'u2.jpg'].map((n) => new File([new Uint8Array([255, 216, 255])], n, { type: 'image/jpeg' }));
+    Object.defineProperty(input, 'files', { value: files, configurable: true });
+    await fireEvent.change(input);
+    await waitFor(() => expect(document.querySelectorAll('.selected-image')).toHaveLength(3));
+    await save();
+    expect((onSave.mock.calls[0][0] as Background).images).toEqual(['/presets/network-grid.jpg', '/backgrounds/u1.jpg', '/backgrounds/u2.jpg']);
+  });
+
   it('a picture at another site keeps working, marked Online only, with Copy into HOPS', async () => {
     const api = await import('$lib/utils/api');
     vi.mocked(api.previewBackgroundFromAddress).mockResolvedValue({ dataUrl: 'data:image/png;base64,AAAA', contentType: 'image/png', bytes: 3 });
@@ -369,7 +384,7 @@ describe('BackgroundConfigModal at every level', () => {
     expect(document.querySelector('[data-chosen-picture]')?.textContent).toContain('Online only');
     await fireEvent.click(screen.getByRole('button', { name: 'Copy into HOPS' }));
     await waitFor(() =>
-      expect(screen.getAllByRole('alert').some((a) => (a.textContent ?? '').includes("Couldn't copy https://img.example.invalid/gone.jpg into HOPS: That address answered with an error"))).toBe(true)
+      expect(screen.getAllByRole('alert').some((a) => (a.textContent ?? '').includes('Couldn\'t copy "https://img.example.invalid/gone.jpg" into HOPS: That address answered with an error (HTTP 404 Not Found), not a picture. Check that the address opens in your browser, then click Copy into HOPS again.'))).toBe(true)
     );
     await save();
     expect(onSave.mock.calls[0][0]).toMatchObject({ type: 'image', value: 'https://img.example.invalid/gone.jpg' });

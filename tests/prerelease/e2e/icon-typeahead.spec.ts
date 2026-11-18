@@ -47,8 +47,9 @@ async function expectEveryPictureSettled(options: Locator, unavailableLabel: str
 		if (state !== 'ready') {
 			await expect(slot).toHaveAttribute('aria-label', unavailableLabel);
 			await expect(slot).toHaveAttribute('title', unavailableLabel);
-			const label = (await opt.locator('.suggestion-label').textContent()) || '';
-			unavailable.push(label.replace(/^[^:]+:/, ''));
+			// The option's Iconify name (its label may be a library name such as "Server OS").
+			const name = (await opt.getAttribute('data-icon')) || '';
+			unavailable.push(name.replace(/^[^:]+:/, ''));
 		}
 	}
 	return { unavailable };
@@ -172,8 +173,9 @@ test.describe('icon type-ahead', () => {
 		await field.focus();
 		await page.keyboard.press('ControlOrMeta+a');
 		await page.keyboard.press('Backspace');
-		// The spec's example: mdi:ser gives the top 5 of every mdi name, exact name first.
-		await page.keyboard.type('mdi:ser');
+		// The top 5 of the one icon search (Task 68b fix round 1), for names that are neither in the
+		// offline set nor Icon library rows, so every picture is fetched after the pause.
+		await page.keyboard.type('mdi:account-c');
 		// Nothing goes online while typing.
 		expect(external).toEqual([]);
 		const list = page.getByRole('listbox', { name: 'Icon suggestions' });
@@ -181,12 +183,12 @@ test.describe('icon type-ahead', () => {
 		await expect(field).toHaveAttribute('aria-expanded', 'true');
 		const options = list.getByRole('option');
 		const labels = () => options.locator('.suggestion-label').allTextContents();
+		const icons = () => options.evaluateAll((els) => els.map((e) => e.getAttribute('data-icon') || ''));
 		await expect(options).toHaveCount(5);
 		await expect(options.first()).toHaveAttribute('aria-selected', 'true');
-		const first = await labels();
-		expect(first).toEqual(['mdi:server', 'mdi:server-off', 'mdi:serial-port', 'mdi:server-plus', 'mdi:server-minus']);
-		// A bundled icon draws straight away.
-		await expect(options.first().locator('[data-preview="ready"] svg')).toBeVisible();
+		// The order Settings › Icons and the picker give: prefix matches, shorter names first, then A–Z.
+		expect(await labels()).toEqual(['mdi:account-cog', 'mdi:account-card', 'mdi:account-cash', 'mdi:account-check', 'mdi:account-child']);
+		const first = await icons();
 		// After the pause the others were asked for in one batch; the API is unreachable, so each
 		// shows the "unavailable" glyph — never an empty box.
 		const stage1 = await expectEveryPictureSettled(options, 'Preview unavailable');
@@ -195,11 +197,11 @@ test.describe('icon type-ahead', () => {
 		const stage1Count = external.length;
 
 		// Narrows as typing continues; again nothing while typing.
-		await page.keyboard.type('ver-m');
+		await page.keyboard.type('og');
 		expect(external.length).toBe(stage1Count);
 		await expect(options).toHaveCount(2);
-		const second = await labels();
-		expect(second).toEqual(['mdi:server-minus', 'mdi:server-minus-outline']);
+		expect(await labels()).toEqual(['mdi:account-cog', 'mdi:account-cog-outline']);
+		const second = await icons();
 		const stage2 = await expectEveryPictureSettled(options, 'Preview unavailable');
 		await page.waitForTimeout(800);
 		// Only names not tried before were asked for (failures are remembered), only from this list,
@@ -207,7 +209,7 @@ test.describe('icon type-ahead', () => {
 		const fresh = external.slice(stage1Count);
 		const tried = new Set(stage1.unavailable);
 		expectBatched(fresh, stage2.unavailable.filter((n) => !tried.has(n)), second);
-		for (const r of external) expect(r.names).not.toContain('server-m');
+		for (const r of external) expect(r.names).not.toContain('account-co');
 		await expect(list.locator('.suggestion-placeholder')).toHaveCount(0);
 	});
 
@@ -297,12 +299,12 @@ test.describe('icon type-ahead', () => {
 		const field = await seedAndOpenIconEditor(page, context);
 		await field.focus();
 		await page.keyboard.press('ControlOrMeta+a');
-		await page.keyboard.type('mdi:ser');
+		await page.keyboard.type('mdi:account-c');
 		expect(requested).toEqual([]);
 		const options = page.getByRole('listbox', { name: 'Icon suggestions' }).getByRole('option');
 		await expect(options).toHaveCount(5);
 		for (let i = 0; i < 5; i++) await expect(options.nth(i).locator('[data-preview="ready"] svg')).toBeVisible();
-		const visible = await options.locator('.suggestion-label').allTextContents();
+		const visible = await options.evaluateAll((els) => els.map((e) => e.getAttribute('data-icon') || ''));
 		// One batched request for the prefix, holding only names from the list.
 		expect(requested).toHaveLength(1);
 		expect(requested[0].prefix).toBe('mdi');
@@ -311,7 +313,7 @@ test.describe('icon type-ahead', () => {
 		// Retype the same prefix: the pictures are in memory, nothing is asked again.
 		await page.keyboard.press('ControlOrMeta+a');
 		await page.keyboard.press('Backspace');
-		await page.keyboard.type('mdi:ser');
+		await page.keyboard.type('mdi:account-c');
 		for (let i = 0; i < 5; i++) await expect(options.nth(i).locator('[data-preview="ready"] svg')).toBeVisible();
 		await page.waitForTimeout(800);
 		expect(requested).toHaveLength(1);
@@ -447,8 +449,9 @@ test.describe('icon type-ahead', () => {
 		await page.keyboard.press('ControlOrMeta+a');
 		await page.keyboard.type('proxmo');
 		const options = page.getByRole('listbox', { name: 'Icon suggestions' }).getByRole('option');
-		await expect(options.first()).toContainText('proxmox');
-		await expect(options.first()).toContainText('dashboard-icons');
+		// The one icon search's first result, tagged with its set (as Settings › Icons and the picker).
+		await expect(options.first()).toContainText(/proxmox/i);
+		await expect(options.first()).toContainText('Dashboard Icons');
 		await expect(options.first().locator('img')).toHaveAttribute('src', /^\/api\/icons\/dashboard\/proxmox\.svg\?v=[0-9a-f]{10}$/);
 		await page.keyboard.press('Enter');
 		const dialog = page.getByRole('dialog', { name: 'Edit icon' });
@@ -456,7 +459,8 @@ test.describe('icon type-ahead', () => {
 	});
 
 	test('a failure to load the dashboard-icons list is shown, bundled names still suggested', async ({ page, context }) => {
-		await page.route('**/api/icons', (route) => route.fulfill({ status: 500, body: 'boom' }));
+		// The Dashboard Icons list (the one icon search's): /api/icons/packaged.
+		await page.route('**/api/icons/packaged', (route) => route.fulfill({ status: 500, body: 'boom' }));
 		const field = await seedAndOpenIconEditor(page, context);
 		await field.focus();
 		await page.keyboard.press('ControlOrMeta+a');

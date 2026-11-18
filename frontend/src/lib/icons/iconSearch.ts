@@ -11,7 +11,8 @@
  */
 import type { Icon } from '$lib/utils/api';
 import { filterIcons, sortByUse, sortIcons, type IconSort, type IconUsage, type IconUse } from './iconManage';
-import { packagedUses, searchPackaged, type PackagedIcon, type PackagedSource } from './packagedIcons';
+import { packagedUses, searchPackaged, SOURCE_LABEL, type PackagedIcon, type PackagedSource } from './packagedIcons';
+import { YOUR_ICONS } from './iconManage';
 
 export interface IconQuery {
 	/** The icon library's rows (Your icons are the uploaded and saved ones among them). */
@@ -45,4 +46,38 @@ export function searchIcons(q: IconQuery): IconResults {
 		yours: sortIcons(filterIcons(q.library, q.query, q.category, usesOf), q.sort, usesOf),
 		builtIn: sortByUse(searchPackaged(q.pool, q.query, q.source, q.category), q.sort, (i) => packagedUses(q.usage, i))
 	};
+}
+
+/** One icon found by the search, as the icon editor's name box offers it. */
+export interface IconHit {
+	key: string;
+	/** What it is called: the icon's name, or its Iconify name. */
+	label: string;
+	/** An Iconify name (choosing it sets the tile's icon). */
+	icon?: string;
+	/** A picture HOPS serves (choosing it sets the tile's picture). */
+	imageUrl?: string;
+	/** Where it is from: "Your icons", "Dashboard Icons", "Material Design", … */
+	source: string;
+	/** Draws with no internet (otherwise it carries the "Online only" mark). */
+	offline: boolean;
+}
+
+/** How many the icon editor's name box offers. */
+export const SUGGESTION_LIMIT = 5;
+
+/**
+ * The first `limit` icons of the one search, in its order (Your icons, then the built-in ones): what
+ * the icon editor's name box offers as you type, so it never ranks or sources icons its own way.
+ * An empty query offers nothing.
+ */
+export function topIcons(q: IconQuery, limit = SUGGESTION_LIMIT): IconHit[] {
+	if (!q.query.trim()) return [];
+	const r = searchIcons(q);
+	const hits: IconHit[] = r.yours.map((i) => ({ key: `yours:${i.id}`, label: i.name, imageUrl: i.imageUrl, source: YOUR_ICONS.name, offline: true }));
+	for (const i of r.builtIn) {
+		if (hits.length >= limit) break;
+		hits.push({ key: i.key, label: i.label, icon: i.imageUrl ? undefined : i.icon, imageUrl: i.imageUrl, source: SOURCE_LABEL[i.source], offline: i.offline });
+	}
+	return hits.slice(0, limit);
 }

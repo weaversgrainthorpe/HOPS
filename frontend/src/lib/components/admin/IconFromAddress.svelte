@@ -24,11 +24,11 @@
     addLabel?: string;
     /** What the picture becomes: one of Your icons (default) or one of Your backgrounds. */
     kind?: 'icon' | 'background';
-    /** A background's category (Upload into). */
+    /** The category it goes into (Upload into); an icon goes into Discovered when none is given. */
     category?: string;
   }
 
-  let { onAdded, onCancel, addLabel = 'Add', kind = 'icon', category = 'uploaded' }: Props = $props();
+  let { onAdded, onCancel, addLabel = 'Add', kind = 'icon', category }: Props = $props();
   const isIcon = $derived(kind === 'icon');
 
   let address = $state('');
@@ -69,7 +69,7 @@
     error = '';
     busy = 'add';
     try {
-      const saved = isIcon ? await addIconFromAddress(preview.dataUrl, name.trim()) : await addBackgroundFromAddress(preview.dataUrl, name.trim(), category);
+      const saved = isIcon ? await addIconFromAddress(preview.dataUrl, name.trim(), category) : await addBackgroundFromAddress(preview.dataUrl, name.trim(), category ?? 'uploaded');
       if (isIcon) await loadIconLibrary();
       address = '';
       name = '';
@@ -112,8 +112,8 @@
   <small class="hint">
     {#if isIcon}
       Copy a picture's address in your browser (right-click the picture › Copy image address) and paste it here. HOPS
-      fetches it once and keeps its own copy in Your icons, tagged From an address, so the tile never links to the web
-      address.
+      fetches it once and keeps its own copy in Your icons (in the category chosen in Upload into), tagged From an address,
+      so the tile never links to the web address.
     {:else}
       Copy a picture's address in your browser (right-click the picture › Copy image address) and paste it here. HOPS
       fetches it once and keeps its own copy in Your backgrounds, so it shows with no internet and never links to the web

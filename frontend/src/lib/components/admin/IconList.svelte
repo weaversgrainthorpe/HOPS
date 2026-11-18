@@ -232,6 +232,7 @@
     uploadResults = [];
     const results: UploadOutcome[] = [];
     let firstAdded: string | null = null;
+    let firstUrl = '';
     try {
       for (const [i, file] of files.entries()) {
         uploadProgress = files.length > 1 ? `Uploading ${i + 1} of ${files.length}…` : 'Uploading…';
@@ -243,7 +244,10 @@
         try {
           const r = await uploadIcon(file, { categoryId: uploadCategory, name: nameFromFile(file.name) });
           results.push({ file: file.name, ok: true, message: `Added as "${r.name}"` });
-          firstAdded ??= r.id;
+          if (!firstAdded) {
+            firstAdded = r.id;
+            firstUrl = r.url;
+          }
         } catch (err) {
           results.push({ file: file.name, ok: false, message: errText(err, "Couldn't upload the file") });
         }
@@ -254,6 +258,12 @@
       uploadProgress = '';
     }
     if (results.some((r) => r.ok)) await reload();
+    if (firstAdded && choosing && !results.some((r) => !r.ok)) {
+      // The picker: an upload made here is made to be used (as From address's "Add and use"). When a
+      // file failed, the picker stays open so its result can be read; the upload is marked in the list.
+      onchoose?.({ icon: '', imageUrl: firstUrl, id: firstAdded });
+      return;
+    }
     if (firstAdded) await revealIcon(firstAdded);
   }
 
@@ -322,7 +332,7 @@
 
   {#if showFromAddress}
     <div class="from-address-panel">
-      <IconFromAddress addLabel={choosing ? 'Add and use' : 'Add'} onAdded={fromAddressAdded} onCancel={() => (showFromAddress = false)} />
+      <IconFromAddress addLabel={choosing ? 'Add and use' : 'Add'} category={uploadCategory} onAdded={fromAddressAdded} onCancel={() => (showFromAddress = false)} />
     </div>
   {/if}
 

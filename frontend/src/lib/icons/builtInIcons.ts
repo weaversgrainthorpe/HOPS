@@ -52,3 +52,11 @@ export function loadBuiltInNames(): void {
 			)
 	);
 }
+
+/** Reads what isn't read yet (the icon editor's name box: once per page, not on every open). */
+export function ensureBuiltInIcons(): void {
+	let s: BuiltInIcons | undefined;
+	builtInIcons.subscribe((v) => (s = v))();
+	if (!s?.info && !s?.infoError) void loadBuiltInInfo();
+	if (s?.namesState !== 'ok') loadBuiltInNames();
+}

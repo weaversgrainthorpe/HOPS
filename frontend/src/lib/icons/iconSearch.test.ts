@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { searchIcons } from './iconSearch';
+import { searchIcons, topIcons } from './iconSearch';
 import { buildPackagedPool } from './packagedIcons';
 import type { Icon } from '$lib/utils/api';
 import type { IconUsage } from './iconManage';
@@ -69,5 +69,19 @@ describe('searchIcons: one search for Settings › Icons and the icon picker', (
 	it('finds one of Your icons by a place that uses it, when where icons are used is known', () => {
 		expect(searchIcons({ ...base, query: 'sprinklers', usage }).yours.map((i) => i.id)).toEqual(['garden']);
 		expect(searchIcons({ ...base, query: 'sprinklers' }).yours).toEqual([]);
+	});
+});
+
+describe('topIcons: the icon editor\'s name box is the same search', () => {
+	it('offers the first results of searchIcons, in its order (Your icons, then built-in), with the set and online state', () => {
+		const q = { ...base, query: 'test' };
+		const r = searchIcons(q);
+		const listOrder = [...r.yours.map((i) => `yours:${i.id}`), ...r.builtIn.map((i) => i.key)].slice(0, 5);
+		const hits = topIcons(q);
+		expect(hits.map((h) => h.key)).toEqual(listOrder);
+		expect(hits[0]).toMatchObject({ source: 'Your icons', imageUrl: '/icons/lab.png', offline: true });
+		const tube = topIcons({ ...base, query: 'test-tube' });
+		expect(tube.find((h) => h.key === 'mdi:test-tube-off')).toMatchObject({ icon: 'mdi:test-tube-off', source: 'Material Design', offline: false });
+		expect(topIcons({ ...base, query: '  ' })).toEqual([]);
 	});
 });

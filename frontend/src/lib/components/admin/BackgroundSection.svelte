@@ -272,7 +272,7 @@
           last = await copyOne(url);
           singleImageUrl = last;
         } catch (e) {
-          problems.push(`Couldn't copy ${url} into HOPS: ${errorReason(e)}`);
+          problems.push(`Couldn't copy "${url}" into HOPS: ${errorReason(e).replace(/[.\s]*$/, ".")} Check that the address opens in your browser, then click Copy into HOPS again.`);
         }
       } else {
         for (const url of outsideSlides) {
@@ -281,7 +281,7 @@
             slideshowImages = slideshowImages.map((u) => (u === url ? copied : u));
             last = copied;
           } catch (e) {
-            problems.push(`Couldn't copy ${url} into HOPS: ${errorReason(e)}`);
+            problems.push(`Couldn't copy "${url}" into HOPS: ${errorReason(e).replace(/[.\s]*$/, ".")} Check that the address opens in your browser, then click Copy into HOPS again.`);
           }
         }
       }

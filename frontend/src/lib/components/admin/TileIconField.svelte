@@ -29,6 +29,8 @@
     background?: boolean;
     /** The field can't be changed now (the reason is said beside it). */
     disabled?: boolean;
+    /** No icon is a choice. Off where the thing always has an icon (a Discovery category). */
+    allowNone?: boolean;
     /** The tile's name: an upload's name when its file name gives none. */
     ownerName?: string;
     /** The icon picker is open (the dialog's Escape closes it first). */
@@ -45,6 +47,7 @@
     emptyIsNoIcon = false,
     background = true,
     disabled = false,
+    allowNone = true,
     ownerName = '',
     open = $bindable(false),
     foundCandidate = false
@@ -100,7 +103,7 @@
       {nothingChosen ? 'Choose an icon' : 'Edit icon'}
     </span>
   </button>
-  {#if !textOnlyChosen && (!emptyIsNoIcon || icon || iconUrl) && !disabled}
+  {#if !textOnlyChosen && (!emptyIsNoIcon || icon || iconUrl) && !disabled && allowNone}
     <NoIconButton onclick={chooseNoIcon} />
   {/if}
 </div>
@@ -116,6 +119,7 @@
     {iconUrl}
     {iconBgColor}
     {background}
+    {allowNone}
     onIconChange={(v) => { icon = v ?? ''; if (v) noIcon = undefined; }}
     onIconUrlChange={(v) => { iconUrl = v; if (v) noIcon = undefined; }}
     onIconBgColorChange={(v) => (iconBgColor = v)}

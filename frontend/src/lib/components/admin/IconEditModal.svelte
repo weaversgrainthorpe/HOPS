@@ -9,16 +9,14 @@
   import ColoredIcon from '../ColoredIcon.svelte';
   import ColorPicker from './ColorPicker.svelte';
   import IconPickerModal from './IconPickerModal.svelte';
-  import { getIcons, uploadIcon } from '$lib/utils/api';
+  import { uploadIcon } from '$lib/utils/api';
   import { loadIconLibrary } from '$lib/icons/iconLibrary';
   import { iconUrlSummary, nameFromFile, uploadTypeProblem, ICON_UPLOAD_TYPES, UPLOADS_PLACE } from '$lib/icons/iconManage';
   import { iconLibrary, ensureIconLibrary } from '$lib/icons/iconLibrary';
-  import {
-    rankIconSuggestions,
-    bundledSuggestions,
-    dashboardSuggestions,
-    type IconSuggestion,
-  } from '$lib/utils/iconSuggest';
+  import { topIcons, type IconHit } from '$lib/icons/iconSearch';
+  import { buildPackagedPool, ONLINE_ONLY } from '$lib/icons/packagedIcons';
+  import { builtInIcons, ensureBuiltInIcons } from '$lib/icons/builtInIcons';
+  import SourceTag from '../shared/SourceTag.svelte';
   import { SuggestionPreviewLoader } from '$lib/utils/suggestionPreview';
   import { toast } from '$lib/stores/toast';
   import { logWarn } from '$lib/utils/errors';
@@ -44,6 +42,8 @@
     iconBgColor?: string;
     /** Offer the icon background colour (off where the thing stores one icon and no colour: detectors, fingerprints, Discovery categories). */
     background?: boolean;
+    /** No icon is a choice (the ×). Off where the thing always has an icon (a Discovery category): the × goes and a note says so. */
+    allowNone?: boolean;
     onIconChange: (icon: string | undefined) => void;
     onIconUrlChange: (iconUrl: string | undefined) => void;
     onIconBgColorChange: (c: string | undefined) => void;
@@ -57,6 +57,7 @@
     iconUrl,
     iconBgColor,
     background = true,
+    allowNone = true,
     onIconChange,
     onIconUrlChange,
     onIconBgColorChange,
@@ -82,19 +83,18 @@
   });
 
   // ── Type-ahead ───────────────────────────────
-  // Suggestions search, with no internet: the bundled Iconify set (registered by
-  // $lib/icons/offline-bundle at start-up), every name in the full mdi and simple-icons sets
-  // (a names-only list in its own lazily loaded chunk, $lib/icons/iconNames) and the imported
-  // dashboard-icons (served by HOPS from /api/icons). A failure to load either list, or an
-  // empty list, is shown in the suggestions — never silently treated as "no icons".
-  const bundled = bundledSuggestions(listIcons(''));
-  let allNames = $state<IconSuggestion[]>([]);
+  // THE icon search (Task 68b fix round 1, UI1): the name box offers the first few icons of the one
+  // search Settings › Icons and the picker use ($lib/icons/iconSearch topIcons): Your icons, then every
+  // built-in icon (Dashboard Icons, the Icon library, Material Design, Simple Icons), in that order,
+  // each with its set and the "Online only" mark. A list that couldn't be read is said under the
+  // box, never silently treated as "no icons". The full names list also tells the live preview
+  // whether a typed name exists (knownNames).
+  const bundled = listIcons('');
   let knownNames = $state<Set<string> | null>(null);
   let namesState = $state<'loading' | 'ok' | 'failed'>('loading');
   let namesError = $state('');
   loadIconNames().then(
     (n) => {
-      allNames = bundledSuggestions(n.suggest);
       knownNames = n.known;
       namesState = 'ok';
     },
@@ -104,28 +104,23 @@
       logWarn(`Icon suggestions: could not load the full icon names list: ${namesError}`);
     }
   );
-  let dashboard = $state<IconSuggestion[]>([]);
-  let dashboardState = $state<'idle' | 'loading' | 'ok' | 'empty' | 'failed'>('idle');
-  let dashboardError = $state('');
   let suggestOpen = $state(false);
   let activeIndex = $state(0);
+  let built = $derived($builtInIcons);
+  let lib = $derived($iconLibrary);
 
-  async function loadDashboardIcons() {
-    if (dashboardState !== 'idle') return;
-    dashboardState = 'loading';
-    try {
-      const rows = await getIcons();
-      dashboard = dashboardSuggestions(rows);
-      dashboardState = dashboard.length > 0 ? 'ok' : 'empty';
-    } catch (err) {
-      dashboardError = err instanceof Error ? err.message : String(err);
-      dashboardState = 'failed';
-      logWarn(`Icon suggestions: could not load the dashboard-icons list: ${dashboardError}`);
-    }
+  /** The lists the search needs: read once when the box is first used. */
+  function loadSearchLists() {
+    void ensureIconLibrary();
+    void ensureBuiltInIcons();
   }
 
-  const pool = $derived([...bundled, ...dashboard, ...allNames]);
-  const suggestions = $derived(rankIconSuggestions(pool, iconSearch));
+  const pool = $derived(
+    buildPackagedPool({ dashboardNames: built.info?.dashboardNames ?? null, libraryIcons: lib.icons, bundled, allNames: built.names })
+  );
+  const suggestions = $derived(
+    topIcons({ library: lib.icons, pool, query: iconSearch, category: '', source: '', sort: 'name', usage: null })
+  );
   const listShown = $derived(suggestOpen && iconSearch.trim() !== '');
   const hasActive = $derived(listShown && suggestions.length > 0);
 
@@ -133,14 +128,13 @@
     const parts: string[] = [];
     if (listShown && suggestions.length === 0) parts.push('No matching icons.');
     if (bundled.length === 0) parts.push("The built-in icons couldn't be loaded. Reload the page.");
-    if (namesState === 'failed') parts.push(`Couldn't load the full icon names list: ${namesError}`);
-    if (dashboardState === 'failed') parts.push(`Couldn't load the Dashboard Icons: ${dashboardError}`);
-    else if (dashboardState === 'empty') parts.push('The Dashboard Icons list came back empty. Reload the page.');
-    else if (dashboardState === 'loading' && listShown) parts.push('Loading the Dashboard Icons…');
+    if (built.namesState === 'failed') parts.push(`Couldn't load the full icon names list: ${built.namesError}`);
+    if (built.infoError) parts.push(`Couldn't load the Dashboard Icons: ${built.infoError}`);
+    if (lib.state === 'failed') parts.push(`Couldn't load your icons: ${lib.error ?? ''}`);
     return parts.join(' ');
   });
 
-  const statusVisible = $derived(listShown || dashboardState === 'failed' || dashboardState === 'empty' || namesState === 'failed');
+  const statusVisible = $derived(listShown || !!built.infoError || built.namesState === 'failed' || lib.state === 'failed');
 
   // ── Suggestion pictures ───────────────────────────
   // Most suggestions come from the names-only list, so their pictures are not in memory. Once the
@@ -271,10 +265,10 @@
   function openSuggestions() {
     suggestOpen = true;
     activeIndex = 0;
-    loadDashboardIcons();
+    loadSearchLists();
   }
 
-  function acceptSuggestion(s: IconSuggestion) {
+  function acceptSuggestion(s: IconHit) {
     if (s.imageUrl) {
       onIconUrlChange(s.imageUrl);
       onIconChange('');
@@ -396,11 +390,16 @@
           <img src={iconSrc(iconUrl)} alt="Custom icon" class="custom-icon-preview" />
         </span>
         <span class="custom-icon-label" data-testid="icon-edit-image-label">{iconUrlSummary(iconUrl, $iconLibrary)}</span>
-        <button type="button" class="clear-icon-btn" onclick={clearCustomIcon} title="No icon" aria-label="No icon">
-          <Icon icon="mdi:close" width="18" />
-        </button>
+        {#if allowNone}
+          <button type="button" class="clear-icon-btn" onclick={clearCustomIcon} title="No icon" aria-label="No icon">
+            <Icon icon="mdi:close" width="18" />
+          </button>
+        {/if}
       </div>
       <small>Or type an icon's name, for example mdi:server</small>
+    {/if}
+    {#if !allowNone}
+      <p class="hint none-note" data-testid="icon-required-note">A category always has an icon: choose another to change it. With the name box empty, it keeps the one it has.</p>
     {/if}
     {#if deletedNotice}
       <p class="deleted-notice" role="status" data-testid="icon-deleted-notice">{deletedNotice}</p>
@@ -437,12 +436,13 @@
         {/if}
         {#if hasActive}
           <ul id="icon-suggest-list" role="listbox" aria-label="Icon suggestions" class="suggestions">
-            {#each suggestions as s, i (s.label + (s.imageUrl ?? ''))}
+            {#each suggestions as s, i (s.key)}
               <!-- Mouse users click a suggestion; keyboard users use ↑/↓ and Tab/Enter on the
                    field (the combobox pattern), so the option itself takes no key events. -->
               <!-- svelte-ignore a11y_click_events_have_key_events -->
               <li
                 id="icon-suggest-{i}"
+                data-icon={s.icon ?? ''}
                 role="option"
                 aria-selected={i === activeIndex}
                 class:active={i === activeIndex}
@@ -473,7 +473,8 @@
                   {/if}
                 {/if}
                 <span class="suggestion-label">{s.label}</span>
-                {#if s.source}<span class="suggestion-source">{s.source}</span>{/if}
+                <!-- Its set, and the "Online only" mark: the same tags as Settings › Icons and the picker. -->
+                <span class="suggestion-tags"><SourceTag text={s.source} />{#if !s.offline}<SourceTag text={ONLINE_ONLY} />{/if}</span>
               </li>
             {/each}
           </ul>
@@ -706,10 +707,10 @@
     white-space: nowrap;
   }
 
-  .suggestion-source {
-    font-family: inherit;
-    font-size: 0.75rem;
-    color: var(--text-secondary);
+  .suggestion-tags {
+    display: inline-flex;
+    gap: 0.25rem;
+    flex-shrink: 0;
   }
 
   .suggest-status {

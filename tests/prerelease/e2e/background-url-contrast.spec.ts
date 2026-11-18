@@ -263,7 +263,9 @@ test('a host that re-scopes theme tokens around the section does not change its 
   await usePreset(page, 'dark', 'default');
   await page.goto(d.path);
   await page.locator('[aria-label="Enter edit mode"]').click();
-  const scope = await openLevel(page, 'tab', d.id('f'));
+  // The folder dialog, where a host re-scoping the theme was first seen (its own picture, a slideshow).
+  const scope = await openLevel(page, 'folder', d.id('f'));
+  await scope.getByRole('radio', { name: 'Its own picture' }).check();
   await scope.getByRole('button', { name: /Slideshow/ }).click();
   const input = scope.locator('#interval');
   await expect(input).toBeVisible();

@@ -308,6 +308,7 @@
     uploadResults = [];
     const results: UploadOutcome[] = [];
     let firstAdded: string | null = null;
+    const added: string[] = [];
     try {
       for (const [i, file] of files.entries()) {
         uploadProgress = files.length > 1 ? `Uploading ${i + 1} of ${files.length}…` : 'Uploading…';
@@ -320,6 +321,7 @@
           const r = await uploadBackground(file, uploadCategory);
           results.push({ file: file.name, ok: true, message: `Added as "${r.name}"` });
           firstAdded ??= r.url;
+          added.push(r.url);
         } catch (err) {
           results.push({ file: file.name, ok: false, message: errText(err, "Couldn't upload the file") });
         }
@@ -331,6 +333,14 @@
     }
     if (results.some((r) => r.ok)) await reload();
     if (firstAdded) await revealBackground(firstAdded);
+    if (choosing) {
+      // The picker: an upload made here is made to be used (as From address's "Add and use"): the
+      // picture is chosen, or every uploaded picture joins the slideshow.
+      for (const url of multiple ? added : added.slice(0, 1)) {
+        const p = mine.find((x) => x.url === url);
+        if (p && !selected.includes(p.url)) onchoose?.(p);
+      }
+    }
   }
 
   async function fromAddressAdded(saved: { id: string; url: string; name: string; created: boolean }) {

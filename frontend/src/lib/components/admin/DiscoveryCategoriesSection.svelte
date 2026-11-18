@@ -79,7 +79,7 @@
       picking = { ...splitOneIcon(current), done: resolve };
     });
 
-  /** The editor closed: its icon (a category always has one, so No icon keeps the one it had). */
+  /** The editor closed: its icon. A category always has one: an emptied box keeps the one it had (the editor says so). */
   function finishPick() {
     if (!picking) return;
     picking.done(joinOneIcon(picking.icon, picking.iconUrl) || null);
@@ -150,10 +150,10 @@
 {#if picking}
   {@const p = picking}
   <IconEditModal
-    title="Category icon"
     icon={p.icon}
     iconUrl={p.iconUrl}
     background={false}
+    allowNone={false}
     onIconChange={(v) => (p.icon = v ?? '')}
     onIconUrlChange={(v) => (p.iconUrl = v ?? '')}
     onIconBgColorChange={() => {}}

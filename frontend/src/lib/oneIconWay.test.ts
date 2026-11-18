@@ -65,6 +65,11 @@ describe('one list and one search for icons and for pictures', () => {
 		expect(read('lib/components/admin/IconPickerModal.svelte')).toMatch(/<IconList\b[^>]*\bmode="choose"/);
 		expect(using(/<IconList\b/)).toEqual(['lib/components/admin/IconPickerModal.svelte', 'routes/settings/icons/+page.svelte']);
 		expect(read('lib/components/admin/IconList.svelte')).toMatch(/\bsearchIcons\(/);
+		// The icon editor's name box offers the first results of the same search (Task 68b fix round 1, UI1).
+		expect(read('lib/components/admin/IconEditModal.svelte')).toMatch(/\btopIcons\(/);
+		expect(using(/\b(searchIcons|topIcons)\(/)).toEqual(['lib/components/admin/IconEditModal.svelte', 'lib/components/admin/IconList.svelte', 'lib/icons/iconSearch.ts']);
+		// No second ranking of icons (the old type-ahead's rankIconSuggestions) anywhere.
+		expect(using(/rankIconSuggestions|bundledSuggestions|dashboardSuggestions/)).toEqual([]);
 		// Nothing else searches the icon library its own way.
 		expect(using(/\bsearchPackaged\(|\bfilterIcons\(/)).toEqual(['lib/icons/iconManage.ts', 'lib/icons/iconSearch.ts', 'lib/icons/packagedIcons.ts']);
 	});

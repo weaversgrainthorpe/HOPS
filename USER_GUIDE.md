@@ -786,7 +786,8 @@ the icon picker under **Your icons**. An icon filed somewhere other than
 where it would normally go has a small tag saying where it came from:
 **Uploaded**, **Discovered** or **From an address** (an upload in
 **Uploads** needs no tag: the category already says it). Pictures added
-**From address** go in **Discovered**, tagged **From an address**.
+**From address** go in the category chosen in **Upload into**, tagged
+**From an address**.
 If the same picture arrives both ways, HOPS keeps the first one and its tag.
 
 Every uploaded image is listed there. Icons that earlier versions of HOPS
