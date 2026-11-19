@@ -176,3 +176,123 @@ func TestIconNumber_FailedIconStored(t *testing.T) {
 		t.Errorf("favicon_failed stored for a site with no icon")
 	}
 }
+
+// pathSite is a fake web site answering each path from routes (404 otherwise).
+func pathSite(t *testing.T, routes map[string]http.HandlerFunc) *httptest.Server {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if h, ok := routes[r.URL.Path]; ok {
+			h(w, r)
+			return
+		}
+		http.NotFound(w, r)
+	}))
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+func serveBytes(ct string, b []byte) http.HandlerFunc {
+	return func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", ct)
+		_, _ = w.Write(b)
+	}
+}
+
+func redirectTo(to string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, to, http.StatusFound) }
+}
+
+const loginPage = `<html><head><title>Photos</title><link rel="icon" href="/icon.png"></head><body>Sign in</body></html>`
+
+// numberRoundTrip: scan 1 stores want; a fingerprint with the stored number
+// names the site on scan 2; the address lookup names it too.
+func numberRoundTrip(t *testing.T, srv *httptest.Server, want int32) {
+	t.Helper()
+	withBuiltins(t, nil)
+	o, store, _ := newLimitsOrchestrator(t)
+	r := scanOne(t, o, store, "first", srv, coreDetectors(), o.loadFingerprintsForScan("first"))
+	got, ok := storedNumber(t, r)
+	if !ok || got != want {
+		t.Fatalf("scan 1: favicon_mmh3 %d (%v), want %d", got, ok, want)
+	}
+	if err := store.AddFingerprint(Fingerprint{Hash: got, Name: "My Photos", Category: CategoryOther}, noClaim); err != nil {
+		t.Fatal(err)
+	}
+	r = scanOne(t, o, store, "next", srv, coreDetectors(), o.loadFingerprintsForScan("next"))
+	if r.DetectorID != "core/favicon" || r.SuggestedName != "My Photos" {
+		t.Fatalf("scan 2: %s %q, want the fingerprint", r.DetectorID, r.SuggestedName)
+	}
+	if n, _ := storedNumber(t, r); n != want {
+		t.Errorf("scan 2 number %d, want %d", n, want)
+	}
+	if l := lookupOf(t, srv.URL, LookupDeps{Fingerprint: store.LookupFingerprint}); l.App != "My Photos" {
+		t.Errorf("lookup: %+v, want the fingerprint", l)
+	}
+}
+
+// The root page redirects to /login, which declares the icon; no /favicon.ico.
+// The number must not depend on which check fetched /login first.
+func TestIconNumber_RootRedirect(t *testing.T) {
+	srv := pathSite(t, map[string]http.HandlerFunc{
+		"/":         redirectTo("/login"),
+		"/login":    serveBytes("text/html", []byte(loginPage)),
+		"/icon.png": serveBytes("image/png", fakeIcon),
+	})
+	numberRoundTrip(t, srv, faviconHashOf(fakeIcon))
+}
+
+// /favicon.ico redirects on the same host: its target is the icon number
+// (preferred over the declared icon), in the scan and the lookup alike.
+func TestIconNumber_FaviconRedirect(t *testing.T) {
+	srv := pathSite(t, map[string]http.HandlerFunc{
+		"/":               serveBytes("text/html", []byte(loginPage)),
+		"/icon.png":       serveBytes("image/png", fakeIcon),
+		"/favicon.ico":    redirectTo("/static/fav.ico"),
+		"/static/fav.ico": serveBytes("image/png", otherIcon),
+	})
+	numberRoundTrip(t, srv, faviconHashOf(otherIcon))
+}
+
+// A row recognised by how its icon looks carries the same icon number, also
+// when the icon is on the page the root redirects to.
+func TestIconNumber_LooksRow(t *testing.T) {
+	withBuiltins(t, nil)
+	o, store, _ := newLimitsOrchestrator(t)
+	pihole := favicon(t, "pi-hole.ico")
+	srv := pathSite(t, map[string]http.HandlerFunc{
+		"/":             redirectTo("/login"),
+		"/login":        serveBytes("text/html", []byte(`<html><head><title>Admin</title><link rel="icon" href="/img/logo.ico"></head><body>Sign in</body></html>`)),
+		"/img/logo.ico": serveBytes("image/x-icon", pihole),
+	})
+	r := scanOne(t, o, store, "s1", srv, coreDetectors(), nil)
+	if r.DetectorID != DetectorLooks {
+		t.Fatalf("row %s %q, want the look match", r.DetectorID, r.SuggestedName)
+	}
+	if got, ok := storedNumber(t, r); !ok || got != faviconHashOf(pihole) {
+		t.Fatalf("favicon_mmh3 %d (%v), want %d", got, ok, faviconHashOf(pihole))
+	}
+}
+
+// A declared icon HOPS can't use (not an image, or too big to keep whole), and
+// no /favicon.ico: no number, and the row says the icon couldn't be read.
+func TestIconNumber_UnusableIconSaysSo(t *testing.T) {
+	withBuiltins(t, nil)
+	o, store, _ := newLimitsOrchestrator(t)
+	big := append([]byte("\x89PNG\r\n\x1a\n"), make([]byte, faviconReadCap+10)...)
+	for name, icon := range map[string]http.HandlerFunc{
+		"not an image": serveBytes("text/html", []byte("<html><body>nothing here, really nothing</body></html>")),
+		"too big":      serveBytes("image/png", big),
+	} {
+		srv := pathSite(t, map[string]http.HandlerFunc{
+			"/":         serveBytes("text/html", []byte(loginPage)),
+			"/icon.png": icon,
+		})
+		r := scanOne(t, o, store, strings.ReplaceAll(name, " ", "-"), srv, coreDetectors(), nil)
+		if _, ok := storedNumber(t, r); ok {
+			t.Errorf("%s: an icon number stored", name)
+		}
+		if r.RawFingerprint["favicon_failed"] != true {
+			t.Errorf("%s: favicon_failed %v, want true", name, r.RawFingerprint["favicon_failed"])
+		}
+	}
+}

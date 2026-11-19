@@ -394,7 +394,7 @@ func TestIconRejection(t *testing.T) {
 	}
 }
 
-func TestPageIcon_RootRedirectReadsFetchedPageOnly(t *testing.T) {
+func TestPageIcon_RootRedirectReadsTargetOnce(t *testing.T) {
 	var mu sync.Mutex
 	hits := map[string]int{}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -422,20 +422,19 @@ func TestPageIcon_RootRedirectReadsFetchedPageOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	p.HTTPResponses[port] = root
-	// Nothing has fetched /login yet: icons are not worth a page fetch.
-	if got := p.pageIcon(context.Background(), port); got != "" || hits["/login"] != 0 {
-		t.Fatalf("before /login was fetched: icon %.30q, /login fetched %d times", got, hits["/login"])
+	// The icon is read from the page the root redirects to, whichever check
+	// asks first, and that page is the probe's one cached request.
+	if got := p.pageIcon(context.Background(), port); got != dataURLOf("image/png", pngIcon) {
+		t.Fatalf("icon %.40q, want the redirect target's declared icon", got)
 	}
-	// The generic web-page check follows the redirect; the icon rule then
-	// reads that page.
-	if _, err := p.HTTP(context.Background(), port, "/login"); err != nil {
+	if _, err := p.HTTP(context.Background(), port, "/login"); err != nil { // the generic web-page check
 		t.Fatal(err)
 	}
 	if got := p.pageIcon(context.Background(), port); got != dataURLOf("image/png", pngIcon) {
-		t.Errorf("after: icon %.40q", got)
+		t.Errorf("again: icon %.40q", got)
 	}
 	if hits["/login"] != 1 || hits["/logo.png"] != 1 {
-		t.Errorf("requests: %v", hits)
+		t.Errorf("requests: %v, want each once", hits)
 	}
 }
 

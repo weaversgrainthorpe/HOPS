@@ -20,9 +20,10 @@ import (
 //     format (bestDeclaredIcon), read from the page already fetched for its
 //     title: no second page fetch, and at most one extra request (the icon
 //     itself), only when the page declares one;
-//  2. else /favicon.ico (fetched anyway: its MMH3 hash is what icon
-//     fingerprints match against, and that hash is never taken from the
-//     declared icon).
+//  2. else /favicon.ico (fetched anyway: its MMH3 hash, when it has one, is
+//     the site's icon number, what icon fingerprints and detectors'
+//     faviconHashes match against; without one, the number is the hash of
+//     the icon shown by this rule: iconNumber, probe.go).
 //
 // A declared icon is only taken from the page's own origin: the same scheme
 // and port, and the page's host or one of its known names (the scan's host

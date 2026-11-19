@@ -243,7 +243,12 @@ func lookupIdentify(ctx context.Context, u *url.URL, deps LookupDeps) (LookupRes
 	// list. The icon shown and saved is the page's own by the one favicon
 	// rule (pageIconDataURL): the icon Add to HOPS's bookmark sent, else the
 	// best one the page declares, else /favicon.ico. The hash is its icon
-	// number, as a scan makes it (iconNumber).
+	// number, as a scan makes it (iconNumber). When /favicon.ico has no hash,
+	// the number is the shown icon's, so it can differ from a scan's when the
+	// bookmark sent another icon than the page's best declared one, or the
+	// page looked up is not the one a scan reads (its root, or where the root
+	// redirects on the same host): matching the scan's then would cost an
+	// extra icon request.
 	fav, favErr := lookupGetIcon(ctx, client, faviconURLFor(final))
 	iconFailed := iconFetchFailed(fav, favErr)
 	declared := deps.PageIcon

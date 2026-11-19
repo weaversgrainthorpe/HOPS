@@ -633,11 +633,7 @@ func newHostProbe(host string, timeout time.Duration) *Probe {
 		plainHTTP:     make(map[int]bool),
 	}
 	probe.HTTP = cachedProbeHTTP(func(c context.Context, port int, path string, tlsOn bool) (*HTTPSnapshot, error) {
-		snap, err := httpGetProbe(c, host, port, path, tlsOn, timeout)
-		if err == nil {
-			probe.remember(port, path, snap)
-		}
-		return snap, err
+		return httpGetProbe(c, host, port, path, tlsOn, timeout)
 	}, probe.tlsFor)
 	return probe
 }

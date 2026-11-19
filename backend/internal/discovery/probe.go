@@ -419,29 +419,8 @@ func cachedProbeHTTP(fetch func(ctx context.Context, port int, path string, tlsO
 	}
 }
 
-// remember keeps a page this probe fetched, so the icon rule can read a page
-// the probe already has (fetchedPage) without asking for it again.
-func (p *Probe) remember(port int, path string, snap *HTTPSnapshot) {
-	if snap == nil {
-		return
-	}
-	p.fetchedMu.Lock()
-	defer p.fetchedMu.Unlock()
-	if p.fetched == nil {
-		p.fetched = map[string]*HTTPSnapshot{}
-	}
-	p.fetched[strconv.Itoa(port)+"|"+path] = snap
-}
-
-// fetchedPage is a page this probe already fetched, or nil; it never fetches.
-func (p *Probe) fetchedPage(port int, path string) *HTTPSnapshot {
-	p.fetchedMu.Lock()
-	defer p.fetchedMu.Unlock()
-	return p.fetched[strconv.Itoa(port)+"|"+path]
-}
-
 // siteIcon is what a scan records about a port's site icon: the picture
-// (pageIcon), its icon number, and whether an icon request failed.
+// (pageIcon), its icon number, and whether it couldn't be read.
 type siteIcon struct {
 	dataURL   string
 	number    int32
@@ -463,22 +442,29 @@ func iconNumber(favicon *HTTPSnapshot, pageIcon string) (int32, bool) {
 	return 0, false
 }
 
-// siteIcon is port's site icon (pageIconFetched) and its icon number
-// (iconNumber). Every request is the probe's cached one: no extra request.
+// siteIcon is port's site icon (pageIconRead) and its icon number
+// (iconNumber). /favicon.ico is read as the icon rule reads it (iconHTTP: a
+// same-host redirect followed once), so the scan, the look match and the
+// address lookup hash the same bytes. Every request is the probe's cached
+// one: no extra request, and the same answer however often it is asked.
 func (p *Probe) siteIcon(ctx context.Context, port int) siteIcon {
 	if p.HTTP == nil {
 		return siteIcon{}
 	}
-	dataURL, failed := p.pageIconFetched(ctx, port)
-	fav, _ := p.HTTP(ctx, port, "/favicon.ico")
+	dataURL, failed, unusable := p.pageIconRead(ctx, port)
+	fav, ferr := p.iconHTTP(ctx, port, "/favicon.ico")
+	if ferr != nil {
+		fav = nil
+	}
 	n, ok := iconNumber(fav, dataURL)
-	return siteIcon{dataURL: dataURL, number: n, hasNumber: ok, failed: failed}
+	return siteIcon{dataURL: dataURL, number: n, hasNumber: ok, failed: failed || unusable}
 }
 
 // stamp writes the icon into a result's raw_fingerprint: favicon_data_url
 // (when there is a picture), favicon_mmh3 (the icon number, when there is
 // one) and favicon_failed (when there is no number because an icon request
-// failed, so the row can say its icon couldn't be read).
+// failed, or the icon the page declares can't be used, so the row can say
+// its icon couldn't be read).
 func (s siteIcon) stamp(fp map[string]interface{}) {
 	if s.dataURL != "" {
 		fp["favicon_data_url"] = s.dataURL
@@ -492,8 +478,10 @@ func (s siteIcon) stamp(fp map[string]interface{}) {
 
 // pageIcon is port's page icon as a data: address by the one favicon rule
 // (pageicon.go), or "". The page is the root page, or the page a same-host
-// root redirect leads to when this probe already fetched it (the generic
-// web-page check does): reading icons never costs a page fetch. At most one
+// root redirect leads to (the probe's cached request, the one the generic
+// web-page check makes for every port that answered: one fixed page per
+// port, whatever ran first, so the icon number never depends on the order
+// of the checks). At most one
 // extra request, the declared icon, and only on the service's own host and
 // port; an icon request that redirects is followed once, and only to the same
 // host and port (iconHTTP).
@@ -506,13 +494,20 @@ func (p *Probe) pageIcon(ctx context.Context, port int) string {
 // or an answer other than the icon or "not found": see iconFetchFailed). The
 // requests are the probe's cached ones, so asking again costs nothing.
 func (p *Probe) pageIconFetched(ctx context.Context, port int) (string, bool) {
+	dataURL, failed, _ := p.pageIconRead(ctx, port)
+	return dataURL, failed
+}
+
+// pageIconRead is pageIconFetched, and whether the icon the page declares
+// was answered but can't be used (not an image, or too big to keep whole).
+func (p *Probe) pageIconRead(ctx context.Context, port int) (dataURL string, failed, unusable bool) {
 	if p.HTTP == nil {
-		return "", false
+		return "", false, false
 	}
 	page, at := p.HTTPResponses[port], "/"
 	if page != nil && page.Status >= 300 && page.Status < 400 {
 		if lp := localRedirectPath(page.Headers["location"], p.Host, port); lp != "" {
-			if f := p.fetchedPage(port, lp); f != nil {
+			if f, err := p.HTTP(ctx, port, lp); err == nil && f != nil {
 				page, at = f, lp
 			}
 		}
@@ -526,12 +521,16 @@ func (p *Probe) pageIconFetched(ctx context.Context, port int) (string, bool) {
 			return []string{p.Hostname} // the address's name: still fetched from the address
 		})
 	}
-	failed := false
 	fetch := func(u *url.URL) *HTTPSnapshot {
 		s, err := p.iconHTTP(ctx, port, u.RequestURI())
 		failed = failed || iconFetchFailed(s, err)
 		if err != nil {
 			return nil
+		}
+		if s != nil && s.Status >= 200 && s.Status < 300 {
+			if _, _, whole, ok := iconImage(s); !ok || !whole {
+				unusable = true
+			}
 		}
 		return s
 	}
@@ -540,7 +539,7 @@ func (p *Probe) pageIconFetched(ctx context.Context, port int) (string, bool) {
 	if ferr != nil {
 		fav = nil
 	}
-	return pageIconDataURL(declared, fetch, fav), failed
+	return pageIconDataURL(declared, fetch, fav), failed, unusable
 }
 
 // iconHTTP fetches an icon path on port (the probe's cached request) and,
