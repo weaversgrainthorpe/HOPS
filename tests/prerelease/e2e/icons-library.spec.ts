@@ -86,8 +86,8 @@ test.describe('uploaded icons are in the library', () => {
 		madeIcons.push(made.id);
 		expect(made.categoryId).toBe('uploads');
 
-		// The tile editor's summary names it (never "Custom uploaded icon").
-		await iconDlg.locator('.modal-header .close-btn').click();
+		// The tile editor's summary names it (never "Custom uploaded icon"), once the icon dialog is saved.
+		await iconDlg.getByRole('button', { name: 'Save', exact: true }).click();
 		await expect(dlg.getByTestId('icon-summary-text')).toHaveText(`Uploaded icon: ${iconName}`);
 
 		// The picker's Your icons lists it.
@@ -143,7 +143,7 @@ test.describe('uploaded icons are in the library', () => {
 		const pickerKeys = await picker.locator('[data-key]').evaluateAll((els) => els.map((e) => e.getAttribute('data-key')));
 		await row.getByRole('button', { name: 'Choose mdi:test-tube' }).click();
 		await expect(picker).toHaveCount(0);
-		await iconDlg.locator('.modal-header .close-btn').click();
+		await iconDlg.getByRole('button', { name: 'Save', exact: true }).click();
 		await expect(dlg.getByTestId('icon-summary-text')).toHaveText('mdi:test-tube');
 		await dlg.getByRole('button', { name: 'Save', exact: true }).click();
 		await expect(dlg).toHaveCount(0);

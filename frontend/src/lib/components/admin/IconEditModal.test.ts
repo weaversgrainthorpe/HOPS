@@ -43,6 +43,7 @@ function open() {
 		onIconChange: vi.fn(),
 		onIconUrlChange: vi.fn(),
 		onIconBgColorChange: vi.fn(),
+		onSave: vi.fn(),
 		onClose: vi.fn()
 	};
 	render(IconEditModal, { props });
@@ -76,5 +77,31 @@ describe('IconEditModal', () => {
 		// Typing a name (or the ×) means the admin moved on: the notice goes.
 		await fireEvent.input(screen.getByRole('combobox'), { target: { value: 'mdi:server' } });
 		await waitFor(() => expect(screen.queryByTestId('icon-deleted-notice')).toBeNull());
+	});
+});
+
+describe('IconEditModal: Save keeps, Cancel throws away (tenet 5)', () => {
+	it('has Cancel and Save; Save hands over the typed name then saves; Cancel and × only close', async () => {
+		const p = open();
+		const input = screen.getByRole('combobox');
+		await fireEvent.input(input, { target: { value: 'mdi:server' } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+		expect(p.onIconChange).toHaveBeenCalledWith('mdi:server');
+		expect(p.onSave).toHaveBeenCalledTimes(1);
+		expect(p.onClose).not.toHaveBeenCalled();
+	});
+	it('Cancel closes without saving', async () => {
+		const p = open();
+		await fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+		expect(p.onClose).toHaveBeenCalledTimes(1);
+		expect(p.onSave).not.toHaveBeenCalled();
+	});
+	it('says where an upload goes, with a link to Settings › Icons', () => {
+		open();
+		const hint = screen.getByTestId('icon-upload-hint');
+		expect(hint.textContent).toContain('Uploaded pictures go into Your icons › Uploads.');
+		const a = hint.querySelector('a')!;
+		expect(a.getAttribute('href')).toBe('/settings/icons');
+		expect(a.textContent).toBe('Settings › Icons');
 	});
 });

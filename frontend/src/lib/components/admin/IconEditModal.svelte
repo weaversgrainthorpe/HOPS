@@ -5,6 +5,7 @@
   import { loadIconNames } from '$lib/icons/iconNames';
   import Modal from '../shared/Modal.svelte';
   import Button from '../shared/Button.svelte';
+  import ActionButton from '../shared/ActionButton.svelte';
   import UploadButton from '../shared/UploadButton.svelte';
   import ColoredIcon from '../ColoredIcon.svelte';
   import ColorPicker from './ColorPicker.svelte';
@@ -26,12 +27,11 @@
   // inline icon section but in a focused sub-modal — keeps the parent
   // form concerned only with its own properties.
   //
-  // Changes propagate to the parent via the per-field callbacks. A typed icon name reaches the
-  // parent once it can be drawn without a per-keystroke fetch (see "Live preview" below) and
-  // in any case when the field loses focus or the dialog closes, so nothing typed is dropped.
-  // The parent's outer Save/Cancel still controls when the whole tile
-  // / group / tab is persisted, so closing this modal with "Close" is a
-  // pure UI concern.
+  // Changes go to the per-field callbacks as they are made, but the caller (TileIconField) holds them
+  // as this dialog's draft: Save hands the draft over (a typed name included), and Cancel, × and
+  // Escape throw away just this dialog's changes (tenet 5). The parent's own Save/Cancel still
+  // controls when the whole tile / folder / tab is kept. An upload is kept in Your icons › Uploads
+  // either way (the server stores it at once), as the hint under Upload says.
 
   interface Props {
     title?: string;
@@ -47,6 +47,9 @@
     onIconChange: (icon: string | undefined) => void;
     onIconUrlChange: (iconUrl: string | undefined) => void;
     onIconBgColorChange: (c: string | undefined) => void;
+    /** Save: the caller keeps this dialog's changes (after the typed name is handed over). */
+    onSave: () => void;
+    /** Cancel, × or Escape: the caller throws this dialog's changes away. */
     onClose: () => void;
   }
 
@@ -61,6 +64,7 @@
     onIconChange,
     onIconUrlChange,
     onIconBgColorChange,
+    onSave,
     onClose,
   }: Props = $props();
 
@@ -257,9 +261,10 @@
     pushIcon(name);
   }
 
-  function close() {
+  /** Save: the typed name is handed over, then the caller keeps the changes. */
+  function save() {
     commitTyped();
-    onClose();
+    onSave();
   }
 
   function openSuggestions() {
@@ -377,7 +382,7 @@
 
 <svelte:window ononline={() => previewTick++} onoffline={() => previewTick++} />
 
-<Modal id="icon-edit" {title} titleIcon="mdi:image-edit-outline" onClose={close} size="medium">
+<Modal id="icon-edit" {title} titleIcon="mdi:image-edit-outline" {onClose} size="medium">
   <div class="body">
     {#if iconUrl}
       <!-- Custom uploaded icon — preview reflects the chosen icon
@@ -497,6 +502,9 @@
     <p id="icon-suggest-status" class="suggest-status" role="status">{statusVisible ? suggestStatus : ''}</p>
     <p id="icon-preview-status" class="suggest-status" role="status">{previewMessage}</p>
 
+    <!-- Where an upload goes, said where it is made (not on hover only): plain text, so touch users see it too. -->
+    <p class="hint upload-hint" data-testid="icon-upload-hint">Uploaded pictures go into Your icons › Uploads. Rename, move or delete them in <a class="settings-link" href="/settings/icons" target="_blank" rel="noopener">Settings › Icons</a>.</p>
+
     {#if uploadError}
       <small class="error-text" role="alert">{uploadError}</small>
     {/if}
@@ -514,6 +522,10 @@
     {/if}
 
   </div>
+  {#snippet footer()}
+    <ActionButton action="cancel" onclick={onClose} />
+    <ActionButton action="save" onclick={save} />
+  {/snippet}
 </Modal>
 
 {#if showIconPicker}

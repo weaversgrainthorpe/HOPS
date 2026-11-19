@@ -53,7 +53,8 @@ test('add, edit and delete a fingerprint', async ({ page }) => {
   await modal(page).getByRole('button', { name: /Choose an icon/ }).click();
   const iconDlg = page.getByRole('dialog', { name: 'Edit icon' });
   await iconDlg.getByRole('combobox', { name: /Iconify icon name/ }).fill('mdi:dns');
-  await iconDlg.locator('.modal-header .close-btn').click();
+  // The icon dialog's Save keeps its change (its × would throw it away: tenet 5).
+  await iconDlg.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(modal(page).getByTestId('icon-summary-text')).toHaveText('mdi:dns');
   await modal(page).getByRole('button', { name: 'Create' }).click();
   await expect(modal(page)).toHaveCount(0);

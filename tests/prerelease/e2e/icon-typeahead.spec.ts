@@ -399,8 +399,8 @@ test.describe('icon type-ahead', () => {
 		await page.keyboard.press('Tab');
 		await expect(field).not.toBeFocused();
 
-		// The tile editor picked the accepted icon up: Close, then the tile preview shows it.
-		await page.getByRole('dialog', { name: 'Edit icon' }).locator('.modal-header .close-btn').click();
+		// The tile editor picks the accepted icon up on the icon dialog's Save (its × would throw it away).
+		await page.getByRole('dialog', { name: 'Edit icon' }).getByRole('button', { name: 'Save', exact: true }).click();
 		await page.getByRole('dialog', { name: 'Edit tile' }).getByRole('button', { name: 'Edit icon' }).click();
 		await expect(page.getByRole('combobox', { name: /Iconify icon name/ })).toHaveValue('mdi:server-minus-outline');
 	});

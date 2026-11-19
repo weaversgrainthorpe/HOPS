@@ -60,6 +60,23 @@
 
   const textOnlyChosen = $derived(!emptyIsNoIcon && noIcon === true);
   const nothingChosen = $derived(textOnlyChosen || (emptyIsNoIcon && !icon && !iconUrl));
+  // The icon dialog's draft (tenet 5: its Cancel throws away just its changes): copied when it opens, handed
+  // to the field only on its Save.
+  let draft = $state<{ icon?: string; iconUrl?: string; iconBgColor?: string; noIcon?: boolean }>({});
+  let wasOpen = false;
+  // Before the dialog draws (effect.pre), so it opens with the field's values, whoever opened it.
+  $effect.pre(() => {
+    if (open && !wasOpen) draft = { icon, iconUrl, iconBgColor, noIcon };
+    wasOpen = open;
+  });
+  function saveDraft() {
+    icon = draft.icon;
+    iconUrl = draft.iconUrl;
+    iconBgColor = draft.iconBgColor;
+    noIcon = draft.noIcon;
+    open = false;
+  }
+
   function chooseNoIcon() {
     icon = '';
     iconUrl = undefined;
@@ -115,14 +132,15 @@
 {#if open}
   <IconEditModal
     {ownerName}
-    {icon}
-    {iconUrl}
-    {iconBgColor}
+    icon={draft.icon}
+    iconUrl={draft.iconUrl}
+    iconBgColor={draft.iconBgColor}
     {background}
     {allowNone}
-    onIconChange={(v) => { icon = v ?? ''; if (v) noIcon = undefined; }}
-    onIconUrlChange={(v) => { iconUrl = v; if (v) noIcon = undefined; }}
-    onIconBgColorChange={(v) => (iconBgColor = v)}
+    onIconChange={(v) => { draft.icon = v ?? ''; if (v) draft.noIcon = undefined; }}
+    onIconUrlChange={(v) => { draft.iconUrl = v; if (v) draft.noIcon = undefined; }}
+    onIconBgColorChange={(v) => (draft.iconBgColor = v)}
+    onSave={saveDraft}
     onClose={() => (open = false)}
   />
 {/if}

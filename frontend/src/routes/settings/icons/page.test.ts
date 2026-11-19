@@ -247,7 +247,8 @@ describe('/settings/icons', () => {
 		const field = within(iconDlg).getByRole('combobox', { name: /Iconify icon name/ });
 		await fireEvent.input(field, { target: { value: 'mdi:one' } });
 		await fireEvent.blur(field);
-		await fireEvent.click(iconDlg.querySelector<HTMLButtonElement>('.modal-header .close-btn')!);
+		// The icon dialog's Save keeps its change (its × would throw it away: tenet 5).
+		await fireEvent.click(within(iconDlg).getByRole('button', { name: 'Save' }));
 		await fireEvent.click(within(dlg).getByRole('button', { name: 'Save' }));
 		await waitFor(() => expect(api.saveDashboardV3).toHaveBeenCalledTimes(1));
 		const sent = api.saveDashboardV3.mock.calls[0][1] as { tabs: { root: { children: { icon?: string; iconUrl?: string }[] } }[] };
