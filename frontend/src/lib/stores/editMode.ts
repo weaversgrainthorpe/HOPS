@@ -7,6 +7,7 @@ import { takeOverQuestion } from '$lib/utils/editLeaseText';
 import type { EditLeaseError } from '$lib/utils/api';
 import { page } from '$app/stores';
 import { toast } from './toast';
+import { forgetTemporaryFolderViews } from './folderView';
 import { logWarn, errorReason } from '$lib/utils/errors';
 
 // Global edit mode state. Edit mode = an edit session (editSession.ts):
@@ -91,6 +92,9 @@ export async function enableEditMode(): Promise<boolean> {
     dropEditLease(id);
     return false;
   }
+  // One state for everyone (owner ruling 2026-11-19): folders opened or minimised in view mode this visit
+  // go back to how they start, so edit mode shows the saved layout exactly as a reload would.
+  forgetTemporaryFolderViews();
   editMode.set(true);
   return true;
 }

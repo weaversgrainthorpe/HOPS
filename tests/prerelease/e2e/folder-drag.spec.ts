@@ -178,7 +178,7 @@ test.describe('drag and drop in ordered, paged folders', () => {
     const f = await importDash(page, context, (id) => [
       folder(id('f'), 'Box', { x: 0, y: 0, w: 14, h: 6 }, [...kids(id, 2), folder(id('s'), 'Sub', null, kids(id, 2, 'Z'))])
     ]);
-    // This browser remembers the sub-folder as open, on its page 2 and drilled (from an earlier life).
+    // An older build stored the sub-folder as open, on its page 2 and drilled (ignored now: views are never stored).
     await page.goto(f.path);
     await page.evaluate((d) => {
       localStorage.setItem(`hops.folderView.${d.dash}`, JSON.stringify({ [d.s]: 'expanded' }));
@@ -197,7 +197,7 @@ test.describe('drag and drop in ordered, paged folders', () => {
     // Its default open box: Medium x 3 by x 2 (6 x 4), already the Medium minimum (4 high at the reference cell).
     expect(find(root, f.id('s'))).toMatchObject({ display: 'collapsed', placement: { w: 12, h: 8 } });
     expect(orderOf(root, f.id('f'))).toEqual([f.id('k1')]);
-    // View mode applies this browser's memory: the moved-out sub-folder is still minimised.
+    // View mode: the moved-out sub-folder is minimised, as it starts (nothing stored overrides it).
     await page.locator('[aria-label="Exit edit mode"]').click();
     await expect(node(page, f.id('s'))).toHaveClass(/collapsed/);
     await page.reload();

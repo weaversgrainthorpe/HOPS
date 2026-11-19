@@ -5,9 +5,6 @@ import TabCanvas from './TabCanvas.svelte';
 import { layoutStale } from '$lib/stores/config';
 import { editMode } from '$lib/stores/editMode';
 import type { LayoutDashboard, LayoutTab } from '$lib/types/layout';
-import { get } from 'svelte/store';
-import { toast } from '$lib/stores/toast';
-import { VIEW_DIFFERS_NOTE, resetFolderViewsForTests, setFolderView } from '$lib/stores/folderView';
 
 let width = 1440;
 class FakeRO {
@@ -281,70 +278,5 @@ describe('TabCanvas: a new canvas starts at the last drawn width', () => {
     } finally {
       Object.defineProperty(window, 'innerWidth', { configurable: true, value: was });
     }
-  });
-});
-
-// Owner ruling 2026-11-19: edit mode keeps showing the saved layout (how folders start for everyone). When
-// entering it changes a folder this viewer opened or minimised in view mode, an information note says so,
-// once per edit session; never when nothing on the tab differs.
-describe('entering edit mode with folders this viewer opened or minimised', () => {
-  const notes = () => get(toast).filter((t) => t.message === VIEW_DIFFERS_NOTE);
-  beforeEach(() => {
-    resetFolderViewsForTests();
-    toast.clear();
-    // Edit mode ending starts a new edit session (an earlier test may have drawn an editing canvas).
-    editMode.set(true);
-    editMode.set(false);
-  });
-  afterEach(() => {
-    editMode.set(false);
-    resetFolderViewsForTests();
-    toast.clear();
-  });
-  const twoFolders = () => mk([
-    folder('fo', 'Open', 0, 0, 12, 6, [kid('a', 'Alpha')]),
-    folder('fm', 'Mini', 12, 0, 12, 6, [kid('b', 'Bravo')], { display: 'collapsed' })
-  ]);
-
-  it('a saved-minimised folder opened in view mode: the note shows once, as information', async () => {
-    const { dash, tab } = twoFolders();
-    setFolderView('d1', 'fm', 'expanded');
-    editMode.set(true);
-    const first = render(TabCanvas, { dashboard: dash, tab, editing: true });
-    await tick();
-    expect(notes()).toHaveLength(1);
-    expect(notes()[0].type).toBe('info');
-    // The same edit session (another canvas, as a tab switch mounts): not said again.
-    first.unmount();
-    render(TabCanvas, { dashboard: dash, tab, editing: true });
-    await tick();
-    expect(notes()).toHaveLength(1);
-    // A new edit session says it again.
-    editMode.set(false);
-    editMode.set(true);
-    render(TabCanvas, { dashboard: dash, tab, editing: true });
-    await tick();
-    expect(notes()).toHaveLength(2);
-  });
-
-  it('a saved-open folder minimised in view mode: the note shows', async () => {
-    const { dash, tab } = twoFolders();
-    setFolderView('d1', 'fo', 'collapsed');
-    editMode.set(true);
-    render(TabCanvas, { dashboard: dash, tab, editing: true });
-    await tick();
-    expect(notes()).toHaveLength(1);
-  });
-
-  it('nothing differs (no remembered views, or views equal to the saved start): no note; view mode never says it', async () => {
-    const { dash, tab } = twoFolders();
-    setFolderView('d1', 'fo', 'expanded');
-    setFolderView('d1', 'fm', 'collapsed');
-    render(TabCanvas, { dashboard: dash, tab });
-    await tick();
-    editMode.set(true);
-    render(TabCanvas, { dashboard: dash, tab, editing: true });
-    await tick();
-    expect(notes()).toHaveLength(0);
   });
 });

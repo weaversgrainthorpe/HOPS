@@ -158,7 +158,7 @@ describe('opening in place: click, Enter and the restore control; neighbours nev
     await fireEvent.keyDown(screen.getByRole('button', { name: /^f, (?:empty )?folder/ }), { key: 'Enter' });
     expect(el(container, 'f').style.gridColumn).toBe('1 / span 24');
   });
-  it('the title bar has Minimise (no Maximise); minimising is remembered; Restore brings the saved default back', async () => {
+  it('the title bar has Minimise (no Maximise); minimising lasts this visit only (never stored); Restore brings the saved default back', async () => {
     const { container } = await renderTab([folder('f', kids(3)), tile('n', 14, 0)]);
     expect(screen.queryByRole('button', { name: 'Maximise folder' })).toBeNull();
     const before = el(container, 'n').getAttribute('style');
@@ -166,16 +166,17 @@ describe('opening in place: click, Enter and the restore control; neighbours nev
     expect(el(container, 'f').classList.contains('collapsed')).toBe(true);
     expect(el(container, 'f').style.gridColumn).toBe('1 / span 4');
     expect(el(container, 'n').getAttribute('style')).toBe(before);
-    expect(JSON.parse(localStorage.getItem('hops.folderView.d1')!)).toEqual({ f: 'collapsed' });
+    expect(localStorage.getItem('hops.folderView.d1')).toBeNull(); // one state for everyone: not remembered
     await fireEvent.click(screen.getByRole('button', { name: 'Restore f' }));
     expect(el(container, 'f').style.gridColumn).toBe('1 / span 24');
     expect(document.activeElement?.getAttribute('aria-label')).toBe('Minimise f');
   });
-  it('a remembered "maximised" (an older build) draws open in place', async () => {
+  it('an older build\'s stored view is ignored (and removed): the folder starts as saved', async () => {
     localStorage.setItem('hops.folderView.d1', JSON.stringify({ f: 'maximised' }));
+    resetFolderViewsForTests();
     const { container } = await renderTab([folder('f', kids(1), { display: 'collapsed' })]);
-    expect(el(container, 'f').style.gridColumn).toBe('1 / span 24');
-    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(el(container, 'f').classList.contains('collapsed')).toBe(true);
+    expect(localStorage.getItem('hops.folderView.d1')).toBeNull();
   });
 });
 
@@ -1658,7 +1659,7 @@ describe('an item bigger than its own-size folder\'s box', () => {
 
 describe('clicking an open folder\'s title closes it (view mode, batch C; edit mode too, batch F)', () => {
   const own = { itemSizing: 'own' };
-  it('a box on the tab: its title is a "<name>: minimise" button (aria-expanded); a click minimises it for this browser', async () => {
+  it('a box on the tab: its title is a "<name>: minimise" button (aria-expanded); a click minimises it for this visit', async () => {
     const { container } = await renderTab([folder('f', kids(3)), tile('n', 14, 0)]);
     const title = screen.getByRole('button', { name: 'f: minimise' });
     expect(title.getAttribute('tabindex')).toBe('0');
@@ -1666,7 +1667,7 @@ describe('clicking an open folder\'s title closes it (view mode, batch C; edit m
     expect(title.textContent).toBe('f');
     await fireEvent.click(title);
     expect(el(container, 'f').classList.contains('collapsed')).toBe(true);
-    expect(JSON.parse(localStorage.getItem('hops.folderView.d1')!)).toEqual({ f: 'collapsed' });
+    expect(localStorage.getItem('hops.folderView.d1')).toBeNull();
     // Closed, its tile says it opens and is not expanded.
     expect(screen.getByRole('button', { name: /^f, (?:empty )?folder/ }).getAttribute('aria-expanded')).toBe('false');
     expect(screen.queryByRole('button', { name: 'f: minimise' })).toBeNull();

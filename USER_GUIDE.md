@@ -434,11 +434,12 @@ A folder on a tab is either open (showing its contents) or minimised
 - The **minimise** button on the title bar shrinks it to a folder tile, and
   so does a click on the folder's name (or Enter on it). Click the folder
   tile to open it again.
-- This is the **viewer's** choice. Each browser remembers what it
-  minimised or opened, so minimising on your phone doesn't change anyone
-  else's view. To change how a folder starts for everyone, set **Starts**
-  in its dialog.
-- In edit mode you see the saved layout. There, **Minimise** and **Open**
+- Outside edit mode this lasts for **this visit only**: reload the page,
+  or come back later, and every folder is as it starts for everyone. To
+  change how a folder starts, set **Starts** in its dialog.
+- In edit mode you see the saved layout, exactly as a reload shows it: a
+  folder you opened or minimised outside edit mode goes back to how it
+  starts when you click the pencil. There, **Minimise** and **Open**
   in a folder's right-click menu, and a click on an open folder's name,
   change its saved **Starts** setting (and can be undone). To move an open
   folder, press its name and drag: a drag never minimises it. A double-click on

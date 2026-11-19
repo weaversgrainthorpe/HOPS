@@ -120,9 +120,57 @@ test.describe('one Folder component', () => {
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Maximise folder' })).toHaveCount(0);
     expect(await shown(page, f.id('f'))).toEqual([f.id('k1'), f.id('k2'), f.id('k3')]);
-    // Remembered by this browser: a reload shows it open.
+    // For this visit only (owner ruling 2026-11-19: one state for everyone): a reload shows it as it starts.
     await page.reload();
-    await expect(node(page, f.id('f'))).toHaveAttribute('role', 'group');
+    await expect(node(page, f.id('f'))).toHaveClass(/collapsed/);
+  });
+
+  // Owner ruling 2026-11-19: a folder's saved Starts is what everyone sees on load, in view and edit mode. Opening
+  // or minimising it in view mode lasts this visit only; entering edit mode drops it first; minimising in edit
+  // mode changes Starts, kept by Save, for every browser.
+  test('one state for everyone: view-mode open is for this visit; edit mode shows Starts; Starts saved is what a fresh browser sees', async ({ page, context, browser }) => {
+    const f = await importDash(page, context, (id) => [
+      folder(id('m'), 'Minimised', { x: 0, y: 0, w: 12, h: 6 }, kids(id, 3), { display: 'collapsed' }),
+      folder(id('o'), 'Open', { x: 0, y: 7, w: 12, h: 6 }, kids(id, 2, 'O'))
+    ]);
+    await page.goto(f.path);
+    const m = node(page, f.id('m'));
+    const o = node(page, f.id('o'));
+    await expect(m).toHaveClass(/collapsed/);
+    // Opened in view mode, then a reload: minimised again (nothing stored in this browser).
+    await page.getByRole('button', { name: folderButtonName('Minimised', 3) }).click();
+    await expect(m).toHaveAttribute('role', 'group');
+    expect(await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('hops.folderView.')))).toEqual([]);
+    await page.reload();
+    await expect(m).toHaveClass(/collapsed/);
+    // Opened again, then the pencil: edit mode shows it minimised, as it starts (as a reload would).
+    await page.getByRole('button', { name: folderButtonName('Minimised', 3) }).click();
+    await expect(m).toHaveAttribute('role', 'group');
+    await page.locator('[aria-label="Enter edit mode"]').click();
+    await expect(page.getByRole('toolbar', { name: 'Editing' })).toBeVisible();
+    await expect(m).toHaveClass(/collapsed/);
+    // Leaving edit mode keeps it as it starts too: the visit's open was dropped.
+    await page.locator('[aria-label="Exit edit mode"]').click();
+    await expect(m).toHaveClass(/collapsed/);
+    // In edit mode, minimising the open folder changes how it starts; Save keeps it.
+    await page.locator('[aria-label="Enter edit mode"]').click();
+    await expect(page.getByRole('toolbar', { name: 'Editing' })).toBeVisible();
+    await o.getByRole('button', { name: 'Minimise Open' }).click();
+    await expect(o).toHaveClass(/collapsed/);
+    await page.getByRole('toolbar', { name: 'Editing' }).getByRole('button', { name: /Save/ }).click();
+    await page.locator('[aria-label="Exit edit mode"]').click();
+    await page.reload();
+    await expect(o).toHaveClass(/collapsed/);
+    // A fresh browser (its own storage) sees the same.
+    const fresh = await browser.newContext({ storageState: 'auth.json' });
+    try {
+      const p2 = await fresh.newPage();
+      await p2.goto(f.path);
+      await expect(node(p2, f.id('o'))).toHaveClass(/collapsed/);
+      await expect(node(p2, f.id('m'))).toHaveClass(/collapsed/);
+    } finally {
+      await fresh.close();
+    }
   });
 
   test('overfull: a page bar appears, only the current page is drawn, and page 2 shows the rest', async ({ page, context }) => {

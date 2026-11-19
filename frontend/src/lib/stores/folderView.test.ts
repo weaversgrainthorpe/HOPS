@@ -2,7 +2,8 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { get } from 'svelte/store';
 import {
   folderViewFor, setFolderView, clearFolderView, effectiveDisplay, applyFolderViews, resetFolderViewsForTests,
-  folderNavFor, setFolderPage, revealInFolders, revealItemPage, pageReveal, takePageReveal, clearPageReveal, forgetFolderMemory
+  folderNavFor, setFolderPage, revealInFolders, revealItemPage, pageReveal, takePageReveal, clearPageReveal, forgetFolderMemory,
+  forgetTemporaryFolderViews
 } from './folderView';
 import { openInPlace, openInPlaceFor, resetOpenInPlaceForTests } from './openInPlace';
 import type { LayoutDashboard } from '$lib/types/layout';
@@ -19,40 +20,39 @@ beforeEach(() => {
   resetOpenInPlaceForTests();
 });
 
-describe('folderView store', () => {
-  it.each(['collapsed', 'expanded'] as const)('persists %s under the exact key', (s) => {
+describe('folderView store: for this visit only (owner ruling 2026-11-19, one state for everyone)', () => {
+  it.each(['collapsed', 'expanded'] as const)('%s is held in memory and never stored', (s) => {
+    const spy = vi.spyOn(Storage.prototype, 'setItem');
     setFolderView('d1', 'f1', s);
-    expect(JSON.parse(localStorage.getItem(KEY)!)).toEqual({ f1: s });
     expect(get(folderViewFor('d1'))).toEqual({ f1: s });
+    expect(localStorage.getItem(KEY)).toBeNull();
+    expect(spy).not.toHaveBeenCalled();
   });
-  it('two states only: a stored "maximised" (older build) reads as expanded (open)', () => {
-    localStorage.setItem(KEY, JSON.stringify({ a: 'maximised', b: 'maximised', c: 'collapsed' }));
-    expect(get(folderViewFor('d1'))).toEqual({ a: 'expanded', b: 'expanded', c: 'collapsed' });
+  it('an older build\'s stored views are ignored and removed quietly', () => {
+    localStorage.setItem(KEY, JSON.stringify({ a: 'expanded', c: 'collapsed' }));
+    expect(get(folderViewFor('d1'))).toEqual({});
+    expect(localStorage.getItem(KEY)).toBeNull();
+  });
+  it('a reload (a new store) shows every folder as it starts', () => {
+    setFolderView('d1', 'a', 'expanded');
+    resetFolderViewsForTests();
+    expect(get(folderViewFor('d1'))).toEqual({});
+  });
+  it('entering edit mode drops every temporary view first', () => {
+    setFolderView('d1', 'a', 'expanded');
+    setFolderView('d2', 'b', 'collapsed');
+    forgetTemporaryFolderViews();
+    expect(get(folderViewFor('d1'))).toEqual({});
+    expect(get(folderViewFor('d2'))).toEqual({});
   });
   it('Restore removes the entry', () => {
     setFolderView('d1', 'a', 'collapsed');
     clearFolderView('d1', 'a');
     expect(get(folderViewFor('d1'))).toEqual({});
-    expect(JSON.parse(localStorage.getItem(KEY)!)).toEqual({});
   });
-  it('setItem throwing: works in memory, no error', () => {
-    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('quota'); });
+  it('storage throwing: works in memory, no error', () => {
+    vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(() => { throw new Error('denied'); });
     expect(() => setFolderView('d1', 'a', 'collapsed')).not.toThrow();
-    expect(get(folderViewFor('d1'))).toEqual({ a: 'collapsed' });
-  });
-  it('getItem throwing: empty, no error', () => {
-    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('denied'); });
-    expect(get(folderViewFor('d1'))).toEqual({});
-  });
-  it('corrupt JSON reads as empty', () => {
-    localStorage.setItem(KEY, '{nope');
-    expect(get(folderViewFor('d1'))).toEqual({});
-  });
-  it('non-object JSON and invalid values are dropped', () => {
-    localStorage.setItem(KEY, '[1]');
-    expect(get(folderViewFor('d1'))).toEqual({});
-    resetFolderViewsForTests();
-    localStorage.setItem(KEY, JSON.stringify({ a: 'collapsed', b: 'weird', c: 3 }));
     expect(get(folderViewFor('d1'))).toEqual({ a: 'collapsed' });
   });
   it('dashboards are independent', () => {
@@ -225,7 +225,7 @@ describe('forgetFolderMemory', () => {
     forgetFolderMemory('d1', ['sub']);
     expect(get(folderViewFor('d1'))).toEqual({ keep: 'collapsed' });
     expect(get(folderNavFor('d1'))).toEqual({ page: { keep: 1 } });
-    expect(JSON.parse(localStorage.getItem(KEY)!)).toEqual({ keep: 'collapsed' });
+    expect(localStorage.getItem(KEY)).toBeNull(); // views are never stored
     expect(JSON.parse(localStorage.getItem('hops.folderNav.d1')!)).toEqual({ page: { keep: 1 } });
   });
   it('nothing remembered: no change and no write', () => {

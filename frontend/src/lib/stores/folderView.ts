@@ -4,10 +4,12 @@ import { minimisedPlacement } from '$lib/layout/geometry';
 import { openInPlace, openInPlaceFor } from './openInPlace';
 
 /**
- * This browser's memory of how each folder is viewed. Nothing here is ever sent to
- * the server or saved to the layout:
- * - the view: a folder minimised or open (absent = follow the saved `display`; edit mode shows the
- *   saved layout, so it ignores this);
+ * How each folder is viewed. Nothing here is ever sent to the server or saved to the layout:
+ * - the view: a folder minimised or open in view mode (absent = follow the saved `display`, its Starts).
+ *   For this visit only (owner ruling 2026-11-19: one state for everyone): kept in memory, never in
+ *   the browser's storage, so a reload shows every folder as it starts; entering edit mode drops it
+ *   first (forgetTemporaryFolderViews), so edit mode shows the saved layout exactly as a reload would.
+ *   An older build's stored views (hops.folderView.*) are ignored and removed quietly;
  * - the page each box shows (it applies in edit mode too: it is how its contents are reached).
  * Two states only: a "maximised" written by an older build reads as open. Which folder is open inside
  * a folder is not remembered here: that is openInPlace (forgotten on reload). An older build's drill
@@ -51,16 +53,33 @@ function write(key: string, v: unknown): void {
 const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 const isPage = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v > 0;
 
+/**
+ * Views are for this visit only: an older build's stored views for the dashboard are removed (quietly: it
+ * was a per-browser convenience, never data) and nothing is read from them.
+ */
 function loadViews(dashboardId: string): Views {
-  const parsed = read(viewKey(dashboardId));
-  if (!isRecord(parsed)) return {};
-  const out: Views = {};
-  for (const [id, v] of Object.entries(parsed)) {
-    if (v === 'collapsed' || v === 'expanded') out[id] = v;
-    else if (v === 'maximised') out[id] = 'expanded'; // maximise is gone; it was open
+  try {
+    localStorage.removeItem(viewKey(dashboardId));
+  } catch {
+    /* storage blocked: nothing stored to remove */
   }
-  return out;
+  return {};
 }
+
+/** Remove every older build's stored folder views (hops.folderView.*), quietly; once, at start. */
+function dropStoredViews(): void {
+  try {
+    const keys: string[] = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith('hops.folderView.')) keys.push(k);
+    }
+    for (const k of keys) localStorage.removeItem(k);
+  } catch {
+    /* storage blocked: nothing stored to remove */
+  }
+}
+dropStoredViews();
 
 function loadNav(dashboardId: string): FolderNav {
   const parsed = read(navKey(dashboardId));
@@ -105,20 +124,26 @@ export function folderNavFor(dashboardId: string): Readable<FolderNav> {
   return readonly(navOf(dashboardId));
 }
 
+/** A folder opened or minimised in view mode: for this visit only (never stored). */
 export function setFolderView(dashboardId: string, folderId: string, s: FolderViewState): void {
   const st = viewsOf(dashboardId);
-  const next: Views = { ...get(st), [folderId]: s };
-  st.set(next);
-  write(viewKey(dashboardId), next);
+  st.set({ ...get(st), [folderId]: s });
 }
 
-/** Restore: forget the remembered view so the folder follows its saved default again. */
+/** Restore: forget the temporary view so the folder follows its saved Starts again. */
 export function clearFolderView(dashboardId: string, folderId: string): void {
   const st = viewsOf(dashboardId);
   const next: Views = { ...get(st) };
   delete next[folderId];
   st.set(next);
-  write(viewKey(dashboardId), next);
+}
+
+/**
+ * Entering edit mode: every temporary view-mode open or minimise is dropped first, so edit mode (and view
+ * mode after it) shows each folder as it starts for everyone, as a reload would.
+ */
+export function forgetTemporaryFolderViews(): void {
+  for (const st of viewStores.values()) st.set({});
 }
 
 function setNav(dashboardId: string, change: (n: FolderNav) => void): void {
@@ -153,7 +178,6 @@ export function forgetFolderMemory(dashboardId: string, folderIds: string[]): vo
     const next: Views = { ...views };
     for (const id of ids) delete next[id];
     viewsOf(dashboardId).set(next);
-    write(viewKey(dashboardId), next);
   }
   if (ids.some((id) => id in nav.page)) {
     setNav(dashboardId, (n) => {
@@ -236,25 +260,6 @@ export function differsFromSaved(saved: FolderNode['display'] | undefined, remem
   const savedState: FolderViewState = saved === 'collapsed' ? 'collapsed' : 'expanded';
   return remembered !== savedState;
 }
-
-/**
- * Whether this viewer draws any folder on `tab` differently from how it starts for everyone (its saved
- * display): opened in view mode but saved minimised, or the other way round. Edit mode shows the saved
- * layout, so entering it then changes those folders; the editor says so once (VIEW_DIFFERS_NOTE).
- */
-export function tabViewsDiffer(tab: LayoutTab, views: Views): boolean {
-  const walk = (c: Container | undefined): boolean =>
-    (Array.isArray(c?.children) ? c!.children : []).some((n) => {
-      if (!n || (n as { kind?: unknown }).kind !== 'folder') return false;
-      const f = n as FolderNode;
-      return differsFromSaved(f.display, views[f.id]) || walk(f.content);
-    });
-  return walk(tab.root);
-}
-
-/** Said once per edit session when entering it changes folders this viewer opened or minimised (tabViewsDiffer). */
-export const VIEW_DIFFERS_NOTE =
-  'Edit mode shows folders as they start for everyone. Folders you opened or minimised yourself go back to that until you leave edit mode.';
 
 /** Outermost-first chain of folders ending at `id`, or null when it is not under `c`. */
 export function findFolderChain(c: Container | undefined, id: string): FolderNode[] | null {
