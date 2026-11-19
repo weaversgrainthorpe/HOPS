@@ -3,6 +3,7 @@ package api
 import (
 	"go/build"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -54,9 +55,10 @@ func TestPlainBuildHasNoPartyCycle(t *testing.T) {
 	}
 }
 
-// Only scripts/deploy-local.sh (hops-staging) adds the partycycle tag, and never -tags dev (that would switch
-// on the other test hooks on hops-staging). No release build script or workflow names it.
-func TestOnlyDeployLocalAddsPartyCycle(t *testing.T) {
+// Only hops-staging cycles: scripts/deploy-local.sh adds the partycycle tag on its --dev-only path alone
+// (DEV_ONLY=1), never in its normal mode (a prod deploy), and never -tags dev (that would switch on the
+// other test hooks on hops-staging). No release build script or workflow names the tag.
+func TestOnlyDevOnlyDeployAddsPartyCycle(t *testing.T) {
 	repo := filepath.Join("..", "..", "..")
 	read := func(rel string) string {
 		t.Helper()
@@ -67,21 +69,57 @@ func TestOnlyDeployLocalAddsPartyCycle(t *testing.T) {
 		return string(b)
 	}
 	deploy := read("scripts/deploy-local.sh")
-	builds := regexp.MustCompile(`(?m)^[^#\n]*go build[^\n]*$`).FindAllString(deploy, -1)
-	if len(builds) == 0 {
-		t.Fatal("scripts/deploy-local.sh has no go build line")
-	}
-	for _, l := range builds {
-		if !strings.Contains(l, "-tags partycycle") {
-			t.Errorf("deploy-local.sh builds without -tags partycycle: %s", strings.TrimSpace(l))
-		}
-		if regexp.MustCompile(`-tags[ =]"?[^ ]*\bdev\b`).MatchString(l) {
-			t.Errorf("deploy-local.sh must never build with -tags dev: %s", strings.TrimSpace(l))
+	var code []string // the script without its comment lines
+	for _, l := range strings.Split(deploy, "\n") {
+		if !strings.HasPrefix(strings.TrimSpace(l), "#") {
+			code = append(code, l)
 		}
 	}
+	const guarded = `[[ "$DEV_ONLY" == 1 ]] && BUILD_TAGS=(-tags partycycle)`
+	var tagLines []string
+	for _, l := range code {
+		if strings.Contains(l, "partycycle") {
+			tagLines = append(tagLines, strings.TrimSpace(l))
+		}
+	}
+	if len(tagLines) != 1 || tagLines[0] != guarded {
+		t.Errorf("deploy-local.sh must name partycycle exactly once, as %q; found %q", guarded, tagLines)
+	}
+	builds := regexp.MustCompile(`(?m)^[^#\n]*go build[^\n]*$`).FindAllString(strings.Join(code, "\n"), -1)
+	if len(builds) != 1 {
+		t.Fatalf("deploy-local.sh: want exactly one go build line, found %d", len(builds))
+	}
+	if !strings.Contains(builds[0], `go build "${BUILD_TAGS[@]}"`) || strings.Contains(builds[0], "-tags") {
+		t.Errorf("deploy-local.sh's go build must take its tags only from BUILD_TAGS: %s", strings.TrimSpace(builds[0]))
+	}
+	if regexp.MustCompile(`-tags[ =]"?[^ ]*\bdev\b`).MatchString(strings.Join(code, "\n")) {
+		t.Error("deploy-local.sh must never build with -tags dev")
+	}
+
+	// What the script's own lines give, run by bash: the tag with --dev-only, nothing for a prod deploy.
+	var setup []string
+	for _, l := range code {
+		if strings.Contains(l, "BUILD_TAGS=") {
+			setup = append(setup, l)
+		}
+	}
+	if _, err := exec.LookPath("bash"); err != nil {
+		t.Skip("bash not found: the static checks above still ran")
+	}
+	for devOnly, want := range map[string]string{"1": "-tags partycycle", "0": ""} {
+		script := "set -euo pipefail\nDEV_ONLY=" + devOnly + "\n" + strings.Join(setup, "\n") + "\necho \"${BUILD_TAGS[*]}\"\n"
+		out, err := exec.Command("bash", "-c", script).CombinedOutput()
+		if err != nil {
+			t.Fatalf("DEV_ONLY=%s: %v: %s", devOnly, err, out)
+		}
+		if got := strings.TrimSpace(string(out)); got != want {
+			t.Errorf("DEV_ONLY=%s: build tags %q, want %q", devOnly, got, want)
+		}
+	}
+
 	for _, rel := range []string{"scripts/build.sh", "scripts/build-rc.sh", ".github/workflows/release.yml", ".github/workflows/ci.yml"} {
 		if strings.Contains(read(rel), "partycycle") {
-			t.Errorf("%s names the partycycle tag; only deploy-local.sh may", rel)
+			t.Errorf("%s names the partycycle tag; only deploy-local.sh --dev-only may", rel)
 		}
 	}
 }
