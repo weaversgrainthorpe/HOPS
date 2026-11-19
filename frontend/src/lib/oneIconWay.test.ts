@@ -45,7 +45,7 @@ describe('one way to choose an icon', () => {
 			'lib/components/admin/TabEditModal.svelte',
 			'lib/components/admin/DetectorEditModal.svelte',
 			'lib/components/FingerprintModal.svelte',
-			// Detector categories have icons (owner ruling AI3): Add a category and Edit category.
+			// Every category has an icon, of every kind (owner rulings AI3 and Task 82): Add a category and Edit category.
 			'lib/components/admin/CategoryAddForm.svelte',
 			'lib/components/admin/CategoryEditDialog.svelte'
 		]) {

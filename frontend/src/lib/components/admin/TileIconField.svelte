@@ -37,6 +37,8 @@
     open?: boolean;
     /** The icon is the page's own (found by the lookup or a scan), saved to the icon library when the tile is made. */
     foundCandidate?: boolean;
+    /** The icon editor's title, saying what the icon is for (`Icon for icon category "Pets"`); "Edit icon" when not given. */
+    editorTitle?: string;
   }
 
   let {
@@ -50,7 +52,8 @@
     allowNone = true,
     ownerName = '',
     open = $bindable(false),
-    foundCandidate = false
+    foundCandidate = false,
+    editorTitle
   }: Props = $props();
 
   // An image's summary names it from the icon library ("Uploaded icon: <name>").
@@ -156,6 +159,7 @@
 
 {#if open}
   <IconEditModal
+    title={editorTitle}
     {ownerName}
     icon={draft.icon}
     iconUrl={draft.iconUrl}

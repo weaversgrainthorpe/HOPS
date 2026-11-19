@@ -806,7 +806,7 @@ func TestCreateAndGetIconCategory(t *testing.T) {
 	body, _ := json.Marshal(map[string]interface{}{
 		"id":    "test-cat",
 		"name":  "Test Category",
-		"icon":  "mdi:test",
+		"icon":  "mdi:test-tube",
 		"order": 0,
 	})
 	req := authedRequest("POST", "/api/icon-categories", bytes.NewReader(body), token, csrf)

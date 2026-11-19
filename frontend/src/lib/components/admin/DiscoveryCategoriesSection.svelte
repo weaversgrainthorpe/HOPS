@@ -2,8 +2,8 @@
   /**
    * Discovery's "Your categories" section (at the bottom of Settings › Discovery › Detectors): the
    * shared YourCategories section and CategoryDeleteDialog that Settings › Icons and Settings ›
-   * Backgrounds use (the same section, owner ruling Task 74: only the data differs; detector categories
-   * have icons, owner ruling AI3), given what uses each category: detectors,
+   * Backgrounds use (the same section, owner ruling Task 74: only the data differs; every category has an
+   * icon, owner rulings AI3 and Task 82), given what uses each category: detectors,
    * icon fingerprints and scan results (and how many of those are in the latest scan).
    *
    * A category in use is deleted only after choosing where its uses go (Other first); the server
@@ -72,7 +72,7 @@
   }
 
 
-  // Your detector categories have an icon (owner ruling AI3): asked for in Add a category and Edit….
+  // Every category has an icon (owner rulings AI3 and Task 82): asked for in Add a category and Edit….
   async function create(name: string, icon: string) {
     await createDiscoveryCategory({ name, icon });
     await changed();
@@ -106,7 +106,6 @@
     loadFailed={!!cats.error}
     hasBuiltIns={true}
     {busy}
-    withIcon
     {create}
     {save}
     ondelete={(c) => void deleter?.remove(c, totals.get(c.id) ?? 0, !!cats.usesError)}

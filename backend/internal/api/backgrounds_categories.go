@@ -13,9 +13,15 @@ import (
 //   - names are trimmed, 1–100 characters, no control characters, and unique ignoring case;
 //   - "Uploads" is the built-in category's name, so it is never a name of your own (Task 48), even
 //     while the built-in one still has its old name "Uploaded";
+//   - every category has an icon (Task 82): none sent on create gives BackgroundCategoryIcon, an empty
+//     one on edit changes nothing, and any other is checked by categoryIconProblem (the rule every kind
+//     of category shares: an Iconify name or a picture HOPS serves, such as an upload in Uploads);
 //   - built-in categories can't be renamed or deleted;
 //   - a category that holds pictures is refused (409, with pictureCount) unless moveTo names where
 //     they go: pictures are never deleted with their category, and never moved without being asked.
+
+// BackgroundCategoryIcon is a new background category's icon when none is chosen: the kind's folder.
+const BackgroundCategoryIcon = "mdi:folder-image"
 
 // isBuiltinBackgroundCategory: one of the categories HOPS ships (defaultCategories).
 func isBuiltinBackgroundCategory(id string) bool {
@@ -111,12 +117,12 @@ func (r *Router) handleBackgroundCategories(w http.ResponseWriter, req *http.Req
 			return
 		}
 	}
-	icon := body.Icon
+	icon := strings.TrimSpace(body.Icon)
 	if icon == "" {
-		icon = "mdi:folder-image"
+		icon = BackgroundCategoryIcon // none chosen: the kind's folder
 	}
-	if err := checkIconFields(icon, ""); err != nil {
-		writeJSONError(w, err.Error(), http.StatusBadRequest)
+	if p := r.categoryIconProblem(&icon); p != "" {
+		writeJSONError(w, p, http.StatusBadRequest)
 		return
 	}
 	cat := BackgroundCategory{ID: id, Name: name, Icon: icon}
@@ -182,12 +188,14 @@ func (r *Router) handleBackgroundCategoryActions(w http.ResponseWriter, req *htt
 			}
 			bgData.Categories[at].Name = name
 		}
-		if body.Icon != nil && *body.Icon != "" {
-			if err := checkIconFields(*body.Icon, ""); err != nil {
-				writeJSONError(w, err.Error(), http.StatusBadRequest)
+		// An empty icon changes nothing: a category always has one.
+		if body.Icon != nil && strings.TrimSpace(*body.Icon) != "" {
+			icon := strings.TrimSpace(*body.Icon)
+			if p := r.categoryIconProblem(&icon); p != "" {
+				writeJSONError(w, p, http.StatusBadRequest)
 				return
 			}
-			bgData.Categories[at].Icon = *body.Icon
+			bgData.Categories[at].Icon = icon
 		}
 		if err := r.saveBackgroundData(bgData); err != nil {
 			writePlainErrorNext(w, http.StatusInternalServerError, "Couldn't save the change to your pictures", "See Settings › Logs.", err)

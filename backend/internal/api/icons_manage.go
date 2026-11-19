@@ -65,7 +65,7 @@ func checkIconFields(icon, color string) error {
 // The ids are for Locate and the tile dialog (Settings › Icons lists every
 // place with its own buttons); the names are for the place's label.
 type iconUse struct {
-	Kind          string `json:"kind"` // tile | folder | tab | dashboard | detector-category | detector | fingerprint
+	Kind          string `json:"kind"` // tile | folder | tab | dashboard | detector-category | detector | fingerprint | icon-category | background-category
 	ID            string `json:"id"`   // the tile's, folder's, tab's or dashboard's own id
 	Name          string `json:"name"`
 	DashboardID   string `json:"dashboardId"`
@@ -156,7 +156,47 @@ func (r *Router) loadIconUsage() (map[string][]iconUse, error) {
 	if err := r.addDiscoveryIconUses(usage); err != nil {
 		return nil, err
 	}
+	if err := r.addCategoryIconUses(usage); err != nil {
+		return nil, err
+	}
 	return usage, nil
+}
+
+// addCategoryIconUses adds your icon categories and background categories whose icon is a picture's
+// address (Task 82: every category has an icon, and it can be an upload), as addDiscoveryIconUses does
+// for Discovery's: a delete lists them in the in-use question with Locate, never breaking their picture
+// without a word. The category an icon sits in has nothing to do with the categories it is the icon of.
+// A read that fails is an error: where an icon is used is never guessed.
+func (r *Router) addCategoryIconUses(usage map[string][]iconUse) error {
+	rows, err := r.db.Query(`SELECT id, name, icon FROM icon_categories WHERE is_preset = 0 ORDER BY order_num, name`)
+	if err != nil {
+		return fmt.Errorf("read the icon categories: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id, name, icon string
+		if err := rows.Scan(&id, &name, &icon); err != nil {
+			return fmt.Errorf("read the icon categories: %w", err)
+		}
+		if strings.HasPrefix(icon, "/") {
+			usage[icon] = append(usage[icon], iconUse{Kind: "icon-category", ID: id, Name: name})
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("read the icon categories: %w", err)
+	}
+	r.bgMu.Lock()
+	bgData, err := r.loadBackgroundData()
+	r.bgMu.Unlock()
+	if err != nil {
+		return fmt.Errorf("read the background categories: %w", err)
+	}
+	for _, c := range bgData.Categories {
+		if strings.HasPrefix(c.Icon, "/") {
+			usage[c.Icon] = append(usage[c.Icon], iconUse{Kind: "background-category", ID: c.ID, Name: c.Name})
+		}
+	}
+	return nil
 }
 
 // addDiscoveryIconUses adds the Discovery places that show an icon-library picture (Task 80 fix round
@@ -219,6 +259,11 @@ func (r *Router) handleIconUsage(w http.ResponseWriter, req *http.Request) {
 	if err := r.addDiscoveryIconUses(usage); err != nil {
 		slog.Error("icon usage: could not read Discovery's icons", "component", "icons", "error", err)
 		writeJSONError(w, plainFailure("Couldn't read the detectors, categories and icon fingerprints to work out where icons are used", err), http.StatusInternalServerError)
+		return
+	}
+	if err := r.addCategoryIconUses(usage); err != nil {
+		slog.Error("icon usage: could not read the icon and background categories", "component", "icons", "error", err)
+		writeJSONError(w, plainFailure("Couldn't read the icon and background categories to work out where icons are used", err), http.StatusInternalServerError)
 		return
 	}
 	rows, err := r.db.Query(`SELECT id, image_url FROM icons WHERE is_preset = 0 AND image_url IS NOT NULL AND image_url != '' LIMIT 10000`)
@@ -531,6 +576,10 @@ func (r *Router) handleDeleteIcon(w http.ResponseWriter, req *http.Request) {
 	writeJSONSuccess(w)
 }
 
+// IconCategoryIcon is a new icon category's icon when none is chosen: the kind's folder (as a detector
+// category's, discovery.UserCategoryIcon).
+const IconCategoryIcon = "mdi:folder"
+
 // handleCreateIconCategory: POST /api/icon-categories (admin).
 func (r *Router) handleCreateIconCategory(w http.ResponseWriter, req *http.Request) {
 	if req.Method != http.MethodPost {
@@ -547,8 +596,18 @@ func (r *Router) handleCreateIconCategory(w http.ResponseWriter, req *http.Reque
 		writeDevRefusal(w, "Invalid JSON", http.StatusBadRequest)
 		return
 	}
-	if body.ID == "" || body.Icon == "" || len(body.ID) > 100 || strings.ContainsAny(body.ID, "/?#\\ ") {
-		writeDevRefusal(w, "Missing or invalid id or icon", http.StatusBadRequest)
+	if body.ID == "" || len(body.ID) > 100 || strings.ContainsAny(body.ID, "/?#\\ ") {
+		writeDevRefusal(w, "Missing or invalid id", http.StatusBadRequest)
+		return
+	}
+	// Every category has an icon (Task 82): none sent gives the kind's folder; any other is checked by
+	// the rule every kind of category shares (categoryIconProblem).
+	icon := strings.TrimSpace(body.Icon)
+	if icon == "" {
+		icon = IconCategoryIcon
+	}
+	if p := r.categoryIconProblem(&icon); p != "" {
+		writeJSONError(w, p, http.StatusBadRequest)
 		return
 	}
 	name, err := cleanDisplayName(body.Name, "The category")
@@ -571,7 +630,7 @@ func (r *Router) handleCreateIconCategory(w http.ResponseWriter, req *http.Reque
 		return
 	}
 	if _, err := r.db.Exec(`INSERT INTO icon_categories (id, name, icon, order_num, is_preset) VALUES (?, ?, ?, ?, 0)`,
-		body.ID, name, body.Icon, body.Order); err != nil {
+		body.ID, name, icon, body.Order); err != nil {
 		writePlainError(w, http.StatusInternalServerError, "Couldn't create the category", err)
 		return
 	}
@@ -644,8 +703,13 @@ func (r *Router) handleUpdateIconCategory(w http.ResponseWriter, req *http.Reque
 		}
 		name = n
 	}
-	if body.Icon != nil && *body.Icon != "" {
-		icon = *body.Icon
+	// An empty icon changes nothing (a category always has one); any other is checked as on create.
+	if body.Icon != nil && strings.TrimSpace(*body.Icon) != "" {
+		icon = strings.TrimSpace(*body.Icon)
+		if p := r.categoryIconProblem(&icon); p != "" {
+			writeJSONError(w, p, http.StatusBadRequest)
+			return
+		}
 	}
 	if body.Order != nil {
 		order = *body.Order

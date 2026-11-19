@@ -872,10 +872,10 @@ describe('Settings › Backgrounds: Your categories', () => {
 		api.updateBackgroundCategory.mockResolvedValue(undefined);
 		render(Page);
 		await cats();
-		// Edit… opens the one Edit category dialog: Name only (no icon), Cancel and Save.
+		// Edit… opens the one Edit category dialog: Name and Icon (every category has one, Task 82), Cancel and Save.
 		await fireEvent.click(screen.getByRole('button', { name: 'Edit category Spare' }));
 		const editDlg = await screen.findByRole('dialog', { name: 'Edit category' });
-		expect(within(editDlg).queryByText('Icon')).toBeNull();
+		expect(within(editDlg).getByText('Icon')).toBeTruthy();
 		await fireEvent.input(within(editDlg).getByLabelText('Name'), { target: { value: 'Extra' } });
 		await fireEvent.click(within(editDlg).getByRole('button', { name: 'Save' }));
 		await waitFor(() => expect(api.updateBackgroundCategory).toHaveBeenCalledWith('c-spare', { name: 'Extra' }));

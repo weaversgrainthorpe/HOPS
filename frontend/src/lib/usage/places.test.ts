@@ -16,6 +16,13 @@ describe('iconPlace', () => {
 		expect(f).toMatchObject({ path: 'Icon fingerprint in Settings › Discovery › Fingerprints', settingsHref: '/settings/discovery/fingerprints' });
 	});
 
+	it('an icon or background category: where it is, and Locate opens its Settings page’s Your categories (Task 82)', () => {
+		const i = iconPlace({ kind: 'icon-category', id: 'pets', name: 'Pets', dashboard: '', dashboardId: '' }, 0);
+		expect(i).toMatchObject({ kind: 'icon-category', name: 'Pets', path: 'Icon category in Settings › Icons', settingsHref: '/settings/icons#your-categories' });
+		const b = iconPlace({ kind: 'background-category', id: 'b1', name: 'Holidays', dashboard: '', dashboardId: '' }, 1);
+		expect(b).toMatchObject({ path: 'Background category in Settings › Backgrounds', settingsHref: '/settings/backgrounds#your-categories' });
+	});
+
 	it('a tile: its name, the path Dashboard › Tab › Folder…, and the reports’ tile (for Locate and Edit…)', () => {
 		const u: IconUse = { kind: 'tile', id: 't1', name: 'Plex', ...home, tabId: 'tab1', tab: 'Main', folder: 'Inner', folderIds: ['f1', 'f2'], folders: ['Media', 'Inner'] };
 		const p = iconPlace(u, 0, { iconUrl: '/icons/a.png' });

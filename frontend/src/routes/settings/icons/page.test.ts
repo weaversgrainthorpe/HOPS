@@ -423,6 +423,28 @@ describe('/settings/icons', () => {
 		expect(goto).toHaveBeenLastCalledWith('/settings/discovery/fingerprints');
 	});
 
+	it('an icon an icon category or background category shows is in use too, with Locate to its Settings page (Task 82)', async () => {
+		api.deleteIcon.mockRejectedValueOnce(
+			new IconInUseError('in use', [
+				{ kind: 'icon-category', id: 'pets', name: 'Pets', dashboard: '', dashboardId: '' },
+				{ kind: 'background-category', id: 'b1', name: 'Holidays', dashboard: '', dashboardId: '' }
+			])
+		);
+		render(Page);
+		await screen.findByRole('list', { name: 'Your icons' });
+		await fireEvent.click(screen.getByRole('button', { name: 'Delete Bravo' }));
+		const dlg = await screen.findByRole('dialog', { name: /^Delete ".*"\?$/ });
+		const places = within(dlg).getByRole('list', { name: 'Where it is used' });
+		expect(within(places).getAllByRole('listitem').map((l) => l.querySelector('.where')!.textContent)).toEqual([
+			'Icon category "Pets" in Settings › Icons',
+			'Background category "Holidays" in Settings › Backgrounds'
+		]);
+		await fireEvent.click(within(places).getAllByRole('button', { name: 'Locate' })[0]);
+		expect(goto).toHaveBeenLastCalledWith('/settings/icons#your-categories');
+		await fireEvent.click(within(places).getAllByRole('button', { name: 'Locate' })[1]);
+		expect(goto).toHaveBeenLastCalledWith('/settings/backgrounds#your-categories');
+	});
+
 	it('an icon put in use since the page loaded shows the server’s list instead of deleting', async () => {
 		api.deleteIcon.mockRejectedValueOnce(
 			new IconInUseError('in use', [{ kind: 'folder', name: 'New', dashboard: 'Home', dashboardId: 'd1', tab: 'Main' }])
@@ -545,12 +567,13 @@ describe('/settings/icons', () => {
 		await fireEvent.input(screen.getByLabelText('New category name'), { target: { value: 'Fresh' } });
 		await fireEvent.click(screen.getByRole('button', { name: 'Add category' }));
 		await waitFor(() => expect(api.createIconCategory).toHaveBeenCalled());
-		expect(api.createIconCategory.mock.calls[0][0]).toMatchObject({ name: 'Fresh', icon: 'mdi:folder-outline', order: 22 });
+		// Every category has an icon (Task 82): a new one left alone gets the kind's folder.
+		expect(api.createIconCategory.mock.calls[0][0]).toMatchObject({ name: 'Fresh', icon: 'mdi:folder', order: 22 });
 
-		// Edit… opens the one Edit category dialog: Name only (no icon), Cancel and Save.
+		// Edit… opens the one Edit category dialog: Name and Icon, Cancel and Save.
 		await fireEvent.click(screen.getByRole('button', { name: 'Edit category Spare' }));
 		const editDlg = await screen.findByRole('dialog', { name: 'Edit category' });
-		expect(within(editDlg).queryByText('Icon')).toBeNull();
+		expect(within(editDlg).getByText('Icon')).toBeTruthy();
 		await fireEvent.input(within(editDlg).getByLabelText('Name'), { target: { value: 'Extra' } });
 		await fireEvent.click(within(editDlg).getByRole('button', { name: 'Save' }));
 		await waitFor(() => expect(api.updateIconCategory).toHaveBeenCalledWith('spare', { name: 'Extra' }));

@@ -71,6 +71,19 @@ describe('Discovery places that show an icon (Task 80 C6)', () => {
 	});
 });
 
+describe('icon and background categories that show an icon (Task 82)', () => {
+	it('are counted and named with their kind, never as a dashboard', () => {
+		const uses = [use('icon-category', 'Pets', ''), use('background-category', 'Holidays', ''), use('background-category', 'Trips', ''), use('tile', 'a', 'Home')];
+		expect(usageSummary(uses)).toBe('Used by 1 tile, 1 icon category and 2 background categories on Home');
+		expect(usePlace(use('icon-category', 'Pets', ''))).toBe('Icon category "Pets" in Settings › Icons');
+		expect(usePlace(use('background-category', 'Holidays', ''))).toBe('Background category "Holidays" in Settings › Backgrounds');
+	});
+	it('the server’s answer with them is read, not refused', () => {
+		const raw = { fetchedAt: 'x', icons: { a: [{ kind: 'background-category', id: 'b1', name: 'Holidays', dashboard: '', dashboardId: '' }] } };
+		expect(parseUsageResponse(raw).icons.a[0].kind).toBe('background-category');
+	});
+});
+
 describe('usageShort', () => {
 	it('names up to two dashboards in full', () => {
 		expect(usageShort([use('tile', 'a', 'Home'), use('tile', 'b', 'Media')])).toBe('Used by 2 tiles on Home, Media');

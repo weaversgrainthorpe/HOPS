@@ -3,7 +3,7 @@
   import { listIcons } from '@iconify/svelte';
   import IconList from '$lib/components/admin/IconList.svelte';
   import YourCategories from '$lib/components/admin/YourCategories.svelte';
-  import { addIconCategory, iconLibrary } from '$lib/icons/iconLibrary';
+  import { addIconCategory, saveIconCategory, iconLibrary } from '$lib/icons/iconLibrary';
   import { categoryCounts, userCategories } from '$lib/icons/iconManage';
   import { builtInIcons } from '$lib/icons/builtInIcons';
   import { packagedCounts } from '$lib/icons/packagedIcons';
@@ -39,19 +39,23 @@
 
 <IconList bind:this={list} bind:categoryBusy={catBusy} />
 
-<YourCategories
-  kind="icon"
-  categories={mine}
-  takenNames={lib.categories.map((c) => c.name)}
-  {counts}
-  noun={{ one: 'icon', many: 'icons' }}
-  {loaded}
-  {loadFailed}
-  hasBuiltIns={builtIns.length > 0}
-  busy={catBusy}
-  create={(name) => addIconCategory(name, lib.categories)}
-  ondelete={(c) => list?.removeCategory(c as (typeof mine)[number])}
-/>
+<!-- #your-categories: where Locate goes for an icon category (an icon's in-use question), as on Discovery. -->
+<div id="your-categories">
+  <YourCategories
+    kind="icon"
+    categories={mine}
+    takenNames={lib.categories.map((c) => c.name)}
+    {counts}
+    noun={{ one: 'icon', many: 'icons' }}
+    {loaded}
+    {loadFailed}
+    hasBuiltIns={builtIns.length > 0}
+    busy={catBusy}
+    create={(name, icon) => addIconCategory(name, lib.categories, icon)}
+    save={saveIconCategory}
+    ondelete={(c) => list?.removeCategory(c as (typeof mine)[number])}
+  />
+</div>
 
 <section class="block note" aria-labelledby="offline-heading">
   <h3 id="offline-heading" class="sub-title">Offline</h3>

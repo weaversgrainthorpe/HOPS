@@ -1,12 +1,13 @@
 <script lang="ts">
   import { errorReason } from '$lib/utils/errors';
   /**
-   * THE "Edit category" dialog (owner ruling AI3, 2026-11-19), opened by Edit… on a row of Your
-   * categories (YourCategories) on Settings › Icons, Settings › Backgrounds and Settings › Discovery ›
-   * Detectors: the same dialog for all three, laid out as the Edit picture dialog (EditPictureDialog).
+   * THE "Edit category" dialog (owner rulings AI3 and Task 82, 2026-11-19), opened by Edit… on a row of
+   * Your categories (YourCategories) on Settings › Icons, Settings › Backgrounds and Settings › Discovery
+   * › Detectors: the same dialog for all three, laid out as the Edit picture dialog (EditPictureDialog).
+   * Every category has an icon, of every kind, so all three have the same fields:
    *   - Name, checked as the server checks it (`nameProblem`, and not another category's name);
-   *   - Icon, only for a detector category (`withIcon`): THE icon field (TileIconField › the one icon
-   *     editor, with search, Browse and Upload); a category always has an icon, so there is no No icon;
+   *   - Icon: THE icon field (TileIconField › the one icon editor, with search, Browse and Upload, titled
+   *     `Icon for <kind> category "<name>"`); a category always has an icon, so there is no No icon;
    *   - Cancel and Save; nothing changed: it closes without saving;
    *   - a failed save stays open and says `Couldn't save "Name": …`.
    */
@@ -16,6 +17,7 @@
   import { toast } from '$lib/stores/toast';
   import { nameProblem } from '$lib/icons/iconManage';
   import { joinOneIcon, splitOneIcon } from '$lib/icons/oneIcon';
+  import { CATEGORY_DEFAULT_ICON, categoryIconTitle, type CategoryKind } from '$lib/icons/categoryIcon';
 
   export type EditableCategory = { id: string; name: string; icon?: string };
 
@@ -23,14 +25,14 @@
     category: EditableCategory;
     /** Every category's name, built-in ones too: the new name must not be another's (any case). */
     takenNames: readonly string[];
-    /** The category has an icon of its own (detector categories). */
-    withIcon?: boolean;
-    /** Saves what changed (the icon only when `withIcon`) and reloads what lists it; a failure throws. */
+    /** Which list the category is in (the icon editor's title says so). */
+    kind: CategoryKind;
+    /** Saves what changed (the name, the icon or both) and reloads what lists it; a failure throws. */
     save: (id: string, change: { name?: string; icon?: string }) => Promise<void>;
     onclose: () => void;
   }
 
-  let { category, takenNames, withIcon = false, save, onclose }: Props = $props();
+  let { category, takenNames, kind, save, onclose }: Props = $props();
 
   const id = $props.id();
   const formId = `${id}-form`;
@@ -38,7 +40,7 @@
   // svelte-ignore state_referenced_locally
   let editName = $state(category.name);
   // svelte-ignore state_referenced_locally
-  const start = splitOneIcon(category.icon || 'mdi:folder');
+  const start = splitOneIcon(category.icon || CATEGORY_DEFAULT_ICON[kind]);
   let icon = $state<string | undefined>(start.icon);
   let iconUrl = $state<string | undefined>(start.iconUrl);
   let iconOpen = $state(false);
@@ -68,11 +70,9 @@
     }
     const change: { name?: string; icon?: string } = {};
     if (name !== category.name) change.name = name;
-    if (withIcon) {
-      // A category always has an icon: an emptied field keeps the one it had.
-      const chosen = joinOneIcon(icon, iconUrl, category.icon);
-      if (chosen && chosen !== (category.icon ?? '')) change.icon = chosen;
-    }
+    // A category always has an icon: an emptied field keeps the one it had.
+    const chosen = joinOneIcon(icon, iconUrl, category.icon);
+    if (chosen && chosen !== (category.icon ?? '')) change.icon = chosen;
     if (Object.keys(change).length === 0) {
       onclose();
       return;
@@ -107,12 +107,19 @@
         aria-describedby={error ? `${id}-error` : undefined}
       />
     </div>
-    {#if withIcon}
-      <div class="field">
-        <span class="label-text">Icon</span>
-        <TileIconField bind:icon bind:iconUrl bind:open={iconOpen} emptyIsNoIcon background={false} allowNone={false} ownerName={editName} />
-      </div>
-    {/if}
+    <div class="field">
+      <span class="label-text">Icon</span>
+      <TileIconField
+        bind:icon
+        bind:iconUrl
+        bind:open={iconOpen}
+        emptyIsNoIcon
+        background={false}
+        allowNone={false}
+        ownerName={editName}
+        editorTitle={categoryIconTitle(kind, editName.trim() || category.name)}
+      />
+    </div>
     {#if error}<p class="field-error" id={`${id}-error`} role="alert">{error}</p>{/if}
   </form>
   {#snippet footer()}

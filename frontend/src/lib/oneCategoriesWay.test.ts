@@ -1,9 +1,11 @@
 // Owner ruling (Task 74): the detector, icon and background categories look and work exactly the same.
 // ONE "Your … categories" section (YourCategories: the list, rename, delete with the in-use question, the
 // "Add a category" form, the hint and errors) on all three Settings pages; only the data differs. The
-// pickers draw the same add form. Owner ruling AI3 (2026-11-19): detector categories have icons again,
-// shown in the list, asked for in the add form and changed in the one Edit category dialog (Edit…, on
-// all three pages; icon and background categories have the same dialog without the Icon field).
+// pickers draw the same add form. Owner rulings AI3 and Task 82 (2026-11-19): EVERY category has an icon,
+// of every kind (icon, background and detector categories alike): shown in the list, asked for in the add
+// form and changed in the one Edit category dialog (Edit…, on all three pages), through THE icon field.
+// The only exception is a picker's add form, which asks the Name only (it gets the kind's folder icon), so
+// no icon editor is ever opened from inside a picker that is itself inside an icon editor.
 import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
@@ -44,23 +46,40 @@ describe('one way to manage categories', () => {
 		]);
 	});
 
-	it('detector categories have an icon, through THE icon field, and nowhere a separate icon section', () => {
+	it('every category has an icon, through THE icon field, and nowhere a separate icon section', () => {
 		const form = all.find((f) => f.rel === 'lib/components/admin/CategoryAddForm.svelte')!.text;
 		const dialog = all.find((f) => f.rel === 'lib/components/admin/CategoryEditDialog.svelte')!.text;
 		const section = all.find((f) => f.rel === 'lib/components/admin/YourCategories.svelte')!.text;
 		const disc = all.find((f) => f.rel === 'lib/components/admin/DiscoveryCategoriesSection.svelte')!.text;
 		expect(form).toMatch(/Add a category/);
-		// The Icon field is shown only for categories with an icon, and it is THE icon field.
+		// No switch that turns the icon off for some kinds: every category has one.
+		for (const f of all) expect(f.text, f.rel).not.toMatch(/\bwithIcon\b/);
+		// Exactly one icon field in each, and it is THE icon field, titled with what it is for.
 		for (const t of [form, dialog]) {
-			// Exactly one icon field, and it sits inside {#if withIcon}…{/if}: never always on.
 			expect(t.match(/<TileIconField\b/g) ?? []).toHaveLength(1);
-			const block = t.match(/\{#if withIcon\}([\s\S]*?)\{\/if\}/);
-			expect(block, 'an {#if withIcon} block').toBeTruthy();
-			expect(block![1]).toMatch(/<TileIconField\b/);
+			expect(t).toMatch(/editorTitle=\{categoryIconTitle\(kind/);
 		}
-		expect(disc.match(/<YourCategories\b[\s\S]*?\/>/)![0]).toMatch(/^\s*withIcon$/m);
+		// The Edit dialog always shows it; the add form hides it only in a picker (name only, with the line).
+		expect(dialog).not.toMatch(/\{#if [^}]*\}\s*<div class="field">\s*<span class="label-text">Icon/);
+		const block = form.match(/\{#if !inPicker\}([\s\S]*?)\{\/if\}/);
+		expect(block, 'an {#if !inPicker} block').toBeTruthy();
+		expect(block![1]).toMatch(/<TileIconField\b/);
+		expect(form).toMatch(/\{#if inPicker\}<p class="hint[^"]*"[^>]*>\{pickerCategoryNote\(kind\)\}<\/p>\{\/if\}/);
+		// Rows draw each category's own icon, never a forced folder.
+		expect(section).toMatch(/catIcon\(c\.icon \|\| fallback\)/);
+		// The pickers draw the name-only form; the Settings pages draw the full one (through YourCategories).
+		for (const [rel, kind] of [
+			['lib/components/admin/IconPickerModal.svelte', 'icon'],
+			['lib/components/admin/BackgroundSection.svelte', 'background']
+		]) {
+			const tag = all.find((f) => f.rel === rel)!.text.match(/<CategoryAddForm\b[\s\S]*?\/>/)![0];
+			expect(tag, rel).toMatch(new RegExp(`kind="${kind}"`));
+			expect(tag, rel).toMatch(/^\s*inPicker$/m);
+		}
+		expect(section.match(/<CategoryAddForm\b[^>]*\/>/)![0]).not.toMatch(/inPicker/);
+		// No page builds its own icon field for categories.
 		for (const rel of ['routes/settings/icons/+page.svelte', 'routes/settings/backgrounds/+page.svelte']) {
-			expect(all.find((f) => f.rel === rel)!.text, rel).not.toMatch(/withIcon|<TileIconField\b/);
+			expect(all.find((f) => f.rel === rel)!.text, rel).not.toMatch(/<TileIconField\b/);
 		}
 		// No second way to change a category's icon (the old Change icon… button and icon section).
 		for (const t of [section, disc]) expect(t).not.toMatch(/pickIcon|changeIcon|Change icon|<IconEditModal\b/);

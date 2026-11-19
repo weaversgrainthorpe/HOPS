@@ -1,12 +1,13 @@
 <script lang="ts">
   /**
-   * THE "Your … categories" section (owner rulings Task 74 and AI3): Settings › Icons, Settings ›
+   * THE "Your … categories" section (owner rulings Task 74, AI3 and Task 82): Settings › Icons, Settings ›
    * Backgrounds and Settings › Discovery › Detectors draw exactly this, and only the data differs. Your
-   * own categories, each with its icon, what it holds, Edit… (CategoryEditDialog: Name, and Icon for a
-   * detector category) and Delete (the page's CategoryDeleteDialog, with the in-use question and Locate);
-   * the "Add a category" form (CategoryAddForm, which the pickers draw too); the hint; and every failure.
-   * The heading names the kind ("Your detector categories"), so the three are never mixed up. Detector
-   * categories have an icon of their own (`withIcon`); icon and background categories show the folder.
+   * own categories, each with its own icon (a stored picture drawn as an image), what it holds, Edit…
+   * (CategoryEditDialog: Name and Icon) and Delete (the page's CategoryDeleteDialog, with the in-use
+   * question and Locate); the "Add a category" form (CategoryAddForm: Name and Icon; the pickers draw it
+   * too, name only); the hint; and every failure. The heading names the kind ("Your icon categories"),
+   * so the three lists are never mixed up: they are independent, and every category, of every kind,
+   * has an icon.
    */
   import Icon from '@iconify/svelte';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
@@ -15,14 +16,13 @@
   import EmptyState from '$lib/components/shared/EmptyState.svelte';
   import { iconSrc } from '$lib/utils/packagedIcon';
   import { splitOneIcon } from '$lib/icons/oneIcon';
-  import { updateIconCategory } from '$lib/utils/api';
-  import { loadIconLibrary } from '$lib/icons/iconLibrary';
+  import { CATEGORY_DEFAULT_ICON, type CategoryKind } from '$lib/icons/categoryIcon';
 
   type Category = { id: string; name: string; icon?: string };
 
   interface Props {
     /** Which page's categories: the heading says "Your <kind> categories". */
-    kind: 'detector' | 'icon' | 'background';
+    kind: CategoryKind;
     /** Your own categories, in the order to list them. */
     categories: readonly Category[];
     /** Every category's name, built-in ones too: a new name must not be one of them (any case). */
@@ -38,12 +38,10 @@
     hasBuiltIns: boolean;
     /** A category is being deleted. */
     busy?: boolean;
-    /** Adds a category called `name` (with `icon` when `withIcon`) and reloads what lists it; a failure throws. */
+    /** Adds a category called `name` with `icon` and reloads what lists it; a failure throws. */
     create: (name: string, icon: string) => Promise<string | void>;
-    /** Saves Edit…'s changes and reloads what lists it; a failure throws. An icon category's by default. */
-    save?: (id: string, change: { name?: string; icon?: string }) => Promise<void>;
-    /** Your categories have an icon of their own (detector categories): shown, asked for and edited. */
-    withIcon?: boolean;
+    /** Saves Edit…'s changes (the name, the icon or both) and reloads what lists it; a failure throws. */
+    save: (id: string, change: { name?: string; icon?: string }) => Promise<void>;
     /** Delete was pressed for `c`. */
     ondelete: (c: Category) => void;
     /** The row's count line, instead of "n icons". */
@@ -51,26 +49,22 @@
   }
 
   let {
-    kind, categories, takenNames, counts, noun, loaded, loadFailed, hasBuiltIns, busy = false, create, save, withIcon = false, ondelete, countText
+    kind, categories, takenNames, counts, noun, loaded, loadFailed, hasBuiltIns, busy = false, create, save, ondelete, countText
   }: Props = $props();
-
-  const saveIconCategory = async (id: string, change: { name?: string }) => {
-    if (change.name !== undefined) await updateIconCategory(id, { name: change.name });
-    await loadIconLibrary();
-  };
 
   let editing = $state<Category | null>(null);
 
   const count = (n: number) => `${n} ${n === 1 ? noun.one : noun.many}`;
   const countOf = (c: Category) => (countText ? countText(c) : count(counts.get(c.id) ?? 0));
   const title = $derived(`Your ${kind} categories`);
-  const FOLDER = 'mdi:folder';
+  // A category always has an icon; one stored without (older data) shows the kind's folder.
+  const fallback = $derived(CATEGORY_DEFAULT_ICON[kind]);
 </script>
 
 {#snippet catIcon(stored: string)}
   {@const f = splitOneIcon(stored)}
   <span class="cat-icon" aria-hidden="true" data-category-icon={stored}>
-    {#if f.iconUrl}<img src={iconSrc(f.iconUrl)} alt="" width="18" height="18" />{:else}<Icon icon={f.icon || FOLDER} width="18" />{/if}
+    {#if f.iconUrl}<img src={iconSrc(f.iconUrl)} alt="" width="18" height="18" />{:else}<Icon icon={f.icon || fallback} width="18" />{/if}
   </span>
 {/snippet}
 
@@ -83,7 +77,7 @@
       <ul class="cat-list" class:stale-data={loadFailed} aria-label={title}>
         {#each categories as c (c.id)}
           <li class="cat-row">
-            {@render catIcon(withIcon ? c.icon || FOLDER : FOLDER)}
+            {@render catIcon(c.icon || fallback)}
             <span class="cat-name">{c.name}</span>
             <span class="cat-count">{countOf(c)}</span>
             <span class="cat-actions">
@@ -95,7 +89,7 @@
         {/each}
       </ul>
     {/if}
-    <CategoryAddForm {takenNames} {create} {withIcon} spaced={categories.length === 0} />
+    <CategoryAddForm {takenNames} {kind} {create} spaced={categories.length === 0} />
     {#if hasBuiltIns}
       <p class="hint">Built-in categories can't be changed or deleted, but you can use them.</p>
     {/if}
@@ -108,8 +102,8 @@
   <CategoryEditDialog
     category={editing}
     takenNames={takenNames}
-    {withIcon}
-    save={save ?? saveIconCategory}
+    {kind}
+    {save}
     onclose={() => (editing = null)}
   />
 {/if}

@@ -8,7 +8,8 @@
  */
 import { writable, get } from 'svelte/store';
 import { nowStamp } from '$lib/utils/dateTime';
-import { createIconCategory, getIconCategories, getIcons, type Icon, type IconCategory } from '$lib/utils/api';
+import { createIconCategory, updateIconCategory, getIconCategories, getIcons, type Icon, type IconCategory } from '$lib/utils/api';
+import { CATEGORY_DEFAULT_ICON } from './categoryIcon';
 import { newCategoryId } from './iconManage';
 import { errorReason } from '$lib/utils/errors';
 
@@ -79,18 +80,21 @@ export function resetIconLibrary() {
 }
 
 /**
- * Adds one of your icon categories called `name` (checked first by the add form, CategoryAddForm)
- * and reloads the icon library, so every list shows it; resolves to its id. The one place an icon
- * category is made (Settings › Icons and the icon picker). Its icon is shown nowhere in HOPS, so none
- * is asked for: every icon category gets the same one.
+ * Adds one of your icon categories called `name` with `icon` (checked first by the add form,
+ * CategoryAddForm) and reloads the icon library, so every list shows it; resolves to its id. The one
+ * place an icon category is made (Settings › Icons and the icon picker). Every category has an icon
+ * (Task 82): none given gives the kind's folder, as the server does.
  */
-export async function addIconCategory(name: string, categories: readonly IconCategory[]): Promise<string> {
+export async function addIconCategory(name: string, categories: readonly IconCategory[], icon: string = CATEGORY_DEFAULT_ICON.icon): Promise<string> {
 	const id = newCategoryId(name);
 	const order = categories.reduce((m, c) => Math.max(m, c.order), 0) + 1;
-	await createIconCategory({ id, name, icon: ICON_CATEGORY_ICON, order });
+	await createIconCategory({ id, name, icon: icon || CATEGORY_DEFAULT_ICON.icon, order });
 	await loadIconLibrary();
 	return id;
 }
 
-/** The icon every icon category has (not shown in HOPS; the server needs one). */
-export const ICON_CATEGORY_ICON = 'mdi:folder-outline';
+/** Edit… on one of your icon categories: saves its new name and/or icon, then reloads the icon library. */
+export async function saveIconCategory(id: string, change: { name?: string; icon?: string }): Promise<void> {
+	await updateIconCategory(id, change);
+	await loadIconLibrary();
+}

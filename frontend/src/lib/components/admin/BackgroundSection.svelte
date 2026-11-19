@@ -928,10 +928,13 @@
       {/snippet}
       {#snippet belowUpload()}
         <!-- The one add-a-category form (Settings › Backgrounds' own): a new category is chosen in Upload into at once. -->
+        <!-- Name only (ruling, Task 82): it gets the folder icon, changed with Edit… in Settings › Backgrounds. -->
         <CategoryAddForm
+          kind="background"
+          inPicker
           takenNames={listCategories.map((c) => c.name)}
-          create={async (name) => {
-            const id = await addBackgroundCategory(name);
+          create={async (name, icon) => {
+            const id = await addBackgroundCategory(name, icon);
             await pictureList?.loadList();
             return id;
           }}

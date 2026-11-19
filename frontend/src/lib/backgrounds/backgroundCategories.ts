@@ -1,15 +1,14 @@
 /**
  * The one place a background category is made (Settings › Backgrounds and the background picker, both
- * through the one add form, CategoryAddForm, which checks the name first). Its icon is shown nowhere in
- * HOPS, so none is asked for: every background category gets the same one (the server needs one).
+ * through the one add form, CategoryAddForm, which checks the name first). Every category has an icon
+ * (Task 82): Settings › Backgrounds asks for it; the picker's name-only form gives the kind's folder,
+ * as the server does when none is sent.
  */
 import { createBackgroundCategory } from '$lib/utils/api';
+import { CATEGORY_DEFAULT_ICON } from '$lib/icons/categoryIcon';
 
-/** The icon every background category has. */
-export const BACKGROUND_CATEGORY_ICON = 'mdi:folder-image';
-
-/** Adds one of your background categories called `name`; resolves to its id. A failure throws. */
-export async function addBackgroundCategory(name: string): Promise<string> {
-	const c = await createBackgroundCategory({ name, icon: BACKGROUND_CATEGORY_ICON });
+/** Adds one of your background categories called `name` with `icon`; resolves to its id. A failure throws. */
+export async function addBackgroundCategory(name: string, icon: string = CATEGORY_DEFAULT_ICON.background): Promise<string> {
+	const c = await createBackgroundCategory({ name, icon: icon || CATEGORY_DEFAULT_ICON.background });
 	return c.id;
 }

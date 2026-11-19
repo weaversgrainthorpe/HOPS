@@ -8,8 +8,8 @@
    * closes the picker (a click chooses, so there is no Save and no Cancel: the × closes it).
    *
    * In place it uploads (into the Upload into category), adds From address, edits and deletes your
-   * icons, and adds a category with the one add form (CategoryAddForm, as Settings › Icons), so you can
-   * upload straight into it. Renaming and deleting categories happen only on Settings › Icons, through
+   * icons, and adds a category with the one add form (CategoryAddForm, as Settings › Icons, name only:
+   * it gets the folder icon, changed with Edit… in Settings › Icons), so you can upload straight into it. Renaming and deleting categories happen only on Settings › Icons, through
    * the manage link under the Category drop-down.
    */
   import Modal from '$lib/components/shared/Modal.svelte';
@@ -57,9 +57,12 @@
       {/snippet}
       {#snippet belowUpload()}
         <!-- The one add-a-category form (Settings › Icons' own): a new category is chosen in Upload into at once. -->
+        <!-- Name only (ruling, Task 82): this picker is inside an icon editor, so it never opens another. -->
         <CategoryAddForm
+          kind="icon"
+          inPicker
           takenNames={lib.categories.map((c) => c.name)}
-          create={(name) => addIconCategory(name, lib.categories)}
+          create={(name, icon) => addIconCategory(name, lib.categories, icon)}
           onadded={(c) => {
             if (c.id) uploadCategory = c.id;
           }}

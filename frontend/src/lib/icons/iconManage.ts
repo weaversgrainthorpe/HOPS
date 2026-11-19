@@ -7,9 +7,13 @@ import type { Icon, IconCategory } from '$lib/utils/api';
 
 /** One place that shows an icon, as GET /api/icons/usage reports it. */
 export interface IconUse {
-	/** A detector category or detector (Settings › Discovery › Detectors) or an icon fingerprint (Settings › Discovery › Fingerprints) shows it too (Task 80 C6). */
-	kind: 'tile' | 'folder' | 'tab' | 'dashboard' | 'detector-category' | 'detector' | 'fingerprint';
-	/** The tile's, folder's, tab's or dashboard's own id (for Locate and the tile dialog); a category's slug, a detector's id, a fingerprint's hash. */
+	/**
+	 * A detector category or detector (Settings › Discovery › Detectors) or an icon fingerprint (Settings ›
+	 * Discovery › Fingerprints) shows it too (Task 80 C6); so does an icon category (Settings › Icons) or a
+	 * background category (Settings › Backgrounds) whose icon it is (Task 82: every category has an icon).
+	 */
+	kind: 'tile' | 'folder' | 'tab' | 'dashboard' | 'detector-category' | 'detector' | 'fingerprint' | 'icon-category' | 'background-category';
+	/** The tile's, folder's, tab's or dashboard's own id (for Locate and the tile dialog); a category's slug or id, a detector's id, a fingerprint's hash. */
 	id?: string;
 	name: string;
 	dashboardId: string;
@@ -34,7 +38,7 @@ export interface IconUsage {
 	packaged?: { images: Record<string, IconUse[]>; names: Record<string, IconUse[]> };
 }
 
-const KINDS = ['tile', 'folder', 'tab', 'dashboard', 'detector-category', 'detector', 'fingerprint'] as const;
+const KINDS = ['tile', 'folder', 'tab', 'dashboard', 'detector-category', 'detector', 'fingerprint', 'icon-category', 'background-category'] as const;
 
 /**
  * "Your icons": the picker's special chip and the Settings › Icons section. The same name and words in
@@ -167,9 +171,11 @@ function joinAnd(parts: string[]): string {
 function usageCounts(uses: readonly IconUse[]): string {
 	const parts = KINDS.map((k) => [k, uses.filter((u) => u.kind === k).length] as const)
 		.filter(([, n]) => n > 0)
-		.map(([k, n]) =>
-			k === 'detector-category' ? `${n} detector ${n === 1 ? 'category' : 'categories'}` : k === 'fingerprint' ? count(n, 'icon fingerprint') : count(n, k)
-		);
+		.map(([k, n]) => {
+			const cat = CATEGORY_KIND_WORD[k as keyof typeof CATEGORY_KIND_WORD];
+			if (cat) return `${n} ${cat} ${n === 1 ? 'category' : 'categories'}`;
+			return k === 'fingerprint' ? count(n, 'icon fingerprint') : count(n, k);
+		});
 	return joinAnd(parts);
 }
 
@@ -177,8 +183,8 @@ function usageCounts(uses: readonly IconUse[]): string {
 function usageDashboards(uses: readonly IconUse[]): string[] {
 	const dashboards: string[] = [];
 	for (const u of uses) {
-		// A Discovery place is on no dashboard (its line says where it is).
-		if (isDiscoveryUse(u)) continue;
+		// A Discovery or category place is on no dashboard (its line says where it is).
+		if (isSettingsUse(u)) continue;
 		const d = u.dashboard || '(unnamed dashboard)';
 		if (!dashboards.includes(d)) dashboards.push(d);
 	}
@@ -244,13 +250,33 @@ export function sortByUse<T>(rows: readonly T[], sort: IconSort, usesOf: (row: T
 	return [...rows].map((row, at) => ({ row, at, r: rank(row) })).sort((a, b) => a.r - b.r || a.at - b.at).map((x) => x.row);
 }
 
-const KIND_LABEL: Record<IconUse['kind'], string> = { tile: 'Tile', folder: 'Folder', tab: 'Tab', dashboard: 'Dashboard', 'detector-category': 'Detector category', detector: 'Detector', fingerprint: 'Icon fingerprint' };
+const KIND_LABEL: Record<IconUse['kind'], string> = {
+	tile: 'Tile',
+	folder: 'Folder',
+	tab: 'Tab',
+	dashboard: 'Dashboard',
+	'detector-category': 'Detector category',
+	detector: 'Detector',
+	fingerprint: 'Icon fingerprint',
+	'icon-category': 'Icon category',
+	'background-category': 'Background category'
+};
+
+/** The kind word of a category place ("2 icon categories"), as the "Your … categories" headings say it. */
+const CATEGORY_KIND_WORD = { 'detector-category': 'detector', 'icon-category': 'icon', 'background-category': 'background' } as const;
+
+/** Where icon categories and background categories are managed (their Locate goes there, Task 82). */
+export const ICON_CATEGORIES_PLACE = 'Settings › Icons';
+export const BACKGROUND_CATEGORIES_PLACE = 'Settings › Backgrounds';
 
 /** Where icon fingerprints are managed (their Locate goes there). */
 export const FINGERPRINTS_PLACE = 'Settings › Discovery › Fingerprints';
 
 /** A Discovery place (no dashboard): a detector category, a detector or an icon fingerprint. */
 export const isDiscoveryUse = (u: Pick<IconUse, 'kind'>) => u.kind === 'detector-category' || u.kind === 'detector' || u.kind === 'fingerprint';
+
+/** A place on a Settings page, on no dashboard: a Discovery place, or an icon or background category. */
+export const isSettingsUse = (u: Pick<IconUse, 'kind'>) => isDiscoveryUse(u) || u.kind === 'icon-category' || u.kind === 'background-category';
 
 /** Where a detector category or detector is managed (its Locate goes there). */
 export const DISCOVERY_PLACE = 'Settings › Discovery › Detectors';
@@ -260,6 +286,8 @@ export function usePlace(u: IconUse): string {
 	const name = u.name ? `"${u.name}"` : '(unnamed)';
 	if (u.kind === 'dashboard') return `Dashboard ${name}`;
 	if (u.kind === 'fingerprint') return `${KIND_LABEL[u.kind]} ${name} in ${FINGERPRINTS_PLACE}`;
+	if (u.kind === 'icon-category') return `${KIND_LABEL[u.kind]} ${name} in ${ICON_CATEGORIES_PLACE}`;
+	if (u.kind === 'background-category') return `${KIND_LABEL[u.kind]} ${name} in ${BACKGROUND_CATEGORIES_PLACE}`;
 	if (u.kind === 'detector-category' || u.kind === 'detector') return `${KIND_LABEL[u.kind]} ${name} in ${DISCOVERY_PLACE}`;
 	const dash = u.dashboard || '(unnamed dashboard)';
 	if (u.kind === 'tab') return `Tab ${name} on ${dash}`;

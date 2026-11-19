@@ -49,9 +49,9 @@
     await list?.loadList();
   };
 
-  // Edit… (the one Edit category dialog): a background category has a name only.
-  async function saveCategory(id: string, change: { name?: string }) {
-    if (change.name !== undefined) await updateBackgroundCategory(id, { name: change.name });
+  // Edit… (the one Edit category dialog): its name and its icon (every category has one, Task 82).
+  async function saveCategory(id: string, change: { name?: string; icon?: string }) {
+    await updateBackgroundCategory(id, change);
     await reloadList();
   }
 
@@ -82,23 +82,26 @@
   oneditplace={(ref) => (editingPlace = { ref, seq: ++placeSeq })}
 />
 
-<YourCategories
-  kind="background"
-  categories={myCategories}
-  takenNames={allCategories.map((c) => c.name)}
-  counts={mineCounts}
-  noun={{ one: 'picture', many: 'pictures' }}
-  loaded={listLoaded}
-  loadFailed={listFailed}
-  hasBuiltIns={true}
-  busy={catBusy}
-  create={async (name) => {
-    await addBackgroundCategory(name);
-    await reloadList();
-  }}
-  save={saveCategory}
-  ondelete={(c) => void catDeleter?.remove(c, mineCounts.get(c.id) ?? 0)}
-/>
+<!-- #your-categories: where Locate goes for a background category (an icon's in-use question), as on Discovery. -->
+<div id="your-categories">
+  <YourCategories
+    kind="background"
+    categories={myCategories}
+    takenNames={allCategories.map((c) => c.name)}
+    counts={mineCounts}
+    noun={{ one: 'picture', many: 'pictures' }}
+    loaded={listLoaded}
+    loadFailed={listFailed}
+    hasBuiltIns={true}
+    busy={catBusy}
+    create={async (name, icon) => {
+      await addBackgroundCategory(name, icon);
+      await reloadList();
+    }}
+    save={saveCategory}
+    ondelete={(c) => void catDeleter?.remove(c, mineCounts.get(c.id) ?? 0)}
+  />
+</div>
 
 {#if editingPlace}
   {#key editingPlace.seq}

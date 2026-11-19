@@ -23,11 +23,13 @@ type discoveryCategoryWire struct {
 	Uses discovery.CategoryUses `json:"uses"`
 }
 
-// discoveryCategoryIconProblem: why a category can't have this icon, or "" when it can. The rule is a
-// detector's (detectorIconProblem, iconExistsLookup): an Iconify name, or a picture HOPS serves (one of
-// the icon library's or a packaged Dashboard Icons picture), so the folder Add to dashboard makes and the
-// scan results draw it. The icon is normalised in place, a packaged slug becoming its picture's address.
-func (r *Router) discoveryCategoryIconProblem(icon *string) string {
+// categoryIconProblem: why a category can't have this icon, or "" when it can. Every category has an
+// icon, of every kind (detector, icon and background categories: Task 82, one rule), checked by this one
+// rule, a detector's (detectorIconProblem, iconExistsLookup): an Iconify name, or a picture HOPS serves
+// (one of the icon library's, such as an upload in Uploads, or a packaged Dashboard Icons picture), so
+// every list of categories draws it. The icon is normalised in place, a packaged slug becoming its
+// picture's address.
+func (r *Router) categoryIconProblem(icon *string) string {
 	*icon = discovery.NormaliseIcon(*icon)
 	if *icon != "" && r.iconExistsLookup(*icon) {
 		if name, url := discovery.RouteTileIcon(*icon); name != "" {
@@ -189,7 +191,7 @@ func (r *Router) handleCreateDiscoveryCategory(w http.ResponseWriter, req *http.
 	if icon == "" {
 		icon = discovery.UserCategoryIcon // none chosen: the folder
 	}
-	if p := r.discoveryCategoryIconProblem(&icon); p != "" {
+	if p := r.categoryIconProblem(&icon); p != "" {
 		writeJSONError(w, p, http.StatusBadRequest)
 		return
 	}
@@ -219,7 +221,7 @@ func (r *Router) handleUpdateDiscoveryCategory(w http.ResponseWriter, req *http.
 	}
 	if b.Icon != nil {
 		icon := strings.TrimSpace(*b.Icon)
-		if p := r.discoveryCategoryIconProblem(&icon); p != "" {
+		if p := r.categoryIconProblem(&icon); p != "" {
 			writeJSONError(w, p, http.StatusBadRequest)
 			return
 		}

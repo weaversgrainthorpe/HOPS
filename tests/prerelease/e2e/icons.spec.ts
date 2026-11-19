@@ -273,10 +273,10 @@ test.describe('Settings › Icons', () => {
 		const id = all.find((c: { name: string }) => c.name === `Mine ${t}`).id;
 		madeCats.push(id);
 
-		// Edit… opens the one Edit category dialog: Name only (an icon category has no icon), Cancel and Save.
+		// Edit… opens the one Edit category dialog: Name and Icon (every category has one, Task 82), Cancel and Save.
 		await page.getByRole('button', { name: `Edit category Mine ${t}` }).click();
 		const edit = page.getByRole('dialog', { name: 'Edit category' });
-		await expect(edit.getByText('Icon', { exact: true })).toHaveCount(0);
+		await expect(edit.getByText('Icon', { exact: true })).toHaveCount(1);
 		await edit.getByLabel('Name', { exact: true }).fill(`Ours ${t}`);
 		await edit.getByRole('button', { name: 'Save' }).click();
 		await expect(edit).toHaveCount(0);
