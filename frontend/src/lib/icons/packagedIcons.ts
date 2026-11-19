@@ -159,7 +159,8 @@ export function searchPackaged(pool: readonly PackagedIcon[], query: string, sou
 		scored.push({ item, s, tail: item.name.length - (colon + 1) });
 	}
 	const rank = (x: PackagedIcon) => SOURCE_ORDER.indexOf(x.source);
-	scored.sort((a, b) => a.s - b.s || rank(a.item) - rank(b.item) || a.tail - b.tail || a.item.name.localeCompare(b.item.name));
+	// A total order (key last), so the same pool always gives the same list, whatever order it was built in.
+	scored.sort((a, b) => a.s - b.s || rank(a.item) - rank(b.item) || a.tail - b.tail || a.item.name.localeCompare(b.item.name) || (a.item.key < b.item.key ? -1 : a.item.key > b.item.key ? 1 : 0));
 	return scored.map((x) => x.item);
 }
 

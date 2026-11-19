@@ -683,6 +683,16 @@ async function insidePlaces(page: Page): Promise<Places> {
       const holder = el.closest('[data-folder-tab], [data-folder-bar]')!;
       const slot = holder.querySelector(':scope > .icon-slot');
       const icon = slot?.querySelector(':scope > .folder-icon-backing, :scope > .tab-icon');
+      // A folder open in place on a tab's cells: its icon is narrower than the tick box, so edit mode widens its
+      // slot to 24 px and the name starts after it (no text covered, owner ruling): its slot's start and the gap
+      // from the slot to the name are measured instead (both the same in both modes).
+      if (icon && slot && holder.matches('.folder.inplace.cells > .inplace-header')) {
+        const owner = el.closest('[data-node-id]')?.getAttribute('data-node-id') ?? 'page';
+        const sr = slot.getBoundingClientRect();
+        out[`${owner} icon slot start`] = { x: sr.left, y: sr.top + sr.height / 2 };
+        out[`${owner} gap to name`] = { x: textPlace(el).left - sr.right, y: textPlace(el).top };
+        return;
+      }
       if (icon && icon.getBoundingClientRect().width > 0.5) return add('folder title', el, true);
       const tick = slot?.querySelector(':scope > .tick-box');
       if (tick) {
@@ -1011,7 +1021,6 @@ test.describe('a folder\'s tick box: not clipped, over no neighbour, a 24 px tar
         const over: string[] = [];
         const covers: string[] = [];
         const overInner: string[] = [];
-        const chromeShort: string[] = [];
         const meets = (a: DOMRect, b: DOMRect) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.5;
         const notSized: string[] = [];
         const outside: string[] = [];
@@ -1045,17 +1054,22 @@ test.describe('a folder\'s tick box: not clipped, over no neighbour, a 24 px tar
             if (n === folder || n.contains(folder) || folder.contains(n)) continue;
             if (meets(r, n.getBoundingClientRect())) over.push(`${id} over ${n.getAttribute('data-node-id')}`);
           }
-          // Over its own items (I4). A folder open in place on small cells has a bar under 24 px and its items
-          // start less than 24 px below its top edge (its chrome is one cell: ruling E), so a 24 px box from that
-          // edge must reach them: that case is listed apart (chromeShort, awaiting the owner's ruling); anywhere
-          // else an overlap is a fault.
-          const ft = folder.getBoundingClientRect().top;
+          // Over its own items (I4, coordinator ruling): a folder open in place on small cells has a bar under
+          // 24 px and its chrome is one cell (ruling E), so the box may reach its first inner item's edge (its
+          // border or padding), never that item's content: any text, icon, picture or control drawn in it.
+          const content = (n: Element) =>
+            [...n.querySelectorAll('*')].filter((e) => {
+              if (e.closest('[data-tick-box]') === el) return false;
+              if (e.matches('svg, img, input, select, [data-edit-handle], [data-tick-box], button:not(.entry):not(.folder-collapsed-tile)')) return true;
+              return [...e.childNodes].some((c) => c.nodeType === Node.TEXT_NODE && (c.textContent ?? '').trim() !== '');
+            });
           for (const n of folder.querySelectorAll('[data-node-id]')) {
-            const nr = n.getBoundingClientRect();
-            if (!meets(r, nr)) continue;
-            const msg = `${id} over its item ${n.getAttribute('data-node-id')} by ${(r.bottom - nr.top).toFixed(1)} px (bar ${bar.getBoundingClientRect().height.toFixed(1)} px)`;
-            if (nr.top - ft < 24 && Math.abs(r.top - ft) <= 0.5) chromeShort.push(msg);
-            else overInner.push(msg);
+            if (!meets(r, n.getBoundingClientRect())) continue;
+            for (const c of content(n)) {
+              const cr = c.getBoundingClientRect();
+              if (cr.width > 0 && cr.height > 0 && meets(r, cr))
+                overInner.push(`${id} over ${n.getAttribute('data-node-id')}'s ${c.tagName.toLowerCase()}.${String(c.getAttribute('class') ?? '').split(' ')[0]} (bar ${bar.getBoundingClientRect().height.toFixed(1)} px)`);
+            }
           }
         }
         // A minimised folder's tick box: 24 px as a tile's (I1), clear of its name.
@@ -1069,7 +1083,7 @@ test.describe('a folder\'s tick box: not clipped, over no neighbour, a 24 px tar
             if (q.width > 0 && meets(r, q)) covers.push(`${id}: a minimised folder's tick box over its name`);
           }
         }
-        return { onTab: onTab.length, inPlace: inPlace.length, tabbed: tabbed.length, all: all.length, clipped, over, covers, notSized, outside, overInner, chromeShort };
+        return { onTab: onTab.length, inPlace: inPlace.length, tabbed: tabbed.length, all: all.length, clipped, over, covers, notSized, outside, overInner };
       });
       // Both kinds are measured on their own: N2's fault was in the in-place tab.
       expect(m.onTab, 'tab-shaped folders\' tick boxes on the tab were measured').toBeGreaterThan(0);
@@ -1080,9 +1094,7 @@ test.describe('a folder\'s tick box: not clipped, over no neighbour, a 24 px tar
       expect.soft(m.notSized, 'a folder\'s tick box is not 24 x 24 px').toEqual([]);
       expect.soft(m.outside, 'a folder\'s tick box lies outside its folder').toEqual([]);
       expect.soft(m.covers, 'a folder\'s tick box lies over its name, notes or handle').toEqual([]);
-      expect.soft(m.overInner, 'a folder\'s tick box lies over one of its own items').toEqual([]);
-      // I4, open: where the in-place chrome is shorter than the box, say so in the report (never silently).
-      if (m.chromeShort.length) test.info().annotations.push({ type: 'I4 (in-place chrome under 24 px)', description: m.chromeShort.join('; ') });
+      expect.soft(m.overInner, 'a folder\'s tick box lies over the content of one of its own items').toEqual([]);
     });
   }
 });

@@ -1629,14 +1629,10 @@
     .folder-header.flat > .icon-slot.editing > .folder-icon-backing {
       display: none;
     }
-    .folder-header.flat.editing > .icon-slot {
-      margin-left: calc(1px - 1rem);
-      margin-right: -6px;
-    }
-    /* The room that slot takes from the name (24 px, less the padding it lies over, + its 2 px gap): the name's
-       least width gives it up, so the warnings and the − keep theirs. */
+    /* The room that slot takes from the name (the 24 px tick box and its gap): the name's least width gives it
+       up, so the warnings and the − keep theirs. */
     .folder-header.flat.editing > h3 {
-      --tick-room: calc(27px - 1rem);
+      --tick-room: calc(24px + 0.5rem);
     }
     .folder-header.flat.w1 > .folder-controls {
       display: none;
@@ -1670,6 +1666,17 @@
       min-width: min(calc(var(--handle-hang) - 0.5rem + 1.5em - var(--tick-room, 0px)), calc(100% - 74px - var(--tick-room, 0px)));
     }
   }
+  /* A bar whose icon has given way: in edit mode the tick box takes the slot and the name starts after it and the
+     gap (the full width, as for a folder with no icon), where the bar holds that with the name's end room, the
+     handle's slot and the −: from 97.2 px (no warning). In a narrower bar, or one with warnings (where the full
+     width would push a warning or the − past the folder's edge), the slot lies over the bar's left padding
+     instead, 1 px inside the edge and 2 px before the name, which still never covers it. */
+  @container bar (max-width: 97.1px) {
+    .folder-header.flat.editing > .icon-slot {
+      margin-left: calc(1px - 1rem);
+      margin-right: -6px;
+    }
+  }
   @container bar (max-width: 65.1px) {
     .folder-header.flat > .folder-controls {
       display: none;
@@ -1682,12 +1689,12 @@
     .folder-header.flat.w1 > .icon-slot.editing > .folder-icon-backing {
       display: none;
     }
+    /* The room that slot takes from the name (the 24 px tick box and its gap): the name's least width gives it
+       up, so the warnings and the − keep theirs. */
     .folder-header.flat.w1.editing > .icon-slot {
       margin-left: calc(1px - 1rem);
       margin-right: -6px;
     }
-    /* The room that slot takes from the name (24 px, less the padding it lies over, + its 2 px gap): the name's
-       least width gives it up, so the warnings and the − keep theirs. */
     .folder-header.flat.w1.editing > h3 {
       --tick-room: calc(27px - 1rem);
     }
@@ -1704,12 +1711,12 @@
     .folder-header.flat.w2 > .icon-slot.editing > .folder-icon-backing {
       display: none;
     }
+    /* The room that slot takes from the name (the 24 px tick box and its gap): the name's least width gives it
+       up, so the warnings and the − keep theirs. */
     .folder-header.flat.w2.editing > .icon-slot {
       margin-left: calc(1px - 1rem);
       margin-right: -6px;
     }
-    /* The room that slot takes from the name (24 px, less the padding it lies over, + its 2 px gap): the name's
-       least width gives it up, so the warnings and the − keep theirs. */
     .folder-header.flat.w2.editing > h3 {
       --tick-room: calc(27px - 1rem);
     }
@@ -1726,12 +1733,12 @@
     .folder-header.flat.w3 > .icon-slot.editing > .folder-icon-backing {
       display: none;
     }
+    /* The room that slot takes from the name (the 24 px tick box and its gap): the name's least width gives it
+       up, so the warnings and the − keep theirs. */
     .folder-header.flat.w3.editing > .icon-slot {
       margin-left: calc(1px - 1rem);
       margin-right: -6px;
     }
-    /* The room that slot takes from the name (24 px, less the padding it lies over, + its 2 px gap): the name's
-       least width gives it up, so the warnings and the − keep theirs. */
     .folder-header.flat.w3.editing > h3 {
       --tick-room: calc(27px - 1rem);
     }
@@ -1748,12 +1755,12 @@
     .folder-header.flat.w4 > .icon-slot.editing > .folder-icon-backing {
       display: none;
     }
+    /* The room that slot takes from the name (the 24 px tick box and its gap): the name's least width gives it
+       up, so the warnings and the − keep theirs. */
     .folder-header.flat.w4.editing > .icon-slot {
       margin-left: calc(1px - 1rem);
       margin-right: -6px;
     }
-    /* The room that slot takes from the name (24 px, less the padding it lies over, + its 2 px gap): the name's
-       least width gives it up, so the warnings and the − keep theirs. */
     .folder-header.flat.w4.editing > h3 {
       --tick-room: calc(27px - 1rem);
     }
@@ -2513,9 +2520,9 @@
   .icon-slot.editing > :global(.tab-icon) {
     visibility: hidden;
   }
-  /* (A flat bar too narrow for its icon: in edit mode its tick box starts 1 px inside the folder's edge, over the
-     bar's left padding, 2 px before the name, so the name gives up as little room as it can — see the
-     container queries above.) */
+  /* (A flat bar too narrow for its icon: in edit mode its tick box takes the slot as for a folder with no icon,
+     and the name starts after it and the gap; the name's least width gives up that room — see the container
+     queries above.) */
   .icon-slot > :global(.tick-box) {
     position: absolute;
     left: 50%;
@@ -2524,14 +2531,14 @@
     z-index: 4;
   }
   /* A folder open in place on a tab's cells: its bar's chrome is whole cells (ruling E), so its icon's slot keeps
-     the icon's own width in view mode (a 24 px slot would raise every folder's minimum, NESTED_BAR_MIN_CELLS). In
-     edit mode the tick box ends where the icon's room ends (its gap included), reaching left over the bar's
-     padding but never past it; with no icon its slot is 24 px in edit mode (the name starts after it). Down, it
-     starts at the folder's own top edge where the bar is shorter than 24 px. */
+     the icon's own width in view mode (a 24 px slot would raise every folder's minimum, NESTED_BAR_MIN_CELLS). Its
+     icon is narrower than the tick box, so edit mode does as for a folder with no icon: the slot is 24 px and the
+     name starts after it and the gap, so the tick box never covers the name. Down, it starts at the folder's own
+     top edge where the bar is shorter than 24 px (it may reach the first inner item's edge, never its content). */
   .folder.inplace.cells .inplace-header > .icon-slot {
     min-width: 0;
   }
-  .folder.inplace.cells .inplace-header > .icon-slot.no-icon {
+  .folder.inplace.cells .inplace-header > .icon-slot.editing {
     min-width: 24px;
   }
   .folder.inplace.cells .inplace-header > .shape-tab > .icon-slot > :global(.tick-box) {
@@ -2539,9 +2546,8 @@
     transform: translateX(-50%);
   }
   .folder.inplace.cells .inplace-header > .icon-slot > :global(.tick-box) {
-    left: max(calc(100% + var(--nest-cell) * 0.2 - 24px), calc(-1 * var(--pad-l)));
     top: max(calc(50% - var(--bar) / 2 - 1px), calc(50% - 12px));
-    transform: none;
+    transform: translateX(-50%);
   }
   .folder.editable,
   .folder-slot.editable {

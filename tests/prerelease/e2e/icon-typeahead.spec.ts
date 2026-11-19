@@ -276,7 +276,9 @@ test.describe('icon type-ahead', () => {
 		await page.keyboard.press('ControlOrMeta+a');
 		await page.keyboard.type('mdi:serv');
 		const options = page.getByRole('listbox', { name: 'Icon suggestions' }).getByRole('option');
-		await expect(options.first()).toContainText('mdi:server');
+		// The first suggestion is the mdi:server icon (as its own Material Design row, or the Icon library's row
+		// "Server Hardware" when that list has arrived first: the same icon either way).
+		await expect(options.first()).toHaveAttribute('data-icon', 'mdi:server');
 		await expect(page.locator('#icon-suggest-status')).not.toContainText('Loading the Dashboard Icons');
 		await page.waitForTimeout(800);
 		requested.length = 0;
@@ -375,7 +377,7 @@ test.describe('icon type-ahead', () => {
 		await page.keyboard.press('ControlOrMeta+a');
 		await page.keyboard.type('mdi:serv');
 		const list = page.getByRole('listbox', { name: 'Icon suggestions' });
-		await expect(list.getByRole('option').first()).toContainText('mdi:server');
+		await expect(list.getByRole('option').first()).toHaveAttribute('data-icon', 'mdi:server');
 		await expect(page.locator('#icon-suggest-status')).toContainText("Couldn't load the full icon names list");
 	});
 
@@ -416,7 +418,7 @@ test.describe('icon type-ahead', () => {
 		await page.keyboard.press('ControlOrMeta+a');
 		await page.keyboard.type('mdi:serv');
 		const list = page.getByRole('listbox', { name: 'Icon suggestions' });
-		await expect(list.getByRole('option').first()).toContainText('mdi:server');
+		await expect(list.getByRole('option').first()).toHaveAttribute('data-icon', 'mdi:server');
 		await page.keyboard.press('Escape');
 		await expect(list).toHaveCount(0);
 		await expect(page.getByRole('dialog', { name: 'Edit icon' })).toBeVisible();
@@ -468,10 +470,17 @@ test.describe('icon type-ahead', () => {
 		await page.route('**/api/icons/packaged', (route) => route.fulfill({ status: 500, body: 'boom' }));
 		const field = await seedAndOpenIconEditor(page, context);
 		await field.focus();
+		// The suggestions come from lists read on the first keystroke (Your icons and the Icon library): wait for
+		// them, so what is offered (and in what order) never depends on how fast they arrive.
+		const library = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/icons' && r.request().method() === 'GET');
 		await page.keyboard.press('ControlOrMeta+a');
 		await page.keyboard.type('mdi:serv');
+		await library;
 		const list = page.getByRole('listbox', { name: 'Icon suggestions' });
-		await expect(list.getByRole('option').first()).toContainText('mdi:server');
+		// The bundled Material Design name is still suggested, after the Icon library's row for the same icon
+		// (the one order: match, then source, then name, then key).
+		await expect(list.getByRole('option').first()).toHaveAttribute('data-icon', 'mdi:server');
+		await expect(list.getByRole('option').filter({ hasText: 'mdi:server' }).first()).toBeVisible();
 		await expect(page.locator('#icon-suggest-status')).toContainText("Couldn't load the Dashboard Icons");
 	});
 });

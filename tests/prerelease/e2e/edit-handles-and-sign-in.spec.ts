@@ -483,7 +483,8 @@ test.describe('editing changes in a real browser', () => {
       dialog: 'Edit tile',
       field: page.getByRole('dialog').locator('input#name'),
       value: 'Alpha',
-      dblAt: { x: 20, y: 40 }
+      // Clear of the tick box (the middle of the tile's left edge since 3.2's tick-box fix) and the handle.
+      dblAt: { x: 70, y: 40 }
     });
   });
 

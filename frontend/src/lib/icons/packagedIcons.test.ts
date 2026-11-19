@@ -87,6 +87,12 @@ describe('searchPackaged', () => {
 		expect(keys(searchPackaged(pool, 'filmstrip', ''))).toEqual(['preset:media-generic', 'mdi:filmstrip']);
 	});
 
+	it('the same pool in any order gives the same list (a total order: match, source, length, name, key)', () => {
+		for (const q of ['plex', 'server', 'net']) {
+			expect(keys(searchPackaged([...pool].reverse(), q, ''))).toEqual(keys(searchPackaged(pool, q, '')));
+		}
+	});
+
 	it('filters by source', () => {
 		expect(keys(searchPackaged(pool, 'plex', 'dashboard'))).toEqual(['dashboard:plex', 'dashboard:plex-dark', 'dashboard:complex-thing']);
 		expect(keys(searchPackaged(pool, 'plex', 'simple-icons'))).toEqual(['simple-icons:plex']);

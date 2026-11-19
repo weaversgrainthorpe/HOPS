@@ -10,10 +10,9 @@ import { openInPlace, openInPlaceFor } from './openInPlace';
  *   the browser's storage, so a reload shows every folder as it starts; entering edit mode drops it
  *   first (forgetTemporaryFolderViews), so edit mode shows the saved layout exactly as a reload would.
  *   An older build's stored views (hops.folderView.*) are ignored and removed quietly;
- * - the page each box shows (it applies in edit mode too: it is how its contents are reached).
- * Two states only: a "maximised" written by an older build reads as open. Which folder is open inside
- * a folder is not remembered here: that is openInPlace (forgotten on reload). An older build's drill
- * memory is ignored when read and dropped at the next write.
+ * - the page each box shows: for this visit only too, never stored (it applies in edit mode too: it is
+ *   how its contents are reached). An older build's stored pages (hops.folderNav.*) are removed quietly.
+ * Which folder is open inside a folder is not remembered here: that is openInPlace (forgotten on reload).
  */
 export type FolderViewState = 'collapsed' | 'expanded';
 type Views = Record<string, FolderViewState>;
@@ -25,33 +24,6 @@ export interface FolderNav {
 const viewKey = (dashboardId: string) => `hops.folderView.${dashboardId}`;
 const navKey = (dashboardId: string) => `hops.folderNav.${dashboardId}`;
 
-// Per-browser memory only (localStorage). Unreadable, corrupt or unwritable storage deliberately
-// degrades to in-memory state, no error: this is a viewing convenience, not data.
-function read(key: string): unknown {
-  let raw: string | null = null;
-  try {
-    raw = localStorage.getItem(key);
-  } catch {
-    return null;
-  }
-  if (!raw) return null;
-  try {
-    return JSON.parse(raw);
-  } catch {
-    return null;
-  }
-}
-
-function write(key: string, v: unknown): void {
-  try {
-    localStorage.setItem(key, JSON.stringify(v));
-  } catch {
-    /* in-memory only (storage full, blocked or private mode) */
-  }
-}
-
-const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
-const isPage = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v > 0;
 
 /**
  * Views are for this visit only: an older build's stored views for the dashboard are removed (quietly: it
@@ -66,13 +38,13 @@ function loadViews(dashboardId: string): Views {
   return {};
 }
 
-/** Remove every older build's stored folder views (hops.folderView.*), quietly; once, at start. */
+/** Remove every older build's stored folder views and pages (hops.folderView.*, hops.folderNav.*), quietly; once, at start. */
 function dropStoredViews(): void {
   try {
     const keys: string[] = [];
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i);
-      if (k && k.startsWith('hops.folderView.')) keys.push(k);
+      if (k && (k.startsWith('hops.folderView.') || k.startsWith('hops.folderNav.'))) keys.push(k);
     }
     for (const k of keys) localStorage.removeItem(k);
   } catch {
@@ -81,13 +53,18 @@ function dropStoredViews(): void {
 }
 dropStoredViews();
 
+/**
+ * A folder's page is for this visit only too (one state for everyone, 2026-11-19): kept in memory, never
+ * stored. It stays through edit mode (that is how a folder's contents are reached; nothing moves). An older
+ * build's stored pages are removed quietly.
+ */
 function loadNav(dashboardId: string): FolderNav {
-  const parsed = read(navKey(dashboardId));
-  const out: FolderNav = { page: {} };
-  if (!isRecord(parsed)) return out;
-  if (isRecord(parsed.page)) for (const [id, v] of Object.entries(parsed.page)) if (isPage(v)) out.page[id] = v;
-  // An older build's `drill` (folders drilled into) is ignored: inner folders now open in place.
-  return out;
+  try {
+    localStorage.removeItem(navKey(dashboardId));
+  } catch {
+    /* storage blocked: nothing stored to remove */
+  }
+  return { page: {} };
 }
 
 const viewStores = new Map<string, Writable<Views>>();
@@ -152,7 +129,6 @@ function setNav(dashboardId: string, change: (n: FolderNav) => void): void {
   const next: FolderNav = { page: { ...cur.page } };
   change(next);
   st.set(next);
-  write(navKey(dashboardId), next);
 }
 
 /** The page `folderId` shows (0 = the first, forgotten). A bad page is a caller bug: refused loudly. */

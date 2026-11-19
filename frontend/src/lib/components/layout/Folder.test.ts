@@ -188,7 +188,7 @@ describe('pages: only the current page renders', () => {
     expect(page(container).getAttribute('data-folder-id')).toBe('f');
     expect(page(container).getAttribute('data-folder-page')).toBe('0');
   });
-  it('overfull: a page bar; page 1 holds what fits, › shows the rest, and this browser remembers the page', async () => {
+  it('overfull: a page bar; page 1 holds what fits, › shows the rest; the page lasts the visit (never stored)', async () => {
     const { container } = await renderTab([folder('f', kids(12))]);
     // The bar takes 32 px: 302 - 32 = 270 → still 2 rows of 5 = 10 a page.
     expect(shownIds(container)).toEqual(kids(10).map((k) => k.id));
@@ -199,7 +199,7 @@ describe('pages: only the current page renders', () => {
     await fireEvent.click(next);
     expect(shownIds(container)).toEqual(['k11', 'k12']);
     expect(page(container).getAttribute('data-folder-page')).toBe('1');
-    expect(JSON.parse(localStorage.getItem('hops.folderNav.d1')!).page).toEqual({ f: 1 });
+    expect(localStorage.getItem('hops.folderNav.d1')).toBeNull();
     expect(container.querySelector('[data-page-bar="next"]')).toBeNull();
     await fireEvent.click(container.querySelector('[data-page-bar="prev"]')!);
     expect(shownIds(container)).toHaveLength(10);

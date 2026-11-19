@@ -647,6 +647,10 @@ test.describe('drag and drop in ordered, paged folders', () => {
         // is down to about its ellipsis (view mode keeps about 1.5em).
         const name = noted.locator('h3 .title-text');
         expect((await box(name)).width, 'Noted: the name keeps some text').toBeGreaterThanOrEqual(5);
+        // Cut to about its ellipsis here, the whole name is a hover away (the hover card: rulebook, never lost).
+        await name.hover();
+        await expect(page.getByTestId('hover-card')).toContainText('Noted');
+        await page.mouse.move(0, 0);
         expect(await notCovered(mark), 'Noted: the red mark is not covered').toBe(true);
       }
       // By keyboard: Enter on the mark shows the notes with the fix, focus on it; the popup is on screen; Escape

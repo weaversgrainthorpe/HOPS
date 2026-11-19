@@ -213,9 +213,10 @@ test.describe('one Folder component', () => {
       all.push(...(await shown(page, f.id('f'))));
     }
     expect(all).toEqual(Array.from({ length: 20 }, (_, i) => f.id(`k${i + 1}`)));
-    // This browser remembers the page.
+    // The page lasts this visit only (one state for everyone, 2026-11-19): a reload starts on the first page.
     await page.reload();
-    await expect(lots.locator('[data-folder-page]')).not.toHaveAttribute('data-folder-page', '0');
+    await expect(lots.locator('[data-folder-page]')).toHaveAttribute('data-folder-page', '0');
+    expect(await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('hops.folderNav.')))).toEqual([]);
   });
 
   test('a sub-folder opens in place inside the parent; minimise closes it; the box keeps its title', async ({ page, context }) => {

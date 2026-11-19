@@ -272,7 +272,8 @@ export function filterIcons(
 		.filter(isUploadedIcon)
 		.filter((i) => !categoryId || i.categoryId === categoryId)
 		.filter((i) => !q || i.name.toLowerCase().includes(q) || !!usesOf?.(i.id)?.some((u) => useSearchText(u).includes(q)))
-		.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
+		// By name, then id: a total order, so icons with the same name always list the same way.
+		.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }
 
 /** How many icons (any kind) are in each category. */

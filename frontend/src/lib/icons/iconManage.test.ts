@@ -121,6 +121,11 @@ describe('filterIcons', () => {
 		expect(isUploadedIcon(icons[3])).toBe(false);
 		expect(isUploadedIcon(icons[4])).toBe(false);
 	});
+	it('icons with the same name list in one fixed order (by id), whatever order they came in', () => {
+		const same = [icon('z2', 'Same'), icon('z1', 'same'), icon('z3', 'Same')];
+		expect(filterIcons(same, '', '').map((i) => i.id)).toEqual(['z1', 'z2', 'z3']);
+		expect(filterIcons([...same].reverse(), '', '').map((i) => i.id)).toEqual(['z1', 'z2', 'z3']);
+	});
 	it('searches names case-insensitively and filters by category', () => {
 		expect(filterIcons(icons, ' ALP ', '').map((i) => i.id)).toEqual(['a']);
 		expect(filterIcons(icons, '', 'other').map((i) => i.id)).toEqual(['c']);

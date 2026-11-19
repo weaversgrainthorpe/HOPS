@@ -121,11 +121,13 @@ describe('applyFolderViews', () => {
 // inside a folder is openInPlace's (never stored).
 const NAV = 'hops.folderNav.d1';
 
-describe('page memory', () => {
-  it('remembers each box\'s page under its own key', () => {
+describe('page memory: for this visit only (one state for everyone, 2026-11-19)', () => {
+  it('each box\'s page is held in memory, never stored', () => {
+    const spy = vi.spyOn(Storage.prototype, 'setItem');
     setFolderPage('d1', 'f1', 2);
     expect(get(folderNavFor('d1'))).toEqual({ page: { f1: 2 } });
-    expect(JSON.parse(localStorage.getItem(NAV)!)).toEqual({ page: { f1: 2 } });
+    expect(localStorage.getItem(NAV)).toBeNull();
+    expect(spy).not.toHaveBeenCalled();
     expect(get(folderNavFor('d2'))).toEqual({ page: {} });
   });
   it('page 0 forgets the entry', () => {
@@ -137,25 +139,19 @@ describe('page memory', () => {
     for (const bad of [-1, 1.5, NaN, Infinity]) expect(() => setFolderPage('d1', 'f1', bad)).toThrow();
     expect(get(folderNavFor('d1'))).toEqual({ page: {} });
   });
-  it('corrupt or unreadable storage reads as no memory (a viewing convenience, not data)', () => {
-    localStorage.setItem(NAV, '{nope');
-    expect(get(folderNavFor('d1'))).toEqual({ page: {} });
-    resetFolderViewsForTests();
-    localStorage.setItem(NAV, JSON.stringify({ page: { a: 1, b: -2, c: 'x', d: 1.5 } }));
-    expect(get(folderNavFor('d1'))).toEqual({ page: { a: 1 } });
-    resetFolderViewsForTests();
-    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('denied'); });
-    expect(get(folderNavFor('d1'))).toEqual({ page: {} });
-  });
-  it('an older build\'s drill memory is ignored on load and dropped at the next write; nothing opens from it', () => {
+  it('an older build\'s stored pages (and drill memory) are ignored and removed quietly; nothing opens from them', () => {
     localStorage.setItem(NAV, JSON.stringify({ page: { a: 1 }, drill: { a: ['s'] } }));
-    expect(get(folderNavFor('d1'))).toEqual({ page: { a: 1 } });
+    expect(get(folderNavFor('d1'))).toEqual({ page: {} });
+    expect(localStorage.getItem(NAV)).toBeNull();
     expect(get(openInPlaceFor('d1'))).toEqual({});
-    setFolderPage('d1', 'b', 2);
-    expect(JSON.parse(localStorage.getItem(NAV)!)).toEqual({ page: { a: 1, b: 2 } });
   });
-  it('setItem throwing: works in memory, no error', () => {
-    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('quota'); });
+  it('a reload (a new store) starts every folder on its first page', () => {
+    setFolderPage('d1', 'a', 1);
+    resetFolderViewsForTests();
+    expect(get(folderNavFor('d1'))).toEqual({ page: {} });
+  });
+  it('storage throwing: works in memory, no error', () => {
+    vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(() => { throw new Error('denied'); });
     expect(() => setFolderPage('d1', 'a', 1)).not.toThrow();
     expect(get(folderNavFor('d1')).page).toEqual({ a: 1 });
   });
@@ -226,7 +222,7 @@ describe('forgetFolderMemory', () => {
     expect(get(folderViewFor('d1'))).toEqual({ keep: 'collapsed' });
     expect(get(folderNavFor('d1'))).toEqual({ page: { keep: 1 } });
     expect(localStorage.getItem(KEY)).toBeNull(); // views are never stored
-    expect(JSON.parse(localStorage.getItem('hops.folderNav.d1')!)).toEqual({ page: { keep: 1 } });
+    expect(localStorage.getItem('hops.folderNav.d1')).toBeNull(); // pages are never stored
   });
   it('nothing remembered: no change and no write', () => {
     const spy = vi.spyOn(Storage.prototype, 'setItem');

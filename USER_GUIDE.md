@@ -514,8 +514,8 @@ inside a folder has its page arrows in its title bar. The navigator is the
 same in both: **«** **‹** the page numbers **›** **»**, with **…** for
 pages in between. In a narrow folder it drops parts until only **‹** the
 page **›** are left (or just **‹** **›**), but it never disappears. A
-bigger folder shows more on each page. Each browser remembers which page
-each folder on a tab was on.
+bigger folder shows more on each page. The page you move to lasts for this
+visit (edit mode included); a reload starts every folder on its first page.
 
 **Edit mode shows the folders as viewers see them**: the same sizes, the
 same places, the same pages, on every screen. A folder is always drawn at

@@ -347,7 +347,8 @@ test.describe('editor in a real browser', () => {
     await page.getByRole('menuitem', { name: 'Take everything out, then delete folder' }).click();
     await expect(node(page, f.id('fe'))).toHaveCount(0);
     await expect(node(page, f.id('e1'))).toHaveCount(1);
-    await expect(page.getByText("Moved 1 tile out of 'Open folder' and deleted the folder.")).toBeVisible();
+    // The toast's words as they are now (Task 66: double quotes, no full stop).
+    await expect(page.getByText('Moved 1 tile out of "Open folder" and deleted the folder')).toBeVisible();
     await saveDraft(page);
     const t0 = (await storedTabs(page, f))[0].root.children;
     expect(t0.map((n) => n.id)).toContain(f.id('e1'));
