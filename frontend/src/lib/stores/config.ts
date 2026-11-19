@@ -481,6 +481,8 @@ function adoptLoaded(data: Config): void {
   keptFailure.set(isKept(data) ? KEPT_READ_FAILED : null);
   configError.set(null);
   noticesStale.set(null);
+  // A fresh whole read brings the settings too (N1); a kept copy is not fresh, so the line stays.
+  if (!isKept(data)) settingsStale.set(null);
   layoutStale.set(false);
   migrationFailure.set(null);
   saveConflict.set(null);
@@ -843,6 +845,19 @@ export function refreshSettingsOnReturn(win: Window = window, doc: Document = do
   };
 }
 
+/**
+ * A return re-read failed (it threw, or only the kept copy answered): settingsStale says so lastingly;
+ * the toast is said once per run of failures, and not at all while the outage notice already says HOPS
+ * can't be reached.
+ */
+function returnReadFailed(why: string): void {
+  const first = get(settingsStale) === null;
+  settingsStale.set(why);
+  if (first && !get(isBackendOffline) && !get(isOffline)) {
+    toast.error(`Couldn't refresh the settings on this page: ${why}. They may be out of date; reload the page to update them.`);
+  }
+}
+
 async function refreshNotices(opts: { light?: boolean; fromReturn?: boolean } = {}): Promise<void> {
   const light = opts.light === true;
   const mine = ++refreshSeq;
@@ -850,6 +865,12 @@ async function refreshNotices(opts: { light?: boolean; fromReturn?: boolean } = 
     // A viewer page holding an index reads the index again (its own dashboard plus the rest's entries).
     const fresh = light ? (await getConfigFor(viewerKey())).config : await getConfig();
     if (mine !== refreshSeq) return; // superseded: a newer read owns the result
+    // A return read answered by the kept (cached) copy is a failed read (N2): nothing in it is taken
+    // as fresh, and it is said as a throw is.
+    if (opts.fromReturn && isKept(fresh)) {
+      returnReadFailed(KEPT_READ_FAILED);
+      return;
+    }
     if (isKept(fresh)) {
       showingKept.set(true);
       keptFailure.set(KEPT_READ_FAILED);
@@ -884,13 +905,7 @@ async function refreshNotices(opts: { light?: boolean; fromReturn?: boolean } = 
     logError('Notices refresh', error);
     const why = errorReasonInline(error);
     if (opts.fromReturn) {
-      // Said once per run of failures (the lasting line stays until a read succeeds), and not at all
-      // while the outage notice already says HOPS can't be reached.
-      const first = get(settingsStale) === null;
-      settingsStale.set(why);
-      if (first && !get(isBackendOffline) && !get(isOffline)) {
-        toast.error(`Couldn't refresh the settings on this page: ${why}. They may be out of date; reload the page to update them.`);
-      }
+      returnReadFailed(why);
       return;
     }
     noticesStale.set(why);

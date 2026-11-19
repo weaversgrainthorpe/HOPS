@@ -20,8 +20,9 @@ vi.mock('$lib/utils/api', async () => {
 });
 
 import * as api from '$lib/utils/api';
-import { config, noticesStale, settingsStale, settingsReturn, signedOutButtonsHidden, configLoading, refreshSettingsOnReturn, RETURN_AWAY_MS, RETURN_GAP_MS } from './config';
+import { config, loadConfig, noticesStale, settingsStale, settingsReturn, signedOutButtonsHidden, configLoading, refreshSettingsOnReturn, RETURN_AWAY_MS, RETURN_GAP_MS } from './config';
 import { isOffline } from './network';
+import { noteKept } from '$lib/utils/swCache';
 import { dateStyle } from '$lib/utils/dateTime';
 import { toast } from './toast';
 
@@ -185,6 +186,35 @@ describe('settings changed in another tab', () => {
     await settle();
     expect(get(settingsStale)).toBeNull();
     expect(get(dateStyle)).toBe('us');
+  });
+
+  it('a return read answered only by the kept (cached) copy is a failed read: nothing taken, said once (N2)', async () => {
+    const err = vi.spyOn(toast, 'error');
+    const tab = fakeTab();
+    tab.install();
+    vi.mocked(api.getConfig).mockImplementation(async () => noteKept(doc({ dateStyle: 'iso', signedOutButtons: false })));
+    tab.hide();
+    tab.show();
+    await settle();
+    expect(get(dateStyle)).toBe('named');
+    expect(get(config)?.signedOutButtons).toBeUndefined();
+    expect(get(settingsStale)).toMatch(/did not answer/);
+    expect(err).toHaveBeenCalledTimes(1);
+    tab.hide();
+    tab.show();
+    await settle();
+    expect(err).toHaveBeenCalledTimes(1);
+    expect(get(settingsStale)).not.toBeNull();
+  });
+
+  it('a whole config load that is fresh clears the lasting line; a kept one does not (N1)', async () => {
+    settingsStale.set('earlier failure');
+    vi.mocked(api.getConfig).mockImplementation(async () => noteKept(doc()));
+    await loadConfig();
+    expect(get(settingsStale)).toBe('earlier failure');
+    vi.mocked(api.getConfig).mockResolvedValue(doc());
+    await loadConfig();
+    expect(get(settingsStale)).toBeNull();
   });
 
   it('no toast while the outage notice already says HOPS can’t be reached; the lasting line is still set', async () => {
