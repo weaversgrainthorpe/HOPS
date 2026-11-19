@@ -1,4 +1,5 @@
 import type { SiteIconAnswer } from '$lib/utils/api';
+import { NO_REASON } from '$lib/utils/errors';
 
 /**
  * Site icons (Task 89): HOPS recognises a site by its icon. The icon's internal key (its number) is
@@ -18,6 +19,6 @@ export function siteIconProblemText(a: SiteIconAnswer): string {
     case 'unreadable':
       return `${SITE_ICON_UNREAD.replace("This site's", "That site's")} Click Get icon again later.`;
   }
-  if (typeof a.hash !== 'number') return "Couldn't get the site's icon: HOPS gave no reason. Click Get icon again.";
+  if (typeof a.hash !== 'number') return `Couldn't get the site's icon: ${NO_REASON}`;
   return '';
 }

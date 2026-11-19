@@ -168,10 +168,10 @@ test.describe('Detector honesty note', () => {
 });
 
 // The detectors page states the real number of bundled detectors (it was a hard-coded "~70" that went
-// stale when the list grew), matching the "Built-in N" filter count (the count is the chip's badge, read as "N shown").
+// stale when the list grew), matching the "Built-in N" filter count (the count is the chip's badge, read as "N in all").
 test('the detectors intro states the live bundled-detector count', async ({ page }) => {
   await page.goto('/settings/discovery/detectors');
-  const bundled = page.getByRole('button', { name: /^Built-in \d+ shown$/ });
+  const bundled = page.getByRole('button', { name: /^Built-in \d+ in all$/ });
   await expect(bundled).toBeVisible();
   const n = Number((await bundled.locator('.count').textContent())!);
   expect(n).toBeGreaterThan(80);

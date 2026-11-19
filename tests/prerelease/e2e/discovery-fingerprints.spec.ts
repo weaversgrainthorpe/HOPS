@@ -1,9 +1,12 @@
 import { test, expect, type Page } from './fixtures';
 import { getCsrfToken } from '../helpers';
+import { startIconSite, deleteFingerprintsNamed, type IconSite } from './siteIconSite';
 
 // Settings > Discovery > Icon fingerprints: add / edit / delete, the server's refusals shown inline,
 // CSV import with a per-line report, CSV export, and the checked built-ins with their off switch. Pure UI and
 // API; no scan is started, so nothing touches the LAN. Hashes are random per run and cleaned up.
+// Task 89: Add fingerprint asks for a site's address and gets its icon (a fixture site on loopback);
+// the list and the dialogs show the site icon's picture, never its number.
 
 const PAGE = '/settings/discovery/fingerprints';
 const made = new Set<number>();
@@ -19,10 +22,22 @@ async function removeHash(page: Page, hash: number) {
   await page.request.delete(`/api/discovery/fingerprints/${hash}`, { headers: { 'X-CSRF-Token': csrf } });
 }
 
+const madeNames: string[] = [];
+let icons: IconSite;
+test.beforeAll(async () => { icons = await startIconSite(); });
+test.afterAll(async () => { await icons.close(); });
+
 test.afterEach(async ({ page }) => {
   for (const h of made) await removeHash(page, h);
   made.clear();
+  await deleteFingerprintsNamed(page, madeNames.splice(0));
 });
+
+/** Add fingerprint › Site address › Get icon. */
+async function getIcon(page: Page, address: string) {
+  await modal(page).getByLabel('Site address').fill(address);
+  await modal(page).getByRole('button', { name: 'Get icon' }).click();
+}
 
 const modal = (p: Page) => p.getByRole('dialog', { name: /fingerprint/i });
 // One fingerprint is one <tbody>: its fields line, then its actions line (as Discovery's results).
@@ -38,15 +53,18 @@ test('the sidebar lists Icon fingerprints under Discovery and the page is titled
   await expect(list.getByRole('link', { name: 'Icon fingerprints', exact: true })).toHaveAttribute('aria-current', 'location');
 });
 
-test('add, edit and delete a fingerprint', async ({ page }) => {
-  const hash = freshHash();
-  const name = `E2E print ${hash}`;
+test('add (by the site\'s address), edit and delete a fingerprint; its site icon shows, never a number', async ({ page }) => {
+  const id = `add${Date.now().toString(36)}`;
+  const name = `E2E print ${id}`;
+  madeNames.push(name, `${name} renamed`);
   await page.goto(PAGE);
   await expect(page.getByRole('button', { name: 'Add fingerprint' })).toBeVisible();
 
   await page.getByRole('button', { name: 'Add fingerprint' }).click();
   await expect(modal(page)).toBeVisible();
-  await modal(page).getByLabel(/^Icon number/).fill(String(hash));
+  await expect(modal(page).getByLabel(/number/i)).toHaveCount(0);
+  await getIcon(page, icons.site(id));
+  await expect(modal(page).getByTestId('fp-site-icon').getByAltText('Site icon')).toHaveAttribute('src', /^data:image\/png;base64,/);
   await modal(page).getByLabel(/^Name/).fill(name);
   await modal(page).getByLabel('Category').selectOption('other');
   // THE icon field: Choose an icon opens the one icon editor (Task 68b); type the name there.
@@ -61,12 +79,22 @@ test('add, edit and delete a fingerprint', async ({ page }) => {
 
   const row = rowFor(page, name);
   await expect(row).toBeVisible();
-  await expect(row).toContainText(String(hash));
+  await expect(row.locator('td.site-icon-cell img')).toHaveAttribute('src', /^data:image\/png;base64,/);
   await expect(row).toContainText('Yours');
+  await expect(page.getByRole('columnheader', { name: 'Site icon' })).toBeVisible();
+  await expect(page.getByRole('columnheader', { name: /number/i })).toHaveCount(0);
 
-  // Edit: the hash is fixed, the name changes.
+  // The same site again: already recognised, with a link to it; Create is off.
+  await page.getByRole('button', { name: 'Add fingerprint' }).click();
+  await getIcon(page, icons.site(id));
+  await expect(modal(page).getByRole('link', { name: `Already recognised as "${name}"` })).toBeVisible();
+  await expect(modal(page).getByRole('button', { name: 'Create' })).toBeDisabled();
+  await modal(page).getByRole('button', { name: 'Cancel' }).click();
+
+  // Edit: the stored picture shows read-only (no address), the name changes.
   await page.getByRole('button', { name: `Edit ${name}` }).click();
-  await expect(modal(page).getByLabel(/^Icon number/)).toHaveAttribute('readonly', '');
+  await expect(modal(page).getByTestId('fp-site-icon').getByAltText('Site icon')).toHaveAttribute('src', /^data:image\/png;base64,/);
+  await expect(modal(page).getByLabel('Site address')).toHaveCount(0);
   const renamed = `${name} renamed`;
   await modal(page).getByLabel(/^Name/).fill(renamed);
   await modal(page).getByRole('button', { name: 'Save' }).click();
@@ -80,14 +108,13 @@ test('add, edit and delete a fingerprint', async ({ page }) => {
   await expect(rowFor(page, renamed)).toHaveCount(0);
   const gone = await page.request.get('/api/discovery/fingerprints');
   const body = await gone.json();
-  expect((body.fingerprints as { hash: number }[]).some((f) => f.hash === hash)).toBe(false);
+  expect((body.fingerprints as { name: string }[]).some((f) => f.name === renamed)).toBe(false);
 });
 
 test('an unknown category: the form resets it to Other and says so; the server still refuses it', async ({ page }) => {
   const hash = freshHash();
   await page.goto(PAGE);
   await page.getByRole('button', { name: 'Add fingerprint' }).click();
-  await modal(page).getByLabel(/^Icon number/).fill(String(hash));
   await modal(page).getByLabel(/^Name/).fill('Bad category');
   // The select only offers valid categories; force one the server does not know.
   await modal(page).getByLabel('Category').evaluate((el: HTMLSelectElement) => {
@@ -113,12 +140,18 @@ test('an unknown category: the form resets it to Other and says so; the server s
   expect(await res.text()).toContain('unknown category');
 });
 
-test('a bad hash and an empty name are refused inline', async ({ page }) => {
+test('Get icon says plainly when the address doesn\'t answer or the site has no icon; Create first asks for the icon', async ({ page }) => {
   await page.goto(PAGE);
   await page.getByRole('button', { name: 'Add fingerprint' }).click();
-  await modal(page).getByLabel(/^Icon number/).fill('abc');
+  await modal(page).getByLabel(/^Name/).fill('No icon yet');
   await modal(page).getByRole('button', { name: 'Create' }).click();
-  await expect(modal(page).getByRole('alert')).toContainText("isn't an icon number HOPS can use");
+  await expect(modal(page).getByRole('alert')).toContainText("Get the site's icon first");
+  await getIcon(page, icons.closed);
+  await expect(modal(page).getByRole('alert').first()).toContainText('no answer from that address');
+  await getIcon(page, icons.plain);
+  await expect(modal(page).getByRole('alert').first()).toContainText('That site has no icon');
+  await expect(modal(page).getByAltText('Site icon')).toHaveCount(0);
+  await modal(page).getByRole('button', { name: 'Cancel' }).click();
 });
 
 test('CSV import reports every line: 2 added (one filed under Other), 1 skipped, 1 refused with its line number', async ({ page }) => {
@@ -193,7 +226,9 @@ test('the checked built-ins are listed read-only, and one can be switched off an
   await filters.getByRole('button', { name: /^Built-in/ }).click();
   await expect(page.getByText('This version ships no built-in fingerprints')).toHaveCount(0);
   const row = rowFor(page, 'Sonarr');
-  await expect(row).toContainText('-783485946');
+  // No picture of a built-in's site icon: its own icon shows there, and never its number.
+  await expect(row.locator('td.site-icon-cell [data-testid="site-icon-fallback"]')).toBeVisible();
+  await expect(row).not.toContainText('-783485946');
   await expect(row.getByRole('button', { name: /^(Edit|Delete)/ })).toHaveCount(0);
   const csrf = await getCsrfToken(page.context());
   try {

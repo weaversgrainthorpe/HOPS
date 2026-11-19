@@ -1,5 +1,6 @@
 import { test, expect, type Page } from './fixtures';
 import { getCsrfToken, uniqueName } from '../helpers';
+import { startIconSite, type IconSite } from './siteIconSite';
 
 // Manage detectors: pattern and certificate-name fields. A pattern that matches the empty string is
 // refused with the reason and nothing is stored; a certificate-name-only detector saves. No scan runs.
@@ -130,3 +131,45 @@ for (const width of [375, 1024, 1280, 1920]) {
     expect(await badge.evaluate((e) => getComputedStyle(e).textTransform)).toBe('none');
   });
 }
+
+// Task 89: a detector's Site icons are pictures got from a site's address (a fixture site on loopback),
+// each with a remove ×; the list row says "site icon × n"; no number is shown anywhere.
+test.describe('detector site icons', () => {
+  let icons: IconSite;
+  test.beforeAll(async () => { icons = await startIconSite(); });
+  test.afterAll(async () => { await icons.close(); });
+
+  test('Add site icon gets the picture by address; it saves, shows on edit and can be removed', async ({ page }) => {
+    const name = uniqueName('E2E icon');
+    const id = `det${Date.now().toString(36)}`;
+    await page.goto(PAGE);
+    await fillBasics(page, name);
+    await expect(modal(page).getByLabel(/number/i)).toHaveCount(0);
+    await modal(page).getByRole('button', { name: 'Add site icon' }).click();
+    await modal(page).getByLabel('Site address').fill(icons.site(id));
+    await modal(page).getByRole('button', { name: 'Get icon' }).click();
+    const chips = modal(page).getByTestId('detector-site-icons');
+    await expect(chips.getByAltText('Site icon')).toHaveAttribute('src', /^data:image\/png;base64,/);
+    // The same site again is refused: it is already in the list.
+    await modal(page).getByRole('button', { name: 'Add site icon' }).click();
+    await modal(page).getByLabel('Site address').fill(icons.site(id));
+    await modal(page).getByRole('button', { name: 'Get icon' }).click();
+    await expect(modal(page).getByRole('alert')).toHaveText('That site icon is already in the list.');
+    await modal(page).getByRole('button', { name: 'Cancel', exact: true }).first().click();
+    await modal(page).getByRole('button', { name: 'Create' }).click();
+    await trackByName(page, name);
+    await expect(modal(page)).toHaveCount(0);
+
+    const row = page.locator('tbody.detector').filter({ hasText: name });
+    await expect(row).toContainText('site icon × 1');
+    await expect(row).not.toContainText(/icon number/i);
+
+    await row.getByRole('button', { name: /^Edit/ }).click();
+    await expect(modal(page).getByTestId('detector-site-icons').getByAltText('Site icon')).toBeVisible();
+    await modal(page).getByRole('button', { name: 'Remove site icon 1' }).click();
+    await expect(modal(page).getByTestId('detector-site-icons')).toHaveCount(0);
+    await modal(page).getByRole('button', { name: 'Save' }).click();
+    await expect(modal(page).locator('.error')).toContainText('Add at least one thing to match: page text, page title, header, site icon, pattern or certificate name');
+    await modal(page).getByRole('button', { name: 'Cancel', exact: true }).last().click();
+  });
+});

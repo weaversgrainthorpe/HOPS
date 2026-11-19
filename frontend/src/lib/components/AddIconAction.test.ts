@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/svelte';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/svelte';
 import AddIconAction from './AddIconAction.svelte';
 import { invalidateKnown } from '$lib/settings/addIconSeed';
 import type { DiscoveryResult } from '$lib/utils/api';
@@ -40,11 +40,11 @@ describe('AddIconAction', () => {
     expect(container.textContent?.trim()).toBe('');
     expect(f).not.toHaveBeenCalled();
   });
-  it('says so when the scan could not read the icon (no number)', () => {
+  it('says so when the scan could not read the icon', () => {
     const f = vi.fn();
     vi.stubGlobal('fetch', f);
     render(AddIconAction, { result: result({ favicon_failed: true }) });
-    expect(screen.getByText("No icon number: this site's icon couldn't be read.")).toBeInTheDocument();
+    expect(screen.getByText("This site's icon couldn't be read, so it can't be recognised by its icon.")).toBeInTheDocument();
     expect(f).not.toHaveBeenCalled();
   });
   it('rows sharing a hash flip together after a save', async () => {
@@ -63,6 +63,25 @@ describe('AddIconAction', () => {
     render(AddIconAction, { result: result() });
     await fireEvent.click(await screen.findByRole('button', { name: /Recognise this icon/ }));
     expect(await screen.findByRole('dialog', { name: /Recognise this icon/ })).toBeInTheDocument();
-    expect(screen.getByText('Future scans will name this service from its favicon.')).toBeInTheDocument();
+    expect(screen.getByText('Future scans will name this service from its site icon.')).toBeInTheDocument();
+  });
+
+  it('Recognise this icon… carries the scan\'s picture and asks for no address', async () => {
+    const pic = 'data:image/png;base64,iVBORw0KGgo=';
+    const f = vi.fn(async (_u: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === 'POST') return new Response(JSON.stringify({ hash: -1234, name: 'Pi-hole', category: 'network', icon: '', source: 'added', enabled: true }), { status: 201 });
+      return new Response('{}', { status: 404 });
+    });
+    vi.stubGlobal('fetch', f);
+    render(AddIconAction, { result: result({ favicon_mmh3: -1234, favicon_data_url: pic }) });
+    await fireEvent.click(await screen.findByRole('button', { name: /Recognise this icon/ }));
+    const dialog = await screen.findByRole('dialog', { name: /Recognise this icon/ });
+    expect(within(dialog).getByAltText('Site icon')).toHaveAttribute('src', pic);
+    expect(within(dialog).queryByLabelText(/Site address/)).toBeNull();
+    expect(within(dialog).queryByText(/-1234/)).toBeNull();
+    await fireEvent.click(within(dialog).getByRole('button', { name: 'Create' }));
+    await waitFor(() => expect(f.mock.calls.some(([, i]) => i?.method === 'POST')).toBe(true));
+    const post = f.mock.calls.find(([, i]) => i?.method === 'POST')!;
+    expect(JSON.parse(String(post[1]!.body))).toMatchObject({ hash: -1234, name: 'Pi-hole', siteIcon: pic });
   });
 });

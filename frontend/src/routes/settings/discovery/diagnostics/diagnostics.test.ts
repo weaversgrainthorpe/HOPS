@@ -34,7 +34,7 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('Diagnostics › Unrecognised services', () => {
-  it('a row whose number came from the page icon (no /favicon.ico) shows the number and Recognise this icon…', async () => {
+  it('a row with a site icon shows its picture and Recognise this icon…, never a number', async () => {
     // A scan gives such a row the page icon's picture and its number.
     m.getDiagnostics.mockResolvedValue({
       summary: [],
@@ -42,20 +42,20 @@ describe('Diagnostics › Unrecognised services', () => {
     });
     render(Page);
     const tr = (await screen.findByText('Photos')).closest('tr')!;
-    expect(within(tr).getByText('icon number: -987654')).toBeInTheDocument();
     expect(await within(tr).findByRole('button', { name: /Recognise this icon/ })).toBeInTheDocument();
-    expect(within(tr).queryByText(/No icon number/)).toBeNull();
+    expect(tr.textContent).not.toMatch(/987654/);
+    expect(tr.textContent).not.toMatch(/icon number/i);
+    expect(within(tr).queryByText(/couldn't be read/)).toBeNull();
   });
 
-  it('a row whose icon could not be read says so where the number would go', async () => {
+  it('a row whose icon could not be read says so', async () => {
     m.getDiagnostics.mockResolvedValue({
       summary: [],
       unidentified: [row('b', 'Broken', { favicon_failed: true })],
     });
     render(Page);
     const tr = (await screen.findByText('Broken')).closest('tr')!;
-    expect(within(tr).getByText("No icon number: this site's icon couldn't be read.")).toBeInTheDocument();
-    expect(within(tr).queryByText(/icon number:\s*-?\d/)).toBeNull();
+    expect(within(tr).getByText("This site's icon couldn't be read, so it can't be recognised by its icon.")).toBeInTheDocument();
     expect(within(tr).queryByRole('button', { name: /Recognise this icon/ })).toBeNull();
   });
 
@@ -63,7 +63,7 @@ describe('Diagnostics › Unrecognised services', () => {
     m.getDiagnostics.mockResolvedValue({ summary: [], unidentified: [row('c', 'Plain', {})] });
     render(Page);
     const tr = (await screen.findByText('Plain')).closest('tr')!;
-    expect(within(tr).queryByText(/No icon number/)).toBeNull();
+    expect(within(tr).queryByText(/couldn't be read/)).toBeNull();
     expect(tr.querySelector('td.icon-cell img')).toBeNull();
   });
 });

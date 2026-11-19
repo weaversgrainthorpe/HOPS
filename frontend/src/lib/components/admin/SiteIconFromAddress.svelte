@@ -13,7 +13,7 @@
   interface Props {
     /** A site icon was read: its picture (when it has one), its internal key, and who already recognises it. */
     onFound: (icon: SiteIconAnswer & { hash: number }) => void;
-    /** Typing a new address forgets the icon read before. */
+    /** Typing a new address, or getting its icon again, forgets the icon read before. */
     onChange?: () => void;
     /** The input's id (a dialog can hold two). */
     id?: string;
@@ -28,6 +28,7 @@
   async function get() {
     const a = address.trim();
     error = '';
+    onChange?.();
     if (!/^https?:\/\/\S+$/i.test(a)) {
       error = 'Enter the site\'s whole address, starting with http:// or https:// (for example http://192.168.1.20:3000).';
       return;
@@ -75,5 +76,4 @@
   .field { display: flex; flex-direction: column; gap: 0.25rem; }
   .field.grow { flex: 1 1 14rem; }
   .field input { min-width: 0; }
-  .field-error { margin: 0; }
 </style>

@@ -18,9 +18,9 @@ describe('filterFingerprints', () => {
   it('matches the name, case-insensitively', () => {
     expect(filterFingerprints(rows, 'PI-HOLE', 'all').map((r) => r.name)).toEqual(['Pi-hole']);
   });
-  it('matches the hash as text', () => {
-    expect(filterFingerprints(rows, '1866999254', 'all').map((r) => r.name)).toEqual(['Jellyfin']);
-    expect(filterFingerprints(rows, '-1338', 'all').map((r) => r.name)).toEqual(['Pi-hole']);
+  it('never finds by the site icon\'s number (it is internal)', () => {
+    expect(filterFingerprints(rows, '1866999254', 'all')).toEqual([]);
+    expect(filterFingerprints(rows, '-1338', 'all')).toEqual([]);
   });
   it('matches the category slug and its label', () => {
     expect(filterFingerprints(rows, 'media', 'all')).toHaveLength(1);

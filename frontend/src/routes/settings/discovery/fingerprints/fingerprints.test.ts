@@ -19,9 +19,11 @@ vi.mock('$lib/utils/api', async () => ({
   setFingerprintBuiltinOff: vi.fn(),
   importFingerprints: vi.fn(),
   exportFingerprints: vi.fn(),
+  getSiteIcon: vi.fn(),
 }));
 
 import * as api from '$lib/utils/api';
+import * as nav from '$app/navigation';
 import { categoryList } from '../../../../test/discoveryCategoryFixture';
 import Page from './+page.svelte';
 
@@ -38,23 +40,45 @@ beforeEach(() => {
 });
 
 describe('Icon fingerprints page', () => {
-  it('shows hash, name, category, icon and the source badge for each row', async () => {
+  it('shows the site icon, name, category, icon and the source badge for each row, never the number', async () => {
+    const pic = 'data:image/png;base64,iVBORw0KGgo=';
     m.listFingerprints.mockResolvedValue({
       fingerprints: [
-        fp(),
+        fp({ siteIcon: pic }),
         fp({ hash: 5, name: 'Imported one', category: 'media', icon: 'mdi:play', source: 'imported' }),
-        fp({ hash: 7, name: 'Shipped one', source: 'builtin' }),
+        fp({ hash: 7, name: 'Shipped one', source: 'builtin', icon: '' }),
       ],
       limit: 5000,
     });
     render(Page);
-    const row = (await screen.findByText('Pi-hole')).closest('tbody')!;
-    expect(within(row).getByText('-1338575550')).toBeTruthy();
+    const table = (await screen.findByText('Pi-hole')).closest('table')!;
+    const heads = within(table).getAllByRole('columnheader').map((h) => h.textContent);
+    expect(heads).toEqual(['Icon', 'Name', 'Category', 'Site icon', 'Source']);
+    expect(table.textContent).not.toMatch(/1338575550/);
+    expect(table.textContent).not.toMatch(/icon number/i);
+    const row = screen.getByText('Pi-hole').closest('tbody')!;
+    expect((within(row).getByAltText('Site icon') as HTMLImageElement).getAttribute('src')).toBe(pic);
     expect(within(row).getByText('Network')).toBeTruthy();
     expect(within(row).getByText('pi-hole')).toBeTruthy();
     expect(within(row).getByText('Yours')).toBeTruthy();
-    expect(within(screen.getByText('Imported one').closest('tbody')!).getByText('Imported')).toBeTruthy();
-    expect(within(screen.getByText('Shipped one').closest('tbody')!).getByText('Built-in')).toBeTruthy();
+    // No picture: the fingerprint's own icon, else the ? icon; never blank.
+    const imported = screen.getByText('Imported one').closest('tbody')!;
+    expect(within(imported).getByText('Imported')).toBeTruthy();
+    expect(within(imported).getByTestId('site-icon-fallback')).toBeTruthy();
+    const shipped = screen.getByText('Shipped one').closest('tbody')!;
+    expect(within(shipped).getByText('Built-in')).toBeTruthy();
+    expect(within(shipped).getByTestId('site-icon-none')).toBeTruthy();
+  });
+
+  it('a "Known as" link (?hash=) shows that one fingerprint, named in the search box, never the number', async () => {
+    m.listFingerprints.mockResolvedValue({ fingerprints: [fp(), fp({ hash: 9, name: 'Jellyfin' })], limit: 5000 });
+    render(Page);
+    await screen.findByText('Jellyfin');
+    const after = (nav.afterNavigate as unknown as ReturnType<typeof vi.fn>).mock.calls.at(-1)![0];
+    after({ to: { url: new URL('http://hops.invalid/settings/discovery/fingerprints?hash=9') } });
+    await waitFor(() => expect(screen.queryByText('Pi-hole')).toBeNull());
+    expect(screen.getByText('Jellyfin')).toBeTruthy();
+    expect((screen.getByRole('searchbox', { name: 'Search' }) as HTMLInputElement).value).toBe('Jellyfin');
   });
 
   it('added rows have Edit and Delete; a built-in has Turn off and neither', async () => {
@@ -162,40 +186,83 @@ describe('Icon fingerprints page', () => {
     expect(await screen.findByText('Pi-hole')).toBeTruthy();
   });
 
-  it('Add: the server refusal shows inline and the form stays open', async () => {
-    m.createFingerprint.mockRejectedValue(new Error('That hash is already known as Jellyfin'));
+  async function openAddAndGet(answer: Record<string, unknown>) {
+    m.getSiteIcon.mockResolvedValue(answer);
     render(Page);
     await fireEvent.click(await screen.findByRole('button', { name: /Add fingerprint/ }));
-    await fireEvent.input(await screen.findByLabelText(/^Icon number/), { target: { value: '123' } });
-    await fireEvent.input(screen.getByLabelText(/^Name/), { target: { value: 'Thing' } });
-    await fireEvent.click(screen.getByRole('button', { name: /Create/ }));
-    expect(await screen.findByText('That hash is already known as Jellyfin')).toBeTruthy();
-    expect(m.createFingerprint).toHaveBeenCalledWith(expect.objectContaining({ hash: 123, name: 'Thing' }));
-    expect(screen.getByLabelText(/^Icon number/)).toBeTruthy();
+    const dialog = await screen.findByRole('dialog', { name: 'Add fingerprint' });
+    await fireEvent.input(within(dialog).getByLabelText('Site address'), { target: { value: 'http://192.0.2.7:3000' } });
+    await fireEvent.click(within(dialog).getByRole('button', { name: 'Get icon' }));
+    await waitFor(() => expect(m.getSiteIcon).toHaveBeenCalledWith('http://192.0.2.7:3000'));
+    return dialog;
+  }
+
+  it('Add: asks for the site address, never a number; Get icon shows the picture, then Create saves it', async () => {
+    const PIC = 'data:image/png;base64,iVBORw0KGgo=';
+    m.createFingerprint.mockResolvedValue(fp({ hash: 4242, name: 'Thing', siteIcon: PIC }));
+    const dialog = await openAddAndGet({ reached: true, dataUrl: PIC, hash: 4242 });
+    expect(within(dialog).queryByLabelText(/number/i)).toBeNull();
+    expect(((await within(dialog).findByAltText('Site icon')) as HTMLImageElement).getAttribute('src')).toBe(PIC);
+    expect(dialog.textContent).not.toMatch(/4242/);
+    await fireEvent.input(within(dialog).getByLabelText(/^Name/), { target: { value: 'Thing' } });
+    await fireEvent.click(within(dialog).getByRole('button', { name: /Create/ }));
+    await waitFor(() => expect(m.createFingerprint).toHaveBeenCalledWith(expect.objectContaining({ hash: 4242, name: 'Thing', siteIcon: PIC })));
   });
 
-  it('Add: a hash that is not a 32-bit whole number is refused before sending', async () => {
+  it('Add: Create before Get icon says to get the icon first', async () => {
     render(Page);
     await fireEvent.click(await screen.findByRole('button', { name: /Add fingerprint/ }));
-    await fireEvent.input(await screen.findByLabelText(/^Icon number/), { target: { value: '99999999999' } });
-    await fireEvent.input(screen.getByLabelText(/^Name/), { target: { value: 'Thing' } });
+    await fireEvent.input(await screen.findByLabelText(/^Name/), { target: { value: 'Thing' } });
     await fireEvent.click(screen.getByRole('button', { name: /Create/ }));
-    expect(await screen.findByText(/isn't an icon number HOPS can use/)).toBeTruthy();
+    expect(await screen.findByText(/Get the site's icon first/)).toBeTruthy();
     expect(m.createFingerprint).not.toHaveBeenCalled();
   });
 
-  it('Edit: the hash is fixed and Save sends only the changed fields to PATCH', async () => {
+  it('Add: each Get icon problem is said plainly and nothing is offered to save', async () => {
+    for (const [answer, words] of [
+      [{ reached: false, problem: 'no-answer', error: 'nothing answered on that port (connection refused)' }, /no answer from that address \(nothing answered on that port/],
+      [{ reached: true, problem: 'no-icon' }, /That site has no icon/],
+      [{ reached: true, problem: 'unreadable' }, /That site's icon couldn't be read, so it can't be recognised by its icon/],
+    ] as const) {
+      const dialog = await openAddAndGet(answer);
+      expect((await within(dialog).findByRole('alert')).textContent).toMatch(words);
+      expect(within(dialog).queryByAltText('Site icon')).toBeNull();
+      document.body.innerHTML = '';
+    }
+  });
+
+  it('Add: an icon already recognised says so with a link, and Create is off', async () => {
+    const dialog = await openAddAndGet({ reached: true, dataUrl: 'data:image/png;base64,iVBORw0KGgo=', hash: 99, known: { name: 'Jellyfin', source: 'added' } });
+    const link = await within(dialog).findByRole('link', { name: 'Already recognised as "Jellyfin"' });
+    expect(link.getAttribute('href')).toBe('/settings/discovery/fingerprints?hash=99');
+    expect((within(dialog).getByRole('button', { name: /Create/ }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('Add: the server refusal shows inline and the form stays open', async () => {
+    m.createFingerprint.mockRejectedValue(new Error('This site icon is already recognised as Jellyfin.'));
+    const dialog = await openAddAndGet({ reached: true, dataUrl: 'data:image/png;base64,iVBORw0KGgo=', hash: 123 });
+    await fireEvent.input(within(dialog).getByLabelText(/^Name/), { target: { value: 'Thing' } });
+    await fireEvent.click(within(dialog).getByRole('button', { name: /Create/ }));
+    expect(await screen.findByText('This site icon is already recognised as Jellyfin.')).toBeTruthy();
+    expect(m.createFingerprint).toHaveBeenCalledWith(expect.objectContaining({ hash: 123, name: 'Thing' }));
+    expect(within(dialog).getByLabelText('Site address')).toBeTruthy();
+  });
+
+  it('Edit: shows the stored picture read-only and Save sends only the changed fields to PATCH', async () => {
+    const PIC = 'data:image/png;base64,iVBORw0KGgo=';
+    m.listFingerprints.mockResolvedValue({ fingerprints: [fp({ siteIcon: PIC })], limit: 5000 });
     m.updateFingerprint.mockResolvedValue(fp({ name: 'Pi-hole 6' }));
     render(Page);
     await fireEvent.click(within((await screen.findByText('Pi-hole')).closest('tbody')!).getByRole('button', { name: /Edit/ }));
-    const hash = (await screen.findByLabelText(/^Icon number/)) as HTMLInputElement;
-    expect(hash.readOnly || hash.disabled).toBe(true);
-    await fireEvent.input(screen.getByLabelText(/^Name/), { target: { value: 'Pi-hole 6' } });
-    await fireEvent.click(screen.getByRole('button', { name: /Save/ }));
+    const dialog = await screen.findByRole('dialog', { name: 'Edit fingerprint' });
+    expect((within(dialog).getByAltText('Site icon') as HTMLImageElement).getAttribute('src')).toBe(PIC);
+    expect(within(dialog).queryByLabelText('Site address')).toBeNull();
+    expect(dialog.textContent).not.toMatch(/1338575550/);
+    await fireEvent.input(within(dialog).getByLabelText(/^Name/), { target: { value: 'Pi-hole 6' } });
+    await fireEvent.click(within(dialog).getByRole('button', { name: /Save/ }));
     await waitFor(() => expect(m.updateFingerprint).toHaveBeenCalledWith(-1338575550, { name: 'Pi-hole 6' }));
     const patch = m.updateFingerprint.mock.calls[0][1];
     expect(Object.keys(patch)).toEqual(['name']);
-    expect('icon' in patch).toBe(false);
   });
 
   it('uploaded-icon ids show a custom-icon placeholder when no image loads', async () => {
@@ -300,7 +367,7 @@ describe('Icon fingerprints page', () => {
       expect(await screen.findByText('1 added, 1 skipped, 1 refused')).toBeTruthy();
       expect(m.importFingerprints).toHaveBeenLastCalledWith(expect.any(File), false);
       const table = screen.getByRole('table', { name: 'Import report' });
-      for (const h of ['Line', 'Result', 'Icon number', 'Detail']) expect(within(table).getByRole('columnheader', { name: h })).toBeTruthy();
+      for (const h of ['Line', 'Result', 'Icon code', 'Detail']) expect(within(table).getByRole('columnheader', { name: h })).toBeTruthy();
       expect(within(table).getByText('Unknown category "foo"')).toBeTruthy();
       expect(within(table).getByText('Already known as Jellyfin')).toBeTruthy();
       expect(m.importFingerprints).toHaveBeenCalledTimes(2);

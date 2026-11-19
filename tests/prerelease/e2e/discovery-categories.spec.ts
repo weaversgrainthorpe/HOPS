@@ -1,5 +1,6 @@
 import { test, expect, type Page } from './fixtures';
 import { getCsrfToken } from '../helpers';
+import { startIconSite, deleteFingerprintsNamed, type IconSite } from './siteIconSite';
 
 // Your categories at the bottom of Settings › Discovery › Detectors (Task 63), in a real browser: add a
 // category with an icon (owner ruling AI3), edit its name and icon in the one Edit category dialog, put
@@ -9,13 +10,17 @@ import { getCsrfToken } from '../helpers';
 // background categories are added and edited with the same form and dialog, a new one starts with no
 // icon, and an upload in a category's icon editor goes straight into Uploads with no question.
 
-let made: { hash?: number; categoryName?: string } = {};
+let made: { printName?: string; categoryName?: string } = {};
+// A fixture site on loopback, whose icon the fingerprint is made from (Task 89: Get icon).
+let icons: IconSite;
+test.beforeAll(async () => { icons = await startIconSite(); });
+test.afterAll(async () => { await icons.close(); });
 
 test.afterEach(async ({ page, context }) => {
-  const { hash, categoryName } = made;
+  const { printName, categoryName } = made;
   made = {};
   const csrf = { 'X-CSRF-Token': await getCsrfToken(context) };
-  if (hash !== undefined) await page.request.delete(`/api/discovery/fingerprints/${hash}`, { headers: csrf });
+  if (printName) await deleteFingerprintsNamed(page, [printName]);
   if (categoryName) {
     const r: { categories: Array<{ slug: string; name: string }> } = await (await page.request.get('/api/discovery/categories')).json();
     const c = r.categories.find((x) => x.name === categoryName);
@@ -29,7 +34,6 @@ test('Discovery: add a category, set its icon in the Edit… that opens, edit it
   const p = `dc${Date.now().toString(36)}`;
   const firstName = `Bench ${p}`;
   const categoryName = `Lab ${p}`;
-  const hash = 1_000_000 + Math.floor(Math.random() * 900_000_000);
   const printName = `E2E lab print ${p}`;
 
   // Add it, on the Detectors page.
@@ -91,14 +95,16 @@ test('Discovery: add a category, set its icon in the Edit… that opens, edit it
   await page.goto('/settings/discovery/fingerprints');
   await page.getByRole('button', { name: 'Add fingerprint' }).click();
   const dlg = page.getByRole('dialog', { name: /fingerprint/i });
-  await dlg.getByLabel(/^Icon number/).fill(String(hash));
+  await dlg.getByLabel('Site address').fill(icons.site(p));
+  await dlg.getByRole('button', { name: 'Get icon' }).click();
+  await expect(dlg.getByAltText('Site icon')).toBeVisible();
   await dlg.getByLabel(/^Name/).fill(printName);
   const cat = dlg.getByLabel('Category');
   await expect(cat.locator('option').first()).toHaveText('Other');
   await cat.selectOption({ label: categoryName });
   await expect(dlg.getByRole('link', { name: 'Manage categories in Settings › Discovery › Detectors' })).toBeVisible();
   await dlg.getByRole('button', { name: 'Create' }).click();
-  made.hash = hash;
+  made.printName = printName;
   await expect(dlg).toHaveCount(0);
   const printRow = page.locator('tbody.fingerprint').filter({ hasText: printName });
   await expect(printRow).toContainText(categoryName);
