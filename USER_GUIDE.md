@@ -3059,9 +3059,9 @@ back to a HOPS tab, it picks up settings saved in another tab or browser
 meanwhile (for example the **Date and time style**). On **Global settings**,
 anything you have typed and not saved yet is kept, and a line says *These
 settings were changed in another tab. Reload to see them.*, with **Reload
-settings**. If HOPS can't be asked at that moment, nothing is changed and a
-note at the top says the page may be out of date: reload the page (F5) to
-update it.
+settings**. If HOPS can't be asked at that moment, nothing is changed: a
+message says so, and a note at the top of the page stays until the settings
+are read again. Reload the page (F5) to update them.
 
 **Dashboards**: see [Managing dashboards](#managing-dashboards), [Add to
 HOPS bookmark](#add-to-hops-bookmark), [Dead links and
