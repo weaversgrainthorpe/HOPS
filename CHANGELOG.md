@@ -190,8 +190,10 @@ picker and message in HOPS look and read the same.
 - **Phones keep your sizes:** your tiles at their sizes in fewer columns,
   instead of one long column.
 - A folder's tab shows its whole name while there is room.
-- Which folders inside folders are open isn't kept after a reload; folders
-  on the tab are remembered as before.
+- **Folders start the same for everyone.** Each folder starts open or
+  minimised as its **Starts** setting says, in every browser. Opening or
+  minimising one while you look lasts only for that visit, and edit mode
+  shows the saved state. Browsers no longer remember folders on their own.
 
 ### Status checks
 
@@ -232,20 +234,30 @@ picker and message in HOPS look and read the same.
   upload, rename, move between categories and delete them. Under each
   picture, every dashboard, tab and folder that uses it is listed, with
   **Locate** and **Edit…** (saved straight to that dashboard, without edit
-  mode). The background picker is this same list.
+  mode), each on its own small used-by row. The background picker is this
+  same list.
 - **Settings › Icons** works the same way: one **Search**, **Category**
   (with how many each holds) and **Sort by** for **Your icons** and
-  **Built-in icons**; every place that uses an icon, with **Locate** and,
-  for a tile, **Edit…**; and a bigger picture when you point at, Tab to or
+  **Built-in icons**; every place that uses an icon, on its own small
+  used-by row with **Locate** and, for a tile, **Edit…**; and a bigger picture when you point at, Tab to or
   tap one.
-- **Your icon categories**, **Your background categories** and **Your
-  detector categories** are laid out the same: add your own, and change
-  (**Edit…**) or delete them. Your detector categories have an icon of their
-  own, chosen when you add one or with **Edit…**; it shows on scan results
-  and on the folder Add to dashboard makes. Editing and deleting is on the
-  Settings pages; both pickers can add one.
-- **Deleting a picture in use** names every place first and says what they
-  will show instead; edit mode marks any place whose picture is missing.
+- **The Edit icon window has Cancel and Save,** so you can try icons and
+  back out. An upload goes straight into **Your icons › Uploads**, as the
+  line under **Upload** says.
+- **Every category has its own icon:** icon, background and Discovery
+  categories alike. **Your icon categories** (Settings › Icons), **Your
+  background categories** (Settings › Backgrounds) and **Your detector
+  categories** (Settings › Discovery › Detectors) share one **Add a
+  category** form and one **Edit…** dialog with **Name** and **Icon**;
+  **Edit…** replaces *Rename…*. The three lists are separate from each
+  other, and detectors and icon fingerprints share the Discovery
+  categories. A Discovery category's icon shows on scan results and on the
+  folder Add to dashboard makes. Adding a category from inside a picker asks
+  for the name only (it gets the folder icon).
+- **Deleting a picture in use** names every place first, each with
+  **Locate**, and says what they will show instead; for an icon that
+  includes the categories, detectors and icon fingerprints that show it.
+  Edit mode marks any place whose picture is missing.
 - **The name and icon are suggested from the Address.** Type a link tile's
   address (`https://` is added for you) and HOPS suggests a name and an
   icon: from a known app, the site's own icon, or the page's title, saved
@@ -360,6 +372,9 @@ picker and message in HOPS look and read the same.
   A setting that can be turned off (**Sign out when unused for**, **Leave
   edit mode after**, **Also keep every backup newer than**) is a tick box;
   your settings don't change. Units sit after the number.
+- **Settings are picked up when you come back to a tab.** A setting saved in
+  another tab or browser shows when you return, with no reload. If HOPS
+  can't be asked at that moment, a note says the page may be out of date.
 - **Text size and theme in Settings too,** and **Theme settings** previews
   each choice as you click it (**Cancel** puts back what you had).
 - **After a restore, Settings › Backups shows what really happened,** and a

@@ -688,12 +688,15 @@ yet) opens the icon editor:
   internet the first time, and won't show on a network with no internet.
   You can manage your own icons right there, the same way as in **Settings ›
   Icons**: **Edit…** renames an icon or changes its category, and
-  **Delete** deletes it (if it is used somewhere, the places are listed
-  first, each with **Locate**, and you choose **Delete anyway** or
-  **Cancel**). **Upload icons** puts pictures in the category chosen in
+  **Delete** deletes it (if it is used somewhere, every place is listed
+  first: tiles, folders, tabs and dashboards, and any icon, background or
+  Discovery category, detector or icon fingerprint that shows it, each with
+  **Locate**; you choose **Delete anyway** or **Cancel**). **Upload icons** puts pictures in the category chosen in
   **Upload into**. Under **Add a category**, type its **Name** and press **Add category**
-  to make a category and upload straight into it. Editing and deleting
-  categories is done in **Settings › Icons** (the link under **Category**).
+  to make a category and upload straight into it. Here it asks for the
+  name only: the new category gets the folder icon. Changing (**Edit…**) and
+  deleting categories is done in **Settings › Icons** (the link under
+  **Category**).
 - **From address** (in the picker, and in **Settings › Icons**) adds a
   picture from the web: in your browser, right-click the picture and choose
   **Copy image address**, paste it, click **Preview**, then **Add and use**
@@ -703,8 +706,8 @@ yet) opens the icon editor:
 - The **×** beside a picture means **No icon**: it removes the icon.
 - **Upload** adds your own image (PNG, JPG, GIF, WebP or SVG; up to 2 MB
   by default, set under **Settings › Global settings › Uploads › Largest
-  icon picture**). It becomes one of your icons, in the **Uploads**
-  category, named after the file: you'll find it in **Settings › Icons**
+  icon picture**). It goes straight into **Your icons › Uploads**, as the
+  line under **Upload** says, named after the file: you'll find it in **Settings › Icons**
   and under **Your icons** in the picker, ready to use on other tiles.
 - **Icon background** puts a colour behind the icon.
 - Click **Save** to use what you chose. **Cancel** (or the **×** at its
@@ -720,11 +723,12 @@ the web says which site it comes from.
 
 ![The icon picker](docs/screenshots/icon-picker.png)
 
-**Offline icons.** HOPS ships about 2,300 app and service icons that work
-with no internet connection (the Dashboard Icons set: logos for homelab
-apps, some with light and dark versions), and an offline bundle of a few
-hundred Material Design and Simple Icons symbols. About 11,000 more are
-listed under **Built-in icons** marked **Online only**. Uploaded icons are stored on your HOPS server. Any other
+**Offline icons.** About 13,380 icons are built into HOPS. About 2,750 of
+them work with no internet connection: 2,297 app and service icons (the
+Dashboard Icons set: logos for homelab apps, some with light and dark
+versions) plus an offline bundle of 468 Material Design and Simple Icons
+symbols. The other 10,600 or so are listed under **Built-in icons**, marked
+**Online only**: each is fetched the first time you type or pick it. Uploaded icons are stored on your HOPS server. Any other
 Iconify name is fetched from the internet the first time it is used.
 **Settings › Icons › Offline** shows the counts. The largest icon file you
 can upload is said under the **Upload** button.
@@ -746,19 +750,22 @@ When a section has nothing that matches, it says so (*Nothing matches
 "plex" in Media & Streaming.*), with **Clear search** (or **Clear
 filters**, when you chose a category or source too) to show everything
 again. Each heading counts everything in its section, for example *Your
-icons (12)*; while a search or filter is on, the section says how many it
-is showing, *Showing 3 of 12*, where its page buttons would be.
+icons (12)*; while a search or filter is on, the count beside **Search**
+says how many match in both sections (*Found 3 of 13,392 in Your icons and
+Built-in icons*).
 
 **Your icons** is laid out like the **Duplicates** report: each icon has its own group. Its top line shows the picture,
 the name, and a small line with its category and how much it is used
 (*used by 3 tiles*, or *not used*). **Edit…** (rename it, or move it to
 another category) and **Delete** are on the right. Under that line, every
-tile, folder, tab and dashboard that uses the icon is always listed, one
-row each: a tile shows its name in bold and where it is
+place that uses the icon is always listed, each on its own small used-by
+line: a tile shows its name in bold and where it is
 (*Home › Main › Media*), with **Locate** (go to it on its dashboard) and
 **Edit…** (the tile's own dialog, the same as in the reports; change its
 icon there and the tile moves under its new icon). A folder, tab or
-dashboard says what it is, with **Locate**. An icon used in more than five
+dashboard says what it is, with **Locate**. So does a category (icon,
+background or Discovery), a detector or an icon fingerprint that shows the
+icon: its **Locate** opens the Settings page where it is listed. An icon used in more than five
 places lists the first five, then **Show all 12** (and **Show fewer**). If
 HOPS couldn't work out where icons are used, a red message says so at the
 top, each icon says *where used: unknown*, and nothing is listed.
@@ -776,8 +783,22 @@ large at the top of its dialog too.
 **From address**. **Built-in icons** uses the same layout, with **Copy
 name** instead of Edit… and Delete; its **Source** buttons (under its
 heading, each with how many icons that set holds) show only one set, such
-as **Material Design**. Add your own
-categories under **Your icon categories**, below the built-in icons.
+as **Material Design**.
+
+**Your icon categories**, below the built-in icons, holds your own
+categories. Every category has its own icon, shown on its row:
+
+- **Add a category**: type its **Name**, choose its **Icon** (click **Edit
+  icon** beside it; a new category starts with the folder icon) and press
+  **Add category**. A name must be new in this list.
+- **Edit…** on a row opens **Edit category**, with **Name** and **Icon**.
+  Change either and click **Save**.
+- **Delete** asks where its icons should go first, so no icon is lost.
+
+**Your background categories** (Settings › Backgrounds) and **Your detector
+categories** (Settings › Discovery › Detectors) work the same way. The three
+lists are separate: an icon category and a background category can share a
+name, and changing or deleting one leaves the others as they are.
 
 **Rows per page.** A long list shows one page at a time, with the same
 page buttons as a folder (« ‹ 1 2 3 › », the page you're on in bold), how
@@ -1882,7 +1903,9 @@ For pictures:
   default (**Settings › Global settings › Uploads › Largest background
   picture**), into the category chosen in **Upload into**. Each file's
   result is listed. Under **Add a category**, type its **Name** and press **Add category**
-  to make a category and upload straight into it.
+  to make a category and upload straight into it. Here it asks for the name
+  only: the new category gets the folder icon, and you change it with
+  **Edit…** in **Settings › Backgrounds**.
 - **From address**: copy a picture's address in your browser
   (right-click the picture › **Copy image address**), paste it, click
   **Preview**, then **Add and use**. HOPS fetches it once and keeps its own
@@ -1892,7 +1915,7 @@ For pictures:
   dashboard's Background tab, and under the gallery's **Category** in the tab
   and folder pickers) opens that page in a new browser tab, so the dialog
   stays as it is. The picker chooses, uploads, edits and deletes pictures,
-  and adds categories; renaming and deleting categories is done there. The same kind of link sits
+  and adds categories; changing (**Edit…**) and deleting categories is done there. The same kind of link sits
   under every **Category** in a dialog: the icon picker and its **Edit
   icon** (Settings › Icons), and the detector and fingerprint dialogs
   (Settings › Discovery › Detectors).
@@ -1932,9 +1955,7 @@ Icons**.
   used first*, *Largest file first*). **Category** shows how many pictures
   each category holds, across both sections, with **Uploads** first and
   the rest A to Z. Each section's heading counts everything in it, for
-  example *Your backgrounds (3)*; while a search or filter is on, the
-  section says *Showing 1 of 3* where its page buttons would be. A section
-  with no matches says *Nothing matches …*, with **Clear search** (or
+  example *Your backgrounds (3)*. A section with no matches says *Nothing matches …*, with **Clear search** (or
   **Clear filters**).
 - **Your backgrounds**: the pictures you uploaded, laid out like the
   **Duplicates** report: each picture has its own group. Its top line shows a small
@@ -1942,8 +1963,9 @@ Icons**.
   picture size (for example *1.2 MB, 1920×1080*) and how much it is used
   (*used by 1 dashboard and 1 folder*, or *not used*), with **Edit…** and
   **Delete** on the right. Under that line, every dashboard, tab and folder
-  that uses the picture is always listed by name (*Home*, *Home › Media*,
-  *Home › Media › Services*), each with **Locate** and **Edit…**. More than five places:
+  that uses the picture is always listed, each on its own small used-by
+  line (*Home*, *Home › Media*, *Home › Media › Services*) with **Locate**
+  and **Edit…**. More than five places:
   the first five, then **Show all 12** (and **Show fewer**). If HOPS
   couldn't work out where pictures are used, a red message says so and each
   picture says *where used: unknown*.
@@ -1984,10 +2006,12 @@ Icons**.
 - **Rows per page.** Each list pages once it shows more than 25, with the
   same page buttons and **Rows per page** as Settings › Icons, remembered
   per list in this browser.
-- **Your background categories**, at the bottom of the page: add a
-  category, or **Edit…** (to rename it) or **Delete** one of your own
-  (deleting asks where its pictures should go). Built-in categories can't be
-  changed or deleted, but you can use them.
+- **Your background categories**, at the bottom of the page, work like
+  **Your icon categories** (see [Icons](#icons)): every category has its own
+  icon. **Add a category** asks for its **Name** and **Icon**; **Edit…**
+  opens **Edit category**, with **Name** and **Icon**; **Delete** asks
+  where its pictures should go. Built-in categories can't be changed or
+  deleted, but you can use them.
 
 ### Folder backgrounds
 
@@ -2698,9 +2722,11 @@ one folder per category, named from it. HOPS has 16 built-in categories (AI,
 Media, Network and so on), each with its own icon. You can add your own under
 **Your detector categories**, at the bottom of **Settings › Discovery ›
 Detectors**. It looks and works exactly like **Your icon categories** on
-Settings › Icons and **Your background categories** on Settings › Backgrounds,
-except that a detector category has an icon: it shows on the category's row,
-on scan results and on the folder **Add *n* to dashboard** makes.
+Settings › Icons and **Your background categories** on Settings › Backgrounds.
+A detector category's icon shows on the category's row, on scan results and
+on the folder **Add *n* to dashboard** makes. Detectors and icon
+fingerprints share these Discovery categories; the icon and background
+category lists are separate from them.
 
 - **Add a category**: type its **Name**, choose its **Icon** (click **Edit
   icon** beside it: search, **Browse**, or **Upload** your own, which goes in
@@ -3028,6 +3054,15 @@ chips at the top of the page.
 Notices (for example after an upgrade, or a failed backup) appear at the
 top of Settings until you deal with them.
 
+**Changed in another browser tab?** You don't need to reload. When you come
+back to a HOPS tab, it picks up settings saved in another tab or browser
+meanwhile (for example the **Date and time style**). On **Global settings**,
+anything you have typed and not saved yet is kept, and a line says *These
+settings were changed in another tab. Reload to see them.*, with **Reload
+settings**. If HOPS can't be asked at that moment, nothing is changed and a
+note at the top says the page may be out of date: reload the page (F5) to
+update it.
+
 **Dashboards**: see [Managing dashboards](#managing-dashboards), [Add to
 HOPS bookmark](#add-to-hops-bookmark), [Dead links and
 duplicates](#dead-links-and-duplicates) and [Blocked status
@@ -3297,8 +3332,6 @@ anyone else sees:
 - **Home** / **Away**;
 - **Show recently used**, and the recently used tiles themselves (**Clear
   history** empties them);
-- which folders on a tab are minimised or open, and which page each one
-  shows (which folders inside folders are open is not kept);
 - in search, **This dashboard** or **All dashboards**, and which of
   **Tabs**, **Folders** and **Tiles** are on;
 - the filters and sort on Check all links now, and **Rows per page** on
@@ -3306,6 +3339,10 @@ anyone else sees:
 
 Clearing the browser's site data resets them. In a private window they
 last only until it is closed.
+
+Folders are not on this list: every folder starts as its **Starts** setting
+says, for everyone (see [Open and minimised](#open-and-minimised)). Opening,
+minimising or paging one while you look lasts only for that visit.
 
 ---
 

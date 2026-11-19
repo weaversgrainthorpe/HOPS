@@ -9,8 +9,7 @@ browser. There are no config files to write.
 
 It's one program with its own database (SQLite) and web interface built in.
 Download it, run it, open it in a browser. It runs on Linux, Windows, Docker
-or a Proxmox container. It's built for 64-bit Raspberry Pi (Zero 2 W and up),
-tested in a simulated Pi environment but not yet on a real one.
+or a Proxmox container. Runs on 64-bit Raspberry Pi, Zero 2 W and up.
 
 ![HOPS demo](docs/screenshots/demo.gif)
 
@@ -58,12 +57,18 @@ import your existing setup, so trying it doesn't mean starting over.
 - **Folders that open where they sit.** A folder keeps the size you gave it
   and pages what doesn't fit. **Fit to contents** makes a folder on a tab
   just big enough.
+- **Folders start the same for everyone.** A folder starts open or
+  minimised as its **Starts** setting says, in every browser. Opening or
+  minimising one while you look lasts for that visit, and edit mode shows
+  the saved state.
 - **Smarter status checks.** Each tile can have its own wait time, the
   answers that count as up, and text the page must contain. A failed check
   says why in plain words.
-- **One way to choose a picture.** One icon editor and one search. Add icons
-  and backgrounds by their web address (**From address**), and keep them in
-  your own categories.
+- **One way to choose a picture.** One icon editor and one search, with
+  **Cancel** and **Save**. Add icons and backgrounds by their web address
+  (**From address**), and keep them in your own categories, each with its
+  own icon. Every icon and picture lists the places that use it, and
+  deleting one in use names them all first, each with **Locate**.
 - **Discovery knows more.** It recognises services by their icon too (add
   your own icon fingerprints, or import a CSV with a preview first), and you
   can **Edit…** a result before adding it.
@@ -73,7 +78,8 @@ import your existing setup, so trying it doesn't mean starting over.
   and **Take over editing** ends an edit left open somewhere else.
 - **Settings you'll use.** **Date and time style**, **Animations**, tabs that
   stay at the top while you scroll, **Restart HOPS**, and **Listen on** and
-  **Port**, checked before they're saved.
+  **Port**, checked before they're saved. A setting changed in another
+  browser tab shows up when you come back, with no reload.
 - **Tab order** and dashboard order lists: tick rows, move them to the top,
   the bottom or a place you choose, or sort by name.
 - **Add to HOPS** shows a tree of your dashboards, tabs and folders, so you
@@ -111,10 +117,10 @@ HOPS 3 is a big rework of how dashboards are laid out and edited.
 - **Home and away addresses.** A tile can have an **Away address** for when
   you're out (Tailscale, VPN or a public address). A **Home** / **Away**
   button in the top bar picks which one tiles open, per browser.
-- **Your view, your browser.** Minimised folders, folder pages, Home/Away,
-  theme, text size and the optional **Recently used** row are remembered
-  by each browser, so your phone and your desktop can differ, and nobody
-  else's view changes.
+- **Your view, your browser.** Home/Away, theme, text size and the optional
+  **Recently used** row are remembered by each browser, so your phone and
+  your desktop can differ, and nobody else's view changes. Folders start
+  open or minimised as you set them, the same for everyone.
 - **Status checks that stay quiet.** A tile's check is **On** or **Off**
   (Off by default). The global setting, dashboards, tabs and folders can
   each turn status checks **Off** for everything inside them. Checks accept self-signed HTTPS and count a login
@@ -176,7 +182,7 @@ HOPS 3 is a big rework of how dashboards are laid out and edited.
   <tr>
     <td width="25%" valign="top" align="center">
       <a href="docs/screenshots/icon-picker.png"><img src="docs/screenshots/icon-picker.png" alt="Icon picker" /></a>
-      <p align="center"><sub><b>Icon picker</b>: about 2,300 app and service icons that work offline, or your own</sub></p>
+      <p align="center"><sub><b>Icon picker</b>: about 13,380 built-in icons (about 2,750 work offline), or your own</sub></p>
     </td>
     <td width="25%" valign="top" align="center">
       <a href="docs/screenshots/settings.png"><img src="docs/screenshots/settings.png" alt="The Settings page" /></a>
@@ -278,8 +284,8 @@ HOPS makes you choose a new password straight away.
   OS; the smallest Pi HOPS is built for is a Zero 2 W with 64-bit Raspberry
   Pi OS.
 - Linux (x86-64) and Windows are tested on real machines.
-- **Raspberry Pi / ARM64:** tested in a simulated Pi environment, not yet on
-  a real one. **macOS:** not yet tried. If you try one, please
+- **Raspberry Pi:** runs on 64-bit Raspberry Pi, Zero 2 W and up.
+- **macOS:** not yet tried. If you try it, please
   [tell us how it went](https://github.com/weaversgrainthorpe/HOPS/issues).
 
 ### Upgrading from 3.0 or 3.1
@@ -369,10 +375,11 @@ and [Rolling back from 3.x to 2.2.1](DEPLOY.md#rolling-back-from-3x-to-221).
   picture, or a slideshow with 18 transition effects
 - About 90 built-in background pictures that work offline; upload your own,
   or add one by its web address (**From address**)
-- About 2,300 app and service icons (Dashboard Icons, some in light and
-  dark versions) and a few hundred everyday symbols that work offline; about
-  11,000 more Material Design and Simple Icons marked **Online only**
-  (fetched the first time you use one); any other Iconify icon by name; your
+- About 13,380 built-in icons. About 2,750 work offline: 2,297 app and
+  service icons (Dashboard Icons, some in light and dark versions) plus 468
+  bundled everyday symbols. About 10,600 more Material Design and Simple
+  Icons are marked **Online only** (fetched the first time you type or pick
+  one); any other Iconify icon by name; your
   own uploads, or a picture's web address (**From address**). **Settings › Icons** lists them all, with where each
   is used and your own categories
 - **Animations** (tiles flying into folders, spinners, pages gliding): On,

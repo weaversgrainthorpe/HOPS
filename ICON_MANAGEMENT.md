@@ -1,9 +1,10 @@
 # Icons in HOPS (v3.2.0)
 
-Every tile, folder and tab can have an icon. HOPS comes with about 2,300
-app and service icons and a few hundred everyday symbols that work with no
-internet connection. It lists about 11,000 more, marked **Online only**,
-that are fetched the first time you use one, and you can add your own.
+Every tile, folder and tab can have an icon. About 13,380 icons are built
+into HOPS. About 2,750 of them work with no internet connection: 2,297 app
+and service icons plus 468 bundled everyday symbols. The other 10,600 or
+so are marked **Online only**: each is fetched the first time you type or
+pick it. You can add your own too.
 
 ![The icon picker](docs/screenshots/icon-picker.png)
 
@@ -11,15 +12,16 @@ that are fetched the first time you use one, and you can add your own.
 
 | Source | What it is | Needs the internet? |
 |--------|------------|---------------------|
-| **Dashboard Icons** | About 2,300 app and service logos (Plex, Proxmox, Home Assistant, …), some with light and dark versions, from the [Dashboard Icons](https://github.com/homarr-labs/dashboard-icons) collection. Built into HOPS and served by your HOPS server. | No |
+| **Dashboard Icons** | 2,297 app and service logos (Plex, Proxmox, Home Assistant, …), some with light and dark versions, from the [Dashboard Icons](https://github.com/homarr-labs/dashboard-icons) collection. Built into HOPS and served by your HOPS server. | No |
 | **Icon library** | Generic icons in the built-in categories (Containers, Media & Streaming, Networking, …). | No, for the ones in the offline bundle (below) |
-| **Offline bundle** | The Material Design and Simple Icons icons HOPS uses itself and suggests, built into the web interface. | No |
+| **Offline bundle** | 468 Material Design and Simple Icons icons that HOPS uses itself and suggests, built into the web interface. | No |
+| **Online only** | About 10,600 more Material Design and Simple Icons, listed under **Built-in icons**. | Yes: fetched from the Iconify service the first time you type or pick one |
 | **Your uploads** | PNG, JPG, GIF, WebP or SVG images you upload. Stored on your HOPS server. | No |
 | **Any other Iconify name** | Any of the 200,000+ icons at [iconify.design](https://icon-sets.iconify.design/), typed by name (for example `mdi:server`). | Yes: fetched from the Iconify service when first shown |
 
 HOPS never needs the internet to run. The only time it reaches out for an
-icon is when you choose an Iconify icon that isn't built in. If you want a
-fully offline HOPS, stick to Dashboard Icons, the offline bundle and your
+icon is when you type or pick one that isn't in its offline set (one marked
+**Online only**, or any other Iconify name). If you want a fully offline HOPS, stick to Dashboard Icons, the offline bundle and your
 own uploads. **Settings › Icons › Offline** (at the bottom of the page)
 shows exactly how many icons of each kind your HOPS has.
 
@@ -36,16 +38,20 @@ dialog has:
   that can't be shown (for example because you're offline and it isn't
   built in) says *Preview unavailable* rather than showing a blank.
 - **Browse**, which opens the icon library (see below).
-- **Upload**, to use an image of your own. It is stored in HOPS and added to
-  the **Uploads** category, so you can reuse it on other tiles.
+- **Upload**, to use an image of your own. It is stored in HOPS straight
+  away and goes into **Your icons › Uploads**, as the line under **Upload**
+  says, so you can reuse it on other tiles. Rename, move or delete it in
+  **Settings › Icons** (the link in that line opens it in a new tab).
 - **Icon background**, a colour behind the icon: pick a swatch, any colour,
   or none. It helps a dark logo stand out on a dark tile, or gives a
   transparent PNG a solid backing. The preview shows the result.
 
-Close the **Edit icon** dialog with the **×** at its top right (your choice
-is kept), then click **Save** in the tile, folder or tab dialog, then
-**Save** in the editing toolbar. Like every edit, the icon change is part
-of your draft until you save.
+Click **Save** at the bottom of the **Edit icon** dialog to use what you
+chose. **Cancel** (or the **×** at its top right, or Escape) closes it and
+keeps the icon you had; a picture you uploaded stays in **Your icons ›
+Uploads** either way. Then click **Save** in the tile, folder or tab dialog,
+then **Save** in the editing toolbar. Like every edit, the icon change is
+part of your draft until you save.
 
 On a tile, **Icon opacity** (in the tile dialog) fades the icon on its own,
 separate from the tile's background and text.
@@ -63,14 +69,15 @@ separate from the tile's background and text.
   internet. You can still choose it.
 - **Upload icons** (into the category chosen in **Upload into**) and
   **From address** add your own; under **Add a category**, type a **Name**
-  and click **Add category** to make a category to upload into. Renaming and deleting categories is done
-  on **Settings › Icons**.
+  and click **Add category** to make a category to upload into. Here it asks
+  for the name only: the new category gets the folder icon. Change its icon
+  or name with **Edit…**, or delete it, on **Settings › Icons**.
 
 Click **Choose** on an icon to use it. The **×** at the top right closes the
 picker.
 
-Folders, tabs, detectors and icon fingerprints choose their icon the same
-way: **Edit icon** (or **Choose an icon** when there is none yet) opens the
+Folders, tabs, categories, detectors and icon fingerprints choose their icon
+the same way: **Edit icon** (or **Choose an icon** when there is none yet) opens the
 same icon editor as a tile's.
 
 ### Importing
@@ -85,8 +92,9 @@ import finishes.
 **Settings › Icons** is where you manage icons outside a dashboard.
 
 One **Search**, **Category** and **Sort by** at the top of the page filter
-both **Your icons** and **Built-in icons**; *Found n of m* beside the box
-says how many match. Search also finds an icon by a tile or place that uses
+both **Your icons** and **Built-in icons**; while they narrow the list,
+*Found n of m in Your icons and Built-in icons* beside the box says how many
+match. Search also finds an icon by a tile or place that uses
 it. **Sort by** puts it in **Name**, **Most used** or **Not used first**
 order. A long list pages, with **Rows per page** (25, 50, 100 or 200,
 remembered in this browser).
@@ -99,16 +107,23 @@ remembered in this browser).
 - **Upload icons**: choose one or several images, and the category they go
   in (**Upload into**). Each is named after its file; you can rename it later.
 - Each icon is a row: its picture and name, then its category, where it
-  came from and where it is used. Click a cut name to see it whole, and
-  click *Used by …* to list every place (or Tab to it and press Enter).
-  Each place has **Locate** and, for a tile, **Edit…** to change its icon
-  there.
+  came from and how much it is used (*used by 3 tiles*). Click a cut name
+  to see it whole.
+- **Used-by rows.** Under each icon, every place that uses it has its own
+  small line, for example *Home › Main › Media*: a tile, folder, tab or
+  dashboard, and also a category, detector or icon fingerprint that shows
+  the icon. Each line has **Locate** and, for a tile, **Edit…** to change
+  its icon there. An icon used in more than five places lists the first
+  five, then **Show all**.
 - Each row's **Edit…** button lets you change the icon's **Name** and
   **Category**.
 - Deleting an icon that's in use asks *Delete "Name"?* and lists every
-  dashboard, tab, folder and tile that uses it, and every detector category,
-  detector and icon fingerprint that shows it, each with **Locate** (it opens
-  Settings › Discovery › Detectors, or › Fingerprints for a fingerprint).
+  place that uses it: every dashboard, tab, folder and tile, every icon,
+  background and Discovery category, and every detector and icon
+  fingerprint, each with **Locate** (a category opens its list at the
+  bottom of Settings › Icons, Settings › Backgrounds or Settings ›
+  Discovery › Detectors; a detector opens Settings › Discovery › Detectors,
+  and a fingerprint Settings › Discovery › Icon fingerprints).
   **Cancel** backs out; **Delete anyway** deletes it, and those places then
   show no icon. If HOPS couldn't check where it is used, it says so, and
   still refuses to delete an icon that is in use: the list then opens.
@@ -116,11 +131,22 @@ remembered in this browser).
 
 ### Your icon categories
 
-Laid out exactly like **Your background categories** and **Your detector
-categories**. Add your own categories, and change their names (**Edit…**) or
-delete them; an icon category has no icon of its own (only a detector
-category does). Deleting a category asks where
-its icons should go (**Move its icons to**) first, so no icon is lost.
+Every category has its own icon. **Your icon categories**, at the bottom of
+**Settings › Icons**, works exactly like **Your background categories** on
+Settings › Backgrounds and **Your detector categories** on Settings ›
+Discovery › Detectors:
+
+- **Add a category**: type its **Name**, choose its **Icon** (click **Edit
+  icon** beside it; a new category starts with the folder icon) and click
+  **Add category**.
+- **Edit…** on a row opens **Edit category**, with **Name** and **Icon**.
+  Change either and click **Save**.
+- **Delete** asks where its icons should go (**Move its icons to**) first,
+  so no icon is lost.
+
+The three lists are separate: an icon category and a background category
+can have the same name, and changing or deleting one leaves the other as it
+is. Detectors and icon fingerprints share the Discovery categories.
 
 The built-in categories, including **Uploads**, come with HOPS and can't be
 changed or deleted, but your own icons can go in them.

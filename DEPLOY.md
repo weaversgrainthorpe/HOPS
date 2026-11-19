@@ -39,9 +39,9 @@ original Raspberry Pi Zero / Zero W can't run a 64-bit OS. The smallest
 machine HOPS is built for is a Raspberry Pi Zero 2 W running 64-bit
 Raspberry Pi OS.
 
-> **Raspberry Pi:** HOPS is built for 64-bit Raspberry Pi (Zero 2 W and
-> up). It has been tested in a simulated Pi environment, not yet on a real
-> one. The macOS builds haven't been tried on a real Mac yet either. They
+> **Raspberry Pi:** runs on 64-bit Raspberry Pi, Zero 2 W and up.
+>
+> **macOS:** the macOS builds haven't been tried on a real Mac yet. They
 > come from the same code as the Linux x86-64 and Windows builds, which have
 > been tested on real machines. If you run one, please
 > [report how it went](https://github.com/weaversgrainthorpe/HOPS/issues).
@@ -259,8 +259,7 @@ installed. It's here for people who already run a Docker / Compose stack.
 ### 1. Get the compose file
 
 A ready-to-use `docker-compose.yml` ships with each release. It pulls the
-published multi-arch image (x86-64 and ARM64; the ARM64 image has so far
-been tested in a simulated environment only):
+published multi-arch image (x86-64 and ARM64):
 
 ```yaml
 services:
