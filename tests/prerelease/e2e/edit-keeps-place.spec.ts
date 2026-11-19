@@ -558,10 +558,12 @@ test.describe('a folder is the same size in view and edit mode', () => {
     const f = await importNested(page, context);
     await page.goto(f.path);
     await expect(node(page, f.id('l1'))).toBeVisible();
+    const view = await folderLook(page, f.id('l1'));
+    await enterEdit(page);
+    expectSameLook(view, await folderLook(page, f.id('l1')), 'entering edit mode');
+    // The sub-folder opened in edit mode (a view-mode open closes on entering it: one state), kept on leaving.
     await openLevel2(page, f);
     const before = await folderLook(page, f.id('l1'));
-    await enterEdit(page);
-    expectSameLook(before, await folderLook(page, f.id('l1')), 'entering edit mode');
     await pencilOff(page).click();
     await expect(pencilOn(page)).toBeVisible();
     expectSameLook(before, await folderLook(page, f.id('l1')), 'leaving edit mode');
@@ -576,6 +578,10 @@ test.describe('a folder is the same size in view and edit mode', () => {
       const f = await importNested(page, context);
       await page.goto(f.path);
       await expect(node(page, f.id('l1'))).toBeVisible();
+      const view = await folderLook(page, f.id('l1'));
+      await enterEdit(page);
+      expectSameLook(view, await folderLook(page, f.id('l1')), 'entering edit mode');
+      // The sub-folder opened in edit mode (a view-mode open closes on entering it: one state), kept on leaving.
       await openLevel2(page, f);
       const before = await folderLook(page, f.id('l1'));
       // Drawn at its stored rows (as the server keeps it: the import may have raised it to its minimum), not taller.
@@ -584,8 +590,6 @@ test.describe('a folder is the same size in view and edit mode', () => {
       const rows: number = dash.tabs[0].root.children.find((n: { id: string }) => n.id === f.id('l1')).placement.h;
       const cell = (await page.locator('.tab-canvas').first().boundingBox())!.width / 48;
       expect(Math.abs(before.box.height - rows * cell), `drawn at its stored ${rows} rows (${rows * cell} px), not taller`).toBeLessThanOrEqual(2);
-      await enterEdit(page);
-      expectSameLook(before, await folderLook(page, f.id('l1')), 'entering edit mode');
       await pencilOff(page).click();
       await expect(pencilOn(page)).toBeVisible();
       expectSameLook(before, await folderLook(page, f.id('l1')), 'leaving edit mode');
@@ -689,7 +693,9 @@ async function insidePlaces(page: Page): Promise<Places> {
       if (icon && slot && holder.matches('.folder.inplace.cells > .inplace-header')) {
         const owner = el.closest('[data-node-id]')?.getAttribute('data-node-id') ?? 'page';
         const sr = slot.getBoundingClientRect();
-        out[`${owner} icon slot start`] = { x: sr.left, y: sr.top + sr.height / 2 };
+        // Where its room starts in the bar's flow (edit mode may move it right of its parent's tick box: its margin).
+        const ml = parseFloat(getComputedStyle(slot).marginLeft) || 0;
+        out[`${owner} icon slot start`] = { x: sr.left - ml, y: sr.top + sr.height / 2 };
         out[`${owner} gap to name`] = { x: textPlace(el).left - sr.right, y: textPlace(el).top };
         return;
       }
@@ -698,9 +704,14 @@ async function insidePlaces(page: Page): Promise<Places> {
       if (tick) {
         // Its slot (24 px across, the tick box drawn out of the flow; hidden until hover): where its room starts
         // in the bar's flow (a narrow bar's slot reaches left over the bar's padding: its negative margin).
+        // The name itself is measured (R8): where it starts, less the slot's room before it (the slot, its
+        // margins and the bar's gap), must be where the name started in view mode. A name anywhere else after
+        // the slot (too far, or under the −) fails.
         const owner = el.closest('[data-node-id]')?.getAttribute('data-node-id') ?? 'page';
-        const ml = parseFloat(getComputedStyle(slot!).marginLeft) || 0;
-        out[`${owner} unslotted title`] = { x: slot!.getBoundingClientRect().left - ml, y: textPlace(el).top };
+        const ss = getComputedStyle(slot!);
+        const room = slot!.getBoundingClientRect().width + (parseFloat(ss.marginLeft) || 0) + (parseFloat(ss.marginRight) || 0) +
+          (parseFloat(getComputedStyle(holder).columnGap) || 0);
+        out[`${owner} unslotted title`] = { x: textPlace(el).left - room, y: textPlace(el).top };
         return;
       }
       add('unslotted title', el, true);
@@ -723,11 +734,13 @@ async function insidePlaces(page: Page): Promise<Places> {
   });
 }
 
-function expectSamePlaces(view: Places, edit: Places, what: string) {
+function expectSamePlaces(view: Places, edit: Places, what: string, editOnly?: RegExp) {
   const moved: string[] = [];
   const gone: string[] = [];
   for (const [k, a] of Object.entries(view)) {
     const b = edit[k];
+    // (Comparing edit mode to view mode: what only edit mode draws, its notes, is not missed.)
+    if (!b && editOnly?.test(k)) continue;
     if (!b) gone.push(k);
     else if (Math.abs(b.x - a.x) > SAME_PX || Math.abs(b.y - a.y) > SAME_PX)
       moved.push(`${k}: (${a.x.toFixed(1)}, ${a.y.toFixed(1)}) → (${b.x.toFixed(1)}, ${b.y.toFixed(1)})`);
@@ -757,6 +770,8 @@ async function openSubFolders(page: Page) {
     if (!next) return;
     opened.add(next);
     await page.locator(`.tab-canvas [data-node-id="${next}"] .folder-collapsed-tile`).first().click();
+    // In edit mode the open waits out the double-click window: wait for it to be drawn open.
+    await expect(page.locator(`.tab-canvas [data-open-in-place="${next}"]`).first()).toBeVisible();
     await flourishesDone(page);
   }
 }
@@ -884,13 +899,17 @@ test.describe('edit mode on or off moves nothing inside folders', () => {
         for (const tab of f.tabs) {
           if (f.tabs.length > 1) await page.getByRole('tab', { name: `Switch to ${tab} tab`, exact: true }).click();
           await expect(page.locator('.tab-canvas [data-node-id]').first()).toBeVisible();
-          await openSubFolders(page);
+          // Entering edit mode shows every folder as it starts (owner ruling 2026-11-19: folders opened inside
+          // folders in view mode close first), so the sub-folders are opened in edit mode, and leaving it keeps
+          // them open: both ways are measured.
           const view = await insidePlaces(page);
           await enterEdit(page);
           expectSamePlaces(view, await insidePlaces(page), `${tab}: entering edit mode`);
+          await openSubFolders(page);
+          const edit = await insidePlaces(page);
           await pencilOff(page).click();
           await expect(pencilOn(page)).toBeVisible();
-          expectSamePlaces(view, await insidePlaces(page), `${tab}: leaving edit mode`);
+          expectSamePlaces(edit, await insidePlaces(page), `${tab}: leaving edit mode`, / note(?: #\d+)?$/);
         }
       });
     }
@@ -999,18 +1018,39 @@ test.describe('a small folder with a warning in its bar moves nothing either', (
 // tab's left edge for a folder open in place. It must not be clipped by anything around it, nor lie over a
 // neighbouring tile or folder; and every folder's tick box keeps a 24 x 24 px target (its ::before), however small
 // it is drawn. Measured on the Showcase Grid tab with its nested folders drawn tab-shaped, at 1920 and 1280 px.
+// Coordinator ruling 2026-11-19 (R1): swept down to the smallest cells (16, 20 and 24 px: one-cell chrome, bars
+// under 24 px), with folders open in place one inside another: no two tick boxes touch, none leaves its folder
+// (no rise), none covers a parent's title or controls or an inner item's content.
+const TICK_SWEEP: { width: number; cell?: number }[] = [{ width: 1920 }, { width: 1280 }, { width: 1229, cell: 24 }, { width: 1037, cell: 20 }, { width: 900, cell: 16 }];
 test.describe('a folder\'s tick box: not clipped, over no neighbour, a 24 px target', () => {
-  for (const width of [1920, 1280]) {
-    test(`${width} px, tab-shaped folders on a tab and open in place`, async ({ page, context }) => {
+  for (const { width, cell } of TICK_SWEEP) for (const tabbed of [true, false]) {
+    test(`${width} px${cell ? ` (${cell} px cells)` : ''}, ${tabbed ? 'tab-shaped ' : ''}folders on a tab and open in place`, async ({ page, context }) => {
       test.setTimeout(90_000);
+      // Known, awaiting a ruling (R1, task-77c-report Round 4d): on 16 and 20 px cells the one-cell chrome leaves
+      // 13.5 and 17 px above a folder's first inner row, so its 24 px tick box covers the content (name, icon,
+      // edit handle) of the tile in its top-left cell. Marked as expected to fail, so a fix shows up.
+      test.fail(cell !== undefined && cell < 24, 'R1: a 24 px tick box can\'t clear the first inner row on 16 and 20 px cells (one-cell chrome)');
       await page.setViewportSize({ width, height: 1080 });
       await page.goto('/');
-      const f = await importCopy(page, context, showcaseGrid(true), 'tick boxes', 2);
+      const f = await importCopy(page, context, showcaseGrid(tabbed), 'tick boxes', 2);
       await page.goto(f.path);
       await expect(page.locator('.tab-canvas [data-node-id]').first()).toBeVisible();
-      await openSubFolders(page);
+      if (cell === 16) {
+        // The narrowest grid (16 px cells): a canvas just over the grid's start (769 px), as folder-drag finds it.
+        const canvas = (await page.locator('.tab-canvas').first().boundingBox())!.width;
+        await page.setViewportSize({ width: Math.round(width - (canvas - 769)), height: 1080 });
+        await expect.poll(async () => (await page.locator('.tab-canvas').first().boundingBox())!.width).toBeLessThan(780);
+      }
+      // Folders opened inside folders close on entering edit mode (one state): they are opened in edit mode.
       await enterEdit(page);
+      await openSubFolders(page);
+      await page.mouse.move(0, 0);
       await flourishesDone(page);
+      if (cell) {
+        const cells = await page.evaluate(() => [...document.querySelectorAll('.folder.inplace.cells')].map((e) => parseFloat(getComputedStyle(e).getPropertyValue('--nest-cell'))));
+        expect(cells.length, 'folders open in place on cells were drawn').toBeGreaterThan(0);
+        for (const c of cells) expect(Math.abs(c - cell), `the cells are about ${cell} px (${c})`).toBeLessThanOrEqual(1.5);
+      }
       const m = await page.evaluate(() => {
         const onTab = [...document.querySelectorAll('.folder.open.tabbed > .folder-header:not(.flat) > .shape-tab > .icon-slot > .tick-box')];
         const inPlace = [...document.querySelectorAll('.inplace-header.tabbed > .shape-tab > .icon-slot > .tick-box')];
@@ -1031,20 +1071,8 @@ test.describe('a folder\'s tick box: not clipped, over no neighbour, a 24 px tar
           // One size everywhere (24 px, as a tile's), and fully inside its own folder.
           if (Math.abs(r.width - 24) > 0.5 || Math.abs(r.height - 24) > 0.5) notSized.push(`${id}: ${r.width.toFixed(1)} x ${r.height.toFixed(1)}`);
           const fr = folder.getBoundingClientRect();
-          // Inside its folder, except a folder open in place may raise it into its parent's top padding (so the
-          // tick box of a folder open in its top-left cell is clear of it): above only, and never over anything
-          // drawn there (text, an icon or picture, a control) that isn't its own.
-          if (r.left < fr.left - 0.5 || r.right > fr.right + 0.5 || r.bottom > fr.bottom + 0.5) outside.push(`${id}: tick box outside its folder`);
-          if (r.top < fr.top - 0.5) {
-            const above = new DOMRect(r.left, r.top, r.width, fr.top - r.top);
-            for (const c of document.querySelectorAll('.tab-canvas *')) {
-              // A folder's shape (FolderShape's svg) is its background and edge, not content.
-              if (folder.contains(c) || c.contains(folder) || c.closest('.shape-svg')) continue;
-              const drawn = c.matches('svg, img, input, select, button, [role="button"]') ||
-                [...c.childNodes].some((t) => t.nodeType === Node.TEXT_NODE && (t.textContent ?? '').trim() !== '');
-              if (drawn && meets(above, c.getBoundingClientRect())) outside.push(`${id}: its raised tick box lies over ${c.tagName.toLowerCase()}.${String(c.getAttribute('class') ?? '').split(' ')[0]}`);
-            }
-          }
+          // Inside its folder, on every side (no box rises into its parent: R1).
+          if (r.left < fr.left - 0.5 || r.right > fr.right + 0.5 || r.top < fr.top - 0.5 || r.bottom > fr.bottom + 0.5) outside.push(`${id}: tick box outside its folder`);
           // Clipped: any ancestor that clips its overflow and does not hold the whole drawn box.
           for (let a = el.parentElement; a && a !== document.body; a = a.parentElement) {
             const cs = getComputedStyle(a);
@@ -1106,13 +1134,15 @@ test.describe('a folder\'s tick box: not clipped, over no neighbour, a 24 px tar
         return { onTab: onTab.length, inPlace: inPlace.length, tabbed: tabbed.length, all: all.length, clipped, over, covers, notSized, outside, overInner, touching };
       });
       // Both kinds are measured on their own: N2's fault was in the in-place tab.
-      expect(m.onTab, 'tab-shaped folders\' tick boxes on the tab were measured').toBeGreaterThan(0);
-      expect(m.inPlace, 'in-place tab-shaped folders\' tick boxes were measured').toBeGreaterThan(0);
+      if (tabbed) {
+        expect(m.onTab, 'tab-shaped folders\' tick boxes on the tab were measured').toBeGreaterThan(0);
+        expect(m.inPlace, 'in-place tab-shaped folders\' tick boxes were measured').toBeGreaterThan(0);
+      }
       expect(m.all, 'every tick box was measured').toBeGreaterThan(m.tabbed);
       expect.soft(m.clipped, 'a folder\'s tick box is clipped').toEqual([]);
       expect.soft(m.over, 'a folder\'s tick box lies over a neighbour').toEqual([]);
       expect.soft(m.notSized, 'a folder\'s tick box is not 24 x 24 px').toEqual([]);
-      expect.soft(m.outside, 'a folder\'s tick box lies outside its folder (other than up into padding)').toEqual([]);
+      expect.soft(m.outside, 'a folder\'s tick box lies outside its folder').toEqual([]);
       expect.soft(m.touching, 'two tick boxes touch').toEqual([]);
       expect.soft(m.covers, 'a folder\'s tick box lies over its name, notes or handle').toEqual([]);
       expect.soft(m.overInner, 'a folder\'s tick box lies over the content of one of its own items').toEqual([]);

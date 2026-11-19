@@ -49,6 +49,11 @@
     onIconBgColorChange: (c: string | undefined) => void;
     /** Save: the caller keeps this dialog's changes (after the typed name is handed over). */
     onSave: () => void;
+    /**
+     * A picture was deleted in the icon picker (whatever this dialog then does): the caller checks it
+     * against the value its field holds, which must never keep pointing at a deleted picture (Cancel too).
+     */
+    onPictureDeleted?: (picture: { name: string; imageUrl?: string }) => void;
     /** Cancel, × or Escape: the caller throws this dialog's changes away. */
     onClose: () => void;
   }
@@ -65,6 +70,7 @@
     onIconUrlChange,
     onIconBgColorChange,
     onSave,
+    onPictureDeleted,
     onClose,
   }: Props = $props();
 
@@ -524,7 +530,8 @@
   </div>
   {#snippet footer()}
     <ActionButton action="cancel" onclick={onClose} />
-    <ActionButton action="save" onclick={save} />
+    <!-- Held while an upload runs, so the uploaded picture always reaches the field (never a Save that drops it). -->
+    <ActionButton action="save" onclick={save} busy={isUploadingIcon} />
   {/snippet}
 </Modal>
 
@@ -535,6 +542,7 @@
     onSelect={handleIconSelect}
     onCancel={() => showIconPicker = false}
     onCurrentDeleted={currentIconDeleted}
+    onAnyDeleted={(i) => onPictureDeleted?.({ name: i.name, imageUrl: i.imageUrl })}
   />
 {/if}
 

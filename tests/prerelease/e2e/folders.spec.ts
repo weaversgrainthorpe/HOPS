@@ -131,7 +131,7 @@ test.describe('one Folder component', () => {
   test('one state for everyone: view-mode open is for this visit; edit mode shows Starts; Starts saved is what a fresh browser sees', async ({ page, context, browser }) => {
     const f = await importDash(page, context, (id) => [
       folder(id('m'), 'Minimised', { x: 0, y: 0, w: 12, h: 6 }, kids(id, 3), { display: 'collapsed' }),
-      folder(id('o'), 'Open', { x: 0, y: 7, w: 12, h: 6 }, kids(id, 2, 'O'))
+      folder(id('o'), 'Open', { x: 0, y: 7, w: 12, h: 6 }, [...kids(id, 2, 'O'), folder(id('s'), 'Inner', null, kids(id, 2, 'I'))])
     ]);
     await page.goto(f.path);
     const m = node(page, f.id('m'));
@@ -152,6 +152,15 @@ test.describe('one Folder component', () => {
     // Leaving edit mode keeps it as it starts too: the visit's open was dropped.
     await page.locator('[aria-label="Exit edit mode"]').click();
     await expect(m).toHaveClass(/collapsed/);
+    // A folder inside a folder too (R4): opened in place in view mode, it is closed in edit mode, as a reload shows.
+    await o.getByRole('button', { name: folderButtonName('Inner', 2) }).click();
+    await expect(o.locator(`[data-open-in-place="${f.id('s')}"]`)).toHaveCount(1);
+    await page.locator('[aria-label="Enter edit mode"]').click();
+    await expect(page.getByRole('toolbar', { name: 'Editing' })).toBeVisible();
+    await expect(o.locator('[data-open-in-place]')).toHaveCount(0);
+    await expect(o.locator(`[data-node-id="${f.id('s')}"] .folder-collapsed-tile`)).toBeVisible();
+    await page.locator('[aria-label="Exit edit mode"]').click();
+    await expect(o.locator('[data-open-in-place]')).toHaveCount(0);
     // In edit mode, minimising the open folder changes how it starts; Save keeps it.
     await page.locator('[aria-label="Enter edit mode"]').click();
     await expect(page.getByRole('toolbar', { name: 'Editing' })).toBeVisible();

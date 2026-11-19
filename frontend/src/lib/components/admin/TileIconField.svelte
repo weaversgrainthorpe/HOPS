@@ -69,6 +69,22 @@
     if (open && !wasOpen) draft = { icon, iconUrl, iconBgColor, noIcon };
     wasOpen = open;
   });
+  /**
+   * The picture this field holds was deleted (in the icon picker): it never keeps pointing at it, whether the
+   * icon dialog is then saved or cancelled. It is shown as missing, with what to do, until another icon (or No
+   * icon) is chosen — never quietly swapped for the default.
+   */
+  let deletedPicture = $state('');
+  function pictureDeleted(p: { name: string; imageUrl?: string }) {
+    if (!p.imageUrl || p.imageUrl !== iconUrl) return;
+    iconUrl = undefined;
+    icon = '';
+    deletedPicture = p.name;
+  }
+  $effect(() => {
+    if (icon || iconUrl || noIcon) deletedPicture = '';
+  });
+
   function saveDraft() {
     icon = draft.icon;
     iconUrl = draft.iconUrl;
@@ -90,7 +106,10 @@
           class:has-bg={iconBgColor && !nothingChosen}
           class:no-icon={nothingChosen}
           style:background-color={nothingChosen ? undefined : iconBgColor}>
-      {#if nothingChosen}
+      {#if deletedPicture}
+        <!-- The picture it held was deleted: the "unavailable" mark (as a background that can't be shown). -->
+        <span class="missing" role="img" aria-label="Icon deleted"><Icon icon="mdi:image-off-outline" width="28" /></span>
+      {:else if nothingChosen}
         <!-- nothing: no icon (a tile drawn as text only) -->
       {:else if iconUrl}
         <img src={iconSrc(iconUrl)} alt="" data-testid="icon-summary-image" />
@@ -101,7 +120,9 @@
       {/if}
     </span>
     <span class="icon-summary-text" data-testid="icon-summary-text">
-      {#if textOnlyChosen}
+      {#if deletedPicture}
+        Icon deleted
+      {:else if textOnlyChosen}
         No icon (name and description only)
       {:else if iconUrl && foundCandidate}
         The page's own icon
@@ -125,6 +146,10 @@
   {/if}
 </div>
 
+{#if deletedPicture}
+  <p class="field-note" role="status" data-testid="icon-deleted-note">That icon ("{deletedPicture}") was deleted. Choose another, or No icon.</p>
+{/if}
+
 {#if foundCandidate && iconUrl && !(noIcon && !emptyIsNoIcon)}
   <small class="found-note" data-testid="found-icon-note">Added to Settings › Icons › Discovered when the tile is made, and the tile uses it from there.</small>
 {/if}
@@ -141,11 +166,21 @@
     onIconUrlChange={(v) => { draft.iconUrl = v; if (v) draft.noIcon = undefined; }}
     onIconBgColorChange={(v) => (draft.iconBgColor = v)}
     onSave={saveDraft}
+    onPictureDeleted={pictureDeleted}
     onClose={() => (open = false)}
   />
 {/if}
 
 <style>
+  .missing {
+    display: inline-flex;
+    color: var(--color-warning-text);
+  }
+  .field-note {
+    margin: 0.35rem 0 0;
+    color: var(--color-warning-text);
+    font-size: var(--font-small);
+  }
   .found-note {
     display: block;
     margin-top: 0.35rem;

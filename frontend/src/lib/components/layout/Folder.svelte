@@ -56,8 +56,9 @@
    *   Its chrome is geometry.NESTED_CHROME_CELLS (one cell each way, scaling with the cells, on a phone
    *   too), no tab.
    * Click, Enter, the menu's "Open" and Restore all open a folder in place: nothing pops over.
-   * A box's page is this browser's memory (folderView); which folder is open inside a folder is
-   * openInPlace's (never saved, forgotten on reload). Neither is ever saved to the layout.
+   * A box's page (folderView) and which folder is open inside a folder (openInPlace) last this visit
+   * only: never stored, forgotten on reload; entering edit mode closes folders opened inside folders.
+   * Neither is ever saved to the layout.
    * The drag (hitTest) reads data-folder-id / data-folder-page / data-folder-per-page /
    * data-folder-page-start (the page shown and its first item: a drop goes at the pointer's place in
    * it), data-folder-bar (the title bar: a drop goes at the end of that folder) and data-page-bar
@@ -158,23 +159,21 @@
    */
   const inPlace = $derived(item && !!parentFolder && block !== undefined);
   const minimised = $derived((item && !inPlace) || (!item && folder.display === 'collapsed'));
-  // A folder open in place in its parent's top-left cell tells its parent (also open in place) how many
-  // tick boxes stack there: itself and the chain below it.
-  $effect(() => {
-    const n = editing && inPlace && !!block && topLeft ? 1 + chainBelow : 0;
-    chainParent?.set(n);
-    return () => chainParent?.set(0);
-  });
 
-  // ---- tick boxes of folders open in place one inside another (coordinator ruling 2026-11-19: two tick
-  // boxes never touch; they are tap targets). On a tab's small cells a folder open in place has a one-cell
-  // chrome (ruling E): its first row starts less than 24 px below its top edge, so a folder open in place in
-  // its top-left cell has its tick box right under this one's, overlapping it. This one's box then rises (into
-  // its parent's top padding) by what each folder in that top-left chain needs: `chainBelow` of them.
-  const CHAIN_KEY = 'hops.inPlaceTickChain';
-  const chainParent = getContext<{ set: (n: number) => void } | undefined>(CHAIN_KEY);
-  let chainBelow = $state(0);
-  setContext(CHAIN_KEY, { set: (n: number) => (chainBelow = n) });
+  // ---- tick boxes of folders open in place one inside another (coordinator rulings 2026-11-19: two tick
+  // boxes never touch, they are tap targets; a box never covers a parent's title or controls). On a tab's
+  // small cells a folder open in place has a one-cell chrome (ruling E): its first row starts less than 24 px
+  // below its top, so a folder open in place in its top-left cell has its tick box right under its parent's.
+  // That folder's tick box (and so its name) moves right, clear of its parent's box: by the overlap across
+  // (24 px less the half cell between the two slots) and a 0.5 px gap, on top of its parent's own move.
+  const SHIFT_KEY = 'hops.inPlaceTickShift';
+  const parentTick = getContext<{ readonly boxLeftPx: number | null } | undefined>(SHIFT_KEY);
+  setContext(SHIFT_KEY, {
+    /** Where its own tick box starts, from its left edge (px); null: not a folder open in place on cells. */
+    get boxLeftPx() {
+      return inPlace && block ? tickBoxLeft0 + tickShiftPx : null;
+    }
+  });
 
   // ---- editing: select, edit, menu, drag (as every item)
   const selected = $derived(editing && $selectedNodes.has(folder.id));
@@ -604,6 +603,25 @@
     return t;
   });
   /**
+   * The room edit mode's tick box takes in this bar beyond what view mode's icon takes (its 24 px slot instead
+   * of the icon, and its move right of its parent's box, worked out here for a bar: a tab shape drawn with its
+   * tab keeps the same room, unused), kept in both modes (innerNavBudgetPx), so the navigator and the − never
+   * move or overflow when edit mode turns on.
+   */
+  const tickRoomExtraPx = $derived.by((): number => {
+    if (!inPlace || !block || phoneView) return 0;
+    const c = parent.unitPx;
+    const hasIcon = folder.showTitle !== false && !!(folder.iconUrl || folder.icon);
+    const iconW = hasIcon ? Math.min(18, c * 0.5) + (folder.iconBgColor ? 4.8 : 0) + c * 0.2 : 0;
+    const pl = parentTick?.boxLeftPx;
+    let shift = 0;
+    if (topLeft && pl !== null && pl !== undefined && c * 0.875 - 0.5 < 24.5) {
+      const mine = c;
+      if (!(mine + 24 <= pl - 2.5 || mine >= pl + 26.5)) shift = pl + 26.5 - mine;
+    }
+    return Math.max(0, 24 + c * 0.2 - iconW) + shift;
+  });
+  /**
    * The room its title bar leaves its navigator (the name keeps its readable minimum: layout/pageNav),
    * as view mode has it. A tab shape decides whether it keeps its tab from this, so edit mode draws it as
    * view mode does (its tick box is in its tab, which never takes this room).
@@ -616,7 +634,8 @@
           icon: folder.showTitle !== false && !!(folder.iconUrl || folder.icon),
           iconBacked: !!folder.iconBgColor,
           name: boxName,
-          notes: innerBarNotes.length
+          notes: innerBarNotes.length,
+          extraPx: tickRoomExtraPx
         })
       : null
   );
@@ -660,6 +679,24 @@
     })
   );
   const inTab = $derived(barLayout.inTab);
+  /**
+   * Where its tick box starts from its left edge before any move (px): its bar's left padding and border (half
+   * a cell), or on a tab shape its tab's left and the tab's padding (0.6em of its text).
+   */
+  const tickBoxLeft0 = $derived(inTab ? inTab.tab.leftPx + 0.6 * inTab.fontPx : parent.unitPx * 0.5);
+  /** How far right its tick box moves (px): see "tick boxes of folders open in place" above. */
+  const tickShiftPx = $derived.by(() => {
+    const pl = parentTick?.boxLeftPx;
+    if (!inPlace || !block || !topLeft || pl === null || pl === undefined) return 0;
+    const c = parent.unitPx;
+    // Where its first row starts below its top (its bar, 1 px border, top padding): under 24.5 px, the boxes meet.
+    if (c * 0.875 - 0.5 >= 24.5) return 0;
+    // Its box, from its parent's left edge (it sits half a cell in: the parent's border and padding).
+    const mine = c * 0.5 + tickBoxLeft0;
+    // (A 2.5 px gap: the tab's left edge and padding are estimated here, never measured, to within 2 px.)
+    if (mine + 24 <= pl - 2.5 || mine >= pl + 26.5) return 0;
+    return pl + 26.5 - mine;
+  });
   /** The room its BAR leaves its navigator: view mode's, less the tick box's 24 px when edit mode draws it there (not in a tab). */
   const innerNavBudget = $derived(barLayout.barBudgetPx);
   /**
@@ -1106,7 +1143,7 @@
     oncontextmenu={editing ? menu : undefined}
     style:--group-bg={folder.color || 'var(--bg-secondary)'}
     style:--nest-cell={block ? `${parent.unitPx}px` : undefined}
-    style:--tick-chain={block && editing ? chainBelow : undefined}
+    style:--tick-shift={block && editing ? `${tickShiftPx}px` : undefined}
     style:color={inTab ? undefined : inPlaceText}
   >
     <FolderShape look={inTab ? folder : { ...folder, shape: 'rounded' }} variant="nested" dashboardId={dashboard.id} tabRect={inTab?.tab ?? null} nestedFrontMaxPx={inTab?.bodyTopPx} />
@@ -1139,7 +1176,11 @@
         </div>
       {:else if inner?.paged?.pageBar && arrowsCantFit}
         <!-- No room for its ‹ › (a deep chain on the narrowest phone): the note, in place of its icon, name and
-             arrows; a tap shows the next page. Its close stays. -->
+             arrows; a tap shows the next page. Its close stays. In edit mode its tick box is still there, first
+             (as a folder with no icon: the note starts after it), so the folder can always be ticked (R11). -->
+        {#if editing}
+          <span class="icon-slot no-icon editing"><TickBox id={folder.id} name={boxName} checked={selected} placement="inline" /></span>
+        {/if}
         <button
           type="button"
           class="more-pages"
@@ -2562,19 +2603,18 @@
     min-width: 24px;
   }
   .folder.inplace.cells .inplace-header > .shape-tab > .icon-slot > :global(.tick-box) {
-    top: calc(max(calc(50% - var(--bar) / 2 - 1px), calc(50% - 12px)) - var(--tick-rise));
+    top: max(calc(50% - var(--bar) / 2 - 1px), calc(50% - 12px));
     transform: translateX(-50%);
   }
   .folder.inplace.cells .inplace-header > .icon-slot > :global(.tick-box) {
-    top: calc(max(calc(50% - var(--bar) / 2 - 1px), calc(50% - 12px)) - var(--tick-rise));
+    top: max(calc(50% - var(--bar) / 2 - 1px), calc(50% - 12px));
     transform: translateX(-50%);
   }
-  /* Where a folder open in place sits in its top-left cell (and one in its, and so on: --tick-chain of them),
-     this tick box rises by what keeps the next one clear: 24 px, less where its first row starts (its bar,
-     its 1 px top border and its top padding: 7/8 of a cell less 0.5 px), and a 0.5 px gap; nothing on cells
-     where the first row starts 24 px down or more. Into the parent's top padding, never over its content. */
-  .folder.inplace.cells {
-    --tick-rise: calc(var(--tick-chain, 0) * max(0px, 25px - var(--nest-cell) * 0.875));
+  /* In its parent's top-left cell, under its parent's tick box: its slot (tick box and name after it) moves right
+     clear of that box (Folder's tickShiftPx), edit mode only. */
+  .folder.inplace.cells .inplace-header > .icon-slot.editing,
+  .folder.inplace.cells .inplace-header > .shape-tab > .icon-slot.editing {
+    margin-left: var(--tick-shift, 0px);
   }
   .folder.editable,
   .folder-slot.editable {

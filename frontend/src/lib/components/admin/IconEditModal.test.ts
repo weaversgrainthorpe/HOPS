@@ -7,7 +7,8 @@ const api = vi.hoisted(() => ({
 	getIcons: vi.fn(),
 	getIconCategories: vi.fn(),
 	getIconUsage: vi.fn(),
-	deleteIcon: vi.fn()
+	deleteIcon: vi.fn(),
+	uploadIcon: vi.fn()
 }));
 vi.mock('$lib/utils/api', async () => ({
 	...(await vi.importActual<object>('$lib/utils/api')),
@@ -103,5 +104,20 @@ describe('IconEditModal: Save keeps, Cancel throws away (tenet 5)', () => {
 		const a = hint.querySelector('a')!;
 		expect(a.getAttribute('href')).toBe('/settings/icons');
 		expect(a.textContent).toBe('Settings › Icons');
+	});
+});
+
+describe('IconEditModal: Save waits for an upload (R10)', () => {
+	it('while a picture uploads, Save is held (busy); it is pressable again when the upload ends', async () => {
+		let finish!: (v: unknown) => void;
+		api.uploadIcon.mockReturnValue(new Promise((r) => (finish = r)));
+		open();
+		const input = screen.getByLabelText('Upload custom icon image') as HTMLInputElement;
+		const file = new File([new Uint8Array([137, 80, 78, 71])], 'pic.png', { type: 'image/png' });
+		await fireEvent.change(input, { target: { files: [file] } });
+		const save = screen.getByRole('button', { name: /Sav/ });
+		await waitFor(() => expect((save as HTMLButtonElement).disabled).toBe(true));
+		finish({ url: '/icons/p.png', name: 'pic' });
+		await waitFor(() => expect((screen.getByRole('button', { name: /^Save$/ }) as HTMLButtonElement).disabled).toBe(false));
 	});
 });

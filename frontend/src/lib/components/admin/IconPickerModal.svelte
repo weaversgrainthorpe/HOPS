@@ -29,9 +29,11 @@
      * falls back to its default icon.
      */
     onCurrentDeleted?: (icon: IconRow) => void;
+    /** Any icon deleted here. */
+    onAnyDeleted?: (icon: IconRow) => void;
   }
 
-  let { currentIcon, currentImageUrl, onSelect, onCancel, onCurrentDeleted }: Props = $props();
+  let { currentIcon, currentImageUrl, onSelect, onCancel, onCurrentDeleted, onAnyDeleted }: Props = $props();
 
   let uploadCategory = $state(DEFAULT_CATEGORY);
   let lib = $derived($iconLibrary);
@@ -45,6 +47,7 @@
       onchoose={onSelect}
       current={{ icon: currentIcon, imageUrl: currentImageUrl }}
       {onCurrentDeleted}
+      {onAnyDeleted}
       bind:uploadCategory
       dialogZ="var(--z-modal-critical)"
     >

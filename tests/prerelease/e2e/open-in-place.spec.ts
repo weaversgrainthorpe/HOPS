@@ -395,8 +395,11 @@ for (const width of [1920, 1280]) {
       for (const t of ['n1', 'n2', 'n3']) expect(inside(await rect(node(page, d.id(t))), open), `${t} inside its block`).toBe(true);
 
       // Edit mode draws the saved box, as view mode does: the folder still opens in place in it, with no note.
+      // (Entering edit mode closes folders opened inside folders, as a reload: it is opened again there.)
       await page.locator('[aria-label="Enter edit mode"]').click();
       await expect(page.locator('[aria-label="Exit edit mode"]')).toBeVisible();
+      await expect(block).toHaveCount(0);
+      await openSub(page, d.id('new'));
       await expect(block).toBeVisible();
       await expect(page.locator('[data-folder-open-no-room]')).toHaveCount(0);
       expect(inside(await rect(block), await rect(svc)), 'block inside Services in edit mode').toBe(true);

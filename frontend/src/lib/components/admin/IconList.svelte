@@ -84,6 +84,8 @@
     current?: { icon?: string; imageUrl?: string };
     /** The picture the open dialog uses was deleted here. */
     onCurrentDeleted?: (icon: IconRow) => void;
+    /** Any icon deleted here (the picker's dialog checks it against the value its field holds). */
+    onAnyDeleted?: (icon: IconRow) => void;
     /** Under the top toolbar (the picker's manage link). */
     belowToolbar?: Snippet;
     /** Under Your icons' Upload row (the picker's add-a-category form). */
@@ -97,7 +99,7 @@
   }
 
   let {
-    mode = 'manage', onchoose, current, onCurrentDeleted, belowToolbar, belowUpload,
+    mode = 'manage', onchoose, current, onCurrentDeleted, onAnyDeleted, belowToolbar, belowUpload,
     uploadCategory = $bindable(DEFAULT_CATEGORY), dialogZ, categoryBusy = $bindable(false)
   }: Props = $props();
 
@@ -438,6 +440,7 @@
   {usesOf}
   onIconDeleted={(icon) => {
     void loadUsage();
+    onAnyDeleted?.(icon);
     if (icon.imageUrl && icon.imageUrl === current?.imageUrl) onCurrentDeleted?.(icon);
   }}
   onIconSaved={(icon) => void revealIcon(icon.id)}

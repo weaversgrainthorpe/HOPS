@@ -1,7 +1,7 @@
 import { writable, readonly, get, type Readable, type Writable } from 'svelte/store';
 import type { Container, FolderNode, LayoutDashboard, LayoutNode, LayoutTab } from '$lib/types/layout';
 import { minimisedPlacement } from '$lib/layout/geometry';
-import { openInPlace, openInPlaceFor } from './openInPlace';
+import { forgetOpenInPlace, openInPlace, openInPlaceFor } from './openInPlace';
 
 /**
  * How each folder is viewed. Nothing here is ever sent to the server or saved to the layout:
@@ -116,11 +116,14 @@ export function clearFolderView(dashboardId: string, folderId: string): void {
 }
 
 /**
- * Entering edit mode: every temporary view-mode open or minimise is dropped first, so edit mode (and view
- * mode after it) shows each folder as it starts for everyone, as a reload would.
+ * Entering edit mode: every temporary view-mode open or minimise is dropped first, folders opened inside
+ * folders included, so edit mode (and view mode after it) shows each folder as it starts for everyone, as a
+ * reload would. (A tab-level folder's page stays: it is where its contents are, and nothing moves.)
  */
 export function forgetTemporaryFolderViews(): void {
   for (const st of viewStores.values()) st.set({});
+  // Folders opened inside folders too: edit mode shows every folder as it starts, at every level.
+  forgetOpenInPlace();
 }
 
 function setNav(dashboardId: string, change: (n: FolderNav) => void): void {

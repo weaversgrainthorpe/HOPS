@@ -408,7 +408,7 @@ Step by step: [Make a folder](QUICKSTART.md#step-6-make-a-folder).
 | | **Text colour** | *Auto* (default), *Light*, *Dark*. See [Text colour](#text-colour). |
 | | **Text opacity** | Fades the folder's name. |
 | | **Icon opacity** | Fades the folder's own icon (shown when it has one, or shows *A folder icon* when closed). The icons of what's inside are never faded. |
-| **Display** | **Starts** | *Open* or *Minimised*: how a folder on a tab looks to anyone who hasn't minimised or opened it themselves. |
+| **Display** | **Starts** | *Open* or *Minimised*: how a folder on a tab looks when anyone opens the page (opening or minimising it while you look lasts that visit only). |
 | | **Size when minimised** | The five sizes, as for a tile: its folder tile's size on the tab, and inside a folder whose tiles are each at their own size. |
 | | **When open, its tiles are** | *Each at its own size*: every tile and folder inside keeps its own **Size**. *All the same size*: every tile inside is shown at the **Contents size** below. A folder you make starts with each at its own size; a folder from 3.1 or earlier keeps all the same size, so it looks as it did. |
 | | **Contents size** | The five sizes. Used when everything inside is the same size. |
@@ -437,9 +437,10 @@ A folder on a tab is either open (showing its contents) or minimised
 - Outside edit mode this lasts for **this visit only**: reload the page,
   or come back later, and every folder is as it starts for everyone. To
   change how a folder starts, set **Starts** in its dialog.
-- In edit mode you see the saved layout, exactly as a reload shows it: a
-  folder you opened or minimised outside edit mode goes back to how it
-  starts when you click the pencil. There, **Minimise** and **Open**
+- In edit mode you see the saved layout, as a reload shows it: every
+  folder you opened or minimised outside edit mode, folders inside folders
+  too, goes back to how it starts when you click the pencil (a folder on a
+  tab keeps the page it was on). There, **Minimise** and **Open**
   in a folder's right-click menu, and a click on an open folder's name,
   change its saved **Starts** setting (and can be undone). To move an open
   folder, press its name and drag: a drag never minimises it. A double-click on
@@ -706,7 +707,12 @@ yet) opens the icon editor:
   category, named after the file: you'll find it in **Settings › Icons**
   and under **Your icons** in the picker, ready to use on other tiles.
 - **Icon background** puts a colour behind the icon.
-- Close it with the **×** at its top right.
+- Click **Save** to use what you chose. **Cancel** (or the **×** at its
+  top right, or Escape) closes it and keeps the icon the tile had. A
+  picture you uploaded stays in **Your icons › Uploads** either way: rename,
+  move or delete it in **Settings › Icons**.
+- If you delete, in **Browse**, the picture the tile was using, the tile's
+  editor says *Icon deleted*: choose another icon, or **No icon**.
 
 The tile's editor names the icon it uses, for example *Uploaded icon:
 Plex*. A built-in icon says *Dashboard icon: …*, and a picture from
@@ -1318,8 +1324,11 @@ take one round per tile or folder.
 
 - Click a tile or folder to select it. A plain click selects just that
   one tile or folder, as before.
-- **Tick boxes.** Point at a tile or folder and a round tick box appears in
-  its top-left corner. Click it to add the tile or folder to the selection, or take
+- **Tick boxes.** Point at a tile or folder and a round tick box appears: on
+  a tile (or a minimised folder) at the middle of its left edge (at the
+  bottom-left on a Small one), on an open folder in place of its icon, at
+  the start of its title bar (a folder with no icon: its name moves over to
+  make room). Click it to add the tile or folder to the selection, or take
   it out, without losing the others. Once something is ticked, every
   tile's and folder's tick box shows, so you can go on ticking. On a touch screen the
   tick boxes are always shown: tap one to tick it.
@@ -3722,8 +3731,8 @@ folders; many mix the two. More: [Tabs](#tabs).
 Add two or three more tiles first (any sites you like, as in the quick
 start), so there is something to tick.
 
-1. In edit mode, point at a tile: a round **tick box** appears in its
-   top-left corner. Click it. Tick two more tiles.
+1. In edit mode, point at a tile: a round **tick box** appears at the
+   middle of its left edge. Click it. Tick two more tiles.
 2. A bar at the top says how many are selected. Click **Size ▾** and choose
    **Small**: every ticked tile shrinks in one step.
 3. Click **Undo** in the toolbar. They come back as they were.
@@ -3933,8 +3942,9 @@ reached](#when-hops-cant-be-reached).
 3. Edit *My start page*, click a tile's small **pencil**, and click **Edit
    icon** in its dialog, then **Browse**. It is the same list as Settings ›
    Icons, with the same **Search**, **Category** and **Sort by**, and **From
-   address** adds a picture by its web address. Close it with the **×**,
-   click **Cancel** in the tile dialog, and leave edit mode.
+   address** adds a picture by its web address. Close the list with its
+   **×**, click **Cancel** in the Edit icon dialog, then **Cancel** in the
+   tile dialog, and leave edit mode.
 4. On your computer, make a text file called `fingerprints.csv` with these
    two lines:
 

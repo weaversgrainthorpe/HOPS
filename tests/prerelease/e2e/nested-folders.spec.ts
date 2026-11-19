@@ -412,6 +412,11 @@ test.describe('a sub-folder opens in place, a folder inside a folder', () => {
     };
     await check('viewing');
     await enterEdit(page);
+    // Entering edit mode closes folders opened inside folders (one state for everyone, as a reload): open them
+    // again in edit mode.
+    await openSub(page, 'A', 1);
+    await openSub(page, 'B', 1);
+    await openSub(page, 'C', 1);
     await check('editing');
     // The saved box is never changed by opening a sub-folder.
     const cfg = await (await page.request.get('/api/config')).json();
@@ -476,8 +481,9 @@ test.describe('a sub-folder opens in place, a folder inside a folder', () => {
   test('edit mode: right-click on a folder open in place\'s bar is its own menu (Close; Edit edits it); never the draft', async ({ page, context }) => {
     const f = await importDash(page, context, services);
     await page.goto(f.path);
-    await openSub(page, 'New folder', 3);
+    // Opened in edit mode (entering it closes folders opened inside folders: one state for everyone).
     await enterEdit(page);
+    await openSub(page, 'New folder', 3);
     const svc = node(page, f.id('svc'));
     const grip = async () => {
       const h = await box(header(inPlace(svc, f.id('nf'))));

@@ -592,7 +592,8 @@ test.describe('a tile\'s tick box stays clear of its name', () => {
         expect(apart, `${k}: tick box ${JSON.stringify(tb)} overlaps ${part} ${JSON.stringify(nb)}`).toBe(true);
       }
     }
-    // A folder's tick box is the same size as a tile's, and sits at the right end of its bar, fully inside it.
+    // A folder's tick box is the same size as a tile's, and sits in its icon's slot at the start of its bar
+    // (this folder has no icon: the slot is there in edit mode only), fully inside it.
     const folderEl = node(page, f.id('f'));
     await folderEl.locator(':scope > .folder-header h3').hover();
     // In its icon's slot at the bar's left (owner ruling 2026-11-19); its − stays at the right in edit mode.

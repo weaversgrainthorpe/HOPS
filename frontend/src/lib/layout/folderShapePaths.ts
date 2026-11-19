@@ -77,12 +77,15 @@ export function miniTabPx(tileHeightPx: number): number {
 
 /**
  * The width a tab's label asks for (folderTabRect clamps it): the name at the tab's 14 px semibold,
- * plus its padding and an icon. An untitled tab asks for nothing (the minimum tab).
+ * plus its padding and an icon. The icon's room is its slot, 24 px in both modes (edit mode draws the tick
+ * box there: Folder iconSlot), and the gap after it, so the name keeps its room. An untitled tab asks for
+ * nothing (the minimum tab).
  */
+export const TAB_ICON_ROOM_PX = 28;
 export function tabWantPx(name: string, withIcon: boolean, compact = false): number {
   const n = (name ?? '').trim();
   if (!n) return 0;
-  return Math.ceil(n.length * (compact ? 7.2 : 8) + 24 + (withIcon ? 20 : 0));
+  return Math.ceil(n.length * (compact ? 7.2 : 8) + 24 + (withIcon ? TAB_ICON_ROOM_PX : 0));
 }
 
 /** Rounded rectangle path in [x0, x0+w] × [y0, y0+h] with radius r. */

@@ -269,6 +269,8 @@ describe('phone: the more-pages note where the arrows can not be drawn', () => {
 
     // One level up (7 deep) does not page, so it has no note (that 7 levels deep fit their arrows: inPlace.test).
     expect(bar('L7').querySelector('[data-more-pages]')).toBeNull();
+    // View mode: no tick box (edit mode only).
+    expect(bar('L8').querySelector('[data-tick-box]')).toBeNull();
   });
 });
 

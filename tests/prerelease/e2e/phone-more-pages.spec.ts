@@ -55,7 +55,7 @@ test(`320 px, a folder open 8 levels deep: the note in its bar, and a tap pages 
 	const note = bar.locator(`[data-more-pages="${p}-L8"]`);
 	await expect(note).toBeVisible();
 	await expect(bar.locator('nav')).toHaveCount(0);
-	await expect(note).toHaveAttribute('aria-label', /^Level 8: more items, page 1 of \d+\./);
+	await expect(note).toHaveAttribute('aria-label', /^Level 8: more tiles, page 1 of \d+\./);
 	// It is inside the bar, and its › is drawn.
 	const bb = (await bar.boundingBox())!;
 	const nb = (await note.boundingBox())!;

@@ -1,5 +1,6 @@
 <script lang="ts">
   import Button from '$lib/components/shared/Button.svelte';
+  import { forgetTemporaryFolderViews } from '$lib/stores/folderView';
   import DestinationTree, { type TreeRow } from '$lib/components/editor/DestinationTree.svelte';
   import { linkUrlProblem } from '$lib/utils/tileUrl';
   import CopyButton from '$lib/components/shared/CopyButton.svelte';
@@ -430,6 +431,8 @@
       error = "The tile couldn't be added to your unsaved changes.";
       return;
     }
+    // As every way into edit mode: the visit's folder opens and minimises go first (one state for everyone).
+    if (!$editMode) forgetTemporaryFolderViews();
     editMode.set(true);
     writeLastTarget({ dashboardId: target.id, tabId, ...(folderId ? { folderId } : {}) });
     toast.success(`Added "${tile.name}" to your unsaved changes on ${target.name}. Save to keep it.`);

@@ -174,7 +174,9 @@ test.describe('drag and drop in ordered, paged folders', () => {
     expect(errors).toEqual([]);
   });
 
-  test('out to the tab: a tile lands at the pointer; a sub-folder this browser had open lands MINIMISED', async ({ page, context }) => {
+  // (A view-mode open no longer reaches edit mode, so an older build's stored open state stands in here; that it
+  // is ignored, and that forgetFolderMemory clears a moved-out folder's view and page, is folderView.test's.)
+  test('out to the tab: a tile lands at the pointer; a sub-folder lands MINIMISED (an older build\'s stored open state ignored)', async ({ page, context }) => {
     const f = await importDash(page, context, (id) => [
       folder(id('f'), 'Box', { x: 0, y: 0, w: 14, h: 6 }, [...kids(id, 2), folder(id('s'), 'Sub', null, kids(id, 2, 'Z'))])
     ]);

@@ -65,3 +65,34 @@ describe('TileIconField: the icon dialog changes the field only on Save', () => 
 		expect(screen.getByTestId('icon-summary-text').textContent).toContain('mdi:server');
 	});
 });
+
+describe('TileIconField: a deleted picture is never kept (R2)', () => {
+	const alpha = { id: 'ia', name: 'Alpha', icon: '', categoryId: 'uploads', imageUrl: '/icons/a.png', isPreset: false, createdAt: '' };
+	const cats = [{ id: 'uploads', name: 'Uploads', icon: 'mdi:cloud-upload-outline', order: -1, isPreset: true, createdAt: '' }];
+	for (const close of ['Cancel', 'Close', 'Escape'] as const) {
+		it(`the picture the field holds, deleted in the picker, then ${close}: shown as missing with what to do, never the old picture`, async () => {
+			api.getIcons.mockResolvedValue([structuredClone(alpha)]);
+			api.getIconCategories.mockResolvedValue(structuredClone(cats));
+			api.getIconUsage.mockResolvedValue({ fetchedAt: 'now', icons: { ia: [{ kind: 'tile', name: 'Plex', dashboard: 'Home', dashboardId: 'd1', tab: 'Main' }] } });
+			api.deleteIcon.mockResolvedValue(undefined);
+			render(TileIconField, { props: { iconUrl: '/icons/a.png' } });
+			await fireEvent.click(screen.getByRole('button', { name: /Edit icon/ }));
+			const dlg = await screen.findByRole('dialog', { name: 'Edit icon' });
+			await fireEvent.click(within(dlg).getByRole('button', { name: /Browse/ }));
+			await screen.findByRole('button', { name: 'Choose Alpha' });
+			await fireEvent.click(screen.getByRole('button', { name: 'Delete Alpha' }));
+			const del = await screen.findByRole('dialog', { name: /^Delete ".*"\?$/ });
+			api.getIcons.mockResolvedValue([]);
+			await fireEvent.click(within(del).getByRole('button', { name: 'Delete anyway' }));
+			await screen.findByTestId('icon-deleted-notice');
+			await fireEvent.click(within(screen.getByRole('dialog', { name: 'Choose an icon' })).getAllByRole('button', { name: 'Close' })[0]);
+			const edit = screen.getByRole('dialog', { name: 'Edit icon' });
+			if (close === 'Escape') await fireEvent.keyDown(edit, { key: 'Escape' });
+			else await fireEvent.click(within(edit).getAllByRole('button', { name: close })[0]);
+			await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Edit icon' })).toBeNull());
+			expect(screen.queryByTestId('icon-summary-image')).toBeNull();
+			expect(screen.getByTestId('icon-summary-text').textContent).toContain('Icon deleted');
+			expect(screen.getByTestId('icon-deleted-note').textContent).toBe('That icon ("Alpha") was deleted. Choose another, or No icon.');
+		});
+	}
+});

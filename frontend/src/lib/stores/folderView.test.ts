@@ -38,12 +38,14 @@ describe('folderView store: for this visit only (owner ruling 2026-11-19, one st
     resetFolderViewsForTests();
     expect(get(folderViewFor('d1'))).toEqual({});
   });
-  it('entering edit mode drops every temporary view first', () => {
+  it('entering edit mode drops every temporary view first, folders opened inside folders too (R4)', () => {
     setFolderView('d1', 'a', 'expanded');
     setFolderView('d2', 'b', 'collapsed');
+    openInPlace('d1', 'a', 's');
     forgetTemporaryFolderViews();
     expect(get(folderViewFor('d1'))).toEqual({});
     expect(get(folderViewFor('d2'))).toEqual({});
+    expect(get(openInPlaceFor('d1'))).toEqual({});
   });
   it('Restore removes the entry', () => {
     setFolderView('d1', 'a', 'collapsed');
@@ -117,7 +119,7 @@ describe('applyFolderViews', () => {
   });
 });
 
-// Per-browser page memory (a viewer convenience, never saved to the layout). Which folder is open
+// Page memory: for this visit only (never stored, never saved to the layout). Which folder is open
 // inside a folder is openInPlace's (never stored).
 const NAV = 'hops.folderNav.d1';
 
