@@ -389,7 +389,11 @@ export const STATES: CensusState[] = [
     id: 'dlg-detector-edit', kind: 'dialog', title: 'Edit a built-in detector', path: '/settings/discovery/detectors',
     setup: async (p) => { await settingsReady(p); await p.getByRole('button', { name: 'Edit AdGuard Home' }).click(); }
   },
-  // (dlg-category-icon is gone: Task 74 owner ruling, a category has no icon to choose.)
+  // Edit category (Task 80, owner ruling AI3): a detector category's has Name and Icon.
+  {
+    id: 'dlg-category-edit-detector', kind: 'dialog', title: 'Edit category (detector: Name and Icon)', path: '/settings/discovery/detectors',
+    setup: async (p) => { seeded('discovery-category'); await settingsReady(p); await p.getByRole('button', { name: 'Edit category Census lab' }).click(); await expect(p.getByRole('dialog')).toBeVisible(); }
+  },
   {
     id: 'dlg-fingerprint-new', kind: 'dialog', title: 'Add fingerprint', path: '/settings/discovery/fingerprints',
     setup: async (p) => { await settingsReady(p); await p.getByRole('button', { name: 'Add fingerprint' }).click(); }
@@ -467,6 +471,10 @@ export const STATES: CensusState[] = [
   {
     id: 'q-delete-category', kind: 'question', title: 'Delete a category with icons', path: '/settings/icons',
     setup: async (p) => { seeded('icon-category'); await settingsReady(p); await p.getByRole('button', { name: 'Delete category Census icons' }).click(); await expect(p.getByRole('dialog')).toBeVisible(); }
+  },
+  {
+    id: 'dlg-category-edit', kind: 'dialog', title: 'Edit category (icon: Name only)', path: '/settings/icons',
+    setup: async (p) => { seeded('icon-category'); await settingsReady(p); await p.getByRole('button', { name: 'Edit category Census icons' }).click(); await expect(p.getByRole('dialog')).toBeVisible(); }
   },
   {
     id: 'dlg-iframe', kind: 'dialog', title: 'A tile opened inside HOPS (the site is a census stub)', path: '/census', fakeHosts: /^census-frame\.example\.lan$/,

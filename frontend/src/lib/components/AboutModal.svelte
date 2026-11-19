@@ -43,6 +43,8 @@
   });
   let latest = $derived(latestLine($latestVersion, new Date(), $dateStyle));
   let offline = $derived(offlineCopyLine($offlineCopy, $isAuthenticated));
+  /** A version split after each dot and dash: it breaks only there, and only when it can't fit one line. */
+  const versionParts = (v: string) => (v.match(/[^.-]+[.-]?|[.-]/g) ?? [v]);
   let checkingNow = $state(false);
   let checkNowRefused = $state('');
   async function checkNow() {
@@ -52,6 +54,8 @@
     checkingNow = false;
   }
 </script>
+
+{#snippet versionText(v: string)}{#each versionParts(v) as part, i (i)}{part}<wbr />{/each}{/snippet}
 
 <!-- The shared dialog: its backdrop, Escape (only the topmost dialog closes), close button and portal. -->
 <Modal id="about" {onClose} size="medium">
@@ -73,16 +77,16 @@
       {#if backendVersion.split('-')[0] === frontendVersion || backendVersion === '...'}
         <div class="version-item">
           <span class="caption">Version</span>
-          <span class="value">{backendVersion === '...' ? frontendVersion : backendVersion}</span>
+          <span class="value">{@render versionText(backendVersion === '...' ? frontendVersion : backendVersion)}</span>
         </div>
       {:else}
         <div class="version-item">
           <span class="caption">This page</span>
-          <span class="value">{frontendVersion}</span>
+          <span class="value">{@render versionText(frontendVersion)}</span>
         </div>
         <div class="version-item">
           <span class="caption">HOPS server</span>
-          <span class="value">{backendVersion}</span>
+          <span class="value">{@render versionText(backendVersion)}</span>
         </div>
       {/if}
     </div>
@@ -216,9 +220,11 @@
     margin: 0;
   }
 
+  /* Centred, as the rest of About: each box as wide as its version (on one line where there is room). */
   .version-info {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
     gap: 0.75rem;
     margin-bottom: 1.5rem;
   }
@@ -228,7 +234,10 @@
     flex-direction: column;
     align-items: center;
     gap: 0.25rem;
-    padding: 0.75rem;
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+    padding: 0.75rem 1rem;
     background: var(--bg-tertiary);
     border-radius: 0.5rem;
   }
@@ -243,6 +252,10 @@
     font-weight: 600;
     font-family: var(--font-mono);
     color: var(--accent-text);
+    text-align: center;
+    /* Breaks only after a dot (its <wbr>) or a dash, and only when the line can't fit: never inside a part. */
+    overflow-wrap: normal;
+    word-break: normal;
   }
 
   /* The latest-version line: normal body text, never the version-number style above. */

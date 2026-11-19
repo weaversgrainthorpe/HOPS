@@ -28,7 +28,7 @@ describe('one way to choose an icon', () => {
 		expect(using(/<IconPickerModal\b/)).toEqual(['lib/components/admin/IconEditModal.svelte']);
 	});
 
-	it('the icon editor is opened only by THE icon field (no exceptions: categories have no icon to choose)', () => {
+	it('the icon editor is opened only by THE icon field (no exceptions: a detector category’s icon too)', () => {
 		expect(using(/<IconEditModal\b/)).toEqual(['lib/components/admin/TileIconField.svelte']);
 	});
 
@@ -44,8 +44,10 @@ describe('one way to choose an icon', () => {
 			'lib/components/editor/FolderEditModal.svelte',
 			'lib/components/admin/TabEditModal.svelte',
 			'lib/components/admin/DetectorEditModal.svelte',
-			'lib/components/FingerprintModal.svelte'
-			// (A category has no icon to choose: Task 74 owner ruling.)
+			'lib/components/FingerprintModal.svelte',
+			// Detector categories have icons (owner ruling AI3): Add a category and Edit category.
+			'lib/components/admin/CategoryAddForm.svelte',
+			'lib/components/admin/CategoryEditDialog.svelte'
 		]) {
 			expect(read(rel), rel).toMatch(/<TileIconField\b/);
 		}
@@ -101,9 +103,9 @@ describe('one way to add a category', () => {
 
 	it('pickers never rename or delete a category (Settings only, through the manage link)', () => {
 		for (const rel of ['lib/components/admin/IconPickerModal.svelte', 'lib/components/admin/BackgroundSection.svelte', 'lib/components/admin/BackgroundList.svelte']) {
-			expect(read(rel), rel).not.toMatch(/<CategoryRenameForm\b|removeCategory\(|deleteBackgroundCategory|deleteIconCategory/);
+			expect(read(rel), rel).not.toMatch(/<CategoryEditDialog\b|removeCategory\(|deleteBackgroundCategory|deleteIconCategory/);
 		}
 		// The shared icon list only passes Settings › Icons' Delete category on to the shared dialogs.
-		expect(read('lib/components/admin/IconList.svelte')).not.toMatch(/<CategoryRenameForm\b/);
+		expect(read('lib/components/admin/IconList.svelte')).not.toMatch(/<CategoryEditDialog\b/);
 	});
 });

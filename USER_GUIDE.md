@@ -692,7 +692,7 @@ yet) opens the icon editor:
   first, each with **Locate**, and you choose **Delete anyway** or
   **Cancel**). **Upload icons** puts pictures in the category chosen in
   **Upload into**. Under **Add a category**, type its **Name** and press **Add category**
-  to make a category and upload straight into it. Renaming and deleting
+  to make a category and upload straight into it. Editing and deleting
   categories is done in **Settings › Icons** (the link under **Category**).
 - **From address** (in the picker, and in **Settings › Icons**) adds a
   picture from the web: in your browser, right-click the picture and choose
@@ -1985,9 +1985,9 @@ Icons**.
   same page buttons and **Rows per page** as Settings › Icons, remembered
   per list in this browser.
 - **Your background categories**, at the bottom of the page: add a
-  category, or **Rename** or **Delete** one of your own (deleting asks where
-  its pictures should go). Built-in categories can't be renamed or deleted,
-  but you can use them.
+  category, or **Edit…** (to rename it) or **Delete** one of your own
+  (deleting asks where its pictures should go). Built-in categories can't be
+  changed or deleted, but you can use them.
 
 ### Folder backgrounds
 
@@ -2698,21 +2698,29 @@ one folder per category, named from it. HOPS has 16 built-in categories (AI,
 Media, Network and so on), each with its own icon. You can add your own under
 **Your detector categories**, at the bottom of **Settings › Discovery ›
 Detectors**. It looks and works exactly like **Your icon categories** on
-Settings › Icons and **Your background categories** on Settings › Backgrounds.
-Your own categories all show the same folder icon: there is no icon to choose.
+Settings › Icons and **Your background categories** on Settings › Backgrounds,
+except that a detector category has an icon: it shows on the category's row,
+on scan results and on the folder **Add *n* to dashboard** makes.
 
-- **Add a category**: type its **Name** and press **Add category**. A name
-  must be new, ignoring capitals, and can't be a built-in category's name.
+- **Add a category**: type its **Name**, choose its **Icon** (click **Edit
+  icon** beside it: search, **Browse**, or **Upload** your own, which goes in
+  **Your icons › Uploads**; a new category starts with the folder icon) and
+  press **Add category**. A name must be new, ignoring capitals, and can't be
+  a built-in category's name.
 - Each row says how many **detectors**, **fingerprints** and **scan results**
   use it. The scan results are counted from every scan; when only some are in
   the latest scan, the row says how many in brackets. Its buttons are
-  **Rename** and **Delete**.
+  **Edit…** and **Delete**.
+- **Edit…** opens one dialog with its **Name** and **Icon**. Change either
+  and click **Save**, or **Cancel** to leave it as it was. A category you
+  added while categories had no icon to choose shows the folder icon until
+  you edit it.
 - **Delete** asks first. If anything uses the category, choose where those
   detectors, icon fingerprints and scan results go (**Other** is offered
   first). HOPS moves them all at once, then deletes the category. While a
   scan is running, Delete is refused: delete the category when the scan
   finishes.
-- **Built-in categories** can't be renamed or deleted, but you can use them.
+- **Built-in categories** can't be changed or deleted, but you can use them.
 
 Your categories appear in every Category list: a detector's, an icon
 fingerprint's and each scan result's. Each list has **Other** first, then the

@@ -807,7 +807,7 @@ describe('Settings › Backgrounds: Edit… on a dashboard, tab or folder place'
 	});
 });
 
-// Task 60: Your categories, the same section, rename form and delete flow as Settings › Icons.
+// Task 60: Your categories, the same section, Edit category dialog and delete flow as Settings › Icons.
 describe('Settings › Backgrounds: Your categories', () => {
 	const withMine = () => {
 		const l = structuredClone(list);
@@ -827,7 +827,7 @@ describe('Settings › Backgrounds: Your categories', () => {
 			return c.textContent!.replace(/\s+/g, ' ').trim();
 		});
 		expect(rows).toEqual(['Rack photos 1 picture', 'Spare 0 pictures']);
-		expect(screen.getByText("Built-in categories can't be renamed or deleted, but you can use them.")).toBeTruthy();
+		expect(screen.getByText("Built-in categories can't be changed or deleted, but you can use them.")).toBeTruthy();
 		expect(within(ul).queryByRole('button', { name: 'Delete category Uploads' })).toBeNull();
 	});
 
@@ -867,15 +867,17 @@ describe('Settings › Backgrounds: Your categories', () => {
 		expect((await screen.findByText(/Couldn't add the category: There is already a category called "Racks"\./)).getAttribute('role')).toBe('alert');
 	});
 
-	it('renames one of your categories with the shared rename form', async () => {
+	it('Edit… renames one of your categories in the one Edit category dialog', async () => {
 		api.getBackgrounds.mockResolvedValue(withMine());
 		api.updateBackgroundCategory.mockResolvedValue(undefined);
 		render(Page);
 		await cats();
-		await fireEvent.click(screen.getByRole('button', { name: 'Rename category Spare' }));
-		const input = screen.getByLabelText('New name for Spare');
-		await fireEvent.input(input, { target: { value: 'Extra' } });
-		await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+		// Edit… opens the one Edit category dialog: Name only (no icon), Cancel and Save.
+		await fireEvent.click(screen.getByRole('button', { name: 'Edit category Spare' }));
+		const editDlg = await screen.findByRole('dialog', { name: 'Edit category' });
+		expect(within(editDlg).queryByText('Icon')).toBeNull();
+		await fireEvent.input(within(editDlg).getByLabelText('Name'), { target: { value: 'Extra' } });
+		await fireEvent.click(within(editDlg).getByRole('button', { name: 'Save' }));
 		await waitFor(() => expect(api.updateBackgroundCategory).toHaveBeenCalledWith('c-spare', { name: 'Extra' }));
 		await waitFor(() => expect(api.getBackgrounds).toHaveBeenCalledTimes(2));
 	});

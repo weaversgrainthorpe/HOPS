@@ -1,0 +1,135 @@
+<script lang="ts">
+  import { errorReason } from '$lib/utils/errors';
+  /**
+   * THE "Edit category" dialog (owner ruling AI3, 2026-11-19), opened by Edit… on a row of Your
+   * categories (YourCategories) on Settings › Icons, Settings › Backgrounds and Settings › Discovery ›
+   * Detectors: the same dialog for all three, laid out as the Edit picture dialog (EditPictureDialog).
+   *   - Name, checked as the server checks it (`nameProblem`, and not another category's name);
+   *   - Icon, only for a detector category (`withIcon`): THE icon field (TileIconField › the one icon
+   *     editor, with search, Browse and Upload); a category always has an icon, so there is no No icon;
+   *   - Cancel and Save; nothing changed: it closes without saving;
+   *   - a failed save stays open and says `Couldn't save "Name": …`.
+   */
+  import Modal from '$lib/components/shared/Modal.svelte';
+  import ActionButton from '$lib/components/shared/ActionButton.svelte';
+  import TileIconField from '$lib/components/admin/TileIconField.svelte';
+  import { toast } from '$lib/stores/toast';
+  import { nameProblem } from '$lib/icons/iconManage';
+  import { joinOneIcon, splitOneIcon } from '$lib/icons/oneIcon';
+
+  export type EditableCategory = { id: string; name: string; icon?: string };
+
+  interface Props {
+    category: EditableCategory;
+    /** Every category's name, built-in ones too: the new name must not be another's (any case). */
+    takenNames: readonly string[];
+    /** The category has an icon of its own (detector categories). */
+    withIcon?: boolean;
+    /** Saves what changed (the icon only when `withIcon`) and reloads what lists it; a failure throws. */
+    save: (id: string, change: { name?: string; icon?: string }) => Promise<void>;
+    onclose: () => void;
+  }
+
+  let { category, takenNames, withIcon = false, save, onclose }: Props = $props();
+
+  const id = $props.id();
+  const formId = `${id}-form`;
+  // The fields start from the stored values (the dialog is opened anew for each category).
+  // svelte-ignore state_referenced_locally
+  let editName = $state(category.name);
+  // svelte-ignore state_referenced_locally
+  const start = splitOneIcon(category.icon || 'mdi:folder');
+  let icon = $state<string | undefined>(start.icon);
+  let iconUrl = $state<string | undefined>(start.iconUrl);
+  let iconOpen = $state(false);
+  let error = $state('');
+  let saving = $state(false);
+
+  // Escape (or the ×) closes the icon editor first, as in the tab and folder dialogs.
+  function beforeClose(): boolean {
+    if (iconOpen) {
+      iconOpen = false;
+      return false;
+    }
+    return true;
+  }
+
+  async function submit() {
+    const problem = nameProblem(editName, 'category');
+    if (problem) {
+      error = problem;
+      return;
+    }
+    const name = editName.trim();
+    const lower = name.toLowerCase();
+    if (lower !== category.name.trim().toLowerCase() && takenNames.some((n) => n.trim().toLowerCase() === lower)) {
+      error = `There is already a category called "${name}".`;
+      return;
+    }
+    const change: { name?: string; icon?: string } = {};
+    if (name !== category.name) change.name = name;
+    if (withIcon) {
+      // A category always has an icon: an emptied field keeps the one it had.
+      const chosen = joinOneIcon(icon, iconUrl, category.icon);
+      if (chosen && chosen !== (category.icon ?? '')) change.icon = chosen;
+    }
+    if (Object.keys(change).length === 0) {
+      onclose();
+      return;
+    }
+    const was = category.name;
+    saving = true;
+    error = '';
+    try {
+      await save(category.id, change);
+    } catch (e) {
+      error = `Couldn't save "${was}": ${errorReason(e)}`;
+      saving = false;
+      return;
+    }
+    saving = false;
+    toast.success(`Saved "${change.name ?? was}"`);
+    onclose();
+  }
+</script>
+
+<Modal id={`${id}-edit-category`} title="Edit category" titleIcon="mdi:pencil" onClose={onclose} onBeforeClose={beforeClose} size="small">
+  <form id={formId} class="dialog-form" onsubmit={(e) => { e.preventDefault(); void submit(); }} data-category-edit-form>
+    <div class="field">
+      <label for={`${id}-name`}>Name</label>
+      <input
+        id={`${id}-name`}
+        type="text"
+        bind:value={editName}
+        maxlength="100"
+        autocomplete="off"
+        aria-invalid={error !== ''}
+        aria-describedby={error ? `${id}-error` : undefined}
+      />
+    </div>
+    {#if withIcon}
+      <div class="field">
+        <span class="label-text">Icon</span>
+        <TileIconField bind:icon bind:iconUrl bind:open={iconOpen} emptyIsNoIcon background={false} allowNone={false} ownerName={editName} />
+      </div>
+    {/if}
+    {#if error}<p class="field-error" id={`${id}-error`} role="alert">{error}</p>{/if}
+  </form>
+  {#snippet footer()}
+    <ActionButton action="cancel" onclick={onclose} />
+    <ActionButton action="save" type="submit" form={formId} busy={saving} />
+  {/snippet}
+</Modal>
+
+<style>
+  .field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    min-width: 0;
+  }
+
+  .field input {
+    min-width: 0;
+  }
+</style>

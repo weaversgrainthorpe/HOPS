@@ -1,7 +1,9 @@
 // Owner ruling (Task 74): the detector, icon and background categories look and work exactly the same.
 // ONE "Your … categories" section (YourCategories: the list, rename, delete with the in-use question, the
 // "Add a category" form, the hint and errors) on all three Settings pages; only the data differs. The
-// pickers draw the same add form. No category has an icon to choose.
+// pickers draw the same add form. Owner ruling AI3 (2026-11-19): detector categories have icons again,
+// shown in the list, asked for in the add form and changed in the one Edit category dialog (Edit…, on
+// all three pages; icon and background categories have the same dialog without the Icon field).
 import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
@@ -32,7 +34,7 @@ describe('one way to manage categories', () => {
 	});
 
 	it('no page builds its own list, rename or add form', () => {
-		expect(using(/<CategoryRenameForm\b/)).toEqual(['lib/components/admin/YourCategories.svelte']);
+		expect(using(/<CategoryEditDialog\b/)).toEqual(['lib/components/admin/YourCategories.svelte']);
 		expect(using(/class="cat-list"/)).toEqual(['lib/components/admin/YourCategories.svelte']);
 		// The section, and the two pickers (a category added there is uploaded into at once).
 		expect(using(/<CategoryAddForm\b/)).toEqual([
@@ -42,11 +44,29 @@ describe('one way to manage categories', () => {
 		]);
 	});
 
-	it('categories have no icon to choose', () => {
+	it('detector categories have an icon, through THE icon field, and nowhere a separate icon section', () => {
 		const form = all.find((f) => f.rel === 'lib/components/admin/CategoryAddForm.svelte')!.text;
-		expect(form).not.toMatch(/TileIconField|withIcon/);
+		const dialog = all.find((f) => f.rel === 'lib/components/admin/CategoryEditDialog.svelte')!.text;
 		const section = all.find((f) => f.rel === 'lib/components/admin/YourCategories.svelte')!.text;
-		expect(section).not.toMatch(/pickIcon|changeIcon|Change icon/);
+		const disc = all.find((f) => f.rel === 'lib/components/admin/DiscoveryCategoriesSection.svelte')!.text;
 		expect(form).toMatch(/Add a category/);
+		// The Icon field is shown only for categories with an icon, and it is THE icon field.
+		for (const t of [form, dialog]) expect(t).toMatch(/\{#if withIcon\}[\s\S]*?<TileIconField\b/);
+		expect(disc.match(/<YourCategories\b[\s\S]*?\/>/)![0]).toMatch(/^\s*withIcon$/m);
+		for (const rel of ['routes/settings/icons/+page.svelte', 'routes/settings/backgrounds/+page.svelte']) {
+			expect(all.find((f) => f.rel === rel)!.text, rel).not.toMatch(/withIcon|<TileIconField\b/);
+		}
+		// No second way to change a category's icon (the old Change icon… button and icon section).
+		for (const t of [section, disc]) expect(t).not.toMatch(/pickIcon|changeIcon|Change icon|<IconEditModal\b/);
+	});
+
+	it('one row action word on all three pages: Edit… (never Rename…)', () => {
+		const section = all.find((f) => f.rel === 'lib/components/admin/YourCategories.svelte')!.text;
+		expect(section).toMatch(/<ActionButton action="edit"/);
+		expect(section).not.toMatch(/action="rename"/);
+		const dialog = all.find((f) => f.rel === 'lib/components/admin/CategoryEditDialog.svelte')!.text;
+		// The standard dialog: Modal, Cancel then Save in the footer.
+		expect(dialog).toMatch(/<Modal\b/);
+		expect(dialog).toMatch(/action="cancel"[\s\S]*action="save"/);
 	});
 });

@@ -89,6 +89,12 @@ setup('census: sign in and seed the fixtures', async ({ page }) => {
     await ok(r, 'upload the icon "census-spare"');
   });
 
+  await step('discovery-category', async () => {
+    const r = await page.request.post('/api/discovery/categories', { headers: await csrf(page), data: { name: 'Census lab', icon: 'mdi:server-network' } });
+    await ok(r, 'create the "Census lab" detector category');
+    return { name: 'Census lab' };
+  });
+
   let helperId = '';
   await step('helper', async () => {
     const list = (await (await page.request.get('/api/helpers')).json()) as { id: string; name?: string; online: boolean }[];

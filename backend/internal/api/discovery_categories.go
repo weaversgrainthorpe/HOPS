@@ -11,10 +11,10 @@ import (
 
 // Discovery categories (admin-only):
 //   GET    /api/discovery/categories            the merged list (built-in, then yours), each with its uses
-//   POST   /api/discovery/categories            add one of yours {name}
-//   PATCH  /api/discovery/categories/{slug}     rename it {name}
-// Your categories have no icon to choose (owner ruling, Task 74): they all show discovery.UserCategoryIcon.
-// An icon an older client still sends is checked and kept in the row, never shown; an empty one is ignored.
+//   POST   /api/discovery/categories            add one of yours {name, icon}
+//   PATCH  /api/discovery/categories/{slug}     edit it {name, icon} (either may be left out)
+// Your categories have an icon (owner ruling AI3, 2026-11-19), checked as a detector's icon is: one
+// that draws. None sent on create gives discovery.UserCategoryIcon; an empty one on edit changes nothing.
 //   DELETE /api/discovery/categories/{slug}     delete; ?moveTo=<slug> says where its uses go
 // The rules are the Icons and Backgrounds categories' (discovery_categories.go in the discovery package).
 
@@ -23,15 +23,21 @@ type discoveryCategoryWire struct {
 	Uses discovery.CategoryUses `json:"uses"`
 }
 
-// discoveryCategoryIconProblem: why an icon an older client sent can't be kept in the row, or "" when
-// it can: an Iconify name, an uploaded icon or a packaged icon. Callers treat an empty one as none sent.
-func discoveryCategoryIconProblem(icon string) string {
-	switch {
-	case iconifyNamePattern.MatchString(icon), validIconImageURL(icon),
-		iconAssetPath.MatchString(icon) && strings.HasPrefix(icon, "/api/icons/dashboard/") && !strings.Contains(icon, ".."):
+// discoveryCategoryIconProblem: why a category can't have this icon, or "" when it can. The rule is a
+// detector's (detectorIconProblem, iconExistsLookup): an Iconify name, or a picture HOPS serves (one of
+// the icon library's or a packaged Dashboard Icons picture), so the folder Add to dashboard makes and the
+// scan results draw it. The icon is normalised in place, a packaged slug becoming its picture's address.
+func (r *Router) discoveryCategoryIconProblem(icon *string) string {
+	*icon = discovery.NormaliseIcon(*icon)
+	if *icon != "" && r.iconExistsLookup(*icon) {
+		if name, url := discovery.RouteTileIcon(*icon); name != "" {
+			*icon = name
+		} else {
+			*icon = url
+		}
 		return ""
 	}
-	return "That icon can't be used for a category. Choose one with the icon picker."
+	return "That icon (" + *icon + ") can't be used for a category: use an icon name such as mdi:server, or choose one with Edit icon beside Icon."
 }
 
 // categoryIconFields: the folder fields for a category's icon (an image is the folder's iconUrl).
@@ -172,9 +178,9 @@ func (r *Router) handleCreateDiscoveryCategory(w http.ResponseWriter, req *http.
 		icon = strings.TrimSpace(*b.Icon)
 	}
 	if icon == "" {
-		icon = discovery.UserCategoryIcon // not asked for any more (Task 74): the one icon of your categories
+		icon = discovery.UserCategoryIcon // none chosen: the folder
 	}
-	if p := discoveryCategoryIconProblem(icon); p != "" {
+	if p := r.discoveryCategoryIconProblem(&icon); p != "" {
 		writeJSONError(w, p, http.StatusBadRequest)
 		return
 	}
@@ -194,17 +200,17 @@ func (r *Router) handleUpdateDiscoveryCategory(w http.ResponseWriter, req *http.
 		writeDevRefusal(w, "Invalid request body", http.StatusBadRequest)
 		return
 	}
-	// An empty icon (an older client clearing the field) changes nothing: there is no icon to choose.
+	// An empty icon changes nothing: a category always has one (the icon editor keeps it when emptied).
 	if b.Icon != nil && strings.TrimSpace(*b.Icon) == "" {
 		b.Icon = nil
 	}
 	if b.Name == nil && b.Icon == nil {
-		writeJSONError(w, "Nothing to change: send a new name.", http.StatusBadRequest)
+		writeJSONError(w, "Nothing to change: send a new name or icon.", http.StatusBadRequest)
 		return
 	}
 	if b.Icon != nil {
 		icon := strings.TrimSpace(*b.Icon)
-		if p := discoveryCategoryIconProblem(icon); p != "" {
+		if p := r.discoveryCategoryIconProblem(&icon); p != "" {
 			writeJSONError(w, p, http.StatusBadRequest)
 			return
 		}

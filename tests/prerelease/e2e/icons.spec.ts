@@ -248,9 +248,13 @@ test.describe('Settings › Icons', () => {
 		const id = all.find((c: { name: string }) => c.name === `Mine ${t}`).id;
 		madeCats.push(id);
 
-		await page.getByRole('button', { name: `Rename category Mine ${t}` }).click();
-		await page.getByLabel(`New name for Mine ${t}`).fill(`Ours ${t}`);
-		await cats.getByRole('button', { name: 'Save' }).click();
+		// Edit… opens the one Edit category dialog: Name only (an icon category has no icon), Cancel and Save.
+		await page.getByRole('button', { name: `Edit category Mine ${t}` }).click();
+		const edit = page.getByRole('dialog', { name: 'Edit category' });
+		await expect(edit.getByText('Icon', { exact: true })).toHaveCount(0);
+		await edit.getByLabel('Name', { exact: true }).fill(`Ours ${t}`);
+		await edit.getByRole('button', { name: 'Save' }).click();
+		await expect(edit).toHaveCount(0);
 		const row2 = cats.getByRole('listitem').filter({ hasText: `Ours ${t}` });
 		await expect(row2).toBeVisible();
 

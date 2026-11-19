@@ -49,8 +49,9 @@
     await list?.loadList();
   };
 
-  async function renameCategory(id: string, name: string) {
-    await updateBackgroundCategory(id, { name });
+  // Edit… (the one Edit category dialog): a background category has a name only.
+  async function saveCategory(id: string, change: { name?: string }) {
+    if (change.name !== undefined) await updateBackgroundCategory(id, { name: change.name });
     await reloadList();
   }
 
@@ -95,7 +96,7 @@
     await addBackgroundCategory(name);
     await reloadList();
   }}
-  rename={renameCategory}
+  save={saveCategory}
   ondelete={(c) => void catDeleter?.remove(c, mineCounts.get(c.id) ?? 0)}
 />
 

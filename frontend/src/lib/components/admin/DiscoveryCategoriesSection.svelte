@@ -2,7 +2,8 @@
   /**
    * Discovery's "Your categories" section (at the bottom of Settings › Discovery › Detectors): the
    * shared YourCategories section and CategoryDeleteDialog that Settings › Icons and Settings ›
-   * Backgrounds use (the same section, owner ruling Task 74: only the data differs), given what uses each category: detectors,
+   * Backgrounds use (the same section, owner ruling Task 74: only the data differs; detector categories
+   * have icons, owner ruling AI3), given what uses each category: detectors,
    * icon fingerprints and scan results (and how many of those are in the latest scan).
    *
    * A category in use is deleted only after choosing where its uses go (Other first); the server
@@ -35,7 +36,7 @@
   });
 
   const cats = $derived($discoveryCategories);
-  const asRow = (c: DiscoveryCategoryInfo) => ({ id: c.slug, name: c.name });
+  const asRow = (c: DiscoveryCategoryInfo) => ({ id: c.slug, name: c.name, icon: c.icon });
   const mine = $derived(sortedCategories(cats.list.filter((c) => !c.builtin).map(asRow), []));
   const bySlug = $derived(new Map(cats.list.map((c) => [c.slug, c])));
   // Everything a delete would have to move (results in every scan).
@@ -71,13 +72,13 @@
   }
 
 
-  // No icon is asked for: your categories all show the one folder icon (owner ruling, Task 74).
-  async function create(name: string) {
-    await createDiscoveryCategory({ name });
+  // Your detector categories have an icon (owner ruling AI3): asked for in Add a category and Edit….
+  async function create(name: string, icon: string) {
+    await createDiscoveryCategory({ name, icon });
     await changed();
   }
-  async function rename(id: string, name: string) {
-    await updateDiscoveryCategory(id, { name });
+  async function save(id: string, change: { name?: string; icon?: string }) {
+    await updateDiscoveryCategory(id, change);
     await changed();
   }
   const deleteCategory = (id: string, moveTo: string) => deleteDiscoveryCategory(id, moveTo ? { moveTo } : {});
@@ -105,8 +106,9 @@
     loadFailed={!!cats.error}
     hasBuiltIns={true}
     {busy}
+    withIcon
     {create}
-    {rename}
+    {save}
     ondelete={(c) => void deleter?.remove(c, totals.get(c.id) ?? 0, !!cats.usesError)}
     {countText}
   />

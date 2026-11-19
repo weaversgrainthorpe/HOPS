@@ -55,7 +55,45 @@ test('About: Offline copy is a plain line, not a version box; the dialog wraps a
   await page.getByRole('button', { name: /^About HOPS/ }).click();
   const dlg = page.getByRole('dialog', { name: 'HOPS' });
   await expect(dlg).toBeVisible();
+  // Task 80: the Version box is centred in the dialog, as the rest of About, and as wide as its version:
+  // on one line where there is room.
+  const centredOneLine = async (oneLine: boolean) => {
+    const v = await dlg.locator('.version-item').boundingBox();
+    const b = await dlg.locator('.modal-body').evaluate((e) => {
+      const r = e.getBoundingClientRect();
+      const cs = getComputedStyle(e);
+      return { left: r.left + parseFloat(cs.paddingLeft), right: r.right - parseFloat(cs.paddingRight) - (e.offsetWidth - e.clientWidth) };
+    });
+    expect(v && Math.abs(v.x + v.width / 2 - (b.left + b.right) / 2) <= 2, 'Version box centred').toBeTruthy();
+    const value = dlg.locator('.version-item .value');
+    const rects = await value.evaluate((e) => { const r = document.createRange(); r.selectNodeContents(e); return new Set([...r.getClientRects()].map((x) => Math.round(x.top))).size; });
+    // At phone width it may wrap, but only after a dot or a dash: every line ends with one.
+    if (oneLine) expect(rects, 'version on one line').toBe(1);
+    else {
+      const ends = await value.evaluate((e) => {
+        const r = document.createRange();
+        const text = e.textContent ?? '';
+        const out: string[] = [];
+        let last = -1;
+        const walker = document.createTreeWalker(e, NodeFilter.SHOW_TEXT);
+        let i = 0;
+        for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+          for (let k = 0; k < (n.textContent ?? '').length; k++, i++) {
+            r.setStart(n, k);
+            r.setEnd(n, k + 1);
+            const top = Math.round(r.getBoundingClientRect().top);
+            if (last !== -1 && top !== last) out.push(text[i - 1]);
+            last = top;
+          }
+        }
+        return out;
+      });
+      for (const ch of ends) expect('.-', `breaks only after a dot or dash, not "${ch}"`).toContain(ch);
+    }
+  };
+  await centredOneLine(true);
   await page.setViewportSize({ width: 375, height: 800 });
+  await centredOneLine(false);
   // One Version line (the page's and the server's version are one), inside the dialog's width.
   const version = dlg.locator('.version-item');
   await expect(version).toHaveCount(1);

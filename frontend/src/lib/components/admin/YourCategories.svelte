@@ -1,19 +1,24 @@
 <script lang="ts">
   /**
-   * THE "Your … categories" section (owner ruling, Task 74): Settings › Icons, Settings › Backgrounds and
-   * Settings › Discovery › Detectors draw exactly this, and only the data differs. Your own categories,
-   * each with what it holds, Rename (CategoryRenameForm) and Delete (the page's CategoryDeleteDialog, with
-   * the in-use question and Locate); the "Add a category" form (CategoryAddForm, which the pickers draw
-   * too); the hint; and every failure. The heading names the kind ("Your detector categories"), so the
-   * three are never mixed up. A category has no icon to choose: yours all show the one folder icon.
+   * THE "Your … categories" section (owner rulings Task 74 and AI3): Settings › Icons, Settings ›
+   * Backgrounds and Settings › Discovery › Detectors draw exactly this, and only the data differs. Your
+   * own categories, each with its icon, what it holds, Edit… (CategoryEditDialog: Name, and Icon for a
+   * detector category) and Delete (the page's CategoryDeleteDialog, with the in-use question and Locate);
+   * the "Add a category" form (CategoryAddForm, which the pickers draw too); the hint; and every failure.
+   * The heading names the kind ("Your detector categories"), so the three are never mixed up. Detector
+   * categories have an icon of their own (`withIcon`); icon and background categories show the folder.
    */
   import Icon from '@iconify/svelte';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
-  import CategoryRenameForm from '$lib/components/admin/CategoryRenameForm.svelte';
+  import CategoryEditDialog from '$lib/components/admin/CategoryEditDialog.svelte';
   import CategoryAddForm from '$lib/components/admin/CategoryAddForm.svelte';
   import EmptyState from '$lib/components/shared/EmptyState.svelte';
+  import { iconSrc } from '$lib/utils/packagedIcon';
+  import { splitOneIcon } from '$lib/icons/oneIcon';
+  import { updateIconCategory } from '$lib/utils/api';
+  import { loadIconLibrary } from '$lib/icons/iconLibrary';
 
-  type Category = { id: string; name: string };
+  type Category = { id: string; name: string; icon?: string };
 
   interface Props {
     /** Which page's categories: the heading says "Your <kind> categories". */
@@ -33,10 +38,12 @@
     hasBuiltIns: boolean;
     /** A category is being deleted. */
     busy?: boolean;
-    /** Adds a category called `name` and reloads what lists it; a failure throws. */
-    create: (name: string) => Promise<string | void>;
-    /** Renames one (CategoryRenameForm's `rename`); the icon category's by default. */
-    rename?: (id: string, name: string) => Promise<void>;
+    /** Adds a category called `name` (with `icon` when `withIcon`) and reloads what lists it; a failure throws. */
+    create: (name: string, icon: string) => Promise<string | void>;
+    /** Saves Edit…'s changes and reloads what lists it; a failure throws. An icon category's by default. */
+    save?: (id: string, change: { name?: string; icon?: string }) => Promise<void>;
+    /** Your categories have an icon of their own (detector categories): shown, asked for and edited. */
+    withIcon?: boolean;
     /** Delete was pressed for `c`. */
     ondelete: (c: Category) => void;
     /** The row's count line, instead of "n icons". */
@@ -44,15 +51,28 @@
   }
 
   let {
-    kind, categories, takenNames, counts, noun, loaded, loadFailed, hasBuiltIns, busy = false, create, rename, ondelete, countText
+    kind, categories, takenNames, counts, noun, loaded, loadFailed, hasBuiltIns, busy = false, create, save, withIcon = false, ondelete, countText
   }: Props = $props();
 
-  let renamingId = $state<string | null>(null);
+  const saveIconCategory = async (id: string, change: { name?: string }) => {
+    if (change.name !== undefined) await updateIconCategory(id, { name: change.name });
+    await loadIconLibrary();
+  };
+
+  let editing = $state<Category | null>(null);
 
   const count = (n: number) => `${n} ${n === 1 ? noun.one : noun.many}`;
   const countOf = (c: Category) => (countText ? countText(c) : count(counts.get(c.id) ?? 0));
   const title = $derived(`Your ${kind} categories`);
+  const FOLDER = 'mdi:folder';
 </script>
+
+{#snippet catIcon(stored: string)}
+  {@const f = splitOneIcon(stored)}
+  <span class="cat-icon" aria-hidden="true" data-category-icon={stored}>
+    {#if f.iconUrl}<img src={iconSrc(f.iconUrl)} alt="" width="18" height="18" />{:else}<Icon icon={f.icon || FOLDER} width="18" />{/if}
+  </span>
+{/snippet}
 
 <section class="block" aria-labelledby="categories-heading">
   <h3 id="categories-heading" class="sub-title" data-categories-kind={kind}>{title}</h3>
@@ -63,30 +83,36 @@
       <ul class="cat-list" class:stale-data={loadFailed} aria-label={title}>
         {#each categories as c (c.id)}
           <li class="cat-row">
-            {#if renamingId === c.id}
-              <CategoryRenameForm category={c} {rename} onDone={() => (renamingId = null)} />
-            {:else}
-              <span class="cat-icon" aria-hidden="true"><Icon icon="mdi:folder" width="18" /></span>
-              <span class="cat-name">{c.name}</span>
-              <span class="cat-count">{countOf(c)}</span>
-              <span class="cat-actions">
-                <!-- Labelled small buttons, as Your icons' rows (a short row of two or three actions). -->
-                <ActionButton action="rename" small onclick={() => (renamingId = c.id)} ariaLabel={`Rename category ${c.name}`} />
-                <ActionButton action="delete" small onclick={() => ondelete(c)} disabled={busy} ariaLabel={`Delete category ${c.name}`} />
-              </span>
-            {/if}
+            {@render catIcon(withIcon ? c.icon || FOLDER : FOLDER)}
+            <span class="cat-name">{c.name}</span>
+            <span class="cat-count">{countOf(c)}</span>
+            <span class="cat-actions">
+              <!-- Labelled small buttons, as Your icons' rows (a short row of two actions). -->
+              <ActionButton action="edit" small onclick={() => (editing = c)} ariaLabel={`Edit category ${c.name}`} />
+              <ActionButton action="delete" small onclick={() => ondelete(c)} disabled={busy} ariaLabel={`Delete category ${c.name}`} />
+            </span>
           </li>
         {/each}
       </ul>
     {/if}
-    <CategoryAddForm {takenNames} {create} spaced={categories.length === 0} />
+    <CategoryAddForm {takenNames} {create} {withIcon} spaced={categories.length === 0} />
     {#if hasBuiltIns}
-      <p class="hint">Built-in categories can't be renamed or deleted, but you can use them.</p>
+      <p class="hint">Built-in categories can't be changed or deleted, but you can use them.</p>
     {/if}
   {:else if !loadFailed}
     <p class="muted">Loading…</p>
   {/if}
 </section>
+
+{#if editing}
+  <CategoryEditDialog
+    category={editing}
+    takenNames={takenNames}
+    {withIcon}
+    save={save ?? saveIconCategory}
+    onclose={() => (editing = null)}
+  />
+{/if}
 
 <style>
   .block {
@@ -136,6 +162,10 @@
   .cat-icon {
     display: inline-flex;
     color: var(--text-secondary);
+  }
+
+  .cat-icon img {
+    object-fit: contain;
   }
 
 

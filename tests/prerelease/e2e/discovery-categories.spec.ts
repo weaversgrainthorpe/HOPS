@@ -2,7 +2,8 @@ import { test, expect, type Page } from './fixtures';
 import { getCsrfToken } from '../helpers';
 
 // Your categories at the bottom of Settings › Discovery › Detectors (Task 63), in a real browser: add a
-// category, put an icon fingerprint in it, then delete the category, moving its uses to Other. No scan
+// category with an icon (owner ruling AI3), edit its name and icon in the one Edit category dialog, put
+// an icon fingerprint in it, then delete the category, moving its uses to Other. No scan
 // is started, so nothing touches the LAN. Everything made is cleaned up.
 
 let made: { hash?: number; categoryName?: string } = {};
@@ -21,8 +22,9 @@ test.afterEach(async ({ page, context }) => {
 
 const section = (page: Page) => page.locator('section', { has: page.getByRole('heading', { name: 'Your detector categories', level: 3 }) });
 
-test('Discovery: add a category, use it on a fingerprint, delete it moving its uses to Other', async ({ page }) => {
+test('Discovery: add a category with an icon, edit it, use it on a fingerprint, delete it moving its uses to Other', async ({ page }) => {
   const p = `dc${Date.now().toString(36)}`;
+  const firstName = `Bench ${p}`;
   const categoryName = `Lab ${p}`;
   const hash = 1_000_000 + Math.floor(Math.random() * 900_000_000);
   const printName = `E2E lab print ${p}`;
@@ -31,17 +33,48 @@ test('Discovery: add a category, use it on a fingerprint, delete it moving its u
   await page.goto('/settings/discovery/detectors');
   const s = section(page);
   await expect(s).toBeVisible();
-  await expect(s.getByText("Built-in categories can't be renamed or deleted, but you can use them.")).toBeVisible();
-  await s.getByLabel('New category name').fill(categoryName);
+  await expect(s.getByText("Built-in categories can't be changed or deleted, but you can use them.")).toBeVisible();
+  // The add form: Name, then THE icon field (starting on the folder), then Add category.
+  const form = s.locator('[data-category-add-form]');
+  await form.getByLabel('New category name').fill(firstName);
+  await expect(form.getByTestId('icon-summary-text')).toHaveText('mdi:folder');
+  await form.getByRole('button', { name: /Edit icon/ }).click();
+  let iconDlg = page.getByRole('dialog', { name: 'Edit icon' });
+  await iconDlg.getByRole('combobox', { name: /Iconify icon name/ }).fill('mdi:flask');
+  await iconDlg.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(form.getByTestId('icon-summary-text')).toHaveText('mdi:flask');
+  made.categoryName = firstName;
+  await form.getByRole('button', { name: 'Add category' }).click();
+  const list = s.getByRole('list', { name: 'Your detector categories' });
+  const firstRow = list.getByRole('listitem').filter({ hasText: firstName });
+  await expect(firstRow).toContainText('0 detectors · 0 fingerprints · 0 scan results');
+  await expect(firstRow.locator('[data-category-icon]')).toHaveAttribute('data-category-icon', 'mdi:flask');
+  await expect(firstRow.getByRole('button')).toHaveText(['Edit…', 'Delete']);
+
+  // Edit…: one dialog with Name and Icon, Cancel and Save.
+  await s.getByRole('button', { name: `Edit category ${firstName}` }).click();
+  const edit = page.getByRole('dialog', { name: 'Edit category' });
+  await expect(edit.getByRole('button', { name: 'Cancel' })).toBeVisible();
+  await edit.getByLabel('Name', { exact: true }).fill(categoryName);
+  await edit.getByRole('button', { name: /Edit icon/ }).click();
+  iconDlg = page.getByRole('dialog', { name: 'Edit icon' });
+  await iconDlg.getByRole('combobox', { name: /Iconify icon name/ }).fill('mdi:test-tube');
+  await iconDlg.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(iconDlg).toHaveCount(0);
+  await expect(edit.getByTestId('icon-summary-text')).toHaveText('mdi:test-tube');
+  await edit.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(edit).toHaveCount(0);
   made.categoryName = categoryName;
-  await s.getByRole('button', { name: 'Add category' }).click();
-  const row = s.getByRole('list', { name: 'Your detector categories' }).getByRole('listitem').filter({ hasText: categoryName });
-  await expect(row).toContainText('0 detectors · 0 fingerprints · 0 scan results');
+  const row = list.getByRole('listitem').filter({ hasText: categoryName });
+  await expect(row.locator('[data-category-icon]')).toHaveAttribute('data-category-icon', 'mdi:test-tube');
+  // The server keeps it: a reload shows the same.
+  await page.reload();
+  await expect(row.locator('[data-category-icon]')).toHaveAttribute('data-category-icon', 'mdi:test-tube');
 
   // A built-in's name is refused in plain words.
-  await s.getByLabel('New category name').fill('media');
+  await form.getByLabel('New category name').fill('media');
   await s.getByRole('button', { name: 'Add category' }).click();
-  await expect(s.getByRole('alert')).toHaveText('There is already a category called "media".');
+  await expect(form.getByRole('alert')).toHaveText('There is already a category called "media".');
 
   // Use it on a new fingerprint.
   await page.goto('/settings/discovery/fingerprints');

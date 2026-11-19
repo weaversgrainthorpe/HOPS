@@ -61,6 +61,8 @@ func TestDiscoveryCategoriesCreateRenameDelete(t *testing.T) {
 	for _, bad := range []map[string]interface{}{
 		{"name": "Lab", "icon": "javascript:alert(1)"},      // not an icon
 		{"name": "Lab", "icon": "/icons/../secret"},         // not an icon
+		{"name": "Lab", "icon": "/icons/missing.png"},       // not in the icon library: it would not draw
+		{"name": "Lab", "icon": "not-a-packaged-icon"},      // no such packaged icon
 		{"name": "media", "icon": "mdi:flask"},              // a built-in's name
 		{"name": "", "icon": "mdi:flask"},                   // empty
 		{"name": strings.Repeat("x", 101), "icon": "mdi:x"}, // too long
@@ -69,10 +71,17 @@ func TestDiscoveryCategoriesCreateRenameDelete(t *testing.T) {
 			t.Errorf("create %v: %d %v", bad, code, out)
 		}
 	}
-	// Task 74 (owner): no icon is asked for; your categories all show the one icon.
-	code, out = c.do("POST", dcPath, map[string]interface{}{"name": "Lab"})
-	if code != 201 || out["slug"] != "lab" || out["name"] != "Lab" || out["builtin"] != false || out["icon"] != "mdi:folder" {
+	// Owner ruling AI3: your categories have icons again; the one chosen is kept and shown.
+	code, out = c.do("POST", dcPath, map[string]interface{}{"name": "Lab", "icon": "MDI:Flask"})
+	if code != 201 || out["slug"] != "lab" || out["name"] != "Lab" || out["builtin"] != false || out["icon"] != "mdi:flask" {
 		t.Fatalf("create: %d %v", code, out)
+	}
+	// None chosen (an API client): the folder.
+	if code, out := c.do("POST", dcPath, map[string]interface{}{"name": "Plain"}); code != 201 || out["icon"] != "mdi:folder" {
+		t.Errorf("create without an icon: %d %v", code, out)
+	}
+	if code, out := c.do("POST", dcPath, map[string]interface{}{"name": "Slug", "icon": "proxmox"}); code != 201 || out["icon"] != "/api/icons/dashboard/proxmox.svg" {
+		t.Errorf("a packaged slug becomes its picture: %d %v", code, out)
 	}
 	if code, out := c.do("POST", dcPath, map[string]interface{}{"name": "LAB", "icon": "mdi:flask"}); code != 400 || !strings.Contains(errText(out), "already a category") {
 		t.Errorf("duplicate: %d %v", code, out)
@@ -93,9 +102,19 @@ func TestDiscoveryCategoriesCreateRenameDelete(t *testing.T) {
 		t.Errorf("result into an unknown category: %d %v", code, out)
 	}
 
-	// Rename: yours only. An icon sent by an old client is still accepted (kept), never shown (Task 74).
-	if code, out := c.do("PATCH", dcPath+"/lab", map[string]interface{}{"name": "Home lab", "icon": "mdi:test-tube"}); code != 200 || out["name"] != "Home lab" || out["icon"] != "mdi:folder" {
-		t.Fatalf("rename: %d %v", code, out)
+	// Edit (name and icon): yours only, and the icon is checked as on create.
+	if code, out := c.do("PATCH", dcPath+"/lab", map[string]interface{}{"name": "Home lab", "icon": "mdi:test-tube"}); code != 200 || out["name"] != "Home lab" || out["icon"] != "mdi:test-tube" {
+		t.Fatalf("edit: %d %v", code, out)
+	}
+	if code, out := c.do("PATCH", dcPath+"/lab", map[string]interface{}{"icon": "javascript:alert(1)"}); code != 400 || !strings.Contains(errText(out), "can't be used for a category") {
+		t.Errorf("edit with a bad icon: %d %v", code, out)
+	}
+	if code, out := c.do("PATCH", dcPath+"/lab", map[string]interface{}{"icon": "mdi:flask"}); code != 200 || out["name"] != "Home lab" || out["icon"] != "mdi:flask" {
+		t.Errorf("icon only: %d %v", code, out)
+	}
+	_, out = c.do("GET", dcPath, nil)
+	if got := catBySlug(t, out, "lab")["icon"]; got != "mdi:flask" {
+		t.Errorf("the list shows the stored icon: %v", got)
 	}
 	if code, _ := c.do("PATCH", dcPath+"/media", map[string]interface{}{"name": "Films"}); code != 403 {
 		t.Errorf("rename a built-in: %d", code)
@@ -190,11 +209,11 @@ func TestPromoteUsesYourCategoryAndNotesUnknown(t *testing.T) {
 			folders[m["name"].(string)] = m
 		}
 	}
-	// Your categories show the one icon (Task 74), whatever icon was stored for them before.
-	if f := folders["Home lab"]; f == nil || f["icon"] != "mdi:folder" || len(contentKids(f)) != 1 {
+	// The folder has your category's icon (an image is the folder's iconUrl).
+	if f := folders["Home lab"]; f == nil || f["icon"] != "mdi:flask" || len(contentKids(f)) != 1 {
 		t.Errorf("Home lab folder: %v", f)
 	}
-	if f := folders["Rack"]; f == nil || f["icon"] != "mdi:folder" {
+	if f := folders["Rack"]; f == nil || f["iconUrl"] != "/api/icons/dashboard/proxmox.svg" || f["icon"] != nil {
 		t.Errorf("Rack folder: %v", f)
 	}
 	if f := folders["Other"]; f == nil || len(contentKids(f)) != 1 {
@@ -229,17 +248,34 @@ func TestDiscoveryCategoryDeleteRefusedWhileScanning(t *testing.T) {
 	r.discoveryOrch.Release()
 }
 
-// Task 74 fix round 1 (review RT10): an empty icon from an older client changes nothing (no icon to choose).
+// An empty icon changes nothing: a category always has one.
 func TestDiscoveryCategoryEmptyIconIsNoChange(t *testing.T) {
 	h, _ := setupTestRouter(t)
 	c := newClient(t, h)
-	if code, out := c.do("POST", dcPath, map[string]interface{}{"name": "Lab"}); code != 201 {
+	if code, out := c.do("POST", dcPath, map[string]interface{}{"name": "Lab", "icon": "mdi:flask"}); code != 201 {
 		t.Fatalf("create: %d %v", code, out)
 	}
-	if code, out := c.do("PATCH", dcPath+"/lab", map[string]interface{}{"icon": ""}); code != 400 || !strings.Contains(errText(out), "send a new name") {
+	if code, out := c.do("PATCH", dcPath+"/lab", map[string]interface{}{"icon": ""}); code != 400 || !strings.Contains(errText(out), "send a new name or icon") {
 		t.Errorf("empty icon alone: %d %v", code, out)
 	}
-	if code, out := c.do("PATCH", dcPath+"/lab", map[string]interface{}{"name": "Bench", "icon": ""}); code != 200 || out["name"] != "Bench" || out["icon"] != "mdi:folder" {
+	if code, out := c.do("PATCH", dcPath+"/lab", map[string]interface{}{"name": "Bench", "icon": ""}); code != 200 || out["name"] != "Bench" || out["icon"] != "mdi:flask" {
 		t.Errorf("rename with an empty icon: %d %v", code, out)
+	}
+}
+
+// A category added while categories had no icon to choose (Task 74) was stored with the folder, or
+// (older data) with none: it shows the folder until it is edited.
+func TestDiscoveryCategoryWithoutStoredIconShowsFolder(t *testing.T) {
+	h, db := setupTestRouter(t)
+	c := newClient(t, h)
+	if _, err := db.Exec(`INSERT INTO discovery_categories (slug, name, icon, created_at) VALUES ('bare', 'Bare', '', '2026-11-18T00:00:00Z')`); err != nil {
+		t.Fatal(err)
+	}
+	_, out := c.do("GET", dcPath, nil)
+	if got := catBySlug(t, out, "bare")["icon"]; got != "mdi:folder" {
+		t.Errorf("no stored icon: %v", got)
+	}
+	if code, out := c.do("PATCH", dcPath+"/bare", map[string]interface{}{"icon": "mdi:flask"}); code != 200 || out["icon"] != "mdi:flask" {
+		t.Errorf("edited: %d %v", code, out)
 	}
 }

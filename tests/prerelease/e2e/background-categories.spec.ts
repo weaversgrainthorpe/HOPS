@@ -29,7 +29,7 @@ test('Settings › Backgrounds: add a category, upload into it, see it in the Ca
   await page.goto('/settings/backgrounds');
   const section = page.locator('section', { has: page.getByRole('heading', { name: 'Your background categories', level: 3 }) });
   await expect(section).toBeVisible();
-  await expect(section.getByText("Built-in categories can't be renamed or deleted, but you can use them.")).toBeVisible();
+  await expect(section.getByText("Built-in categories can't be changed or deleted, but you can use them.")).toBeVisible();
 
   // Add it.
   await section.getByLabel('New category name').fill(categoryName);

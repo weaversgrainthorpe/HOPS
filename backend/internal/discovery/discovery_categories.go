@@ -79,9 +79,10 @@ func DescribeUses(u CategoryUses) string {
 	return strings.Join(parts[:len(parts)-1], ", ") + " and " + parts[len(parts)-1]
 }
 
-// UserCategoryIcon is the one icon every category of your own shows (owner ruling, Task 74): as Your icon
-// categories and Your background categories, a Discovery category of your own has no icon to choose. A
-// stored icon (from before) is kept in the row but no longer shown. Built-in categories keep their own.
+// UserCategoryIcon is the icon a category of your own has when none was chosen (owner ruling AI3,
+// 2026-11-19: your Discovery categories have icons again, chosen in Add a category and Edit…). A
+// category added while categories had no icon to choose (Task 74) was stored with this one, and an
+// empty stored icon reads as this one, so it shows the folder until you edit it.
 const UserCategoryIcon = "mdi:folder"
 
 // userCategories reads your own categories, by name ignoring case.
@@ -101,7 +102,9 @@ func (s *Store) userCategories(q interface {
 			return nil, fmt.Errorf("read your categories: %w", err)
 		}
 		c.CreatedAt = created.String
-		c.Icon = UserCategoryIcon
+		if strings.TrimSpace(c.Icon) == "" {
+			c.Icon = UserCategoryIcon
+		}
 		out = append(out, c)
 	}
 	if err := rows.Err(); err != nil {
@@ -275,7 +278,6 @@ func (s *Store) CreateCategory(name, icon string) (CategoryInfo, error) {
 		c.Slug, c.DisplayName, c.Icon, c.CreatedAt); err != nil {
 		return CategoryInfo{}, fmt.Errorf("add the category: %w", err)
 	}
-	c.Icon = UserCategoryIcon
 	return c, nil
 }
 
@@ -310,12 +312,11 @@ func (s *Store) UpdateCategory(slug string, name, icon *string) (CategoryInfo, e
 		}
 		cur.DisplayName = n
 	}
-	// The stored icon changes only when one is sent (an old client); it is never shown (UserCategoryIcon).
-	q, args := `UPDATE discovery_categories SET name = ? WHERE slug = ?`, []any{cur.DisplayName, slug}
-	if icon != nil {
-		q, args = `UPDATE discovery_categories SET name = ?, icon = ? WHERE slug = ?`, []any{cur.DisplayName, *icon, slug}
+	// An empty icon leaves the one it has (the caller turns "" into nil).
+	if icon != nil && *icon != "" {
+		cur.Icon = *icon
 	}
-	res, err := s.db.Exec(q, args...)
+	res, err := s.db.Exec(`UPDATE discovery_categories SET name = ?, icon = ? WHERE slug = ?`, cur.DisplayName, cur.Icon, slug)
 	if err != nil {
 		return CategoryInfo{}, fmt.Errorf("save the category: %w", err)
 	}

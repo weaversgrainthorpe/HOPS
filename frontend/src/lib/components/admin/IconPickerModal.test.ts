@@ -300,7 +300,7 @@ describe('one shared list in both places', () => {
 		expect(page).toContain('<IconList');
 		for (const name of ['IconManageDialogs', 'IconFromAddress', 'PackagedIcons']) expect(list).toContain(`<${name}`);
 		expect(page).toContain('<YourCategories');
-		expect(src('./YourCategories.svelte')).toContain('<CategoryRenameForm');
+		expect(src('./YourCategories.svelte')).toContain('<CategoryEditDialog');
 		expect(src('./IconManageDialogs.svelte')).toContain('<CategoryDeleteDialog');
 		// No second copy of the dialogs.
 		for (const s of [picker, page, list]) {

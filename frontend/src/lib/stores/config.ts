@@ -753,10 +753,43 @@ export function showSaveWarning(warning: string): void {
   if (get(config)) void refreshNotices();
 }
 
-async function refreshNotices(): Promise<void> {
+/**
+ * A setting changed in another tab or browser (AU7): when this tab comes back (it becomes visible again,
+ * or the window gets focus), the server-computed settings are read once more (the date and time style,
+ * the signed-out buttons, each dashboard's display block, the notices), so nothing keeps showing the old
+ * value until a reload. Once per return, never on a timer: leaving (hidden or blur) arms it, and the
+ * first of visibilitychange or focus on the way back uses it. A viewer page holding only some dashboards
+ * reads the light index (its own dashboard plus the index), as its load did. A failed read keeps the old
+ * values and says so (refreshNotices' toast and noticesStale). Returns the uninstaller.
+ */
+export function refreshSettingsOnReturn(win: Window = window, doc: Document = document): () => void {
+  let away = doc.visibilityState === 'hidden';
+  const leave = () => {
+    away = true;
+  };
+  const back = () => {
+    if (!away || doc.visibilityState === 'hidden') return;
+    away = false;
+    // Nothing held yet, or a read already on its way (it brings the fresh values itself).
+    if (get(config) === null || configReadRunning()) return;
+    void refreshNotices(hasPartialDashboards(get(config)));
+  };
+  const onVisibility = () => (doc.visibilityState === 'hidden' ? leave() : back());
+  doc.addEventListener('visibilitychange', onVisibility);
+  win.addEventListener('blur', leave);
+  win.addEventListener('focus', back);
+  return () => {
+    doc.removeEventListener('visibilitychange', onVisibility);
+    win.removeEventListener('blur', leave);
+    win.removeEventListener('focus', back);
+  };
+}
+
+async function refreshNotices(light = false): Promise<void> {
   const mine = ++refreshSeq;
   try {
-    const fresh = await getConfig();
+    // A viewer page holding an index reads the index again (its own dashboard plus the rest's entries).
+    const fresh = light ? (await getConfigFor(viewerKey())).config : await getConfig();
     if (mine !== refreshSeq) return; // superseded: a newer read owns the result
     if (isKept(fresh)) {
       showingKept.set(true);
@@ -764,7 +797,8 @@ async function refreshNotices(): Promise<void> {
     } else {
       rememberButtons(fresh);
     }
-    const freshDisplay = new Map((fresh.dashboards ?? []).map((d) => [d.id, d.display] as const));
+    // Only dashboards the answer carries a display block for (an index entry has none: the held one stays).
+    const freshDisplay = new Map((fresh.dashboards ?? []).filter((d) => !light || d.display !== undefined).map((d) => [d.id, d.display] as const));
     config.update((c) => {
       if (!c) return c;
       const { notices: _old, noticesUnreadable: _u, signedOutButtons: _b, dateStyle: _ds, ...rest } = c;

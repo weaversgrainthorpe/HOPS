@@ -523,9 +523,12 @@ describe('/settings/icons', () => {
 		await waitFor(() => expect(api.createIconCategory).toHaveBeenCalled());
 		expect(api.createIconCategory.mock.calls[0][0]).toMatchObject({ name: 'Fresh', icon: 'mdi:folder-outline', order: 22 });
 
-		await fireEvent.click(screen.getByRole('button', { name: 'Rename category Spare' }));
-		await fireEvent.input(screen.getByLabelText('New name for Spare'), { target: { value: 'Extra' } });
-		await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+		// Edit… opens the one Edit category dialog: Name only (no icon), Cancel and Save.
+		await fireEvent.click(screen.getByRole('button', { name: 'Edit category Spare' }));
+		const editDlg = await screen.findByRole('dialog', { name: 'Edit category' });
+		expect(within(editDlg).queryByText('Icon')).toBeNull();
+		await fireEvent.input(within(editDlg).getByLabelText('Name'), { target: { value: 'Extra' } });
+		await fireEvent.click(within(editDlg).getByRole('button', { name: 'Save' }));
 		await waitFor(() => expect(api.updateIconCategory).toHaveBeenCalledWith('spare', { name: 'Extra' }));
 
 		await fireEvent.click(screen.getByRole('button', { name: 'Delete category Mine' }));

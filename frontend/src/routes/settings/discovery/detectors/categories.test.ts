@@ -1,6 +1,6 @@
 // Task 63: Your categories at the bottom of Settings › Discovery › Detectors, the same section,
-// rename form and delete flow as Settings › Icons and Settings › Backgrounds, with icons and
-// what uses each category. Every Category drop-down reads the server's list.
+// Edit category dialog and delete flow as Settings › Icons and Settings › Backgrounds, with icons
+// (owner ruling AI3) and what uses each category. Every Category drop-down reads the server's list.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/svelte';
 import { writable } from 'svelte/store';
@@ -54,7 +54,7 @@ beforeEach(() => {
 });
 
 const section = () => screen.findByRole('list', { name: 'Your detector categories' });
-/** A row's words without its buttons (Rename…, Change icon…, Delete). */
+/** A row's words without its buttons (Edit…, Delete). */
 const rowText = (li: Element) => {
   const c = li.cloneNode(true) as Element;
   c.querySelectorAll('button').forEach((b) => b.remove());
@@ -62,20 +62,21 @@ const rowText = (li: Element) => {
 };
 
 describe('Settings › Discovery › Detectors: Your categories', () => {
-  it('lists your own categories with their uses (no icon to choose: Task 74), and the shared built-in hint', async () => {
+  it('lists your own categories with their icons and uses, and the shared built-in hint', async () => {
     render(Page);
     const ul = await section();
     expect([...ul.querySelectorAll(':scope > li')].map(rowText)).toEqual([
       'Lab 1 detector · 2 fingerprints · 3 scan results (1 in the latest scan)',
       'Spare 0 detectors · 0 fingerprints · 0 scan results',
     ]);
+    // Each shows its own icon (owner ruling AI3), as the built-in ones do.
+    expect([...ul.querySelectorAll('[data-category-icon]')].map((e) => e.getAttribute('data-category-icon'))).toEqual(['mdi:flask', 'mdi:folder']);
     expect(within(ul).queryByRole('button', { name: 'Change the icon of category Lab' })).toBeNull();
-    expect(within(ul).getByRole('button', { name: 'Rename category Lab' })).toBeTruthy();
-    // Labelled small buttons, as Your icons' rows; Rename has its own icon (the pencil is Edit… alone).
+    // Labelled small buttons, as Your icons' rows: Edit… (it opens a dialog) and Delete.
     const lab = ul.querySelector(':scope > li')!;
-    expect([...lab.querySelectorAll('button')].map((b) => b.textContent!.trim())).toEqual(['Rename…', 'Delete']);
-    expect(lab.querySelector('button[data-action="rename"]')!.getAttribute('data-icon')).not.toBe('mdi:pencil');
-    expect(screen.getByText("Built-in categories can't be renamed or deleted, but you can use them.")).toBeTruthy();
+    expect([...lab.querySelectorAll('button')].map((b) => b.textContent!.trim())).toEqual(['Edit…', 'Delete']);
+    expect(within(ul).getByRole('button', { name: 'Edit category Lab' })).toBeTruthy();
+    expect(screen.getByText("Built-in categories can't be changed or deleted, but you can use them.")).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Your detector categories' })).toBeTruthy();
     expect(screen.queryByRole('list', { name: 'Built-in categories' })).toBeNull();
     expect(within(ul).queryByRole('button', { name: 'Delete category Media' })).toBeNull();
@@ -83,7 +84,7 @@ describe('Settings › Discovery › Detectors: Your categories', () => {
     expect(screen.getAllByText('Lab').length).toBeGreaterThan(1);
   });
 
-  it('creates a category with a name only (the one add form); a taken or built-in name is refused first', async () => {
+  it('creates a category with a name and an icon (the one add form, folder to start); a taken or built-in name is refused first', async () => {
     render(Page);
     await section();
     await fireEvent.input(screen.getByLabelText('New category name'), { target: { value: 'media' } });
@@ -94,18 +95,43 @@ describe('Settings › Discovery › Detectors: Your categories', () => {
     m.getDiscoveryCategories.mockResolvedValue(categoryList([{ slug: 'rack', name: 'Rack' }]));
     await fireEvent.input(screen.getByLabelText('New category name'), { target: { value: ' Rack ' } });
     await fireEvent.click(screen.getByRole('button', { name: 'Add category' }));
-    await waitFor(() => expect(m.createDiscoveryCategory).toHaveBeenCalledWith({ name: 'Rack' }));
+    // The Icon field is THE icon field, starting on the folder.
+    const form = document.querySelector('[data-category-add-form]') as HTMLElement;
+    expect(within(form).getByText('Icon')).toBeTruthy();
+    expect(within(form).getByRole('button', { name: /Edit icon/ })).toBeTruthy();
+    await waitFor(() => expect(m.createDiscoveryCategory).toHaveBeenCalledWith({ name: 'Rack', icon: 'mdi:folder' }));
     await waitFor(async () => expect((await section()).textContent).toContain('Rack'));
   });
 
-  it('renames one with the shared rename form', async () => {
+  it('Edit… opens the one Edit category dialog: Name and Icon, Cancel and Save', async () => {
     m.updateDiscoveryCategory.mockResolvedValue({});
     render(Page);
     await section();
-    await fireEvent.click(screen.getByRole('button', { name: 'Rename category Spare' }));
-    await fireEvent.input(screen.getByLabelText('New name for Spare'), { target: { value: 'Extra' } });
-    await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Edit category Spare' }));
+    const dlg = await screen.findByRole('dialog', { name: 'Edit category' });
+    expect(within(dlg).getByText('Icon')).toBeTruthy();
+    expect(within(dlg).getByRole('button', { name: /Edit icon/ })).toBeTruthy();
+    expect(within(dlg).getByRole('button', { name: 'Cancel' })).toBeTruthy();
+    await fireEvent.input(within(dlg).getByLabelText('Name'), { target: { value: 'Extra' } });
+    await fireEvent.click(within(dlg).getByRole('button', { name: 'Save' }));
+    // Only what changed is sent: the icon stayed the folder.
     await waitFor(() => expect(m.updateDiscoveryCategory).toHaveBeenCalledWith('spare', { name: 'Extra' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Edit category' })).toBeNull());
+  });
+
+  it('a failed save stays open and says why; a name already taken is refused first', async () => {
+    m.updateDiscoveryCategory.mockRejectedValue(new Error('disk full'));
+    render(Page);
+    await section();
+    await fireEvent.click(screen.getByRole('button', { name: 'Edit category Spare' }));
+    const dlg = await screen.findByRole('dialog', { name: 'Edit category' });
+    await fireEvent.input(within(dlg).getByLabelText('Name'), { target: { value: 'lab' } });
+    await fireEvent.click(within(dlg).getByRole('button', { name: 'Save' }));
+    expect((await within(dlg).findByRole('alert')).textContent).toBe('There is already a category called "lab".');
+    await fireEvent.input(within(dlg).getByLabelText('Name'), { target: { value: 'Extra' } });
+    await fireEvent.click(within(dlg).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(within(dlg).getByRole('alert').textContent).toContain('Couldn\'t save "Spare": disk full'));
+    expect(screen.getByRole('dialog', { name: 'Edit category' })).toBeTruthy();
   });
 
   it('an unused category is deleted after the shared delete question', async () => {
