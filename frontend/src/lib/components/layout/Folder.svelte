@@ -603,15 +603,18 @@
     return t;
   });
   /**
-   * What edit mode's tick box takes in its bar before the name beyond view mode (px), worked out for a bar (a tab
-   * shape drawn with its tab keeps the same, unused): a folder with no icon's 24 px slot and its gap, and its move
-   * right of its parent's box (tickShiftPx's rule; the parent's box from parentTick, in both modes). Not on phones.
+   * What edit mode's tick box takes in its bar before the name beyond view mode (px), for a folder with no icon
+   * only (a tab shape drawn with its tab keeps the same, unused): its 24 px slot and its gap, and its move right of
+   * its parent's box (tickShiftPx's rule; the parent's box from parentTick, in both modes). Not on phones.
    */
   const tickRoomPx = $derived.by((): number => {
     if (!inPlace || !block || phoneView) return 0;
     const c = parent.unitPx;
     const hasIcon = folder.showTitle !== false && !!(folder.iconUrl || folder.icon);
-    const slot = hasIcon ? 0 : 24 + c * 0.2;
+    // A folder with an icon keeps no room (owner ruling, review N1): its move right (edit mode only) is taken from
+    // its name, which ellipses (the whole name on hover).
+    if (hasIcon) return 0;
+    const slot = 24 + c * 0.2;
     const pl = parentTick?.boxLeftPx;
     let shift = 0;
     if (topLeft && pl !== null && pl !== undefined && c * 0.875 - 0.5 < 24.5 && c * 0.75 - 1 >= 15.5) {
@@ -2601,14 +2604,24 @@
   /* A folder open in place on a tab's cells: its bar's chrome is whole cells (ruling E), so its icon's slot keeps
      the icon's own width in both modes (a 24 px slot would raise every folder's minimum, NESTED_BAR_MIN_CELLS).
      Its tick box lies over the bar's left padding and the icon (from the bar's inner edge), which together are
-     always at least as wide, so the name never moves and no room is kept (owner: none in view mode). A folder
-     with no icon: its slot is 24 px in edit mode and the name starts after it (the owner's accepted case).
+     always at least as wide, so the name does not move and no room is kept (owner: none in view mode), except
+     in its parent's top-left cell on 22–28 px cells, where edit mode moves the box and the name right of its
+     parent's box (the name ellipses; its whole name on hover). A folder with no icon: its slot is 24 px in edit
+     mode and the name starts after it (the owner's accepted case; only what its name's least room can't give
+     is kept in view mode: innerNavBudgetPx tickRoomPx).
      Down, a 24 px box starts at the folder's own top edge where the bar is shorter than 24 px (it may reach the
      first inner item's border or padding, never its content). On phone-sized cells (a bar under 15.5 px: 16 and
      20 px cells) the box is drawn as tall as the bar's other controls (TickBox --tick-draw), centred in the bar,
      covering nothing below it; its target stays 24 px (owner ruling 2026-11-19). */
   .folder.inplace.cells .inplace-header {
-    --tick-draw: max(var(--ctl), min(24px, calc((var(--bar) - 15.49px) * 1000)));
+    --tick-draw: min(24px, max(var(--ctl), min(24px, calc((var(--bar) - 15.49px) * 1000))));
+    /* Its 24 px-wide target, as its −'s: from the folder's own top edge (relative to the drawn box: wherever the
+       box is placed in the bar), down to where the first inner row starts at most (its bar, 1 px border and top
+       padding: 7/8 of a cell less 0.5 px) — never above the folder, over its first row or into its parent's. */
+    /* (From the box's padding edge: inside its 2 px border, TickBox.) */
+    --tick-target-top: calc(min(0px, calc(var(--tick-draw) / 2 - var(--bar) / 2 - 1px)) - 2px);
+    --tick-target-h: min(24px, calc(var(--nest-cell) * 0.875 - 0.5px));
+    --tick-target-y: 0px;
   }
   .folder.inplace.cells .inplace-header > .icon-slot {
     min-width: 0;

@@ -127,7 +127,6 @@ function commit(dashboardId: string, next: OpenMap): void {
   ps.set(kept);
 }
 
-/** Test hook: a fresh start, as after a reload. */
 /**
  * Entering edit mode (owner ruling 2026-11-19, one state for everyone): every folder opened inside a folder
  * in view mode closes, so edit mode shows the saved layout as a reload would. Their pages go with them.
@@ -137,6 +136,7 @@ export function forgetOpenInPlace(): void {
   for (const s of pageStores.values()) s.set({});
 }
 
+/** Test hook: a fresh start, as after a reload. */
 export function resetOpenInPlaceForTests(): void {
   stores.clear();
   pageStores.clear();

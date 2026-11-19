@@ -1060,6 +1060,18 @@ test.describe('a folder\'s tick box: not clipped, over no neighbour, a 24 px tar
         const meets = (a: DOMRect, b: DOMRect) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.5;
         const notSized: string[] = [];
         const outside: string[] = [];
+        // A tick box's target: its ::before (24 px wide; on a thin in-place bar, from the folder's top edge down to
+        // its first inner row at most, as its −'s: review N2), as a page rectangle.
+        const targetOf = (e: Element) => {
+          const b = e.getBoundingClientRect();
+          const cs = getComputedStyle(e, '::before');
+          const m = /matrix\(([^)]+)\)/.exec(cs.transform);
+          const [tx, ty] = m ? m[1].split(',').slice(4).map(Number) : [0, 0];
+          const w = parseFloat(cs.width), h = parseFloat(cs.height);
+          // (left / top are from the box's padding edge: inside its border.)
+          const own = getComputedStyle(e);
+          return new DOMRect(b.left + parseFloat(own.borderLeftWidth) + parseFloat(cs.left) + tx, b.top + parseFloat(own.borderTopWidth) + parseFloat(cs.top) + ty, w, h);
+        };
         for (const el of all) {
           const folder = el.closest('[data-node-id]')!;
           const id = folder.getAttribute('data-node-id');
@@ -1072,11 +1084,23 @@ test.describe('a folder\'s tick box: not clipped, over no neighbour, a 24 px tar
           if (thin) {
             if (Math.abs(r.width - r.height) > 0.5 || r.top < hb!.top - 0.5 || r.bottom > hb!.bottom + 0.5) notSized.push(`${id}: ${r.width.toFixed(1)} x ${r.height.toFixed(1)} not inside its ${hb!.height.toFixed(1)} px bar`);
           } else if (Math.abs(r.width - 24) > 0.5 || Math.abs(r.height - 24) > 0.5) notSized.push(`${id}: ${r.width.toFixed(1)} x ${r.height.toFixed(1)}`);
-          const tcs = getComputedStyle(el, '::before');
-          if (!(parseFloat(tcs.width) >= 24 && parseFloat(tcs.height) >= 24)) notSized.push(`${id}: target ${tcs.width} x ${tcs.height}`);
+          const t = targetOf(el);
           const fr = folder.getBoundingClientRect();
-          // Inside its folder, on every side (no box rises into its parent: R1).
+          // Its target: 24 px wide. On a folder open in place on cells (a bar under 24 px), as its −'s: from the
+          // folder's top edge, 24 px tall or down to where its first inner row starts, whichever is less. Elsewhere
+          // 24 x 24 px over the drawn box.
+          if (t.width < 23.5) notSized.push(`${id}: target ${t.width.toFixed(1)} px wide`);
+          if (el.closest('.folder.inplace.cells')) {
+            const firstRow = Math.min(...[...folder.querySelectorAll(':scope > .inplace-body [data-node-id]')].map((n) => n.getBoundingClientRect().top), fr.top + 24);
+            if (Math.abs(t.top - fr.top) > 0.5) notSized.push(`${id}: target starts ${(t.top - fr.top).toFixed(1)} px from its folder's top`);
+            if (t.height < Math.min(24, firstRow - fr.top) - 0.5) notSized.push(`${id}: target ${t.height.toFixed(1)} px tall`);
+          } else {
+            if (t.height < 23.5) notSized.push(`${id}: target ${t.height.toFixed(1)} px tall`);
+            if (t.left > r.left + 0.5 || t.right < r.right - 0.5 || t.top > r.top + 0.5 || t.bottom < r.bottom - 0.5) notSized.push(`${id}: target does not cover the box`);
+          }
+          // Inside its folder, on every side, the drawn box and its target (no box rises into its parent: R1, N2).
           if (r.left < fr.left - 0.5 || r.right > fr.right + 0.5 || r.top < fr.top - 0.5 || r.bottom > fr.bottom + 0.5) outside.push(`${id}: tick box outside its folder`);
+          if (t.left < fr.left - 0.5 || t.right > fr.right + 0.5 || t.top < fr.top - 0.5 || t.bottom > fr.bottom + 0.5) outside.push(`${id}: its target reaches outside its folder`);
           // Clipped: any ancestor that clips its overflow and does not hold the whole drawn box.
           for (let a = el.parentElement; a && a !== document.body; a = a.parentElement) {
             const cs = getComputedStyle(a);
@@ -1108,11 +1132,12 @@ test.describe('a folder\'s tick box: not clipped, over no neighbour, a 24 px tar
               if (e.matches('svg, img, input, select, [data-edit-handle], [data-tick-box], button:not(.entry):not(.folder-collapsed-tile)')) return true;
               return [...e.childNodes].some((c) => c.nodeType === Node.TEXT_NODE && (c.textContent ?? '').trim() !== '');
             });
+          // (The target, which holds the drawn box: no tap meant for the folder lands on an inner item's content.)
           for (const n of folder.querySelectorAll('[data-node-id]')) {
-            if (!meets(r, n.getBoundingClientRect())) continue;
+            if (!meets(t, n.getBoundingClientRect())) continue;
             for (const c of content(n)) {
               const cr = c.getBoundingClientRect();
-              if (cr.width > 0 && cr.height > 0 && meets(r, cr))
+              if (cr.width > 0 && cr.height > 0 && meets(t, cr))
                 overInner.push(`${id} over ${n.getAttribute('data-node-id')}'s ${c.tagName.toLowerCase()}.${String(c.getAttribute('class') ?? '').split(' ')[0]} (bar ${bar.getBoundingClientRect().height.toFixed(1)} px)`);
             }
           }
@@ -1134,6 +1159,11 @@ test.describe('a folder\'s tick box: not clipped, over no neighbour, a 24 px tar
         for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
           const a = boxes[i].r, b = boxes[j].r;
           if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0) touching.push(`${boxes[i].id} and ${boxes[j].id}`);
+        }
+        // No target overlaps another target (a tap always lands on one tick box).
+        const targets = [...document.querySelectorAll('.tab-canvas [data-tick-box]')].map((e) => ({ id: e.closest('[data-node-id]')?.getAttribute('data-node-id'), r: targetOf(e) }));
+        for (let i = 0; i < targets.length; i++) for (let j = i + 1; j < targets.length; j++) {
+          if (meets(targets[i].r, targets[j].r)) touching.push(`targets of ${targets[i].id} and ${targets[j].id}`);
         }
         return { onTab: onTab.length, inPlace: inPlace.length, tabbed: tabbed.length, all: all.length, clipped, over, covers, notSized, outside, overInner, touching };
       });

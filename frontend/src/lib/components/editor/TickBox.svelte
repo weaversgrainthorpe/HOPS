@@ -147,10 +147,12 @@
     content: '';
     position: absolute;
     left: 50%;
-    top: 50%;
+    /* A thin bar (a folder open in place) places it from its folder's top edge, no deeper than its first inner
+       row, as its −'s (--tick-target-top / -h / -y); everywhere else it is centred on the box. */
+    top: var(--tick-target-top, 50%);
     width: 24px;
-    height: 24px;
-    transform: translate(-50%, -50%);
+    height: var(--tick-target-h, 24px);
+    transform: translate(-50%, var(--tick-target-y, -50%));
   }
   /* Ticked: a bold tick in --on-accent (>= 4.5:1 on --accent-solid in every preset), ringed in the same
      colour so it stands out on any folder or tile colour behind it. */
