@@ -2773,6 +2773,15 @@ site icon number, a name, a category and an icon. A detector's own site
 icon numbers are checked first; this list is the fallback, and gives *Medium*
 confidence.
 
+- **Where the icon number comes from.** Every site icon a scan shows has a
+  number, shown on its row in [Diagnostics](#diagnostics). It is the number
+  of the site's `/favicon.ico` when it has one, else the number of the icon
+  the site's page names (the one you see on the row). The next scan matches
+  on that same number. The easiest way to add a fingerprint is to click
+  **Recognise this icon…** on that row, which fills the number in. A row
+  whose site icon couldn't be read says "No icon number: this site's icon
+  couldn't be read." Older results may have no number: run a new scan.
+
 - **Browse and search.** Search by name, icon number or category
   (**Found n of m** says how many are left), and show **All**,
   **Built-in**, **Yours** or **Imported**. Choose how many show with
