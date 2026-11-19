@@ -936,7 +936,7 @@ describe('a tab-shape folder open in place keeps its tab look (Jonathan 2026-11-
     await fireEvent.click(within(nav).getByRole('button', { name: 'Next page' }));
     expect(inPlaceEl(container, 's')!.querySelector('.inplace-body')!.getAttribute('data-folder-page')).toBe('1');
   });
-  it('edit mode: its tick box is at the bar\'s right end, beside the handle (the tab keeps its look and its bar keeps its room); ticking keeps the rest', async () => {
+  it('edit mode: its tick box is in its tab, which it keeps as in view mode (its bar keeps its room); ticking keeps the rest', async () => {
     const tree = () => [folder('f', [kid('a'), sub('s', kids(40, 'x'), { ...own, shape: 'folder-open', tabPosition: 'right' })], own)];
     openInPlace('d1', 'f', 's');
     const view = await renderTab(tree());
@@ -946,8 +946,8 @@ describe('a tab-shape folder open in place keeps its tab look (Jonathan 2026-11-
     const h = head(container, 's');
     const t = h.querySelector('[data-folder-tab="s"]') as HTMLElement;
     expect(t).not.toBeNull();
-    expect(t.querySelector('[data-tick-box]')).toBeNull(); // not in the tab
-    const box = within(h.querySelector(':scope > .tick-slot') as HTMLElement).getByRole('checkbox', { name: 'Select s' });
+    expect(h.querySelector(':scope > [data-tick-box]')).toBeNull(); // not in the bar
+    const box = within(t).getByRole('checkbox', { name: 'Select s' });
     expect(head(container, 's').querySelector(':scope > nav.inplace-pages')!.textContent).toBe(viewNav);
     toggleNode('a', true);
     await fireEvent.click(box);
@@ -1983,5 +1983,39 @@ describe('Task 34: preview items are mini tiles', () => {
     const { container } = await renderTab([folder('f', [kid('up', { statusCheck: { enabled: true } })], { display: 'collapsed' })]);
     const t = el(container, 'f').querySelector('.folder-collapsed-tile') as HTMLElement;
     expect(t.querySelector('[data-mini-wrap] [data-mini-dot="status"]')).not.toBeNull();
+  });
+});
+
+// Owner ruling 2026-11-19: an open folder's tick box takes its icon's slot at the start of its bar in edit
+// mode (the icon kept, unseen, so the slot keeps its width); the − stays at the right. A folder with no icon
+// has the slot in edit mode only.
+describe('an open folder\'s tick box takes its icon\'s slot', () => {
+  it('with an icon: the same slot in both modes, the icon in view mode, the tick box in edit mode; the − stays', async () => {
+    const tree = () => [folder('f', [kid('a')], { icon: 'mdi:server' })];
+    const view = await renderTab(tree());
+    const vbar = el(view.container, 'f').querySelector(':scope > .folder-header') as HTMLElement;
+    const vslot = vbar.querySelector(':scope > .icon-slot') as HTMLElement;
+    expect(vslot.querySelector('.folder-icon-backing')).not.toBeNull();
+    expect(vslot.querySelector('[data-tick-box]')).toBeNull();
+    view.unmount();
+    const { container } = await renderEditing(tree());
+    const bar = el(container, 'f').querySelector(':scope > .folder-header') as HTMLElement;
+    const slot = bar.querySelector(':scope > .icon-slot') as HTMLElement;
+    expect(slot.classList.contains('no-icon')).toBe(false);
+    expect(slot.querySelector('.folder-icon-backing')).not.toBeNull(); // kept, unseen (CSS), for its width
+    expect(within(slot).getByRole('checkbox', { name: 'Select f' })).toBeInTheDocument();
+    expect(bar.firstElementChild).toBe(slot); // at the start of the bar
+    expect(within(bar).getByRole('button', { name: 'Minimise f' })).toBeInTheDocument();
+    expect(bar.querySelectorAll('[data-tick-box]')).toHaveLength(1);
+  });
+  it('with no icon: no slot in view mode; in edit mode a slot holding only the tick box, before the name', async () => {
+    const view = await renderTab([folder('f', [kid('a')])]);
+    expect(el(view.container, 'f').querySelector(':scope > .folder-header > .icon-slot')).toBeNull();
+    view.unmount();
+    const { container } = await renderEditing([folder('f', [kid('a')])]);
+    const slot = el(container, 'f').querySelector(':scope > .folder-header > .icon-slot') as HTMLElement;
+    expect(slot.classList.contains('no-icon')).toBe(true);
+    expect(within(slot).getByRole('checkbox', { name: 'Select f' })).toBeInTheDocument();
+    expect(slot.nextElementSibling?.tagName).toBe('H3');
   });
 });

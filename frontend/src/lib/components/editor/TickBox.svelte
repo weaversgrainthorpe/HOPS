@@ -2,7 +2,8 @@
   /**
    * The tick box on every tile and folder in edit mode: a round 24 px checkbox (HANDLE_MIN_PX, the same
    * size everywhere) — on a tile or minimised folder at the middle of its left edge or its bottom-left
-   * (placement "tile"), on an open folder in its title bar, on a tab in its tab. Shown while the item is hovered or
+   * (placement "tile"), on an open folder in its icon's slot at the start of its title bar or tab (Folder
+   * iconSlot), on a dashboard tab in its tab. Shown while the item is hovered or
    * holds focus, always on touch (coarse pointers), and on every item once multi-select is on
    * (`ticking`). A click ticks or unticks the item without clearing the rest. Its pointerdown is left
    * alone, so a press on it still drags the item; only its click (and double-click) stop here, so

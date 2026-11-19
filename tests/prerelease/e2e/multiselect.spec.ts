@@ -595,7 +595,9 @@ test.describe('a tile\'s tick box stays clear of its name', () => {
     // A folder's tick box is the same size as a tile's, and sits at the right end of its bar, fully inside it.
     const folderEl = node(page, f.id('f'));
     await folderEl.locator(':scope > .folder-header h3').hover();
-    const ft = folderEl.locator(':scope > .folder-header .tick-box');
+    // In its icon's slot at the bar's left (owner ruling 2026-11-19); its − stays at the right in edit mode.
+    const ft = folderEl.locator(':scope > .folder-header > .icon-slot > .tick-box');
+    await expect(folderEl.locator(':scope > .folder-header [data-folder-minimise]')).toBeVisible();
     await expect(ft).toBeVisible();
     const fb = await box(ft);
     const sizes = await Promise.all(['s', 'm', 'l', 'mf', 'ms'].map((k) => box(tickBox(page, f.id(k)))));
@@ -621,7 +623,7 @@ test.describe('a tile\'s tick box stays clear of its name', () => {
     await inside('f', ':scope');
     const title = await box(folderEl.locator(':scope > .folder-header h3 .title-text').first());
     const apart = fb.x + fb.width <= title.x + 1 || title.x + title.width <= fb.x + 1;
-    // The title's box runs to the end room kept for the handle and the tick box: its box and the tick box never meet.
+    // This folder has no icon: in edit mode its tick box takes the icon's place and the name starts after it.
     expect(apart, `the folder's tick box ${JSON.stringify(fb)} overlaps its title ${JSON.stringify(title)}`).toBe(true);
     expect(errors).toEqual([]);
   });

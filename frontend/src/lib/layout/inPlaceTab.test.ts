@@ -59,10 +59,7 @@ describe('inPlaceTab: a tab-shape folder open in place keeps its tab, in the row
           const widthPx = 11 * c;
           const budget = innerNavBudgetPx({ widthPx, cellPx: c, icon: true, iconBacked: true, name: 'A long folder name', notes });
           const r = inPlaceTab({ ...base, tabPosition: pos, widthPx, cellPx: c, wantPx: 400, notes, nav: { page: 2, pages: 9, budgetPx: budget } });
-          // The row also keeps EDIT_HANG_PX for the edit handle and tick box: a folder too narrow for that and its
-          // arrows beside the smallest tab draws the flat bar instead (null), as it does when even ‹ › don't fit.
-          if (c === 30) expect(r, `${c} ${pos} ${notes}`).not.toBeNull();
-          if (!r) continue;
+          expect(r, `${c} ${pos} ${notes}`).not.toBeNull();
           const arrows = navWidthPx(navParts(0, 9, NAV_ARROWS_ONLY), innerNavMetrics(c), 9);
           expect(r!.navBudgetPx!, `${c} ${pos} ${notes}`).toBeGreaterThanOrEqual(arrows - 0.5);
           // Never overlapping: the tab inside the row, the controls' room clear of it.

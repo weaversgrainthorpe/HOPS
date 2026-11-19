@@ -571,7 +571,8 @@ test.describe('drag and drop in ordered, paged folders', () => {
         // Hover the bar at its left edge (not the name), so its tick box and handle show.
         const bb = await box(bar);
         await page.mouse.move(bb.x + 3, bb.y + bb.height / 2);
-        const tick = bar.locator(':scope > .tick-slot > .tick-box');
+        // Edit mode: the tick box takes the icon's slot at the bar's left (owner ruling 2026-11-19).
+        const tick = bar.locator(':scope > .icon-slot > .tick-box');
         const handle = page.getByRole('button', { name: `Edit ${name}`, exact: true });
         const minimise = bar.locator(`[data-folder-minimise="${f.id(key)}"]`);
         await expect(tick).toHaveCSS('opacity', '1');
@@ -586,6 +587,8 @@ test.describe('drag and drop in ordered, paged folders', () => {
         expect(meets(eb, cb), `${name}: the Edit handle never covers the name's close target`).toBe(false);
         expect(inside(eb, fb), `${name}: the Edit handle is inside the folder`).toBe(true);
         expect(inside(tb, fb), `${name}: the tick box is inside the folder`).toBe(true);
+        expect([tb.width, tb.height], `${name}: the tick box is 24 x 24`).toEqual([24, 24]);
+        expect(meets(tb, eb), `${name}: the tick box and the Edit handle do not overlap`).toBe(false);
         // Nothing of the bar is drawn outside the folder.
         const drawn = await bar.evaluate((el) => Array.from(el.querySelectorAll('*'))
           .map((c) => c.getBoundingClientRect())
@@ -599,6 +602,7 @@ test.describe('drag and drop in ordered, paged folders', () => {
           const wb = await box(w);
           expect(inside(wb, fb), `${name}: the warning is inside the folder`).toBe(true);
           expect(meets(eb, wb), `${name}: the Edit handle never covers the warning`).toBe(false);
+          expect(meets(tb, wb), `${name}: the tick box never covers the warning`).toBe(false);
           // Its words are in the page (no native title where revealNote shows them: batch J M2).
           expect(((await w.textContent()) ?? '').trim(), `${name}: the warning says what is wrong`).not.toBe('');
         }
@@ -638,9 +642,11 @@ test.describe('drag and drop in ordered, paged folders', () => {
         expect(await notCovered(fix), 'Noted: the fix button is not covered').toBe(true);
       } else {
         expect(vw, 'only the tightest bar drops the inline fix').toBeLessThan(1000);
-        // The name keeps some text (about 1.5em, with an ellipsis), not a sliver.
+        // The name keeps some text (its ellipsis at least). In edit mode the tick box, where the icon has given
+        // way, takes 11 px of the name's least width (owner ruling 2026-11-19: the icon's slot), so here the name
+        // is down to about its ellipsis (view mode keeps about 1.5em).
         const name = noted.locator('h3 .title-text');
-        expect((await box(name)).width, 'Noted: the name keeps some text').toBeGreaterThanOrEqual(10);
+        expect((await box(name)).width, 'Noted: the name keeps some text').toBeGreaterThanOrEqual(5);
         expect(await notCovered(mark), 'Noted: the red mark is not covered').toBe(true);
       }
       // By keyboard: Enter on the mark shows the notes with the fix, focus on it; the popup is on screen; Escape
@@ -683,16 +689,18 @@ test.describe('drag and drop in ordered, paged folders', () => {
       if (await bothFix.isVisible()) expect(await notCovered(bothFix), 'Both: the fix button is not covered').toBe(true);
       else expect(vw, 'only the tightest bar drops the inline fix').toBeLessThan(1000);
       if (vw >= 1000) {
-        // A wide folder says its warning in words (never only the bare "!" mark), with the icon and minimise.
+        // A wide folder says its warning in words (never only the bare "!" mark), with the icon's slot (its tick
+        // box in edit mode) and minimise.
         const broad = await check('wb', 'Broad', '[data-bg-failed="folder"]');
         const said = broad.locator('[data-bg-failed="folder"]');
         expect((await said.innerText()).trim(), 'Broad: the warning has its text').not.toBe('');
         expect((await box(said)).width, 'Broad: the warning shows its text, not only the mark').toBeGreaterThan(120);
-        await expect(broad.locator(':scope > .folder-icon-backing')).toBeVisible();
+        await expect(broad.locator(':scope > .icon-slot > .folder-icon-backing')).not.toHaveCSS('display', 'none');
+        await expect(broad.locator(':scope > .icon-slot > .tick-box')).toHaveCount(1);
         await expect(broad.locator(`[data-folder-minimise="${f.id('wb')}"]`)).toBeVisible();
         // Where there is room, the icon and minimise are drawn as ever (the give-way is only for narrow bars).
         const wide = await check('w', 'Wide');
-        await expect(wide.locator(':scope > .folder-icon-backing')).toBeVisible();
+        await expect(wide.locator(':scope > .icon-slot > .folder-icon-backing')).not.toHaveCSS('display', 'none');
       }
       expect(errors).toEqual([]);
     });
@@ -706,7 +714,7 @@ test.describe('drag and drop in ordered, paged folders', () => {
     const errors = await openEditing(page, f.path, f.id('f'));
     const f0 = await box(node(page, f.id('f')));
     const n0 = await box(node(page, f.id('n')));
-    await node(page, f.id('f')).locator('.folder-header h3').hover();
+    await node(page, f.id('f')).locator('.folder-header h3 .title-text').hover();
     await page.getByRole('button', { name: 'Edit Box', exact: true }).click();
     const dlg = page.getByRole('dialog', { name: 'Edit folder' });
     await expect(dlg).toBeVisible();
@@ -729,7 +737,7 @@ test.describe('drag and drop in ordered, paged folders', () => {
       for (const k of ['x', 'y', 'width', 'height'] as const) expect(Math.abs(a[k] - b[k])).toBeLessThanOrEqual(1);
     }
     // Again, then save: the saved document has the grown box and the pushed neighbour.
-    await node(page, f.id('f')).locator('.folder-header h3').hover();
+    await node(page, f.id('f')).locator('.folder-header h3 .title-text').hover();
     await page.getByRole('button', { name: 'Edit Box', exact: true }).click();
     await dlg.getByRole('slider', { name: 'Contents size' }).fill('4');
     await dlg.getByRole('button', { name: /^Save/ }).click();

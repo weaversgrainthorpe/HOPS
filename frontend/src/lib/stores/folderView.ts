@@ -237,6 +237,25 @@ export function differsFromSaved(saved: FolderNode['display'] | undefined, remem
   return remembered !== savedState;
 }
 
+/**
+ * Whether this viewer draws any folder on `tab` differently from how it starts for everyone (its saved
+ * display): opened in view mode but saved minimised, or the other way round. Edit mode shows the saved
+ * layout, so entering it then changes those folders; the editor says so once (VIEW_DIFFERS_NOTE).
+ */
+export function tabViewsDiffer(tab: LayoutTab, views: Views): boolean {
+  const walk = (c: Container | undefined): boolean =>
+    (Array.isArray(c?.children) ? c!.children : []).some((n) => {
+      if (!n || (n as { kind?: unknown }).kind !== 'folder') return false;
+      const f = n as FolderNode;
+      return differsFromSaved(f.display, views[f.id]) || walk(f.content);
+    });
+  return walk(tab.root);
+}
+
+/** Said once per edit session when entering it changes folders this viewer opened or minimised (tabViewsDiffer). */
+export const VIEW_DIFFERS_NOTE =
+  'Edit mode shows folders as they start for everyone. Folders you opened or minimised yourself go back to that until you leave edit mode.';
+
 /** Outermost-first chain of folders ending at `id`, or null when it is not under `c`. */
 export function findFolderChain(c: Container | undefined, id: string): FolderNode[] | null {
   const kids = Array.isArray(c?.children) ? c!.children : [];

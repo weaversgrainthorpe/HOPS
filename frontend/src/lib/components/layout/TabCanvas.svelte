@@ -1,3 +1,16 @@
+<script lang="ts" module>
+  import { get } from 'svelte/store';
+  import { editMode as editModeStore } from '$lib/stores/editMode';
+  /**
+   * Whether this edit session has already checked for folders this viewer draws differently from how they
+   * start (VIEW_DIFFERS_NOTE): checked once, on entering edit mode; reset when edit mode ends.
+   */
+  let viewNoteChecked = false;
+  editModeStore.subscribe((on) => {
+    if (!on) viewNoteChecked = false;
+  });
+</script>
+
 <script lang="ts">
   import { setContext, untrack } from 'svelte';
   import type { Container, FolderNode, LayoutDashboard, LayoutDoc, LayoutTab } from '$lib/types/layout';
@@ -7,7 +20,7 @@
   import { editMode } from '$lib/stores/editMode';
   import { canvasStacked } from '$lib/editor/editorUi';
   import {
-    FOLDER_VIEW_CONTEXT, applyDragOut, applyFolderViews, folderViewFor, type FolderViewContext
+    FOLDER_VIEW_CONTEXT, VIEW_DIFFERS_NOTE, applyDragOut, applyFolderViews, folderViewFor, tabViewsDiffer, type FolderViewContext
   } from '$lib/stores/folderView';
   import { dragOpenLayer, pruneOpen } from '$lib/stores/openInPlace';
   import { drag } from '$lib/editor/drag/dragController';
@@ -89,6 +102,18 @@
 
   // This viewer's remembered folder views (per browser). Edit mode shows the saved layout.
   const viewStore = $derived(folderViewFor(dashboard.id));
+  // Entering edit mode: folders this viewer opened or minimised go back to how they start for everyone. If any
+  // on this tab do, say so once per edit session (owner ruling 2026-11-19: keep the rule, never a surprise).
+  $effect(() => {
+    if (!editing) return;
+    const t = tab;
+    const id = dashboard.id;
+    untrack(() => {
+      if (viewNoteChecked) return;
+      viewNoteChecked = true;
+      if (tabViewsDiffer(t, get(folderViewFor(id)))) toast.info(VIEW_DIFFERS_NOTE);
+    });
+  });
   const remembered = $derived($editMode || editing ? {} : $viewStore);
   /**
    * Edit mode, while a drag holds closed folders open (Task 6, openInPlace's drag layer): each closed box on
