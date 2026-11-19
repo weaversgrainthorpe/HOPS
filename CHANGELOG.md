@@ -248,12 +248,14 @@ picker and message in HOPS look and read the same.
   categories alike. **Your icon categories** (Settings › Icons), **Your
   background categories** (Settings › Backgrounds) and **Your detector
   categories** (Settings › Discovery › Detectors) share one **Add a
-  category** form and one **Edit…** dialog with **Name** and **Icon**;
-  **Edit…** replaces *Rename…*. The three lists are separate from each
+  category** form (type a name, then **Add category**) and one **Edit…**
+  dialog with **Name** and **Icon**, which opens straight after you add a
+  category so you can choose its icon; **Edit…** replaces *Rename…*. The three lists are separate from each
   other, and detectors and icon fingerprints share the Discovery
   categories. A Discovery category's icon shows on scan results and on the
-  folder Add to dashboard makes. Adding a category from inside a picker asks
-  for the name only (it gets the folder icon).
+  folder Add to dashboard makes. Adding a category from inside a picker
+  gives it the folder icon, changed later with **Edit…** on its Settings
+  page.
 - **Deleting a picture in use** names every place first, each with
   **Locate**, and says what they will show instead; for an icon that
   includes the categories, detectors and icon fingerprints that show it.

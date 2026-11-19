@@ -69,8 +69,8 @@ separate from the tile's background and text.
   internet. You can still choose it.
 - **Upload icons** (into the category chosen in **Upload into**) and
   **From address** add your own; under **Add a category**, type a **Name**
-  and click **Add category** to make a category to upload into. Here it asks
-  for the name only: the new category gets the folder icon. Change its icon
+  and click **Add category** to make a category to upload into. Here **Edit
+  category** doesn't open: the new category gets the folder icon. Change its icon
   or name with **Edit…**, or delete it, on **Settings › Icons**.
 
 Click **Choose** on an icon to use it. The **×** at the top right closes the
@@ -136,9 +136,10 @@ Every category has its own icon. **Your icon categories**, at the bottom of
 Settings › Backgrounds and **Your detector categories** on Settings ›
 Discovery › Detectors:
 
-- **Add a category**: type its **Name**, choose its **Icon** (click **Edit
-  icon** beside it; a new category starts with the folder icon) and click
-  **Add category**.
+- **Add a category**: type its **Name** and click **Add category** (beside
+  the name). **Edit category** then opens for the new category, so you can
+  choose its **Icon** (click **Edit icon**) and click **Save**; **Cancel**
+  keeps the folder icon it starts with.
 - **Edit…** on a row opens **Edit category**, with **Name** and **Icon**.
   Change either and click **Save**.
 - **Delete** asks where its icons should go (**Move its icons to**) first,

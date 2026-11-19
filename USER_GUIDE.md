@@ -693,8 +693,8 @@ yet) opens the icon editor:
   Discovery category, detector or icon fingerprint that shows it, each with
   **Locate**; you choose **Delete anyway** or **Cancel**). **Upload icons** puts pictures in the category chosen in
   **Upload into**. Under **Add a category**, type its **Name** and press **Add category**
-  to make a category and upload straight into it. Here it asks for the
-  name only: the new category gets the folder icon. Changing (**Edit…**) and
+  to make a category and upload straight into it. Here **Edit category**
+  doesn't open: the new category gets the folder icon. Changing (**Edit…**) and
   deleting categories is done in **Settings › Icons** (the link under
   **Category**).
 - **From address** (in the picker, and in **Settings › Icons**) adds a
@@ -788,9 +788,10 @@ as **Material Design**.
 **Your icon categories**, below the built-in icons, holds your own
 categories. Every category has its own icon, shown on its row:
 
-- **Add a category**: type its **Name**, choose its **Icon** (click **Edit
-  icon** beside it; a new category starts with the folder icon) and press
-  **Add category**. A name must be new in this list.
+- **Add a category**: type its **Name** and press **Add category** (beside
+  the name). A name must be new in this list. **Edit category** then opens
+  for the new category, so you can choose its **Icon** (click **Edit icon**)
+  and click **Save**; **Cancel** keeps the folder icon it starts with.
 - **Edit…** on a row opens **Edit category**, with **Name** and **Icon**.
   Change either and click **Save**.
 - **Delete** asks where its icons should go first, so no icon is lost.
@@ -1903,8 +1904,8 @@ For pictures:
   default (**Settings › Global settings › Uploads › Largest background
   picture**), into the category chosen in **Upload into**. Each file's
   result is listed. Under **Add a category**, type its **Name** and press **Add category**
-  to make a category and upload straight into it. Here it asks for the name
-  only: the new category gets the folder icon, and you change it with
+  to make a category and upload straight into it. Here **Edit category**
+  doesn't open: the new category gets the folder icon, and you change it with
   **Edit…** in **Settings › Backgrounds**.
 - **From address**: copy a picture's address in your browser
   (right-click the picture › **Copy image address**), paste it, click
@@ -2008,8 +2009,9 @@ Icons**.
   per list in this browser.
 - **Your background categories**, at the bottom of the page, work like
   **Your icon categories** (see [Icons](#icons)): every category has its own
-  icon. **Add a category** asks for its **Name** and **Icon**; **Edit…**
-  opens **Edit category**, with **Name** and **Icon**; **Delete** asks
+  icon. **Add a category** asks for its **Name**, then **Edit category**
+  opens so you can choose its **Icon**; **Edit…** opens the same **Edit
+  category**, with **Name** and **Icon**; **Delete** asks
   where its pictures should go. Built-in categories can't be changed or
   deleted, but you can use them.
 
@@ -2728,11 +2730,12 @@ on the folder **Add *n* to dashboard** makes. Detectors and icon
 fingerprints share these Discovery categories; the icon and background
 category lists are separate from them.
 
-- **Add a category**: type its **Name**, choose its **Icon** (click **Edit
-  icon** beside it: search, **Browse**, or **Upload** your own, which goes in
-  **Your icons › Uploads**; a new category starts with the folder icon) and
-  press **Add category**. A name must be new, ignoring capitals, and can't be
-  a built-in category's name.
+- **Add a category**: type its **Name** and press **Add category** (beside
+  the name). A name must be new, ignoring capitals, and can't be a built-in
+  category's name. **Edit category** then opens for the new category, so you
+  can choose its **Icon** (click **Edit icon**: search, **Browse**, or
+  **Upload** your own, which goes in **Your icons › Uploads**) and click
+  **Save**; **Cancel** keeps the folder icon it starts with.
 - Each row says how many **detectors**, **fingerprints** and **scan results**
   use it. The scan results are counted from every scan; when only some are in
   the latest scan, the row says how many in brackets. Its buttons are
