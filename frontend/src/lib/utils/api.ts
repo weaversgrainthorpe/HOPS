@@ -2098,8 +2098,11 @@ export interface DiscoveryDetector {
   headerKeys: string[];
   // Shodan-style signed-int32 MurmurHash3 hashes of the favicon. Most
   // stable signature type — survives version bumps where titles/body
-  // change. Matched after body/title/header signals.
+  // change. Matched after body/title/header signals. Internal keys: the UI
+  // shows their pictures (faviconIcons), never the numbers.
   faviconHashes: number[];
+  /** The pictures of those site icons (data: addresses), keyed by number; a number with none has no entry. */
+  faviconIcons?: Record<string, string>;
   // Regexp (RE2, case-insensitive) rules and HTTPS certificate rules.
   bodyPatterns: string[];
   titlePatterns: string[];
@@ -2135,6 +2138,7 @@ export interface DiscoveryDetectorInput {
   titleContains?: string[];
   headerKeys?: string[];
   faviconHashes?: number[];
+  faviconIcons?: Record<string, string>;
   bodyPatterns?: string[];
   titlePatterns?: string[];
   headerPatterns?: string[];
@@ -2344,16 +2348,48 @@ export interface Fingerprint {
   categoryNote?: string;
   icon: string;
   hint?: string;
+  /** The site icon's picture (a data: address), when the fingerprint was made from a site. */
+  siteIcon?: string;
   source: FingerprintSource;
   // False for a built-in that has been switched off.
   enabled: boolean;
 }
 
 export interface FingerprintInput {
+  /** The site icon's internal key (from getSiteIcon or a scan); never shown. */
   hash: number;
   name: string;
   category: string;
   icon: string;
+  /** The site icon's picture, stored on add (an edit keeps the stored one). */
+  siteIcon?: string;
+}
+
+/** Why a site's icon couldn't be got (SiteIconAnswer.problem). */
+export type SiteIconProblem = 'no-answer' | 'no-icon' | 'unreadable';
+
+/** A site's icon, as a scan sees it (POST /api/discovery/site-icon). */
+export interface SiteIconAnswer {
+  reached: boolean;
+  /** Why the address didn't answer (problem 'no-answer'), in words. */
+  error?: string;
+  dataUrl?: string;
+  /** The icon's internal key: sent back on save, never shown. */
+  hash?: number;
+  problem?: SiteIconProblem;
+  /** The fingerprint or detector that already recognises this icon. */
+  known?: { name: string; source: string; detectorId?: string };
+  /** Whether it is already recognised couldn't be checked. */
+  warning?: string;
+}
+
+/**
+ * Add fingerprint's and a detector's Get icon: the HOPS server fetches the site's address once (the
+ * address lookup's fetch and safety rules) and reads its icon as a scan does. A failure to reach the
+ * site or read its icon is in the answer (problem); a failure of the request itself throws.
+ */
+export async function getSiteIcon(url: string): Promise<SiteIconAnswer> {
+  return fetchAPI('/discovery/site-icon', { method: 'POST', body: JSON.stringify({ url }) });
 }
 
 export interface ImportLine {

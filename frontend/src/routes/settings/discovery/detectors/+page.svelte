@@ -127,6 +127,7 @@
       titleContains: d.titleContains ?? [],
       headerKeys: d.headerKeys ?? [],
       faviconHashes: d.faviconHashes ?? [],
+      faviconIcons: d.faviconIcons ?? {},
       bodyPatterns: d.bodyPatterns ?? [],
       titlePatterns: d.titlePatterns ?? [],
       headerPatterns: d.headerPatterns ?? [],
@@ -340,6 +341,8 @@
       titleContains: d.titleContains,
       headerKeys: d.headerKeys,
       faviconHashes: d.faviconHashes,
+      // The pictures go with their site icons, or a save would drop them.
+      faviconIcons: d.faviconIcons ?? {},
       bodyPatterns: d.bodyPatterns,
       titlePatterns: d.titlePatterns,
       headerPatterns: d.headerPatterns,
@@ -362,7 +365,7 @@
     if (body > 0) parts.push(`body × ${body}`);
     if (header > 0) parts.push(`header × ${header}`);
     if (cert > 0) parts.push(`certificate × ${cert}`);
-    if ((d.faviconHashes?.length ?? 0) > 0) parts.push(`icon number × ${d.faviconHashes.length}`);
+    if ((d.faviconHashes?.length ?? 0) > 0) parts.push(`site icon × ${d.faviconHashes.length}`);
     return parts.join(', ') || '—';
   }
 
@@ -375,7 +378,8 @@
     ['Header patterns', (d) => d.headerPatterns],
     ['Certificate names', (d) => d.certNames],
     ['Certificate patterns', (d) => d.certPatterns],
-    ['Site icon numbers', (d) => (d.faviconHashes ?? []).map(String)],
+    // Site icons by count, never by their (internal) numbers.
+    ['Site icons', (d) => (d.faviconHashes ?? []).map((_, i) => `Site icon ${i + 1}`)],
     ['Ports', (d) => d.ports.map(String)],
     ['Probe paths', (d) => d.paths],
   ];

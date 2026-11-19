@@ -7,20 +7,23 @@
   import { joinOneIcon, splitOneIcon } from '$lib/icons/oneIcon';
   import {
     createFingerprint, updateFingerprint, uploadIcon, deleteIcon,
-    type Fingerprint, type FingerprintInput,
+    type Fingerprint, type SiteIconAnswer,
   } from '$lib/utils/api';
+  import Icon from '@iconify/svelte';
+  import SiteIconPicture from '$lib/components/admin/SiteIconPicture.svelte';
+  import SiteIconFromAddress from '$lib/components/admin/SiteIconFromAddress.svelte';
   import DiscoveryCategoryField from '$lib/components/admin/DiscoveryCategoryField.svelte';
-  import { dataUrlToFile, uploadableIconFile, invalidateKnown, SITE_ICON_UNUSABLE } from '$lib/settings/addIconSeed';
+  import { dataUrlToFile, uploadableIconFile, invalidateKnown, knownLink, SITE_ICON_UNUSABLE } from '$lib/settings/addIconSeed';
 
   interface Props {
     open: boolean;
-    /** Values to start from (a row to edit, or a prefilled new one). */
-    seed: Partial<FingerprintInput> | null;
-    /** True when seed is an existing fingerprint: the hash is fixed and Save sends a PATCH. */
+    /** Values to start from (a row to edit, or a prefilled new one from a scan's row). */
+    seed: Partial<Fingerprint> | null;
+    /** True when seed is an existing fingerprint: its site icon is fixed and Save sends a PATCH. */
     editing?: boolean;
     onSaved: (f: Fingerprint) => void;
     onClose?: () => void;
-    /** The scan's favicon (a data URL): offers "Use this site's icon", uploaded on Save. */
+    /** The scan's picture of the site icon (Recognise this icon…): shown, and offered as "Use this site's icon". */
     faviconDataUrl?: string;
     /** Where the scan saw it (host:port), shown for context. */
     hint?: string;
@@ -32,8 +35,18 @@
 
   let { open, seed, editing = false, onSaved, onClose, faviconDataUrl = '', hint = '', title = '', intro = '' }: Props = $props();
 
+  /**
+   * The site icon this fingerprint recognises. Its key (the number) is internal: it comes from the row
+   * being edited, the scan's row (Recognise this icon…) or Get icon, and is never shown or typed.
+   */
+  type SiteIcon = { hash: number; dataUrl: string; known?: SiteIconAnswer['known']; warning?: string };
   // svelte-ignore state_referenced_locally
-  let hashText = $state(seed?.hash !== undefined ? String(seed.hash) : '');
+  let got = $state<SiteIcon | null>(
+    typeof seed?.hash === 'number' ? { hash: seed.hash, dataUrl: editing ? (seed.siteIcon ?? '') : faviconDataUrl } : null
+  );
+  // Add fingerprint asks for the site's address; an edit and Recognise this icon… already have the icon.
+  // svelte-ignore state_referenced_locally
+  const byAddress = !editing && typeof seed?.hash !== 'number';
   // svelte-ignore state_referenced_locally
   let name = $state(seed?.name ?? '');
   // svelte-ignore state_referenced_locally
@@ -52,33 +65,32 @@
   let uploadedUrl = $state('');
   let siteFile = $state<File | null>(null);
   let siteIconProblem = $state('');
+  // The picture offered as "Use this site's icon" (not when editing: the fingerprint's icon is chosen with Icon).
+  const offered = $derived(!editing && got ? got.dataUrl : '');
   $effect(() => {
     siteFile = null; siteIconProblem = '';
-    if (!faviconDataUrl) return;
-    const url = faviconDataUrl;
+    if (!offered) { useSiteIcon = false; return; }
+    const url = offered;
     (async () => {
       try {
         const f = await uploadableIconFile(dataUrlToFile(url, 'fingerprint'));
-        if (url === faviconDataUrl) siteFile = f;
+        if (url === offered) siteFile = f;
       } catch (e) {
-        if (url === faviconDataUrl) { siteIconProblem = e instanceof Error ? e.message : SITE_ICON_UNUSABLE; useSiteIcon = false; }
+        if (url === offered) { siteIconProblem = e instanceof Error ? e.message : SITE_ICON_UNUSABLE; useSiteIcon = false; }
       }
     })();
   });
 
-  const HASH_REFUSAL = "That isn't an icon number HOPS can use. Copy it again from Discovery › Diagnostics.";
-
-  function parseHash(text: string): number | null {
-    const t = text.trim();
-    if (!/^-?\d+$/.test(t)) return null;
-    const n = Number(t);
-    return Number.isInteger(n) && n >= -2147483648 && n <= 2147483647 ? n : null;
+  function found(a: SiteIconAnswer & { hash: number }) {
+    saveError = '';
+    got = { hash: a.hash, dataUrl: a.dataUrl ?? '', known: a.known, warning: a.warning };
   }
 
   async function save() {
     saveError = '';
-    const hash = parseHash(hashText);
-    if (hash === null) { saveError = HASH_REFUSAL; return; }
+    if (!got) { saveError = "Get the site's icon first: enter the site's address and click Get icon."; return; }
+    if (got.known) { saveError = `This site icon is already recognised as "${got.known.name}".`; return; }
+    const hash = got.hash;
     const trimmed = name.trim();
     if (!trimmed) { saveError = 'Give the fingerprint a name'; return; }
     saving = true;
@@ -107,11 +119,11 @@
       if (chosenIcon !== (seed?.icon ?? '')) patch.icon = chosenIcon;
       const saved = editing
         ? await updateFingerprint(hash, patch)
-        : await createFingerprint({ hash, name: trimmed, category, icon: chosenIcon });
+        : await createFingerprint({ hash, name: trimmed, category, icon: chosenIcon, ...(got.dataUrl ? { siteIcon: got.dataUrl } : {}) });
       invalidateKnown(hash);
       onSaved(saved);
     } catch (e) {
-      // The server's refusal (validation, "already known as X", limit full) stays inline, form open.
+      // The server's refusal (validation, "already recognised as X", limit full) stays inline, form open.
       saveError = e instanceof Error ? e.message : 'The fingerprint was not saved';
       if (uploadedId) {
         // Do not leave the just-uploaded icon behind; if it cannot be removed, say where it is.
@@ -140,9 +152,26 @@
     <div class="form">
       {#if intro}<p class="intro">{intro}</p>{/if}
       <div class="row">
-        <label for="fp-hash">Icon number <span class="req">*</span></label>
-        <input id="fp-hash" type="text" inputmode="numeric" bind:value={hashText} readonly={editing} placeholder="-1338575550" />
-        <p class="hint">The site icon's number. The easiest way: click <strong>Recognise this icon…</strong> on a row in Discovery › Diagnostics, which fills this in. Or copy the number shown on that row.{#if hint} Seen at {hint}.{/if}</p>
+        <span class="label-text">Site icon{#if byAddress} <span class="req">*</span>{/if}</span>
+        {#if byAddress}
+          <SiteIconFromAddress id="fp-address" onFound={found} onChange={() => (got = null)} />
+        {/if}
+        {#if got}
+          <div class="site-icon" data-testid="fp-site-icon">
+            <span class="thumb"><SiteIconPicture dataUrl={got.dataUrl} fallback={editing ? (seed?.icon ?? '') : ''} size={32} /></span>
+            {#if got.known}
+              <a class="known" href={knownLink(got.hash, got.known.source)} onclick={close}>
+                <Icon icon="mdi:check-circle-outline" width="16" />
+                <span>Already recognised as "{got.known.name}"</span>
+              </a>
+            {:else if editing}
+              <p class="hint">HOPS recognises the site by this icon. To recognise another icon, add a new fingerprint.</p>
+            {:else}
+              <p class="hint">HOPS will recognise the site by this icon.{#if hint} Seen at {hint}.{/if}</p>
+            {/if}
+          </div>
+          {#if got.warning}<p class="field-error" role="alert">{got.warning}</p>{/if}
+        {/if}
       </div>
       <div class="row">
         <label for="fp-name">Name <span class="req">*</span></label>
@@ -156,12 +185,12 @@
         <span class="label-text">Icon</span>
         <!-- THE icon field: Edit icon opens the one icon editor (a fingerprint stores one icon, no background colour). -->
         <TileIconField bind:icon bind:iconUrl bind:open={showPicker} emptyIsNoIcon background={false} ownerName={name} disabled={useSiteIcon} />
-        {#if faviconDataUrl && siteIconProblem}
+        {#if offered && siteIconProblem}
           <p class="hint">{siteIconProblem}</p>
-        {:else if faviconDataUrl && siteFile}
-          <label class="site-icon">
+        {:else if offered && siteFile}
+          <label class="use-site-icon">
             <input type="checkbox" bind:checked={useSiteIcon} />
-            <img src={faviconDataUrl} alt="" width="20" height="20" />
+            <img src={offered} alt="" width="20" height="20" />
             <span>Use this site's icon</span>
           </label>
         {/if}
@@ -173,7 +202,7 @@
     {#snippet footer()}
       <div class="footer">
         <ActionButton action="cancel" onclick={close} disabled={saving} />
-        <ActionButton action={editing ? 'save' : 'create'} onclick={save} busy={saving} />
+        <ActionButton action={editing ? 'save' : 'create'} onclick={save} busy={saving} disabled={!editing && !!got?.known} />
       </div>
     {/snippet}
   </Modal>
@@ -187,10 +216,14 @@
   input[type="text"] {
     width: 100%; box-sizing: border-box;
   }
-  input[readonly] { opacity: 0.7; }
   .hint { margin: 0; }
   .intro { margin: 0; font-size: var(--font-small); color: var(--text-secondary); }
   .error { background: var(--bg-tertiary); border: 1px solid var(--color-error); border-radius: var(--radius-md); padding: 0.6rem 0.8rem; font-size: var(--font-small); }
-  .site-icon { display: flex; align-items: center; gap: 0.5rem; font-weight: 400; cursor: pointer; }
+  .use-site-icon { display: flex; align-items: center; gap: 0.5rem; font-weight: 400; cursor: pointer; }
+  .site-icon { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; }
+  .site-icon .hint { flex: 1 1 12rem; }
+  /* The picture's frame: the "From address" preview's (IconFromAddress .thumb). */
+  .thumb { width: 48px; height: 48px; display: flex; align-items: center; justify-content: center; border-radius: 0.4rem; background: var(--bg-tertiary); border: 1px solid var(--border); flex: none; }
+  .known { display: inline-flex; align-items: center; gap: 0.3rem; font-size: var(--font-small); }
   .footer { display: flex; gap: 0.5rem; justify-content: flex-end; }
 </style>

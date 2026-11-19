@@ -458,6 +458,8 @@
     const headerKeys = server ? ['server'] : [];
     const faviconUrl = typeof fp.favicon_data_url === 'string' ? fp.favicon_data_url : '';
     const faviconHash = typeof fp.favicon_mmh3 === 'number' ? [fp.favicon_mmh3 as number] : [];
+    // The site icon's picture goes with its (internal) number, so the detector shows the picture.
+    const faviconIcons: Record<string, string> = faviconHash.length && faviconUrl ? { [String(faviconHash[0])]: faviconUrl } : {};
     return {
       id: '',
       name: r.suggestedName || `Service on ${r.host}`,
@@ -471,6 +473,7 @@
       titleContains: r.suggestedName ? [r.suggestedName] : [],
       headerKeys,
       faviconHashes: faviconHash,
+      faviconIcons,
       bodyPatterns: [],
       titlePatterns: [],
       headerPatterns: [],

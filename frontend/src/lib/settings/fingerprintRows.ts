@@ -3,7 +3,8 @@ import type { Fingerprint } from '$lib/utils/api';
 export type FingerprintSourceFilter = 'all' | 'builtin' | 'added' | 'imported';
 
 /**
- * Rows matching the query (name, hash, category slug or label) and the source filter. `categoryLabel`
+ * Rows matching the query (name, category slug or label) and the source filter. Never by the site
+ * icon's number: it is internal (Task 89); only a "Known as" link filters by it (exactHash on the page). `categoryLabel`
  * names a category from the server's list ($lib/settings/discoveryCategories).
  */
 export function filterFingerprints(
@@ -18,7 +19,6 @@ export function filterFingerprints(
 		if (!needle) return true;
 		return (
 			r.name.toLowerCase().includes(needle) ||
-			String(r.hash).includes(needle) ||
 			String(r.category).toLowerCase().includes(needle) ||
 			categoryLabel(String(r.category)).toLowerCase().includes(needle)
 		);

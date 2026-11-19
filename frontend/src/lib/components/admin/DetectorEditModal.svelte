@@ -3,7 +3,11 @@
   import Modal from '../shared/Modal.svelte';
   import TileIconField from './TileIconField.svelte';
   import { joinOneIcon, splitOneIcon } from '$lib/icons/oneIcon';
-  import { type DiscoveryDetector, type DiscoveryDetectorInput } from '$lib/utils/api';
+  import { type DiscoveryDetector, type DiscoveryDetectorInput, type SiteIconAnswer } from '$lib/utils/api';
+  import Icon from '@iconify/svelte';
+  import Button from '$lib/components/shared/Button.svelte';
+  import SiteIconPicture from './SiteIconPicture.svelte';
+  import SiteIconFromAddress from './SiteIconFromAddress.svelte';
   import DiscoveryCategoryField from './DiscoveryCategoryField.svelte';
   import { checkPattern, checkHeaderPattern, checkCertName, MAX_PER_LIST } from '$lib/settings/detectorPatterns';
 
@@ -48,8 +52,41 @@
   let certNamesText = $state((detector?.certNames ?? []).join('\n'));
   // svelte-ignore state_referenced_locally
   let certPatternsText = $state((detector?.certPatterns ?? []).join('\n'));
+  // The site icons it recognises: each an internal key (never shown) and its picture ('' when it has
+  // none: a bundled or older detector's, shown as "Site icon (no picture)").
   // svelte-ignore state_referenced_locally
-  let faviconHashesText = $state((detector?.faviconHashes ?? []).join('\n'));
+  let siteIcons = $state<Array<{ hash: number; dataUrl: string }>>(
+    (detector?.faviconHashes ?? []).map((hash) => ({ hash, dataUrl: detector?.faviconIcons?.[String(hash)] ?? '' }))
+  );
+  let addingSiteIcon = $state(false);
+  let siteIconNote = $state('');
+  const MAX_SITE_ICONS = 100;
+
+  function addSiteIcon(a: SiteIconAnswer & { hash: number }) {
+    siteIconNote = '';
+    if (siteIcons.some((s) => s.hash === a.hash)) {
+      siteIconNote = 'That site icon is already in the list.';
+      return;
+    }
+    if (siteIcons.length >= MAX_SITE_ICONS) {
+      siteIconNote = `A detector can have at most ${MAX_SITE_ICONS} site icons. Remove one first.`;
+      return;
+    }
+    siteIcons = [...siteIcons, { hash: a.hash, dataUrl: a.dataUrl ?? '' }];
+    addingSiteIcon = false;
+  }
+
+  function removeSiteIcon(hash: number) {
+    siteIconNote = '';
+    siteIcons = siteIcons.filter((s) => s.hash !== hash);
+  }
+
+  /** The pictures to save, keyed by the site icon they show. */
+  function siteIconPictures(): Record<string, string> {
+    const out: Record<string, string> = {};
+    for (const s of siteIcons) if (s.dataUrl) out[String(s.hash)] = s.dataUrl;
+    return out;
+  }
   // svelte-ignore state_referenced_locally
   let confidence = $state<'high' | 'medium'>(detector?.confidence ?? 'medium');
   // svelte-ignore state_referenced_locally
@@ -102,33 +139,6 @@
     return out;
   }
 
-  // parseFaviconHashes parses one-per-line int32 hashes. Accepts both
-  // negative and positive — Shodan publishes signed 32-bit, but some
-  // tools (e.g. fofa) emit unsigned. Coerce unsigned-looking values
-  // > 2^31-1 into the signed equivalent so admin can paste from either.
-  function parseFaviconHashes(s: string): number[] {
-    const out: number[] = [];
-    for (const line of s.split('\n')) {
-      const p = line.trim();
-      if (!p) continue;
-      const n = Number(p);
-      if (!Number.isFinite(n) || !Number.isInteger(n)) {
-        throw new Error(`"${p}" isn't a site icon number: use a whole number, like -1338575550`);
-      }
-      // Coerce to signed int32 range.
-      let v = n;
-      if (v > 2147483647) v -= 4294967296;
-      if (v < -2147483648 || v > 2147483647) {
-        throw new Error(`"${p}" is too big or too small to be a site icon number`);
-      }
-      out.push(v);
-    }
-    if (out.length > 100) {
-      throw new Error('Too many site icon numbers (at most 100)');
-    }
-    return out;
-  }
-
   function validate(): string {
     if (!name.trim()) return 'Give the detector a name.';
     if (name.length > 200) return 'Name must be 200 characters or fewer';
@@ -148,12 +158,6 @@
     const headers = splitLines(headersText);
     for (const b of body) if (b.length < 4) return `Body signature "${b}" is too short (min 4 chars)`;
     for (const t of title) if (t.length < 3) return `Title signature "${t}" is too short (min 3 chars)`;
-    let favicons: number[];
-    try {
-      favicons = parseFaviconHashes(faviconHashesText);
-    } catch (e) {
-      return e instanceof Error ? e.message : 'The site icon numbers are not valid';
-    }
     const lists: Array<[string, string[], (p: string) => string | null, string]> = [
       ['body patterns', splitLines(bodyPatternsText), checkPattern, 'Body'],
       ['title patterns', splitLines(titlePatternsText), checkPattern, 'Title'],
@@ -174,8 +178,8 @@
       }
       patternCount += items.length;
     }
-    if (body.length + title.length + headers.length + favicons.length + patternCount === 0) {
-      return 'Add at least one thing to match: page text, page title, header, site icon number, pattern or certificate name';
+    if (body.length + title.length + headers.length + siteIcons.length + patternCount === 0) {
+      return 'Add at least one thing to match: page text, page title, header, site icon, pattern or certificate name';
     }
     return '';
   }
@@ -200,7 +204,8 @@
         bodyContains: splitLines(bodyText),
         titleContains: splitLines(titleText),
         headerKeys: splitLines(headersText).map((h) => h.toLowerCase()),
-        faviconHashes: parseFaviconHashes(faviconHashesText),
+        faviconHashes: siteIcons.map((x) => x.hash),
+        faviconIcons: siteIconPictures(),
         bodyPatterns: splitLines(bodyPatternsText),
         titlePatterns: splitLines(titlePatternsText),
         headerPatterns: splitLines(headerPatternsText),
@@ -327,15 +332,31 @@
       </div>
 
       <div class="row">
-        <label for="d-favicons">Site icon numbers (one per line)</label>
-        <textarea id="d-favicons" bind:value={faviconHashesText} rows="2" placeholder="1866999254&#10;-1338575550"></textarea>
+        <span class="label-text" id="d-site-icons-label">Site icons</span>
+        {#if siteIcons.length > 0}
+          <ul class="chips" aria-labelledby="d-site-icons-label" data-testid="detector-site-icons">
+            {#each siteIcons as s, i (s.hash)}
+              <li class="chip">
+                <SiteIconPicture dataUrl={s.dataUrl} size={24} />
+                {#if !s.dataUrl}<span>Site icon (no picture)</span>{/if}
+                <button type="button" class="chip-remove" onclick={() => removeSiteIcon(s.hash)} title="Remove" aria-label="Remove site icon {i + 1}">
+                  <Icon icon="mdi:close" width="14" />
+                </button>
+              </li>
+            {/each}
+          </ul>
+        {/if}
+        {#if addingSiteIcon}
+          <SiteIconFromAddress id="d-site-icon-address" onFound={addSiteIcon} onChange={() => (siteIconNote = '')} />
+          <div><ActionButton action="cancel" small onclick={() => { addingSiteIcon = false; siteIconNote = ''; }} /></div>
+        {:else}
+          <div><Button variant="secondary" size="small" icon="mdi:plus" onclick={() => { addingSiteIcon = true; siteIconNote = ''; }}>Add site icon</Button></div>
+        {/if}
+        {#if siteIconNote}<p class="field-error" role="alert">{siteIconNote}</p>{/if}
         <p class="hint">
-          The site icon (the small icon that shows in a browser tab) is a
-          great way to spot a service — it rarely changes between versions.
-          Paste the icon number from Discovery › Diagnostics (shown on each
-          row), or from a Shodan <code>http.favicon.hash</code> search. If HOPS
-          already recognises a service by its icon but gets it wrong,
-          add the right number here — your detector wins out.
+          HOPS recognises a site by its icon (the small picture in a browser tab), which rarely changes
+          between versions. Add a site icon from the site's address. If HOPS already recognises a site
+          by its icon but names it wrongly, add that site's icon here: your detector wins.
         </p>
       </div>
     </fieldset>
@@ -399,4 +420,9 @@
     font-size: var(--font-small);
   }
   .footer { display: flex; justify-content: flex-end; gap: 0.5rem; padding-top: 0.5rem; }
+  /* Site icons: the "Addresses to scan" chips (Settings › Discovery › New scan), each with its remove ×. */
+  .chips { list-style: none; margin: 0; padding: 0.5rem; display: flex; flex-wrap: wrap; gap: 0.35rem; background: var(--bg-secondary); border: 1px solid var(--border); border-radius: var(--radius-md); }
+  .chip { display: inline-flex; align-items: center; gap: 0.3rem; background: var(--bg-tertiary); border: 1px solid var(--border); border-radius: 999px; padding: 0.2rem 0.55rem 0.2rem 0.5rem; font-size: var(--font-small); }
+  .chip-remove { background: transparent; border: none; color: var(--text-secondary); cursor: pointer; display: inline-flex; align-items: center; border-radius: 50%; padding: 0.05rem; }
+  .chip-remove:hover { background: color-mix(in srgb, var(--color-error) 15%, transparent); color: var(--color-error); }
 </style>

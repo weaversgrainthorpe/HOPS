@@ -61,6 +61,8 @@
     const headerKeys = server ? ['server'] : [];
     const faviconUrl = typeof fp.favicon_data_url === 'string' ? fp.favicon_data_url : '';
     const faviconHash = typeof fp.favicon_mmh3 === 'number' ? [fp.favicon_mmh3 as number] : [];
+    // The site icon's picture goes with its (internal) number, so the detector shows the picture.
+    const faviconIcons: Record<string, string> = faviconHash.length && faviconUrl ? { [String(faviconHash[0])]: faviconUrl } : {};
     return {
       id: '',
       name: r.suggestedName || `Service on ${r.host}`,
@@ -74,6 +76,7 @@
       titleContains: r.suggestedName ? [r.suggestedName] : [],
       headerKeys,
       faviconHashes: faviconHash,
+      faviconIcons,
       bodyPatterns: [],
       titlePatterns: [],
       headerPatterns: [],
@@ -111,12 +114,6 @@
     const fp = (r.rawFingerprint ?? {}) as Record<string, unknown>;
     const s = fp.httpStatus;
     return typeof s === 'number' ? String(s) : '';
-  }
-
-  function faviconHash(r: DiscoveryResult): string {
-    const fp = (r.rawFingerprint ?? {}) as Record<string, unknown>;
-    const h = fp.favicon_mmh3;
-    return typeof h === 'number' ? String(h) : '';
   }
 
   const fmtTime = (ts?: string) => formatDate(ts, 'dateTime', $dateStyle);
@@ -234,11 +231,6 @@
             <td class="actions">
               <ActionButton action="create" small label="Create detector" title="Create a detector from this row" onclick={() => (bootstrapSeed = seedFromResult(r))} />
               <AddIconAction result={r} />
-              {#if faviconHash(r)}
-                <span class="hash mono" title="This site's icon number — paste it into a detector or icon fingerprint to recognise this service">
-                  icon number: {faviconHash(r)}
-                </span>
-              {/if}
             </td>
           </tr>
         {/each}
@@ -279,5 +271,4 @@
   .icon-cell { width: 36px; text-align: center; }
   .actions-col { width: 1%; white-space: nowrap; }
   .actions { display: flex; gap: 0.5rem; align-items: center; }
-  .hash { font-size: var(--font-tiny); color: var(--text-secondary); }
 </style>

@@ -5,12 +5,13 @@
   import SearchField from '$lib/components/shared/SearchField.svelte';
   import { onMount, tick } from 'svelte';
   import { markRow, pageHolding } from '$lib/utils/revealRow';
-  import { goto } from '$app/navigation';
+  import { goto, afterNavigate } from '$app/navigation';
   import Button from '$lib/components/shared/Button.svelte';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import LoadError from '$lib/components/shared/LoadError.svelte';
   import { errorReason } from '$lib/utils/errors';
   import FingerprintIcon from '$lib/components/FingerprintIcon.svelte';
+  import SiteIconPicture from '$lib/components/admin/SiteIconPicture.svelte';
   import FingerprintModal from '$lib/components/FingerprintModal.svelte';
   import { isAuthenticated, waitForAuthChecked } from '$lib/stores/auth';
   import { toast } from '$lib/stores/toast';
@@ -39,7 +40,8 @@
   const REPORT_KEY = 'settings-fingerprints-report';
   let page = $state(1);
   let pageSize = $state(readPageSize(LIST_KEY));
-  // Set by a "Known as" link: show exactly that hash (not every hash containing the digits).
+  // Set by a "Known as" link (?hash=, an internal key): show exactly that fingerprint. The search box
+  // then shows its name, never the number.
   let exactHash = $state<number | null>(null);
 
   let modalOpen = $state(false);
@@ -101,11 +103,26 @@
       goto('/settings', { replaceState: true });
       return;
     }
-    // "Known as <name>" on a scan result links here with ?hash=<n>: start filtered to that entry.
-    const h = new URLSearchParams(window.location.search).get('hash');
-    if (h && /^-?\d+$/.test(h)) { q = h; exactHash = Number(h); }
     await refresh();
   });
+
+  // "Known as <name>" on a scan result, or "Already recognised as <name>" in Add fingerprint, links here
+  // with ?hash=<n>: show that entry, named in the search box (also when already on this page).
+  afterNavigate(({ to }) => {
+    const h = to?.url.searchParams.get('hash');
+    if (h && /^-?\d+$/.test(h)) {
+      exactHash = Number(h);
+      page = 1;
+      nameExact();
+    }
+  });
+
+  /** The search box shows the linked fingerprint's name (once the list is loaded). */
+  function nameExact() {
+    if (exactHash === null) return;
+    const row = rows.find((r) => r.hash === exactHash);
+    q = row ? row.name : '';
+  }
 
   async function refresh() {
     loading = true;
@@ -115,6 +132,7 @@
       const resp = await listFingerprints();
       rows = resp?.fingerprints ?? [];
       limit = resp?.limit ?? limit;
+      nameExact();
     } catch (e) {
       // An error is never shown as an empty list: the table is replaced by the banner.
       loadError = errorReason(e);
@@ -270,7 +288,7 @@
   </header>
 
   <p class="lede">
-    A website's small icon (favicon) can identify the service behind it, even when its page says nothing useful.
+    HOPS recognises a site by its icon (the small picture in a browser tab), even when its page says nothing useful.
     Each fingerprint matches a site's icon to a name, category and icon. Scans check this list after the detectors. Changes apply to the next scan. Export saves your own fingerprints only. You can keep up to {formatCount(limit)} fingerprints.
   </p>
 
@@ -307,7 +325,7 @@
         {/if}
         <div class="table-scroll">
           <table class="data-table" aria-label="Import report">
-            <thead><tr><th>Line</th><th>Result</th><th>Icon number</th><th>Detail</th></tr></thead>
+            <thead><tr><th>Line</th><th>Result</th><th>Icon code</th><th>Detail</th></tr></thead>
             <tbody>
               {#each reportShown as l (l.line)}
                 <tr class:refused={l.status === 'refused'}>
@@ -345,7 +363,7 @@
     <LoadError what="the fingerprints" error={loadError} onretry={refresh} />
   {:else}
     <div class="filter-line">
-      <SearchField class="filter-input" bind:value={q} bind:input={searchBox} placeholder="Name, number or category…" oninput={onQuery}
+      <SearchField class="filter-input" bind:value={q} bind:input={searchBox} placeholder="Name or category…" oninput={onQuery}
         found={filtered.length} total={rows.length} narrowed={source !== 'all' || exactHash !== null} />
       <div class="filter-toggles" role="group" aria-label="Show">
         <button type="button" aria-pressed={source === 'all'} onclick={() => setSource('all')}>All <span class="count" aria-label={`${counts.all} in all`}>{counts.all}</span></button>
@@ -366,7 +384,7 @@
     {:else}
       <div class="table-scroll"><table class="data-table fingerprints">
         <thead>
-          <tr><th>Icon</th><th>Name</th><th>Category</th><th>Icon number</th><th>Source</th></tr>
+          <tr><th>Icon</th><th>Name</th><th>Category</th><th>Site icon</th><th>Source</th></tr>
         </thead>
         <!-- Each fingerprint is its own <tbody>: its fields, then a full-width line with its actions (as
              Discovery's results and Detectors), so the buttons are always inside the table. -->
@@ -384,7 +402,7 @@
                 {categoryLabel(String(f.category))}
                 {#if f.categoryNote}<div class="muted small cat-note" data-testid="category-note">{f.categoryNote}</div>{/if}
               </td>
-              <td class="mono">{f.hash}</td>
+              <td class="site-icon-cell"><SiteIconPicture dataUrl={f.siteIcon ?? ''} fallback={f.icon} /></td>
               <td>
                 <span class="badge badge--{f.source === 'builtin' ? 'info' : f.source === 'added' ? 'success' : 'neutral'}">{SOURCE_LABEL[f.source] ?? f.source}</span>
                 {#if f.source === 'builtin' && !f.enabled}
