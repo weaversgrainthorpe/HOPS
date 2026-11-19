@@ -253,8 +253,13 @@ picker and message in HOPS look and read the same.
   category so you can choose an icon, or leave it with none; **Edit…** replaces *Rename…*. The three lists are separate from each
   other, and detectors and icon fingerprints share the Discovery
   categories. A Discovery category's icon shows on scan results and on the
-  folder Add to dashboard makes. Adding a category from inside a picker
-  gives it no icon; add one later with **Edit…** on its Settings page.
+  folder Add to dashboard makes.
+- **Uploads from a picker go into Uploads:** in the icon picker and the
+  background picker, **Upload** and **From address** always put the picture
+  in **Uploads** (**Your icons › Uploads** or **Backgrounds › Uploads**), as
+  the line under **Upload** says. You sort pictures into your own categories
+  on **Settings › Icons** and **Settings › Backgrounds**, which keep **Upload
+  into** and **Add a category**.
 - **Deleting a picture in use** names every place first, each with
   **Locate**, and says what they will show instead; for an icon that
   includes the categories, detectors and icon fingerprints that show it.

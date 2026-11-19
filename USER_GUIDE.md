@@ -691,12 +691,12 @@ yet) opens the icon editor:
   **Delete** deletes it (if it is used somewhere, every place is listed
   first: tiles, folders, tabs and dashboards, and any icon, background or
   Discovery category, detector or icon fingerprint that shows it, each with
-  **Locate**; you choose **Delete anyway** or **Cancel**). **Upload icons** puts pictures in the category chosen in
-  **Upload into**. Under **Add a category**, type its **Name** and press **Add category**
-  to make a category and upload straight into it. Here **Edit category**
-  doesn't open: the new category starts with no icon. Adding an icon later,
-  changing (**Edit…**) and deleting categories is done in **Settings › Icons**
-  (the link under **Category**).
+  **Locate**; you choose **Delete anyway** or **Cancel**). **Upload icons**
+  and **From address** in the picker always put the picture in **Your icons ›
+  Uploads**, as the line under **Upload** says. To sort pictures into your
+  own categories, go to **Settings › Icons** (the link under **Category**):
+  there you choose a category in **Upload into**, move a picture with
+  **Edit…**, and add, change (**Edit…**) and delete categories.
 - **From address** (in the picker, and in **Settings › Icons**) adds a
   picture from the web: in your browser, right-click the picture and choose
   **Copy image address**, paste it, click **Preview**, then **Add and use**
@@ -829,8 +829,9 @@ the icon picker under **Your icons**. An icon filed somewhere other than
 where it would normally go has a small tag saying where it came from:
 **Uploaded**, **Discovered** or **From an address** (an upload in
 **Uploads** needs no tag: the category already says it). Pictures added
-**From address** go in the category chosen in **Upload into**, tagged
-**From an address**.
+**From address** go in the category chosen in **Upload into** on **Settings ›
+Icons** (in the icon picker, always in **Uploads**), tagged **From an
+address**.
 If the same picture arrives both ways, HOPS keeps the first one and its tag.
 
 Every uploaded image is listed there. Icons that earlier versions of HOPS
@@ -1905,11 +1906,11 @@ For pictures:
   bigger view.
 - **Upload backgrounds**: your own JPEG, PNG, GIF or WebP, up to 25 MB by
   default (**Settings › Global settings › Uploads › Largest background
-  picture**), into the category chosen in **Upload into**. Each file's
-  result is listed. Under **Add a category**, type its **Name** and press **Add category**
-  to make a category and upload straight into it. Here **Edit category**
-  doesn't open: the new category starts with no icon, and you can add one
-  later with **Edit…** in **Settings › Backgrounds**.
+  picture**). In the picker an upload, and **From address**, always go into
+  **Backgrounds › Uploads**, as the line under **Upload** says. Each file's
+  result is listed. To sort pictures into your own categories, use
+  **Settings › Backgrounds**: there you choose a category in **Upload into**,
+  move a picture with **Edit…**, and add, change and delete categories.
 - **From address**: copy a picture's address in your browser
   (right-click the picture › **Copy image address**), paste it, click
   **Preview**, then **Add and use**. HOPS fetches it once and keeps its own
@@ -1918,8 +1919,8 @@ For pictures:
 - **Manage your backgrounds in Settings › Backgrounds** (at the top of the
   dashboard's Background tab, and under the gallery's **Category** in the tab
   and folder pickers) opens that page in a new browser tab, so the dialog
-  stays as it is. The picker chooses, uploads, edits and deletes pictures,
-  and adds categories; changing (**Edit…**) and deleting categories is done there. The same kind of link sits
+  stays as it is. The picker chooses, uploads, edits and deletes pictures;
+  adding, changing (**Edit…**) and deleting categories is done there. The same kind of link sits
   under every **Category** in a dialog: the icon picker and its **Edit
   icon** (Settings › Icons), and the detector and fingerprint dialogs
   (Settings › Discovery › Detectors).

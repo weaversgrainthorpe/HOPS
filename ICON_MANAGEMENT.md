@@ -67,12 +67,11 @@ separate from the tile's background and text.
 - An icon marked **Online only** isn't in HOPS's offline set: it is shown
   from the internet the first time, and won't show on a network with no
   internet. You can still choose it.
-- **Upload icons** (into the category chosen in **Upload into**) and
-  **From address** add your own; under **Add a category**, type a **Name**
-  and click **Add category** to make a category to upload into. Here **Edit
-  category** doesn't open: the new category starts with no icon. Add an icon
-  later, or change its name, with **Edit…**, or delete it, on **Settings ›
-  Icons**.
+- **Upload icons** and **From address** add your own. In the picker they
+  always go into **Your icons › Uploads**, as the line under **Upload** says.
+  You sort icons into your own categories on **Settings › Icons**: choose a
+  category in **Upload into**, move an icon with **Edit…**, and add, change
+  or delete categories there.
 
 Click **Choose** on an icon to use it. The **×** at the top right closes the
 picker.
