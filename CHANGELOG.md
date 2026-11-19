@@ -369,7 +369,6 @@ picker and message in HOPS look and read the same.
 - **A smaller download:** about 62 MB instead of 91 MB (for a 64-bit PC).
 - **Big transfers finish on slow links:** backups, imports, exports and
   picture uploads get the time their size needs.
-- **A party.** In edit mode, triple-click the HOPS logo.
 
 ### The same everywhere
 
@@ -437,7 +436,6 @@ picker and message in HOPS look and read the same.
   instead.
 - The separate Dashboard order page: the Dashboards list orders them (its
   old address opens the list).
-- The Konami code (the HOPS logo has a new party; see above).
 
 ### Security
 
