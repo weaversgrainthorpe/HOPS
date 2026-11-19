@@ -606,7 +606,10 @@ func (r *Router) handleCreateIconCategory(w http.ResponseWriter, req *http.Reque
 	if icon == "" {
 		icon = IconCategoryIcon
 	}
-	if p := r.categoryIconProblem(&icon); p != "" {
+	if p, err := r.categoryIconProblem(&icon); err != nil {
+		writeIconCheckFailure(w, err)
+		return
+	} else if p != "" {
 		writeJSONError(w, p, http.StatusBadRequest)
 		return
 	}
@@ -706,7 +709,10 @@ func (r *Router) handleUpdateIconCategory(w http.ResponseWriter, req *http.Reque
 	// An empty icon changes nothing (a category always has one); any other is checked as on create.
 	if body.Icon != nil && strings.TrimSpace(*body.Icon) != "" {
 		icon = strings.TrimSpace(*body.Icon)
-		if p := r.categoryIconProblem(&icon); p != "" {
+		if p, err := r.categoryIconProblem(&icon); err != nil {
+			writeIconCheckFailure(w, err)
+			return
+		} else if p != "" {
 			writeJSONError(w, p, http.StatusBadRequest)
 			return
 		}

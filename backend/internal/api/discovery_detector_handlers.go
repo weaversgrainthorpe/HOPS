@@ -228,15 +228,23 @@ func (r *Router) handleGetDetector(w http.ResponseWriter, _ *http.Request, id st
 // gets an icon that draws (discovery.RouteTileIcon). The icon is normalised in
 // place (discovery.NormaliseIcon). stored is the icon the detector has now
 // ("" for a new one): when that one is no longer usable, the words name it.
-func (r *Router) detectorIconProblem(icon *string, stored string) string {
+// A check that failed is the error (a 500 through writeIconCheckFailure), never a problem with the icon.
+func (r *Router) detectorIconProblem(icon *string, stored string) (string, error) {
 	*icon = discovery.NormaliseIcon(*icon)
-	if *icon == "" || r.iconExistsLookup(*icon) {
-		return ""
+	if *icon == "" {
+		return "", nil
+	}
+	ok, err := r.iconExistsLookup(*icon)
+	if err != nil {
+		return "", err
+	}
+	if ok {
+		return "", nil
 	}
 	if stored != "" && discovery.NormaliseIcon(stored) == *icon {
-		return "This detector's icon (" + shownIconName(*icon) + ") no longer exists. Choose another icon with Edit icon beside Icon, or No icon, and save."
+		return "This detector's icon (" + shownIconName(*icon) + ") no longer exists. Choose another icon with Edit icon beside Icon, or No icon, and save.", nil
 	}
-	return "That icon (" + shownIconName(*icon) + ") can't be used for a detector: use an icon name such as mdi:server, or choose one with Edit icon beside Icon."
+	return "That icon (" + shownIconName(*icon) + ") can't be used for a detector: use an icon name such as mdi:server, or choose one with Edit icon beside Icon.", nil
 }
 
 // handleCreateDetector: POST /api/discovery/detectors
@@ -252,7 +260,10 @@ func (r *Router) handleCreateDetector(w http.ResponseWriter, req *http.Request) 
 		writeJSONError(w, "Give the detector a name.", http.StatusBadRequest)
 		return
 	}
-	if p := r.detectorIconProblem(&body.Icon, ""); p != "" {
+	if p, err := r.detectorIconProblem(&body.Icon, ""); err != nil {
+		writeIconCheckFailure(w, err)
+		return
+	} else if p != "" {
 		writeJSONError(w, p, http.StatusBadRequest)
 		return
 	}
@@ -346,7 +357,10 @@ func (r *Router) handleUpdateDetector(w http.ResponseWriter, req *http.Request, 
 			stored = v.Icon
 		}
 	}
-	if p := r.detectorIconProblem(&body.Icon, stored); p != "" {
+	if p, err := r.detectorIconProblem(&body.Icon, stored); err != nil {
+		writeIconCheckFailure(w, err)
+		return
+	} else if p != "" {
 		writeJSONError(w, p, http.StatusBadRequest)
 		return
 	}

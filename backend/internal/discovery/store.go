@@ -18,7 +18,7 @@ import (
 // actually need.
 type Store struct {
 	db         *sql.DB
-	iconExists func(string) bool // optional, see SetIconExists
+	iconExists func(string) (bool, error) // optional, see SetIconExists
 	// catMu: a category delete (Lock) never interleaves with a save that
 	// checked its category was there (RLock), so no save lands in a
 	// category deleted under it.

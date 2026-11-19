@@ -3,6 +3,7 @@ package api
 import (
 	"encoding/json"
 	"net/http"
+	"strings"
 	"testing"
 )
 
@@ -205,5 +206,69 @@ func TestIconInUseByCategoriesIsListed(t *testing.T) {
 	_, out = c.do("GET", "/api/icons/usage", nil)
 	if uses, _ := out["icons"].(map[string]any)["cat-pic"].([]any); len(uses) != 2 {
 		t.Errorf("usage list: %v", out["icons"])
+	}
+}
+
+// Task 82 fix round 1: when the icon check itself fails (here, the icon library can't be read), every
+// caller says so with a 500 "Couldn't check the icon", never a 400 that reads as a bad icon: icon,
+// background and Discovery categories, detectors and icon fingerprints (one add and one import line).
+func TestIconCheckFailureIsAServerError(t *testing.T) {
+	_, h, db := setupTestRouterInDir(t, t.TempDir())
+	c := newClient(t, h)
+	if _, err := db.Exec(`INSERT INTO icons (id, name, icon, category_id, image_url) VALUES ('up-pic','Up pic','', 'uploads','/icons/up-pic.png')`); err != nil {
+		t.Fatal(err)
+	}
+	// Somewhere to edit: one category of each kind, made while the check works.
+	if code, out := c.do("POST", "/api/icon-categories", map[string]any{"id": "pets", "name": "Pets"}); code != 200 {
+		t.Fatalf("icon category: %d %v", code, out)
+	}
+	code, out := c.do("POST", "/api/backgrounds/categories", map[string]any{"name": "Holidays"})
+	if code != 200 {
+		t.Fatalf("background category: %d %v", code, out)
+	}
+	bgID := out["id"].(string)
+
+	old := iconLookupQuery
+	iconLookupQuery = `SELECT COUNT(*) FROM no_such_table WHERE image_url = ?`
+	t.Cleanup(func() { iconLookupQuery = old })
+
+	pic := "/icons/up-pic.png"
+	for _, tc := range []struct {
+		method, path string
+		body         map[string]any
+	}{
+		{"POST", "/api/icon-categories", map[string]any{"id": "pics", "name": "Pics", "icon": pic}},
+		{"PUT", "/api/icon-categories/pets", map[string]any{"icon": pic}},
+		{"POST", "/api/backgrounds/categories", map[string]any{"name": "Trips", "icon": pic}},
+		{"PUT", "/api/backgrounds/categories/" + bgID, map[string]any{"icon": pic}},
+		{"POST", dcPath, map[string]any{"name": "Lab", "icon": pic}},
+		{"POST", "/api/discovery/detectors", map[string]any{"name": "Lab app", "ports": []int{8123}, "titleContains": []string{"Lab"}, "icon": pic}},
+		{"POST", fpPath, map[string]any{"hash": 4244, "name": "Lab print", "category": "other", "icon": pic}},
+	} {
+		code, out := c.do(tc.method, tc.path, tc.body)
+		msg, _ := out["error"].(string)
+		if code != http.StatusInternalServerError || !strings.HasPrefix(msg, "Couldn't check the icon") {
+			t.Errorf("%s %s: %d %q (want 500 \"Couldn't check the icon…\")", tc.method, tc.path, code, msg)
+		}
+	}
+	// Nothing was changed or added by the failed saves.
+	var icon string
+	if err := db.QueryRow(`SELECT icon FROM icon_categories WHERE id = 'pets'`).Scan(&icon); err != nil || icon != "mdi:folder" {
+		t.Errorf("icon category changed: %q %v", icon, err)
+	}
+	var n int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM icon_categories WHERE id = 'pics'`).Scan(&n); err != nil || n != 0 {
+		t.Errorf("icon category added: %d %v", n, err)
+	}
+
+	// An import line whose icon couldn't be checked is counted as a store error, not a quiet refusal.
+	body, ct := fpMultipart(t, []byte("hash,name,category,icon\r\n4245,Lab print,other,"+pic+"\r\n"))
+	w := c.rawReq("POST", fpPath+"/import", body, ct)
+	var rep map[string]any
+	if err := json.Unmarshal(w.Body.Bytes(), &rep); err != nil {
+		t.Fatalf("import: %d %s", w.Code, w.Body.String())
+	}
+	if rep["storeErrors"] != float64(1) || rep["added"] != float64(0) {
+		t.Errorf("import report: %d %v", w.Code, rep)
 	}
 }

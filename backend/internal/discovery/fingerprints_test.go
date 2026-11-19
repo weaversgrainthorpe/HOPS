@@ -63,7 +63,7 @@ func TestAddListLookup(t *testing.T) {
 func TestFingerprintValidation(t *testing.T) {
 	withBuiltins(t, nil)
 	s, _ := newDetectorStore(t)
-	s.SetIconExists(func(n string) bool { return n == "sonarr" })
+	s.SetIconExists(func(n string) (bool, error) { return n == "sonarr", nil })
 	for name, f := range map[string]Fingerprint{
 		"no name":      {Hash: 1, Category: CategoryOther},
 		"bad category": {Hash: 1, Name: "x", Category: "nonsense"},
@@ -396,5 +396,21 @@ func TestOneHashOneMatchingRow(t *testing.T) {
 	}
 	if got, ok, _ := store.LookupFingerprint(42); !ok || got.Name != "My Service" {
 		t.Fatalf("lookup: %+v", got)
+	}
+}
+
+// A failed icon check (the lookup itself errs) is ErrIconCheck, never a ValidationError that reads as an
+// unknown icon, and nothing is stored (Task 82 fix round 1).
+func TestFingerprintIconCheckFailureIsNotARefusal(t *testing.T) {
+	withBuiltins(t, nil)
+	s, _ := newDetectorStore(t)
+	s.SetIconExists(func(string) (bool, error) { return false, errors.New("database is locked") })
+	err := s.AddFingerprint(Fingerprint{Hash: 7, Name: "x", Category: CategoryOther, Icon: "sonarr"}, noClaim)
+	var ve *ValidationError
+	if !errors.Is(err, ErrIconCheck) || errors.As(err, &ve) {
+		t.Fatalf("err: %v", err)
+	}
+	if _, ok, _ := s.LookupFingerprint(7); ok {
+		t.Fatal("stored")
 	}
 }

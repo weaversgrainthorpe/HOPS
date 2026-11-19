@@ -80,6 +80,19 @@ for (const kind of ['icon', 'background', 'detector'] as const) {
 			expect(marks[1].querySelector('img')?.getAttribute('src')).toContain('/icons/cat.png');
 		});
 
+		it('a stored picture that can’t be loaded shows the folder instead, marked "Picture unavailable" (fix round 1)', async () => {
+			section(kind);
+			const list = screen.getByRole('list', { name: `Your ${kind} categories` });
+			const img = list.querySelector('[data-category-icon="/icons/cat.png"] img')!;
+			await fireEvent.error(img);
+			const mark = await within(list).findByRole('img', { name: 'Picture unavailable' });
+			expect(mark.getAttribute('title')).toBe('Picture unavailable');
+			expect(mark.getAttribute('data-category-icon')).toBe('/icons/cat.png');
+			expect(mark.querySelector('img')).toBeNull();
+			// The other row keeps its own icon.
+			expect(list.querySelector('[data-category-icon="mdi:dog"]')!.hasAttribute('data-picture-unavailable')).toBe(false);
+		});
+
 		it('Add a category asks for Name and Icon (starting with the kind’s folder) and sends the icon', async () => {
 			const { create } = section(kind);
 			const form = document.querySelector('[data-category-add-form]') as HTMLElement;

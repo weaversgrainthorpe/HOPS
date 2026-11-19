@@ -98,8 +98,14 @@ var builtinFingerprints = func() map[int32]FaviconMatch { return faviconHashTabl
 
 // SetIconExists injects the icon existence check (the API supplies a lookup
 // against the icons table, matching detector icon strings to icons.id). Without it,
-// any fingerprint carrying an icon is refused.
-func (s *Store) SetIconExists(f func(string) bool) { s.iconExists = f }
+// any fingerprint carrying an icon is refused. A check that fails (a database or
+// embedded-list read) returns an error: the save fails with ErrIconCheck, never
+// reading as an unknown icon.
+func (s *Store) SetIconExists(f func(string) (bool, error)) { s.iconExists = f }
+
+// ErrIconCheck wraps a failure to check an icon (the check itself failed): a server
+// error, never a refusal of the icon (Task 82 fix round 1, no silent failures).
+var ErrIconCheck = errors.New("couldn't check the icon")
 
 func (s *Store) validateFingerprint(f *Fingerprint) error {
 	return validateFingerprintWith(f, s.iconExists)
@@ -110,7 +116,7 @@ func (s *Store) validateFingerprint(f *Fingerprint) error {
 const UnknownIconWords = "isn't an icon HOPS can draw: use an icon name such as mdi:server, or choose one with Edit icon beside Icon"
 
 // validateFingerprintWith validates and normalises f using the given icon check.
-func validateFingerprintWith(f *Fingerprint, iconExists func(string) bool) error {
+func validateFingerprintWith(f *Fingerprint, iconExists func(string) (bool, error)) error {
 	f.Name = strings.TrimSpace(f.Name)
 	if f.Name == "" {
 		return invalid("name is required")
@@ -129,7 +135,11 @@ func validateFingerprintWith(f *Fingerprint, iconExists func(string) bool) error
 		if iconExists == nil {
 			return invalid("icon check not configured; cannot verify the icon")
 		}
-		if !iconExists(f.Icon) {
+		ok, err := iconExists(f.Icon)
+		if err != nil {
+			return fmt.Errorf("%w: %w", ErrIconCheck, err)
+		}
+		if !ok {
 			return invalidf("%q %s", f.Icon, UnknownIconWords)
 		}
 	}
@@ -238,7 +248,7 @@ func (s *Store) AddFingerprint(f Fingerprint, claimedBy func(int32) string) erro
 // addFingerprint stores f. With planned >= 0 it is a dry run (the import's preview): every check is
 // made, nothing is written, and the entry limit counts the `planned` lines the preview would add before
 // this one.
-func (s *Store) addFingerprint(f Fingerprint, claimedBy func(int32) string, iconExists func(string) bool, planned int) error {
+func (s *Store) addFingerprint(f Fingerprint, claimedBy func(int32) string, iconExists func(string) (bool, error), planned int) error {
 	if f.Source == "" {
 		f.Source = "added"
 	}

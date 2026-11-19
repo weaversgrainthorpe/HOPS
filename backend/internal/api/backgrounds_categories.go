@@ -121,7 +121,10 @@ func (r *Router) handleBackgroundCategories(w http.ResponseWriter, req *http.Req
 	if icon == "" {
 		icon = BackgroundCategoryIcon // none chosen: the kind's folder
 	}
-	if p := r.categoryIconProblem(&icon); p != "" {
+	if p, err := r.categoryIconProblem(&icon); err != nil {
+		writeIconCheckFailure(w, err)
+		return
+	} else if p != "" {
 		writeJSONError(w, p, http.StatusBadRequest)
 		return
 	}
@@ -191,7 +194,10 @@ func (r *Router) handleBackgroundCategoryActions(w http.ResponseWriter, req *htt
 		// An empty icon changes nothing: a category always has one.
 		if body.Icon != nil && strings.TrimSpace(*body.Icon) != "" {
 			icon := strings.TrimSpace(*body.Icon)
-			if p := r.categoryIconProblem(&icon); p != "" {
+			if p, err := r.categoryIconProblem(&icon); err != nil {
+				writeIconCheckFailure(w, err)
+				return
+			} else if p != "" {
 				writeJSONError(w, p, http.StatusBadRequest)
 				return
 			}

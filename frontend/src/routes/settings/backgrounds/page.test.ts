@@ -882,6 +882,33 @@ describe('Settings › Backgrounds: Your categories', () => {
 		await waitFor(() => expect(api.getBackgrounds).toHaveBeenCalledTimes(2));
 	});
 
+	it('a changed icon is sent: Add a category (createBackgroundCategory) and Edit… (updateBackgroundCategory) (Task 82 fix round 1)', async () => {
+		api.getBackgrounds.mockResolvedValue(withMine());
+		api.createBackgroundCategory.mockResolvedValue({ id: 'new1', name: 'Trips', icon: 'mdi:beach' });
+		api.updateBackgroundCategory.mockResolvedValue(undefined);
+		render(Page);
+		await cats();
+		const form = document.querySelector('[data-category-add-form]') as HTMLElement;
+		await fireEvent.input(within(form).getByLabelText('New category name'), { target: { value: 'Trips' } });
+		await fireEvent.click(within(form).getByRole('button', { name: /Edit icon/ }));
+		let editor = await screen.findByRole('dialog', { name: 'Icon for the new background category' });
+		await fireEvent.input(within(editor).getByRole('combobox'), { target: { value: 'mdi:beach' } });
+		await fireEvent.click(within(editor).getByRole('button', { name: 'Save' }));
+		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+		await fireEvent.click(within(form).getByRole('button', { name: 'Add category' }));
+		await waitFor(() => expect(api.createBackgroundCategory).toHaveBeenCalledWith({ name: 'Trips', icon: 'mdi:beach' }));
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Edit category Spare' }));
+		const editDlg = await screen.findByRole('dialog', { name: 'Edit category' });
+		await fireEvent.click(within(editDlg).getByRole('button', { name: /Edit icon/ }));
+		editor = await screen.findByRole('dialog', { name: 'Icon for background category "Spare"' });
+		await fireEvent.input(within(editor).getByRole('combobox'), { target: { value: 'mdi:server' } });
+		await fireEvent.click(within(editor).getByRole('button', { name: 'Save' }));
+		await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Icon for background category "Spare"' })).toBeNull());
+		await fireEvent.click(within(editDlg).getByRole('button', { name: 'Save' }));
+		await waitFor(() => expect(api.updateBackgroundCategory).toHaveBeenCalledWith('c-spare', { icon: 'mdi:server' }));
+	});
+
 	it('an empty category is deleted after the shared delete question', async () => {
 		api.getBackgrounds.mockResolvedValue(withMine());
 		api.deleteBackgroundCategory.mockResolvedValue(undefined);

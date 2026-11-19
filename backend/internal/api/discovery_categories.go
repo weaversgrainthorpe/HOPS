@@ -28,18 +28,26 @@ type discoveryCategoryWire struct {
 // rule, a detector's (detectorIconProblem, iconExistsLookup): an Iconify name, or a picture HOPS serves
 // (one of the icon library's, such as an upload in Uploads, or a packaged Dashboard Icons picture), so
 // every list of categories draws it. The icon is normalised in place, a packaged slug becoming its
-// picture's address.
-func (r *Router) categoryIconProblem(icon *string) string {
+// picture's address. A check that failed is the error (answer it with writeIconCheckFailure, a 500),
+// never a problem with the icon.
+func (r *Router) categoryIconProblem(icon *string) (string, error) {
 	*icon = discovery.NormaliseIcon(*icon)
-	if *icon != "" && r.iconExistsLookup(*icon) {
+	ok := false
+	if *icon != "" {
+		var err error
+		if ok, err = r.iconExistsLookup(*icon); err != nil {
+			return "", err
+		}
+	}
+	if ok {
 		if name, url := discovery.RouteTileIcon(*icon); name != "" {
 			*icon = name
 		} else {
 			*icon = url
 		}
-		return ""
+		return "", nil
 	}
-	return "That icon (" + shownIconName(*icon) + ") can't be used for a category: use an icon name such as mdi:server, or choose one with Edit icon beside Icon."
+	return "That icon (" + shownIconName(*icon) + ") can't be used for a category: use an icon name such as mdi:server, or choose one with Edit icon beside Icon.", nil
 }
 
 // shownIconName is an icon as an error message names it: never more than 60 characters (a 60 KB
@@ -191,7 +199,10 @@ func (r *Router) handleCreateDiscoveryCategory(w http.ResponseWriter, req *http.
 	if icon == "" {
 		icon = discovery.UserCategoryIcon // none chosen: the folder
 	}
-	if p := r.categoryIconProblem(&icon); p != "" {
+	if p, err := r.categoryIconProblem(&icon); err != nil {
+		writeIconCheckFailure(w, err)
+		return
+	} else if p != "" {
 		writeJSONError(w, p, http.StatusBadRequest)
 		return
 	}
@@ -221,7 +232,10 @@ func (r *Router) handleUpdateDiscoveryCategory(w http.ResponseWriter, req *http.
 	}
 	if b.Icon != nil {
 		icon := strings.TrimSpace(*b.Icon)
-		if p := r.categoryIconProblem(&icon); p != "" {
+		if p, err := r.categoryIconProblem(&icon); err != nil {
+			writeIconCheckFailure(w, err)
+			return
+		} else if p != "" {
 			writeJSONError(w, p, http.StatusBadRequest)
 			return
 		}

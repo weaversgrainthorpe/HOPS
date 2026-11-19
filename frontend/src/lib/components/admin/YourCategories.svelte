@@ -59,13 +59,26 @@
   const title = $derived(`Your ${kind} categories`);
   // A category always has an icon; one stored without (older data) shows the kind's folder.
   const fallback = $derived(CATEGORY_DEFAULT_ICON[kind]);
+  // Pictures that failed to load (as the icon and picture lists keep theirs): shown as the folder, marked unavailable.
+  let brokenPictures = $state<Record<string, true>>({});
 </script>
 
 {#snippet catIcon(stored: string)}
   {@const f = splitOneIcon(stored)}
-  <span class="cat-icon" aria-hidden="true" data-category-icon={stored}>
-    {#if f.iconUrl}<img src={iconSrc(f.iconUrl)} alt="" width="18" height="18" />{:else}<Icon icon={f.icon || fallback} width="18" />{/if}
-  </span>
+  {#if f.iconUrl && brokenPictures[f.iconUrl]}
+    <!-- The picture couldn't be loaded (deleted, or its file lost): the kind's folder in its place, marked
+         "Picture unavailable" as Settings › Icons and Settings › Backgrounds mark a picture that won't load. -->
+    <span class="cat-icon unavailable" role="img" aria-label="Picture unavailable" title="Picture unavailable" data-category-icon={stored} data-picture-unavailable>
+      <Icon icon={fallback} width="18" />
+    </span>
+  {:else}
+    <span class="cat-icon" aria-hidden="true" data-category-icon={stored}>
+      {#if f.iconUrl}
+        {@const url = f.iconUrl}
+        <img src={iconSrc(url)} alt="" width="18" height="18" onerror={() => (brokenPictures = { ...brokenPictures, [url]: true })} />
+      {:else}<Icon icon={f.icon || fallback} width="18" />{/if}
+    </span>
+  {/if}
 {/snippet}
 
 <section class="block" aria-labelledby="categories-heading">

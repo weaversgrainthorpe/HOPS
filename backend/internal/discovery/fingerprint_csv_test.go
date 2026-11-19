@@ -10,7 +10,7 @@ import (
 
 const csvHdr = FingerprintCSVHeader + "\n"
 
-func iconOK(id string) bool { return id == "mywiki" || id == "mdi:cat" }
+func iconOK(id string) (bool, error) { return id == "mywiki" || id == "mdi:cat", nil }
 
 func claimDet(h int32) string {
 	if h == 900 {
@@ -293,7 +293,7 @@ func TestImportCountsStoreErrors(t *testing.T) {
 func TestImportKeepsAPicturePathsCase(t *testing.T) {
 	s, _ := newDetectorStore(t)
 	seen := []string{}
-	exists := func(id string) bool { seen = append(seen, id); return true }
+	exists := func(id string) (bool, error) { seen = append(seen, id); return true, nil }
 	in := csvHdr + "21,Pic,other,/icons/addr-Ab12.png\n" + "22,Name,other,MDI:Server\n"
 	rep, err := s.ImportFingerprintsCSV(strings.NewReader(in), claimDet, exists)
 	if err != nil {

@@ -133,17 +133,17 @@ func countLines(b []byte) int {
 // ImportFingerprintsCSV imports admin fingerprints from CSV. An error is a
 // whole-file refusal (*ImportFileError): nothing was imported. claimedBy and
 // iconExists are as for AddFingerprint (iconExists lowercase-matches icons).
-func (s *Store) ImportFingerprintsCSV(r io.Reader, claimedBy func(int32) string, iconExists func(string) bool) (ImportReport, error) {
+func (s *Store) ImportFingerprintsCSV(r io.Reader, claimedBy func(int32) string, iconExists func(string) (bool, error)) (ImportReport, error) {
 	return s.importFingerprintsCSV(r, claimedBy, iconExists, false)
 }
 
 // PreviewFingerprintsCSV is the import's dry run (the page's preview step, Task 74 D11): the same
 // report, line by line, as ImportFingerprintsCSV would give, with nothing stored.
-func (s *Store) PreviewFingerprintsCSV(r io.Reader, claimedBy func(int32) string, iconExists func(string) bool) (ImportReport, error) {
+func (s *Store) PreviewFingerprintsCSV(r io.Reader, claimedBy func(int32) string, iconExists func(string) (bool, error)) (ImportReport, error) {
 	return s.importFingerprintsCSV(r, claimedBy, iconExists, true)
 }
 
-func (s *Store) importFingerprintsCSV(r io.Reader, claimedBy func(int32) string, iconExists func(string) bool, dry bool) (ImportReport, error) {
+func (s *Store) importFingerprintsCSV(r io.Reader, claimedBy func(int32) string, iconExists func(string) (bool, error), dry bool) (ImportReport, error) {
 	data, err := io.ReadAll(io.LimitReader(r, MaxImportBytes+1))
 	if err != nil {
 		return ImportReport{}, fmt.Errorf("read import file: %w", err)
@@ -227,7 +227,7 @@ func firstLine(b []byte) []byte {
 	return bytes.TrimRight(b, "\r")
 }
 
-func (s *Store) importOne(rep *ImportReport, line int, rec []string, addedAt map[int32]int, claimedBy func(int32) string, iconExists func(string) bool, dry bool) {
+func (s *Store) importOne(rep *ImportReport, line int, rec []string, addedAt map[int32]int, claimedBy func(int32) string, iconExists func(string) (bool, error), dry bool) {
 	raw := strings.TrimSpace(rec[0])
 	if len(rec) != 4 {
 		kind := "missing column(s)"
@@ -275,6 +275,14 @@ func (s *Store) importOne(rep *ImportReport, line int, rec []string, addedAt map
 	}
 	probe := f
 	if err := validateFingerprintWith(&probe, iconExists); err != nil {
+		// A check that failed (not a bad icon) is a store error: counted and logged, never a quiet refusal.
+		var ve *ValidationError
+		if !errors.As(err, &ve) {
+			rep.StoreErrors++
+			if rep.firstStoreErr == nil {
+				rep.firstStoreErr = err
+			}
+		}
 		rep.add(line, "refused", hash, importReason(err))
 		return
 	}
