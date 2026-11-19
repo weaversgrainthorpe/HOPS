@@ -41,6 +41,12 @@ type Fingerprint struct {
 	Category string `json:"category"`
 	Icon     string `json:"icon"`
 	Hint     string `json:"hint"`
+	// SiteIcon is the site icon's picture, a data: address of at most
+	// faviconReadCap bytes, saved when the fingerprint was made from a site
+	// (Get icon, Recognise this icon…). "" for built-ins, CSV imports and older
+	// rows: the page then shows the fingerprint's own icon. Set on add only;
+	// an edit keeps it.
+	SiteIcon string `json:"siteIcon,omitempty"`
 	// Source is builtin, added or imported. Add accepts added (default)
 	// or imported only.
 	Source string `json:"source"`
@@ -84,11 +90,11 @@ type FingerprintExistsError struct {
 }
 
 func (e *FingerprintExistsError) Error() string {
-	msg := fmt.Sprintf("hash %d is already known as %s", e.Hash, e.Claimant)
+	msg := fmt.Sprintf("This site icon is already recognised as %s", e.Claimant)
 	if strings.HasSuffix(e.Claimant, " (built-in)") {
-		msg += "; switch the built-in off first to use your own"
+		msg += "; turn the built-in off first to use your own"
 	}
-	return msg
+	return msg + "."
 }
 
 func (e *FingerprintExistsError) Is(target error) bool { return target == ErrFingerprintExists }
@@ -111,6 +117,26 @@ func (s *Store) validateFingerprint(f *Fingerprint) error {
 	return validateFingerprintWith(f, s.iconExists)
 }
 
+// checkSiteIconPicture accepts "" or a base64 data:image/ address of at most
+// faviconReadCap bytes (what a scan or Get icon stores), so a picture is
+// never larger than a site icon HOPS reads itself.
+func checkSiteIconPicture(dataURL string) error {
+	if dataURL == "" {
+		return nil
+	}
+	if !strings.HasPrefix(dataURL, "data:image/") {
+		return invalid("the site icon must be a picture (a data:image/ address)")
+	}
+	b := dataURLBytes(dataURL)
+	if len(b) == 0 {
+		return invalid("the site icon's picture couldn't be read")
+	}
+	if len(b) > faviconReadCap {
+		return invalidf("the site icon's picture is larger than %d KB", faviconReadCap/1024)
+	}
+	return nil
+}
+
 // UnknownIconWords is the refusal for an icon HOPS can't draw (an icon id, a
 // name that isn't one, a picture that isn't in the library). The API matches it.
 const UnknownIconWords = "isn't an icon HOPS can draw: use an icon name such as mdi:server, or choose one with Edit icon beside Icon"
@@ -129,6 +155,9 @@ func validateFingerprintWith(f *Fingerprint, iconExists func(string) (bool, erro
 	}
 	if strings.TrimSpace(f.Category) == "" {
 		return invalid("category is required")
+	}
+	if err := checkSiteIconPicture(f.SiteIcon); err != nil {
+		return err
 	}
 	// Whether it exists (built-in or yours) is checked on save (checkCategory).
 	if f.Icon != "" {
@@ -163,14 +192,14 @@ func (s *Store) ListFingerprints() ([]Fingerprint, error) {
 		}
 		return out[i].Hash < out[j].Hash
 	})
-	rows, err := s.db.Query(`SELECT hash, name, category, icon, hint, source FROM favicon_fingerprints ORDER BY name, hash`)
+	rows, err := s.db.Query(`SELECT hash, name, category, icon, hint, source, site_icon FROM favicon_fingerprints ORDER BY name, hash`)
 	if err != nil {
 		return nil, fmt.Errorf("list fingerprints: %w", err)
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var f Fingerprint
-		if err := rows.Scan(&f.Hash, &f.Name, &f.Category, &f.Icon, &f.Hint, &f.Source); err != nil {
+		if err := rows.Scan(&f.Hash, &f.Name, &f.Category, &f.Icon, &f.Hint, &f.Source, &f.SiteIcon); err != nil {
 			return nil, fmt.Errorf("read fingerprint row: %w", err)
 		}
 		f.Enabled = true
@@ -208,8 +237,8 @@ func (s *Store) builtinOffSet() (map[int32]bool, error) {
 
 func (s *Store) getAdminFingerprint(h int32) (Fingerprint, bool, error) {
 	f := Fingerprint{Hash: h, Enabled: true}
-	err := s.db.QueryRow(`SELECT name, category, icon, hint, source FROM favicon_fingerprints WHERE hash = ?`, h).
-		Scan(&f.Name, &f.Category, &f.Icon, &f.Hint, &f.Source)
+	err := s.db.QueryRow(`SELECT name, category, icon, hint, source, site_icon FROM favicon_fingerprints WHERE hash = ?`, h).
+		Scan(&f.Name, &f.Category, &f.Icon, &f.Hint, &f.Source, &f.SiteIcon)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Fingerprint{}, false, nil
 	}
@@ -302,10 +331,10 @@ func (s *Store) addFingerprint(f Fingerprint, claimedBy func(int32) string, icon
 	if isBuiltin {
 		builtinFlag = 1
 	}
-	res, err := s.db.Exec(`INSERT INTO favicon_fingerprints (hash, name, category, icon, hint, source, created_at, updated_at)
-		SELECT ?, ?, ?, ?, ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM favicon_fingerprints) < ?
+	res, err := s.db.Exec(`INSERT INTO favicon_fingerprints (hash, name, category, icon, hint, source, site_icon, created_at, updated_at)
+		SELECT ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM favicon_fingerprints) < ?
 		AND (? = 0 OR EXISTS (SELECT 1 FROM favicon_builtin_off WHERE hash = ?))`,
-		f.Hash, f.Name, f.Category, f.Icon, f.Hint, f.Source, now, now, maxFingerprints, builtinFlag, f.Hash)
+		f.Hash, f.Name, f.Category, f.Icon, f.Hint, f.Source, f.SiteIcon, now, now, maxFingerprints, builtinFlag, f.Hash)
 	if err != nil {
 		// A racing add of the same hash: name the winner.
 		if ex, ok, gerr := s.getAdminFingerprint(f.Hash); gerr == nil && ok {

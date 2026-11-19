@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -249,17 +250,13 @@ func lookupIdentify(ctx context.Context, u *url.URL, deps LookupDeps) (LookupRes
 	// page looked up is not the one a scan reads (its root, or where the root
 	// redirects on the same host): matching the scan's then would cost an
 	// extra icon request.
-	fav, favErr := lookupGetIcon(ctx, client, faviconURLFor(final))
-	iconFailed := iconFetchFailed(fav, favErr)
 	declared := deps.PageIcon
 	if declared == nil {
 		declared = DeclaredPageIcon(snap, final, rev.hostNames)
 	}
-	favicon = pageIconDataURL(declared, func(at *url.URL) *HTTPSnapshot {
-		snap, err := lookupGetIcon(ctx, client, at)
-		iconFailed = iconFailed || iconFetchFailed(snap, err)
-		return snap
-	}, fav)
+	icon := lookupPageIcon(ctx, client, deps.Lookup, final, declared)
+	fav, iconFailed := icon.favicon, icon.failed
+	favicon = icon.dataURL
 	if hash, ok := iconNumber(fav, favicon); ok {
 		if d := matchUserDetectorByFavicon(hash, deps.Detectors); d != nil {
 			res.setApp(d.Name(), detectorIcon(d))
@@ -370,18 +367,26 @@ func (r *LookupResult) setApp(name, icon string) {
 // for discovery and status checks: self-signed certificates are the homelab
 // norm and the lookup only reads.
 func lookupClient(lookup netguard.LookupFunc) *http.Client {
+	c := lookupClientNoRedirect(lookup)
+	c.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+		if len(via) > LookupMaxRedirects {
+			return lookupSaid(fmt.Sprintf("more than %d redirects", LookupMaxRedirects))
+		}
+		if req.URL.Scheme != "http" && req.URL.Scheme != "https" {
+			return lookupSaid("a redirect to a non-http(s) address was refused")
+		}
+		req.URL.User = nil
+		req.Header.Del("Authorization")
+		return netguard.CheckHost(req.URL.Hostname())
+	}
+	return c
+}
+
+// lookupClientNoRedirect is lookupClient that never follows a redirect: the
+// redirect answer itself is returned (the caller decides, as for /favicon.ico).
+func lookupClientNoRedirect(lookup netguard.LookupFunc) *http.Client {
 	return &http.Client{
-		CheckRedirect: func(req *http.Request, via []*http.Request) error {
-			if len(via) > LookupMaxRedirects {
-				return lookupSaid(fmt.Sprintf("more than %d redirects", LookupMaxRedirects))
-			}
-			if req.URL.Scheme != "http" && req.URL.Scheme != "https" {
-				return lookupSaid("a redirect to a non-http(s) address was refused")
-			}
-			req.URL.User = nil
-			req.Header.Del("Authorization")
-			return netguard.CheckHost(req.URL.Hostname())
-		},
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 		Transport: &http.Transport{
 			Proxy:       nil,
 			DialContext: (&netguard.Dialer{Lookup: lookup}).DialContext,
@@ -433,6 +438,124 @@ func lookupFetchAccept(ctx context.Context, client *http.Client, raw string, max
 		}
 	}
 	return snap, resp.Request.URL, nil
+}
+
+// lookupIcon is a looked-up page's site icon: the /favicon.ico answer, the
+// picture shown (pageIconDataURL) and what went wrong reading it.
+type lookupIcon struct {
+	favicon *HTTPSnapshot
+	dataURL string
+	// failed: an icon request failed (iconFetchFailed); unusable: the icon the
+	// page declares answered but can't be used (not an image, or too big to
+	// keep whole). Both as a scan's pageIconRead says them.
+	failed, unusable bool
+}
+
+// lookupPageIcon reads the site icon of the page fetched from final by the one
+// favicon rule: declared (when not nil) through client, else /favicon.ico.
+// /favicon.ico is read as a scan reads it (Probe.iconHTTP): a redirect is
+// followed once, and only to the same host and port, so the lookup and a scan
+// hash the same bytes (a redirect elsewhere is a failed icon request).
+func lookupPageIcon(ctx context.Context, client *http.Client, lookup netguard.LookupFunc, final, declared *url.URL) lookupIcon {
+	var out lookupIcon
+	fav, favErr := lookupGetFavicon(ctx, lookup, final)
+	out.failed = iconFetchFailed(fav, favErr)
+	out.favicon = fav
+	out.dataURL = pageIconDataURL(declared, func(at *url.URL) *HTTPSnapshot {
+		snap, err := lookupGetIcon(ctx, client, at)
+		out.failed = out.failed || iconFetchFailed(snap, err)
+		if snap != nil && snap.Status >= 200 && snap.Status < 300 {
+			if _, _, whole, ok := iconImage(snap); !ok || !whole {
+				out.unusable = true
+			}
+		}
+		return snap
+	}, fav)
+	return out
+}
+
+// lookupGetFavicon fetches /favicon.ico on final's origin without following
+// redirects, then follows one redirect to the same host and port
+// (localRedirectPath, as Probe.iconHTTP). A redirect to anywhere else is
+// returned as it is.
+func lookupGetFavicon(ctx context.Context, lookup netguard.LookupFunc, final *url.URL) (*HTTPSnapshot, error) {
+	client := lookupClientNoRedirect(lookup)
+	at := faviconURLFor(final)
+	snap, err := lookupGetIcon(ctx, client, at)
+	if err != nil || snap == nil || snap.Status < 300 || snap.Status >= 400 {
+		return snap, err
+	}
+	port, perr := strconv.Atoi(originPort(final))
+	if perr != nil {
+		return snap, nil
+	}
+	lp := localRedirectPath(snap.Headers["location"], final.Hostname(), port)
+	if lp == "" || lp == at.Path {
+		return snap, nil
+	}
+	next, err := url.Parse(final.Scheme + "://" + final.Host + lp)
+	if err != nil {
+		return snap, nil
+	}
+	return lookupGetIcon(ctx, client, next)
+}
+
+// Why a site's icon couldn't be got (SiteIconResult.Problem).
+const (
+	SiteIconNoAnswer   = "no-answer"
+	SiteIconNone       = "no-icon"
+	SiteIconUnreadable = "unreadable"
+)
+
+// SiteIconResult is a site's icon as a scan would see it: the picture shown
+// (a data: address, at most faviconReadCap) and its icon number, the internal
+// key fingerprints and detectors match on. Problem says why there is none.
+type SiteIconResult struct {
+	Reached bool   `json:"reached"`
+	Error   string `json:"error,omitempty"`
+	DataURL string `json:"dataUrl,omitempty"`
+	Hash    *int32 `json:"hash,omitempty"`
+	Problem string `json:"problem,omitempty"`
+}
+
+// SiteIconAt fetches the page at u the lookup's way (lookupClient's safety
+// rules, LookupTimeout) and reads its site icon by the one favicon rule and the
+// one icon number rule (iconNumber), as a scan and the address lookup do. It
+// never returns an error: a failure is in the result.
+func SiteIconAt(ctx context.Context, u *url.URL, deps LookupDeps) SiteIconResult {
+	var res SiteIconResult
+	timeout := deps.Timeout
+	if timeout <= 0 {
+		timeout = LookupTimeout
+	}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	client := lookupClient(deps.Lookup)
+	snap, final, err := lookupFetch(ctx, client, u.String(), LookupMaxBody)
+	if err != nil {
+		slog.Info("site icon: not reached", "component", "discovery", "host", u.Hostname(), "error", err)
+		res.Problem, res.Error = SiteIconNoAnswer, lookupErrorText(err)
+		return res
+	}
+	res.Reached = true
+	rev := &onceNames{lookup: func() ([]string, string) { return reverseNames(ctx, deps.ReverseLookup, u.Hostname()) }}
+	declared := deps.PageIcon
+	if declared == nil {
+		declared = DeclaredPageIcon(snap, final, rev.hostNames)
+	}
+	icon := lookupPageIcon(ctx, client, deps.Lookup, final, declared)
+	res.DataURL = icon.dataURL
+	if n, ok := iconNumber(icon.favicon, icon.dataURL); ok {
+		res.Hash = &n
+		return res
+	}
+	res.DataURL = ""
+	if icon.failed || icon.unusable {
+		res.Problem = SiteIconUnreadable
+	} else {
+		res.Problem = SiteIconNone
+	}
+	return res
 }
 
 // lookupGetIcon fetches an icon address the lookup's way (SSRF-guarded,

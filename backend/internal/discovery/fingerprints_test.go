@@ -312,7 +312,7 @@ func TestOwnRowOnBuiltinHashOnlyWhileSwitchedOff(t *testing.T) {
 
 	// Built-in on: refused, naming the built-in and saying to switch it off.
 	err := s.AddFingerprint(own, noClaim)
-	if !errors.Is(err, ErrFingerprintExists) || !strings.Contains(err.Error(), "Shipped App (built-in)") || !strings.Contains(err.Error(), "switch the built-in off") {
+	if !errors.Is(err, ErrFingerprintExists) || !strings.Contains(err.Error(), "Shipped App (built-in)") || !strings.Contains(err.Error(), "turn the built-in off") {
 		t.Fatalf("add while on: %v", err)
 	}
 	// Switched off: allowed, and editable/deletable as your own.

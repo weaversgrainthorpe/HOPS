@@ -393,6 +393,15 @@ func runMigrations(db *sql.DB) error {
 			return fmt.Errorf("failed to create fingerprint tables: %w", err)
 		}
 	}
+	// 3.2 (Task 89): the site icon picture shown for a fingerprint (a data:
+	// address, at most the favicon read cap), and a detector's pictures of
+	// its site icons keyed by icon number. Forward-only and idempotent.
+	if err := addColumnIfMissing(db, "favicon_fingerprints", "site_icon", "TEXT NOT NULL DEFAULT ''"); err != nil {
+		return fmt.Errorf("failed to add favicon_fingerprints.site_icon column: %w", err)
+	}
+	if err := addColumnIfMissing(db, "user_detectors", "favicon_icons", "TEXT NOT NULL DEFAULT '{}'"); err != nil {
+		return fmt.Errorf("failed to add user_detectors.favicon_icons column: %w", err)
+	}
 
 	// 3.2: computers paired with the HOPS helper (helpers) and their
 	// one-time pairing codes (helper_codes; hashes only). The statements

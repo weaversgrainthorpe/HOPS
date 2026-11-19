@@ -74,7 +74,7 @@ func TestOwnRowOnSwitchedOffBuiltin(t *testing.T) {
 	withAPIBuiltin(t)
 	h, _ := setupTestRouter(t)
 	c := newClient(t, h)
-	if code, out := c.do("POST", fpPath, map[string]interface{}{"hash": 42, "name": "Mine", "category": "other"}); code != 409 || !strings.Contains(errText(out), "switch the built-in off") {
+	if code, out := c.do("POST", fpPath, map[string]interface{}{"hash": 42, "name": "Mine", "category": "other"}); code != 409 || !strings.Contains(errText(out), "turn the built-in off") {
 		t.Fatalf("add while on: %d %v", code, out)
 	}
 	if code, out := c.do("POST", fpPath+"/42/builtin", map[string]interface{}{"off": true}); code != 200 {

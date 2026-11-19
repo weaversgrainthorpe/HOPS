@@ -97,7 +97,7 @@ func TestAddMissingHashRefused(t *testing.T) {
 	h, _ := setupTestRouter(t)
 	c := newClient(t, h)
 	code, out := c.do("POST", fpPath, map[string]interface{}{"name": "X", "category": "other"})
-	if code != 400 || !strings.Contains(errText(out), "icon number") {
+	if code != 400 || !strings.Contains(errText(out), "Get icon") {
 		t.Fatalf("%d %v", code, out)
 	}
 }

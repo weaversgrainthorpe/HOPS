@@ -600,6 +600,9 @@ func (r *Router) setupRoutes() {
 	// The tile dialog's address lookup (admin-only, POST only): fetches one
 	// admin-typed address and suggests a name and icon (lookup_handlers.go).
 	r.handle("/api/lookup", r.protected(r.handleLookup))
+	// A site's icon from its address, for Add fingerprint and a detector's
+	// Add site icon (admin-only, POST only; site_icon_handlers.go).
+	r.handle("/api/discovery/site-icon", r.protected(r.handleSiteIcon))
 
 	// The HOPS helper's own routes: no session, no cookies, exempt from
 	// CSRF (csrf.go helperRoutes). Pairing takes a one-time code; the link,

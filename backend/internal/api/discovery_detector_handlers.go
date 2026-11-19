@@ -46,7 +46,10 @@ type detectorWire struct {
 	TitleContains []string `json:"titleContains"`
 	HeaderKeys    []string `json:"headerKeys"`
 	FaviconHashes []int32  `json:"faviconHashes"`
-	Confidence    string   `json:"confidence"`
+	// FaviconIcons: the pictures of those site icons, keyed by number (a
+	// number with no picture has no entry). Never null.
+	FaviconIcons map[int32]string `json:"faviconIcons"`
+	Confidence   string           `json:"confidence"`
 
 	BodyPatterns   []string `json:"bodyPatterns"`
 	TitlePatterns  []string `json:"titlePatterns"`
@@ -523,6 +526,7 @@ func wireFromUser(u *discovery.UserDetector) detectorWire {
 		TitleContains: nilToEmptyStrings(u.TitleContains),
 		HeaderKeys:    nilToEmptyStrings(u.HeaderKeys),
 		FaviconHashes: nilToEmptyInt32s(u.FaviconHashes),
+		FaviconIcons:  nilToEmptyIcons(u.FaviconIcons),
 		Confidence:    u.Confidence,
 
 		BodyPatterns:   nilToEmptyStrings(u.BodyPatterns),
@@ -551,6 +555,12 @@ func nilToEmptyInts(s []int) []int {
 		return []int{}
 	}
 	return s
+}
+func nilToEmptyIcons(m map[int32]string) map[int32]string {
+	if m == nil {
+		return map[int32]string{}
+	}
+	return m
 }
 func nilToEmptyInt32s(s []int32) []int32 {
 	if s == nil {
@@ -582,6 +592,7 @@ func wireFromBundled(d discovery.Detector) *detectorWire {
 		TitleContains: wd.TitleContains,
 		HeaderKeys:    wd.HeaderKeys,
 		FaviconHashes: []int32{}, // bundled detectors don't declare hashes today
+		FaviconIcons:  map[int32]string{},
 		Confidence:    wd.Confidence,
 
 		BodyPatterns:   wd.BodyPatterns,
@@ -616,6 +627,7 @@ func userDetectorFromWire(id string, w detectorWire) *discovery.UserDetector {
 		TitleContains: w.TitleContains,
 		HeaderKeys:    w.HeaderKeys,
 		FaviconHashes: w.FaviconHashes,
+		FaviconIcons:  w.FaviconIcons,
 		Confidence:    conf,
 
 		BodyPatterns:   w.BodyPatterns,

@@ -41,6 +41,9 @@ type fingerprintBody struct {
 	Icon     *string `json:"icon"`
 	Hint     *string `json:"hint"`
 	Source   *string `json:"source"`
+	// SiteIcon is the site icon's picture (a data: address), stored on add
+	// only; an edit keeps the stored picture.
+	SiteIcon *string `json:"siteIcon"`
 }
 
 func (r *Router) handleDiscoveryFingerprintsCollection(w http.ResponseWriter, req *http.Request) {
@@ -79,7 +82,7 @@ func (r *Router) handleDiscoveryFingerprintsItem(w http.ResponseWriter, req *htt
 	}
 	n, err := strconv.ParseInt(hashPart, 10, 32)
 	if err != nil {
-		writeJSONError(w, "That isn't an icon number HOPS can use. Copy it again from Discovery › Diagnostics.", http.StatusBadRequest)
+		writeJSONError(w, "That fingerprint isn't on HOPS. Reload the page.", http.StatusBadRequest)
 		return
 	}
 	h := int32(n)
@@ -161,10 +164,10 @@ func (r *Router) handleAddFingerprint(w http.ResponseWriter, req *http.Request) 
 		return
 	}
 	if b.Hash == nil {
-		writeJSONError(w, "Enter the icon number.", http.StatusBadRequest)
+		writeJSONError(w, "Get the site's icon first: enter the site's address and click Get icon.", http.StatusBadRequest)
 		return
 	}
-	f := discovery.Fingerprint{Hash: *b.Hash, Name: str(b.Name), Category: str(b.Category), Icon: fingerprintIcon(str(b.Icon)), Hint: str(b.Hint), Source: str(b.Source)}
+	f := discovery.Fingerprint{Hash: *b.Hash, Name: str(b.Name), Category: str(b.Category), Icon: fingerprintIcon(str(b.Icon)), Hint: str(b.Hint), Source: str(b.Source), SiteIcon: str(b.SiteIcon)}
 	if err := r.discoveryStore.AddFingerprint(f, r.discoveryOrch.Registry().FaviconClaimant()); err != nil {
 		writeFingerprintErr(w, "add", err)
 		return
@@ -205,7 +208,7 @@ func (r *Router) handleGetFingerprint(w http.ResponseWriter, h int32) {
 		writeJSON(w, map[string]any{"source": "detector", "name": name, "detectorId": id, "hash": h})
 		return
 	}
-	writeJSONError(w, "No fingerprint or detector knows that icon number", http.StatusNotFound)
+	writeJSONError(w, "No fingerprint or detector recognises that site icon", http.StatusNotFound)
 }
 
 func (r *Router) handleUpdateFingerprint(w http.ResponseWriter, req *http.Request, h int32) {
