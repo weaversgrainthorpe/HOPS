@@ -1031,7 +1031,20 @@ test.describe('a folder\'s tick box: not clipped, over no neighbour, a 24 px tar
           // One size everywhere (24 px, as a tile's), and fully inside its own folder.
           if (Math.abs(r.width - 24) > 0.5 || Math.abs(r.height - 24) > 0.5) notSized.push(`${id}: ${r.width.toFixed(1)} x ${r.height.toFixed(1)}`);
           const fr = folder.getBoundingClientRect();
-          if (r.left < fr.left - 0.5 || r.right > fr.right + 0.5 || r.top < fr.top - 0.5 || r.bottom > fr.bottom + 0.5) outside.push(`${id}: tick box outside its folder`);
+          // Inside its folder, except a folder open in place may raise it into its parent's top padding (so the
+          // tick box of a folder open in its top-left cell is clear of it): above only, and never over anything
+          // drawn there (text, an icon or picture, a control) that isn't its own.
+          if (r.left < fr.left - 0.5 || r.right > fr.right + 0.5 || r.bottom > fr.bottom + 0.5) outside.push(`${id}: tick box outside its folder`);
+          if (r.top < fr.top - 0.5) {
+            const above = new DOMRect(r.left, r.top, r.width, fr.top - r.top);
+            for (const c of document.querySelectorAll('.tab-canvas *')) {
+              // A folder's shape (FolderShape's svg) is its background and edge, not content.
+              if (folder.contains(c) || c.contains(folder) || c.closest('.shape-svg')) continue;
+              const drawn = c.matches('svg, img, input, select, button, [role="button"]') ||
+                [...c.childNodes].some((t) => t.nodeType === Node.TEXT_NODE && (t.textContent ?? '').trim() !== '');
+              if (drawn && meets(above, c.getBoundingClientRect())) outside.push(`${id}: its raised tick box lies over ${c.tagName.toLowerCase()}.${String(c.getAttribute('class') ?? '').split(' ')[0]}`);
+            }
+          }
           // Clipped: any ancestor that clips its overflow and does not hold the whole drawn box.
           for (let a = el.parentElement; a && a !== document.body; a = a.parentElement) {
             const cs = getComputedStyle(a);
@@ -1083,7 +1096,14 @@ test.describe('a folder\'s tick box: not clipped, over no neighbour, a 24 px tar
             if (q.width > 0 && meets(r, q)) covers.push(`${id}: a minimised folder's tick box over its name`);
           }
         }
-        return { onTab: onTab.length, inPlace: inPlace.length, tabbed: tabbed.length, all: all.length, clipped, over, covers, notSized, outside, overInner };
+        // Two tick boxes never touch (they are tap targets on a phone): every tick box on the tab, folders' and tiles'.
+        const touching: string[] = [];
+        const boxes = [...document.querySelectorAll('.tab-canvas [data-tick-box]')].map((e) => ({ id: e.closest('[data-node-id]')?.getAttribute('data-node-id'), r: e.getBoundingClientRect() }));
+        for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
+          const a = boxes[i].r, b = boxes[j].r;
+          if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0) touching.push(`${boxes[i].id} and ${boxes[j].id}`);
+        }
+        return { onTab: onTab.length, inPlace: inPlace.length, tabbed: tabbed.length, all: all.length, clipped, over, covers, notSized, outside, overInner, touching };
       });
       // Both kinds are measured on their own: N2's fault was in the in-place tab.
       expect(m.onTab, 'tab-shaped folders\' tick boxes on the tab were measured').toBeGreaterThan(0);
@@ -1092,7 +1112,8 @@ test.describe('a folder\'s tick box: not clipped, over no neighbour, a 24 px tar
       expect.soft(m.clipped, 'a folder\'s tick box is clipped').toEqual([]);
       expect.soft(m.over, 'a folder\'s tick box lies over a neighbour').toEqual([]);
       expect.soft(m.notSized, 'a folder\'s tick box is not 24 x 24 px').toEqual([]);
-      expect.soft(m.outside, 'a folder\'s tick box lies outside its folder').toEqual([]);
+      expect.soft(m.outside, 'a folder\'s tick box lies outside its folder (other than up into padding)').toEqual([]);
+      expect.soft(m.touching, 'two tick boxes touch').toEqual([]);
       expect.soft(m.covers, 'a folder\'s tick box lies over its name, notes or handle').toEqual([]);
       expect.soft(m.overInner, 'a folder\'s tick box lies over the content of one of its own items').toEqual([]);
     });

@@ -245,6 +245,7 @@
         <Folder
           folder={node}
           block={placed?.[i]?.open}
+          topLeft={placed?.[i]?.x === 0 && placed?.[i]?.y === 0}
           at={phoneAt[i] ?? undefined}
           style={folderStyle(node, i)}
           {plan}

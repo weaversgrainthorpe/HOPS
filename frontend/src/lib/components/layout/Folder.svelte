@@ -64,7 +64,7 @@
    * ("prev" / "next": held, it flips the page). A folder open in place is an item of its parent's
    * page (data-node-id) with its own bar and body.
    */
-  import { getContext, tick, untrack } from 'svelte';
+  import { getContext, setContext, tick, untrack } from 'svelte';
   import type { FolderNode, LayoutDashboard, LayoutTab, Placement } from '$lib/types/layout';
   import type { CanvasPlan, ContainerMetrics } from '$lib/layout/geometry';
   import {
@@ -135,9 +135,11 @@
     editing?: boolean;
     /** On a phone (a tab's box): where it is drawn on the phone's cells (ContainerView's phoneTabFlow). */
     at?: Placement;
+    /** An item in the first cell of its parent's page (top-left): its tick box sits right under its parent's. */
+    topLeft?: boolean;
   }
   let {
-    folder, style = '', plan, dashboard, tab, folderChain, parent, item = false, block, at, editing = false
+    folder, style = '', plan, dashboard, tab, folderChain, parent, item = false, block, at, editing = false, topLeft = false
   }: Props = $props();
 
   // ---- open in place: which folder is open inside which (openInPlace; never saved)
@@ -156,6 +158,23 @@
    */
   const inPlace = $derived(item && !!parentFolder && block !== undefined);
   const minimised = $derived((item && !inPlace) || (!item && folder.display === 'collapsed'));
+  // A folder open in place in its parent's top-left cell tells its parent (also open in place) how many
+  // tick boxes stack there: itself and the chain below it.
+  $effect(() => {
+    const n = editing && inPlace && !!block && topLeft ? 1 + chainBelow : 0;
+    chainParent?.set(n);
+    return () => chainParent?.set(0);
+  });
+
+  // ---- tick boxes of folders open in place one inside another (coordinator ruling 2026-11-19: two tick
+  // boxes never touch; they are tap targets). On a tab's small cells a folder open in place has a one-cell
+  // chrome (ruling E): its first row starts less than 24 px below its top edge, so a folder open in place in
+  // its top-left cell has its tick box right under this one's, overlapping it. This one's box then rises (into
+  // its parent's top padding) by what each folder in that top-left chain needs: `chainBelow` of them.
+  const CHAIN_KEY = 'hops.inPlaceTickChain';
+  const chainParent = getContext<{ set: (n: number) => void } | undefined>(CHAIN_KEY);
+  let chainBelow = $state(0);
+  setContext(CHAIN_KEY, { set: (n: number) => (chainBelow = n) });
 
   // ---- editing: select, edit, menu, drag (as every item)
   const selected = $derived(editing && $selectedNodes.has(folder.id));
@@ -1087,6 +1106,7 @@
     oncontextmenu={editing ? menu : undefined}
     style:--group-bg={folder.color || 'var(--bg-secondary)'}
     style:--nest-cell={block ? `${parent.unitPx}px` : undefined}
+    style:--tick-chain={block && editing ? chainBelow : undefined}
     style:color={inTab ? undefined : inPlaceText}
   >
     <FolderShape look={inTab ? folder : { ...folder, shape: 'rounded' }} variant="nested" dashboardId={dashboard.id} tabRect={inTab?.tab ?? null} nestedFrontMaxPx={inTab?.bodyTopPx} />
@@ -2542,12 +2562,19 @@
     min-width: 24px;
   }
   .folder.inplace.cells .inplace-header > .shape-tab > .icon-slot > :global(.tick-box) {
-    top: max(calc(50% - var(--bar) / 2 - 1px), calc(50% - 12px));
+    top: calc(max(calc(50% - var(--bar) / 2 - 1px), calc(50% - 12px)) - var(--tick-rise));
     transform: translateX(-50%);
   }
   .folder.inplace.cells .inplace-header > .icon-slot > :global(.tick-box) {
-    top: max(calc(50% - var(--bar) / 2 - 1px), calc(50% - 12px));
+    top: calc(max(calc(50% - var(--bar) / 2 - 1px), calc(50% - 12px)) - var(--tick-rise));
     transform: translateX(-50%);
+  }
+  /* Where a folder open in place sits in its top-left cell (and one in its, and so on: --tick-chain of them),
+     this tick box rises by what keeps the next one clear: 24 px, less where its first row starts (its bar,
+     its 1 px top border and its top padding: 7/8 of a cell less 0.5 px), and a 0.5 px gap; nothing on cells
+     where the first row starts 24 px down or more. Into the parent's top padding, never over its content. */
+  .folder.inplace.cells {
+    --tick-rise: calc(var(--tick-chain, 0) * max(0px, 25px - var(--nest-cell) * 0.875));
   }
   .folder.editable,
   .folder-slot.editable {
