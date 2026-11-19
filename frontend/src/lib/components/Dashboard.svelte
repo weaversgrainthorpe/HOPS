@@ -1172,7 +1172,8 @@
   }
 
   .tab {
-    padding: 0 1.5rem;
+    /* The left padding holds the tick box in edit mode (24 px, below): never under 24 px, at every text size. */
+    padding: 0 1.5rem 0 max(1.5rem, 24px);
     height: 48px;
     background: transparent;
     border: 1px solid var(--border);
@@ -1354,15 +1355,14 @@
     box-shadow: inset 0 0 0 1px var(--on-accent);
     pointer-events: none;
   }
-  /* The tick box sits inside the tab's own left padding (1.5rem), as the edit handle sits in its right. */
+  /* The tick box (24 px, as every tick box) sits inside the tab's own left padding (at least 24 px), from its
+     1px border: clear of the icon and name at every text size, as the edit handle sits in its right. */
   .tab-container > :global(.tick-box) {
     position: absolute;
     top: 50%;
-    left: 2px;
+    left: 1px;
     transform: translateY(-50%);
     z-index: 3;
-    width: 1.375rem;
-    height: 1.375rem;
   }
   /* The tab's edit handle takes no layout space (the tab row is identical in both modes). It sits
      inside the tab's own right padding (1.5rem), so it never covers the tab's icon or name, and it

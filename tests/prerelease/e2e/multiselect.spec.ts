@@ -562,16 +562,27 @@ test.describe('a tile\'s tick box stays clear of its name', () => {
         id: id('f'), kind: 'folder', name: 'Infrastructure', display: 'expanded', shape: 'rounded', size: 'medium', contentSize: 'medium',
         placement: { x: 8, y: 0, w: 4, h: 3 }, order: 0,
         content: { children: [kid(id('fk'), 'Inner')] }
+      },
+      // A minimised folder is drawn as a tile: its tick box goes where a tile's does (I1), never over its name.
+      {
+        id: id('mf'), kind: 'folder', name: 'Home automation', display: 'collapsed', shape: 'rounded', size: 'medium', contentSize: 'medium',
+        placement: { x: 0, y: 4, w: 2, h: 2 }, order: 0,
+        content: { children: [kid(id('mk'), 'InnerTwo')] }
+      },
+      {
+        id: id('ms'), kind: 'folder', name: 'Home automation', display: 'collapsed', shape: 'rounded', size: 'small', contentSize: 'medium',
+        placement: { x: 3, y: 4, w: 1, h: 1 }, order: 0,
+        content: { children: [kid(id('mk2'), 'InnerThree')] }
       }
     ]);
     const errors = await openEditing(page, f.path, f.id('s'));
-    for (const k of ['s', 'm', 'l']) {
+    for (const k of ['s', 'm', 'l', 'mf', 'ms']) {
       await node(page, f.id(k)).hover();
       const t = tickBox(page, f.id(k));
       await expect(t).toBeVisible();
       const tb = await box(t);
       // Its name and its description (a Small tile shows none) are text: the tick box covers neither.
-      for (const part of ['.tc-name', '.tc-desc']) {
+      for (const part of ['.tc-name', '.tc-desc', '.collapsed-name']) {
         const l = node(page, f.id(k)).locator(part);
         if (!(await l.count())) continue;
         const nb = await l.first().boundingBox();
@@ -587,7 +598,7 @@ test.describe('a tile\'s tick box stays clear of its name', () => {
     const ft = folderEl.locator(':scope > .folder-header .tick-box');
     await expect(ft).toBeVisible();
     const fb = await box(ft);
-    const sizes = [(await box(tickBox(page, f.id('s')))), (await box(tickBox(page, f.id('m')))), (await box(tickBox(page, f.id('l'))))];
+    const sizes = await Promise.all(['s', 'm', 'l', 'mf', 'ms'].map((k) => box(tickBox(page, f.id(k)))));
     for (const sz of sizes) {
       expect([sz.width, sz.height], 'a tile\'s tick box is 24 x 24').toEqual([24, 24]);
     }
@@ -606,6 +617,7 @@ test.describe('a tile\'s tick box stays clear of its name', () => {
       await inside(k, '.entry');
       await inside(k, ':scope');
     }
+    for (const k of ['mf', 'ms']) await inside(k, '.folder-collapsed-tile');
     await inside('f', ':scope');
     const title = await box(folderEl.locator(':scope > .folder-header h3 .title-text').first());
     const apart = fb.x + fb.width <= title.x + 1 || title.x + title.width <= fb.x + 1;

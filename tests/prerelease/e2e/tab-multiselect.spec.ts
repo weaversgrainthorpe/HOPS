@@ -86,6 +86,13 @@ test('tick two tabs, Move or copy to… another dashboard: they go to the end of
 
   // 1. Tick Berries with its tick box (shown on hover), then Ctrl-click Cherries: it ticks without switching.
   await tabEl(page, home.id('tb')).hover();
+  // The same 24 px tick box as tiles and folders, inside the tab and clear of its name (3.2 polish, I2).
+  const tbx = (await tabTick(page, home.id('tb')).boundingBox())!;
+  const tabBox = (await tabEl(page, home.id('tb')).boundingBox())!;
+  const nameBox = (await tabEl(page, home.id('tb')).locator('.tab-name').boundingBox())!;
+  expect([tbx.width, tbx.height], 'the tab\'s tick box is 24 x 24').toEqual([24, 24]);
+  expect(tbx.x >= tabBox.x - 0.5 && tbx.x + tbx.width <= tabBox.x + tabBox.width + 0.5, 'the tab\'s tick box is inside the tab').toBe(true);
+  expect(tbx.x + tbx.width, 'the tab\'s tick box ends before the name').toBeLessThanOrEqual(nameBox.x + 0.5);
   await tabTick(page, home.id('tb')).click();
   await expect(tabTick(page, home.id('tb'))).toHaveAttribute('aria-checked', 'true');
   await tabEl(page, home.id('tc')).click({ modifiers: ['ControlOrMeta'] });
@@ -119,7 +126,7 @@ test('tick two tabs, Move or copy to… another dashboard: they go to the end of
   const undone = page.waitForResponse((r) => /\/api\/dashboards\/transfer\/undo$/.test(r.url()));
   await ok.getByRole('button', { name: 'Undo' }).click();
   expect((await undone).status()).toBe(200);
-  await expect(toastWith(page, `Moved the 2 tabs back from ‘${lab.name}’.`)).toBeVisible();
+  await expect(toastWith(page, `Moved the 2 tabs back from ‘${lab.name}’`)).toBeVisible();
   await expect(tabEl(page, home.id('tb'))).toBeVisible();
   await expect(tabTick(page, home.id('tc'))).toHaveAttribute('aria-checked', 'true');
   await expect(selectionBar(page)).toContainText('2 tabs selected');

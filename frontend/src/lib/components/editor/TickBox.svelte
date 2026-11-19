@@ -1,7 +1,8 @@
 <script lang="ts">
   /**
-   * The tick box on every tile and folder in edit mode: a round checkbox in the item's top-left
-   * corner (an open folder: in its title bar, before the name). Shown while the item is hovered or
+   * The tick box on every tile and folder in edit mode: a round 24 px checkbox (HANDLE_MIN_PX, the same
+   * size everywhere) — on a tile or minimised folder at the middle of its left edge or its bottom-left
+   * (placement "tile"), on an open folder in its title bar, on a tab in its tab. Shown while the item is hovered or
    * holds focus, always on touch (coarse pointers), and on every item once multi-select is on
    * (`ticking`). A click ticks or unticks the item without clearing the rest. Its pointerdown is left
    * alone, so a press on it still drags the item; only its click (and double-click) stop here, so
@@ -10,7 +11,7 @@
    * No transition: it appears and disappears at once, whatever the Animations setting or reduced motion.
    */
   import Icon from '@iconify/svelte';
-  import { cornerHandleFit, HANDLE_MIN_PX } from '$lib/editor/handleFit';
+  import { cornerHandleFit } from '$lib/editor/handleFit';
   import { tickNode, ticking } from '$lib/stores/nodeSelection';
 
   interface Props {
@@ -35,23 +36,22 @@
 
   const label = $derived(`Select ${name?.trim() ? name : 'Untitled'}`);
 
-  /** A tile at least this tall (px) may show a description under its icon (TileContent drops it below 90 px inside). */
-  const TILE_DESC_MIN_PX = 92;
-
-  /** Sized to its host like the edit handle (handleFit): inside the corner, never over the centre. */
+  /**
+   * Its inset from the host's edges, as the edit handle's (handleFit; its size is always 24 px). A tile: at the
+   * middle of the left edge where the tile keeps a description line (TileContent's own rule says so: its
+   * --desc-room), else the bottom-left.
+   */
   function fitCorner(el: HTMLElement, on: boolean) {
     let ro: ResizeObserver | null = null;
     const apply = () => {
       const host = el.parentElement;
       if (!host) return;
       const r = host.getBoundingClientRect();
-      const f = cornerHandleFit(r.width, r.height);
-      // One size for every tick box (a tile's, a folder's): the smallest tap-sized handle.
-      el.style.setProperty('--tb-size', `${HANDLE_MIN_PX}px`);
-      el.style.setProperty('--tb-offset', `${f.offsetPx}px`);
-      // A tile with room for a description (as TileContent's) keeps it along the bottom: the box goes to the
-      // middle of the left edge, over the icon's side. A shorter one (Small) has none: the bottom-left.
-      el.classList.toggle('mid', placement === 'tile' && !!host.querySelector('.tc-icon') && r.height >= TILE_DESC_MIN_PX);
+      el.style.setProperty('--tb-offset', `${cornerHandleFit(r.width, r.height).offsetPx}px`);
+      // A tile that keeps a description line keeps it along the bottom: the box goes to the middle of the left
+      // edge, over the icon's side. A shorter one (Small) has none: the bottom-left.
+      const tc = placement === 'tile' ? host.querySelector('.tc') : null;
+      el.classList.toggle('mid', !!tc && getComputedStyle(tc).getPropertyValue('--desc-room').trim() === '1');
     };
     const start = (yes: boolean) => {
       ro?.disconnect();
@@ -122,8 +122,10 @@
     align-items: center;
     justify-content: center;
     flex: 0 0 auto;
-    width: 1.5rem;
-    height: 1.5rem;
+    /* One size for every tick box (a tile's, a folder's, a tab's): the smallest tap-sized handle (HANDLE_MIN_PX). */
+    box-sizing: border-box;
+    width: 24px;
+    height: 24px;
     padding: 0;
     border: 2px solid var(--text-secondary, var(--text-primary));
     border-radius: 50%;
@@ -149,27 +151,23 @@
     outline: 2px solid var(--accent-solid);
     outline-offset: 2px;
   }
-  /* Top-left, inside the item, sized to it and clear of its centre (fitCorner sets the two values).
-     The edit handle has the top-right. */
+  /* Top-left, inside the item (fitCorner sets the inset). The edit handle has the top-right. */
   .tick-box.corner {
     position: absolute;
     top: var(--tb-offset, 0.25rem);
     left: var(--tb-offset, 0.25rem);
     z-index: 4;
-    width: var(--tb-size, 1.75rem);
-    height: var(--tb-size, 1.75rem);
   }
   /* A tile: its name runs along the top and its description along the bottom, and the status dot and edit
      handle take the top corners. The tick box takes the bottom-left of a tile too short for a description
      (Small), else the middle of its left edge (.mid): over the icon's side, never its centre or any text. */
   .tick-box.tile {
     position: absolute;
-    /* In from the left edge, flush with the bottom: a Small tile has no height to spare below its name. */
-    bottom: var(--tb-offset, 0.25rem);
+    /* In from the left edge, flush with the bottom (over the tile's 1 px border): a Small tile has no height to
+       spare below its two-line name. */
+    bottom: 0;
     left: max(var(--tb-offset, 0.25rem), 2px);
     z-index: 4;
-    width: var(--tb-size, 1.75rem);
-    height: var(--tb-size, 1.75rem);
   }
   .tick-box.tile.mid {
     bottom: auto;

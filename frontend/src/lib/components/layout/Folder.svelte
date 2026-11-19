@@ -1347,7 +1347,7 @@
         <span id="resize-hint-{folder.id}" class="sr-only">{COLLAPSED_HINT}</span>
       {/if}
       <!-- A sibling of the tile (never inside it): ticking never also opens the folder. -->
-      <TickBox id={folder.id} name={boxName} checked={selected} />
+      <TickBox id={folder.id} name={boxName} checked={selected} placement="tile" />
       <EditHandle name={folder.name} onEdit={edit} />
     {/if}
     {#if hasDesc}
@@ -1419,7 +1419,6 @@
       {:else}
         <span class="title-space"></span>
       {/if}
-      {@render lookNotes(folder, 'bar-note')}
       <!-- A zero-width slot at the end of the title: in edit mode the handle hangs from it over the title's end
            (never over the failed-background warning, the controls or an inner item, and taking no layout
            space). In view mode too, empty, so the bar's gaps are the same in both modes. -->
@@ -1431,6 +1430,8 @@
       <span class="handle-slot">
         {#if editing}<EditHandle name={folder.name} onEdit={edit} placement="inline" />{/if}
       </span>
+      <!-- After the slots, as the box's notes: the handle and tick box (drawn leftwards from them) never cover them. -->
+      {@render lookNotes(folder, 'bar-note')}
       {#if barNotes.length > 0}
         <!-- The box's notes when their strip doesn't fit beside a page (fix round 1): compact in the bar —
              after the edit handle's slot, so the handle (drawn leftwards from it) never covers their fix —

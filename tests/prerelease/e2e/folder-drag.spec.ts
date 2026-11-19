@@ -599,7 +599,8 @@ test.describe('drag and drop in ordered, paged folders', () => {
           const wb = await box(w);
           expect(inside(wb, fb), `${name}: the warning is inside the folder`).toBe(true);
           expect(meets(eb, wb), `${name}: the Edit handle never covers the warning`).toBe(false);
-          expect((await w.getAttribute('title')) ?? '', `${name}: the warning says what is wrong`).not.toBe('');
+          // Its words are in the page (no native title where revealNote shows them: batch J M2).
+          expect(((await w.textContent()) ?? '').trim(), `${name}: the warning says what is wrong`).not.toBe('');
         }
         if (vw >= 1000 && !warning) {
           expect(inside(await box(minimise), fb), `${name}: the minimise control is shown, inside the folder`).toBe(true);

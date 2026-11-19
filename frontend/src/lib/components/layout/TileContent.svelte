@@ -96,6 +96,8 @@
     --desc-font: calc(max(11px, min(8cqmin, 20px)) * var(--tk));
     /* ONE description line reserved for every tile of this size (and its gap); none on a Small grid tile. */
     --desc-reserve: calc(var(--desc-font) * 1.2 + var(--gap));
+    /* 1 while that line is kept, 0 below (read by TickBox, which then keeps clear of the bottom). */
+    --desc-room: 1;
     /* The icon: the rest, capped by the width. */
     --icon: max(12px, min(var(--inner-w), calc(var(--inner-h) - var(--name-line) - var(--gap) - var(--desc-reserve))));
     position: absolute;
@@ -118,6 +120,7 @@
   @container tc (max-height: 89.99px) {
     .tc {
       --desc-reserve: 0px;
+      --desc-room: 0;
     }
   }
 

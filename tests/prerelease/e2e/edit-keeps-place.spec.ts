@@ -1010,7 +1010,7 @@ test.describe('a folder\'s tick box: not clipped, over no neighbour, a 24 px tar
             if (out > 0.5) clipped.push(`${id}: ${out.toFixed(1)} px outside ${a.className || a.tagName}`);
           }
           // Over its own icon or name: at most 2 px (Task 40 N4; Task 41 review M2), measured.
-          for (const part of el.closest('.folder-header, .inplace-header')!.querySelectorAll('.tab-icon, .folder-icon-backing, .title-text')) {
+          for (const part of el.closest('.folder-header, .inplace-header')!.querySelectorAll('.tab-icon, .folder-icon-backing, .title-text, .look-note')) {
             const q = part.getBoundingClientRect();
             if (q.width === 0 || Math.min(r.bottom, q.bottom) - Math.max(r.top, q.top) <= 0.5) continue;
             const x = Math.min(r.right, q.right) - Math.max(r.left, q.left);
