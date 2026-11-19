@@ -114,9 +114,10 @@ echo "▸ Building backend (linux/amd64, UI and HOPS helper downloads embedded)"
 # -tags partycycle, --dev-only ONLY: hops-staging shows the party themes (the edit-mode logo easter egg) in
 # order, one per party, so each can be checked (backend/internal/api/partycycle_on.go). A prod deploy
 # (normal mode), build.sh, build-rc.sh and CI never add it; this script never adds -tags dev (other test hooks).
+# (${BUILD_TAGS[@]+"${BUILD_TAGS[@]}"}: an empty array is safe under set -u on bash before 4.4 too.)
 BUILD_TAGS=()
 [[ "$DEV_ONLY" == 1 ]] && BUILD_TAGS=(-tags partycycle)
-(cd "$BUILD_ROOT/backend" && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build "${BUILD_TAGS[@]}" -ldflags="$LDFLAGS" -o /tmp/hops-linux-amd64 ./cmd/hops)
+(cd "$BUILD_ROOT/backend" && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build ${BUILD_TAGS[@]+"${BUILD_TAGS[@]}"} -ldflags="$LDFLAGS" -o /tmp/hops-linux-amd64 ./cmd/hops)
 # The embed step deletes the tracked placeholder; put it back in the working tree.
 [[ "$DEV_ONLY" == 1 ]] || git -C "$REPO_DIR" checkout -- backend/internal/web/build/.gitkeep 2>/dev/null || true
 # Empty the bundle again so a later plain `go build` in this tree can't embed it.

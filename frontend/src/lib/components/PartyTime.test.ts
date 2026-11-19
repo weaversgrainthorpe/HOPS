@@ -4,7 +4,7 @@ import { tick } from 'svelte';
 import { get } from 'svelte/store';
 import { readFileSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
-import PartyTime, { PARTY_HINT_KEYS, PARTY_HINT_TOUCH } from './PartyTime.svelte';
+import PartyTime, { PARTY_HINT_KEYS, PARTY_HINT_TOUCH, FLICKER_PERIOD_S, FLICKER_FADE_S, FLICKER_MIN_OPACITY, FLICKER_MAX_LETTERS } from './PartyTime.svelte';
 import { PARTY_THEMES, themePictures, type PartyTheme } from './partyThemes';
 import { partyActive, partyTheme, startParty, endParty, pickPartyTheme, resetPartyCycleForTests, PARTY_CYCLE_KEY } from '$lib/stores/easterEggs';
 import { editMode } from '$lib/stores/editMode';
@@ -258,6 +258,46 @@ describe('PartyTime', () => {
 		unmount();
 		const still = await open({ motion: false }, t);
 		expect(still.party!.querySelectorAll('.ch.flicker').length).toBe(0);
+	});
+
+	it('the flicker is gentle: soft fades, a second apart at least, and a dimmed letter still 7:1', async () => {
+		const t = byId('server-room');
+		expect(FLICKER_FADE_S).toBeGreaterThanOrEqual(0.4);
+		// A dimmed letter is its colour at FLICKER_MIN_OPACITY over the band.
+		const mix = (c: string, a: number) =>
+			'#' + [1, 3, 5].map((i) => Math.round(parseInt(t.text.band.slice(i, i + 2), 16) + a * (parseInt(c.slice(i, i + 2), 16) - parseInt(t.text.band.slice(i, i + 2), 16))).toString(16).padStart(2, '0')).join('');
+		for (const c of t.text.colours) expect(contrast(mix(c, FLICKER_MIN_OPACITY), t.text.band), c).toBeGreaterThanOrEqual(7);
+		// The keyframes are those numbers: down by FLICKER_FADE_S, back up by twice that, in a FLICKER_PERIOD_S cycle.
+		const src = readFileSync(resolve(__dirname, 'PartyTime.svelte'), 'utf8');
+		expect(src).toContain(`animation: flicker ${FLICKER_PERIOD_S}s`);
+		const kf = src.slice(src.indexOf('@keyframes flicker'), src.indexOf('.failed {'));
+		const down = ((FLICKER_FADE_S / FLICKER_PERIOD_S) * 100).toFixed(4);
+		const up = (((2 * FLICKER_FADE_S) / FLICKER_PERIOD_S) * 100).toFixed(4);
+		expect(kf).toMatch(new RegExp(`${down}% \\{\\s*opacity: ${FLICKER_MIN_OPACITY};`));
+		expect(kf).toContain(`${up}%,`);
+		expect(kf.match(/opacity: ([0-9.]+)/g)!.map((m) => Number(m.split(': ')[1])).every((o) => o >= FLICKER_MIN_OPACITY)).toBe(true);
+		// The letters take turns, evenly spread: between one dip's end and the next's start, at least a second.
+		const { party } = await open({}, t);
+		const delays = Array.from(party!.querySelectorAll<HTMLElement>('.ch.flicker'), (el) => Number(el.style.getPropertyValue('--fd').replace('s', '')));
+		expect(delays.length).toBeLessThanOrEqual(FLICKER_MAX_LETTERS);
+		const starts = delays.map((d) => (((-d % FLICKER_PERIOD_S) + FLICKER_PERIOD_S) % FLICKER_PERIOD_S)).sort((a, b) => a - b);
+		const gaps = starts.map((s, k) => (k === 0 ? starts[0] + FLICKER_PERIOD_S - starts[starts.length - 1] : s - starts[k - 1]));
+		for (const g of gaps) expect(g - 2 * FLICKER_FADE_S).toBeGreaterThanOrEqual(1);
+	});
+
+	it('standing still, the underwater fish stand spread out at their own places, not piled at the edge', async () => {
+		const t = byId('underwater');
+		const { party } = await open({ motion: false }, t);
+		const lefts = Array.from(party!.querySelectorAll<HTMLElement>('[data-testid="party-hop"]'), (h) => parseFloat(h.style.left));
+		expect(lefts).toEqual(t.hop.at.map((p) => p.stillX));
+		const sorted = [...lefts].sort((a, b) => a - b);
+		for (let k = 1; k < sorted.length; k++) expect(sorted[k] - sorted[k - 1]).toBeGreaterThanOrEqual(10);
+		expect(sorted[0]).toBeGreaterThanOrEqual(10);
+		expect(sorted[sorted.length - 1]).toBeLessThanOrEqual(90);
+		// Moving, they swim from the left edge.
+		endParty();
+		const moving = await open({}, t);
+		for (const h of moving.party!.querySelectorAll<HTMLElement>('[data-testid="party-hop"]')) expect(parseFloat(h.style.left)).toBe(0);
 	});
 
 	it('Escape ends it even when focus has wandered off the party', async () => {

@@ -17,6 +17,7 @@ Usage: scripts/build-party-assets.py            (from anywhere)
 
 from __future__ import annotations
 
+import collections
 import io
 import sys
 from pathlib import Path
@@ -110,7 +111,7 @@ def frames_of(gif: Path) -> tuple[list[Image.Image], list[int]]:
             raise ValueError(f"{gif}: unexpected GIF block 0x{d[pos]:02x} at {pos}")
     if not frames:
         raise ValueError(f"{gif} has no frames")
-    return repair_lost_transparency(gif, frames), durations
+    return remove_matte(gif, repair_lost_transparency(gif, frames)), durations
 
 
 def repair_lost_transparency(gif: Path, frames: list[Image.Image]) -> list[Image.Image]:
@@ -153,6 +154,64 @@ def _exact_colour_mask(img: Image.Image, rgb: tuple[int, int, int], opaque_only:
     if opaque_only:
         mask = ImageChops.multiply(mask, a.point(lambda v: 255 if v == 255 else 0))
     return mask
+
+
+# The matte: some originals (the technician, the pirate) were cut out with a ring of light grey left
+# around their dark outline, which shows as a grey halo on any backdrop. Every sprite gets the same
+# clean-up: from the see-through area inwards, opaque pixels that are grey (no colour: channels within
+# MATTE_MAX_SPREAD of each other) and light-to-mid (MATTE_MIN..MATTE_MAX) are made see-through, up to
+# MATTE_DEPTH pixels deep. The dark outline stops it, and so does pure white fur (above MATTE_MAX), so
+# a sprite without a matte loses at most a few grey edge pixels.
+MATTE_MIN = 140
+MATTE_MAX = 232
+MATTE_MAX_SPREAD = 24
+MATTE_DEPTH = 14
+
+
+def _is_matte(p: tuple[int, int, int, int]) -> bool:
+    r, g, b, a = p
+    lo, hi = min(r, g, b), max(r, g, b)
+    return a == 255 and hi - lo <= MATTE_MAX_SPREAD and lo >= MATTE_MIN and hi <= MATTE_MAX
+
+
+def remove_matte(gif: Path, frames: list[Image.Image]) -> list[Image.Image]:
+    """Every frame without the grey matte ring around its outline (see MATTE_*). Said, never silent."""
+    out, removed = [], 0
+    for frame in frames:
+        img = frame.copy()
+        px = img.load()
+        w, h = img.size
+        depth: dict[tuple[int, int], int] = {}
+        queue: collections.deque[tuple[int, int]] = collections.deque()
+
+        def visit(x: int, y: int, d: int) -> None:
+            if 0 <= x < w and 0 <= y < h and (x, y) not in depth and _is_matte(px[x, y]):
+                depth[(x, y)] = d
+                queue.append((x, y))
+
+        alpha = img.getchannel("A").load()
+        for y in range(h):
+            for x in range(w):
+                if alpha[x, y] == 0:
+                    visit(x + 1, y, 1)
+                    visit(x - 1, y, 1)
+                    visit(x, y + 1, 1)
+                    visit(x, y - 1, 1)
+        while queue:
+            x, y = queue.popleft()
+            d = depth[(x, y)]
+            if d < MATTE_DEPTH:
+                visit(x + 1, y, d + 1)
+                visit(x - 1, y, d + 1)
+                visit(x, y + 1, d + 1)
+                visit(x, y - 1, d + 1)
+        for xy in depth:
+            px[xy] = (0, 0, 0, 0)
+        removed += len(depth)
+        out.append(img)
+    if removed:
+        print(f"      (cleaned {removed / len(frames):.0f} grey matte pixels a frame from {gif.name})")
+    return out
 
 
 def write_animation(gif: Path, anim: Path, still: Path) -> None:

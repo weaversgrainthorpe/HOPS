@@ -20,6 +20,11 @@ export interface PartyPlacement {
   dur: number;
   phase: number;
   fromBottom?: boolean;
+  /**
+   * Where it stands, left in % of the screen, when nothing moves (reduced motion, Animations Off), for
+   * a piece whose place comes from its movement (a swimmer's lane starts at the left edge).
+   */
+  stillX?: number;
 }
 
 /**
@@ -59,7 +64,7 @@ export interface PartyTheme {
     colours: readonly [string, string, string, string];
     /** The tagline's CSS text-shadow: a glow, a metal edge, a rope edge. */
     shadow: string;
-    /** Now and then one letter dims twice, like a status light (never with reduced motion). */
+    /** Now and then one letter dims softly, like a status light (never with reduced motion). */
     flicker: boolean;
     /** The small "Escape to cancel" line, in one calm colour. */
     hint: string;
@@ -136,10 +141,10 @@ export const PARTY_THEMES: readonly PartyTheme[] = [
       ...pictures('underwater', 'hop'),
       move: 'swim',
       at: [
-        { x: 0, y: 6, s: 0.91, dur: 19, phase: -2 },
-        { x: 0, y: 20, s: 0.65, dur: 15, phase: -9 },
-        { x: 0, y: 34, s: 0.78, dur: 22, phase: -15 },
-        { x: 0, y: 12, s: 0.59, dur: 17, phase: -12 }
+        { x: 0, y: 6, s: 0.91, dur: 19, phase: -2, stillX: 22 },
+        { x: 0, y: 20, s: 0.65, dur: 15, phase: -9, stillX: 36 },
+        { x: 0, y: 34, s: 0.78, dur: 22, phase: -15, stillX: 74 },
+        { x: 0, y: 12, s: 0.59, dur: 17, phase: -12, stillX: 86 }
       ]
     },
     extra: {

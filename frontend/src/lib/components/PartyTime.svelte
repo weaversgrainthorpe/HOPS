@@ -3,6 +3,17 @@
   export const PARTY_HINT_KEYS = 'Escape to cancel';
   export const PARTY_HINT_TOUCH = 'tap to cancel';
   export const TOUCH_ONLY_QUERY = '(hover: none) and (pointer: coarse)';
+
+  /**
+   * The status-light flicker (server room), kept gentle: one soft dip per letter, a FLICKER_FADE_S fade
+   * down and the same back up, no lower than FLICKER_MIN_OPACITY (still at least 7:1 on the band). At
+   * most FLICKER_MAX_LETTERS letters take turns, spread evenly over FLICKER_PERIOD_S, so one dip ends at
+   * least a second before the next begins. The keyframes below are these numbers as percentages.
+   */
+  export const FLICKER_PERIOD_S = 12;
+  export const FLICKER_FADE_S = 0.5;
+  export const FLICKER_MIN_OPACITY = 0.72;
+  export const FLICKER_MAX_LETTERS = 6;
 </script>
 
 <script lang="ts">
@@ -44,13 +55,19 @@
     return out.filter((w) => w.length > 0);
   });
 
-  // Status-light flicker (server room): every seventh letter, each on its own slow beat, so now and
-  // then one letter dims.
-  const flickerAt = (i: number) => theme.text.flicker && i % 7 === 3;
+  // Status-light flicker (server room): every seventh letter (at most FLICKER_MAX_LETTERS), taking
+  // turns, so now and then one letter dims. Letter place in the line -> its turn.
+  const flickerTurns = $derived.by(() => {
+    const turns = new Map<number, number>();
+    if (!theme.text.flicker) return turns;
+    words.flat().filter(({ i }) => i % 7 === 3).slice(0, FLICKER_MAX_LETTERS).forEach(({ i }, k) => turns.set(i, k));
+    return turns;
+  });
+  const flickerDelay = (i: number) => -((flickerTurns.get(i) ?? 0) * FLICKER_PERIOD_S) / Math.max(1, flickerTurns.size);
 
   const src = (p: PartyPicture) => (motion ? p.anim : p.still);
   const place = (p: PartyPlacement) =>
-    `left: ${p.x}%; ${p.fromBottom ? 'bottom' : 'top'}: ${p.y}%; --s: ${p.s}; --dur: ${p.dur}s; --phase: ${p.phase}s;`;
+    `left: ${motion ? p.x : (p.stillX ?? p.x)}%; ${p.fromBottom ? 'bottom' : 'top'}: ${p.y}%; --s: ${p.s}; --dur: ${p.dur}s; --phase: ${p.phase}s;`;
 
   // Open: focus moves to the party. Every key is caught on the window first (capture), wherever
   // focus is, so the editor's shortcuts never act behind the party; Escape ends it. Closed: the
@@ -156,7 +173,7 @@
               <span class="word">
                 {#each word as { ch, i } (i)}
                   {#if motion}
-                    <span class="ch" class:flicker={flickerAt(i)} style="--i: {i};">
+                    <span class="ch" class:flicker={flickerTurns.has(i)} style="--i: {i};{flickerTurns.has(i) ? ` --fd: ${flickerDelay(i)}s;` : ''}">
                       {#each theme.text.colours as colour, k (k)}<span class="c" style="--k: {k}; color: {colour};">{ch}</span>{/each}
                     </span>
                   {:else}
@@ -264,6 +281,11 @@
   /* A swimmer's lane spans the screen; it crosses from off the left edge to off the right. */
   .piece[data-move='swim'] {
     translate: none;
+  }
+
+  /* Standing still, a swimmer stands at its own place (stillX), centred on it like the others. */
+  .party.still .piece[data-move='swim'] {
+    translate: -50% 0;
   }
 
   [data-move='swim'] img {
@@ -420,27 +442,21 @@
     }
   }
 
-  /* A status light's stutter: two soft dips, once every 9 s, each letter on its own beat. */
+  /* A status light's soft dip (FLICKER_* above): 0.5 s down to 0.72, 0.5 s back, once in 12 s; the
+     letters take turns (--fd), so dips never come closer than a second apart. */
   .ch.flicker {
-    animation: flicker 9s linear infinite;
-    animation-delay: calc(var(--i) * -1.3s);
+    animation: flicker 12s ease-in-out infinite;
+    animation-delay: var(--fd, 0s);
   }
 
   @keyframes flicker {
-    0%,
-    90% {
+    0% {
       opacity: 1;
     }
-    91.5% {
-      opacity: 0.4;
+    4.1667% {
+      opacity: 0.72;
     }
-    93% {
-      opacity: 1;
-    }
-    94.5% {
-      opacity: 0.55;
-    }
-    96%,
+    8.3333%,
     100% {
       opacity: 1;
     }

@@ -89,7 +89,8 @@ func TestOnlyDevOnlyDeployAddsPartyCycle(t *testing.T) {
 	if len(builds) != 1 {
 		t.Fatalf("deploy-local.sh: want exactly one go build line, found %d", len(builds))
 	}
-	if !strings.Contains(builds[0], `go build "${BUILD_TAGS[@]}"`) || strings.Contains(builds[0], "-tags") {
+	// ${BUILD_TAGS[@]+"${BUILD_TAGS[@]}"}: an empty array is safe under set -u on bash before 4.4 too.
+	if !strings.Contains(builds[0], `go build ${BUILD_TAGS[@]+"${BUILD_TAGS[@]}"} `) || strings.Contains(builds[0], "-tags") {
 		t.Errorf("deploy-local.sh's go build must take its tags only from BUILD_TAGS: %s", strings.TrimSpace(builds[0]))
 	}
 	if regexp.MustCompile(`-tags[ =]"?[^ ]*\bdev\b`).MatchString(strings.Join(code, "\n")) {
@@ -107,7 +108,7 @@ func TestOnlyDevOnlyDeployAddsPartyCycle(t *testing.T) {
 		t.Skip("bash not found: the static checks above still ran")
 	}
 	for devOnly, want := range map[string]string{"1": "-tags partycycle", "0": ""} {
-		script := "set -euo pipefail\nDEV_ONLY=" + devOnly + "\n" + strings.Join(setup, "\n") + "\necho \"${BUILD_TAGS[*]}\"\n"
+		script := "set -euo pipefail\nDEV_ONLY=" + devOnly + "\n" + strings.Join(setup, "\n") + "\nprintf '%s ' ${BUILD_TAGS[@]+\"${BUILD_TAGS[@]}\"}\n"
 		out, err := exec.Command("bash", "-c", script).CombinedOutput()
 		if err != nil {
 			t.Fatalf("DEV_ONLY=%s: %v: %s", devOnly, err, out)
