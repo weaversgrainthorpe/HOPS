@@ -385,7 +385,8 @@ func (r *Router) currentNotices(stored configdoc.Obj) []notice {
 	}
 	kept := out[:0]
 	for _, n := range out {
-		if !r.notices.isDismissed(n.ID) {
+		// A sticky notice is never hidden by a dismissal: it goes when its cause is fixed.
+		if n.Sticky || !r.notices.isDismissed(n.ID) {
 			kept = append(kept, n)
 		}
 	}

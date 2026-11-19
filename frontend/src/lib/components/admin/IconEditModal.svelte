@@ -501,7 +501,7 @@
     <p id="icon-preview-status" class="suggest-status" role="status">{previewMessage}</p>
 
     <!-- Where an upload goes, said where it is made (not on hover only): plain text, so touch users see it too. -->
-    <p class="hint upload-hint" data-testid="icon-upload-hint">Uploaded pictures go into Your icons › Uploads. Rename, move or delete them in <a class="settings-link" href="/settings/icons" target="_blank" rel="noopener">Settings › Icons</a>.</p>
+    <p class="hint upload-hint" data-testid="icon-upload-hint">Uploads go into Your icons › Uploads. Sort them in <a class="settings-link" href="/settings/icons" target="_blank" rel="noopener">Settings › Icons</a>.</p>
 
     {#if uploadError}
       <small class="error-text" role="alert">{uploadError}</small>

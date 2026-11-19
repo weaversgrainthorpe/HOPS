@@ -100,7 +100,7 @@ describe('IconEditModal: Save keeps, Cancel throws away (tenet 5)', () => {
 	it('says where an upload goes, with a link to Settings › Icons', () => {
 		open();
 		const hint = screen.getByTestId('icon-upload-hint');
-		expect(hint.textContent).toContain('Uploaded pictures go into Your icons › Uploads.');
+		expect(hint.textContent).toContain('Uploads go into Your icons › Uploads. Sort them in Settings › Icons.');
 		const a = hint.querySelector('a')!;
 		expect(a.getAttribute('href')).toBe('/settings/icons');
 		expect(a.textContent).toBe('Settings › Icons');

@@ -214,7 +214,7 @@ for (const kind of ['icon', 'background'] as const) {
     edit = page.getByRole('dialog', { name: 'Edit category' });
     await edit.getByRole('button', { name: /Choose an icon/ }).click();
     const iconDlg = page.getByRole('dialog', { name: `Icon for ${kind} category "${name}"` });
-    await expect(iconDlg.getByTestId('icon-upload-hint')).toContainText('Uploaded pictures go into Your icons › Uploads.');
+    await expect(iconDlg.getByTestId('icon-upload-hint')).toContainText('Uploads go into Your icons › Uploads. Sort them in Settings › Icons.');
     await iconDlg.getByLabel('Upload custom icon image').setInputFiles({ name: `${picName}.png`, mimeType: 'image/png', buffer: PNG });
     await expect(page.getByText(`Uploaded "${picName}" to`)).toBeVisible();
     // No question about which icon category it goes in: only the two dialogs are open.

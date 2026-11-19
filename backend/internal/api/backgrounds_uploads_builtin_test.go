@@ -193,9 +193,15 @@ func TestBackgroundUploadsNameClash(t *testing.T) {
 				t.Fatalf("your category was changed: %+v", mine)
 			}
 			n, ok := r.bgUploadsClashNotice()
-			if !ok || n.Level != "warning" || n.ID != noticeBgUploadsTaken {
-				t.Fatalf("want the clash notice, got %+v %v", n, ok)
+			if !ok || n.Level != "warning" || n.ID != noticeBgUploadsTaken || !n.Sticky {
+				t.Fatalf("want the sticky clash notice, got %+v %v", n, ok)
 			}
+			// It can't be dismissed while the clash lasts: the dismissal is refused, and even a
+			// dismissal on record never hides it.
+			if code, _ := c.do("POST", "/api/notices/"+noticeBgUploadsTaken+"/dismiss", nil); code < 400 {
+				t.Fatalf("dismissing the clash notice: %d, want a refusal", code)
+			}
+			r.notices.dismiss(noticeBgUploadsTaken)
 			for _, want := range []string{`called "uploads"`, `called "Uploaded" for now`, "Settings › Backgrounds", "Edit…", "another name"} {
 				if !strings.Contains(n.Text, want) {
 					t.Errorf("notice %q lacks %q", n.Text, want)

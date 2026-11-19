@@ -131,6 +131,8 @@ func (r *Router) bgUploadsClashNotice() (notice, bool) {
 			uploadedBackgroundCategoryOld + "\", not into yours. To fix it, open Settings › Backgrounds, find \"" + taken +
 			"\" under Your background categories, click Edit… and give it another name.",
 		Level: "warning",
+		// It can't be dismissed: it goes when the clash is fixed (never hidden while it lasts).
+		Sticky: true,
 	}, true
 }
 
