@@ -80,11 +80,13 @@
     width: 100%;
     min-width: 0;
   }
+  /* On its own line when the row is narrow; a long count ("… in Your icons and Built-in icons") wraps. */
   .found {
-    flex: none;
+    flex: 0 1 auto;
+    min-width: 0;
     font-size: var(--font-small);
     font-weight: 400;
     color: var(--text-secondary);
-    white-space: nowrap;
+    overflow-wrap: anywhere;
   }
 </style>

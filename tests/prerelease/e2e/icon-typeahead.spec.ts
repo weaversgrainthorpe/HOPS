@@ -146,7 +146,7 @@ test.describe('icon field is readable', () => {
 			expect(await contrast(page, ph, fieldBg)).toBeGreaterThanOrEqual(4.5);
 
 			const dialog = page.getByRole('dialog', { name: 'Edit icon' });
-			const hint = dialog.locator('.hint');
+			const hint = dialog.locator('.hint', { hasText: 'Type a name for suggestions' });
 			await expect(hint).toContainText('Type a name for suggestions');
 			const dialogBg = await dialog.locator('.body').evaluate((el) => {
 				let n: Element | null = el;
@@ -161,6 +161,11 @@ test.describe('icon field is readable', () => {
 			const linkColor = await hint.locator('a').evaluate((el) => getComputedStyle(el).color);
 			expect(await contrast(page, hintColor, dialogBg)).toBeGreaterThanOrEqual(4.5);
 			expect(await contrast(page, linkColor, dialogBg)).toBeGreaterThanOrEqual(4.5);
+			// The upload hint (where uploads go) and its Settings › Icons link read as well.
+			const up = dialog.getByTestId('icon-upload-hint');
+			await expect(up).toContainText('Uploaded pictures go into Your icons › Uploads.');
+			expect(await contrast(page, await up.evaluate((el) => getComputedStyle(el).color), dialogBg)).toBeGreaterThanOrEqual(4.5);
+			expect(await contrast(page, await up.locator('a').evaluate((el) => getComputedStyle(el).color), dialogBg)).toBeGreaterThanOrEqual(4.5);
 		});
 	}
 });
