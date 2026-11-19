@@ -7,16 +7,14 @@
    * Icons; one not in the offline bundle carries the "Online only" mark). Choose on a row picks it and
    * closes the picker (a click chooses, so there is no Save and no Cancel: the × closes it).
    *
-   * In place it uploads (into the Upload into category), adds From address, edits and deletes your
-   * icons, and adds a category with the one add form (CategoryAddForm, as Settings › Icons, with no Edit dialog after:
-   * it starts with no icon; Edit… in Settings › Icons can add one), so you can upload straight into it. Renaming and deleting categories happen only on Settings › Icons, through
-   * the manage link under the Category drop-down.
+   * In place it uploads and adds From address, always into Uploads (owner ruling Task 90, 2026-11-19:
+   * no Upload into and no add-a-category form here; one line under Upload says where they go), and
+   * edits and deletes your icons. Adding, renaming and deleting categories, and sorting icons into
+   * them, happen only on Settings › Icons, through the manage link under the Category drop-down.
    */
   import Modal from '$lib/components/shared/Modal.svelte';
   import ManageLink from '$lib/components/shared/ManageLink.svelte';
-  import IconList, { DEFAULT_CATEGORY, type IconChoice } from './IconList.svelte';
-  import CategoryAddForm from './CategoryAddForm.svelte';
-  import { addIconCategory, reloadIconLibrary, iconLibrary } from '$lib/icons/iconLibrary';
+  import IconList, { type IconChoice } from './IconList.svelte';
   import type { Icon as IconRow } from '$lib/utils/api';
 
   interface Props {
@@ -34,9 +32,6 @@
   }
 
   let { currentIcon, currentImageUrl, onSelect, onCancel, onCurrentDeleted, onAnyDeleted }: Props = $props();
-
-  let uploadCategory = $state(DEFAULT_CATEGORY);
-  let lib = $derived($iconLibrary);
 </script>
 
 <!-- Above the dialog that opens it (the icon editor). -->
@@ -48,26 +43,11 @@
       current={{ icon: currentIcon, imageUrl: currentImageUrl }}
       {onCurrentDeleted}
       {onAnyDeleted}
-      bind:uploadCategory
       dialogZ="var(--z-modal-critical)"
     >
       {#snippet belowToolbar()}
         <!-- Renaming and deleting categories (and everything else this picker doesn't do) are on Settings › Icons (a new browser tab). -->
         <ManageLink to="icons" />
-      {/snippet}
-      {#snippet belowUpload()}
-        <!-- The one add-a-category form (Settings › Icons' own): a new category is chosen in Upload into at once. -->
-        <!-- No Edit dialog after adding here (ruling, Task 82): this picker is inside an icon editor, so it never opens another. -->
-        <CategoryAddForm
-          kind="icon"
-          inPicker
-          takenNames={lib.categories.map((c) => c.name)}
-          create={(name) => addIconCategory(name, lib.categories)}
-          reload={reloadIconLibrary}
-          onadded={(c) => {
-            if (c.id) uploadCategory = c.id;
-          }}
-        />
       {/snippet}
     </IconList>
   </div>

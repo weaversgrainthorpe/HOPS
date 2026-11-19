@@ -56,7 +56,7 @@
    * THE picture list (Task 68b), drawn by Settings › Backgrounds and by the background picker
    * (BackgroundSection), so both are one list: one Search, Category and Sort by at the top, filtering
    * both sections through the one picture search (searchBackgrounds): Your backgrounds (uploaded, or
-   * copied in From address), with Upload into, Upload backgrounds and From address; then the built-in
+   * copied in From address), with Upload into (Settings › Backgrounds only), Upload backgrounds and From address; then the built-in
    * ones. Each list pages (the shared pager); each picture has PreviewThumb (its bigger picture, by
    * hover, focus or a tap) and says where it is used, read by the server from the saved dashboards.
    * Edit… is the shared Edit picture dialog; Delete is the shared flow (where it is used first).
@@ -66,6 +66,8 @@
    * Edit… for its background). 'choose' is the background picker: each row has Choose (one picture) or
    * Add to slideshow / Remove from slideshow (`multiple`), the places are not listed (Locate would leave
    * the dialog), and the dialogs open above the picker. Every failure is shown; names are text only.
+   * The picker has no Upload into (owner ruling Task 90, 2026-11-19): an upload or From address there
+   * always goes into Uploads, and one line says so; you sort pictures into categories on Settings › Backgrounds.
    */
 
   interface Props {
@@ -82,10 +84,6 @@
     oneditplace?: (place: BackgroundPlaceRef) => void;
     /** Under the top toolbar (the picker's manage link). */
     belowToolbar?: Snippet;
-    /** Under Your backgrounds' Upload row (the picker's add-a-category form). */
-    belowUpload?: Snippet;
-    /** The category uploads go into (the picker sets it to a category just added). */
-    uploadCategory?: string;
     /** Stacking for the dialogs it opens (above the picker). */
     dialogZ?: string;
     /** Out: every category (built-in and yours), as listed. */
@@ -99,17 +97,19 @@
   }
 
   let {
-    mode = 'manage', selected = [], multiple = false, onchoose, ondeleted, oneditplace, belowToolbar, belowUpload,
-    uploadCategory = $bindable(UPLOADED_BACKGROUND_CATEGORY), dialogZ,
+    mode = 'manage', selected = [], multiple = false, onchoose, ondeleted, oneditplace, belowToolbar, dialogZ,
     categories = $bindable([]), mine = $bindable([]), loaded = $bindable(false), loadFailed = $bindable(false)
   }: Props = $props();
 
   const choosing = $derived(mode === 'choose');
+  // Upload into (Settings › Backgrounds only); the picker always uploads into Uploads (Task 90).
+  let uploadCategory = $state(UPLOADED_BACKGROUND_CATEGORY);
+  const uploadInto = $derived(choosing ? UPLOADED_BACKGROUND_CATEGORY : uploadCategory);
   // Element ids: the page's own, and the picker's (both can be on screen: Edit… on a place opens the picker).
   const ids = $derived(
     choosing
-      ? { category: 'bg-picker-category', uploadInto: 'bg-picker-upload-into', mine: 'bg-picker-mine-heading', builtIn: 'bg-picker-builtin-heading' }
-      : { category: 'backgrounds-category', uploadInto: 'backgrounds-upload-into', mine: 'mine-heading', builtIn: 'builtin-heading' }
+      ? { category: 'bg-picker-category', mine: 'bg-picker-mine-heading', builtIn: 'bg-picker-builtin-heading' }
+      : { category: 'backgrounds-category', mine: 'mine-heading', builtIn: 'builtin-heading' }
   );
   const UPLOADS_GROUP = GLOBAL_SETTING_GROUPS.find((g) => g.id === 'uploads')!;
   const YOURS_KEY = 'settings-backgrounds-yours';
@@ -323,7 +323,7 @@
           continue;
         }
         try {
-          const r = await uploadBackground(file, uploadCategory);
+          const r = await uploadBackground(file, uploadInto);
           results.push({ file: file.name, ok: true, message: `Added as "${r.name}"` });
           firstAdded ??= r.url;
           added.push(r.url);
@@ -500,16 +500,18 @@
     <h3 id={ids.mine} class="sub-title">Your backgrounds{#if loaded}{' '}<span class="heading-count">({mine.length})</span>{/if}</h3>
     <p class="muted small hint">Pictures you uploaded or added From address, for your dashboards, tabs and folders. HOPS keeps them, so they show with no internet.</p>
     <div class="toolbar" role="group" aria-label="Add backgrounds">
-      <div class="field">
-        <label for={ids.uploadInto}>Upload into</label>
-        <CategorySelect
-          id={ids.uploadInto}
-          categories={allCategories}
-          firstIds={BACKGROUND_FIRST_CATEGORY_IDS}
-          bind:value={uploadCategory}
-          disabled={!loaded}
-        />
-      </div>
+      {#if !choosing}
+        <div class="field">
+          <label for="backgrounds-upload-into">Upload into</label>
+          <CategorySelect
+            id="backgrounds-upload-into"
+            categories={allCategories}
+            firstIds={BACKGROUND_FIRST_CATEGORY_IDS}
+            bind:value={uploadCategory}
+            disabled={!loaded}
+          />
+        </div>
+      {/if}
       <UploadButton
         what="backgrounds"
         inputLabel="Choose background pictures to upload"
@@ -520,15 +522,18 @@
       />
       <Button variant="secondary" icon="mdi:link-variant" onclick={() => (showFromAddress = !showFromAddress)} disabled={!loaded}>From address</Button>
     </div>
+    {#if choosing}
+      <!-- The picker: where an upload goes (always Uploads, Task 90), and where to sort it. -->
+      <p class="muted small limit-note uploads-note" data-testid="picker-upload-hint">Uploads go into Backgrounds › Uploads. Sort them in <a class="settings-link" href="/settings/backgrounds" target="_blank" rel="noopener">Settings › Backgrounds</a>.</p>
+    {/if}
     <!-- Where the upload is: the largest file it takes (one sentence, as on Settings › Icons). -->
     <p class="muted small limit-note" data-testid="upload-limit">
       The largest picture you can upload is set in <a class="settings-link" href={`/settings/global#${UPLOADS_GROUP.id}`} target={choosing ? '_blank' : undefined} rel={choosing ? 'noopener' : undefined}>Settings › Global settings › {UPLOADS_GROUP.label}</a>.
     </p>
-    {#if belowUpload}{@render belowUpload()}{/if}
 
     {#if showFromAddress}
       <div class="from-address-panel">
-        <IconFromAddress kind="background" category={uploadCategory} addLabel={choosing ? 'Add and use' : 'Add'} onAdded={(s) => void fromAddressAdded(s)} onCancel={() => (showFromAddress = false)} />
+        <IconFromAddress kind="background" category={uploadInto} addLabel={choosing ? 'Add and use' : 'Add'} onAdded={(s) => void fromAddressAdded(s)} onCancel={() => (showFromAddress = false)} />
       </div>
     {/if}
 
@@ -670,6 +675,15 @@
 
   .limit-note {
     margin: -0.5rem 0 1rem;
+  }
+
+  /* The picker's Uploads line sits right under the Upload row, then the limit line under it. */
+  .uploads-note {
+    margin-bottom: 0.25rem;
+  }
+
+  .uploads-note + .limit-note {
+    margin-top: 0;
   }
 
   .from-address-panel {

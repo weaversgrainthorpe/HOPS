@@ -11,34 +11,28 @@
    * The name is checked here first (not empty, at most 100 characters, not taken ignoring case) and
    * again by the server; every failure is shown under the row.
    * YourCategories draws it at the bottom of Settings › Icons, Settings › Backgrounds and Settings ›
-   * Discovery › Detectors, and the icon and background pickers draw it too (`inPicker`), so a category
-   * can be added and uploaded into at once. There no Edit dialog opens (ruling, Task 82: never an icon
-   * editor from inside a picker that is itself inside an icon editor): one line says where to add an
-   * icon later. Renaming and deleting stay on the Settings page.
+   * Discovery › Detectors, and only there: the icon and background pickers have no add form (owner
+   * ruling Task 90, 2026-11-19: an upload from a picker always goes into Uploads; you sort pictures in
+   * Settings).
    */
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import { toast } from '$lib/stores/toast';
   import { nameProblem } from '$lib/icons/iconManage';
-  import { pickerCategoryNote, type CategoryKind } from '$lib/icons/categoryIcon';
 
   interface Props {
     /** Every category's name, built-in ones too: a new name must not be one of them (any case). */
     takenNames: readonly string[];
-    /** Which list the category goes in: the words. */
-    kind: CategoryKind;
     /** Adds a category called `name`, with no icon; resolves to the new category's id. A failure throws. */
     create: (name: string) => Promise<string>;
     /** Then reads what lists it again; a failed read throws (the category was added: the form says so). */
     reload: () => Promise<void>;
-    /** Drawn in a picker: a line under the row says where to add an icon later. */
-    inPicker?: boolean;
     /** After a category was added: its name and id. */
     onadded?: (c: { name: string; id: string }) => void;
     /** More room above the form (it follows "No categories of your own yet."). */
     spaced?: boolean;
   }
 
-  let { takenNames, kind, create, reload, inPicker = false, onadded, spaced = false }: Props = $props();
+  let { takenNames, create, reload, onadded, spaced = false }: Props = $props();
 
   const fieldId = $props.id();
   let newName = $state('');
@@ -109,7 +103,6 @@
     </div>
     <ActionButton action="add" type="submit" label="Add category" busy={adding} class="add-btn" />
   </div>
-  {#if inPicker}<p class="hint picker-note" data-testid="category-icon-note">{pickerCategoryNote(kind)}</p>{/if}
   {#if error}<p class="field-error" id={`${fieldId}-error`} role="alert">{error}</p>{/if}
   {#if reloadError}<p class="field-error" role="alert" data-testid="category-reload-error">{reloadError}</p>{/if}
 </form>
@@ -174,8 +167,7 @@
     max-width: 100%;
   }
 
-  .add-cat .field-error,
-  .picker-note {
+  .add-cat .field-error {
     margin: 0;
   }
 </style>

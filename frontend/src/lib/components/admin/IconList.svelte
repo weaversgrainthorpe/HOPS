@@ -66,7 +66,7 @@
    * THE icon list (Task 68b), drawn by Settings › Icons and by the icon picker, so both are one list:
    * one Search, Category and Sort by at the top, filtering both sections, through the one icon search
    * ($lib/icons/iconSearch): Your icons (uploaded, or saved by HOPS from your devices' own pages), with
-   * Upload into, Upload icons and From address; then the built-in icons (PackagedIcons, with their
+   * Upload into (Settings › Icons only), Upload icons and From address; then the built-in icons (PackagedIcons, with their
    * Source chips and the "Online only" mark). Each list pages (the shared pager). Each icon says where
    * it is used, computed by the server from the stored dashboards; Edit… and Delete (with where it is
    * used first) are the shared IconManageDialogs.
@@ -74,6 +74,8 @@
    * `mode` 'manage' is Settings › Icons (each place that uses an icon is listed, with Locate). 'choose'
    * is the icon picker: each row has Choose (`onchoose`), the places are not listed (Locate would leave
    * the dialog), and the dialogs open above the picker. Every failure is shown; names are text only.
+   * The picker has no Upload into (owner ruling Task 90, 2026-11-19): an upload or From address there
+   * always goes into Uploads, and one line says so; you sort icons into categories on Settings › Icons.
    */
 
 
@@ -88,10 +90,6 @@
     onAnyDeleted?: (icon: IconRow) => void;
     /** Under the top toolbar (the picker's manage link). */
     belowToolbar?: Snippet;
-    /** Under Your icons' Upload row (the picker's add-a-category form). */
-    belowUpload?: Snippet;
-    /** The category uploads go into (the picker sets it to a category just added). */
-    uploadCategory?: string;
     /** Stacking for the dialogs it opens (above the picker). */
     dialogZ?: string;
     /** Out: a category is being deleted (Settings › Icons' Your categories shows it busy). */
@@ -99,11 +97,14 @@
   }
 
   let {
-    mode = 'manage', onchoose, current, onCurrentDeleted, onAnyDeleted, belowToolbar, belowUpload,
-    uploadCategory = $bindable(DEFAULT_CATEGORY), dialogZ, categoryBusy = $bindable(false)
+    mode = 'manage', onchoose, current, onCurrentDeleted, onAnyDeleted, belowToolbar,
+    dialogZ, categoryBusy = $bindable(false)
   }: Props = $props();
 
   const choosing = $derived(mode === 'choose');
+  // Upload into (Settings › Icons only); the picker always uploads into Uploads (Task 90).
+  let uploadCategory = $state(DEFAULT_CATEGORY);
+  const uploadInto = $derived(choosing ? DEFAULT_CATEGORY : uploadCategory);
   const UPLOADS_GROUP = GLOBAL_SETTING_GROUPS.find((g) => g.id === 'uploads')!;
 
   let usage = $state<IconUsage | null>(null);
@@ -246,7 +247,7 @@
           continue;
         }
         try {
-          const r = await uploadIcon(file, { categoryId: uploadCategory, name: nameFromFile(file.name) });
+          const r = await uploadIcon(file, { categoryId: uploadInto, name: nameFromFile(file.name) });
           results.push({ file: file.name, ok: true, message: `Added as "${r.name}"` });
           if (!firstAdded) {
             firstAdded = r.id;
@@ -320,22 +321,27 @@
   <h3 id={choosing ? 'picker-uploads-heading' : 'uploads-heading'} class="sub-title">{YOUR_ICONS.name}{#if loaded}{' '}<span class="heading-count">({uploads.length})</span>{/if}</h3>
   <p class="muted small hint">{YOUR_ICONS.hint}.</p>
   <div class="toolbar" role="group" aria-label="Add icons">
-    <div class="field">
-      <label for={choosing ? 'picker-upload-into' : 'icons-upload-into'}>Upload into</label>
-      <CategorySelect id={choosing ? 'picker-upload-into' : 'icons-upload-into'} categories={lib.categories} bind:value={uploadCategory} disabled={!loaded} />
-    </div>
+    {#if !choosing}
+      <div class="field">
+        <label for="icons-upload-into">Upload into</label>
+        <CategorySelect id="icons-upload-into" categories={lib.categories} bind:value={uploadCategory} disabled={!loaded} />
+      </div>
+    {/if}
     <UploadButton what="icons" inputLabel="Choose icon images to upload" accept={ICON_UPLOAD_TYPES} {uploading} disabled={!loaded} onfiles={(f) => void handleFiles(f)} />
     <Button variant="secondary" icon="mdi:link-variant" onclick={() => (showFromAddress = !showFromAddress)} disabled={!loaded}>From address</Button>
   </div>
+  {#if choosing}
+    <!-- The picker: where an upload goes (always Uploads, Task 90), and where to sort it. -->
+    <p class="muted small limit-note uploads-note" data-testid="picker-upload-hint">Uploads go into {YOUR_ICONS.name} › Uploads. Sort them in <a class="settings-link" href="/settings/icons" target="_blank" rel="noopener">Settings › Icons</a>.</p>
+  {/if}
   <!-- Where the upload is: the largest file it takes (one sentence, as on Settings › Backgrounds). -->
   <p class="muted small limit-note" data-testid="upload-limit">
     The largest icon file you can upload is set in <a class="settings-link" href={`/settings/global#${UPLOADS_GROUP.id}`} target={choosing ? '_blank' : undefined} rel={choosing ? 'noopener' : undefined}>Settings › Global settings › {UPLOADS_GROUP.label}</a>.
   </p>
-  {#if belowUpload}{@render belowUpload()}{/if}
 
   {#if showFromAddress}
     <div class="from-address-panel">
-      <IconFromAddress addLabel={choosing ? 'Add and use' : 'Add'} category={uploadCategory} onAdded={fromAddressAdded} onCancel={() => (showFromAddress = false)} />
+      <IconFromAddress addLabel={choosing ? 'Add and use' : 'Add'} category={uploadInto} onAdded={fromAddressAdded} onCancel={() => (showFromAddress = false)} />
     </div>
   {/if}
 
@@ -521,5 +527,14 @@
 
   .limit-note {
     margin: -0.5rem 0 1rem;
+  }
+
+  /* The picker's Uploads line sits right under the Upload row, then the limit line under it. */
+  .uploads-note {
+    margin-bottom: 0.25rem;
+  }
+
+  .uploads-note + .limit-note {
+    margin-top: 0;
   }
 </style>

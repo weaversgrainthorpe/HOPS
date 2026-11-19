@@ -512,6 +512,15 @@ describe('/settings/icons', () => {
 		await waitFor(() => expect(spy).toHaveBeenCalledWith(`Couldn't delete "Bravo": disk full`));
 	});
 
+	it('keeps Upload into and Add a category (Task 90: only the picker lost them), with no picker line', async () => {
+		render(Page);
+		await screen.findByRole('list', { name: 'Your icons' });
+		expect((screen.getByLabelText('Upload into') as HTMLSelectElement).value).toBe('uploads');
+		expect(document.querySelectorAll('[data-category-add-form]')).toHaveLength(1);
+		expect(screen.getByRole('button', { name: 'Add category' })).toBeTruthy();
+		expect(screen.queryByTestId('picker-upload-hint')).toBeNull();
+	});
+
 	it('uploads several files into the chosen category and reports each one', async () => {
 		api.uploadIcon.mockImplementation(async (f: File) => {
 			if (f.name === 'broken.png') throw new Error("This picture can't be used: HOPS couldn't read it as a picture.");

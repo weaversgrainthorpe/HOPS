@@ -808,6 +808,24 @@ describe('Settings › Backgrounds: Edit… on a dashboard, tab or folder place'
 });
 
 // Task 60: Your categories, the same section, Edit category dialog and delete flow as Settings › Icons.
+describe('Settings › Backgrounds keeps Upload into and Add a category (Task 90: only the picker lost them)', () => {
+	it('Upload into chooses where an upload goes, Add a category is there, and there is no picker line', async () => {
+		api.uploadBackground.mockResolvedValue({ id: 'n1', url: '/backgrounds/n1.png', name: 'one', category: 'servers' });
+		await shown();
+		expect(document.querySelectorAll('[data-category-add-form]')).toHaveLength(1);
+		expect(screen.getByRole('button', { name: 'Add category' })).toBeTruthy();
+		expect(screen.queryByTestId('picker-upload-hint')).toBeNull();
+		const into = screen.getByRole('combobox', { name: 'Upload into' }) as HTMLSelectElement;
+		expect(into.value).toBe('uploaded');
+		await fireEvent.change(into, { target: { value: 'servers' } });
+		const input = screen.getByLabelText('Choose background pictures to upload') as HTMLInputElement;
+		const f = new File(['a'], 'one.png', { type: 'image/png' });
+		Object.defineProperty(input, 'files', { value: [f], configurable: true });
+		await fireEvent.change(input);
+		await waitFor(() => expect(api.uploadBackground).toHaveBeenCalledWith(f, 'servers'));
+	});
+});
+
 describe('Settings › Backgrounds: Your categories', () => {
 	const withMine = () => {
 		const l = structuredClone(list);

@@ -18,18 +18,16 @@
   import LoadError from '$lib/components/shared/LoadError.svelte';
   import { presetUrl } from '$lib/utils/presetUrl';
   import BackgroundList, { type Picture } from './BackgroundList.svelte';
-  import CategoryAddForm from './CategoryAddForm.svelte';
   import Button from '$lib/components/shared/Button.svelte';
   import SourceTag from '$lib/components/shared/SourceTag.svelte';
   import { BACKGROUND_ONLINE_ONLY_TIP, isOutsideBackground, UPLOADED_BACKGROUND_CATEGORY } from '$lib/backgrounds/backgroundManage';
-  import { addBackgroundCategory } from '$lib/backgrounds/backgroundCategories';
   import { ONLINE_ONLY } from '$lib/icons/packagedIcons';
   import { nameFromAddress } from '$lib/icons/iconManage';
   import Icon from '@iconify/svelte';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import { ACTIONS } from '../shared/actions';
   import { BACKGROUND_PRESETS } from '$lib/constants/backgrounds';
-  import { addBackgroundFromAddress, previewBackgroundFromAddress, type BackgroundCategory } from '$lib/utils/api';
+  import { addBackgroundFromAddress, previewBackgroundFromAddress } from '$lib/utils/api';
   import ColorPicker from './ColorPicker.svelte';
   import OpacitySlider from './OpacitySlider.svelte';
   import AmountField from '$lib/components/shared/AmountField.svelte';
@@ -236,10 +234,8 @@
   let curtainPreviousImage = $state('');
   let curtainAnimating = $state(false);
 
-  // The picture list (Settings › Backgrounds' own, in choose mode): its categories, for the add form.
+  // The picture list (Settings › Backgrounds' own, in choose mode).
   let pictureList = $state<BackgroundList | null>(null);
-  let listCategories = $state<BackgroundCategory[]>([]);
-  let uploadCategory = $state(UPLOADED_BACKGROUND_CATEGORY);
   /** A picture's name for the Chosen line: yours or a built-in one, else its address. */
   let listMine = $state<Picture[]>([]);
   function pictureName(url: string): string {
@@ -916,8 +912,6 @@
       multiple={backgroundType === 'slideshow'}
       onchoose={handleToggleImage}
       ondeleted={imageDeleted}
-      bind:uploadCategory
-      bind:categories={listCategories}
       bind:mine={listMine}
       dialogZ="var(--z-modal-critical)"
     >
@@ -925,23 +919,6 @@
         <!-- Categories are renamed and deleted on Settings › Backgrounds (the one rule for pickers): a new
              browser tab, so this dialog and its unsaved changes stay as they are. -->
         {#if manageLink}<ManageLink to="backgrounds" />{/if}
-      {/snippet}
-      {#snippet belowUpload()}
-        <!-- The one add-a-category form (Settings › Backgrounds' own): a new category is chosen in Upload into at once. -->
-        <!-- No Edit dialog after adding here (ruling, Task 82): it starts with no icon; Edit… in Settings › Backgrounds can add one. -->
-        <CategoryAddForm
-          kind="background"
-          inPicker
-          takenNames={listCategories.map((c) => c.name)}
-          create={addBackgroundCategory}
-          reload={async () => {
-            const problem = await pictureList?.loadList();
-            if (problem) throw new Error(problem);
-          }}
-          onadded={(c) => {
-            if (c.id) uploadCategory = c.id;
-          }}
-        />
       {/snippet}
     </BackgroundList>
   </div>

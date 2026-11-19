@@ -1,11 +1,10 @@
 import { test, expect, type Page, type Locator, type TestInfo } from './fixtures';
-import { getCsrfToken } from '../helpers';
 
 // Task 85 (owner, 2026-11-19): "Add a category" is one row, the Name box on the left (filling the space)
 // and Add category on the right; on a narrow width the button wraps under the box, full width. It is
-// never clipped, wherever the form is drawn: the three Settings pages at desktop width and at 375 px,
-// the icon picker and the background picker. Each check measures the drawn boxes and attaches a
-// screenshot of the form.
+// never clipped, wherever the form is drawn: the three Settings pages at desktop width and at 375 px
+// (the pickers have no add form since Task 90: picker-uploads.spec.ts). Each check measures the drawn
+// boxes and attaches a screenshot of the form.
 
 type Box = { x: number; y: number; width: number; height: number };
 
@@ -60,60 +59,5 @@ test('Settings pages: Add a category is one row at desktop width, and the button
     await formFits(page, form, testInfo, `${path} desktop`, false);
     await page.setViewportSize({ width: 375, height: 667 });
     await formFits(page, form, testInfo, `${path} 375px`, true);
-  }
-});
-
-test('the icon picker: Add a category is one row, fully inside the picker', async ({ page }, testInfo) => {
-  await page.setViewportSize({ width: 1280, height: 900 });
-  await page.goto('/settings/discovery/fingerprints');
-  await page.getByRole('button', { name: 'Add fingerprint' }).click();
-  await page.getByRole('dialog', { name: 'Add fingerprint' }).getByRole('button', { name: /Choose an icon/ }).click();
-  await page.getByRole('dialog', { name: 'Edit icon' }).getByRole('button', { name: /Browse/ }).click();
-  const dlg = page.getByRole('dialog', { name: 'Choose an icon' });
-  const form = dlg.locator('[data-category-add-form]');
-  await expect(form).toBeVisible();
-  await formFits(page, form, testInfo, 'icon picker desktop', false);
-  await expect(form.getByTestId('category-icon-note')).toHaveText('Add an icon later with Edit… in Settings › Icons.');
-});
-
-test('the background picker: Add a category is one row, fully inside the picker', async ({ page, context }, testInfo) => {
-  const p = `t85${Date.now().toString(36)}`;
-  const dashId = `${p}-dash`;
-  const dash = {
-    id: dashId, name: `add form ${p}`, order: 0, path: `/${p}`, revision: 1,
-    settings: { statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null, editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null },
-    tabs: [{ id: `${p}-tab`, name: 'Main', order: 0, root: { columns: 24, children: [] } }]
-  };
-  const doc = {
-    format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard',
-    config: { layoutVersion: 2, dashboards: [dash] }
-  };
-  const csrf = { 'X-CSRF-Token': await getCsrfToken(context) };
-  const r = await page.request.post('/api/config/import', {
-    headers: csrf,
-    multipart: { file: { name: 't85.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } }
-  });
-  expect(r.status(), await r.text()).toBe(200);
-  try {
-    await page.setViewportSize({ width: 1280, height: 900 });
-    await page.goto(`/${p}`);
-    await page.locator('[aria-label="Enter edit mode"]').click();
-    await expect(page.getByRole('toolbar', { name: 'Editing' })).toBeVisible();
-    await page.getByRole('button', { name: 'Edit dashboard' }).click();
-    const dlg = page.getByRole('dialog', { name: 'Edit dashboard' });
-    await dlg.getByRole('tab', { name: 'Background' }).click();
-    await dlg.getByRole('button', { name: /^Image$/ }).click();
-    const form = dlg.locator('[data-category-add-form]');
-    await expect(form).toBeVisible();
-    await formFits(page, form, testInfo, 'background picker desktop', false);
-    await expect(form.getByTestId('category-icon-note')).toHaveText('Add an icon later with Edit… in Settings › Backgrounds.');
-    await dlg.getByRole('button', { name: 'Cancel' }).click();
-  } finally {
-    const cfg = await (await page.request.get('/api/config')).json();
-    const rev = cfg.dashboards.find((d: { id: string }) => d.id === dashId)?.revision;
-    if (typeof rev === 'number') {
-      const d = await page.request.delete(`/api/dashboards/${encodeURIComponent(dashId)}?revision=${rev}`, { headers: csrf });
-      expect(d.ok(), `cleanup: delete dashboard: ${d.status()}`).toBeTruthy();
-    }
   }
 });

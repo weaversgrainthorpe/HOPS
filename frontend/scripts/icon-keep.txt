@@ -35,6 +35,6 @@ mdi:tray-arrow-down
 mdi:airplay
 
 # The background-category folder a category was given by default before Task 87 (a category's icon
-# is optional now, so nothing in the UI names it), and the built-in Uploads background category's
-# icon (handlers.go, not scanned): kept so stored values still draw offline.
+# is optional now, so nothing in the UI names it); the built-in Uploads background category had it
+# until Task 90 (now mdi:upload, as the icon Uploads category): kept so stored values still draw offline.
 mdi:folder-image

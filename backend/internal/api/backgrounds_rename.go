@@ -22,8 +22,8 @@ const (
 // in backgrounds.json, once, at start-up (the "Discovered" rename's pattern, icon_seeds.go). Narrow
 // and idempotent: only the built-in row (id "uploaded") and only while it still has the old name, so
 // a name changed any other way is left alone. Category names are unique (any case), so if one of
-// your own categories is already called Uploads, the built-in keeps its old name and a warning names
-// it. No backgrounds.json yet: nothing to do (a fresh install gets "Uploads" from defaultCategories).
+// your own categories is already called Uploads, the built-in keeps its old name, a warning names
+// it in the log, and a notice says so (bgUploadsClashNotice). No backgrounds.json yet: nothing to do (a fresh install gets "Uploads" from defaultCategories).
 // The file is replaced atomically (written beside it, then renamed), so a failure leaves it as it was.
 func (r *Router) renameUploadedBackgroundCategory() error {
 	return renameUploadedBackgroundCategoryIn(r.getBackgroundDataPath())
@@ -105,6 +105,33 @@ func renameUploadedBackgroundCategoryIn(path string) error {
 		return fmt.Errorf("couldn't rename the Uploaded background category: %w", err)
 	}
 	return nil
+}
+
+// noticeBgUploadsTaken is the warning shown while one of your own background categories is called
+// "Uploads" (computed each time from backgrounds.json, so it goes once that category is renamed).
+const noticeBgUploadsTaken = "background-uploads-name-taken"
+
+// bgUploadsClashNotice: one of your own background categories is called "Uploads", the built-in
+// Uploads category's name (only possible from before 3.2 reserved it), so the built-in one is still
+// called "Uploaded": said, never silent. A backgrounds.json that can't be read gives no notice here;
+// Settings › Backgrounds and the background picker show that failure themselves.
+func (r *Router) bgUploadsClashNotice() (notice, bool) {
+	data, err := r.loadBackgroundData()
+	if err != nil {
+		return notice{}, false
+	}
+	taken := uploadsNameTakenBy(data.Categories)
+	if taken == "" {
+		return notice{}, false
+	}
+	return notice{
+		ID: noticeBgUploadsTaken,
+		Text: "One of your own background categories is called \"" + taken + "\", the name of HOPS's built-in category for uploads, " +
+			"so the built-in one is called \"" + uploadedBackgroundCategoryOld + "\" for now. Uploads from a background picker go into \"" +
+			uploadedBackgroundCategoryOld + "\", not into yours. To fix it, open Settings › Backgrounds, find \"" + taken +
+			"\" under Your background categories, click Edit… and give it another name.",
+		Level: "warning",
+	}, true
 }
 
 // noticeBgRename is the warning shown when the start-up rename failed.

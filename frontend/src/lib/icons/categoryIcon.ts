@@ -13,15 +13,3 @@ export type CategoryKind = 'icon' | 'background' | 'detector';
 export function categoryIconTitle(kind: CategoryKind, name: string): string {
 	return `Icon for ${kind} category "${name.trim()}"`;
 }
-
-/** Where a kind's categories are managed (Edit… changes the icon there). */
-export const CATEGORY_SETTINGS_PLACE: Record<CategoryKind, string> = {
-	icon: 'Settings › Icons',
-	background: 'Settings › Backgrounds',
-	detector: 'Settings › Discovery › Detectors'
-};
-
-/** The one line under a picker's name-only add form (no icon editor inside a picker inside an icon editor). */
-export function pickerCategoryNote(kind: CategoryKind): string {
-	return `Add an icon later with Edit… in ${CATEGORY_SETTINGS_PLACE[kind]}.`;
-}

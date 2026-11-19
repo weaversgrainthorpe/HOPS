@@ -160,7 +160,7 @@ func (r *Router) addBackgroundFromAddress(w http.ResponseWriter, dataURL, name, 
 		return
 	}
 	if category == "" {
-		category = "uploaded"
+		category = uploadedBackgroundCategoryID // no category given: Uploads
 	}
 	id := addressBackgroundPrefix + pictureHash(data)
 

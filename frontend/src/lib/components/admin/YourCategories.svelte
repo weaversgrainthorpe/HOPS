@@ -122,7 +122,7 @@
         {/each}
       </ul>
     {/if}
-    <CategoryAddForm {takenNames} {kind} {create} {reload} spaced={categories.length === 0} onadded={(c) => void added(c)} />
+    <CategoryAddForm {takenNames} {create} {reload} spaced={categories.length === 0} onadded={(c) => void added(c)} />
     {#if addedMissing}<p class="field-error" role="alert" data-testid="category-added-missing">{addedMissing}</p>{/if}
     {#if hasBuiltIns}
       <p class="hint">Built-in categories can't be changed or deleted, but you can use them.</p>

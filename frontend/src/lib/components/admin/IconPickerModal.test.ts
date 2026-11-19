@@ -6,8 +6,9 @@ import { resolve } from 'node:path';
 // The icon picker is Settings › Icons' own list (IconList) in choose mode (Task 68b): the same search
 // over Your icons and every built-in icon (an online-only one marked so), the same Category list and
 // counts, the same shared dialogs for Edit icon and Delete (with the where-used list and Delete
-// anyway), From address, and the one add-a-category form. Renaming and deleting categories happen on
-// Settings › Icons only. Every failure is shown; no toast sends the admin to Settings › Icons instead.
+// anyway) and From address. No Upload into and no add-a-category form (owner ruling Task 90): an
+// upload there always goes into Uploads. Adding, renaming and deleting categories happen on Settings ›
+// Icons only. Every failure is shown; no toast sends the admin to Settings › Icons instead.
 const api = vi.hoisted(() => ({
 	getIcons: vi.fn(),
 	getIconCategories: vi.fn(),
@@ -134,39 +135,31 @@ describe('IconPickerModal: the Settings › Icons list, in choose mode', () => {
 		expect(onSelect).toHaveBeenCalledWith({ icon: 'mdi:test-tube' });
 	});
 
-	it('adds a category with the one shared form, and uploads go into it; no rename or delete of categories here', async () => {
-		let made: Record<string, unknown> | null = null;
-		api.createIconCategory.mockImplementation(async (c: Record<string, unknown>) => {
-			made = c;
-		});
-		api.getIconCategories.mockImplementation(async () => [...structuredClone(cats), ...(made ? [{ ...made, isPreset: false, createdAt: '' }] : [])]);
+	it('no Upload into and no Add a category (Task 90): one line says uploads go into Uploads; no rename or delete of categories here', async () => {
 		open();
 		await loaded();
 		expect(screen.queryByRole('button', { name: /^Rename category/ })).toBeNull();
 		expect(screen.queryByRole('button', { name: /^Delete category/ })).toBeNull();
 		expect(document.querySelector('[data-manage-link="icons"]')).toBeTruthy();
-		const form = document.querySelector('[data-category-add-form]') as HTMLElement;
-		// Name only (Task 82 ruling: no icon editor inside this picker, itself inside an icon editor), with the line.
-		expect(within(form).queryByRole('button', { name: /Edit icon/ })).toBeNull();
-		expect(within(form).getByTestId('category-icon-note').textContent).toBe('Add an icon later with Edit… in Settings › Icons.');
-		// The name check is the shared one: a taken name is refused before anything is sent.
-		await fireEvent.input(within(form).getByLabelText('New category name'), { target: { value: 'mine' } });
-		await fireEvent.click(within(form).getByRole('button', { name: 'Add category' }));
-		expect((await screen.findByText('There is already a category called "mine".')).getAttribute('role')).toBe('alert');
-		expect(api.createIconCategory).not.toHaveBeenCalled();
-		await fireEvent.input(within(form).getByLabelText('New category name'), { target: { value: 'Garden' } });
-		await fireEvent.click(within(form).getByRole('button', { name: 'Add category' }));
-		await waitFor(() => expect(api.createIconCategory).toHaveBeenCalledWith(expect.objectContaining({ name: 'Garden', icon: '' })));
-		const id = api.createIconCategory.mock.calls[0][0].id as string;
-		await waitFor(() => expect((screen.getByLabelText('Upload into') as HTMLSelectElement).value).toBe(id));
+		expect(screen.queryByLabelText('Upload into')).toBeNull();
+		expect(document.querySelector('[data-category-add-form]')).toBeNull();
+		expect(screen.queryByText('Add a category')).toBeNull();
+		expect(screen.queryByRole('button', { name: 'Add category' })).toBeNull();
+		const hint = screen.getByTestId('picker-upload-hint');
+		expect(hint.textContent).toBe('Uploads go into Your icons › Uploads. Sort them in Settings › Icons.');
+		const link = within(hint).getByRole('link', { name: 'Settings › Icons' });
+		expect(link.getAttribute('href')).toBe('/settings/icons');
+		expect(link.getAttribute('target')).toBe('_blank');
 	});
 });
 
 describe('IconPickerModal: an upload made in the picker is chosen (as From address)', () => {
-	it('uploads into Upload into and chooses it', async () => {
+	it('uploads into Uploads (categoryId uploads, whatever the Category filter shows) and chooses it', async () => {
 		api.uploadIcon.mockResolvedValue({ id: 'up1', url: '/icons/up1.png', name: 'up', categoryId: 'uploads' });
 		const { onSelect } = open();
 		await loaded();
+		// The Category filter on another category does not change where an upload goes.
+		await fireEvent.change(picker(), { target: { value: 'mine' } });
 		api.getIcons.mockResolvedValue([...structuredClone(icons), { id: 'up1', name: 'up', icon: '', categoryId: 'uploads', imageUrl: '/icons/up1.png', isPreset: false, createdAt: '' }]);
 		const input = screen.getByLabelText('Choose icon images to upload') as HTMLInputElement;
 		const f = new File([new Uint8Array([137, 80, 78, 71])], 'up.png', { type: 'image/png' });

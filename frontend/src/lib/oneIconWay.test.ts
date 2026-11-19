@@ -89,12 +89,8 @@ describe('one list and one search for icons and for pictures', () => {
 });
 
 describe('one way to add a category', () => {
-	it('YourCategories and both pickers draw the one add form', () => {
-		expect(using(/<CategoryAddForm\b/)).toEqual([
-			'lib/components/admin/BackgroundSection.svelte',
-			'lib/components/admin/IconPickerModal.svelte',
-			'lib/components/admin/YourCategories.svelte'
-		]);
+	it('only YourCategories draws the one add form (the pickers have none, Task 90)', () => {
+		expect(using(/<CategoryAddForm\b/)).toEqual(['lib/components/admin/YourCategories.svelte']);
 	});
 
 	it('an icon or background category is made in one place each', () => {

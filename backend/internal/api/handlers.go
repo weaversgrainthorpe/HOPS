@@ -2614,7 +2614,10 @@ type BackgroundData struct {
 	Images     []BackgroundImage    `json:"images"`
 }
 
-// Default preset categories
+// The built-in background categories (they can't be renamed or deleted; loadBackgroundData merges
+// any missing from the stored file back in). The last, Uploads, is where an upload goes when no
+// category is given, and where the background picker always uploads (Task 90); its icon is the icon
+// Uploads category's (database/icon_seeds.go).
 var defaultCategories = []BackgroundCategory{
 	{ID: "network", Name: "Network", Icon: "mdi:network"},
 	{ID: "servers", Name: "Servers", Icon: "mdi:server"},
@@ -2628,7 +2631,7 @@ var defaultCategories = []BackgroundCategory{
 	{ID: "tech", Name: "Technology", Icon: "mdi:chip"},
 	{ID: "space", Name: "Space", Icon: "mdi:space-station"},
 	{ID: "minimal", Name: "Minimal", Icon: "mdi:palette-outline"},
-	{ID: uploadedBackgroundCategoryID, Name: UploadedBackgroundCategoryName, Icon: "mdi:folder-image"},
+	{ID: uploadedBackgroundCategoryID, Name: UploadedBackgroundCategoryName, Icon: "mdi:upload"},
 }
 
 // getBackgroundDataPath returns the path to the backgrounds metadata file
@@ -2657,6 +2660,7 @@ func (r *Router) loadBackgroundData() (*BackgroundData, error) {
 	if err := json.Unmarshal(data, &bgData); err != nil {
 		return nil, err
 	}
+	mergeBuiltinBackgroundCategories(&bgData)
 
 	return &bgData, nil
 }
@@ -2723,7 +2727,7 @@ func (r *Router) handleUploadBackground(w http.ResponseWriter, req *http.Request
 	name := req.FormValue("name")
 	category := req.FormValue("category")
 	if category == "" {
-		category = "uploaded"
+		category = uploadedBackgroundCategoryID // no category given: Uploads
 	}
 
 	// Validate file type

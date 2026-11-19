@@ -132,7 +132,6 @@ for (const kind of ['icon', 'background', 'detector'] as const) {
 			expect(within(form).queryByText('Icon')).toBeNull();
 			expect(within(form).queryByRole('button', { name: /Edit icon/ })).toBeNull();
 			expect(within(form).queryByTestId('icon-summary-text')).toBeNull();
-			expect(within(form).queryByTestId('category-icon-note')).toBeNull();
 		});
 
 		it('Add category makes it with no icon, then THE Edit category dialog opens on the new one (No icon); Cancel leaves it with none', async () => {
@@ -269,29 +268,3 @@ for (const kind of ['icon', 'background', 'detector'] as const) {
 		});
 	});
 }
-
-describe('a picker’s add form: the same one row, and no Edit dialog (no icon editor inside a picker inside an icon editor)', () => {
-	for (const [kind, place] of [
-		['icon', 'Settings › Icons'],
-		['background', 'Settings › Backgrounds']
-	] as const) {
-		it(`${kind}: one row, no Icon field, the one line, no icon, and no Edit dialog after adding`, async () => {
-			const create = vi.fn().mockResolvedValue('new-id');
-			const reload = vi.fn().mockResolvedValue(undefined);
-			const onadded = vi.fn();
-			render(CategoryAddForm, { props: { kind, inPicker: true, takenNames: [], create, reload, onadded } });
-			const form = document.querySelector('[data-category-add-form]') as HTMLElement;
-			expect(within(form).queryByText('Icon')).toBeNull();
-			expect(within(form).queryByRole('button', { name: /Edit icon/ })).toBeNull();
-			expect(form.querySelector('[data-category-add-row]')!.lastElementChild!.textContent).toContain('Add category');
-			expect(within(form).getByTestId('category-icon-note').textContent).toBe(`Add an icon later with Edit… in ${place}.`);
-			await fireEvent.input(within(form).getByRole('textbox', { name: 'New category name' }), { target: { value: 'Trips' } });
-			await fireEvent.click(within(form).getByRole('button', { name: 'Add category' }));
-			await waitFor(() => expect(create).toHaveBeenCalledWith('Trips'));
-			expect(create.mock.calls[0]).toHaveLength(1);
-			expect(reload).toHaveBeenCalledTimes(1);
-			expect(onadded).toHaveBeenCalledWith({ name: 'Trips', id: 'new-id' });
-			expect(screen.queryByRole('dialog')).toBeNull();
-		});
-	}
-});

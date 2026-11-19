@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/svelte';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/svelte';
 import BackgroundSection from './BackgroundSection.svelte';
 import {
   backgroundCapabilities,
@@ -203,15 +203,41 @@ describe('BackgroundSection links to Settings › Backgrounds (Task 45)', () => 
 // Consistency P1: a picker chooses, uploads and deletes its own pictures; categories are managed in
 // Settings › Backgrounds, through the shared link under the Category drop-down.
 describe("the picker's categories", () => {
-  it('adds a category with the one shared form; rename and delete are on Settings only, through the manage link under Category', async () => {
+  it('no Upload into and no Add a category (Task 90): one line says uploads go into Uploads; rename and delete are on Settings only, through the manage link under Category', async () => {
     render(BackgroundSection, { level: 'tab', runtime: { reducedMotion: false }, background: slideshow(1) });
     const select = await screen.findByLabelText('Category');
-    expect(document.querySelectorAll('[data-category-add-form]')).toHaveLength(1);
-    expect(screen.getByRole('button', { name: 'Add category' })).toBeTruthy();
+    expect(document.querySelectorAll('[data-category-add-form]')).toHaveLength(0);
+    expect(screen.queryByText('Add a category')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Add category' })).toBeNull();
+    expect(screen.queryByLabelText('Upload into')).toBeNull();
     expect(screen.queryByRole('button', { name: /^Rename/ })).toBeNull();
     expect(screen.queryByRole('button', { name: /Delete category/ })).toBeNull();
     const link = document.querySelector('[data-manage-link="backgrounds"]')!;
     expect(link).toBeTruthy();
     expect(select.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const hint = screen.getByTestId('picker-upload-hint');
+    expect(hint.textContent).toBe('Uploads go into Backgrounds › Uploads. Sort them in Settings › Backgrounds.');
+    const sort = within(hint).getByRole('link', { name: 'Settings › Backgrounds' });
+    expect(sort.getAttribute('href')).toBe('/settings/backgrounds');
+    expect(sort.getAttribute('target')).toBe('_blank');
+  });
+
+  it('an upload in the picker goes into Uploads (category "uploaded"), whatever the Category filter shows', async () => {
+    const api = await import('$lib/utils/api');
+    vi.mocked(api.getBackgrounds).mockResolvedValue({
+      categories: [{ id: 'uploaded', name: 'Uploads', icon: 'mdi:upload' }, { id: 'mine', name: 'Garden', icon: '' }],
+      images: []
+    });
+    vi.mocked(api.uploadBackground).mockResolvedValue({ id: 'n1', url: '/backgrounds/n1.png', name: 'sky', category: 'uploaded' } as never);
+    render(BackgroundSection, { level: 'tab', runtime: { reducedMotion: false }, background: slideshow(1) });
+    const select = (await screen.findByLabelText('Category')) as HTMLSelectElement;
+    await waitFor(() => expect(select.querySelector('option[value="mine"]')).toBeTruthy());
+    await fireEvent.change(select, { target: { value: 'mine' } });
+    const input = screen.getByLabelText('Choose background pictures to upload') as HTMLInputElement;
+    await waitFor(() => expect(input.disabled).toBe(false));
+    const f = new File([new Uint8Array([137, 80, 78, 71])], 'sky.png', { type: 'image/png' });
+    Object.defineProperty(input, 'files', { value: [f], configurable: true });
+    await fireEvent.change(input);
+    await waitFor(() => expect(api.uploadBackground).toHaveBeenCalledWith(f, 'uploaded'));
   });
 });

@@ -40,12 +40,8 @@ describe('one way to manage categories', () => {
 	it('no page builds its own list, rename or add form', () => {
 		expect(using(/<CategoryEditDialog\b/)).toEqual(['lib/components/admin/YourCategories.svelte']);
 		expect(using(/class="cat-list"/)).toEqual(['lib/components/admin/YourCategories.svelte']);
-		// The section, and the two pickers (a category added there is uploaded into at once).
-		expect(using(/<CategoryAddForm\b/)).toEqual([
-			'lib/components/admin/BackgroundSection.svelte',
-			'lib/components/admin/IconPickerModal.svelte',
-			'lib/components/admin/YourCategories.svelte'
-		]);
+		// Only the section: the pickers have no add form (owner ruling Task 90: a picker's upload always goes into Uploads).
+		expect(using(/<CategoryAddForm\b/)).toEqual(['lib/components/admin/YourCategories.svelte']);
 	});
 
 	it('every category can have its own icon (optional), through THE icon field, and nowhere a separate icon section', () => {
@@ -69,7 +65,8 @@ describe('one way to manage categories', () => {
 		expect(form).not.toMatch(/<TileIconField\b|label-text">Icon/);
 		expect(form).toMatch(/<div class="row" data-category-add-row>\s*<div class="field grow">[\s\S]*?<input[\s\S]*?<\/div>\s*<ActionButton action="add"[^>]*label="Add category"[^>]*\/>\s*<\/div>/);
 		expect(form).toMatch(/create\(name\)/);
-		expect(form).toMatch(/\{#if inPicker\}<p class="hint[^"]*"[^>]*>\{pickerCategoryNote\(kind\)\}<\/p>\{\/if\}/);
+		// No picker mode left in the form (Task 90).
+		expect(form).not.toMatch(/\binPicker\b|pickerCategoryNote/);
 		// On a Settings page the Edit dialog opens on the new category; a missing one is said (never silent).
 		expect(section).toMatch(/<CategoryAddForm\b[^\n]*onadded=\{\(c\) => void added\(c\)\}/);
 		expect(section).toMatch(/if \(made\) editing = made;\s*else addedMissing = /);
@@ -79,16 +76,20 @@ describe('one way to manage categories', () => {
 		expect(section).toMatch(/<span class="cat-icon" aria-hidden="true" data-category-icon="" data-no-icon><\/span>/);
 		// A picture that won't load is still flagged, with the plain unavailable mark (never a folder).
 		expect(section).toMatch(/data-picture-unavailable>\s*<Icon icon="mdi:image-off-outline"/);
-		// The pickers draw the form with the line and never the Edit dialog; the Settings pages draw it through YourCategories.
-		for (const [rel, kind] of [
-			['lib/components/admin/IconPickerModal.svelte', 'icon'],
-			['lib/components/admin/BackgroundSection.svelte', 'background']
+		// The pickers have no Upload into and no add form; they upload into Uploads and say so (Task 90).
+		for (const [rel, uploads] of [
+			['lib/components/admin/IconList.svelte', 'DEFAULT_CATEGORY'],
+			['lib/components/admin/BackgroundList.svelte', 'UPLOADED_BACKGROUND_CATEGORY']
 		]) {
-			const tag = all.find((f) => f.rel === rel)!.text.match(/<CategoryAddForm\b[\s\S]*?\/>/)![0];
-			expect(tag, rel).toMatch(new RegExp(`kind="${kind}"`));
-			expect(tag, rel).toMatch(/^\s*inPicker$/m);
+			const text = all.find((f) => f.rel === rel)!.text;
+			expect(text, rel).toMatch(new RegExp(`const uploadInto = \\$derived\\(choosing \\? ${uploads} : uploadCategory\\)`));
+			expect(text, rel).toMatch(/\{#if !choosing\}\s*<div class="field">\s*<label for="[a-z-]+-upload-into">Upload into<\/label>/);
+			expect(text, rel).toMatch(/data-testid="picker-upload-hint">Uploads go into /);
+			expect(text, rel).not.toMatch(/belowUpload/);
 		}
-		expect(section.match(/<CategoryAddForm\b[\s\S]*?\/>/)![0]).not.toMatch(/inPicker/);
+		for (const rel of ['lib/components/admin/IconPickerModal.svelte', 'lib/components/admin/BackgroundSection.svelte']) {
+			expect(all.find((f) => f.rel === rel)!.text, rel).not.toMatch(/CategoryAddForm|uploadCategory|belowUpload/);
+		}
 		// No page builds its own icon field for categories.
 		for (const rel of ['routes/settings/icons/+page.svelte', 'routes/settings/backgrounds/+page.svelte']) {
 			expect(all.find((f) => f.rel === rel)!.text, rel).not.toMatch(/<TileIconField\b/);

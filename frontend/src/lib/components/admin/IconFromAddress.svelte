@@ -25,7 +25,7 @@
     addLabel?: string;
     /** What the picture becomes: one of Your icons (default) or one of Your backgrounds. */
     kind?: 'icon' | 'background';
-    /** The category it goes into (Upload into); an icon goes into Discovered when none is given. */
+    /** The category it goes into (Upload into on a Settings page; Uploads in a picker); an icon goes into Discovered when none is given. */
     category?: string;
   }
 
@@ -114,7 +114,7 @@
   <small class="hint">
     {#if isIcon}
       Copy a picture's address in your browser (right-click the picture › Copy image address) and paste it here. HOPS
-      fetches it once and keeps its own copy in Your icons (in the category chosen in Upload into), tagged From an address,
+      fetches it once and keeps its own copy in Your icons, tagged From an address,
       so the tile never links to the web address.
     {:else}
       Copy a picture's address in your browser (right-click the picture › Copy image address) and paste it here. HOPS
