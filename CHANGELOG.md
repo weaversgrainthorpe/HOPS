@@ -244,18 +244,17 @@ picker and message in HOPS look and read the same.
 - **The Edit icon window has Cancel and Save,** so you can try icons and
   back out. An upload goes straight into **Your icons › Uploads**, as the
   line under **Upload** says.
-- **Every category has its own icon:** icon, background and Discovery
-  categories alike. **Your icon categories** (Settings › Icons), **Your
+- **Every category can have its own icon (optional):** icon, background
+  and Discovery categories alike, with **No icon** as for a tile. **Your icon categories** (Settings › Icons), **Your
   background categories** (Settings › Backgrounds) and **Your detector
   categories** (Settings › Discovery › Detectors) share one **Add a
   category** form (type a name, then **Add category**) and one **Edit…**
   dialog with **Name** and **Icon**, which opens straight after you add a
-  category so you can choose its icon; **Edit…** replaces *Rename…*. The three lists are separate from each
+  category so you can choose an icon, or leave it with none; **Edit…** replaces *Rename…*. The three lists are separate from each
   other, and detectors and icon fingerprints share the Discovery
   categories. A Discovery category's icon shows on scan results and on the
   folder Add to dashboard makes. Adding a category from inside a picker
-  gives it the folder icon, changed later with **Edit…** on its Settings
-  page.
+  gives it no icon; add one later with **Edit…** on its Settings page.
 - **Deleting a picture in use** names every place first, each with
   **Locate**, and says what they will show instead; for an icon that
   includes the categories, detectors and icon fingerprints that show it.

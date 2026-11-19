@@ -70,8 +70,9 @@ separate from the tile's background and text.
 - **Upload icons** (into the category chosen in **Upload into**) and
   **From address** add your own; under **Add a category**, type a **Name**
   and click **Add category** to make a category to upload into. Here **Edit
-  category** doesn't open: the new category gets the folder icon. Change its icon
-  or name with **Edit…**, or delete it, on **Settings › Icons**.
+  category** doesn't open: the new category starts with no icon. Add an icon
+  later, or change its name, with **Edit…**, or delete it, on **Settings ›
+  Icons**.
 
 Click **Choose** on an icon to use it. The **×** at the top right closes the
 picker.
@@ -131,17 +132,18 @@ remembered in this browser).
 
 ### Your icon categories
 
-Every category has its own icon. **Your icon categories**, at the bottom of
+Every category can have its own icon (optional). **Your icon categories**, at the bottom of
 **Settings › Icons**, works exactly like **Your background categories** on
 Settings › Backgrounds and **Your detector categories** on Settings ›
 Discovery › Detectors:
 
 - **Add a category**: type its **Name** and click **Add category** (beside
-  the name). **Edit category** then opens for the new category, so you can
-  choose its **Icon** (click **Edit icon**) and click **Save**; **Cancel**
-  keeps the folder icon it starts with.
+  the name). It starts with no icon. **Edit category** then opens for the
+  new category, so you can choose an **Icon** (click **Choose an icon**) and
+  click **Save**, or click **Cancel** to leave it with no icon.
 - **Edit…** on a row opens **Edit category**, with **Name** and **Icon**.
-  Change either and click **Save**.
+  Change either and click **Save**. To remove a category's icon, click **No
+  icon** (beside **Icon**), then **Save**.
 - **Delete** asks where its icons should go (**Move its icons to**) first,
   so no icon is lost.
 
