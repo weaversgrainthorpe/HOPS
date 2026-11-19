@@ -2788,8 +2788,11 @@ instead, or a **?**.
   **Rows per page**.
 - **Add fingerprint** makes your own entry. Type the site's address in
   **Site address** (the address you open it at, for example
-  `http://192.168.1.20:3000`) and click **Get icon**. HOPS opens the address
-  and reads the site's icon the way a scan does, then shows it. Give it a
+  `http://192.168.1.20:3000`) and click **Get icon**. HOPS opens the site's
+  main page and reads its icon the way a scan does, then shows it (an
+  address with a path still uses the main page's icon, and the form says
+  so; a main page that sends you to another address says where, so you can
+  type that one). Give it a
   **Name**, a **Category** and an **Icon**, and click **Create**. The icon
   can be the site's own (**Use this site's icon**), an uploaded icon, a
   built-in icon or an icon-set name such as `mdi:server`. If the address
