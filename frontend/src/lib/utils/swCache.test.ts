@@ -66,7 +66,7 @@ describe('precacheList', () => {
     expect(precacheList(['/_app/a.js'], ['/favicon.svg'])).toEqual(['/_app/a.js', '/favicon.svg']);
   });
   it("leaves the party's pictures until a party starts", () => {
-    expect(precacheList(['/_app/a.js'], ['/favicon.svg', '/party/bunny-dance.webp', '/party/hop-still.webp'])).toEqual(['/_app/a.js', '/favicon.svg']);
+    expect(precacheList(['/_app/a.js'], ['/favicon.svg', '/party/disco/bunny.webp', '/party/space/hop-still.webp', '/party/underwater/backdrop.webp'])).toEqual(['/_app/a.js', '/favicon.svg']);
   });
 });
 

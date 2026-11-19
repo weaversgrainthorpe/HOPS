@@ -1,9 +1,17 @@
 import { test, expect, type Page } from './fixtures';
+import { RELEASE } from '../hops-bin';
+import { PARTY_THEMES, themePictures, type PartyTheme } from '../../../frontend/src/lib/components/partyThemes';
 
-// The party easter egg (triple-click the HOPS logo while editing): the owner's dancing HOPS bunny in
-// the middle, shimmering hop cones overhead, and "Party time - Escape to cancel" in neon. It runs
-// until Escape, a click or tap, leaving edit mode (the vitest, PartyTime.test.ts) or leaving the
-// dashboard. Its pictures load only when it starts. The old Konami code does nothing.
+// The party easter egg (triple-click the HOPS logo while editing): one of five themes, each a
+// full-screen backdrop, the owner's HOPS bunny in the middle, hops placed to suit the scene, and the
+// theme's tagline on its own dark band with "Escape to cancel" under it. It runs until Escape, a click
+// or tap, leaving edit mode (the vitest, PartyTime.test.ts) or leaving the dashboard. Its pictures load
+// only when it starts, and only the chosen theme's. The old Konami code does nothing.
+//
+// The harness's dev build (-tags dev) shows the themes in order, one per party (per browser tab);
+// the release build (HOPS_TEST_BUILD=release) picks at random, so these tests read which one is on.
+
+const CYCLE_KEY = 'hops.partyCycle';
 
 async function enterEdit(page: Page) {
 	await page.goto('/');
@@ -11,10 +19,19 @@ async function enterEdit(page: Page) {
 	await expect(page.getByRole('toolbar', { name: 'Editing' })).toBeVisible();
 }
 
-async function trigger(page: Page) {
+async function trigger(page: Page): Promise<PartyTheme> {
 	await enterEdit(page);
+	return tripleClick(page);
+}
+
+async function tripleClick(page: Page): Promise<PartyTheme> {
 	await page.locator('a.logo').click({ clickCount: 3 });
-	await expect(page.getByRole('dialog', { name: 'Party time' })).toBeVisible();
+	const party = page.getByRole('dialog', { name: 'Party time' });
+	await expect(party).toBeVisible();
+	const id = await party.getAttribute('data-theme');
+	const theme = PARTY_THEMES.find((t) => t.id === id);
+	expect(theme, `unknown theme ${id}`).toBeTruthy();
+	return theme!;
 }
 
 /** Every request for a party picture, from the moment this is called. */
@@ -27,63 +44,90 @@ function watchPartyRequests(page: Page) {
 }
 
 test.describe('party time', () => {
-	test('triple-click while editing: the bunny, the cones and the text; still there after 6 s', async ({ page }) => {
+	test("triple-click while editing: the theme's backdrop, bunny, hops and tagline; still there after 6 s", async ({ page }) => {
 		await page.emulateMedia({ reducedMotion: 'no-preference' });
 		const requests = watchPartyRequests(page);
 		await enterEdit(page);
 		// Nothing of the party loads with the page.
 		expect(requests, 'party pictures fetched before the party').toEqual([]);
 
-		await page.locator('a.logo').click({ clickCount: 3 });
+		const theme = await tripleClick(page);
+		if (!RELEASE) expect(theme.id, 'the dev build starts at the first theme').toBe('disco');
 		const party = page.getByRole('dialog', { name: 'Party time' });
-		await expect(party).toBeVisible();
 		await expect(party).toBeFocused();
 		const bunny = party.getByTestId('party-bunny');
 		await expect(bunny).toBeVisible();
-		await expect(bunny).toHaveAttribute('src', '/party/bunny-dance.webp');
-		// Served by HOPS itself, and it decodes (a real picture, not a fallback page).
-		await expect.poll(() => bunny.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth)).toBe(360);
-		expect(await party.getByTestId('party-cone').count()).toBeGreaterThanOrEqual(5);
-		await expect.poll(() => party.locator('[data-testid="party-cone"] img').first().evaluate((el: HTMLImageElement) => el.naturalWidth)).toBe(320);
-		await expect(party.getByTestId('party-text')).toContainText('Party time - Escape to cancel');
-		for (const url of requests) expect(new URL(url).origin).toBe(new URL(page.url()).origin);
+		await expect(bunny).toHaveAttribute('src', theme.bunny.anim);
+		// Served by HOPS itself, and they decode (real pictures, not a fallback page).
+		await expect.poll(() => bunny.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth)).toBeGreaterThanOrEqual(320);
+		const backdrop = party.getByTestId('party-backdrop');
+		await expect.poll(() => backdrop.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth)).toBeGreaterThan(1000);
+		await expect(backdrop).toHaveClass(/loaded/);
+		expect(await party.getByTestId('party-hop').count()).toBe(theme.hop.at.length);
+		await expect.poll(() => party.locator('[data-testid="party-hop"] img').first().evaluate((el: HTMLImageElement) => el.naturalWidth)).toBe(320);
+		await expect(party.getByTestId('party-text')).toContainText(theme.tagline);
+		await expect(party.getByTestId('party-hint')).toHaveText('Escape to cancel');
+		await expect(party.getByRole('alert')).toHaveCount(0);
 
-		// The cones sit in the top third of the screen.
-		const vh = page.viewportSize()!.height;
-		for (const box of await party.getByTestId('party-cone').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().top))) {
-			expect(box).toBeLessThan(vh / 3);
+		// Only this theme's pictures, all from HOPS itself.
+		const own = new Set(themePictures(theme));
+		for (const url of requests) {
+			expect(new URL(url).origin).toBe(new URL(page.url()).origin);
+			expect(own.has(new URL(url).pathname), url).toBe(true);
 		}
 
 		await page.waitForTimeout(6000);
 		await expect(party).toBeVisible();
 	});
 
+	test('the dev build shows the next theme each party, and every theme draws', async ({ page }) => {
+		test.skip(RELEASE, 'the release build picks a theme at random (PartyTime.test.ts covers the pick)');
+		await enterEdit(page);
+		for (const want of [...PARTY_THEMES, PARTY_THEMES[0]]) {
+			const theme = await tripleClick(page);
+			expect(theme.id).toBe(want.id);
+			const party = page.getByRole('dialog', { name: 'Party time' });
+			await expect(party.getByTestId('party-text')).toContainText(want.tagline);
+			await expect.poll(() => party.getByTestId('party-bunny').evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth)).toBeGreaterThan(0);
+			await expect(party.getByTestId('party-backdrop')).toHaveClass(/loaded/);
+			if (want.extra) expect(await party.getByTestId('party-extra').count()).toBe(want.extra.at.length);
+			await expect(party.getByRole('alert')).toHaveCount(0);
+			await page.keyboard.press('Escape');
+			await expect(page.getByTestId('party-time')).toHaveCount(0);
+		}
+	});
+
 	test('the words are visibly apart, and on a 360 px phone they wrap only between words', async ({ page }) => {
+		// The longest tagline (server room) where the build lets the test choose it.
+		await page.goto('/');
+		if (!RELEASE) await page.evaluate((k) => sessionStorage.setItem(k, '2'), CYCLE_KEY);
 		// Entered at desktop width (the pencil is in a menu on a phone), then the screen narrows.
-		await trigger(page);
+		const theme = await trigger(page);
+		if (!RELEASE) expect(theme.id).toBe('server-room');
+		const tagWords = theme.tagline.split(' ');
 		for (const width of [1280, 360]) {
 			await page.setViewportSize({ width, height: width === 360 ? 740 : 720 });
 			const text = page.getByTestId('party-text');
 			const words = await text.locator('.word').evaluateAll((ws) =>
 				ws.map((w) => Array.from(w.querySelectorAll('.ch'), (c) => c.getBoundingClientRect()).map((r) => ({ l: r.left, r: r.right, t: r.top })))
 			);
-			expect(words.length).toBe(6); // Party, time, -, Escape, to, cancel
+			expect(words.length).toBe(tagWords.length);
 
 			// Every letter is on the screen, and each word stays on one line.
 			for (const w of words) for (const c of w) expect(c.r, `width ${width}`).toBeLessThanOrEqual(width);
 			for (const w of words) for (const c of w) expect(Math.abs(c.t - w[0].t), `width ${width}`).toBeLessThan(1);
 
-			// The gap from "Party" to "time" is wider than any gap between letters of a word.
-			const [party, time] = words;
-			const letterGaps = party.slice(1).map((c, i) => c.l - party[i].r);
-			const wordGap = time[0].l - party[party.length - 1].r;
-			if (Math.abs(time[0].t - party[0].t) < 1) {
-				expect(wordGap, `width ${width}`).toBeGreaterThan(Math.max(...letterGaps) + 4);
+			// The gap between the first two words is wider than any gap between letters of a word.
+			const [first, second] = words;
+			const letterGaps = first.slice(1).map((c, i) => c.l - first[i].r);
+			if (Math.abs(second[0].t - first[0].t) < 1) {
+				expect(second[0].l - first[first.length - 1].r, `width ${width}`).toBeGreaterThan(Math.max(0, ...letterGaps) + 4);
 			}
-			if (width === 1280) {
-				expect(Math.abs(time[0].t - party[0].t)).toBeLessThan(1); // one row on a wide screen
-				expect(wordGap).toBeGreaterThan(Math.max(...letterGaps) + 4);
-			}
+			// The hint sits under the tagline, on screen.
+			const hint = await page.getByTestId('party-hint').boundingBox();
+			const tag = await text.boundingBox();
+			expect(hint!.y).toBeGreaterThanOrEqual(tag!.y + tag!.height - 1);
+			expect(hint!.x + hint!.width).toBeLessThanOrEqual(width);
 		}
 		await page.keyboard.press('Escape');
 		await expect(page.getByTestId('party-time')).toHaveCount(0);
@@ -105,12 +149,23 @@ test.describe('party time', () => {
 		await expect(page.getByTestId('party-time')).toHaveCount(0);
 	});
 
-	test('reduced motion: the still pictures and fixed colours', async ({ page }) => {
-		await page.emulateMedia({ reducedMotion: 'reduce' });
+	test('a backdrop that fails to load leaves the dark overlay and says so', async ({ page }) => {
+		await page.route('**/party/*/backdrop.webp', (r) => r.fulfill({ status: 500, body: 'no' }));
 		await trigger(page);
 		const party = page.getByRole('dialog', { name: 'Party time' });
+		await expect(party.getByTestId('party-backdrop')).toHaveCount(0);
+		await expect(party.getByRole('alert')).toContainText("didn't load");
+		await expect(party.getByTestId('party-bunny')).toBeVisible();
+		await page.keyboard.press('Escape');
+		await expect(page.getByTestId('party-time')).toHaveCount(0);
+	});
+
+	test('reduced motion: the still pictures and fixed colours', async ({ page }) => {
+		await page.emulateMedia({ reducedMotion: 'reduce' });
+		const theme = await trigger(page);
+		const party = page.getByRole('dialog', { name: 'Party time' });
 		await expect(party).toHaveAttribute('data-motion', 'still');
-		await expect(party.getByTestId('party-bunny')).toHaveAttribute('src', '/party/bunny-still.webp');
+		await expect(party.getByTestId('party-bunny')).toHaveAttribute('src', theme.bunny.still);
 		const running = await party.evaluate((el) => el.getAnimations({ subtree: true }).filter((a) => a.playState === 'running').length);
 		expect(running).toBe(0);
 	});

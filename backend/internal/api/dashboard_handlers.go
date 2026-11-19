@@ -314,6 +314,11 @@ func (r *Router) publicDoc(stored configdoc.Obj, signedIn bool) map[string]inter
 		// The global "Date and time style"; the browser formats every date by it.
 		"dateStyle": r.settings.Get(settings.KeyDisplayDateStyle),
 	}
+	// Only the owner's internal builds (partycycle_on.go) say so: the party themes then come in order.
+	// A release build has no such key at all.
+	if partyCycle {
+		out["partyCycle"] = true
+	}
 	// The layout-form marker is served, so the frontend can refuse (visibly)
 	// to save into a document that is not in the form it writes. Start-up
 	// refuses a stored document at another version (MigrateWithBackup).

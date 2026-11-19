@@ -607,6 +607,8 @@ function readConfigDocument(resp: any, what: string): Config {
   // and shown on Global settings), so another value means a page from another version: logged.
   else if (resp.dateStyle !== undefined) console.error(`${what}: unknown dateStyle`, resp.dateStyle);
   if (resp.signedOutView === true) out.signedOutView = true;
+  // Only the owner's internal builds send it: the party themes then come in order (stores/easterEggs.ts).
+  if (resp.partyCycle === true) out.partyCycle = true;
   if (Array.isArray(resp.migrationNotices)) out.migrationNotices = resp.migrationNotices;
   if (resp.notices !== undefined) {
     // A notice this build cannot read is dropped from the list but counted, so the banner

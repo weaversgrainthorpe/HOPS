@@ -65,8 +65,8 @@ export function offlineFallbackFor(url: URL): string | null {
 export const SHELL_PATH = '/';
 
 /**
- * Static files kept only once used, never at install: the party's pictures (about 0.5 MB, the
- * logo-triple-click easter egg) load when a party starts, so nobody pays for them up front.
+ * Static files kept only once used, never at install: the party's pictures (about 0.5 MB a theme, the
+ * logo-triple-click easter egg) load when a party starts, only its theme's, so nobody pays for them up front.
  */
 export const ON_DEMAND_PREFIX = '/party/';
 

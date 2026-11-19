@@ -27,7 +27,7 @@ func TestGetConfig_IsTheV3Document(t *testing.T) {
 	addShowcase(t, db)
 	v := getView(t, c)
 	for k := range v {
-		if k != "schemaVersion" && k != "dashboards" && k != "signedOutButtons" && k != "dateStyle" && k != configdoc.LayoutVersionKey { // the layout-form marker is served
+		if k != "schemaVersion" && k != "dashboards" && k != "signedOutButtons" && k != "dateStyle" && k != configdoc.LayoutVersionKey && !(k == "partyCycle" && partyCycle) { // the layout-form marker is served; partyCycle only in the owner's internal builds
 			t.Errorf("unexpected top-level key %q in GET /api/config", k)
 		}
 	}

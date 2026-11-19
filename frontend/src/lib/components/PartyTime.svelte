@@ -1,53 +1,26 @@
 <script lang="ts" module>
-  /** The phrase, with a keyboard; on a touch-only device (no Escape key) it says tap instead. */
-  export const PARTY_TEXT_KEYS = 'Party time - Escape to cancel';
-  export const PARTY_TEXT_TOUCH = 'Party time - tap to cancel';
+  /** The small line under the tagline, with a keyboard; on a touch-only device (no Escape key) it says tap. */
+  export const PARTY_HINT_KEYS = 'Escape to cancel';
+  export const PARTY_HINT_TOUCH = 'tap to cancel';
   export const TOUCH_ONLY_QUERY = '(hover: none) and (pointer: coarse)';
-
-  /**
-   * The owner's animations, served by HOPS itself from static/party/ (never bundled, never
-   * precached: see swCache.precacheList). Only an open party names them, so nothing downloads
-   * until someone triple-clicks the logo. The stills are each animation's first frame, made once
-   * from the animated file and kept beside it, for reduced motion.
-   */
-  export const PARTY_IMAGES = {
-    bunny: '/party/bunny-dance.webp',
-    bunnyStill: '/party/bunny-still.webp',
-    cone: '/party/hop-shimmer.webp',
-    coneStill: '/party/hop-still.webp'
-  } as const;
-
-  /**
-   * The hop cones overhead, in the top third: left / top in % of the screen, size as a share of
-   * a base that scales with the screen (0.45x to 1x), and each its own bob (seconds, phase).
-   */
-  export const CONES = [
-    { x: 7, y: 3, s: 0.7, dur: 3.4, phase: -0.3 },
-    { x: 21, y: 15, s: 0.45, dur: 2.8, phase: -1.6 },
-    { x: 35, y: 2, s: 1, dur: 3.8, phase: -0.9 },
-    { x: 50, y: 14, s: 0.55, dur: 3.1, phase: -2.2 },
-    { x: 65, y: 1, s: 0.85, dur: 3.6, phase: -1.1 },
-    { x: 79, y: 14, s: 0.5, dur: 2.9, phase: -0.5 },
-    { x: 92, y: 4, s: 0.75, dur: 3.3, phase: -2.7 }
-  ] as const;
-
-  /**
-   * The neon colours. Each is at least 7:1 on the text's backdrop (#0b0b18), well over 4.5:1.
-   * A letter changes colour once a second, as a smooth 0.4 s cross-fade (no flashing).
-   */
-  export const NEON = ['#ff5ad9', '#4df5ff', '#ffe14d', '#7dff6b'] as const;
 </script>
 
 <script lang="ts">
-  import { partyActive, endParty } from '$lib/stores/easterEggs';
+  import { partyActive, partyTheme, endParty } from '$lib/stores/easterEggs';
+  import type { PartyPicture, PartyPlacement } from './partyThemes';
+
+  // The themes are data (partyThemes.ts): this one component draws whichever the party picked.
 
   // motion: the Animations setting allows motion here (Always; or On without reduced motion).
-  // Without it the party stands still: the first frame of the bunny and the cones, and the text in
-  // fixed neon colours.
+  // Without it the party stands still: each picture's first frame, and the text in fixed colours.
   let { motion = true }: { motion?: boolean } = $props();
 
   let root = $state<HTMLDivElement | null>(null);
   let failed = $state(false);
+  let backdropFailed = $state(false);
+  let backdropLoaded = $state(false);
+
+  const theme = $derived($partyTheme);
 
   function isTouchOnly(): boolean {
     try {
@@ -58,18 +31,26 @@
   }
   // Decided as the party starts, before it is drawn: a phone never shows the keyboard wording first.
   const touchOnly = $derived($partyActive && isTouchOnly());
+  const hint = $derived(touchOnly ? PARTY_HINT_TOUCH : PARTY_HINT_KEYS);
 
-  const text = $derived(touchOnly ? PARTY_TEXT_TOUCH : PARTY_TEXT_KEYS);
-  // The phrase by word, each letter with its place in the whole phrase (the colour wave's stagger).
+  // The tagline by word, each letter with its place in the whole line (the colour wave's stagger).
   // The words wrap as wholes, never mid-word; the space between them is the row's gap.
   const words = $derived.by(() => {
     const out: { ch: string; i: number }[][] = [[]];
-    Array.from(text).forEach((ch, i) => {
+    Array.from(theme.tagline).forEach((ch, i) => {
       if (ch === ' ') out.push([]);
       else out[out.length - 1].push({ ch, i });
     });
     return out.filter((w) => w.length > 0);
   });
+
+  // Status-light flicker (server room): every seventh letter, each on its own slow beat, so now and
+  // then one letter dims.
+  const flickerAt = (i: number) => theme.text.flicker && i % 7 === 3;
+
+  const src = (p: PartyPicture) => (motion ? p.anim : p.still);
+  const place = (p: PartyPlacement) =>
+    `left: ${p.x}%; ${p.fromBottom ? 'bottom' : 'top'}: ${p.y}%; --s: ${p.s}; --dur: ${p.dur}s; --phase: ${p.phase}s;`;
 
   // Open: focus moves to the party. Every key is caught on the window first (capture), wherever
   // focus is, so the editor's shortcuts never act behind the party; Escape ends it. Closed: the
@@ -78,6 +59,8 @@
     const el = root;
     if (!el) return;
     failed = false;
+    backdropFailed = false;
+    backdropLoaded = false;
     const before = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     el.focus({ preventScroll: true });
     const onKey = (e: KeyboardEvent) => {
@@ -100,6 +83,11 @@
   function onImageError() {
     failed = true;
   }
+  // A backdrop that fails goes, leaving the party's dark overlay; it says so too.
+  function onBackdropError() {
+    backdropFailed = true;
+    failed = true;
+  }
 </script>
 
 {#if $partyActive}
@@ -113,18 +101,38 @@
     aria-label="Party time"
     tabindex="-1"
     data-testid="party-time"
+    data-theme={theme.id}
     data-motion={motion ? 'on' : 'still'}
     bind:this={root}
     onclick={() => endParty()}
   >
-    <div class="cones" aria-hidden="true">
-      {#each CONES as c, i (i)}
-        <div
-          class="cone"
-          data-testid="party-cone"
-          style="left: {c.x}%; top: {c.y}%; --s: {c.s}; --dur: {c.dur}s; --phase: {c.phase}s;"
-        >
-          <img src={motion ? PARTY_IMAGES.cone : PARTY_IMAGES.coneStill} alt="" draggable="false" onerror={onImageError} />
+    {#if !backdropFailed}
+      <img
+        class="backdrop"
+        class:loaded={backdropLoaded}
+        data-testid="party-backdrop"
+        src={theme.backdrop}
+        alt=""
+        draggable="false"
+        onload={() => (backdropLoaded = true)}
+        onerror={onBackdropError}
+      />
+    {/if}
+
+    {#if theme.extra}
+      <div class="layer" aria-hidden="true">
+        {#each theme.extra.at as p, i (i)}
+          <div class="piece" data-testid="party-extra" data-move={theme.extra.move} style={place(p)}>
+            <img src={src(theme.extra)} alt="" draggable="false" onerror={onImageError} />
+          </div>
+        {/each}
+      </div>
+    {/if}
+
+    <div class="layer" aria-hidden="true">
+      {#each theme.hop.at as p, i (i)}
+        <div class="piece" data-testid="party-hop" data-move={theme.hop.move} style={place(p)}>
+          <img src={src(theme.hop)} alt="" draggable="false" onerror={onImageError} />
         </div>
       {/each}
     </div>
@@ -133,29 +141,34 @@
       <img
         class="bunny"
         data-testid="party-bunny"
-        src={motion ? PARTY_IMAGES.bunny : PARTY_IMAGES.bunnyStill}
-        alt="The HOPS bunny, dancing"
+        data-move={theme.bunny.move}
+        style="--dur: {theme.bunny.dur}s;"
+        src={src(theme.bunny)}
+        alt={theme.bunny.alt}
         draggable="false"
         onerror={onImageError}
       />
-      <p class="neon" data-testid="party-text">
-        <span class="sr-only">{text}</span>
-        <span class="letters" aria-hidden="true">
-          {#each words as word, w (w)}
-            <span class="word">
-              {#each word as { ch, i } (i)}
-                {#if motion}
-                  <span class="ch" style="--i: {i};">
-                    {#each NEON as colour, k (k)}<span class="c" style="--k: {k}; color: {colour};">{ch}</span>{/each}
-                  </span>
-                {:else}
-                  <span class="ch"><span class="c" style="color: {NEON[i % NEON.length]};">{ch}</span></span>
-                {/if}
-              {/each}
-            </span>
-          {/each}
-        </span>
-      </p>
+      <div class="band" style="background: {theme.text.band};">
+        <p class="tagline" data-testid="party-text" style="--shadow: {theme.text.shadow};">
+          <span class="sr-only">{theme.tagline}</span>
+          <span class="letters" aria-hidden="true">
+            {#each words as word, w (w)}
+              <span class="word">
+                {#each word as { ch, i } (i)}
+                  {#if motion}
+                    <span class="ch" class:flicker={flickerAt(i)} style="--i: {i};">
+                      {#each theme.text.colours as colour, k (k)}<span class="c" style="--k: {k}; color: {colour};">{ch}</span>{/each}
+                    </span>
+                  {:else}
+                    <span class="ch"><span class="c" style="color: {theme.text.colours[i % theme.text.colours.length]};">{ch}</span></span>
+                  {/if}
+                {/each}
+              </span>
+            {/each}
+          </span>
+        </p>
+        <p class="cancel" data-testid="party-hint" style="color: {theme.text.hint};">{hint}</p>
+      </div>
       {#if failed}
         <p class="failed" role="alert">The party pictures didn't load from HOPS, so some of the party is missing.</p>
       {/if}
@@ -174,7 +187,7 @@
     cursor: pointer;
     outline: none;
     animation: party-in 0.3s ease-out both;
-    --cone-base: clamp(56px, 17vmin, 150px);
+    --piece-base: clamp(56px, 17vmin, 150px);
   }
 
   @keyframes party-in {
@@ -186,26 +199,135 @@
     }
   }
 
-  .cone {
+  /* The scene, full screen; it fades in once loaded (never a half-drawn picture). */
+  .backdrop {
     position: absolute;
-    width: calc(var(--cone-base) * var(--s));
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    opacity: 0;
+    transition: opacity 0.4s ease-out;
+  }
+
+  .backdrop.loaded {
+    opacity: 1;
+  }
+
+  .layer {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+  }
+
+  .piece {
+    position: absolute;
+    width: calc(var(--piece-base) * var(--s));
     translate: -50% 0;
   }
 
-  .cone img {
+  .piece img {
     display: block;
     width: 100%;
     height: auto;
-    transform-origin: 50% 10%;
-    animation: cone-bob var(--dur) ease-in-out var(--phase) infinite alternate;
   }
 
-  @keyframes cone-bob {
+  /* The movements (partyThemes.ts PartyMove). Each piece has its own --dur and --phase. */
+  [data-move='bob'] img {
+    transform-origin: 50% 10%;
+    animation: move-bob var(--dur) ease-in-out var(--phase) infinite alternate;
+  }
+
+  @keyframes move-bob {
     from {
       transform: translateY(0) rotate(-7deg);
     }
     to {
       transform: translateY(12%) rotate(7deg);
+    }
+  }
+
+  [data-move='float'] img,
+  img[data-move='float'] {
+    animation: move-float var(--dur) ease-in-out var(--phase, 0s) infinite alternate;
+  }
+
+  @keyframes move-float {
+    from {
+      transform: translate(-4%, 3%) rotate(-5deg);
+    }
+    to {
+      transform: translate(4%, -6%) rotate(5deg);
+    }
+  }
+
+  /* A swimmer's lane spans the screen; it crosses from off the left edge to off the right. */
+  .piece[data-move='swim'] {
+    translate: none;
+  }
+
+  [data-move='swim'] img {
+    animation: move-swim var(--dur) linear var(--phase) infinite;
+  }
+
+  @keyframes move-swim {
+    0% {
+      transform: translate(-110%, 0);
+    }
+    25% {
+      transform: translate(25vw, -14%);
+    }
+    50% {
+      transform: translate(50vw, 0);
+    }
+    75% {
+      transform: translate(75vw, 14%);
+    }
+    100% {
+      transform: translate(calc(100vw + 10%), 0);
+    }
+  }
+
+  img[data-move='sway'] {
+    transform-origin: 50% 100%;
+    animation: move-sway var(--dur) ease-in-out infinite alternate;
+  }
+
+  @keyframes move-sway {
+    from {
+      transform: rotate(-4deg);
+    }
+    to {
+      transform: rotate(4deg);
+    }
+  }
+
+  [data-move='rock'] img {
+    transform-origin: 50% 60%;
+    animation: move-rock var(--dur) ease-in-out var(--phase) infinite alternate;
+  }
+
+  @keyframes move-rock {
+    from {
+      transform: translateY(-6%) rotate(-11deg);
+    }
+    to {
+      transform: translateY(8%) rotate(9deg);
+    }
+  }
+
+  [data-move='hum'] img,
+  img[data-move='hum'] {
+    transform-origin: 50% 100%;
+    animation: move-hum var(--dur) ease-in-out var(--phase, 0s) infinite alternate;
+  }
+
+  @keyframes move-hum {
+    from {
+      transform: scale(1);
+    }
+    to {
+      transform: scale(1.035);
     }
   }
 
@@ -228,17 +350,26 @@
     margin-top: 12vh;
   }
 
-  /* The text sits on its own dark backdrop, so every neon colour keeps >= 7:1. */
-  .neon {
-    margin: 0;
-    padding: 0.5rem 1.1rem;
+  /* The text sits on its own dark band, so every colour keeps >= 7:1. */
+  .band {
+    max-width: min(92vw, 52rem);
+    padding: 0.5rem 1.1rem 0.45rem;
     border-radius: 0.75rem;
-    background: #0b0b18;
+    text-align: center;
+  }
+
+  .tagline {
+    margin: 0;
     font-size: clamp(1.1rem, 4.2vmin, 2.2rem);
     font-weight: 700;
     letter-spacing: 0.04em;
     line-height: 1.3;
-    text-align: center;
+  }
+
+  .cancel {
+    margin: 0.2rem 0 0;
+    font-size: clamp(0.8rem, 2.2vmin, 1rem);
+    letter-spacing: 0.03em;
   }
 
   /* Rows break only between words; the gap is the space between them. */
@@ -256,7 +387,7 @@
   }
 
   /* Each letter holds one copy per colour, stacked; they cross-fade in turn (opacity only),
-     staggered per letter so the colour waves along the phrase. */
+     staggered per letter so the colour waves along the line. */
   .ch {
     display: inline-grid;
   }
@@ -264,16 +395,14 @@
   .c {
     grid-area: 1 / 1;
     white-space: pre;
-    text-shadow:
-      0 0 4px currentColor,
-      0 0 12px currentColor;
+    text-shadow: var(--shadow);
     opacity: 0;
-    animation: neon 4s linear infinite;
+    animation: colours 4s linear infinite;
     animation-delay: calc(var(--i) * -0.15s - var(--k) * 1s);
   }
 
   /* On for a quarter of the cycle; each fade takes 0.4 s, the next colour already in. */
-  @keyframes neon {
+  @keyframes colours {
     0% {
       opacity: 0;
     }
@@ -291,6 +420,32 @@
     }
   }
 
+  /* A status light's stutter: two soft dips, once every 9 s, each letter on its own beat. */
+  .ch.flicker {
+    animation: flicker 9s linear infinite;
+    animation-delay: calc(var(--i) * -1.3s);
+  }
+
+  @keyframes flicker {
+    0%,
+    90% {
+      opacity: 1;
+    }
+    91.5% {
+      opacity: 0.4;
+    }
+    93% {
+      opacity: 1;
+    }
+    94.5% {
+      opacity: 0.55;
+    }
+    96%,
+    100% {
+      opacity: 1;
+    }
+  }
+
   .failed {
     margin: 0;
     padding: 0.4rem 0.8rem;
@@ -302,9 +457,14 @@
 
   /* Reduced motion, or Animations off: nothing moves; the stills and fixed colours show. */
   .party.still,
-  .party.still .cone img,
+  .party.still img,
+  .party.still .ch,
   .party.still .c {
     animation: none;
+  }
+
+  .party.still .backdrop {
+    transition: none;
   }
 
   .party.still .c {

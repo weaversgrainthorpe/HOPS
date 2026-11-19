@@ -163,6 +163,11 @@ export interface LayoutDoc {
    */
   dateStyle?: DateStyle;
   /**
+   * Only the owner's internal builds send it (true): the party themes (the edit-mode logo easter egg)
+   * then come in order, one per party. Absent in every release build: a random theme.
+   */
+  partyCycle?: boolean;
+  /**
    * Set when the server sent the signed-out view (no full sign-in): a signed-in-only script tile
    * without its computer, script and time limit, and status checks without their rules. Never
    * edited or saved from: the editor reloads the whole config first (ensureFullConfig).
