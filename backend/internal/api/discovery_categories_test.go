@@ -293,7 +293,7 @@ func TestDiscoveryCategoryLongIconNotEchoed(t *testing.T) {
 	}
 }
 
-// Deleting an icon-library picture that a detector category or a detector shows asks first, listing
+// Deleting an icon-library picture that a detector category, a detector or an icon fingerprint shows asks first, listing
 // them (Task 80 fix round 1, C6); the usage list says so too.
 func TestIconInUseByDiscoveryIsListed(t *testing.T) {
 	h, db := setupTestRouter(t)
@@ -307,6 +307,9 @@ func TestIconInUseByDiscoveryIsListed(t *testing.T) {
 	if code, out := c.do("POST", "/api/discovery/detectors", map[string]interface{}{"name": "Lab app", "ports": []int{8123}, "titleContains": []string{"Lab"}, "icon": "/icons/lab-pic.png"}); code != 201 {
 		t.Fatalf("detector: %d %v", code, out)
 	}
+	if code, out := c.do("POST", fpPath, map[string]interface{}{"hash": 4243, "name": "Lab print", "category": "other", "icon": "/icons/lab-pic.png"}); code != 201 {
+		t.Fatalf("fingerprint: %d %v", code, out)
+	}
 	code, out := c.do("DELETE", "/api/icons/lab-pic", nil)
 	if code != 409 {
 		t.Fatalf("delete: %d %v", code, out)
@@ -316,11 +319,11 @@ func TestIconInUseByDiscoveryIsListed(t *testing.T) {
 		m := u.(map[string]interface{})
 		kinds[m["kind"].(string)] = m["name"].(string)
 	}
-	if kinds["detector-category"] != "Lab" || kinds["detector"] != "Lab app" {
+	if kinds["detector-category"] != "Lab" || kinds["detector"] != "Lab app" || kinds["fingerprint"] != "Lab print" {
 		t.Errorf("usage: %v", out["usage"])
 	}
 	_, out = c.do("GET", "/api/icons/usage", nil)
-	if uses, _ := out["icons"].(map[string]interface{})["lab-pic"].([]interface{}); len(uses) != 2 {
+	if uses, _ := out["icons"].(map[string]interface{})["lab-pic"].([]interface{}); len(uses) != 3 {
 		t.Errorf("usage list: %v", out["icons"])
 	}
 }

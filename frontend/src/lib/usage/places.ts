@@ -6,13 +6,13 @@
  */
 import type { ShowTarget } from '$lib/utils/showIt';
 import type { ReportTile, BackgroundPlaceRef } from '$lib/editor/reportActions';
-import { DISCOVERY_PLACE, type IconUse } from '$lib/icons/iconManage';
+import { DISCOVERY_PLACE, FINGERPRINTS_PLACE, type IconUse } from '$lib/icons/iconManage';
 import { placeLabel, locateTarget, type BackgroundUse } from '$lib/backgrounds/backgroundManage';
 
 export interface UsagePlace {
 	/** Stable across a usage refresh (its kind and id), so a row's open dialog survives one. */
 	key: string;
-	kind: 'tile' | 'folder' | 'tab' | 'dashboard' | 'detector-category' | 'detector';
+	kind: 'tile' | 'folder' | 'tab' | 'dashboard' | 'detector-category' | 'detector' | 'fingerprint';
 	/** In bold. */
 	name: string;
 	/** In small text under the name. */
@@ -64,6 +64,8 @@ export function iconPlace(u: IconUse, at: number, picture: { icon?: string; icon
 			return { ...base, path: `Detector category in ${DISCOVERY_PLACE}`, settingsHref: '/settings/discovery/detectors#your-categories' };
 		case 'detector':
 			return { ...base, path: `Detector in ${DISCOVERY_PLACE}`, settingsHref: '/settings/discovery/detectors' };
+		case 'fingerprint':
+			return { ...base, path: `Icon fingerprint in ${FINGERPRINTS_PLACE}`, settingsHref: '/settings/discovery/fingerprints' };
 		case 'dashboard':
 			return { ...base, path: 'Dashboard', ...(ids ? { dashboardPath: u.dashboardPath, dashboardName: u.dashboard } : {}) };
 		case 'tab':

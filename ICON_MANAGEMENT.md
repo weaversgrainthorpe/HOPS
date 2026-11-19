@@ -106,9 +106,9 @@ remembered in this browser).
 - Each row's **Edit…** button lets you change the icon's **Name** and
   **Category**.
 - Deleting an icon that's in use asks *Delete "Name"?* and lists every
-  dashboard, tab, folder and tile that uses it, and every detector category
-  and detector that shows it, each with **Locate** (a detector category or
-  detector's Locate opens Settings › Discovery › Detectors).
+  dashboard, tab, folder and tile that uses it, and every detector category,
+  detector and icon fingerprint that shows it, each with **Locate** (it opens
+  Settings › Discovery › Detectors, or › Fingerprints for a fingerprint).
   **Cancel** backs out; **Delete anyway** deletes it, and those places then
   show no icon. If HOPS couldn't check where it is used, it says so, and
   still refuses to delete an icon that is in use: the list then opens.

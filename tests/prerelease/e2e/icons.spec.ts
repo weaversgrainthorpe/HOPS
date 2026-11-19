@@ -197,6 +197,31 @@ test.describe('Settings › Icons', () => {
 		await expect(card(page, name)).toHaveCount(0);
 	});
 
+	// Task 80 (C6): an icon an icon fingerprint uses is in use too. Deleting it would give every tile made
+	// from that fingerprint a broken picture, so the in-use question lists it, with Locate.
+	test('deleting an icon an icon fingerprint uses lists the fingerprint first, with Locate', async ({ page }) => {
+		const t = tag();
+		const name = `fp-icon-${t}`;
+		const icon = await apiUpload(page, name);
+		const hash = 1_000_000 + Math.floor(Math.random() * 900_000_000);
+		const printName = `E2E print ${t}`;
+		const r = await page.request.post('/api/discovery/fingerprints', { headers: await csrf(page), data: { hash, name: printName, category: 'other', icon: icon.url } });
+		expect(r.status(), await r.text()).toBe(201);
+		try {
+			await openIcons(page);
+			await expect(card(page, name).locator('[data-used]')).toHaveText('used by 1 icon fingerprint');
+			await page.getByRole('button', { name: `Delete ${name}`, exact: true }).click();
+			const dlg = page.getByRole('dialog', { name: `Delete "${name}"?` });
+			const places = dlg.getByRole('list', { name: 'Where it is used' });
+			await expect(places.locator('li .where')).toHaveText([`Icon fingerprint "${printName}" in Settings › Discovery › Fingerprints`]);
+			await places.getByRole('button', { name: 'Locate' }).click();
+			await expect(page).toHaveURL(/\/settings\/discovery\/fingerprints$/);
+			await expect(page.locator('tbody.fingerprint').filter({ hasText: printName })).toBeVisible();
+		} finally {
+			await page.request.delete(`/api/discovery/fingerprints/${hash}`, { headers: await csrf(page) });
+		}
+	});
+
 	// Task 46: like the Duplicates report, the tiles that use an icon are listed under it, always, each with
 	// the reports' Locate and Edit… (no Open address or Delete), and Locate lands on the tile.
 	test('an icon used by a tile lists that tile with Locate and Edit…, and Locate lands on the tile', async ({ page }) => {

@@ -403,7 +403,8 @@ describe('/settings/icons', () => {
 		api.deleteIcon.mockRejectedValueOnce(
 			new IconInUseError('in use', [
 				{ kind: 'detector-category', id: 'lab', name: 'Lab', dashboard: '', dashboardId: '' },
-				{ kind: 'detector', id: 'user/lab-app', name: 'Lab app', dashboard: '', dashboardId: '' }
+				{ kind: 'detector', id: 'user/lab-app', name: 'Lab app', dashboard: '', dashboardId: '' },
+				{ kind: 'fingerprint', id: '4243', name: 'Lab print', dashboard: '', dashboardId: '' }
 			])
 		);
 		render(Page);
@@ -413,10 +414,13 @@ describe('/settings/icons', () => {
 		const places = within(dlg).getByRole('list', { name: 'Where it is used' });
 		expect(within(places).getAllByRole('listitem').map((l) => l.querySelector('.where')!.textContent)).toEqual([
 			'Detector category "Lab" in Settings › Discovery › Detectors',
-			'Detector "Lab app" in Settings › Discovery › Detectors'
+			'Detector "Lab app" in Settings › Discovery › Detectors',
+			'Icon fingerprint "Lab print" in Settings › Discovery › Fingerprints'
 		]);
 		await fireEvent.click(within(places).getAllByRole('button', { name: 'Locate' })[0]);
 		expect(goto).toHaveBeenLastCalledWith('/settings/discovery/detectors#your-categories');
+		await fireEvent.click(within(places).getAllByRole('button', { name: 'Locate' })[2]);
+		expect(goto).toHaveBeenLastCalledWith('/settings/discovery/fingerprints');
 	});
 
 	it('an icon put in use since the page loaded shows the server’s list instead of deleting', async () => {

@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -64,7 +65,7 @@ func checkIconFields(icon, color string) error {
 // The ids are for Locate and the tile dialog (Settings › Icons lists every
 // place with its own buttons); the names are for the place's label.
 type iconUse struct {
-	Kind          string `json:"kind"` // tile | folder | tab | dashboard | detector-category | detector
+	Kind          string `json:"kind"` // tile | folder | tab | dashboard | detector-category | detector | fingerprint
 	ID            string `json:"id"`   // the tile's, folder's, tab's or dashboard's own id
 	Name          string `json:"name"`
 	DashboardID   string `json:"dashboardId"`
@@ -159,8 +160,9 @@ func (r *Router) loadIconUsage() (map[string][]iconUse, error) {
 }
 
 // addDiscoveryIconUses adds the Discovery places that show an icon-library picture (Task 80 fix round
-// 1, C6): your detector categories (their icon is a picture's address) and your detectors (and changed
-// built-ins) whose icon is one. A delete then lists them in the in-use question, never breaking their
+// 1, C6): your detector categories (their icon is a picture's address), your detectors (and changed
+// built-ins) and icon fingerprints whose icon is one (a tile made from a scan result a fingerprint
+// names gets that icon, so deleting it would give those tiles a broken picture). A delete then lists them in the in-use question, never breaking their
 // picture without a word. A read that fails is an error: where an icon is used is never guessed.
 func (r *Router) addDiscoveryIconUses(usage map[string][]iconUse) error {
 	if r.discoveryStore == nil {
@@ -187,6 +189,15 @@ func (r *Router) addDiscoveryIconUses(usage map[string][]iconUse) error {
 			usage[icon] = append(usage[icon], iconUse{Kind: "detector", ID: d.ID, Name: d.Name})
 		}
 	}
+	prints, err := r.discoveryStore.ListFingerprints()
+	if err != nil {
+		return fmt.Errorf("read the icon fingerprints: %w", err)
+	}
+	for _, f := range prints {
+		if icon := discovery.NormaliseIcon(f.Icon); strings.HasPrefix(icon, "/") {
+			usage[icon] = append(usage[icon], iconUse{Kind: "fingerprint", ID: strconv.FormatInt(int64(f.Hash), 10), Name: f.Name})
+		}
+	}
 	return nil
 }
 
@@ -207,7 +218,7 @@ func (r *Router) handleIconUsage(w http.ResponseWriter, req *http.Request) {
 	usage := iconUsageByURL(doc)
 	if err := r.addDiscoveryIconUses(usage); err != nil {
 		slog.Error("icon usage: could not read Discovery's icons", "component", "icons", "error", err)
-		writeJSONError(w, plainFailure("Couldn't read the detectors and categories to work out where icons are used", err), http.StatusInternalServerError)
+		writeJSONError(w, plainFailure("Couldn't read the detectors, categories and icon fingerprints to work out where icons are used", err), http.StatusInternalServerError)
 		return
 	}
 	rows, err := r.db.Query(`SELECT id, image_url FROM icons WHERE is_preset = 0 AND image_url IS NOT NULL AND image_url != '' LIMIT 10000`)

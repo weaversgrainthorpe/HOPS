@@ -122,7 +122,7 @@
           tile={p.tile}
           icon={p.icon ?? ''}
           iconUrl={p.iconUrl ?? ''}
-          glyph={p.kind === 'dashboard' ? 'mdi:view-dashboard-outline' : p.kind === 'tab' ? 'mdi:tab' : p.kind === 'folder' || p.kind === 'detector-category' ? 'mdi:folder-outline' : p.kind === 'detector' ? 'mdi:radar' : 'mdi:card-outline'}
+          glyph={p.kind === 'dashboard' ? 'mdi:view-dashboard-outline' : p.kind === 'tab' ? 'mdi:tab' : p.kind === 'folder' || p.kind === 'detector-category' ? 'mdi:folder-outline' : p.kind === 'detector' ? 'mdi:radar' : p.kind === 'fingerprint' ? 'mdi:fingerprint' : 'mdi:card-outline'}
           deletable={false}
           label={p.name}
           onchanged={onplacechanged}

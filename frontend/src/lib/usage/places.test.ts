@@ -12,6 +12,8 @@ describe('iconPlace', () => {
 		expect(c).toMatchObject({ kind: 'detector-category', name: 'Lab', path: 'Detector category in Settings › Discovery › Detectors', settingsHref: '/settings/discovery/detectors#your-categories' });
 		const d = iconPlace({ kind: 'detector', id: 'user/lab', name: 'Lab app', dashboard: '', dashboardId: '' }, 1);
 		expect(d).toMatchObject({ path: 'Detector in Settings › Discovery › Detectors', settingsHref: '/settings/discovery/detectors' });
+		const f = iconPlace({ kind: 'fingerprint', id: '4243', name: 'Lab print', dashboard: '', dashboardId: '' }, 2);
+		expect(f).toMatchObject({ path: 'Icon fingerprint in Settings › Discovery › Fingerprints', settingsHref: '/settings/discovery/fingerprints' });
 	});
 
 	it('a tile: its name, the path Dashboard › Tab › Folder…, and the reports’ tile (for Locate and Edit…)', () => {
