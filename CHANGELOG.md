@@ -291,6 +291,11 @@ picker and message in HOPS look and read the same.
   import shows a preview of what it would add, skip and refuse before
   anything changes, then a report. Fingerprints are in backups.
 - **Recognise this icon…** on a scan result adds its icon in one click.
+- **HOPS recognises a site by its icon, and shows you the icon.** Add a
+  fingerprint by typing the site's address and clicking **Get icon**; a
+  detector's **Site icons** are added the same way. You see each site's
+  picture, never a number to copy. If the address doesn't answer, the site
+  has no icon, or its icon can't be read, HOPS says so.
 - **Edit… on a result** opens the tile dialog before you add it, and
   **Add *n* to dashboard** replaces *Promote*. Each category's tiles go in a
   folder named after it.

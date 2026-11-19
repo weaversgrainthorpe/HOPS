@@ -2656,12 +2656,14 @@ the scan.
   on how many hosts, and when it last did.
 - **Unrecognised services**: every web service from your past scans that
   no detector recognised, one row per host and port, with its title,
-  server header, HTTP status and site icon number (the number that
-  identifies the small icon a site shows in the browser tab).
+  server header, HTTP status and site icon (the small picture a site shows
+  in the browser tab). A row whose site icon couldn't be read says "This
+  site's icon couldn't be read, so it can't be recognised by its icon."
 
 Click **Create detector** on a row: the detector form opens filled in with
-the port, title, server and site icon number. Adjust the signatures, save, and
-scan again: the next scan recognises it.
+the port, title, server and site icon. Adjust the signatures, save, and
+scan again: the next scan recognises it. Or click **Recognise this icon…**
+to name the site by its icon (see [Icon fingerprints](#icon-fingerprints)).
 
 ### Detectors
 
@@ -2688,10 +2690,14 @@ other long lists, with **Rows per page**.
     case-sensitive, at least 3 characters);
   - **Response headers present (one per line)**: a response header that gives the
     service away (for example a custom `X-…` header);
-  - **Site icon numbers (one per line)**: the number that identifies the
-    small icon the site shows in the browser tab. Often the most reliable,
-    as a site's icon rarely changes between versions. A detector with only
-    a site icon number is fine.
+  - **Site icons**: HOPS recognises a site by its icon, the small picture
+    it shows in the browser tab. Often the most reliable, as a site's icon
+    rarely changes between versions. Click **Add site icon**, type the
+    site's address in **Site address** (for example
+    `http://192.168.1.20:3000`) and click **Get icon**: HOPS reads the
+    site's icon and adds its picture to the row. Each picture has a **×**
+    to remove it. A site icon kept from before HOPS stored pictures shows
+    as "Site icon (no picture)". A detector with only a site icon is fine.
   - **Page text patterns, Title patterns and Header patterns**: the same
     idea, but each line is a case-insensitive regular expression, so a
     renamed page or a slightly different title still matches. Write a
@@ -2767,28 +2773,32 @@ above the list says how many were filed there until your next import.
 ### Icon fingerprints
 
 When no detector claims a service, HOPS can still name it from its site
-icon (the small icon it shows in the browser tab).
+icon (the small picture it shows in the browser tab): HOPS recognises a
+site by its icon.
 **Settings › Discovery › Icon fingerprints** is that list: each entry has a
-site icon number, a name, a category and an icon. A detector's own site
-icon numbers are checked first; this list is the fallback, and gives *Medium*
-confidence.
+**Site icon** (the site's picture), a name, a category and an icon. A
+detector's own site icons are checked first; this list is the fallback, and
+gives *Medium* confidence. An entry with no picture of its site icon (the
+built-in ones, imported ones and older ones) shows its own icon there
+instead, or a **?**.
 
-- **Where the icon number comes from.** Every site icon a scan shows has a
-  number, shown on its row in [Diagnostics](#diagnostics). It is the number
-  of the site's `/favicon.ico` when it has one, else the number of the icon
-  the site's page names (the one you see on the row). The next scan matches
-  on that same number. The easiest way to add a fingerprint is to click
-  **Recognise this icon…** on that row, which fills the number in. A row
-  whose site icon couldn't be read says "No icon number: this site's icon
-  couldn't be read." Older results may have no number: run a new scan.
-
-- **Browse and search.** Search by name, icon number or category
+- **Browse and search.** Search by name or category
   (**Found n of m** says how many are left), and show **All**,
   **Built-in**, **Yours** or **Imported**. Choose how many show with
   **Rows per page**.
-- **Add fingerprint** makes your own entry. The icon can be an uploaded
-  icon, a built-in icon or an icon-set name such as `mdi:server`. You can
-  edit and delete your own entries.
+- **Add fingerprint** makes your own entry. Type the site's address in
+  **Site address** (the address you open it at, for example
+  `http://192.168.1.20:3000`) and click **Get icon**. HOPS opens the address
+  and reads the site's icon the way a scan does, then shows it. Give it a
+  **Name**, a **Category** and an **Icon**, and click **Create**. The icon
+  can be the site's own (**Use this site's icon**), an uploaded icon, a
+  built-in icon or an icon-set name such as `mdi:server`. If the address
+  doesn't answer, the site has no icon, or its icon can't be read, the form
+  says so. If HOPS already recognises that icon it says **Already recognised
+  as "*name*"**, with a link to that entry.
+- **Edit…** changes the name, category and icon of your own entries; the
+  site icon is shown but stays as it is (add a new fingerprint for another
+  icon). You can delete your own entries.
 - **Built-in entries.** HOPS ships a small list of fingerprints for common
   apps (for example Sonarr, Radarr, Uptime Kuma and Proxmox). Each one was
   checked against the site icon the real app serves, so the list is short on
@@ -2798,24 +2808,27 @@ confidence.
   if it names one of your services wrongly. Its row shows **Off**,
   and scans and address lookups ignore it. **Turn on** brings it back.
 - **Your own name for a built-in's icon.** Switch the built-in off first;
-  then **Add fingerprint** (or **Recognise this icon…**) with the same icon
-  number gives it your own name, category and icon. While your own entry exists,
+  then **Add fingerprint** (or **Recognise this icon…**) for the same site
+  gives it your own name, category and icon. While your own entry exists,
   **Turn on** on the built-in is refused, and its row says to delete your
   own one first: one icon is only ever matched by one entry.
 - **Recognise this icon.** On a scan's result and on an unidentified service in
   [Diagnostics](#diagnostics), **Recognise this icon…**
-  opens the form pre-filled, so future scans name the service from its site icon; you can use the site's own icon, converted if
-  needed. If HOPS already knows the site icon the result shows **Known as
+  opens the form with the site's icon already there (no address to type),
+  so future scans name the service from its site icon; you can use the
+  site's own icon, converted if needed. A row whose site icon couldn't be
+  read says so, and can't be recognised by its icon. If HOPS already knows the site icon the result shows **Known as
   *name***, linking to the entry. If the check can't be made, the result says
   "Could not check" and offers **Retry**.
 
 #### Importing and exporting fingerprints
 
 **Import CSV** adds many entries at once. The first line must be exactly
-`hash,name,category,icon`; `icon` is optional. `hash` is the site icon
-number (a whole number, possibly negative, as shown for an unidentified service in
-[Diagnostics](#diagnostics)). A file with a different header is refused
-whole. Limits: 1 MB and 5,000 lines per file, and 5,000 entries in all.
+`hash,name,category,icon`; `icon` is optional. `hash` is the icon's code
+(a whole number, possibly negative), which an export writes for you; it is
+how a file names a site icon, as a file has no pictures. Imported entries
+show their own icon in place of the site's picture. A file with a different
+header is refused whole. Limits: 1 MB and 5,000 lines per file, and 5,000 entries in all.
 
 When you choose a file, HOPS first checks it and shows what it would do,
 storing nothing yet: "would add n, skip n and refuse n", and every line as
