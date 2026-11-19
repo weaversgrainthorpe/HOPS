@@ -14,7 +14,7 @@ const FEATURES = [
   'Home and away addresses',
   '8 theme presets, dark, light or auto, previewed live',
   'Backgrounds and slideshows on dashboards, tabs and folders',
-  'About 2,300 app and service icons that work offline, plus your own',
+  'About 13,380 built-in icons (about 2,750 work offline), plus your own',
   'Text size and Recently used, chosen per browser',
   'Animations and date style, set once for everyone',
   'Status checks you turn on per tile',

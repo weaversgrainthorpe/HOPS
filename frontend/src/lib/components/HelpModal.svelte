@@ -252,7 +252,7 @@
               <Icon icon="mdi:folder-multiple" width="24" />
               <div>
                 <strong>Folders</strong>
-                <p>Folders can hold tiles and other folders. Pick a Look (Rounded, a simple tab or a folder style), put its tab on the left, centre or right, and choose whether it starts open or minimised. A full folder shows its contents a page at a time.</p>
+                <p>Folders can hold tiles and other folders. Pick a Look (Rounded, a simple tab or a folder style), put its tab on the left, centre or right, and choose whether it starts open or minimised (Starts), the same for everyone. Opening or minimising a folder while you look lasts for that visit only. A full folder shows its contents a page at a time.</p>
               </div>
             </div>
             <div class="feature">
@@ -344,7 +344,7 @@
               <Icon icon="mdi:apps" width="24" />
               <div>
                 <strong>Icons</strong>
-                <p>About 2,300 icons for apps and services (Dashboard Icons) and a few hundred everyday symbols work offline. About 11,000 more Material Design and Simple Icons are listed too, marked Online only: each is fetched from the internet the first time you use it. Over 200,000 Iconify icons can be used by name (such as mdi:server). Add your own in Settings › Icons: upload one, or use From address.</p>
+                <p>About 13,380 icons are built in. About 2,750 of them work offline: 2,297 app and service icons (Dashboard Icons) plus 468 bundled everyday symbols. The other 10,600 or so (Material Design and Simple Icons) are marked Online only: each is fetched from the internet the first time you type or pick it. Over 200,000 Iconify icons can be used by name (such as mdi:server). Add your own in Settings › Icons: upload one, or use From address.</p>
               </div>
             </div>
           </div>
@@ -417,7 +417,7 @@
               <Icon icon="mdi:shape-outline" width="24" />
               <div>
                 <strong>Your icon and background categories</strong>
-                <p>Add your own categories, and change their names (Edit…) or delete them, under Your icon categories at the bottom of Settings › Icons, and Your background categories at the bottom of Settings › Backgrounds.</p>
+                <p>Every category has its own icon. Add your own under Your icon categories at the bottom of Settings › Icons, and Your background categories at the bottom of Settings › Backgrounds: type a name, choose an icon and click Add category. Edit… changes a category's name and icon; Delete deletes it. The two lists are separate from each other.</p>
               </div>
             </div>
             <div class="feature">
