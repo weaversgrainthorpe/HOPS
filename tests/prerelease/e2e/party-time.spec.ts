@@ -1,6 +1,6 @@
 import { test, expect, type Page } from './fixtures';
 import { RELEASE } from '../hops-bin';
-import { PARTY_THEMES, themePictures, type PartyTheme } from '../../../frontend/src/lib/components/partyThemes';
+import { PARTY_THEMES, themePictures, areaOnScreen, type PartyTheme } from '../../../frontend/src/lib/components/partyThemes';
 
 // The party easter egg (triple-click the HOPS logo while editing): one of five themes, each a
 // full-screen backdrop, the owner's HOPS bunny in the middle, hops placed to suit the scene, and the
@@ -131,6 +131,61 @@ test.describe('party time', () => {
 		}
 		await page.keyboard.press('Escape');
 		await expect(page.getByTestId('party-time')).toHaveCount(0);
+	});
+
+	test('disco: no hop cone sits on the mirror ball, on a desktop or a phone, even after a resize', async ({ page }) => {
+		test.skip(RELEASE, 'the release build picks a theme at random; PartyTime.test.ts covers the geometry');
+		const theme = await trigger(page);
+		expect(theme.id).toBe('disco');
+		const party = page.getByRole('dialog', { name: 'Party time' });
+		for (const [width, height] of [[1280, 800], [390, 844], [360, 740], [1920, 1080], [1024, 400]]) {
+			await page.setViewportSize({ width, height });
+			// The party notices its new size a moment later, and the cones move to their new places then.
+			await expect(async () => {
+				// The cones as drawn (the part of the picture that is not see-through), at rest.
+				const got = await party.evaluate((el) => ({
+					w: el.clientWidth,
+					h: el.clientHeight,
+					cones: Array.from(el.querySelectorAll('[data-testid="party-hop"]'), (c) => {
+						const r = c.getBoundingClientRect();
+						return { l: r.left + r.width * (78 / 320), r: r.left + r.width * (242 / 320), t: r.top + r.height * (30 / 320), b: r.top + r.height * (290 / 320) };
+					})
+				}));
+				const ball = areaOnScreen(theme.keepClear!, got.w, got.h);
+				expect(got.cones.length).toBe(theme.hop.at.length);
+				for (const c of got.cones) {
+					const overlaps = c.l < ball.right && c.r > ball.left && c.t < ball.bottom && c.b > ball.top;
+					expect(overlaps, `${width}x${height}: cone ${JSON.stringify(c)} on ball ${JSON.stringify(ball)}`).toBe(false);
+					expect(c.l, `${width}x${height}`).toBeGreaterThanOrEqual(0);
+					expect(c.r, `${width}x${height}`).toBeLessThanOrEqual(got.w);
+				}
+			}).toPass({ timeout: 5000 });
+		}
+		await page.keyboard.press('Escape');
+	});
+
+	test('the server convoy and the bottles really move across the screen', async ({ page }) => {
+		test.skip(RELEASE, 'the release build picks a theme at random');
+		await page.emulateMedia({ reducedMotion: 'no-preference' });
+		for (const [place, id] of [['2', 'server-room'], ['3', 'high-seas']] as const) {
+			await page.goto('/');
+			await page.evaluate(([k, v]) => sessionStorage.setItem(k, v), [CYCLE_KEY, place]);
+			const theme = await trigger(page);
+			expect(theme.id).toBe(id);
+			const party = page.getByRole('dialog', { name: 'Party time' });
+			const xs = () => party.locator('[data-testid="party-hop"]').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().left));
+			const names = await party.locator('[data-testid="party-hop"]').first().evaluate((el) =>
+				el.getAnimations({ subtree: true }).filter((a) => a.playState === 'running').map((a) => (a as CSSAnimation).animationName)
+			);
+			expect(names.some((n) => n.includes('move-cross')), names.join()).toBe(true);
+			expect(names.some((n) => n.includes(id === 'server-room' ? 'move-hop' : 'move-rock')), names.join()).toBe(true);
+			const before = await xs();
+			await page.waitForTimeout(1200);
+			const after = await xs();
+			expect(after.every((x, i) => Math.abs(x - before[i]) > 2), `${id} ${before} -> ${after}`).toBe(true);
+			await page.keyboard.press('Escape');
+			await expect(page.getByTestId('party-time')).toHaveCount(0);
+		}
 	});
 
 	test('Escape ends it, focus goes back, and nothing else reacts', async ({ page }) => {

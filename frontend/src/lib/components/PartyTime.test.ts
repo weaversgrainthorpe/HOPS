@@ -5,7 +5,7 @@ import { get } from 'svelte/store';
 import { readFileSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import PartyTime, { PARTY_HINT_KEYS, PARTY_HINT_TOUCH, FLICKER_PERIOD_S, FLICKER_FADE_S, FLICKER_MIN_OPACITY, FLICKER_MAX_LETTERS } from './PartyTime.svelte';
-import { PARTY_THEMES, themePictures, type PartyTheme } from './partyThemes';
+import { PARTY_THEMES, themePictures, areaOnScreen, besideArea, pieceBase, BACKDROP_W, BACKDROP_H, CROSSING_MOVES, type PartyTheme } from './partyThemes';
 import { partyActive, partyTheme, startParty, endParty, pickPartyTheme, resetPartyCycleForTests, PARTY_CYCLE_KEY } from '$lib/stores/easterEggs';
 import { editMode } from '$lib/stores/editMode';
 import { config } from '$lib/stores/config';
@@ -53,7 +53,7 @@ describe('party themes (data)', () => {
 		expect(PARTY_THEMES.map((t) => [t.id, t.tagline])).toEqual([
 			['disco', 'Party Time!'],
 			['space', 'In space, no one can hear you HOP.'],
-			['underwater', 'Keep calm and carry prawn.'],
+			['underwater', 'Hop in. The water’s lovely'],
 			['server-room', 'Have you tried hopping it off and on again?'],
 			['high-seas', 'All hops on deck!']
 		]);
@@ -70,8 +70,8 @@ describe('party themes (data)', () => {
 			}
 			// A still is the first frame of its animation, kept beside it.
 			for (const pic of [t.bunny, t.hop, ...(t.extra ? [t.extra] : [])]) expect(pic.still).toBe(pic.anim.replace('.webp', '-still.webp'));
-			// Never two pieces in step.
-			expect(new Set(t.hop.at.map((p) => p.phase)).size, t.id).toBe(t.hop.at.length);
+			// Never two pieces in step (a convoy shares one crossing, each at its own place in the line).
+			expect(new Set(t.hop.at.map((p) => `${p.phase}/${p.behind ?? ''}`)).size, t.id).toBe(t.hop.at.length);
 		}
 		// The underwater fronds wave along the sea floor.
 		const fronds = byId('underwater').extra!;
@@ -79,11 +79,80 @@ describe('party themes (data)', () => {
 		for (const p of fronds.at) expect(p.fromBottom).toBe(true);
 	});
 
-	it('the disco cones stay overhead in the top third, in varied sizes', () => {
+	it('the disco cones stay overhead in the top third, in varied sizes, either side of the ball', () => {
 		const cones = byId('disco').hop.at;
 		expect(cones.length).toBeGreaterThanOrEqual(5);
 		for (const c of cones) expect(c.y).toBeLessThan(33);
 		expect(new Set(cones.map((c) => c.s)).size).toBeGreaterThanOrEqual(5);
+		expect(cones.filter((c) => c.side === 'left').length).toBeGreaterThanOrEqual(2);
+		expect(cones.filter((c) => c.side === 'right').length).toBeGreaterThanOrEqual(2);
+	});
+
+	it('the backdrops are the size the keep-clear geometry assumes', () => {
+		// A WebP's size from its header: a plain lossy one (VP8) keeps 14-bit width and height at bytes
+		// 26 and 28; an extended one (VP8X) keeps 24-bit width-1 and height-1 at bytes 24 and 27.
+		for (const t of PARTY_THEMES) {
+			const b = readFileSync(resolve(__dirname, '../../../static', t.backdrop.slice(1)));
+			const kind = b.toString('ascii', 12, 16);
+			const size = kind === 'VP8X' ? [b.readUIntLE(24, 3) + 1, b.readUIntLE(27, 3) + 1] : [b.readUInt16LE(26) & 0x3fff, b.readUInt16LE(28) & 0x3fff];
+			expect(kind, t.id).toMatch(/^VP8[X ]$/);
+			expect(size, t.id).toEqual([BACKDROP_W, BACKDROP_H]);
+		}
+	});
+
+	it('no disco cone ever overlaps the mirror ball, at any point of its swing, at any screen size', () => {
+		const t = byId('disco');
+		const ball = t.keepClear!;
+		// The ball: the middle fifth of the backdrop, its top 35 % (1-disco.png); the keep-clear covers it.
+		expect(ball.x0).toBeLessThanOrEqual(0.4);
+		expect(ball.x1).toBeGreaterThanOrEqual(0.6);
+		expect(ball.y0).toBe(0);
+		expect(ball.y1).toBeGreaterThanOrEqual(0.35);
+		// The swing in PartyTime.svelte (move-bob): about 50 % 10 %, -7 to 7 degrees, dropping 0 to 12 %.
+		const src = readFileSync(resolve(__dirname, 'PartyTime.svelte'), 'utf8');
+		const bob = src.slice(src.indexOf('@keyframes move-bob'), src.indexOf('}\n  }', src.indexOf('@keyframes move-bob')));
+		expect(bob).toContain('translateY(0) rotate(-7deg)');
+		expect(bob).toContain('translateY(12%) rotate(7deg)');
+		expect(src).toMatch(/\[data-move='bob'\] img \{\s*transform-origin: 50% 10%;/);
+		// What a cone picture draws (its non-see-through part, measured on hop-still.webp, 320 px):
+		// x 78-242, y 30-290.
+		const drawn = { x0: 78 / 320, x1: 242 / 320, y0: 30 / 320, y1: 290 / 320 };
+		const screens = [
+			[320, 568], [360, 740], [390, 844], [412, 915], [300, 1000], [600, 1000], [768, 1024], [1024, 768],
+			[1024, 400], [1280, 800], [1366, 768], [1440, 900], [1920, 1080], [2560, 1080], [3440, 1440], [800, 300]
+		];
+		for (const [vw, vh] of screens) {
+			const r = areaOnScreen(ball, vw, vh);
+			for (const c of t.hop.at) {
+				const b = besideArea(c, ball, vw, vh);
+				const w = b.width;
+				expect(w, `${vw}x${vh} cone big enough to see`).toBeGreaterThanOrEqual(24);
+				expect(w, `${vw}x${vh} never bigger than asked`).toBeLessThanOrEqual(pieceBase(vw, vh) * c.s + 0.001);
+				// Every corner of the drawn part, at every point of the swing.
+				for (let deg = -7; deg <= 7; deg += 0.5) {
+					for (const drop of [0, 0.06, 0.12]) {
+						const a = (deg * Math.PI) / 180;
+						const pts = [
+							[drawn.x0, drawn.y0], [drawn.x1, drawn.y0], [drawn.x0, drawn.y1], [drawn.x1, drawn.y1]
+						].map(([fx, fy]) => {
+							const dx = (fx - 0.5) * w;
+							const dy = (fy - 0.1) * w;
+							return [b.left + dx * Math.cos(a) - dy * Math.sin(a), b.top + 0.1 * w + dx * Math.sin(a) + dy * Math.cos(a) + drop * w];
+						});
+						const xs = pts.map((q) => q[0]);
+						const ys = pts.map((q) => q[1]);
+						const [l, rr, tp, bt] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+						const overlaps = l < r.right && rr > r.left && tp < r.bottom && bt > r.top;
+						expect(overlaps, `${vw}x${vh} cone ${c.side} ${c.x} at ${deg} deg`).toBe(false);
+						// And on the screen, side to side.
+						expect(l, `${vw}x${vh}`).toBeGreaterThanOrEqual(0);
+						expect(rr, `${vw}x${vh}`).toBeLessThanOrEqual(vw);
+					}
+				}
+				// On its own side of the ball.
+				expect(c.side === 'left' ? b.left < vw / 2 : b.left > vw / 2, `${vw}x${vh}`).toBe(true);
+			}
+		}
 	});
 
 	it('every text colour of every theme is at least 7:1 on its band', () => {
@@ -91,6 +160,63 @@ describe('party themes (data)', () => {
 			for (const c of [...t.text.colours, t.text.hint]) expect(contrast(c, t.text.band), `${t.id} ${c}`).toBeGreaterThanOrEqual(7);
 			expect(lum(t.text.band), `${t.id} band is dark`).toBeLessThan(0.02);
 		}
+	});
+
+	it('space: two clearly different metals, silver-white and a cool cyan-steel', () => {
+		const c = byId('space').text.colours;
+		const rgb = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+		const [silver, cyan] = [rgb(c[0]), rgb(c[2])];
+		// Silver-white: near white, near grey. Cyan-steel: blue and green well above red.
+		expect(Math.min(...silver)).toBeGreaterThanOrEqual(230);
+		expect(Math.max(...silver) - Math.min(...silver)).toBeLessThanOrEqual(12);
+		expect(cyan[2] - cyan[0]).toBeGreaterThanOrEqual(100);
+		expect(cyan[1] - cyan[0]).toBeGreaterThanOrEqual(80);
+		// The change is easy to see: far apart (the old pair was 71 apart), each held for two seconds.
+		expect(Math.hypot(...silver.map((v, i) => v - cyan[i]))).toBeGreaterThanOrEqual(140);
+		expect(c).toEqual([c[0], c[0], c[2], c[2]]);
+		// Still 7:1 or more on the band, both of them.
+		for (const x of new Set(c)) expect(contrast(x, byId('space').text.band), x).toBeGreaterThanOrEqual(7);
+	});
+
+	it('underwater: hop fish swim both ways, at their own speeds and depths', () => {
+		const fish = byId('underwater').hop;
+		expect(fish.move).toBe('swim');
+		expect(fish.at.filter((p) => p.back).length).toBeGreaterThanOrEqual(2);
+		expect(fish.at.filter((p) => !p.back).length).toBeGreaterThanOrEqual(2);
+		expect(new Set(fish.at.map((p) => p.dur)).size).toBe(fish.at.length);
+		expect(new Set(fish.at.map((p) => p.y)).size).toBe(fish.at.length);
+	});
+
+	it('server room: the hop servers hop across the floor as a convoy, one after another', () => {
+		const servers = byId('server-room').hop;
+		expect(servers.move).toBe('convoy');
+		expect(servers.at.length).toBeGreaterThanOrEqual(3);
+		// One line: the same lane, crossing and timing, each one place further back.
+		expect(new Set(servers.at.map((p) => `${p.y}/${p.dur}/${p.phase}/${p.s}/${p.fromBottom}`)).size).toBe(1);
+		expect(servers.at.map((p) => p.behind)).toEqual(servers.at.map((_, i) => i));
+		// On the floor, under the band and the bunny.
+		for (const p of servers.at) expect(p.fromBottom && p.y <= 3).toBe(true);
+	});
+
+	it('high seas: bottles drift across, near and far, at their own sizes and speeds', () => {
+		const bottles = byId('high-seas').hop;
+		expect(bottles.move).toBe('drift');
+		expect(bottles.at.length).toBeGreaterThanOrEqual(4);
+		expect(new Set(bottles.at.map((p) => p.s)).size).toBe(bottles.at.length);
+		expect(new Set(bottles.at.map((p) => p.dur)).size).toBe(bottles.at.length);
+		// Far out: small, on the horizon. Close by: bigger, low in front.
+		expect(bottles.at.some((p) => !p.fromBottom && p.s <= 0.6)).toBe(true);
+		expect(bottles.at.some((p) => p.fromBottom && p.s >= 1.2)).toBe(true);
+	});
+
+	it('every theme gives its hops something to do', () => {
+		expect(Object.fromEntries(PARTY_THEMES.map((t) => [t.id, t.hop.move]))).toEqual({
+			disco: 'bob',
+			space: 'float',
+			underwater: 'swim',
+			'server-room': 'convoy',
+			'high-seas': 'drift'
+		});
 	});
 
 	it('server room: status-light green with the cable cyan, a flicker, and a calm grey hint', () => {
@@ -285,19 +411,95 @@ describe('PartyTime', () => {
 		for (const g of gaps) expect(g - 2 * FLICKER_FADE_S).toBeGreaterThanOrEqual(1);
 	});
 
-	it('standing still, the underwater fish stand spread out at their own places, not piled at the edge', async () => {
+	it('standing still, the fish, servers and bottles stand spread out at their own places, not piled at the edge', async () => {
+		for (const t of PARTY_THEMES.filter((x) => CROSSING_MOVES.includes(x.hop.move))) {
+			const { party, unmount } = await open({ motion: false }, t);
+			const lefts = Array.from(party!.querySelectorAll<HTMLElement>('[data-testid="party-hop"]'), (h) => parseFloat(h.style.left));
+			expect(lefts, t.id).toEqual(t.hop.at.map((p) => p.stillX));
+			const sorted = [...lefts].sort((a, b) => a - b);
+			for (let k = 1; k < sorted.length; k++) expect(sorted[k] - sorted[k - 1], t.id).toBeGreaterThanOrEqual(10);
+			expect(sorted[0], t.id).toBeGreaterThanOrEqual(10);
+			expect(sorted[sorted.length - 1], t.id).toBeLessThanOrEqual(90);
+			endParty();
+			unmount();
+			// Moving, they cross from just off the screen edge (the crossing does the rest).
+			const moving = await open({}, t);
+			for (const h of moving.party!.querySelectorAll<HTMLElement>('[data-testid="party-hop"]')) {
+				expect(parseFloat(h.style.left), t.id).toBe(0);
+				expect(h.dataset.move, t.id).toBe(t.hop.move);
+			}
+			endParty();
+			moving.unmount();
+		}
+	});
+
+	it('the fish swim both ways: a fish going back is drawn mirrored', async () => {
 		const t = byId('underwater');
-		const { party } = await open({ motion: false }, t);
-		const lefts = Array.from(party!.querySelectorAll<HTMLElement>('[data-testid="party-hop"]'), (h) => parseFloat(h.style.left));
-		expect(lefts).toEqual(t.hop.at.map((p) => p.stillX));
-		const sorted = [...lefts].sort((a, b) => a - b);
-		for (let k = 1; k < sorted.length; k++) expect(sorted[k] - sorted[k - 1]).toBeGreaterThanOrEqual(10);
-		expect(sorted[0]).toBeGreaterThanOrEqual(10);
-		expect(sorted[sorted.length - 1]).toBeLessThanOrEqual(90);
-		// Moving, they swim from the left edge.
-		endParty();
-		const moving = await open({}, t);
-		for (const h of moving.party!.querySelectorAll<HTMLElement>('[data-testid="party-hop"]')) expect(parseFloat(h.style.left)).toBe(0);
+		const { party } = await open({}, t);
+		const dirs = Array.from(party!.querySelectorAll<HTMLElement>('[data-testid="party-hop"]'), (h) => h.dataset.dir);
+		expect(dirs).toEqual(t.hop.at.map((p) => (p.back ? 'back' : 'on')));
+		expect(new Set(dirs)).toEqual(new Set(['back', 'on']));
+		const src = readFileSync(resolve(__dirname, 'PartyTime.svelte'), 'utf8');
+		expect(src).toMatch(/\.piece\[data-dir='back'\] \{\s*animation-name: move-cross-back;/);
+		expect(src).toMatch(/\.piece\[data-dir='back'\] img \{\s*scale: -1 1;/);
+	});
+
+	it('the convoy moves as one line: each server knows its place, and the line leaves before it comes round', async () => {
+		const t = byId('server-room');
+		const { party } = await open({}, t);
+		const hops = Array.from(party!.querySelectorAll<HTMLElement>('[data-testid="party-hop"]'));
+		const n = hops.length;
+		expect(hops.map((h) => [h.style.getPropertyValue('--behind'), h.style.getPropertyValue('--ahead')])).toEqual(
+			hops.map((_, i) => [String(i), String(n - 1 - i)])
+		);
+	});
+
+	it('the servers and bottles move, and with reduced motion nothing moves at all', async () => {
+		const src = readFileSync(resolve(__dirname, 'PartyTime.svelte'), 'utf8');
+		// Moving: the piece crosses, and its picture hops (servers) or bobs and tips (bottles).
+		expect(src).toMatch(/\.piece\[data-move='convoy'\],\s*\.piece\[data-move='drift'\] \{\s*translate: none;\s*animation: move-cross /);
+		expect(src).toMatch(/\[data-move='convoy'\] img \{[^}]*animation: move-hop /);
+		expect(src).toMatch(/\[data-move='drift'\] img \{[^}]*animation: move-rock /);
+		// Still: every piece and picture stops (the piece's own crossing too).
+		const still = src.slice(src.indexOf('/* Reduced motion, or Animations off'));
+		expect(still).toMatch(/\.party\.still,\s*\.party\.still \.piece,\s*\.party\.still img,[^{]*\{\s*animation: none;/);
+		for (const id of ['server-room', 'high-seas'] as const) {
+			const { party, unmount } = await open({ motion: false }, byId(id));
+			expect(party!.dataset.motion).toBe('still');
+			expect(party!.classList.contains('still')).toBe(true);
+			for (const img of party!.querySelectorAll('[data-testid="party-hop"] img')) expect(img.getAttribute('src')).toBe(byId(id).hop.still);
+			endParty();
+			unmount();
+		}
+	});
+
+	it('the hops pass behind the bunny and the tagline band, never over them', async () => {
+		for (const t of PARTY_THEMES) {
+			const { party, unmount } = await open({}, t);
+			const stage = party!.querySelector('.stage')!;
+			for (const layer of party!.querySelectorAll('.layer')) {
+				// Drawn earlier, so the stage (bunny and band) is painted over them.
+				expect(layer.compareDocumentPosition(stage) & Node.DOCUMENT_POSITION_FOLLOWING, t.id).toBeTruthy();
+			}
+			endParty();
+			unmount();
+		}
+		const src = readFileSync(resolve(__dirname, 'PartyTime.svelte'), 'utf8');
+		expect(src).not.toMatch(/z-index: [0-9]/);
+	});
+
+	it('the disco cones are drawn where the keep-clear layout puts them', async () => {
+		const t = byId('disco');
+		const { party } = await open({}, t);
+		// jsdom lays nothing out (the party measures 0), so the window's size stands in.
+		const [vw, vh] = [party!.clientWidth || window.innerWidth, party!.clientHeight || window.innerHeight];
+		const hops = Array.from(party!.querySelectorAll<HTMLElement>('[data-testid="party-hop"]'));
+		hops.forEach((h, i) => {
+			const b = besideArea(t.hop.at[i], t.keepClear!, vw, vh);
+			expect(parseFloat(h.style.left)).toBeCloseTo(b.left, 0);
+			expect(parseFloat(h.style.top)).toBeCloseTo(b.top, 0);
+			expect(parseFloat(h.style.width)).toBeCloseTo(b.width, 0);
+		});
 	});
 
 	it('Escape ends it even when focus has wandered off the party', async () => {

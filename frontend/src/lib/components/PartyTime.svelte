@@ -18,7 +18,7 @@
 
 <script lang="ts">
   import { partyActive, partyTheme, endParty } from '$lib/stores/easterEggs';
-  import type { PartyPicture, PartyPlacement } from './partyThemes';
+  import { besideArea, CROSSING_MOVES, type PartyMove, type PartyPicture, type PartyPlacement } from './partyThemes';
 
   // The themes are data (partyThemes.ts): this one component draws whichever the party picked.
 
@@ -66,8 +66,30 @@
   const flickerDelay = (i: number) => -((flickerTurns.get(i) ?? 0) * FLICKER_PERIOD_S) / Math.max(1, flickerTurns.size);
 
   const src = (p: PartyPicture) => (motion ? p.anim : p.still);
-  const place = (p: PartyPlacement) =>
-    `left: ${motion ? p.x : (p.stillX ?? p.x)}%; ${p.fromBottom ? 'bottom' : 'top'}: ${p.y}%; --s: ${p.s}; --dur: ${p.dur}s; --phase: ${p.phase}s;`;
+
+  // The party's size (it covers the screen, and the backdrop covers it), for pieces placed beside a
+  // part of the backdrop they keep clear of (the disco's mirror ball): read as the party opens and
+  // whenever it changes size.
+  let vw = $state(0);
+  let vh = $state(0);
+  function measure(el: HTMLElement) {
+    vw = el.clientWidth || window.innerWidth;
+    vh = el.clientHeight || window.innerHeight;
+  }
+
+  // A convoy's length: how far behind its leader the last piece is.
+  const convoyLast = $derived(Math.max(0, ...theme.hop.at.map((p) => p.behind ?? 0)));
+
+  const place = (p: PartyPlacement, move: PartyMove) => {
+    const timing = `--s: ${p.s}; --dur: ${p.dur}s; --phase: ${p.phase}s;${p.beat ? ` --beat: ${p.beat}s;` : ''}`;
+    if (p.side && theme.keepClear) {
+      const b = besideArea(p, theme.keepClear, vw, vh);
+      return `left: ${b.left.toFixed(1)}px; top: ${b.top.toFixed(1)}px; width: ${b.width.toFixed(1)}px; ${timing}`;
+    }
+    const crossing = CROSSING_MOVES.includes(move);
+    const line = crossing && p.behind !== undefined ? ` --behind: ${p.behind}; --ahead: ${convoyLast - p.behind};` : '';
+    return `left: ${motion ? p.x : (p.stillX ?? p.x)}%; ${p.fromBottom ? 'bottom' : 'top'}: ${p.y}%; ${timing}${line}`;
+  };
 
   // Open: focus moves to the party. Every key is caught on the window first (capture), wherever
   // focus is, so the editor's shortcuts never act behind the party; Escape ends it. Closed: the
@@ -77,6 +99,9 @@
     if (!el) return;
     failed = false;
     backdropFailed = false;
+    measure(el);
+    const sized = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => measure(el));
+    sized?.observe(el);
     backdropLoaded = false;
     const before = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     el.focus({ preventScroll: true });
@@ -91,6 +116,7 @@
     };
     window.addEventListener('keydown', onKey, { capture: true });
     return () => {
+      sized?.disconnect();
       window.removeEventListener('keydown', onKey, { capture: true });
       if (before?.isConnected) before.focus({ preventScroll: true });
     };
@@ -139,7 +165,7 @@
     {#if theme.extra}
       <div class="layer" aria-hidden="true">
         {#each theme.extra.at as p, i (i)}
-          <div class="piece" data-testid="party-extra" data-move={theme.extra.move} style={place(p)}>
+          <div class="piece" data-testid="party-extra" data-move={theme.extra.move} style={place(p, theme.extra.move)}>
             <img src={src(theme.extra)} alt="" draggable="false" onerror={onImageError} />
           </div>
         {/each}
@@ -148,7 +174,7 @@
 
     <div class="layer" aria-hidden="true">
       {#each theme.hop.at as p, i (i)}
-        <div class="piece" data-testid="party-hop" data-move={theme.hop.move} style={place(p)}>
+        <div class="piece" data-testid="party-hop" data-move={theme.hop.move} data-dir={p.back ? 'back' : 'on'} style={place(p, theme.hop.move)}>
           <img src={src(theme.hop)} alt="" draggable="false" onerror={onImageError} />
         </div>
       {/each}
@@ -194,7 +220,8 @@
 {/if}
 
 <style>
-  /* Transforms and opacity only; no script runs while the party is on. */
+  /* Transforms and opacity only; no script runs while the party is on (a change of size only
+     re-measures the party for the pieces placed beside the keepClear area). */
   .party {
     position: fixed;
     inset: 0;
@@ -278,36 +305,83 @@
     }
   }
 
-  /* A swimmer's lane spans the screen; it crosses from off the left edge to off the right. */
-  .piece[data-move='swim'] {
+  /* Crossing the screen (swim, convoy, drift): the piece travels from just off one edge to just off
+     the other, then starts again; its picture bobs or hops on the way, on its own beat. A convoy's
+     pieces share one crossing, each --behind its leader by 110 % of its width, and the line has left
+     the screen (--ahead) before it comes round again. Back: right to left, the picture mirrored. */
+  .piece[data-move='swim'],
+  .piece[data-move='convoy'],
+  .piece[data-move='drift'] {
     translate: none;
+    animation: move-cross var(--dur) linear var(--phase) infinite;
   }
 
-  /* Standing still, a swimmer stands at its own place (stillX), centred on it like the others. */
-  .party.still .piece[data-move='swim'] {
+  .piece[data-dir='back'] {
+    animation-name: move-cross-back;
+  }
+
+  .piece[data-dir='back'] img {
+    scale: -1 1;
+  }
+
+  /* Standing still, a crossing piece stands at its own place (stillX), centred on it like the others. */
+  .party.still .piece[data-move='swim'],
+  .party.still .piece[data-move='convoy'],
+  .party.still .piece[data-move='drift'] {
     translate: -50% 0;
   }
 
-  [data-move='swim'] img {
-    animation: move-swim var(--dur) linear var(--phase) infinite;
+  @keyframes move-cross {
+    from {
+      transform: translateX(calc(-100% - var(--behind, 0) * 110%));
+    }
+    to {
+      transform: translateX(calc(100vw + var(--ahead, 0) * 110%));
+    }
   }
 
-  @keyframes move-swim {
-    0% {
-      transform: translate(-110%, 0);
+  @keyframes move-cross-back {
+    from {
+      transform: translateX(calc(100vw + var(--behind, 0) * 110%));
     }
-    25% {
-      transform: translate(25vw, -14%);
+    to {
+      transform: translateX(calc(-100% - var(--ahead, 0) * 110%));
     }
-    50% {
-      transform: translate(50vw, 0);
+  }
+
+  /* A fish rises and falls gently as it swims. */
+  [data-move='swim'] img {
+    animation: move-wave var(--beat, 3s) ease-in-out var(--phase) infinite alternate;
+  }
+
+  @keyframes move-wave {
+    from {
+      transform: translateY(-14%);
     }
-    75% {
-      transform: translate(75vw, 14%);
+    to {
+      transform: translateY(14%);
     }
-    100% {
-      transform: translate(calc(100vw + 10%), 0);
+  }
+
+  /* A convoy server hops as it goes, landing with a little squash; each a beat after the one ahead. */
+  [data-move='convoy'] img {
+    transform-origin: 50% 100%;
+    animation: move-hop var(--beat, 0.55s) cubic-bezier(0.3, 0.7, 0.4, 1) calc(var(--behind, 0) * -0.18s) infinite alternate;
+  }
+
+  @keyframes move-hop {
+    from {
+      transform: translateY(0) scale(1.04, 0.96);
     }
+    to {
+      transform: translateY(-22%) scale(1);
+    }
+  }
+
+  /* A bottle bobs and tips on the waves as it drifts. */
+  [data-move='drift'] img {
+    transform-origin: 50% 60%;
+    animation: move-rock var(--beat, 3.6s) ease-in-out var(--phase) infinite alternate;
   }
 
   img[data-move='sway'] {
@@ -322,11 +396,6 @@
     to {
       transform: rotate(4deg);
     }
-  }
-
-  [data-move='rock'] img {
-    transform-origin: 50% 60%;
-    animation: move-rock var(--dur) ease-in-out var(--phase) infinite alternate;
   }
 
   @keyframes move-rock {
@@ -473,6 +542,7 @@
 
   /* Reduced motion, or Animations off: nothing moves; the stills and fixed colours show. */
   .party.still,
+  .party.still .piece,
   .party.still img,
   .party.still .ch,
   .party.still .c {
