@@ -81,8 +81,8 @@ try {
   await beat(900);
   await p.click(pick, 400);
   await beat(900);
-  // The icon editor keeps your choice as you make it; its × closes it.
-  await p.click(iconDlg.getByRole('button', { name: 'Close' }).first(), 300);
+  // The icon editor's Save hands the choice over (its Cancel and × throw it away).
+  await p.click(iconDlg.getByRole('button', { name: 'Save', exact: true }), 300);
   await iconDlg.waitFor({ state: 'detached' });
   await beat(500);
   await p.click(dlg.getByRole('button', { name: /^(Create|Save)$/ }), 300);

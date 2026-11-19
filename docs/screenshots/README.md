@@ -74,7 +74,7 @@ Both are the same recording, from the Sample.
    then press Esc. Drag one tile onto another and hold to make a folder,
    then click **Save** in its dialog.
 3. **15–35 s**: **Add tile**: type a name, an away address and an address,
-   click **Edit icon**, pick one, close it with its **×**, click
+   click **Edit icon**, pick one, click **Save** in the icon editor, click
    **Create**, then **Save** in the toolbar.
 4. **35–45 s**: leave edit mode and flip **Home** / **Away**.
 
