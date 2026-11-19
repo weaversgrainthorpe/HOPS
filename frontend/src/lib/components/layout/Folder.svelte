@@ -171,7 +171,7 @@
   setContext(SHIFT_KEY, {
     /** Where its own tick box starts, from its left edge (px); null: not a folder open in place on cells. */
     get boxLeftPx() {
-      return inPlace && block ? tickBoxLeft0 + tickShiftPx : null;
+      return inPlace && block && !phoneView ? tickBoxLeft0 + tickShiftPx : null;
     }
   });
 
@@ -603,23 +603,22 @@
     return t;
   });
   /**
-   * The room edit mode's tick box takes in this bar beyond what view mode's icon takes (its 24 px slot instead
-   * of the icon, and its move right of its parent's box, worked out here for a bar: a tab shape drawn with its
-   * tab keeps the same room, unused), kept in both modes (innerNavBudgetPx), so the navigator and the − never
-   * move or overflow when edit mode turns on.
+   * What edit mode's tick box takes in its bar before the name beyond view mode (px), worked out for a bar (a tab
+   * shape drawn with its tab keeps the same, unused): a folder with no icon's 24 px slot and its gap, and its move
+   * right of its parent's box (tickShiftPx's rule; the parent's box from parentTick, in both modes). Not on phones.
    */
-  const tickRoomExtraPx = $derived.by((): number => {
+  const tickRoomPx = $derived.by((): number => {
     if (!inPlace || !block || phoneView) return 0;
     const c = parent.unitPx;
     const hasIcon = folder.showTitle !== false && !!(folder.iconUrl || folder.icon);
-    const iconW = hasIcon ? Math.min(18, c * 0.5) + (folder.iconBgColor ? 4.8 : 0) + c * 0.2 : 0;
+    const slot = hasIcon ? 0 : 24 + c * 0.2;
     const pl = parentTick?.boxLeftPx;
     let shift = 0;
-    if (topLeft && pl !== null && pl !== undefined && c * 0.875 - 0.5 < 24.5) {
-      const mine = c;
+    if (topLeft && pl !== null && pl !== undefined && c * 0.875 - 0.5 < 24.5 && c * 0.75 - 1 >= 15.5) {
+      const mine = c * 0.5 + (hasIcon ? 1 : c * 0.5);
       if (!(mine + 24 <= pl - 2.5 || mine >= pl + 26.5)) shift = pl + 26.5 - mine;
     }
-    return Math.max(0, 24 + c * 0.2 - iconW) + shift;
+    return slot + shift;
   });
   /**
    * The room its title bar leaves its navigator (the name keeps its readable minimum: layout/pageNav),
@@ -635,7 +634,7 @@
           iconBacked: !!folder.iconBgColor,
           name: boxName,
           notes: innerBarNotes.length,
-          extraPx: tickRoomExtraPx
+          tickRoomPx: tickRoomPx
         })
       : null
   );
@@ -680,17 +679,25 @@
   );
   const inTab = $derived(barLayout.inTab);
   /**
-   * Where its tick box starts from its left edge before any move (px): its bar's left padding and border (half
-   * a cell), or on a tab shape its tab's left and the tab's padding (0.6em of its text).
+   * Where its tick box starts from its left edge before any move (px): just inside its border (it lies over the
+   * bar's padding and icon), after the padding for a folder with no icon, or on a tab shape its tab's left and
+   * the tab's padding (0.6em of its text).
    */
-  const tickBoxLeft0 = $derived(inTab ? inTab.tab.leftPx + 0.6 * inTab.fontPx : parent.unitPx * 0.5);
+  const tickBoxLeft0 = $derived(
+    inTab
+      ? inTab.tab.leftPx + 0.6 * inTab.fontPx
+      : folder.showTitle !== false && !!(folder.iconUrl || folder.icon)
+        ? 1 // over the bar's padding and the icon, from its inner edge
+        : parent.unitPx * 0.5 // no icon: its own slot, after the padding
+  );
   /** How far right its tick box moves (px): see "tick boxes of folders open in place" above. */
   const tickShiftPx = $derived.by(() => {
     const pl = parentTick?.boxLeftPx;
     if (!inPlace || !block || !topLeft || pl === null || pl === undefined) return 0;
     const c = parent.unitPx;
-    // Where its first row starts below its top (its bar, 1 px border, top padding): under 24.5 px, the boxes meet.
-    if (c * 0.875 - 0.5 >= 24.5) return 0;
+    // Where its first row starts below its top (its bar, 1 px border, top padding): under 24.5 px a 24 px box
+    // meets the next one; on phone-sized cells (a bar under 15.5 px) the boxes are drawn within their bars.
+    if (c * 0.875 - 0.5 >= 24.5 || c * 0.75 - 1 < 15.5) return 0;
     // Its box, from its parent's left edge (it sits half a cell in: the parent's border and padding).
     const mine = c * 0.5 + tickBoxLeft0;
     // (A 2.5 px gap: the tab's left edge and padding are estimated here, never measured, to within 2 px.)
@@ -2592,26 +2599,40 @@
     z-index: 4;
   }
   /* A folder open in place on a tab's cells: its bar's chrome is whole cells (ruling E), so its icon's slot keeps
-     the icon's own width in view mode (a 24 px slot would raise every folder's minimum, NESTED_BAR_MIN_CELLS). Its
-     icon is narrower than the tick box, so edit mode does as for a folder with no icon: the slot is 24 px and the
-     name starts after it and the gap, so the tick box never covers the name. Down, it starts at the folder's own
-     top edge where the bar is shorter than 24 px (it may reach the first inner item's edge, never its content). */
+     the icon's own width in both modes (a 24 px slot would raise every folder's minimum, NESTED_BAR_MIN_CELLS).
+     Its tick box lies over the bar's left padding and the icon (from the bar's inner edge), which together are
+     always at least as wide, so the name never moves and no room is kept (owner: none in view mode). A folder
+     with no icon: its slot is 24 px in edit mode and the name starts after it (the owner's accepted case).
+     Down, a 24 px box starts at the folder's own top edge where the bar is shorter than 24 px (it may reach the
+     first inner item's border or padding, never its content). On phone-sized cells (a bar under 15.5 px: 16 and
+     20 px cells) the box is drawn as tall as the bar's other controls (TickBox --tick-draw), centred in the bar,
+     covering nothing below it; its target stays 24 px (owner ruling 2026-11-19). */
+  .folder.inplace.cells .inplace-header {
+    --tick-draw: max(var(--ctl), min(24px, calc((var(--bar) - 15.49px) * 1000)));
+  }
   .folder.inplace.cells .inplace-header > .icon-slot {
     min-width: 0;
   }
-  .folder.inplace.cells .inplace-header > .icon-slot.editing {
+  .folder.inplace.cells .inplace-header > .icon-slot.no-icon.editing {
     min-width: 24px;
   }
+  .folder.inplace.cells .inplace-header > .icon-slot:not(.no-icon) > :global(.tick-box) {
+    left: calc(-1 * var(--pad-l));
+  }
+  .folder.inplace.cells .inplace-header > .icon-slot.no-icon > :global(.tick-box) {
+    left: 0;
+  }
+  .folder.inplace.cells .inplace-header > .icon-slot > :global(.tick-box),
   .folder.inplace.cells .inplace-header > .shape-tab > .icon-slot > :global(.tick-box) {
-    top: max(calc(50% - var(--bar) / 2 - 1px), calc(50% - 12px));
+    /* A 24 px box: from the folder's top edge where the bar is shorter; a smaller one: centred in the bar. */
+    top: max(calc(50% - var(--bar) / 2 - 1px), calc(50% - var(--tick-draw) / 2));
+    transform: none;
+  }
+  .folder.inplace.cells .inplace-header > .shape-tab > .icon-slot > :global(.tick-box) {
     transform: translateX(-50%);
   }
-  .folder.inplace.cells .inplace-header > .icon-slot > :global(.tick-box) {
-    top: max(calc(50% - var(--bar) / 2 - 1px), calc(50% - 12px));
-    transform: translateX(-50%);
-  }
-  /* In its parent's top-left cell, under its parent's tick box: its slot (tick box and name after it) moves right
-     clear of that box (Folder's tickShiftPx), edit mode only. */
+  /* In its parent's top-left cell, under its parent's 24 px tick box: its slot (tick box and name after it)
+     moves right clear of that box (Folder's tickShiftPx), in edit mode only. */
   .folder.inplace.cells .inplace-header > .icon-slot.editing,
   .folder.inplace.cells .inplace-header > .shape-tab > .icon-slot.editing {
     margin-left: var(--tick-shift, 0px);

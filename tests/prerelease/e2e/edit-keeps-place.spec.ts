@@ -1026,10 +1026,6 @@ test.describe('a folder\'s tick box: not clipped, over no neighbour, a 24 px tar
   for (const { width, cell } of TICK_SWEEP) for (const tabbed of [true, false]) {
     test(`${width} px${cell ? ` (${cell} px cells)` : ''}, ${tabbed ? 'tab-shaped ' : ''}folders on a tab and open in place`, async ({ page, context }) => {
       test.setTimeout(90_000);
-      // Known, awaiting a ruling (R1, task-77c-report Round 4d): on 16 and 20 px cells the one-cell chrome leaves
-      // 13.5 and 17 px above a folder's first inner row, so its 24 px tick box covers the content (name, icon,
-      // edit handle) of the tile in its top-left cell. Marked as expected to fail, so a fix shows up.
-      test.fail(cell !== undefined && cell < 24, 'R1: a 24 px tick box can\'t clear the first inner row on 16 and 20 px cells (one-cell chrome)');
       await page.setViewportSize({ width, height: 1080 });
       await page.goto('/');
       const f = await importCopy(page, context, showcaseGrid(tabbed), 'tick boxes', 2);
@@ -1069,7 +1065,15 @@ test.describe('a folder\'s tick box: not clipped, over no neighbour, a 24 px tar
           const id = folder.getAttribute('data-node-id');
           const r = el.getBoundingClientRect();
           // One size everywhere (24 px, as a tile's), and fully inside its own folder.
-          if (Math.abs(r.width - 24) > 0.5 || Math.abs(r.height - 24) > 0.5) notSized.push(`${id}: ${r.width.toFixed(1)} x ${r.height.toFixed(1)}`);
+          // 24 x 24 px; on phone-sized cells (owner ruling 2026-11-19), a folder open in place's bar too thin for it
+          // (under 15.5 px) draws it smaller, square, inside the bar; its target (::before) is always 24 x 24 px.
+          const hb = el.closest('.inplace-header')?.getBoundingClientRect();
+          const thin = !!hb && el.closest('.folder.inplace.cells') && hb.height < 15.5;
+          if (thin) {
+            if (Math.abs(r.width - r.height) > 0.5 || r.top < hb!.top - 0.5 || r.bottom > hb!.bottom + 0.5) notSized.push(`${id}: ${r.width.toFixed(1)} x ${r.height.toFixed(1)} not inside its ${hb!.height.toFixed(1)} px bar`);
+          } else if (Math.abs(r.width - 24) > 0.5 || Math.abs(r.height - 24) > 0.5) notSized.push(`${id}: ${r.width.toFixed(1)} x ${r.height.toFixed(1)}`);
+          const tcs = getComputedStyle(el, '::before');
+          if (!(parseFloat(tcs.width) >= 24 && parseFloat(tcs.height) >= 24)) notSized.push(`${id}: target ${tcs.width} x ${tcs.height}`);
           const fr = folder.getBoundingClientRect();
           // Inside its folder, on every side (no box rises into its parent: R1).
           if (r.left < fr.left - 0.5 || r.right > fr.right + 0.5 || r.top < fr.top - 0.5 || r.bottom > fr.bottom + 0.5) outside.push(`${id}: tick box outside its folder`);

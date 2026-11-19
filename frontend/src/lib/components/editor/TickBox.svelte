@@ -123,10 +123,12 @@
     align-items: center;
     justify-content: center;
     flex: 0 0 auto;
-    /* One size for every tick box (a tile's, a folder's, a tab's): the smallest tap-sized handle (HANDLE_MIN_PX). */
+    /* One size for every tick box (a tile's, a folder's, a tab's): the smallest tap-sized handle (HANDLE_MIN_PX).
+       The one exception: a bar too thin for it (a folder open in place on phone-sized cells) sets --tick-draw by
+       its own height, and the box is drawn that size; its target stays 24 x 24 px (::before, below). */
     box-sizing: border-box;
-    width: 24px;
-    height: 24px;
+    width: var(--tick-draw, 24px);
+    height: var(--tick-draw, 24px);
     padding: 0;
     border: 2px solid var(--text-secondary, var(--text-primary));
     border-radius: 50%;
@@ -138,6 +140,17 @@
     /* Hidden until the host is hovered or holds focus (below); never removed, so Tab reaches it. */
     opacity: 0;
     pointer-events: none;
+  }
+  /* Its 24 x 24 px target, whatever size it is drawn (an invisible hit area centred on it; every placement
+     positions the box, so the target is placed from it). */
+  .tick-box::before {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 24px;
+    height: 24px;
+    transform: translate(-50%, -50%);
   }
   /* Ticked: a bold tick in --on-accent (>= 4.5:1 on --accent-solid in every preset), ringed in the same
      colour so it stands out on any folder or tile colour behind it. */

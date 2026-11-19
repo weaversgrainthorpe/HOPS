@@ -114,3 +114,58 @@ test('320 px, opening down to the limit: 9 deep shows its note; a tap 10 deep sa
 	await expect(page.locator(`[data-folder-bar="${p}-L10"]`)).toHaveCount(0);
 	await expect(note9).toBeVisible();
 });
+
+// R11 (Task 77c round 4e): a folder 8 deep at 320 px in edit mode keeps its tick box in the bar with the
+// more-pages note, first, inside the bar. (A real browser settles each opening in about a second: its flourish;
+// jsdom does not, which is why this is not a unit test.)
+test('320 px, edit mode, 8 levels deep: the bar with the note keeps its tick box, inside the bar', async ({ page, context }) => {
+	test.setTimeout(120_000);
+	const p = `mpe${Date.now().toString(36)}`;
+	const kid = (i: number) => ({ id: `${p}-x${i}`, kind: 'tile', type: 'link', name: `X${i}`, url: 'https://synthetic.example.lan/', icon: 'mdi:server', openMode: 'newtab', size: 'medium', order: 0 });
+	const look = { display: 'collapsed', shape: 'rounded', size: 'medium', contentSize: 'medium' };
+	let chain: Record<string, unknown> = { id: `${p}-L8`, kind: 'folder', name: 'Level 8', ...look, content: { children: Array.from({ length: 30 }, (_, i) => kid(i)) } };
+	for (let d = 7; d >= 1; d--) chain = { id: `${p}-L${d}`, kind: 'folder', name: `Level ${d}`, ...look, content: { children: [chain] } };
+	const box = { id: `${p}-L0`, kind: 'folder', name: 'Box', display: 'expanded', size: 'medium', contentSize: 'medium', placement: { x: 0, y: 0, w: 48, h: 60 }, content: { children: [chain] } };
+	const cfg = await (await page.request.get('/api/config')).json();
+	const dash = { id: `${p}-dash`, name: `Deep ${p}`, order: 0, path: `/${p}`, revision: 1,
+		settings: { statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null, editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null },
+		tabs: [{ id: `${p}-tab`, name: 'Main', order: 0, root: { columns: 48, children: [box] } }] };
+	const doc = { format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard', config: { layoutVersion: cfg.layoutVersion, dashboards: [dash] } };
+	const r = await page.request.post('/api/config/import', { headers: { 'X-CSRF-Token': await getCsrfToken(context) }, multipart: { file: { name: 'd.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } } });
+	expect(r.status()).toBe(200);
+	made.push(dash.id);
+	await page.setViewportSize({ width: 600, height: 800 });
+	await page.goto(dash.path);
+	await page.locator('[aria-label="Enter edit mode"]').click();
+	await expect(page.getByRole('toolbar', { name: 'Editing' })).toBeVisible();
+	await page.setViewportSize({ width: 320, height: 800 });
+	const settled = async (l: ReturnType<typeof page.locator>) => {
+		let last = '';
+		await expect.poll(async () => {
+			const b = await l.boundingBox();
+			const now = b ? `${b.x.toFixed(1)},${b.y.toFixed(1)},${b.width.toFixed(1)}` : 'none';
+			const same = now === last;
+			last = now;
+			return same;
+		}, { intervals: [200], timeout: 10_000 }).toBe(true);
+	};
+	for (let d = 1; d <= 8; d++) {
+		const t = page.locator(`[data-node-id="${p}-L${d}"] .folder-collapsed-tile`).first();
+		// Each opening settles (its flourish), so the page never keeps laying out.
+		await settled(t);
+		await t.click();
+		await expect(page.locator(`[data-folder-bar="${p}-L${d}"]`)).toBeVisible();
+	}
+	const bar = page.locator(`[data-folder-bar="${p}-L8"]`);
+	await expect(bar.locator(`[data-more-pages="${p}-L8"]`)).toBeVisible();
+	const tick = bar.locator(':scope > .icon-slot > [data-tick-box]');
+	await expect(tick).toHaveAttribute('aria-label', 'Select Level 8');
+	await settled(bar);
+	const tb = (await tick.boundingBox())!;
+	const bb = (await bar.boundingBox())!;
+	expect(tb.x >= bb.x - 0.5 && tb.x + tb.width <= bb.x + bb.width + 0.5, 'the tick box is inside the bar').toBe(true);
+	// Its target is 24 x 24 px however small it is drawn.
+	const target = await tick.evaluate((e) => { const cs = getComputedStyle(e, '::before'); return [parseFloat(cs.width), parseFloat(cs.height)]; });
+	expect(target[0] >= 24 && target[1] >= 24, `its target is 24 x 24 px (${target})`).toBe(true);
+
+});

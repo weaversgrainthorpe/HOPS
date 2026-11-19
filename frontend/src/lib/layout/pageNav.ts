@@ -174,7 +174,7 @@ export function innerBarMetrics(cellPx: number) {
  * padding, its icon, its close, edit mode's note icons and the name's readable minimum (the name shrinks before
  * the navigator, but only down to that: `NAME_MIN_PX`, or "…" when a note needs the room).
  */
-export function innerNavBudgetPx(o: { widthPx: number; cellPx: number; icon: boolean; iconBacked: boolean; name: string; notes?: number; extraPx?: number }): number {
+export function innerNavBudgetPx(o: { widthPx: number; cellPx: number; icon: boolean; iconBacked: boolean; name: string; notes?: number; tickRoomPx?: number }): number {
   const c = o.cellPx;
   const m = innerBarMetrics(c);
   const pad = c * 0.5 - 1 + c * 0.25;
@@ -183,9 +183,12 @@ export function innerNavBudgetPx(o: { widthPx: number; cellPx: number; icon: boo
   // The name gives way first when a note needs the room: down to "…".
   const notes = o.notes ?? 0;
   const nameMin = Math.min(notes ? NAME_ELLIPSIS_PX : NAME_MIN_PX, Math.ceil(o.name.length * 0.6 * m.fontPx));
-  // extraPx: room the bar keeps in both modes for edit mode's tick box beyond the icon (Folder: its 24 px slot,
-  // and any move right of its parent's box), so the navigator is the same in both modes and never overflows.
-  return o.widthPx - 2 - pad - icon - close - nameMin - notes * INNER_NOTE_PX - (o.extraPx ?? 0);
+  // tickRoomPx: what edit mode's tick box takes before the name beyond view mode (Folder: a folder with no icon's
+  // 24 px slot and its gap, and a move right of its parent's box). The name gives up its own least room to it
+  // first; only what that leaves short is kept in view mode too, so the navigator and the − never move when edit
+  // mode turns on (the one room kept: unavoidable, owner 2026-11-19).
+  const tickExtra = Math.max(0, (o.tickRoomPx ?? 0) - nameMin);
+  return o.widthPx - 2 - pad - icon - close - nameMin - notes * INNER_NOTE_PX - tickExtra;
 }
 
 /**
