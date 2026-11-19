@@ -565,6 +565,21 @@ func SiteIconAt(ctx context.Context, u *url.URL, deps LookupDeps) SiteIconResult
 	}
 	res.Reached = true
 	probe.HTTPResponses[port] = root
+	if ip := strings.Trim(u.Hostname(), "[]"); net.ParseIP(ip) != nil && deps.ReverseLookup != nil {
+		if names, rerr := deps.ReverseLookup(ctx, ip); rerr == nil && len(names) > 0 {
+			probe.Hostname = sanitiseHostname(names[0])
+		}
+	}
+	// This port's own site icon first, as a scan reads it (its /favicon.ico
+	// counts whatever the main page says).
+	si := probe.siteIcon(ctx, port)
+	if si.hasNumber {
+		n := si.number
+		res.Hash, res.DataURL = &n, si.dataURL
+		return res
+	}
+	// No icon on this port, and its main page sends visitors to another host
+	// or port: say where, so the admin can type that address.
 	if root.Status >= 300 && root.Status < 400 {
 		if loc := strings.TrimSpace(root.Headers["location"]); loc != "" && localRedirectPath(loc, probe.Host, port) == "" {
 			if to, perr := u.Parse(loc); perr == nil && to.Host != "" {
@@ -572,17 +587,6 @@ func SiteIconAt(ctx context.Context, u *url.URL, deps LookupDeps) SiteIconResult
 				return res
 			}
 		}
-	}
-	if ip := strings.Trim(u.Hostname(), "[]"); net.ParseIP(ip) != nil && deps.ReverseLookup != nil {
-		if names, rerr := deps.ReverseLookup(ctx, ip); rerr == nil && len(names) > 0 {
-			probe.Hostname = sanitiseHostname(names[0])
-		}
-	}
-	si := probe.siteIcon(ctx, port)
-	if si.hasNumber {
-		n := si.number
-		res.Hash, res.DataURL = &n, si.dataURL
-		return res
 	}
 	if si.failed {
 		res.Problem = SiteIconUnreadable

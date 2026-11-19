@@ -207,3 +207,33 @@ func TestSiteIconAt_RedirectToAnotherPort(t *testing.T) {
 		}
 	}
 }
+
+// Fix round 2 (R1): the main page redirects to another port, but this port
+// serves its own /favicon.ico. A scan of this port makes a number from it, so
+// Get icon gives that same number instead of sending the admin elsewhere.
+func TestSiteIconAt_RedirectElsewhereButOwnFavicon(t *testing.T) {
+	other := pathSite(t, map[string]http.HandlerFunc{"/": serveBytes("text/html", []byte(loginPage))})
+	srv := pathSite(t, map[string]http.HandlerFunc{
+		"/":            redirectTo(other.URL + "/"),
+		"/favicon.ico": serveBytes("image/png", otherIcon),
+	})
+	r := siteIconOf(t, srv.URL)
+	if r.Problem != "" || r.Hash == nil || *r.Hash != faviconHashOf(otherIcon) {
+		t.Fatalf("got %+v, want this port's /favicon.ico number", r)
+	}
+	// A scan of this port stores no row for a bare redirect, so compare the way
+	// the number is used: a fingerprint saved with Get icon's number names this
+	// port on the next scan, with that same number.
+	withBuiltins(t, nil)
+	o, store, _ := newLimitsOrchestrator(t)
+	if err := store.AddFingerprint(Fingerprint{Hash: *r.Hash, Name: "Behind a sign-in", Category: CategoryOther}, noClaim); err != nil {
+		t.Fatal(err)
+	}
+	row := scanOne(t, o, store, "s1", srv, coreDetectors(), o.loadFingerprintsForScan("s1"))
+	if row.SuggestedName != "Behind a sign-in" {
+		t.Fatalf("scan: %s %q, want the fingerprint made from Get icon", row.DetectorID, row.SuggestedName)
+	}
+	if n, ok := storedNumber(t, row); !ok || n != *r.Hash {
+		t.Errorf("scan number %d (%v), Get icon %d", n, ok, *r.Hash)
+	}
+}

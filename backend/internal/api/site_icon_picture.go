@@ -22,7 +22,7 @@ import (
 //	GET /api/discovery/detectors/{id}/site-icons/{hash}
 
 // writeSiteIconPicture serves a stored picture (a data: address) as an image:
-// its own type, an ETag (a hash of the picture) with a short private cache, and
+// its own type, an ETag (a hash of the picture) checked every time (no-cache), and
 // never run as a page (nosniff, a sandboxing CSP: an SVG opened on its own runs
 // no script).
 func writeSiteIconPicture(w http.ResponseWriter, req *http.Request, dataURL string) {
@@ -36,7 +36,7 @@ func writeSiteIconPicture(w http.ResponseWriter, req *http.Request, dataURL stri
 	etag := `"` + hex.EncodeToString(sum[:12]) + `"`
 	h := w.Header()
 	h.Set("ETag", etag)
-	h.Set("Cache-Control", "private, max-age=3600")
+	h.Set("Cache-Control", "private, no-cache") // always checked: the same address can get another picture (delete, add again); the ETag makes it a 304
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox")
 	if match := req.Header.Get("If-None-Match"); match != "" && strings.Contains(match, etag) {
