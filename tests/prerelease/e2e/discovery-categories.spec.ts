@@ -95,7 +95,7 @@ test('Discovery: add a category, set its icon in the Edit… that opens, edit it
   await page.goto('/settings/discovery/fingerprints');
   await page.getByRole('button', { name: 'Add fingerprint' }).click();
   const dlg = page.getByRole('dialog', { name: /fingerprint/i });
-  await dlg.getByLabel('Site address').fill(icons.site(p));
+  await dlg.getByLabel('Site address').fill(await icons.site(p));
   await dlg.getByRole('button', { name: 'Get icon' }).click();
   await expect(dlg.getByAltText('Site icon')).toBeVisible();
   await dlg.getByLabel(/^Name/).fill(printName);

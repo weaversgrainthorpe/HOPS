@@ -27,6 +27,7 @@ import (
 //                                                     (any other preview value is refused: never a real import)
 //   GET    /api/discovery/fingerprints/export         admin entries as CSV
 //   POST   /api/discovery/fingerprints/{hash}/builtin  body {"off":bool}: switch a built-in off/on
+//   GET    /api/discovery/fingerprints/{hash}/site-icon the stored site icon picture (site_icon_picture.go)
 //
 // {hash} is a signed 32-bit decimal. Built-ins are 403 on edit/delete.
 // All endpoints require auth + CSRF (mutations) via r.protected.
@@ -98,6 +99,8 @@ func (r *Router) handleDiscoveryFingerprintsItem(w http.ResponseWriter, req *htt
 		default:
 			writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
 		}
+	case "site-icon":
+		r.handleFingerprintSiteIcon(w, req, h)
 	case "builtin":
 		if req.Method != http.MethodPost {
 			writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)

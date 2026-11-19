@@ -505,9 +505,12 @@ const (
 	SiteIconNoAnswer   = "no-answer"
 	SiteIconNone       = "no-icon"
 	SiteIconUnreadable = "unreadable"
+	// SiteIconElsewhere: the site's main page sends visitors to another host
+	// or port (Elsewhere names it); a scan of this port can't see that icon.
+	SiteIconElsewhere = "elsewhere"
 )
 
-// SiteIconResult is a site's icon as a scan would see it: the picture shown
+// SiteIconResult is a site's icon as a scan sees it: the picture shown
 // (a data: address, at most faviconReadCap) and its icon number, the internal
 // key fingerprints and detectors match on. Problem says why there is none.
 type SiteIconResult struct {
@@ -516,41 +519,72 @@ type SiteIconResult struct {
 	DataURL string `json:"dataUrl,omitempty"`
 	Hash    *int32 `json:"hash,omitempty"`
 	Problem string `json:"problem,omitempty"`
+	// Elsewhere is the host:port the main page redirects to (Problem
+	// SiteIconElsewhere).
+	Elsewhere string `json:"elsewhere,omitempty"`
+	// UsedRoot: the address typed had a path or query; the site's main page
+	// was read instead, as a scan reads it.
+	UsedRoot bool `json:"usedRoot,omitempty"`
 }
 
-// SiteIconAt fetches the page at u the lookup's way (lookupClient's safety
-// rules, LookupTimeout) and reads its site icon by the one favicon rule and the
-// one icon number rule (iconNumber), as a scan and the address lookup do. It
-// never returns an error: a failure is in the result.
+// SiteIconAt reads the site icon of u's site exactly as a scan of that port
+// does, so the number it gives is the number a scan makes: the main page "/"
+// of u's scheme, host and port (any path or query typed is not used), a
+// redirect followed only to the same host and port, then the scan's own
+// Probe.siteIcon (the one favicon rule and iconNumber). Every request is made
+// the lookup's way (lookupClientNoRedirect: the SSRF policy, no credentials,
+// never following a redirect by itself; LookupTimeout in all). It never returns
+// an error: a failure is in the result.
 func SiteIconAt(ctx context.Context, u *url.URL, deps LookupDeps) SiteIconResult {
-	var res SiteIconResult
+	res := SiteIconResult{UsedRoot: (u.Path != "" && u.Path != "/") || u.RawQuery != ""}
 	timeout := deps.Timeout
 	if timeout <= 0 {
 		timeout = LookupTimeout
 	}
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	client := lookupClient(deps.Lookup)
-	snap, final, err := lookupFetch(ctx, client, u.String(), LookupMaxBody)
+	port, err := strconv.Atoi(originPort(u))
+	if err != nil {
+		res.Problem, res.Error = SiteIconNoAnswer, "the address has no port HOPS can use"
+		return res
+	}
+	client := lookupClientNoRedirect(deps.Lookup)
+	origin := u.Scheme + "://" + u.Host
+	probe := &Probe{Host: u.Hostname(), HTTPResponses: map[int]*HTTPSnapshot{}, plainHTTP: map[int]bool{}}
+	// The typed scheme is the one spoken (a scan picks it from the port; here
+	// the admin has already said it).
+	probe.HTTP = cachedProbeHTTP(func(c context.Context, _ int, path string, _ bool) (*HTTPSnapshot, error) {
+		snap, _, err := lookupFetch(c, client, origin+path, httpBodyReadCap)
+		return snap, err
+	}, probe.tlsFor)
+	root, err := probe.HTTP(ctx, port, "/")
 	if err != nil {
 		slog.Info("site icon: not reached", "component", "discovery", "host", u.Hostname(), "error", err)
 		res.Problem, res.Error = SiteIconNoAnswer, lookupErrorText(err)
 		return res
 	}
 	res.Reached = true
-	rev := &onceNames{lookup: func() ([]string, string) { return reverseNames(ctx, deps.ReverseLookup, u.Hostname()) }}
-	declared := deps.PageIcon
-	if declared == nil {
-		declared = DeclaredPageIcon(snap, final, rev.hostNames)
+	probe.HTTPResponses[port] = root
+	if root.Status >= 300 && root.Status < 400 {
+		if loc := strings.TrimSpace(root.Headers["location"]); loc != "" && localRedirectPath(loc, probe.Host, port) == "" {
+			if to, perr := u.Parse(loc); perr == nil && to.Host != "" {
+				res.Problem, res.Elsewhere = SiteIconElsewhere, to.Hostname()+":"+originPort(to)
+				return res
+			}
+		}
 	}
-	icon := lookupPageIcon(ctx, client, deps.Lookup, final, declared)
-	res.DataURL = icon.dataURL
-	if n, ok := iconNumber(icon.favicon, icon.dataURL); ok {
-		res.Hash = &n
+	if ip := strings.Trim(u.Hostname(), "[]"); net.ParseIP(ip) != nil && deps.ReverseLookup != nil {
+		if names, rerr := deps.ReverseLookup(ctx, ip); rerr == nil && len(names) > 0 {
+			probe.Hostname = sanitiseHostname(names[0])
+		}
+	}
+	si := probe.siteIcon(ctx, port)
+	if si.hasNumber {
+		n := si.number
+		res.Hash, res.DataURL = &n, si.dataURL
 		return res
 	}
-	res.DataURL = ""
-	if icon.failed || icon.unusable {
+	if si.failed {
 		res.Problem = SiteIconUnreadable
 	} else {
 		res.Problem = SiteIconNone

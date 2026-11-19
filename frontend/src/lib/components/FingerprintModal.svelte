@@ -12,6 +12,7 @@
   import Icon from '@iconify/svelte';
   import SiteIconPicture from '$lib/components/admin/SiteIconPicture.svelte';
   import SiteIconFromAddress from '$lib/components/admin/SiteIconFromAddress.svelte';
+  import { fingerprintSiteIconUrl, SITE_ICON_USED_ROOT } from '$lib/settings/siteIcon';
   import DiscoveryCategoryField from '$lib/components/admin/DiscoveryCategoryField.svelte';
   import { dataUrlToFile, uploadableIconFile, invalidateKnown, knownLink, SITE_ICON_UNUSABLE } from '$lib/settings/addIconSeed';
 
@@ -39,10 +40,16 @@
    * The site icon this fingerprint recognises. Its key (the number) is internal: it comes from the row
    * being edited, the scan's row (Recognise this icon…) or Get icon, and is never shown or typed.
    */
-  type SiteIcon = { hash: number; dataUrl: string; known?: SiteIconAnswer['known']; warning?: string };
+  // dataUrl: a picture just got (Get icon, a scan's row), offered as "Use this site's icon"; src: what shows
+  // (an edit shows the stored picture by its admin-only address).
+  type SiteIcon = { hash: number; dataUrl: string; src: string; known?: SiteIconAnswer['known']; warning?: string; usedRoot?: boolean };
   // svelte-ignore state_referenced_locally
   let got = $state<SiteIcon | null>(
-    typeof seed?.hash === 'number' ? { hash: seed.hash, dataUrl: editing ? (seed.siteIcon ?? '') : faviconDataUrl } : null
+    typeof seed?.hash === 'number'
+      ? editing
+        ? { hash: seed.hash, dataUrl: '', src: seed.hasSiteIcon ? fingerprintSiteIconUrl(seed.hash) : '' }
+        : { hash: seed.hash, dataUrl: faviconDataUrl, src: faviconDataUrl }
+      : null
   );
   // Add fingerprint asks for the site's address; an edit and Recognise this icon… already have the icon.
   // svelte-ignore state_referenced_locally
@@ -83,7 +90,7 @@
 
   function found(a: SiteIconAnswer & { hash: number }) {
     saveError = '';
-    got = { hash: a.hash, dataUrl: a.dataUrl ?? '', known: a.known, warning: a.warning };
+    got = { hash: a.hash, dataUrl: a.dataUrl ?? '', src: a.dataUrl ?? '', known: a.known, warning: a.warning, usedRoot: a.usedRoot };
   }
 
   async function save() {
@@ -158,7 +165,7 @@
         {/if}
         {#if got}
           <div class="site-icon" data-testid="fp-site-icon">
-            <span class="thumb"><SiteIconPicture dataUrl={got.dataUrl} fallback={editing ? (seed?.icon ?? '') : ''} size={32} /></span>
+            <span class="thumb"><SiteIconPicture src={got.src} fallback={editing ? (seed?.icon ?? '') : ''} size={32} /></span>
             {#if got.known}
               <a class="known" href={knownLink(got.hash, got.known.source)} onclick={close}>
                 <Icon icon="mdi:check-circle-outline" width="16" />
@@ -170,6 +177,7 @@
               <p class="hint">HOPS will recognise the site by this icon.{#if hint} Seen at {hint}.{/if}</p>
             {/if}
           </div>
+          {#if got.usedRoot && !got.known}<p class="hint" data-testid="fp-used-root">{SITE_ICON_USED_ROOT}</p>{/if}
           {#if got.warning}<p class="field-error" role="alert">{got.warning}</p>{/if}
         {/if}
       </div>

@@ -41,10 +41,10 @@ beforeEach(() => {
 
 describe('Icon fingerprints page', () => {
   it('shows the site icon, name, category, icon and the source badge for each row, never the number', async () => {
-    const pic = 'data:image/png;base64,iVBORw0KGgo=';
+    const pic = '/api/discovery/fingerprints/-1338575550/site-icon';
     m.listFingerprints.mockResolvedValue({
       fingerprints: [
-        fp({ siteIcon: pic }),
+        fp({ hasSiteIcon: true }),
         fp({ hash: 5, name: 'Imported one', category: 'media', icon: 'mdi:play', source: 'imported' }),
         fp({ hash: 7, name: 'Shipped one', source: 'builtin', icon: '' }),
       ],
@@ -57,7 +57,11 @@ describe('Icon fingerprints page', () => {
     expect(table.textContent).not.toMatch(/1338575550/);
     expect(table.textContent).not.toMatch(/icon number/i);
     const row = screen.getByText('Pi-hole').closest('tbody')!;
-    expect((within(row).getByAltText('Site icon') as HTMLImageElement).getAttribute('src')).toBe(pic);
+    // A stored picture is loaded from its own admin-only address, lazily: the list never carries pictures.
+    const img = within(row).getByAltText('Site icon') as HTMLImageElement;
+    expect(img.getAttribute('src')).toBe(pic);
+    expect(img.getAttribute('loading')).toBe('lazy');
+    expect(table.innerHTML).not.toContain('data:');
     expect(within(row).getByText('Network')).toBeTruthy();
     expect(within(row).getByText('pi-hole')).toBeTruthy();
     expect(within(row).getByText('Yours')).toBeTruthy();
@@ -231,6 +235,17 @@ describe('Icon fingerprints page', () => {
     }
   });
 
+  it('Add: an address with a path uses the main page icon and says so', async () => {
+    const dialog = await openAddAndGet({ reached: true, dataUrl: 'data:image/png;base64,iVBORw0KGgo=', hash: 7, usedRoot: true });
+    expect((await within(dialog).findByTestId('fp-used-root')).textContent).toBe("HOPS uses the site's main page icon, as a scan does.");
+  });
+
+  it('Add: a main page that sends visitors elsewhere says where, with no picture to save', async () => {
+    const dialog = await openAddAndGet({ reached: true, problem: 'elsewhere', elsewhere: '192.0.2.7:8443' });
+    expect((await within(dialog).findByRole('alert')).textContent).toBe('That site sends visitors to another address (192.0.2.7:8443). Type that address instead.');
+    expect(within(dialog).queryByAltText('Site icon')).toBeNull();
+  });
+
   it('Add: an icon already recognised says so with a link, and Create is off', async () => {
     const dialog = await openAddAndGet({ reached: true, dataUrl: 'data:image/png;base64,iVBORw0KGgo=', hash: 99, known: { name: 'Jellyfin', source: 'added' } });
     const link = await within(dialog).findByRole('link', { name: 'Already recognised as "Jellyfin"' });
@@ -249,8 +264,8 @@ describe('Icon fingerprints page', () => {
   });
 
   it('Edit: shows the stored picture read-only and Save sends only the changed fields to PATCH', async () => {
-    const PIC = 'data:image/png;base64,iVBORw0KGgo=';
-    m.listFingerprints.mockResolvedValue({ fingerprints: [fp({ siteIcon: PIC })], limit: 5000 });
+    const PIC = '/api/discovery/fingerprints/-1338575550/site-icon';
+    m.listFingerprints.mockResolvedValue({ fingerprints: [fp({ hasSiteIcon: true })], limit: 5000 });
     m.updateFingerprint.mockResolvedValue(fp({ name: 'Pi-hole 6' }));
     render(Page);
     await fireEvent.click(within((await screen.findByText('Pi-hole')).closest('tbody')!).getByRole('button', { name: /Edit/ }));
@@ -367,7 +382,9 @@ describe('Icon fingerprints page', () => {
       expect(await screen.findByText('1 added, 1 skipped, 1 refused')).toBeTruthy();
       expect(m.importFingerprints).toHaveBeenLastCalledWith(expect.any(File), false);
       const table = screen.getByRole('table', { name: 'Import report' });
-      for (const h of ['Line', 'Result', 'Icon code', 'Detail']) expect(within(table).getByRole('columnheader', { name: h })).toBeTruthy();
+      expect(within(table).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Line', 'Result', 'Detail']);
+      expect(table.textContent).not.toMatch(/111|222|333/);
+      for (const h of ['Line', 'Result', 'Detail']) expect(within(table).getByRole('columnheader', { name: h })).toBeTruthy();
       expect(within(table).getByText('Unknown category "foo"')).toBeTruthy();
       expect(within(table).getByText('Already known as Jellyfin')).toBeTruthy();
       expect(m.importFingerprints).toHaveBeenCalledTimes(2);

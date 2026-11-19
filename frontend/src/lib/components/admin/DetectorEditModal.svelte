@@ -8,6 +8,7 @@
   import Button from '$lib/components/shared/Button.svelte';
   import SiteIconPicture from './SiteIconPicture.svelte';
   import SiteIconFromAddress from './SiteIconFromAddress.svelte';
+  import { detectorSiteIconUrl, SITE_ICON_USED_ROOT } from '$lib/settings/siteIcon';
   import DiscoveryCategoryField from './DiscoveryCategoryField.svelte';
   import { checkPattern, checkHeaderPattern, checkCertName, MAX_PER_LIST } from '$lib/settings/detectorPatterns';
 
@@ -52,12 +53,21 @@
   let certNamesText = $state((detector?.certNames ?? []).join('\n'));
   // svelte-ignore state_referenced_locally
   let certPatternsText = $state((detector?.certPatterns ?? []).join('\n'));
-  // The site icons it recognises: each an internal key (never shown) and its picture ('' when it has
-  // none: a bundled or older detector's, shown as "Site icon (no picture)").
+  // The site icons it recognises: each an internal key (never shown) and its picture. dataUrl is a
+  // picture not saved yet (Get icon, a scan row's seed), sent on save; src is what shows: that, or a stored
+  // picture by its admin-only address, loaded lazily (the list never carries pictures). '' when it has none
+  // (an older detector's), shown as "Site icon (no picture)".
   // svelte-ignore state_referenced_locally
-  let siteIcons = $state<Array<{ hash: number; dataUrl: string }>>(
-    (detector?.faviconHashes ?? []).map((hash) => ({ hash, dataUrl: detector?.faviconIcons?.[String(hash)] ?? '' }))
+  const storedPictures = new Set(detector?.faviconPictured ?? []);
+  // svelte-ignore state_referenced_locally
+  let siteIcons = $state<Array<{ hash: number; dataUrl: string; src: string }>>(
+    (detector?.faviconHashes ?? []).map((hash) => {
+      const dataUrl = detector?.faviconIcons?.[String(hash)] ?? '';
+      const stored = !dataUrl && detector?.id && storedPictures.has(hash) ? detectorSiteIconUrl(detector.id, hash) : '';
+      return { hash, dataUrl, src: dataUrl || stored };
+    })
   );
+  let siteIconInfo = $state('');
   let addingSiteIcon = $state(false);
   let siteIconNote = $state('');
   const MAX_SITE_ICONS = 100;
@@ -72,16 +82,18 @@
       siteIconNote = `A detector can have at most ${MAX_SITE_ICONS} site icons. Remove one first.`;
       return;
     }
-    siteIcons = [...siteIcons, { hash: a.hash, dataUrl: a.dataUrl ?? '' }];
+    siteIcons = [...siteIcons, { hash: a.hash, dataUrl: a.dataUrl ?? '', src: a.dataUrl ?? '' }];
+    siteIconInfo = a.usedRoot ? SITE_ICON_USED_ROOT : '';
     addingSiteIcon = false;
   }
 
   function removeSiteIcon(hash: number) {
     siteIconNote = '';
+    siteIconInfo = '';
     siteIcons = siteIcons.filter((s) => s.hash !== hash);
   }
 
-  /** The pictures to save, keyed by the site icon they show. */
+  /** The new pictures to save, keyed by the site icon they show (stored ones stay on the server). */
   function siteIconPictures(): Record<string, string> {
     const out: Record<string, string> = {};
     for (const s of siteIcons) if (s.dataUrl) out[String(s.hash)] = s.dataUrl;
@@ -337,8 +349,8 @@
           <ul class="chips" aria-labelledby="d-site-icons-label" data-testid="detector-site-icons">
             {#each siteIcons as s, i (s.hash)}
               <li class="chip">
-                <SiteIconPicture dataUrl={s.dataUrl} size={24} />
-                {#if !s.dataUrl}<span>Site icon (no picture)</span>{/if}
+                <SiteIconPicture src={s.src} size={24} />
+                {#if !s.src}<span>Site icon (no picture)</span>{/if}
                 <button type="button" class="chip-remove" onclick={() => removeSiteIcon(s.hash)} title="Remove" aria-label="Remove site icon {i + 1}">
                   <Icon icon="mdi:close" width="14" />
                 </button>
@@ -353,6 +365,7 @@
           <div><Button variant="secondary" size="small" icon="mdi:plus" onclick={() => { addingSiteIcon = true; siteIconNote = ''; }}>Add site icon</Button></div>
         {/if}
         {#if siteIconNote}<p class="field-error" role="alert">{siteIconNote}</p>{/if}
+        {#if siteIconInfo}<p class="hint" data-testid="detector-used-root">{siteIconInfo}</p>{/if}
         <p class="hint">
           HOPS recognises a site by its icon (the small picture in a browser tab), which rarely changes
           between versions. Add a site icon from the site's address. If HOPS already recognises a site

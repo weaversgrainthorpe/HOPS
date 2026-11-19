@@ -12,6 +12,7 @@
   import { errorReason } from '$lib/utils/errors';
   import FingerprintIcon from '$lib/components/FingerprintIcon.svelte';
   import SiteIconPicture from '$lib/components/admin/SiteIconPicture.svelte';
+  import { fingerprintSiteIconUrl } from '$lib/settings/siteIcon';
   import FingerprintModal from '$lib/components/FingerprintModal.svelte';
   import { isAuthenticated, waitForAuthChecked } from '$lib/stores/auth';
   import { toast } from '$lib/stores/toast';
@@ -325,13 +326,12 @@
         {/if}
         <div class="table-scroll">
           <table class="data-table" aria-label="Import report">
-            <thead><tr><th>Line</th><th>Result</th><th>Icon code</th><th>Detail</th></tr></thead>
+            <thead><tr><th>Line</th><th>Result</th><th>Detail</th></tr></thead>
             <tbody>
               {#each reportShown as l (l.line)}
                 <tr class:refused={l.status === 'refused'}>
                   <td>{l.line}</td>
                   <td>{resultWord(l.status)}</td>
-                  <td class="mono">{l.hash ?? ''}</td>
                   <td>{l.detail ?? ''}</td>
                 </tr>
               {/each}
@@ -402,7 +402,7 @@
                 {categoryLabel(String(f.category))}
                 {#if f.categoryNote}<div class="muted small cat-note" data-testid="category-note">{f.categoryNote}</div>{/if}
               </td>
-              <td class="site-icon-cell"><SiteIconPicture dataUrl={f.siteIcon ?? ''} fallback={f.icon} /></td>
+              <td class="site-icon-cell"><SiteIconPicture src={f.hasSiteIcon ? fingerprintSiteIconUrl(f.hash) : ''} fallback={f.icon} /></td>
               <td>
                 <span class="badge badge--{f.source === 'builtin' ? 'info' : f.source === 'added' ? 'success' : 'neutral'}">{SOURCE_LABEL[f.source] ?? f.source}</span>
                 {#if f.source === 'builtin' && !f.enabled}
@@ -456,6 +456,5 @@
   /* One fingerprint = one <tbody class="row-group"> (app.css), as Discovery's results and Detectors. */
   .icon-name { display: inline-flex; align-items: center; gap: 0.4rem; }
   .name { font-weight: 500; }
-  .mono { font-family: var(--font-mono); }
   .badge--warning.badge--pill { margin-left: 0.3rem; }
 </style>

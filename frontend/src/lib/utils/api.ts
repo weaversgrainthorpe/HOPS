@@ -2101,7 +2101,9 @@ export interface DiscoveryDetector {
   // change. Matched after body/title/header signals. Internal keys: the UI
   // shows their pictures (faviconIcons), never the numbers.
   faviconHashes: number[];
-  /** The pictures of those site icons (data: addresses), keyed by number; a number with none has no entry. */
+  /** The site icons that have a stored picture (served by detectorSiteIconUrl, never inline in the list). */
+  faviconPictured?: number[];
+  /** New pictures not yet saved (a detector seeded from a scan row), keyed by number. */
   faviconIcons?: Record<string, string>;
   // Regexp (RE2, case-insensitive) rules and HTTPS certificate rules.
   bodyPatterns: string[];
@@ -2138,6 +2140,7 @@ export interface DiscoveryDetectorInput {
   titleContains?: string[];
   headerKeys?: string[];
   faviconHashes?: number[];
+  /** New pictures only, keyed by number; pictures already stored stay with their site icons. */
   faviconIcons?: Record<string, string>;
   bodyPatterns?: string[];
   titlePatterns?: string[];
@@ -2348,8 +2351,8 @@ export interface Fingerprint {
   categoryNote?: string;
   icon: string;
   hint?: string;
-  /** The site icon's picture (a data: address), when the fingerprint was made from a site. */
-  siteIcon?: string;
+  /** A picture of the site icon is stored (served by fingerprintSiteIconUrl, never inline in the list). */
+  hasSiteIcon?: boolean;
   source: FingerprintSource;
   // False for a built-in that has been switched off.
   enabled: boolean;
@@ -2366,7 +2369,7 @@ export interface FingerprintInput {
 }
 
 /** Why a site's icon couldn't be got (SiteIconAnswer.problem). */
-export type SiteIconProblem = 'no-answer' | 'no-icon' | 'unreadable';
+export type SiteIconProblem = 'no-answer' | 'no-icon' | 'unreadable' | 'elsewhere';
 
 /** A site's icon, as a scan sees it (POST /api/discovery/site-icon). */
 export interface SiteIconAnswer {
@@ -2377,6 +2380,10 @@ export interface SiteIconAnswer {
   /** The icon's internal key: sent back on save, never shown. */
   hash?: number;
   problem?: SiteIconProblem;
+  /** Where the site's main page sends visitors (host:port), for problem 'elsewhere'. */
+  elsewhere?: string;
+  /** The address had a path: the site's main page was read instead, as a scan does. */
+  usedRoot?: boolean;
   /** The fingerprint or detector that already recognises this icon. */
   known?: { name: string; source: string; detectorId?: string };
   /** Whether it is already recognised couldn't be checked. */

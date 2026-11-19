@@ -66,7 +66,7 @@
     <Button type="submit" variant="secondary" loading={busy} disabled={busy || !address.trim()}>Get icon</Button>
   </form>
   {#if error}<p class="field-error" id="{id}-error" role="alert">{error}</p>{/if}
-  <small class="hint" id="{id}-hint">The address you open the site at. HOPS reads the site's icon from it, as a scan does.</small>
+  <small class="hint" id="{id}-hint">The address you open the site at. HOPS reads the icon of the site's main page, as a scan does.</small>
 </div>
 
 <style>

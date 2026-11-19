@@ -46,10 +46,14 @@ type detectorWire struct {
 	TitleContains []string `json:"titleContains"`
 	HeaderKeys    []string `json:"headerKeys"`
 	FaviconHashes []int32  `json:"faviconHashes"`
-	// FaviconIcons: the pictures of those site icons, keyed by number (a
-	// number with no picture has no entry). Never null.
-	FaviconIcons map[int32]string `json:"faviconIcons"`
-	Confidence   string           `json:"confidence"`
+	// FaviconIcons: on create and update only, NEW pictures of site icons,
+	// keyed by number. Pictures already stored for numbers still listed are
+	// kept. Never sent back (the Pi Zero tenet): FaviconPictured lists the
+	// numbers that have a picture, served by
+	// GET /api/discovery/detectors/{id}/site-icons/{hash}.
+	FaviconIcons    map[int32]string `json:"faviconIcons,omitempty"`
+	FaviconPictured []int32          `json:"faviconPictured"`
+	Confidence      string           `json:"confidence"`
 
 	BodyPatterns   []string `json:"bodyPatterns"`
 	TitlePatterns  []string `json:"titlePatterns"`
@@ -100,6 +104,12 @@ func (r *Router) handleDiscoveryDetectorsItem(w http.ResponseWriter, req *http.R
 			return
 		}
 		r.handleResetAllOverrides(w, req)
+		return
+	}
+
+	// GET {id}/site-icons/{hash}: a stored site icon picture (site_icon_picture.go).
+	if idPart, hashPart, ok := strings.Cut(rest, "/site-icons/"); ok {
+		r.handleDetectorSiteIcon(w, req, idPart, hashPart)
 		return
 	}
 
@@ -370,6 +380,16 @@ func (r *Router) handleUpdateDetector(w http.ResponseWriter, req *http.Request, 
 
 	d := userDetectorFromWire(id, body)
 	if existing != nil {
+		// The pictures already stored stay with their site icons (the page
+		// never has them to send back); new ones are added.
+		for h, pic := range existing.FaviconIcons {
+			if _, sent := d.FaviconIcons[h]; !sent {
+				if d.FaviconIcons == nil {
+					d.FaviconIcons = map[int32]string{}
+				}
+				d.FaviconIcons[h] = pic
+			}
+		}
 		// Update path.
 		wasStale := isOverride && discovery.OverrideStale(r.bundledDetector(id), existing)
 		d.CreatedAt = existing.CreatedAt
@@ -514,20 +534,20 @@ func (r *Router) handleResetAllOverrides(w http.ResponseWriter, _ *http.Request)
 
 func wireFromUser(u *discovery.UserDetector) detectorWire {
 	return detectorWire{
-		ID:            u.ID,
-		Name:          u.Name,
-		Icon:          u.Icon,
-		Category:      u.Category,
-		Description:   u.Description,
-		Ports:         nilToEmptyInts(u.Ports),
-		Paths:         nilToEmptyStrings(u.Paths),
-		URLPath:       u.URLPath,
-		BodyContains:  nilToEmptyStrings(u.BodyContains),
-		TitleContains: nilToEmptyStrings(u.TitleContains),
-		HeaderKeys:    nilToEmptyStrings(u.HeaderKeys),
-		FaviconHashes: nilToEmptyInt32s(u.FaviconHashes),
-		FaviconIcons:  nilToEmptyIcons(u.FaviconIcons),
-		Confidence:    u.Confidence,
+		ID:              u.ID,
+		Name:            u.Name,
+		Icon:            u.Icon,
+		Category:        u.Category,
+		Description:     u.Description,
+		Ports:           nilToEmptyInts(u.Ports),
+		Paths:           nilToEmptyStrings(u.Paths),
+		URLPath:         u.URLPath,
+		BodyContains:    nilToEmptyStrings(u.BodyContains),
+		TitleContains:   nilToEmptyStrings(u.TitleContains),
+		HeaderKeys:      nilToEmptyStrings(u.HeaderKeys),
+		FaviconHashes:   nilToEmptyInt32s(u.FaviconHashes),
+		FaviconPictured: pictured(u),
+		Confidence:      u.Confidence,
 
 		BodyPatterns:   nilToEmptyStrings(u.BodyPatterns),
 		TitlePatterns:  nilToEmptyStrings(u.TitlePatterns),
@@ -556,11 +576,16 @@ func nilToEmptyInts(s []int) []int {
 	}
 	return s
 }
-func nilToEmptyIcons(m map[int32]string) map[int32]string {
-	if m == nil {
-		return map[int32]string{}
+
+// pictured is the detector's site icon numbers that have a stored picture, in list order.
+func pictured(u *discovery.UserDetector) []int32 {
+	out := []int32{}
+	for _, h := range u.FaviconHashes {
+		if u.FaviconIcons[h] != "" {
+			out = append(out, h)
+		}
 	}
-	return m
+	return out
 }
 func nilToEmptyInt32s(s []int32) []int32 {
 	if s == nil {
@@ -580,20 +605,20 @@ func wireFromBundled(d discovery.Detector) *detectorWire {
 		return nil
 	}
 	return &detectorWire{
-		ID:            wd.ID,
-		Name:          wd.Name,
-		Icon:          wd.Icon,
-		Category:      wd.Category,
-		Description:   wd.Description,
-		Ports:         wd.Ports,
-		Paths:         wd.Paths,
-		URLPath:       wd.URLPath,
-		BodyContains:  wd.BodyContains,
-		TitleContains: wd.TitleContains,
-		HeaderKeys:    wd.HeaderKeys,
-		FaviconHashes: []int32{}, // bundled detectors don't declare hashes today
-		FaviconIcons:  map[int32]string{},
-		Confidence:    wd.Confidence,
+		ID:              wd.ID,
+		Name:            wd.Name,
+		Icon:            wd.Icon,
+		Category:        wd.Category,
+		Description:     wd.Description,
+		Ports:           wd.Ports,
+		Paths:           wd.Paths,
+		URLPath:         wd.URLPath,
+		BodyContains:    wd.BodyContains,
+		TitleContains:   wd.TitleContains,
+		HeaderKeys:      wd.HeaderKeys,
+		FaviconHashes:   []int32{}, // bundled detectors don't declare hashes today
+		FaviconPictured: []int32{},
+		Confidence:      wd.Confidence,
 
 		BodyPatterns:   wd.BodyPatterns,
 		TitlePatterns:  wd.TitlePatterns,

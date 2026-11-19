@@ -7,13 +7,14 @@
   import Icon from '@iconify/svelte';
   import FingerprintIcon from '$lib/components/FingerprintIcon.svelte';
 
-  let { dataUrl = '', fallback = '', size = 22 }: { dataUrl?: string; fallback?: string; size?: number } = $props();
+  /** src: a picture just got (a data: address) or a stored one (its admin-only address, loaded lazily). */
+  let { src = '', fallback = '', size = 22 }: { src?: string; fallback?: string; size?: number } = $props();
   let broken = $state(false);
-  $effect(() => { dataUrl; broken = false; });
+  $effect(() => { src; broken = false; });
 </script>
 
-{#if dataUrl && !broken}
-  <img class="site-icon-picture" src={dataUrl} alt="Site icon" width={size} height={size} onerror={() => (broken = true)} />
+{#if src && !broken}
+  <img class="site-icon-picture" {src} alt="Site icon" width={size} height={size} loading="lazy" onerror={() => (broken = true)} />
 {:else if fallback}
   <span title="No picture of the site's icon: this is the fingerprint's icon" data-testid="site-icon-fallback"><FingerprintIcon icon={fallback} /></span>
 {:else}

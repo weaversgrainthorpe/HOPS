@@ -80,4 +80,24 @@ describe('DetectorEditModal › Site icons', () => {
     expect(await screen.findByText('Add at least one thing to match: page text, page title, header, site icon, pattern or certificate name')).toBeTruthy();
     expect(onSave).not.toHaveBeenCalled();
   });
+  it('a stored picture loads lazily from its own address and is not sent back on save', async () => {
+    const onSave = vi.fn();
+    render(DetectorEditModal, { detector: det({ faviconIcons: undefined, faviconPictured: [111] }), onSave, onCancel: vi.fn() });
+    const img = within(screen.getByTestId('detector-site-icons')).getByAltText('Site icon') as HTMLImageElement;
+    expect(img.getAttribute('src')).toBe('/api/discovery/detectors/user/lab/site-icons/111');
+    expect(img.getAttribute('loading')).toBe('lazy');
+    expect(screen.getByText('Site icon (no picture)')).toBeTruthy(); // 222 has none
+    await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(onSave).toHaveBeenCalled());
+    expect(onSave.mock.calls[0][0]).toMatchObject({ faviconHashes: [111, 222], faviconIcons: {} });
+  });
+
+  it('a site icon got from an address with a path says the main page icon is used', async () => {
+    m.getSiteIcon.mockResolvedValue({ reached: true, dataUrl: PIC2, hash: 333, usedRoot: true });
+    render(DetectorEditModal, { detector: det(), onSave: vi.fn(), onCancel: vi.fn() });
+    await fireEvent.click(screen.getByRole('button', { name: 'Add site icon' }));
+    await fireEvent.input(screen.getByLabelText('Site address'), { target: { value: 'http://192.0.2.9/admin' } });
+    await fireEvent.click(screen.getByRole('button', { name: 'Get icon' }));
+    expect((await screen.findByTestId('detector-used-root')).textContent).toBe("HOPS uses the site's main page icon, as a scan does.");
+  });
 });

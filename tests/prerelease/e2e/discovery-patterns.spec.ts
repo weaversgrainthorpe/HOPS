@@ -146,13 +146,13 @@ test.describe('detector site icons', () => {
     await fillBasics(page, name);
     await expect(modal(page).getByLabel(/number/i)).toHaveCount(0);
     await modal(page).getByRole('button', { name: 'Add site icon' }).click();
-    await modal(page).getByLabel('Site address').fill(icons.site(id));
+    await modal(page).getByLabel('Site address').fill(await icons.site(id));
     await modal(page).getByRole('button', { name: 'Get icon' }).click();
     const chips = modal(page).getByTestId('detector-site-icons');
     await expect(chips.getByAltText('Site icon')).toHaveAttribute('src', /^data:image\/png;base64,/);
     // The same site again is refused: it is already in the list.
     await modal(page).getByRole('button', { name: 'Add site icon' }).click();
-    await modal(page).getByLabel('Site address').fill(icons.site(id));
+    await modal(page).getByLabel('Site address').fill(await icons.site(id));
     await modal(page).getByRole('button', { name: 'Get icon' }).click();
     await expect(modal(page).getByRole('alert')).toHaveText('That site icon is already in the list.');
     await modal(page).getByRole('button', { name: 'Cancel', exact: true }).first().click();
@@ -165,7 +165,9 @@ test.describe('detector site icons', () => {
     await expect(row).not.toContainText(/icon number/i);
 
     await row.getByRole('button', { name: /^Edit/ }).click();
-    await expect(modal(page).getByTestId('detector-site-icons').getByAltText('Site icon')).toBeVisible();
+    const stored = modal(page).getByTestId('detector-site-icons').getByAltText('Site icon');
+    await expect(stored).toHaveAttribute('src', /\/site-icons\/-?\d+$/);
+    await expect.poll(() => stored.evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth)).toBe(16);
     await modal(page).getByRole('button', { name: 'Remove site icon 1' }).click();
     await expect(modal(page).getByTestId('detector-site-icons')).toHaveCount(0);
     await modal(page).getByRole('button', { name: 'Save' }).click();

@@ -127,7 +127,7 @@
       titleContains: d.titleContains ?? [],
       headerKeys: d.headerKeys ?? [],
       faviconHashes: d.faviconHashes ?? [],
-      faviconIcons: d.faviconIcons ?? {},
+      faviconPictured: d.faviconPictured ?? [],
       bodyPatterns: d.bodyPatterns ?? [],
       titlePatterns: d.titlePatterns ?? [],
       headerPatterns: d.headerPatterns ?? [],
@@ -341,8 +341,8 @@
       titleContains: d.titleContains,
       headerKeys: d.headerKeys,
       faviconHashes: d.faviconHashes,
-      // The pictures go with their site icons, or a save would drop them.
-      faviconIcons: d.faviconIcons ?? {},
+      // No new pictures: the stored ones stay with their site icons on the server.
+      faviconIcons: {},
       bodyPatterns: d.bodyPatterns,
       titlePatterns: d.titlePatterns,
       headerPatterns: d.headerPatterns,

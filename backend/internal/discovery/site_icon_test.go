@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -115,5 +116,94 @@ func TestLookup_FaviconRedirectElsewhereRefused(t *testing.T) {
 	}
 	if l := lookupOf(t, srv.URL, LookupDeps{Fingerprint: store.LookupFingerprint}); l.App != "My Photos" {
 		t.Errorf("lookup: %+v, want the fingerprint (the redirect elsewhere must not be followed)", l)
+	}
+}
+
+// Fix round 1 (I1): Get icon reads the site's main page as a scan does, so
+// its number is always the scan's number for that port.
+
+// scanNumber scans srv once (a fresh store) and returns the stored number.
+func scanNumber(t *testing.T, srv *httptest.Server) (int32, bool) {
+	t.Helper()
+	withBuiltins(t, nil)
+	o, store, _ := newLimitsOrchestrator(t)
+	return storedNumber(t, scanOne(t, o, store, "s1", srv, coreDetectors(), nil))
+}
+
+func TestSiteIconAt_MatchesScan_Normal(t *testing.T) {
+	srv := pathSite(t, map[string]http.HandlerFunc{
+		"/":         serveBytes("text/html", []byte(loginPage)),
+		"/icon.png": serveBytes("image/png", fakeIcon),
+	})
+	r := siteIconOf(t, srv.URL)
+	want, ok := scanNumber(t, srv)
+	if !ok || r.Hash == nil || *r.Hash != want || r.UsedRoot {
+		t.Fatalf("site icon %+v, scan %d (%v)", r, want, ok)
+	}
+}
+
+// A typed path whose page declares another icon than the main page: the main
+// page's icon is used (and said), as a scan uses it.
+func TestSiteIconAt_MatchesScan_TypedPath(t *testing.T) {
+	srv := pathSite(t, map[string]http.HandlerFunc{
+		"/":          serveBytes("text/html", []byte(loginPage)),
+		"/icon.png":  serveBytes("image/png", fakeIcon),
+		"/admin":     serveBytes("text/html", []byte(`<html><head><link rel="icon" href="/other.png"></head></html>`)),
+		"/other.png": serveBytes("image/png", otherIcon),
+	})
+	r := siteIconOf(t, srv.URL+"/admin?tab=1")
+	want, ok := scanNumber(t, srv)
+	if !ok || r.Hash == nil || *r.Hash != want {
+		t.Fatalf("site icon %+v, scan %d (%v)", r, want, ok)
+	}
+	if *r.Hash != faviconHashOf(fakeIcon) || !r.UsedRoot {
+		t.Errorf("want the main page's icon and usedRoot: %+v", r)
+	}
+}
+
+// The main page redirects on the same host: followed once, as a scan does.
+func TestSiteIconAt_MatchesScan_SameHostRedirect(t *testing.T) {
+	srv := pathSite(t, map[string]http.HandlerFunc{
+		"/":         redirectTo("/login"),
+		"/login":    serveBytes("text/html", []byte(loginPage)),
+		"/icon.png": serveBytes("image/png", fakeIcon),
+	})
+	r := siteIconOf(t, srv.URL)
+	want, ok := scanNumber(t, srv)
+	if !ok || r.Hash == nil || *r.Hash != want {
+		t.Fatalf("site icon %+v, scan %d (%v)", r, want, ok)
+	}
+}
+
+// The main page redirects to another port: no icon to save (a scan of this
+// port makes no number either), and the answer names where it goes.
+func TestSiteIconAt_RedirectToAnotherPort(t *testing.T) {
+	other := pathSite(t, map[string]http.HandlerFunc{
+		"/":         serveBytes("text/html", []byte(loginPage)),
+		"/icon.png": serveBytes("image/png", fakeIcon),
+	})
+	srv := pathSite(t, map[string]http.HandlerFunc{"/": redirectTo(other.URL + "/")})
+	r := siteIconOf(t, srv.URL)
+	if r.Problem != SiteIconElsewhere || r.Hash != nil || r.DataURL != "" || r.Elsewhere != strings.TrimPrefix(other.URL, "http://") {
+		t.Fatalf("got %+v, want elsewhere %s", r, other.URL)
+	}
+	// A scan of this port: no row, or a row with no number. Either way no
+	// number that Get icon would have had to match.
+	withBuiltins(t, nil)
+	o, store, _ := newLimitsOrchestrator(t)
+	if _, err := store.CreateScan("s1", "192.0.2.0/30", "normal", "", "", 0); err != nil {
+		t.Fatal(err)
+	}
+	su := mustURL(t, srv.URL)
+	port, _ := strconv.Atoi(su.Port())
+	o.probeHost(context.Background(), "s1", su.Hostname(), []int{port}, nil, coreDetectors(), nil)
+	rs, err := store.ListResults("s1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, row := range rs {
+		if n, ok := storedNumber(t, row); ok {
+			t.Errorf("scan made number %d for a port whose main page redirects elsewhere", n)
+		}
 	}
 }

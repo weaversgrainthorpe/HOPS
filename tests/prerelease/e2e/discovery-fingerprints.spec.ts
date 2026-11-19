@@ -63,7 +63,7 @@ test('add (by the site\'s address), edit and delete a fingerprint; its site icon
   await page.getByRole('button', { name: 'Add fingerprint' }).click();
   await expect(modal(page)).toBeVisible();
   await expect(modal(page).getByLabel(/number/i)).toHaveCount(0);
-  await getIcon(page, icons.site(id));
+  await getIcon(page, await icons.site(id));
   await expect(modal(page).getByTestId('fp-site-icon').getByAltText('Site icon')).toHaveAttribute('src', /^data:image\/png;base64,/);
   await modal(page).getByLabel(/^Name/).fill(name);
   await modal(page).getByLabel('Category').selectOption('other');
@@ -79,21 +79,26 @@ test('add (by the site\'s address), edit and delete a fingerprint; its site icon
 
   const row = rowFor(page, name);
   await expect(row).toBeVisible();
-  await expect(row.locator('td.site-icon-cell img')).toHaveAttribute('src', /^data:image\/png;base64,/);
+  // The list carries no picture: each loads from its own admin-only address, and really draws.
+  const listImg = row.locator('td.site-icon-cell img');
+  await expect(listImg).toHaveAttribute('src', /^\/api\/discovery\/fingerprints\/-?\d+\/site-icon$/);
+  await expect.poll(() => listImg.evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth)).toBe(16);
+  const listBody = await (await page.request.get('/api/discovery/fingerprints')).text();
+  expect(listBody).not.toContain('data:');
   await expect(row).toContainText('Yours');
   await expect(page.getByRole('columnheader', { name: 'Site icon' })).toBeVisible();
   await expect(page.getByRole('columnheader', { name: /number/i })).toHaveCount(0);
 
   // The same site again: already recognised, with a link to it; Create is off.
   await page.getByRole('button', { name: 'Add fingerprint' }).click();
-  await getIcon(page, icons.site(id));
+  await getIcon(page, await icons.site(id));
   await expect(modal(page).getByRole('link', { name: `Already recognised as "${name}"` })).toBeVisible();
   await expect(modal(page).getByRole('button', { name: 'Create' })).toBeDisabled();
   await modal(page).getByRole('button', { name: 'Cancel' }).click();
 
   // Edit: the stored picture shows read-only (no address), the name changes.
   await page.getByRole('button', { name: `Edit ${name}` }).click();
-  await expect(modal(page).getByTestId('fp-site-icon').getByAltText('Site icon')).toHaveAttribute('src', /^data:image\/png;base64,/);
+  await expect(modal(page).getByTestId('fp-site-icon').getByAltText('Site icon')).toHaveAttribute('src', /\/site-icon$/);
   await expect(modal(page).getByLabel('Site address')).toHaveCount(0);
   const renamed = `${name} renamed`;
   await modal(page).getByLabel(/^Name/).fill(renamed);
@@ -138,6 +143,15 @@ test('an unknown category: the form resets it to Other and says so; the server s
   });
   expect(res.status()).toBe(400);
   expect(await res.text()).toContain('unknown category');
+});
+
+test('an address with a path uses the site\'s main page icon and says so', async ({ page }) => {
+  const id = `path${Date.now().toString(36)}`;
+  await page.goto(PAGE);
+  await page.getByRole('button', { name: 'Add fingerprint' }).click();
+  await getIcon(page, `${await icons.site(id)}admin?from=e2e`);
+  await expect(modal(page).getByTestId('fp-used-root')).toHaveText("HOPS uses the site's main page icon, as a scan does.");
+  await modal(page).getByRole('button', { name: 'Cancel' }).click();
 });
 
 test('Get icon says plainly when the address doesn\'t answer or the site has no icon; Create first asks for the icon', async ({ page }) => {

@@ -6,15 +6,15 @@ import { deflateSync } from 'node:zlib';
 import type { Page } from '@playwright/test';
 import { getCsrfToken } from '../helpers';
 
-// Task 89: a fixture web site on loopback only (netguard allows loopback), never a real site, for
-// Get icon (Add fingerprint, a detector's Add site icon). Each site /site/<id> declares its own icon
-// /icon/<id>.png (fresh bytes per run, so its icon is new to HOPS); /plain has no icon. There is no
-// /favicon.ico, so a site's icon is the one its page declares.
+// Task 89: fixture web sites on loopback only (netguard allows loopback), never a real site, for Get
+// icon (Add fingerprint, a detector's Add site icon). Get icon reads a site's MAIN page "/", as a scan
+// does, so each site is its own server (its own port): its main page declares /icon.png, a PNG with a
+// colour picked per site and run, so its icon is new to HOPS. `plain` is a site with no icon. There is
+// no /favicon.ico, so a site's icon is the one its main page declares.
 
 export interface IconSite {
-  base: string;
-  /** The address of a site with its own icon. */
-  site(id: string): string;
+  /** The address (http://127.0.0.1:<port>/) of a site with its own icon, started on first use. */
+  site(id: string): Promise<string>;
   /** The address of a site with no icon. */
   plain: string;
   /** An address where nothing answers. */
@@ -22,24 +22,18 @@ export interface IconSite {
   close(): Promise<void>;
 }
 
+async function listen(handler: http.RequestListener): Promise<{ server: http.Server; base: string }> {
+  const server = http.createServer(handler);
+  await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok));
+  return { server, base: `http://127.0.0.1:${(server.address() as AddressInfo).port}/` };
+}
+
 export async function startIconSite(): Promise<IconSite> {
   const salt = randomBytes(8).toString('hex');
-  const png = (id: string) => solidPng(createHash('sha256').update(`${id}-${salt}`).digest().subarray(0, 3));
-  const server = http.createServer((req, res) => {
-    const url = req.url ?? '/';
-    let m = /^\/site\/([\w-]+)$/.exec(url);
-    if (m) {
-      res.writeHead(200, { 'Content-Type': 'text/html' });
-      res.end(`<html><head><title>Fixture ${m[1]}</title><link rel="icon" href="/icon/${m[1]}.png"></head><body>fixture</body></html>`);
-      return;
-    }
-    m = /^\/icon\/([\w-]+)\.png$/.exec(url);
-    if (m) {
-      res.writeHead(200, { 'Content-Type': 'image/png' });
-      res.end(png(m[1]));
-      return;
-    }
-    if (url === '/plain') {
+  const servers: http.Server[] = [];
+  const sites = new Map<string, Promise<string>>();
+  const plain = await listen((req, res) => {
+    if (req.url === '/') {
       res.writeHead(200, { 'Content-Type': 'text/html' });
       res.end('<html><head><title>Plain</title></head><body>no icon here</body></html>');
       return;
@@ -47,18 +41,40 @@ export async function startIconSite(): Promise<IconSite> {
     res.writeHead(404);
     res.end();
   });
-  await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok));
-  const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  servers.push(plain.server);
   const l = net.createServer();
   await new Promise<void>((ok) => l.listen(0, '127.0.0.1', ok));
   const closedPort = (l.address() as AddressInfo).port;
   await new Promise((ok) => l.close(ok));
   return {
-    base,
-    site: (id) => `${base}/site/${id}`,
-    plain: `${base}/plain`,
+    site(id) {
+      let p = sites.get(id);
+      if (!p) {
+        const icon = solidPng(createHash('sha256').update(`${id}-${salt}`).digest().subarray(0, 3));
+        p = listen((req, res) => {
+          if (req.url === '/') {
+            res.writeHead(200, { 'Content-Type': 'text/html' });
+            res.end(`<html><head><title>Fixture ${id}</title><link rel="icon" href="/icon.png"></head><body>fixture</body></html>`);
+          } else if (req.url === '/icon.png') {
+            res.writeHead(200, { 'Content-Type': 'image/png' });
+            res.end(icon);
+          } else {
+            res.writeHead(404);
+            res.end();
+          }
+        }).then(({ server, base }) => {
+          servers.push(server);
+          return base;
+        });
+        sites.set(id, p);
+      }
+      return p;
+    },
+    plain: plain.base,
     closed: `http://127.0.0.1:${closedPort}/`,
-    close: () => new Promise<void>((ok) => server.close(() => ok())),
+    close: async () => {
+      await Promise.all(servers.map((s) => new Promise<void>((ok) => s.close(() => ok()))));
+    },
   };
 }
 
