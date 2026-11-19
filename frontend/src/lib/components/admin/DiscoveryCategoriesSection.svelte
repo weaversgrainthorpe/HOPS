@@ -72,10 +72,12 @@
   }
 
 
-  // Every category has an icon (owner rulings AI3 and Task 82): asked for in Add a category and Edit….
-  async function create(name: string, icon: string) {
-    await createDiscoveryCategory({ name, icon });
+  // Every category has an icon (owner rulings AI3, Task 82 and Task 85): a new one gets the folder, and
+  // Edit… (opened straight after Add category) changes it. Resolves to the new category's id (its slug).
+  async function create(name: string, icon: string): Promise<string> {
+    const made = await createDiscoveryCategory({ name, icon });
     await changed();
+    return made.slug;
   }
   async function save(id: string, change: { name?: string; icon?: string }) {
     await updateDiscoveryCategory(id, change);

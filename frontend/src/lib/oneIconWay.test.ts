@@ -45,8 +45,8 @@ describe('one way to choose an icon', () => {
 			'lib/components/admin/TabEditModal.svelte',
 			'lib/components/admin/DetectorEditModal.svelte',
 			'lib/components/FingerprintModal.svelte',
-			// Every category has an icon, of every kind (owner rulings AI3 and Task 82): Add a category and Edit category.
-			'lib/components/admin/CategoryAddForm.svelte',
+			// Every category has an icon, of every kind (owner rulings AI3 and Task 82): set in Edit category
+			// (which opens straight after Add category, Task 85; the add form itself is Name only).
 			'lib/components/admin/CategoryEditDialog.svelte'
 		]) {
 			expect(read(rel), rel).toMatch(/<TileIconField\b/);

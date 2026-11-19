@@ -1,9 +1,11 @@
 <script lang="ts">
   import { errorReason } from '$lib/utils/errors';
   /**
-   * THE "Edit category" dialog (owner rulings AI3 and Task 82, 2026-11-19), opened by Edit… on a row of
-   * Your categories (YourCategories) on Settings › Icons, Settings › Backgrounds and Settings › Discovery
-   * › Detectors: the same dialog for all three, laid out as the Edit picture dialog (EditPictureDialog).
+   * THE "Edit category" dialog (owner rulings AI3, Task 82 and Task 85, 2026-11-19), opened by Edit… on a
+   * row of Your categories (YourCategories) on Settings › Icons, Settings › Backgrounds and Settings ›
+   * Discovery › Detectors, and straight after Add category there (the add form asks the Name only; the
+   * icon is chosen here, and Cancel keeps the kind's folder): the same dialog for all three, laid out as
+   * the Edit picture dialog (EditPictureDialog).
    * Every category has an icon, of every kind, so all three have the same fields:
    *   - Name, checked as the server checks it (`nameProblem`, and not another category's name);
    *   - Icon: THE icon field (TileIconField › the one icon editor, with search, Browse and Upload, titled

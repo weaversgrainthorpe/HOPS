@@ -4,11 +4,13 @@
    * Backgrounds and Settings › Discovery › Detectors draw exactly this, and only the data differs. Your
    * own categories, each with its own icon (a stored picture drawn as an image), what it holds, Edit…
    * (CategoryEditDialog: Name and Icon) and Delete (the page's CategoryDeleteDialog, with the in-use
-   * question and Locate); the "Add a category" form (CategoryAddForm: Name and Icon; the pickers draw it
-   * too, name only); the hint; and every failure. The heading names the kind ("Your icon categories"),
+   * question and Locate); the "Add a category" form (CategoryAddForm: one row, Name and Add category; the
+   * pickers draw it too), after which Edit… opens straight away on the new category so its icon can be
+   * chosen (Task 85; Cancel keeps the kind's folder); the hint; and every failure. The heading names the kind ("Your icon categories"),
    * so the three lists are never mixed up: they are independent, and every category, of every kind,
    * has an icon.
    */
+  import { tick } from 'svelte';
   import Icon from '@iconify/svelte';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import CategoryEditDialog from '$lib/components/admin/CategoryEditDialog.svelte';
@@ -38,8 +40,8 @@
     hasBuiltIns: boolean;
     /** A category is being deleted. */
     busy?: boolean;
-    /** Adds a category called `name` with `icon` and reloads what lists it; a failure throws. */
-    create: (name: string, icon: string) => Promise<string | void>;
+    /** Adds a category called `name` with `icon` and reloads what lists it; resolves to the new category's id. A failure throws. */
+    create: (name: string, icon: string) => Promise<string>;
     /** Saves Edit…'s changes (the name, the icon or both) and reloads what lists it; a failure throws. */
     save: (id: string, change: { name?: string; icon?: string }) => Promise<void>;
     /** Delete was pressed for `c`. */
@@ -53,6 +55,17 @@
   }: Props = $props();
 
   let editing = $state<Category | null>(null);
+  // A category was added but isn't in the reloaded list, so its Edit… couldn't open (never silent).
+  let addedMissing = $state('');
+
+  // After Add category: THE Edit category dialog opens on the new one (Task 85), to choose its icon.
+  async function added(c: { name: string; id: string }) {
+    addedMissing = '';
+    await tick();
+    const made = categories.find((x) => x.id === c.id);
+    if (made) editing = made;
+    else addedMissing = `"${c.name}" was added, but it isn't in the list below, so its icon can't be chosen yet. Reload the page, then use Edit… on it.`;
+  }
 
   const count = (n: number) => `${n} ${n === 1 ? noun.one : noun.many}`;
   const countOf = (c: Category) => (countText ? countText(c) : count(counts.get(c.id) ?? 0));
@@ -102,7 +115,8 @@
         {/each}
       </ul>
     {/if}
-    <CategoryAddForm {takenNames} {kind} {create} spaced={categories.length === 0} />
+    <CategoryAddForm {takenNames} {kind} {create} spaced={categories.length === 0} onadded={(c) => void added(c)} />
+    {#if addedMissing}<p class="field-error" role="alert" data-testid="category-added-missing">{addedMissing}</p>{/if}
     {#if hasBuiltIns}
       <p class="hint">Built-in categories can't be changed or deleted, but you can use them.</p>
     {/if}

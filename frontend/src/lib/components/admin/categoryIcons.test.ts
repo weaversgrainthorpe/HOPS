@@ -3,9 +3,11 @@ import { render, screen, fireEvent, waitFor, within } from '@testing-library/sve
 
 // Task 82 (owner ruling 2026-11-19): every category has an icon, of every kind. Icon, background and
 // detector categories are added and edited with the same form and dialog (YourCategories,
-// CategoryAddForm, CategoryEditDialog); only the data differs. The icon field opens the one icon editor,
-// titled with what the icon is for; an upload there goes into Uploads with no question. A picker's add
-// form asks the Name only, with one line saying where to change the icon.
+// CategoryAddForm, CategoryEditDialog); only the data differs. Task 85: the add form is one row (Name,
+// then Add category) with no Icon field; on a Settings page THE Edit category dialog opens straight after
+// on the new category, where the icon field opens the one icon editor, titled with what the icon is for;
+// an upload there goes into Uploads with no question. In a picker no Edit dialog opens (one line says
+// where to change the icon).
 const api = vi.hoisted(() => ({
 	getIcons: vi.fn(),
 	getIconCategories: vi.fn(),
@@ -39,8 +41,8 @@ beforeEach(() => {
 
 const DEFAULTS: Record<CategoryKind, string> = { icon: 'mdi:folder', background: 'mdi:folder-image', detector: 'mdi:folder' };
 
-function section(kind: CategoryKind) {
-	const create = vi.fn().mockResolvedValue(undefined);
+function section(kind: CategoryKind, newId = 'pets') {
+	const create = vi.fn().mockResolvedValue(newId);
 	const save = vi.fn().mockResolvedValue(undefined);
 	render(YourCategories, {
 		props: {
@@ -93,26 +95,59 @@ for (const kind of ['icon', 'background', 'detector'] as const) {
 			expect(list.querySelector('[data-category-icon="mdi:dog"]')!.hasAttribute('data-picture-unavailable')).toBe(false);
 		});
 
-		it('Add a category asks for Name and Icon (starting with the kind’s folder) and sends the icon', async () => {
-			const { create } = section(kind);
+		it('Add a category is one row: the Name box, then Add category; no Icon field (Task 85)', () => {
+			section(kind);
 			const form = document.querySelector('[data-category-add-form]') as HTMLElement;
-			expect(within(form).getByText('Icon')).toBeTruthy();
-			expect(within(form).getByTestId('icon-summary-text').textContent).toContain(DEFAULTS[kind]);
-			expect(within(form).queryByRole('button', { name: 'No icon' })).toBeNull();
+			expect(within(form).getByRole('heading', { name: 'Add a category' })).toBeTruthy();
+			const row = form.querySelector('[data-category-add-row]') as HTMLElement;
+			expect(row).toBeTruthy();
+			// The box first (left), the button last (right), both in the one row.
+			expect(row.firstElementChild!.querySelector('input[aria-label="New category name"]')).toBeTruthy();
+			expect(row.lastElementChild!.textContent).toContain('Add category');
+			expect(row.lastElementChild!.tagName).toBe('BUTTON');
+			expect(within(form).queryByText('Icon')).toBeNull();
+			expect(within(form).queryByRole('button', { name: /Edit icon/ })).toBeNull();
+			expect(within(form).queryByTestId('icon-summary-text')).toBeNull();
 			expect(within(form).queryByTestId('category-icon-note')).toBeNull();
-			await fireEvent.input(within(form).getByRole('textbox', { name: 'New category name' }), { target: { value: 'Holidays' } });
-			await fireEvent.click(within(form).getByRole('button', { name: /Edit icon/ }));
-			await chooseInEditor(`Icon for the new ${kind} category`, 'mdi:beach');
-			await fireEvent.click(within(form).getByRole('button', { name: 'Add category' }));
-			await waitFor(() => expect(create).toHaveBeenCalledWith('Holidays', 'mdi:beach'));
 		});
 
-		it('Add a category with the icon left alone sends the kind’s folder', async () => {
-			const { create } = section(kind);
+		it('Add category sends the kind’s folder, then THE Edit category dialog opens on the new one; Cancel keeps the folder', async () => {
+			const { create, save } = section(kind, 'pets');
 			const form = document.querySelector('[data-category-add-form]') as HTMLElement;
 			await fireEvent.input(within(form).getByRole('textbox', { name: 'New category name' }), { target: { value: 'Plain' } });
 			await fireEvent.click(within(form).getByRole('button', { name: 'Add category' }));
 			await waitFor(() => expect(create).toHaveBeenCalledWith('Plain', DEFAULTS[kind]));
+			// (This test's list doesn't reload, so the "new" category is the existing row with the returned id.)
+			const dlg = await screen.findByRole('dialog', { name: 'Edit category' });
+			expect((within(dlg).getByRole('textbox', { name: 'Name' }) as HTMLInputElement).value).toBe('Pets');
+			expect(within(dlg).getByTestId('icon-summary-text').textContent).toContain('mdi:dog');
+			await fireEvent.click(within(dlg).getByRole('button', { name: 'Cancel' }));
+			await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Edit category' })).toBeNull());
+			expect(save).not.toHaveBeenCalled();
+			expect(screen.queryByTestId('category-added-missing')).toBeNull();
+		});
+
+		it('the icon is chosen in the Edit dialog that opens after Add category', async () => {
+			const { save } = section(kind, 'pets');
+			const form = document.querySelector('[data-category-add-form]') as HTMLElement;
+			await fireEvent.input(within(form).getByRole('textbox', { name: 'New category name' }), { target: { value: 'Holidays' } });
+			await fireEvent.click(within(form).getByRole('button', { name: 'Add category' }));
+			const dlg = await screen.findByRole('dialog', { name: 'Edit category' });
+			await fireEvent.click(within(dlg).getByRole('button', { name: /Edit icon/ }));
+			await chooseInEditor(`Icon for ${kind} category "Pets"`, 'mdi:beach');
+			await fireEvent.click(within(dlg).getByRole('button', { name: 'Save' }));
+			await waitFor(() => expect(save).toHaveBeenCalledWith('pets', { icon: 'mdi:beach' }));
+		});
+
+		it('a new category missing from the reloaded list is said, visibly; no Edit dialog (never silent)', async () => {
+			section(kind, 'gone');
+			const form = document.querySelector('[data-category-add-form]') as HTMLElement;
+			await fireEvent.input(within(form).getByRole('textbox', { name: 'New category name' }), { target: { value: 'Lost' } });
+			await fireEvent.click(within(form).getByRole('button', { name: 'Add category' }));
+			const err = await screen.findByTestId('category-added-missing');
+			expect(err.getAttribute('role')).toBe('alert');
+			expect(err.textContent).toBe(`"Lost" was added, but it isn't in the list below, so its icon can't be chosen yet. Reload the page, then use Edit… on it.`);
+			expect(screen.queryByRole('dialog', { name: 'Edit category' })).toBeNull();
 		});
 
 		it('Edit… changes Name and Icon; the editor’s title names the category', async () => {
@@ -152,23 +187,25 @@ for (const kind of ['icon', 'background', 'detector'] as const) {
 	});
 }
 
-describe('a picker’s add form: the Name only (no icon editor inside a picker inside an icon editor)', () => {
+describe('a picker’s add form: the same one row, and no Edit dialog (no icon editor inside a picker inside an icon editor)', () => {
 	for (const [kind, place, icon] of [
 		['icon', 'Settings › Icons', 'mdi:folder'],
 		['background', 'Settings › Backgrounds', 'mdi:folder-image']
 	] as const) {
-		it(`${kind}: no Icon field, the one line, and the new category gets the kind’s folder`, async () => {
+		it(`${kind}: one row, no Icon field, the one line, the kind’s folder, and no Edit dialog after adding`, async () => {
 			const create = vi.fn().mockResolvedValue('new-id');
 			const onadded = vi.fn();
 			render(CategoryAddForm, { props: { kind, inPicker: true, takenNames: [], create, onadded } });
 			const form = document.querySelector('[data-category-add-form]') as HTMLElement;
 			expect(within(form).queryByText('Icon')).toBeNull();
 			expect(within(form).queryByRole('button', { name: /Edit icon/ })).toBeNull();
+			expect(form.querySelector('[data-category-add-row]')!.lastElementChild!.textContent).toContain('Add category');
 			expect(within(form).getByTestId('category-icon-note').textContent).toBe(`It gets the folder icon. Change it with Edit… in ${place}.`);
 			await fireEvent.input(within(form).getByRole('textbox', { name: 'New category name' }), { target: { value: 'Trips' } });
 			await fireEvent.click(within(form).getByRole('button', { name: 'Add category' }));
 			await waitFor(() => expect(create).toHaveBeenCalledWith('Trips', icon));
 			expect(onadded).toHaveBeenCalledWith({ name: 'Trips', id: 'new-id' });
+			expect(screen.queryByRole('dialog')).toBeNull();
 		});
 	}
 });

@@ -95,8 +95,9 @@
     hasBuiltIns={true}
     busy={catBusy}
     create={async (name, icon) => {
-      await addBackgroundCategory(name, icon);
+      const id = await addBackgroundCategory(name, icon);
       await reloadList();
+      return id;
     }}
     save={saveCategory}
     ondelete={(c) => void catDeleter?.remove(c, mineCounts.get(c.id) ?? 0)}

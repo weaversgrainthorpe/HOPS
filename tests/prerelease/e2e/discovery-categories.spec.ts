@@ -25,7 +25,7 @@ test.afterEach(async ({ page, context }) => {
 
 const section = (page: Page) => page.locator('section', { has: page.getByRole('heading', { name: 'Your detector categories', level: 3 }) });
 
-test('Discovery: add a category with an icon, edit it, use it on a fingerprint, delete it moving its uses to Other', async ({ page }) => {
+test('Discovery: add a category, set its icon in the Edit… that opens, edit it, use it on a fingerprint, delete it moving its uses to Other', async ({ page }) => {
   const p = `dc${Date.now().toString(36)}`;
   const firstName = `Bench ${p}`;
   const categoryName = `Lab ${p}`;
@@ -37,18 +37,25 @@ test('Discovery: add a category with an icon, edit it, use it on a fingerprint, 
   const s = section(page);
   await expect(s).toBeVisible();
   await expect(s.getByText("Built-in categories can't be changed or deleted, but you can use them.")).toBeVisible();
-  // The add form: Name, then THE icon field (starting on the folder), then Add category.
+  // The add form (Task 85): one row, Name then Add category; no Icon field.
   const form = s.locator('[data-category-add-form]');
+  await expect(form.getByTestId('icon-summary-text')).toHaveCount(0);
   await form.getByLabel('New category name').fill(firstName);
-  await expect(form.getByTestId('icon-summary-text')).toHaveText('mdi:folder');
-  await form.getByRole('button', { name: /Edit icon/ }).click();
-  // The icon editor's title says what the icon is for (Task 82).
-  let iconDlg = page.getByRole('dialog', { name: 'Icon for the new detector category' });
-  await iconDlg.getByRole('combobox', { name: /Iconify icon name/ }).fill('mdi:flask');
-  await iconDlg.getByRole('button', { name: 'Save', exact: true }).click();
-  await expect(form.getByTestId('icon-summary-text')).toHaveText('mdi:flask');
   made.categoryName = firstName;
   await form.getByRole('button', { name: 'Add category' }).click();
+  // THE Edit category dialog opens straight away on the new one, with the folder; the icon is chosen there.
+  let edit = page.getByRole('dialog', { name: 'Edit category' });
+  await expect(edit.getByLabel('Name', { exact: true })).toHaveValue(firstName);
+  await expect(edit.getByTestId('icon-summary-text')).toHaveText('mdi:folder');
+  await edit.getByRole('button', { name: /Edit icon/ }).click();
+  // The icon editor's title says what the icon is for (Task 82).
+  let iconDlg = page.getByRole('dialog', { name: `Icon for detector category "${firstName}"` });
+  await iconDlg.getByRole('combobox', { name: /Iconify icon name/ }).fill('mdi:flask');
+  await iconDlg.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(iconDlg).toHaveCount(0);
+  await expect(edit.getByTestId('icon-summary-text')).toHaveText('mdi:flask');
+  await edit.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(edit).toHaveCount(0);
   const list = s.getByRole('list', { name: 'Your detector categories' });
   const firstRow = list.getByRole('listitem').filter({ hasText: firstName });
   await expect(firstRow).toContainText('0 detectors · 0 fingerprints · 0 scan results');
@@ -57,7 +64,7 @@ test('Discovery: add a category with an icon, edit it, use it on a fingerprint, 
 
   // Edit…: one dialog with Name and Icon, Cancel and Save.
   await s.getByRole('button', { name: `Edit category ${firstName}` }).click();
-  const edit = page.getByRole('dialog', { name: 'Edit category' });
+  edit = page.getByRole('dialog', { name: 'Edit category' });
   await expect(edit.getByRole('button', { name: 'Cancel' })).toBeVisible();
   await edit.getByLabel('Name', { exact: true }).fill(categoryName);
   await edit.getByRole('button', { name: /Edit icon/ }).click();
@@ -141,7 +148,7 @@ const kindSection = (page: Page, kind: 'icon' | 'background') =>
   page.locator('section', { has: page.getByRole('heading', { name: `Your ${kind} categories`, level: 3 }) });
 
 for (const kind of ['icon', 'background'] as const) {
-  test(`Settings › ${kind === 'icon' ? 'Icons' : 'Backgrounds'}: add a category with an icon, edit it, upload its icon (into Uploads, no question)`, async ({ page }) => {
+  test(`Settings › ${kind === 'icon' ? 'Icons' : 'Backgrounds'}: add a category, Edit… opens to set its icon, upload its icon (into Uploads, no question)`, async ({ page }) => {
     const p = `${kind[0]}k${Date.now().toString(36)}`;
     // The same name in both lists, on purpose: they are independent.
     const name = `Same ${p}`;
@@ -159,28 +166,30 @@ for (const kind of ['icon', 'background'] as const) {
     await page.goto(kind === 'icon' ? '/settings/icons' : '/settings/backgrounds');
     const s = kindSection(page, kind);
     await expect(s).toBeVisible();
-    // Add a category: Name and Icon (starting on the kind's folder).
+    // Add a category (Task 85): one row, Name then Add category; it gets the kind's folder.
     const form = s.locator('[data-category-add-form]');
+    await expect(form.getByTestId('icon-summary-text')).toHaveCount(0);
     await form.getByLabel('New category name').fill(name);
-    await expect(form.getByTestId('icon-summary-text')).toHaveText(folder);
-    await form.getByRole('button', { name: /Edit icon/ }).click();
-    let iconDlg = page.getByRole('dialog', { name: `Icon for the new ${kind} category` });
-    await iconDlg.getByRole('combobox', { name: /Iconify icon name/ }).fill('mdi:flask');
-    await iconDlg.getByRole('button', { name: 'Save', exact: true }).click();
-    await expect(iconDlg).toHaveCount(0);
-    await expect(form.getByTestId('icon-summary-text')).toHaveText('mdi:flask');
     if (kind === 'icon') madeKinds.iconCat = name;
     else madeKinds.bgCat = name;
     await form.getByRole('button', { name: 'Add category' }).click();
     const list = s.getByRole('list', { name: `Your ${kind} categories` });
     const row = list.getByRole('listitem').filter({ hasText: name });
-    await expect(row.locator('[data-category-icon]')).toHaveAttribute('data-category-icon', 'mdi:flask');
+    await expect(row.locator('[data-category-icon]')).toHaveAttribute('data-category-icon', folder);
+
+    // THE Edit category dialog opens straight away on it; Cancel keeps the folder.
+    let edit = page.getByRole('dialog', { name: 'Edit category' });
+    await expect(edit.getByLabel('Name', { exact: true })).toHaveValue(name);
+    await expect(edit.getByTestId('icon-summary-text')).toHaveText(folder);
+    await edit.getByRole('button', { name: 'Cancel' }).click();
+    await expect(edit).toHaveCount(0);
+    await expect(row.locator('[data-category-icon]')).toHaveAttribute('data-category-icon', folder);
 
     // Edit…: Name and Icon; upload a picture in the icon editor.
     await s.getByRole('button', { name: `Edit category ${name}` }).click();
-    const edit = page.getByRole('dialog', { name: 'Edit category' });
+    edit = page.getByRole('dialog', { name: 'Edit category' });
     await edit.getByRole('button', { name: /Edit icon/ }).click();
-    iconDlg = page.getByRole('dialog', { name: `Icon for ${kind} category "${name}"` });
+    const iconDlg = page.getByRole('dialog', { name: `Icon for ${kind} category "${name}"` });
     await expect(iconDlg.getByTestId('icon-upload-hint')).toContainText('Uploaded pictures go into Your icons › Uploads.');
     await iconDlg.getByLabel('Upload custom icon image').setInputFiles({ name: `${picName}.png`, mimeType: 'image/png', buffer: PNG });
     await expect(page.getByText(`Uploaded "${picName}" to`)).toBeVisible();

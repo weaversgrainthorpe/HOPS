@@ -847,6 +847,13 @@ describe('Settings › Backgrounds: Your categories', () => {
 			const opts = [...(document.getElementById(id) as HTMLSelectElement).options].map((o) => o.value);
 			expect(opts).toContain('new1');
 		}
+		// Then THE Edit category dialog opens on it, to choose its icon (Task 85); Cancel keeps the folder.
+		const dlg = await screen.findByRole('dialog', { name: 'Edit category' });
+		expect((within(dlg).getByLabelText('Name') as HTMLInputElement).value).toBe('Fresh');
+		expect(within(dlg).getByTestId('icon-summary-text').textContent).toContain('mdi:folder-image');
+		await fireEvent.click(within(dlg).getByRole('button', { name: 'Cancel' }));
+		await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Edit category' })).toBeNull());
+		expect(api.updateBackgroundCategory).not.toHaveBeenCalled();
 	});
 
 	it('a duplicate name (any case) or "Uploads" is refused with a plain sentence, before asking the server', async () => {
@@ -882,26 +889,23 @@ describe('Settings › Backgrounds: Your categories', () => {
 		await waitFor(() => expect(api.getBackgrounds).toHaveBeenCalledTimes(2));
 	});
 
-	it('a changed icon is sent: Add a category (createBackgroundCategory) and Edit… (updateBackgroundCategory) (Task 82 fix round 1)', async () => {
+	it('a changed icon is sent: Add a category (createBackgroundCategory, the folder) and Edit… (updateBackgroundCategory) (Task 82 fix round 1, Task 85)', async () => {
 		api.getBackgrounds.mockResolvedValue(withMine());
-		api.createBackgroundCategory.mockResolvedValue({ id: 'new1', name: 'Trips', icon: 'mdi:beach' });
+		api.createBackgroundCategory.mockResolvedValue({ id: 'new1', name: 'Trips', icon: 'mdi:folder-image' });
 		api.updateBackgroundCategory.mockResolvedValue(undefined);
 		render(Page);
 		await cats();
 		const form = document.querySelector('[data-category-add-form]') as HTMLElement;
 		await fireEvent.input(within(form).getByLabelText('New category name'), { target: { value: 'Trips' } });
-		await fireEvent.click(within(form).getByRole('button', { name: /Edit icon/ }));
-		let editor = await screen.findByRole('dialog', { name: 'Icon for the new background category' });
-		await fireEvent.input(within(editor).getByRole('combobox'), { target: { value: 'mdi:beach' } });
-		await fireEvent.click(within(editor).getByRole('button', { name: 'Save' }));
-		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 		await fireEvent.click(within(form).getByRole('button', { name: 'Add category' }));
-		await waitFor(() => expect(api.createBackgroundCategory).toHaveBeenCalledWith({ name: 'Trips', icon: 'mdi:beach' }));
+		await waitFor(() => expect(api.createBackgroundCategory).toHaveBeenCalledWith({ name: 'Trips', icon: 'mdi:folder-image' }));
+		// The added category isn't in this test's reloaded list: a visible error, never silence (Task 85).
+		expect((await screen.findByTestId('category-added-missing')).textContent).toContain('"Trips" was added');
 
 		await fireEvent.click(screen.getByRole('button', { name: 'Edit category Spare' }));
 		const editDlg = await screen.findByRole('dialog', { name: 'Edit category' });
 		await fireEvent.click(within(editDlg).getByRole('button', { name: /Edit icon/ }));
-		editor = await screen.findByRole('dialog', { name: 'Icon for background category "Spare"' });
+		const editor = await screen.findByRole('dialog', { name: 'Icon for background category "Spare"' });
 		await fireEvent.input(within(editor).getByRole('combobox'), { target: { value: 'mdi:server' } });
 		await fireEvent.click(within(editor).getByRole('button', { name: 'Save' }));
 		await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Icon for background category "Spare"' })).toBeNull());

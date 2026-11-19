@@ -2,10 +2,12 @@
 // ONE "Your … categories" section (YourCategories: the list, rename, delete with the in-use question, the
 // "Add a category" form, the hint and errors) on all three Settings pages; only the data differs. The
 // pickers draw the same add form. Owner rulings AI3 and Task 82 (2026-11-19): EVERY category has an icon,
-// of every kind (icon, background and detector categories alike): shown in the list, asked for in the add
-// form and changed in the one Edit category dialog (Edit…, on all three pages), through THE icon field.
-// The only exception is a picker's add form, which asks the Name only (it gets the kind's folder icon), so
-// no icon editor is ever opened from inside a picker that is itself inside an icon editor.
+// of every kind (icon, background and detector categories alike): shown in the list and changed in the one
+// Edit category dialog (Edit…, on all three pages), through THE icon field. Task 85 (owner, 2026-11-19):
+// the add form is one row, Name then Add category, with no Icon field; a new category gets the kind's
+// folder, and on a Settings page the Edit category dialog opens straight after to choose its icon. In a
+// picker it does not (no icon editor inside a picker that is itself inside an icon editor): one line says
+// where to change it.
 import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
@@ -54,20 +56,22 @@ describe('one way to manage categories', () => {
 		expect(form).toMatch(/Add a category/);
 		// No switch that turns the icon off for some kinds: every category has one.
 		for (const f of all) expect(f.text, f.rel).not.toMatch(/\bwithIcon\b/);
-		// Exactly one icon field in each, and it is THE icon field, titled with what it is for.
-		for (const t of [form, dialog]) {
-			expect(t.match(/<TileIconField\b/g) ?? []).toHaveLength(1);
-			expect(t).toMatch(/editorTitle=\{categoryIconTitle\(kind/);
-		}
-		// The Edit dialog always shows it; the add form hides it only in a picker (name only, with the line).
+		// The Edit dialog has exactly one icon field, THE icon field, titled with what it is for, always shown.
+		expect(dialog.match(/<TileIconField\b/g) ?? []).toHaveLength(1);
+		expect(dialog).toMatch(/editorTitle=\{categoryIconTitle\(kind/);
 		expect(dialog).not.toMatch(/\{#if [^}]*\}\s*<div class="field">\s*<span class="label-text">Icon/);
-		const block = form.match(/\{#if !inPicker\}([\s\S]*?)\{\/if\}/);
-		expect(block, 'an {#if !inPicker} block').toBeTruthy();
-		expect(block![1]).toMatch(/<TileIconField\b/);
+		// The add form (Task 85): one row, Name then Add category, no icon field; the kind's folder is sent.
+		expect(form).not.toMatch(/<TileIconField\b|label-text">Icon/);
+		expect(form).toMatch(/<div class="row" data-category-add-row>\s*<div class="field grow">[\s\S]*?<input[\s\S]*?<\/div>\s*<ActionButton action="add"[^>]*label="Add category"[^>]*\/>\s*<\/div>/);
+		expect(form).toMatch(/create\(name, CATEGORY_DEFAULT_ICON\[kind\]\)/);
 		expect(form).toMatch(/\{#if inPicker\}<p class="hint[^"]*"[^>]*>\{pickerCategoryNote\(kind\)\}<\/p>\{\/if\}/);
+		// On a Settings page the Edit dialog opens on the new category; a missing one is said (never silent).
+		expect(section).toMatch(/<CategoryAddForm\b[^\n]*onadded=\{\(c\) => void added\(c\)\}/);
+		expect(section).toMatch(/if \(made\) editing = made;\s*else addedMissing = /);
+		expect(section).toMatch(/\{#if addedMissing\}<p class="field-error" role="alert"/);
 		// Rows draw each category's own icon, never a forced folder.
 		expect(section).toMatch(/catIcon\(c\.icon \|\| fallback\)/);
-		// The pickers draw the name-only form; the Settings pages draw the full one (through YourCategories).
+		// The pickers draw the form with the line and never the Edit dialog; the Settings pages draw it through YourCategories.
 		for (const [rel, kind] of [
 			['lib/components/admin/IconPickerModal.svelte', 'icon'],
 			['lib/components/admin/BackgroundSection.svelte', 'background']
@@ -76,7 +80,7 @@ describe('one way to manage categories', () => {
 			expect(tag, rel).toMatch(new RegExp(`kind="${kind}"`));
 			expect(tag, rel).toMatch(/^\s*inPicker$/m);
 		}
-		expect(section.match(/<CategoryAddForm\b[^>]*\/>/)![0]).not.toMatch(/inPicker/);
+		expect(section.match(/<CategoryAddForm\b[\s\S]*?\/>/)![0]).not.toMatch(/inPicker/);
 		// No page builds its own icon field for categories.
 		for (const rel of ['routes/settings/icons/+page.svelte', 'routes/settings/backgrounds/+page.svelte']) {
 			expect(all.find((f) => f.rel === rel)!.text, rel).not.toMatch(/<TileIconField\b/);

@@ -1,8 +1,8 @@
 /**
  * The one place a background category is made (Settings › Backgrounds and the background picker, both
  * through the one add form, CategoryAddForm, which checks the name first). Every category has an icon
- * (Task 82): Settings › Backgrounds asks for it; the picker's name-only form gives the kind's folder,
- * as the server does when none is sent.
+ * (Task 82): the add form gives the kind's folder (as the server does when none is sent), and Edit… on
+ * Settings › Backgrounds changes it (it opens straight after Add category there, Task 85).
  */
 import { createBackgroundCategory } from '$lib/utils/api';
 import { CATEGORY_DEFAULT_ICON } from '$lib/icons/categoryIcon';

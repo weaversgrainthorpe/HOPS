@@ -84,7 +84,7 @@ describe('Settings › Discovery › Detectors: Your categories', () => {
     expect(screen.getAllByText('Lab').length).toBeGreaterThan(1);
   });
 
-  it('creates a category with a name and an icon (the one add form, folder to start); a taken or built-in name is refused first', async () => {
+  it('creates a category with a name (the one add form, the folder icon), then Edit… opens on it; a taken or built-in name is refused first', async () => {
     render(Page);
     await section();
     await fireEvent.input(screen.getByLabelText('New category name'), { target: { value: 'media' } });
@@ -95,12 +95,15 @@ describe('Settings › Discovery › Detectors: Your categories', () => {
     m.getDiscoveryCategories.mockResolvedValue(categoryList([{ slug: 'rack', name: 'Rack' }]));
     await fireEvent.input(screen.getByLabelText('New category name'), { target: { value: ' Rack ' } });
     await fireEvent.click(screen.getByRole('button', { name: 'Add category' }));
-    // The Icon field is THE icon field, starting on the folder.
+    // No Icon field in the add form (Task 85): the folder, then THE Edit category dialog to choose the icon.
     const form = document.querySelector('[data-category-add-form]') as HTMLElement;
-    expect(within(form).getByText('Icon')).toBeTruthy();
-    expect(within(form).getByRole('button', { name: /Edit icon/ })).toBeTruthy();
+    expect(within(form).queryByText('Icon')).toBeNull();
+    expect(within(form).queryByRole('button', { name: /Edit icon/ })).toBeNull();
     await waitFor(() => expect(m.createDiscoveryCategory).toHaveBeenCalledWith({ name: 'Rack', icon: 'mdi:folder' }));
     await waitFor(async () => expect((await section()).textContent).toContain('Rack'));
+    const dlg = await screen.findByRole('dialog', { name: 'Edit category' });
+    expect((within(dlg).getByLabelText('Name') as HTMLInputElement).value).toBe('Rack');
+    expect(within(dlg).getByTestId('icon-summary-text').textContent).toContain('mdi:folder');
   });
 
   it('Edit… opens the one Edit category dialog: Name and Icon, Cancel and Save', async () => {

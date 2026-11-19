@@ -423,25 +423,22 @@ describe('/settings/icons', () => {
 		expect(goto).toHaveBeenLastCalledWith('/settings/discovery/fingerprints');
 	});
 
-	it('a changed icon is sent: Add a category (createIconCategory) and Edit… (updateIconCategory) (Task 82 fix round 1)', async () => {
+	it('a changed icon is sent: Add a category (createIconCategory, the folder) and Edit… (updateIconCategory) (Task 82 fix round 1, Task 85)', async () => {
 		api.createIconCategory.mockResolvedValue(undefined);
 		api.updateIconCategory.mockResolvedValue(undefined);
 		render(Page);
 		await screen.findByRole('list', { name: 'Your icon categories' });
 		const form = document.querySelector('[data-category-add-form]') as HTMLElement;
 		await fireEvent.input(within(form).getByLabelText('New category name'), { target: { value: 'Pets' } });
-		await fireEvent.click(within(form).getByRole('button', { name: /Edit icon/ }));
-		let editor = await screen.findByRole('dialog', { name: 'Icon for the new icon category' });
-		await fireEvent.input(within(editor).getByRole('combobox'), { target: { value: 'mdi:two' } });
-		await fireEvent.click(within(editor).getByRole('button', { name: 'Save' }));
-		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 		await fireEvent.click(within(form).getByRole('button', { name: 'Add category' }));
-		await waitFor(() => expect(api.createIconCategory).toHaveBeenCalledWith(expect.objectContaining({ name: 'Pets', icon: 'mdi:two' })));
+		await waitFor(() => expect(api.createIconCategory).toHaveBeenCalledWith(expect.objectContaining({ name: 'Pets', icon: 'mdi:folder' })));
+		// The added category isn't in this test's reloaded list: a visible error, never silence (Task 85).
+		expect((await screen.findByTestId('category-added-missing')).textContent).toContain('"Pets" was added');
 
 		await fireEvent.click(screen.getByRole('button', { name: 'Edit category Spare' }));
 		const editDlg = await screen.findByRole('dialog', { name: 'Edit category' });
 		await fireEvent.click(within(editDlg).getByRole('button', { name: /Edit icon/ }));
-		editor = await screen.findByRole('dialog', { name: 'Icon for icon category "Spare"' });
+		const editor = await screen.findByRole('dialog', { name: 'Icon for icon category "Spare"' });
 		await fireEvent.input(within(editor).getByRole('combobox'), { target: { value: 'mdi:one' } });
 		await fireEvent.click(within(editor).getByRole('button', { name: 'Save' }));
 		await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Icon for icon category "Spare"' })).toBeNull());

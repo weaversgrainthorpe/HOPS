@@ -8,7 +8,7 @@
    * closes the picker (a click chooses, so there is no Save and no Cancel: the × closes it).
    *
    * In place it uploads (into the Upload into category), adds From address, edits and deletes your
-   * icons, and adds a category with the one add form (CategoryAddForm, as Settings › Icons, name only:
+   * icons, and adds a category with the one add form (CategoryAddForm, as Settings › Icons, with no Edit dialog after:
    * it gets the folder icon, changed with Edit… in Settings › Icons), so you can upload straight into it. Renaming and deleting categories happen only on Settings › Icons, through
    * the manage link under the Category drop-down.
    */
@@ -57,7 +57,7 @@
       {/snippet}
       {#snippet belowUpload()}
         <!-- The one add-a-category form (Settings › Icons' own): a new category is chosen in Upload into at once. -->
-        <!-- Name only (ruling, Task 82): this picker is inside an icon editor, so it never opens another. -->
+        <!-- No Edit dialog after adding here (ruling, Task 82): this picker is inside an icon editor, so it never opens another. -->
         <CategoryAddForm
           kind="icon"
           inPicker
