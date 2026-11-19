@@ -12,12 +12,12 @@
     backgrounds: {
       href: '/settings/backgrounds',
       text: 'Manage your backgrounds in Settings › Backgrounds',
-      does: 'where each picture is used, rename, delete; add, rename and delete categories'
+      does: 'where each picture is used, rename, delete; add, edit and delete categories'
     },
     icons: {
       href: '/settings/icons',
       text: 'Manage your icons in Settings › Icons',
-      does: 'where each icon is used, rename, delete; add, rename and delete categories'
+      does: 'where each icon is used, rename, delete; add, edit and delete categories'
     }
   } as const;
   export type ManagePlace = keyof typeof MANAGE_PLACES;
