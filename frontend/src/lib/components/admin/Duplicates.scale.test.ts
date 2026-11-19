@@ -41,12 +41,11 @@ describe('Duplicates report at scale', () => {
   it('shows 50 groups at a time, says how many in all, and Show more adds the next page', async () => {
     withGroups(120);
     render(Duplicates);
-    await screen.findByText(/Showing 50 of 120 groups/);
+    await screen.findByRole('button', { name: 'Show 50 more (70 not shown yet)' });
     expect(groups()).toHaveLength(50);
-    await fireEvent.click(screen.getByRole('button', { name: 'Show 50 more' }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Show 50 more (70 not shown yet)' }));
     expect(groups()).toHaveLength(100);
-    expect(screen.getByText(/Showing 100 of 120 groups/)).toBeTruthy();
-    await fireEvent.click(screen.getByRole('button', { name: 'Show 20 more' }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Show 20 more (20 not shown yet)' }));
     expect(groups()).toHaveLength(120);
     expect(document.querySelector('[data-dup-more]')).toBeNull();
   });

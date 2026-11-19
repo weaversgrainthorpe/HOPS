@@ -551,7 +551,7 @@
         </tbody>
       {/each}
     </table></div>
-    <Pager listKey={LIST_KEY} total={filtered.length} all={detectors.length} bind:page bind:size={pageSize} name="Detectors" />
+    <Pager listKey={LIST_KEY} total={filtered.length} bind:page bind:size={pageSize} name="Detectors" />
   {/if}
 
   <!-- Your categories: as on Settings › Icons and Settings › Backgrounds, at the bottom of the page

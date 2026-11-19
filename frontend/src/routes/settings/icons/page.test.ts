@@ -339,7 +339,7 @@ describe('/settings/icons', () => {
 		}
 		await fireEvent.input(screen.getByRole('searchbox', { name: 'Search' }), { target: { value: 'brav' } });
 		expect(rowsOf(screen.getByRole('list', { name: 'Your icons' }))).toHaveLength(1);
-		expect(screen.getByText('Showing 1 of 2')).toBeTruthy();
+		expect(screen.queryByText(/^Showing/)).toBeNull(); // no count line under a short list; "Found n of m" says it
 		await fireEvent.input(screen.getByRole('searchbox', { name: 'Search' }), { target: { value: 'zzz' } });
 		// No match (Task 67): "Nothing matches …" in both sections, each with Clear search, which empties the search.
 		expect(screen.getAllByText('Nothing matches "zzz".')).toHaveLength(2);
@@ -739,9 +739,8 @@ describe('/settings/icons', () => {
 			await fireEvent.change(cat, { target: { value: 'containers' } });
 			const keys = [...document.querySelectorAll('[aria-label="Built-in icons"] [data-key]')].map((e) => e.getAttribute('data-key'));
 			expect(keys).toEqual(['dashboard:docker', 'preset:containers-generic']);
-			// One count per list (Task 67): the heading keeps the total, the pager's place says "Showing n of m".
-			expect(pagerText('packaged')).toMatch(/^Showing 2 of \d+$/);
-			expect(pagerText('yours')).toBe('Showing 1 of 2');
+			// The heading keeps the total; no count line under a short list (rulebook 47 as amended).
+			expect(document.querySelectorAll('[data-showing]')).toHaveLength(0);
 			await fireEvent.change(cat, { target: { value: 'spare' } });
 			expect(screen.getAllByText('Nothing matches this filter.')).toHaveLength(2);
 			expect(screen.getAllByRole('button', { name: 'Clear filters' })).toHaveLength(2);
@@ -793,22 +792,29 @@ describe('/settings/icons', () => {
 			await fireEvent.change(cat, { target: { value: 'found' } });
 			expect(rowsOf(grid)).toHaveLength(1);
 			expect(screen.getByRole('heading', { name: 'Your icons (3)' })).toBeTruthy();
-			expect(pagerText('yours')).toBe('Showing 1 of 3');
+			expect(pagerText('yours')).toBe(''); // no count line under a short list
 		});
 
-		it('one search at the top narrows both sections, each saying "Showing n of m" (the heading keeps the total)', async () => {
+		it('one search at the top narrows both sections; "Found n of m" counts across both and n is what both list (the heading keeps the total)', async () => {
 			render(Page);
 			await screen.findByRole('list', { name: 'Your icons' });
 			await waitFor(() => expect(document.querySelector('[data-key="simple-icons:plex"]')).toBeTruthy());
 			expect(screen.getAllByRole('searchbox')).toHaveLength(1);
 			await fireEvent.input(screen.getByRole('searchbox', { name: 'Search' }), { target: { value: 'bravo' } });
 			expect(screen.getByRole('heading', { name: 'Your icons (2)' })).toBeTruthy();
-			expect(pagerText('yours')).toBe('Showing 1 of 2');
+			expect(pagerText('yours')).toBe('');
 			expect(screen.getByText('Nothing matches "bravo".')).toBeTruthy();
+			const listed = () => rowsOf(screen.getByRole('list', { name: 'Your icons' })).length + document.querySelectorAll('[aria-label="Built-in icons"] [data-key]').length;
+			const said = () => document.querySelector('[data-found]')!.textContent!;
+			expect(said()).toMatch(/^Found 1 of [\d,]+ in Your icons and Built-in icons$/);
+			expect(Number(said().match(/^Found ([\d,]+)/)![1].replace(/,/g, ''))).toBe(listed());
 			await fireEvent.input(screen.getByRole('searchbox', { name: 'Search' }), { target: { value: 'plex' } });
 			// Your icons also match by a place that uses them (Alpha is used by the tile Plex).
-			expect(pagerText('yours')).toBe('Showing 1 of 2');
-			expect(pagerText('packaged')).toMatch(/^Showing 3 of \d+$/);
+			expect(pagerText('yours')).toBe('');
+			expect(pagerText('packaged')).toBe('');
+			// n is what the two lists show together (1 of yours + 3 built-in), m all icons in both.
+			expect(said()).toMatch(/^Found 4 of [\d,]+ in Your icons and Built-in icons$/);
+			expect(listed()).toBe(4);
 		});
 
 		it('hovering, focusing or Enter on a thumbnail shows a larger preview with the name and source; Escape closes it', async () => {

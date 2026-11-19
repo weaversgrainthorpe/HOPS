@@ -254,7 +254,7 @@
           </UsageGroup>
         {/each}
       </ul>
-      <Pager listKey={LIST_KEY} total={results.length} all={pool.length} bind:page bind:size={pageSize} name="Built-in icons" />
+      <Pager listKey={LIST_KEY} total={results.length} bind:page bind:size={pageSize} name="Built-in icons" />
     {/if}
   </div>
 

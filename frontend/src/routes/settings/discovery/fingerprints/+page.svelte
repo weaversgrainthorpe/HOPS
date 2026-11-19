@@ -304,7 +304,7 @@
             </tbody>
           </table>
         </div>
-        <Pager listKey={REPORT_KEY} total={reportLines.length} all={report.lines.length} bind:page={reportPage} bind:size={reportSize} name="Import report lines" />
+        <Pager listKey={REPORT_KEY} total={reportLines.length} bind:page={reportPage} bind:size={reportSize} name="Import report lines" />
       {/if}
       {#if pending}
         <div class="preview-actions">
@@ -395,7 +395,7 @@
         {/each}
       </table></div>
 
-      <Pager listKey={LIST_KEY} total={filtered.length} all={rows.length} bind:page bind:size={pageSize} name="Fingerprints" />
+      <Pager listKey={LIST_KEY} total={filtered.length} bind:page bind:size={pageSize} name="Fingerprints" />
     {/if}
   {/if}
 </div>

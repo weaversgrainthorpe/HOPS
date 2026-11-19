@@ -258,10 +258,6 @@ export function sortRows(rows: readonly LinkCheckFailure[], sort: ResultSort): L
   return [...where].sort(key[sort]); // Array.prototype.sort is stable: ties stay in reading order
 }
 
-/** "Showing 40 of 743" / "Showing all 743". */
-export function showingText(shown: number, total: number): string {
-  return shown === total ? `Showing all ${total}` : `Showing ${shown} of ${total}`;
-}
 
 /** "3 ticked rows are hidden by the filters" or ''. */
 export function hiddenTickedText(n: number): string {

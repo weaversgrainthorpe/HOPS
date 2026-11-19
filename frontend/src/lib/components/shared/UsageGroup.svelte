@@ -112,6 +112,7 @@
       {#each listed as p (p.key)}
         <!-- THE report row (Task 54): the same row as Duplicates and the other reports. -->
         <ReportRow
+          detail
           name={p.name}
           path={p.path}
           tile={p.tile}
@@ -127,11 +128,11 @@
         />
         {#snippet placeButtons()}
           {#if p.locate || p.dashboardPath !== undefined}
-            <ActionButton action="locate" ariaLabel={`Locate ${p.name}`} onclick={() => locate(p)} />
+            <ActionButton action="locate" small ariaLabel={`Locate ${p.name}`} onclick={() => locate(p)} />
           {/if}
           {#if p.background && oneditplace}
             {@const ref = p.background}
-            <ActionButton action="edit" ariaLabel={`Edit ${p.name}`} data-place-edit onclick={() => oneditplace(ref)} />
+            <ActionButton action="edit" small ariaLabel={`Edit ${p.name}`} data-place-edit onclick={() => oneditplace(ref)} />
           {/if}
         {/snippet}
       {/each}
@@ -273,11 +274,16 @@
     justify-content: flex-end;
   }
 
-  /* The places: THE report rows (ReportRow), under a line. */
+  /* The places: details of the picture above (owner ruling 2026-11-19), not more pictures: THE report rows in
+     their detail form (small text, a small picture, small buttons), indented under the name, with no line or
+     box of their own. */
   .places {
-    margin-top: 0.5rem;
-    padding-top: 0.5rem;
-    border-top: 1px solid var(--border);
+    margin: 0.25rem 0 0 calc(40px + 0.75rem);
+    gap: 0.15rem;
+  }
+  .places > :global(li + li) {
+    border-top: 0;
+    padding-top: 0;
   }
 
   :global(.usage-more) {

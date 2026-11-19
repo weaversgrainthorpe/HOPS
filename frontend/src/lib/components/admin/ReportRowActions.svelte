@@ -55,8 +55,10 @@
      * list repeats them (Settings › Icons). Without it they are plain "Locate" and "Edit…".
      */
     label?: string;
+    /** Small buttons (a detail row: the places that use an icon or a background, UsageGroup). */
+    small?: boolean;
   }
-  let { tile, address, gone = '', onchanged, deletable = true, label }: Props = $props();
+  let { tile, address, gone = '', onchanged, deletable = true, label, small = false }: Props = $props();
 
   /** What the last action had to say (a refusal or failure), shown on the row. */
   let note = $state('');
@@ -215,10 +217,10 @@
 
 <div class="row-actions" data-row-actions>
   <div class="btns">
-    <ActionButton action="locate" onclick={locate} ariaLabel={label ? `Locate ${label}` : undefined} />
-    <ActionButton action="edit" onclick={edit} data-row-edit ariaLabel={label ? `Edit ${label}` : undefined} />
-    {#if address}<ActionButton action="open" onclick={openAddress} />{/if}
-    {#if deletable}<ActionButton action="delete" busy={deleting} onclick={remove} data-row-delete />{/if}
+    <ActionButton action="locate" {small} onclick={locate} ariaLabel={label ? `Locate ${label}` : undefined} />
+    <ActionButton action="edit" {small} onclick={edit} data-row-edit ariaLabel={label ? `Edit ${label}` : undefined} />
+    {#if address}<ActionButton action="open" {small} onclick={openAddress} />{/if}
+    {#if deletable}<ActionButton action="delete" {small} busy={deleting} onclick={remove} data-row-delete />{/if}
   </div>
   {#if note}<p class="error" role="alert" data-row-note>{note}</p>{/if}
 </div>

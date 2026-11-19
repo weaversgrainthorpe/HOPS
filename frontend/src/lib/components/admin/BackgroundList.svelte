@@ -474,7 +474,8 @@
   <!-- One Search, Category and Sort by for both sections below (as Settings › Icons). -->
   <div class="toolbar top-toolbar" role="group" aria-label="Find backgrounds">
     <SearchField class="field grow" bind:value={query} bind:input={searchBox} placeholder="Name, category or where used…"
-      found={found.yours.length + found.builtIn.length} total={mine.length + presets.length} narrowed={filterCategory !== ''} />
+      found={found.yours.length + found.builtIn.length} total={mine.length + presets.length} narrowed={filterCategory !== ''}
+      across="in Your backgrounds and Built-in backgrounds" />
     <!-- A label of its own (for=), so the list's name is "Category", not its options too. -->
     <div class="field">
       <label for={ids.category}>Category</label>
@@ -547,7 +548,7 @@
         <ul class="bg-rows" class:stale-data={!!listError} aria-label="Your backgrounds">
           {#each yoursShown as p (p.url)}{@render row(p, true)}{/each}
         </ul>
-        <Pager listKey={YOURS_KEY} total={found.yours.length} all={mine.length} bind:page={yoursPage} bind:size={yoursSize} name="Your backgrounds" />
+        <Pager listKey={YOURS_KEY} total={found.yours.length} bind:page={yoursPage} bind:size={yoursSize} name="Your backgrounds" />
       {/if}
     {/if}
   </section>
@@ -564,7 +565,7 @@
       <ul class="bg-rows" aria-label="Built-in backgrounds">
         {#each builtinShown as p (p.url)}{@render row(p, false)}{/each}
       </ul>
-      <Pager listKey={BUILTIN_KEY} total={found.builtIn.length} all={presets.length} bind:page={builtinPage} bind:size={builtinSize} name="Built-in backgrounds" />
+      <Pager listKey={BUILTIN_KEY} total={found.builtIn.length} bind:page={builtinPage} bind:size={builtinSize} name="Built-in backgrounds" />
     {/if}
   </section>
 </div>

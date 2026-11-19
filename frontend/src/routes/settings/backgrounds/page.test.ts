@@ -164,9 +164,9 @@ describe('Settings › Backgrounds', () => {
 		await fireEvent.change(within(bar).getByRole('combobox', { name: 'Category' }), { target: { value: 'servers' } });
 		expect(yours().querySelectorAll(':scope > li')).toHaveLength(1);
 		expect(heading('mine-heading')).toBe('Your backgrounds (2)');
-		expect(yours().closest('section')!.querySelector('[data-showing]')!.textContent).toBe('Showing 1 of 2');
-		const builtinShowing = builtIn().closest('section')!.querySelector('[data-showing]')!.textContent!;
-		const serversPresets = Number(builtinShowing.match(/^Showing (?:1–\d+ of )?(\d+)/)![1]);
+		// A short list has no count line under it (rulebook 47 as amended): "Found n of m" beside the search says it.
+		expect(yours().closest('section')!.querySelector('[data-showing]')).toBeNull();
+		const serversPresets = builtIn().querySelectorAll(':scope > li').length;
 		expect(serversPresets).toBeGreaterThan(0);
 		expect(builtIn().querySelectorAll(':scope > li').length).toBe(Math.min(50, serversPresets));
 		// Search: both sections narrow too; a section with no match says so plainly.

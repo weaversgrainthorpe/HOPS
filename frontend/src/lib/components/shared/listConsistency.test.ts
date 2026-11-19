@@ -125,12 +125,30 @@ describe('lists share one approach (Task 54)', () => {
     }
   });
 
+  it('rulebook 47 as amended (2026-11-19): a list\'s count is "Found n of m" beside its search, and "Showing x–y of n" only with the Pager; no stray "Showing n of m" line anywhere', () => {
+    const stray: string[] = [];
+    const tsFiles: { path: string; src: string }[] = [];
+    const walk = (dir: string) => {
+      for (const name of readdirSync(dir)) {
+        const p = join(dir, name);
+        if (statSync(p).isDirectory()) walk(p);
+        else if (name.endsWith('.ts') && !/\.test\.ts$/.test(name)) tsFiles.push({ path: relative(SRC, p), src: readFileSync(p, 'utf8') });
+      }
+    };
+    walk(SRC);
+    for (const f of [...files, ...tsFiles]) {
+      if (f.path === 'lib/components/shared/Pager.svelte') continue;
+      for (const m of f.src.matchAll(/Showing (?:\{|\$\{)[^\n]{0,80}? of /g)) stray.push(`${f.path}: ${m[0]}`);
+    }
+    expect(stray).toEqual([]);
+  });
+
   it('audit 2 L2/L3: every Pager follows the one rule (no own condition), has a plural name and is the one count', () => {
     for (const f of files) {
       if (f.path === 'lib/components/shared/Pager.svelte' || f.path === 'lib/components/shared/PagerTestHarness.svelte') continue;
       for (const m of f.src.matchAll(/<Pager\b[^>]*>/g)) {
         expect(m[0], `${f.path}: name a plural`).toMatch(/name="[^"]*s"/);
-        expect(m[0], `${f.path}: pass all= so a short filtered list says "Showing n of m"`).toMatch(/\ball=\{/);
+        expect(m[0], `${f.path}: no all= (a short list has no "Showing n of m" line: rulebook 47 as amended)`).not.toMatch(/\ball=\{/);
       }
       // The page's own pager condition ("> 25", "> DEFAULT_PAGE_SIZE") is gone: Pager decides.
       if (/<Pager\b/.test(f.src)) {

@@ -209,8 +209,7 @@
       {/each}
       {#if shown.length > visible.length}
         <p class="more" data-dup-more>
-          <span class="muted">Showing {visible.length} of {shown.length} groups.</span>
-          <Button variant="secondary" onclick={() => (limit += PAGE)}>Show {Math.min(PAGE, shown.length - visible.length)} more</Button>
+          <Button variant="secondary" onclick={() => (limit += PAGE)}>Show {Math.min(PAGE, shown.length - visible.length)} more ({shown.length - visible.length} not shown yet)</Button>
         </p>
       {/if}
     {/if}

@@ -13,6 +13,8 @@
    *   - on the right, the reports' row buttons (ReportRowActions) for `tile`, or the `actions`
    *     snippet. Narrow, they wrap under the path.
    * The rows sit in a `<ul class="report-rows">` (app.css), inside a `.report-group` card.
+   * `detail`: a detail row of the card above it (the places that use an icon or a background, UsageGroup:
+   * owner ruling 2026-11-19): one small line, its path ending in its name, a small picture, small buttons.
    */
   import type { Snippet } from 'svelte';
   import type { HTMLLiAttributes } from 'svelte/elements';
@@ -46,6 +48,8 @@
     warn?: boolean;
     /** Faded: the tile was deleted since the list was made. */
     faded?: boolean;
+    /** A detail row: small text, the path and name on one line ("Weavers › Main › Home Automation"), a small picture, small buttons. */
+    detail?: boolean;
     lead?: Snippet;
     children?: Snippet;
     actions?: Snippet;
@@ -53,7 +57,7 @@
 
   let {
     name, path, tile, icon, iconUrl, glyph = 'mdi:card-outline', address, gone, onchanged, deletable, label,
-    labelled = false, warn = false, faded = false, lead, children, actions, class: cls = '', ...rest
+    labelled = false, warn = false, faded = false, detail = false, lead, children, actions, class: cls = '', ...rest
   }: Props = $props();
 
   const own = $derived(
@@ -63,18 +67,23 @@
 
 {#snippet body()}
   {#if lead}{@render lead()}{/if}
+  {@const px = detail ? 14 : 20}
   <span class="row-pic" aria-hidden="true">
-    {#if own.iconUrl}<img src={iconSrc(own.iconUrl)} alt="" width="20" height="20" />{:else}<Icon
-        icon={own.icon || glyph} width="20" height="20" />{/if}
+    {#if own.iconUrl}<img src={iconSrc(own.iconUrl)} alt="" width={px} height={px} />{:else}<Icon
+        icon={own.icon || glyph} width={px} height={px} />{/if}
   </span>
   <span class="text">
-    <span class="row-name">{name || '(no name)'}</span>
-    <span class="path">{path}</span>
+    {#if detail}
+      <span class="detail-line">{#if path}<span class="path">{path}</span> › {/if}<span class="row-name">{name || '(no name)'}</span></span>
+    {:else}
+      <span class="row-name">{name || '(no name)'}</span>
+      <span class="path">{path}</span>
+    {/if}
     {#if children}{@render children()}{/if}
   </span>
 {/snippet}
 
-<li class="report-row {cls}" class:warn class:faded {...rest}>
+<li class="report-row {cls}" class:warn class:faded class:detail {...rest}>
   {#if labelled}
     <label class="what">{@render body()}</label>
   {:else}
@@ -83,7 +92,7 @@
   {#if actions}
     <div class="btns">{@render actions()}</div>
   {:else if tile}
-    <ReportRowActions {tile} {address} {gone} {onchanged} {deletable} {label} />
+    <ReportRowActions {tile} {address} {gone} {onchanged} {deletable} {label} small={detail} />
   {/if}
 </li>
 
@@ -156,6 +165,29 @@
     font-size: var(--font-small);
     color: var(--color-warning);
     overflow-wrap: anywhere;
+  }
+  /* A detail row: one small line, a small picture, the name in the line's own weight (not bold). */
+  .report-row.detail {
+    align-items: center;
+    gap: 0.25rem 0.5rem;
+  }
+  .report-row.detail .what {
+    align-items: center;
+    gap: 0.4rem;
+  }
+  .report-row.detail .row-pic {
+    width: 14px;
+    height: 14px;
+    margin-top: 0;
+  }
+  .detail-line {
+    color: var(--text-secondary);
+    font-size: var(--font-small);
+    overflow-wrap: anywhere;
+  }
+  .detail-line .row-name {
+    font-weight: inherit;
+    color: var(--text-primary);
   }
   .btns {
     display: flex;

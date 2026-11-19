@@ -78,15 +78,12 @@ describe('Pager', () => {
 		expect(screen.getByText(/Showing 1–26 of 26/)).toBeTruthy();
 	});
 
-	it('a short filtered list says "Showing n of m" in the pager\'s place, once; unfiltered or empty, nothing', () => {
-		const { unmount } = render(Harness, { props: { total: 12, all: 40 } });
-		expect(screen.getByRole('status').textContent).toBe('Showing 12 of 40');
+	it('a short list (filtered or not) or an empty one: no pager and no count line under it (rulebook 47 as amended)', () => {
+		const { unmount } = render(Harness, { props: { total: 12 } });
+		expect(screen.queryByText(/Showing/)).toBeNull();
 		expect(screen.queryByRole('navigation')).toBeNull();
 		unmount();
-		const second = render(Harness, { props: { total: 12, all: 12 } });
-		expect(screen.queryByText(/Showing/)).toBeNull();
-		second.unmount();
-		render(Harness, { props: { total: 0, all: 12 } });
+		render(Harness, { props: { total: 0 } });
 		expect(screen.queryByText(/Showing/)).toBeNull();
 	});
 });

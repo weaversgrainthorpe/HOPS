@@ -4,7 +4,7 @@
   import { untrack } from 'svelte';
   import { paginate, readPageSize } from '$lib/utils/pager';
 
-  let { total, listKey = 'test-list', all }: { total: number; listKey?: string; all?: number } = $props();
+  let { total, listKey = 'test-list' }: { total: number; listKey?: string } = $props();
   let page = $state(1);
   let size = $state(untrack(() => readPageSize(listKey)));
   let rows = $derived(Array.from({ length: total }, (_, i) => i + 1));
@@ -14,4 +14,4 @@
 <ul aria-label="Rows">
   {#each shown.items as r (r)}<li>Row {r}</li>{/each}
 </ul>
-<Pager {listKey} {total} {all} bind:page bind:size name="Test" />
+<Pager {listKey} {total} bind:page bind:size name="Test" />

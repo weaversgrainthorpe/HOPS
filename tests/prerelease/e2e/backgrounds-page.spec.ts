@@ -133,8 +133,10 @@ test('Settings › Backgrounds: one toolbar, built-in pictures paged, listed wit
   await expect(page.getByRole('navigation', { name: 'Built-in backgrounds pages' })).toBeVisible();
   await bar.getByRole('searchbox', { name: 'Search', exact: true }).fill('Dark server racks');
   await expect(page.locator('#builtin-heading')).toHaveText(/^Built-in backgrounds \(\d+\)$/);
-  // One count (Task 67): the heading keeps the total; a short filtered list says "Showing n of m" in the pager's place.
-  await expect(page.locator('[data-pager="settings-backgrounds-builtin"] [data-showing]')).toHaveText(/^Showing \d+ of \d+$/);
+  // One count (rulebook 47 as amended): the heading keeps the total; "Found n of m" beside the search counts across
+  // both lists; a short list has no count line under it.
+  await expect(bar.locator('[data-found]')).toHaveText(/^Found \d+ of [\d,]+ in Your backgrounds and Built-in backgrounds$/);
+  await expect(page.locator('[data-showing]')).toHaveCount(0);
   await expect(page.getByRole('navigation', { name: 'Built-in backgrounds pages' })).toHaveCount(0);
   const grid = builtIn.locator(':scope > li[data-bg-url="/presets/network-grid.jpg"]');
   await expect(grid).toHaveCount(1);

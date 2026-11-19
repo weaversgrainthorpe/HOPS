@@ -118,8 +118,9 @@ describe('Icon fingerprints page', () => {
     await screen.findByText('Jellyfin');
     await fireEvent.input(screen.getByRole('searchbox', { name: 'Search' }), { target: { value: 'jelly' } });
     expect(screen.queryByText('Pi-hole')).toBeNull();
-    expect(screen.getByText('Jellyfin')).toBeTruthy();    // One count (Task 67): a short filtered list says "Showing n of m" in the pager's place.
-    expect(screen.getByText('Showing 1 of 2')).toBeTruthy();
+    expect(screen.getByText('Jellyfin')).toBeTruthy();    // One count: "Found n of m" beside the search; no "Showing n of m" under a short list (rulebook 47 as amended).
+    expect(screen.getByText('Found 1 of 2')).toBeTruthy();
+    expect(screen.queryByText(/^Showing/)).toBeNull();
     // No match: "Nothing matches …" with Clear search, which brings every row back.
     await fireEvent.input(screen.getByRole('searchbox', { name: 'Search' }), { target: { value: 'zzz' } });
     expect(screen.getByText('Nothing matches "zzz".')).toBeTruthy();

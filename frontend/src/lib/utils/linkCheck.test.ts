@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   REASON_GROUPS, summaryText, notCheckedText, watchTiles, reasonGroup, filterRows, sortRows, validView, provenanceText,
-  folderOptions, viewFrom, hiddenTickedText, showingText, DEFAULT_VIEW
+  folderOptions, viewFrom, hiddenTickedText, DEFAULT_VIEW
 } from './linkCheck';
 import type { LinkCheck, LinkCheckFailure } from './api';
 import type { LayoutDashboard } from '$lib/types/layout';
@@ -151,8 +151,6 @@ describe('the results list', () => {
   it('wording is plural-correct', () => {
     expect(hiddenTickedText(0)).toBe('');
     expect(hiddenTickedText(3)).toBe('3 ticked rows are hidden by the filters; Turn on status checks includes them.');
-    expect(showingText(40, 743)).toBe('Showing 40 of 743');
-    expect(showingText(5, 5)).toBe('Showing all 5');
   });
 
   it('says when the results are from, and that a stopped check is partial', () => {

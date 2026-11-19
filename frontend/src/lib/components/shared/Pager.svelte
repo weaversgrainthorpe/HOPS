@@ -10,13 +10,11 @@
    *
    * The caller owns `page` (1-based) and `size` (bind both) and slices its list with paginate().
    *
-   * It is also the list's one count line (Task 67, audit 2 L2/L3). The caller always renders it:
-   *  - longer than the smallest page size ($lib/utils/pager pagerShows): the pager, whose
-   *    "Showing x–y of n" is the count;
-   *  - shorter, with a filter on (`all`, the unfiltered total, is more than `total`): only
-   *    "Showing n of m", in the pager's place and look;
-   *  - shorter with no filter on, or empty: nothing (the heading's "(n)" is the count, and an empty
-   *    or no-match list says so with shared/EmptyState).
+   * The one rule for a list's counts (rulebook entry 47, as amended 2026-11-19): a search shows "Found n of m"
+   * beside its box (shared/SearchField); this pager's "Showing x–y of n" shows only with the pager itself,
+   * for a list longer than the smallest page size ($lib/utils/pager pagerShows). A shorter list shows no
+   * pager and no count line under it (no "Showing n of m"): the heading's "(n)" and the search's "Found"
+   * are its counts, and an empty or no-match list says so with shared/EmptyState.
    */
   import PageNav from '$lib/components/layout/PageNav.svelte';
   import { PAGE_BAR_NAV } from '$lib/layout/pageNav';
@@ -31,14 +29,11 @@
     size: number;
     /** What is paged, plural: the navigation is "<name> pages" (e.g. "Built-in icons pages"). */
     name: string;
-    /** How many rows the list has with no filter on; when more than `total`, a short list says "Showing n of m". */
-    all?: number;
   }
 
-  let { listKey, total, page = $bindable(), size = $bindable(), name, all }: Props = $props();
+  let { listKey, total, page = $bindable(), size = $bindable(), name }: Props = $props();
 
   let paged = $derived(pagerShows(total));
-  let filteredCount = $derived(!paged && total > 0 && all !== undefined && total < all);
 
   let pages = $derived(Math.max(1, Math.ceil(total / Math.max(1, size))));
   let current = $derived(Math.min(Math.max(1, page), pages));
@@ -67,10 +62,6 @@
         {/each}
       </select>
     </span>
-  </div>
-{:else if filteredCount}
-  <div class="pager" data-pager={listKey} data-pager-count>
-    <span class="showing" data-showing role="status">Showing {formatCount(total)} of {formatCount(all ?? total)}</span>
   </div>
 {/if}
 

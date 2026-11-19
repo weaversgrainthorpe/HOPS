@@ -303,7 +303,8 @@
 <!-- One Search, Category and Sort by for both sections below. -->
 <div class="toolbar top-toolbar" role="group" aria-label="Find icons">
   <SearchField class="field grow" bind:value={query} bind:input={searchBox} placeholder="Name, or where it is used…"
-    found={found.yours.length + found.builtIn.length} total={uploads.length + pool.length} narrowed={filterCategory !== ''} />
+    found={found.yours.length + found.builtIn.length} total={uploads.length + pool.length} narrowed={filterCategory !== ''}
+    across="in Your icons and Built-in icons" />
   <!-- A label of its own (for=), so the list's name is "Category", not its options too. -->
   <div class="field">
     <label for={choosing ? 'picker-category' : 'icons-category'}>Category</label>
@@ -403,7 +404,7 @@
           </UsageGroup>
         {/each}
       </ul>
-      <Pager listKey={YOURS_KEY} total={found.yours.length} all={uploads.length} bind:page={yoursPage} bind:size={yoursSize} name="Your icons" />
+      <Pager listKey={YOURS_KEY} total={found.yours.length} bind:page={yoursPage} bind:size={yoursSize} name="Your icons" />
     {/if}
   {/if}
 </section>
