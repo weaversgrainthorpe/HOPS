@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/svelte';
-import { writable } from 'svelte/store';
+import { writable, get } from 'svelte/store';
+import { toast } from '$lib/stores/toast';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}), beforeNavigate: vi.fn(), afterNavigate: vi.fn() }));
 vi.mock('$lib/stores/auth', () => ({
@@ -333,17 +334,70 @@ describe('Icon fingerprints page', () => {
     });
   });
 
-  it('Export downloads the CSV', async () => {
-    m.exportFingerprints.mockResolvedValue(new Blob(['hash,name,category,icon\n'], { type: 'text/csv' }));
-    const create = vi.fn(() => 'blob:x');
-    const revoke = vi.fn();
-    Object.assign(URL, { createObjectURL: create, revokeObjectURL: revoke });
-    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
-    render(Page);
-    await fireEvent.click(await screen.findByRole('button', { name: /Export/ }));
-    await waitFor(() => expect(click).toHaveBeenCalled());
-    expect(create).toHaveBeenCalled();
-    click.mockRestore();
+  describe('Export', () => {
+    const HEAD = 'hash,name,category,icon\n';
+    function spies() {
+      const create = vi.fn(() => 'blob:x');
+      Object.assign(URL, { createObjectURL: create, revokeObjectURL: vi.fn() });
+      const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+      return { create, click };
+    }
+    const exportBtn = async () => fireEvent.click(await screen.findByRole('button', { name: /Export/ }));
+
+    it('downloads the CSV and says how many were exported', async () => {
+      m.exportFingerprints.mockResolvedValue(new Blob([HEAD + '1,A,network,\n2,B,media,\n'], { type: 'text/csv' }));
+      const { create, click } = spies();
+      render(Page);
+      await screen.findByText('Pi-hole');
+      await exportBtn();
+      await waitFor(() => expect(click).toHaveBeenCalled());
+      expect(create).toHaveBeenCalled();
+      expect(get(toast).some((t) => t.message === 'Exported 2 fingerprints')).toBe(true);
+      click.mockRestore();
+    });
+
+    it('says "Exported 1 fingerprint" for one row', async () => {
+      m.exportFingerprints.mockResolvedValue(new Blob([HEAD + '1,A,network,\n'], { type: 'text/csv' }));
+      const { click } = spies();
+      render(Page);
+      await screen.findByText('Pi-hole');
+      await exportBtn();
+      await waitFor(() => expect(click).toHaveBeenCalled());
+      expect(get(toast).some((t) => t.message === 'Exported 1 fingerprint')).toBe(true);
+      click.mockRestore();
+    });
+
+    it('with none of your own, says so and downloads nothing', async () => {
+      m.listFingerprints.mockResolvedValue({ fingerprints: [fp({ source: 'builtin' })], limit: 5000 });
+      const { create } = spies();
+      render(Page);
+      await screen.findByText('Pi-hole');
+      await exportBtn();
+      expect((await screen.findByRole('alert')).textContent).toContain("There are no fingerprints of your own to export. Built-in fingerprints aren't exported: they come with HOPS.");
+      expect(m.exportFingerprints).not.toHaveBeenCalled();
+      expect(create).not.toHaveBeenCalled();
+    });
+
+    it('a server file with only the heading line gives the same message and no download', async () => {
+      m.exportFingerprints.mockResolvedValue(new Blob([HEAD], { type: 'text/csv' }));
+      const { create } = spies();
+      render(Page);
+      await screen.findByText('Pi-hole');
+      await exportBtn();
+      expect((await screen.findByRole('alert')).textContent).toContain('There are no fingerprints of your own to export.');
+      expect(create).not.toHaveBeenCalled();
+    });
+
+    it('if the list failed to load, the server still answers', async () => {
+      m.listFingerprints.mockRejectedValue(new Error('down'));
+      m.exportFingerprints.mockResolvedValue(new Blob([HEAD + '1,A,network,\n'], { type: 'text/csv' }));
+      const { click } = spies();
+      render(Page);
+      await exportBtn();
+      await waitFor(() => expect(click).toHaveBeenCalled());
+      expect(m.exportFingerprints).toHaveBeenCalled();
+      click.mockRestore();
+    });
   });
 
   it('a failed Export shows an error banner', async () => {

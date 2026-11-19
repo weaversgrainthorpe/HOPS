@@ -2810,7 +2810,9 @@ line number and reason). Click **Import n fingerprints** to import them, or
 report lists every line as **Added**, **Skipped** or **Refused**. Tick
 **Refused only** to see just the problems.
 
-**Export** saves your list in the same format, ready to import elsewhere.
+**Export** saves your own fingerprints (not the built-in ones, which come with
+HOPS) in the same format, ready to import elsewhere. When you have none of your
+own it says so and downloads nothing.
 Fingerprints are included in [backups](#backups).
 
 ---

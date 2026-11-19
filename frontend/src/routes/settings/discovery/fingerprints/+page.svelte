@@ -229,10 +229,26 @@
       ? (status === 'added' ? 'Will be added' : status === 'skipped' ? 'Will be skipped' : 'Refused')
       : (status === 'added' ? 'Added' : status === 'skipped' ? 'Skipped' : 'Refused');
 
+  const NOTHING_TO_EXPORT = "There are no fingerprints of your own to export. Built-in fingerprints aren't exported: they come with HOPS.";
+
   async function doExport() {
     actionError = '';
+    // Export saves your own fingerprints only. With the list loaded and none of yours in it, say so
+    // and download nothing (if the list failed to load, the server answers instead).
+    if (!loading && !loadError && !rows.some((r) => r.source !== 'builtin')) {
+      actionError = NOTHING_TO_EXPORT;
+      return;
+    }
     try {
-      downloadBlob(await exportFingerprints(), downloadName('icon fingerprints', 'csv'));
+      const blob = await exportFingerprints();
+      // A file with only the heading line holds nothing: say so, never download it as a result.
+      const written = (await blob.text()).split(/\r?\n/).filter((l) => l.trim() !== '').length - 1;
+      if (written < 1) {
+        actionError = NOTHING_TO_EXPORT;
+        return;
+      }
+      downloadBlob(blob, downloadName('icon fingerprints', 'csv'));
+      toast.success(`Exported ${written} ${written === 1 ? 'fingerprint' : 'fingerprints'}`);
     } catch (err) {
       actionError = err instanceof Error && err.message === 'SESSION_EXPIRED'
         ? SIGNED_OUT_TEXT
@@ -255,7 +271,7 @@
 
   <p class="lede">
     A website's small icon (favicon) can identify the service behind it, even when its page says nothing useful.
-    Each fingerprint matches a site's icon to a name, category and icon. Scans check this list after the detectors. Changes apply to the next scan. You can keep up to {formatCount(limit)} fingerprints.
+    Each fingerprint matches a site's icon to a name, category and icon. Scans check this list after the detectors. Changes apply to the next scan. Export saves your own fingerprints only. You can keep up to {formatCount(limit)} fingerprints.
   </p>
 
   {#if actionError}
