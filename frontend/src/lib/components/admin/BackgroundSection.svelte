@@ -928,7 +928,7 @@
       {/snippet}
       {#snippet belowUpload()}
         <!-- The one add-a-category form (Settings › Backgrounds' own): a new category is chosen in Upload into at once. -->
-        <!-- No Edit dialog after adding here (ruling, Task 82): it gets the folder icon, changed with Edit… in Settings › Backgrounds. -->
+        <!-- No Edit dialog after adding here (ruling, Task 82): it starts with no icon; Edit… in Settings › Backgrounds can add one. -->
         <CategoryAddForm
           kind="background"
           inPicker

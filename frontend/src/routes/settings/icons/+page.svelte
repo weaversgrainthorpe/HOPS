@@ -51,7 +51,7 @@
     {loadFailed}
     hasBuiltIns={builtIns.length > 0}
     busy={catBusy}
-    create={(name, icon) => addIconCategory(name, lib.categories, icon)}
+    create={(name) => addIconCategory(name, lib.categories)}
     reload={reloadIconLibrary}
     save={saveIconCategory}
     ondelete={(c) => list?.removeCategory(c as (typeof mine)[number])}

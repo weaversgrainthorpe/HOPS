@@ -834,23 +834,24 @@ describe('Settings › Backgrounds: Your categories', () => {
 	it('creates a category; it is in the Category lists straight away', async () => {
 		render(Page);
 		await screen.findByText('No categories of your own yet. Add one below.');
-		api.createBackgroundCategory.mockResolvedValue({ id: 'new1', name: 'Fresh', icon: 'mdi:folder-image' });
+		api.createBackgroundCategory.mockResolvedValue({ id: 'new1', name: 'Fresh', icon: '' });
 		const after = structuredClone(list);
-		after.categories.push({ id: 'new1', name: 'Fresh', icon: 'mdi:folder-image' });
+		after.categories.push({ id: 'new1', name: 'Fresh', icon: '' });
 		api.getBackgrounds.mockResolvedValue(after);
 		await fireEvent.input(screen.getByLabelText('New category name'), { target: { value: '  Fresh ' } });
 		await fireEvent.click(screen.getByRole('button', { name: 'Add category' }));
-		await waitFor(() => expect(api.createBackgroundCategory).toHaveBeenCalledWith({ name: 'Fresh', icon: 'mdi:folder-image' }));
+		await waitFor(() => expect(api.createBackgroundCategory).toHaveBeenCalledWith({ name: 'Fresh', icon: '' }));
 		const ul = await cats();
 		expect(ul.textContent).toContain('Fresh');
 		for (const id of ['backgrounds-category', 'backgrounds-upload-into']) {
 			const opts = [...(document.getElementById(id) as HTMLSelectElement).options].map((o) => o.value);
 			expect(opts).toContain('new1');
 		}
-		// Then THE Edit category dialog opens on it, to choose its icon (Task 85); Cancel keeps the folder.
+		// Then THE Edit category dialog opens on it, to choose an icon (Task 85); it has none yet, and
+		// Cancel leaves it with none (Task 87).
 		const dlg = await screen.findByRole('dialog', { name: 'Edit category' });
 		expect((within(dlg).getByLabelText('Name') as HTMLInputElement).value).toBe('Fresh');
-		expect(within(dlg).getByTestId('icon-summary-text').textContent).toContain('mdi:folder-image');
+		expect(within(dlg).getByTestId('icon-summary-text').textContent?.trim()).toBe('No icon');
 		await fireEvent.click(within(dlg).getByRole('button', { name: 'Cancel' }));
 		await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Edit category' })).toBeNull());
 		expect(api.updateBackgroundCategory).not.toHaveBeenCalled();
@@ -891,7 +892,7 @@ describe('Settings › Backgrounds: Your categories', () => {
 
 	it('added, but the background list couldn’t be reloaded: said as such, never "Couldn’t add" (Task 85 fix round 1)', async () => {
 		api.getBackgrounds.mockResolvedValue(withMine());
-		api.createBackgroundCategory.mockResolvedValue({ id: 'new1', name: 'Trips', icon: 'mdi:folder-image' });
+		api.createBackgroundCategory.mockResolvedValue({ id: 'new1', name: 'Trips', icon: '' });
 		render(Page);
 		await cats();
 		api.getBackgrounds.mockRejectedValue(new Error('the server is busy'));
@@ -904,16 +905,16 @@ describe('Settings › Backgrounds: Your categories', () => {
 		expect(screen.queryByRole('dialog', { name: 'Edit category' })).toBeNull();
 	});
 
-	it('a changed icon is sent: Add a category (createBackgroundCategory, the folder) and Edit… (updateBackgroundCategory) (Task 82 fix round 1, Task 85)', async () => {
+	it('a changed icon is sent: Add a category (createBackgroundCategory, no icon) and Edit… (updateBackgroundCategory) (Task 82 fix round 1, Task 85)', async () => {
 		api.getBackgrounds.mockResolvedValue(withMine());
-		api.createBackgroundCategory.mockResolvedValue({ id: 'new1', name: 'Trips', icon: 'mdi:folder-image' });
+		api.createBackgroundCategory.mockResolvedValue({ id: 'new1', name: 'Trips', icon: '' });
 		api.updateBackgroundCategory.mockResolvedValue(undefined);
 		render(Page);
 		await cats();
 		const form = document.querySelector('[data-category-add-form]') as HTMLElement;
 		await fireEvent.input(within(form).getByLabelText('New category name'), { target: { value: 'Trips' } });
 		await fireEvent.click(within(form).getByRole('button', { name: 'Add category' }));
-		await waitFor(() => expect(api.createBackgroundCategory).toHaveBeenCalledWith({ name: 'Trips', icon: 'mdi:folder-image' }));
+		await waitFor(() => expect(api.createBackgroundCategory).toHaveBeenCalledWith({ name: 'Trips', icon: '' }));
 		// The added category isn't in this test's reloaded list: a visible error, never silence (Task 85).
 		expect((await screen.findByTestId('category-added-missing')).textContent).toContain('"Trips" was added');
 

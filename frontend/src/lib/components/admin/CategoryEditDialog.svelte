@@ -3,13 +3,15 @@
   /**
    * THE "Edit category" dialog (owner rulings AI3, Task 82 and Task 85, 2026-11-19), opened by Edit… on a
    * row of Your categories (YourCategories) on Settings › Icons, Settings › Backgrounds and Settings ›
-   * Discovery › Detectors, and straight after Add category there (the add form asks the Name only; the
-   * icon is chosen here, and Cancel keeps the kind's folder): the same dialog for all three, laid out as
-   * the Edit picture dialog (EditPictureDialog).
-   * Every category has an icon, of every kind, so all three have the same fields:
+   * Discovery › Detectors, and straight after Add category there (the add form asks the Name only; an
+   * icon can be chosen here, and Cancel leaves the new category with no icon): the same dialog for all
+   * three, laid out as the Edit picture dialog (EditPictureDialog).
+   * Every category, of every kind, can have its own icon (optional, Task 87), so all three have the same
+   * fields:
    *   - Name, checked as the server checks it (`nameProblem`, and not another category's name);
    *   - Icon: THE icon field (TileIconField › the one icon editor, with search, Browse and Upload, titled
-   *     `Icon for <kind> category "<name>"`); a category always has an icon, so there is no No icon;
+   *     `Icon for <kind> category "<name>"`), with No icon (the ×) exactly as a tile's icon has; saving
+   *     with No icon stores an empty icon;
    *   - Cancel and Save; nothing changed: it closes without saving;
    *   - a failed save stays open and says `Couldn't save "Name": …`.
    */
@@ -19,7 +21,7 @@
   import { toast } from '$lib/stores/toast';
   import { nameProblem } from '$lib/icons/iconManage';
   import { joinOneIcon, splitOneIcon } from '$lib/icons/oneIcon';
-  import { CATEGORY_DEFAULT_ICON, categoryIconTitle, type CategoryKind } from '$lib/icons/categoryIcon';
+  import { categoryIconTitle, type CategoryKind } from '$lib/icons/categoryIcon';
 
   export type EditableCategory = { id: string; name: string; icon?: string };
 
@@ -29,7 +31,7 @@
     takenNames: readonly string[];
     /** Which list the category is in (the icon editor's title says so). */
     kind: CategoryKind;
-    /** Saves what changed (the name, the icon or both) and reloads what lists it; a failure throws. */
+    /** Saves what changed (the name, the icon or both; icon "" is No icon) and reloads what lists it; a failure throws. */
     save: (id: string, change: { name?: string; icon?: string }) => Promise<void>;
     onclose: () => void;
   }
@@ -42,7 +44,7 @@
   // svelte-ignore state_referenced_locally
   let editName = $state(category.name);
   // svelte-ignore state_referenced_locally
-  const start = splitOneIcon(category.icon || CATEGORY_DEFAULT_ICON[kind]);
+  const start = splitOneIcon(category.icon);
   let icon = $state<string | undefined>(start.icon);
   let iconUrl = $state<string | undefined>(start.iconUrl);
   let iconOpen = $state(false);
@@ -72,9 +74,9 @@
     }
     const change: { name?: string; icon?: string } = {};
     if (name !== category.name) change.name = name;
-    // A category always has an icon: an emptied field keeps the one it had.
+    // No icon is a choice: an emptied field saves an empty icon (Task 87).
     const chosen = joinOneIcon(icon, iconUrl, category.icon);
-    if (chosen && chosen !== (category.icon ?? '')) change.icon = chosen;
+    if (chosen !== (category.icon ?? '')) change.icon = chosen;
     if (Object.keys(change).length === 0) {
       onclose();
       return;
@@ -117,7 +119,6 @@
         bind:open={iconOpen}
         emptyIsNoIcon
         background={false}
-        allowNone={false}
         ownerName={editName}
         editorTitle={categoryIconTitle(kind, editName.trim() || category.name)}
       />

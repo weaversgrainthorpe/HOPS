@@ -148,7 +148,7 @@ describe('IconPickerModal: the Settings › Icons list, in choose mode', () => {
 		const form = document.querySelector('[data-category-add-form]') as HTMLElement;
 		// Name only (Task 82 ruling: no icon editor inside this picker, itself inside an icon editor), with the line.
 		expect(within(form).queryByRole('button', { name: /Edit icon/ })).toBeNull();
-		expect(within(form).getByTestId('category-icon-note').textContent).toBe('It gets the folder icon. Change it with Edit… in Settings › Icons.');
+		expect(within(form).getByTestId('category-icon-note').textContent).toBe('Add an icon later with Edit… in Settings › Icons.');
 		// The name check is the shared one: a taken name is refused before anything is sent.
 		await fireEvent.input(within(form).getByLabelText('New category name'), { target: { value: 'mine' } });
 		await fireEvent.click(within(form).getByRole('button', { name: 'Add category' }));
@@ -156,7 +156,7 @@ describe('IconPickerModal: the Settings › Icons list, in choose mode', () => {
 		expect(api.createIconCategory).not.toHaveBeenCalled();
 		await fireEvent.input(within(form).getByLabelText('New category name'), { target: { value: 'Garden' } });
 		await fireEvent.click(within(form).getByRole('button', { name: 'Add category' }));
-		await waitFor(() => expect(api.createIconCategory).toHaveBeenCalledWith(expect.objectContaining({ name: 'Garden', icon: 'mdi:folder' })));
+		await waitFor(() => expect(api.createIconCategory).toHaveBeenCalledWith(expect.objectContaining({ name: 'Garden', icon: '' })));
 		const id = api.createIconCategory.mock.calls[0][0].id as string;
 		await waitFor(() => expect((screen.getByLabelText('Upload into') as HTMLSelectElement).value).toBe(id));
 	});

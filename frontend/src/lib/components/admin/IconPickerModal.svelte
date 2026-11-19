@@ -9,7 +9,7 @@
    *
    * In place it uploads (into the Upload into category), adds From address, edits and deletes your
    * icons, and adds a category with the one add form (CategoryAddForm, as Settings › Icons, with no Edit dialog after:
-   * it gets the folder icon, changed with Edit… in Settings › Icons), so you can upload straight into it. Renaming and deleting categories happen only on Settings › Icons, through
+   * it starts with no icon; Edit… in Settings › Icons can add one), so you can upload straight into it. Renaming and deleting categories happen only on Settings › Icons, through
    * the manage link under the Category drop-down.
    */
   import Modal from '$lib/components/shared/Modal.svelte';
@@ -62,7 +62,7 @@
           kind="icon"
           inPicker
           takenNames={lib.categories.map((c) => c.name)}
-          create={(name, icon) => addIconCategory(name, lib.categories, icon)}
+          create={(name) => addIconCategory(name, lib.categories)}
           reload={reloadIconLibrary}
           onadded={(c) => {
             if (c.id) uploadCategory = c.id;

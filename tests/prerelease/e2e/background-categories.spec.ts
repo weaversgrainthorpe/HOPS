@@ -37,9 +37,11 @@ test('Settings › Backgrounds: add a category, upload into it, see it in the Ca
   await section.getByRole('button', { name: 'Add category' }).click();
   const row = section.getByRole('list', { name: 'Your background categories' }).getByRole('listitem').filter({ hasText: categoryName });
   await expect(row).toContainText('0 pictures');
-  // Edit… opens straight after adding, to choose the icon (Task 85); Cancel keeps the folder.
+  // Edit… opens straight after adding, to choose an icon (Task 85); it has none (Task 87), and Cancel
+  // leaves it with none.
   const edit = page.getByRole('dialog', { name: 'Edit category' });
   await expect(edit.getByLabel('Name', { exact: true })).toHaveValue(categoryName);
+  await expect(edit.getByTestId('icon-summary-text')).toHaveText('No icon');
   await edit.getByRole('button', { name: 'Cancel' }).click();
   await expect(edit).toHaveCount(0);
 

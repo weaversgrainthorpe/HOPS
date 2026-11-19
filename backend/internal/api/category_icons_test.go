@@ -7,12 +7,12 @@ import (
 	"testing"
 )
 
-// Task 82: every category has an icon, of every kind, and each kind's list is independent of the
-// others (an icon category "A" and a background category "A" have nothing to do with each other, nor
+// Task 82 and Task 87: a category of every kind can have its own icon (optional), and each kind's list
+// is independent of the others (an icon category "A" and a background category "A" have nothing to do with each other, nor
 // with the icon category an icon used as a category's icon sits in).
 
 // The icon of an icon category is checked on create and on edit, by the rule every kind shares
-// (categoryIconProblem): an Iconify name or a picture HOPS serves. None sent gives the folder.
+// (categoryIconProblem): an Iconify name or a picture HOPS serves. None sent, or "", is no icon (Task 87).
 func TestIconCategoryIconIsChecked(t *testing.T) {
 	h, db := setupTestRouter(t)
 	c := newClient(t, h)
@@ -27,12 +27,19 @@ func TestIconCategoryIconIsChecked(t *testing.T) {
 		}
 		return icon
 	}
-	// None sent: the kind's folder.
+	// None sent: no icon (never a default folder).
 	if code, out := c.do("POST", "/api/icon-categories", map[string]any{"id": "plain", "name": "Plain"}); code != 200 {
 		t.Fatalf("create without icon: %d %v", code, out)
 	}
-	if got := iconOf("plain"); got != "mdi:folder" {
-		t.Errorf("default icon: %q", got)
+	if got := iconOf("plain"); got != "" {
+		t.Errorf("no icon sent gave %q", got)
+	}
+	// "" sent: no icon too.
+	if code, out := c.do("POST", "/api/icon-categories", map[string]any{"id": "empty", "name": "Empty", "icon": ""}); code != 200 {
+		t.Fatalf("create with empty icon: %d %v", code, out)
+	}
+	if got := iconOf("empty"); got != "" {
+		t.Errorf("empty icon gave %q", got)
 	}
 	// An upload (a picture in Uploads) is a category's icon.
 	if code, out := c.do("POST", "/api/icon-categories", map[string]any{"id": "pic", "name": "Pic", "icon": "/icons/up-pic.png"}); code != 200 {
@@ -47,7 +54,8 @@ func TestIconCategoryIconIsChecked(t *testing.T) {
 			t.Errorf("create with %q: %d %v", bad, code, out)
 		}
 	}
-	// Edit: a good icon is saved; a bad one is refused and changes nothing; an empty one changes nothing.
+	// Edit: a good icon is saved; a bad one is refused and changes nothing; a missing one changes
+	// nothing; "" clears it.
 	if code, out := c.do("PUT", "/api/icon-categories/plain", map[string]any{"icon": "mdi:server"}); code != 200 {
 		t.Fatalf("edit icon: %d %v", code, out)
 	}
@@ -59,11 +67,17 @@ func TestIconCategoryIconIsChecked(t *testing.T) {
 			t.Errorf("edit with %q: %d %v", bad, code, out)
 		}
 	}
-	if code, out := c.do("PUT", "/api/icon-categories/plain", map[string]any{"icon": "", "name": "Plainer"}); code != 200 {
-		t.Fatalf("edit with empty icon: %d %v", code, out)
+	if code, out := c.do("PUT", "/api/icon-categories/plain", map[string]any{"name": "Plainer"}); code != 200 {
+		t.Fatalf("edit without icon: %d %v", code, out)
 	}
 	if got := iconOf("plain"); got != "mdi:server" {
-		t.Errorf("an empty icon changed it: %q", got)
+		t.Errorf("a missing icon changed it: %q", got)
+	}
+	if code, out := c.do("PUT", "/api/icon-categories/plain", map[string]any{"icon": ""}); code != 200 {
+		t.Fatalf("edit with empty icon: %d %v", code, out)
+	}
+	if got := iconOf("plain"); got != "" {
+		t.Errorf("\"\" didn't clear the icon: %q", got)
 	}
 }
 
@@ -87,6 +101,53 @@ func TestBackgroundCategoryIconTakesAPicture(t *testing.T) {
 	}
 	if code, out := c.do("PUT", "/api/backgrounds/categories/"+id, map[string]any{"icon": "mdi:beach"}); code != 200 {
 		t.Errorf("edit: %d %v", code, out)
+	}
+}
+
+// Task 87: a background category's icon is optional. None sent, or "", is no icon (no folder-image
+// default); on edit a missing icon changes nothing and "" clears it.
+func TestBackgroundCategoryIconIsOptional(t *testing.T) {
+	_, h, _ := setupTestRouterInDir(t, t.TempDir())
+	c := newClient(t, h)
+	iconOf := func(id string) any {
+		t.Helper()
+		code, raw := c.raw("GET", "/api/backgrounds/categories", nil, "")
+		var list []map[string]any
+		if code != 200 || json.Unmarshal(raw, &list) != nil {
+			t.Fatalf("list background categories: %d %s", code, raw)
+		}
+		for _, m := range list {
+			if m["id"] == id {
+				return m["icon"]
+			}
+		}
+		t.Fatalf("category %s not listed", id)
+		return nil
+	}
+	code, out := c.do("POST", "/api/backgrounds/categories", map[string]any{"name": "None sent"})
+	if code != 200 || out["icon"] != "" {
+		t.Fatalf("create without icon: %d %v", code, out)
+	}
+	code, out = c.do("POST", "/api/backgrounds/categories", map[string]any{"name": "Empty", "icon": ""})
+	if code != 200 || out["icon"] != "" {
+		t.Fatalf("create with empty icon: %d %v", code, out)
+	}
+	code, out = c.do("POST", "/api/backgrounds/categories", map[string]any{"name": "Beach", "icon": "mdi:beach"})
+	if code != 200 || out["icon"] != "mdi:beach" {
+		t.Fatalf("create with icon: %d %v", code, out)
+	}
+	id := out["id"].(string)
+	if code, out := c.do("PUT", "/api/backgrounds/categories/"+id, map[string]any{"name": "Beaches"}); code != 200 {
+		t.Fatalf("rename: %d %v", code, out)
+	}
+	if got := iconOf(id); got != "mdi:beach" {
+		t.Errorf("a missing icon changed it: %v", got)
+	}
+	if code, out := c.do("PUT", "/api/backgrounds/categories/"+id, map[string]any{"icon": ""}); code != 200 {
+		t.Fatalf("clear icon: %d %v", code, out)
+	}
+	if got := iconOf(id); got != "" {
+		t.Errorf("\"\" didn't clear the icon: %v", got)
 	}
 }
 
@@ -123,7 +184,7 @@ func TestCategoryKindsAreIndependent(t *testing.T) {
 	if code, out := c.do("PUT", "/api/icon-categories/a", map[string]any{"name": "A2", "icon": "mdi:server"}); code != 200 {
 		t.Fatalf("rename icon category: %d %v", code, out)
 	}
-	if m := bgCat(); m == nil || m["name"] != "A" || m["icon"] != BackgroundCategoryIcon {
+	if m := bgCat(); m == nil || m["name"] != "A" || m["icon"] != "" {
 		t.Fatalf("background category changed: %v", m)
 	}
 	if code, out := c.do("PUT", "/api/icon-categories/a", map[string]any{"name": "A"}); code != 200 {
@@ -219,7 +280,7 @@ func TestIconCheckFailureIsAServerError(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Somewhere to edit: one category of each kind, made while the check works.
-	if code, out := c.do("POST", "/api/icon-categories", map[string]any{"id": "pets", "name": "Pets"}); code != 200 {
+	if code, out := c.do("POST", "/api/icon-categories", map[string]any{"id": "pets", "name": "Pets", "icon": "mdi:folder"}); code != 200 {
 		t.Fatalf("icon category: %d %v", code, out)
 	}
 	code, out := c.do("POST", "/api/backgrounds/categories", map[string]any{"name": "Holidays"})

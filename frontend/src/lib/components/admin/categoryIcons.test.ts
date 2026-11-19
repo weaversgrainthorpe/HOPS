@@ -1,13 +1,14 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/svelte';
 
-// Task 82 (owner ruling 2026-11-19): every category has an icon, of every kind. Icon, background and
+// Task 82 and Task 87 (owner rulings 2026-11-19): every category, of every kind, can have its own icon,
+// but does not have to (No icon, as everywhere else; a new category starts with none). Icon, background and
 // detector categories are added and edited with the same form and dialog (YourCategories,
 // CategoryAddForm, CategoryEditDialog); only the data differs. Task 85: the add form is one row (Name,
 // then Add category) with no Icon field; on a Settings page THE Edit category dialog opens straight after
 // on the new category, where the icon field opens the one icon editor, titled with what the icon is for;
 // an upload there goes into Uploads with no question. In a picker no Edit dialog opens (one line says
-// where to change the icon).
+// where to add an icon later).
 const api = vi.hoisted(() => ({
 	getIcons: vi.fn(),
 	getIconCategories: vi.fn(),
@@ -39,9 +40,7 @@ beforeEach(() => {
 	for (const f of Object.values(toastMock)) f.mockReset();
 });
 
-const DEFAULTS: Record<CategoryKind, string> = { icon: 'mdi:folder', background: 'mdi:folder-image', detector: 'mdi:folder' };
-
-function section(kind: CategoryKind, newId = 'pets', reload = vi.fn().mockResolvedValue(undefined)) {
+function section(kind: CategoryKind, newId = 'bare', reload = vi.fn().mockResolvedValue(undefined)) {
 	const create = vi.fn().mockResolvedValue(newId);
 	const save = vi.fn().mockResolvedValue(undefined);
 	render(YourCategories, {
@@ -49,9 +48,10 @@ function section(kind: CategoryKind, newId = 'pets', reload = vi.fn().mockResolv
 			kind,
 			categories: [
 				{ id: 'pets', name: 'Pets', icon: 'mdi:dog' },
-				{ id: 'pics', name: 'Pics', icon: '/icons/cat.png' }
+				{ id: 'pics', name: 'Pics', icon: '/icons/cat.png' },
+				{ id: 'bare', name: 'Bare', icon: '' }
 			],
-			takenNames: ['Pets', 'Pics'],
+			takenNames: ['Pets', 'Pics', 'Bare'],
 			counts: new Map(),
 			noun: { one: 'thing', many: 'things' },
 			loaded: true,
@@ -74,16 +74,39 @@ async function chooseInEditor(dialogName: string, value: string) {
 }
 
 for (const kind of ['icon', 'background', 'detector'] as const) {
-	describe(`${kind} categories: every category has an icon`, () => {
+	describe(`${kind} categories: every category can have its own icon (optional)`, () => {
 		it('each row shows the category’s own icon; a stored picture is drawn as an image', () => {
 			section(kind);
 			const list = screen.getByRole('list', { name: `Your ${kind} categories` });
 			const marks = [...list.querySelectorAll('[data-category-icon]')];
-			expect(marks.map((m) => m.getAttribute('data-category-icon'))).toEqual(['mdi:dog', '/icons/cat.png']);
+			expect(marks.map((m) => m.getAttribute('data-category-icon'))).toEqual(['mdi:dog', '/icons/cat.png', '']);
 			expect(marks[1].querySelector('img')?.getAttribute('src')).toContain('/icons/cat.png');
 		});
 
-		it('a stored picture that can’t be loaded shows the folder instead, marked "Picture unavailable" (fix round 1)', async () => {
+		it('a row with no icon shows no picture, keeps an icon-wide space so the names line up, and says nothing to screen readers (Task 87)', () => {
+			section(kind);
+			const list = screen.getByRole('list', { name: `Your ${kind} categories` });
+			const rows = [...list.querySelectorAll('li')];
+			const bare = rows.find((r) => r.textContent?.includes('Bare'))!;
+			const mark = bare.querySelector('[data-category-icon]')!;
+			expect(mark.hasAttribute('data-no-icon')).toBe(true);
+			expect(mark.getAttribute('aria-hidden')).toBe('true');
+			expect(mark.getAttribute('role')).toBeNull();
+			expect(mark.getAttribute('aria-label')).toBeNull();
+			expect(mark.getAttribute('title')).toBeNull();
+			expect(mark.children).toHaveLength(0);
+			expect(mark.textContent).toBe('');
+			// The same element and class as a row with an icon, so it takes the same width (.cat-icon is
+			// 18px wide, fixed) and the names start at the same place.
+			for (const r of rows) {
+				const first = r.firstElementChild!;
+				expect(first.classList.contains('cat-icon')).toBe(true);
+				expect(first.nextElementSibling!.classList.contains('cat-name')).toBe(true);
+			}
+			expect(within(bare).queryByRole('img')).toBeNull();
+		});
+
+		it('a stored picture that can’t be loaded is still flagged: the plain unavailable mark, "Picture unavailable" (fix round 1, Task 87)', async () => {
 			section(kind);
 			const list = screen.getByRole('list', { name: `Your ${kind} categories` });
 			const img = list.querySelector('[data-category-icon="/icons/cat.png"] img')!;
@@ -112,32 +135,62 @@ for (const kind of ['icon', 'background', 'detector'] as const) {
 			expect(within(form).queryByTestId('category-icon-note')).toBeNull();
 		});
 
-		it('Add category sends the kind’s folder, then THE Edit category dialog opens on the new one; Cancel keeps the folder', async () => {
-			const { create, save } = section(kind, 'pets');
+		it('Add category makes it with no icon, then THE Edit category dialog opens on the new one (No icon); Cancel leaves it with none', async () => {
+			const { create, save } = section(kind, 'bare');
 			const form = document.querySelector('[data-category-add-form]') as HTMLElement;
 			await fireEvent.input(within(form).getByRole('textbox', { name: 'New category name' }), { target: { value: 'Plain' } });
 			await fireEvent.click(within(form).getByRole('button', { name: 'Add category' }));
-			await waitFor(() => expect(create).toHaveBeenCalledWith('Plain', DEFAULTS[kind]));
-			// (This test's list doesn't reload, so the "new" category is the existing row with the returned id.)
+			await waitFor(() => expect(create).toHaveBeenCalledWith('Plain'));
+			expect(create.mock.calls[0]).toHaveLength(1);
+			// (This test's list doesn't reload, so the "new" category is the existing no-icon row with the returned id.)
 			const dlg = await screen.findByRole('dialog', { name: 'Edit category' });
-			expect((within(dlg).getByRole('textbox', { name: 'Name' }) as HTMLInputElement).value).toBe('Pets');
-			expect(within(dlg).getByTestId('icon-summary-text').textContent).toContain('mdi:dog');
+			expect((within(dlg).getByRole('textbox', { name: 'Name' }) as HTMLInputElement).value).toBe('Bare');
+			expect(within(dlg).getByTestId('icon-summary-text').textContent?.trim()).toBe('No icon');
+			expect(within(dlg).getByRole('button', { name: /Choose an icon/ })).toBeTruthy();
 			await fireEvent.click(within(dlg).getByRole('button', { name: 'Cancel' }));
 			await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Edit category' })).toBeNull());
 			expect(save).not.toHaveBeenCalled();
 			expect(screen.queryByTestId('category-added-missing')).toBeNull();
 		});
 
-		it('the icon is chosen in the Edit dialog that opens after Add category', async () => {
-			const { save } = section(kind, 'pets');
+		it('an icon can be chosen in the Edit dialog that opens after Add category', async () => {
+			const { save } = section(kind, 'bare');
 			const form = document.querySelector('[data-category-add-form]') as HTMLElement;
 			await fireEvent.input(within(form).getByRole('textbox', { name: 'New category name' }), { target: { value: 'Holidays' } });
 			await fireEvent.click(within(form).getByRole('button', { name: 'Add category' }));
 			const dlg = await screen.findByRole('dialog', { name: 'Edit category' });
-			await fireEvent.click(within(dlg).getByRole('button', { name: /Edit icon/ }));
-			await chooseInEditor(`Icon for ${kind} category "Pets"`, 'mdi:beach');
+			await fireEvent.click(within(dlg).getByRole('button', { name: /Choose an icon/ }));
+			await chooseInEditor(`Icon for ${kind} category "Bare"`, 'mdi:beach');
 			await fireEvent.click(within(dlg).getByRole('button', { name: 'Save' }));
-			await waitFor(() => expect(save).toHaveBeenCalledWith('pets', { icon: 'mdi:beach' }));
+			await waitFor(() => expect(save).toHaveBeenCalledWith('bare', { icon: 'mdi:beach' }));
+		});
+
+		it('Edit… offers No icon (the ×, as a tile’s icon has); saving with No icon stores an empty icon (Task 87)', async () => {
+			const { save } = section(kind);
+			await fireEvent.click(screen.getByRole('button', { name: 'Edit category Pets' }));
+			const dlg = await screen.findByRole('dialog', { name: 'Edit category' });
+			await fireEvent.click(within(dlg).getByRole('button', { name: 'No icon' }));
+			expect(within(dlg).getByTestId('icon-summary-text').textContent?.trim()).toBe('No icon');
+			// No icon chosen: the × goes (nothing to clear), as on a tile.
+			expect(within(dlg).queryByRole('button', { name: 'No icon' })).toBeNull();
+			await fireEvent.click(within(dlg).getByRole('button', { name: 'Save' }));
+			await waitFor(() => expect(save).toHaveBeenCalledWith('pets', { icon: '' }));
+		});
+
+		it('a picture icon has the × "No icon" in the icon editor too, and no "always has an icon" note (Task 87)', async () => {
+			const { save } = section(kind);
+			await fireEvent.click(screen.getByRole('button', { name: 'Edit category Pics' }));
+			const dlg = await screen.findByRole('dialog', { name: 'Edit category' });
+			await fireEvent.click(within(dlg).getByRole('button', { name: /Edit icon/ }));
+			const editor = await screen.findByRole('dialog', { name: `Icon for ${kind} category "Pics"` });
+			expect(within(editor).queryByTestId('icon-required-note')).toBeNull();
+			expect(editor.textContent).not.toContain('always has an icon');
+			await fireEvent.click(within(editor).getByRole('button', { name: 'No icon' }));
+			await fireEvent.click(within(editor).getByRole('button', { name: /^Save$/ }));
+			await waitFor(() => expect(screen.queryByRole('dialog', { name: `Icon for ${kind} category "Pics"` })).toBeNull());
+			expect(within(dlg).getByTestId('icon-summary-text').textContent?.trim()).toBe('No icon');
+			await fireEvent.click(within(dlg).getByRole('button', { name: 'Save' }));
+			await waitFor(() => expect(save).toHaveBeenCalledWith('pics', { icon: '' }));
 		});
 
 		it('a create that fails says "Couldn’t add the category", reloads nothing and opens no Edit dialog (fix round 1)', async () => {
@@ -156,14 +209,14 @@ for (const kind of ['icon', 'background', 'detector'] as const) {
 
 		it('added but the list couldn’t be reloaded: it says so (never "Couldn’t add"), and opens no Edit dialog (fix round 1)', async () => {
 			const reload = vi.fn().mockRejectedValue(new Error('the network is down'));
-			const { create } = section(kind, 'pets', reload);
+			const { create } = section(kind, 'bare', reload);
 			const form = document.querySelector('[data-category-add-form]') as HTMLElement;
 			await fireEvent.input(within(form).getByRole('textbox', { name: 'New category name' }), { target: { value: 'Holidays' } });
 			await fireEvent.click(within(form).getByRole('button', { name: 'Add category' }));
 			const err = await within(form).findByTestId('category-reload-error');
 			expect(err.getAttribute('role')).toBe('alert');
 			expect(err.textContent).toBe(`Added "Holidays", but the list couldn't be reloaded: the network is down. Reload the page to see it.`);
-			expect(create).toHaveBeenCalledWith('Holidays', DEFAULTS[kind]);
+			expect(create).toHaveBeenCalledWith('Holidays');
 			expect(form.textContent).not.toContain("Couldn't add");
 			expect(screen.queryByRole('dialog', { name: 'Edit category' })).toBeNull();
 			expect(screen.queryByTestId('category-added-missing')).toBeNull();
@@ -185,7 +238,7 @@ for (const kind of ['icon', 'background', 'detector'] as const) {
 			await fireEvent.click(screen.getByRole('button', { name: 'Edit category Pets' }));
 			const dlg = await screen.findByRole('dialog', { name: 'Edit category' });
 			expect(within(dlg).getByTestId('icon-summary-text').textContent).toContain('mdi:dog');
-			expect(within(dlg).queryByRole('button', { name: 'No icon' })).toBeNull();
+			expect(within(dlg).getByRole('button', { name: 'No icon' })).toBeTruthy();
 			await fireEvent.click(within(dlg).getByRole('button', { name: /Edit icon/ }));
 			await chooseInEditor(`Icon for ${kind} category "Pets"`, 'mdi:server');
 			await fireEvent.input(within(dlg).getByRole('textbox', { name: 'Name' }), { target: { value: 'Animals' } });
@@ -218,11 +271,11 @@ for (const kind of ['icon', 'background', 'detector'] as const) {
 }
 
 describe('a picker’s add form: the same one row, and no Edit dialog (no icon editor inside a picker inside an icon editor)', () => {
-	for (const [kind, place, icon] of [
-		['icon', 'Settings › Icons', 'mdi:folder'],
-		['background', 'Settings › Backgrounds', 'mdi:folder-image']
+	for (const [kind, place] of [
+		['icon', 'Settings › Icons'],
+		['background', 'Settings › Backgrounds']
 	] as const) {
-		it(`${kind}: one row, no Icon field, the one line, the kind’s folder, and no Edit dialog after adding`, async () => {
+		it(`${kind}: one row, no Icon field, the one line, no icon, and no Edit dialog after adding`, async () => {
 			const create = vi.fn().mockResolvedValue('new-id');
 			const reload = vi.fn().mockResolvedValue(undefined);
 			const onadded = vi.fn();
@@ -231,10 +284,11 @@ describe('a picker’s add form: the same one row, and no Edit dialog (no icon e
 			expect(within(form).queryByText('Icon')).toBeNull();
 			expect(within(form).queryByRole('button', { name: /Edit icon/ })).toBeNull();
 			expect(form.querySelector('[data-category-add-row]')!.lastElementChild!.textContent).toContain('Add category');
-			expect(within(form).getByTestId('category-icon-note').textContent).toBe(`It gets the folder icon. Change it with Edit… in ${place}.`);
+			expect(within(form).getByTestId('category-icon-note').textContent).toBe(`Add an icon later with Edit… in ${place}.`);
 			await fireEvent.input(within(form).getByRole('textbox', { name: 'New category name' }), { target: { value: 'Trips' } });
 			await fireEvent.click(within(form).getByRole('button', { name: 'Add category' }));
-			await waitFor(() => expect(create).toHaveBeenCalledWith('Trips', icon));
+			await waitFor(() => expect(create).toHaveBeenCalledWith('Trips'));
+			expect(create.mock.calls[0]).toHaveLength(1);
 			expect(reload).toHaveBeenCalledTimes(1);
 			expect(onadded).toHaveBeenCalledWith({ name: 'Trips', id: 'new-id' });
 			expect(screen.queryByRole('dialog')).toBeNull();

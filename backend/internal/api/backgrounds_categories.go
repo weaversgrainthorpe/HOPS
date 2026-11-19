@@ -13,15 +13,13 @@ import (
 //   - names are trimmed, 1–100 characters, no control characters, and unique ignoring case;
 //   - "Uploads" is the built-in category's name, so it is never a name of your own (Task 48), even
 //     while the built-in one still has its old name "Uploaded";
-//   - every category has an icon (Task 82): none sent on create gives BackgroundCategoryIcon, an empty
-//     one on edit changes nothing, and any other is checked by categoryIconProblem (the rule every kind
-//     of category shares: an Iconify name or a picture HOPS serves, such as an upload in Uploads);
+//   - a category can have its own icon (optional, Task 87): none sent on create, or "", is no icon; on
+//     edit a missing icon changes nothing and "" clears it; any other is checked by categoryIconProblem
+//     (the rule every kind of category shares: an Iconify name or a picture HOPS serves, such as an
+//     upload in Uploads);
 //   - built-in categories can't be renamed or deleted;
 //   - a category that holds pictures is refused (409, with pictureCount) unless moveTo names where
 //     they go: pictures are never deleted with their category, and never moved without being asked.
-
-// BackgroundCategoryIcon is a new background category's icon when none is chosen: the kind's folder.
-const BackgroundCategoryIcon = "mdi:folder-image"
 
 // isBuiltinBackgroundCategory: one of the categories HOPS ships (defaultCategories).
 func isBuiltinBackgroundCategory(id string) bool {
@@ -117,10 +115,7 @@ func (r *Router) handleBackgroundCategories(w http.ResponseWriter, req *http.Req
 			return
 		}
 	}
-	icon := strings.TrimSpace(body.Icon)
-	if icon == "" {
-		icon = BackgroundCategoryIcon // none chosen: the kind's folder
-	}
+	icon := strings.TrimSpace(body.Icon) // none sent, or "": no icon (Task 87)
 	if p, err := r.categoryIconProblem(&icon); err != nil {
 		writeIconCheckFailure(w, err)
 		return
@@ -191,8 +186,8 @@ func (r *Router) handleBackgroundCategoryActions(w http.ResponseWriter, req *htt
 			}
 			bgData.Categories[at].Name = name
 		}
-		// An empty icon changes nothing: a category always has one.
-		if body.Icon != nil && strings.TrimSpace(*body.Icon) != "" {
+		// No icon field leaves the icon as it is; "" clears it (Task 87: optional).
+		if body.Icon != nil {
 			icon := strings.TrimSpace(*body.Icon)
 			if p, err := r.categoryIconProblem(&icon); err != nil {
 				writeIconCheckFailure(w, err)

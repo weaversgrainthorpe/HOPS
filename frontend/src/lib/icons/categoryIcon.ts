@@ -1,22 +1,13 @@
 /**
- * Every category has an icon, of every kind (owner ruling, Task 82, 2026-11-19). The three kinds are
+ * Every category, of every kind, can have its own icon, but does not have to (owner rulings Task 82 and
+ * Task 87, 2026-11-19): the icon is optional, with No icon as everywhere else. The three kinds are
  * separate lists: an icon category, a background category and a detector (Discovery) category, each
- * added and edited with the same form and dialog, only the data differs. These are the per-kind words
- * and defaults those share.
+ * added and edited with the same form and dialog, only the data differs. A new category starts with no
+ * icon. These are the per-kind words those share.
  */
 
 /** Which list a category is in; the word the "Your … categories" heading uses. */
 export type CategoryKind = 'icon' | 'background' | 'detector';
-
-/**
- * A new category's icon when none is chosen: the kind's folder, as the server gives one sent none
- * (IconCategoryIcon, BackgroundCategoryIcon and discovery.UserCategoryIcon in the Go code).
- */
-export const CATEGORY_DEFAULT_ICON: Record<CategoryKind, string> = {
-	icon: 'mdi:folder',
-	background: 'mdi:folder-image',
-	detector: 'mdi:folder'
-};
 
 /** The icon editor's title for a category's icon: what the icon is for (Edit category always has a name). */
 export function categoryIconTitle(kind: CategoryKind, name: string): string {
@@ -32,5 +23,5 @@ export const CATEGORY_SETTINGS_PLACE: Record<CategoryKind, string> = {
 
 /** The one line under a picker's name-only add form (no icon editor inside a picker inside an icon editor). */
 export function pickerCategoryNote(kind: CategoryKind): string {
-	return `It gets the folder icon. Change it with Edit… in ${CATEGORY_SETTINGS_PLACE[kind]}.`;
+	return `Add an icon later with Edit… in ${CATEGORY_SETTINGS_PLACE[kind]}.`;
 }

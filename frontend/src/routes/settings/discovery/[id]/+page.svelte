@@ -1055,7 +1055,7 @@
                 {#if isPromoted}
                   {@const catShown = categoryShown($discoveryCategories.list, r.category)}
                   <span class="cat-static">
-                    {#if catShown.icon.startsWith('/')}<img src={iconSrc(catShown.icon)} alt="" width="14" height="14" />{:else}<Icon icon={catShown.icon} width="14" />{/if}
+                    {#if catShown.icon.startsWith('/')}<img src={iconSrc(catShown.icon)} alt="" width="14" height="14" />{:else if catShown.icon}<Icon icon={catShown.icon} width="14" />{/if}
                     {catShown.name}
                   </span>
                 {:else if catsReady && !$discoveryCategories.error}

@@ -42,8 +42,6 @@
     iconBgColor?: string;
     /** Offer the icon background colour (off where the thing stores one icon and no colour: detectors, fingerprints, Discovery categories). */
     background?: boolean;
-    /** No icon is a choice (the ×). Off where the thing always has an icon (a Discovery category): the × goes and a note says so. */
-    allowNone?: boolean;
     onIconChange: (icon: string | undefined) => void;
     onIconUrlChange: (iconUrl: string | undefined) => void;
     onIconBgColorChange: (c: string | undefined) => void;
@@ -65,7 +63,6 @@
     iconUrl,
     iconBgColor,
     background = true,
-    allowNone = true,
     onIconChange,
     onIconUrlChange,
     onIconBgColorChange,
@@ -401,16 +398,11 @@
           <img src={iconSrc(iconUrl)} alt="Custom icon" class="custom-icon-preview" />
         </span>
         <span class="custom-icon-label" data-testid="icon-edit-image-label">{iconUrlSummary(iconUrl, $iconLibrary)}</span>
-        {#if allowNone}
-          <button type="button" class="clear-icon-btn" onclick={clearCustomIcon} title="No icon" aria-label="No icon">
-            <Icon icon="mdi:close" width="18" />
-          </button>
-        {/if}
+        <button type="button" class="clear-icon-btn" onclick={clearCustomIcon} title="No icon" aria-label="No icon">
+          <Icon icon="mdi:close" width="18" />
+        </button>
       </div>
       <small>Or type an icon's name, for example mdi:server</small>
-    {/if}
-    {#if !allowNone}
-      <p class="hint none-note" data-testid="icon-required-note">A category always has an icon: choose another to change it. With the name box empty, it keeps the one it has.</p>
     {/if}
     {#if deletedNotice}
       <p class="deleted-notice" role="status" data-testid="icon-deleted-notice">{deletedNotice}</p>

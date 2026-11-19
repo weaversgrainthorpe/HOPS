@@ -13,8 +13,9 @@ import (
 //   GET    /api/discovery/categories            the merged list (built-in, then yours), each with its uses
 //   POST   /api/discovery/categories            add one of yours {name, icon}
 //   PATCH  /api/discovery/categories/{slug}     edit it {name, icon} (either may be left out)
-// Your categories have an icon (owner ruling AI3, 2026-11-19), checked as a detector's icon is: one
-// that draws. None sent on create gives discovery.UserCategoryIcon; an empty one on edit changes nothing.
+// Your categories can have their own icon (optional, Task 87), checked as a detector's icon is: one
+// that draws. None sent on create, or "", is no icon; on edit a missing icon changes nothing and ""
+// clears it.
 //   DELETE /api/discovery/categories/{slug}     delete; ?moveTo=<slug> says where its uses go
 // The rules are the Icons and Backgrounds categories' (discovery_categories.go in the discovery package).
 
@@ -23,14 +24,19 @@ type discoveryCategoryWire struct {
 	Uses discovery.CategoryUses `json:"uses"`
 }
 
-// categoryIconProblem: why a category can't have this icon, or "" when it can. Every category has an
-// icon, of every kind (detector, icon and background categories: Task 82, one rule), checked by this one
-// rule, a detector's (detectorIconProblem, iconExistsLookup): an Iconify name, or a picture HOPS serves
-// (one of the icon library's, such as an upload in Uploads, or a packaged Dashboard Icons picture), so
-// every list of categories draws it. The icon is normalised in place, a packaged slug becoming its
-// picture's address. A check that failed is the error (answer it with writeIconCheckFailure, a 500),
-// never a problem with the icon.
+// categoryIconProblem: why a category can't have this icon, or "" when it can. A category can have its
+// own icon (optional), of every kind (detector, icon and background categories: Task 87, one rule):
+// an empty icon is none, and passes. Any other is checked by this one rule, a detector's
+// (detectorIconProblem, iconExistsLookup): an Iconify name, or a picture HOPS serves (one of the icon
+// library's, such as an upload in Uploads, or a packaged Dashboard Icons picture), so every list of
+// categories draws it. The icon is normalised in place, a packaged slug becoming its picture's
+// address. A check that failed is the error (answer it with writeIconCheckFailure, a 500), never a
+// problem with the icon.
 func (r *Router) categoryIconProblem(icon *string) (string, error) {
+	if strings.TrimSpace(*icon) == "" {
+		*icon = "" // no icon: allowed (Task 87)
+		return "", nil
+	}
 	*icon = discovery.NormaliseIcon(*icon)
 	ok := false
 	if *icon != "" {
@@ -196,9 +202,7 @@ func (r *Router) handleCreateDiscoveryCategory(w http.ResponseWriter, req *http.
 	if b.Icon != nil {
 		icon = strings.TrimSpace(*b.Icon)
 	}
-	if icon == "" {
-		icon = discovery.UserCategoryIcon // none chosen: the folder
-	}
+	// None sent, or "": the category has no icon (Task 87: a category's icon is optional).
 	if p, err := r.categoryIconProblem(&icon); err != nil {
 		writeIconCheckFailure(w, err)
 		return
@@ -222,10 +226,7 @@ func (r *Router) handleUpdateDiscoveryCategory(w http.ResponseWriter, req *http.
 		writeDevRefusal(w, "Invalid request body", http.StatusBadRequest)
 		return
 	}
-	// An empty icon changes nothing: a category always has one (the icon editor keeps it when emptied).
-	if b.Icon != nil && strings.TrimSpace(*b.Icon) == "" {
-		b.Icon = nil
-	}
+	// No icon field leaves the icon as it is; "" clears it (Task 87: a category's icon is optional).
 	if b.Name == nil && b.Icon == nil {
 		writeJSONError(w, "Nothing to change: send a new name or icon.", http.StatusBadRequest)
 		return

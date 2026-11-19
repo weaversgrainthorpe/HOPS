@@ -163,7 +163,7 @@ func (r *Router) loadIconUsage() (map[string][]iconUse, error) {
 }
 
 // addCategoryIconUses adds your icon categories and background categories whose icon is a picture's
-// address (Task 82: every category has an icon, and it can be an upload), as addDiscoveryIconUses does
+// address (Task 82: a category can have its own icon (optional since Task 87), and it can be an upload), as addDiscoveryIconUses does
 // for Discovery's: a delete lists them in the in-use question with Locate, never breaking their picture
 // without a word. The category an icon sits in has nothing to do with the categories it is the icon of.
 // A read that fails is an error: where an icon is used is never guessed.
@@ -576,10 +576,6 @@ func (r *Router) handleDeleteIcon(w http.ResponseWriter, req *http.Request) {
 	writeJSONSuccess(w)
 }
 
-// IconCategoryIcon is a new icon category's icon when none is chosen: the kind's folder (as a detector
-// category's, discovery.UserCategoryIcon).
-const IconCategoryIcon = "mdi:folder"
-
 // handleCreateIconCategory: POST /api/icon-categories (admin).
 func (r *Router) handleCreateIconCategory(w http.ResponseWriter, req *http.Request) {
 	if req.Method != http.MethodPost {
@@ -600,12 +596,9 @@ func (r *Router) handleCreateIconCategory(w http.ResponseWriter, req *http.Reque
 		writeDevRefusal(w, "Missing or invalid id", http.StatusBadRequest)
 		return
 	}
-	// Every category has an icon (Task 82): none sent gives the kind's folder; any other is checked by
-	// the rule every kind of category shares (categoryIconProblem).
+	// A category can have its own icon (optional, Task 87): none sent, or "", is no icon; any other is
+	// checked by the rule every kind of category shares (categoryIconProblem).
 	icon := strings.TrimSpace(body.Icon)
-	if icon == "" {
-		icon = IconCategoryIcon
-	}
 	if p, err := r.categoryIconProblem(&icon); err != nil {
 		writeIconCheckFailure(w, err)
 		return
@@ -706,8 +699,9 @@ func (r *Router) handleUpdateIconCategory(w http.ResponseWriter, req *http.Reque
 		}
 		name = n
 	}
-	// An empty icon changes nothing (a category always has one); any other is checked as on create.
-	if body.Icon != nil && strings.TrimSpace(*body.Icon) != "" {
+	// No icon field leaves the icon as it is; "" clears it (Task 87: optional); any other is checked
+	// as on create.
+	if body.Icon != nil {
 		icon = strings.TrimSpace(*body.Icon)
 		if p, err := r.categoryIconProblem(&icon); err != nil {
 			writeIconCheckFailure(w, err)

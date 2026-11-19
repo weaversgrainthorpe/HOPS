@@ -10,7 +10,7 @@ export interface IconUse {
 	/**
 	 * A detector category or detector (Settings › Discovery › Detectors) or an icon fingerprint (Settings ›
 	 * Discovery › Fingerprints) shows it too (Task 80 C6); so does an icon category (Settings › Icons) or a
-	 * background category (Settings › Backgrounds) whose icon it is (Task 82: every category has an icon).
+	 * background category (Settings › Backgrounds) whose icon it is (Task 82: a category can have its own icon, optional since Task 87).
 	 */
 	kind: 'tile' | 'folder' | 'tab' | 'dashboard' | 'detector-category' | 'detector' | 'fingerprint' | 'icon-category' | 'background-category';
 	/** The tile's, folder's, tab's or dashboard's own id (for Locate and the tile dialog); a category's slug or id, a detector's id, a fingerprint's hash. */

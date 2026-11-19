@@ -173,7 +173,7 @@
         <p>Each category becomes a folder in the tab (a top-level folder with that name is reused):</p>
         <div class="chips">
           {#each categories as c (c.slug)}
-            <span class="chip">{#if c.icon.startsWith('/')}<img src={iconSrc(c.icon)} alt="" width="16" height="16" />{:else}<Icon icon={c.icon} width="16" />{/if}<span>{c.label}</span><span class="n">{c.count}</span></span>
+            <span class="chip">{#if c.icon.startsWith('/')}<img src={iconSrc(c.icon)} alt="" width="16" height="16" />{:else if c.icon}<Icon icon={c.icon} width="16" />{/if}<span>{c.label}</span><span class="n">{c.count}</span></span>
           {/each}
         </div>
       {/if}

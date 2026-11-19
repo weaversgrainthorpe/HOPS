@@ -73,7 +73,7 @@ test('the icon picker: Add a category is one row, fully inside the picker', asyn
   const form = dlg.locator('[data-category-add-form]');
   await expect(form).toBeVisible();
   await formFits(page, form, testInfo, 'icon picker desktop', false);
-  await expect(form.getByTestId('category-icon-note')).toHaveText('It gets the folder icon. Change it with Edit… in Settings › Icons.');
+  await expect(form.getByTestId('category-icon-note')).toHaveText('Add an icon later with Edit… in Settings › Icons.');
 });
 
 test('the background picker: Add a category is one row, fully inside the picker', async ({ page, context }, testInfo) => {
@@ -106,7 +106,7 @@ test('the background picker: Add a category is one row, fully inside the picker'
     const form = dlg.locator('[data-category-add-form]');
     await expect(form).toBeVisible();
     await formFits(page, form, testInfo, 'background picker desktop', false);
-    await expect(form.getByTestId('category-icon-note')).toHaveText('It gets the folder icon. Change it with Edit… in Settings › Backgrounds.');
+    await expect(form.getByTestId('category-icon-note')).toHaveText('Add an icon later with Edit… in Settings › Backgrounds.');
     await dlg.getByRole('button', { name: 'Cancel' }).click();
   } finally {
     const cfg = await (await page.request.get('/api/config')).json();

@@ -3,8 +3,8 @@
    * THE icon field: a preview with the icon's name, which opens the one icon editor (IconEditModal:
    * the icon library, an Iconify name, an upload, From address, the icon background), and No icon
    * beside it. Every place that sets an icon draws it, so an icon is chosen the same way everywhere:
-   * the tile dialog, Add to HOPS, the folder and tab dialogs, detectors, icon fingerprints and
-   * Discovery categories (ruled by a grep guard, oneIconWay.test.ts).
+   * the tile dialog, Add to HOPS, the folder and tab dialogs, detectors, icon fingerprints and the
+   * categories of every kind (ruled by a grep guard, oneIconWay.test.ts). No icon is always a choice.
    */
   import { iconSrc } from '$lib/utils/packagedIcon';
   import Icon from '@iconify/svelte';
@@ -29,8 +29,6 @@
     background?: boolean;
     /** The field can't be changed now (the reason is said beside it). */
     disabled?: boolean;
-    /** No icon is a choice. Off where the thing always has an icon (a Discovery category). */
-    allowNone?: boolean;
     /** The tile's name: an upload's name when its file name gives none. */
     ownerName?: string;
     /** The icon picker is open (the dialog's Escape closes it first). */
@@ -49,7 +47,6 @@
     emptyIsNoIcon = false,
     background = true,
     disabled = false,
-    allowNone = true,
     ownerName = '',
     open = $bindable(false),
     foundCandidate = false,
@@ -144,7 +141,7 @@
       {nothingChosen ? 'Choose an icon' : 'Edit icon'}
     </span>
   </button>
-  {#if !textOnlyChosen && (!emptyIsNoIcon || icon || iconUrl) && !disabled && allowNone}
+  {#if !textOnlyChosen && (!emptyIsNoIcon || icon || iconUrl) && !disabled}
     <NoIconButton onclick={chooseNoIcon} />
   {/if}
 </div>
@@ -165,7 +162,6 @@
     iconUrl={draft.iconUrl}
     iconBgColor={draft.iconBgColor}
     {background}
-    {allowNone}
     onIconChange={(v) => { draft.icon = v ?? ''; if (v) draft.noIcon = undefined; }}
     onIconUrlChange={(v) => { draft.iconUrl = v; if (v) draft.noIcon = undefined; }}
     onIconBgColorChange={(v) => (draft.iconBgColor = v)}

@@ -437,7 +437,7 @@ describe('/settings/icons', () => {
 		expect(screen.queryByRole('dialog', { name: 'Edit category' })).toBeNull();
 	});
 
-	it('a changed icon is sent: Add a category (createIconCategory, the folder) and Edit… (updateIconCategory) (Task 82 fix round 1, Task 85)', async () => {
+	it('a changed icon is sent: Add a category (createIconCategory, no icon) and Edit… (updateIconCategory) (Task 82 fix round 1, Task 85)', async () => {
 		api.createIconCategory.mockResolvedValue(undefined);
 		api.updateIconCategory.mockResolvedValue(undefined);
 		render(Page);
@@ -445,7 +445,7 @@ describe('/settings/icons', () => {
 		const form = document.querySelector('[data-category-add-form]') as HTMLElement;
 		await fireEvent.input(within(form).getByLabelText('New category name'), { target: { value: 'Pets' } });
 		await fireEvent.click(within(form).getByRole('button', { name: 'Add category' }));
-		await waitFor(() => expect(api.createIconCategory).toHaveBeenCalledWith(expect.objectContaining({ name: 'Pets', icon: 'mdi:folder' })));
+		await waitFor(() => expect(api.createIconCategory).toHaveBeenCalledWith(expect.objectContaining({ name: 'Pets', icon: '' })));
 		// The added category isn't in this test's reloaded list: a visible error, never silence (Task 85).
 		expect((await screen.findByTestId('category-added-missing')).textContent).toContain('"Pets" was added');
 
@@ -604,8 +604,8 @@ describe('/settings/icons', () => {
 		await fireEvent.input(screen.getByLabelText('New category name'), { target: { value: 'Fresh' } });
 		await fireEvent.click(screen.getByRole('button', { name: 'Add category' }));
 		await waitFor(() => expect(api.createIconCategory).toHaveBeenCalled());
-		// Every category has an icon (Task 82): a new one left alone gets the kind's folder.
-		expect(api.createIconCategory.mock.calls[0][0]).toMatchObject({ name: 'Fresh', icon: 'mdi:folder', order: 22 });
+		// A category's icon is optional (Task 87): a new one starts with no icon.
+		expect(api.createIconCategory.mock.calls[0][0]).toMatchObject({ name: 'Fresh', icon: '', order: 22 });
 
 		// Edit… opens the one Edit category dialog: Name and Icon, Cancel and Save.
 		await fireEvent.click(screen.getByRole('button', { name: 'Edit category Spare' }));

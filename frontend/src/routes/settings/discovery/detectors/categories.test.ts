@@ -84,26 +84,26 @@ describe('Settings › Discovery › Detectors: Your categories', () => {
     expect(screen.getAllByText('Lab').length).toBeGreaterThan(1);
   });
 
-  it('creates a category with a name (the one add form, the folder icon), then Edit… opens on it; a taken or built-in name is refused first', async () => {
+  it('creates a category with a name (the one add form, no icon), then Edit… opens on it; a taken or built-in name is refused first', async () => {
     render(Page);
     await section();
     await fireEvent.input(screen.getByLabelText('New category name'), { target: { value: 'media' } });
     await fireEvent.click(screen.getByRole('button', { name: 'Add category' }));
     expect((await screen.findByText('There is already a category called "media".')).getAttribute('role')).toBe('alert');
     expect(m.createDiscoveryCategory).not.toHaveBeenCalled();
-    m.createDiscoveryCategory.mockResolvedValue({ slug: 'rack', name: 'Rack', icon: 'mdi:folder', builtin: false });
-    m.getDiscoveryCategories.mockResolvedValue(categoryList([{ slug: 'rack', name: 'Rack' }]));
+    m.createDiscoveryCategory.mockResolvedValue({ slug: 'rack', name: 'Rack', icon: '', builtin: false });
+    m.getDiscoveryCategories.mockResolvedValue(categoryList([{ slug: 'rack', name: 'Rack', icon: '' }]));
     await fireEvent.input(screen.getByLabelText('New category name'), { target: { value: ' Rack ' } });
     await fireEvent.click(screen.getByRole('button', { name: 'Add category' }));
-    // No Icon field in the add form (Task 85): the folder, then THE Edit category dialog to choose the icon.
+    // No Icon field in the add form (Task 85): no icon (Task 87), then THE Edit category dialog to choose one.
     const form = document.querySelector('[data-category-add-form]') as HTMLElement;
     expect(within(form).queryByText('Icon')).toBeNull();
     expect(within(form).queryByRole('button', { name: /Edit icon/ })).toBeNull();
-    await waitFor(() => expect(m.createDiscoveryCategory).toHaveBeenCalledWith({ name: 'Rack', icon: 'mdi:folder' }));
+    await waitFor(() => expect(m.createDiscoveryCategory).toHaveBeenCalledWith({ name: 'Rack', icon: '' }));
     await waitFor(async () => expect((await section()).textContent).toContain('Rack'));
     const dlg = await screen.findByRole('dialog', { name: 'Edit category' });
     expect((within(dlg).getByLabelText('Name') as HTMLInputElement).value).toBe('Rack');
-    expect(within(dlg).getByTestId('icon-summary-text').textContent).toContain('mdi:folder');
+    expect(within(dlg).getByTestId('icon-summary-text').textContent?.trim()).toBe('No icon');
   });
 
   it('added, but the category list couldn’t be reloaded: said as such, never "Couldn’t add" (Task 85 fix round 1)', async () => {

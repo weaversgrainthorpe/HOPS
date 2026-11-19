@@ -79,12 +79,6 @@ func DescribeUses(u CategoryUses) string {
 	return strings.Join(parts[:len(parts)-1], ", ") + " and " + parts[len(parts)-1]
 }
 
-// UserCategoryIcon is the icon a category of your own has when none was chosen (owner ruling AI3,
-// 2026-11-19: your Discovery categories have icons again, chosen in Add a category and Edit…). A
-// category added while categories had no icon to choose (Task 74) was stored with this one, and an
-// empty stored icon reads as this one, so it shows the folder until you edit it.
-const UserCategoryIcon = "mdi:folder"
-
 // userCategories reads your own categories, by name ignoring case.
 func (s *Store) userCategories(q interface {
 	Query(string, ...any) (*sql.Rows, error)
@@ -102,9 +96,7 @@ func (s *Store) userCategories(q interface {
 			return nil, fmt.Errorf("read your categories: %w", err)
 		}
 		c.CreatedAt = created.String
-		if strings.TrimSpace(c.Icon) == "" {
-			c.Icon = UserCategoryIcon
-		}
+		// An empty icon is no icon: a category's icon is optional (Task 87).
 		out = append(out, c)
 	}
 	if err := rows.Err(); err != nil {
@@ -244,10 +236,8 @@ func categorySlugFor(name string, taken func(string) bool) string {
 }
 
 // CreateCategory adds one of your categories; icon is checked by the caller.
+// An empty icon is no icon (Task 87: a category's icon is optional).
 func (s *Store) CreateCategory(name, icon string) (CategoryInfo, error) {
-	if icon == "" {
-		icon = UserCategoryIcon
-	}
 	name, err := CleanCategoryName(name)
 	if err != nil {
 		return CategoryInfo{}, err
@@ -282,7 +272,7 @@ func (s *Store) CreateCategory(name, icon string) (CategoryInfo, error) {
 }
 
 // UpdateCategory renames one of your categories and/or gives it another
-// icon (nil leaves that field as it is).
+// icon (nil leaves that field as it is; "" means no icon, Task 87).
 func (s *Store) UpdateCategory(slug string, name, icon *string) (CategoryInfo, error) {
 	if IsBuiltinCategory(slug) {
 		return CategoryInfo{}, ErrCategoryBuiltin
@@ -312,8 +302,7 @@ func (s *Store) UpdateCategory(slug string, name, icon *string) (CategoryInfo, e
 		}
 		cur.DisplayName = n
 	}
-	// An empty icon leaves the one it has (the caller turns "" into nil).
-	if icon != nil && *icon != "" {
+	if icon != nil {
 		cur.Icon = *icon
 	}
 	res, err := s.db.Exec(`UPDATE discovery_categories SET name = ?, icon = ? WHERE slug = ?`, cur.DisplayName, cur.Icon, slug)

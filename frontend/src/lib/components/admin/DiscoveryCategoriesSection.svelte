@@ -2,8 +2,8 @@
   /**
    * Discovery's "Your categories" section (at the bottom of Settings › Discovery › Detectors): the
    * shared YourCategories section and CategoryDeleteDialog that Settings › Icons and Settings ›
-   * Backgrounds use (the same section, owner ruling Task 74: only the data differs; every category has an
-   * icon, owner rulings AI3 and Task 82), given what uses each category: detectors,
+   * Backgrounds use (the same section, owner ruling Task 74: only the data differs; every category can have
+   * its own icon (optional), owner rulings AI3, Task 82 and Task 87), given what uses each category: detectors,
    * icon fingerprints and scan results (and how many of those are in the latest scan).
    *
    * A category in use is deleted only after choosing where its uses go (Other first); the server
@@ -72,10 +72,10 @@
   }
 
 
-  // Every category has an icon (owner rulings AI3, Task 82 and Task 85): a new one gets the folder, and
-  // Edit… (opened straight after Add category) changes it. Resolves to the new category's id (its slug).
-  async function create(name: string, icon: string): Promise<string> {
-    const made = await createDiscoveryCategory({ name, icon });
+  // A category can have its own icon (optional, Task 87): a new one starts with none, and Edit… (opened
+  // straight after Add category) can give it one. Resolves to the new category's id (its slug).
+  async function create(name: string): Promise<string> {
+    const made = await createDiscoveryCategory({ name, icon: '' });
     return made.slug;
   }
   // After Add category: read the list again; a failed read throws, so the form says the category was

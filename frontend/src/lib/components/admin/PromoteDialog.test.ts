@@ -57,6 +57,18 @@ describe('PromoteDialog: targets from the v3 tree', () => {
     expect(onSubmit).toHaveBeenCalledWith({ dashboardId: 's1', tabId: 'st' });
   });
 
+  it('a category with no icon (Task 87) shows its chip with no picture, as its folder will have none', async () => {
+    const withBare = [...categories, { slug: 'bare', label: 'Bare', icon: '', count: 1 }];
+    render(PromoteDialog, { count: 4, categories: withBare, busy: false, onSubmit, onCancel });
+    await expand(/^Showcase/);
+    await fireEvent.click(item(/^Free/));
+    const chip = screen.getByText('Bare').closest('.chip') as HTMLElement;
+    expect(chip).toBeTruthy();
+    expect(chip.querySelector('img')).toBeNull();
+    expect(chip.querySelector('svg, [class*="iconify"]')).toBeNull();
+    expect(chip.textContent).toContain('1');
+  });
+
   it('dashboards themselves are not targets (pick a tab or folder)', async () => {
     render(PromoteDialog, { count: 1, categories, busy: false, onSubmit, onCancel });
     expect(item(/^Home/)).toHaveAttribute('aria-disabled', 'true');

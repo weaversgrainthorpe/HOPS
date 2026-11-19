@@ -2,13 +2,14 @@
   /**
    * THE "Your … categories" section (owner rulings Task 74, AI3 and Task 82): Settings › Icons, Settings ›
    * Backgrounds and Settings › Discovery › Detectors draw exactly this, and only the data differs. Your
-   * own categories, each with its own icon (a stored picture drawn as an image), what it holds, Edit…
+   * own categories, each with its own icon if it has one (a stored picture drawn as an image; with no
+   * icon, an empty space as wide as one, so the names line up), what it holds, Edit…
    * (CategoryEditDialog: Name and Icon) and Delete (the page's CategoryDeleteDialog, with the in-use
    * question and Locate); the "Add a category" form (CategoryAddForm: one row, Name and Add category;
    * the pickers draw it too), after which Edit… opens straight away on the new category so its icon
-   * can be chosen (Task 85; Cancel keeps the kind's folder); the hint; and every failure. The heading
-   * names the kind ("Your icon categories"), so the three lists are never mixed up: they are
-   * independent, and every category, of every kind, has an icon.
+   * can be chosen (Task 85; Cancel leaves it with no icon, Task 87); the hint; and every failure. The
+   * heading names the kind ("Your icon categories"), so the three lists are never mixed up: they are
+   * independent, and every category, of every kind, can have its own icon (optional).
    */
   import { tick } from 'svelte';
   import Icon from '@iconify/svelte';
@@ -18,7 +19,7 @@
   import EmptyState from '$lib/components/shared/EmptyState.svelte';
   import { iconSrc } from '$lib/utils/packagedIcon';
   import { splitOneIcon } from '$lib/icons/oneIcon';
-  import { CATEGORY_DEFAULT_ICON, type CategoryKind } from '$lib/icons/categoryIcon';
+  import type { CategoryKind } from '$lib/icons/categoryIcon';
 
   type Category = { id: string; name: string; icon?: string };
 
@@ -40,11 +41,11 @@
     hasBuiltIns: boolean;
     /** A category is being deleted. */
     busy?: boolean;
-    /** Adds a category called `name` with `icon`; resolves to the new category's id. A failure throws. */
-    create: (name: string, icon: string) => Promise<string>;
+    /** Adds a category called `name`, with no icon; resolves to the new category's id. A failure throws. */
+    create: (name: string) => Promise<string>;
     /** Reads what lists the categories again, after an add; a failed read throws. */
     reload: () => Promise<void>;
-    /** Saves Edit…'s changes (the name, the icon or both) and reloads what lists it; a failure throws. */
+    /** Saves Edit…'s changes (the name, the icon or both; icon "" is No icon) and reloads what lists it; a failure throws. */
     save: (id: string, change: { name?: string; icon?: string }) => Promise<void>;
     /** Delete was pressed for `c`. */
     ondelete: (c: Category) => void;
@@ -73,26 +74,29 @@
   const count = (n: number) => `${n} ${n === 1 ? noun.one : noun.many}`;
   const countOf = (c: Category) => (countText ? countText(c) : count(counts.get(c.id) ?? 0));
   const title = $derived(`Your ${kind} categories`);
-  // A category always has an icon; one stored without (older data) shows the kind's folder.
-  const fallback = $derived(CATEGORY_DEFAULT_ICON[kind]);
-  // Pictures that failed to load (as the icon and picture lists keep theirs): shown as the folder, marked unavailable.
+  // Pictures that failed to load (as the icon and picture lists keep theirs): shown as the unavailable mark.
   let brokenPictures = $state<Record<string, true>>({});
 </script>
 
 {#snippet catIcon(stored: string)}
   {@const f = splitOneIcon(stored)}
-  {#if f.iconUrl && brokenPictures[f.iconUrl]}
-    <!-- The picture couldn't be loaded (deleted, or its file lost): the kind's folder in its place, marked
-         "Picture unavailable" as Settings › Icons and Settings › Backgrounds mark a picture that won't load. -->
+  {#if !f.icon && !f.iconUrl}
+    <!-- No icon (Task 87: a category's icon is optional): no picture, nothing for screen readers, but a
+         space as wide as an icon, so the names still line up. -->
+    <span class="cat-icon" aria-hidden="true" data-category-icon="" data-no-icon></span>
+  {:else if f.iconUrl && brokenPictures[f.iconUrl]}
+    <!-- The picture couldn't be loaded (deleted, or its file lost): still flagged, with the plain
+         unavailable mark, "Picture unavailable", as Settings › Icons and Settings › Backgrounds mark a
+         picture that won't load. -->
     <span class="cat-icon unavailable" role="img" aria-label="Picture unavailable" title="Picture unavailable" data-category-icon={stored} data-picture-unavailable>
-      <Icon icon={fallback} width="18" />
+      <Icon icon="mdi:image-off-outline" width="18" />
     </span>
   {:else}
     <span class="cat-icon" aria-hidden="true" data-category-icon={stored}>
       {#if f.iconUrl}
         {@const url = f.iconUrl}
         <img src={iconSrc(url)} alt="" width="18" height="18" onerror={() => (brokenPictures = { ...brokenPictures, [url]: true })} />
-      {:else}<Icon icon={f.icon || fallback} width="18" />{/if}
+      {:else}<Icon icon={f.icon} width="18" />{/if}
     </span>
   {/if}
 {/snippet}
@@ -106,7 +110,7 @@
       <ul class="cat-list" class:stale-data={loadFailed} aria-label={title}>
         {#each categories as c (c.id)}
           <li class="cat-row">
-            {@render catIcon(c.icon || fallback)}
+            {@render catIcon(c.icon ?? '')}
             <span class="cat-name">{c.name}</span>
             <span class="cat-count">{countOf(c)}</span>
             <span class="cat-actions">
@@ -183,8 +187,12 @@
     overflow-wrap: anywhere;
   }
 
+  /* Always an icon's width, with or without one, so the names line up. */
   .cat-icon {
     display: inline-flex;
+    flex: 0 0 18px;
+    width: 18px;
+    height: 18px;
     color: var(--text-secondary);
   }
 

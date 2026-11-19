@@ -5,32 +5,32 @@
    * a heading "Add a category", then ONE row: the Name box on the left, filling the space, and Add category
    * on the right (the layout of the "From address" Name + Add row, IconFromAddress `.row` / `.field.grow`);
    * on a narrow width the button wraps under the box, full width. There is no Icon field here (Task 85):
-   * a new category gets the kind's folder (CATEGORY_DEFAULT_ICON), and on a Settings page YourCategories
-   * then opens THE Edit category dialog for it, where the icon is chosen. Every category has an icon, of
-   * every kind (icon, background and detector categories alike).
+   * a new category starts with no icon (Task 87), and on a Settings page YourCategories then opens THE
+   * Edit category dialog for it, where an icon can be chosen, or left as No icon. Every category, of
+   * every kind (icon, background and detector categories alike), can have its own icon (optional).
    * The name is checked here first (not empty, at most 100 characters, not taken ignoring case) and
    * again by the server; every failure is shown under the row.
    * YourCategories draws it at the bottom of Settings › Icons, Settings › Backgrounds and Settings ›
    * Discovery › Detectors, and the icon and background pickers draw it too (`inPicker`), so a category
    * can be added and uploaded into at once. There no Edit dialog opens (ruling, Task 82: never an icon
-   * editor from inside a picker that is itself inside an icon editor): one line says where to change the
-   * icon. Renaming and deleting stay on the Settings page.
+   * editor from inside a picker that is itself inside an icon editor): one line says where to add an
+   * icon later. Renaming and deleting stay on the Settings page.
    */
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import { toast } from '$lib/stores/toast';
   import { nameProblem } from '$lib/icons/iconManage';
-  import { CATEGORY_DEFAULT_ICON, pickerCategoryNote, type CategoryKind } from '$lib/icons/categoryIcon';
+  import { pickerCategoryNote, type CategoryKind } from '$lib/icons/categoryIcon';
 
   interface Props {
     /** Every category's name, built-in ones too: a new name must not be one of them (any case). */
     takenNames: readonly string[];
-    /** Which list the category goes in: its icon's default, and the words. */
+    /** Which list the category goes in: the words. */
     kind: CategoryKind;
-    /** Adds a category called `name` with `icon` (the kind's folder); resolves to the new category's id. A failure throws. */
-    create: (name: string, icon: string) => Promise<string>;
+    /** Adds a category called `name`, with no icon; resolves to the new category's id. A failure throws. */
+    create: (name: string) => Promise<string>;
     /** Then reads what lists it again; a failed read throws (the category was added: the form says so). */
     reload: () => Promise<void>;
-    /** Drawn in a picker: a line under the row says where to change the icon. */
+    /** Drawn in a picker: a line under the row says where to add an icon later. */
     inPicker?: boolean;
     /** After a category was added: its name and id. */
     onadded?: (c: { name: string; id: string }) => void;
@@ -65,8 +65,8 @@
     reloadError = '';
     let id: string;
     try {
-      // A category always has an icon: a new one starts on the kind's folder (Edit… changes it).
-      id = await create(name, CATEGORY_DEFAULT_ICON[kind]);
+      // A new category starts with no icon (Task 87); Edit… can give it one.
+      id = await create(name);
     } catch (err) {
       error = `Couldn't add the category: ${errorReason(err)}`;
       adding = false;

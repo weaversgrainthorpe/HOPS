@@ -9,7 +9,6 @@
 import { writable, get } from 'svelte/store';
 import { nowStamp } from '$lib/utils/dateTime';
 import { createIconCategory, updateIconCategory, getIconCategories, getIcons, type Icon, type IconCategory } from '$lib/utils/api';
-import { CATEGORY_DEFAULT_ICON } from './categoryIcon';
 import { newCategoryId } from './iconManage';
 import { errorReason } from '$lib/utils/errors';
 
@@ -84,13 +83,13 @@ export function resetIconLibrary() {
  * CategoryAddForm); resolves to its id. A failure throws. The add form then reloads the icon library
  * (reloadIconLibrary) separately, so "added, but the list couldn't be reloaded" is told apart from
  * "couldn't add" (Task 85 fix round 1). The one place an icon category is made (Settings › Icons and
- * the icon picker). Every category has an icon (Task 82): none given gives the kind's folder, as the
- * server does.
+ * the icon picker). A new category starts with no icon (Task 87: a category's icon is optional); Edit…
+ * can give it one.
  */
-export async function addIconCategory(name: string, categories: readonly IconCategory[], icon: string = CATEGORY_DEFAULT_ICON.icon): Promise<string> {
+export async function addIconCategory(name: string, categories: readonly IconCategory[]): Promise<string> {
 	const id = newCategoryId(name);
 	const order = categories.reduce((m, c) => Math.max(m, c.order), 0) + 1;
-	await createIconCategory({ id, name, icon: icon || CATEGORY_DEFAULT_ICON.icon, order });
+	await createIconCategory({ id, name, icon: '', order });
 	return id;
 }
 

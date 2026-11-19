@@ -269,17 +269,17 @@ test.describe('Settings › Icons', () => {
 		const cats = page.getByRole('list', { name: 'Your icon categories' });
 		const row = cats.getByRole('listitem').filter({ hasText: `Mine ${t}` });
 		await expect(row).toContainText('0 icons');
-		// Edit… opens straight after adding, to choose the icon (Task 85); Cancel keeps the folder.
+		// Edit… opens straight after adding, to choose an icon (Task 85); Cancel leaves it with no icon (Task 87).
 		const opened = page.getByRole('dialog', { name: 'Edit category' });
 		await expect(opened.getByLabel('Name', { exact: true })).toHaveValue(`Mine ${t}`);
 		await opened.getByRole('button', { name: 'Cancel' }).click();
 		await expect(opened).toHaveCount(0);
-		await expect(row.locator('[data-category-icon]')).toHaveAttribute('data-category-icon', 'mdi:folder');
+		await expect(row.locator('[data-category-icon]')).toHaveAttribute('data-category-icon', '');
 		const all = await (await page.request.get('/api/icon-categories')).json();
 		const id = all.find((c: { name: string }) => c.name === `Mine ${t}`).id;
 		madeCats.push(id);
 
-		// Edit… opens the one Edit category dialog: Name and Icon (every category has one, Task 82), Cancel and Save.
+		// Edit… opens the one Edit category dialog: Name and Icon (optional, Task 87), Cancel and Save.
 		await page.getByRole('button', { name: `Edit category Mine ${t}` }).click();
 		const edit = page.getByRole('dialog', { name: 'Edit category' });
 		await expect(edit.getByText('Icon', { exact: true })).toHaveCount(1);

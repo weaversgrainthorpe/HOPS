@@ -43,11 +43,11 @@ test('Discovery: add a category, set its icon in the Edit… that opens, edit it
   await form.getByLabel('New category name').fill(firstName);
   made.categoryName = firstName;
   await form.getByRole('button', { name: 'Add category' }).click();
-  // THE Edit category dialog opens straight away on the new one, with the folder; the icon is chosen there.
+  // THE Edit category dialog opens straight away on the new one, with No icon (Task 87); one is chosen there.
   let edit = page.getByRole('dialog', { name: 'Edit category' });
   await expect(edit.getByLabel('Name', { exact: true })).toHaveValue(firstName);
-  await expect(edit.getByTestId('icon-summary-text')).toHaveText('mdi:folder');
-  await edit.getByRole('button', { name: /Edit icon/ }).click();
+  await expect(edit.getByTestId('icon-summary-text')).toHaveText('No icon');
+  await edit.getByRole('button', { name: /Choose an icon/ }).click();
   // The icon editor's title says what the icon is for (Task 82).
   let iconDlg = page.getByRole('dialog', { name: `Icon for detector category "${firstName}"` });
   await iconDlg.getByRole('combobox', { name: /Iconify icon name/ }).fill('mdi:flask');
@@ -125,12 +125,18 @@ test('Discovery: add a category, set its icon in the Edit… that opens, edit it
 // category's icon editor lands in Your icons › Uploads, with no question, and becomes its icon.
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
 
-let madeKinds: { iconCat?: string; bgCat?: string; iconIds: string[] } = { iconIds: [] };
+let madeKinds: { iconCat?: string; bgCat?: string; iconIds: string[]; iconed?: { kind: 'icon' | 'background'; name: string } } = { iconIds: [] };
 
 test.afterEach(async ({ page, context }) => {
-  const { iconCat, bgCat, iconIds } = madeKinds;
+  const { iconCat, bgCat, iconIds, iconed } = madeKinds;
   madeKinds = { iconIds: [] };
   const csrf = { 'X-CSRF-Token': await getCsrfToken(context) };
+  if (iconed) {
+    const base = iconed.kind === 'icon' ? '/api/icon-categories' : '/api/backgrounds/categories';
+    const cats: Array<{ id: string; name: string }> = await (await page.request.get(base)).json();
+    const c = cats.find((x) => x.name === iconed.name);
+    if (c) await page.request.delete(`${base}/${encodeURIComponent(c.id)}?moveTo=${iconed.kind === 'icon' ? 'uploads' : 'uploaded'}`, { headers: csrf });
+  }
   if (iconCat) {
     const cats: Array<{ id: string; name: string }> = await (await page.request.get('/api/icon-categories')).json();
     const c = cats.find((x) => x.name === iconCat);
@@ -153,7 +159,6 @@ for (const kind of ['icon', 'background'] as const) {
     // The same name in both lists, on purpose: they are independent.
     const name = `Same ${p}`;
     const picName = `caticon-${p}`;
-    const folder = kind === 'icon' ? 'mdi:folder' : 'mdi:folder-image';
 
     // The other kind already has a category with this name: it does not stop this one.
     const other = kind === 'icon' ? '/api/backgrounds/categories' : '/api/icon-categories';
@@ -162,11 +167,18 @@ for (const kind of ['icon', 'background'] as const) {
     expect(r.status(), await r.text()).toBe(200);
     if (kind === 'icon') madeKinds.bgCat = name;
     else madeKinds.iconCat = name;
+    // A category with an icon in the same list, so a row with no icon can be lined up against it.
+    const iconedName = `Iconed ${p}`;
+    const r2 = await page.request.post(kind === 'icon' ? '/api/icon-categories' : '/api/backgrounds/categories', {
+      headers: csrf, data: kind === 'icon' ? { id: `e2e-iconed-${p}`, name: iconedName, icon: 'mdi:beach', order: 98 } : { name: iconedName, icon: 'mdi:beach' }
+    });
+    expect(r2.status(), await r2.text()).toBe(200);
+    madeKinds.iconed = { kind, name: iconedName };
 
     await page.goto(kind === 'icon' ? '/settings/icons' : '/settings/backgrounds');
     const s = kindSection(page, kind);
     await expect(s).toBeVisible();
-    // Add a category (Task 85): one row, Name then Add category; it gets the kind's folder.
+    // Add a category (Task 85): one row, Name then Add category; it starts with no icon (Task 87).
     const form = s.locator('[data-category-add-form]');
     await expect(form.getByTestId('icon-summary-text')).toHaveCount(0);
     await form.getByLabel('New category name').fill(name);
@@ -175,20 +187,26 @@ for (const kind of ['icon', 'background'] as const) {
     await form.getByRole('button', { name: 'Add category' }).click();
     const list = s.getByRole('list', { name: `Your ${kind} categories` });
     const row = list.getByRole('listitem').filter({ hasText: name });
-    await expect(row.locator('[data-category-icon]')).toHaveAttribute('data-category-icon', folder);
+    await expect(row.locator('[data-category-icon]')).toHaveAttribute('data-category-icon', '');
+    await expect(row.locator('[data-category-icon]')).toHaveAttribute('data-no-icon', '');
 
-    // THE Edit category dialog opens straight away on it; Cancel keeps the folder.
+    // THE Edit category dialog opens straight away on it, with No icon; Cancel leaves it with none.
     let edit = page.getByRole('dialog', { name: 'Edit category' });
     await expect(edit.getByLabel('Name', { exact: true })).toHaveValue(name);
-    await expect(edit.getByTestId('icon-summary-text')).toHaveText(folder);
+    await expect(edit.getByTestId('icon-summary-text')).toHaveText('No icon');
     await edit.getByRole('button', { name: 'Cancel' }).click();
     await expect(edit).toHaveCount(0);
-    await expect(row.locator('[data-category-icon]')).toHaveAttribute('data-category-icon', folder);
+    await expect(row.locator('[data-category-icon]')).toHaveAttribute('data-category-icon', '');
+    // The names still line up: the no-icon row's name starts where the others' do (an icon-wide space).
+    const nameX = async (li: typeof row) => (await li.locator('.cat-name').boundingBox())!.x;
+    const iconedRow = list.getByRole('listitem').filter({ hasText: `Iconed ${p}` });
+    await expect(iconedRow.locator('[data-category-icon]')).toHaveAttribute('data-category-icon', 'mdi:beach');
+    expect(Math.abs((await nameX(row)) - (await nameX(iconedRow)))).toBeLessThan(1);
 
     // Edit…: Name and Icon; upload a picture in the icon editor.
     await s.getByRole('button', { name: `Edit category ${name}` }).click();
     edit = page.getByRole('dialog', { name: 'Edit category' });
-    await edit.getByRole('button', { name: /Edit icon/ }).click();
+    await edit.getByRole('button', { name: /Choose an icon/ }).click();
     const iconDlg = page.getByRole('dialog', { name: `Icon for ${kind} category "${name}"` });
     await expect(iconDlg.getByTestId('icon-upload-hint')).toContainText('Uploaded pictures go into Your icons › Uploads.');
     await iconDlg.getByLabel('Upload custom icon image').setInputFiles({ name: `${picName}.png`, mimeType: 'image/png', buffer: PNG });
@@ -212,7 +230,7 @@ for (const kind of ['icon', 'background'] as const) {
 
     // The other kind's category of the same name is untouched.
     const others: Array<{ name: string; icon: string }> = await (await page.request.get(other)).json();
-    expect(others.find((c) => c.name === name)?.icon).toBe(kind === 'icon' ? 'mdi:folder-image' : 'mdi:folder');
+    expect(others.find((c) => c.name === name)?.icon).toBe(kind === 'icon' ? '' : 'mdi:folder');
 
     // Deleting the picture (Settings › Icons) now lists the category in the in-use question; Locate goes
     // to its Settings page's Your categories.
@@ -226,5 +244,20 @@ for (const kind of ['icon', 'background'] as const) {
     await places.getByRole('button', { name: 'Locate' }).click();
     await expect(page).toHaveURL(kind === 'icon' ? /\/settings\/icons#your-categories$/ : /\/settings\/backgrounds#your-categories$/);
     await expect(kindSection(page, kind).getByRole('list', { name: `Your ${kind} categories` }).getByRole('listitem').filter({ hasText: name })).toBeVisible();
+
+    // No icon (Task 87): Edit… › No icon › Save stores an empty icon; the row then shows no picture.
+    // (Opened afresh: the picture is kept, so its in-use question is left behind.)
+    await page.goto(kind === 'icon' ? '/settings/icons' : '/settings/backgrounds');
+    const s2 = kindSection(page, kind);
+    await s2.getByRole('button', { name: `Edit category ${name}` }).click();
+    const edit2 = page.getByRole('dialog', { name: 'Edit category' });
+    await edit2.getByRole('button', { name: 'No icon' }).click();
+    await expect(edit2.getByTestId('icon-summary-text')).toHaveText('No icon');
+    await edit2.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(edit2).toHaveCount(0);
+    const row2 = s2.getByRole('list', { name: `Your ${kind} categories` }).getByRole('listitem').filter({ hasText: name });
+    await expect(row2.locator('[data-category-icon]')).toHaveAttribute('data-no-icon', '');
+    const mine: Array<{ name: string; icon: string }> = await (await page.request.get(kind === 'icon' ? '/api/icon-categories' : '/api/backgrounds/categories')).json();
+    expect(mine.find((c) => c.name === name)?.icon).toBe('');
   });
 }

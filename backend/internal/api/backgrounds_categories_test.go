@@ -30,13 +30,14 @@ func TestBackgroundCategoriesCreateRenameDelete(t *testing.T) {
 	r, h, _ := setupTestRouterInDir(t, dir)
 	c := newClient(t, h)
 
-	// Create: the answer carries the stored id; a suggested id that is taken is replaced.
+	// Create: the answer carries the stored id; a suggested id that is taken is replaced. No icon
+	// sent is no icon (Task 87: a category's icon is optional).
 	code, out := c.do("POST", "/api/backgrounds/categories", map[string]string{"id": "network", "name": "  Rack room  "})
 	if code != 200 {
 		t.Fatalf("create: %d %v", code, out)
 	}
 	rackID, _ := out["id"].(string)
-	if rackID == "" || rackID == "network" || out["name"] != "Rack room" || out["icon"] != "mdi:folder-image" {
+	if rackID == "" || rackID == "network" || out["name"] != "Rack room" || out["icon"] != "" {
 		t.Fatalf("created: %v", out)
 	}
 	if code, out := c.do("POST", "/api/backgrounds/categories", map[string]string{"id": "spare", "name": "Spare"}); code != 200 || out["id"] != "spare" {

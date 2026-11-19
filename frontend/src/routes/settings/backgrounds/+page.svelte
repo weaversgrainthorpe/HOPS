@@ -49,7 +49,7 @@
     await list?.loadList();
   };
 
-  // Edit… (the one Edit category dialog): its name and its icon (every category has one, Task 82).
+  // Edit… (the one Edit category dialog): its name and its icon (optional: "" is No icon, Task 87).
   async function saveCategory(id: string, change: { name?: string; icon?: string }) {
     await updateBackgroundCategory(id, change);
     await reloadList();
