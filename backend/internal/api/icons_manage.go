@@ -19,6 +19,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
+	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
 )
 
 // Settings › Icons: managing the uploaded icons and the user's icon
@@ -63,7 +64,7 @@ func checkIconFields(icon, color string) error {
 // The ids are for Locate and the tile dialog (Settings › Icons lists every
 // place with its own buttons); the names are for the place's label.
 type iconUse struct {
-	Kind          string `json:"kind"` // tile | folder | tab | dashboard
+	Kind          string `json:"kind"` // tile | folder | tab | dashboard | detector-category | detector
 	ID            string `json:"id"`   // the tile's, folder's, tab's or dashboard's own id
 	Name          string `json:"name"`
 	DashboardID   string `json:"dashboardId"`
@@ -150,7 +151,43 @@ func (r *Router) loadIconUsage() (map[string][]iconUse, error) {
 	if err != nil {
 		return nil, err
 	}
-	return iconUsageByURL(doc), nil
+	usage := iconUsageByURL(doc)
+	if err := r.addDiscoveryIconUses(usage); err != nil {
+		return nil, err
+	}
+	return usage, nil
+}
+
+// addDiscoveryIconUses adds the Discovery places that show an icon-library picture (Task 80 fix round
+// 1, C6): your detector categories (their icon is a picture's address) and your detectors (and changed
+// built-ins) whose icon is one. A delete then lists them in the in-use question, never breaking their
+// picture without a word. A read that fails is an error: where an icon is used is never guessed.
+func (r *Router) addDiscoveryIconUses(usage map[string][]iconUse) error {
+	if r.discoveryStore == nil {
+		return nil
+	}
+	cats, err := r.discoveryStore.Categories()
+	if err != nil {
+		return fmt.Errorf("read the detector categories: %w", err)
+	}
+	for _, c := range cats {
+		if !c.Builtin && strings.HasPrefix(c.Icon, "/") {
+			usage[c.Icon] = append(usage[c.Icon], iconUse{Kind: "detector-category", ID: c.Slug, Name: c.DisplayName})
+		}
+	}
+	dets, problems, err := r.discoveryStore.ListDetectors()
+	if err != nil {
+		return fmt.Errorf("read the detectors: %w", err)
+	}
+	if len(problems) > 0 {
+		return fmt.Errorf("%d detector%s couldn't be read", len(problems), plural(len(problems)))
+	}
+	for _, d := range dets {
+		if icon := discovery.NormaliseIcon(d.Icon); strings.HasPrefix(icon, "/") {
+			usage[icon] = append(usage[icon], iconUse{Kind: "detector", ID: d.ID, Name: d.Name})
+		}
+	}
+	return nil
 }
 
 // handleIconUsage: GET /api/icons/usage (admin). For every uploaded icon
@@ -168,6 +205,11 @@ func (r *Router) handleIconUsage(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 	usage := iconUsageByURL(doc)
+	if err := r.addDiscoveryIconUses(usage); err != nil {
+		slog.Error("icon usage: could not read Discovery's icons", "component", "icons", "error", err)
+		writeJSONError(w, plainFailure("Couldn't read the detectors and categories to work out where icons are used", err), http.StatusInternalServerError)
+		return
+	}
 	rows, err := r.db.Query(`SELECT id, image_url FROM icons WHERE is_preset = 0 AND image_url IS NOT NULL AND image_url != '' LIMIT 10000`)
 	if err != nil {
 		writePlainError(w, http.StatusInternalServerError, "Couldn't load the icons", err)

@@ -1,12 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { get } from 'svelte/store';
+import { get, writable } from 'svelte/store';
 
 // The global Animations setting for pages outside a dashboard: read from HOPS's settings; unknown
 // (not loaded, or the load failed) means no motion.
 const listSettings = vi.hoisted(() => vi.fn());
 vi.mock('$lib/utils/api', () => ({ listSettings }));
 
-import { globalAnimations, loadGlobalAnimations, animationsValue } from './globalAnimations';
+import { globalAnimations, loadGlobalAnimations, animationsValue, reloadAnimationsOnReturn } from './globalAnimations';
 import { animationsAllowed, GLOBAL_ANIMATIONS, setAnimationEnv, resetDropAnimationForTests } from '$lib/editor/drag/dropAnimation';
 
 let reduced = false;
@@ -42,5 +42,20 @@ describe('globalAnimations', () => {
     expect(get(globalAnimations)).toBeNull();
     expect(animationsAllowed(GLOBAL_ANIMATIONS)).toBe(false);
     expect(animationsValue('always')).toBe('always');
+  });
+});
+
+describe('a return to this tab (AU7)', () => {
+  it('reads the setting again only once a page outside a dashboard has asked for it', async () => {
+    const returns = writable(0);
+    const stop = reloadAnimationsOnReturn(returns);
+    expect(listSettings).not.toHaveBeenCalled(); // installing reads nothing
+    returns.set(1);
+    expect(listSettings).not.toHaveBeenCalled(); // not known yet: nothing asked for it
+    globalAnimations.set('on');
+    listSettings.mockResolvedValue({ settings: [{ key: 'display.animations', value: 'off' }] });
+    returns.set(2);
+    await vi.waitFor(() => expect(get(globalAnimations)).toBe('off'));
+    stop();
   });
 });

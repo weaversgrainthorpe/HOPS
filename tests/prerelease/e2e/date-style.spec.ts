@@ -37,6 +37,18 @@ async function newestBackup(page: Page): Promise<{ name: string; createdAt: stri
 	return list.backups[0];
 }
 
+/** This tab is hidden, then shown again (as when the owner comes back from another tab). */
+async function leaveAndComeBack(page: Page) {
+	await page.evaluate(() => {
+		const set = (v: 'hidden' | 'visible') => {
+			Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => v });
+			document.dispatchEvent(new Event('visibilitychange'));
+		};
+		set('hidden');
+		set('visible');
+	});
+}
+
 test.describe('Date and time style', () => {
 	test.afterEach(async ({ page }) => {
 		await setSetting(page, KEY, 'named'); // later specs share this server
@@ -79,4 +91,26 @@ test.describe('Date and time style', () => {
 		await page.reload();
 		await expect(meta).toContainText(us(b.createdAt));
 	});
+
+	// AU7 (Task 80): a change made in another tab shows here when this tab is back, with no reload.
+	test('a style changed in another tab shows when this tab is back, on Backups and on Global settings', async ({ page }) => {
+		await setSetting(page, KEY, 'named');
+		const b = await newestBackup(page);
+		const meta = page.locator(`[data-backup-name="${b.name}"] .backup-meta`);
+		await page.goto('/settings/backups');
+		await expect(meta).toContainText(named(b.createdAt));
+		await setSetting(page, KEY, 'us'); // "another tab"
+		await leaveAndComeBack(page);
+		await expect(meta).toContainText(us(b.createdAt));
+
+		// Global settings with nothing typed: the field follows.
+		await page.goto('/settings/global#look-motion');
+		const select = page.locator(`[id="setting-${KEY}"]`);
+		await expect(select).toHaveValue('us');
+		await setSetting(page, KEY, 'named');
+		await leaveAndComeBack(page);
+		await expect(select).toHaveValue('named');
+		await expect(page.getByTestId('settings-changed-elsewhere')).toHaveCount(0);
+	});
 });
+

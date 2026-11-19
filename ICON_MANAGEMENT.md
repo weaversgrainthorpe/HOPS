@@ -106,7 +106,9 @@ remembered in this browser).
 - Each row's **Edit…** button lets you change the icon's **Name** and
   **Category**.
 - Deleting an icon that's in use asks *Delete "Name"?* and lists every
-  dashboard, tab, folder and tile that uses it, each with **Locate**.
+  dashboard, tab, folder and tile that uses it, and every detector category
+  and detector that shows it, each with **Locate** (a detector category or
+  detector's Locate opens Settings › Discovery › Detectors).
   **Cancel** backs out; **Delete anyway** deletes it, and those places then
   show no icon. If HOPS couldn't check where it is used, it says so, and
   still refuses to delete an icon that is in use: the list then opens.
@@ -115,12 +117,13 @@ remembered in this browser).
 ### Your icon categories
 
 Laid out exactly like **Your background categories** and **Your detector
-categories**. Add, rename and delete your own categories; they have no icon
-to choose. Deleting a category asks where
+categories**. Add your own categories, and change their names (**Edit…**) or
+delete them; an icon category has no icon of its own (only a detector
+category does). Deleting a category asks where
 its icons should go (**Move its icons to**) first, so no icon is lost.
 
 The built-in categories, including **Uploads**, come with HOPS and can't be
-renamed or deleted, but your own icons can go in them.
+changed or deleted, but your own icons can go in them.
 
 ### Built-in icons
 

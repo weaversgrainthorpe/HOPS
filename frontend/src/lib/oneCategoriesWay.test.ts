@@ -51,7 +51,13 @@ describe('one way to manage categories', () => {
 		const disc = all.find((f) => f.rel === 'lib/components/admin/DiscoveryCategoriesSection.svelte')!.text;
 		expect(form).toMatch(/Add a category/);
 		// The Icon field is shown only for categories with an icon, and it is THE icon field.
-		for (const t of [form, dialog]) expect(t).toMatch(/\{#if withIcon\}[\s\S]*?<TileIconField\b/);
+		for (const t of [form, dialog]) {
+			// Exactly one icon field, and it sits inside {#if withIcon}…{/if}: never always on.
+			expect(t.match(/<TileIconField\b/g) ?? []).toHaveLength(1);
+			const block = t.match(/\{#if withIcon\}([\s\S]*?)\{\/if\}/);
+			expect(block, 'an {#if withIcon} block').toBeTruthy();
+			expect(block![1]).toMatch(/<TileIconField\b/);
+		}
 		expect(disc.match(/<YourCategories\b[\s\S]*?\/>/)![0]).toMatch(/^\s*withIcon$/m);
 		for (const rel of ['routes/settings/icons/+page.svelte', 'routes/settings/backgrounds/+page.svelte']) {
 			expect(all.find((f) => f.rel === rel)!.text, rel).not.toMatch(/withIcon|<TileIconField\b/);

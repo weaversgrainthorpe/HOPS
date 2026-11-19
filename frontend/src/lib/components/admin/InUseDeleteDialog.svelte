@@ -45,6 +45,10 @@
     const t = u.tile;
     const key = `${at}:${u.key}`;
     if (u.locate) return { key, label, locate: u.locate };
+    if (u.settingsHref) {
+      const href = u.settingsHref;
+      return { key, label, open: () => goto(href).catch((e) => toast.error(`Couldn't open ${href}: ${errorReason(e)}`)) };
+    }
     if (t) return { key, label, locate: { kind: 'tile', id: t.id, dashboardId: t.dashboardId, dashboardPath: t.dashboardPath, dashboardName: t.dashboardName, tabId: t.tabId, folderIds: t.folderIds } };
     if (u.dashboardPath !== undefined) {
       const path = u.dashboardPath;

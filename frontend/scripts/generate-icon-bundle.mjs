@@ -38,6 +38,7 @@ import { readFileSync, writeFileSync, readdirSync, statSync, existsSync, mkdirSy
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
+import { gzipSync, gunzipSync } from 'node:zlib';
 import { getIconData } from '@iconify/utils';
 
 const require = createRequire(import.meta.url);
@@ -52,6 +53,10 @@ const OUT = join(OUT_DIR, 'offline-bundle.ts');
 // Names only (no SVG bodies) of every icon in the full collections, for the icon editor's
 // type-ahead. Loaded lazily by $lib/icons/iconNames.ts, so it never weighs on the dashboard.
 const NAMES_OUT = join(OUT_DIR, 'icon-names.ts');
+// The same names for HOPS itself (backend/internal/iconnames, embedded): an icon name a detector or a
+// Discovery category is saved with must be a real one (Task 80 fix round 1, C5). One "prefix:name" per
+// line, sorted, gzipped (compared unzipped, so the zip's own bytes never make it look out of date).
+const SERVER_NAMES_OUT = join(BACKEND_INTERNAL, 'iconnames', 'names.txt.gz');
 
 // Collections we embed. A new Iconify prefix used in the app must be added here
 // (and its @iconify-json/<prefix> data package installed as a devDependency),
@@ -196,6 +201,10 @@ const namesOut = `// @ts-nocheck
 export const ICON_NAME_LISTS = ${JSON.stringify(nameLists)};
 `;
 
+const serverNames = PREFIXES.flatMap((prefix) =>
+  [nameLists[prefix].suggest, nameLists[prefix].other].flatMap((l) => l.split('\n')).filter(Boolean).map((n) => `${prefix}:${n}`)
+).sort().join('\n') + '\n';
+
 const isCheck = process.argv.includes('--check');
 
 if (isCheck) {
@@ -207,6 +216,11 @@ if (isCheck) {
   const namesStale = !existsSync(NAMES_OUT) || readFileSync(NAMES_OUT, 'utf8') !== namesOut;
   if (namesStale) {
     console.error('✗ icon-names.ts is out of date — run: npm run icons:bundle');
+    process.exit(1);
+  }
+  const serverStale = !existsSync(SERVER_NAMES_OUT) || gunzipSync(readFileSync(SERVER_NAMES_OUT)).toString('utf8') !== serverNames;
+  if (serverStale) {
+    console.error('✗ backend/internal/iconnames/names.txt.gz is out of date — run: npm run icons:bundle');
     process.exit(1);
   }
   if (missing.length) {
@@ -221,6 +235,13 @@ if (isCheck) {
   if (!existsSync(OUT_DIR)) mkdirSync(OUT_DIR, { recursive: true });
   writeFileSync(OUT, out);
   writeFileSync(NAMES_OUT, namesOut);
+  // Rewritten only when the names changed, so a build never touches it needlessly.
+  const serverSame = existsSync(SERVER_NAMES_OUT) && gunzipSync(readFileSync(SERVER_NAMES_OUT)).toString('utf8') === serverNames;
+  if (!serverSame) {
+    mkdirSync(dirname(SERVER_NAMES_OUT), { recursive: true });
+    writeFileSync(SERVER_NAMES_OUT, gzipSync(Buffer.from(serverNames, 'utf8'), { level: 9 }));
+    console.log(`✓ wrote ${SERVER_NAMES_OUT}`);
+  }
   console.log(`✓ wrote ${NAMES_OUT} (${nameTotal} names)`);
   console.log(`✓ wrote ${OUT} (${total} icons across ${ordered.length} collections)`);
   if (missing.length) console.warn(`⚠ ${missing.length} unresolved, left to runtime API: ${missing.join(', ')}`);

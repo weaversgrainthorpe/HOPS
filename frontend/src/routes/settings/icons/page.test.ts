@@ -399,6 +399,26 @@ describe('/settings/icons', () => {
 		await waitFor(() => expect(api.deleteIcon).toHaveBeenCalledWith('ia', { force: true }));
 	});
 
+	it('an icon a detector category or detector shows is in use too; Locate opens Settings › Discovery › Detectors (Task 80 C6)', async () => {
+		api.deleteIcon.mockRejectedValueOnce(
+			new IconInUseError('in use', [
+				{ kind: 'detector-category', id: 'lab', name: 'Lab', dashboard: '', dashboardId: '' },
+				{ kind: 'detector', id: 'user/lab-app', name: 'Lab app', dashboard: '', dashboardId: '' }
+			])
+		);
+		render(Page);
+		await screen.findByRole('list', { name: 'Your icons' });
+		await fireEvent.click(screen.getByRole('button', { name: 'Delete Bravo' }));
+		const dlg = await screen.findByRole('dialog', { name: /^Delete ".*"\?$/ });
+		const places = within(dlg).getByRole('list', { name: 'Where it is used' });
+		expect(within(places).getAllByRole('listitem').map((l) => l.querySelector('.where')!.textContent)).toEqual([
+			'Detector category "Lab" in Settings › Discovery › Detectors',
+			'Detector "Lab app" in Settings › Discovery › Detectors'
+		]);
+		await fireEvent.click(within(places).getAllByRole('button', { name: 'Locate' })[0]);
+		expect(goto).toHaveBeenLastCalledWith('/settings/discovery/detectors#your-categories');
+	});
+
 	it('an icon put in use since the page loaded shows the server’s list instead of deleting', async () => {
 		api.deleteIcon.mockRejectedValueOnce(
 			new IconInUseError('in use', [{ kind: 'folder', name: 'New', dashboard: 'Home', dashboardId: 'd1', tab: 'Main' }])

@@ -395,6 +395,15 @@ func TestDetectorIconNormalisedAndStale(t *testing.T) {
 	if code != http.StatusCreated || out["icon"] != "mdi:server" {
 		t.Errorf("mixed case: %d %v", code, out)
 	}
+	// A well-formed name that isn't a real icon draws nothing: refused (Task 80 fix round 1, C5). A name
+	// of a collection HOPS has no list of can't be checked and is kept (it shows online).
+	code, out = c.do("POST", "/api/discovery/detectors", body("icon-nope", "mdi:nope-not-an-icon"))
+	if code != http.StatusBadRequest || !strings.Contains(errText(out), "That icon (mdi:nope-not-an-icon) can't be used for a detector") {
+		t.Errorf("unknown name: %d %v", code, out)
+	}
+	if code, out := c.do("POST", "/api/discovery/detectors", body("icon-other", "fa:home")); code != http.StatusCreated {
+		t.Errorf("another collection: %d %v", code, out)
+	}
 	db.Exec("INSERT INTO icons (id, name, icon, category_id, image_url) VALUES ('old1','Old','', 'uploads','/icons/old1.png')")
 	code, out = c.do("POST", "/api/discovery/detectors", body("icon-id", "old1"))
 	if code != http.StatusBadRequest || !strings.Contains(errText(out), "That icon (old1) can't be used for a detector") {

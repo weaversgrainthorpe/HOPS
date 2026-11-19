@@ -21,7 +21,7 @@ vi.mock('$lib/stores/config', async () => ({
 }));
 
 import * as api from '$lib/utils/api';
-import { saveGlobalSetting } from '$lib/stores/config';
+import { saveGlobalSetting, settingsReturn } from '$lib/stores/config';
 import { get } from 'svelte/store';
 import { replaceState } from '$app/navigation';
 import { globalNav, resetGlobalNavForTests } from '$lib/settings/globalNav';
@@ -41,6 +41,53 @@ beforeEach(() => {
 	vi.clearAllMocks();
 	resetGlobalNavForTests();
 	listSettings.mockResolvedValue({ settings: [LOG, PORT] });
+});
+
+describe('/settings/global: a setting changed in another tab (AU7)', () => {
+	it('on a return with nothing typed, the fresh values replace the shown ones', async () => {
+		render(Page);
+		const log = (await screen.findByLabelText(/How much HOPS writes to its log/)) as HTMLSelectElement;
+		expect(log.value).toBe('info');
+		listSettings.mockResolvedValue({ settings: [{ ...LOG, value: 'debug' }, PORT] });
+		settingsReturn.update((n) => n + 1);
+		await waitFor(() => expect((screen.getByLabelText(/How much HOPS writes to its log/) as HTMLSelectElement).value).toBe('debug'));
+		expect(screen.queryByTestId('settings-changed-elsewhere')).toBeNull();
+	});
+
+	it('with an unsaved edit, the edit is kept and a line says the saved settings changed elsewhere, with Reload settings', async () => {
+		render(Page);
+		const port = (await screen.findByLabelText(/Port/)) as HTMLInputElement;
+		await fireEvent.input(port, { target: { value: '9090' } });
+		listSettings.mockResolvedValue({ settings: [{ ...LOG, value: 'debug' }, PORT] });
+		settingsReturn.update((n) => n + 1);
+		const line = await screen.findByTestId('settings-changed-elsewhere');
+		expect(line.textContent).toContain('These settings were changed in another tab. Reload to see them.');
+		expect((screen.getByLabelText(/Port/) as HTMLInputElement).value).toBe('9090');
+		expect((screen.getByLabelText(/How much HOPS writes to its log/) as HTMLSelectElement).value).toBe('info');
+		await fireEvent.click(screen.getByRole('button', { name: 'Reload settings' }));
+		await waitFor(() => expect((screen.getByLabelText(/How much HOPS writes to its log/) as HTMLSelectElement).value).toBe('debug'));
+		expect(screen.queryByTestId('settings-changed-elsewhere')).toBeNull();
+	});
+
+	it('with an unsaved edit and nothing changed elsewhere, nothing is said', async () => {
+		render(Page);
+		const port = (await screen.findByLabelText(/Port/)) as HTMLInputElement;
+		await fireEvent.input(port, { target: { value: '9090' } });
+		settingsReturn.update((n) => n + 1);
+		await waitFor(() => expect(listSettings).toHaveBeenCalledTimes(2));
+		expect(screen.queryByTestId('settings-changed-elsewhere')).toBeNull();
+		expect((screen.getByLabelText(/Port/) as HTMLInputElement).value).toBe('9090');
+	});
+
+	it('a failed re-read keeps the shown values and says they may be out of date', async () => {
+		render(Page);
+		await screen.findByLabelText(/Port/);
+		listSettings.mockRejectedValueOnce(new Error('server unreachable'));
+		settingsReturn.update((n) => n + 1);
+		expect(await screen.findByText(/Couldn't load the latest settings: server unreachable/)).toBeTruthy();
+		expect(screen.getByText('The settings below were loaded earlier and may be out of date.')).toBeTruthy();
+		expect(document.querySelector('.groups.stale-data')).toBeTruthy();
+	});
 });
 
 describe('/settings/global', () => {

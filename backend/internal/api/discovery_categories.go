@@ -37,7 +37,16 @@ func (r *Router) discoveryCategoryIconProblem(icon *string) string {
 		}
 		return ""
 	}
-	return "That icon (" + *icon + ") can't be used for a category: use an icon name such as mdi:server, or choose one with Edit icon beside Icon."
+	return "That icon (" + shownIconName(*icon) + ") can't be used for a category: use an icon name such as mdi:server, or choose one with Edit icon beside Icon."
+}
+
+// shownIconName is an icon as an error message names it: never more than 60 characters (a 60 KB
+// name sent by an API client is not echoed back in full).
+func shownIconName(icon string) string {
+	if r := []rune(icon); len(r) > 60 {
+		return string(r[:57]) + "…"
+	}
+	return icon
 }
 
 // categoryIconFields: the folder fields for a category's icon (an image is the folder's iconUrl).

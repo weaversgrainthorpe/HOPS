@@ -21,6 +21,8 @@ import {
 import { SIGNED_OUT_TEXT } from '$lib/utils/answerText';
 import { page } from '$app/stores';
 import { toast } from './toast';
+import { isBackendOffline } from './backendStatus';
+import { isOffline } from './network';
 import { logError, errorReason, errorReasonInline } from '$lib/utils/errors';
 import { refreshStatusBase, refreshAllStatusBases } from './statusCheckBase';
 import { refreshAllStatuses } from './status';
@@ -203,6 +205,9 @@ export const noticesStale = writable<string | null>(null);
 // visible way in. While the first read runs there is no answer either way, so this browser's last
 // one stands in, which spares an off dashboard a flash of buttons on every page load; with nothing
 // remembered they show, as they always have.
+// A failed re-read on a return to the tab (refreshSettingsOnReturn) is the exception: it sets
+// settingsStale, not noticesStale, so the server's last word stands and a short network blip never
+// brings back buttons the admin hid on a wall dashboard; the lasting settings-stale line says it.
 const BUTTONS_HINT_KEY = 'hops_signed_out_buttons_hidden';
 
 function rememberedButtonsHidden(): boolean {
@@ -753,39 +758,93 @@ export function showSaveWarning(warning: string): void {
   if (get(config)) void refreshNotices();
 }
 
+/** A return counts only after the window was away (blurred, not into an iframe of this page) this long. */
+export const RETURN_AWAY_MS = 3_000;
+/** At most one return re-read in this long (a tab flicked back and forth reads once). */
+export const RETURN_GAP_MS = 30_000;
+
 /**
- * A setting changed in another tab or browser (AU7): when this tab comes back (it becomes visible again,
- * or the window gets focus), the server-computed settings are read once more (the date and time style,
- * the signed-out buttons, each dashboard's display block, the notices), so nothing keeps showing the old
- * value until a reload. Once per return, never on a timer: leaving (hidden or blur) arms it, and the
- * first of visibilitychange or focus on the way back uses it. A viewer page holding only some dashboards
- * reads the light index (its own dashboard plus the index), as its load did. A failed read keeps the old
- * values and says so (refreshNotices' toast and noticesStale). Returns the uninstaller.
+ * Bumped on each real return that re-reads the settings: pages holding settings of their own (Settings ›
+ * Global settings, the Animations choice outside a dashboard) read theirs again then.
  */
-export function refreshSettingsOnReturn(win: Window = window, doc: Document = document): () => void {
-  let away = doc.visibilityState === 'hidden';
-  const leave = () => {
-    away = true;
+export const settingsReturn = writable(0);
+
+/**
+ * A return re-read failed (why): the settings on this page may be out of date. Set until a read
+ * succeeds; NoticesBanner shows a lasting line while it is set (the toast is shown once per run of
+ * failures). It is NOT noticesStale: the signed-out buttons keep the server's last word (C4), since a
+ * short blip on a wall dashboard must not bring back buttons the admin hid.
+ */
+export const settingsStale = writable<string | null>(null);
+
+/**
+ * A setting changed in another tab or browser (AU7): when this tab really comes back, the server-computed
+ * settings are read once more (the date and time style, the signed-out buttons, each dashboard's display
+ * block, the notices) and `settingsReturn` is bumped, so nothing keeps showing the old value until a
+ * reload. A real return is the page becoming visible again after it was hidden, or the window getting
+ * focus after it was away for RETURN_AWAY_MS or more. Focus moving inside the page (into an iframe tile
+ * and back) never counts, and a brief trip to the address bar or devtools is under the limit. Never on
+ * a timer, and at most one re-read per RETURN_GAP_MS. A viewer page holding only some dashboards reads
+ * the light index (its own dashboard plus the index), as its load did. A failed read keeps the old
+ * values and says so (settingsStale). Returns the uninstaller.
+ */
+export function refreshSettingsOnReturn(win: Window = window, doc: Document = document, now: () => number = Date.now): () => void {
+  let hidden = doc.visibilityState === 'hidden';
+  let blurredAt: number | null = null;
+  let lastRead = -Infinity;
+  let blurCheck: ReturnType<typeof setTimeout> | undefined;
+  const returned = () => {
+    blurredAt = null;
+    if (now() - lastRead < RETURN_GAP_MS) return;
+    // Nothing held yet: the first load brings everything.
+    if (get(config) === null) return;
+    lastRead = now();
+    settingsReturn.update((n) => n + 1);
+    // A config read already on its way brings the fresh values itself.
+    if (configReadRunning()) return;
+    void refreshNotices({ light: hasPartialDashboards(get(config)), fromReturn: true });
   };
-  const back = () => {
-    if (!away || doc.visibilityState === 'hidden') return;
-    away = false;
-    // Nothing held yet, or a read already on its way (it brings the fresh values itself).
-    if (get(config) === null || configReadRunning()) return;
-    void refreshNotices(hasPartialDashboards(get(config)));
+  const onVisibility = () => {
+    if (doc.visibilityState === 'hidden') {
+      hidden = true;
+      return;
+    }
+    if (!hidden) return;
+    hidden = false;
+    returned();
   };
-  const onVisibility = () => (doc.visibilityState === 'hidden' ? leave() : back());
+  const inFrame = () => typeof HTMLIFrameElement !== 'undefined' && doc.activeElement instanceof HTMLIFrameElement;
+  const onBlur = () => {
+    // Focus went into an iframe on this page (a tile opened inside HOPS): still here.
+    if (inFrame()) return;
+    blurredAt = now();
+    // The iframe takes focus just after the window's blur in some browsers.
+    clearTimeout(blurCheck);
+    blurCheck = setTimeout(() => {
+      if (inFrame()) blurredAt = null;
+    }, 0);
+  };
+  const onFocus = () => {
+    if (blurredAt === null || hidden) return;
+    if (now() - blurredAt < RETURN_AWAY_MS) {
+      blurredAt = null;
+      return;
+    }
+    returned();
+  };
   doc.addEventListener('visibilitychange', onVisibility);
-  win.addEventListener('blur', leave);
-  win.addEventListener('focus', back);
+  win.addEventListener('blur', onBlur);
+  win.addEventListener('focus', onFocus);
   return () => {
+    clearTimeout(blurCheck);
     doc.removeEventListener('visibilitychange', onVisibility);
-    win.removeEventListener('blur', leave);
-    win.removeEventListener('focus', back);
+    win.removeEventListener('blur', onBlur);
+    win.removeEventListener('focus', onFocus);
   };
 }
 
-async function refreshNotices(light = false): Promise<void> {
+async function refreshNotices(opts: { light?: boolean; fromReturn?: boolean } = {}): Promise<void> {
+  const light = opts.light === true;
   const mine = ++refreshSeq;
   try {
     // A viewer page holding an index reads the index again (its own dashboard plus the rest's entries).
@@ -819,10 +878,21 @@ async function refreshNotices(light = false): Promise<void> {
       };
     });
     noticesStale.set(null);
+    settingsStale.set(null);
   } catch (error) {
     if (mine !== refreshSeq) return; // superseded: the newer read reports its own outcome
     logError('Notices refresh', error);
     const why = errorReasonInline(error);
+    if (opts.fromReturn) {
+      // Said once per run of failures (the lasting line stays until a read succeeds), and not at all
+      // while the outage notice already says HOPS can't be reached.
+      const first = get(settingsStale) === null;
+      settingsStale.set(why);
+      if (first && !get(isBackendOffline) && !get(isOffline)) {
+        toast.error(`Couldn't refresh the settings on this page: ${why}. They may be out of date; reload the page to update them.`);
+      }
+      return;
+    }
     noticesStale.set(why);
     toast.error(`Couldn't refresh the notices and dashboard display settings: ${why} (reload to update them).`);
   }

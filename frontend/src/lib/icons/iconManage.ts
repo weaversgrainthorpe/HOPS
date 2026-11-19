@@ -7,8 +7,9 @@ import type { Icon, IconCategory } from '$lib/utils/api';
 
 /** One place that shows an icon, as GET /api/icons/usage reports it. */
 export interface IconUse {
-	kind: 'tile' | 'folder' | 'tab' | 'dashboard';
-	/** The tile's, folder's, tab's or dashboard's own id (for Locate and the tile dialog). */
+	/** A detector category or a detector (Settings › Discovery › Detectors) shows it too (Task 80 C6). */
+	kind: 'tile' | 'folder' | 'tab' | 'dashboard' | 'detector-category' | 'detector';
+	/** The tile's, folder's, tab's or dashboard's own id (for Locate and the tile dialog); a category's slug, a detector's id. */
 	id?: string;
 	name: string;
 	dashboardId: string;
@@ -33,7 +34,7 @@ export interface IconUsage {
 	packaged?: { images: Record<string, IconUse[]>; names: Record<string, IconUse[]> };
 }
 
-const KINDS = ['tile', 'folder', 'tab', 'dashboard'] as const;
+const KINDS = ['tile', 'folder', 'tab', 'dashboard', 'detector-category', 'detector'] as const;
 
 /**
  * "Your icons": the picker's special chip and the Settings › Icons section. The same name and words in
@@ -166,7 +167,7 @@ function joinAnd(parts: string[]): string {
 function usageCounts(uses: readonly IconUse[]): string {
 	const parts = KINDS.map((k) => [k, uses.filter((u) => u.kind === k).length] as const)
 		.filter(([, n]) => n > 0)
-		.map(([k, n]) => count(n, k));
+		.map(([k, n]) => (k === 'detector-category' ? `${n} detector ${n === 1 ? 'category' : 'categories'}` : count(n, k)));
 	return joinAnd(parts);
 }
 
@@ -174,6 +175,8 @@ function usageCounts(uses: readonly IconUse[]): string {
 function usageDashboards(uses: readonly IconUse[]): string[] {
 	const dashboards: string[] = [];
 	for (const u of uses) {
+		// A detector category or detector is on no dashboard (its line says where it is).
+		if (u.kind === 'detector-category' || u.kind === 'detector') continue;
 		const d = u.dashboard || '(unnamed dashboard)';
 		if (!dashboards.includes(d)) dashboards.push(d);
 	}
@@ -191,7 +194,8 @@ export function usedByLine(uses: readonly IconUse[]): string {
 /** "Used by 3 tiles on Home, Media", "Used by 2 tiles and 1 folder on Home", or "Not used". */
 export function usageSummary(uses: readonly IconUse[]): string {
 	if (uses.length === 0) return 'Not used';
-	return `Used by ${usageCounts(uses)} on ${usageDashboards(uses).join(', ')}`;
+	const dashboards = usageDashboards(uses);
+	return `Used by ${usageCounts(uses)}${dashboards.length ? ` on ${dashboards.join(', ')}` : ''}`;
 }
 
 /**
@@ -238,12 +242,16 @@ export function sortByUse<T>(rows: readonly T[], sort: IconSort, usesOf: (row: T
 	return [...rows].map((row, at) => ({ row, at, r: rank(row) })).sort((a, b) => a.r - b.r || a.at - b.at).map((x) => x.row);
 }
 
-const KIND_LABEL: Record<IconUse['kind'], string> = { tile: 'Tile', folder: 'Folder', tab: 'Tab', dashboard: 'Dashboard' };
+const KIND_LABEL: Record<IconUse['kind'], string> = { tile: 'Tile', folder: 'Folder', tab: 'Tab', dashboard: 'Dashboard', 'detector-category': 'Detector category', detector: 'Detector' };
+
+/** Where a detector category or detector is managed (its Locate goes there). */
+export const DISCOVERY_PLACE = 'Settings › Discovery › Detectors';
 
 /** One line per place, for the in-use warning: 'Tile "Plex" on Home › Main, in folder "Media"'. */
 export function usePlace(u: IconUse): string {
 	const name = u.name ? `"${u.name}"` : '(unnamed)';
 	if (u.kind === 'dashboard') return `Dashboard ${name}`;
+	if (u.kind === 'detector-category' || u.kind === 'detector') return `${KIND_LABEL[u.kind]} ${name} in ${DISCOVERY_PLACE}`;
 	const dash = u.dashboard || '(unnamed dashboard)';
 	if (u.kind === 'tab') return `Tab ${name} on ${dash}`;
 	let s = `${KIND_LABEL[u.kind]} ${name} on ${dash}${u.tab ? ` › ${u.tab}` : ''}`;

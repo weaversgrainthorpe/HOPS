@@ -59,13 +59,15 @@ func TestDiscoveryCategoriesCreateRenameDelete(t *testing.T) {
 
 	// Create: a name and an icon, both checked.
 	for _, bad := range []map[string]interface{}{
-		{"name": "Lab", "icon": "javascript:alert(1)"},      // not an icon
-		{"name": "Lab", "icon": "/icons/../secret"},         // not an icon
-		{"name": "Lab", "icon": "/icons/missing.png"},       // not in the icon library: it would not draw
-		{"name": "Lab", "icon": "not-a-packaged-icon"},      // no such packaged icon
-		{"name": "media", "icon": "mdi:flask"},              // a built-in's name
-		{"name": "", "icon": "mdi:flask"},                   // empty
-		{"name": strings.Repeat("x", 101), "icon": "mdi:x"}, // too long
+		{"name": "Lab", "icon": "javascript:alert(1)"},             // not an icon
+		{"name": "Lab", "icon": "/icons/../secret"},                // not an icon
+		{"name": "Lab", "icon": "/icons/missing.png"},              // not in the icon library: it would not draw
+		{"name": "Lab", "icon": "not-a-packaged-icon"},             // no such packaged icon
+		{"name": "Lab", "icon": "mdi:nope-not-an-icon"},            // well formed, but no such icon: it would draw nothing
+		{"name": "Lab", "icon": "mdi:" + strings.Repeat("a", 101)}, // longer than any icon name
+		{"name": "media", "icon": "mdi:flask"},                     // a built-in's name
+		{"name": "", "icon": "mdi:flask"},                          // empty
+		{"name": strings.Repeat("x", 101), "icon": "mdi:x"},        // too long
 	} {
 		if code, out := c.do("POST", dcPath, bad); code != 400 || errText(out) == "" {
 			t.Errorf("create %v: %d %v", bad, code, out)
@@ -277,5 +279,48 @@ func TestDiscoveryCategoryWithoutStoredIconShowsFolder(t *testing.T) {
 	}
 	if code, out := c.do("PATCH", dcPath+"/bare", map[string]interface{}{"icon": "mdi:flask"}); code != 200 || out["icon"] != "mdi:flask" {
 		t.Errorf("edited: %d %v", code, out)
+	}
+}
+
+// A very long icon name is refused without being echoed back in full.
+func TestDiscoveryCategoryLongIconNotEchoed(t *testing.T) {
+	h, _ := setupTestRouter(t)
+	c := newClient(t, h)
+	long := "a" + strings.Repeat("-a", 20000) + ":b"
+	code, out := c.do("POST", dcPath, map[string]interface{}{"name": "Lab", "icon": long})
+	if code != 400 || len(errText(out)) > 300 || !strings.Contains(errText(out), "…") {
+		t.Errorf("long icon: %d %d chars", code, len(errText(out)))
+	}
+}
+
+// Deleting an icon-library picture that a detector category or a detector shows asks first, listing
+// them (Task 80 fix round 1, C6); the usage list says so too.
+func TestIconInUseByDiscoveryIsListed(t *testing.T) {
+	h, db := setupTestRouter(t)
+	c := newClient(t, h)
+	if _, err := db.Exec(`INSERT INTO icons (id, name, icon, category_id, image_url) VALUES ('lab-pic','Lab pic','', 'uploads','/icons/lab-pic.png')`); err != nil {
+		t.Fatal(err)
+	}
+	if code, out := c.do("POST", dcPath, map[string]interface{}{"name": "Lab", "icon": "/icons/lab-pic.png"}); code != 201 {
+		t.Fatalf("category: %d %v", code, out)
+	}
+	if code, out := c.do("POST", "/api/discovery/detectors", map[string]interface{}{"name": "Lab app", "ports": []int{8123}, "titleContains": []string{"Lab"}, "icon": "/icons/lab-pic.png"}); code != 201 {
+		t.Fatalf("detector: %d %v", code, out)
+	}
+	code, out := c.do("DELETE", "/api/icons/lab-pic", nil)
+	if code != 409 {
+		t.Fatalf("delete: %d %v", code, out)
+	}
+	kinds := map[string]string{}
+	for _, u := range out["usage"].([]interface{}) {
+		m := u.(map[string]interface{})
+		kinds[m["kind"].(string)] = m["name"].(string)
+	}
+	if kinds["detector-category"] != "Lab" || kinds["detector"] != "Lab app" {
+		t.Errorf("usage: %v", out["usage"])
+	}
+	_, out = c.do("GET", "/api/icons/usage", nil)
+	if uses, _ := out["icons"].(map[string]interface{})["lab-pic"].([]interface{}); len(uses) != 2 {
+		t.Errorf("usage list: %v", out["icons"])
 	}
 }

@@ -2712,9 +2712,7 @@ on scan results and on the folder **Add *n* to dashboard** makes.
   the latest scan, the row says how many in brackets. Its buttons are
   **Edit…** and **Delete**.
 - **Edit…** opens one dialog with its **Name** and **Icon**. Change either
-  and click **Save**, or **Cancel** to leave it as it was. A category you
-  added while categories had no icon to choose shows the folder icon until
-  you edit it.
+  and click **Save**, or **Cancel** to leave it as it was.
 - **Delete** asks first. If anything uses the category, choose where those
   detectors, icon fingerprints and scan results go (**Other** is offered
   first). HOPS moves them all at once, then deletes the category. While a

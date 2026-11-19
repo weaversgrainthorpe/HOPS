@@ -4,7 +4,7 @@
  * settings shows, not from a dashboard. Until it is known (not loaded yet, or the load failed) nothing
  * outside a dashboard animates: motion is decoration, and the page itself is unaffected.
  */
-import { writable } from 'svelte/store';
+import { writable, get, type Readable } from 'svelte/store';
 import { listSettings } from '$lib/utils/api';
 
 export type GlobalAnimations = 'on' | 'off' | 'always';
@@ -26,4 +26,20 @@ export async function loadGlobalAnimations(): Promise<void> {
 	} catch {
 		// Not known: nothing outside a dashboard moves (decoration only; the page shows the same).
 	}
+}
+
+/**
+ * AU7 (Task 80 fix round 1): once a page outside a dashboard has asked for the setting, read it again
+ * on each real return to this tab (`returns`: config.ts settingsReturn), so a change made in another tab
+ * shows. Returns the unsubscriber.
+ */
+export function reloadAnimationsOnReturn(returns: Readable<number>): () => void {
+	let first = true;
+	return returns.subscribe(() => {
+		if (first) {
+			first = false;
+			return;
+		}
+		if (get(globalAnimations) !== null) void loadGlobalAnimations();
+	});
 }

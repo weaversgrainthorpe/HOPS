@@ -6,7 +6,7 @@ import { render, screen, fireEvent } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import { get } from 'svelte/store';
 import NoticesBanner from './NoticesBanner.svelte';
-import { config, configError, migrationNoticesDismissed, noticesStale } from '$lib/stores/config';
+import { config, configError, migrationNoticesDismissed, noticesStale, settingsStale } from '$lib/stores/config';
 import { dateStyle } from '$lib/utils/dateTime';
 import type { Config } from '$lib/types';
 import { dismissNotice } from '$lib/utils/api';
@@ -237,5 +237,18 @@ describe('NoticesBanner: times, links and the Date and time style', () => {
     config.set({ schemaVersion: 3, dashboards: [], dateStyle: 'us' });
     render(NoticesBanner);
     expect(screen.queryByTestId('date-style-unknown')).toBeNull();
+  });
+});
+
+describe('settings that may be out of date after a failed return re-read (AU7)', () => {
+  it('a lasting line, with no notice on screen, until a read succeeds', async () => {
+    config.set({ schemaVersion: 3, dashboards: [] } as unknown as Config);
+    settingsStale.set('HOPS is not answering');
+    render(NoticesBanner);
+    const line = screen.getByTestId('settings-stale');
+    expect(line.textContent).toContain("Settings changed in another tab may not show here yet: HOPS couldn't be asked for them (HOPS is not answering). Reload the page to update them.");
+    settingsStale.set(null);
+    await tick();
+    expect(screen.queryByTestId('settings-stale')).toBeNull();
   });
 });

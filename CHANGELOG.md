@@ -239,9 +239,11 @@ picker and message in HOPS look and read the same.
   for a tile, **Edit…**; and a bigger picture when you point at, Tab to or
   tap one.
 - **Your icon categories**, **Your background categories** and **Your
-  detector categories** are laid out the same: add, rename and delete your
-  own. Renaming and deleting is on the Settings pages; both pickers can add
-  one.
+  detector categories** are laid out the same: add your own, and change
+  (**Edit…**) or delete them. Your detector categories have an icon of their
+  own, chosen when you add one or with **Edit…**; it shows on scan results
+  and on the folder Add to dashboard makes. Editing and deleting is on the
+  Settings pages; both pickers can add one.
 - **Deleting a picture in use** names every place first and says what they
   will show instead; edit mode marks any place whose picture is missing.
 - **The name and icon are suggested from the Address.** Type a link tile's

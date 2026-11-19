@@ -13,7 +13,7 @@
   import { toast } from '$lib/stores/toast';
   import { confirm } from '$lib/stores/confirmModal';
   import { listSettings, restartHops, type SettingDef, type SettingsRuntime } from '$lib/utils/api';
-  import { saveGlobalSetting } from '$lib/stores/config';
+  import { saveGlobalSetting, settingsReturn } from '$lib/stores/config';
   import { bytesToMBText, formatMB, parseMBInput } from '$lib/utils/uploadLimits';
   import { splitHours, parseHoursDays, formatHours, type HourUnit } from '$lib/utils/hoursDays';
   import {
@@ -143,18 +143,60 @@
     loading = true;
     loadError = '';
     try {
-      const { settings: list, runtime: rt } = await listSettings();
-      settings = list;
-      runtime = rt ?? {};
-      drafts = Object.fromEntries(list.map((s) => [s.key, shown(s, s.value)]));
-      units = Object.fromEntries(list.filter(isHoursDays).map((s) => [s.key, splitHours(onValue(s, s.value)).unit]));
-      ticked = Object.fromEntries(list.filter(isZeroOff).map((s) => [s.key, Number(s.value) > 0]));
+      adopt(await listSettings());
     } catch (e) {
       loadError = errorReason(e);
     } finally {
       loading = false;
     }
   }
+
+  function adopt({ settings: list, runtime: rt }: { settings: SettingDef[]; runtime?: SettingsRuntime }) {
+    settings = list;
+    runtime = rt ?? {};
+    drafts = Object.fromEntries(list.map((s) => [s.key, shown(s, s.value)]));
+    units = Object.fromEntries(list.filter(isHoursDays).map((s) => [s.key, splitHours(onValue(s, s.value)).unit]));
+    ticked = Object.fromEntries(list.filter(isZeroOff).map((s) => [s.key, Number(s.value) > 0]));
+    changedElsewhere = false;
+    returnError = '';
+  }
+
+  // AU7 (Task 80 fix round 1): a setting changed in another tab. When this tab really comes back
+  // (config.ts settingsReturn), the list is read again. With nothing typed and no save running, the
+  // fresh values replace the shown ones; otherwise the typed edits are kept and a line says the saved
+  // settings changed elsewhere, with Reload settings. A failed read says so (never the old values as
+  // fresh without a word).
+  let changedElsewhere = $state(false);
+  let returnError = $state('');
+  async function checkReturn() {
+    if (loading) return;
+    if (loadError) {
+      void loadSettings();
+      return;
+    }
+    try {
+      const fresh = await listSettings();
+      returnError = '';
+      if (!anyEdited && savingKey === null) {
+        adopt(fresh);
+        return;
+      }
+      const held = new Map(settings.map((s) => [s.key, s.value]));
+      if (fresh.settings.some((f) => held.get(f.key) !== f.value)) changedElsewhere = true;
+    } catch (e) {
+      returnError = errorReason(e);
+    }
+  }
+  onMount(() => {
+    let first = true;
+    return settingsReturn.subscribe(() => {
+      if (first) {
+        first = false;
+        return;
+      }
+      void checkReturn();
+    });
+  });
 
   /**
    * After a save that applies after a restart: read again, from the server, what is in use and what
@@ -628,6 +670,19 @@
   </RestartPanel>
 {/if}
 
+{#if changedElsewhere}
+  <div class="status-banner boxed tone-info changed-elsewhere" role="status" data-testid="settings-changed-elsewhere">
+    <Icon icon="mdi:information-outline" width="20" />
+    <div>
+      <p>These settings were changed in another tab. Reload to see them.</p>
+      <Button variant="secondary" size="small" icon="mdi:refresh" onclick={loadSettings}>Reload settings</Button>
+    </div>
+  </div>
+{/if}
+{#if returnError}
+  <LoadError what="the latest settings" error={returnError} stale staleNote="The settings below were loaded earlier and may be out of date." onretry={checkReturn} />
+{/if}
+
 {#if adjustedSettings.length > 0}
   <div class="adjusted-banner status-banner boxed tone-info" role="status">
     <Icon icon="mdi:information-outline" width="20" />
@@ -647,7 +702,7 @@
 {:else if loadError}
   <LoadError what="the settings" error={loadError} onretry={loadSettings} />
 {:else}
-  <div class="groups" bind:this={groupsEl} style:--chips-top={navbarH ? `${navbarH}px` : undefined}>
+  <div class="groups" class:stale-data={returnError !== ''} bind:this={groupsEl} style:--chips-top={navbarH ? `${navbarH}px` : undefined}>
   {#each grouped as g (g.id)}
     <section class="group" id={g.id} aria-labelledby={`group-${g.id}-heading`}>
       <h3 id={`group-${g.id}-heading`} class="sub-title" tabindex="-1" data-group-heading>{g.label}</h3>
@@ -852,6 +907,10 @@
 {/if}
 
 <style>
+  .changed-elsewhere p {
+    margin: 0 0 0.5rem;
+  }
+
   [data-testid='restart-status'] p {
     margin: 0;
   }

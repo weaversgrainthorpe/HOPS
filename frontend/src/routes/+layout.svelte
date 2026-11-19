@@ -4,7 +4,8 @@
 	// See scripts/generate-icon-bundle.mjs and TENETS.md #10.
 	import '$lib/icons/offline-bundle';
 	import { onMount } from 'svelte';
-	import { config, currentRoute, loadConfig, migrationFailure, refreshSettingsOnReturn, resolveDashboardRoute, showMigrationFailedPage } from '$lib/stores/config';
+	import { reloadAnimationsOnReturn } from '$lib/settings/globalAnimations';
+	import { config, currentRoute, loadConfig, migrationFailure, refreshSettingsOnReturn, resolveDashboardRoute, settingsReturn, showMigrationFailedPage } from '$lib/stores/config';
 	import { beforeNavigate, goto } from '$app/navigation';
 	import { cancelDropAnimations } from '$lib/editor/drag/dropAnimation';
 	import { get } from 'svelte/store';
@@ -105,10 +106,12 @@
 		initEditModeIdleWatcher();
 		// A setting changed in another tab shows here when this tab is back (visible or focused).
 		const stopReturnRefresh = refreshSettingsOnReturn();
+		const stopAnimationsReturn = reloadAnimationsOnReturn(settingsReturn);
 		return () => {
 			stopPresence();
 			stopLease();
 			stopReturnRefresh();
+			stopAnimationsReturn();
 		};
 	});
 

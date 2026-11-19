@@ -70,6 +70,10 @@
 
   function locate(p: UsagePlace) {
     if (p.locate) return showOnDashboard(p.locate);
+    if (p.settingsHref) {
+      const href = p.settingsHref;
+      return goto(href).catch((e) => toast.error(`Couldn't open "${p.name}": ${errorReason(e)}`));
+    }
     if (p.dashboardPath !== undefined) {
       goto(dashboardHref(p.dashboardPath)).catch((e) =>
         toast.error(`Couldn't open "${p.dashboardName ?? p.name}": ${errorReason(e)}`)
@@ -118,16 +122,16 @@
           tile={p.tile}
           icon={p.icon ?? ''}
           iconUrl={p.iconUrl ?? ''}
-          glyph={p.kind === 'dashboard' ? 'mdi:view-dashboard-outline' : p.kind === 'tab' ? 'mdi:tab' : p.kind === 'folder' ? 'mdi:folder-outline' : 'mdi:card-outline'}
+          glyph={p.kind === 'dashboard' ? 'mdi:view-dashboard-outline' : p.kind === 'tab' ? 'mdi:tab' : p.kind === 'folder' || p.kind === 'detector-category' ? 'mdi:folder-outline' : p.kind === 'detector' ? 'mdi:radar' : 'mdi:card-outline'}
           deletable={false}
           label={p.name}
           onchanged={onplacechanged}
-          actions={p.tile || !(p.locate || p.dashboardPath !== undefined || p.background) ? undefined : placeButtons}
+          actions={p.tile || !(p.locate || p.dashboardPath !== undefined || p.settingsHref || p.background) ? undefined : placeButtons}
           data-place={p.key}
           data-place-kind={p.kind}
         />
         {#snippet placeButtons()}
-          {#if p.locate || p.dashboardPath !== undefined}
+          {#if p.locate || p.dashboardPath !== undefined || p.settingsHref}
             <ActionButton action="locate" small ariaLabel={`Locate ${p.name}`} onclick={() => locate(p)} />
           {/if}
           {#if p.background && oneditplace}

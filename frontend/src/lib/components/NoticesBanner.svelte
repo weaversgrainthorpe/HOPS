@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { config, configError, migrationNoticesDismissed, noticesStale, dismissServerNotice } from '$lib/stores/config';
+  import { config, configError, migrationNoticesDismissed, noticesStale, settingsStale, dismissServerNotice } from '$lib/stores/config';
   import { toast } from '$lib/stores/toast';
   import { isBackendOffline } from '$lib/stores/backendStatus';
   import { logError, errorReason } from '$lib/utils/errors';
@@ -61,6 +61,16 @@
     {/if}
   </div>
 {/each}
+
+{#if $settingsStale}
+  <!-- A return re-read failed (AU7): lasting until a read succeeds, whether or not a notice is shown. -->
+  <div class="migration-notices unreadable status-banner boxed" role="status" data-testid="settings-stale">
+    <Icon icon="mdi:alert-outline" width="20" />
+    <div class="text">
+      Settings changed in another tab may not show here yet: HOPS couldn't be asked for them ({$settingsStale}). Reload the page to update them.
+    </div>
+  </div>
+{/if}
 
 {#if styleNotLoaded}
   <div class="migration-notices unreadable status-banner boxed" role="alert" data-testid="date-style-unknown">

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"github.com/weaversgrainthorpe/HOPS/internal/iconnames"
 	"log/slog"
 	"net/http"
 	"regexp"
@@ -333,7 +334,31 @@ func (r *Router) iconExistsLookup(id string) bool {
 		return n > 0
 	}
 	id = strings.ToLower(id)
-	return iconifyName.MatchString(id) || packagedIconKnown(id)
+	if iconifyName.MatchString(id) {
+		return iconifyNameKnown(id)
+	}
+	return packagedIconKnown(id)
+}
+
+// iconifyNameKnown: a well-formed Iconify name that is short enough to store (the icon library's
+// limits: a prefix of at most 50 characters, a name of at most 100) and, in a collection HOPS bundles
+// (mdi, simple-icons), a real icon: "mdi:nope" would draw nothing (Task 80 fix round 1, C5). A name of
+// another collection can't be checked here (HOPS has no list of it) and is accepted; it shows online.
+// The embedded list failing to read is a broken build: logged, and every such name refused (visibly).
+func iconifyNameKnown(id string) bool {
+	prefix, name, _ := strings.Cut(id, ":")
+	if len(prefix) > 50 || len(name) > 100 {
+		return false
+	}
+	if !iconnames.Checked(id) {
+		return true
+	}
+	ok, err := iconnames.Known(id)
+	if err != nil {
+		slog.Error("icons: the icon names list couldn't be read", "component", "icons", "error", err)
+		return false
+	}
+	return ok
 }
 
 // handleImportFingerprints imports a CSV (one file, 1 MB). A whole-file

@@ -6,13 +6,13 @@
  */
 import type { ShowTarget } from '$lib/utils/showIt';
 import type { ReportTile, BackgroundPlaceRef } from '$lib/editor/reportActions';
-import type { IconUse } from '$lib/icons/iconManage';
+import { DISCOVERY_PLACE, type IconUse } from '$lib/icons/iconManage';
 import { placeLabel, locateTarget, type BackgroundUse } from '$lib/backgrounds/backgroundManage';
 
 export interface UsagePlace {
 	/** Stable across a usage refresh (its kind and id), so a row's open dialog survives one. */
 	key: string;
-	kind: 'tile' | 'folder' | 'tab' | 'dashboard';
+	kind: 'tile' | 'folder' | 'tab' | 'dashboard' | 'detector-category' | 'detector';
 	/** In bold. */
 	name: string;
 	/** In small text under the name. */
@@ -26,6 +26,8 @@ export interface UsagePlace {
 	locate?: ShowTarget;
 	/** A dashboard: Locate opens it (showOnDashboard has nothing on it to mark). */
 	dashboardPath?: string;
+	/** A Settings page that manages it (a detector category or detector): Locate opens it. */
+	settingsHref?: string;
 	/** Dashboard name, for a failed navigation's message. */
 	dashboardName?: string;
 	/**
@@ -58,6 +60,10 @@ export function iconPlace(u: IconUse, at: number, picture: { icon?: string; icon
 	const ids = !!u.id && u.dashboardPath !== undefined;
 	const base = { key, kind: u.kind, name: named(u.name), ...picture };
 	switch (u.kind) {
+		case 'detector-category':
+			return { ...base, path: `Detector category in ${DISCOVERY_PLACE}`, settingsHref: '/settings/discovery/detectors#your-categories' };
+		case 'detector':
+			return { ...base, path: `Detector in ${DISCOVERY_PLACE}`, settingsHref: '/settings/discovery/detectors' };
 		case 'dashboard':
 			return { ...base, path: 'Dashboard', ...(ids ? { dashboardPath: u.dashboardPath, dashboardName: u.dashboard } : {}) };
 		case 'tab':

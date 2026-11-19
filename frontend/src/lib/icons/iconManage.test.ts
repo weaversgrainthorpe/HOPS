@@ -55,6 +55,20 @@ describe('usageSummary', () => {
 	});
 });
 
+describe('Discovery places that show an icon (Task 80 C6)', () => {
+	it('detector categories and detectors are counted and named, never as a dashboard', () => {
+		const uses = [use('detector-category', 'Lab', ''), use('detector-category', 'Rack', ''), use('detector', 'Lab app', ''), use('tile', 'a', 'Home')];
+		expect(usageSummary(uses)).toBe('Used by 1 tile, 2 detector categories and 1 detector on Home');
+		expect(usageSummary([use('detector-category', 'Lab', '')])).toBe('Used by 1 detector category');
+		expect(usePlace(use('detector-category', 'Lab', ''))).toBe('Detector category "Lab" in Settings › Discovery › Detectors');
+		expect(usePlace(use('detector', 'Lab app', ''))).toBe('Detector "Lab app" in Settings › Discovery › Detectors');
+	});
+	it('the server’s answer with them is read, not refused', () => {
+		const raw = { fetchedAt: 'x', icons: { a: [{ kind: 'detector-category', id: 'lab', name: 'Lab', dashboard: '', dashboardId: '' }] } };
+		expect(parseUsageResponse(raw).icons.a[0].kind).toBe('detector-category');
+	});
+});
+
 describe('usageShort', () => {
 	it('names up to two dashboards in full', () => {
 		expect(usageShort([use('tile', 'a', 'Home'), use('tile', 'b', 'Media')])).toBe('Used by 2 tiles on Home, Media');

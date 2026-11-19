@@ -7,6 +7,13 @@ import { usedByLine as bgUsedByLine, matchesBackground, type BackgroundUse } fro
 const home = { dashboardId: 'd1', dashboardPath: '/home', dashboard: 'Home' };
 
 describe('iconPlace', () => {
+	it('a detector category or detector: where it is, and Locate opens Settings › Discovery › Detectors', () => {
+		const c = iconPlace({ kind: 'detector-category', id: 'lab', name: 'Lab', dashboard: '', dashboardId: '' }, 0);
+		expect(c).toMatchObject({ kind: 'detector-category', name: 'Lab', path: 'Detector category in Settings › Discovery › Detectors', settingsHref: '/settings/discovery/detectors#your-categories' });
+		const d = iconPlace({ kind: 'detector', id: 'user/lab', name: 'Lab app', dashboard: '', dashboardId: '' }, 1);
+		expect(d).toMatchObject({ path: 'Detector in Settings › Discovery › Detectors', settingsHref: '/settings/discovery/detectors' });
+	});
+
 	it('a tile: its name, the path Dashboard › Tab › Folder…, and the reports’ tile (for Locate and Edit…)', () => {
 		const u: IconUse = { kind: 'tile', id: 't1', name: 'Plex', ...home, tabId: 'tab1', tab: 'Main', folder: 'Inner', folderIds: ['f1', 'f2'], folders: ['Media', 'Inner'] };
 		const p = iconPlace(u, 0, { iconUrl: '/icons/a.png' });
