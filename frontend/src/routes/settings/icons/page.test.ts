@@ -423,6 +423,20 @@ describe('/settings/icons', () => {
 		expect(goto).toHaveBeenLastCalledWith('/settings/discovery/fingerprints');
 	});
 
+	it('added, but the icon list couldn’t be reloaded: said as such, never "Couldn’t add" (Task 85 fix round 1)', async () => {
+		api.createIconCategory.mockResolvedValue(undefined);
+		render(Page);
+		await screen.findByRole('list', { name: 'Your icon categories' });
+		api.getIconCategories.mockRejectedValue(new Error('the server is busy'));
+		const form = document.querySelector('[data-category-add-form]') as HTMLElement;
+		await fireEvent.input(within(form).getByLabelText('New category name'), { target: { value: 'Pets' } });
+		await fireEvent.click(within(form).getByRole('button', { name: 'Add category' }));
+		const err = await within(form).findByTestId('category-reload-error');
+		expect(err.textContent).toBe(`Added "Pets", but the list couldn't be reloaded: the server is busy. Reload the page to see it.`);
+		expect(form.textContent).not.toContain("Couldn't add");
+		expect(screen.queryByRole('dialog', { name: 'Edit category' })).toBeNull();
+	});
+
 	it('a changed icon is sent: Add a category (createIconCategory, the folder) and Edit… (updateIconCategory) (Task 82 fix round 1, Task 85)', async () => {
 		api.createIconCategory.mockResolvedValue(undefined);
 		api.updateIconCategory.mockResolvedValue(undefined);

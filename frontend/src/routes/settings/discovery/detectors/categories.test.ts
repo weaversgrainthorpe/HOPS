@@ -106,6 +106,20 @@ describe('Settings › Discovery › Detectors: Your categories', () => {
     expect(within(dlg).getByTestId('icon-summary-text').textContent).toContain('mdi:folder');
   });
 
+  it('added, but the category list couldn’t be reloaded: said as such, never "Couldn’t add" (Task 85 fix round 1)', async () => {
+    render(Page);
+    await section();
+    m.createDiscoveryCategory.mockResolvedValue({ slug: 'rack', name: 'Rack', icon: 'mdi:folder', builtin: false });
+    m.getDiscoveryCategories.mockRejectedValue(new Error('the server is busy'));
+    const form = document.querySelector('[data-category-add-form]') as HTMLElement;
+    await fireEvent.input(within(form).getByLabelText('New category name'), { target: { value: 'Rack' } });
+    await fireEvent.click(within(form).getByRole('button', { name: 'Add category' }));
+    const err = await within(form).findByTestId('category-reload-error');
+    expect(err.textContent).toBe(`Added "Rack", but the list couldn't be reloaded: the server is busy. Reload the page to see it.`);
+    expect(form.textContent).not.toContain("Couldn't add");
+    expect(screen.queryByRole('dialog', { name: 'Edit category' })).toBeNull();
+  });
+
   it('Edit… opens the one Edit category dialog: Name and Icon, Cancel and Save', async () => {
     m.updateDiscoveryCategory.mockResolvedValue({});
     render(Page);

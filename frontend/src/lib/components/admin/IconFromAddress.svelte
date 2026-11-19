@@ -141,12 +141,12 @@
     gap: 0.6rem;
   }
 
+  /* THE field label look (rulebook 19: 1rem, bold, the page's text colour, from app.css), as the
+     "Add a category" Name + Add row (CategoryAddForm), so the two rows look the same (Task 85 fix round 1). */
   .field {
     display: flex;
     flex-direction: column;
     gap: 0.25rem;
-    font-size: var(--font-small);
-    color: var(--text-secondary);
   }
 
   .field.grow {

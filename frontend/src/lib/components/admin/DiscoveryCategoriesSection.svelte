@@ -76,8 +76,14 @@
   // Edit… (opened straight after Add category) changes it. Resolves to the new category's id (its slug).
   async function create(name: string, icon: string): Promise<string> {
     const made = await createDiscoveryCategory({ name, icon });
-    await changed();
     return made.slug;
+  }
+  // After Add category: read the list again; a failed read throws, so the form says the category was
+  // added but the list couldn't be reloaded (Task 85 fix round 1).
+  async function reload() {
+    const problem = await loadDiscoveryCategories();
+    onchanged?.();
+    if (problem) throw new Error(problem);
   }
   async function save(id: string, change: { name?: string; icon?: string }) {
     await updateDiscoveryCategory(id, change);
@@ -109,6 +115,7 @@
     hasBuiltIns={true}
     {busy}
     {create}
+    {reload}
     {save}
     ondelete={(c) => void deleter?.remove(c, totals.get(c.id) ?? 0, !!cats.usesError)}
     {countText}

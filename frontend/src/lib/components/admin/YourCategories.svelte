@@ -4,11 +4,11 @@
    * Backgrounds and Settings › Discovery › Detectors draw exactly this, and only the data differs. Your
    * own categories, each with its own icon (a stored picture drawn as an image), what it holds, Edit…
    * (CategoryEditDialog: Name and Icon) and Delete (the page's CategoryDeleteDialog, with the in-use
-   * question and Locate); the "Add a category" form (CategoryAddForm: one row, Name and Add category; the
-   * pickers draw it too), after which Edit… opens straight away on the new category so its icon can be
-   * chosen (Task 85; Cancel keeps the kind's folder); the hint; and every failure. The heading names the kind ("Your icon categories"),
-   * so the three lists are never mixed up: they are independent, and every category, of every kind,
-   * has an icon.
+   * question and Locate); the "Add a category" form (CategoryAddForm: one row, Name and Add category;
+   * the pickers draw it too), after which Edit… opens straight away on the new category so its icon
+   * can be chosen (Task 85; Cancel keeps the kind's folder); the hint; and every failure. The heading
+   * names the kind ("Your icon categories"), so the three lists are never mixed up: they are
+   * independent, and every category, of every kind, has an icon.
    */
   import { tick } from 'svelte';
   import Icon from '@iconify/svelte';
@@ -40,8 +40,10 @@
     hasBuiltIns: boolean;
     /** A category is being deleted. */
     busy?: boolean;
-    /** Adds a category called `name` with `icon` and reloads what lists it; resolves to the new category's id. A failure throws. */
+    /** Adds a category called `name` with `icon`; resolves to the new category's id. A failure throws. */
     create: (name: string, icon: string) => Promise<string>;
+    /** Reads what lists the categories again, after an add; a failed read throws. */
+    reload: () => Promise<void>;
     /** Saves Edit…'s changes (the name, the icon or both) and reloads what lists it; a failure throws. */
     save: (id: string, change: { name?: string; icon?: string }) => Promise<void>;
     /** Delete was pressed for `c`. */
@@ -51,7 +53,8 @@
   }
 
   let {
-    kind, categories, takenNames, counts, noun, loaded, loadFailed, hasBuiltIns, busy = false, create, save, ondelete, countText
+    kind, categories, takenNames, counts, noun, loaded, loadFailed, hasBuiltIns, busy = false, create, reload, save, ondelete,
+    countText
   }: Props = $props();
 
   let editing = $state<Category | null>(null);
@@ -115,7 +118,7 @@
         {/each}
       </ul>
     {/if}
-    <CategoryAddForm {takenNames} {kind} {create} spaced={categories.length === 0} onadded={(c) => void added(c)} />
+    <CategoryAddForm {takenNames} {kind} {create} {reload} spaced={categories.length === 0} onadded={(c) => void added(c)} />
     {#if addedMissing}<p class="field-error" role="alert" data-testid="category-added-missing">{addedMissing}</p>{/if}
     {#if hasBuiltIns}
       <p class="hint">Built-in categories can't be changed or deleted, but you can use them.</p>

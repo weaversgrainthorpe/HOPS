@@ -210,7 +210,8 @@
   }
 
   /** Reads Your backgrounds and the categories again (after a category change, say). */
-  export async function loadList() {
+  /** Reads the lists again; resolves to '' or, when the read failed (also shown on the list), its reason. */
+  export async function loadList(): Promise<string> {
     try {
       const data = await getBackgrounds();
       categories = data.categories ?? [];
@@ -218,9 +219,11 @@
       listError = null;
       loaded = true;
       loadFailed = false;
+      return '';
     } catch (e) {
       listError = errorReason(e);
       loadFailed = true;
+      return listError;
     }
   }
 

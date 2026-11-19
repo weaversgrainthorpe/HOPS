@@ -18,10 +18,9 @@ export const CATEGORY_DEFAULT_ICON: Record<CategoryKind, string> = {
 	detector: 'mdi:folder'
 };
 
-/** The icon editor's title for a category's icon: what the icon is for. */
-export function categoryIconTitle(kind: CategoryKind, name?: string): string {
-	const n = (name ?? '').trim();
-	return n ? `Icon for ${kind} category "${n}"` : `Icon for the new ${kind} category`;
+/** The icon editor's title for a category's icon: what the icon is for (Edit category always has a name). */
+export function categoryIconTitle(kind: CategoryKind, name: string): string {
+	return `Icon for ${kind} category "${name.trim()}"`;
 }
 
 /** Where a kind's categories are managed (Edit… changes the icon there). */

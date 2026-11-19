@@ -94,10 +94,10 @@
     loadFailed={listFailed}
     hasBuiltIns={true}
     busy={catBusy}
-    create={async (name, icon) => {
-      const id = await addBackgroundCategory(name, icon);
-      await reloadList();
-      return id;
+    create={addBackgroundCategory}
+    reload={async () => {
+      const problem = await list?.loadList();
+      if (problem) throw new Error(problem);
     }}
     save={saveCategory}
     ondelete={(c) => void catDeleter?.remove(c, mineCounts.get(c.id) ?? 0)}

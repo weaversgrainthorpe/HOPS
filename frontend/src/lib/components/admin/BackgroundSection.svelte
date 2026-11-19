@@ -933,10 +933,10 @@
           kind="background"
           inPicker
           takenNames={listCategories.map((c) => c.name)}
-          create={async (name, icon) => {
-            const id = await addBackgroundCategory(name, icon);
-            await pictureList?.loadList();
-            return id;
+          create={addBackgroundCategory}
+          reload={async () => {
+            const problem = await pictureList?.loadList();
+            if (problem) throw new Error(problem);
           }}
           onadded={(c) => {
             if (c.id) uploadCategory = c.id;

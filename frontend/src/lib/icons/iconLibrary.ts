@@ -81,16 +81,24 @@ export function resetIconLibrary() {
 
 /**
  * Adds one of your icon categories called `name` with `icon` (checked first by the add form,
- * CategoryAddForm) and reloads the icon library, so every list shows it; resolves to its id. The one
- * place an icon category is made (Settings › Icons and the icon picker). Every category has an icon
- * (Task 82): none given gives the kind's folder, as the server does.
+ * CategoryAddForm); resolves to its id. A failure throws. The add form then reloads the icon library
+ * (reloadIconLibrary) separately, so "added, but the list couldn't be reloaded" is told apart from
+ * "couldn't add" (Task 85 fix round 1). The one place an icon category is made (Settings › Icons and
+ * the icon picker). Every category has an icon (Task 82): none given gives the kind's folder, as the
+ * server does.
  */
 export async function addIconCategory(name: string, categories: readonly IconCategory[], icon: string = CATEGORY_DEFAULT_ICON.icon): Promise<string> {
 	const id = newCategoryId(name);
 	const order = categories.reduce((m, c) => Math.max(m, c.order), 0) + 1;
 	await createIconCategory({ id, name, icon: icon || CATEGORY_DEFAULT_ICON.icon, order });
-	await loadIconLibrary();
 	return id;
+}
+
+/** Reloads the icon library; unlike loadIconLibrary, a failed read throws (with its reason). */
+export async function reloadIconLibrary(): Promise<void> {
+	await loadIconLibrary();
+	const s = get(iconLibrary);
+	if (s.state === 'failed') throw new Error(s.error || 'the icon list could not be read');
 }
 
 /** Edit… on one of your icon categories: saves its new name and/or icon, then reloads the icon library. */

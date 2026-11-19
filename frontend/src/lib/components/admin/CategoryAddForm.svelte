@@ -26,8 +26,10 @@
     takenNames: readonly string[];
     /** Which list the category goes in: its icon's default, and the words. */
     kind: CategoryKind;
-    /** Adds a category called `name` with `icon` (the kind's folder) and reloads what lists it; resolves to the new category's id. A failure throws. */
+    /** Adds a category called `name` with `icon` (the kind's folder); resolves to the new category's id. A failure throws. */
     create: (name: string, icon: string) => Promise<string>;
+    /** Then reads what lists it again; a failed read throws (the category was added: the form says so). */
+    reload: () => Promise<void>;
     /** Drawn in a picker: a line under the row says where to change the icon. */
     inPicker?: boolean;
     /** After a category was added: its name and id. */
@@ -36,12 +38,16 @@
     spaced?: boolean;
   }
 
-  let { takenNames, kind, create, inPicker = false, onadded, spaced = false }: Props = $props();
+  let { takenNames, kind, create, reload, inPicker = false, onadded, spaced = false }: Props = $props();
 
   const fieldId = $props.id();
   let newName = $state('');
   let error = $state('');
+  // The category was added but the list couldn't be read again: said under the row (not a Name problem).
+  let reloadError = $state('');
   let adding = $state(false);
+
+  const sentence = (s: string) => (/[.!?]$/.test(s) ? s : `${s}.`);
 
   async function add(e: Event) {
     e.preventDefault();
@@ -56,18 +62,30 @@
       return;
     }
     adding = true;
+    reloadError = '';
+    let id: string;
     try {
       // A category always has an icon: a new one starts on the kind's folder (Edit… changes it).
-      const id = await create(name, CATEGORY_DEFAULT_ICON[kind]);
-      newName = '';
-      error = '';
-      toast.success(`Added "${name}"`);
-      onadded?.({ name, id });
+      id = await create(name, CATEGORY_DEFAULT_ICON[kind]);
     } catch (err) {
       error = `Couldn't add the category: ${errorReason(err)}`;
-    } finally {
       adding = false;
+      return;
     }
+    // It was added: from here on, never "Couldn't add" (Task 85 fix round 1).
+    newName = '';
+    error = '';
+    try {
+      await reload();
+    } catch (err) {
+      // Added, but the list wasn't read again: say so, and open no Edit… on a list that may lack it.
+      reloadError = `Added "${name}", but the list couldn't be reloaded: ${sentence(errorReason(err))} Reload the page to see it.`;
+      adding = false;
+      return;
+    }
+    adding = false;
+    toast.success(`Added "${name}"`);
+    onadded?.({ name, id });
   }
 </script>
 
@@ -93,6 +111,7 @@
   </div>
   {#if inPicker}<p class="hint picker-note" data-testid="category-icon-note">{pickerCategoryNote(kind)}</p>{/if}
   {#if error}<p class="field-error" id={`${fieldId}-error`} role="alert">{error}</p>{/if}
+  {#if reloadError}<p class="field-error" role="alert" data-testid="category-reload-error">{reloadError}</p>{/if}
 </form>
 
 <style>
@@ -136,6 +155,7 @@
     gap: 0.25rem;
     min-width: 0;
   }
+
 
   .field.grow {
     flex: 999 1 14rem;

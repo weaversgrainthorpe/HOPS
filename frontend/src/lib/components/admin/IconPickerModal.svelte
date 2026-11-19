@@ -16,7 +16,7 @@
   import ManageLink from '$lib/components/shared/ManageLink.svelte';
   import IconList, { DEFAULT_CATEGORY, type IconChoice } from './IconList.svelte';
   import CategoryAddForm from './CategoryAddForm.svelte';
-  import { addIconCategory, iconLibrary } from '$lib/icons/iconLibrary';
+  import { addIconCategory, reloadIconLibrary, iconLibrary } from '$lib/icons/iconLibrary';
   import type { Icon as IconRow } from '$lib/utils/api';
 
   interface Props {
@@ -63,6 +63,7 @@
           inPicker
           takenNames={lib.categories.map((c) => c.name)}
           create={(name, icon) => addIconCategory(name, lib.categories, icon)}
+          reload={reloadIconLibrary}
           onadded={(c) => {
             if (c.id) uploadCategory = c.id;
           }}

@@ -3,7 +3,7 @@
   import { listIcons } from '@iconify/svelte';
   import IconList from '$lib/components/admin/IconList.svelte';
   import YourCategories from '$lib/components/admin/YourCategories.svelte';
-  import { addIconCategory, saveIconCategory, iconLibrary } from '$lib/icons/iconLibrary';
+  import { addIconCategory, reloadIconLibrary, saveIconCategory, iconLibrary } from '$lib/icons/iconLibrary';
   import { categoryCounts, userCategories } from '$lib/icons/iconManage';
   import { builtInIcons } from '$lib/icons/builtInIcons';
   import { packagedCounts } from '$lib/icons/packagedIcons';
@@ -52,6 +52,7 @@
     hasBuiltIns={builtIns.length > 0}
     busy={catBusy}
     create={(name, icon) => addIconCategory(name, lib.categories, icon)}
+    reload={reloadIconLibrary}
     save={saveIconCategory}
     ondelete={(c) => list?.removeCategory(c as (typeof mine)[number])}
   />

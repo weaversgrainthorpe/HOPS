@@ -41,7 +41,7 @@ beforeEach(() => {
 
 const DEFAULTS: Record<CategoryKind, string> = { icon: 'mdi:folder', background: 'mdi:folder-image', detector: 'mdi:folder' };
 
-function section(kind: CategoryKind, newId = 'pets') {
+function section(kind: CategoryKind, newId = 'pets', reload = vi.fn().mockResolvedValue(undefined)) {
 	const create = vi.fn().mockResolvedValue(newId);
 	const save = vi.fn().mockResolvedValue(undefined);
 	render(YourCategories, {
@@ -58,11 +58,12 @@ function section(kind: CategoryKind, newId = 'pets') {
 			loadFailed: false,
 			hasBuiltIns: true,
 			create,
+			reload,
 			save,
 			ondelete: vi.fn()
 		}
 	});
-	return { create, save };
+	return { create, save, reload };
 }
 
 async function chooseInEditor(dialogName: string, value: string) {
@@ -139,6 +140,35 @@ for (const kind of ['icon', 'background', 'detector'] as const) {
 			await waitFor(() => expect(save).toHaveBeenCalledWith('pets', { icon: 'mdi:beach' }));
 		});
 
+		it('a create that fails says "Couldn’t add the category", reloads nothing and opens no Edit dialog (fix round 1)', async () => {
+			const { create, reload } = section(kind);
+			create.mockRejectedValue(new Error('The server is busy.'));
+			const form = document.querySelector('[data-category-add-form]') as HTMLElement;
+			await fireEvent.input(within(form).getByRole('textbox', { name: 'New category name' }), { target: { value: 'Broken' } });
+			await fireEvent.click(within(form).getByRole('button', { name: 'Add category' }));
+			const err = await within(form).findByRole('alert');
+			expect(err.textContent).toBe("Couldn't add the category: The server is busy.");
+			expect(reload).not.toHaveBeenCalled();
+			expect((within(form).getByRole('textbox', { name: 'New category name' }) as HTMLInputElement).value).toBe('Broken');
+			expect(screen.queryByRole('dialog', { name: 'Edit category' })).toBeNull();
+			expect(toastMock.success).not.toHaveBeenCalled();
+		});
+
+		it('added but the list couldn’t be reloaded: it says so (never "Couldn’t add"), and opens no Edit dialog (fix round 1)', async () => {
+			const reload = vi.fn().mockRejectedValue(new Error('the network is down'));
+			const { create } = section(kind, 'pets', reload);
+			const form = document.querySelector('[data-category-add-form]') as HTMLElement;
+			await fireEvent.input(within(form).getByRole('textbox', { name: 'New category name' }), { target: { value: 'Holidays' } });
+			await fireEvent.click(within(form).getByRole('button', { name: 'Add category' }));
+			const err = await within(form).findByTestId('category-reload-error');
+			expect(err.getAttribute('role')).toBe('alert');
+			expect(err.textContent).toBe(`Added "Holidays", but the list couldn't be reloaded: the network is down. Reload the page to see it.`);
+			expect(create).toHaveBeenCalledWith('Holidays', DEFAULTS[kind]);
+			expect(form.textContent).not.toContain("Couldn't add");
+			expect(screen.queryByRole('dialog', { name: 'Edit category' })).toBeNull();
+			expect(screen.queryByTestId('category-added-missing')).toBeNull();
+		});
+
 		it('a new category missing from the reloaded list is said, visibly; no Edit dialog (never silent)', async () => {
 			section(kind, 'gone');
 			const form = document.querySelector('[data-category-add-form]') as HTMLElement;
@@ -194,8 +224,9 @@ describe('a picker’s add form: the same one row, and no Edit dialog (no icon e
 	] as const) {
 		it(`${kind}: one row, no Icon field, the one line, the kind’s folder, and no Edit dialog after adding`, async () => {
 			const create = vi.fn().mockResolvedValue('new-id');
+			const reload = vi.fn().mockResolvedValue(undefined);
 			const onadded = vi.fn();
-			render(CategoryAddForm, { props: { kind, inPicker: true, takenNames: [], create, onadded } });
+			render(CategoryAddForm, { props: { kind, inPicker: true, takenNames: [], create, reload, onadded } });
 			const form = document.querySelector('[data-category-add-form]') as HTMLElement;
 			expect(within(form).queryByText('Icon')).toBeNull();
 			expect(within(form).queryByRole('button', { name: /Edit icon/ })).toBeNull();
@@ -204,6 +235,7 @@ describe('a picker’s add form: the same one row, and no Edit dialog (no icon e
 			await fireEvent.input(within(form).getByRole('textbox', { name: 'New category name' }), { target: { value: 'Trips' } });
 			await fireEvent.click(within(form).getByRole('button', { name: 'Add category' }));
 			await waitFor(() => expect(create).toHaveBeenCalledWith('Trips', icon));
+			expect(reload).toHaveBeenCalledTimes(1);
 			expect(onadded).toHaveBeenCalledWith({ name: 'Trips', id: 'new-id' });
 			expect(screen.queryByRole('dialog')).toBeNull();
 		});
