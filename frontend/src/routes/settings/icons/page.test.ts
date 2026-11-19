@@ -400,7 +400,7 @@ describe('/settings/icons', () => {
 	});
 
 	it('an icon a detector category or detector shows is in use too; Locate opens Settings › Discovery › Detectors (Task 80 C6)', async () => {
-		api.deleteIcon.mockRejectedValueOnce(
+		api.deleteIcon.mockRejectedValue(
 			new IconInUseError('in use', [
 				{ kind: 'detector-category', id: 'lab', name: 'Lab', dashboard: '', dashboardId: '' },
 				{ kind: 'detector', id: 'user/lab-app', name: 'Lab app', dashboard: '', dashboardId: '' },
@@ -419,7 +419,11 @@ describe('/settings/icons', () => {
 		]);
 		await fireEvent.click(within(places).getAllByRole('button', { name: 'Locate' })[0]);
 		expect(goto).toHaveBeenLastCalledWith('/settings/discovery/detectors#your-categories');
-		await fireEvent.click(within(places).getAllByRole('button', { name: 'Locate' })[2]);
+		// Locate closes the question (Task 87 fix round 1); asked again for the next place.
+		await waitFor(() => expect(screen.queryByRole('dialog', { name: /^Delete ".*"\?$/ })).toBeNull());
+		await fireEvent.click(screen.getByRole('button', { name: 'Delete Bravo' }));
+		const dlg2 = await screen.findByRole('dialog', { name: /^Delete ".*"\?$/ });
+		await fireEvent.click(within(within(dlg2).getByRole('list', { name: 'Where it is used' })).getAllByRole('button', { name: 'Locate' })[2]);
 		expect(goto).toHaveBeenLastCalledWith('/settings/discovery/fingerprints');
 	});
 
@@ -461,7 +465,7 @@ describe('/settings/icons', () => {
 	});
 
 	it('an icon an icon category or background category shows is in use too, with Locate to its Settings page (Task 82)', async () => {
-		api.deleteIcon.mockRejectedValueOnce(
+		api.deleteIcon.mockRejectedValue(
 			new IconInUseError('in use', [
 				{ kind: 'icon-category', id: 'pets', name: 'Pets', dashboard: '', dashboardId: '' },
 				{ kind: 'background-category', id: 'b1', name: 'Holidays', dashboard: '', dashboardId: '' }
@@ -478,7 +482,11 @@ describe('/settings/icons', () => {
 		]);
 		await fireEvent.click(within(places).getAllByRole('button', { name: 'Locate' })[0]);
 		expect(goto).toHaveBeenLastCalledWith('/settings/icons#your-categories');
-		await fireEvent.click(within(places).getAllByRole('button', { name: 'Locate' })[1]);
+		// Locate closes the question, even for a place on this same page (Task 87 fix round 1, I1).
+		await waitFor(() => expect(screen.queryByRole('dialog', { name: /^Delete ".*"\?$/ })).toBeNull());
+		await fireEvent.click(screen.getByRole('button', { name: 'Delete Bravo' }));
+		const dlg2 = await screen.findByRole('dialog', { name: /^Delete ".*"\?$/ });
+		await fireEvent.click(within(within(dlg2).getByRole('list', { name: 'Where it is used' })).getAllByRole('button', { name: 'Locate' })[1]);
 		expect(goto).toHaveBeenLastCalledWith('/settings/backgrounds#your-categories');
 	});
 

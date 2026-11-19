@@ -1330,7 +1330,11 @@ describe('/settings/helpers: Remove from HOPS lists the tiles that use the compu
 		expect(items.map((li) => li.querySelector('.where')?.textContent)).toEqual(['Home › Main › Backup', 'Home › Main › Admin › Reboot']);
 		await fireEvent.click(within(items[1]).getByRole('button', { name: 'Locate' }));
 		expect(showOnDashboard).toHaveBeenCalledWith(expect.objectContaining({ kind: 'tile', id: 't3', dashboardId: 'd1', tabId: 'd1-t', folderIds: ['f'] }));
-		await fireEvent.click(within(dialog).getByRole('button', { name: 'Remove anyway' }));
+		// Locate closes the question (Task 87 fix round 1); asked again to remove it.
+		await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Remove "pgdev" from HOPS?' })).toBeNull());
+		await manage('pgdev', 'Remove from HOPS');
+		const again = await screen.findByRole('dialog', { name: 'Remove "pgdev" from HOPS?' });
+		await fireEvent.click(within(again).getByRole('button', { name: 'Remove anyway' }));
 		await waitFor(() => expect(api.removeHelperComputer).toHaveBeenCalledWith('a1', { force: true }));
 		await waitFor(() => expect(row('pgdev').dataset.state).toBe('removed'));
 	});

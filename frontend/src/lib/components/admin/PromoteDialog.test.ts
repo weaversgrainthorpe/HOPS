@@ -1,5 +1,8 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/svelte';
+// Iconify draws nothing in jsdom: a stub shows every Icon drawn, so a chip that draws one for an empty
+// icon is caught (Task 87 fix round 1).
+vi.mock('@iconify/svelte', async () => ({ default: (await import('../../../test/mocks/IconStub.svelte')).default }));
 import PromoteDialog from './PromoteDialog.svelte';
 import { config } from '$lib/stores/config';
 import type { LayoutDashboard, LayoutNode } from '$lib/types/layout';
@@ -65,7 +68,10 @@ describe('PromoteDialog: targets from the v3 tree', () => {
     const chip = screen.getByText('Bare').closest('.chip') as HTMLElement;
     expect(chip).toBeTruthy();
     expect(chip.querySelector('img')).toBeNull();
-    expect(chip.querySelector('svg, [class*="iconify"]')).toBeNull();
+    expect(chip.querySelector('[data-icon-stub]')).toBeNull();
+    // The chips with an icon do draw it (the stub shows it).
+    const media = screen.getAllByText('Media').map((e) => e.closest('.chip')).find(Boolean) as HTMLElement;
+    expect(media.querySelector('[data-icon-stub]')?.getAttribute('data-icon-stub')).toBe('mdi:play');
     expect(chip.textContent).toContain('1');
   });
 

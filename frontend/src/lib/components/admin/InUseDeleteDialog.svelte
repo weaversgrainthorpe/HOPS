@@ -7,6 +7,9 @@
    *   - every place that uses it, each with Locate where it can be shown;
    *   - "If you delete it: …", what those places show afterwards;
    *   - Cancel, or "Delete anyway".
+   * Locate reveals the place, then closes the question (as Search's Locate does), so the place is never
+   * left under the dialog, even when it is on this same page (an icon category on Settings › Icons).
+   * Nothing is deleted: it is the same as Cancel.
    * The question that comes before it (unused, or where it is used couldn't be checked) is
    * `unusedDeleteText` / `uncheckedDeleteText` in lib/utils/deleteQuestions.
    */
@@ -67,7 +70,7 @@
 <Modal {id} {title} titleIcon="mdi:alert-outline" onClose={oncancel} size="medium" {zIndex}>
   <div class="dialog-form">
     <p>{#if note}{note}{' '}{/if}It is used by {places.length === 1 ? 'this place' : `these ${places.length} places`}:</p>
-    <PlacesList label="Where it is used" places={shown} />
+    <PlacesList label="Where it is used" places={shown} onlocate={oncancel} />
     <p>If you {verb} it: {afterText}</p>
     {#if error}<p class="field-error" role="alert">{error}</p>{/if}
   </div>

@@ -5,9 +5,9 @@ import { getCsrfToken } from '../helpers';
 // category with an icon (owner ruling AI3), edit its name and icon in the one Edit category dialog, put
 // an icon fingerprint in it, then delete the category, moving its uses to Other. No scan
 // is started, so nothing touches the LAN. Everything made is cleaned up.
-// Task 82: every category has an icon, of every kind: icon and background categories are added and
-// edited with the same form and dialog, and an upload in a category's icon editor goes straight into
-// Uploads with no question.
+// Task 82 and Task 87: every category, of every kind, can have its own icon (optional): icon and
+// background categories are added and edited with the same form and dialog, a new one starts with no
+// icon, and an upload in a category's icon editor goes straight into Uploads with no question.
 
 let made: { hash?: number; categoryName?: string } = {};
 
@@ -120,7 +120,7 @@ test('Discovery: add a category, set its icon in the Edit… that opens, edit it
   await expect(page.locator('tbody.fingerprint').filter({ hasText: printName })).toContainText('Other');
 });
 
-// Task 82: icon and background categories have icons too, added and edited exactly as above. An icon
+// Task 82 and Task 87: icon and background categories can have icons too (optional), added and edited exactly as above. An icon
 // category and a background category may share a name (the lists are independent). An upload made in a
 // category's icon editor lands in Your icons › Uploads, with no question, and becomes its icon.
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
@@ -242,12 +242,12 @@ for (const kind of ['icon', 'background'] as const) {
     const where = kind === 'icon' ? `Icon category "${name}" in Settings › Icons` : `Background category "${name}" in Settings › Backgrounds`;
     await expect(places.locator('.where')).toHaveText([where]);
     await places.getByRole('button', { name: 'Locate' }).click();
+    // Locate closes the question (Task 87 fix round 1), also when the place is on this same page.
+    await expect(del).toHaveCount(0);
     await expect(page).toHaveURL(kind === 'icon' ? /\/settings\/icons#your-categories$/ : /\/settings\/backgrounds#your-categories$/);
     await expect(kindSection(page, kind).getByRole('list', { name: `Your ${kind} categories` }).getByRole('listitem').filter({ hasText: name })).toBeVisible();
 
     // No icon (Task 87): Edit… › No icon › Save stores an empty icon; the row then shows no picture.
-    // (Opened afresh: the picture is kept, so its in-use question is left behind.)
-    await page.goto(kind === 'icon' ? '/settings/icons' : '/settings/backgrounds');
     const s2 = kindSection(page, kind);
     await s2.getByRole('button', { name: `Edit category ${name}` }).click();
     const edit2 = page.getByRole('dialog', { name: 'Edit category' });

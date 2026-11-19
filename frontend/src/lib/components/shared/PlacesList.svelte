@@ -18,7 +18,14 @@
    */
   import { showOnDashboard } from '$lib/utils/showIt';
 
-  let { places, label }: { places: Place[]; label: string } = $props();
+  /** After Locate has revealed a place (the dialog holding the list closes then, as Search's Locate does). */
+  let { places, label, onlocate }: { places: Place[]; label: string; onlocate?: () => void } = $props();
+
+  function locate(place: Place) {
+    if (place.open) place.open();
+    else if (place.locate) showOnDashboard(place.locate);
+    onlocate?.();
+  }
 </script>
 
 <ul class="places" aria-label={label}>
@@ -26,7 +33,7 @@
     <!-- No white space around the label: a place's text is exactly its label. -->
     <li data-place={p.key}><span class="where">{p.label}</span>{#if p.open || p.locate}{@const place = p}<ActionButton
           action="locate" class="locate"
-          onclick={() => (place.open ? place.open() : place.locate && showOnDashboard(place.locate))} />{/if}</li>
+          onclick={() => locate(place)} />{/if}</li>
   {/each}
 </ul>
 
