@@ -764,19 +764,14 @@ func (o *Orchestrator) probeHost(ctx context.Context, scanID, host string, ports
 	persistHit := func(det Detector, hit EmittedHit) {
 		// The page's own icon by the one favicon rule (Probe.pageIcon),
 		// stashed as a data: address for the results list (and the tile Add
-		// makes), and /favicon.ico's MMH3 hash for fingerprints. Requests are
-		// shared through the probe's cache, so a port's icons are fetched
+		// makes), and its icon number (iconNumber) for fingerprints. Requests
+		// are shared through the probe's cache, so a port's icons are fetched
 		// once however many results it gives.
 		fp := hit.RawFingerprint
 		if fp == nil {
 			fp = map[string]interface{}{}
 		}
-		if dataURL := probe.pageIcon(ctx, hit.Port); dataURL != "" {
-			fp["favicon_data_url"] = dataURL
-		}
-		if hash, ok := probe.faviconHash(ctx, hit.Port); ok {
-			fp["favicon_mmh3"] = hash
-		}
+		probe.siteIcon(ctx, hit.Port).stamp(fp)
 
 		cat := hit.Category
 		if cat == "" {
@@ -839,7 +834,8 @@ func (o *Orchestrator) probeHost(ctx context.Context, scanID, host string, ports
 			continue
 		}
 		tlsOn := probe.tlsFor(port)
-		hash, ok := probe.faviconHash(ctx, port)
+		icon := probe.siteIcon(ctx, port)
+		hash, ok := icon.number, icon.hasNumber
 		if ok {
 			// Log the hash at DEBUG so admins can grow the favicon table
 			// (or harvest hashes for user-detector signatures) by raising
@@ -855,7 +851,7 @@ func (o *Orchestrator) probeHost(ctx context.Context, scanID, host string, ports
 			// httpFingerprintDetector hit (carrying that detector's
 			// icon / name / category / urlPath) and mark the port claimed.
 			if det := matchUserDetectorByFavicon(hash, dets); det != nil {
-				dataURL := probe.pageIcon(ctx, port)
+				dataURL := icon.dataURL
 				ehit := EmittedHit{
 					Port:          port,
 					Confidence:    ConfidenceHigh,
@@ -877,7 +873,7 @@ func (o *Orchestrator) probeHost(ctx context.Context, scanID, host string, ports
 				continue
 			}
 
-			if _, known := fps[hash]; known && o.emitFaviconFingerprint(scanID, host, probe.Hostname, port, tlsOn, hash, probe.pageIcon(ctx, port), fps) {
+			if _, known := fps[hash]; known && o.emitFaviconFingerprint(scanID, host, probe.Hostname, port, tlsOn, hash, icon.dataURL, fps) {
 				claimedPorts[port] = true
 				anyEmit = true
 				continue

@@ -142,7 +142,7 @@
       <div class="row">
         <label for="fp-hash">Icon number <span class="req">*</span></label>
         <input id="fp-hash" type="text" inputmode="numeric" bind:value={hashText} readonly={editing} placeholder="-1338575550" />
-        <p class="hint">The site icon's number, from Discovery › Diagnostics (shown on each row).{#if hint} Seen at {hint}.{/if}</p>
+        <p class="hint">The site icon's number. The easiest way: click <strong>Recognise this icon…</strong> on a row in Discovery › Diagnostics, which fills this in. Or copy the number shown on that row.{#if hint} Seen at {hint}.{/if}</p>
       </div>
       <div class="row">
         <label for="fp-name">Name <span class="req">*</span></label>

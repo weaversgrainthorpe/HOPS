@@ -240,13 +240,12 @@ func lookupIdentify(ctx context.Context, u *url.URL, deps LookupDeps) (LookupRes
 		}
 	}
 	// ... then the favicon: a detector's declared hash, then the fingerprints
-	// list. The hash is always /favicon.ico's (as a scan hashes it); the icon
-	// shown and saved is the page's own by the one favicon rule
-	// (pageIconDataURL): the icon Add to HOPS's bookmark sent, else the best
-	// one the page declares, else /favicon.ico.
+	// list. The icon shown and saved is the page's own by the one favicon
+	// rule (pageIconDataURL): the icon Add to HOPS's bookmark sent, else the
+	// best one the page declares, else /favicon.ico. The hash is its icon
+	// number, as a scan makes it (iconNumber).
 	fav, favErr := lookupGetIcon(ctx, client, faviconURLFor(final))
 	iconFailed := iconFetchFailed(fav, favErr)
-	hash, ok := faviconHash(fav)
 	declared := deps.PageIcon
 	if declared == nil {
 		declared = DeclaredPageIcon(snap, final, rev.hostNames)
@@ -256,7 +255,7 @@ func lookupIdentify(ctx context.Context, u *url.URL, deps LookupDeps) (LookupRes
 		iconFailed = iconFailed || iconFetchFailed(snap, err)
 		return snap
 	}, fav)
-	if ok {
+	if hash, ok := iconNumber(fav, favicon); ok {
 		if d := matchUserDetectorByFavicon(hash, deps.Detectors); d != nil {
 			res.setApp(d.Name(), detectorIcon(d))
 			return res, favicon

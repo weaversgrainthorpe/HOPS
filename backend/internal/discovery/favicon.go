@@ -11,9 +11,13 @@ import (
 //   - favicon_data_url: the page's own icon (the one favicon rule,
 //     pageicon.go: its declared icon, else /favicon.ico) as a data: address
 //     (at most ~32 KB) so the UI can show it without another request.
-//   - favicon_mmh3:     the Shodan-compatible MurmurHash3-32 of
-//     /favicon.ico (never of the declared icon): what icon fingerprints and
-//     detectors' faviconHashes match against.
+//   - favicon_mmh3:     the icon number (iconNumber, probe.go): the
+//     Shodan-compatible MurmurHash3-32 of /favicon.ico when it has one, else
+//     the same hash of the page icon shown (favicon_data_url). It is what
+//     icon fingerprints and detectors' faviconHashes match against, so the
+//     number Diagnostics shows is the number the next scan matches.
+//   - favicon_failed:   true when there is no icon number because an icon
+//     request failed (the row then says its icon couldn't be read).
 
 // faviconReadCap bounds how many bytes we'll read from a favicon
 // response. The vast majority are <8 KB; we cap higher to catch

@@ -12,6 +12,10 @@
 
   // svelte-ignore state_referenced_locally
   const seed = fingerprintSeedFromResult(result);
+  // No icon number because an icon request failed (the scan stores
+  // favicon_failed): said on the row, never a silent gap.
+  // svelte-ignore state_referenced_locally
+  const unread = !seed && (result.rawFingerprint as Record<string, unknown> | undefined)?.favicon_failed === true;
   let known = $state<KnownResolution | null>(null);
   let failed = $state(false);
   let open = $state(false);
@@ -68,10 +72,13 @@
       onClose={() => (open = false)}
     />
   {/if}
+{:else if unread}
+  <span class="no-number">No icon number: this site's icon couldn't be read.</span>
 {/if}
 
 <style>
   .known { display: inline-flex; align-items: center; gap: 0.3rem; font-size: var(--font-small); }
   :global(.add-icon-btn) { white-space: nowrap; }
   .fail { font-size: var(--font-small); color: var(--color-error-text); }
+  .no-number { font-size: var(--font-small); color: var(--color-warning-text); }
 </style>

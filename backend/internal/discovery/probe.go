@@ -440,14 +440,54 @@ func (p *Probe) fetchedPage(port int, path string) *HTTPSnapshot {
 	return p.fetched[strconv.Itoa(port)+"|"+path]
 }
 
-// faviconHash is /favicon.ico's fingerprint hash on port (one cached request
-// per port), false when it has none.
-func (p *Probe) faviconHash(ctx context.Context, port int) (int32, bool) {
-	if p.HTTP == nil {
-		return 0, false
+// siteIcon is what a scan records about a port's site icon: the picture
+// (pageIcon), its icon number, and whether an icon request failed.
+type siteIcon struct {
+	dataURL   string
+	number    int32
+	hasNumber bool
+	failed    bool
+}
+
+// iconNumber is a site's icon number, the one rule for every hash a scan or
+// the address lookup stores or matches: /favicon.ico's hash when it has one
+// (Shodan-compatible; the built-in fingerprints rely on it), else the hash of
+// the page icon the user sees (pageIconDataURL), else none.
+func iconNumber(favicon *HTTPSnapshot, pageIcon string) (int32, bool) {
+	if h, ok := faviconHash(favicon); ok {
+		return h, true
 	}
+	if b := dataURLBytes(pageIcon); len(b) > 0 {
+		return faviconHashOf(b), true
+	}
+	return 0, false
+}
+
+// siteIcon is port's site icon (pageIconFetched) and its icon number
+// (iconNumber). Every request is the probe's cached one: no extra request.
+func (p *Probe) siteIcon(ctx context.Context, port int) siteIcon {
+	if p.HTTP == nil {
+		return siteIcon{}
+	}
+	dataURL, failed := p.pageIconFetched(ctx, port)
 	fav, _ := p.HTTP(ctx, port, "/favicon.ico")
-	return faviconHash(fav)
+	n, ok := iconNumber(fav, dataURL)
+	return siteIcon{dataURL: dataURL, number: n, hasNumber: ok, failed: failed}
+}
+
+// stamp writes the icon into a result's raw_fingerprint: favicon_data_url
+// (when there is a picture), favicon_mmh3 (the icon number, when there is
+// one) and favicon_failed (when there is no number because an icon request
+// failed, so the row can say its icon couldn't be read).
+func (s siteIcon) stamp(fp map[string]interface{}) {
+	if s.dataURL != "" {
+		fp["favicon_data_url"] = s.dataURL
+	}
+	if s.hasNumber {
+		fp["favicon_mmh3"] = s.number
+	} else if s.failed {
+		fp["favicon_failed"] = true
+	}
 }
 
 // pageIcon is port's page icon as a data: address by the one favicon rule

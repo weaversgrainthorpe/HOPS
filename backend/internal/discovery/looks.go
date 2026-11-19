@@ -261,9 +261,7 @@ func (o *Orchestrator) emitLooksMatch(ctx context.Context, scanID string, probe 
 		},
 		CurateState: CuratePending,
 	}
-	if hash, ok := probe.faviconHash(ctx, port); ok {
-		r.RawFingerprint["favicon_mmh3"] = hash
-	}
+	probe.siteIcon(ctx, port).stamp(r.RawFingerprint)
 	if err := o.store.InsertResult(r); err != nil {
 		slog.Error("discovery: failed to persist icon-look result",
 			"component", "discovery", "scan_id", scanID,

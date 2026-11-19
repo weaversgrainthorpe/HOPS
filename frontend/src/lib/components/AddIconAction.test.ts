@@ -40,6 +40,13 @@ describe('AddIconAction', () => {
     expect(container.textContent?.trim()).toBe('');
     expect(f).not.toHaveBeenCalled();
   });
+  it('says so when the scan could not read the icon (no number)', () => {
+    const f = vi.fn();
+    vi.stubGlobal('fetch', f);
+    render(AddIconAction, { result: result({ favicon_failed: true }) });
+    expect(screen.getByText("No icon number: this site's icon couldn't be read.")).toBeInTheDocument();
+    expect(f).not.toHaveBeenCalled();
+  });
   it('rows sharing a hash flip together after a save', async () => {
     let known = false;
     vi.stubGlobal('fetch', vi.fn(async () => known ? new Response(JSON.stringify({ name: 'Mine', source: 'added' })) : new Response('{}', { status: 404 })));
