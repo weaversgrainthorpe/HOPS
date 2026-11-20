@@ -40,7 +40,7 @@
     icon?: string;
     iconUrl?: string;
     iconBgColor?: string;
-    /** Offer the icon background colour (off where the thing stores one icon and no colour: detectors, fingerprints, Discovery categories). */
+    /** Offer the icon background colour (off where the thing stores one icon and no colour: detectors, Discovery categories). */
     background?: boolean;
     onIconChange: (icon: string | undefined) => void;
     onIconUrlChange: (iconUrl: string | undefined) => void;

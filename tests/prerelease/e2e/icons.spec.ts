@@ -201,28 +201,31 @@ test.describe('Settings › Icons', () => {
 		await expect(card(page, name)).toHaveCount(0);
 	});
 
-	// Task 80 (C6): an icon an icon fingerprint uses is in use too. Deleting it would give every tile made
-	// from that fingerprint a broken picture, so the in-use question lists it, with Locate.
-	test('deleting an icon an icon fingerprint uses lists the fingerprint first, with Locate', async ({ page }) => {
+	// Task 80 (C6): an icon a detector uses is in use too. Deleting it would give every tile made from that
+	// detector a broken picture, so the in-use question lists it, with Locate.
+	test('deleting an icon a detector uses lists the detector first, with Locate', async ({ page }) => {
 		const t = tag();
-		const name = `fp-icon-${t}`;
+		const name = `det-icon-${t}`;
 		const icon = await apiUpload(page, name);
-		const hash = 1_000_000 + Math.floor(Math.random() * 900_000_000);
-		const printName = `E2E print ${t}`;
-		const r = await page.request.post('/api/discovery/fingerprints', { headers: await csrf(page), data: { hash, name: printName, category: 'other', icon: icon.url } });
-		expect(r.status(), await r.text()).toBe(201);
+		const detName = `E2E icon detector ${t}`;
+		const r = await page.request.post('/api/discovery/detectors', {
+			headers: await csrf(page),
+			data: { name: detName, icon: icon.url, category: 'other', ports: [8123], titleContains: [`icon-title-${t}`], confidence: 'medium', enabled: true }
+		});
+		expect(r.status(), await r.text()).toBeLessThan(300);
+		const id = (await r.json()).id as string;
 		try {
 			await openIcons(page);
-			await expect(card(page, name).locator('[data-used]')).toHaveText('used by 1 icon fingerprint');
+			await expect(card(page, name).locator('[data-used]')).toHaveText('used by 1 detector');
 			await page.getByRole('button', { name: `Delete ${name}`, exact: true }).click();
 			const dlg = page.getByRole('dialog', { name: `Delete "${name}"?` });
 			const places = dlg.getByRole('list', { name: 'Where it is used' });
-			await expect(places.locator('li .where')).toHaveText([`Icon fingerprint "${printName}" in Settings › Discovery › Fingerprints`]);
+			await expect(places.locator('li .where')).toHaveText([`Detector "${detName}" in Settings › Discovery › Detectors`]);
 			await places.getByRole('button', { name: 'Locate' }).click();
-			await expect(page).toHaveURL(/\/settings\/discovery\/fingerprints$/);
-			await expect(page.locator('tbody.fingerprint').filter({ hasText: printName })).toBeVisible();
+			await expect(page).toHaveURL(/\/settings\/discovery\/detectors$/);
+			await expect(page.locator('tbody.detector').filter({ hasText: detName })).toBeVisible();
 		} finally {
-			await page.request.delete(`/api/discovery/fingerprints/${hash}`, { headers: await csrf(page) });
+			await page.request.delete(`/api/discovery/detectors/${id}`, { headers: await csrf(page) });
 		}
 	});
 

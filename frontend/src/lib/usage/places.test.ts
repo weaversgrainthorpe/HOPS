@@ -12,8 +12,6 @@ describe('iconPlace', () => {
 		expect(c).toMatchObject({ kind: 'detector-category', name: 'Lab', path: 'Detector category in Settings › Discovery › Detectors', settingsHref: '/settings/discovery/detectors?manage=categories&category=lab' });
 		const d = iconPlace({ kind: 'detector', id: 'user/lab', name: 'Lab app', dashboard: '', dashboardId: '' }, 1);
 		expect(d).toMatchObject({ path: 'Detector in Settings › Discovery › Detectors', settingsHref: '/settings/discovery/detectors' });
-		const f = iconPlace({ kind: 'fingerprint', id: '4243', name: 'Lab print', dashboard: '', dashboardId: '' }, 2);
-		expect(f).toMatchObject({ path: 'Icon fingerprint in Settings › Discovery › Fingerprints', settingsHref: '/settings/discovery/fingerprints' });
 	});
 
 	it('an icon or background category: where it is, and Locate opens its Settings page’s Manage categories dialog on it (Tasks 82 and 96)', () => {

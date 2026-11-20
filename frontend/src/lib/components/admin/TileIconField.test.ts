@@ -23,7 +23,7 @@ vi.mock('$lib/stores/confirmModal', async () => ({
 import TileIconField from './TileIconField.svelte';
 import { resetIconLibrary } from '$lib/icons/iconLibrary';
 
-// THE icon field (every place that sets an icon: tiles, folders, tabs, detectors, fingerprints, categories): its
+// THE icon field (every place that sets an icon: tiles, folders, tabs, detectors, categories): its
 // icon dialog keeps its changes only on Save; Cancel, × and Escape throw them away (tenet 5).
 beforeEach(() => {
 	resetIconLibrary();

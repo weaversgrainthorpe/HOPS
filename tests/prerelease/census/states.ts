@@ -343,7 +343,6 @@ export const STATES: CensusState[] = [
     setup: async (p) => { const id = await startScan(p); await p.goto(`/settings/discovery/${id}`); await settingsReady(p); await settled(p, 600); }
   },
   { id: 'set-detectors', kind: 'settings page', title: 'Settings › Discovery › Detectors', path: '/settings/discovery/detectors', setup: settingsReady },
-  { id: 'set-fingerprints', kind: 'settings page', title: 'Settings › Discovery › Icon fingerprints', path: '/settings/discovery/fingerprints', setup: settingsReady },
   { id: 'set-diagnostics', kind: 'settings page', title: 'Settings › Discovery › Diagnostics', path: '/settings/discovery/diagnostics', setup: settingsReady },
   { id: 'set-helpers', kind: 'settings page', title: 'Settings › HOPS helpers', path: '/settings/helpers', setup: settingsReady },
   { id: 'set-backups', kind: 'settings page', title: 'Settings › Backups', path: '/settings/backups', setup: settingsReady },
@@ -399,10 +398,6 @@ export const STATES: CensusState[] = [
     setup: async (p) => { seeded('discovery-category'); await settingsReady(p); await p.getByRole('button', { name: 'Edit category Census lab' }).click(); await expect(p.getByRole('dialog')).toBeVisible(); }
   },
   {
-    id: 'dlg-fingerprint-new', kind: 'dialog', title: 'Add fingerprint', path: '/settings/discovery/fingerprints',
-    setup: async (p) => { await settingsReady(p); await p.getByRole('button', { name: 'Add fingerprint' }).click(); }
-  },
-  {
     id: 'set-helpers-add', kind: 'settings page', title: 'Settings › HOPS helpers, Add a computer', path: '/settings/helpers',
     setup: async (p) => { await settingsReady(p); await p.getByRole('button', { name: 'Add a computer' }).click(); await settled(p, 600); }
   },
@@ -452,7 +447,6 @@ export const STATES: CensusState[] = [
   { id: 'nomatch-icons', kind: 'empty or no match', title: 'Settings › Icons, nothing matches', path: '/settings/icons', setup: async (p) => { await settingsReady(p); await search(p, 'zzqqxx'); } },
   { id: 'nomatch-backgrounds', kind: 'empty or no match', title: 'Settings › Backgrounds, nothing matches', path: '/settings/backgrounds', setup: async (p) => { await settingsReady(p); await search(p, 'zzqqxx'); } },
   { id: 'nomatch-detectors', kind: 'empty or no match', title: 'Detectors, Yours (none yet)', path: '/settings/discovery/detectors', setup: async (p) => { await settingsReady(p); await p.getByRole('button', { name: /^Yours/ }).first().click(); await settled(p); } },
-  { id: 'empty-fingerprints', kind: 'empty or no match', title: 'Icon fingerprints, Imported (none yet)', path: '/settings/discovery/fingerprints', setup: async (p) => { await settingsReady(p); await p.getByRole('button', { name: /^Imported/ }).first().click(); await settled(p); } },
 
   // ---- load errors (the read is made to fail in the browser; the server is untouched)
   { id: 'err-icons', kind: 'load error', title: "Settings › Icons, couldn't load", path: '/settings/icons', ready: '.alert-error', setup: async (p) => { await fail(p, /\/api\/icons(\?|$)/); await p.reload(); await settingsReady(p); } },

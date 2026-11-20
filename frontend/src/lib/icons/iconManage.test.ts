@@ -62,8 +62,6 @@ describe('Discovery places that show an icon (Task 80 C6)', () => {
 		expect(usageSummary([use('detector-category', 'Lab', '')])).toBe('Used by 1 detector category');
 		expect(usePlace(use('detector-category', 'Lab', ''))).toBe('Detector category "Lab" in Settings › Discovery › Detectors');
 		expect(usePlace(use('detector', 'Lab app', ''))).toBe('Detector "Lab app" in Settings › Discovery › Detectors');
-		expect(usePlace(use('fingerprint', 'Lab print', ''))).toBe('Icon fingerprint "Lab print" in Settings › Discovery › Fingerprints');
-		expect(usageSummary([use('fingerprint', 'a', ''), use('fingerprint', 'b', '')])).toBe('Used by 2 icon fingerprints');
 	});
 	it('the server’s answer with them is read, not refused', () => {
 		const raw = { fetchedAt: 'x', icons: { a: [{ kind: 'detector-category', id: 'lab', name: 'Lab', dashboard: '', dashboardId: '' }] } };

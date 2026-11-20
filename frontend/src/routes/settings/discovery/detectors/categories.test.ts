@@ -39,7 +39,7 @@ const m = api as unknown as Record<string, ReturnType<typeof vi.fn>>;
 function det(over: Record<string, unknown> = {}) {
   return {
     id: 'user/lab-app', name: 'Lab app', icon: '', category: 'lab', description: '', ports: [80],
-    paths: [], urlPath: '', bodyContains: ['lab app'], titleContains: [], headerKeys: [], faviconHashes: [],
+    paths: [], urlPath: '', bodyContains: ['lab app'], titleContains: [], headerKeys: [],
     bodyPatterns: [], titlePatterns: [], headerPatterns: [], certNames: [], certPatterns: [],
     confidence: 'high', enabled: true, source: 'user', ...over,
   };
@@ -47,7 +47,7 @@ function det(over: Record<string, unknown> = {}) {
 
 const mine = () =>
   categoryList([
-    { slug: 'lab', name: 'Lab', icon: 'mdi:flask', uses: { detectors: 1, fingerprints: 2, results: 3, latestResults: 1 } },
+    { slug: 'lab', name: 'Lab', icon: 'mdi:flask', uses: { detectors: 1, results: 3, latestResults: 1 } },
     { slug: 'spare', name: 'Spare', icon: 'mdi:folder' },
   ]);
 
@@ -83,8 +83,8 @@ describe('Settings › Discovery › Detectors: Manage categories', () => {
     render(Page);
     const ul = await section();
     expect([...ul.querySelectorAll(':scope > li')].map(rowText)).toEqual([
-      'Lab 1 detector · 2 fingerprints · 3 scan results (1 in the latest scan)',
-      'Spare 0 detectors · 0 fingerprints · 0 scan results',
+      'Lab 1 detector · 3 scan results (1 in the latest scan)',
+      'Spare 0 detectors · 0 scan results',
     ]);
     // Each shows its own icon (owner ruling AI3), as the built-in ones do.
     expect([...ul.querySelectorAll('[data-category-icon]')].map((e) => e.getAttribute('data-category-icon'))).toEqual(['mdi:flask', 'mdi:folder']);
@@ -193,7 +193,7 @@ describe('Settings › Discovery › Detectors: Manage categories', () => {
     await section();
     await fireEvent.click(screen.getByRole('button', { name: 'Delete category Lab' }));
     const dlg = await screen.findByRole('dialog', { name: 'Delete "Lab"?' });
-    expect(dlg.textContent).toContain('"Lab" is used by 1 detector, 2 icon fingerprints and 3 scan results (from every scan). They are never deleted with their category: choose where they go.');
+    expect(dlg.textContent).toContain('"Lab" is used by 1 detector and 3 scan results (from every scan). They are never deleted with their category: choose where they go.');
     const sel = within(dlg).getByLabelText('Move what uses it to') as HTMLSelectElement;
     expect(sel.value).toBe('other');
     expect(sel.options[0].value).toBe('other');
@@ -209,7 +209,7 @@ describe('Settings › Discovery › Detectors: Manage categories', () => {
     await section();
     await fireEvent.click(screen.getByRole('button', { name: 'Delete category Spare' }));
     const dlg = await screen.findByRole('dialog', { name: 'Delete "Spare"?' });
-    expect(dlg.textContent).toContain('"Spare" is used by 2 detectors, fingerprints and scan results.');
+    expect(dlg.textContent).toContain('"Spare" is used by 2 detectors and scan results.');
   });
 
   it("a list that couldn't be read shows LoadError with Retry, never an empty section", async () => {

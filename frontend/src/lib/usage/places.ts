@@ -6,7 +6,7 @@
  */
 import type { ShowTarget } from '$lib/utils/showIt';
 import type { ReportTile, BackgroundPlaceRef } from '$lib/editor/reportActions';
-import { DISCOVERY_PLACE, FINGERPRINTS_PLACE, ICON_CATEGORIES_PLACE, BACKGROUND_CATEGORIES_PLACE, type IconUse } from '$lib/icons/iconManage';
+import { DISCOVERY_PLACE, ICON_CATEGORIES_PLACE, BACKGROUND_CATEGORIES_PLACE, type IconUse } from '$lib/icons/iconManage';
 import { placeLabel, locateTarget, type BackgroundUse } from '$lib/backgrounds/backgroundManage';
 import { manageCategoriesHref } from '$lib/icons/categoryIcon';
 
@@ -68,8 +68,6 @@ export function iconPlace(u: IconUse, at: number, picture: { icon?: string; icon
 			return { ...base, path: `Detector category in ${DISCOVERY_PLACE}`, settingsHref: manageCategoriesHref('detector', u.id) };
 		case 'detector':
 			return { ...base, path: `Detector in ${DISCOVERY_PLACE}`, settingsHref: '/settings/discovery/detectors' };
-		case 'fingerprint':
-			return { ...base, path: `Icon fingerprint in ${FINGERPRINTS_PLACE}`, settingsHref: '/settings/discovery/fingerprints' };
 		case 'icon-category':
 			return { ...base, path: `Icon category in ${ICON_CATEGORIES_PLACE}`, settingsHref: manageCategoriesHref('icon', u.id) };
 		case 'background-category':

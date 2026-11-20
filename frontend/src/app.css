@@ -444,7 +444,7 @@ a:focus-visible {
   color: var(--on-accent);
 }
 .filter-toggles button[aria-pressed='true']:hover { background: var(--accent-solid-hover); border-color: var(--accent-solid-hover); }
-/* THE one chip look for a short fixed filter (Task 54, audit L2): Discovery results, Fingerprints,
+/* THE one chip look for a short fixed filter (Task 54, audit L2): Discovery results,
    Detectors, Duplicates' Show, and the dashboard search's What to show. A filter over many categories
    is a drop-down instead (shared/CategorySelect). A chip can carry how many it shows: <span class="count">. */
 .filter-toggles button { display: inline-flex; align-items: center; gap: 0.4rem; }
@@ -547,7 +547,7 @@ a:focus-visible {
   border-bottom: none;
 }
 /* THE row drawn as one <tbody> of lines (its fields, then a full-width line of its actions, and any note
-   under them): Discovery's results, Detectors, Fingerprints. One separator, under its last line; its
+   under them): Discovery's results, Detectors. One separator, under its last line; its
    buttons wrap and never pass the table's edge. */
 .data-table tbody.row-group > tr > td {
   border-bottom: none;
@@ -1194,7 +1194,7 @@ button[aria-busy="true"]:disabled {
   50% { outline-offset: 8px; } /* the colour stays full: >= 3:1 throughout */
   100% { outline-offset: 3px; }
 }
-/* The same mark on a table row (Task 67: a row you just added or edited on Detectors or Fingerprints,
+/* The same mark on a table row (Task 67: a row you just added or edited on Detectors,
    lib/utils/revealRow). An outline on a <tr> is drawn unreliably, can't be rounded, and .data-table /
    .table-scroll clip anything outside the cells, so the row's cells carry it instead: inset edges
    (top and bottom on every cell, left on the first, right on the last) that stay inside the cells, and
@@ -1227,7 +1227,7 @@ tr[data-copy-hit='pulse'] > td {
   animation: copy-hit-row 1.5s ease-in-out 1;
 }
 /* The same mark on a row drawn as one <tbody> of two lines (its fields, then its actions: Detectors,
-   Fingerprints, as Discovery's results): one box round both lines. */
+   as Discovery's results): one box round both lines. */
 tbody[data-copy-hit] {
   --row-hit: 3px;
 }

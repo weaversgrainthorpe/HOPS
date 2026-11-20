@@ -730,7 +730,7 @@ yet) opens the icon editor:
   Icons**: **Edit…** renames an icon or changes its category, and
   **Delete** deletes it (if it is used somewhere, every place is listed
   first: tiles, folders, tabs and dashboards, and any icon, background or
-  Discovery category, detector or icon fingerprint that shows it, each with
+  Discovery category or detector that shows it, each with
   **Locate**; you choose **Delete anyway** or **Cancel**). **Upload icons**
   and **From address** always put the picture in **Your icons › Uploads**, as
   the line under **Upload** says. To move one to another category, click its
@@ -803,7 +803,7 @@ line: a tile shows its name in bold and where it is
 **Edit…** (the tile's own dialog, the same as in the reports; change its
 icon there and the tile moves under its new icon). A folder, tab or
 dashboard says what it is, with **Locate**. So does a category (icon,
-background or Discovery), a detector or an icon fingerprint that shows the
+background or Discovery) or a detector that shows the
 icon: its **Locate** opens the Settings page where it is listed. An icon used in more than five
 places lists the first five, then **Show all 12** (and **Show fewer**). If
 HOPS couldn't work out where icons are used, a red message says so at the
@@ -852,11 +852,11 @@ page buttons as a folder (« ‹ 1 2 3 › », the page you're on in bold), how
 many it is showing (*Showing 51–100 of 7,421*) and **Rows per page**:
 25, 50, 100 or 200 (50 to start with). Each list remembers your choice in
 this browser. Every list follows one rule: it pages once it shows more
-than 25. **Settings › Discovery › Icon fingerprints**, **Settings ›
-Discovery › Detectors** and **Settings › Backgrounds** page the same way.
+than 25. **Settings › Discovery › Detectors** and **Settings ›
+Backgrounds** page the same way.
 
 **Found n of m.** Every list with a **Search** box (Settings › Icons,
-Backgrounds, Detectors, Icon fingerprints, a scan's results, Check all links,
+Backgrounds, Detectors, a scan's results, Check all links,
 the dashboard and tab order lists, and the icon and background pickers)
 says how many are left beside the box while the search, a category or a
 filter narrows it: *Found 12 of 2,309*. With nothing left it says *Found 0
@@ -1965,7 +1965,7 @@ For pictures:
   The picker chooses, uploads, edits and deletes pictures; adding, changing
   (**Edit…**) and deleting categories is done there. The same kind of link
   sits under every **Category** in a dialog: the icon picker and its **Edit
-  icon** (Settings › Icons), and the detector and fingerprint dialogs
+  icon** (Settings › Icons), and the detector dialog
   (Settings › Discovery › Detectors).
 - A background saved earlier with a picture on another site still works,
   marked **Online only** (it is shown from that site each time, and won't
@@ -2524,9 +2524,8 @@ set to *On*), it is a thick, still outline for 3 seconds instead.
 ## Network Discovery
 
 HOPS can scan your network for services with a web page and add the ones
-you pick as tiles. Open **Settings › Discovery**. It has four pages:
-**Discovery** (your scans), **Detectors**, **Icon fingerprints** and
-**Diagnostics**.
+you pick as tiles. Open **Settings › Discovery**. It has three pages:
+**Discovery** (your scans), **Detectors** and **Diagnostics**.
 
 ![Network Discovery](docs/screenshots/discovery.png)
 
@@ -2710,12 +2709,11 @@ the scan.
   no detector recognised, one row per host and port, with its title,
   server header, HTTP status and site icon (the small picture a site shows
   in the browser tab). A row whose site icon couldn't be read says "This
-  site's icon couldn't be read, so it can't be recognised by its icon."
+  site's icon couldn't be read."
 
 Click **Create detector** on a row: the detector form opens filled in with
-the port, title, server and site icon. Adjust the signatures, save, and
-scan again: the next scan recognises it. Or click **Recognise this icon…**
-to name the site by its icon (see [Icon fingerprints](#icon-fingerprints)).
+the port, title and server, and the site icon as the detector's icon.
+Adjust the signatures, save, and scan again: the next scan recognises it.
 
 ### Detectors
 
@@ -2742,14 +2740,6 @@ other long lists, with **Rows per page**.
     case-sensitive, at least 3 characters);
   - **Response headers present (one per line)**: a response header that gives the
     service away (for example a custom `X-…` header);
-  - **Site icons**: HOPS recognises a site by its icon, the small picture
-    it shows in the browser tab. Often the most reliable, as a site's icon
-    rarely changes between versions. Click **Add site icon**, type the
-    site's address in **Site address** (for example
-    `http://192.168.1.20:3000`) and click **Get icon**: HOPS reads the
-    site's icon and adds its picture to the row. Each picture has a **×**
-    to remove it. A site icon kept from before HOPS stored pictures shows
-    as "Site icon (no picture)". A detector with only a site icon is fine.
   - **Page text patterns, Title patterns and Header patterns**: the same
     idea, but each line is a case-insensitive regular expression, so a
     renamed page or a slightly different title still matches. Write a
@@ -2773,6 +2763,15 @@ to see the two side by side, **Keep mine** to dismiss the notice, or **Reset
 to built-in** to take the new built-in version. Editing the detector does
 not clear the notice.
 
+**Nothing to match.** Detectors no longer match on favicon hashes (a
+site's icon). A detector of yours that had only those says, under its
+**Match signatures**: "This detector has nothing to match any more: site
+icons are no longer used. Add another rule or delete it." Scans skip it
+and say so in the scan's warnings. Click **Edit…** to add a rule (page
+text, a title, a header, a pattern or a certificate name), or **Delete**
+to delete it. You can also turn it off (**Turn off**); **Turn on** is refused until
+it has a rule.
+
 A detector whose stored record is damaged and can't be read is listed
 separately, with **Delete**, rather than disappearing. If a custom detector
 is broken, scans show a warning instead of quietly skipping it.
@@ -2791,8 +2790,8 @@ Backgrounds: your own categories, the add form, then the built-in ones. Each
 change is saved straight away; close it with the **×** at its top right.
 A detector category can have its own icon (optional). Its icon shows on the
 category's row, on scan results and on the folder **Add *n* to dashboard**
-makes; a category with no icon makes a folder with no icon. Detectors and icon
-fingerprints share these Discovery categories; the icon and background
+makes; a category with no icon makes a folder with no icon. Detectors and
+scan results share these Discovery categories; the icon and background
 category lists are separate from them.
 
 - **Add a category**: type its **Name** and press **Add category** (beside
@@ -2802,103 +2801,24 @@ category lists are separate from them.
   search, **Browse**, or **Upload** your own, which goes in **Your icons ›
   Uploads**) and click **Save**, or click **Cancel** to leave it with no
   icon. **No icon** (beside **Icon**) in **Edit…** removes an icon.
-- Each row says how many **detectors**, **fingerprints** and **scan results**
+- Each row says how many **detectors** and **scan results**
   use it. The scan results are counted from every scan; when only some are in
   the latest scan, the row says how many in brackets. Its buttons are
   **Edit…** and **Delete**.
 - **Edit…** opens one dialog with its **Name** and **Icon**. Change either
   and click **Save**, or **Cancel** to leave it as it was.
 - **Delete** asks first. If anything uses the category, choose where those
-  detectors, icon fingerprints and scan results go (**Other** is offered
+  detectors and scan results go (**Other** is offered
   first). HOPS moves them all at once, then deletes the category. While a
   scan is running, Delete is refused: delete the category when the scan
   finishes.
 - **Built-in categories** can't be changed or deleted, but you can use them.
 
-Your categories appear in every Category list: a detector's, an icon
-fingerprint's and each scan result's. Each list has **Other** first, then the
+Your categories appear in every Category list: a detector's and each scan
+result's. Each list has **Other** first, then the
 rest A–Z. If something's category no longer exists (for example a detector
 from a backup made on another HOPS), it shows as **Other** with a note saying
-so. It isn't moved until you choose a category. An imported CSV line whose
-category this HOPS doesn't have is added under **Other**: its line in the
-report says so, the report has a **Filed under Other only** filter, and a line
-above the list says how many were filed there until your next import.
-
-### Icon fingerprints
-
-When no detector claims a service, HOPS can still name it from its site
-icon (the small picture it shows in the browser tab): HOPS recognises a
-site by its icon.
-**Settings › Discovery › Icon fingerprints** is that list: each entry has a
-**Site icon** (the site's picture), a name, a category and an icon. A
-detector's own site icons are checked first; this list is the fallback, and
-gives *Medium* confidence. An entry with no picture of its site icon (the
-built-in ones, imported ones and older ones) shows its own icon there
-instead, or a **?**.
-
-- **Browse and search.** Search by name or category
-  (**Found n of m** says how many are left), and show **All**,
-  **Built-in**, **Yours** or **Imported**. Choose how many show with
-  **Rows per page**.
-- **Add fingerprint** makes your own entry. Type the site's address in
-  **Site address** (the address you open it at, for example
-  `http://192.168.1.20:3000`) and click **Get icon**. HOPS opens the site's
-  main page and reads its icon the way a scan does, then shows it (an
-  address with a path still uses the main page's icon, and the form says
-  so; a main page that sends you to another address says where, so you can
-  type that one). Give it a
-  **Name**, a **Category** and an **Icon**, and click **Create**. The icon
-  can be the site's own (**Use this site's icon**), an uploaded icon, a
-  built-in icon or an icon-set name such as `mdi:server`. If the address
-  doesn't answer, the site has no icon, or its icon can't be read, the form
-  says so. If HOPS already recognises that icon it says **Already recognised
-  as "*name*"**, with a link to that entry.
-- **Edit…** changes the name, category and icon of your own entries; the
-  site icon is shown but stays as it is (add a new fingerprint for another
-  icon). You can delete your own entries.
-- **Built-in entries.** HOPS ships a small list of fingerprints for common
-  apps (for example Sonarr, Radarr, Uptime Kuma and Proxmox). Each one was
-  checked against the site icon the real app serves, so the list is short on
-  purpose. They show **Built-in** in the list; you can't edit or delete
-  them.
-- **Turn off** stops a built-in entry from naming anything, for example
-  if it names one of your services wrongly. Its row shows **Off**,
-  and scans and address lookups ignore it. **Turn on** brings it back.
-- **Your own name for a built-in's icon.** Switch the built-in off first;
-  then **Add fingerprint** (or **Recognise this icon…**) for the same site
-  gives it your own name, category and icon. While your own entry exists,
-  **Turn on** on the built-in is refused, and its row says to delete your
-  own one first: one icon is only ever matched by one entry.
-- **Recognise this icon.** On a scan's result and on an unidentified service in
-  [Diagnostics](#diagnostics), **Recognise this icon…**
-  opens the form with the site's icon already there (no address to type),
-  so future scans name the service from its site icon; you can use the
-  site's own icon, converted if needed. A row whose site icon couldn't be
-  read says so, and can't be recognised by its icon. If HOPS already knows the site icon the result shows **Known as
-  *name***, linking to the entry. If the check can't be made, the result says
-  "Could not check" and offers **Retry**.
-
-#### Importing and exporting fingerprints
-
-**Import CSV** adds many entries at once. The first line must be exactly
-`hash,name,category,icon`; `icon` is optional. `hash` is the icon's code
-(a whole number, possibly negative), which an export writes for you; it is
-how a file names a site icon, as a file has no pictures. Imported entries
-show their own icon in place of the site's picture. A file with a different
-header is refused whole. Limits: 1 MB and 5,000 lines per file, and 5,000 entries in all.
-
-When you choose a file, HOPS first checks it and shows what it would do,
-storing nothing yet: "would add n, skip n and refuse n", and every line as
-**Will be added**, **Will be skipped** (with why) or **Refused** (with the
-line number and reason). Click **Import n fingerprints** to import them, or
-**Cancel**. Fingerprints you already have are never replaced. Afterwards the
-report lists every line as **Added**, **Skipped** or **Refused**. Tick
-**Refused only** to see just the problems.
-
-**Export** saves your own fingerprints (not the built-in ones, which come with
-HOPS) in the same format, ready to import elsewhere. When you have none of your
-own it says so and downloads nothing.
-Fingerprints are included in [backups](#backups).
+so. It isn't moved until you choose a category.
 
 ---
 
@@ -3036,7 +2956,7 @@ Import is **not** the way to upgrade from HOPS 2: see [Upgrading from HOPS
 ## Backups
 
 A backup holds your dashboards, settings, a scrambled copy of the password,
-Discovery scans, detectors and icon fingerprints, and (in a download) the
+Discovery scans and detectors, and (in a download) the
 icons and backgrounds it uses. It never holds a sign-in. It isn't
 encrypted: keep a downloaded backup somewhere private.
 
@@ -3134,7 +3054,7 @@ chips at the top of the page.
 | **Icons** | `/settings/icons` |
 | **Backgrounds** | `/settings/backgrounds` |
 | **Global settings** | `/settings/global` |
-| **Discovery** (with **Discovery**, **Detectors**, **Icon fingerprints**, **Diagnostics**) | `/settings/discovery` (fingerprints: `/settings/discovery/fingerprints`) |
+| **Discovery** (with **Discovery**, **Detectors**, **Diagnostics**) | `/settings/discovery` |
 | **HOPS helpers** | `/settings/helpers` |
 | **Backups** | `/settings/backups` |
 | **Logs** | `/settings/logs` |
@@ -4072,8 +3992,8 @@ reached](#when-hops-cant-be-reached).
 
 ### Tour 12: The 3.2 extras
 
-*About 5 minutes. You get: dates in the style you like, and a look at how
-3.2's lists, picture chooser and imports work.*
+*About 3 minutes. You get: dates in the style you like, and a look at how
+3.2's lists and picture chooser work.*
 
 1. Open **Settings › Global settings** and go to **Look & motion**. Under
    **Date and time style**, pick another style (each choice shows the time
@@ -4088,21 +4008,7 @@ reached](#when-hops-cant-be-reached).
    address** adds a picture by its web address. Close the list with its
    **×**, click **Cancel** in the Edit icon dialog, then **Cancel** in the
    tile dialog, and leave edit mode.
-4. On your computer, make a text file called `fingerprints.csv` with these
-   two lines:
-
-   ```
-   hash,name,category,icon
-   123456789,My test service,Other,mdi:server
-   ```
-
-5. Go to **Settings › Discovery › Icon fingerprints**, click **Import CSV**
-   and choose the file. Nothing is stored yet: HOPS shows what it would do
-   (*would add 1, skip 0 and refuse 0*), with the line marked **Will be
-   added**. Click **Cancel**, as this was only a test.
-
-More: [Dates and times](#dates-and-times), [Icons](#icons) and [Importing and exporting
-fingerprints](#importing-and-exporting-fingerprints).
+More: [Dates and times](#dates-and-times) and [Icons](#icons).
 
 That's the tour. Everything else is in the sections above; the
 [Contents](#contents) at the top lists them all.

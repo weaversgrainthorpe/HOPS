@@ -35,7 +35,7 @@ export const ACTIONS: Record<ActionKind, ActionLook> = {
   /** Something didn't load or didn't work: do it again. Never "Try again" or "Reload". */
   retry: { icon: 'mdi:refresh', label: 'Retry', style: 'secondary', busyLabel: 'Retrying…' },
   copy: { icon: 'mdi:content-copy', label: 'Copy', style: 'secondary' },
-  /** Switches a detector or fingerprint off or on (a badge beside it reads "Off"). Never Disable / Enable / Switch. */
+  /** Switches a detector off or on (a badge beside it reads "Off"). Never Disable / Enable / Switch. */
   'turn-off': { icon: 'mdi:toggle-switch-off-outline', label: 'Turn off', style: 'secondary' },
   'turn-on': { icon: 'mdi:toggle-switch-outline', label: 'Turn on', style: 'secondary' },
   /** Takes a notice or a report off the page (it changes nothing else). Drawn small (ActionButton `small`). */

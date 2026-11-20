@@ -3,12 +3,7 @@
   import Modal from '../shared/Modal.svelte';
   import TileIconField from './TileIconField.svelte';
   import { joinOneIcon, splitOneIcon } from '$lib/icons/oneIcon';
-  import { type DiscoveryDetector, type DiscoveryDetectorInput, type SiteIconAnswer } from '$lib/utils/api';
-  import Icon from '@iconify/svelte';
-  import Button from '$lib/components/shared/Button.svelte';
-  import SiteIconPicture from './SiteIconPicture.svelte';
-  import SiteIconFromAddress from './SiteIconFromAddress.svelte';
-  import { detectorSiteIconUrl, SITE_ICON_USED_ROOT } from '$lib/settings/siteIcon';
+  import { type DiscoveryDetector, type DiscoveryDetectorInput } from '$lib/utils/api';
   import DiscoveryCategoryField from './DiscoveryCategoryField.svelte';
   import { checkPattern, checkHeaderPattern, checkCertName, MAX_PER_LIST } from '$lib/settings/detectorPatterns';
 
@@ -53,52 +48,6 @@
   let certNamesText = $state((detector?.certNames ?? []).join('\n'));
   // svelte-ignore state_referenced_locally
   let certPatternsText = $state((detector?.certPatterns ?? []).join('\n'));
-  // The site icons it recognises: each an internal key (never shown) and its picture. dataUrl is a
-  // picture not saved yet (Get icon, a scan row's seed), sent on save; src is what shows: that, or a stored
-  // picture by its admin-only address, loaded lazily (the list never carries pictures). '' when it has none
-  // (an older detector's), shown as "Site icon (no picture)".
-  // svelte-ignore state_referenced_locally
-  const storedPictures = new Set(detector?.faviconPictured ?? []);
-  // svelte-ignore state_referenced_locally
-  let siteIcons = $state<Array<{ hash: number; dataUrl: string; src: string }>>(
-    (detector?.faviconHashes ?? []).map((hash) => {
-      const dataUrl = detector?.faviconIcons?.[String(hash)] ?? '';
-      const stored = !dataUrl && detector?.id && storedPictures.has(hash) ? detectorSiteIconUrl(detector.id, hash) : '';
-      return { hash, dataUrl, src: dataUrl || stored };
-    })
-  );
-  let siteIconInfo = $state('');
-  let addingSiteIcon = $state(false);
-  let siteIconNote = $state('');
-  const MAX_SITE_ICONS = 100;
-
-  function addSiteIcon(a: SiteIconAnswer & { hash: number }) {
-    siteIconNote = '';
-    if (siteIcons.some((s) => s.hash === a.hash)) {
-      siteIconNote = 'That site icon is already in the list.';
-      return;
-    }
-    if (siteIcons.length >= MAX_SITE_ICONS) {
-      siteIconNote = `A detector can have at most ${MAX_SITE_ICONS} site icons. Remove one first.`;
-      return;
-    }
-    siteIcons = [...siteIcons, { hash: a.hash, dataUrl: a.dataUrl ?? '', src: a.dataUrl ?? '' }];
-    siteIconInfo = a.usedRoot ? SITE_ICON_USED_ROOT : '';
-    addingSiteIcon = false;
-  }
-
-  function removeSiteIcon(hash: number) {
-    siteIconNote = '';
-    siteIconInfo = '';
-    siteIcons = siteIcons.filter((s) => s.hash !== hash);
-  }
-
-  /** The new pictures to save, keyed by the site icon they show (stored ones stay on the server). */
-  function siteIconPictures(): Record<string, string> {
-    const out: Record<string, string> = {};
-    for (const s of siteIcons) if (s.dataUrl) out[String(s.hash)] = s.dataUrl;
-    return out;
-  }
   // svelte-ignore state_referenced_locally
   let confidence = $state<'high' | 'medium'>(detector?.confidence ?? 'medium');
   // svelte-ignore state_referenced_locally
@@ -190,8 +139,11 @@
       }
       patternCount += items.length;
     }
-    if (body.length + title.length + headers.length + siteIcons.length + patternCount === 0) {
-      return 'Add at least one thing to match: page text, page title, header, site icon, pattern or certificate name';
+    // As the server: a saved detector of yours that is Off may have nothing to match (one that only had
+    // site icons, no longer used), so it can still be renamed or kept off; turning it On needs a rule.
+    const offWithoutRules = mode === 'edit-user' && !enabled;
+    if (body.length + title.length + headers.length + patternCount === 0 && !offWithoutRules) {
+      return 'Add at least one thing to match: page text, page title, header, pattern or certificate name';
     }
     return '';
   }
@@ -216,8 +168,6 @@
         bodyContains: splitLines(bodyText),
         titleContains: splitLines(titleText),
         headerKeys: splitLines(headersText).map((h) => h.toLowerCase()),
-        faviconHashes: siteIcons.map((x) => x.hash),
-        faviconIcons: siteIconPictures(),
         bodyPatterns: splitLines(bodyPatternsText),
         titlePatterns: splitLines(titlePatternsText),
         headerPatterns: splitLines(headerPatternsText),
@@ -343,35 +293,6 @@
         <p class="hint">Regular expressions matched against the certificate's common name and alternative names.</p>
       </div>
 
-      <div class="row">
-        <span class="label-text" id="d-site-icons-label">Site icons</span>
-        {#if siteIcons.length > 0}
-          <ul class="chips" aria-labelledby="d-site-icons-label" data-testid="detector-site-icons">
-            {#each siteIcons as s, i (s.hash)}
-              <li class="chip">
-                <SiteIconPicture src={s.src} size={24} />
-                {#if !s.src}<span>Site icon (no picture)</span>{/if}
-                <button type="button" class="chip-remove" onclick={() => removeSiteIcon(s.hash)} title="Remove" aria-label="Remove site icon {i + 1}">
-                  <Icon icon="mdi:close" width="14" />
-                </button>
-              </li>
-            {/each}
-          </ul>
-        {/if}
-        {#if addingSiteIcon}
-          <SiteIconFromAddress id="d-site-icon-address" onFound={addSiteIcon} onChange={() => (siteIconNote = '')} />
-          <div><ActionButton action="cancel" small onclick={() => { addingSiteIcon = false; siteIconNote = ''; }} /></div>
-        {:else}
-          <div><Button variant="secondary" size="small" icon="mdi:plus" onclick={() => { addingSiteIcon = true; siteIconNote = ''; }}>Add site icon</Button></div>
-        {/if}
-        {#if siteIconNote}<p class="field-error" role="alert">{siteIconNote}</p>{/if}
-        {#if siteIconInfo}<p class="hint" data-testid="detector-used-root">{siteIconInfo}</p>{/if}
-        <p class="hint">
-          HOPS recognises a site by its icon (the small picture in a browser tab), which rarely changes
-          between versions. Add a site icon from the site's address. If HOPS already recognises a site
-          by its icon but names it wrongly, add that site's icon here: your detector wins.
-        </p>
-      </div>
     </fieldset>
 
     <div class="row row-split">
@@ -433,9 +354,4 @@
     font-size: var(--font-small);
   }
   .footer { display: flex; justify-content: flex-end; gap: 0.5rem; padding-top: 0.5rem; }
-  /* Site icons: the "Addresses to scan" chips (Settings › Discovery › New scan), each with its remove ×. */
-  .chips { list-style: none; margin: 0; padding: 0.5rem; display: flex; flex-wrap: wrap; gap: 0.35rem; background: var(--bg-secondary); border: 1px solid var(--border); border-radius: var(--radius-md); }
-  .chip { display: inline-flex; align-items: center; gap: 0.3rem; background: var(--bg-tertiary); border: 1px solid var(--border); border-radius: 999px; padding: 0.2rem 0.55rem 0.2rem 0.5rem; font-size: var(--font-small); }
-  .chip-remove { background: transparent; border: none; color: var(--text-secondary); cursor: pointer; display: inline-flex; align-items: center; border-radius: 50%; padding: 0.05rem; }
-  .chip-remove:hover { background: color-mix(in srgb, var(--color-error) 15%, transparent); color: var(--color-error); }
 </style>

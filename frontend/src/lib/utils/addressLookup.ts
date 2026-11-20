@@ -29,35 +29,25 @@ export interface LookupResult {
   icon?: string;
   iconUrl?: string;
   /**
-   * Where the icon came from: a recognised app's, an app recognised only by how its favicon looks
-   * ('looks': less sure than a detector), a shipped icon named after a public site, or the page's own
-   * (a data: address, saved to the icon library when the tile is made).
+   * Where the icon came from: a recognised app's, a shipped icon named after a public site, or the
+   * page's own (a data: address, saved to the icon library when the tile is made).
    */
-  iconSource?: 'app' | 'looks' | 'site' | 'page';
+  iconSource?: 'app' | 'site' | 'page';
   /**
-   * What comparing the page's favicon with HOPS's icons found (backend discovery.Looks*); absent when
-   * a detector or icon fingerprint recognised the app first.
+   * Why the site's own icon isn't there (backend discovery.LookupResult.IconProblem): 'unfetched' (it
+   * couldn't be fetched) or 'unreadable' (there is one, but HOPS couldn't read it). Absent when the site
+   * has no icon, or its icon was read fine: "couldn't get it" is never said as "it has none".
    */
-  iconCheck?: IconCheck;
+  iconProblem?: 'unfetched' | 'unreadable';
   error?: string;
   warnings?: string[];
 }
 
-/** What comparing a favicon with the icons HOPS ships found (the scan's rows carry it as rawFingerprint.icon_looks). */
-export type IconCheck = 'matched' | 'no-match' | 'unreadable' | 'unfetched' | 'no-icon' | 'unavailable';
+/** Said when the site's icon couldn't be fetched (LookupResult.iconProblem 'unfetched'). */
+export const ICON_NOT_FETCHED = "Couldn't get this site's icon, so HOPS couldn't use it.";
 
-/** The words for an app recognised only by how its favicon looks (the lookup line and Discovery's rows). */
-export const MATCHED_BY_ICON = 'Matched by its icon';
-
-/** Why it says so: an appearance match is less sure than a recognised app. */
-export const MATCHED_BY_ICON_HINT =
-  "HOPS didn't recognise the page itself; its icon looks like this app's icon, so check the name and icon are right";
-
-/** The words for a page whose icon couldn't be compared (an SVG, or a picture HOPS can't read). */
-export const ICON_NOT_COMPARED = "its icon couldn't be read, so it wasn't compared with HOPS's icons";
-
-/** The words for a page whose icon couldn't be fetched (no answer, or an error answer): not "it has none". */
-export const ICON_NOT_FETCHED = "HOPS couldn't get its icon, so it wasn't compared with HOPS's icons";
+/** Said when the site has an icon HOPS couldn't read (LookupResult.iconProblem 'unreadable'). */
+export const ICON_NOT_READ = "This site's icon couldn't be read.";
 
 /** The start of the server's warning for a reverse-DNS lookup it couldn't do (discovery.ReverseDNSWarning). */
 export const REVERSE_DNS_WARNING = "The address's host name couldn't be looked up";
@@ -176,15 +166,7 @@ export function lookupMessage(res: LookupResult, filled: { name: boolean; icon: 
     if (res.error) msg += ` (${res.error})`;
   } else if (res.nameSource === 'app') {
     const app = res.app ?? res.name;
-    if (res.iconSource === 'looks') {
-      // Recognised only by how its favicon looks: said, with how sure that is.
-      const what =
-        filled.name && filled.icon ? `name and icon filled in from ${host}`
-        : filled.name ? `name filled in from ${host}; your icon was kept`
-        : filled.icon ? `icon filled in from ${host}; your name was kept`
-        : `your name and icon were kept`;
-      msg = `${MATCHED_BY_ICON} (${app}): ${what}. ${MATCHED_BY_ICON_HINT}`;
-    } else if (filled.name && filled.icon) msg = `Name and icon filled in from ${host}`;
+    if (filled.name && filled.icon) msg = `Name and icon filled in from ${host}`;
     else if (filled.name) msg = `Name filled in from ${host} (${app}); your icon was kept`;
     else if (filled.icon) msg = `Icon filled in from ${host} (${app}); your name was kept`;
     else msg = `${app} recognised at ${host}; your name and icon were kept`;
@@ -193,10 +175,9 @@ export function lookupMessage(res: LookupResult, filled: { name: boolean; icon: 
     // The icon here is a shipped icon named after a public site (photos.google.com → Google Photos),
     // or the page's own icon (saved to the icon library when the tile is made).
     const filledWhat = res.iconSource === 'page' ? `; icon: ${FOUND_ICON_NOTE}` : '; icon filled in';
-    // An icon that couldn't be compared is said as that, never as "not recognised" alone.
-    const notCompared =
-      res.iconCheck === 'unreadable' ? `; ${ICON_NOT_COMPARED}` : res.iconCheck === 'unfetched' ? `; ${ICON_NOT_FETCHED}` : '';
-    const iconPart = (filled.icon ? filledWhat : hasIcon ? '; your icon was kept' : '') + notCompared;
+    // An icon that couldn't be got or read is said as that, never as "no icon" (a sentence of its own).
+    const problem = res.iconProblem === 'unfetched' ? ICON_NOT_FETCHED : res.iconProblem === 'unreadable' ? ICON_NOT_READ : '';
+    const iconPart = (filled.icon ? filledWhat : hasIcon ? '; your icon was kept' : '') + (problem ? `. ${problem}` : '');
     if (res.nameSource === 'title') {
       msg = filled.name
         ? `Name filled in from the page title${iconPart}`

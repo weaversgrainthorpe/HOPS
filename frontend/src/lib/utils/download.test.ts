@@ -22,7 +22,7 @@ describe('downloadBlob (rulebook 57, audit D12)', () => {
 
   it('names files hops-<what>-<date>.<ext>, with the time where asked', () => {
     const now = new Date(2026, 10, 18, 14, 3, 5);
-    expect(downloadName('icon fingerprints', 'csv', { now })).toBe('hops-icon-fingerprints-2026-11-18.csv');
+    expect(downloadName('discovery results', 'csv', { now })).toBe('hops-discovery-results-2026-11-18.csv');
     expect(downloadName('QR Home!', 'svg', { now })).toBe('hops-qr-home-2026-11-18.svg');
     expect(downloadName('log', 'txt', { now, time: true })).toBe('hops-log-2026-11-18-140305.txt');
     expect(downloadName('Дом', 'json', { now, fallback: 'dashboard' })).toBe('hops-dashboard-2026-11-18.json');
@@ -37,7 +37,6 @@ describe('downloadBlob (rulebook 57, audit D12)', () => {
         return statSync(p).isDirectory() ? walk(p) : /\.(svelte|ts)$/.test(f) && !/\.test\.ts$/.test(f) ? [p] : [];
       });
     const bad = walk(SRC).filter((f) => /createObjectURL/.test(readFileSync(f, 'utf8'))).map((f) => relative(SRC, f));
-    // addIconSeed reads a picture the person chose (to convert it), which is not a download.
-    expect(bad.sort()).toEqual(['lib/settings/addIconSeed.ts', 'lib/utils/download.ts']);
+    expect(bad.sort()).toEqual(['lib/utils/download.ts']);
   });
 });

@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, within } from '@testing-library/svelte';
 import { writable } from 'svelte/store';
 
@@ -13,7 +13,6 @@ vi.mock('$lib/utils/api', async () => ({
 }));
 
 import * as api from '$lib/utils/api';
-import { invalidateKnown } from '$lib/settings/addIconSeed';
 import Page from './+page.svelte';
 
 const m = api as unknown as Record<string, ReturnType<typeof vi.fn>>;
@@ -26,37 +25,31 @@ function row(id: string, name: string, raw: Record<string, unknown>) {
 }
 
 beforeEach(() => {
-  invalidateKnown();
   m.getDiagnostics.mockReset();
-  // The "is this icon already known?" check: not known.
-  vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 404 })));
 });
-afterEach(() => vi.unstubAllGlobals());
 
 describe('Diagnostics › Unrecognised services', () => {
-  it('a row with a site icon shows its picture and Recognise this icon…, never a number', async () => {
-    // A scan gives such a row the page icon's picture and its number.
+  it('a row with a site icon shows its picture and Create detector; there is no Recognise this icon…', async () => {
     m.getDiagnostics.mockResolvedValue({
       summary: [],
-      unidentified: [row('a', 'Photos', { favicon_data_url: 'data:image/png;base64,iVBORw0KGgo=', favicon_mmh3: -987654 })],
+      unidentified: [row('a', 'Photos', { favicon_data_url: 'data:image/png;base64,iVBORw0KGgo=' })],
     });
     render(Page);
     const tr = (await screen.findByText('Photos')).closest('tr')!;
-    expect(await within(tr).findByRole('button', { name: /Recognise this icon/ })).toBeInTheDocument();
-    expect(tr.textContent).not.toMatch(/987654/);
-    expect(tr.textContent).not.toMatch(/icon number/i);
+    expect(tr.querySelector('td.icon-cell img')).not.toBeNull();
+    expect(within(tr).getByRole('button', { name: /Create detector/ })).toBeInTheDocument();
+    expect(within(tr).queryByRole('button', { name: /Recognise this icon/ })).toBeNull();
     expect(within(tr).queryByText(/couldn't be read/)).toBeNull();
   });
 
-  it('a row whose icon could not be read says so', async () => {
+  it('a row whose icon could not be read says so, never as "no icon"', async () => {
     m.getDiagnostics.mockResolvedValue({
       summary: [],
       unidentified: [row('b', 'Broken', { favicon_failed: true })],
     });
     render(Page);
     const tr = (await screen.findByText('Broken')).closest('tr')!;
-    expect(within(tr).getByText("This site's icon couldn't be read, so it can't be recognised by its icon.")).toBeInTheDocument();
-    expect(within(tr).queryByRole('button', { name: /Recognise this icon/ })).toBeNull();
+    expect(within(tr).getByText("This site's icon couldn't be read.")).toBeInTheDocument();
   });
 
   it('a row whose site has no icon shows the ? icon and no note', async () => {

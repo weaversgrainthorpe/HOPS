@@ -33,7 +33,7 @@ const RAW_BUTTON = new RegExp(`<(button|Button)\\b${ATTRS}>\\s*(?:<Icon${ATTRS}/
 // A letter then three dots, not a spread ({...rest} always has a brace or comma before the dots).
 const THREE_DOTS = /[A-Za-z]\.\.\.(?![A-Za-z_$({[])/;
 // File choosers that are not an upload of a picture or a backup: imports read a file in the browser
-// (dashboards, fingerprints CSV, a restore of settings), so they keep their own Import button.
+// (dashboards, a restore of settings), so they keep their own Import button.
 const KNOWN_FILE_INPUTS: string[] = []; // Task 74 (D11): the import choosers are UploadButton too.
 // Where a spinner inside a button is not a button's busy mark, or is the button itself: Button and
 // ActionButton; a tile's running badge (Entry); the navbar's large edit pencil (its own size); the edit

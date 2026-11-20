@@ -112,8 +112,8 @@ describe('the status line: never silent', () => {
   });
 
   it('a check that could not run is said too', () => {
-    expect(lookupMessage({ ...title, warnings: ['Icon fingerprints could not be read: x'] }, { name: true, icon: false })).toContain(
-      'Not every check could run: Icon fingerprints could not be read: x'
+    expect(lookupMessage({ ...title, warnings: ['The detectors could not be read: x'] }, { name: true, icon: false })).toContain(
+      'Not every check could run: The detectors could not be read: x'
     );
   });
 
@@ -122,39 +122,37 @@ describe('the status line: never silent', () => {
   });
 });
 
-// Task 28: an app recognised only by how its favicon looks says so; an icon that couldn't be compared
-// is said as that, never as plain "not recognised".
-describe('the status line: matched by its icon', () => {
-  const looks: LookupResult = {
-    host: 'media.example.lan', reached: true, name: 'Sonarr', nameSource: 'app', app: 'Sonarr',
-    iconUrl: '/api/icons/dashboard/sonarr.svg', iconSource: 'looks', iconCheck: 'matched'
-  };
-  it('says "Matched by its icon", with the app and how sure that is, for each of what was filled', () => {
-    const hint = "HOPS didn't recognise the page itself; its icon looks like this app's icon, so check the name and icon are right";
-    expect(lookupMessage(looks, { name: true, icon: true })).toBe(`Matched by its icon (Sonarr): name and icon filled in from media.example.lan. ${hint}`);
-    expect(lookupMessage(looks, { name: true, icon: false })).toBe(`Matched by its icon (Sonarr): name filled in from media.example.lan; your icon was kept. ${hint}`);
-    expect(lookupMessage(looks, { name: false, icon: true })).toBe(`Matched by its icon (Sonarr): icon filled in from media.example.lan; your name was kept. ${hint}`);
-    expect(lookupMessage(looks, { name: false, icon: false })).toBe(`Matched by its icon (Sonarr): your name and icon were kept. ${hint}`);
-    expect(lookupMessage({ ...looks, iconSource: 'app', iconCheck: undefined }, { name: true, icon: true })).toBe('Name and icon filled in from media.example.lan');
+// Recognising apps by their icon was removed (3.2): a recognised app is said one way, with no icon wording.
+describe('the status line: no icon recognition', () => {
+  it('a recognised app is "filled in from", never "Matched by its icon"', () => {
+    const app: LookupResult = {
+      host: 'media.example.lan', reached: true, name: 'Sonarr', nameSource: 'app', app: 'Sonarr',
+      iconUrl: '/api/icons/dashboard/sonarr.svg', iconSource: 'app'
+    };
+    expect(lookupMessage(app, { name: true, icon: true })).toBe('Name and icon filled in from media.example.lan');
+    expect(settleAddLookup(empty, empty, app).message).not.toMatch(/icon looks|Matched by its icon/);
   });
-  it('Add to HOPS says it too', () => {
-    const r = settleAddLookup(empty, empty, looks);
-    expect(r.message).toMatch(/^Matched by its icon \(Sonarr\): /);
-    expect(r.fields).toEqual({ name: 'Sonarr', icon: '', iconUrl: '/api/icons/dashboard/sonarr.svg' });
-  });
-  it("an icon that couldn't be read is said, not hidden behind \"didn't recognise it\"", () => {
-    const unread: LookupResult = { host: 'box.example.lan', reached: true, name: 'Box', nameSource: 'title', iconCheck: 'unreadable' };
-    expect(lookupMessage(unread, { name: true, icon: false })).toBe(
-      "Name filled in from the page title; its icon couldn't be read, so it wasn't compared with HOPS's icons"
+});
+
+// A site icon HOPS couldn't get or read is said in plain words, in the same place the old icon check
+// said it; a site with no icon (iconProblem absent) says nothing about its icon.
+describe('the status line: an icon HOPS could not use', () => {
+  const base: LookupResult = { host: 'box.example.lan', reached: true, name: 'Box', nameSource: 'title' };
+  it('unfetched', () => {
+    expect(lookupMessage({ ...base, iconProblem: 'unfetched' }, { name: true, icon: false })).toBe(
+      "Name filled in from the page title. Couldn't get this site's icon, so HOPS couldn't use it."
     );
-    expect(lookupMessage({ ...unread, iconCheck: 'no-match' }, { name: true, icon: false })).toBe('Name filled in from the page title');
-    expect(lookupMessage({ ...unread, iconCheck: 'no-icon' }, { name: true, icon: false })).toBe('Name filled in from the page title');
   });
-  it("an icon that couldn't be fetched is said as that, not as \"no icon\" or \"not compared\"", () => {
-    const unfetched: LookupResult = { host: 'box.example.lan', reached: true, name: 'Box', nameSource: 'title', iconCheck: 'unfetched' };
-    expect(lookupMessage(unfetched, { name: true, icon: false })).toBe(
-      "Name filled in from the page title; HOPS couldn't get its icon, so it wasn't compared with HOPS's icons"
+  it('unreadable', () => {
+    expect(lookupMessage({ ...base, iconProblem: 'unreadable' }, { name: true, icon: false })).toBe(
+      "Name filled in from the page title. This site's icon couldn't be read."
     );
+    expect(lookupMessage({ ...base, nameSource: 'host', nameDetail: 'box.example.lan', iconProblem: 'unreadable' }, { name: true, icon: false })).toBe(
+      "Reached box.example.lan but didn't recognise it — name filled in from its host name, box.example.lan. This site's icon couldn't be read."
+    );
+  });
+  it('absent: nothing said about the icon', () => {
+    expect(lookupMessage(base, { name: true, icon: false })).toBe('Name filled in from the page title');
   });
 });
 

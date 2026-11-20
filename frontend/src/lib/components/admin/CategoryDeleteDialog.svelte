@@ -45,8 +45,8 @@
      */
     describe?: (category: Category, count: number) => string;
     /**
-     * Words for a category whose contents aren't one kind of thing (Discovery: detectors,
-     * fingerprints and scan results): the button ("Move them and delete"), the field ("Move what
+     * Words for a category whose contents aren't one kind of thing (Discovery: detectors
+     * and scan results): the button ("Move them and delete"), the field ("Move what
      * uses it to"), the empty category's sentence ("This category isn't used yet.") and what moved
      * in the toast ("what used it"). Default: from `noun` ("Move icons and delete", "Move its icons to").
      */

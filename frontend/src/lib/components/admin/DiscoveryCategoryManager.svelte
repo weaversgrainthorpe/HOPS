@@ -4,11 +4,11 @@
    * ?manage=categories, owner ruling Task 96): THE CategoryManagerDialog and CategoryDeleteDialog that
    * Settings › Icons and Settings › Backgrounds use (the same dialog, owner ruling Task 74: only the data
    * differs; every category can have its own icon (optional), owner rulings AI3, Task 82 and Task 87),
-   * given what uses each category: detectors, icon fingerprints and scan results (and how many of those
+   * given what uses each category: detectors and scan results (and how many of those
    * are in the latest scan).
    *
    * A category in use is deleted only after choosing where its uses go (Other first); the server
-   * moves every detector, fingerprint and scan result there in one go. The list is the shared
+   * moves every detector and scan result there in one go. The list is the shared
    * server-read one ($lib/settings/discoveryCategories), so every Category drop-down on the page
    * sees a change at once.
    */
@@ -46,7 +46,7 @@
   const builtIns = $derived(sortedCategories(cats.list.filter((c) => c.builtin).map(asRow), DISCOVERY_FIRST_CATEGORY_IDS));
   const bySlug = $derived(new Map(cats.list.map((c) => [c.slug, c])));
   // Everything a delete would have to move (results in every scan).
-  const totals = $derived(new Map(cats.list.map((c) => [c.slug, c.uses.detectors + c.uses.fingerprints + c.uses.results])));
+  const totals = $derived(new Map(cats.list.map((c) => [c.slug, c.uses.detectors + c.uses.results])));
 
   const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
   function countText(c: { id: string }): string {
@@ -56,18 +56,17 @@
     // The scan results a delete would move (every scan's), and how many are in the latest scan when
     // that differs, so the row never says less than the delete then asks about.
     const results = plural(u.results, 'scan result', 'scan results') + (u.results !== u.latestResults ? ` (${u.latestResults} in the latest scan)` : '');
-    return `${plural(u.detectors, 'detector', 'detectors')} · ${plural(u.fingerprints, 'fingerprint', 'fingerprints')} · ${results}`;
+    return `${plural(u.detectors, 'detector', 'detectors')} · ${results}`;
   }
 
   function describeUses(c: { id: string; name: string }, count: number): string {
     const u = bySlug.get(c.id)?.uses;
     const parts: string[] = [];
-    if (u && u.detectors + u.fingerprints + u.results === count) {
+    if (u && u.detectors + u.results === count) {
       if (u.detectors) parts.push(plural(u.detectors, 'detector', 'detectors'));
-      if (u.fingerprints) parts.push(plural(u.fingerprints, 'icon fingerprint', 'icon fingerprints'));
       if (u.results) parts.push(plural(u.results, 'scan result', 'scan results') + ' (from every scan)');
     }
-    const what = parts.length ? parts.join(', ').replace(/, ([^,]*)$/, ' and $1') : plural(count, 'detector, fingerprint or scan result', 'detectors, fingerprints and scan results');
+    const what = parts.length ? parts.join(', ').replace(/, ([^,]*)$/, ' and $1') : plural(count, 'detector or scan result', 'detectors and scan results');
     return `"${c.name}" is used by ${what}. They are never deleted with their category: choose where they go.`;
   }
 
@@ -103,7 +102,7 @@
   categories={mine}
   takenNames={cats.list.map((c) => c.name)}
   counts={totals}
-  noun={{ one: 'detector', many: 'detectors, fingerprints and scan results' }}
+  noun={{ one: 'detector', many: 'detectors and scan results' }}
   loaded={cats.loaded}
   loadFailed={!!cats.error}
   {builtIns}
@@ -119,7 +118,7 @@
   onretry={loadDiscoveryCategories}
 >
   {#snippet notice()}
-    <!-- What uses each category couldn't be read: said above the list, as on Fingerprints and scan results. -->
+    <!-- What uses each category couldn't be read: said above the list, as on scan results. -->
     {#if cats.usesError}
       <LoadError
         what="what uses each category"

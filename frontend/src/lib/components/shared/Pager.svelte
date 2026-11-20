@@ -1,7 +1,7 @@
 <script lang="ts">
   import { formatCount } from '$lib/utils/formatCount';
   /**
-   * THE pager for a list (Settings › Icons, Icon fingerprints; Settings › Backgrounds next). It looks
+   * THE pager for a list (Settings › Icons; Settings › Backgrounds next). It looks
    * and works like a folder's page navigator, « ‹ 1 2 3 … › » (it IS layout/PageNav.svelte, its page-bar
    * form: the current page bold and boxed with aria-current="page", the buttons "First page" to "Last
    * page"), with "Showing x–y of n" and "Rows per page [25 / 50 / 100 / 200]" beside it. 50 rows by

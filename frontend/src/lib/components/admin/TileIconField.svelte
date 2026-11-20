@@ -3,7 +3,7 @@
    * THE icon field: a preview with the icon's name, which opens the one icon editor (IconEditModal:
    * the icon library, an Iconify name, an upload, From address, the icon background), and No icon
    * beside it. Every place that sets an icon draws it, so an icon is chosen the same way everywhere:
-   * the tile dialog, Add to HOPS, the folder and tab dialogs, detectors, icon fingerprints and the
+   * the tile dialog, Add to HOPS, the folder and tab dialogs, detectors and the
    * categories of every kind (ruled by a grep guard, oneIconWay.test.ts). No icon is always a choice.
    */
   import { iconSrc } from '$lib/utils/packagedIcon';

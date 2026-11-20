@@ -16,8 +16,8 @@
     type DiscoveryDetectorInput,
     type DetectionSummaryEntry,
   } from '$lib/utils/api';
-  import AddIconAction from '$lib/components/AddIconAction.svelte';
   import DetectorEditModal from '$lib/components/admin/DetectorEditModal.svelte';
+  import { siteIconUnread, SITE_ICON_UNREAD } from '$lib/settings/discoveryRowTile';
 
   let unidentified = $state<DiscoveryResult[]>([]);
   let summary = $state<DetectionSummaryEntry[]>([]);
@@ -60,9 +60,6 @@
     const server = typeof fp.server === 'string' ? fp.server : '';
     const headerKeys = server ? ['server'] : [];
     const faviconUrl = typeof fp.favicon_data_url === 'string' ? fp.favicon_data_url : '';
-    const faviconHash = typeof fp.favicon_mmh3 === 'number' ? [fp.favicon_mmh3 as number] : [];
-    // The site icon's picture goes with its (internal) number, so the detector shows the picture.
-    const faviconIcons: Record<string, string> = faviconHash.length && faviconUrl ? { [String(faviconHash[0])]: faviconUrl } : {};
     return {
       id: '',
       name: r.suggestedName || `Service on ${r.host}`,
@@ -75,8 +72,6 @@
       bodyContains: [],
       titleContains: r.suggestedName ? [r.suggestedName] : [],
       headerKeys,
-      faviconHashes: faviconHash,
-      faviconIcons,
       bodyPatterns: [],
       titlePatterns: [],
       headerPatterns: [],
@@ -230,7 +225,7 @@
             <td class="muted small">{fmtTime(r.createdAt)}</td>
             <td class="actions">
               <ActionButton action="create" small label="Create detector" title="Create a detector from this row" onclick={() => (bootstrapSeed = seedFromResult(r))} />
-              <AddIconAction result={r} />
+              {#if siteIconUnread(r)}<span class="icon-unread">{SITE_ICON_UNREAD}</span>{/if}
             </td>
           </tr>
         {/each}
@@ -252,6 +247,8 @@
 <style>
   /* Width, title and header layout come from the settings shell. */
   .page { color: var(--text-primary); }
+  /* Warning text (rulebook 6): the site icon couldn't be read. */
+  .icon-unread { font-size: var(--font-small); color: var(--color-warning-text); }
   /* .lede ships from app.css */
   .muted { color: var(--text-secondary); }
   .small { font-size: var(--font-small); }

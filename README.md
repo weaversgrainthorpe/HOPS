@@ -69,9 +69,8 @@ import your existing setup, so trying it doesn't mean starting over.
   (**From address**), and keep them in your own categories, each with its
   own icon. Every icon and picture lists the places that use it, and
   deleting one in use names them all first, each with **Locate**.
-- **Discovery knows more.** It recognises services by their icon too (add
-  your own icon fingerprints, or import a CSV with a preview first), and you
-  can **Edit…** a result before adding it.
+- **Discovery knows more.** It recognises services by patterns and
+  certificate names too, and you can **Edit…** a result before adding it.
 - **Search everything.** Search tabs, folders and tiles on every dashboard.
   Every list says *Found n of m* beside its search box.
 - **One editor at a time.** Two browsers never overwrite each other's work,

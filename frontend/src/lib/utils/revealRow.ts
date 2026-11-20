@@ -3,7 +3,7 @@
  * the page that holds it (pageHolding), then the row is scrolled into view and briefly outlined with
  * the new-copy mark Settings › Dashboards gives a duplicated dashboard (app.css [data-copy-hit]: one
  * ring pulse where Animations allow motion, else a still outline, about 1.5 s). Used by Your icons,
- * Your backgrounds, Icon fingerprints and Detectors, so a row never lands unseen on another page.
+ * Your backgrounds and Detectors, so a row never lands unseen on another page.
  *
  * The caller first clears a search or filter that hides the row (as Settings › Dashboards clears a Find
  * that hides a new copy), then sets its page from pageHolding, then calls markRow.

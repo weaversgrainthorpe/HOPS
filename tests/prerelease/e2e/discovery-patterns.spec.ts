@@ -1,6 +1,5 @@
 import { test, expect, type Page } from './fixtures';
 import { getCsrfToken, uniqueName } from '../helpers';
-import { startIconSite, type IconSite } from './siteIconSite';
 
 // Manage detectors: pattern and certificate-name fields. A pattern that matches the empty string is
 // refused with the reason and nothing is stored; a certificate-name-only detector saves. No scan runs.
@@ -133,46 +132,44 @@ for (const width of [481, 1024, 1280, 1920]) {
   });
 }
 
-// Task 89: a detector's Site icons are pictures got from a site's address (a fixture site on loopback),
-// each with a remove ×; the list row says "site icon × n"; no number is shown anywhere.
-test.describe('detector site icons', () => {
-  let icons: IconSite;
-  test.beforeAll(async () => { icons = await startIconSite(); });
-  test.afterAll(async () => { await icons.close(); });
-
-  test('Add site icon gets the picture by address; it saves, shows on edit and can be removed', async ({ page }) => {
-    const name = uniqueName('E2E icon');
-    const id = `det${Date.now().toString(36)}`;
+// Site icons are no longer used (3.2): the editor has no Site icons, and a detector of yours that has
+// nothing else to match is flagged on its row. It can be turned off and deleted; turning it on is refused.
+test.describe('detectors with nothing to match', () => {
+  test('the editor has no Site icons, and a detector with no rule is refused without naming site icons', async ({ page }) => {
     await page.goto(PAGE);
-    await fillBasics(page, name);
-    await expect(modal(page).getByLabel(/number/i)).toHaveCount(0);
-    await modal(page).getByRole('button', { name: 'Add site icon' }).click();
-    await modal(page).getByLabel('Site address').fill(await icons.site(id));
-    await modal(page).getByRole('button', { name: 'Get icon' }).click();
-    const chips = modal(page).getByTestId('detector-site-icons');
-    await expect(chips.getByAltText('Site icon')).toHaveAttribute('src', /^data:image\/png;base64,/);
-    // The same site again is refused: it is already in the list.
-    await modal(page).getByRole('button', { name: 'Add site icon' }).click();
-    await modal(page).getByLabel('Site address').fill(await icons.site(id));
-    await modal(page).getByRole('button', { name: 'Get icon' }).click();
-    await expect(modal(page).getByRole('alert')).toHaveText('That site icon is already in the list.');
-    await modal(page).getByRole('button', { name: 'Cancel', exact: true }).first().click();
+    await fillBasics(page, uniqueName('E2E norule'));
+    await expect(modal(page).getByText('Site icons')).toHaveCount(0);
+    await expect(modal(page).getByRole('button', { name: 'Add site icon' })).toHaveCount(0);
     await modal(page).getByRole('button', { name: 'Create' }).click();
-    await trackByName(page, name);
-    await expect(modal(page)).toHaveCount(0);
-
-    const row = page.locator('tbody.detector').filter({ hasText: name });
-    await expect(row).toContainText('site icon × 1');
-    await expect(row).not.toContainText(/icon number/i);
-
-    await row.getByRole('button', { name: /^Edit/ }).click();
-    const stored = modal(page).getByTestId('detector-site-icons').getByAltText('Site icon');
-    await expect(stored).toHaveAttribute('src', /\/site-icons\/-?\d+$/);
-    await expect.poll(() => stored.evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth)).toBe(16);
-    await modal(page).getByRole('button', { name: 'Remove site icon 1' }).click();
-    await expect(modal(page).getByTestId('detector-site-icons')).toHaveCount(0);
-    await modal(page).getByRole('button', { name: 'Save' }).click();
-    await expect(modal(page).locator('.error')).toContainText('Add at least one thing to match: page text, page title, header, site icon, pattern or certificate name');
+    await expect(modal(page).locator('.error')).toHaveText('Add at least one thing to match: page text, page title, header, pattern or certificate name');
     await modal(page).getByRole('button', { name: 'Cancel', exact: true }).last().click();
+  });
+
+  test('a detector left with no rule shows the note; Turn on is refused; Delete deletes it', async ({ page }) => {
+    const name = uniqueName('E2E nothing');
+    const h = await csrfHeaders(page);
+    const base = { name, icon: '', category: 'other', description: '', ports: [8123], paths: [], urlPath: '', bodyContains: [], headerKeys: [],
+      bodyPatterns: [], titlePatterns: [], headerPatterns: [], certNames: [], certPatterns: [], confidence: 'medium' };
+    const made = await page.request.post('/api/discovery/detectors', { headers: h, data: { ...base, titleContains: ['e2e-nothing-title'], enabled: true } });
+    expect(made.status(), await made.text()).toBeLessThan(300);
+    const id = (await made.json()).id as string;
+    created.push(id);
+    // What a detector that only had site icons is now: Off, with nothing to match (the server allows that).
+    const off = await page.request.patch(`/api/discovery/detectors/${encodeURIComponent(id)}`, { headers: h, data: { ...base, titleContains: [], enabled: false } });
+    expect(off.status(), await off.text()).toBe(200);
+
+    await page.goto(PAGE);
+    const row = page.locator('tbody.detector').filter({ hasText: name });
+    await expect(row.getByTestId('nothing-to-match-note')).toHaveText(
+      'This detector has nothing to match any more: site icons are no longer used. Add another rule or delete it.'
+    );
+    await row.getByRole('button', { name: `Turn on detector ${name}` }).click();
+    await expect(page.locator('.alert-error.notice')).toContainText(`Couldn't turn on "${name}"`);
+    await expect(page.locator('.alert-error.notice')).toContainText('Add at least one thing to match');
+    await expect(row.getByText('Off', { exact: true })).toBeVisible();
+    await row.getByRole('button', { name: `Delete detector ${name}` }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click();
+    await expect(row).toHaveCount(0);
+    expect(await userDetectorNames(page)).not.toContain(name);
   });
 });

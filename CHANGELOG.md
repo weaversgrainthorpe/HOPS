@@ -43,8 +43,8 @@ picker and message in HOPS look and read the same.
   adds them once, beside your own dashboards.
 - **One way to choose a picture.** One icon editor, one list for icons and
   one for backgrounds, **From address** for both, and your own categories.
-- **Discovery recognises more,** by patterns, certificate names and icon
-  fingerprints, and you can edit a result before adding it.
+- **Discovery recognises more,** by patterns and certificate names, and you
+  can edit a result before adding it.
 - **Only one browser edits a dashboard at a time,** so nobody overwrites
   anyone.
 - **Listen on** and **Port** are checked before they're saved, and **Restart
@@ -224,8 +224,8 @@ picker and message in HOPS look and read the same.
 
 ### Pictures and icons
 
-- **One icon editor.** Every icon (tiles, folders, tabs, detectors and icon
-  fingerprints) is chosen in the same editor. Its **Browse** list is
+- **One icon editor.** Every icon (tiles, folders, tabs and detectors) is
+  chosen in the same editor. Its **Browse** list is
   **Settings › Icons** itself, so the same search finds the same icons,
   Material Design and Simple Icons included; one that needs the internet
   is marked **Online only**.
@@ -254,7 +254,7 @@ picker and message in HOPS look and read the same.
   share one **Add a category** form (type a name, then **Add category**) and one **Edit…**
   dialog with **Name** and **Icon**, which opens straight after you add a
   category so you can choose an icon, or leave it with none; **Edit…** replaces *Rename…*. The three lists are separate from each
-  other, and detectors and icon fingerprints share the Discovery
+  other, and detectors and scan results share the Discovery
   categories. A Discovery category's icon shows on scan results and on the
   folder Add to dashboard makes.
 - **Every upload goes into Uploads:** on **Settings › Icons**, **Settings ›
@@ -270,14 +270,14 @@ picker and message in HOPS look and read the same.
   pickers opens it straight away.
 - **Deleting a picture in use** names every place first, each with
   **Locate**, and says what they will show instead; for an icon that
-  includes the categories, detectors and icon fingerprints that show it.
+  includes the categories and detectors that show it.
   Edit mode marks any place whose picture is missing.
 - **The name and icon are suggested from the Address.** Type a link tile's
   address (`https://` is added for you) and HOPS suggests a name and an
   icon: from a known app, the site's own icon, or the page's title, saved
   once into **Discovered**. It never replaces what you typed, and always
-  says what it did. When no app claims a page, HOPS can match it by how its
-  icon looks (*Matched by its icon*).
+  says what it did. If HOPS couldn't get or read the site's icon, it says
+  so.
 - **No icon:** a link or SSH tile can be text only. **A note can have an
   icon.**
 - **Categories renamed:** the background category *Uploaded* is now
@@ -298,23 +298,14 @@ picker and message in HOPS look and read the same.
   with the reason.
 - **Certificate names.** A detector can match the name on a service's
   certificate.
-- **Icon fingerprints** (Settings › Discovery › Icon fingerprints) name services
-  by their icon. 16 built-in apps are known; add, edit and delete your own,
-  switch built-in ones off, and import or export them as a CSV file. An
-  import shows a preview of what it would add, skip and refuse before
-  anything changes, then a report. Fingerprints are in backups.
-- **Recognise this icon…** on a scan result adds its icon in one click.
-- **HOPS recognises a site by its icon, and shows you the icon.** Add a
-  fingerprint by typing the site's address and clicking **Get icon**; a
-  detector's **Site icons** are added the same way. You see each site's
-  picture, never a number to copy. If the address doesn't answer, the site
-  has no icon, or its icon can't be read, HOPS says so.
+- Detectors no longer match on favicon hashes. A detector that only had
+  those says so on Settings › Discovery › Detectors.
 - **Edit… on a result** opens the tile dialog before you add it, and
   **Add *n* to dashboard** replaces *Promote*. Each category's tiles go in a
   folder named after it.
 - **Your own Discovery categories,** with **Manage categories** on Settings ›
-  Discovery › Detectors. Deleting one that is in use first asks where its detectors,
-  fingerprints and results go.
+  Discovery › Detectors. Deleting one that is in use first asks where its detectors
+  and results go.
 - **Customised built-ins aren't left behind.** If a release changes a
   built-in detector you customised, HOPS flags it, with **Compare**, **Keep
   mine** and **Reset to built-in**.

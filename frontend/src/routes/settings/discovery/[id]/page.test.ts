@@ -91,37 +91,27 @@ describe('discovery row icons', () => {
   });
 });
 
-// Task 28: a row recognised only by how its favicon looks says so; a row whose icon couldn't be
-// compared says that, not just "not recognised".
-describe('discovery rows: how HOPS knows', () => {
+// Recognising apps by their icon was removed (3.2): rows carry no icon-match notes or Recognise this
+// icon…; a site icon the scan couldn't read is still said, never shown as "no icon".
+describe('discovery rows: site icons', () => {
   beforeEach(() => {
     m.getScan.mockResolvedValue({
       scan: { id: 's1', createdAt: '2026-11-12T10:00:00Z', cidr: '192.0.2.0/24', intensity: 'normal', state: 'complete', progressTotal: 1, progressDone: 1 },
       results: [
-        { ...result('r1', 'http://192.0.2.5:8989/'), detectorId: 'core/icon-looks', confidence: 'low', suggestedName: 'Sonarr', suggestedIcon: 'sonarr', tileIconUrl: '/api/icons/dashboard/sonarr.svg', rawFingerprint: { method: 'icon-looks', icon_looks: 'matched' } },
-        { ...result('r2', 'http://192.0.2.6/'), detectorId: 'core/http-fallback', confidence: 'low', rawFingerprint: { icon_looks: 'unreadable' } },
-        { ...result('r3', 'http://192.0.2.7/'), detectorId: 'core/http-fallback', confidence: 'low', rawFingerprint: { icon_looks: 'no-match' } },
-        { ...result('r4', 'http://192.0.2.8:3000/'), detectorId: 'core/grafana' },
-        { ...result('r5', 'http://192.0.2.9/'), detectorId: 'core/http-fallback', confidence: 'low', rawFingerprint: { icon_looks: 'unfetched' } },
+        { ...result('r1', 'http://192.0.2.6/'), detectorId: 'core/http-fallback', confidence: 'low', rawFingerprint: { favicon_failed: true } },
+        { ...result('r2', 'http://192.0.2.7/'), detectorId: 'core/http-fallback', confidence: 'low', rawFingerprint: { favicon_data_url: 'data:image/png;base64,iVBORw0KGgo=' } },
       ],
       recentHosts: [], phase: '', warnings: [],
     });
   });
 
-  it('"Matched by its icon" on the row recognised by its icon, and only there', async () => {
+  it("no Recognise this icon… or icon-match note; an unread icon is said on its row only", async () => {
     const { container } = render(Page);
-    await waitFor(() => expect(container.querySelectorAll('[data-testid="row-icon"]').length).toBe(5));
-    const rows = Array.from(container.querySelectorAll('tbody.result tr.fields')).filter((tr) => tr.querySelector('[data-testid="row-icon"]'));
-    // The visible label (the text before the screen-reader-only explanation).
-    const label = (tr: Element, id: string) => tr.querySelector(`[data-testid="${id}"]`)?.firstChild?.textContent ?? '';
-    expect(rows.map((tr) => label(tr, 'row-looks'))).toEqual(['Matched by its icon', '', '', '', '']);
-    const looks = rows[0].querySelector('[data-testid="row-looks"]')!;
-    expect(looks.getAttribute('title')).toContain('check the name and icon are right');
-    // The hint reaches keyboard, touch and screen-reader users too, not only a mouse hover.
-    expect(looks.querySelector('.sr-only')?.textContent).toContain('check the name and icon are right');
-    expect(rows.map((tr) => label(tr, 'row-looks-unread'))).toEqual(['', 'Icon not checked', '', '', '']);
-    // "Couldn't be fetched" is its own state: not "no icon", not "not compared".
-    expect(rows.map((tr) => label(tr, 'row-looks-unfetched'))).toEqual(['', '', '', '', "Couldn't get its icon"]);
+    await waitFor(() => expect(container.querySelectorAll('[data-testid="row-icon"]').length).toBe(2));
+    expect(screen.queryByRole('button', { name: /Recognise this icon/ })).toBeNull();
+    expect(container.textContent).not.toMatch(/Matched by its icon|Icon not checked/);
+    const groups = Array.from(container.querySelectorAll('tbody.result'));
+    expect(groups.map((g) => g.querySelector('.icon-unread')?.textContent ?? '')).toEqual(["This site's icon couldn't be read.", '']);
   });
 });
 

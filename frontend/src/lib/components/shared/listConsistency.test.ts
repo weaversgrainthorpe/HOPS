@@ -116,7 +116,6 @@ describe('lists share one approach (Task 54)', () => {
       'lib/components/admin/IconList.svelte',
       'lib/components/admin/BackgroundList.svelte',
       'lib/components/admin/PackagedIcons.svelte',
-      'routes/settings/discovery/fingerprints/+page.svelte',
       'routes/settings/discovery/detectors/+page.svelte',
       'lib/components/admin/CheckAllLinks.svelte',
       'lib/components/admin/YourCategories.svelte'
@@ -177,7 +176,6 @@ describe('lists share one approach (Task 54)', () => {
     for (const p of [
       'lib/components/admin/IconList.svelte',
       'lib/components/admin/BackgroundList.svelte',
-      'routes/settings/discovery/fingerprints/+page.svelte',
       'routes/settings/discovery/detectors/+page.svelte'
     ]) {
       const s = read(p);

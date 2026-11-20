@@ -31,7 +31,6 @@
     type DiscoveryDetector, type DiscoveryDetectorInput, type PromoteTarget,
   } from '$lib/utils/api';
   import DetectorEditModal from '$lib/components/admin/DetectorEditModal.svelte';
-  import AddIconAction from '$lib/components/AddIconAction.svelte';
   import PromoteDialog from '$lib/components/admin/PromoteDialog.svelte';
   import CategorySelect from '$lib/components/shared/CategorySelect.svelte';
   import { sortedCategories } from '$lib/utils/categoryOrder';
@@ -40,9 +39,8 @@
     discoveryCategories, loadDiscoveryCategories, categoryOptions, categoryShown, noteWithoutChoice, DISCOVERY_FIRST_CATEGORY_IDS, OTHER_CATEGORY
   } from '$lib/settings/discoveryCategories';
   import { promotableRows, hiddenTickedCount, hiddenTickedMessage, untickUnchangedDefaults } from '$lib/settings/discoverySelection';
-  import { rowIcon, draftIcon, draftFromOverrides, rowEntry, draftFromEntry, rowOverrides, vanishedRows, vanishedMessage, type RowDraft } from '$lib/settings/discoveryRowTile';
+  import { rowIcon, draftIcon, draftFromOverrides, rowEntry, draftFromEntry, rowOverrides, vanishedRows, vanishedMessage, siteIconUnread, SITE_ICON_UNREAD, type RowDraft } from '$lib/settings/discoveryRowTile';
   import EntryEditModal from '$lib/components/admin/EntryEditModal.svelte';
-  import { MATCHED_BY_ICON, MATCHED_BY_ICON_HINT } from '$lib/utils/addressLookup';
   import type { Entry } from '$lib/types';
 
   const scanId = $derived(page.params.id ?? '');
@@ -457,9 +455,6 @@
     const server = typeof fp.server === 'string' ? fp.server : '';
     const headerKeys = server ? ['server'] : [];
     const faviconUrl = typeof fp.favicon_data_url === 'string' ? fp.favicon_data_url : '';
-    const faviconHash = typeof fp.favicon_mmh3 === 'number' ? [fp.favicon_mmh3 as number] : [];
-    // The site icon's picture goes with its (internal) number, so the detector shows the picture.
-    const faviconIcons: Record<string, string> = faviconHash.length && faviconUrl ? { [String(faviconHash[0])]: faviconUrl } : {};
     return {
       id: '',
       name: r.suggestedName || `Service on ${r.host}`,
@@ -472,8 +467,6 @@
       bodyContains: [],
       titleContains: r.suggestedName ? [r.suggestedName] : [],
       headerKeys,
-      faviconHashes: faviconHash,
-      faviconIcons,
       bodyPatterns: [],
       titlePatterns: [],
       headerPatterns: [],
@@ -1045,14 +1038,6 @@
                 {:else}
                   <span class="badge badge--{r.confidence === 'high' ? 'success' : r.confidence === 'medium' ? 'warning' : 'neutral'}">{r.confidence.charAt(0).toUpperCase() + r.confidence.slice(1)}</span>
                 {/if}
-                <!-- How HOPS knows (Task 28): recognised only by how its favicon looks, or its icon couldn't be compared. -->
-                {#if r.detectorId === 'core/icon-looks'}
-                  <div class="muted small looks-note" data-testid="row-looks" title={MATCHED_BY_ICON_HINT}>{MATCHED_BY_ICON}<span class="sr-only">: {MATCHED_BY_ICON_HINT}</span></div>
-                {:else if (r.rawFingerprint as Record<string, unknown> | undefined)?.icon_looks === 'unreadable'}
-                  <div class="muted small looks-note" data-testid="row-looks-unread" title="HOPS can't compare this kind of picture">Icon not checked<span class="sr-only">: HOPS can't compare this kind of picture</span></div>
-                {:else if (r.rawFingerprint as Record<string, unknown> | undefined)?.icon_looks === 'unfetched'}
-                  <div class="muted small looks-note" data-testid="row-looks-unfetched" title="It didn't answer in time, answered with an error, or sent HOPS to another address">Couldn't get its icon<span class="sr-only">: it didn't answer in time, answered with an error, or sent HOPS to another address</span></div>
-                {/if}
               </td>
               <td class="cat-cell">
                 {#if isPromoted}
@@ -1102,7 +1087,7 @@
             </tr>
             <tr class="actions-line">
               <td colspan={diff?.comparable ? 9 : 8}>
-                <!-- Copy or Open first, then Create detector and Recognise this icon…, then Edit…; left-aligned, wrapping.
+                <!-- Copy or Open first, then Create detector, then Edit…; left-aligned, wrapping.
                      Names say which result each button belongs to. -->
                 <div class="row-actions" role="group" aria-label={`Actions for ${rowName}`}>
                   {#if isCopyOnlyURL(addr)}
@@ -1137,7 +1122,7 @@
                       title="Create a detector from this — HOPS will identify this service in future scans"
                     />
                   {/if}
-                  <AddIconAction result={r} />
+                  {#if siteIconUnread(r)}<span class="icon-unread">{SITE_ICON_UNREAD}</span>{/if}
                   {#if !isPromoted}
                     <ActionButton action="edit" small class="edit-row" ariaLabel={`Edit ${rowName}`} onclick={() => editRow(r)}
                       title="Edit the tile this adds" />
@@ -1189,8 +1174,9 @@
 
   .muted { color: var(--text-secondary); }
   .small { font-size: var(--font-tiny); }
+  /* Warning text (rulebook 6): the site icon couldn't be read. */
+  .icon-unread { font-size: var(--font-small); color: var(--color-warning-text); }
   .edited-mark { margin-left: 0.35rem; font-size: var(--font-tiny); }
-  .looks-note { margin-top: 0.2rem; }
   .list-notice {
     display: flex;
     align-items: center;

@@ -36,7 +36,6 @@ export const SECTIONS: Array<SettingsPage & { icon: string }> = [
 export const DISCOVERY_PAGES: SettingsPage[] = [
   { href: '/settings/discovery', label: 'Discovery' },
   { href: '/settings/discovery/detectors', label: 'Detectors' },
-  { href: '/settings/discovery/fingerprints', label: 'Icon fingerprints' },
   { href: '/settings/discovery/diagnostics', label: 'Diagnostics' }
 ];
 

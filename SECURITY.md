@@ -67,7 +67,7 @@ What protects the admin side:
   HOPS stores a session only as a SHA-256 hash of the cookie's random
   token, so the database holds nothing a browser could sign in with.
 - **Backups.** A backup holds your dashboards, settings, a scrambled copy
-  of the password, and Discovery scans, detectors and icon fingerprints.
+  of the password, and Discovery scans and detectors.
   It never holds a sign-in. It isn't encrypted: keep a downloaded backup somewhere private.
   Every backup, download, upload and restore leaves out the sessions and
   HOPS's own secret keys (they are made again on first use), and a backup

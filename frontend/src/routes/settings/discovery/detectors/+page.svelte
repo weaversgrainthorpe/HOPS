@@ -135,6 +135,9 @@
     await refresh();
   });
 
+  // Said under Match signatures for a detector the server flags (nothingToMatch): scans skip it.
+  const NOTHING_TO_MATCH = 'This detector has nothing to match any more: site icons are no longer used. Add another rule or delete it.';
+
   function normalise(d: DiscoveryDetector): DiscoveryDetector {
     return {
       ...d,
@@ -143,8 +146,6 @@
       bodyContains: d.bodyContains ?? [],
       titleContains: d.titleContains ?? [],
       headerKeys: d.headerKeys ?? [],
-      faviconHashes: d.faviconHashes ?? [],
-      faviconPictured: d.faviconPictured ?? [],
       bodyPatterns: d.bodyPatterns ?? [],
       titlePatterns: d.titlePatterns ?? [],
       headerPatterns: d.headerPatterns ?? [],
@@ -357,9 +358,6 @@
       bodyContains: d.bodyContains,
       titleContains: d.titleContains,
       headerKeys: d.headerKeys,
-      faviconHashes: d.faviconHashes,
-      // No new pictures: the stored ones stay with their site icons on the server.
-      faviconIcons: {},
       bodyPatterns: d.bodyPatterns,
       titlePatterns: d.titlePatterns,
       headerPatterns: d.headerPatterns,
@@ -382,7 +380,6 @@
     if (body > 0) parts.push(`body × ${body}`);
     if (header > 0) parts.push(`header × ${header}`);
     if (cert > 0) parts.push(`certificate × ${cert}`);
-    if ((d.faviconHashes?.length ?? 0) > 0) parts.push(`site icon × ${d.faviconHashes.length}`);
     return parts.join(', ') || '—';
   }
 
@@ -395,8 +392,6 @@
     ['Header patterns', (d) => d.headerPatterns],
     ['Certificate names', (d) => d.certNames],
     ['Certificate patterns', (d) => d.certPatterns],
-    // Site icons by count, never by their (internal) numbers.
-    ['Site icons', (d) => (d.faviconHashes ?? []).map((_, i) => `Site icon ${i + 1}`)],
     ['Ports', (d) => d.ports.map(String)],
     ['Probe paths', (d) => d.paths],
   ];
@@ -469,7 +464,7 @@
     </div>
   {/if}
 
-  <!-- The Category column depends on this list: said above the table, as on Fingerprints and scan results. -->
+  <!-- The Category column depends on this list: said above the table, as on scan results. -->
   {#if $discoveryCategories.error}
     <LoadError what="the discovery categories" error={$discoveryCategories.error} stale={$discoveryCategories.loaded} retryLabel="Retry the discovery categories" onretry={loadDiscoveryCategories} />
   {/if}
@@ -528,7 +523,11 @@
               {#if d.categoryNote}<div class="desc cat-note" data-testid="category-note">{d.categoryNote}</div>{/if}
             </td>
             <td class="mono">{portsSummary(d.ports)}</td>
-            <td class="muted">{signatureSummary(d)}</td>
+            <td class="muted">
+              {signatureSummary(d)}
+              <!-- Server-set, as categoryNote: a detector of yours that only had site icons (no longer used). -->
+              {#if d.nothingToMatch}<div class="desc" data-testid="nothing-to-match-note">{NOTHING_TO_MATCH}</div>{/if}
+            </td>
             <td>
               <span class="badge badge--{d.source === 'user' ? 'success' : 'info'}">{d.source === 'user' ? 'Yours' : 'Built-in'}</span>
               {#if d.source === 'bundled' && d.overridden}

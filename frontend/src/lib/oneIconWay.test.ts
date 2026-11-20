@@ -44,7 +44,6 @@ describe('one way to choose an icon', () => {
 			'lib/components/editor/FolderEditModal.svelte',
 			'lib/components/admin/TabEditModal.svelte',
 			'lib/components/admin/DetectorEditModal.svelte',
-			'lib/components/FingerprintModal.svelte',
 			// Every category, of every kind, can have its own icon (optional; owner rulings AI3, Task 82 and
 			// Task 87): set in Edit category (which opens straight after Add category, Task 85; the add form
 			// itself is Name only).

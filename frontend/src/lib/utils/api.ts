@@ -1833,7 +1833,7 @@ export interface DiscoveryScan {
 /**
  * A discovery category, from GET /api/discovery/categories: the one list (built-in ones, locked, then
  * your own), read from the server everywhere a category is picked or shown. There is no copy of it
- * here. `uses` counts what is in it: detectors, icon fingerprints, scan results in every scan
+ * here. `uses` counts what is in it: detectors, scan results in every scan
  * (what a delete moves) and in the latest scan.
  */
 export interface DiscoveryCategoryInfo {
@@ -1842,7 +1842,7 @@ export interface DiscoveryCategoryInfo {
   icon: string;
   builtin: boolean;
   createdAt?: string;
-  uses: { detectors: number; fingerprints: number; results: number; latestResults: number };
+  uses: { detectors: number; results: number; latestResults: number };
 }
 
 export interface DiscoveryCategoryList {
@@ -1870,7 +1870,7 @@ export async function updateDiscoveryCategory(slug: string, change: { name?: str
 
 /**
  * DELETE /api/discovery/categories/{slug}. One in use is refused (CategoryNotEmptyError, with how
- * many uses) unless `moveTo` names where its detectors, fingerprints and scan results go.
+ * many uses) unless `moveTo` names where its detectors and scan results go.
  */
 export async function deleteDiscoveryCategory(slug: string, opts: { moveTo?: string } = {}): Promise<void> {
   const q = opts.moveTo ? `?moveTo=${encodeURIComponent(opts.moveTo)}` : '';
@@ -2098,15 +2098,11 @@ export interface DiscoveryDetector {
   bodyContains: string[];
   titleContains: string[];
   headerKeys: string[];
-  // Shodan-style signed-int32 MurmurHash3 hashes of the favicon. Most
-  // stable signature type — survives version bumps where titles/body
-  // change. Matched after body/title/header signals. Internal keys: the UI
-  // shows their pictures (faviconIcons), never the numbers.
-  faviconHashes: number[];
-  /** The site icons that have a stored picture (served by detectorSiteIconUrl, never inline in the list). */
-  faviconPictured?: number[];
-  /** New pictures not yet saved (a detector seeded from a scan row), keyed by number. */
-  faviconIcons?: Record<string, string>;
+  /**
+   * Server-set: a detector of yours with nothing to match any more (it only had site icons, which are
+   * no longer used). Scans skip it; it can be turned off or deleted, and turning it on needs a rule.
+   */
+  nothingToMatch?: boolean;
   // Regexp (RE2, case-insensitive) rules and HTTPS certificate rules.
   bodyPatterns: string[];
   titlePatterns: string[];
@@ -2141,9 +2137,6 @@ export interface DiscoveryDetectorInput {
   bodyContains?: string[];
   titleContains?: string[];
   headerKeys?: string[];
-  faviconHashes?: number[];
-  /** New pictures only, keyed by number; pictures already stored stay with their site icons. */
-  faviconIcons?: Record<string, string>;
   bodyPatterns?: string[];
   titlePatterns?: string[];
   headerPatterns?: string[];
@@ -2338,150 +2331,4 @@ export async function getLinkCheck(id: string): Promise<LinkCheck> {
 
 export async function cancelLinkCheck(id: string): Promise<LinkCheck> {
   return linkCheckOf(await fetchAPI(`/dead-links/check-all?id=${encodeURIComponent(id)}`, { method: 'DELETE' }));
-}
-
-// ---- Icon fingerprints (favicon hash -> name, category, icon) ----
-
-export type FingerprintSource = 'builtin' | 'added' | 'imported';
-
-export interface Fingerprint {
-  // Signed 32-bit MurmurHash3 of the favicon.
-  hash: number;
-  name: string;
-  category: string;
-  /** Set when its category no longer exists: it shows as Other with this note. */
-  categoryNote?: string;
-  icon: string;
-  hint?: string;
-  /** A picture of the site icon is stored (served by fingerprintSiteIconUrl, never inline in the list). */
-  hasSiteIcon?: boolean;
-  source: FingerprintSource;
-  // False for a built-in that has been switched off.
-  enabled: boolean;
-}
-
-export interface FingerprintInput {
-  /** The site icon's internal key (from getSiteIcon or a scan); never shown. */
-  hash: number;
-  name: string;
-  category: string;
-  icon: string;
-  /** The site icon's picture, stored on add (an edit keeps the stored one). */
-  siteIcon?: string;
-}
-
-/** Why a site's icon couldn't be got (SiteIconAnswer.problem). */
-export type SiteIconProblem = 'no-answer' | 'no-icon' | 'unreadable' | 'elsewhere';
-
-/** A site's icon, as a scan sees it (POST /api/discovery/site-icon). */
-export interface SiteIconAnswer {
-  reached: boolean;
-  /** Why the address didn't answer (problem 'no-answer'), in words. */
-  error?: string;
-  dataUrl?: string;
-  /** The icon's internal key: sent back on save, never shown. */
-  hash?: number;
-  problem?: SiteIconProblem;
-  /** Where the site's main page sends visitors (host:port), for problem 'elsewhere'. */
-  elsewhere?: string;
-  /** The address had a path: the site's main page was read instead, as a scan does. */
-  usedRoot?: boolean;
-  /** The fingerprint or detector that already recognises this icon. */
-  known?: { name: string; source: string; detectorId?: string };
-  /** Whether it is already recognised couldn't be checked. */
-  warning?: string;
-}
-
-/**
- * Add fingerprint's and a detector's Get icon: the HOPS server fetches the site's address once (the
- * address lookup's fetch and safety rules) and reads its icon as a scan does. A failure to reach the
- * site or read its icon is in the answer (problem); a failure of the request itself throws.
- */
-export async function getSiteIcon(url: string): Promise<SiteIconAnswer> {
-  return fetchAPI('/discovery/site-icon', { method: 'POST', body: JSON.stringify({ url }) });
-}
-
-export interface ImportLine {
-  line: number;
-  status: 'added' | 'skipped' | 'refused' | string;
-  hash?: number | string;
-  detail?: string;
-  /** Added under Other: its category isn't on this HOPS (the detail names it). */
-  filedUnderOther?: boolean;
-}
-
-export interface ImportReport {
-  added: number;
-  skipped: number;
-  refused: number;
-  lines: ImportLine[];
-  blankLines: number;
-  /** Lines that failed because of a database error (also counted in refused). */
-  storeErrors?: number;
-  /** Added lines filed under Other because their category isn't on this HOPS. */
-  filedUnderOther?: number;
-  summary: string;
-}
-
-export async function listFingerprints(): Promise<{ fingerprints: Fingerprint[]; limit: number }> {
-  return fetchAPI('/discovery/fingerprints');
-}
-
-/** What claims a favicon hash: a list entry, a detector, or nothing (null). Any other answer rejects. */
-export interface FingerprintClaim { hash?: number; name: string; source: string; detectorId?: string }
-
-export async function lookupFingerprint(hash: number): Promise<FingerprintClaim | null> {
-  const response = await fetch(`${API_BASE}/discovery/fingerprints/${hash}`, { credentials: 'same-origin' });
-  if (response.status === 404) return null;
-  if (!response.ok) throw new HttpStatusError(await failedAnswerText(response), response.status);
-  return response.json();
-}
-
-export async function createFingerprint(input: FingerprintInput): Promise<Fingerprint> {
-  return fetchAPI('/discovery/fingerprints', { method: 'POST', body: JSON.stringify(input) });
-}
-
-export async function updateFingerprint(hash: number, patch: Partial<Omit<FingerprintInput, 'hash'>>): Promise<Fingerprint> {
-  return fetchAPI(`/discovery/fingerprints/${hash}`, { method: 'PATCH', body: JSON.stringify(patch) });
-}
-
-export async function deleteFingerprint(hash: number): Promise<void> {
-  await fetchAPI(`/discovery/fingerprints/${hash}`, { method: 'DELETE' });
-}
-
-export async function setFingerprintBuiltinOff(hash: number, off: boolean): Promise<void> {
-  await fetchAPI(`/discovery/fingerprints/${hash}/builtin`, { method: 'POST', body: JSON.stringify({ off }) });
-}
-
-/** Posts one CSV file (multipart field `file`). A whole-file refusal throws with the server's reason. */
-/**
- * Imports a fingerprints CSV. `preview`: the same line-by-line report with nothing stored (the page shows
- * it first and imports only when Import is clicked, as dashboard import does).
- */
-export async function importFingerprints(file: File, preview = false): Promise<ImportReport> {
-  const formData = new FormData();
-  formData.append('file', file);
-  const response = await sendUpload(`${API_BASE}/discovery/fingerprints/import${preview ? '?preview=1' : ''}`, {
-    method: 'POST',
-    credentials: 'same-origin',
-    headers: withCSRFHeader({}, 'POST'),
-    body: formData,
-  });
-  if (response.status === 401) {
-    noteSessionExpired();
-    throw new Error('SESSION_EXPIRED');
-  }
-  if (!response.ok) throw new Error(await uploadErrorMessage(response, 'Not imported'));
-  return response.json();
-}
-
-/** The CSV of every admin fingerprint (the file the import takes back). */
-export async function exportFingerprints(): Promise<Blob> {
-  const response = await fetch(`${API_BASE}/discovery/fingerprints/export`, { credentials: 'same-origin' });
-  if (response.status === 401) {
-    noteSessionExpired();
-    throw new Error('SESSION_EXPIRED');
-  }
-  if (!response.ok) throw new Error(await uploadErrorMessage(response, "Couldn't export"));
-  return response.blob();
 }

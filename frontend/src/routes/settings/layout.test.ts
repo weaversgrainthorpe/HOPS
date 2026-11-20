@@ -308,7 +308,6 @@ describe('settings shell, signed in', () => {
 		['/settings/discovery/new', 'Discovery'],
 		['/settings/discovery/diagnostics', 'Discovery'],
 		['/settings/discovery/detectors', 'Discovery'],
-		['/settings/discovery/fingerprints', 'Discovery'],
 		['/settings/discovery/0123abcd', 'Discovery'],
 		['/settings/backups', 'Backups'],
 		['/settings/icons', 'Icons'],
@@ -465,6 +464,15 @@ describe('settings shell, Global settings groups', () => {
 	});
 });
 
+// Recognising apps by their icon was removed (3.2): its page is gone from the Discovery pages.
+describe('discovery sub-pages', () => {
+	it('DISCOVERY_PAGES has no "Icon fingerprints"', async () => {
+		const { DISCOVERY_PAGES } = await import('$lib/settings/settingsPages');
+		expect(DISCOVERY_PAGES.map((p) => p.label)).not.toContain('Icon fingerprints');
+		expect(DISCOVERY_PAGES.some((p) => p.href.includes('fingerprint'))).toBe(false);
+	});
+});
+
 // Discovery's pages are a sub-list under "Discovery" (same look as Global settings' groups), shown
 // on every Discovery page with the current one marked; phones get a chip row on the page instead.
 describe('settings shell, Discovery pages', () => {
@@ -475,12 +483,11 @@ describe('settings shell, Discovery pages', () => {
 		['/settings/discovery/new', 'Discovery'],
 		['/settings/discovery/abc123', 'Discovery'],
 		['/settings/discovery/diagnostics', 'Diagnostics'],
-		['/settings/discovery/detectors', 'Detectors'],
-		['/settings/discovery/fingerprints', 'Icon fingerprints']
+		['/settings/discovery/detectors', 'Detectors']
 	];
 
 	for (const [path, current] of cases) {
-		it(`${path}: the four pages are listed under Discovery, ${current} marked`, () => {
+		it(`${path}: the three pages are listed under Discovery, ${current} marked`, () => {
 			at(path);
 			renderShell();
 			const list = subList()!;
@@ -491,14 +498,13 @@ describe('settings shell, Discovery pages', () => {
 			expect(links.map((a) => [a.textContent?.trim(), a.getAttribute('href')])).toEqual([
 				['Discovery', '/settings/discovery'],
 				['Detectors', '/settings/discovery/detectors'],
-				['Icon fingerprints', '/settings/discovery/fingerprints'],
 				['Diagnostics', '/settings/discovery/diagnostics']
 			]);
 			expect(links.every((a) => a.className.includes('sub-item'))).toBe(true);
 			expect(links.filter((a) => a.getAttribute('aria-current') === 'location').map((a) => a.textContent?.trim())).toEqual([current]);
 			// The phone chip row carries the same links and mark.
 			const chips = within(chipRow()!).getAllByRole('link');
-			expect(chips.map((a) => a.textContent?.trim())).toEqual(['Discovery', 'Detectors', 'Icon fingerprints', 'Diagnostics']);
+			expect(chips.map((a) => a.textContent?.trim())).toEqual(['Discovery', 'Detectors', 'Diagnostics']);
 			expect(chips.filter((a) => a.getAttribute('aria-current') === 'location').map((a) => a.textContent?.trim())).toEqual([current]);
 		});
 	}

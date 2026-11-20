@@ -58,9 +58,9 @@ test.use({ viewport: { width: 1280, height: 900 } });
 
 test('the icon picker: no category choice or Add a category; an upload goes into Uploads and is chosen', async ({ page }) => {
   const stem = `pick${tag()}`;
-  await page.goto('/settings/discovery/fingerprints');
-  await page.getByRole('button', { name: 'Add fingerprint' }).click();
-  const add = page.getByRole('dialog', { name: 'Add fingerprint' });
+  await page.goto('/settings/discovery/detectors');
+  await page.getByRole('button', { name: 'Add detector' }).click();
+  const add = page.getByRole('dialog', { name: 'New detector' });
   await add.getByRole('button', { name: /Choose an icon/ }).click();
   const editor = page.getByRole('dialog', { name: 'Edit icon' });
   await editor.getByRole('button', { name: /Browse/ }).click();

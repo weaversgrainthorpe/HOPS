@@ -423,8 +423,7 @@ describe('/settings/icons', () => {
 		api.deleteIcon.mockRejectedValue(
 			new IconInUseError('in use', [
 				{ kind: 'detector-category', id: 'lab', name: 'Lab', dashboard: '', dashboardId: '' },
-				{ kind: 'detector', id: 'user/lab-app', name: 'Lab app', dashboard: '', dashboardId: '' },
-				{ kind: 'fingerprint', id: '4243', name: 'Lab print', dashboard: '', dashboardId: '' }
+				{ kind: 'detector', id: 'user/lab-app', name: 'Lab app', dashboard: '', dashboardId: '' }
 			])
 		);
 		render(Page);
@@ -434,8 +433,7 @@ describe('/settings/icons', () => {
 		const places = within(dlg).getByRole('list', { name: 'Where it is used' });
 		expect(within(places).getAllByRole('listitem').map((l) => l.querySelector('.where')!.textContent)).toEqual([
 			'Detector category "Lab" in Settings › Discovery › Detectors',
-			'Detector "Lab app" in Settings › Discovery › Detectors',
-			'Icon fingerprint "Lab print" in Settings › Discovery › Fingerprints'
+			'Detector "Lab app" in Settings › Discovery › Detectors'
 		]);
 		await fireEvent.click(within(places).getAllByRole('button', { name: 'Locate' })[0]);
 		expect(goto).toHaveBeenLastCalledWith('/settings/discovery/detectors?manage=categories&category=lab');
@@ -443,8 +441,8 @@ describe('/settings/icons', () => {
 		await waitFor(() => expect(screen.queryByRole('dialog', { name: /^Delete ".*"\?$/ })).toBeNull());
 		await fireEvent.click(screen.getByRole('button', { name: 'Delete Bravo' }));
 		const dlg2 = await screen.findByRole('dialog', { name: /^Delete ".*"\?$/ });
-		await fireEvent.click(within(within(dlg2).getByRole('list', { name: 'Where it is used' })).getAllByRole('button', { name: 'Locate' })[2]);
-		expect(goto).toHaveBeenLastCalledWith('/settings/discovery/fingerprints');
+		await fireEvent.click(within(within(dlg2).getByRole('list', { name: 'Where it is used' })).getAllByRole('button', { name: 'Locate' })[1]);
+		expect(goto).toHaveBeenLastCalledWith('/settings/discovery/detectors');
 	});
 
 	it('added, but the icon list couldn’t be reloaded: said as such, never "Couldn’t add" (Task 85 fix round 1)', async () => {

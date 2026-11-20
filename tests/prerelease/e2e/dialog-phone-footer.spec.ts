@@ -43,10 +43,10 @@ test('Theme settings: Cancel and Save in the footer are on screen and clickable 
 });
 
 test('icon picker: a click chooses, so no footer and no Cancel; its × is on screen and closes it on a phone (Task 68b)', async ({ page }) => {
-  await page.goto('/settings/discovery/fingerprints');
-  await page.getByRole('button', { name: 'Add fingerprint' }).click();
+  await page.goto('/settings/discovery/detectors');
+  await page.getByRole('button', { name: 'Add detector' }).click();
   // THE icon field: Choose an icon opens the one icon editor; Browse opens the picker inside it.
-  await page.getByRole('dialog', { name: 'Add fingerprint' }).getByRole('button', { name: /Choose an icon/ }).click();
+  await page.getByRole('dialog', { name: 'New detector' }).getByRole('button', { name: /Choose an icon/ }).click();
   await page.getByRole('dialog', { name: 'Edit icon' }).getByRole('button', { name: /Browse/ }).click();
   const dlg = page.getByRole('dialog', { name: 'Choose an icon' });
   await expect(dlg).toBeVisible();

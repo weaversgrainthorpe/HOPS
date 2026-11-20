@@ -5,7 +5,7 @@
  */
 import type { DiscoveryCategoryInfo, DiscoveryCategoryList } from '$lib/utils/api';
 
-const none = { detectors: 0, fingerprints: 0, results: 0, latestResults: 0 };
+const none = { detectors: 0, results: 0, latestResults: 0 };
 
 export const BUILTIN_DISCOVERY_CATEGORIES: DiscoveryCategoryInfo[] = [
   ['ai', 'AI', 'mdi:robot'],

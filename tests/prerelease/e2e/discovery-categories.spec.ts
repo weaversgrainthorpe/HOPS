@@ -1,26 +1,21 @@
 import { test, expect, type Page } from './fixtures';
 import { getCsrfToken } from '../helpers';
-import { startIconSite, deleteFingerprintsNamed, type IconSite } from './siteIconSite';
 
 // Settings › Discovery › Detectors' Manage categories dialog (Tasks 63 and 96), in a real browser: add a
 // category with an icon (owner ruling AI3), edit its name and icon in the one Edit category dialog, put
-// an icon fingerprint in it, then delete the category, moving its uses to Other. No scan
+// a detector in it, then delete the category, moving its uses to Other. No scan
 // is started, so nothing touches the LAN. Everything made is cleaned up.
 // Task 82 and Task 87: every category, of every kind, can have its own icon (optional): icon and
 // background categories are added and edited with the same form and dialog, a new one starts with no
 // icon, and an upload in a category's icon editor goes straight into Uploads with no question.
 
-let made: { printName?: string; categoryName?: string } = {};
-// A fixture site on loopback, whose icon the fingerprint is made from (Task 89: Get icon).
-let icons: IconSite;
-test.beforeAll(async () => { icons = await startIconSite(); });
-test.afterAll(async () => { await icons.close(); });
+let made: { detectorId?: string; categoryName?: string } = {};
 
 test.afterEach(async ({ page, context }) => {
-  const { printName, categoryName } = made;
+  const { detectorId, categoryName } = made;
   made = {};
   const csrf = { 'X-CSRF-Token': await getCsrfToken(context) };
-  if (printName) await deleteFingerprintsNamed(page, [printName]);
+  if (detectorId) await page.request.delete(`/api/discovery/detectors/${detectorId}`, { headers: csrf });
   if (categoryName) {
     const r: { categories: Array<{ slug: string; name: string }> } = await (await page.request.get('/api/discovery/categories')).json();
     const c = r.categories.find((x) => x.name === categoryName);
@@ -37,11 +32,11 @@ async function openManager(page: Page) {
   await expect(section(page)).toBeVisible();
 }
 
-test('Discovery: add a category, set its icon in the Edit… that opens, edit it, use it on a fingerprint, delete it moving its uses to Other', async ({ page }) => {
+test('Discovery: add a category, set its icon in the Edit… that opens, edit it, use it on a detector, delete it moving its uses to Other', async ({ page }) => {
   const p = `dc${Date.now().toString(36)}`;
   const firstName = `Bench ${p}`;
   const categoryName = `Lab ${p}`;
-  const printName = `E2E lab print ${p}`;
+  const detName = `E2E lab detector ${p}`;
 
   // Add it, on the Detectors page.
   await page.goto('/settings/discovery/detectors');
@@ -72,7 +67,7 @@ test('Discovery: add a category, set its icon in the Edit… that opens, edit it
   await expect(edit).toHaveCount(0);
   const list = s.getByRole('list', { name: 'Your categories' });
   const firstRow = list.getByRole('listitem').filter({ hasText: firstName });
-  await expect(firstRow).toContainText('0 detectors · 0 fingerprints · 0 scan results');
+  await expect(firstRow).toContainText('0 detectors · 0 scan results');
   await expect(firstRow.locator('[data-category-icon]')).toHaveAttribute('data-category-icon', 'mdi:flask');
   await expect(firstRow.getByRole('button')).toHaveText(['Edit…', 'Delete']);
 
@@ -101,31 +96,30 @@ test('Discovery: add a category, set its icon in the Edit… that opens, edit it
   await s.getByRole('button', { name: 'Add category' }).click();
   await expect(form.getByRole('alert')).toHaveText('There is already a category called "media".');
 
-  // Use it on a new fingerprint.
-  await page.goto('/settings/discovery/fingerprints');
-  await page.getByRole('button', { name: 'Add fingerprint' }).click();
-  const dlg = page.getByRole('dialog', { name: /fingerprint/i });
-  await dlg.getByLabel('Site address').fill(await icons.site(p));
-  await dlg.getByRole('button', { name: 'Get icon' }).click();
-  await expect(dlg.getByAltText('Site icon')).toBeVisible();
-  await dlg.getByLabel(/^Name/).fill(printName);
+  // Use it on a new detector.
+  await page.goto('/settings/discovery/detectors');
+  await page.getByRole('button', { name: 'Add detector' }).click();
+  const dlg = page.getByRole('dialog').filter({ has: page.getByLabel(/^Ports/) });
+  await dlg.getByLabel(/^Name/).fill(detName);
+  await dlg.getByLabel(/^Ports/).fill('8123');
+  await dlg.getByLabel(/^Title contains/).fill(`lab-title-${p}`);
   const cat = dlg.getByLabel('Category');
   await expect(cat.locator('option').first()).toHaveText('Other');
   await cat.selectOption({ label: categoryName });
   await expect(dlg.getByRole('link', { name: 'Manage categories in Settings › Discovery › Detectors' })).toHaveAttribute('href', '/settings/discovery/detectors?manage=categories');
   await dlg.getByRole('button', { name: 'Create' }).click();
-  made.printName = printName;
   await expect(dlg).toHaveCount(0);
-  const printRow = page.locator('tbody.fingerprint').filter({ hasText: printName });
-  await expect(printRow).toContainText(categoryName);
+  const detRow = page.locator('tbody.detector').filter({ hasText: detName });
+  await expect(detRow).toContainText(categoryName);
+  made.detectorId = (await detRow.getAttribute('data-detector-id')) ?? undefined;
 
-  // Delete the category: it asks where the fingerprint goes, with Other chosen.
+  // Delete the category: it asks where the detector goes, with Other chosen.
   await page.goto('/settings/discovery/detectors');
   await openManager(page);
-  await expect(row).toContainText('1 fingerprint');
+  await expect(row).toContainText('1 detector ·');
   await s.getByRole('button', { name: `Delete category ${categoryName}` }).click();
   const del = page.getByRole('dialog', { name: `Delete "${categoryName}"?` });
-  await expect(del).toContainText(`"${categoryName}" is used by 1 icon fingerprint.`);
+  await expect(del).toContainText(`"${categoryName}" is used by 1 detector.`);
   await expect(del.getByLabel('Move what uses it to')).toHaveValue('other');
   await del.getByRole('button', { name: 'Move them and delete' }).click();
   await expect(del).toHaveCount(0);
@@ -135,9 +129,9 @@ test('Discovery: add a category, set its icon in the Edit… that opens, edit it
   await s.getByRole('button', { name: 'Close' }).click();
   await expect(s).toHaveCount(0);
 
-  // The fingerprint is now in Other.
-  await page.goto('/settings/discovery/fingerprints');
-  await expect(page.locator('tbody.fingerprint').filter({ hasText: printName })).toContainText('Other');
+  // The detector is now in Other.
+  await page.goto('/settings/discovery/detectors');
+  await expect(page.locator('tbody.detector').filter({ hasText: detName })).toContainText('Other');
 });
 
 // Task 82 and Task 87: icon and background categories can have icons too (optional), added and edited exactly as above. An icon

@@ -28,7 +28,7 @@ const m = api as unknown as Record<string, ReturnType<typeof vi.fn>>;
 function det(over: Record<string, unknown> = {}) {
   return {
     id: 'pihole', name: 'Pi-hole', icon: '', category: 'dns', description: '', ports: [80],
-    paths: [], urlPath: '', bodyContains: [], titleContains: [], headerKeys: [], faviconHashes: [],
+    paths: [], urlPath: '', bodyContains: [], titleContains: [], headerKeys: [],
     bodyPatterns: [], titlePatterns: [], headerPatterns: [], certNames: [], certPatterns: [],
     confidence: 'high', enabled: true, source: 'bundled', ...over,
   };
@@ -132,6 +132,24 @@ describe('Manage detectors', () => {
     expect(JSON.stringify(vi.mocked(confirm).mock.calls.at(-1)![0])).not.toContain('user/broken');
     await fireEvent.click(screen.getByRole('button', { name: 'Delete the unreadable detector My NAS' }));
     await waitFor(() => expect(m.deleteDetector).toHaveBeenCalledWith('user/odd'));
+  });
+
+  it('shows the nothing-to-match note', async () => {
+    m.listDetectors.mockResolvedValue({
+      detectors: [det({ id: 'user/old', name: 'Old icon app', source: 'user', enabled: false, nothingToMatch: true })], problems: [],
+    });
+    render(Page);
+    const note = await screen.findByTestId('nothing-to-match-note');
+    expect(note.textContent).toBe('This detector has nothing to match any more: site icons are no longer used. Add another rule or delete it.');
+    // Same look as the category note (categoryNote): a small line under the cell it is about.
+    expect(note.className).toContain('desc');
+    expect(note.tagName).toBe('DIV');
+  });
+
+  it('a detector with something to match has no nothing-to-match note', async () => {
+    render(Page);
+    await screen.findByText('Pi-hole');
+    expect(screen.queryByTestId('nothing-to-match-note')).toBeNull();
   });
 
   it('the summary counts patterns and certificate rules', async () => {

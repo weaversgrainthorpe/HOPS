@@ -1,5 +1,5 @@
 /**
- * Detectors, icon fingerprints and Discovery categories keep their icon in ONE string; the icon
+ * Detectors and Discovery categories keep their icon in ONE string; the icon
  * editor (TileIconField › IconEditModal) works with a tile's two fields: an Iconify name (`icon`)
  * or a picture HOPS serves (`iconUrl`). These turn one into the other, so every place that sets an
  * icon uses the same editor and the string stays what the server accepts:

@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * A discovery Category field (the detector editor, the fingerprint dialog; the caller's own
+   * A discovery Category field (the detector editor; the caller's own
    * <label for={id}> names it): the shared Category
    * drop-down (CategorySelect, Other first, then A–Z) filled from the server's list. When the value
    * is a category that no longer exists, Other is chosen and a note says so (saving then files it

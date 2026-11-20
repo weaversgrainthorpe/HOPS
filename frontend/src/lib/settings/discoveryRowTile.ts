@@ -4,6 +4,17 @@
 import type { DiscoveryResult, DiscoveryReplacement } from '$lib/utils/api';
 import type { Entry } from '$lib/types';
 
+/**
+ * Said on a scan row (a scan's results, Diagnostics) whose site icon couldn't be read: the scan stores
+ * favicon_failed, so "couldn't read it" is never shown as "it has none".
+ */
+export const SITE_ICON_UNREAD = "This site's icon couldn't be read.";
+
+/** True when the scan couldn't read the row's site icon (rawFingerprint.favicon_failed). */
+export function siteIconUnread(r: Pick<DiscoveryResult, 'rawFingerprint'>): boolean {
+	return (r.rawFingerprint as Record<string, unknown> | undefined)?.favicon_failed === true;
+}
+
 /** A row's icon: an Iconify name or an image address (at most one is set), or none. */
 export interface RowIcon {
 	icon?: string;

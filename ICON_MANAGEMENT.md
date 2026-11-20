@@ -76,7 +76,7 @@ separate from the tile's background and text.
 Click **Choose** on an icon to use it. The **×** at the top right closes the
 picker.
 
-Folders, tabs, categories, detectors and icon fingerprints choose their icon
+Folders, tabs, categories and detectors choose their icon
 the same way: **Edit icon** (or **Choose an icon** when there is none yet) opens the
 same icon editor as a tile's.
 
@@ -112,7 +112,7 @@ remembered in this browser).
   to see it whole.
 - **Used-by rows.** Under each icon, every place that uses it has its own
   small line, for example *Home › Main › Media*: a tile, folder, tab or
-  dashboard, and also a category, detector or icon fingerprint that shows
+  dashboard, and also a category or detector that shows
   the icon. Each line has **Locate** and, for a tile, **Edit…** to change
   its icon there. An icon used in more than five places lists the first
   five, then **Show all**.
@@ -120,11 +120,10 @@ remembered in this browser).
   **Category**.
 - Deleting an icon that's in use asks *Delete "Name"?* and lists every
   place that uses it: every dashboard, tab, folder and tile, every icon,
-  background and Discovery category, and every detector and icon
-  fingerprint, each with **Locate** (a category opens its list at the
-  bottom of Settings › Icons, Settings › Backgrounds or Settings ›
-  Discovery › Detectors; a detector opens Settings › Discovery › Detectors,
-  and a fingerprint Settings › Discovery › Icon fingerprints).
+  background and Discovery category, and every detector, each with
+  **Locate** (a category opens its list at the bottom of Settings › Icons,
+  Settings › Backgrounds or Settings › Discovery › Detectors; a detector
+  opens Settings › Discovery › Detectors).
   **Cancel** backs out; **Delete anyway** deletes it, and those places then
   show no icon. If HOPS couldn't check where it is used, it says so, and
   still refuses to delete an icon that is in use: the list then opens.
@@ -153,7 +152,7 @@ works exactly the same way:
 
 The three lists are separate: an icon category and a background category
 can have the same name, and changing or deleting one leaves the other as it
-is. Detectors and icon fingerprints share the Discovery categories.
+is. Detectors and scan results share the Discovery categories.
 
 The built-in categories, including **Uploads**, come with HOPS and can't be
 changed or deleted, but your own icons can go in them.

@@ -8,12 +8,12 @@ import type { Icon, IconCategory } from '$lib/utils/api';
 /** One place that shows an icon, as GET /api/icons/usage reports it. */
 export interface IconUse {
 	/**
-	 * A detector category or detector (Settings › Discovery › Detectors) or an icon fingerprint (Settings ›
-	 * Discovery › Fingerprints) shows it too (Task 80 C6); so does an icon category (Settings › Icons) or a
+	 * A detector category or detector (Settings › Discovery › Detectors) shows it too (Task 80 C6); so
+	 * does an icon category (Settings › Icons) or a
 	 * background category (Settings › Backgrounds) whose icon it is (Task 82: a category can have its own icon, optional since Task 87).
 	 */
-	kind: 'tile' | 'folder' | 'tab' | 'dashboard' | 'detector-category' | 'detector' | 'fingerprint' | 'icon-category' | 'background-category';
-	/** The tile's, folder's, tab's or dashboard's own id (for Locate and the tile dialog); a category's slug or id, a detector's id, a fingerprint's hash. */
+	kind: 'tile' | 'folder' | 'tab' | 'dashboard' | 'detector-category' | 'detector' | 'icon-category' | 'background-category';
+	/** The tile's, folder's, tab's or dashboard's own id (for Locate and the tile dialog); a category's slug or id, a detector's id. */
 	id?: string;
 	name: string;
 	dashboardId: string;
@@ -38,7 +38,7 @@ export interface IconUsage {
 	packaged?: { images: Record<string, IconUse[]>; names: Record<string, IconUse[]> };
 }
 
-const KINDS = ['tile', 'folder', 'tab', 'dashboard', 'detector-category', 'detector', 'fingerprint', 'icon-category', 'background-category'] as const;
+const KINDS = ['tile', 'folder', 'tab', 'dashboard', 'detector-category', 'detector', 'icon-category', 'background-category'] as const;
 
 /**
  * "Your icons": the picker's special chip and the Settings › Icons section. The same name and words in
@@ -187,7 +187,7 @@ function usageCounts(uses: readonly IconUse[]): string {
 		.map(([k, n]) => {
 			const cat = CATEGORY_KIND_WORD[k as keyof typeof CATEGORY_KIND_WORD];
 			if (cat) return `${n} ${cat} ${n === 1 ? 'category' : 'categories'}`;
-			return k === 'fingerprint' ? count(n, 'icon fingerprint') : count(n, k);
+			return count(n, k);
 		});
 	return joinAnd(parts);
 }
@@ -270,7 +270,6 @@ const KIND_LABEL: Record<IconUse['kind'], string> = {
 	dashboard: 'Dashboard',
 	'detector-category': 'Detector category',
 	detector: 'Detector',
-	fingerprint: 'Icon fingerprint',
 	'icon-category': 'Icon category',
 	'background-category': 'Background category'
 };
@@ -282,11 +281,8 @@ const CATEGORY_KIND_WORD = { 'detector-category': 'detector', 'icon-category': '
 export const ICON_CATEGORIES_PLACE = 'Settings › Icons';
 export const BACKGROUND_CATEGORIES_PLACE = 'Settings › Backgrounds';
 
-/** Where icon fingerprints are managed (their Locate goes there). */
-export const FINGERPRINTS_PLACE = 'Settings › Discovery › Fingerprints';
-
-/** A Discovery place (no dashboard): a detector category, a detector or an icon fingerprint. */
-export const isDiscoveryUse = (u: Pick<IconUse, 'kind'>) => u.kind === 'detector-category' || u.kind === 'detector' || u.kind === 'fingerprint';
+/** A Discovery place (no dashboard): a detector category or a detector. */
+export const isDiscoveryUse = (u: Pick<IconUse, 'kind'>) => u.kind === 'detector-category' || u.kind === 'detector';
 
 /** A place on a Settings page, on no dashboard: a Discovery place, or an icon or background category. */
 export const isSettingsUse = (u: Pick<IconUse, 'kind'>) => isDiscoveryUse(u) || u.kind === 'icon-category' || u.kind === 'background-category';
@@ -298,7 +294,6 @@ export const DISCOVERY_PLACE = 'Settings › Discovery › Detectors';
 export function usePlace(u: IconUse): string {
 	const name = u.name ? `"${u.name}"` : '(unnamed)';
 	if (u.kind === 'dashboard') return `Dashboard ${name}`;
-	if (u.kind === 'fingerprint') return `${KIND_LABEL[u.kind]} ${name} in ${FINGERPRINTS_PLACE}`;
 	if (u.kind === 'icon-category') return `${KIND_LABEL[u.kind]} ${name} in ${ICON_CATEGORIES_PLACE}`;
 	if (u.kind === 'background-category') return `${KIND_LABEL[u.kind]} ${name} in ${BACKGROUND_CATEGORIES_PLACE}`;
 	if (u.kind === 'detector-category' || u.kind === 'detector') return `${KIND_LABEL[u.kind]} ${name} in ${DISCOVERY_PLACE}`;
