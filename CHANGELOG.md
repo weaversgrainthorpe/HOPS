@@ -389,6 +389,9 @@ picker and message in HOPS look and read the same.
 - **Phones show your dashboards only.** The top bar has a **☰** menu for
   text size and theme; Settings, editing and signing in need a
   tablet or computer, and a phone that was signed in is signed out.
+- **Admin only dashboards.** Tick **Admin only** in Edit dashboard ›
+  Settings, and HOPS never shows that dashboard, its tiles or its address
+  to anyone who isn't signed in.
 - **Text size and theme in Settings too,** and **Theme settings** previews
   each choice as you click it (**Cancel** puts back what you had).
 - **After a restore, Settings › Backups shows what really happened,** and a

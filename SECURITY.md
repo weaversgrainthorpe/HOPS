@@ -42,10 +42,13 @@ HOPS is a launcher for a home network. Its design assumes that:
   dashboard** (new script tiles start signed-in only).
 - **Dashboards are public to anyone who can reach HOPS.** Anyone who can
   open HOPS can view *every* dashboard and its tiles, whichever dashboard
-  address they were given. There is no per-dashboard privacy. Don't put
-  anything you consider private on a dashboard, and if any of it is
-  sensitive, put the whole of HOPS behind a restricted network, a VPN, or an
-  authenticating reverse proxy.
+  address they were given, except dashboards marked **Admin only** (Edit
+  dashboard › Settings). The HOPS server never sends an Admin only
+  dashboard, its tiles, its name or its address, or its tiles' status, to
+  anyone who isn't signed in. That is the only per-dashboard privacy. Don't
+  put anything you consider private on any other dashboard, and if any of it
+  is sensitive, put the whole of HOPS behind a restricted network, a VPN, or
+  an authenticating reverse proxy.
 - **Visitors get less.** People who aren't signed in see a status check's
   reason only when it holds no address, never a tile's own status rules,
   and, for a signed-in-only script tile, no computer, script or output.

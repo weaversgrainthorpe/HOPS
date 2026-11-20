@@ -272,7 +272,7 @@ dialog. It has four parts:
 - **Settings**: first **Size for new tiles and folders**, the size of the tiles and folders
   you add to this dashboard from now on (*Small* to *Large*; *Medium* by
   default). Tiles and folders you already have keep their size, and so do copies and
-  pastes of them. Then per-dashboard versions of a few global settings. Each row
+  pastes of them. Then **Admin only** (see below), then per-dashboard versions of a few global settings. Each row
   shows the global value (*Global setting: …*) until you tick **Different
   for this dashboard**; **Use the global setting** puts it back. (**Status checks for
   tiles in this dashboard** is different: it is an **On** / **Off**
@@ -285,9 +285,21 @@ dialog. It has four parts:
   | **Leave edit mode after** (a tick box, then minutes) | Settings › Global settings › Editing › **Leave edit mode after** |
   | **Moving folder backgrounds** | Settings › Global settings › Look & motion › **Moving folder backgrounds** |
 
+**Admin only** (a tick box; *Hidden from anyone not signed in.*): only you,
+signed in, can see this dashboard. HOPS never sends it to anyone else, so for
+them it isn't in the dashboard menu, `/` opens the first dashboard they can
+see, and its address shows *There's no dashboard at this address, or it's
+for the admin only.* with **See the dashboards you can open** (and **Sign
+in**, except on a phone). If every dashboard is Admin only, they see
+*There's nothing to show here. The dashboards here are for the admin only.*
+Signed in, these dashboards have a small *Admin only* mark in your dashboard
+menu and in Settings › Dashboards. If you sign out while looking at one, HOPS
+opens the first dashboard visitors can see. Exports, duplicates and backups
+keep the mark.
+
 Every row in **Settings** is this dashboard's own; none of them changes
 another dashboard. In edit mode, **Save** in the dialog puts everything in
-it (name, address, header, background, **Size for new tiles and folders** and the
+it (name, address, header, background, **Size for new tiles and folders**, **Admin only** and the
 **Settings** rows, **Status checks for tiles in this dashboard** included)
 into your edits as one step, so the toolbar's **Undo** and **Discard** take
 them back together and nothing is saved until the toolbar's **Save**, as
@@ -3454,7 +3466,7 @@ agrees with the banner.
   computer window this narrow also has **Help** and **About HOPS**). Settings shows
   *Settings needs a bigger screen*, and there is no editing or signing in.
   A phone that was signed in is signed out automatically, with a message
-  saying why.
+  saying why. So a phone never shows a dashboard marked **Admin only**.
 
 ### Open HOPS like an app
 
