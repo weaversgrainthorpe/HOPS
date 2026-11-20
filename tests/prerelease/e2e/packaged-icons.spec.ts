@@ -80,7 +80,8 @@ test.describe('Settings › Icons › Built-in icons', () => {
 		await expect(first).toHaveAttribute('data-key', 'dashboard:plex');
 		await expect(first).toContainText('Dashboard Icons');
 		await expect(first).toContainText('Offline');
-		const img = first.locator('img');
+		// The card's own picture (a place row where the icon is used may show a picture too).
+		const img = first.locator('img[data-preview="ready"]');
 		await expect(img).toHaveAttribute('src', /^\/api\/icons\/dashboard\/plex\.svg\?v=[0-9a-f]{10}$/);
 		await expect.poll(() => img.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0)).toBe(true);
 		// An offline Material Design icon draws too, with the API blocked.
@@ -326,14 +327,15 @@ test.describe('Settings › Icons › Built-in icons', () => {
 		await openIcons(page);
 		await search(page).fill('plex');
 		await expect(cardOf(page, 'dashboard:plex')).toBeVisible();
-		await expect(results(page).getByRole('button', { name: /Edit|Delete|Rename/ })).toHaveCount(0);
+		// The card itself has none; a place row where it is used (the Sample's Plex tile) keeps its Edit….
+		await expect(results(page).locator('button:not(.places *)').filter({ hasText: /Edit|Delete|Rename/ })).toHaveCount(0);
 		await expect(results(page).locator('input, select, textarea')).toHaveCount(0);
 		await cardOf(page, 'dashboard:plex').getByRole('button', { name: 'Copy name plex' }).click();
 		await expect(page.getByText('Copied the name "plex"')).toBeVisible();
 		expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('plex');
 	});
 
-	test('the "Offline and limits" note states the real shipped counts', async ({ page }) => {
+	test('the "Working with no internet" note states the real shipped counts', async ({ page }) => {
 		const info = await (await page.request.get('/api/icons/packaged')).json();
 		// The real Dashboard Icons collection: over two thousand SVGs, not the library's subset.
 		expect(info.dashboardIcons.count).toBeGreaterThan(2000);
@@ -342,8 +344,8 @@ test.describe('Settings › Icons › Built-in icons', () => {
 		await openIcons(page);
 		const note = page.getByTestId('shipped-counts');
 		await expect(note).toHaveText(
-			`Built-in icons: ${fmt(info.dashboardIcons.count)} Dashboard Icons (including light and dark variants of some logos), served by this HOPS server; ` +
-				`${fmt(info.presetRows)} in the Icon library; ${fmt(b.mdi + b.si)} Iconify icons in the offline bundle (${fmt(b.mdi)} Material Design, ${fmt(b.si)} Simple Icons).`,
+			`The built-in icons (${fmt(info.dashboardIcons.count)} app icons and ${fmt(b.mdi + b.si)} symbols) show with no internet. ` +
+				'Your own icons are kept in HOPS. Any other icon name you type needs the internet the first time it shows.',
 			{ useInnerText: true }
 		);
 	});
@@ -351,7 +353,7 @@ test.describe('Settings › Icons › Built-in icons', () => {
 	test('a failed count says "couldn\'t be counted", never 0', async ({ page }) => {
 		await page.route('**/api/icons/packaged', (route) => route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"embedded files unreadable"}' }));
 		await openIcons(page);
-		await expect(page.getByTestId('shipped-counts')).toContainText("Dashboard Icons and the Icon library: couldn't be counted");
+		await expect(page.getByTestId('shipped-counts')).toContainText("the app icons couldn't be counted");
 		await expect(page.getByRole('alert').filter({ hasText: "Couldn't load the Dashboard Icons list" })).toBeVisible();
 	});
 

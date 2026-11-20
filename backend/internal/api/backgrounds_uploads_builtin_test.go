@@ -197,7 +197,7 @@ func TestBackgroundUploadsNameClash(t *testing.T) {
 				t.Fatalf("want the sticky clash notice, got %+v %v", n, ok)
 			}
 			// It says where the fix is: the Manage categories dialog (Task 96), never a removed section.
-			if want := `open Settings › Backgrounds, click Manage categories at the top of the page, then click Edit… beside "uploads" and give it another name.`; !strings.Contains(n.Text, want) {
+			if want := `open Settings › Backgrounds › Manage categories and rename yours with Edit….`; !strings.Contains(n.Text, want) {
 				t.Fatalf("clash notice = %q, want it to contain %q", n.Text, want)
 			}
 			if strings.Contains(n.Text, "Your background categories") {
@@ -209,7 +209,7 @@ func TestBackgroundUploadsNameClash(t *testing.T) {
 				t.Fatalf("dismissing the clash notice: %d, want a refusal", code)
 			}
 			r.notices.dismiss(noticeBgUploadsTaken)
-			for _, want := range []string{`called "uploads"`, `called "Uploaded" for now`, "Settings › Backgrounds", "Edit…", "another name"} {
+			for _, want := range []string{`Your category "uploads"`, `go into "Uploaded" instead`, "Settings › Backgrounds", "Edit…", "rename yours"} {
 				if !strings.Contains(n.Text, want) {
 					t.Errorf("notice %q lacks %q", n.Text, want)
 				}

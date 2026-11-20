@@ -1,5 +1,6 @@
 <script lang="ts">
   import { iconSrc } from '$lib/utils/packagedIcon';
+  import NoIconButton from '../editor/NoIconButton.svelte';
   import Icon, { addIcon, iconLoaded, listIcons, loadIcon, loadIcons } from '@iconify/svelte';
   import { onDestroy, untrack } from 'svelte';
   import { loadIconNames } from '$lib/icons/iconNames';
@@ -398,14 +399,13 @@
           <img src={iconSrc(iconUrl)} alt="Custom icon" class="custom-icon-preview" />
         </span>
         <span class="custom-icon-label" data-testid="icon-edit-image-label">{iconUrlSummary(iconUrl, $iconLibrary)}</span>
-        <button type="button" class="clear-icon-btn" onclick={clearCustomIcon} title="No icon" aria-label="No icon">
-          <Icon icon="mdi:close" width="18" />
-        </button>
+        <!-- THE No icon button (as TileIconField): the × means close only (CA3-11). -->
+        <NoIconButton onclick={clearCustomIcon} />
       </div>
       <small>Or type an icon's name, for example mdi:server</small>
     {/if}
     {#if deletedNotice}
-      <p class="deleted-notice" role="status" data-testid="icon-deleted-notice">{deletedNotice}</p>
+      <p class="alert-warning deleted-notice" role="status" data-testid="icon-deleted-notice">{deletedNotice}</p>
     {/if}
 
     <div class="icon-input-wrapper">
@@ -539,14 +539,9 @@
 {/if}
 
 <style>
+  /* app.css .alert-warning draws it (CA3-12). */
   .deleted-notice {
     margin: 0;
-    padding: 0.5rem 0.75rem;
-    border: 1px solid var(--color-warning, var(--border));
-    border-radius: 0.375rem;
-    background: var(--bg-tertiary);
-    color: var(--text-primary);
-    font-size: var(--font-small);
   }
 
   .body {
@@ -590,20 +585,6 @@
     flex: 1;
     color: var(--text-primary);
     font-size: var(--font-small);
-  }
-
-  .clear-icon-btn {
-    background: none;
-    border: none;
-    color: var(--text-secondary);
-    cursor: pointer;
-    padding: 0.25rem;
-    display: flex;
-    align-items: center;
-  }
-
-  .clear-icon-btn:hover {
-    color: var(--color-error);
   }
 
   .icon-input-wrapper {

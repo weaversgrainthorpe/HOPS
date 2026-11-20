@@ -305,7 +305,7 @@
 
 <!-- One Search, Category and Sort by for both sections below. -->
 <div class="toolbar top-toolbar" role="group" aria-label="Find icons">
-  <SearchField class="field grow" bind:value={query} bind:input={searchBox} placeholder="Name, or where it is used…"
+  <SearchField class="field grow" bind:value={query} bind:input={searchBox} placeholder="Name, category or where used…"
     found={found.yours.length + found.builtIn.length} total={uploads.length + pool.length} narrowed={filterCategory !== ''}
     across="in Your icons and Built-in icons" />
   <!-- A label of its own (for=), so the list's name is "Category", not its options too. -->

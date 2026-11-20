@@ -25,7 +25,8 @@
     maxLabel?: string;
     /** A quiet line under the slider saying what it does. */
     hint?: string;
-    /** An amount with a unit instead of a percentage (blur: "px"), between min and max. */
+    /** An amount instead of a percentage (blur), between min and max, with its unit word ("" for none:
+     *  blur is a plain number between its ends, None and Heavy; "px" is a developer unit, PW3-24). */
     unit?: string;
     min?: number;
     max?: number;
@@ -84,7 +85,7 @@
     }
   }
 
-  const valueText = $derived(isAmount ? `${shown} ${unit}` : `${Math.round(shown)}%`);
+  const valueText = $derived(isAmount ? (unit ? `${shown} ${unit}` : `${shown}`) : `${Math.round(shown)}%`);
 </script>
 
 <div class="opacity-slider">

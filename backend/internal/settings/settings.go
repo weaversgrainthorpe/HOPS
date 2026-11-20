@@ -344,7 +344,7 @@ var Definitions = []Definition{
 	// block (stickyBars), so a viewer with no session follows it too.
 	{
 		Key: KeyDisplayStickyBars, Type: "bool", Default: "true",
-		Description: "On a short screen (a phone, or a window under about 700 px tall) only the tabs stay; Recently used " +
+		Description: "On a short screen (a phone, or a short window) only the tabs stay; Recently used " +
 			"scrolls away to leave room for your tiles.",
 	},
 	// Read live by every page, through the top-level dateStyle of every public

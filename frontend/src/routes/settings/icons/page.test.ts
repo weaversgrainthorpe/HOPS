@@ -728,7 +728,7 @@ describe('/settings/icons', () => {
 		const note = () => document.querySelector('.offline-note')?.textContent?.replace(/\s+/g, ' ');
 		await waitFor(() =>
 			expect(note()).toContain(
-				'Built-in icons: 3 Dashboard Icons (including light and dark variants of some logos), served by this HOPS server; 1 in the Icon library; 2 Iconify icons in the offline bundle (2 Material Design, 0 Simple Icons).'
+				'The built-in icons (3 app icons and 2 symbols) show with no internet. Your own icons are kept in HOPS.'
 			)
 		);
 		expect(screen.queryByRole('alert')).toBeNull();
@@ -739,7 +739,7 @@ describe('/settings/icons', () => {
 		render(Page);
 		await screen.findByRole('list', { name: 'Your icons' });
 		await waitFor(() =>
-			expect(document.querySelector('.offline-note')?.textContent).toContain("Dashboard Icons and the Icon library: couldn't be counted (server down)")
+			expect(document.querySelector('.offline-note')?.textContent).toContain("the app icons couldn't be counted (server down)")
 		);
 		expect(screen.getByText(/Couldn't load the Dashboard Icons list: server down\./)).toBeTruthy();
 		// The library's Dashboard Icons are still listed.
@@ -750,8 +750,8 @@ describe('/settings/icons', () => {
 		bundled.names = [];
 		render(Page);
 		await screen.findByRole('list', { name: 'Your icons' });
-		expect(screen.getByRole('alert').textContent).toContain('The offline icon set is not loaded');
-		expect(document.querySelector('.offline-note')?.textContent).toContain("Iconify icons in the offline bundle: couldn't be counted.");
+		expect(screen.getByRole('alert').textContent).toContain("HOPS's own symbols didn't load, so icons need the internet. Reload the page.");
+		expect(document.querySelector('.offline-note')?.textContent).toContain("the symbols couldn't be counted");
 	});
 
 	describe('packaged icons', () => {

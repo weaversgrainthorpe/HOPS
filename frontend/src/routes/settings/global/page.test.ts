@@ -320,7 +320,7 @@ describe('/settings/global Animations', () => {
 // "Keep the tabs and Recently used at the top while scrolling" (Task 64): an On/Off in Look & motion,
 // the same control, help and save as every other on/off there.
 describe('/settings/global: keep the tabs at the top', () => {
-	const HELP = 'On a short screen (a phone, or a window under about 700 px tall) only the tabs stay; Recently used scrolls away to leave room for your tiles.';
+	const HELP = 'On a short screen (a phone, or a short window) only the tabs stay; Recently used scrolls away to leave room for your tiles.';
 	const STICKY = { key: 'display.sticky_bars', value: 'true', default: 'true', type: 'bool', description: HELP, restartRequired: false };
 
 	it('shows under Look & motion, On by default with its help, and saves Off', async () => {

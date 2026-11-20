@@ -84,7 +84,7 @@ describe('BackgroundSection renders exactly the capability table', () => {
     render(BackgroundSection, {
       level: 'folder', runtime: { folderAnimationsOn: false, reducedMotion: false }, background: slideshow(), onOpenDashboardSettings: () => {}
     });
-    expect(screen.getByText(/^Pictures show as the first image, still, on this dashboard\./)).toBeInTheDocument();
+    expect(screen.getByText(/^Pictures show as the first picture, still, on this dashboard\./)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Open dashboard settings' })).toBeInTheDocument();
     expect(screen.queryByRole('group', { name: 'Transition effect' })).toBeNull();
     expect(screen.queryByLabelText(/^Rotation interval/)).toBeNull();
@@ -162,7 +162,7 @@ describe('BackgroundSection renders exactly the capability table', () => {
       level: 'dashboard', runtime: { folderAnimationsOn: true, reducedMotion: false }, background: structuredClone(bg)
     });
     expect(screen.getByRole('button', { name: 'Crossfade' }).classList.contains('active')).toBe(true);
-    expect(screen.getByText(/The stored transition \("sparkle"\) isn't one HOPS knows/)).toBeTruthy();
+    expect(screen.getByText(/saved transition \("sparkle"\) isn't one HOPS knows, so it now uses Crossfade/)).toBeTruthy();
     const r = (component as unknown as { build(): { ok: boolean; value?: Background } }).build();
     expect(r.value).toMatchObject({ transition: 'crossfade' });
   });

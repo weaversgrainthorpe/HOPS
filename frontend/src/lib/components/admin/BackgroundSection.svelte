@@ -19,6 +19,7 @@
   import { presetUrl } from '$lib/utils/presetUrl';
   import BackgroundList, { type Picture } from './BackgroundList.svelte';
   import Button from '$lib/components/shared/Button.svelte';
+  import EmptyState from '$lib/components/shared/EmptyState.svelte';
   import SourceTag from '$lib/components/shared/SourceTag.svelte';
   import { BACKGROUND_ONLINE_ONLY_TIP, isOutsideBackground, UPLOADED_BACKGROUND_CATEGORY } from '$lib/backgrounds/backgroundManage';
   import { ONLINE_ONLY } from '$lib/icons/packagedIcons';
@@ -504,14 +505,14 @@
         {#if legacyColourUse && !legacyColourUse.ok}
           <p class="radio-hint-text">{legacyColourUse.problem}</p>
         {:else if onUseAsFolderColour}
-          <button type="button" class="use-colour-btn" onclick={() => onUseAsFolderColour?.()}>Use as folder colour</button>
+          <div><Button variant="secondary" size="small" onclick={() => onUseAsFolderColour?.()}>Use as folder colour</Button></div>
         {/if}
       </div>
     {:else if folderChoice === 'behind' && legacyColour}
       <p class="toggle-hint radio-hint" role="status">The colour background is removed when you save.</p>
     {:else if folderChoice === 'behind' && keptPicture}
       <p class="toggle-hint radio-hint" id="bg-inherit-hint">{caps.inherit.keptHint}</p>
-      <button type="button" class="remove-kept-btn" onclick={() => (backgroundType = 'none')}>Remove it</button>
+      <div class="kept-actions"><Button variant="secondary" size="small" onclick={() => (backgroundType = 'none')}>Remove it</Button></div>
     {/if}
   {:else}
     <div class="inherit-radios" role="radiogroup" aria-label={caps.inherit.groupLabel} aria-describedby={inheritOn ? 'bg-inherit-hint' : undefined}>
@@ -566,15 +567,15 @@
     <!-- svelte-ignore a11y_label_has_associated_control -->
     <label id="image-fit-label">Image fit</label>
     <div class="fit-buttons" role="group" aria-labelledby="image-fit-label" aria-describedby="image-fit-hint">
-      <button class="fit-btn" class:active={backgroundFit === 'cover'} onclick={() => backgroundFit = 'cover'} title="Cover - Image covers entire area (may crop)">
+      <button class="fit-btn" class:active={backgroundFit === 'cover'} onclick={() => backgroundFit = 'cover'}>
         <Icon icon="mdi:arrow-expand-all" width="20" />
         <span>Cover</span>
       </button>
-      <button class="fit-btn" class:active={backgroundFit === 'contain'} onclick={() => backgroundFit = 'contain'} title="Contain - Entire image visible (may have bars)">
+      <button class="fit-btn" class:active={backgroundFit === 'contain'} onclick={() => backgroundFit = 'contain'}>
         <Icon icon="mdi:fit-to-screen" width="20" />
         <span>Contain</span>
       </button>
-      <button class="fit-btn" class:active={backgroundFit === 'fill'} onclick={() => backgroundFit = 'fill'} title="Fill - Stretch to fill (may distort)">
+      <button class="fit-btn" class:active={backgroundFit === 'fill'} onclick={() => backgroundFit = 'fill'}>
         <Icon icon="mdi:arrow-expand" width="20" />
         <span>Fill</span>
       </button>
@@ -599,11 +600,13 @@
 <!-- Overlay darkness and blur, where the level has its own (not folders: one overlay, at canvas level — call 1;
      not a see-through tab: the canvas overlay then comes from the dashboard). -->
 {#if caps.overlayNote === 'seeThroughTab' && (backgroundType === 'image' || backgroundType === 'slideshow')}
-  <p class="overlay-note" role="note" data-overlay-note>
+  <div class="info-box bg-note" role="note" data-overlay-note>
     <Icon icon="mdi:information-outline" width="18" />
-    <span>A see-through tab uses the dashboard's darkness and blur.</span>
-    <span class="overlay-note-kept">This tab's own darkness and blur are kept for when it is solid again.</span>
-  </p>
+    <div>
+      <p>A see-through tab uses the dashboard's darkness and blur.</p>
+      <p>This tab's own darkness and blur are kept for when it is solid again.</p>
+    </div>
+  </div>
 {/if}
 {#if caps.overlay && (backgroundType === 'image' || backgroundType === 'slideshow')}
   <OpacitySlider
@@ -623,7 +626,7 @@
     opacity={overlayBlur}
     defaultValue={10}
     resetValue={10}
-    unit="px"
+    unit=""
     min={0}
     max={20}
     minLabel="None"
@@ -662,24 +665,23 @@
 {#if backgroundType === 'slideshow'}
   {#if caps.motionNotes.length > 0}
     <!-- The motion controls would have no effect here; say why, and keep their stored values. -->
-    <div class="motion-notes" data-motion-notes>
+    <div class="info-box bg-note" data-motion-notes>
+      <Icon icon="mdi:information-outline" width="18" />
+      <div>
       {#each caps.motionNotes as note (note)}
         <p class="motion-note" role="note">
-          <Icon icon="mdi:pause-circle-outline" width="18" />
           {#if note === 'folderAnimationsOff'}
-            <span>Pictures show as the first image, still, on this dashboard. Turn on Moving folder backgrounds in this dashboard's settings (Edit dashboard › Settings) to play them.</span>
+            Pictures show as the first picture, still, on this dashboard. Turn on Moving folder backgrounds in this dashboard's settings (Edit dashboard › Settings) to play them.
           {:else}
-            <span>Pictures show as the first image, still, on this device, because it asks for reduced motion. Turn off reduced motion in the device's settings to play them.</span>
+            Pictures show as the first picture, still, on this device, because it asks for reduced motion. Turn off reduced motion in the device's settings to play them.
           {/if}
         </p>
         {#if note === 'folderAnimationsOff' && onOpenDashboardSettings}
-          <button type="button" class="open-settings-btn" onclick={() => onOpenDashboardSettings?.()}>
-            <Icon icon="mdi:cog-outline" width="16" />
-            Open dashboard settings
-          </button>
+          <div><Button variant="secondary" size="small" icon="mdi:cog-outline" onclick={() => onOpenDashboardSettings?.()}>Open dashboard settings</Button></div>
         {/if}
       {/each}
-      <p class="motion-note-kept">The slideshow's interval and transition are kept as they are.</p>
+      <p>The slideshow's interval and transition are kept as they are.</p>
+      </div>
     </div>
   {/if}
   {#if caps.interval}
@@ -696,8 +698,8 @@
     </span>
     <p class="hint" id="interval-hint">{BACKGROUND_HINTS.interval(INTERVAL_MIN, INTERVAL_MAX)}</p>
     {#if intervalNormalised !== null}
-      <p class="field-note" role="status">
-        The stored interval ({intervalNormalised}) is outside {INTERVAL_MIN}–{INTERVAL_MAX} s; it is used as {clampInterval(background?.interval)} s and saved that way.
+      <p class="alert-warning field-note" role="status">
+        This slideshow was set to change every {intervalNormalised} {Number(intervalNormalised) === 1 ? 'second' : 'seconds'}, {Number(intervalNormalised) < INTERVAL_MIN ? 'faster' : 'slower'} than HOPS allows, so it now changes every {clampInterval(background?.interval)} seconds. Save to keep that.
       </p>
     {/if}
   </div>
@@ -708,93 +710,93 @@
     <!-- svelte-ignore a11y_label_has_associated_control -->
     <label id="transition-effect-label">Transition effect</label>
     <div class="transition-buttons" role="group" aria-labelledby="transition-effect-label" aria-describedby="transition-effect-hint">
-      <button class="transition-btn" class:active={transitionEffect === 'crossfade'} onclick={() => transitionEffect = 'crossfade'} title="Crossfade">
+      <button class="transition-btn" class:active={transitionEffect === 'crossfade'} onclick={() => transitionEffect = 'crossfade'}>
         <Icon icon="mdi:blur" width="20" />
         <span>Crossfade</span>
       </button>
-      <button class="transition-btn" class:active={transitionEffect === 'slide'} onclick={() => transitionEffect = 'slide'} title="Slide right">
+      <button class="transition-btn" class:active={transitionEffect === 'slide'} onclick={() => transitionEffect = 'slide'}>
         <Icon icon="mdi:arrow-right-bold" width="20" />
         <span>Slide</span>
       </button>
-      <button class="transition-btn" class:active={transitionEffect === 'slide-up'} onclick={() => transitionEffect = 'slide-up'} title="Slide up">
+      <button class="transition-btn" class:active={transitionEffect === 'slide-up'} onclick={() => transitionEffect = 'slide-up'}>
         <Icon icon="mdi:arrow-up-bold" width="20" />
         <span>Slide up</span>
       </button>
-      <button class="transition-btn" class:active={transitionEffect === 'slide-down'} onclick={() => transitionEffect = 'slide-down'} title="Slide down">
+      <button class="transition-btn" class:active={transitionEffect === 'slide-down'} onclick={() => transitionEffect = 'slide-down'}>
         <Icon icon="mdi:arrow-down-bold" width="20" />
         <span>Slide down</span>
       </button>
-      <button class="transition-btn" class:active={transitionEffect === 'zoom'} onclick={() => transitionEffect = 'zoom'} title="Zoom in">
+      <button class="transition-btn" class:active={transitionEffect === 'zoom'} onclick={() => transitionEffect = 'zoom'}>
         <Icon icon="mdi:magnify-plus" width="20" />
         <span>Zoom in</span>
       </button>
-      <button class="transition-btn" class:active={transitionEffect === 'zoom-out'} onclick={() => transitionEffect = 'zoom-out'} title="Zoom out">
+      <button class="transition-btn" class:active={transitionEffect === 'zoom-out'} onclick={() => transitionEffect = 'zoom-out'}>
         <Icon icon="mdi:magnify-minus" width="20" />
         <span>Zoom out</span>
       </button>
-      <button class="transition-btn" class:active={transitionEffect === 'fade-black'} onclick={() => transitionEffect = 'fade-black'} title="Fade to black">
+      <button class="transition-btn" class:active={transitionEffect === 'fade-black'} onclick={() => transitionEffect = 'fade-black'}>
         <Icon icon="mdi:circle" width="20" />
         <span>Fade black</span>
       </button>
-      <button class="transition-btn" class:active={transitionEffect === 'blur'} onclick={() => transitionEffect = 'blur'} title="Blur">
+      <button class="transition-btn" class:active={transitionEffect === 'blur'} onclick={() => transitionEffect = 'blur'}>
         <Icon icon="mdi:blur-radial" width="20" />
         <span>Blur</span>
       </button>
-      <button class="transition-btn" class:active={transitionEffect === 'flip'} onclick={() => transitionEffect = 'flip'} title="Flip">
+      <button class="transition-btn" class:active={transitionEffect === 'flip'} onclick={() => transitionEffect = 'flip'}>
         <Icon icon="mdi:rotate-3d-variant" width="20" />
         <span>Flip</span>
       </button>
-      <button class="transition-btn" class:active={transitionEffect === 'swirl'} onclick={() => transitionEffect = 'swirl'} title="Swirl">
+      <button class="transition-btn" class:active={transitionEffect === 'swirl'} onclick={() => transitionEffect = 'swirl'}>
         <Icon icon="mdi:rotate-right" width="20" />
         <span>Swirl</span>
       </button>
-      <button class="transition-btn" class:active={transitionEffect === 'wipe'} onclick={() => transitionEffect = 'wipe'} title="Wipe">
+      <button class="transition-btn" class:active={transitionEffect === 'wipe'} onclick={() => transitionEffect = 'wipe'}>
         <Icon icon="mdi:chevron-double-right" width="20" />
         <span>Wipe</span>
       </button>
-      <button class="transition-btn" class:active={transitionEffect === 'curtain'} onclick={() => transitionEffect = 'curtain'} title="Curtain">
+      <button class="transition-btn" class:active={transitionEffect === 'curtain'} onclick={() => transitionEffect = 'curtain'}>
         <Icon icon="mdi:curtains" width="20" />
         <span>Curtain</span>
       </button>
-      <button class="transition-btn" class:active={transitionEffect === 'circle'} onclick={() => transitionEffect = 'circle'} title="Circle reveal">
+      <button class="transition-btn" class:active={transitionEffect === 'circle'} onclick={() => transitionEffect = 'circle'}>
         <Icon icon="mdi:circle-outline" width="20" />
         <span>Circle</span>
       </button>
-      <button class="transition-btn" class:active={transitionEffect === 'diamond'} onclick={() => transitionEffect = 'diamond'} title="Diamond reveal">
+      <button class="transition-btn" class:active={transitionEffect === 'diamond'} onclick={() => transitionEffect = 'diamond'}>
         <Icon icon="mdi:rhombus-outline" width="20" />
         <span>Diamond</span>
       </button>
-      <button class="transition-btn" class:active={transitionEffect === 'dissolve'} onclick={() => transitionEffect = 'dissolve'} title="Dissolve">
+      <button class="transition-btn" class:active={transitionEffect === 'dissolve'} onclick={() => transitionEffect = 'dissolve'}>
         <Icon icon="mdi:grain" width="20" />
         <span>Dissolve</span>
       </button>
-      <button class="transition-btn" class:active={transitionEffect === 'flash'} onclick={() => transitionEffect = 'flash'} title="Flash">
+      <button class="transition-btn" class:active={transitionEffect === 'flash'} onclick={() => transitionEffect = 'flash'}>
         <Icon icon="mdi:white-balance-sunny" width="20" />
         <span>Flash</span>
       </button>
-      <button class="transition-btn" class:active={transitionEffect === 'glitch'} onclick={() => transitionEffect = 'glitch'} title="Glitch">
+      <button class="transition-btn" class:active={transitionEffect === 'glitch'} onclick={() => transitionEffect = 'glitch'}>
         <Icon icon="mdi:television-classic" width="20" />
         <span>Glitch</span>
       </button>
       {#if caps.kenBurns}
-      <button class="transition-btn" class:active={transitionEffect === 'kenburns'} onclick={() => transitionEffect = 'kenburns'} title="Ken Burns">
+      <button class="transition-btn" class:active={transitionEffect === 'kenburns'} onclick={() => transitionEffect = 'kenburns'}>
         <Icon icon="mdi:movie" width="20" />
         <span>Ken Burns</span>
       </button>
       {/if}
-      <button class="transition-btn" class:active={transitionEffect === 'none'} onclick={() => transitionEffect = 'none'} title="Instant">
+      <button class="transition-btn" class:active={transitionEffect === 'none'} onclick={() => transitionEffect = 'none'}>
         <Icon icon="mdi:flash-off" width="20" />
         <span>Instant</span>
       </button>
-      <button class="transition-btn special" class:active={transitionEffect === 'random'} onclick={() => transitionEffect = 'random'} title="Random - picks a different transition each time">
+      <button class="transition-btn special" class:active={transitionEffect === 'random'} onclick={() => transitionEffect = 'random'}>
         <Icon icon="mdi:shuffle-variant" width="20" />
         <span>Random</span>
       </button>
     </div>
     <p class="hint" id="transition-effect-hint">{BACKGROUND_HINTS.transition}</p>
     {#if transitionNormalised !== null}
-      <p class="field-note" role="status">
-        The stored transition ("{transitionNormalised}") isn't one HOPS knows; it is used as Crossfade and saved that way.
+      <p class="alert-warning field-note" role="status">
+        This slideshow's saved transition ("{transitionNormalised}") isn't one HOPS knows, so it now uses Crossfade. Save to keep that.
       </p>
     {/if}
   </div>
@@ -819,8 +821,8 @@
       onSelect={(v) => (transitionDuration = v ?? DURATION_DEFAULT)}
     />
     {#if durationNormalised !== null}
-      <p class="field-note" role="status">
-        The stored transition duration ({durationNormalised}) is outside {DURATION_MIN}–{DURATION_MAX} s; it is used as {clampDuration(background?.transitionDuration)} s and saved that way.
+      <p class="alert-warning field-note" role="status">
+        This slideshow's transition was set to take {durationNormalised} {Number(durationNormalised) === 1 ? 'second' : 'seconds'}, {Number(durationNormalised) < DURATION_MIN ? 'shorter' : 'longer'} than HOPS allows, so it now takes {clampDuration(background?.transitionDuration)} seconds. Save to keep that.
       </p>
     {/if}
   </div>
@@ -884,7 +886,7 @@
             {:else}
               <span class="unsafe-note" title={imageUrl}>Can't be used</span>
             {/if}
-            <button class="remove-btn" onclick={() => handleRemoveFromSlideshow(index)} title="Remove">
+            <button type="button" class="remove-btn" onclick={() => handleRemoveFromSlideshow(index)} title="Remove picture {index + 1}" aria-label="Remove picture {index + 1}">
               <Icon icon="mdi:close" width="16" />
             </button>
             <span class="image-index">{index + 1}</span>
@@ -892,7 +894,7 @@
         {/each}
       </div>
     {:else}
-      <div class="empty-state"><p>No pictures chosen yet. Click Add to slideshow on pictures below, upload your own, or add one From address.</p></div>
+      <EmptyState text="No pictures chosen yet. Click Add to slideshow on pictures below, upload your own, or add one From address." />
     {/if}
     {#if unsafeImages.length > 0}
       <p class="field-error" role="alert">
@@ -952,10 +954,16 @@
     text-align: center;
   }
 
+  /* A warning about a stored value: app.css .alert-warning; this only spaces it (CA3-12). */
   .field-note {
     margin: 0.35rem 0 0;
-    font-size: var(--font-tiny);
-    color: var(--color-warning);
+  }
+  /* Information in the dialog: app.css .info-box; this only spaces it (CA3-12). */
+  .bg-note {
+    margin: 0 0 1rem;
+  }
+  .kept-actions {
+    margin-top: 0.35rem;
   }
 
   .form-group label {
@@ -1040,93 +1048,9 @@
     font-size: var(--font-small);
     color: var(--text-secondary);
   }
-  .use-colour-btn,
-  .remove-kept-btn {
-    background: var(--bg-tertiary);
-    border: 1px solid var(--border);
-    color: var(--text-primary);
-    border-radius: 0.375rem;
-    padding: 0.4rem 0.8rem;
-    font-size: var(--font-small);
-    cursor: pointer;
-  }
-  .remove-kept-btn {
+  .motion-note + .motion-note,
+  .bg-note :global(.btn-sm) {
     margin-top: 0.5rem;
-  }
-  .use-colour-btn:hover,
-  .remove-kept-btn:hover {
-    border-color: var(--accent);
-  }
-
-  /* In place of the slideshow motion controls where they would have no effect. */
-  .motion-notes {
-    margin: 0 0 1.25rem;
-    padding: 0.75rem 1rem;
-    border: 1px solid var(--border);
-    border-left: 3px solid var(--accent);
-    border-radius: 0.5rem;
-    background: var(--bg-tertiary);
-  }
-  .motion-note {
-    display: flex;
-    align-items: flex-start;
-    gap: 0.5rem;
-    margin: 0 0 0.5rem;
-    color: var(--text-primary);
-    font-size: var(--font-small);
-    line-height: 1.45;
-  }
-  .motion-note :global(svg) {
-    flex-shrink: 0;
-    margin-top: 0.1rem;
-    color: var(--accent-text);
-  }
-  .motion-note-kept {
-    margin: 0.5rem 0 0;
-    color: var(--text-secondary);
-    font-size: var(--font-small);
-  }
-  .open-settings-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.35rem;
-    margin: 0 0 0.5rem 1.6rem;
-    background: var(--bg-secondary);
-    border: 1px solid var(--border);
-    color: var(--text-primary);
-    border-radius: 0.375rem;
-    padding: 0.4rem 0.8rem;
-    font-size: var(--font-small);
-    cursor: pointer;
-  }
-  .open-settings-btn:hover {
-    border-color: var(--accent);
-  }
-
-  .overlay-note {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: flex-start;
-    gap: 0.25rem 0.5rem;
-    margin: 0 0 1.25rem;
-    padding: 0.6rem 0.9rem;
-    border: 1px solid var(--border);
-    border-left: 3px solid var(--accent);
-    border-radius: 0.5rem;
-    background: var(--bg-tertiary);
-    color: var(--text-primary);
-    font-size: var(--font-small);
-  }
-  .overlay-note :global(svg) {
-    flex-shrink: 0;
-    margin-top: 0.1rem;
-    color: var(--accent-text);
-  }
-  .overlay-note-kept {
-    flex-basis: 100%;
-    padding-left: 1.6rem;
-    color: var(--text-secondary);
-    font-size: var(--font-small);
   }
 
   .label-hint {

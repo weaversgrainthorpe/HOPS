@@ -124,7 +124,7 @@
 
 {#if open}
   {@const cd = open}
-  <Modal id="category-delete" title={`Delete "${cd.category.name}"?`} titleIcon="mdi:folder-remove-outline" onClose={() => (open = null)} size="small" {zIndex}>
+  <Modal id="category-delete" title={`Delete "${cd.category.name}"?`} titleIcon="mdi:alert-circle-outline" onClose={() => (open = null)} size="small" {zIndex}>
     <form id="category-delete-form" class="dialog-form" onsubmit={(e) => { e.preventDefault(); void run(cd.category, target); }}>
       <p>{describe ? describe(cd.category, cd.count) : `"${cd.category.name}" has ${many(cd.count)}. ${capital(noun.many)} are never deleted with their category: choose where they go.`}</p>
       <div class="field">

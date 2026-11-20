@@ -52,10 +52,10 @@ function open() {
 }
 
 describe('IconEditModal', () => {
-	it('the × beside the picture is "No icon" (tooltip and name) and removes the icon', async () => {
+	it('beside the picture is THE No icon button (labelled, never a bare ×), and it removes the icon', async () => {
 		const p = open();
 		const x = screen.getByRole('button', { name: 'No icon' });
-		expect(x.getAttribute('title')).toBe('No icon');
+		expect(x.textContent?.trim()).toBe('No icon');
 		await fireEvent.click(x);
 		expect(p.onIconUrlChange).toHaveBeenCalledWith(undefined);
 		expect(p.onIconChange).toHaveBeenCalledWith(undefined);

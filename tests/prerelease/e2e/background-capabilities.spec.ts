@@ -95,7 +95,7 @@ async function openDashboardBackground(page: Page) {
   return dlg.getByRole('tabpanel', { name: 'Background' });
 }
 
-const FOLDER_NOTE = "Pictures show as the first image, still, on this dashboard. Turn on Moving folder backgrounds in this dashboard's settings (Edit dashboard › Settings) to play them.";
+const FOLDER_NOTE = "Pictures show as the first picture, still, on this dashboard. Turn on Moving folder backgrounds in this dashboard's settings (Edit dashboard › Settings) to play them.";
 const REDUCED_NOTE = /on this device, because it asks for reduced motion/;
 
 /** The full set of slideshow motion controls is (shown = true) or is not on screen. */

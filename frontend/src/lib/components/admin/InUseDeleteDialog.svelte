@@ -67,7 +67,7 @@
   let shown = $derived(places.map((p, i) => listed(p.label, p.usage, i)));
 </script>
 
-<Modal {id} {title} titleIcon="mdi:alert-outline" onClose={oncancel} size="medium" {zIndex}>
+<Modal {id} {title} titleIcon="mdi:alert-circle-outline" onClose={oncancel} size="medium" {zIndex}>
   <div class="dialog-form">
     <p>{#if note}{note}{' '}{/if}It is used by {places.length === 1 ? 'this place' : `these ${places.length} places`}:</p>
     <PlacesList label="Where it is used" places={shown} onlocate={oncancel} />

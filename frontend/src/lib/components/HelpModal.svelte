@@ -359,7 +359,7 @@
               <div>
                 <strong>Network discovery</strong>
                 <p>Point HOPS at your home network and let it find what's already running. Tell it which addresses to look at (a range like 192.168.1.1-254, a whole network like 192.168.1.0/24, or single addresses, in any mix), pick how thorough to be, and it comes back with a list of everything it spotted. Tick through what you actually want and HOPS adds them to your dashboard, in sensible folders. Scan again later to see what's new, changed or gone. Open <strong>Settings › Discovery</strong>. It's a head start, not magic — what it finds depends on your network and what's blocking it, so expect a few misses and a few false matches. Nothing lands on your dashboard until you accept it.</p>
-                <p>Each thing it finds has a category, and each category becomes a folder when you add them. To add your own, click <strong>Manage categories</strong> at the top of <strong>Settings › Discovery › Detectors</strong>, then type a name and click Add category; Edit category then opens, where you can choose an icon, or leave it with none (a category's icon is optional). Its icon shows on scan results and on the folder it becomes. Edit… beside one changes its name and icon (No icon removes it); Delete deletes it. A category in use is only deleted once you choose where its detectors and results go.</p>
+                <p>Each thing it finds has a category, and each category becomes a folder when you add its tiles. To add, rename or delete a category, click <strong>Manage categories</strong> on <strong>Settings › Discovery › Detectors</strong>. A category can have its own icon.</p>
                 <p><em>Running HOPS in Docker? By default, Docker containers can't "see" the kinds of broadcasts smart TVs, Sonos, and AirPlay use to announce themselves — that's a Docker quirk, not a HOPS one. Port scanning and subdomain lookups still work fine. For full coverage on Linux, run with <code>network_mode: host</code>. The Installation &amp; Deployment Guide has the full picture.</em></p>
               </div>
             </div>
@@ -416,7 +416,7 @@
               <Icon icon="mdi:shape-outline" width="24" />
               <div>
                 <strong>Icon and background categories</strong>
-                <p>Every category can have its own icon (optional). To add your own, click <strong>Manage categories</strong> at the top of Settings › Icons or Settings › Backgrounds, then type a name and click Add category; Edit category then opens, where you can choose an icon, or leave it with none. Edit… changes a category's name and icon (No icon removes it); Delete deletes it. The two lists are separate from each other.</p>
+                <p>Sort your icons and backgrounds into categories. To add, rename or delete one, click <strong>Manage categories</strong> on <strong>Settings › Icons</strong> or <strong>Settings › Backgrounds</strong>. A category can have its own icon.</p>
               </div>
             </div>
             <div class="feature">
@@ -472,7 +472,7 @@
               <Icon icon="mdi:page-layout-header" width="24" />
               <div>
                 <strong>Tabs at the top</strong>
-                <p>On a long dashboard the tabs stay at the top while you scroll, and so does Recently used, except on a short screen (a phone, or a window under about 700 px tall), where only the tabs stay. Turn it off in Settings › Global settings › Look & motion › Keep the tabs and Recently used at the top while scrolling.</p>
+                <p>On a long dashboard the tabs stay at the top while you scroll, and so does Recently used, except on a short screen (a phone, or a short window), where only the tabs stay. Turn it off in Settings › Global settings › Look & motion › Keep the tabs and Recently used at the top while scrolling.</p>
               </div>
             </div>
             <div class="feature">

@@ -112,11 +112,11 @@ test.describe('Settings › Icons', () => {
 		await page.getByLabel('Choose icon images to upload').setInputFiles({ name: `${p}.png`, mimeType: 'image/png', buffer: Buffer.from('not an image') });
 		const alert = page.getByRole('alert').filter({ hasText: 'The upload failed.' });
 		await expect(alert).toBeVisible();
-		await expect(alert).toContainText(`${p}.png: failed: This picture can't be used: the file is damaged or isn't a picture HOPS can read`);
+		await expect(alert).toContainText(`${p}.png: not uploaded: This picture can't be used: the file is damaged or isn't a picture HOPS can read`);
 		// And a server failure is shown too, never swallowed.
 		await page.route((u) => u.pathname === '/api/icons/upload', (route) => route.fulfill({ status: 500, json: { error: 'disk full' } }));
 		await page.getByLabel('Choose icon images to upload').setInputFiles(png(`${p}-2.png`));
-		await expect(page.getByRole('alert').filter({ hasText: `${p}-2.png: failed: disk full` })).toBeVisible();
+		await expect(page.getByRole('alert').filter({ hasText: `${p}-2.png: not uploaded: disk full` })).toBeVisible();
 		await trackByPrefix(page, p);
 		await expect(grid(page).getByText(p)).toHaveCount(0);
 	});
@@ -426,7 +426,7 @@ test.describe('Settings › Icons', () => {
 	test('the offline note gives the bundled counts and links to Global settings › Uploads', async ({ page }) => {
 		await openIcons(page);
 		// The exact counts are checked in packaged-icons.spec.ts.
-		await expect(page.getByTestId('shipped-counts')).toContainText(/Built-in icons: [\d,]+ Dashboard Icons .* [\d,]+ Iconify icons in the offline bundle/s);
+		await expect(page.getByTestId('shipped-counts')).toContainText(/The built-in icons \([\d,]+ app icons and [\d,]+ symbols\) show with no internet/);
 		await page.getByRole('link', { name: 'Settings › Global settings › Uploads' }).click();
 		await expect(page).toHaveURL(/\/settings\/global#uploads$/);
 		await expect(page.getByRole('heading', { name: 'Uploads' })).toBeVisible();

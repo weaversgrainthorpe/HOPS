@@ -441,8 +441,8 @@ describe('BackgroundConfigModal at every level', () => {
       const { onSave } = open('tab', { type: 'slideshow', images: imgs, interval: 0.1, transitionDuration: 1e9 });
       expect(interval().value).toBe('5');
       expect(duration().value).toBe('5');
-      expect(screen.getByText(/stored interval \(0\.1\) is outside 5–3600 s; it is used as 5 s/i)).toBeInTheDocument();
-      expect(screen.getByText(/stored transition duration \(1000000000\) is outside 0\.5–5 s; it is used as 5 s/i)).toBeInTheDocument();
+      expect(screen.getByText(/set to change every 0\.1 seconds, faster than HOPS allows, so it now changes every 5 seconds\. Save to keep that\./i)).toBeInTheDocument();
+      expect(screen.getByText(/set to take 1000000000 seconds, longer than HOPS allows, so it now takes 5 seconds\. Save to keep that\./i)).toBeInTheDocument();
       await save();
       expect(onSave).toHaveBeenCalledTimes(1);
       expect(onSave.mock.calls[0][0]).toEqual({ type: 'slideshow', images: imgs, interval: 5, transitionDuration: 5 });

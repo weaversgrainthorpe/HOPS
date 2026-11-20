@@ -34,7 +34,9 @@ describe('one way to choose an icon', () => {
 
 	it('no dialog draws its own icon row: the summary and No icon are TileIconField’s', () => {
 		expect(using(/class="icon-summary"/)).toEqual(['lib/components/admin/TileIconField.svelte']);
-		expect(using(/<NoIconButton\b/)).toEqual(['lib/components/admin/TileIconField.svelte']);
+		// THE No icon button: the icon field's, and the icon editor's own (beside its chosen picture,
+		// consistency audit 3 CA3-11: never a bare ×).
+		expect(using(/<NoIconButton\b/)).toEqual(['lib/components/admin/IconEditModal.svelte', 'lib/components/admin/TileIconField.svelte']);
 	});
 
 	it('every place that sets an icon draws THE icon field', () => {

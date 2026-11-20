@@ -147,7 +147,7 @@
 </div>
 
 {#if deletedPicture}
-  <p class="field-note" role="status" data-testid="icon-deleted-note">That icon ("{deletedPicture}") was deleted. Choose another, or No icon.</p>
+  <p class="alert-warning field-note" role="status" data-testid="icon-deleted-note">That icon ("{deletedPicture}") was deleted. Choose another, or No icon.</p>
 {/if}
 
 {#if foundCandidate && iconUrl && !(noIcon && !emptyIsNoIcon)}
@@ -176,10 +176,9 @@
     display: inline-flex;
     color: var(--color-warning-text);
   }
+  /* app.css .alert-warning draws it; this only spaces it (CA3-12: one look for one kind of note). */
   .field-note {
     margin: 0.35rem 0 0;
-    color: var(--color-warning-text);
-    font-size: var(--font-small);
   }
   .found-note {
     display: block;

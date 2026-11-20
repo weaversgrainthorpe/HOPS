@@ -77,19 +77,17 @@
 {/if}
 
 <section class="block note" aria-labelledby="offline-heading">
-  <h3 id="offline-heading" class="sub-title">Offline</h3>
+  <h3 id="offline-heading" class="sub-title">Working with no internet</h3>
   <p class="offline-note" data-testid="shipped-counts">
-    Built-in icons:
-    {#if built.info}{formatCount(built.info.dashboardCount)} Dashboard Icons (including light and dark variants of some logos), served by this HOPS server;
-      {formatCount(built.info.presetRows)} in the Icon library;{:else if built.infoError}Dashboard Icons and the Icon library: couldn't be counted ({built.infoError});{:else}Dashboard Icons and the Icon library: counting…;{/if}
-    {#if bundledCount > 0}{formatCount(bundledCount)} Iconify icons in the offline bundle ({formatCount(bundledCounts.mdi)} Material Design, {formatCount(bundledCounts['simple-icons'])} Simple Icons).{:else}Iconify icons in the offline bundle: couldn't be counted.{/if}
-  </p>
-  <p class="offline-note">
-    Dashboard Icons and the offline bundle draw with no internet connection; uploaded icons are stored on this HOPS server. Any other
-    Iconify name, including an icon from the Icon library that is not in the offline bundle, is fetched from the internet when first used.
+    {#if built.info && bundledCount > 0}
+      The built-in icons ({formatCount(built.info.dashboardCount)} app icons and {formatCount(bundledCount)} symbols) show with no internet.
+    {:else}
+      The built-in icons show with no internet{#if built.infoError}, but the app icons couldn't be counted ({built.infoError}){:else if !built.info} (counting the app icons…){/if}{#if bundledCount === 0}; the symbols couldn't be counted{/if}.
+    {/if}
+    Your own icons are kept in HOPS. Any other icon name you type needs the internet the first time it shows.
   </p>
   {#if bundledCount === 0}
-    <p class="field-error" role="alert">The offline icon set is not loaded in this page, so interface icons need the internet. Reload the page; if it stays, the HOPS build is incomplete.</p>
+    <p class="field-error" role="alert">HOPS's own symbols didn't load, so icons need the internet. Reload the page. If this stays, reinstall HOPS the way you installed it.</p>
   {/if}
 </section>
 

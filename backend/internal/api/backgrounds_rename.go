@@ -126,10 +126,8 @@ func (r *Router) bgUploadsClashNotice() (notice, bool) {
 	}
 	return notice{
 		ID: noticeBgUploadsTaken,
-		Text: "One of your own background categories is called \"" + taken + "\", the name of HOPS's built-in category for uploads, " +
-			"so the built-in one is called \"" + uploadedBackgroundCategoryOld + "\" for now. Uploads from a background picker go into \"" +
-			uploadedBackgroundCategoryOld + "\", not into yours. To fix it, open Settings › Backgrounds, click Manage categories " +
-			"at the top of the page, then click Edit… beside \"" + taken + "\" and give it another name.",
+		Text: "Your category \"" + taken + "\" has the same name as HOPS's own, so new uploads go into \"" +
+			uploadedBackgroundCategoryOld + "\" instead. To fix it, open Settings › Backgrounds › Manage categories and rename yours with Edit….",
 		Level: "warning",
 		// It can't be dismissed: it goes when the clash is fixed (never hidden while it lasts).
 		Sticky: true,

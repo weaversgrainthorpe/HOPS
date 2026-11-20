@@ -703,7 +703,7 @@ func TestStickyBarsSettingDefaultsOn(t *testing.T) {
 	if def.Type != "bool" || def.Default != "true" || def.RestartRequired {
 		t.Fatalf("definition = %+v, want bool, default true, applies live", def)
 	}
-	want := "On a short screen (a phone, or a window under about 700 px tall) only the tabs stay; Recently used scrolls away to leave room for your tiles."
+	want := "On a short screen (a phone, or a short window) only the tabs stay; Recently used scrolls away to leave room for your tiles."
 	if def.Description != want {
 		t.Fatalf("description = %q, want %q", def.Description, want)
 	}
