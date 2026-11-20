@@ -114,6 +114,7 @@
   import ResizeHandles from '../editor/ResizeHandles.svelte';
   import EditHandle from '../editor/EditHandle.svelte';
   import TickBox from '../editor/TickBox.svelte';
+  import { phoneScreen } from '$lib/stores/phoneScreen';
   import BackgroundFailedBadge from '../background/BackgroundFailedBadge.svelte';
   import { revealNote } from '$lib/utils/revealNote';
 
@@ -212,10 +213,10 @@
   /** Every item edits the same way: the handle and a double-click open the folder dialog. */
   const edit = () => openDialog({ kind: 'folder', id: folder.id });
   /**
-   * Editing on a phone (Task 91): the folder's one ⋯ (in its pencil's place) opens its menu at the button, and its
+   * Editing on a phone (Task 91: the stacked canvas at 480 px or narrower): the folder's one ⋯ (in its pencil's place) opens its menu at the button, and its
    * tick box shows only while something is ticked (its icon shows in its slot meanwhile, as in view mode).
    */
-  const phoneEdit = $derived(editing && $canvasStacked);
+  const phoneEdit = $derived(editing && $canvasStacked && $phoneScreen);
   const showTicks = $derived(!phoneEdit || $ticking);
   const onHandle = (b: HTMLElement) => (phoneEdit ? openNodeMenuAt(b, folder.id) : edit());
   const dragging = $derived(editing && ($drag?.ids.includes(folder.id) ?? false));
@@ -994,6 +995,8 @@
 
 <!-- The icon's slot at the start of a title bar or tab (owner ruling 2026-11-19): its icon in view mode; in edit
      mode its tick box in the same box (the icon kept, unseen, so the slot is exactly as wide), so nothing moves.
+     On a phone the tick box is there only while something is ticked (⋯ › Tick ticks the first, Task 91): until
+     then the slot is as in view mode, and a folder with no icon moves its name over when ticking starts.
      At least 24 px (the tick box) in both modes, the icon centred in it. A folder with no icon has no slot in view
      mode; in edit mode its tick box takes that place and the name starts after it (the owner accepted this). -->
 {#snippet iconSlot(tab: boolean, compact = false)}
@@ -1194,7 +1197,8 @@
         </div>
       {:else if inner?.paged?.pageBar && arrowsCantFit}
         <!-- No room for its ‹ › (a deep chain on the narrowest phone): the note, in place of its icon, name and
-             arrows; a tap shows the next page. Its close stays. In edit mode its tick box is still there, first
+             arrows; a tap shows the next page. Its close stays. In edit mode its tick box is still there, first (on a phone, only while something is ticked; ⋯ › Tick
+             ticks the first, Task 91)
              (as a folder with no icon: the note starts after it), so the folder can always be ticked (R11). -->
         {#if editing && showTicks}
           <span class="icon-slot no-icon editing"><TickBox id={folder.id} name={boxName} checked={selected} placement="inline" /></span>

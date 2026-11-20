@@ -331,13 +331,9 @@ test.describe('edit mode on or off moves nothing with the tabs kept at the top',
       await same('entering edit mode again');
       await node(page, f.id('target')).hover();
       const box = node(page, f.id('target')).locator(':scope > [data-tick-box]');
-      const options = node(page, f.id('target')).locator(':scope > [data-options-handle]');
-      if (size.width < 768) {
-        // The phone (stacked) layout (Task 91): no tick box until something is ticked; ⋯ › Tick ticks it.
-        await expect(box).toHaveCount(0);
-        await options.click();
-        await page.getByRole('menuitem', { name: 'Tick' }).click();
-      } else await box.click();
+      // (600 px is not a phone: its tick boxes show as on a computer; Task 91's ⋯ is 480 px and narrower.)
+      await expect(node(page, f.id('target')).locator(':scope > [data-options-handle]')).toHaveCount(0);
+      await box.click();
       await expect(box).toHaveAttribute('aria-checked', 'true');
       await expect(page.getByRole('toolbar', { name: 'Selection' })).toBeVisible();
       await same('ticking a tile');

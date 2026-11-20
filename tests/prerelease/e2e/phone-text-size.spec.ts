@@ -355,6 +355,8 @@ test.describe('the text-size buttons on phones', () => {
     await reveal(page, '320');
     while (await up(page).isEnabled()) await up(page).click();
     expect(await page.evaluate(() => getComputedStyle(document.documentElement).fontSize)).toBe('20px');
+    // The open menu holds at 320 with the largest text (its widest row: Text size and the two A buttons).
+    await menuHolds(page, '320, largest text, open');
     await phoneBarHolds(page, '320, largest text', { whole: true });
     await closeMenu(page);
     expect(await sideways(page), '320, largest text: no sideways scroll').toBeLessThanOrEqual(0);

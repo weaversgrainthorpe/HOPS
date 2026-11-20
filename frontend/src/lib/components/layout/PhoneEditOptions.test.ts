@@ -1,6 +1,7 @@
 // Task 91: editing on a phone (the stacked canvas), each tile and folder shows one ⋯ ("Options for <name>")
 // in place of its tick box and pencil; ⋯ opens the item's own menu (NodeContextMenu) at the button; its
-// Tick item ticks it, and while anything is ticked the tick boxes come back. Not stacked: unchanged.
+// Tick item ticks it, and while anything is ticked the tick boxes come back. Phones only (480 px and narrower):
+// a stacked canvas on a wider screen (481–767 px) keeps its tick boxes and pencils, as does a grid canvas.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render, screen, fireEvent, cleanup } from '@testing-library/svelte';
 import { tick } from 'svelte';
@@ -18,6 +19,14 @@ import { setLayout, resetEditor, startSession, tile, folder, cells } from '../ed
 import type { LayoutDashboard } from '$lib/types/layout';
 
 let width = 375;
+const realMatchMedia = window.matchMedia;
+/** The screen is a phone (480 px and narrower) or not: what the (max-width: 480px) query answers. */
+function screenIsPhone(phone: boolean) {
+  window.matchMedia = ((query: string) => ({
+    ...realMatchMedia(query),
+    matches: query === '(max-width: 480px)' ? phone : false
+  })) as typeof window.matchMedia;
+}
 class FakeRO {
   cb: ResizeObserverCallback;
   constructor(cb: ResizeObserverCallback) { this.cb = cb; }
@@ -41,6 +50,7 @@ function dash(): LayoutDashboard {
 
 async function renderEditing(w: number) {
   width = w;
+  screenIsPhone(w <= 480);
   setLayout([dash()]);
   startSession('d1');
   editMode.set(true);
@@ -62,6 +72,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  window.matchMedia = realMatchMedia;
   vi.unstubAllGlobals();
   resetEditor();
   editMode.set(false);
@@ -142,5 +153,32 @@ describe('editing wider than a phone (not stacked): unchanged', () => {
     await fireEvent.click(screen.getByRole('button', { name: 'Edit Router' }));
     await tick();
     expect(get(editorMenu)).toBeNull();
+  });
+});
+
+describe('the line is the phone width (480 px)', () => {
+  it('480 px (stacked, a phone): ⋯, no tick box or pencil', async () => {
+    await renderEditing(480);
+    expect(get(canvasStacked)).toBe(true);
+    expect(options().length).toBe(4);
+    expect(ticks().length).toBe(0);
+    expect(pencils().length).toBe(0);
+  });
+
+  it('481 px (stacked, not a phone): tick boxes and pencils as before, no ⋯', async () => {
+    await renderEditing(481);
+    expect(get(canvasStacked)).toBe(true);
+    expect(document.querySelector('.tab-canvas .container-stacked')).not.toBeNull();
+    expect(options()).toEqual([]);
+    expect(ticks().length).toBe(4);
+    expect(pencils().length).toBe(4);
+  });
+
+  it('700 px (stacked, a small tablet): tick boxes and pencils as before, no ⋯', async () => {
+    await renderEditing(700);
+    expect(get(canvasStacked)).toBe(true);
+    expect(options()).toEqual([]);
+    expect(ticks().length).toBe(4);
+    expect(pencils().length).toBe(4);
   });
 });

@@ -27,9 +27,12 @@ vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}), beforeNavigate:
 vi.mock('$lib/utils/api', async () => ({
 	...(await vi.importActual<object>('$lib/utils/api')),
 	logout: vi.fn(async () => {}),
+	// What HOPS last heard from GitHub (the About dot): 'current' unless a test says 'newer'.
+	getLatestVersion: vi.fn(async () => ({ state: latest.state, latest: '9.9.9', url: 'https://example.invalid/release' })),
 	getConfig: vi.fn(async () => signedOutDoc()),
 	getConfigFor: vi.fn(async () => ({ config: signedOutDoc(), configRevision: '' }))
 }));
+const latest = vi.hoisted(() => ({ state: 'current' as 'current' | 'newer' }));
 const signedOutDoc = vi.hoisted(() => () => ({
 	schemaVersion: 3,
 	signedOutView: true,
@@ -42,6 +45,7 @@ import { isAuthenticated, mustChangePassword, authUnknown } from '$lib/stores/au
 import { editMode } from '$lib/stores/editMode';
 import { resetEditSessionForTests } from '$lib/stores/editSession';
 import { textSize } from '$lib/stores/textSize';
+import { ABOUT_LABEL, ABOUT_LABEL_NEWER } from '$lib/stores/latestVersion';
 import Navbar from './Navbar.svelte';
 import type { Config } from '$lib/types';
 
@@ -83,6 +87,7 @@ beforeEach(() => {
 	mustChangePassword.set(false);
 	editMode.set(false);
 	textSize.set('medium');
+	latest.state = 'current';
 	config.set(doc());
 });
 afterEach(() => {
@@ -175,13 +180,87 @@ describe('Navbar on a phone: one ☰ menu', () => {
 		expect(within(m).getByRole('group').getAttribute('aria-label')).toBe('Text size: Small');
 	});
 
-	it('Theme opens Theme settings and closes the menu', async () => {
+	it('Theme opens Theme settings and closes the menu; closing the dialog returns focus to ☰', async () => {
 		render(Navbar, {});
 		const m = await openMenu();
 		await fireEvent.click(within(m).getByRole('menuitem', { name: 'Theme' }));
 		await tick();
 		expect(menu()).toBeNull();
-		expect(screen.getByRole('dialog')).toBeTruthy();
+		const dlg = screen.getByRole('dialog');
+		await fireEvent.keyDown(dlg, { key: 'Escape' });
+		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+		expect(document.activeElement).toBe(menuBtn());
+	});
+
+	for (const [item, dialogName] of [['Help', /Help|Keyboard/i], ['About HOPS', /HOPS/]] as const) {
+		it(`${item} from ☰: closing its dialog returns focus to ☰`, async () => {
+			isAuthenticated.set(true);
+			render(Navbar, {});
+			const m = await openMenu();
+			await fireEvent.click(within(m).getByRole('menuitem', { name: item }));
+			await tick();
+			const dlg = screen.getByRole('dialog', { name: dialogName });
+			await fireEvent.keyDown(dlg, { key: 'Escape' });
+			await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+			expect(document.activeElement).toBe(menuBtn());
+		});
+	}
+
+	it('at the end of the text-size range, focus moves from the button that turns off to the other one', async () => {
+		textSize.set('large'); // one step below the largest
+		render(Navbar, {});
+		const m = await openMenu();
+		const upBtn = within(m).getByRole('menuitem', { name: 'Increase text size' }) as HTMLButtonElement;
+		const downBtn = within(m).getByRole('menuitem', { name: 'Decrease text size' }) as HTMLButtonElement;
+		upBtn.focus();
+		await fireEvent.click(upBtn);
+		await tick();
+		await tick();
+		expect(upBtn.disabled).toBe(true);
+		expect(document.activeElement).toBe(downBtn);
+		// And at the bottom: from one step above the smallest.
+		textSize.set('small');
+		await tick();
+		downBtn.focus();
+		await fireEvent.click(downBtn);
+		await tick();
+		await tick();
+		expect(downBtn.disabled).toBe(true);
+		expect(document.activeElement).toBe(upBtn);
+		expect(menu()).not.toBeNull();
+	});
+
+	it('a newer HOPS: a dot on ☰, and the About row has its dot and the newer label', async () => {
+		latest.state = 'newer';
+		isAuthenticated.set(true);
+		render(Navbar, {});
+		await waitFor(() => expect(menuBtn()!.querySelector('[data-testid="menu-newer-dot"]')).not.toBeNull());
+		const m = await openMenu();
+		const about = within(m).getByRole('menuitem', { name: ABOUT_LABEL_NEWER });
+		expect(about.querySelector('.menu-dot')).not.toBeNull();
+		expect(about.textContent).toContain(ABOUT_LABEL);
+	});
+
+	it('a newer HOPS while signed out: no dot on ☰ (and no About row)', async () => {
+		latest.state = 'newer';
+		render(Navbar, {});
+		await tick();
+		await tick();
+		expect(menuBtn()!.querySelector('[data-testid="menu-newer-dot"]')).toBeNull();
+		const m = await openMenu();
+		expect(within(m).queryByRole('menuitem', { name: /About HOPS/ })).toBeNull();
+	});
+
+	it('no newer HOPS: no dot on ☰ or in the About row', async () => {
+		isAuthenticated.set(true);
+		render(Navbar, {});
+		await waitFor(() => expect(api.getLatestVersion).toHaveBeenCalled());
+		await tick();
+		await tick();
+		expect(menuBtn()!.querySelector('[data-testid="menu-newer-dot"]')).toBeNull();
+		const m = await openMenu();
+		const about = within(m).getByRole('menuitem', { name: ABOUT_LABEL });
+		expect(about.querySelector('.menu-dot')).toBeNull();
 	});
 
 	it('Edit dashboard starts editing; then it reads Stop editing', async () => {

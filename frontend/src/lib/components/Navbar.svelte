@@ -13,6 +13,7 @@
   import { awayMode, setAway } from '$lib/stores/awayMode';
   import { dashboardHasAway } from '$lib/utils/tileUrl';
   import { isInstalledApp } from '$lib/utils/installedApp';
+  import { phoneScreen } from '$lib/stores/phoneScreen';
   import Icon from '@iconify/svelte';
   import ThemePickerModal from './admin/ThemePickerModal.svelte';
   import ExportModal from './admin/ExportModal.svelte';
@@ -362,16 +363,7 @@
   // first item (ArrowUp on the last); the arrows, Home and End move (wrapping); Escape closes it and focus
   // returns to ☰; Tab, a press outside, another page or a wider screen closes it. The text-size buttons
   // keep it open (a user often steps more than once); every other item closes it and acts.
-  const PHONE_QUERY = '(max-width: 480px)';
-  const phoneQuery = typeof window !== 'undefined' && typeof window.matchMedia === 'function' ? window.matchMedia(PHONE_QUERY) : null;
-  let phone = $state(phoneQuery?.matches ?? false);
-  $effect(() => {
-    if (!phoneQuery) return;
-    const on = () => (phone = phoneQuery.matches);
-    on();
-    phoneQuery.addEventListener?.('change', on);
-    return () => phoneQuery.removeEventListener?.('change', on);
-  });
+  const phone = $derived($phoneScreen);
   let navMenuOpen = $state(false);
   let navMenuBtn = $state<HTMLButtonElement | null>(null);
   let navMenuEl = $state<HTMLElement | null>(null);
@@ -437,7 +429,9 @@
   /** A menu item that acts: the menu closes first. */
   function fromMenu(run: () => unknown) {
     return () => {
-      closeNavMenu();
+      // ☰ takes focus first, so a dialog opened from the menu returns focus to ☰ when it closes (as the
+      // bar's own Theme, Help and About buttons get it back).
+      closeNavMenu(true);
       void run();
     };
   }

@@ -16,6 +16,7 @@
   import { dropContainer } from '$lib/editor/drag/hitTest';
   import EditHandle from '../editor/EditHandle.svelte';
   import TickBox from '../editor/TickBox.svelte';
+  import { phoneScreen } from '$lib/stores/phoneScreen';
   import { phoneTabFlow, type Slot } from '$lib/layout/inPlace';
 
   interface Props {
@@ -43,10 +44,11 @@
   // ---- editing: selection uses the RENDERED boxes; every edit goes through the editor (draft).
   const ref = $derived<ContainerRef>(parent ? { tabId: tab.id, folderId: parent.id } : { tabId: tab.id });
   /**
-   * Editing on a phone (Task 91): each tile's one ⋯ opens its menu (in the pencil's place), and the tick boxes
-   * show only while something is ticked, so a small tile's name and icon stay readable.
+   * Editing on a phone (Task 91: the stacked canvas on a screen 480 px or narrower; 481–767 px keeps its tick
+   * boxes and pencils): each tile's one ⋯ opens its menu (in the pencil's place), and the tick boxes show only
+   * while something is ticked, so a small tile's name and icon stay readable.
    */
-  const phoneEdit = $derived(editing && $canvasStacked);
+  const phoneEdit = $derived(editing && $canvasStacked && $phoneScreen);
   const showTicks = $derived(!phoneEdit || $ticking);
   function onNodeClick(e: MouseEvent, id: string) {
     // The edit handle's own click edits; it must reach the handle (and not select).

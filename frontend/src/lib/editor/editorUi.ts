@@ -35,8 +35,8 @@ export const editorMenu = writable<MenuRequest | null>(null);
 
 /**
  * The editing canvas is in the phone (stacked) layout: no resize handles;
- * the toolbar shows a one-line hint; each tile and folder shows one ⋯ (its menu) in place of
- * its pencil, and its tick box only while something is ticked (Task 91). TabCanvas sets it while editing.
+ * the toolbar shows a one-line hint; on a phone (480 px and narrower, phoneScreen) each tile and folder
+ * shows one ⋯ (its menu) in place of its pencil, and its tick box only while something is ticked (Task 91). TabCanvas sets it while editing.
  */
 export const canvasStacked = writable(false);
 
