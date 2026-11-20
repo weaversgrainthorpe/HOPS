@@ -10,13 +10,14 @@
   import Button from '$lib/components/shared/Button.svelte';
   import { phoneScreen } from '$lib/stores/phoneScreen';
   import ViewerNotice from '$lib/components/ViewerNotice.svelte';
+  import { visibleDashboards } from '$lib/stores/viewerVisible';
 
-  // "/" shows a dashboard: it forwards to the first one, in display order (for someone not signed in,
-  // the first that isn't Admin only: HOPS sends them no other, Task 93). The admin
+  // "/" shows a dashboard: it forwards to the first one, in display order (for someone not signed in, or on a
+  // narrow screen, the first that isn't Admin only: viewerVisible, Task 93). The admin
   // home is Settings (the gear). Every other state says what it is — a load that failed is never
   // shown as "no dashboards", and an old document held after a failed reload is never followed.
   let first = $derived(
-    !$configLoading && !$configError && !$migrationFailure && $config ? $dashboards[0] : undefined
+    !$configLoading && !$configError && !$migrationFailure && $config ? $visibleDashboards[0] : undefined
   );
   let redirected = false;
   // A redirect that fails (an aborted navigation, a route that won't load) is shown, with a plain
@@ -63,7 +64,7 @@
     </div>
   {:else if first}
     <p class="muted" role="status">Opening {first.name}…</p>
-  {:else if $config.signedOutView && $config.allAdminOnly}
+  {:else if ($config.signedOutView && $config.allAdminOnly) || ($dashboards.length > 0 && $dashboards.every((d) => d.adminOnly === true))}
     <!-- Every dashboard is Admin only (Task 93): HOPS sent none, and says why. -->
     <ViewerNotice text="There's nothing to show here. The dashboards here are for the admin only." />
   {:else}

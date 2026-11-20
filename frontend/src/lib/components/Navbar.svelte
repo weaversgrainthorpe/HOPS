@@ -1,5 +1,6 @@
 <script lang="ts">
   import { dashboards, currentRoute, dashboardHref, signedOutButtonsHidden } from '$lib/stores/config';
+  import { visibleDashboards } from '$lib/stores/viewerVisible';
   import { page } from '$app/stores';
   import { tick, untrack } from 'svelte';
   import type { HeaderConfig } from '$lib/types';
@@ -147,11 +148,9 @@
 
   // Every dashboard for the switcher, in display (Settings) order.
   // Admin-only ones reach a signed-in admin only (the server never sends them to a viewer), marked (Task 93).
-  // A copy held from before a sign-out is never listed to a viewer either.
+  // Signed out (a copy held from before a failed sign-out) or on a narrow screen, never listed (viewerVisible).
   let navDashboards = $derived(
-    $dashboards
-      .filter((d) => d.adminOnly !== true || $isAuthenticated)
-      .map((d) => ({ id: d.id, name: d.name, path: dashboardHref(d.path), adminOnly: d.adminOnly === true }))
+    $visibleDashboards.map((d) => ({ id: d.id, name: d.name, path: dashboardHref(d.path), adminOnly: d.adminOnly === true }))
   );
 
   // ---- the dashboard switcher: signed in, the title is a menu button listing every

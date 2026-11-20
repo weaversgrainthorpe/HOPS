@@ -3468,8 +3468,11 @@ agrees with the banner.
   computer window this narrow also has **Help** and **About HOPS**). Settings shows
   *Settings needs a bigger screen*, and there is no editing or signing in.
   A phone that was signed in is signed out automatically, with a message
-  saying why. Signed out, a phone never shows a dashboard marked
-  **Admin only**, even when HOPS couldn't confirm the sign-out.
+  saying why. At 480 pixels wide or narrower, HOPS never shows a
+  dashboard marked **Admin only**, signed in or not: it isn't in the
+  dashboard menu or in **Search**, `/` opens the first other dashboard,
+  and its address shows *There's no dashboard at this address, or it's
+  for the admin only.*
 
 ### Open HOPS like an app
 

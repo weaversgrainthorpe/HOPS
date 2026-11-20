@@ -470,6 +470,20 @@ describe('the switcher and Admin only dashboards', () => {
 	});
 });
 
+// Fix round 2: a narrow screen is view only, as for a visitor: signed in there, no Admin only dashboard is listed.
+describe('the switcher on a narrow screen, signed in', () => {
+	it('leaves out the Admin only dashboard', async () => {
+		phoneWidth(true);
+		isAuthenticated.set(true);
+		config.set(withDash({ adminOnly: true }));
+		render(Navbar, {});
+		await fireEvent.click(screen.getByRole('button', { name: /switch dashboard/ }));
+		await tick();
+		const list = screen.getByRole('menu', { name: 'Dashboards' });
+		expect(within(list).getAllByRole('menuitem').map((el) => el.textContent?.trim())).toEqual(['E']);
+	});
+});
+
 // Fix round 1: the Admin only mark on the current (accent) row is readable, WCAG AA 4.5:1, in every preset
 // and mode: it is --on-accent text on the plain --accent-solid row (no tint under it).
 describe('the Admin only mark on the current row', () => {

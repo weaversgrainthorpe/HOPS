@@ -803,3 +803,62 @@ describe('SearchModal title and scope switch', () => {
     });
   });
 });
+
+// Task 93 fix round 2: Search › All dashboards never lists an Admin only dashboard's tiles to a page that isn't
+// signed in (a phone whose sign-out failed still holds the admin's view) or on a narrow screen (viewerVisible).
+describe('SearchModal and Admin only dashboards', () => {
+  const secret: LayoutDashboard = {
+    id: 'lab', name: 'Lab', path: '/lab', revision: 1, adminOnly: true,
+    tabs: [{ id: 's1', name: 'Bench', root: { columns: 24, children: [tile('nas', 'Secret NAS')] } }]
+  };
+  const type = async (v: string) => {
+    await fireEvent.input(screen.getByRole('textbox', { name: /search/i }), { target: { value: v } });
+    await tick();
+  };
+  let real: typeof window.matchMedia;
+  const narrow = (on: boolean) => {
+    window.matchMedia = ((q: string) => ({
+      matches: on && q === '(max-width: 480px)', media: q, onchange: null,
+      addEventListener: () => {}, removeEventListener: () => {}, addListener: () => {}, removeListener: () => {}, dispatchEvent: () => false
+    })) as unknown as typeof window.matchMedia;
+  };
+  beforeEach(() => {
+    real = window.matchMedia;
+    config.update((c) => ({ ...c!, dashboards: [layoutD1, secret] }));
+  });
+  afterEach(async () => {
+    window.matchMedia = real;
+    const { isAuthenticated } = await import('$lib/stores/auth');
+    isAuthenticated.set(false);
+  });
+
+  it('not signed in (the admin view still held): its tiles are not found', async () => {
+    narrow(false);
+    render(SearchModal, { onClose: () => {} });
+    await tick();
+    await type('secret');
+    expect(screen.queryByRole('button', { name: /Secret NAS/ })).toBeNull();
+    await type('top');
+    expect(screen.getByRole('button', { name: /Top Tile/ })).toBeInTheDocument();
+  });
+
+  it('signed in on a narrow screen: not found either', async () => {
+    narrow(true);
+    const { isAuthenticated } = await import('$lib/stores/auth');
+    isAuthenticated.set(true);
+    render(SearchModal, { onClose: () => {} });
+    await tick();
+    await type('secret');
+    expect(screen.queryByRole('button', { name: /Secret NAS/ })).toBeNull();
+  });
+
+  it('signed in on a wider screen: found', async () => {
+    narrow(false);
+    const { isAuthenticated } = await import('$lib/stores/auth');
+    isAuthenticated.set(true);
+    render(SearchModal, { onClose: () => {} });
+    await tick();
+    await type('secret');
+    expect(screen.getByRole('button', { name: /Secret NAS/ })).toBeInTheDocument();
+  });
+});

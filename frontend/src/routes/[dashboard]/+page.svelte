@@ -12,6 +12,8 @@
   import { toast } from '$lib/stores/toast';
   import { editEntry } from '$lib/stores/editMode';
   import { isAuthenticated, authChecked } from '$lib/stores/auth';
+  import { phoneScreen } from '$lib/stores/phoneScreen';
+  import { visibleDashboards } from '$lib/stores/viewerVisible';
   import Dashboard from '$lib/components/Dashboard.svelte';
   import DashboardSkeleton from '$lib/components/DashboardSkeleton.svelte';
   import OtherDashboardsStatus from '$lib/components/OtherDashboardsStatus.svelte';
@@ -47,15 +49,17 @@
   // either: one sentence says both, and nothing tells them apart.
   let viewer = $derived($config?.signedOutView === true);
   // An Admin only dashboard held while this browser isn't signed in (a sign-out whose logout call failed:
-  // the cookie may still read the admin's view) is not shown either: the same page as for a viewer.
-  let hiddenHere = $derived(resolved?.adminOnly === true && $authChecked && !$isAuthenticated);
+  // the cookie may still read the admin's view), or on a narrow screen (view only, as for a visitor), is not
+  // shown either: the same page as for a viewer (the rule is viewerVisible's).
+  let hiddenHere = $derived(resolved?.adminOnly === true && (($authChecked && !$isAuthenticated) || $phoneScreen));
   let shown = $derived(hiddenHere ? undefined : resolved);
   /** The first dashboard a viewer may open ("/" when there is none: it says why). */
-  let firstVisible = $derived($dashboards.find((d) => $isAuthenticated || d.adminOnly !== true));
-  let firstHref = $derived(firstVisible ? dashboardHref(firstVisible.path) : '/');
+  let firstHref = $derived($visibleDashboards[0] ? dashboardHref($visibleDashboards[0].path) : '/');
   // An admin who signs out (or whose session ends) on an Admin only dashboard: to the first dashboard a
   // viewer may open, as "/" does, rather than the "no dashboard at this address" page.
   let lastShown: LayoutDashboard | undefined;
+  // Moving to the first visible dashboard: the old one is never shown meanwhile, nor the notice.
+  let leaving = $state(false);
   // What was shown belongs to its address: going to another address (a mistyped one, say) forgets it, so
   // signing out there never jumps away.
   let lastSeg: string | undefined;
@@ -64,15 +68,32 @@
     if (seg !== lastSeg) {
       lastSeg = seg;
       lastShown = undefined;
+      leaving = false;
     }
-    const d = resolved;
+    // Only what was really shown here counts: an address opened while hidden stays on the notice.
+    const d = shown;
     if (d) {
       lastShown = d;
       return;
     }
-    if (!viewer || $configLoading || lastShown?.adminOnly !== true) return;
+    if (lastShown?.adminOnly !== true) return;
+    // The Admin only dashboard shown here just went: signed out, the session ended, the window turned
+    // narrow, or the dashboards are being read again after a sign-out. Never the notice meanwhile: while
+    // the dashboards are read the skeleton shows, then straight to the first dashboard this page may show.
+    if (!$config || $configLoading) {
+      leaving = true;
+      return;
+    }
+    if (!(viewer || hiddenHere)) {
+      // Still the admin's view and it isn't there (deleted, say): the page says so, as before.
+      lastShown = undefined;
+      leaving = false;
+      return;
+    }
     lastShown = undefined;
+    leaving = true;
     void goto(firstHref, { replaceState: true }).catch((e) => {
+      leaving = false;
       console.error('Admin only dashboard after signing out: navigation failed', e);
       toast.error("This dashboard is for the admin only, and the page couldn't open another one. Open HOPS's address again.");
     });
@@ -97,6 +118,8 @@
     <p>{$configError}</p>
     <ActionButton action="retry" onclick={() => loadConfig({ dashboard: $page.params.dashboard ?? '' })} />
   </div>
+{:else if leaving}
+  <DashboardSkeleton />
 {:else if shown?.partial === true}
   {#if typeof fetchFailed === 'object'}
     <div class="error" role="alert">

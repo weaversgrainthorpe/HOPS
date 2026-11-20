@@ -17,7 +17,7 @@ import type { Config } from '$lib/types';
 
 const gotoMock = goto as unknown as ReturnType<typeof vi.fn>;
 
-function doc(dashboards: Array<{ id: string; name: string; path: string; order?: number }>): Config {
+function doc(dashboards: Array<{ id: string; name: string; path: string; order?: number; adminOnly?: boolean }>): Config {
 	return {
 		schemaVersion: 3,
 		dashboards: dashboards.map((d) => ({ ...d, revision: 1, tabs: [] }))
@@ -133,6 +133,17 @@ describe('/ (the home page)', () => {
 		} finally {
 			window.matchMedia = real;
 		}
+	});
+
+	it('not signed in with the admin view still held (a failed phone sign-out): forwards to the first visible one', async () => {
+		config.set(doc([
+			{ id: 'lab', name: 'Lab', path: '/lab', order: 0, adminOnly: true },
+			{ id: 'home', name: 'Home', path: '/home', order: 1 }
+		]));
+		configLoading.set(false);
+		render(Page);
+		await waitFor(() => expect(gotoMock).toHaveBeenCalledWith('/home', { replaceState: true }));
+		expect(gotoMock).toHaveBeenCalledTimes(1);
 	});
 
 	it('a failed load is shown as a failure with Retry, never as "No dashboards yet"', async () => {

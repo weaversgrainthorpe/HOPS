@@ -5,7 +5,8 @@
   import LoadError from '$lib/components/shared/LoadError.svelte';
   import { get } from 'svelte/store';
   import Icon from '@iconify/svelte';
-  import { layoutDoc, currentRoute, hasPartialDashboards, dashboardFetches, otherDashboards, sortedDashboards, fetchDashboard } from '$lib/stores/config';
+  import { visibleLayoutDoc as layoutDoc } from '$lib/stores/viewerVisible';
+  import { currentRoute, hasPartialDashboards, dashboardFetches, otherDashboards, sortedDashboards, fetchDashboard } from '$lib/stores/config';
   import OtherDashboardsStatus from './OtherDashboardsStatus.svelte';
   import { showOnDashboard } from '$lib/utils/showIt';
   import { portal } from '$lib/utils/portal';

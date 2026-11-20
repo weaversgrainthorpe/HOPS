@@ -168,3 +168,61 @@ describe('fix round 1', () => {
     expect(screen.queryByText(NOT_HERE)).toBeNull();
   });
 });
+
+describe('fix round 2', () => {
+  it('signing out on a shown Admin only dashboard goes straight to the first visible one: no notice first', async () => {
+    authChecked.set(true);
+    isAuthenticated.set(true);
+    config.set(doc([dash('lab', 0, { adminOnly: true }), dash('home', 1)], false));
+    render(Page);
+    expect(screen.queryByText(NOT_HERE)).toBeNull();
+    // Signing out: the admin's view is dropped and the dashboards are read again (auth's forgetSignedInView).
+    isAuthenticated.set(false);
+    await Promise.resolve();
+    expect(screen.queryByText(NOT_HERE)).toBeNull();
+    expect(screen.queryByText('Dashboard not found')).toBeNull();
+    // The signed-out view (no "lab") arrives: straight to the first visible dashboard, never the notice.
+    config.set(doc([dash('home', 1)], true));
+    configLoading.set(false);
+    await waitFor(() => expect(goto).toHaveBeenCalledWith('/home', { replaceState: true }));
+    expect(goto).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText(NOT_HERE)).toBeNull();
+  });
+
+  it('a signed-in admin on a narrow screen: an Admin only address shows the viewer page (no Sign in)', () => {
+    narrow(true);
+    authChecked.set(true);
+    isAuthenticated.set(true);
+    config.set(doc([dash('lab', 0, { adminOnly: true }), dash('home', 1)], false));
+    render(Page);
+    expect(screen.getByText(NOT_HERE)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Sign in' })).toBeNull();
+  });
+});
+
+describe('fix round 2: hidden while the admin view is still held', () => {
+  it('the window turning narrow on a shown Admin only dashboard: straight to the first visible one', async () => {
+    authChecked.set(true);
+    isAuthenticated.set(true);
+    config.set(doc([dash('lab', 0, { adminOnly: true }), dash('home', 1)], false));
+    let real = window.matchMedia;
+    const listeners = new Set<() => void>();
+    let isNarrow = false;
+    window.matchMedia = ((q: string) => ({
+      get matches() { return isNarrow && q === '(max-width: 480px)'; }, media: q, onchange: null,
+      addEventListener: (_: string, f: () => void) => listeners.add(f), removeEventListener: (_: string, f: () => void) => listeners.delete(f),
+      addListener: () => {}, removeListener: () => {}, dispatchEvent: () => false
+    })) as unknown as typeof window.matchMedia;
+    try {
+      render(Page);
+      expect(screen.queryByText(NOT_HERE)).toBeNull();
+      isNarrow = true;
+      for (const f of [...listeners]) f();
+      await waitFor(() => expect(goto).toHaveBeenCalledWith('/home', { replaceState: true }));
+      expect(screen.queryByText(NOT_HERE)).toBeNull();
+    } finally {
+      window.matchMedia = real;
+      real = undefined as never;
+    }
+  });
+});
