@@ -67,11 +67,11 @@ separate from the tile's background and text.
 - An icon marked **Online only** isn't in HOPS's offline set: it is shown
   from the internet the first time, and won't show on a network with no
   internet. You can still choose it.
-- **Upload icons** and **From address** add your own. In the picker they
-  always go into **Your icons › Uploads**, as the line under **Upload** says.
-  You sort icons into your own categories on **Settings › Icons**: choose a
-  category in **Upload into**, move an icon with **Edit…**, and add, change
-  or delete categories there.
+- **Upload icons** and **From address** add your own. They always go into
+  **Your icons › Uploads**, here and on **Settings › Icons**, as the line
+  under **Upload** says. To move an icon to another category, click its
+  **Edit…** and choose the **Category**. You add, change or delete
+  categories on **Settings › Icons**.
 
 Click **Choose** on an icon to use it. The **×** at the top right closes the
 picker.
@@ -104,8 +104,9 @@ remembered in this browser).
 
 ### Your icons
 
-- **Upload icons**: choose one or several images, and the category they go
-  in (**Upload into**). Each is named after its file; you can rename it later.
+- **Upload icons**: choose one or several images. They go into **Uploads**,
+  and each is named after its file. To rename one or move it to another
+  category, click its **Edit…**.
 - Each icon is a row: its picture and name, then its category, where it
   came from and how much it is used (*used by 3 tiles*). Click a cut name
   to see it whole.

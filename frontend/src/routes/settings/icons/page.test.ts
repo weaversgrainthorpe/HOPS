@@ -512,23 +512,26 @@ describe('/settings/icons', () => {
 		await waitFor(() => expect(spy).toHaveBeenCalledWith(`Couldn't delete "Bravo": disk full`));
 	});
 
-	it('keeps Upload into and Add a category (Task 90: only the picker lost them), with no picker line', async () => {
+	it('has no category choice for uploads (Task 95: every upload goes into Uploads), keeps Add a category, and says where uploads go and how to move one', async () => {
 		render(Page);
 		await screen.findByRole('list', { name: 'Your icons' });
-		expect((screen.getByLabelText('Upload into') as HTMLSelectElement).value).toBe('uploads');
+		// The Add icons row is Upload icons and From address only: no drop-down.
+		expect(within(screen.getByRole('group', { name: 'Add icons' })).queryByRole('combobox')).toBeNull();
+		expect(document.getElementById('icons-upload-into')).toBeNull();
 		expect(document.querySelectorAll('[data-category-add-form]')).toHaveLength(1);
 		expect(screen.getByRole('button', { name: 'Add category' })).toBeTruthy();
-		expect(screen.queryByTestId('picker-upload-hint')).toBeNull();
+		expect(screen.getByTestId('upload-hint').textContent).toBe('Uploads go into Your icons › Uploads. To move one to another category, use its Edit…');
 	});
 
-	it('uploads several files into the chosen category and reports each one', async () => {
+	it('uploads several files into Uploads and reports each one', async () => {
 		api.uploadIcon.mockImplementation(async (f: File) => {
 			if (f.name === 'broken.png') throw new Error("This picture can't be used: HOPS couldn't read it as a picture.");
-			return { id: 'x', url: '/icons/x.png', name: f.name.replace(/\.png$/, ''), categoryId: 'mine' };
+			return { id: 'x', url: '/icons/x.png', name: f.name.replace(/\.png$/, ''), categoryId: 'uploads' };
 		});
 		render(Page);
 		await screen.findByRole('list', { name: 'Your icons' });
-		await fireEvent.change(screen.getByLabelText('Upload into'), { target: { value: 'mine' } });
+		// The Category filter on another category doesn't change where an upload goes.
+		await fireEvent.change(screen.getByLabelText('Category'), { target: { value: 'mine' } });
 		const files = [
 			new File(['a'], 'one.png', { type: 'image/png' }),
 			new File(['b'], 'broken.png', { type: 'image/png' }),
@@ -539,7 +542,7 @@ describe('/settings/icons', () => {
 		await fireEvent.change(input);
 		await waitFor(() => expect(screen.getByText('Uploaded 1 icon; 2 failed.')).toBeTruthy());
 		expect(api.uploadIcon).toHaveBeenCalledTimes(2);
-		expect(api.uploadIcon.mock.calls[0][1]).toEqual({ categoryId: 'mine', name: 'one' });
+		expect(api.uploadIcon.mock.calls[0][1]).toEqual({ categoryId: 'uploads', name: 'one' });
 		const box = screen.getByText('Uploaded 1 icon; 2 failed.').closest('div') as HTMLElement;
 		expect(box.getAttribute('role')).toBe('alert');
 		expect(box.textContent).toContain("broken.png: failed: This picture can't be used: HOPS couldn't read it as a picture.");
@@ -661,11 +664,10 @@ describe('/settings/icons', () => {
 		expect(dlg.textContent).toContain('"Spare" has 4 icons');
 	});
 
-	it('uploads go to the built-in Uploads category by default', async () => {
+	it('uploads go to the built-in Uploads category', async () => {
 		api.uploadIcon.mockResolvedValue({ id: 'x', url: '/icons/x.png', name: 'one', categoryId: 'uploads' });
 		render(Page);
 		await screen.findByRole('list', { name: 'Your icons' });
-		expect((screen.getByLabelText('Upload into') as HTMLSelectElement).value).toBe('uploads');
 		const input = screen.getByLabelText('Choose icon images to upload') as HTMLInputElement;
 		Object.defineProperty(input, 'files', { value: [new File(['a'], 'one.png', { type: 'image/png' })], configurable: true });
 		await fireEvent.change(input);
@@ -884,10 +886,6 @@ describe('/settings/icons', () => {
 			);
 			// The divider: the "Other categories" group after Discovered, not an option.
 			expect((cat.querySelector('optgroup[data-separator]') as HTMLOptGroupElement | null)?.previousElementSibling?.textContent).toBe('Discovered (1)');
-			// Upload into: the same order, no counts.
-			const into = screen.getByLabelText('Upload into') as HTMLSelectElement;
-			expect([...into.options].map((o) => o.textContent)).toEqual(['Uploads', 'Discovered', 'apps', 'Containers', 'Mine', 'Spare']);
-			expect(into.querySelector('optgroup[data-separator]')).toBeTruthy();
 			// Discovered, in Discovered: said once (Task 46), never "· Discovered · Discovered".
 			expect(card('Router').querySelector('.source-tag')).toBeNull();
 			expect(card('Router').querySelector('.details')!.textContent!.match(/Discovered/g)).toHaveLength(1);

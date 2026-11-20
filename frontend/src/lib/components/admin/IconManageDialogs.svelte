@@ -30,7 +30,7 @@
     type IconCategory
   } from '$lib/utils/api';
   import { iconLibrary, loadIconLibrary } from '$lib/icons/iconLibrary';
-  import { categoryCounts, iconFactsText, usePlace, type IconUse } from '$lib/icons/iconManage';
+  import { categoryCounts, iconFactsText, usePlace, UPLOADS_ICON_CATEGORY, type IconUse } from '$lib/icons/iconManage';
   import { iconPlace } from '$lib/usage/places';
   import { PUT_TO_USE_SINCE, uncheckedDeleteText, unusedDeleteText } from '$lib/utils/deleteQuestions';
 
@@ -71,7 +71,7 @@
   }: Props = $props();
 
   // The built-in Uploads category: where a deleted category's icons go by default.
-  const DEFAULT_CATEGORY = 'uploads';
+  const DEFAULT_CATEGORY = UPLOADS_ICON_CATEGORY;
   /** What can use an icon, for the "not used" question. */
   const ICON_PLACES = 'dashboard, tab, folder or tile';
   /** What the places show once the icon is gone. */

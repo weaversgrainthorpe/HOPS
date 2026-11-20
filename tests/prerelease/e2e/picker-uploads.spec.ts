@@ -1,11 +1,12 @@
 import { test, expect, type Page, type BrowserContext } from './fixtures';
 import { getCsrfToken } from '../helpers';
 
-// Task 90 (owner ruling AS7, 2026-11-19): "uploaded icons go into Uploads". The icon picker and the
-// background picker have no Upload into and no Add a category: an upload there always goes into
-// Uploads, and one line under Upload says so and where to sort it. Settings › Icons and Settings ›
-// Backgrounds keep both (category-add-form, icons and background-categories specs). Real browser
-// and server, synthetic pictures only.
+// Task 90 (owner ruling AS7, 2026-11-19) and Task 95 (2026-11-20): every upload goes into Uploads.
+// The icon picker and the background picker have no category choice for an upload and no Add a
+// category: an upload there always goes into Uploads, and one line under Upload says so and that a
+// picture's Edit… moves it (the same line as on the Settings pages, which keep Add a category:
+// category-add-form, icons and background-categories specs). Real browser and server, synthetic
+// pictures only.
 
 // A 1×1 PNG.
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
@@ -54,7 +55,7 @@ async function importDash(page: Page, context: BrowserContext, p: string) {
 
 test.use({ viewport: { width: 1280, height: 900 } });
 
-test('the icon picker: no Upload into or Add a category; an upload goes into Uploads and is chosen', async ({ page }) => {
+test('the icon picker: no category choice or Add a category; an upload goes into Uploads and is chosen', async ({ page }) => {
   const stem = `pick${tag()}`;
   await page.goto('/settings/discovery/fingerprints');
   await page.getByRole('button', { name: 'Add fingerprint' }).click();
@@ -65,12 +66,10 @@ test('the icon picker: no Upload into or Add a category; an upload goes into Upl
   const dlg = page.getByRole('dialog', { name: 'Choose an icon' });
   await expect(dlg.getByRole('list', { name: 'Your icons' }).or(dlg.getByText('No icons of your own yet.', { exact: false })).first()).toBeVisible();
 
-  await expect(dlg.getByLabel('Upload into')).toHaveCount(0);
+  await expect(dlg.getByRole('group', { name: 'Add icons' }).getByRole('combobox')).toHaveCount(0);
   await expect(dlg.locator('[data-category-add-form]')).toHaveCount(0);
   await expect(dlg.getByRole('button', { name: 'Add category' })).toHaveCount(0);
-  const hint = dlg.getByTestId('picker-upload-hint');
-  await expect(hint).toHaveText('Uploads go into Your icons › Uploads. Sort them in Settings › Icons.');
-  await expect(hint.getByRole('link', { name: 'Settings › Icons' })).toHaveAttribute('href', '/settings/icons');
+  await expect(dlg.getByTestId('upload-hint')).toHaveText('Uploads go into Your icons › Uploads. To move one to another category, use its Edit…');
   // The manage link is still there.
   await expect(dlg.locator('[data-manage-link="icons"]')).toBeVisible();
 
@@ -90,7 +89,7 @@ test('the icon picker: no Upload into or Add a category; an upload goes into Upl
   await add.getByRole('button', { name: 'Cancel' }).click();
 });
 
-test('the background picker: no Upload into or Add a category; an upload goes into Uploads', async ({ page, context }) => {
+test('the background picker: no category choice or Add a category; an upload goes into Uploads', async ({ page, context }) => {
   const p = `pu${tag()}`;
   const stem = `sky${tag()}`;
   await importDash(page, context, p);
@@ -104,12 +103,10 @@ test('the background picker: no Upload into or Add a category; an upload goes in
   const list = dlg.locator('[data-picture-list]');
   await expect(list.getByRole('heading', { name: /^Your backgrounds/ })).toBeVisible();
 
-  await expect(list.getByLabel('Upload into')).toHaveCount(0);
+  await expect(list.getByRole('group', { name: 'Add backgrounds' }).getByRole('combobox')).toHaveCount(0);
   await expect(list.locator('[data-category-add-form]')).toHaveCount(0);
   await expect(list.getByRole('button', { name: 'Add category' })).toHaveCount(0);
-  const hint = list.getByTestId('picker-upload-hint');
-  await expect(hint).toHaveText('Uploads go into Backgrounds › Uploads. Sort them in Settings › Backgrounds.');
-  await expect(hint.getByRole('link', { name: 'Settings › Backgrounds' })).toHaveAttribute('href', '/settings/backgrounds');
+  await expect(list.getByTestId('upload-hint')).toHaveText('Uploads go into Backgrounds › Uploads. To move one to another category, use its Edit…');
 
   const filter = list.getByLabel('Category', { exact: true });
   await filter.selectOption('servers');

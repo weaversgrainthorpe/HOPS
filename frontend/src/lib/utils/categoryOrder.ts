@@ -1,6 +1,6 @@
 /**
- * The one order for every category list on Settings › Icons (the Category filter, Upload into, the
- * Edit… dialog, Delete category's "Move its icons to") and the icon picker's category drop-down:
+ * The one order for every category list on Settings › Icons (the Category filter, the Edit…
+ * dialog, Delete category's "Move its icons to") and the icon picker's category drop-down:
  * Uploads, then Discovered, then a separator, then every other category, built-in and yours,
  * alphabetically, ignoring case. Settings › Backgrounds uses it next.
  */

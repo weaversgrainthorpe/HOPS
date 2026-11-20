@@ -84,6 +84,9 @@ test.describe('Settings › Icons', () => {
 	test('upload one icon: it appears, unused, in the Uploads category', async ({ page }) => {
 		const name = `up1-${tag()}`;
 		await openIcons(page);
+		// No upload chooses its category (Task 95): the line says where it goes and how to move one.
+		await expect(page.getByRole('group', { name: 'Add icons' }).getByRole('combobox')).toHaveCount(0);
+		await expect(page.getByTestId('upload-hint')).toHaveText('Uploads go into Your icons › Uploads. To move one to another category, use its Edit…');
 		await page.getByLabel('Choose icon images to upload').setInputFiles(png(`${name}.png`));
 		await expect(page.getByRole('status').filter({ hasText: 'Uploaded 1 icon.' })).toBeVisible();
 		await trackByPrefix(page, name);

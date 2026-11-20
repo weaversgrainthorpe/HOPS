@@ -172,7 +172,7 @@ func TestBackgroundFromAddress_BlockedAndRedirects(t *testing.T) {
 	assertNoBackgroundFiles(t, r)
 }
 
-// Add takes the category chosen in Upload into; a name or a picture over its limit is refused.
+// Add takes the category sent (HOPS's pages always send Uploads, Task 95); a name or a picture over its limit is refused.
 func TestBackgroundFromAddress_CategoryNameAndLimit(t *testing.T) {
 	r, h, _ := setupTestRouterInDir(t, t.TempDir())
 	c := newClient(t, h)

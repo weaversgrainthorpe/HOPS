@@ -254,12 +254,12 @@ picker and message in HOPS look and read the same.
   other, and detectors and icon fingerprints share the Discovery
   categories. A Discovery category's icon shows on scan results and on the
   folder Add to dashboard makes.
-- **Uploads from a picker go into Uploads:** in the icon picker and the
-  background picker, **Upload** and **From address** always put the picture
-  in **Uploads** (**Your icons › Uploads** or **Backgrounds › Uploads**), as
-  the line under **Upload** says. You sort pictures into your own categories
-  on **Settings › Icons** and **Settings › Backgrounds**, which keep **Upload
-  into** and **Add a category**.
+- **Every upload goes into Uploads:** on **Settings › Icons**, **Settings ›
+  Backgrounds** and in both pickers, **Upload** and **From address** always
+  put the picture in **Uploads** (**Your icons › Uploads** or **Backgrounds ›
+  Uploads**), as the line under **Upload** says. To move a picture to
+  another category, click its **Edit…**. You add, change and delete
+  categories on the two Settings pages.
 - **Deleting a picture in use** names every place first, each with
   **Locate**, and says what they will show instead; for an icon that
   includes the categories, detectors and icon fingerprints that show it.

@@ -12,7 +12,7 @@
   interface Props {
     /** What is uploaded: the button reads "Upload <what>" ("icons", "backgrounds", "a backup"). */
     what: string;
-    /** The whole label, where "Upload <what>" doesn't fit ("Upload into Network"). */
+    /** The whole label, where "Upload <what>" doesn't fit ("Import CSV"). */
     label?: string;
     /** Several files at once (default), or one (the icon editor, Backups). */
     multiple?: boolean;

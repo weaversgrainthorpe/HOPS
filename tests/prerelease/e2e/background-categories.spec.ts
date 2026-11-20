@@ -21,7 +21,7 @@ test.afterEach(async ({ page, context }) => {
   }
 });
 
-test('Settings › Backgrounds: add a category, upload into it, see it in the Category list, delete it', async ({ page }) => {
+test('Settings › Backgrounds: add a category, upload a picture (into Uploads) and move it there with Edit…, see it in the Category list, delete it', async ({ page }) => {
   const p = `bgc${Date.now().toString(36)}`;
   const categoryName = `Racks ${p}`;
   const pictureName = `Rack ${p}`;
@@ -50,14 +50,20 @@ test('Settings › Backgrounds: add a category, upload into it, see it in the Ca
   await section.getByRole('button', { name: 'Add category' }).click();
   await expect(section.getByRole('alert')).toHaveText(`There is already a category called "${categoryName.toUpperCase()}".`);
 
-  // Upload a picture into it.
-  const uploadInto = page.getByLabel('Upload into');
-  await uploadInto.selectOption({ label: categoryName });
+  // Upload a picture: it goes into Uploads (Task 95: no upload chooses its category); its Edit… moves it.
+  await expect(page.getByRole('group', { name: 'Add backgrounds' }).getByRole('combobox')).toHaveCount(0);
+  await expect(page.getByTestId('upload-hint')).toHaveText('Uploads go into Backgrounds › Uploads. To move one to another category, use its Edit…');
   await page.getByLabel('Choose background pictures to upload').setInputFiles({ name: `${pictureName}.png`, mimeType: 'image/png', buffer: PNG });
   await expect(page.getByText('Uploaded 1 background.')).toBeVisible();
   const pic = page.getByRole('list', { name: 'Your backgrounds' }).locator(':scope > li').filter({ hasText: pictureName });
   await expect(pic).toBeVisible();
   made.pictureId = (await pic.getAttribute('data-bg-id')) ?? undefined;
+  await expect(pic).toContainText('Uploads');
+  await pic.getByRole('button', { name: `Edit ${pictureName}` }).click();
+  const editPic = page.getByRole('dialog', { name: 'Edit background' });
+  await editPic.getByRole('combobox', { name: 'Category' }).selectOption({ label: categoryName });
+  await editPic.getByRole('button', { name: /Save/ }).click();
+  await expect(editPic).toHaveCount(0);
 
   // It is in the page's Category list with its count, and choosing it shows the picture.
   const filter = page.getByLabel('Category', { exact: true });

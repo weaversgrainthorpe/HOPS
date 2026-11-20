@@ -6,7 +6,7 @@ import { resolve } from 'node:path';
 // The icon picker is Settings › Icons' own list (IconList) in choose mode (Task 68b): the same search
 // over Your icons and every built-in icon (an online-only one marked so), the same Category list and
 // counts, the same shared dialogs for Edit icon and Delete (with the where-used list and Delete
-// anyway) and From address. No Upload into and no add-a-category form (owner ruling Task 90): an
+// anyway) and From address. No category choice for uploads and no add-a-category form (owner rulings Tasks 90 and 95): an
 // upload there always goes into Uploads. Adding, renaming and deleting categories happen on Settings ›
 // Icons only. Every failure is shown; no toast sends the admin to Settings › Icons instead.
 const api = vi.hoisted(() => ({
@@ -39,6 +39,7 @@ vi.mock('$lib/stores/toast', () => ({ toast: toastMock }));
 import IconPickerModal from './IconPickerModal.svelte';
 import { resetIconLibrary } from '$lib/icons/iconLibrary';
 import { IconInUseError } from '$lib/utils/api';
+import { uploadsHint } from '$lib/icons/iconManage';
 
 const cats = [
 	{ id: 'uploads', name: 'Uploads', icon: 'mdi:cloud-upload-outline', order: -1, isPreset: true, createdAt: '' },
@@ -135,21 +136,20 @@ describe('IconPickerModal: the Settings › Icons list, in choose mode', () => {
 		expect(onSelect).toHaveBeenCalledWith({ icon: 'mdi:test-tube' });
 	});
 
-	it('no Upload into and no Add a category (Task 90): one line says uploads go into Uploads; no rename or delete of categories here', async () => {
+	it('no category choice for uploads and no Add a category (Tasks 90, 95): one line says uploads go into Uploads and Edit… moves one; no rename or delete of categories here', async () => {
 		open();
 		await loaded();
 		expect(screen.queryByRole('button', { name: /^Rename category/ })).toBeNull();
 		expect(screen.queryByRole('button', { name: /^Delete category/ })).toBeNull();
 		expect(document.querySelector('[data-manage-link="icons"]')).toBeTruthy();
-		expect(screen.queryByLabelText('Upload into')).toBeNull();
+		expect(within(screen.getByRole('group', { name: 'Add icons' })).queryByRole('combobox')).toBeNull();
 		expect(document.querySelector('[data-category-add-form]')).toBeNull();
 		expect(screen.queryByText('Add a category')).toBeNull();
 		expect(screen.queryByRole('button', { name: 'Add category' })).toBeNull();
-		const hint = screen.getByTestId('picker-upload-hint');
-		expect(hint.textContent).toBe('Uploads go into Your icons › Uploads. Sort them in Settings › Icons.');
-		const link = within(hint).getByRole('link', { name: 'Settings › Icons' });
-		expect(link.getAttribute('href')).toBe('/settings/icons');
-		expect(link.getAttribute('target')).toBe('_blank');
+		// The same line as Settings › Icons (one shared uploadsHint, Task 95).
+		const hint = screen.getByTestId('upload-hint');
+		expect(hint.textContent).toBe('Uploads go into Your icons › Uploads. To move one to another category, use its Edit…');
+		expect(hint.textContent).toBe(uploadsHint('Your icons'));
 	});
 });
 

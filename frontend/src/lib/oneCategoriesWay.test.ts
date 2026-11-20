@@ -76,17 +76,23 @@ describe('one way to manage categories', () => {
 		expect(section).toMatch(/<span class="cat-icon" aria-hidden="true" data-category-icon="" data-no-icon><\/span>/);
 		// A picture that won't load is still flagged, with the plain unavailable mark (never a folder).
 		expect(section).toMatch(/data-picture-unavailable>\s*<Icon icon="mdi:image-off-outline"/);
-		// The pickers have no Upload into and no add form; they upload into Uploads and say so (Task 90).
-		for (const [rel, uploads] of [
-			['lib/components/admin/IconList.svelte', 'DEFAULT_CATEGORY'],
-			['lib/components/admin/BackgroundList.svelte', 'UPLOADED_BACKGROUND_CATEGORY']
+		// No category choice for an upload anywhere (Tasks 90 and 95): both lists, in both modes, upload and add From address
+		// into Uploads, and show the one shared line (uploadsHint) outside any `choosing` branch.
+		for (const [rel, uploads, section] of [
+			['lib/components/admin/IconList.svelte', 'UPLOADS_ICON_CATEGORY', 'YOUR_ICONS.name'],
+			['lib/components/admin/BackgroundList.svelte', 'UPLOADED_BACKGROUND_CATEGORY', "'Backgrounds'"]
 		]) {
 			const text = all.find((f) => f.rel === rel)!.text;
-			expect(text, rel).toMatch(new RegExp(`const uploadInto = \\$derived\\(choosing \\? ${uploads} : uploadCategory\\)`));
-			expect(text, rel).toMatch(/\{#if !choosing\}\s*<div class="field">\s*<label for="[a-z-]+-upload-into">Upload into<\/label>/);
-			expect(text, rel).toMatch(/data-testid="picker-upload-hint">Uploads go into /);
-			expect(text, rel).not.toMatch(/belowUpload/);
+			expect(text, rel).not.toMatch(/Upload\s+into|upload-into|uploadInto|uploadCategory|belowUpload/);
+			expect(text, rel).toContain(uploads);
+			expect(text, rel).toContain(`data-testid="upload-hint">{uploadsHint(${section})}</p>`);
+			expect(text, rel).not.toMatch(/\{#if choosing\}\s*<!--[^>]*-->\s*<p[^>]*data-testid="upload-hint"/);
+			expect(text, rel).toMatch(/<IconFromAddress (?![^\n]*category=)/);
 		}
+		const fromAddress = all.find((f) => f.rel === 'lib/components/admin/IconFromAddress.svelte')!.text;
+		expect(fromAddress).not.toMatch(/category\?: string|\bcategory \?\?/);
+		expect(fromAddress).toMatch(/addIconFromAddress\(preview\.dataUrl, name\.trim\(\), UPLOADS_ICON_CATEGORY\)/);
+		expect(fromAddress).toMatch(/addBackgroundFromAddress\(preview\.dataUrl, name\.trim\(\), UPLOADED_BACKGROUND_CATEGORY\)/);
 		for (const rel of ['lib/components/admin/IconPickerModal.svelte', 'lib/components/admin/BackgroundSection.svelte']) {
 			expect(all.find((f) => f.rel === rel)!.text, rel).not.toMatch(/CategoryAddForm|uploadCategory|belowUpload/);
 		}

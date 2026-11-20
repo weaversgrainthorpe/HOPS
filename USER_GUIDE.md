@@ -706,11 +706,10 @@ yet) opens the icon editor:
   first: tiles, folders, tabs and dashboards, and any icon, background or
   Discovery category, detector or icon fingerprint that shows it, each with
   **Locate**; you choose **Delete anyway** or **Cancel**). **Upload icons**
-  and **From address** in the picker always put the picture in **Your icons ›
-  Uploads**, as the line under **Upload** says. To sort pictures into your
-  own categories, go to **Settings › Icons** (the link under **Category**):
-  there you choose a category in **Upload into**, move a picture with
-  **Edit…**, and add, change (**Edit…**) and delete categories.
+  and **From address** always put the picture in **Your icons › Uploads**, as
+  the line under **Upload** says. To move one to another category, click its
+  **Edit…**. To add, change (**Edit…**) or delete categories, go to
+  **Settings › Icons** (the link under **Category**).
 - **From address** (in the picker, and in **Settings › Icons**) adds a
   picture from the web: in your browser, right-click the picture and choose
   **Copy image address**, paste it, click **Preview**, then **Add and use**
@@ -792,9 +791,9 @@ it, to see it large with its name and where it comes from; on a phone, tap
 it (tap again, or press Escape, to close it). **Edit…** shows the icon
 large at the top of its dialog too.
 
-**Upload icons** (one or several at a time) into the category chosen in
-**Upload into** (listed in the same order as **Category**), or add one
-**From address**. **Built-in icons** uses the same layout, with **Copy
+**Upload icons** (one or several at a time), or add one **From address**.
+Both always go into **Uploads**, as the line under **Upload** says; to move
+an icon to another category, click its **Edit…**. **Built-in icons** uses the same layout, with **Copy
 name** instead of Edit… and Delete; its **Source** buttons (under its
 heading, each with how many icons that set holds) show only one set, such
 as **Material Design**.
@@ -843,9 +842,8 @@ the icon picker under **Your icons**. An icon filed somewhere other than
 where it would normally go has a small tag saying where it came from:
 **Uploaded**, **Discovered** or **From an address** (an upload in
 **Uploads** needs no tag: the category already says it). Pictures added
-**From address** go in the category chosen in **Upload into** on **Settings ›
-Icons** (in the icon picker, always in **Uploads**), tagged **From an
-address**.
+**From address** go in **Uploads** (on **Settings › Icons** and in the icon
+picker), tagged **From an address**.
 If the same picture arrives both ways, HOPS keeps the first one and its tag.
 
 Every uploaded image is listed there. Icons that earlier versions of HOPS
@@ -1920,11 +1918,11 @@ For pictures:
   bigger view.
 - **Upload backgrounds**: your own JPEG, PNG, GIF or WebP, up to 25 MB by
   default (**Settings › Global settings › Uploads › Largest background
-  picture**). In the picker an upload, and **From address**, always go into
+  picture**). An upload, and **From address**, always go into
   **Backgrounds › Uploads**, as the line under **Upload** says. Each file's
-  result is listed. To sort pictures into your own categories, use
-  **Settings › Backgrounds**: there you choose a category in **Upload into**,
-  move a picture with **Edit…**, and add, change and delete categories.
+  result is listed. To move a picture to another category, click its
+  **Edit…**. You add, change and delete categories on **Settings ›
+  Backgrounds**.
 - **From address**: copy a picture's address in your browser
   (right-click the picture › **Copy image address**), paste it, click
   **Preview**, then **Add and use**. HOPS fetches it once and keeps its own
@@ -1993,9 +1991,9 @@ Icons**.
   couldn't work out where pictures are used, a red message says so and each
   picture says *where used: unknown*.
 - **Upload backgrounds** (the same button as **Upload icons**) adds one or
-  several pictures into the category chosen in **Upload into** (listed in
-  the same order as **Category**), with the same size limit and checks as
-  the gallery's Upload. A file that can't be added says why.
+  several pictures into **Uploads**, with the same size limit and checks as
+  the gallery's Upload. To move one to another category, click its
+  **Edit…**. A file that can't be added says why.
 - **The bigger picture.** Point at, Tab to or tap a picture's thumbnail to
   see it large (about 320 pixels wide, in its own proportions) with its
   name, its picture size and its file size. **Escape** closes it.

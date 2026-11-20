@@ -269,7 +269,8 @@ func (r *Router) handleFoundIcon(w http.ResponseWriter, req *http.Request) {
 //     credentials), runs an upload's checks on it, and returns it as a
 //     preview {"dataUrl", "contentType", "bytes"}. Nothing is saved.
 //   - {"dataUrl": "data:image/…", "name": "…"}: Add. The previewed picture is
-//     saved into "Discovered" with a found icon's de-duplication
+//     saved into the category sent, else the built-in Uploads (Task 95: every
+//     upload and From address goes into Uploads), with a found icon's de-duplication
 //     (the same picture is one icon) and {"id", "url", "name", "created"} is
 //     returned. The tile then uses the library's address, never the web address.
 //
@@ -302,18 +303,20 @@ func (r *Router) handleIconFromAddress(w http.ResponseWriter, req *http.Request)
 			writeJSONError(w, "The picture couldn't be added: "+strings.Replace(err.Error(), pageIconSubject, pictureSubject, 1)+". Click Preview again.", http.StatusBadRequest)
 			return
 		}
-		// The category chosen in Upload into (Discovered when none): one that exists, or the add is refused.
-		if body.Category != "" {
-			var n int
-			if err := r.db.QueryRow("SELECT COUNT(*) FROM icon_categories WHERE id = ?", body.Category).Scan(&n); err != nil {
-				slog.Error("icon from address: could not check the category", "component", "icons", "error", err)
-				writeJSONError(w, plainFailure("Couldn't read your icon categories", err), http.StatusInternalServerError)
-				return
-			}
-			if n == 0 {
-				writeJSONError(w, "That category doesn't exist. Reload the page and choose another in Upload into.", http.StatusBadRequest)
-				return
-			}
+		// The category sent (HOPS's own pages always send Uploads, Task 95), else Uploads: one that
+		// exists, or the add is refused.
+		if body.Category == "" {
+			body.Category = database.UploadsCategoryID
+		}
+		var n int
+		if err := r.db.QueryRow("SELECT COUNT(*) FROM icon_categories WHERE id = ?", body.Category).Scan(&n); err != nil {
+			slog.Error("icon from address: could not check the category", "component", "icons", "error", err)
+			writeJSONError(w, plainFailure("Couldn't read your icon categories", err), http.StatusInternalServerError)
+			return
+		}
+		if n == 0 {
+			writeJSONError(w, "That category doesn't exist. Reload the page and add the picture again.", http.StatusBadRequest)
+			return
 		}
 		saved, err := r.saveFoundPicture(ct, data, body.Name, pictureSubject, addressIconPrefix, body.Category)
 		if err != nil {

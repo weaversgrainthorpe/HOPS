@@ -31,7 +31,7 @@ describe('CategorySelect', () => {
 		expect((container.querySelector('select') as HTMLSelectElement).options).toHaveLength(6);
 	});
 
-	it('without counts or an "all" option (Upload into)', () => {
+	it('without counts or an "all" option (the Edit… dialog\'s Category)', () => {
 		const { container } = render(CategorySelect, { props: { categories: cats, value: 'uploads' } });
 		const opts = [...container.querySelectorAll('option')];
 		expect(opts[0].textContent).toBe('Uploads');

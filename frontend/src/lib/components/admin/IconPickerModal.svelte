@@ -7,10 +7,11 @@
    * Icons; one not in the offline bundle carries the "Online only" mark). Choose on a row picks it and
    * closes the picker (a click chooses, so there is no Save and no Cancel: the × closes it).
    *
-   * In place it uploads and adds From address, always into Uploads (owner ruling Task 90, 2026-11-19:
-   * no Upload into and no add-a-category form here; one line under Upload says where they go), and
-   * edits and deletes your icons. Adding, renaming and deleting categories, and sorting icons into
-   * them, happen only on Settings › Icons, through the manage link under the Category drop-down.
+   * In place it uploads and adds From address, always into Uploads (owner rulings Task 90 and Task 95:
+   * no upload chooses its category, anywhere, and no add-a-category form here; one line under Upload says where
+   * they go and that an icon's Edit… moves it), and edits and deletes your icons. Adding, renaming and
+   * deleting categories happen only on Settings › Icons, through the manage link under the Category
+   * drop-down.
    */
   import Modal from '$lib/components/shared/Modal.svelte';
   import ManageLink from '$lib/components/shared/ManageLink.svelte';

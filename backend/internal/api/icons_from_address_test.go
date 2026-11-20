@@ -90,8 +90,8 @@ func TestIconFromAddress_PreviewThenAddOnce(t *testing.T) {
 		t.Fatalf("add: %d %v", code, saved)
 	}
 	var cat string
-	if err := db.QueryRow("SELECT category_id FROM icons WHERE id = ?", saved["id"]).Scan(&cat); err != nil || cat != database.FoundIconsCategoryID {
-		t.Fatalf("saved in %q (%v), want Discovered", cat, err)
+	if err := db.QueryRow("SELECT category_id FROM icons WHERE id = ?", saved["id"]).Scan(&cat); err != nil || cat != database.UploadsCategoryID {
+		t.Fatalf("saved in %q (%v), want Uploads (no category sent, Task 95)", cat, err)
 	}
 
 	// The same picture again, by address or as a page's favicon: the one icon, not a copy;
@@ -104,8 +104,9 @@ func TestIconFromAddress_PreviewThenAddOnce(t *testing.T) {
 	if code != 200 || fav["url"] != url || fav["created"] != false {
 		t.Fatalf("the same picture as a favicon: %d %v", code, fav)
 	}
-	if n := foundIconCount(t, db); n != 1 {
-		t.Fatalf("%d library icons for one picture, want 1", n)
+	var n int
+	if err := db.QueryRow("SELECT COUNT(*) FROM icons WHERE image_url = ?", url).Scan(&n); err != nil || n != 1 {
+		t.Fatalf("%d library icons for one picture (%v), want 1", n, err)
 	}
 }
 
@@ -238,7 +239,7 @@ func TestIconFromAddress_BodyOverItsLimit(t *testing.T) {
 	}
 }
 
-// From address puts the picture in the category chosen in Upload into (Discovered when none), and
+// From address puts the picture in the category sent (Uploads when none, Task 95), and
 // refuses one that doesn't exist before anything is saved (Task 68b fix round 1, UI3).
 func TestIconFromAddress_IntoTheChosenCategory(t *testing.T) {
 	_, h, db := setupTestRouterInDir(t, t.TempDir())

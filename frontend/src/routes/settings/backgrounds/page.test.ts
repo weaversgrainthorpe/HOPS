@@ -17,7 +17,9 @@ const api = vi.hoisted(() => ({
 	createBackgroundCategory: vi.fn(),
 	updateBackgroundCategory: vi.fn(),
 	deleteBackgroundCategory: vi.fn(),
-	saveDashboardV3: vi.fn()
+	saveDashboardV3: vi.fn(),
+	previewBackgroundFromAddress: vi.fn(),
+	addBackgroundFromAddress: vi.fn()
 }));
 vi.mock('$lib/utils/api', async () => ({
 	...(await vi.importActual<object>('$lib/utils/api')),
@@ -207,10 +209,6 @@ describe('Settings › Backgrounds', () => {
 		const builtInServers = BACKGROUND_PRESETS.filter((p) => p.category === 'servers').length;
 		expect(builtInServers).toBeGreaterThan(0);
 		expect(Number(count('servers').match(/\((\d+)\)/)![1])).toBeGreaterThanOrEqual(builtInServers);
-		// Upload into and Edit…'s Category use the same order.
-		const into = screen.getByRole('combobox', { name: 'Upload into' }) as HTMLSelectElement;
-		expect([...into.options].slice(0, 2).map((o) => o.textContent)).toEqual(['Uploads', 'aardvarks']);
-		expect(into.querySelector('optgroup[data-separator]')).toBeTruthy();
 	});
 
 	it('the built-in list is paged by the shared pager (50, Rows per page remembered per list); Your backgrounds pages over 25', async () => {
@@ -808,21 +806,33 @@ describe('Settings › Backgrounds: Edit… on a dashboard, tab or folder place'
 });
 
 // Task 60: Your categories, the same section, Edit category dialog and delete flow as Settings › Icons.
-describe('Settings › Backgrounds keeps Upload into and Add a category (Task 90: only the picker lost them)', () => {
-	it('Upload into chooses where an upload goes, Add a category is there, and there is no picker line', async () => {
-		api.uploadBackground.mockResolvedValue({ id: 'n1', url: '/backgrounds/n1.png', name: 'one', category: 'servers' });
+describe('Settings › Backgrounds has no category choice for uploads: every upload goes into Uploads (Task 95); Add a category stays', () => {
+	it('no category choice; the line says where uploads go and how to move one; an upload goes into "uploaded" whatever the Category filter shows', async () => {
+		api.uploadBackground.mockResolvedValue({ id: 'n1', url: '/backgrounds/n1.png', name: 'one', category: 'uploaded' });
 		await shown();
 		expect(document.querySelectorAll('[data-category-add-form]')).toHaveLength(1);
 		expect(screen.getByRole('button', { name: 'Add category' })).toBeTruthy();
-		expect(screen.queryByTestId('picker-upload-hint')).toBeNull();
-		const into = screen.getByRole('combobox', { name: 'Upload into' }) as HTMLSelectElement;
-		expect(into.value).toBe('uploaded');
-		await fireEvent.change(into, { target: { value: 'servers' } });
+		// The Add backgrounds row is Upload backgrounds and From address only: no drop-down.
+		expect(within(screen.getByRole('group', { name: 'Add backgrounds' })).queryByRole('combobox')).toBeNull();
+		expect(document.getElementById('backgrounds-upload-into')).toBeNull();
+		expect(screen.getByTestId('upload-hint').textContent).toBe('Uploads go into Backgrounds › Uploads. To move one to another category, use its Edit…');
+		await fireEvent.change(screen.getByRole('combobox', { name: 'Category' }), { target: { value: 'servers' } });
 		const input = screen.getByLabelText('Choose background pictures to upload') as HTMLInputElement;
 		const f = new File(['a'], 'one.png', { type: 'image/png' });
 		Object.defineProperty(input, 'files', { value: [f], configurable: true });
 		await fireEvent.change(input);
-		await waitFor(() => expect(api.uploadBackground).toHaveBeenCalledWith(f, 'servers'));
+		await waitFor(() => expect(api.uploadBackground).toHaveBeenCalledWith(f, 'uploaded'));
+	});
+
+	it('From address adds into "uploaded" too', async () => {
+		api.previewBackgroundFromAddress.mockResolvedValue({ dataUrl: 'data:image/png;base64,AAAA', contentType: 'image/png', bytes: 3 });
+		api.addBackgroundFromAddress.mockResolvedValue({ id: 'addr-1', url: '/backgrounds/addr-1.png', name: 'sky', created: true });
+		await shown();
+		await fireEvent.click(screen.getByRole('button', { name: 'From address' }));
+		await fireEvent.input(screen.getByLabelText("Picture's web address"), { target: { value: 'https://example.invalid/sky.png' } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
+		await fireEvent.click(await screen.findByRole('button', { name: 'Add' }));
+		await waitFor(() => expect(api.addBackgroundFromAddress).toHaveBeenCalledWith('data:image/png;base64,AAAA', 'sky', 'uploaded'));
 	});
 });
 
@@ -861,7 +871,7 @@ describe('Settings › Backgrounds: Your categories', () => {
 		await waitFor(() => expect(api.createBackgroundCategory).toHaveBeenCalledWith({ name: 'Fresh', icon: '' }));
 		const ul = await cats();
 		expect(ul.textContent).toContain('Fresh');
-		for (const id of ['backgrounds-category', 'backgrounds-upload-into']) {
+		for (const id of ['backgrounds-category']) {
 			const opts = [...(document.getElementById(id) as HTMLSelectElement).options].map((o) => o.value);
 			expect(opts).toContain('new1');
 		}

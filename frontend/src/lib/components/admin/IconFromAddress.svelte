@@ -5,7 +5,8 @@
    * THE "From address" form for pictures, shared by Settings › Icons and the icon picker (`kind`
    * 'icon') and by Settings › Backgrounds and the background picker ('background'): paste a picture's
    * web address, Preview (the HOPS server fetches it once and runs an upload's checks), then Add (it
-   * is copied into Your icons, tagged From an address, or into Your backgrounds in `category`; the
+   * is copied into Your icons, tagged From an address, or into Your backgrounds, always in the built-in
+   * Uploads category (Task 95: you move it with its Edit… afterwards); the
    * same picture twice is one). A tile or background then uses HOPS's own copy, never the web
    * address, so it works with no internet. Every refusal is shown under the form in the server's
    * words: what happened and what to do next.
@@ -15,7 +16,8 @@
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import { previewIconFromAddress, addIconFromAddress, previewBackgroundFromAddress, addBackgroundFromAddress } from '$lib/utils/api';
   import { loadIconLibrary } from '$lib/icons/iconLibrary';
-  import { nameFromAddress, nameProblem } from '$lib/icons/iconManage';
+  import { nameFromAddress, nameProblem, UPLOADS_ICON_CATEGORY } from '$lib/icons/iconManage';
+  import { UPLOADED_BACKGROUND_CATEGORY } from '$lib/backgrounds/backgroundManage';
 
   interface Props {
     /** The picture is in the icon library (the library is already reloaded) or Your backgrounds. */
@@ -25,11 +27,9 @@
     addLabel?: string;
     /** What the picture becomes: one of Your icons (default) or one of Your backgrounds. */
     kind?: 'icon' | 'background';
-    /** The category it goes into (Upload into on a Settings page; Uploads in a picker); an icon goes into Discovered when none is given. */
-    category?: string;
   }
 
-  let { onAdded, onCancel, addLabel = 'Add', kind = 'icon', category }: Props = $props();
+  let { onAdded, onCancel, addLabel = 'Add', kind = 'icon' }: Props = $props();
   const isIcon = $derived(kind === 'icon');
 
   let address = $state('');
@@ -71,7 +71,7 @@
     error = '';
     busy = 'add';
     try {
-      const saved = isIcon ? await addIconFromAddress(preview.dataUrl, name.trim(), category) : await addBackgroundFromAddress(preview.dataUrl, name.trim(), category ?? 'uploaded');
+      const saved = isIcon ? await addIconFromAddress(preview.dataUrl, name.trim(), UPLOADS_ICON_CATEGORY) : await addBackgroundFromAddress(preview.dataUrl, name.trim(), UPLOADED_BACKGROUND_CATEGORY);
       if (isIcon) await loadIconLibrary();
       address = '';
       name = '';

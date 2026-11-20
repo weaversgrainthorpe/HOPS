@@ -204,23 +204,21 @@ describe('BackgroundSection links to Settings › Backgrounds (Task 45)', () => 
 // Consistency P1: a picker chooses, uploads and deletes its own pictures; categories are managed in
 // Settings › Backgrounds, through the shared link under the Category drop-down.
 describe("the picker's categories", () => {
-  it('no Upload into and no Add a category (Task 90): one line says uploads go into Uploads; rename and delete are on Settings only, through the manage link under Category', async () => {
+  it('no category choice for uploads and no Add a category (Tasks 90, 95): one line says uploads go into Uploads and Edit… moves one; rename and delete are on Settings only, through the manage link under Category', async () => {
     render(BackgroundSection, { level: 'tab', runtime: { reducedMotion: false }, background: slideshow(1) });
     const select = await screen.findByLabelText('Category');
     expect(document.querySelectorAll('[data-category-add-form]')).toHaveLength(0);
     expect(screen.queryByText('Add a category')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Add category' })).toBeNull();
-    expect(screen.queryByLabelText('Upload into')).toBeNull();
+    expect(within(screen.getByRole('group', { name: 'Add backgrounds' })).queryByRole('combobox')).toBeNull();
     expect(screen.queryByRole('button', { name: /^Rename/ })).toBeNull();
     expect(screen.queryByRole('button', { name: /Delete category/ })).toBeNull();
     const link = document.querySelector('[data-manage-link="backgrounds"]')!;
     expect(link).toBeTruthy();
     expect(select.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    const hint = screen.getByTestId('picker-upload-hint');
-    expect(hint.textContent).toBe('Uploads go into Backgrounds › Uploads. Sort them in Settings › Backgrounds.');
-    const sort = within(hint).getByRole('link', { name: 'Settings › Backgrounds' });
-    expect(sort.getAttribute('href')).toBe('/settings/backgrounds');
-    expect(sort.getAttribute('target')).toBe('_blank');
+    // The same line as Settings › Backgrounds (one shared uploadsHint, Task 95).
+    const hint = screen.getByTestId('upload-hint');
+    expect(hint.textContent).toBe('Uploads go into Backgrounds › Uploads. To move one to another category, use its Edit…');
   });
 
   it('an upload in the picker goes into Uploads (category "uploaded"), whatever the Category filter shows', async () => {

@@ -49,6 +49,19 @@ export const YOUR_ICONS = {
 	hint: 'Icons you uploaded or added from a web address, and ones HOPS saved from your devices'
 } as const;
 
+/** The built-in Uploads icon category's id: every upload and From address goes into it (Task 95). */
+export const UPLOADS_ICON_CATEGORY = 'uploads';
+
+/**
+ * THE line under Upload, on Settings › Icons and Settings › Backgrounds and in both pickers (owner
+ * ruling Task 95, 2026-11-20): every upload goes into the section's Uploads category, and a picture is
+ * moved with its Edit… ("Rename, or move to another category"), which every one of yours has in both
+ * places. `section` is where it is listed: "Your icons" or "Backgrounds".
+ */
+export function uploadsHint(section: string): string {
+	return `Uploads go into ${section} › Uploads. To move one to another category, use its Edit…`;
+}
+
 /**
  * Where an icon uploaded from a tile, folder or tab dialog goes: the built-in Uploads category (the
  * same name as on Settings › Icons and Backgrounds' "Uploads"). Every message that says so uses this.
