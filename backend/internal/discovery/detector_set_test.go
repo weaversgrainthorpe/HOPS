@@ -88,7 +88,7 @@ func TestForwardEnumDoesNotReloadDetectors(t *testing.T) {
 	}))
 	defer srv.Close()
 	stubForward(t, srv, func(h string) bool { return strings.HasPrefix(h, "ha.") || strings.HasPrefix(h, "grafana.") }, func(string) bool { return false })
-	res, _, err := enumerateForwardDomain(context.Background(), "fwd", "home.example", dets)
+	res, _, _, _, err := enumerateForwardDomain(context.Background(), "fwd", "home.example", dets)
 	if err != nil {
 		t.Fatal(err)
 	}

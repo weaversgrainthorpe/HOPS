@@ -18,6 +18,7 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -44,12 +45,15 @@ const (
 	axfrMaxRecords         = 10_000
 	forwardEnumPerQueryTO  = 500 * time.Millisecond
 	forwardEnumConcurrency = 16
-	// forwardEnumOverallBudget caps the entire enumeration —
-	// `subdomain count × per-query × redirect-follow chain` could
-	// otherwise unbound the goroutine if DNS or upstream HTTP hangs.
-	// 60s is comfortable for 80 subdomains × 5 redirects × ~500ms.
-	forwardEnumOverallBudget = 60 * time.Second
 )
+
+// forwardEnumOverallBudget caps the entire home-domain step, so DNS or a
+// proxy that hangs can't stall a scan. When it runs out, the scan says how
+// many names were checked (a var so tests can shorten it).
+// Measured (TestForwardEnumFitsBudget): all 1,898 names, every one answered
+// by a fake proxy in 50 ms, with 16 workers, take about 6 s. Twice that,
+// rounded up to the minute, is 60 s.
+var forwardEnumOverallBudget = 60 * time.Second
 
 // axfrPort is the resolver's zone-transfer port (a var so tests can point it
 // at a local listener).
@@ -510,10 +514,10 @@ func enumerateForwardDomain(
 	ctx context.Context,
 	scanID, domain string,
 	dets []Detector,
-) (candidates []*Result, warnings []string, err error) {
+) (candidates []*Result, warnings []string, tried, total int, err error) {
 	domain = strings.TrimSuffix(strings.ToLower(strings.TrimSpace(domain)), ".")
 	if domain == "" {
-		return nil, nil, nil
+		return nil, nil, 0, 0, nil
 	}
 	// Overall budget so the goroutine can't wedge if DNS or upstream
 	// HTTP hangs. Per-query timeouts still apply inside this.
@@ -531,18 +535,93 @@ func enumerateForwardDomain(
 		}
 	}
 
-	subs := curatedForwardSubdomains()
-	type job struct {
-		sub        string
-		detectorID string
-	}
-	jobs := make(chan job)
+	guesses := forwardGuessNames()
+	total = len(guesses)
+	jobs := make(chan forwardGuess)
 	var wg sync.WaitGroup
+	var triedN atomic.Int64
 
 	var (
 		candMu sync.Mutex
 		out    []*Result
 	)
+	// checkName looks up one name and, when it is a real site, keeps it.
+	// A name counts as tried only when its check finished inside the budget.
+	checkName := func(j forwardGuess) {
+		defer func() {
+			if ctx.Err() == nil {
+				triedN.Add(1)
+			}
+		}()
+		fqdn := j.Sub + "." + domain
+		lctx, lcancel := context.WithTimeout(ctx, forwardEnumPerQueryTO)
+		ips, err := forwardLookupHost(lctx, fqdn)
+		lcancel()
+		if err != nil || len(ips) == 0 {
+			return
+		}
+		resolved := firstUsableIPv4(ips)
+		if resolved == "" {
+			return
+		}
+		// Probe the resolved URL to filter wildcard-DNS / dead-
+		// upstream false positives (NPM/Traefik proxy hosts
+		// pointing at services that don't exist or aren't
+		// running). See isForwardEnumNoise for the criteria.
+		probed := probeForwardEnumURL(ctx, fqdn)
+		if probed.skip {
+			return
+		}
+		// The budget ran out mid-check: the page was never really
+		// tried, so the name isn't kept (on a domain that answers
+		// every name it would be a made-up site).
+		if ctx.Err() != nil {
+			return
+		}
+		if sg, ok := forwardSigOf(resolved, probed); ok {
+			same := false
+			for _, c := range canarySigs {
+				if sg.matches(c) {
+					same = true
+					break
+				}
+			}
+			if same {
+				return
+			}
+		}
+		// Run the bundled detectors against the probed response.
+		// If one matches, it OVERRIDES the curated subdomain
+		// hint — actual content always beats a name guess.
+		// Example: books.<domain> is mapped to core/calibre-web
+		// in the curated map, but if the user actually runs
+		// Audiobookshelf there, the probe body matches
+		// core/audiobookshelf and that wins.
+		detectorID := j.DetectorID
+		if probed.snap != nil {
+			if id := matchForwardEnumDetector(probed.snap, dets); id != "" {
+				detectorID = id
+			}
+		}
+		r := buildForwardEnumResult(scanID, j.Sub, domain, detectorID, resolved, dets)
+		if probed.confirmed && !canaryFailed {
+			r.Confidence = ConfidenceHigh
+		}
+		// If the probe ended at a different URL than the bare
+		// FQDN (e.g. /audiobookshelf/login after a redirect),
+		// strip back to the parent directory and use THAT as
+		// the tile URL. Better than landing the user on
+		// /login.
+		if probed.finalURL != "" {
+			if better := tileURLFromFinalURL(probed.finalURL); better != "" {
+				r.SuggestedURL = better
+			}
+		}
+		candMu.Lock()
+		out = append(out, r)
+		candMu.Unlock()
+	}
+
 	for w := 0; w < forwardEnumConcurrency; w++ {
 		wg.Add(1)
 		go func() {
@@ -551,80 +630,25 @@ func enumerateForwardDomain(
 				if ctx.Err() != nil {
 					return
 				}
-				fqdn := j.sub + "." + domain
-				lctx, lcancel := context.WithTimeout(ctx, forwardEnumPerQueryTO)
-				ips, err := forwardLookupHost(lctx, fqdn)
-				lcancel()
-				if err != nil || len(ips) == 0 {
-					continue
-				}
-				resolved := firstUsableIPv4(ips)
-				if resolved == "" {
-					continue
-				}
-				// Probe the resolved URL to filter wildcard-DNS / dead-
-				// upstream false positives (NPM/Traefik proxy hosts
-				// pointing at services that don't exist or aren't
-				// running). See isForwardEnumNoise for the criteria.
-				probed := probeForwardEnumURL(ctx, fqdn)
-				if probed.skip {
-					continue
-				}
-				if sg, ok := forwardSigOf(resolved, probed); ok {
-					same := false
-					for _, c := range canarySigs {
-						if sg.matches(c) {
-							same = true
-							break
-						}
-					}
-					if same {
-						continue
-					}
-				}
-				// Run the bundled detectors against the probed response.
-				// If one matches, it OVERRIDES the curated subdomain
-				// hint — actual content always beats a name guess.
-				// Example: books.<domain> is mapped to core/calibre-web
-				// in the curated map, but if the user actually runs
-				// Audiobookshelf there, the probe body matches
-				// core/audiobookshelf and that wins.
-				detectorID := j.detectorID
-				if probed.snap != nil {
-					if id := matchForwardEnumDetector(probed.snap, dets); id != "" {
-						detectorID = id
-					}
-				}
-				r := buildForwardEnumResult(scanID, j.sub, domain, detectorID, resolved, dets)
-				if probed.confirmed && !canaryFailed {
-					r.Confidence = ConfidenceHigh
-				}
-				// If the probe ended at a different URL than the bare
-				// FQDN (e.g. /audiobookshelf/login after a redirect),
-				// strip back to the parent directory and use THAT as
-				// the tile URL. Better than landing the user on
-				// /login.
-				if probed.finalURL != "" {
-					if better := tileURLFromFinalURL(probed.finalURL); better != "" {
-						r.SuggestedURL = better
-					}
-				}
-				candMu.Lock()
-				out = append(out, r)
-				candMu.Unlock()
+				checkName(j)
 			}
 		}()
 	}
 
-	for sub, detectorID := range subs {
+	// In order: a budget cut drops names from the end, so the curated
+	// names are always tried.
+	for _, g := range guesses {
 		if ctx.Err() != nil {
 			break
 		}
-		jobs <- job{sub: sub, detectorID: detectorID}
+		select {
+		case jobs <- g:
+		case <-ctx.Done():
+		}
 	}
 	close(jobs)
 	wg.Wait()
-	return out, warnings, nil
+	return out, warnings, int(triedN.Load()), total, nil
 }
 
 // probeForwardEnumDecision is the outcome of probing a forward-enum
@@ -852,151 +876,4 @@ func titleCase(s string) string {
 		r[0] = r[0] - 'a' + 'A'
 	}
 	return string(r)
-}
-
-// curatedForwardSubdomains maps subdomain → bundled-detector ID. The
-// union of (every bundled detector's likely subdomain name) ∪ (common
-// homelab service names that don't map to a specific detector but show
-// up everywhere). Detector IDs are matched against the scan's detector set
-// in buildForwardEnumResult so the resulting tile inherits the
-// detector's icon, name, and category.
-//
-// Phase 4 (GUI-managed detectors) will let admins extend this without a
-// code change. Until then this list is the authoritative set.
-func curatedForwardSubdomains() map[string]string {
-	return map[string]string{
-		// One-to-one with bundled detectors.
-		"pihole":        "core/pihole",
-		"pi-hole":       "core/pihole",
-		"proxmox":       "core/proxmox",
-		"pve":           "core/proxmox",
-		"homeassistant": "core/homeassistant",
-		"ha":            "core/homeassistant",
-		"hass":          "core/homeassistant",
-		"plex":          "core/plex",
-		"jellyfin":      "core/jellyfin",
-		"sonarr":        "core/sonarr",
-		"radarr":        "core/radarr",
-		"prowlarr":      "core/prowlarr",
-		"lidarr":        "core/lidarr",
-		"bazarr":        "core/bazarr",
-		"overseerr":     "core/overseerr",
-		"jellyseerr":    "core/overseerr",
-		"tautulli":      "core/tautulli",
-		"npm":           "core/npm",
-		"proxy":         "core/npm",
-		"portainer":     "core/portainer",
-		"cockpit":       "core/cockpit",
-		"adguard":       "core/adguard",
-		"grafana":       "core/grafana",
-		"uptime":        "core/uptime-kuma",
-		"kuma":          "core/uptime-kuma",
-		"vaultwarden":   "core/vaultwarden",
-		"bitwarden":     "core/vaultwarden",
-		"unifi":         "core/unifi",
-		"truenas":       "core/truenas",
-		"dozzle":        "core/dozzle",
-		"opnsense":      "core/opnsense",
-		"pfsense":       "core/pfsense",
-		"ntfy":          "core/ntfy",
-		"reolink":       "core/reolink",
-		"deco":          "core/tplink-deco",
-		"synology":      "core/synology",
-		"frigate":       "core/frigate",
-		"immich":        "core/immich",
-		"paperless":     "core/paperless-ngx",
-		"nextcloud":     "core/nextcloud",
-		"gitea":         "core/gitea",
-		"syncthing":     "core/syncthing",
-		"qbit":          "core/qbittorrent",
-		"qbittorrent":   "core/qbittorrent",
-		"transmission":  "core/transmission",
-		"qnap":          "core/qnap",
-
-		// Newly-bundled HTTP detectors (Phase 3.1 expansion).
-		"audiobookshelf": "core/audiobookshelf",
-		"abs":            "core/audiobookshelf",
-		"calibre":        "core/calibre-web",
-		// "books" intentionally omitted — too ambiguous (could be
-		// Calibre-web, Audiobookshelf, Kavita, Komga, BookStack, …).
-		// The forward-enum probe will detect the actual service via
-		// the response body and pick the right detector.
-		"navidrome":    "core/navidrome",
-		"music":        "core/navidrome",
-		"mealie":       "core/mealie",
-		"recipes":      "core/mealie",
-		"linkding":     "core/linkding",
-		"bookmarks":    "core/linkding",
-		"freshrss":     "core/freshrss",
-		"rss":          "core/freshrss",
-		"miniflux":     "core/miniflux",
-		"feeds":        "core/miniflux",
-		"mattermost":   "core/mattermost",
-		"chat":         "core/mattermost",
-		"rocketchat":   "core/rocketchat",
-		"seafile":      "core/seafile",
-		"owncloud":     "core/owncloud",
-		"vikunja":      "core/vikunja",
-		"tasks":        "core/vikunja",
-		"wiki":         "core/wikijs",
-		"wikijs":       "core/wikijs",
-		"bookstack":    "core/bookstack",
-		"docs":         "core/bookstack",
-		"minio":        "core/minio",
-		"s3":           "core/minio",
-		"prometheus":   "core/prometheus",
-		"prom":         "core/prometheus",
-		"alertmanager": "core/alertmanager",
-		"loki":         "core/loki",
-		"traefik":      "core/traefik",
-		"caddy":        "core/caddy",
-		"jenkins":      "core/jenkins",
-		"gitlab":       "core/gitlab",
-		"woodpecker":   "core/woodpecker",
-		"n8n":          "core/n8n",
-		"workflow":     "core/n8n",
-		"guac":         "core/guacamole",
-		"guacamole":    "core/guacamole",
-		"filebrowser":  "core/filebrowser",
-		"files":        "core/filebrowser",
-
-		// Database web-admin subdomains. HOPS surfaces the *web admin*
-		// for a database (pgAdmin / phpMyAdmin / Adminer), not the
-		// raw protocol port — protocol URLs aren't browser-clickable
-		// and don't belong in a dashboard.
-		"postgres":   "core/pgadmin",
-		"postgresql": "core/pgadmin",
-		"pgadmin":    "core/pgadmin",
-		"db":         "core/pgadmin",
-		"database":   "core/pgadmin",
-		"mysql":      "core/phpmyadmin",
-		"mariadb":    "core/phpmyadmin",
-		"phpmyadmin": "core/phpmyadmin",
-		"adminer":    "core/adminer",
-
-		// Generic-but-common homelab service names (no bundled detector).
-		"git":       "",
-		"ci":        "",
-		"drone":     "",
-		"swag":      "",
-		"registry":  "",
-		"drive":     "",
-		"photos":    "",
-		"vault":     "",
-		"dns":       "",
-		"router":    "",
-		"gateway":   "",
-		"nas":       "",
-		"docker":    "",
-		"k8s":       "",
-		"rancher":   "",
-		"dashy":     "",
-		"homepage":  "",
-		"heimdall":  "",
-		"organizr":  "",
-		"home":      "",
-		"hub":       "",
-		"dashboard": "",
-		"status":    "",
-	}
 }

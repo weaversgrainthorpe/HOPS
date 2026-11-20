@@ -3,6 +3,7 @@ package discovery
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -143,7 +144,7 @@ func TestEnumerateForwardDomain_WildcardCanary(t *testing.T) {
 			defer srv.Close()
 			stubForward(t, srv, c.resolves, c.fetchErr)
 
-			res, warns, err := enumerateForwardDomain(context.Background(), "scan1", domain, bundledDets(t))
+			res, warns, _, _, err := enumerateForwardDomain(context.Background(), "scan1", domain, bundledDets(t))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -189,4 +190,96 @@ func bundledDets(t *testing.T) []Detector {
 	t.Helper()
 	dets, _ := NewRegistry(nil).SpecificForScan()
 	return dets
+}
+
+// stubSlowWildcard makes every name resolve and every page fetch take delay
+// (a fake proxy that answers for any name). No real DNS or network is used.
+func stubSlowWildcard(t *testing.T, delay time.Duration) {
+	t.Helper()
+	oldL, oldF := forwardLookupHost, forwardEnumFetch
+	t.Cleanup(func() { forwardLookupHost, forwardEnumFetch = oldL, oldF })
+	forwardLookupHost = func(context.Context, string) ([]string, error) {
+		return []string{"10.9.9.9"}, nil
+	}
+	forwardEnumFetch = func(ctx context.Context, startURL string, _ bool, _ time.Duration, _ int) (*HTTPSnapshot, string, error) {
+		select {
+		case <-time.After(delay):
+		case <-ctx.Done():
+			return nil, startURL, ctx.Err()
+		}
+		return &HTTPSnapshot{Status: 200, Headers: map[string]string{}, Body: []byte("<html><title>Proxy</title></html>")}, startURL, nil
+	}
+}
+
+// A budget too short for every name: the scan says how far it got.
+func TestForwardEnumBudgetCutIsSaid(t *testing.T) {
+	stubSlowWildcard(t, 50*time.Millisecond)
+	old := forwardEnumOverallBudget
+	forwardEnumOverallBudget = 400 * time.Millisecond
+	t.Cleanup(func() { forwardEnumOverallBudget = old })
+
+	res, _, tried, total, err := enumerateForwardDomain(context.Background(), "cut", "home.example", bundledDets(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if total != len(forwardGuessNames()) || tried <= 0 || tried >= total {
+		t.Fatalf("tried %d of %d, want 0 < tried < %d", tried, total, len(forwardGuessNames()))
+	}
+	if len(res) != 0 {
+		t.Fatalf("kept %d names; every page is the made-up name's, and a name cut off mid-check isn't kept", len(res))
+	}
+
+	// And through a real scan: the warning is on the scan.
+	o, store, _ := newLimitsOrchestrator(t)
+	if _, err := store.CreateScan("cutscan", "127.0.0.1", IntensityPassive, "", "home.example", 0); err != nil {
+		t.Fatal(err)
+	}
+	if !o.Reserve() {
+		t.Fatal("reserve")
+	}
+	o.Submit("cutscan")
+	deadline := time.Now().Add(30 * time.Second)
+	for time.Now().Before(deadline) {
+		sc, _ := store.GetScan("cutscan")
+		if sc != nil && sc.State != StatePending && sc.State != StateRunning {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	var got string
+	for _, w := range o.Warnings("cutscan") {
+		if strings.HasPrefix(w, "Home domain: checked ") {
+			got = w
+		}
+	}
+	var n, m int
+	if _, err := fmt.Sscanf(got, "Home domain: checked %d of %d names before time ran out.", &n, &m); err != nil {
+		t.Fatalf("warnings = %q, want the budget-cut warning", o.Warnings("cutscan"))
+	}
+	if n >= m || m != total {
+		t.Fatalf("warning %q: want n < m = %d", got, total)
+	}
+}
+
+// The budget fits the whole list on a Pi-sized worker count, with a proxy
+// that answers every name in 50 ms. The measured time sets the budget
+// (measured x 2, rounded up to the minute, at most 5 minutes).
+func TestForwardEnumFitsBudget(t *testing.T) {
+	if testing.Short() {
+		t.Skip("takes several seconds")
+	}
+	stubSlowWildcard(t, 50*time.Millisecond)
+	start := time.Now()
+	_, _, tried, total, err := enumerateForwardDomain(context.Background(), "fit", "home.example", bundledDets(t))
+	took := time.Since(start)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("checked %d of %d names in %v with %d workers (budget %v)", tried, total, took, forwardEnumConcurrency, forwardEnumOverallBudget)
+	if tried != total {
+		t.Fatalf("checked %d of %d names within the %v budget", tried, total, forwardEnumOverallBudget)
+	}
+	if took*2 > forwardEnumOverallBudget {
+		t.Fatalf("took %v; the %v budget leaves less than twice that", took, forwardEnumOverallBudget)
+	}
 }

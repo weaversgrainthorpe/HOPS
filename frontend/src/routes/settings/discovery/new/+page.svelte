@@ -376,8 +376,9 @@
         Pi-hole, Nginx Proxy Manager, Traefik…).
         <details>
           <summary>How this works</summary>
-          HOPS then tries about 50 common names, such as <code>jellyfin.home.arpa</code>, and
-          adds any that exist to the scan's results. It gives up after about a minute.
+          HOPS then tries the names of about 1,900 apps, such as <code>jellyfin.home.arpa</code>,
+          and adds any that exist to the scan's results. It gives up after about a minute, and
+          the scan says how many names it checked if time runs out.
         </details>
         {#if domainError}<span class="err">{domainError}</span>{/if}
       </div>
