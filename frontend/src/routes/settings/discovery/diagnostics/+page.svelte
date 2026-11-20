@@ -7,11 +7,12 @@
   import Button from '$lib/components/shared/Button.svelte';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import LoadError from '$lib/components/shared/LoadError.svelte';
+  import EmptyState from '$lib/components/shared/EmptyState.svelte';
   import { errorReason, withLead } from '$lib/utils/errors';
   import { isAuthenticated, waitForAuthChecked } from '$lib/stores/auth';
   import { toast } from '$lib/stores/toast';
   import {
-    getDiagnostics, createDetector,
+    getDiagnostics, createDetector, listDetectors,
     type DiscoveryResult, type DiscoveryDetector,
     type DiscoveryDetectorInput,
     type DetectionSummaryEntry,
@@ -24,6 +25,10 @@
   let loading = $state(true);
   let loadError = $state('');
   let bootstrapSeed = $state<DiscoveryDetector | null>(null);
+  // Each detector's name by its id (the summary names detectors, never raw ids: PW3-06). If the names
+  // can't be read, the ids show and a line says why.
+  let detectorNames = $state<Record<string, string>>({});
+  let namesError = $state('');
 
   const totalDetections = $derived(summary.reduce((sum, s) => sum + s.count, 0));
   const distinctDetectors = $derived(summary.length);
@@ -41,9 +46,19 @@
     loading = true;
     loadError = '';
     try {
-      const resp = await getDiagnostics();
+      const [resp, names] = await Promise.all([
+        getDiagnostics(),
+        listDetectors().then((d) => ({ ok: true as const, d }), (e) => ({ ok: false as const, e })),
+      ]);
       unidentified = resp?.unidentified ?? [];
       summary = resp?.summary ?? [];
+      if (names.ok) {
+        detectorNames = Object.fromEntries((names.d?.detectors ?? []).map((d) => [d.id, d.name]));
+        namesError = '';
+      } else {
+        detectorNames = {};
+        namesError = errorReason(names.e);
+      }
     } catch (e) {
       loadError = errorReason(e);
     } finally {
@@ -121,9 +136,9 @@
 
   <p class="lede">
     Two things to see here. <b>Detection summary</b> shows which detectors
-    have fired across all your scans — to check HOPS recognises what you
+    matched across all your scans — to check HOPS recognises what you
     expect. <b>Unrecognised services</b> lists web pages no detector
-    matched; click <b>+ Create detector</b> on a row to start a new
+    matched; click <b>Create detector</b> on a row to start a new
     detector from what HOPS saw.
   </p>
   <p class="lede-aside">
@@ -131,7 +146,7 @@
     send you to another page when you open their address. HOPS follows
     them, so the title you see below is from the page the service lands
     on — not whatever was at the first address. So a row labelled "Dashboard" might be a service whose home page
-    is one redirect away.
+    opens another page first.
   </p>
 
   {#if loading}
@@ -143,15 +158,15 @@
     <section class="section">
       <h3 class="sub-title">Detection summary</h3>
       {#if summary.length === 0}
-        <div class="empty-state">
-          <Icon icon="mdi:radar" width="48" />
-          <p>No scan results yet. Run a scan to populate this view.</p>
-        </div>
+        <EmptyState icon="mdi:radar">No scan results yet. Start one with <b>New scan</b> (<a href="/settings/discovery">Settings › Discovery</a>).</EmptyState>
       {:else}
         <p class="count">
           {formatCount(totalDetections)} total detection{totalDetections === 1 ? '' : 's'}
           across {distinctDetectors} distinct detector{distinctDetectors === 1 ? '' : 's'}.
         </p>
+        {#if namesError}
+          <p class="hint" role="status">Couldn't load the detectors' names, so their ids are shown: {namesError}</p>
+        {/if}
         <div class="table-scroll"><table class="data-table summary">
           <thead>
             <tr>
@@ -164,7 +179,9 @@
           <tbody>
             {#each summary as s (s.detectorId)}
               <tr>
-                <td class="mono">{s.detectorId}</td>
+                <td title={detectorNames[s.detectorId] ? s.detectorId : undefined}>
+                  {#if detectorNames[s.detectorId]}{detectorNames[s.detectorId]}{:else}<span class="mono">{s.detectorId}</span>{/if}
+                </td>
                 <td class="num">{formatCount(s.count)}</td>
                 <td class="num">{formatCount(s.distinctHosts)}</td>
                 <td class="muted small">{fmtTime(s.lastSeen)}</td>
@@ -179,25 +196,21 @@
     <section class="section">
       <h3 class="sub-title">Unrecognised services</h3>
       {#if unidentified.length === 0}
-        <div class="empty-state">
-          <Icon icon="mdi:check-circle-outline" width="48" />
-          <p>
-            Every HTTP service in your past scans matched a specific detector.
-            This view will fill up if a future scan finds an app HOPS doesn't
-            yet recognise — that's where you can turn it into a new detector.
-          </p>
-        </div>
+        <EmptyState icon="mdi:check-circle-outline">
+          Every web page in your past scans matched a detector. If a future scan finds an app HOPS doesn't
+          recognise yet, it is listed here, where you can turn it into a new detector.
+        </EmptyState>
       {:else}
         <p class="count">{unidentified.length} unidentified service{unidentified.length === 1 ? '' : 's'} across all scans.</p>
         <div class="table-scroll"><table class="data-table diag">
       <thead>
         <tr>
           <th>Icon</th>
-          <th>Host</th>
+          <th>Address</th>
           <th>Port</th>
           <th>Title / suggested name</th>
-          <th>Server</th>
-          <th>HTTP</th>
+          <th>Web server</th>
+          <th>Answer code</th>
           <th>Last seen</th>
           <th class="actions-col"></th>
         </tr>

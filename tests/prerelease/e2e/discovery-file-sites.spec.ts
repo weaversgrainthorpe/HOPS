@@ -68,20 +68,21 @@ test.describe('Sites from a file', () => {
 		].join('\n');
 		await page.getByTestId('file-sites-input').setInputFiles({ name: 'Caddyfile', mimeType: 'text/plain', buffer: Buffer.from(caddyfile) });
 
-		// What the file held, then the check's summary once it ends.
+		// What the file held (UploadResults), then the check's summary once it ends.
 		const report = page.getByTestId('upload-report');
 		await expect(report).toContainText('Found 3 addresses in the file (3 new to HOPS).');
 		// The report takes the focus (keyboard and screen-reader users keep their place).
-		await expect(report.getByRole('heading', { name: 'What the file held' })).toBeFocused();
+		await expect(report.getByText('Found 3 addresses in the file (3 new to HOPS).')).toBeFocused();
 		const summary = page.getByTestId('check-summary');
 		await expect(summary).toBeVisible({ timeout: 60_000 });
 		await expect(summary).toContainText(/2\s*are yours/);
 		await expect(summary).toContainText(/1\s*ignored: not on your home network or home domain \(forgotten after the check/);
 		await expect(summary).toContainText(/2\s*answered/);
 		// The public address is forgotten once checked: only the two home ones are remembered.
-		await expect(page.getByTestId('remembered')).toContainText('Remembered: 2 addresses, last uploaded');
-		// Each address's last answer, in words.
-		await page.getByTestId('kept-list').locator('summary').click();
+		await expect(page.locator('h3', { hasText: 'Remembered addresses' })).toContainText('(2)');
+		await expect(page.getByTestId('remembered')).toContainText('Last uploaded');
+		// Each address's last answer, in words (the list is open, with its search).
+		await expect(page.getByTestId('kept-list').getByRole('searchbox', { name: 'Search' })).toBeVisible();
 		await expect(page.locator(`tr[data-address="${wiki}"]`)).toContainText('Answered');
 		await expect(page.getByTestId('ignored-list')).toHaveCount(0);
 		await expect(page.locator('body')).not.toContainText('192.0.2.10');
@@ -90,6 +91,8 @@ test.describe('Sites from a file', () => {
 		await report.getByRole('link', { name: 'See what was found' }).click();
 		await expect(page).toHaveURL(/\/settings\/discovery\/(?!file$)[^/]+$/);
 		const firstCheck = page.url().split('/').pop()!;
+		await expect(page.getByRole('heading', { name: 'Check results', level: 2 })).toBeVisible();
+		await expect(page).toHaveTitle('Check results — HOPS');
 		await expect(page.locator('.sub')).toContainText('From your file');
 		await expect(page.locator('.sub')).not.toContainText('from-file');
 		const rows = page.locator('table.results tbody.result');
@@ -137,13 +140,14 @@ test.describe('Sites from a file', () => {
 
 			// Forget these: asks first, then the list is empty.
 			await page.goto('/settings/discovery/file');
-			await expect(page.getByTestId('remembered')).toContainText('Remembered: 2 addresses');
+			await expect(page.locator('h3', { hasText: 'Remembered addresses' })).toContainText('(2)');
 			await page.getByRole('button', { name: 'Forget these' }).click();
 			const ask = page.getByRole('dialog', { name: 'Forget the remembered addresses?' });
 			await expect(ask).toContainText("This can't be undone.");
 			await ask.getByRole('button', { name: 'Forget these' }).click();
 			await expect(page.getByText('No remembered addresses yet.')).toBeVisible();
-			await expect(page.getByRole('button', { name: 'Check again' })).toBeDisabled();
+			// Nothing remembered and never checked: the button reads Check now (PW3-11), off.
+			await expect(page.getByRole('button', { name: 'Check now' })).toBeDisabled();
 		} finally {
 			await deleteDashboardsNamed(page, [DASH]);
 		}

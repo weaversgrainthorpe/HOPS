@@ -22,10 +22,10 @@ export function uploadLines(u: FileSitesUpload): string[] {
 		out.push("This nmap file couldn't be read as nmap results; only the addresses in its text were used.");
 	}
 	if (u.nmapOther > 0) {
-		out.push(`${formatCount(u.nmapOther)} other open ${u.nmapOther === 1 ? 'port' : 'ports'}, not web pages (not checked).`);
+		out.push(`${formatCount(u.nmapOther)} other ${u.nmapOther === 1 ? "service that isn't a web page" : "services that aren't web pages"} (not checked).`);
 	}
 	if (u.nmapSkipped > 0) {
-		out.push(`${formatCount(u.nmapSkipped)} nmap ${u.nmapSkipped === 1 ? 'host has' : 'hosts have'} open ports but no address HOPS can use (not checked).`);
+		out.push(`${formatCount(u.nmapSkipped)} ${u.nmapSkipped === 1 ? 'machine in the nmap file has' : 'machines in the nmap file have'} no address HOPS can use (not checked).`);
 	}
 	// The server's own sentences: nothing found, not added (the limit), a scan running, paths not tried.
 	out.push(...u.messages);
@@ -41,7 +41,7 @@ export function uploadNeedsCare(u: FileSitesUpload): boolean {
 export const IGNORED_WHY: Record<string, string> = {
 	public: 'Not on your home network or home domain',
 	'lookup-failed': "Couldn't look up its name",
-	'no-address': 'Its name has no address',
+	'no-address': "Its name doesn't lead to any address",
 	'not-looked-up': 'Not looked up (HOPS looks up at most 10,000 names in one check, or the check stopped)'
 };
 
@@ -58,7 +58,7 @@ export function yoursLines(s: FileCheckSummary): CountLine[] {
 		{ n: s.kept, what: s.kept === 1 ? 'is yours (on your home network or home domain), so it was checked' : 'are yours (on your home network or home domain), so they were checked' },
 		{ n: s.public, what: 'ignored: not on your home network or home domain (forgotten after the check; only their count is kept)' },
 		{ n: s.lookupFailed, what: s.lookupFailed === 1 ? "ignored: HOPS couldn't look up its name" : "ignored: HOPS couldn't look up their names" },
-		{ n: s.noAddress, what: s.noAddress === 1 ? 'ignored: its name has no address' : 'ignored: their names have no address' },
+		{ n: s.noAddress, what: s.noAddress === 1 ? "ignored: its name doesn't lead to any address" : "ignored: their names don't lead to any address" },
 		{ n: s.notLookedUp, what: 'ignored: not looked up (HOPS looks up at most 10,000 names in one check, or the check stopped)' }
 	];
 	return lines.filter((l) => l.n > 0);
@@ -82,7 +82,7 @@ export function rememberedIgnored(ignored: Record<string, number>): number {
 }
 
 /** Said when a check checked nothing because none of the addresses is on your home network. */
-export const NOTHING_CHECKED = 'None of the addresses from your file are on your home network, so nothing was checked.';
+export const NOTHING_CHECKED = 'None of the addresses from your file is on your home network, so nothing was checked.';
 
 /** A remembered address's last answer, in words. `running`: a check is under way. */
 export function answerWords(a: FileSite, running: boolean): string {
@@ -138,4 +138,44 @@ export function isFileRow(r: { detectorId: string; rawFingerprint?: Record<strin
 export function fileRowAddress(r: { suggestedUrl: string; rawFingerprint?: Record<string, unknown> }): string {
 	const a = r.rawFingerprint?.address;
 	return typeof a === 'string' && a ? a : r.suggestedUrl;
+}
+
+/** The job's noun: a "From your file" scan is a **check** (of the remembered addresses), anything
+ *  else a **scan** (of a network range). One word for one thing on every screen (consistency audit 3
+ *  CA3-01). */
+export function jobNoun(s: { intensity?: string } | null | undefined): 'check' | 'scan' {
+	return isFileScan(s) ? 'check' : 'scan';
+}
+
+/** A network scan's kind in words, as New scan names it (never the raw passive / light / full). */
+export const SCAN_KIND: Record<string, string> = {
+	passive: 'Listen-only scan',
+	light: 'Light scan',
+	full: 'Thorough scan'
+};
+
+/** The words beside a running job's ProgressBar (rulebook 52): the count, then the server's phase. */
+export function progressText(s: { intensity?: string; cidr: string; progressDone: number; progressTotal: number }, phase = ''): string {
+	const count =
+		s.progressTotal <= 0
+			? isFileScan(s) ? 'Starting the check…' : 'Starting the scan…'
+			: isFileScan(s)
+				? `Looked up or checked ${formatCount(s.progressDone)} of ${addresses(s.progressTotal)}.`
+				: `Scanned ${formatCount(s.progressDone)} of ${addresses(s.progressTotal)} in ${s.cidr}.`;
+	return phase ? `${count} ${phase}` : count;
+}
+
+/** The question before deleting a scan or a check (Discovery's list and the results page ask the same).
+ *  `when`: its start, as the page shows times. A check's remembered addresses stay: said. */
+export function deleteScanQuestion(s: { intensity?: string; cidr: string; label?: string }, when: string) {
+	const file = isFileScan(s);
+	const label = s.label?.trim();
+	return {
+		title: file ? `Delete the check from ${when}?` : label ? `Delete "${label}"?` : `Delete the scan of ${s.cidr}?`,
+		message: file
+			? "Its results go with it. Your remembered addresses stay (Settings › Discovery › Sites from a file). This can't be undone."
+			: "Its results go with it. This can't be undone.",
+		confirmText: 'Delete',
+		confirmStyle: 'danger' as const
+	};
 }

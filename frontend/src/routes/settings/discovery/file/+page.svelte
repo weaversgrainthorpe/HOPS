@@ -1,9 +1,10 @@
 <script lang="ts">
-  // Settings › Discovery › Sites from a file. Pattern (tenet 12): the import section of the old Icon
-  // fingerprints page (0d9f7ae7, fingerprints/+page.svelte): UploadButton in the title row, the report
-  // section after an upload (with Dismiss report), LoadError and EmptyState. The running check's
-  // progress copies the scan page's ([id]/+page.svelte): one getScan every second while it runs
-  // (backing off on failures), ProgressBar and the server's phase line.
+  // Settings › Discovery › Sites from a file. Pattern (tenet 12): UploadButton in the title row, the
+  // upload's report in UploadResults (as Settings › Icons), LoadError and EmptyState. The running
+  // check's progress copies the scan page's ([id]/+page.svelte): one getScan every second while it runs
+  // (backing off on failures), one ProgressBar whose words hold the count and the server's phase. The
+  // remembered list is open, as Detectors and scan results are: a heading with its count, SearchField
+  // (searched on the server: the list pages), the table, then the Pager.
   import { formatDate, formatTimeOrDateTime, dateStyle } from '$lib/utils/dateTime';
   import { formatCount } from '$lib/utils/formatCount';
   import { onMount, onDestroy, tick } from 'svelte';
@@ -15,6 +16,9 @@
   import EmptyState from '$lib/components/shared/EmptyState.svelte';
   import ProgressBar from '$lib/components/shared/ProgressBar.svelte';
   import Pager from '$lib/components/shared/Pager.svelte';
+  import SearchField from '$lib/components/shared/SearchField.svelte';
+  import UploadResults from '$lib/components/shared/UploadResults.svelte';
+  import { nothingMatches } from '$lib/utils/noMatch';
   import { readPageSize } from '$lib/utils/pager';
   import { errorReason } from '$lib/utils/errors';
   import { isAuthenticated, waitForAuthChecked } from '$lib/stores/auth';
@@ -27,7 +31,7 @@
   } from '$lib/utils/api';
   import {
     addresses, uploadLines, uploadNeedsCare, yoursLines, answerLines, answerWords, answerTone, answerDetail, IGNORED_WHY,
-    rememberedIgnored, NOTHING_CHECKED,
+    rememberedIgnored, NOTHING_CHECKED, progressText,
   } from '$lib/settings/fileSites';
 
   const LIST_KEY = 'settings-file-sites';
@@ -38,6 +42,11 @@
   let actionError = $state('');
   let page = $state(1);
   let pageSize = $state(readPageSize(LIST_KEY));
+  // The search over the remembered addresses (rulebook 28), sent to the server: the list pages.
+  let query = $state('');
+  let searchBox = $state<HTMLInputElement>();
+  // Only the newest read is shown (a slower answer to an older search never replaces it).
+  let readSeq = 0;
 
   let pasted = $state('');
   let sending = $state(false);
@@ -57,6 +66,9 @@
   let resultsSince = '';
 
   const checkRunning = $derived(view?.check.state === 'running');
+  // The check button reads Check now until the remembered addresses have had a check, then Check again
+  // (plain-words audit 3 PW3-11; the server names it the same way, fileCheckButton).
+  const checkWord = $derived(view?.check.state === 'none' ? 'Check now' : 'Check again');
   const summary = $derived(view?.check.state === 'done' ? (view.upload?.lastCheck ?? null) : null);
   // Ignored addresses still remembered by name (couldn't be looked up, no address, not looked up). Those
   // not on your home network are forgotten once checked: only their count is kept (the summary says it).
@@ -64,6 +76,7 @@
   // After Find sites or Upload a file: the report takes the focus, and a live region says what it holds
   // (a status inserted already holding its words is often not read out).
   let reportHeading = $state<HTMLElement | null>(null);
+  const reportLines = $derived(report ? uploadLines(report) : []);
   let errorBox = $state<HTMLElement | null>(null);
   let announce = $state('');
   const fmtTime = (ts?: string | null) => formatDate(ts ?? undefined, 'dateTime', $dateStyle);
@@ -95,9 +108,10 @@
   }
 
   async function refresh() {
+    const seq = ++readSeq;
     try {
-      const v = await getFileSites({ offset: (page - 1) * pageSize, limit: pageSize });
-      if (stopped) return;
+      const v = await getFileSites({ offset: (page - 1) * pageSize, limit: pageSize, q: query });
+      if (stopped || seq !== readSeq) return;
       view = v;
       loadError = '';
       if (v.check.state === 'running' && v.check.scanId) {
@@ -115,9 +129,10 @@
         running = null;
       }
     } catch (e) {
+      if (seq !== readSeq) return;
       loadError = errorReason(e);
     } finally {
-      loading = false;
+      if (seq === readSeq) loading = false;
     }
   }
 
@@ -252,6 +267,21 @@
     shownPage = key;
     void refresh();
   });
+
+  // The search changed: read the first page of what matches, a moment after typing stops.
+  let shownQuery = '';
+  let searchTimer: ReturnType<typeof setTimeout> | null = null;
+  $effect(() => {
+    const q = query.trim();
+    if (q === shownQuery) return;
+    if (searchTimer) clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => {
+      shownQuery = q;
+      if (page !== 1) page = 1; // the page effect reads it
+      else void refresh();
+    }, 250);
+    return () => { if (searchTimer) clearTimeout(searchTimer); };
+  });
 </script>
 
 <div class="page">
@@ -263,8 +293,8 @@
         <ActionButton action="delete" label="Forget these" busy={forgetting} disabled={!!forgetOffReason} onclick={() => void forget()} />
       </span>
       <span title={checkOffReason || undefined}>
-        <Button variant="secondary" icon="mdi:refresh" loading={checking} disabled={!!checkOffReason} onclick={() => void checkAgain()}>
-          {checking ? 'Starting…' : 'Check again'}
+        <Button variant="secondary" icon="mdi:radar" loading={checking} disabled={!!checkOffReason} onclick={() => void checkAgain()}>
+          {checking ? 'Starting…' : checkWord}
         </Button>
       </span>
       <UploadButton what="a file" label="Upload a file" multiple={false} inputLabel="Choose a file that lists your sites" accept={[]}
@@ -273,10 +303,9 @@
   </header>
 
   <p class="lede">
-    Upload or paste any file that lists your sites: a browser bookmarks export, your reverse proxy's or DNS server's
-    settings file, or an nmap results file. HOPS keeps only the addresses, never the file, and forgets the ones that
-    aren't on your home network once it has checked them. It checks whether each of yours answers, and lists the
-    ones that do as a scan, "From your file", where you can add them to a dashboard as tiles.
+    Find your sites in a file you already have, such as a bookmarks export or your reverse proxy's settings.
+    HOPS keeps only the addresses on your home network, never the file, checks which answer, and lists them under
+    Settings › Discovery as "From your file", ready to add as tiles.
   </p>
 
   <!-- What the last upload found (or why it failed), read out once: see showOutcome. -->
@@ -299,21 +328,10 @@
   </section>
 
   {#if report}
-    {@const lines = uploadLines(report)}
-    <section class="report" aria-labelledby="upload-report-title" data-testid="upload-report">
-      <h3 class="sub-title" id="upload-report-title" tabindex="-1" bind:this={reportHeading}>What the file held</h3>
-      <div class={uploadNeedsCare(report) ? 'alert-warning' : 'status-banner boxed tone-info'}>
-        <ul class="lines">
-          {#each lines as l}<li>{l}</li>{/each}
-        </ul>
-      </div>
-      <div class="report-actions">
-        {#if report.scanId}
-          <a href="/settings/discovery/{report.scanId}">See what was found</a>
-        {/if}
-        <ActionButton action="dismiss" small label="Dismiss report" onclick={() => (report = null)} />
-      </div>
-    </section>
+    <!-- What the upload found: the summary, then the rest (UploadResults' lines form, as Settings › Icons). -->
+    <UploadResults summary={reportLines[0] ?? ''} lines={reportLines.slice(1)} warn={uploadNeedsCare(report)}
+      link={report.scanId ? { href: `/settings/discovery/${report.scanId}`, label: 'See what was found' } : undefined}
+      bind:heading={reportHeading} ondismiss={() => (report = null)} data-testid="upload-report" />
   {/if}
 
   {#if loading}
@@ -331,20 +349,17 @@
           {#if pollError}
             <LoadError what="the check's progress" error={pollError} stale staleNote="The progress below was read earlier and may be out of date." note="HOPS keeps trying by itself (reconnecting…)." onretry={retryProgress} />
           {/if}
-          <p class="progress-label">Checking which are yours and whether they answer…</p>
-          {#if running}
-            <!-- The steps are the names looked up, then the addresses checked (one count for both). The
-                 live text is announced politely when it changes. -->
-            <ProgressBar value={running.progressDone} max={running.progressTotal} label="Progress of the check"
-              text={`${running.progressTotal > 0 ? `${formatCount(running.progressDone)} of ${formatCount(running.progressTotal)} steps done (names looked up, then addresses checked).` : 'Starting…'}${phase ? ` ${phase}` : ''}`} />
-          {/if}
+          <!-- One count for both steps (names looked up, then addresses checked), then the phase. The
+               live text is announced politely when it changes. -->
+          <ProgressBar value={running?.progressDone ?? 0} max={running?.progressTotal ?? 0} label="Progress of the check"
+            text={running ? progressText(running, phase) : 'Starting the check…'} />
           <p class="muted small">
             {#if view.check.since}Checking since {formatTimeOrDateTime(view.check.since)}.{/if}
             {#if view.check.scanId}<a href="/settings/discovery/{view.check.scanId}">See the check's results so far</a>{/if}
           </p>
         </div>
       {:else if view.check.state === 'incomplete'}
-        <div class="alert-warning" role="alert" data-testid="check-problem">{view.check.problem || "The last check didn't finish. Click Check again."}</div>
+        <div class="alert-warning" role="alert" data-testid="check-problem">{view.check.problem || `The last check didn't finish. Click ${checkWord}.`}</div>
       {:else if summary}
         <div class="summary" data-testid="check-summary">
           <p>Checked {fmtTime(view.upload?.checkedAt)}.</p>
@@ -374,14 +389,14 @@
           {/if}
         </div>
       {:else if view.count > 0}
-        <p class="muted" data-testid="never-checked">Not checked yet. Press <b>Check again</b> to check them.</p>
+        <p class="muted" data-testid="never-checked">Not checked yet. Click <b>{checkWord}</b> at the top of this page.</p>
       {:else}
         <p class="muted">Nothing checked yet.</p>
       {/if}
 
       {#if view.pending > 0 && !checkRunning}
         <p class="alert-warning" role="status" data-testid="pending-note">
-          {addresses(view.pending)} {view.pending === 1 ? 'is' : 'are'} saved but not checked yet (uploaded while a scan was running). Press <b>Check again</b> to check them.
+          {addresses(view.pending)} {view.pending === 1 ? 'is' : 'are'} saved but not checked yet (uploaded while a network scan was running). Click <b>{checkWord}</b> at the top of this page to check them.
         </p>
       {/if}
 
@@ -393,47 +408,54 @@
         <EmptyState icon="mdi:file-search-outline" text="No remembered addresses yet. Upload a file or paste its text above to find your sites." />
       {:else}
         <p data-testid="remembered">
-          Remembered: {addresses(view.count)}, last uploaded {view.uploadedAt ? fmtTime(view.uploadedAt) : 'at an unknown time'}.
-          HOPS remembers at most {formatCount(view.max)}.
+          Last uploaded {view.uploadedAt ? fmtTime(view.uploadedAt) : 'at an unknown time'}. HOPS remembers at most {formatCount(view.max)}.
         </p>
         {#if view.listedTotal > 0}
-          <details class="list" data-testid="kept-list">
-            <summary>Show the {addresses(view.listedTotal)} HOPS checks, with each one's last answer</summary>
-            <div class="table-scroll"><table class="data-table" aria-label="Remembered addresses">
-              <thead><tr><th>Address</th><th>Last answer</th><th>Added</th></tr></thead>
-              <tbody>
-                {#each view.addresses as a (a.url)}
-                  {@const detail = answerDetail(a)}
-                  <tr data-address={a.url}>
-                    <td class="address">{a.url}</td>
-                    <td>
-                      <span class="badge {answerTone(a)}">{answerWords(a, checkRunning)}</span>
-                      {#if detail}<div class="muted small">{detail}</div>{/if}
-                    </td>
-                    <td>{fmtTime(a.addedAt)}</td>
-                  </tr>
-                {/each}
-              </tbody>
-            </table></div>
-            <Pager listKey={LIST_KEY} total={view.listedTotal} bind:page bind:size={pageSize} name="Remembered addresses pages" />
-          </details>
+          <div data-testid="kept-list">
+            <div class="list-toolbar">
+              <SearchField bind:value={query} bind:input={searchBox} placeholder="Address…"
+                found={view.matched ?? view.listedTotal} total={view.listedTotal} />
+            </div>
+            {#if (view.matched ?? view.listedTotal) === 0 && query.trim()}
+              <EmptyState text={nothingMatches(query)} clear={{ label: 'Clear search', onclick: () => (query = ''), focus: () => searchBox }} />
+            {:else}
+              <div class="table-scroll"><table class="data-table" aria-label="Remembered addresses">
+                <thead><tr><th>Address</th><th>Last answer</th><th>Added</th></tr></thead>
+                <tbody>
+                  {#each view.addresses as a (a.url)}
+                    {@const detail = answerDetail(a)}
+                    <tr data-address={a.url}>
+                      <td class="address">{a.url}</td>
+                      <td>
+                        <span class="badge {answerTone(a)}">{answerWords(a, checkRunning)}</span>
+                        {#if detail}<div class="muted small">{detail}</div>{/if}
+                      </td>
+                      <td>{fmtTime(a.addedAt)}</td>
+                    </tr>
+                  {/each}
+                </tbody>
+              </table></div>
+              <Pager listKey={LIST_KEY} total={view.matched ?? view.listedTotal} bind:page bind:size={pageSize} name="Remembered addresses" />
+            {/if}
+          </div>
         {/if}
         <!-- Only the ignored addresses HOPS still remembers are listed by name: the ones not on your
              home network are forgotten after the check, and only counted (in the summary above). -->
         {#if ignoredKept > 0 && view.ignoredSample.length > 0}
-          <details class="list" data-testid="ignored-list">
-            <summary>
-              Show the {addresses(ignoredKept)} that {ignoredKept === 1 ? "wasn't" : "weren't"} checked because of {ignoredKept === 1 ? 'its name' : 'their names'}{#if view.ignoredSample.length < ignoredKept}{' '}(the first {formatCount(view.ignoredSample.length)}){/if}
-            </summary>
-            <div class="table-scroll"><table class="data-table" aria-label="Ignored addresses">
-              <thead><tr><th>Address</th><th>Why it was ignored</th></tr></thead>
+          <div data-testid="ignored-list">
+            <h3 class="sub-title">Not checked because of their names <span class="heading-count">({formatCount(ignoredKept)})</span></h3>
+            {#if view.ignoredSample.length < ignoredKept}
+              <p class="hint">The first {formatCount(view.ignoredSample.length)} are listed.</p>
+            {/if}
+            <div class="table-scroll"><table class="data-table" aria-label="Addresses not checked">
+              <thead><tr><th>Address</th><th>Why it wasn't checked</th></tr></thead>
               <tbody>
                 {#each view.ignoredSample as s (s.url)}
                   <tr><td class="address">{s.url}</td><td>{IGNORED_WHY[s.state] ?? s.state}</td></tr>
                 {/each}
               </tbody>
             </table></div>
-          </details>
+          </div>
         {/if}
       {/if}
     </div>
@@ -451,19 +473,12 @@
   .paste textarea { width: 100%; box-sizing: border-box; resize: vertical; font-family: var(--font-mono); }
   .paste .hint { margin: 0.1rem 0 0; }
   .paste-actions { display: flex; justify-content: flex-end; }
-  .report h3 { margin: 0; }
-  .report { margin-bottom: 1.25rem; display: flex; flex-direction: column; gap: 0.5rem; }
-  .report-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; }
-  .lines, .counts { margin: 0; padding-left: 1.25rem; }
-  .lines li + li, .counts li + li { margin-top: 0.2rem; }
+  .counts { margin: 0; padding-left: 1.25rem; }
+  .counts li + li { margin-top: 0.2rem; }
   .summary p { margin: 0.5rem 0; }
   .of-kept { margin-top: 0.75rem; }
   .progress { display: flex; flex-direction: column; gap: 0.4rem; margin-bottom: 1rem; }
-  .progress-label { margin: 0; font-weight: 600; }
-  .phase { margin: 0; }
-  .list { margin: 0.75rem 0; }
-  .list summary { cursor: pointer; }
-  .list .table-scroll { margin-top: 0.5rem; }
+  .list-toolbar { display: flex; flex-wrap: wrap; gap: 0.75rem; margin: 0.5rem 0 0.75rem; }
   /* A web address in the normal font (rulebook decision 14); a long one wraps. */
   .address { overflow-wrap: anywhere; }
 </style>

@@ -638,7 +638,7 @@ func TestFileCheckNothingKeptSaid(t *testing.T) {
 	}
 	said := false
 	for _, w := range o.Warnings(sc.ID) {
-		said = said || strings.Contains(w, "None of the remembered addresses")
+		said = said || strings.Contains(w, "None of the addresses from your file is")
 	}
 	if !said {
 		t.Errorf("zero kept not said: %v", o.Warnings(sc.ID))

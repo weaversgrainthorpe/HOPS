@@ -509,3 +509,25 @@ func TestNothingToMatchDetectorOffOnAndDelete(t *testing.T) {
 		}
 	}
 }
+
+// PW3-29: an unreadable saved detector is listed with a plain reason; the raw error goes to the log.
+func TestListDetectorsUnreadableReasonIsPlain(t *testing.T) {
+	h, db := setupTestRouter(t)
+	c := newClient(t, h)
+	if _, err := db.Exec(`INSERT INTO user_detectors (id, name, ports, enabled) VALUES ('user/broken', 'Broken', '[not json', 1)`); err != nil {
+		t.Fatal(err)
+	}
+	raw := detectorListRaw(t, c)
+	var resp struct {
+		Problems []struct {
+			ID     string `json:"id"`
+			Reason string `json:"reason"`
+		} `json:"problems"`
+	}
+	if err := json.Unmarshal([]byte(raw), &resp); err != nil || len(resp.Problems) != 1 {
+		t.Fatalf("problems: %s %v", raw, err)
+	}
+	if resp.Problems[0].Reason != unreadableDetectorText {
+		t.Errorf("reason = %q", resp.Problems[0].Reason)
+	}
+}

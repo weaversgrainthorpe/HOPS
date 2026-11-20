@@ -270,7 +270,7 @@ func (fc fileClients) fetch(ctx context.Context, raw string) fileAnswer {
 			return ans // a redirect HOPS won't follow: the answer is the redirect itself
 		}
 		if hop >= LookupMaxRedirects {
-			ans.state, ans.errText = FileCheckError, fmt.Sprintf("Sends visitors round in circles (more than %d redirects)", LookupMaxRedirects)
+			ans.state, ans.errText = FileCheckError, fmt.Sprintf("Keeps sending visitors to another page (more than %d times)", LookupMaxRedirects)
 			return ans
 		}
 		home, herr := fc.fr.isHome(tctx, next.Hostname())
@@ -472,7 +472,7 @@ func (r *fileCheckRun) classify(ctx context.Context, sites []FileSite) []FileAdd
 	r.sum.Kept = len(res.Kept)
 	if err := r.o.store.setFileStates(states); err != nil {
 		slog.Error("discovery: file check couldn't save which addresses are kept", "component", "discovery", "scan_id", r.scanID, "error", err)
-		r.o.addWarning(r.scanID, "HOPS couldn't save which addresses are on your home network; the list in Settings › Discovery may be out of date. Details are in Settings › Logs.")
+		r.o.addWarning(r.scanID, "HOPS couldn't save which addresses are on your home network; the list in Settings › Discovery › Sites from a file may be out of date. Details are in Settings › Logs.")
 	}
 	for a := range r.keptSet {
 		if a.Path != "" {
@@ -717,19 +717,19 @@ func (r *fileCheckRun) sayOutcome(ctx context.Context) {
 		o.addWarning(id, plural(s.LookupFailed, "address wasn't", "addresses weren't")+" checked: HOPS couldn't look up their names, so it couldn't tell whether they're on your home network.")
 	}
 	if s.NoAddress > 0 {
-		o.addWarning(id, plural(s.NoAddress, "address wasn't", "addresses weren't")+" checked: their names have no address in DNS.")
+		o.addWarning(id, plural(s.NoAddress, "address wasn't", "addresses weren't")+" checked: their names don't lead to any address.")
 	}
 	if s.NotLookedUp > 0 {
 		o.addWarning(id, plural(s.NotLookedUp, "address wasn't", "addresses weren't")+fmt.Sprintf(" checked: their names weren't looked up (HOPS looks up at most %d names in one check, or the check stopped).", maxFileLookupNames))
 	}
 	if ctx.Err() == nil && s.Kept == 0 {
-		o.addWarning(id, "None of the remembered addresses is on your home network, so nothing was checked.")
+		o.addWarning(id, "None of the addresses from your file is on your home network, so nothing was checked.")
 	}
 	if s.NotChecked > 0 {
 		o.addWarning(id, plural(s.NotChecked, "address", "addresses")+" on your home network weren't checked because the check stopped.")
 	}
 	if s.PathsNotKept > 0 {
-		o.addWarning(id, plural(s.PathsNotKept, "site", "sites")+fmt.Sprintf(" found on a path weren't remembered: HOPS remembers at most %d addresses. Use Forget these to start again.", maxFileSites))
+		o.addWarning(id, plural(s.PathsNotKept, "site", "sites")+fmt.Sprintf(" found on a path weren't remembered: HOPS remembers at most %d addresses. To start again, click Forget these on Settings › Discovery › Sites from a file.", maxFileSites))
 	}
 	if r.noWarn > maxFileCheckWarnings {
 		o.addWarning(id, plural(r.noWarn-maxFileCheckWarnings, "more address", "more addresses")+" didn't answer.")
@@ -760,7 +760,7 @@ func (r *fileCheckRun) saveSummary(ctx context.Context) {
 	}
 	if err := r.o.store.saveFileCheckSummary(r.sum); err != nil {
 		slog.Error("discovery: file check couldn't save its summary", "component", "discovery", "scan_id", r.scanID, "error", err)
-		r.o.addWarning(r.scanID, "HOPS couldn't save this check's summary, so Settings › Discovery may show an older one. Details are in Settings › Logs.")
+		r.o.addWarning(r.scanID, "HOPS couldn't save this check's summary, so Settings › Discovery › Sites from a file may show an older one. Details are in Settings › Logs.")
 	}
 	slog.Info("discovery file check finished", "component", "discovery", "scan_id", r.scanID,
 		"kept", r.sum.Kept, "answered", r.sum.Answered, "errors", r.sum.Errors, "no_answer", r.sum.NoAnswer)

@@ -3,6 +3,7 @@
   import ProgressBar from '$lib/components/shared/ProgressBar.svelte';
   import CopyButton from '$lib/components/shared/CopyButton.svelte';
   import BackLink from '$lib/components/shared/BackLink.svelte';
+  import { pageTitleOverride } from '$lib/settings/settingsPages';
   import { iconSrc } from '$lib/utils/packagedIcon';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import PanelClose from '$lib/components/shared/PanelClose.svelte';
@@ -22,7 +23,7 @@
   import { isValidUrl } from '$lib/utils/url';
   import { toast } from '$lib/stores/toast';
   import { confirm } from '$lib/stores/confirmModal';
-  import { loadConfig, applySavedLayout, dashboardHref, showSaveWarning } from '$lib/stores/config';
+  import { loadConfig, applySavedLayout, dashboardHref, showSaveWarning, dashboards } from '$lib/stores/config';
   import {
     getScan, cancelScan, deleteScan, updateScanResult, promoteScan, createScan, EditLeaseError, ResultsGoneError,
     createDetector, getScanDiff, checkFileSites, getFileSites, type FileCheckSummary,
@@ -41,7 +42,8 @@
   import { promotableRows, hiddenTickedCount, hiddenTickedMessage, untickUnchangedDefaults } from '$lib/settings/discoverySelection';
   import { rowIcon, draftIcon, draftFromOverrides, rowEntry, draftFromEntry, rowOverrides, vanishedRows, vanishedMessage, siteIconUnread, SITE_ICON_UNREAD, type RowDraft } from '$lib/settings/discoveryRowTile';
   import EntryEditModal from '$lib/components/admin/EntryEditModal.svelte';
-  import { isFileScan, isFileRow, fileRowAddress, addresses, NOTHING_CHECKED } from '$lib/settings/fileSites';
+  import { isFileScan, isFileRow, fileRowAddress, addresses, NOTHING_CHECKED, SCAN_KIND, progressText, deleteScanQuestion } from '$lib/settings/fileSites';
+  import { NO_REASON, NO_REASON_SHORT } from '$lib/utils/errors';
   import type { Entry } from '$lib/types';
 
   const scanId = $derived(page.params.id ?? '');
@@ -120,7 +122,7 @@
       diffFilter = d.comparable ? 'new' : 'all';
     }).catch((e) => {
       if (scan?.id !== id) return;
-      diffError = e instanceof Error ? e.message : 'Could not load the comparison';
+      diffError = e instanceof Error && e.message ? e.message : NO_REASON_SHORT;
     });
   });
   // The search (SearchField, rulebook 28): name, address, host or category.
@@ -148,6 +150,12 @@
   // A "From your file" scan is a check of the remembered addresses: it is called a check.
   const fromFile = $derived(isFileScan(scan));
   const scanWord = $derived(fromFile ? 'check' : 'scan');
+  // The title names the job: a check's results are "Check results" (the browser tab too).
+  const pageTitle = $derived(fromFile ? 'Check results' : 'Scan results');
+  $effect(() => {
+    pageTitleOverride.set(pageTitle);
+    return () => pageTitleOverride.set(null);
+  });
   // A finished file check with no rows: its own counts (from Sites from a file) say whether nothing
   // was checked (none on your home network) or nothing answered. Read once per check; '' = not known
   // (that list couldn't be read, or this isn't the last check), and the words then claim neither.
@@ -513,10 +521,10 @@
     if (!scan) return;
     try {
       await cancelScan(scan.id);
-      toast.success(isFileScan(scan) ? 'Check cancelled' : 'Scan cancelled');
+      toast.success(`Cancelled the ${scanWord}`);
       await refresh();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Couldn't cancel the scan");
+      toast.error(`Couldn't cancel the ${scanWord}: ${errorReason(e)}`);
     }
   }
 
@@ -598,7 +606,7 @@
         clearTimeout(pollTimer);
         pollTimer = null;
       }
-      toast.success('Started checking the addresses from your file again');
+      toast.success('Started checking the addresses from your file');
       await goto(`/settings/discovery/${fresh.scanId}`);
       rescanning = false;
     } catch (e) {
@@ -609,19 +617,14 @@
 
   async function handleDelete() {
     if (!scan) return;
-    const ok = await confirm({
-      title: scan.label?.trim() ? `Delete "${scan.label.trim()}"?` : `Delete the scan of ${scan.cidr}?`,
-      message: 'Its results go with it. This can\'t be undone.',
-      confirmText: 'Delete',
-      confirmStyle: 'danger',
-    });
+    const ok = await confirm(deleteScanQuestion(scan, fmtTime(scan.createdAt)));
     if (!ok) return;
     try {
       await deleteScan(scan.id);
-      toast.success('Deleted the scan');
+      toast.success(`Deleted the ${scanWord}`);
       goto('/settings/discovery');
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Couldn't delete the scan");
+      toast.error(`Couldn't delete the ${scanWord}: ${errorReason(e)}`);
     }
   }
 
@@ -784,7 +787,9 @@
     }
     try {
       const resp = await promoteScan(scan.id, target, ids);
-      toast.success(`${resp.promoted} tile${resp.promoted === 1 ? '' : 's'} added to the dashboard`);
+      const dashName = target.newDashboard?.name ?? $dashboards.find((d) => d.id === target.dashboardId)?.name ?? '';
+      const tiles = `${resp.promoted} tile${resp.promoted === 1 ? '' : 's'}`;
+      toast.success(dashName ? `Added ${tiles} to "${dashName}"` : `Added ${tiles} to the dashboard`);
       if (resp.warning) showSaveWarning(resp.warning);
       // Take the committed document (a response without one marks the held
       // one stale and reloads it), so the pre-promote tiles never show as current.
@@ -801,7 +806,7 @@
         showPromote = false;
         return;
       }
-      toast.error(e instanceof Error ? e.message : 'Adding the tiles failed');
+      toast.error(`Couldn't add the tiles: ${e instanceof Error && e.message ? e.message : NO_REASON}`);
     }
   }
 
@@ -814,18 +819,18 @@
   <header class="section-header">
     <div class="title-row">
       <div>
-        <h2 class="section-title">Scan results</h2>
+        <h2 class="section-title">{pageTitle}</h2>
         {#if scan}
-          <div class="sub" class:mono={!fromFile}>
+          <div class="sub">
             {#if fromFile}
               <!-- Its label is "From your file" too: said once. -->
               From your file · {fmtTime(scan.createdAt)}
               {#if scan.label && scan.label !== 'From your file'}· {scan.label}{/if}
             {:else}
-              {scan.cidr} · {scan.intensity} · {fmtTime(scan.createdAt)}
+              <span class="mono">{scan.cidr}</span> · {SCAN_KIND[scan.intensity] ?? scan.intensity} · {fmtTime(scan.createdAt)}
               {#if scan.label}· {scan.label}{/if}
             {/if}
-            {#if scan.internalDomain}· domain: {scan.internalDomain}{/if}
+            {#if scan.internalDomain}· home domain {scan.internalDomain}{/if}
           </div>
         {/if}
       </div>
@@ -837,11 +842,11 @@
         {#if scan.state === 'running' || scan.state === 'pending'}
           <Button variant="secondary" icon="mdi:stop" onclick={handleCancel}>{fromFile ? 'Cancel check' : 'Cancel scan'}</Button>
         {:else if fromFile}
-          <Button variant="secondary" icon="mdi:refresh" onclick={handleCheckAgain} disabled={rescanning}>
+          <Button variant="secondary" icon="mdi:radar" onclick={handleCheckAgain} disabled={rescanning}>
             {rescanning ? 'Starting…' : 'Check again'}
           </Button>
         {:else}
-          <Button variant="secondary" icon="mdi:refresh" onclick={handleRescan} disabled={rescanning}>
+          <Button variant="secondary" icon="mdi:radar" onclick={handleRescan} disabled={rescanning}>
             {rescanning ? 'Starting…' : 'Re-scan'}
           </Button>
           <Button variant="secondary" icon="mdi:pencil-box-outline" onclick={handleEditAndRescan}>
@@ -851,7 +856,10 @@
       </div>
     {/if}
   </header>
-  <p class="lede">What this scan found. Tick the devices and services you want, then add them to a dashboard as tiles.</p>
+  <p class="lede">
+    {#if fromFile}What this check found. Tick the sites you want, then add them to a dashboard as tiles.
+    {:else}What this scan found. Tick the devices and services you want, then add them to a dashboard as tiles.{/if}
+  </p>
 
   {#if loading && !scan}
     <p class="muted">Loading…</p>
@@ -872,32 +880,23 @@
     <div class:stale-data={!!loadError}>
 
     {#if scan.state === 'running' || scan.state === 'pending'}
-      <div class="progress">
-        <div class="progress-label">
-          <span class="dot dot-running"></span>
-          {#if fromFile}
-            Checking the addresses from your file — {scan.progressDone} of {scan.progressTotal} steps (names looked up, then addresses checked)
-          {:else}
-            Scanning {scan.cidr} — {scan.progressDone} / {scan.progressTotal} addresses
-          {/if}
-        </div>
-        {#if phase}
-          <div class="phase">{phase}</div>
-        {/if}
+      <!-- One ProgressBar (rulebook 52): its words hold the count and the phase, read out as they change. -->
+      <div class="progress" data-testid="scan-progress">
+        <ProgressBar value={scan.progressDone} max={scan.progressTotal} label={fromFile ? 'Progress of the check' : 'Addresses scanned'}
+          text={progressText(scan, phase)} />
         {#if recentHosts.length > 0}
-          <div class="recent mono">Checking {recentHosts.slice(0, 5).join(', ')}…</div>
+          <p class="recent muted small">Now: <span class="mono">{recentHosts.slice(0, 5).join(', ')}</span></p>
         {/if}
-        <ProgressBar value={scan.progressDone} max={scan.progressTotal} label={fromFile ? 'Progress of the check' : 'Addresses scanned'} />
       </div>
     {:else if scan.state === 'failed'}
-      <div class="alert-error scan-error" role="alert">Couldn't finish the scan{scan.errorMessage ? `: ${scan.errorMessage.replace(/\.$/, '')}` : ''}.</div>
+      <div class="alert-error scan-error" role="alert">Couldn't finish the {scanWord}{scan.errorMessage ? `: ${scan.errorMessage.replace(/\.$/, '')}` : ''}.</div>
     {/if}
 
     {#if warnings.length > 0}
       <div class="status-banner boxed warnings" role="alert">
         <Icon icon="mdi:alert-outline" width="20" />
         <div>
-          <strong>{warningsHeading(scan.state)}</strong>
+          <strong>{warningsHeading(scan.state, scanWord)}</strong>
           <ul>
             {#each warnings as w}<li>{w}</li>{/each}
           </ul>
@@ -908,7 +907,7 @@
     {#if finished}
       {#if diffError}
         <div class="alert-error diff-error" role="alert" data-testid="diff-error">
-          Could not compare with the previous scan: {diffError}. The list below is everything this scan found, not just what is new.
+          Couldn't compare with the previous {scanWord}: {diffError}. The list below is everything this {scanWord} found, not just what is new.
         </div>
       {:else if diff}
         <div class="diff-bar" data-testid="diff-bar">
@@ -937,10 +936,10 @@
 
     {#if diff?.comparable && diffFilter === 'gone'}
       {#if diff.gone.length === 0}
-        <p class="muted" data-testid="gone-empty">Nothing has disappeared since {scanOf(diff.baseline?.createdAt)}.</p>
+        <EmptyState text={`Nothing has disappeared since ${scanOf(diff.baseline?.createdAt)}.`} clear={{ label: 'Clear filters', onclick: () => (diffFilter = 'all') }} data-testid="gone-empty" />
       {:else}
         <div class="table-scroll"><table class="data-table results gone-table" data-testid="gone-table">
-          <thead><tr><th>Host</th><th>Port</th><th>Name</th><th>URL</th><th></th></tr></thead>
+          <thead><tr><th>Address</th><th>Port</th><th>Name</th><th>Tile address</th><th></th></tr></thead>
           <tbody>
             {#each diff.gone as g (g.host + ':' + g.port + ':' + g.detectorId + ':' + (g.address ?? ''))}
               <tr class="gone-row">
@@ -962,31 +961,29 @@
       {/if}
     {:else if results.length === 0}
       {#if scan.state === 'cancelled'}
-        <div class="empty-state">
-          <Icon icon="mdi:cancel" width="48" />
+        <EmptyState icon="mdi:cancel">
           {#if fromFile}
-            <p>Check cancelled before any site answered. Click <b>Check again</b> (above, or on <a href="/settings/discovery/file">Settings › Discovery › Sites from a file</a>) when you're ready.</p>
+            Check cancelled before any site answered. Click <b>Check again</b> (above, or on <a href="/settings/discovery/file">Settings › Discovery › Sites from a file</a>) when you're ready.
           {:else}
-            <p>Scan cancelled before any services were found. Start a new scan when you're ready.</p>
+            Scan cancelled before any services were found. Click <b>Re-scan</b> above when you're ready.
           {/if}
-        </div>
+        </EmptyState>
       {:else if scan.state === 'complete'}
-        <div class="empty-state">
-          <Icon icon="mdi:magnify-close" width="48" />
+        <EmptyState icon="mdi:magnify-close" data-testid={fromFile ? 'file-empty' : undefined}>
           {#if fromFile}
             {#if fileSummary && fileSummary.kept === 0}
-              <p data-testid="file-empty">{NOTHING_CHECKED} <a href="/settings/discovery/file">Settings › Discovery › Sites from a file</a> says why each was ignored.</p>
+              {NOTHING_CHECKED} <a href="/settings/discovery/file">Settings › Discovery › Sites from a file</a> says why each was ignored.
             {:else if fileSummary}
-              <p data-testid="file-empty">HOPS checked {addresses(fileSummary.kept)} from your file, and none of them answered. <a href="/settings/discovery/file">Settings › Discovery › Sites from a file</a> lists each one's answer.</p>
+              HOPS checked {addresses(fileSummary.kept)} from your file, and none of them answered. <a href="/settings/discovery/file">Settings › Discovery › Sites from a file</a> lists each one's answer.
             {:else}
-              <p data-testid="file-empty">The check finished with no sites to add: none of the addresses from your file answered, or none was on your home network (the warnings above say which). <a href="/settings/discovery/file">Settings › Discovery › Sites from a file</a> lists each address and why.</p>
+              The check finished with no sites to add: none of the addresses from your file answered, or none was on your home network (the warnings above say which). <a href="/settings/discovery/file">Settings › Discovery › Sites from a file</a> lists each address and why.
             {/if}
           {:else}
-            <p>The scan finished and found nothing at {scan.cidr}. Check the addresses, or scan again with Light or Thorough (New scan).</p>
+            The scan finished and found nothing at {scan.cidr}. Check the addresses, or scan again with Light or Thorough (Edit &amp; re-scan).
           {/if}
-        </div>
+        </EmptyState>
       {:else}
-        <p class="muted">No results yet…</p>
+        <EmptyState text="No results yet." />
       {/if}
     {:else}
       <SearchField bind:value={resultQuery} bind:input={resultSearchBox} placeholder="Name, address or category…"
@@ -994,7 +991,7 @@
       {#if visibleResults.length === 0 && resultQuery.trim()}
         <EmptyState text={nothingMatches(resultQuery)} clear={{ label: clearLabel(), onclick: () => (resultQuery = ''), focus: () => resultSearchBox }} />
       {:else if visibleResults.length === 0}
-        <p class="muted" data-testid="nothing-new">Nothing new since {scanOf(diff?.baseline?.createdAt)}. Choose "All" to see everything this scan found.</p>
+        <EmptyState text={`Nothing new since ${scanOf(diff?.baseline?.createdAt)}.`} clear={{ label: 'Clear filters', onclick: () => (diffFilter = 'all') }} data-testid="nothing-new" />
       {/if}
       {#if listNotice}
         <div class="list-notice" role="alert" data-testid="list-notice">
@@ -1036,13 +1033,13 @@
           <tr>
             <th class="check-col"></th>
             <th class="icon-col"></th>
-            <th>Host</th>
+            <th>Address</th>
             <th>Port</th>
-            {#if diff?.comparable}<th>Since last scan</th>{/if}
-            <th>Confidence</th>
+            {#if diff?.comparable}<th>Since last {scanWord}</th>{/if}
+            <th>How sure</th>
             <th>Category</th>
             <th>Name</th>
-            <th>URL</th>
+            <th>Tile address</th>
           </tr>
         </thead>
         <!-- Each result is its own <tbody>: its fields, then a full-width line with its actions (Task 51
@@ -1266,35 +1263,8 @@
   /* A web address in the normal font (rulebook decision 14), wrapping when long. */
   .file-address { overflow-wrap: anywhere; }
   .scan-error { margin-bottom: 1rem; }
-  .note {
-    background: var(--bg-tertiary);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    padding: 0.6rem 0.8rem;
-    margin-bottom: 1rem;
-    color: var(--text-secondary);
-  }
-
-  .progress {
-    background: var(--bg-secondary);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-lg);
-    padding: 0.8rem 1rem;
-    margin-bottom: 1.2rem;
-  }
-  .progress-label { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.4rem; }
-  .recent {
-    color: var(--text-secondary);
-    font-size: var(--font-small);
-    margin: 0 0 0.5rem 1rem;
-    opacity: 0.85;
-  }
-  .phase {
-    color: var(--text-secondary);
-    font-size: var(--font-small);
-    margin: 0.25rem 0 0.4rem 1rem;
-    font-style: italic;
-  }
+  .progress { margin-bottom: 1rem; }
+  .recent { margin: 0.4rem 0 0; }
   /* The look is app.css .status-banner.boxed (warning): the theme's colours. */
   .warnings {
     align-items: flex-start;
@@ -1302,9 +1272,6 @@
   }
   .warnings ul { margin: 0; padding-left: 1.4rem; font-size: var(--font-small); }
   .warnings li { margin: 0.15rem 0; }
-  .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
-  .dot-running { background: var(--accent); animation: pulse 1.2s infinite; }
-  @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.4; } }
 
   .curate-toolbar .hidden-ticked {
     flex-basis: 100%;

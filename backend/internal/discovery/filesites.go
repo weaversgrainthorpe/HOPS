@@ -307,6 +307,34 @@ func (s *Store) FileSitesPage(states []string, offset, limit int) ([]FileSite, e
 	return s.fileSitesWhere(`state IN (`+ph+`)`, offset, limit, args...)
 }
 
+// FileSitesSearch is one page of the addresses whose state is one of states
+// and whose address holds q (capitals ignored), oldest first, with how many
+// match in all. An empty q matches every one.
+func (s *Store) FileSitesSearch(states []string, q string, offset, limit int) ([]FileSite, int, error) {
+	if len(states) == 0 {
+		return []FileSite{}, 0, nil
+	}
+	ph := strings.TrimSuffix(strings.Repeat("?,", len(states)), ",")
+	args := make([]any, 0, len(states)+2)
+	for _, st := range states {
+		args = append(args, st)
+	}
+	where := `state IN (` + ph + `)`
+	if q = strings.TrimSpace(q); q != "" {
+		like := "%" + strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`).Replace(q) + "%"
+		// The address as shown ("https://nas.lan:5001/x") or without its port and scheme ("nas.lan/x").
+		where += ` AND ((scheme || '://' || host || ':' || port || path) LIKE ? ESCAPE '\' OR (host || path) LIKE ? ESCAPE '\')`
+		args = append(args, like, like)
+	}
+	var total int
+	// #nosec G202 -- where is fixed text and ? placeholders, never user input
+	if err := s.db.QueryRow(`SELECT COUNT(*) FROM file_sites WHERE `+where, args...).Scan(&total); err != nil {
+		return nil, 0, err
+	}
+	rows, err := s.fileSitesWhere(where, offset, limit, args...)
+	return rows, total, err
+}
+
 // FileSiteCounts is how many remembered addresses are in each state.
 func (s *Store) FileSiteCounts() (map[string]int, error) {
 	rows, err := s.db.Query(`SELECT state, COUNT(*) FROM file_sites GROUP BY state`)

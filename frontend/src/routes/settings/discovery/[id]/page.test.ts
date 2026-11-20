@@ -505,7 +505,7 @@ describe('a file check with nothing to add', () => {
     m.getScan.mockResolvedValue({ scan: fileScan('complete'), results: [], recentHosts: [], phase: '', warnings: [] });
     m.getFileSites.mockResolvedValue(view(0));
     render(Page);
-    await waitFor(() => expect(screen.getByTestId('file-empty').textContent).toMatch(/^None of the addresses from your file are on your home network, so nothing was checked\./));
+    await waitFor(() => expect(screen.getByTestId('file-empty').textContent).toMatch(/^\s*None of the addresses from your file is on your home network, so nothing was checked\./));
     expect(screen.getByTestId('file-empty').textContent).not.toMatch(/answered/);
     expect(screen.getByRole('link', { name: 'Settings › Discovery › Sites from a file' }).getAttribute('href')).toBe('/settings/discovery/file');
   });
@@ -531,11 +531,14 @@ describe('a file check with nothing to add', () => {
     expect(document.body.textContent).not.toContain('Start a new scan');
   });
 
-  it('running: Cancel check, steps that say what they count, and "From your file" not in the code font', async () => {
-    m.getScan.mockResolvedValue({ scan: { ...fileScan('running'), progressDone: 3, progressTotal: 12 }, results: [], recentHosts: [], phase: '', warnings: [] });
+  it('running: Cancel check, one ProgressBar whose words say what they count, a check called a check (CA3-01, CA3-02)', async () => {
+    m.getScan.mockResolvedValue({ scan: { ...fileScan('running'), progressDone: 3, progressTotal: 12 }, results: [], recentHosts: [], phase: 'Looking up 12 names', warnings: ['w1'] });
     const { container } = render(Page);
     await waitFor(() => expect(screen.getByRole('button', { name: 'Cancel check' })).toBeTruthy());
-    expect(container.querySelector('.progress-label')?.textContent).toContain('3 of 12 steps (names looked up, then addresses checked)');
+    expect(container.querySelector('[data-testid="scan-progress"] [aria-live="polite"]')?.textContent).toBe('Looked up or checked 3 of 12 addresses. Looking up 12 names');
+    expect(container.querySelector('.progress-label, .dot')).toBeNull();
     expect(container.querySelector('.sub')?.classList.contains('mono')).toBe(false);
+    expect(container.querySelector('h2.section-title')?.textContent).toBe('Check results');
+    expect(container.querySelector('.lede')?.textContent).toMatch(/What this check found\. Tick the sites you want/);
   });
 });

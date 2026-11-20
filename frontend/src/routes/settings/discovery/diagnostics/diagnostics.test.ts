@@ -10,6 +10,7 @@ vi.mock('$lib/stores/auth', () => ({
 vi.mock('$lib/utils/api', async () => ({
   ...(await vi.importActual<object>('$lib/utils/api')),
   getDiagnostics: vi.fn(),
+  listDetectors: vi.fn(),
 }));
 
 import * as api from '$lib/utils/api';
@@ -26,6 +27,28 @@ function row(id: string, name: string, raw: Record<string, unknown>) {
 
 beforeEach(() => {
   m.getDiagnostics.mockReset();
+  m.listDetectors.mockReset();
+  m.listDetectors.mockResolvedValue({ detectors: [{ id: 'apps/immich', name: 'Immich' }] });
+});
+
+describe('Diagnostics › Detection summary', () => {
+  it("names each detector (the id only as a tooltip), and says when the names couldn't be read (PW3-06)", async () => {
+    m.getDiagnostics.mockResolvedValue({
+      summary: [{ detectorId: 'apps/immich', count: 2, distinctHosts: 1, lastSeen: '' }, { detectorId: 'apps/gone', count: 1, distinctHosts: 1, lastSeen: '' }],
+      unidentified: [],
+    });
+    render(Page);
+    const cell = await screen.findByText('Immich');
+    expect(cell.closest('td')?.getAttribute('title')).toBe('apps/immich');
+    expect(screen.getByText('apps/gone')).toBeInTheDocument();
+  });
+
+  it("names that couldn't be read are said, never quietly replaced", async () => {
+    m.listDetectors.mockRejectedValue(new Error('database is locked'));
+    m.getDiagnostics.mockResolvedValue({ summary: [{ detectorId: 'apps/immich', count: 2, distinctHosts: 1, lastSeen: '' }], unidentified: [] });
+    render(Page);
+    expect(await screen.findByText(/Couldn't load the detectors' names, so their ids are shown: database is locked/)).toBeInTheDocument();
+  });
 });
 
 describe('Diagnostics › Unrecognised services', () => {

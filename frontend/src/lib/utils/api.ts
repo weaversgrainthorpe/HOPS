@@ -2123,6 +2123,8 @@ export interface FileSitesView {
   limit: number;
   /** How many kept and pending addresses there are in all (what `addresses` pages through). */
   listedTotal: number;
+  /** How many of the listed ones the search (`q`) matches: all of them with no search. */
+  matched?: number;
   ignored: { public: number; 'lookup-failed': number; 'no-address': number; 'not-looked-up': number };
   /** At most 20 ignored addresses, by name. */
   ignoredSample: { url: string; state: FileSiteState }[];
@@ -2144,17 +2146,18 @@ export async function uploadFileSites(text: string): Promise<FileSitesUpload> {
 }
 
 /** The remembered addresses, the last upload and where the last check stands (one page of addresses). */
-export async function getFileSites(page: { offset?: number; limit?: number } = {}): Promise<FileSitesView> {
+export async function getFileSites(page: { offset?: number; limit?: number; q?: string } = {}): Promise<FileSitesView> {
   const q = new URLSearchParams();
   if (page.offset) q.set('offset', String(page.offset));
   if (page.limit) q.set('limit', String(page.limit));
+  if (page.q?.trim()) q.set('q', page.q.trim());
   const qs = q.toString();
   const r = (await fetchAPI(`/discovery/file-sites${qs ? `?${qs}` : ''}`)) as FileSitesView | null;
   if (!r || typeof r.count !== 'number' || !Array.isArray(r.addresses)) throw new Error('HOPS sent no list of remembered addresses');
   return r;
 }
 
-/** Check again: checks every remembered address as a new "From your file" scan. */
+/** Check now / Check again: checks every remembered address as a new "From your file" scan. */
 export async function checkFileSites(): Promise<{ scanId: string }> {
   const r = (await fetchAPI('/discovery/file-sites/check', { method: 'POST' })) as { scanId?: string } | null;
   if (!r || typeof r.scanId !== 'string') throw new Error("HOPS didn't say which check it started. Reload the page to see it.");

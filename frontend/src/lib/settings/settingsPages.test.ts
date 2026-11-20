@@ -42,7 +42,10 @@ describe('settings pages: one title, the sidebar label', () => {
     it(`${p.href}: h2.section-title "${p.label}"`, () => {
       const src = normalPart(pageSource(p.href));
       const esc = p.label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      expect(src).toMatch(new RegExp(`<h2[^>]*class="[^"]*\\bsection-title\\b[^"]*"[^>]*>${esc}\\b`));
+      // A page whose title depends on what it shows (Scan results / Check results) names it in pageTitle.
+      const viaPageTitle = /<h2[^>]*class="[^"]*\bsection-title\b[^"]*"[^>]*>\{pageTitle\}/.test(src) &&
+        new RegExp(`const pageTitle = \\$derived\\([^)]*'${esc}'`).test(src);
+      if (!viaPageTitle) expect(src).toMatch(new RegExp(`<h2[^>]*class="[^"]*\\bsection-title\\b[^"]*"[^>]*>${esc}\\b`));
       // No other title look: every h2 carries the section-title class.
       for (const m of src.matchAll(/<h2\b[^>]*>/g)) expect(m[0], m[0]).toMatch(/class="[^"]*\bsection-title\b/);
     });

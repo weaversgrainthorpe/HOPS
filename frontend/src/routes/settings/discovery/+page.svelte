@@ -1,11 +1,12 @@
 <script lang="ts">
   import { formatDate, dateStyle } from '$lib/utils/dateTime';
+  import { formatCount } from '$lib/utils/formatCount';
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
-  import Icon from '@iconify/svelte';
   import Button from '$lib/components/shared/Button.svelte';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import LoadError from '$lib/components/shared/LoadError.svelte';
+  import EmptyState from '$lib/components/shared/EmptyState.svelte';
   import { errorReason } from '$lib/utils/errors';
   import DetectorHonestyNote from '$lib/components/settings/DetectorHonestyNote.svelte';
   import { isAuthenticated, waitForAuthChecked } from '$lib/stores/auth';
@@ -15,7 +16,7 @@
     listScans, deleteScan, cancelScan,
     type DiscoveryScan, type ScanState, type DiscoveryScanChanges,
   } from '$lib/utils/api';
-  import { scanAddresses } from '$lib/settings/fileSites';
+  import { scanAddresses, jobNoun, deleteScanQuestion, isFileScan } from '$lib/settings/fileSites';
 
   let scans = $state<DiscoveryScan[]>([]);
   let loading = $state(true);
@@ -52,32 +53,33 @@
     }
   }
 
-  async function handleCancel(id: string) {
+  async function handleCancel(scan: DiscoveryScan) {
+    const noun = jobNoun(scan);
     try {
-      await cancelScan(id);
-      toast.success('Scan cancelled');
+      await cancelScan(scan.id);
+      toast.success(`Cancelled the ${noun}`);
       await refresh();
     } catch (e) {
-      toast.error(`Couldn't cancel the scan: ${errorReason(e)}`);
+      toast.error(`Couldn't cancel the ${noun}: ${errorReason(e)}`);
     }
   }
 
   async function handleDelete(scan: DiscoveryScan) {
-    const id = scan.id;
-    const ok = await confirm({
-      title: scan.label?.trim() ? `Delete "${scan.label.trim()}"?` : `Delete the scan of ${scan.cidr}?`,
-      message: 'Its results go with it. This can\'t be undone.',
-      confirmText: 'Delete',
-      confirmStyle: 'danger',
-    });
+    const noun = jobNoun(scan);
+    const ok = await confirm(deleteScanQuestion(scan, fmtTime(scan.createdAt)));
     if (!ok) return;
     try {
-      await deleteScan(id);
-      toast.success('Deleted the scan');
+      await deleteScan(scan.id);
+      toast.success(`Deleted the ${noun}`);
       await refresh();
     } catch (e) {
-      toast.error(`Couldn't delete the scan: ${errorReason(e)}`);
+      toast.error(`Couldn't delete the ${noun}: ${errorReason(e)}`);
     }
+  }
+
+  /** A row's name for its buttons (rulebook 16: "Delete Home" where a list repeats the button). */
+  function rowName(scan: DiscoveryScan): string {
+    return isFileScan(scan) ? `the check from ${fmtTime(scan.createdAt)}` : `the scan of ${scan.cidr} from ${fmtTime(scan.createdAt)}`;
   }
 
   function stateBadge(state: ScanState): { label: string; class: string } {
@@ -98,12 +100,13 @@
   <header class="section-header">
     <h2 class="section-title">Discovery</h2>
     <div class="section-actions">
-      <!-- The order people need them: scan first, then tune detectors, then diagnose. -->
-      <Button variant="primary" icon="mdi:radar" onclick={() => goto('/settings/discovery/new')}>
-        New scan
+      <!-- The pages under Discovery, named as the sidebar names them, then the main action last on the
+           right (rulebook 15). -->
+      <Button variant="secondary" icon="mdi:file-search-outline" onclick={() => goto('/settings/discovery/file')}>
+        Sites from a file
       </Button>
       <Button variant="secondary" icon="mdi:radar" onclick={() => goto('/settings/discovery/detectors')}>
-        Manage detectors
+        Detectors
       </Button>
       <!-- Diagnostics works from scan results: with none yet it is off, and says why (hover or focus). -->
       <span class="diag-wrap" title={noScansYet ? diagnosticsOffReason : undefined}>
@@ -117,13 +120,17 @@
         </Button>
         {#if noScansYet}<span class="sr-only">({diagnosticsOffReason})</span>{/if}
       </span>
+      <Button variant="primary" icon="mdi:radar" onclick={() => goto('/settings/discovery/new')}>
+        New scan
+      </Button>
     </div>
   </header>
 
   <p class="lede">
     Scan your home network for devices and services — web apps, NAS drives,
-    smart-home devices, printers, UPSes — then add the ones you want as tiles.
-    A scan's results are kept, so you can start a scan now and pick from it later.
+    smart-home devices, printers, UPSes — or check the sites listed in a file you
+    already have (Sites from a file), then add the ones you want as tiles.
+    Results are kept, so you can start a scan now and pick from it later.
   </p>
   <p class="lede-aside">
     It's a head start, not magic: what it finds depends on your network and any
@@ -138,10 +145,7 @@
   {:else if loadError}
     <LoadError what="the scans" error={loadError} onretry={refresh} />
   {:else if scans.length === 0}
-    <div class="empty-state">
-      <Icon icon="mdi:radar" width="48" />
-      <p>No scans yet. Press <b>New scan</b> to find what's running on your home network.</p>
-    </div>
+    <EmptyState icon="mdi:radar">No scans yet. Click <b>New scan</b> to find what's running on your home network.</EmptyState>
   {:else}
     {#if startProblem}
       <div class="alert-error notice" role="alert">{startProblem}</div>
@@ -161,6 +165,7 @@
       <tbody>
         {#each scans as scan (scan.id)}
           {@const b = stateBadge(scan.state)}
+          {@const name = rowName(scan)}
           <tr>
             <td>{fmtTime(scan.createdAt)}</td>
             <!-- A check of the addresses from your file has no range: it says so. -->
@@ -173,14 +178,14 @@
             </td>
             <td>
               {#if scan.progressTotal > 0}
-                {scan.progressDone} / {scan.progressTotal}
+                {formatCount(scan.progressDone)} of {formatCount(scan.progressTotal)}
               {:else}
                 —
               {/if}
             </td>
             <td class="since">
               {#if changesErrors[scan.id]}
-                <span class="badge badge--danger" title={changesErrors[scan.id]}>couldn't compare with the previous scan</span>
+                <span class="badge badge--danger" title={`Couldn't compare with the previous ${jobNoun(scan)}: ${changesErrors[scan.id]}`}>Not compared</span>
               {:else if changes[scan.id]}
                 {@const c = changes[scan.id]}
                 <span class="badge badge--success" title="{c.new} new since the previous scan">+{c.new}</span>
@@ -190,17 +195,14 @@
                 <span class="muted">—</span>
               {/if}
             </td>
-            <td>{scan.label ?? ''}</td>
+            <!-- A check's label is "From your file", as its Addresses say: said once. -->
+            <td>{scan.label && scan.label !== scanAddresses(scan) ? scan.label : ''}</td>
             <td class="actions">
-              <Button variant="secondary" class="btn-icon" onclick={() => goto(`/settings/discovery/${scan.id}`)} title="Open results" aria-label="Open results">
-                <Icon icon="mdi:open-in-app" width="18" />
-              </Button>
+              <ActionButton action="open" iconOnly title="Open the results" ariaLabel={`Open the results of ${name}`} onclick={() => goto(`/settings/discovery/${scan.id}`)} />
               {#if scan.state === 'running' || scan.state === 'pending'}
-                <Button variant="secondary" class="btn-icon" onclick={() => handleCancel(scan.id)} title="Cancel scan" aria-label="Cancel scan">
-                  <Icon icon="mdi:stop" width="18" />
-                </Button>
+                <ActionButton action="cancel" iconOnly title={`Cancel the ${jobNoun(scan)}`} ariaLabel={`Cancel ${name}`} onclick={() => handleCancel(scan)} />
               {/if}
-              <ActionButton action="delete" iconOnly title="Delete scan" ariaLabel="Delete scan" onclick={() => handleDelete(scan)} />
+              <ActionButton action="delete" iconOnly title={`Delete the ${jobNoun(scan)}`} ariaLabel={`Delete ${name}`} onclick={() => handleDelete(scan)} />
             </td>
           </tr>
         {/each}

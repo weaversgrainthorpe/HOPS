@@ -175,7 +175,7 @@ test('the detectors intro states the live bundled-detector count', async ({ page
   await expect(bundled).toBeVisible();
   const n = Number((await bundled.locator('.count').textContent())!);
   expect(n).toBeGreaterThan(80);
-  await expect(page.locator('p.lede')).toContainText(`detectors for ${n} common homelab services`);
+  await expect(page.locator('p.lede')).toContainText(`detectors for ${n} common home-lab apps`);
 });
 
 // The All / Bundled / User filters look like the Discovery re-scan filters: chosen filled, the others outlined.

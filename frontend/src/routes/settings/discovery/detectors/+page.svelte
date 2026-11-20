@@ -253,9 +253,9 @@
   async function handleResetOverride(d: DiscoveryDetector) {
     if (d.source !== 'bundled' || !d.overridden) return;
     const ok = await confirm({
-      title: `Reset "${d.name}" to defaults?`,
+      title: `Reset "${d.name}" to built-in?`,
       message: 'Your changes to this detector will be discarded.',
-      confirmText: 'Reset',
+      confirmText: 'Reset to built-in',
       confirmStyle: 'warning',
     });
     if (!ok) return;
@@ -274,9 +274,9 @@
   async function handleResetAll() {
     if (overrideCount === 0) return;
     const ok = await confirm({
-      title: `Reset all ${overrideCount} customisation${overrideCount === 1 ? '' : 's'}?`,
+      title: `Reset all ${overrideCount} customised detector${overrideCount === 1 ? '' : 's'} to built-in?`,
       message: 'Every built-in detector you have customised goes back to its built-in version. Your own detectors are untouched.',
-      confirmText: 'Reset all',
+      confirmText: 'Reset all to built-in',
       confirmStyle: 'warning',
     });
     if (!ok) return;
@@ -284,9 +284,9 @@
     try {
       const { resetCount } = await resetAllOverrides();
       await refresh();
-      toast.success(`Reset ${resetCount} customisation${resetCount === 1 ? '' : 's'}`);
+      toast.success(`Reset ${resetCount} detector${resetCount === 1 ? '' : 's'} to built-in`);
     } catch (e) {
-      actionError = `Couldn't reset customisations: ${errorReason(e)}`;
+      actionError = `Couldn't reset the detectors to built-in: ${errorReason(e)}`;
     }
   }
 
@@ -409,7 +409,7 @@
     <div class="section-actions">
       {#if overrideCount > 0}
         <Button variant="secondary" icon="mdi:restart" onclick={handleResetAll}>
-          Reset all customisations ({overrideCount})
+          Reset all to built-in ({overrideCount})
         </Button>
       {/if}
       <ManageCategoriesButton onclick={() => (managing = { reveal: '' })} />
@@ -418,9 +418,8 @@
   </header>
 
   <p class="lede">
-    HOPS comes with detectors for {counts.bundled > 0 ? counts.bundled : 'many'} common homelab services. You can
-    tweak any of them, and any tweak you make can be undone in one click
-    (Reset to built-in). Add your own to recognise things HOPS doesn't
+    HOPS comes with detectors for {counts.bundled > 0 ? counts.bundled : 'many'} common home-lab apps. You can
+    change any of them, and <b>Reset to built-in</b> puts one back. Add your own to recognise things HOPS doesn't
     recognise yet. Changes apply to the <em>next</em> scan you
     start — if a scan is already running, let it finish (or cancel it)
     first.
@@ -531,7 +530,7 @@
             <td>
               <span class="badge badge--{d.source === 'user' ? 'success' : 'info'}">{d.source === 'user' ? 'Yours' : 'Built-in'}</span>
               {#if d.source === 'bundled' && d.overridden}
-                <span class="badge badge--warning badge--pill" title="You've customised this built-in detector">Modified</span>
+                <span class="badge badge--warning badge--pill" title="You've customised this built-in detector">Customised</span>
               {/if}
               {#if d.source === 'user' && !d.enabled}
                 <span class="badge badge--neutral badge--pill">Off</span>
@@ -547,7 +546,7 @@
                 <ActionButton action="delete" small ariaLabel="Delete detector {d.name}" onclick={() => handleDelete(d)} />
               {:else if d.overridden}
                 <ActionButton action="edit" small ariaLabel="Edit {d.name}" onclick={() => openEdit(d)} />
-                <ActionButton action="reset" small label="Reset to built-in" ariaLabel="Reset {d.name} to built-in defaults" onclick={() => handleResetOverride(d)} />
+                <ActionButton action="reset" small label="Reset to built-in" ariaLabel="Reset {d.name} to built-in" onclick={() => handleResetOverride(d)} />
               {:else}
                 <ActionButton action="edit" small ariaLabel="Edit {d.name}" title="Edit… (saves your own copy of the built-in)" onclick={() => openEdit(d)} />
               {/if}

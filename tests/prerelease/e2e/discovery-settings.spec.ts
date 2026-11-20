@@ -47,7 +47,7 @@ test.describe('Discovery is a normal Settings section', () => {
 		await expectDiscoveryPage(page, /\/settings\/discovery$/, 'Discovery');
 		// Its own actions sit in the section header, on the title's row, like Dashboards' Import / New dashboard.
 		const header = page.locator('.settings-content .section-header');
-		for (const name of ['New scan', 'Manage detectors', 'Diagnostics']) {
+		for (const name of ['Sites from a file', 'Detectors', 'Diagnostics', 'New scan']) {
 			await expect(header.getByRole('button', { name, exact: true })).toBeVisible();
 		}
 		const title = (await header.locator('h2').boundingBox())!;
@@ -119,7 +119,7 @@ test.describe('Discovery is a normal Settings section', () => {
 		await page.goBack();
 		await expectDiscoveryPage(page, /\/settings\/discovery$/, 'Discovery');
 
-		await page.locator('.section-header').getByRole('button', { name: 'Manage detectors', exact: true }).click();
+		await page.locator('.section-header').getByRole('button', { name: 'Detectors', exact: true }).click();
 		await expectDiscoveryPage(page, /\/settings\/discovery\/detectors$/, 'Detectors');
 		await expect(page.locator('.section-header').getByRole('button', { name: 'Add detector' })).toBeVisible();
 

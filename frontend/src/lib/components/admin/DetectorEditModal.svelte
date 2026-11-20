@@ -227,12 +227,12 @@
       <div>
         <label for="d-ports">Ports <span class="req">*</span></label>
         <input id="d-ports" type="text" bind:value={portsText} placeholder="80, 443, 8080" />
-        <p class="hint">Comma- or space-separated. Each port 1-65535.</p>
+        <p class="hint">Separate them with commas or spaces, for example 80, 443. Each from 1 to 65535.</p>
       </div>
       <div>
         <label for="d-urlpath">Page to open</label>
         <input id="d-urlpath" type="text" bind:value={urlPath} placeholder="/" />
-        <p class="hint">Where the dashboard tile opens. Blank = root.</p>
+        <p class="hint">The page the tile opens. Leave it empty for the main page.</p>
       </div>
     </div>
 
@@ -254,7 +254,7 @@
       <div class="row">
         <label for="d-title">Title contains (one per line)</label>
         <textarea id="d-title" bind:value={titleText} rows="2" placeholder="MyApp"></textarea>
-        <p class="hint">Case-insensitive substring match against the &lt;title&gt; element. Min 3 chars each.</p>
+        <p class="hint">Text in the page's title (capitals ignored). At least 3 characters each.</p>
       </div>
 
       <div class="row">

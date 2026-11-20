@@ -25,10 +25,31 @@ const diagnostics = () =>
 beforeEach(() => listScans.mockReset());
 
 describe('Discovery page header', () => {
-  it('puts New scan first, then Manage detectors, then Diagnostics', async () => {
+  it('names the pages under Discovery as the sidebar does, with New scan last on the right (CA3-07)', async () => {
     listScans.mockResolvedValue({ scans: [], changes: {}, changesErrors: {} });
     render(Page);
-    await waitFor(() => expect(headerButtons()).toEqual(['New scan', 'Manage detectors', 'Diagnostics']));
+    await waitFor(() => expect(headerButtons()).toEqual(['Sites from a file', 'Detectors', 'Diagnostics', 'New scan']));
+  });
+
+  it("a check's row: no second \"From your file\", progress in words, buttons named per row (CA3-18, CA3-20)", async () => {
+    listScans.mockResolvedValue({
+      scans: [
+        { id: 'f1', state: 'running', cidr: 'file', intensity: 'file', createdAt: '2026-11-15T10:00:00Z', progressTotal: 40, progressDone: 12, label: 'From your file' },
+        { id: 's1', state: 'complete', cidr: '10.0.0.0/24', intensity: 'light', createdAt: '2026-11-15T09:00:00Z', progressTotal: 254, progressDone: 254, label: '' }
+      ],
+      changes: {}, changesErrors: {},
+    });
+    render(Page);
+    await waitFor(() => expect(screen.getByText('12 of 40')).toBeTruthy());
+    expect(screen.getAllByText('From your file')).toHaveLength(1);
+    const names = Array.from(document.querySelectorAll('td.actions button')).map((b) => b.getAttribute('aria-label'));
+    expect(names).toEqual([
+      expect.stringMatching(/^Open the results of the check from /),
+      expect.stringMatching(/^Cancel the check from /),
+      expect.stringMatching(/^Delete the check from /),
+      expect.stringMatching(/^Open the results of the scan of 10\.0\.0\.0\/24 from /),
+      expect.stringMatching(/^Delete the scan of 10\.0\.0\.0\/24 from /)
+    ]);
   });
 
   it('with no scans yet, Diagnostics is off and says why', async () => {

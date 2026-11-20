@@ -561,8 +561,8 @@ describe('/settings/icons', () => {
 		expect(api.uploadIcon.mock.calls[0][1]).toEqual({ categoryId: 'uploads', name: 'one' });
 		const box = screen.getByText('Uploaded 1 icon; 2 failed.').closest('div') as HTMLElement;
 		expect(box.getAttribute('role')).toBe('alert');
-		expect(box.textContent).toContain("broken.png: failed: This picture can't be used: HOPS couldn't read it as a picture.");
-		expect(box.textContent).toContain('notes.txt: failed: Not an image');
+		expect(box.textContent).toContain("broken.png: not uploaded: This picture can't be used: HOPS couldn't read it as a picture.");
+		expect(box.textContent).toContain('notes.txt: not uploaded: Not an image');
 		// The library is reloaded after a successful upload.
 		await waitFor(() => expect(api.getIcons).toHaveBeenCalledTimes(2));
 	});

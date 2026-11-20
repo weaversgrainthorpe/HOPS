@@ -1,3 +1,4 @@
+import { writable } from 'svelte/store';
 /**
  * Settings' pages: the sidebar sections and the Discovery and Dashboards sub-lists, in order. Each
  * label is the page's own title (its h2.section-title), so the sidebar, the page and the browser
@@ -69,6 +70,13 @@ export function settingsPageTitle(path: string): string {
   const section = SECTIONS.find((s) => p.startsWith(`${s.href}/`));
   return section ? section.label : 'Settings';
 }
+
+/**
+ * A page whose title depends on what it shows sets it here while it is open (the results of a "From
+ * your file" check are "Check results", not "Scan results": consistency audit 3 CA3-01). The settings
+ * layout reads it for the browser tab; the page clears it when it closes.
+ */
+export const pageTitleOverride = writable<string | null>(null);
 
 /** The browser-tab title for a settings page. */
 export const settingsDocumentTitle = (path: string) => `${settingsPageTitle(path)} — HOPS`;

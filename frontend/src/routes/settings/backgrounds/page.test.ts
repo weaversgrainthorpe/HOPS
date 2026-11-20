@@ -448,8 +448,8 @@ describe('Settings › Backgrounds', () => {
 		await fireEvent.change(input);
 		const res = await screen.findByText('All 2 uploads failed.');
 		const box = res.closest('[role="alert"]') as HTMLElement;
-		expect(box.textContent).toContain("a.svg: failed: That file isn't a picture HOPS can use");
-		expect(box.textContent).toContain('big.jpg: failed: This picture is too large');
+		expect(box.textContent).toContain("a.svg: not uploaded: That file isn't a picture HOPS can use");
+		expect(box.textContent).toContain('big.jpg: not uploaded: This picture is too large');
 		expect(api.uploadBackground).toHaveBeenCalledWith(files[1], 'uploaded');
 	});
 });

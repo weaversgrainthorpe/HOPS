@@ -112,7 +112,7 @@ describe('confirm questions', () => {
     expect(titles.length).toBeGreaterThan(5);
     // Computed titles are seen too: a ternary, a `title = …` assignment and a Modal's title={…}.
     const seen = new Set(titles.map((t) => t.path));
-    for (const p of ['routes/settings/discovery/+page.svelte', 'lib/editor/selectionActions.ts', 'lib/editor/tabActions.ts', 'lib/components/admin/BackgroundDeleteDialogs.svelte']) {
+    for (const p of ['lib/settings/fileSites.ts', 'lib/editor/selectionActions.ts', 'lib/editor/tabActions.ts', 'lib/components/admin/BackgroundDeleteDialogs.svelte']) {
       expect(seen, p).toContain(p);
     }
     expect(titles.filter((t) => !t.title.trim().endsWith('?')).map((t) => `${t.path}: ${t.title}`)).toEqual([]);

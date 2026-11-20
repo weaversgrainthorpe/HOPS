@@ -32,7 +32,7 @@ const fileSitesMaxBytes int64 = 5 << 20
 // maxIgnoredSample is how many ignored addresses the list shows by name.
 const maxIgnoredSample = 20
 
-// The list's page of kept and pending addresses: ?offset=&limit=.
+// The list's page of kept and pending addresses: ?offset=&limit=&q= (q: a search).
 const (
 	fileSitesPageDefault = 500
 	fileSitesPageMax     = 1000
@@ -43,12 +43,13 @@ const (
 	fileSitesTooBigText    = "That file is bigger than 5 MB, the most HOPS reads. Use a smaller file, or paste only the part with the addresses."
 	fileSitesNoneFoundText = "No addresses found in this file."
 	fileSitesBusyText      = "A scan is running. Try again when it finishes."
-	fileSitesSavedBusyText = "The addresses were saved. A scan is running, so they'll be checked when you press Check again after it finishes."
+	// fileSitesSavedBusyText names the page's check button, as it then reads (fileCheckButton).
+	fileSitesSavedBusyText = "The addresses were saved, but not checked yet: a network scan is running. When it finishes, click %s at the top of this page."
 	fileSitesPathsLostText = "This file also names paths (like /grafana) to try on your sites. HOPS only tries them straight after an upload: upload the file again when the scan finishes to try them."
 	fileSitesUploadBusy    = "HOPS is already reading another file. Try again in a moment."
 	fileCheckRestartedText = "The last check didn't finish (HOPS restarted). Click Check again."
 	fileCheckUnfinished    = "The last check didn't finish. Click Check again."
-	fileCheckDeletedText   = "The last check's scan was deleted, so its answers aren't shown. Click Check again."
+	fileCheckDeletedText   = "The last check was deleted from Settings › Discovery, so its answers aren't shown. Click Check again."
 )
 
 // fileSitesNotSavedText says how many new addresses the limit kept out.
@@ -57,7 +58,7 @@ func fileSitesNotSavedText(n int) string {
 	if n == 1 {
 		what = "address wasn't"
 	}
-	return fmt.Sprintf("%d %s added: HOPS remembers at most %d. Use Forget these to start again.", n, what, discovery.MaxFileSites)
+	return fmt.Sprintf("%d %s added: HOPS remembers at most %d. To start again, click Forget these at the top of this page.", n, what, discovery.MaxFileSites)
 }
 
 func (r *Router) handleFileSites(w http.ResponseWriter, req *http.Request) {
@@ -142,15 +143,17 @@ func (r *Router) handleUploadFileSites(w http.ResponseWriter, req *http.Request)
 		writeJSONError(w, plainFailureNext("The addresses were saved, but their summary wasn't", err, "Upload the file again; if it keeps happening, see Settings › Logs."), http.StatusInternalServerError)
 		return
 	}
+	// The page's check button reads Check now until the first check, then Check again (fileCheckButton).
+	button := r.fileCheckButton()
 	id, busy, err := r.startFileCheck(req, ex.Paths)
 	if err != nil {
 		slog.Error("discovery: couldn't start a file check", "component", "discovery", "error", err)
-		writeJSONError(w, plainFailureNext("The addresses were saved, but HOPS couldn't start checking them", err, "Press Check again; if it keeps happening, see Settings › Logs."), http.StatusInternalServerError)
+		writeJSONError(w, plainFailureNext("The addresses were saved, but HOPS couldn't start checking them", err, "Click "+button+" at the top of this page; if it keeps happening, see Settings › Logs."), http.StatusInternalServerError)
 		return
 	}
 	if busy {
 		ans.ScanBusy = true
-		ans.Messages = append(ans.Messages, fileSitesSavedBusyText)
+		ans.Messages = append(ans.Messages, fmt.Sprintf(fileSitesSavedBusyText, button))
 		if len(ex.Paths) > 0 {
 			ans.Messages = append(ans.Messages, fileSitesPathsLostText)
 		}
@@ -158,6 +161,17 @@ func (r *Router) handleUploadFileSites(w http.ResponseWriter, req *http.Request)
 		ans.ScanID = &id
 	}
 	writeJSON(w, ans)
+}
+
+// fileCheckButton is what the page's check button reads now: "Check now" until
+// the remembered addresses have had a check (none started yet), then "Check
+// again". If HOPS can't tell, "Check again" (the button the page shows most).
+func (r *Router) fileCheckButton() string {
+	upload, err := r.discoveryStore.FileUploadSummary()
+	if err == nil && (upload == nil || upload.CheckScanID == "") {
+		return "Check now"
+	}
+	return "Check again"
 }
 
 // startFileCheck starts a file check when no scan is running (busy true
@@ -260,7 +274,8 @@ func (r *Router) handleListFileSites(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 	listed := []string{discovery.FileStateKept, discovery.FileStatePending}
-	addresses, err := r.discoveryStore.FileSitesPage(listed, offset, limit)
+	query := req.URL.Query().Get("q")
+	addresses, matched, err := r.discoveryStore.FileSitesSearch(listed, query, offset, limit)
 	if err != nil {
 		fail("Couldn't load the remembered addresses", err)
 		return
@@ -306,17 +321,20 @@ func (r *Router) handleListFileSites(w http.ResponseWriter, req *http.Request) {
 		sample = append(sample, ignoredSample{URL: s.URL, State: s.State})
 	}
 	out := map[string]interface{}{
-		"count":         total,
-		"max":           discovery.MaxFileSites,
-		"kept":          counts[discovery.FileStateKept],
-		"pending":       counts[discovery.FileStatePending],
-		"uploadedAt":    nil,
-		"upload":        upload,
-		"check":         check,
-		"addresses":     addresses,
-		"offset":        offset,
-		"limit":         limit,
-		"listedTotal":   counts[discovery.FileStateKept] + counts[discovery.FileStatePending],
+		"count":       total,
+		"max":         discovery.MaxFileSites,
+		"kept":        counts[discovery.FileStateKept],
+		"pending":     counts[discovery.FileStatePending],
+		"uploadedAt":  nil,
+		"upload":      upload,
+		"check":       check,
+		"addresses":   addresses,
+		"offset":      offset,
+		"limit":       limit,
+		"listedTotal": counts[discovery.FileStateKept] + counts[discovery.FileStatePending],
+		// matched: how many of the listed ones hold ?q= (all of them with no q).
+		"matched":       matched,
+		"q":             query,
 		"ignored":       ignored,
 		"ignoredSample": sample,
 		"lastScanId":    nil,

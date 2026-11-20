@@ -102,7 +102,7 @@
   categories={mine}
   takenNames={cats.list.map((c) => c.name)}
   counts={totals}
-  noun={{ one: 'detector', many: 'detectors and scan results' }}
+  noun={{ one: 'use', many: 'uses' }}
   loaded={cats.loaded}
   loadFailed={!!cats.error}
   {builtIns}

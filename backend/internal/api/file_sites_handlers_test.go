@@ -8,6 +8,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -178,7 +179,7 @@ func TestUploadWhileScanRunning(t *testing.T) {
 	}
 	code, out := c.upload("http://127.0.0.1:9/grafana")
 	r.discoveryOrch.Release()
-	if code != http.StatusOK || out["scanBusy"] != true || out["scanId"] != nil || !hasMessage(out, fileSitesSavedBusyText) {
+	if code != http.StatusOK || out["scanBusy"] != true || out["scanId"] != nil || !hasMessage(out, fmt.Sprintf(fileSitesSavedBusyText, "Check now")) {
 		t.Fatalf("%d %v", code, out)
 	}
 	if n := countRows(t, db, `SELECT COUNT(*) FROM file_sites WHERE state = 'pending'`); n != 1 {
@@ -431,7 +432,7 @@ func TestFileSitesLimitSaid(t *testing.T) {
 	code, out = c.upload("192.0.2.1:1000 198.51.100.1 198.51.100.2")
 	r.discoveryOrch.Release()
 	if code != http.StatusOK || out["newCount"] != float64(0) || out["notSaved"] != float64(2) ||
-		!hasMessage(out, "2 addresses weren't added: HOPS remembers at most 10000. Use Forget these to start again.") {
+		!hasMessage(out, "2 addresses weren't added: HOPS remembers at most 10000. To start again, click Forget these at the top of this page.") {
 		t.Errorf("over the limit: %d %v", code, out)
 	}
 	w := c.do(http.MethodGet, "/api/discovery/file-sites?offset=9900&limit=1000", nil)
@@ -444,5 +445,45 @@ func TestFileSitesLimitSaid(t *testing.T) {
 	}
 	if w := c.do(http.MethodGet, "/api/discovery/file-sites?limit=5000", nil); w.Code != http.StatusBadRequest {
 		t.Errorf("limit 5000: %d", w.Code)
+	}
+}
+
+// CA3-04: the remembered list is searched on the server (?q=), with how many match.
+func TestFileSitesSearch(t *testing.T) {
+	c, r, _ := newFileSitesClient(t)
+	r.discoveryOrch.Reserve() // no check: only remembered
+	code, _ := c.upload("http://nas.example.lan:5001/x http://grafana.example.lan/ http://192.0.2.7:8080 http://wiki.example.lan/a_b")
+	r.discoveryOrch.Release()
+	if code != http.StatusOK {
+		t.Fatalf("upload: %d", code)
+	}
+	get := func(q string) (int, int, int) {
+		t.Helper()
+		w := c.do(http.MethodGet, "/api/discovery/file-sites?q="+url.QueryEscape(q), nil)
+		var list struct {
+			ListedTotal int               `json:"listedTotal"`
+			Matched     int               `json:"matched"`
+			Addresses   []json.RawMessage `json:"addresses"`
+		}
+		if err := json.Unmarshal(w.Body.Bytes(), &list); err != nil {
+			t.Fatal(err)
+		}
+		return list.ListedTotal, list.Matched, len(list.Addresses)
+	}
+	if total, m, n := get(""); total != 4 || m != 4 || n != 4 {
+		t.Errorf("no search: %d %d %d", total, m, n)
+	}
+	if total, m, n := get("GRAFANA"); total != 4 || m != 1 || n != 1 {
+		t.Errorf("grafana: %d %d %d", total, m, n)
+	}
+	if _, m, _ := get("nas.example.lan/x"); m != 1 {
+		t.Errorf("host and path: %d", m)
+	}
+	// % and _ are plain characters, never wildcards.
+	if _, m, _ := get("_"); m != 1 {
+		t.Errorf("underscore: %d", m)
+	}
+	if _, m, _ := get("%"); m != 0 {
+		t.Errorf("percent: %d", m)
 	}
 }

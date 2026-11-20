@@ -18,7 +18,7 @@
   import NeedsBiggerScreen from '$lib/components/NeedsBiggerScreen.svelte';
   import { phoneScreen } from '$lib/stores/phoneScreen';
   import { globalNav, onGroupLinkClick } from '$lib/settings/globalNav';
-  import { SECTIONS, DISCOVERY_PAGES, DASHBOARD_PAGES, APP_TITLE, settingsDocumentTitle } from '$lib/settings/settingsPages';
+  import { SECTIONS, DISCOVERY_PAGES, DASHBOARD_PAGES, APP_TITLE, settingsDocumentTitle, pageTitleOverride } from '$lib/settings/settingsPages';
 
   // Settings is the one admin home, one page per section: this shell is shared
   // by all of them. It holds what every settings page needs: the sidebar, the MigrationFailed and
@@ -45,7 +45,7 @@
   let discoveryCurrent = $derived(currentOf(discoveryPages, pathname));
   // Every settings page names itself in the browser tab ("Icons — HOPS"), from the same list as the
   // sidebar. Svelte doesn't put the title back when Settings is left, so leaving does.
-  let documentTitle = $derived(settingsDocumentTitle(pathname));
+  let documentTitle = $derived($pageTitleOverride ? `${$pageTitleOverride} — HOPS` : settingsDocumentTitle(pathname));
   // Only a title Settings itself set: a page opened next may already have set its own.
   onDestroy(() => {
     if (typeof document !== 'undefined' && document.title === documentTitle) document.title = APP_TITLE;
@@ -245,7 +245,7 @@
             tone="error"
             icon="mdi:alert-circle-outline"
             title="The HOPS server is answering with errors"
-            detail="Settings can't be changed until HOPS answers without errors. Press Retry. If this stays, restart HOPS the way you installed it (Other ways to restart HOPS, below): its Restart HOPS button may not work while it answers with errors."
+            detail="Settings can't be changed until HOPS answers without errors. Click Retry. If this stays, restart HOPS the way you installed it (Other ways to restart HOPS, below): its Restart HOPS button may not work while it answers with errors."
             onretry={() => backendStatus.check()}
           />
           <div class="restart-ways" data-testid="error-restart-ways"><OtherRestartWays /></div>

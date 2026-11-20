@@ -99,10 +99,10 @@ describe('Sites from a file', () => {
     m.uploadFileSites.mockResolvedValue(upload());
     m.getFileSites.mockResolvedValueOnce(emptyView()).mockResolvedValue(emptyView({ count: 12, pending: 12, check: { state: 'running', scanId: 'chk2', since: '2026-11-20T10:00:00Z' }, checkRunning: true }));
     await paste('lots of addresses');
-    await waitFor(() => expect(pageText()).toContain('Checking which are yours and whether they answer…'));
-    await waitFor(() => expect(pageText()).toContain('3 of 12 steps done (names looked up, then addresses checked).'));
-    // The progress words are a polite live region (ProgressBar's text).
-    expect(screen.getByTestId('check-progress').querySelector('[aria-live="polite"]')?.textContent).toMatch(/3 of 12 steps done.*Looking up 12 names/);
+    await waitFor(() => expect(pageText()).toContain('Looked up or checked 3 of 12 addresses.'));
+    // The progress words are a polite live region (ProgressBar's text): the count, then the phase (CA3-02).
+    expect(screen.getByTestId('check-progress').querySelector('[aria-live="polite"]')?.textContent).toMatch(/^Looked up or checked 3 of 12 addresses\. Looking up 12 names/);
+    expect(screen.getByTestId('check-progress').querySelector('.progress-label')).toBeNull();
     expect(pageText()).toContain('Looking up 12 names');
     expect(m.getScan).toHaveBeenCalledWith('chk2', '');
   });
@@ -110,7 +110,7 @@ describe('Sites from a file', () => {
   it('nmap other ports, unread addresses and an unreadable nmap file are said', async () => {
     m.uploadFileSites.mockResolvedValue(upload({ nmapOther: 3, notRead: 2, nmapUnreadable: true }));
     await paste('<nmaprun>');
-    await waitFor(() => expect(pageText()).toContain('3 other open ports, not web pages'));
+    await waitFor(() => expect(pageText()).toContain("3 other services that aren't web pages (not checked)"));
     expect(pageText()).toContain("2 more addresses in the file weren't read: HOPS reads at most 10,000");
     expect(pageText()).toContain("This nmap file couldn't be read as nmap results");
   });
@@ -124,10 +124,10 @@ describe('Sites from a file', () => {
   });
 
   it('busy: a running scan is said, and the addresses are saved for Check again', async () => {
-    m.uploadFileSites.mockResolvedValue(upload({ scanId: null, scanBusy: true, messages: ["The addresses were saved. A scan is running, so they'll be checked when you press Check again after it finishes."] }));
+    m.uploadFileSites.mockResolvedValue(upload({ scanId: null, scanBusy: true, messages: ['The addresses were saved, but not checked yet: a network scan is running. When it finishes, click Check now at the top of this page.'] }));
     m.getFileSites.mockResolvedValueOnce(emptyView()).mockResolvedValue(emptyView({ count: 12, pending: 12, uploadedAt: '2026-11-20T10:00:00Z' }));
     await paste('http://wiki.lan');
-    await waitFor(() => expect(pageText()).toContain('A scan is running'));
+    await waitFor(() => expect(pageText()).toContain('a network scan is running'));
     await waitFor(() => expect(screen.getByTestId('pending-note').textContent).toMatch(/12 addresses are saved but not checked yet/));
     expect(screen.queryByRole('link', { name: 'See what was found' })).toBeNull();
   });
@@ -141,7 +141,7 @@ describe('Sites from a file', () => {
   it('remembered: the count, the date, the summary and each address\'s last answer in words', async () => {
     m.getFileSites.mockResolvedValue(rememberedView());
     render(Page);
-    await waitFor(() => expect(screen.getByTestId('remembered').textContent).toMatch(/Remembered: 12 addresses, last uploaded 20 Nov 2026/));
+    await waitFor(() => expect(screen.getByTestId('remembered').textContent).toMatch(/^\s*Last uploaded 20 Nov 2026, [0-9:]+\. HOPS remembers at most 10,000\./));
     const summary = screen.getByTestId('check-summary').textContent ?? '';
     expect(summary).toMatch(/5\s*are yours/);
     expect(summary).toMatch(/6\s*ignored: not on your home network or home domain \(forgotten after the check; only their count is kept\)/);
@@ -150,9 +150,10 @@ describe('Sites from a file', () => {
     expect(summary).toMatch(/1\s*answered with an error/);
     expect(summary).toMatch(/1\s*didn't answer/);
     expect(summary).toMatch(/1\s*sends visitors outside your home network/);
-    // The list is there (expandable), each address with its answer.
+    // The list is open (never behind an expander), with its search, each address with its answer (CA3-04).
     const list = screen.getByTestId('kept-list');
-    expect(list.tagName).toBe('DETAILS');
+    expect(document.querySelector('details')).toBeNull();
+    expect(list.querySelector('input[type="search"]')).toBeTruthy();
     const row = (url: string) => list.querySelector(`tr[data-address="${url}"]`)?.textContent ?? '';
     expect(row('http://wiki.lan')).toContain('Answered');
     expect(row('https://nas.lan:5001')).toContain('Answered with an error (500)');
@@ -162,11 +163,23 @@ describe('Sites from a file', () => {
     // The ignored ones, by why.
     const ignored = screen.getByTestId('ignored-list').textContent ?? '';
     // Only the ignored addresses still remembered are listed (not the forgotten public ones).
-    expect(ignored).toContain("Show the 1 address that wasn't checked because of its name");
+    expect(ignored).toMatch(/Not checked because of their names\s*\(1\)/);
     expect(ignored).toContain("Couldn't look up its name");
     expect(ignored).not.toContain('example.com');
     expect(screen.getByRole('button', { name: 'Check again' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Forget these' })).toBeTruthy();
+  });
+
+  it('the search reads the matching addresses from HOPS, says how many, and has Clear search (CA3-04)', async () => {
+    m.getFileSites.mockResolvedValue(rememberedView());
+    render(Page);
+    await waitFor(() => expect(screen.getByTestId('kept-list')).toBeTruthy());
+    m.getFileSites.mockResolvedValue({ ...rememberedView(), addresses: [], matched: 0 });
+    await fireEvent.input(screen.getByRole('searchbox', { name: 'Search' }), { target: { value: 'zzz' } });
+    await waitFor(() => expect(m.getFileSites).toHaveBeenLastCalledWith(expect.objectContaining({ q: 'zzz', offset: 0 })));
+    await waitFor(() => expect(pageText()).toContain('Nothing matches "zzz".'));
+    expect(pageText()).toMatch(/Found 0 of \d+/);
+    expect(screen.getByRole('button', { name: 'Clear search' })).toBeTruthy();
   });
 
   it('Check again starts a check', async () => {
@@ -223,10 +236,10 @@ describe('Sites from a file', () => {
     expect(pageText()).not.toContain('No remembered addresses yet');
   });
 
-  it('nothing checked: Check again and Forget these are off and say why', async () => {
+  it('nothing checked: Check now and Forget these are off and say why', async () => {
     render(Page);
     await waitFor(() => expect(pageText()).toContain('No remembered addresses yet.'));
-    const check = screen.getByRole('button', { name: 'Check again' }) as HTMLButtonElement;
+    const check = screen.getByRole('button', { name: 'Check now' }) as HTMLButtonElement;
     expect(check.disabled).toBe(true);
     expect(check.closest('[title]')?.getAttribute('title')).toMatch(/upload a file or paste its text first/);
     expect((screen.getByRole('button', { name: 'Forget these' }) as HTMLButtonElement).disabled).toBe(true);
@@ -254,7 +267,10 @@ describe('Sites from a file', () => {
   it('after Find sites, the report takes the focus and its words are read out', async () => {
     m.uploadFileSites.mockResolvedValue(upload({ newCount: 3 }));
     await paste('http://wiki.lan');
-    await waitFor(() => expect(document.activeElement?.textContent).toBe('What the file held'));
+    await waitFor(() => expect(document.activeElement?.textContent).toBe('Found 12 addresses in the file (3 new to HOPS).'));
+    // The report is UploadResults (as Settings › Icons), with the shared Dismiss (CA3-03).
+    expect(screen.getByTestId('upload-report').hasAttribute('data-upload-results')).toBe(true);
+    expect(screen.getByRole('button', { name: 'Dismiss' })).toBeTruthy();
     expect(screen.getByTestId('upload-announce').textContent).toContain('Found 12 addresses in the file (3 new to HOPS).');
   });
 
@@ -303,7 +319,7 @@ describe('Sites from a file', () => {
       ignored: { public: 4, 'lookup-failed': 0, 'no-address': 0, 'not-looked-up': 0 },
     }));
     render(Page);
-    await waitFor(() => expect(screen.getByTestId('nothing-checked').textContent).toBe('None of the addresses from your file are on your home network, so nothing was checked.'));
+    await waitFor(() => expect(screen.getByTestId('nothing-checked').textContent).toBe('None of the addresses from your file is on your home network, so nothing was checked.'));
     const summary = screen.getByTestId('check-summary').textContent ?? '';
     expect(summary).not.toMatch(/0\s*are yours/);
     expect(summary).not.toContain('Of the');
