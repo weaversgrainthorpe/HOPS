@@ -36,6 +36,7 @@
 <div class="size-slider">
   <input
     {id}
+    class="range-control"
     type="range"
     min="0"
     max={ITEM_SIZES.length - 1}
@@ -66,13 +67,6 @@
     padding: 0 calc(var(--thumb) / 2);
     max-width: 22rem;
   }
-  input {
-    width: 100%;
-    margin: 0;
-    height: var(--thumb);
-    accent-color: var(--accent-solid, var(--accent));
-    cursor: pointer;
-  }
   /* Disabled (a folder's one size while its items are each at their own size): visibly waiting. */
   input:disabled {
     cursor: not-allowed;
@@ -87,8 +81,8 @@
   }
   .stops {
     position: relative;
-    height: 2rem;
-    margin-top: 2px;
+    height: 1.75rem;
+    margin-top: 0;
   }
   .stop {
     position: absolute;

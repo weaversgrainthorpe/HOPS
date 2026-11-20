@@ -644,6 +644,20 @@ a:focus-visible {
   font-size: var(--font-small);
   font-style: normal;
 }
+/* THE range track (UI rulebook 25; OpacitySlider and SizeSlider): no field box around it (the global input
+   padding and border would add ~18px of empty space above and below the track), 24px tall so the thumb
+   stays an easy target. */
+input[type="range"].range-control {
+  width: 100%;
+  height: 24px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  accent-color: var(--accent-solid, var(--accent));
+  cursor: pointer;
+}
+
 /* When the field has a problem, the hint stays under the error with clear space between them. */
 .field-error:has(+ .hint, + small) {
   margin-bottom: var(--space-2);

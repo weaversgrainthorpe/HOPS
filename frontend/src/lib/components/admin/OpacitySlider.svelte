@@ -103,18 +103,20 @@
     oninput={handleInput}
     aria-valuetext={valueText}
     aria-describedby={hint ? `${id}-hint` : undefined}
-    class="slider"
+    class="range-control"
   />
-  <div class="opacity-labels" aria-hidden="true">
+  <div class="range-ends" aria-hidden="true">
     <span>{minLabel}</span>
     <span>{maxLabel}</span>
   </div>
-  {#if hint}<p class="hint" id="{id}-hint">{hint}</p>{/if}
+  {#if hint}<p class="hint range-hint" id="{id}-hint">{hint}</p>{/if}
 </div>
 
 <style>
+  /* One compact slider (task 94e): label row close above the track, end words just under it, the hint a
+     small gap below. The track's own look is the shared .range-control (app.css). */
   .opacity-slider {
-    margin-bottom: 1rem;
+    margin-bottom: 0.5rem;
   }
 
   .opacity-header {
@@ -123,26 +125,25 @@
     align-items: center;
     gap: 0.5rem;
     flex-wrap: wrap;
-    margin-bottom: 0.5rem;
+    margin-bottom: 0.125rem;
   }
 
-  .slider {
-    width: 100%;
-    margin: 0;
-    accent-color: var(--accent-solid);
-    cursor: pointer;
-  }
-
-  .slider:disabled {
+  .range-control:disabled {
     opacity: var(--disabled-opacity);
     cursor: not-allowed;
   }
 
-  .opacity-labels {
+  .range-ends {
     display: flex;
     justify-content: space-between;
     font-size: var(--font-tiny);
     color: var(--text-secondary);
-    margin-top: 0.25rem;
+    /* The track box is 24px tall around a thin line: tuck the words into its spare space. */
+    margin-top: -4px;
+    line-height: 1.2;
+  }
+
+  .range-hint {
+    margin: 0.125rem 0 0;
   }
 </style>
