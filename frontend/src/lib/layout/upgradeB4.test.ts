@@ -168,6 +168,32 @@ describe('upgrade proof B4: a folder at its saved size (judgeB4)', () => {
     expect((await judgeB4(A.rects, B.rects, served(), pixels(A.c, B.c))).why.join('; ')).toMatch(/F's title bar drawn differently/);
   });
 
+  it('a title-bar marker may push the name: the name, from where it starts to the marker, may differ, nothing else (Task 107)', async () => {
+    // b3-f at its 3.1 size (the restored pass) is below its 3.2 minimum: its notes are said by a marker in its bar,
+    // and its name gives way to it ("Tight" -> "T…"). The intended 3.2 warning; B3 makes the folder bigger anyway.
+    const a = old(), b = now();
+    b.kids[2] = K('k3', 2, 0, { w: 30, h: 30 });
+    b.notes = `"Sonarr" can't be shown at its full size — make this folder bigger in edit mode.`;
+    b.marker = { x: 150, y: 6, w: 16, h: 16 };
+    const A = draw(a), B = draw(b);
+    A.rects.F.name = { x: 16, y: 5, w: 120, h: 20 };
+    B.rects.F.name = { x: 16, y: 5, w: 100, h: 20 };
+    fill(A.c, { x: 20, y: 8, w: 110, h: 12 }, 81); // 3.1's whole name
+    fill(B.c, { x: 20, y: 8, w: 60, h: 12 }, 81); // 3.2's, shortened
+    fill(B.c, { x: 82, y: 8, w: 14, h: 12 }, 82); // and its ellipsis
+    expect((await judgeB4(A.rects, B.rects, served(), pixels(A.c, B.c))).why).toEqual([]);
+    // Past the marker (the "−"'s place) it still fails.
+    fill(B.c, { x: 175, y: 8, w: 10, h: 10 }, 77);
+    expect((await judgeB4(A.rects, B.rects, served(), pixels(A.c, B.c))).why.join('; ')).toMatch(/F's title bar drawn differently/);
+    // Without a marker, a name drawn differently fails.
+    const E = draw(old()), F2 = draw(now());
+    E.rects.F.name = { x: 16, y: 5, w: 120, h: 20 };
+    F2.rects.F.name = { x: 16, y: 5, w: 100, h: 20 };
+    fill(E.c, { x: 20, y: 8, w: 110, h: 12 }, 81);
+    fill(F2.c, { x: 20, y: 8, w: 60, h: 12 }, 81);
+    expect((await judgeB4(E.rects, F2.rects, served(), pixels(E.c, F2.c))).why.join('; ')).toMatch(/F's title bar drawn differently/);
+  });
+
   it('rejects an item drawn smaller that its notes do not name', async () => {
     const b = now();
     b.kids[2] = K('k3', 2, 0, { w: 30, h: 30 });

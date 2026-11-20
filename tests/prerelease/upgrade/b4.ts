@@ -103,6 +103,8 @@ export interface B4Box extends Rect {
 	notes?: string;
 	/** Its title-bar notes marker as drawn (canvas px), when it has one. */
 	marker?: Rect;
+	/** Its name in its title bar (its h3) as drawn (canvas px). */
+	name?: Rect;
 }
 
 /** The pixel comparisons the judgment asks for (the spec: the two captures; the unit test: synthetic ones). */
@@ -189,7 +191,8 @@ export async function judgeB4(a: Record<string, B4Box>, b: Record<string, B4Box>
 /**
  * The inside of a folder accepted as "at its saved size" (Task 38 review 3, N2), `up` px higher than 3.1 drew it:
  * - its title-bar strip (its top edge down to the top of its page's content, its whole width) is the same
- *   picture — but for its title-bar notes marker's own rectangle, when its notes are said there;
+ *   picture — but for its title-bar notes marker's own rectangle, when its notes are said there, and then its
+ *   name, which gives way to the marker (from where it starts to the marker's right edge; Task 107);
  * - its page is a first run of the items 3.1 showed, in order, and never no item;
  * - each item drawn at 3.1's size is at 3.1's place in the folder and the same picture;
  * - each item drawn smaller is inside the folder, and its notes say so: they name one of them (or an item
@@ -204,7 +207,16 @@ async function judgeInside(id: string, ra: B4Box, rb: B4Box, up: number, sv: Ser
 	else {
 		const strip = { x: ra.x, y: ra.y, w: ra.w, h: Math.min(ra.head, rb.h) };
 		// The marker is the candidate's: where it would be on the baseline, grown by 1 px for its anti-aliased edge.
-		const hole = rb.marker ? { x: rb.marker.x - 1, y: rb.marker.y + up - 1, w: rb.marker.w + 2, h: rb.marker.h + 2 } : null;
+		let hole = rb.marker ? { x: rb.marker.x - 1, y: rb.marker.y + up - 1, w: rb.marker.w + 2, h: rb.marker.h + 2 } : null;
+		// The name gives way to the marker (Task 107, coordinator ruling: the intended 3.2 warning; a folder at its 3.1
+		// size below its 3.2 minimum only in the restored pass, which B3 makes bigger anyway): from where the name
+		// starts (either build's) to the marker's right edge, over the name's and the marker's rows. Nothing else.
+		if (hole && ra.name && rb.name) {
+			const x = Math.min(ra.name.x, rb.name.x) - 1;
+			const y = Math.min(hole.y, ra.name.y - 1, rb.name.y + up - 1);
+			const bottom = Math.max(hole.y + hole.h, ra.name.y + ra.name.h + 1, rb.name.y + up + rb.name.h + 1);
+			hole = { x, y, w: hole.x + hole.w - x, h: bottom - y };
+		}
 		for (const part of around(strip, hole)) {
 			const bad = await px.same(`${id}'s title bar`, part, up);
 			if (bad) { why.push(`${id} at its saved size: ${bad}`); break; }
