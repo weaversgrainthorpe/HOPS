@@ -130,12 +130,16 @@ remembered in this browser).
   still refuses to delete an icon that is in use: the list then opens.
   Background pictures are deleted the same way.
 
-### Your icon categories
+### Icon categories
 
-Every category can have its own icon (optional). **Your icon categories**, at the bottom of
-**Settings › Icons**, works exactly like **Your background categories** on
-Settings › Backgrounds and **Your detector categories** on Settings ›
-Discovery › Detectors:
+To add, change or delete your own icon categories, click **Manage
+categories** at the top of the page on **Settings › Icons** (beside **Upload
+icons** and **From address**). It opens **Icon categories**: your own
+categories, then the built-in ones, which can't be changed or deleted but
+you can use. Every category can have its own icon (optional). Each change is
+saved straight away; close it with the **×** at its top right. **Manage
+categories** on Settings › Backgrounds and Settings › Discovery › Detectors
+works exactly the same way:
 
 - **Add a category**: type its **Name** and click **Add category** (beside
   the name). It starts with no icon. **Edit category** then opens for the

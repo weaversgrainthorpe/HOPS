@@ -20,6 +20,7 @@
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import IconManageDialogs from '$lib/components/admin/IconManageDialogs.svelte';
   import IconFromAddress from '$lib/components/admin/IconFromAddress.svelte';
+  import ManageCategoriesButton from '$lib/components/admin/ManageCategoriesButton.svelte';
   import PackagedIcons from '$lib/components/admin/PackagedIcons.svelte';
   import { toast } from '$lib/stores/toast';
   import { uploadIcon, getIconUsage, type Icon as IconRow, type IconCategory } from '$lib/utils/api';
@@ -88,6 +89,8 @@
     onCurrentDeleted?: (icon: IconRow) => void;
     /** Any icon deleted here (the picker's dialog checks it against the value its field holds). */
     onAnyDeleted?: (icon: IconRow) => void;
+    /** Settings only: Manage categories, beside Upload and From address (opens the page's CategoryManagerDialog). */
+    onmanagecategories?: () => void;
     /** Under the top toolbar (the picker's manage link). */
     belowToolbar?: Snippet;
     /** Stacking for the dialogs it opens (above the picker). */
@@ -97,7 +100,7 @@
   }
 
   let {
-    mode = 'manage', onchoose, current, onCurrentDeleted, onAnyDeleted, belowToolbar,
+    mode = 'manage', onchoose, current, onCurrentDeleted, onAnyDeleted, belowToolbar, onmanagecategories,
     dialogZ, categoryBusy = $bindable(false)
   }: Props = $props();
 
@@ -320,6 +323,8 @@
   <div class="toolbar" role="group" aria-label="Add icons">
     <UploadButton what="icons" inputLabel="Choose icon images to upload" accept={ICON_UPLOAD_TYPES} {uploading} disabled={!loaded} onfiles={(f) => void handleFiles(f)} />
     <Button variant="secondary" icon="mdi:link-variant" onclick={() => (showFromAddress = !showFromAddress)} disabled={!loaded}>From address</Button>
+    <!-- Settings only: THE Manage categories button, in the top row of main buttons (Task 96). -->
+    {#if onmanagecategories}<ManageCategoriesButton onclick={onmanagecategories} />{/if}
   </div>
   <!-- Where an upload goes (always Uploads, Tasks 90 and 95), and how to move one: the same line here and in the picker. -->
   <p class="muted small limit-note uploads-note" data-testid="upload-hint">{uploadsHint(YOUR_ICONS.name)}</p>

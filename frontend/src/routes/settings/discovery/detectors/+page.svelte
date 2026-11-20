@@ -17,7 +17,9 @@
     type DiscoveryDetector, type DiscoveryDetectorInput,
     type DetectorProblem,
   } from '$lib/utils/api';
-  import DiscoveryCategoriesSection from '$lib/components/admin/DiscoveryCategoriesSection.svelte';
+  import DiscoveryCategoryManager from '$lib/components/admin/DiscoveryCategoryManager.svelte';
+  import ManageCategoriesButton from '$lib/components/admin/ManageCategoriesButton.svelte';
+  import { openManageCategoriesFromAddress, clearManageCategoriesAddress } from '$lib/icons/manageCategoriesAddress';
   import { discoveryCategories, loadDiscoveryCategories, categoryShown } from '$lib/settings/discoveryCategories';
   import Modal from '$lib/components/shared/Modal.svelte';
   import DetectorEditModal from '$lib/components/admin/DetectorEditModal.svelte';
@@ -109,12 +111,27 @@
   const staleCount = $derived(detectors.filter((d) => d.updatedSinceCustomised).length);
   const overrideCount = $derived(detectors.filter((d) => d.overridden).length);
 
+  // THE Manage categories dialog (Task 96): the button beside Add detector, or ?manage=categories
+  // (&category= marks one). Closing it reads the detectors and categories again, so every detector's
+  // category and the Category drop-downs show a change at once; a failed read is said by the page's
+  // LoadErrors (the detectors, the discovery categories).
+  let managing = $state<{ reveal: string } | null>(null);
+  openManageCategoriesFromAddress((reveal) => (managing = { reveal }));
+  function closeManager() {
+    managing = null;
+    clearManageCategoriesAddress();
+    void loadDiscoveryCategories();
+    void refresh();
+  }
+
   onMount(async () => {
     await waitForAuthChecked();
     if (!$isAuthenticated) {
       goto('/settings', { replaceState: true }); // logged out: Settings asks for the password in place
       return;
     }
+    // The categories every detector's category is named from (the Manage categories dialog reads them too).
+    void loadDiscoveryCategories();
     await refresh();
   });
 
@@ -400,6 +417,7 @@
           Reset all customisations ({overrideCount})
         </Button>
       {/if}
+      <ManageCategoriesButton onclick={() => (managing = { reveal: '' })} />
       <ActionButton action="add" label="Add detector" onclick={openCreate} />
     </div>
   </header>
@@ -557,11 +575,12 @@
     </table></div>
     <Pager listKey={LIST_KEY} total={filtered.length} bind:page bind:size={pageSize} name="Detectors" />
   {/if}
-
-  <!-- Your categories: as on Settings › Icons and Settings › Backgrounds, at the bottom of the page
-       that holds what goes in them. A change re-reads the detectors (their categories may move). -->
-  <DiscoveryCategoriesSection onchanged={() => void refresh()} />
 </div>
+
+{#if managing}
+  <!-- As on Settings › Icons and Settings › Backgrounds. A change re-reads the detectors (their categories may move). -->
+  <DiscoveryCategoryManager reveal={managing.reveal} onchanged={() => void refresh()} onclose={closeManager} />
+{/if}
 
 {#if comparing}
   <Modal id="detector-compare-modal" title="Compare — {comparing.name}" titleIcon="mdi:compare" size="large" onClose={() => { comparing = null; actionError = ''; }}>

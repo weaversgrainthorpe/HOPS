@@ -2,17 +2,19 @@
   import { formatCount } from '$lib/utils/formatCount';
   import { listIcons } from '@iconify/svelte';
   import IconList from '$lib/components/admin/IconList.svelte';
-  import YourCategories from '$lib/components/admin/YourCategories.svelte';
-  import { addIconCategory, reloadIconLibrary, saveIconCategory, iconLibrary } from '$lib/icons/iconLibrary';
+  import CategoryManagerDialog from '$lib/components/admin/CategoryManagerDialog.svelte';
+  import { addIconCategory, loadIconLibrary, reloadIconLibrary, saveIconCategory, iconLibrary } from '$lib/icons/iconLibrary';
+  import { openManageCategoriesFromAddress, clearManageCategoriesAddress } from '$lib/icons/manageCategoriesAddress';
+  import { sortedCategories } from '$lib/utils/categoryOrder';
   import { categoryCounts, userCategories } from '$lib/icons/iconManage';
   import { builtInIcons } from '$lib/icons/builtInIcons';
   import { packagedCounts } from '$lib/icons/packagedIcons';
 
   // Settings › Icons: THE icon list (IconList, the icon picker's too: one Search, Category and Sort by
-  // over Your icons and the built-in icons, through the one icon search), then your own categories,
-  // then what works offline. Each icon says where it is used, computed by the server from the stored
-  // dashboards; deleting one that is in use lists those places first. Every failure is shown on the
-  // page; names are text only.
+  // over Your icons and the built-in icons, through the one icon search), with Manage categories beside
+  // Upload icons and From address (THE Manage categories dialog, Task 96), then what works offline.
+  // Each icon says where it is used, computed by the server from the stored dashboards; deleting one
+  // that is in use lists those places first. Every failure is shown on the page; names are text only.
 
   let list = $state<IconList | null>(null);
   let catBusy = $state(false);
@@ -23,7 +25,19 @@
   let loaded = $derived(lib.loadedAt !== null);
   let counts = $derived(categoryCounts(lib.icons));
   let mine = $derived(userCategories(lib.categories));
-  let builtIns = $derived(lib.categories.filter((c) => c.isPreset));
+  let builtIns = $derived(sortedCategories(lib.categories.filter((c) => c.isPreset)));
+
+  // THE Manage categories dialog: the button, or ?manage=categories (&category= marks one) on load or on
+  // a later visit to this page (Locate in an in-use question, while already here).
+  let managing = $state<{ reveal: string } | null>(null);
+  openManageCategoriesFromAddress((reveal) => (managing = { reveal }));
+  // Closing it reads the icons again, so the Category filter and every icon's category show a change at
+  // once; a failed read is said by the icon list's LoadError (Retry the icons).
+  function closeManager() {
+    managing = null;
+    clearManageCategoriesAddress();
+    void loadIconLibrary();
+  }
   // The offline Iconify bundle, counted from what is registered in this page.
   const bundledCounts = packagedCounts(listIcons(''));
   const bundledCount = bundledCounts.total;
@@ -37,11 +51,10 @@
   each with Locate (and Edit… for a tile), so you can change them or delete an icon safely.
 </p>
 
-<IconList bind:this={list} bind:categoryBusy={catBusy} />
+<IconList bind:this={list} bind:categoryBusy={catBusy} onmanagecategories={() => (managing = { reveal: '' })} />
 
-<!-- #your-categories: where Locate goes for an icon category (an icon's in-use question), as on Discovery. -->
-<div id="your-categories">
-  <YourCategories
+{#if managing}
+  <CategoryManagerDialog
     kind="icon"
     categories={mine}
     takenNames={lib.categories.map((c) => c.name)}
@@ -49,14 +62,18 @@
     noun={{ one: 'icon', many: 'icons' }}
     {loaded}
     {loadFailed}
-    hasBuiltIns={builtIns.length > 0}
+    {builtIns}
+    reveal={managing.reveal}
     busy={catBusy}
     create={(name) => addIconCategory(name, lib.categories)}
     reload={reloadIconLibrary}
     save={saveIconCategory}
     ondelete={(c) => list?.removeCategory(c as (typeof mine)[number])}
+    onclose={closeManager}
+    loadError={loadFailed ? (lib.error ?? 'unknown problem') : ''}
+    onretry={loadIconLibrary}
   />
-</div>
+{/if}
 
 <section class="block note" aria-labelledby="offline-heading">
   <h3 id="offline-heading" class="sub-title">Offline</h3>

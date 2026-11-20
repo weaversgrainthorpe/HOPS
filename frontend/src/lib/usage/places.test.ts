@@ -9,18 +9,20 @@ const home = { dashboardId: 'd1', dashboardPath: '/home', dashboard: 'Home' };
 describe('iconPlace', () => {
 	it('a detector category or detector: where it is, and Locate opens Settings › Discovery › Detectors', () => {
 		const c = iconPlace({ kind: 'detector-category', id: 'lab', name: 'Lab', dashboard: '', dashboardId: '' }, 0);
-		expect(c).toMatchObject({ kind: 'detector-category', name: 'Lab', path: 'Detector category in Settings › Discovery › Detectors', settingsHref: '/settings/discovery/detectors#your-categories' });
+		expect(c).toMatchObject({ kind: 'detector-category', name: 'Lab', path: 'Detector category in Settings › Discovery › Detectors', settingsHref: '/settings/discovery/detectors?manage=categories&category=lab' });
 		const d = iconPlace({ kind: 'detector', id: 'user/lab', name: 'Lab app', dashboard: '', dashboardId: '' }, 1);
 		expect(d).toMatchObject({ path: 'Detector in Settings › Discovery › Detectors', settingsHref: '/settings/discovery/detectors' });
 		const f = iconPlace({ kind: 'fingerprint', id: '4243', name: 'Lab print', dashboard: '', dashboardId: '' }, 2);
 		expect(f).toMatchObject({ path: 'Icon fingerprint in Settings › Discovery › Fingerprints', settingsHref: '/settings/discovery/fingerprints' });
 	});
 
-	it('an icon or background category: where it is, and Locate opens its Settings page’s Your categories (Task 82)', () => {
+	it('an icon or background category: where it is, and Locate opens its Settings page’s Manage categories dialog on it (Tasks 82 and 96)', () => {
 		const i = iconPlace({ kind: 'icon-category', id: 'pets', name: 'Pets', dashboard: '', dashboardId: '' }, 0);
-		expect(i).toMatchObject({ kind: 'icon-category', name: 'Pets', path: 'Icon category in Settings › Icons', settingsHref: '/settings/icons#your-categories' });
+		expect(i).toMatchObject({ kind: 'icon-category', name: 'Pets', path: 'Icon category in Settings › Icons', settingsHref: '/settings/icons?manage=categories&category=pets' });
+		// An id that needs escaping in an address is escaped.
+		expect(iconPlace({ kind: 'icon-category', id: 'a b&c', name: 'X', dashboard: '', dashboardId: '' }, 0).settingsHref).toBe('/settings/icons?manage=categories&category=a%20b%26c');
 		const b = iconPlace({ kind: 'background-category', id: 'b1', name: 'Holidays', dashboard: '', dashboardId: '' }, 1);
-		expect(b).toMatchObject({ path: 'Background category in Settings › Backgrounds', settingsHref: '/settings/backgrounds#your-categories' });
+		expect(b).toMatchObject({ path: 'Background category in Settings › Backgrounds', settingsHref: '/settings/backgrounds?manage=categories&category=b1' });
 	});
 
 	it('a tile: its name, the path Dashboard › Tab › Folder…, and the reports’ tile (for Locate and Edit…)', () => {

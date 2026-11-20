@@ -275,7 +275,7 @@ const KIND_LABEL: Record<IconUse['kind'], string> = {
 	'background-category': 'Background category'
 };
 
-/** The kind word of a category place ("2 icon categories"), as the "Your … categories" headings say it. */
+/** The kind word of a category place ("2 icon categories"), as the Manage categories dialogs name it. */
 const CATEGORY_KIND_WORD = { 'detector-category': 'detector', 'icon-category': 'icon', 'background-category': 'background' } as const;
 
 /** Where icon categories and background categories are managed (their Locate goes there, Task 82). */

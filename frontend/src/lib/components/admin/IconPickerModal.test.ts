@@ -142,6 +142,13 @@ describe('IconPickerModal: the Settings › Icons list, in choose mode', () => {
 		expect(screen.queryByRole('button', { name: /^Rename category/ })).toBeNull();
 		expect(screen.queryByRole('button', { name: /^Delete category/ })).toBeNull();
 		expect(document.querySelector('[data-manage-link="icons"]')).toBeTruthy();
+		// It opens Settings › Icons with the Manage categories dialog open (Task 96), in a new browser tab; no
+		// Manage categories button in the picker itself.
+		const link = screen.getByRole('link', { name: 'Manage categories in Settings › Icons' });
+		expect(link.getAttribute('href')).toBe('/settings/icons?manage=categories');
+		expect(link.getAttribute('target')).toBe('_blank');
+		expect(link.closest('p')!.textContent!.trim()).toBe('Manage categories in Settings › Icons');
+		expect(screen.queryByRole('button', { name: 'Manage categories' })).toBeNull();
 		expect(within(screen.getByRole('group', { name: 'Add icons' })).queryByRole('combobox')).toBeNull();
 		expect(document.querySelector('[data-category-add-form]')).toBeNull();
 		expect(screen.queryByText('Add a category')).toBeNull();
@@ -295,7 +302,8 @@ describe('one shared list in both places', () => {
 		expect(picker).toContain('<IconList');
 		expect(page).toContain('<IconList');
 		for (const name of ['IconManageDialogs', 'IconFromAddress', 'PackagedIcons']) expect(list).toContain(`<${name}`);
-		expect(page).toContain('<YourCategories');
+		expect(page).toContain('<CategoryManagerDialog');
+		expect(src('./CategoryManagerDialog.svelte')).toContain('<YourCategories');
 		expect(src('./YourCategories.svelte')).toContain('<CategoryEditDialog');
 		expect(src('./IconManageDialogs.svelte')).toContain('<CategoryDeleteDialog');
 		// No second copy of the dialogs.

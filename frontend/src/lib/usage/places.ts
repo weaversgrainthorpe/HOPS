@@ -8,6 +8,7 @@ import type { ShowTarget } from '$lib/utils/showIt';
 import type { ReportTile, BackgroundPlaceRef } from '$lib/editor/reportActions';
 import { DISCOVERY_PLACE, FINGERPRINTS_PLACE, ICON_CATEGORIES_PLACE, BACKGROUND_CATEGORIES_PLACE, type IconUse } from '$lib/icons/iconManage';
 import { placeLabel, locateTarget, type BackgroundUse } from '$lib/backgrounds/backgroundManage';
+import { manageCategoriesHref } from '$lib/icons/categoryIcon';
 
 export interface UsagePlace {
 	/** Stable across a usage refresh (its kind and id), so a row's open dialog survives one. */
@@ -26,7 +27,10 @@ export interface UsagePlace {
 	locate?: ShowTarget;
 	/** A dashboard: Locate opens it (showOnDashboard has nothing on it to mark). */
 	dashboardPath?: string;
-	/** A Settings page that manages it (a detector category or detector): Locate opens it. */
+	/**
+	 * A Settings page that manages it (a detector, or a category: its page's Manage categories dialog,
+	 * `?manage=categories&category=<id>`): Locate opens it.
+	 */
 	settingsHref?: string;
 	/** Dashboard name, for a failed navigation's message. */
 	dashboardName?: string;
@@ -61,15 +65,15 @@ export function iconPlace(u: IconUse, at: number, picture: { icon?: string; icon
 	const base = { key, kind: u.kind, name: named(u.name), ...picture };
 	switch (u.kind) {
 		case 'detector-category':
-			return { ...base, path: `Detector category in ${DISCOVERY_PLACE}`, settingsHref: '/settings/discovery/detectors#your-categories' };
+			return { ...base, path: `Detector category in ${DISCOVERY_PLACE}`, settingsHref: manageCategoriesHref('detector', u.id) };
 		case 'detector':
 			return { ...base, path: `Detector in ${DISCOVERY_PLACE}`, settingsHref: '/settings/discovery/detectors' };
 		case 'fingerprint':
 			return { ...base, path: `Icon fingerprint in ${FINGERPRINTS_PLACE}`, settingsHref: '/settings/discovery/fingerprints' };
 		case 'icon-category':
-			return { ...base, path: `Icon category in ${ICON_CATEGORIES_PLACE}`, settingsHref: '/settings/icons#your-categories' };
+			return { ...base, path: `Icon category in ${ICON_CATEGORIES_PLACE}`, settingsHref: manageCategoriesHref('icon', u.id) };
 		case 'background-category':
-			return { ...base, path: `Background category in ${BACKGROUND_CATEGORIES_PLACE}`, settingsHref: '/settings/backgrounds#your-categories' };
+			return { ...base, path: `Background category in ${BACKGROUND_CATEGORIES_PLACE}`, settingsHref: manageCategoriesHref('background', u.id) };
 		case 'dashboard':
 			return { ...base, path: 'Dashboard', ...(ids ? { dashboardPath: u.dashboardPath, dashboardName: u.dashboard } : {}) };
 		case 'tab':

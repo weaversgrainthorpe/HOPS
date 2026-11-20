@@ -193,10 +193,10 @@ describe('BackgroundSection renders exactly the capability table', () => {
 });
 
 describe('BackgroundSection links to Settings › Backgrounds (Task 45)', () => {
-  it('the gallery offers "Manage your backgrounds in Settings › Backgrounds", in a new browser tab', () => {
+  it('the gallery offers "Manage categories in Settings › Backgrounds", in a new browser tab', () => {
     render(BackgroundSection, { level: 'dashboard', runtime: BACKGROUND_CASES[0].runtime, background: { type: 'image', value: IMGS[0] } });
-    const link = screen.getByRole('link', { name: 'Manage your backgrounds in Settings › Backgrounds' });
-    expect(link.getAttribute('href')).toBe('/settings/backgrounds');
+    const link = screen.getByRole('link', { name: 'Manage categories in Settings › Backgrounds' });
+    expect(link.getAttribute('href')).toBe('/settings/backgrounds?manage=categories');
     expect(link.getAttribute('target')).toBe('_blank');
   });
 });

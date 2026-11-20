@@ -22,7 +22,7 @@ function open() {
 			id: 'in-use',
 			title: 'Delete "Pic"?',
 			places: [
-				{ label: 'Icon category "Pets" in Settings › Icons', usage: place({ key: 'icon-category:pets', kind: 'icon-category', settingsHref: '/settings/icons#your-categories' }) },
+				{ label: 'Icon category "Pets" in Settings › Icons', usage: place({ key: 'icon-category:pets', kind: 'icon-category', settingsHref: '/settings/icons?manage=categories&category=pets' }) },
 				{ label: 'Tab "Main" on Home', usage: place({ key: 'tab:t1', locate: { kind: 'tab', id: 't1', dashboardId: 'd1', dashboardPath: '/home', dashboardName: 'Home' } as never }) },
 				{ label: 'Dashboard "Home"', usage: place({ key: 'dashboard:d1', kind: 'dashboard', dashboardPath: '/home', dashboardName: 'Home' }) }
 			],
@@ -43,10 +43,10 @@ beforeEach(() => {
 });
 
 describe('InUseDeleteDialog: Locate closes the question after revealing the place', () => {
-	it('a Settings place (the same page: an icon category on Settings › Icons): opens it, then closes', async () => {
+	it('a Settings place (the same page: an icon category on Settings › Icons): opens its Manage categories dialog, then closes', async () => {
 		const { oncancel, ondelete, locate } = open();
 		await fireEvent.click(locate(0));
-		expect(nav.goto).toHaveBeenCalledWith('/settings/icons#your-categories');
+		expect(nav.goto).toHaveBeenCalledWith('/settings/icons?manage=categories&category=pets');
 		await waitFor(() => expect(oncancel).toHaveBeenCalledTimes(1));
 		expect(ondelete).not.toHaveBeenCalled();
 	});

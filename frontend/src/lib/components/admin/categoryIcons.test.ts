@@ -24,7 +24,7 @@ vi.mock('$lib/icons/iconNames', () => ({ loadIconNames: names.load }));
 const toastMock = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() }));
 vi.mock('$lib/stores/toast', () => ({ toast: toastMock }));
 
-import YourCategories from './YourCategories.svelte';
+import CategoryManagerDialog from './CategoryManagerDialog.svelte';
 import CategoryAddForm from './CategoryAddForm.svelte';
 import { resetIconLibrary } from '$lib/icons/iconLibrary';
 import type { CategoryKind } from '$lib/icons/categoryIcon';
@@ -40,10 +40,14 @@ beforeEach(() => {
 	for (const f of Object.values(toastMock)) f.mockReset();
 });
 
-function section(kind: CategoryKind, newId = 'bare', reload = vi.fn().mockResolvedValue(undefined)) {
+// THE Manage categories dialog (Task 96), for each kind: the list, the add form and the built-in categories.
+function section(kind: CategoryKind, newId = 'bare', reload = vi.fn().mockResolvedValue(undefined), extra: Record<string, unknown> = {}) {
 	const create = vi.fn().mockResolvedValue(newId);
 	const save = vi.fn().mockResolvedValue(undefined);
-	render(YourCategories, {
+	const ondelete = vi.fn();
+	const onclose = vi.fn();
+	const onretry = vi.fn();
+	render(CategoryManagerDialog, {
 		props: {
 			kind,
 			categories: [
@@ -56,14 +60,21 @@ function section(kind: CategoryKind, newId = 'bare', reload = vi.fn().mockResolv
 			noun: { one: 'thing', many: 'things' },
 			loaded: true,
 			loadFailed: false,
-			hasBuiltIns: true,
+			builtIns: [
+				{ id: 'uploads', name: 'Uploads', icon: 'mdi:cloud-upload-outline' },
+				{ id: 'other', name: 'Other', icon: '' }
+			],
 			create,
 			reload,
 			save,
-			ondelete: vi.fn()
+			ondelete,
+			onclose,
+			loadError: '',
+			onretry,
+			...extra
 		}
 	});
-	return { create, save, reload };
+	return { create, save, reload, ondelete, onclose, onretry };
 }
 
 async function chooseInEditor(dialogName: string, value: string) {
@@ -77,7 +88,7 @@ for (const kind of ['icon', 'background', 'detector'] as const) {
 	describe(`${kind} categories: every category can have its own icon (optional)`, () => {
 		it('each row shows the category’s own icon; a stored picture is drawn as an image', () => {
 			section(kind);
-			const list = screen.getByRole('list', { name: `Your ${kind} categories` });
+			const list = screen.getByRole('list', { name: 'Your categories' });
 			const marks = [...list.querySelectorAll('[data-category-icon]')];
 			expect(marks.map((m) => m.getAttribute('data-category-icon'))).toEqual(['mdi:dog', '/icons/cat.png', '']);
 			expect(marks[1].querySelector('img')?.getAttribute('src')).toContain('/icons/cat.png');
@@ -85,7 +96,7 @@ for (const kind of ['icon', 'background', 'detector'] as const) {
 
 		it('a row with no icon shows no picture, keeps an icon-wide space so the names line up, and says nothing to screen readers (Task 87)', () => {
 			section(kind);
-			const list = screen.getByRole('list', { name: `Your ${kind} categories` });
+			const list = screen.getByRole('list', { name: 'Your categories' });
 			const rows = [...list.querySelectorAll('li')];
 			const bare = rows.find((r) => r.textContent?.includes('Bare'))!;
 			const mark = bare.querySelector('[data-category-icon]')!;
@@ -108,7 +119,7 @@ for (const kind of ['icon', 'background', 'detector'] as const) {
 
 		it('a stored picture that can’t be loaded is still flagged: the plain unavailable mark, "Picture unavailable" (fix round 1, Task 87)', async () => {
 			section(kind);
-			const list = screen.getByRole('list', { name: `Your ${kind} categories` });
+			const list = screen.getByRole('list', { name: 'Your categories' });
 			const img = list.querySelector('[data-category-icon="/icons/cat.png"] img')!;
 			await fireEvent.error(img);
 			const mark = await within(list).findByRole('img', { name: 'Picture unavailable' });
@@ -257,14 +268,60 @@ for (const kind of ['icon', 'background', 'detector'] as const) {
 			await fireEvent.change(within(editor).getByLabelText('Upload custom icon image'), { target: { files: [file] } });
 			await waitFor(() => expect(api.uploadIcon).toHaveBeenCalledTimes(1));
 			expect(api.uploadIcon.mock.calls[0][1]).toMatchObject({ categoryId: 'uploads' });
-			// No question about which icon category it belongs in: no other dialog, no category drop-down.
-			expect(screen.getAllByRole('dialog').map((d) => d.getAttribute('aria-label') ?? d.querySelector('h2')?.textContent?.trim())).toHaveLength(2);
+			// No question about which icon category it belongs in: no other dialog (Manage categories, Edit category and the icon editor), no category drop-down.
+			expect(screen.getAllByRole('dialog').map((d) => d.getAttribute('aria-label') ?? d.querySelector('h2')?.textContent?.trim())).toHaveLength(3);
 			expect(within(editor).queryByRole('combobox', { name: /categor/i })).toBeNull();
 			await waitFor(() => expect((within(editor).getByRole('button', { name: /^Save$/ }) as HTMLButtonElement).disabled).toBe(false));
 			await fireEvent.click(within(editor).getByRole('button', { name: /^Save$/ }));
 			await waitFor(() => expect(screen.queryByRole('dialog', { name: `Icon for ${kind} category "Pets"` })).toBeNull());
 			await fireEvent.click(within(dlg).getByRole('button', { name: 'Save' }));
 			await waitFor(() => expect(save).toHaveBeenCalledWith('pets', { icon: '/icons/beach.png' }));
+		});
+	});
+}
+
+// Task 96: THE Manage categories dialog, the same for all three kinds; only the title and data differ.
+const TITLES = { icon: 'Icon categories', background: 'Background categories', detector: 'Discovery categories' } as const;
+for (const kind of ['icon', 'background', 'detector'] as const) {
+	describe(`the Manage categories dialog (${kind})`, () => {
+		it(`is titled "${TITLES[kind]}", with the × and no footer button; your categories have Edit… and Delete`, () => {
+			const { ondelete, onclose } = section(kind);
+			const dlg = screen.getByRole('dialog', { name: TITLES[kind] });
+			expect(dlg.querySelector('.modal-footer')).toBeNull();
+			const mine = within(dlg).getByRole('list', { name: 'Your categories' });
+			const pets = within(mine).getAllByRole('listitem')[0];
+			expect(within(pets).getByRole('button', { name: 'Edit category Pets' })).toBeTruthy();
+			fireEvent.click(within(pets).getByRole('button', { name: 'Delete category Pets' }));
+			expect(ondelete).toHaveBeenCalledWith(expect.objectContaining({ id: 'pets' }));
+			fireEvent.click(within(dlg).getByRole('button', { name: /close/i }));
+			expect(onclose).toHaveBeenCalled();
+		});
+
+		it('lists the built-in categories read-only (icon and name, no buttons), with the built-in hint', () => {
+			section(kind);
+			const dlg = screen.getByRole('dialog', { name: TITLES[kind] });
+			const built = within(dlg).getByRole('list', { name: 'Built-in categories' });
+			const rows = within(built).getAllByRole('listitem');
+			expect(rows.map((r) => r.textContent?.trim())).toEqual(['Uploads', 'Other']);
+			expect(within(built).queryAllByRole('button')).toHaveLength(0);
+			expect(within(dlg).getByText("Built-in categories can't be changed or deleted, but you can use them.")).toBeTruthy();
+			// In the order: your categories, the add form, then the built-in ones.
+			const order = [...dlg.querySelectorAll('[aria-label="Your categories"], [data-category-add-form], [data-builtin-categories]')];
+			expect(order.map((e) => (e.hasAttribute('data-category-add-form') ? 'add' : e.hasAttribute('data-builtin-categories') ? 'built' : 'mine'))).toEqual(['mine', 'add', 'built']);
+		});
+
+		it('a list that could not be read says so, with Retry (never an empty dialog)', async () => {
+			const { onretry } = section(kind, 'bare', undefined, { loaded: false, loadFailed: true, categories: [], builtIns: [], loadError: 'HOPS is not responding' });
+			const dlg = screen.getByRole('dialog', { name: TITLES[kind] });
+			expect(within(dlg).getByText(/Couldn.t load the categories/)).toBeTruthy();
+			await fireEvent.click(within(dlg).getByRole('button', { name: 'Retry the categories' }));
+			expect(onretry).toHaveBeenCalled();
+		});
+
+		it('marks the category the address names (an in-use question’s Locate)', async () => {
+			section(kind, 'bare', undefined, { reveal: 'pics' });
+			const row = document.querySelector('[data-category-row="pics"]')!;
+			await waitFor(() => expect(row.hasAttribute('data-revealed')).toBe(true));
 		});
 	});
 }

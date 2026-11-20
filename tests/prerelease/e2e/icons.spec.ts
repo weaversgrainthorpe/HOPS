@@ -2,7 +2,7 @@ import { test, expect, type Page } from './fixtures';
 import { getCsrfToken, deleteDashboardsNamed, setUsableWidth } from '../helpers';
 
 // Settings › Icons, in a REAL browser and server: upload (one and several), rename, recategorise,
-// delete (an icon in use lists its places first), the user's categories, search, the sidebar
+// delete (an icon in use lists its places first), the user's categories (Manage categories), search, the sidebar
 // position, the offline note, and a failed upload is a visible error. Synthetic images only.
 
 // A 1×1 PNG.
@@ -21,7 +21,8 @@ const tag = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 
 async function openIcons(page: Page) {
 	await page.goto('/settings/icons');
 	await expect(page.getByRole('heading', { name: 'Icons', level: 2, exact: true })).toBeVisible();
-	await expect(page.getByRole('heading', { name: 'Your icon categories', level: 3 })).toBeVisible();
+	// Manage categories sits in the top row, after Upload icons and From address (Task 96).
+	await expect(page.getByRole('group', { name: 'Add icons' }).getByRole('button').last()).toHaveText('Manage categories');
 }
 
 test.describe('Settings › Icons', () => {
@@ -160,7 +161,7 @@ test.describe('Settings › Icons', () => {
 		await dlg.getByRole('button', { name: 'Delete', exact: true }).click();
 		await expect(card(page, name)).toHaveCount(0);
 		await page.reload();
-		await expect(page.getByRole('heading', { name: 'Your icon categories' })).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Manage categories' })).toBeVisible();
 		await expect(grid(page).getByText(name, { exact: true })).toHaveCount(0);
 	});
 
@@ -267,9 +268,14 @@ test.describe('Settings › Icons', () => {
 	test('categories: add, rename, see the count, delete moving its icons', async ({ page }) => {
 		const t = tag();
 		await openIcons(page);
-		await page.getByLabel('New category name').fill(`Mine ${t}`);
-		await page.getByRole('button', { name: 'Add category' }).click();
-		const cats = page.getByRole('list', { name: 'Your icon categories' });
+		// No categories section on the page (Task 96): the Manage categories dialog holds it.
+		await expect(page.locator('[data-category-add-form]')).toHaveCount(0);
+		await page.getByRole('button', { name: 'Manage categories' }).click();
+		const manager = page.getByRole('dialog', { name: 'Icon categories' });
+		await expect(manager.getByRole('list', { name: 'Built-in categories' })).toBeVisible();
+		await manager.getByLabel('New category name').fill(`Mine ${t}`);
+		await manager.getByRole('button', { name: 'Add category' }).click();
+		const cats = manager.getByRole('list', { name: 'Your categories' });
 		const row = cats.getByRole('listitem').filter({ hasText: `Mine ${t}` });
 		await expect(row).toContainText('0 icons');
 		// Edit… opens straight after adding, to choose an icon (Task 85); Cancel leaves it with no icon (Task 87).
@@ -294,7 +300,13 @@ test.describe('Settings › Icons', () => {
 
 		const iconName = `incat-${t}`;
 		await apiUpload(page, iconName, id);
-		await page.reload();
+		// Closing it reads the icons again: the Category filter has the renamed category at once.
+		await manager.getByRole('button', { name: 'Close' }).click();
+		await expect(manager).toHaveCount(0);
+		await expect(page.getByLabel('Category', { exact: true }).locator('option', { hasText: `Ours ${t} (1)` })).toHaveCount(1);
+		// The address opens it too (the pickers' link), marking &category=.
+		await page.goto(`/settings/icons?manage=categories&category=${encodeURIComponent(id)}`);
+		await expect(manager).toBeVisible();
 		await expect(row2).toContainText('1 icon');
 
 		await page.getByRole('button', { name: `Delete category Ours ${t}` }).click();
@@ -304,6 +316,10 @@ test.describe('Settings › Icons', () => {
 		await expect(dlg.getByLabel('Move its icons to')).toHaveValue('uploads');
 		await dlg.getByRole('button', { name: 'Move icons and delete' }).click();
 		await expect(row2).toHaveCount(0);
+		await manager.getByRole('button', { name: 'Close' }).click();
+		await expect(manager).toHaveCount(0);
+		// Closing takes the request off the address, so a reload doesn't open it again.
+		await expect(page).toHaveURL(/\/settings\/icons$/);
 		await expect(card(page, iconName)).toContainText('Uploads');
 	});
 

@@ -245,10 +245,10 @@ picker and message in HOPS look and read the same.
   back out. An upload goes straight into **Your icons › Uploads**, as the
   line under **Upload** says.
 - **Every category can have its own icon (optional):** icon, background
-  and Discovery categories alike, with **No icon** as for a tile. **Your icon categories** (Settings › Icons), **Your
-  background categories** (Settings › Backgrounds) and **Your detector
-  categories** (Settings › Discovery › Detectors) share one **Add a
-  category** form (type a name, then **Add category**) and one **Edit…**
+  and Discovery categories alike, with **No icon** as for a tile. The icon
+  categories (Settings › Icons), background categories (Settings ›
+  Backgrounds) and Discovery categories (Settings › Discovery › Detectors)
+  share one **Add a category** form (type a name, then **Add category**) and one **Edit…**
   dialog with **Name** and **Icon**, which opens straight after you add a
   category so you can choose an icon, or leave it with none; **Edit…** replaces *Rename…*. The three lists are separate from each
   other, and detectors and icon fingerprints share the Discovery
@@ -260,6 +260,11 @@ picker and message in HOPS look and read the same.
   Uploads**), as the line under **Upload** says. To move a picture to
   another category, click its **Edit…**. You add, change and delete
   categories on the two Settings pages.
+- **One Manage categories button:** at the top of **Settings › Icons**,
+  **Settings › Backgrounds** and **Settings › Discovery › Detectors**, it
+  opens one dialog to add, edit and delete that page's categories (the
+  built-in ones are listed too); the **Manage categories** link in the
+  pickers opens it straight away.
 - **Deleting a picture in use** names every place first, each with
   **Locate**, and says what they will show instead; for an icon that
   includes the categories, detectors and icon fingerprints that show it.
@@ -304,8 +309,8 @@ picker and message in HOPS look and read the same.
 - **Edit… on a result** opens the tile dialog before you add it, and
   **Add *n* to dashboard** replaces *Promote*. Each category's tiles go in a
   folder named after it.
-- **Your detector categories,** at the bottom of Settings › Discovery ›
-  Detectors. Deleting one that is in use first asks where its detectors,
+- **Your own Discovery categories,** with **Manage categories** on Settings ›
+  Discovery › Detectors. Deleting one that is in use first asks where its detectors,
   fingerprints and results go.
 - **Customised built-ins aren't left behind.** If a release changes a
   built-in detector you customised, HOPS flags it, with **Compare**, **Keep

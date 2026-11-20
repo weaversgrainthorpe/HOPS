@@ -41,7 +41,13 @@ vi.mock('@iconify/svelte', async () => ({
 const names = vi.hoisted(() => ({ load: vi.fn() }));
 vi.mock('$lib/icons/iconNames', () => ({ loadIconNames: names.load }));
 vi.mock('$lib/utils/showIt', () => ({ showOnDashboard: vi.fn() }));
-vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}), beforeNavigate: () => {}, afterNavigate: () => {} }));
+// afterNavigate's callbacks are kept, so a test can play a later visit to this page (?manage=categories).
+const navigated = vi.hoisted(() => ({ cbs: [] as Array<(n: { to: { url: URL } }) => void> }));
+vi.mock('$app/navigation', () => ({
+	goto: vi.fn(async () => {}),
+	beforeNavigate: () => {},
+	afterNavigate: (cb: (n: { to: { url: URL } }) => void) => navigated.cbs.push(cb)
+}));
 
 import Page from './+page.svelte';
 import { resetIconLibrary } from '$lib/icons/iconLibrary';
@@ -49,6 +55,9 @@ import { resetBuiltInIcons } from '$lib/icons/builtInIcons';
 import { IconInUseError, CategoryNotEmptyError } from '$lib/utils/api';
 import { showOnDashboard } from '$lib/utils/showIt';
 import { goto } from '$app/navigation';
+import { page } from '$app/state';
+// The page address (the stand-in $app/state; svelte-check types it as the real one's).
+const setUrl = (u: string) => ((page as unknown as { url: URL }).url = new URL(u));
 import { config } from '$lib/stores/config';
 import { LAYOUT_VERSION } from '$lib/layout/geometry';
 
@@ -88,6 +97,9 @@ const placeRows = (row: HTMLElement) => [...(row.querySelector('.places')?.query
 const placeText = (li: HTMLElement) => [li.querySelector('.row-name')?.textContent, li.querySelector('.path')?.textContent];
 
 beforeEach(() => {
+	navigated.cbs.length = 0;
+	setUrl('http://localhost/settings/icons');
+	vi.mocked(goto).mockClear();
 	resetIconLibrary();
 	resetBuiltInIcons();
 	for (const f of Object.values(api)) f.mockReset();
@@ -101,6 +113,14 @@ beforeEach(() => {
 	confirmMock.mockResolvedValue(true);
 	bundled.names = ['mdi:one', 'mdi:two'];
 });
+
+/** THE Manage categories dialog (Task 96): opened by the button beside Upload icons; its list of your categories. */
+async function openManager(): Promise<HTMLElement> {
+	await screen.findByRole('list', { name: 'Your icons' });
+	await fireEvent.click(within(screen.getByRole('group', { name: 'Add icons' })).getByRole('button', { name: 'Manage categories' }));
+	const dlg = await screen.findByRole('dialog', { name: 'Icon categories' });
+	return within(dlg).findByRole('list', { name: 'Your categories' });
+}
 
 /** The count in a list's pager place (shared/Pager): settings-icons-yours or settings-icons-packaged. */
 const pagerText = (list: 'yours' | 'packaged') => document.querySelector(`[data-pager="settings-icons-${list}"]`)?.textContent?.trim() ?? '';
@@ -418,7 +438,7 @@ describe('/settings/icons', () => {
 			'Icon fingerprint "Lab print" in Settings › Discovery › Fingerprints'
 		]);
 		await fireEvent.click(within(places).getAllByRole('button', { name: 'Locate' })[0]);
-		expect(goto).toHaveBeenLastCalledWith('/settings/discovery/detectors#your-categories');
+		expect(goto).toHaveBeenLastCalledWith('/settings/discovery/detectors?manage=categories&category=lab');
 		// Locate closes the question (Task 87 fix round 1); asked again for the next place.
 		await waitFor(() => expect(screen.queryByRole('dialog', { name: /^Delete ".*"\?$/ })).toBeNull());
 		await fireEvent.click(screen.getByRole('button', { name: 'Delete Bravo' }));
@@ -430,7 +450,7 @@ describe('/settings/icons', () => {
 	it('added, but the icon list couldn’t be reloaded: said as such, never "Couldn’t add" (Task 85 fix round 1)', async () => {
 		api.createIconCategory.mockResolvedValue(undefined);
 		render(Page);
-		await screen.findByRole('list', { name: 'Your icon categories' });
+		await openManager();
 		api.getIconCategories.mockRejectedValue(new Error('the server is busy'));
 		const form = document.querySelector('[data-category-add-form]') as HTMLElement;
 		await fireEvent.input(within(form).getByLabelText('New category name'), { target: { value: 'Pets' } });
@@ -445,7 +465,7 @@ describe('/settings/icons', () => {
 		api.createIconCategory.mockResolvedValue(undefined);
 		api.updateIconCategory.mockResolvedValue(undefined);
 		render(Page);
-		await screen.findByRole('list', { name: 'Your icon categories' });
+		await openManager();
 		const form = document.querySelector('[data-category-add-form]') as HTMLElement;
 		await fireEvent.input(within(form).getByLabelText('New category name'), { target: { value: 'Pets' } });
 		await fireEvent.click(within(form).getByRole('button', { name: 'Add category' }));
@@ -481,13 +501,13 @@ describe('/settings/icons', () => {
 			'Background category "Holidays" in Settings › Backgrounds'
 		]);
 		await fireEvent.click(within(places).getAllByRole('button', { name: 'Locate' })[0]);
-		expect(goto).toHaveBeenLastCalledWith('/settings/icons#your-categories');
+		expect(goto).toHaveBeenLastCalledWith('/settings/icons?manage=categories&category=pets');
 		// Locate closes the question, even for a place on this same page (Task 87 fix round 1, I1).
 		await waitFor(() => expect(screen.queryByRole('dialog', { name: /^Delete ".*"\?$/ })).toBeNull());
 		await fireEvent.click(screen.getByRole('button', { name: 'Delete Bravo' }));
 		const dlg2 = await screen.findByRole('dialog', { name: /^Delete ".*"\?$/ });
 		await fireEvent.click(within(within(dlg2).getByRole('list', { name: 'Where it is used' })).getAllByRole('button', { name: 'Locate' })[1]);
-		expect(goto).toHaveBeenLastCalledWith('/settings/backgrounds#your-categories');
+		expect(goto).toHaveBeenLastCalledWith('/settings/backgrounds?manage=categories&category=b1');
 	});
 
 	it('an icon put in use since the page loaded shows the server’s list instead of deleting', async () => {
@@ -512,14 +532,12 @@ describe('/settings/icons', () => {
 		await waitFor(() => expect(spy).toHaveBeenCalledWith(`Couldn't delete "Bravo": disk full`));
 	});
 
-	it('has no category choice for uploads (Task 95: every upload goes into Uploads), keeps Add a category, and says where uploads go and how to move one', async () => {
+	it('has no category choice for uploads (Task 95: every upload goes into Uploads), and says where uploads go and how to move one', async () => {
 		render(Page);
 		await screen.findByRole('list', { name: 'Your icons' });
-		// The Add icons row is Upload icons and From address only: no drop-down.
+		// The Add icons row is Upload icons, From address and Manage categories: no drop-down.
 		expect(within(screen.getByRole('group', { name: 'Add icons' })).queryByRole('combobox')).toBeNull();
 		expect(document.getElementById('icons-upload-into')).toBeNull();
-		expect(document.querySelectorAll('[data-category-add-form]')).toHaveLength(1);
-		expect(screen.getByRole('button', { name: 'Add category' })).toBeTruthy();
 		expect(screen.getByTestId('upload-hint').textContent).toBe('Uploads go into Your icons › Uploads. To move one to another category, use its Edit…');
 	});
 
@@ -615,7 +633,7 @@ describe('/settings/icons', () => {
 		api.updateIconCategory.mockResolvedValue(undefined);
 		api.deleteIconCategory.mockResolvedValue(undefined);
 		render(Page);
-		const list = await screen.findByRole('list', { name: 'Your icon categories' });
+		const list = await openManager();
 		const rows = within(list).getAllByRole('listitem');
 		expect(rows.map((r) => r.querySelector('.cat-name')?.textContent)).toEqual(['Mine', 'Spare']);
 		expect(rows[0].textContent).toContain('1 icon');
@@ -646,7 +664,7 @@ describe('/settings/icons', () => {
 	it('an empty category is deleted after a plain confirmation; a duplicate name is refused', async () => {
 		api.deleteIconCategory.mockResolvedValue(undefined);
 		render(Page);
-		await screen.findByRole('list', { name: 'Your icon categories' });
+		await openManager();
 		await fireEvent.click(screen.getByRole('button', { name: 'Delete category Spare' }));
 		await waitFor(() => expect(api.deleteIconCategory).toHaveBeenCalledWith('spare', {}));
 		await fireEvent.input(screen.getByLabelText('New category name'), { target: { value: 'containers' } });
@@ -658,7 +676,7 @@ describe('/settings/icons', () => {
 	it('a category that gained icons since loading asks where they go', async () => {
 		api.deleteIconCategory.mockRejectedValueOnce(new CategoryNotEmptyError('has icons', 4));
 		render(Page);
-		await screen.findByRole('list', { name: 'Your icon categories' });
+		await openManager();
 		await fireEvent.click(screen.getByRole('button', { name: 'Delete category Spare' }));
 		const dlg = await screen.findByRole('dialog', { name: /^Delete ".*"\?$/ });
 		expect(dlg.textContent).toContain('"Spare" has 4 icons');
@@ -677,7 +695,7 @@ describe('/settings/icons', () => {
 
 	it('deleting a category offers Uploads for its icons first', async () => {
 		render(Page);
-		await screen.findByRole('list', { name: 'Your icon categories' });
+		await openManager();
 		await fireEvent.click(screen.getByRole('button', { name: 'Delete category Mine' }));
 		const dlg = await screen.findByRole('dialog', { name: /^Delete ".*"\?$/ });
 		expect((within(dlg).getByLabelText('Move its icons to') as HTMLSelectElement).value).toBe('uploads');
@@ -989,5 +1007,86 @@ describe('/settings/icons', () => {
 			await fireEvent.click(await screen.findByRole('button', { name: 'Add' }));
 			await waitFor(() => expect(api.addIconFromAddress).toHaveBeenCalledWith('data:image/png;base64,AAAA', 'logo', 'uploads'));
 		});
+	});
+});
+
+// Task 96: one Manage categories button at the top, one dialog; no "Your icon categories" section at the bottom.
+describe('Settings › Icons: Manage categories', () => {
+	const managerOpen = () => screen.queryByRole('dialog', { name: 'Icon categories' });
+
+	it('the button sits in the top row, after Upload icons and From address; there is no categories section on the page', async () => {
+		render(Page);
+		await screen.findByRole('list', { name: 'Your icons' });
+		const row = screen.getByRole('group', { name: 'Add icons' });
+		const buttons = within(row).getAllByRole('button').map((b) => b.textContent?.trim());
+		expect(buttons.slice(-2)).toEqual(['From address', 'Manage categories']);
+		expect(within(row).getByRole('button', { name: 'Manage categories' }).querySelector('svg, [data-icon]')).toBeTruthy();
+		expect(screen.queryByRole('heading', { name: /categories/i, level: 3 })).toBeNull();
+		expect(screen.queryByRole('list', { name: 'Your categories' })).toBeNull();
+		expect(document.querySelector('[data-category-add-form]')).toBeNull();
+		expect(document.getElementById('your-categories')).toBeNull();
+		expect(managerOpen()).toBeNull();
+	});
+
+	it('the dialog lists your categories, the add form and the built-in ones, read-only', async () => {
+		render(Page);
+		const list = await openManager();
+		expect(within(list).getAllByRole('listitem').map((r) => r.querySelector('.cat-name')?.textContent)).toEqual(['Mine', 'Spare']);
+		const built = screen.getByRole('list', { name: 'Built-in categories' });
+		expect(within(built).getAllByRole('listitem').map((r) => r.textContent?.trim())).toEqual(['Uploads', 'Containers']);
+		expect(within(built).queryAllByRole('button')).toHaveLength(0);
+		expect(document.querySelectorAll('[data-category-add-form]')).toHaveLength(1);
+	});
+
+	it('closing it reads the icons again, so the Category filter shows a change at once', async () => {
+		render(Page);
+		await openManager();
+		const before = api.getIconCategories.mock.calls.length;
+		api.getIconCategories.mockResolvedValue([...structuredClone(cats), { id: 'new', name: 'Newer', icon: '', order: 22, isPreset: false, createdAt: '' }]);
+		await fireEvent.click(within(managerOpen()!).getByRole('button', { name: /close/i }));
+		await waitFor(() => expect(managerOpen()).toBeNull());
+		await waitFor(() => expect(api.getIconCategories.mock.calls.length).toBeGreaterThan(before));
+		const cat = screen.getByLabelText('Category') as HTMLSelectElement;
+		await waitFor(() => expect([...cat.options].map((o) => o.textContent)).toEqual(expect.arrayContaining([expect.stringContaining('Newer')])));
+	});
+
+	it('a failed read after closing is said on the page (LoadError, with Retry)', async () => {
+		render(Page);
+		await openManager();
+		api.getIconCategories.mockRejectedValue(new Error('the server is busy'));
+		await fireEvent.click(within(managerOpen()!).getByRole('button', { name: /close/i }));
+		expect(await screen.findByText(/Couldn't load the icons/)).toBeTruthy();
+		expect(screen.getByRole('button', { name: 'Retry the icons' })).toBeTruthy();
+	});
+
+	it('?manage=categories opens it on load (&category= marks that row); closing takes the request off the address', async () => {
+		setUrl('http://localhost/settings/icons?manage=categories&category=spare');
+		render(Page);
+		const dlg = await screen.findByRole('dialog', { name: 'Icon categories' });
+		const row = await waitFor(() => {
+			const r = dlg.querySelector('[data-category-row="spare"]');
+			expect(r?.hasAttribute('data-revealed')).toBe(true);
+			return r!;
+		});
+		expect(row.textContent).toContain('Spare');
+		await fireEvent.click(within(dlg).getByRole('button', { name: /close/i }));
+		expect(goto).toHaveBeenCalledWith('/settings/icons', { replaceState: true, noScroll: true, keepFocus: true });
+	});
+
+	it('Locate in an in-use question closes it and opens the dialog on the category (also when already on this page)', async () => {
+		api.deleteIcon.mockRejectedValue(new IconInUseError('in use', [{ kind: 'icon-category', id: 'mine', name: 'Mine', dashboard: '', dashboardId: '' }]));
+		render(Page);
+		await screen.findByRole('list', { name: 'Your icons' });
+		await fireEvent.click(screen.getByRole('button', { name: 'Delete Bravo' }));
+		const question = await screen.findByRole('dialog', { name: /^Delete ".*"\?$/ });
+		await fireEvent.click(within(within(question).getByRole('list', { name: 'Where it is used' })).getByRole('button', { name: 'Locate' }));
+		expect(goto).toHaveBeenLastCalledWith('/settings/icons?manage=categories&category=mine');
+		await waitFor(() => expect(screen.queryByRole('dialog', { name: /^Delete ".*"\?$/ })).toBeNull());
+		// The router's visit to that address (same page): the dialog opens, marking the category.
+		for (const cb of navigated.cbs) cb({ to: { url: new URL('http://localhost/settings/icons?manage=categories&category=mine') } });
+		const dlg = await screen.findByRole('dialog', { name: 'Icon categories' });
+		await waitFor(() => expect(dlg.querySelector('[data-category-row="mine"]')?.hasAttribute('data-revealed')).toBe(true));
+		// Only the dialog is open: the question stays closed.
+		expect(screen.getAllByRole('dialog')).toHaveLength(1);
 	});
 });

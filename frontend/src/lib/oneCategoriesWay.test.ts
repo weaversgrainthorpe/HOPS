@@ -1,6 +1,8 @@
 // Owner ruling (Task 74): the detector, icon and background categories look and work exactly the same.
-// ONE "Your … categories" section (YourCategories: the list, rename, delete with the in-use question, the
-// "Add a category" form, the hint and errors) on all three Settings pages; only the data differs. The
+// ONE Manage categories dialog (Task 96: CategoryManagerDialog, opened by the one Manage categories button
+// at the top of each page) holding ONE list (YourCategories: the list, Edit…, delete with the in-use
+// question, the "Add a category" form, the built-in categories and errors) on all three Settings pages;
+// only the data differs. The
 // pickers draw the same add form. Owner rulings AI3, Task 82 and Task 87 (2026-11-19): EVERY category, of
 // every kind (icon, background and detector categories alike), can have its own icon (optional): shown in
 // the list and changed in the one Edit category dialog (Edit…, on all three pages), through THE icon
@@ -23,22 +25,39 @@ const all = files(SRC).map((f) => ({ rel: relative(SRC, f), text: readFileSync(f
 const using = (re: RegExp) => all.filter((f) => re.test(f.text)).map((f) => f.rel).sort();
 
 describe('one way to manage categories', () => {
-	it('each of the three pages draws the one YourCategories section, naming its kind', () => {
-		expect(using(/<YourCategories\b/)).toEqual([
-			'lib/components/admin/DiscoveryCategoriesSection.svelte',
+	it('each of the three pages opens the one Manage categories dialog, naming its kind (Task 96)', () => {
+		// The dialog is the only place the list is drawn: no page has a "Your … categories" section.
+		expect(using(/<YourCategories\b/)).toEqual(['lib/components/admin/CategoryManagerDialog.svelte']);
+		expect(using(/<CategoryManagerDialog\b/)).toEqual([
+			'lib/components/admin/DiscoveryCategoryManager.svelte',
 			'routes/settings/backgrounds/+page.svelte',
 			'routes/settings/icons/+page.svelte'
 		]);
 		for (const [rel, kind] of [
-			['lib/components/admin/DiscoveryCategoriesSection.svelte', 'detector'],
+			['lib/components/admin/DiscoveryCategoryManager.svelte', 'detector'],
 			['routes/settings/backgrounds/+page.svelte', 'background'],
 			['routes/settings/icons/+page.svelte', 'icon']
-		]) expect(all.find((f) => f.rel === rel)!.text, rel).toMatch(new RegExp(`<YourCategories[^>]*?kind="${kind}"`, 's'));
-		expect(using(/<DiscoveryCategoriesSection\b/)).toEqual(['routes/settings/discovery/detectors/+page.svelte']);
+		]) expect(all.find((f) => f.rel === rel)!.text, rel).toMatch(new RegExp(`<CategoryManagerDialog[^>]*?kind="${kind}"`, 's'));
+		expect(using(/<DiscoveryCategoryManager\b/)).toEqual(['routes/settings/discovery/detectors/+page.svelte']);
+		for (const f of all) expect(f.text, f.rel).not.toMatch(/id="your-categories"|#your-categories/);
+		// One button, the same on all three pages, in the top row of main buttons: beside Upload and From
+		// address (both lists, Settings only), beside Add detector.
+		expect(using(/<ManageCategoriesButton\b/)).toEqual([
+			'lib/components/admin/BackgroundList.svelte',
+			'lib/components/admin/IconList.svelte',
+			'routes/settings/discovery/detectors/+page.svelte'
+		]);
+		for (const rel of ['lib/components/admin/IconList.svelte', 'lib/components/admin/BackgroundList.svelte']) {
+			expect(all.find((f) => f.rel === rel)!.text, rel).toMatch(/>From address<\/Button>\s*<!--[^>]*-->\s*\{#if onmanagecategories\}<ManageCategoriesButton onclick=\{onmanagecategories\} \/>\{\/if\}/);
+		}
+		expect(all.find((f) => f.rel === 'routes/settings/discovery/detectors/+page.svelte')!.text).toMatch(
+			/<div class="section-actions">[\s\S]*?<ManageCategoriesButton [^\n]*\/>\s*<ActionButton action="add" label="Add detector"/
+		);
 	});
 
 	it('no page builds its own list, rename or add form', () => {
 		expect(using(/<CategoryEditDialog\b/)).toEqual(['lib/components/admin/YourCategories.svelte']);
+		expect(using(/<Modal id="category-manager"/)).toEqual(['lib/components/admin/CategoryManagerDialog.svelte']);
 		expect(using(/class="cat-list"/)).toEqual(['lib/components/admin/YourCategories.svelte']);
 		// Only the section: the pickers have no add form (owner ruling Task 90: a picker's upload always goes into Uploads).
 		expect(using(/<CategoryAddForm\b/)).toEqual(['lib/components/admin/YourCategories.svelte']);
@@ -48,7 +67,7 @@ describe('one way to manage categories', () => {
 		const form = all.find((f) => f.rel === 'lib/components/admin/CategoryAddForm.svelte')!.text;
 		const dialog = all.find((f) => f.rel === 'lib/components/admin/CategoryEditDialog.svelte')!.text;
 		const section = all.find((f) => f.rel === 'lib/components/admin/YourCategories.svelte')!.text;
-		const disc = all.find((f) => f.rel === 'lib/components/admin/DiscoveryCategoriesSection.svelte')!.text;
+		const disc = all.find((f) => f.rel === 'lib/components/admin/DiscoveryCategoryManager.svelte')!.text;
 		expect(form).toMatch(/Add a category/);
 		// No switch that turns the icon off for some kinds: every category can have one.
 		for (const f of all) expect(f.text, f.rel).not.toMatch(/\bwithIcon\b/);

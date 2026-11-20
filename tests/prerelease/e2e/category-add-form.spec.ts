@@ -2,8 +2,9 @@ import { test, expect, type Page, type Locator, type TestInfo } from './fixtures
 
 // Task 85 (owner, 2026-11-19): "Add a category" is one row, the Name box on the left (filling the space)
 // and Add category on the right; on a narrow width the button wraps under the box, full width. It is
-// never clipped, wherever the form is drawn: the three Settings pages at desktop width and at 481 px, the
-// narrowest Settings
+// never clipped, wherever the form is drawn: the Manage categories dialog of the three Settings pages
+// (Task 96, opened here by its address, ?manage=categories) at desktop width and at 481 px, the narrowest
+// Settings
 // (the pickers have no add form since Task 90: picker-uploads.spec.ts). Each check measures the drawn
 // boxes and attaches a screenshot of the form.
 
@@ -45,22 +46,22 @@ async function formFits(page: Page, form: Locator, testInfo: TestInfo, label: st
 }
 
 const PAGES = [
-  ['/settings/icons', 'Your icon categories'],
-  ['/settings/backgrounds', 'Your background categories'],
-  ['/settings/discovery/detectors', 'Your detector categories']
+  ['/settings/icons', 'Icon categories'],
+  ['/settings/backgrounds', 'Background categories'],
+  ['/settings/discovery/detectors', 'Discovery categories']
 ] as const;
 
 test('Settings pages: Add a category is one row at desktop width and at 481 px, never clipped', async ({ page }, testInfo) => {
-  for (const [path, heading] of PAGES) {
+  for (const [path, title] of PAGES) {
     await page.setViewportSize({ width: 1280, height: 900 });
-    await page.goto(path);
-    const s = page.locator('section', { has: page.getByRole('heading', { name: heading, level: 3 }) });
-    const form = s.locator('[data-category-add-form]');
+    await page.goto(`${path}?manage=categories`);
+    const dlg = page.getByRole('dialog', { name: title });
+    const form = dlg.locator('[data-category-add-form]');
     await expect(form).toBeVisible();
     await formFits(page, form, testInfo, `${path} desktop`, false);
     await page.setViewportSize({ width: 481, height: 667 });
-    // 481 px, the narrowest Settings (a phone shows a panel instead, Task 92): the box still has room for the
-    // button beside it (it wraps only under 14rem of box).
-    await formFits(page, form, testInfo, `${path} 481px`, false);
+    // 481 px, the narrowest Settings (a phone shows a panel instead, Task 92): inside the dialog the box
+    // would be under 14rem beside the button, so the button wraps under it, full width, never clipped.
+    await formFits(page, form, testInfo, `${path} 481px`, true);
   }
 });

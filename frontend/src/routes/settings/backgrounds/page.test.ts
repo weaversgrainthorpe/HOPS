@@ -38,6 +38,9 @@ vi.mock('$lib/stores/config', async () => ({
 	loadConfig: loadConfigMock
 }));
 vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}), beforeNavigate: () => {}, afterNavigate: () => {} }));
+import { page } from '$app/state';
+// The page address (the stand-in $app/state; svelte-check types it as the real one's).
+const setUrl = (u: string) => ((page as unknown as { url: URL }).url = new URL(u));
 
 import Page from './+page.svelte';
 import { config } from '$lib/stores/config';
@@ -89,6 +92,7 @@ const placeRows = (row: HTMLElement) => [...(placesOf(row)?.querySelectorAll<HTM
 const placeText = (li: HTMLElement) => [li.querySelector('.row-name')?.textContent, li.querySelector('.path')?.textContent];
 
 beforeEach(() => {
+	setUrl('http://localhost/settings/backgrounds');
 	for (const f of Object.values(api)) f.mockReset();
 	confirmMock.mockReset();
 	loadConfigMock.mockReset();
@@ -805,14 +809,12 @@ describe('Settings › Backgrounds: Edit… on a dashboard, tab or folder place'
 	});
 });
 
-// Task 60: Your categories, the same section, Edit category dialog and delete flow as Settings › Icons.
-describe('Settings › Backgrounds has no category choice for uploads: every upload goes into Uploads (Task 95); Add a category stays', () => {
+// Task 60 and Task 96: Manage categories, the same dialog, Edit category dialog and delete flow as Settings › Icons.
+describe('Settings › Backgrounds has no category choice for uploads: every upload goes into Uploads (Task 95)', () => {
 	it('no category choice; the line says where uploads go and how to move one; an upload goes into "uploaded" whatever the Category filter shows', async () => {
 		api.uploadBackground.mockResolvedValue({ id: 'n1', url: '/backgrounds/n1.png', name: 'one', category: 'uploaded' });
 		await shown();
-		expect(document.querySelectorAll('[data-category-add-form]')).toHaveLength(1);
-		expect(screen.getByRole('button', { name: 'Add category' })).toBeTruthy();
-		// The Add backgrounds row is Upload backgrounds and From address only: no drop-down.
+		// The Add backgrounds row is Upload backgrounds, From address and Manage categories: no drop-down.
 		expect(within(screen.getByRole('group', { name: 'Add backgrounds' })).queryByRole('combobox')).toBeNull();
 		expect(document.getElementById('backgrounds-upload-into')).toBeNull();
 		expect(screen.getByTestId('upload-hint').textContent).toBe('Uploads go into Backgrounds › Uploads. To move one to another category, use its Edit…');
@@ -836,14 +838,20 @@ describe('Settings › Backgrounds has no category choice for uploads: every upl
 	});
 });
 
-describe('Settings › Backgrounds: Your categories', () => {
+describe('Settings › Backgrounds: Manage categories', () => {
 	const withMine = () => {
 		const l = structuredClone(list);
 		l.categories.push({ id: 'c-rack', name: 'Rack photos', icon: 'mdi:folder-image' }, { id: 'c-spare', name: 'Spare', icon: 'mdi:folder-image' });
 		l.images[0].category = 'c-rack';
 		return l;
 	};
-	const cats = () => screen.findByRole('list', { name: 'Your background categories' });
+	// THE Manage categories dialog (Task 96): opened by the button beside the upload buttons.
+	const openManager = async () => {
+		const btn = await within(await screen.findByRole('group', { name: 'Add backgrounds' })).findByRole('button', { name: 'Manage categories' });
+		if (!screen.queryByRole('dialog', { name: 'Background categories' })) await fireEvent.click(btn);
+		return screen.findByRole('dialog', { name: 'Background categories' });
+	};
+	const cats = async () => within(await openManager()).findByRole('list', { name: 'Your categories' });
 
 	it('lists only your own categories, each with how many pictures it holds, and the built-in sentence', async () => {
 		api.getBackgrounds.mockResolvedValue(withMine());
@@ -861,6 +869,7 @@ describe('Settings › Backgrounds: Your categories', () => {
 
 	it('creates a category; it is in the Category lists straight away', async () => {
 		render(Page);
+		await openManager();
 		await screen.findByText('No categories of your own yet. Add one below.');
 		api.createBackgroundCategory.mockResolvedValue({ id: 'new1', name: 'Fresh', icon: '' });
 		const after = structuredClone(list);
@@ -996,5 +1005,46 @@ describe('Settings › Backgrounds: Your categories', () => {
 		await fireEvent.click(screen.getByRole('button', { name: 'Delete category Spare' }));
 		const dlg = await screen.findByRole('dialog', { name: 'Delete "Spare"?' });
 		expect(dlg.textContent).toContain('"Spare" has 2 pictures.');
+	});
+
+	it('the button sits after Upload and From address; there is no categories section on the page; built-ins are read-only in the dialog', async () => {
+		api.getBackgrounds.mockResolvedValue(withMine());
+		render(Page);
+		const row = await screen.findByRole('group', { name: 'Add backgrounds' });
+		await waitFor(() => expect(within(row).getAllByRole('button').map((b) => b.textContent?.trim()).slice(-2)).toEqual(['From address', 'Manage categories']));
+		expect(screen.queryByRole('list', { name: 'Your categories' })).toBeNull();
+		expect(document.querySelector('[data-category-add-form]')).toBeNull();
+		expect(document.getElementById('your-categories')).toBeNull();
+		const dlg = await openManager();
+		const built = within(dlg).getByRole('list', { name: 'Built-in categories' });
+		expect(within(built).getAllByRole('listitem').map((r) => r.textContent?.trim())).toEqual(['Uploads', 'Network', 'Servers']);
+		expect(within(built).queryAllByRole('button')).toHaveLength(0);
+	});
+
+	it('closing it reads the pictures again (the Category filter shows a change at once); a failed read is said', async () => {
+		api.getBackgrounds.mockResolvedValue(withMine());
+		render(Page);
+		await cats();
+		const before = api.getBackgrounds.mock.calls.length;
+		const after = withMine();
+		after.categories.push({ id: 'c-new', name: 'Newer', icon: '' });
+		api.getBackgrounds.mockResolvedValueOnce(after);
+		await fireEvent.click(within(await openManager()).getByRole('button', { name: /close/i }));
+		await waitFor(() => expect(api.getBackgrounds.mock.calls.length).toBe(before + 1));
+		await waitFor(() => expect([...(document.getElementById('backgrounds-category') as HTMLSelectElement).options].map((o) => o.value)).toContain('c-new'));
+		// Again, and the read fails: the page says so (LoadError, Retry).
+		api.getBackgrounds.mockRejectedValueOnce(new Error('the server is busy'));
+		await fireEvent.click(within(await openManager()).getByRole('button', { name: /close/i }));
+		expect(await screen.findByText(/Couldn't load your backgrounds/)).toBeTruthy();
+	});
+
+	it('?manage=categories opens it on load, marking &category=; closing takes it off the address', async () => {
+		api.getBackgrounds.mockResolvedValue(withMine());
+		setUrl('http://localhost/settings/backgrounds?manage=categories&category=c-spare');
+		render(Page);
+		const dlg = await screen.findByRole('dialog', { name: 'Background categories' });
+		await waitFor(() => expect(dlg.querySelector('[data-category-row="c-spare"]')?.hasAttribute('data-revealed')).toBe(true));
+		await fireEvent.click(within(dlg).getByRole('button', { name: /close/i }));
+		expect(goto).toHaveBeenCalledWith('/settings/backgrounds', { replaceState: true, noScroll: true, keepFocus: true });
 	});
 });

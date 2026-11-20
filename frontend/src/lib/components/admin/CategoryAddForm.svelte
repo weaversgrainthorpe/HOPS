@@ -10,7 +10,7 @@
    * every kind (icon, background and detector categories alike), can have its own icon (optional).
    * The name is checked here first (not empty, at most 100 characters, not taken ignoring case) and
    * again by the server; every failure is shown under the row.
-   * YourCategories draws it at the bottom of Settings › Icons, Settings › Backgrounds and Settings ›
+   * YourCategories draws it in THE Manage categories dialog of Settings › Icons, Settings › Backgrounds and Settings ›
    * Discovery › Detectors, and only there: the icon and background pickers have no add form (owner
    * ruling Task 90, 2026-11-19: an upload from a picker always goes into Uploads; you sort pictures in
    * Settings).

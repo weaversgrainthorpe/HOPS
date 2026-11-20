@@ -4,8 +4,9 @@ import { getCsrfToken } from '../helpers';
 // Task 90 (owner ruling AS7, 2026-11-19) and Task 95 (2026-11-20): every upload goes into Uploads.
 // The icon picker and the background picker have no category choice for an upload and no Add a
 // category: an upload there always goes into Uploads, and one line under Upload says so and that a
-// picture's Edit… moves it (the same line as on the Settings pages, which keep Add a category:
-// category-add-form, icons and background-categories specs). Real browser and server, synthetic
+// picture's Edit… moves it (the same line as on the Settings pages, whose Manage categories dialog has
+// Add a category: category-add-form, icons and background-categories specs). The pickers' manage link
+// opens that dialog (Task 96). Real browser and server, synthetic
 // pictures only.
 
 // A 1×1 PNG.
@@ -70,8 +71,12 @@ test('the icon picker: no category choice or Add a category; an upload goes into
   await expect(dlg.locator('[data-category-add-form]')).toHaveCount(0);
   await expect(dlg.getByRole('button', { name: 'Add category' })).toHaveCount(0);
   await expect(dlg.getByTestId('upload-hint')).toHaveText('Uploads go into Your icons › Uploads. To move one to another category, use its Edit…');
-  // The manage link is still there.
+  // The manage link is still there: it opens Settings › Icons' Manage categories dialog (Task 96), and the
+  // picker has no Manage categories button of its own.
   await expect(dlg.locator('[data-manage-link="icons"]')).toBeVisible();
+  const manage = dlg.getByRole('link', { name: 'Manage categories in Settings › Icons' });
+  await expect(manage).toHaveAttribute('href', '/settings/icons?manage=categories');
+  await expect(dlg.getByRole('button', { name: 'Manage categories' })).toHaveCount(0);
 
   // The Category filter on another category doesn't change where the upload goes.
   const filter = dlg.getByLabel('Category', { exact: true });

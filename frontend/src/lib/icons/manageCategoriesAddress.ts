@@ -1,0 +1,34 @@
+/**
+ * `?manage=categories` (owner ruling Task 96): Settings › Icons, Settings › Backgrounds and Settings ›
+ * Discovery › Detectors open THE Manage categories dialog when their address asks for it, on load and on
+ * a later visit while already on the page (an in-use question's Locate, a picker's ManageLink).
+ * `&category=<id>` names a category to mark. Closing the dialog takes the request off the address, so a
+ * reload doesn't open it again.
+ */
+import { onMount } from 'svelte';
+import { afterNavigate, goto } from '$app/navigation';
+import { page } from '$app/state';
+import { toast } from '$lib/stores/toast';
+import { errorReason } from '$lib/utils/errors';
+import { manageCategoriesRequest } from '$lib/icons/categoryIcon';
+
+/** Call while the page starts: `open(reveal)` runs whenever the address asks for the dialog. */
+export function openManageCategoriesFromAddress(open: (reveal: string) => void): void {
+	const from = (url: URL | undefined | null) => {
+		const r = manageCategoriesRequest(url);
+		if (r.open) open(r.reveal);
+	};
+	onMount(() => from(page.url));
+	afterNavigate(({ to }) => from(to?.url));
+}
+
+/** After the dialog closes: the same address without the request (replacing it in the history). */
+export function clearManageCategoriesAddress(): void {
+	const url = new URL(page.url);
+	if (!url.searchParams.has('manage') && !url.searchParams.has('category')) return;
+	url.searchParams.delete('manage');
+	url.searchParams.delete('category');
+	goto(`${url.pathname}${url.search}${url.hash}`, { replaceState: true, noScroll: true, keepFocus: true }).catch((e) =>
+		toast.error(`Couldn't update the page address: ${errorReason(e)}`)
+	);
+}

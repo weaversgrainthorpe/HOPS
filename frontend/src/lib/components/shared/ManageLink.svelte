@@ -1,35 +1,29 @@
 <script lang="ts" module>
+  import { CATEGORY_PAGES, MANAGE_CATEGORIES, manageCategoriesHref, type CategoryKind } from '$lib/icons/categoryIcon';
+
   /**
-   * Where each kind of thing is managed, and what can be done there: one set of words for every link.
-   * The page is a Settings page; its "Your categories" section is #your-categories.
+   * Where each kind of category is managed: THE Manage categories dialog of its Settings page (Task 96),
+   * which the address `?manage=categories` opens. One set of words for every link.
    */
+  const place = (kind: CategoryKind) => ({
+    href: manageCategoriesHref(kind),
+    text: `${MANAGE_CATEGORIES.label} in ${CATEGORY_PAGES[kind].place}`
+  });
   export const MANAGE_PLACES = {
-    'discovery-categories': {
-      href: '/settings/discovery/detectors#your-categories',
-      text: 'Manage categories in Settings › Discovery › Detectors',
-      does: 'add, rename, change icon, delete'
-    },
-    backgrounds: {
-      href: '/settings/backgrounds',
-      text: 'Manage your backgrounds in Settings › Backgrounds',
-      does: 'where each picture is used, rename, delete; add, edit and delete categories'
-    },
-    icons: {
-      href: '/settings/icons',
-      text: 'Manage your icons in Settings › Icons',
-      does: 'where each icon is used, rename, delete; add, edit and delete categories'
-    }
+    'discovery-categories': place('detector'),
+    backgrounds: place('background'),
+    icons: place('icon')
   } as const;
   export type ManagePlace = keyof typeof MANAGE_PLACES;
 </script>
 
 <script lang="ts">
   /**
-   * THE "manage it in Settings" link (consistency P1). The rule for pickers and dialogs: a picker
-   * chooses, uploads and deletes its own pictures; managing categories and everything else is done on
-   * the Settings page this links to. It sits under every category drop-down in a dialog. From a dialog
-   * it opens in a new browser tab (`newTab`, the default), so the dialog and its unsaved changes stay as
-   * they are. The look is app.css .manage-link and .settings-link.
+   * THE "manage categories in Settings" link (consistency P1). The rule for pickers and dialogs: a
+   * picker chooses, uploads, edits and deletes its own pictures; adding, editing and deleting categories
+   * is done in the Settings page's Manage categories dialog, which this link opens. It sits under every
+   * category drop-down in a dialog. From a dialog it opens in a new browser tab (`newTab`, the default),
+   * so the dialog and its unsaved changes stay as they are. The look is app.css .manage-link and .settings-link.
    */
   interface Props {
     to: ManagePlace;
@@ -37,14 +31,13 @@
   }
 
   let { to, newTab = true }: Props = $props();
-  const place = $derived(MANAGE_PLACES[to]);
+  const link = $derived(MANAGE_PLACES[to]);
 </script>
 
 <p class="manage-link" data-manage-link={to}>
   {#if newTab}
-    <a class="settings-link" href={place.href} target="_blank" rel="noopener">{place.text}</a>
+    <a class="settings-link" href={link.href} target="_blank" rel="noopener">{link.text}</a>
   {:else}
-    <a class="settings-link" href={place.href}>{place.text}</a>
+    <a class="settings-link" href={link.href}>{link.text}</a>
   {/if}
-  ({place.does})
 </p>

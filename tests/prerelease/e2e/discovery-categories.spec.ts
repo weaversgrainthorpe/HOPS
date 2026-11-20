@@ -2,7 +2,7 @@ import { test, expect, type Page } from './fixtures';
 import { getCsrfToken } from '../helpers';
 import { startIconSite, deleteFingerprintsNamed, type IconSite } from './siteIconSite';
 
-// Your categories at the bottom of Settings › Discovery › Detectors (Task 63), in a real browser: add a
+// Settings › Discovery › Detectors' Manage categories dialog (Tasks 63 and 96), in a real browser: add a
 // category with an icon (owner ruling AI3), edit its name and icon in the one Edit category dialog, put
 // an icon fingerprint in it, then delete the category, moving its uses to Other. No scan
 // is started, so nothing touches the LAN. Everything made is cleaned up.
@@ -28,7 +28,14 @@ test.afterEach(async ({ page, context }) => {
   }
 });
 
-const section = (page: Page) => page.locator('section', { has: page.getByRole('heading', { name: 'Your detector categories', level: 3 }) });
+// THE Manage categories dialog (Task 96): the button beside Add detector opens it.
+const section = (page: Page) => page.getByRole('dialog', { name: 'Discovery categories' });
+async function openManager(page: Page) {
+  const actions = page.locator('.section-header .section-actions');
+  await expect(actions.getByRole('button').last()).toHaveText(/Add detector/);
+  await actions.getByRole('button', { name: 'Manage categories' }).click();
+  await expect(section(page)).toBeVisible();
+}
 
 test('Discovery: add a category, set its icon in the Edit… that opens, edit it, use it on a fingerprint, delete it moving its uses to Other', async ({ page }) => {
   const p = `dc${Date.now().toString(36)}`;
@@ -38,8 +45,11 @@ test('Discovery: add a category, set its icon in the Edit… that opens, edit it
 
   // Add it, on the Detectors page.
   await page.goto('/settings/discovery/detectors');
+  // No categories section on the page: only the dialog has it.
+  await expect(page.locator('[data-category-add-form]')).toHaveCount(0);
+  await openManager(page);
   const s = section(page);
-  await expect(s).toBeVisible();
+  await expect(s.getByRole('list', { name: 'Built-in categories' }).getByRole('listitem').first()).toHaveText('Other');
   await expect(s.getByText("Built-in categories can't be changed or deleted, but you can use them.")).toBeVisible();
   // The add form (Task 85): one row, Name then Add category; no Icon field.
   const form = s.locator('[data-category-add-form]');
@@ -60,7 +70,7 @@ test('Discovery: add a category, set its icon in the Edit… that opens, edit it
   await expect(edit.getByTestId('icon-summary-text')).toHaveText('mdi:flask');
   await edit.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(edit).toHaveCount(0);
-  const list = s.getByRole('list', { name: 'Your detector categories' });
+  const list = s.getByRole('list', { name: 'Your categories' });
   const firstRow = list.getByRole('listitem').filter({ hasText: firstName });
   await expect(firstRow).toContainText('0 detectors · 0 fingerprints · 0 scan results');
   await expect(firstRow.locator('[data-category-icon]')).toHaveAttribute('data-category-icon', 'mdi:flask');
@@ -82,8 +92,8 @@ test('Discovery: add a category, set its icon in the Edit… that opens, edit it
   made.categoryName = categoryName;
   const row = list.getByRole('listitem').filter({ hasText: categoryName });
   await expect(row.locator('[data-category-icon]')).toHaveAttribute('data-category-icon', 'mdi:test-tube');
-  // The server keeps it: a reload shows the same.
-  await page.reload();
+  // The server keeps it: a reload (with the dialog's address) shows the same.
+  await page.goto('/settings/discovery/detectors?manage=categories');
   await expect(row.locator('[data-category-icon]')).toHaveAttribute('data-category-icon', 'mdi:test-tube');
 
   // A built-in's name is refused in plain words.
@@ -102,7 +112,7 @@ test('Discovery: add a category, set its icon in the Edit… that opens, edit it
   const cat = dlg.getByLabel('Category');
   await expect(cat.locator('option').first()).toHaveText('Other');
   await cat.selectOption({ label: categoryName });
-  await expect(dlg.getByRole('link', { name: 'Manage categories in Settings › Discovery › Detectors' })).toBeVisible();
+  await expect(dlg.getByRole('link', { name: 'Manage categories in Settings › Discovery › Detectors' })).toHaveAttribute('href', '/settings/discovery/detectors?manage=categories');
   await dlg.getByRole('button', { name: 'Create' }).click();
   made.printName = printName;
   await expect(dlg).toHaveCount(0);
@@ -111,6 +121,7 @@ test('Discovery: add a category, set its icon in the Edit… that opens, edit it
 
   // Delete the category: it asks where the fingerprint goes, with Other chosen.
   await page.goto('/settings/discovery/detectors');
+  await openManager(page);
   await expect(row).toContainText('1 fingerprint');
   await s.getByRole('button', { name: `Delete category ${categoryName}` }).click();
   const del = page.getByRole('dialog', { name: `Delete "${categoryName}"?` });
@@ -120,6 +131,9 @@ test('Discovery: add a category, set its icon in the Edit… that opens, edit it
   await expect(del).toHaveCount(0);
   await expect(page.getByText(`Deleted "${categoryName}"; what used it moved to "Other"`)).toBeVisible();
   await expect(row).toHaveCount(0);
+  // Closing it reads the detectors again and takes the request off the address.
+  await s.getByRole('button', { name: 'Close' }).click();
+  await expect(s).toHaveCount(0);
 
   // The fingerprint is now in Other.
   await page.goto('/settings/discovery/fingerprints');
@@ -157,7 +171,7 @@ test.afterEach(async ({ page, context }) => {
 });
 
 const kindSection = (page: Page, kind: 'icon' | 'background') =>
-  page.locator('section', { has: page.getByRole('heading', { name: `Your ${kind} categories`, level: 3 }) });
+  page.getByRole('dialog', { name: kind === 'icon' ? 'Icon categories' : 'Background categories' });
 
 for (const kind of ['icon', 'background'] as const) {
   test(`Settings › ${kind === 'icon' ? 'Icons' : 'Backgrounds'}: add a category, Edit… opens to set its icon, upload its icon (into Uploads, no question)`, async ({ page }) => {
@@ -182,6 +196,7 @@ for (const kind of ['icon', 'background'] as const) {
     madeKinds.iconed = { kind, name: iconedName };
 
     await page.goto(kind === 'icon' ? '/settings/icons' : '/settings/backgrounds');
+    await page.getByRole('button', { name: 'Manage categories' }).click();
     const s = kindSection(page, kind);
     await expect(s).toBeVisible();
     // Add a category (Task 85): one row, Name then Add category; it starts with no icon (Task 87).
@@ -191,7 +206,7 @@ for (const kind of ['icon', 'background'] as const) {
     if (kind === 'icon') madeKinds.iconCat = name;
     else madeKinds.bgCat = name;
     await form.getByRole('button', { name: 'Add category' }).click();
-    const list = s.getByRole('list', { name: `Your ${kind} categories` });
+    const list = s.getByRole('list', { name: 'Your categories' });
     const row = list.getByRole('listitem').filter({ hasText: name });
     await expect(row.locator('[data-category-icon]')).toHaveAttribute('data-category-icon', '');
     await expect(row.locator('[data-category-icon]')).toHaveAttribute('data-no-icon', '');
@@ -217,8 +232,9 @@ for (const kind of ['icon', 'background'] as const) {
     await expect(iconDlg.getByTestId('icon-upload-hint')).toContainText('Uploads go into Your icons › Uploads. Sort them in Settings › Icons.');
     await iconDlg.getByLabel('Upload custom icon image').setInputFiles({ name: `${picName}.png`, mimeType: 'image/png', buffer: PNG });
     await expect(page.getByText(`Uploaded "${picName}" to`)).toBeVisible();
-    // No question about which icon category it goes in: only the two dialogs are open.
-    await expect(page.getByRole('dialog')).toHaveCount(2);
+    // No question about which icon category it goes in: only the three dialogs are open (Manage
+    // categories, Edit category and the icon editor, each over the one before).
+    await expect(page.getByRole('dialog')).toHaveCount(3);
     const all: Array<{ id: string; name: string; categoryId: string; imageUrl?: string }> = await (await page.request.get('/api/icons')).json();
     const pic = all.find((i) => i.name === picName);
     expect(pic, 'the uploaded icon').toBeTruthy();
@@ -232,14 +248,15 @@ for (const kind of ['icon', 'background'] as const) {
     await expect(row.locator('[data-category-icon]')).toHaveAttribute('data-category-icon', pic!.imageUrl!);
     await expect(row.locator('[data-category-icon] img')).toBeVisible();
     await page.reload();
+    await page.getByRole('button', { name: 'Manage categories' }).click();
     await expect(row.locator('[data-category-icon]')).toHaveAttribute('data-category-icon', pic!.imageUrl!);
 
     // The other kind's category of the same name is untouched.
     const others: Array<{ name: string; icon: string }> = await (await page.request.get(other)).json();
     expect(others.find((c) => c.name === name)?.icon).toBe(kind === 'icon' ? '' : 'mdi:folder');
 
-    // Deleting the picture (Settings › Icons) now lists the category in the in-use question; Locate goes
-    // to its Settings page's Your categories.
+    // Deleting the picture (Settings › Icons) now lists the category in the in-use question; Locate opens
+    // its Settings page's Manage categories dialog, with the category marked (Task 96).
     await page.goto('/settings/icons');
     await page.getByRole('searchbox', { name: 'Search', exact: true }).fill(picName);
     await page.getByRole('button', { name: `Delete ${picName}` }).click();
@@ -250,8 +267,10 @@ for (const kind of ['icon', 'background'] as const) {
     await places.getByRole('button', { name: 'Locate' }).click();
     // Locate closes the question (Task 87 fix round 1), also when the place is on this same page.
     await expect(del).toHaveCount(0);
-    await expect(page).toHaveURL(kind === 'icon' ? /\/settings\/icons#your-categories$/ : /\/settings\/backgrounds#your-categories$/);
-    await expect(kindSection(page, kind).getByRole('list', { name: `Your ${kind} categories` }).getByRole('listitem').filter({ hasText: name })).toBeVisible();
+    await expect(page).toHaveURL(kind === 'icon' ? /\/settings\/icons\?manage=categories&category=/ : /\/settings\/backgrounds\?manage=categories&category=/);
+    await expect(kindSection(page, kind).getByRole('list', { name: 'Your categories' }).getByRole('listitem').filter({ hasText: name })).toBeVisible();
+    // Only the dialog is open: the question stayed closed.
+    await expect(page.getByRole('dialog')).toHaveCount(1);
 
     // No icon (Task 87): Edit… › No icon › Save stores an empty icon; the row then shows no picture.
     const s2 = kindSection(page, kind);
@@ -261,7 +280,7 @@ for (const kind of ['icon', 'background'] as const) {
     await expect(edit2.getByTestId('icon-summary-text')).toHaveText('No icon');
     await edit2.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(edit2).toHaveCount(0);
-    const row2 = s2.getByRole('list', { name: `Your ${kind} categories` }).getByRole('listitem').filter({ hasText: name });
+    const row2 = s2.getByRole('list', { name: 'Your categories' }).getByRole('listitem').filter({ hasText: name });
     await expect(row2.locator('[data-category-icon]')).toHaveAttribute('data-no-icon', '');
     const mine: Array<{ name: string; icon: string }> = await (await page.request.get(kind === 'icon' ? '/api/icon-categories' : '/api/backgrounds/categories')).json();
     expect(mine.find((c) => c.name === name)?.icon).toBe('');

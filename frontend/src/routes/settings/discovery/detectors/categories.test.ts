@@ -1,11 +1,16 @@
-// Task 63: Your categories at the bottom of Settings › Discovery › Detectors, the same section,
-// Edit category dialog and delete flow as Settings › Icons and Settings › Backgrounds, with icons
+// Task 63 and Task 96: Settings › Discovery › Detectors' Manage categories dialog (the button beside Add
+// detector), the same dialog, Edit category dialog and delete flow as Settings › Icons and Settings ›
+// Backgrounds, with icons
 // (owner ruling AI3) and what uses each category. Every Category drop-down reads the server's list.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/svelte';
 import { writable } from 'svelte/store';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}), beforeNavigate: vi.fn(), afterNavigate: vi.fn() }));
+import { page } from '$app/state';
+// The page address (the stand-in $app/state; svelte-check types it as the real one's).
+const setUrl = (u: string) => ((page as unknown as { url: URL }).url = new URL(u));
+import { goto } from '$app/navigation';
 vi.mock('$lib/stores/auth', () => ({
   isAuthenticated: writable(true),
   waitForAuthChecked: vi.fn(async () => {}),
@@ -47,13 +52,25 @@ const mine = () =>
   ]);
 
 beforeEach(() => {
+  setUrl('http://localhost/settings/discovery/detectors');
+  vi.mocked(goto).mockClear();
   Object.values(m).forEach((f) => f.mockReset?.());
   confirmMock.mockReset();
   m.listDetectors.mockResolvedValue({ detectors: [det()], problems: [] });
   m.getDiscoveryCategories.mockResolvedValue(mine());
 });
 
-const section = () => screen.findByRole('list', { name: 'Your detector categories' });
+/** THE Manage categories dialog (opened with the button beside Add detector, once), and its list of your categories. */
+const manager = () => screen.queryByRole('dialog', { name: 'Discovery categories' });
+async function section(): Promise<HTMLElement> {
+  if (!manager()) await fireEvent.click(await screen.findByRole('button', { name: 'Manage categories' }));
+  const dlg = await screen.findByRole('dialog', { name: 'Discovery categories' });
+  return within(dlg).findByRole('list', { name: 'Your categories' });
+}
+async function closeManager() {
+  await fireEvent.click(within(manager()!).getByRole('button', { name: /close/i }));
+  await waitFor(() => expect(manager()).toBeNull());
+}
 /** A row's words without its buttons (Edit…, Delete). */
 const rowText = (li: Element) => {
   const c = li.cloneNode(true) as Element;
@@ -61,7 +78,7 @@ const rowText = (li: Element) => {
   return c.textContent!.replace(/\s+/g, ' ').trim();
 };
 
-describe('Settings › Discovery › Detectors: Your categories', () => {
+describe('Settings › Discovery › Detectors: Manage categories', () => {
   it('lists your own categories with their icons and uses, and the shared built-in hint', async () => {
     render(Page);
     const ul = await section();
@@ -77,11 +94,17 @@ describe('Settings › Discovery › Detectors: Your categories', () => {
     expect([...lab.querySelectorAll('button')].map((b) => b.textContent!.trim())).toEqual(['Edit…', 'Delete']);
     expect(within(ul).getByRole('button', { name: 'Edit category Lab' })).toBeTruthy();
     expect(screen.getByText("Built-in categories can't be changed or deleted, but you can use them.")).toBeTruthy();
-    expect(screen.getByRole('heading', { name: 'Your detector categories' })).toBeTruthy();
-    expect(screen.queryByRole('list', { name: 'Built-in categories' })).toBeNull();
+    expect(within(manager()!).getByRole('heading', { name: 'Your categories' })).toBeTruthy();
     expect(within(ul).queryByRole('button', { name: 'Delete category Media' })).toBeNull();
+    // The built-in categories, read-only: Other first, then A–Z, no buttons.
+    const built = within(manager()!).getByRole('list', { name: 'Built-in categories' });
+    const builtNames = within(built).getAllByRole('listitem').map((li) => li.textContent?.trim());
+    expect(builtNames[0]).toBe('Other');
+    expect(builtNames).toContain('Media');
+    expect(within(built).queryAllByRole('button')).toHaveLength(0);
     // The detector's category is named from the server's list.
-    expect(screen.getAllByText('Lab').length).toBeGreaterThan(1);
+    await closeManager();
+    expect(screen.getAllByText('Lab').length).toBeGreaterThan(0);
   });
 
   it('creates a category with a name (the one add form, no icon), then Edit… opens on it; a taken or built-in name is refused first', async () => {
@@ -194,8 +217,12 @@ describe('Settings › Discovery › Detectors: Your categories', () => {
     render(Page);
     expect(await screen.findByText(/Couldn't load the discovery categories: Server error/)).toBeTruthy();
     expect(screen.queryByText('No categories of your own yet. Add one below.')).toBeNull();
+    // In the dialog too (the page's LoadError is under it): said, with Retry, never an empty list.
+    await fireEvent.click(screen.getByRole('button', { name: 'Manage categories' }));
+    const dlg = await screen.findByRole('dialog', { name: 'Discovery categories' });
+    expect(await within(dlg).findByText(/Couldn't load the categories: Server error/)).toBeTruthy();
     m.getDiscoveryCategories.mockResolvedValue(mine());
-    await fireEvent.click(screen.getByRole('button', { name: 'Retry the discovery categories' }));
+    await fireEvent.click(within(dlg).getByRole('button', { name: 'Retry the categories' }));
     await section();
   });
 
@@ -227,6 +254,7 @@ describe('Settings › Discovery › Detectors: Your categories', () => {
   it("the detector editor's Category drop-down reads the server's list: Other first, then A–Z with yours", async () => {
     render(Page);
     await section();
+    await closeManager();
     await fireEvent.click(screen.getByRole('button', { name: /Add detector/ }));
     const sel = (await screen.findByLabelText('Category')) as HTMLSelectElement;
     const opts = [...sel.options].map((o) => o.textContent);
@@ -244,5 +272,35 @@ describe('Settings › Discovery › Detectors: Your categories', () => {
     const sel = (await screen.findByLabelText('Category')) as HTMLSelectElement;
     await waitFor(() => expect(sel.value).toBe('other'));
     expect((await screen.findByTestId('category-gone')).textContent).toContain('Its category no longer exists');
+  });
+
+  it('the button sits beside Add detector, in the title row; there is no categories section on the page', async () => {
+    render(Page);
+    await screen.findAllByText('Lab');
+    const actions = document.querySelector('.section-header .section-actions')!;
+    const names = within(actions as HTMLElement).getAllByRole('button').map((b) => b.textContent?.trim());
+    expect(names.slice(-2)).toEqual(['Manage categories', 'Add detector']);
+    expect(screen.queryByRole('list', { name: 'Your categories' })).toBeNull();
+    expect(document.querySelector('[data-category-add-form]')).toBeNull();
+    expect(document.getElementById('your-categories')).toBeNull();
+  });
+
+  it('closing it reads the detectors and the categories again', async () => {
+    render(Page);
+    await section();
+    const det0 = m.listDetectors.mock.calls.length;
+    const cat0 = m.getDiscoveryCategories.mock.calls.length;
+    await closeManager();
+    await waitFor(() => expect(m.listDetectors.mock.calls.length).toBeGreaterThan(det0));
+    expect(m.getDiscoveryCategories.mock.calls.length).toBeGreaterThan(cat0);
+  });
+
+  it('?manage=categories opens it on load (&category= marks it); closing takes it off the address', async () => {
+    setUrl('http://localhost/settings/discovery/detectors?manage=categories&category=spare');
+    render(Page);
+    const dlg = await screen.findByRole('dialog', { name: 'Discovery categories' });
+    await waitFor(() => expect(dlg.querySelector('[data-category-row="spare"]')?.hasAttribute('data-revealed')).toBe(true));
+    await closeManager();
+    expect(goto).toHaveBeenCalledWith('/settings/discovery/detectors', { replaceState: true, noScroll: true, keepFocus: true });
   });
 });

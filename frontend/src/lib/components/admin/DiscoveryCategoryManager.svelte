@@ -1,10 +1,11 @@
 <script lang="ts">
   /**
-   * Discovery's "Your categories" section (at the bottom of Settings › Discovery › Detectors): the
-   * shared YourCategories section and CategoryDeleteDialog that Settings › Icons and Settings ›
-   * Backgrounds use (the same section, owner ruling Task 74: only the data differs; every category can have
-   * its own icon (optional), owner rulings AI3, Task 82 and Task 87), given what uses each category: detectors,
-   * icon fingerprints and scan results (and how many of those are in the latest scan).
+   * Discovery's Manage categories dialog (Settings › Discovery › Detectors' Manage categories button, or
+   * ?manage=categories, owner ruling Task 96): THE CategoryManagerDialog and CategoryDeleteDialog that
+   * Settings › Icons and Settings › Backgrounds use (the same dialog, owner ruling Task 74: only the data
+   * differs; every category can have its own icon (optional), owner rulings AI3, Task 82 and Task 87),
+   * given what uses each category: detectors, icon fingerprints and scan results (and how many of those
+   * are in the latest scan).
    *
    * A category in use is deleted only after choosing where its uses go (Other first); the server
    * moves every detector, fingerprint and scan result there in one go. The list is the shared
@@ -12,7 +13,7 @@
    * sees a change at once.
    */
   import { onMount } from 'svelte';
-  import YourCategories from '$lib/components/admin/YourCategories.svelte';
+  import CategoryManagerDialog from '$lib/components/admin/CategoryManagerDialog.svelte';
   import CategoryDeleteDialog from '$lib/components/admin/CategoryDeleteDialog.svelte';
   import LoadError from '$lib/components/shared/LoadError.svelte';
   import { createDiscoveryCategory, updateDiscoveryCategory, deleteDiscoveryCategory, type DiscoveryCategoryInfo } from '$lib/utils/api';
@@ -24,9 +25,13 @@
   interface Props {
     /** After a category is added, renamed, re-iconned or deleted (the page re-reads what shows it). */
     onchanged?: () => void;
+    /** A category to mark (the address's `&category=`). */
+    reveal?: string;
+    /** The dialog's ×. */
+    onclose: () => void;
   }
 
-  let { onchanged }: Props = $props();
+  let { onchanged, reveal = '', onclose }: Props = $props();
 
   let deleter = $state<CategoryDeleteDialog | null>(null);
   let busy = $state(false);
@@ -38,6 +43,7 @@
   const cats = $derived($discoveryCategories);
   const asRow = (c: DiscoveryCategoryInfo) => ({ id: c.slug, name: c.name, icon: c.icon });
   const mine = $derived(sortedCategories(cats.list.filter((c) => !c.builtin).map(asRow), []));
+  const builtIns = $derived(sortedCategories(cats.list.filter((c) => c.builtin).map(asRow), DISCOVERY_FIRST_CATEGORY_IDS));
   const bySlug = $derived(new Map(cats.list.map((c) => [c.slug, c])));
   // Everything a delete would have to move (results in every scan).
   const totals = $derived(new Map(cats.list.map((c) => [c.slug, c.uses.detectors + c.uses.fingerprints + c.uses.results])));
@@ -65,7 +71,7 @@
     return `"${c.name}" is used by ${what}. They are never deleted with their category: choose where they go.`;
   }
 
-  // Read the list again after a change; a failed read shows as LoadError above the section.
+  // Read the list again after a change; a failed read shows as the page's LoadError (the discovery categories).
   async function changed() {
     await loadDiscoveryCategories();
     onchanged?.();
@@ -92,35 +98,40 @@
   const deleteCategory = (id: string, moveTo: string) => deleteDiscoveryCategory(id, moveTo ? { moveTo } : {});
 </script>
 
-<div id="your-categories">
-  <!-- A list that couldn't be read is said above the detectors table (the page's), as on Fingerprints and scan results. -->
-  {#if cats.usesError}
-    <LoadError
-      what="what uses each category"
-      error={cats.usesError}
-      whole
-      note="The counts below are unknown; a delete still asks where the uses go."
-      retryLabel="Retry what uses each category"
-      onretry={loadDiscoveryCategories}
-    />
-  {/if}
-  <YourCategories
-    kind="detector"
-    categories={mine}
-    takenNames={cats.list.map((c) => c.name)}
-    counts={totals}
-    noun={{ one: 'detector', many: 'detectors, fingerprints and scan results' }}
-    loaded={cats.loaded}
-    loadFailed={!!cats.error}
-    hasBuiltIns={true}
-    {busy}
-    {create}
-    {reload}
-    {save}
-    ondelete={(c) => void deleter?.remove(c, totals.get(c.id) ?? 0, !!cats.usesError)}
-    {countText}
-  />
-</div>
+<CategoryManagerDialog
+  kind="detector"
+  categories={mine}
+  takenNames={cats.list.map((c) => c.name)}
+  counts={totals}
+  noun={{ one: 'detector', many: 'detectors, fingerprints and scan results' }}
+  loaded={cats.loaded}
+  loadFailed={!!cats.error}
+  {builtIns}
+  {reveal}
+  {busy}
+  {create}
+  {reload}
+  {save}
+  ondelete={(c) => void deleter?.remove(c, totals.get(c.id) ?? 0, !!cats.usesError)}
+  {countText}
+  {onclose}
+  loadError={cats.error}
+  onretry={loadDiscoveryCategories}
+>
+  {#snippet notice()}
+    <!-- What uses each category couldn't be read: said above the list, as on Fingerprints and scan results. -->
+    {#if cats.usesError}
+      <LoadError
+        what="what uses each category"
+        error={cats.usesError}
+        whole
+        note="The counts below are unknown; a delete still asks where the uses go."
+        retryLabel="Retry what uses each category"
+        onretry={loadDiscoveryCategories}
+      />
+    {/if}
+  {/snippet}
+</CategoryManagerDialog>
 
 <CategoryDeleteDialog
   bind:this={deleter}

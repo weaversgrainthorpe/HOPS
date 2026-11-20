@@ -2,14 +2,17 @@
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import PlaceBackgroundEditor from '$lib/components/admin/PlaceBackgroundEditor.svelte';
   import BackgroundList, { type Picture } from '$lib/components/admin/BackgroundList.svelte';
-  import YourCategories from '$lib/components/admin/YourCategories.svelte';
+  import CategoryManagerDialog from '$lib/components/admin/CategoryManagerDialog.svelte';
+  import { openManageCategoriesFromAddress, clearManageCategoriesAddress } from '$lib/icons/manageCategoriesAddress';
   import CategoryDeleteDialog from '$lib/components/admin/CategoryDeleteDialog.svelte';
   import type { BackgroundPlaceRef } from '$lib/editor/reportActions';
   import { updateBackgroundCategory, deleteBackgroundCategory, type BackgroundCategory } from '$lib/utils/api';
   import { BACKGROUND_CATEGORIES } from '$lib/constants/backgrounds';
   import { addBackgroundCategory } from '$lib/backgrounds/backgroundCategories';
+  import { sortedCategories } from '$lib/utils/categoryOrder';
   import {
     backgroundCategoryCounts,
+    isBuiltinBackgroundCategory,
     userBackgroundCategories,
     BACKGROUND_FIRST_CATEGORY_IDS,
     UPLOADED_BACKGROUND_CATEGORY
@@ -17,8 +20,9 @@
 
   // Settings › Backgrounds, laid out and working as Settings › Icons does: THE picture list
   // (BackgroundList, the background picker's too: one Search, Category and Sort by over Your
-  // backgrounds and the built-in ones, through the one picture search), then Your categories (the
-  // same section, add form, rename form and delete flow as Settings › Icons). Each picture lists every
+  // backgrounds and the built-in ones, through the one picture search), with Manage categories beside
+  // its upload buttons (THE Manage categories dialog, Task 96: the same dialog, list, add form, Edit
+  // category dialog and delete flow as Settings › Icons). Each picture lists every
   // dashboard, tab and folder whose background shows it, each with Locate and Edit… (its background
   // picker, saved straight to its dashboard). Every failure is shown on the page; names are text only.
 
@@ -27,6 +31,7 @@
   let mine = $state<Picture[]>([]);
   let listLoaded = $state(false);
   let listFailed = $state(false);
+  let listError = $state('');
 
   // Edit… on a place's background: the picker is the page's (it outlives the row), and what it has to
   // say that isn't a plain success stays here until dismissed (never only a toast).
@@ -36,7 +41,7 @@
   let noticeSeq = 0;
   const notice = (text: string) => (notices = [...notices, { id: ++noticeSeq, text }]);
 
-  // Your categories: the shared section and delete flow (Settings › Icons uses the same ones).
+  // Your categories: the shared dialog and delete flow (Settings › Icons uses the same ones).
   let catDeleter = $state<CategoryDeleteDialog | null>(null);
   let catBusy = $state(false);
 
@@ -44,6 +49,18 @@
   // Your categories: how many of your pictures each holds (built-in pictures are never in them).
   let myCategories = $derived(userBackgroundCategories(allCategories));
   let mineCounts = $derived(backgroundCategoryCounts(mine));
+  let builtInCategories = $derived(sortedCategories(allCategories.filter((c) => isBuiltinBackgroundCategory(c.id)), BACKGROUND_FIRST_CATEGORY_IDS));
+
+  // THE Manage categories dialog: the button, or ?manage=categories (&category= marks one).
+  let managing = $state<{ reveal: string } | null>(null);
+  openManageCategoriesFromAddress((reveal) => (managing = { reveal }));
+  // Closing it reads the pictures again, so the Category filter and every picture's category show a
+  // change at once; a failed read is said by the list's LoadError (Retry your backgrounds).
+  function closeManager() {
+    managing = null;
+    clearManageCategoriesAddress();
+    void list?.loadList();
+  }
 
   const reloadList = async () => {
     await list?.loadList();
@@ -79,12 +96,13 @@
   bind:mine
   bind:loaded={listLoaded}
   bind:loadFailed={listFailed}
+  bind:loadError={listError}
   oneditplace={(ref) => (editingPlace = { ref, seq: ++placeSeq })}
+  onmanagecategories={() => (managing = { reveal: '' })}
 />
 
-<!-- #your-categories: where Locate goes for a background category (an icon's in-use question), as on Discovery. -->
-<div id="your-categories">
-  <YourCategories
+{#if managing}
+  <CategoryManagerDialog
     kind="background"
     categories={myCategories}
     takenNames={allCategories.map((c) => c.name)}
@@ -92,7 +110,8 @@
     noun={{ one: 'picture', many: 'pictures' }}
     loaded={listLoaded}
     loadFailed={listFailed}
-    hasBuiltIns={true}
+    builtIns={builtInCategories}
+    reveal={managing.reveal}
     busy={catBusy}
     create={addBackgroundCategory}
     reload={async () => {
@@ -101,8 +120,11 @@
     }}
     save={saveCategory}
     ondelete={(c) => void catDeleter?.remove(c, mineCounts.get(c.id) ?? 0)}
+    onclose={closeManager}
+    loadError={listError}
+    onretry={() => list?.loadList()}
   />
-</div>
+{/if}
 
 {#if editingPlace}
   {#key editingPlace.seq}

@@ -1,14 +1,15 @@
 <script lang="ts">
   /**
-   * THE "Your … categories" section (owner rulings Task 74, AI3 and Task 82): Settings › Icons, Settings ›
-   * Backgrounds and Settings › Discovery › Detectors draw exactly this, and only the data differs. Your
-   * own categories, each with its own icon if it has one (a stored picture drawn as an image; with no
-   * icon, an empty space as wide as one, so the names line up), what it holds, Edit…
-   * (CategoryEditDialog: Name and Icon) and Delete (the page's CategoryDeleteDialog, with the in-use
-   * question and Locate); the "Add a category" form (CategoryAddForm: one row, Name and Add category;
-   * the pickers draw it too), after which Edit… opens straight away on the new category so its icon
-   * can be chosen (Task 85; Cancel leaves it with no icon, Task 87); the hint; and every failure. The
-   * heading names the kind ("Your icon categories"), so the three lists are never mixed up: they are
+   * THE category list (owner rulings Task 74, AI3, Task 82 and Task 96), drawn only inside THE Manage
+   * categories dialog (CategoryManagerDialog) of Settings › Icons, Settings › Backgrounds and Settings ›
+   * Discovery › Detectors: the three draw exactly this, and only the data differs. Your own categories,
+   * each with its own icon if it has one (a stored picture drawn as an image; with no icon, an empty
+   * space as wide as one, so the names line up), what it holds, Edit… (CategoryEditDialog: Name and
+   * Icon) and Delete (the page's CategoryDeleteDialog, with the in-use question); the "Add a category"
+   * form (CategoryAddForm: one row, Name and Add category), after which Edit… opens straight away on the
+   * new category so its icon can be chosen (Task 85; Cancel leaves it with no icon, Task 87); then the
+   * built-in categories, read-only (icon and name, no buttons), and the hint; and every failure. The
+   * dialog's title names the kind ("Icon categories"), so the three lists are never mixed up: they are
    * independent, and every category, of every kind, can have its own icon (optional).
    */
   import { tick } from 'svelte';
@@ -19,12 +20,13 @@
   import EmptyState from '$lib/components/shared/EmptyState.svelte';
   import { iconSrc } from '$lib/utils/packagedIcon';
   import { splitOneIcon } from '$lib/icons/oneIcon';
+  import { markRow } from '$lib/utils/revealRow';
   import type { CategoryKind } from '$lib/icons/categoryIcon';
 
   type Category = { id: string; name: string; icon?: string };
 
   interface Props {
-    /** Which page's categories: the heading says "Your <kind> categories". */
+    /** Which page's categories (Edit category's icon editor names it). */
     kind: CategoryKind;
     /** Your own categories, in the order to list them. */
     categories: readonly Category[];
@@ -37,8 +39,10 @@
     /** The list has been read (the section shows Loading… until then, nothing when it failed). */
     loaded: boolean;
     loadFailed: boolean;
-    /** There are built-in categories (the hint saying they can't be changed is shown). */
-    hasBuiltIns: boolean;
+    /** The built-in categories, in the order to list them: shown read-only, with the hint saying they can't be changed. */
+    builtIns: readonly Category[];
+    /** A category to mark once the list shows (the address's `&category=`, from an in-use question's Locate). */
+    reveal?: string;
     /** A category is being deleted. */
     busy?: boolean;
     /** Adds a category called `name`, with no icon; resolves to the new category's id. A failure throws. */
@@ -54,7 +58,7 @@
   }
 
   let {
-    kind, categories, takenNames, counts, noun, loaded, loadFailed, hasBuiltIns, busy = false, create, reload, save, ondelete,
+    kind, categories, takenNames, counts, noun, loaded, loadFailed, builtIns, reveal = '', busy = false, create, reload, save, ondelete,
     countText
   }: Props = $props();
 
@@ -73,7 +77,14 @@
 
   const count = (n: number) => `${n} ${n === 1 ? noun.one : noun.many}`;
   const countOf = (c: Category) => (countText ? countText(c) : count(counts.get(c.id) ?? 0));
-  const title = $derived(`Your ${kind} categories`);
+  // The category the address names is marked once, when the list first shows it (THE row mark, revealRow).
+  let revealed = false;
+  $effect(() => {
+    if (revealed || !reveal || !loaded) return;
+    if (![...categories, ...builtIns].some((c) => c.id === reveal)) return;
+    revealed = true;
+    void markRow(`[data-category-row="${reveal.replace(/["\\]/g, '\\$&')}"]`);
+  });
   // Pictures that failed to load (as the icon and picture lists keep theirs): shown as the unavailable mark.
   let brokenPictures = $state<Record<string, true>>({});
 </script>
@@ -101,15 +112,15 @@
   {/if}
 {/snippet}
 
-<section class="block" aria-labelledby="categories-heading">
-  <h3 id="categories-heading" class="sub-title" data-categories-kind={kind}>{title}</h3>
+<section aria-labelledby="categories-heading" data-categories-kind={kind}>
+  <h3 id="categories-heading" class="sub-title">Your categories</h3>
   {#if loaded}
     {#if categories.length === 0}
       <EmptyState text="No categories of your own yet. Add one below." />
     {:else}
-      <ul class="cat-list" class:stale-data={loadFailed} aria-label={title}>
+      <ul class="cat-list" class:stale-data={loadFailed} aria-label="Your categories">
         {#each categories as c (c.id)}
-          <li class="cat-row">
+          <li class="cat-row" data-category-row={c.id}>
             {@render catIcon(c.icon ?? '')}
             <span class="cat-name">{c.name}</span>
             <span class="cat-count">{countOf(c)}</span>
@@ -124,7 +135,17 @@
     {/if}
     <CategoryAddForm {takenNames} {create} {reload} spaced={categories.length === 0} onadded={(c) => void added(c)} />
     {#if addedMissing}<p class="field-error" role="alert" data-testid="category-added-missing">{addedMissing}</p>{/if}
-    {#if hasBuiltIns}
+    {#if builtIns.length > 0}
+      <h3 id="builtin-categories-heading" class="sub-title builtin-title">Built-in categories</h3>
+      <!-- Read-only: the same row, with no count and no buttons. -->
+      <ul class="cat-list builtin-list" class:stale-data={loadFailed} aria-labelledby="builtin-categories-heading" data-builtin-categories>
+        {#each builtIns as c (c.id)}
+          <li class="cat-row" data-category-row={c.id}>
+            {@render catIcon(c.icon ?? '')}
+            <span class="cat-name">{c.name}</span>
+          </li>
+        {/each}
+      </ul>
       <p class="hint">Built-in categories can't be changed or deleted, but you can use them.</p>
     {/if}
   {:else if !loadFailed}
@@ -143,8 +164,8 @@
 {/if}
 
 <style>
-  .block {
-    margin-bottom: 1.75rem;
+  .builtin-title {
+    margin-top: 1.5rem;
   }
 
   .muted {

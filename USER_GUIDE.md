@@ -798,9 +798,13 @@ name** instead of Edit… and Delete; its **Source** buttons (under its
 heading, each with how many icons that set holds) show only one set, such
 as **Material Design**.
 
-**Your icon categories**, below the built-in icons, holds your own
-categories. Every category can have its own icon (optional), shown on its
-row; a category with no icon shows just its name:
+To add, change or delete your own icon categories, click **Manage
+categories** at the top of the page (beside **Upload icons** and **From
+address**). It opens **Icon categories**, which lists your own categories,
+then the built-in ones (which can't be changed or deleted, but you can use
+them). Every category can have its own icon (optional), shown on its row; a
+category with no icon shows just its name. Each change is saved straight
+away; close the dialog with the **×** at its top right.
 
 - **Add a category**: type its **Name** and press **Add category** (beside
   the name). A name must be new in this list. It starts with no icon.
@@ -812,8 +816,8 @@ row; a category with no icon shows just its name:
   icon** (beside **Icon**), then **Save**.
 - **Delete** asks where its icons should go first, so no icon is lost.
 
-**Your background categories** (Settings › Backgrounds) and **Your detector
-categories** (Settings › Discovery › Detectors) work the same way. The three
+**Manage categories** on Settings › Backgrounds and on Settings › Discovery ›
+Detectors works the same way. The three
 lists are separate: an icon category and a background category can share a
 name, and changing or deleting one leaves the others as they are.
 
@@ -1928,12 +1932,13 @@ For pictures:
   **Preview**, then **Add and use**. HOPS fetches it once and keeps its own
   copy in **Your backgrounds**, so it shows with no internet. (The same
   **From address** is on **Settings › Backgrounds**.)
-- **Manage your backgrounds in Settings › Backgrounds** (at the top of the
+- **Manage categories in Settings › Backgrounds** (at the top of the
   dashboard's Background tab, and under the gallery's **Category** in the tab
-  and folder pickers) opens that page in a new browser tab, so the dialog
-  stays as it is. The picker chooses, uploads, edits and deletes pictures;
-  adding, changing (**Edit…**) and deleting categories is done there. The same kind of link sits
-  under every **Category** in a dialog: the icon picker and its **Edit
+  and folder pickers) opens that page in a new browser tab, with its
+  **Manage categories** dialog already open, so this dialog stays as it is.
+  The picker chooses, uploads, edits and deletes pictures; adding, changing
+  (**Edit…**) and deleting categories is done there. The same kind of link
+  sits under every **Category** in a dialog: the icon picker and its **Edit
   icon** (Settings › Icons), and the detector and fingerprint dialogs
   (Settings › Discovery › Detectors).
 - A background saved earlier with a picture on another site still works,
@@ -2027,9 +2032,10 @@ Icons**.
 - **Rows per page.** Each list pages once it shows more than 25, with the
   same page buttons and **Rows per page** as Settings › Icons, remembered
   per list in this browser.
-- **Your background categories**, at the bottom of the page, work like
-  **Your icon categories** (see [Icons](#icons)): every category can have its
-  own icon (optional). **Add a category** asks for its **Name**, then **Edit
+- **Manage categories**: click it at the top of the page (beside the upload
+  buttons). It opens **Background categories**, which works like **Icon
+  categories** (see [Icons](#icons)): every category can have its own icon
+  (optional). **Add a category** asks for its **Name**, then **Edit
   category** opens so you can choose an **Icon**, or leave it with none;
   **Edit…** opens the same **Edit category**, with **Name** and **Icon**
   (**No icon** removes it); **Delete** asks
@@ -2747,14 +2753,16 @@ is broken, scans show a warning instead of quietly skipping it.
 
 Changes apply to the next scan you start.
 
-#### Your detector categories
+#### Discovery categories
 
 Every result has a category, and **Add *n* to dashboard** puts the tiles in
 one folder per category, named from it. HOPS has 16 built-in categories (AI,
-Media, Network and so on), each with its own icon. You can add your own under
-**Your detector categories**, at the bottom of **Settings › Discovery ›
-Detectors**. It looks and works exactly like **Your icon categories** on
-Settings › Icons and **Your background categories** on Settings › Backgrounds.
+Media, Network and so on), each with its own icon. To add your own, click
+**Manage categories** at the top of **Settings › Discovery › Detectors**
+(beside **Add detector**). It opens **Discovery categories**, which looks and
+works exactly like **Manage categories** on Settings › Icons and on Settings ›
+Backgrounds: your own categories, the add form, then the built-in ones. Each
+change is saved straight away; close it with the **×** at its top right.
 A detector category can have its own icon (optional). Its icon shows on the
 category's row, on scan results and on the folder **Add *n* to dashboard**
 makes; a category with no icon makes a folder with no icon. Detectors and icon

@@ -27,6 +27,7 @@
   import BackgroundDeleteDialogs from '$lib/components/admin/BackgroundDeleteDialogs.svelte';
   import EditPictureDialog from '$lib/components/admin/EditPictureDialog.svelte';
   import IconFromAddress from '$lib/components/admin/IconFromAddress.svelte';
+  import ManageCategoriesButton from '$lib/components/admin/ManageCategoriesButton.svelte';
   import type { BackgroundPlaceRef } from '$lib/editor/reportActions';
   import { toast } from '$lib/stores/toast';
   import { presetUrl } from '$lib/utils/presetUrl';
@@ -83,6 +84,8 @@
     ondeleted?: (p: { id: string; url: string }) => void;
     /** Edit… on a place's background (Settings › Backgrounds opens its picker). */
     oneditplace?: (place: BackgroundPlaceRef) => void;
+    /** Settings only: Manage categories, beside Upload and From address (opens the page's CategoryManagerDialog). */
+    onmanagecategories?: () => void;
     /** Under the top toolbar (the picker's manage link). */
     belowToolbar?: Snippet;
     /** Stacking for the dialogs it opens (above the picker). */
@@ -95,11 +98,14 @@
     loaded?: boolean;
     /** Out: the last read failed. */
     loadFailed?: boolean;
+    /** Out: why the last read failed ('' when it didn't): Manage categories says it too. */
+    loadError?: string;
   }
 
   let {
-    mode = 'manage', selected = [], multiple = false, onchoose, ondeleted, oneditplace, belowToolbar, dialogZ,
-    categories = $bindable([]), mine = $bindable([]), loaded = $bindable(false), loadFailed = $bindable(false)
+    mode = 'manage', selected = [], multiple = false, onchoose, ondeleted, oneditplace, belowToolbar, onmanagecategories, dialogZ,
+    categories = $bindable([]), mine = $bindable([]), loaded = $bindable(false), loadFailed = $bindable(false),
+    loadError = $bindable('')
   }: Props = $props();
 
   const choosing = $derived(mode === 'choose');
@@ -215,11 +221,13 @@
       categories = data.categories ?? [];
       mine = (data.images ?? []).filter((i) => i.source === 'uploaded');
       listError = null;
+      loadError = '';
       loaded = true;
       loadFailed = false;
       return '';
     } catch (e) {
       listError = errorReason(e);
+      loadError = listError;
       loadFailed = true;
       return listError;
     }
@@ -506,6 +514,8 @@
         onfiles={(f) => void handleFiles(f)}
       />
       <Button variant="secondary" icon="mdi:link-variant" onclick={() => (showFromAddress = !showFromAddress)} disabled={!loaded}>From address</Button>
+      <!-- Settings only: THE Manage categories button, in the top row of main buttons (Task 96). -->
+      {#if onmanagecategories}<ManageCategoriesButton onclick={onmanagecategories} />{/if}
     </div>
     <!-- Where an upload goes (always Uploads, Tasks 90 and 95), and how to move one: the same line here and in the picker. -->
     <p class="muted small limit-note uploads-note" data-testid="upload-hint">{uploadsHint('Backgrounds')}</p>
