@@ -1181,6 +1181,7 @@ async function explainB4(restored: string[], base: { shots: Shot[] }, cand: { sh
 		const boxes = [...Object.values(a.rects), ...Object.values(b.rects)];
 		const out = await diffOutside(a.png, b.png, boxes);
 		if (out.n) why.push(`${out.n} px outside every item differ (first at ${out.first})`);
+		else result(`B4 ${key}: outside every item, ${out.area} px compared, 0 differ`);
 		if (b9 && looseUsed) {
 			// Counted over every comparison of this shot (a pixel compared twice counts twice: never fewer).
 			const budget = Math.floor(B9_SHARE * pngArea(a.png));
@@ -1188,7 +1189,6 @@ async function explainB4(restored: string[], base: { shots: Shot[] }, cand: { sh
 			else result(`B9 B4 ${key}: ${looseUsed} px differ by ${aaTol + 1}..${B9_LOOSE_LEVELS} levels (at most ${B9_SHARE * 100}% of the tab: ${budget})`);
 		}
 		looseLv = 0;
-		else result(`B4 ${key}: outside every item, ${out.area} px compared, 0 differ`);
 		if (aaTolerated) result(`${b9 ? 'B9' : 'B5'} B4 ${key}: ${b9 ? 'a preset picture on this tab' : 'anti-aliasing allowance'}: ${aaTolerated} px differ by 1..${aaTol} levels (none by more)`);
 		aaTol = 0;
 		if (why.length) { problems.push(`B4 ${key}: ${why.join('; ')}`); continue; }
