@@ -238,11 +238,11 @@ async function importOk(api: Api, file: string, candidate = false): Promise<any>
 // ---------------------------------------------------------------- screenshots
 
 /** A capture, and the tab-level items' boxes as drawn on its canvas (relative to it, px; B4's check). */
-interface Shot { key: string; png: Buffer; rects?: Record<string, ItemBox>; /** B5: the capture before any mask (each comparison masks it afresh). */ raw?: Buffer; /** B5: this comparison masks a 3.1 page bar that spills past its box (anti-aliasing allowance on). */ b5Spill?: boolean }
+interface Shot { key: string; png: Buffer; rects?: Record<string, ItemBox>; /** B5: the capture before any mask (each comparison masks it afresh). */ raw?: Buffer; /** B8: the capture as taken (every comparison masks from it afresh). */ orig?: Buffer; /** B5: this comparison masks a 3.1 page bar that spills past its box (anti-aliasing allowance on). */ b5Spill?: boolean }
 /** A tab-level item as drawn (canvas px); a folder also has the height of its bottom chrome (from the bottom
  *  of its body's content — the top of its page bar if it has one — to its bottom edge) and the ids drawn
  *  on its page, in order. */
-type ItemBox = B4Box & { chrome?: number; bar?: { x: number; y: number; w: number; h: number }; /** B6: the item and everything in it that paints. */ drawn?: { x: number; y: number; w: number; h: number } };
+type ItemBox = B4Box & { /** B8: each closed folder's preview in it (relative to the item; it and everything in it that paints). */ previews?: { x: number; y: number; w: number; h: number }[]; chrome?: number; bar?: { x: number; y: number; w: number; h: number }; /** B6: the item and everything in it that paints. */ drawn?: { x: number; y: number; w: number; h: number } };
 
 /**
  * The sample dashboards 3.2 adds (or a fresh 3.2 install seeds): Sample and Admin tools, by their ids (with
@@ -425,12 +425,19 @@ async function shootAll(
 				const rects = await canvas.evaluate((el) => {
 					const c = el.getBoundingClientRect();
 					type Box = { x: number; y: number; w: number; h: number };
-					const out: Record<string, Box & { chrome?: number; kids?: string[]; bar?: Box; barBox?: Box; drawn?: Box; head?: number; inside?: Record<string, Box & { open?: boolean; paged?: boolean }>; notes?: string; marker?: Box }> = {};
+					const out: Record<string, Box & { previews?: Box[]; chrome?: number; kids?: string[]; bar?: Box; barBox?: Box; drawn?: Box; head?: number; inside?: Record<string, Box & { open?: boolean; paged?: boolean }>; notes?: string; marker?: Box }> = {};
 					for (const n of el.querySelectorAll('[data-node-id]')) {
 						const up = n.parentElement?.closest('[data-node-id]');
 						if (up && el.contains(up)) continue;
 						const r = n.getBoundingClientRect();
 						const box: (typeof out)[string] = { x: r.left - c.left, y: r.top - c.top, w: r.width, h: r.height };
+						// B8: every closed folder's preview in this item (a closed folder at the tab level or inside an
+						// open folder), as drawn: the preview and everything in it that paints, relative to the item.
+						const pv = [...n.querySelectorAll('.preview-wrap')].map((w) => [w, ...w.querySelectorAll('*')].map((e) => e.getBoundingClientRect()).filter((q) => q.width > 0 && q.height > 0)).filter((rs) => rs.length);
+						if (pv.length) box.previews = pv.map((rs) => {
+							const l = Math.min(...rs.map((q) => q.left)), t = Math.min(...rs.map((q) => q.top));
+							return { x: l - r.left, y: t - r.top, w: Math.max(...rs.map((q) => q.right)) - l, h: Math.max(...rs.map((q) => q.bottom)) - t };
+						});
 						const body = n.querySelector(':scope > .folder-body') as HTMLElement | null;
 						if (body) {
 							const bar = body.querySelector('.page-bar');
@@ -584,6 +591,8 @@ async function compare(name: string, base: { shots: Shot[]; layout: string }, ca
 	expect(cand.shots.map((s) => s.key)).toEqual(base.shots.map((s) => s.key));
 	const bad: string[] = [];
 	const dir = path.join(RUN, 'diffs', name);
+	// B8: closed folders' previews (and only those) are masked in both captures, from the captures as taken.
+	if (b5) for (let i = 0; i < base.shots.length; i++) await maskB8(name, base.shots[i], cand.shots[i], b5);
 	// B6: the boxes below one item (and only those) are masked in both captures.
 	if (b5) for (let i = 0; i < base.shots.length; i++) await maskB6(name, base.shots[i], cand.shots[i], b5);
 	// B5 first, over every shot: the anti-aliasing allowance is per TAB (where its 3.1 page bar spills at any width).
@@ -758,11 +767,68 @@ async function maskB6(name: string, a: Shot, b: Shot, sink: Accepted[]): Promise
 	result(`B6 ${name} ${a.key}: ${ids.length} box(es) below one item masked (${ids.join(', ')}); every other pixel compared`);
 }
 
+/**
+ * B8: a closed folder's preview draws its items as mini tiles (0118fe75, 4f24e2e5; 4bbf1420 a folder inside as a
+ * miniature of it) where 3.1 drew bare icons. In every item holding closed folders, each closed folder's preview
+ * (.preview-wrap: it and everything in it that paints) — and nothing else — is painted one solid colour in both
+ * captures: the union of the preview as both builds draw it, relative to its item, at the item's own place in each
+ * capture, within the item. Only where both builds draw the same number of previews in that item (else nothing is
+ * masked and it fails). The rest of each folder — its name, shape, fill, edges — is compared as before.
+ */
+async function maskB8(name: string, a: Shot, b: Shot, sink: Accepted[]): Promise<void> {
+	a.orig ??= a.png;
+	b.orig ??= b.png;
+	a.png = a.orig; a.raw = a.orig;
+	b.png = b.orig; b.raw = b.orig;
+	if (!a.rects || !b.rects) return;
+	const ids = Object.keys(a.rects).filter((id) => a.rects![id].previews?.length && a.rects![id].previews!.length === b.rects![id]?.previews?.length);
+	if (!ids.length) return;
+	const rel = (id: string) => a.rects![id].previews!.map((p, i) => {
+		const q = b.rects![id].previews![i];
+		const x = Math.min(p.x, q.x), y = Math.min(p.y, q.y);
+		return { x, y, w: Math.max(p.x + p.w, q.x + q.w) - x, h: Math.max(p.y + p.h, q.y + q.h) - y };
+	});
+	const place = (s: Shot) => ids.flatMap((id) => {
+		const it = s.rects![id];
+		return rel(id).map((r) => {
+			const x0 = Math.max(it.x, it.x + r.x), y0 = Math.max(it.y, it.y + r.y);
+			const x1 = Math.min(it.x + it.w, it.x + r.x + r.w), y1 = Math.min(it.y + it.h, it.y + r.y + r.h);
+			return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+		}).filter((r) => r.w > 0 && r.h > 0);
+	});
+	const paint = async (png: Buffer, rects: Rect[]) => Buffer.from(await diffPage!.evaluate(async ([s, rects]) => {
+		const img = new Image();
+		img.src = 'data:image/png;base64,' + s;
+		await img.decode();
+		const cv = document.createElement('canvas');
+		cv.width = img.width; cv.height = img.height;
+		const cx = cv.getContext('2d', { colorSpace: 'srgb' })!;
+		cx.drawImage(img, 0, 0);
+		cx.fillStyle = '#ffff00';
+		for (const r of rects) {
+			const x0 = Math.floor(r.x), y0 = Math.floor(r.y);
+			cx.fillRect(x0, y0, Math.ceil(r.x + r.w) - x0, Math.ceil(r.y + r.h) - y0);
+		}
+		return cv.toDataURL('image/png').split(',')[1];
+	}, [png.toString('base64'), rects] as const), 'base64');
+	a.png = await paint(a.orig, place(a));
+	b.png = await paint(b.orig, place(b));
+	// B6 and B5 start from this.
+	a.raw = a.png;
+	b.raw = b.png;
+	const where = a.key.slice(0, a.key.lastIndexOf('|'));
+	for (const id of ids) {
+		const item = `closed folder preview(s) in ${id} masked (${a.rects[id].previews!.length}; 3.2 draws their items as mini tiles)`;
+		if (!sink.some((x) => x.where === where && x.item === item)) sink.push({ where, rule: 'B8', item, expect: { kind: 'placed', id } });
+	}
+	result(`B8 ${name} ${a.key}: closed folder previews masked in ${ids.length} item(s) (${ids.join(', ')}); every other pixel compared`);
+}
+
 // ---------------------------------------------------------------- accepted differences
 
 /**
  * ACCEPTED, EXPLAINED differences from 3.1.0 (3.2 checkpoint A, batch B, 2026-11-05; Jonathan's rulings).
- * Nothing is masked but B5's page-bar rectangles (maskB5) and B6's boxes below one item (maskB6). Each rule below names exactly which items it changes; the proof then
+ * Nothing is masked but B5's page-bar rectangles (maskB5), B6's boxes below one item (maskB6) and B8's closed-folder previews (maskB8). Each rule below names exactly which items it changes; the proof then
  *  (1) lists every such item (in the summary), and
  *  (1b) checks, on the candidate before anything is forced, that each listed item draws the NEW
  *      colours (its computed text colour and fill), and
@@ -779,6 +845,7 @@ const ACCEPTED_RULES = {
 	B5: 'Page navigator format (Jonathan, 2026-11-07): the page bar of a tab folder that pages shows the « ‹ … x y z … › » navigator (at most 3 numbers around the current page; « ‹ › » only where there is a page that way). Proved per shot: a 3.1 tab folder pages in it (3.1 draws its page bar) and the candidate draws that folder\'s page bar at the same height; ONLY those page-bar rectangles (the bar as drawn, its buttons included) are masked (one solid colour in both captures), and every other pixel must be identical (or explained by B1–B4) — except anti-aliasing: on a tab where a masked 3.1 bar spills past its own box (a narrow box) at any width, Chromium anti-aliases the rounded corners near it differently once the bar\'s content changes, so there a pixel outside the mask may differ by at most 2 levels per channel (counted and printed per shot); any pixel off by more fails.',
 	B6: 'No "too small" note (R5, batch D2 fix round 1): a tab folder box stored below one item (only an old save served smaller than any import allows — the /below-one-item fixture) no longer shows 3.1\'s red "Too small to show its contents" note in place of its page: 3.2 draws its item smaller inside the box and names it in a note (or, with no room in its body, in its title bar). Proved per shot: ONLY those boxes (bo-a .. bo-d, the union of each as both builds draw it, everything in it that paints included — 3.1\'s note and controls spill past such a box) are masked in both captures, and every other pixel must be identical — except anti-aliasing: the icon strokes of the tiles below those boxes ("Under A–D") are anti-aliased differently at 1280 once 3.1\'s red note above them is gone, so ONLY inside those tiles\' rectangles (as both builds draw them) may a pixel differ by up to 92 levels per channel (counted and printed per tile; reviewed as icon strokes only, 0 at 1024 and 1920); every other pixel of the tab keeps B5\'s rule, and any pixel off by more fails.',
 	B7: 'The page always keeps its scrollbar\'s room (Task 38, bd931ce4, owner ruling 2026-11-15: edit mode on or off moves nothing sideways): html { scrollbar-gutter: stable }, so on a screen with classic scrollbars (this headless Chromium: 15 px) the page, and so every tab\'s grid, is that much narrower than 3.1 drew it on a page that does not scroll. Proved by drawing 3.1.0 with exactly that one declaration added (B7_CSS, on the older build\'s captures only): both then lay out on the same width, and every other pixel must be identical (or explained by B1-B6). The candidate is drawn as it is.',
+	B8: 'A closed folder\'s preview draws its items as mini tiles (0118fe75 "a closed folder\'s preview draws its items as mini tiles", 4f24e2e5 "mini folders edged"; coordinator ruling, Task 107 Q1), where 3.1 drew bare icons. Proved per shot (maskB8): ONLY each closed folder\'s preview (.preview-wrap and everything in it that paints, the union of how both builds draw it, within its item) is masked in both captures, and only where both builds draw the same number of previews in that item; every other pixel of that folder and the tab must be identical (or explained by B1-B7).',
 	B2: 'Auto picks white or black by APCA (not WCAG 2), and Auto\'s pick draws the colour moved toward black (white text) / white (black text) only as far as that text needs to reach 4.5:1 (option A). Changes the text and the drawn fill of a coloured tile, tab or (non-outlined) folder whose pick switched or whose colour is moved; and a folder whose explicit Light / Dark is not Auto\'s pick keeps its stored colour with its panels shaded keeping THAT text readable (fix round 1, I1), where 3.1 shaded them for its own Auto text.'
 } as const;
 type AcceptedRule = keyof typeof ACCEPTED_RULES;
