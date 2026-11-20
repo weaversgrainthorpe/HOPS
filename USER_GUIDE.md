@@ -3164,8 +3164,8 @@ when HOPS can't tell, it shows `<service name>` and how to find it.
 | Group | Setting | Default | Notes |
 |-------|---------|---------|-------|
 | **Server** | **Port HOPS answers on** | 8080 | **Applies after restart.** See [Changing the port](#changing-the-port). |
-| | **Listen on** | Every network connection | Or **This computer only (a proxy on the same machine)**. **Applies after restart.** See [Listen on](#listen-on). |
-| | **How much HOPS writes to its log** | Normal | Everything (for tracking down a problem), Normal, Warnings and errors, Errors only. |
+| | **Listen on** | Every network connection | Or **This computer only**, for a reverse proxy on the same machine. **Applies after restart.** See [Listen on](#listen-on). |
+| | **How much HOPS writes to its log** | Normal | Everything, Normal, Warnings and errors, Errors only. Choose **Everything** for a while when tracking down a problem (it writes much more). |
 | **Sign-in & security** | **Stay signed in for** | 365 days | Hours or days. A change applies the next time you sign in. |
 | | **Sign out when unused for** | Off | A tick box; tick it, then set hours or days. Only things you do count, such as saving; viewing pages and status dots don't. |
 | | **Failed sign-ins allowed per minute** | 20 sign-ins | Wrong passwords only, per device. Behind a reverse proxy, add it under **Trusted proxy addresses**, or every device shares one allowance. |
@@ -3238,7 +3238,7 @@ HOPS directly:
 
 - **Every network connection** (the default): any device that can reach
   this computer can open HOPS.
-- **This computer only (a proxy on the same machine)**: only programs on
+- **This computer only**: only programs on
   this computer, such as a reverse proxy running here, can. Point the proxy
   at `http://127.0.0.1:8080` (your port). Choose it only once you open HOPS
   through that proxy: from another device, HOPS refuses this choice, since
@@ -3258,7 +3258,7 @@ many **Lines** and the lowest **Level** to show, then **Refresh**, or tick
 **Auto-refresh (5 s)** (paused while the page is hidden). **Copy** and
 **Download** are for when you ask for help. For more detail, set
 **Settings › Global settings › Server › How much HOPS writes to its log**
-to *Everything (for tracking down a problem)* for a while, then back to *Normal*.
+to *Everything* for a while, then back to *Normal*.
 
 ### Newer versions
 

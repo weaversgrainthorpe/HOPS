@@ -567,8 +567,7 @@ empty (the default), HOPS ignores those headers, so nobody can fake them.
 
 If the proxy runs on the same machine, you can also make HOPS answer only
 programs on that machine: open HOPS through the proxy, then choose **This
-computer only (a proxy on the same machine)** in **Settings › Global
-settings › Server › Listen on** and click **Restart HOPS**. Point the proxy
+computer only** in **Settings › Global settings › Server › Listen on** and click **Restart HOPS**. Point the proxy
 at `http://127.0.0.1:8080` (your port). HOPS refuses this choice when you
 are using it from another device, which couldn't reach it afterwards. A
 proxy running in a Docker container on the same machine usually can't reach

@@ -106,8 +106,8 @@ export const OPTION_LABELS: Readonly<Record<string, Readonly<Record<string, stri
 		{},
 		Object.fromEntries(DATE_STYLES.map((st) => [st, { enumerable: true, get: () => formatDate(new Date(), 'dateTime', st) }]))
 	) as Record<string, string>,
-	'log.level': { debug: 'Everything (for tracking down a problem)', info: 'Normal', warn: 'Warnings and errors', error: 'Errors only' },
-	'server.listen': { all: 'Every network connection', local: 'This computer only (a proxy on the same machine)' }
+	'log.level': { debug: 'Everything', info: 'Normal', warn: 'Warnings and errors', error: 'Errors only' },
+	'server.listen': { all: 'Every network connection', local: 'This computer only' }
 };
 
 /**

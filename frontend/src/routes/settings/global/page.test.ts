@@ -781,7 +781,7 @@ describe('/settings/global restart, badges and Advanced', () => {
 		listSettings.mockResolvedValue({ settings: [PORT, LISTEN], runtime: { hostOverride: '127.0.0.1' } });
 		render(Page);
 		const sel = (await screen.findByLabelText(/Listen on/)) as HTMLSelectElement;
-		expect(Array.from(sel.options).map((o) => o.textContent?.trim())).toEqual(['Every network connection', 'This computer only (a proxy on the same machine)']);
+		expect(Array.from(sel.options).map((o) => o.textContent?.trim())).toEqual(['Every network connection', 'This computer only']);
 		expect(sel.disabled).toBe(true);
 		expect((await screen.findByTestId('read-only-server.listen')).textContent).toContain('--host 127.0.0.1');
 	});

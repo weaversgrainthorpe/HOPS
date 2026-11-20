@@ -928,7 +928,7 @@
   }
 
   /* The rows are SettingRow (rulebook "One setting's layout"); its default control column (15rem) fits the
-     longest choice here (Listen on: "This computer only (a proxy on the same machine)"). */
+     longest choice here (Listen on: "Every network connection"). Keep choices short; the explanation says why. */
 
   /* --- cidr_list list-builder --- */
   .cidr-builder {
