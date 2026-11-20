@@ -238,11 +238,11 @@ async function importOk(api: Api, file: string, candidate = false): Promise<any>
 // ---------------------------------------------------------------- screenshots
 
 /** A capture, and the tab-level items' boxes as drawn on its canvas (relative to it, px; B4's check). */
-interface Shot { key: string; png: Buffer; rects?: Record<string, ItemBox>; /** B5: the capture before any mask (each comparison masks it afresh). */ raw?: Buffer; /** B8: the capture as taken (every comparison masks from it afresh). */ orig?: Buffer; /** B9: a preset picture is drawn on this tab (a page, tab or folder background). */ presetBg?: boolean; /** B5: this comparison masks a 3.1 page bar that spills past its box (anti-aliasing allowance on). */ b5Spill?: boolean }
+interface Shot { key: string; png: Buffer; rects?: Record<string, ItemBox>; /** B5: the capture before any mask (each comparison masks it afresh). */ raw?: Buffer; /** B8: the capture as taken (every comparison masks from it afresh). */ orig?: Buffer; /** B9: a preset picture is drawn on this tab (a page, tab or folder background). */ presetBg?: boolean; /** B3 (restored pass only): items below a grown B3 folder, masked; left out of B4's judgment. */ b3Below?: Set<string>; /** B5: this comparison masks a 3.1 page bar that spills past its box (anti-aliasing allowance on). */ b5Spill?: boolean }
 /** A tab-level item as drawn (canvas px); a folder also has the height of its bottom chrome (from the bottom
  *  of its body's content — the top of its page bar if it has one — to its bottom edge) and the ids drawn
  *  on its page, in order. */
-type ItemBox = B4Box & { /** B8: each closed folder's preview in it (relative to the item; it and everything in it that paints). */ previews?: { x: number; y: number; w: number; h: number }[]; chrome?: number; bar?: { x: number; y: number; w: number; h: number }; /** B6: the item and everything in it that paints. */ drawn?: { x: number; y: number; w: number; h: number } };
+type ItemBox = B4Box & { /** What it draws, position aside: its text, its icons' paths and its pictures (B3's masked items). */ content?: string; /** B8: each closed folder's preview in it (relative to the item; it and everything in it that paints). */ previews?: { x: number; y: number; w: number; h: number }[]; chrome?: number; bar?: { x: number; y: number; w: number; h: number }; /** B6: the item and everything in it that paints. */ drawn?: { x: number; y: number; w: number; h: number } };
 
 /**
  * The sample dashboards 3.2 adds (or a fresh 3.2 install seeds): Sample and Admin tools, by their ids (with
@@ -425,12 +425,15 @@ async function shootAll(
 				const rects = await canvas.evaluate((el) => {
 					const c = el.getBoundingClientRect();
 					type Box = { x: number; y: number; w: number; h: number };
-					const out: Record<string, Box & { previews?: Box[]; chrome?: number; kids?: string[]; bar?: Box; barBox?: Box; drawn?: Box; head?: number; inside?: Record<string, Box & { open?: boolean; paged?: boolean }>; notes?: string; marker?: Box; name?: Box }> = {};
+					const out: Record<string, Box & { content?: string; previews?: Box[]; chrome?: number; kids?: string[]; bar?: Box; barBox?: Box; drawn?: Box; head?: number; inside?: Record<string, Box & { open?: boolean; paged?: boolean }>; notes?: string; marker?: Box; name?: Box }> = {};
 					for (const n of el.querySelectorAll('[data-node-id]')) {
 						const up = n.parentElement?.closest('[data-node-id]');
 						if (up && el.contains(up)) continue;
 						const r = n.getBoundingClientRect();
 						const box: (typeof out)[string] = { x: r.left - c.left, y: r.top - c.top, w: r.width, h: r.height };
+						box.content = [(n as HTMLElement).innerText.replace(/\s+/g, ' ').trim(),
+							...[...n.querySelectorAll('svg path')].map((e) => e.getAttribute('d') ?? ''),
+							...[...n.querySelectorAll('img')].map((e) => e.getAttribute('src') ?? '')].join(' | ');
 						// B8: every closed folder's preview in this item (a closed folder at the tab level or inside an
 						// open folder), as drawn: the preview and everything in it that paints, relative to the item.
 						const pv = [...n.querySelectorAll('.preview-wrap')].map((w) => [w, ...w.querySelectorAll('*')].map((e) => e.getBoundingClientRect()).filter((q) => q.width > 0 && q.height > 0)).filter((rs) => rs.length);
@@ -624,13 +627,19 @@ async function rgbaDiff(a: Buffer, b: Buffer, tol = 0, regions: { x: number; y: 
 }
 
 /** Compare baseline (3.1.0) and candidate shots; write diff PNGs; return the mismatches. */
-async function compare(name: string, base: { shots: Shot[]; layout: string }, cand: { shots: Shot[]; layout: string }, b5?: Accepted[]): Promise<string[]> {
+async function compare(name: string, base: { shots: Shot[]; layout: string }, cand: { shots: Shot[]; layout: string }, b5?: Accepted[], restoredPass = false): Promise<string[]> {
 	expect(cand.layout, `${name}: the same dashboards and tabs`).toBe(base.layout);
 	expect(cand.shots.map((s) => s.key)).toEqual(base.shots.map((s) => s.key));
 	const bad: string[] = [];
 	const dir = path.join(RUN, 'diffs', name);
 	// B8: closed folders' previews (and only those) are masked in both captures, from the captures as taken.
 	if (b5) for (let i = 0; i < base.shots.length; i++) await maskB8(name, base.shots[i], cand.shots[i], b5);
+	// B3, the restored pass only: what is below a grown B3 folder in its columns is masked (its content compared).
+	const b3Bad: string[] = [];
+	for (let i = 0; i < base.shots.length; i++) {
+		base.shots[i].b3Below = undefined;
+		if (b5 && restoredPass) await maskB3Below(name, base.shots[i], cand.shots[i], b5, b3Bad);
+	}
 	// B6: the boxes below one item (and only those) are masked in both captures.
 	if (b5) for (let i = 0; i < base.shots.length; i++) await maskB6(name, base.shots[i], cand.shots[i], b5);
 	// B5 first, over every shot: the anti-aliasing allowance is per TAB (where its 3.1 page bar spills at any width).
@@ -687,6 +696,7 @@ async function compare(name: string, base: { shots: Shot[]; layout: string }, ca
 		bad.push(`${a.key}: ${d.pixels} px differ (${d.box}; ${d.size}) -> ${path.join(dir, stem)}.diff.png`);
 	}
 	console.log(`[upgrade] ${name}: ${base.shots.length} screenshots compared, ${bad.length} differ`);
+	expect(b3Bad, `${name}: what is below a grown B3 folder is drawn by both builds with the same content`).toEqual([]);
 	return bad;
 }
 
@@ -819,6 +829,65 @@ async function maskB6(name: string, a: Shot, b: Shot, sink: Accepted[]): Promise
 }
 
 /**
+ * B3, in the restored pass ONLY (coordinator ruling, Task 107 round 5, option c): that pass serves each grown B3
+ * folder at its 3.1 size — a state a real upgrade never shows (B3 makes it bigger) — and 3.2 draws such a folder at
+ * that saved size (B4), so what is below it in its columns moves up by a fraction of a pixel, and its icons and text
+ * are drawn afresh there (3-16 levels off the whole-pixel resample on ~40 px of b3-below at 1024). Those items — the
+ * tab-level items in the folder's columns below it, as either build draws them — are painted one solid colour in
+ * both captures (each the union of where both builds draw it) and left out of B4's judgment; each must still be
+ * drawn by both builds with the same content (its text, its icons' paths, its pictures). The real upgrade pass
+ * compares them as strictly as everything else.
+ */
+async function maskB3Below(name: string, a: Shot, b: Shot, sink: Accepted[], bad: string[]): Promise<void> {
+	if (!a.rects || !b.rects) return;
+	const where = a.key.slice(0, a.key.lastIndexOf('|'));
+	const grown = sink.filter((x) => x.rule === 'B3' && x.where === where && x.item.includes('made bigger') && x.expect.kind === 'placed').map((x) => (x.expect as { id: string }).id);
+	const below = new Map<string, string>();
+	for (const fid of grown) {
+		for (const s of [a, b]) {
+			const f = s.rects![fid];
+			if (!f) continue;
+			for (const [id, r] of Object.entries(s.rects!)) {
+				if (id === fid) continue;
+				if (r.x < f.x + f.w - 0.5 && f.x < r.x + r.w - 0.5 && r.y >= f.y + f.h - 0.5) below.set(id, fid);
+			}
+		}
+	}
+	if (!below.size) return;
+	const rects: Rect[] = [];
+	for (const [id, fid] of below) {
+		const p = a.rects[id], q = b.rects[id];
+		if (!p || !q) { bad.push(`${a.key}: B3: "${id}" below the grown folder ${fid} is drawn by one build only`); continue; }
+		if ((p.content ?? '') !== (q.content ?? '')) { bad.push(`${a.key}: B3: "${id}" below the grown folder ${fid} draws other content: ${JSON.stringify(p.content)} vs ${JSON.stringify(q.content)}`); continue; }
+		const x = Math.min(p.x, q.x), y = Math.min(p.y, q.y);
+		rects.push({ x: x - 1, y: y - 1, w: Math.max(p.x + p.w, q.x + q.w) - x + 2, h: Math.max(p.y + p.h, q.y + q.h) - y + 2 });
+		const item = `item ${id} below the grown B3 folder ${fid} masked in the restored pass only (there ${fid} is served at its 3.1 size, which a real upgrade never shows); the same content in both builds`;
+		if (!sink.some((x) => x.where === where && x.item === item)) sink.push({ where, rule: 'B3', item, expect: { kind: 'placed', id } });
+	}
+	a.b3Below = new Set(below.keys());
+	const paint = async (png: Buffer) => Buffer.from(await diffPage!.evaluate(async ([s, rects]) => {
+		const img = new Image();
+		img.src = 'data:image/png;base64,' + s;
+		await img.decode();
+		const cv = document.createElement('canvas');
+		cv.width = img.width; cv.height = img.height;
+		const cx = cv.getContext('2d', { colorSpace: 'srgb' })!;
+		cx.drawImage(img, 0, 0);
+		cx.fillStyle = '#00ff00';
+		for (const r of rects) {
+			const x0 = Math.floor(r.x), y0 = Math.floor(r.y);
+			cx.fillRect(x0, y0, Math.ceil(r.x + r.w) - x0, Math.ceil(r.y + r.h) - y0);
+		}
+		return cv.toDataURL('image/png').split(',')[1];
+	}, [png.toString('base64'), rects] as const), 'base64');
+	a.png = await paint(a.png);
+	b.png = await paint(b.png);
+	a.raw = a.png;
+	b.raw = b.png;
+	result(`B3 ${name} ${a.key}: below the grown folder(s) ${grown.join(', ')}: ${[...below.keys()].join(', ')} masked (restored pass only), the same content in both builds`);
+}
+
+/**
  * B8: a closed folder's preview draws its items as mini tiles (0118fe75, 4f24e2e5; 4bbf1420 a folder inside as a
  * miniature of it) where 3.1 drew bare icons. In every item holding closed folders, each closed folder's preview
  * (.preview-wrap: it and everything in it that paints) — and nothing else — is painted one solid colour in both
@@ -893,7 +962,7 @@ async function maskB8(name: string, a: Shot, b: Shot, sink: Accepted[]): Promise
  */
 const ACCEPTED_RULES = {
 	B1: 'Auto text on a folder with no colour of its own is the theme text (var(--text-primary)), not inherited: inside a coloured folder 3.1 drew the parent\'s text on the theme surface (black on dark slate, ~1.3:1). Changes the text (and currentColor icons) of such a folder when an enclosing folder sets a text colour.',
-	B3: 'A tab-level folder holding a folder, below the 3.2 minimum, is made bigger once at upgrade (ruling E, fix round 1): its minimum counts room for a folder inside it open with one row of its tiles (one inner chrome cell each way per level), which 3.1\'s did not, so it gains those cells (taller and/or wider; shifted left at the tab edge) and the items it then overlapped are pushed down by the editor\'s push rule (ruling K: directly below it, same size and columns, what was below them pushed down after them). Proved by serving the candidate the 3.1 placements of exactly those items: then it draws as 3.1.',
+	B3: 'A tab-level folder holding a folder, below the 3.2 minimum, is made bigger once at upgrade (ruling E, fix round 1): its minimum counts room for a folder inside it open with one row of its tiles (one inner chrome cell each way per level), which 3.1\'s did not, so it gains those cells (taller and/or wider; shifted left at the tab edge) and the items it then overlapped are pushed down by the editor\'s push rule (ruling K: directly below it, same size and columns, what was below them pushed down after them). Proved by serving the candidate the 3.1 placements of exactly those items: then it draws as 3.1 — but for what is below a grown folder in its columns, in that restored pass ONLY (coordinator ruling, Task 107 round 5): there the grown folder is served at its 3.1 size, a state a real upgrade never shows, 3.2 draws it at that saved size (B4) and what is below moves up by a fraction of a pixel, its icons and text drawn afresh; those items are masked (maskB3Below) and left out of B4\'s judgment, each still required in both builds with the same content (text, icon paths, pictures). The real upgrade pass compares them strictly.',
 	B4: 'Saved size everywhere (owner ruling 2026-11-15, Task 38): 3.2 draws every folder at its saved size in view and edit mode. A folder 3.1 drew taller on a narrower screen is now drawn at its saved size, with its contents paged and named in its notes, and what is below it in its columns moves up by as much. Proved per shot (b4.ts judgeB4, unit-tested): the width is below 1920; comparing the drawn boxes, every tab-level item is either unchanged (pixel-identical) or a folder drawn shorter than 3.1 drew it (same left and width) at exactly its saved height (the rows it was SERVED x this screen\'s cell: B3\'s folders at their 3.1 size, the boxes below one item at theirs), and it is higher than 3.1 drew it by exactly what 3.1\'s own rule pushed it down (the most any item above it in its columns shrank or moved up, transitively, ±1 px; nothing above it: in place); a moved item is pixel-identical at a whole-pixel move, and at a sub-pixel move every pixel lies between the baseline pixels at the whole-pixel offsets either side (±2 levels: a resample, never other content). Inside a folder at its saved size: its title-bar strip (its top edge down to the top of its page, its whole width) is pixel-identical, but for the rectangle of its title-bar notes marker when its notes are said there, and then its name, which gives way to that marker (from where the name starts to the marker\'s right edge: coordinator ruling, Task 107 — the below-minimum mark is the intended 3.2 warning, seen here only on a folder the restored pass serves at its 3.1 size, which B3 makes bigger on the upgrade), and the rest of that strip within B5\'s ±2 levels (its rounded top corners are anti-aliased differently once its bar\'s content changes); its page is a first run of the items 3.1 showed, in the same order, never none; each item drawn at 3.1\'s size is at 3.1\'s place and pixel-identical; each item drawn smaller is inside the folder and counted and named by its notes (a folder open in place may instead page its own items); and with fewer items than 3.1 showed it has its page bar, or its notes name and count what is not shown. Every pixel outside all tab-level items is identical. Any other size or place change still fails.',
 	B5: 'Page navigator format (Jonathan, 2026-11-07): the page bar of a tab folder that pages shows the « ‹ … x y z … › » navigator (at most 3 numbers around the current page; « ‹ › » only where there is a page that way). Proved per shot: a 3.1 tab folder pages in it (3.1 draws its page bar) and the candidate draws that folder\'s page bar at the same height; ONLY those page-bar rectangles (the bar as drawn, its buttons included) are masked (one solid colour in both captures), and every other pixel must be identical (or explained by B1–B4) — except anti-aliasing: on a tab where a masked 3.1 bar spills past its own box (a narrow box) at any width, Chromium anti-aliases the rounded corners near it differently once the bar\'s content changes, so there a pixel outside the mask may differ by at most 2 levels per channel (counted and printed per shot); any pixel off by more fails.',
 	B6: 'No "too small" note (R5, batch D2 fix round 1): a tab folder box stored below one item (only an old save served smaller than any import allows — the /below-one-item fixture) no longer shows 3.1\'s red "Too small to show its contents" note in place of its page: 3.2 draws its item smaller inside the box and names it in a note (or, with no room in its body, in its title bar). Proved per shot: ONLY those boxes (bo-a .. bo-d, the union of each as both builds draw it, everything in it that paints included — 3.1\'s note and controls spill past such a box) are masked in both captures, and every other pixel must be identical — except anti-aliasing: the icon strokes of the tiles below those boxes ("Under A–D") are anti-aliased differently at 1280 once 3.1\'s red note above them is gone, so ONLY inside those tiles\' rectangles (as both builds draw them) may a pixel differ by up to 92 levels per channel (counted and printed per tile; reviewed as icon strokes only, 0 at 1024 and 1920); every other pixel of the tab keeps B5\'s rule, and any pixel off by more fails.',
@@ -1186,9 +1255,12 @@ async function explainB4(restored: string[], base: { shots: Shot[] }, cand: { sh
 				try { return await sameShifted(key, what, a.png, b.png, region, -up); } finally { aaTol = keep; }
 			}
 		};
-		const { why, shorter } = await judgeB4(a.rects, b.rects, saved, px);
+		// B3's masked items (restored pass only) are left out of the judgment: masked alike in both captures.
+		const omit = (r: Record<string, ItemBox>) => Object.fromEntries(Object.entries(r).filter(([id]) => !a.b3Below?.has(id)));
+		const ar = omit(a.rects), br = omit(b.rects);
+		const { why, shorter } = await judgeB4(ar, br, saved, px);
 		// Everything outside every tab-level item (both builds' boxes) is exactly the same, over the rows both have.
-		const boxes = [...Object.values(a.rects), ...Object.values(b.rects)];
+		const boxes = [...Object.values(ar), ...Object.values(br)];
 		const out = await diffOutside(a.png, b.png, boxes);
 		if (out.n) why.push(`${out.n} px outside every item differ (first at ${out.first})`);
 		else result(`B4 ${key}: outside every item, ${out.area} px compared, 0 differ`);
@@ -1544,7 +1616,7 @@ for (const src of SOURCES) {
 		await stop();
 
 		const bad = await compare(`inplace-${src.name}`, base, cand, accepted.items);
-		const restored0 = await compare(`inplace-${src.name}-restored`, base, candRestored, accepted.items);
+		const restored0 = await compare(`inplace-${src.name}-restored`, base, candRestored, accepted.items, true);
 		const b4 = await explainB4(restored0, base, candRestored, saved);
 		expect(b4.problems, `in place ${src.name}: every B4 shot differs only by a folder at its saved size and the move up below it`).toEqual([]);
 		accepted.items.push(...b4.items);
@@ -1559,7 +1631,7 @@ for (const src of SOURCES) {
 		const cand = await importAndShoot(browser, 'new', seed.exportFile, `import-${src.name}`, undefined, base.places);
 		alignIds(base, cand, `import-${src.name}`);
 		const bad = await compare(`import-${src.name}`, base, cand, cand.accepted!.items);
-		const restored0 = await compare(`import-${src.name}-restored`, base, cand.restored!, cand.accepted!.items);
+		const restored0 = await compare(`import-${src.name}-restored`, base, cand.restored!, cand.accepted!.items, true);
 		const b4 = await explainB4(restored0, base, cand.restored!, cand.saved!);
 		expect(b4.problems, 'every B4 shot differs only by a folder at its saved size and the move up below it').toEqual([]);
 		cand.accepted!.items.push(...b4.items);
@@ -1672,7 +1744,7 @@ test('the v2 fixture imported directly draws exactly as 3.1.0 draws it', async (
 	const cand = await importAndShoot(browser, 'new', FIX_V2, 'import-v2-fixture', undefined, base.places);
 	alignIds(base, cand, 'import-v2-fixture');
 	const bad = await compare('import-v2-fixture', base, cand, cand.accepted!.items);
-	const restored0 = await compare('import-v2-fixture-restored', base, cand.restored!, cand.accepted!.items);
+	const restored0 = await compare('import-v2-fixture-restored', base, cand.restored!, cand.accepted!.items, true);
 	const b4 = await explainB4(restored0, base, cand.restored!, cand.saved!);
 	expect(b4.problems, 'every B4 shot differs only by a folder at its saved size and the move up below it').toEqual([]);
 	cand.accepted!.items.push(...b4.items);
@@ -1691,7 +1763,7 @@ test('boxes below one item draw exactly as 3.1.0 draws them, but for B6 inside t
 	const cand = await importAndShoot(browser, 'new', FIX_BELOW, 'import-below-one-item', BELOW_ONE_ITEM, base.places);
 	alignIds(base, cand, 'import-below-one-item');
 	const bad = await compare('import-below-one-item', base, cand, cand.accepted!.items);
-	const restored0 = await compare('import-below-one-item-restored', base, cand.restored!, cand.accepted!.items);
+	const restored0 = await compare('import-below-one-item-restored', base, cand.restored!, cand.accepted!.items, true);
 	const b4 = await explainB4(restored0, base, cand.restored!, cand.saved!);
 	expect(b4.problems, 'every B4 shot differs only by a folder at its saved size and the move up below it').toEqual([]);
 	cand.accepted!.items.push(...b4.items);

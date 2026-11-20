@@ -131,22 +131,25 @@ test.describe('global settings groups', () => {
     await expect(subList(page).getByRole('link', { name: 'Advanced', exact: true })).not.toHaveAttribute('aria-current', 'location');
   });
 
-  test('phone (481): the groups are a chip row at the top of the page, and the chips work', async ({ page }) => {
+  // Task 92 (and Task 106's phone width): a phone is 480 px and narrower, and shows dashboards only — Settings says
+  // it needs a bigger screen there (no chip row to reach). At 481 px the groups are the sidebar's sub-list, as on a
+  // wider screen, and the page never scrolls sideways.
+  test('phone (480): Settings says it needs a bigger screen; 481: the groups are the sidebar\'s, no chip row', async ({ page }) => {
+    await page.setViewportSize({ width: 480, height: 844 });
+    await page.goto('/settings/global');
+    await expect(page.getByText('Settings needs a bigger screen.', { exact: false })).toBeVisible({ timeout: 10_000 });
+    await expect(heading(page, 'Server')).toBeHidden();
+    await expect(chips(page)).toBeHidden();
+
     await page.setViewportSize({ width: 481, height: 844 });
     await open(page);
-    await expect(chips(page)).toBeVisible();
-    await expect(subList(page)).toBeHidden();
-    await expect(chips(page).getByRole('link')).toHaveText(GROUPS.map((g) => g.label));
-    // The chip row is above the first group, and the page never scrolls sideways.
-    const rowBox = (await chips(page).boundingBox())!;
-    expect(rowBox.y).toBeLessThan((await heading(page, 'Server').boundingBox())!.y);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-    for (const g of [...GROUPS.slice(1), GROUPS[0]]) {
-      const chip = chips(page).getByRole('link', { name: g.label, exact: true });
-      await chip.click();
+    await expect(chips(page)).toBeHidden();
+    await expect(subList(page)).toBeVisible();
+    await expect(subList(page).getByRole('link')).toHaveText(GROUPS.map((g) => g.label));
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+    for (const g of [GROUPS[GROUPS.length - 1], GROUPS[0]]) {
+      await subList(page).getByRole('link', { name: g.label, exact: true }).click();
       await expectHeadingShown(page, g.label);
-      await expectCurrent(chips(page), g.label);
-      await expect(chip).toBeInViewport();
       await expect(page).toHaveURL(new RegExp(`#${g.id}$`));
     }
   });

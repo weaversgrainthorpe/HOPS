@@ -143,7 +143,7 @@ test.describe('the new copy is shown', () => {
     await tabRow.click();
     await dlg.getByRole('button', { name: 'Copy', exact: true }).click();
     await expect(dlg).toBeHidden();
-    const msg = toastWith(page, /on the tab ‘Spare’/).last();
+    const msg = toastWith(page, /on the tab "Spare"/).last();
     await expect(msg).toBeVisible();
     await expect(page.locator(`[data-tab-button="${f.id('tab0')}"]`)).toHaveAttribute('aria-selected', 'true');
     await msg.getByRole('button', { name: 'Show' }).click();
