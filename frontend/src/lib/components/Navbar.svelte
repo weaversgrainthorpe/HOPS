@@ -83,11 +83,15 @@
     else untrack(() => forgetLatestVersion());
   });
   let newerDot = $derived(showsNewerDot($latestVersion, $isAuthenticated));
+  // A narrow screen (480 px and narrower, Task 92): dashboards only, so no gear, no sign in or out, no Edit
+  // and no Export; ☰ holds Text size, Theme, Help and About.
+  const phone = $derived($phoneScreen);
   // The page the sign-in dialog was opened on (null: closed). The dialog belongs to that page:
   // navigating anywhere else (Back, a link, /settings with its own dialog) closes it, so it can
   // never sign in to edit a different dashboard or stack on Settings' own sign-in dialog.
   let loginPath = $state<string | null>(null);
-  let showLogin = $derived(loginPath !== null && loginPath === currentPath && isDashboardPage);
+  // A narrow screen (480 px and narrower) never signs in: phones show dashboards only (Task 92).
+  let showLogin = $derived(loginPath !== null && loginPath === currentPath && isDashboardPage && !phone);
   $effect(() => {
     if (loginPath !== null && loginPath !== currentPath) loginPath = null;
   });
@@ -256,8 +260,10 @@
   let titleText = $derived(showCenter ? centerTitle || pageDashboard?.name || '' : '');
   /** Signed in, on a dashboard, the title is the switcher; signed out it is plain text.
    *  With the title hidden (the header's showCenter off), an admin still gets the switcher — a compact
-   *  "Dashboards ▾" in the title's place; signed out, nothing is there. */
-  let showSwitcher = $derived($isAuthenticated && isDashboardPage);
+   *  "Dashboards ▾" in the title's place; signed out, nothing is there.
+   *  A narrow screen (Task 92, owner ruling 2026-11-20): the title is the switcher for everyone, signed in
+   *  or not (every dashboard is open to viewers); with the title hidden there is none, for anyone. */
+  let showSwitcher = $derived(isDashboardPage && (phone ? !!titleText : $isAuthenticated));
   $effect(() => {
     if (!showSwitcher) untrack(() => closeSwitcher());
   });
@@ -269,9 +275,9 @@
   // the next paint (a ResizeObserver callback, then microtasks), so no level flashes. The bar's width
   // never depends on the level, so this never loops. Nothing is hidden or moved into a menu but the
   // levels' own (least useful first); the text-size buttons never hide from a wider screen's bar. On a
-  // phone (480 px and narrower, Task 91) the text size, theme, edit, Help, About and Sign out live in the
-  // ☰ menu instead (text size always there, so a user who enlarged the text can always make it smaller);
-  // the levels then only take the gaps, the version and the title's size.
+  // phone (480 px and narrower, Task 91) the text size, theme, Help and About live in the ☰ menu instead
+  // (text size always there, so a user who enlarged the text can always make it smaller); the levels then
+  // only take the gaps, the version and the title's size.
   const MAX_COMPACT = 7;
   let navContentEl = $state<HTMLElement | null>(null);
   let titleEl = $state<HTMLElement | null>(null);
@@ -358,12 +364,11 @@
     };
   });
   // ---- phones (480 px and narrower, the bar's phone width): one ☰ menu (Task 91) holds Text size, Theme,
-  // Edit, Help, About and Sign out, so the bar keeps only the logo, the status dot, the title, Home/Away,
-  // Search, ☰ and the gear. It copies the dashboard switcher above: Enter, Space or ArrowDown opens it on its
-  // first item (ArrowUp on the last); the arrows, Home and End move (wrapping); Escape closes it and focus
+  // Help and About, so the bar keeps only the logo, the status dot, the title, Home/Away, Search and ☰
+  // (Task 92: a narrow screen shows dashboards only, no editing, Settings or signing in). It copies the
+  // dashboard switcher above: Enter, Space or ArrowDown opens it on its first item (ArrowUp on the last); the arrows, Home and End move (wrapping); Escape closes it and focus
   // returns to ☰; Tab, a press outside, another page or a wider screen closes it. The text-size buttons
   // keep it open (a user often steps more than once); every other item closes it and acts.
-  const phone = $derived($phoneScreen);
   let navMenuOpen = $state(false);
   let navMenuBtn = $state<HTMLButtonElement | null>(null);
   let navMenuEl = $state<HTMLElement | null>(null);
@@ -587,8 +592,8 @@
       </button>
 
       {#if phone}
-        <!-- A phone: one ☰ menu for Text size, Theme, Edit, Help, About and Sign out (Task 91). Its look and keys
-             are the dashboard switcher's. -->
+        <!-- A phone: one ☰ menu for Text size, Theme, Help and About (Tasks 91 and 92). Its look and keys are
+             the dashboard switcher's. -->
         <div class="nav-menu">
           <button
             type="button"
@@ -657,31 +662,6 @@
                 <span class="switcher-mark" aria-hidden="true"><Icon icon={themeIcon} width="18" height="18" /></span>
                 <span class="switcher-name">Theme</span>
               </button>
-              {#if showPencil && ($isAuthenticated || $editMode)}
-                <button
-                  type="button"
-                  role="menuitem"
-                  tabindex="-1"
-                  class="switcher-item nav-menu-item"
-                  aria-disabled={$editEntry?.busy === true}
-                  aria-busy={$editEntry?.busy === true}
-                  title={$editEntry?.busy ? 'Loading the other dashboards…' : undefined}
-                  onclick={() => {
-                    if ($editEntry?.busy) return;
-                    closeNavMenu();
-                    handlePencil();
-                  }}
-                >
-                  <span class="switcher-mark" aria-hidden="true">
-                    {#if $editEntry?.busy}
-                      <Icon icon="mdi:loading" width="18" height="18" class="spin" />
-                    {:else}
-                      <Icon icon={$editMode ? 'mdi:pencil-off' : 'mdi:pencil'} width="18" height="18" />
-                    {/if}
-                  </span>
-                  <span class="switcher-name">{$editMode ? 'Stop editing' : 'Edit dashboard'}</span>
-                </button>
-              {/if}
               {#if $isAuthenticated}
                 <button type="button" role="menuitem" tabindex="-1" class="switcher-item nav-menu-item" onclick={fromMenu(() => (showHelp = true))}>
                   <span class="switcher-mark" aria-hidden="true"><Icon icon="mdi:help-circle-outline" width="18" height="18" /></span>
@@ -699,10 +679,6 @@
                   <span class="switcher-mark" aria-hidden="true"><Icon icon="mdi:information-outline" width="18" height="18" /></span>
                   <span class="switcher-name">{ABOUT_LABEL}</span>
                   {#if newerDot}<span class="menu-dot" aria-hidden="true"></span>{/if}
-                </button>
-                <button type="button" role="menuitem" tabindex="-1" class="switcher-item nav-menu-item" onclick={fromMenu(handleLogout)}>
-                  <span class="switcher-mark" aria-hidden="true"><Icon icon="mdi:logout" width="18" height="18" /></span>
-                  <span class="switcher-name">Sign out</span>
                 </button>
               {/if}
             </div>
@@ -792,7 +768,7 @@
       {/if}
 
       <!-- Settings is the admin home; logged out, it asks for the password in place. -->
-      {#if showGear}
+      {#if showGear && !phone}
         <a href="/settings" class="admin-link" title="Settings" aria-label="Settings">
           <Icon icon="mdi:cog" width="32" height="32" />
           {#if $isAuthenticated}
@@ -1280,9 +1256,9 @@
     }
   }
 
-  /* Mobile portrait (480 px and narrower): Text size, Theme, Edit, Help, About and Sign out are in the ☰
-     menu (Task 91; the `phone` flag in the script uses this same width). The HOPS wordmark drops (the logo
-     image is still there for branding). */
+  /* Mobile portrait (480 px and narrower): Text size, Theme, Help and About are in the ☰ menu, and there is
+     no gear, sign out or Edit (Tasks 91 and 92; the `phone` flag in the script uses this same width). The
+     HOPS wordmark drops (the logo image is still there for branding). */
   @media (max-width: 480px) {
     .nav-content {
       padding: 0 0.5rem;
@@ -1301,7 +1277,6 @@
        on ~400px phones. Icons stay at their native 32px — leaves a clean
        4px ring of padding inside each button. */
     .search-btn,
-    .admin-link,
     .nav-menu-btn {
       width: 40px;
       height: 40px;
@@ -1511,11 +1486,6 @@
     font: inherit;
     text-align: left;
     cursor: pointer;
-  }
-
-  .nav-menu-item[aria-disabled='true'] {
-    opacity: var(--disabled-opacity);
-    cursor: progress;
   }
 
   /* Text size: its word, then the same two 40 px buttons as the bar's, which keep the menu open. */

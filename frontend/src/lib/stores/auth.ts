@@ -1,7 +1,8 @@
 import { writable, derived, get } from 'svelte/store';
 import { login as apiLogin, logout as apiLogout, checkAuth, setSessionExpiredHandler, LoginError } from '$lib/utils/api';
 import { toast } from './toast';
-import { logError } from '$lib/utils/errors';
+import { logError, errorReason, endSentence } from '$lib/utils/errors';
+import { phoneScreen } from './phoneScreen';
 import { end as endEditSession } from './editSession';
 import { signedOutButtonsHidden, config, loadConfig, forgetSignedInView } from './config';
 import { isInstalledApp } from '$lib/utils/installedApp';
@@ -113,7 +114,8 @@ setSessionExpiredHandler(() => {
   authFailure.set(null);
   isAuthenticated.set(false);
   mustChangePassword.set(false);
-  toast.info(signedOutMessage(!get(signedOutButtonsHidden) || isInstalledApp()));
+  // A narrow screen has no gear (Task 92): the /settings address is the way back in (on a bigger screen).
+  toast.info(signedOutMessage(!get(phoneScreen) && (!get(signedOutButtonsHidden) || isInstalledApp())));
   const target = typeof window !== 'undefined' ? sessionExpiredRedirect(window.location.pathname) : null;
   if (target) {
     // Defer slightly so any pending per-page error handling can show
@@ -218,6 +220,33 @@ export async function login(username: string, password: string, opts: { quietErr
     return false;
   } finally {
     isLoggingIn.set(false);
+  }
+}
+
+/** What a touch phone says once its session has been signed out (Task 92). */
+export const PHONE_SIGNED_OUT_TEXT =
+  "You've been signed out. On a phone, HOPS shows your dashboards. To change things, use a tablet or computer.";
+
+/**
+ * Sign a touch phone out (Task 92: a phone shows dashboards only), through the same logout call as Sign out.
+ * Nothing is asked: an edit in progress is parked (kept in memory, ParkedDraftBanner) as when a session ends.
+ * The phone's controls are hidden whatever the answer; a failure says so plainly, never silently.
+ */
+export async function signOutPhone(): Promise<void> {
+  try {
+    await apiLogout();
+    toast.info(PHONE_SIGNED_OUT_TEXT, 10000);
+  } catch (error) {
+    if (error instanceof Error && error.message === 'SESSION_EXPIRED') {
+      // HOPS says this session had already ended: signed out, as asked (the session-ended note shows too).
+      toast.info(PHONE_SIGNED_OUT_TEXT, 10000);
+    } else {
+      logError('Logout', error);
+      toast.error(`Couldn't sign this phone out: ${endSentence(errorReason(error))}`);
+    }
+  } finally {
+    isAuthenticated.set(false);
+    mustChangePassword.set(false);
   }
 }
 

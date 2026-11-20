@@ -160,9 +160,12 @@ test('the theme button on Settings changes the one theme: Settings and dashboard
   await expect(page.locator('html')).toHaveAttribute('data-theme', other.toLowerCase());
 });
 
-for (const width of [375, 320]) test(`${width} px: Settings' bar fits, with text size and theme in its ☰ menu`, async ({ page }) => {
+for (const width of [375, 320]) test(`${width} px: Settings shows the bigger-screen panel; its bar fits, with text size and theme in its ☰ menu`, async ({ page }) => {
   await page.setViewportSize({ width, height: 812 });
-  await open(page, '/settings/dashboards', 'Dashboards');
+  // A phone shows dashboards only (Task 92): every Settings page is one plain panel.
+  await page.goto('/settings/dashboards');
+  await expect(page.getByText('Settings needs a bigger screen. Open HOPS on a tablet or computer to change things.')).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Settings sections' })).toHaveCount(0);
   // A phone's page width (its scrollbar overlays the page).
   await setUsableWidth(page, width, 812);
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.getBoundingClientRect().width), { message: 'no sideways page scroll' }).toBeLessThanOrEqual(0);

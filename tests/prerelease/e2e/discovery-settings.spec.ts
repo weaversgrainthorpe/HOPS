@@ -174,12 +174,12 @@ test.describe('Discovery is a normal Settings section', () => {
 	});
 
 	test('phone: the section menu is on top and Discovery is current on a sub-page', async ({ page }) => {
-		await page.setViewportSize({ width: 390, height: 844 });
+		await page.setViewportSize({ width: 481, height: 844 });
 		await page.goto('/settings/discovery/diagnostics');
 		await expectDiscoveryPage(page, /\/settings\/discovery\/diagnostics$/, 'Diagnostics');
 		const menu = (await sidebar(page).boundingBox())!;
 		const h2 = (await page.locator('h2.section-title').boundingBox())!;
 		expect(menu.y + menu.height).toBeLessThanOrEqual(h2.y);
-		expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+		expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(481);
 	});
 });

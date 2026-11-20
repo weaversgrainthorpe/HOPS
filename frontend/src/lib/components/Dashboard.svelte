@@ -23,6 +23,7 @@
   import { sizeOf } from '$lib/layout/geometry';
   import DashboardEditModal from './editor/DashboardEditModal.svelte';
   import EditToolbar from './editor/EditToolbar.svelte';
+  import { phoneScreen } from '$lib/stores/phoneScreen';
   import SelectionBar from './editor/SelectionBar.svelte';
   import UnknownFieldsNotice from './editor/UnknownFieldsNotice.svelte';
   import EditorDialogs from './editor/EditorDialogs.svelte';
@@ -905,6 +906,8 @@
 
   {#if editing}
     {#if draft}
+      <!-- Never on a narrow screen (Task 92): dashboards only there. -->
+      {#if !$phoneScreen}
       <EditToolbar
         tabId={activeTabId ?? ''}
         onAddTab={handleAddTab}
@@ -913,6 +916,7 @@
         {tabBackground}
         onReach={onToolbarReach}
       />
+      {/if}
       {#if typeof dashboard.revision === 'number'}
         <UnknownFieldsNotice dashboardId={dashboard.id} revision={dashboard.revision} />
       {/if}

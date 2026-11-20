@@ -133,21 +133,21 @@ test('fields in the tile, folder, tab and dashboard dialogs: one look, 16px or m
   await page.evaluate(() => localStorage.removeItem('hops_text_size'));
 });
 
-test('on a phone (375px) the fields stay 16px or more, and nothing scrolls sideways', async ({ page, context }) => {
+test('at 481 px, the narrowest screen that edits (a phone shows dashboards only), the fields stay 16px or more, and nothing scrolls sideways', async ({ page, context }) => {
   const d = await importDash(page, context);
-  // Edit mode needs a wider screen to start; the open dialog then goes to phone width.
+  // Edit mode starts wide; the open dialog then goes to 481 px.
   await page.setViewportSize({ width: 1024, height: 800 });
   await enterEdit(page, d.path);
   const tile = await editNode(page, d.id('a'), 'Edit tile');
-  await page.setViewportSize({ width: 375, height: 800 });
+  await page.setViewportSize({ width: 481, height: 800 });
   await expect(tile).toBeVisible();
-  await expectOneLook(tile, 'Edit tile at 375px', 16);
+  await expectOneLook(tile, 'Edit tile at 481px', 16);
   const sideways = await tile.evaluate((el) => {
     const body = el.querySelector<HTMLElement>('.modal-body, [class*="body"]') ?? el;
     return body.scrollWidth - body.clientWidth;
   });
   expect(sideways, 'the dialog does not scroll sideways').toBeLessThanOrEqual(1);
-  if (SHOTS) await tile.screenshot({ path: path.join(SHOTS, 'task-55-tile-fields-375.png') });
+  if (SHOTS) await tile.screenshot({ path: path.join(SHOTS, 'task-55-tile-fields-481.png') });
 });
 
 test('a Colour background uses the swatch picker; a stored non-swatch colour keeps its own swatch', async ({ page, context }) => {

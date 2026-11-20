@@ -97,9 +97,9 @@ test.describe('Discovery sub-menu (desktop)', () => {
   });
 });
 
-test.describe('Discovery sub-menu (phone, 390)', () => {
+test.describe('Discovery sub-menu (phone, 481)', () => {
   test.beforeEach(async ({ page }) => {
-    await page.setViewportSize({ width: 390, height: 800 });
+    await page.setViewportSize({ width: 481, height: 800 });
   });
 
   test('the sidebar list is hidden; a chip row on the page does the job', async ({ page }) => {

@@ -5,9 +5,6 @@
    * reachable by keyboard; hosts show it on hover or keyboard focus and it is always shown on
    * touch (hover: none). Its pointerdown is left alone so a press on it still drags the item;
    * only its click (and double-click) stop here, so editing never also selects or switches.
-   *
-   * `options` (a phone's editing canvas, Task 91): the same button in the same spot, as ⋯ ("Options for
-   * <name>"): its click opens the item's menu at the button (the menu has Edit… and the rest).
    */
   import Icon from '@iconify/svelte';
   import { cornerHandleFit } from '$lib/editor/handleFit';
@@ -15,10 +12,7 @@
   interface Props {
     /** The item's name, for the accessible label "Edit <name>". */
     name: string;
-    /** Its click; the button is passed (a ⋯ opens the item's menu at it). */
-    onEdit: (button: HTMLElement) => void;
-    /** Draw it as ⋯ "Options for <name>" (a phone's editing canvas) in place of the pencil. */
-    options?: boolean;
+    onEdit: () => void;
     /** Optional visible text beside the pencil (the "Dashboard" handle). */
     label?: string;
     /**
@@ -29,7 +23,7 @@
     /** Tab order: 0 (default) is a Tab stop; -1 for a roving group's other members. */
     tabindex?: 0 | -1;
   }
-  let { name, onEdit, label, placement = 'corner', tabindex = 0, options = false }: Props = $props();
+  let { name, onEdit, label, placement = 'corner', tabindex = 0 }: Props = $props();
 
   /**
    * A corner handle is sized to its host, inside its top-right corner and never over the host's
@@ -62,7 +56,7 @@
       destroy: () => ro?.disconnect()
     };
   }
-  const aria = $derived(`${options ? 'Options for' : 'Edit'} ${name?.trim() ? name : 'Untitled'}`);
+  const aria = $derived(`Edit ${name?.trim() ? name : 'Untitled'}`);
 
   /**
    * Real (non-delegated) listeners, so stopPropagation keeps the click and double-click from
@@ -74,7 +68,7 @@
     const click = (e: Event) => {
       e.preventDefault();
       e.stopPropagation();
-      onEdit(el);
+      onEdit();
     };
     const stop = (e: Event) => e.stopPropagation();
     el.addEventListener('click', click);
@@ -92,17 +86,14 @@
   type="button"
   class="edit-handle {placement}"
   class:labelled={!!label}
-  class:options
   data-edit-handle
-  data-options-handle={options ? '' : undefined}
-  aria-haspopup={options ? 'menu' : undefined}
   {tabindex}
   aria-label={aria}
   title={aria}
   use:ownEvents
   use:fitCorner={placement === 'corner' && !label}
 >
-  <Icon icon={options ? 'mdi:dots-horizontal' : 'mdi:pencil'} width="16" />
+  <Icon icon="mdi:pencil" width="16" />
   {#if label}<span class="text">{label}</span>{/if}
 </button>
 
@@ -159,11 +150,6 @@
   :global(*:focus-within:not(:has([data-node-id]:focus-within))) > .edit-handle,
   .edit-handle:focus,
   .edit-handle.labelled {
-    opacity: 1;
-    pointer-events: auto;
-  }
-  /* ⋯ on a phone's editing canvas: always shown (it is the item's only control there, Task 91). */
-  .edit-handle.options {
     opacity: 1;
     pointer-events: auto;
   }

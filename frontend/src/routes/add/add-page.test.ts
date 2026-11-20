@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render, screen, waitFor, fireEvent } from '@testing-library/svelte';
 
 // Add to HOPS writes a whole dashboard from the store: it must never save from the signed-out view
@@ -195,4 +195,32 @@ describe("Add to HOPS and the page's own icon", () => {
     await waitFor(() => expect(screen.getByRole('alert').textContent).toContain("The tile was not added: The page's icon couldn't be saved"));
     expect(api.saveDashboardV3).not.toHaveBeenCalled();
   });
+});
+
+// Task 92: a narrow screen (480 px and narrower) shows dashboards only: Add to HOPS shows the plain panel,
+// and the sign-in dialog never opens there.
+describe('Add to HOPS on a narrow screen', () => {
+  const realMatchMedia = window.matchMedia;
+  beforeEach(() => {
+    window.matchMedia = ((query: string) => ({
+      ...realMatchMedia(query),
+      matches: query === '(max-width: 480px)',
+      addEventListener: () => {},
+      removeEventListener: () => {}
+    })) as typeof window.matchMedia;
+  });
+  afterEach(() => {
+    window.matchMedia = realMatchMedia;
+  });
+
+  for (const signedIn of [false, true]) {
+    it(`${signedIn ? 'signed in' : 'signed out'}: the panel, no form and no sign-in dialog`, () => {
+      isAuthenticated.set(signedIn);
+      config.set(whole());
+      render(AddPage);
+      expect(screen.getByTestId('needs-bigger-screen').textContent).toContain('Adding a page to HOPS needs a bigger screen.');
+      expect(screen.queryByRole('form', { name: 'Add to HOPS' })).toBeNull();
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+  }
 });

@@ -258,15 +258,15 @@ for (const viewport of [
 test.describe('edit mode keeps your place (phone width)', () => {
   test.use({ viewport: { width: 600, height: 900 } });
 
-  // A phone has no pencil (hidden at 480 px and under): edit mode started on a wider screen ends there
-  // by the idle timeout, which must keep the place too.
-  test('the idle timeout on a phone-width screen keeps the tile where it was', async ({ page, context }) => {
+  // The narrowest screen that edits (481 px: a phone, 480 px and under, shows dashboards only, Task 92): edit
+  // mode started on a wider screen ends there by the idle timeout, which must keep the place too.
+  test('the idle timeout on the narrowest editing screen keeps the tile where it was', async ({ page, context }) => {
     await page.clock.install();
     const f = await importTall(page, context);
     await page.goto(f.path);
     await expect(node(page, f.id('target'))).toBeVisible();
     await enterEdit(page);
-    await page.setViewportSize({ width: 390, height: 844 });
+    await page.setViewportSize({ width: 481, height: 844 });
     await flourishesDone(page);
     await page.evaluate((sel) => {
       const el = document.querySelector(sel)!;
@@ -276,7 +276,7 @@ test.describe('edit mode keeps your place (phone width)', () => {
     const before = await targetTop(page, f);
     await page.clock.fastForward('16:00');
     await expect(toolbar(page)).toHaveCount(0);
-    await expectInPlace(page, f, before, 'the idle timeout at phone width');
+    await expectInPlace(page, f, before, 'the idle timeout at 481 px');
   });
 });
 
@@ -331,8 +331,6 @@ test.describe('edit mode on or off moves nothing with the tabs kept at the top',
       await same('entering edit mode again');
       await node(page, f.id('target')).hover();
       const box = node(page, f.id('target')).locator(':scope > [data-tick-box]');
-      // (600 px is not a phone: its tick boxes show as on a computer; Task 91's ⋯ is 480 px and narrower.)
-      await expect(node(page, f.id('target')).locator(':scope > [data-options-handle]')).toHaveCount(0);
       await box.click();
       await expect(box).toHaveAttribute('aria-checked', 'true');
       await expect(page.getByRole('toolbar', { name: 'Selection' })).toBeVisible();

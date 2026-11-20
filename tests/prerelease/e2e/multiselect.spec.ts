@@ -458,12 +458,12 @@ test.describe('multi-select on a computer', () => {
   });
 });
 
-test.describe('multi-select on a 390 x 844 phone', () => {
-  // Editing starts on a wider touch screen and the window is then narrowed to 390 x 844, still editing
-  // (on a phone, Edit is also in the bar's ☰ menu: phone-text-size.spec.ts).
+test.describe('multi-select on a 481 x 844 touch screen (the narrowest that edits)', () => {
+  // A phone (480 px and narrower) shows dashboards only (Task 92), so this is the narrowest touch screen that
+  // edits: editing starts on a wider touch screen and the window is then narrowed to 481 x 844, still editing.
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 820, height: 1180 } });
 
-  test('phone width 390x844: ⋯ › Tick starts ticking and the tick boxes show, the bar scrolls sideways without moving tiles or covering row 1, tap tick toggles', async ({ page, context }) => {
+  test('481x844 touch: tick boxes visible, the bar scrolls sideways without moving tiles or covering row 1, tap tick toggles', async ({ page, context }) => {
     // The bar is one row, at most 28px tall, that scrolls sideways; it covers nothing of the first
     // row and takes no layout room, so nothing moves under the finger.
     const f = await importDash(page, context, 'Phone', (id) => [
@@ -476,7 +476,7 @@ test.describe('multi-select on a 390 x 844 phone', () => {
     expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true);
     await page.getByRole('button', { name: 'Enter edit mode' }).tap();
     await expect(editBar(page)).toBeVisible();
-    await page.setViewportSize({ width: 390, height: 844 });
+    await page.setViewportSize({ width: 481, height: 844 });
     await expect(editBar(page)).toBeVisible();
     await expect(node(page, f.id('a'))).toBeVisible();
 
@@ -490,16 +490,12 @@ test.describe('multi-select on a 390 x 844 phone', () => {
       prev = cur;
       return same;
     }, { message: 'the layout settles after the resize' }).toBe(true);
-    // A phone (Task 91): one ⋯ per tile and no tick box while nothing is ticked.
-    await expect(page.locator('.tab-canvas [data-tick-box]')).toHaveCount(0);
-    for (const name of ['Alpha', 'Bravo', 'Charlie', 'Delta']) await expect(page.getByRole('button', { name: `Options for ${name}`, exact: true })).toBeVisible();
+    // Tick boxes are always shown on touch, without any hover.
+    for (const id of all) await expect(tickBox(page, id)).toHaveCSS('opacity', '1');
     const before = await Promise.all(all.map((id) => box(node(page, id))));
 
-    // ⋯ › Tick ticks it; then every tile's tick box shows (always, on touch, without any hover).
-    await page.getByRole('button', { name: 'Options for Alpha', exact: true }).tap();
-    await page.getByRole('menu', { name: 'Tile actions: Alpha' }).getByRole('menuitem', { name: 'Tick' }).tap();
+    await tickBox(page, f.id('a')).tap();
     await expect(tickBox(page, f.id('a'))).toHaveAttribute('aria-checked', 'true');
-    for (const id of all) await expect(tickBox(page, id)).toHaveCSS('opacity', '1');
     await expect(selectionBar(page)).toContainText('1 selected');
     await tickBox(page, f.id('b')).tap();
     await expect(tickBox(page, f.id('b'))).toHaveAttribute('aria-checked', 'true');
@@ -537,7 +533,7 @@ test.describe('multi-select on a 390 x 844 phone', () => {
     await selectionBar(page).evaluate((el) => { el.scrollLeft = el.scrollWidth; });
     const clear = selectionBar(page).getByRole('button', { name: 'Clear (Esc)' });
     const cb = await box(clear);
-    expect(cb.x + cb.width).toBeLessThanOrEqual(390 + 0.5);
+    expect(cb.x + cb.width).toBeLessThanOrEqual(481 + 0.5);
     expect(cb.x).toBeGreaterThanOrEqual(-0.5);
 
     // A second tap on a tick box unticks it; the last one off hides the bar.
@@ -546,8 +542,6 @@ test.describe('multi-select on a 390 x 844 phone', () => {
     await expect(selectionBar(page)).toContainText('1 selected');
     await tickBox(page, f.id('b')).tap();
     await expect(selectionBar(page)).toHaveCount(0);
-    // Nothing ticked: only the ⋯ buttons again.
-    await expect(page.locator('.tab-canvas [data-tick-box]')).toHaveCount(0);
     expect(errors).toEqual([]);
   });
 });

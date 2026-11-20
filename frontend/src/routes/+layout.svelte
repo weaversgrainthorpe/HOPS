@@ -16,6 +16,7 @@
 	import { initAuth, mustChangePassword, pageHasOutageNotice, sessionUnsettled } from '$lib/stores/auth';
 	import { isBackendOffline } from '$lib/stores/backendStatus';
 	import { initEditModeIdleWatcher } from '$lib/stores/editModeIdleWatcher';
+	import { initNarrowScreenWatcher } from '$lib/stores/narrowScreen';
 	import { initNetworkWatcher } from '$lib/stores/network';
 	import { recoverFromOutage } from '$lib/stores/outageRecovery';
 	import { startOfflineCopy } from '$lib/stores/offlineCopy';
@@ -104,6 +105,8 @@
 		initNetworkWatcher(recoverFromOutage);
 		void startOfflineCopy();
 		initEditModeIdleWatcher();
+		// A narrow screen shows dashboards only: no editing there, and a touch phone is signed out (Task 92).
+		const stopNarrow = initNarrowScreenWatcher();
 		// A setting changed in another tab shows here when this tab is back (visible or focused).
 		const stopReturnRefresh = refreshSettingsOnReturn();
 		const stopAnimationsReturn = reloadAnimationsOnReturn(settingsReturn);
@@ -112,6 +115,7 @@
 			stopLease();
 			stopReturnRefresh();
 			stopAnimationsReturn();
+			stopNarrow();
 		};
 	});
 

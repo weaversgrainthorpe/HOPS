@@ -215,8 +215,9 @@ test.describe('the dashboard switcher', () => {
       await page.goto(sc.path);
       await expect(page.locator('.tab-canvas [data-node-id]').first()).toBeVisible();
       for (const editing of [false, true]) {
-        if (editing) await enterEdit(page); // at 1920 (phones have no pencil); edit mode stays on at 375
-        for (const width of [1920, 1416, 1280, 375]) {
+        if (editing) await enterEdit(page); // at 1920
+        // A phone (375) shows dashboards only (Task 92): no editing there, so edit mode is checked down to 1280.
+        for (const width of editing ? [1920, 1416, 1280] : [1920, 1416, 1280, 375]) {
           await page.setViewportSize({ width, height: 900 });
           const label = `${total} dashboards, ${editing ? 'edit' : 'view'} at ${width}`;
           // 375: "v3 Showcase" + the chevron cannot be centred beside a phone's controls, and since it has
@@ -228,8 +229,8 @@ test.describe('the dashboard switcher', () => {
           await expect(switcher(page)).toHaveAccessibleName('v3 Showcase — switch dashboard');
           await expect(page.locator('.navbar .center-title')).toHaveText('v3 Showcase');
           await menuHolds(page, names, 'v3 Showcase', label);
-          await page.getByRole('link', { name: 'Settings' }).click({ trial: true, timeout: 3000 });
           if (width > 480) {
+            await page.getByRole('link', { name: 'Settings' }).click({ trial: true, timeout: 3000 });
             await page.getByRole('button', { name: editing ? 'Exit edit mode' : 'Enter edit mode' }).click({ trial: true, timeout: 3000 });
             await page.getByRole('button', { name: 'Sign out' }).click({ trial: true, timeout: 3000 });
             await expect(page.locator('.navbar .logo img'), `${label}: logo`).toBeVisible();
@@ -241,6 +242,10 @@ test.describe('the dashboard switcher', () => {
             await page.getByRole('button', { name: 'Increase text size' }).click({ trial: true, timeout: 3000 });
           } else {
             await page.locator('.navbar').getByRole('button', { name: 'Menu', exact: true }).click({ trial: true, timeout: 3000 });
+            // No gear, pencil or Sign out on a phone.
+            await expect(page.locator('.navbar').getByRole('link', { name: 'Settings' })).toHaveCount(0);
+            await expect(page.locator('.navbar').getByRole('button', { name: 'Enter edit mode' })).toHaveCount(0);
+            await expect(page.locator('.navbar').getByRole('button', { name: 'Sign out' })).toHaveCount(0);
           }
         }
         await page.setViewportSize({ width: 1920, height: 900 });
@@ -415,22 +420,17 @@ test.describe('the dashboard switcher', () => {
   // any title to sit in the exact centre at 375: a short title stays whole, as near the centre as that
   // side allows (barHolds' strict: false) and never more than PHONE_MAX_OFF from it, and the switcher's
   // menu still holds.
-  test('on a phone (375), a short title is whole and as near the centre as the controls allow — signed in (the switcher) and signed out, view and edit', async ({ page, context, browser }) => {
+  test('on a phone (375), a short title is whole and as near the centre as the controls allow — the switcher, signed in and signed out', async ({ page, context, browser }) => {
     await dashboards(page, context, 4);
     const sample = (await ordered(page)).find((d) => d.name === 'Sample')!;
     await page.setViewportSize({ width: 1920, height: 900 });
     await page.goto(sample.path);
     await expect(switcher(page)).toHaveAccessibleName('Sample — switch dashboard');
-    for (const editing of [false, true]) {
-      if (editing) {
-        await page.setViewportSize({ width: 1920, height: 900 });
-        await enterEdit(page);
-      }
-      // A 375 px phone's page (its scrollbar overlays it), not a 375 px window less a desktop scrollbar's gutter.
-      await setUsableWidth(page, 375, 800);
-      await barHolds(page, `signed in, ${editing ? 'edit' : 'view'} at 375`, { strict: false, maxOff: PHONE_MAX_OFF });
-      await menuHolds(page, (await ordered(page)).map((d) => d.name), 'Sample', `signed in, ${editing ? 'edit' : 'view'} at 375`);
-    }
+    // A 375 px phone's page (its scrollbar overlays it), not a 375 px window less a desktop scrollbar's gutter.
+    // (No editing on a phone: Task 92.)
+    await setUsableWidth(page, 375, 800);
+    await barHolds(page, 'signed in at 375', { strict: false, maxOff: PHONE_MAX_OFF });
+    await menuHolds(page, (await ordered(page)).map((d) => d.name), 'Sample', 'signed in at 375');
     const { page: anon, ctx } = await anonPage(browser);
     try {
       await anon.setViewportSize({ width: 375, height: 800 });
@@ -438,23 +438,27 @@ test.describe('the dashboard switcher', () => {
       await setUsableWidth(anon, 375, 800);
       await expect(anon.locator('.navbar .center-title')).toHaveText('Sample');
       await barHolds(anon, 'signed out at 375', { strict: false, maxOff: PHONE_MAX_OFF });
+      // A phone: the switcher for everyone (Task 92), listing every dashboard.
+      await expect(switcher(anon)).toHaveAccessibleName('Sample — switch dashboard');
+      await menuHolds(anon, (await ordered(page)).map((d) => d.name), 'Sample', 'signed out at 375');
     } finally {
       await closeContext(ctx);
     }
   });
 
-  test('signed out: a plain title, centred — no switcher, no menu, no link row', async ({ page, context, browser }) => {
+  test('signed out, wider than a phone: a plain title, centred — no switcher, no menu, no link row', async ({ page, context, browser }) => {
     const sc = await dashboards(page, context, 8);
     const { page: anon, ctx } = await anonPage(browser);
     try {
-      for (const width of [1920, 1416, 1280, 375]) {
+      // (On a phone the title is the switcher for everyone: the 375 test above.)
+      for (const width of [1920, 1416, 1280]) {
         await anon.setViewportSize({ width, height: 900 });
         if (width === 1920) await anon.goto(sc.path);
         await expect(anon.locator('.navbar .center-title')).toHaveText('v3 Showcase');
         await expect(anon.locator('.navbar .center-title').getByRole('button'), `${width}: no switcher`).toHaveCount(0);
         await expect(anon.locator('.navbar').getByRole('button', { name: /switch dashboard/ })).toHaveCount(0);
         await expect(anon.locator('.navbar .nav-center [aria-haspopup]')).toHaveCount(0); // (a phone's ☰ is a menu, not the switcher)
-        await barHolds(anon, `signed out at ${width}`, { strict: width !== 375, whole: width !== 375 });
+        await barHolds(anon, `signed out at ${width}`);
       }
       // Clicking the title does nothing.
       await anon.setViewportSize({ width: 1280, height: 900 });
@@ -498,7 +502,11 @@ test.describe('the title hidden — a compact "Dashboards ▾" switcher for an a
     await expect(btn).toHaveAttribute('aria-haspopup', 'menu');
     await expect(btn).toHaveAttribute('aria-expanded', 'false');
     await expect(btn).not.toHaveAttribute('aria-controls');
-    for (const width of [1920, 1416, 1280, 375]) {
+    // A phone (375): nothing in the title's place, signed in too (Task 92).
+    await page.setViewportSize({ width: 375, height: 900 });
+    await expect(btn, '375: no compact switcher').toHaveCount(0);
+    await expect(page.locator('.navbar .nav-center > *'), '375: nothing in the title\'s place').toHaveCount(0);
+    for (const width of [1920, 1416, 1280]) {
       await page.setViewportSize({ width, height: 900 });
       await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.getBoundingClientRect().width),
         { message: `${width}: no sideways scroll` }).toBeLessThanOrEqual(0);

@@ -1,12 +1,11 @@
-// Phones: the top bar and its ☰ menu (Task 91), and editing with one ⋯ per tile and folder.
-// On a phone (480 px and narrower) the bar keeps the logo, status dot, title, Search, ☰ and the gear; ☰
-// ("Menu") holds Text size (the two A buttons), Theme, Edit dashboard, Help, About HOPS and Sign out. At
-// 320, 360, 375, 390 and 414 px, view and edit mode, signed in and signed out: every bar control is a tap
-// target of at least 40 px, nothing overlaps or leaves the screen, the page never scrolls sideways, and the
-// title stays centred where it can be (else as near the centre as the wider side allows). The menu's text-size
-// buttons are 40 px too and work there: A+ grows the stacked (phone) layout's tile text, A- shrinks it.
-// Editing on a phone, each tile and folder shows one ⋯ (its menu) in place of its tick box and pencil; its
-// Tick brings the tick boxes back while anything is ticked.
+// Phones: the top bar and its ☰ menu (Tasks 91 and 92). A phone (480 px and narrower) shows dashboards only:
+// the bar keeps the logo, status dot, title (the dashboard switcher, for everyone), Search and ☰, with no gear,
+// sign in or out, Edit or Export; ☰ ("Menu") holds Text size (the two A buttons), Theme, Help and About HOPS
+// (Help and About signed in). At 320, 360, 375, 390 and 414 px, signed in and signed out: every bar control is
+// a tap target of at least 40 px, nothing overlaps or leaves the screen, the page never scrolls sideways, and
+// the title stays centred where it can be (else as near the centre as the wider side allows). The menu's
+// text-size buttons are 40 px too and work there: A+ grows the stacked (phone) layout's tile text, A- shrinks it.
+// (These windows have a fine pointer, so a session stays: phone-signed-out.spec.ts is the touch phone.)
 import { test, expect, type Page, type BrowserContext, type Browser } from './fixtures';
 import { getCsrfToken, closeContext, setUsableWidth } from '../helpers';
 
@@ -235,33 +234,23 @@ async function buttonsWork(page: Page, label: string, o: { whole: boolean }) {
   await expect.poll(async () => (await tileText(page)).medium, { message: `${label}: back to the start` }).toBe(base.medium);
 }
 
-async function enterEdit(page: Page) {
-  // Phones hide the pencil: start editing wide, then narrow.
-  await page.setViewportSize({ width: 1280, height: 800 });
-  await page.getByRole('button', { name: 'Enter edit mode' }).click();
-  await expect(page.getByRole('toolbar', { name: 'Editing' })).toBeVisible();
-}
-
 test.describe('the text-size buttons on phones', () => {
   // A short title stays whole at every phone width; a longer one ("v3 Showcase") has room to be whole
   // at 414 (below that it shortens with an ellipsis, never overlapping anything).
   for (const [title, wholeFrom] of [['Home', 0], ['v3 Showcase', 414]] as const) {
-    test(`"${title}": at 320, 360, 390 and 414, signed in (view and edit) and signed out: both buttons show, 40 px tap targets, no overlap, and A+/A- change the stacked tiles' text`, async ({ page, context, browser }) => {
+    test(`"${title}": at 320, 360, 390 and 414, signed in and signed out: both buttons show, 40 px tap targets, no overlap, and A+/A- change the stacked tiles' text`, async ({ page, context, browser }) => {
       test.setTimeout(180_000);
       const d = await phoneDash(page, context, title);
       await page.setViewportSize({ width: 1280, height: 800 });
       await page.goto(d.path);
       await expect(page.locator('.tab-canvas [data-node-id]').first()).toBeVisible();
-      for (const editing of [false, true]) {
-        if (editing) await enterEdit(page);
-        for (const width of WIDTHS) {
-          // A phone's page width (its scrollbar overlays the page), not a window less a desktop scrollbar's gutter.
-          await setUsableWidth(page, width, 800);
-          const label = `"${title}", signed in, ${editing ? 'edit' : 'view'} at ${width}`;
-          const o = { whole: width >= wholeFrom };
-          await phoneBarHolds(page, label, o);
-          await buttonsWork(page, label, o);
-        }
+      for (const width of WIDTHS) {
+        // A phone's page width (its scrollbar overlays the page), not a window less a desktop scrollbar's gutter.
+        await setUsableWidth(page, width, 800);
+        const label = `"${title}", signed in at ${width}`;
+        const o = { whole: width >= wholeFrom };
+        await phoneBarHolds(page, label, o);
+        await buttonsWork(page, label, o);
       }
       const { page: anon, ctx } = await anonPage(browser);
       try {
@@ -283,24 +272,21 @@ test.describe('the text-size buttons on phones', () => {
     });
   }
 
-  test('at the largest and smallest text sizes, 320–414, signed in view and edit: the bar still holds and both buttons stay', async ({ page, context }) => {
+  test('at the largest and smallest text sizes, 320–414, signed in: the bar still holds and both buttons stay', async ({ page, context }) => {
     test.setTimeout(180_000);
     const d = await phoneDash(page, context, 'Home');
     await page.setViewportSize({ width: 414, height: 800 });
     await page.goto(d.path);
     await expect(page.locator('.tab-canvas [data-node-id]').first()).toBeVisible();
     const rootPx = () => page.evaluate(() => getComputedStyle(document.documentElement).fontSize);
-    for (const editing of [false, true]) {
-      if (editing) await enterEdit(page);
-      for (const size of ['20px', '14px']) {
-        await page.setViewportSize({ width: 414, height: 800 });
-        await reveal(page, `text ${size}`);
-        while ((await rootPx()) !== size) await (size === '20px' ? up(page) : down(page)).click();
-        await expect(size === '20px' ? up(page) : down(page), `${size}: at the end of the range`).toBeDisabled();
-        for (const width of WIDTHS) {
-          await setUsableWidth(page, width, 800);
-          await phoneBarHolds(page, `text ${size}, ${editing ? 'edit' : 'view'} at ${width}`);
-        }
+    for (const size of ['20px', '14px']) {
+      await page.setViewportSize({ width: 414, height: 800 });
+      await reveal(page, `text ${size}`);
+      while ((await rootPx()) !== size) await (size === '20px' ? up(page) : down(page)).click();
+      await expect(size === '20px' ? up(page) : down(page), `${size}: at the end of the range`).toBeDisabled();
+      for (const width of WIDTHS) {
+        await setUsableWidth(page, width, 800);
+        await phoneBarHolds(page, `text ${size} at ${width}`);
       }
     }
   });
@@ -309,24 +295,24 @@ test.describe('the text-size buttons on phones', () => {
     await page.setViewportSize({ width: 375, height: 812 });
     await page.goto(d.path);
     await expect(page.locator('.tab-canvas [data-node-id]').first()).toBeVisible();
-    // The bar: Search, ☰ and the gear on the right; none of the menu's controls.
+    // The bar: Search and ☰ on the right; no gear, and none of the menu's controls (no Edit or Sign out at all).
     const bar = page.locator('.navbar .nav-right');
     await expect(bar.getByRole('button', { name: 'Search' })).toBeVisible();
     await expect(menuBtn(page)).toBeVisible();
-    await expect(bar.getByRole('link', { name: 'Settings' })).toBeVisible();
-    for (const name of ['Theme settings', 'Enter edit mode', 'Help', 'About HOPS', 'Sign out', 'Decrease text size']) {
+    await expect(page.locator('.navbar').getByRole('link', { name: 'Settings' })).toHaveCount(0);
+    for (const name of ['Theme settings', 'Enter edit mode', 'Help', 'About HOPS', 'Sign out', 'Decrease text size', 'Export dashboards']) {
       await expect(bar.getByRole('button', { name, exact: true }), `${name} is not in the bar`).toHaveCount(0);
     }
     await expect(menuBtn(page)).toHaveAttribute('aria-expanded', 'false');
     await menuBtn(page).click();
     await expect(navMenu(page)).toBeVisible();
-    // Its rows, in order (signed in): Text size, Theme, Edit dashboard, Help, About HOPS, Sign out.
+    // Its rows, in order (signed in): Text size, Theme, Help, About HOPS.
     const rows = await navMenu(page).evaluate((m) =>
       [...m.children].map((el) => (el.getAttribute('role') === 'group' ? 'Text size' : (el.querySelector('.switcher-name')?.textContent ?? '').trim()))
     );
-    expect(rows).toEqual(['Text size', 'Theme', 'Edit dashboard', 'Help', 'About HOPS', 'Sign out']);
+    expect(rows).toEqual(['Text size', 'Theme', 'Help', 'About HOPS']);
     // Each row has its icon.
-    expect(await navMenu(page).locator('.switcher-mark svg').count(), 'an icon on every row').toBe(6);
+    expect(await navMenu(page).locator('.switcher-mark svg').count(), 'an icon on every row').toBe(4);
     await expect(down(page), 'opening moves focus to the first item').toBeFocused();
     await menuHolds(page, '375, open');
     // Text size keeps it open; the arrows move; Escape closes it and focus returns to ☰.
@@ -371,94 +357,25 @@ test.describe('the text-size buttons on phones', () => {
     await expect(page.locator('.navbar').getByRole('button', { name: 'Enter edit mode' })).toBeVisible();
   });
 
-  test('editing on a phone, from ☰: one ⋯ per tile and folder (no tick box or pencil); ⋯ opens its menu; Tick brings the tick boxes back; 320 with the largest text holds', async ({ page, context }) => {
-    test.setTimeout(120_000);
-    const d = await phoneDash(page, context, 'Home', undefined, true);
-    await page.setViewportSize({ width: 375, height: 812 });
-    await page.goto(d.path);
-    await expect(page.locator('.tab-canvas [data-node-id]').first()).toBeVisible();
-    await menuBtn(page).click();
-    await navMenu(page).getByRole('menuitem', { name: 'Edit dashboard' }).click();
-    await expect(page.getByRole('toolbar', { name: 'Editing' })).toBeVisible();
-    await menuBtn(page).click();
-    await expect(navMenu(page).getByRole('menuitem', { name: 'Stop editing' }), 'it now reads Stop editing').toBeVisible();
-    await closeMenu(page);
-    const canvas = page.locator('.tab-canvas');
-    const names = ['Router', 'NAS', 'Printer', 'Media', 'Inside'];
-    for (const n of names) await expect(canvas.getByRole('button', { name: `Options for ${n}`, exact: true }), `⋯ on ${n}`).toBeVisible();
-    await expect(canvas.locator('[data-tick-box]'), 'no tick boxes while nothing is ticked').toHaveCount(0);
-    await expect(canvas.getByRole('button', { name: /^Edit / }), 'no pencils').toHaveCount(0);
-    // ⋯ sits in a tile's top-right corner and never covers its centre (a tap there is the tile's).
-    const hit = await page.evaluate(() => {
-      const out: string[] = [];
-      for (const cell of document.querySelectorAll<HTMLElement>('.tab-canvas .cell[data-node-id]')) {
-        const r = cell.getBoundingClientRect();
-        const at = document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2);
-        if (at?.closest('[data-options-handle]')) out.push(cell.dataset.nodeId ?? '');
-        const b = cell.querySelector('[data-options-handle]')!.getBoundingClientRect();
-        if (b.right > r.right + 0.5 || b.top < r.top - 0.5 || b.left < (r.left + r.right) / 2) out.push(`${cell.dataset.nodeId}: not top right`);
-      }
-      return out;
-    });
-    expect(hit, '⋯ is top right and never over a tile\'s centre').toEqual([]);
-    // ⋯ opens the tile's own menu, on screen.
-    await canvas.getByRole('button', { name: 'Options for Router', exact: true }).click();
-    const tileMenu = page.getByRole('menu', { name: 'Tile actions: Router' });
-    await expect(tileMenu).toBeVisible();
-    const mb = (await tileMenu.boundingBox())!;
-    expect(mb.x).toBeGreaterThanOrEqual(0);
-    expect(mb.x + mb.width).toBeLessThanOrEqual(375.5);
-    await expect(tileMenu.getByRole('menuitem', { name: 'Edit…' })).toBeVisible();
-    await tileMenu.getByRole('menuitem', { name: 'Tick' }).click();
-    await expect(tileMenu).toBeHidden();
-    // Ticked: every tile's and folder's tick box is back, Router's ticked; ⋯ stays.
-    await expect(canvas.getByRole('checkbox', { name: 'Select Router' })).toHaveAttribute('aria-checked', 'true');
-    await expect(canvas.locator('[data-tick-box]')).toHaveCount(names.length);
-    await canvas.getByRole('checkbox', { name: 'Select NAS' }).click();
-    await expect(canvas.getByRole('checkbox', { name: 'Select NAS' })).toHaveAttribute('aria-checked', 'true');
-    await expect(canvas.getByRole('checkbox', { name: 'Select Router' }), 'ticking another keeps the first').toHaveAttribute('aria-checked', 'true');
-    // Unticking both: only the ⋯ buttons again.
-    await canvas.getByRole('checkbox', { name: 'Select Router' }).click();
-    await canvas.getByRole('checkbox', { name: 'Select NAS' }).click();
-    await expect(canvas.locator('[data-tick-box]')).toHaveCount(0);
-    // The folder's ⋯ opens the folder's menu.
-    await canvas.getByRole('button', { name: 'Options for Media', exact: true }).click();
-    await expect(page.getByRole('menu', { name: 'Folder actions: Media' })).toBeVisible();
-    await page.keyboard.press('Escape');
-    await expect(page.getByRole('menu', { name: 'Folder actions: Media' })).toBeHidden();
-    // 320 with the largest text: still no sideways scroll, every ⋯ shows.
-    await setUsableWidth(page, 320, 812);
-    await reveal(page, 'edit 320');
-    while (await up(page).isEnabled()) await up(page).click();
-    await closeMenu(page);
-    await expect.poll(() => sideways(page), { message: 'editing at 320, largest text: no sideways scroll' }).toBeLessThanOrEqual(0);
-    for (const n of names) await expect(canvas.getByRole('button', { name: `Options for ${n}`, exact: true })).toBeVisible();
-    await phoneBarHolds(page, 'editing at 320, largest text');
-    await closeMenu(page);
-    await reveal(page, 'edit 320');
-    while (await down(page).isEnabled()) await down(page).click();
-    await closeMenu(page);
-  });
-  test('the title hidden: signed in, the compact switcher and both text-size buttons fit at 320–414, view and edit', async ({ page, context }) => {
+  test('the title hidden: no switcher on a phone (signed in too), and both text-size buttons fit at 320–414', async ({ page, context }) => {
     test.setTimeout(120_000);
     const d = await phoneDash(page, context, 'No title here', { showLeft: true, showCenter: false });
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto(d.path);
     await expect(page.locator('.tab-canvas [data-node-id]').first()).toBeVisible();
     const compact = page.locator('.navbar').getByRole('button', { name: 'Dashboards — switch dashboard', exact: true });
-    for (const editing of [false, true]) {
-      if (editing) await enterEdit(page);
-      for (const width of WIDTHS) {
-        await page.setViewportSize({ width, height: 800 });
-        const label = `title hidden, ${editing ? 'edit' : 'view'} at ${width}`;
-        await phoneBarHolds(page, label);
-        await expect(compact, `${label}: the compact switcher`).toBeVisible();
-        await compact.click({ trial: true, timeout: 3000 });
-        await buttonsWork(page, label, { whole: true });
-      }
+    // Wider, an admin keeps the compact switcher.
+    await expect(compact).toBeVisible();
+    for (const width of WIDTHS) {
+      await page.setViewportSize({ width, height: 800 });
+      const label = `title hidden at ${width}`;
+      await phoneBarHolds(page, label);
+      await expect(compact, `${label}: no switcher`).toHaveCount(0);
+      await expect(page.locator('.navbar .nav-center > *'), `${label}: nothing in the title's place`).toHaveCount(0);
+      await buttonsWork(page, label, { whole: true });
     }
   });
-  test('a shortened title is never silent: its full text is the tooltip — signed in (the switcher) and signed out', async ({ page, context, browser }) => {
+  test('a shortened title is never silent: its full text is the tooltip — signed in and signed out (the switcher for both, on a phone)', async ({ page, context, browser }) => {
     // (Long enough to be shortened at 360 beside the phone's controls.)
     const d = await phoneDash(page, context, 'v3 Showcase of everything');
     await page.setViewportSize({ width: 360, height: 800 });
@@ -473,7 +390,9 @@ test.describe('the text-size buttons on phones', () => {
     try {
       await anon.setViewportSize({ width: 360, height: 800 });
       await anon.goto(d.path);
-      await expect(anon.locator('.navbar .center-title')).toHaveAttribute('title', 'v3 Showcase of everything');
+      // A phone: the switcher for everyone (Task 92).
+      await expect(anon.locator('.navbar').getByRole('button', { name: 'v3 Showcase of everything — switch dashboard', exact: true }))
+        .toHaveAttribute('title', 'v3 Showcase of everything — switch dashboard');
       await expect(anon.locator('.navbar .title-text')).toHaveAttribute('title', 'v3 Showcase of everything');
       expect(await anon.locator('.navbar .title-text').evaluate((e) => e.scrollWidth > e.clientWidth + 0.5), 'shortened at 360 signed out').toBe(true);
     } finally {

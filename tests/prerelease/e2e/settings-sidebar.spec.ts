@@ -199,8 +199,8 @@ test.describe('settings: sidebar and separate pages', () => {
     }
   });
 
-  test('phone (390px): the sidebar is a section menu at the top; it fits, and it navigates', async ({ page }) => {
-    await page.setViewportSize({ width: 390, height: 844 });
+  test('481px (a narrow tablet; a phone shows a panel instead): the sidebar is a section menu at the top; it fits, and it navigates', async ({ page }) => {
+    await page.setViewportSize({ width: 481, height: 844 });
     await page.goto('/settings/dashboards');
     await expectOn(page, PAGES[0]);
     const menu = sidebar(page);

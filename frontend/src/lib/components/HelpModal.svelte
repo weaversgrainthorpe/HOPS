@@ -493,8 +493,8 @@
             <div class="feature">
               <Icon icon="mdi:cellphone" width="24" />
               <div>
-                <strong>The ☰ menu on phones</strong>
-                <p>On a phone, tap ☰ in the top bar for Text size, Theme, Edit dashboard, Help, About and Sign out. While editing, tap a tile's or folder's ⋯ for its options. Tablets edit as computers do, though a mouse is easier.</p>
+                <strong>View only on phones</strong>
+                <p>On a phone, HOPS shows your dashboards. To change them, use a tablet or computer.</p>
               </div>
             </div>
             <div class="feature">

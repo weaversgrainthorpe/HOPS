@@ -145,7 +145,7 @@ test.describe('Blocked status checks page', () => {
   });
 
   test('phone width: no sideways scrolling', async ({ page, context }) => {
-    await page.setViewportSize({ width: 390, height: 844 });
+    await page.setViewportSize({ width: 481, height: 844 });
     const names: string[] = [];
     const before = await setSetting(page, 'status.checks_enabled', 'true');
     try {

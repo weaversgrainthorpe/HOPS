@@ -15,6 +15,8 @@
   import ConnectionNotice from '$lib/components/shared/ConnectionNotice.svelte';
   import MigrationFailed from '$lib/components/MigrationFailed.svelte';
   import NoticesBanner from '$lib/components/NoticesBanner.svelte';
+  import NeedsBiggerScreen from '$lib/components/NeedsBiggerScreen.svelte';
+  import { phoneScreen } from '$lib/stores/phoneScreen';
   import { globalNav, onGroupLinkClick } from '$lib/settings/globalNav';
   import { SECTIONS, DISCOVERY_PAGES, DASHBOARD_PAGES, APP_TITLE, settingsDocumentTitle } from '$lib/settings/settingsPages';
 
@@ -157,6 +159,11 @@
   <title>{documentTitle}</title>
 </svelte:head>
 
+{#if $phoneScreen}
+  <!-- A narrow screen (480 px and narrower) shows dashboards only (Task 92): every Settings page shows this
+       one panel instead, with no sidebar, no page behind it and no sign-in. -->
+  <NeedsBiggerScreen text="Settings needs a bigger screen. Open HOPS on a tablet or computer to change things." onBack={cancelLogin} />
+{:else}
 <div class="settings-shell" class:has-sidebar={showShell}>
   {#if showShell}
     <aside class="sidebar">
@@ -274,7 +281,9 @@
   </div>
 </div>
 
-{#if needsLogin && !leaving}
+{/if}
+
+{#if needsLogin && !leaving && !$phoneScreen}
   <LoginDialog intro="Sign in to open Settings." onSuccess={() => {}} onCancel={() => ($sessionUnsettled ? (signInAnyway = false) : cancelLogin())} />
 {/if}
 

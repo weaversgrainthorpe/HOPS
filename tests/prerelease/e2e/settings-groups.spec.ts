@@ -131,8 +131,8 @@ test.describe('global settings groups', () => {
     await expect(subList(page).getByRole('link', { name: 'Advanced', exact: true })).not.toHaveAttribute('aria-current', 'location');
   });
 
-  test('phone (390): the groups are a chip row at the top of the page, and the chips work', async ({ page }) => {
-    await page.setViewportSize({ width: 390, height: 844 });
+  test('phone (481): the groups are a chip row at the top of the page, and the chips work', async ({ page }) => {
+    await page.setViewportSize({ width: 481, height: 844 });
     await open(page);
     await expect(chips(page)).toBeVisible();
     await expect(subList(page)).toBeHidden();

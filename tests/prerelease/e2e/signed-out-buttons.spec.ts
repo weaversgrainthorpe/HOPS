@@ -75,6 +75,11 @@ test.describe('the signed-out buttons', () => {
       await expect(anon.getByRole('heading', { name: d.name })).toBeVisible();
       await expect(pencil(anon)).toBeVisible();
       await expect(gear(anon)).toBeVisible();
+      // A phone shows dashboards only (Task 92): the setting never brings them back there.
+      await phone.goto(d.path);
+      await expect(phone.getByRole('heading', { name: d.name })).toBeVisible();
+      await expect(pencil(phone)).toHaveCount(0);
+      await expect(gear(phone)).toHaveCount(0);
 
       await setInGui(page, false);
 

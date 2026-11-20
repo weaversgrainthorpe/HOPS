@@ -160,7 +160,7 @@ test('Settings › Backgrounds: one toolbar, built-in pictures paged, listed wit
   expect(overflow).toBeLessThanOrEqual(0);
 });
 
-test('Settings › Backgrounds: a picture used in three places at 1024 px and Extra large text, every place listed; at 375 px the buttons wrap under the name', async ({ page, context }) => {
+test('Settings › Backgrounds: a picture used in three places at 1024 px and Extra large text, every place listed; at 481 px the buttons wrap under the name', async ({ page, context }) => {
   const p = `bgq${Date.now().toString(36)}`;
   const preset = '/presets/network-grid.jpg';
   const f = await importWithFolder(page, context, p, preset, true);
@@ -187,8 +187,8 @@ test('Settings › Backgrounds: a picture used in three places at 1024 px and Ex
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
   await page.evaluate(() => localStorage.setItem('hops_text_size', 'medium'));
 
-  // At 375 px (normal text), a place's Locate drops below its name, as Duplicates' buttons do.
-  await page.setViewportSize({ width: 375, height: 800 });
+  // At 481 px (normal text), a place's Locate drops below its name, as Duplicates' buttons do.
+  await page.setViewportSize({ width: 481, height: 800 });
   await page.reload();
   await page.getByRole('searchbox', { name: 'Search', exact: true }).fill('Dark server racks');
   const folderRow = row.locator('.places > li[data-place-kind="folder"]');
@@ -196,14 +196,14 @@ test('Settings › Backgrounds: a picture used in three places at 1024 px and Ex
   const btnBox = (await folderRow.getByRole('button', { name: 'Locate' }).boundingBox())!;
   expect(btnBox.y).toBeGreaterThanOrEqual(nameBox.y + nameBox.height - 1);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
-  // The bigger picture stays on screen at 375 px (an overlay: nothing scrolls sideways); a tap opens it.
+  // The bigger picture stays on screen at 481 px (an overlay: nothing scrolls sideways); a tap opens it.
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await row.getByRole('button', { name: 'Preview Dark server racks' }).click();
   const pop = page.locator('[data-preview-pop]');
   await expect(pop).toBeVisible();
   const pb = (await pop.boundingBox())!;
   expect(pb.x).toBeGreaterThanOrEqual(0);
-  expect(pb.x + pb.width).toBeLessThanOrEqual(375);
+  expect(pb.x + pb.width).toBeLessThanOrEqual(481);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
   await page.keyboard.press('Escape');
   await expect(pop).toHaveCount(0);

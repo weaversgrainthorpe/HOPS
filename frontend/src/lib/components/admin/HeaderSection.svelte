@@ -90,7 +90,7 @@
   <Icon icon="mdi:information-outline" width="20" />
   <div>
     <strong>Right section (fixed)</strong>
-    <p>Always shows: text size, theme, Edit, Help, About and Settings (gear).</p>
+    <p>Search, text size, theme, Edit, Help, About and Settings (gear). On a phone: Search and the ☰ menu (text size, theme, Help and About). Edit and Settings show only to a signed-in admin, unless Settings › Global settings › Look & motion › Show the edit and Settings buttons to visitors is on.</p>
   </div>
 </div>
 

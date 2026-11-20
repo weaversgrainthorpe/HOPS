@@ -25,6 +25,8 @@
   import { page } from '$app/stores';
   import { goto, afterNavigate } from '$app/navigation';
   import LoginDialog from '$lib/components/LoginDialog.svelte';
+  import NeedsBiggerScreen from '$lib/components/NeedsBiggerScreen.svelte';
+  import { phoneScreen } from '$lib/stores/phoneScreen';
   import SessionCheckNotice from '$lib/components/SessionCheckNotice.svelte';
   import { isAuthenticated, authChecked, sessionUnsettled, mustChangePassword } from '$lib/stores/auth';
   import {
@@ -462,6 +464,10 @@
   <title>Add to HOPS</title>
 </svelte:head>
 
+{#if $phoneScreen}
+  <!-- A narrow screen (480 px and narrower) shows dashboards only (Task 92): no adding, and no sign-in. -->
+  <NeedsBiggerScreen text="Adding a page to HOPS needs a bigger screen. Open HOPS on a tablet or computer to change things." onBack={() => void goto(cameFrom ?? '/')} />
+{:else}
 <main class="add-page">
   <section class="card" aria-labelledby="add-title">
     <h1 id="add-title">Add to HOPS</h1>
@@ -570,8 +576,9 @@
     {/if}
   </section>
 </main>
+{/if}
 
-{#if $authChecked && !$isAuthenticated && (!$sessionUnsettled || signInAnyway)}
+{#if $authChecked && !$isAuthenticated && (!$sessionUnsettled || signInAnyway) && !$phoneScreen}
   <LoginDialog intro="Sign in to add this page to HOPS." onSuccess={() => {}} onCancel={() => ($sessionUnsettled ? (signInAnyway = false) : leave())} />
 {/if}
 

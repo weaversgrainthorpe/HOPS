@@ -1279,29 +1279,32 @@ test.describe('phones: the page is never wider than the screen', () => {
     expect(box!.x + box!.width, `${what}: right edge`).toBeLessThanOrEqual(view + 0.5);
   }
 
-  test('logged in: a dashboard and /settings fit at 360, 375 and 390px; the gear and Sign out stay reachable', async ({ page, context }) => {
+  // A phone shows dashboards only (Task 92): no gear, no Sign out, no sign-in; every Settings page is one
+  // plain panel. (These windows have a fine pointer, so the session stays: phone-signed-out.spec.ts is the
+  // touch phone, which is signed out.)
+  const PANEL = 'Settings needs a bigger screen. Open HOPS on a tablet or computer to change things.';
+
+  test('logged in: a dashboard and /settings fit at 360, 375 and 390px; no gear or Sign out, and Settings is the panel', async ({ page, context }) => {
     const f = await importDash(page, context, [{ name: 'Main', children: (id) => [tile(id('a'), 'Alpha')] }]);
     for (const width of WIDTHS) {
       await page.setViewportSize({ width, height: 812 });
       await page.goto(f.path);
       await expect(page.locator(`[data-node-id="${f.id('a')}"]`)).toBeVisible();
-      await expect(page.locator('.admin-badge')).toHaveCount(1); // the logged-in navbar has rendered
+      await expect(page.locator('.navbar').getByRole('button', { name: /switch dashboard/ })).toBeVisible(); // the bar has rendered
       await fits(page, `${width}px, logged in, dashboard`);
-      await inside(page, page.getByRole('link', { name: 'Settings' }), `${width}px dashboard: the gear`);
-      const navLogout = page.locator('nav').getByRole('button', { name: 'Sign out' });
-      if (await navLogout.isVisible()) await inside(page, navLogout, `${width}px dashboard: navbar Sign out`);
+      await expect(page.locator('.navbar').getByRole('link', { name: 'Settings' })).toHaveCount(0);
+      await expect(page.locator('nav').getByRole('button', { name: 'Sign out' })).toHaveCount(0);
+      await expect(page.getByRole('button', { name: 'Enter edit mode' })).toHaveCount(0);
 
-      await page.getByRole('link', { name: 'Settings' }).click();
-      await expect(page.getByRole('heading', { name: 'Dashboards', level: 2 })).toBeVisible();
+      await page.goto('/settings');
+      await expect(page.getByText(PANEL)).toBeVisible();
+      await expect(page.getByRole('navigation', { name: 'Settings sections' })).toHaveCount(0);
       await fits(page, `${width}px, logged in, /settings`);
-      // Sign out is always reachable on a phone: in the Settings section menu (the navbar's may be hidden there).
-      await inside(page, page.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Sign out' }), `${width}px /settings: Sign out`);
-      await page.evaluate(() => window.scrollTo(0, 0));
-      await fits(page, `${width}px, logged in, /settings (after scrolling)`);
+      await inside(page, page.getByRole('button', { name: 'Back to your dashboard' }), `${width}px /settings: Back to your dashboard`);
     }
   });
 
-  test('logged out: a dashboard and /settings (with its sign-in dialog) fit at 360, 375 and 390px', async ({ page, context, browser }) => {
+  test('logged out: a dashboard and /settings fit at 360, 375 and 390px; no gear and no sign-in dialog', async ({ page, context, browser }) => {
     const f = await importDash(page, context, [{ name: 'Main', children: (id) => [tile(id('a'), 'Alpha')] }]);
     const { page: anon, ctx } = await anonPage(browser);
     try {
@@ -1310,12 +1313,13 @@ test.describe('phones: the page is never wider than the screen', () => {
         await anon.goto(f.path);
         await expect(anon.locator(`[data-node-id="${f.id('a')}"]`)).toBeVisible();
         await fits(anon, `${width}px, logged out, dashboard`);
-        await inside(anon, anon.getByRole('link', { name: 'Settings' }), `${width}px logged out: the gear`);
+        await expect(anon.locator('.navbar').getByRole('link', { name: 'Settings' })).toHaveCount(0);
         await anon.goto('/settings');
-        const dlg = anon.getByRole('dialog', { name: 'Sign in' });
-        await expect(dlg).toBeVisible();
+        await expect(anon.getByText(PANEL)).toBeVisible();
+        await expect(anon.getByRole('dialog', { name: 'Sign in' })).toHaveCount(0);
         await fits(anon, `${width}px, logged out, /settings`);
-        await inside(anon, dlg.getByRole('button', { name: 'Sign in' }), `${width}px: the dialog's Sign in button`);
+        await anon.getByRole('button', { name: 'Back to your dashboard' }).click();
+        await expect(anon.locator('.tab-canvas [data-node-id]').first()).toBeVisible();
       }
     } finally {
       await closeContext(ctx);
@@ -1480,9 +1484,8 @@ async function noSideScroll(page: Page, what: string) {
  * is pressed at desktop width and the window is narrowed back (edit mode stays on).
  */
 async function enterEditAt(page: Page, width: number, height: number) {
-  if (width <= 480) await page.setViewportSize({ width: 1280, height });
   await enterEdit(page);
-  if (width <= 480) await page.setViewportSize({ width, height });
+  await page.setViewportSize({ width, height });
 }
 
 /** A tile, a titled folder and an untitled folder (with a tile in its top-right corner) on Main; a second tab. */
@@ -1502,7 +1505,7 @@ async function folderDash(page: Page, context: BrowserContext) {
 
 test.describe('edit mode keeps the view layout', () => {
   for (const which of ['Showcase', 'Sample'] as const) {
-    for (const width of [1280, 375]) {
+    for (const width of [1280, 481]) { // 481: the narrowest screen that edits (a phone shows dashboards only, Task 92)
       test(`edit mode keeps every item where it is: ${which} at ${width}x800`, async ({ page, context }) => {
         await page.setViewportSize({ width, height: 800 });
         const d = which === 'Showcase' ? await showcaseCopy(page, context) : await sampleCopy(page, context);
@@ -1580,7 +1583,7 @@ test.describe('edit mode keeps the view layout', () => {
     await expect(page.getByRole('dialog', { name: 'Edit dashboard' })).toBeVisible();
   });
 
-  for (const width of [1280, 375]) {
+  for (const width of [1280, 481]) { // 481: the narrowest screen that edits (a phone shows dashboards only, Task 92)
     test(`the toolbar never covers an open dialog (${width}px)`, async ({ page, context }) => {
       await page.setViewportSize({ width, height: 800 });
       const f = await folderDash(page, context);

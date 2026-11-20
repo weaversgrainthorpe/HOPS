@@ -2,7 +2,8 @@ import { test, expect, type Page, type Locator, type TestInfo } from './fixtures
 
 // Task 85 (owner, 2026-11-19): "Add a category" is one row, the Name box on the left (filling the space)
 // and Add category on the right; on a narrow width the button wraps under the box, full width. It is
-// never clipped, wherever the form is drawn: the three Settings pages at desktop width and at 375 px
+// never clipped, wherever the form is drawn: the three Settings pages at desktop width and at 481 px, the
+// narrowest Settings
 // (the pickers have no add form since Task 90: picker-uploads.spec.ts). Each check measures the drawn
 // boxes and attaches a screenshot of the form.
 
@@ -49,7 +50,7 @@ const PAGES = [
   ['/settings/discovery/detectors', 'Your detector categories']
 ] as const;
 
-test('Settings pages: Add a category is one row at desktop width, and the button wraps full width at 375 px', async ({ page }, testInfo) => {
+test('Settings pages: Add a category is one row at desktop width and at 481 px, never clipped', async ({ page }, testInfo) => {
   for (const [path, heading] of PAGES) {
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.goto(path);
@@ -57,7 +58,9 @@ test('Settings pages: Add a category is one row at desktop width, and the button
     const form = s.locator('[data-category-add-form]');
     await expect(form).toBeVisible();
     await formFits(page, form, testInfo, `${path} desktop`, false);
-    await page.setViewportSize({ width: 375, height: 667 });
-    await formFits(page, form, testInfo, `${path} 375px`, true);
+    await page.setViewportSize({ width: 481, height: 667 });
+    // 481 px, the narrowest Settings (a phone shows a panel instead, Task 92): the box still has room for the
+    // button beside it (it wraps only under 14rem of box).
+    await formFits(page, form, testInfo, `${path} 481px`, false);
   }
 });
