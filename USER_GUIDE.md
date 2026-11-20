@@ -2062,20 +2062,22 @@ itself for a folder.
 - **Show centre title**, with **Custom title (optional)**. Empty shows the
   dashboard's name.
 
-The right of the top bar is always there. From left to right it can hold:
+The right of the top bar is always there. From left to right it can hold
+(on a phone, the ones marked "in ☰ on a phone" are in the **☰** menu
+instead; see [Phones, tablets and touch](#phones-tablets-and-touch)):
 
 | Button | Shown | Does |
 |--------|-------|------|
 | **Home** / **Away** | when the dashboard has a tile with an away address | See [Home and away](#home-and-away). |
 | **Search** | always | See [Search](#search). |
-| **Decrease text size** / **Increase text size** (the two **A** buttons) | always | *Small*, *Medium*, *Large*, *Extra Large*. Dashboards and Settings both follow it. Kept in this browser. |
-| **Theme settings** | always | **Brightness mode** (*Dark*, *Light*, *Auto*), **Theme preset** (Default, Metallic, Modern, Subtle, Cyberpunk, Sunset, Ocean, Forest), **Show recently used** and **Clear history**. The page shows each mode and preset as you click it; click **Save** to keep it, or **Cancel** to put back what you had. Dashboards and Settings pages, the Settings menu included, follow it. Kept in this browser. |
-| **Export dashboards** | while editing | Opens **Export dashboards**: every dashboard, or any one. See [Export](#export). |
-| **pencil** / **Editing** | on dashboards, not on phones (signed out, unless hidden by the setting below) | Sign in, or enter and leave edit mode. |
-| **Help** | signed in, not on phones | Keyboard shortcuts and features. |
-| **About HOPS** | signed in, not on phones | The version, whether a [newer HOPS](#newer-versions) is out (a dot on the button when there is), the data folder, whether this browser has an [offline copy](#when-hops-cant-be-reached), and what HOPS can do. |
+| **Decrease text size** / **Increase text size** (the two **A** buttons) | always (in ☰ on a phone) | *Small*, *Medium*, *Large*, *Extra Large*. Dashboards and Settings both follow it. Kept in this browser. |
+| **Theme settings** | always (in ☰ on a phone) | **Brightness mode** (*Dark*, *Light*, *Auto*), **Theme preset** (Default, Metallic, Modern, Subtle, Cyberpunk, Sunset, Ocean, Forest), **Show recently used** and **Clear history**. The page shows each mode and preset as you click it; click **Save** to keep it, or **Cancel** to put back what you had. Dashboards and Settings pages, the Settings menu included, follow it. Kept in this browser. |
+| **Export dashboards** | while editing, not on phones | Opens **Export dashboards**: every dashboard, or any one. See [Export](#export). |
+| **pencil** / **Editing** | on dashboards (signed out, unless hidden by the setting below; on a phone, signed in only, in ☰ as **Edit dashboard** / **Stop editing**) | Sign in, or enter and leave edit mode. |
+| **Help** | signed in (in ☰ on a phone) | Keyboard shortcuts and features. |
+| **About HOPS** | signed in (in ☰ on a phone) | The version, whether a [newer HOPS](#newer-versions) is out (a dot on the button when there is), the data folder, whether this browser has an [offline copy](#when-hops-cant-be-reached), and what HOPS can do. |
 | **Settings** (gear) | always, unless hidden while signed out by **Show the edit and Settings buttons to visitors** (an installed HOPS app always keeps it) | Settings (asks you to sign in). |
-| **Sign out** | signed in (on a phone, in Settings) | Signs this browser out. |
+| **Sign out** | signed in (in ☰ on a phone) | Signs this browser out. |
 
 **Show recently used** adds a row above the tabs with the tiles you open
 most on that dashboard, in this browser. While you scroll, it stays at the
@@ -3445,10 +3447,13 @@ agrees with the banner.
   *Too many folders open to show this one here. Minimise one above it.*
   A folder that was open that deep (for example on a wider screen) is
   closed with the same message.
-- At 480 pixels wide or narrower (phones), the edit button is hidden:
-  phones are for viewing. The gear (Settings) is still there, so you can
-  manage backups, the password and everything else. On a phone, **Sign
-  out** is in Settings.
+- At 480 pixels wide or narrower (phones), the top bar keeps Search, the
+  gear (Settings) and a **☰** button. Tap **☰** for **Text size**,
+  **Theme**, **Edit dashboard**, **Help**, **About HOPS** and **Sign out**
+  (Edit, Help, About and Sign out once you're signed in). While editing on
+  a phone, each tile and folder shows one **⋯** button at its top right: tap
+  it for that tile's or folder's options (**Edit…**, **Tick** and the rest).
+  Once something is ticked, the tick boxes show too.
 
 ### Open HOPS like an app
 
@@ -3599,7 +3604,8 @@ and [Rolling back from 3.x to 2.2.1](DEPLOY.md#rolling-back-from-3x-to-221).
 
 **I can't see the edit button.**
 Sign in first (the pencil asks you to). On a phone (480 pixels wide or
-less) editing is hidden; use a tablet or computer. If there's no pencil at
+less) it's in the **☰** menu, as **Edit dashboard**, once you're signed in
+(sign in with the gear). If there's no pencil at
 all, the buttons are hidden from visitors (**Settings › Global settings ›
 Look & motion › Show the edit and Settings buttons to visitors**): type
 `/settings` after your HOPS address to sign in.
