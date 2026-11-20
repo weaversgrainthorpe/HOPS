@@ -876,6 +876,20 @@ async function refreshNotices(opts: { light?: boolean; fromReturn?: boolean } = 
       keptFailure.set(KEPT_READ_FAILED);
     } else {
       rememberButtons(fresh);
+      // A viewer's page holds a dashboard HOPS no longer sends (deleted, or now Admin only: Task 93): read
+      // the dashboards again, as a load does, so it leaves the switcher and, if it is the one on screen,
+      // the page says there's no dashboard at this address. Only the signed-out view: an admin's page
+      // follows deletions through its own checks (the edit session, the save conflict).
+      const held = get(config);
+      const freshIds = new Set((fresh.dashboards ?? []).map((d) => d.id));
+      if (held?.signedOutView && fresh.signedOutView && held.dashboards.some((d) => !freshIds.has(d.id))) {
+        const id = (get(page) as { route?: { id?: string | null } } | undefined)?.route?.id;
+        const viewer = id === '/' || id === '/[dashboard]';
+        noticesStale.set(null);
+        settingsStale.set(null);
+        await loadConfig(viewer ? { background: true, dashboard: viewerKey() } : { background: true });
+        return;
+      }
     }
     // Only dashboards the answer carries a display block for (an index entry has none: the held one stays).
     const freshDisplay = new Map((fresh.dashboards ?? []).filter((d) => !light || d.display !== undefined).map((d) => [d.id, d.display] as const));

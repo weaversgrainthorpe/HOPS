@@ -294,8 +294,10 @@ in**, except on a phone). If every dashboard is Admin only, they see
 *There's nothing to show here. The dashboards here are for the admin only.*
 Signed in, these dashboards have a small *Admin only* mark in your dashboard
 menu and in Settings › Dashboards. If you sign out while looking at one, HOPS
-opens the first dashboard visitors can see. Exports, duplicates and backups
-keep the mark.
+opens the first dashboard visitors can see. A visitor's page that is already
+open loses the dashboard the next time it reads the dashboards again (for
+example when they come back to the browser tab). Exports, duplicates and
+backups keep the mark.
 
 Every row in **Settings** is this dashboard's own; none of them changes
 another dashboard. In edit mode, **Save** in the dialog puts everything in
@@ -3466,7 +3468,8 @@ agrees with the banner.
   computer window this narrow also has **Help** and **About HOPS**). Settings shows
   *Settings needs a bigger screen*, and there is no editing or signing in.
   A phone that was signed in is signed out automatically, with a message
-  saying why. So a phone never shows a dashboard marked **Admin only**.
+  saying why. Signed out, a phone never shows a dashboard marked
+  **Admin only**, even when HOPS couldn't confirm the sign-out.
 
 ### Open HOPS like an app
 

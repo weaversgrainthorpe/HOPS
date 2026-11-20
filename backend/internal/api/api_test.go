@@ -819,7 +819,8 @@ func TestCreateAndGetIconCategory(t *testing.T) {
 	}
 
 	// List categories
-	req = httptest.NewRequest("GET", "/api/icon-categories", nil)
+	// Admin-only since Task 93 (an icon's name can be a tile's).
+	req = authedRequest("GET", "/api/icon-categories", nil, token, csrf)
 	w = httptest.NewRecorder()
 	router.ServeHTTP(w, req)
 
@@ -899,7 +900,8 @@ func TestCreateAndGetIcon(t *testing.T) {
 	}
 
 	// List icons
-	req = httptest.NewRequest("GET", "/api/icons", nil)
+	// Admin-only since Task 93 (an icon's name can be a tile's).
+	req = authedRequest("GET", "/api/icons", nil, token, csrf)
 	w = httptest.NewRecorder()
 	router.ServeHTTP(w, req)
 

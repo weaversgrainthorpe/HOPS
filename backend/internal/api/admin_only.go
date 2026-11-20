@@ -24,7 +24,11 @@ import (
 //	GET /api/runs/{id}/events, POST /api/runs/{id}/stop   runHiddenFromViewer
 //
 // Everything else that carries dashboards (export, backups, Settings › Dashboards and the editor's
-// writes) needs a session already.
+// writes) needs a session already. So do the icon and picture libraries (GET /api/icons,
+// /api/icon-categories, /api/backgrounds: router.go adminRead), since an icon found for a tile is
+// named after the tile; tiles load their pictures from the public file routes (/icons/, /backgrounds/,
+// /presets/, /api/icons/dashboard/), which carry no names. A viewer's open run stream ends once its
+// dashboard is hidden (runStillVisible).
 
 // isAdminOnly reports whether a stored dashboard is for the admin only. It fails closed: any value
 // but absent or false hides it (the verifier refuses anything but true or false on a save).

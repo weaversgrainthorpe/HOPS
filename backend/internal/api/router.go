@@ -491,6 +491,22 @@ func (r *Router) publicRead(get http.HandlerFunc, writes map[string]http.Handler
 	}
 }
 
+// adminRead is publicRead with the GET admin-only too: every method goes through the standard
+// protected wrapper (auth, and CSRF for writes). Methods in neither answer 405 (after the session check).
+func (r *Router) adminRead(get http.HandlerFunc, writes map[string]http.HandlerFunc) http.HandlerFunc {
+	return r.protected(func(w http.ResponseWriter, req *http.Request) {
+		if req.Method == http.MethodGet {
+			get(w, req)
+			return
+		}
+		if h, ok := writes[req.Method]; ok {
+			h(w, req)
+			return
+		}
+		writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
+	})
+}
+
 // handle registers a route on the mux and records its pattern, so the route
 // audit test (route_audit_test.go) can enumerate every registration and demand
 // that each one is classified. All routes MUST be registered through this
@@ -639,11 +655,14 @@ func (r *Router) setupRoutes() {
 	r.handle("/api/runs/", r.handleRunItem)
 
 	// Icon management routes
-	r.handle("/api/icon-categories", r.publicRead(r.handleGetIconCategories, map[string]http.HandlerFunc{
+	// The icon and picture libraries are admin-only (Task 93): an icon found for a tile is named after the
+	// tile, so a public list would name tiles on Admin only dashboards. Tiles show their pictures through
+	// the file routes below (/icons/, /backgrounds/, /presets/, /api/icons/dashboard/), which stay public.
+	r.handle("/api/icon-categories", r.adminRead(r.handleGetIconCategories, map[string]http.HandlerFunc{
 		http.MethodPost: r.handleCreateIconCategory,
 	}))
 	r.handle("/api/icon-categories/", r.protected(r.handleIconCategoryActions))
-	r.handle("/api/icons", r.publicRead(r.handleGetIcons, map[string]http.HandlerFunc{
+	r.handle("/api/icons", r.adminRead(r.handleGetIcons, map[string]http.HandlerFunc{
 		http.MethodPost: r.handleCreateIcon,
 	}))
 	r.handle("/api/icons/upload", r.protected(r.handleUploadIcon))
@@ -662,9 +681,9 @@ func (r *Router) setupRoutes() {
 	// Serve dashboard icons (from homarr-labs/dashboard-icons)
 	r.handle("/api/icons/dashboard/", r.serveDashboardIcons)
 
-	// Background image routes: GET (list) is public; upload, update and
-	// delete go through the standard protected wrapper.
-	r.handle("/api/backgrounds", r.publicRead(r.handleListBackgrounds, map[string]http.HandlerFunc{
+	// Background image routes: the list (GET), upload, update and delete are
+	// all admin-only (protected); the picture files are public (/backgrounds/).
+	r.handle("/api/backgrounds", r.adminRead(r.handleListBackgrounds, map[string]http.HandlerFunc{
 		http.MethodPost: r.handleUploadBackground,
 	}))
 	// Where each background picture is used, and each upload's size (admin-only, GET only): Settings › Backgrounds.

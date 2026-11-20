@@ -11,6 +11,7 @@
   import { goto } from '$app/navigation';
   import { toast } from '$lib/stores/toast';
   import { editEntry } from '$lib/stores/editMode';
+  import { isAuthenticated, authChecked } from '$lib/stores/auth';
   import Dashboard from '$lib/components/Dashboard.svelte';
   import DashboardSkeleton from '$lib/components/DashboardSkeleton.svelte';
   import OtherDashboardsStatus from '$lib/components/OtherDashboardsStatus.svelte';
@@ -45,12 +46,25 @@
   // Someone not signed in is never sent an Admin only dashboard (Task 93), so an address with none can be
   // either: one sentence says both, and nothing tells them apart.
   let viewer = $derived($config?.signedOutView === true);
+  // An Admin only dashboard held while this browser isn't signed in (a sign-out whose logout call failed:
+  // the cookie may still read the admin's view) is not shown either: the same page as for a viewer.
+  let hiddenHere = $derived(resolved?.adminOnly === true && $authChecked && !$isAuthenticated);
+  let shown = $derived(hiddenHere ? undefined : resolved);
   /** The first dashboard a viewer may open ("/" when there is none: it says why). */
-  let firstHref = $derived($dashboards[0] ? dashboardHref($dashboards[0].path) : '/');
+  let firstVisible = $derived($dashboards.find((d) => $isAuthenticated || d.adminOnly !== true));
+  let firstHref = $derived(firstVisible ? dashboardHref(firstVisible.path) : '/');
   // An admin who signs out (or whose session ends) on an Admin only dashboard: to the first dashboard a
   // viewer may open, as "/" does, rather than the "no dashboard at this address" page.
   let lastShown: LayoutDashboard | undefined;
+  // What was shown belongs to its address: going to another address (a mistyped one, say) forgets it, so
+  // signing out there never jumps away.
+  let lastSeg: string | undefined;
   $effect(() => {
+    const seg = $page.params.dashboard;
+    if (seg !== lastSeg) {
+      lastSeg = seg;
+      lastShown = undefined;
+    }
     const d = resolved;
     if (d) {
       lastShown = d;
@@ -83,10 +97,10 @@
     <p>{$configError}</p>
     <ActionButton action="retry" onclick={() => loadConfig({ dashboard: $page.params.dashboard ?? '' })} />
   </div>
-{:else if resolved?.partial === true}
+{:else if shown?.partial === true}
   {#if typeof fetchFailed === 'object'}
     <div class="error" role="alert">
-      <h1>Couldn't load {resolved.name}</h1>
+      <h1>Couldn't load {shown.name}</h1>
       <p>{fetchFailed.error}</p>
       <!-- Index and dashboard again: the failure may be that the dashboard has gone since the index. -->
       <ActionButton action="retry" onclick={() => loadConfig({ background: true, dashboard: $page.params.dashboard ?? '' })} />
@@ -94,9 +108,9 @@
   {:else}
     <DashboardSkeleton />
   {/if}
-{:else if resolved}
-  <Dashboard dashboard={resolved} />
-{:else if viewer}
+{:else if shown}
+  <Dashboard dashboard={shown} />
+{:else if viewer || hiddenHere}
   <ViewerNotice text="There's no dashboard at this address, or it's for the admin only." seeHref={firstHref} />
 {:else}
   <div class="not-found">

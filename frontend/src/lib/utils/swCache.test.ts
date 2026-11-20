@@ -318,6 +318,41 @@ describe('fetchAndKeep', () => {
     expect(cache.stored.size).toBe(0);
   });
 
+  // Task 93: a dashboard HOPS no longer sends this browser (deleted, or now Admin only) never comes back offline.
+  function listingCache() {
+    const c = fakeCache();
+    return Object.assign(c, {
+      keys: vi.fn(async () => [...c.stored.keys()].map((u) => new Request(u))),
+      match: vi.fn(async (r: Request) => c.stored.get(r.url)?.clone())
+    });
+  }
+  const json = (o: unknown) => new Response(JSON.stringify(o), { headers: { 'Content-Type': 'application/json' } });
+
+  it('a 404 for a kept one-dashboard read drops its copy', async () => {
+    const cache = fakeCache();
+    const r = new Request('http://hops.test/api/config/dashboard/lab');
+    cache.stored.set(r.url, new Response('{"dashboard":{"id":"lab"}}'));
+    const res = await fetchAndKeep(r, async () => new Response('{"error":"Dashboard not found"}', { status: 404 }), async () => cache);
+    expect(res.status).toBe(404);
+    expect(cache.stored.has(r.url)).toBe(false);
+  });
+
+  it('a fresh config answer drops the kept copies of dashboards it no longer lists, and keeps the rest', async () => {
+    const cache = listingCache();
+    cache.stored.set('http://hops.test/api/config/dashboard/lab', json({ dashboard: { id: 'lab' } }));
+    cache.stored.set('http://hops.test/api/config/dashboard/home', json({ dashboard: { id: 'home' } }));
+    cache.stored.set('http://hops.test/api/config?dashboard=lab', json({ dashboards: [{ id: 'home' }, { id: 'lab' }] }));
+    cache.stored.set('http://hops.test/api/config?dashboard=home', json({ dashboards: [{ id: 'home' }] }));
+    cache.stored.set('http://hops.test/icons/a.png', new Response('png'));
+    await fetchAndKeep(req(), async () => json({ schemaVersion: 3, dashboards: [{ id: 'home' }] }), async () => cache);
+    expect([...cache.stored.keys()].sort()).toEqual([
+      'http://hops.test/api/config',
+      'http://hops.test/api/config/dashboard/home',
+      'http://hops.test/api/config?dashboard=home',
+      'http://hops.test/icons/a.png'
+    ]);
+  });
+
   it('a failed server answer is passed on and keeps nothing', async () => {
     const cache = fakeCache();
     const res = await fetchAndKeep(req(), async () => new Response('no', { status: 500 }), async () => cache);

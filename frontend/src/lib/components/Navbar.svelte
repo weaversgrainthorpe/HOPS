@@ -989,6 +989,15 @@
     color: var(--on-accent);
   }
 
+  /* The Admin only mark on the current row: the row's own text colour on the accent, outlined. The
+     neutral badge's grey on its grey tint is under 2.5:1 there, and even a tint of this colour drops
+     below 4.5:1 on several presets; this is --on-accent on --accent-solid, >= 4.5:1 in every preset. */
+  .switcher-item.active .badge {
+    color: var(--on-accent);
+    background: transparent;
+    box-shadow: inset 0 0 0 1px currentColor;
+  }
+
   .switcher-item.active:focus-visible {
     outline: 2px solid var(--text-primary);
     outline-offset: -2px;

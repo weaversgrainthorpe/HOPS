@@ -36,9 +36,6 @@ const (
 	// runsPerMinute: new runs one client may start per minute (Review
 	// Focus 4). Reopening a tile's running run doesn't count.
 	runsPerMinute = 30
-	// sseHeartbeat: a comment line this often keeps proxies and the
-	// browser's idle check from dropping a quiet stream.
-	sseHeartbeat = 15 * time.Second
 	// streamsPerClientMax: run event streams one client may hold open at
 	// once, so one client can't take every viewer place of a run.
 	streamsPerClientMax = 8
@@ -51,6 +48,11 @@ const (
 	// HOPS no longer has a run it was following.
 	bootHeader = "X-HOPS-Boot-Id"
 )
+
+// sseHeartbeat: a comment line this often keeps proxies and the browser's idle check from dropping a
+// quiet stream. A viewer's stream also checks then that its dashboard is still one they may see (a
+// variable so a test can shorten it).
+var sseHeartbeat = 15 * time.Second
 
 // takeStream counts a client's open event stream; false: it has too many.
 func (r *Router) takeStream(ip string) bool {
@@ -507,6 +509,12 @@ func (r *Router) handleRunEvents(w http.ResponseWriter, req *http.Request, id st
 					_ = rc.Flush()
 				}
 			case <-heartbeat.C:
+				// The dashboard became Admin only (or went) while a viewer follows its run: the stream
+				// ends, and asking again gets the made-up run's answer (Task 93).
+				if !by.SignedIn && !r.runStillVisible(id) {
+					cancel()
+					return
+				}
 				_ = rc.SetWriteDeadline(time.Now().Add(linkWriteWait))
 				if _, err := io.WriteString(w, ": ping\n\n"); err != nil {
 					cancel()
@@ -522,7 +530,26 @@ func (r *Router) handleRunEvents(w http.ResponseWriter, req *http.Request, id st
 			}
 		}
 		cancel()
+		if !by.SignedIn && !r.runStillVisible(id) {
+			return // subscribing again: only while a viewer may still see the run's dashboard
+		}
 	}
+}
+
+// runStillVisible: a stream already open to a viewer keeps going only while the run's dashboard is
+// one they may see. The dashboards can't be read: it ends (fails closed; asking again says why).
+func (r *Router) runStillVisible(runID string) bool {
+	dash, held := r.helperRuns.DashboardOf(runID)
+	if !held {
+		return true // the run itself has gone: Subscribe ends the stream
+	}
+	doc, err := configdoc.Load(r.db)
+	if err != nil {
+		slog.Error("script run stream: can't read the dashboards; a viewer's stream ends", "component", "helpers", "error", err)
+		return false
+	}
+	d, found := storedDashboards(doc)[dash]
+	return found && !isAdminOnly(d)
 }
 
 // writeSSE writes one event: id is its seq, data its JSON (an end's EndInfo;

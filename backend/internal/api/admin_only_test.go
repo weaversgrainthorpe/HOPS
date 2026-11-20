@@ -4,8 +4,11 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
 )
@@ -362,4 +365,130 @@ func TestAdminOnlyKeptByExportImportAndDuplicate(t *testing.T) {
 	// None of them reaches a viewer.
 	w := g.anon("GET", "/api/config", "")
 	noMarkers(t, "after import", w.Body.String())
+}
+
+// Fix round 1, I1: the icon and picture libraries are admin-only (a found icon is named after its tile),
+// while the picture files a viewer's tiles and backgrounds use still load with no session.
+func TestAdminOnlyLibrariesAreAdminOnlyButPicturesLoad(t *testing.T) {
+	g, f := linked(t)
+	seedAdminOnly(t, g, f.id, true)
+	// A found icon named after the Admin only dashboard's tile, as the tile dialog saves one.
+	var cat string
+	if err := g.db.QueryRow(`SELECT id FROM icon_categories ORDER BY order_num LIMIT 1`).Scan(&cat); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := g.db.Exec(`INSERT INTO icons (id, name, icon, category_id, image_url, is_preset) VALUES ('found-x', ?, '', ?, '/icons/found-x.png', 0)`, hiddenName, cat); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{"/api/icons", "/api/icons?category=uploaded", "/api/icon-categories", "/api/backgrounds"} {
+		w := g.anon("GET", path, "")
+		if w.Code != http.StatusUnauthorized {
+			t.Errorf("viewer GET %s: %d, want 401", path, w.Code)
+		}
+		noMarkers(t, "viewer "+path, w.Body.String())
+		if a := g.admin("GET", path, ""); a.Code != 200 {
+			t.Errorf("admin GET %s: %d %s", path, a.Code, a.Body)
+		}
+	}
+	if a := g.admin("GET", "/api/icons", ""); !strings.Contains(a.Body.String(), hiddenName) {
+		t.Errorf("admin icon list lacks the found icon: %s", a.Body)
+	}
+
+	// The picture files: a public tile's own icon and a dashboard background load with no session.
+	png := []byte("\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x06\x00\x00\x00\x1f\x15\xc4\x89\x00\x00\x00\rIDATx\x9cc\xf8\x0f\x00\x00\x01\x01\x00\x05\x18\xd8N\x00\x00\x00\x00IEND\xaeB`\x82")
+	for _, dir := range []string{"icons", "backgrounds"} {
+		if err := os.MkdirAll(filepath.Join(g.rt.config.DataDir, dir), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(g.rt.config.DataDir, dir, "pub.png"), png, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	doc, _ := configdoc.Load(g.db)
+	_, tile, _ := configdoc.FindTile(doc, "pubtile")
+	tile["iconUrl"] = "/icons/pub.png"
+	if err := configdoc.Save(g.db, doc); err != nil {
+		t.Fatal(err)
+	}
+	if w := g.anon("GET", "/api/config", ""); !strings.Contains(w.Body.String(), "/icons/pub.png") {
+		t.Fatalf("the viewer's tile doesn't name its icon: %s", w.Body)
+	}
+	for _, path := range []string{"/icons/pub.png", "/backgrounds/pub.png"} {
+		w := g.anon("GET", path, "")
+		if w.Code != 200 || !strings.HasPrefix(w.Header().Get("Content-Type"), "image/png") {
+			t.Errorf("viewer GET %s: %d %q", path, w.Code, w.Header().Get("Content-Type"))
+		}
+	}
+}
+
+// Fix round 1, Minor 2: a hidden dashboard whose stored revision can't be read never reaches a viewer,
+// not even as an id in an error; the viewer's read still works. The admin is told.
+func TestAdminOnlyBrokenHiddenRevisionNamesNothing(t *testing.T) {
+	g, f := linked(t)
+	seedAdminOnly(t, g, f.id, true)
+	doc, _ := configdoc.Load(g.db)
+	storedDashboards(doc)[hiddenDashID]["revision"] = "broken"
+	if err := configdoc.Save(g.db, doc); err != nil {
+		t.Fatal(err)
+	}
+	w := g.anon("GET", "/api/config", "")
+	if w.Code != 200 {
+		t.Errorf("viewer read: %d %s", w.Code, w.Body)
+	}
+	noMarkers(t, "viewer read, broken hidden revision", w.Body.String())
+	if a := g.admin("GET", "/api/config", ""); a.Code != 500 || !strings.Contains(a.Body.String(), hiddenDashID) {
+		t.Errorf("admin read: %d %s", a.Code, a.Body)
+	}
+	// A broken revision on a dashboard the viewer is sent: the plain public failure, no id.
+	storedDashboards(doc)[hiddenDashID]["revision"] = float64(1)
+	storedDashboards(doc)["home"]["revision"] = "broken"
+	if err := configdoc.Save(g.db, doc); err != nil {
+		t.Fatal(err)
+	}
+	w = g.anon("GET", "/api/config", "")
+	if w.Code != 500 || !strings.Contains(w.Body.String(), publicLoadErrText) || strings.Contains(w.Body.String(), `"home"`) {
+		t.Errorf("viewer read, broken visible revision: %d %s", w.Code, w.Body)
+	}
+}
+
+// Fix round 1, Minor 3: a viewer following a run's output stops getting it once its dashboard is Admin only.
+func TestAdminOnlyEndsAViewersOpenStream(t *testing.T) {
+	g, f := linked(t)
+	old := sseHeartbeat
+	sseHeartbeat = 50 * time.Millisecond
+	t.Cleanup(func() { sseHeartbeat = old })
+	g.putTiles(scriptTile("pub", f.id))
+	id, _ := runIDOf(t, g.startRun(false, "pub"))
+	f.next()
+
+	type result struct {
+		code int
+		evs  []sseEvent
+	}
+	done := make(chan result, 1)
+	go func() {
+		code, evs := g.readSSE(id, "")
+		done <- result{code, evs}
+	}()
+	g.waitViewers(id, 1)
+	doc, _ := configdoc.Load(g.db)
+	storedDashboards(doc)["home"]["adminOnly"] = true
+	if err := configdoc.Save(g.db, doc); err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now()
+	select {
+	case res := <-done:
+		if res.code != 200 {
+			t.Errorf("stream answered %d", res.code)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the viewer's stream kept going after its dashboard became Admin only")
+	}
+	if time.Since(start) > 3*time.Second {
+		t.Errorf("the stream took %s to end", time.Since(start))
+	}
+	// Asking again: the made-up run's answer.
+	sameAsMadeUp(t, "asking again", g.anon("GET", "/api/runs/"+id+"/events", ""),
+		g.anon("GET", "/api/runs/0123456789abcdef0123456789abcdef/events", ""))
 }

@@ -271,3 +271,47 @@ describe('settings changed in another tab', () => {
     expect(api.getConfig).not.toHaveBeenCalled();
   });
 });
+
+// Task 93 (fix round 1): a viewer's page that is already open drops a dashboard HOPS no longer sends it
+// (deleted, or now Admin only) on the next re-read: it reads the dashboards again, so the switcher loses it
+// and the page on it says there's no dashboard at this address.
+describe('a dashboard that has gone, on a viewer page', () => {
+  it('a return re-read without a held dashboard reads the dashboards again; the store no longer holds it', async () => {
+    const tab = fakeTab();
+    tab.install();
+    config.set(doc({ signedOutView: true, dashboards: [dash('a'), dash('lab')] }));
+    const fresh = doc({ signedOutView: true, dashboards: [dash('a')] });
+    vi.mocked(api.getConfig).mockResolvedValue(fresh);
+    tab.hide();
+    tab.show();
+    await vi.waitFor(() => expect(get(config)!.dashboards.map((d) => d.id)).toEqual(['a']));
+    expect(api.getConfig).toHaveBeenCalledTimes(2); // the re-read, then the load
+  });
+
+  it('the same dashboards: only the settings are merged (no second read)', async () => {
+    const tab = fakeTab();
+    tab.install();
+    config.set(doc({ signedOutView: true, dashboards: [dash('a'), dash('b')] }));
+    vi.mocked(api.getConfig).mockResolvedValue(doc({ signedOutView: true, dashboards: [dash('a'), dash('b')], dateStyle: 'iso' }));
+    tab.hide();
+    tab.show();
+    await settle();
+    await settle();
+    expect(api.getConfig).toHaveBeenCalledTimes(1);
+    expect(get(config)!.dashboards.map((d) => d.id)).toEqual(['a', 'b']);
+  });
+
+  it('a kept (offline) copy never removes anything', async () => {
+    const tab = fakeTab();
+    tab.install();
+    config.set(doc({ signedOutView: true, dashboards: [dash('a'), dash('lab')] }));
+    vi.mocked(api.getConfig).mockResolvedValue(noteKept(doc({ signedOutView: true, dashboards: [dash('a')] })));
+    vi.spyOn(toast, 'error').mockImplementation(() => 0 as never);
+    tab.hide();
+    tab.show();
+    await settle();
+    await settle();
+    expect(api.getConfig).toHaveBeenCalledTimes(1);
+    expect(get(config)!.dashboards.map((d) => d.id)).toEqual(['a', 'lab']);
+  });
+});

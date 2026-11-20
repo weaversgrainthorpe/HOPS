@@ -164,8 +164,13 @@ func (r *Router) loadPublicView(w http.ResponseWriter, req *http.Request) (store
 		writeAPIError(w, publicLoadErr(err, signedIn))
 		return nil, nil, false
 	}
-	for id, d := range storedDashboards(stored) {
+	// A viewer's read checks only the dashboards it is sent (visibleDoc), and its failure names none:
+	// an Admin only dashboard's id never reaches it, not even in an error (Task 93).
+	for id, d := range storedDashboards(visibleDoc(stored, signedIn)) {
 		if _, rerr := storedRevision(id, d); rerr != nil {
+			if !signedIn {
+				rerr = publicLoadErr(errors.New(rerr.Error()), false)
+			}
 			writeAPIError(w, rerr)
 			return nil, nil, false
 		}

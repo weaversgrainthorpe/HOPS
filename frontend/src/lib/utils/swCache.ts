@@ -139,10 +139,41 @@ export async function networkOrKept(
   }
 }
 
-/** The part of a Cache that fetchAndKeep uses. */
+/** The part of a Cache that fetchAndKeep uses (keys and match: to drop copies of dashboards gone since). */
 export interface KeepCache {
   put(request: Request, response: Response): Promise<void>;
   delete(request: Request): Promise<boolean>;
+  keys?(): Promise<readonly Request[]>;
+  match?(request: Request): Promise<Response | undefined>;
+}
+
+/** The dashboard ids a config answer (whole, or index plus one) lists. Null: not readable as one. */
+function dashboardIdsIn(json: unknown): Set<string> | null {
+  const list = (json as { dashboards?: unknown } | null)?.dashboards;
+  if (!Array.isArray(list)) return null;
+  return new Set(list.map((d) => (d as { id?: unknown } | null)?.id).filter((id): id is string => typeof id === 'string'));
+}
+
+/**
+ * A fresh config answer lists every dashboard this browser may still see: a kept copy of any other one
+ * (deleted, or now Admin only, which HOPS no longer sends to this viewer, Task 93) is dropped, so an outage
+ * can never show it again. That is a kept one-dashboard read of an id not listed, and a kept whole or
+ * index-plus-one read that holds one. A copy that can't be read is dropped too.
+ */
+export async function dropGoneDashboardCopies(cache: KeepCache, fresh: Set<string>, except: string): Promise<void> {
+  if (!cache.keys || !cache.match) return;
+  for (const req of await cache.keys()) {
+    if (req.url === except) continue;
+    const path = new URL(req.url).pathname;
+    if (path.startsWith('/api/config/dashboard/')) {
+      const id = decodeURIComponent(path.slice('/api/config/dashboard/'.length));
+      if (!fresh.has(id)) await cache.delete(req);
+    } else if (path === '/api/config') {
+      const ids = await (await cache.match(req))?.json().then(dashboardIdsIn, () => null);
+      if (ids === undefined) continue;
+      if (ids === null || [...ids].some((id) => !fresh.has(id))) await cache.delete(req);
+    }
+  }
 }
 
 /**
@@ -151,7 +182,8 @@ export interface KeepCache {
  * so networkOrKept answers from the kept copy rather than handing the app a body that then fails.
  * A copy that can't be kept drops the older one, so a later outage can never show a copy older
  * than the last one seen; the app still gets its answer. A no-store or private answer (a
- * signed-in admin's) is never kept and drops any copy kept earlier.
+ * signed-in admin's) is never kept and drops any copy kept earlier, and so does a 404 for a config read.
+ * A fresh config answer also drops the kept copies of dashboards it no longer lists (dropGoneDashboardCopies).
  */
 export async function fetchAndKeep(
   request: Request,
@@ -163,7 +195,23 @@ export async function fetchAndKeep(
     const body = await fresh.arrayBuffer();
     const answer = () => new Response(body, { status: fresh.status, statusText: fresh.statusText, headers: fresh.headers });
     try {
-      await (await openCache()).put(request, answer());
+      const cache = await openCache();
+      await cache.put(request, answer());
+      if (new URL(request.url).pathname === '/api/config') {
+        let ids: Set<string> | null = null;
+        try {
+          ids = dashboardIdsIn(JSON.parse(new TextDecoder().decode(body)));
+        } catch {
+          ids = null; // not a config answer HOPS would send: nothing to compare with
+        }
+        if (ids) {
+          try {
+            await dropGoneDashboardCopies(cache, ids, request.url);
+          } catch (e) {
+            console.warn('HOPS could not drop offline copies of dashboards no longer shown here', e);
+          }
+        }
+      }
     } catch (e) {
       console.warn('HOPS could not keep an offline copy; the older one is dropped', e);
       try {
@@ -174,11 +222,13 @@ export async function fetchAndKeep(
     }
     return answer();
   }
-  if (fresh.ok) {
+  // A no-store answer, or a dashboard HOPS says isn't there (404: deleted, or Admin only to this viewer):
+  // the copy kept earlier goes.
+  if (fresh.ok || (fresh.status === 404 && isKeptConfigRead(new URL(request.url).pathname))) {
     try {
       await (await openCache()).delete(request);
     } catch (e) {
-      console.warn('HOPS could not drop an offline copy of a no-store answer', e);
+      console.warn('HOPS could not drop an offline copy', e);
     }
   }
   return fresh;

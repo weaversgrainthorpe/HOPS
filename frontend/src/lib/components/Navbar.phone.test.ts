@@ -469,3 +469,22 @@ describe('the switcher and Admin only dashboards', () => {
 		expect(items[1].querySelector('.badge')).toBeNull();
 	});
 });
+
+// Fix round 1: the Admin only mark on the current (accent) row is readable, WCAG AA 4.5:1, in every preset
+// and mode: it is --on-accent text on the plain --accent-solid row (no tint under it).
+describe('the Admin only mark on the current row', () => {
+	it('uses the row text colour on the accent, with no tint, and that is >= 4.5:1 in every preset and mode', async () => {
+		const { readFileSync } = await import('node:fs');
+		const { THEME_PRESET_IDS, themeTokens, contrastRatio } = await import('$lib/stores/theme');
+		const src = readFileSync(`${process.cwd()}/src/lib/components/Navbar.svelte`, 'utf8');
+		const rule = src.match(/\.switcher-item\.active \.badge \{([^}]*)\}/)?.[1] ?? '';
+		expect(rule).toMatch(/color:\s*var\(--on-accent\)/);
+		expect(rule).toMatch(/background:\s*transparent/);
+		for (const id of THEME_PRESET_IDS) {
+			for (const mode of ['light', 'dark'] as const) {
+				const t = themeTokens(id, mode)!;
+				expect(contrastRatio(t['--on-accent'], t['--accent-solid']), `${id} ${mode}`).toBeGreaterThanOrEqual(4.5);
+			}
+		}
+	});
+});

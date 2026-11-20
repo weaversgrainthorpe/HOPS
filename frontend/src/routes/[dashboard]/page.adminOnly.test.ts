@@ -23,6 +23,7 @@ vi.mock('$lib/utils/api', async (orig) => ({
 
 import { goto } from '$app/navigation';
 import { config, configLoading, configError } from '$lib/stores/config';
+import { isAuthenticated, authChecked } from '$lib/stores/auth';
 import Page from './+page.svelte';
 import type { Config } from '$lib/types';
 import type { LayoutDashboard } from '$lib/types/layout';
@@ -66,6 +67,8 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  isAuthenticated.set(false);
+  authChecked.set(false);
   window.matchMedia = realMatchMedia;
   vi.unstubAllGlobals();
   config.set(null);
@@ -127,5 +130,41 @@ describe('an admin signing out on an Admin only dashboard', () => {
     config.set(doc([dash('home', 0)], true));
     await screen.findByText(NOT_HERE);
     expect(goto).not.toHaveBeenCalled();
+  });
+});
+
+describe('fix round 1', () => {
+  const goToSeg = (seg: string) =>
+    pageStore.set!({ url: new URL(`http://localhost/${seg}`), params: { dashboard: seg }, route: { id: '/[dashboard]' } });
+
+  it('an admin who went on to a mistyped address and then signs out is not moved', async () => {
+    config.set(doc([dash('home', 0), dash('lab', 1, { adminOnly: true })], false));
+    render(Page);
+    goToSeg('labb');
+    await screen.findByText('Dashboard not found');
+    configLoading.set(true);
+    config.set(null);
+    config.set(doc([dash('home', 0)], true));
+    configLoading.set(false);
+    await screen.findByText(NOT_HERE);
+    expect(goto).not.toHaveBeenCalled();
+  });
+
+  it('an Admin only dashboard still held while this browser is signed out (a failed logout) is not shown', async () => {
+    authChecked.set(true);
+    isAuthenticated.set(false);
+    config.set(doc([dash('lab', 0, { adminOnly: true }), dash('home', 1)], false));
+    render(Page);
+    expect(screen.getByText(NOT_HERE)).toBeTruthy();
+    await fireEvent.click(screen.getByRole('button', { name: 'See the dashboards you can open' }));
+    expect(goto).toHaveBeenCalledWith('/home');
+  });
+
+  it('signed in, the Admin only dashboard shows', () => {
+    authChecked.set(true);
+    isAuthenticated.set(true);
+    config.set(doc([dash('lab', 0, { adminOnly: true })], false));
+    render(Page);
+    expect(screen.queryByText(NOT_HERE)).toBeNull();
   });
 });
