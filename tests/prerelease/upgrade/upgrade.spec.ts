@@ -61,7 +61,7 @@ type Which = keyof typeof BIN;
 
 // ---------------------------------------------------------------- processes
 
-let running: { child: ChildProcess; log: string } | null = null;
+let running: { child: ChildProcess; log: string; which: Exclude<Which, '2.2.1'> } | null = null;
 
 function seedPort(dir: string) {
 	fs.mkdirSync(dir, { recursive: true });
@@ -87,7 +87,7 @@ async function start(which: Exclude<Which, '2.2.1'>, dir: string, label: string)
 	const args = ['--data', dir, '--host', '127.0.0.1', '--no-lan-multicast', ...(which === 'new' ? ['--status-loopback-only'] : [])];
 	const child = spawn(BIN[which], args, { stdio: ['ignore', out, out] });
 	fs.closeSync(out);
-	running = { child, log };
+	running = { child, log, which };
 	const deadline = Date.now() + 30_000;
 	for (;;) {
 		if (child.exitCode !== null || child.signalCode !== null) throw new Error(`${which} on ${dir} exited (${child.exitCode ?? child.signalCode}); see ${log}`);
@@ -322,6 +322,7 @@ async function shootAll(
 	const wrong: string[] = [];
 	const unstable: string[] = [];
 	let noPixels = 0;
+	if (running?.which !== 'new') result(`B7: ${label}: drawn with ${B7_CSS} added (3.2 keeps the scrollbar's room)`);
 	const dashboards = await listTabs();
 	expect(dashboards.length, `${label}: at least one dashboard`).toBeGreaterThan(0);
 	const shots: Shot[] = [];
@@ -352,6 +353,14 @@ async function shootAll(
 				applyServed(json, served, restorePlaces);
 				await route.fulfill({ response: res, json });
 			});
+		}
+		if (running?.which !== 'new') {
+			// B7: 3.2 always keeps the page's scrollbar room (Task 38); 3.1 drawn with the same room, so both
+			// lay out the tab on the same width. Only that one declaration, and only on the older build.
+			await ctx.addInitScript((css) => {
+				const add = () => { const st = document.createElement('style'); st.dataset.upgradeB7 = ''; st.textContent = css; document.head.appendChild(st); };
+				if (document.head) add(); else document.addEventListener('DOMContentLoaded', add);
+			}, B7_CSS);
 		}
 		if (restoreCss) {
 			// The accepted-difference check only: 3.1.0's colours forced on the listed items (acceptedRestore).
@@ -769,9 +778,12 @@ const ACCEPTED_RULES = {
 	B4: 'Saved size everywhere (owner ruling 2026-11-15, Task 38): 3.2 draws every folder at its saved size in view and edit mode. A folder 3.1 drew taller on a narrower screen is now drawn at its saved size, with its contents paged and named in its notes, and what is below it in its columns moves up by as much. Proved per shot (b4.ts judgeB4, unit-tested): the width is below 1920; comparing the drawn boxes, every tab-level item is either unchanged (pixel-identical) or a folder drawn shorter than 3.1 drew it (same left and width) at exactly its saved height (the rows it was SERVED x this screen\'s cell: B3\'s folders at their 3.1 size, the boxes below one item at theirs), and it is higher than 3.1 drew it by exactly what 3.1\'s own rule pushed it down (the most any item above it in its columns shrank or moved up, transitively, ±1 px; nothing above it: in place); a moved item is pixel-identical at a whole-pixel move, and at a sub-pixel move every pixel lies between the baseline pixels at the whole-pixel offsets either side (±2 levels: a resample, never other content). Inside a folder at its saved size: its title-bar strip (its top edge down to the top of its page, its whole width) is pixel-identical, but for the rectangle of its title-bar notes marker when its notes are said there; its page is a first run of the items 3.1 showed, in the same order, never none; each item drawn at 3.1\'s size is at 3.1\'s place and pixel-identical; each item drawn smaller is inside the folder and counted and named by its notes (a folder open in place may instead page its own items); and with fewer items than 3.1 showed it has its page bar, or its notes name and count what is not shown. Every pixel outside all tab-level items is identical. Any other size or place change still fails.',
 	B5: 'Page navigator format (Jonathan, 2026-11-07): the page bar of a tab folder that pages shows the « ‹ … x y z … › » navigator (at most 3 numbers around the current page; « ‹ › » only where there is a page that way). Proved per shot: a 3.1 tab folder pages in it (3.1 draws its page bar) and the candidate draws that folder\'s page bar at the same height; ONLY those page-bar rectangles (the bar as drawn, its buttons included) are masked (one solid colour in both captures), and every other pixel must be identical (or explained by B1–B4) — except anti-aliasing: on a tab where a masked 3.1 bar spills past its own box (a narrow box) at any width, Chromium anti-aliases the rounded corners near it differently once the bar\'s content changes, so there a pixel outside the mask may differ by at most 2 levels per channel (counted and printed per shot); any pixel off by more fails.',
 	B6: 'No "too small" note (R5, batch D2 fix round 1): a tab folder box stored below one item (only an old save served smaller than any import allows — the /below-one-item fixture) no longer shows 3.1\'s red "Too small to show its contents" note in place of its page: 3.2 draws its item smaller inside the box and names it in a note (or, with no room in its body, in its title bar). Proved per shot: ONLY those boxes (bo-a .. bo-d, the union of each as both builds draw it, everything in it that paints included — 3.1\'s note and controls spill past such a box) are masked in both captures, and every other pixel must be identical — except anti-aliasing: the icon strokes of the tiles below those boxes ("Under A–D") are anti-aliased differently at 1280 once 3.1\'s red note above them is gone, so ONLY inside those tiles\' rectangles (as both builds draw them) may a pixel differ by up to 92 levels per channel (counted and printed per tile; reviewed as icon strokes only, 0 at 1024 and 1920); every other pixel of the tab keeps B5\'s rule, and any pixel off by more fails.',
+	B7: 'The page always keeps its scrollbar\'s room (Task 38, bd931ce4, owner ruling 2026-11-15: edit mode on or off moves nothing sideways): html { scrollbar-gutter: stable }, so on a screen with classic scrollbars (this headless Chromium: 15 px) the page, and so every tab\'s grid, is that much narrower than 3.1 drew it on a page that does not scroll. Proved by drawing 3.1.0 with exactly that one declaration added (B7_CSS, on the older build\'s captures only): both then lay out on the same width, and every other pixel must be identical (or explained by B1-B6). The candidate is drawn as it is.',
 	B2: 'Auto picks white or black by APCA (not WCAG 2), and Auto\'s pick draws the colour moved toward black (white text) / white (black text) only as far as that text needs to reach 4.5:1 (option A). Changes the text and the drawn fill of a coloured tile, tab or (non-outlined) folder whose pick switched or whose colour is moved; and a folder whose explicit Light / Dark is not Auto\'s pick keeps its stored colour with its panels shaded keeping THAT text readable (fix round 1, I1), where 3.1 shaded them for its own Auto text.'
 } as const;
 type AcceptedRule = keyof typeof ACCEPTED_RULES;
+/** B7: the one declaration added to the older build's captures (see ACCEPTED_RULES.B7). */
+const B7_CSS = 'html{scrollbar-gutter:stable}';
 /** What a listed item must draw in the candidate (checked on its computed style before anything is forced). */
 type Expect =
 	| { kind: 'tab' | 'tile'; id: string; text: string; fill: string }
@@ -783,6 +795,9 @@ interface Accepted { where: string; rule: AcceptedRule; item: string; expect: Ex
 /** Runs in the page: does each listed item draw what it should? (found: it is drawn on this tab at all.) */
 function checkDrawn(list: Expect[]): { found: boolean; ok: boolean; detail: string }[] {
 	const probe = document.createElement('div');
+	// HOPS's motion rule (Task 74, app.css) gives every element a 0.01 ms transition under reduced motion:
+	// without this, the probe's computed colour is the transition's start (its previous colour), not v.
+	probe.style.setProperty('transition', 'none', 'important');
 	document.body.appendChild(probe);
 	const colour = (v: string) => { probe.style.color = ''; probe.style.color = v; return getComputedStyle(probe).color; };
 	const bg = (v: string) => { probe.style.backgroundColor = ''; probe.style.backgroundColor = v; return getComputedStyle(probe).backgroundColor; };
@@ -1527,7 +1542,13 @@ test('a hex group textColor in v2 data is refused by 3.1.0 and the candidate ali
 		await stop();
 	}
 	expect(errors.new).toContain('#fde68a');
-	expect(errors.new).toBe(errors['3.1.0']);
+	// The same refusal, naming the same group and reason; only the lead words are 3.2's plain wording
+	// ("Not imported: …" for every import refusal: 7b7fb770, the plain-words audit).
+	const lead31 = /^Import refused — dashboard "V2 home" did not convert cleanly: /;
+	const leadNew = /^Not imported: the dashboard "V2 home" didn't come through unchanged: /;
+	expect(errors['3.1.0'], '3.1.0 refuses in its own words').toMatch(lead31);
+	expect(errors.new, 'the candidate refuses in 3.2\'s words').toMatch(leadNew);
+	expect(errors.new.replace(leadNew, ''), 'the same reason').toBe(errors['3.1.0'].replace(lead31, ''));
 	result(`hex group textColor: both refuse with 400 "${errors.new}"`);
 });
 
