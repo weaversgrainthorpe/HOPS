@@ -444,11 +444,12 @@
                 "name": "About these tiles",
                 "order": 6,
                 "placement": {
-                  "h": 8,
-                  "w": 8,
+                  "h": 4,
+                  "w": 48,
                   "x": 0,
                   "y": 16
                 },
+                "shape": "pinned",
                 "size": "large",
                 "type": "note"
               }
@@ -2488,6 +2489,71 @@
                   "x": 34,
                   "y": 6
                 },
+                "shape": "taped",
+                "size": "large",
+                "type": "note"
+              },
+              {
+                "description": "A note can look like a sticky note. It's yellow unless you give it a colour.",
+                "id": "s32-lk-sticky",
+                "kind": "tile",
+                "name": "Sticky note",
+                "order": 5,
+                "placement": {
+                  "h": 8,
+                  "w": 8,
+                  "x": 0,
+                  "y": 9
+                },
+                "shape": "sticky",
+                "size": "large",
+                "type": "note"
+              },
+              {
+                "description": "To change a note's shape, click the pencil (top right), edit the note and pick one under Look.",
+                "id": "s32-lk-speech",
+                "kind": "tile",
+                "name": "Speech bubble",
+                "order": 6,
+                "placement": {
+                  "h": 8,
+                  "w": 8,
+                  "x": 8,
+                  "y": 9
+                },
+                "shape": "speech",
+                "size": "large",
+                "type": "note"
+              },
+              {
+                "description": "Notes can be wide too: in edit mode, drag a note's right edge.",
+                "id": "s32-lk-thought",
+                "kind": "tile",
+                "name": "Thought bubble",
+                "order": 7,
+                "placement": {
+                  "h": 8,
+                  "w": 8,
+                  "x": 16,
+                  "y": 9
+                },
+                "shape": "thought",
+                "size": "large",
+                "type": "note"
+              },
+              {
+                "description": "A white card with ruled lines. Text and colour work as on any note.",
+                "id": "s32-lk-card",
+                "kind": "tile",
+                "name": "Index card",
+                "order": 8,
+                "placement": {
+                  "h": 8,
+                  "w": 8,
+                  "x": 24,
+                  "y": 9
+                },
+                "shape": "index-card",
                 "size": "large",
                 "type": "note"
               }

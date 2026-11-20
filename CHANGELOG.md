@@ -187,6 +187,11 @@ picker and message in HOPS look and read the same.
   tile exactly where you want it, at any depth; hold over a folder's ›
   arrow to turn its page. Tiles and folders moved aside go directly below,
   and a folder never refuses a drop for lack of room.
+- **Wide notes, and notes with shapes.** In edit mode, drag a note's right
+  edge to make it wider, up to the whole row; its height follows its text.
+  A note's dialog has a **Look**: *Plain*, *Speech bubble*, *Thought
+  bubble*, *Sticky note*, *Pinned note*, *Taped note* or *Index card*.
+  The Sample shows them on its Home and Look tabs.
 - **Take everything out, then delete folder** on a folder's right-click
   menu, in one **Undo** step.
 - **A folder that holds folders needs a little more room,** so any folder

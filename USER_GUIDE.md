@@ -605,6 +605,7 @@ Windows Terminal) before SSH tiles open anything.
 | **Host**, **Port**, **User** | SSH | **Port** is 22 if left blank; **User** is optional. |
 | **Away host (optional)**, **Away port** | SSH | See [Home and away](#home-and-away). |
 | **Icon** | all | **Edit icon** (**Choose an icon** while there is none); see [Icons](#icons). **No icon** draws the tile as text only (below). Optional for a Note. |
+| **Look** | Note | The note's shape: *Plain* (default), *Speech bubble*, *Thought bubble*, *Sticky note*, *Pinned note*, *Taped note* or *Index card*. See [Note tiles](#note-tiles). |
 | **Colour** › **Colour** | all | A swatch, **Custom**, or *None* for the theme's colour. |
 | **Colour** › **Background opacity** | all | Fades the tile's background only. |
 | **Colour** › **Text colour** | all | *Auto* (default), *Light*, *Dark*. See [Text colour](#text-colour). |
@@ -684,6 +685,35 @@ Hover over a tile or folder, or move to it with the keyboard, and a popup
 shows its name in larger text, then its description, then any notes (such
 as its away address). It is hidden while you drag in edit mode.
 
+### Note tiles
+
+A note is a heading and some **Body text**, with an optional icon. Clicking
+it does nothing.
+
+**Wide notes.** A note on a tab can be as wide as you like, up to the whole
+row: in edit mode, drag its right edge (or select it and press Shift+Right
+or Shift+Left). Its height follows its text: HOPS makes it just tall enough
+for its heading and text, so that it fits on your screen and on any screen
+down to 1280 px wide. It changes again when you change its width, text,
+icon or look. On a narrower screen, text that doesn't fit is cut at the
+note's edge; point at the note to read all of it in its hover popup. To
+make a wide note square again, pick a **Size** in its dialog. Inside a
+folder a note is a normal square tile, and on a phone a wide note is the
+full width of the screen.
+
+**Shapes.** Under **Look** in the note's dialog, pick how the note looks:
+
+- **Plain**: the normal tile (default);
+- **Speech bubble**: a rounded box with a tail at the bottom left;
+- **Thought bubble**: a cloud with two small circles trailing below it;
+- **Sticky note**: yellow paper (or the note's colour) with a folded corner;
+- **Pinned note**: paper with a round pin at the top;
+- **Taped note**: paper with a strip of see-through tape across the top;
+- **Index card**: a white card (or the note's colour) with ruled lines.
+
+Every shape works at every size, wide notes too, and takes the note's
+colour, opacity and text colour.
+
 ### Sizes and the grid
 
 Every tile and folder has one of five sizes, chosen on a single slider in
@@ -692,7 +722,8 @@ square, and each step is a little bigger than the last (a Large is four
 times as wide as a Small). Inside a folder, each tile and folder keeps its own size,
 or all of them are shown at the folder's **Contents size** (see **When
 open, its tiles are** in [The folder dialog](#the-folder-dialog)). To make a
-tile bigger or smaller, change its **Size**; tiles have no resize handles.
+tile bigger or smaller, change its **Size**; tiles have no resize handles,
+except that a note on a tab can be made wide (see [Note tiles](#note-tiles)).
 
 The grid is twice as fine as in earlier versions, so you can place and
 resize folders in half-steps. Your existing dashboards look as they did.
