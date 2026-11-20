@@ -73,3 +73,15 @@ describe('Discovery scan list after a restart (Task 32)', () => {
     await waitFor(() => expect(screen.getByRole('alert').textContent).toMatch(/couldn't check for scans that a restart interrupted/));
   });
 });
+
+describe('Discovery scan list: a check of the addresses from your file', () => {
+  it('says "From your file" instead of its internal range', async () => {
+    listScans.mockResolvedValue({
+      scans: [{ id: 'f1', state: 'complete', cidr: 'from-file', intensity: 'file', createdAt: '2026-11-20T00:00:00Z', progressTotal: 3, progressDone: 3, label: 'From your file' }],
+      changes: {}, changesErrors: {},
+    });
+    render(Page);
+    await waitFor(() => expect(document.querySelector('table.scans tbody tr td:nth-child(2)')?.textContent).toBe('From your file'));
+    expect(document.body.textContent).not.toContain('from-file');
+  });
+});

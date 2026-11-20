@@ -25,7 +25,7 @@
   import { loadConfig, applySavedLayout, dashboardHref, showSaveWarning } from '$lib/stores/config';
   import {
     getScan, cancelScan, deleteScan, updateScanResult, promoteScan, createScan, EditLeaseError, ResultsGoneError,
-    createDetector, getScanDiff,
+    createDetector, getScanDiff, checkFileSites,
     type ScanDiff,
     type DiscoveryScan, type DiscoveryResult, type DiscoveryReplacement,
     type DiscoveryDetector, type DiscoveryDetectorInput, type PromoteTarget,
@@ -41,6 +41,7 @@
   import { promotableRows, hiddenTickedCount, hiddenTickedMessage, untickUnchangedDefaults } from '$lib/settings/discoverySelection';
   import { rowIcon, draftIcon, draftFromOverrides, rowEntry, draftFromEntry, rowOverrides, vanishedRows, vanishedMessage, siteIconUnread, SITE_ICON_UNREAD, type RowDraft } from '$lib/settings/discoveryRowTile';
   import EntryEditModal from '$lib/components/admin/EntryEditModal.svelte';
+  import { isFileScan, isFileRow, fileRowAddress } from '$lib/settings/fileSites';
   import type { Entry } from '$lib/types';
 
   const scanId = $derived(page.params.id ?? '');
@@ -144,7 +145,10 @@
   );
   const someShownTicked = $derived(visibleResults.some((r) => r.curateState !== 'promoted' && selected[r.id]));
   // "the 18 Nov 2026 scan"; one whose time HOPS didn't send reads "the earlier scan", never a blank.
-  const scanOf = (ts?: string) => (isKnownTime(ts) ? `the ${formatDate(ts, 'date', $dateStyle)} scan` : 'the earlier scan');
+  // A "From your file" scan is a check of the remembered addresses: it is called a check.
+  const fromFile = $derived(isFileScan(scan));
+  const scanWord = $derived(fromFile ? 'check' : 'scan');
+  const scanOf = (ts?: string) => (isKnownTime(ts) ? `the ${formatDate(ts, 'date', $dateStyle)} ${scanWord}` : `the earlier ${scanWord}`);
 
   onMount(async () => {
     await waitForAuthChecked();
@@ -565,6 +569,27 @@
     }
   }
 
+  // Check again (a "From your file" scan): checks every remembered address as a new check. It can't
+  // be re-scanned as a range: the server refuses that, so Re-scan and Edit & re-scan aren't offered.
+  async function handleCheckAgain() {
+    if (!scan || rescanning) return;
+    rescanning = true;
+    try {
+      const fresh = await checkFileSites();
+      stopped = true;
+      if (pollTimer) {
+        clearTimeout(pollTimer);
+        pollTimer = null;
+      }
+      toast.success('Started checking the addresses from your file again');
+      await goto(`/settings/discovery/${fresh.scanId}`);
+      rescanning = false;
+    } catch (e) {
+      toast.error(`Couldn't start the check: ${errorReason(e)}`);
+      rescanning = false;
+    }
+  }
+
   async function handleDelete() {
     if (!scan) return;
     const ok = await confirm({
@@ -775,8 +800,14 @@
         <h2 class="section-title">Scan results</h2>
         {#if scan}
           <div class="sub mono">
-            {scan.cidr} · {scan.intensity} · {fmtTime(scan.createdAt)}
-            {#if scan.label}· {scan.label}{/if}
+            {#if fromFile}
+              <!-- Its label is "From your file" too: said once. -->
+              From your file · {fmtTime(scan.createdAt)}
+              {#if scan.label && scan.label !== 'From your file'}· {scan.label}{/if}
+            {:else}
+              {scan.cidr} · {scan.intensity} · {fmtTime(scan.createdAt)}
+              {#if scan.label}· {scan.label}{/if}
+            {/if}
             {#if scan.internalDomain}· domain: {scan.internalDomain}{/if}
           </div>
         {/if}
@@ -788,6 +819,10 @@
         <ActionButton action="delete" onclick={handleDelete} />
         {#if scan.state === 'running' || scan.state === 'pending'}
           <Button variant="secondary" icon="mdi:stop" onclick={handleCancel}>Cancel scan</Button>
+        {:else if fromFile}
+          <Button variant="secondary" icon="mdi:refresh" onclick={handleCheckAgain} disabled={rescanning}>
+            {rescanning ? 'Starting…' : 'Check again'}
+          </Button>
         {:else}
           <Button variant="secondary" icon="mdi:refresh" onclick={handleRescan} disabled={rescanning}>
             {rescanning ? 'Starting…' : 'Re-scan'}
@@ -823,7 +858,11 @@
       <div class="progress">
         <div class="progress-label">
           <span class="dot dot-running"></span>
-          Scanning {scan.cidr} — {scan.progressDone} / {scan.progressTotal} addresses
+          {#if fromFile}
+            Checking the addresses from your file — {scan.progressDone} / {scan.progressTotal}
+          {:else}
+            Scanning {scan.cidr} — {scan.progressDone} / {scan.progressTotal} addresses
+          {/if}
         </div>
         {#if phase}
           <div class="phase">{phase}</div>
@@ -868,11 +907,11 @@
             </div>
 
           {:else}
-            <div class="diff-summary" data-testid="diff-summary">First scan of this range — nothing to compare.</div>
+            <div class="diff-summary" data-testid="diff-summary">{fromFile ? 'First check of the addresses from your file' : 'First scan of this range'} — nothing to compare.</div>
           {/if}
           {#each diff.ignored as ig (ig.id)}
             <div class="muted small" data-testid="diff-ignored">
-              Not compared with {scanOf(ig.createdAt)} of this range — it {ig.state === 'failed' ? 'failed' : 'was cancelled'}, so its list is incomplete.
+              Not compared with {scanOf(ig.createdAt)}{fromFile ? '' : ' of this range'} — it {ig.state === 'failed' ? 'failed' : 'was cancelled'}, so its list is incomplete.
             </div>
           {/each}
         </div>
@@ -913,7 +952,11 @@
       {:else if scan.state === 'complete'}
         <div class="empty-state">
           <Icon icon="mdi:magnify-close" width="48" />
-          <p>The scan finished and found nothing at {scan.cidr}. Check the addresses, or scan again with Light or Thorough (New scan).</p>
+          {#if fromFile}
+            <p>The check finished and none of the addresses from your file answered. Settings › Discovery › Sites from a file lists each address and why.</p>
+          {:else}
+            <p>The scan finished and found nothing at {scan.cidr}. Check the addresses, or scan again with Light or Thorough (New scan).</p>
+          {/if}
         </div>
       {:else}
         <p class="muted">No results yet…</p>
@@ -1008,8 +1051,12 @@
                   <Icon icon="mdi:application-outline" width="24" class="muted-icon" />
                 {/if}
               </td>
-              <td class="mono">
-                {#if r.detectorId === 'dns/forward'}
+              <td class:mono={!isFileRow(r)}>
+                {#if isFileRow(r)}
+                  <!-- From your file: the remembered address in full, with its path (two sites behind
+                       one proxy differ only by it). -->
+                  <span class="file-address">{fileRowAddress(r)}</span>
+                {:else if r.detectorId === 'dns/forward'}
                   <!-- Forward-enum hits live behind a reverse proxy:
                        the FQDN is the canonical "where", the resolved
                        IP is just the proxy door. Showing the IP as the
@@ -1189,6 +1236,8 @@
   }
   .list-notice span { flex: 1; }
   .mono { font-family: var(--font-mono); }
+  /* A web address in the normal font (rulebook decision 14), wrapping when long. */
+  .file-address { overflow-wrap: anywhere; }
   .scan-error { margin-bottom: 1rem; }
   .note {
     background: var(--bg-tertiary);

@@ -2524,8 +2524,9 @@ set to *On*), it is a thick, still outline for 3 seconds instead.
 ## Network Discovery
 
 HOPS can scan your network for services with a web page and add the ones
-you pick as tiles. Open **Settings › Discovery**. It has three pages:
-**Discovery** (your scans), **Detectors** and **Diagnostics**.
+you pick as tiles. Open **Settings › Discovery**. It has four pages:
+**Discovery** (your scans), **Sites from a file**, **Detectors** and
+**Diagnostics**.
 
 ![Network Discovery](docs/screenshots/discovery.png)
 
@@ -2702,6 +2703,58 @@ re-scan** opens **New scan** filled in with this scan's addresses,
 intensity, domain and label, so you can add an exclusion or change the
 intensity first. **Cancel scan** stops a running scan; **Delete** removes
 the scan.
+
+### Sites from a file
+
+You probably already have a list of your sites somewhere: your browser's
+bookmarks, your reverse proxy's settings (a Caddyfile, an nginx or Traefik
+file), your DNS server's settings, or an nmap results file. HOPS can read
+the addresses out of it, so you don't have to scan for sites you already
+know about, including ones a scan can't find, such as `/grafana` behind
+your proxy.
+
+1. Open **Settings › Discovery › Sites from a file**.
+2. Click **Upload a file** and choose the file, or paste its text into the
+   box and click **Find sites**. A file can be up to 5 MB.
+3. HOPS says how many addresses it found, and how many are new. It then
+   checks them, showing **Checking which are yours and whether they
+   answer… (n of m)**.
+4. When the check ends, the page says how many addresses are yours (on your
+   home network or home domain), how many were ignored and why, and what the
+   ones that are yours answered.
+5. Click **See what was found**. The sites that answered are listed like a
+   scan's results, labelled **From your file**, each with its full address.
+   Tick the ones you want and click **Add *n* to dashboard**.
+
+What HOPS keeps and checks:
+
+- **Only the addresses, never the file.** A user name, password or the
+  part after `?` in an address is dropped and never kept.
+- **Only your own sites are checked.** Addresses on your home network, names
+  ending in `.lan`, `.local`, `.home.arpa` and the like, and names your DNS
+  server says are on your home network. Public sites in a bookmarks file are
+  ignored, and the page says how many.
+- **Each address gets a plain answer**: *Answered*, *Answered with an error*
+  (with its code, such as 401 when it needs a sign-in), *Didn't answer*, or
+  *Sends visitors outside your home network* (HOPS doesn't follow it).
+  Click **Show the n addresses HOPS checks** to see each one.
+- **Paths from the file are tried.** When a name's main page isn't found,
+  HOPS tries the paths the file names (like `/grafana`) on it, and keeps
+  each one that answers as a site of its own.
+- **For nmap results**, only web ports are checked; the page says how many
+  other open ports there were.
+
+HOPS remembers the addresses. **Check again** checks them all again later;
+the new check is compared with the last one, so a site that stopped
+answering shows as **Gone**. Uploading another file adds its addresses to
+the ones remembered (at most 10,000). **Forget these** clears the list (it
+asks first); the checks already listed in Discovery, and tiles you added,
+stay.
+
+If a network scan is running when you upload, the addresses are saved and
+the page says so: click **Check again** when the scan finishes. On the
+Discovery list and a check's own page, these checks are named **From your
+file**, and offer **Check again** instead of **Re-scan**.
 
 ### Diagnostics
 

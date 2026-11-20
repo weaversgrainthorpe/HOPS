@@ -8,6 +8,7 @@ import { getCsrfToken, startScan, expectFilterToggleLook } from '../helpers';
 const ITEMS = [
   // Each label is the page's own title (W4).
   { label: 'Discovery', href: '/settings/discovery' },
+  { label: 'Sites from a file', href: '/settings/discovery/file' },
   { label: 'Detectors', href: '/settings/discovery/detectors' },
   { label: 'Diagnostics', href: '/settings/discovery/diagnostics' },
 ];
@@ -32,12 +33,13 @@ test.describe('Discovery sub-menu (desktop)', () => {
     { path: '/settings/discovery', current: 'Discovery' },
     { path: '/settings/discovery/diagnostics', current: 'Diagnostics' },
     { path: '/settings/discovery/detectors', current: 'Detectors' },
+    { path: '/settings/discovery/file', current: 'Sites from a file' },
     { path: '/settings/discovery/new', current: 'Discovery' },
     { path: '/settings/discovery/SCAN', current: 'Discovery' },
   ];
 
   for (const pg of PAGES) {
-    test(`${pg.path}: the sub-menu lists the three pages, ${pg.current} highlighted`, async ({ page }) => {
+    test(`${pg.path}: the sub-menu lists the four pages, ${pg.current} highlighted`, async ({ page }) => {
       const path = pg.path.replace('SCAN', await ensureScan(page));
       await page.goto(path);
       const list = subList(page);
@@ -65,7 +67,7 @@ test.describe('Discovery sub-menu (desktop)', () => {
 
   test('each item navigates, and the highlight follows', async ({ page }) => {
     await page.goto('/settings/discovery');
-    for (const i of [ITEMS[1], ITEMS[2], ITEMS[0]]) {
+    for (const i of [ITEMS[1], ITEMS[2], ITEMS[3], ITEMS[0]]) {
       await subList(page).getByRole('link', { name: i.label, exact: true }).click();
       await expect(page).toHaveURL(new RegExp(`${i.href}$`));
       await expect(subList(page).getByRole('link', { name: i.label, exact: true })).toHaveAttribute('aria-current', 'location');

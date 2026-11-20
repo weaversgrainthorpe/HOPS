@@ -1811,7 +1811,8 @@ export async function updateSetting(key: string, value: string | number): Promis
 export type ScanState =
   | 'pending' | 'running' | 'complete'
   | 'cancelled' | 'failed' | 'promoted';
-export type ScanIntensity = 'passive' | 'light' | 'full';
+// 'file': a check of the addresses remembered from a file (Sites from a file), not a network scan.
+export type ScanIntensity = 'passive' | 'light' | 'full' | 'file';
 export type CurateState = 'pending' | 'selected' | 'ignored' | 'promoted';
 
 export interface DiscoveryScan {
@@ -2024,6 +2025,145 @@ export async function promoteScan(
     ...warningOf(resp),
     ...freshOf(resp)
   };
+}
+
+// ---- Sites from a file (Settings › Discovery › Sites from a file) ----
+// A file's addresses are remembered; each check of them is a scan of its own kind ("From your file",
+// intensity 'file'). The file itself is never kept.
+
+/** The most a file (or pasted text) may be: a fixed limit, the server's too. */
+export const FILE_SITES_MAX_BYTES = 5 * 1024 * 1024;
+/** Said when a file is over FILE_SITES_MAX_BYTES (the server's own words). */
+export const FILE_SITES_TOO_BIG = 'That file is bigger than 5 MB, the most HOPS reads. Use a smaller file, or paste only the part with the addresses.';
+
+/** POST /api/discovery/file-sites's answer: what the file held, and the check it started (if any). */
+export interface FileSitesUpload {
+  /** Addresses found in the file. */
+  found: number;
+  /** Of those, how many HOPS didn't remember already. */
+  newCount: number;
+  /** nmap open ports that aren't web pages (counted, not checked). */
+  nmapOther: number;
+  /** Addresses past the most HOPS reads from one file. */
+  notRead: number;
+  /** nmap hosts with open ports but no usable address. */
+  nmapSkipped: number;
+  /** The file looked like nmap results but couldn't be read as them. */
+  nmapUnreadable: boolean;
+  /** New addresses not remembered (HOPS remembers at most `max`). */
+  notSaved: number;
+  /** The check started for them, or null (nothing found, or a scan is running). */
+  scanId: string | null;
+  /** A scan was running: the addresses are saved, unchecked. */
+  scanBusy: boolean;
+  /** Plain sentences to show as they are. */
+  messages: string[];
+}
+
+/** The last check's counts. kept == answered + errors + outside + noAnswer + notChecked. */
+export interface FileCheckSummary {
+  scanId: string;
+  kept: number;
+  public: number;
+  lookupFailed: number;
+  noAddress: number;
+  notLookedUp: number;
+  answered: number;
+  errors: number;
+  outside: number;
+  noAnswer: number;
+  notChecked: number;
+  pathsFound: number;
+  pathsNotKept?: number;
+  /** Why the check ended early ('' or absent when it finished). */
+  stopped?: string;
+}
+
+export type FileSiteState = 'kept' | 'pending' | 'public' | 'lookup-failed' | 'no-address' | 'not-looked-up';
+export type FileSiteAnswer = 'answered' | 'error' | 'no-answer' | 'outside' | 'not-checked';
+
+/** One remembered address and its last answer. */
+export interface FileSite {
+  url: string;
+  state: FileSiteState;
+  addedAt: string;
+  lastState?: FileSiteAnswer;
+  lastStatus?: number;
+  lastUrl?: string;
+  lastError?: string;
+  lastCheckedAt?: string;
+}
+
+/** GET /api/discovery/file-sites. */
+export interface FileSitesView {
+  /** Every remembered address. */
+  count: number;
+  /** The most HOPS remembers. */
+  max: number;
+  /** On your home network (checked). */
+  kept: number;
+  /** Saved, not looked at yet (uploaded while a scan ran). */
+  pending: number;
+  uploadedAt: string | null;
+  upload: null | {
+    uploadedAt: string;
+    found: number;
+    newCount: number;
+    nmapOther: number;
+    notRead: number;
+    nmapSkipped: number;
+    nmapUnreadable: boolean;
+    checkedAt?: string;
+    lastCheck: FileCheckSummary | null;
+  };
+  check: { state: 'none' | 'running' | 'done' | 'incomplete'; scanId?: string; since?: string; problem?: string };
+  /** This page of the kept and pending addresses, oldest first. */
+  addresses: FileSite[];
+  offset: number;
+  limit: number;
+  /** How many kept and pending addresses there are in all (what `addresses` pages through). */
+  listedTotal: number;
+  ignored: { public: number; 'lookup-failed': number; 'no-address': number; 'not-looked-up': number };
+  /** At most 20 ignored addresses, by name. */
+  ignoredSample: { url: string; state: FileSiteState }[];
+  lastScanId: string | null;
+  checkRunning: boolean;
+}
+
+/** Sends a file's text (or pasted text): its addresses are remembered and checked straight away. */
+export async function uploadFileSites(text: string): Promise<FileSitesUpload> {
+  // The server reads at most 5 MB: a bigger text is refused here, before it is sent.
+  if (new Blob([text]).size > FILE_SITES_MAX_BYTES) throw new Error(FILE_SITES_TOO_BIG);
+  const r = (await fetchAPI('/discovery/file-sites', {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+    body: text,
+  })) as FileSitesUpload | null;
+  if (!r || typeof r.found !== 'number') throw new Error("HOPS didn't say what it found in the file. Reload the page to see the remembered addresses.");
+  return { ...r, messages: Array.isArray(r.messages) ? r.messages : [] };
+}
+
+/** The remembered addresses, the last upload and where the last check stands (one page of addresses). */
+export async function getFileSites(page: { offset?: number; limit?: number } = {}): Promise<FileSitesView> {
+  const q = new URLSearchParams();
+  if (page.offset) q.set('offset', String(page.offset));
+  if (page.limit) q.set('limit', String(page.limit));
+  const qs = q.toString();
+  const r = (await fetchAPI(`/discovery/file-sites${qs ? `?${qs}` : ''}`)) as FileSitesView | null;
+  if (!r || typeof r.count !== 'number' || !Array.isArray(r.addresses)) throw new Error('HOPS sent no list of remembered addresses');
+  return r;
+}
+
+/** Check again: checks every remembered address as a new "From your file" scan. */
+export async function checkFileSites(): Promise<{ scanId: string }> {
+  const r = (await fetchAPI('/discovery/file-sites/check', { method: 'POST' })) as { scanId?: string } | null;
+  if (!r || typeof r.scanId !== 'string') throw new Error("HOPS didn't say which check it started. Reload the page to see it.");
+  return { scanId: r.scanId };
+}
+
+/** Forget these: clears the remembered addresses and the last upload's summary. */
+export async function forgetFileSites(): Promise<void> {
+  await fetchAPI('/discovery/file-sites', { method: 'DELETE' });
 }
 
 export async function suggestDiscoveryCIDR(): Promise<{ cidr: string }> {

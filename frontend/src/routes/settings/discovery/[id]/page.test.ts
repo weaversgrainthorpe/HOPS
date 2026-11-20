@@ -17,6 +17,8 @@ vi.mock('$lib/utils/api', async () => ({
   updateScanResult: vi.fn(),
   promoteScan: vi.fn(),
   lookupAddress: vi.fn(),
+  checkFileSites: vi.fn(),
+  createScan: vi.fn(),
 }));
 
 import * as api from '$lib/utils/api';
@@ -438,5 +440,40 @@ describe('the search never hides ticked rows quietly', () => {
     );
     await fireEvent.click(within(screen.getByTestId('hidden-ticked')).getByRole('button', { name: 'Show all' }));
     await waitFor(() => expect(screen.queryByTestId('hidden-ticked')).toBeNull());
+  });
+});
+
+describe('a check of the addresses from your file', () => {
+  function fileRow(id: string, address: string, url: string) {
+    return { ...result(id, url), host: 'wiki.lan', hostname: 'wiki.lan', detectorId: 'file/site', rawFingerprint: { source: 'file', address, state: 'answered', httpStatus: 200 } };
+  }
+  beforeEach(() => {
+    m.getScan.mockResolvedValue({
+      scan: { id: 's1', createdAt: '2026-11-20T10:00:00Z', cidr: 'from-file', intensity: 'file', label: 'From your file', state: 'complete', progressTotal: 2, progressDone: 2 },
+      results: [fileRow('f1', 'http://wiki.lan/grafana', 'http://wiki.lan/grafana/'), fileRow('f2', 'wiki.lan/pgadmin4', 'http://wiki.lan/pgadmin4/')],
+      recentHosts: [], phase: '', warnings: [],
+    });
+  });
+
+  it('says "From your file", offers Check again (never Re-scan), and shows each row\'s full address', async () => {
+    const { container } = render(Page);
+    await waitFor(() => expect(container.querySelectorAll('tbody.result').length).toBe(2));
+    expect(container.querySelector('.sub')?.textContent).toMatch(/^\s*From your file · /);
+    expect(container.querySelector('.sub')?.textContent).not.toContain('from-file');
+    expect(screen.queryByRole('button', { name: 'Re-scan' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Edit & re-scan/ })).toBeNull();
+    const hosts = Array.from(container.querySelectorAll('.file-address')).map((e) => e.textContent?.trim());
+    expect(hosts).toEqual(['http://wiki.lan/grafana', 'wiki.lan/pgadmin4']);
+  });
+
+  it('Check again starts a new check of the remembered addresses and opens it', async () => {
+    m.checkFileSites.mockResolvedValue({ scanId: 's2' });
+    render(Page);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Check again' })).toBeTruthy());
+    await fireEvent.click(screen.getByRole('button', { name: 'Check again' }));
+    await waitFor(() => expect(m.checkFileSites).toHaveBeenCalled());
+    expect(m.createScan).not.toHaveBeenCalled();
+    const { goto } = await import('$app/navigation');
+    await waitFor(() => expect(goto).toHaveBeenCalledWith('/settings/discovery/s2'));
   });
 });

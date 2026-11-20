@@ -483,11 +483,12 @@ describe('settings shell, Discovery pages', () => {
 		['/settings/discovery/new', 'Discovery'],
 		['/settings/discovery/abc123', 'Discovery'],
 		['/settings/discovery/diagnostics', 'Diagnostics'],
-		['/settings/discovery/detectors', 'Detectors']
+		['/settings/discovery/detectors', 'Detectors'],
+		['/settings/discovery/file', 'Sites from a file']
 	];
 
 	for (const [path, current] of cases) {
-		it(`${path}: the three pages are listed under Discovery, ${current} marked`, () => {
+		it(`${path}: the four pages are listed under Discovery, ${current} marked`, () => {
 			at(path);
 			renderShell();
 			const list = subList()!;
@@ -497,6 +498,7 @@ describe('settings shell, Discovery pages', () => {
 			const links = within(list).getAllByRole('link');
 			expect(links.map((a) => [a.textContent?.trim(), a.getAttribute('href')])).toEqual([
 				['Discovery', '/settings/discovery'],
+				['Sites from a file', '/settings/discovery/file'],
 				['Detectors', '/settings/discovery/detectors'],
 				['Diagnostics', '/settings/discovery/diagnostics']
 			]);
@@ -504,7 +506,7 @@ describe('settings shell, Discovery pages', () => {
 			expect(links.filter((a) => a.getAttribute('aria-current') === 'location').map((a) => a.textContent?.trim())).toEqual([current]);
 			// The phone chip row carries the same links and mark.
 			const chips = within(chipRow()!).getAllByRole('link');
-			expect(chips.map((a) => a.textContent?.trim())).toEqual(['Discovery', 'Detectors', 'Diagnostics']);
+			expect(chips.map((a) => a.textContent?.trim())).toEqual(['Discovery', 'Sites from a file', 'Detectors', 'Diagnostics']);
 			expect(chips.filter((a) => a.getAttribute('aria-current') === 'location').map((a) => a.textContent?.trim())).toEqual([current]);
 		});
 	}

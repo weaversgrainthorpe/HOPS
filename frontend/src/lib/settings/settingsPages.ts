@@ -35,6 +35,8 @@ export const SECTIONS: Array<SettingsPage & { icon: string }> = [
 // The list page also covers /new and /[id] (a scan's own pages, which have a back link instead).
 export const DISCOVERY_PAGES: SettingsPage[] = [
   { href: '/settings/discovery', label: 'Discovery' },
+  // Next to the scans: a file's addresses are checked as a scan of their own ("From your file").
+  { href: '/settings/discovery/file', label: 'Sites from a file' },
   { href: '/settings/discovery/detectors', label: 'Detectors' },
   { href: '/settings/discovery/diagnostics', label: 'Diagnostics' }
 ];

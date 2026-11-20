@@ -15,6 +15,7 @@
     listScans, deleteScan, cancelScan,
     type DiscoveryScan, type ScanState, type DiscoveryScanChanges,
   } from '$lib/utils/api';
+  import { scanAddresses } from '$lib/settings/fileSites';
 
   let scans = $state<DiscoveryScan[]>([]);
   let loading = $state(true);
@@ -162,7 +163,8 @@
           {@const b = stateBadge(scan.state)}
           <tr>
             <td>{fmtTime(scan.createdAt)}</td>
-            <td class="mono">{scan.cidr}</td>
+            <!-- A check of the addresses from your file has no range: it says so. -->
+            <td class:mono={scan.intensity !== 'file'}>{scanAddresses(scan)}</td>
             <td>
               <span class="badge {b.class}">{b.label}</span>
               {#if scan.state === 'failed' && scan.errorMessage}
