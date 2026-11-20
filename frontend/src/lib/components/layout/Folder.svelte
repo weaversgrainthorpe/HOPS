@@ -1842,6 +1842,13 @@
       display: none;
     }
   }
+  /* View mode: the name gives way first, all the way, before anything after it moves (owner ruling 2026-11-20,
+     "Full name when viewing": the − always shows, in its place). The least width a warning keeps for the name
+     (.w1–.w4 above) is edit mode's, where the handle hangs over it; in view mode it would push a narrow bar's
+     warning and − past the bar's content edge (b3-f at 120 px: the − 2 px into the padding). */
+  .folder-header.flat:not(.editing):is(.w1, .w2, .w3, .w4) > h3 {
+    min-width: 0;
+  }
   /* The look notes and the failed-background badge in the bar: a fixed leading "!" mark, then as much of the
      text as fits, down to the bare 16 px mark (a round "!"); a press shows the whole text (utils/revealNote). */
   .folder-header.flat > .look-note,
