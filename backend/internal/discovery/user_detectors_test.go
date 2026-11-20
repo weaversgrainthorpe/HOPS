@@ -239,3 +239,29 @@ func TestUserDetectorNothingToMatch(t *testing.T) {
 		t.Errorf("warnings %q, want [%q]", warnings, want)
 	}
 }
+
+// Fix round 1: the store lets an update switch a no-rules detector off, and
+// refuses one that leaves it on; Create always needs a rule.
+func TestUpdateDetectorNoRulesOnlyWhenOff(t *testing.T) {
+	s, db := newDetectorStore(t)
+	insertFaviconOnlyDetector(t, db, "user/hashed", "Hashed", "[123]")
+	d, err := s.GetDetector("user/hashed")
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.Enabled = true
+	if err := s.UpdateDetector(d); err == nil || !strings.Contains(err.Error(), "Add at least one thing to match") {
+		t.Errorf("update on: %v", err)
+	}
+	d.Enabled = false
+	if err := s.UpdateDetector(d); err != nil {
+		t.Errorf("update off: %v", err)
+	}
+	if err := s.DeleteDetector("user/hashed"); err != nil {
+		t.Errorf("delete: %v", err)
+	}
+	bare := baseUD()
+	if err := s.CreateDetector(bare); err == nil {
+		t.Error("create with no rules, off, was accepted")
+	}
+}

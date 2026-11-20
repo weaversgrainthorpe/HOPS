@@ -167,6 +167,15 @@ func checkListSize(what string, n int) error {
 // The same rules apply server-side (here) and client-side (the form
 // validates before submitting) — keep them in sync.
 func ValidateUserDetector(d *UserDetector) error {
+	return validateUserDetector(d, false)
+}
+
+// validateUserDetector is ValidateUserDetector. offWithoutRules lets an
+// update that switches the detector off (Enabled false) through with no
+// rules: a detector left with nothing to match (its only rule was its favicon
+// hashes) can always be turned off. Saving or switching on one with no
+// rules is still refused.
+func validateUserDetector(d *UserDetector, offWithoutRules bool) error {
 	if d == nil {
 		return invalid("nil detector")
 	}
@@ -271,7 +280,7 @@ func ValidateUserDetector(d *UserDetector) error {
 		}
 		totalSigs++
 	}
-	if totalSigs == 0 {
+	if totalSigs == 0 && !(offWithoutRules && !d.Enabled) {
 		return invalid("Add at least one thing to match: a body, title or header text, a pattern or a certificate name.")
 	}
 	switch d.Confidence {
@@ -489,9 +498,10 @@ func (s *Store) ListDetectors() ([]*UserDetector, []DetectorProblem, error) {
 
 // UpdateDetector overwrites the editable fields of an existing user
 // detector. ID, created_at, and created_by are immutable. Validates
-// before UPDATE. Returns sql.ErrNoRows if the ID doesn't exist.
+// before UPDATE (switching off a detector with no rules is allowed: see
+// validateUserDetector). Returns sql.ErrNoRows if the ID doesn't exist.
 func (s *Store) UpdateDetector(d *UserDetector) error {
-	if err := ValidateUserDetector(d); err != nil {
+	if err := validateUserDetector(d, true); err != nil {
 		return err
 	}
 	s.catMu.RLock()

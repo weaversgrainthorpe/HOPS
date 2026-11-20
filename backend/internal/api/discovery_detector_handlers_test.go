@@ -457,3 +457,55 @@ func TestDetectorIconNormalisedAndStale(t *testing.T) {
 		t.Errorf("stale icon: %d %v", code, out)
 	}
 }
+
+// Fix round 1: a detector left with nothing to match can always be switched
+// off and deleted; saving or switching it on with no rules is refused with
+// the plain "Add at least one thing to match" message.
+func TestNothingToMatchDetectorOffOnAndDelete(t *testing.T) {
+	h, db := setupTestRouter(t)
+	c := newClient(t, h)
+	if _, err := db.Exec(`INSERT INTO user_detectors (id, name, ports, favicon_hashes, enabled) VALUES ('user/hashed', 'Hashed', '[80]', '[123]', 1)`); err != nil {
+		t.Fatal(err)
+	}
+	path := "/api/discovery/detectors/user/hashed"
+	body := func(enabled bool) map[string]interface{} {
+		return map[string]interface{}{"name": "Hashed", "ports": []int{80}, "enabled": enabled}
+	}
+
+	// Switch off: accepted, and stored off.
+	if code, out := c.do("PATCH", path, body(false)); code != http.StatusOK {
+		t.Fatalf("switch off: %d %v", code, out)
+	}
+	var enabled int
+	if err := db.QueryRow(`SELECT enabled FROM user_detectors WHERE id = 'user/hashed'`).Scan(&enabled); err != nil || enabled != 0 {
+		t.Errorf("after switch off: enabled=%d %v", enabled, err)
+	}
+
+	// Switch on (or save on) with no rules: refused, and still off.
+	code, out := c.do("PATCH", path, body(true))
+	if code != http.StatusBadRequest || !strings.Contains(errText(out), "Add at least one thing to match") {
+		t.Errorf("switch on: %d %v", code, out)
+	}
+	if err := db.QueryRow(`SELECT enabled FROM user_detectors WHERE id = 'user/hashed'`).Scan(&enabled); err != nil || enabled != 0 {
+		t.Errorf("after refused switch on: enabled=%d %v", enabled, err)
+	}
+
+	// A new detector with no rules is refused even when off.
+	if code, out := c.do("POST", "/api/discovery/detectors", map[string]interface{}{"name": "Bare", "ports": []int{80}, "enabled": false}); code != http.StatusBadRequest || !strings.Contains(errText(out), "Add at least one thing to match") {
+		t.Errorf("create with no rules: %d %v", code, out)
+	}
+
+	// Delete works, on or off.
+	if _, err := db.Exec(`INSERT INTO user_detectors (id, name, ports, favicon_hashes, enabled) VALUES ('user/hashed-on', 'Hashed on', '[80]', '[7]', 1)`); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"user/hashed", "user/hashed-on"} {
+		if code, out := c.do("DELETE", "/api/discovery/detectors/"+id, nil); code != http.StatusNoContent && code != http.StatusOK {
+			t.Errorf("delete %s: %d %v", id, code, out)
+		}
+		var n int
+		if err := db.QueryRow(`SELECT COUNT(*) FROM user_detectors WHERE id = ?`, id).Scan(&n); err != nil || n != 0 {
+			t.Errorf("%s still there: %d %v", id, n, err)
+		}
+	}
+}
