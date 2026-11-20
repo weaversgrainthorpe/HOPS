@@ -109,7 +109,7 @@ test('New item size: Large makes new tiles and folders Large; existing items kee
   await page.getByRole('button', { name: 'Edit dashboard' }).click();
   dlg = page.getByRole('dialog', { name: 'Edit dashboard' });
   await dlg.getByRole('tab', { name: 'Settings' }).click();
-  await expect(dlg.getByLabel('Size for new tiles and folders')).toHaveAttribute('aria-valuetext', 'Large');
+  await expect(dlg.getByRole('slider', { name: 'Size for new tiles and folders' })).toHaveAttribute('aria-valuetext', 'Large');
   await dlg.getByRole('button', { name: 'Cancel' }).click();
 
   // Back to Medium: new items are Medium again, the Large ones stay Large.

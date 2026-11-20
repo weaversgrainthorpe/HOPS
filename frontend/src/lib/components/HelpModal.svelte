@@ -656,7 +656,7 @@
 
   /* .btn-primary styles are defined globally in app.css */
 
-  @media (max-width: 640px) {
+  @media (max-width: 480px) {
     .tabs {
       overflow-x: auto;
       -webkit-overflow-scrolling: touch;

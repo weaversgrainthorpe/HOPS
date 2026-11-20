@@ -331,7 +331,7 @@
   .row { display: flex; flex-direction: column; gap: 0.3rem; }
   .row-split { flex-direction: row; gap: 1rem; }
   /* Phones: one field per line, so a field's words are never cut short. */
-  @media (max-width: 640px) { .row-split { flex-direction: column; } }
+  @media (max-width: 480px) { .row-split { flex-direction: column; } }
   .row-split > div { flex: 1; display: flex; flex-direction: column; gap: 0.3rem; }
   input[type="text"], select, textarea {
     width: 100%; box-sizing: border-box;

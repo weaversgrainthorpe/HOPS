@@ -142,7 +142,7 @@
     color: var(--color-warning-text);
   }
 
-  @media (max-width: 640px) {
+  @media (max-width: 480px) {
     .migration-notices {
       padding: 0.6rem 0.75rem;
     }

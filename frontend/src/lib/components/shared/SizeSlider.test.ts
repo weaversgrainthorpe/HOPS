@@ -75,4 +75,14 @@ describe('SizeSlider', () => {
     await userEvent.type(r, '{ArrowRight}');
     expect(onchange).not.toHaveBeenCalled();
   });
+
+  it('THE slider look: the name and the size in words above it, and Reset to default sets Medium (CA3-10)', async () => {
+    const onchange = vi.fn();
+    render(SizeSlider, { props: { value: 'large', label: 'Size', hint: 'How big the tile is.', onchange } });
+    const r = screen.getByRole('slider', { name: 'Size' }) as HTMLInputElement;
+    expect(r.closest('[data-range-field]')?.querySelector('label')?.textContent?.replace(/\s+/g, ' ').trim()).toBe('Size: Large');
+    expect(r.getAttribute('aria-describedby')).toBe(screen.getByText('How big the tile is.').id);
+    await fireEvent.click(screen.getByRole('button', { name: 'Reset to default: size' }));
+    expect(onchange).toHaveBeenCalledWith('medium');
+  });
 });

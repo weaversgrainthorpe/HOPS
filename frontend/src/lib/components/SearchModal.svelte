@@ -359,7 +359,7 @@
 
   .search-panel {
     width: 100%;
-    max-width: 640px;
+    max-width: 480px;
     background: var(--bg-secondary);
     border: 1px solid var(--border);
     border-radius: 0.75rem;
@@ -474,7 +474,7 @@
   }
   /* A phone: the title and the × keep the first line (as every dialog's header); the scope toggle and the chips
      go on the lines under it (Task 56 fix round 1, M3). */
-  @media (max-width: 640px) {
+  @media (max-width: 480px) {
     .scope-switch {
       order: 1;
       flex-basis: 100%;

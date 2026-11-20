@@ -58,7 +58,7 @@ describe('EntryEditModal opacity sliders', () => {
   it('Reset clears a field back to its default (stored as unset)', async () => {
     const { onSave } = open({ ...entry, iconOpacity: 0.3 });
     await tick();
-    const group = slider(/^Icon opacity/).closest('.opacity-slider') as HTMLElement;
+    const group = slider(/^Icon opacity/).closest('[data-range-field]') as HTMLElement;
     await fireEvent.click(group.querySelector('[data-action="reset"]')!);
     expect(slider(/^Icon opacity/).value).toBe('100');
     await save();

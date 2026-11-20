@@ -54,6 +54,10 @@ type Orchestrator struct {
 	// stalls and jumps. In-memory only; cleared in clearRecent.
 	phaseMu sync.RWMutex
 	phase   map[string]string
+	// progressOf says what a running scan's progress counts, when it isn't
+	// addresses: a file check counts "names" while it looks names up, then
+	// "addresses" (each phase counts from 0), so the page says the true count.
+	progressOf map[string]string
 
 	// warnings tracks per-scan non-fatal degradations — passive sources
 	// that errored out, partial-result emissions skipped, etc. Surfaces
@@ -96,6 +100,7 @@ func NewOrchestrator(store *Store, settingsSvc *settings.Service) *Orchestrator 
 		minute:         time.Minute,
 		recent:         make(map[string][]string),
 		phase:          make(map[string]string),
+		progressOf:     make(map[string]string),
 		warnings:       make(map[string][]string),
 		shutdownCtx:    ctx,
 		shutdownCancel: cancel,
@@ -127,6 +132,7 @@ func (o *Orchestrator) clearRecent(scanID string) {
 	o.recentMu.Unlock()
 	o.phaseMu.Lock()
 	delete(o.phase, scanID)
+	delete(o.progressOf, scanID)
 	o.phaseMu.Unlock()
 }
 
@@ -196,6 +202,21 @@ func (o *Orchestrator) setPhase(scanID, phase string) {
 	o.phaseMu.Lock()
 	o.phase[scanID] = phase
 	o.phaseMu.Unlock()
+}
+
+// setProgressOf records what a running scan's progress counts ("names" or "addresses").
+func (o *Orchestrator) setProgressOf(scanID, what string) {
+	o.phaseMu.Lock()
+	o.progressOf[scanID] = what
+	o.phaseMu.Unlock()
+}
+
+// ProgressOf is what a running scan's progress counts: "names", "addresses",
+// or "" (a network scan: addresses).
+func (o *Orchestrator) ProgressOf(scanID string) string {
+	o.phaseMu.RLock()
+	defer o.phaseMu.RUnlock()
+	return o.progressOf[scanID]
 }
 
 // Phase returns the current phase string for a running scan, or "" if

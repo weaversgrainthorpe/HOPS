@@ -1049,7 +1049,7 @@
   }
 
   /* Phones: the chip row's look is the settings shell's; the groups clear it when jumped to. */
-  @media (max-width: 640px) {
+  @media (max-width: 480px) {
     .group {
       scroll-margin-top: calc(var(--chips-top, 60px) + 3.5rem);
     }

@@ -185,6 +185,13 @@
   let transitionDuration = $state(clampDuration(background?.transitionDuration));
   // A stored timing outside the bounds is shown clamped and saved clamped — and the
   // picker says so (never a silent change).
+  // A stored timing HOPS can't read as a number (text, 0, missing) is not "too fast" or "too slow":
+  // it is said as unusable (Task 106 fix round 1, M1).
+  const usableTiming = (v: unknown) => typeof v === 'number' && Number.isFinite(v) && v !== 0;
+  // svelte-ignore state_referenced_locally
+  const intervalUsable = usableTiming(background?.interval);
+  // svelte-ignore state_referenced_locally
+  const durationUsable = usableTiming(background?.transitionDuration);
   // svelte-ignore state_referenced_locally
   const intervalNormalised =
     background?.type === 'slideshow' && background.interval !== undefined && background.interval !== clampInterval(background.interval)
@@ -626,7 +633,7 @@
     opacity={overlayBlur}
     defaultValue={10}
     resetValue={10}
-    unit=""
+    amount
     min={0}
     max={20}
     minLabel="None"
@@ -699,7 +706,7 @@
     <p class="hint" id="interval-hint">{BACKGROUND_HINTS.interval(INTERVAL_MIN, INTERVAL_MAX)}</p>
     {#if intervalNormalised !== null}
       <p class="alert-warning field-note" role="status">
-        This slideshow was set to change every {intervalNormalised} {Number(intervalNormalised) === 1 ? 'second' : 'seconds'}, {Number(intervalNormalised) < INTERVAL_MIN ? 'faster' : 'slower'} than HOPS allows, so it now changes every {clampInterval(background?.interval)} seconds. Save to keep that.
+        {#if !intervalUsable}This slideshow's saved interval isn't a number HOPS can use, so it now changes every {clampInterval(background?.interval)} seconds. Save to keep that.{:else}This slideshow was set to change every {intervalNormalised} {Number(intervalNormalised) === 1 ? 'second' : 'seconds'}, {Number(intervalNormalised) < INTERVAL_MIN ? 'faster' : 'slower'} than HOPS allows, so it now changes every {clampInterval(background?.interval)} seconds. Save to keep that.{/if}
       </p>
     {/if}
   </div>
@@ -810,6 +817,7 @@
       opacity={transitionDuration}
       defaultValue={DURATION_DEFAULT}
       resetValue={DURATION_DEFAULT}
+      amount
       unit="s"
       min={DURATION_MIN}
       max={DURATION_MAX}
@@ -822,7 +830,7 @@
     />
     {#if durationNormalised !== null}
       <p class="alert-warning field-note" role="status">
-        This slideshow's transition was set to take {durationNormalised} {Number(durationNormalised) === 1 ? 'second' : 'seconds'}, {Number(durationNormalised) < DURATION_MIN ? 'shorter' : 'longer'} than HOPS allows, so it now takes {clampDuration(background?.transitionDuration)} seconds. Save to keep that.
+        {#if !durationUsable}This slideshow's saved transition time isn't a number HOPS can use, so it now takes {clampDuration(background?.transitionDuration)} seconds. Save to keep that.{:else}This slideshow's transition was set to take {durationNormalised} {Number(durationNormalised) === 1 ? 'second' : 'seconds'}, {Number(durationNormalised) < DURATION_MIN ? 'shorter' : 'longer'} than HOPS allows, so it now takes {clampDuration(background?.transitionDuration)} seconds. Save to keep that.{/if}
       </p>
     {/if}
   </div>

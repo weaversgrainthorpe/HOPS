@@ -228,7 +228,7 @@
     flex-shrink: 0;
   }
 
-  @media (max-width: 640px) {
+  @media (max-width: 480px) {
     /* The whole dialog, footer included, fits the visible screen (dvh: the area a phone's
        browser bars leave; vh is the fallback). The backdrop's top and bottom padding is 2rem each. */
     .modal-content {

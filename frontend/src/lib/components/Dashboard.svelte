@@ -1080,7 +1080,7 @@
   .dashboard {
     --edit-toolbar-room: 4.5rem;
   }
-  @media (max-width: 640px) {
+  @media (max-width: 480px) {
     .dashboard {
       --edit-toolbar-room: 6.5rem;
     }

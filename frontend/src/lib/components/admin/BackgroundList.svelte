@@ -27,7 +27,6 @@
   import BackgroundDeleteDialogs from '$lib/components/admin/BackgroundDeleteDialogs.svelte';
   import EditPictureDialog from '$lib/components/admin/EditPictureDialog.svelte';
   import IconFromAddress from '$lib/components/admin/IconFromAddress.svelte';
-  import ManageCategoriesButton from '$lib/components/admin/ManageCategoriesButton.svelte';
   import type { BackgroundPlaceRef } from '$lib/editor/reportActions';
   import { toast } from '$lib/stores/toast';
   import { presetUrl } from '$lib/utils/presetUrl';
@@ -84,8 +83,14 @@
     ondeleted?: (p: { id: string; url: string }) => void;
     /** Edit… on a place's background (Settings › Backgrounds opens its picker). */
     oneditplace?: (place: BackgroundPlaceRef) => void;
-    /** Settings only: Manage categories, beside Upload and From address (opens the page's CategoryManagerDialog). */
-    onmanagecategories?: () => void;
+    /**
+     * Settings › Backgrounds draws Upload, From address and Manage categories in its title row (owner
+     * ruling, CA3-08): the list then draws no action row, and the page calls `upload` and
+     * `toggleFromAddress`. The picker keeps its row in the list.
+     */
+    actionsInTitleRow?: boolean;
+    /** Out: an upload is running (the title row's Upload shows busy). */
+    busyUploading?: boolean;
     /** Under the top toolbar (the picker's manage link). */
     belowToolbar?: Snippet;
     /** Stacking for the dialogs it opens (above the picker). */
@@ -103,9 +108,9 @@
   }
 
   let {
-    mode = 'manage', selected = [], multiple = false, onchoose, ondeleted, oneditplace, belowToolbar, onmanagecategories, dialogZ,
+    mode = 'manage', selected = [], multiple = false, onchoose, ondeleted, oneditplace, belowToolbar, dialogZ,
     categories = $bindable([]), mine = $bindable([]), loaded = $bindable(false), loadFailed = $bindable(false),
-    loadError = $bindable('')
+    loadError = $bindable(''), actionsInTitleRow = false, busyUploading = $bindable(false)
   }: Props = $props();
 
   const choosing = $derived(mode === 'choose');
@@ -129,6 +134,9 @@
   let filterCategory = $state('');
   let sort = $state<BackgroundSort>('name');
   let uploading = $state(false);
+  $effect(() => {
+    busyUploading = uploading;
+  });
   let uploadProgress = $state('');
   let uploadResults = $state<UploadOutcome[]>([]);
   let showFromAddress = $state(false);
@@ -313,6 +321,15 @@
   }
 
   // ── Upload (one or several): every result listed, the first added shown ──
+  /** The title row's Upload (actionsInTitleRow). */
+  export function upload(files: File[]) {
+    void handleFiles(files);
+  }
+  /** The title row's From address (actionsInTitleRow): shows or hides the panel. */
+  export function toggleFromAddress() {
+    showFromAddress = !showFromAddress;
+  }
+
   async function handleFiles(files: File[]) {
     uploading = true;
     uploadResults = [];
@@ -504,19 +521,19 @@
   <section class="block" aria-labelledby={ids.mine}>
     <h3 id={ids.mine} class="sub-title">Your backgrounds{#if loaded}{' '}<span class="heading-count">({mine.length})</span>{/if}</h3>
     <p class="muted small hint">Pictures you uploaded or added From address, for your dashboards, tabs and folders. HOPS keeps them, so they show with no internet.</p>
-    <div class="toolbar" role="group" aria-label="Background actions">
-      <UploadButton
-        what="backgrounds"
-        inputLabel="Choose background pictures to upload"
-        accept={BACKGROUND_UPLOAD_TYPES}
-        {uploading}
-        disabled={!loaded}
-        onfiles={(f) => void handleFiles(f)}
-      />
-      <Button variant="secondary" icon="mdi:link-variant" onclick={() => (showFromAddress = !showFromAddress)} disabled={!loaded}>From address</Button>
-      <!-- Settings only: THE Manage categories button, in the top row of main buttons (Task 96). -->
-      {#if onmanagecategories}<ManageCategoriesButton onclick={onmanagecategories} />{/if}
-    </div>
+    {#if !actionsInTitleRow}
+      <div class="toolbar" role="group" aria-label="Background actions">
+        <UploadButton
+          what="backgrounds"
+          inputLabel="Choose background pictures to upload"
+          accept={BACKGROUND_UPLOAD_TYPES}
+          {uploading}
+          disabled={!loaded}
+          onfiles={(f) => void handleFiles(f)}
+        />
+        <Button variant="secondary" icon="mdi:link-variant" onclick={() => (showFromAddress = !showFromAddress)} disabled={!loaded}>From address</Button>
+      </div>
+    {/if}
     <!-- Where an upload goes (always Uploads, Tasks 90 and 95), and how to move one: the same line here and in the picker. -->
     <p class="muted small limit-note uploads-note" data-testid="upload-hint">{uploadsHint('Backgrounds')}</p>
     <!-- Where the upload is: the largest file it takes (one sentence, as on Settings › Icons). -->

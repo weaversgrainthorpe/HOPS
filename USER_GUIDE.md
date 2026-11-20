@@ -248,7 +248,7 @@ A fresh install opens on the **Sample** dashboard, with five tabs:
   check their sites every minute, so without an internet connection their
   dots show a problem.
 - **Folders**: every folder look, folders inside folders, a folder that
-  starts closed, folder pictures and colours, and folders with pages.
+  starts minimised, folder pictures and colours, and folders with pages.
 - **Look**: a tab with its own picture and its own colours.
 
 A second, small dashboard, **Admin tools**, is marked **Admin only**, so only

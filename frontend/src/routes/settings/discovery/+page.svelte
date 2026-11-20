@@ -188,8 +188,8 @@
                 <span class="badge badge--danger" title={`Couldn't compare with the previous ${jobNoun(scan)}: ${changesErrors[scan.id]}`}>Not compared</span>
               {:else if changes[scan.id]}
                 {@const c = changes[scan.id]}
-                <span class="badge badge--success" title="{c.new} new since the previous scan">+{c.new}</span>
-                <span class="badge badge--danger" title="{c.gone} gone since the previous scan">−{c.gone}</span>
+                <span class="badge badge--success" title="{c.new} new since the previous {jobNoun(scan)}">+{c.new}</span>
+                <span class="badge badge--danger" title="{c.gone} gone since the previous {jobNoun(scan)}">−{c.gone}</span>
                 {#if c.changed > 0}<span class="muted" title="{c.changed} changed"> ~{c.changed}</span>{/if}
               {:else}
                 <span class="muted">—</span>

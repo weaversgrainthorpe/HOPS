@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
+	"sync"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
 )
@@ -132,6 +133,9 @@ func (r *Router) handleDiscoveryDetectorsItem(w http.ResponseWriter, req *http.R
 // Returns bundled + user detectors, ordered bundled-first then by name.
 // Lets the frontend's filter UI show "all/bundled/user" without two
 // round-trips.
+// loggedDetectorProblems holds the unreadable detectors already logged (id and raw reason).
+var loggedDetectorProblems sync.Map
+
 // unreadableDetectorText is why a saved detector is listed as unreadable, in plain words.
 const unreadableDetectorText = "Its saved settings are damaged, so HOPS can't read them. The technical details are in Settings › Logs."
 
@@ -188,7 +192,10 @@ func (r *Router) handleListDetectors(w http.ResponseWriter, _ *http.Request) {
 	// Each reason reaches the page in plain words; the raw error goes to the log (plain-words audit 3
 	// PW3-29), where the page's words point.
 	for i := range problems {
-		slog.Error("discovery: a saved detector can't be read", "component", "discovery", "id", problems[i].ID, "error", problems[i].Reason)
+		// Logged once per detector and reason while HOPS runs, not on every visit (fix round 1, M6).
+		if _, seen := loggedDetectorProblems.LoadOrStore(problems[i].ID+"\x00"+problems[i].Reason, true); !seen {
+			slog.Error("discovery: a saved detector can't be read", "component", "discovery", "id", problems[i].ID, "error", problems[i].Reason)
+		}
 		problems[i].Reason = unreadableDetectorText
 	}
 	cats, err := r.discoveryCategoryList()

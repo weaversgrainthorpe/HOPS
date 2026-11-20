@@ -40,15 +40,15 @@ describe('one way to manage categories', () => {
 		]) expect(all.find((f) => f.rel === rel)!.text, rel).toMatch(new RegExp(`<CategoryManagerDialog[^>]*?kind="${kind}"`, 's'));
 		expect(using(/<DiscoveryCategoryManager\b/)).toEqual(['routes/settings/discovery/detectors/+page.svelte']);
 		for (const f of all) expect(f.text, f.rel).not.toMatch(/id="your-categories"|#your-categories/);
-		// One button, the same on all three pages, in the top row of main buttons: beside Upload and From
-		// address (both lists, Settings only), beside Add detector.
+		// One button, the same on all three pages, in the page's title row (owner ruling, CA3-08): after
+		// Upload and From address on Settings › Icons and Settings › Backgrounds, beside Add detector.
 		expect(using(/<ManageCategoriesButton\b/)).toEqual([
-			'lib/components/admin/BackgroundList.svelte',
-			'lib/components/admin/IconList.svelte',
-			'routes/settings/discovery/detectors/+page.svelte'
+			'routes/settings/backgrounds/+page.svelte',
+			'routes/settings/discovery/detectors/+page.svelte',
+			'routes/settings/icons/+page.svelte'
 		]);
-		for (const rel of ['lib/components/admin/IconList.svelte', 'lib/components/admin/BackgroundList.svelte']) {
-			expect(all.find((f) => f.rel === rel)!.text, rel).toMatch(/>From address<\/Button>\s*<!--[^>]*-->\s*\{#if onmanagecategories\}<ManageCategoriesButton onclick=\{onmanagecategories\} \/>\{\/if\}/);
+		for (const rel of ['routes/settings/icons/+page.svelte', 'routes/settings/backgrounds/+page.svelte']) {
+			expect(all.find((f) => f.rel === rel)!.text, rel).toMatch(/<div class="section-actions"[^>]*>\s*<UploadButton [^\n]*\/>\s*<Button [^\n]*>From address<\/Button>\s*<ManageCategoriesButton [^\n]*\/>/);
 		}
 		expect(all.find((f) => f.rel === 'routes/settings/discovery/detectors/+page.svelte')!.text).toMatch(
 			/<div class="section-actions">[\s\S]*?<ManageCategoriesButton [^\n]*\/>\s*<ActionButton action="add" label="Add detector"/

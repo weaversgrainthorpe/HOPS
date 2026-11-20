@@ -16,6 +16,7 @@ import { sayGrownCopies } from './grownCopies';
 import { counted } from './selection';
 import { boundsProblem } from './bounds';
 import { currentDraft, documentIds, transferAndRebase } from './editorActions';
+import { NOT_EDITING } from '$lib/editor/editWords';
 
 /** How many names a confirm lists before "and N more" (as for items). */
 const NAMES_SHOWN = 5;
@@ -103,7 +104,7 @@ function allTicked(ids: string[]): boolean {
 export async function deleteTabs(ids: string[]): Promise<boolean> {
   const d = currentDraft();
   if (!d) {
-    toast.error('Not editing: click the pencil (Enter edit mode) in the top bar first.');
+    toast.error(NOT_EDITING);
     return false;
   }
   const tabs = tabsOf(d, ids);
@@ -145,7 +146,7 @@ export async function deleteTabs(ids: string[]): Promise<boolean> {
 export function duplicateTabs(ids: string[]): string[] {
   const d = currentDraft();
   if (!d) {
-    toast.error('Not editing: click the pencil (Enter edit mode) in the top bar first.');
+    toast.error(NOT_EDITING);
     return [];
   }
   const tabs = tabsOf(d, ids);
@@ -254,7 +255,7 @@ async function transferTabsNow(
 ): Promise<boolean> {
   const s = get(session);
   if (!s) {
-    toast.error('Not editing: click the pencil (Enter edit mode) in the top bar first.');
+    toast.error(NOT_EDITING);
     return false;
   }
   const verb = mode === 'move' ? 'move' : 'copy';

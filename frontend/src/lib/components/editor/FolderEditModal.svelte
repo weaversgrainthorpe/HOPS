@@ -365,9 +365,8 @@
       </fieldset>
 
       <div class="form-group">
-        <label for="folder-size">Size when minimised</label>
-        <SizeSlider id="folder-size" label="Size when minimised" value={size} onchange={(v) => (size = v)} />
-        <small>The size of the folder's square when it's minimised, like a tile's size.</small>
+        <SizeSlider id="folder-size" label="Size when minimised" value={size} onchange={(v) => (size = v)}
+          hint="The size of the folder's square when it's minimised, like a tile's size." />
       </div>
 
       <fieldset class="form-group">
@@ -381,12 +380,9 @@
           </label>
         </div>
         <div class="one-size" class:off={itemSizing === 'own'}>
-          <label for="folder-content-size">Contents size</label>
           <SizeSlider id="folder-content-size" label="Contents size" value={contentSize} onchange={(v) => (contentSize = v)}
-            disabled={itemSizing === 'own'} invalid={!!contentSizeError} describedby="folder-content-size-hint" />
-          <small id="folder-content-size-hint">
-            {itemSizing === 'own' ? 'Used when everything inside is the same size.' : 'Every tile and folder inside is shown at this size.'}
-          </small>
+            disabled={itemSizing === 'own'} invalid={!!contentSizeError}
+            hint={itemSizing === 'own' ? 'Used when everything inside is the same size.' : 'Every tile and folder inside is shown at this size.'} />
           {#if contentSizeError}<p class="problem" role="alert">{contentSizeError}</p>{/if}
         </div>
       </fieldset>
@@ -508,7 +504,7 @@
     gap: 0.5rem;
     margin-top: 0.25rem;
   }
-  .one-size.off label {
+  .one-size.off :global([data-range-field] label) {
     color: var(--text-secondary);
   }
   /* Text in this dialog reaches 4.5:1 on every preset, light and dark (theme tokens; the plain error and accent colours don't). */

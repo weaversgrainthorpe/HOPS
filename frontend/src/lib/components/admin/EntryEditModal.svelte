@@ -645,7 +645,6 @@
 {/snippet}
 
 {#snippet sizeField()}
-  <label for="size">Size</label>
   <SizeSlider
     id="size"
     label="Size"
@@ -1244,7 +1243,7 @@
 
   /* .btn-primary, .btn-secondary, .btn-danger styles are defined globally in app.css */
 
-  @media (max-width: 640px) {
+  @media (max-width: 480px) {
     .form-grid {
       grid-template-columns: 1fr;
     }

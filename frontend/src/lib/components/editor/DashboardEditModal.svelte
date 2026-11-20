@@ -360,7 +360,7 @@
         {#snippet name()}<label for="dash-new-item-size">Size for new tiles and folders</label>{/snippet}
         {#snippet desc()}The size of tiles and folders you add from now on. Tiles and folders you already have keep their size.{/snippet}
         {#snippet control()}
-          <SizeSlider id="dash-new-item-size" label="Size for new tiles and folders" value={itemSize} describedby="dash-new-item-size-help" onchange={(v) => (itemSize = v)} />
+          <SizeSlider id="dash-new-item-size" label="Size for new tiles and folders" labelHidden value={itemSize} describedby="dash-new-item-size-help" onchange={(v) => (itemSize = v)} />
         {/snippet}
       </SettingRow>
       <DashboardSettingsSection

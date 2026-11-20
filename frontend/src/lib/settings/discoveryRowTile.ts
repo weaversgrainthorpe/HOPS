@@ -162,13 +162,13 @@ export function vanishedRows(
 export function vanishedMessage(ticked: number, moved: number, replaced: boolean, vanished = ticked): string {
 	const why = replaced
 		? 'replaced while the scan finished (the same service was found by its name on your domain)'
-		: 'removed from the scan after this page listed them';
+		: 'removed from these results after this page listed them';
 	if (ticked === 0) {
 		const v = vanished === 1 ? '1 result was' : `${vanished} results were`;
 		return `${v} ${why}. The list has been refreshed: check your changes and try again.`;
 	}
 	const n = ticked === 1 ? '1 of the ticked results was' : `${ticked} of the ticked results were`;
-	if (moved === ticked) return `${n} ${why}. The list has been refreshed and their ticks and changes moved to the new rows: check them and press Add again.`;
-	if (moved > 0) return `${n} ${why}. The list has been refreshed; ${moved} of them moved their ticks and changes to the new rows — check the ticks and press Add again.`;
-	return `${n} ${why}. The list has been refreshed — check the ticks and press Add again.`;
+	if (moved === ticked) return `${n} ${why}. The list has been refreshed and their ticks and changes moved to the new rows: check them and click Add again.`;
+	if (moved > 0) return `${n} ${why}. The list has been refreshed; ${moved} of them moved their ticks and changes to the new rows — check the ticks and click Add again.`;
+	return `${n} ${why}. The list has been refreshed — check the ticks and click Add again.`;
 }

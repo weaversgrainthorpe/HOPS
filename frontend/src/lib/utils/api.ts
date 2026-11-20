@@ -325,7 +325,7 @@ async function fetchAPI(endpoint: string, options: RequestInit = {}) {
       }
       // Discovery: ticked results the scan removed (or replaced) after the page listed them.
       if (parsedBody?.code === 'results_gone') {
-        throw new ResultsGoneError(serverMsg || 'Some results are no longer in this scan.');
+        throw new ResultsGoneError(serverMsg || 'Some results are no longer there.');
       }
       if (response.status === 409 && Array.isArray(parsedBody?.usage)) {
         throw new IconInUseError(serverMsg || 'This icon is in use.', parsedBody.usage as IconUse[]);
@@ -1959,6 +1959,8 @@ export async function getScan(id: string, resultsSince?: string): Promise<{
   results: DiscoveryResult[];
   recentHosts?: string[];
   phase?: string;
+  /** What the progress counts while a file check runs: "names" (looked up), then "addresses" (checked). */
+  progressOf?: string;
   warnings?: string[];
   /** Rows the scan removed because a forward-enum hit took their place: old id → the replacement. */
   replaced?: Record<string, DiscoveryReplacement>;

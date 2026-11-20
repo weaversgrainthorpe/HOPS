@@ -52,6 +52,7 @@
   let results = $state<DiscoveryResult[]>([]);
   let recentHosts = $state<string[]>([]);
   let phase = $state('');
+  let progressOf = $state('');
   let warnings = $state<string[]>([]);
   // Cursor for delta polling. After each successful poll, set to the
   // max createdAt seen so far; the next poll only fetches rows
@@ -286,6 +287,7 @@
       }
       recentHosts = data.recentHosts ?? [];
       phase = data.phase ?? '';
+      progressOf = data.progressOf ?? '';
       warnings = data.warnings ?? [];
 
       hydrateDrafts();
@@ -840,7 +842,8 @@
         <!-- Delete first: the destructive action sits at the left, as in every dialog. -->
         <ActionButton action="delete" onclick={handleDelete} />
         {#if scan.state === 'running' || scan.state === 'pending'}
-          <Button variant="secondary" icon="mdi:stop" onclick={handleCancel}>{fromFile ? 'Cancel check' : 'Cancel scan'}</Button>
+          <!-- THE Cancel (ActionButton, as the Discovery list's row), with the job named (fix round 1, M7). -->
+          <ActionButton action="cancel" label={fromFile ? 'Cancel check' : 'Cancel scan'} onclick={handleCancel} />
         {:else if fromFile}
           <Button variant="secondary" icon="mdi:radar" onclick={handleCheckAgain} disabled={rescanning}>
             {rescanning ? 'Starting…' : 'Check again'}
@@ -864,12 +867,12 @@
   {#if loading && !scan}
     <p class="muted">Loading…</p>
   {:else if loadError && !scan}
-    <LoadError what="this scan" error={loadError} onretry={retryLoad} />
+    <LoadError what="these results" error={loadError} onretry={retryLoad} />
   {:else if scan}
 
     {#if loadError}
       <LoadError
-        what="this scan"
+        what={`this ${scanWord}`}
         error={loadError}
         stale
         staleNote="What is shown below was loaded earlier and may be out of date."
@@ -883,7 +886,7 @@
       <!-- One ProgressBar (rulebook 52): its words hold the count and the phase, read out as they change. -->
       <div class="progress" data-testid="scan-progress">
         <ProgressBar value={scan.progressDone} max={scan.progressTotal} label={fromFile ? 'Progress of the check' : 'Addresses scanned'}
-          text={progressText(scan, phase)} />
+          text={progressText(scan, phase, progressOf)} />
         {#if recentHosts.length > 0}
           <p class="recent muted small">Now: <span class="mono">{recentHosts.slice(0, 5).join(', ')}</span></p>
         {/if}
@@ -907,7 +910,7 @@
     {#if finished}
       {#if diffError}
         <div class="alert-error diff-error" role="alert" data-testid="diff-error">
-          Couldn't compare with the previous {scanWord}: {diffError}. The list below is everything this {scanWord} found, not just what is new.
+          Couldn't compare with the previous {scanWord}: {diffError.replace(/\.\s*$/, '')}. The list below is everything this {scanWord} found, not just what is new.
         </div>
       {:else if diff}
         <div class="diff-bar" data-testid="diff-bar">
@@ -949,7 +952,7 @@
                 <td class="mono small">{g.suggestedUrl}</td>
                 <td>
                   {#if g.wasPromoted}
-                    <span class="badge badge--danger" title="This is a tile on one of your dashboards, and it didn't answer this scan. Check it in Settings › Dashboards › Dead links.">Tile's service gone</span>
+                    <span class="badge badge--danger" title="This is a tile on one of your dashboards, and it didn't answer this {scanWord}. Check it in Settings › Dashboards › Dead links.">Tile's service gone</span>
                   {:else}
                     <span class="badge badge--neutral">Gone</span>
                   {/if}
@@ -1099,7 +1102,7 @@
                 {@const ds = diff.states[r.id]}
                 <td data-testid="diff-state">
                   {#if ds === 'new'}<span class="badge badge--success">New</span>
-                  {:else if ds === 'changed'}<span class="badge badge--warning" title="Was {diff.previous[r.id]?.suggestedName} in the last scan">Changed</span>
+                  {:else if ds === 'changed'}<span class="badge badge--warning" title="Was {diff.previous[r.id]?.suggestedName} in the last {scanWord}">Changed</span>
                   {:else}<span class="muted small">unchanged</span>{/if}
                 </td>
               {/if}

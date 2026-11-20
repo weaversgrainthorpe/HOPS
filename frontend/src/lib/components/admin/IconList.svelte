@@ -20,7 +20,6 @@
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import IconManageDialogs from '$lib/components/admin/IconManageDialogs.svelte';
   import IconFromAddress from '$lib/components/admin/IconFromAddress.svelte';
-  import ManageCategoriesButton from '$lib/components/admin/ManageCategoriesButton.svelte';
   import PackagedIcons from '$lib/components/admin/PackagedIcons.svelte';
   import { toast } from '$lib/stores/toast';
   import { uploadIcon, getIconUsage, type Icon as IconRow, type IconCategory } from '$lib/utils/api';
@@ -89,8 +88,14 @@
     onCurrentDeleted?: (icon: IconRow) => void;
     /** Any icon deleted here (the picker's dialog checks it against the value its field holds). */
     onAnyDeleted?: (icon: IconRow) => void;
-    /** Settings only: Manage categories, beside Upload and From address (opens the page's CategoryManagerDialog). */
-    onmanagecategories?: () => void;
+    /**
+     * Settings › Icons draws Upload, From address and Manage categories in its title row (owner ruling,
+     * consistency audit 3 CA3-08): the list then draws no action row of its own, and the page calls
+     * `upload` and `toggleFromAddress`. The picker keeps its row in the list.
+     */
+    actionsInTitleRow?: boolean;
+    /** Out: an upload is running (the title row's Upload shows busy). */
+    busyUploading?: boolean;
     /** Under the top toolbar (the picker's manage link). */
     belowToolbar?: Snippet;
     /** Stacking for the dialogs it opens (above the picker). */
@@ -100,8 +105,8 @@
   }
 
   let {
-    mode = 'manage', onchoose, current, onCurrentDeleted, onAnyDeleted, belowToolbar, onmanagecategories,
-    dialogZ, categoryBusy = $bindable(false)
+    mode = 'manage', onchoose, current, onCurrentDeleted, onAnyDeleted, belowToolbar,
+    dialogZ, categoryBusy = $bindable(false), actionsInTitleRow = false, busyUploading = $bindable(false)
   }: Props = $props();
 
   const choosing = $derived(mode === 'choose');
@@ -114,6 +119,9 @@
   let filterCategory = $state('');
   let source = $state<PackagedSource | ''>('');
   let uploading = $state(false);
+  $effect(() => {
+    busyUploading = uploading;
+  });
   let uploadProgress = $state('');
   let uploadResults = $state<UploadOutcome[]>([]);
   let showFromAddress = $state(false);
@@ -217,6 +225,15 @@
   });
 
   /** Delete category… from Settings › Icons' Manage categories dialog (the shared flow, with where its icons go). */
+  /** The title row's Upload (actionsInTitleRow). */
+  export function upload(files: File[]) {
+    void handleFiles(files);
+  }
+  /** The title row's From address (actionsInTitleRow): shows or hides the panel. */
+  export function toggleFromAddress() {
+    showFromAddress = !showFromAddress;
+  }
+
   export function removeCategory(c: IconCategory) {
     void manage?.removeCategory(c);
   }
@@ -320,12 +337,12 @@
 <section class="block" aria-labelledby={choosing ? 'picker-uploads-heading' : 'uploads-heading'}>
   <h3 id={choosing ? 'picker-uploads-heading' : 'uploads-heading'} class="sub-title">{YOUR_ICONS.name}{#if loaded}{' '}<span class="heading-count">({uploads.length})</span>{/if}</h3>
   <p class="muted small hint">{YOUR_ICONS.hint}.</p>
-  <div class="toolbar" role="group" aria-label="Icon actions">
-    <UploadButton what="icons" inputLabel="Choose icon images to upload" accept={ICON_UPLOAD_TYPES} {uploading} disabled={!loaded} onfiles={(f) => void handleFiles(f)} />
-    <Button variant="secondary" icon="mdi:link-variant" onclick={() => (showFromAddress = !showFromAddress)} disabled={!loaded}>From address</Button>
-    <!-- Settings only: THE Manage categories button, in the top row of main buttons (Task 96). -->
-    {#if onmanagecategories}<ManageCategoriesButton onclick={onmanagecategories} />{/if}
-  </div>
+  {#if !actionsInTitleRow}
+    <div class="toolbar" role="group" aria-label="Icon actions">
+      <UploadButton what="icons" inputLabel="Choose icon images to upload" accept={ICON_UPLOAD_TYPES} {uploading} disabled={!loaded} onfiles={(f) => void handleFiles(f)} />
+      <Button variant="secondary" icon="mdi:link-variant" onclick={() => (showFromAddress = !showFromAddress)} disabled={!loaded}>From address</Button>
+    </div>
+  {/if}
   <!-- Where an upload goes (always Uploads, Tasks 90 and 95), and how to move one: the same line here and in the picker. -->
   <p class="muted small limit-note uploads-note" data-testid="upload-hint">{uploadsHint(YOUR_ICONS.name)}</p>
   <!-- Where the upload is: the largest file it takes (one sentence, as on Settings › Backgrounds). -->

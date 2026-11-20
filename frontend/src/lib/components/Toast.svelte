@@ -148,7 +148,7 @@
     background: color-mix(in srgb, currentColor 20%, transparent);
   }
 
-  @media (max-width: 640px) {
+  @media (max-width: 480px) {
     .toast-container {
       left: 1rem;
       right: 1rem;

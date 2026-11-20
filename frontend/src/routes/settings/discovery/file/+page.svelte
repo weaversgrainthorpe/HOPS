@@ -57,6 +57,7 @@
   // The running check, read from its scan (as the scan page shows it).
   let running = $state<DiscoveryScan | null>(null);
   let phase = $state('');
+  let progressOf = $state('');
   let pollTimer: ReturnType<typeof setTimeout> | null = null;
   // The check being followed ('' when none): one follower per check.
   let pollingFor = '';
@@ -145,6 +146,7 @@
       if (stopped || pollingFor !== scanId) return;
       running = data.scan;
       phase = data.phase ?? '';
+      progressOf = data.progressOf ?? '';
       for (const r of data.results) if (r.createdAt && r.createdAt > resultsSince) resultsSince = r.createdAt;
       pollFailCount = 0;
       pollError = '';
@@ -352,7 +354,7 @@
           <!-- One count for both steps (names looked up, then addresses checked), then the phase. The
                live text is announced politely when it changes. -->
           <ProgressBar value={running?.progressDone ?? 0} max={running?.progressTotal ?? 0} label="Progress of the check"
-            text={running ? progressText(running, phase) : 'Starting the check…'} />
+            text={running ? progressText(running, phase, progressOf) : 'Starting the check…'} />
           <p class="muted small">
             {#if view.check.since}Checking since {formatTimeOrDateTime(view.check.since)}.{/if}
             {#if view.check.scanId}<a href="/settings/discovery/{view.check.scanId}">See the check's results so far</a>{/if}
@@ -443,7 +445,7 @@
              home network are forgotten after the check, and only counted (in the summary above). -->
         {#if ignoredKept > 0 && view.ignoredSample.length > 0}
           <div data-testid="ignored-list">
-            <h3 class="sub-title">Not checked because of their names <span class="heading-count">({formatCount(ignoredKept)})</span></h3>
+            <h3 class="sub-title">Not checked because of {ignoredKept === 1 ? 'its name' : 'their names'} <span class="heading-count">({formatCount(ignoredKept)})</span></h3>
             {#if view.ignoredSample.length < ignoredKept}
               <p class="hint">The first {formatCount(view.ignoredSample.length)} are listed.</p>
             {/if}

@@ -36,6 +36,7 @@ import { isValidUrl } from '$lib/utils/url';
 import { sayGrownCopies } from './grownCopies';
 import type { GrownCopy } from './treeOps';
 import { showElsewhereAction, showNewCopies, showSafely } from './showCopies';
+import { NOT_EDITING } from '$lib/editor/editWords';
 
 export type Cell = { x: number; y: number };
 
@@ -332,7 +333,7 @@ export function withNewTile(d: LayoutDashboard, tile: TileNode, to: ContainerRef
 export function addNode(node: LayoutNode, to: ContainerRef, cell?: Cell): string | null {
   const d = currentDraft();
   if (!d) {
-    toast.error('Not editing: click the pencil (Enter edit mode) in the top bar first.');
+    toast.error(NOT_EDITING);
     return null;
   }
   if (node.kind === 'tile') {

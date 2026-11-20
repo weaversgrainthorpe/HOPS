@@ -154,14 +154,26 @@ export const SCAN_KIND: Record<string, string> = {
 	full: 'Thorough scan'
 };
 
-/** The words beside a running job's ProgressBar (rulebook 52): the count, then the server's phase. */
-export function progressText(s: { intensity?: string; cidr: string; progressDone: number; progressTotal: number }, phase = ''): string {
+/**
+ * The words beside a running job's ProgressBar (rulebook 52). A network scan: the count, then the
+ * server's phase. A file check counts one thing at a time, each from 0 (`progressOf`, from the server):
+ * the names it looks up, then the addresses it checks. Its count is said on its own, so it is always
+ * true ("Checked 3 of 12 addresses", never a sum of two kinds of step).
+ */
+export function progressText(
+	s: { intensity?: string; cidr: string; progressDone: number; progressTotal: number },
+	phase = '',
+	progressOf = ''
+): string {
+	if (isFileScan(s)) {
+		if (progressOf === 'names' && s.progressTotal > 0)
+			return `Looking up names to see which are yours: ${formatCount(s.progressDone)} of ${formatCount(s.progressTotal)}.`;
+		if (progressOf === 'addresses' && s.progressTotal > 0)
+			return `Checked ${formatCount(s.progressDone)} of ${addresses(s.progressTotal)}.`;
+		return phase || 'Starting the check…';
+	}
 	const count =
-		s.progressTotal <= 0
-			? isFileScan(s) ? 'Starting the check…' : 'Starting the scan…'
-			: isFileScan(s)
-				? `Looked up or checked ${formatCount(s.progressDone)} of ${addresses(s.progressTotal)}.`
-				: `Scanned ${formatCount(s.progressDone)} of ${addresses(s.progressTotal)} in ${s.cidr}.`;
+		s.progressTotal <= 0 ? 'Starting the scan…' : `Scanned ${formatCount(s.progressDone)} of ${addresses(s.progressTotal)} in ${s.cidr}.`;
 	return phase ? `${count} ${phase}` : count;
 }
 

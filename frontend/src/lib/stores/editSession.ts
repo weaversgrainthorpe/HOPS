@@ -25,6 +25,7 @@ import {
 import { confirm, confirmChoice } from './confirmModal';
 import { toast } from './toast';
 import { logError, errorReason } from '$lib/utils/errors';
+import { NOT_EDITING } from '$lib/editor/editWords';
 
 // Edit session (Tenet 5).
 //
@@ -485,7 +486,7 @@ export function apply(
 ): boolean {
   const s = get(state);
   if (!s) {
-    toast.error('Not editing: click the pencil (Enter edit mode) in the top bar first.');
+    toast.error(NOT_EDITING);
     return false;
   }
   if (refusedWhileBusy()) return false;

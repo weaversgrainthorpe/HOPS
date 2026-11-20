@@ -452,7 +452,7 @@ func TestFileSitesLimitSaid(t *testing.T) {
 func TestFileSitesSearch(t *testing.T) {
 	c, r, _ := newFileSitesClient(t)
 	r.discoveryOrch.Reserve() // no check: only remembered
-	code, _ := c.upload("http://nas.example.lan:5001/x http://grafana.example.lan/ http://192.0.2.7:8080 http://wiki.example.lan/a_b")
+	code, _ := c.upload("http://nas.example.lan:5001/x http://grafana.example.lan/ 192.0.2.7:8080 http://wiki.example.lan/a_b")
 	r.discoveryOrch.Release()
 	if code != http.StatusOK {
 		t.Fatalf("upload: %d", code)
@@ -478,6 +478,19 @@ func TestFileSitesSearch(t *testing.T) {
 	}
 	if _, m, _ := get("nas.example.lan/x"); m != 1 {
 		t.Errorf("host and path: %d", m)
+	}
+	// The address exactly as the list shows it (I4): no ":0" for a port not written, no scheme for one not written.
+	if _, m, _ := get("http://grafana.example.lan"); m != 1 {
+		t.Errorf("as shown, no port: %d", m)
+	}
+	if _, m, _ := get("http://grafana.example.lan/"); m != 1 {
+		t.Errorf("with the usual trailing slash: %d", m)
+	}
+	if _, m, _ := get("http://nas.example.lan:5001/x"); m != 1 {
+		t.Errorf("as shown, with a port: %d", m)
+	}
+	if _, m, _ := get("192.0.2.7:8080"); m != 1 {
+		t.Errorf("as shown, no scheme: %d", m)
 	}
 	// % and _ are plain characters, never wildcards.
 	if _, m, _ := get("_"); m != 1 {

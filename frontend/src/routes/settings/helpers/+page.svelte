@@ -1121,7 +1121,7 @@
     text-transform: uppercase;
     color: var(--accent-text);
   }
-  @media (max-width: 640px) {
+  @media (max-width: 480px) {
     .how {
       grid-template-columns: minmax(0, 1fr);
     }

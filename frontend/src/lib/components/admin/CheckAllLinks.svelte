@@ -494,11 +494,14 @@
         changed since the check aren't marked.
       </p>
     {/if}
-    <div class="summary" role="status" aria-live="polite" data-check-state={lostContact ? 'lost' : check.state}>
+    <!-- While it runs: one ProgressBar whose live words are the count (rulebook 52, as Discovery's
+         pages); after it, the result line. One live region at a time. -->
+    <div class="summary" role={running && check.total > 0 ? undefined : 'status'} aria-live={running && check.total > 0 ? undefined : 'polite'} data-check-state={lostContact ? 'lost' : check.state}>
       {#if running && check.total > 0}
-        <ProgressBar value={check.checked} max={check.total} label="Links checked" />
+        <ProgressBar value={check.checked} max={check.total} label="Links checked" text={summaryText(check)} />
+      {:else}
+        <p class="headline">{summaryText(check)}</p>
       {/if}
-      <p class="headline">{summaryText(check)}</p>
       {#if notChecked}<p class="muted" data-not-checked>{notChecked}</p>{/if}
       {#if check.notChecked.blocked > 0}
         <p class="muted" data-blocked-note>
@@ -723,7 +726,7 @@
     width: 100%;
     min-width: 0;
   }
-  @media (max-width: 640px) {
+  @media (max-width: 480px) {
     .filters label,
     .filters :global(label.grow) {
       flex: 1 1 100%;

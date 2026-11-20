@@ -70,7 +70,7 @@ beforeEach(() => {
   confirmMock.mockReset();
   confirmMock.mockResolvedValue(true);
   m.getFileSites.mockResolvedValue(emptyView());
-  m.getScan.mockResolvedValue({ scan: { id: 'chk2', state: 'running', cidr: 'from-file', intensity: 'file', createdAt: '', progressTotal: 12, progressDone: 3 }, results: [], phase: 'Looking up 12 names to see which are on your home network…' });
+  m.getScan.mockResolvedValue({ scan: { id: 'chk2', state: 'running', cidr: 'from-file', intensity: 'file', createdAt: '', progressTotal: 12, progressDone: 3 }, results: [], phase: 'Looking up 12 names to see which are on your home network…', progressOf: 'names' });
 });
 
 async function paste(text: string) {
@@ -99,11 +99,11 @@ describe('Sites from a file', () => {
     m.uploadFileSites.mockResolvedValue(upload());
     m.getFileSites.mockResolvedValueOnce(emptyView()).mockResolvedValue(emptyView({ count: 12, pending: 12, check: { state: 'running', scanId: 'chk2', since: '2026-11-20T10:00:00Z' }, checkRunning: true }));
     await paste('lots of addresses');
-    await waitFor(() => expect(pageText()).toContain('Looked up or checked 3 of 12 addresses.'));
+    await waitFor(() => expect(pageText()).toContain('Looking up names to see which are yours: 3 of 12.'));
     // The progress words are a polite live region (ProgressBar's text): the count, then the phase (CA3-02).
-    expect(screen.getByTestId('check-progress').querySelector('[aria-live="polite"]')?.textContent).toMatch(/^Looked up or checked 3 of 12 addresses\. Looking up 12 names/);
+    expect(screen.getByTestId('check-progress').querySelector('[aria-live="polite"]')?.textContent).toBe('Looking up names to see which are yours: 3 of 12.');
     expect(screen.getByTestId('check-progress').querySelector('.progress-label')).toBeNull();
-    expect(pageText()).toContain('Looking up 12 names');
+    expect(pageText()).not.toContain('Looking up 12 names'); // the count is said once, on its own (I3)
     expect(m.getScan).toHaveBeenCalledWith('chk2', '');
   });
 
@@ -163,7 +163,7 @@ describe('Sites from a file', () => {
     // The ignored ones, by why.
     const ignored = screen.getByTestId('ignored-list').textContent ?? '';
     // Only the ignored addresses still remembered are listed (not the forgotten public ones).
-    expect(ignored).toMatch(/Not checked because of their names\s*\(1\)/);
+    expect(ignored).toMatch(/Not checked because of its name\s*\(1\)/);
     expect(ignored).toContain("Couldn't look up its name");
     expect(ignored).not.toContain('example.com');
     expect(screen.getByRole('button', { name: 'Check again' })).toBeTruthy();

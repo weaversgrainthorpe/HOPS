@@ -6,6 +6,7 @@
   // The tab dialog ({kind:'tab'}) is rendered by Dashboard, next to the tab
   // bar it edits; this component only closes it when its tab is gone.
   import EntryEditModal from '../admin/EntryEditModal.svelte';
+  import { NOT_EDITING } from '$lib/editor/editWords';
   import FolderEditModal, { type FolderFields } from './FolderEditModal.svelte';
   import MoveCopyDialog from './MoveCopyDialog.svelte';
   import NodeContextMenu from './NodeContextMenu.svelte';
@@ -70,7 +71,7 @@
   // Size = the space a tile takes on a tab: the trial run of a picked size against the
   // draft (a refusal is shown in the dialog).
   function checkSize(size: TileSize): string | null {
-    if (!dlg || dlg.kind !== 'tile' || !draft) return 'Not editing: click the pencil (Enter edit mode) in the top bar first.';
+    if (!dlg || dlg.kind !== 'tile' || !draft) return NOT_EDITING;
     if (!dlg.id) return newTileSizeProblem(draft, dlg.to ?? { tabId }, size);
     const t = sizeTarget(draft, dlg.id, size);
     return t.kind === 'invalid' ? t.reason : null;
@@ -149,8 +150,8 @@
         {statusContext}
         dashboardId={$session?.dashboardId}
         {onOpenDashboardSettings}
-        checkContentSize={(cs) => (draft ? contentSizeProblem(draft, id, cs) : 'Not editing: click the pencil (Enter edit mode) in the top bar first.')}
-        checkShape={(sh, pos) => (draft ? shapeProblem(draft, id, sh, pos) : 'Not editing: click the pencil (Enter edit mode) in the top bar first.')}
+        checkContentSize={(cs) => (draft ? contentSizeProblem(draft, id, cs) : NOT_EDITING)}
+        checkShape={(sh, pos) => (draft ? shapeProblem(draft, id, sh, pos) : NOT_EDITING)}
         onFit={() => fitToContents([id])}
         fitOff={fitReason(draft, [id], $canvasStacked)}
       />

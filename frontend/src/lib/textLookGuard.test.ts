@@ -1,6 +1,7 @@
 // UI rulebook 4 (Hint), 19 (Field labels) and 61 (Text sizes), Task 74. Small text is one of two tokens
 // (--font-small 0.875rem, --font-tiny 0.8125rem) and nothing smaller; a hint is app.css .hint (grey, small,
 // never italic); a field label is app.css's label rule (bold, 1rem). No component keeps its own copy.
+import { PHONE_QUERY } from '$lib/stores/phoneScreen';
 import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
@@ -121,24 +122,28 @@ describe('colours by meaning, and one motion rule', () => {
   });
 });
 
-// UI rulebook 61 (Decision 17), Task 74: one phone width (640 px) and one tablet width (1024 px).
+// UI rulebook 61 (Decision 17, owner ruling 2026-11-20 CA3-09): one phone width (480 px, the same as
+// PHONE_QUERY, which decides "dashboards only") and one tablet width (1024 px).
 describe('screen widths', () => {
   // The navbar keeps its own fit-to-screen steps (fitBar) and the bar height that goes with them.
   const NAVBAR = new Set(['lib/components/Navbar.svelte']);
   // The note that explains the missing edit pencil shows at exactly the navbar's width for hiding it.
   const NAVBAR_TIED: Record<string, string> = { 'routes/settings/dashboards/+page.svelte': '480' };
-  it('@media widths are only 640 px and 1024 px (plus pointer and hover), outside the navbar', () => {
+  it('the phone width in CSS is the one PHONE_QUERY reads (480 px)', () => {
+    expect(PHONE_QUERY).toBe('(max-width: 480px)');
+  });
+  it('@media widths are only 480 px and 1024 px (plus pointer and hover), outside the navbar', () => {
     const bad: string[] = [];
     for (const { rel, css } of svelte) {
       if (NAVBAR.has(rel)) continue;
       for (const m of css.matchAll(/@media[^{]*?(min|max)-width:\s*(\d+)px/g)) {
-        if (['640', '1024'].includes(m[2]) || NAVBAR_TIED[rel] === m[2]) continue;
+        if (['480', '1024'].includes(m[2]) || NAVBAR_TIED[rel] === m[2]) continue;
         bad.push(`${rel}: ${m[0]}`);
       }
     }
     const app = readFileSync(join(SRC, 'app.css'), 'utf8');
     const appWidths = [...app.matchAll(/@media[^{]*?(?:min|max)-width:\s*(\d+)px[^{]*\{\s*([^{]*)\{/g)]
-      .filter((m) => !['640', '1024'].includes(m[1]) && !(m[1] === '768' && /:root/.test(m[2])))
+      .filter((m) => !['480', '1024'].includes(m[1]) && !(m[1] === '768' && /:root/.test(m[2])))
       .map((m) => `app.css: ${m[1]}px`);
     expect([...bad, ...appWidths]).toEqual([]);
   });

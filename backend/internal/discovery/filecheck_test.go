@@ -164,8 +164,9 @@ func TestFileCheckAnswered(t *testing.T) {
 	if s := fileSiteState(t, store, a); s.State != FileStateKept || s.LastState != FileCheckAnswered || s.LastStatus != 200 || s.LastCheckedAt == "" {
 		t.Errorf("remembered = %+v", s)
 	}
-	if sc.ProgressTotal == 0 || sc.ProgressDone != sc.ProgressTotal {
-		t.Errorf("progress %d/%d", sc.ProgressDone, sc.ProgressTotal)
+	// The last count is the addresses checked alone (1 of 1), never names plus addresses (I3).
+	if sc.ProgressTotal != 1 || sc.ProgressDone != 1 {
+		t.Errorf("progress %d/%d, want 1/1 (one address checked)", sc.ProgressDone, sc.ProgressTotal)
 	}
 }
 

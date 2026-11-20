@@ -531,8 +531,20 @@
     filter: grayscale(50%);
   }
 
+  /* Tablets and narrow windows (1024 px and under, rulebook 61): the full layout, with a narrower
+     sidebar and less padding, so it fits down to 481 px (owner ruling CA3-09: 481–640 px gets the full
+     layouts, never sideways scrolling). */
+  @media (max-width: 1024px) {
+    .sidebar {
+      flex-basis: 11.5rem;
+      padding-inline: 0.5rem;
+    }
+    .settings-main {
+      padding: 1.25rem 1rem 3rem;
+    }
+  }
   /* Phones: the sidebar becomes a section menu at the top of the page. */
-  @media (max-width: 640px) {
+  @media (max-width: 480px) {
     .settings-shell {
       flex-direction: column;
       min-height: 0;

@@ -1,19 +1,37 @@
 <script lang="ts">
+  /**
+   * THE size slider (UI rulebook 25): the five sizes as named stops. Its look is THE slider look,
+   * RangeField, shared with OpacitySlider (owner ruling on CA3-10): the name and the size in words above
+   * the track, Reset to default (Medium, HOPS's default size), and the hint under it.
+   */
   import { ITEM_SIZES, SIZE_LABELS, sizeOf } from '$lib/layout/geometry';
   import type { ItemSize } from '$lib/types/layout';
+  import RangeField from './RangeField.svelte';
 
   interface Props {
     value: ItemSize;
-    /** Accessible name of the slider. */
+    /** The slider's name, shown above it (or only to screen readers with `labelHidden`). */
     label?: string;
+    /** The name is shown elsewhere (a SettingRow's name). */
+    labelHidden?: boolean;
     id?: string;
     disabled?: boolean;
     invalid?: boolean;
+    /** Extra ids the input is described by (a field error); the hint is linked by itself. */
     describedby?: string;
+    hint?: string;
+    /** What Reset to default sets (HOPS's default size, Medium). */
+    defaultValue?: ItemSize;
     onchange?: (v: ItemSize) => void;
   }
 
-  let { value, label = 'Size', id, disabled = false, invalid = false, describedby, onchange }: Props = $props();
+  let {
+    value, label = 'Size', labelHidden = false, id, disabled = false, invalid = false, describedby, hint, defaultValue = 'medium', onchange
+  }: Props = $props();
+  const ownId = $props.id();
+  const inputId = $derived(id ?? `${ownId}-size`);
+  const hintId = $derived(hint ? `${inputId}-hint` : undefined);
+  const described = $derived([hintId, describedby].filter(Boolean).join(' ') || undefined);
 
   const index = $derived(ITEM_SIZES.indexOf(sizeOf(value)));
 
@@ -33,9 +51,12 @@
   }
 </script>
 
+<RangeField id={inputId} {label} {labelHidden} valueText={SIZE_LABELS[ITEM_SIZES[index]]} {disabled} {hint} {hintId}
+  onreset={() => { if (sizeOf(value) !== defaultValue) onchange?.(defaultValue); }}>
 <div class="size-slider">
   <input
-    {id}
+    id={inputId}
+    aria-labelledby="{inputId}-name"
     class="range-control"
     type="range"
     min="0"
@@ -43,10 +64,9 @@
     step="1"
     value={index}
     {disabled}
-    aria-label={label}
     aria-valuetext={SIZE_LABELS[ITEM_SIZES[index]]}
     aria-invalid={invalid ? 'true' : undefined}
-    aria-describedby={describedby}
+    aria-describedby={described}
     oninput={onInput}
     onkeydown={onKey}
     onchange={onInput}
@@ -60,6 +80,7 @@
     {/each}
   </div>
 </div>
+</RangeField>
 
 <style>
   .size-slider {

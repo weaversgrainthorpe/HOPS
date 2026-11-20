@@ -395,7 +395,8 @@ func (o *Orchestrator) runFileCheck(ctx context.Context, scan *Scan) {
 }
 
 // classify sorts every remembered address with KeepHome and stores why each
-// one is kept or ignored. Progress counts the names looked up.
+// one is kept or ignored. Progress counts the names looked up (then check
+// counts the addresses checked, from 0: each count is true on its own).
 func (r *fileCheckRun) classify(ctx context.Context, sites []FileSite) []FileAddress {
 	addrs := make([]FileAddress, len(sites))
 	names := map[string]bool{}
@@ -406,6 +407,7 @@ func (r *fileCheckRun) classify(ctx context.Context, sites []FileSite) []FileAdd
 		}
 	}
 	r.total = min(len(names), maxFileLookupNames)
+	r.o.setProgressOf(r.scanID, "names")
 	_ = r.o.store.UpdateScanProgress(r.scanID, 0, r.total)
 	if len(names) > 0 {
 		r.o.setPhase(r.scanID, fmt.Sprintf("Looking up %d names to see which are on your home network…", r.total))
@@ -502,8 +504,10 @@ func schemesFor(a FileAddress) []string {
 
 // check checks the kept addresses, fileCheckWorkers at a time.
 func (r *fileCheckRun) check(ctx context.Context, kept []FileAddress) {
-	r.total += len(kept)
-	_ = r.o.store.UpdateScanProgress(r.scanID, int(r.done.Load()), r.total)
+	r.total = len(kept)
+	r.done.Store(0)
+	r.o.setProgressOf(r.scanID, "addresses")
+	_ = r.o.store.UpdateScanProgress(r.scanID, 0, r.total)
 	if len(kept) == 0 {
 		return
 	}

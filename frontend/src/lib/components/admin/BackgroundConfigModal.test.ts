@@ -437,6 +437,13 @@ describe('BackgroundConfigModal at every level', () => {
       expect(duration().max).toBe('5');
     });
 
+    it("a stored timing that isn't a number is said as unusable, never as too fast or too slow (fix round 1, M1)", () => {
+      open('tab', { type: 'slideshow', images: imgs, interval: 'abc' as unknown as number, transitionDuration: 0 });
+      expect(screen.getByText(/saved interval isn't a number HOPS can use, so it now changes every \d+ seconds\. Save to keep that\./)).toBeInTheDocument();
+      expect(screen.getByText(/saved transition time isn't a number HOPS can use, so it now takes [\d.]+ seconds\. Save to keep that\./)).toBeInTheDocument();
+      expect(screen.queryByText(/than HOPS allows/)).toBeNull();
+    });
+
     it('a stored out-of-range value is shown clamped, says so, and is saved clamped (never refused)', async () => {
       const { onSave } = open('tab', { type: 'slideshow', images: imgs, interval: 0.1, transitionDuration: 1e9 });
       expect(interval().value).toBe('5');

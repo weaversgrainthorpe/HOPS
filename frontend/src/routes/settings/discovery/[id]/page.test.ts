@@ -260,7 +260,7 @@ describe('rows the scan replaces', () => {
       scan: { ...base, state: 'complete' }, results: replacedNow ? [other] : [direct, other], recentHosts: [], phase: '', warnings: [],
     }));
     m.updateScanResult.mockImplementation(async (_s: string, id: string) => {
-      if (id === 'r1') throw new api.ResultsGoneError('1 of the results is no longer in this scan (the scan replaced or removed them after the page listed them). Reload the results, check the ticks and try again.');
+      if (id === 'r1') throw new api.ResultsGoneError('1 of the results is no longer there (replaced or removed after the page listed them). Reload the results, check the ticks and try again.');
       return { success: true };
     });
     const { container } = render(Page);
@@ -272,7 +272,7 @@ describe('rows the scan replaces', () => {
     await fireEvent.click(boxes[0]);
     await waitFor(() => expect(screen.getByTestId('list-notice').querySelector('span')!.textContent).toBe(
       // No replacement is known for it, so no cause is claimed.
-      '1 of the ticked results was removed from the scan after this page listed them. The list has been refreshed — check the ticks and press Add again.'));
+      '1 of the ticked results was removed from these results after this page listed them. The list has been refreshed — check the ticks and click Add again.'));
     expect(screen.getAllByTestId('list-notice').length).toBe(1);
     expect(container.querySelectorAll('tbody.result tr.fields').length).toBe(1);
     expect(errSpy).not.toHaveBeenCalled();
@@ -306,13 +306,13 @@ describe('Add and rows the scan replaced', () => {
     m.updateScanResult.mockResolvedValue({ success: true });
     m.promoteScan.mockImplementation(async () => {
       replacedNow = true;
-      throw new api.ResultsGoneError('1 of the results is no longer in this scan: the scan replaced "Grafana" at http://10.0.0.5:3000/ (now "Grafana" at https://grafana.example.lan/) when it found the same service by its name on your domain. Reload the results, check the ticks and try again. Nothing was added.');
+      throw new api.ResultsGoneError('1 of the results is no longer there: the scan replaced "Grafana" at http://10.0.0.5:3000/ (now "Grafana" at https://grafana.example.lan/) when it found the same service by its name on your domain. Reload the results, check the ticks and try again. Nothing was added.');
     });
     const { container } = render(Page);
     await waitFor(() => expect(container.querySelectorAll('tbody.result tr.fields').length).toBe(2));
     await tickAllAndAdd(container);
     await waitFor(() => expect(screen.getByTestId('list-notice').querySelector('span')!.textContent).toBe(
-      '1 of the ticked results was replaced while the scan finished (the same service was found by its name on your domain). The list has been refreshed and their ticks and changes moved to the new rows: check them and press Add again.'));
+      '1 of the ticked results was replaced while the scan finished (the same service was found by its name on your domain). The list has been refreshed and their ticks and changes moved to the new rows: check them and click Add again.'));
     await waitFor(() => expect(screen.queryByRole('dialog', { name: /to a dashboard$/ })).toBeNull());
     expect(container.innerHTML).not.toContain('http://10.0.0.5:3000/');
     expect(errSpy).not.toHaveBeenCalled();
@@ -366,7 +366,7 @@ describe('scan load errors', () => {
     m.getScan.mockResolvedValue(good);
     const { container } = render(Page);
     const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent("Couldn't load this scan: HOPS hit an error.");
+    expect(alert).toHaveTextContent("Couldn't load these results: HOPS hit an error.");
     expect(container.querySelectorAll('tr').length).toBe(0);
     await fireEvent.click(within(alert).getByRole('button', { name: 'Retry' }));
     await waitFor(() => expect(container.querySelectorAll('tr').length).toBeGreaterThan(3));
@@ -524,6 +524,16 @@ describe('a file check with nothing to add', () => {
     await waitFor(() => expect(screen.getByTestId('file-empty').textContent).toMatch(/none of the addresses from your file answered, or none was on your home network/));
   });
 
+  it("a check whose comparison fails says so without the word scan (Task 106 fix round 1, I1)", async () => {
+    m.getScan.mockResolvedValue({ scan: fileScan('complete'), results: [], recentHosts: [], phase: '', warnings: [] });
+    m.getFileSites.mockResolvedValue(view(2));
+    m.getScanDiff.mockRejectedValue(new Error("HOPS couldn't read one of the two results. Reload the page; if it keeps happening, see Settings › Logs."));
+    render(Page);
+    const err = await screen.findByTestId('diff-error');
+    expect(err.textContent).toMatch(/^\s*Couldn't compare with the previous check: HOPS couldn't read one of the two results\. Reload the page; if it keeps happening, see Settings › Logs\. The list below is everything this check found/);
+    expect(document.querySelector('.page')?.textContent).not.toMatch(/\bscan\b/i);
+  });
+
   it('cancelled: says Check again (never "Start a new scan")', async () => {
     m.getScan.mockResolvedValue({ scan: fileScan('cancelled'), results: [], recentHosts: [], phase: '', warnings: [] });
     render(Page);
@@ -532,10 +542,10 @@ describe('a file check with nothing to add', () => {
   });
 
   it('running: Cancel check, one ProgressBar whose words say what they count, a check called a check (CA3-01, CA3-02)', async () => {
-    m.getScan.mockResolvedValue({ scan: { ...fileScan('running'), progressDone: 3, progressTotal: 12 }, results: [], recentHosts: [], phase: 'Looking up 12 names', warnings: ['w1'] });
+    m.getScan.mockResolvedValue({ scan: { ...fileScan('running'), progressDone: 3, progressTotal: 12 }, results: [], recentHosts: [], phase: 'Checking 12 addresses from your file…', progressOf: 'addresses', warnings: ['w1'] });
     const { container } = render(Page);
     await waitFor(() => expect(screen.getByRole('button', { name: 'Cancel check' })).toBeTruthy());
-    expect(container.querySelector('[data-testid="scan-progress"] [aria-live="polite"]')?.textContent).toBe('Looked up or checked 3 of 12 addresses. Looking up 12 names');
+    expect(container.querySelector('[data-testid="scan-progress"] [aria-live="polite"]')?.textContent).toBe('Checked 3 of 12 addresses.');
     expect(container.querySelector('.progress-label, .dot')).toBeNull();
     expect(container.querySelector('.sub')?.classList.contains('mono')).toBe(false);
     expect(container.querySelector('h2.section-title')?.textContent).toBe('Check results');

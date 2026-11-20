@@ -225,7 +225,17 @@ test.describe('duplicate finder', () => {
   });
 
   test('scope with nothing left shows a scope-specific empty state', async ({ page, context }) => {
-    await setup(page, context); // one copy per dashboard
+    const f = await setup(page, context); // one copy per dashboard
+    // Its own data only: the page sees just this test's two dashboards (the Sample has duplicates on
+    // purpose, the same site on two of its tabs, and other tests leave theirs), so "nothing left" is this
+    // fixture's truth, not the server's.
+    const mine = new Set([f.a.id, f.b.id]);
+    await page.route((u) => u.pathname === '/api/config', async (route) => {
+      const resp = await route.fetch();
+      const cfg = await resp.json();
+      cfg.dashboards = (cfg.dashboards as Array<{ id: string }>).filter((d) => mine.has(d.id));
+      await route.fulfill({ response: resp, json: cfg });
+    });
     await page.goto('/settings/dashboards/duplicates');
     await scopeChip(page, 'Dashboard').click();
     await expect(page.locator('[data-state="none"]')).toContainText('No duplicates within the same dashboard');

@@ -239,7 +239,7 @@ func (r *Router) handleListScans(w http.ResponseWriter, _ *http.Request) {
 		d, err := r.discoveryStore.DiffFor(sc.ID)
 		if err != nil {
 			slog.Error("discovery: failed to diff scan", "component", "discovery", "scan_id", sc.ID, "error", err)
-			changesErrors[sc.ID] = "comparison failed"
+			changesErrors[sc.ID] = diffFailureReason(err)
 			continue
 		}
 		if d.Comparable {
@@ -258,17 +258,29 @@ func (r *Router) handleListScans(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, out)
 }
 
+// diffFailureReason is why a comparison with the previous results failed, in
+// plain words and without a lead: the page puts its own in front, naming a
+// scan or a check (one word for one kind of job, never both). The raw error
+// is logged by the caller.
+func diffFailureReason(err error) string {
+	why := plainCause(err)
+	if why == "" {
+		why = "HOPS couldn't read one of the two results"
+	}
+	return why + ". Reload the page; if it keeps happening, see Settings › Logs."
+}
+
 // handleScanDiff: GET /api/discovery/scans/{id}/diff — what is new, changed
 // and gone compared with the previous completed scan of the same range.
 func (r *Router) handleScanDiff(w http.ResponseWriter, scanID string) {
 	d, err := r.discoveryStore.DiffFor(scanID)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			writeJSONError(w, "That scan is no longer there. Reload the page.", http.StatusNotFound)
+			writeJSONError(w, "These results are no longer there. Reload the page.", http.StatusNotFound)
 			return
 		}
 		slog.Error("discovery: failed to diff scan", "component", "discovery", "scan_id", scanID, "error", err)
-		writeJSONError(w, plainFailureNext("Couldn't compare with the previous scan", err, "Reload the page; if it keeps happening, see Settings › Logs."), http.StatusInternalServerError)
+		writeJSONError(w, diffFailureReason(err), http.StatusInternalServerError)
 		return
 	}
 	writeJSON(w, d)
@@ -319,6 +331,7 @@ func (r *Router) handleGetScan(w http.ResponseWriter, req *http.Request, scanID 
 		"replaced":    r.discoveryOrch.Replaced(scanID),
 		"recentHosts": r.discoveryOrch.RecentHosts(scanID),
 		"phase":       r.discoveryOrch.Phase(scanID),
+		"progressOf":  r.discoveryOrch.ProgressOf(scanID),
 		"warnings":    r.discoveryOrch.Warnings(scanID),
 	})
 }
@@ -1402,10 +1415,12 @@ func goneText(known map[string]discovery.Replacement, ids []string) string {
 	}
 	var b strings.Builder
 	if len(ids) == 1 {
-		b.WriteString("1 of the results is no longer in this scan")
+		b.WriteString("1 of the results is no longer there")
 	} else {
-		fmt.Fprintf(&b, "%d of the results are no longer in this scan", len(ids))
+		fmt.Fprintf(&b, "%d of the results are no longer there", len(ids))
 	}
+	// Only a network scan replaces a row (a name found on your domain), so only then does it say
+	// "the scan"; otherwise the words name neither a scan nor a check (Task 106 fix round 1, I1).
 	if len(named) > 0 {
 		b.WriteString(": the scan replaced ")
 		b.WriteString(strings.Join(named, ", "))
@@ -1416,7 +1431,7 @@ func goneText(known map[string]discovery.Replacement, ids []string) string {
 			fmt.Fprintf(&b, ", and %d more were removed", unknown)
 		}
 	} else {
-		b.WriteString(" (the scan replaced or removed them after the page listed them)")
+		b.WriteString(" (replaced or removed after the page listed them)")
 	}
 	b.WriteString(". Reload the results, check the ticks and try again.")
 	return b.String()

@@ -2,6 +2,10 @@
   import { formatCount } from '$lib/utils/formatCount';
   import { listIcons } from '@iconify/svelte';
   import IconList from '$lib/components/admin/IconList.svelte';
+  import UploadButton from '$lib/components/shared/UploadButton.svelte';
+  import Button from '$lib/components/shared/Button.svelte';
+  import ManageCategoriesButton from '$lib/components/admin/ManageCategoriesButton.svelte';
+  import { ICON_UPLOAD_TYPES } from '$lib/icons/iconManage';
   import CategoryManagerDialog from '$lib/components/admin/CategoryManagerDialog.svelte';
   import { addIconCategory, loadIconLibrary, reloadIconLibrary, saveIconCategory, iconLibrary } from '$lib/icons/iconLibrary';
   import { openManageCategoriesFromAddress, clearManageCategoriesAddress } from '$lib/icons/manageCategoriesAddress';
@@ -18,6 +22,7 @@
   // that is in use lists those places first. Every failure is shown on the page; names are text only.
 
   let list = $state<IconList | null>(null);
+  let uploadingIcons = $state(false);
   let catBusy = $state(false);
 
   let lib = $derived($iconLibrary);
@@ -44,15 +49,21 @@
   const bundledCount = bundledCounts.total;
 </script>
 
+<!-- The page's actions sit in the title row, as on every Settings page (owner ruling, CA3-08). -->
 <header class="section-header">
   <h2 class="section-title">Icons</h2>
+  <div class="section-actions" role="group" aria-label="Icon actions">
+    <UploadButton what="icons" inputLabel="Choose icon images to upload" accept={ICON_UPLOAD_TYPES} uploading={uploadingIcons} disabled={!loaded} onfiles={(f) => list?.upload(f)} />
+    <Button variant="secondary" icon="mdi:link-variant" onclick={() => list?.toggleFromAddress()} disabled={!loaded}>From address</Button>
+    <ManageCategoriesButton onclick={() => (managing = { reveal: '' })} />
+  </div>
 </header>
 <p class="lede">
   Your own icons, then the icons that come with HOPS. Under each icon are the tiles, folders, tabs and dashboards that use it,
   each with Locate (and Edit… for a tile), so you can change them or delete an icon safely.
 </p>
 
-<IconList bind:this={list} bind:categoryBusy={catBusy} onmanagecategories={() => (managing = { reveal: '' })} />
+<IconList bind:this={list} bind:categoryBusy={catBusy} bind:busyUploading={uploadingIcons} actionsInTitleRow />
 
 {#if managing}
   <CategoryManagerDialog

@@ -322,8 +322,14 @@ func (s *Store) FileSitesSearch(states []string, q string, offset, limit int) ([
 	where := `state IN (` + ph + `)`
 	if q = strings.TrimSpace(q); q != "" {
 		like := "%" + strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`).Replace(q) + "%"
-		// The address as shown ("https://nas.lan:5001/x") or without its port and scheme ("nas.lan/x").
-		where += ` AND ((scheme || '://' || host || ':' || port || path) LIKE ? ESCAPE '\' OR (host || path) LIKE ? ESCAPE '\')`
+		// The address exactly as the list shows it (FileAddressText: no "scheme://" when none was
+		// written, no ":port" when it is 0, an IPv6 host in brackets), with a "/" after it so a search
+		// typed with the usual trailing slash ("http://nas.lan/") still finds "http://nas.lan"; or
+		// just its host and path.
+		where += ` AND (((CASE WHEN scheme = '' THEN '' ELSE scheme || '://' END)
+			|| (CASE WHEN instr(host, ':') > 0 THEN '[' || host || ']' ELSE host END)
+			|| (CASE WHEN port = 0 THEN '' ELSE ':' || port END)
+			|| path || '/') LIKE ? ESCAPE '\' OR (host || path) LIKE ? ESCAPE '\')`
 		args = append(args, like, like)
 	}
 	var total int

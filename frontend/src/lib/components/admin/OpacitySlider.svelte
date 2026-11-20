@@ -1,13 +1,14 @@
 <script lang="ts">
-  import ActionButton from '../shared/ActionButton.svelte';
+  import RangeField from '../shared/RangeField.svelte';
 
   /**
    * THE slider for an opacity or another amount on a scale (UI rulebook 25, same-job audit D2): a tile's,
    * folder's or tab's background, text and icon opacity, a background's show-through, its overlay darkness
    * and (with `unit`) its overlay blur. One look, one Reset, the label tied to the input.
    *
-   * Opacity (the default): `opacity` is 0–1 and shows as a percentage. With `unit` it is the amount itself
-   * (blur: 0–20 px) between `min` and `max`.
+   * Opacity (the default): `opacity` is 0–1 and shows as a percentage. With `amount` it is the amount
+   * itself (blur, a transition's seconds) between `min` and `max`, followed by `unit` when there is one.
+   * Its look is THE slider look, RangeField (CA3-10), which SizeSlider shares.
    */
   interface Props {
     opacity?: number;
@@ -25,8 +26,10 @@
     maxLabel?: string;
     /** A quiet line under the slider saying what it does. */
     hint?: string;
-    /** An amount instead of a percentage (blur), between min and max, with its unit word ("" for none:
-     *  blur is a plain number between its ends, None and Heavy; "px" is a developer unit, PW3-24). */
+    /** An amount instead of a percentage (blur, seconds), between min and max. Said explicitly: never
+     *  inferred from `unit` (Task 106 fix round 1, M9). */
+    amount?: boolean;
+    /** The amount's unit word after the value ("s"); none for a plain number (blur: None to Heavy, PW3-24). */
     unit?: string;
     min?: number;
     max?: number;
@@ -45,6 +48,7 @@
     minLabel = 'See-through',
     maxLabel = 'Solid',
     hint,
+    amount = false,
     unit,
     min = 0,
     max = 20,
@@ -52,7 +56,7 @@
     disabled = false
   }: Props = $props();
 
-  const isAmount = $derived(unit !== undefined);
+  const isAmount = $derived(amount);
   const lo = $derived(isAmount ? min : 0);
   const hi = $derived(isAmount ? max : 100);
 
@@ -88,11 +92,7 @@
   const valueText = $derived(isAmount ? (unit ? `${shown} ${unit}` : `${shown}`) : `${Math.round(shown)}%`);
 </script>
 
-<div class="opacity-slider">
-  <div class="opacity-header">
-    <label for={id}>{label}: {valueText}</label>
-    <ActionButton action="reset" small {disabled} onclick={handleReset} ariaLabel="Reset to default: {label.toLowerCase()}" />
-  </div>
+<RangeField {id} {label} {valueText} onreset={handleReset} {disabled} {hint} hintId={hint ? `${id}-hint` : undefined}>
   <input
     {id}
     type="range"
@@ -110,25 +110,10 @@
     <span>{minLabel}</span>
     <span>{maxLabel}</span>
   </div>
-  {#if hint}<p class="hint range-hint" id="{id}-hint">{hint}</p>{/if}
-</div>
+</RangeField>
 
 <style>
-  /* One compact slider (task 94e): label row close above the track, end words just under it, the hint a
-     small gap below. The track's own look is the shared .range-control (app.css). */
-  .opacity-slider {
-    margin-bottom: 0.5rem;
-  }
-
-  .opacity-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 0.5rem;
-    flex-wrap: wrap;
-    margin-bottom: 0.125rem;
-  }
-
+  /* The label row, Reset and hint are RangeField's; the track's look is the shared .range-control. */
   .range-control:disabled {
     opacity: var(--disabled-opacity);
     cursor: not-allowed;
@@ -142,9 +127,5 @@
     /* The track box is 24px tall around a thin line: tuck the words into its spare space. */
     margin-top: -4px;
     line-height: 1.2;
-  }
-
-  .range-hint {
-    margin: 0.125rem 0 0;
   }
 </style>

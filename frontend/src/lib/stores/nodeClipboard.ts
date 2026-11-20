@@ -13,6 +13,7 @@ import {
   documentIds, forgetMovedOutFolders, transferAndRebase, findIn, nodesOf, placementsFor, placementsNear, plain, type Cell
 } from '$lib/editor/editorActions';
 import type { LayoutDashboard, Placement } from '$lib/types/layout';
+import { NOT_EDITING } from '$lib/editor/editWords';
 
 // Edit-mode clipboard for tiles and folders (Ctrl+C / Ctrl+X / Ctrl+V and the
 // item menu). Held in memory only. Copy keeps a snapshot of the nodes; the
@@ -83,7 +84,7 @@ function topLevelSelection(ids?: string[]): LayoutNode[] {
 function take(mode: 'copy' | 'cut', ids?: string[]): boolean {
   const s = get(session);
   if (!s) {
-    toast.error('Not editing: click the pencil (Enter edit mode) in the top bar first.');
+    toast.error(NOT_EDITING);
     return false;
   }
   const nodes = topLevelSelection(ids);
@@ -153,7 +154,7 @@ function tabPlaces(d: LayoutDashboard, to: ContainerRef, nodes: LayoutNode[], ce
 export async function pasteInto(to: ContainerRef, cell?: Cell, after?: string): Promise<boolean> {
   const s = get(session);
   if (!s) {
-    toast.error('Not editing: click the pencil (Enter edit mode) in the top bar first.');
+    toast.error(NOT_EDITING);
     return false;
   }
   const clip = get(state);

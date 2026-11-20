@@ -2,6 +2,10 @@
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import PlaceBackgroundEditor from '$lib/components/admin/PlaceBackgroundEditor.svelte';
   import BackgroundList, { type Picture } from '$lib/components/admin/BackgroundList.svelte';
+  import UploadButton from '$lib/components/shared/UploadButton.svelte';
+  import Button from '$lib/components/shared/Button.svelte';
+  import ManageCategoriesButton from '$lib/components/admin/ManageCategoriesButton.svelte';
+  import { BACKGROUND_UPLOAD_TYPES } from '$lib/backgrounds/backgroundManage';
   import CategoryManagerDialog from '$lib/components/admin/CategoryManagerDialog.svelte';
   import { openManageCategoriesFromAddress, clearManageCategoriesAddress } from '$lib/icons/manageCategoriesAddress';
   import CategoryDeleteDialog from '$lib/components/admin/CategoryDeleteDialog.svelte';
@@ -27,6 +31,7 @@
   // picker, saved straight to its dashboard). Every failure is shown on the page; names are text only.
 
   let list = $state<BackgroundList | null>(null);
+  let uploadingPictures = $state(false);
   let categories = $state<BackgroundCategory[]>([]);
   let mine = $state<Picture[]>([]);
   let listLoaded = $state(false);
@@ -75,8 +80,14 @@
   const deleteCategory = (id: string, moveTo: string) => deleteBackgroundCategory(id, moveTo ? { moveTo } : {});
 </script>
 
+<!-- The page's actions sit in the title row, as on every Settings page (owner ruling, CA3-08). -->
 <header class="section-header">
   <h2 class="section-title">Backgrounds</h2>
+  <div class="section-actions" role="group" aria-label="Background actions">
+    <UploadButton what="backgrounds" inputLabel="Choose background pictures to upload" accept={BACKGROUND_UPLOAD_TYPES} uploading={uploadingPictures} disabled={!listLoaded} onfiles={(f) => list?.upload(f)} />
+    <Button variant="secondary" icon="mdi:link-variant" onclick={() => list?.toggleFromAddress()} disabled={!listLoaded}>From address</Button>
+    <ManageCategoriesButton onclick={() => (managing = { reveal: '' })} />
+  </div>
 </header>
 <p class="lede">
   Your own backgrounds, then the ones that come with HOPS. Under each picture are the dashboards, tabs and folders that use it,
@@ -97,8 +108,9 @@
   bind:loaded={listLoaded}
   bind:loadFailed={listFailed}
   bind:loadError={listError}
+  bind:busyUploading={uploadingPictures}
+  actionsInTitleRow
   oneditplace={(ref) => (editingPlace = { ref, seq: ++placeSeq })}
-  onmanagecategories={() => (managing = { reveal: '' })}
 />
 
 {#if managing}

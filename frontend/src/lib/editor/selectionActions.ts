@@ -30,6 +30,7 @@ import { freshStatusBaseFor, settledStatusBase } from '$lib/stores/statusCheckBa
 import { findBlocked } from './blockedStatusChecks';
 import { counted, countedIds, inReadingOrder, selectionTargets, theseItems, tilesReached } from './selection';
 import { allTabsReason, deleteTabs, deleteTabsLabel, duplicateTabs, tabsOf } from './tabActions';
+import { NOT_EDITING } from '$lib/editor/editWords';
 
 /** How many names a confirm lists before "and N more". */
 export const NAMES_SHOWN = 5;
@@ -109,7 +110,7 @@ export function describeDelete(d: LayoutDashboard, ids: string[]): { title: stri
 export async function deleteSelection(ids: string[], opts: { onDeleted?: () => void } = {}): Promise<boolean> {
   const d = currentDraft();
   if (!d) {
-    toast.error('Not editing: click the pencil (Enter edit mode) in the top bar first.');
+    toast.error(NOT_EDITING);
     return false;
   }
   const targets = selectionTargets(d, ids);
@@ -159,7 +160,7 @@ export async function deleteSelection(ids: string[], opts: { onDeleted?: () => v
 export function makeFolderFromSelection(ids: string[], opts: { viewedTabId?: string } = {}): string | null {
   const d = currentDraft();
   if (!d) {
-    toast.error('Not editing: click the pencil (Enter edit mode) in the top bar first.');
+    toast.error(NOT_EDITING);
     return null;
   }
   const targets = selectionTargets(d, ids);
@@ -244,7 +245,7 @@ function samePlace(a: Placement, b: Placement | undefined): boolean {
 export function setSizeForSelection(ids: string[], size: ItemSize): boolean {
   const d = currentDraft();
   if (!d) {
-    toast.error('Not editing: click the pencil (Enter edit mode) in the top bar first.');
+    toast.error(NOT_EDITING);
     return false;
   }
   const targets = selectionTargets(d, ids);
@@ -332,7 +333,7 @@ function skippedText(s: { folders: number; notLink: number }): string {
 export async function setStatusChecksForSelection(ids: string[], on: boolean, globalWaitMs = 3000): Promise<boolean> {
   const d = currentDraft();
   if (!d) {
-    toast.error('Not editing: click the pencil (Enter edit mode) in the top bar first.');
+    toast.error(NOT_EDITING);
     return false;
   }
   const targets = selectionTargets(d, ids);
@@ -387,7 +388,7 @@ export async function setStatusChecksForSelection(ids: string[], on: boolean, gl
 export function selectAllIn(ref: ContainerRef): number {
   const d = currentDraft();
   if (!d) {
-    toast.error('Not editing: click the pencil (Enter edit mode) in the top bar first.');
+    toast.error(NOT_EDITING);
     return 0;
   }
   let r: ReturnType<typeof resolveContainer>;
@@ -593,7 +594,7 @@ async function transferNow(
 ): Promise<boolean> {
   const s = get(session);
   if (!s) {
-    toast.error('Not editing: click the pencil (Enter edit mode) in the top bar first.');
+    toast.error(NOT_EDITING);
     return false;
   }
   const verb = mode === 'move' ? 'move' : 'copy';
@@ -686,7 +687,7 @@ function sayAfter(fn: (() => void) | undefined): void {
 export function moveOrCopyHere(ids: string[], mode: 'move' | 'copy', to: ContainerRef, opts: { onDone?: () => void } = {}): boolean {
   const d = currentDraft();
   if (!d) {
-    toast.error('Not editing: click the pencil (Enter edit mode) in the top bar first.');
+    toast.error(NOT_EDITING);
     return false;
   }
   const targets = selectionTargets(d, ids);
@@ -860,7 +861,7 @@ export function deleteLabel(ids: string[]): string {
 export async function pasteAt(anchorId: string | null): Promise<boolean> {
   const d = currentDraft();
   if (!d) {
-    toast.error('Not editing: click the pencil (Enter edit mode) in the top bar first.');
+    toast.error(NOT_EDITING);
     return false;
   }
   const n = anchorId ? findIn(d, anchorId) : undefined;
