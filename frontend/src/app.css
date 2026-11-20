@@ -661,6 +661,14 @@ a:focus-visible {
   font-weight: 400;
 }
 
+/* A list of settings, each a shared SettingRow (UI rulebook "One setting's layout"): Settings › Global settings
+   and Edit dashboard › Settings. */
+.setting-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
 /* Muted text: THE "Loading…" line (Task 54, audit L5: <p class="muted">Loading…</p> everywhere, no
    spinner and no "Loading X…"). Scoped to <p> so nothing else that happens to be called "muted" (a
    folder's placeholder name on the dashboard, a <span>) changes colour; a component's own .muted wins. */

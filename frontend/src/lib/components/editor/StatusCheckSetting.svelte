@@ -4,6 +4,7 @@
   // enabled / disabled). The row says when an Off gate above stops this one (or the tile) having any effect. The value is
   // the dialog's own state (saved with the dialog; Cancel discards it).
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
+  import SettingRow from '$lib/components/shared/SettingRow.svelte';
   import {
     contextGateName, dashboardBase, gatePlace, gatesAbove, type Block, type GateSetting, type StatusContext, type TileSetting
   } from '$lib/editor/statusChecks';
@@ -16,8 +17,13 @@
     value: TileSetting | GateSetting;
     /** The levels above; without it the row can't say whether a gate above stops this one. */
     context?: StatusContext;
+    /**
+     * 'row': one setting's layout (SettingRow, Edit dashboard › Settings): the name, then the notes on the
+     * left, the On / Off choice on the right. Otherwise the dialogs' fieldset: the name, the choice, the notes.
+     */
+    layout?: 'fieldset' | 'row';
   }
-  let { level, value = $bindable(), context }: Props = $props();
+  let { level, value = $bindable(), context, layout = 'fieldset' }: Props = $props();
 
   const uid = `status-checks-${Math.random().toString(36).slice(2, 9)}`;
   const isTile = $derived(level === 'tile');
@@ -74,8 +80,7 @@
   const pending = $derived(!!context && needsGates && block === undefined && !baseError);
 </script>
 
-<fieldset class="status-checks" data-level={level}>
-  <legend>{legend}</legend>
+{#snippet choiceList()}
   <div class="choices">
     {#each choices as [v, label] (v)}
       <label class="choice">
@@ -84,8 +89,11 @@
       </label>
     {/each}
   </div>
+{/snippet}
+
+{#snippet notesList(note: string)}
   {#if value === 'invalid'}
-    <p class="row-text warn" role="alert">
+    <p class="row-text warn {note}" role="alert">
       {#if isTile}
         This setting can't be read, so this tile is not checked. Choose On or Off to fix it.
       {:else if level === 'dashboard'}
@@ -99,18 +107,32 @@
     <p class="row-text" data-testid="status-gate-hint">No tile in this {level} is checked, whatever its own setting.</p>
   {/if}
   {#if baseError}
-    <p class="row-text warn" role="alert">
+    <p class="row-text warn {note}" role="alert">
       Couldn't check whether status checks are On above this {level}: {baseError}
       <ActionButton action="retry" small class="retry-btn" onclick={() => context && refreshStatusBase(context.dashboardId)} />
     </p>
   {:else if pending}
     <p class="row-text pending" aria-live="polite">Checking…</p>
   {:else if block}
-    <p class="row-text warn" aria-live="polite" data-testid="status-blocked">{blockText(block)}</p>
+    <p class="row-text warn {note}" aria-live="polite" data-testid="status-blocked">{blockText(block)}</p>
   {:else if !context && needsGates}
-    <p class="row-text warn">Can't tell whether status checks are On above this {level}.</p>
+    <p class="row-text warn {note}">Can't tell whether status checks are On above this {level}.</p>
   {/if}
+{/snippet}
+
+{#if layout === 'row'}
+  <SettingRow groupLabelledby={`${uid}-name`} testid="status-checks-row">
+    {#snippet name()}<span id={`${uid}-name`}>{legend}</span>{/snippet}
+    {#snippet notes()}<div class="status-checks row-notes" data-level={level}>{@render notesList('setting-note')}</div>{/snippet}
+    {#snippet control()}{@render choiceList()}{/snippet}
+  </SettingRow>
+{:else}
+<fieldset class="status-checks" data-level={level}>
+  <legend>{legend}</legend>
+{@render choiceList()}
+{@render notesList('')}
 </fieldset>
+{/if}
 
 <style>
   .status-checks {
@@ -151,5 +173,15 @@
   }
   .row-text.warn {
     color: var(--color-warning-text);
+  }
+  /* In a setting row: the notes under the name; a warning in the shared note look (SettingRow .setting-note). */
+  .row-notes {
+    gap: 0;
+  }
+  .row-notes .row-text:not(.setting-note) {
+    margin: 0.25rem 0 0.5rem;
+  }
+  .row-text.warn.setting-note {
+    color: var(--text-primary);
   }
 </style>

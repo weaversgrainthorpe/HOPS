@@ -31,7 +31,8 @@
   import { migrationFailure } from '$lib/stores/config';
   import StatusCheckSetting from '../editor/StatusCheckSetting.svelte';
   import { contextForTab, gateSetting, type GateSetting } from '$lib/editor/statusChecks';
-  import { unitText, withUnit, parseAmount, zeroOffOnAmount, amountProblem, type UnitWord } from '$lib/settings/units';
+  import { unitText, withUnit, parseAmount, zeroOffOnAmount, amountProblem, numberWidth, type UnitWord } from '$lib/settings/units';
+  import SettingRow from '$lib/components/shared/SettingRow.svelte';
 
   interface Props {
     dashboardId: string;
@@ -58,13 +59,15 @@
 
   // `unit` is shown after the box. `zeroOff`: 0 means off, so it is a tick box that turns it on, and
   // the amount (at least 1) shows only when ticked; unticked is stored as 0.
-  type Row = { key: Key; label: string; kind: Kind; min?: number; unit?: UnitWord; zeroOff?: boolean; globalKey?: string };
+  // `globalKey`: the row needs its global setting to be edited (its amount is offered and bounded by it). `defKey`:
+  // the global setting it overrides, whose largest value sizes the amount box as on Global settings (numberWidth).
+  type Row = { key: Key; label: string; kind: Kind; min?: number; unit?: UnitWord; zeroOff?: boolean; globalKey?: string; defKey: string };
   const ROWS: Row[] = [
     // Each row's label is its global setting's (SETTING_LABELS): one name for one setting.
-    { key: 'statusCheckIntervalMinutes', label: settingLabel('status.check_interval_minutes'), kind: 'int', min: 1, unit: 'minute' },
-    { key: 'statusCheckTimeoutSeconds', label: settingLabel('status.check_timeout_seconds'), kind: 'int', min: 1, unit: 'second' },
-    { key: 'editIdleTimeoutMinutes', label: settingLabel('editmode.idle_timeout_minutes'), kind: 'int', min: 0, unit: 'minute', zeroOff: true, globalKey: 'editmode.idle_timeout_minutes' },
-    { key: 'animatedFolderBackgrounds', label: settingLabel('folders.animated_backgrounds'), kind: 'bool' }
+    { key: 'statusCheckIntervalMinutes', label: settingLabel('status.check_interval_minutes'), kind: 'int', min: 1, unit: 'minute', defKey: 'status.check_interval_minutes' },
+    { key: 'statusCheckTimeoutSeconds', label: settingLabel('status.check_timeout_seconds'), kind: 'int', min: 1, unit: 'second', defKey: 'status.check_timeout_seconds' },
+    { key: 'editIdleTimeoutMinutes', label: settingLabel('editmode.idle_timeout_minutes'), kind: 'int', min: 0, unit: 'minute', zeroOff: true, globalKey: 'editmode.idle_timeout_minutes', defKey: 'editmode.idle_timeout_minutes' },
+    { key: 'animatedFolderBackgrounds', label: settingLabel('folders.animated_backgrounds'), kind: 'bool', defKey: 'folders.animated_backgrounds' }
   ];
 
   let loading = $state(true);
@@ -236,13 +239,15 @@
 
 </script>
 
-<!-- Admin only: the tab's tick-box look (the label, then the box with On or Off beside it), with its hint. The label is
-     app.css .field-label (rulebook 19), the look .row-label has. -->
-<div class="row admin-only-row">
-  <span class="field-label" id="lbl-adminOnly">Admin only</span>
-  <div class="row-body">
-    <label class="tick">
+<!-- Every setting here is one SettingRow, the layout of Settings › Global settings (rulebook "One setting's layout"):
+     the name and its explanation on the left, the control on the right. -->
+<SettingRow descId="hint-adminOnly" setting="adminOnly">
+  {#snippet name()}<label for="dash-admin-only" id="lbl-adminOnly">Admin only</label>{/snippet}
+  {#snippet desc()}Hidden from anyone not signed in.{/snippet}
+  {#snippet control()}
+    <label class="bool-toggle">
       <input
+        id="dash-admin-only"
         type="checkbox"
         aria-labelledby="lbl-adminOnly"
         aria-describedby="hint-adminOnly"
@@ -251,24 +256,25 @@
       />
       {adminOnly ? 'On' : 'Off'}
     </label>
-  </div>
-  <p class="hint" id="hint-adminOnly">Hidden from anyone not signed in.</p>
-</div>
+  {/snippet}
+</SettingRow>
 
 {#if loading}
   <p class="muted">Loading…</p>
 {:else if loadError}
   <LoadError what="this dashboard's settings" error={loadError} onretry={load} />
 {:else if effective}
-  <div class="row gate-row">
-    <StatusCheckSetting level="dashboard" bind:value={gate} context={gateContext} />
-  </div>
+  <StatusCheckSetting level="dashboard" layout="row" bind:value={gate} context={gateContext} />
   <p class="hint">Each setting below follows Settings › Global settings unless you tick "Different for this dashboard".</p>
   {#each ROWS as row (row.key)}
-    <div class="row">
-      <div class="row-head">
-        <span class="row-label" id={`lbl-${row.key}`}>{row.label}</span>
-        <label class="override-toggle">
+    <!-- The override fits the pattern in the control's place: the "Different for this dashboard" tick on top and,
+         once ticked, the row's own control under it, as on Global settings. "Global setting: …" is the explanation;
+         Use the global setting sits in the buttons' column, where Global settings has Reset to default. -->
+    <SettingRow setting={row.key} descId={`global-${row.key}`}>
+      {#snippet name()}<span id={`lbl-${row.key}`}>{row.label}</span>{/snippet}
+      {#snippet desc()}<span class="inherited">Global setting: {display(row, effective?.[row.key])}</span>{/snippet}
+      {#snippet control()}
+        <label class="bool-toggle override-toggle">
           <input
             type="checkbox"
             checked={enabled[row.key]}
@@ -278,18 +284,14 @@
           />
           Different for this dashboard
         </label>
-      </div>
-      <div class="row-body">
         {#if blocked(row)}
-          <span class="field-error blocked" role="alert">
+          <p class="field-error blocked" role="alert">
             Couldn't load the global settings this one is based on ({globalsError}), so it can't be changed here now.
             <ActionButton action="retry" small onclick={loadGlobals} />
-          </span>
-        {:else if !enabled[row.key]}
-          <span class="inherited">Global setting: {display(row, effective[row.key])}</span>
-        {:else if row.kind === 'bool'}
+          </p>
+        {:else if enabled[row.key] && row.kind === 'bool'}
           <!-- On/off as everywhere else: the checkbox with the On/Off word beside it. -->
-          <label class="tick">
+          <label class="bool-toggle">
             <input
               type="checkbox"
               aria-labelledby={`lbl-${row.key}`}
@@ -298,29 +300,34 @@
             />
             {values[row.key] === true ? 'On' : 'Off'}
           </label>
-        {:else}
-          {#if row.zeroOff}
-            <label class="tick">
-              <input
-                type="checkbox"
-                aria-label={`${row.label}: ${isOn(row) ? 'On' : 'Off'}`}
-                checked={isOn(row)}
-                onchange={(e) => tickRow(row, e.currentTarget.checked)}
+        {:else if enabled[row.key]}
+          <div class={row.zeroOff ? 'zero-off' : 'amount'}>
+            {#if row.zeroOff}
+              <label class="bool-toggle">
+                <input
+                  type="checkbox"
+                  aria-label={`${row.label}: ${isOn(row) ? 'On' : 'Off'}`}
+                  checked={isOn(row)}
+                  onchange={(e) => tickRow(row, e.currentTarget.checked)}
+                />
+                {isOn(row) ? 'On' : 'Off'}
+              </label>
+            {/if}
+            {#if !row.zeroOff || isOn(row)}
+              <AmountField
+                id={`amount-${row.key}`}
+                value={texts[row.key] ?? ''}
+                width={numberWidth(globalDefs[row.defKey])}
+                unit={row.unit ? unitText(row.unit, values[row.key]) : undefined}
+                ariaLabelledby={`lbl-${row.key}`}
+                error={rowProblem(row)}
+                oninput={(t) => typed(row.key, t)}
               />
-              {isOn(row) ? 'On' : 'Off'}
-            </label>
-          {/if}
-          {#if !row.zeroOff || isOn(row)}
-            <AmountField
-              id={`amount-${row.key}`}
-              value={texts[row.key] ?? ''}
-              unit={row.unit ? unitText(row.unit, values[row.key]) : undefined}
-              ariaLabelledby={`lbl-${row.key}`}
-              error={rowProblem(row)}
-              oninput={(t) => typed(row.key, t)}
-            />
-          {/if}
+            {/if}
+          </div>
         {/if}
+      {/snippet}
+      {#snippet actions()}
         <Button
           variant="secondary"
           size="small"
@@ -331,26 +338,14 @@
         >
           Use the global setting
         </Button>
-      </div>
-    </div>
+      {/snippet}
+    </SettingRow>
   {/each}
 
 {/if}
 
 <style>
-  .hint { margin: 1rem 0 0.25rem; }
-  .gate-row { padding-top: 0; }
-  .admin-only-row { padding-top: 0; }
-  .admin-only-row .hint { margin: var(--space-1) 0 0; }
-  .row { padding: 0.75rem 0; border-bottom: 1px solid var(--border); }
-  .row-head { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
-  .row-label { font-weight: 600; color: var(--text-primary); }
-  .override-toggle { display: flex; align-items: center; gap: 0.4rem; font-size: var(--font-tiny); color: var(--text-secondary); cursor: pointer; }
-  .row-body { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; margin-top: 0.5rem; min-height: 2rem; }
-  .tick { display: inline-flex; align-items: center; gap: 0.4rem; font-size: var(--font-small); color: var(--text-primary); }
-  .inherited { color: var(--text-secondary); font-size: var(--font-small); flex: 1; }
-  .row-body :global(.use-global) { margin-left: auto; }
-  /* The amount's problem goes on its own line under the row's controls. */
-  .row-body :global(.field-error) { order: 10; flex-basis: 100%; margin: 0; }
-  .row-body .blocked { order: 0; flex: 1; }
+  .hint { margin: 0.25rem 0 0; }
+  .override-toggle { font-size: var(--font-small); }
+  .blocked { margin: 0; }
 </style>

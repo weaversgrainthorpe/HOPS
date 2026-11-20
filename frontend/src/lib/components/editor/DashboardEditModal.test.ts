@@ -955,3 +955,85 @@ describe('DashboardEditModal: Admin only (Settings tab)', () => {
 		expect(adminOnlyBox()).toBeChecked();
 	});
 });
+
+// Task 94: every setting on the Settings tab has the one layout of Settings › Global settings (SettingRow): the name
+// and its explanation on the left, the control and the row's buttons on the right.
+describe('Edit dashboard › Settings: one setting layout, the same as Global settings', () => {
+	// The row's skeleton, as SettingRow draws it on both screens (routes/settings/global/page.test.ts checks the same).
+	const shape = (r: Element) => {
+		const row = r.firstElementChild!;
+		const [text, input] = Array.from(row.children);
+		return [
+			r.className.split(' ')[0],
+			row.className.split(' ')[0],
+			text.className.split(' ')[0],
+			text.firstElementChild!.className.split(' ')[0],
+			input.className.split(' ')[0],
+			Array.from(input.children).map((c) => c.className.split(' ')[0])
+		];
+	};
+	const SHAPE = ['setting-row', 'row', 'row-label', 'label-text', 'row-input', ['row-control', 'row-actions']];
+	const panel = () => document.getElementById('dash-edit-panel-settings')!;
+	const rowNamed = (name: string) =>
+		Array.from(panel().querySelectorAll('.setting-row')).find((r) => r.querySelector('.label-text')?.textContent?.trim() === name)!;
+
+	it('every setting is a SettingRow with the Global settings skeleton, in order', async () => {
+		open();
+		await section('Settings');
+		await screen.findByText('Wait for an answer for');
+		const rows = Array.from(panel().querySelectorAll('.setting-row'));
+		expect(rows.map((r) => r.querySelector('.label-text')!.textContent!.trim())).toEqual([
+			'Size for new tiles and folders',
+			'Admin only',
+			'Status checks for tiles in this dashboard',
+			'Check every',
+			'Wait for an answer for',
+			'Leave edit mode after',
+			'Moving folder backgrounds'
+		]);
+		for (const r of rows) expect(shape(r)).toEqual(SHAPE);
+		// Nothing on the tab is laid out outside a row but the one line before the "Different" rows.
+		expect(panel().querySelector('.setting-rows')!.children.length).toBe(rows.length + 1);
+		// Each control is in the control's place: the slider, the tick box, the radios.
+		expect(rowNamed('Size for new tiles and folders').querySelector('.row-control input[type="range"]')).not.toBeNull();
+		expect(rowNamed('Admin only').querySelector('.row-control input[type="checkbox"]')).not.toBeNull();
+		expect(rowNamed('Status checks for tiles in this dashboard').querySelectorAll('.row-control input[type="radio"]')).toHaveLength(2);
+		// The explanations are in the explanation's place.
+		expect(rowNamed('Admin only').querySelector('.row-label .desc')).toHaveTextContent('Hidden from anyone not signed in.');
+		expect(rowNamed('Check every').querySelector('.row-label .desc')).toHaveTextContent('Global setting: 5 minutes');
+	});
+
+	it('the status checks note sits under the name in the shared note look, as Global settings places its notes', async () => {
+		globalIs('false');
+		open();
+		await section('Settings');
+		const note = await screen.findByText('Status checks are Off in Settings › Global settings, so this setting has no effect');
+		expect(note).toHaveClass('setting-note');
+		expect(note.closest('.row-label')).not.toBeNull();
+		// The row is still the named group of radios.
+		const group = screen.getByRole('group', { name: 'Status checks for tiles in this dashboard' });
+		expect(within(group).getAllByRole('radio')).toHaveLength(2);
+	});
+
+	it('"Different for this dashboard" switches between the global value and the row\'s own control, in the control\'s place', async () => {
+		open();
+		await section('Settings');
+		await screen.findByText('Wait for an answer for');
+		const row = rowNamed('Check every');
+		const tick = screen.getByLabelText('Different for this dashboard: Check every');
+		expect(tick.closest('.row-control')).not.toBeNull();
+		expect(row.querySelector('.row-actions')).toContainElement(screen.getByRole('button', { name: 'Use the global setting: Check every' }));
+		expect(row.querySelector('input[type="text"], input[inputmode]')).toBeNull();
+		await fireEvent.click(tick);
+		const amount = screen.getByLabelText('Check every') as HTMLInputElement;
+		expect(amount.closest('.row-control')).not.toBeNull();
+		expect(amount.value).toBe('5');
+		// The unit word and box width are Global settings' (AmountField, numberWidth).
+		expect(row.querySelector('.setting-unit')).toHaveTextContent('minutes');
+		// "Global setting: …" stays as the explanation.
+		expect(row.querySelector('.row-label .desc')).toHaveTextContent('Global setting: 5 minutes');
+		await fireEvent.click(screen.getByRole('button', { name: 'Use the global setting: Check every' }));
+		expect(screen.queryByLabelText('Check every')).toBeNull();
+		expect(tick).not.toBeChecked();
+	});
+});

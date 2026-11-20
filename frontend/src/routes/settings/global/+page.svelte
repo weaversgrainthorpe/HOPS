@@ -1,5 +1,6 @@
 <script lang="ts">
   import AmountField from '$lib/components/shared/AmountField.svelte';
+  import SettingRow from '$lib/components/shared/SettingRow.svelte';
   import { globalAnimations, animationsValue } from '$lib/settings/globalAnimations';
   import { dateStyle, dateStyleValue } from '$lib/utils/dateTime';
   import LoadError from '$lib/components/shared/LoadError.svelte';
@@ -24,7 +25,7 @@
     RESTART_TOOLTIP,
     OPTION_LABELS
   } from '$lib/settings/globalGroups';
-  import { SETTING_UNITS, unitText, bigAmount, parseAmount, zeroOffOnAmount, amountProblem } from '$lib/settings/units';
+  import { SETTING_UNITS, unitText, bigAmount, parseAmount, zeroOffOnAmount, amountProblem, numberWidth } from '$lib/settings/units';
   import { globalNav, jumpToGroup, onGroupLinkClick, watchGroups, GROUP_JUMP_EVENT } from '$lib/settings/globalNav';
   import { waitForRestart, waitForAddress, addressAfterRestart, originAt, requestRestart, NOT_ANSWERED_TEXT } from '$lib/settings/restartHops';
   import RestartPanel from '$lib/components/shared/RestartPanel.svelte';
@@ -462,12 +463,6 @@
   const labelFor = settingLabel;
 
   /** A number box as wide as the longest value it may hold, plus room for padding and the spinner. */
-  function numberWidth(s: SettingDef): string {
-    // With no largest value to go by, leave room for six digits.
-    const floor = s.max ? 3 : 6;
-    const digits = Math.max(String(s.max ?? '').length, String(s.min ?? '').length, String(s.default ?? '').length, floor);
-    return `calc(${digits}ch + 3.5rem)`;
-  }
 
   // --- Restart HOPS ---
 
@@ -722,12 +717,12 @@
         {/if}
       {/if}
       {#if isOpen(g)}
-      <div class="rows" id={`group-${g.id}-rows`}>
+      <div class="rows setting-rows" id={`group-${g.id}-rows`}>
         {#each g.items as s (s.key)}
-          <div class="row" class:dirty={isDirty(s)} data-setting={s.key}>
-            <div class="row-label">
-              <!-- The badges sit beside the label, not in it: the control's name is the label alone. -->
-              <div class="label-text">
+          <!-- The one layout of a setting (SettingRow, rulebook "One setting's layout"). -->
+          <SettingRow dirty={isDirty(s)} setting={s.key}>
+            {#snippet name()}
+                <!-- The badges sit beside the label, not in it: the control's name is the label alone. -->
                 <label for={`setting-${s.key}`}>{labelFor(s.key)}</label>
                 {#if s.restartRequired}
                   <span class="badge badge--warning badge--pill" title={RESTART_TOOLTIP}>
@@ -737,24 +732,26 @@
                 {#if DASHBOARD_DEFAULT_KEYS.has(s.key)}
                   <span class="badge badge--info badge--pill" title="Each dashboard can choose its own in its settings; this is what a dashboard uses when it doesn't">Default for dashboards</span>
                 {/if}
-              </div>
-              <div class="desc">{s.description}</div>
+            {/snippet}
+            {#snippet desc()}{s.description}{/snippet}
+            {#snippet notes()}
               {#if readOnlyWhy(s)}
-                <p class="motion-note" role="note" data-testid={s.key === 'server.port' ? 'container-port-note' : `read-only-${s.key}`}>
+                <p class="setting-note" role="note" data-testid={s.key === 'server.port' ? 'container-port-note' : `read-only-${s.key}`}>
                   <Icon icon={inContainer ? 'mdi:docker' : 'mdi:information-outline'} width="16" /> {readOnlyWhy(s)}
                 </p>
               {/if}
               {#if s.key === 'display.animations' && drafts[s.key] === 'on' && reducedMotion}
-                <p class="motion-note" role="status">
+                <p class="setting-note" role="status">
                   <Icon icon="mdi:information-outline" width="16" /> {REDUCED_MOTION_NOTE}
                 </p>
               {/if}
               {#if s.pendingRestart && s.inUse !== undefined}
-                <p class="pending-note" role="status" data-testid={`pending-${s.key}`}>
+                <p class="setting-note pending-note" role="status" data-testid={`pending-${s.key}`}>
                   Saved. HOPS still uses {inUseText(s)} until it restarts.
                 </p>
               {/if}
-              <div class="meta">
+            {/snippet}
+            {#snippet meta()}
                 {#if isHoursDays(s)}
                   <span class="meta-defaults">Default <code>{formatHours(Number(s.default))}</code>{#if s.max} · can be set from {formatHours(s.min || 1)} up to {formatHours(s.max)}{/if}</span>
                 {:else if fixedUnit(s) || isZeroOff(s)}
@@ -770,10 +767,8 @@
                 {:else}
                   <span class="meta-defaults">Default <code>{s.default}</code>{#if s.max} · can be set from {s.min || 0} to {s.max}{/if}</span>
                 {/if}
-              </div>
-            </div>
-            <div class="row-input">
-              <div class="row-control">
+            {/snippet}
+            {#snippet control()}
               {#if isZeroOff(s)}
                 <!-- 0 means off: a tick box turns it on, and only then the amount (and unit) show. -->
                 <div class="zero-off">
@@ -886,8 +881,8 @@
               {#if perKeyError[s.key]}
                 <p class="field-error" role="alert">{perKeyError[s.key]}</p>
               {/if}
-              </div>
-              <div class="row-actions">
+            {/snippet}
+            {#snippet actions()}
                 {#if !readOnlyWhy(s)}
                   {#if compareAsNumber(s) ? draftNum(s) !== Number(s.default) : String(drafts[s.key]) !== shown(s, s.default)}
                     <ActionButton action="reset" small onclick={() => resetToDefault(s)} />
@@ -895,9 +890,8 @@
                   <ActionButton action="discard" small onclick={() => reset(s)} disabled={!isDirty(s)} />
                   <ActionButton action="save" small onclick={() => save(s)} disabled={!isDirty(s)} busy={savingKey === s.key} />
                 {/if}
-              </div>
-            </div>
-          </div>
+            {/snippet}
+          </SettingRow>
         {/each}
       </div>
       {/if}
@@ -933,125 +927,8 @@
     outline-offset: 3px;
   }
 
-  .rows {
-    display: flex;
-    flex-direction: column;
-    gap: 0.75rem;
-  }
-
-  /* 15rem: the longest choice (Listen on: "This computer only (a proxy on the same machine)") fits.
-     Every row has the same shape: the label and description take the room on the left; on the
-     right sit the control (in a column of its own width) and then Reset to default, Discard and Save, in a
-     column of theirs. Both columns have a fixed width, so controls and buttons line up down the
-     page whatever the row holds. Each control is sized to its content (see .row-control). */
-  .rows {
-    container-type: inline-size;
-  }
-
-  .row {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 1.5rem;
-    background: var(--bg-secondary);
-    border: 1px solid var(--border);
-    border-radius: 0.5rem;
-    padding: 1rem 1.25rem;
-    align-items: start;
-  }
-
-  .row.dirty {
-    border-color: var(--accent);
-  }
-
-  .row-label .label-text {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 0.5rem;
-  }
-
-  .desc {
-    color: var(--text-secondary);
-    font-size: var(--font-small);
-    margin: 0.25rem 0 0.5rem;
-  }
-
-  /* On, but this device asks for reduced motion — said where the setting is. */
-  .motion-note {
-    display: flex;
-    align-items: center;
-    gap: 0.4rem;
-    margin: 0 0 0.5rem;
-    padding: 0.4rem 0.6rem;
-    border-left: 3px solid var(--warning);
-    border-radius: 0.25rem;
-    background: var(--bg-tertiary);
-    color: var(--text-primary);
-    font-size: var(--font-small);
-  }
-
-  .meta {
-    color: var(--text-secondary);
-    font-size: var(--font-tiny);
-    display: flex;
-    align-items: center;
-    gap: 0.75rem;
-    flex-wrap: wrap;
-  }
-  .label-text :global(.badge) {
-    white-space: normal;
-  }
-  .meta code {
-    background: var(--bg-tertiary);
-    padding: 0 0.3em;
-    border-radius: 3px;
-  }
-  .row-input {
-    display: grid;
-    grid-template-columns: 15rem 22rem;
-    column-gap: 1rem;
-    align-items: start;
-  }
-
-  .row-control {
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
-    align-items: flex-start;
-    min-width: 0;
-  }
-
-  /* The normal font (rulebook 9): only an address range is typed exactly (the CIDR box, below). */
-  .row-input input,
-  .row-input textarea,
-  .row-input select {
-    box-sizing: border-box;
-    max-width: 100%;
-  }
-
-  /* A select is as wide as its longest option; a number box is sized inline from its largest value. */
-  .row-input select {
-    width: auto;
-  }
-
-  .row-input textarea {
-    resize: vertical;
-  }
-
-  .row-input .bool-toggle {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    font-weight: 400;
-    cursor: pointer;
-  }
-
-  .row-input .bool-toggle input {
-    width: 1.1rem;
-    height: 1.1rem;
-    padding: 0;
-    margin: 0;
-  }
+  /* The rows are SettingRow (rulebook "One setting's layout"); its default control column (15rem) fits the
+     longest choice here (Listen on: "This computer only (a proxy on the same machine)"). */
 
   /* --- cidr_list list-builder --- */
   .cidr-builder {
@@ -1118,15 +995,6 @@
     font-family: var(--font-mono);
   }
 
-  /* Reset to default, Discard, Save: right-aligned in their column, so Discard and Save never move. */
-  .row-actions {
-    white-space: nowrap;
-    display: flex;
-    justify-content: flex-end;
-    gap: 0.5rem;
-    flex-wrap: wrap;
-  }
-
   /* Stored limits adjusted on load: what changed, until each is saved. */
   .adjusted-banner ul {
     margin: 0.35rem 0 0;
@@ -1136,12 +1004,6 @@
     margin-top: 0.4rem;
     font-size: var(--font-small);
     color: var(--text-primary);
-  }
-  .zero-off {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 0.5rem 1rem;
   }
   /* Restart-pill is now .badge.badge--warning.badge--pill — see app.css */
 
@@ -1157,15 +1019,6 @@
 
   .ok {
     color: var(--color-success-text);
-  }
-  /* Saved, not in use yet: what HOPS uses until it restarts, on the row itself. */
-  .pending-note {
-    margin: 0 0 0.5rem;
-    padding: 0.4rem 0.6rem;
-    border-left: 3px solid var(--color-warning);
-    border-radius: 0.25rem;
-    background: var(--bg-tertiary);
-    font-size: var(--font-small);
   }
 
   /* A collapsed group (Advanced): its button, and a line saying what is inside. */
@@ -1202,23 +1055,4 @@
     }
   }
 
-  /* Narrow (a phone, or a tablet beside the settings sidebar): the text on top; the control and
-     its buttons on one line under it, wrapping if they do not fit. */
-  @container (max-width: 54rem) {
-    .row {
-      grid-template-columns: minmax(0, 1fr);
-    }
-    .row-input {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 0.5rem 1rem;
-    }
-    .row-control {
-      max-width: 100%;
-    }
-    .row-actions {
-      justify-content: flex-start;
-    }
-  }
 </style>

@@ -97,3 +97,14 @@ export function amountProblem(
 	if (!ok || n < bounds.min || (bounds.max !== undefined && n > bounds.max)) return `Enter ${kind}${range}.`;
 	return null;
 }
+
+/**
+ * An amount box's width for a setting: sized to its largest value (its max, min or default), so the boxes of
+ * Settings › Global settings and Edit dashboard › Settings are the same width for the same setting. With no
+ * largest value to go by, room for six digits.
+ */
+export function numberWidth(s?: { max?: number; min?: number; default?: string }): string {
+	const floor = s?.max ? 3 : 6;
+	const digits = Math.max(String(s?.max ?? '').length, String(s?.min ?? '').length, String(s?.default ?? '').length, floor);
+	return `calc(${digits}ch + 3.5rem)`;
+}

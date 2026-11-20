@@ -30,6 +30,7 @@
   import HeaderSection from '../admin/HeaderSection.svelte';
   import BackgroundSection from '../admin/BackgroundSection.svelte';
   import DashboardSettingsSection from '../admin/DashboardSettingsSection.svelte';
+  import SettingRow from '../shared/SettingRow.svelte';
   import { setLook } from '$lib/editor/editorActions';
   import { reducedMotion } from '$lib/stores/backgroundAnimation';
   import { layoutDoc, findLayoutDashboard, saveDashboardDetails } from '$lib/stores/config';
@@ -352,19 +353,25 @@
     {/if}
   </div>
   <div role="tabpanel" id="dash-edit-panel-settings" aria-labelledby="dash-edit-tab-settings" hidden={active !== 'settings'} bind:this={settingsPanel}>
-    <div class="row item-size-row">
-      <label class="row-label" for="dash-new-item-size">Size for new tiles and folders</label>
-      <SizeSlider id="dash-new-item-size" label="Size for new tiles and folders" value={itemSize} describedby="dash-new-item-size-help" onchange={(v) => (itemSize = v)} />
-      <small id="dash-new-item-size-help">The size of tiles and folders you add from now on. Tiles and folders you already have keep their size.</small>
+    <!-- Every setting on this tab is one SettingRow, the layout of Settings › Global settings (rulebook "One setting's
+         layout"). -->
+    <div class="setting-rows dash-setting-rows">
+      <SettingRow descId="dash-new-item-size-help" setting="itemSize">
+        {#snippet name()}<label for="dash-new-item-size">Size for new tiles and folders</label>{/snippet}
+        {#snippet desc()}The size of tiles and folders you add from now on. Tiles and folders you already have keep their size.{/snippet}
+        {#snippet control()}
+          <SizeSlider id="dash-new-item-size" label="Size for new tiles and folders" value={itemSize} describedby="dash-new-item-size-help" onchange={(v) => (itemSize = v)} />
+        {/snippet}
+      </SettingRow>
+      <DashboardSettingsSection
+        bind:this={settingsSection}
+        overrides={start?.settings}
+        bind:invalid={settingsInvalid}
+        bind:loadFailed={settingsLoadFailed}
+        bind:adminOnly
+        {dashboardId}
+      />
     </div>
-    <DashboardSettingsSection
-      bind:this={settingsSection}
-      overrides={start?.settings}
-      bind:invalid={settingsInvalid}
-      bind:loadFailed={settingsLoadFailed}
-      bind:adminOnly
-      {dashboardId}
-    />
   </div>
   </div>
 
@@ -389,7 +396,9 @@
   }
   .field input[aria-invalid='true'] { border-color: var(--color-error); }
   .field-problem { margin: 0; color: var(--color-error-text); font-size: var(--font-small); }
-  .item-size-row { display: flex; flex-direction: column; gap: 0.35rem; padding: 0 0 0.75rem; border-bottom: 1px solid var(--border); margin-bottom: 0.25rem; }
+  /* SettingRow's two fixed columns, sized for this tab: the control's fits the size slider and a tick box with an
+     amount; the buttons' holds only Use the global setting (Global settings' holds three buttons). */
+  .dash-setting-rows { --setting-control-width: 18rem; --setting-actions-width: 12rem; }
   .tabs {
     display: flex;
     gap: 0.25rem;

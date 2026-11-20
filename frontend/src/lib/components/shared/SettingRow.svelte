@@ -1,0 +1,200 @@
+<script lang="ts">
+  import type { Snippet } from 'svelte';
+
+  /**
+   * THE layout of one setting (UI rulebook "One setting's layout", Task 94), on Settings › Global settings and on
+   * Edit dashboard › Settings. On the left: the name (bold), its explanation under it, then any note or warning
+   * (`.setting-note`), then any small print (`meta`). On the right: the control in a column of its own width, then
+   * the row's buttons (Reset to default / Discard / Save, or Use the global setting) in a column of theirs, so
+   * controls and buttons line up down the page. Narrow (under 54rem): the text on top; the control and its buttons
+   * on one line under it, wrapping if they do not fit.
+   *
+   * A list of rows goes in an app.css `.setting-rows`. The column widths can be set by the list with
+   * `--setting-control-width` and `--setting-actions-width` (default 15rem and 22rem, Global settings' own).
+   */
+  interface Props {
+    /** The setting's name: a <label for> its control, or an element whose id the control names. */
+    name: Snippet;
+    /** The explanation under the name. */
+    desc?: Snippet;
+    descId?: string;
+    /** Notes and warnings under the explanation (each a `.setting-note`, or a plain line). */
+    notes?: Snippet;
+    /** Small print under them (Default … · can be set from …). */
+    meta?: Snippet;
+    control: Snippet;
+    /** The row's buttons. */
+    actions?: Snippet;
+    /** Changed and not saved yet: the row's edge is the accent colour. */
+    dirty?: boolean;
+    /** data-setting on the row. */
+    setting?: string;
+    /** The row is a group named by this element id (a set of radios). */
+    groupLabelledby?: string;
+    testid?: string;
+  }
+
+  let { name, desc, descId, notes, meta, control, actions, dirty = false, setting, groupLabelledby, testid }: Props = $props();
+</script>
+
+<div class="setting-row" role={groupLabelledby ? 'group' : undefined} aria-labelledby={groupLabelledby} data-testid={testid}>
+  <div class="row" class:dirty data-setting={setting}>
+    <div class="row-label">
+      <div class="label-text">{@render name()}</div>
+      {#if desc}<div class="desc" id={descId}>{@render desc()}</div>{/if}
+      {@render notes?.()}
+      {#if meta}<div class="meta">{@render meta()}</div>{/if}
+    </div>
+    <div class="row-input">
+      <div class="row-control">{@render control()}</div>
+      <div class="row-actions">{@render actions?.()}</div>
+    </div>
+  </div>
+</div>
+
+<style>
+  /* Each row is its own container, so the row (not the screen) decides when it stacks. */
+  .setting-row {
+    container-type: inline-size;
+  }
+
+  .row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 1.5rem;
+    background: var(--bg-secondary);
+    border: 1px solid var(--border);
+    border-radius: 0.5rem;
+    padding: 1rem 1.25rem;
+    align-items: start;
+  }
+
+  .row.dirty {
+    border-color: var(--accent);
+  }
+
+  .label-text {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+  .label-text :global(.badge) {
+    white-space: normal;
+  }
+
+  .desc {
+    color: var(--text-secondary);
+    font-size: var(--font-small);
+    margin: 0.25rem 0 0.5rem;
+  }
+
+  /* A note or warning about this setting (reduced motion, waiting for a restart, status checks Off above),
+     said where the setting is: under its explanation, edged in the warning colour. */
+  .row-label :global(.setting-note) {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    margin: 0 0 0.5rem;
+    padding: 0.4rem 0.6rem;
+    border-left: 3px solid var(--color-warning);
+    border-radius: 0.25rem;
+    background: var(--bg-tertiary);
+    color: var(--text-primary);
+    font-size: var(--font-small);
+  }
+
+  .meta {
+    color: var(--text-secondary);
+    font-size: var(--font-tiny);
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+  }
+  .meta :global(code) {
+    background: var(--bg-tertiary);
+    padding: 0 0.3em;
+    border-radius: 3px;
+  }
+
+  .row-input {
+    display: grid;
+    grid-template-columns: var(--setting-control-width, 15rem) var(--setting-actions-width, 22rem);
+    column-gap: 1rem;
+    align-items: start;
+  }
+
+  .row-control {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    align-items: flex-start;
+    min-width: 0;
+  }
+
+  .row-input :global(input),
+  .row-input :global(textarea),
+  .row-input :global(select) {
+    box-sizing: border-box;
+    max-width: 100%;
+  }
+  /* A select is as wide as its longest option; a number box is sized inline from its largest value. */
+  .row-input :global(select) {
+    width: auto;
+  }
+  .row-input :global(textarea) {
+    resize: vertical;
+  }
+
+  /* A tick box with On or Off (or what it does) beside it. */
+  .row-input :global(.bool-toggle) {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-weight: 400;
+    cursor: pointer;
+  }
+  .row-input :global(.bool-toggle input) {
+    width: 1.1rem;
+    height: 1.1rem;
+    padding: 0;
+    margin: 0;
+  }
+  /* 0 means off: the tick box, then the amount beside it. */
+  .row-input :global(.zero-off) {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.5rem 1rem;
+  }
+
+  /* The row's buttons: right-aligned in their column, so they never move. */
+  .row-actions {
+    white-space: nowrap;
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+  }
+
+  /* Narrow (a phone, a tablet beside the settings sidebar, a dialog on a small screen): the text on top; the
+     control and its buttons on one line under it, wrapping if they do not fit. */
+  @container (max-width: 54rem) {
+    .row {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .row-input {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.5rem 1rem;
+    }
+    .row-control {
+      max-width: 100%;
+    }
+    .row-actions {
+      justify-content: flex-start;
+    }
+  }
+</style>

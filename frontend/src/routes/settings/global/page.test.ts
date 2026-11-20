@@ -117,6 +117,25 @@ describe('/settings/global', () => {
 		expect(port.closest('.row')!.firstElementChild!.classList.contains('row-label')).toBe(true);
 	});
 
+	it('every row is the shared SettingRow, the same skeleton as Edit dashboard › Settings (Task 94)', async () => {
+		render(Page);
+		await screen.findByLabelText(/Port/);
+		const rows = Array.from(document.querySelectorAll('.setting-rows > *'));
+		expect(rows.length).toBeGreaterThan(1);
+		for (const r of rows) {
+			const row = r.firstElementChild!;
+			const [text, input] = Array.from(row.children);
+			expect([
+				r.className.split(' ')[0],
+				row.className.split(' ')[0],
+				text.className.split(' ')[0],
+				text.firstElementChild!.className.split(' ')[0],
+				input.className.split(' ')[0],
+				Array.from(input.children).map((c) => c.className.split(' ')[0])
+			]).toEqual(['setting-row', 'row', 'row-label', 'label-text', 'row-input', ['row-control', 'row-actions']]);
+		}
+	});
+
 	it('Reset to default sits before Discard and Save, each with the shared action icon', async () => {
 		render(Page);
 		const port = (await screen.findByLabelText(/Port/)) as HTMLInputElement;
