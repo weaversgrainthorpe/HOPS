@@ -152,8 +152,8 @@ Everything about the list of dashboards is on **Settings › Dashboards**:
 
 The [**Add to HOPS bookmark**](#add-to-hops-bookmark), **Dead links**,
 **Duplicates** and **Blocked status checks** pages are
-listed under **Dashboards** in the Settings sidebar (on a phone, as chips
-at the top of the page).
+listed under **Dashboards** in the Settings sidebar (on a small tablet or
+narrow window, as chips at the top of the page).
 
 **Path rules.** A path can't start or end with a space, can't contain a
 backslash or control characters, and can't begin with a name HOPS uses for
@@ -241,7 +241,7 @@ Delete it from **Settings › Dashboards** when you're done with it. A
 ### Switching dashboards
 
 - Signed in, the dashboard's name in the middle of the top bar is a menu
-  of all your dashboards.
+  of all your dashboards. On a phone it is that menu for everyone.
 - For everyone, the left of the top bar links to your dashboards (unless
   the [header](#header) shows custom text there).
 - Or go straight to the address, such as `http://<server>:8080/media`.
@@ -2064,7 +2064,8 @@ itself for a folder.
 
 The right of the top bar is always there. From left to right it can hold
 (on a phone, the ones marked "in ☰ on a phone" are in the **☰** menu
-instead; see [Phones, tablets and touch](#phones-tablets-and-touch)):
+instead, and the rest aren't there; see
+[Phones, tablets and touch](#phones-tablets-and-touch)):
 
 | Button | Shown | Does |
 |--------|-------|------|
@@ -2073,11 +2074,11 @@ instead; see [Phones, tablets and touch](#phones-tablets-and-touch)):
 | **Decrease text size** / **Increase text size** (the two **A** buttons) | always (in ☰ on a phone) | *Small*, *Medium*, *Large*, *Extra Large*. Dashboards and Settings both follow it. Kept in this browser. |
 | **Theme settings** | always (in ☰ on a phone) | **Brightness mode** (*Dark*, *Light*, *Auto*), **Theme preset** (Default, Metallic, Modern, Subtle, Cyberpunk, Sunset, Ocean, Forest), **Show recently used** and **Clear history**. The page shows each mode and preset as you click it; click **Save** to keep it, or **Cancel** to put back what you had. Dashboards and Settings pages, the Settings menu included, follow it. Kept in this browser. |
 | **Export dashboards** | while editing, not on phones | Opens **Export dashboards**: every dashboard, or any one. See [Export](#export). |
-| **pencil** / **Editing** | on dashboards (signed out, unless hidden by the setting below; on a phone, signed in only, in ☰ as **Edit dashboard** / **Stop editing**) | Sign in, or enter and leave edit mode. |
+| **pencil** / **Editing** | on dashboards (signed out, unless hidden by the setting below), not on phones | Sign in, or enter and leave edit mode. |
 | **Help** | signed in (in ☰ on a phone) | Keyboard shortcuts and features. |
 | **About HOPS** | signed in (in ☰ on a phone) | The version, whether a [newer HOPS](#newer-versions) is out (a dot on the button when there is), the data folder, whether this browser has an [offline copy](#when-hops-cant-be-reached), and what HOPS can do. |
-| **Settings** (gear) | always, unless hidden while signed out by **Show the edit and Settings buttons to visitors** (an installed HOPS app always keeps it) | Settings (asks you to sign in). |
-| **Sign out** | signed in (in ☰ on a phone) | Signs this browser out. |
+| **Settings** (gear) | always, unless hidden while signed out by **Show the edit and Settings buttons to visitors** (an installed HOPS app always keeps it); not on phones | Settings (asks you to sign in). |
+| **Sign out** | signed in, not on phones | Signs this browser out. |
 
 **Show recently used** adds a row above the tabs with the tiles you open
 most on that dashboard, in this browser. While you scroll, it stays at the
@@ -3447,13 +3448,13 @@ agrees with the banner.
   *Too many folders open to show this one here. Minimise one above it.*
   A folder that was open that deep (for example on a wider screen) is
   closed with the same message.
-- At 480 pixels wide or narrower (phones), the top bar keeps Search, the
-  gear (Settings) and a **☰** button. Tap **☰** for **Text size**,
-  **Theme**, **Edit dashboard**, **Help**, **About HOPS** and **Sign out**
-  (Edit, Help, About and Sign out once you're signed in). While editing on
-  a phone, each tile and folder shows one **⋯** button at its top right: tap
-  it for that tile's or folder's options (**Edit…**, **Tick** and the rest).
-  Once something is ticked, the tick boxes show too.
+- On a phone, HOPS shows your dashboards. To change them, use a tablet or
+  computer. At 480 pixels wide or narrower the top bar keeps Search and a
+  **☰** button: tap **☰** for **Text size**, **Theme**, **Help** and
+  **About HOPS** (Help and About once you're signed in). Settings shows
+  *Settings needs a bigger screen*, and there is no editing or signing in.
+  A phone that was signed in is signed out automatically, with a message
+  saying why.
 
 ### Open HOPS like an app
 
@@ -3604,8 +3605,7 @@ and [Rolling back from 3.x to 2.2.1](DEPLOY.md#rolling-back-from-3x-to-221).
 
 **I can't see the edit button.**
 Sign in first (the pencil asks you to). On a phone (480 pixels wide or
-less) it's in the **☰** menu, as **Edit dashboard**, once you're signed in
-(sign in with the gear). If there's no pencil at
+less) there's no editing: use a tablet or computer. If there's no pencil at
 all, the buttons are hidden from visitors (**Settings › Global settings ›
 Look & motion › Show the edit and Settings buttons to visitors**): type
 `/settings` after your HOPS address to sign in.
@@ -4007,9 +4007,9 @@ More: [Backups](#backups).
 Over `https://`, HOPS installs as a full-screen app and, while you aren't
 signed in, keeps an offline copy, so your dashboards still open when the
 server is down (not while you're signed in). Over plain
-`http://`, it's a home-screen shortcut with no offline copy. Phones are
-for viewing: at 480 pixels wide or narrower, the pencil is hidden. Tablets
-can edit too, though a mouse is easier. More: [Phones, tablets and
+`http://`, it's a home-screen shortcut with no offline copy. On a phone,
+HOPS shows your dashboards. To change them, use a tablet or computer.
+Tablets can edit too, though a mouse is easier. More: [Phones, tablets and
 touch](#phones-tablets-and-touch) and [When HOPS can't be
 reached](#when-hops-cant-be-reached).
 

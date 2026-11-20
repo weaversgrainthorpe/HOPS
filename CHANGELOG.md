@@ -386,9 +386,9 @@ picker and message in HOPS look and read the same.
 - **Settings are picked up when you come back to a tab.** A setting saved in
   another tab or browser shows when you return, with no reload. If HOPS
   can't be asked at that moment, a note says the page may be out of date.
-- **Phones get a ☰ menu** in the top bar for text size, theme, editing,
-  Help, About and Sign out, and while editing each tile and folder has one
-  **⋯** button for its options, so small tiles stay readable.
+- **Phones show your dashboards only.** The top bar has a **☰** menu for
+  text size, theme, Help and About; Settings, editing and signing in need a
+  tablet or computer, and a phone that was signed in is signed out.
 - **Text size and theme in Settings too,** and **Theme settings** previews
   each choice as you click it (**Cancel** puts back what you had).
 - **After a restore, Settings › Backups shows what really happened,** and a
