@@ -186,14 +186,20 @@ test.describe('Settings › Icons › Built-in icons', () => {
 			await expect(page.getByText('Nothing matches "zz-nothing-zz".')).toHaveCount(2);
 
 			await search(page).fill('plex');
-			const shownOf = page.locator('[data-pager="settings-icons-packaged"] [data-showing]');
-			// A short list: "Showing n of m" (m the total); a longer one pages: "Showing 1–x of n".
-			await expect(shownOf).toHaveText(/^Showing [\d,]+(–[\d,]+)? of [\d,]+$/);
-			const nums = ((await shownOf.textContent()) ?? '').replace(/,/g, '').match(/\d+/g)!.map(Number);
-			const matched = nums.length === 2 ? nums[0] : nums[2];
-			if (nums.length === 2) expect(nums[1]).toBe(before);
-			expect(matched).toBeGreaterThan(0);
+			// The count rule (rulebook 47 as amended 2026-11-19): the search says "Found n of m" across both
+			// lists; a short list shows no pager and no "Showing" line, a longer one pages ("Showing 1–x of n").
+			const found = page.locator('[data-found]');
+			await expect(found).toHaveText(/^Found [\d,]+ of [\d,]+ in Your icons and Built-in icons$/);
+			const [matched, of] = ((await found.textContent()) ?? '').replace(/,/g, '').match(/\d+/g)!.map(Number);
+			expect(of).toBe(before + yoursBefore);
+			expect(matched).toBeGreaterThan(1);
 			expect(matched).toBeLessThan(before);
+			const shownOf = page.locator('[data-pager="settings-icons-packaged"] [data-showing]');
+			if ((await page.getByRole('list', { name: 'Built-in icons' }).locator(':scope > li').count()) < matched - 1) {
+				await expect(shownOf).toHaveText(/^Showing 1–[\d,]+ of [\d,]+$/);
+			} else {
+				await expect(shownOf).toHaveCount(0);
+			}
 			await expect(page.getByRole('searchbox')).toHaveCount(1);
 		} finally {
 			await page.request.delete(`/api/icons/${id}?force=1`, { headers });

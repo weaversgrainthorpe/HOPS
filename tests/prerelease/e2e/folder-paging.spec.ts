@@ -149,6 +149,9 @@ for (const width of [900, 1280]) {
       // Same in edit mode.
       await page.locator('[aria-label="Enter edit mode"]').click();
       await expect(page.locator('[aria-label="Exit edit mode"]')).toBeVisible();
+      // Entering edit mode closes folders opened inside folders (round 4d, one state): open it again.
+      await expect(inPlace(page, d.id('new'))).toHaveCount(0);
+      await node(page, d.id('new')).locator('.folder-collapsed-tile').click();
       await expect(inPlace(page, d.id('new'))).toBeVisible();
       await noNote(page);
       expect(same(await rect(svc), size), 'edit mode: Services keeps its size').toBe(true);

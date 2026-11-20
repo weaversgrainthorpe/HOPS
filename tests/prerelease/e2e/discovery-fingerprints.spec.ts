@@ -262,8 +262,9 @@ test('the checked built-ins are listed read-only, and one can be switched off an
 });
 
 // Task 68: each fingerprint's buttons are inside the table (their own line under the row, as Detectors
-// and Discovery's results), at desktop and phone widths.
-for (const width of [375, 1280]) {
+// and Discovery's results), at desktop width and the narrowest Settings screen (481 px: at 480 px and
+// narrower Settings needs a bigger screen, Task 92).
+for (const width of [481, 1280]) {
   test(`the fingerprints' row buttons are inside the table at ${width} px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await page.goto('/settings/discovery/fingerprints');

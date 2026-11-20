@@ -717,7 +717,9 @@ p.muted {
   white-space: nowrap;
 }
 .badge--neutral  { color: var(--text-secondary); background: color-mix(in srgb, var(--text-secondary) 18%, transparent); }
-.badge--info     { color: var(--accent-text);  background: color-mix(in srgb, var(--accent-solid) 18%, transparent); }
+/* Info's tint is the preset's own accent; on the brightest accents (forest, ocean dark) plain --accent-text is
+   under 4.5:1 on it, so it is lightened as success and warning are (>= 4.6:1 on every preset's panels). */
+.badge--info     { color: color-mix(in srgb, var(--accent-text) 40%, white);  background: color-mix(in srgb, var(--accent-solid) 18%, transparent); }
 .badge--success  { color: color-mix(in srgb, var(--color-success-text) 60%, white);             background: color-mix(in srgb, var(--color-success) 18%, transparent); }
 /* Badge text stays >= 4.5:1 over its tint on the most saturated presets (ocean, forest, sunset). */
 .badge--warning  { color: color-mix(in srgb, var(--color-warning-text) 60%, white); background: color-mix(in srgb, var(--color-warning) 18%, transparent); }

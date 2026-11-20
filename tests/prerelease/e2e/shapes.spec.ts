@@ -597,13 +597,16 @@ for (const [width, height] of [[1280, 1000], [1920, 1080]] as const) {
 
       // One level in (3.2: open in place, no drilling): every sub-folder opened inside its folder, drawn in
       // its own shape (a tab shape keeps its tab: Jonathan 2026-11-09), its tiles the tab tile's size (R6).
-      for (let i = 0; i < SHAPES.length; i++) {
-        await node(page, f.id(`f${i}s`)).locator('.folder-collapsed-tile').click();
-        const nest = node(page, f.id(`f${i}`)).locator(`[data-open-in-place="${f.id(`f${i}s`)}"]`);
-        await expect(nest).toBeVisible();
-        await expect(nest.locator(':scope > [data-folder-shape]')).toHaveAttribute('data-folder-shape', SHAPES[i]);
-        await expect(nest.locator(`:scope > .inplace-header > [data-folder-tab]`)).toHaveCount(SHAPES[i] === 'rounded' ? 0 : 1);
-      }
+      const openSubs = async () => {
+        for (let i = 0; i < SHAPES.length; i++) {
+          await node(page, f.id(`f${i}s`)).locator('.folder-collapsed-tile').click();
+          const nest = node(page, f.id(`f${i}`)).locator(`[data-open-in-place="${f.id(`f${i}s`)}"]`);
+          await expect(nest).toBeVisible();
+          await expect(nest.locator(':scope > [data-folder-shape]')).toHaveAttribute('data-folder-shape', SHAPES[i]);
+          await expect(nest.locator(`:scope > .inplace-header > [data-folder-tab]`)).toHaveCount(SHAPES[i] === 'rounded' ? 0 : 1);
+        }
+      };
+      await openSubs();
       // Opening scrolled the page: measure from the top, as before.
       await page.evaluate(() => window.scrollTo(0, 0));
       sameBox(await box(node(page, f.id('tt'))), tab, 'view, open in place: the tab tile');
@@ -625,6 +628,9 @@ for (const [width, height] of [[1280, 1000], [1920, 1080]] as const) {
       // Edit mode draws a folder inside a folder at its maximum (R3: a dashed outline), with its contents as in
       // view mode: every tile at the same place inside its open folder (within 1 px), the tab tile's size.
       await enterEdit(page);
+      // Entering edit mode closes folders opened inside folders (round 4d, one state): open them again.
+      await expect(page.locator('.tab-canvas [data-open-in-place]')).toHaveCount(0);
+      await openSubs();
       await page.evaluate(() => window.scrollTo(0, 0));
       const editIn = await measure(inner);
       asTabTile(editIn, tab, 'edit, nested');

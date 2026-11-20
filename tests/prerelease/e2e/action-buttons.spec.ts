@@ -94,8 +94,9 @@ test('Undo, Discard and Save look the same on Tab order, a Global settings row a
   await page.goto('/settings/dashboards');
   await page.getByRole('link', { name: `Tab order for ${d.name}` }).click();
   const tabUndo = page.getByRole('button', { name: 'Undo', exact: true });
-  const tabDisabled = await disabledLook(tabUndo);
-  expect(tabDisabled).toEqual(barDisabled);
+  // Settings may still re-read the whole config just after it opens, which draws the page again;
+  // a button read in between is detached (every style ""). Poll until the drawn button answers.
+  await expect.poll(() => disabledLook(tabUndo)).toEqual(barDisabled);
   await page.getByRole('button', { name: 'Move Tab 3 to the top' }).click();
   expect(await look(tabUndo)).toEqual(ref.undo);
   // Enabled, the page's Undo is drawn exactly like the toolbar's buttons (item 15).
@@ -163,11 +164,12 @@ test('the tile and folder dialogs: Delete and Duplicate on the left, Cancel then
 
 // Task 68 (owner screenshot, ~420 px): the edit toolbar never scrolls sideways and Save is always fully in
 // view; the less-used buttons fold to their icons (their names stay as accessible names and tips).
-for (const width of [320, 375, 420]) {
+// Since Task 92 a screen of 480 px and narrower is dashboards only (no editing, test below), so the
+// fit is checked at the narrowest widths that still edit.
+for (const width of [481, 540, 640]) {
   test(`the edit toolbar fits a ${width} px screen with Save fully in view`, async ({ page, context }) => {
     const d = await seed(page, context);
-    // The pencil is hidden on phone widths (under 480 px): edit mode starts wide, then the window
-    // narrows, as in the owner's screenshot.
+    // Edit mode starts wide, then the window narrows, as in the owner's screenshot.
     await page.goto(`/${d.p}`);
     await page.locator('[aria-label="Enter edit mode"]').click();
     const bar = page.getByRole('toolbar', { name: 'Editing' });
@@ -190,5 +192,26 @@ for (const width of [320, 375, 420]) {
     for (const name of ['Add tile', 'Add folder', 'Add tab', 'Edit dashboard', 'Undo', 'Redo', 'Discard']) {
       await expect(bar.getByRole('button', { name, exact: true })).toBeInViewport({ ratio: 1 });
     }
+  });
+}
+
+// Task 92: at 480 px and narrower HOPS is dashboards only. A window that narrows while editing (with
+// nothing unsaved) leaves edit mode: no edit toolbar, no pencil.
+for (const width of [320, 375, 420, 480]) {
+  test(`at ${width} px editing ends: no edit toolbar and no pencil`, async ({ page, context }) => {
+    const d = await seed(page, context);
+    await page.goto(`/${d.p}`);
+    await page.locator('[aria-label="Enter edit mode"]').click();
+    const bar = page.getByRole('toolbar', { name: 'Editing' });
+    await expect(bar).toBeVisible();
+    await page.setViewportSize({ width, height: 740 });
+    await expect(bar).toHaveCount(0);
+    await expect(page.locator('[aria-label="Enter edit mode"], [aria-label="Exit edit mode"]')).toHaveCount(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+    // Wide again, editing can start again.
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.locator('[aria-label="Enter edit mode"]').click();
+    await expect(bar).toBeVisible();
+    await page.locator('[aria-label="Exit edit mode"]').click();
   });
 }

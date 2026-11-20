@@ -142,7 +142,11 @@ test('reduced motion: the popup appears without animation', async ({ page, conte
   await page.goto(f.path);
   await node(page, f.id('nas')).locator('button.entry').hover();
   await expect(card(page)).toBeVisible();
-  expect(await card(page).evaluate((el) => getComputedStyle(el).animationName)).toBe('none');
+  // One motion rule (Task 74, rulebook 60): app.css cuts every animation to 0.01 ms under reduced motion
+  // (components no longer drop their own), so the popup's fade takes no visible time.
+  const secs = await card(page).evaluate((el) => getComputedStyle(el).animationDuration.split(',').map((d) => (d.trim().endsWith('ms') ? parseFloat(d) / 1000 : parseFloat(d))));
+  for (const s of secs) expect(s, 'no visible fade-in').toBeLessThanOrEqual(0.00001);
+  expect(await card(page).evaluate((el) => getComputedStyle(el).opacity)).toBe('1');
 });
 
 test('both themes: the popup on a tile and on a minimised folder uses the theme (screenshots kept)', async ({ page, context }) => {

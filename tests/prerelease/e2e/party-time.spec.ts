@@ -97,16 +97,17 @@ test.describe('party time', () => {
 		}
 	});
 
-	test('the words are visibly apart, and on a 360 px phone they wrap only between words', async ({ page }) => {
+	test('the words are visibly apart, and on the narrowest screen that edits (481 px) they wrap only between words', async ({ page }) => {
 		// The longest tagline (server room) where the build lets the test choose it.
 		await page.goto('/');
 		if (!RELEASE) await page.evaluate((k) => sessionStorage.setItem(k, '2'), CYCLE_KEY);
-		// Entered at desktop width (the pencil is in a menu on a phone), then the screen narrows.
+		// Entered at desktop width, then the screen narrows. The party runs only while editing, and a screen
+		// of 480 px and narrower is dashboards only (Task 92), so 481 px is the narrowest it is seen at.
 		const theme = await trigger(page);
 		if (!RELEASE) expect(theme.id).toBe('server-room');
 		const tagWords = theme.tagline.split(' ');
-		for (const width of [1280, 360]) {
-			await page.setViewportSize({ width, height: width === 360 ? 740 : 720 });
+		for (const width of [1280, 481]) {
+			await page.setViewportSize({ width, height: width === 481 ? 740 : 720 });
 			const text = page.getByTestId('party-text');
 			const words = await text.locator('.word').evaluateAll((ws) =>
 				ws.map((w) => Array.from(w.querySelectorAll('.ch'), (c) => c.getBoundingClientRect()).map((r) => ({ l: r.left, r: r.right, t: r.top })))
@@ -129,16 +130,19 @@ test.describe('party time', () => {
 			expect(hint!.y).toBeGreaterThanOrEqual(tag!.y + tag!.height - 1);
 			expect(hint!.x + hint!.width).toBeLessThanOrEqual(width);
 		}
-		await page.keyboard.press('Escape');
+		// Narrower still, editing ends, and the party with it.
+		await page.setViewportSize({ width: 360, height: 740 });
+		await expect(page.getByRole('toolbar', { name: 'Editing' })).toHaveCount(0);
 		await expect(page.getByTestId('party-time')).toHaveCount(0);
 	});
 
-	test('disco: no hop cone sits on the mirror ball, on a desktop or a phone, even after a resize', async ({ page }) => {
+	test('disco: no hop cone sits on the mirror ball, on a desktop or the narrowest screen that edits, even after a resize', async ({ page }) => {
 		test.skip(RELEASE, 'the release build picks a theme at random; PartyTime.test.ts covers the geometry');
 		const theme = await trigger(page);
 		expect(theme.id).toBe('disco');
 		const party = page.getByRole('dialog', { name: 'Party time' });
-		for (const [width, height] of [[1280, 800], [390, 844], [360, 740], [1920, 1080], [1024, 400]]) {
+		// A phone (480 px and narrower) never edits, so never parties (Task 92): 481 px tall and short instead.
+		for (const [width, height] of [[1280, 800], [481, 844], [481, 740], [1920, 1080], [1024, 400]]) {
 			await page.setViewportSize({ width, height });
 			// The party notices its new size a moment later, and the cones move to their new places then.
 			await expect(async () => {

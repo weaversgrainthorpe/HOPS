@@ -70,7 +70,7 @@ test.describe('backups: retention, download, upload', () => {
 		await dlg.getByRole('button', { name: /Clean up now/ }).click();
 		const preview = dlg.getByRole('region', { name: 'Clean up preview' });
 		await expect(preview).toContainText('would be deleted');
-		await expect(preview).toContainText('not among the newest 3');
+		await expect(preview).toContainText('not one of the newest 3');
 		const before = await list(page);
 		const auto = before.backups.filter((b) => !b.protected);
 		expect(auto.length).toBeGreaterThan(3);

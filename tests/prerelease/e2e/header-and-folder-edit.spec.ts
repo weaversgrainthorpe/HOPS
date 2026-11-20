@@ -274,10 +274,12 @@ test.describe('opening a folder in edit mode', () => {
     const isMinimised = (fid: string) => expect(face(page, id(fid))).toBeVisible();
 
     for (const fid of ['sc-f-min-s', 'sc-f-min-m', 'sc-f-min-l']) {
-      // 1. A click (on the tile, clear of its edit handle in the top-right corner).
+      // 1. A click, on its name: clear of its edit handle in the top-right corner and of its tick box,
+      // which sits in the bottom-left corner of a minimised folder.
       await face(page, id(fid)).scrollIntoViewIfNeeded();
       const b = (await face(page, id(fid)).boundingBox())!;
-      await page.mouse.click(b.x + 8, b.y + b.height - 8);
+      const onName = { x: b.width * 0.25, y: b.height * 0.3 };
+      await page.mouse.click(b.x + onName.x, b.y + onName.y);
       await isOpen(fid);
       await expect(page.getByRole('dialog')).toHaveCount(0);
       await undo.click();
@@ -289,14 +291,14 @@ test.describe('opening a folder in edit mode', () => {
       await undo.click();
       await isMinimised(fid);
       // 3. The menu's Open.
-      await face(page, id(fid)).click({ button: 'right', position: { x: 8, y: b.height - 8 } });
+      await face(page, id(fid)).click({ button: 'right', position: onName });
       await page.getByRole('menu').getByRole('menuitem', { name: 'Open', exact: true }).click();
       await isOpen(fid);
       // 4. The open box's Minimise toggle puts it back (the same draft value, undoable).
       await node(page, id(fid)).getByRole('button', { name: /^Minimise / }).click();
       await isMinimised(fid);
       // 5. A double-click edits it, and never also opens it.
-      await face(page, id(fid)).dblclick({ position: { x: 8, y: b.height - 8 } });
+      await face(page, id(fid)).dblclick({ position: onName });
       const dlg = page.getByRole('dialog', { name: 'Edit folder' });
       await expect(dlg).toBeVisible();
       await dlg.getByRole('button', { name: 'Cancel', exact: true }).click();
@@ -310,7 +312,7 @@ test.describe('opening a folder in edit mode', () => {
     const sub = face(page, id('sc-f-large-sub'));
     await sub.scrollIntoViewIfNeeded();
     const sb = (await sub.boundingBox())!;
-    await page.mouse.click(sb.x + 8, sb.y + sb.height - 8);
+    await page.mouse.click(sb.x + sb.width * 0.25, sb.y + sb.height * 0.3);
     const inset = node(page, id('sc-f-large')).locator(`[data-open-in-place="${id('sc-f-large-sub')}"]`);
     await expect(inset.locator(':scope > .inplace-header')).toContainText('Small-contents sub-folder');
     await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -321,7 +323,7 @@ test.describe('opening a folder in edit mode', () => {
     // Opening goes into the draft: open one by a click and save — it is stored open.
     await face(page, id('sc-f-min-m')).scrollIntoViewIfNeeded();
     const mb = (await face(page, id('sc-f-min-m')).boundingBox())!;
-    await page.mouse.click(mb.x + 8, mb.y + mb.height - 8);
+    await page.mouse.click(mb.x + mb.width * 0.25, mb.y + mb.height * 0.3);
     await isOpen('sc-f-min-m');
     const saved = page.waitForResponse((r) => r.request().method() === 'PUT' && /\/api\/dashboards\//.test(r.url()));
     await toolbar.getByRole('button', { name: /Save/ }).click();

@@ -681,13 +681,15 @@
   {#if caps.interval}
   <div class="form-group">
     <label for="interval">Rotation interval</label>
-    <AmountField
-      id="interval"
-      bind:value={intervalText}
-      unit={unitText('second', intervalText)}
-      error={intervalProblem}
-      describedby="interval-hint"
-    />
+    <span class="bg-field">
+      <AmountField
+        id="interval"
+        bind:value={intervalText}
+        unit={unitText('second', intervalText)}
+        error={intervalProblem}
+        describedby="interval-hint"
+      />
+    </span>
     <small class="hint" id="interval-hint">How long each picture shows, from {INTERVAL_MIN} to {INTERVAL_MAX} seconds.</small>
     {#if intervalNormalised !== null}
       <p class="field-note" role="status">
@@ -1140,12 +1142,13 @@
     --bgsec-error-text: var(--color-error-text);
   }
 
-  .bg-field {
+  /* The fields sit in a .bg-field wrapper (AmountField draws its own input). */
+  .bg-field :global(input) {
     color: var(--bgsec-field-text);
     opacity: 1;
   }
 
-  .bg-field::placeholder {
+  .bg-field :global(input::placeholder) {
     color: var(--bgsec-field-placeholder);
     opacity: 1;
   }

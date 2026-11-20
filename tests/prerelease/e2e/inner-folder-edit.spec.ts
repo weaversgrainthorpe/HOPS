@@ -763,21 +763,24 @@ for (const W of [1280, 1920]) {
       page.on('pageerror', (e) => errors.push(e.message));
       await page.goto(f.path);
       await expect(node(page, f.id('svc'))).toBeVisible();
-      await node(page, f.id('nf')).locator('.folder-collapsed-tile').click();
-      await expect(inPlace(page, f.id('nf'))).toBeVisible();
-      await settled(page);
-      // Open the folder inside, wherever it is (turning the pages).
       const nf = inPlace(page, f.id('nf'));
       const body = nf.locator(':scope > .inplace-body');
       const next = nf.locator(':scope > .inplace-header [data-page-bar="next"]');
       const prev = nf.locator(':scope > .inplace-header [data-page-bar="prev"]');
-      for (let i = 0; i < 5 && (await node(page, f.id('nf2')).locator('.folder-collapsed-tile').count()) === 0; i++) {
-        await next.click();
+      /** Open New folder, then the folder inside it, wherever it is (turning the pages). */
+      const openBoth = async () => {
+        await node(page, f.id('nf')).locator('.folder-collapsed-tile').click();
+        await expect(nf).toBeVisible();
         await settled(page);
-      }
-      await node(page, f.id('nf2')).locator('.folder-collapsed-tile').click();
-      await expect(inPlace(page, f.id('nf2'))).toBeVisible();
-      await settled(page);
+        for (let i = 0; i < 5 && (await node(page, f.id('nf2')).locator('.folder-collapsed-tile').count()) === 0; i++) {
+          await next.click();
+          await settled(page);
+        }
+        await node(page, f.id('nf2')).locator('.folder-collapsed-tile').click();
+        await expect(inPlace(page, f.id('nf2'))).toBeVisible();
+        await settled(page);
+      };
+      await openBoth();
       /** Every page of New folder: the items it shows (its own, not deeper), from its first page on. */
       const pagesOf = async () => {
         while ((await body.getAttribute('data-folder-page')) !== '0') {
@@ -803,6 +806,9 @@ for (const W of [1280, 1920]) {
       await page.locator('[aria-label="Enter edit mode"]').click();
       await expect(page.getByRole('toolbar', { name: 'Editing' })).toBeVisible();
       await settled(page);
+      // Entering edit mode closes folders opened inside folders (round 4d, one state): open them again.
+      await expect(nf).toHaveCount(0);
+      await openBoth();
       const edit = await pagesOf();
       expect(outlined, "edit mode outlines the open folder's maximum").toBe(true);
       expect(edit, 'edit mode pages exactly as view mode').toEqual(view);

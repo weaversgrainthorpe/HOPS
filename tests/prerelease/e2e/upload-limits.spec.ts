@@ -57,12 +57,12 @@ test.describe('upload limits in the settings page', () => {
 		for (const bad of ['0.5', '', 'abc']) {
 			await input.fill(bad);
 			await row.getByRole('button', { name: 'Save', exact: true }).click();
-			await expect(row.locator('.error.inline')).toHaveText('Must be at least 1 MB');
+			await expect(row.locator('.field-error')).toHaveText('Must be at least 1 MB');
 			expect(await storedValue(page, KEYS.import), `"${bad}" must not be saved`).toBe(before);
 		}
 		await input.fill('75');
 		await row.getByRole('button', { name: 'Save', exact: true }).click();
-		await expect(row.locator('.error.inline')).toHaveCount(0);
+		await expect(row.locator('.field-error')).toHaveCount(0);
 		await expect.poll(() => storedValue(page, KEYS.import)).toBe(String(75 * MB));
 		// Back to the default through the UI.
 		await row.getByRole('button', { name: 'Reset to default' }).click();
@@ -203,7 +203,7 @@ test.describe('oversize uploads are refused with a message naming the limit and 
 		await picker.getByRole('radio', { name: 'Its own picture' }).check();
 		await picker.getByRole('button', { name: /^Image$/ }).click();
 		await picker.getByLabel('Choose background pictures to upload').setInputFiles(big('huge.png', 'image/png'));
-		await expect(picker.locator('.upload-error')).toContainText(/This file is 1\.5 MB, but the largest background image allowed is 1 MB/);
+		await expect(picker.getByRole('alert')).toContainText(/This file is 1\.5 MB, but the largest background image allowed is 1 MB/);
 	});
 
 	test('Icon upload: an oversize icon is refused in the tile editor, naming the limit and the size', async ({ page, context }) => {

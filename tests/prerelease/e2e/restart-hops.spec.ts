@@ -154,8 +154,8 @@ test.describe('Restart HOPS and the port', () => {
 		const row = page.locator('.row', { has: input });
 		await input.fill(String(BUSY_PORT));
 		await row.getByRole('button', { name: 'Save', exact: true }).click();
-		await expect(row.locator('.error.inline')).toContainText(`port ${BUSY_PORT} is already used by another program on this computer`);
-		await expect(row.locator('.error.inline')).toContainText('Nothing was changed');
+		await expect(row.locator('.field-error')).toContainText(`port ${BUSY_PORT} is already used by another program on this computer`);
+		await expect(row.locator('.field-error')).toContainText('Nothing was changed');
 		const stored = (await (await page.request.get('/api/settings')).json()).settings.find((s: { key: string }) => s.key === 'server.port').value;
 		expect(stored).toBe(PORT);
 		// Listen on: --host (the harness passes it) decides, and the row says so.
