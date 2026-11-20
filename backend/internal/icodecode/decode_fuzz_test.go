@@ -3,6 +3,7 @@ package icodecode
 import (
 	"bytes"
 	"encoding/binary"
+	"fmt"
 	"hash/crc32"
 	"image"
 	"image/png"
@@ -60,9 +61,15 @@ func manyEntries() []byte {
 // seeds: the real favicons, then the crafted ones.
 func seeds() [][]byte {
 	var out [][]byte
-	files, _ := filepath.Glob("../discovery/iconlooks/testdata/fav/*")
+	files, err := filepath.Glob("testdata/fav/*")
+	if err != nil || len(files) == 0 {
+		panic(fmt.Sprintf("fuzz seed favicons missing from testdata/fav (glob error %v, %d files)", err, len(files)))
+	}
 	for _, f := range files {
-		b, _ := os.ReadFile(f)
+		b, err := os.ReadFile(f)
+		if err != nil {
+			panic(fmt.Sprintf("read fuzz seed %s: %v", f, err))
+		}
 		out = append(out, b)
 	}
 	out = append(out, manyEntries())
