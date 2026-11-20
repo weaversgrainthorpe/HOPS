@@ -14,10 +14,13 @@ package api
 // lookups are paced and may take minutes), never in this request.
 
 import (
+	"database/sql"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
+	"strconv"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
 )
@@ -29,17 +32,38 @@ const fileSitesMaxBytes int64 = 5 << 20
 // maxIgnoredSample is how many ignored addresses the list shows by name.
 const maxIgnoredSample = 20
 
+// The list's page of kept and pending addresses: ?offset=&limit=.
+const (
+	fileSitesPageDefault = 500
+	fileSitesPageMax     = 1000
+)
+
 // Words the page shows as they are.
 const (
 	fileSitesTooBigText    = "That file is bigger than 5 MB, the most HOPS reads. Use a smaller file, or paste only the part with the addresses."
 	fileSitesNoneFoundText = "No addresses found in this file."
 	fileSitesBusyText      = "A scan is running. Try again when it finishes."
+	fileSitesSavedBusyText = "The addresses were saved. A scan is running, so they'll be checked when you press Check again after it finishes."
+	fileSitesPathsLostText = "This file also names paths (like /grafana) to try on your sites. HOPS only tries them straight after an upload: upload the file again when the scan finishes to try them."
+	fileSitesUploadBusy    = "HOPS is already reading another file. Try again in a moment."
+	fileCheckRestartedText = "The last check didn't finish (HOPS restarted). Click Check again."
+	fileCheckUnfinished    = "The last check didn't finish. Click Check again."
+	fileCheckDeletedText   = "The last check's scan was deleted, so its answers aren't shown. Click Check again."
 )
+
+// fileSitesNotSavedText says how many new addresses the limit kept out.
+func fileSitesNotSavedText(n int) string {
+	what := "addresses weren't"
+	if n == 1 {
+		what = "address wasn't"
+	}
+	return fmt.Sprintf("%d %s added: HOPS remembers at most %d. Use Forget these to start again.", n, what, discovery.MaxFileSites)
+}
 
 func (r *Router) handleFileSites(w http.ResponseWriter, req *http.Request) {
 	switch req.Method {
 	case http.MethodGet:
-		r.handleListFileSites(w)
+		r.handleListFileSites(w, req)
 	case http.MethodPost:
 		r.handleUploadFileSites(w, req)
 	case http.MethodDelete:
@@ -51,21 +75,31 @@ func (r *Router) handleFileSites(w http.ResponseWriter, req *http.Request) {
 
 // fileUploadAnswer is POST /api/discovery/file-sites's answer.
 type fileUploadAnswer struct {
-	Found          int     `json:"found"`
-	NewCount       int     `json:"newCount"`
-	NmapOther      int     `json:"nmapOther"`
-	NotRead        int     `json:"notRead"`
-	NmapSkipped    int     `json:"nmapSkipped"`
-	NmapUnreadable bool    `json:"nmapUnreadable"`
-	ScanID         *string `json:"scanId"`
-	ScanBusy       bool    `json:"scanBusy"`
-	// Message: the plain words for "nothing found" or "a scan is running".
-	Message string `json:"message,omitempty"`
+	Found          int  `json:"found"`
+	NewCount       int  `json:"newCount"`
+	NmapOther      int  `json:"nmapOther"`
+	NotRead        int  `json:"notRead"`
+	NmapSkipped    int  `json:"nmapSkipped"`
+	NmapUnreadable bool `json:"nmapUnreadable"`
+	// NotSaved: new addresses not added because HOPS remembers at most 10,000.
+	NotSaved int     `json:"notSaved"`
+	ScanID   *string `json:"scanId"`
+	ScanBusy bool    `json:"scanBusy"`
+	// Messages: plain words the page shows as they are ("nothing found",
+	// "a scan is running", the limit, paths not tried).
+	Messages []string `json:"messages"`
 }
 
 func (r *Router) handleUploadFileSites(w http.ResponseWriter, req *http.Request) {
 	if req.ContentLength > fileSitesMaxBytes {
 		writeJSONError(w, fileSitesTooBigText, http.StatusRequestEntityTooLarge)
+		return
+	}
+	select {
+	case r.fileUploadSlot <- struct{}{}:
+		defer func() { <-r.fileUploadSlot }()
+	default:
+		writeJSONError(w, fileSitesUploadBusy, http.StatusConflict)
 		return
 	}
 	body, err := io.ReadAll(http.MaxBytesReader(w, req.Body, fileSitesMaxBytes))
@@ -82,21 +116,24 @@ func (r *Router) handleUploadFileSites(w http.ResponseWriter, req *http.Request)
 
 	ans := fileUploadAnswer{
 		Found: len(ex.Addresses), NmapOther: ex.NmapOther, NotRead: ex.NotRead,
-		NmapSkipped: ex.NmapSkipped, NmapUnreadable: ex.NmapUnreadable,
+		NmapSkipped: ex.NmapSkipped, NmapUnreadable: ex.NmapUnreadable, Messages: []string{},
 	}
 	if len(ex.Addresses) == 0 {
 		// Nothing to remember or check: said, and what was remembered before stays.
-		ans.Message = fileSitesNoneFoundText
+		ans.Messages = append(ans.Messages, fileSitesNoneFoundText)
 		writeJSON(w, ans)
 		return
 	}
-	n, err := r.discoveryStore.SaveFileAddresses(ex.Addresses)
+	n, notSaved, err := r.discoveryStore.SaveFileAddresses(ex.Addresses)
 	if err != nil {
 		slog.Error("discovery: couldn't save the addresses from a file", "component", "discovery", "error", err)
 		writeJSONError(w, plainFailureNext("Couldn't save the addresses", err, "Try again; if it keeps happening, see Settings › Logs."), http.StatusInternalServerError)
 		return
 	}
-	ans.NewCount = n
+	ans.NewCount, ans.NotSaved = n, notSaved
+	if notSaved > 0 {
+		ans.Messages = append(ans.Messages, fileSitesNotSavedText(notSaved))
+	}
 	if err := r.discoveryStore.SaveFileUpload(discovery.FileUploadCounts{
 		Found: ans.Found, NewCount: n, NmapOther: ans.NmapOther, NotRead: ans.NotRead,
 		NmapSkipped: ans.NmapSkipped, NmapUnread: ans.NmapUnreadable,
@@ -112,7 +149,11 @@ func (r *Router) handleUploadFileSites(w http.ResponseWriter, req *http.Request)
 		return
 	}
 	if busy {
-		ans.ScanBusy, ans.Message = true, fileSitesBusyText
+		ans.ScanBusy = true
+		ans.Messages = append(ans.Messages, fileSitesSavedBusyText)
+		if len(ex.Paths) > 0 {
+			ans.Messages = append(ans.Messages, fileSitesPathsLostText)
+		}
 	} else {
 		ans.ScanID = &id
 	}
@@ -136,6 +177,13 @@ func (r *Router) startFileCheck(req *http.Request, paths []string) (id string, b
 		r.discoveryOrch.Release()
 		return "", false, err
 	}
+	// The last check's answers are cleared now, not when the worker starts:
+	// the list never shows them as current meanwhile.
+	if err := r.discoveryStore.BeginFileCheck(id); err != nil {
+		_ = r.discoveryStore.SetScanState(id, discovery.StateFailed, "HOPS couldn't clear the last check's answers, so it didn't check again.")
+		r.discoveryOrch.Release()
+		return "", false, err
+	}
 	r.discoveryOrch.SubmitFileCheck(id, paths)
 	return id, false, nil
 }
@@ -146,63 +194,127 @@ type ignoredSample struct {
 	State string `json:"state"`
 }
 
-func (r *Router) handleListFileSites(w http.ResponseWriter) {
-	sites, err := r.discoveryStore.FileSites()
+// fileCheckStatus is where the last check stands. State: "none" (never
+// checked), "running" (Since: when it started; no older answers are shown
+// meanwhile), "done" (the upload's lastCheck is its summary) or "incomplete"
+// (it never finished; Problem says so in plain words).
+type fileCheckStatus struct {
+	State   string `json:"state"`
+	ScanID  string `json:"scanId,omitempty"`
+	Since   string `json:"since,omitempty"`
+	Problem string `json:"problem,omitempty"`
+}
+
+func (r *Router) fileCheckStatus(upload *discovery.FileUpload) (fileCheckStatus, error) {
+	if upload == nil || upload.CheckScanID == "" {
+		return fileCheckStatus{State: "none"}, nil
+	}
+	st := fileCheckStatus{ScanID: upload.CheckScanID, Since: upload.CheckStartedAt}
+	sc, err := r.discoveryStore.GetScan(upload.CheckScanID)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		st.State, st.Problem = "incomplete", fileCheckDeletedText
+		if upload.LastCheck != nil {
+			st.State, st.Problem = "done", "" // the scan was deleted; its summary still stands
+		}
+		return st, nil
+	case err != nil:
+		return st, err
+	case sc.State == discovery.StatePending || sc.State == discovery.StateRunning:
+		st.State = "running"
+	case upload.LastCheck != nil:
+		st.State = "done"
+	case sc.ErrorMessage == discovery.RestartedScanReason:
+		st.State, st.Problem = "incomplete", fileCheckRestartedText
+	default:
+		st.State, st.Problem = "incomplete", fileCheckUnfinished
+	}
+	return st, nil
+}
+
+func (r *Router) handleListFileSites(w http.ResponseWriter, req *http.Request) {
+	offset, limit := 0, fileSitesPageDefault
+	if v := req.URL.Query().Get("offset"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 0 {
+			writeDevRefusal(w, "offset must be a whole number, 0 or more.", http.StatusBadRequest)
+			return
+		}
+		offset = n
+	}
+	if v := req.URL.Query().Get("limit"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 1 || n > fileSitesPageMax {
+			writeDevRefusal(w, fmt.Sprintf("limit must be a whole number from 1 to %d.", fileSitesPageMax), http.StatusBadRequest)
+			return
+		}
+		limit = n
+	}
+	fail := func(lead string, err error) {
+		slog.Error("discovery: couldn't load the remembered addresses", "component", "discovery", "error", err)
+		writeJSONError(w, plainFailureNext(lead, err, "Reload the page; if it keeps happening, see Settings › Logs."), http.StatusInternalServerError)
+	}
+	counts, err := r.discoveryStore.FileSiteCounts()
 	if err != nil {
-		slog.Error("discovery: couldn't read the remembered addresses", "component", "discovery", "error", err)
-		writeJSONError(w, plainFailureNext("Couldn't load the remembered addresses", err, "Reload the page; if it keeps happening, see Settings › Logs."), http.StatusInternalServerError)
+		fail("Couldn't load the remembered addresses", err)
+		return
+	}
+	listed := []string{discovery.FileStateKept, discovery.FileStatePending}
+	addresses, err := r.discoveryStore.FileSitesPage(listed, offset, limit)
+	if err != nil {
+		fail("Couldn't load the remembered addresses", err)
+		return
+	}
+	ignoredStates := []string{discovery.FileStatePublic, discovery.FileStateLookupFail, discovery.FileStateNoAddress, discovery.FileStateNotLookedUp}
+	ignoredRows, err := r.discoveryStore.FileSitesPage(ignoredStates, 0, maxIgnoredSample)
+	if err != nil {
+		fail("Couldn't load the remembered addresses", err)
 		return
 	}
 	upload, err := r.discoveryStore.FileUploadSummary()
 	if err != nil {
-		slog.Error("discovery: couldn't read the file upload summary", "component", "discovery", "error", err)
-		writeJSONError(w, plainFailureNext("Couldn't load the last upload's summary", err, "Reload the page; if it keeps happening, see Settings › Logs."), http.StatusInternalServerError)
+		fail("Couldn't load the last upload's summary", err)
+		return
+	}
+	check, err := r.fileCheckStatus(upload)
+	if err != nil {
+		fail("Couldn't tell where the last check stands", err)
 		return
 	}
 	lastScan, err := r.discoveryStore.LastFileScanID()
 	if err != nil {
-		slog.Error("discovery: couldn't find the last file check", "component", "discovery", "error", err)
-		writeJSONError(w, plainFailureNext("Couldn't find the last check", err, "Reload the page; if it keeps happening, see Settings › Logs."), http.StatusInternalServerError)
-		return
-	}
-	running, err := r.discoveryStore.FileCheckRunning()
-	if err != nil {
-		slog.Error("discovery: couldn't tell whether a file check is running", "component", "discovery", "error", err)
-		writeJSONError(w, plainFailureNext("Couldn't tell whether a check is running", err, "Reload the page; if it keeps happening, see Settings › Logs."), http.StatusInternalServerError)
+		fail("Couldn't find the last check", err)
 		return
 	}
 
-	addresses := []discovery.FileSite{}
-	ignored := map[string]int{
-		discovery.FileStatePublic: 0, discovery.FileStateLookupFail: 0,
-		discovery.FileStateNoAddress: 0, discovery.FileStateNotLookedUp: 0,
+	total := 0
+	for _, n := range counts {
+		total += n
+	}
+	ignored := map[string]int{}
+	for _, st := range ignoredStates {
+		ignored[st] = counts[st]
 	}
 	sample := []ignoredSample{}
-	pending := 0
-	for _, s := range sites {
-		switch s.State {
-		case discovery.FileStateKept, discovery.FileStatePending:
-			addresses = append(addresses, s)
-			if s.State == discovery.FileStatePending {
-				pending++
-			}
-		default:
-			ignored[s.State]++
-			if len(sample) < maxIgnoredSample {
-				sample = append(sample, ignoredSample{URL: s.URL, State: s.State})
-			}
-		}
+	for _, s := range ignoredRows {
+		sample = append(sample, ignoredSample{URL: s.URL, State: s.State})
 	}
 	out := map[string]interface{}{
-		"count":         len(sites),
-		"pending":       pending,
+		"count":         total,
+		"max":           discovery.MaxFileSites,
+		"kept":          counts[discovery.FileStateKept],
+		"pending":       counts[discovery.FileStatePending],
 		"uploadedAt":    nil,
 		"upload":        upload,
+		"check":         check,
 		"addresses":     addresses,
+		"offset":        offset,
+		"limit":         limit,
+		"listedTotal":   counts[discovery.FileStateKept] + counts[discovery.FileStatePending],
 		"ignored":       ignored,
 		"ignoredSample": sample,
 		"lastScanId":    nil,
-		"checkRunning":  running,
+		"checkRunning":  check.State == "running",
 	}
 	if upload != nil && upload.At != "" {
 		out["uploadedAt"] = upload.At

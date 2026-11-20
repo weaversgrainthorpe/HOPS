@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"database/sql"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -81,6 +82,16 @@ func waitIdle(t *testing.T, r *Router) {
 	}
 }
 
+func hasMessage(out map[string]interface{}, want string) bool {
+	msgs, _ := out["messages"].([]interface{})
+	for _, m := range msgs {
+		if m == want {
+			return true
+		}
+	}
+	return false
+}
+
 func countRows(t *testing.T, db *sql.DB, q string, args ...any) int {
 	t.Helper()
 	var n int
@@ -94,7 +105,7 @@ func TestUploadNoAddresses(t *testing.T) {
 	c, _, db := newFileSitesClient(t)
 	for _, text := range []string{"", "just some words, no addresses here", "\x89PNG\r\n\x1a\n\x00\x00binary"} {
 		code, out := c.upload(text)
-		if code != http.StatusOK || out["found"] != float64(0) || out["scanId"] != nil || out["message"] != fileSitesNoneFoundText {
+		if code != http.StatusOK || out["found"] != float64(0) || out["scanId"] != nil || !hasMessage(out, fileSitesNoneFoundText) {
 			t.Errorf("%q: %d %v", text, code, out)
 		}
 	}
@@ -167,7 +178,7 @@ func TestUploadWhileScanRunning(t *testing.T) {
 	}
 	code, out := c.upload("http://127.0.0.1:9/grafana")
 	r.discoveryOrch.Release()
-	if code != http.StatusOK || out["scanBusy"] != true || out["scanId"] != nil || out["message"] != fileSitesBusyText {
+	if code != http.StatusOK || out["scanBusy"] != true || out["scanId"] != nil || !hasMessage(out, fileSitesSavedBusyText) {
 		t.Fatalf("%d %v", code, out)
 	}
 	if n := countRows(t, db, `SELECT COUNT(*) FROM file_sites WHERE state = 'pending'`); n != 1 {
@@ -359,5 +370,79 @@ func TestFileTextNeverStored(t *testing.T) {
 		if strings.Contains(line, marker) || strings.Contains(line, "homelab notes") {
 			t.Errorf("log line holds the file's text: %q", line)
 		}
+	}
+}
+
+// I3: a check that never finished (HOPS restarted) is said, and no older
+// check's summary or answers stand in for it.
+func TestFileCheckRestartSaid(t *testing.T) {
+	c, r, db := newFileSitesClient(t)
+	c.upload("http://127.0.0.1:9/")
+	waitIdle(t, r)
+	// A second check starts; HOPS stops before it ends.
+	id := discovery.NewID()
+	if _, err := r.discoveryStore.CreateScan(id, discovery.FileScanCIDR, discovery.IntensityFile, "", "", 0); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.discoveryStore.BeginFileCheck(id); err != nil {
+		t.Fatal(err)
+	}
+	get := func() map[string]interface{} {
+		w := c.do(http.MethodGet, "/api/discovery/file-sites", nil)
+		var out map[string]interface{}
+		if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	out := get()
+	check := out["check"].(map[string]interface{})
+	if check["state"] != "running" || check["since"] == "" || out["upload"].(map[string]interface{})["lastCheck"] != nil {
+		t.Errorf("while checking: %v", out)
+	}
+	if _, err := r.discoveryStore.MarkOrphanedScans(); err != nil {
+		t.Fatal(err)
+	}
+	out = get()
+	check = out["check"].(map[string]interface{})
+	if check["state"] != "incomplete" || check["problem"] != fileCheckRestartedText {
+		t.Errorf("after a restart: %v", check)
+	}
+	if out["upload"].(map[string]interface{})["lastCheck"] != nil {
+		t.Errorf("an older summary shown: %v", out["upload"])
+	}
+	if n := countRows(t, db, `SELECT COUNT(*) FROM file_sites WHERE last_state != ''`); n != 0 {
+		t.Errorf("%d addresses still show the older check's answers", n)
+	}
+}
+
+// I4: at most 10,000 remembered; an upload over it is said, and the list pages.
+func TestFileSitesLimitSaid(t *testing.T) {
+	c, r, _ := newFileSitesClient(t)
+	var b strings.Builder
+	for i := range 10000 {
+		fmt.Fprintf(&b, "192.0.2.%d:%d ", i%250+1, i/250+1000)
+	}
+	r.discoveryOrch.Reserve() // no check: these are only counted
+	code, out := c.upload(b.String())
+	if code != http.StatusOK || out["newCount"] != float64(10000) {
+		t.Fatalf("first: %d %v", code, out["newCount"])
+	}
+	code, out = c.upload("192.0.2.1:1000 198.51.100.1 198.51.100.2")
+	r.discoveryOrch.Release()
+	if code != http.StatusOK || out["newCount"] != float64(0) || out["notSaved"] != float64(2) ||
+		!hasMessage(out, "2 addresses weren't added: HOPS remembers at most 10000. Use Forget these to start again.") {
+		t.Errorf("over the limit: %d %v", code, out)
+	}
+	w := c.do(http.MethodGet, "/api/discovery/file-sites?offset=9900&limit=1000", nil)
+	var list struct {
+		Count     int               `json:"count"`
+		Addresses []json.RawMessage `json:"addresses"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &list); err != nil || list.Count != 10000 || len(list.Addresses) != 100 {
+		t.Errorf("page: %d %d %v", list.Count, len(list.Addresses), err)
+	}
+	if w := c.do(http.MethodGet, "/api/discovery/file-sites?limit=5000", nil); w.Code != http.StatusBadRequest {
+		t.Errorf("limit 5000: %d", w.Code)
 	}
 }

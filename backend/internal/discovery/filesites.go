@@ -31,7 +31,19 @@ const (
 	FileCheckError    = "error"     // answered with an error code (4xx, 5xx)
 	FileCheckNoAnswer = "no-answer" // didn't answer
 	FileCheckOutside  = "outside"   // sends visitors outside the home network
+	// FileCheckNotChecked: kept, but the check stopped before it was checked.
+	FileCheckNotChecked = "not-checked"
 )
+
+// maxFileSites is the most addresses HOPS remembers in all (a fixed limit,
+// not a setting): it bounds the stored list, every check and the list page.
+const maxFileSites = 10000
+
+// MaxFileSites is maxFileSites for the API's words.
+const MaxFileSites = maxFileSites
+
+// NotCheckedText is a not-checked address's last_error.
+const NotCheckedText = "not checked (the check was stopped)"
 
 // fileRowSource is raw_fingerprint "source" on a file check's rows.
 const fileRowSource = "file"
@@ -103,15 +115,19 @@ type FileCheckSummary struct {
 	LookupFailed int `json:"lookupFailed"`
 	NoAddress    int `json:"noAddress"`
 	NotLookedUp  int `json:"notLookedUp"`
-	// The kept ones' answers.
+	// The kept addresses' answers. They add up:
+	// Kept == Answered + Errors + Outside + NoAnswer + NotChecked.
 	Answered int `json:"answered"`
 	Errors   int `json:"errors"`
 	Outside  int `json:"outside"`
 	NoAnswer int `json:"noAnswer"`
-	// PathsFound: sites found by trying the file's paths on a kept name.
-	PathsFound int `json:"pathsFound"`
-	// NotChecked: kept addresses the check never reached (it stopped).
+	// NotChecked: kept addresses the check didn't finish (it was stopped).
 	NotChecked int `json:"notChecked"`
+	// PathsFound: sites found by trying the file's paths on a kept address,
+	// remembered as addresses of their own (not in the counts above).
+	PathsFound int `json:"pathsFound"`
+	// PathsNotKept: paths found that couldn't be remembered (the 10,000 limit).
+	PathsNotKept int `json:"pathsNotKept,omitempty"`
 	// Stopped says why the check ended early ("" when it finished).
 	Stopped string `json:"stopped,omitempty"`
 }
@@ -126,40 +142,66 @@ type FileUploadCounts struct {
 	NmapUnread  bool `json:"nmapUnreadable"`
 }
 
-// FileUpload is the last upload and the last check.
+// FileUpload is the last upload and the last check. LastCheck is the
+// summary of the check named by CheckScanID, and nil until that check has
+// finished: a check that is running, or one that never finished, never shows
+// an older check's summary.
 type FileUpload struct {
 	At string `json:"uploadedAt"`
 	FileUploadCounts
-	CheckedAt string            `json:"checkedAt,omitempty"`
-	LastCheck *FileCheckSummary `json:"lastCheck"`
+	CheckScanID    string            `json:"-"`
+	CheckStartedAt string            `json:"-"`
+	CheckedAt      string            `json:"checkedAt,omitempty"`
+	LastCheck      *FileCheckSummary `json:"lastCheck"`
 }
 
-// SaveFileAddresses remembers addresses (pending), adding only new ones, and
-// says how many were new.
-func (s *Store) SaveFileAddresses(addrs []FileAddress) (newCount int, err error) {
+// SaveFileAddresses remembers addresses (pending), adding only new ones, at
+// most maxFileSites in all. It says how many were new, and how many new ones
+// were not added because the limit was reached.
+func (s *Store) SaveFileAddresses(addrs []FileAddress) (newCount, notSaved int, err error) {
 	tx, err := s.db.Begin()
 	if err != nil {
-		return 0, err
+		return 0, 0, err
 	}
 	defer tx.Rollback() // #nosec G104 -- a no-op after Commit
-	stmt, err := tx.Prepare(`INSERT OR IGNORE INTO file_sites (scheme, host, port, path, state, added_at) VALUES (?, ?, ?, ?, ?, ?)`)
-	if err != nil {
-		return 0, err
+	var total int
+	if err := tx.QueryRow(`SELECT COUNT(*) FROM file_sites`).Scan(&total); err != nil {
+		return 0, 0, err
 	}
-	defer stmt.Close()
+	ins, err := tx.Prepare(`INSERT OR IGNORE INTO file_sites (scheme, host, port, path, state, added_at) VALUES (?, ?, ?, ?, ?, ?)`)
+	if err != nil {
+		return 0, 0, err
+	}
+	defer ins.Close()
+	has, err := tx.Prepare(`SELECT COUNT(*) FROM file_sites WHERE scheme = ? AND host = ? AND port = ? AND path = ?`)
+	if err != nil {
+		return 0, 0, err
+	}
+	defer has.Close()
 	now := time.Now().UTC().Format(time.RFC3339)
 	for _, a := range addrs {
-		res, err := stmt.Exec(a.Scheme, a.Host, a.Port, a.Path, FileStatePending, now)
+		if total >= maxFileSites {
+			var n int
+			if err := has.QueryRow(a.Scheme, a.Host, a.Port, a.Path).Scan(&n); err != nil {
+				return 0, 0, err
+			}
+			if n == 0 {
+				notSaved++
+			}
+			continue
+		}
+		res, err := ins.Exec(a.Scheme, a.Host, a.Port, a.Path, FileStatePending, now)
 		if err != nil {
-			return 0, err
+			return 0, 0, err
 		}
-		if n, err := res.RowsAffected(); err != nil {
-			return 0, err
-		} else {
-			newCount += int(n)
+		n, err := res.RowsAffected()
+		if err != nil {
+			return 0, 0, err
 		}
+		newCount += int(n)
+		total += int(n)
 	}
-	return newCount, tx.Commit()
+	return newCount, notSaved, tx.Commit()
 }
 
 // SaveFileUpload records an upload's counts.
@@ -181,46 +223,115 @@ func (s *Store) FileUploadSummary() (*FileUpload, error) {
 	var u FileUpload
 	var at, checkedAt sql.NullString
 	var summary string
-	err := s.db.QueryRow(`SELECT at, found, new_count, nmap_other, not_read, nmap_skipped, nmap_unreadable, checked_at, check_summary
+	var started sql.NullString
+	err := s.db.QueryRow(`SELECT at, found, new_count, nmap_other, not_read, nmap_skipped, nmap_unreadable,
+		check_scan_id, check_started_at, checked_at, check_summary
 		FROM file_site_upload WHERE id = 1`).
-		Scan(&at, &u.Found, &u.NewCount, &u.NmapOther, &u.NotRead, &u.NmapSkipped, &u.NmapUnread, &checkedAt, &summary)
+		Scan(&at, &u.Found, &u.NewCount, &u.NmapOther, &u.NotRead, &u.NmapSkipped, &u.NmapUnread,
+			&u.CheckScanID, &started, &checkedAt, &summary)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	u.At, u.CheckedAt = at.String, checkedAt.String
+	u.At, u.CheckedAt, u.CheckStartedAt = at.String, checkedAt.String, started.String
 	if summary != "" {
 		var c FileCheckSummary
 		if err := json.Unmarshal([]byte(summary), &c); err != nil {
 			return nil, fmt.Errorf("read the last check's summary: %w", err)
 		}
-		u.LastCheck = &c
+		if c.ScanID == u.CheckScanID {
+			u.LastCheck = &c
+		}
 	}
 	return &u, nil
 }
 
-// saveFileCheckSummary records a check's counts.
+// BeginFileCheck clears the last check before a new one runs (the
+// stale-data rule): the summary is emptied and marked "checking since now"
+// for scanID, and every address goes back to pending with no answer. If the
+// check then never finishes, nothing from the older check is shown as its
+// result.
+func (s *Store) BeginFileCheck(scanID string) error {
+	now := time.Now().UTC().Format(time.RFC3339)
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback() // #nosec G104 -- a no-op after Commit
+	if _, err := tx.Exec(`
+		INSERT INTO file_site_upload (id, check_scan_id, check_started_at, checked_at, check_summary) VALUES (1, ?, ?, NULL, '')
+		ON CONFLICT(id) DO UPDATE SET check_scan_id = excluded.check_scan_id,
+			check_started_at = excluded.check_started_at, checked_at = NULL, check_summary = ''`,
+		scanID, now); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`UPDATE file_sites SET state = ?, last_state = '', last_status = 0, last_url = '',
+		last_error = '', last_checked_at = NULL`, FileStatePending); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// saveFileCheckSummary records a check's counts, only while that check is
+// still the current one (a Forget or a newer check is never overwritten).
 func (s *Store) saveFileCheckSummary(c FileCheckSummary) error {
 	b, err := json.Marshal(c)
 	if err != nil {
 		return err
 	}
 	now := time.Now().UTC().Format(time.RFC3339)
-	_, err = s.db.Exec(`
-		INSERT INTO file_site_upload (id, check_scan_id, checked_at, check_summary) VALUES (1, ?, ?, ?)
-		ON CONFLICT(id) DO UPDATE SET check_scan_id = excluded.check_scan_id,
-			checked_at = excluded.checked_at, check_summary = excluded.check_summary`,
-		c.ScanID, now, string(b))
+	_, err = s.db.Exec(`UPDATE file_site_upload SET checked_at = ?, check_summary = ? WHERE id = 1 AND check_scan_id = ?`,
+		now, string(b), c.ScanID)
 	return err
 }
 
-// FileSites is every remembered address, oldest first.
+// FileSites is every remembered address, oldest first (at most
+// maxFileSites, the most there can be).
 func (s *Store) FileSites() ([]FileSite, error) {
+	return s.fileSitesWhere(`1 = 1`, 0, maxFileSites)
+}
+
+// FileSitesPage is one page of the addresses whose state is one of states,
+// oldest first.
+func (s *Store) FileSitesPage(states []string, offset, limit int) ([]FileSite, error) {
+	if len(states) == 0 {
+		return []FileSite{}, nil
+	}
+	ph := strings.TrimSuffix(strings.Repeat("?,", len(states)), ",")
+	args := make([]any, len(states))
+	for i, st := range states {
+		args[i] = st
+	}
+	return s.fileSitesWhere(`state IN (`+ph+`)`, offset, limit, args...)
+}
+
+// FileSiteCounts is how many remembered addresses are in each state.
+func (s *Store) FileSiteCounts() (map[string]int, error) {
+	rows, err := s.db.Query(`SELECT state, COUNT(*) FROM file_sites GROUP BY state`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]int{}
+	for rows.Next() {
+		var st string
+		var n int
+		if err := rows.Scan(&st, &n); err != nil {
+			return nil, err
+		}
+		out[st] = n
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) fileSitesWhere(where string, offset, limit int, args ...any) ([]FileSite, error) {
+	args = append(args, limit, offset)
+	// #nosec G202 -- where is a fixed condition or a ? placeholder list, never user input
 	rows, err := s.db.Query(`
 		SELECT scheme, host, port, path, state, added_at, last_state, last_status, last_url, last_error, last_checked_at
-		FROM file_sites ORDER BY rowid`)
+		FROM file_sites WHERE `+where+` ORDER BY rowid LIMIT ? OFFSET ?`, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -274,6 +385,31 @@ func (s *Store) FileCheckRunning() (bool, error) {
 	return n > 0, err
 }
 
+// markFileNotChecked records kept addresses the check didn't finish.
+func (s *Store) markFileNotChecked(addrs []FileAddress) error {
+	if len(addrs) == 0 {
+		return nil
+	}
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback() // #nosec G104 -- a no-op after Commit
+	stmt, err := tx.Prepare(`UPDATE file_sites SET last_state = ?, last_status = 0, last_url = '', last_error = ?, last_checked_at = ?
+		WHERE scheme = ? AND host = ? AND port = ? AND path = ?`)
+	if err != nil {
+		return err
+	}
+	defer stmt.Close()
+	now := time.Now().UTC().Format(time.RFC3339)
+	for _, a := range addrs {
+		if _, err := stmt.Exec(FileCheckNotChecked, NotCheckedText, now, a.Scheme, a.Host, a.Port, a.Path); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
 // setFileStates writes each address's classification in one transaction.
 func (s *Store) setFileStates(states map[FileAddress]string) error {
 	tx, err := s.db.Begin()
@@ -304,22 +440,26 @@ func (s *Store) recordFileCheck(a FileAddress, state string, status int, answere
 	return err
 }
 
-// addFoundPath remembers a site found by trying a file's path on a kept
-// name, as a kept address of its own. It reports whether it was new.
-func (s *Store) addFoundPath(a FileAddress) (bool, error) {
+// addFoundPath remembers a site found by trying a file's path on the kept
+// address main (its main page), as a kept address of its own. It is added
+// only while main is still remembered (a Forget during the check wins) and
+// the list is under maxFileSites. It reports whether a is now remembered.
+func (s *Store) addFoundPath(main, a FileAddress) (bool, error) {
 	now := time.Now().UTC().Format(time.RFC3339)
-	res, err := s.db.Exec(`INSERT OR IGNORE INTO file_sites (scheme, host, port, path, state, added_at) VALUES (?, ?, ?, ?, ?, ?)`,
-		a.Scheme, a.Host, a.Port, a.Path, FileStateKept, now)
+	if _, err := s.db.Exec(`
+		INSERT OR IGNORE INTO file_sites (scheme, host, port, path, state, added_at)
+		SELECT ?, ?, ?, ?, ?, ?
+		WHERE EXISTS (SELECT 1 FROM file_sites WHERE scheme = ? AND host = ? AND port = ? AND path = ?)
+		  AND (SELECT COUNT(*) FROM file_sites) < ?`,
+		a.Scheme, a.Host, a.Port, a.Path, FileStateKept, now,
+		main.Scheme, main.Host, main.Port, main.Path, maxFileSites); err != nil {
+		return false, err
+	}
+	res, err := s.db.Exec(`UPDATE file_sites SET state = ? WHERE scheme = ? AND host = ? AND port = ? AND path = ?`,
+		FileStateKept, a.Scheme, a.Host, a.Port, a.Path)
 	if err != nil {
 		return false, err
 	}
 	n, err := res.RowsAffected()
-	if err != nil {
-		return false, err
-	}
-	if n == 0 {
-		_, err = s.db.Exec(`UPDATE file_sites SET state = ? WHERE scheme = ? AND host = ? AND port = ? AND path = ?`,
-			FileStateKept, a.Scheme, a.Host, a.Port, a.Path)
-	}
 	return n > 0, err
 }

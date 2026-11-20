@@ -72,19 +72,108 @@ func (o *Orchestrator) takeFilePaths(scanID string) []string {
 	return p
 }
 
-// homeDial dials only home addresses: an IP literal must be one, and a name
-// is resolved here and dialled only at its home IPs (pinned, so a second
-// answer can't send the connection elsewhere). A name with no home IP is
-// refused with errOutsideHome.
-func homeDial(ctx context.Context, network, addr string) (net.Conn, error) {
+// fileResolver resolves host names for one check. Each name is looked up at
+// most once per check, and every lookup first waits its turn on the shared
+// home-DNS pacer (fileDNSPacer, 15 a second), so a check never floods the
+// home DNS server (Pi-hole's default limit is 1,000 a minute). The answer is
+// kept for the check, so every connection to a name goes to the same home
+// IPs (no rebinding between the classify step and the dial).
+type fileResolver struct {
+	mu    sync.Mutex
+	names map[string]*fileDNSEntry
+}
+
+type fileDNSEntry struct {
+	done chan struct{}
+	ips  []netip.Addr
+	err  error
+}
+
+func newFileResolver() *fileResolver { return &fileResolver{names: map[string]*fileDNSEntry{}} }
+
+// put keeps an answer KeepHome already had (that lookup waited on the pacer).
+func (fr *fileResolver) put(host string, ips []netip.Addr, err error) {
+	fr.mu.Lock()
+	defer fr.mu.Unlock()
+	if _, ok := fr.names[host]; ok {
+		return
+	}
+	e := &fileDNSEntry{done: make(chan struct{}), ips: ips, err: err}
+	close(e.done)
+	fr.names[host] = e
+}
+
+// resolve is the kept answer for host, or one paced lookup.
+func (fr *fileResolver) resolve(ctx context.Context, host string) ([]netip.Addr, error) {
+	fr.mu.Lock()
+	e, ok := fr.names[host]
+	if !ok {
+		e = &fileDNSEntry{done: make(chan struct{})}
+		fr.names[host] = e
+	}
+	fr.mu.Unlock()
+	if ok {
+		select {
+		case <-e.done:
+			return e.ips, e.err
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
+	e.ips, e.err = fr.lookup(ctx, host)
+	if e.err != nil && ctx.Err() != nil {
+		// Cut short by the caller, not answered: not kept, so a later
+		// connection asks again.
+		fr.mu.Lock()
+		delete(fr.names, host)
+		fr.mu.Unlock()
+	}
+	close(e.done)
+	return e.ips, e.err
+}
+
+func (fr *fileResolver) lookup(ctx context.Context, host string) ([]netip.Addr, error) {
+	if err := fileDNSPacer.Wait(ctx); err != nil {
+		return nil, err
+	}
+	lctx, cancel := context.WithTimeout(ctx, fileLookupTimeout)
+	defer cancel()
+	return fileResolve(lctx, host)
+}
+
+// fileBadPorts are ports a browser never opens (the WHATWG "bad ports" list):
+// they belong to mail, databases, caches and the like, not web pages, so the
+// file check doesn't send them a request either.
+var fileBadPorts = map[string]bool{}
+
+func init() {
+	for _, p := range []int{1, 7, 9, 11, 13, 15, 17, 19, 20, 21, 22, 23, 25, 37, 42, 43, 53, 69, 77, 79, 87, 95,
+		101, 102, 103, 104, 109, 110, 111, 113, 115, 117, 119, 123, 135, 137, 139, 143, 161, 179, 389, 427, 465,
+		512, 513, 514, 515, 526, 530, 531, 532, 540, 548, 554, 556, 563, 587, 601, 636, 989, 990, 993, 995,
+		1719, 1720, 1723, 2049, 3659, 4045, 4190, 5060, 5061, 6000, 6566, 6665, 6666, 6667, 6668, 6669, 6679,
+		6697, 10080, 6379, 11211} {
+		fileBadPorts[strconv.Itoa(p)] = true
+	}
+}
+
+// errBadPort: a port that isn't for web pages (fileBadPorts).
+var errBadPort = lookupSaid("HOPS doesn't open that port: it isn't for web pages")
+
+// dial dials only home addresses: an IP literal must be one, and a name is
+// resolved here (paced, once per check) and dialled only at its home IPs,
+// pinned. A name with no home IP is refused with errOutsideHome.
+func (fr *fileResolver) dial(ctx context.Context, network, addr string) (net.Conn, error) {
 	host, port, err := net.SplitHostPort(addr)
 	if err != nil {
 		return nil, err
 	}
+	if fileBadPorts[port] {
+		return nil, errBadPort
+	}
 	var ips []netip.Addr
 	if a, ok := netguard.ParseIP(host); ok {
 		ips = []netip.Addr{a}
-	} else if ips, err = fileResolve(ctx, host); err != nil {
+	} else if ips, err = fr.resolve(ctx, host); err != nil {
 		return nil, err
 	}
 	var home []netip.Addr
@@ -103,30 +192,12 @@ func homeDial(ctx context.Context, network, addr string) (net.Conn, error) {
 	return d.DialContext(ctx, network, net.JoinHostPort(host, port))
 }
 
-// fileClients: the lookup's clients over homeDial.
-type fileClients struct {
-	follow, noRedirect *http.Client
-}
-
-func newFileClients() fileClients {
-	return fileClients{follow: lookupClientDial(homeDial), noRedirect: lookupClientNoRedirectDial(homeDial)}
-}
-
-// fileAnswer is one address's answer.
-type fileAnswer struct {
-	state   string // FileCheck*
-	status  int
-	snap    *HTTPSnapshot
-	final   *url.URL
-	errText string // why, in words (no-answer, outside, a refused redirect)
-}
-
-// isHomeHost: an IP on the home network, or a name with at least one home IP.
-func isHomeHost(ctx context.Context, host string) (bool, error) {
+// isHome: an IP on the home network, or a name with at least one home IP.
+func (fr *fileResolver) isHome(ctx context.Context, host string) (bool, error) {
 	if a, ok := netguard.ParseIP(host); ok {
 		return homeAddrIP(a), nil
 	}
-	ips, err := fileResolve(ctx, host)
+	ips, err := fr.resolve(ctx, host)
 	if err != nil {
 		return false, err
 	}
@@ -138,19 +209,53 @@ func isHomeHost(ctx context.Context, host string) (bool, error) {
 	return false, nil
 }
 
+// fileClients: the lookup's clients over the check's home-only dial.
+type fileClients struct {
+	fr                 *fileResolver
+	follow, noRedirect *http.Client
+}
+
+func newFileClients(fr *fileResolver) fileClients {
+	return fileClients{fr: fr, follow: lookupClientDial(fr.dial), noRedirect: lookupClientNoRedirectDial(fr.dial)}
+}
+
+// fileAnswer is one address's answer.
+type fileAnswer struct {
+	state   string // FileCheck*
+	status  int
+	snap    *HTTPSnapshot
+	final   *url.URL
+	errText string // why, in words (no-answer, outside, a refused redirect)
+	// cut: the check was stopped before this address had an answer (it is
+	// "not checked", never "didn't answer").
+	cut bool
+}
+
 // fetch GETs raw within LookupTimeout, following at most LookupMaxRedirects
-// redirects by hand, each only to a home address.
+// redirects by hand, each only to a home address. ctx is the check's.
 func (fc fileClients) fetch(ctx context.Context, raw string) fileAnswer {
-	ctx, cancel := context.WithTimeout(ctx, LookupTimeout)
+	tctx, cancel := context.WithTimeout(ctx, LookupTimeout)
 	defer cancel()
 	cur := raw
+	var prev *fileAnswer
 	for hop := 0; ; hop++ {
-		snap, final, err := lookupFetch(ctx, fc.noRedirect, cur, LookupMaxBody)
+		snap, final, err := lookupFetch(tctx, fc.noRedirect, cur, LookupMaxBody)
 		if err != nil {
-			if errors.Is(err, errOutsideHome) {
-				return fileAnswer{state: FileCheckNoAnswer, errText: "its name now leads outside your home network, so HOPS didn't open it"}
+			if ctx.Err() != nil {
+				return fileAnswer{state: FileCheckNoAnswer, cut: true}
 			}
-			return fileAnswer{state: FileCheckNoAnswer, errText: lookupErrorText(err)}
+			why := lookupErrorText(err)
+			if errors.Is(err, errOutsideHome) {
+				why = "its name now leads outside your home network, so HOPS didn't open it"
+			}
+			if prev != nil {
+				// The address answered (a redirect); where it sends
+				// visitors didn't. Its answer is the redirect.
+				next, _ := url.Parse(cur)
+				prev.state, prev.errText = FileCheckError, "Sends visitors to "+next.Host+", which didn't answer ("+why+")"
+				return *prev
+			}
+			return fileAnswer{state: FileCheckNoAnswer, errText: why}
 		}
 		ans := fileAnswer{state: FileCheckAnswered, status: snap.Status, snap: snap, final: final}
 		if snap.Status >= 400 {
@@ -168,8 +273,11 @@ func (fc fileClients) fetch(ctx context.Context, raw string) fileAnswer {
 			ans.state, ans.errText = FileCheckError, fmt.Sprintf("Sends visitors round in circles (more than %d redirects)", LookupMaxRedirects)
 			return ans
 		}
-		home, herr := isHomeHost(ctx, next.Hostname())
+		home, herr := fc.fr.isHome(tctx, next.Hostname())
 		if herr != nil {
+			if ctx.Err() != nil {
+				return fileAnswer{state: FileCheckNoAnswer, cut: true}
+			}
 			ans.state, ans.errText = FileCheckError, "Sends visitors to "+next.Hostname()+", which couldn't be looked up"
 			return ans
 		}
@@ -179,6 +287,7 @@ func (fc fileClients) fetch(ctx context.Context, raw string) fileAnswer {
 		}
 		next.User, next.Fragment = nil, ""
 		cur = next.String()
+		prev = &ans
 	}
 }
 
@@ -216,6 +325,7 @@ const (
 type fileCheckRun struct {
 	o       *Orchestrator
 	scanID  string
+	fr      *fileResolver
 	clients fileClients
 	dets    []Detector
 	paths   []string
@@ -225,12 +335,13 @@ type fileCheckRun struct {
 	// that is no use there gives no row of its own).
 	pathOrigins map[string]bool
 
-	mu      sync.Mutex
-	sum     FileCheckSummary
-	noWarn  int
-	saveErr bool
-	done    atomic.Int64
-	total   int
+	mu       sync.Mutex
+	sum      FileCheckSummary
+	recorded map[FileAddress]bool // kept addresses with this check's answer
+	noWarn   int
+	saveErr  bool
+	done     atomic.Int64
+	total    int
 }
 
 // runFileCheck is the body of a file check (runScan branches here before
@@ -241,6 +352,14 @@ func (o *Orchestrator) runFileCheck(ctx context.Context, scan *Scan) {
 	if err := o.store.SetScanState(scanID, StateRunning, ""); err != nil {
 		slog.Error("discovery: failed to mark scan running", "component", "discovery", "scan_id", scanID, "error", err)
 	}
+	// Old answers out first: if this check doesn't finish, nothing from the
+	// last one is shown as its result.
+	if err := o.store.BeginFileCheck(scanID); err != nil {
+		slog.Error("discovery: file check couldn't clear the last check", "component", "discovery", "scan_id", scanID, "error", err)
+		o.addWarning(scanID, "HOPS couldn't clear the last check's answers, so it didn't check again. Details are in Settings › Logs.")
+		_ = o.store.UpdateScanProgress(scanID, 0, 0)
+		return
+	}
 	o.setPhase(scanID, "Reading the remembered addresses…")
 	sites, err := o.store.FileSites()
 	if err != nil {
@@ -249,8 +368,9 @@ func (o *Orchestrator) runFileCheck(ctx context.Context, scan *Scan) {
 		_ = o.store.UpdateScanProgress(scanID, 0, 0)
 		return
 	}
-	run := &fileCheckRun{o: o, scanID: scanID, clients: newFileClients(), paths: paths,
-		keptSet: map[FileAddress]bool{}, pathOrigins: map[string]bool{}}
+	fr := newFileResolver()
+	run := &fileCheckRun{o: o, scanID: scanID, fr: fr, clients: newFileClients(fr), paths: paths,
+		keptSet: map[FileAddress]bool{}, pathOrigins: map[string]bool{}, recorded: map[FileAddress]bool{}}
 	run.sum.ScanID = scanID
 	if len(sites) == 0 {
 		o.addWarning(scanID, "There are no remembered addresses to check. Upload a file first.")
@@ -268,9 +388,8 @@ func (o *Orchestrator) runFileCheck(ctx context.Context, scan *Scan) {
 			o.addWarning(scanID, w)
 		}
 		run.check(ctx, kept)
-	} else {
-		run.sum.NotChecked = len(kept)
 	}
+	run.markUnfinished(kept)
 	run.sayOutcome(ctx)
 	run.saveSummary(ctx)
 }
@@ -296,6 +415,9 @@ func (r *fileCheckRun) classify(ctx context.Context, sites []FileSite) []FileAdd
 	outcome := map[string]fileNameOutcome{}
 	lookup := func(lctx context.Context, name string) ([]net.IP, error) {
 		addrs, err := fileResolve(lctx, name)
+		if err == nil || ctx.Err() == nil {
+			r.fr.put(name, addrs, err) // the check's connections use this answer
+		}
 		var ips []net.IP
 		for _, a := range addrs {
 			ips = append(ips, net.IP(a.Unmap().AsSlice()))
@@ -388,12 +510,10 @@ func (r *fileCheckRun) check(ctx context.Context, kept []FileAddress) {
 	r.o.setPhase(r.scanID, fmt.Sprintf("Checking %d addresses from your file…", len(kept)))
 	jobs := make(chan FileAddress)
 	var wg sync.WaitGroup
-	var checked atomic.Int64
 	for range min(fileCheckWorkers, len(kept)) {
 		wg.Go(func() {
 			for a := range jobs {
 				r.checkOne(ctx, a)
-				checked.Add(1)
 				r.progress()
 			}
 		})
@@ -408,9 +528,24 @@ feed:
 	}
 	close(jobs)
 	wg.Wait()
+}
+
+// markUnfinished records every kept address this check gave no answer
+// ("not checked (the check was stopped)"), so the counts add up and no
+// address is left without a stated state.
+func (r *fileCheckRun) markUnfinished(kept []FileAddress) {
+	var left []FileAddress
 	r.mu.Lock()
-	r.sum.NotChecked = len(kept) - int(checked.Load())
+	for _, a := range kept {
+		if !r.recorded[a] {
+			left = append(left, a)
+		}
+	}
+	r.sum.NotChecked = len(left)
 	r.mu.Unlock()
+	if err := r.o.store.markFileNotChecked(left); err != nil {
+		r.saveFailed(err)
+	}
 }
 
 // checkOne checks one kept address: https then http when no scheme was
@@ -427,10 +562,10 @@ func (r *fileCheckRun) checkOne(ctx context.Context, a FileAddress) {
 			break
 		}
 	}
-	if ctx.Err() != nil && ans.state == FileCheckNoAnswer {
-		return // the check stopped: not "didn't answer"
+	if ans.cut || ctx.Err() != nil && ans.state == FileCheckNoAnswer {
+		return // the check stopped: "not checked", not "didn't answer"
 	}
-	r.record(a, ans)
+	r.record(a, ans, true)
 	if ans.state == FileCheckNoAnswer {
 		r.noAnswer(a, ans)
 		return
@@ -450,13 +585,18 @@ func (r *fileCheckRun) checkOne(ctx context.Context, a FileAddress) {
 			}
 			tries++
 			pans := r.clients.fetch(ctx, fileURLWith(pa, scheme))
-			if !usefulPage(pans) {
+			if pans.cut || !usefulPage(pans) {
 				continue
 			}
-			if _, err := r.o.store.addFoundPath(pa); err != nil {
+			kept, err := r.o.store.addFoundPath(a, pa)
+			if err != nil {
 				r.saveFailed(err)
+			} else if !kept {
+				r.mu.Lock()
+				r.sum.PathsNotKept++
+				r.mu.Unlock()
 			}
-			r.record(pa, pans)
+			r.record(pa, pans, false)
 			r.emit(ctx, pa, scheme, pans)
 			found++
 		}
@@ -470,8 +610,9 @@ func (r *fileCheckRun) checkOne(ctx context.Context, a FileAddress) {
 	r.emit(ctx, a, scheme, ans)
 }
 
-// record stores an address's answer and counts it.
-func (r *fileCheckRun) record(a FileAddress, ans fileAnswer) {
+// record stores an address's answer, and counts it among the kept
+// addresses' answers when count (a path found is counted in PathsFound).
+func (r *fileCheckRun) record(a FileAddress, ans fileAnswer, count bool) {
 	answered := ""
 	if ans.final != nil {
 		answered = ans.final.String()
@@ -481,6 +622,10 @@ func (r *fileCheckRun) record(a FileAddress, ans fileAnswer) {
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if !count {
+		return
+	}
+	r.recorded[a] = true
 	switch ans.state {
 	case FileCheckAnswered:
 		r.sum.Answered++
@@ -526,7 +671,8 @@ func (r *fileCheckRun) emit(ctx context.Context, a FileAddress, scheme string, a
 	if _, err := netip.ParseAddr(a.Host); err != nil {
 		hostname = a.Host
 	}
-	fp := map[string]interface{}{"source": fileRowSource, "httpStatus": ans.status, "state": ans.state}
+	fp := map[string]interface{}{"source": fileRowSource, "httpStatus": ans.status, "state": ans.state,
+		"address": FileAddressText(a)}
 	res := &Result{
 		ID: newID(), ScanID: r.scanID, Host: a.Host, Hostname: hostname, Port: effectivePort(a, scheme),
 		DetectorID: FileSiteDetectorID, Confidence: ConfidenceMedium, Category: CategoryOther,
@@ -581,6 +727,9 @@ func (r *fileCheckRun) sayOutcome(ctx context.Context) {
 	}
 	if s.NotChecked > 0 {
 		o.addWarning(id, plural(s.NotChecked, "address", "addresses")+" on your home network weren't checked because the check stopped.")
+	}
+	if s.PathsNotKept > 0 {
+		o.addWarning(id, plural(s.PathsNotKept, "site", "sites")+fmt.Sprintf(" found on a path weren't remembered: HOPS remembers at most %d addresses. Use Forget these to start again.", maxFileSites))
 	}
 	if r.noWarn > maxFileCheckWarnings {
 		o.addWarning(id, plural(r.noWarn-maxFileCheckWarnings, "more address", "more addresses")+" didn't answer.")

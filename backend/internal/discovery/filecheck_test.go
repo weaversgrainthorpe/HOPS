@@ -2,7 +2,6 @@ package discovery
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -83,7 +82,7 @@ func runFileCheckFor(t *testing.T, addrs []FileAddress, paths []string) (*Orches
 
 func runFileCheckOn(t *testing.T, o *Orchestrator, store *Store, addrs []FileAddress, paths []string) (*Orchestrator, *Store, *Scan, []*Result) {
 	t.Helper()
-	if _, err := store.SaveFileAddresses(addrs); err != nil {
+	if _, _, err := store.SaveFileAddresses(addrs); err != nil {
 		t.Fatal(err)
 	}
 	if !o.Reserve() {
@@ -304,14 +303,258 @@ func TestFileCheckRedirectOutsideRefused(t *testing.T) {
 	}
 }
 
-// homeDial never connects to a public address, whatever a name says.
+// The check's dial never connects to a public address, whatever a name says:
+// a public IP or name is refused, and a name with mixed answers is dialled
+// only at its home address.
 func TestFileDialRefusesOutside(t *testing.T) {
-	withFakeFileDNS(t, map[string][]string{"mixed.example.com": {"203.0.113.6"}})
-	if _, err := homeDial(context.Background(), "tcp", "203.0.113.6:80"); !errors.Is(err, errOutsideHome) {
-		t.Errorf("public IP: %v", err)
+	port := loopSite(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, "ok") }))
+	withFakeFileDNS(t, map[string][]string{
+		"public.example.com": {"203.0.113.6"},
+		"mixed.example.com":  {"203.0.113.6", "127.0.0.1"},
+	})
+	fr := newFileResolver()
+	for _, addr := range []string{"203.0.113.6:80", "public.example.com:80", "[::ffff:203.0.113.6]:80", "[64:ff9b::cb00:7106]:80"} {
+		if _, err := fr.dial(context.Background(), "tcp", addr); err == nil {
+			t.Errorf("%s: dialled", addr)
+		}
 	}
-	if _, err := homeDial(context.Background(), "tcp", "mixed.example.com:80"); !errors.Is(err, errOutsideHome) {
-		t.Errorf("public name: %v", err)
+	conn, err := fr.dial(context.Background(), "tcp", net.JoinHostPort("mixed.example.com", fmt.Sprint(port)))
+	if err != nil {
+		t.Fatalf("mixed name: %v", err)
+	}
+	if got := conn.RemoteAddr().(*net.TCPAddr).IP.String(); got != "127.0.0.1" {
+		t.Errorf("mixed name dialled %s, want only its home address", got)
+	}
+	conn.Close()
+}
+
+// Redirects to public addresses in odd spellings are refused too.
+func TestFileCheckRedirectOddSpellings(t *testing.T) {
+	for _, target := range []string{
+		"http://[::ffff:203.0.113.5]/", "http://3405803781/", "http://0xcb.0.113.5/",
+		"http://0313.0.113.5/", "http://[64:ff9b::cb00:7105]/", "http://[::203.0.113.5]/",
+	} {
+		port := loopSite(t, http.RedirectHandler(target, http.StatusFound))
+		withFakeFileDNS(t, map[string][]string{})
+		_, _, _, rows := runFileCheckFor(t, []FileAddress{{Scheme: "http", Host: "127.0.0.1", Port: port}}, nil)
+		if len(rows) != 1 || rows[0].RawFingerprint["state"] == FileCheckAnswered {
+			t.Errorf("%s: rows = %+v", target, rows)
+		}
+	}
+}
+
+// One name is looked up once per check, after a turn on the shared pacer,
+// and every connection uses that answer (no rebinding in between).
+func TestFileCheckLookupsPaced(t *testing.T) {
+	port := loopSite(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/" {
+			http.Redirect(w, r, "/home", http.StatusFound)
+			return
+		}
+		fmt.Fprint(w, "<title>Site</title>")
+	}))
+	dns := withFakeFileDNS(t, map[string][]string{"rebind.example.com": {"127.0.0.1"}})
+	pacer := &countingPacer{}
+	fileDNSPacer = pacer // withFakeFileDNS put the fast pacer back on Cleanup
+	var addrs []FileAddress
+	for i := range 30 {
+		addrs = append(addrs, FileAddress{Host: fmt.Sprintf("n%d.lan", i)}) // kept with no lookup, checked https then http
+	}
+	addrs = append(addrs, FileAddress{Scheme: "http", Host: "rebind.example.com", Port: port})
+	// After its first answer the name points outside: the check must not follow.
+	dns.mu.Lock()
+	dns.answers["rebind.example.com"] = []string{"127.0.0.1"}
+	dns.mu.Unlock()
+	go func() {
+		for {
+			dns.mu.Lock()
+			if len(dns.asked) > 0 {
+				dns.answers["rebind.example.com"] = []string{"203.0.113.7"}
+				dns.mu.Unlock()
+				return
+			}
+			dns.mu.Unlock()
+			time.Sleep(time.Millisecond)
+		}
+	}()
+	_, _, _, rows := runFileCheckFor(t, addrs, nil)
+	dns.mu.Lock()
+	asked := len(dns.asked)
+	perName := map[string]int{}
+	for _, n := range dns.asked {
+		perName[n]++
+	}
+	dns.mu.Unlock()
+	if int(pacer.n.Load()) != asked {
+		t.Errorf("pacer waits = %d, lookups = %d; want one wait per lookup", pacer.n.Load(), asked)
+	}
+	for n, c := range perName {
+		if c != 1 {
+			t.Errorf("%s looked up %d times, want once per check", n, c)
+		}
+	}
+	if len(perName) != 31 {
+		t.Errorf("%d names looked up, want 31", len(perName))
+	}
+	if len(rows) != 1 || rows[0].SuggestedName != "Site" {
+		t.Errorf("the rebinding name: rows = %+v", rows)
+	}
+}
+
+// A check stopped part way records every kept address it didn't finish as
+// not checked, and the counts add up.
+func TestFileCheckCancelCountsAddUp(t *testing.T) {
+	release := make(chan struct{})
+	var once sync.Once
+	t.Cleanup(func() { once.Do(func() { close(release) }) })
+	port := loopSite(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-release:
+		case <-r.Context().Done():
+		}
+	}))
+	var addrs []FileAddress
+	for i := range 40 {
+		addrs = append(addrs, FileAddress{Scheme: "http", Host: "127.0.0.1", Port: port, Path: fmt.Sprintf("/a%d", i)})
+	}
+	o, store, _ := newLimitsOrchestrator(t)
+	if _, _, err := store.SaveFileAddresses(addrs); err != nil {
+		t.Fatal(err)
+	}
+	o.Reserve()
+	id := NewID()
+	if _, err := store.CreateScan(id, FileScanCIDR, IntensityFile, "", "", 0); err != nil {
+		t.Fatal(err)
+	}
+	o.Submit(id)
+	time.Sleep(300 * time.Millisecond)
+	o.Cancel(id)
+	var sc *Scan
+	for deadline := time.Now().Add(20 * time.Second); ; {
+		sc, _ = store.GetScan(id)
+		if sc.State != StateRunning && sc.State != StatePending {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("still running")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if sc.State != StateCancelled {
+		t.Errorf("state %s", sc.State)
+	}
+	sum, _ := store.FileUploadSummary()
+	c := sum.LastCheck
+	if c == nil || c.Kept != 40 || c.Answered+c.Errors+c.Outside+c.NoAnswer+c.NotChecked != c.Kept || c.NotChecked == 0 || c.Stopped == "" {
+		t.Fatalf("summary = %+v", c)
+	}
+	sites, _ := store.FileSites()
+	for _, s := range sites {
+		if s.LastState != FileCheckNotChecked || s.LastError != NotCheckedText {
+			t.Errorf("%s: %q %q", s.URL, s.LastState, s.LastError)
+		}
+	}
+}
+
+// A path find is counted apart from the addresses: the counts add up.
+func TestFileCheckPathsCountedApart(t *testing.T) {
+	port := loopSite(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/wiki/" {
+			fmt.Fprint(w, "<title>Wiki</title>")
+			return
+		}
+		http.NotFound(w, r)
+	}))
+	_, store, _, _ := runFileCheckFor(t, []FileAddress{{Scheme: "http", Host: "127.0.0.1", Port: port}}, []string{"/wiki"})
+	sum, _ := store.FileUploadSummary()
+	c := sum.LastCheck
+	if c.Kept != 1 || c.Errors != 1 || c.Answered != 0 || c.PathsFound != 1 || c.Answered+c.Errors+c.Outside+c.NoAnswer+c.NotChecked != c.Kept {
+		t.Errorf("summary = %+v", c)
+	}
+}
+
+// M1: an address whose home redirect leads to nothing is "answered with a
+// redirect to somewhere that didn't answer", with a row, not "didn't answer".
+func TestFileCheckRedirectToDeadHome(t *testing.T) {
+	dead := closedPort(t)
+	port := loopSite(t, http.RedirectHandler(fmt.Sprintf("http://127.0.0.1:%d/", dead), http.StatusFound))
+	_, store, _, rows := runFileCheckFor(t, []FileAddress{{Scheme: "http", Host: "127.0.0.1", Port: port}}, nil)
+	if len(rows) != 1 || rows[0].RawFingerprint["httpStatus"] != float64(302) {
+		t.Fatalf("rows = %+v", rows)
+	}
+	if s := fileSiteState(t, store, FileAddress{Scheme: "http", Host: "127.0.0.1", Port: port}); s.LastState != FileCheckError || !strings.Contains(s.LastError, "didn't answer") {
+		t.Errorf("remembered = %+v", s)
+	}
+}
+
+// M5: ports that aren't for web pages get no request.
+func TestFileCheckBadPortNotOpened(t *testing.T) {
+	a := FileAddress{Scheme: "http", Host: "127.0.0.1", Port: 6379}
+	_, store, _, rows := runFileCheckFor(t, []FileAddress{a}, nil)
+	if len(rows) != 0 {
+		t.Fatalf("rows = %+v", rows)
+	}
+	if s := fileSiteState(t, store, a); s.LastState != FileCheckNoAnswer || !strings.Contains(s.LastError, "isn't for web pages") {
+		t.Errorf("remembered = %+v", s)
+	}
+}
+
+// I3: a new check clears the last one first; a check that never finishes
+// shows no older summary and no older answers.
+func TestFileCheckStartClearsLastCheck(t *testing.T) {
+	port := loopSite(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, "<title>A</title>") }))
+	a := FileAddress{Scheme: "http", Host: "127.0.0.1", Port: port}
+	_, store, first, _ := runFileCheckFor(t, []FileAddress{a}, nil)
+	if sum, _ := store.FileUploadSummary(); sum.LastCheck == nil || sum.LastCheck.ScanID != first.ID {
+		t.Fatalf("first summary = %+v", sum)
+	}
+	// A second check starts and HOPS stops before it ends.
+	if err := store.BeginFileCheck("second"); err != nil {
+		t.Fatal(err)
+	}
+	sum, _ := store.FileUploadSummary()
+	if sum.LastCheck != nil || sum.CheckScanID != "second" || sum.CheckStartedAt == "" {
+		t.Errorf("after start: %+v", sum)
+	}
+	if s := fileSiteState(t, store, a); s.State != FileStatePending || s.LastState != "" || s.LastStatus != 0 {
+		t.Errorf("old answer kept: %+v", s)
+	}
+	// The first check's summary can't come back in place of the second.
+	if err := store.saveFileCheckSummary(FileCheckSummary{ScanID: first.ID, Kept: 9}); err != nil {
+		t.Fatal(err)
+	}
+	if sum, _ := store.FileUploadSummary(); sum.LastCheck != nil {
+		t.Errorf("an older check's summary shown: %+v", sum.LastCheck)
+	}
+}
+
+// I4: at most 10,000 addresses in all; the rest are counted, not added.
+func TestFileSitesCapped(t *testing.T) {
+	_, store, _ := newLimitsOrchestrator(t)
+	batch := func(from, n int) []FileAddress {
+		var out []FileAddress
+		for i := from; i < from+n; i++ {
+			out = append(out, FileAddress{Host: fmt.Sprintf("a%d.lan", i)})
+		}
+		return out
+	}
+	if n, cut, err := store.SaveFileAddresses(batch(0, 9000)); err != nil || n != 9000 || cut != 0 {
+		t.Fatalf("first: %d %d %v", n, cut, err)
+	}
+	n, cut, err := store.SaveFileAddresses(append(batch(8990, 10), batch(9000, 1500)...))
+	if err != nil || n != 1000 || cut != 500 {
+		t.Errorf("second: new %d, not saved %d, %v; want 1000 and 500 (repeats not counted)", n, cut, err)
+	}
+	sites, _ := store.FileSites()
+	if len(sites) != maxFileSites {
+		t.Errorf("%d remembered", len(sites))
+	}
+	page, err := store.FileSitesPage([]string{FileStatePending}, 9990, 50)
+	if err != nil || len(page) != 10 {
+		t.Errorf("last page: %d %v", len(page), err)
+	}
+	if ok, _ := store.addFoundPath(FileAddress{Host: "a0.lan"}, FileAddress{Scheme: "http", Host: "a0.lan", Path: "/x/"}); ok {
+		t.Error("a found path went past the limit")
 	}
 }
 

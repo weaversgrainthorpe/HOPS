@@ -88,8 +88,13 @@ func ComputeDiff(prev, cur []*Result) (states map[string]string, previous map[st
 			return hp{r.Host, r.Port, r.Hostname}
 		}
 		if isFileRow(r) {
-			// Many sites share one proxy's host and port: the path keeps
-			// /grafana and /pgadmin4 apart.
+			// The remembered address it was checked from: many sites share
+			// one proxy's host and port (the path keeps /grafana and
+			// /pgadmin4 apart), and a bare address may answer on https
+			// in one check and http in the next (still the same site).
+			if a, _ := r.RawFingerprint["address"].(string); a != "" {
+				return hp{"", 0, "address:" + a}
+			}
 			return hp{r.Host, r.Port, "path:" + fileRowPath(r)}
 		}
 		return hp{r.Host, r.Port, ""}

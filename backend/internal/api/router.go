@@ -52,17 +52,20 @@ var spaFS = func() *packedfs.FS {
 type Router struct {
 	// bgMu serialises every load-change-save of backgrounds.json (pictures and their categories), so
 	// two saves at once never silently drop one of them.
-	bgMu           sync.Mutex
-	db             *sql.DB
-	migration      configdoc.MigrationResult // startup v2→v3 outcome; a failure makes config endpoints return 503
-	authService    *auth.Service
-	config         *config.Config
-	settings       *settings.Service
-	mux            *http.ServeMux
-	routes         []string // every registered pattern, recorded by handle()
-	rateLimiter    *RateLimiter
-	lookupLimiter  *RateLimiter  // POST /api/lookup per client (lookup_handlers.go)
-	lookupSlots    chan struct{} // POST /api/lookup: at most this many at once
+	bgMu          sync.Mutex
+	db            *sql.DB
+	migration     configdoc.MigrationResult // startup v2→v3 outcome; a failure makes config endpoints return 503
+	authService   *auth.Service
+	config        *config.Config
+	settings      *settings.Service
+	mux           *http.ServeMux
+	routes        []string // every registered pattern, recorded by handle()
+	rateLimiter   *RateLimiter
+	lookupLimiter *RateLimiter  // POST /api/lookup per client (lookup_handlers.go)
+	lookupSlots   chan struct{} // POST /api/lookup: at most this many at once
+	// fileUploadSlot: one file upload read at a time (each holds up to 5 MiB
+	// of text, twice, while its addresses are picked out).
+	fileUploadSlot chan struct{}
 	backupManager  *database.BackupManager
 	startTime      time.Time
 	bootID         string // random per start (GET /api/health): tells a restart from a long uptime
@@ -354,6 +357,7 @@ func NewRouter(db *sql.DB, authService *auth.Service, cfg *config.Config, settin
 		rateLimiter:      NewRateLimiter(rateLimit, time.Minute),
 		lookupLimiter:    NewRateLimiter(lookupPerMinute, time.Minute),
 		lookupSlots:      make(chan struct{}, lookupAtOnce),
+		fileUploadSlot:   make(chan struct{}, 1),
 		backupManager:    backupManager,
 		startTime:        startTime,
 		bootID:           newBootID(),

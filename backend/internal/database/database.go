@@ -355,6 +355,7 @@ func runMigrations(db *sql.DB) error {
 			nmap_skipped  INTEGER NOT NULL DEFAULT 0,
 			nmap_unreadable INTEGER NOT NULL DEFAULT 0,
 			check_scan_id TEXT NOT NULL DEFAULT '',
+			check_started_at DATETIME,
 			checked_at    DATETIME,
 			check_summary TEXT NOT NULL DEFAULT ''
 		)`,
