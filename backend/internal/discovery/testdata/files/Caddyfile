@@ -1,0 +1,33 @@
+# Synthetic test Caddyfile (example names only).
+{
+	email admin@home.example
+}
+
+immich.home.example {
+	reverse_proxy 172.16.0.23:2283
+}
+
+*.home.example {
+	tls {
+		dns cloudflare {env.CF_API_TOKEN}
+	}
+
+	@postgres host postgres.home.example
+	handle @postgres {
+		handle_path /pgadmin4* {
+			reverse_proxy 172.16.0.24:5050
+		}
+		handle {
+			respond "not here" 404
+		}
+	}
+
+	@grafana host grafana.home.example
+	handle @grafana {
+		reverse_proxy 172.16.0.25:3000
+	}
+
+	log {
+		output file /var/log/caddy/access.log
+	}
+}

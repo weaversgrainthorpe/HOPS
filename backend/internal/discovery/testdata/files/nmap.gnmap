@@ -1,0 +1,4 @@
+# Nmap 7.94 scan initiated Tue Nov 14 10:00:00 2026 as: nmap -sV -oG nmap.gnmap 10.20.0.0/24
+Host: 10.20.0.5 (nas.home.example)	Status: Up
+Host: 10.20.0.5 (nas.home.example)	Ports: 22/open/tcp//ssh//OpenSSH/, 80/open/tcp//http//nginx/, 443/open/tcp//ssl|http//nginx/, 445/open/tcp//microsoft-ds///, 8080/open/tcp//http-alt///, 9999/closed/tcp//abyss///	Ignored State: closed (995)
+# Nmap done at Tue Nov 14 10:00:10 2026 -- 1 IP address (1 host up) scanned in 10.00 seconds
