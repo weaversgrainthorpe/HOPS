@@ -300,7 +300,8 @@ picker and message in HOPS look and read the same.
   certificate.
 - **Your home domain is searched for far more apps.** A scan tries the
   names of about 1,900 apps under it (every app HOPS has an icon for), not
-  about 120, and if it runs out of time it says how many names it checked.
+  about 120, gives each site it finds that app's icon, and if it runs out
+  of time it says how many names it checked.
 - Detectors no longer match on favicon hashes. A detector that only had
   those says so on Settings › Discovery › Detectors.
 - **Edit… on a result** opens the tile dialog before you add it, and

@@ -1,7 +1,11 @@
 package discovery
 
 import (
+	"context"
+	"net/http"
+	"net/http/httptest"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -79,4 +83,57 @@ func TestForwardGuessNamesCount(t *testing.T) {
 		t.Fatal("forwardGuessNames hands out its own list")
 	}
 	t.Logf("%d names (%d curated)", len(b), len(curatedForwardGuesses))
+}
+
+// A site found by a guessed name gets that app's shipped icon when no
+// detector gave one, as a packaged slug the tile shows (RouteTileIcon).
+func TestForwardResultGetsShippedIcon(t *testing.T) {
+	// No detector set: immich.<domain> gets the shipped immich icon.
+	r := buildForwardEnumResult("s", "immich", "home.example", "core/immich", "10.9.9.9", nil)
+	if r.SuggestedIcon != "immich" {
+		t.Fatalf("immich icon = %q, want immich", r.SuggestedIcon)
+	}
+	if _, u := RouteTileIcon(r.SuggestedIcon); u != DashboardIconPrefix+"immich.svg" {
+		t.Fatalf("routed to %q", u)
+	}
+	// An icon-only name (no detector at all).
+	if r := buildForwardEnumResult("s", "2fauth", "home.example", "", "10.9.9.9", nil); r.SuggestedIcon != "2fauth" {
+		t.Fatalf("2fauth icon = %q, want 2fauth", r.SuggestedIcon)
+	}
+	// Only variants ship: the first one, alphabetically.
+	if r := buildForwardEnumResult("s", "dagster", "home.example", "", "10.9.9.9", nil); r.SuggestedIcon != "dagster-dark" {
+		t.Fatalf("dagster icon = %q, want dagster-dark", r.SuggestedIcon)
+	}
+	// No shipped icon: the default stays.
+	if r := buildForwardEnumResult("s", "nosuchapp", "home.example", "", "10.9.9.9", nil); r.SuggestedIcon != "mdi:web" {
+		t.Fatalf("nosuchapp icon = %q, want mdi:web", r.SuggestedIcon)
+	}
+	// A detector's icon wins over the name's.
+	det := httpFingerprintDetector{id: "core/x", name: "X", icon: "proxmox"}
+	if r := buildForwardEnumResult("s", "immich", "home.example", "core/x", "10.9.9.9", []Detector{det}); r.SuggestedIcon != "proxmox" {
+		t.Fatalf("with a detector icon = %q, want proxmox", r.SuggestedIcon)
+	}
+}
+
+// immich.<domain> found by the home-domain step, with no detector matching
+// its page, gets the shipped immich icon.
+func TestForwardEnumFoundNameGetsShippedIcon(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte("<html><head><title>Photos</title></head><body>" + strings.Repeat("x", 4000) + "</body></html>"))
+	}))
+	defer srv.Close()
+	stubForward(t, srv, func(h string) bool { return h == "immich.home.example" }, func(string) bool { return false })
+	res, _, _, _, err := enumerateForwardDomain(context.Background(), "icon", "home.example", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res) != 1 || res[0].Hostname != "immich.home.example" {
+		t.Fatalf("results = %+v, want immich.home.example only", res)
+	}
+	if res[0].SuggestedIcon != "immich" {
+		t.Fatalf("icon = %q, want immich", res[0].SuggestedIcon)
+	}
+	if _, u := SettleResultIcon(res[0], nil); u != DashboardIconPrefix+"immich.svg" {
+		t.Fatalf("tile icon = %q, want the shipped immich icon", u)
+	}
 }

@@ -377,7 +377,7 @@
         <details>
           <summary>How this works</summary>
           HOPS then tries the names of about 1,900 apps, such as <code>jellyfin.home.arpa</code>,
-          and adds any that exist to the scan's results. It gives up after about a minute, and
+          and adds any that exist to the scan's results. It gives up after five minutes, and
           the scan says how many names it checked if time runs out.
         </details>
         {#if domainError}<span class="err">{domainError}</span>{/if}

@@ -51,9 +51,12 @@ const (
 // proxy that hangs can't stall a scan. When it runs out, the scan says how
 // many names were checked (a var so tests can shorten it).
 // Measured (TestForwardEnumFitsBudget): all 1,898 names, every one answered
-// by a fake proxy in 50 ms, with 16 workers, take about 6 s. Twice that,
-// rounded up to the minute, is 60 s.
-var forwardEnumOverallBudget = 60 * time.Second
+// by a fake proxy in 50 ms, with 16 workers, take about 6 s. A slow or
+// half-answering proxy (HTTPS timing out at 2.5 s before HTTP is tried)
+// needs about 1,898 / 16 × 2.5 s ≈ 5 min, and a Pi Zero is slower still, so
+// the budget is the 5-minute cap. The whole scan's own limit (30 min by
+// default) is far above it.
+var forwardEnumOverallBudget = 5 * time.Minute
 
 // axfrPort is the resolver's zone-transfer port (a var so tests can point it
 // at a local listener).
@@ -837,6 +840,14 @@ func buildForwardEnumResult(scanID, sub, domain, detectorID, resolvedIP string, 
 				}
 				break
 			}
+		}
+	}
+
+	// No detector gave an icon: the app's shipped icon, when HOPS has one
+	// for this name (immich.<domain> → immich), as a packaged slug.
+	if icon == "mdi:web" {
+		if slug := forwardShippedIcon(sub); slug != "" {
+			icon = slug
 		}
 	}
 

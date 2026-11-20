@@ -162,35 +162,60 @@ var forwardIconVariant = regexp.MustCompile(`(-(light|dark|white|alt|full|wordma
 // forwardDNSLabel is a name that can be one DNS label.
 var forwardDNSLabel = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
 
+// forwardGuessSet is the built list of names, and the shipped icon for each
+// name that has one.
+type forwardGuessSet struct {
+	names []forwardGuess
+	icons map[string]string // name → Dashboard Icons slug
+}
+
 var forwardGuessesOnce = sync.OnceValue(buildForwardGuessNames)
 
 // forwardGuessNames is every name the home-domain step tries, in order: the
 // curated names first, then the name of each app HOPS ships an icon for, in
 // alphabetical order. The caller may not change the slice it gets.
 func forwardGuessNames() []forwardGuess {
-	return slices.Clone(forwardGuessesOnce())
+	return slices.Clone(forwardGuessesOnce().names)
 }
 
-func buildForwardGuessNames() []forwardGuess {
+// forwardShippedIcon is the shipped Dashboard Icon for a guessed name, by the
+// rule the guesses are made with: the icon of that name ("immich.svg"), else
+// one of its variants ("immich-dark.svg"), first in alphabetical order. ""
+// when HOPS ships none.
+func forwardShippedIcon(sub string) string {
+	return forwardGuessesOnce().icons[sub]
+}
+
+func buildForwardGuessNames() forwardGuessSet {
 	out := slices.Clone(curatedForwardGuesses)
 	seen := make(map[string]bool, len(out))
 	for _, g := range out {
 		seen[g.Sub] = true
 	}
+	icons := map[string]string{}
 	entries, err := fs.ReadDir(assets.DashboardIcons, "dashboard-icons")
 	if err != nil {
 		// The icons are built into HOPS, so this is a broken build;
 		// TestForwardGuessNamesCount catches it before a release.
 		slog.Error("discovery: can't list the built-in icons; the home-domain step tries only the curated names",
 			"component", "discovery", "error", err)
-		return out
+		return forwardGuessSet{names: out, icons: icons}
 	}
 	var names []string
-	for _, e := range entries {
-		n := strings.ToLower(e.Name())
-		n = strings.TrimSuffix(n, path.Ext(n)) // a name with dots left is skipped below
-		n = forwardIconVariant.ReplaceAllString(n, "")
-		if seen[n] || !forwardDNSLabel.MatchString(n) {
+	for _, e := range entries { // ReadDir is in name order
+		file := e.Name()
+		stem := strings.TrimSuffix(file, path.Ext(file)) // a name with dots left is skipped below
+		n := forwardIconVariant.ReplaceAllString(strings.ToLower(stem), "")
+		if !forwardDNSLabel.MatchString(n) {
+			continue
+		}
+		// Only an SVG is a packaged slug a tile can show (RouteTileIcon).
+		if path.Ext(file) == ".svg" {
+			if cur, ok := icons[n]; !ok || (cur != n && strings.ToLower(stem) == n) {
+				icons[n] = stem
+			}
+		}
+		if seen[n] {
 			continue
 		}
 		seen[n] = true
@@ -200,7 +225,7 @@ func buildForwardGuessNames() []forwardGuess {
 	for _, n := range names {
 		out = append(out, forwardGuess{Sub: n})
 	}
-	return out
+	return forwardGuessSet{names: out, icons: icons}
 }
 
 // forwardBudgetWarning is the scan warning when the home-domain step's time

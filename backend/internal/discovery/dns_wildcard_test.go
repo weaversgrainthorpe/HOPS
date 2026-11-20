@@ -262,8 +262,9 @@ func TestForwardEnumBudgetCutIsSaid(t *testing.T) {
 }
 
 // The budget fits the whole list on a Pi-sized worker count, with a proxy
-// that answers every name in 50 ms. The measured time sets the budget
-// (measured x 2, rounded up to the minute, at most 5 minutes).
+// that answers every name in 50 ms, with room to spare: the measured time
+// (about 6 s) is recorded at forwardEnumOverallBudget, which is set for a
+// slow proxy (about 5 min).
 func TestForwardEnumFitsBudget(t *testing.T) {
 	if testing.Short() {
 		t.Skip("takes several seconds")
