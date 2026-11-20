@@ -8,8 +8,7 @@ import (
 	"strings"
 )
 
-// Background categories (Settings › Backgrounds' "Your categories", and the background picker's Add
-// category), checked as Settings › Icons checks its categories (icons_manage.go):
+// Background categories (Settings › Backgrounds' Manage categories dialog), checked as Settings › Icons checks its categories (icons_manage.go):
 //   - names are trimmed, 1–100 characters, no control characters, and unique ignoring case;
 //   - "Uploads" is the built-in category's name, so it is never a name of your own (Task 48), even
 //     while the built-in one still has its old name "Uploaded";

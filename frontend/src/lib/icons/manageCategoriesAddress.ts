@@ -19,7 +19,10 @@ export function openManageCategoriesFromAddress(open: (reveal: string) => void):
 		if (r.open) open(r.reveal);
 	};
 	onMount(() => from(page.url));
-	afterNavigate(({ to }) => from(to?.url));
+	// The first load is onMount's ('enter' is that same load): opened once.
+	afterNavigate(({ type, to }) => {
+		if (type !== 'enter') from(to?.url);
+	});
 }
 
 /** After the dialog closes: the same address without the request (replacing it in the history). */

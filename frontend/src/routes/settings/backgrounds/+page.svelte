@@ -41,7 +41,7 @@
   let noticeSeq = 0;
   const notice = (text: string) => (notices = [...notices, { id: ++noticeSeq, text }]);
 
-  // Your categories: the shared dialog and delete flow (Settings › Icons uses the same ones).
+  // Manage categories: the shared dialog and delete flow (Settings › Icons uses the same ones).
   let catDeleter = $state<CategoryDeleteDialog | null>(null);
   let catBusy = $state(false);
 

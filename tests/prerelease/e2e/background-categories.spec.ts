@@ -31,7 +31,7 @@ test('Settings › Backgrounds: add a category, upload a picture (into Uploads) 
   await page.goto('/settings/backgrounds');
   // No categories section on the page: one Manage categories button, after Upload and From address.
   await expect(page.locator('[data-category-add-form]')).toHaveCount(0);
-  const addRow = page.getByRole('group', { name: 'Add backgrounds' });
+  const addRow = page.getByRole('group', { name: 'Background actions' });
   await expect(addRow.getByRole('button').last()).toHaveText('Manage categories');
   await addRow.getByRole('button', { name: 'Manage categories' }).click();
   const section = page.getByRole('dialog', { name: 'Background categories' });
@@ -64,7 +64,7 @@ test('Settings › Backgrounds: add a category, upload a picture (into Uploads) 
   await expect(page.getByLabel('Category', { exact: true }).locator('option', { hasText: `${categoryName} (0)` })).toHaveCount(1);
 
   // Upload a picture: it goes into Uploads (Task 95: no upload chooses its category); its Edit… moves it.
-  await expect(page.getByRole('group', { name: 'Add backgrounds' }).getByRole('combobox')).toHaveCount(0);
+  await expect(page.getByRole('group', { name: 'Background actions' }).getByRole('combobox')).toHaveCount(0);
   await expect(page.getByTestId('upload-hint')).toHaveText('Uploads go into Backgrounds › Uploads. To move one to another category, use its Edit…');
   await page.getByLabel('Choose background pictures to upload').setInputFiles({ name: `${pictureName}.png`, mimeType: 'image/png', buffer: PNG });
   await expect(page.getByText('Uploaded 1 background.')).toBeVisible();

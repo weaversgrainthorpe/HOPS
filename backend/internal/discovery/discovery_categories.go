@@ -11,8 +11,8 @@ import (
 	"unicode/utf8"
 )
 
-// Your own discovery categories (Settings › Discovery › Detectors, "Your
-// categories"), stored in discovery_categories beside the built-in ones in
+// Your own discovery categories (Settings › Discovery › Detectors' Manage
+// categories dialog), stored in discovery_categories beside the built-in ones in
 // categories.go. The rules match the Icons and Backgrounds categories:
 //   - a name is unique ignoring case, and can't be a built-in's display name;
 //   - built-ins are locked (no rename, no new icon, no delete);

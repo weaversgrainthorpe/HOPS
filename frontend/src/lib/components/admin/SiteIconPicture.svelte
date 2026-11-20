@@ -3,7 +3,7 @@
    * A site icon's picture (Task 89). With no picture (a built-in or imported fingerprint, an older
    * row, a detector's site icon kept before pictures were) it shows `fallback` (the fingerprint's own
    * icon), else the ? icon: never blank, and never the icon's number. A stored picture that fails to
-   * load shows the plain unavailable mark, "Picture unavailable", as Your categories (Task 82), Settings ›
+   * load shows the plain unavailable mark, "Picture unavailable", as the Manage categories dialog's rows (Task 82), Settings ›
    * Icons and Settings › Backgrounds mark a picture that won't load: never silently another icon.
    */
   import Icon from '@iconify/svelte';

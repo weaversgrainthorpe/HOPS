@@ -9,7 +9,7 @@
    *     the shared InUseDeleteDialog ("Delete anyway"), as a background picture's delete does;
    *   - Delete category: asks once when empty; with icons, asks where they go ("Move icons and delete"),
    *     through the shared CategoryDeleteDialog (Settings › Backgrounds uses it too).
-   * (Editing a category is CategoryEditDialog, opened by Edit… in Your categories, also shared.)
+   * (Editing a category is CategoryEditDialog, opened by Edit… in the Manage categories dialog, also shared.)
    *
    * The caller opens a flow with `edit(icon)`, `remove(icon)` or `removeCategory(category)`
    * (bind:this). Every change reloads the shared icon library, so every list showing it updates.

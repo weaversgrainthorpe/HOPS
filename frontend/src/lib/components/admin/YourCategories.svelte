@@ -77,12 +77,13 @@
 
   const count = (n: number) => `${n} ${n === 1 ? noun.one : noun.many}`;
   const countOf = (c: Category) => (countText ? countText(c) : count(counts.get(c.id) ?? 0));
-  // The category the address names is marked once, when the list first shows it (THE row mark, revealRow).
-  let revealed = false;
+  // The category the address names is marked when the list first shows it (THE row mark, revealRow), and
+  // again whenever the address names another one while the dialog is open.
+  let revealedId = '';
   $effect(() => {
-    if (revealed || !reveal || !loaded) return;
+    if (!reveal || reveal === revealedId || !loaded) return;
     if (![...categories, ...builtIns].some((c) => c.id === reveal)) return;
-    revealed = true;
+    revealedId = reveal;
     void markRow(`[data-category-row="${reveal.replace(/["\\]/g, '\\$&')}"]`);
   });
   // Pictures that failed to load (as the icon and picture lists keep theirs): shown as the unavailable mark.

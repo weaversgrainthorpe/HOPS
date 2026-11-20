@@ -15,7 +15,7 @@ import (
 	"testing"
 )
 
-// Your background categories, checked as Settings › Icons checks its own: names unique ignoring
+// Background categories (the Manage categories dialog), checked as Settings › Icons checks its own: names unique ignoring
 // case, "Uploads" reserved, built-ins fixed, and a category with pictures is only deleted when told
 // where they go.
 func TestBackgroundCategoriesCreateRenameDelete(t *testing.T) {

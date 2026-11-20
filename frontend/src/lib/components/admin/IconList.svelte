@@ -95,7 +95,7 @@
     belowToolbar?: Snippet;
     /** Stacking for the dialogs it opens (above the picker). */
     dialogZ?: string;
-    /** Out: a category is being deleted (Settings › Icons' Your categories shows it busy). */
+    /** Out: a category is being deleted (Settings › Icons' Manage categories dialog shows it busy). */
     categoryBusy?: boolean;
   }
 
@@ -216,7 +216,7 @@
     loadBuiltInNames();
   });
 
-  /** Delete category… from Settings › Icons' Your categories (the shared flow, with where its icons go). */
+  /** Delete category… from Settings › Icons' Manage categories dialog (the shared flow, with where its icons go). */
   export function removeCategory(c: IconCategory) {
     void manage?.removeCategory(c);
   }
@@ -320,7 +320,7 @@
 <section class="block" aria-labelledby={choosing ? 'picker-uploads-heading' : 'uploads-heading'}>
   <h3 id={choosing ? 'picker-uploads-heading' : 'uploads-heading'} class="sub-title">{YOUR_ICONS.name}{#if loaded}{' '}<span class="heading-count">({uploads.length})</span>{/if}</h3>
   <p class="muted small hint">{YOUR_ICONS.hint}.</p>
-  <div class="toolbar" role="group" aria-label="Add icons">
+  <div class="toolbar" role="group" aria-label="Icon actions">
     <UploadButton what="icons" inputLabel="Choose icon images to upload" accept={ICON_UPLOAD_TYPES} {uploading} disabled={!loaded} onfiles={(f) => void handleFiles(f)} />
     <Button variant="secondary" icon="mdi:link-variant" onclick={() => (showFromAddress = !showFromAddress)} disabled={!loaded}>From address</Button>
     <!-- Settings only: THE Manage categories button, in the top row of main buttons (Task 96). -->

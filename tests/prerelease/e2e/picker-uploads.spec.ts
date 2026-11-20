@@ -67,7 +67,7 @@ test('the icon picker: no category choice or Add a category; an upload goes into
   const dlg = page.getByRole('dialog', { name: 'Choose an icon' });
   await expect(dlg.getByRole('list', { name: 'Your icons' }).or(dlg.getByText('No icons of your own yet.', { exact: false })).first()).toBeVisible();
 
-  await expect(dlg.getByRole('group', { name: 'Add icons' }).getByRole('combobox')).toHaveCount(0);
+  await expect(dlg.getByRole('group', { name: 'Icon actions' }).getByRole('combobox')).toHaveCount(0);
   await expect(dlg.locator('[data-category-add-form]')).toHaveCount(0);
   await expect(dlg.getByRole('button', { name: 'Add category' })).toHaveCount(0);
   await expect(dlg.getByTestId('upload-hint')).toHaveText('Uploads go into Your icons › Uploads. To move one to another category, use its Edit…');
@@ -108,7 +108,7 @@ test('the background picker: no category choice or Add a category; an upload goe
   const list = dlg.locator('[data-picture-list]');
   await expect(list.getByRole('heading', { name: /^Your backgrounds/ })).toBeVisible();
 
-  await expect(list.getByRole('group', { name: 'Add backgrounds' }).getByRole('combobox')).toHaveCount(0);
+  await expect(list.getByRole('group', { name: 'Background actions' }).getByRole('combobox')).toHaveCount(0);
   await expect(list.locator('[data-category-add-form]')).toHaveCount(0);
   await expect(list.getByRole('button', { name: 'Add category' })).toHaveCount(0);
   await expect(list.getByTestId('upload-hint')).toHaveText('Uploads go into Backgrounds › Uploads. To move one to another category, use its Edit…');

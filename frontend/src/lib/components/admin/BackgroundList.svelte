@@ -255,7 +255,7 @@
     await Promise.all([loadList(), loadUsage()]);
   }
 
-  /** A category was deleted (Settings › Backgrounds' Your categories): the drop-downs leave it. */
+  /** A category was deleted (Settings › Backgrounds' Manage categories dialog): the drop-downs leave it. */
   export function categoryDeleted(id: string) {
     if (filterCategory === id) filterCategory = '';
   }
@@ -504,7 +504,7 @@
   <section class="block" aria-labelledby={ids.mine}>
     <h3 id={ids.mine} class="sub-title">Your backgrounds{#if loaded}{' '}<span class="heading-count">({mine.length})</span>{/if}</h3>
     <p class="muted small hint">Pictures you uploaded or added From address, for your dashboards, tabs and folders. HOPS keeps them, so they show with no internet.</p>
-    <div class="toolbar" role="group" aria-label="Add backgrounds">
+    <div class="toolbar" role="group" aria-label="Background actions">
       <UploadButton
         what="backgrounds"
         inputLabel="Choose background pictures to upload"

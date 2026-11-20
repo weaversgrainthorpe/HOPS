@@ -2,7 +2,7 @@
   import { errorReason } from '$lib/utils/errors';
   /**
    * THE "Edit category" dialog (owner rulings AI3, Task 82 and Task 85, 2026-11-19), opened by Edit… on a
-   * row of Your categories (YourCategories) on Settings › Icons, Settings › Backgrounds and Settings ›
+   * row of the Manage categories dialog (CategoryManagerDialog › YourCategories) on Settings › Icons, Settings › Backgrounds and Settings ›
    * Discovery › Detectors, and straight after Add category there (the add form asks the Name only; an
    * icon can be chosen here, and Cancel leaves the new category with no icon): the same dialog for all
    * three, laid out as the Edit picture dialog (EditPictureDialog).

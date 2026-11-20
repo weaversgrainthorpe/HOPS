@@ -814,8 +814,8 @@ describe('Settings › Backgrounds has no category choice for uploads: every upl
 	it('no category choice; the line says where uploads go and how to move one; an upload goes into "uploaded" whatever the Category filter shows', async () => {
 		api.uploadBackground.mockResolvedValue({ id: 'n1', url: '/backgrounds/n1.png', name: 'one', category: 'uploaded' });
 		await shown();
-		// The Add backgrounds row is Upload backgrounds, From address and Manage categories: no drop-down.
-		expect(within(screen.getByRole('group', { name: 'Add backgrounds' })).queryByRole('combobox')).toBeNull();
+		// The Background actions row is Upload backgrounds, From address and Manage categories: no drop-down.
+		expect(within(screen.getByRole('group', { name: 'Background actions' })).queryByRole('combobox')).toBeNull();
 		expect(document.getElementById('backgrounds-upload-into')).toBeNull();
 		expect(screen.getByTestId('upload-hint').textContent).toBe('Uploads go into Backgrounds › Uploads. To move one to another category, use its Edit…');
 		await fireEvent.change(screen.getByRole('combobox', { name: 'Category' }), { target: { value: 'servers' } });
@@ -847,7 +847,7 @@ describe('Settings › Backgrounds: Manage categories', () => {
 	};
 	// THE Manage categories dialog (Task 96): opened by the button beside the upload buttons.
 	const openManager = async () => {
-		const btn = await within(await screen.findByRole('group', { name: 'Add backgrounds' })).findByRole('button', { name: 'Manage categories' });
+		const btn = await within(await screen.findByRole('group', { name: 'Background actions' })).findByRole('button', { name: 'Manage categories' });
 		if (!screen.queryByRole('dialog', { name: 'Background categories' })) await fireEvent.click(btn);
 		return screen.findByRole('dialog', { name: 'Background categories' });
 	};
@@ -1010,7 +1010,7 @@ describe('Settings › Backgrounds: Manage categories', () => {
 	it('the button sits after Upload and From address; there is no categories section on the page; built-ins are read-only in the dialog', async () => {
 		api.getBackgrounds.mockResolvedValue(withMine());
 		render(Page);
-		const row = await screen.findByRole('group', { name: 'Add backgrounds' });
+		const row = await screen.findByRole('group', { name: 'Background actions' });
 		await waitFor(() => expect(within(row).getAllByRole('button').map((b) => b.textContent?.trim()).slice(-2)).toEqual(['From address', 'Manage categories']));
 		expect(screen.queryByRole('list', { name: 'Your categories' })).toBeNull();
 		expect(document.querySelector('[data-category-add-form]')).toBeNull();

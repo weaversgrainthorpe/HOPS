@@ -6,6 +6,7 @@
   import { addIconCategory, loadIconLibrary, reloadIconLibrary, saveIconCategory, iconLibrary } from '$lib/icons/iconLibrary';
   import { openManageCategoriesFromAddress, clearManageCategoriesAddress } from '$lib/icons/manageCategoriesAddress';
   import { sortedCategories } from '$lib/utils/categoryOrder';
+  import { errorReason } from '$lib/utils/errors';
   import { categoryCounts, userCategories } from '$lib/icons/iconManage';
   import { builtInIcons } from '$lib/icons/builtInIcons';
   import { packagedCounts } from '$lib/icons/packagedIcons';
@@ -70,7 +71,7 @@
     save={saveIconCategory}
     ondelete={(c) => list?.removeCategory(c as (typeof mine)[number])}
     onclose={closeManager}
-    loadError={loadFailed ? (lib.error ?? 'unknown problem') : ''}
+    loadError={loadFailed ? errorReason(lib.error) : ''}
     onretry={loadIconLibrary}
   />
 {/if}

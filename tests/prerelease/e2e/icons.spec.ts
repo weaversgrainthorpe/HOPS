@@ -22,7 +22,7 @@ async function openIcons(page: Page) {
 	await page.goto('/settings/icons');
 	await expect(page.getByRole('heading', { name: 'Icons', level: 2, exact: true })).toBeVisible();
 	// Manage categories sits in the top row, after Upload icons and From address (Task 96).
-	await expect(page.getByRole('group', { name: 'Add icons' }).getByRole('button').last()).toHaveText('Manage categories');
+	await expect(page.getByRole('group', { name: 'Icon actions' }).getByRole('button').last()).toHaveText('Manage categories');
 }
 
 test.describe('Settings › Icons', () => {
@@ -86,7 +86,7 @@ test.describe('Settings › Icons', () => {
 		const name = `up1-${tag()}`;
 		await openIcons(page);
 		// No upload chooses its category (Task 95): the line says where it goes and how to move one.
-		await expect(page.getByRole('group', { name: 'Add icons' }).getByRole('combobox')).toHaveCount(0);
+		await expect(page.getByRole('group', { name: 'Icon actions' }).getByRole('combobox')).toHaveCount(0);
 		await expect(page.getByTestId('upload-hint')).toHaveText('Uploads go into Your icons › Uploads. To move one to another category, use its Edit…');
 		await page.getByLabel('Choose icon images to upload').setInputFiles(png(`${name}.png`));
 		await expect(page.getByRole('status').filter({ hasText: 'Uploaded 1 icon.' })).toBeVisible();

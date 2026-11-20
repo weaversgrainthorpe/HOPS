@@ -416,7 +416,7 @@
             <div class="feature">
               <Icon icon="mdi:shape-outline" width="24" />
               <div>
-                <strong>Your icon and background categories</strong>
+                <strong>Icon and background categories</strong>
                 <p>Every category can have its own icon (optional). To add your own, click <strong>Manage categories</strong> at the top of Settings › Icons or Settings › Backgrounds, then type a name and click Add category; Edit category then opens, where you can choose an icon, or leave it with none. Edit… changes a category's name and icon (No icon removes it); Delete deletes it. The two lists are separate from each other.</p>
               </div>
             </div>

@@ -13,7 +13,7 @@ import (
 //   GET    /api/discovery/categories            the merged list (built-in, then yours), each with its uses
 //   POST   /api/discovery/categories            add one of yours {name, icon}
 //   PATCH  /api/discovery/categories/{slug}     edit it {name, icon} (either may be left out)
-// Your categories can have their own icon (optional, Task 87), checked as a detector's icon is: one
+// Your own categories (the Manage categories dialog) can have their own icon (optional, Task 87), checked as a detector's icon is: one
 // that draws. None sent on create, or "", is no icon; on edit a missing icon changes nothing and ""
 // clears it.
 //   DELETE /api/discovery/categories/{slug}     delete; ?moveTo=<slug> says where its uses go

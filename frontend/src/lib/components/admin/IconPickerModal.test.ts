@@ -149,7 +149,7 @@ describe('IconPickerModal: the Settings › Icons list, in choose mode', () => {
 		expect(link.getAttribute('target')).toBe('_blank');
 		expect(link.closest('p')!.textContent!.trim()).toBe('Manage categories in Settings › Icons');
 		expect(screen.queryByRole('button', { name: 'Manage categories' })).toBeNull();
-		expect(within(screen.getByRole('group', { name: 'Add icons' })).queryByRole('combobox')).toBeNull();
+		expect(within(screen.getByRole('group', { name: 'Icon actions' })).queryByRole('combobox')).toBeNull();
 		expect(document.querySelector('[data-category-add-form]')).toBeNull();
 		expect(screen.queryByText('Add a category')).toBeNull();
 		expect(screen.queryByRole('button', { name: 'Add category' })).toBeNull();

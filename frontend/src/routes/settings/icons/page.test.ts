@@ -117,7 +117,7 @@ beforeEach(() => {
 /** THE Manage categories dialog (Task 96): opened by the button beside Upload icons; its list of your categories. */
 async function openManager(): Promise<HTMLElement> {
 	await screen.findByRole('list', { name: 'Your icons' });
-	await fireEvent.click(within(screen.getByRole('group', { name: 'Add icons' })).getByRole('button', { name: 'Manage categories' }));
+	await fireEvent.click(within(screen.getByRole('group', { name: 'Icon actions' })).getByRole('button', { name: 'Manage categories' }));
 	const dlg = await screen.findByRole('dialog', { name: 'Icon categories' });
 	return within(dlg).findByRole('list', { name: 'Your categories' });
 }
@@ -535,8 +535,8 @@ describe('/settings/icons', () => {
 	it('has no category choice for uploads (Task 95: every upload goes into Uploads), and says where uploads go and how to move one', async () => {
 		render(Page);
 		await screen.findByRole('list', { name: 'Your icons' });
-		// The Add icons row is Upload icons, From address and Manage categories: no drop-down.
-		expect(within(screen.getByRole('group', { name: 'Add icons' })).queryByRole('combobox')).toBeNull();
+		// The Icon actions row is Upload icons, From address and Manage categories: no drop-down.
+		expect(within(screen.getByRole('group', { name: 'Icon actions' })).queryByRole('combobox')).toBeNull();
 		expect(document.getElementById('icons-upload-into')).toBeNull();
 		expect(screen.getByTestId('upload-hint').textContent).toBe('Uploads go into Your icons › Uploads. To move one to another category, use its Edit…');
 	});
@@ -1017,7 +1017,7 @@ describe('Settings › Icons: Manage categories', () => {
 	it('the button sits in the top row, after Upload icons and From address; there is no categories section on the page', async () => {
 		render(Page);
 		await screen.findByRole('list', { name: 'Your icons' });
-		const row = screen.getByRole('group', { name: 'Add icons' });
+		const row = screen.getByRole('group', { name: 'Icon actions' });
 		const buttons = within(row).getAllByRole('button').map((b) => b.textContent?.trim());
 		expect(buttons.slice(-2)).toEqual(['From address', 'Manage categories']);
 		expect(within(row).getByRole('button', { name: 'Manage categories' }).querySelector('svg, [data-icon]')).toBeTruthy();
@@ -1071,6 +1071,53 @@ describe('Settings › Icons: Manage categories', () => {
 		expect(row.textContent).toContain('Spare');
 		await fireEvent.click(within(dlg).getByRole('button', { name: /close/i }));
 		expect(goto).toHaveBeenCalledWith('/settings/icons', { replaceState: true, noScroll: true, keepFocus: true });
+	});
+
+	it('Escape closes it and focus goes back to the Manage categories button; Escape in Edit… closes only Edit category', async () => {
+		render(Page);
+		await screen.findByRole('list', { name: 'Your icons' });
+		const btn = within(screen.getByRole('group', { name: 'Icon actions' })).getByRole('button', { name: 'Manage categories' });
+		btn.focus();
+		await fireEvent.click(btn);
+		const dlg = await screen.findByRole('dialog', { name: 'Icon categories' });
+		await within(dlg).findByRole('list', { name: 'Your categories' });
+		// Edit… opens over it; Escape closes only Edit category.
+		await fireEvent.click(within(dlg).getByRole('button', { name: 'Edit category Spare' }));
+		const edit = await screen.findByRole('dialog', { name: 'Edit category' });
+		await fireEvent.keyDown(edit, { key: 'Escape' });
+		await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Edit category' })).toBeNull());
+		expect(managerOpen()).toBeTruthy();
+		// Escape on the manager closes it, and focus is back on the button that opened it.
+		await fireEvent.keyDown(managerOpen()!, { key: 'Escape' });
+		await waitFor(() => expect(managerOpen()).toBeNull());
+		await waitFor(() => expect(document.activeElement).toBe(btn));
+	});
+
+	it('a failed list with no reason given says the shared "HOPS didn\'t say why", never a made-up reason', async () => {
+		render(Page);
+		await screen.findByRole('list', { name: 'Your icons' });
+		const { iconLibrary } = await import('$lib/icons/iconLibrary');
+		iconLibrary.update((l) => ({ ...l, state: 'failed', error: null }));
+		await fireEvent.click(within(screen.getByRole('group', { name: 'Icon actions' })).getByRole('button', { name: 'Manage categories' }));
+		const dlg = await screen.findByRole('dialog', { name: 'Icon categories' });
+		expect(dlg.textContent).toContain("HOPS didn't say why");
+		expect(dlg.textContent).not.toContain('unknown problem');
+	});
+
+	it('opens once on the first load, and a later address naming another category marks that row too, with the dialog open', async () => {
+		setUrl('http://localhost/settings/icons?manage=categories&category=spare');
+		render(Page);
+		const dlg = await screen.findByRole('dialog', { name: 'Icon categories' });
+		await waitFor(() => expect(dlg.querySelector('[data-category-row="spare"]')?.hasAttribute('data-revealed')).toBe(true));
+		// The router's own first-load call ('enter') is the same load: no second opening.
+		for (const cb of navigated.cbs) cb({ type: 'enter', to: { url: new URL('http://localhost/settings/icons?manage=categories&category=mine') } } as never);
+		await new Promise((r) => setTimeout(r, 20));
+		expect(dlg.querySelector('[data-category-row="mine"]')?.hasAttribute('data-revealed')).toBe(false);
+		expect(screen.getAllByRole('dialog', { name: 'Icon categories' })).toHaveLength(1);
+		// A later visit naming another category (Locate again) marks it, in the same open dialog.
+		for (const cb of navigated.cbs) cb({ type: 'goto', to: { url: new URL('http://localhost/settings/icons?manage=categories&category=mine') } } as never);
+		await waitFor(() => expect(dlg.querySelector('[data-category-row="mine"]')?.hasAttribute('data-revealed')).toBe(true));
+		expect(screen.getByRole('dialog', { name: 'Icon categories' })).toBe(dlg);
 	});
 
 	it('Locate in an in-use question closes it and opens the dialog on the category (also when already on this page)', async () => {

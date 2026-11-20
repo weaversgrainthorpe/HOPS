@@ -210,7 +210,7 @@ describe("the picker's categories", () => {
     expect(document.querySelectorAll('[data-category-add-form]')).toHaveLength(0);
     expect(screen.queryByText('Add a category')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Add category' })).toBeNull();
-    expect(within(screen.getByRole('group', { name: 'Add backgrounds' })).queryByRole('combobox')).toBeNull();
+    expect(within(screen.getByRole('group', { name: 'Background actions' })).queryByRole('combobox')).toBeNull();
     expect(screen.queryByRole('button', { name: /^Rename/ })).toBeNull();
     expect(screen.queryByRole('button', { name: /Delete category/ })).toBeNull();
     const link = document.querySelector('[data-manage-link="backgrounds"]')!;

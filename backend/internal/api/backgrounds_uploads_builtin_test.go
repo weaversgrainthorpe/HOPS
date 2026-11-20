@@ -196,6 +196,13 @@ func TestBackgroundUploadsNameClash(t *testing.T) {
 			if !ok || n.Level != "warning" || n.ID != noticeBgUploadsTaken || !n.Sticky {
 				t.Fatalf("want the sticky clash notice, got %+v %v", n, ok)
 			}
+			// It says where the fix is: the Manage categories dialog (Task 96), never a removed section.
+			if want := `open Settings › Backgrounds, click Manage categories at the top of the page, then click Edit… beside "uploads" and give it another name.`; !strings.Contains(n.Text, want) {
+				t.Fatalf("clash notice = %q, want it to contain %q", n.Text, want)
+			}
+			if strings.Contains(n.Text, "Your background categories") {
+				t.Fatalf("clash notice names the removed section: %q", n.Text)
+			}
 			// It can't be dismissed while the clash lasts: the dismissal is refused, and even a
 			// dismissal on record never hides it.
 			if code, _ := c.do("POST", "/api/notices/"+noticeBgUploadsTaken+"/dismiss", nil); code < 400 {
