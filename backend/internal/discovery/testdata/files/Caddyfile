@@ -4,7 +4,7 @@
 }
 
 immich.home.example {
-	reverse_proxy 172.16.0.23:2283
+	reverse_proxy 10.20.0.123:2283
 }
 
 *.home.example {
@@ -15,7 +15,7 @@ immich.home.example {
 	@postgres host postgres.home.example
 	handle @postgres {
 		handle_path /pgadmin4* {
-			reverse_proxy 172.16.0.24:5050
+			reverse_proxy 10.20.0.124:5050
 		}
 		handle {
 			respond "not here" 404
@@ -24,7 +24,7 @@ immich.home.example {
 
 	@grafana host grafana.home.example
 	handle @grafana {
-		reverse_proxy 172.16.0.25:3000
+		reverse_proxy 10.20.0.125:3000
 	}
 
 	log {

@@ -11,6 +11,8 @@ package discovery
 import (
 	"context"
 	"encoding/xml"
+	"errors"
+	"io"
 	"net"
 	"net/netip"
 	"net/url"
@@ -33,19 +35,32 @@ type FileAddress struct {
 
 // Extracted is what ExtractAddresses found in a text.
 type Extracted struct {
-	Addresses []FileAddress // unique, in first-seen order, credentials/query/fragment already dropped
+	Addresses []FileAddress // unique, in first-seen order, credentials/query/fragment already dropped; at most maxFileAddresses
 	Paths     []string      // unique path-like words ("/pgadmin4"), at most 50
-	NmapOther int           // nmap open ports that are not web services
+	NmapOther int           // nmap open ports that are not web services (TCP and UDP)
+	// NotRead counts the addresses past the caps that were not read: past
+	// maxFileAddresses in all, or past maxNmapWebPortsPerHost on one nmap
+	// host. The caller must say so ("n more addresses in the file weren't
+	// read"). Repeats of one cut address are counted once (as far as
+	// maxFileOverflowTracked distinct ones; beyond that each is counted).
+	NotRead int
+	// NmapSkipped counts nmap hosts with open ports but no usable IP address.
+	NmapSkipped int
+	// NmapUnreadable: the text looked like nmap XML (-oX) but could not be
+	// read as nmap results, so only the addresses in its text were used.
+	NmapUnreadable bool
 }
 
 // KeepResult splits addresses into the home ones (Kept) and the rest.
-// LookupFailed and NotLookedUp say how many of the Ignored ones were not
-// judged on their answer: the name lookup failed or timed out, or it never
-// ran (past the name cap, or ctx ended). The caller must say so; they are
-// not "not on your home network".
+// LookupFailed, NoAddress and NotLookedUp say how many of the Ignored ones
+// were not judged on a home or public answer: the name lookup failed or timed
+// out, it answered with no address at all, or it never ran (past the name
+// cap, or ctx ended). The caller must say so; they are not "not on your home
+// network".
 type KeepResult struct {
 	Kept, Ignored []FileAddress
 	LookupFailed  int // Ignored because the name lookup failed or timed out
+	NoAddress     int // Ignored because the name looked up to no address at all
 	NotLookedUp   int // Ignored because the lookup never ran (name cap, or ctx ended)
 }
 
@@ -55,6 +70,20 @@ const (
 	fileLookupWorkers  = 16
 	fileLookupTimeout  = 500 * time.Millisecond
 	maxFileLookupNames = 10000
+	// maxFileAddresses: the most distinct addresses read from one file. The
+	// rest are counted (Extracted.NotRead), never collected.
+	maxFileAddresses = 10000
+	// maxNmapWebPortsPerHost: the most web ports read for one nmap host.
+	maxNmapWebPortsPerHost = 16
+	// maxNmapAddrsPerHost: nmap writes one ipv4 and one ipv6 per host; more
+	// are not read.
+	maxNmapAddrsPerHost = 4
+	// maxFileOverflowTracked: how many distinct cut addresses are remembered
+	// so a repeat is not counted twice (bounded memory).
+	maxFileOverflowTracked = 100000
+	// fileScanChunk: the text is scanned in pieces of about this size, cut
+	// at white space, so no match list ever grows with the file.
+	fileScanChunk = 64 << 10
 )
 
 // fileDNSPacer is the pacer KeepHome waits on before every name lookup: the
@@ -104,37 +133,91 @@ var fileSystemDirs = map[string]bool{
 // ExtractAddresses finds the web addresses in text. nmap results (-oX or
 // -oG) are read as host and open-port pairs; anything else, including nmap
 // XML that does not parse strictly, gets the generic text scan.
+//
+// Bounded: at most maxFileAddresses distinct addresses are read (the rest
+// are counted in NotRead), and the text is scanned in pieces, so memory does
+// not grow with the number of addresses in the file.
 func ExtractAddresses(text string) Extracted {
 	if strings.Contains(text, "<nmaprun") {
-		if addrs, other, err := parseNmapXML(text); err == nil {
-			return Extracted{Addresses: addrs, NmapOther: other}
+		if ex, err := parseNmapXML(text); err == nil {
+			return ex
 		}
+		ex := scanText(text)
+		ex.NmapUnreadable = true
+		return ex
 	}
 	if isNmapGrepable(text) {
-		addrs, other := parseNmapGrepable(text)
-		return Extracted{Addresses: addrs, NmapOther: other}
+		return parseNmapGrepable(text)
 	}
 	return scanText(text)
 }
 
-// addrSet collects unique addresses in first-seen order.
+// addrSet collects unique addresses in first-seen order, at most
+// maxFileAddresses; a new address past that is counted in notRead.
 type addrSet struct {
-	seen map[FileAddress]bool
-	list []FileAddress
+	seen     map[FileAddress]bool
+	list     []FileAddress
+	overflow map[FileAddress]bool
+	notRead  int
 }
 
 func (s *addrSet) add(a FileAddress) {
 	if s.seen == nil {
 		s.seen = map[FileAddress]bool{}
 	}
-	if !s.seen[a] {
-		s.seen[a] = true
-		s.list = append(s.list, a)
+	if s.seen[a] {
+		return
+	}
+	if len(s.list) >= maxFileAddresses {
+		s.cut(a)
+		return
+	}
+	s.seen[a] = true
+	s.list = append(s.list, a)
+}
+
+// cut counts an address that was not read (once, while the overflow memory lasts).
+func (s *addrSet) cut(a FileAddress) {
+	if s.overflow == nil {
+		s.overflow = map[FileAddress]bool{}
+	}
+	if s.overflow[a] {
+		return
+	}
+	if len(s.overflow) < maxFileOverflowTracked {
+		s.overflow[a] = true
+	}
+	s.notRead++
+}
+
+// fileChunks cuts text into pieces of about fileScanChunk bytes, each ending
+// just after a white-space byte (no address, URL or path word holds white
+// space, so none is split; a piece with no white space at all is cut hard).
+func fileChunks(text string, yield func(chunk string)) {
+	for len(text) > 0 {
+		n := len(text)
+		if n > fileScanChunk {
+			n = fileScanChunk
+			if k := strings.LastIndexAny(text[:n], " \t\r\n\f\v"); k > 0 {
+				n = k + 1
+			}
+		}
+		yield(text[:n])
+		text = text[n:]
 	}
 }
 
 func scanText(text string) Extracted {
 	var set addrSet
+	paths := pathCollector{seen: map[string]bool{}}
+	fileChunks(text, func(chunk string) {
+		scanChunk(chunk, &set)
+		paths.collect(chunk)
+	})
+	return Extracted{Addresses: set.list, Paths: paths.out, NotRead: set.notRead}
+}
+
+func scanChunk(text string, set *addrSet) {
 	// URLs first; their spans are blanked so their host is not found again
 	// as a bare word.
 	rest := []byte(text)
@@ -166,7 +249,6 @@ func scanText(text string) Extracted {
 			set.add(a)
 		}
 	}
-	return Extracted{Addresses: set.list, Paths: pathWords(text)}
 }
 
 // parseFileURL turns one matched URL into an address, dropping the
@@ -188,14 +270,44 @@ func parseFileURL(raw string) (FileAddress, bool) {
 			return FileAddress{}, false
 		}
 	}
-	path := u.Path
+	// The path is kept escaped, cut at the first ";" (path parameters such
+	// as ;jsessionid= carry secrets). A decoded control character refuses
+	// the address, so a stored path never holds CR/LF, "?" or "#" and can
+	// never turn back into a query when it is put after a host.
+	path := u.EscapedPath()
+	if k := strings.IndexByte(path, ';'); k >= 0 {
+		path = path[:k]
+	}
+	if !safeFilePath(path) {
+		return FileAddress{}, false
+	}
 	if path == "/" {
 		path = ""
 	}
 	if a, err := netip.ParseAddr(host); err == nil {
-		host = a.Unmap().String()
+		host = a.WithZone("").Unmap().String()
 	}
 	return FileAddress{Scheme: strings.ToLower(u.Scheme), Host: host, Port: port, Path: path}, true
+}
+
+// safeFilePath: an escaped path with no raw "?", "#" or ";" and no control
+// character, raw or once decoded.
+func safeFilePath(p string) bool {
+	if strings.ContainsAny(p, "?#;") {
+		return false
+	}
+	dec, err := url.PathUnescape(p)
+	if err != nil {
+		return false
+	}
+	for _, s := range []string{p, dec} {
+		for _, r := range s {
+			if r < 0x20 || r == 0x7f {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 // hostToken judges one name[:port] word found at b[i:j].
@@ -289,25 +401,31 @@ func parsePort(s string) int {
 	return p
 }
 
-// pathWords gathers the unique path-like words ("/pgadmin4"), at most
-// maxFilePathWords. A trailing "*" or "/" is dropped. File paths (deeper than
-// two segments, or under a system folder like /etc) are skipped.
-func pathWords(text string) []string {
-	var out []string
-	seen := map[string]bool{}
+// pathCollector gathers the unique path-like words ("/pgadmin4"), at most
+// maxFilePathWords, chunk by chunk. A trailing "*" or "/" is dropped. File
+// paths (deeper than two segments, or under a system folder like /etc) are
+// skipped.
+type pathCollector struct {
+	out  []string
+	seen map[string]bool
+}
+
+func (c *pathCollector) collect(text string) {
+	if len(c.out) >= maxFilePathWords {
+		return
+	}
 	for _, m := range filePathRe.FindAllStringSubmatch(text, -1) {
 		p := strings.TrimSuffix(m[1], "/")
 		segs := strings.Split(p[1:], "/")
-		if len(segs) > 2 || (len(segs) == 2 && fileSystemDirs[segs[0]]) || p == "" || seen[p] {
+		if len(segs) > 2 || (len(segs) == 2 && fileSystemDirs[segs[0]]) || p == "" || c.seen[p] {
 			continue
 		}
-		seen[p] = true
-		out = append(out, p)
-		if len(out) == maxFilePathWords {
-			break
+		c.seen[p] = true
+		c.out = append(c.out, p)
+		if len(c.out) == maxFilePathWords {
+			return
 		}
 	}
-	return out
 }
 
 // webServiceNames are nmap service names for web pages.
@@ -351,97 +469,159 @@ func nmapHost(addr string) (string, bool) {
 	if err != nil {
 		return "", false
 	}
-	return a.Unmap().String(), true
+	return a.WithZone("").Unmap().String(), true
 }
 
-type nmapXMLRun struct {
-	Hosts []struct {
-		Addresses []struct {
-			Addr string `xml:"addr,attr"`
-			Type string `xml:"addrtype,attr"`
-		} `xml:"address"`
-		Ports []struct {
-			Protocol string `xml:"protocol,attr"`
-			PortID   int    `xml:"portid,attr"`
-			State    struct {
-				State string `xml:"state,attr"`
-			} `xml:"state"`
-			Service struct {
-				Name   string `xml:"name,attr"`
-				Tunnel string `xml:"tunnel,attr"`
-			} `xml:"service"`
-		} `xml:"ports>port"`
-	} `xml:"host"`
+type nmapXMLHost struct {
+	Addresses []struct {
+		Addr string `xml:"addr,attr"`
+		Type string `xml:"addrtype,attr"`
+	} `xml:"address"`
+	Ports []struct {
+		Protocol string `xml:"protocol,attr"`
+		PortID   int    `xml:"portid,attr"`
+		State    struct {
+			State string `xml:"state,attr"`
+		} `xml:"state"`
+		Service struct {
+			Name   string `xml:"name,attr"`
+			Tunnel string `xml:"tunnel,attr"`
+		} `xml:"service"`
+	} `xml:"ports>port"`
 }
 
-// parseNmapXML reads nmap -oX. The decoder is strict with no entity table:
-// a DOCTYPE is skipped as a directive, and any entity it declares is an
-// error (never expanded), so the caller falls back to the text scan.
-func parseNmapXML(text string) ([]FileAddress, int, error) {
+// nmapHostPorts adds one nmap host's open ports: web ones as addresses (at
+// most maxNmapWebPortsPerHost per host, the rest counted as not read),
+// other open ones (TCP or UDP) to NmapOther.
+type nmapHostPorts struct {
+	hosts    []string
+	webPorts int
+}
+
+func (h *nmapHostPorts) port(ex *Extracted, set *addrSet, proto string, port int, service string) {
+	if proto == "udp" {
+		ex.NmapOther++
+		return
+	}
+	if proto != "tcp" {
+		return
+	}
+	if len(h.hosts) == 0 {
+		return
+	}
+	if _, ok := nmapWebAddress(h.hosts[0], port, service); !ok {
+		ex.NmapOther++
+		return
+	}
+	for _, host := range h.hosts {
+		a, _ := nmapWebAddress(host, port, service)
+		if h.webPorts >= maxNmapWebPortsPerHost {
+			set.cut(a)
+			continue
+		}
+		set.add(a)
+	}
+	h.webPorts++
+}
+
+// parseNmapXML reads nmap -oX one <host> at a time (bounded memory). The
+// decoder is strict with no entity table: a DOCTYPE is skipped as a
+// directive, and any entity it declares is an error (never expanded), so the
+// caller falls back to the text scan.
+func parseNmapXML(text string) (Extracted, error) {
 	d := xml.NewDecoder(strings.NewReader(text))
 	d.Strict = true
 	d.Entity = nil
-	var run nmapXMLRun
-	if err := d.Decode(&run); err != nil {
-		return nil, 0, err
-	}
+	var ex Extracted
 	var set addrSet
-	other := 0
-	for _, h := range run.Hosts {
-		var hosts []string
+	sawRun := false
+	for {
+		tok, err := d.Token()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return Extracted{}, err
+		}
+		se, ok := tok.(xml.StartElement)
+		if !ok {
+			continue
+		}
+		switch se.Name.Local {
+		case "nmaprun":
+			sawRun = true
+			continue
+		case "host":
+		default:
+			continue
+		}
+		var h nmapXMLHost
+		if err := d.DecodeElement(&h, &se); err != nil {
+			return Extracted{}, err
+		}
+		var hp nmapHostPorts
 		for _, a := range h.Addresses {
-			if a.Type == "ipv4" || a.Type == "ipv6" {
+			if (a.Type == "ipv4" || a.Type == "ipv6") && len(hp.hosts) < maxNmapAddrsPerHost {
 				if host, ok := nmapHost(a.Addr); ok {
-					hosts = append(hosts, host)
+					hp.hosts = append(hp.hosts, host)
 				}
 			}
 		}
+		open := 0
 		for _, p := range h.Ports {
-			if p.Protocol != "tcp" || p.State.State != "open" || parsePort(strconv.Itoa(p.PortID)) == 0 {
+			if p.State.State != "open" || parsePort(strconv.Itoa(p.PortID)) == 0 {
 				continue
 			}
+			open++
 			service := p.Service.Name
 			if p.Service.Tunnel == "ssl" && service != "" {
 				service = "ssl/" + service
 			}
-			web := false
-			for _, host := range hosts {
-				if a, ok := nmapWebAddress(host, p.PortID, service); ok {
-					set.add(a)
-					web = true
-				}
-			}
-			if !web && len(hosts) > 0 {
-				other++
-			}
+			hp.port(&ex, &set, p.Protocol, p.PortID, service)
+		}
+		if len(hp.hosts) == 0 && open > 0 {
+			ex.NmapSkipped++
 		}
 	}
-	return set.list, other, nil
+	if !sawRun {
+		return Extracted{}, errors.New("no <nmaprun> element")
+	}
+	ex.Addresses, ex.NotRead = set.list, set.notRead
+	return ex, nil
 }
 
-var nmapGrepHostRe = regexp.MustCompile(`(?m)^Host:\s`)
+var (
+	// nmap's own -oG header and a host line with its ports.
+	nmapGrepHeaderRe = regexp.MustCompile(`(?m)^# Nmap \S+ scan initiated `)
+	nmapGrepPortsRe  = regexp.MustCompile(`(?m)^Host: \S+.*\tPorts: `)
+)
 
+// isNmapGrepable: nmap's real -oG markers, its header and a "Host: … Ports:"
+// line. A notes file that merely mentions "# Nmap" or "Host:" gets the
+// generic text scan.
 func isNmapGrepable(text string) bool {
-	return strings.Contains(text, "# Nmap") && nmapGrepHostRe.MatchString(text)
+	return nmapGrepHeaderRe.MatchString(text) && nmapGrepPortsRe.MatchString(text)
 }
 
 // parseNmapGrepable reads nmap -oG: "Host: <ip> (<name>)\tPorts: 80/open/tcp//http///, …".
-func parseNmapGrepable(text string) ([]FileAddress, int) {
+func parseNmapGrepable(text string) Extracted {
+	var ex Extracted
 	var set addrSet
-	other := 0
+	webPorts := map[string]int{}
 	for line := range strings.Lines(text) {
 		if !strings.HasPrefix(line, "Host:") {
 			continue
 		}
 		fields := strings.Split(strings.TrimRight(line, "\r\n"), "\t")
 		hf := strings.Fields(strings.TrimPrefix(fields[0], "Host:"))
-		if len(hf) == 0 {
-			continue
+		hp := nmapHostPorts{}
+		if len(hf) > 0 {
+			if host, ok := nmapHost(hf[0]); ok {
+				hp.hosts = []string{host}
+				hp.webPorts = webPorts[host]
+			}
 		}
-		host, ok := nmapHost(hf[0])
-		if !ok {
-			continue
-		}
+		open := 0
 		for _, f := range fields[1:] {
 			ports, ok := strings.CutPrefix(strings.TrimSpace(f), "Ports:")
 			if !ok {
@@ -449,22 +629,27 @@ func parseNmapGrepable(text string) ([]FileAddress, int) {
 			}
 			for _, entry := range strings.Split(ports, ",") {
 				parts := strings.Split(strings.TrimSpace(entry), "/")
-				if len(parts) < 5 || parts[1] != "open" || parts[2] != "tcp" {
+				if len(parts) < 5 || parts[1] != "open" {
 					continue
 				}
 				port := parsePort(parts[0])
 				if port == 0 {
 					continue
 				}
-				if a, ok := nmapWebAddress(host, port, parts[4]); ok {
-					set.add(a)
-				} else {
-					other++
-				}
+				open++
+				hp.port(&ex, &set, parts[2], port, parts[4])
 			}
 		}
+		if len(hp.hosts) == 0 {
+			if open > 0 {
+				ex.NmapSkipped++
+			}
+			continue
+		}
+		webPorts[hp.hosts[0]] = hp.webPorts
 	}
-	return set.list, other
+	ex.Addresses, ex.NotRead = set.list, set.notRead
+	return ex
 }
 
 var homeIPPrefixes = []netip.Prefix{
@@ -518,6 +703,7 @@ const (
 	verdictHome
 	verdictNotHome
 	verdictFailed
+	verdictNoAddress
 )
 
 // KeepHome keeps the addresses on the home network: home IPs, names with a
@@ -533,6 +719,7 @@ const (
 // answer; the caller must show them, as they are NOT "not on your home
 // network":
 //   - LookupFailed: the name's lookup failed or timed out ("couldn't look it up");
+//   - NoAddress: the lookup answered, with no address at all;
 //   - NotLookedUp: the lookup never ran: the name was past the 10,000-name cap,
 //     or ctx ended (scan stopped or out of time) before its turn.
 func KeepHome(ctx context.Context, in []FileAddress, lookup func(context.Context, string) ([]net.IP, error)) KeepResult {
@@ -585,6 +772,8 @@ feed:
 		switch verdict[a.Host] {
 		case verdictFailed:
 			res.LookupFailed++
+		case verdictNoAddress:
+			res.NoAddress++
 		case verdictNotLookedUp:
 			if _, isName := verdict[a.Host]; isName {
 				res.NotLookedUp++
@@ -619,6 +808,9 @@ func lookupVerdict(ctx context.Context, name string, lookup func(context.Context
 			return verdictNotLookedUp // the whole check ended, not this name
 		}
 		return verdictFailed
+	}
+	if len(ips) == 0 {
+		return verdictNoAddress // reached, and it has no address: not "public"
 	}
 	for _, ip := range ips {
 		if a, ok := netip.AddrFromSlice(ip); ok && homeAddrIP(a) {

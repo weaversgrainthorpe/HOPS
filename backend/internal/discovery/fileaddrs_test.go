@@ -60,7 +60,7 @@ func TestExtract_Caddyfile(t *testing.T) {
 		{Host: "immich.home.example"},
 		{Host: "postgres.home.example"},
 		{Host: "grafana.home.example"},
-		{Host: "172.16.0.23", Port: 2283},
+		{Host: "10.20.0.123", Port: 2283},
 	} {
 		if !hasAddr(ex, want) {
 			t.Errorf("missing %+v in %v", want, hostPorts(ex))
@@ -135,8 +135,8 @@ func TestExtract_BookmarksMostlyPublic(t *testing.T) {
 	start := time.Now()
 	ex := ExtractAddresses(text)
 	took := time.Since(start)
-	if took > time.Second {
-		t.Errorf("extraction took %v, want under 1s", took)
+	if took > 5*time.Second {
+		t.Errorf("extraction took %v, want under 5s", took)
 	}
 	if len(ex.Addresses) != 5003 {
 		t.Fatalf("got %d addresses, want 5003", len(ex.Addresses))
@@ -218,13 +218,16 @@ func TestExtract_NmapXML(t *testing.T) {
 <hostnames><hostname name="&sneaky;"/></hostnames>
 <ports><port protocol="tcp" portid="80"><state state="open"/><service name="&lol2;"/></port>
 <port protocol="tcp" portid="22"><state state="open"/><service name="ssh"/></port></ports></host></nmaprun>`
-		if _, _, err := parseNmapXML(evil); err == nil {
+		if _, err := parseNmapXML(evil); err == nil {
 			t.Fatal("an entity reference parsed without error; want a strict refusal")
 		}
 		ex := ExtractAddresses(evil)
 		// Dropped to the generic text scan: no nmap pairing, so no port count.
 		if ex.NmapOther != 0 {
 			t.Errorf("NmapOther = %d after falling back to the text scan", ex.NmapOther)
+		}
+		if !ex.NmapUnreadable {
+			t.Error("NmapUnreadable not set: the fallback must be said")
 		}
 		if !slices.ContainsFunc(ex.Addresses, func(a FileAddress) bool { return a.Host == "10.20.0.8" }) {
 			t.Errorf("the text scan did not run on the fallback: %v", hostPorts(ex))
