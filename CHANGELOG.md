@@ -38,6 +38,9 @@ picker and message in HOPS look and read the same.
   page what doesn't fit. **Fit to contents** makes a folder on a tab just
   big enough.
 - **Five sizes**, from Small to Large, on a finer grid.
+- **A new Sample** to explore: a calm Home tab of well-known sites, then tabs
+  that show what HOPS can do, and a small Admin only dashboard. An upgrade
+  adds them once, beside your own dashboards.
 - **One way to choose a picture.** One icon editor, one list for icons and
   one for backgrounds, **From address** for both, and your own categories.
 - **Discovery recognises more,** by patterns, certificate names and icon

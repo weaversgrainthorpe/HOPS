@@ -3,6 +3,8 @@ package database
 import (
 	"encoding/json"
 	"flag"
+	"io/fs"
+	"net"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -36,15 +38,29 @@ func TestFreshInstall_SeedsNativeV3Sample(t *testing.T) {
 		t.Fatal(err)
 	}
 	ds := doc["dashboards"].([]any)
-	if len(ds) != 1 {
-		t.Fatalf("seeded %d dashboards, want 1 (Sample)", len(ds))
+	if len(ds) != 2 {
+		t.Fatalf("seeded %d dashboards, want 2 (Sample and Admin tools)", len(ds))
 	}
 	d := ds[0].(map[string]any)
-	if d["path"] != "/sample" || d["name"] != "Sample" {
-		t.Fatalf("seeded dashboard is %v %v, want Sample at /sample", d["name"], d["path"])
+	if d["path"] != "/sample" || d["name"] != "Sample" || d["adminOnly"] != nil {
+		t.Fatalf("first seeded dashboard is %v %v (adminOnly %v), want Sample at /sample for everyone", d["name"], d["path"], d["adminOnly"])
 	}
-	if err := configdoc.VerifyDashboard(d); err != nil {
-		t.Fatal(err)
+	a := ds[1].(map[string]any)
+	if a["path"] != "/admin-tools" || a["name"] != "Admin tools" || a["adminOnly"] != true {
+		t.Fatalf("second seeded dashboard is %v %v (adminOnly %v), want Admin tools at /admin-tools, Admin only", a["name"], a["path"], a["adminOnly"])
+	}
+	for _, x := range ds {
+		if err := configdoc.VerifyDashboard(x.(map[string]any)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// A fresh install records that the sample is there: the upgrade's one-time add never runs.
+	var state string
+	if err := db.QueryRow("SELECT state FROM once_markers WHERE name = ?", sampleAddedMarker).Scan(&state); err != nil || state != "done" {
+		t.Fatalf("fresh install marker = %q, %v; want done", state, err)
+	}
+	if add, err := AddSampleOnce(db); err != nil || add.Added {
+		t.Fatalf("AddSampleOnce on a fresh install = %+v, %v; want nothing added", add, err)
 	}
 
 	backedUp := false
@@ -104,33 +120,129 @@ func sampleNodes(t *testing.T) []map[string]any {
 	return out
 }
 
-// The Sample shows off v3: several tabs, every folder shape, small/medium/
-// large folder contents, nesting, a minimised folder and every tile size.
-func TestSample_ShowsV3Features(t *testing.T) {
+// sampleDash returns the Sample dashboard (the first) and Admin tools (the second).
+func sampleDashes(t *testing.T) (sample, admin configdoc.Obj) {
+	t.Helper()
 	doc, err := SampleDoc()
 	if err != nil {
 		t.Fatal(err)
 	}
-	tabs := doc["dashboards"].([]any)[0].(map[string]any)["tabs"].([]any)
-	if len(tabs) < 3 {
-		t.Errorf("Sample has %d tabs, want at least 3", len(tabs))
+	ds := doc["dashboards"].([]any)
+	if len(ds) != 2 {
+		t.Fatalf("the sample has %d dashboards, want 2", len(ds))
 	}
-	shapes, contents, sizes, displays := map[any]bool{}, map[any]bool{}, map[any]bool{}, map[any]bool{}
-	nested := false
+	return ds[0].(configdoc.Obj), ds[1].(configdoc.Obj)
+}
+
+func tabNamed(t *testing.T, d configdoc.Obj, name string) configdoc.Obj {
+	t.Helper()
+	for _, x := range d["tabs"].([]any) {
+		if tm := x.(configdoc.Obj); tm["name"] == name {
+			return tm
+		}
+	}
+	t.Fatalf("dashboard %v has no %q tab", d["name"], name)
+	return nil
+}
+
+// The 3.2 sample (design/specs/2026-11-20-sample-dashboards-design.md): Home, Homelab, Tiles,
+// Folders and Look, plus a small Admin only dashboard.
+func TestSample_TabsAndAdminTools(t *testing.T) {
+	sample, admin := sampleDashes(t)
+	var names []string
+	for _, x := range sample["tabs"].([]any) {
+		names = append(names, x.(configdoc.Obj)["name"].(string))
+	}
+	if strings.Join(names, ",") != "Home,Homelab,Tiles,Folders,Look" {
+		t.Errorf("Sample tabs = %v, want Home, Homelab, Tiles, Folders, Look", names)
+	}
+	if sample["adminOnly"] != nil {
+		t.Errorf("the Sample is adminOnly %v, want it for everyone", sample["adminOnly"])
+	}
+	if admin["name"] != "Admin tools" || admin["adminOnly"] != true {
+		t.Errorf("second dashboard is %v (adminOnly %v), want Admin tools, Admin only", admin["name"], admin["adminOnly"])
+	}
+	nodes := 0
+	configdoc.Walk(configdoc.Obj{"dashboards": []any{admin}}, func(_, _ configdoc.Obj, _ []configdoc.Obj, _ configdoc.Obj) bool { nodes++; return true })
+	if nodes == 0 || nodes > 12 {
+		t.Errorf("Admin tools has %d tiles and folders, want a small dashboard (1 to 12)", nodes)
+	}
+}
+
+// Home is calm: the six folders of the design in one style, then the note at the bottom.
+func TestSample_HomeIsCalm(t *testing.T) {
+	sample, _ := sampleDashes(t)
+	home := tabNamed(t, sample, "Home")
+	kids := home["root"].(configdoc.Obj)["children"].([]any)
+	var folders []string
+	shapes := map[any]bool{}
+	var note configdoc.Obj
+	lowest := 0.0
+	for _, k := range kids {
+		n := k.(configdoc.Obj)
+		p := n["placement"].(configdoc.Obj)
+		if n["kind"] == "folder" {
+			folders = append(folders, n["name"].(string))
+			shapes[n["shape"]] = true
+			if n["color"] != nil || n["background"] != nil {
+				t.Errorf("Home folder %v has a colour or picture of its own; Home keeps one calm style", n["name"])
+			}
+			lowest = max(lowest, p["y"].(float64)+p["h"].(float64))
+		} else if n["type"] == "note" {
+			note = n
+		} else {
+			t.Errorf("Home has a loose tile %v; its tiles are in its folders", n["name"])
+		}
+	}
+	if strings.Join(folders, ",") != "Search,News,Watch & listen,Social,Learn,My homelab" {
+		t.Errorf("Home folders = %v", folders)
+	}
+	if len(shapes) != 1 {
+		t.Errorf("Home folders have %d shapes, want one", len(shapes))
+	}
+	if note == nil {
+		t.Fatal("Home has no note")
+	}
+	if y := note["placement"].(configdoc.Obj)["y"].(float64); y < lowest {
+		t.Errorf("the note is at row %v, above the bottom of the folders (%v)", y, lowest)
+	}
+	for _, w := range []string{"well-known public sites", "Settings › Discovery"} {
+		if !strings.Contains(note["description"].(string), w) {
+			t.Errorf("the note does not say %q: %q", w, note["description"])
+		}
+	}
+}
+
+// The other tabs show what HOPS can do: every folder shape, small/medium/large folder contents,
+// nesting (inner folders closed), a folder that starts closed, folder pictures and pages, every
+// tile size, every way to open, Home/Away addresses, an SSH tile and a script tile, and a tab
+// with its own picture.
+func TestSample_ShowsFeatures(t *testing.T) {
+	doc, err := SampleDoc()
+	if err != nil {
+		t.Fatal(err)
+	}
+	shapes, contents, sizes, displays, opens := map[any]bool{}, map[any]bool{}, map[any]bool{}, map[any]bool{}, map[any]bool{}
+	nested, folderPicture, maxTiles, away, ssh, script := false, false, false, false, false, false
 	configdoc.Walk(doc, func(_, _ configdoc.Obj, path []configdoc.Obj, n configdoc.Obj) bool {
 		if n["kind"] == "folder" {
 			shapes[n["shape"]] = true
 			contents[n["contentSize"]] = true
 			displays[n["display"]] = true
-			if len(path) > 0 {
-				nested = true
-			}
-		} else {
-			sizes[n["size"]] = true
+			nested = nested || len(path) > 0
+			folderPicture = folderPicture || n["background"] != nil
+			maxTiles = maxTiles || n["maxTiles"] != nil
+			return true
 		}
+		sizes[n["size"]] = true
+		opens[n["openMode"]] = true
+		away = away || n[configdoc.AwayURLKey] != nil
+		u, _ := n["url"].(string)
+		ssh = ssh || strings.HasPrefix(u, "ssh://")
+		script = script || n["type"] == "sshScript"
 		return true
 	})
-	for _, s := range []string{"rounded", "simple-tab", "folder-flat", "folder-paper", "folder-outline", "folder-cartoon", "folder-open"} {
+	for _, s := range configdoc.FolderShapes {
 		if !shapes[s] {
 			t.Errorf("no folder with shape %q", s)
 		}
@@ -145,27 +257,83 @@ func TestSample_ShowsV3Features(t *testing.T) {
 			t.Errorf("no %s tile", s)
 		}
 	}
-	if !nested || !displays["collapsed"] {
-		t.Errorf("want a nested folder and a minimised folder: nested=%v displays=%v", nested, displays)
+	for _, m := range []string{"newtab", "sametab", "iframe", "popup"} {
+		if !opens[m] {
+			t.Errorf("no tile that opens %s", m)
+		}
+	}
+	if !nested || !displays["collapsed"] || !folderPicture || !maxTiles {
+		t.Errorf("want a nested folder, a closed folder, a folder picture and a folder with pages: nested=%v displays=%v picture=%v maxTiles=%v", nested, displays, folderPicture, maxTiles)
+	}
+	if !away || !ssh || !script {
+		t.Errorf("want a Home/Away tile, an SSH tile and a script tile: away=%v ssh=%v script=%v", away, ssh, script)
+	}
+	sample, _ := sampleDashes(t)
+	look := tabNamed(t, sample, "Look")
+	lb, _ := look["background"].(configdoc.Obj)
+	db, _ := sample["background"].(configdoc.Obj)
+	if lb == nil || lb["value"] == db["value"] {
+		t.Errorf("the Look tab's picture is %v, want one of its own (the dashboard's is %v)", lb["value"], db["value"])
 	}
 }
 
-// No real data: every tile URL host is *.example.lan.
-func TestSample_HostsAreSynthetic(t *testing.T) {
+// madeUpSuffix is the ONE made-up range the sample's internal addresses use: names under .lan.
+const madeUpSuffix = ".lan"
+
+// wellKnownSites are the only public sites the sample may link to (design: search engines, news,
+// media, social, education and the like).
+var wellKnownSites = map[string]bool{
+	"www.google.com": true, "duckduckgo.com": true, "www.bing.com": true, "www.wikipedia.org": true,
+	"www.bbc.co.uk": true, "www.theguardian.com": true, "www.reuters.com": true,
+	"www.youtube.com": true, "www.netflix.com": true, "open.spotify.com": true,
+	"www.reddit.com": true, "joinmastodon.org": true, "www.linkedin.com": true,
+	"www.khanacademy.org": true, "www.coursera.org": true, "developer.mozilla.org": true,
+	"www.openstreetmap.org": true, "github.com": true, "stackoverflow.com": true,
+}
+
+// Nothing private and nothing real but well-known sites: every address in the sample (home and
+// away) is a made-up name under .lan, or one of wellKnownSites. A note and a script tile have
+// none; every other tile has one.
+func TestSample_AddressesAreMadeUpOrWellKnown(t *testing.T) {
+	internal, public := 0, 0
 	for _, n := range sampleNodes(t) {
 		if n["kind"] != "tile" {
 			continue
 		}
-		for _, k := range []string{"url", "awayUrl"} {
+		for _, k := range []string{"url", configdoc.AwayURLKey} {
 			raw, _ := n[k].(string)
-			if raw == "" && k == "awayUrl" {
+			if raw == "" {
+				if k == "url" && n["type"] != "note" && n["type"] != "sshScript" {
+					t.Errorf("tile %v has no address", n["id"])
+				}
 				continue
 			}
 			u, err := url.Parse(raw)
-			if err != nil || !strings.HasSuffix(u.Hostname(), ".example.lan") {
-				t.Errorf("tile %v: %s %q is not a synthetic *.example.lan host", n["id"], k, raw)
+			if err != nil {
+				t.Errorf("tile %v: %s %q does not parse: %v", n["id"], k, raw, err)
+				continue
+			}
+			host := strings.ToLower(u.Hostname())
+			switch {
+			case net.ParseIP(host) != nil:
+				t.Errorf("tile %v: %s %q is a numeric address; made-up addresses are names under %s", n["id"], k, raw, madeUpSuffix)
+			case strings.HasSuffix(host, madeUpSuffix) && len(host) > len(madeUpSuffix):
+				internal++
+				if u.Scheme != "http" && u.Scheme != "https" && u.Scheme != "ssh" {
+					t.Errorf("tile %v: %s %q is not a web or SSH address", n["id"], k, raw)
+				}
+			case wellKnownSites[host]:
+				public++
+				if u.Scheme != "https" || u.User != nil {
+					t.Errorf("tile %v: %s %q: a public site is linked by https with no user", n["id"], k, raw)
+				}
+			default:
+				t.Errorf("tile %v: %s %q is neither a made-up %s name nor a well-known public site", n["id"], k, raw, madeUpSuffix)
 			}
 		}
+	}
+	if internal == 0 || public == 0 {
+		t.Errorf("want both made-up and public addresses: %d made up, %d public", internal, public)
 	}
 }
 
@@ -178,15 +346,22 @@ func TestSample_IconsAndPicturesArePackaged(t *testing.T) {
 	}
 	for _, n := range sampleNodes(t) {
 		icon, _ := n["icon"].(string)
-		if icon == "" {
-			if n["kind"] == "tile" {
-				t.Errorf("tile %v has no icon", n["id"])
+		pic, _ := n["iconUrl"].(string)
+		switch {
+		case pic != "":
+			name, ok := strings.CutPrefix(pic, dashboardIconPrefix)
+			if !ok {
+				t.Errorf("%v: icon picture %q is not a packaged dashboard icon", n["id"], pic)
+			} else if _, err := fs.Stat(assets.DashboardIcons, "dashboard-icons/"+name); err != nil {
+				t.Errorf("%v: icon picture %q is not packaged: %v", n["id"], pic, err)
 			}
-			continue
-		}
-		name := strings.TrimPrefix(icon, "mdi:")
-		if name == icon || !strings.Contains(string(bundle), `"`+name+`":{"width"`) {
-			t.Errorf("%v: icon %q is not in the offline bundle", n["id"], icon)
+		case icon != "":
+			name := strings.TrimPrefix(icon, "mdi:")
+			if name == icon || !strings.Contains(string(bundle), `"`+name+`":{"width"`) {
+				t.Errorf("%v: icon %q is not in the offline bundle", n["id"], icon)
+			}
+		case n["kind"] == "tile" && n["type"] != "note":
+			t.Errorf("tile %v has no icon", n["id"]) // a note is text only
 		}
 	}
 	// Every string anywhere in the document that names a picture (a picture
@@ -196,7 +371,7 @@ func TestSample_IconsAndPicturesArePackaged(t *testing.T) {
 	find = func(x any) {
 		switch v := x.(type) {
 		case string:
-			if strings.HasPrefix(v, "/") || imageExt.MatchString(v) {
+			if (strings.HasPrefix(v, "/") || imageExt.MatchString(v)) && !strings.HasPrefix(v, dashboardIconPrefix) {
 				pics = append(pics, v)
 			}
 		case map[string]any:
@@ -230,13 +405,14 @@ func TestSample_IconsAndPicturesArePackaged(t *testing.T) {
 	}
 }
 
+const dashboardIconPrefix = "/api/icons/dashboard/"
+
 var imageExt = regexp.MustCompile(`(?i)\.(jpe?g|png|gif|webp|svg|avif|bmp|ico)$`)
 
-// The Sample points at *.example.lan, so it must never be status-checked: its
-// dashboard is Disabled, so no tile may resolve On even with the global
-// setting Enabled (its default). Otherwise every fresh install would show the whole Sample Offline
-// and look up made-up hosts every few minutes.
-func TestSample_NeverStatusChecked(t *testing.T) {
+// Status checks (design): off for every made-up tile, so a fresh install never shows them all as
+// down or looks up made-up names; on only for a few well-known public sites on the Tiles tab, with
+// the global setting Enabled (its default).
+func TestSample_StatusChecks(t *testing.T) {
 	db, err := Initialize(filepath.Join(t.TempDir(), "sc.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -253,25 +429,28 @@ func TestSample_NeverStatusChecked(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, d := range doc["dashboards"].([]any) {
-		s, _ := d.(map[string]any)["settings"].(map[string]any)
-		if s["statusChecksEnabled"] != false {
-			t.Errorf("dashboard %v: settings.statusChecksEnabled is %v, want false", d.(map[string]any)["id"], s["statusChecksEnabled"])
-		}
-	}
-	tiles := 0
+	tiles, on := 0, 0
 	configdoc.Walk(doc, func(dash, tab configdoc.Obj, path []configdoc.Obj, n configdoc.Obj) bool {
 		if n["kind"] != "tile" {
 			return true
 		}
 		tiles++
-		if on, src, _ := configdoc.EffectiveStatusChecks(svc, dash, tab, path, n); on {
-			t.Errorf("Sample tile %v resolves On (from %s) under global On", n["id"], src)
+		checked, _, _ := configdoc.EffectiveStatusChecks(svc, dash, tab, path, n)
+		if !checked {
+			return true
+		}
+		on++
+		u, _ := url.Parse(n["url"].(string))
+		if tab["name"] != "Tiles" || dash["name"] != "Sample" || !wellKnownSites[u.Hostname()] {
+			t.Errorf("tile %v (%v, %v tab) is status-checked; only well-known public sites on the Sample's Tiles tab may be", n["id"], n["url"], tab["name"])
 		}
 		return true
 	})
 	if tiles == 0 {
-		t.Fatal("the Sample has no tiles")
+		t.Fatal("the sample has no tiles")
+	}
+	if on < 2 || on > 5 {
+		t.Errorf("%d tiles are status-checked, want a few (2 to 5)", on)
 	}
 }
 

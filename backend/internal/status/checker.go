@@ -120,6 +120,12 @@ type Checker struct {
 	health healthState
 }
 
+// devLookup is the resolver every new Checker starts with: nil (the system
+// resolver) in every release build. Only the test server's dev build sets it
+// (loopback_only_dev.go, --status-loopback-only), so a test run never looks
+// up or contacts a public site, such as the Sample's.
+var devLookup netguard.LookupFunc
+
 // NewChecker creates a new status checker driven by the settings service.
 func NewChecker(db *sql.DB, settingsSvc *settings.Service) *Checker {
 	c := &Checker{
@@ -130,6 +136,7 @@ func NewChecker(db *sql.DB, settingsSvc *settings.Service) *Checker {
 		lastChecked: make(map[string]time.Time),
 		ruleSig:     make(map[string]string),
 		backoff:     make(map[string]*entryBackoff),
+		lookup:      devLookup,
 	}
 	c.client = c.buildClient()
 

@@ -232,11 +232,33 @@ somewhere else, the last **Save** wins.
 
 ### The Sample
 
-A fresh install opens on the **Sample** dashboard. It shows tiles in all five
-sizes, nested folders, every folder look and a background picture.
-Its addresses are made up (`*.example.lan`), so its tiles don't go anywhere.
-Delete it from **Settings › Dashboards** when you're done with it. A
-[factory reset](#factory-reset) brings it back.
+A fresh install opens on the **Sample** dashboard, with five tabs:
+
+- **Home**: six tidy folders of well-known public sites (search, news,
+  watch and listen, social, learning), and *My homelab* with made-up
+  examples.
+- **Homelab**: a fuller homelab layout (media, network, storage,
+  monitoring). Its addresses are made up (names ending `.lan`), so these
+  tiles don't go anywhere.
+- **Tiles**: all five sizes, tiles that open in a new tab, in this tab,
+  inside HOPS or ask each time, [home and away](#home-and-away)
+  addresses, an SSH tile and a script tile (both made up; a script tile
+  needs a HOPS helper, see [SSH script tiles](#ssh-script-tiles)), and a
+  few public sites with [status dots](#status-checks).
+- **Folders**: every folder look, folders inside folders, a folder that
+  starts closed, folder pictures and colours, and folders with pages.
+- **Look**: a tab with its own picture and its own colours.
+
+A second, small dashboard, **Admin tools**, is marked **Admin only**, so only
+people signed in to HOPS see it.
+
+Delete either from **Settings › Dashboards** when you're done with them. A
+[factory reset](#factory-reset) brings them back.
+
+**Upgrading to 3.2** adds these two dashboards once, beside your own, and
+says so in a notice. If you already have a dashboard called *Sample*, the
+new one is called *Sample 3.2*. Your own dashboards are not changed. If you
+delete them, they don't come back.
 
 ### Switching dashboards
 
@@ -3803,19 +3825,22 @@ a time.
 *About 5–8 minutes. You get: a feel for what HOPS can do.*
 
 Open the **Sample** (the dashboard name in the middle of the top bar is a
-menu of your dashboards). Its addresses are made up, so its tiles don't go
-anywhere; just look.
+menu of your dashboards).
 
-1. **Home** tab: tiles in all five sizes, and folders.
-   Further down, *Monitoring*, *Databases* and *Cloud* start minimised: each is a single
-   folder tile. Click one and it opens in place; click its name to minimise it
-   again.
-2. **Folders** tab: folders inside folders, down to *Projects › Lab ›
-   Dashboards*.
-3. **Shapes** tab: every folder **Look**, from *Rounded* to a cartoon
-   folder.
-4. Point at any tile to see its name and description in a larger popup.
-5. Click **Search** (or press `/`) and type part of a name: it finds
+1. **Home** tab: well-known public sites in six tidy folders. The note at
+   the bottom says how to find your own sites.
+2. **Homelab** tab: what a fuller homelab looks like. Its addresses are made
+   up, so these tiles don't go anywhere; just look.
+3. **Tiles** tab: all five sizes, and tiles that open in different ways.
+   Click *Inside HOPS* to open a map in a window over the dashboard. The
+   tiles in *Status dots* show whether those sites answer.
+4. **Folders** tab: every folder **Look**. *Starts closed* is a single
+   folder tile: click it and it opens in place. In *Projects*, open *Lab*
+   and then *Old kit*: folders inside folders. *Bookmarks* has more tiles
+   than fit: use its page arrows.
+5. **Look** tab: its own picture and warm colours.
+6. Point at any tile to see its name and description in a larger popup.
+7. Click **Search** (or press `/`) and type part of a name: it finds
    tiles and folders at any depth on this dashboard. Press **Enter** to
    open one.
 

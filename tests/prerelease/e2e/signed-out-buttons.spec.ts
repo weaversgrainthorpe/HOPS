@@ -21,7 +21,7 @@ async function signedOutPage(browser: Browser, viewport = { width: 1280, height:
   return { page: await ctx.newPage(), ctx };
 }
 
-/** Dashboards this spec made: deleted after each test (later specs expect the Sample only). */
+/** Dashboards this spec made: deleted after each test (later specs expect only the fresh server's Sample and Admin tools). */
 const made: string[] = [];
 
 async function newDashboard(page: Page, context: BrowserContext): Promise<{ path: string; name: string }> {

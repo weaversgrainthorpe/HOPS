@@ -252,7 +252,7 @@ test('not editing: /add proposes the dashboard last viewed in this browser', asy
   const d = await importDash(page, context);
   // Another dashboard was the last add target (any id; a missing one is skipped); the viewed one wins.
   await page.goto(d.path);
-  await page.evaluate(() => localStorage.setItem('hops.addToHops.last', JSON.stringify({ dashboardId: 'sample' })));
+  await page.evaluate(() => localStorage.setItem('hops.addToHops.last', JSON.stringify({ dashboardId: 'sample-3-2' })));
   await page.getByRole('tab', { name: 'Second' }).click();
   await page.goto(addUrl({ url: 'https://viewed.addh.test/', name: 'Viewed' }));
   const f = addForm(page);

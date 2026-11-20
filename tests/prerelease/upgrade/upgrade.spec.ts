@@ -82,7 +82,10 @@ async function start(which: Exclude<Which, '2.2.1'>, dir: string, label: string)
 	if (stale) throw new Error(`something already answers on ${BASE} (${stale}) before ${which} starts: stop it first (a HOPS left from an earlier run?)`);
 	const log = path.join(RUN, `${label}.log`);
 	const out = fs.openSync(log, 'a');
-	const child = spawn(BIN[which], ['--data', dir, '--host', '127.0.0.1', '--no-lan-multicast'], { stdio: ['ignore', out, out] });
+	// The candidate (3.2) adds its sample, whose Tiles tab checks a few public sites: --status-loopback-only
+	// keeps a test run from looking any of them up (the older builds have no such flag, and no such tiles).
+	const args = ['--data', dir, '--host', '127.0.0.1', '--no-lan-multicast', ...(which === 'new' ? ['--status-loopback-only'] : [])];
+	const child = spawn(BIN[which], args, { stdio: ['ignore', out, out] });
 	fs.closeSync(out);
 	running = { child, log };
 	const deadline = Date.now() + 30_000;

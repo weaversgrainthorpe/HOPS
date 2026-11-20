@@ -75,19 +75,27 @@ async function plainDash(page: Page, context: BrowserContext, name: string, head
   return { path: `/${p}`, id: (s: string) => `${p}-${s}`, dashId: `${p}-dash` };
 }
 
-/** A typical dev set (Sample, Weavers, Sample (Imported), v3 Showcase), plus more to make `total`. */
+/** A typical dev set (Sample, Admin tools, Weavers, v3 Showcase), plus more to make `total`. */
 async function dashboards(page: Page, context: BrowserContext, total: number) {
   const names = ['Weavers', 'Sample (Imported)', 'Kitchen display', 'Garage', 'Home office', 'Media room', 'Network'];
   const have = ((await (await page.request.get('/api/config')).json()).dashboards as unknown[]).length;
-  expect(have, 'the fresh test server has its Sample dashboard only').toBe(1);
+  expect(have, 'the fresh test server has its Sample and Admin tools dashboards only').toBe(2);
   for (let i = 0; i < total - have - 1; i++) await plainDash(page, context, names[i]);
-  return showcase(page, context, 'v3 Showcase');
+  const sc = await showcase(page, context, 'v3 Showcase');
+  // The Showcase last in Settings order (the tests below open the menu on it, the last row).
+  const ids = (await ordered(page)).map((d) => d.id);
+  const scId = sc.dashId;
+  const r = await page.request.put('/api/dashboards/order', {
+    headers: { 'X-CSRF-Token': await getCsrfToken(context) }, data: { order: [...ids.filter((id) => id !== scId), scId] }
+  });
+  expect(r.status(), await r.text()).toBe(200);
+  return sc;
 }
 
 /** Every dashboard, in Settings (display) order, as the server stores it. */
 async function ordered(page: Page) {
   const cfg = await (await page.request.get('/api/config')).json();
-  return (cfg.dashboards as { id: string; name: string; path: string; order?: number }[])
+  return (cfg.dashboards as { id: string; name: string; path: string; order?: number; adminOnly?: boolean }[])
     .map((d, i) => ({ d, i, k: typeof d.order === 'number' ? d.order : Infinity }))
     .sort((a, b) => (a.k === b.k ? a.i - b.i : a.k - b.k))
     .map((x) => x.d);
@@ -189,11 +197,24 @@ async function barHolds(page: Page, label: string, o: { strict: boolean; whole?:
  */
 const PHONE_MAX_OFF = 64;
 
+/** The menu rows for these names: a row may carry its Admin only mark after the name (the fresh server's Admin tools does). */
+function rowsOf(names: string[]): RegExp[] {
+  return names.map((n) => new RegExp(`^\\s*${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(\\s*Admin only)?\\s*$`));
+}
+
+/**
+ * The names a page lists: an Admin only dashboard (the fresh server's Admin tools) only for a signed-in
+ * admin on a wider screen, never on a phone (lib/stores/viewerVisible.ts, Task 92/93).
+ */
+function listedOn(list: { name: string; adminOnly?: boolean }[], phone: boolean): string[] {
+  return list.filter((d) => !phone || !d.adminOnly).map((d) => d.name);
+}
+
 /** The menu: open, on screen, every dashboard once in Settings order, the current one marked; closed again. */
 async function menuHolds(page: Page, names: string[], current: string, label: string) {
   await switcher(page).click();
   await expect(menu(page), `${label}: the menu opens`).toBeVisible();
-  await expect(items(page), `${label}: every dashboard, in Settings order`).toHaveText(names);
+  await expect(items(page), `${label}: every dashboard, in Settings order`).toHaveText(rowsOf(names));
   const mb = (await menu(page).boundingBox())!;
   const view = await page.evaluate(() => document.documentElement.getBoundingClientRect().width);
   expect(mb.x, `${label}: the menu is on screen`).toBeGreaterThanOrEqual(-0.5);
@@ -209,7 +230,8 @@ test.describe('the dashboard switcher', () => {
     test(`${total} dashboards at 375, 1280, 1416 and 1920, view and edit: no link row; the title is the switcher, centred and whole; nothing overlaps; no sideways scroll`, async ({ page, context }) => {
       test.setTimeout(90_000);
       const sc = await dashboards(page, context, total);
-      const names = (await ordered(page)).map((d) => d.name);
+      const list = await ordered(page);
+      const names = list.map((d) => d.name);
       expect(names).toHaveLength(total);
       await page.setViewportSize({ width: 1920, height: 900 });
       await page.goto(sc.path);
@@ -228,7 +250,7 @@ test.describe('the dashboard switcher', () => {
           await expect(switcher(page), `${label}: the switcher`).toBeVisible();
           await expect(switcher(page)).toHaveAccessibleName('v3 Showcase — switch dashboard');
           await expect(page.locator('.navbar .center-title')).toHaveText('v3 Showcase');
-          await menuHolds(page, names, 'v3 Showcase', label);
+          await menuHolds(page, listedOn(list, width === 375), 'v3 Showcase', label);
           if (width > 480) {
             await page.getByRole('link', { name: 'Settings' }).click({ trial: true, timeout: 3000 });
             await page.getByRole('button', { name: editing ? 'Exit edit mode' : 'Enter edit mode' }).click({ trial: true, timeout: 3000 });
@@ -269,12 +291,16 @@ test.describe('the dashboard switcher', () => {
     await expect(menu(page)).toBeVisible();
     await expect(btn).toHaveAttribute('aria-expanded', 'true');
     await expect(btn).toHaveAttribute('aria-controls', (await menu(page).getAttribute('id'))!);
-    await expect(items(page)).toHaveText(names);
-    // Opens on the current dashboard (the Showcase, last).
+    await expect(items(page)).toHaveText(rowsOf(names));
+    // Opens on the current dashboard (the Showcase).
+    const at = names.indexOf('v3 Showcase');
+    await expect(items(page).nth(at)).toBeFocused();
+    await expect(items(page).nth(at)).toHaveAttribute('aria-current', 'page');
+    for (let i = 0; i < names.length; i++) if (i !== at) await expect(items(page).nth(i)).not.toHaveAttribute('aria-current', 'page');
+    // Down to the last, then it wraps to the first.
+    for (let i = at; i < names.length - 1; i++) await page.keyboard.press('ArrowDown');
     await expect(items(page).last()).toBeFocused();
-    await expect(items(page).last()).toHaveAttribute('aria-current', 'page');
-    for (let i = 0; i < names.length - 1; i++) await expect(items(page).nth(i)).not.toHaveAttribute('aria-current', 'page');
-    await page.keyboard.press('ArrowDown'); // wraps to the first
+    await page.keyboard.press('ArrowDown');
     await expect(items(page).first()).toBeFocused();
     await page.keyboard.press('ArrowDown');
     await expect(items(page).nth(1)).toBeFocused();
@@ -355,7 +381,7 @@ test.describe('the dashboard switcher', () => {
       expect(after.map((d) => d.id)).toEqual(moved);
       await page.goto(after[0].path);
       await switcher(page).click();
-      await expect(items(page)).toHaveText(after.map((d) => d.name));
+      await expect(items(page)).toHaveText(rowsOf(after.map((d) => d.name)));
       await expect(menu(page).locator('[aria-current="page"]')).toHaveText(after[0].name);
     } finally {
       await put(ids);
@@ -430,7 +456,7 @@ test.describe('the dashboard switcher', () => {
     // (No editing on a phone: Task 92.)
     await setUsableWidth(page, 375, 800);
     await barHolds(page, 'signed in at 375', { strict: false, maxOff: PHONE_MAX_OFF });
-    await menuHolds(page, (await ordered(page)).map((d) => d.name), 'Sample', 'signed in at 375');
+    await menuHolds(page, listedOn(await ordered(page), true), 'Sample', 'signed in at 375');
     const { page: anon, ctx } = await anonPage(browser);
     try {
       await anon.setViewportSize({ width: 375, height: 800 });
@@ -440,7 +466,8 @@ test.describe('the dashboard switcher', () => {
       await barHolds(anon, 'signed out at 375', { strict: false, maxOff: PHONE_MAX_OFF });
       // A phone: the switcher for everyone (Task 92), listing every dashboard.
       await expect(switcher(anon)).toHaveAccessibleName('Sample — switch dashboard');
-      await menuHolds(anon, (await ordered(page)).map((d) => d.name), 'Sample', 'signed out at 375');
+      // Signed out, an Admin only dashboard (the fresh server's Admin tools) is not listed.
+      await menuHolds(anon, listedOn(await ordered(page), true), 'Sample', 'signed out at 375');
     } finally {
       await closeContext(ctx);
     }
@@ -530,7 +557,7 @@ test.describe('the title hidden — a compact "Dashboards ▾" switcher for an a
     await expect(menu(page)).toBeVisible();
     await expect(btn).toHaveAttribute('aria-expanded', 'true');
     await expect(btn).toHaveAttribute('aria-controls', (await menu(page).getAttribute('id'))!);
-    await expect(items(page)).toHaveText(names);
+    await expect(items(page)).toHaveText(rowsOf(names));
     await expect(menu(page).locator('[aria-current="page"]')).toHaveText('No title here');
     await expect(menu(page).locator('[aria-current="page"]')).toBeFocused();
     await page.keyboard.press('Home');

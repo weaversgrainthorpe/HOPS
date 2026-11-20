@@ -1,9 +1,10 @@
 import { test, expect } from './fixtures';
 
-// Part F (v3 rc): a fresh install seeds a NATIVE v3 Sample (backend/internal/database/sample.json):
-// several tabs, folders of every shape, nesting, every tile size and a packaged background. It must
-// render fully offline — every tile icon from the offline bundle, every picture packaged — so a
-// fresh install never shows a broken image or an empty icon slot.
+// A fresh install seeds the 3.2 sample (backend/internal/database/sample.json): the Sample (tabs
+// Home, Homelab, Tiles, Folders and Look: folders of every shape, nesting, every tile size, packaged
+// backgrounds) and Admin tools, Admin only. It must render fully offline — every tile icon from the
+// offline bundle or the packaged Dashboard Icons, every picture packaged — so a fresh install never
+// shows a broken image or an empty icon slot. Notes and the one tile set to No icon have none.
 
 type SampleNode = { kind?: string; size?: string; children?: SampleNode[]; root?: SampleNode; tabs?: SampleNode[] };
 // Every tile anywhere in a dashboard (all tabs, nested folders).
@@ -28,11 +29,12 @@ test('a fresh install shows the v3 Sample on every tab with no failed images or 
   });
 
   const cfg = await (await page.request.get('/api/config')).json();
-  expect(cfg.dashboards.map((d: { name: string }) => d.name), 'the fresh server has its Sample only').toEqual(['Sample']);
+  expect(cfg.dashboards.map((d: { name: string }) => d.name), 'the fresh server has the Sample and Admin tools').toEqual(['Sample', 'Admin tools']);
+  expect(cfg.dashboards[1].adminOnly, 'Admin tools is Admin only').toBe(true);
   const sample = cfg.dashboards[0];
   expect(sample.path).toBe('/sample');
   const tabs: string[] = sample.tabs.map((t: { name: string }) => t.name);
-  expect(tabs.length, 'the Sample shows several tabs').toBeGreaterThanOrEqual(3);
+  expect(tabs, 'the Sample tabs').toEqual(['Home', 'Homelab', 'Tiles', 'Folders', 'Look']);
   expect(new Set(allTiles(sample).map((t) => t.size)), 'the Sample shows all five tile sizes').toEqual(new Set(['small', 'smallplus', 'medium', 'mediumplus', 'large']));
 
   await page.goto('/sample');
@@ -43,6 +45,7 @@ test('a fresh install shows the v3 Sample on every tab with no failed images or 
     // Every visible tile drew its icon: an inline Iconify <svg> with content, or a loaded <img>.
     await expect.poll(async () => entries.evaluateAll((els) => els
       .filter((e) => (e as HTMLElement).offsetParent !== null)
+      .filter((e) => !e.classList.contains('entry-note') && !e.classList.contains('text-only'))
       .filter((e) => {
         const img = e.querySelector('img') as HTMLImageElement | null;
         if (img) return !(img.complete && img.naturalWidth > 0);

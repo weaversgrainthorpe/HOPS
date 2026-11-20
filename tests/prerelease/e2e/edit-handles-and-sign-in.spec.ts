@@ -1422,7 +1422,7 @@ async function sampleCopy(page: Page, context: BrowserContext) {
   const exp = await page.request.get('/api/config/export');
   expect(exp.status()).toBe(200);
   const cfg = (await exp.json()).config;
-  const sample = cfg.dashboards.find((d: { id: string }) => d.id === 'sample');
+  const sample = cfg.dashboards.find((d: { path: string }) => d.path === '/sample');
   expect(sample, 'the test server has the default Sample dashboard').toBeTruthy();
   expect(cfg.layoutVersion, 'the export carries the layout version').toBe(3);
   return importCopy(page, context, sample, 'Sample', cfg.layoutVersion);
@@ -1525,7 +1525,10 @@ test.describe('edit mode keeps the view layout', () => {
         await enterEditAt(page, width, 800);
         await expect(page.locator('.canvas-panel.editing')).toBeVisible();
         for (const n of tabNames) {
-          await tabOf(n).click();
+          // In edit mode a narrow tab rail (481) shows only part of the Sample's five tabs, and a tab's
+          // middle can sit under the rail's arrow buttons: the click goes to the tab itself (this test
+          // is about the layout, not the rail).
+          await tabOf(n).dispatchEvent('click');
           await expect(tabOf(n)).toHaveAttribute('aria-selected', 'true');
           await page.evaluate(() => window.scrollTo(0, 0));
           await expect
@@ -2044,26 +2047,26 @@ test.describe('tile size sets the space it takes', () => {
     await allApart(page, ['a', 'b', 'd', 'e', 'f'].map(f.id));
   });
 
-  test("a stored large tile inside a folder (the Sample's Storage, in Infrastructure) shows the folder's contents size; its own size stays Large", async ({ page, context }) => {
+  test("a stored large tile inside a folder (the Sample's Jellyfin, in Films on the Folders tab) shows the folder's contents size; its own size stays Large", async ({ page, context }) => {
     await page.setViewportSize({ width: 1280, height: 900 });
     const s = await sampleCopy(page, context);
     await page.goto(s.path);
-    await page.getByRole('tab', { name: 'Switch to Home tab', exact: true }).click();
-    const storage = page.locator('.tab-canvas [data-node-id]', { has: page.getByRole('button', { name: 'Open Storage', exact: true }) }).last();
-    const hypervisor = page.locator('.tab-canvas [data-node-id]', { has: page.getByRole('button', { name: 'Open Hypervisor', exact: true }) }).last();
+    await page.getByRole('tab', { name: 'Switch to Folders tab', exact: true }).click();
+    const storage = page.locator('.tab-canvas [data-node-id]', { has: page.getByRole('button', { name: 'Open Jellyfin', exact: true }) }).last();
+    const hypervisor = page.locator('.tab-canvas [data-node-id]', { has: page.getByRole('button', { name: 'Open Radarr', exact: true }) }).last();
     await expect(storage).toBeVisible();
     const [n, sp] = [(await storage.boundingBox())!, (await hypervisor.boundingBox())!];
     // inside a folder every item shows the folder's contents size (Medium), whatever its own.
-    near(n.width, sp.width, 'Storage is drawn at the contents size, like Hypervisor');
-    near(n.height, sp.height, 'Storage is drawn at the contents size, like Hypervisor');
+    near(n.width, sp.width, 'Jellyfin is drawn at the contents size, like Radarr');
+    near(n.height, sp.height, 'Jellyfin is drawn at the contents size, like Radarr');
     await expect(storage.locator('button.entry')).toHaveClass(/\bmedium\b/);
     // Stored: its own size, Large, and no placement inside the folder (nothing silently resized).
     const cfg = await (await page.request.get('/api/config')).json();
     const dash = cfg.dashboards.find((d: { id: string }) => d.id === s.id);
     const found: { size?: string; placement?: unknown }[] = [];
     const walk = (c: { children?: unknown[] } | undefined, inFolder: boolean) => {
-      for (const x of (c?.children ?? []) as { name?: string; kind?: string; content?: { children?: unknown[] } }[]) {
-        if (x.kind === 'tile' && x.name === 'Storage' && inFolder) found.push(x as never);
+      for (const x of (c?.children ?? []) as { name?: string; kind?: string; size?: string; content?: { children?: unknown[] } }[]) {
+        if (x.kind === 'tile' && x.name === 'Jellyfin' && x.size === 'large' && inFolder) found.push(x as never);
         if (x.kind === 'folder') walk(x.content, true);
       }
     };

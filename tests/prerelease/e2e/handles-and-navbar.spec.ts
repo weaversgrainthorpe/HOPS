@@ -215,12 +215,11 @@ test.describe('the edit handle never covers an item\'s centre', () => {
 
 // ---------------------------------------------------------------- (2) the navbar at 1280 / 1416
 
-/** A typical dev set: Sample (the fresh server's), Weavers, Sample (Imported), v3 Showcase. */
+/** A typical dev set: Sample and Admin tools (the fresh server's), Weavers, v3 Showcase. */
 async function fourDashboards(page: Page, context: BrowserContext) {
   const have = ((await (await page.request.get('/api/config')).json()).dashboards as { name: string }[]).map((d) => d.name);
-  expect(have, 'the fresh test server has its Sample dashboard').toEqual(['Sample']);
+  expect(have, 'the fresh test server has its Sample and Admin tools dashboards').toEqual(['Sample', 'Admin tools']);
   await plainDash(page, context, 'Weavers');
-  await plainDash(page, context, 'Sample (Imported)');
   return showcase(page, context, 'v3 Showcase');
 }
 
@@ -275,7 +274,8 @@ async function barHolds(page: Page, width: number, editing: boolean, label: stri
 async function switcherNames(page: Page) {
   await page.locator('.navbar').getByRole('button', { name: /switch dashboard$/ }).click();
   const menu = page.getByRole('menu', { name: 'Dashboards' });
-  const names = (await menu.getByRole('menuitem').allInnerTexts()).map((x) => x.trim());
+  // A row's name without its Admin only mark (the fresh server's Admin tools carries one).
+  const names = (await menu.getByRole('menuitem').allInnerTexts()).map((x) => x.replace(/\s*Admin only$/, '').trim());
   await page.keyboard.press('Escape');
   await expect(menu).toHaveCount(0);
   return names;
@@ -284,7 +284,11 @@ async function switcherNames(page: Page) {
 test.describe('with room short, the navbar controls go compact — as far as the centred title needs', () => {
   test('4 dashboards at 1280 and 1416, view and edit: every dashboard in the switcher; the title centred and whole; nothing overlaps; every control stays', async ({ page, context }) => {
     const sc = await fourDashboards(page, context);
-    const all = ['Sample', 'Weavers', 'Sample (Imported)', 'v3 Showcase'];
+    // In Settings order, as the server holds it.
+    const all = ((await (await page.request.get('/api/config')).json()).dashboards as { name: string; order?: number }[])
+      .map((d, i) => ({ d, i, k: typeof d.order === 'number' ? d.order : Infinity }))
+      .sort((a, b) => (a.k === b.k ? a.i - b.i : a.k - b.k)).map((x) => x.d.name);
+    expect([...all].sort()).toEqual(['Admin tools', 'Sample', 'Weavers', 'v3 Showcase']);
     await page.goto(sc.path);
     await expect(page.locator('.tab-canvas [data-node-id]').first()).toBeVisible();
     for (const editing of [false, true]) {
@@ -303,7 +307,7 @@ test.describe('with room short, the navbar controls go compact — as far as the
   });
 
   test('with room to spare nothing compacts; compact only while the centred title needs it, and back', async ({ page, context }) => {
-    const sc = await showcase(page, context, 'v3 Showcase'); // Sample + v3 Showcase
+    const sc = await showcase(page, context, 'v3 Showcase'); // Sample, Admin tools + v3 Showcase
     await page.setViewportSize({ width: 1920, height: 900 });
     await page.goto('/');
     await expect(page.locator('.navbar .center-title')).toHaveText('Sample');

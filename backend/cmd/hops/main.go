@@ -263,6 +263,22 @@ func run() bool {
 		}
 	}
 
+	// HOPS 3.2 adds its sample dashboards once to data that already has a
+	// config (a fresh install was seeded with them): only on data in this
+	// build's form. A failure adds nothing; it is shown as a notice (below)
+	// and the next start tries again.
+	var sampleAddErr error
+	if !migration.Failed {
+		added, err := database.AddSampleOnce(db)
+		switch {
+		case err != nil:
+			slog.Error("could not add the 3.2 sample dashboards; the next start tries again", "component", "config", "error", err)
+			sampleAddErr = err
+		case added.Added:
+			slog.Info("added the 3.2 sample dashboards (once)", "component", "config", "dashboards", added.Names)
+		}
+	}
+
 	// Initialize the settings service (seeds defaults, loads into cache).
 	settingsSvc, err := settings.New(db)
 	if err != nil {
@@ -313,6 +329,7 @@ func run() bool {
 	// Initialize API router
 	startTime := time.Now()
 	apiRouter, router := api.NewRouter(db, authService, cfg, settingsSvc, startTime, discoveryStore, discoveryOrch, migration)
+	apiRouter.SetSampleAddProblem(sampleAddErr)
 	apiRouter.SetStatusHealth(statusChecker.Health)
 	apiRouter.SetLinkScanner(statusChecker)
 	// About HOPS: the latest release on GitHub (Settings › Global settings › Server can turn it off).

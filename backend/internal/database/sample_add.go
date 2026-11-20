@@ -1,0 +1,238 @@
+package database
+
+import (
+	"database/sql"
+	"errors"
+	"fmt"
+	"strings"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
+)
+
+// The 3.2 sample dashboards (owner, 2026-11-20): a fresh install starts with them, and the first
+// start of 3.2 on data that already has a config adds them ONCE, beside what is there. This one-time
+// add is the single allowed exception to "no v3→v3 migration code": it only adds dashboards; it
+// never changes or removes one.
+//
+// It is remembered in once_markers (the table signout.go uses for its one-time 3.2 step): the row
+// sampleAddedMarker is written, in the same transaction as the dashboards and the notice, when they
+// are added, and a fresh install writes it when it seeds them. While the row is there nothing is
+// added again, so a sample the admin deleted never comes back. If adding fails nothing is written
+// (no row either), the caller shows the reason, and the next start tries again.
+const sampleAddedMarker = "sample-3.2-added"
+
+// SampleAddedNoticeID is the armed_notices id of the one-time notice that says the sample was added.
+const SampleAddedNoticeID = "sample-3-2-added"
+
+// sampleAddedText is that notice, naming the Sample by its name when it is not "Sample".
+func sampleAddedText(name string) string {
+	if name == sampleName {
+		return "HOPS 3.2 added a new Sample dashboard showing what's new. Delete it any time in Settings › Dashboards."
+	}
+	return fmt.Sprintf("HOPS 3.2 added a new Sample dashboard, %q, showing what's new. Delete it any time in Settings › Dashboards.", name)
+}
+
+const sampleName = "Sample"
+
+// SampleAdd is what AddSampleOnce did.
+type SampleAdd struct {
+	// Added is true when this start added the sample dashboards.
+	Added bool
+	// Names are the added dashboards' names, as stored (e.g. "Sample 3.2" when "Sample" was taken).
+	Names []string
+}
+
+// AddSampleOnce adds the sample dashboards to the stored config once (see sampleAddedMarker). Run it
+// at start, after the stored config is in this build's form. Nothing is done when it was done
+// before. An error means nothing was written: the caller shows it, and the next start tries again.
+func AddSampleOnce(db *sql.DB) (SampleAdd, error) {
+	tx, err := db.Begin()
+	if err != nil {
+		return SampleAdd{}, fmt.Errorf("couldn't start: %w", err)
+	}
+	defer tx.Rollback() // #nosec G104 -- no-op after Commit; on an error path the primary error is returned
+	var state string
+	switch err := tx.QueryRow("SELECT state FROM once_markers WHERE name = ?", sampleAddedMarker).Scan(&state); {
+	case err == nil:
+		return SampleAdd{}, nil // added before (or a fresh install): never again
+	case !errors.Is(err, sql.ErrNoRows):
+		return SampleAdd{}, fmt.Errorf("couldn't read whether it was added before: %w", err)
+	}
+	doc, err := configdoc.Load(tx)
+	if err != nil {
+		return SampleAdd{}, fmt.Errorf("couldn't read your dashboards: %w", err)
+	}
+	sample, err := SampleDoc()
+	if err != nil {
+		return SampleAdd{}, err
+	}
+	names, err := addSampleDashboards(doc, sample)
+	if err != nil {
+		return SampleAdd{}, err
+	}
+	if err := configdoc.Save(tx, doc); err != nil {
+		return SampleAdd{}, fmt.Errorf("couldn't save the dashboards: %w", err)
+	}
+	if _, err := tx.Exec("INSERT OR REPLACE INTO once_markers (name, state, updated_at) VALUES (?, 'done', CURRENT_TIMESTAMP)", sampleAddedMarker); err != nil {
+		return SampleAdd{}, fmt.Errorf("couldn't record that it was added: %w", err)
+	}
+	if _, err := tx.Exec("INSERT OR REPLACE INTO armed_notices (id, text) VALUES (?, ?)", SampleAddedNoticeID, sampleAddedText(names[0])); err != nil {
+		return SampleAdd{}, fmt.Errorf("couldn't save its notice: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return SampleAdd{}, fmt.Errorf("couldn't save the dashboards: %w", err)
+	}
+	return SampleAdd{Added: true, Names: names}, nil
+}
+
+// markSampleAdded records, in a fresh install's seeding, that the sample is already there.
+func markSampleAdded(e configdoc.Execer) error {
+	_, err := e.Exec("INSERT OR REPLACE INTO once_markers (name, state, updated_at) VALUES (?, 'done', CURRENT_TIMESTAMP)", sampleAddedMarker)
+	return err
+}
+
+// addSampleDashboards appends a copy of every dashboard of sample to doc, after its own, and
+// returns their names. Nothing in doc is changed but its dashboards list growing:
+//   - a name or path already used (any case) becomes "<name> 3.2" and "<path>-3-2" (then
+//     "<name> 3.2 (2)" and "<path>-3-2-2", and so on);
+//   - ids already used in doc get a "-2" (then "-3" ...) on every id of that dashboard;
+//   - their order follows doc's highest and their revisions are raised past doc's highest.
+//
+// The result is verified as a save is (ids unique across the document, each dashboard well-formed).
+func addSampleDashboards(doc, sample configdoc.Obj) ([]string, error) {
+	have, _ := doc["dashboards"].([]any)
+	names, paths, ids := map[string]bool{}, map[string]bool{}, map[string]bool{}
+	order := -1.0
+	for _, x := range have {
+		d, _ := x.(configdoc.Obj)
+		if n, ok := d["name"].(string); ok {
+			names[strings.ToLower(strings.TrimSpace(n))] = true
+		}
+		if p, ok := d["path"].(string); ok {
+			paths[pathKey(p)] = true
+		}
+		if o, ok := d["order"].(float64); ok && o > order {
+			order = o
+		}
+	}
+	collectIDs(configdoc.Obj{"dashboards": have}, ids)
+	floor := configdoc.HighestRevision(doc)
+	var added []any
+	var out []string
+	for _, x := range sample["dashboards"].([]any) {
+		d, ok := x.(configdoc.Obj)
+		if !ok {
+			return nil, errors.New("the built-in sample has a dashboard that is not an object")
+		}
+		name, _ := d["name"].(string)
+		path, _ := d["path"].(string)
+		for i := 1; names[strings.ToLower(name)] || paths[pathKey(path)]; i++ {
+			if i > 50 {
+				return nil, fmt.Errorf("every name like %q is taken", d["name"])
+			}
+			base, _ := d["name"].(string)
+			bp, _ := d["path"].(string)
+			name, path = base+" 3.2", bp+"-3-2"
+			if i > 1 {
+				name, path = fmt.Sprintf("%s 3.2 (%d)", base, i), fmt.Sprintf("%s-3-2-%d", bp, i)
+			}
+		}
+		d["name"], d["path"] = name, path
+		names[strings.ToLower(name)], paths[pathKey(path)] = true, true
+		own := map[string]bool{}
+		collectIDs(configdoc.Obj{"dashboards": []any{d}}, own)
+		suffix := ""
+		for i := 2; clashes(own, ids, suffix); i++ {
+			if i > 50 {
+				return nil, fmt.Errorf("the ids of the dashboard %q are all taken", name)
+			}
+			suffix = fmt.Sprintf("-%d", i)
+		}
+		if suffix != "" {
+			reID(d, suffix)
+		}
+		collectIDs(configdoc.Obj{"dashboards": []any{d}}, ids)
+		order++
+		d["order"] = order
+		added = append(added, d)
+		out = append(out, name)
+	}
+	configdoc.RaiseRevisions(configdoc.Obj{"dashboards": added}, floor)
+	doc["dashboards"] = append(have, added...)
+	if err := configdoc.VerifyIDs(doc); err != nil {
+		return nil, fmt.Errorf("the dashboards would not fit: %w", err)
+	}
+	for _, x := range added {
+		if err := configdoc.VerifyDashboard(x.(configdoc.Obj)); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+func pathKey(p string) string {
+	return strings.ToLower("/" + strings.TrimLeft(strings.TrimSpace(p), "/"))
+}
+
+// collectIDs adds every dashboard, tab, tile and folder id of doc to ids.
+func collectIDs(doc configdoc.Obj, ids map[string]bool) {
+	eachIDHolder(doc, func(o configdoc.Obj) {
+		if id, ok := o["id"].(string); ok {
+			ids[id] = true
+		}
+	})
+}
+
+func clashes(own, taken map[string]bool, suffix string) bool {
+	for id := range own {
+		if taken[id+suffix] {
+			return true
+		}
+	}
+	return false
+}
+
+func reID(d configdoc.Obj, suffix string) {
+	eachIDHolder(configdoc.Obj{"dashboards": []any{d}}, func(o configdoc.Obj) {
+		if id, ok := o["id"].(string); ok {
+			o["id"] = id + suffix
+		}
+	})
+}
+
+// eachIDHolder calls fn on every dashboard, tab and item (at any depth) of doc.
+func eachIDHolder(doc configdoc.Obj, fn func(configdoc.Obj)) {
+	var items func(c configdoc.Obj)
+	items = func(c configdoc.Obj) {
+		kids, _ := c["children"].([]any)
+		for _, k := range kids {
+			n, ok := k.(configdoc.Obj)
+			if !ok {
+				continue
+			}
+			fn(n)
+			if content, ok := n["content"].(configdoc.Obj); ok {
+				items(content)
+			}
+		}
+	}
+	ds, _ := doc["dashboards"].([]any)
+	for _, x := range ds {
+		d, ok := x.(configdoc.Obj)
+		if !ok {
+			continue
+		}
+		fn(d)
+		tabs, _ := d["tabs"].([]any)
+		for _, t := range tabs {
+			tm, ok := t.(configdoc.Obj)
+			if !ok {
+				continue
+			}
+			fn(tm)
+			if root, ok := tm["root"].(configdoc.Obj); ok {
+				items(root)
+			}
+		}
+	}
+}

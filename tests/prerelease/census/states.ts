@@ -79,15 +79,17 @@ async function editMode(page: Page) {
   await expect(page.getByRole('toolbar', { name: 'Editing' })).toBeVisible();
 }
 
-async function contextMenuOn(page: Page, name: string) {
-  const target = page.locator('.tab-canvas [data-node-id]', { hasText: name }).first();
+/** A folder is the first item holding its name; a tile inside a folder the last (the innermost: its folder holds its text too). */
+async function contextMenuOn(page: Page, name: string, innermost = false) {
+  const nodes = page.locator('.tab-canvas [data-node-id]', { hasText: name });
+  const target = innermost ? nodes.last() : nodes.first();
   await target.click({ button: 'right', position: { x: 12, y: 12 } });
   await expect(page.getByRole('menu')).toBeVisible();
 }
 
-async function editNode(page: Page, name: string) {
+async function editNode(page: Page, name: string, innermost = false) {
   await editMode(page);
-  await contextMenuOn(page, name);
+  await contextMenuOn(page, name, innermost);
   await page.getByRole('menuitem', { name: 'Edit' }).first().click();
   await expect(page.getByRole('dialog')).toBeVisible();
 }
@@ -194,11 +196,13 @@ const deadLink = (extra: Record<string, unknown>) => ({
 export const STATES: CensusState[] = [
   // ---- dashboards
   { id: 'dash-home', kind: 'dashboard', title: 'Sample, Home tab', path: '/sample', setup: (p) => onSample(p) },
+  { id: 'dash-homelab', kind: 'dashboard', title: 'Sample, Homelab tab', path: '/sample', setup: (p) => onSample(p, 'Homelab') },
+  { id: 'dash-tiles', kind: 'dashboard', title: 'Sample, Tiles tab', path: '/sample', setup: (p) => onSample(p, 'Tiles') },
   { id: 'dash-folders', kind: 'dashboard', title: 'Sample, Folders tab', path: '/sample', setup: (p) => onSample(p, 'Folders') },
-  { id: 'dash-shapes', kind: 'dashboard', title: 'Sample, Shapes tab', path: '/sample', setup: (p) => onSample(p, 'Shapes') },
+  { id: 'dash-look', kind: 'dashboard', title: 'Sample, Look tab', path: '/sample', setup: (p) => onSample(p, 'Look') },
   {
     id: 'dash-folder-open', kind: 'dashboard', title: 'Sample, a folder opened in place', path: '/sample',
-    setup: async (p) => { await onSample(p); await p.getByRole('button', { name: /^More to watch, folder/ }).click(); await settled(p, 600); }
+    setup: async (p) => { await onSample(p, 'Folders'); await p.getByRole('button', { name: /^Lab, folder/ }).click(); await settled(p, 600); }
   },
   { id: 'dash-edit', kind: 'dashboard', title: 'Sample in edit mode', path: '/sample', setup: editMode },
   {
@@ -207,8 +211,8 @@ export const STATES: CensusState[] = [
   },
 
   // ---- dashboard dialogs
-  { id: 'dlg-tile-edit', kind: 'dialog', title: 'Edit tile', path: '/sample', setup: (p) => editNode(p, 'Containers') },
-  { id: 'dlg-folder-edit', kind: 'dialog', title: 'Edit folder', path: '/sample', setup: (p) => editNode(p, 'Network') },
+  { id: 'dlg-tile-edit', kind: 'dialog', title: 'Edit tile', path: '/sample', setup: (p) => editNode(p, 'Reddit', true) },
+  { id: 'dlg-folder-edit', kind: 'dialog', title: 'Edit folder', path: '/sample', setup: (p) => editNode(p, 'Search') },
   {
     id: 'dlg-tab-edit', kind: 'dialog', title: 'Edit tab', path: '/sample',
     setup: async (p) => { await editMode(p); await p.getByRole('button', { name: 'Edit Home tab' }).click({ force: true }); await expect(p.getByRole('dialog')).toBeVisible(); }
@@ -236,16 +240,16 @@ export const STATES: CensusState[] = [
   })),
   {
     id: 'dlg-move-copy', kind: 'dialog', title: 'Move or copy to…', path: '/sample',
-    setup: async (p) => { await editMode(p); await contextMenuOn(p, 'Containers'); await p.getByRole('menuitem', { name: 'Move or copy to…' }).click(); await expect(p.getByRole('dialog')).toBeVisible(); }
+    setup: async (p) => { await editMode(p); await contextMenuOn(p, 'Reddit', true); await p.getByRole('menuitem', { name: 'Move or copy to…' }).click(); await expect(p.getByRole('dialog')).toBeVisible(); }
   },
   {
     id: 'dlg-icon-edit', kind: 'dialog', title: 'Edit icon (from the tile dialog)', path: '/sample',
-    setup: async (p) => { await editNode(p, 'Containers'); await p.getByRole('dialog').getByRole('button', { name: /Edit icon/ }).first().click(); await expect(p.getByRole('dialog')).toHaveCount(2); }
+    setup: async (p) => { await editNode(p, 'Reddit', true); await p.getByRole('dialog').getByRole('button', { name: /Edit icon/ }).first().click(); await expect(p.getByRole('dialog')).toHaveCount(2); }
   },
   {
     id: 'dlg-icon-picker', kind: 'dialog', title: 'Icon picker (from Edit icon)', path: '/sample',
     setup: async (p) => {
-      await editNode(p, 'Containers');
+      await editNode(p, 'Reddit', true);
       await p.getByRole('dialog').getByRole('button', { name: /Edit icon/ }).first().click();
       await expect(p.getByRole('dialog')).toHaveCount(2);
       await p.getByRole('dialog').last().getByRole('button', { name: /Choose|Browse|library/i }).first().click();
@@ -257,7 +261,7 @@ export const STATES: CensusState[] = [
     id: 'q-discard', kind: 'question', title: 'Discard unsaved changes?', path: '/sample',
     setup: async (p) => {
       await editMode(p);
-      await contextMenuOn(p, 'Containers');
+      await contextMenuOn(p, 'Reddit', true);
       await p.getByRole('menuitem', { name: 'Duplicate' }).click();
       await settled(p);
       await p.getByRole('button', { name: 'Discard' }).click();
@@ -267,7 +271,7 @@ export const STATES: CensusState[] = [
   {
     id: 'q-delete-tile', kind: 'question', title: 'Delete a tile? (from the tile dialog)', path: '/sample',
     setup: async (p) => {
-      await editNode(p, 'Containers');
+      await editNode(p, 'Reddit', true);
       await p.getByRole('dialog').getByRole('button', { name: 'Delete', exact: true }).click();
       await settled(p);
     }
@@ -290,12 +294,12 @@ export const STATES: CensusState[] = [
     id: 'menu-switcher', kind: 'menu', title: 'Dashboard switcher', path: '/sample',
     setup: async (p) => { await onSample(p); await p.getByRole('button', { name: /switch dashboard/ }).click(); }
   },
-  { id: 'menu-tile', kind: 'menu', title: 'Tile menu (edit mode)', path: '/sample', setup: async (p) => { await editMode(p); await contextMenuOn(p, 'Containers'); }, atPhone: (p) => contextMenuOn(p, 'Containers') },
-  { id: 'menu-folder', kind: 'menu', title: 'Folder menu (edit mode)', path: '/sample', setup: async (p) => { await editMode(p); await contextMenuOn(p, 'Infrastructure'); }, atPhone: (p) => contextMenuOn(p, 'Infrastructure') },
+  { id: 'menu-tile', kind: 'menu', title: 'Tile menu (edit mode)', path: '/sample', setup: async (p) => { await editMode(p); await contextMenuOn(p, 'Reddit', true); }, atPhone: (p) => contextMenuOn(p, 'Reddit', true) },
+  { id: 'menu-folder', kind: 'menu', title: 'Folder menu (edit mode)', path: '/sample', setup: async (p) => { await editMode(p); await contextMenuOn(p, 'Search'); }, atPhone: (p) => contextMenuOn(p, 'Search') },
   {
     id: 'menu-tile-size', kind: 'menu', title: 'Tile menu, Size sub-menu', path: '/sample',
-    setup: async (p) => { await editMode(p); await contextMenuOn(p, 'Containers'); await p.getByRole('menuitem', { name: /^Size/ }).click(); await settled(p); },
-    atPhone: async (p) => { await contextMenuOn(p, 'Containers'); await p.getByRole('menuitem', { name: /^Size/ }).click(); await settled(p); }
+    setup: async (p) => { await editMode(p); await contextMenuOn(p, 'Reddit', true); await p.getByRole('menuitem', { name: /^Size/ }).click(); await settled(p); },
+    atPhone: async (p) => { await contextMenuOn(p, 'Reddit', true); await p.getByRole('menuitem', { name: /^Size/ }).click(); await settled(p); }
   },
   {
     id: 'menu-tab', kind: 'menu', title: 'Tab menu (edit mode)', path: '/sample',

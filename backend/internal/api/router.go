@@ -78,6 +78,7 @@ type Router struct {
 	trustedProxies   []*net.IPNet         // parsed at construction from settings.proxy.trusted_cidrs
 	notices          noticeState          // dismissed one-time notices (notices.go)
 	sampleProblem    string               // why the built-in Sample fails the save checks, or "" (sample_check.go)
+	sampleAddProblem string               // why the one-time add of the 3.2 sample failed at start, or "" (sample_check.go)
 	bgRenameProblem  string               // why the Uploaded → Uploads background category rename failed, or "" (backgrounds_rename.go)
 	cleanupStop      chan struct{}        // stops the daily backup cleanup
 	sizeNotes        sizeNoteState        // tiles whose unknown size became Medium (notices.go)

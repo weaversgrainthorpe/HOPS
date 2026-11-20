@@ -74,11 +74,11 @@ async function plainDash(page: Page, context: BrowserContext, name: string, chil
   return { path: `/${p}`, id: (s: string) => `${p}-${s}` };
 }
 
-/** A typical dev set (Sample, Weavers, Sample (Imported), v3 Showcase), plus more to make `total`. */
+/** A typical dev set (Sample, Admin tools, Weavers, v3 Showcase), plus more to make `total`. */
 async function dashboards(page: Page, context: BrowserContext, total: number) {
   const names = ['Weavers', 'Sample (Imported)', 'Kitchen display', 'Garage', 'Home office', 'Media room', 'Network'];
   const have = ((await (await page.request.get('/api/config')).json()).dashboards as unknown[]).length;
-  expect(have, 'the fresh test server has its Sample dashboard only').toBe(1);
+  expect(have, 'the fresh test server has its Sample and Admin tools dashboards only').toBe(2);
   for (let i = 0; i < total - have - 1; i++) await plainDash(page, context, names[i]);
   return showcase(page, context, 'v3 Showcase');
 }
@@ -154,7 +154,8 @@ async function titleCentred(page: Page, all: string[], label: string) {
   const btn = page.locator('.navbar').getByRole('button', { name: /switch dashboard$/ });
   await btn.click();
   const menu = page.getByRole('menu', { name: 'Dashboards' });
-  const listed = (await menu.getByRole('menuitem').allInnerTexts()).map((x) => x.trim());
+  // A row's name without its Admin only mark (the fresh server's Admin tools carries one).
+  const listed = (await menu.getByRole('menuitem').allInnerTexts()).map((x) => x.replace(/\s*Admin only$/, '').trim());
   await page.keyboard.press('Escape');
   await expect(menu).toHaveCount(0);
   expect(listed, `${label}: every dashboard once, in order`).toEqual(all);

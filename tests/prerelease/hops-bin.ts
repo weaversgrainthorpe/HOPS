@@ -13,7 +13,8 @@ export function hopsCommand(dataDir: string): [string, string[]] {
 	const base = ['--data', dataDir, '--host', '127.0.0.1'];
 	if (RELEASE) return [path.join(REPO, 'backend/hops'), base];
 	// --no-lan-multicast: Discovery sends no mDNS/SSDP onto the real LAN from a test run.
-	return [path.join(REPO, 'backend/hops-testdev'), [...base, '--frontend', path.join(REPO, 'frontend/build'), '--no-lan-multicast']];
+	// --status-loopback-only: status checks look up no public site (the Sample has some).
+	return [path.join(REPO, 'backend/hops-testdev'), [...base, '--frontend', path.join(REPO, 'frontend/build'), '--no-lan-multicast', '--status-loopback-only']];
 }
 
 /** Specs that truly need the dev build skip visibly in release mode (never silently). */

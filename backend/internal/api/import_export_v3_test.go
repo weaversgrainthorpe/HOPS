@@ -578,8 +578,8 @@ func TestImport_HeimdallTwiceOverSeededDefault(t *testing.T) {
 	router, db := setupTestRouter(t)
 	c := newClient(t, router)
 	before := storedDoc(t, db)
-	if ds := dashList(before); len(ds) != 1 || ds[0]["id"] != "sample" {
-		t.Fatalf("expected the seeded default dashboard, got %v", ds)
+	if ds := dashList(before); len(ds) != 2 || ds[0]["path"] != "/sample" || ds[1]["path"] != "/admin-tools" {
+		t.Fatalf("expected the seeded Sample and Admin tools, got %d dashboards", len(ds))
 	}
 	for i := 1; i <= 2; i++ {
 		if code, resp := c.importFile(heimdall); code != 200 {
@@ -588,10 +588,10 @@ func TestImport_HeimdallTwiceOverSeededDefault(t *testing.T) {
 	}
 	doc := storedDoc(t, db)
 	ds := dashList(doc)
-	if len(ds) != 3 {
-		t.Fatalf("dashboards = %d, want 3", len(ds))
+	if len(ds) != 4 {
+		t.Fatalf("dashboards = %d, want 4", len(ds))
 	}
-	for _, d := range ds[1:] {
+	for _, d := range ds[2:] {
 		if tabs, _, tiles := counts(d); tabs != 1 || tiles != 2 {
 			t.Errorf("dashboard %v: tabs=%d tiles=%d", d["id"], tabs, tiles)
 		}

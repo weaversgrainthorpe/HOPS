@@ -48,7 +48,7 @@ if [[ ! -f "$FRONTEND_BUILD/index.html" ]]; then
   source "$REPO_DIR/scripts/lib/node.sh" || exit 1
   (cd "$REPO_DIR/frontend" && npm run build) >&2
 fi
-FRONTEND_ARGS=(--frontend "$FRONTEND_BUILD" --no-lan-multicast)  # dev build: Discovery sends nothing onto the real LAN
+FRONTEND_ARGS=(--frontend "$FRONTEND_BUILD" --no-lan-multicast --status-loopback-only)  # dev build: Discovery sends nothing onto the real LAN; status checks look up no public site (the Sample has some)
 fi
 
 # The HOPS helper for the SSH script tile specs (e2e/ssh-script.spec.ts): always the -tags dev build

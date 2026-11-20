@@ -13,7 +13,7 @@
         "type": "image",
         "value": "/presets/dark-gradient.jpg"
       },
-      "id": "sample",
+      "id": "sample-3-2",
       "name": "Sample",
       "order": 0,
       "path": "/sample",
@@ -23,9 +23,439 @@
         "editIdleTimeoutMinutes": null,
         "statusCheckIntervalMinutes": null,
         "statusCheckTimeoutSeconds": null,
-        "statusChecksEnabled": false
+        "statusChecksEnabled": null
       },
       "tabs": [
+        {
+          "id": "s32-tab-home",
+          "name": "Home",
+          "order": 0,
+          "root": {
+            "children": [
+              {
+                "content": {
+                  "children": [
+                    {
+                      "description": "Search the web",
+                      "icon": "",
+                      "iconUrl": "/api/icons/dashboard/google.svg",
+                      "id": "s32-google",
+                      "kind": "tile",
+                      "name": "Google",
+                      "openMode": "newtab",
+                      "order": 0,
+                      "size": "medium",
+                      "type": "link",
+                      "url": "https://www.google.com/"
+                    },
+                    {
+                      "description": "Private search",
+                      "icon": "",
+                      "iconUrl": "/api/icons/dashboard/duckduckgo.svg",
+                      "id": "s32-ddg",
+                      "kind": "tile",
+                      "name": "DuckDuckGo",
+                      "openMode": "newtab",
+                      "order": 1,
+                      "size": "medium",
+                      "type": "link",
+                      "url": "https://duckduckgo.com/"
+                    },
+                    {
+                      "description": "Search the web",
+                      "icon": "",
+                      "iconUrl": "/api/icons/dashboard/bing.svg",
+                      "id": "s32-bing",
+                      "kind": "tile",
+                      "name": "Bing",
+                      "openMode": "newtab",
+                      "order": 2,
+                      "size": "medium",
+                      "type": "link",
+                      "url": "https://www.bing.com/"
+                    },
+                    {
+                      "description": "Encyclopedia",
+                      "icon": "",
+                      "iconUrl": "/api/icons/dashboard/wikipedia.svg",
+                      "id": "s32-wikipedia",
+                      "kind": "tile",
+                      "name": "Wikipedia",
+                      "openMode": "newtab",
+                      "order": 3,
+                      "size": "medium",
+                      "type": "link",
+                      "url": "https://www.wikipedia.org/"
+                    }
+                  ]
+                },
+                "contentSize": "medium",
+                "display": "expanded",
+                "id": "s32-search",
+                "kind": "folder",
+                "name": "Search",
+                "order": 0,
+                "placement": {
+                  "h": 8,
+                  "w": 17,
+                  "x": 0,
+                  "y": 0
+                },
+                "shape": "rounded",
+                "showTitle": true,
+                "size": "medium"
+              },
+              {
+                "content": {
+                  "children": [
+                    {
+                      "description": "UK and world",
+                      "icon": "mdi:radio-tower",
+                      "id": "s32-bbc-news",
+                      "kind": "tile",
+                      "name": "BBC News",
+                      "openMode": "newtab",
+                      "order": 0,
+                      "size": "medium",
+                      "type": "link",
+                      "url": "https://www.bbc.co.uk/news"
+                    },
+                    {
+                      "description": "Opinion",
+                      "icon": "mdi:file-document",
+                      "id": "s32-guardian",
+                      "kind": "tile",
+                      "name": "The Guardian",
+                      "openMode": "newtab",
+                      "order": 1,
+                      "size": "medium",
+                      "type": "link",
+                      "url": "https://www.theguardian.com/"
+                    },
+                    {
+                      "description": "World news",
+                      "icon": "mdi:earth",
+                      "id": "s32-reuters",
+                      "kind": "tile",
+                      "name": "Reuters",
+                      "openMode": "newtab",
+                      "order": 2,
+                      "size": "medium",
+                      "type": "link",
+                      "url": "https://www.reuters.com/"
+                    }
+                  ]
+                },
+                "contentSize": "medium",
+                "display": "expanded",
+                "id": "s32-news",
+                "kind": "folder",
+                "name": "News",
+                "order": 1,
+                "placement": {
+                  "h": 8,
+                  "w": 14,
+                  "x": 17,
+                  "y": 0
+                },
+                "shape": "rounded",
+                "showTitle": true,
+                "size": "medium"
+              },
+              {
+                "content": {
+                  "children": [
+                    {
+                      "description": "Videos",
+                      "icon": "",
+                      "iconUrl": "/api/icons/dashboard/youtube.svg",
+                      "id": "s32-youtube",
+                      "kind": "tile",
+                      "name": "YouTube",
+                      "openMode": "newtab",
+                      "order": 0,
+                      "size": "medium",
+                      "type": "link",
+                      "url": "https://www.youtube.com/"
+                    },
+                    {
+                      "description": "Series",
+                      "icon": "",
+                      "iconUrl": "/api/icons/dashboard/netflix.svg",
+                      "id": "s32-netflix",
+                      "kind": "tile",
+                      "name": "Netflix",
+                      "openMode": "newtab",
+                      "order": 1,
+                      "size": "medium",
+                      "type": "link",
+                      "url": "https://www.netflix.com/"
+                    },
+                    {
+                      "description": "BBC TV",
+                      "icon": "mdi:television-classic",
+                      "id": "s32-iplayer",
+                      "kind": "tile",
+                      "name": "BBC iPlayer",
+                      "openMode": "newtab",
+                      "order": 2,
+                      "size": "medium",
+                      "type": "link",
+                      "url": "https://www.bbc.co.uk/iplayer"
+                    },
+                    {
+                      "description": "Music",
+                      "icon": "",
+                      "iconUrl": "/api/icons/dashboard/spotify.svg",
+                      "id": "s32-spotify",
+                      "kind": "tile",
+                      "name": "Spotify",
+                      "openMode": "newtab",
+                      "order": 3,
+                      "size": "medium",
+                      "type": "link",
+                      "url": "https://open.spotify.com/"
+                    }
+                  ]
+                },
+                "contentSize": "medium",
+                "display": "expanded",
+                "id": "s32-watch",
+                "kind": "folder",
+                "name": "Watch & listen",
+                "order": 2,
+                "placement": {
+                  "h": 8,
+                  "w": 17,
+                  "x": 31,
+                  "y": 0
+                },
+                "shape": "rounded",
+                "showTitle": true,
+                "size": "medium"
+              },
+              {
+                "content": {
+                  "children": [
+                    {
+                      "description": "Communities",
+                      "icon": "",
+                      "iconUrl": "/api/icons/dashboard/reddit.svg",
+                      "id": "s32-reddit",
+                      "kind": "tile",
+                      "name": "Reddit",
+                      "openMode": "newtab",
+                      "order": 0,
+                      "size": "medium",
+                      "type": "link",
+                      "url": "https://www.reddit.com/"
+                    },
+                    {
+                      "description": "Social, no ads",
+                      "icon": "",
+                      "iconUrl": "/api/icons/dashboard/mastodon.svg",
+                      "id": "s32-mastodon",
+                      "kind": "tile",
+                      "name": "Mastodon",
+                      "openMode": "newtab",
+                      "order": 1,
+                      "size": "medium",
+                      "type": "link",
+                      "url": "https://joinmastodon.org/"
+                    },
+                    {
+                      "description": "Work network",
+                      "icon": "",
+                      "iconUrl": "/api/icons/dashboard/linkedin.svg",
+                      "id": "s32-linkedin",
+                      "kind": "tile",
+                      "name": "LinkedIn",
+                      "openMode": "newtab",
+                      "order": 2,
+                      "size": "medium",
+                      "type": "link",
+                      "url": "https://www.linkedin.com/"
+                    }
+                  ]
+                },
+                "contentSize": "medium",
+                "display": "expanded",
+                "id": "s32-social",
+                "kind": "folder",
+                "name": "Social",
+                "order": 3,
+                "placement": {
+                  "h": 8,
+                  "w": 14,
+                  "x": 0,
+                  "y": 8
+                },
+                "shape": "rounded",
+                "showTitle": true,
+                "size": "medium"
+              },
+              {
+                "content": {
+                  "children": [
+                    {
+                      "description": "Free lessons",
+                      "icon": "mdi:brain",
+                      "id": "s32-khan",
+                      "kind": "tile",
+                      "name": "Khan Academy",
+                      "openMode": "newtab",
+                      "order": 0,
+                      "size": "medium",
+                      "type": "link",
+                      "url": "https://www.khanacademy.org/"
+                    },
+                    {
+                      "description": "Online courses",
+                      "icon": "mdi:laptop",
+                      "id": "s32-coursera",
+                      "kind": "tile",
+                      "name": "Coursera",
+                      "openMode": "newtab",
+                      "order": 1,
+                      "size": "medium",
+                      "type": "link",
+                      "url": "https://www.coursera.org/"
+                    },
+                    {
+                      "description": "Web docs",
+                      "icon": "mdi:code-tags",
+                      "id": "s32-mdn",
+                      "kind": "tile",
+                      "name": "MDN",
+                      "openMode": "newtab",
+                      "order": 2,
+                      "size": "medium",
+                      "type": "link",
+                      "url": "https://developer.mozilla.org/"
+                    }
+                  ]
+                },
+                "contentSize": "medium",
+                "display": "expanded",
+                "id": "s32-learn",
+                "kind": "folder",
+                "name": "Learn",
+                "order": 4,
+                "placement": {
+                  "h": 8,
+                  "w": 13,
+                  "x": 14,
+                  "y": 8
+                },
+                "shape": "rounded",
+                "showTitle": true,
+                "size": "medium"
+              },
+              {
+                "content": {
+                  "children": [
+                    {
+                      "description": "Smart home",
+                      "icon": "",
+                      "iconUrl": "/api/icons/dashboard/home-assistant.svg",
+                      "id": "s32-hl-ha",
+                      "kind": "tile",
+                      "name": "Home Assistant",
+                      "openMode": "newtab",
+                      "order": 0,
+                      "size": "medium",
+                      "type": "link",
+                      "url": "http://homeassistant.lan:8123/"
+                    },
+                    {
+                      "description": "Ad blocking",
+                      "icon": "",
+                      "iconUrl": "/api/icons/dashboard/pi-hole.svg",
+                      "id": "s32-hl-pihole",
+                      "kind": "tile",
+                      "name": "Pi-hole",
+                      "openMode": "newtab",
+                      "order": 1,
+                      "size": "medium",
+                      "type": "link",
+                      "url": "http://pihole.lan/admin/"
+                    },
+                    {
+                      "description": "Films and TV",
+                      "icon": "",
+                      "iconUrl": "/api/icons/dashboard/jellyfin.svg",
+                      "id": "s32-hl-jellyfin",
+                      "kind": "tile",
+                      "name": "Jellyfin",
+                      "openMode": "newtab",
+                      "order": 2,
+                      "size": "medium",
+                      "type": "link",
+                      "url": "http://jellyfin.lan:8096/"
+                    },
+                    {
+                      "description": "Files",
+                      "icon": "",
+                      "iconUrl": "/api/icons/dashboard/synology.svg",
+                      "id": "s32-hl-nas",
+                      "kind": "tile",
+                      "name": "NAS",
+                      "openMode": "newtab",
+                      "order": 3,
+                      "size": "medium",
+                      "type": "link",
+                      "url": "http://nas.lan:5000/"
+                    },
+                    {
+                      "description": "Home network",
+                      "icon": "mdi:router-network",
+                      "id": "s32-hl-router",
+                      "kind": "tile",
+                      "name": "Router",
+                      "openMode": "newtab",
+                      "order": 4,
+                      "size": "medium",
+                      "type": "link",
+                      "url": "http://router.lan/"
+                    }
+                  ]
+                },
+                "contentSize": "medium",
+                "description": "Made-up examples: change them to your own",
+                "display": "expanded",
+                "id": "s32-homelab",
+                "kind": "folder",
+                "name": "My homelab",
+                "order": 5,
+                "placement": {
+                  "h": 8,
+                  "w": 21,
+                  "x": 27,
+                  "y": 8
+                },
+                "shape": "rounded",
+                "showTitle": true,
+                "size": "medium"
+              },
+              {
+                "description": "These tiles go to well-known public sites, because HOPS doesn't know your homelab yet. To find your own sites, use Settings › Discovery, or add tiles with the pencil (top right).",
+                "id": "s32-note",
+                "kind": "tile",
+                "name": "About these tiles",
+                "order": 6,
+                "placement": {
+                  "h": 8,
+                  "w": 8,
+                  "x": 0,
+                  "y": 16
+                },
+                "size": "large",
+                "type": "note"
+              }
+            ],
+            "columns": 48
+          }
+        },
         {
           "background": {
             "fit": "cover",
@@ -33,570 +463,14 @@
             "interval": 0,
             "opacity": 0.6,
             "overlayBlur": 0,
-            "overlayOpacity": 0,
+            "overlayOpacity": 0.4,
             "transition": "crossfade",
             "transitionDuration": 0,
             "type": "image",
-            "value": "/presets/galaxy.jpg"
+            "value": "/presets/home-server-rack.jpg"
           },
-          "id": "sample-tab-home",
-          "name": "Home",
-          "order": 0,
-          "root": {
-            "children": [
-              {
-                "description": "Container manager",
-                "icon": "mdi:docker",
-                "id": "sample-fa",
-                "kind": "tile",
-                "name": "Containers",
-                "openMode": "newtab",
-                "order": 0,
-                "placement": {
-                  "h": 4,
-                  "w": 4,
-                  "x": 0,
-                  "y": 0
-                },
-                "size": "medium",
-                "type": "link",
-                "url": "https://containers.example.lan/"
-              },
-              {
-                "description": "Nightly backups",
-                "icon": "mdi:backup-restore",
-                "id": "sample-fb",
-                "kind": "tile",
-                "name": "Backups",
-                "openMode": "newtab",
-                "order": 1,
-                "placement": {
-                  "h": 4,
-                  "w": 4,
-                  "x": 4,
-                  "y": 0
-                },
-                "size": "medium",
-                "type": "link",
-                "url": "https://backups.example.lan/"
-              },
-              {
-                "description": "Front, back and drive",
-                "icon": "mdi:cctv",
-                "id": "sample-big",
-                "kind": "tile",
-                "name": "Cameras",
-                "openMode": "newtab",
-                "order": 2,
-                "placement": {
-                  "h": 8,
-                  "w": 8,
-                  "x": 8,
-                  "y": 0
-                },
-                "size": "large",
-                "type": "link",
-                "url": "https://cameras.example.lan/"
-              },
-              {
-                "icon": "mdi:home-automation",
-                "id": "sample-sz-s",
-                "kind": "tile",
-                "name": "Home automation",
-                "openMode": "newtab",
-                "order": 3,
-                "placement": {
-                  "h": 2,
-                  "w": 2,
-                  "x": 16,
-                  "y": 0
-                },
-                "size": "small",
-                "type": "link",
-                "url": "https://home-automation.example.lan/"
-              },
-              {
-                "content": {
-                  "children": [
-                    {
-                      "description": "Virtual machines",
-                      "icon": "mdi:server",
-                      "id": "sample-ff-1",
-                      "kind": "tile",
-                      "name": "Hypervisor",
-                      "openMode": "newtab",
-                      "order": 0,
-                      "size": "medium",
-                      "type": "link",
-                      "url": "https://hypervisor.example.lan/"
-                    },
-                    {
-                      "description": "Shares and snapshots",
-                      "icon": "mdi:nas",
-                      "id": "sample-ff-2",
-                      "kind": "tile",
-                      "name": "Storage",
-                      "openMode": "newtab",
-                      "order": 1,
-                      "size": "large",
-                      "type": "link",
-                      "url": "https://storage.example.lan/"
-                    }
-                  ]
-                },
-                "contentSize": "medium",
-                "display": "expanded",
-                "id": "sample-ff",
-                "kind": "folder",
-                "name": "Infrastructure",
-                "order": 4,
-                "placement": {
-                  "h": 12,
-                  "w": 16,
-                  "x": 20,
-                  "y": 0
-                },
-                "shape": "rounded",
-                "showTitle": true,
-                "size": "medium"
-              },
-              {
-                "content": {
-                  "children": [
-                    {
-                      "icon": "mdi:router",
-                      "id": "sample-sm-1",
-                      "kind": "tile",
-                      "name": "Router",
-                      "openMode": "newtab",
-                      "order": 0,
-                      "size": "medium",
-                      "type": "link",
-                      "url": "https://router.example.lan/"
-                    },
-                    {
-                      "icon": "mdi:ethernet",
-                      "id": "sample-sm-2",
-                      "kind": "tile",
-                      "name": "Switch",
-                      "openMode": "newtab",
-                      "order": 1,
-                      "size": "medium",
-                      "type": "link",
-                      "url": "https://switch.example.lan/"
-                    },
-                    {
-                      "icon": "mdi:wifi",
-                      "id": "sample-sm-3",
-                      "kind": "tile",
-                      "name": "Wi-Fi",
-                      "openMode": "newtab",
-                      "order": 2,
-                      "size": "medium",
-                      "type": "link",
-                      "url": "https://wi-fi.example.lan/"
-                    },
-                    {
-                      "icon": "mdi:wall-fire",
-                      "id": "sample-sm-4",
-                      "kind": "tile",
-                      "name": "Firewall",
-                      "openMode": "newtab",
-                      "order": 3,
-                      "size": "medium",
-                      "type": "link",
-                      "url": "https://firewall.example.lan/"
-                    },
-                    {
-                      "icon": "mdi:dns",
-                      "id": "sample-sm-5",
-                      "kind": "tile",
-                      "name": "DNS",
-                      "openMode": "newtab",
-                      "order": 4,
-                      "size": "medium",
-                      "type": "link",
-                      "url": "https://dns.example.lan/"
-                    },
-                    {
-                      "icon": "mdi:vpn",
-                      "id": "sample-sm-6",
-                      "kind": "tile",
-                      "name": "VPN",
-                      "openMode": "newtab",
-                      "order": 5,
-                      "size": "medium",
-                      "type": "link",
-                      "url": "https://vpn.example.lan/"
-                    }
-                  ]
-                },
-                "contentSize": "small",
-                "display": "expanded",
-                "id": "sample-f-small",
-                "kind": "folder",
-                "name": "Network",
-                "order": 5,
-                "placement": {
-                  "h": 10,
-                  "w": 12,
-                  "x": 0,
-                  "y": 12
-                },
-                "shape": "rounded",
-                "showTitle": true,
-                "size": "medium"
-              },
-              {
-                "content": {
-                  "children": [
-                    {
-                      "icon": "mdi:movie",
-                      "id": "sample-lg-1",
-                      "kind": "tile",
-                      "name": "Movies",
-                      "openMode": "newtab",
-                      "order": 0,
-                      "size": "medium",
-                      "type": "link",
-                      "url": "https://movies.example.lan/"
-                    },
-                    {
-                      "icon": "mdi:music",
-                      "id": "sample-lg-2",
-                      "kind": "tile",
-                      "name": "Music",
-                      "openMode": "newtab",
-                      "order": 1,
-                      "size": "small",
-                      "type": "link",
-                      "url": "https://music.example.lan/"
-                    },
-                    {
-                      "content": {
-                        "children": [
-                          {
-                            "icon": "mdi:image-multiple",
-                            "id": "sample-lgs-1",
-                            "kind": "tile",
-                            "name": "Photos",
-                            "openMode": "newtab",
-                            "order": 0,
-                            "size": "medium",
-                            "type": "link",
-                            "url": "https://photos.example.lan/"
-                          },
-                          {
-                            "icon": "mdi:podcast",
-                            "id": "sample-lgs-2",
-                            "kind": "tile",
-                            "name": "Podcasts",
-                            "openMode": "newtab",
-                            "order": 1,
-                            "size": "medium",
-                            "type": "link",
-                            "url": "https://podcasts.example.lan/"
-                          },
-                          {
-                            "icon": "mdi:radio",
-                            "id": "sample-lgs-3",
-                            "kind": "tile",
-                            "name": "Radio",
-                            "openMode": "newtab",
-                            "order": 2,
-                            "size": "medium",
-                            "type": "link",
-                            "url": "https://radio.example.lan/"
-                          },
-                          {
-                            "icon": "mdi:television-classic",
-                            "id": "sample-lgs-4",
-                            "kind": "tile",
-                            "name": "Live TV",
-                            "openMode": "newtab",
-                            "order": 3,
-                            "size": "medium",
-                            "type": "link",
-                            "url": "https://live-tv.example.lan/"
-                          },
-                          {
-                            "icon": "mdi:headphones",
-                            "id": "sample-lgs-5",
-                            "kind": "tile",
-                            "name": "Audiobooks",
-                            "openMode": "newtab",
-                            "order": 4,
-                            "size": "medium",
-                            "type": "link",
-                            "url": "https://audiobooks.example.lan/"
-                          }
-                        ]
-                      },
-                      "contentSize": "small",
-                      "display": "collapsed",
-                      "id": "sample-f-large-sub",
-                      "kind": "folder",
-                      "name": "More to watch",
-                      "order": 2,
-                      "shape": "rounded",
-                      "showTitle": true,
-                      "size": "medium"
-                    }
-                  ]
-                },
-                "contentSize": "large",
-                "display": "expanded",
-                "id": "sample-f-large",
-                "kind": "folder",
-                "name": "Media",
-                "order": 6,
-                "placement": {
-                  "h": 20,
-                  "w": 32,
-                  "x": 16,
-                  "y": 12
-                },
-                "shape": "rounded",
-                "showTitle": true,
-                "size": "medium"
-              },
-              {
-                "content": {
-                  "children": [
-                    {
-                      "icon": "mdi:pulse",
-                      "id": "sample-mins-1",
-                      "kind": "tile",
-                      "name": "Uptime",
-                      "openMode": "newtab",
-                      "order": 0,
-                      "size": "medium",
-                      "type": "link",
-                      "url": "https://uptime.example.lan/"
-                    },
-                    {
-                      "icon": "mdi:chart-line",
-                      "id": "sample-mins-2",
-                      "kind": "tile",
-                      "name": "Metrics",
-                      "openMode": "newtab",
-                      "order": 1,
-                      "size": "medium",
-                      "type": "link",
-                      "url": "https://metrics.example.lan/"
-                    },
-                    {
-                      "icon": "mdi:bell",
-                      "id": "sample-mins-3",
-                      "kind": "tile",
-                      "name": "Alerts",
-                      "openMode": "newtab",
-                      "order": 2,
-                      "size": "medium",
-                      "type": "link",
-                      "url": "https://alerts.example.lan/"
-                    }
-                  ]
-                },
-                "contentSize": "small",
-                "display": "collapsed",
-                "id": "sample-f-min-s",
-                "kind": "folder",
-                "name": "Monitoring",
-                "order": 7,
-                "placement": {
-                  "h": 10,
-                  "w": 6,
-                  "x": 0,
-                  "y": 32
-                },
-                "shape": "rounded",
-                "showTitle": true,
-                "size": "small"
-              },
-              {
-                "content": {
-                  "children": [
-                    {
-                      "icon": "mdi:database",
-                      "id": "sample-minm-1",
-                      "kind": "tile",
-                      "name": "Postgres",
-                      "openMode": "newtab",
-                      "order": 0,
-                      "size": "medium",
-                      "type": "link",
-                      "url": "https://postgres.example.lan/"
-                    },
-                    {
-                      "icon": "mdi:database-cog",
-                      "id": "sample-minm-2",
-                      "kind": "tile",
-                      "name": "Database admin",
-                      "openMode": "newtab",
-                      "order": 1,
-                      "size": "medium",
-                      "type": "link",
-                      "url": "https://database-admin.example.lan/"
-                    },
-                    {
-                      "icon": "mdi:database-search",
-                      "id": "sample-minm-3",
-                      "kind": "tile",
-                      "name": "Search index",
-                      "openMode": "newtab",
-                      "order": 2,
-                      "size": "medium",
-                      "type": "link",
-                      "url": "https://search-index.example.lan/"
-                    },
-                    {
-                      "icon": "mdi:database-marker",
-                      "id": "sample-minm-4",
-                      "kind": "tile",
-                      "name": "Key-value store",
-                      "openMode": "newtab",
-                      "order": 3,
-                      "size": "medium",
-                      "type": "link",
-                      "url": "https://key-value-store.example.lan/"
-                    }
-                  ]
-                },
-                "contentSize": "medium",
-                "display": "collapsed",
-                "id": "sample-f-min-m",
-                "kind": "folder",
-                "name": "Databases",
-                "order": 8,
-                "placement": {
-                  "h": 12,
-                  "w": 12,
-                  "x": 6,
-                  "y": 32
-                },
-                "shape": "rounded",
-                "showTitle": true,
-                "size": "medium"
-              },
-              {
-                "content": {
-                  "children": [
-                    {
-                      "icon": "mdi:cloud-sync",
-                      "id": "sample-minl-1",
-                      "kind": "tile",
-                      "name": "File sync",
-                      "openMode": "newtab",
-                      "order": 0,
-                      "size": "medium",
-                      "type": "link",
-                      "url": "https://file-sync.example.lan/"
-                    },
-                    {
-                      "icon": "mdi:cloud-upload",
-                      "id": "sample-minl-2",
-                      "kind": "tile",
-                      "name": "Offsite backup",
-                      "openMode": "newtab",
-                      "order": 1,
-                      "size": "medium",
-                      "type": "link",
-                      "url": "https://offsite-backup.example.lan/"
-                    },
-                    {
-                      "icon": "mdi:cloud",
-                      "id": "sample-minl-3",
-                      "kind": "tile",
-                      "name": "Object storage",
-                      "openMode": "newtab",
-                      "order": 2,
-                      "size": "medium",
-                      "type": "link",
-                      "url": "https://object-storage.example.lan/"
-                    },
-                    {
-                      "icon": "mdi:email",
-                      "id": "sample-minl-4",
-                      "kind": "tile",
-                      "name": "Mail",
-                      "openMode": "newtab",
-                      "order": 3,
-                      "size": "medium",
-                      "type": "link",
-                      "url": "https://mail.example.lan/"
-                    },
-                    {
-                      "icon": "mdi:cloud-download",
-                      "id": "sample-minl-5",
-                      "kind": "tile",
-                      "name": "File drop",
-                      "openMode": "newtab",
-                      "order": 4,
-                      "size": "medium",
-                      "type": "link",
-                      "url": "https://file-drop.example.lan/"
-                    }
-                  ]
-                },
-                "contentSize": "medium",
-                "display": "collapsed",
-                "id": "sample-f-min-l",
-                "kind": "folder",
-                "name": "Cloud",
-                "order": 9,
-                "placement": {
-                  "h": 16,
-                  "w": 24,
-                  "x": 18,
-                  "y": 32
-                },
-                "shape": "rounded",
-                "showTitle": true,
-                "size": "large"
-              },
-              {
-                "description": "Films and shows",
-                "icon": "mdi:movie",
-                "id": "sample-sz-mp",
-                "kind": "tile",
-                "name": "Media server",
-                "openMode": "newtab",
-                "order": 10,
-                "placement": {
-                  "h": 6,
-                  "w": 6,
-                  "x": 36,
-                  "y": 0
-                },
-                "size": "mediumplus",
-                "type": "link",
-                "url": "https://media-server.example.lan/"
-              },
-              {
-                "icon": "mdi:printer",
-                "id": "sample-sz-sp",
-                "kind": "tile",
-                "name": "Printer",
-                "openMode": "newtab",
-                "order": 11,
-                "placement": {
-                  "h": 3,
-                  "w": 3,
-                  "x": 42,
-                  "y": 0
-                },
-                "size": "smallplus",
-                "type": "link",
-                "url": "https://printer.example.lan/"
-              }
-            ],
-            "columns": 48
-          }
-        },
-        {
-          "id": "sample-tab-folders",
-          "name": "Folders",
+          "id": "s32-tab-homelab",
+          "name": "Homelab",
           "order": 1,
           "root": {
             "children": [
@@ -604,49 +478,120 @@
                 "content": {
                   "children": [
                     {
-                      "icon": "mdi:lightbulb",
-                      "id": "sample-mf-1",
+                      "description": "Films and TV",
+                      "icon": "",
+                      "iconUrl": "/api/icons/dashboard/jellyfin.svg",
+                      "id": "s32-m-jellyfin",
                       "kind": "tile",
-                      "name": "Lights",
+                      "name": "Jellyfin",
                       "openMode": "newtab",
                       "order": 0,
                       "size": "medium",
                       "type": "link",
-                      "url": "https://lights.example.lan/"
+                      "url": "http://jellyfin.lan:8096/"
                     },
                     {
-                      "icon": "mdi:thermostat",
-                      "id": "sample-mf-2",
+                      "description": "Films and TV",
+                      "icon": "",
+                      "iconUrl": "/api/icons/dashboard/plex.svg",
+                      "id": "s32-m-plex",
                       "kind": "tile",
-                      "name": "Heating",
+                      "name": "Plex",
                       "openMode": "newtab",
                       "order": 1,
                       "size": "medium",
                       "type": "link",
-                      "url": "https://heating.example.lan/"
+                      "url": "http://plex.lan:32400/web/"
                     },
                     {
-                      "icon": "mdi:doorbell-video",
-                      "id": "sample-mf-3",
+                      "description": "TV series",
+                      "icon": "",
+                      "iconUrl": "/api/icons/dashboard/sonarr.svg",
+                      "id": "s32-m-sonarr",
                       "kind": "tile",
-                      "name": "Doorbell",
+                      "name": "Sonarr",
                       "openMode": "newtab",
                       "order": 2,
                       "size": "medium",
                       "type": "link",
-                      "url": "https://doorbell.example.lan/"
+                      "url": "http://sonarr.lan:8989/"
+                    },
+                    {
+                      "description": "Films",
+                      "icon": "",
+                      "iconUrl": "/api/icons/dashboard/radarr.svg",
+                      "id": "s32-m-radarr",
+                      "kind": "tile",
+                      "name": "Radarr",
+                      "openMode": "newtab",
+                      "order": 3,
+                      "size": "medium",
+                      "type": "link",
+                      "url": "http://radarr.lan:7878/"
+                    },
+                    {
+                      "description": "Downloads",
+                      "icon": "",
+                      "iconUrl": "/api/icons/dashboard/qbittorrent.svg",
+                      "id": "s32-m-qbit",
+                      "kind": "tile",
+                      "name": "qBittorrent",
+                      "openMode": "newtab",
+                      "order": 4,
+                      "size": "medium",
+                      "type": "link",
+                      "url": "http://qbittorrent.lan:8080/"
+                    },
+                    {
+                      "description": "Photos",
+                      "icon": "",
+                      "iconUrl": "/api/icons/dashboard/immich.svg",
+                      "id": "s32-m-immich",
+                      "kind": "tile",
+                      "name": "Immich",
+                      "openMode": "newtab",
+                      "order": 5,
+                      "size": "medium",
+                      "type": "link",
+                      "url": "http://immich.lan:2283/"
+                    },
+                    {
+                      "description": "Audiobooks",
+                      "icon": "",
+                      "iconUrl": "/api/icons/dashboard/audiobookshelf.svg",
+                      "id": "s32-m-abs",
+                      "kind": "tile",
+                      "name": "Audiobookshelf",
+                      "openMode": "newtab",
+                      "order": 6,
+                      "size": "medium",
+                      "type": "link",
+                      "url": "http://audiobooks.lan:13378/"
+                    },
+                    {
+                      "description": "Music",
+                      "icon": "",
+                      "iconUrl": "/api/icons/dashboard/navidrome.svg",
+                      "id": "s32-m-navidrome",
+                      "kind": "tile",
+                      "name": "Navidrome",
+                      "openMode": "newtab",
+                      "order": 7,
+                      "size": "medium",
+                      "type": "link",
+                      "url": "http://music.lan:4533/"
                     }
                   ]
                 },
                 "contentSize": "medium",
                 "display": "expanded",
-                "id": "sample-mf",
+                "id": "s32-media",
                 "kind": "folder",
-                "name": "Smart home",
+                "name": "Media",
                 "order": 0,
                 "placement": {
-                  "h": 16,
-                  "w": 24,
+                  "h": 13,
+                  "w": 25,
                   "x": 0,
                   "y": 0
                 },
@@ -658,61 +603,95 @@
                 "content": {
                   "children": [
                     {
-                      "icon": "mdi:file-document",
-                      "id": "sample-mg-1",
+                      "description": "OpenWrt",
+                      "icon": "",
+                      "iconUrl": "/api/icons/dashboard/openwrt.svg",
+                      "id": "s32-n-router",
                       "kind": "tile",
-                      "name": "Docs",
+                      "name": "Router",
                       "openMode": "newtab",
                       "order": 0,
                       "size": "medium",
                       "type": "link",
-                      "url": "https://docs.example.lan/"
+                      "url": "http://router.lan/"
                     },
                     {
-                      "icon": "mdi:note-text-outline",
-                      "id": "sample-mg-2",
+                      "description": "Wi-Fi",
+                      "icon": "",
+                      "iconUrl": "/api/icons/dashboard/unifi.svg",
+                      "id": "s32-n-unifi",
                       "kind": "tile",
-                      "name": "Notes",
+                      "name": "UniFi",
                       "openMode": "newtab",
                       "order": 1,
                       "size": "medium",
                       "type": "link",
-                      "url": "https://notes.example.lan/"
+                      "url": "https://unifi.lan:8443/"
                     },
                     {
-                      "icon": "mdi:check-circle-outline",
-                      "id": "sample-mg-3",
+                      "description": "Ad blocking",
+                      "icon": "",
+                      "iconUrl": "/api/icons/dashboard/pi-hole.svg",
+                      "id": "s32-n-pihole",
                       "kind": "tile",
-                      "name": "Tasks",
+                      "name": "Pi-hole",
                       "openMode": "newtab",
                       "order": 2,
                       "size": "medium",
                       "type": "link",
-                      "url": "https://tasks.example.lan/"
+                      "url": "http://pihole.lan/admin/"
                     },
                     {
-                      "icon": "mdi:forum",
-                      "id": "sample-mg-4",
+                      "description": "DNS filter",
+                      "icon": "",
+                      "iconUrl": "/api/icons/dashboard/adguard-home.svg",
+                      "id": "s32-n-adguard",
                       "kind": "tile",
-                      "name": "Chat",
+                      "name": "AdGuard Home",
                       "openMode": "newtab",
                       "order": 3,
                       "size": "medium",
                       "type": "link",
-                      "url": "https://chat.example.lan/"
+                      "url": "http://adguard.lan:3000/"
+                    },
+                    {
+                      "description": "VPN",
+                      "icon": "",
+                      "iconUrl": "/api/icons/dashboard/wireguard.svg",
+                      "id": "s32-n-wireguard",
+                      "kind": "tile",
+                      "name": "WireGuard",
+                      "openMode": "newtab",
+                      "order": 4,
+                      "size": "medium",
+                      "type": "link",
+                      "url": "http://vpn.lan:51821/"
+                    },
+                    {
+                      "description": "Web proxy",
+                      "icon": "",
+                      "iconUrl": "/api/icons/dashboard/nginx-proxy-manager.svg",
+                      "id": "s32-n-npm",
+                      "kind": "tile",
+                      "name": "Proxy Manager",
+                      "openMode": "newtab",
+                      "order": 5,
+                      "size": "medium",
+                      "type": "link",
+                      "url": "http://proxy.lan:81/"
                     }
                   ]
                 },
                 "contentSize": "medium",
                 "display": "expanded",
-                "id": "sample-mg",
+                "id": "s32-network",
                 "kind": "folder",
-                "name": "Productivity",
+                "name": "Network",
                 "order": 1,
                 "placement": {
-                  "h": 12,
-                  "w": 24,
-                  "x": 24,
+                  "h": 13,
+                  "w": 23,
+                  "x": 25,
                   "y": 0
                 },
                 "shape": "rounded",
@@ -723,169 +702,359 @@
                 "content": {
                   "children": [
                     {
-                      "icon": "mdi:code-braces",
-                      "id": "sample-nest-1",
+                      "description": "Storage",
+                      "icon": "",
+                      "iconUrl": "/api/icons/dashboard/truenas.svg",
+                      "id": "s32-s-truenas",
                       "kind": "tile",
-                      "name": "Code",
+                      "name": "TrueNAS",
                       "openMode": "newtab",
                       "order": 0,
                       "size": "medium",
                       "type": "link",
-                      "url": "https://code.example.lan/"
+                      "url": "http://truenas.lan/"
                     },
                     {
-                      "content": {
-                        "children": [
-                          {
-                            "icon": "mdi:raspberry-pi",
-                            "id": "sample-nesta-1",
-                            "kind": "tile",
-                            "name": "Raspberry Pi",
-                            "openMode": "newtab",
-                            "order": 0,
-                            "size": "medium",
-                            "type": "link",
-                            "url": "https://raspberry-pi.example.lan/"
-                          },
-                          {
-                            "icon": "mdi:server-network",
-                            "id": "sample-nesta-2",
-                            "kind": "tile",
-                            "name": "Test server",
-                            "openMode": "newtab",
-                            "order": 1,
-                            "size": "medium",
-                            "type": "link",
-                            "url": "https://test-server.example.lan/"
-                          },
-                          {
-                            "icon": "mdi:workflow",
-                            "id": "sample-nesta-3",
-                            "kind": "tile",
-                            "name": "CI pipeline",
-                            "openMode": "newtab",
-                            "order": 2,
-                            "size": "medium",
-                            "type": "link",
-                            "url": "https://ci-pipeline.example.lan/"
-                          },
-                          {
-                            "icon": "mdi:source-branch",
-                            "id": "sample-nesta-4",
-                            "kind": "tile",
-                            "name": "Git",
-                            "openMode": "newtab",
-                            "order": 3,
-                            "size": "medium",
-                            "type": "link",
-                            "url": "https://git.example.lan/"
-                          },
-                          {
-                            "icon": "mdi:package-variant-closed",
-                            "id": "sample-nesta-5",
-                            "kind": "tile",
-                            "name": "Package cache",
-                            "openMode": "newtab",
-                            "order": 4,
-                            "size": "medium",
-                            "type": "link",
-                            "url": "https://package-cache.example.lan/"
-                          },
-                          {
-                            "icon": "mdi:api",
-                            "id": "sample-nesta-6",
-                            "kind": "tile",
-                            "name": "API sandbox",
-                            "openMode": "newtab",
-                            "order": 5,
-                            "size": "medium",
-                            "type": "link",
-                            "url": "https://api-sandbox.example.lan/"
-                          },
-                          {
-                            "icon": "mdi:console",
-                            "id": "sample-nesta-7",
-                            "kind": "tile",
-                            "name": "Terminal",
-                            "openMode": "newtab",
-                            "order": 6,
-                            "size": "medium",
-                            "type": "link",
-                            "url": "https://terminal.example.lan/"
-                          },
-                          {
-                            "icon": "mdi:robot",
-                            "id": "sample-nesta-8",
-                            "kind": "tile",
-                            "name": "Automations",
-                            "openMode": "newtab",
-                            "order": 7,
-                            "size": "medium",
-                            "type": "link",
-                            "url": "https://automations.example.lan/"
-                          },
-                          {
-                            "content": {
-                              "children": [
-                                {
-                                  "icon": "mdi:weather-sunny",
-                                  "id": "sample-nestb-1",
-                                  "kind": "tile",
-                                  "name": "Weather",
-                                  "openMode": "newtab",
-                                  "order": 0,
-                                  "size": "medium",
-                                  "type": "link",
-                                  "url": "https://weather.example.lan/"
-                                },
-                                {
-                                  "icon": "mdi:power-plug",
-                                  "id": "sample-nestb-2",
-                                  "kind": "tile",
-                                  "name": "Energy",
-                                  "openMode": "newtab",
-                                  "order": 1,
-                                  "size": "medium",
-                                  "type": "link",
-                                  "url": "https://energy.example.lan/"
-                                }
-                              ]
-                            },
-                            "contentSize": "large",
-                            "display": "collapsed",
-                            "id": "sample-f-nest-b",
-                            "kind": "folder",
-                            "name": "Dashboards",
-                            "order": 8,
-                            "shape": "rounded",
-                            "showTitle": true,
-                            "size": "medium"
-                          }
-                        ]
-                      },
-                      "contentSize": "small",
-                      "display": "collapsed",
-                      "id": "sample-f-nest-a",
-                      "kind": "folder",
-                      "name": "Lab",
+                      "description": "Files",
+                      "icon": "",
+                      "iconUrl": "/api/icons/dashboard/synology.svg",
+                      "id": "s32-s-synology",
+                      "kind": "tile",
+                      "name": "Synology",
+                      "openMode": "newtab",
                       "order": 1,
-                      "shape": "rounded",
-                      "showTitle": true,
-                      "size": "medium"
+                      "size": "medium",
+                      "type": "link",
+                      "url": "http://nas.lan:5000/"
+                    },
+                    {
+                      "description": "Files",
+                      "icon": "",
+                      "iconUrl": "/api/icons/dashboard/nextcloud.svg",
+                      "id": "s32-s-nextcloud",
+                      "kind": "tile",
+                      "name": "Nextcloud",
+                      "openMode": "newtab",
+                      "order": 2,
+                      "size": "medium",
+                      "type": "link",
+                      "url": "http://cloud.lan/"
+                    },
+                    {
+                      "description": "File sync",
+                      "icon": "",
+                      "iconUrl": "/api/icons/dashboard/syncthing.svg",
+                      "id": "s32-s-syncthing",
+                      "kind": "tile",
+                      "name": "Syncthing",
+                      "openMode": "newtab",
+                      "order": 3,
+                      "size": "medium",
+                      "type": "link",
+                      "url": "http://syncthing.lan:8384/"
+                    },
+                    {
+                      "description": "Scanned papers",
+                      "icon": "",
+                      "iconUrl": "/api/icons/dashboard/paperless-ngx.svg",
+                      "id": "s32-s-paperless",
+                      "kind": "tile",
+                      "name": "Paperless",
+                      "openMode": "newtab",
+                      "order": 4,
+                      "size": "medium",
+                      "type": "link",
+                      "url": "http://paperless.lan:8000/"
                     }
                   ]
                 },
                 "contentSize": "medium",
                 "display": "expanded",
-                "id": "sample-f-nest",
+                "id": "s32-storage",
                 "kind": "folder",
-                "name": "Projects",
+                "name": "Storage",
+                "order": 2,
+                "placement": {
+                  "h": 9,
+                  "w": 21,
+                  "x": 0,
+                  "y": 13
+                },
+                "shape": "rounded",
+                "showTitle": true,
+                "size": "medium"
+              },
+              {
+                "content": {
+                  "children": [
+                    {
+                      "description": "Graphs",
+                      "icon": "",
+                      "iconUrl": "/api/icons/dashboard/grafana.svg",
+                      "id": "s32-o-grafana",
+                      "kind": "tile",
+                      "name": "Grafana",
+                      "openMode": "newtab",
+                      "order": 0,
+                      "size": "medium",
+                      "type": "link",
+                      "url": "http://grafana.lan:3000/"
+                    },
+                    {
+                      "description": "Metrics",
+                      "icon": "",
+                      "iconUrl": "/api/icons/dashboard/prometheus.svg",
+                      "id": "s32-o-prometheus",
+                      "kind": "tile",
+                      "name": "Prometheus",
+                      "openMode": "newtab",
+                      "order": 1,
+                      "size": "medium",
+                      "type": "link",
+                      "url": "http://prometheus.lan:9090/"
+                    },
+                    {
+                      "description": "Uptime",
+                      "icon": "",
+                      "iconUrl": "/api/icons/dashboard/uptime-kuma.svg",
+                      "id": "s32-o-kuma",
+                      "kind": "tile",
+                      "name": "Uptime Kuma",
+                      "openMode": "newtab",
+                      "order": 2,
+                      "size": "medium",
+                      "type": "link",
+                      "url": "http://uptime.lan:3001/"
+                    },
+                    {
+                      "description": "Live stats",
+                      "icon": "",
+                      "iconUrl": "/api/icons/dashboard/netdata.svg",
+                      "id": "s32-o-netdata",
+                      "kind": "tile",
+                      "name": "Netdata",
+                      "openMode": "newtab",
+                      "order": 3,
+                      "size": "medium",
+                      "type": "link",
+                      "url": "http://netdata.lan:19999/"
+                    }
+                  ]
+                },
+                "contentSize": "medium",
+                "display": "expanded",
+                "id": "s32-monitoring",
+                "kind": "folder",
+                "name": "Monitoring",
                 "order": 3,
                 "placement": {
-                  "h": 16,
-                  "w": 24,
-                  "x": 24,
-                  "y": 16
+                  "h": 9,
+                  "w": 17,
+                  "x": 21,
+                  "y": 13
+                },
+                "shape": "rounded",
+                "showTitle": true,
+                "size": "medium"
+              },
+              {
+                "description": "Virtual machines",
+                "icon": "",
+                "iconUrl": "/api/icons/dashboard/proxmox.svg",
+                "id": "s32-proxmox",
+                "kind": "tile",
+                "name": "Proxmox",
+                "openMode": "newtab",
+                "order": 4,
+                "placement": {
+                  "h": 6,
+                  "w": 6,
+                  "x": 38,
+                  "y": 13
+                },
+                "size": "mediumplus",
+                "type": "link",
+                "url": "https://proxmox.lan:8006/"
+              },
+              {
+                "description": "Containers",
+                "icon": "",
+                "iconUrl": "/api/icons/dashboard/portainer.svg",
+                "id": "s32-portainer",
+                "kind": "tile",
+                "name": "Portainer",
+                "openMode": "newtab",
+                "order": 5,
+                "placement": {
+                  "h": 4,
+                  "w": 4,
+                  "x": 44,
+                  "y": 13
+                },
+                "size": "medium",
+                "type": "link",
+                "url": "https://portainer.lan:9443/"
+              },
+              {
+                "description": "Passwords",
+                "icon": "",
+                "iconUrl": "/api/icons/dashboard/vaultwarden.svg",
+                "id": "s32-vaultwarden",
+                "kind": "tile",
+                "name": "Vaultwarden",
+                "openMode": "newtab",
+                "order": 6,
+                "placement": {
+                  "h": 4,
+                  "w": 4,
+                  "x": 44,
+                  "y": 17
+                },
+                "size": "medium",
+                "type": "link",
+                "url": "https://vault.lan/"
+              },
+              {
+                "content": {
+                  "children": [
+                    {
+                      "description": "Automations",
+                      "icon": "",
+                      "iconUrl": "/api/icons/dashboard/home-assistant.svg",
+                      "id": "s32-h-ha",
+                      "kind": "tile",
+                      "name": "Home Assistant",
+                      "openMode": "newtab",
+                      "order": 0,
+                      "size": "medium",
+                      "type": "link",
+                      "url": "http://homeassistant.lan:8123/"
+                    },
+                    {
+                      "description": "Automations",
+                      "icon": "",
+                      "iconUrl": "/api/icons/dashboard/node-red.svg",
+                      "id": "s32-h-nodered",
+                      "kind": "tile",
+                      "name": "Node-RED",
+                      "openMode": "newtab",
+                      "order": 1,
+                      "size": "medium",
+                      "type": "link",
+                      "url": "http://nodered.lan:1880/"
+                    },
+                    {
+                      "description": "Sensors",
+                      "icon": "",
+                      "iconUrl": "/api/icons/dashboard/esphome.svg",
+                      "id": "s32-h-esphome",
+                      "kind": "tile",
+                      "name": "ESPHome",
+                      "openMode": "newtab",
+                      "order": 2,
+                      "size": "medium",
+                      "type": "link",
+                      "url": "http://esphome.lan:6052/"
+                    },
+                    {
+                      "description": "Cameras",
+                      "icon": "",
+                      "iconUrl": "/api/icons/dashboard/frigate.svg",
+                      "id": "s32-h-frigate",
+                      "kind": "tile",
+                      "name": "Frigate",
+                      "openMode": "newtab",
+                      "order": 3,
+                      "size": "medium",
+                      "type": "link",
+                      "url": "http://frigate.lan:5000/"
+                    },
+                    {
+                      "description": "Recipes",
+                      "icon": "",
+                      "iconUrl": "/api/icons/dashboard/mealie.svg",
+                      "id": "s32-h-mealie",
+                      "kind": "tile",
+                      "name": "Mealie",
+                      "openMode": "newtab",
+                      "order": 4,
+                      "size": "medium",
+                      "type": "link",
+                      "url": "http://mealie.lan:9925/"
+                    }
+                  ]
+                },
+                "contentSize": "medium",
+                "display": "expanded",
+                "id": "s32-smarthome",
+                "kind": "folder",
+                "name": "Smart home",
+                "order": 7,
+                "placement": {
+                  "h": 9,
+                  "w": 21,
+                  "x": 0,
+                  "y": 22
+                },
+                "shape": "rounded",
+                "showTitle": true,
+                "size": "medium"
+              },
+              {
+                "content": {
+                  "children": [
+                    {
+                      "description": "Phone alerts",
+                      "icon": "",
+                      "iconUrl": "/api/icons/dashboard/ntfy.svg",
+                      "id": "s32-a-ntfy",
+                      "kind": "tile",
+                      "name": "ntfy",
+                      "openMode": "newtab",
+                      "order": 0,
+                      "size": "medium",
+                      "type": "link",
+                      "url": "http://ntfy.lan/"
+                    },
+                    {
+                      "description": "Messages",
+                      "icon": "",
+                      "iconUrl": "/api/icons/dashboard/gotify.svg",
+                      "id": "s32-a-gotify",
+                      "kind": "tile",
+                      "name": "Gotify",
+                      "openMode": "newtab",
+                      "order": 1,
+                      "size": "medium",
+                      "type": "link",
+                      "url": "http://gotify.lan/"
+                    },
+                    {
+                      "description": "Code",
+                      "icon": "",
+                      "iconUrl": "/api/icons/dashboard/gitea.svg",
+                      "id": "s32-a-gitea",
+                      "kind": "tile",
+                      "name": "Gitea",
+                      "openMode": "newtab",
+                      "order": 2,
+                      "size": "medium",
+                      "type": "link",
+                      "url": "http://git.lan:3000/"
+                    }
+                  ]
+                },
+                "contentSize": "medium",
+                "display": "expanded",
+                "id": "s32-alerts",
+                "kind": "folder",
+                "name": "Alerts",
+                "order": 8,
+                "placement": {
+                  "h": 9,
+                  "w": 14,
+                  "x": 21,
+                  "y": 22
                 },
                 "shape": "rounded",
                 "showTitle": true,
@@ -896,59 +1065,437 @@
           }
         },
         {
-          "id": "sample-tab-shapes",
-          "name": "Shapes",
+          "id": "s32-tab-tiles",
+          "name": "Tiles",
           "order": 2,
           "root": {
             "children": [
               {
-                "color": "#2563eb",
+                "description": "A Small tile",
+                "icon": "",
+                "iconUrl": "/api/icons/dashboard/wikipedia.svg",
+                "id": "s32-sz-s",
+                "kind": "tile",
+                "name": "Small",
+                "openMode": "newtab",
+                "order": 0,
+                "placement": {
+                  "h": 2,
+                  "w": 2,
+                  "x": 0,
+                  "y": 0
+                },
+                "size": "small",
+                "type": "link",
+                "url": "https://www.wikipedia.org/"
+              },
+              {
+                "description": "A Small+ tile",
+                "icon": "",
+                "iconUrl": "/api/icons/dashboard/duckduckgo.svg",
+                "id": "s32-sz-sp",
+                "kind": "tile",
+                "name": "Small+",
+                "openMode": "newtab",
+                "order": 1,
+                "placement": {
+                  "h": 3,
+                  "w": 3,
+                  "x": 2,
+                  "y": 0
+                },
+                "size": "smallplus",
+                "type": "link",
+                "url": "https://duckduckgo.com/"
+              },
+              {
+                "description": "A Medium tile",
+                "icon": "",
+                "iconUrl": "/api/icons/dashboard/youtube.svg",
+                "id": "s32-sz-m",
+                "kind": "tile",
+                "name": "Medium",
+                "openMode": "newtab",
+                "order": 2,
+                "placement": {
+                  "h": 4,
+                  "w": 4,
+                  "x": 5,
+                  "y": 0
+                },
+                "size": "medium",
+                "type": "link",
+                "url": "https://www.youtube.com/"
+              },
+              {
+                "description": "A Medium+ tile",
+                "icon": "",
+                "iconUrl": "/api/icons/dashboard/spotify.svg",
+                "id": "s32-sz-mp",
+                "kind": "tile",
+                "name": "Medium+",
+                "openMode": "newtab",
+                "order": 3,
+                "placement": {
+                  "h": 6,
+                  "w": 6,
+                  "x": 9,
+                  "y": 0
+                },
+                "size": "mediumplus",
+                "type": "link",
+                "url": "https://open.spotify.com/"
+              },
+              {
+                "description": "A Large tile",
+                "icon": "mdi:earth",
+                "id": "s32-sz-l",
+                "kind": "tile",
+                "name": "Large",
+                "openMode": "newtab",
+                "order": 4,
+                "placement": {
+                  "h": 8,
+                  "w": 8,
+                  "x": 15,
+                  "y": 0
+                },
+                "size": "large",
+                "type": "link",
+                "url": "https://www.openstreetmap.org/"
+              },
+              {
                 "content": {
                   "children": [
                     {
-                      "icon": "mdi:television-classic",
-                      "id": "sample-sh-rounded-1",
+                      "description": "BBC Weather",
+                      "icon": "mdi:weather-partly-cloudy",
+                      "id": "s32-o-newtab",
                       "kind": "tile",
-                      "name": "TV",
+                      "name": "New tab",
                       "openMode": "newtab",
                       "order": 0,
                       "size": "medium",
                       "type": "link",
-                      "url": "https://tv.example.lan/"
+                      "url": "https://www.bbc.co.uk/weather"
                     },
                     {
-                      "icon": "mdi:speaker-multiple",
-                      "id": "sample-sh-rounded-2",
+                      "description": "Wikipedia",
+                      "icon": "",
+                      "iconUrl": "/api/icons/dashboard/wikipedia.svg",
+                      "id": "s32-o-sametab",
                       "kind": "tile",
-                      "name": "Speakers",
-                      "openMode": "newtab",
+                      "name": "This tab",
+                      "openMode": "sametab",
                       "order": 1,
                       "size": "medium",
                       "type": "link",
-                      "url": "https://speakers.example.lan/"
+                      "url": "https://www.wikipedia.org/"
                     },
                     {
-                      "icon": "mdi:lamp",
-                      "id": "sample-sh-rounded-3",
+                      "description": "A map",
+                      "icon": "mdi:crosshairs-gps",
+                      "id": "s32-o-iframe",
                       "kind": "tile",
-                      "name": "Lamp",
-                      "openMode": "newtab",
+                      "name": "Inside HOPS",
+                      "openMode": "iframe",
                       "order": 2,
                       "size": "medium",
                       "type": "link",
-                      "url": "https://lamp.example.lan/"
+                      "url": "https://www.openstreetmap.org/export/embed.html?bbox=-0.20%2C51.48%2C-0.05%2C51.54&layer=mapnik"
+                    },
+                    {
+                      "description": "Khan Academy",
+                      "icon": "mdi:brain",
+                      "id": "s32-o-popup",
+                      "kind": "tile",
+                      "name": "Ask each time",
+                      "openMode": "popup",
+                      "order": 3,
+                      "size": "medium",
+                      "type": "link",
+                      "url": "https://www.khanacademy.org/"
                     }
                   ]
                 },
                 "contentSize": "medium",
                 "display": "expanded",
-                "id": "sample-sh-rounded",
+                "id": "s32-opens",
                 "kind": "folder",
-                "name": "Living room",
+                "name": "Ways to open",
+                "order": 5,
+                "placement": {
+                  "h": 9,
+                  "w": 25,
+                  "x": 23,
+                  "y": 0
+                },
+                "shape": "rounded",
+                "showTitle": true,
+                "size": "medium"
+              },
+              {
+                "content": {
+                  "children": [
+                    {
+                      "description": "Checked",
+                      "icon": "",
+                      "iconUrl": "/api/icons/dashboard/wikipedia.svg",
+                      "id": "s32-st-wikipedia",
+                      "kind": "tile",
+                      "name": "Wikipedia",
+                      "openMode": "newtab",
+                      "order": 0,
+                      "size": "medium",
+                      "statusCheck": {
+                        "enabled": true,
+                        "interval": 60,
+                        "type": "http"
+                      },
+                      "type": "link",
+                      "url": "https://www.wikipedia.org/"
+                    },
+                    {
+                      "description": "Checked",
+                      "icon": "mdi:radio-tower",
+                      "id": "s32-st-bbc",
+                      "kind": "tile",
+                      "name": "BBC",
+                      "openMode": "newtab",
+                      "order": 1,
+                      "size": "medium",
+                      "statusCheck": {
+                        "enabled": true,
+                        "interval": 60,
+                        "type": "http"
+                      },
+                      "type": "link",
+                      "url": "https://www.bbc.co.uk/"
+                    },
+                    {
+                      "description": "Checked",
+                      "icon": "mdi:code-tags",
+                      "id": "s32-st-mdn",
+                      "kind": "tile",
+                      "name": "MDN",
+                      "openMode": "newtab",
+                      "order": 2,
+                      "size": "medium",
+                      "statusCheck": {
+                        "enabled": true,
+                        "interval": 60,
+                        "type": "http"
+                      },
+                      "type": "link",
+                      "url": "https://developer.mozilla.org/"
+                    }
+                  ]
+                },
+                "contentSize": "medium",
+                "description": "These public sites are checked, so their dots show whether they answer",
+                "display": "expanded",
+                "id": "s32-status",
+                "kind": "folder",
+                "name": "Status dots",
+                "order": 6,
+                "placement": {
+                  "h": 9,
+                  "w": 17,
+                  "x": 23,
+                  "y": 9
+                },
+                "shape": "rounded",
+                "showTitle": true,
+                "size": "medium"
+              },
+              {
+                "content": {
+                  "children": [
+                    {
+                      "awayUrl": "https://nas.vpn.lan/",
+                      "description": "Home or away",
+                      "icon": "",
+                      "iconUrl": "/api/icons/dashboard/synology.svg",
+                      "id": "s32-aw-nas",
+                      "kind": "tile",
+                      "name": "NAS",
+                      "openMode": "newtab",
+                      "order": 0,
+                      "size": "medium",
+                      "type": "link",
+                      "url": "http://nas.lan:5000/"
+                    },
+                    {
+                      "awayUrl": "https://ha.vpn.lan/",
+                      "description": "Home or away",
+                      "icon": "",
+                      "iconUrl": "/api/icons/dashboard/home-assistant.svg",
+                      "id": "s32-aw-ha",
+                      "kind": "tile",
+                      "name": "Home Assistant",
+                      "openMode": "newtab",
+                      "order": 1,
+                      "size": "medium",
+                      "type": "link",
+                      "url": "http://homeassistant.lan:8123/"
+                    }
+                  ]
+                },
+                "contentSize": "medium",
+                "description": "Each tile has an away address too. Click Home in the top bar to switch to Away",
+                "display": "expanded",
+                "id": "s32-away",
+                "kind": "folder",
+                "name": "Home and away",
+                "order": 7,
+                "placement": {
+                  "h": 9,
+                  "w": 12,
+                  "x": 0,
+                  "y": 8
+                },
+                "shape": "rounded",
+                "showTitle": true,
+                "size": "medium"
+              },
+              {
+                "content": {
+                  "children": [
+                    {
+                      "description": "Your SSH app",
+                      "icon": "mdi:ssh",
+                      "id": "s32-ssh-nas",
+                      "kind": "tile",
+                      "name": "SSH to NAS",
+                      "openMode": "sametab",
+                      "order": 0,
+                      "size": "medium",
+                      "type": "link",
+                      "url": "ssh://admin@nas.lan"
+                    },
+                    {
+                      "action": "restart-jellyfin.sh",
+                      "computer": "media-server",
+                      "description": "Needs a helper",
+                      "icon": "mdi:script-text-play-outline",
+                      "id": "s32-script",
+                      "kind": "tile",
+                      "name": "Restart Jellyfin",
+                      "openMode": "newtab",
+                      "order": 1,
+                      "size": "medium",
+                      "type": "sshScript",
+                      "url": "",
+                      "whenClicked": "confirm"
+                    }
+                  ]
+                },
+                "contentSize": "medium",
+                "display": "expanded",
+                "id": "s32-ssh",
+                "kind": "folder",
+                "name": "SSH and scripts",
+                "order": 8,
+                "placement": {
+                  "h": 9,
+                  "w": 11,
+                  "x": 12,
+                  "y": 8
+                },
+                "shape": "rounded",
+                "showTitle": true,
+                "size": "medium"
+              },
+              {
+                "description": "Hover over a tile to see what it does. Right-click a tile in edit mode to change its size.",
+                "id": "s32-note-tiles",
+                "kind": "tile",
+                "name": "Tiles",
+                "order": 9,
+                "placement": {
+                  "h": 6,
+                  "w": 6,
+                  "x": 40,
+                  "y": 9
+                },
+                "size": "mediumplus",
+                "type": "note"
+              }
+            ],
+            "columns": 48
+          }
+        },
+        {
+          "background": {
+            "fit": "cover",
+            "images": [],
+            "interval": 0,
+            "opacity": 0.6,
+            "overlayBlur": 0,
+            "overlayOpacity": 0.3,
+            "transition": "crossfade",
+            "transitionDuration": 0,
+            "type": "image",
+            "value": "/presets/smooth-blue.jpg"
+          },
+          "id": "s32-tab-folders",
+          "name": "Folders",
+          "order": 3,
+          "root": {
+            "children": [
+              {
+                "background": {
+                  "fit": "cover",
+                  "images": [],
+                  "interval": 0,
+                  "opacity": 1,
+                  "overlayBlur": 0,
+                  "overlayOpacity": 0.4,
+                  "transition": "crossfade",
+                  "transitionDuration": 0,
+                  "type": "image",
+                  "value": "/presets/media-cinema.jpg"
+                },
+                "content": {
+                  "children": [
+                    {
+                      "description": "Films and TV",
+                      "icon": "",
+                      "iconUrl": "/api/icons/dashboard/jellyfin.svg",
+                      "id": "s32-f-rounded-1",
+                      "kind": "tile",
+                      "name": "Jellyfin",
+                      "openMode": "newtab",
+                      "order": 0,
+                      "size": "large",
+                      "type": "link",
+                      "url": "http://jellyfin.lan:8096/"
+                    },
+                    {
+                      "description": "Films",
+                      "icon": "",
+                      "iconUrl": "/api/icons/dashboard/radarr.svg",
+                      "id": "s32-f-rounded-2",
+                      "kind": "tile",
+                      "name": "Radarr",
+                      "openMode": "newtab",
+                      "order": 1,
+                      "size": "medium",
+                      "type": "link",
+                      "url": "http://radarr.lan:7878/"
+                    }
+                  ]
+                },
+                "contentSize": "medium",
+                "description": "Rounded, with a picture behind it",
+                "display": "expanded",
+                "id": "s32-f-rounded",
+                "kind": "folder",
+                "name": "Films",
                 "order": 0,
                 "placement": {
-                  "h": 14,
-                  "w": 16,
+                  "h": 9,
+                  "w": 12,
                   "x": 0,
                   "y": 0
                 },
@@ -961,50 +1508,44 @@
                 "content": {
                   "children": [
                     {
-                      "icon": "mdi:tablet",
-                      "id": "sample-sh-simple-tab-1",
+                      "description": "Music",
+                      "icon": "",
+                      "iconUrl": "/api/icons/dashboard/navidrome.svg",
+                      "id": "s32-f-simple-1",
                       "kind": "tile",
-                      "name": "Kitchen tablet",
+                      "name": "Navidrome",
                       "openMode": "newtab",
                       "order": 0,
                       "size": "medium",
                       "type": "link",
-                      "url": "https://kitchen-tablet.example.lan/"
+                      "url": "http://music.lan:4533/"
                     },
                     {
-                      "icon": "mdi:script-text",
-                      "id": "sample-sh-simple-tab-2",
+                      "description": "Music",
+                      "icon": "",
+                      "iconUrl": "/api/icons/dashboard/spotify.svg",
+                      "id": "s32-f-simple-2",
                       "kind": "tile",
-                      "name": "Recipes",
+                      "name": "Spotify",
                       "openMode": "newtab",
                       "order": 1,
                       "size": "medium",
                       "type": "link",
-                      "url": "https://recipes.example.lan/"
-                    },
-                    {
-                      "icon": "mdi:smoke-detector",
-                      "id": "sample-sh-simple-tab-3",
-                      "kind": "tile",
-                      "name": "Smoke alarm",
-                      "openMode": "newtab",
-                      "order": 2,
-                      "size": "medium",
-                      "type": "link",
-                      "url": "https://smoke-alarm.example.lan/"
+                      "url": "https://open.spotify.com/"
                     }
                   ]
                 },
                 "contentSize": "medium",
+                "description": "Simple tab",
                 "display": "expanded",
-                "id": "sample-sh-simple-tab",
+                "id": "s32-f-simple",
                 "kind": "folder",
-                "name": "Kitchen",
+                "name": "Music",
                 "order": 1,
                 "placement": {
-                  "h": 14,
-                  "w": 16,
-                  "x": 16,
+                  "h": 9,
+                  "w": 12,
+                  "x": 12,
                   "y": 0
                 },
                 "shape": "simple-tab",
@@ -1017,50 +1558,44 @@
                 "content": {
                   "children": [
                     {
-                      "icon": "mdi:desktop-tower",
-                      "id": "sample-sh-folder-flat-1",
+                      "description": "Audiobooks",
+                      "icon": "",
+                      "iconUrl": "/api/icons/dashboard/audiobookshelf.svg",
+                      "id": "s32-f-flat-1",
                       "kind": "tile",
-                      "name": "Desktop",
+                      "name": "Audiobookshelf",
                       "openMode": "newtab",
                       "order": 0,
                       "size": "medium",
                       "type": "link",
-                      "url": "https://desktop.example.lan/"
+                      "url": "http://audiobooks.lan:13378/"
                     },
                     {
-                      "icon": "mdi:monitor-multiple",
-                      "id": "sample-sh-folder-flat-2",
+                      "description": "Encyclopedia",
+                      "icon": "",
+                      "iconUrl": "/api/icons/dashboard/wikipedia.svg",
+                      "id": "s32-f-flat-2",
                       "kind": "tile",
-                      "name": "Monitors",
+                      "name": "Wikipedia",
                       "openMode": "newtab",
                       "order": 1,
                       "size": "medium",
                       "type": "link",
-                      "url": "https://monitors.example.lan/"
-                    },
-                    {
-                      "icon": "mdi:webcam",
-                      "id": "sample-sh-folder-flat-3",
-                      "kind": "tile",
-                      "name": "Webcam",
-                      "openMode": "newtab",
-                      "order": 2,
-                      "size": "medium",
-                      "type": "link",
-                      "url": "https://webcam.example.lan/"
+                      "url": "https://www.wikipedia.org/"
                     }
                   ]
                 },
                 "contentSize": "medium",
+                "description": "Flat folder",
                 "display": "expanded",
-                "id": "sample-sh-folder-flat",
+                "id": "s32-f-flat",
                 "kind": "folder",
-                "name": "Office",
+                "name": "Books",
                 "order": 2,
                 "placement": {
-                  "h": 14,
-                  "w": 16,
-                  "x": 32,
+                  "h": 9,
+                  "w": 12,
+                  "x": 24,
                   "y": 0
                 },
                 "shape": "folder-flat",
@@ -1073,51 +1608,45 @@
                 "content": {
                   "children": [
                     {
-                      "icon": "mdi:garage",
-                      "id": "sample-sh-folder-paper-1",
+                      "description": "Photos",
+                      "icon": "",
+                      "iconUrl": "/api/icons/dashboard/immich.svg",
+                      "id": "s32-f-paper-1",
                       "kind": "tile",
-                      "name": "Garage door",
+                      "name": "Immich",
                       "openMode": "newtab",
                       "order": 0,
                       "size": "medium",
                       "type": "link",
-                      "url": "https://garage-door.example.lan/"
+                      "url": "http://immich.lan:2283/"
                     },
                     {
-                      "icon": "mdi:power-plug",
-                      "id": "sample-sh-folder-paper-2",
+                      "description": "Files",
+                      "icon": "",
+                      "iconUrl": "/api/icons/dashboard/synology.svg",
+                      "id": "s32-f-paper-2",
                       "kind": "tile",
-                      "name": "Car charger",
+                      "name": "NAS",
                       "openMode": "newtab",
                       "order": 1,
                       "size": "medium",
                       "type": "link",
-                      "url": "https://car-charger.example.lan/"
-                    },
-                    {
-                      "icon": "mdi:ceiling-light",
-                      "id": "sample-sh-folder-paper-3",
-                      "kind": "tile",
-                      "name": "Workbench light",
-                      "openMode": "newtab",
-                      "order": 2,
-                      "size": "medium",
-                      "type": "link",
-                      "url": "https://workbench-light.example.lan/"
+                      "url": "http://nas.lan:5000/"
                     }
                   ]
                 },
                 "contentSize": "medium",
+                "description": "Paper folder",
                 "display": "expanded",
-                "id": "sample-sh-folder-paper",
+                "id": "s32-f-paper",
                 "kind": "folder",
-                "name": "Garage",
+                "name": "Photos",
                 "order": 3,
                 "placement": {
-                  "h": 14,
-                  "w": 16,
-                  "x": 0,
-                  "y": 14
+                  "h": 9,
+                  "w": 12,
+                  "x": 36,
+                  "y": 0
                 },
                 "shape": "folder-paper",
                 "showTitle": true,
@@ -1128,51 +1657,45 @@
                 "content": {
                   "children": [
                     {
-                      "icon": "mdi:water",
-                      "id": "sample-sh-folder-outline-1",
+                      "description": "Downloads",
+                      "icon": "",
+                      "iconUrl": "/api/icons/dashboard/qbittorrent.svg",
+                      "id": "s32-f-outline-1",
                       "kind": "tile",
-                      "name": "Sprinklers",
+                      "name": "qBittorrent",
                       "openMode": "newtab",
                       "order": 0,
                       "size": "medium",
                       "type": "link",
-                      "url": "https://sprinklers.example.lan/"
+                      "url": "http://qbittorrent.lan:8080/"
                     },
                     {
-                      "icon": "mdi:weather-partly-cloudy",
-                      "id": "sample-sh-folder-outline-2",
+                      "description": "TV series",
+                      "icon": "",
+                      "iconUrl": "/api/icons/dashboard/sonarr.svg",
+                      "id": "s32-f-outline-2",
                       "kind": "tile",
-                      "name": "Weather station",
+                      "name": "Sonarr",
                       "openMode": "newtab",
                       "order": 1,
                       "size": "medium",
                       "type": "link",
-                      "url": "https://weather-station.example.lan/"
-                    },
-                    {
-                      "icon": "mdi:lightbulb-on",
-                      "id": "sample-sh-folder-outline-3",
-                      "kind": "tile",
-                      "name": "Garden lights",
-                      "openMode": "newtab",
-                      "order": 2,
-                      "size": "medium",
-                      "type": "link",
-                      "url": "https://garden-lights.example.lan/"
+                      "url": "http://sonarr.lan:8989/"
                     }
                   ]
                 },
                 "contentSize": "medium",
+                "description": "Outline folder",
                 "display": "expanded",
-                "id": "sample-sh-folder-outline",
+                "id": "s32-f-outline",
                 "kind": "folder",
-                "name": "Garden",
+                "name": "Downloads",
                 "order": 4,
                 "placement": {
-                  "h": 14,
-                  "w": 16,
-                  "x": 16,
-                  "y": 14
+                  "h": 9,
+                  "w": 12,
+                  "x": 0,
+                  "y": 9
                 },
                 "shape": "folder-outline",
                 "showTitle": true,
@@ -1184,51 +1707,45 @@
                 "content": {
                   "children": [
                     {
-                      "icon": "mdi:blinds",
-                      "id": "sample-sh-folder-cartoon-1",
+                      "description": "Smart home",
+                      "icon": "",
+                      "iconUrl": "/api/icons/dashboard/home-assistant.svg",
+                      "id": "s32-f-cartoon-1",
                       "kind": "tile",
-                      "name": "Blinds",
+                      "name": "Home Assistant",
                       "openMode": "newtab",
                       "order": 0,
                       "size": "medium",
                       "type": "link",
-                      "url": "https://blinds.example.lan/"
+                      "url": "http://homeassistant.lan:8123/"
                     },
                     {
-                      "icon": "mdi:fan",
-                      "id": "sample-sh-folder-cartoon-2",
+                      "description": "Sensors",
+                      "icon": "",
+                      "iconUrl": "/api/icons/dashboard/esphome.svg",
+                      "id": "s32-f-cartoon-2",
                       "kind": "tile",
-                      "name": "Fan",
+                      "name": "ESPHome",
                       "openMode": "newtab",
                       "order": 1,
                       "size": "medium",
                       "type": "link",
-                      "url": "https://fan.example.lan/"
-                    },
-                    {
-                      "icon": "mdi:weather-night",
-                      "id": "sample-sh-folder-cartoon-3",
-                      "kind": "tile",
-                      "name": "Night light",
-                      "openMode": "newtab",
-                      "order": 2,
-                      "size": "medium",
-                      "type": "link",
-                      "url": "https://night-light.example.lan/"
+                      "url": "http://esphome.lan:6052/"
                     }
                   ]
                 },
                 "contentSize": "medium",
+                "description": "Cartoon folder",
                 "display": "expanded",
-                "id": "sample-sh-folder-cartoon",
+                "id": "s32-f-cartoon",
                 "kind": "folder",
-                "name": "Bedroom",
+                "name": "Smart home",
                 "order": 5,
                 "placement": {
-                  "h": 14,
-                  "w": 16,
-                  "x": 32,
-                  "y": 14
+                  "h": 9,
+                  "w": 12,
+                  "x": 12,
+                  "y": 9
                 },
                 "shape": "folder-cartoon",
                 "showTitle": true,
@@ -1240,51 +1757,45 @@
                 "content": {
                   "children": [
                     {
-                      "icon": "mdi:door",
-                      "id": "sample-sh-folder-open-1",
+                      "description": "OpenWrt",
+                      "icon": "",
+                      "iconUrl": "/api/icons/dashboard/openwrt.svg",
+                      "id": "s32-f-open-1",
                       "kind": "tile",
-                      "name": "Front door",
+                      "name": "Router",
                       "openMode": "newtab",
                       "order": 0,
                       "size": "medium",
                       "type": "link",
-                      "url": "https://front-door.example.lan/"
+                      "url": "http://router.lan/"
                     },
                     {
-                      "icon": "mdi:motion-sensor",
-                      "id": "sample-sh-folder-open-2",
+                      "description": "Ad blocking",
+                      "icon": "",
+                      "iconUrl": "/api/icons/dashboard/pi-hole.svg",
+                      "id": "s32-f-open-2",
                       "kind": "tile",
-                      "name": "Motion sensor",
+                      "name": "Pi-hole",
                       "openMode": "newtab",
                       "order": 1,
                       "size": "medium",
                       "type": "link",
-                      "url": "https://motion-sensor.example.lan/"
-                    },
-                    {
-                      "icon": "mdi:shield-lock",
-                      "id": "sample-sh-folder-open-3",
-                      "kind": "tile",
-                      "name": "Alarm",
-                      "openMode": "newtab",
-                      "order": 2,
-                      "size": "medium",
-                      "type": "link",
-                      "url": "https://alarm.example.lan/"
+                      "url": "http://pihole.lan/admin/"
                     }
                   ]
                 },
                 "contentSize": "medium",
+                "description": "Open folder",
                 "display": "expanded",
-                "id": "sample-sh-folder-open",
+                "id": "s32-f-open",
                 "kind": "folder",
-                "name": "Hallway",
+                "name": "Network",
                 "order": 6,
                 "placement": {
-                  "h": 14,
-                  "w": 16,
-                  "x": 0,
-                  "y": 28
+                  "h": 9,
+                  "w": 12,
+                  "x": 24,
+                  "y": 9
                 },
                 "shape": "folder-open",
                 "showTitle": true,
@@ -1292,189 +1803,867 @@
                 "tabPosition": "right"
               },
               {
-                "color": "#0891b2",
                 "content": {
                   "children": [
                     {
-                      "icon": "mdi:ceiling-light",
-                      "id": "sample-sh-nest-1",
+                      "description": "Graphs",
+                      "icon": "",
+                      "iconUrl": "/api/icons/dashboard/grafana.svg",
+                      "id": "s32-f-closed-1",
                       "kind": "tile",
-                      "name": "Landing light",
+                      "name": "Grafana",
                       "openMode": "newtab",
                       "order": 0,
                       "size": "medium",
                       "type": "link",
-                      "url": "https://landing-light.example.lan/"
+                      "url": "http://grafana.lan:3000/"
+                    },
+                    {
+                      "description": "Metrics",
+                      "icon": "",
+                      "iconUrl": "/api/icons/dashboard/prometheus.svg",
+                      "id": "s32-f-closed-2",
+                      "kind": "tile",
+                      "name": "Prometheus",
+                      "openMode": "newtab",
+                      "order": 1,
+                      "size": "medium",
+                      "type": "link",
+                      "url": "http://prometheus.lan:9090/"
+                    },
+                    {
+                      "description": "Uptime",
+                      "icon": "",
+                      "iconUrl": "/api/icons/dashboard/uptime-kuma.svg",
+                      "id": "s32-f-closed-3",
+                      "kind": "tile",
+                      "name": "Uptime Kuma",
+                      "openMode": "newtab",
+                      "order": 2,
+                      "size": "medium",
+                      "type": "link",
+                      "url": "http://uptime.lan:3001/"
+                    },
+                    {
+                      "description": "Live stats",
+                      "icon": "",
+                      "iconUrl": "/api/icons/dashboard/netdata.svg",
+                      "id": "s32-f-closed-4",
+                      "kind": "tile",
+                      "name": "Netdata",
+                      "openMode": "newtab",
+                      "order": 3,
+                      "size": "medium",
+                      "type": "link",
+                      "url": "http://netdata.lan:19999/"
+                    }
+                  ]
+                },
+                "contentSize": "small",
+                "description": "A folder that starts closed: click it to open it",
+                "display": "collapsed",
+                "id": "s32-f-closed",
+                "kind": "folder",
+                "name": "Starts closed",
+                "order": 7,
+                "placement": {
+                  "h": 9,
+                  "w": 12,
+                  "x": 36,
+                  "y": 9
+                },
+                "shape": "rounded",
+                "showTitle": true,
+                "size": "medium"
+              },
+              {
+                "content": {
+                  "children": [
+                    {
+                      "description": "Code",
+                      "icon": "",
+                      "iconUrl": "/api/icons/dashboard/gitea.svg",
+                      "id": "s32-nest-git",
+                      "kind": "tile",
+                      "name": "Gitea",
+                      "openMode": "newtab",
+                      "order": 0,
+                      "size": "medium",
+                      "type": "link",
+                      "url": "http://git.lan:3000/"
+                    },
+                    {
+                      "description": "Code",
+                      "icon": "",
+                      "iconUrl": "/api/icons/dashboard/github.svg",
+                      "id": "s32-nest-github",
+                      "kind": "tile",
+                      "name": "GitHub",
+                      "openMode": "newtab",
+                      "order": 1,
+                      "size": "medium",
+                      "type": "link",
+                      "url": "https://github.com/"
                     },
                     {
                       "color": "#7c3aed",
                       "content": {
                         "children": [
                           {
-                            "icon": "mdi:lamp",
-                            "id": "sample-sh-nesta-1",
+                            "description": "Virtual machines",
+                            "icon": "",
+                            "iconUrl": "/api/icons/dashboard/proxmox.svg",
+                            "id": "s32-lab-1",
                             "kind": "tile",
-                            "name": "Bedside lamp",
+                            "name": "Proxmox",
                             "openMode": "newtab",
                             "order": 0,
                             "size": "medium",
                             "type": "link",
-                            "url": "https://bedside-lamp.example.lan/"
+                            "url": "https://proxmox.lan:8006/"
                           },
                           {
-                            "icon": "mdi:speaker",
-                            "id": "sample-sh-nesta-2",
+                            "description": "Containers",
+                            "icon": "",
+                            "iconUrl": "/api/icons/dashboard/portainer.svg",
+                            "id": "s32-lab-2",
                             "kind": "tile",
-                            "name": "Speaker",
+                            "name": "Portainer",
                             "openMode": "newtab",
                             "order": 1,
                             "size": "medium",
                             "type": "link",
-                            "url": "https://speaker.example.lan/"
+                            "url": "https://portainer.lan:9443/"
                           },
                           {
-                            "color": "#db2777",
+                            "description": "Automations",
+                            "icon": "",
+                            "iconUrl": "/api/icons/dashboard/node-red.svg",
+                            "id": "s32-lab-3",
+                            "kind": "tile",
+                            "name": "Node-RED",
+                            "openMode": "newtab",
+                            "order": 2,
+                            "size": "medium",
+                            "type": "link",
+                            "url": "http://nodered.lan:1880/"
+                          },
+                          {
+                            "description": "Cameras",
+                            "icon": "",
+                            "iconUrl": "/api/icons/dashboard/frigate.svg",
+                            "id": "s32-lab-4",
+                            "kind": "tile",
+                            "name": "Frigate",
+                            "openMode": "newtab",
+                            "order": 3,
+                            "size": "medium",
+                            "type": "link",
+                            "url": "http://frigate.lan:5000/"
+                          },
+                          {
+                            "description": "Recipes",
+                            "icon": "",
+                            "iconUrl": "/api/icons/dashboard/mealie.svg",
+                            "id": "s32-lab-5",
+                            "kind": "tile",
+                            "name": "Mealie",
+                            "openMode": "newtab",
+                            "order": 4,
+                            "size": "medium",
+                            "type": "link",
+                            "url": "http://mealie.lan:9925/"
+                          },
+                          {
+                            "color": "#0891b2",
                             "content": {
                               "children": [
                                 {
-                                  "icon": "mdi:tablet",
-                                  "id": "sample-sh-nestb-1",
+                                  "description": "Spare",
+                                  "icon": "mdi:router",
+                                  "id": "s32-old-1",
                                   "kind": "tile",
-                                  "name": "Tablet",
+                                  "name": "Old router",
                                   "openMode": "newtab",
                                   "order": 0,
                                   "size": "medium",
                                   "type": "link",
-                                  "url": "https://tablet.example.lan/"
+                                  "url": "http://old-router.lan/"
                                 },
                                 {
-                                  "icon": "mdi:camera-outline",
-                                  "id": "sample-sh-nestb-2",
+                                  "description": "Spare",
+                                  "icon": "mdi:nas",
+                                  "id": "s32-old-2",
                                   "kind": "tile",
-                                  "name": "Camera",
+                                  "name": "Old NAS",
                                   "openMode": "newtab",
                                   "order": 1,
                                   "size": "medium",
                                   "type": "link",
-                                  "url": "https://camera.example.lan/"
+                                  "url": "http://old-nas.lan/"
                                 }
                               ]
                             },
                             "contentSize": "medium",
                             "display": "collapsed",
-                            "id": "sample-sh-nest-b",
+                            "id": "s32-nest-old",
                             "kind": "folder",
-                            "name": "Playroom",
-                            "order": 2,
-                            "shape": "folder-open",
+                            "name": "Old kit",
+                            "order": 5,
+                            "shape": "rounded",
                             "showTitle": true,
-                            "size": "medium",
-                            "tabPosition": "right"
+                            "size": "medium"
                           }
                         ]
                       },
                       "contentSize": "medium",
+                      "description": "A folder inside a folder. It shows 3 tiles at a time, with pages for the rest",
                       "display": "collapsed",
-                      "id": "sample-sh-nest-a",
+                      "id": "s32-nest-lab",
                       "kind": "folder",
-                      "name": "Kids' room",
-                      "order": 1,
-                      "shape": "folder-paper",
+                      "maxTiles": {
+                        "cols": 3,
+                        "rows": 1
+                      },
+                      "name": "Lab",
+                      "order": 2,
+                      "shape": "rounded",
                       "showTitle": true,
+                      "size": "medium"
+                    }
+                  ]
+                },
+                "contentSize": "medium",
+                "description": "Folders inside folders: open Lab, then Old kit",
+                "display": "expanded",
+                "id": "s32-f-nest",
+                "kind": "folder",
+                "name": "Projects",
+                "order": 8,
+                "placement": {
+                  "h": 14,
+                  "w": 24,
+                  "x": 0,
+                  "y": 18
+                },
+                "shape": "rounded",
+                "showTitle": true,
+                "size": "medium"
+              },
+              {
+                "content": {
+                  "children": [
+                    {
+                      "description": "Search the web",
+                      "icon": "",
+                      "iconUrl": "/api/icons/dashboard/google.svg",
+                      "id": "s32-bm-00",
+                      "kind": "tile",
+                      "name": "Google",
+                      "openMode": "newtab",
+                      "order": 0,
                       "size": "medium",
-                      "tabPosition": "centre"
+                      "type": "link",
+                      "url": "https://www.google.com/"
+                    },
+                    {
+                      "description": "Encyclopedia",
+                      "icon": "",
+                      "iconUrl": "/api/icons/dashboard/wikipedia.svg",
+                      "id": "s32-bm-01",
+                      "kind": "tile",
+                      "name": "Wikipedia",
+                      "openMode": "newtab",
+                      "order": 1,
+                      "size": "medium",
+                      "type": "link",
+                      "url": "https://www.wikipedia.org/"
+                    },
+                    {
+                      "description": "News",
+                      "icon": "mdi:radio-tower",
+                      "id": "s32-bm-02",
+                      "kind": "tile",
+                      "name": "BBC News",
+                      "openMode": "newtab",
+                      "order": 2,
+                      "size": "medium",
+                      "type": "link",
+                      "url": "https://www.bbc.co.uk/news"
+                    },
+                    {
+                      "description": "Videos",
+                      "icon": "",
+                      "iconUrl": "/api/icons/dashboard/youtube.svg",
+                      "id": "s32-bm-03",
+                      "kind": "tile",
+                      "name": "YouTube",
+                      "openMode": "newtab",
+                      "order": 3,
+                      "size": "medium",
+                      "type": "link",
+                      "url": "https://www.youtube.com/"
+                    },
+                    {
+                      "description": "Communities",
+                      "icon": "",
+                      "iconUrl": "/api/icons/dashboard/reddit.svg",
+                      "id": "s32-bm-04",
+                      "kind": "tile",
+                      "name": "Reddit",
+                      "openMode": "newtab",
+                      "order": 4,
+                      "size": "medium",
+                      "type": "link",
+                      "url": "https://www.reddit.com/"
+                    },
+                    {
+                      "description": "Code",
+                      "icon": "",
+                      "iconUrl": "/api/icons/dashboard/github.svg",
+                      "id": "s32-bm-05",
+                      "kind": "tile",
+                      "name": "GitHub",
+                      "openMode": "newtab",
+                      "order": 5,
+                      "size": "medium",
+                      "type": "link",
+                      "url": "https://github.com/"
+                    },
+                    {
+                      "description": "Answers",
+                      "icon": "mdi:stack-overflow",
+                      "id": "s32-bm-06",
+                      "kind": "tile",
+                      "name": "Stack Overflow",
+                      "openMode": "newtab",
+                      "order": 6,
+                      "size": "medium",
+                      "type": "link",
+                      "url": "https://stackoverflow.com/"
+                    },
+                    {
+                      "description": "Web docs",
+                      "icon": "mdi:code-tags",
+                      "id": "s32-bm-07",
+                      "kind": "tile",
+                      "name": "MDN",
+                      "openMode": "newtab",
+                      "order": 7,
+                      "size": "medium",
+                      "type": "link",
+                      "url": "https://developer.mozilla.org/"
+                    },
+                    {
+                      "description": "Maps",
+                      "icon": "mdi:earth",
+                      "id": "s32-bm-08",
+                      "kind": "tile",
+                      "name": "OpenStreetMap",
+                      "openMode": "newtab",
+                      "order": 8,
+                      "size": "medium",
+                      "type": "link",
+                      "url": "https://www.openstreetmap.org/"
+                    },
+                    {
+                      "description": "Free lessons",
+                      "icon": "mdi:brain",
+                      "id": "s32-bm-09",
+                      "kind": "tile",
+                      "name": "Khan Academy",
+                      "openMode": "newtab",
+                      "order": 9,
+                      "size": "medium",
+                      "type": "link",
+                      "url": "https://www.khanacademy.org/"
+                    },
+                    {
+                      "description": "Online courses",
+                      "icon": "mdi:laptop",
+                      "id": "s32-bm-10",
+                      "kind": "tile",
+                      "name": "Coursera",
+                      "openMode": "newtab",
+                      "order": 10,
+                      "size": "medium",
+                      "type": "link",
+                      "url": "https://www.coursera.org/"
+                    },
+                    {
+                      "description": "Music",
+                      "icon": "",
+                      "iconUrl": "/api/icons/dashboard/spotify.svg",
+                      "id": "s32-bm-11",
+                      "kind": "tile",
+                      "name": "Spotify",
+                      "openMode": "newtab",
+                      "order": 11,
+                      "size": "medium",
+                      "type": "link",
+                      "url": "https://open.spotify.com/"
+                    }
+                  ]
+                },
+                "contentSize": "medium",
+                "description": "More tiles than fit: use the page arrows",
+                "display": "expanded",
+                "id": "s32-f-pages",
+                "kind": "folder",
+                "name": "Bookmarks",
+                "order": 9,
+                "placement": {
+                  "h": 9,
+                  "w": 24,
+                  "x": 24,
+                  "y": 18
+                },
+                "shape": "rounded",
+                "showTitle": true,
+                "size": "medium"
+              },
+              {
+                "background": {
+                  "opacity": 1,
+                  "type": "color",
+                  "value": "#1e3a8a"
+                },
+                "content": {
+                  "children": [
+                    {
+                      "description": "Forecast",
+                      "icon": "mdi:weather-partly-cloudy",
+                      "id": "s32-wx-bbc",
+                      "kind": "tile",
+                      "name": "BBC Weather",
+                      "openMode": "newtab",
+                      "order": 0,
+                      "size": "medium",
+                      "type": "link",
+                      "url": "https://www.bbc.co.uk/weather"
+                    },
+                    {
+                      "description": "Maps",
+                      "icon": "mdi:earth",
+                      "id": "s32-wx-osm",
+                      "kind": "tile",
+                      "name": "OpenStreetMap",
+                      "openMode": "newtab",
+                      "order": 1,
+                      "size": "medium",
+                      "type": "link",
+                      "url": "https://www.openstreetmap.org/"
+                    }
+                  ]
+                },
+                "contentSize": "large",
+                "description": "A folder with a plain colour behind it, and Large tiles",
+                "display": "expanded",
+                "id": "s32-f-colour",
+                "kind": "folder",
+                "name": "Weather",
+                "order": 10,
+                "placement": {
+                  "h": 13,
+                  "w": 17,
+                  "x": 24,
+                  "y": 27
+                },
+                "shape": "rounded",
+                "showTitle": true,
+                "size": "medium"
+              }
+            ],
+            "columns": 48
+          }
+        },
+        {
+          "background": {
+            "fit": "cover",
+            "images": [],
+            "interval": 0,
+            "opacity": 1,
+            "overlayBlur": 0,
+            "overlayOpacity": 0.2,
+            "transition": "crossfade",
+            "transitionDuration": 0,
+            "type": "image",
+            "value": "/presets/weather-sunset.jpg"
+          },
+          "color": "#c2410c",
+          "id": "s32-tab-look",
+          "name": "Look",
+          "order": 4,
+          "root": {
+            "children": [
+              {
+                "color": "#b45309",
+                "content": {
+                  "children": [
+                    {
+                      "color": "#9a3412",
+                      "description": "Series",
+                      "icon": "",
+                      "iconUrl": "/api/icons/dashboard/netflix.svg",
+                      "id": "s32-lk-netflix",
+                      "kind": "tile",
+                      "name": "Netflix",
+                      "openMode": "newtab",
+                      "order": 0,
+                      "size": "medium",
+                      "type": "link",
+                      "url": "https://www.netflix.com/"
+                    },
+                    {
+                      "color": "#9a3412",
+                      "description": "BBC TV",
+                      "icon": "mdi:television-classic",
+                      "id": "s32-lk-iplayer",
+                      "kind": "tile",
+                      "name": "BBC iPlayer",
+                      "openMode": "newtab",
+                      "order": 1,
+                      "size": "medium",
+                      "type": "link",
+                      "url": "https://www.bbc.co.uk/iplayer"
+                    },
+                    {
+                      "color": "#9a3412",
+                      "description": "Videos",
+                      "icon": "",
+                      "iconUrl": "/api/icons/dashboard/youtube.svg",
+                      "id": "s32-lk-youtube",
+                      "kind": "tile",
+                      "name": "YouTube",
+                      "openMode": "newtab",
+                      "order": 2,
+                      "size": "medium",
+                      "type": "link",
+                      "url": "https://www.youtube.com/"
+                    }
+                  ]
+                },
+                "contentSize": "medium",
+                "description": "Folders and tiles can each have their own colour and see-through level",
+                "display": "expanded",
+                "id": "s32-lk-watch",
+                "kind": "folder",
+                "name": "Evening",
+                "opacity": 0.85,
+                "order": 0,
+                "placement": {
+                  "h": 9,
+                  "w": 17,
+                  "x": 0,
+                  "y": 0
+                },
+                "shape": "folder-paper",
+                "showTitle": true,
+                "size": "medium",
+                "tabPosition": "left"
+              },
+              {
+                "color": "#fef3c7",
+                "content": {
+                  "children": [
+                    {
+                      "color": "#fde68a",
+                      "description": "Opinion",
+                      "icon": "mdi:file-document",
+                      "id": "s32-lk-guardian",
+                      "kind": "tile",
+                      "name": "The Guardian",
+                      "openMode": "newtab",
+                      "order": 0,
+                      "size": "medium",
+                      "textColor": "dark",
+                      "type": "link",
+                      "url": "https://www.theguardian.com/"
+                    },
+                    {
+                      "color": "#fde68a",
+                      "description": "Encyclopedia",
+                      "icon": "",
+                      "iconBgColor": "#ffffff",
+                      "iconUrl": "/api/icons/dashboard/wikipedia.svg",
+                      "id": "s32-lk-wiki",
+                      "kind": "tile",
+                      "name": "Wikipedia",
+                      "openMode": "newtab",
+                      "order": 1,
+                      "size": "medium",
+                      "textColor": "dark",
+                      "type": "link",
+                      "url": "https://www.wikipedia.org/"
+                    },
+                    {
+                      "color": "#fde68a",
+                      "description": "World news",
+                      "icon": "mdi:earth",
+                      "id": "s32-lk-reuters",
+                      "kind": "tile",
+                      "name": "Reuters",
+                      "noIcon": true,
+                      "openMode": "newtab",
+                      "order": 2,
+                      "size": "medium",
+                      "textColor": "dark",
+                      "type": "link",
+                      "url": "https://www.reuters.com/"
+                    }
+                  ]
+                },
+                "contentSize": "medium",
+                "description": "Light colours with dark text. Reuters has no icon, so it shows its name only",
+                "display": "expanded",
+                "id": "s32-lk-read",
+                "kind": "folder",
+                "name": "Reading",
+                "opacity": 0.9,
+                "order": 1,
+                "placement": {
+                  "h": 9,
+                  "w": 17,
+                  "x": 17,
+                  "y": 0
+                },
+                "shape": "folder-open",
+                "showTitle": true,
+                "size": "medium",
+                "tabPosition": "centre",
+                "textColor": "dark"
+              },
+              {
+                "color": "#be123c",
+                "description": "Light backing",
+                "icon": "",
+                "iconBgColor": "#ffffff",
+                "iconUrl": "/api/icons/dashboard/github.svg",
+                "id": "s32-lk-github",
+                "kind": "tile",
+                "name": "GitHub",
+                "openMode": "newtab",
+                "order": 2,
+                "placement": {
+                  "h": 6,
+                  "w": 6,
+                  "x": 34,
+                  "y": 0
+                },
+                "size": "mediumplus",
+                "type": "link",
+                "url": "https://github.com/"
+              },
+              {
+                "color": "#7c2d12",
+                "description": "Half see-through",
+                "icon": "mdi:earth",
+                "id": "s32-lk-glass",
+                "kind": "tile",
+                "name": "See-through",
+                "opacity": 0.5,
+                "openMode": "newtab",
+                "order": 3,
+                "placement": {
+                  "h": 4,
+                  "w": 4,
+                  "x": 40,
+                  "y": 0
+                },
+                "size": "medium",
+                "type": "link",
+                "url": "https://www.openstreetmap.org/"
+              },
+              {
+                "color": "#7c2d12",
+                "description": "This tab has its own picture and warm colours. To change a tab's picture, click the pencil (top right), then edit the tab.",
+                "id": "s32-lk-note",
+                "kind": "tile",
+                "name": "This tab's look",
+                "opacity": 0.8,
+                "order": 4,
+                "placement": {
+                  "h": 8,
+                  "w": 8,
+                  "x": 34,
+                  "y": 6
+                },
+                "size": "large",
+                "type": "note"
+              }
+            ],
+            "columns": 48
+          }
+        }
+      ]
+    },
+    {
+      "adminOnly": true,
+      "background": {
+        "fit": "cover",
+        "images": [],
+        "interval": 0,
+        "opacity": 1,
+        "overlayBlur": 0,
+        "overlayOpacity": 0.5,
+        "transition": "crossfade",
+        "transitionDuration": 0,
+        "type": "image",
+        "value": "/presets/server-room.jpg"
+      },
+      "id": "admin-tools-3-2",
+      "name": "Admin tools",
+      "order": 1,
+      "path": "/admin-tools",
+      "revision": 1,
+      "settings": {
+        "animatedFolderBackgrounds": null,
+        "editIdleTimeoutMinutes": null,
+        "statusCheckIntervalMinutes": null,
+        "statusCheckTimeoutSeconds": null,
+        "statusChecksEnabled": null
+      },
+      "tabs": [
+        {
+          "id": "at32-tab-tools",
+          "name": "Tools",
+          "order": 0,
+          "root": {
+            "children": [
+              {
+                "content": {
+                  "children": [
+                    {
+                      "description": "Virtual machines",
+                      "icon": "",
+                      "iconUrl": "/api/icons/dashboard/proxmox.svg",
+                      "id": "at32-proxmox",
+                      "kind": "tile",
+                      "name": "Proxmox",
+                      "openMode": "newtab",
+                      "order": 0,
+                      "size": "medium",
+                      "type": "link",
+                      "url": "https://proxmox.lan:8006/"
+                    },
+                    {
+                      "description": "Containers",
+                      "icon": "",
+                      "iconUrl": "/api/icons/dashboard/portainer.svg",
+                      "id": "at32-portainer",
+                      "kind": "tile",
+                      "name": "Portainer",
+                      "openMode": "newtab",
+                      "order": 1,
+                      "size": "medium",
+                      "type": "link",
+                      "url": "https://portainer.lan:9443/"
+                    },
+                    {
+                      "description": "Storage",
+                      "icon": "",
+                      "iconUrl": "/api/icons/dashboard/truenas.svg",
+                      "id": "at32-truenas",
+                      "kind": "tile",
+                      "name": "TrueNAS",
+                      "openMode": "newtab",
+                      "order": 2,
+                      "size": "medium",
+                      "type": "link",
+                      "url": "http://truenas.lan/"
                     }
                   ]
                 },
                 "contentSize": "medium",
                 "display": "expanded",
-                "id": "sample-sh-nest",
+                "id": "at32-servers",
                 "kind": "folder",
-                "name": "Upstairs",
-                "order": 7,
+                "name": "Servers",
+                "order": 0,
                 "placement": {
-                  "h": 20,
-                  "w": 24,
-                  "x": 16,
-                  "y": 28
+                  "h": 9,
+                  "w": 14,
+                  "x": 0,
+                  "y": 0
                 },
-                "shape": "folder-flat",
+                "shape": "rounded",
                 "showTitle": true,
-                "size": "medium",
-                "tabPosition": "left"
+                "size": "medium"
               },
               {
-                "color": "#16a34a",
                 "content": {
                   "children": [
                     {
-                      "icon": "mdi:radiator",
-                      "id": "sample-sh-mins-1",
+                      "description": "OpenWrt",
+                      "icon": "",
+                      "iconUrl": "/api/icons/dashboard/openwrt.svg",
+                      "id": "at32-router",
                       "kind": "tile",
-                      "name": "Water heater",
+                      "name": "Router",
                       "openMode": "newtab",
                       "order": 0,
                       "size": "medium",
                       "type": "link",
-                      "url": "https://water-heater.example.lan/"
+                      "url": "http://router.lan/"
                     },
                     {
-                      "icon": "mdi:water-pump",
-                      "id": "sample-sh-mins-2",
+                      "description": "Ad blocking",
+                      "icon": "",
+                      "iconUrl": "/api/icons/dashboard/pi-hole.svg",
+                      "id": "at32-pihole",
                       "kind": "tile",
-                      "name": "Water pump",
+                      "name": "Pi-hole",
                       "openMode": "newtab",
                       "order": 1,
                       "size": "medium",
                       "type": "link",
-                      "url": "https://water-pump.example.lan/"
+                      "url": "http://pihole.lan/admin/"
                     },
                     {
-                      "icon": "mdi:air-conditioner",
-                      "id": "sample-sh-mins-3",
+                      "description": "Wi-Fi",
+                      "icon": "",
+                      "iconUrl": "/api/icons/dashboard/unifi.svg",
+                      "id": "at32-unifi",
                       "kind": "tile",
-                      "name": "Air conditioning",
+                      "name": "UniFi",
                       "openMode": "newtab",
                       "order": 2,
                       "size": "medium",
                       "type": "link",
-                      "url": "https://air-conditioning.example.lan/"
+                      "url": "https://unifi.lan:8443/"
                     }
                   ]
                 },
-                "contentSize": "small",
-                "display": "collapsed",
-                "id": "sample-sh-min-s",
+                "contentSize": "medium",
+                "display": "expanded",
+                "id": "at32-network",
                 "kind": "folder",
-                "name": "Utility room",
-                "order": 8,
+                "name": "Network",
+                "order": 1,
                 "placement": {
-                  "h": 10,
-                  "w": 6,
-                  "x": 40,
-                  "y": 28
+                  "h": 9,
+                  "w": 14,
+                  "x": 14,
+                  "y": 0
                 },
-                "shape": "folder-cartoon",
+                "shape": "rounded",
                 "showTitle": true,
-                "size": "small",
-                "tabPosition": "left"
+                "size": "medium"
               },
               {
-                "icon": "mdi:monitor-dashboard",
-                "id": "sample-sh-tile",
+                "description": "Only people signed in to HOPS see this dashboard, because it is marked Admin only. To change that, open Settings › Dashboards, click the pencil beside Admin tools, then Admin only.",
+                "id": "at32-note",
                 "kind": "tile",
-                "name": "Status page",
-                "openMode": "newtab",
-                "order": 9,
+                "name": "Admin only",
+                "order": 2,
                 "placement": {
-                  "h": 4,
-                  "w": 4,
-                  "x": 40,
-                  "y": 40
+                  "h": 8,
+                  "w": 8,
+                  "x": 28,
+                  "y": 0
                 },
-                "size": "medium",
-                "type": "link",
-                "url": "https://status-page.example.lan/"
+                "size": "large",
+                "type": "note"
               }
             ],
             "columns": 48

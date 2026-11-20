@@ -80,6 +80,20 @@ else
   note "• frontend/build not present — skipping built-UI check (run 'npm run build' first)"
 fi
 
+echo "▸ Nothing private in the shipped sample: made-up .lan names or well-known public sites only"
+# The full rule (every address a made-up name under .lan, or one of an allow-list of well-known public
+# sites) is the Go test TestSample_AddressesAreMadeUpOrWellKnown (backend/internal/database/sample_test.go).
+# This static check keeps that test in place and refuses any numeric address in sample.json, where a
+# real private address (192.168.x, 10.x …) would most likely slip in.
+sample=backend/internal/database/sample.json
+if grep -nE '"(url|awayUrl)": *"[a-z]+://([^/@"]*@)?\[?[0-9a-fA-F.:]+\]?([:/"])' "$sample"; then
+  fail=1; note "✗ $sample has a numeric address — the sample's internal addresses are made-up names under .lan."
+elif ! grep -q 'func TestSample_AddressesAreMadeUpOrWellKnown' backend/internal/database/sample_test.go; then
+  fail=1; note "✗ the sample's address test (TestSample_AddressesAreMadeUpOrWellKnown) is missing."
+else
+  note "✓ the sample has no numeric addresses, and its address test is present"
+fi
+
 echo "▸ Tenet 12 (One way to do each thing): consistency guard tests present"
 # The guards themselves run in vitest (CI frontend job). This static check only
 # makes sure none of them has been deleted or renamed away.

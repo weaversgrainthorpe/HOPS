@@ -493,12 +493,25 @@ func runMigrations(db *sql.DB) error {
 	// A fresh data dir (no config row) is seeded with the native v3 Sample,
 	// verified first, so a fresh install never runs the v2→v3 converter and
 	// never archives an "original". An existing config row is never touched.
+	// The seeding also records that the sample dashboards are there, so the
+	// one-time add for upgrades (AddSampleOnce) never adds them again.
 	if configCount == 0 {
 		doc, err := SampleDoc()
 		if err != nil {
 			return fmt.Errorf("failed to create default config: %w", err)
 		}
-		if err := configdoc.Save(db, doc); err != nil {
+		tx, err := db.Begin()
+		if err != nil {
+			return fmt.Errorf("failed to create default config: %w", err)
+		}
+		defer tx.Rollback() // #nosec G104 -- no-op after Commit; on an error path the primary error is returned
+		if err := configdoc.Save(tx, doc); err != nil {
+			return fmt.Errorf("failed to create default config: %w", err)
+		}
+		if err := markSampleAdded(tx); err != nil {
+			return fmt.Errorf("failed to create default config: %w", err)
+		}
+		if err := tx.Commit(); err != nil {
 			return fmt.Errorf("failed to create default config: %w", err)
 		}
 	}

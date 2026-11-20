@@ -82,3 +82,30 @@ func (r *Router) sampleNotice() (notice, bool) {
 		Sticky: true,
 	}, true
 }
+
+// noticeSampleAddFailed is the warning shown when the first start of 3.2 couldn't add the new
+// sample dashboards (database.AddSampleOnce). It goes when a later start adds them.
+const noticeSampleAddFailed = "sample-3-2-add-failed"
+
+// SetSampleAddProblem records why the one-time add of the 3.2 sample failed at start (main.go), so
+// GET /api/config says so (sampleAddNotice), never only the log. Nothing was added; the next start
+// tries again.
+func (r *Router) SetSampleAddProblem(err error) {
+	if err != nil {
+		r.sampleAddProblem = err.Error()
+	}
+}
+
+func (r *Router) sampleAddNotice() (notice, bool) {
+	if r.sampleAddProblem == "" {
+		return notice{}, false
+	}
+	return notice{
+		ID: noticeSampleAddFailed,
+		Text: "HOPS 3.2 couldn't add its new Sample dashboard (" + r.sampleAddProblem + "). Your own dashboards are unchanged. " +
+			"HOPS tries again the next time it starts: " + restartHow + ".",
+		Level: "warning",
+		// It can't be dismissed: it goes when a start adds the sample.
+		Sticky: true,
+	}, true
+}

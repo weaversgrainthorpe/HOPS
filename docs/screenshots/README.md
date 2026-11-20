@@ -22,8 +22,8 @@ Before capturing:
 
 | File | What to capture | Shape | Width (target) |
 |------|-----------------|-------|----------------|
-| `dashboard-hero.png` | The Sample's **Home** tab on a desktop, in view mode: tiles in all five sizes, folders (one with a folder inside it), and the background picture. This is the main shot and the video poster. | 16:9 or 16:10 landscape | 1600–1920px |
-| `folders.png` | Open folders, nesting and folder shapes: the Sample's **Shapes** tab (every **Look**, tabs on the left, centre and right, *Upstairs* nested), or the **Folders** tab with *Projects › Lab › Dashboards* opened where they sit. | 16:9 landscape | 1400–1600px |
+| `dashboard-hero.png` | The Sample's **Home** tab on a desktop, in view mode: its six folders of well-known sites, the note at the bottom, and the background picture. This is the main shot and the video poster. | 16:9 or 16:10 landscape | 1600–1920px |
+| `folders.png` | Open folders, nesting and folder shapes: the Sample's **Folders** tab (every **Look**, tabs on the left, centre and right), with *Projects › Lab › Old kit* opened where they sit. | 16:9 landscape | 1400–1600px |
 | `edit-mode.png` | A dashboard in edit mode: the **Editing** badge in the top bar, the toolbar at the bottom (**Save**, **Discard**, **Undo**, **Redo**, **Add tile**, **Add folder**, **Add tab**, **Dashboard**), and two or more tiles ticked, with the selection bar showing at the top. | 16:9 landscape | 1400–1600px |
 | `edit-tile.png` | The tile dialog open over the dashboard: **Tile type**, **Name**, **Address**, **Away address (optional)**, **Size**, **Open mode** and the **Status check** row visible. | Portrait-ish (dialog) | 600–900px |
 | `icon-picker.png` | **Choose an icon** (from a tile's **Edit icon** › **Browse**): the Settings › Icons list, with a search typed (e.g. "prox"), *Found n of m* and the matches. | About 3:2 | 900–1200px |

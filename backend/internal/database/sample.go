@@ -9,12 +9,14 @@ import (
 )
 
 // SampleConfig is the configuration a fresh install starts with (and a
-// factory reset restores): one native v3 dashboard, /sample, derived from the
-// v3 Showcase. It shows tabs, folders of every shape, folders whose contents
-// are small/medium/large, nested folders, minimised folders, tiles of all
-// five sizes and packaged background pictures. Every host is *.example.lan and
-// every icon is in the offline bundle (TestSample_* assert both), so it
-// renders with no internet and points at nothing real.
+// factory reset restores): the 3.2 sample (design/specs/2026-11-20-sample-
+// dashboards-design.md). Two native v3 dashboards: Sample, /sample (tabs Home,
+// Homelab, Tiles, Folders and Look: a calm Home of well-known public sites,
+// then HOPS's features), and Admin tools, /admin-tools, Admin only. Every
+// internal address is a made-up name under .lan and every public one is a
+// well-known site; status checks are on only for a few public sites on the
+// Tiles tab; every icon and picture is packaged (TestSample_* assert all of
+// these). An upgrade adds it once (sample_add.go).
 //
 //go:embed sample.json
 var SampleConfig string
