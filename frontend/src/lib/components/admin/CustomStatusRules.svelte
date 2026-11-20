@@ -1,5 +1,6 @@
 <script lang="ts">
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
+  import EmptyState from '$lib/components/shared/EmptyState.svelte';
   // Settings › Dashboards › Blocked status checks, second section: every tile (any depth) with at
   // least one of its own status rules. A report only: each row opens the tile on its dashboard.
   import { config, configError, dashboardHref, loadConfig } from '$lib/stores/config';
@@ -47,7 +48,7 @@
       <p class="muted">Loading…</p>
     {/if}
   {:else if rows.length === 0}
-    <div class="empty-state" role="status" data-state="none"><p>No tile has its own status rules.</p></div>
+    <EmptyState data-state="none" text="No tile has its own status rules." />
   {:else}
     {#each groups as g (g.d.id)}
       <div class="report-group" data-csr-group={g.d.id}>

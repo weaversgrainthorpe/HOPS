@@ -1,5 +1,6 @@
 <script lang="ts">
   import Button from '$lib/components/shared/Button.svelte';
+  import EmptyState from '$lib/components/shared/EmptyState.svelte';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   // Settings › Dashboards: tiles that point at the same address (imports, Discovery or copies),
   // with a merge that keeps one and deletes the others. A merge is a normal layout edit: one
@@ -150,9 +151,7 @@
     {#if !report}
       <p class="muted" role="status" aria-busy="true" data-state="working">Finding duplicates…</p>
     {:else if shown.length === 0}
-      <div class="empty-state" role="status" data-state="none"><p>
-        {scope === 'all' ? `No duplicate addresses across ${tileCount(report.totalTiles)}.` : `No duplicates ${scopeInfo.within}.`}
-      </p></div>
+      <EmptyState data-state="none" text={scope === 'all' ? `No duplicate addresses across ${tileCount(report.totalTiles)}.` : `No duplicates ${scopeInfo.within}.`} />
     {:else}
       <p class="muted" role="status" data-dup-count>{shown.length} group{shown.length === 1 ? '' : 's'} {scopeInfo.within}</p>
       {#each visible as g (g.key)}

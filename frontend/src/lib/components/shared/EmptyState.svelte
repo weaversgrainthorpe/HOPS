@@ -20,12 +20,14 @@
     children?: Snippet;
     /** A big picture for an empty list; ignored when `clear` is given. */
     icon?: string;
+    /** An empty list's one way onwards (a primary button, "Create your first dashboard"); not with `clear`. */
+    action?: Snippet;
     /** No match: the button's word and what it resets. */
     clear?: { label: 'Clear search' | 'Clear filters'; onclick: () => void; focus?: () => HTMLElement | null | undefined };
     [attr: `data-${string}`]: string | boolean | undefined;
   }
 
-  let { text, children, icon, clear, ...rest }: Props = $props();
+  let { text, children, icon, action, clear, ...rest }: Props = $props();
 
   async function doClear() {
     if (!clear) return;
@@ -41,5 +43,7 @@
   <p>{#if children}{@render children()}{:else}{text}{/if}</p>
   {#if clear}
     <Button variant="secondary" onclick={() => void doClear()}>{clear.label}</Button>
+  {:else if action}
+    {@render action()}
   {/if}
 </div>

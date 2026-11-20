@@ -58,7 +58,7 @@
   <p class="description">Save dashboards to a file that Import can read back. Each export holds the dashboards with their tabs, folders and tiles, and the pictures they use. Settings, the theme and the icons library are not included: they are in <a href="/settings/backups">Settings › Backups</a>.</p>
 
   {#if $dirty}
-    <div class="unsaved-note" role="status" data-testid="export-unsaved">
+    <div class="alert-warning unsaved-note" role="status" data-testid="export-unsaved">
       <Icon icon="mdi:alert-outline" width="20" />
       <p>Your unsaved changes aren't in the export. Save first to include them.</p>
       <ActionButton action="save" small busy={saving} onclick={saveFirst} />
@@ -66,7 +66,7 @@
   {/if}
 
   {#if failure}
-    <div class="error-box" role="alert" data-testid="export-error">{failure}</div>
+    <div class="alert-error error-box" role="alert" data-testid="export-error">{failure}</div>
   {/if}
 
   <div class="export-section">
@@ -116,30 +116,20 @@
     line-height: 1.5;
   }
 
+  /* The looks are app.css .alert-warning and .alert-error (consistency audit 3 CA3-12); these only
+     lay them out. */
   .unsaved-note {
     display: flex;
     align-items: center;
     gap: 0.75rem;
-    padding: 0.75rem 1rem;
     margin-bottom: 1rem;
-    border: 1px solid var(--color-warning);
-    border-radius: 0.5rem;
-    background: var(--bg-secondary);
-    color: var(--text-primary);
   }
   .unsaved-note p {
     flex: 1;
     margin: 0;
-    font-size: var(--font-small);
   }
   .error-box {
-    padding: 0.75rem 1rem;
     margin-bottom: 1rem;
-    border-radius: 0.5rem;
-    border: 1px solid var(--color-error);
-    color: var(--color-error-text);
-    background: var(--bg-secondary);
-    font-size: var(--font-small);
   }
 
   .export-section {

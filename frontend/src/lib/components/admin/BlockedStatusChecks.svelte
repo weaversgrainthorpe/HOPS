@@ -1,5 +1,6 @@
 <script lang="ts">
   import { errorReason } from '$lib/utils/errors';
+  import EmptyState from '$lib/components/shared/EmptyState.svelte';
   // Settings › Dashboards › Blocked status checks: every tile whose own status check is On but
   // which is not checked because a dashboard, tab or folder above it is Disabled (or holds a
   // wrong-typed value). Each row has the reports' row actions (ReportRowActions: Locate, Edit…, Open
@@ -76,13 +77,13 @@
       <p class="muted" role="status">Checking…</p>
     {/if}
   {:else if global === false}
-    <div class="empty-state" role="status" data-state="global-disabled"><p>
+    <EmptyState data-state="global-disabled">
       Status checks are Off in Settings › Global settings, so nothing is checked.
       <a href="/settings/global#status-checks">Settings › Global settings › Status checks</a>
-    </p></div>
+    </EmptyState>
   {:else}
     {#if rows.length === 0}
-      <div class="empty-state" role="status" data-state="none"><p>No blocked status checks.</p></div>
+      <EmptyState data-state="none" text="No blocked status checks." />
     {:else}
       {#each groups as g (g.d.id)}
         <div class="report-group" data-bsc-group={g.d.id}>

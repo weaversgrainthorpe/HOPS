@@ -253,7 +253,7 @@
         <!-- The edit toolbar's Save: the same shared button, variant (primary), small size and save icon. -->
         <ActionButton action="save" small busy={saving} onclick={saveFirst} />
       </p>
-      <p class="note">Moving or copying to another dashboard saves both dashboards straight away.</p>
+      <p class="hint note">Moving or copying to another dashboard saves both dashboards straight away.</p>
     {:else if allTabsTicked && !limits.copy}
       <!-- Move's reason is said above, from the start. -->
     {:else if limits.move && limits.move === limits.copy}
@@ -282,7 +282,8 @@
   .hint { margin: 0; }
   .why { margin: 0; color: var(--color-warning-text); font-size: var(--font-small); }
   .save-first { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
-  .note { margin: 0; color: var(--text-secondary); font-size: var(--font-tiny); }
+  /* The look is app.css .hint (CA3-12); this only spaces it. */
+  .note { margin: 0; }
   .actions { display: flex; justify-content: flex-end; gap: 0.5rem; width: 100%; }
   .actions :global(button) { display: inline-flex; align-items: center; gap: 0.35rem; }
 </style>

@@ -222,7 +222,7 @@
       {/each}
     </ul>
     {#if nothing}
-      <p class="nothing-note" role="status" data-testid="import-nothing">Nothing would be imported: every dashboard is set to Skip.</p>
+      <p class="hint nothing-note" role="status" data-testid="import-nothing">Nothing would be imported: every dashboard is set to Skip.</p>
     {/if}
     {#if preview.notCarried?.length}
       <p class="description">Some things in this file can't be brought across. They are listed after the import.</p>
@@ -424,10 +424,9 @@
     overflow-wrap: anywhere;
   }
 
+  /* The look is app.css .hint (CA3-12); this only spaces it. */
   .nothing-note {
     margin: 0 0 1rem;
-    font-size: var(--font-small);
-    color: var(--text-secondary);
   }
 
   .row-choice {

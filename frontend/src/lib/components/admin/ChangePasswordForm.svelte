@@ -86,8 +86,8 @@
 {/if}
 {#if !(forced && success)}
   {#if forced}
-    <div class="forced-notice" role="alert">
-      <Icon icon="mdi:shield-alert" width="20" />
+    <div class="alert-warning forced-notice" role="alert">
+      <Icon icon="mdi:alert-outline" width="20" />
       <span>You're using the default password. Please set a new password to continue.</span>
     </div>
   {/if}
@@ -166,17 +166,12 @@
     font-size: var(--font-small);
   }
 
+  /* The look is app.css .alert-warning with the warning icon (CA3-12); this only lays it out. */
   .forced-notice {
     display: flex;
     align-items: center;
     gap: 0.5rem;
-    padding: 0.75rem;
     margin-bottom: 1rem;
-    background: color-mix(in srgb, var(--color-warning) 15%, transparent);
-    color: var(--text-primary);
-    border-left: 3px solid var(--color-warning);
-    border-radius: 0.375rem;
-    font-size: var(--font-small);
   }
 
   .success-message {

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { errorReasonInline } from '$lib/utils/errors';
+  import EmptyState from '$lib/components/shared/EmptyState.svelte';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import LoadError from '$lib/components/shared/LoadError.svelte';
   import {
@@ -440,11 +441,9 @@
       </div>
     {/if}
   {:else}
-    <div class="empty-state">
-      <Icon icon="mdi:view-dashboard-outline" />
-      <p>No dashboards yet. Create one, or import dashboards from a file or another dashboard app.</p>
-      <Button variant="primary" onclick={handleNew}>Create your first dashboard</Button>
-    </div>
+    <EmptyState icon="mdi:view-dashboard-outline" text="No dashboards yet. Create one, or import dashboards from a file or another dashboard app.">
+      {#snippet action()}<Button variant="primary" onclick={handleNew}>Create your first dashboard</Button>{/snippet}
+    </EmptyState>
   {/if}
 </div>
 

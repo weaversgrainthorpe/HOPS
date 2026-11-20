@@ -1,5 +1,6 @@
 <script lang="ts">
   import { formatDate, dateStyle, durationSince, isKnownTime } from '$lib/utils/dateTime';
+  import EmptyState from '$lib/components/shared/EmptyState.svelte';
   import { errorReason } from '$lib/utils/errors';
   // Settings › Dashboards: tiles whose status check has failed without a break for longer than
   // Settings › Global settings › Status checks › "Treat a link as dead after". Each row has the reports' row
@@ -79,23 +80,23 @@
     {#if !report.checksEnabled && report.checkedTiles === 0}
       <!-- Global Off is only the default: a dashboard, tab, folder or tile set to On is still
            checked, so "turned off" is said only when nothing is checked at all. -->
-      <div class="empty-state" role="status" data-state="checks-off"><p>
+      <EmptyState data-state="checks-off">
         Status checks are turned off in Settings › Global settings, and no dashboard, tab, folder or tile turns
         them on, so HOPS isn't watching for dead links. Turn them on in
         <a href="/settings/global#status-checks">Settings › Global settings › Status checks</a>, or set a
         dashboard, tab, folder or tile to On.
-      </p></div>
+      </EmptyState>
     {:else if report.checkedTiles === 0}
-      <div class="empty-state" role="status" data-state="none-checked"><p>
+      <EmptyState data-state="none-checked">
         No tiles have status checks turned on, so there's nothing to watch. Set "Status checks" to On
         for a tile (or for a whole dashboard, tab or folder) to have it watched, or use Check all links now to test
         every link tile once.
-      </p></div>
+      </EmptyState>
     {:else if report.links.length === 0}
-      <div class="empty-state" role="status" data-state="none-dead"><p>
+      <EmptyState data-state="none-dead">
         No dead links among the {report.checkedTiles === 1 ? '1 tile' : `${report.checkedTiles} tiles`} with a status check on.
         Tiles without a status check aren't watched — use Check all links now to test them all.
-      </p></div>
+      </EmptyState>
     {:else}
       <div class="report-group">
         <ul class="report-rows" aria-label="Dead links">

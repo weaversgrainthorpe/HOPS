@@ -83,12 +83,12 @@
 </script>
 
 {#if checkError !== null}
-  <div class="unknown-notice" role="alert">
+  <div class="alert-warning unknown-notice" role="alert">
     <span>Couldn't check for unrecognised settings ({checkError})</span>
     <ActionButton action="retry" small onclick={() => check(dashboardId, revision)} />
   </div>
 {:else if fields.length > 0 && !dismissed}
-  <div class="unknown-notice" role="status">
+  <div class="alert-warning unknown-notice" role="status">
     <span>
       This dashboard has {fields.length} {fields.length === 1 ? 'setting' : 'settings'} HOPS doesn't recognise (kept from an older import).
     </span>
@@ -114,13 +114,11 @@
 {/if}
 
 <style>
+  /* The look is app.css .alert-warning (CA3-12). Only its tint is mixed into the page colour, not
+     transparency: it sits over the dashboard's picture and must stay readable there. */
   .unknown-notice {
     margin: 0.75rem 1rem 0;
-    padding: 0.6rem 0.9rem;
-    border-radius: 0.5rem;
-    border: 1px solid var(--color-warning, currentColor);
-    /* Solid, so it stays readable over a busy background image. */
-    background: color-mix(in srgb, var(--color-warning) 12%, var(--bg-primary));
+    background: color-mix(in srgb, var(--color-warning) 15%, var(--bg-primary));
     display: flex;
     flex-wrap: wrap;
     align-items: center;

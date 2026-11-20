@@ -439,7 +439,7 @@
           </small>
         {/if}
       </div>
-      {#if colourNote}<p class="colour-note" role="status">{colourNote}</p>{/if}
+      {#if colourNote}<p class="hint colour-note" role="status">{colourNote}</p>{/if}
     </section>
 
     {#if onMoveCopy && !isNew}
@@ -632,10 +632,9 @@
     font-size: var(--font-small);
     color: var(--text-secondary);
   }
+  /* The look is app.css .hint (CA3-12); this only spaces it. */
   .colour-note {
     margin: 0.75rem 0 0;
-    font-size: var(--font-small);
-    color: var(--text-primary);
   }
   .fit-row {
     display: flex;
