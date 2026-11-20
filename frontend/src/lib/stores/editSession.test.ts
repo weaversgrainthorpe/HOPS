@@ -1009,7 +1009,7 @@ describe('cross-dashboard move: Undo only while safe (decision 5)', () => {
 		expect(get(crossMoveUndoable)).toBe(false);
 		const err = vi.spyOn(toast, 'error');
 		expect(await undoCrossMove(m)).toBe(false);
-		expect(err).toHaveBeenCalledWith(expect.stringMatching(/^Can't undo the move yet: ‘D’ has changes made after it\. .*The tile is still on O \u203a OT\.$/));
+		expect(err).toHaveBeenCalledWith(expect.stringMatching(/^Can't undo the move yet: "D" has changes made after it\. .*The tile is still on O \u203a OT\.$/));
 		expect(api.undoTransfer).not.toHaveBeenCalled();
 	});
 
@@ -1041,7 +1041,7 @@ describe('cross-dashboard move: Undo only while safe (decision 5)', () => {
 		expect(get(crossMoveUndoable)).toBe(false);
 		const err = vi.spyOn(toast, 'error');
 		expect(await undoCrossMove(m)).toBe(false);
-		expect(err).toHaveBeenCalledWith(expect.stringMatching(/^Can't undo the move any more: ‘D’ has been saved, reloaded or closed since\./));
+		expect(err).toHaveBeenCalledWith(expect.stringMatching(/^Can't undo the move any more: "D" has been saved, reloaded or closed since\./));
 		expect(api.undoTransfer).not.toHaveBeenCalled();
 	});
 
@@ -1061,7 +1061,7 @@ describe('cross-dashboard move: Undo only while safe (decision 5)', () => {
 		const err = vi.spyOn(toast, 'error');
 		undo();
 		await flush();
-		expect(err).toHaveBeenCalledWith("Can't undo the move: ‘O’ was changed after it. The tile is still on O \u203a OT.");
+		expect(err).toHaveBeenCalledWith("Can't undo the move: \"O\" was changed after it. The tile is still on O \u203a OT.");
 		expect(api.undoTransfer).not.toHaveBeenCalled();
 		expect(get(session)!.crossMove).toBeUndefined();
 		expect(m.source.id).toBe('d');
@@ -1103,7 +1103,7 @@ describe('cross-dashboard move: Undo only while safe (decision 5)', () => {
 		undo();
 		await flush();
 		await flush();
-		expect(err).toHaveBeenCalledWith("Can't undo the move: ‘O’ was changed after it. The tile is still on O \u203a OT.");
+		expect(err).toHaveBeenCalledWith("Can't undo the move: \"O\" was changed after it. The tile is still on O \u203a OT.");
 		expect(get(session)!.draft).toBe(before.draft);
 		expect(get(session)!.baseRevision).toBe(8);
 		expect(get(session)!.crossMove).toBeUndefined();

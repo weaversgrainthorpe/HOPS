@@ -180,5 +180,5 @@ export function themeButtonWords(theme: string): string {
 
 /** What Hide recently used says: where it went and exactly how to show it again (owner, AJ3). */
 export function hiddenRecentText(theme: string): string {
-  return `Hid Recently used in this browser. To show it again: Theme settings (${themeButtonWords(theme)} in the top bar) › Show recently used.`;
+  return `Hid Recently used in this browser. To show it again: Theme settings (${themeButtonWords(theme)} in the top bar) › Recently used (tick the box).`;
 }

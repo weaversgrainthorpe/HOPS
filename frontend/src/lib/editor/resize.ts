@@ -200,7 +200,7 @@ export function resizeUnchanged(d: LayoutDashboard, t: ResizeTarget): boolean {
 export function commitResize(t: ResizeTarget): string | null {
   const d = currentDraft();
   if (!d) {
-    toast.error('Not editing: click Edit first.');
+    toast.error('Not editing: click the pencil (Enter edit mode) in the top bar first.');
     return null;
   }
   if (!findIn(d, t.id)) {
@@ -321,7 +321,7 @@ function fitFolders(d: LayoutDashboard, ids: string[]): string[] {
  * change — one folder's own reason, or, for several, the first one's.
  */
 export function fitReason(d: LayoutDashboard | null | undefined, ids: string[], stacked = false): string | null {
-  if (!d) return 'Not editing: click Edit first.';
+  if (!d) return 'Not editing: click the pencil (Enter edit mode) in the top bar first.';
   const folders = fitFolders(d, ids);
   if (folders.length === 0) return 'Only a folder can be fitted to its contents.';
   const states = folders.map((id) => fitState(d, id, stacked));
@@ -340,7 +340,7 @@ export function fitReason(d: LayoutDashboard | null | undefined, ids: string[], 
 export function fitToContents(ids: string[]): boolean {
   const d = currentDraft();
   if (!d) {
-    toast.error('Not editing: click Edit first.');
+    toast.error('Not editing: click the pencil (Enter edit mode) in the top bar first.');
     return false;
   }
   const stacked = get(canvasStacked);

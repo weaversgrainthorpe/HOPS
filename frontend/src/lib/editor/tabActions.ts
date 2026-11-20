@@ -103,7 +103,7 @@ function allTicked(ids: string[]): boolean {
 export async function deleteTabs(ids: string[]): Promise<boolean> {
   const d = currentDraft();
   if (!d) {
-    toast.error('Not editing: click Edit first.');
+    toast.error('Not editing: click the pencil (Enter edit mode) in the top bar first.');
     return false;
   }
   const tabs = tabsOf(d, ids);
@@ -145,7 +145,7 @@ export async function deleteTabs(ids: string[]): Promise<boolean> {
 export function duplicateTabs(ids: string[]): string[] {
   const d = currentDraft();
   if (!d) {
-    toast.error('Not editing: click Edit first.');
+    toast.error('Not editing: click the pencil (Enter edit mode) in the top bar first.');
     return [];
   }
   const tabs = tabsOf(d, ids);
@@ -199,7 +199,7 @@ function withTabsAdded(d: LayoutDashboard, tabs: LayoutTab[]): LayoutDashboard {
 export function tabLandingProblem(target: LayoutDashboard, tabs: LayoutTab[], opts: { named?: boolean } = {}): string | null {
   const problem = boundsProblem(target, withTabsAdded(target, tabs));
   if (!problem || !opts.named) return problem;
-  const name = `‘${target.name || 'Untitled dashboard'}’`;
+  const name = `"${target.name || 'Untitled dashboard'}"`;
   return problem.replace('on this dashboard', `on ${name}`).replace(/^That would make (\d+) tabs;/, `That would make $1 tabs on ${name};`);
 }
 
@@ -254,7 +254,7 @@ async function transferTabsNow(
 ): Promise<boolean> {
   const s = get(session);
   if (!s) {
-    toast.error('Not editing: click Edit first.');
+    toast.error('Not editing: click the pencil (Enter edit mode) in the top bar first.');
     return false;
   }
   const verb = mode === 'move' ? 'move' : 'copy';
@@ -294,7 +294,7 @@ async function transferTabsNow(
   }
   const problem = tabLandingProblem(target, tabs, { named: true });
   if (problem) {
-    toast.error(`Can't ${verb} ${what} to ‘${name}’: ${problem} ${nothing}`);
+    toast.error(`Can't ${verb} ${what} to "${name}": ${problem} ${nothing}`);
     return false;
   }
   const tabIds = tabs.map((t) => t.id);
@@ -310,9 +310,9 @@ async function transferTabsNow(
       target: { tabId: '' }
     },
     mode === 'move'
-      ? `Moved ${what} to ‘${name}’ (at the end of its tabs) and saved both dashboards.`
-      : `Copied ${what} to ‘${name}’ (at the end of its tabs) and saved.`,
-    `Couldn't ${verb} ${what} to ‘${name}’; ${nothing.toLowerCase().replace(/\.$/, '')}`,
+      ? `Moved ${what} to "${name}" (at the end of its tabs) and saved both dashboards.`
+      : `Copied ${what} to "${name}" (at the end of its tabs) and saved.`,
+    `Couldn't ${verb} ${what} to "${name}"; ${nothing.toLowerCase().replace(/\.$/, '')}`,
     { undoable: mode === 'move' }
   );
   if (ok) {

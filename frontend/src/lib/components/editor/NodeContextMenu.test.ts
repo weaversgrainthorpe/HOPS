@@ -721,13 +721,13 @@ describe('NodeContextMenu — the selection\'s one action list (the same as the 
   });
 
   it('while the editor is busy, Size is refused at once with the reason (its choices never open)', async () => {
-    const release = holdBusy('Moving to ‘Other › OT’…')!;
+    const release = holdBusy('Moving to "Other › OT"…')!;
     try {
       const info = vi.spyOn(toast, 'info');
       const { onClose } = open({ kind: 'node', id: 'a' });
       await fireEvent.click(item('Size'));
       expect(onClose).toHaveBeenCalled();
-      expect(info).toHaveBeenCalledWith('Moving to ‘Other › OT’… Wait for it to finish, then try again.');
+      expect(info).toHaveBeenCalledWith('Moving to "Other › OT"… Wait for it to finish, then try again.');
       info.mockRestore();
     } finally {
       release();

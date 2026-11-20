@@ -83,12 +83,12 @@ function topLevelSelection(ids?: string[]): LayoutNode[] {
 function take(mode: 'copy' | 'cut', ids?: string[]): boolean {
   const s = get(session);
   if (!s) {
-    toast.error('Not editing: click Edit first.');
+    toast.error('Not editing: click the pencil (Enter edit mode) in the top bar first.');
     return false;
   }
   const nodes = topLevelSelection(ids);
   if (nodes.length === 0) {
-    toast.info(`Select a tile or folder to ${mode} first.`);
+    toast.info(`Tick a tile or folder to ${mode} first.`);
     return false;
   }
   state.set({ mode, nodes: plain(nodes), sourceDashboardId: s.dashboardId });
@@ -153,7 +153,7 @@ function tabPlaces(d: LayoutDashboard, to: ContainerRef, nodes: LayoutNode[], ce
 export async function pasteInto(to: ContainerRef, cell?: Cell, after?: string): Promise<boolean> {
   const s = get(session);
   if (!s) {
-    toast.error('Not editing: click Edit first.');
+    toast.error('Not editing: click the pencil (Enter edit mode) in the top bar first.');
     return false;
   }
   const clip = get(state);
@@ -256,7 +256,7 @@ async function pasteAcross(clip: NodeClipboard, ids: string[], to: ContainerRef)
       // Onto a tab: below everything already on it (the same rule for every move or copy between dashboards).
       target: to.folderId ? { tabId: to.tabId, folderId: to.folderId } : { tabId: to.tabId, atEnd: true }
     },
-    `Copied ${theseItems(clip.nodes)} from ‘${source.name || 'another dashboard'}’ and saved.`,
+    `Copied ${theseItems(clip.nodes)} from "${source.name || 'another dashboard'}" and saved.`,
     "Couldn't paste",
     {}
   );

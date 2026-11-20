@@ -913,7 +913,7 @@ describe('DashboardEditModal: Admin only (Settings tab)', () => {
 		const box = adminOnlyBox();
 		expect(box).not.toBeChecked();
 		expect(box.closest('label')).toHaveTextContent('Off');
-		expect(box).toHaveAccessibleDescription('Hidden from anyone not signed in.');
+		expect(box).toHaveAccessibleDescription('Shown only to the admin, signed in on a tablet or computer.');
 		await fireEvent.click(box);
 		expect(box.closest('label')).toHaveTextContent('On');
 	});
@@ -1012,7 +1012,7 @@ describe('Edit dashboard › Settings: one setting layout, the same as Global se
 		expect(rowNamed('Admin only').querySelector('.row-control input[type="checkbox"]')).not.toBeNull();
 		expect(rowNamed('Status checks for tiles in this dashboard').querySelectorAll('.row-control input[type="radio"]')).toHaveLength(2);
 		// The explanations are in the explanation's place.
-		expect(rowNamed('Admin only').querySelector('.row-label .desc')).toHaveTextContent('Hidden from anyone not signed in.');
+		expect(rowNamed('Admin only').querySelector('.row-label .desc')).toHaveTextContent('Shown only to the admin, signed in on a tablet or computer.');
 		expect(rowNamed('Check every').querySelector('.row-label .desc')).toHaveTextContent('Global setting: 5 minutes');
 	});
 

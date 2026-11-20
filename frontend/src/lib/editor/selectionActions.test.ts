@@ -828,7 +828,7 @@ describe('selectAllIn', () => {
     expect(toasts()).toContain('That folder no longer exists.');
     resetEditor();
     expect(selectAllIn({ tabId: 'tab' })).toBe(0);
-    expect(toasts()).toContain('Not editing: click Edit first.');
+    expect(toasts()).toContain('Not editing: click the pencil (Enter edit mode) in the top bar first.');
   });
 
   it('a folder whose contents are all drawn: no note', () => {

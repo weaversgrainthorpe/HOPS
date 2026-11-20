@@ -485,7 +485,7 @@ export function apply(
 ): boolean {
   const s = get(state);
   if (!s) {
-    toast.error('Not editing: click Edit first.');
+    toast.error('Not editing: click the pencil (Enter edit mode) in the top bar first.');
     return false;
   }
   if (refusedWhileBusy()) return false;
@@ -740,21 +740,21 @@ function crossMoveRefusal(m: CrossMove): string | null {
     return `Can't undo the move any more: the editing it was made in has ended. ${stillOn(m)}`;
   }
   if (s.crossMove !== m) {
-    return `Can't undo the move any more: ‘${nameOf(s.dashboardId)}’ has been saved, reloaded or closed since. ${stillOn(m)}`;
+    return `Can't undo the move any more: "${nameOf(s.dashboardId)}" has been saved, reloaded or closed since. ${stillOn(m)}`;
   }
   const own = ownSide(s, m);
   const name = nameOf(s.dashboardId, own.before);
   if (isDirty(s) || s.undo.length > 0) {
-    return `Can't undo the move yet: ‘${name}’ has changes made after it. Undo or discard them first, then Undo the move. ${stillOn(m)}`;
+    return `Can't undo the move yet: "${name}" has changes made after it. Undo or discard them first, then Undo the move. ${stillOn(m)}`;
   }
   if (s.baseRevision !== own.revisionAfter) {
     dropCrossMove(m);
-    return `Can't undo the move: ‘${name}’ was changed after it. ${stillOn(m)}`;
+    return `Can't undo the move: "${name}" was changed after it. ${stillOn(m)}`;
   }
   if (otherSideChanged(s, m, get(layoutDoc))) {
     const otherSide = own === m.source ? m.target : m.source;
     dropCrossMove(m);
-    return `Can't undo the move: ‘${nameOf(otherSide.id, otherSide.before)}’ was changed after it. ${stillOn(m)}`;
+    return `Can't undo the move: "${nameOf(otherSide.id, otherSide.before)}" was changed after it. ${stillOn(m)}`;
   }
   return null;
 }
@@ -872,7 +872,7 @@ async function runCrossUndo(m: CrossMove, timedOut: () => boolean = () => false)
       dropCrossMove(m);
       const side = e.dashboardId === m.source.id ? m.source : e.dashboardId === m.target.id ? m.target : undefined;
       const name = e.dashboardName || (e.dashboardId ? nameOf(e.dashboardId, side?.before) : 'One of the dashboards');
-      toast.error(`Can't undo the move: ‘${name}’ was changed after it. ${stillOn(m)}`);
+      toast.error(`Can't undo the move: "${name}" was changed after it. ${stillOn(m)}`);
       // Show what is there now (a clean session follows its own dashboard: followLayout).
       void loadConfig({ background: true });
       return false;
@@ -1362,7 +1362,7 @@ export function guardNavigation(
       // The page is still open with its changes: guard it again.
       pageUnsaved.set(page);
       logError('Navigation', e);
-      toast.error('Could not open that page.');
+      toast.error("Couldn't open that page. Reload and try again.");
     } finally {
       leaving = false;
     }

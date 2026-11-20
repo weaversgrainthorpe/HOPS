@@ -67,7 +67,7 @@ test('an admin marks a dashboard Admin only: viewers never get it, the admin see
   await dialog.getByRole('tab', { name: 'Settings' }).click();
   const box = dialog.getByRole('checkbox', { name: 'Admin only' });
   await expect(box).not.toBeChecked();
-  await expect(dialog.getByText('Hidden from anyone not signed in.')).toBeVisible();
+  await expect(dialog.getByText('Shown only to the admin, signed in on a tablet or computer.')).toBeVisible();
   await box.check();
   await dialog.getByRole('button', { name: 'Save' }).click();
   await expect(dialog).toHaveCount(0);

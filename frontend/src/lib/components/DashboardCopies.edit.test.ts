@@ -144,7 +144,7 @@ describe('after Duplicate or Paste the new copy is shown', () => {
       expect(t).toBeTruthy();
       return t!;
     });
-    expect(msg.message).toMatch(/on the tab ‘Grid’/);
+    expect(msg.message).toMatch(/on the tab "Grid"/);
     expect(screen.getByRole('tab', { name: 'Switch to Main tab' }).getAttribute('aria-selected')).toBe('true');
     msg.action!.onClick();
     await waitFor(() => expect(screen.getByRole('tab', { name: 'Switch to Grid tab' }).getAttribute('aria-selected')).toBe('true'));

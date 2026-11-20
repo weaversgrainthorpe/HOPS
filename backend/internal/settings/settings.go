@@ -772,7 +772,7 @@ func validate(def Definition, value string) error {
 			}
 		}
 	default:
-		return errors.New("This setting can't be saved: HOPS doesn't know its kind (a fault in HOPS).")
+		return errors.New("HOPS can't save this setting because of a fault in HOPS, not anything you typed. Please report it.")
 	}
 	return nil
 }

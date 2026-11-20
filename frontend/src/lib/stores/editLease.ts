@@ -124,7 +124,7 @@ async function acquire(id: string, takeOver = false): Promise<EditLeaseRefusal |
 		return refused ? { message: refused.message, canTakeOver: !refused.takenOver, error: refused } : null;
 	} catch (e) {
 		logError('Take the edit lease', e);
-		if (e instanceof Error && e.message === 'SESSION_EXPIRED') return { message: 'You were signed out, so editing can\'t start. Sign in, then click Edit again.', canTakeOver: false };
+		if (e instanceof Error && e.message === 'SESSION_EXPIRED') return { message: 'You were signed out, so editing can\'t start. Sign in, then click the pencil in the top bar again.', canTakeOver: false };
 		return { message: `Editing can't start: HOPS couldn't note that this dashboard is being edited here (${reasonOf(e)}). Try again.`, canTakeOver: false };
 	}
 }

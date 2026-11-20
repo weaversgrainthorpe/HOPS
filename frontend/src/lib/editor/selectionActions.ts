@@ -109,7 +109,7 @@ export function describeDelete(d: LayoutDashboard, ids: string[]): { title: stri
 export async function deleteSelection(ids: string[], opts: { onDeleted?: () => void } = {}): Promise<boolean> {
   const d = currentDraft();
   if (!d) {
-    toast.error('Not editing: click Edit first.');
+    toast.error('Not editing: click the pencil (Enter edit mode) in the top bar first.');
     return false;
   }
   const targets = selectionTargets(d, ids);
@@ -159,7 +159,7 @@ export async function deleteSelection(ids: string[], opts: { onDeleted?: () => v
 export function makeFolderFromSelection(ids: string[], opts: { viewedTabId?: string } = {}): string | null {
   const d = currentDraft();
   if (!d) {
-    toast.error('Not editing: click Edit first.');
+    toast.error('Not editing: click the pencil (Enter edit mode) in the top bar first.');
     return null;
   }
   const targets = selectionTargets(d, ids);
@@ -244,7 +244,7 @@ function samePlace(a: Placement, b: Placement | undefined): boolean {
 export function setSizeForSelection(ids: string[], size: ItemSize): boolean {
   const d = currentDraft();
   if (!d) {
-    toast.error('Not editing: click Edit first.');
+    toast.error('Not editing: click the pencil (Enter edit mode) in the top bar first.');
     return false;
   }
   const targets = selectionTargets(d, ids);
@@ -332,7 +332,7 @@ function skippedText(s: { folders: number; notLink: number }): string {
 export async function setStatusChecksForSelection(ids: string[], on: boolean, globalWaitMs = 3000): Promise<boolean> {
   const d = currentDraft();
   if (!d) {
-    toast.error('Not editing: click Edit first.');
+    toast.error('Not editing: click the pencil (Enter edit mode) in the top bar first.');
     return false;
   }
   const targets = selectionTargets(d, ids);
@@ -387,7 +387,7 @@ export async function setStatusChecksForSelection(ids: string[], on: boolean, gl
 export function selectAllIn(ref: ContainerRef): number {
   const d = currentDraft();
   if (!d) {
-    toast.error('Not editing: click Edit first.');
+    toast.error('Not editing: click the pencil (Enter edit mode) in the top bar first.');
     return 0;
   }
   let r: ReturnType<typeof resolveContainer>;
@@ -560,7 +560,7 @@ export function landingLimitProblem(
   }
   const problem = boundsProblem(target, withAdded(base, to, nodes));
   if (!problem || !opts.named) return problem;
-  return problem.replace('on this dashboard', `on ‘${target.name || 'Untitled dashboard'}’`);
+  return problem.replace('on this dashboard', `on "${target.name || 'Untitled dashboard'}"`);
 }
 
 /**
@@ -593,7 +593,7 @@ async function transferNow(
 ): Promise<boolean> {
   const s = get(session);
   if (!s) {
-    toast.error('Not editing: click Edit first.');
+    toast.error('Not editing: click the pencil (Enter edit mode) in the top bar first.');
     return false;
   }
   const verb = mode === 'move' ? 'move' : 'copy';
@@ -620,11 +620,11 @@ async function transferNow(
   }
   const name = target.name || 'Untitled dashboard';
   if (!target.tabs.some((t) => t.id === to.tabId)) {
-    toast.error(`That tab is no longer on ‘${name}’, so ${what} stayed here. Choose another.`);
+    toast.error(`That tab is no longer on "${name}", so ${what} stayed here. Choose another.`);
     return false;
   }
   if (to.folderId !== undefined && findIn(target, to.folderId)?.kind !== 'folder') {
-    toast.error(`That folder is no longer on ‘${name}’, so ${what} stayed here. Choose another.`);
+    toast.error(`That folder is no longer on "${name}", so ${what} stayed here. Choose another.`);
     return false;
   }
   // The shared rule: a dashboard with an edit session or unsaved draft open (another browser tab, or
@@ -637,7 +637,7 @@ async function transferNow(
   const nothing = mode === 'move' ? 'Nothing was moved.' : 'Nothing was copied.';
   const problem = landingLimitProblem(target, to, nodes, { named: true });
   if (problem) {
-    toast.error(`Can't ${verb} ${what} to ‘${name}’: ${problem} ${nothing}`);
+    toast.error(`Can't ${verb} ${what} to "${name}": ${problem} ${nothing}`);
     return false;
   }
   const survivors = mode === 'move' ? nearestSurvivors(d, targets) : [];
@@ -656,7 +656,7 @@ async function transferNow(
     mode === 'move'
       ? `Moved ${what} to ${where} and saved both dashboards.`
       : `Copied ${what} to ${where} and saved.`,
-    `Couldn't ${verb} ${what} to ‘${name}’; ${nothing.toLowerCase().replace(/\.$/, '')}`,
+    `Couldn't ${verb} ${what} to "${name}"; ${nothing.toLowerCase().replace(/\.$/, '')}`,
     { undoable: mode === 'move' }
   );
   if (ok) {
@@ -686,7 +686,7 @@ function sayAfter(fn: (() => void) | undefined): void {
 export function moveOrCopyHere(ids: string[], mode: 'move' | 'copy', to: ContainerRef, opts: { onDone?: () => void } = {}): boolean {
   const d = currentDraft();
   if (!d) {
-    toast.error('Not editing: click Edit first.');
+    toast.error('Not editing: click the pencil (Enter edit mode) in the top bar first.');
     return false;
   }
   const targets = selectionTargets(d, ids);
@@ -860,7 +860,7 @@ export function deleteLabel(ids: string[]): string {
 export async function pasteAt(anchorId: string | null): Promise<boolean> {
   const d = currentDraft();
   if (!d) {
-    toast.error('Not editing: click Edit first.');
+    toast.error('Not editing: click the pencil (Enter edit mode) in the top bar first.');
     return false;
   }
   const n = anchorId ? findIn(d, anchorId) : undefined;

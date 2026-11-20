@@ -465,7 +465,7 @@
               <Icon icon="mdi:history" width="24" />
               <div>
                 <strong>Recently used</strong>
-                <p>Turn on Show recently used in Theme settings (the sun, moon or half-and-half button in the top bar) for a row of the tiles you open most. It is kept in this browser only.</p>
+                <p>Turn on Recently used in Theme settings (the sun, moon or half-and-half button in the top bar) for a row of the tiles you open most. It is kept in this browser only.</p>
               </div>
             </div>
             <div class="feature">

@@ -143,7 +143,17 @@ async function headerHolds(page: Page, all: string[]) {
   expect(mb.x + mb.width).toBeLessThanOrEqual(w.view + 0.5);
   await page.keyboard.press('Escape');
   await expect(menu).toHaveCount(0);
-  expect(listed.map((t) => t.trim())).toEqual(all);
+  // A row may carry a badge on its own line ("Admin only", Task 93): the name is the first line. A phone
+  // (480 px and narrower) never lists an Admin only dashboard (Tasks 92 and 93).
+  const shown = w.view <= 480 ? await viewerNames(page) : all;
+  expect(listed.map((t) => t.trim().split("\n")[0].trim())).toEqual(shown);
+}
+
+async function viewerNames(page: Page) {
+  return ((await (await page.request.get('/api/config')).json()).dashboards as { name: string; order: number; adminOnly?: boolean }[])
+    .filter((d) => d.adminOnly !== true)
+    .sort((a, b) => a.order - b.order)
+    .map((d) => d.name);
 }
 
 async function allNames(page: Page) {

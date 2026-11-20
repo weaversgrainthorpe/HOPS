@@ -817,7 +817,7 @@ export function commitDrop(state: DragState, opts: { openBox?: string; boxPage?:
   }
   const d = currentDraft();
   if (!d) {
-    toast.error('Not editing: click Edit first.');
+    toast.error('Not editing: click the pencil (Enter edit mode) in the top bar first.');
     return;
   }
   const before = d;
@@ -1163,7 +1163,7 @@ function startResize(p: Press, x: number, y: number) {
   }
   const d = currentDraft();
   const n = d ? findIn(d, spec.id) : undefined;
-  const blocked = d ? resizeBlocked(d, spec.id, get(canvasStacked)) : 'Not editing: click Edit first.';
+  const blocked = d ? resizeBlocked(d, spec.id, get(canvasStacked)) : 'Not editing: click the pencil (Enter edit mode) in the top bar first.';
   const m = spec.metrics;
   if (!d || !n || blocked || !(m.unitPx > 0) || !(m.rowPx > 0)) {
     endPress();
@@ -1198,7 +1198,7 @@ function startInnerResize(p: Press, x: number, y: number, inner: InnerResize) {
   const n = d ? findIn(d, spec.id) : undefined;
   const ref = d ? containerOfNode(d, spec.id) : undefined;
   let why: string | null = null;
-  if (!d) why = 'Not editing: click Edit first.';
+  if (!d) why = 'Not editing: click the pencil (Enter edit mode) in the top bar first.';
   else if (!n || !ref) why = 'That tile or folder is no longer on this dashboard.';
   else if (n.kind !== 'folder' || ref.folderId === undefined) why = 'Only a folder inside a folder has these handles.';
   else if (get(canvasStacked)) why = `${NARROW_HINT}.`;

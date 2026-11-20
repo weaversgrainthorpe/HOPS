@@ -94,7 +94,8 @@ func TestSampleAddProblem_StickyNotice(t *testing.T) {
 	}
 	r.SetSampleAddProblem(errors.New("couldn't read your dashboards: disk on fire"))
 	n, ok := r.sampleAddNotice()
-	if !ok || !n.Sticky || n.Level != "warning" || !strings.Contains(n.Text, "disk on fire") || !strings.Contains(n.Text, "tries again") {
+	// Plain words on the page, the raw error only in the log (PW3-16).
+	if !ok || !n.Sticky || n.Level != "warning" || strings.Contains(n.Text, "disk on fire") || !strings.Contains(n.Text, "Settings › Logs") || !strings.Contains(n.Text, "tries again") {
 		t.Fatalf("sampleAddNotice = %+v, %v", n, ok)
 	}
 	stored, err := configdoc.Load(db)

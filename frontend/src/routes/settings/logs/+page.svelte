@@ -1,5 +1,6 @@
 <script lang="ts">
   import { dateStyle } from '$lib/utils/dateTime';
+  import EmptyState from '$lib/components/shared/EmptyState.svelte';
   import CopyButton from '$lib/components/shared/CopyButton.svelte';
   import { downloadBlob, downloadName } from '$lib/utils/download';
   import { errorReason } from '$lib/utils/errors';
@@ -131,11 +132,13 @@
     </select>
   </label>
   <div class="buttons">
-    <Button variant="secondary" size="small" icon="mdi:refresh" onclick={() => void load()} loading={loading}>Refresh</Button>
-    <label class="toggle">
-      <input type="checkbox" bind:checked={autoRefresh} />
-      <span>Auto-refresh (5 s)</span>
-    </label>
+    <!-- Its own icon: mdi:refresh means Retry (consistency audit 3 CA3-16). -->
+    <Button variant="secondary" size="small" icon="mdi:sync" onclick={() => void load()} loading={loading}>Refresh</Button>
+    <!-- A tick box with its On / Off word (rulebook 23). -->
+    <span class="toggle">
+      <span id="logs-auto-refresh">Auto-refresh every 5 seconds</span>
+      <label><input type="checkbox" bind:checked={autoRefresh} aria-labelledby="logs-auto-refresh" /> {autoRefresh ? 'On' : 'Off'}</label>
+    </span>
     <CopyButton
       text={() => (data ? logText(data, dataLevel) : '')}
       what="log"
@@ -174,7 +177,7 @@
   </div>
 
   {#if empty}
-    <div class="empty-state" class:stale-data={!!error || behindControls}><p>{empty}</p></div>
+    <div class:stale-data={!!error || behindControls}><EmptyState text={empty} /></div>
   {:else}
     <div class="log-box" class:stale-data={!!error || behindControls} bind:this={box}>
       <ol class="log-lines" role="log" aria-live="off" aria-label="Log lines, newest last">
@@ -213,8 +216,13 @@
   .toggle {
     display: inline-flex;
     align-items: center;
-    gap: 0.4rem;
+    gap: 0.75rem;
     color: var(--text-primary);
+  }
+  .toggle label {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
     cursor: pointer;
   }
 

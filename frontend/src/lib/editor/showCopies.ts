@@ -99,7 +99,7 @@ export function showNewCopies(d: LayoutDashboard, ids: string[], what = ids.leng
   }
   toast.add({
     type: 'info',
-    message: `${what} ${ids.length === 1 ? 'is' : 'are'} on the tab ‘${tabName(d, tabId)}’. Choose Show to go there.`,
+    message: `${what} ${ids.length === 1 ? 'is' : 'are'} on the tab "${tabName(d, tabId)}". Choose Show to go there.`,
     duration: 10000,
     action: {
       label: 'Show',

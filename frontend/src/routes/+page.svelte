@@ -66,7 +66,10 @@
     <p class="muted" role="status">Opening {first.name}…</p>
   {:else if ($config.signedOutView && $config.allAdminOnly) || ($dashboards.length > 0 && $dashboards.every((d) => d.adminOnly === true))}
     <!-- Every dashboard is Admin only (Task 93): HOPS sent none, and says why. -->
-    <ViewerNotice text="There's nothing to show here. The dashboards here are for the admin only." />
+    <!-- Never a dead end (PW3-08): it says how to open them; a phone has no Sign in (Task 92). -->
+    <ViewerNotice text={$phoneScreen
+      ? 'Every dashboard here is for the admin only. To open them, sign in on a tablet or computer.'
+      : 'Every dashboard here is for the admin only. Click Sign in to open them.'} />
   {:else}
     <div class="card empty">
       <Icon icon="mdi:view-dashboard-outline" width="40" />

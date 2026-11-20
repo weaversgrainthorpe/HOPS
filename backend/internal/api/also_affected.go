@@ -56,7 +56,7 @@ func (r *Router) handleAlsoAffected(w http.ResponseWriter, req *http.Request) {
 	used, err := r.authService.OtherSignIns(session)
 	if err != nil {
 		slog.Error("couldn't read the other sign-ins", "component", "auth", "error", err)
-		writeJSONError(w, "HOPS couldn't read who else is signed in", http.StatusInternalServerError)
+		writeJSONError(w, "HOPS couldn't tell who else is signed in. Try again; if it keeps happening, see Settings › Logs.", http.StatusInternalServerError)
 		return
 	}
 	out := alsoAffected{OtherSignIns: make([]otherSignIn, 0, len(used)), Editing: []editingNow{}}

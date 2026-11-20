@@ -83,7 +83,7 @@ async function setShowRecent(page: Page, on: boolean) {
     await page.locator('.navbar').getByRole('menuitem', { name: 'Theme' }).click();
   } else await page.getByRole('button', { name: 'Theme settings' }).click();
   const dlg = page.getByRole('dialog', { name: 'Theme settings' });
-  const box = dlg.getByRole('checkbox', { name: 'Show recently used' });
+  const box = dlg.getByRole('checkbox', { name: 'Recently used' });
   if (on) await box.check();
   else await box.uncheck();
   await dlg.getByRole('button', { name: 'Save', exact: true }).click();
@@ -174,7 +174,7 @@ test('Clear history empties the row; the toggle persists across reloads (Theme s
   await expect(tileNamed(page, 'Alpha')).toBeVisible();
   await expect(row(page)).toHaveCount(0);
   await page.getByRole('button', { name: 'Theme settings' }).click();
-  await expect(page.getByRole('checkbox', { name: 'Show recently used' })).not.toBeChecked();
+  await expect(page.getByRole('checkbox', { name: 'Recently used' })).not.toBeChecked();
   // Theme settings' Clear history works too.
   await page.getByRole('dialog', { name: 'Theme settings' }).getByRole('button', { name: 'Clear history' }).click();
   await page.keyboard.press('Escape');

@@ -151,7 +151,7 @@ describe('Move or copy to another dashboard (the one dialog, as the bar used to 
     await chooseLab(['a', 'b'], 'Main');
     await fireEvent.click(btn('Move'));
     await waitFor(() => expect(err).toHaveBeenCalledWith(expect.stringContaining('boom')));
-    expect(err.mock.calls.at(-1)![0]).toContain('\u2018Lab\u2019');
+    expect(err.mock.calls.at(-1)![0]).toContain('"Lab"');
     expect(err.mock.calls.at(-1)![0]).toContain('nothing was moved');
     expect(draft()).toBe(before);
     expect(get(session)!.baseRevision).toBe(5);
@@ -165,7 +165,7 @@ describe('Move or copy to another dashboard (the one dialog, as the bar used to 
     setLayout([home(), other(), full]);
     await chooseLab(['a', 'b'], 'Main');
     expect(screen.getByText(/a dashboard holds at most 5,000\. Choose another destination\./)).toBeInTheDocument();
-    expect(screen.getByText(/on \u2018Lab\u2019/)).toBeInTheDocument();
+    expect(screen.getByText(/on "Lab"/)).toBeInTheDocument();
     expect(btn('Move')).toBeDisabled();
     expect(btn('Copy')).toBeDisabled();
     await fireEvent.click(btn('Move'));
@@ -178,9 +178,9 @@ describe('Move or copy to another dashboard (the one dialog, as the bar used to 
     setLayout([home(), other(), full]);
     const err = vi.spyOn(toast, 'error');
     expect(await transferSelection(['a', 'b'], 'move', 'lab', { tabId: 'lm' })).toBe(false);
-    expect(err.mock.calls[0][0]).toMatch(/Can't move the 2 tiles to \u2018Lab\u2019: .*on \u2018Lab\u2019.* Nothing was moved\./);
+    expect(err.mock.calls[0][0]).toMatch(/Can't move the 2 tiles to "Lab": .*on "Lab".* Nothing was moved\./);
     expect(await transferSelection(['a'], 'copy', 'lab', { tabId: 'lm' })).toBe(false);
-    expect(err.mock.calls[1][0]).toMatch(/Can't copy the tile to \u2018Lab\u2019: .* Nothing was copied\./);
+    expect(err.mock.calls[1][0]).toMatch(/Can't copy the tile to "Lab": .* Nothing was copied\./);
     expect(api.transferNodes).not.toHaveBeenCalled();
   });
 
@@ -263,7 +263,7 @@ describe('Move or copy to another dashboard (the one dialog, as the bar used to 
 });
 
 describe('the move itself: the editor waits for it, and an unknown result is said as unknown', () => {
-  const BUSY = 'Moving to ‘Lab › Main’…';
+  const BUSY = 'Moving to "Lab › Main"…';
 
   it('while the move is on its way, every edit, undo, redo and an earlier move’s Undo are refused with that reason', async () => {
     // An earlier move, whose Undo is still offered.
@@ -337,7 +337,7 @@ describe('the move itself: the editor waits for it, and an unknown result is sai
     vi.mocked(api.transferNodes).mockRejectedValue(api.withHttpStatus(api.withHopsAnswer(new Error('disk full')), 500));
     const err = vi.spyOn(toast, 'error');
     expect(await transferSelection(['a'], 'move', 'lab', { tabId: 'lm' })).toBe(false);
-    expect(err).toHaveBeenCalledWith("Couldn't move the tile to ‘Lab’; nothing was moved: disk full");
+    expect(err).toHaveBeenCalledWith("Couldn't move the tile to \"Lab\"; nothing was moved: disk full");
   });
 
   it('no answer within the time limit: the editor stops waiting, says so, reloads; a late answer is said, never applied', async () => {

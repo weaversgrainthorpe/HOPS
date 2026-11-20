@@ -348,7 +348,7 @@
     if (!el) {
       clearPageReveal();
       const where = barTabs.find((t) => t.id === req.tabId)?.name || 'Untitled';
-      toast.error(`Couldn't show the new copy: it isn't drawn yet. Look for it on the tab ‘${where}’.`);
+      toast.error(`Couldn't show the new copy: it isn't drawn yet. Look for it on the tab "${where}".`);
       return;
     }
     await nextFrame();
@@ -383,7 +383,7 @@
     if (myReveal !== revealGen) return; // a newer reveal took over
     if (!first) {
       const name = barTabs.find((t) => t.id === req.tabId)?.name || 'Untitled';
-      toast.error(`Couldn't show the tab ‘${name}’: it isn't drawn. Look for it in the tab row.`);
+      toast.error(`Couldn't show the tab "${name}": it isn't drawn. Look for it in the tab row.`);
       return;
     }
     const motion = animationsAllowed(dashboard.id);

@@ -127,7 +127,7 @@ describe('copy then paste', () => {
     begin('d');
     const info = vi.spyOn(toast, 'info');
     expect(copySelection()).toBe(false);
-    expect(info).toHaveBeenCalledWith(expect.stringMatching(/select/i));
+    expect(info).toHaveBeenCalledWith(expect.stringMatching(/^Tick a tile or folder/));
   });
 
   it('paste with an empty clipboard says so', async () => {
@@ -477,7 +477,7 @@ describe('paste across dashboards: conflict reporting (shared transfer path)', (
     const err = vi.spyOn(toast, 'error');
     expect(await pasteInto({ tabId: 't1' })).toBe(false);
     expect(get(sessionConflict)).toBeNull();
-    expect(err).toHaveBeenCalledWith(expect.stringContaining('was changed somewhere else — nothing was copied'));
+    expect(err).toHaveBeenCalledWith(expect.stringContaining('was changed somewhere else, so nothing was copied. Try again.'));
     expect(api.getConfig).toHaveBeenCalled();
   });
 });

@@ -165,7 +165,7 @@ export class MigrationFailedError extends Error {
   /** Why: 'convert' (v2 data untouched, pre-v3 backup saved), 'backup' (no backup, nothing converted), 'layout' (pre-release v3 data); '' if not said. */
   kind: string;
   constructor(detail: string, kind = '') {
-    super(detail || 'Configuration migration failed');
+    super(detail || "HOPS couldn't update your saved dashboards. See Settings › Logs.");
     this.name = 'MigrationFailedError';
     this.detail = detail;
     this.kind = kind;

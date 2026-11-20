@@ -422,7 +422,7 @@ func (r *Router) handleUpdateIcon(w http.ResponseWriter, req *http.Request) {
 	var preset bool
 	err := r.db.QueryRow(`SELECT name, icon, category_id, color, is_preset FROM icons WHERE id = ?`, iconID).Scan(&name, &icon, &cat, &color, &preset)
 	if errors.Is(err, sql.ErrNoRows) {
-		writeJSONError(w, "That icon no longer exists", http.StatusNotFound)
+		writeJSONError(w, "That icon is no longer on HOPS. Reload the page.", http.StatusNotFound)
 		return
 	} else if err != nil {
 		writePlainError(w, http.StatusInternalServerError, "Couldn't load the icon", err)
@@ -493,7 +493,7 @@ func (r *Router) handleDeleteIcon(w http.ResponseWriter, req *http.Request) {
 	var preset bool
 	err := r.db.QueryRow(`SELECT name, image_url, is_preset FROM icons WHERE id = ?`, iconID).Scan(&name, &img, &preset)
 	if errors.Is(err, sql.ErrNoRows) {
-		writeJSONError(w, "That icon no longer exists", http.StatusNotFound)
+		writeJSONError(w, "That icon is no longer on HOPS. Reload the page.", http.StatusNotFound)
 		return
 	} else if err != nil {
 		writePlainError(w, http.StatusInternalServerError, "Couldn't load the icon", err)

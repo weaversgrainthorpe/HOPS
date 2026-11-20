@@ -35,7 +35,8 @@ describe('/settings/reset', () => {
 		expect(screen.getByRole('heading', { name: 'Factory reset', level: 2 })).toBeTruthy();
 		// The page says what the confirm question says, briefly (owner 2026-11-17): a safety backup, and where to restore it.
 		const lede = document.querySelector('.lede') as HTMLElement;
-		expect(lede.textContent).toBe("Delete every dashboard, tab, folder and tile and start again. A safety backup is taken first; to get your data back, restore it from Settings › Backups. You'll be asked to confirm before anything is deleted.");
+		// D1: it says what comes back (Sample and Admin tools) and what stays.
+		expect(lede.textContent).toBe("Delete every dashboard, tab, folder and tile and start again with HOPS's starting dashboards, Sample and Admin tools. Your settings, icons, backgrounds, detectors and scans stay as they are. A safety backup is taken first; to get your dashboards back, restore it from Settings › Backups. You'll be asked to confirm before anything is deleted.");
 		expect(screen.getByRole('link', { name: 'Settings › Backups' }).getAttribute('href')).toBe('/settings/backups');
 		const buttons = screen.getAllByRole('button');
 		expect(buttons).toHaveLength(1);
@@ -61,7 +62,7 @@ describe('/settings/reset', () => {
 		await fireEvent.click(screen.getByRole('button', { name: 'Factory reset' }));
 		await vi.waitFor(() => expect(get(confirmModalState).isOpen).toBe(true));
 		const msg = get(confirmModalState).options?.message ?? '';
-		expect(msg).toMatch(/dashboards, tabs, folders and tiles/);
+		expect(msg).toMatch(/Every dashboard, tab, folder and tile is deleted, and HOPS's starting dashboards, Sample and Admin tools, take their place\. Your settings, icons, backgrounds, detectors and scans stay as they are\./);
 		expect(msg).not.toMatch(/groups|entries/i);
 		closeConfirmModal(false);
 		await flush();
@@ -89,7 +90,7 @@ describe('/settings/reset', () => {
 		closeConfirmModal(true);
 		await waitFor(() => expect(seen.some((t) => t.startsWith('error:'))).toBe(true));
 		unsub();
-		expect(seen.find((t) => t.startsWith('error:'))).toBe("error:Factory reset failed: HOPS didn't say why. Try again; if it keeps happening, see Settings › Logs. Nothing was changed.");
+		expect(seen.find((t) => t.startsWith('error:'))).toBe("error:Couldn't do the factory reset: HOPS didn't say why. Try again; if it keeps happening, see Settings › Logs. Nothing was changed.");
 	});
 
 	it('done but the reload failed: says exactly that, not "reset failed"', async () => {

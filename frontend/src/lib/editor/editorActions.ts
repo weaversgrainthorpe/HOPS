@@ -332,7 +332,7 @@ export function withNewTile(d: LayoutDashboard, tile: TileNode, to: ContainerRef
 export function addNode(node: LayoutNode, to: ContainerRef, cell?: Cell): string | null {
   const d = currentDraft();
   if (!d) {
-    toast.error('Not editing: click Edit first.');
+    toast.error('Not editing: click the pencil (Enter edit mode) in the top bar first.');
     return null;
   }
   if (node.kind === 'tile') {
@@ -936,7 +936,7 @@ export async function transferAndRebase(
       : placeName(targetHeld, req.target.tabId, req.target.folderId);
   // While the request is out the editor is busy, exactly as during a move's Undo: every edit, undo,
   // redo and save is refused with this reason, so the session is still clean when the answer comes.
-  const release = holdBusy(`${req.mode === 'copy' ? 'Copying' : 'Moving'} to ‘${where}’…`);
+  const release = holdBusy(`${req.mode === 'copy' ? 'Copying' : 'Moving'} to "${where}"…`);
   if (!release) {
     refusedWhileBusy();
     return false;
@@ -1074,7 +1074,7 @@ function transferDone(
       ? {
         // Whole tabs (Task 18): "the tab "Media"" / "the 3 tabs", gone to the end of the other dashboard's tabs.
         label: tabs.length === 1 ? `the tab "${tabs[0].name || 'Untitled'}"` : `the ${tabs.length} tabs`,
-        where: `‘${targetBefore.name || 'Untitled dashboard'}’`,
+        where: `"${targetBefore.name || 'Untitled dashboard'}"`,
         nodeIds: [],
         tabIds: tabs.map((t) => t.id),
         ...sides
@@ -1121,7 +1121,8 @@ function transferFailed(e: unknown, failure: string, mode: TransferRequest['mode
       toast.error('Not saved — this dashboard was changed somewhere else.');
     } else {
       const other = e.dashboardId ? findLayoutDashboard(e.dashboardId, get(layoutDoc)) : undefined;
-      toast.error(`‘${e.dashboardName || other?.name || 'The other dashboard'}’ was changed somewhere else — nothing was ${mode === 'copy' ? 'copied' : 'moved'}; try again.`);
+      const who = e.dashboardName || other?.name;
+      toast.error(`${who ? `"${who}"` : 'The other dashboard'} was changed somewhere else, so nothing was ${mode === 'copy' ? 'copied' : 'moved'}. Try again.`);
       void loadConfig({ background: true });
     }
   } else if (e instanceof EditLeaseError && e.dashboardId && e.dashboardId !== sessionId) {

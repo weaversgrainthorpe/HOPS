@@ -1860,11 +1860,11 @@
                   ]
                 },
                 "contentSize": "small",
-                "description": "A folder that starts closed: click it to open it",
+                "description": "A folder that starts minimised: click it to open it",
                 "display": "collapsed",
                 "id": "s32-f-closed",
                 "kind": "folder",
-                "name": "Starts closed",
+                "name": "Starts minimised",
                 "order": 7,
                 "placement": {
                   "h": 9,
@@ -2651,7 +2651,7 @@
                 "size": "medium"
               },
               {
-                "description": "Only people signed in to HOPS see this dashboard, because it is marked Admin only. To change that, open Settings › Dashboards, click the pencil beside Admin tools, then Admin only.",
+                "description": "Only the admin, signed in on a tablet or computer, sees this dashboard, because it is marked Admin only. To change that, open Settings › Dashboards, click the pencil (Edit dashboard…) beside Admin tools, open its Settings tab, and untick Admin only.",
                 "id": "at32-note",
                 "kind": "tile",
                 "name": "Admin only",

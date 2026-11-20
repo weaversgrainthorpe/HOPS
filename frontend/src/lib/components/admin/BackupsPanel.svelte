@@ -1,5 +1,6 @@
 <script lang="ts">
   import { formatDate, dateStyle } from '$lib/utils/dateTime';
+  import EmptyState from '$lib/components/shared/EmptyState.svelte';
   import { errorReason } from '$lib/utils/errors';
   import { retentionSentence } from '$lib/utils/backupRetention';
   import { globalSettingsPath } from '$lib/settings/globalGroups';
@@ -400,16 +401,16 @@
     if (p.kind === 'restore-failed') return `A restore couldn't be applied when HOPS restarted (${at}): ${p.reason}`;
     if (p.kind === 'restore-images') return `${p.reason} (${at}).`;
     if (p.kind === 'attic-blocked') return `Deleted pictures couldn't be cleaned up, so none were deleted (${at}): ${p.reason}. HOPS tries again after the next backup and once a day; delete or replace the unreadable backup below.`;
-    if (p.kind === 'attic-delete-failed') return `Deleted pictures couldn't be cleaned up (${at}): ${p.reason}. HOPS tries again after the next backup and once a day; if this stays, check that HOPS can use its data folder (About HOPS, the i in the top bar, shows where it is).`;
+    if (p.kind === 'attic-delete-failed') return `Deleted pictures couldn't be cleaned up (${at}): ${p.reason}. HOPS tries again after the next backup and once a day; if this stays, check that HOPS can use its data folder (About HOPS, the ⓘ in the top bar, shows where it is).`;
     if (p.kind === 'attic-large' || p.kind === 'attic-index-rebuilt') return `${p.reason} (${at}).`;
     if (p.kind === 'restore-recovered' || p.kind === 'notices-unreadable' || p.kind === 'notices-unsaved' || p.kind === 'restore-journal-left') return `${p.reason} (${at}).`;
     const what =
-      p.trigger === 'startup' ? 'The backup when HOPS started' :
-      p.trigger === 'pre-config-update' ? 'The safety backup before a save' :
-      p.trigger === 'pre-restore' ? 'The safety backup before a restore' :
-      p.trigger === 'pre-factory-reset' ? 'The safety backup before a factory reset' :
-      'A backup';
-    return `${what} failed (${at}): ${p.reason}`;
+      p.trigger === 'startup' ? 'its start-up backup' :
+      p.trigger === 'pre-config-update' ? 'the safety backup before a save' :
+      p.trigger === 'pre-restore' ? 'the safety backup before a restore' :
+      p.trigger === 'pre-factory-reset' ? 'the safety backup before a factory reset' :
+      'a backup';
+    return `HOPS couldn't make ${what} (${at}): ${p.reason}`;
   }
 
   function formatSize(bytes: number): string {
@@ -596,10 +597,7 @@
     {:else if error}
       <LoadError what="the backups" {error} onretry={loadBackups} />
     {:else if backups.length === 0}
-      <div class="empty-state">
-        <Icon icon="mdi:database-off-outline" />
-        <p>No backups yet. HOPS takes one when it starts and before every save; use the buttons above to make or upload one now.</p>
-      </div>
+      <EmptyState icon="mdi:database-off-outline" text="No backups yet. HOPS takes one when it starts and before every save; use the buttons above to make or upload one now." />
     {:else}
       <div class="backup-list">
         {#each backups as backup (backup.name)}

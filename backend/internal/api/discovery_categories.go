@@ -228,7 +228,7 @@ func (r *Router) handleUpdateDiscoveryCategory(w http.ResponseWriter, req *http.
 	}
 	// No icon field leaves the icon as it is; "" clears it (Task 87: a category's icon is optional).
 	if b.Name == nil && b.Icon == nil {
-		writeJSONError(w, "Nothing to change: send a new name or icon.", http.StatusBadRequest)
+		writeJSONError(w, "Nothing changed: enter a new name or choose an icon.", http.StatusBadRequest)
 		return
 	}
 	if b.Icon != nil {

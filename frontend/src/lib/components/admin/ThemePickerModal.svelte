@@ -339,12 +339,13 @@
       </section>
 
       <section class="section">
-        <h3>Recently used</h3>
+        <h3 id="theme-recent-title">Recently used</h3>
+        <!-- A tick box with its On / Off word (rulebook 23); the heading is its name. -->
         <label class="recent-option">
-          <input type="checkbox" bind:checked={showRecent} />
-          <span>Show recently used</span>
+          <input type="checkbox" bind:checked={showRecent} aria-labelledby="theme-recent-title" />
+          <span>{showRecent ? 'On' : 'Off'}</span>
         </label>
-        <p class="recent-note">A row of the tiles you open most, above the tabs. Kept in this browser only; nothing is sent to the server.</p>
+        <p class="recent-note">A row of the tiles you open most, above the tabs. Kept in this browser only; HOPS doesn't store it.</p>
         <Button variant="secondary" class="recent-clear" onclick={clearRecentHistory}>
           <Icon icon="mdi:history" width="18" />
           Clear history

@@ -46,7 +46,7 @@ describe('FolderEditModal', () => {
     await fireEvent.input(name, { target: { value: 'Media' } });
     await fireEvent.click(screen.getByRole('radio', { name: 'Minimised' }));
     expect(screen.queryByLabelText('Layout')).toBeNull(); // folders always flow; no layout
-    await fireEvent.click(screen.getByLabelText('Show title bar'));
+    await fireEvent.click(screen.getByLabelText('Title bar'));
     await fireEvent.click(screen.getByRole('radio', { name: 'Folder with paper' }));
     await fireEvent.click(screen.getByRole('button', { name: /^Save/ }));
     expect(onSave).toHaveBeenCalledWith(expect.objectContaining({

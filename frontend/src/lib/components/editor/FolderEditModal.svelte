@@ -391,9 +391,11 @@
         </div>
       </fieldset>
 
-      <label class="check">
-        <input type="checkbox" bind:checked={showTitle} /> Show title bar
-      </label>
+      <!-- A tick box with its On / Off word (rulebook 23). -->
+      <div class="check">
+        <span id="folder-title-bar">Title bar</span>
+        <label class="on-off"><input type="checkbox" bind:checked={showTitle} aria-labelledby="folder-title-bar" /> {showTitle ? 'On' : 'Off'}</label>
+      </div>
 
       {#if onFit && !isNew}
         <div class="form-group fit-row">
@@ -531,8 +533,13 @@
   .check {
     display: inline-flex;
     align-items: center;
-    gap: 0.4rem;
+    gap: 0.75rem;
     font-weight: 400;
+  }
+  .check .on-off {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
   }
   .check {
     margin-bottom: 0.25rem;

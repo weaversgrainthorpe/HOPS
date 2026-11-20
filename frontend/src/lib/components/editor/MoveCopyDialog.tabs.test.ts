@@ -93,7 +93,7 @@ describe('Delete N tabs', () => {
   });
 
   it('refused at once while the editor is busy', async () => {
-    const release = holdBusy('Moving to ‘Lab’…')!;
+    const release = holdBusy('Moving to "Lab"…')!;
     expect(await deleteTabs(['t1'])).toBe(false);
     release();
   });
@@ -199,7 +199,7 @@ describe('Move or copy for tabs (the one dialog, a dashboard as the destination)
     vi.mocked(api.transferNodes).mockResolvedValue({ sourceRevision: 6, targetRevision: 4, layout: afterTabMove('t2') });
     expect(await transferTabs(['t2'], 'move', 'lab')).toBe(true);
     const ok = get(toast).find((t) => t.message.startsWith('Moved the tab'))!;
-    expect(ok.message).toBe('Moved the tab "Two" to ‘Lab’ (at the end of its tabs) and saved both dashboards.');
+    expect(ok.message).toBe('Moved the tab "Two" to "Lab" (at the end of its tabs) and saved both dashboards.');
     expect(ok.action?.label).toBe('Undo');
     expect(draft().tabs.map((t) => t.id)).toEqual(['t1']);
     expect(get(liveTabSelection)).toEqual([]);
@@ -215,7 +215,7 @@ describe('Move or copy for tabs (the one dialog, a dashboard as the destination)
     expect(req.source.id).toBe('d1');
     expect(req.source.dashboard.tabs.map((t) => t.id)).toEqual(['t1', 't2']);
     await waitFor(() => expect(draft().tabs.map((t) => t.id)).toEqual(['t1', 't2']));
-    await waitFor(() => expect(messages()).toContain('Moved the tab "Two" back from ‘Lab’'));
+    await waitFor(() => expect(messages()).toContain('Moved the tab "Two" back from "Lab"'));
     expect(get(liveTabSelection)).toEqual(['t2']);
   });
 
@@ -223,7 +223,7 @@ describe('Move or copy for tabs (the one dialog, a dashboard as the destination)
     vi.mocked(api.transferNodes).mockResolvedValue({ sourceRevision: 5, targetRevision: 4, layout: { schemaVersion: 3, layoutVersion: 3, dashboards: [home(), other(), { ...lab(), revision: 4 }] } });
     expect(await transferTabs(['t1', 't2'], 'copy', 'lab')).toBe(true);
     expect(vi.mocked(api.transferNodes).mock.calls[0][0]).toMatchObject({ mode: 'copy', tabIds: ['t1', 't2'] });
-    expect(messages()).toContain('Copied the 2 tabs to ‘Lab’ (at the end of its tabs) and saved.');
+    expect(messages()).toContain('Copied the 2 tabs to "Lab" (at the end of its tabs) and saved.');
   });
 
   it('moving every tab of this dashboard is refused (Move off, the reason shown); Copy still works', async () => {
@@ -252,7 +252,7 @@ describe('Move or copy for tabs (the one dialog, a dashboard as the destination)
     await fireEvent.click(row('lab'));
     expect(btn('Move')).toBeDisabled();
     expect(btn('Copy')).toBeDisabled();
-    expect(screen.getByText(`That would make ${MAX_TABS + 1} tabs on ‘Lab’; a dashboard holds at most ${MAX_TABS}. Choose another destination.`)).toBeInTheDocument();
+    expect(screen.getByText(`That would make ${MAX_TABS + 1} tabs on "Lab"; a dashboard holds at most ${MAX_TABS}. Choose another destination.`)).toBeInTheDocument();
     expect(await transferTabs(['t2'], 'copy', 'lab')).toBe(false);
     expect(api.transferNodes).not.toHaveBeenCalled();
   });
@@ -296,7 +296,7 @@ describe('Move or copy for tabs (the one dialog, a dashboard as the destination)
       expect(await transferTabs(['t2'], 'move', 'lab')).toBe(false);
       expect(offered).toHaveBeenCalledTimes(1);
       const e = offered.mock.calls[0][0] as InstanceType<typeof api.EditLeaseError>;
-      expect(e.message).toBe(`Couldn't move the tab "Two" to ‘Lab’; nothing was moved: ${words}`);
+      expect(e.message).toBe(`Couldn't move the tab "Two" to "Lab"; nothing was moved: ${words}`);
       expect(e.dashboardId).toBe('lab');
       expect(err).not.toHaveBeenCalled(); // said once, by the Take over message
       expect(draft()).toBe(before);
@@ -309,7 +309,7 @@ describe('Move or copy for tabs (the one dialog, a dashboard as the destination)
     vi.mocked(api.transferNodes).mockRejectedValue(api.withHttpStatus(new Error('boom'), 400));
     const before = draft();
     expect(await transferTabs(['t2'], 'move', 'lab')).toBe(false);
-    expect(messages().at(-1)).toBe('Couldn\'t move the tab "Two" to ‘Lab’; nothing was moved: boom');
+    expect(messages().at(-1)).toBe('Couldn\'t move the tab "Two" to "Lab"; nothing was moved: boom');
     expect(draft()).toBe(before);
     expect(get(session)!.baseRevision).toBe(5);
   });

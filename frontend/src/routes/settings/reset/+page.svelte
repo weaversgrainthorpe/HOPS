@@ -31,9 +31,9 @@
   async function handleFactoryReset() {
     if (resetRefused()) return;
     const confirmed = await confirmWithAlsoAffected({
-      title: 'Reset everything to defaults?',
-      message: 'All dashboards, tabs, folders and tiles are deleted, and everything goes back to how a new HOPS starts. A safety backup is taken first; if that fails, nothing is reset. You can get your data back only by restoring that safety backup from Settings › Backups.',
-      confirmText: 'Reset everything',
+      title: 'Reset all dashboards to the starting ones?',
+      message: "Every dashboard, tab, folder and tile is deleted, and HOPS's starting dashboards, Sample and Admin tools, take their place. Your settings, icons, backgrounds, detectors and scans stay as they are. A safety backup is taken first; if that fails, nothing is reset. You can get your dashboards back only by restoring that safety backup from Settings › Backups.",
+      confirmText: 'Reset all dashboards',
       confirmStyle: 'danger',
     });
     if (!confirmed || resetRefused()) return;
@@ -44,7 +44,7 @@
       // Being edited in another browser: already said, with Take over editing (editLease.ts).
       if (e instanceof EditLeaseError) return;
       // The server's sentence may already say nothing was changed ("…so nothing was reset: …").
-      toast.error(/nothing was (reset|changed)/i.test(msg) ? endSentence(msg) : `Factory reset failed: ${msg}. Nothing was changed.`, 0);
+      toast.error(/nothing was (reset|changed)/i.test(msg) ? endSentence(msg) : `Couldn't do the factory reset: ${msg}. Nothing was changed.`, 0);
       // A failed safety backup is also a Settings notice until a backup works.
       void refreshServerNotices();
       return;
@@ -57,12 +57,12 @@
       toast.error(`The factory reset was done, but the dashboards couldn't be reloaded: ${reloadError}. Reload the page.`);
       return;
     }
-    toast.success('Factory reset done: HOPS now has just the starting Sample dashboard');
+    toast.success('Reset the dashboards to Sample and Admin tools');
   }
 </script>
 
 <h2 class="section-title">Factory reset</h2>
-<p class="lede">Delete every dashboard, tab, folder and tile and start again. A safety backup is taken first; to get your data back, restore it from <a href="/settings/backups">Settings › Backups</a>. You'll be asked to confirm before anything is deleted.</p>
+<p class="lede">Delete every dashboard, tab, folder and tile and start again with HOPS's starting dashboards, Sample and Admin tools. Your settings, icons, backgrounds, detectors and scans stay as they are. A safety backup is taken first; to get your dashboards back, restore it from <a href="/settings/backups">Settings › Backups</a>. You'll be asked to confirm before anything is deleted.</p>
 <button
   type="button"
   class="estop"

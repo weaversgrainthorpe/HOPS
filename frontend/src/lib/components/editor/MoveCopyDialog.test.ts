@@ -179,7 +179,7 @@ describe('MoveCopyDialog tree picker', () => {
     await expand(/^Other/);
     await fireEvent.click(item(/^OT/));
     await fireEvent.click(screen.getByRole('button', { name: /^Move$/ }));
-    await waitFor(() => expect(err).toHaveBeenCalledWith(expect.stringContaining('\u2018Other\u2019 was changed somewhere else')));
+    await waitFor(() => expect(err).toHaveBeenCalledWith(expect.stringContaining('"Other" was changed somewhere else')));
     expect(get(sessionConflict)).toBeNull();
     await waitFor(() => expect(api.getConfig).toHaveBeenCalled());
     expect(onClose).not.toHaveBeenCalled();

@@ -56,7 +56,7 @@ async function onIdle(): Promise<void> {
   if (!get(editMode) || prompting) return;
   if (!get(dirty)) {
     await disableEditMode();
-    toast.info('Edit mode timed out — click Edit again to make more changes.');
+    toast.info('Edit mode timed out. Click the pencil in the top bar to edit again.');
     return;
   }
   prompting = true;

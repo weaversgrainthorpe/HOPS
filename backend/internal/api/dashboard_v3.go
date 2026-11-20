@@ -1084,7 +1084,7 @@ func (r *Router) handleUndoTransfer(w http.ResponseWriter, req *http.Request) {
 		for i, side := range sides {
 			prev, ok := all[side.ID]
 			if !ok {
-				return nil, nil, newAPIError(http.StatusNotFound, fmt.Sprintf("Can't undo the move: the dashboard %s no longer exists. Nothing was changed.", side.ID))
+				return nil, nil, newAPIError(http.StatusNotFound, "Can't undo the move: one of its two dashboards no longer exists. Nothing was changed.")
 			}
 			if le := r.editLeaseRefusal(side.ID, prev, leaseToken); le != nil {
 				return nil, nil, le

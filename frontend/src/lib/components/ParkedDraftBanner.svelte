@@ -17,7 +17,7 @@
     <Icon icon="mdi:content-save-alert-outline" width="20" />
     <span class="text">
       {#if $isAuthenticated}
-        Your unsaved changes to <strong>{name}</strong> were kept — open that dashboard and click Edit to save them.
+        Your unsaved changes to <strong>{name}</strong> were kept — open that dashboard and click the pencil in the top bar to save them.
       {:else}
         You were signed out — sign in to save your changes to <strong>{name}</strong>.
       {/if}

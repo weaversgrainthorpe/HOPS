@@ -242,7 +242,7 @@
      the name and its explanation on the left, the control on the right. -->
 <SettingRow descId="hint-adminOnly" setting="adminOnly">
   {#snippet name()}<label for="dash-admin-only" id="lbl-adminOnly">Admin only</label>{/snippet}
-  {#snippet desc()}Hidden from anyone not signed in.{/snippet}
+  {#snippet desc()}Shown only to the admin, signed in on a tablet or computer.{/snippet}
   {#snippet control()}
     <label class="bool-toggle">
       <input

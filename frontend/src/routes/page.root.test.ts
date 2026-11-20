@@ -103,11 +103,11 @@ describe('/ (the home page)', () => {
 		await waitFor(() => expect(gotoMock).toHaveBeenCalledWith('/kitchen', { replaceState: true }));
 	});
 
-	it('signed out with every dashboard Admin only: "nothing to show", Sign in on a wider screen, no Settings', async () => {
+	it('signed out with every dashboard Admin only: says so, Sign in on a wider screen, no Settings', async () => {
 		config.set({ ...doc([]), signedOutView: true, allAdminOnly: true });
 		configLoading.set(false);
 		render(Page);
-		expect(screen.getByText("There's nothing to show here. The dashboards here are for the admin only.")).toBeTruthy();
+		expect(screen.getByText('Every dashboard here is for the admin only. Click Sign in to open them.')).toBeTruthy();
 		expect(screen.queryByText('No dashboards yet')).toBeNull();
 		expect(screen.queryByRole('button', { name: /Open settings/ })).toBeNull();
 		expect(screen.queryByRole('button', { name: 'See the dashboards you can open' })).toBeNull();
@@ -128,7 +128,8 @@ describe('/ (the home page)', () => {
 			config.set({ ...doc([]), signedOutView: true, allAdminOnly: true });
 			configLoading.set(false);
 			render(Page);
-			expect(screen.getByText("There's nothing to show here. The dashboards here are for the admin only.")).toBeTruthy();
+			// Never a dead end (PW3-08): it says where they can be opened.
+			expect(screen.getByText('Every dashboard here is for the admin only. To open them, sign in on a tablet or computer.')).toBeTruthy();
 			expect(screen.queryByRole('button', { name: 'Sign in' })).toBeNull();
 		} finally {
 			window.matchMedia = real;

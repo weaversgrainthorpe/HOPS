@@ -90,7 +90,7 @@ describe('BackupsPanel', () => {
       problems: [{ kind: 'backup-failed', trigger: 'startup', at: '2026-10-25T09:00:00Z', reason: 'permission denied' }]
     });
     render(BackupsPanel);
-    expect(await screen.findByText(/The backup when HOPS started failed .*permission denied/)).toBeTruthy();
+    expect(await screen.findByText(/HOPS couldn't make its start-up backup .*permission denied/)).toBeTruthy();
   });
 
   it('says how many backups are kept, with a link to the setting, and labels protected ones', async () => {

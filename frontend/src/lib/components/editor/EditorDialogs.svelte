@@ -70,7 +70,7 @@
   // Size = the space a tile takes on a tab: the trial run of a picked size against the
   // draft (a refusal is shown in the dialog).
   function checkSize(size: TileSize): string | null {
-    if (!dlg || dlg.kind !== 'tile' || !draft) return 'Not editing: click Edit first.';
+    if (!dlg || dlg.kind !== 'tile' || !draft) return 'Not editing: click the pencil (Enter edit mode) in the top bar first.';
     if (!dlg.id) return newTileSizeProblem(draft, dlg.to ?? { tabId }, size);
     const t = sizeTarget(draft, dlg.id, size);
     return t.kind === 'invalid' ? t.reason : null;
@@ -149,8 +149,8 @@
         {statusContext}
         dashboardId={$session?.dashboardId}
         {onOpenDashboardSettings}
-        checkContentSize={(cs) => (draft ? contentSizeProblem(draft, id, cs) : 'Not editing: click Edit first.')}
-        checkShape={(sh, pos) => (draft ? shapeProblem(draft, id, sh, pos) : 'Not editing: click Edit first.')}
+        checkContentSize={(cs) => (draft ? contentSizeProblem(draft, id, cs) : 'Not editing: click the pencil (Enter edit mode) in the top bar first.')}
+        checkShape={(sh, pos) => (draft ? shapeProblem(draft, id, sh, pos) : 'Not editing: click the pencil (Enter edit mode) in the top bar first.')}
         onFit={() => fitToContents([id])}
         fitOff={fitReason(draft, [id], $canvasStacked)}
       />

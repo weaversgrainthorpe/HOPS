@@ -92,7 +92,12 @@ const noticeSampleAddFailed = "sample-3-2-add-failed"
 // tries again.
 func (r *Router) SetSampleAddProblem(err error) {
 	if err != nil {
-		r.sampleAddProblem = err.Error()
+		// The page gets plain words (plainCause), the log the raw error (PW3-16).
+		slog.Error("couldn't add the Sample dashboards", "component", "api", "error", err)
+		r.sampleAddProblem = plainCause(err)
+		if r.sampleAddProblem == "" {
+			r.sampleAddProblem = "the details are in Settings › Logs"
+		}
 	}
 }
 
@@ -102,8 +107,8 @@ func (r *Router) sampleAddNotice() (notice, bool) {
 	}
 	return notice{
 		ID: noticeSampleAddFailed,
-		Text: "HOPS 3.2 couldn't add its new Sample dashboard (" + r.sampleAddProblem + "). Your own dashboards are unchanged. " +
-			"HOPS tries again the next time it starts: " + restartHow + ".",
+		Text: "HOPS couldn't add its Sample dashboards: " + r.sampleAddProblem + ". Your own dashboards are unchanged. " +
+			"HOPS tries again when it next starts: " + restartHow + ".",
 		Level: "warning",
 		// It can't be dismissed: it goes when a start adds the sample.
 		Sticky: true,
