@@ -3,12 +3,14 @@ package database
 import (
 	"encoding/json"
 	"flag"
+	"fmt"
 	"io/fs"
 	"net"
 	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -510,5 +512,84 @@ func TestSample_Regenerate(t *testing.T) {
 	}
 	if _, err := parseSample(string(b)); err != nil {
 		t.Fatalf("regenerated sample does not verify: %v", err)
+	}
+}
+
+// madeUpComputer is the script tile's computer: a made-up HOPS helper id, never a real machine.
+const madeUpComputer = "media-server"
+
+var (
+	urlInText   = regexp.MustCompile(`(?i)\b[a-z][a-z0-9+.-]*://[^\s"]+`)
+	dottedToken = regexp.MustCompile(`(?i)[a-z0-9-]+(?:\.[a-z0-9-]+)+`)
+	fileExts    = map[string]bool{"jpg": true, "jpeg": true, "webp": true, "png": true, "svg": true, "sh": true, "html": true}
+)
+
+// Every string anywhere in the sample (names, descriptions, pictures, script fields, any key added
+// later), not only the addresses: an address in it is a made-up .lan name or an allow-listed public
+// site, a host-like word is the same, and no string holds a numeric (IPv4 or IPv6) address.
+func TestSample_NoPrivateTextAnywhere(t *testing.T) {
+	doc, err := SampleDoc()
+	if err != nil {
+		t.Fatal(err)
+	}
+	okHost := func(h string) bool {
+		h = strings.ToLower(h)
+		return (strings.HasSuffix(h, madeUpSuffix) && len(h) > len(madeUpSuffix)) || wellKnownSites[h]
+	}
+	var walk func(at string, x any)
+	walk = func(at string, x any) {
+		switch v := x.(type) {
+		case map[string]any:
+			for k, c := range v {
+				walk(at+"."+k, c)
+			}
+		case []any:
+			for i, c := range v {
+				walk(fmt.Sprintf("%s[%d]", at, i), c)
+			}
+		case string:
+			rest := v
+			for _, u := range urlInText.FindAllString(v, -1) {
+				p, err := url.Parse(u)
+				if err != nil || !okHost(p.Hostname()) || net.ParseIP(p.Hostname()) != nil {
+					t.Errorf("%s: %q holds the address %q", at, v, u)
+				}
+				rest = strings.ReplaceAll(rest, u, " ")
+			}
+			for _, w := range strings.FieldsFunc(rest, func(r rune) bool { return r == ' ' || r == '/' || r == '(' || r == ')' || r == ',' }) {
+				if strings.Count(w, ":") >= 2 && net.ParseIP(strings.Trim(w, "[]")) != nil {
+					t.Errorf("%s: %q holds the IPv6 address %q", at, v, w)
+				}
+			}
+			for _, tok := range dottedToken.FindAllString(rest, -1) {
+				parts := strings.Split(tok, ".")
+				numeric := true
+				for _, p := range parts {
+					if _, err := strconv.Atoi(p); err != nil {
+						numeric = false
+					}
+				}
+				switch {
+				case numeric && len(parts) == 4:
+					t.Errorf("%s: %q holds the IPv4 address %q", at, v, tok)
+				case numeric, fileExts[strings.ToLower(parts[len(parts)-1])], strings.HasPrefix(v, "/"):
+				case !okHost(tok):
+					t.Errorf("%s: %q holds %q, neither a made-up %s name nor a well-known public site", at, v, tok, madeUpSuffix)
+				}
+			}
+		}
+	}
+	walk("sample", doc)
+	scripts := 0
+	for _, n := range sampleNodes(t) {
+		if n["type"] == "sshScript" {
+			scripts++
+			if n["computer"] != madeUpComputer {
+				t.Errorf("script tile %v runs on %v, want the made-up %q", n["id"], n["computer"], madeUpComputer)
+			}
+		}
+	}
+	if scripts == 0 {
+		t.Error("the sample has no script tile")
 	}
 }

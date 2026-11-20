@@ -135,26 +135,42 @@ func TestSampleAddedNotice_ShownUntilDismissed(t *testing.T) {
 	}
 }
 
-// A sample added beside an old one ("Sample 3.2" at /sample-3-2) passes every check a save applies.
+// The sample as the one-time add writes it beside an old Sample and Admin tools ("Sample 3.2",
+// /sample-3-2 …), and once more beside those ("Sample 3.2 (2)", /sample-3-2-2 …), passes every
+// check a save applies, on every dashboard of the document.
 func TestSampleAddedBesideOldSample_PassesSaveChecks(t *testing.T) {
 	r, _, _ := setupTestRouterCore(t, "", nil, nil, t.TempDir())
-	doc, err := database.SampleDoc()
+	doc, err := database.SampleDoc() // the old pair: well-formed dashboards called Sample and Admin tools
 	if err != nil {
 		t.Fatal(err)
 	}
-	// An old Sample and Admin tools hold the names and paths, as on an upgrade.
-	old := []any{
-		configdoc.Obj{"id": "sample", "name": "Sample", "path": "/sample", "tabs": []any{}},
-		configdoc.Obj{"id": "tools", "name": "Admin tools", "path": "/admin-tools", "tabs": []any{}},
-	}
 	for _, x := range doc["dashboards"].([]any) {
 		d := x.(configdoc.Obj)
-		d["name"] = d["name"].(string) + " 3.2"
-		d["path"] = d["path"].(string) + "-3-2"
+		d["id"] = "old-" + d["id"].(string)
+		for _, tb := range d["tabs"].([]any) {
+			tm := tb.(configdoc.Obj)
+			tm["id"] = "old-" + tm["id"].(string)
+		}
+		configdoc.Walk(configdoc.Obj{"dashboards": []any{d}}, func(_, _ configdoc.Obj, _ []configdoc.Obj, n configdoc.Obj) bool {
+			n["id"] = "old-" + n["id"].(string)
+			return true
+		})
 	}
-	// The added ones are checked first (the first problem is returned); the old ones are minimal
-	// stand-ins, so only a problem naming an added dashboard (its id ends -3-2) counts.
-	if err := saveChecksProblem(r.settings, configdoc.Obj{"dashboards": append(doc["dashboards"].([]any), old...)}); err != nil && strings.Contains(err.Error(), "-3-2") {
-		t.Fatal(err)
+	for _, want := range []string{"Sample 3.2,Admin tools 3.2", "Sample 3.2 (2),Admin tools 3.2 (2)"} {
+		got, err := database.AddSampleDashboards(doc)
+		if err != nil || strings.Join(got, ",") != want {
+			t.Fatalf("added %v, %v; want %s", got, err, want)
+		}
+		if err := saveChecksProblem(r.settings, doc); err != nil {
+			t.Fatalf("after adding %v: %v", got, err)
+		}
+	}
+	var all []string
+	for _, x := range doc["dashboards"].([]any) {
+		d := x.(configdoc.Obj)
+		all = append(all, d["name"].(string)+" "+d["path"].(string))
+	}
+	if strings.Join(all, ",") != "Sample /sample,Admin tools /admin-tools,Sample 3.2 /sample-3-2,Admin tools 3.2 /admin-tools-3-2,Sample 3.2 (2) /sample-3-2-2,Admin tools 3.2 (2) /admin-tools-3-2-2" {
+		t.Fatalf("dashboards = %v", all)
 	}
 }

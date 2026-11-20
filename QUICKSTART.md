@@ -23,7 +23,8 @@ same machine).
 
 Your first visit lands on the **Sample** dashboard. Its **Home** tab links
 to well-known public sites, and its other tabs show off what HOPS can do
-(their homelab addresses are made up, so those tiles don't go anywhere).
+(its *My homelab* folder and the other tabs' homelab addresses are made
+up, so those tiles don't go anywhere).
 You'll build a real one beside it.
 
 ## Step 1: Sign in and make a dashboard

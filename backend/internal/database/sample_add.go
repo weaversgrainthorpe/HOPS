@@ -46,6 +46,25 @@ type SampleAdd struct {
 // at start, after the stored config is in this build's form. Nothing is done when it was done
 // before. An error means nothing was written: the caller shows it, and the next start tries again.
 func AddSampleOnce(db *sql.DB) (SampleAdd, error) {
+	return addOrSettled(db, func() (SampleAdd, error) { return addSampleOnceTx(db) })
+}
+
+// addOrSettled runs try. If it fails but the marker is there now, another HOPS start on the same
+// data (two at once: the loser's write fails as busy) added the sample meanwhile: that is not a
+// failure, so nothing is reported (never a false warning). Otherwise its error stands.
+func addOrSettled(db *sql.DB, try func() (SampleAdd, error)) (SampleAdd, error) {
+	res, err := try()
+	if err == nil {
+		return res, nil
+	}
+	var state string
+	if db.QueryRow("SELECT state FROM once_markers WHERE name = ?", sampleAddedMarker).Scan(&state) == nil {
+		return SampleAdd{}, nil
+	}
+	return SampleAdd{}, err
+}
+
+func addSampleOnceTx(db *sql.DB) (SampleAdd, error) {
 	tx, err := db.Begin()
 	if err != nil {
 		return SampleAdd{}, fmt.Errorf("couldn't start: %w", err)
@@ -62,11 +81,7 @@ func AddSampleOnce(db *sql.DB) (SampleAdd, error) {
 	if err != nil {
 		return SampleAdd{}, fmt.Errorf("couldn't read your dashboards: %w", err)
 	}
-	sample, err := SampleDoc()
-	if err != nil {
-		return SampleAdd{}, err
-	}
-	names, err := addSampleDashboards(doc, sample)
+	names, err := AddSampleDashboards(doc)
 	if err != nil {
 		return SampleAdd{}, err
 	}
@@ -85,10 +100,20 @@ func AddSampleOnce(db *sql.DB) (SampleAdd, error) {
 	return SampleAdd{Added: true, Names: names}, nil
 }
 
-// markSampleAdded records, in a fresh install's seeding, that the sample is already there.
+// markSampleAdded records, in a fresh install's seeding or a factory reset, that the sample is there.
 func markSampleAdded(e configdoc.Execer) error {
 	_, err := e.Exec("INSERT OR REPLACE INTO once_markers (name, state, updated_at) VALUES (?, 'done', CURRENT_TIMESTAMP)", sampleAddedMarker)
 	return err
+}
+
+// AddSampleDashboards appends the built-in sample's dashboards to doc as the one-time add does
+// (addSampleDashboards) and returns their names. Nothing is saved.
+func AddSampleDashboards(doc configdoc.Obj) ([]string, error) {
+	sample, err := SampleDoc()
+	if err != nil {
+		return nil, err
+	}
+	return addSampleDashboards(doc, sample)
 }
 
 // addSampleDashboards appends a copy of every dashboard of sample to doc, after its own, and

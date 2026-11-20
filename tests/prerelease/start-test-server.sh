@@ -124,6 +124,39 @@ conn.commit()
 conn.close()
 EOF
 
+# Release mode has no --status-loopback-only (a dev flag), and the status checker checks at once on
+# start, so the Sample's three status-checked public sites (its Tiles tab) would be looked up. So in
+# release mode this data folder starts with the Sample already in it (the shipped sample.json) with
+# that tab's status checks set to Disabled, and the "sample added" record a fresh install writes.
+# The schemas match database.go (CREATE TABLE IF NOT EXISTS there leaves these as they are).
+if [[ $RELEASE == 1 ]]; then
+  log "Release mode: seeding the Sample with its Tiles tab's status checks off (no public site is checked)"
+  python3 - "$DB" "$REPO_DIR/backend/internal/database/sample.json" <<'PYEOF'
+import json, sqlite3, sys
+doc = json.load(open(sys.argv[2]))
+tiles = [t for d in doc["dashboards"] for t in d["tabs"] if t["name"] == "Tiles"]
+if not tiles:
+    sys.exit("start-test-server: the shipped Sample has no Tiles tab; update this seeding")
+for t in tiles:
+    t["statusChecksEnabled"] = False
+conn = sqlite3.connect(sys.argv[1])
+conn.execute("""CREATE TABLE IF NOT EXISTS config (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    data TEXT NOT NULL,
+    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+)""")
+conn.execute("""CREATE TABLE IF NOT EXISTS once_markers (
+    name       TEXT PRIMARY KEY,
+    state      TEXT NOT NULL,
+    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+)""")
+conn.execute("INSERT OR REPLACE INTO config (id, data) VALUES (1, ?)", (json.dumps(doc),))
+conn.execute("INSERT OR REPLACE INTO once_markers (name, state) VALUES ('sample-3.2-added', 'done')")
+conn.commit()
+conn.close()
+PYEOF
+fi
+
 # Dev build: HOPS mints one HOPS helper pairing code at start (--test-helper-code-file, a -tags dev
 # flag; a release binary mints codes only for a signed-in admin), which the helper below pairs with.
 CODE_FILE="$DATA_DIR/helper-pairing-code"

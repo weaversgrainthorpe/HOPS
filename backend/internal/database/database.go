@@ -538,7 +538,20 @@ func resetConfigFrom(db *sql.DB, raw string) error {
 	if cur, lerr := configdoc.Load(db); lerr == nil {
 		configdoc.RaiseRevisions(doc, configdoc.HighestRevision(cur))
 	}
-	return configdoc.Save(db, doc)
+	// The reset writes the sample dashboards, so it also records that they are there (as a fresh
+	// install does): the upgrade's one-time add (AddSampleOnce) then never adds a second pair.
+	tx, err := db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback() // #nosec G104 -- no-op after Commit; on an error path the primary error is returned
+	if err := configdoc.Save(tx, doc); err != nil {
+		return err
+	}
+	if err := markSampleAdded(tx); err != nil {
+		return fmt.Errorf("couldn't record that the sample is there: %w", err)
+	}
+	return tx.Commit()
 }
 
 // dropOldArmedNotices drops armed_notices when it exists without a text

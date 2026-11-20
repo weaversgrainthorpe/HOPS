@@ -244,12 +244,39 @@ interface Shot { key: string; png: Buffer; rects?: Record<string, ItemBox>; /** 
  *  on its page, in order. */
 type ItemBox = B4Box & { chrome?: number; bar?: { x: number; y: number; w: number; h: number }; /** B6: the item and everything in it that paints. */ drawn?: { x: number; y: number; w: number; h: number } };
 
+/**
+ * The sample dashboards 3.2 adds (or a fresh 3.2 install seeds): Sample and Admin tools, by their ids (with
+ * the -N suffix the add gives on an id clash). 3.1.0 has neither, so the proof compares everything else and
+ * checks them on their own (expectSampleAddedOnce).
+ */
+const ADDED_SAMPLE = /^(sample-3-2|admin-tools-3-2)(-\d+)?$/;
+/** Dashboards a build had before an import (its own fresh-install sample): left out of the comparison. */
+let skipIds = new Set<string>();
+const compared = (d: { id: string }) => !ADDED_SAMPLE.test(d.id) && !skipIds.has(d.id);
+
+/** On the candidate: the 3.2 sample pair is there exactly once; `notice`: its one-time notice is armed (then dismissed). */
+async function expectSampleAddedOnce(api: Api, label: string, notice: boolean): Promise<void> {
+	const cfg = (await (await api.call('GET', '/api/config')).json()) as any;
+	const added = (cfg.dashboards ?? []).filter((d: any) => ADDED_SAMPLE.test(d.id));
+	expect(added.map((d: any) => d.name.replace(/ 3\.2( \(\d+\))?$/, '')), `${label}: the 3.2 Sample and Admin tools, once`).toEqual(['Sample', 'Admin tools']);
+	expect(added[1].adminOnly, `${label}: Admin tools is Admin only`).toBe(true);
+	const ids = (cfg.notices ?? []).map((n: any) => n.id);
+	if (!notice) {
+		expect(ids, `${label}: no "sample added" notice`).not.toContain('sample-3-2-added');
+		return;
+	}
+	expect(ids, `${label}: the one-time "sample added" notice`).toContain('sample-3-2-added');
+	const r = await api.call('POST', '/api/notices/sample-3-2-added/dismiss');
+	expect(r.status, `${label}: the notice is dismissed before the screenshots`).toBe(200);
+}
+
 /** The dashboards and their tabs, read the way the page reads them. */
 type TabInfo = { id: string; name: string; items: number };
 async function listTabs(): Promise<{ path: string; id: string; tabs: TabInfo[] }[]> {
 	const cfg = (await (await new Api().call('GET', '/api/config')).json()) as any;
 	const out: { path: string; id: string; tabs: TabInfo[] }[] = [];
 	for (const d of cfg.dashboards ?? []) {
+		if (!compared(d)) continue;
 		let tabs = d.tabs;
 		if (!tabs) {
 			// An index entry: read the whole dashboard.
@@ -1029,6 +1056,7 @@ async function tabPlaces(): Promise<Places> {
 	const cfg = (await (await new Api().call('GET', '/api/config')).json()) as any;
 	const out: Places = {};
 	for (const d of cfg.dashboards ?? []) {
+		if (!compared(d)) continue;
 		let tabs = d.tabs;
 		if (!tabs) {
 			const full = (await (await new Api().call('GET', `/api/config/dashboard/${encodeURIComponent(d.id)}`)).json()) as any;
@@ -1095,6 +1123,7 @@ async function acceptedRestore(): Promise<{ css: string; items: Accepted[] }> {
 	const css: string[] = [];
 	const items: Accepted[] = [];
 	for (const d of cfg.dashboards ?? []) {
+		if (!compared(d)) continue;
 		let tabs = d.tabs;
 		if (!tabs) {
 			const full = (await (await new Api().call('GET', `/api/config/dashboard/${encodeURIComponent(d.id)}`)).json()) as any;
@@ -1321,6 +1350,7 @@ for (const src of SOURCES) {
 
 		await start('new', b, `inplace-${src.name}-candidate`);
 		let api = await Api.signIn();
+		await expectSampleAddedOnce(api, `in place ${src.name}, first start`, true);
 		const backups1 = await api.backups();
 		const upg = backups1.filter((x) => x.name.includes(src.upgradeBackup));
 		expect(upg.length, `the candidate took one ${src.upgradeBackup} backup (backups: ${backups1.map((x) => x.name).join(', ')})`).toBe(1);
@@ -1340,6 +1370,7 @@ for (const src of SOURCES) {
 		// A second start changes nothing: same document, no second upgrade backup.
 		await start('new', b, `inplace-${src.name}-candidate-2nd`);
 		api = await Api.signIn();
+		await expectSampleAddedOnce(api, `in place ${src.name}, second start`, false);
 		const doc2 = await api.exportFull(path.join(RUN, `inplace-${src.name}-candidate-export-2.json`));
 		delete doc1.exportedAt; delete doc2.exportedAt;
 		expect(doc2, 'a second start leaves the stored document as it was').toEqual(doc1);
@@ -1379,6 +1410,11 @@ async function importAndShoot(browser: Browser, which: '3.1.0' | 'new', file: st
 	seedPort(dir);
 	await start(which, dir, `${label}-${which}`);
 	const api = await Api.signIn();
+	// A fresh install's own sample (3.1.0's old Sample; the candidate's 3.2 pair) is not part of the import:
+	// only the imported dashboards are compared.
+	if (which === 'new') await expectSampleAddedOnce(api, `${label}, a fresh candidate`, false);
+	const own = ((await (await api.call('GET', '/api/config')).json()) as any).dashboards ?? [];
+	skipIds = new Set(own.map((d: any) => d.id as string));
 	const body = await importOk(api, file, which === 'new');
 	expect(body.imported, `${which} imported every dashboard`).toBeGreaterThan(0);
 	const accepted = which === 'new' ? await acceptedRestore() : undefined;
@@ -1398,6 +1434,7 @@ async function importAndShoot(browser: Browser, which: '3.1.0' | 'new', file: st
 		// B4's saved sizes: what the restored pass is served (the same `served` sizes and B3 placements).
 		extra = { accepted, saved: await servedBoxes(served, b3!.places), restored: await shootAll(browser, `${which} ${label}, 3.1.0 colours forced on the accepted items, B3's at their 3.1 places`, accepted.css, undefined, served, b3!.places) };
 	}
+	skipIds = new Set();
 	await stop();
 	return { ...shots, ...extra };
 }

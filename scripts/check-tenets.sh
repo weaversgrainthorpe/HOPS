@@ -83,13 +83,15 @@ fi
 echo "▸ Nothing private in the shipped sample: made-up .lan names or well-known public sites only"
 # The full rule (every address a made-up name under .lan, or one of an allow-list of well-known public
 # sites) is the Go test TestSample_AddressesAreMadeUpOrWellKnown (backend/internal/database/sample_test.go).
-# This static check keeps that test in place and refuses any numeric address in sample.json, where a
+# TestSample_NoPrivateTextAnywhere checks every other string. This static check keeps the address test
+# in place and refuses any numeric address in sample.json (in an address or anywhere else), where a
 # real private address (192.168.x, 10.x …) would most likely slip in.
 sample=backend/internal/database/sample.json
-if grep -nE '"(url|awayUrl)": *"[a-z]+://([^/@"]*@)?\[?[0-9a-fA-F.:]+\]?([:/"])' "$sample"; then
+if grep -nE '"(url|awayUrl)": *"[a-z]+://([^/@"]*@)?\[?[0-9a-fA-F.:]+\]?([:/"])|(^|[^0-9.])[0-9]{1,3}(\.[0-9]{1,3}){3}([^0-9.]|$)' "$sample"; then
   fail=1; note "✗ $sample has a numeric address — the sample's internal addresses are made-up names under .lan."
-elif ! grep -q 'func TestSample_AddressesAreMadeUpOrWellKnown' backend/internal/database/sample_test.go; then
-  fail=1; note "✗ the sample's address test (TestSample_AddressesAreMadeUpOrWellKnown) is missing."
+elif ! grep -q 'func TestSample_AddressesAreMadeUpOrWellKnown' backend/internal/database/sample_test.go \
+     || ! grep -q 'func TestSample_NoPrivateTextAnywhere' backend/internal/database/sample_test.go; then
+  fail=1; note "✗ the sample's address tests (TestSample_AddressesAreMadeUpOrWellKnown, TestSample_NoPrivateTextAnywhere) are missing."
 else
   note "✓ the sample has no numeric addresses, and its address test is present"
 fi

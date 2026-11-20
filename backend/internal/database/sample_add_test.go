@@ -3,6 +3,7 @@ package database
 import (
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -173,9 +174,17 @@ func TestAddSampleOnce_FailureWritesNothingAndRetries(t *testing.T) {
 	if _, err := db.Exec(`UPDATE config SET data = '{"schemaVersion":2,"dashboards":[]}' WHERE id = 1`); err != nil {
 		t.Fatal(err)
 	}
+	var before string
+	if err := db.QueryRow("SELECT data FROM config WHERE id = 1").Scan(&before); err != nil {
+		t.Fatal(err)
+	}
 	add, err := AddSampleOnce(db)
 	if err == nil || add.Added || !strings.Contains(err.Error(), "couldn't read your dashboards") {
 		t.Fatalf("AddSampleOnce = %+v, %v; want a plain failure", add, err)
+	}
+	var after string
+	if err := db.QueryRow("SELECT data FROM config WHERE id = 1").Scan(&after); err != nil || after != before {
+		t.Fatalf("a failed add changed the stored config (%v):\n%s\n%s", err, before, after)
 	}
 	var n int
 	if err := db.QueryRow("SELECT COUNT(*) FROM once_markers WHERE name = ?", sampleAddedMarker).Scan(&n); err != nil || n != 0 {
@@ -220,4 +229,49 @@ func sameJSON(t *testing.T, a, b any) bool {
 func jsonText(x any) (string, error) {
 	b, err := json.Marshal(x)
 	return string(b), err
+}
+
+// A factory reset writes the sample and records it, so a reset after a failed (or skipped) add
+// leaves exactly one pair: the next start adds nothing.
+func TestResetAfterFailedAdd_OnePair(t *testing.T) {
+	db := upgradedDB(t, myDashboard("home", "Home", "/home"))
+	if _, err := db.Exec(`UPDATE config SET data = '{"schemaVersion":2,"dashboards":[]}' WHERE id = 1`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := AddSampleOnce(db); err == nil {
+		t.Fatal("want the add to fail")
+	}
+	if err := ResetConfig(db); err != nil {
+		t.Fatal(err)
+	}
+	if add, err := AddSampleOnce(db); err != nil || add.Added {
+		t.Fatalf("AddSampleOnce after the reset = %+v, %v; want nothing added", add, err)
+	}
+	ds := storedDashboards(t, db)
+	if len(ds) != 2 || ds[0]["name"] != "Sample" || ds[1]["name"] != "Admin tools" {
+		t.Fatalf("after the reset: %d dashboards %v", len(ds), ds)
+	}
+	if armedText(t, db) != "" {
+		t.Fatal("a reset armed the added notice")
+	}
+}
+
+// Two starts at once on the same data: the one whose write loses (busy) finds the marker the other
+// wrote and reports nothing, never a false "couldn't add" warning. A failure with no marker stands.
+func TestAddOrSettled_LoserSaysNothingFalse(t *testing.T) {
+	db := upgradedDB(t, myDashboard("home", "Home", "/home"))
+	busy := errors.New("database is locked (SQLITE_BUSY)")
+	if _, err := addOrSettled(db, func() (SampleAdd, error) { return SampleAdd{}, busy }); !errors.Is(err, busy) {
+		t.Fatalf("no marker: err = %v, want the failure", err)
+	}
+	// The other start wins: its marker is there when this one's write fails.
+	add, err := addOrSettled(db, func() (SampleAdd, error) {
+		if err := markSampleAdded(db); err != nil {
+			t.Fatal(err)
+		}
+		return SampleAdd{}, busy
+	})
+	if err != nil || add.Added {
+		t.Fatalf("loser = %+v, %v; want nothing added and no error", add, err)
+	}
 }

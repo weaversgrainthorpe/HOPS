@@ -244,7 +244,9 @@ A fresh install opens on the **Sample** dashboard, with five tabs:
   inside HOPS or ask each time, [home and away](#home-and-away)
   addresses, an SSH tile and a script tile (both made up; a script tile
   needs a HOPS helper, see [SSH script tiles](#ssh-script-tiles)), and a
-  few public sites with [status dots](#status-checks).
+  few public sites with [status dots](#status-checks). Those three tiles
+  check their sites every minute, so without an internet connection their
+  dots show a problem.
 - **Folders**: every folder look, folders inside folders, a folder that
   starts closed, folder pictures and colours, and folders with pages.
 - **Look**: a tab with its own picture and its own colours.
@@ -256,9 +258,11 @@ Delete either from **Settings › Dashboards** when you're done with them. A
 [factory reset](#factory-reset) brings them back.
 
 **Upgrading to 3.2** adds these two dashboards once, beside your own, and
-says so in a notice. If you already have a dashboard called *Sample*, the
-new one is called *Sample 3.2*. Your own dashboards are not changed. If you
-delete them, they don't come back.
+says so in a notice. If you already have a dashboard called *Sample* (or one
+at the address `/sample`), the new one is *Sample 3.2* at `/sample-3-2`;
+*Admin tools* likewise becomes *Admin tools 3.2*. Your own dashboards are not
+changed. If you delete them, they don't come back, unless you restore a
+backup made before 3.2: the first start on that data adds them again.
 
 ### Switching dashboards
 
@@ -3328,7 +3332,7 @@ GitHub sees this server's IP address, as with any website it visits.
 ### Factory reset
 
 **Settings › Factory reset** deletes every dashboard, tab, folder and tile,
-and puts the [Sample](#the-sample) back. It asks first (**Reset
+and puts the [Sample](#the-sample) and **Admin tools** back. It asks first (**Reset
 everything**; its *Also affected* line says who else is signed in and what
 is being edited). A safety backup is taken first; if that fails, nothing is
 reset. Your password, Global settings, uploaded icons and backups are not
