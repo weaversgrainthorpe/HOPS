@@ -19,6 +19,7 @@ vi.mock('$lib/utils/api', async () => ({
   lookupAddress: vi.fn(),
   checkFileSites: vi.fn(),
   createScan: vi.fn(),
+  getFileSites: vi.fn(),
 }));
 
 import * as api from '$lib/utils/api';
@@ -492,5 +493,49 @@ describe('discovery gone table', () => {
     const rows = (await screen.findByTestId('gone-table')).querySelectorAll('tbody tr');
     expect(rows[0].querySelector('td')?.textContent).toBe('proxy.lan/grafana');
     expect(rows[1].querySelector('td')?.textContent).toBe('10.0.0.9');
+  });
+});
+
+describe('a file check with nothing to add', () => {
+  const fileScan = (state: string) => ({ id: 's1', createdAt: '2026-11-20T10:00:00Z', cidr: 'from-file', intensity: 'file', label: 'From your file', state, progressTotal: 1, progressDone: 1 });
+  const summary = (kept: number) => ({ scanId: 's1', kept, public: 3, lookupFailed: 0, noAddress: 0, notLookedUp: 0, answered: 0, errors: 0, outside: 0, noAnswer: kept, notChecked: 0, pathsFound: 0 });
+  const view = (kept: number) => ({ count: kept, upload: { lastCheck: summary(kept) }, addresses: [] });
+
+  it('none on your home network: says nothing was checked (never "none answered"), with a link', async () => {
+    m.getScan.mockResolvedValue({ scan: fileScan('complete'), results: [], recentHosts: [], phase: '', warnings: [] });
+    m.getFileSites.mockResolvedValue(view(0));
+    render(Page);
+    await waitFor(() => expect(screen.getByTestId('file-empty').textContent).toMatch(/^None of the addresses from your file are on your home network, so nothing was checked\./));
+    expect(screen.getByTestId('file-empty').textContent).not.toMatch(/answered/);
+    expect(screen.getByRole('link', { name: 'Settings › Discovery › Sites from a file' }).getAttribute('href')).toBe('/settings/discovery/file');
+  });
+
+  it('checked but none answered: says how many were checked', async () => {
+    m.getScan.mockResolvedValue({ scan: fileScan('complete'), results: [], recentHosts: [], phase: '', warnings: [] });
+    m.getFileSites.mockResolvedValue(view(2));
+    render(Page);
+    await waitFor(() => expect(screen.getByTestId('file-empty').textContent).toMatch(/HOPS checked 2 addresses from your file, and none of them answered\./));
+  });
+
+  it('the counts can\'t be read: neutral words that claim neither', async () => {
+    m.getScan.mockResolvedValue({ scan: fileScan('complete'), results: [], recentHosts: [], phase: '', warnings: [] });
+    m.getFileSites.mockRejectedValue(new Error('offline'));
+    render(Page);
+    await waitFor(() => expect(screen.getByTestId('file-empty').textContent).toMatch(/none of the addresses from your file answered, or none was on your home network/));
+  });
+
+  it('cancelled: says Check again (never "Start a new scan")', async () => {
+    m.getScan.mockResolvedValue({ scan: fileScan('cancelled'), results: [], recentHosts: [], phase: '', warnings: [] });
+    render(Page);
+    await waitFor(() => expect(document.body.textContent).toContain('Check cancelled before any site answered. Click Check again'));
+    expect(document.body.textContent).not.toContain('Start a new scan');
+  });
+
+  it('running: Cancel check, steps that say what they count, and "From your file" not in the code font', async () => {
+    m.getScan.mockResolvedValue({ scan: { ...fileScan('running'), progressDone: 3, progressTotal: 12 }, results: [], recentHosts: [], phase: '', warnings: [] });
+    const { container } = render(Page);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Cancel check' })).toBeTruthy());
+    expect(container.querySelector('.progress-label')?.textContent).toContain('3 of 12 steps (names looked up, then addresses checked)');
+    expect(container.querySelector('.sub')?.classList.contains('mono')).toBe(false);
   });
 });

@@ -6,7 +6,7 @@
   // (backing off on failures), ProgressBar and the server's phase line.
   import { formatDate, formatTimeOrDateTime, dateStyle } from '$lib/utils/dateTime';
   import { formatCount } from '$lib/utils/formatCount';
-  import { onMount, onDestroy } from 'svelte';
+  import { onMount, onDestroy, tick } from 'svelte';
   import { goto } from '$app/navigation';
   import Button from '$lib/components/shared/Button.svelte';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
@@ -27,6 +27,7 @@
   } from '$lib/utils/api';
   import {
     addresses, uploadLines, uploadNeedsCare, yoursLines, answerLines, answerWords, answerTone, answerDetail, IGNORED_WHY,
+    rememberedIgnored, NOTHING_CHECKED,
   } from '$lib/settings/fileSites';
 
   const LIST_KEY = 'settings-file-sites';
@@ -57,13 +58,21 @@
 
   const checkRunning = $derived(view?.check.state === 'running');
   const summary = $derived(view?.check.state === 'done' ? (view.upload?.lastCheck ?? null) : null);
-  const ignoredTotal = $derived(view ? Object.values(view.ignored).reduce((a, b) => a + b, 0) : 0);
+  // Ignored addresses still remembered by name (couldn't be looked up, no address, not looked up). Those
+  // not on your home network are forgotten once checked: only their count is kept (the summary says it).
+  const ignoredKept = $derived(view ? rememberedIgnored(view.ignored) : 0);
+  // After Find sites or Upload a file: the report takes the focus, and a live region says what it holds
+  // (a status inserted already holding its words is often not read out).
+  let reportHeading = $state<HTMLElement | null>(null);
+  let errorBox = $state<HTMLElement | null>(null);
+  let announce = $state('');
   const fmtTime = (ts?: string | null) => formatDate(ts ?? undefined, 'dateTime', $dateStyle);
+  const LOAD_FAILED_REASON = "The remembered addresses couldn't be loaded; click Retry.";
   const checkOffReason = $derived(
-    !view || view.count === 0 ? 'Nothing to check yet: upload a file or paste its text first.' : checkRunning ? 'A check is running.' : ''
+    !view && loadError ? LOAD_FAILED_REASON : !view || view.count === 0 ? 'Nothing to check yet: upload a file or paste its text first.' : checkRunning ? 'A check is running.' : ''
   );
   const forgetOffReason = $derived(
-    !view || view.count === 0 ? 'Nothing is remembered.' : checkRunning ? 'Wait for the check to finish, or cancel it, then try again.' : ''
+    !view && loadError ? LOAD_FAILED_REASON : !view || view.count === 0 ? 'Nothing is remembered.' : checkRunning ? 'Wait for the check to finish, or cancel it, then try again.' : ''
   );
 
   onMount(async () => {
@@ -149,6 +158,7 @@
   async function send(text: string) {
     actionError = '';
     sending = true;
+    announce = '';
     try {
       const r = await uploadFileSites(text);
       report = r;
@@ -160,6 +170,19 @@
     } finally {
       sending = false;
     }
+    await showOutcome();
+  }
+
+  /** Focus the report (or the problem) and have its words read out. */
+  async function showOutcome() {
+    await tick();
+    if (actionError) {
+      announce = actionError;
+      errorBox?.focus();
+    } else if (report) {
+      announce = uploadLines(report).join(' ');
+      reportHeading?.focus();
+    }
   }
 
   async function onFileChosen(files: File[]) {
@@ -168,6 +191,7 @@
     actionError = '';
     if (f.size > FILE_SITES_MAX_BYTES) {
       actionError = `Couldn't read "${f.name}": ${FILE_SITES_TOO_BIG}`;
+      await showOutcome();
       return;
     }
     let text: string;
@@ -175,6 +199,7 @@
       text = await f.text();
     } catch (e) {
       actionError = `Couldn't read "${f.name}": ${errorReason(e)}`;
+      await showOutcome();
       return;
     }
     await send(text);
@@ -249,13 +274,16 @@
 
   <p class="lede">
     Upload or paste any file that lists your sites: a browser bookmarks export, your reverse proxy's or DNS server's
-    settings file, or an nmap results file. HOPS keeps only the addresses, never the file. It keeps the ones on your
-    home network or home domain, checks whether each one answers, and lists the ones that do as a scan,
-    "From your file", where you can add them to a dashboard as tiles.
+    settings file, or an nmap results file. HOPS keeps only the addresses, never the file, and forgets the ones that
+    aren't on your home network once it has checked them. It checks whether each of yours answers, and lists the
+    ones that do as a scan, "From your file", where you can add them to a dashboard as tiles.
   </p>
 
+  <!-- What the last upload found (or why it failed), read out once: see showOutcome. -->
+  <p class="sr-only" role="status" aria-live="polite" data-testid="upload-announce">{announce}</p>
+
   {#if actionError}
-    <div class="alert-error notice" role="alert">{actionError}</div>
+    <div class="alert-error notice" role="alert" tabindex="-1" bind:this={errorBox}>{actionError}</div>
   {/if}
 
   <section class="paste" aria-label="Paste text">
@@ -272,8 +300,9 @@
 
   {#if report}
     {@const lines = uploadLines(report)}
-    <section class="report" aria-label="What the file held" data-testid="upload-report">
-      <div class={uploadNeedsCare(report) ? 'alert-warning' : 'status-banner boxed tone-info'} role="status">
+    <section class="report" aria-labelledby="upload-report-title" data-testid="upload-report">
+      <h3 class="sub-title" id="upload-report-title" tabindex="-1" bind:this={reportHeading}>What the file held</h3>
+      <div class={uploadNeedsCare(report) ? 'alert-warning' : 'status-banner boxed tone-info'}>
         <ul class="lines">
           {#each lines as l}<li>{l}</li>{/each}
         </ul>
@@ -302,15 +331,15 @@
           {#if pollError}
             <LoadError what="the check's progress" error={pollError} stale staleNote="The progress below was read earlier and may be out of date." note="HOPS keeps trying by itself (reconnecting…)." onretry={retryProgress} />
           {/if}
-          <p class="progress-label">
-            Checking which are yours and whether they answer…{#if running && running.progressTotal > 0}{' '}({formatCount(running.progressDone)} of {formatCount(running.progressTotal)}){/if}
-          </p>
-          {#if phase}<p class="phase muted">{phase}</p>{/if}
+          <p class="progress-label">Checking which are yours and whether they answer…</p>
           {#if running}
-            <ProgressBar value={running.progressDone} max={running.progressTotal} label="Addresses checked" />
+            <!-- The steps are the names looked up, then the addresses checked (one count for both). The
+                 live text is announced politely when it changes. -->
+            <ProgressBar value={running.progressDone} max={running.progressTotal} label="Progress of the check"
+              text={`${running.progressTotal > 0 ? `${formatCount(running.progressDone)} of ${formatCount(running.progressTotal)} steps done (names looked up, then addresses checked).` : 'Starting…'}${phase ? ` ${phase}` : ''}`} />
           {/if}
           <p class="muted small">
-            Checking since {formatTimeOrDateTime(view.check.since ?? '')}.
+            {#if view.check.since}Checking since {formatTimeOrDateTime(view.check.since)}.{/if}
             {#if view.check.scanId}<a href="/settings/discovery/{view.check.scanId}">See the check's results so far</a>{/if}
           </p>
         </div>
@@ -322,12 +351,13 @@
           {#if summary.stopped}
             <p class="alert-warning" role="alert">The check stopped before it finished: {summary.stopped}</p>
           {/if}
+          {#if summary.kept === 0}
+            <p class="alert-warning" role="status" data-testid="nothing-checked">{NOTHING_CHECKED}</p>
+          {/if}
           <ul class="counts" aria-label="Which addresses are yours">
             {#each yoursLines(summary) as l}<li><b>{formatCount(l.n)}</b> {l.what}</li>{/each}
           </ul>
-          {#if summary.kept === 0}
-            <p class="alert-warning" role="status">None of the remembered addresses is on your home network, so nothing was checked.</p>
-          {:else}
+          {#if summary.kept > 0}
             <p class="of-kept">Of the {addresses(summary.kept)} checked:</p>
             <ul class="counts" aria-label="What they answered">
               {#each answerLines(summary) as l}<li><b>{formatCount(l.n)}</b> {l.what}</li>{/each}
@@ -356,7 +386,10 @@
       {/if}
 
       <h3 class="sub-title">Remembered addresses <span class="heading-count">({formatCount(view.count)})</span></h3>
-      {#if view.count === 0}
+      {#if view.count === 0 && summary}
+        <!-- The last check found none of the file's addresses on your home network, and forgot them. -->
+        <EmptyState icon="mdi:file-search-outline" text="No addresses are remembered: none from the last file was on your home network, so HOPS forgot them after the check. Upload another file or paste its text above." />
+      {:else if view.count === 0}
         <EmptyState icon="mdi:file-search-outline" text="No remembered addresses yet. Upload a file or paste its text above to find your sites." />
       {:else}
         <p data-testid="remembered">
@@ -385,10 +418,12 @@
             <Pager listKey={LIST_KEY} total={view.listedTotal} bind:page bind:size={pageSize} name="Remembered addresses pages" />
           </details>
         {/if}
-        {#if ignoredTotal > 0}
+        <!-- Only the ignored addresses HOPS still remembers are listed by name: the ones not on your
+             home network are forgotten after the check, and only counted (in the summary above). -->
+        {#if ignoredKept > 0 && view.ignoredSample.length > 0}
           <details class="list" data-testid="ignored-list">
             <summary>
-              Show the {addresses(ignoredTotal)} ignored{#if view.ignoredSample.length < ignoredTotal}{' '}(the first {formatCount(view.ignoredSample.length)}){/if}
+              Show the {addresses(ignoredKept)} that {ignoredKept === 1 ? "wasn't" : "weren't"} checked because of {ignoredKept === 1 ? 'its name' : 'their names'}{#if view.ignoredSample.length < ignoredKept}{' '}(the first {formatCount(view.ignoredSample.length)}){/if}
             </summary>
             <div class="table-scroll"><table class="data-table" aria-label="Ignored addresses">
               <thead><tr><th>Address</th><th>Why it was ignored</th></tr></thead>
@@ -416,6 +451,7 @@
   .paste textarea { width: 100%; box-sizing: border-box; resize: vertical; font-family: var(--font-mono); }
   .paste .hint { margin: 0.1rem 0 0; }
   .paste-actions { display: flex; justify-content: flex-end; }
+  .report h3 { margin: 0; }
   .report { margin-bottom: 1.25rem; display: flex; flex-direction: column; gap: 0.5rem; }
   .report-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; }
   .lines, .counts { margin: 0; padding-left: 1.25rem; }

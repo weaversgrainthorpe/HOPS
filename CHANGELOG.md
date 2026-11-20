@@ -294,9 +294,10 @@ picker and message in HOPS look and read the same.
 
 - **Sites from a file.** Upload or paste your bookmarks, your reverse
   proxy's or DNS server's settings, or nmap results on the new **Settings ›
-  Discovery › Sites from a file** page: HOPS keeps only the addresses on your
-  home network, checks each one, and lists the sites that answer as a
-  "From your file" scan to add as tiles.
+  Discovery › Sites from a file** page: HOPS keeps only the addresses (never
+  the file), forgets the ones that aren't on your home network once it has
+  checked them, and lists your sites that answer as a "From your file" scan
+  to add as tiles.
 - **Patterns in detectors.** Detectors can match page text, titles and
   headers by pattern, so a renamed page still matches. Pi-hole is the first
   built-in to use this. A pattern that can't work is refused when you save,

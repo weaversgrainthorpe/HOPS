@@ -25,7 +25,7 @@
   import { loadConfig, applySavedLayout, dashboardHref, showSaveWarning } from '$lib/stores/config';
   import {
     getScan, cancelScan, deleteScan, updateScanResult, promoteScan, createScan, EditLeaseError, ResultsGoneError,
-    createDetector, getScanDiff, checkFileSites,
+    createDetector, getScanDiff, checkFileSites, getFileSites, type FileCheckSummary,
     type ScanDiff,
     type DiscoveryScan, type DiscoveryResult, type DiscoveryReplacement,
     type DiscoveryDetector, type DiscoveryDetectorInput, type PromoteTarget,
@@ -41,7 +41,7 @@
   import { promotableRows, hiddenTickedCount, hiddenTickedMessage, untickUnchangedDefaults } from '$lib/settings/discoverySelection';
   import { rowIcon, draftIcon, draftFromOverrides, rowEntry, draftFromEntry, rowOverrides, vanishedRows, vanishedMessage, siteIconUnread, SITE_ICON_UNREAD, type RowDraft } from '$lib/settings/discoveryRowTile';
   import EntryEditModal from '$lib/components/admin/EntryEditModal.svelte';
-  import { isFileScan, isFileRow, fileRowAddress } from '$lib/settings/fileSites';
+  import { isFileScan, isFileRow, fileRowAddress, addresses, NOTHING_CHECKED } from '$lib/settings/fileSites';
   import type { Entry } from '$lib/types';
 
   const scanId = $derived(page.params.id ?? '');
@@ -148,6 +148,23 @@
   // A "From your file" scan is a check of the remembered addresses: it is called a check.
   const fromFile = $derived(isFileScan(scan));
   const scanWord = $derived(fromFile ? 'check' : 'scan');
+  // A finished file check with no rows: its own counts (from Sites from a file) say whether nothing
+  // was checked (none on your home network) or nothing answered. Read once per check; '' = not known
+  // (that list couldn't be read, or this isn't the last check), and the words then claim neither.
+  let fileSummary = $state<FileCheckSummary | null>(null);
+  let fileSummaryFor = '';
+  $effect(() => {
+    const s = scan;
+    if (!s || !isFileScan(s) || s.state !== 'complete' || results.length > 0 || fileSummaryFor === s.id) return;
+    fileSummaryFor = s.id;
+    fileSummary = null;
+    getFileSites({ limit: 1 })
+      .then((v) => {
+        const c = v.upload?.lastCheck;
+        if (c && c.scanId === s.id && scan?.id === s.id) fileSummary = c;
+      })
+      .catch(() => { /* the neutral words below stand; nothing is claimed */ });
+  });
   const scanOf = (ts?: string) => (isKnownTime(ts) ? `the ${formatDate(ts, 'date', $dateStyle)} ${scanWord}` : `the earlier ${scanWord}`);
 
   onMount(async () => {
@@ -496,7 +513,7 @@
     if (!scan) return;
     try {
       await cancelScan(scan.id);
-      toast.success('Scan cancelled');
+      toast.success(isFileScan(scan) ? 'Check cancelled' : 'Scan cancelled');
       await refresh();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Couldn't cancel the scan");
@@ -799,7 +816,7 @@
       <div>
         <h2 class="section-title">Scan results</h2>
         {#if scan}
-          <div class="sub mono">
+          <div class="sub" class:mono={!fromFile}>
             {#if fromFile}
               <!-- Its label is "From your file" too: said once. -->
               From your file · {fmtTime(scan.createdAt)}
@@ -818,7 +835,7 @@
         <!-- Delete first: the destructive action sits at the left, as in every dialog. -->
         <ActionButton action="delete" onclick={handleDelete} />
         {#if scan.state === 'running' || scan.state === 'pending'}
-          <Button variant="secondary" icon="mdi:stop" onclick={handleCancel}>Cancel scan</Button>
+          <Button variant="secondary" icon="mdi:stop" onclick={handleCancel}>{fromFile ? 'Cancel check' : 'Cancel scan'}</Button>
         {:else if fromFile}
           <Button variant="secondary" icon="mdi:refresh" onclick={handleCheckAgain} disabled={rescanning}>
             {rescanning ? 'Starting…' : 'Check again'}
@@ -859,7 +876,7 @@
         <div class="progress-label">
           <span class="dot dot-running"></span>
           {#if fromFile}
-            Checking the addresses from your file — {scan.progressDone} / {scan.progressTotal}
+            Checking the addresses from your file — {scan.progressDone} of {scan.progressTotal} steps (names looked up, then addresses checked)
           {:else}
             Scanning {scan.cidr} — {scan.progressDone} / {scan.progressTotal} addresses
           {/if}
@@ -870,7 +887,7 @@
         {#if recentHosts.length > 0}
           <div class="recent mono">Checking {recentHosts.slice(0, 5).join(', ')}…</div>
         {/if}
-        <ProgressBar value={scan.progressDone} max={scan.progressTotal} label="Addresses scanned" />
+        <ProgressBar value={scan.progressDone} max={scan.progressTotal} label={fromFile ? 'Progress of the check' : 'Addresses scanned'} />
       </div>
     {:else if scan.state === 'failed'}
       <div class="alert-error scan-error" role="alert">Couldn't finish the scan{scan.errorMessage ? `: ${scan.errorMessage.replace(/\.$/, '')}` : ''}.</div>
@@ -947,13 +964,23 @@
       {#if scan.state === 'cancelled'}
         <div class="empty-state">
           <Icon icon="mdi:cancel" width="48" />
-          <p>Scan cancelled before any services were found. Start a new scan when you're ready.</p>
+          {#if fromFile}
+            <p>Check cancelled before any site answered. Click <b>Check again</b> (above, or on <a href="/settings/discovery/file">Settings › Discovery › Sites from a file</a>) when you're ready.</p>
+          {:else}
+            <p>Scan cancelled before any services were found. Start a new scan when you're ready.</p>
+          {/if}
         </div>
       {:else if scan.state === 'complete'}
         <div class="empty-state">
           <Icon icon="mdi:magnify-close" width="48" />
           {#if fromFile}
-            <p>The check finished and none of the addresses from your file answered. Settings › Discovery › Sites from a file lists each address and why.</p>
+            {#if fileSummary && fileSummary.kept === 0}
+              <p data-testid="file-empty">{NOTHING_CHECKED} <a href="/settings/discovery/file">Settings › Discovery › Sites from a file</a> says why each was ignored.</p>
+            {:else if fileSummary}
+              <p data-testid="file-empty">HOPS checked {addresses(fileSummary.kept)} from your file, and none of them answered. <a href="/settings/discovery/file">Settings › Discovery › Sites from a file</a> lists each one's answer.</p>
+            {:else}
+              <p data-testid="file-empty">The check finished with no sites to add: none of the addresses from your file answered, or none was on your home network (the warnings above say which). <a href="/settings/discovery/file">Settings › Discovery › Sites from a file</a> lists each address and why.</p>
+            {/if}
           {:else}
             <p>The scan finished and found nothing at {scan.cidr}. Check the addresses, or scan again with Light or Thorough (New scan).</p>
           {/if}

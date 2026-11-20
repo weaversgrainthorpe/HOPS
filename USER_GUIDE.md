@@ -2733,11 +2733,12 @@ What HOPS keeps and checks:
 - **Only your own sites are checked.** Addresses on your home network, names
   ending in `.lan`, `.local`, `.home.arpa` and the like, and names your DNS
   server says are on your home network. Public sites in a bookmarks file are
-  ignored, and the page says how many.
+  ignored and forgotten once the check has sorted them: HOPS keeps only how
+  many there were, and the page says so.
 - **Each address gets a plain answer**: *Answered*, *Answered with an error*
   (with its code, such as 401 when it needs a sign-in), *Didn't answer*, or
   *Sends visitors outside your home network* (HOPS doesn't follow it).
-  Click **Show the n addresses HOPS checks** to see each one.
+  Click **Show the n addresses HOPS checks…** to see each one.
 - **Paths from the file are tried.** When a name's main page isn't found,
   HOPS tries the paths the file names (like `/grafana`) on it, and keeps
   each one that answers as a site of its own.
@@ -2746,8 +2747,9 @@ What HOPS keeps and checks:
 
 HOPS remembers the addresses. **Check again** checks them all again later;
 the new check is compared with the last one, so a site that stopped
-answering shows as **Gone**. Uploading another file adds its addresses to
-the ones remembered (at most 10,000). **Forget these** clears the list (it
+answering shows as **Gone**. If none of the addresses is on your home
+network, the page says that nothing was checked. Uploading another file adds
+its addresses to the ones remembered (at most 10,000). **Forget these** clears the list (it
 asks first); the checks already listed in Discovery, and tiles you added,
 stay.
 

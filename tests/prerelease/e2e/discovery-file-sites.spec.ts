@@ -71,17 +71,20 @@ test.describe('Sites from a file', () => {
 		// What the file held, then the check's summary once it ends.
 		const report = page.getByTestId('upload-report');
 		await expect(report).toContainText('Found 3 addresses in the file (3 new to HOPS).');
+		// The report takes the focus (keyboard and screen-reader users keep their place).
+		await expect(report.getByRole('heading', { name: 'What the file held' })).toBeFocused();
 		const summary = page.getByTestId('check-summary');
 		await expect(summary).toBeVisible({ timeout: 60_000 });
-		await expect(summary).toContainText(/2\s*yours/);
-		await expect(summary).toContainText(/1\s*ignored: not on your home network or home domain/);
+		await expect(summary).toContainText(/2\s*are yours/);
+		await expect(summary).toContainText(/1\s*ignored: not on your home network or home domain \(forgotten after the check/);
 		await expect(summary).toContainText(/2\s*answered/);
-		await expect(page.getByTestId('remembered')).toContainText('Remembered: 3 addresses, last uploaded');
+		// The public address is forgotten once checked: only the two home ones are remembered.
+		await expect(page.getByTestId('remembered')).toContainText('Remembered: 2 addresses, last uploaded');
 		// Each address's last answer, in words.
 		await page.getByTestId('kept-list').locator('summary').click();
 		await expect(page.locator(`tr[data-address="${wiki}"]`)).toContainText('Answered');
-		await page.getByTestId('ignored-list').locator('summary').click();
-		await expect(page.getByTestId('ignored-list')).toContainText('http://192.0.2.10/help');
+		await expect(page.getByTestId('ignored-list')).toHaveCount(0);
+		await expect(page.locator('body')).not.toContainText('192.0.2.10');
 
 		// The check's results: "From your file", full addresses, Check again (no Re-scan).
 		await report.getByRole('link', { name: 'See what was found' }).click();
@@ -134,7 +137,7 @@ test.describe('Sites from a file', () => {
 
 			// Forget these: asks first, then the list is empty.
 			await page.goto('/settings/discovery/file');
-			await expect(page.getByTestId('remembered')).toContainText('Remembered: 3 addresses');
+			await expect(page.getByTestId('remembered')).toContainText('Remembered: 2 addresses');
 			await page.getByRole('button', { name: 'Forget these' }).click();
 			const ask = page.getByRole('dialog', { name: 'Forget the remembered addresses?' });
 			await expect(ask).toContainText("This can't be undone.");

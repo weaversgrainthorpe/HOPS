@@ -51,16 +51,17 @@ export interface CountLine {
 	what: string;
 }
 
-/** Which addresses are yours: the kept count, then the ignored ones by why (only the reasons that happened). */
+/** Which addresses are yours: the kept count (left out when 0: the page then says nothing was checked),
+ *  then the ignored ones by why (only the reasons that happened). */
 export function yoursLines(s: FileCheckSummary): CountLine[] {
-	const out: CountLine[] = [{ n: s.kept, what: 'yours (on your home network or home domain), so they were checked' }];
-	const ignored: CountLine[] = [
-		{ n: s.public, what: 'ignored: not on your home network or home domain' },
-		{ n: s.lookupFailed, what: "ignored: HOPS couldn't look up their names" },
-		{ n: s.noAddress, what: 'ignored: their names have no address' },
+	const lines: CountLine[] = [
+		{ n: s.kept, what: s.kept === 1 ? 'is yours (on your home network or home domain), so it was checked' : 'are yours (on your home network or home domain), so they were checked' },
+		{ n: s.public, what: 'ignored: not on your home network or home domain (forgotten after the check; only their count is kept)' },
+		{ n: s.lookupFailed, what: s.lookupFailed === 1 ? "ignored: HOPS couldn't look up its name" : "ignored: HOPS couldn't look up their names" },
+		{ n: s.noAddress, what: s.noAddress === 1 ? 'ignored: its name has no address' : 'ignored: their names have no address' },
 		{ n: s.notLookedUp, what: 'ignored: not looked up (HOPS looks up at most 10,000 names in one check, or the check stopped)' }
 	];
-	return [...out, ...ignored.filter((l) => l.n > 0)];
+	return lines.filter((l) => l.n > 0);
 }
 
 /** What the checked ones answered (they add up to the kept count; a 0 is left out). */
@@ -69,10 +70,19 @@ export function answerLines(s: FileCheckSummary): CountLine[] {
 		{ n: s.answered, what: 'answered' },
 		{ n: s.errors, what: 'answered with an error' },
 		{ n: s.noAnswer, what: "didn't answer" },
-		{ n: s.outside, what: 'send visitors outside your home network (not followed)' },
+		{ n: s.outside, what: s.outside === 1 ? 'sends visitors outside your home network (not followed)' : 'send visitors outside your home network (not followed)' },
 		{ n: s.notChecked, what: 'not checked (the check stopped)' }
 	].filter((l) => l.n > 0);
 }
+
+/** Ignored addresses that are still remembered (by name): every reason but "not on your home network",
+ *  whose addresses are forgotten once a check has classified them. */
+export function rememberedIgnored(ignored: Record<string, number>): number {
+	return (ignored['lookup-failed'] ?? 0) + (ignored['no-address'] ?? 0) + (ignored['not-looked-up'] ?? 0);
+}
+
+/** Said when a check checked nothing because none of the addresses is on your home network. */
+export const NOTHING_CHECKED = 'None of the addresses from your file are on your home network, so nothing was checked.';
 
 /** A remembered address's last answer, in words. `running`: a check is under way. */
 export function answerWords(a: FileSite, running: boolean): string {
