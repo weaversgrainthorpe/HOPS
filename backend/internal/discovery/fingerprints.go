@@ -105,17 +105,6 @@ func (e *FingerprintExistsError) Is(target error) bool { return target == ErrFin
 // builtinFingerprints is the built-in source; a var so tests can replace it.
 var builtinFingerprints = func() map[int32]FaviconMatch { return faviconHashTable }
 
-// SetIconExists injects the icon existence check (the API supplies a lookup
-// against the icons table, matching detector icon strings to icons.id). Without it,
-// any fingerprint carrying an icon is refused. A check that fails (a database or
-// embedded-list read) returns an error: the save fails with ErrIconCheck, never
-// reading as an unknown icon.
-func (s *Store) SetIconExists(f func(string) (bool, error)) { s.iconExists = f }
-
-// ErrIconCheck wraps a failure to check an icon (the check itself failed): a server
-// error, never a refusal of the icon (Task 82 fix round 1, no silent failures).
-var ErrIconCheck = errors.New("couldn't check the icon")
-
 func (s *Store) validateFingerprint(f *Fingerprint) error {
 	return validateFingerprintWith(f, s.iconExists)
 }
@@ -228,13 +217,6 @@ func (s *Store) ListFingerprints() ([]Fingerprint, error) {
 		return nil, fmt.Errorf("list fingerprints: %w", err)
 	}
 	return out, nil
-}
-
-func orOther(c string) string {
-	if c == "" {
-		return CategoryOther
-	}
-	return c
 }
 
 func (s *Store) builtinOffSet() (map[int32]bool, error) {

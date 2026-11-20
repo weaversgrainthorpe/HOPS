@@ -22,7 +22,7 @@ import (
 
 	"github.com/weaversgrainthorpe/HOPS/internal/database"
 	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
-	"github.com/weaversgrainthorpe/HOPS/internal/discovery/iconlooks"
+	"github.com/weaversgrainthorpe/HOPS/internal/icodecode"
 )
 
 // A page's own icon (its favicon), found by the address lookup or a scan, is
@@ -218,9 +218,9 @@ func decodeImageDataURL(s string) (string, []byte, error) {
 }
 
 // icoImage takes the largest picture out of an ICO file (the one ICO reader,
-// iconlooks.DecodeICO: a bitmap keeps its transparency) as a PNG file.
+// icodecode.DecodeICO: a bitmap keeps its transparency) as a PNG file.
 func icoImage(data []byte) ([]byte, error) {
-	img, err := iconlooks.DecodeICO(data)
+	img, err := icodecode.DecodeICO(data)
 	if err != nil {
 		return nil, err
 	}

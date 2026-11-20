@@ -4,15 +4,13 @@ import (
 	"bytes"
 	"context"
 	"database/sql"
-	"encoding/base64"
 	"errors"
 	"log/slog"
 	"math"
-	"net/http"
-	"regexp"
 	"strings"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/discovery/iconlooks"
+	"github.com/weaversgrainthorpe/HOPS/internal/icodecode"
 )
 
 // Appearance match: a service no detector or icon fingerprint recognised is
@@ -82,20 +80,6 @@ type looksInput struct {
 	fetchFailed bool
 }
 
-// iconFetchFailed says whether an icon request failed, as opposed to
-// answering: no answer (err, or nothing), or an answer that is neither the
-// icon (2xx) nor "there is none" (404, 410).
-func iconFetchFailed(snap *HTTPSnapshot, err error) bool {
-	if err != nil || snap == nil {
-		return true
-	}
-	switch {
-	case snap.Status >= 200 && snap.Status < 300, snap.Status == http.StatusNotFound, snap.Status == http.StatusGone:
-		return false
-	}
-	return true
-}
-
 // matchByLooks compares the first of in's pictures that can be read with the
 // shipped icons. dets name and categorise a matched icon when a detector uses
 // it; iconName gives the icon library's display name for an icon id (nil:
@@ -122,7 +106,7 @@ func matchByLooks(ctx context.Context, in looksInput, dets []Detector, iconName 
 			slog.Debug("discovery: favicon not compared by its look", "component", "discovery", "error", ctx.Err())
 			return LooksHit{}, LooksUnfetched, nil
 		}
-		img, err := iconlooks.Decode(pic)
+		img, err := icodecode.Decode(pic)
 		var feats iconlooks.Features
 		visible := false
 		if err == nil {
@@ -151,9 +135,6 @@ func matchByLooks(ctx context.Context, in looksInput, dets []Detector, iconName 
 	return LooksHit{}, outcome, nil
 }
 
-// iconVariant is a shipped icon's colour variant suffix.
-var iconVariant = regexp.MustCompile(`-(light|dark|white)$`)
-
 // looksIdentity is a matched icon's app name and category: a detector that
 // uses the icon gives both; else the icon library's display name for it, else
 // a name made from the icon's ("nginx-proxy-manager" → "Nginx Proxy
@@ -171,33 +152,6 @@ func looksIdentity(icon string, dets []Detector, iconName func(string) string) (
 		}
 	}
 	return displayNameFromIcon(base), CategoryOther
-}
-
-// displayNameFromIcon is the icon library's naming of a shipped icon (as
-// database.formatDisplayName): words split on - and _, each capitalised.
-func displayNameFromIcon(name string) string {
-	words := strings.Fields(strings.NewReplacer("-", " ", "_", " ").Replace(name))
-	for i, w := range words {
-		words[i] = strings.ToUpper(w[:1]) + strings.ToLower(w[1:])
-	}
-	return strings.Join(words, " ")
-}
-
-// dataURLBytes is the picture in a base64 data: address ("" or another kind gives nil).
-func dataURLBytes(dataURL string) []byte {
-	rest, ok := strings.CutPrefix(dataURL, "data:")
-	if !ok {
-		return nil
-	}
-	meta, b64, ok := strings.Cut(rest, ",")
-	if !ok || !strings.HasSuffix(meta, ";base64") {
-		return nil
-	}
-	b, err := base64.StdEncoding.DecodeString(b64)
-	if err != nil {
-		return nil
-	}
-	return b
 }
 
 // IconDisplayName is the icon library's name for an icon id ("pi-hole" →

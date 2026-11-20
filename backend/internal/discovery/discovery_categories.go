@@ -436,3 +436,10 @@ func (s *Store) DeleteCategory(slug, moveTo string) (CategoryUses, error) {
 	}
 	return uses, nil
 }
+
+func orOther(c string) string {
+	if c == "" {
+		return CategoryOther
+	}
+	return c
+}
