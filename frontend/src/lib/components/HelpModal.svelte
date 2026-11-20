@@ -459,7 +459,7 @@
               <Icon icon="mdi:format-size" width="24" />
               <div>
                 <strong>Text size</strong>
-                <p>Make text bigger or smaller with the two A buttons (Decrease text size, Increase text size) in the top bar, on dashboards and in Settings alike. Each browser remembers its own size.</p>
+                <p>Make text bigger or smaller with the two A buttons (Decrease text size, Increase text size) in the top bar (on a phone, in its ☰ menu), on dashboards and in Settings alike. Each browser remembers its own size.</p>
               </div>
             </div>
             <div class="feature">
@@ -493,8 +493,8 @@
             <div class="feature">
               <Icon icon="mdi:cellphone" width="24" />
               <div>
-                <strong>View only on phones</strong>
-                <p>Dashboards work great on phones, but editing is hidden on phone-sized screens. Tablets can edit, though a computer with a mouse is easier. The gear (Settings) stays available so you can still reach Backups and Password.</p>
+                <strong>The ☰ menu on phones</strong>
+                <p>On a phone, tap ☰ in the top bar for Text size, Theme, Edit dashboard, Help, About and Sign out. While editing, tap a tile's or folder's ⋯ for its options. Tablets edit as computers do, though a mouse is easier.</p>
               </div>
             </div>
             <div class="feature">

@@ -235,9 +235,13 @@ test.describe('the dashboard switcher', () => {
             await expect(page.locator('.navbar .logo img'), `${label}: logo`).toBeVisible();
             await expect(page.locator('.navbar .version'), `${label}: version`).toBeVisible();
           }
-          // The text-size buttons never hide, phones included.
-          await page.getByRole('button', { name: 'Decrease text size' }).click({ trial: true, timeout: 3000 });
-          await page.getByRole('button', { name: 'Increase text size' }).click({ trial: true, timeout: 3000 });
+          // The text-size buttons never hide: in the bar, or on a phone in its ☰ menu (phone-text-size.spec.ts).
+          if (width > 480) {
+            await page.getByRole('button', { name: 'Decrease text size' }).click({ trial: true, timeout: 3000 });
+            await page.getByRole('button', { name: 'Increase text size' }).click({ trial: true, timeout: 3000 });
+          } else {
+            await page.locator('.navbar').getByRole('button', { name: 'Menu', exact: true }).click({ trial: true, timeout: 3000 });
+          }
         }
         await page.setViewportSize({ width: 1920, height: 900 });
       }
@@ -449,7 +453,7 @@ test.describe('the dashboard switcher', () => {
         await expect(anon.locator('.navbar .center-title')).toHaveText('v3 Showcase');
         await expect(anon.locator('.navbar .center-title').getByRole('button'), `${width}: no switcher`).toHaveCount(0);
         await expect(anon.locator('.navbar').getByRole('button', { name: /switch dashboard/ })).toHaveCount(0);
-        await expect(anon.locator('.navbar [aria-haspopup]')).toHaveCount(0);
+        await expect(anon.locator('.navbar .nav-center [aria-haspopup]')).toHaveCount(0); // (a phone's ☰ is a menu, not the switcher)
         await barHolds(anon, `signed out at ${width}`, { strict: width !== 375, whole: width !== 375 });
       }
       // Clicking the title does nothing.
@@ -585,7 +589,7 @@ test.describe('the title hidden — a compact "Dashboards ▾" switcher for an a
         if (width === 1920) await anon.goto(hd.path);
         await expect(anon.locator('.tab-canvas [data-node-id]').first()).toBeVisible();
         await expect(anon.locator('.navbar').getByRole('button', { name: /switch dashboard/i }), `${width}: no switcher`).toHaveCount(0);
-        await expect(anon.locator('.navbar [aria-haspopup]')).toHaveCount(0);
+        await expect(anon.locator('.navbar .nav-center [aria-haspopup]')).toHaveCount(0); // (a phone's ☰ is a menu, not the switcher)
         await expect(anon.locator('.navbar .center-title')).toHaveCount(0);
         await expect(anon.locator('.navbar .nav-center')).not.toContainText('Dashboards');
       }

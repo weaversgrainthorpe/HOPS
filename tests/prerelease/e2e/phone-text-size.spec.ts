@@ -1,12 +1,12 @@
-// Phones get text size buttons, unless that would cause issues.
-// The text-size buttons now show at every width — phones included (they used to hide at 768 px and
-// below). On a phone they fit the bar through its compaction ladder (fitBar): at 320, 360, 390 and
-// 414 px, view and edit mode, signed in and signed out, both buttons show with a tap target of at
-// least 40 px (as does every other bar control), nothing overlaps or leaves the screen, the page never
-// scrolls sideways, and the title stays centred where it can be (else as near the centre as the wider
-// side allows). And they work there: A+ grows the stacked (phone) layout's tile text, A- shrinks it.
-// Under 360 px only, and only when that makes the title whole, the pair folds into one 40 px "Text
-// size" button that opens the same two buttons just below it (the fallback the brief allows at 320).
+// Phones: the top bar and its ☰ menu (Task 91), and editing with one ⋯ per tile and folder.
+// On a phone (480 px and narrower) the bar keeps the logo, status dot, title, Search, ☰ and the gear; ☰
+// ("Menu") holds Text size (the two A buttons), Theme, Edit dashboard, Help, About HOPS and Sign out. At
+// 320, 360, 375, 390 and 414 px, view and edit mode, signed in and signed out: every bar control is a tap
+// target of at least 40 px, nothing overlaps or leaves the screen, the page never scrolls sideways, and the
+// title stays centred where it can be (else as near the centre as the wider side allows). The menu's text-size
+// buttons are 40 px too and work there: A+ grows the stacked (phone) layout's tile text, A- shrinks it.
+// Editing on a phone, each tile and folder shows one ⋯ (its menu) in place of its tick box and pencil; its
+// Tick brings the tick boxes back while anything is ticked.
 import { test, expect, type Page, type BrowserContext, type Browser } from './fixtures';
 import { getCsrfToken, closeContext, setUsableWidth } from '../helpers';
 
@@ -32,7 +32,7 @@ test.afterEach(async ({ page, context }) => {
 });
 
 /** A one-tab dashboard called `name` with a few tiles of each size (the phone stacks them). */
-async function phoneDash(page: Page, context: BrowserContext, name: string, header?: Record<string, unknown>) {
+async function phoneDash(page: Page, context: BrowserContext, name: string, header?: Record<string, unknown>, withFolder = false) {
   const p = `pts${Date.now().toString(36)}${(seq++).toString(36)}`;
   const tile = (id: string, label: string, size: string, x: number, s: number) => ({
     kind: 'tile', id: `${p}-${id}`, name: label, url: `http://${id}.test`, icon: 'mdi:home', description: 'A description',
@@ -45,7 +45,12 @@ async function phoneDash(page: Page, context: BrowserContext, name: string, head
       editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null
     },
     tabs: [{ id: `${p}-tab`, name: 'Main', order: 0, root: { columns: 24, children: [
-      tile('a', 'Router', 'medium', 0, 2), tile('b', 'NAS', 'small', 2, 1), tile('c', 'Printer', 'large', 3, 4)
+      tile('a', 'Router', 'medium', 0, 2), tile('b', 'NAS', 'small', 2, 1), tile('c', 'Printer', 'large', 3, 4),
+      ...(withFolder ? [{
+        kind: 'folder', id: `${p}-f`, name: 'Media', display: 'expanded', shape: 'rounded', size: 'medium', contentSize: 'medium',
+        placement: { x: 0, y: 4, w: 8, h: 6 },
+        content: { children: [{ kind: 'tile', id: `${p}-in`, name: 'Inside', url: 'http://in.test', icon: 'mdi:home', openMode: 'newtab', size: 'medium', order: 0 }] }
+      }] : [])
     ] } }]
   };
   const doc = { format: 'hops-export', schemaVersion: 3, exportType: 'single-dashboard', config: { layoutVersion: 2, dashboards: [dash] } };
@@ -70,9 +75,18 @@ type Box = { left: number; right: number; top: number; bottom: number };
 const overlaps = (a: Box, b: Box) =>
   Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.5;
 
-const more = (page: Page) => page.locator('.navbar').getByRole('button', { name: 'Text size', exact: true });
-const down = (page: Page) => page.locator('.navbar').getByRole('button', { name: 'Decrease text size' });
-const up = (page: Page) => page.locator('.navbar').getByRole('button', { name: 'Increase text size' });
+const menuBtn = (page: Page) => page.locator('.navbar').getByRole('button', { name: 'Menu', exact: true });
+const navMenu = (page: Page) => page.locator('.navbar').getByRole('menu', { name: 'Menu', exact: true });
+const down = (page: Page) => navMenu(page).getByRole('menuitem', { name: 'Decrease text size' });
+const up = (page: Page) => navMenu(page).getByRole('menuitem', { name: 'Increase text size' });
+const sideways = (page: Page) =>
+  page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.getBoundingClientRect().width);
+
+/** Close the ☰ menu if it is open (a press on ☰ toggles it). */
+async function closeMenu(page: Page) {
+  if ((await menuBtn(page).getAttribute('aria-expanded')) === 'true') await menuBtn(page).click();
+  await expect(navMenu(page)).toBeHidden();
+}
 
 /**
  * The phone bar holds with the text-size buttons in it: both show, each a tap target of at least 40 px
@@ -82,28 +96,23 @@ const up = (page: Page) => page.locator('.navbar').getByRole('button', { name: '
  * centre as the wider side allows.
  */
 async function phoneBarHolds(page: Page, label: string, o: { whole: boolean } = { whole: true }) {
-  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.getBoundingClientRect().width),
-    { message: `${label}: no sideways scroll`, timeout: 2000 }).toBeLessThanOrEqual(0);
+  await closeMenu(page);
+  await expect.poll(() => sideways(page), { message: `${label}: no sideways scroll`, timeout: 2000 }).toBeLessThanOrEqual(0);
   await settle(page);
-  await reveal(page, label);
-  for (const [name, b] of [['Decrease text size', down(page)], ['Increase text size', up(page)]] as const) {
-    await expect(b, `${label}: ${name} shows`).toBeVisible();
-    // Tappable: a real tap at its centre lands on it (trial: checks actionability without pressing). At
-    // the end of the range one is disabled; the hit test below still checks nothing covers it.
-    if (await b.isEnabled()) await b.click({ trial: true, timeout: 3000 });
-  }
+  await expect(menuBtn(page), `${label}: ☰ in the bar`).toBeVisible();
+  // Text size is in ☰, not in the bar.
+  await expect(page.locator('.navbar .nav-right > .text-size'), `${label}: no text-size buttons in the bar`).toHaveCount(0);
   const r = await page.evaluate(() => {
     const view = document.documentElement.getBoundingClientRect().width;
     const shown = (e: Element) => { const b = e.getBoundingClientRect(); return b.width > 0 && b.height > 0 && getComputedStyle(e).visibility !== 'hidden'; };
     const box = (e: Element) => { const b = e.getBoundingClientRect(); return { left: b.left, right: b.right, top: b.top, bottom: b.bottom, w: b.width, h: b.height }; };
     const name = (e: Element) => `${e.getAttribute('aria-label') ?? e.className} ${(e.getAttribute('aria-label') ? '' : (e.textContent ?? '').trim())}`.trim().slice(0, 60);
-    // The pieces: the logo, version, status dot, title, every right-hand control — and the two text-size
-    // buttons each on their own (not just their group).
+    // The pieces: the logo, version, status dot, title and every right-hand control (☰ among them).
     const els = [...document.querySelectorAll(
-      '.navbar .logo img, .navbar .version, .navbar .backend-dot-btn, .navbar .custom-text, .navbar .center-title, .navbar .switcher-compact, .navbar .nav-right > :not(.text-size), .navbar .text-size-more, .navbar .text-size-btn'
+      '.navbar .logo img, .navbar .version, .navbar .backend-dot-btn, .navbar .custom-text, .navbar .center-title, .navbar .switcher-compact, .navbar .nav-right > *'
     )].filter(shown);
-    // Tap targets: the right-hand controls (buttons and links), the text-size buttons and the title's switcher.
-    const taps = [...document.querySelectorAll('.navbar .nav-right > button, .navbar .nav-right > a, .navbar .text-size-more, .navbar .text-size-btn, .navbar .switcher-btn')].filter(shown);
+    // Tap targets: the right-hand controls (buttons and links), ☰ and the title's switcher.
+    const taps = [...document.querySelectorAll('.navbar .nav-right > button, .navbar .nav-right > a, .navbar .nav-menu-btn, .navbar .switcher-btn')].filter(shown);
     // Each tap target's centre hits that target (not something drawn over it).
     const covered = taps.filter((e) => {
       const b = e.getBoundingClientRect();
@@ -130,7 +139,7 @@ async function phoneBarHolds(page: Page, label: string, o: { whole: boolean } = 
     };
   });
   expect(r.sideways, `${label}: no sideways scroll`).toBeLessThanOrEqual(0);
-  expect(r.taps.filter((t) => t.n.includes('text size')).length, `${label}: both text-size buttons`).toBe(2);
+  expect(r.taps.filter((t) => t.n === 'Menu').length, `${label}: ☰ is a tap target`).toBe(1);
   for (const t of r.taps) {
     expect(Math.min(t.w, t.h), `${label}: ${t.n} is a ${MIN_TAP} px tap target (${t.w.toFixed(1)} x ${t.h.toFixed(1)})`)
       .toBeGreaterThanOrEqual(MIN_TAP - 0.01);
@@ -157,22 +166,34 @@ async function phoneBarHolds(page: Page, label: string, o: { whole: boolean } = 
       expect(slack, `${label}: the title is as near the centre as the wider side allows`).toBeLessThanOrEqual(r.gap + 1);
     }
   }
+  await menuHolds(page, label);
 }
 
 /**
- * Make sure both text-size buttons show: in the bar, or — folded, under 360 px only — by opening the
- * "Text size" button (itself a 40 px tap target), which shows them just below it.
+ * The ☰ menu, opened: on screen, no sideways scroll, and both text-size buttons 40 px tap targets that a tap at
+ * the centre reaches. Left open (the caller presses on).
  */
-async function reveal(page: Page, label: string) {
+async function menuHolds(page: Page, label: string) {
+  await reveal(page, label);
+  const m = (await navMenu(page).boundingBox())!;
   const view = await page.evaluate(() => document.documentElement.getBoundingClientRect().width);
-  if (!(await more(page).isVisible())) return;
-  expect(view, `${label}: the text-size buttons fold only under 360 px`).toBeLessThan(360);
-  const mb = (await more(page).boundingBox())!;
-  expect(Math.min(mb.width, mb.height), `${label}: "Text size" is a ${MIN_TAP} px tap target`).toBeGreaterThanOrEqual(MIN_TAP - 0.01);
-  if ((await more(page).getAttribute('aria-expanded')) !== 'true') await more(page).click();
-  await expect(more(page)).toHaveAttribute('aria-expanded', 'true');
-  await expect(down(page), `${label}: folded, A- shows once opened`).toBeVisible();
-  await expect(up(page), `${label}: folded, A+ shows once opened`).toBeVisible();
+  expect(m.x, `${label}: the menu is on screen`).toBeGreaterThanOrEqual(-0.5);
+  expect(m.x + m.width, `${label}: the menu is on screen`).toBeLessThanOrEqual(view + 0.5);
+  expect(await sideways(page), `${label}: the open menu adds no sideways scroll`).toBeLessThanOrEqual(0);
+  for (const [name, b] of [['Decrease text size', down(page)], ['Increase text size', up(page)]] as const) {
+    const bb = (await b.boundingBox())!;
+    expect(Math.min(bb.width, bb.height), `${label}: ${name} is a ${MIN_TAP} px tap target`).toBeGreaterThanOrEqual(MIN_TAP - 0.01);
+    // Tappable: a real tap at its centre lands on it (trial: checks actionability without pressing).
+    if (await b.isEnabled()) await b.click({ trial: true, timeout: 3000 });
+  }
+}
+
+/** Make sure both text-size buttons show: open ☰ (pressing them keeps it open). */
+async function reveal(page: Page, label: string) {
+  if ((await menuBtn(page).getAttribute('aria-expanded')) !== 'true') await menuBtn(page).click();
+  await expect(menuBtn(page)).toHaveAttribute('aria-expanded', 'true');
+  await expect(down(page), `${label}: A- shows in ☰`).toBeVisible();
+  await expect(up(page), `${label}: A+ shows in ☰`).toBeVisible();
 }
 
 /** The stacked layout's tile text sizes (px), Medium, Small and Large tile names. */
@@ -240,7 +261,6 @@ test.describe('the text-size buttons on phones', () => {
           const o = { whole: width >= wholeFrom };
           await phoneBarHolds(page, label, o);
           await buttonsWork(page, label, o);
-          if (width >= 360) await expect(more(page), `${label}: not folded from 360 px up`).toBeHidden();
         }
       }
       const { page: anon, ctx } = await anonPage(browser);
@@ -256,7 +276,6 @@ test.describe('the text-size buttons on phones', () => {
           const o = { whole: width >= wholeFrom };
           await phoneBarHolds(anon, label, o);
           await buttonsWork(anon, label, o);
-          if (width >= 360) await expect(more(anon), `${label}: not folded from 360 px up`).toBeHidden();
         }
       } finally {
         await closeContext(ctx);
@@ -275,6 +294,7 @@ test.describe('the text-size buttons on phones', () => {
       if (editing) await enterEdit(page);
       for (const size of ['20px', '14px']) {
         await page.setViewportSize({ width: 414, height: 800 });
+        await reveal(page, `text ${size}`);
         while ((await rootPx()) !== size) await (size === '20px' ? up(page) : down(page)).click();
         await expect(size === '20px' ? up(page) : down(page), `${size}: at the end of the range`).toBeDisabled();
         for (const width of WIDTHS) {
@@ -284,59 +304,138 @@ test.describe('the text-size buttons on phones', () => {
       }
     }
   });
-  test('folded at 320 (a title that only fits whole that way): the "Text size" button opens the pair below it; a press keeps it open; Escape or a press outside closes it; wider, it unfolds', async ({ page, context }) => {
+  test('☰ at 375 x 812 and at 320 with the largest text: its items in order, its keys, Escape back to ☰, a press outside closes it; wider than a phone there is no ☰', async ({ page, context }) => {
     const d = await phoneDash(page, context, 'Home');
-    await page.setViewportSize({ width: 320, height: 800 });
+    await page.setViewportSize({ width: 375, height: 812 });
     await page.goto(d.path);
     await expect(page.locator('.tab-canvas [data-node-id]').first()).toBeVisible();
-    await expect(more(page), 'folded at 320 with "Home ▾"').toBeVisible();
-    await expect(more(page)).toHaveAttribute('aria-expanded', 'false');
-    // Closed, it names no element to control (the pair is not shown).
-    await expect(more(page)).not.toHaveAttribute('aria-controls');
-    await expect(down(page)).toBeHidden();
-    await expect(up(page)).toBeHidden();
-    await more(page).click();
-    await expect(more(page)).toHaveAttribute('aria-expanded', 'true');
-    await expect(more(page)).toHaveAttribute('aria-controls', (await page.locator('.navbar .text-size-controls').getAttribute('id'))!);
-    await expect(down(page), 'opening moves focus to A-').toBeFocused();
-    await phoneBarHolds(page, 'folded at 320, open');
-    // The pair hangs below the bar, on screen.
-    const bar = (await page.locator('.navbar').boundingBox())!;
-    for (const b of [down(page), up(page)]) expect((await b.boundingBox())!.y, 'below the bar').toBeGreaterThanOrEqual(bar.y + bar.height - 0.5);
+    // The bar: Search, ☰ and the gear on the right; none of the menu's controls.
+    const bar = page.locator('.navbar .nav-right');
+    await expect(bar.getByRole('button', { name: 'Search' })).toBeVisible();
+    await expect(menuBtn(page)).toBeVisible();
+    await expect(bar.getByRole('link', { name: 'Settings' })).toBeVisible();
+    for (const name of ['Theme settings', 'Enter edit mode', 'Help', 'About HOPS', 'Sign out', 'Decrease text size']) {
+      await expect(bar.getByRole('button', { name, exact: true }), `${name} is not in the bar`).toHaveCount(0);
+    }
+    await expect(menuBtn(page)).toHaveAttribute('aria-expanded', 'false');
+    await menuBtn(page).click();
+    await expect(navMenu(page)).toBeVisible();
+    // Its rows, in order (signed in): Text size, Theme, Edit dashboard, Help, About HOPS, Sign out.
+    const rows = await navMenu(page).evaluate((m) =>
+      [...m.children].map((el) => (el.getAttribute('role') === 'group' ? 'Text size' : (el.querySelector('.switcher-name')?.textContent ?? '').trim()))
+    );
+    expect(rows).toEqual(['Text size', 'Theme', 'Edit dashboard', 'Help', 'About HOPS', 'Sign out']);
+    // Each row has its icon.
+    expect(await navMenu(page).locator('.switcher-mark svg').count(), 'an icon on every row').toBe(6);
+    await expect(down(page), 'opening moves focus to the first item').toBeFocused();
+    await menuHolds(page, '375, open');
+    // Text size keeps it open; the arrows move; Escape closes it and focus returns to ☰.
     await up(page).click();
-    await expect(more(page), 'a press keeps it open').toHaveAttribute('aria-expanded', 'true');
+    await expect(navMenu(page), 'a text-size press keeps it open').toBeVisible();
     await down(page).click();
-    await expect(up(page)).toBeVisible();
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('ArrowDown');
+    await expect(navMenu(page).getByRole('menuitem', { name: 'Theme' })).toBeFocused();
     await page.keyboard.press('Escape');
-    await expect(more(page)).toHaveAttribute('aria-expanded', 'false');
-    await expect(more(page), 'Escape returns focus to it').toBeFocused();
-    await expect(up(page)).toBeHidden();
-    await more(page).click();
-    await expect(up(page)).toBeVisible();
+    await expect(navMenu(page)).toBeHidden();
+    await expect(menuBtn(page), 'Escape returns focus to ☰').toBeFocused();
+    // A press outside closes it.
+    await menuBtn(page).click();
+    await expect(navMenu(page)).toBeVisible();
     await page.locator('.tab-canvas').click({ position: { x: 5, y: 5 } });
-    await expect(more(page), 'a press outside closes it').toHaveAttribute('aria-expanded', 'false');
-    await expect(up(page)).toBeHidden();
-    // Escape with focus on the toggle itself closes it too.
-    await more(page).click();
-    await expect(up(page)).toBeVisible();
-    await more(page).focus();
+    await expect(navMenu(page), 'a press outside closes it').toBeHidden();
+    // Theme opens Theme settings.
+    await menuBtn(page).click();
+    await navMenu(page).getByRole('menuitem', { name: 'Theme' }).click();
+    await expect(page.getByRole('dialog', { name: /Theme settings/ })).toBeVisible();
     await page.keyboard.press('Escape');
-    await expect(more(page), 'Escape on the toggle closes it').toHaveAttribute('aria-expanded', 'false');
-    await expect(up(page)).toBeHidden();
-    // Tab out of the pair closes it: A- → A+ (still open) → the next control (closed).
-    await more(page).click();
-    await expect(down(page)).toBeFocused();
-    await page.keyboard.press('Tab');
-    await expect(up(page)).toBeFocused();
-    await expect(more(page), 'tabbing within keeps it open').toHaveAttribute('aria-expanded', 'true');
-    await page.keyboard.press('Tab');
-    await expect(more(page), 'tabbing out closes it').toHaveAttribute('aria-expanded', 'false');
-    await expect(up(page)).toBeHidden();
-    await expect(page.getByRole('button', { name: 'Theme settings' }), 'focus moved on to the next control').toBeFocused();
-    await page.setViewportSize({ width: 360, height: 800 });
-    await expect(more(page), 'unfolded at 360').toBeHidden();
-    await expect(up(page)).toBeVisible();
-    await expect(down(page)).toBeVisible();
+    await expect(page.getByRole('dialog', { name: /Theme settings/ })).toBeHidden();
+    // 320 with the largest text size: the bar and the open menu still hold, no sideways scroll.
+    await setUsableWidth(page, 320, 812);
+    await reveal(page, '320');
+    while (await up(page).isEnabled()) await up(page).click();
+    expect(await page.evaluate(() => getComputedStyle(document.documentElement).fontSize)).toBe('20px');
+    await phoneBarHolds(page, '320, largest text', { whole: true });
+    await closeMenu(page);
+    expect(await sideways(page), '320, largest text: no sideways scroll').toBeLessThanOrEqual(0);
+    await reveal(page, '320');
+    while (await down(page).isEnabled()) await down(page).click();
+    await closeMenu(page);
+    // Wider than a phone: no ☰; the bar's own buttons are back.
+    await page.setViewportSize({ width: 800, height: 812 });
+    await expect(menuBtn(page)).toHaveCount(0);
+    await expect(page.locator('.navbar').getByRole('button', { name: 'Increase text size' })).toBeVisible();
+    await expect(page.locator('.navbar').getByRole('button', { name: 'Theme settings' })).toBeVisible();
+    await expect(page.locator('.navbar').getByRole('button', { name: 'Enter edit mode' })).toBeVisible();
+  });
+
+  test('editing on a phone, from ☰: one ⋯ per tile and folder (no tick box or pencil); ⋯ opens its menu; Tick brings the tick boxes back; 320 with the largest text holds', async ({ page, context }) => {
+    test.setTimeout(120_000);
+    const d = await phoneDash(page, context, 'Home', undefined, true);
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.goto(d.path);
+    await expect(page.locator('.tab-canvas [data-node-id]').first()).toBeVisible();
+    await menuBtn(page).click();
+    await navMenu(page).getByRole('menuitem', { name: 'Edit dashboard' }).click();
+    await expect(page.getByRole('toolbar', { name: 'Editing' })).toBeVisible();
+    await menuBtn(page).click();
+    await expect(navMenu(page).getByRole('menuitem', { name: 'Stop editing' }), 'it now reads Stop editing').toBeVisible();
+    await closeMenu(page);
+    const canvas = page.locator('.tab-canvas');
+    const names = ['Router', 'NAS', 'Printer', 'Media', 'Inside'];
+    for (const n of names) await expect(canvas.getByRole('button', { name: `Options for ${n}`, exact: true }), `⋯ on ${n}`).toBeVisible();
+    await expect(canvas.locator('[data-tick-box]'), 'no tick boxes while nothing is ticked').toHaveCount(0);
+    await expect(canvas.getByRole('button', { name: /^Edit / }), 'no pencils').toHaveCount(0);
+    // ⋯ sits in a tile's top-right corner and never covers its centre (a tap there is the tile's).
+    const hit = await page.evaluate(() => {
+      const out: string[] = [];
+      for (const cell of document.querySelectorAll<HTMLElement>('.tab-canvas .cell[data-node-id]')) {
+        const r = cell.getBoundingClientRect();
+        const at = document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2);
+        if (at?.closest('[data-options-handle]')) out.push(cell.dataset.nodeId ?? '');
+        const b = cell.querySelector('[data-options-handle]')!.getBoundingClientRect();
+        if (b.right > r.right + 0.5 || b.top < r.top - 0.5 || b.left < (r.left + r.right) / 2) out.push(`${cell.dataset.nodeId}: not top right`);
+      }
+      return out;
+    });
+    expect(hit, '⋯ is top right and never over a tile\'s centre').toEqual([]);
+    // ⋯ opens the tile's own menu, on screen.
+    await canvas.getByRole('button', { name: 'Options for Router', exact: true }).click();
+    const tileMenu = page.getByRole('menu', { name: 'Tile actions: Router' });
+    await expect(tileMenu).toBeVisible();
+    const mb = (await tileMenu.boundingBox())!;
+    expect(mb.x).toBeGreaterThanOrEqual(0);
+    expect(mb.x + mb.width).toBeLessThanOrEqual(375.5);
+    await expect(tileMenu.getByRole('menuitem', { name: 'Edit…' })).toBeVisible();
+    await tileMenu.getByRole('menuitem', { name: 'Tick' }).click();
+    await expect(tileMenu).toBeHidden();
+    // Ticked: every tile's and folder's tick box is back, Router's ticked; ⋯ stays.
+    await expect(canvas.getByRole('checkbox', { name: 'Select Router' })).toHaveAttribute('aria-checked', 'true');
+    await expect(canvas.locator('[data-tick-box]')).toHaveCount(names.length);
+    await canvas.getByRole('checkbox', { name: 'Select NAS' }).click();
+    await expect(canvas.getByRole('checkbox', { name: 'Select NAS' })).toHaveAttribute('aria-checked', 'true');
+    await expect(canvas.getByRole('checkbox', { name: 'Select Router' }), 'ticking another keeps the first').toHaveAttribute('aria-checked', 'true');
+    // Unticking both: only the ⋯ buttons again.
+    await canvas.getByRole('checkbox', { name: 'Select Router' }).click();
+    await canvas.getByRole('checkbox', { name: 'Select NAS' }).click();
+    await expect(canvas.locator('[data-tick-box]')).toHaveCount(0);
+    // The folder's ⋯ opens the folder's menu.
+    await canvas.getByRole('button', { name: 'Options for Media', exact: true }).click();
+    await expect(page.getByRole('menu', { name: 'Folder actions: Media' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('menu', { name: 'Folder actions: Media' })).toBeHidden();
+    // 320 with the largest text: still no sideways scroll, every ⋯ shows.
+    await setUsableWidth(page, 320, 812);
+    await reveal(page, 'edit 320');
+    while (await up(page).isEnabled()) await up(page).click();
+    await closeMenu(page);
+    await expect.poll(() => sideways(page), { message: 'editing at 320, largest text: no sideways scroll' }).toBeLessThanOrEqual(0);
+    for (const n of names) await expect(canvas.getByRole('button', { name: `Options for ${n}`, exact: true })).toBeVisible();
+    await phoneBarHolds(page, 'editing at 320, largest text');
+    await closeMenu(page);
+    await reveal(page, 'edit 320');
+    while (await down(page).isEnabled()) await down(page).click();
+    await closeMenu(page);
   });
   test('the title hidden: signed in, the compact switcher and both text-size buttons fit at 320–414, view and edit', async ({ page, context }) => {
     test.setTimeout(120_000);
@@ -358,21 +457,22 @@ test.describe('the text-size buttons on phones', () => {
     }
   });
   test('a shortened title is never silent: its full text is the tooltip — signed in (the switcher) and signed out', async ({ page, context, browser }) => {
-    const d = await phoneDash(page, context, 'v3 Showcase');
+    // (Long enough to be shortened at 360 beside the phone's controls.)
+    const d = await phoneDash(page, context, 'v3 Showcase of everything');
     await page.setViewportSize({ width: 360, height: 800 });
     await page.goto(d.path);
     await expect(page.locator('.tab-canvas [data-node-id]').first()).toBeVisible();
-    const sw = page.locator('.navbar').getByRole('button', { name: 'v3 Showcase — switch dashboard', exact: true });
-    await expect(sw).toHaveAttribute('title', 'v3 Showcase — switch dashboard');
+    const sw = page.locator('.navbar').getByRole('button', { name: 'v3 Showcase of everything — switch dashboard', exact: true });
+    await expect(sw).toHaveAttribute('title', 'v3 Showcase of everything — switch dashboard');
     const cut = await page.locator('.navbar .title-text').evaluate((e) => e.scrollWidth > e.clientWidth + 0.5);
     expect(cut, 'shortened at 360 signed in (else this test proves nothing)').toBe(true);
-    await expect(page.locator('.navbar .title-text')).toHaveAttribute('title', 'v3 Showcase');
+    await expect(page.locator('.navbar .title-text')).toHaveAttribute('title', 'v3 Showcase of everything');
     const { page: anon, ctx } = await anonPage(browser);
     try {
       await anon.setViewportSize({ width: 360, height: 800 });
       await anon.goto(d.path);
-      await expect(anon.locator('.navbar .center-title')).toHaveAttribute('title', 'v3 Showcase');
-      await expect(anon.locator('.navbar .title-text')).toHaveAttribute('title', 'v3 Showcase');
+      await expect(anon.locator('.navbar .center-title')).toHaveAttribute('title', 'v3 Showcase of everything');
+      await expect(anon.locator('.navbar .title-text')).toHaveAttribute('title', 'v3 Showcase of everything');
       expect(await anon.locator('.navbar .title-text').evaluate((e) => e.scrollWidth > e.clientWidth + 0.5), 'shortened at 360 signed out').toBe(true);
     } finally {
       await closeContext(ctx);

@@ -158,7 +158,12 @@ test('320 px, edit mode, 8 levels deep: the bar with the note keeps its tick box
 	}
 	const bar = page.locator(`[data-folder-bar="${p}-L8"]`);
 	await expect(bar.locator(`[data-more-pages="${p}-L8"]`)).toBeVisible();
+	// On a phone (Task 91) a tick box shows once something is ticked: tick it from its ⋯ menu.
+	await expect(bar.locator(':scope > .icon-slot > [data-tick-box]')).toHaveCount(0);
+	await bar.getByRole('button', { name: 'Options for Level 8', exact: true }).click();
+	await page.getByRole('menu', { name: 'Folder actions: Level 8' }).getByRole('menuitem', { name: 'Tick' }).click();
 	const tick = bar.locator(':scope > .icon-slot > [data-tick-box]');
+	await expect(tick).toHaveAttribute('aria-checked', 'true');
 	await expect(tick).toHaveAttribute('aria-label', 'Select Level 8');
 	await settled(bar);
 	const tb = (await tick.boundingBox())!;

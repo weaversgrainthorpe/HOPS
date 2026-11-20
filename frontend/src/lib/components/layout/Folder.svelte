@@ -96,9 +96,9 @@
   import {
     closeInPlace, dragLayerOn, dragOpenLayer as dragLayer, inPlacePagesFor, openInPlace, openInPlaceFor, setDragPage, setInPlacePage
   } from '$lib/stores/openInPlace';
-  import { selectedNodes, toggleNode } from '$lib/stores/nodeSelection';
+  import { selectedNodes, ticking, toggleNode } from '$lib/stores/nodeSelection';
   import { cutIds } from '$lib/stores/nodeClipboard';
-  import { editorMenu, openDialog, openMenu, menuPointFor, type MenuTarget } from '$lib/editor/editorUi';
+  import { canvasStacked, editorMenu, openDialog, openMenu, openNodeMenuAt, menuPointFor, type MenuTarget } from '$lib/editor/editorUi';
   import { get } from 'svelte/store';
   import { displaySize, makeFolderBigEnough, setDisplay } from '$lib/editor/editorActions';
   import { counted } from '$lib/editor/selection';
@@ -211,6 +211,13 @@
   };
   /** Every item edits the same way: the handle and a double-click open the folder dialog. */
   const edit = () => openDialog({ kind: 'folder', id: folder.id });
+  /**
+   * Editing on a phone (Task 91): the folder's one ⋯ (in its pencil's place) opens its menu at the button, and its
+   * tick box shows only while something is ticked (its icon shows in its slot meanwhile, as in view mode).
+   */
+  const phoneEdit = $derived(editing && $canvasStacked);
+  const showTicks = $derived(!phoneEdit || $ticking);
+  const onHandle = (b: HTMLElement) => (phoneEdit ? openNodeMenuAt(b, folder.id) : edit());
   const dragging = $derived(editing && ($drag?.ids.includes(folder.id) ?? false));
   /** One of its own handles is held (the drag layer draws its maximum then). */
   const resizingThis = $derived(editing && $drag?.resize?.id === folder.id);
@@ -991,10 +998,11 @@
      mode; in edit mode its tick box takes that place and the name starts after it (the owner accepted this). -->
 {#snippet iconSlot(tab: boolean, compact = false)}
   {@const hasIcon = folder.showTitle !== false && !!(folder.iconUrl || folder.icon)}
-  {#if hasIcon || editing}
-    <span class="icon-slot" class:tab-slot={tab} class:compact class:no-icon={!hasIcon} class:editing>
+  {@const ticks = editing && showTicks}
+  {#if hasIcon || ticks}
+    <span class="icon-slot" class:tab-slot={tab} class:compact class:no-icon={!hasIcon} class:editing={ticks}>
       {#if hasIcon}{@render headerIcon(folder, tab, compact)}{/if}
-      {#if editing}<TickBox id={folder.id} name={boxName} checked={selected} placement="inline" />{/if}
+      {#if ticks}<TickBox id={folder.id} name={boxName} checked={selected} placement="inline" />{/if}
     </span>
   {/if}
 {/snippet}
@@ -1188,7 +1196,7 @@
         <!-- No room for its ‹ › (a deep chain on the narrowest phone): the note, in place of its icon, name and
              arrows; a tap shows the next page. Its close stays. In edit mode its tick box is still there, first
              (as a folder with no icon: the note starts after it), so the folder can always be ticked (R11). -->
-        {#if editing}
+        {#if editing && showTicks}
           <span class="icon-slot no-icon editing"><TickBox id={folder.id} name={boxName} checked={selected} placement="inline" /></span>
         {/if}
         <button
@@ -1220,7 +1228,7 @@
       {/if}
       <!-- The edit handle's slot, in view mode too (empty), so the bar is laid out the same in both modes. -->
       <span class="handle-slot">
-        {#if editing}<EditHandle name={folder.name} onEdit={edit} placement="inline" />{/if}
+        {#if editing}<EditHandle name={folder.name} onEdit={onHandle} options={phoneEdit} placement="inline" />{/if}
       </span>
       <!-- After the edit handle's slot: the handle (drawn leftwards from it) never covers the notes or the arrows. -->
       {#if block}
@@ -1430,8 +1438,8 @@
         <span id="resize-hint-{folder.id}" class="sr-only">{COLLAPSED_HINT}</span>
       {/if}
       <!-- A sibling of the tile (never inside it): ticking never also opens the folder. -->
-      <TickBox id={folder.id} name={boxName} checked={selected} placement="tile" />
-      <EditHandle name={folder.name} onEdit={edit} />
+      {#if showTicks}<TickBox id={folder.id} name={boxName} checked={selected} placement="tile" />{/if}
+      <EditHandle name={folder.name} onEdit={onHandle} options={phoneEdit} />
     {/if}
     {#if hasDesc}
       <span id={descId} class="sr-only">{folder.description}</span>
@@ -1507,7 +1515,7 @@
            (never over the failed-background warning, the controls or an inner item, and taking no layout
            space). In view mode too, empty, so the bar's gaps are the same in both modes. -->
       <span class="handle-slot">
-        {#if editing}<EditHandle name={folder.name} onEdit={edit} placement="inline" />{/if}
+        {#if editing}<EditHandle name={folder.name} onEdit={onHandle} options={phoneEdit} placement="inline" />{/if}
       </span>
       <!-- After the handle's slot, as the box's notes: the handle (drawn leftwards from it) never covers them. -->
       {@render lookNotes(folder, 'bar-note')}

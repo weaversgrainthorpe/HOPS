@@ -35,7 +35,8 @@ export const editorMenu = writable<MenuRequest | null>(null);
 
 /**
  * The editing canvas is in the phone (stacked) layout: no resize handles;
- * the toolbar shows a one-line hint. TabCanvas sets it while editing.
+ * the toolbar shows a one-line hint; each tile and folder shows one ⋯ (its menu) in place of
+ * its pencil, and its tick box only while something is ticked (Task 91). TabCanvas sets it while editing.
  */
 export const canvasStacked = writable(false);
 
@@ -71,6 +72,12 @@ export function ownsTarget(el: Element, target: EventTarget | null): boolean {
   if (!(target instanceof Element)) return false;
   const n = target.closest('[data-node-id]');
   return !n || n === el || !el.contains(n);
+}
+
+/** Opens item `id`'s menu just below the button that asked for it (a phone's ⋯, Task 91). */
+export function openNodeMenuAt(button: Element, id: string): void {
+  const r = button.getBoundingClientRect();
+  openMenu({ x: r.left, y: r.bottom + 4, target: { kind: 'node', id } });
 }
 
 /** Viewport position for a menu opened from the keyboard (no pointer position): the element's corner. */

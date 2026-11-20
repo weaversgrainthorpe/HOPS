@@ -459,11 +459,11 @@ test.describe('multi-select on a computer', () => {
 });
 
 test.describe('multi-select on a 390 x 844 phone', () => {
-  // The pencil is hidden at 480px and narrower (phones are for viewing), so editing starts on a
-  // wider touch screen and the window is then narrowed to 390 x 844, still editing.
+  // Editing starts on a wider touch screen and the window is then narrowed to 390 x 844, still editing
+  // (on a phone, Edit is also in the bar's ☰ menu: phone-text-size.spec.ts).
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 820, height: 1180 } });
 
-  test('phone width 390x844: tick boxes visible, the bar scrolls sideways without moving tiles or covering row 1, tap tick toggles', async ({ page, context }) => {
+  test('phone width 390x844: ⋯ › Tick starts ticking and the tick boxes show, the bar scrolls sideways without moving tiles or covering row 1, tap tick toggles', async ({ page, context }) => {
     // The bar is one row, at most 28px tall, that scrolls sideways; it covers nothing of the first
     // row and takes no layout room, so nothing moves under the finger.
     const f = await importDash(page, context, 'Phone', (id) => [
@@ -490,12 +490,16 @@ test.describe('multi-select on a 390 x 844 phone', () => {
       prev = cur;
       return same;
     }, { message: 'the layout settles after the resize' }).toBe(true);
-    // Tick boxes are always shown on touch, without any hover.
-    for (const id of all) await expect(tickBox(page, id)).toHaveCSS('opacity', '1');
+    // A phone (Task 91): one ⋯ per tile and no tick box while nothing is ticked.
+    await expect(page.locator('.tab-canvas [data-tick-box]')).toHaveCount(0);
+    for (const name of ['Alpha', 'Bravo', 'Charlie', 'Delta']) await expect(page.getByRole('button', { name: `Options for ${name}`, exact: true })).toBeVisible();
     const before = await Promise.all(all.map((id) => box(node(page, id))));
 
-    await tickBox(page, f.id('a')).tap();
+    // ⋯ › Tick ticks it; then every tile's tick box shows (always, on touch, without any hover).
+    await page.getByRole('button', { name: 'Options for Alpha', exact: true }).tap();
+    await page.getByRole('menu', { name: 'Tile actions: Alpha' }).getByRole('menuitem', { name: 'Tick' }).tap();
     await expect(tickBox(page, f.id('a'))).toHaveAttribute('aria-checked', 'true');
+    for (const id of all) await expect(tickBox(page, id)).toHaveCSS('opacity', '1');
     await expect(selectionBar(page)).toContainText('1 selected');
     await tickBox(page, f.id('b')).tap();
     await expect(tickBox(page, f.id('b'))).toHaveAttribute('aria-checked', 'true');
@@ -542,6 +546,8 @@ test.describe('multi-select on a 390 x 844 phone', () => {
     await expect(selectionBar(page)).toContainText('1 selected');
     await tickBox(page, f.id('b')).tap();
     await expect(selectionBar(page)).toHaveCount(0);
+    // Nothing ticked: only the ⋯ buttons again.
+    await expect(page.locator('.tab-canvas [data-tick-box]')).toHaveCount(0);
     expect(errors).toEqual([]);
   });
 });

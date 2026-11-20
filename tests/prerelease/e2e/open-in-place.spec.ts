@@ -595,7 +595,7 @@ for (const vp of [{ width: 390, height: 844 }, { width: 700, height: 900 }]) {
       await page.goto(d.path);
       await expect(node(page, d.id('svc'))).toBeVisible();
       if (vp.width <= 480) {
-        // A phone: view only — no edit control at all (unchanged).
+        // A phone: no pencil in the bar (editing is in its ☰ menu, Task 91: phone-menu.spec).
         await expect(page.locator('[aria-label="Enter edit mode"]')).toBeHidden();
         return;
       }

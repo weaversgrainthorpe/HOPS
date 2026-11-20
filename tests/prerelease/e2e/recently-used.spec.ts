@@ -76,7 +76,12 @@ async function open(page: Page, target: ReturnType<Page['locator']>): Promise<st
 const openTile = (page: Page, name: string) => open(page, tileNamed(page, name).locator('button.entry'));
 
 async function setShowRecent(page: Page, on: boolean) {
-  await page.getByRole('button', { name: 'Theme settings' }).click();
+  // On a phone, Theme is in the bar's ☰ menu (Task 91).
+  const menu = page.locator('.navbar').getByRole('button', { name: 'Menu', exact: true });
+  if (await menu.isVisible()) {
+    await menu.click();
+    await page.locator('.navbar').getByRole('menuitem', { name: 'Theme' }).click();
+  } else await page.getByRole('button', { name: 'Theme settings' }).click();
   const dlg = page.getByRole('dialog', { name: 'Theme settings' });
   const box = dlg.getByRole('checkbox', { name: 'Show recently used' });
   if (on) await box.check();

@@ -89,7 +89,8 @@ test.describe('the signed-out buttons', () => {
       await expect(phone.getByRole('heading', { name: d.name })).toBeVisible();
       await expect(pencil(phone)).toHaveCount(0);
       await expect(gear(phone)).toHaveCount(0);
-      await expect(phone.getByRole('button', { name: 'Text size' }).or(phone.getByRole('button', { name: 'Increase text size' })).first()).toBeVisible();
+      // Text size stays reachable: in the phone's ☰ menu.
+      await expect(phone.getByRole('button', { name: 'Menu', exact: true })).toBeVisible();
 
       // The way back in: the address itself.
       await anon.goto('/settings');

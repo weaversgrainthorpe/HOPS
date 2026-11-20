@@ -160,7 +160,7 @@ test('the theme button on Settings changes the one theme: Settings and dashboard
   await expect(page.locator('html')).toHaveAttribute('data-theme', other.toLowerCase());
 });
 
-for (const width of [375, 320]) test(`${width} px: Settings' bar fits with the text-size and theme buttons in it`, async ({ page }) => {
+for (const width of [375, 320]) test(`${width} px: Settings' bar fits, with text size and theme in its ☰ menu`, async ({ page }) => {
   await page.setViewportSize({ width, height: 812 });
   await open(page, '/settings/dashboards', 'Dashboards');
   // A phone's page width (its scrollbar overlays the page).
@@ -171,7 +171,7 @@ for (const width of [375, 320]) test(`${width} px: Settings' bar fits with the t
       const b = el.getBoundingClientRect();
       return b.width > 0 && b.height > 0 && getComputedStyle(el).visibility !== 'hidden';
     };
-    const pieces = [...document.querySelectorAll('.navbar .logo img, .navbar .nav-right > :not(.text-size), .navbar .text-size-more, .navbar .text-size-btn')]
+    const pieces = [...document.querySelectorAll('.navbar .logo img, .navbar .nav-right > *, .navbar .nav-menu-btn')]
       .filter(shown)
       .map((el) => {
         const b = el.getBoundingClientRect();
@@ -181,23 +181,22 @@ for (const width of [375, 320]) test(`${width} px: Settings' bar fits with the t
     for (let i = 0; i < pieces.length; i++)
       for (let j = i + 1; j < pieces.length; j++) {
         const a = pieces[i], c = pieces[j];
+        if (a.n.includes('nav-menu') || c.n.includes('nav-menu')) continue; // ☰'s own wrapper holds ☰
         if (Math.min(a.r, c.r) - Math.max(a.l, c.l) > 0.5 && Math.min(a.b, c.b) - Math.max(a.t, c.t) > 0.5) overlaps.push(`${a.n} / ${c.n}`);
       }
     return { pieces, overlaps, view: document.documentElement.getBoundingClientRect().width };
   });
-  expect(r.pieces.filter((p) => /text size/i.test(p.n)).length, 'the text-size buttons are in the bar').toBeGreaterThanOrEqual(1);
-  expect(r.pieces.some((p) => p.n === 'Theme settings'), 'Theme settings is in the bar').toBe(true);
+  expect(r.pieces.some((p) => p.n === 'Menu'), '☰ is in the bar').toBe(true);
   for (const p of r.pieces) {
     expect(p.l, `${p.n}: inside the window`).toBeGreaterThanOrEqual(-0.5);
     expect(p.r, `${p.n}: inside the window`).toBeLessThanOrEqual(r.view + 0.5);
   }
   expect(r.overlaps, 'nothing in the bar overlaps').toEqual([]);
-  // Both text-size buttons are reachable: in the bar, or (folded, under 360 px only) behind "Text size".
-  const folded = await bar(page).getByRole('button', { name: 'Text size', exact: true }).isVisible();
-  if (width >= 360) expect(folded, 'not folded from 360 px up').toBe(false);
-  if (folded) await bar(page).getByRole('button', { name: 'Text size', exact: true }).click();
-  await expect(down(page)).toBeVisible();
-  await expect(up(page)).toBeVisible();
-  await up(page).click();
+  // Text size and Theme are in ☰, and work there.
+  await bar(page).getByRole('button', { name: 'Menu', exact: true }).click();
+  const menu = bar(page).getByRole('menu', { name: 'Menu' });
+  await expect(menu.getByRole('menuitem', { name: 'Theme' })).toBeVisible();
+  await expect(menu.getByRole('menuitem', { name: 'Decrease text size' })).toBeVisible();
+  await menu.getByRole('menuitem', { name: 'Increase text size' }).click();
   await expect.poll(() => page.evaluate(() => document.documentElement.style.fontSize), { message: 'A↑ works on Settings' }).toBe('18px');
 });

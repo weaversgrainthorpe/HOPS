@@ -196,7 +196,7 @@ test.describe('the header', () => {
     await expect(page.locator('.navbar .logo')).toBeVisible();
     await headerHolds(page, all); // phones too: the switcher, no link row
     await expect(page.getByRole('link', { name: 'Settings' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Enter edit mode' })).toBeHidden(); // phones: no editing (existing rule)
+    await expect(page.getByRole('button', { name: 'Enter edit mode' })).toBeHidden(); // phones: no pencil in the bar (editing is in its ☰ menu)
     // Every text size (the A buttons scale the whole page), view and edit mode.
     for (const size of ['default', 'largest']) {
       if (size === 'largest') {

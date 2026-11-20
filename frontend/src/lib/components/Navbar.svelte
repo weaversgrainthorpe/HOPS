@@ -212,9 +212,9 @@
   }
   // A press anywhere outside the title and its menu closes it.
   function onWindowPointerDown(e: PointerEvent) {
-    if (textSizeOpen) {
+    if (navMenuOpen) {
       const t = e.target as Node | null;
-      if (!(t && textSizeWrap?.contains(t))) closeTextSize();
+      if (!(t && (navMenuBtn?.contains(t) || navMenuEl?.contains(t)))) closeNavMenu();
     }
     if (!switcherOpen) return;
     const t = e.target as Node | null;
@@ -267,13 +267,11 @@
   // it; controls are never dropped for a centring that cannot happen. Measured on the bar's own width (a window resize) and whenever what it holds changes; all before
   // the next paint (a ResizeObserver callback, then microtasks), so no level flashes. The bar's width
   // never depends on the level, so this never loops. Nothing is hidden or moved into a menu but the
-  // levels' own (least useful first); the text-size buttons never hide. The last level (CSS .c8) is a
-  // phone's narrowest screens only (under 360 px): the two text-size buttons fold into one "Text size"
-  // button that opens them in a small menu. It is taken only when it makes the title whole; when even
-  // it cannot, the bar stays at the level before it, the buttons in the bar — unless the bar would then
-  // spill sideways (a title shortened to its least, beside every control) and folding stops that.
-  const MAX_COMPACT = 8;
-  const FOLDED = 8;
+  // levels' own (least useful first); the text-size buttons never hide from a wider screen's bar. On a
+  // phone (480 px and narrower, Task 91) the text size, theme, edit, Help, About and Sign out live in the
+  // ☰ menu instead (text size always there, so a user who enlarged the text can always make it smaller);
+  // the levels then only take the gaps, the version and the title's size.
+  const MAX_COMPACT = 7;
   let navContentEl = $state<HTMLElement | null>(null);
   let titleEl = $state<HTMLElement | null>(null);
   let compact = $state(0);
@@ -315,31 +313,23 @@
         fitAgain = false;
         let best = -1;
         let fallback = -1;
-        let lastSpills = false;
-        let foldedSpills = true;
         for (let level = 0; level <= MAX_COMPACT; level++) {
           compact = level;
           await tick();
-          const { fits, centred, spills } = barState();
+          const { fits, centred } = barState();
           if (fits && centred) {
             best = level;
             break;
           }
           if (fits && fallback < 0) fallback = level;
-          if (level === FOLDED - 1) lastSpills = spills;
-          if (level === FOLDED) foldedSpills = spills;
         }
-        // Nothing fits: the last unfolded level, the title shortened — folded only if that alone keeps
-        // the bar from spilling sideways (and only where the fold exists: under 360 px).
-        const lastResort = lastSpills && !foldedSpills ? FOLDED : FOLDED - 1;
-        const pick = best >= 0 ? best : fallback >= 0 ? fallback : lastResort;
+        // Nothing fits: the last level, the title shortened.
+        const pick = best >= 0 ? best : fallback >= 0 ? fallback : MAX_COMPACT;
         if (compact !== pick) {
           compact = pick;
           await tick();
         }
       } while (fitAgain);
-      // Unfolded (a wider screen, or room again at a lower level): the folded menu has nothing to show.
-      if (!isFolded()) textSizeOpen = false;
     } finally {
       fitting = false;
       measuring = false;
@@ -366,53 +356,110 @@
       fonts.removeEventListener('loadingdone', refit);
     };
   });
-  // ---- the folded text-size buttons (.c8, under 360 px): the "Text size" button opens them below it,
-  // focus moving to A- (A+ when A- is disabled); a press outside, Escape, Tab out of them or the bar
-  // unfolding closes them. Pressing one keeps them open (a user often steps more than once).
-  let textSizeOpen = $state(false);
-  let textSizeWrap = $state<HTMLElement | null>(null);
-  let textSizeMoreBtn = $state<HTMLButtonElement | null>(null);
-  /** Folded: the bar is at the fold level and the "Text size" button shows (a phone under 360 px). */
-  function isFolded() {
-    return !!textSizeMoreBtn && textSizeMoreBtn.getClientRects().length > 0;
-  }
-  function closeTextSize(refocus = false) {
-    if (!textSizeOpen) return;
-    textSizeOpen = false;
-    if (refocus) textSizeMoreBtn?.focus();
-  }
-  async function toggleTextSize() {
-    if (!isFolded()) {
-      textSizeOpen = false;
-      return;
-    }
-    textSizeOpen = !textSizeOpen;
-    if (!textSizeOpen) return;
+  // ---- phones (480 px and narrower, the bar's phone width): one ☰ menu (Task 91) holds Text size, Theme,
+  // Edit, Help, About and Sign out, so the bar keeps only the logo, the status dot, the title, Home/Away,
+  // Search, ☰ and the gear. It copies the dashboard switcher above: Enter, Space or ArrowDown opens it on its
+  // first item (ArrowUp on the last); the arrows, Home and End move (wrapping); Escape closes it and focus
+  // returns to ☰; Tab, a press outside, another page or a wider screen closes it. The text-size buttons
+  // keep it open (a user often steps more than once); every other item closes it and acts.
+  const PHONE_QUERY = '(max-width: 480px)';
+  const phoneQuery = typeof window !== 'undefined' && typeof window.matchMedia === 'function' ? window.matchMedia(PHONE_QUERY) : null;
+  let phone = $state(phoneQuery?.matches ?? false);
+  $effect(() => {
+    if (!phoneQuery) return;
+    const on = () => (phone = phoneQuery.matches);
+    on();
+    phoneQuery.addEventListener?.('change', on);
+    return () => phoneQuery.removeEventListener?.('change', on);
+  });
+  let navMenuOpen = $state(false);
+  let navMenuBtn = $state<HTMLButtonElement | null>(null);
+  let navMenuEl = $state<HTMLElement | null>(null);
+  /** Keeps the open menu on screen: px it is moved sideways from its place under ☰. */
+  let navMenuShift = $state(0);
+  const navMenuItems = () =>
+    Array.from(navMenuEl?.querySelectorAll<HTMLElement>('[role="menuitem"]:not(:disabled)') ?? []);
+  async function openNavMenu(focus: 'first' | 'last') {
+    navMenuShift = 0;
+    navMenuOpen = true;
     await tick();
-    const first = [...(textSizeWrap?.querySelectorAll<HTMLButtonElement>('.text-size-btn') ?? [])].find((b) => !b.disabled);
-    first?.focus();
+    if (navMenuEl) {
+      const r = navMenuEl.getBoundingClientRect();
+      const view = document.documentElement.clientWidth;
+      const margin = 8;
+      if (r.left < margin) navMenuShift = margin - r.left;
+      else if (r.right > view - margin) navMenuShift = Math.max(margin - r.left, view - margin - r.right);
+    }
+    const items = navMenuItems();
+    (focus === 'last' ? items[items.length - 1] : items[0])?.focus();
   }
-  // Focus leaving the toggle and its pair (Tab past A+, or Shift+Tab before the toggle) closes it.
-  function onTextSizeFocusOut(e: FocusEvent) {
-    const to = e.relatedTarget as Node | null;
-    if (textSizeOpen && to && !textSizeWrap?.contains(to)) closeTextSize();
+  function closeNavMenu(refocus = false) {
+    if (!navMenuOpen) return;
+    navMenuOpen = false;
+    if (refocus) navMenuBtn?.focus();
   }
-  function onTextSizeKey(e: KeyboardEvent) {
-    if (e.key === 'Escape' && textSizeOpen) {
+  function onNavMenuBtnKey(e: KeyboardEvent) {
+    if (e.key === 'ArrowDown' || e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
       e.stopPropagation();
-      closeTextSize(true);
+      void openNavMenu('first');
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      e.stopPropagation();
+      void openNavMenu('last');
+    } else if (e.key === 'Escape' && navMenuOpen) {
+      e.preventDefault();
+      e.stopPropagation();
+      closeNavMenu(true);
     }
   }
-  // Going to another page closes it.
+  function onNavMenuKey(e: KeyboardEvent) {
+    const items = navMenuItems();
+    const at = items.indexOf(document.activeElement as HTMLElement);
+    // The menu's keys are its own (the page's shortcuts, e.g. arrow-key tile moves, never see them).
+    const go = (i: number) => {
+      e.preventDefault();
+      e.stopPropagation();
+      items[(i + items.length) % items.length]?.focus();
+    };
+    if (e.key === 'ArrowDown') go(at + 1);
+    else if (e.key === 'ArrowUp') go(at - 1);
+    else if (e.key === 'Home') go(0);
+    else if (e.key === 'End') go(items.length - 1);
+    else if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      closeNavMenu(true);
+    } else if (e.key === 'Enter' || e.key === ' ') {
+      e.stopPropagation(); // the button's own Enter and Space press it
+    } else if (e.key === 'Tab') closeNavMenu();
+  }
+  /** A menu item that acts: the menu closes first. */
+  function fromMenu(run: () => unknown) {
+    return () => {
+      closeNavMenu();
+      void run();
+    };
+  }
+  // A disabled text-size button can't hold focus: at the end of the range, focus moves to the other one.
+  function textSizeFromMenu(step: () => void) {
+    step();
+    void tick().then(() => {
+      if (navMenuOpen && document.activeElement instanceof HTMLButtonElement && document.activeElement.disabled) navMenuItems()[0]?.focus();
+    });
+  }
+  // Going to another page, or a screen wider than a phone (no ☰), closes it.
   $effect(() => {
     void currentPath;
-    untrack(() => closeTextSize());
+    untrack(() => closeNavMenu());
+  });
+  $effect(() => {
+    if (!phone) untrack(() => closeNavMenu());
   });
 
   // What the bar holds: edit mode, signed in or not, the page, the title, the text size.
   $effect(() => {
-    void [$editMode, $isAuthenticated, buttonsHidden, showGear, isDashboardPage, showLeft, showCenter, leftText, titleText, showSwitcher, $textSize, showAway, $awayMode];
+    void [$editMode, $isAuthenticated, buttonsHidden, showGear, isDashboardPage, showLeft, showCenter, leftText, titleText, showSwitcher, $textSize, showAway, $awayMode, phone];
     untrack(() => void fitBar());
   });
 </script>
@@ -429,7 +476,6 @@
     class:c5={compact >= 5}
     class:c6={compact >= 6}
     class:c7={compact >= 7}
-    class:c8={compact >= 8}
     class:measuring
     bind:this={navContentEl}
   >
@@ -546,24 +592,133 @@
         </span>
       </button>
 
+      {#if phone}
+        <!-- A phone: one ☰ menu for Text size, Theme, Edit, Help, About and Sign out (Task 91). Its look and keys
+             are the dashboard switcher's. -->
+        <div class="nav-menu">
+          <button
+            type="button"
+            class="nav-menu-btn"
+            bind:this={navMenuBtn}
+            aria-label="Menu"
+            title="Menu"
+            aria-haspopup="menu"
+            aria-expanded={navMenuOpen}
+            aria-controls={navMenuOpen ? 'nav-phone-menu' : undefined}
+            onclick={() => (navMenuOpen ? closeNavMenu() : void openNavMenu('first'))}
+            onkeydown={onNavMenuBtnKey}
+          >
+            <span class="icon-wrapper">
+              <Icon icon="mdi:menu" width="32" height="32" />
+            </span>
+            {#if newerDot}
+              <!-- About's dot, on ☰ too: a newer HOPS is out. -->
+              <span class="newer-dot" data-testid="menu-newer-dot" aria-hidden="true"></span>
+            {/if}
+          </button>
+          {#if navMenuOpen}
+            <!-- svelte-ignore a11y_interactive_supports_focus -->
+            <div
+              class="switcher-menu nav-menu-list"
+              id="nav-phone-menu"
+              role="menu"
+              aria-label="Menu"
+              style:--menu-shift="{navMenuShift}px"
+              bind:this={navMenuEl}
+              onkeydown={onNavMenuKey}
+            >
+              <div class="switcher-item nav-menu-row" role="group" aria-label="Text size: {textSizeConfigs[$textSize].label}">
+                <span class="switcher-mark" aria-hidden="true"><Icon icon="mdi:format-size" width="18" height="18" /></span>
+                <span class="switcher-name">Text size</span>
+                <span class="text-size-controls" title="Text size: {textSizeConfigs[$textSize].label}">
+                  <button
+                    type="button"
+                    role="menuitem"
+                    tabindex="-1"
+                    onclick={() => textSizeFromMenu(decreaseTextSize)}
+                    class="text-size-btn"
+                    disabled={!canDecrease($textSize)}
+                    aria-label="Decrease text size"
+                    title="Decrease text size"
+                  >
+                    <span class="text-size-icon small">A</span>
+                    <Icon icon="mdi:arrow-down" width="10" height="10" class="text-size-arrow" />
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    tabindex="-1"
+                    onclick={() => textSizeFromMenu(increaseTextSize)}
+                    class="text-size-btn"
+                    disabled={!canIncrease($textSize)}
+                    aria-label="Increase text size"
+                    title="Increase text size"
+                  >
+                    <span class="text-size-icon large">A</span>
+                    <Icon icon="mdi:arrow-up" width="10" height="10" class="text-size-arrow" />
+                  </button>
+                </span>
+              </div>
+              <button type="button" role="menuitem" tabindex="-1" class="switcher-item nav-menu-item" onclick={fromMenu(() => (showThemePicker = true))}>
+                <span class="switcher-mark" aria-hidden="true"><Icon icon={themeIcon} width="18" height="18" /></span>
+                <span class="switcher-name">Theme</span>
+              </button>
+              {#if showPencil && ($isAuthenticated || $editMode)}
+                <button
+                  type="button"
+                  role="menuitem"
+                  tabindex="-1"
+                  class="switcher-item nav-menu-item"
+                  aria-disabled={$editEntry?.busy === true}
+                  aria-busy={$editEntry?.busy === true}
+                  title={$editEntry?.busy ? 'Loading the other dashboards…' : undefined}
+                  onclick={() => {
+                    if ($editEntry?.busy) return;
+                    closeNavMenu();
+                    handlePencil();
+                  }}
+                >
+                  <span class="switcher-mark" aria-hidden="true">
+                    {#if $editEntry?.busy}
+                      <Icon icon="mdi:loading" width="18" height="18" class="spin" />
+                    {:else}
+                      <Icon icon={$editMode ? 'mdi:pencil-off' : 'mdi:pencil'} width="18" height="18" />
+                    {/if}
+                  </span>
+                  <span class="switcher-name">{$editMode ? 'Stop editing' : 'Edit dashboard'}</span>
+                </button>
+              {/if}
+              {#if $isAuthenticated}
+                <button type="button" role="menuitem" tabindex="-1" class="switcher-item nav-menu-item" onclick={fromMenu(() => (showHelp = true))}>
+                  <span class="switcher-mark" aria-hidden="true"><Icon icon="mdi:help-circle-outline" width="18" height="18" /></span>
+                  <span class="switcher-name">Help</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  tabindex="-1"
+                  class="switcher-item nav-menu-item"
+                  aria-label={newerDot ? ABOUT_LABEL_NEWER : ABOUT_LABEL}
+                  title={newerDot ? ABOUT_LABEL_NEWER : undefined}
+                  onclick={fromMenu(() => (showAbout = true))}
+                >
+                  <span class="switcher-mark" aria-hidden="true"><Icon icon="mdi:information-outline" width="18" height="18" /></span>
+                  <span class="switcher-name">{ABOUT_LABEL}</span>
+                  {#if newerDot}<span class="menu-dot" aria-hidden="true"></span>{/if}
+                </button>
+                <button type="button" role="menuitem" tabindex="-1" class="switcher-item nav-menu-item" onclick={fromMenu(handleLogout)}>
+                  <span class="switcher-mark" aria-hidden="true"><Icon icon="mdi:logout" width="18" height="18" /></span>
+                  <span class="switcher-name">Sign out</span>
+                </button>
+              {/if}
+            </div>
+          {/if}
+        </div>
+      {:else}
       <!-- Text size and theme: on every page the bar is on, Settings included (Task 40) — the same choice
            (this browser's) everywhere, so Settings follows them too. -->
-      <!-- svelte-ignore a11y_no_static_element_interactions -->
-      <div class="text-size" class:open={textSizeOpen} bind:this={textSizeWrap} onkeydown={onTextSizeKey} onfocusout={onTextSizeFocusOut}>
-        <!-- Folded (a phone under 360 px, .c8): one button that opens the two below it. -->
-        <button
-          type="button"
-          class="text-size-more"
-          bind:this={textSizeMoreBtn}
-          aria-label="Text size"
-          aria-expanded={textSizeOpen}
-          aria-controls={textSizeOpen ? 'nav-text-size' : undefined}
-          title="Text size: {textSizeConfigs[$textSize].label}"
-          onclick={() => void toggleTextSize()}
-        >
-          <Icon icon="mdi:format-size" width="26" height="26" />
-        </button>
-        <div class="text-size-controls" id="nav-text-size" title="Text size: {textSizeConfigs[$textSize].label}">
+      <div class="text-size">
+        <div class="text-size-controls" title="Text size: {textSizeConfigs[$textSize].label}">
           <button
             onclick={decreaseTextSize}
             class="text-size-btn"
@@ -586,7 +741,6 @@
           </button>
         </div>
       </div>
-
       <button onclick={() => showThemePicker = true} class="theme-toggle" title="Theme settings" aria-label="Theme settings">
         <span class="icon-wrapper">
           <Icon icon={themeIcon} width="32" height="32" />
@@ -641,6 +795,8 @@
         </button>
       {/if}
 
+      {/if}
+
       <!-- Settings is the admin home; logged out, it asks for the password in place. -->
       {#if showGear}
         <a href="/settings" class="admin-link" title="Settings" aria-label="Settings">
@@ -651,7 +807,7 @@
         </a>
       {/if}
 
-      {#if $isAuthenticated}
+      {#if $isAuthenticated && !phone}
         <button type="button" onclick={handleLogout} class="logout-btn" title="Sign out" aria-label="Sign out">
           <Icon icon="mdi:logout" width="18" height="18" />
           <span class="logout-label">Sign out</span>
@@ -895,7 +1051,7 @@
     flex: 1 1 0;
   }
 
-  .search-btn, .theme-toggle, .admin-link, .edit-toggle, .export-btn, .help-btn, .about-btn {
+  .search-btn, .theme-toggle, .admin-link, .edit-toggle, .export-btn, .help-btn, .about-btn, .nav-menu-btn {
     display: flex;
     align-items: center;
     justify-content: center;
@@ -921,7 +1077,8 @@
     height: 32px;
   }
 
-  .search-btn:hover, .theme-toggle:hover, .admin-link:hover, .edit-toggle:hover, .export-btn:hover, .help-btn:hover, .about-btn:hover {
+  .search-btn:hover, .theme-toggle:hover, .admin-link:hover, .edit-toggle:hover, .export-btn:hover, .help-btn:hover, .about-btn:hover,
+  .nav-menu-btn:hover, .nav-menu-btn[aria-expanded='true'] {
     background: var(--accent-solid);
     color: var(--on-accent);
   }
@@ -1117,7 +1274,7 @@
   }
 
   /* Mobile landscape / small tablet. The text-size buttons show here too (they never hide, at any
-     width): on a phone they fit through the compaction ladder below. */
+     width): on a phone (480 px and narrower) they are in the ☰ menu. */
   @media (max-width: 768px) {
     .center-title {
       font-size: 1.125rem;
@@ -1129,9 +1286,9 @@
     }
   }
 
-  /* Mobile portrait: tighten layout but keep all icons + version visible.
-     Only the HOPS wordmark drops (logo image is still there for branding),
-     and the dev badge drops (it's dev-only). */
+  /* Mobile portrait (480 px and narrower): Text size, Theme, Edit, Help, About and Sign out are in the ☰
+     menu (Task 91; the `phone` flag in the script uses this same width). The HOPS wordmark drops (the logo
+     image is still there for branding). */
   @media (max-width: 480px) {
     .nav-content {
       padding: 0 0.5rem;
@@ -1139,14 +1296,6 @@
     }
 
     .wordmark {
-      display: none;
-    }
-
-    /* Editing dashboards on a touchscreen is awkward (drag-and-drop, dense
-       modals). Hide the edit + export controls on phones — admin can still
-       reach the full panel via the gear icon. */
-    .edit-toggle,
-    .export-btn {
       display: none;
     }
 
@@ -1158,10 +1307,8 @@
        on ~400px phones. Icons stay at their native 32px — leaves a clean
        4px ring of padding inside each button. */
     .search-btn,
-    .theme-toggle,
     .admin-link,
-    .help-btn,
-    .about-btn {
+    .nav-menu-btn {
       width: 40px;
       height: 40px;
     }
@@ -1200,23 +1347,9 @@
     }
   }
 
-  /* Tiny phones (<360px): drop the version chip and the secondary action icons
-     to avoid horizontal overflow */
+  /* Tiny phones (<360px): drop the version chip to avoid horizontal overflow. */
   @media (max-width: 360px) {
     .version {
-      display: none;
-    }
-
-    .help-btn,
-    .about-btn {
-      display: none;
-    }
-  }
-
-  /* Phones: no room for Sign out beside the gear (it pushed the page wider than a 375–390px
-     screen). It stays one tap away, in Settings (its Sign out section). */
-  @media (max-width: 480px) {
-    .logout-btn {
       display: none;
     }
   }
@@ -1227,9 +1360,9 @@
      at 40 px and tightens the gaps, padding and the title's own chrome instead), and last the version
      (a phone: the title a touch smaller, a hidden title's "Dashboards" an icon). The text-size buttons
      are NEVER hidden, phones included (they are the only text-size control: a user who enlarged the
-     text must always be able to make it smaller again); only under 360 px may they fold into one
-     "Text size" button that opens them (.c8, see fitBar). The pencil, gear and Sign out always stay
-     (phones keep their own rules above; the signed-out buttons setting is not a level). */
+     text must always be able to make it smaller again; on a phone they are in the ☰ menu, Task 91). The
+     pencil, gear and Sign out always stay (phones keep their own rules above; the signed-out buttons
+     setting is not a level). */
   /* No level changes the bar's side padding (Task 38): the padding is where the logo sits, and edit mode
      (the Export button, "Editing") or signing in changes what the bar holds, so a level that took the
      padding moved the logo sideways when edit mode turned on or off. The levels take the gaps instead. */
@@ -1272,7 +1405,8 @@
   .c4 .admin-link,
   .c4 .export-btn,
   .c4 .help-btn,
-  .c4 .about-btn {
+  .c4 .about-btn,
+  .c4 .nav-menu-btn {
     width: 40px;
     height: 40px;
   }
@@ -1356,60 +1490,67 @@
     display: none;
   }
 
-  /* The text-size buttons' wrapper: their own box in the bar; the anchor of their folded menu. */
+  /* The text-size buttons' wrapper: their own box in the bar. */
   .text-size {
     position: relative;
     display: flex;
     align-items: center;
   }
 
-  .text-size-more {
-    display: none;
+  /* A phone's ☰ (Task 91): its menu hangs below it, its right edge under ☰'s, in the switcher's look. */
+  .nav-menu {
+    position: relative;
+    display: flex;
     align-items: center;
-    justify-content: center;
-    width: 40px;
-    height: 40px;
-    border-radius: 50%;
-    background: var(--bg-tertiary);
-    color: var(--text-secondary);
+  }
+
+  .nav-menu-list {
+    left: auto;
+    right: 0;
+    transform: translateX(var(--menu-shift, 0px));
+  }
+
+  .nav-menu-item {
+    width: 100%;
     border: none;
+    background: transparent;
+    font: inherit;
+    text-align: left;
     cursor: pointer;
-    transition: all 0.2s;
   }
 
-  .text-size-more:hover,
-  .text-size.open .text-size-more {
+  .nav-menu-item[aria-disabled='true'] {
+    opacity: var(--disabled-opacity);
+    cursor: progress;
+  }
+
+  /* Text size: its word, then the same two 40 px buttons as the bar's, which keep the menu open. */
+  .nav-menu-row {
+    padding-top: 0.125rem;
+    padding-bottom: 0.125rem;
+  }
+
+  .nav-menu-row:hover {
+    background: transparent;
+    color: var(--text-secondary);
+  }
+
+  .nav-menu-row .text-size-controls {
+    margin-left: auto;
+  }
+
+  .nav-menu-row .text-size-btn:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
+
+  /* About's newer-version dot, in its row (the same dot as on ☰). */
+  .menu-dot {
+    flex: none;
+    width: 10px;
+    height: 10px;
+    margin-left: auto;
+    border-radius: 50%;
     background: var(--accent-solid);
-    color: var(--on-accent);
-  }
-
-  /* Folded — a phone's narrowest screens only (under 360 px), and only when that makes the title whole
-     (fitBar): one "Text size" button; the pair opens below it, the same two 40 px buttons. */
-  @media (max-width: 359px) {
-    .c8 .text-size-more {
-      display: flex;
-    }
-
-    .c8 .text-size-controls {
-      display: none;
-    }
-
-    .c8 .text-size.open .text-size-controls {
-      display: flex;
-      position: absolute;
-      top: calc(100% + 0.5rem);
-      right: 0;
-      z-index: var(--z-dropdown);
-      padding: 0.25rem;
-      gap: 0.25rem;
-      border-radius: 24px;
-      border: 1px solid var(--border);
-      background: var(--bg-secondary);
-      box-shadow: 0 8px 24px var(--shadow);
-    }
-
-    .c8 .text-size.open .text-size-btn {
-      background: var(--bg-tertiary);
-    }
   }
 </style>
