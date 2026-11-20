@@ -224,6 +224,18 @@ func lookupIdentify(ctx context.Context, u *url.URL, deps LookupDeps) (LookupRes
 		return res, favicon
 	}
 	res.Reached = true
+	favicon, _ = identifyPage(ctx, &res, u, snap, final, client, lookupClientNoRedirect(deps.Lookup), deps)
+	return res, favicon
+}
+
+// identifyPage names a fetched page (snap, fetched from u and answered at
+// final) into res: a detector's content signature first, else the page's own
+// icon and TileName's order. client follows redirects and noRedirect never
+// does; both are used for the page's icon requests. It returns the page's own
+// icon as a data: address ("" when none) and the detector that recognised the
+// page (nil when none). Shared by the lookup and the file check, which passes
+// clients that never leave the home network.
+func identifyPage(ctx context.Context, res *LookupResult, u *url.URL, snap *HTTPSnapshot, final *url.URL, client, noRedirect *http.Client, deps LookupDeps) (string, *httpFingerprintDetector) {
 	// The address's reverse-DNS names, asked at most once: for the name
 	// order's step 3, and for an icon the page links on its own host name.
 	rev := &onceNames{lookup: func() ([]string, string) { return reverseNames(ctx, deps.ReverseLookup, u.Hostname()) }}
@@ -236,7 +248,7 @@ func lookupIdentify(ctx context.Context, u *url.URL, deps LookupDeps) (LookupRes
 		}
 		if content, _ := hp.matchKinds(snap); content {
 			res.setApp(hp.name, hp.icon)
-			return res, favicon
+			return "", &hp
 		}
 	}
 	// The icon shown and saved is the page's own by the one favicon rule
@@ -246,8 +258,8 @@ func lookupIdentify(ctx context.Context, u *url.URL, deps LookupDeps) (LookupRes
 	if declared == nil {
 		declared = DeclaredPageIcon(snap, final, rev.hostNames)
 	}
-	icon := lookupPageIcon(ctx, client, deps.Lookup, final, declared)
-	favicon = icon.dataURL
+	icon := lookupPageIcon(ctx, client, noRedirect, final, declared)
+	favicon := icon.dataURL
 	if favicon == "" {
 		// "Couldn't get it" is said, never shown as "the site has no icon".
 		switch {
@@ -265,7 +277,7 @@ func lookupIdentify(ctx context.Context, u *url.URL, deps LookupDeps) (LookupRes
 		}
 		return names
 	}})
-	return res, favicon
+	return favicon, nil
 }
 
 // reverseNames is the address's reverse-DNS names. "Asked, there is none"
@@ -330,7 +342,21 @@ func (r *LookupResult) setApp(name, icon string) {
 // for discovery and status checks: self-signed certificates are the homelab
 // norm and the lookup only reads.
 func lookupClient(lookup netguard.LookupFunc) *http.Client {
-	c := lookupClientNoRedirect(lookup)
+	return lookupClientDial(netguardDial(lookup))
+}
+
+// dialFunc dials one connection (a Transport's DialContext).
+type dialFunc func(ctx context.Context, network, addr string) (net.Conn, error)
+
+// netguardDial is the shared SSRF-safe dial (netguard.Dialer) with lookup.
+func netguardDial(lookup netguard.LookupFunc) dialFunc {
+	return (&netguard.Dialer{Lookup: lookup}).DialContext
+}
+
+// lookupClientDial is lookupClient over dial (which must itself apply the
+// netguard policy, as netguardDial does).
+func lookupClientDial(dial dialFunc) *http.Client {
+	c := lookupClientNoRedirectDial(dial)
 	c.CheckRedirect = func(req *http.Request, via []*http.Request) error {
 		if len(via) > LookupMaxRedirects {
 			return lookupSaid(fmt.Sprintf("more than %d redirects", LookupMaxRedirects))
@@ -348,11 +374,15 @@ func lookupClient(lookup netguard.LookupFunc) *http.Client {
 // lookupClientNoRedirect is lookupClient that never follows a redirect: the
 // redirect answer itself is returned (the caller decides, as for /favicon.ico).
 func lookupClientNoRedirect(lookup netguard.LookupFunc) *http.Client {
+	return lookupClientNoRedirectDial(netguardDial(lookup))
+}
+
+func lookupClientNoRedirectDial(dial dialFunc) *http.Client {
 	return &http.Client{
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 		Transport: &http.Transport{
 			Proxy:       nil,
-			DialContext: (&netguard.Dialer{Lookup: lookup}).DialContext,
+			DialContext: dial,
 			TLSClientConfig: &tls.Config{
 				InsecureSkipVerify: true, // #nosec G402 -- homelab self-signed certs are the norm; the lookup only reads and sends no credentials
 			},
@@ -415,13 +445,14 @@ type lookupIcon struct {
 }
 
 // lookupPageIcon reads the site icon of the page fetched from final by the one
-// favicon rule: declared (when not nil) through client, else /favicon.ico.
+// favicon rule: declared (when not nil) through client, else /favicon.ico
+// through noRedirect.
 // /favicon.ico is read as a scan reads it (Probe.iconHTTP): a redirect is
 // followed once, and only to the same host and port, so the lookup and a scan
 // hash the same bytes (a redirect elsewhere is a failed icon request).
-func lookupPageIcon(ctx context.Context, client *http.Client, lookup netguard.LookupFunc, final, declared *url.URL) lookupIcon {
+func lookupPageIcon(ctx context.Context, client, noRedirect *http.Client, final, declared *url.URL) lookupIcon {
 	var out lookupIcon
-	fav, favErr := lookupGetFavicon(ctx, lookup, final)
+	fav, favErr := lookupGetFavicon(ctx, noRedirect, final)
 	out.failed = iconFetchFailed(fav, favErr)
 	out.favicon = fav
 	out.dataURL = pageIconDataURL(declared, func(at *url.URL) *HTTPSnapshot {
@@ -441,8 +472,7 @@ func lookupPageIcon(ctx context.Context, client *http.Client, lookup netguard.Lo
 // redirects, then follows one redirect to the same host and port
 // (localRedirectPath, as Probe.iconHTTP). A redirect to anywhere else is
 // returned as it is.
-func lookupGetFavicon(ctx context.Context, lookup netguard.LookupFunc, final *url.URL) (*HTTPSnapshot, error) {
-	client := lookupClientNoRedirect(lookup)
+func lookupGetFavicon(ctx context.Context, client *http.Client, final *url.URL) (*HTTPSnapshot, error) {
 	at := faviconURLFor(final)
 	snap, err := lookupGetIcon(ctx, client, at)
 	if err != nil || snap == nil || snap.Status < 300 || snap.Status >= 400 {

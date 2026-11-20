@@ -34,7 +34,18 @@ const (
 	IntensityPassive = "passive"
 	IntensityLight   = "light"
 	IntensityFull    = "full"
+	// IntensityFile is a "From your file" check: the remembered addresses
+	// from an uploaded file, checked as a scan of their own (filecheck.go).
+	IntensityFile = "file"
 )
+
+// FileScanCIDR is the cidr of every file check: never an address range, so
+// a file check is compared only with the previous file check (DiffFor
+// matches baselines by cidr) and never with a network scan.
+const FileScanCIDR = "from-file"
+
+// FileSiteDetectorID is a file check's row when no detector recognised the page.
+const FileSiteDetectorID = "file/site"
 
 // Confidence levels for a detector match. Drives default tick state in
 // the curate UI (high = ticked by default, low = unticked).

@@ -62,6 +62,12 @@ type Orchestrator struct {
 	warningsMu sync.RWMutex
 	warnings   map[string][]string
 
+	// filePaths: the path-like words of the file a file check was started
+	// from (SubmitFileCheck), by scan id. In memory only: the file's words
+	// are never stored; a check started later (Check again) has none.
+	filePathsMu sync.Mutex
+	filePaths   map[string][]string
+
 	// shutdownCtx is cancelled in Stop() so in-flight scans abort cleanly
 	// on server shutdown.
 	shutdownCtx    context.Context
@@ -310,6 +316,15 @@ func (o *Orchestrator) runScan(scanID string) {
 		return
 	}
 
+	if scan.Intensity == IntensityFile {
+		// A "From your file" check: the remembered addresses, never a range.
+		ctx, maxMinutes, done := o.scanContext(scanID)
+		defer done()
+		o.runFileCheck(ctx, scan)
+		o.finishScan(scanID, ctx, maxMinutes)
+		return
+	}
+
 	hosts, err := expandTargets(scan.CIDR)
 	if err != nil {
 		_ = o.store.SetScanState(scanID, StateFailed, "invalid targets: "+err.Error())
@@ -319,27 +334,8 @@ func (o *Orchestrator) runScan(scanID string) {
 	// filtering use this as the "is this IP one we care about?" check.
 	allow := newHostAllowlist(hosts)
 
-	// Per-scan context — derives from shutdownCtx so a server stop
-	// cancels everything in flight, but also has its own cancel fn the
-	// API can hit via Cancel().
-	ctx, cancel := context.WithCancel(o.shutdownCtx)
-	defer cancel()
-	// Hard ceiling on the whole scan (GUI setting discovery.max_scan_minutes).
-	maxMinutes := o.settings.GetInt(settings.KeyDiscoveryMaxScanMinutes)
-	if maxMinutes <= 0 {
-		maxMinutes = 30
-	}
-	ctx, cancelLimit := context.WithTimeoutCause(ctx, time.Duration(maxMinutes)*o.minute, errScanTimeLimit)
-	defer cancelLimit()
-
-	o.mu.Lock()
-	o.running[scanID] = cancel
-	o.mu.Unlock()
-	defer func() {
-		o.mu.Lock()
-		delete(o.running, scanID)
-		o.mu.Unlock()
-	}()
+	ctx, maxMinutes, done := o.scanContext(scanID)
+	defer done()
 
 	total := len(hosts)
 	if err := o.store.UpdateScanProgress(scanID, 0, total); err != nil {
@@ -522,23 +518,54 @@ func (o *Orchestrator) runScan(scanID string) {
 			"emitted", emitted, "dropped_as_duplicate", dropped)
 	}
 
-	// Decide terminal state.
-	state := StateComplete
-	errMsg := ""
+	o.finishScan(scanID, ctx, maxMinutes)
+}
+
+// scanContext is a running scan's context: it derives from shutdownCtx so a
+// server stop cancels everything in flight, has its own cancel fn the API can
+// hit via Cancel(), and ends at the hard ceiling on the whole scan (GUI
+// setting discovery.max_scan_minutes). done releases it.
+func (o *Orchestrator) scanContext(scanID string) (ctx context.Context, maxMinutes int, done func()) {
+	ctx, cancel := context.WithCancel(o.shutdownCtx)
+	maxMinutes = o.settings.GetInt(settings.KeyDiscoveryMaxScanMinutes)
+	if maxMinutes <= 0 {
+		maxMinutes = 30
+	}
+	ctx, cancelLimit := context.WithTimeoutCause(ctx, time.Duration(maxMinutes)*o.minute, errScanTimeLimit)
+
+	o.mu.Lock()
+	o.running[scanID] = cancel
+	o.mu.Unlock()
+	return ctx, maxMinutes, func() {
+		o.mu.Lock()
+		delete(o.running, scanID)
+		o.mu.Unlock()
+		cancelLimit()
+		cancel()
+	}
+}
+
+// scanEnd is how a scan whose context is ctx ended: complete, or failed or
+// cancelled with the reason shown.
+func (o *Orchestrator) scanEnd(ctx context.Context, maxMinutes int) (state, errMsg string) {
 	switch {
 	case errors.Is(o.shutdownCtx.Err(), context.Canceled):
 		// shutdownCtx was cancelled — the server is going down.
-		state = StateFailed
-		errMsg = "scan was interrupted by a server shutdown"
+		return StateFailed, "scan was interrupted by a server shutdown"
 	case errors.Is(context.Cause(ctx), errScanTimeLimit):
 		// Hit the maximum scan duration: stop, keep what was found, and
 		// say so — a truncated scan must not read as complete.
-		state = StateFailed
-		errMsg = fmt.Sprintf("scan stopped after reaching the %d-minute limit (Settings → Discovery); results found so far are kept but the scan is incomplete", maxMinutes)
+		return StateFailed, fmt.Sprintf("scan stopped after reaching the %d-minute limit (Settings → Discovery); results found so far are kept but the scan is incomplete", maxMinutes)
 	case errors.Is(ctx.Err(), context.Canceled):
 		// per-scan ctx cancelled — admin pressed Cancel.
-		state = StateCancelled
+		return StateCancelled, ""
 	}
+	return StateComplete, ""
+}
+
+// finishScan writes the scan's terminal state (scanEnd).
+func (o *Orchestrator) finishScan(scanID string, ctx context.Context, maxMinutes int) {
+	state, errMsg := o.scanEnd(ctx, maxMinutes)
 	if err := o.store.SetScanState(scanID, state, errMsg); err != nil {
 		slog.Error("discovery: failed to set terminal scan state",
 			"component", "discovery", "scan_id", scanID, "state", state, "error", err)

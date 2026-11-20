@@ -320,6 +320,45 @@ func runMigrations(db *sql.DB) error {
 			updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
 		)`,
 
+		// Sites from a file (discovery/filesites.go): every address found in
+		// an uploaded file, as scheme, host, port and path only (never a
+		// user:password@ part, a query or a fragment; never the file's text).
+		// state: pending (not yet classified), kept (on the home network),
+		// public, lookup-failed, no-address or not-looked-up (ignored, with why). A kept
+		// address's last check: last_state answered | error | no-answer |
+		// outside, with its HTTP status, the address that answered and why it
+		// failed, stored because scan warnings live in memory only.
+		`CREATE TABLE IF NOT EXISTS file_sites (
+			scheme          TEXT NOT NULL DEFAULT '',
+			host            TEXT NOT NULL,
+			port            INTEGER NOT NULL DEFAULT 0,
+			path            TEXT NOT NULL DEFAULT '',
+			state           TEXT NOT NULL DEFAULT 'pending',
+			added_at        DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+			last_state      TEXT NOT NULL DEFAULT '',
+			last_status     INTEGER NOT NULL DEFAULT 0,
+			last_url        TEXT NOT NULL DEFAULT '',
+			last_error      TEXT NOT NULL DEFAULT '',
+			last_checked_at DATETIME,
+			PRIMARY KEY (scheme, host, port, path)
+		)`,
+
+		// The last upload's and the last check's summary (one row). Counts
+		// only: the file itself is never kept.
+		`CREATE TABLE IF NOT EXISTS file_site_upload (
+			id            INTEGER PRIMARY KEY CHECK (id = 1),
+			at            DATETIME,
+			found         INTEGER NOT NULL DEFAULT 0,
+			new_count     INTEGER NOT NULL DEFAULT 0,
+			nmap_other    INTEGER NOT NULL DEFAULT 0,
+			not_read      INTEGER NOT NULL DEFAULT 0,
+			nmap_skipped  INTEGER NOT NULL DEFAULT 0,
+			nmap_unreadable INTEGER NOT NULL DEFAULT 0,
+			check_scan_id TEXT NOT NULL DEFAULT '',
+			checked_at    DATETIME,
+			check_summary TEXT NOT NULL DEFAULT ''
+		)`,
+
 		// Indexes for faster lookups
 		`CREATE INDEX IF NOT EXISTS idx_icons_category ON icons(category_id)`,
 		`CREATE INDEX IF NOT EXISTS idx_icons_preset ON icons(is_preset)`,

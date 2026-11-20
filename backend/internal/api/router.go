@@ -607,6 +607,10 @@ func (r *Router) setupRoutes() {
 	r.handle("/api/discovery/categories/", r.protected(r.handleDiscoveryCategoriesItem))
 	r.handle("/api/discovery/diagnostics", r.protected(r.handleDiscoveryDiagnostics))
 	r.handle("/api/discovery/suggest-cidr", r.protected(r.handleSuggestCIDR))
+	// Sites from a file (file_sites_handlers.go): the upload reads a raw
+	// text body of up to 5 MiB (its own limit, bodycap.go).
+	r.handle("/api/discovery/file-sites", r.protected(r.handleFileSites))
+	r.handle("/api/discovery/file-sites/check", r.protected(r.handleCheckFileSites))
 
 	// The tile dialog's address lookup (admin-only, POST only): fetches one
 	// admin-typed address and suggests a name and icon (lookup_handlers.go).

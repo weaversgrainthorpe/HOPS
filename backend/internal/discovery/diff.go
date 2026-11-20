@@ -2,6 +2,8 @@ package discovery
 
 import (
 	"fmt"
+	"net/url"
+	"strings"
 )
 
 // Diff states for a result in a re-scan.
@@ -66,7 +68,8 @@ type Diff struct {
 }
 
 // ComputeDiff compares cur against prev. Identity is host:port, plus the name
-// for a forward-DNS row (many names share one proxy's address); a row is
+// for a forward-DNS row (many names share one proxy's address) and the path
+// for a file check's row (many sites share one proxy's host and port); a row is
 // unchanged if the baseline has the same detector at that host:port (and the
 // same name), changed if the baseline has the host:port but not this
 // detector, or the name differs, new otherwise. A baseline host:port with no
@@ -83,6 +86,11 @@ func ComputeDiff(prev, cur []*Result) (states map[string]string, previous map[st
 	key := func(r *Result) hp {
 		if r.DetectorID == "dns/forward" {
 			return hp{r.Host, r.Port, r.Hostname}
+		}
+		if isFileRow(r) {
+			// Many sites share one proxy's host and port: the path keeps
+			// /grafana and /pgadmin4 apart.
+			return hp{r.Host, r.Port, "path:" + fileRowPath(r)}
 		}
 		return hp{r.Host, r.Port, ""}
 	}
@@ -209,4 +217,20 @@ func (s *Store) DiffFor(scanID string) (*Diff, error) {
 	}
 	d.Counts.Gone = len(d.Gone)
 	return d, nil
+}
+
+// isFileRow: the row came from a file check (raw_fingerprint source "file"),
+// whichever detector named it.
+func isFileRow(r *Result) bool {
+	src, _ := r.RawFingerprint["source"].(string)
+	return src == fileRowSource || r.DetectorID == FileSiteDetectorID
+}
+
+// fileRowPath is the path of a file row's address ("" for the main page).
+func fileRowPath(r *Result) string {
+	u, err := url.Parse(r.SuggestedURL)
+	if err != nil {
+		return r.SuggestedURL
+	}
+	return strings.TrimSuffix(u.EscapedPath(), "/")
 }
