@@ -3450,8 +3450,8 @@ agrees with the banner.
   closed with the same message.
 - On a phone, HOPS shows your dashboards. To change them, use a tablet or
   computer. At 480 pixels wide or narrower the top bar keeps Search and a
-  **☰** button: tap **☰** for **Text size**, **Theme**, **Help** and
-  **About HOPS** (Help and About once you're signed in). Settings shows
+  **☰** button: tap **☰** for **Text size** and **Theme** (a signed-in
+  computer window this narrow also has **Help** and **About HOPS**). Settings shows
   *Settings needs a bigger screen*, and there is no editing or signing in.
   A phone that was signed in is signed out automatically, with a message
   saying why.

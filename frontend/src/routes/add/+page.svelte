@@ -138,7 +138,8 @@
     if (folderId && !folders.some((f) => f.id === folderId)) folderId = '';
   });
 
-  const ready = $derived($authChecked && $isAuthenticated && !$mustChangePassword);
+  // A narrow screen shows the bigger-screen panel instead (Task 92): nothing behind it is loaded.
+  const ready = $derived($authChecked && $isAuthenticated && !$mustChangePassword && !$phoneScreen);
   // The session check couldn't say: Sign in on its notice opens the dialog anyway.
   let signInAnyway = $state(false);
 

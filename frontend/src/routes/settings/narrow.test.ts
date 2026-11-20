@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { createRawSnippet } from 'svelte';
+import { createRawSnippet, tick } from 'svelte';
 import { render, screen, fireEvent, cleanup } from '@testing-library/svelte';
 
 // Task 92: on a narrow screen (480 px and narrower) every Settings page shows one plain panel instead, with no
@@ -21,7 +21,14 @@ vi.mock('$lib/utils/api', async () => ({
 	getBackendVersion: vi.fn(async () => ({ version: 'test' }))
 }));
 
+vi.mock('$lib/stores/config', async () => ({
+	...(await vi.importActual<object>('$lib/stores/config')),
+	refreshServerNotices: vi.fn(async () => {}),
+	ensureFullConfig: vi.fn(async () => {})
+}));
+
 import { goto } from '$app/navigation';
+import { refreshServerNotices, ensureFullConfig } from '$lib/stores/config';
 import { isAuthenticated, authChecked, mustChangePassword } from '$lib/stores/auth';
 import { config, migrationFailure } from '$lib/stores/config';
 import Layout from './+layout.svelte';
@@ -32,13 +39,19 @@ const child = createRawSnippet(() => ({ render: () => '<p data-testid="settings-
 const renderShell = () => render(Layout, { props: { children: child } });
 
 const realMatchMedia = window.matchMedia;
+const screenIs = { narrow: false };
+const listeners = new Set<() => void>();
 function narrow(on: boolean) {
+	screenIs.narrow = on;
 	window.matchMedia = ((query: string) => ({
-		...realMatchMedia(query),
-		matches: query === '(max-width: 480px)' ? on : false,
-		addEventListener: () => {},
-		removeEventListener: () => {}
-	})) as typeof window.matchMedia;
+		media: query,
+		get matches() {
+			return query === '(max-width: 480px)' ? screenIs.narrow : false;
+		},
+		addEventListener: (_: string, fn: () => void) => listeners.add(fn),
+		removeEventListener: (_: string, fn: () => void) => listeners.delete(fn)
+	})) as unknown as typeof window.matchMedia;
+	for (const fn of [...listeners]) fn();
 }
 
 beforeEach(() => {
@@ -51,6 +64,7 @@ beforeEach(() => {
 afterEach(() => {
 	cleanup();
 	window.matchMedia = realMatchMedia;
+	listeners.clear();
 });
 
 describe('Settings on a narrow screen', () => {
@@ -67,11 +81,43 @@ describe('Settings on a narrow screen', () => {
 		});
 	}
 
+	it('signed in: nothing behind the panel is loaded (no notices read, no whole-config read)', async () => {
+		config.set({ schemaVersion: 3, signedOutView: true, dashboards: [{ id: 'd', name: 'D', path: '/d', revision: 1, tabs: [] }] } as unknown as Config);
+		isAuthenticated.set(true);
+		renderShell();
+		await new Promise((r) => setTimeout(r, 0));
+		expect(refreshServerNotices).not.toHaveBeenCalled();
+		expect(ensureFullConfig).not.toHaveBeenCalled();
+	});
+
 	it('Back to your dashboard goes to /', async () => {
 		isAuthenticated.set(false);
 		renderShell();
 		await fireEvent.click(screen.getByRole('button', { name: 'Back to your dashboard' }));
 		expect(goto).toHaveBeenCalledWith('/');
+	});
+});
+
+describe('a window that turns narrow with a Settings page open', () => {
+	it('keeps the page mounted, hidden behind the panel; widening shows it again as it was', async () => {
+		narrow(false);
+		isAuthenticated.set(true);
+		renderShell();
+		const page = screen.getByTestId('settings-child');
+		expect(refreshServerNotices).toHaveBeenCalled();
+		narrow(true);
+		await tick();
+		expect(screen.getByTestId('needs-bigger-screen')).toBeTruthy();
+		expect(screen.getByTestId('settings-child')).toBe(page);
+		const shell = document.querySelector('.settings-shell') as HTMLElement;
+		expect(shell.hidden).toBe(true);
+		// (A browser reflects the inert property as the attribute; jsdom keeps only the property.)
+		expect(shell.hasAttribute('inert') || (shell as HTMLElement & { inert?: boolean }).inert === true).toBe(true);
+		narrow(false);
+		await tick();
+		expect(screen.queryByTestId('needs-bigger-screen')).toBeNull();
+		expect(screen.getByTestId('settings-child')).toBe(page);
+		expect((document.querySelector('.settings-shell') as HTMLElement).hidden).toBe(false);
 	});
 });
 

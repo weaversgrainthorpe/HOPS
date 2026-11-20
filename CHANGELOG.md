@@ -387,7 +387,7 @@ picker and message in HOPS look and read the same.
   another tab or browser shows when you return, with no reload. If HOPS
   can't be asked at that moment, a note says the page may be out of date.
 - **Phones show your dashboards only.** The top bar has a **☰** menu for
-  text size, theme, Help and About; Settings, editing and signing in need a
+  text size and theme; Settings, editing and signing in need a
   tablet or computer, and a phone that was signed in is signed out.
 - **Text size and theme in Settings too,** and **Theme settings** previews
   each choice as you click it (**Cancel** puts back what you had).

@@ -74,6 +74,26 @@ describe('/ (the home page)', () => {
 		expect(gotoMock).toHaveBeenCalledWith('/settings');
 	});
 
+	it('with no dashboards on a narrow screen: no Open settings button (Settings needs a bigger screen there)', async () => {
+		const real = window.matchMedia;
+		window.matchMedia = ((query: string) => ({
+			...real(query),
+			matches: query === '(max-width: 480px)',
+			addEventListener: () => {},
+			removeEventListener: () => {}
+		})) as typeof window.matchMedia;
+		try {
+			config.set(doc([]));
+			configLoading.set(false);
+			render(Page);
+			expect(screen.getByRole('heading', { name: 'No dashboards yet' })).toBeTruthy();
+			expect(screen.getByText('Create your first dashboard in Settings, on a tablet or computer.')).toBeTruthy();
+			expect(screen.queryByRole('button', { name: /Open settings/ })).toBeNull();
+		} finally {
+			window.matchMedia = real;
+		}
+	});
+
 	it('a failed load is shown as a failure with Retry, never as "No dashboards yet"', async () => {
 		configLoading.set(false);
 		configError.set("Couldn't reach the HOPS server");

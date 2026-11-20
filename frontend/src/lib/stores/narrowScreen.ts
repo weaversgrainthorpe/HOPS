@@ -1,5 +1,5 @@
 import { derived } from 'svelte/store';
-import { phoneScreen, touchPhone } from './phoneScreen';
+import { phoneScreen, touchPhone, TOUCH_PHONE_QUERY } from './phoneScreen';
 import { isAuthenticated, signOutPhone } from './auth';
 import { editMode, disableEditMode } from './editMode';
 
@@ -12,6 +12,16 @@ import { editMode, disableEditMode } from './editMode';
 // Editing can't start on a narrow screen (enableEditMode), and the edit toolbar never shows there.
 // Its own file, like editModeIdleWatcher, so auth and editMode don't import each other through it.
 
+/** Touch, read live: turning a phone upright changes the narrow and the touch query one after the other, and
+ *  the store that hasn't caught up yet must never make a phone look like a computer window for a moment. */
+function touchNow(): boolean {
+  try {
+    return typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia(TOUCH_PHONE_QUERY).matches;
+  } catch {
+    return false;
+  }
+}
+
 let started = false;
 let signingOut = false;
 let leaving = false;
@@ -21,7 +31,8 @@ export function initNarrowScreenWatcher(): () => void {
   if (started) return () => {};
   started = true;
   const stop = derived([phoneScreen, touchPhone, isAuthenticated, editMode], (v) => v).subscribe(
-    ([narrow, touch, signedIn, editing]) => {
+    ([narrow, , signedIn, editing]) => {
+      const touch = narrow && touchNow();
       if (!narrow) {
         askedWhileNarrow = false;
         return;

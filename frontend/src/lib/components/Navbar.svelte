@@ -95,6 +95,10 @@
   $effect(() => {
     if (loginPath !== null && loginPath !== currentPath) loginPath = null;
   });
+  // Turning narrow closes it for good: widening again doesn't bring it back.
+  $effect(() => {
+    if (phone) untrack(() => (loginPath = null));
+  });
 
   // "Show the edit and Settings buttons when signed out" off: a tidier bar for viewers, nothing
   // more (the /settings address still asks for the password). A session the last check couldn't
@@ -148,7 +152,8 @@
   // dashboard, the current one marked; choosing one navigates (a plain link, so the unsaved-changes
   // guard in +layout applies). Enter, Space or ArrowDown opens it on the current dashboard (ArrowUp on
   // the last); the arrows, Home and End move (wrapping); Escape closes it and focus returns to the title;
-  // Tab or a press outside closes it. Signed out: a plain title, no switcher (no users or roles).
+  // Tab or a press outside closes it. Signed out: a plain title, no switcher (no users or roles). On a narrow
+  // screen it is the switcher for everyone (Task 92), and there is none when the title is hidden.
   let switcherOpen = $state(false);
   let switcherBtn = $state<HTMLButtonElement | null>(null);
   let switcherMenu = $state<HTMLElement | null>(null);
@@ -496,7 +501,8 @@
     </div>
 
     <!-- The title, centred. Signed in, it is the dashboard switcher; with the title
-         hidden, a compact "Dashboards ▾" switcher takes its place. -->
+         hidden, a compact "Dashboards ▾" switcher takes its place. On a narrow screen it is the switcher
+         for everyone, and with the title hidden nothing is there (Task 92). -->
     {#snippet switcherButton(label: string, compactLabel: boolean)}
       <button
         type="button"

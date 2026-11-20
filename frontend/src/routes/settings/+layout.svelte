@@ -84,6 +84,16 @@
   let ready = $derived($authChecked && $isAuthenticated && !$mustChangePassword);
   // The sidebar and the page show together, only while signed in.
   let showShell = $derived(ready && !leaving);
+  // A narrow screen (480 px and narrower) shows the bigger-screen panel instead (Task 92). Opened narrow,
+  // nothing behind it is mounted or loaded (no admin reads that a phone being signed out would answer with a
+  // second "signed out" message). A window that turns narrow while a page is open keeps that page mounted,
+  // hidden behind the panel, so nothing typed there is lost: widening shows it again as it was.
+  let shellSeenWide = $state(false);
+  $effect(() => {
+    if (showShell && !$phoneScreen) shellSeenWide = true;
+    else if (!showShell) shellSeenWide = false;
+  });
+  let loadsAllowed = $derived(ready && !$phoneScreen);
 
   function cancelLogin() {
     void goto(previous ?? '/');
@@ -92,7 +102,7 @@
   // Backup problems are only sent to a signed-in admin, so the notices are read again once
   // signed in (the page may have loaded signed out). A failed read says so (refreshNotices).
   $effect(() => {
-    if (ready) void refreshServerNotices();
+    if (loadsAllowed) void refreshServerNotices();
   });
 
   // Settings works on every dashboard: arriving from a dashboard page that holds only the index of
@@ -105,7 +115,7 @@
     return ensureFullConfig().catch(() => undefined);
   }
   $effect(() => {
-    if (ready && partialHeld) void loadAll();
+    if (loadsAllowed && partialHeld) void loadAll();
   });
 
   async function handleLogout() {
@@ -161,10 +171,11 @@
 
 {#if $phoneScreen}
   <!-- A narrow screen (480 px and narrower) shows dashboards only (Task 92): every Settings page shows this
-       one panel instead, with no sidebar, no page behind it and no sign-in. -->
+       one panel instead, with no sidebar and no sign-in. -->
   <NeedsBiggerScreen text="Settings needs a bigger screen. Open HOPS on a tablet or computer to change things." onBack={cancelLogin} />
-{:else}
-<div class="settings-shell" class:has-sidebar={showShell}>
+{/if}
+{#if !$phoneScreen || shellSeenWide}
+<div class="settings-shell" class:has-sidebar={showShell} hidden={$phoneScreen} inert={$phoneScreen}>
   {#if showShell}
     <aside class="sidebar">
       <div class="sidebar-inner">
@@ -296,6 +307,11 @@
        current       --on-accent on --accent-solid      >= 4.5:1, and the current item's fill
                      --accent-solid on --bg-secondary   >= 3:1
        focus ring    --text-primary (as the item text) */
+  /* Kept mounted behind the narrow screen's panel (Task 92): not shown. */
+  .settings-shell[hidden] {
+    display: none;
+  }
+
   .settings-shell {
     --sb-bg: var(--bg-secondary);
     --sb-text: var(--text-primary);

@@ -28,8 +28,9 @@ test('a touch phone at 375 x 812 with a session: signed out with the message; /s
     await page.goto('/');
     await expect(page.locator('.tab-canvas [data-node-id]').first()).toBeVisible();
     expect(await page.evaluate(() => matchMedia('(max-width: 480px) and (pointer: coarse)').matches), 'a touch phone').toBe(true);
-    // Signed out, said once.
+    // Signed out, said once: the phone's words only, never the general message (the gear, /settings).
     await expect(page.getByText(SIGNED_OUT)).toHaveCount(1);
+    await expect(page.locator('.toast').filter({ hasText: /signed out/i })).toHaveCount(1);
     await expect.poll(async () => (await (await ctx.request.get('/api/auth/check')).json()).authenticated, { message: 'HOPS ended the session' }).toBe(false);
     // The bar: no gear, pencil or Sign out; ☰ holds Text size and Theme (Help and About are for a signed-in admin).
     const bar = page.locator('.navbar');
@@ -56,6 +57,33 @@ test('a touch phone at 375 x 812 with a session: signed out with the message; /s
     await expect(page.locator('.tab-canvas [data-node-id]').first()).toBeVisible();
     await expect(page.getByText(SIGNED_OUT)).toHaveCount(0);
     expect(errors).toEqual([]);
+  } finally {
+    await closeContext(ctx);
+  }
+});
+
+test('a touch phone with a session opening /settings straight away: one message, the phone one, and the panel', async ({ browser }) => {
+  const ctx = await browser.newContext({
+    baseURL: test.info().project.use.baseURL,
+    serviceWorkers: 'block',
+    storageState: { cookies: [], origins: [] },
+    viewport: { width: 375, height: 812 },
+    hasTouch: true,
+    isMobile: true
+  });
+  try {
+    const page = await ctx.newPage();
+    const login = await ctx.request.post('/api/auth/login', { data: { username: ADMIN_USERNAME, password: ADMIN_TEST_PASSWORD } });
+    expect(login.ok(), await login.text()).toBe(true);
+    await page.goto('/settings/backups');
+    await expect(page.getByText(PANEL)).toBeVisible();
+    await expect(page.getByText(SIGNED_OUT)).toHaveCount(1);
+    await expect.poll(async () => (await (await ctx.request.get('/api/auth/check')).json()).authenticated, { message: 'HOPS ended the session' }).toBe(false);
+    // Give any read that was in flight time to answer: still exactly one "signed out" message.
+    await page.waitForTimeout(1500);
+    await expect(page.locator('.toast').filter({ hasText: /signed out/i })).toHaveCount(1);
+    await expect(page.getByText(/sign in again/i)).toHaveCount(0);
+    await expect(page.getByRole('navigation', { name: 'Settings sections' })).toHaveCount(0);
   } finally {
     await closeContext(ctx);
   }

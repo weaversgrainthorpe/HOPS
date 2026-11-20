@@ -417,7 +417,7 @@ describe('the dashboard switcher by width', () => {
 });
 
 describe('the sign-in dialog never opens on a phone', () => {
-	it('the pencil\'s sign-in, open on a wider window, closes when the window turns narrow', async () => {
+	it('the pencil\'s sign-in, open on a wider window, closes when the window turns narrow, and stays closed after widening', async () => {
 		phoneWidth(false);
 		config.set({ ...doc(), signedOutButtons: true } as Config);
 		render(Navbar, {});
@@ -430,5 +430,11 @@ describe('the sign-in dialog never opens on a phone', () => {
 		// And no way to open it there.
 		expect(screen.queryByRole('button', { name: 'Enter edit mode' })).toBeNull();
 		expect(screen.queryByRole('link', { name: 'Settings' })).toBeNull();
+		// Widening again doesn't bring it back.
+		phoneWidth(false);
+		await tick();
+		await tick();
+		expect(screen.queryByRole('dialog')).toBeNull();
+		expect(screen.getByRole('button', { name: 'Enter edit mode' })).toBeTruthy();
 	});
 });

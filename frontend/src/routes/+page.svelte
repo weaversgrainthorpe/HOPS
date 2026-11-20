@@ -8,6 +8,7 @@
   } from '$lib/stores/config';
   import MigrationFailed from '$lib/components/MigrationFailed.svelte';
   import Button from '$lib/components/shared/Button.svelte';
+  import { phoneScreen } from '$lib/stores/phoneScreen';
 
   // "/" shows a dashboard: it forwards to the first one, in display order. The admin
   // home is Settings (the gear). Every other state says what it is — a load that failed is never
@@ -64,10 +65,15 @@
     <div class="card empty">
       <Icon icon="mdi:view-dashboard-outline" width="40" />
       <h1>No dashboards yet</h1>
-      <p>Create your first dashboard in Settings.</p>
-      <div class="actions">
-        <Button variant="primary" icon="mdi:cog" onclick={() => goto('/settings')}>Open settings</Button>
-      </div>
+      {#if $phoneScreen}
+        <!-- A narrow screen has no Settings (Task 92): no button that leads to "needs a bigger screen". -->
+        <p>Create your first dashboard in Settings, on a tablet or computer.</p>
+      {:else}
+        <p>Create your first dashboard in Settings.</p>
+        <div class="actions">
+          <Button variant="primary" icon="mdi:cog" onclick={() => goto('/settings')}>Open settings</Button>
+        </div>
+      {/if}
     </div>
   {/if}
 </div>

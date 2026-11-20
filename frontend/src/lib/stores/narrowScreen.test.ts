@@ -16,21 +16,30 @@ vi.mock('$app/stores', async () => {
 vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}), beforeNavigate: vi.fn() }));
 vi.mock('$lib/utils/api', async () => ({
 	...(await vi.importActual<object>('$lib/utils/api')),
-	logout: vi.fn(async () => {})
+	logout: vi.fn(async () => {}),
+	saveDashboardV3: vi.fn()
 }));
 
 import * as api from '$lib/utils/api';
 import { initNarrowScreenWatcher } from './narrowScreen';
 import { isAuthenticated, PHONE_SIGNED_OUT_TEXT } from './auth';
 import { editMode, enableEditMode } from './editMode';
-import { begin, resetEditSessionForTests } from './editSession';
-import { config } from './config';
+import { begin, apply, dirty, parkedDraft, resetEditSessionForTests } from './editSession';
+import { confirmModalState, closeConfirmModal } from './confirmModal';
+import { updateNode } from '$lib/editor/treeOps';
+import type { LayoutNode } from '$lib/types/layout';
+import { config, layoutStale } from './config';
 import { toast } from './toast';
 import Dashboard from '$lib/components/Dashboard.svelte';
 import type { Config } from '$lib/types';
+import { LAYOUT_VERSION } from '$lib/layout/geometry';
 import type { LayoutDashboard } from '$lib/types/layout';
 
 const logoutMock = api.logout as unknown as ReturnType<typeof vi.fn>;
+const SIGNED_OUT = /signed out/i;
+const signedOutToasts = () => get(toast).filter((t) => SIGNED_OUT.test(t.message));
+/** Unsaved changes in the draft: the tile renamed. */
+const makeDirty = () => apply('rename', (d) => updateNode(d, 'x', { name: 'mine' } as Partial<LayoutNode>));
 const flush = async () => {
 	for (let i = 0; i < 5; i++) {
 		await tick();
@@ -62,12 +71,15 @@ function setScreen(narrow: boolean, coarse: boolean) {
 
 const dash: LayoutDashboard = {
 	id: 'd1', name: 'Home', path: '/home', revision: 1,
-	tabs: [{ id: 't1', name: 'Main', root: { columns: 48, children: [] } }]
+	tabs: [{ id: 't1', name: 'Main', root: { columns: 48, children: [
+		{ kind: 'tile', id: 'x', name: 'X', url: 'http://x.example.lan', placement: { x: 0, y: 0, w: 4, h: 4 } } as unknown as LayoutNode
+	] } }]
 };
 
 let stop: () => void = () => {};
 beforeEach(() => {
 	vi.clearAllMocks();
+	if (get(confirmModalState).isOpen) closeConfirmModal(false);
 	logoutMock.mockImplementation(async () => {});
 	resetEditSessionForTests();
 	toast.clear();
@@ -76,7 +88,8 @@ beforeEach(() => {
 	installMedia();
 	editMode.set(false);
 	isAuthenticated.set(false);
-	config.set({ schemaVersion: 3, dashboards: [dash] } as Config);
+	layoutStale.set(false); // (a save in an earlier test marks it, and its reload can't run here)
+	config.set({ schemaVersion: 3, layoutVersion: LAYOUT_VERSION, dashboards: [dash] } as unknown as Config);
 });
 afterEach(() => {
 	stop();
@@ -139,6 +152,104 @@ describe('a touch phone is signed out', () => {
 		await flush();
 		expect(logoutMock).toHaveBeenCalledTimes(1);
 		expect(get(editMode)).toBe(false);
+	});
+});
+
+describe('exactly one "signed out" message on a narrow screen', () => {
+	it('HOPS answers the logout with "session ended" (401): one message, the phone one', async () => {
+		logoutMock.mockImplementation(async () => {
+			api.noteSessionExpired();
+			throw new Error('SESSION_EXPIRED');
+		});
+		setScreen(true, true);
+		isAuthenticated.set(true);
+		stop = initNarrowScreenWatcher();
+		await flush();
+		expect(signedOutToasts().map((t) => t.message)).toEqual([PHONE_SIGNED_OUT_TEXT]);
+		expect(get(isAuthenticated)).toBe(false);
+	});
+
+	it('a session ending on a narrow computer window says the phone words, never the gear or /settings', async () => {
+		await new Promise((r) => setTimeout(r, 1100)); // past the 401 handler's one-per-second guard
+		setScreen(true, false);
+		isAuthenticated.set(true);
+		api.noteSessionExpired();
+		expect(signedOutToasts().map((t) => t.message)).toEqual([PHONE_SIGNED_OUT_TEXT]);
+		expect(messages().some((m) => /gear|\/settings/.test(m))).toBe(false);
+	});
+
+	it('a 401 that arrives after the sign-out adds nothing', async () => {
+		await new Promise((r) => setTimeout(r, 1100));
+		setScreen(true, true);
+		isAuthenticated.set(true);
+		stop = initNarrowScreenWatcher();
+		await flush();
+		expect(signedOutToasts()).toHaveLength(1);
+		api.noteSessionExpired();
+		expect(signedOutToasts()).toHaveLength(1);
+	});
+});
+
+describe('nothing is lost', () => {
+	it('a touch phone with unsaved changes: signed out, and the changes are parked', async () => {
+		setScreen(false, true);
+		isAuthenticated.set(true);
+		begin('d1');
+		editMode.set(true);
+		makeDirty();
+		expect(get(dirty)).toBe(true);
+		stop = initNarrowScreenWatcher();
+		setScreen(true, true);
+		await flush();
+		expect(get(isAuthenticated)).toBe(false);
+		expect(get(editMode)).toBe(false);
+		expect(get(parkedDraft)?.dashboardId).toBe('d1');
+		expect(get(confirmModalState).isOpen, 'nothing asked on a phone').toBe(false);
+	});
+
+	it('a narrow computer window with unsaved changes: asked Save / Discard / Keep editing; Save saves and edit mode ends', async () => {
+		vi.mocked(api.saveDashboardV3).mockResolvedValue({ revision: 2 } as Awaited<ReturnType<typeof api.saveDashboardV3>>);
+		isAuthenticated.set(true);
+		begin('d1');
+		editMode.set(true);
+		makeDirty();
+		stop = initNarrowScreenWatcher();
+		setScreen(true, false);
+		await flush();
+		expect(get(confirmModalState).isOpen).toBe(true);
+		closeConfirmModal(true); // Save
+		await flush();
+		expect(api.saveDashboardV3).toHaveBeenCalledTimes(1);
+		expect(get(editMode)).toBe(false);
+		expect(get(isAuthenticated)).toBe(true);
+	});
+
+	it('Keep editing on a narrow window: the dashboard shows as viewers see it, with one note; widening brings the editor back', async () => {
+		class FakeRO { observe() {} unobserve() {} disconnect() {} }
+		vi.stubGlobal('ResizeObserver', FakeRO);
+		try {
+			isAuthenticated.set(true);
+			begin('d1');
+			editMode.set(true);
+			makeDirty();
+			render(Dashboard, { dashboard: dash });
+			stop = initNarrowScreenWatcher();
+			setScreen(true, false);
+			await flush();
+			closeConfirmModal(false); // Keep editing
+			await flush();
+			expect(get(editMode)).toBe(true);
+			expect(get(dirty)).toBe(true);
+			expect(screen.getByRole('status').textContent).toContain('Your changes are kept. Widen the window to keep editing.');
+			expect(screen.queryByRole('toolbar', { name: 'Editing' })).toBeNull();
+			expect(document.querySelector('.canvas-panel.editing')).toBeNull();
+			setScreen(false, false);
+			await flush();
+			expect(screen.getByRole('toolbar', { name: 'Editing' })).toBeTruthy();
+			expect(screen.queryByText('Your changes are kept. Widen the window to keep editing.')).toBeNull();
+		} finally {
+			vi.unstubAllGlobals();
+		}
 	});
 });
 

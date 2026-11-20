@@ -106,17 +106,35 @@ export function signedOutMessage(gearShown: boolean): string {
     : 'You’ve been signed out — dashboards are still browseable. To make changes, sign in again at /settings on your HOPS address.';
 }
 
+/** What a narrow screen says once its session has ended or been signed out (Task 92): its one message. */
+export const PHONE_SIGNED_OUT_TEXT =
+  "You've been signed out. On a phone, HOPS shows your dashboards. To change things, use a tablet or computer.";
+/** It is three sentences: long enough to read (it pauses on hover or focus too). */
+const PHONE_SIGNED_OUT_MS = 10000;
+/** True while signOutPhone's logout call runs: a 401 from any read meanwhile adds no message of its own. */
+let phoneSigningOut = false;
+
 // Register the global session-expired handler with the API layer.
 // Fires when any fetchAPI call hits 401 — clears auth state, toasts
 // once, and leaves only a page that can't work signed out.
 setSessionExpiredHandler(() => {
+  const wasSignedIn = get(isAuthenticated);
   authUnknown.set(false);
   authFailure.set(null);
   isAuthenticated.set(false);
   mustChangePassword.set(false);
-  // A narrow screen has no gear (Task 92): the /settings address is the way back in (on a bigger screen).
-  toast.info(signedOutMessage(!get(phoneScreen) && (!get(signedOutButtonsHidden) || isInstalledApp())));
-  const target = typeof window !== 'undefined' ? sessionExpiredRedirect(window.location.pathname) : null;
+  const narrow = get(phoneScreen);
+  if (!narrow) {
+    toast.info(signedOutMessage(!get(signedOutButtonsHidden) || isInstalledApp()));
+  } else if (wasSignedIn && !phoneSigningOut) {
+    // A narrow screen (Task 92) says exactly one thing, the phone's words: never the gear or /settings,
+    // which aren't there. Said only when a session ended here: while signOutPhone runs it says it itself,
+    // and an answer that comes after (a session already ended) adds nothing.
+    toast.info(PHONE_SIGNED_OUT_TEXT, PHONE_SIGNED_OUT_MS);
+  }
+  const found = typeof window !== 'undefined' ? sessionExpiredRedirect(window.location.pathname) : null;
+  // Never to Settings on a narrow screen (it is the bigger-screen panel there): to a dashboard.
+  const target = found && narrow ? '/' : found;
   if (target) {
     // Defer slightly so any pending per-page error handling can show
     // its own context before we move.
@@ -223,9 +241,6 @@ export async function login(username: string, password: string, opts: { quietErr
   }
 }
 
-/** What a touch phone says once its session has been signed out (Task 92). */
-export const PHONE_SIGNED_OUT_TEXT =
-  "You've been signed out. On a phone, HOPS shows your dashboards. To change things, use a tablet or computer.";
 
 /**
  * Sign a touch phone out (Task 92: a phone shows dashboards only), through the same logout call as Sign out.
@@ -233,13 +248,15 @@ export const PHONE_SIGNED_OUT_TEXT =
  * The phone's controls are hidden whatever the answer; a failure says so plainly, never silently.
  */
 export async function signOutPhone(): Promise<void> {
+  phoneSigningOut = true;
   try {
     await apiLogout();
-    toast.info(PHONE_SIGNED_OUT_TEXT, 10000);
+    toast.info(PHONE_SIGNED_OUT_TEXT, PHONE_SIGNED_OUT_MS);
   } catch (error) {
     if (error instanceof Error && error.message === 'SESSION_EXPIRED') {
-      // HOPS says this session had already ended: signed out, as asked (the session-ended note shows too).
-      toast.info(PHONE_SIGNED_OUT_TEXT, 10000);
+      // HOPS says this session had already ended: signed out, as asked. The one message (the session-ended
+      // handler said nothing meanwhile).
+      toast.info(PHONE_SIGNED_OUT_TEXT, PHONE_SIGNED_OUT_MS);
     } else {
       logError('Logout', error);
       toast.error(`Couldn't sign this phone out: ${endSentence(errorReason(error))}`);
@@ -247,6 +264,7 @@ export async function signOutPhone(): Promise<void> {
   } finally {
     isAuthenticated.set(false);
     mustChangePassword.set(false);
+    phoneSigningOut = false;
   }
 }
 

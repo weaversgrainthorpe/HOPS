@@ -57,7 +57,10 @@
   // "Recently used" (per browser): every tile opened on this dashboard records here, the row's included.
   setContext<RecentContext>(RECENT_CONTEXT, { record: (tileId) => recordTileOpen(dashboard.id, tileId) });
 
-  const editing = $derived($editMode);
+  // A narrow screen (480 px and narrower) shows dashboards only (Task 92): edit mode still on there (Keep
+  // editing, when a window turned narrow with unsaved changes) shows the dashboard as viewers see it, its
+  // changes kept in the draft until the window is wider again.
+  const editing = $derived($editMode && !$phoneScreen);
 
   // Edit mode works on the edit session's DRAFT of this dashboard (Tenet 5):
   // every change below goes through editSession.apply, and nothing is saved
@@ -904,10 +907,14 @@
     {/each}
   </div>
 
+  {#if $editMode && $phoneScreen}
+    <p class="status-banner boxed tone-info narrow-edit-note" role="status">
+      <Icon icon="mdi:information-outline" width="20" />
+      Your changes are kept. Widen the window to keep editing.
+    </p>
+  {/if}
   {#if editing}
     {#if draft}
-      <!-- Never on a narrow screen (Task 92): dashboards only there. -->
-      {#if !$phoneScreen}
       <EditToolbar
         tabId={activeTabId ?? ''}
         onAddTab={handleAddTab}
@@ -916,7 +923,6 @@
         {tabBackground}
         onReach={onToolbarReach}
       />
-      {/if}
       {#if typeof dashboard.revision === 'number'}
         <UnknownFieldsNotice dashboardId={dashboard.id} revision={dashboard.revision} />
       {/if}
@@ -967,7 +973,12 @@
     <div class="empty-dashboard">
       <p>No tabs yet on this dashboard</p>
       <p class="hint">Tabs let you organise tiles and folders by purpose (e.g. Media, Tools, Networking).</p>
-      <a class="btn btn-primary" href="/settings">Open settings</a>
+      {#if $phoneScreen}
+        <!-- A narrow screen has no Settings (Task 92). -->
+        <p class="hint">To add tabs, use a tablet or computer.</p>
+      {:else}
+        <a class="btn btn-primary" href="/settings">Open settings</a>
+      {/if}
     </div>
   {/if}
 </div>
@@ -1073,6 +1084,13 @@
     .dashboard {
       --edit-toolbar-room: 6.5rem;
     }
+  }
+
+  /* Edit mode kept on a narrow screen (Task 92): one plain line where the editor would be. */
+  .narrow-edit-note {
+    position: relative;
+    z-index: 1;
+    margin: 0.5rem 1rem;
   }
 
   .canvas-panel {
