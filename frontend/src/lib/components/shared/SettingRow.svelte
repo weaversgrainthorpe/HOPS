@@ -23,7 +23,7 @@
     /** Small print under them (Default … · can be set from …). */
     meta?: Snippet;
     control: Snippet;
-    /** The row's buttons. */
+    /** The row's buttons (none: no buttons column; the control's column still has its width). */
     actions?: Snippet;
     /** Changed and not saved yet: the row's edge is the accent colour. */
     dirty?: boolean;
@@ -37,7 +37,7 @@
   let { name, desc, descId, notes, meta, control, actions, dirty = false, setting, groupLabelledby, testid }: Props = $props();
 </script>
 
-<div class="setting-row" role={groupLabelledby ? 'group' : undefined} aria-labelledby={groupLabelledby} data-testid={testid}>
+<div class="setting-row" data-setting-row role={groupLabelledby ? 'group' : undefined} aria-labelledby={groupLabelledby} data-testid={testid}>
   <div class="row" class:dirty data-setting={setting}>
     <div class="row-label">
       <div class="label-text">{@render name()}</div>
@@ -47,7 +47,7 @@
     </div>
     <div class="row-input">
       <div class="row-control">{@render control()}</div>
-      <div class="row-actions">{@render actions?.()}</div>
+      {#if actions}<div class="row-actions">{@render actions()}</div>{/if}
     </div>
   </div>
 </div>
@@ -88,6 +88,10 @@
     font-size: var(--font-small);
     margin: 0.25rem 0 0.5rem;
   }
+  /* Nothing under it: no extra space before the control (stacked) or the row's end. */
+  .desc:last-child {
+    margin-bottom: 0;
+  }
 
   /* A note or warning about this setting (reduced motion, waiting for a restart, status checks Off above),
      said where the setting is: under its explanation, edged in the warning colour. */
@@ -102,6 +106,10 @@
     background: var(--bg-tertiary);
     color: var(--text-primary);
     font-size: var(--font-small);
+  }
+  /* The icon keeps its size however long the note is. */
+  .row-label :global(.setting-note > svg) {
+    flex-shrink: 0;
   }
 
   .meta {
@@ -183,6 +191,8 @@
   @container (max-width: 54rem) {
     .row {
       grid-template-columns: minmax(0, 1fr);
+      /* Stacked: the control follows its text closely, not a column's width away. */
+      gap: 0.75rem;
     }
     .row-input {
       display: flex;
@@ -193,8 +203,10 @@
     .row-control {
       max-width: 100%;
     }
+    /* The buttons on a line of their own under the control, at the row's left edge: the same place on every row. */
     .row-actions {
       justify-content: flex-start;
+      flex-basis: 100%;
     }
   }
 </style>

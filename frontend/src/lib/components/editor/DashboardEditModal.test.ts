@@ -964,6 +964,7 @@ describe('Edit dashboard › Settings: one setting layout, the same as Global se
 		const row = r.firstElementChild!;
 		const [text, input] = Array.from(row.children);
 		return [
+			r.hasAttribute('data-setting-row'),
 			r.className.split(' ')[0],
 			row.className.split(' ')[0],
 			text.className.split(' ')[0],
@@ -972,7 +973,9 @@ describe('Edit dashboard › Settings: one setting layout, the same as Global se
 			Array.from(input.children).map((c) => c.className.split(' ')[0])
 		];
 	};
-	const SHAPE = ['setting-row', 'row', 'row-label', 'label-text', 'row-input', ['row-control', 'row-actions']];
+	// SettingRow's own attribute; the buttons' column is drawn only for a row with buttons.
+	const SHAPE = [true, 'setting-row', 'row', 'row-label', 'label-text', 'row-input', ['row-control', 'row-actions']];
+	const NO_BUTTONS = [true, 'setting-row', 'row', 'row-label', 'label-text', 'row-input', ['row-control']];
 	const panel = () => document.getElementById('dash-edit-panel-settings')!;
 	const rowNamed = (name: string) =>
 		Array.from(panel().querySelectorAll('.setting-row')).find((r) => r.querySelector('.label-text')?.textContent?.trim() === name)!;
@@ -991,7 +994,7 @@ describe('Edit dashboard › Settings: one setting layout, the same as Global se
 			'Leave edit mode after',
 			'Moving folder backgrounds'
 		]);
-		for (const r of rows) expect(shape(r)).toEqual(SHAPE);
+		rows.forEach((r, i) => expect(shape(r)).toEqual(i < 3 ? NO_BUTTONS : SHAPE));
 		// Nothing on the tab is laid out outside a row but the one line before the "Different" rows.
 		expect(panel().querySelector('.setting-rows')!.children.length).toBe(rows.length + 1);
 		// Each control is in the control's place: the slider, the tick box, the radios.
@@ -1010,6 +1013,11 @@ describe('Edit dashboard › Settings: one setting layout, the same as Global se
 		const note = await screen.findByText('Status checks are Off in Settings › Global settings, so this setting has no effect');
 		expect(note).toHaveClass('setting-note');
 		expect(note.closest('.row-label')).not.toBeNull();
+		// Off: the gate's line is the row's explanation, in the explanation's place.
+		await fireEvent.click(screen.getByRole('radio', { name: 'Off' }));
+		const row = rowNamed('Status checks for tiles in this dashboard');
+		expect(row.querySelector('.row-label .desc')).toHaveTextContent('No tile in this dashboard is checked, whatever its own setting.');
+		expect(screen.getAllByTestId('status-gate-hint')).toHaveLength(1);
 		// The row is still the named group of radios.
 		const group = screen.getByRole('group', { name: 'Status checks for tiles in this dashboard' });
 		expect(within(group).getAllByRole('radio')).toHaveLength(2);

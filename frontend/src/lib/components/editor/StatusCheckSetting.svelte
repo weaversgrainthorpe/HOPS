@@ -78,6 +78,8 @@
 
   const baseError = $derived(needsBase && baseState?.state === 'error' ? baseState.message : null);
   const pending = $derived(!!context && needsGates && block === undefined && !baseError);
+  // A note to show in the row layout (no empty notes area, so no gap under the explanation).
+  const hasNote = $derived(value === 'invalid' || !!baseError || pending || !!block || (!context && needsGates));
 </script>
 
 {#snippet choiceList()}
@@ -91,6 +93,9 @@
   </div>
 {/snippet}
 
+{#snippet gateHint()}No tile in this {level} is checked, whatever its own setting.{/snippet}
+
+<!-- note: '' in the fieldset; 'setting-note' in a setting row, where the gate's line is the row's explanation. -->
 {#snippet notesList(note: string)}
   {#if value === 'invalid'}
     <p class="row-text warn {note}" role="alert">
@@ -103,8 +108,8 @@
       {/if}
     </p>
   {/if}
-  {#if !isTile && value === 'disabled'}
-    <p class="row-text" data-testid="status-gate-hint">No tile in this {level} is checked, whatever its own setting.</p>
+  {#if !isTile && value === 'disabled' && !note}
+    <p class="row-text" data-testid="status-gate-hint">{@render gateHint()}</p>
   {/if}
   {#if baseError}
     <p class="row-text warn {note}" role="alert">
@@ -120,10 +125,14 @@
   {/if}
 {/snippet}
 
+{#snippet rowHint()}<span data-testid="status-gate-hint">{@render gateHint()}</span>{/snippet}
+
+{#snippet rowNotes()}<div class="status-checks row-notes" data-level={level}>{@render notesList('setting-note')}</div>{/snippet}
+
 {#if layout === 'row'}
-  <SettingRow groupLabelledby={`${uid}-name`} testid="status-checks-row">
+  <SettingRow groupLabelledby={`${uid}-name`} testid="status-checks-row" desc={!isTile && value === 'disabled' ? rowHint : undefined} notes={hasNote ? rowNotes : undefined}>
     {#snippet name()}<span id={`${uid}-name`}>{legend}</span>{/snippet}
-    {#snippet notes()}<div class="status-checks row-notes" data-level={level}>{@render notesList('setting-note')}</div>{/snippet}
+
     {#snippet control()}{@render choiceList()}{/snippet}
   </SettingRow>
 {:else}
@@ -178,8 +187,8 @@
   .row-notes {
     gap: 0;
   }
-  .row-notes .row-text:not(.setting-note) {
-    margin: 0.25rem 0 0.5rem;
+  .row-notes .row-text.pending {
+    margin: 0 0 0.5rem;
   }
   .row-text.warn.setting-note {
     color: var(--text-primary);

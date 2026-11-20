@@ -126,13 +126,14 @@ describe('/settings/global', () => {
 			const row = r.firstElementChild!;
 			const [text, input] = Array.from(row.children);
 			expect([
+				r.hasAttribute('data-setting-row'),
 				r.className.split(' ')[0],
 				row.className.split(' ')[0],
 				text.className.split(' ')[0],
 				text.firstElementChild!.className.split(' ')[0],
 				input.className.split(' ')[0],
 				Array.from(input.children).map((c) => c.className.split(' ')[0])
-			]).toEqual(['setting-row', 'row', 'row-label', 'label-text', 'row-input', ['row-control', 'row-actions']]);
+			]).toEqual([true, 'setting-row', 'row', 'row-label', 'label-text', 'row-input', ['row-control', 'row-actions']]);
 		}
 	});
 

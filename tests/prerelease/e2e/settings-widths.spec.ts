@@ -124,7 +124,9 @@ test.describe('settings widths', () => {
 		});
 	}
 
-	for (const width of [320, 390]) {
+	// 480 px and narrower has no Settings (Task 92: "Settings needs a bigger screen"): the narrowest Settings
+	// widths are a small tablet and a tablet beside the sidebar, where the rows stack.
+	for (const width of [600, 768]) {
 		test(`Global settings at ${width}: the text, then the control and its buttons under it`, async ({ page }) => {
 			await page.setViewportSize({ width, height: 800 });
 			await open(page, '/settings/global', 'Global settings');
@@ -148,7 +150,8 @@ test.describe('settings widths', () => {
 
 	// Settings > Dashboards: the header buttons and every row's buttons stay inside the page, even
 	// for a dashboard with a very long name and path (a short one never shows a clipping bug).
-	for (const width of [320, 390, 1340, 1920]) {
+	// 480 px and narrower has no Settings (Task 92), so the narrow checks are at 600 and 768.
+	for (const width of [600, 768, 1340, 1920]) {
 		test(`Dashboards at ${width}: nothing runs past the right edge`, async ({ page, context }) => {
 			const id = `wide${Date.now().toString(36)}`;
 			const long = 'A very long dashboard name that keeps going '.repeat(3).trim();

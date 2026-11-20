@@ -15,7 +15,7 @@ test('a fixed unit sits after its box, singular for 1, and the label no longer c
     const row = page.locator('.row', { has: input });
     await expect(row.locator('.label-text')).toContainText('Longest time for a browser to send');
     await expect(row.locator('.label-text')).not.toContainText('(seconds)');
-    const unit = row.locator('.mb-unit');
+    const unit = row.locator('.setting-unit');
     await expect(unit).toHaveText('seconds');
     const [ib, ub] = [await input.boundingBox(), await unit.boundingBox()];
     expect(ub!.x, 'the unit is after the box').toBeGreaterThanOrEqual(ib!.x + ib!.width - 1);
@@ -30,7 +30,7 @@ test('a fixed unit sits after its box, singular for 1, and the label no longer c
     const rate = page.locator('[id="setting-auth.login_rate_limit_per_min"]');
     const rateRow = page.locator('.row', { has: rate });
     await expect(rateRow.locator('.label-text')).toContainText('Failed sign-ins allowed per minute');
-    await expect(rateRow.locator('.mb-unit')).toHaveText('sign-ins');
+    await expect(rateRow.locator('.setting-unit')).toHaveText('sign-ins');
   } finally {
     await setSetting(page, KEY, before);
   }
@@ -56,13 +56,13 @@ test('a 0-means-off setting is a tick box: untick saves 0, tick needs an amount 
 
     await tick.check();
     await expect(amount).toHaveValue('1');
-    await expect(row.locator('.mb-unit')).toHaveText('day');
+    await expect(row.locator('.setting-unit')).toHaveText('day');
     await amount.fill('0');
     await saveBtn.click();
     await expect(row).toContainText('Must be at least 1');
     expect(await stored()).toBe('0');
     await amount.fill('30');
-    await expect(row.locator('.mb-unit')).toHaveText('days');
+    await expect(row.locator('.setting-unit')).toHaveText('days');
     await saveBtn.click();
     await expect(saveBtn).toBeDisabled();
     expect(await stored()).toBe('30');
