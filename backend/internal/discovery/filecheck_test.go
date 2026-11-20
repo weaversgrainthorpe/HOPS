@@ -590,13 +590,15 @@ func TestFileCheckClassifiesThenChecks(t *testing.T) {
 	if len(rows) != 1 || rows[0].Hostname != "wiki.home.example" {
 		t.Fatalf("rows = %+v", rows)
 	}
-	for a, want := range map[FileAddress]string{home: FileStateKept, public: FileStatePublic, empty: FileStateNoAddress, pubIP: FileStatePublic} {
+	for a, want := range map[FileAddress]string{home: FileStateKept, empty: FileStateNoAddress} {
 		if s := fileSiteState(t, store, a); s.State != want {
 			t.Errorf("%s: state %q, want %q", a.Host, s.State, want)
 		}
 	}
-	if s := fileSiteState(t, store, public); s.LastState != "" {
-		t.Errorf("a public address was checked: %+v", s)
+	// Privacy: public addresses are not kept, only counted.
+	var n int
+	if err := store.db.QueryRow(`SELECT COUNT(*) FROM file_sites WHERE host IN (?, ?) OR state = ?`, public.Host, pubIP.Host, FileStatePublic).Scan(&n); err != nil || n != 0 {
+		t.Errorf("public addresses in the database: %d (err %v), want 0", n, err)
 	}
 	sum, _ := store.FileUploadSummary()
 	if c := sum.LastCheck; c.Kept != 1 || c.Public != 2 || c.NoAddress != 1 || c.Answered != 1 {

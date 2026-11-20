@@ -123,12 +123,12 @@ func TestUploadTwiceNoDuplicates(t *testing.T) {
 	}
 	waitIdle(t, r)
 	code, out = c.upload(text + " http://127.0.0.1:5/")
-	if code != http.StatusOK || out["found"] != float64(4) || out["newCount"] != float64(1) {
+	if code != http.StatusOK || out["found"] != float64(4) || out["newCount"] != float64(2) {
 		t.Fatalf("second: %d %v", code, out)
 	}
 	waitIdle(t, r)
-	if n := countRows(t, db, `SELECT COUNT(*) FROM file_sites`); n != 4 {
-		t.Errorf("%d remembered, want 4", n)
+	if n := countRows(t, db, `SELECT COUNT(*) FROM file_sites`); n != 3 {
+		t.Errorf("%d remembered, want 3 (the public address is not kept)", n)
 	}
 	// One row per address and scan: the second check has no duplicates.
 	last, _ := r.discoveryStore.LastFileScanID()
@@ -155,7 +155,7 @@ func TestUploadTwiceNoDuplicates(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &list); err != nil || w.Code != http.StatusOK {
 		t.Fatalf("list: %d %s", w.Code, w.Body.String())
 	}
-	if list.Count != 4 || list.UploadedAt == nil || list.LastScanID == nil || *list.LastScanID != last {
+	if list.Count != 3 || list.UploadedAt == nil || list.LastScanID == nil || *list.LastScanID != last {
 		t.Errorf("list = %+v", list)
 	}
 	if len(list.Addresses) != 3 || list.Ignored[discovery.FileStatePublic] != 1 {

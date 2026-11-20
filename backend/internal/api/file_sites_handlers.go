@@ -265,7 +265,9 @@ func (r *Router) handleListFileSites(w http.ResponseWriter, req *http.Request) {
 		fail("Couldn't load the remembered addresses", err)
 		return
 	}
-	ignoredStates := []string{discovery.FileStatePublic, discovery.FileStateLookupFail, discovery.FileStateNoAddress, discovery.FileStateNotLookedUp}
+	// Public addresses are not remembered (privacy): they are only a count, from the
+	// last check's summary, and never in the sample.
+	ignoredStates := []string{discovery.FileStateLookupFail, discovery.FileStateNoAddress, discovery.FileStateNotLookedUp}
 	ignoredRows, err := r.discoveryStore.FileSitesPage(ignoredStates, 0, maxIgnoredSample)
 	if err != nil {
 		fail("Couldn't load the remembered addresses", err)
@@ -294,6 +296,10 @@ func (r *Router) handleListFileSites(w http.ResponseWriter, req *http.Request) {
 	ignored := map[string]int{}
 	for _, st := range ignoredStates {
 		ignored[st] = counts[st]
+	}
+	ignored[discovery.FileStatePublic] = 0
+	if upload != nil && upload.LastCheck != nil {
+		ignored[discovery.FileStatePublic] = upload.LastCheck.Public
 	}
 	sample := []ignoredSample{}
 	for _, s := range ignoredRows {

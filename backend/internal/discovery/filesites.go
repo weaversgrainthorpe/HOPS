@@ -422,7 +422,20 @@ func (s *Store) setFileStates(states map[FileAddress]string) error {
 		return err
 	}
 	defer stmt.Close()
+	del, err := tx.Prepare(`DELETE FROM file_sites WHERE scheme = ? AND host = ? AND port = ? AND path = ?`)
+	if err != nil {
+		return err
+	}
+	defer del.Close()
 	for a, st := range states {
+		if st == FileStatePublic {
+			// Privacy: HOPS keeps no list of public sites (someone's bookmarks of
+			// google.com and the like). Only the count stays, in the check summary.
+			if _, err := del.Exec(a.Scheme, a.Host, a.Port, a.Path); err != nil {
+				return err
+			}
+			continue
+		}
 		if _, err := stmt.Exec(st, a.Scheme, a.Host, a.Port, a.Path); err != nil {
 			return err
 		}
