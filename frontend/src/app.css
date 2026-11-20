@@ -663,10 +663,23 @@ a:focus-visible {
 
 /* A list of settings, each a shared SettingRow (UI rulebook "One setting's layout"): Settings › Global settings
    and Edit dashboard › Settings. */
+/* A list of settings (SettingRow, UI rulebook 19a): one panel, a thin line between rows (Task 94c). Anything
+   else in the list (a line of text before some rows, Loading…, a load error) sits in the panel between them. */
 .setting-rows {
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+}
+.setting-rows > * + * {
+  border-top: 1px solid var(--border);
+}
+.setting-rows > :not(.setting-row) {
+  margin: 0;
+}
+.setting-rows > p {
+  padding: 0.5rem 1rem;
 }
 
 /* Muted text: THE "Loading…" line (Task 54, audit L5: <p class="muted">Loading…</p> everywhere, no

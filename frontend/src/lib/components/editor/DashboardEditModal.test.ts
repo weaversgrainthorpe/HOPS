@@ -425,14 +425,23 @@ describe('DashboardEditModal Settings section (from Settings › Dashboards)', (
 		await waitFor(() => expect(api.saveDashboardV3).toHaveBeenCalledWith('d1', expect.anything(), 4, { settings: { statusChecksEnabled: null } }));
 	});
 
-	it('reset to inherit sends an explicit null', async () => {
+	it('unticking "Different for this dashboard" goes back to the global setting and saves it as following global (an explicit null)', async () => {
 		vi.mocked(api.getDashboardSettings).mockResolvedValue(
 			serverSettings({ statusCheckTimeoutSeconds: 20 }, { ...effective, statusCheckTimeoutSeconds: 20 })
 		);
 		vi.mocked(api.saveDashboardV3).mockResolvedValue(saved(5, { statusCheckTimeoutSeconds: null }));
 		await openSettings(undefined, { statusCheckTimeoutSeconds: 20 });
 		await screen.findByText('Wait for an answer for');
-		await fireEvent.click(screen.getByRole('button', { name: 'Use the global setting: Wait for an answer for' }));
+		const tick = screen.getByLabelText('Different for this dashboard: Wait for an answer for');
+		expect(tick).toBeChecked();
+		expect((document.getElementById('amount-statusCheckTimeoutSeconds') as HTMLInputElement).value).toBe('20');
+		await fireEvent.click(tick);
+		// The dashboard's own amount is gone; only the global setting is said.
+		expect(tick).not.toBeChecked();
+		expect(document.getElementById('amount-statusCheckTimeoutSeconds')).toBeNull();
+		const row = tick.closest('.setting-row')!;
+		expect(row.querySelector('.row-label .desc')).toHaveTextContent(/^Global setting: /);
+		expect(row.querySelector('.row-control input:not([type="checkbox"])')).toBeNull();
 		await save();
 		await waitFor(() =>
 			expect(api.saveDashboardV3).toHaveBeenCalledWith('d1', expect.anything(), 4, { settings: { statusCheckTimeoutSeconds: null } })
@@ -973,8 +982,8 @@ describe('Edit dashboard › Settings: one setting layout, the same as Global se
 			Array.from(input.children).map((c) => c.className.split(' ')[0])
 		];
 	};
-	// SettingRow's own attribute; the buttons' column is drawn only for a row with buttons.
-	const SHAPE = [true, 'setting-row', 'row', 'row-label', 'label-text', 'row-input', ['row-control', 'row-actions']];
+	// SettingRow's own attribute; the buttons' column is drawn only for a row with buttons. No row on this tab has
+	// buttons (Task 94c: unticking "Different for this dashboard" is the one way back to the global setting).
 	const NO_BUTTONS = [true, 'setting-row', 'row', 'row-label', 'label-text', 'row-input', ['row-control']];
 	const panel = () => document.getElementById('dash-edit-panel-settings')!;
 	const rowNamed = (name: string) =>
@@ -994,7 +1003,8 @@ describe('Edit dashboard › Settings: one setting layout, the same as Global se
 			'Leave edit mode after',
 			'Moving folder backgrounds'
 		]);
-		rows.forEach((r, i) => expect(shape(r)).toEqual(i < 3 ? NO_BUTTONS : SHAPE));
+		rows.forEach((r) => expect(shape(r)).toEqual(NO_BUTTONS));
+		expect(panel().querySelectorAll('button.use-global, .row-actions')).toHaveLength(0);
 		// Nothing on the tab is laid out outside a row but the one line before the "Different" rows.
 		expect(panel().querySelector('.setting-rows')!.children.length).toBe(rows.length + 1);
 		// Each control is in the control's place: the slider, the tick box, the radios.
@@ -1030,7 +1040,8 @@ describe('Edit dashboard › Settings: one setting layout, the same as Global se
 		const row = rowNamed('Check every');
 		const tick = screen.getByLabelText('Different for this dashboard: Check every');
 		expect(tick.closest('.row-control')).not.toBeNull();
-		expect(row.querySelector('.row-actions')).toContainElement(screen.getByRole('button', { name: 'Use the global setting: Check every' }));
+		expect(row.querySelector('.row-actions')).toBeNull();
+		expect(within(row as HTMLElement).queryAllByRole('button')).toHaveLength(0);
 		expect(row.querySelector('input[type="text"], input[inputmode]')).toBeNull();
 		await fireEvent.click(tick);
 		const amount = screen.getByLabelText('Check every') as HTMLInputElement;
@@ -1040,7 +1051,8 @@ describe('Edit dashboard › Settings: one setting layout, the same as Global se
 		expect(row.querySelector('.setting-unit')).toHaveTextContent('minutes');
 		// "Global setting: …" stays as the explanation.
 		expect(row.querySelector('.row-label .desc')).toHaveTextContent('Global setting: 5 minutes');
-		await fireEvent.click(screen.getByRole('button', { name: 'Use the global setting: Check every' }));
+		// Unticking is the one way back to the global setting.
+		await fireEvent.click(tick);
 		expect(screen.queryByLabelText('Check every')).toBeNull();
 		expect(tick).not.toBeChecked();
 	});

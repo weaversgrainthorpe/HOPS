@@ -388,7 +388,7 @@
   /* The setting a folder picker's note pointed to. */
   [role='tabpanel'] :global(.row.asked-for) {
     outline: 2px solid var(--accent);
-    outline-offset: 0.25rem;
+    outline-offset: -2px;
     border-radius: 0.375rem;
   }
   .field { display: flex; flex-direction: column; gap: 0.35rem; margin-bottom: 1rem; }
@@ -396,9 +396,9 @@
   }
   .field input[aria-invalid='true'] { border-color: var(--color-error); }
   .field-problem { margin: 0; color: var(--color-error-text); font-size: var(--font-small); }
-  /* SettingRow's two fixed columns, sized for this tab: the control's fits the size slider and a tick box with an
-     amount; the buttons' holds only Use the global setting (Global settings' holds three buttons). */
-  .dash-setting-rows { --setting-control-width: 18rem; --setting-actions-width: 12rem; }
+  /* SettingRow's control column, sized for this tab: its widest control, "Leave edit mode after" ticked (the On tick
+     box with the amount and its unit). No row here has buttons, so there is no buttons column (Task 94c). */
+  .dash-setting-rows { --setting-control-width: 14.5rem; }
   .tabs {
     display: flex;
     gap: 0.25rem;

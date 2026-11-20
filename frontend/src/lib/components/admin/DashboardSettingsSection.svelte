@@ -17,7 +17,6 @@
   import LoadError from '$lib/components/shared/LoadError.svelte';
   import { errorReason } from '$lib/utils/errors';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
-  import Button from '$lib/components/shared/Button.svelte';
   import AmountField from '$lib/components/shared/AmountField.svelte';
   import type { DashboardSettings } from '$lib/types';
   import {
@@ -268,8 +267,8 @@
   <p class="hint">Each setting below follows Settings › Global settings unless you tick "Different for this dashboard".</p>
   {#each ROWS as row (row.key)}
     <!-- The override fits the pattern in the control's place: the "Different for this dashboard" tick on top and,
-         once ticked, the row's own control under it, as on Global settings. "Global setting: …" is the explanation;
-         Use the global setting sits in the buttons' column, where Global settings has Reset to default. -->
+         once ticked, the row's own control under it, as on Global settings. "Global setting: …" is the explanation.
+         Unticking is the one way back to the global setting (Task 94c), so the row has no buttons. -->
     <SettingRow setting={row.key} descId={`global-${row.key}`}>
       {#snippet name()}<span id={`lbl-${row.key}`}>{row.label}</span>{/snippet}
       {#snippet desc()}<span class="inherited">Global setting: {display(row, effective?.[row.key])}</span>{/snippet}
@@ -327,25 +326,12 @@
           </div>
         {/if}
       {/snippet}
-      {#snippet actions()}
-        <Button
-          variant="secondary"
-          size="small"
-          class="use-global"
-          disabled={!enabled[row.key] || blocked(row)}
-          ariaLabel={`Use the global setting: ${row.label}`}
-          onclick={() => toggle(row.key, false)}
-        >
-          Use the global setting
-        </Button>
-      {/snippet}
     </SettingRow>
   {/each}
 
 {/if}
 
 <style>
-  .hint { margin: 0.25rem 0 0; }
   .override-toggle { font-size: var(--font-small); }
   .blocked { margin: 0; }
 </style>

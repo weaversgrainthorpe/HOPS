@@ -5,12 +5,13 @@
    * THE layout of one setting (UI rulebook "One setting's layout", Task 94), on Settings › Global settings and on
    * Edit dashboard › Settings. On the left: the name (bold), its explanation under it, then any note or warning
    * (`.setting-note`), then any small print (`meta`). On the right: the control in a column of its own width, then
-   * the row's buttons (Reset to default / Discard / Save, or Use the global setting) in a column of theirs, so
-   * controls and buttons line up down the page. Narrow (under 54rem): the text on top; the control and its buttons
-   * on one line under it, wrapping if they do not fit.
+   * the row's buttons (Reset to default / Discard / Save) in a column of theirs, so controls and buttons line up
+   * down the page. The control and the buttons line up with the name's first line. Narrow (under 54rem): the text
+   * on top; the control and its buttons on one line under it, wrapping if they do not fit.
    *
-   * A list of rows goes in an app.css `.setting-rows`. The column widths can be set by the list with
-   * `--setting-control-width` and `--setting-actions-width` (default 15rem and 22rem, Global settings' own).
+   * A list of rows goes in an app.css `.setting-rows`: one panel, a thin line between rows (Task 94c). The column
+   * widths can be set by the list with `--setting-control-width` and `--setting-actions-width` (default 15rem and
+   * 20.5rem, Global settings' own: the select's longest choice, and its three buttons).
    */
   interface Props {
     /** The setting's name: a <label for> its control, or an element whose id the control names. */
@@ -45,7 +46,7 @@
       {@render notes?.()}
       {#if meta}<div class="meta">{@render meta()}</div>{/if}
     </div>
-    <div class="row-input">
+    <div class="row-input" class:no-actions={!actions}>
       <div class="row-control">{@render control()}</div>
       {#if actions}<div class="row-actions">{@render actions()}</div>{/if}
     </div>
@@ -58,19 +59,19 @@
     container-type: inline-size;
   }
 
+  /* One row of the list's panel (app.css .setting-rows draws the panel and the lines between rows). The text and
+     the control share the first line: the control (and its buttons) line up with the name's first line. */
   .row {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
-    gap: 1.5rem;
-    background: var(--bg-secondary);
-    border: 1px solid var(--border);
-    border-radius: 0.5rem;
-    padding: 1rem 1.25rem;
-    align-items: start;
+    gap: 1rem;
+    padding: 0.5rem 1rem;
+    align-items: first baseline;
   }
 
+  /* Changed and not saved: an accent edge down the row's left side. */
   .row.dirty {
-    border-color: var(--accent);
+    box-shadow: inset 3px 0 0 var(--accent);
   }
 
   .label-text {
@@ -86,7 +87,7 @@
   .desc {
     color: var(--text-secondary);
     font-size: var(--font-small);
-    margin: 0.25rem 0 0.5rem;
+    margin: 0.125rem 0 0.375rem;
   }
   /* Nothing under it: no extra space before the control (stacked) or the row's end. */
   .desc:last-child {
@@ -99,8 +100,8 @@
     display: flex;
     align-items: center;
     gap: 0.4rem;
-    margin: 0 0 0.5rem;
-    padding: 0.4rem 0.6rem;
+    margin: 0 0 0.375rem;
+    padding: 0.35rem 0.6rem;
     border-left: 3px solid var(--color-warning);
     border-radius: 0.25rem;
     background: var(--bg-tertiary);
@@ -128,9 +129,13 @@
 
   .row-input {
     display: grid;
-    grid-template-columns: var(--setting-control-width, 15rem) var(--setting-actions-width, 22rem);
-    column-gap: 1rem;
-    align-items: start;
+    grid-template-columns: var(--setting-control-width, 15rem) var(--setting-actions-width, 20.5rem);
+    column-gap: 0.75rem;
+    align-items: first baseline;
+  }
+  /* No buttons: no buttons column, so the name and explanation get its room. */
+  .row-input.no-actions {
+    grid-template-columns: var(--setting-control-width, 15rem);
   }
 
   .row-control {
@@ -192,7 +197,7 @@
     .row {
       grid-template-columns: minmax(0, 1fr);
       /* Stacked: the control follows its text closely, not a column's width away. */
-      gap: 0.75rem;
+      gap: 0.5rem;
     }
     .row-input {
       display: flex;

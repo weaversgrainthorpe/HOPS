@@ -3,7 +3,7 @@ import type { ItemSize, LayoutDoc } from './layout';
 // v3 tree (types/layout.ts); the types here are the shared leaf shapes.
 
 /**
- * Per-dashboard overrides; null = use the global setting. statusChecksEnabled is a gate instead:
+ * Per-dashboard overrides; null = follows the global setting. statusChecksEnabled is a gate instead:
  * false stops checks on the dashboard, true or null leaves the global setting to decide.
  */
 export interface DashboardSettings {

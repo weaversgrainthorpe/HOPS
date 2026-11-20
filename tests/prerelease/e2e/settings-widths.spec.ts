@@ -77,7 +77,8 @@ test.describe('settings widths', () => {
 	}
 
 	// Each Global settings row has the same shape: the label and description on the left, using the
-	// room; the control in a column of its own; then Reset to default/Discard/Save right beside it. The control
+	// room; the control in a column of its own; then Reset to default/Discard/Save right beside it, both on the
+	// name's first line. The control
 	// column and the Discard/Save column sit at the same x on every row.
 	// 1265 is 1280 less a classic 15px scrollbar: still two columns, not stacked.
 	for (const width of [1265, 1280, 1920]) {
@@ -92,15 +93,31 @@ test.describe('settings widths', () => {
 					const actions = row.querySelector('.row-actions')!.getBoundingClientRect();
 					const save = Array.from(row.querySelectorAll('.row-actions button')).find((b) => b.textContent?.trim() === 'Save')!.getBoundingClientRect();
 					const num = row.querySelector('input[type=number]') as HTMLElement | null;
+					// The middle of the name's first line, of the control's first item (its first leaf: a box, a tick
+					// box, a select, a line of text) and of the first button (Task 94c: they line up on one line).
+					const mid = (r: DOMRect) => r.top + r.height / 2;
+					// The first line box of the first text in an element (a Range over an element would also give the
+					// boxes of whole elements in it).
+					const firstLine = (el: Element) => {
+						const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (n.textContent!.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT) });
+						const text = walk.nextNode();
+						if (!text) return el.getBoundingClientRect();
+						const r = document.createRange();
+						r.selectNodeContents(text);
+						return r.getClientRects()[0] ?? el.getBoundingClientRect();
+					};
+					const nameLine = firstLine(row.querySelector('.label-text')!);
+					let leaf = row.querySelector('.row-control')!.firstElementChild!;
+					while (leaf.firstElementChild && !['INPUT', 'SELECT', 'TEXTAREA', 'BUTTON'].includes(leaf.tagName)) leaf = leaf.firstElementChild;
 					return {
 						name: row.querySelector('.label-text')!.textContent!.trim(),
 						labelRight: label.right,
 						controlLeft: control.left,
 						actionsLeft: actions.left,
 						saveRight: save.right,
-						controlTop: control.top,
-						labelTop: label.top,
-						actionsTop: actions.top,
+						nameMid: mid(nameLine),
+						controlMid: mid(['INPUT', 'SELECT', 'TEXTAREA', 'BUTTON'].includes(leaf.tagName) ? leaf.getBoundingClientRect() : firstLine(leaf)),
+						buttonMid: mid(row.querySelector('.row-actions button')!.getBoundingClientRect()),
 						numWidth: num ? num.getBoundingClientRect().width : 0,
 						controlWidth: control.width,
 						selectWidth: (() => { const sel = row.querySelector('.row-control > select') as HTMLElement | null; return sel ? sel.getBoundingClientRect().width : 0; })()
@@ -110,8 +127,8 @@ test.describe('settings widths', () => {
 			expect(rows.length).toBeGreaterThan(5);
 			const first = rows[0];
 			for (const r of rows) {
-				expect(Math.abs(r.controlTop - r.labelTop), `${r.name}: control beside its label`).toBeLessThan(4);
-				expect(Math.abs(r.actionsTop - r.controlTop), `${r.name}: buttons on the control's line`).toBeLessThan(4);
+				expect(Math.abs(r.controlMid - r.nameMid), `${r.name}: control on the name's first line`).toBeLessThan(6);
+				expect(Math.abs(r.buttonMid - r.nameMid), `${r.name}: buttons on the name's first line`).toBeLessThan(6);
 				expect(r.controlLeft, `${r.name}: control column is where it is on every row`).toBeCloseTo(first.controlLeft, 0);
 				expect(r.actionsLeft, `${r.name}: button column is where it is on every row`).toBeCloseTo(first.actionsLeft, 0);
 				expect(r.saveRight, `${r.name}: Save is where it is on every row`).toBeCloseTo(first.saveRight, 0);
