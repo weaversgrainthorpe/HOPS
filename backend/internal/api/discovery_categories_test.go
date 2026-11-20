@@ -96,8 +96,8 @@ func TestDiscoveryCategoriesCreateRenameDelete(t *testing.T) {
 	}
 
 	// Validation accepts your own category everywhere one is set.
-	if code, out := c.do("POST", fpPath, map[string]interface{}{"hash": 4242, "name": "Lab thing", "category": "lab"}); code != 201 {
-		t.Fatalf("fingerprint in Lab: %d %v", code, out)
+	if code, out := c.do("POST", "/api/discovery/detectors", map[string]interface{}{"name": "Lab thing", "ports": []int{8123}, "titleContains": []string{"Lab thing"}, "category": "lab"}); code != 201 {
+		t.Fatalf("detector in Lab: %d %v", code, out)
 	}
 	scanID, rid := seedScan(t, db)
 	if code, out := c.do("PATCH", "/api/discovery/scans/"+scanID+"/results/"+rid, map[string]interface{}{"category": "lab"}); code != 200 {
@@ -131,13 +131,13 @@ func TestDiscoveryCategoriesCreateRenameDelete(t *testing.T) {
 	// The uses are counted.
 	_, out = c.do("GET", dcPath, nil)
 	uses, _ := catBySlug(t, out, "lab")["uses"].(map[string]interface{})
-	if uses["fingerprints"] != float64(1) || uses["results"] != float64(1) || uses["latestResults"] != float64(1) {
+	if uses["detectors"] != float64(1) || uses["results"] != float64(1) || uses["latestResults"] != float64(1) {
 		t.Errorf("uses of Lab: %v", uses)
 	}
 
 	// Delete: refused while used, unless told where the uses go.
 	code, out = c.do("DELETE", dcPath+"/lab", nil)
-	if code != 409 || out["useCount"] != float64(2) || !strings.Contains(errText(out), "1 icon fingerprint and 1 scan result") {
+	if code != 409 || out["useCount"] != float64(2) || !strings.Contains(errText(out), "1 detector and 1 scan result") {
 		t.Fatalf("delete in use: %d %v", code, out)
 	}
 	if code, _ := c.do("DELETE", dcPath+"/media?moveTo=other", nil); code != 403 {
@@ -147,8 +147,8 @@ func TestDiscoveryCategoriesCreateRenameDelete(t *testing.T) {
 		t.Fatalf("delete into Other: %d %v", code, out)
 	}
 	var cat string
-	if err := db.QueryRow(`SELECT category FROM favicon_fingerprints WHERE hash = 4242`).Scan(&cat); err != nil || cat != "other" {
-		t.Errorf("fingerprint after delete: %q %v", cat, err)
+	if err := db.QueryRow(`SELECT category FROM user_detectors WHERE name = 'Lab thing'`).Scan(&cat); err != nil || cat != "other" {
+		t.Errorf("detector after delete: %q %v", cat, err)
 	}
 	if err := db.QueryRow(`SELECT category FROM scan_results WHERE id = ?`, rid).Scan(&cat); err != nil || cat != "other" {
 		t.Errorf("result after delete: %q %v", cat, err)
@@ -339,7 +339,7 @@ func TestDiscoveryCategoryLongIconNotEchoed(t *testing.T) {
 	}
 }
 
-// Deleting an icon-library picture that a detector category, a detector or an icon fingerprint shows asks first, listing
+// Deleting an icon-library picture that a detector category or a detector shows asks first, listing
 // them (Task 80 fix round 1, C6); the usage list says so too.
 func TestIconInUseByDiscoveryIsListed(t *testing.T) {
 	h, db := setupTestRouter(t)
@@ -353,9 +353,6 @@ func TestIconInUseByDiscoveryIsListed(t *testing.T) {
 	if code, out := c.do("POST", "/api/discovery/detectors", map[string]interface{}{"name": "Lab app", "ports": []int{8123}, "titleContains": []string{"Lab"}, "icon": "/icons/lab-pic.png"}); code != 201 {
 		t.Fatalf("detector: %d %v", code, out)
 	}
-	if code, out := c.do("POST", fpPath, map[string]interface{}{"hash": 4243, "name": "Lab print", "category": "other", "icon": "/icons/lab-pic.png"}); code != 201 {
-		t.Fatalf("fingerprint: %d %v", code, out)
-	}
 	code, out := c.do("DELETE", "/api/icons/lab-pic", nil)
 	if code != 409 {
 		t.Fatalf("delete: %d %v", code, out)
@@ -365,11 +362,11 @@ func TestIconInUseByDiscoveryIsListed(t *testing.T) {
 		m := u.(map[string]interface{})
 		kinds[m["kind"].(string)] = m["name"].(string)
 	}
-	if kinds["detector-category"] != "Lab" || kinds["detector"] != "Lab app" || kinds["fingerprint"] != "Lab print" {
+	if kinds["detector-category"] != "Lab" || kinds["detector"] != "Lab app" || len(kinds) != 2 {
 		t.Errorf("usage: %v", out["usage"])
 	}
 	_, out = c.do("GET", "/api/icons/usage", nil)
-	if uses, _ := out["icons"].(map[string]interface{})["lab-pic"].([]interface{}); len(uses) != 3 {
+	if uses, _ := out["icons"].(map[string]interface{})["lab-pic"].([]interface{}); len(uses) != 2 {
 		t.Errorf("usage list: %v", out["icons"])
 	}
 }

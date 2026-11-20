@@ -331,14 +331,7 @@ type httpFingerprintDetector struct {
 	// its parent on the same port (Jellyseerr vs Overseerr, Jellyfin vs
 	// Emby).
 	excludeTitleContains []string
-	// faviconHashes are signed-int32 MurmurHash3 hashes (Shodan
-	// convention) of the favicon. Not consulted in Run() — matched
-	// separately by the orchestrator's favicon-hash pass after body/
-	// title/header signatures have had a chance. Empty for most
-	// bundled detectors; populated by user detectors that want a
-	// version-stable signature.
-	faviconHashes []int32
-	confidence    string // "high" | "medium" | "low"
+	confidence           string // "high" | "medium" | "low"
 
 	// Raw regexp / certificate-name lists (RE2, case-insensitive). Bundled
 	// detectors declare these and coreDetectors() compiles them into

@@ -157,9 +157,6 @@ func TestCaptureRealApp(t *testing.T) {
 			body := s.Body
 			if path != "/favicon.ico" || !strings.HasPrefix(s.Headers["content-type"], "image/") {
 				body = redact(body)
-			} else if s.Status == 200 && len(body) >= 32 {
-				h := faviconHashOf(body[:min(len(body), faviconReadCap)])
-				c.Favicon = &h
 			}
 			name := bodyFileName(body)
 			if err := os.WriteFile(filepath.Join(dir, "bodies", name), body, 0o644); err != nil {

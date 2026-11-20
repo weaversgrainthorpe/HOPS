@@ -2,7 +2,6 @@ package database
 
 import (
 	"errors"
-	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -289,52 +288,5 @@ func TestSweepStaleTempFiles(t *testing.T) {
 	}
 	if _, err := os.Stat(keep); err != nil {
 		t.Fatal("a real backup was swept")
-	}
-}
-
-// Icon fingerprints travel in the SQLite backup (plan ruling 2): rows added
-// before a backup are present in the database a restore stages.
-func TestBackupRestoreKeepsFingerprints(t *testing.T) {
-	bm, dbPath := setupBackupTest(t)
-	db := openDB(t, dbPath)
-	if _, err := db.Exec(`INSERT INTO favicon_fingerprints (hash, name, category, icon, source) VALUES
-		(-5, 'Mine', 'other', 'mdi:cat', 'added'), (77, 'Bulk', 'other', '', 'imported')`); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := db.Exec(`INSERT INTO favicon_builtin_off (hash, off_at) VALUES (42, 'now')`); err != nil {
-		t.Fatal(err)
-	}
-	p, err := bm.CreateBackupWithDB(db, "manual")
-	if err != nil {
-		t.Fatal(err)
-	}
-	// Change the live data after the backup, then restore.
-	if _, err := db.Exec(`DELETE FROM favicon_fingerprints`); err != nil {
-		t.Fatal(err)
-	}
-	if err := bm.RestoreBackup(db, filepath.Base(p)); err != nil {
-		t.Fatal(err)
-	}
-	staged := openDB(t, PendingRestorePath(dbPath))
-	rows, err := staged.Query(`SELECT hash, name, icon, source FROM favicon_fingerprints ORDER BY hash`)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer rows.Close()
-	var got []string
-	for rows.Next() {
-		var h int
-		var n, i, s string
-		if err := rows.Scan(&h, &n, &i, &s); err != nil {
-			t.Fatal(err)
-		}
-		got = append(got, fmt.Sprintf("%d|%s|%s|%s", h, n, i, s))
-	}
-	if strings.Join(got, ";") != "-5|Mine|mdi:cat|added;77|Bulk||imported" {
-		t.Fatalf("restored fingerprints: %v", got)
-	}
-	var off int
-	if err := staged.QueryRow(`SELECT COUNT(*) FROM favicon_builtin_off WHERE hash = 42`).Scan(&off); err != nil || off != 1 {
-		t.Fatalf("switched-off built-in lost: %d %v", off, err)
 	}
 }

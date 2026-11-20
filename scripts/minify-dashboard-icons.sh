@@ -9,8 +9,6 @@
 #
 # Needs: Node (svgo is fetched by npx at the pinned version), Go, rsvg-convert.
 # hops.svg is left alone (scripts/build-icons.sh writes and checks it).
-# Afterwards, make Task 28's appearance table again:
-#   cd backend && go generate ./internal/discovery/iconlooks
 # Any failure stops the script before an icon is replaced.
 set -euo pipefail
 
@@ -59,4 +57,4 @@ for f in "$work/out"/*; do
   rm -f "$icons/$plain" "$icons/$plain.gz"
   cp "$f" "$icons/$name"
 done
-echo "Done. Now: cd backend && go generate ./internal/discovery/iconlooks"
+echo "Done."

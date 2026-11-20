@@ -342,6 +342,9 @@ func runMigrations(db *sql.DB) error {
 	// the initial schema. addColumnIfMissing is idempotent: a no-op on
 	// fresh installs (CREATE TABLE could have declared the column,
 	// but we keep the migration here so older installs upgrade).
+	// favicon_hashes ("Favicon hashes", released in 3.0) is no longer read
+	// or written since 3.2 (apps are no longer recognised by their icon);
+	// the column stays so no released data is dropped.
 	if err := addColumnIfMissing(db, "user_detectors", "favicon_hashes", "TEXT NOT NULL DEFAULT '[]'"); err != nil {
 		return fmt.Errorf("failed to add user_detectors.favicon_hashes column: %w", err)
 	}
@@ -361,20 +364,9 @@ func runMigrations(db *sql.DB) error {
 		}
 	}
 
-	// 3.2: admin-managed icon fingerprints (favicon hash -> suggestion) and
-	// the switch-off list for built-in entries. CREATE IF NOT EXISTS, so a
-	// 3.1 database gains them and a re-run changes nothing.
+	// 3.2: your own discovery categories. CREATE IF NOT EXISTS, so a 3.1
+	// database gains the table and a re-run changes nothing.
 	for _, stmt := range []string{
-		`CREATE TABLE IF NOT EXISTS favicon_fingerprints (
-			hash       INTEGER PRIMARY KEY,
-			name       TEXT NOT NULL,
-			category   TEXT NOT NULL,
-			icon       TEXT NOT NULL DEFAULT '',
-			hint       TEXT NOT NULL DEFAULT '',
-			source     TEXT NOT NULL CHECK(source IN ('added','imported')),
-			created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-			updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
-		)`,
 		// Your own discovery categories (Settings › Discovery › Detectors);
 		// the built-in ones stay in code. Additive: rows elsewhere keep
 		// their category slugs untouched.
@@ -384,25 +376,11 @@ func runMigrations(db *sql.DB) error {
 			icon       TEXT NOT NULL DEFAULT '',
 			created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 		)`,
-		`CREATE TABLE IF NOT EXISTS favicon_builtin_off (
-			hash   INTEGER PRIMARY KEY,
-			off_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
-		)`,
 	} {
 		if _, err := db.Exec(stmt); err != nil {
-			return fmt.Errorf("failed to create fingerprint tables: %w", err)
+			return fmt.Errorf("failed to create discovery category tables: %w", err)
 		}
 	}
-	// 3.2 (Task 89): the site icon picture shown for a fingerprint (a data:
-	// address, at most the favicon read cap), and a detector's pictures of
-	// its site icons keyed by icon number. Forward-only and idempotent.
-	if err := addColumnIfMissing(db, "favicon_fingerprints", "site_icon", "TEXT NOT NULL DEFAULT ''"); err != nil {
-		return fmt.Errorf("failed to add favicon_fingerprints.site_icon column: %w", err)
-	}
-	if err := addColumnIfMissing(db, "user_detectors", "favicon_icons", "TEXT NOT NULL DEFAULT '{}'"); err != nil {
-		return fmt.Errorf("failed to add user_detectors.favicon_icons column: %w", err)
-	}
-
 	// 3.2: computers paired with the HOPS helper (helpers) and their
 	// one-time pairing codes (helper_codes; hashes only). The statements
 	// live with the helpers package; CREATE IF NOT EXISTS.

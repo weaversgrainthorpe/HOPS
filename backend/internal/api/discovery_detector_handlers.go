@@ -45,15 +45,11 @@ type detectorWire struct {
 	BodyContains  []string `json:"bodyContains"`
 	TitleContains []string `json:"titleContains"`
 	HeaderKeys    []string `json:"headerKeys"`
-	FaviconHashes []int32  `json:"faviconHashes"`
-	// FaviconIcons: on create and update only, NEW pictures of site icons,
-	// keyed by number. Pictures already stored for numbers still listed are
-	// kept. Never sent back (the Pi Zero tenet): FaviconPictured lists the
-	// numbers that have a picture, served by
-	// GET /api/discovery/detectors/{id}/site-icons/{hash}.
-	FaviconIcons    map[int32]string `json:"faviconIcons,omitempty"`
-	FaviconPictured []int32          `json:"faviconPictured"`
-	Confidence      string           `json:"confidence"`
+	Confidence    string   `json:"confidence"`
+	// NothingToMatch: a stored detector with no rule left to match a site by
+	// (its only rule was its favicon hashes, no longer used since 3.2); a
+	// scan skips it with a warning. Set by the server, ignored on save.
+	NothingToMatch bool `json:"nothingToMatch"`
 
 	BodyPatterns   []string `json:"bodyPatterns"`
 	TitlePatterns  []string `json:"titlePatterns"`
@@ -104,12 +100,6 @@ func (r *Router) handleDiscoveryDetectorsItem(w http.ResponseWriter, req *http.R
 			return
 		}
 		r.handleResetAllOverrides(w, req)
-		return
-	}
-
-	// GET {id}/site-icons/{hash}: a stored site icon picture (site_icon_picture.go).
-	if idPart, hashPart, ok := strings.Cut(rest, "/site-icons/"); ok {
-		r.handleDetectorSiteIcon(w, req, idPart, hashPart)
 		return
 	}
 
@@ -380,16 +370,6 @@ func (r *Router) handleUpdateDetector(w http.ResponseWriter, req *http.Request, 
 
 	d := userDetectorFromWire(id, body)
 	if existing != nil {
-		// The pictures already stored stay with their site icons (the page
-		// never has them to send back); new ones are added.
-		for h, pic := range existing.FaviconIcons {
-			if _, sent := d.FaviconIcons[h]; !sent {
-				if d.FaviconIcons == nil {
-					d.FaviconIcons = map[int32]string{}
-				}
-				d.FaviconIcons[h] = pic
-			}
-		}
 		// Update path.
 		wasStale := isOverride && discovery.OverrideStale(r.bundledDetector(id), existing)
 		d.CreatedAt = existing.CreatedAt
@@ -534,20 +514,19 @@ func (r *Router) handleResetAllOverrides(w http.ResponseWriter, _ *http.Request)
 
 func wireFromUser(u *discovery.UserDetector) detectorWire {
 	return detectorWire{
-		ID:              u.ID,
-		Name:            u.Name,
-		Icon:            u.Icon,
-		Category:        u.Category,
-		Description:     u.Description,
-		Ports:           nilToEmptyInts(u.Ports),
-		Paths:           nilToEmptyStrings(u.Paths),
-		URLPath:         u.URLPath,
-		BodyContains:    nilToEmptyStrings(u.BodyContains),
-		TitleContains:   nilToEmptyStrings(u.TitleContains),
-		HeaderKeys:      nilToEmptyStrings(u.HeaderKeys),
-		FaviconHashes:   nilToEmptyInt32s(u.FaviconHashes),
-		FaviconPictured: pictured(u),
-		Confidence:      u.Confidence,
+		ID:             u.ID,
+		Name:           u.Name,
+		Icon:           u.Icon,
+		Category:       u.Category,
+		Description:    u.Description,
+		Ports:          nilToEmptyInts(u.Ports),
+		Paths:          nilToEmptyStrings(u.Paths),
+		URLPath:        u.URLPath,
+		BodyContains:   nilToEmptyStrings(u.BodyContains),
+		TitleContains:  nilToEmptyStrings(u.TitleContains),
+		HeaderKeys:     nilToEmptyStrings(u.HeaderKeys),
+		Confidence:     u.Confidence,
+		NothingToMatch: userNothingToMatch(u),
 
 		BodyPatterns:   nilToEmptyStrings(u.BodyPatterns),
 		TitlePatterns:  nilToEmptyStrings(u.TitlePatterns),
@@ -577,21 +556,12 @@ func nilToEmptyInts(s []int) []int {
 	return s
 }
 
-// pictured is the detector's site icon numbers that have a stored picture, in list order.
-func pictured(u *discovery.UserDetector) []int32 {
-	out := []int32{}
-	for _, h := range u.FaviconHashes {
-		if u.FaviconIcons[h] != "" {
-			out = append(out, h)
-		}
-	}
-	return out
-}
-func nilToEmptyInt32s(s []int32) []int32 {
-	if s == nil {
-		return []int32{}
-	}
-	return s
+// userNothingToMatch: the stored detector has no rule left to match a site
+// by (discovery.NothingToMatch). A detector whose patterns don't compile is
+// not flagged here: it is reported as a problem of its own.
+func userNothingToMatch(u *discovery.UserDetector) bool {
+	d, err := u.ToDetector()
+	return err == nil && discovery.NothingToMatch(d)
 }
 
 // wireFromBundled introspects a bundled httpFingerprintDetector via the
@@ -605,20 +575,18 @@ func wireFromBundled(d discovery.Detector) *detectorWire {
 		return nil
 	}
 	return &detectorWire{
-		ID:              wd.ID,
-		Name:            wd.Name,
-		Icon:            wd.Icon,
-		Category:        wd.Category,
-		Description:     wd.Description,
-		Ports:           wd.Ports,
-		Paths:           wd.Paths,
-		URLPath:         wd.URLPath,
-		BodyContains:    wd.BodyContains,
-		TitleContains:   wd.TitleContains,
-		HeaderKeys:      wd.HeaderKeys,
-		FaviconHashes:   []int32{}, // bundled detectors don't declare hashes today
-		FaviconPictured: []int32{},
-		Confidence:      wd.Confidence,
+		ID:            wd.ID,
+		Name:          wd.Name,
+		Icon:          wd.Icon,
+		Category:      wd.Category,
+		Description:   wd.Description,
+		Ports:         wd.Ports,
+		Paths:         wd.Paths,
+		URLPath:       wd.URLPath,
+		BodyContains:  wd.BodyContains,
+		TitleContains: wd.TitleContains,
+		HeaderKeys:    wd.HeaderKeys,
+		Confidence:    wd.Confidence,
 
 		BodyPatterns:   wd.BodyPatterns,
 		TitlePatterns:  wd.TitlePatterns,
@@ -651,8 +619,6 @@ func userDetectorFromWire(id string, w detectorWire) *discovery.UserDetector {
 		BodyContains:  w.BodyContains,
 		TitleContains: w.TitleContains,
 		HeaderKeys:    w.HeaderKeys,
-		FaviconHashes: w.FaviconHashes,
-		FaviconIcons:  w.FaviconIcons,
 		Confidence:    conf,
 
 		BodyPatterns:   w.BodyPatterns,

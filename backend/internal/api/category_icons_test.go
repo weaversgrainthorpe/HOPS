@@ -272,7 +272,7 @@ func TestIconInUseByCategoriesIsListed(t *testing.T) {
 
 // Task 82 fix round 1: when the icon check itself fails (here, the icon library can't be read), every
 // caller says so with a 500 "Couldn't check the icon", never a 400 that reads as a bad icon: icon,
-// background and Discovery categories, detectors and icon fingerprints (one add and one import line).
+// background and Discovery categories, and detectors.
 func TestIconCheckFailureIsAServerError(t *testing.T) {
 	_, h, db := setupTestRouterInDir(t, t.TempDir())
 	c := newClient(t, h)
@@ -304,7 +304,6 @@ func TestIconCheckFailureIsAServerError(t *testing.T) {
 		{"PUT", "/api/backgrounds/categories/" + bgID, map[string]any{"icon": pic}},
 		{"POST", dcPath, map[string]any{"name": "Lab", "icon": pic}},
 		{"POST", "/api/discovery/detectors", map[string]any{"name": "Lab app", "ports": []int{8123}, "titleContains": []string{"Lab"}, "icon": pic}},
-		{"POST", fpPath, map[string]any{"hash": 4244, "name": "Lab print", "category": "other", "icon": pic}},
 	} {
 		code, out := c.do(tc.method, tc.path, tc.body)
 		msg, _ := out["error"].(string)
@@ -320,16 +319,5 @@ func TestIconCheckFailureIsAServerError(t *testing.T) {
 	var n int
 	if err := db.QueryRow(`SELECT COUNT(*) FROM icon_categories WHERE id = 'pics'`).Scan(&n); err != nil || n != 0 {
 		t.Errorf("icon category added: %d %v", n, err)
-	}
-
-	// An import line whose icon couldn't be checked is counted as a store error, not a quiet refusal.
-	body, ct := fpMultipart(t, []byte("hash,name,category,icon\r\n4245,Lab print,other,"+pic+"\r\n"))
-	w := c.rawReq("POST", fpPath+"/import", body, ct)
-	var rep map[string]any
-	if err := json.Unmarshal(w.Body.Bytes(), &rep); err != nil {
-		t.Fatalf("import: %d %s", w.Code, w.Body.String())
-	}
-	if rep["storeErrors"] != float64(1) || rep["added"] != float64(0) {
-		t.Errorf("import report: %d %v", w.Code, rep)
 	}
 }

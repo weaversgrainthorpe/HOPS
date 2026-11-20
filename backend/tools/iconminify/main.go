@@ -154,8 +154,7 @@ func decide(orig, min, out string, size int) (verdict, error) {
 }
 
 // illustratorNS is an Adobe Illustrator namespace written as a relative
-// address ("ns_sfw;"), which librsvg refuses; browsers ignore it (as in
-// tools/iconlooks).
+// address ("ns_sfw;"), which librsvg refuses; browsers ignore it.
 var illustratorNS = regexp.MustCompile(`"ns_([a-z_]+);"`)
 
 func render(svg []byte, size int) (*image.NRGBA, error) {

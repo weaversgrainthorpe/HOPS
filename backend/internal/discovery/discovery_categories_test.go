@@ -17,7 +17,7 @@ func countWhere(t *testing.T, s *Store, table, slug string) int {
 	return n
 }
 
-// seedUses puts one detector, one fingerprint and two scan results (one in an
+// seedUses puts one detector and two scan results (one in an
 // older scan) in slug.
 func seedUses(t *testing.T, s *Store, slug string) {
 	t.Helper()
@@ -25,9 +25,6 @@ func seedUses(t *testing.T, s *Store, slug string) {
 	d.Category = slug
 	d.BodyContains = []string{"lab rack"}
 	if err := s.CreateDetector(d); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.AddFingerprint(Fingerprint{Hash: 4242, Name: "Lab thing", Category: slug}, noClaim); err != nil {
 		t.Fatal(err)
 	}
 	for i, scan := range []string{"old-scan", "new-scan"} {
@@ -132,7 +129,7 @@ func ptr(s string) *string { return &s }
 func TestSavesAcceptYourCategories(t *testing.T) {
 	s, _ := newDetectorStore(t)
 	lab, _ := s.CreateCategory("Lab", "mdi:flask")
-	seedUses(t, s, lab.Slug) // detector, fingerprint and results all saved in it
+	seedUses(t, s, lab.Slug) // detector and results all saved in it
 	if err := s.UpdateResultCategory("new-scan", "new-scan-r", lab.Slug); err != nil {
 		t.Errorf("result into your category: %v", err)
 	}
@@ -144,9 +141,6 @@ func TestSavesAcceptYourCategories(t *testing.T) {
 	d.ID, d.Category, d.BodyContains = "user/y", "nope", []string{"yyyy"}
 	if err := s.CreateDetector(d); !errors.As(err, &ve) || !strings.Contains(ve.Reason, "unknown category") {
 		t.Errorf("detector in an unknown category: %v", err)
-	}
-	if err := s.AddFingerprint(Fingerprint{Hash: 7, Name: "Y", Category: "nope"}, noClaim); !errors.As(err, &ve) {
-		t.Errorf("fingerprint in an unknown category: %v", err)
 	}
 }
 
@@ -160,15 +154,15 @@ func TestDeleteCategoryMovesEveryUse(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if u := uses[lab.Slug]; u.Detectors != 1 || u.Fingerprints != 1 || u.Results != 2 || u.LatestResults != 1 {
+	if u := uses[lab.Slug]; u.Detectors != 1 || u.Results != 2 || u.LatestResults != 1 {
 		t.Errorf("uses %+v", u)
 	}
 
 	var iu *CategoryInUseError
-	if _, err := s.DeleteCategory(lab.Slug, ""); !errors.As(err, &iu) || iu.Uses.Total() != 4 {
+	if _, err := s.DeleteCategory(lab.Slug, ""); !errors.As(err, &iu) || iu.Uses.Total() != 3 {
 		t.Fatalf("delete without moveTo: %v", err)
 	}
-	if !strings.Contains(iu.Error(), "1 detector, 1 icon fingerprint and 2 scan results") {
+	if !strings.Contains(iu.Error(), "1 detector and 2 scan results") {
 		t.Errorf("refusal: %q", iu.Error())
 	}
 	var ve *ValidationError
@@ -178,15 +172,15 @@ func TestDeleteCategoryMovesEveryUse(t *testing.T) {
 		}
 	}
 	moved, err := s.DeleteCategory(lab.Slug, rack.Slug)
-	if err != nil || moved.Total() != 4 {
+	if err != nil || moved.Total() != 3 {
 		t.Fatalf("delete into Rack: %+v %v", moved, err)
 	}
-	for _, tb := range []string{"user_detectors", "favicon_fingerprints", "scan_results"} {
+	for _, tb := range []string{"user_detectors", "scan_results"} {
 		if countWhere(t, s, tb, lab.Slug) != 0 {
 			t.Errorf("%s still in Lab", tb)
 		}
 	}
-	if countWhere(t, s, "user_detectors", rack.Slug) != 1 || countWhere(t, s, "favicon_fingerprints", rack.Slug) != 1 || countWhere(t, s, "scan_results", rack.Slug) != 2 {
+	if countWhere(t, s, "user_detectors", rack.Slug) != 1 || countWhere(t, s, "scan_results", rack.Slug) != 2 {
 		t.Error("not everything moved to Rack")
 	}
 	if ok, _ := s.CategoryKnown(lab.Slug); ok {
@@ -218,7 +212,7 @@ func TestDeleteCategoryIsOneTransaction(t *testing.T) {
 	if _, err := s.DeleteCategory(lab.Slug, CategoryOther); err == nil || !strings.Contains(err.Error(), "refused for the test") {
 		t.Fatalf("delete: %v, want the trigger's failure", err)
 	}
-	if countWhere(t, s, "user_detectors", lab.Slug) != 1 || countWhere(t, s, "favicon_fingerprints", lab.Slug) != 1 || countWhere(t, s, "scan_results", lab.Slug) != 2 {
+	if countWhere(t, s, "user_detectors", lab.Slug) != 1 || countWhere(t, s, "scan_results", lab.Slug) != 2 {
 		t.Error("a failed delete moved some uses")
 	}
 	if ok, _ := s.CategoryKnown(lab.Slug); !ok {

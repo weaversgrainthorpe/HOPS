@@ -44,7 +44,6 @@ type realCapture struct {
 	Port     int    `json:"port"`
 	Want     string `json:"want"`
 	Notes    string `json:"notes,omitempty"`
-	Favicon  *int32 `json:"faviconMmh3,omitempty"`
 	// PlainHTTP: a TLS-expected port that only answered plain HTTP, so the
 	// capture (like the scan's root-fetch fallback) used http://.
 	PlainHTTP bool                    `json:"plainHTTP,omitempty"`
@@ -148,25 +147,6 @@ func TestRealAppCapturesIdentified(t *testing.T) {
 				t.Errorf("%s (%s) on port %d: detectors fired %v, want %v", c.App, c.Image, c.Port, ids, want)
 			}
 		})
-	}
-}
-
-// The recorded favicon hash is the one a scan computes from the captured
-// bytes (Shodan MMH3 convention), so the favicon table can be seeded from
-// these captures with confidence.
-func TestRealAppCaptureFaviconHashes(t *testing.T) {
-	for _, c := range loadRealCaptures(t) {
-		if c.Favicon == nil {
-			continue
-		}
-		s, err := c.snap(t, "/favicon.ico")
-		if err != nil {
-			t.Errorf("%s: favicon hash recorded but no favicon: %v", c.App, err)
-			continue
-		}
-		if got := faviconHashOf(s.Body); got != *c.Favicon {
-			t.Errorf("%s: favicon hash %d, capture says %d", c.App, got, *c.Favicon)
-		}
 	}
 }
 

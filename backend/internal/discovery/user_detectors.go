@@ -35,18 +35,6 @@ type UserDetector struct {
 	BodyContains  []string `json:"bodyContains"`
 	TitleContains []string `json:"titleContains"`
 	HeaderKeys    []string `json:"headerKeys"`
-	// FaviconHashes are signed-int32 MurmurHash3 hashes (Shodan
-	// convention) of the service's favicon. The most stable signature
-	// type — favicons rarely change across versions — and matched at
-	// the favicon-pass stage, AFTER body/title/header detection
-	// rounds. A non-empty list satisfies the "at least one signature"
-	// validation requirement on its own.
-	FaviconHashes []int32 `json:"faviconHashes"`
-	// FaviconIcons are the pictures of those site icons (data: addresses of
-	// at most faviconReadCap bytes), keyed by icon number, so the detector
-	// dialog shows pictures and never the numbers. A number without a picture
-	// (older rows, a number added before pictures were kept) has no entry.
-	FaviconIcons map[int32]string `json:"faviconIcons"`
 	// Regexp patterns (RE2, case-insensitive) and HTTPS certificate-name
 	// rules. HeaderPatterns entries are "name: regexp". CertNames are
 	// case-insensitive substrings of the certificate CN / DNS SANs.
@@ -96,7 +84,6 @@ func (u *UserDetector) ToDetector() (Detector, error) {
 		bodyContains:   append([]string(nil), u.BodyContains...),
 		titleContains:  append([]string(nil), u.TitleContains...),
 		headerKeys:     append([]string(nil), u.HeaderKeys...),
-		faviconHashes:  append([]int32(nil), u.FaviconHashes...),
 		confidence:     u.Confidence,
 	}, nil
 }
@@ -284,17 +271,8 @@ func ValidateUserDetector(d *UserDetector) error {
 		}
 		totalSigs++
 	}
-	totalSigs += len(d.FaviconHashes)
-	if len(d.FaviconHashes) > 100 {
-		return invalidf("too many site icons (max 100, got %d)", len(d.FaviconHashes))
-	}
-	for _, pic := range d.FaviconIcons {
-		if err := checkSiteIconPicture(pic); err != nil {
-			return err
-		}
-	}
 	if totalSigs == 0 {
-		return invalid("at least one body / title / header / site icon / pattern / certificate name signature is required")
+		return invalid("Add at least one thing to match: a body, title or header text, a pattern or a certificate name.")
 	}
 	switch d.Confidence {
 	case "", "high", "medium":
@@ -338,10 +316,10 @@ func SlugifyDetectorName(name string) string {
 
 // userDetectorColumns is the SELECT list scanUserDetector expects.
 const userDetectorColumns = `id, name, icon, category, description, ports, paths, url_path,
-		       body_contains, title_contains, header_keys, favicon_hashes,
+		       body_contains, title_contains, header_keys,
 		       confidence, enabled, created_at, updated_at, COALESCE(created_by, 0),
 		       body_patterns, title_patterns, header_patterns, cert_names, cert_patterns,
-		       base_hash, favicon_icons`
+		       base_hash`
 
 // trimCertNames strips stray whitespace so stored and compiled names
 // match what validation checked.
@@ -380,24 +358,6 @@ func marshalPatternLists(d *UserDetector) ([5]string, error) {
 		out[i] = str
 	}
 	return out, nil
-}
-
-// marshalFaviconIcons encodes the pictures of the detector's site icons,
-// keeping only those of numbers still in FaviconHashes (a removed site icon
-// takes its picture with it). Never "null".
-func marshalFaviconIcons(d *UserDetector) (string, error) {
-	keep := make(map[int32]string, len(d.FaviconIcons))
-	for _, h := range d.FaviconHashes {
-		if pic, ok := d.FaviconIcons[h]; ok && pic != "" {
-			keep[h] = pic
-		}
-	}
-	d.FaviconIcons = keep
-	b, err := json.Marshal(keep)
-	if err != nil {
-		return "", fmt.Errorf("encode the site icon pictures: %w", err)
-	}
-	return string(b), nil
 }
 
 // DetectorProblem names a stored detector row that could not be read, so
@@ -450,29 +410,24 @@ func (s *Store) CreateDetector(d *UserDetector) error {
 	body, _ := json.Marshal(d.BodyContains)
 	title, _ := json.Marshal(d.TitleContains)
 	headers, _ := json.Marshal(d.HeaderKeys)
-	favicons, _ := json.Marshal(d.FaviconHashes)
 	lists, err := marshalPatternLists(d)
-	if err != nil {
-		return err
-	}
-	icons, err := marshalFaviconIcons(d)
 	if err != nil {
 		return err
 	}
 	_, err = s.db.Exec(`
 		INSERT INTO user_detectors
 		(id, name, icon, category, description, ports, paths, url_path,
-		 body_contains, title_contains, header_keys, favicon_hashes,
+		 body_contains, title_contains, header_keys,
 		 confidence, enabled, created_at, updated_at, created_by,
-		 body_patterns, title_patterns, header_patterns, cert_names, cert_patterns, base_hash, favicon_icons)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		 body_patterns, title_patterns, header_patterns, cert_names, cert_patterns, base_hash)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	`,
 		d.ID, d.Name, d.Icon, d.Category, d.Description,
 		string(ports), string(paths), d.URLPath,
-		string(body), string(title), string(headers), string(favicons),
+		string(body), string(title), string(headers),
 		d.Confidence, boolToInt(d.Enabled),
 		now, now, nullableInt(d.CreatedBy),
-		lists[0], lists[1], lists[2], lists[3], lists[4], d.BaseHash, icons)
+		lists[0], lists[1], lists[2], lists[3], lists[4], d.BaseHash)
 	if err != nil {
 		return fmt.Errorf("insert user_detector: %w", err)
 	}
@@ -553,12 +508,7 @@ func (s *Store) UpdateDetector(d *UserDetector) error {
 	body, _ := json.Marshal(d.BodyContains)
 	title, _ := json.Marshal(d.TitleContains)
 	headers, _ := json.Marshal(d.HeaderKeys)
-	favicons, _ := json.Marshal(d.FaviconHashes)
 	lists, err := marshalPatternLists(d)
-	if err != nil {
-		return err
-	}
-	icons, err := marshalFaviconIcons(d)
 	if err != nil {
 		return err
 	}
@@ -567,16 +517,16 @@ func (s *Store) UpdateDetector(d *UserDetector) error {
 		  name = ?, icon = ?, category = ?, description = ?,
 		  ports = ?, paths = ?, url_path = ?,
 		  body_contains = ?, title_contains = ?, header_keys = ?,
-		  favicon_hashes = ?, confidence = ?, enabled = ?, updated_at = ?,
+		  confidence = ?, enabled = ?, updated_at = ?,
 		  body_patterns = ?, title_patterns = ?, header_patterns = ?,
-		  cert_names = ?, cert_patterns = ?, favicon_icons = ?
+		  cert_names = ?, cert_patterns = ?
 		WHERE id = ?
 	`,
 		d.Name, d.Icon, d.Category, d.Description,
 		string(ports), string(paths), d.URLPath,
-		string(body), string(title), string(headers), string(favicons),
+		string(body), string(title), string(headers),
 		d.Confidence, boolToInt(d.Enabled), now,
-		lists[0], lists[1], lists[2], lists[3], lists[4], icons,
+		lists[0], lists[1], lists[2], lists[3], lists[4],
 		d.ID)
 	if err != nil {
 		return fmt.Errorf("update user_detector: %w", err)
@@ -704,6 +654,10 @@ func (s *Store) LoadUserDetectorsForScan() (dets []Detector, warnings []string) 
 			warnings = append(warnings, fmt.Sprintf("Your detector %q was skipped: one of its patterns can't be used. Fix it in Settings › Discovery › Detectors.", d.Name))
 			continue
 		}
+		if NothingToMatch(det) {
+			warnings = append(warnings, fmt.Sprintf("Detector %q has nothing to match any more (site icons are no longer used), so it was skipped.", d.Name))
+			continue
+		}
 		dets = append(dets, det)
 	}
 	if err := rows.Err(); err != nil {
@@ -711,6 +665,25 @@ func (s *Store) LoadUserDetectorsForScan() (dets []Detector, warnings []string) 
 		warnings = append(warnings, "Some of your detectors weren't used in this scan: HOPS couldn't read them all ("+plainerr.Reason(err)+").")
 	}
 	return dets, warnings
+}
+
+// NothingToMatch says a detector has no rule left to match a site by: no
+// body, title or header text, no pattern and no certificate name. That is a
+// detector whose only rule was its favicon hashes (released before 3.2; apps
+// are no longer recognised by their icon, so that column is no longer read).
+// It loads and is listed, flagged, but a scan skips it with a warning.
+func NothingToMatch(d Detector) bool {
+	hp, ok := d.(httpFingerprintDetector)
+	if !ok {
+		return false
+	}
+	for _, l := range [][]string{hp.bodyContains, hp.titleContains, hp.headerKeys,
+		hp.bodyPatterns, hp.titlePatterns, hp.headerPatterns, hp.certNames, hp.certPatterns} {
+		if len(l) > 0 {
+			return false
+		}
+	}
+	return true
 }
 
 // capitalizeFirst upper-cases a warning's first letter.
@@ -727,20 +700,19 @@ func capitalizeFirst(s string) string {
 // filled detector (ID set) together with the error so callers can name it.
 func scanUserDetector(scan func(dest ...any) error) (*UserDetector, error) {
 	var (
-		d                                                                   UserDetector
-		portsRaw, pathsRaw, bodyRaw, titleRaw, headersRaw, faviconHashesRaw string
-		bodyPatRaw, titlePatRaw, headerPatRaw, certNamesRaw, certPatRaw     string
-		faviconIconsRaw                                                     string
-		enabled                                                             int
+		d                                                               UserDetector
+		portsRaw, pathsRaw, bodyRaw, titleRaw, headersRaw               string
+		bodyPatRaw, titlePatRaw, headerPatRaw, certNamesRaw, certPatRaw string
+		enabled                                                         int
 	)
 	if err := scan(
 		&d.ID, &d.Name, &d.Icon, &d.Category, &d.Description,
 		&portsRaw, &pathsRaw, &d.URLPath,
-		&bodyRaw, &titleRaw, &headersRaw, &faviconHashesRaw,
+		&bodyRaw, &titleRaw, &headersRaw,
 		&d.Confidence, &enabled,
 		&d.CreatedAt, &d.UpdatedAt, &d.CreatedBy,
 		&bodyPatRaw, &titlePatRaw, &headerPatRaw, &certNamesRaw, &certPatRaw,
-		&d.BaseHash, &faviconIconsRaw,
+		&d.BaseHash,
 	); err != nil {
 		return &d, err
 	}
@@ -751,10 +723,10 @@ func scanUserDetector(scan func(dest ...any) error) (*UserDetector, error) {
 	}{
 		{"ports", portsRaw, &d.Ports}, {"paths", pathsRaw, &d.Paths},
 		{"body_contains", bodyRaw, &d.BodyContains}, {"title_contains", titleRaw, &d.TitleContains},
-		{"header_keys", headersRaw, &d.HeaderKeys}, {"favicon_hashes", faviconHashesRaw, &d.FaviconHashes},
+		{"header_keys", headersRaw, &d.HeaderKeys},
 		{"body_patterns", bodyPatRaw, &d.BodyPatterns}, {"title_patterns", titlePatRaw, &d.TitlePatterns},
 		{"header_patterns", headerPatRaw, &d.HeaderPatterns}, {"cert_names", certNamesRaw, &d.CertNames},
-		{"cert_patterns", certPatRaw, &d.CertPatterns}, {"favicon_icons", faviconIconsRaw, &d.FaviconIcons},
+		{"cert_patterns", certPatRaw, &d.CertPatterns},
 	} {
 		if err := json.Unmarshal([]byte(f.raw), f.dest); err != nil {
 			return &d, fmt.Errorf("column %s is not valid JSON: %w", f.col, err)

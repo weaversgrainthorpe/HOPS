@@ -79,40 +79,18 @@ func TestLookup_AppMatchByContent(t *testing.T) {
 	}
 }
 
-func TestLookup_AppMatchByFavicon(t *testing.T) {
-	hash := faviconHashOf(fakeIcon)
+// Apps are no longer recognised by their icon (3.2): a site with a favicon
+// is named by its title, and nothing is said about icons.
+func TestLookup_FaviconNeverNamesTheApp(t *testing.T) {
 	srv := siteWithFavicon(page(200, "<html><head><title>Something</title></head></html>"))
 	defer srv.Close()
-
-	t.Run("a detector's declared hash", func(t *testing.T) {
-		det := httpFingerprintDetector{id: "user/mine", name: "Mine", icon: "mdi:star", faviconHashes: []int32{hash}}
-		r := lookupOf(t, srv.URL, LookupDeps{Detectors: []Detector{det}})
-		if r.NameSource != NameFromApp || r.Name != "Mine" || r.Icon != "mdi:star" {
-			t.Fatalf("got %+v", r)
-		}
-	})
-	t.Run("the Icon fingerprints list", func(t *testing.T) {
-		fp := func(h int32) (Fingerprint, bool, error) {
-			if h == hash {
-				return Fingerprint{Hash: h, Name: "Printed", Icon: "printed"}, true, nil
-			}
-			return Fingerprint{}, false, nil
-		}
-		r := lookupOf(t, srv.URL, LookupDeps{Fingerprint: fp})
-		if r.NameSource != NameFromApp || r.Name != "Printed" || r.IconURL != "/api/icons/dashboard/printed.svg" {
-			t.Fatalf("got %+v", r)
-		}
-	})
-	t.Run("an unreadable list is said, and the title is used", func(t *testing.T) {
-		fp := func(int32) (Fingerprint, bool, error) { return Fingerprint{}, false, errors.New("disk on fire") }
-		r := lookupOf(t, srv.URL, LookupDeps{Fingerprint: fp})
-		if r.NameSource != NameFromTitle || r.Name != "Something" {
-			t.Fatalf("got %+v", r)
-		}
-		if len(r.Warnings) != 1 || !strings.Contains(r.Warnings[0], "Icon fingerprints could not be read") || strings.Contains(r.Warnings[0], "disk on fire") {
-			t.Errorf("warning missing: %+v", r.Warnings)
-		}
-	})
+	r := lookupOf(t, srv.URL, LookupDeps{Detectors: coreDetectors()})
+	if r.NameSource != NameFromTitle || r.Name != "Something" || r.App != "" {
+		t.Fatalf("got %+v, want named from its title", r)
+	}
+	if len(r.Warnings) != 0 {
+		t.Errorf("warnings: %+v", r.Warnings)
+	}
 }
 
 func TestLookup_HostFallback(t *testing.T) {

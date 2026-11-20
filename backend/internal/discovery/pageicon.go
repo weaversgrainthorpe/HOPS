@@ -20,10 +20,7 @@ import (
 //     format (bestDeclaredIcon), read from the page already fetched for its
 //     title: no second page fetch, and at most one extra request (the icon
 //     itself), only when the page declares one;
-//  2. else /favicon.ico (fetched anyway: its MMH3 hash, when it has one, is
-//     the site's icon number, what icon fingerprints and detectors'
-//     faviconHashes match against; without one, the number is the hash of
-//     the icon shown by this rule: iconNumber, probe.go).
+//  2. else /favicon.ico.
 //
 // A declared icon is only taken from the page's own origin: the same scheme
 // and port, and the page's host or one of its known names (the scan's host
@@ -335,16 +332,6 @@ func iconImage(snap *HTTPSnapshot) (contentType string, body []byte, whole, ok b
 		return "", nil, false, false
 	}
 	return ct, body, whole, true
-}
-
-// faviconHash is the fingerprint hash of a /favicon.ico answer (MMH3 of its
-// first faviconReadCap bytes, as icon fingerprints are recorded).
-func faviconHash(snap *HTTPSnapshot) (int32, bool) {
-	_, body, _, ok := iconImage(snap)
-	if !ok {
-		return 0, false
-	}
-	return faviconHashOf(body), true
 }
 
 // pageIconDataURL is the page's own icon, as a data: address, by the rule

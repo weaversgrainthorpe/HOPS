@@ -17,8 +17,7 @@ import (
 // query interface here, just the operations the orchestrator and API
 // actually need.
 type Store struct {
-	db         *sql.DB
-	iconExists func(string) (bool, error) // optional, see SetIconExists
+	db *sql.DB
 	// catMu: a category delete (Lock) never interleaves with a save that
 	// checked its category was there (RLock), so no save lands in a
 	// category deleted under it.
@@ -549,13 +548,6 @@ func (s *Store) MarkOrphanedScans() (int, error) {
 	n, err := res.RowsAffected()
 	return int(n), err
 }
-
-// SetIconExists injects the icon existence check (the API supplies a lookup
-// against the icons table, matching detector icon strings to icons.id). Without it,
-// any fingerprint carrying an icon is refused. A check that fails (a database or
-// embedded-list read) returns an error: the save fails with ErrIconCheck, never
-// reading as an unknown icon.
-func (s *Store) SetIconExists(f func(string) (bool, error)) { s.iconExists = f }
 
 // ErrIconCheck wraps a failure to check an icon (the check itself failed): a server
 // error, never a refusal of the icon (Task 82 fix round 1, no silent failures).

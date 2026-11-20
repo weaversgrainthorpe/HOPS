@@ -260,44 +260,69 @@ func TestMigrationAddsDetectorPatternColumns(t *testing.T) {
 	}
 }
 
-// TestMigrationCreatesFingerprintTables: a 3.1-shaped database (no
-// fingerprint tables) gains them, keeps existing rows, and re-running is a
-// no-op that leaves admin rows alone.
-func TestMigrationCreatesFingerprintTables(t *testing.T) {
-	db, err := sql.Open("sqlite", filepath.Join(t.TempDir(), "v31fp.db"))
+// TestMigrationNoFingerprintTables: since apps are no longer recognised by
+// their icon, a fresh database gets no favicon_fingerprints or
+// favicon_builtin_off table and no user_detectors.favicon_icons column (all
+// unreleased 3.2); the released user_detectors.favicon_hashes column stays.
+// A database that already has the unreleased tables keeps them and their rows
+// untouched: there is no DROP.
+func TestMigrationNoFingerprintTables(t *testing.T) {
+	fresh, err := sql.Open("sqlite", filepath.Join(t.TempDir(), "fresh.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
-	db.SetMaxOpenConns(1)
+	defer fresh.Close()
+	fresh.SetMaxOpenConns(1)
+	if err := RunMigrations(fresh); err != nil {
+		t.Fatal(err)
+	}
+	for _, tb := range []string{"favicon_fingerprints", "favicon_builtin_off"} {
+		var n int
+		if err := fresh.QueryRow(`SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name=?`, tb).Scan(&n); err != nil || n != 0 {
+			t.Errorf("%s created on a fresh database (%d, %v)", tb, n, err)
+		}
+	}
+	cols := map[string]bool{}
+	rows, err := fresh.Query(`PRAGMA table_info(user_detectors)`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for rows.Next() {
+		var cid, notnull, pk int
+		var name, typ string
+		var dflt sql.NullString
+		if err := rows.Scan(&cid, &name, &typ, &notnull, &dflt, &pk); err != nil {
+			t.Fatal(err)
+		}
+		cols[name] = true
+	}
+	rows.Close()
+	if cols["favicon_icons"] {
+		t.Error("user_detectors.favicon_icons created on a fresh database")
+	}
+	if !cols["favicon_hashes"] {
+		t.Error("the released user_detectors.favicon_hashes column is missing")
+	}
+
+	old, err := sql.Open("sqlite", filepath.Join(t.TempDir(), "rc.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer old.Close()
+	old.SetMaxOpenConns(1)
 	for _, s := range []string{
-		`CREATE TABLE users (id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT UNIQUE NOT NULL, password_hash TEXT NOT NULL, must_change_password INTEGER NOT NULL DEFAULT 0, created_at DATETIME DEFAULT CURRENT_TIMESTAMP)`,
-		`INSERT INTO users (username, password_hash) VALUES ('keep', 'x')`,
+		`CREATE TABLE favicon_fingerprints (hash INTEGER PRIMARY KEY, name TEXT NOT NULL)`,
+		`INSERT INTO favicon_fingerprints (hash, name) VALUES (-5, 'Mine')`,
 	} {
-		if _, err := db.Exec(s); err != nil {
+		if _, err := old.Exec(s); err != nil {
 			t.Fatalf("seed: %v", err)
 		}
 	}
-	if err := RunMigrations(db); err != nil {
+	if err := RunMigrations(old); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Exec(`INSERT INTO favicon_fingerprints (hash, name, category, source) VALUES (-5, 'Mine', 'other', 'added')`); err != nil {
-		t.Fatalf("favicon_fingerprints missing/wrong: %v", err)
-	}
-	if _, err := db.Exec(`INSERT INTO favicon_fingerprints (hash, name, category, source) VALUES (6, 'Bad', 'other', 'bogus')`); err == nil {
-		t.Error("source CHECK not enforced")
-	}
-	if _, err := db.Exec(`INSERT INTO favicon_builtin_off (hash) VALUES (9)`); err != nil {
-		t.Fatalf("favicon_builtin_off missing: %v", err)
-	}
-	if err := RunMigrations(db); err != nil {
-		t.Fatalf("second run: %v", err)
-	}
 	var n int
-	if err := db.QueryRow(`SELECT COUNT(*) FROM favicon_fingerprints`).Scan(&n); err != nil || n != 1 {
-		t.Errorf("rows after rerun: %d %v", n, err)
-	}
-	if err := db.QueryRow(`SELECT COUNT(*) FROM users WHERE username='keep'`).Scan(&n); err != nil || n != 1 {
-		t.Errorf("existing data lost: %d %v", n, err)
+	if err := old.QueryRow(`SELECT COUNT(*) FROM favicon_fingerprints`).Scan(&n); err != nil || n != 1 {
+		t.Errorf("an existing table was changed: %d %v", n, err)
 	}
 }

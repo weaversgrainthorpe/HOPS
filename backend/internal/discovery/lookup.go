@@ -1,7 +1,6 @@
 package discovery
 
 import (
-	"bytes"
 	"context"
 	"crypto/tls"
 	"errors"
@@ -29,10 +28,9 @@ import (
 // Address". One admin-typed http(s) address is fetched once, server-side, and
 // identified with discovery's own rules: the specific detectors' content
 // signatures (body / title / header, exact and pattern; never a certificate
-// name alone), then the favicon hash (a detector's declared hashes, then the
-// Icon fingerprints list), then how the favicon looks (matched against the
-// shipped icons, looks.go). Failing that, the page's tidied <title>, then the
-// host name.
+// name alone). Failing that, the page's tidied <title>, then the host name.
+// The page's own icon is fetched for the tile picture; it never identifies an
+// app (apps are not recognised by their icon).
 //
 // SSRF stance: HOPS is a LAN dashboard that already probes LAN addresses for
 // status checks and discovery. The lookup uses the same shared policy
@@ -76,28 +74,21 @@ type LookupResult struct {
 	Icon    string `json:"icon,omitempty"`
 	IconURL string `json:"iconUrl,omitempty"`
 	// IconSource says where the icon came from: IconFromApp (a recognised
-	// app's), IconFromLooks (an app recognised only by how its favicon looks:
-	// less sure than a detector), IconFromSite (a shipped icon named after a
+	// app's), IconFromSite (a shipped icon named after a
 	// public site) or IconFromPage (the page's own favicon, as a data:
 	// address: a candidate, saved to the icon library only when a tile is
 	// made with it).
 	IconSource string `json:"iconSource,omitempty"`
-	// IconCheck is what comparing the favicon with the shipped icons found
-	// (LooksMatched, LooksNoMatch, LooksUnreadable, LooksUnfetched,
-	// LooksNoIcon or LooksUnavailable); "" when it wasn't needed (a detector or fingerprint
-	// recognised the app first).
-	IconCheck string `json:"iconCheck,omitempty"`
-	Error     string `json:"error,omitempty"`
+	Error      string `json:"error,omitempty"`
 	// Warnings: a part of the identification that could not run (a detector
-	// that failed to load, an unreadable fingerprint list), so a "not
+	// that failed to load, a reverse-DNS question unanswered), so a "not
 	// recognised" is never silently a "could not check".
 	Warnings []string `json:"warnings,omitempty"`
 }
 
-// LookupDeps is what a lookup identifies with. Fingerprint may be nil.
+// LookupDeps is what a lookup identifies with.
 type LookupDeps struct {
-	Detectors   []Detector
-	Fingerprint func(int32) (Fingerprint, bool, error)
+	Detectors []Detector
 	// Lookup resolves host names (tests); nil uses the system resolver.
 	Lookup netguard.LookupFunc
 	// Timeout overrides LookupTimeout (tests); zero keeps it.
@@ -108,9 +99,6 @@ type LookupDeps struct {
 	// ReverseLookup gives an IP address's reverse-DNS names (step 3 of the
 	// name order); nil skips it.
 	ReverseLookup func(ctx context.Context, ip string) ([]string, error)
-	// IconName is the icon library's display name for a shipped icon id (an
-	// appearance match's app name); nil makes it from the icon's name.
-	IconName func(id string) string
 	// PageIcon is the icon the page itself declares (Add to HOPS's bookmark
 	// sends it): fetched, the same way as the page, for the page's own icon.
 	// Nil: the best icon the page declares (DeclaredPageIcon), else
@@ -120,10 +108,9 @@ type LookupDeps struct {
 
 // Where a looked-up or settled icon came from (LookupResult.IconSource).
 const (
-	IconFromApp   = "app"
-	IconFromLooks = "looks"
-	IconFromSite  = "site"
-	IconFromPage  = "page"
+	IconFromApp  = "app"
+	IconFromSite = "site"
+	IconFromPage = "page"
 )
 
 // ErrLookupAddress is an address the lookup will not try (a 400).
@@ -240,60 +227,14 @@ func lookupIdentify(ctx context.Context, u *url.URL, deps LookupDeps) (LookupRes
 			return res, favicon
 		}
 	}
-	// ... then the favicon: a detector's declared hash, then the fingerprints
-	// list. The icon shown and saved is the page's own by the one favicon
-	// rule (pageIconDataURL): the icon Add to HOPS's bookmark sent, else the
-	// best one the page declares, else /favicon.ico. The hash is its icon
-	// number, as a scan makes it (iconNumber). When /favicon.ico has no hash,
-	// the number is the shown icon's, so it can differ from a scan's when the
-	// bookmark sent another icon than the page's best declared one, or the
-	// page looked up is not the one a scan reads (its root, or where the root
-	// redirects on the same host): matching the scan's then would cost an
-	// extra icon request.
+	// The icon shown and saved is the page's own by the one favicon rule
+	// (pageIconDataURL): the icon Add to HOPS's bookmark sent, else the best
+	// one the page declares, else /favicon.ico.
 	declared := deps.PageIcon
 	if declared == nil {
 		declared = DeclaredPageIcon(snap, final, rev.hostNames)
 	}
-	icon := lookupPageIcon(ctx, client, deps.Lookup, final, declared)
-	fav, iconFailed := icon.favicon, icon.failed
-	favicon = icon.dataURL
-	if hash, ok := iconNumber(fav, favicon); ok {
-		if d := matchUserDetectorByFavicon(hash, deps.Detectors); d != nil {
-			res.setApp(d.Name(), detectorIcon(d))
-			return res, favicon
-		}
-		if deps.Fingerprint != nil {
-			f, found, ferr := deps.Fingerprint(hash)
-			switch {
-			case ferr != nil:
-				slog.Warn("address lookup: icon fingerprints could not be read", "component", "discovery", "error", ferr)
-				res.Warnings = append(res.Warnings, "Icon fingerprints could not be read, so the icon was not checked against them")
-			case found:
-				res.setApp(f.Name, f.Icon)
-				return res, favicon
-			}
-		}
-	}
-	// ... then how the favicon looks: the page's own icon, else /favicon.ico,
-	// compared with the shipped icons. Less sure than a detector, so it is
-	// said (IconFromLooks), and it only runs when nothing above recognised it.
-	in := looksInput{pictures: [][]byte{dataURLBytes(favicon)}, fetchFailed: iconFailed}
-	if _, body, _, iok := iconImage(fav); iok && !bytes.Equal(body, in.pictures[0]) {
-		in.pictures = append(in.pictures, body)
-	}
-	hit, check, lerr := matchByLooks(ctx, in, deps.Detectors, deps.IconName)
-	res.IconCheck = check
-	switch {
-	case lerr != nil:
-		res.Warnings = append(res.Warnings, LooksUnavailableWarning)
-	case check == LooksMatched:
-		res.setApp(hit.Name, hit.Icon)
-		if res.IconSource == IconFromApp {
-			res.IconSource = IconFromLooks
-		}
-		slog.Debug("address lookup: recognised by its icon", "component", "discovery", "host", res.Host, "icon", hit.Icon, "score", hit.Score)
-		return res, favicon
-	}
+	favicon = lookupPageIcon(ctx, client, deps.Lookup, final, declared).dataURL
 	// 2. The page's own title, 3. a host name, 4. the address (TileName).
 	res.Name, res.NameSource, res.NameDetail = TileName(NameInputs{Page: snap, Host: u.Hostname(), ReverseNames: func() []string {
 		names, warn := rev.get()
@@ -498,102 +439,6 @@ func lookupGetFavicon(ctx context.Context, lookup netguard.LookupFunc, final *ur
 		return snap, nil
 	}
 	return lookupGetIcon(ctx, client, next)
-}
-
-// Why a site's icon couldn't be got (SiteIconResult.Problem).
-const (
-	SiteIconNoAnswer   = "no-answer"
-	SiteIconNone       = "no-icon"
-	SiteIconUnreadable = "unreadable"
-	// SiteIconElsewhere: the site's main page sends visitors to another host
-	// or port (Elsewhere names it); a scan of this port can't see that icon.
-	SiteIconElsewhere = "elsewhere"
-)
-
-// SiteIconResult is a site's icon as a scan sees it: the picture shown
-// (a data: address, at most faviconReadCap) and its icon number, the internal
-// key fingerprints and detectors match on. Problem says why there is none.
-type SiteIconResult struct {
-	Reached bool   `json:"reached"`
-	Error   string `json:"error,omitempty"`
-	DataURL string `json:"dataUrl,omitempty"`
-	Hash    *int32 `json:"hash,omitempty"`
-	Problem string `json:"problem,omitempty"`
-	// Elsewhere is the host:port the main page redirects to (Problem
-	// SiteIconElsewhere).
-	Elsewhere string `json:"elsewhere,omitempty"`
-	// UsedRoot: the address typed had a path or query; the site's main page
-	// was read instead, as a scan reads it.
-	UsedRoot bool `json:"usedRoot,omitempty"`
-}
-
-// SiteIconAt reads the site icon of u's site exactly as a scan of that port
-// does, so the number it gives is the number a scan makes: the main page "/"
-// of u's scheme, host and port (any path or query typed is not used), a
-// redirect followed only to the same host and port, then the scan's own
-// Probe.siteIcon (the one favicon rule and iconNumber). Every request is made
-// the lookup's way (lookupClientNoRedirect: the SSRF policy, no credentials,
-// never following a redirect by itself; LookupTimeout in all). It never returns
-// an error: a failure is in the result.
-func SiteIconAt(ctx context.Context, u *url.URL, deps LookupDeps) SiteIconResult {
-	res := SiteIconResult{UsedRoot: (u.Path != "" && u.Path != "/") || u.RawQuery != ""}
-	timeout := deps.Timeout
-	if timeout <= 0 {
-		timeout = LookupTimeout
-	}
-	ctx, cancel := context.WithTimeout(ctx, timeout)
-	defer cancel()
-	port, err := strconv.Atoi(originPort(u))
-	if err != nil {
-		res.Problem, res.Error = SiteIconNoAnswer, "the address has no port HOPS can use"
-		return res
-	}
-	client := lookupClientNoRedirect(deps.Lookup)
-	origin := u.Scheme + "://" + u.Host
-	probe := &Probe{Host: u.Hostname(), HTTPResponses: map[int]*HTTPSnapshot{}, plainHTTP: map[int]bool{}}
-	// The typed scheme is the one spoken (a scan picks it from the port; here
-	// the admin has already said it).
-	probe.HTTP = cachedProbeHTTP(func(c context.Context, _ int, path string, _ bool) (*HTTPSnapshot, error) {
-		snap, _, err := lookupFetch(c, client, origin+path, httpBodyReadCap)
-		return snap, err
-	}, probe.tlsFor)
-	root, err := probe.HTTP(ctx, port, "/")
-	if err != nil {
-		slog.Info("site icon: not reached", "component", "discovery", "host", u.Hostname(), "error", err)
-		res.Problem, res.Error = SiteIconNoAnswer, lookupErrorText(err)
-		return res
-	}
-	res.Reached = true
-	probe.HTTPResponses[port] = root
-	if ip := strings.Trim(u.Hostname(), "[]"); net.ParseIP(ip) != nil && deps.ReverseLookup != nil {
-		if names, rerr := deps.ReverseLookup(ctx, ip); rerr == nil && len(names) > 0 {
-			probe.Hostname = sanitiseHostname(names[0])
-		}
-	}
-	// This port's own site icon first, as a scan reads it (its /favicon.ico
-	// counts whatever the main page says).
-	si := probe.siteIcon(ctx, port)
-	if si.hasNumber {
-		n := si.number
-		res.Hash, res.DataURL = &n, si.dataURL
-		return res
-	}
-	// No icon on this port, and its main page sends visitors to another host
-	// or port: say where, so the admin can type that address.
-	if root.Status >= 300 && root.Status < 400 {
-		if loc := strings.TrimSpace(root.Headers["location"]); loc != "" && localRedirectPath(loc, probe.Host, port) == "" {
-			if to, perr := u.Parse(loc); perr == nil && to.Host != "" {
-				res.Problem, res.Elsewhere = SiteIconElsewhere, to.Hostname()+":"+originPort(to)
-				return res
-			}
-		}
-	}
-	if si.failed {
-		res.Problem = SiteIconUnreadable
-	} else {
-		res.Problem = SiteIconNone
-	}
-	return res
 }
 
 // lookupGetIcon fetches an icon address the lookup's way (SSRF-guarded,

@@ -11,6 +11,11 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
 )
 
+func errText(out map[string]interface{}) string {
+	s, _ := out["error"].(string)
+	return s
+}
+
 func detectorListRaw(t *testing.T, c *apiClient) string {
 	t.Helper()
 	req := authedRequest("GET", "/api/discovery/detectors", strings.NewReader(""), c.token, c.csrf)
@@ -134,6 +139,38 @@ func TestListBundledHasEmptyArraysNotNull(t *testing.T) {
 	}
 	if n == 0 {
 		t.Fatal("no bundled detectors in list (response shape changed?)")
+	}
+}
+
+// A released detector whose only rule was its favicon hashes is listed with
+// "nothingToMatch":true (and no problem); one with a rule left is not.
+func TestListDetectorsNothingToMatchFlag(t *testing.T) {
+	h, db := setupTestRouter(t)
+	c := newClient(t, h)
+	if _, err := db.Exec(`INSERT INTO user_detectors (id, name, ports, favicon_hashes, enabled) VALUES ('user/hashed', 'Hashed', '[80]', '[123]', 1)`); err != nil {
+		t.Fatal(err)
+	}
+	if code, out := c.do("POST", "/api/discovery/detectors", map[string]interface{}{"name": "Titled", "ports": []int{8123}, "titleContains": []string{"Titled app"}}); code != http.StatusCreated {
+		t.Fatalf("create: %d %v", code, out)
+	}
+	raw := detectorListRaw(t, c)
+	if !strings.Contains(raw, `"id":"user/hashed"`) || !strings.Contains(raw, `"nothingToMatch":true`) {
+		t.Errorf("list: %s", raw)
+	}
+	if d := detectorFromList(t, c, "user/hashed"); d["nothingToMatch"] != true {
+		t.Errorf("user/hashed: nothingToMatch = %v", d["nothingToMatch"])
+	}
+	if d := detectorFromList(t, c, "user/titled"); d["nothingToMatch"] != false {
+		t.Errorf("user/titled: nothingToMatch = %v", d["nothingToMatch"])
+	}
+	var resp struct {
+		Problems []interface{} `json:"problems"`
+	}
+	if err := json.Unmarshal([]byte(raw), &resp); err != nil || len(resp.Problems) != 0 {
+		t.Errorf("problems: %v %v", resp.Problems, err)
+	}
+	if strings.Contains(raw, "faviconHashes") || strings.Contains(raw, "faviconPictured") {
+		t.Error("the list still sends site icon fields")
 	}
 }
 
@@ -313,7 +350,7 @@ func TestDetectorSaveErrorsAre400WithReasonAndStoreErrorIs500(t *testing.T) {
 		{"name too long", map[string]interface{}{"name": strings.Repeat("n", 201), "ports": []int{80}, "bodyContains": []string{"signature"}}, "name too long (max 200)"},
 		{"no port", map[string]interface{}{"name": "np", "bodyContains": []string{"signature"}}, "at least one port is required"},
 		{"bad pattern", map[string]interface{}{"name": "bp", "ports": []int{80}, "bodyPatterns": []string{"("}}, "does not compile"},
-		{"no signature", map[string]interface{}{"name": "ns", "ports": []int{80}}, "signature is required"},
+		{"no signature", map[string]interface{}{"name": "ns", "ports": []int{80}}, "Add at least one thing to match"},
 	}
 	for _, tc := range cases {
 		for _, m := range []struct{ method, path string }{

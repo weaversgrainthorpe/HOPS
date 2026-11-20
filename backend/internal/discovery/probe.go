@@ -420,57 +420,29 @@ func cachedProbeHTTP(fetch func(ctx context.Context, port int, path string, tlsO
 }
 
 // siteIcon is what a scan records about a port's site icon: the picture
-// (pageIcon), its icon number, and whether it couldn't be read.
+// (pageIcon) and whether it couldn't be read.
 type siteIcon struct {
-	dataURL   string
-	number    int32
-	hasNumber bool
-	failed    bool
+	dataURL string
+	failed  bool
 }
 
-// iconNumber is a site's icon number, the one rule for every hash a scan or
-// the address lookup stores or matches: /favicon.ico's hash when it has one
-// (Shodan-compatible; the built-in fingerprints rely on it), else the hash of
-// the page icon the user sees (pageIconDataURL), else none.
-func iconNumber(favicon *HTTPSnapshot, pageIcon string) (int32, bool) {
-	if h, ok := faviconHash(favicon); ok {
-		return h, true
-	}
-	if b := dataURLBytes(pageIcon); len(b) > 0 {
-		return faviconHashOf(b), true
-	}
-	return 0, false
-}
-
-// siteIcon is port's site icon (pageIconRead) and its icon number
-// (iconNumber). /favicon.ico is read as the icon rule reads it (iconHTTP: a
-// same-host redirect followed once), so the scan, the look match and the
-// address lookup hash the same bytes. Every request is the probe's cached
-// one: no extra request, and the same answer however often it is asked.
+// siteIcon is port's site icon (pageIconRead). Every request is the probe's
+// cached one: no extra request, and the same answer however often it is asked.
 func (p *Probe) siteIcon(ctx context.Context, port int) siteIcon {
 	if p.HTTP == nil {
 		return siteIcon{}
 	}
 	dataURL, failed, unusable := p.pageIconRead(ctx, port)
-	fav, ferr := p.iconHTTP(ctx, port, "/favicon.ico")
-	if ferr != nil {
-		fav = nil
-	}
-	n, ok := iconNumber(fav, dataURL)
-	return siteIcon{dataURL: dataURL, number: n, hasNumber: ok, failed: failed || unusable}
+	return siteIcon{dataURL: dataURL, failed: failed || unusable}
 }
 
 // stamp writes the icon into a result's raw_fingerprint: favicon_data_url
-// (when there is a picture), favicon_mmh3 (the icon number, when there is
-// one) and favicon_failed (when there is no number because an icon request
+// (when there is a picture), else favicon_failed (when an icon request
 // failed, or the icon the page declares can't be used, so the row can say
-// its icon couldn't be read).
+// its icon couldn't be read rather than that it has none).
 func (s siteIcon) stamp(fp map[string]interface{}) {
 	if s.dataURL != "" {
 		fp["favicon_data_url"] = s.dataURL
-	}
-	if s.hasNumber {
-		fp["favicon_mmh3"] = s.number
 	} else if s.failed {
 		fp["favicon_failed"] = true
 	}
@@ -480,8 +452,8 @@ func (s siteIcon) stamp(fp map[string]interface{}) {
 // (pageicon.go), or "". The page is the root page, or the page a same-host
 // root redirect leads to (the probe's cached request, the one the generic
 // web-page check makes for every port that answered: one fixed page per
-// port, whatever ran first, so the icon number never depends on the order
-// of the checks). At most one
+// port, whatever ran first, so the icon never depends on the order of the
+// checks). At most one
 // extra request, the declared icon, and only on the service's own host and
 // port; an icon request that redirects is followed once, and only to the same
 // host and port (iconHTTP).

@@ -138,9 +138,6 @@ func TestPageIconDataURL_Fallback(t *testing.T) {
 	if got := pageIconDataURL(nil, nil, big); got != "" {
 		t.Errorf("an oversized /favicon.ico is shown cut off: %.40q", got)
 	}
-	if _, ok := faviconHash(big); !ok {
-		t.Error("an oversized /favicon.ico is still hashed (its first 32 KB, as fingerprints are recorded)")
-	}
 }
 
 // d2Site is the owner's D2 case: a single-page app titled "Loading.." that

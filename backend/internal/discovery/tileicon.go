@@ -7,8 +7,7 @@ import (
 
 // One icon rule for every "new tile from an address" route (the tile dialog's
 // lookup, Add to HOPS and Discovery's results): the recognised app's icon
-// (a detector's, an icon fingerprint's, or the shipped icon its favicon looks
-// like), else a shipped icon named after a
+// (a detector's), else a shipped icon named after a
 // public site (PackagedIconForHost), else none. The icon is routed into a
 // tile's two icon fields by RouteTileIcon.
 

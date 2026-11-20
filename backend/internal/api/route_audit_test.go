@@ -119,13 +119,10 @@ var routeClasses = map[string]routeRule{
 	"/api/discovery/scans/":         {class: classProtected, reason: "network discovery scan results/cancel/diff (admin)"},
 	"/api/discovery/detectors":      {class: classProtected, reason: "discovery detectors: list/create (admin)"},
 	"/api/discovery/detectors/":     {class: classProtected, reason: "discovery detector read/update/delete/reset (admin)"},
-	"/api/discovery/fingerprints":   {class: classProtected, reason: "icon fingerprints: list/add (admin)"},
-	"/api/discovery/fingerprints/":  {class: classProtected, reason: "icon fingerprint read/edit/delete/switch off a built-in (admin)"},
 	"/api/discovery/categories":     {class: classProtected, reason: "discovery categories: list/add (admin)"},
 	"/api/discovery/categories/":    {class: classProtected, reason: "discovery category rename/icon/delete (admin)"},
 	"/api/discovery/diagnostics":    {class: classProtected, reason: "discovery diagnostics (admin)"},
 	"/api/discovery/suggest-cidr":   {class: classProtected, reason: "reveals the server's network layout (admin)"},
-	"/api/discovery/site-icon":      {class: classProtected, reason: "fetches an admin-typed site address for its icon (outbound request; SSRF policy in discovery.SiteIconAt) (admin)"},
 	"/api/lookup":                   {class: classProtected, reason: "fetches an admin-typed address from the server (outbound request; SSRF policy in discovery.LookupURL) (admin)"},
 	"/api/icon-categories/":         {class: classProtected, reason: "icon category writes (admin)"},
 	"/api/icons/upload":             {class: classProtected, reason: "uploads an icon (admin)"},
@@ -166,7 +163,6 @@ var sentinelProbes = [][2]string{
 	{"GET", "/api/discovery/scans"},
 	{"GET", "/api/discovery/scans/some-scan/diff"},
 	{"GET", "/api/discovery/detectors"},
-	{"GET", "/api/discovery/fingerprints"},
 	{"GET", "/api/discovery/diagnostics"},
 	{"GET", "/api/discovery/categories"},
 	{"DELETE", "/api/discovery/categories/some-category"},
@@ -382,6 +378,42 @@ func TestRoutesRegisterThroughHandle(t *testing.T) {
 			if re.MatchString(line) && !(f == "router.go" && strings.Contains(line, "r.mux.HandleFunc(pattern, h)")) {
 				t.Errorf("%s:%d registers a route directly on the mux; use r.handle so the route audit sees it: %s", f, i+1, strings.TrimSpace(line))
 			}
+		}
+	}
+}
+
+// Recognising apps by their icon was removed (3.2): its routes are not
+// registered, and the router answers 404 for them, signed in or not, rather
+// than anything that reads as a working endpoint.
+func TestRemovedIconRecognitionRoutes(t *testing.T) {
+	rt, h, _ := setupTestRouterInDir(t, t.TempDir())
+	session, csrf := loginTestUserWithCSRF(t, h)
+	gone := []string{"/api/discovery/fingerprints", "/api/discovery/fingerprints/", "/api/discovery/site-icon"}
+	for _, p := range rt.routes {
+		for _, g := range gone {
+			if p == g {
+				t.Errorf("removed route %q is still registered", p)
+			}
+		}
+	}
+	for _, c := range []struct{ method, path string }{
+		{"GET", "/api/discovery/fingerprints"},
+		{"POST", "/api/discovery/fingerprints"},
+		{"GET", "/api/discovery/fingerprints/12345"},
+		{"POST", "/api/discovery/fingerprints/import"},
+		{"GET", "/api/discovery/fingerprints/export"},
+		{"GET", "/api/discovery/fingerprints/12345/site-icon"},
+		{"POST", "/api/discovery/site-icon"},
+		{"GET", "/api/discovery/detectors/user/mine/site-icons/123"},
+		{"GET", "/api/discovery/detectors/core/plex/site-icons/123"},
+	} {
+		req := httptest.NewRequest(c.method, c.path, strings.NewReader("{}"))
+		req.Header.Set("Cookie", "hops_session="+session+"; hops_csrf="+csrf)
+		req.Header.Set("X-CSRF-Token", csrf)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, req)
+		if w.Code != http.StatusNotFound {
+			t.Errorf("%s %s: %d %s, want 404", c.method, c.path, w.Code, w.Body.String())
 		}
 	}
 }

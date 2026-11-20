@@ -18,16 +18,15 @@ const (
 // a limit of their own inside the handler. Router.handle leaves these
 // unwrapped; every other route is wrapped in capBody(defaultBodyCap, ...).
 var ownBodyCap = map[string]string{
-	"/api/dashboards/":             "PUT and transfer up to 16 MiB, undo up to 32 MiB (dashboard_v3.go, dashboard_handlers.go)",
-	"/api/config/import":           "limited by the upload.max_bytes_import setting (upload_limits.go)",
-	"/api/backups/":                "backup upload limited by the upload.max_bytes_backup setting (upload_limits.go)",
-	"/api/icons/upload":            "limited by the upload.max_bytes_icon setting (upload_limits.go)",
-	"/api/icons/found":             "a data: address of up to the upload.max_bytes_icon setting (icons_found.go)",
-	"/api/icons/from-address":      "a data: address of up to the upload.max_bytes_icon setting (icons_found.go)",
-	"/api/backgrounds":             "limited by the upload.max_bytes_background setting (upload_limits.go)",
+	"/api/dashboards/":              "PUT and transfer up to 16 MiB, undo up to 32 MiB (dashboard_v3.go, dashboard_handlers.go)",
+	"/api/config/import":            "limited by the upload.max_bytes_import setting (upload_limits.go)",
+	"/api/backups/":                 "backup upload limited by the upload.max_bytes_backup setting (upload_limits.go)",
+	"/api/icons/upload":             "limited by the upload.max_bytes_icon setting (upload_limits.go)",
+	"/api/icons/found":              "a data: address of up to the upload.max_bytes_icon setting (icons_found.go)",
+	"/api/icons/from-address":       "a data: address of up to the upload.max_bytes_icon setting (icons_found.go)",
+	"/api/backgrounds":              "limited by the upload.max_bytes_background setting (upload_limits.go)",
 	"/api/backgrounds/from-address": "a data: address of up to the upload.max_bytes_background setting (backgrounds_from_address.go)",
-	"/api/discovery/fingerprints/": "fingerprint import limited by discovery.MaxImportBytes (discovery_fingerprint_handlers.go)",
-	"/api/helpers/report":          "its own 1 MiB limit and its report-too-large code (helpers_link.go)",
+	"/api/helpers/report":           "its own 1 MiB limit and its report-too-large code (helpers_link.go)",
 }
 
 // capBody refuses a request whose declared length is over limit at once, and

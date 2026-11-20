@@ -17,7 +17,7 @@ import (
 //   - a name is unique ignoring case, and can't be a built-in's display name;
 //   - built-ins are locked (no rename, no new icon, no delete);
 //   - a category in use is deleted only when the caller says where its uses
-//     go (moveTo); then every detector, fingerprint and scan result in it
+//     go (moveTo); then every detector and scan result in it
 //     moves there in one transaction. Never silently.
 
 // MaxCategories bounds your own categories.
@@ -34,18 +34,17 @@ type CategoryNameError struct{ Reason string }
 
 func (e *CategoryNameError) Error() string { return e.Reason }
 
-// CategoryUses is how many detectors, icon fingerprints and scan results use
+// CategoryUses is how many detectors and scan results use
 // a category. Results counts every scan's results (what a delete moves);
 // LatestResults only the newest scan's (what the page shows).
 type CategoryUses struct {
 	Detectors     int `json:"detectors"`
-	Fingerprints  int `json:"fingerprints"`
 	Results       int `json:"results"`
 	LatestResults int `json:"latestResults"`
 }
 
 // Total is every use a delete would have to move.
-func (u CategoryUses) Total() int { return u.Detectors + u.Fingerprints + u.Results }
+func (u CategoryUses) Total() int { return u.Detectors + u.Results }
 
 // CategoryInUseError: the category is used, and no moveTo was given.
 type CategoryInUseError struct {
@@ -57,7 +56,7 @@ func (e *CategoryInUseError) Error() string {
 	return fmt.Sprintf("%q is used by %s. Choose where they go, then delete it.", e.Name, DescribeUses(e.Uses))
 }
 
-// DescribeUses: "2 detectors, 1 icon fingerprint and 3 scan results" (only the non-zero ones).
+// DescribeUses: "2 detectors and 3 scan results" (only the non-zero ones).
 func DescribeUses(u CategoryUses) string {
 	var parts []string
 	add := func(n int, one, many string) {
@@ -68,7 +67,6 @@ func DescribeUses(u CategoryUses) string {
 		}
 	}
 	add(u.Detectors, "detector", "detectors")
-	add(u.Fingerprints, "icon fingerprint", "icon fingerprints")
 	add(u.Results, "scan result", "scan results")
 	switch len(parts) {
 	case 0:
@@ -136,7 +134,7 @@ func (s *Store) CategoryKnown(slug string) (bool, error) {
 	return n > 0, nil
 }
 
-// checkCategory is the save-time check for a detector's, fingerprint's or
+// checkCategory is the save-time check for a detector's or a
 // result's category: a ValidationError naming it when it isn't known.
 func (s *Store) checkCategory(slug string) error {
 	ok, err := s.CategoryKnown(slug)
@@ -317,8 +315,7 @@ func (s *Store) UpdateCategory(slug string, name, icon *string) (CategoryInfo, e
 
 // CategoryUsage counts the uses of every category: stored detectors (your
 // own and changed built-ins) plus the built-in detectors given (builtinDets,
-// slug -> count, from the registry, for those not changed), fingerprints
-// (built-in and yours) and scan results.
+// slug -> count, from the registry, for those not changed) and scan results.
 func (s *Store) CategoryUsage(builtinDets map[string]int) (map[string]CategoryUses, error) {
 	out := map[string]CategoryUses{}
 	bump := func(slug string, f func(*CategoryUses)) {
@@ -349,13 +346,6 @@ func (s *Store) CategoryUsage(builtinDets map[string]int) (map[string]CategoryUs
 		func(u *CategoryUses, n int) { u.Detectors += n }); err != nil {
 		return nil, fmt.Errorf("count the detectors: %w", err)
 	}
-	fps, err := s.ListFingerprints()
-	if err != nil {
-		return nil, err
-	}
-	for _, f := range fps {
-		bump(orOther(f.Category), func(u *CategoryUses) { u.Fingerprints++ })
-	}
 	if err := count(`SELECT category, COUNT(*) FROM scan_results GROUP BY category`,
 		func(u *CategoryUses, n int) { u.Results += n }); err != nil {
 		return nil, fmt.Errorf("count the scan results: %w", err)
@@ -369,8 +359,8 @@ func (s *Store) CategoryUsage(builtinDets map[string]int) (map[string]CategoryUs
 }
 
 // DeleteCategory deletes one of your categories. When anything uses it,
-// moveTo must name another known category: every detector, icon fingerprint
-// and scan result in it moves there, in the same transaction as the delete
+// moveTo must name another known category: every detector and scan
+// result in it moves there, in the same transaction as the delete
 // (all or nothing). Without moveTo a used category is refused
 // (CategoryInUseError). Returns what was moved.
 func (s *Store) DeleteCategory(slug, moveTo string) (CategoryUses, error) {
@@ -397,7 +387,6 @@ func (s *Store) DeleteCategory(slug, moveTo string) (CategoryUses, error) {
 		n   *int
 	}{
 		{`SELECT COUNT(*) FROM user_detectors WHERE category = ?`, &uses.Detectors},
-		{`SELECT COUNT(*) FROM favicon_fingerprints WHERE category = ?`, &uses.Fingerprints},
 		{`SELECT COUNT(*) FROM scan_results WHERE category = ?`, &uses.Results},
 	} {
 		if err := tx.QueryRow(q.sql, slug).Scan(q.n); err != nil {
@@ -422,7 +411,7 @@ func (s *Store) DeleteCategory(slug, moveTo string) (CategoryUses, error) {
 		if !known {
 			return CategoryUses{}, invalid("The category chosen for its uses no longer exists. Reload the page and choose another.")
 		}
-		for _, t := range []string{"user_detectors", "favicon_fingerprints", "scan_results"} {
+		for _, t := range []string{"user_detectors", "scan_results"} {
 			if _, err := tx.Exec(`UPDATE `+t+` SET category = ? WHERE category = ?`, moveTo, slug); err != nil {
 				return CategoryUses{}, fmt.Errorf("move the category's uses (%s): %w", t, err)
 			}
@@ -435,11 +424,4 @@ func (s *Store) DeleteCategory(slug, moveTo string) (CategoryUses, error) {
 		return CategoryUses{}, fmt.Errorf("delete the category: %w", err)
 	}
 	return uses, nil
-}
-
-func orOther(c string) string {
-	if c == "" {
-		return CategoryOther
-	}
-	return c
 }

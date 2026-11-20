@@ -56,10 +56,15 @@ func TestValidateDetectorPatternOnlyIsValid(t *testing.T) {
 	}
 }
 
-func TestValidateDetectorNoSignatureMessage(t *testing.T) {
+// A detector with no rules is refused in plain words, and site icons are no
+// longer offered as a rule.
+func TestValidateUserDetectorNoSiteIcons(t *testing.T) {
 	err := ValidateUserDetector(baseUD())
-	if err == nil || !strings.Contains(err.Error(), "pattern / certificate name") {
+	if err == nil || !strings.Contains(err.Error(), "Add at least one thing to match") {
 		t.Fatalf("got %v", err)
+	}
+	if strings.Contains(strings.ToLower(err.Error()), "site icon") {
+		t.Errorf("the message still offers site icons: %q", err)
 	}
 }
 
@@ -164,5 +169,73 @@ func TestValidationFailuresAreTypedStorageFailuresAreNot(t *testing.T) {
 	}
 	if errors.As(sql.ErrConnDone, new(*ValidationError)) {
 		t.Error("storage error classified as validation")
+	}
+}
+
+// insertFaviconOnlyDetector stores a released (3.0/3.1) detector whose only
+// rule was its favicon hashes, the column now ignored, as raw SQL.
+func insertFaviconOnlyDetector(t *testing.T, db *sql.DB, id, name, hashes string) {
+	t.Helper()
+	if _, err := db.Exec(`INSERT INTO user_detectors (id, name, ports, favicon_hashes, enabled) VALUES (?, ?, '[80]', ?, 1)`,
+		id, name, hashes); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A released detector's favicon_hashes, readable or damaged, is ignored on
+// load: never a DetectorProblem.
+func TestUserDetectorFaviconHashesIgnored(t *testing.T) {
+	s, db := newDetectorStore(t)
+	insertFaviconOnlyDetector(t, db, "user/hashed", "Hashed", "[123]")
+	insertFaviconOnlyDetector(t, db, "user/damaged", "Damaged", "[12, not json")
+	got, problems, err := s.ListDetectors()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(problems) != 0 {
+		t.Errorf("favicon hashes reported as problems: %+v", problems)
+	}
+	if len(got) != 2 {
+		t.Fatalf("got %d detectors, want 2", len(got))
+	}
+	for _, id := range []string{"user/hashed", "user/damaged"} {
+		if _, err := s.GetDetector(id); err != nil {
+			t.Errorf("get %s: %v", id, err)
+		}
+	}
+}
+
+// A detector whose only rule was its favicon hashes loads, is flagged as
+// having nothing to match, and a scan skips it with a warning that says so.
+func TestUserDetectorNothingToMatch(t *testing.T) {
+	s, db := newDetectorStore(t)
+	insertFaviconOnlyDetector(t, db, "user/hashed", "Hashed", "[123]")
+	d := baseUD()
+	d.ID, d.Name, d.Enabled, d.TitleContains = "user/titled", "Titled", true, []string{"Titled app"}
+	if err := s.CreateDetector(d); err != nil {
+		t.Fatal(err)
+	}
+	u, err := s.GetDetector("user/hashed")
+	if err != nil {
+		t.Fatal(err)
+	}
+	det, err := u.ToDetector()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !NothingToMatch(det) {
+		t.Error("a favicon-only detector is not flagged as having nothing to match")
+	}
+	titled, _ := d.ToDetector()
+	if NothingToMatch(titled) {
+		t.Error("a detector with a title rule is flagged")
+	}
+	dets, warnings := s.LoadUserDetectorsForScan()
+	if len(dets) != 1 || dets[0].ID() != "user/titled" {
+		t.Errorf("scan detectors: %v, want only user/titled", dets)
+	}
+	want := `Detector "Hashed" has nothing to match any more (site icons are no longer used), so it was skipped.`
+	if len(warnings) != 1 || warnings[0] != want {
+		t.Errorf("warnings %q, want [%q]", warnings, want)
 	}
 }

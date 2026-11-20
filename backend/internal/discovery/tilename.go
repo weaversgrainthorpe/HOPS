@@ -7,7 +7,7 @@ import (
 
 // One name order for every "new tile from an address" route (the tile
 // dialog's lookup, Add to HOPS, Discovery's results):
-//  1. a recognised app's name (a detector's or an icon fingerprint's);
+//  1. a recognised app's name (a detector's);
 //  2. the page's own title, tidied (TidyTitle), unless it is an error page or
 //     a placeholder (IsPlaceholderTitle: "Loading..", "React App");
 //  3. a host name: the address's own DNS name, else its reverse-DNS name,

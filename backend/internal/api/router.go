@@ -395,11 +395,6 @@ func NewRouter(db *sql.DB, authService *auth.Service, cfg *config.Config, settin
 		return time.Duration(settingsSvc.GetInt(settings.KeyAuthSessionIdleHours)) * time.Hour
 	})
 
-	// The Icon fingerprints list may only name icons that exist.
-	if discoveryStore != nil {
-		discoveryStore.SetIconExists(r.iconExistsLookup)
-	}
-
 	// Live-update the rate limit when the admin changes it via Settings.
 	settingsSvc.Subscribe(settings.KeyAuthLoginRateLimitPerMin, func(value string) {
 		if n, err := strconv.Atoi(value); err == nil && n > 0 {
@@ -608,8 +603,6 @@ func (r *Router) setupRoutes() {
 	r.handle("/api/discovery/scans/", r.protected(r.handleDiscoveryScansItem))
 	r.handle("/api/discovery/detectors", r.protected(r.handleDiscoveryDetectorsCollection))
 	r.handle("/api/discovery/detectors/", r.protected(r.handleDiscoveryDetectorsItem))
-	r.handle("/api/discovery/fingerprints", r.protected(r.handleDiscoveryFingerprintsCollection))
-	r.handle("/api/discovery/fingerprints/", r.protected(r.handleDiscoveryFingerprintsItem))
 	r.handle("/api/discovery/categories", r.protected(r.handleDiscoveryCategoriesCollection))
 	r.handle("/api/discovery/categories/", r.protected(r.handleDiscoveryCategoriesItem))
 	r.handle("/api/discovery/diagnostics", r.protected(r.handleDiscoveryDiagnostics))
@@ -618,9 +611,6 @@ func (r *Router) setupRoutes() {
 	// The tile dialog's address lookup (admin-only, POST only): fetches one
 	// admin-typed address and suggests a name and icon (lookup_handlers.go).
 	r.handle("/api/lookup", r.protected(r.handleLookup))
-	// A site's icon from its address, for Add fingerprint and a detector's
-	// Add site icon (admin-only, POST only; site_icon_handlers.go).
-	r.handle("/api/discovery/site-icon", r.protected(r.handleSiteIcon))
 
 	// The HOPS helper's own routes: no session, no cookies, exempt from
 	// CSRF (csrf.go helperRoutes). Pairing takes a one-time code; the link,
@@ -854,6 +844,13 @@ func (r *Router) serveDashboardIcons(w http.ResponseWriter, req *http.Request) {
 // serves the UI from disk instead (see spa_dev.go); release builds have no
 // such path.
 func (r *Router) serveSPA(w http.ResponseWriter, req *http.Request) {
+	// An /api/ address no route claims (one that was removed, like the icon
+	// fingerprints) is a JSON 404, never the web page with a 200: a caller
+	// must not read "gone" as success.
+	if strings.HasPrefix(req.URL.Path, "/api/") {
+		writeJSONError(w, "That's no longer on HOPS. Reload the page.", http.StatusNotFound)
+		return
+	}
 	if serveSPADev(w, req) {
 		return
 	}

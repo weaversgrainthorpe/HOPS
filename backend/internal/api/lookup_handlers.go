@@ -81,10 +81,6 @@ func (r *Router) handleLookup(w http.ResponseWriter, req *http.Request) {
 	} else {
 		warnings = append(warnings, "App detection is not available, so no app could be recognised.")
 	}
-	if r.discoveryStore != nil {
-		deps.Fingerprint = r.discoveryStore.LookupFingerprint
-		deps.IconName = r.discoveryStore.IconDisplayName
-	}
 	deps.HasPackagedIcon = hasPackagedIcon
 	res := discovery.LookupURL(req.Context(), u, deps)
 	res.Warnings = append(warnings, res.Warnings...)
