@@ -475,7 +475,10 @@ async function shootAll(
 							const id = n.getAttribute('data-node-id');
 							const mine = (attr: string) => [...n.querySelectorAll(`[${attr}]`)].filter((e) => e.getAttribute(attr) === id);
 							const marker = mine('data-folder-notes-in-bar')[0];
-							box.notes = [...mine('data-folder-item-too-big').map((e) => e.textContent ?? ''), marker?.getAttribute('title') ?? '']
+							// The marker's words: its title (3.1's era) or, since its words show in a popup (revealNote: no native
+							// title), its screen-reader text.
+							const markerWords = marker ? (marker.getAttribute('title') || marker.querySelector('.sr-only')?.textContent || '') : '';
+							box.notes = [...mine('data-folder-item-too-big').map((e) => e.textContent ?? ''), markerWords]
 								.map((t) => t.replace(/\s+/g, ' ').trim()).filter(Boolean).join(' ');
 							if (marker) {
 								const q = marker.getBoundingClientRect();
