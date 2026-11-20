@@ -113,7 +113,7 @@ export interface Pixels {
 	 * Is `region` of the baseline (canvas px) the same picture in the candidate, `up` px higher (0: in
 	 * place)? Returns why not, or null.
 	 */
-	same(what: string, region: Rect, up: number): Promise<string | null> | string | null;
+	same(what: string, region: Rect, up: number, aa?: boolean): Promise<string | null> | string | null;
 }
 
 const near = (p: number, q: number) => Math.abs(p - q) < 0.5;
@@ -218,7 +218,9 @@ async function judgeInside(id: string, ra: B4Box, rb: B4Box, up: number, sv: Ser
 			hole = { x, y, w: hole.x + hole.w - x, h: bottom - y };
 		}
 		for (const part of around(strip, hole)) {
-			const bad = await px.same(`${id}'s title bar`, part, up);
+			// With a marker the bar's content changed, and Chromium anti-aliases the folder's rounded top corners
+			// up to 2 levels differently (as B5's page bars): the anti-aliasing allowance there (`aa`), nowhere else.
+			const bad = await px.same(`${id}'s title bar`, part, up, !!hole);
 			if (bad) { why.push(`${id} at its saved size: ${bad}`); break; }
 		}
 	}

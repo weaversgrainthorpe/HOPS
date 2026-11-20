@@ -181,7 +181,14 @@ describe('upgrade proof B4: a folder at its saved size (judgeB4)', () => {
     fill(A.c, { x: 20, y: 8, w: 110, h: 12 }, 81); // 3.1's whole name
     fill(B.c, { x: 20, y: 8, w: 60, h: 12 }, 81); // 3.2's, shortened
     fill(B.c, { x: 82, y: 8, w: 14, h: 12 }, 82); // and its ellipsis
-    expect((await judgeB4(A.rects, B.rects, served(), pixels(A.c, B.c))).why).toEqual([]);
+    const asked: { what: string; region: Rect; up: number; aa?: boolean }[] = [];
+    const px = pixels(A.c, B.c, asked);
+    const same = px.same;
+    px.same = async (what, region, up, aa) => { const r = await same(what, region, up); asked[asked.length - 1].aa = aa; return r; };
+    expect((await judgeB4(A.rects, B.rects, served(), px)).why).toEqual([]);
+    // Only the title bar with a marker asks for the anti-aliasing allowance.
+    expect(asked.filter((q) => q.aa).every((q) => q.what === "F's title bar")).toBe(true);
+    expect(asked.some((q) => q.aa)).toBe(true);
     // Past the marker (the "−"'s place) it still fails.
     fill(B.c, { x: 175, y: 8, w: 10, h: 10 }, 77);
     expect((await judgeB4(A.rects, B.rects, served(), pixels(A.c, B.c))).why.join('; ')).toMatch(/F's title bar drawn differently/);
