@@ -10,6 +10,9 @@ import (
 	"sort"
 	"strings"
 	"testing"
+	"testing/fstest"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/packedfs"
 )
 
 // The regression
@@ -426,6 +429,11 @@ func TestRemovedIconRecognitionRoutes(t *testing.T) {
 // Through the router: an /api/ address no route claims is a JSON 404, and a
 // deep link to a page (not under /api/) still gets the web page with a 200.
 func TestUnclaimedAPIIs404AndDeepLinksGetThePage(t *testing.T) {
+	// The router serves the embedded UI build, which a clean checkout (and CI) does
+	// not have: give it a stub page, so this test never depends on `npm run build`.
+	realSPA := spaFS
+	spaFS = packedfs.New(fstest.MapFS{"index.html": {Data: []byte("<!doctype html><html><body>stub</body></html>")}})
+	t.Cleanup(func() { spaFS = realSPA })
 	_, h, _ := setupTestRouterInDir(t, t.TempDir())
 	for _, p := range []string{"/api/nope", "/api/discovery/nope/deeper"} {
 		w := httptest.NewRecorder()

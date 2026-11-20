@@ -1924,7 +1924,7 @@ export type DiffState = 'new' | 'changed' | 'unchanged';
 export interface DiffScanRef { id: string; createdAt: string; cidr: string; state: string; label?: string; }
 export interface DiffGone {
   host: string; hostname?: string; port: number; detectorId: string;
-  suggestedName: string; suggestedUrl: string; wasPromoted: boolean;
+  suggestedName: string; suggestedUrl: string; address?: string; wasPromoted: boolean;
 }
 export interface ScanDiff {
   scanId: string;

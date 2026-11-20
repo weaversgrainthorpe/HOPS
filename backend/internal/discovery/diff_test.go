@@ -101,3 +101,27 @@ func TestDiffFileVsFile(t *testing.T) {
 		t.Errorf("network baseline = %+v, want n1", d.Baseline)
 	}
 }
+
+// A file check's gone row carries the full remembered address (with its path), so
+// the page can tell two sites behind one proxy apart; other rows carry none.
+func TestComputeDiffGoneFileRowCarriesItsAddress(t *testing.T) {
+	file := func(id, addr, url string) *Result {
+		return &Result{ID: id, Host: "10.0.0.1", Port: 443, DetectorID: FileSiteDetectorID, SuggestedURL: url,
+			RawFingerprint: map[string]interface{}{"source": fileRowSource, "address": addr}}
+	}
+	prev := []*Result{
+		file("p1", "proxy.lan/grafana", "https://proxy.lan/grafana/"),
+		file("p2", "", "https://proxy.lan/old/"),
+		{ID: "p3", Host: "10.0.0.9", Port: 80, DetectorID: "app/x", SuggestedURL: "http://10.0.0.9/"},
+	}
+	_, _, gone := ComputeDiff(prev, nil)
+	if len(gone) != 3 {
+		t.Fatalf("gone = %+v, want 3", gone)
+	}
+	want := []string{"proxy.lan/grafana", "https://proxy.lan/old/", ""}
+	for i, w := range want {
+		if gone[i].Address != w {
+			t.Errorf("gone[%d].Address = %q, want %q", i, gone[i].Address, w)
+		}
+	}
+}

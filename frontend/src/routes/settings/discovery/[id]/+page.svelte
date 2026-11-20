@@ -925,9 +925,9 @@
         <div class="table-scroll"><table class="data-table results gone-table" data-testid="gone-table">
           <thead><tr><th>Host</th><th>Port</th><th>Name</th><th>URL</th><th></th></tr></thead>
           <tbody>
-            {#each diff.gone as g (g.host + ':' + g.port + ':' + g.detectorId)}
+            {#each diff.gone as g (g.host + ':' + g.port + ':' + g.detectorId + ':' + (g.address ?? ''))}
               <tr class="gone-row">
-                <td class="mono">{g.host}{#if g.hostname}<div class="muted small">{g.hostname}</div>{/if}</td>
+                <td class="mono">{#if g.address}<span class="file-address">{g.address}</span>{:else}{g.host}{/if}{#if g.hostname && !g.address}<div class="muted small">{g.hostname}</div>{/if}</td>
                 <td class="mono">{g.port}</td>
                 <td>{g.suggestedName}</td>
                 <td class="mono small">{g.suggestedUrl}</td>

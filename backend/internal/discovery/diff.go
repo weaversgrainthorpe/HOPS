@@ -36,6 +36,9 @@ type DiffGone struct {
 	DetectorID    string `json:"detectorId"`
 	SuggestedName string `json:"suggestedName"`
 	SuggestedURL  string `json:"suggestedUrl"`
+	// Address is the full remembered address of a file check's row (with its
+	// path); empty for every other row.
+	Address string `json:"address,omitempty"`
 	// WasPromoted: it had become a dashboard tile, which may now be dead.
 	WasPromoted bool `json:"wasPromoted"`
 }
@@ -135,11 +138,21 @@ func ComputeDiff(prev, cur []*Result) (states map[string]string, previous map[st
 		if curKeys[key(r)] {
 			continue
 		}
-		gone = append(gone, DiffGone{
+		g := DiffGone{
 			Host: r.Host, Hostname: r.Hostname, Port: r.Port, DetectorID: r.DetectorID,
 			SuggestedName: r.SuggestedName, SuggestedURL: r.SuggestedURL,
 			WasPromoted: r.CurateState == CuratePromoted,
-		})
+		}
+		if isFileRow(r) {
+			// The address it was checked from; an older row without one shows
+			// the address its tile gets.
+			if a, _ := r.RawFingerprint["address"].(string); a != "" {
+				g.Address = a
+			} else {
+				g.Address = r.SuggestedURL
+			}
+		}
+		gone = append(gone, g)
 	}
 	return
 }

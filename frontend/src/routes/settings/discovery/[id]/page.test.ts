@@ -477,3 +477,20 @@ describe('a check of the addresses from your file', () => {
     await waitFor(() => expect(goto).toHaveBeenCalledWith('/settings/discovery/s2'));
   });
 });
+
+// A file check's gone row shows the full remembered address (with its path), not only the host.
+describe('discovery gone table', () => {
+  it('shows the full address for a file check row, the host for any other', async () => {
+    const gone = (o: object) => ({ host: '10.0.0.1', port: 443, detectorId: 'x', suggestedName: 'n', suggestedUrl: 'https://10.0.0.1/', wasPromoted: false, ...o });
+    m.getScanDiff.mockResolvedValue({
+      scanId: 's1', comparable: true, baseline: { id: 'b', createdAt: '2026-11-11T10:00:00Z', cidr: '10.0.0.0/24', state: 'complete' }, ignored: [],
+      states: {}, previous: {}, counts: { new: 0, changed: 0, unchanged: 0, gone: 2 },
+      gone: [gone({ detectorId: 'file/site', address: 'proxy.lan/grafana' }), gone({ host: '10.0.0.9', detectorId: 'app/y' })],
+    });
+    render(Page);
+    await fireEvent.click(await screen.findByRole('button', { name: /^Gone/ }));
+    const rows = (await screen.findByTestId('gone-table')).querySelectorAll('tbody tr');
+    expect(rows[0].querySelector('td')?.textContent).toBe('proxy.lan/grafana');
+    expect(rows[1].querySelector('td')?.textContent).toBe('10.0.0.9');
+  });
+});
