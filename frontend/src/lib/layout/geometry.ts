@@ -1,5 +1,5 @@
 import type {
-  Container, FolderNode, FolderShape, ItemSize, LayoutNode, LayoutTab, PlacedNode, Placement, TabPosition
+  Container, FolderNode, FolderShape, ItemSize, LayoutNode, LayoutTab, NoteShape, PlacedNode, Placement, TabPosition
 } from '../types/layout';
 
 /**
@@ -420,6 +420,35 @@ export function hasTab(shape: unknown): boolean {
   return shapeOf(shape) !== 'rounded';
 }
 
+// ---------------------------------------------------------------- note tiles (Task 108)
+
+/** The note looks, in the picker's order: Plain first (the default). Twin of configdoc.NoteShapes. */
+export const NOTE_SHAPES: readonly NoteShape[] = ['plain', 'speech', 'thought', 'sticky', 'pinned', 'taped', 'index-card'];
+
+export function isNoteShape(v: unknown): v is NoteShape {
+  return typeof v === 'string' && (NOTE_SHAPES as readonly string[]).includes(v);
+}
+/**
+ * The shape a note is drawn as: its own, or Plain when missing or unknown. Never a conversion of stored
+ * data: the server refuses an unknown shape (and a shape on any other tile).
+ */
+export function noteShapeOf(v: unknown): NoteShape {
+  return isNoteShape(v) ? v : 'plain';
+}
+
+/**
+ * A wide note (Task 108): a note tile on a tab placed wider than its Size's span (configdoc.IsWideNote).
+ * Its box is its own (its height follows its text, noteFit.noteFitRows), not its Size's square. A note
+ * inside a folder has no placement, so it is never wide there: it is a normal square tile.
+ */
+export function isWideNote(n: unknown): boolean {
+  if (!n || typeof n !== 'object') return false;
+  const o = n as { kind?: unknown; type?: unknown; size?: unknown; placement?: unknown };
+  if (o.kind !== 'tile' || o.type !== 'note' || !validPlacement(o.placement)) return false;
+  const p = o.placement as Placement;
+  return Number.isInteger(p.w) && Number.isInteger(p.h) && p.h >= 1 && p.w > sizeSpan(o.size);
+}
+
 /**
  * Open flap (folder-open): how far in the flap's top edge tilts, each side. The tilt lives in the body
  * padding (<= 8 px), so tiles sit in the flap's upright area, never skewed, and the one
@@ -657,13 +686,15 @@ export function defaultFolderBox(folder: Pick<FolderNode, 'size' | 'contentSize'
 }
 
 /**
- * The cells an item takes when it is placed on a tab: a tile its Size's span (square); a folder
- * its stored open box, or the default box when it has none (it comes from inside a folder).
+ * The cells an item takes when it is placed on a tab: a tile its Size's span (square), a wide note its own
+ * box; a folder its stored open box, or the default box when it has none (it comes from inside a folder).
  */
 export function tabSpan(
-  n: Pick<LayoutNode, 'kind' | 'placement'> & { size?: unknown; contentSize?: unknown; content?: unknown }
+  n: Pick<LayoutNode, 'kind' | 'placement'> & { size?: unknown; contentSize?: unknown; content?: unknown; type?: unknown }
 ): { w: number; h: number } {
   if (n.kind === 'tile') {
+    // A wide note keeps its own box (Task 108), as a folder does; every other tile is its Size's square.
+    if (isWideNote(n)) return { w: n.placement!.w, h: n.placement!.h };
     const s = sizeSpan(n.size);
     return { w: s, h: s };
   }

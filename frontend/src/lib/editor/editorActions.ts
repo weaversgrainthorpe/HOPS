@@ -11,15 +11,17 @@ import type {
 import {
   TreeOpError, cellIsFree, copyNodes, deleteNodes, extractFolder, duplicateNode, firstFreeCell,
   insertNode, locate, moveNodes, newNodeId, resolveContainer, setFolderDisplay, setZ,
-  addTab, assertFolderLook, fitFolderMinimum, placeNode, pushAside,
+  addTab, assertFolderLook, fitFolderMinimum, placeNode, pushAside, resizedPlacement,
   updateNode, updateTab
 } from './treeOps';
 import type {
   Container, FolderNode, ItemSize, LayoutDashboard, LayoutDoc, LayoutNode, LayoutTab, Placement, TileNode
 } from '$lib/types/layout';
 import type { Background, HeaderConfig } from '$lib/types';
-import { SHAPE_CREATED, defaultFolderBox, SIZE_LABELS, isPlaced, sizeOf, sizeSpan, tabSpan } from '$lib/layout/geometry';
+import { SHAPE_CREATED, defaultFolderBox, SIZE_LABELS, isPlaced, isWideNote, sizeOf, sizeSpan, tabSpan } from '$lib/layout/geometry';
 import { itemSizingOf } from '$lib/layout/inPlace';
+import { noteFitRows } from '$lib/layout/noteFit';
+import { lastCellPx } from '$lib/layout/canvasWidth';
 import { withLook } from './dashboardLook';
 import { config, layoutDoc, findLayoutDashboard, applySavedLayout, loadConfig, layoutFormProblem, showSaveWarning } from '$lib/stores/config';
 import { apply, session, rebaseCleanSession, recordCrossMove, holdBusy, refusedWhileBusy, reloadNoting, sessionConflict, undoCrossMove, editLeaseToken, type CrossMove } from '$lib/stores/editSession';
@@ -441,11 +443,33 @@ export function withNodeEdit(d: LayoutDashboard, id: string, edited: Partial<Lay
   if (!node) throw new TreeOpError('That tile or folder is no longer on this dashboard.');
   const { patch, cleared } = toPatch(edited as Record<string, unknown>);
   const next = withoutFields(updateNode(d, id, patch as Partial<LayoutNode>), id, cleared);
+  if (node.kind === 'tile' && opts.size === undefined && isWideNote(node)) return refitWideNote(next, id);
   if (node.kind !== 'tile' || opts.size === undefined) return next;
   const t = sizeTarget(next, id, opts.size);
   if (t.kind === 'invalid') throw new TreeOpError(t.reason);
   const sized = updateNode(next, id, { size: opts.size } as Partial<LayoutNode>);
   return t.at ? placeNode(sized, id, t.at, t.push) : fitFolderMinimum(sized, id);
+}
+
+/**
+ * A wide note after its dialog was saved (Task 108): its height follows its text, so it is given the rows
+ * its new text, icon or shape needs at its width (noteFit.noteFitRows at this screen's cell; neighbours pushed aside, as a resize does). Made a
+ * link or SSH tile, it is its Size's square again. Unchanged otherwise. Throws TreeOpError when there is no room.
+ */
+function refitWideNote(d: LayoutDashboard, id: string): LayoutDashboard {
+  const n = findIn(d, id);
+  if (!n || n.kind !== 'tile' || !n.placement) return d;
+  if (n.type !== 'note') {
+    const t = sizeTarget(d, id, n.size);
+    if (t.kind === 'invalid') throw new TreeOpError(t.reason);
+    return t.at ? placeNode(d, id, t.at, t.push) : d;
+  }
+  const rows = noteFitRows(n, n.placement.w, lastCellPx());
+  if (rows === n.placement.h) return d;
+  const at = resizedPlacement(d, id, n.placement.w, rows);
+  const ref = containerOfNode(d, id);
+  if (!ref) return d;
+  return placeNode(d, id, at, pushAside(resolveContainer(d, ref).container, new Set([id]), at));
 }
 
 /**

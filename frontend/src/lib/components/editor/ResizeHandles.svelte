@@ -22,11 +22,18 @@
      * own tiles (snapped to them, between its minimum and its parent's page). Same look, 24 px targets.
      */
     inner?: InnerResize;
+    /**
+     * A note on a tab (Task 108): only the right edge's handle, to make it wider or narrower; its height
+     * follows its text. The same grip as a folder's, kept clear of the note's edit handle.
+     */
+    widthOnly?: boolean;
   }
-  let { id, name, metrics, inner }: Props = $props();
+  let { id, name, metrics, inner, widthOnly = false }: Props = $props();
 
   const edges = $derived<{ edge: ResizeEdge; what: string }[]>(
-    inner
+    widthOnly
+      ? [{ edge: 'right', what: 'width' }]
+      : inner
       ? [
           { edge: 'right', what: 'across' },
           { edge: 'bottom', what: 'down' },
@@ -76,11 +83,16 @@
     type="button"
     class="rh rh-{h.edge}"
     class:inner={!!inner}
+    class:note={widthOnly}
     data-resize={h.edge}
     data-resize-inner={inner ? id : undefined}
     tabindex="-1"
     aria-label={inner ? innerLabel(h.what) : `Drag to change ${h.what} of ${name || 'Untitled'}`}
-    title={inner ? innerTitle(h.what, inner) : `Drag to change ${h.what} — or select it and press Shift+Arrow keys`}
+    title={inner
+      ? innerTitle(h.what, inner)
+      : widthOnly
+        ? 'Drag to make it wider or narrower (its height follows its text) — or select it and press Shift+Left or Shift+Right'
+        : `Drag to change ${h.what} — or select it and press Shift+Arrow keys`}
     use:resizeSource={{ id, edge: h.edge, metrics, enabled: true, ...(inner ? { inner } : {}) }}
     ondblclick={inner ? passThrough : (e) => e.stopPropagation()}
     onclick={inner ? passThrough : undefined}
@@ -201,6 +213,15 @@
   .rh.inner.rh-corner::before {
     right: 6px;
     bottom: 6px;
+  }
+  /* A note's width handle (Task 108): the folder's right grip, below the note's edit handle (its top-right
+     corner, --eh-size) so a short wide note keeps both. */
+  .rh.note.rh-right {
+    top: calc(var(--eh-offset, 0.25rem) + var(--eh-size, 1.75rem) + 2px);
+    bottom: 2px;
+  }
+  .rh.note.rh-right::before {
+    height: min(28px, 100%);
   }
   .rh-right:hover::before {
     width: 6px;

@@ -45,7 +45,7 @@
                   "children": [
                     {
                       "kind": "tile", "id": "full-b", "type": "note", "name": "Read me", "url": "", "icon": "",
-                      "description": "A note", "openMode": "newtab", "size": "small", "order": 0
+                      "description": "A note", "openMode": "newtab", "size": "small", "order": 0, "shape": "sticky"
                     },
                     {
                       "kind": "folder", "id": "full-g", "name": "Inner", "display": "collapsed", "size": "small",

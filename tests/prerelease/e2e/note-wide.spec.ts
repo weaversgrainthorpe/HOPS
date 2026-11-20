@@ -1,0 +1,153 @@
+import { test, expect, type Page, type BrowserContext } from './fixtures';
+import { getCsrfToken, flourishesDone } from '../helpers';
+
+// Task 108 in a REAL browser: a note on a tab is made wide by dragging its right edge (the folder's width
+// handle); its height follows its text, the neighbour it grows over moves aside, and the SAVED layout has
+// the new box. A note's dialog has a Look: picking a shape and saving draws it and stores it.
+
+const made: string[] = [];
+test.afterEach(async ({ page, context }) => {
+  while (made.length) {
+    const id = made.pop()!;
+    const cfg = await (await page.request.get('/api/config')).json();
+    const rev = cfg.dashboards.find((d: { id: string }) => d.id === id)?.revision;
+    const r = await page.request.delete(`/api/dashboards/${encodeURIComponent(id)}?revision=${rev}`, {
+      headers: { 'X-CSRF-Token': await getCsrfToken(context) }
+    });
+    expect(r.ok(), `cleanup ${id}: ${r.status()}`).toBeTruthy();
+  }
+});
+
+const body = 'A note that is made wide by dragging its right edge. Its height follows its text, so it is just tall enough.';
+
+async function importNotes(page: Page, context: BrowserContext) {
+  const p = `nw${Date.now().toString(36)}`;
+  const cfg = await (await page.request.get('/api/config')).json();
+  const dash = {
+    id: `${p}-dash`, name: `wide ${p}`, order: 0, path: `/${p}`, revision: 1,
+    settings: { statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null, editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null },
+    tabs: [{ id: `${p}-tab`, name: 'Main', order: 0, root: { columns: 48, children: [
+      { id: `${p}-note`, kind: 'tile', type: 'note', name: 'Wide note', url: '', description: body, openMode: 'newtab',
+        size: 'medium', order: 0, placement: { x: 0, y: 0, w: 4, h: 4 } },
+      { id: `${p}-link`, kind: 'tile', type: 'link', name: 'Neighbour', url: 'https://neighbour.example.lan/', icon: 'mdi:lan',
+        openMode: 'newtab', size: 'medium', order: 1, placement: { x: 12, y: 0, w: 4, h: 4 } }
+    ] } }]
+  };
+  const doc = {
+    format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard',
+    config: { layoutVersion: cfg.layoutVersion, dashboards: [dash] }
+  };
+  const r = await page.request.post('/api/config/import', {
+    headers: { 'X-CSRF-Token': await getCsrfToken(context) },
+    multipart: { file: { name: 'wide.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } }
+  });
+  expect(r.status(), await r.text()).toBe(200);
+  made.push(dash.id);
+  return { path: `/${p}`, dashId: dash.id, id: (s: string) => `${p}-${s}` };
+}
+
+const node = (page: Page, id: string) => page.locator(`.tab-canvas [data-node-id="${id}"]`).first();
+
+async function saveDraft(page: Page) {
+  const save = page.getByRole('toolbar', { name: 'Editing' }).getByRole('button', { name: /Save/ });
+  await expect(save).toBeEnabled();
+  const saved = page.waitForResponse((r) => r.request().method() === 'PUT' && /\/api\/dashboards\//.test(r.url()));
+  await save.click();
+  const r = await saved;
+  expect(r.status(), await r.text()).toBe(200);
+}
+
+async function savedTiles(page: Page, dashId: string) {
+  const d = (await (await page.request.get('/api/config')).json()).dashboards.find((x: { id: string }) => x.id === dashId);
+  return d.tabs[0].root.children as { id: string; shape?: string; placement: { x: number; y: number; w: number; h: number } }[];
+}
+
+test('drag a note\'s right edge to make it wide: its height follows its text, the neighbour moves aside, and it is saved', async ({ page, context }) => {
+  await page.setViewportSize({ width: 1920, height: 1000 });
+  const f = await importNotes(page, context);
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto(f.path);
+  await expect(node(page, f.id('note'))).toBeVisible();
+  await page.locator('[aria-label="Enter edit mode"]').click();
+  await expect(page.getByRole('toolbar', { name: 'Editing' })).toBeVisible();
+
+  const n = node(page, f.id('note'));
+  // The note has only the width handle; the link tile has none.
+  await expect(n.locator(':scope > [data-resize]')).toHaveCount(1);
+  await expect(n.locator(':scope > [data-resize="right"]')).toHaveAttribute('aria-label', 'Drag to change width of Wide note');
+  await expect(node(page, f.id('link')).locator('[data-resize]')).toHaveCount(0);
+
+  await flourishesDone(page);
+  const b0 = (await n.boundingBox())!;
+  const cell = b0.width / 4;
+  const h = (await n.locator(':scope > [data-resize="right"]').boundingBox())!;
+  const x0 = h.x + h.width / 2, y0 = h.y + h.height / 2;
+  await page.mouse.move(x0, y0);
+  await page.mouse.down();
+  for (let i = 1; i <= 20; i++) {
+    await page.mouse.move(x0 + (26 * cell * i) / 20, y0);
+    await page.waitForTimeout(16);
+  }
+  await page.waitForTimeout(120);
+  await expect(page.locator('.drag-layer .target')).toBeVisible();
+  await page.mouse.up();
+  await saveDraft(page);
+
+  const tiles = await savedTiles(page, f.dashId);
+  const note = tiles.find((t) => t.id === f.id('note'))!;
+  const link = tiles.find((t) => t.id === f.id('link'))!;
+  expect(note.placement.x).toBe(0);
+  expect(note.placement.w).toBe(30);
+  // Its height follows its text (counted so that it fits down to a 1280 px screen): a few rows for a heading
+  // and a line of text, never more than its old square here.
+  expect(note.placement.h).toBeGreaterThanOrEqual(2);
+  expect(note.placement.h).toBeLessThanOrEqual(4);
+  // The neighbour it grew over moved directly below it.
+  expect(link.placement.y).toBeGreaterThanOrEqual(note.placement.y + note.placement.h);
+
+  // Drawn at that box, with all its text inside it.
+  await flourishesDone(page);
+  const b1 = (await n.boundingBox())!;
+  expect(Math.abs(b1.width - 30 * cell)).toBeLessThanOrEqual(2);
+  expect(Math.abs(b1.height - note.placement.h * cell)).toBeLessThanOrEqual(2);
+  const face = n.locator('.entry');
+  await expect(face).toHaveClass(/wide-note/);
+  const bodyEl = face.locator('.note-body');
+  await expect(bodyEl).toHaveText(body);
+  const bb = (await bodyEl.boundingBox())!;
+  expect(bb.y + bb.height).toBeLessThanOrEqual(b1.y + b1.height + 1);
+  expect(errors).toEqual([]);
+});
+
+test('pick a note shape in its dialog: it is drawn, and saved', async ({ page, context }) => {
+  const f = await importNotes(page, context);
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto(f.path);
+  await page.locator('[aria-label="Enter edit mode"]').click();
+  await node(page, f.id('note')).dblclick();
+  const dlg = page.getByRole('dialog', { name: 'Edit tile' });
+  const look = dlg.getByRole('radiogroup', { name: 'Look' });
+  await expect(look.getByRole('radio')).toHaveCount(7);
+  await expect(look.getByRole('radio', { name: 'Plain' })).toBeChecked();
+  await look.getByText('Sticky note', { exact: true }).click();
+  await expect(look.getByRole('radio', { name: 'Sticky note' })).toBeChecked();
+  await dlg.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(dlg).toHaveCount(0);
+
+  const face = node(page, f.id('note')).locator('.entry');
+  await expect(face).toHaveAttribute('data-note-shape', 'sticky');
+  await expect(face.locator('.note-shape[data-note-shape="sticky"] path.paper')).toHaveCount(1);
+  await saveDraft(page);
+  expect((await savedTiles(page, f.dashId)).find((t) => t.id === f.id('note'))!.shape).toBe('sticky');
+
+  // After a reload, in view mode, it is still a sticky note: yellow paper with its text on it.
+  await page.reload();
+  const viewFace = node(page, f.id('note')).locator('.entry');
+  await expect(viewFace).toHaveAttribute('data-note-shape', 'sticky');
+  const fill = await viewFace.locator('path.paper').evaluate((el) => getComputedStyle(el).fill);
+  expect(fill).toBe('rgb(253, 230, 138)');
+  await expect(viewFace.locator('.note-title')).toHaveText('Wide note');
+  expect(errors).toEqual([]);
+});

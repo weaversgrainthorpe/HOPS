@@ -10,7 +10,10 @@
   import StatusIndicator from './StatusIndicator.svelte';
   import ScriptComputerDot from './ScriptComputerDot.svelte';
   import TileContent from './layout/TileContent.svelte';
-  import { sizeOf } from '$lib/layout/geometry';
+  import NoteShapeView from './layout/NoteShape.svelte';
+  import { noteShapeOf, sizeOf } from '$lib/layout/geometry';
+  import { noteShapeParts, notePaperColour } from '$lib/layout/noteShapePaths';
+  import { NOTE_TEXT, NOTE_WIDE_PAD } from '$lib/layout/noteFit';
   import { safeOpenUrl, isValidUrl, safeFrameUrl, tileUrlProblem } from '$lib/utils/url';
   import { toast } from '$lib/stores/toast';
   import { isSshUrl, openSshInPlace } from '$lib/utils/ssh';
@@ -49,9 +52,16 @@
     chip?: boolean;
     /** The dashboard the tile is on: an SSH script tile's run is keyed by <dashboardId>/<tileId>. */
     dashboardId?: string;
+    /**
+     * A wide note (Task 108; geometry.isWideNote, or the full width on a phone): its heading and body text
+     * run across its width (an icon sits before the heading), all of it shown, never dropped as compact.
+     */
+    wide?: boolean;
+    /** The box the layout gives the tile, px (a shaped note draws at it until it is measured). */
+    boxPx?: { widthPx: number; heightPx: number };
   }
 
-  let { entry, fit, editorSelected, chip = false, dashboardId }: Props = $props();
+  let { entry, fit, editorSelected, chip = false, dashboardId, wide = false, boxPx }: Props = $props();
   const inEditor = $derived(editorSelected !== undefined);
   const compact = $derived(fit === 'compact');
   let showIframeModal = $state(false);
@@ -127,6 +137,46 @@
   // A note may have an icon (batch T): then it is drawn like a link tile (name, icon, as much text as
   // fits), still inert. Without one it is text only, exactly as before.
   const noteIcon = $derived(isNote && !!(entry.icon || entry.iconUrl));
+  // A wide note's icon sits before its heading (its text runs across the note); a square note with an icon
+  // is drawn like a link tile.
+  const wideNote = $derived(isNote && wide);
+  // A note's shape (Task 108): Plain (missing or unknown) is the tile's own surface; any other is drawn by
+  // NoteShape behind the text, which keeps inside the shape's room (its inset) and padding.
+  const noteShape = $derived(isNote ? noteShapeOf(entry.shape) : 'plain');
+  const shaped = $derived(noteShape !== 'plain');
+  let measuredBox = $state<{ widthPx: number; heightPx: number } | null>(null);
+  const shapeBox = $derived(measuredBox ?? boxPx ?? { widthPx: 160, heightPx: 120 });
+  const shapeInset = $derived(shaped ? noteShapeParts(noteShape, shapeBox).inset : null);
+  /** The note's own padding inside its shape's room: fixed on a wide note, 5% of its shorter side on a square one. */
+  const notePad = $derived.by(() => {
+    if (wideNote) return NOTE_WIDE_PAD;
+    const p = Math.max(3, 0.05 * Math.min(shapeBox.widthPx, shapeBox.heightPx));
+    return { top: p, right: p, bottom: p, left: p };
+  });
+  const px = (v: number) => `${Math.round(v * 100) / 100}px`;
+  /** A shaped (or wide) note's padding: its own inside the shape's room. Unset: the CSS default. */
+  const notePadding = $derived.by(() => {
+    if (!isNote || (!shaped && !wideNote) || (noteIcon && !wideNote)) return undefined;
+    const i = shapeInset ?? { top: 0, right: 0, bottom: 0, left: 0 };
+    return `${px(notePad.top + i.top)} ${px(notePad.right + i.right)} ${px(notePad.bottom + i.bottom)} ${px(notePad.left + i.left)}`;
+  });
+  /** A square shaped note with an icon: its content (TileContent) keeps inside the shape's room. */
+  const contentInset = $derived(
+    shaped && noteIcon && !wideNote && shapeInset ? `${px(shapeInset.top)} ${px(shapeInset.right)} ${px(shapeInset.bottom)} ${px(shapeInset.left)}` : undefined
+  );
+  // An Index card's red line sits just under the heading, in the gap before the body; its ruled lines sit
+  // under each line of the body (the body's line spacing).
+  const rem = 16;
+  const bodyLinePx = NOTE_TEXT.bodyRem * rem * NOTE_TEXT.bodyLine;
+  const cardTop = $derived(notePadding ? notePad.top + (shapeInset?.top ?? 0) : 0);
+  const cardHeadLine = $derived(
+    noteIcon && !wideNote
+      ? 0.2 * Math.min(shapeBox.widthPx, shapeBox.heightPx)
+      : Math.max(NOTE_TEXT.titleRem * rem * NOTE_TEXT.titleLine, wideNote && noteIcon ? NOTE_TEXT.iconRem * rem : 0)
+  );
+  const cardHead = $derived(cardTop + cardHeadLine + (NOTE_TEXT.bodyGapRem * rem) / 2);
+  const cardFirstLine = $derived(cardTop + cardHeadLine + NOTE_TEXT.bodyGapRem * rem + bodyLinePx - 1);
+
   // A link tile set to No icon (noIcon) is text only: its name and description, centred, still opening
   // its address. A link tile that simply has no icon chosen keeps the generic icon (as in 3.1).
   const textOnly = $derived(!isNote && entry.noIcon === true);
@@ -224,7 +274,9 @@
   // colour, or one that can't be read, is the theme's surface and text; an unreadable one says so in
   // edit mode (never a silent guess). The fill is drawn in the rule's colour (text.fill: the stored one,
   // or moved so Auto's text reaches 4.5:1); the stored colour is never changed.
-  const text = $derived(textColourOn(entry.color, entry.textColor));
+  // A sticky note or an index card with no colour of its own is drawn on its own paper (yellow, white): the
+  // text follows that paper by the same rule.
+  const text = $derived(textColourOn(isNote ? notePaperColour(noteShape, entry.color) : entry.color, entry.textColor));
   const coloured = $derived(!text.themed);
 
   // The size class follows the tile (a changed Size shows at once, no reload).
@@ -312,7 +364,12 @@
     style:--tile-text={coloured ? text.text : undefined}
     class:selected={editorSelected === true}
     class:entry-note={isNote}
-    class:note-with-icon={noteIcon}
+    class:note-with-icon={noteIcon && !wideNote}
+    class:wide-note={wideNote}
+    class:shaped-note={shaped}
+    data-note-shape={isNote ? noteShape : undefined}
+    style:padding={notePadding}
+    style:--note-content-inset={contentInset}
     class:text-only={textOnly}
     class:url-broken={!!urlProblem}
     onclick={handleClick}
@@ -332,11 +389,30 @@
     {#if srNotes}
       <span id={notesId} class="sr-only">{srNotes}</span>
     {/if}
-    <span class="entry-bg" aria-hidden="true" data-item-surface={coloured && text.fill ? text.fill : 'var(--bg-secondary)'} style:background-color={coloured ? text.fill : undefined} style:opacity={bgOpacity}></span>
+    {#if shaped}
+      <NoteShapeView shape={noteShape} paper={coloured ? (text.fill ?? undefined) : undefined} opacity={Number(bgOpacity)}
+        widthPx={boxPx?.widthPx} heightPx={boxPx?.heightPx} measure
+        onSize={(w, h) => (measuredBox = w > 0 && h > 0 ? { widthPx: w, heightPx: h } : null)}
+        headPx={cardHead} linePx={bodyLinePx} firstLinePx={noteIcon && !wideNote ? undefined : cardFirstLine} />
+    {:else}
+      <span class="entry-bg" aria-hidden="true" data-item-surface={coloured && text.fill ? text.fill : 'var(--bg-secondary)'} style:background-color={coloured ? text.fill : undefined} style:opacity={bgOpacity}></span>
+    {/if}
     {#if inEditor && text.invalid}
       <span class="url-problem colour-problem" data-testid="tile-colour-unreadable" role="note">Its colour can't be read, so the theme colour shows. Pick a colour in Edit tile.</span>
     {/if}
-    {#if isNote && !noteIcon}
+    {#if isNote && wideNote}
+      <!-- A wide note (Task 108): its heading (after its icon, if it has one) and all its body text across
+           its width; its height follows its text (noteFit). -->
+      <div class="note-head">
+        {#if noteIcon}
+          <span class="note-icon" aria-hidden="true">{@render tileIcon()}</span>
+        {/if}
+        <div class="note-title" style:opacity={textOpacity}>{entry.name}</div>
+      </div>
+      {#if entry.description}
+        <div class="note-body" style:opacity={textOpacity}>{entry.description}</div>
+      {/if}
+    {:else if isNote && !noteIcon}
       <!-- Note tile: just the name as a heading + description as body
            text. No icon, no status badge, no click-to-open. -->
       <div class="note-title" style:opacity={textOpacity}>{entry.name}</div>
@@ -572,6 +648,40 @@
     box-shadow: none;
   }
 
+  /* A shaped note (Task 108): NoteShape draws its paper and edge, so the tile's own edge is hidden. The
+     focus ring and the editor's selection ring still follow the tile's box. */
+  .entry-note.shaped-note,
+  .entry-note.shaped-note:hover,
+  .entry.custom-color.entry-note.shaped-note {
+    border-color: transparent;
+  }
+  /* A square shaped note with an icon: its content keeps inside the shape's room. */
+  .entry-note.note-with-icon.shaped-note :global(.tc-box) {
+    inset: var(--note-content-inset, 0);
+  }
+  /* A wide note: the heading (after its icon) and the body across its width, from the top. */
+  .entry.wide-note {
+    justify-content: flex-start;
+  }
+  .note-head {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    width: 100%;
+    min-width: 0;
+  }
+  .note-icon {
+    flex: 0 0 1.75rem;
+    width: 1.75rem;
+    height: 1.75rem;
+    display: flex;
+  }
+  .entry.wide-note .note-title,
+  .entry.wide-note .note-body {
+    min-width: 0;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
   /* A note with an icon lays out like a link tile (TileContent positions everything). */
   .entry-note.note-with-icon {
     align-items: center;
@@ -689,9 +799,10 @@
   .entry.fill.entry-note {
     padding: max(3px, 5cqmin);
   }
-  /* A note has no icon, so its title has the whole Small (or Small+) tile: three lines at the name's size. */
-  .entry.fill.small .note-title,
-  .entry.fill.smallplus .note-title {
+  /* A note has no icon, so its title has the whole Small (or Small+) tile: three lines at the name's size.
+     A wide note's text is its own (noteFit counts it at its fixed size). */
+  .entry.fill.small:not(.wide-note) .note-title,
+  .entry.fill.smallplus:not(.wide-note) .note-title {
     font-size: max(12px, 9cqmin);
     line-height: 1.1;
     overflow: hidden;

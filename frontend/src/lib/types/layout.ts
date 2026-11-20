@@ -26,7 +26,10 @@ export interface Container {
 
 export interface TileNode extends Entry {
   kind: 'tile';
-  /** On a tab only (its Size's span); a tile inside a folder has none. */
+  /**
+   * On a tab only (its Size's span; a wide note, Task 108: wider than that, its height following its text);
+   * a tile inside a folder has none.
+   */
   placement?: Placement;
 }
 
@@ -36,6 +39,12 @@ export interface TileNode extends Entry {
  */
 export type FolderShape =
   | 'rounded' | 'simple-tab' | 'folder-flat' | 'folder-paper' | 'folder-outline' | 'folder-cartoon' | 'folder-open';
+/**
+ * A note tile's look (Task 108): Plain (today's look, the default; missing = Plain), Speech bubble, Thought
+ * bubble, Sticky note, Pinned note, Taped note or Index card. Only ever one of these names
+ * (geometry.NOTE_SHAPES; the server refuses anything else, and a shape on any other tile), never markup.
+ */
+export type NoteShape = 'plain' | 'speech' | 'thought' | 'sticky' | 'pinned' | 'taped' | 'index-card';
 /** Where a tab shape's tab sits. Missing = left. */
 export type TabPosition = 'left' | 'centre' | 'right';
 

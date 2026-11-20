@@ -24,6 +24,14 @@ export function noteCanvasWidth(width: number): void {
   if (Number.isFinite(width) && width > 0) last = { canvas: width, window: windowWidth() };
 }
 
+/**
+ * The tab's cell on this screen, px: the last drawn canvas width over its 48 columns, or the reference cell
+ * (38 px, a 1920 px screen) before any canvas was drawn (tests). A wide note's height is counted at it (Task 108).
+ */
+export function lastCellPx(): number {
+  return last !== null && last.canvas > 0 ? last.canvas / 48 : 38;
+}
+
 export function resetCanvasWidthForTests(): void {
   last = null;
 }

@@ -212,7 +212,9 @@ function placedOnTab(n: LayoutNode, at: Placement, cols: number, fromFolder: boo
   finitePlacement(at);
   if (n.kind === 'tile') {
     const span = sizeSpan(n.size);
-    if (at.w !== span || at.h !== span) {
+    // A note may be wider than its Size (Task 108: a wide note, its height following its text).
+    const wideNote = n.type === 'note' && at.w > span && at.h >= 1;
+    if ((at.w !== span || at.h !== span) && !wideNote) {
       const name = sizeOf(n.size);
       throw new TreeOpError(
         `A ${name[0].toUpperCase()}${name.slice(1)} tile takes ${span} x ${span} cells on a tab, not ${at.w} x ${at.h}.`
@@ -764,8 +766,17 @@ function onTab(d: LayoutDashboard, id: string, what: string): { node: LayoutNode
 export function resizedPlacement(d: LayoutDashboard, id: string, w: number, h: number): Placement {
   if (!Number.isFinite(w) || !Number.isFinite(h)) throw new TreeOpError('That size is not valid.');
   const { node, r } = onTab(d, id, 'resized');
-  if (node.kind !== 'folder') throw new TreeOpError('A tile takes the space of its Size — change its Size in the tile dialog instead.');
   const cols = containerColumns(r.container);
+  if (node.kind === 'tile' && node.type === 'note') {
+    // A note (Task 108): never narrower than its Size; as wide as the tab allows. At its Size's width it is
+    // its square again; wider, it is `h` rows high (resize.resizeTarget works out the rows its text needs).
+    const span = sizeSpan(node.size);
+    const sized = clampPlacement({ ...(node.placement as Placement), w, h }, cols);
+    sized.w = Math.max(sized.w, Math.min(span, cols - sized.x));
+    if (sized.w <= span) sized.h = span;
+    return sized;
+  }
+  if (node.kind !== 'folder') throw new TreeOpError('A tile takes the space of its Size — change its Size in the tile dialog instead.');
   const sized = clampPlacement({ ...(node.placement as Placement), w, h }, cols);
   const min = folderMinCells(node);
   sized.w = Math.max(sized.w, Math.min(min.w, cols - sized.x));

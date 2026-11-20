@@ -1,0 +1,100 @@
+<script lang="ts">
+  /**
+   * One note look's preview in the tile dialog's picker (Task 108), as the folder dialog's LookPreview: the
+   * shape in the note's colour on the same light neutral card (PREVIEW_CARD), so every look reads whatever
+   * the colour. Plain is drawn as the plain tile surface. Decoration only (aria-hidden); the radio beside it
+   * is named by its label.
+   */
+  import NoteShapeView from '../layout/NoteShape.svelte';
+  import { PREVIEW_CARD, PREVIEW_EDGE } from './LookPreview.svelte';
+  import { notePaperColour } from '$lib/layout/noteShapePaths';
+  import { textColourOn } from '$lib/utils/colorContrast';
+  import type { NoteShape } from '$lib/types/layout';
+
+  interface Props {
+    shape: NoteShape;
+    color?: string;
+    textColor?: 'auto' | 'light' | 'dark';
+  }
+  let { shape, color, textColor }: Props = $props();
+
+  const W = 72;
+  const H = 56;
+  // The paper as the note draws it: its colour (moved by the text rule when Auto needs it), the shape's
+  // own paper (sticky yellow, index-card white), else the theme's tile colour.
+  const text = $derived(textColourOn(notePaperColour(shape, color), textColor));
+  const paper = $derived(text.themed ? undefined : (text.fill ?? undefined));
+</script>
+
+<span class="look-card" data-note-preview={shape} style:background-color={PREVIEW_CARD} aria-hidden="true">
+  <span class="look-shape" style:--edge={PREVIEW_EDGE}>
+    {#if shape === 'plain'}
+      <span class="plain" style:background-color={paper}></span>
+    {:else}
+      <NoteShapeView {shape} {paper} widthPx={W} heightPx={H} headPx={14} linePx={9} />
+    {/if}
+    <!-- Two lines standing for the note's text, in its text colour, inside the shape's room. -->
+    <span class="lines" data-shape={shape} style:color={text.themed ? undefined : text.text}>
+      <span class="line head"></span>
+      <span class="line"></span>
+    </span>
+  </span>
+</span>
+
+<style>
+  .look-card {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0.4rem 0.5rem;
+    border-radius: 0.375rem;
+  }
+  .look-shape {
+    position: relative;
+    isolation: isolate;
+    display: block;
+    width: 72px;
+    height: 56px;
+    color: var(--text-primary);
+  }
+  .plain {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: 0.5rem;
+    background: var(--bg-secondary);
+    box-shadow: inset 0 0 0 1px var(--edge);
+  }
+  .lines {
+    position: absolute;
+    left: 10px;
+    right: 14px;
+    top: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+  .lines[data-shape='pinned'] {
+    top: 14px;
+  }
+  .lines[data-shape='taped'] {
+    top: 13px;
+  }
+  .lines[data-shape='thought'] {
+    left: 12px;
+    top: 11px;
+  }
+  .line {
+    display: block;
+    height: 3px;
+    width: 70%;
+    border-radius: 2px;
+    background: currentColor;
+    opacity: 0.55;
+  }
+  .line.head {
+    width: 50%;
+    height: 4px;
+    opacity: 0.9;
+  }
+</style>

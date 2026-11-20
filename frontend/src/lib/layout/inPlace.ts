@@ -1,4 +1,4 @@
-import { DEFAULT_MAX_TILES, MAX_TILES_LIMIT, type FolderNode, type LayoutNode, type MaxTiles } from '../types/layout';
+import { DEFAULT_MAX_TILES, MAX_TILES_LIMIT, type FolderNode, type LayoutNode, type MaxTiles, type TileNode } from '../types/layout';
 import { FOLDER_CHROME, NESTED_BAR_MIN_CELLS, NESTED_CHROME_CELLS, PAGE_BAR_PX, folderPage, itemsMinCells, sizeSpan } from './geometry';
 import { PAGE_BAR_COMPACT, innerBarMinPx } from './pageNav';
 
@@ -563,17 +563,24 @@ export interface PhoneSlot { node: unknown; x: number; y: number; w: number; h: 
  * cells; null when closed) takes the full width on its own row, at that height, the first full rows free
  * at or after the items before it; the items after it flow on below it. An item with no readable placement
  * (drawn as a placeholder) keeps a Medium square, never dropped. The rule a folder's own flow uses
- * (flowFolder's `phone`), for many open boxes and their stored heights. Pi Zero: one pass, each item's
- * search starting where the last one was placed.
+ * (flowFolder's `phone`), for many open boxes and their stored heights. A wide note (Task 108; `wideRows`
+ * its height on the phone's cells, null for any other tile) takes the full width on its own row the same way.
+ * Pi Zero: one pass, each item's search starting where the last one was placed.
  */
-export function phoneTabFlow(nodes: unknown[], colsIn: number, openRows: (f: FolderNode) => number | null): { slots: PhoneSlot[]; rows: number } {
+export function phoneTabFlow(
+  nodes: unknown[], colsIn: number, openRows: (f: FolderNode) => number | null,
+  wideRows: (t: TileNode, cols: number) => number | null = () => null
+): { slots: PhoneSlot[]; rows: number } {
   const cols = Number.isFinite(colsIn) ? Math.max(1, Math.floor(colsIn)) : 1;
   const g = grid(cols), slots: PhoneSlot[] = [];
   const side = (v: unknown, dflt: number) => (typeof v === 'number' && Number.isFinite(v) && v >= 1 ? Math.floor(v) : dflt);
   let rows = 0, from = 0;
   for (const node of nodes) {
     const n = node as { kind?: unknown; placement?: { w?: unknown; h?: unknown } } | null;
-    const open = n?.kind === 'folder' && n.placement ? openRows(node as FolderNode) : null;
+    const open =
+      n?.kind === 'folder' && n.placement ? openRows(node as FolderNode)
+      : n?.kind === 'tile' && n.placement ? wideRows(node as TileNode, cols)
+      : null;
     let s: PhoneSlot;
     if (open !== null && open !== undefined) {
       const h = side(open, 1);

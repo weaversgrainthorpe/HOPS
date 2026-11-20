@@ -838,6 +838,7 @@ func (v *verifier) checkContainer(owner string, c Obj, note func(string, Obj) st
 				v.add("%s: size is %s, want %s", n, trunc(show(km["size"])), quoteList(ItemSizes))
 			}
 			v.checkItemText(n, km)
+			v.checkNoteShape(n, km)
 		case "folder":
 			v.checkBackground(n, km)
 			v.checkItemText(n, km)
@@ -896,6 +897,47 @@ func (v *verifier) checkFolderShape(n string, f Obj) {
 	check("tabPosition", FolderTabPositions)
 	check("minimisedIcon", FolderMinimisedIcons)
 	check("itemSizing", FolderItemSizings)
+}
+
+// IsNote reports whether tile node n is a note (type "note").
+func IsNote(n Obj) bool { return n["type"] == "note" }
+
+// IsWideNote reports whether tile node n is a note placed wider than its
+// size's span (Task 108): its box is its own, not its size's square.
+func IsWideNote(n Obj) bool {
+	if n["kind"] != "tile" || !IsNote(n) {
+		return false
+	}
+	s, ok := SizeSpan(n["size"])
+	if !ok {
+		return false
+	}
+	pm, _ := n["placement"].(Obj)
+	w, okW := numberValue(pm["w"])
+	h, okH := numberValue(pm["h"])
+	return okW && okH && w == math.Trunc(w) && h == math.Trunc(h) && h >= 1 && w > float64(s)
+}
+
+// checkNoteShape requires a tile's shape, when present, to be one of NoteShapes
+// and the tile to be a note: a shape is only ever one of these names, never
+// markup, and no other tile has one.
+func (v *verifier) checkNoteShape(n string, t Obj) {
+	raw, has := t["shape"]
+	if !has {
+		return
+	}
+	if !IsNote(t) {
+		v.add("%s: has a shape, but only a note tile can have one (type is %s)", n, trunc(show(t["type"])))
+		return
+	}
+	if s, ok := raw.(string); ok {
+		for _, a := range NoteShapes {
+			if s == a {
+				return
+			}
+		}
+	}
+	v.add("%s: shape is %s, want one of %s (or absent)", n, trunc(show(raw)), quoteList(NoteShapes))
 }
 
 // MaxTilesLimit is the most columns and the most rows a folder's maxTiles may
@@ -1055,8 +1097,10 @@ func (v *verifier) checkTabPlacement(n string, node Obj) (placedBox, bool) {
 		return placedBox{}, false
 	}
 	if node["kind"] == "tile" {
-		if s, ok := SizeSpan(node["size"]); ok && (b.w != float64(s) || b.h != float64(s)) {
-			v.add("%s: span is %v×%v, want %d×%d for size %s (tiles are Small 2×2, Small+ 3×3, Medium 4×4, Medium+ 6×6 or Large 8×8)", n, b.w, b.h, s, s, trunc(show(node["size"])))
+		// A wide note (Task 108): a note tile wider than its size's span, of any whole height (its height
+		// follows its text). Every other tile, and a note that is not wider, is exactly its size's square.
+		if s, ok := SizeSpan(node["size"]); ok && (b.w != float64(s) || b.h != float64(s)) && !(IsNote(node) && b.w > float64(s)) {
+			v.add("%s: span is %v×%v, want %d×%d for size %s (tiles are Small 2×2, Small+ 3×3, Medium 4×4, Medium+ 6×6 or Large 8×8; only a note may be wider)", n, b.w, b.h, s, s, trunc(show(node["size"])))
 		}
 	}
 	return b, true

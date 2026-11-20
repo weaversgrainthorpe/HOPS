@@ -1,4 +1,4 @@
-import type { ItemSize, LayoutDoc } from './layout';
+import type { ItemSize, LayoutDoc, NoteShape } from './layout';
 // Type definitions matching the backend models. Dashboards themselves are the
 // v3 tree (types/layout.ts); the types here are the shared leaf shapes.
 
@@ -75,6 +75,8 @@ export interface Entry {
    * colour of its own shows the theme's text.
    */
   textColor?: 'auto' | 'light' | 'dark';
+  /** A note's shape (Task 108; notes only, the server refuses it on any other tile). Missing = Plain. */
+  shape?: NoteShape;
   order: number;
   showStatus?: boolean;
 }

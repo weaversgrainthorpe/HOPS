@@ -1,7 +1,9 @@
 <script lang="ts">
   import type { Container, FolderNode, LayoutDashboard, LayoutNode, LayoutTab } from '$lib/types/layout';
   import type { CanvasPlan, ContainerMetrics } from '$lib/layout/geometry';
-  import { clampPlacement, gridTrackStyle, hasPosition, isPlaced, isRenderable, readingOrder, nodeFit, spanFit } from '$lib/layout/geometry';
+  import { clampPlacement, gridTrackStyle, hasPosition, isPlaced, isRenderable, isWideNote, readingOrder, nodeFit, spanFit } from '$lib/layout/geometry';
+  import { noteFitRows } from '$lib/layout/noteFit';
+  import ResizeHandles from '../editor/ResizeHandles.svelte';
   import type { Placement } from '$lib/types/layout';
   import Entry from '../Entry.svelte';
   import Folder from './Folder.svelte';
@@ -145,7 +147,11 @@
    */
   const phoneAt = $derived.by((): (Placement | null)[] => {
     if (isFolder || effective !== 'stacked') return [];
-    const flow = phoneTabFlow(ordered, columns, (f) => (f.display === 'collapsed' ? null : (f.placement?.h ?? null)));
+    // A wide note (Task 108) is the full width too, as tall as its text needs at the phone's width.
+    const flow = phoneTabFlow(
+      ordered, columns, (f) => (f.display === 'collapsed' ? null : (f.placement?.h ?? null)),
+      (t, cols) => (isWideNote(t) ? noteFitRows(t, cols, metrics.unitPx, true) : null)
+    );
     return flow.slots.map((x) => ({ x: x.x, y: x.y, w: x.w, h: x.h }));
   });
   function phoneStyle(_n: unknown, i: number): string {
@@ -172,6 +178,19 @@
   function shownEntry(n: LayoutNode): LayoutNode {
     const size = displaySize(n, isFolder ? parent : undefined);
     return n.kind === 'tile' && n.size !== size ? ({ ...n, size } as LayoutNode) : n;
+  }
+  /**
+   * A wide note (Task 108) on this tab: drawn across its box (on a phone across the phone's width). Inside a
+   * folder a note is a normal square tile.
+   */
+  const wideHere = (n: LayoutNode): boolean => !isFolder && isWideNote(n);
+  /** The box a tile is drawn in, px: its slot on a folder's page, its phone place, or its placement. */
+  function boxOf(n: LayoutNode, i: number): { widthPx: number; heightPx: number } | undefined {
+    const s = placed?.[i];
+    if (s) return s.fitPx ? { widthPx: s.fitPx, heightPx: s.fitPx } : { widthPx: s.w * metrics.unitPx, heightPx: s.h * metrics.unitPx };
+    if (metrics.flow) return { widthPx: metrics.flow.span * metrics.unitPx, heightPx: metrics.flow.span * metrics.unitPx };
+    const p = phoneAt[i] ?? (n.placement ? clampPlacement(n.placement, columns) : null);
+    return p ? { widthPx: p.w * metrics.unitPx, heightPx: p.h * metrics.rowPx } : undefined;
   }
   /** Can this child be drawn here? On a tab it needs a placement; in a folder it has none. */
   const drawable = (n: unknown): n is LayoutNode => (isFolder ? isRenderable(n) : isPlaced(n));
@@ -233,10 +252,16 @@
             fit={fitOf(node, i)}
             editorSelected={editing ? $selectedNodes.has(node.id) : undefined}
             dashboardId={dashboard.id}
+            wide={wideHere(node)}
+            boxPx={boxOf(node, i)}
           />
           {#if editing}
             <TickBox id={node.id} name={node.name} checked={$selectedNodes.has(node.id)} placement="tile" />
             <EditHandle name={node.name} onEdit={() => openDialog({ kind: 'tile', id: node.id })} />
+            {#if !isFolder && effective === 'grid' && node.type === 'note'}
+              <!-- A note on a tab is made wide by its right edge (Task 108): the folder's width handle. -->
+              <ResizeHandles id={node.id} name={node.name} {metrics} widthOnly />
+            {/if}
           {/if}
         </div>
       {:else}

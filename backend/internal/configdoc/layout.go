@@ -20,8 +20,11 @@ import (
 //     `layout` or `designWidth`; a dashboard has no `defaultLayout`;
 //   - a tab-level tile is exactly a square of its `size`'s span: Small 2×2,
 //     Small+ 3×3, Medium 4×4, Medium+ 6×6 or Large 8×8 cells (a missing size
-//     is Medium); tab-level items never overlap and sit on whole cells
-//     inside the RootColumns columns;
+//     is Medium), except a wide note (Task 108): a note tile wider than its
+//     size's span, of any whole height; tab-level items never overlap and sit
+//     on whole cells inside the RootColumns columns;
+//   - a note tile's `shape`, when present, is one of NoteShapes; no other
+//     tile has a shape;
 //   - a folder has `size` and `contentSize` (one of ItemSizes), no
 //     `layout`, and its content has no `columns`: its children are an
 //     ordered list with no placements;
@@ -257,6 +260,13 @@ func FolderBoxFor(folder Obj, n, w int) (int, int) {
 // these names, never user-supplied markup; anything else is refused on save
 // and import. Twin of the frontend's FolderShape union.
 var FolderShapes = []string{"rounded", "simple-tab", "folder-flat", "folder-paper", "folder-outline", "folder-cartoon", "folder-open"}
+
+// NoteShapes is the fixed list of note tile shapes (Task 108): Plain (the
+// default, today's look; absent means Plain), Speech bubble, Thought bubble,
+// Sticky note, Pinned note, Taped note and Index card. Only a note tile may
+// have a shape; anything else is refused on save and import. Twin of the
+// frontend's NoteShape union (geometry.ts NOTE_SHAPES).
+var NoteShapes = []string{"plain", "speech", "thought", "sticky", "pinned", "taped", "index-card"}
 
 // FolderTabPositions is where a tab shape's tab sits. Absent means
 // left.

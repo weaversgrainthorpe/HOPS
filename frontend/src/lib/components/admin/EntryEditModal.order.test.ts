@@ -41,7 +41,7 @@ describe('EntryEditModal field order', () => {
     expect(titles()).toEqual(['Colour', 'Display', 'Status check', 'Move or copy']);
   });
 
-  it('a note tile: Tile type, Name, Body text, Icon, Size, then Colour (no Display section left)', async () => {
+  it('a note tile: Tile type, Name, Body text, Icon, Size, Look, then Colour (no Display section left)', async () => {
     render(EntryEditModal, { entry: { ...link, type: 'note', url: '', icon: '' }, onSave: vi.fn(), onCancel: vi.fn() });
     await tick();
     inOrder([
@@ -50,9 +50,11 @@ describe('EntryEditModal field order', () => {
       screen.getByLabelText('Body text'),
       screen.getByRole('button', { name: /Choose an icon/ }),
       screen.getByRole('slider', { name: /^Size/ }),
+      // Task 108: the note's look sits before its colour, as on the folder dialog.
+      screen.getByRole('heading', { name: 'Look' }),
       screen.getByRole('heading', { name: 'Colour' })
     ]);
-    expect(titles()).toEqual(['Colour']);
+    expect(titles()).toEqual(['Look', 'Colour']);
   });
 
   it('an SSH tile is unchanged: Name, Description, Host …, Icon, then Colour, then Size and Open mode under Display', async () => {

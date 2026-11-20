@@ -34,6 +34,7 @@ var (
 		"id", "kind", "type", "name", "url", AwayURLKey, "icon", "iconUrl", "iconBgColor", "description",
 		"openMode", "statusCheck", "size", "color", "opacity", "textOpacity", "iconOpacity", "noIcon",
 		"textColor", "order", "showStatus", "placement",
+		"shape", // Task 108: a note tile's shape (NoteShapes)
 		// SSH script tiles (type "sshScript"): the HOPS helper on the tile's computer runs the named script.
 		"computer", "action", "showOutput", "whenClicked", "stopAfterMinutes", "signedInOnly",
 	}

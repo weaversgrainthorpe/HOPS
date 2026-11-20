@@ -1264,7 +1264,7 @@ func resolveTarget(d configdoc.Obj, tabID, folderID string) (container configdoc
 }
 
 // tabSpan is the w×h cells node n takes on a tab: a tile its size's standard
-// span (configdoc.SizeSpan: Small 2×2 up to Large 8×8); a folder its kept box when it has
+// span (configdoc.SizeSpan: Small 2×2 up to Large 8×8), a wide note its own box; a folder its kept box when it has
 // one, else (coming out of a folder) its size × 3 wide, × 2 high,
 // raised each way to its open-folder minimum — the twin
 // of geometry.ts defaultFolderBox. A kept box below the minimum is left for
@@ -1280,6 +1280,12 @@ func tabSpan(n configdoc.Obj) (w, h float64, ae *apiError) {
 		}
 		mw, mh := configdoc.FolderMinCellsOf(n)
 		return float64(max(3*s, mw)), float64(max(2*s, mh)), nil
+	}
+	// A wide note keeps its own box (Task 108), as a folder does.
+	if configdoc.IsWideNote(n) {
+		if _, _, nw, nh, ok := rect(n["placement"]); ok {
+			return nw, nh, nil
+		}
 	}
 	return float64(s), float64(s), nil
 }

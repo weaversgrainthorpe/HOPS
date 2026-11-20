@@ -16,7 +16,9 @@
 import { get } from 'svelte/store';
 import type { MaxTiles, Placement } from '$lib/types/layout';
 import { clampMaxTiles, maxTilesOf } from '$lib/layout/inPlace';
-import { isRenderable } from '$lib/layout/geometry';
+import { isRenderable, sizeSpan } from '$lib/layout/geometry';
+import { noteFitRows } from '$lib/layout/noteFit';
+import { lastCellPx } from '$lib/layout/canvasWidth';
 import { fitToContentsCells, folderMinReason } from '$lib/layout/folderFit';
 import { TreeOpError, locate, pushAside, resizeNode, resizedPlacement, resolveContainer, updateNode, type ContainerRef } from './treeOps';
 import { revealItemPage } from '$lib/stores/folderView';
@@ -90,6 +92,9 @@ export const NARROW_HINT = 'Resizing needs a wider screen';
 export const COLLAPSED_HINT =
   'This folder is minimised, so it has no resize handles — click it (or choose "Open" in its menu) to open it in place and resize it.';
 export const GRID_TILE_HINT = 'A tile takes the space of its Size — change its Size in the tile dialog instead.';
+/** A note's height follows its text (Task 108): Shift+Up or Shift+Down says so. */
+export const NOTE_HEIGHT_HINT =
+  "A note's height follows its text: drag its right edge (or press Shift+Left or Shift+Right) to change its width, or change its text.";
 export const IN_FOLDER_HINT = "Tiles inside a folder take the folder's contents size — set it in the folder's dialog.";
 export const INNER_FOLDER_HINT =
   "A folder inside a folder has no fixed size: open it, then drag the handles on its dashed outline (or press Shift+Arrow keys) to set the most of its tiles it shows.";
@@ -103,26 +108,48 @@ export function resizeBlocked(d: LayoutDashboard, id: string, stacked: boolean):
   const ref = containerOfNode(d, id);
   if (!ref) return 'That tile or folder is no longer on this dashboard.';
   if (ref.folderId !== undefined) return n.kind === 'folder' ? INNER_FOLDER_HINT : IN_FOLDER_HINT;
-  if (n.kind === 'tile') return GRID_TILE_HINT;
+  if (n.kind === 'tile') return n.type === 'note' ? null : GRID_TILE_HINT;
   if (n.display === 'collapsed') return COLLAPSED_HINT;
   return null;
 }
 
-/** THE resize resolver: `id` at w x h (cells / design units), with the push, trial-run. Pure. */
-export function resizeTarget(d: LayoutDashboard, id: string, w: number, h: number): ResizeResult {
+/**
+ * THE resize resolver: `id` at w x h (cells / design units), with the push, trial-run. Pure. A note (Task 108)
+ * takes only the width: its height is the rows its text needs at that width (noteFit.noteFitRows, at
+ * `cellPx`, the tab's cell on this screen), or its Size's square at its Size's width.
+ */
+export function resizeTarget(d: LayoutDashboard, id: string, w: number, h: number, cellPx: number = lastCellPx()): ResizeResult {
   try {
     const to = containerOfNode(d, id);
     if (!to) return { kind: 'invalid', reason: 'That tile or folder is no longer on this dashboard.' };
     const r = resolveContainer(d, to);
-    const at = resizedPlacement(d, id, w, h);
+    const n0 = findIn(d, id);
+    const note = n0?.kind === 'tile' && n0.type === 'note' ? n0 : null;
+    const at = note ? noteAt(d, id, w, cellPx) : resizedPlacement(d, id, w, h);
     const push = pushAside(r.container, new Set([id]), at);
     resizeNode(d, id, at.w, at.h, push); // the very op the commit runs: a shown target never throws
     const node = findIn(d, id);
-    const limit = limitNote(at, w, h, node?.kind === 'folder' ? folderMinReason(node) : undefined);
+    const limit = note ? noteLimit(at, w, sizeSpan(note.size)) : limitNote(at, w, h, node?.kind === 'folder' ? folderMinReason(node) : undefined);
     return limit ? { kind: 'resize', id, to, at, push, limit } : { kind: 'resize', id, to, at, push };
   } catch (e) {
     return { kind: 'invalid', reason: e instanceof Error && e.message ? e.message : "That size isn't possible here." };
   }
+}
+
+/** A note's placement for a width of `w` cells: the width clamped, the height its text's rows (or its square). */
+function noteAt(d: LayoutDashboard, id: string, w: number, cellPx: number): Placement {
+  const n = findIn(d, id)!;
+  const first = resizedPlacement(d, id, w, 1);
+  const span = sizeSpan(n.size);
+  if (first.w <= span) return first;
+  return resizedPlacement(d, id, first.w, noteFitRows(n as Parameters<typeof noteFitRows>[0], first.w, cellPx));
+}
+
+/** Why a note's width differs from the asked-for `w` (plain words), or undefined. */
+function noteLimit(at: Placement, w: number, span: number): string | undefined {
+  if (at.w > w) return at.w <= span ? "It can't be any narrower: a note is at least as wide as its Size. Pick a smaller Size in its dialog to make it smaller." : undefined;
+  if (at.w < w) return "It can't be any wider here: it reaches the edge of the tab.";
+  return undefined;
 }
 
 /**
@@ -264,6 +291,23 @@ export function resizeBy(id: string, dw: number, dh: number): boolean {
   }
   const n = findIn(d, id)!;
   const cur = n.placement!; // resizeBlocked refused anything without a placement
+  if (n.kind === 'tile' && n.type === 'note') {
+    // A note (Task 108): Shift+Left / Shift+Right change its width; its height follows its text.
+    if (dw === 0) {
+      toast.info(NOTE_HEIGHT_HINT);
+      return false;
+    }
+    const t = resizeTarget(d, id, Math.max(1, cur.w + dw), cur.h);
+    if (t.kind === 'invalid') {
+      toast.error(t.reason);
+      return false;
+    }
+    if (resizeUnchanged(d, t)) {
+      toast.info(`"${n.name || 'Untitled'}" ${t.limit ? t.limit.replace(/^It /, '') : "can't change here."}`);
+      return false;
+    }
+    return commitResize(t) !== null;
+  }
   const t = resizeTarget(d, id, Math.max(1, cur.w + dw), Math.max(1, cur.h + dh));
   if (t.kind === 'invalid') {
     toast.error(t.reason);

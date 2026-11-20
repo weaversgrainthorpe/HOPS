@@ -742,7 +742,7 @@ export function resolveResize(state: DragState, draft: LayoutDashboard): DropTar
   const dh = Math.round((state.pointer.y - r.y0 + (r.sy - r.sy0)) / m.rowPx);
   const w = r.edge === 'bottom' ? r.startW : Math.max(1, r.startW + dw);
   const h = r.edge === 'right' ? r.storedH : Math.max(1, r.startH + dh);
-  return memoised(JSON.stringify(['resize', r.id, w, h]), draft, () => resizeTarget(draft, r.id, w, h));
+  return memoised(JSON.stringify(['resize', r.id, w, h]), draft, () => resizeTarget(draft, r.id, w, h, m.unitPx));
 }
 
 // ---------------------------------------------------------------- commit

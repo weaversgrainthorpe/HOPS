@@ -1,0 +1,180 @@
+// Task 108 in the renderer: a wide note draws at its width with its whole text; in edit mode a note on a tab
+// has the folder's width handle (only the right edge), and no other tile has one; on a phone a wide note is
+// the full width. Every note shape draws, Plain draws the tile's own surface.
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { render } from '@testing-library/svelte';
+import { tick } from 'svelte';
+import { get } from 'svelte/store';
+import TabCanvas from './TabCanvas.svelte';
+import { config } from '$lib/stores/config';
+import { editMode } from '$lib/stores/editMode';
+import { begin, session, resetEditSessionForTests } from '$lib/stores/editSession';
+import { clearSelection } from '$lib/stores/nodeSelection';
+import { NOTE_SHAPES } from '$lib/layout/geometry';
+import type { LayoutDashboard } from '$lib/types/layout';
+
+let width = 1920;
+class FakeRO {
+  cb: ResizeObserverCallback;
+  constructor(cb: ResizeObserverCallback) { this.cb = cb; }
+  observe(el: Element) {
+    this.cb([{ target: el, contentRect: { width } } as unknown as ResizeObserverEntry], this as unknown as ResizeObserver);
+  }
+  unobserve() {}
+  disconnect() {}
+}
+
+const note = (id: string, p: { x: number; y: number; w: number; h: number }, extra: Record<string, unknown> = {}): any => ({
+  kind: 'tile', id, type: 'note', name: `Note ${id}`, description: 'All of this text shows on a wide note.', url: '', icon: '',
+  openMode: 'newtab', size: 'medium', order: 0, placement: p, ...extra
+});
+const link = (id: string, p: any): any => ({
+  kind: 'tile', id, name: id, url: 'http://x.test', icon: 'mdi:home', openMode: 'newtab', size: 'medium', order: 0, placement: p
+});
+const folder = (id: string, p: any, children: any[]): any => ({
+  kind: 'folder', id, name: id, display: 'expanded', size: 'medium', contentSize: 'medium', itemSizing: 'own', placement: p, content: { children }
+});
+
+function dashOf(children: any[]): LayoutDashboard {
+  return { id: 'd1', name: 'Home', path: '/home', revision: 1, tabs: [{ id: 't1', name: 'Main', root: { columns: 48, children } }] };
+}
+async function view(children: any[]) {
+  const d = dashOf(children);
+  config.set({ schemaVersion: 3, layoutVersion: 3, dashboards: [d] } as any);
+  const r = render(TabCanvas, { dashboard: d, tab: d.tabs[0] });
+  await tick();
+  return r;
+}
+async function editing(children: any[]) {
+  config.set({ schemaVersion: 3, layoutVersion: 3, dashboards: [dashOf(children)] } as any);
+  begin('d1');
+  editMode.set(true);
+  const d = get(session)!.draft;
+  const r = render(TabCanvas, { dashboard: d, tab: d.tabs[0], editing: true });
+  await tick();
+  return r;
+}
+const cell = (c: ParentNode, id: string) => c.querySelector(`[data-node-id="${id}"]`) as HTMLElement;
+
+beforeEach(() => {
+  width = 1920;
+  localStorage.clear();
+  editMode.set(false);
+  resetEditSessionForTests();
+  clearSelection();
+  vi.stubGlobal('ResizeObserver', FakeRO);
+});
+afterEach(() => { vi.unstubAllGlobals(); config.set(null); editMode.set(false); });
+
+describe('a wide note on a tab', () => {
+  it('is drawn across its width and height, with its heading and all its text', async () => {
+    const { container } = await view([note('w', { x: 0, y: 0, w: 30, h: 3 })]);
+    const c = cell(container, 'w');
+    expect(c.getAttribute('style')).toContain('grid-column: 1 / span 30');
+    expect(c.getAttribute('style')).toContain('grid-row: 1 / span 3');
+    const face = c.querySelector('.entry')!;
+    expect(face.classList.contains('wide-note')).toBe(true);
+    expect(face.querySelector('.note-title')!.textContent).toBe('Note w');
+    // A short wide note is "compact" by its height, but its text is never dropped.
+    expect(face.querySelector('.note-body')!.textContent).toBe('All of this text shows on a wide note.');
+  });
+  it('with an icon: the icon sits before its heading', async () => {
+    const { container } = await view([note('w', { x: 0, y: 0, w: 30, h: 3 }, { icon: 'mdi:information-outline' })]);
+    const face = cell(container, 'w').querySelector('.entry')!;
+    expect(face.querySelector('.note-head .note-icon')).not.toBeNull();
+    expect(face.classList.contains('note-with-icon')).toBe(false);
+  });
+  it('a square note is not wide; neither is a note inside a folder', async () => {
+    const { container } = await view([
+      note('sq', { x: 0, y: 0, w: 4, h: 4 }),
+      folder('f', { x: 0, y: 6, w: 20, h: 12 }, [{ ...note('in', { x: 0, y: 0, w: 4, h: 4 }), placement: undefined }])
+    ]);
+    expect(cell(container, 'sq').querySelector('.entry')!.classList.contains('wide-note')).toBe(false);
+    expect(cell(container, 'in').querySelector('.entry')!.classList.contains('wide-note')).toBe(false);
+  });
+});
+
+describe('the width handle in edit mode', () => {
+  it('a note on a tab has the folder\'s right-edge handle only; a link tile and a note in a folder have none', async () => {
+    const { container } = await editing([
+      note('n', { x: 0, y: 0, w: 4, h: 4 }),
+      note('w', { x: 0, y: 4, w: 20, h: 3 }),
+      link('l', { x: 8, y: 0, w: 4, h: 4 }),
+      folder('f', { x: 0, y: 8, w: 20, h: 12 }, [{ ...note('in', { x: 0, y: 0, w: 4, h: 4 }), placement: undefined }])
+    ]);
+    for (const id of ['n', 'w']) {
+      const handles = [...cell(container, id).querySelectorAll(':scope > [data-resize]')].map((h) => h.getAttribute('data-resize'));
+      expect(handles, id).toEqual(['right']);
+      expect(cell(container, id).querySelector('[data-resize]')!.getAttribute('aria-label')).toBe(`Drag to change width of Note ${id}`);
+    }
+    expect(cell(container, 'l').querySelector('[data-resize]')).toBeNull();
+    expect(cell(container, 'in').querySelector('[data-resize]')).toBeNull();
+  });
+  it('none in view mode', async () => {
+    const { container } = await view([note('n', { x: 0, y: 0, w: 20, h: 3 })]);
+    expect(container.querySelector('[data-resize]')).toBeNull();
+  });
+});
+
+describe('on a phone (stacked)', () => {
+  it('a wide note is the full width, on its own row; a square note keeps its square', async () => {
+    width = 400;
+    const { container } = await view([note('w', { x: 0, y: 0, w: 30, h: 3 }), note('sq', { x: 30, y: 0, w: 4, h: 4 })]);
+    expect(container.querySelector('.container-stacked')).not.toBeNull();
+    expect(cell(container, 'w').getAttribute('style')).toContain('grid-column: 1 / span 12');
+    expect(cell(container, 'sq').getAttribute('style')).toContain('span 4');
+    // No edit handle on a phone.
+    expect(container.querySelector('[data-resize]')).toBeNull();
+  });
+});
+
+describe('note shapes', () => {
+  for (const shape of NOTE_SHAPES) {
+    it(`${shape}: drawn${shape === 'plain' ? ' as the tile\'s own surface' : ' behind the text, with its paper'} (square and wide)`, async () => {
+      const { container } = await view([
+        note('sq', { x: 0, y: 0, w: 8, h: 8 }, { shape: shape === 'plain' ? undefined : shape, size: 'large' }),
+        note('w', { x: 0, y: 8, w: 40, h: 3 }, { shape: shape === 'plain' ? undefined : shape })
+      ]);
+      for (const id of ['sq', 'w']) {
+        const face = cell(container, id).querySelector('.entry')!;
+        expect(face.getAttribute('data-note-shape')).toBe(shape);
+        if (shape === 'plain') {
+          expect(face.querySelector('.entry-bg')).not.toBeNull();
+          expect(face.querySelector('[data-note-shape]:not(.entry)')).toBeNull();
+        } else {
+          const drawn = face.querySelector(`.note-shape[data-note-shape="${shape}"]`)!;
+          expect(drawn, id).not.toBeNull();
+          expect(drawn.getAttribute('aria-hidden')).toBe('true');
+          expect(drawn.querySelector('path.paper')!.getAttribute('d')!.length).toBeGreaterThan(10);
+          expect(face.querySelector('.entry-bg')).toBeNull();
+          // The text keeps inside the shape: the padding counts the shape's room.
+          expect((face as HTMLElement).style.padding).not.toBe('');
+          // The text is still there and readable.
+          expect(face.querySelector('.note-title')!.textContent).toBe(`Note ${id}`);
+        }
+      }
+    });
+  }
+  it('a sticky note with no colour is yellow paper with dark text; with a colour, its colour', async () => {
+    const { container } = await view([
+      note('y', { x: 0, y: 0, w: 8, h: 8 }, { shape: 'sticky', size: 'large' }),
+      note('c', { x: 8, y: 0, w: 8, h: 8 }, { shape: 'sticky', size: 'large', color: '#1e3a8a' })
+    ]);
+    const y = cell(container, 'y').querySelector('.entry') as HTMLElement;
+    expect((y.querySelector('path.paper') as SVGElement).style.fill).toMatch(/fde68a|253, 230, 138/);
+    expect(y.style.getPropertyValue('--tile-text')).toMatch(/#000|#0|rgb\(0, 0, 0\)|#111/);
+    const c = cell(container, 'c').querySelector('.entry') as HTMLElement;
+    expect((c.querySelector('path.paper') as SVGElement).style.fill).toMatch(/1e3a8a|30, 58, 138/);
+  });
+  it('the pin and the tape are drawn; an index card has its red line and ruled lines', async () => {
+    const { container } = await view([
+      note('p', { x: 0, y: 0, w: 8, h: 8 }, { shape: 'pinned', size: 'large' }),
+      note('t', { x: 8, y: 0, w: 8, h: 8 }, { shape: 'taped', size: 'large' }),
+      note('i', { x: 16, y: 0, w: 8, h: 8 }, { shape: 'index-card', size: 'large' })
+    ]);
+    expect(cell(container, 'p').querySelector('path.pin-head')).not.toBeNull();
+    expect(cell(container, 't').querySelector('path.tape')).not.toBeNull();
+    expect(cell(container, 'i').querySelector('path.margin')!.getAttribute('d')).toMatch(/^M0,/);
+    expect(cell(container, 'i').querySelector('path.rules')!.getAttribute('d')!.length).toBeGreaterThan(10);
+  });
+});

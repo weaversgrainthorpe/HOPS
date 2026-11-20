@@ -25,6 +25,9 @@
   import { getHelperComputers, getHelperActions } from '$lib/utils/api';
   import type { Computer, ActionsView } from '$lib/helper/computers';
   import { rememberComputerNames } from '$lib/helper/runs';
+  import NoteLookPreview from '../editor/NoteLookPreview.svelte';
+  import { NOTE_SHAPES, isWideNote, noteShapeOf } from '$lib/layout/geometry';
+  import type { NoteShape } from '$lib/types/layout';
 
   interface Props {
     entry: Entry;
@@ -80,6 +83,16 @@
   // Form state initialized from props (intentionally captures initial values)
   // svelte-ignore state_referenced_locally
   let editedEntry = $state<Entry>({ ...entry });
+  // A note's look (Task 108): Plain (stored as no shape) or one of the note shapes. Saved with the dialog.
+  // svelte-ignore state_referenced_locally
+  let noteShape = $state<NoteShape>(noteShapeOf(entry.shape));
+  const NOTE_SHAPE_LABELS: Record<NoteShape, string> = {
+    plain: 'Plain', speech: 'Speech bubble', thought: 'Thought bubble', sticky: 'Sticky note',
+    pinned: 'Pinned note', taped: 'Taped note', 'index-card': 'Index card'
+  };
+  /** A note on a tab made wider than its Size (Task 108): picking a Size makes it that Size's square again. */
+  // svelte-ignore state_referenced_locally
+  const wasWide = isWideNote(entry);
   let showIconEditor = $state(false);
   // Text colour: Auto (missing), Light or Dark, the same control and warning as the folder dialog.
   const modeOf = (e: Entry): TextColorMode => (e.textColor === 'light' || e.textColor === 'dark' ? e.textColor : 'auto');
@@ -134,7 +147,7 @@
 
   /** Everything the dialog can change, as one string (compared with the form as opened). */
   function formSnapshot(): string {
-    return JSON.stringify([editedEntry, textColor, statusSetting, ruleTimeout, ruleUpMode, ruleUpCodes, ruleMust, sizeValue, kind, sshHost, sshPort, sshUser, sshAwayHost, sshAwayPort, awayUrlText, scriptComputer, scriptAction, scriptShowOutput, scriptWhenClicked, scriptSignedInOnly, stopTicked, stopAmount, stopUnit]);
+    return JSON.stringify([editedEntry, noteShape, textColor, statusSetting, ruleTimeout, ruleUpMode, ruleUpCodes, ruleMust, sizeValue, kind, sshHost, sshPort, sshUser, sshAwayHost, sshAwayPort, awayUrlText, scriptComputer, scriptAction, scriptShowOutput, scriptWhenClicked, scriptSignedInOnly, stopTicked, stopAmount, stopUnit]);
   }
   let baseline = $state<string | null>(null);
   /** Unsaved changes in the dialog (Duplicate would copy the saved tile without them). */
@@ -520,7 +533,8 @@
         stopAfterMinutes: stopMinutes,
         // Signed-in only is stored as absent (the safe default); Anyone as an explicit false.
         signedInOnly: scriptSignedInOnly ? undefined : false,
-        showStatus: undefined
+        showStatus: undefined,
+        shape: undefined
       };
       onSave(withCleared(fields, fieldsForType(fields, 'sshScript')), sizePicked ? { size: sizeValue as TileSize } : {});
       return;
@@ -556,6 +570,8 @@
     // previous link form). A note's icon is its own (optional, batch T): kept.
     // No icon is stored only when chosen (missing = an icon, or the generic one); a note ignores it.
     if (isNote || !editedEntry.noIcon) editedEntry.noIcon = undefined;
+    // Only a note has a shape; Plain is stored as none (missing = Plain).
+    editedEntry.shape = isNote && noteShape !== 'plain' ? noteShape : undefined;
     if (isNote) {
       editedEntry.url = '';
       editedEntry.awayUrl = undefined;
@@ -651,10 +667,13 @@
     value={sizeValue}
     onchange={(v) => { sizeValue = v; pickSize(); }}
     invalid={!!sizeError}
-    describedby={sizeError ? 'size-error' : undefined}
+    describedby={[sizeError ? 'size-error' : '', isNote && wasWide ? 'wide-note-hint' : ''].filter(Boolean).join(' ') || undefined}
   />
   {#if sizeError}
     <p id="size-error" class="field-error" role="alert">{sizeError}</p>
+  {/if}
+  {#if isNote && wasWide}
+    <p id="wide-note-hint" class="hint wide-hint" data-testid="wide-note-hint">This note is wide: its height follows its text. Picking a Size makes it that Size's square again; to make it wide, drag its right edge in edit mode.</p>
   {/if}
 {/snippet}
 
@@ -972,6 +991,23 @@
       {/if}
     </div>
 
+    {#if isNote}
+      <!-- A note's look (Task 108), as the folder dialog's: live previews of every shape in this note's
+           colour, each on a light card. The previews are decoration; each radio is named by its label. -->
+      <section class="dialog-section" aria-labelledby="entry-look-heading">
+        <h3 id="entry-look-heading" class="part-title">Look</h3>
+        <div class="shape-picker" role="radiogroup" aria-labelledby="entry-look-heading">
+          {#each NOTE_SHAPES as s (s)}
+            <label class="shape-choice" class:chosen={noteShape === s}>
+              <input type="radio" name="note-shape" value={s} bind:group={noteShape} />
+              <NoteLookPreview shape={s} color={editedEntry.color} {textColor} />
+              <span class="shape-label">{NOTE_SHAPE_LABELS[s]}</span>
+            </label>
+          {/each}
+        </div>
+      </section>
+    {/if}
+
     <ColourBlock idPrefix="entry" color={editedEntry.color} onColor={(c) => (editedEntry.color = c)}
       opacity={editedEntry.opacity} onOpacity={(o) => (editedEntry.opacity = o)}
       bind:textColor contrast={textOn.contrastWarning ? textOn.contrast : null}
@@ -1219,6 +1255,47 @@
     margin-left: auto;
   }
 
+  /* The look picker: the folder dialog's (FolderEditModal .shape-picker), copied (tenet 12). */
+  .shape-picker {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+    gap: 0.5rem;
+    margin-bottom: 0.25rem;
+  }
+  .shape-choice {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.5rem 0.25rem;
+    border: 2px solid var(--border);
+    border-radius: 0.5rem;
+    cursor: pointer;
+    font-weight: 400;
+    font-size: var(--font-tiny);
+    text-align: center;
+  }
+  .shape-choice.chosen {
+    border-color: var(--accent);
+    background: color-mix(in srgb, var(--accent-solid) 12%, transparent);
+  }
+  .shape-choice:focus-within {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  /* The radio is the real control (keyboard, screen readers); the preview shows the choice. */
+  .shape-choice input {
+    position: absolute;
+    opacity: 0;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+  }
+  /* The look is app.css .hint; this only spaces it (under the Size, and under its error when there is one). */
+  .wide-hint {
+    margin: var(--space-2) 0 0;
+  }
   /* Each part of the dialog is its own section, with a heading and room around it (as on the folder
      dialog). */
   .dialog-section {
