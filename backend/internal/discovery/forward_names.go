@@ -228,8 +228,28 @@ func buildForwardGuessNames() forwardGuessSet {
 	return forwardGuessSet{names: out, icons: icons}
 }
 
-// forwardBudgetWarning is the scan warning when the home-domain step's time
-// budget ran out before every name was checked.
-func forwardBudgetWarning(tried, total int) string {
-	return fmt.Sprintf("Home domain: checked %d of %d names before time ran out.", tried, total)
+// forwardCountsWarning is the scan warning for how far the home-domain step
+// got: names whose lookup failed, and, when budgetCut may be said (the scan
+// itself wasn't stopped), names the time budget never reached. "" when every
+// name was checked.
+func forwardCountsWarning(c forwardEnumCounts, scanAlive bool) string {
+	cut := scanAlive && c.Tried+c.Failed < c.Total
+	const failedTail = " couldn't be checked (the DNS server didn't answer or refused). Try again later, or check your DNS server's rate limit."
+	switch {
+	case cut && c.Failed > 0:
+		return fmt.Sprintf("Home domain: checked %d of %d names before time ran out, and %s", c.Tried, c.Total, forwardNameCount(c.Failed)) + failedTail
+	case cut:
+		return fmt.Sprintf("Home domain: checked %d of %d names before time ran out.", c.Tried, c.Total)
+	case c.Failed > 0:
+		return "Home domain: " + forwardNameCount(c.Failed) + failedTail
+	}
+	return ""
+}
+
+// forwardNameCount is "1 name" or "n names".
+func forwardNameCount(n int) string {
+	if n == 1 {
+		return "1 name"
+	}
+	return fmt.Sprintf("%d names", n)
 }

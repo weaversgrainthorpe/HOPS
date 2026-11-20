@@ -386,14 +386,17 @@ func (o *Orchestrator) runScan(scanID string) {
 			// Don't override the active-loop phase text — set it only
 			// when the active loop has finished and forward-enum is the
 			// remaining work (handled below after scanWG.Wait).
-			candidates, fwdWarnings, tried, totalNames, err := enumerateForwardDomain(ctx, scanID, scan.InternalDomain, dets)
+			candidates, fwdWarnings, counts, err := enumerateForwardDomain(ctx, scanID, scan.InternalDomain, dets)
 			for _, w := range fwdWarnings {
 				o.addWarning(scanID, w)
 			}
-			// The step's own time budget ran out (not a cancelled scan):
-			// say how far it got, never let it read as "found nothing".
-			if err == nil && ctx.Err() == nil && tried < totalNames {
-				o.addWarning(scanID, forwardBudgetWarning(tried, totalNames))
+			// Names whose lookup failed, and the step's own budget running
+			// out (not a cancelled or timed-out scan), are said: never let
+			// either read as "found nothing".
+			if err == nil {
+				if w := forwardCountsWarning(counts, ctx.Err() == nil); w != "" {
+					o.addWarning(scanID, w)
+				}
 			}
 			if err != nil {
 				slog.Info("discovery: forward enum failed",

@@ -123,7 +123,7 @@ func TestForwardEnumFoundNameGetsShippedIcon(t *testing.T) {
 	}))
 	defer srv.Close()
 	stubForward(t, srv, func(h string) bool { return h == "immich.home.example" }, func(string) bool { return false })
-	res, _, _, _, err := enumerateForwardDomain(context.Background(), "icon", "home.example", nil)
+	res, _, _, err := enumerateForwardDomain(context.Background(), "icon", "home.example", nil)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -2616,12 +2616,15 @@ are the broadcast-discovered ones (TVs, speakers, some smart-home devices).
 - **Your home domain (optional)**: if you run your own DNS at home (Pi-hole,
   Nginx Proxy Manager, Traefik), enter its domain, e.g. `home.arpa`. HOPS
   then tries the names of about 1,900 apps, such as `sonarr.home.arpa`, so
-  services behind a reverse proxy are found, each with that app's icon. This
-  step gives up after five minutes, so a slow DNS or proxy can't stall a
-  scan; if time runs out, the scan says how many of the names it checked.
-  If your domain answers for any name at all, HOPS keeps only names whose page differs from that of a
-  made-up name (an empty page doesn't count), and the scan says the domain
-  answers every name.
+  services behind a reverse proxy are found, each with that app's icon. It
+  asks your DNS server about 15 names a second (under Pi-hole's limit of
+  1,000 a minute), so this takes about two minutes. It gives up after five
+  minutes, so a slow DNS server or proxy can't stall a scan; if time runs
+  out, the scan says how many of the names it checked. If your DNS server
+  doesn't answer for some names, or refuses them, the scan says how many
+  couldn't be checked. If your domain answers for any name at all, HOPS
+  keeps only names whose page differs from that of a made-up name (an empty
+  page doesn't count), and the scan says the domain answers every name.
 - **Scan intensity**:
   - **Listen only**: mDNS, UPnP, the ARP cache, DNS names and an SNMP
     query. No web-port probes. Finds things that announce themselves.

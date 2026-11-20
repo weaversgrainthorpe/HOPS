@@ -16,22 +16,42 @@ import (
 // to reach a terminal state. Loopback only: nothing goes onto the LAN.
 func runLoopbackScan(t *testing.T, o *Orchestrator, store *Store, id, targets, intensity string) {
 	t.Helper()
-	if _, err := store.CreateScan(id, targets, intensity, "", "", 0); err != nil {
+	runLoopbackScanDomain(t, o, store, id, targets, intensity, "")
+}
+
+// runLoopbackScanDomain is runLoopbackScan with a home domain (its DNS and
+// pages must be stubbed: stubForward, stubSlowWildcard).
+func runLoopbackScanDomain(t *testing.T, o *Orchestrator, store *Store, id, targets, intensity, domain string) {
+	t.Helper()
+	submitLoopbackScan(t, o, store, id, targets, intensity, domain)
+	waitScanDone(t, store, id)
+}
+
+// submitLoopbackScan creates and starts a scan without waiting for it.
+func submitLoopbackScan(t *testing.T, o *Orchestrator, store *Store, id, targets, intensity, domain string) {
+	t.Helper()
+	if _, err := store.CreateScan(id, targets, intensity, "", domain, 0); err != nil {
 		t.Fatal(err)
 	}
 	if !o.Reserve() {
 		t.Fatal("reserve")
 	}
 	o.Submit(id)
+}
+
+// waitScanDone waits (at most 30 s) for a scan to reach a terminal state.
+func waitScanDone(t *testing.T, store *Store, id string) *Scan {
+	t.Helper()
 	deadline := time.Now().Add(30 * time.Second)
 	for time.Now().Before(deadline) {
 		sc, _ := store.GetScan(id)
 		if sc != nil && sc.State != StatePending && sc.State != StateRunning {
-			return
+			return sc
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
 	t.Fatal("scan did not finish")
+	return nil
 }
 
 func TestSpecificForScanCompilesOnce(t *testing.T) {
@@ -88,7 +108,7 @@ func TestForwardEnumDoesNotReloadDetectors(t *testing.T) {
 	}))
 	defer srv.Close()
 	stubForward(t, srv, func(h string) bool { return strings.HasPrefix(h, "ha.") || strings.HasPrefix(h, "grafana.") }, func(string) bool { return false })
-	res, _, _, _, err := enumerateForwardDomain(context.Background(), "fwd", "home.example", dets)
+	res, _, _, err := enumerateForwardDomain(context.Background(), "fwd", "home.example", dets)
 	if err != nil {
 		t.Fatal(err)
 	}

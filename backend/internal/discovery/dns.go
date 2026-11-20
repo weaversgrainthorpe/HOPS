@@ -50,11 +50,15 @@ const (
 // forwardEnumOverallBudget caps the entire home-domain step, so DNS or a
 // proxy that hangs can't stall a scan. When it runs out, the scan says how
 // many names were checked (a var so tests can shorten it).
-// Measured (TestForwardEnumFitsBudget): all 1,898 names, every one answered
-// by a fake proxy in 50 ms, with 16 workers, take about 6 s. A slow or
-// half-answering proxy (HTTPS timing out at 2.5 s before HTTP is tried)
-// needs about 1,898 / 16 × 2.5 s ≈ 5 min, and a Pi Zero is slower still, so
-// the budget is the 5-minute cap. The whole scan's own limit (30 min by
+//   - Lookups are paced at DNSLookupsPerSecond (15/s, under Pi-hole's default
+//     1,000 a minute): 1,898 names take about 2 min of lookups alone.
+//   - Measured (TestForwardEnumFitsBudget, unpaced): every name answered by a
+//     fake proxy in 50 ms, with 16 workers, takes about 6 s.
+//   - A slow or half-answering proxy (HTTPS timing out at 2.5 s before HTTP is
+//     tried) needs about 1,898 / 16 × 2.5 s ≈ 5 min, and a Pi Zero is slower
+//     still.
+//
+// So the budget is the 5-minute cap. The whole scan's own limit (30 min by
 // default) is far above it.
 var forwardEnumOverallBudget = 5 * time.Minute
 
@@ -468,7 +472,9 @@ func randomForwardLabel() (string, error) {
 // when any of them resolves (wildcard DNS). sigs holds the signature of each
 // canary page that could be loaded; failed is true when a canary resolved
 // but no page could be loaded to compare against.
-func wildcardCanary(ctx context.Context, domain string) (resolved bool, sigs []forwardSig, failed bool) {
+// lookupFailed is true when a made-up name's lookup failed (not "no such
+// name": the DNS server didn't answer or refused), so HOPS can't tell.
+func wildcardCanary(ctx context.Context, domain string) (resolved bool, sigs []forwardSig, failed, lookupFailed bool) {
 	var (
 		mu sync.Mutex
 		wg sync.WaitGroup
@@ -482,11 +488,14 @@ func wildcardCanary(ctx context.Context, domain string) (resolved bool, sigs []f
 		wg.Add(1)
 		go func(fqdn string) {
 			defer wg.Done()
-			lctx, lcancel := context.WithTimeout(ctx, forwardEnumPerQueryTO)
-			ips, err := forwardLookupHost(lctx, fqdn)
-			lcancel()
+			ips, outcome := forwardLookup(ctx, fqdn)
+			if outcome == forwardLookupFailed {
+				mu.Lock()
+				lookupFailed = true
+				mu.Unlock()
+			}
 			ip := firstUsableIPv4(ips)
-			if err != nil || ip == "" {
+			if outcome != forwardLookupFound || ip == "" {
 				return
 			}
 			d := probeForwardEnumURL(ctx, fqdn)
@@ -500,7 +509,49 @@ func wildcardCanary(ctx context.Context, domain string) (resolved bool, sigs []f
 		}(label + "." + domain)
 	}
 	wg.Wait()
-	return tried > 0, sigs, tried > 0 && len(sigs) == 0
+	return tried > 0, sigs, tried > 0 && len(sigs) == 0, lookupFailed
+}
+
+// forwardLookupOutcome is how one home-domain lookup ended.
+type forwardLookupOutcome int
+
+const (
+	forwardLookupFound    forwardLookupOutcome = iota // it has addresses
+	forwardLookupNotFound                             // the DNS server says there is no such name
+	forwardLookupFailed                               // no answer, refused, or any other error: unknown
+	forwardLookupCut                                  // the step's budget (or the scan) ended first
+)
+
+// forwardLookup is one paced home-domain lookup. Only the DNS server's "no
+// such name" (or an empty answer) is "not there"; a timeout, SERVFAIL,
+// REFUSED or any other error is "couldn't check", never "nothing there".
+func forwardLookup(ctx context.Context, fqdn string) ([]string, forwardLookupOutcome) {
+	if err := forwardDNSPacer.Wait(ctx); err != nil {
+		return nil, forwardLookupCut
+	}
+	lctx, lcancel := context.WithTimeout(ctx, forwardEnumPerQueryTO)
+	ips, err := forwardLookupHost(lctx, fqdn)
+	lcancel()
+	switch {
+	case ctx.Err() != nil:
+		return nil, forwardLookupCut
+	case err != nil:
+		var dnsErr *net.DNSError
+		if errors.As(err, &dnsErr) && dnsErr.IsNotFound {
+			return nil, forwardLookupNotFound
+		}
+		return nil, forwardLookupFailed
+	case len(ips) == 0:
+		return nil, forwardLookupNotFound
+	}
+	return ips, forwardLookupFound
+}
+
+// forwardEnumCounts says how far the home-domain step got: Tried names were
+// checked to the end, Failed names couldn't be checked (their lookup failed),
+// and the rest of Total were never reached (the budget ran out).
+type forwardEnumCounts struct {
+	Tried, Failed, Total int
 }
 
 // enumerateForwardDomain queries each curated subdomain under `domain`
@@ -517,10 +568,10 @@ func enumerateForwardDomain(
 	ctx context.Context,
 	scanID, domain string,
 	dets []Detector,
-) (candidates []*Result, warnings []string, tried, total int, err error) {
+) (candidates []*Result, warnings []string, counts forwardEnumCounts, err error) {
 	domain = strings.TrimSuffix(strings.ToLower(strings.TrimSpace(domain)), ".")
 	if domain == "" {
-		return nil, nil, 0, 0, nil
+		return nil, nil, counts, nil
 	}
 	// Overall budget so the goroutine can't wedge if DNS or upstream
 	// HTTP hangs. Per-query timeouts still apply inside this.
@@ -529,7 +580,10 @@ func enumerateForwardDomain(
 
 	// Wildcard canary: if made-up names resolve, every curated name will
 	// too, so only names whose page differs from a made-up name's count.
-	wild, canarySigs, canaryFailed := wildcardCanary(ctx, domain)
+	wild, canarySigs, canaryFailed, canaryLookupFailed := wildcardCanary(ctx, domain)
+	if canaryLookupFailed && !wild {
+		warnings = append(warnings, "Home domain: HOPS couldn't tell whether "+domain+" answers every name (the DNS server didn't answer a made-up name), so these results may include names that aren't real services.")
+	}
 	if wild {
 		if canaryFailed {
 			warnings = append(warnings, domain+" answers every name (wildcard DNS), and HOPS couldn't load a made-up name's page to compare, so these results may include names that aren't real services.")
@@ -539,32 +593,35 @@ func enumerateForwardDomain(
 	}
 
 	guesses := forwardGuessNames()
-	total = len(guesses)
+	counts.Total = len(guesses)
 	jobs := make(chan forwardGuess)
 	var wg sync.WaitGroup
-	var triedN atomic.Int64
+	var triedN, failedN atomic.Int64
 
 	var (
 		candMu sync.Mutex
 		out    []*Result
 	)
 	// checkName looks up one name and, when it is a real site, keeps it.
-	// A name counts as tried only when its check finished inside the budget.
+	// A name counts as tried only when its own check ran to the end; a
+	// failed lookup counts as failed; a check the budget cut counts as
+	// neither.
 	checkName := func(j forwardGuess) {
-		defer func() {
-			if ctx.Err() == nil {
-				triedN.Add(1)
-			}
-		}()
 		fqdn := j.Sub + "." + domain
-		lctx, lcancel := context.WithTimeout(ctx, forwardEnumPerQueryTO)
-		ips, err := forwardLookupHost(lctx, fqdn)
-		lcancel()
-		if err != nil || len(ips) == 0 {
+		ips, outcome := forwardLookup(ctx, fqdn)
+		switch outcome {
+		case forwardLookupCut:
+			return
+		case forwardLookupFailed:
+			failedN.Add(1)
+			return
+		case forwardLookupNotFound:
+			triedN.Add(1)
 			return
 		}
 		resolved := firstUsableIPv4(ips)
 		if resolved == "" {
+			triedN.Add(1)
 			return
 		}
 		// Probe the resolved URL to filter wildcard-DNS / dead-
@@ -572,13 +629,14 @@ func enumerateForwardDomain(
 		// pointing at services that don't exist or aren't
 		// running). See isForwardEnumNoise for the criteria.
 		probed := probeForwardEnumURL(ctx, fqdn)
-		if probed.skip {
-			return
-		}
 		// The budget ran out mid-check: the page was never really
 		// tried, so the name isn't kept (on a domain that answers
-		// every name it would be a made-up site).
+		// every name it would be a made-up site) or counted.
 		if ctx.Err() != nil {
+			return
+		}
+		triedN.Add(1)
+		if probed.skip {
 			return
 		}
 		if sg, ok := forwardSigOf(resolved, probed); ok {
@@ -651,7 +709,8 @@ func enumerateForwardDomain(
 	}
 	close(jobs)
 	wg.Wait()
-	return out, warnings, int(triedN.Load()), total, nil
+	counts.Tried, counts.Failed = int(triedN.Load()), int(failedN.Load())
+	return out, warnings, counts, nil
 }
 
 // probeForwardEnumDecision is the outcome of probing a forward-enum
