@@ -444,7 +444,7 @@
                 "name": "About these tiles",
                 "order": 6,
                 "placement": {
-                  "h": 4,
+                  "h": 5,
                   "w": 48,
                   "x": 0,
                   "y": 16

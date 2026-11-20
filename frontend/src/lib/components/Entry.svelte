@@ -28,6 +28,10 @@
   import { animationsAllowed } from '$lib/editor/drag/dropAnimation';
   import { playScriptEnd, type ScriptOutcome } from '$lib/editor/drag/flourishes';
   import { getContext, tick } from 'svelte';
+  import Button from './shared/Button.svelte';
+  import Modal from './shared/Modal.svelte';
+  import { SHAPE_MEASURE_CONTEXT, type ShapeMeasure } from '$lib/layout/shapeMeasure';
+  import { textSize } from '$lib/stores/textSize';
   import Icon from '@iconify/svelte';
 
   interface Props {
@@ -176,6 +180,40 @@
   );
   const cardHead = $derived(cardTop + cardHeadLine + (NOTE_TEXT.bodyGapRem * rem) / 2);
   const cardFirstLine = $derived(cardTop + cardHeadLine + NOTE_TEXT.bodyGapRem * rem + bodyLinePx - 1);
+
+  // The safety net (Task 108 fix round 1): a note's text that doesn't fit its tile (a narrower screen, a
+  // larger text size) is never cut unseen. It fades out at the bottom and More… shows all of it. Checked when
+  // the text's box changes size (the canvas's one ResizeObserver), when its text changes and when the text
+  // size changes.
+  let noteTextEl = $state<HTMLElement | null>(null);
+  let textOverflow = $state(false);
+  // A square note too small for its body (compact) drops it: that is said too, with More… (no fade: the body
+  // isn't drawn at all).
+  const bodyDropped = $derived(isNote && !noteIcon && !wideNote && compact && !!entry.description);
+  const noteOverflow = $derived(textOverflow || bodyDropped);
+  let showNoteText = $state(false);
+  const measureCtx = getContext<ShapeMeasure | undefined>(SHAPE_MEASURE_CONTEXT);
+  function checkOverflow() {
+    const el = noteTextEl;
+    textOverflow = !!el && el.scrollHeight > el.clientHeight + 1;
+  }
+  $effect(() => {
+    const el = noteTextEl;
+    if (!el) {
+      textOverflow = false;
+      return;
+    }
+    void entry.name;
+    void entry.description;
+    void $textSize;
+    void tick().then(checkOverflow);
+    return measureCtx?.observe(el, () => checkOverflow());
+  });
+  /** More… sits in the note's bottom-right corner, inside its padding and its shape's room. */
+  const moreInset = $derived({
+    right: px((notePadding ? notePad.right + (shapeInset?.right ?? 0) : 0) + 2),
+    bottom: px((notePadding ? notePad.bottom + (shapeInset?.bottom ?? 0) : 0) + 2)
+  });
 
   // A link tile set to No icon (noIcon) is text only: its name and description, centred, still opening
   // its address. A link tile that simply has no icon chosen keeps the generic icon (as in 3.1).
@@ -402,23 +440,27 @@
     {/if}
     {#if isNote && wideNote}
       <!-- A wide note (Task 108): its heading (after its icon, if it has one) and all its body text across
-           its width; its height follows its text (noteFit). -->
-      <div class="note-head">
-        {#if noteIcon}
-          <span class="note-icon" aria-hidden="true">{@render tileIcon()}</span>
+           its width; its height follows its text (noteFit). Text that still overflows fades out (More…). -->
+      <div class="note-text" class:overflowing={textOverflow} bind:this={noteTextEl} data-note-text>
+        <div class="note-head">
+          {#if noteIcon}
+            <span class="note-icon" aria-hidden="true">{@render tileIcon()}</span>
+          {/if}
+          <div class="note-title" style:opacity={textOpacity}>{entry.name}</div>
+        </div>
+        {#if entry.description}
+          <div class="note-body" style:opacity={textOpacity}>{entry.description}</div>
         {/if}
-        <div class="note-title" style:opacity={textOpacity}>{entry.name}</div>
       </div>
-      {#if entry.description}
-        <div class="note-body" style:opacity={textOpacity}>{entry.description}</div>
-      {/if}
     {:else if isNote && !noteIcon}
       <!-- Note tile: just the name as a heading + description as body
-           text. No icon, no status badge, no click-to-open. -->
-      <div class="note-title" style:opacity={textOpacity}>{entry.name}</div>
-      {#if entry.description && !compact}
-        <div class="note-body" style:opacity={textOpacity}>{entry.description}</div>
-      {/if}
+           text. No icon, no status badge, no click-to-open. Text that doesn't fit fades out (More…). -->
+      <div class="note-text" class:overflowing={textOverflow} bind:this={noteTextEl} data-note-text>
+        <div class="note-title" style:opacity={textOpacity}>{entry.name}</div>
+        {#if entry.description && !compact}
+          <div class="note-body" style:opacity={textOpacity}>{entry.description}</div>
+        {/if}
+      </div>
     {:else if isNote}
       <!-- A note with an icon (batch T) is drawn like a link tile: the name above, the icon in the middle
            and as much of the body text as fits below (the hover popup shows all of it). Still inert. -->
@@ -484,7 +526,26 @@
       {/if}
     {/if}
   </button>
+  {#if noteOverflow && !inEditor}
+    <!-- The safety net (Task 108 fix round 1): a note's text is never cut unseen. Its text fades out at the
+         bottom, and More… shows all of it (outside the tile's own button: a button can't hold another). -->
+    <span class="note-more" style:right={moreInset.right} style:bottom={moreInset.bottom}>
+      <Button variant="secondary" size="small" onclick={() => (showNoteText = true)}
+        aria-label={`More of "${entry.name}": show all of its text`} data-testid="note-more">More…</Button>
+    </span>
+  {/if}
 </div>
+{/if}
+
+{#if showNoteText}
+  <!-- An information dialog: the note's whole text, closed with its × (UI rulebook 29, 30). -->
+  <Modal id="note-text-{entry.id}" title={entry.name || 'Note'} titleIcon="mdi:note-text-outline" size="small" onClose={() => (showNoteText = false)}>
+    {#if entry.description}
+      <p class="note-full" data-testid="note-full-text">{entry.description}</p>
+    {:else}
+      <p class="note-full">This note has no more text than its heading.</p>
+    {/if}
+  </Modal>
 {/if}
 
 {#if showIframeModal}
@@ -658,6 +719,53 @@
   /* A square shaped note with an icon: its content keeps inside the shape's room. */
   .entry-note.note-with-icon.shaped-note :global(.tc-box) {
     inset: var(--note-content-inset, 0);
+  }
+  /* A note's text (heading and body): it takes the tile's room; text that doesn't fit fades out at the
+     bottom (the safety net, with More…), never a hard cut. */
+  .note-text {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: inherit;
+    width: 100%;
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: hidden;
+  }
+  .note-text.overflowing {
+    -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 2.5em), transparent);
+    mask-image: linear-gradient(to bottom, #000 calc(100% - 2.5em), transparent);
+  }
+  .note-more {
+    position: absolute;
+    z-index: 2;
+  }
+  .note-full {
+    margin: 0;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  /* A wide note's text is a fixed size on the grid (noteFit.NOTE_BASE_PX × NOTE_TEXT), as every tile's text
+     is: the text-size buttons don't change it there, so the height counted for it fits every viewer. On a
+     phone it follows the text-size buttons (--tile-text-scale), and the phone counts its rows at that size. */
+  .entry.wide-note {
+    --nk: var(--tile-text-scale, 1);
+    gap: calc(8px * var(--nk));
+  }
+  .entry.wide-note .note-title {
+    font-size: calc(16.8px * var(--nk));
+  }
+  .entry.wide-note .note-body {
+    font-size: calc(14px * var(--nk));
+    margin-top: calc(6.4px * var(--nk));
+  }
+  .entry.wide-note .note-head {
+    gap: calc(8px * var(--nk));
+  }
+  .entry.wide-note .note-icon {
+    flex-basis: calc(28px * var(--nk));
+    width: calc(28px * var(--nk));
+    height: calc(28px * var(--nk));
   }
   /* A wide note: the heading (after its icon) and the body across its width, from the top. */
   .entry.wide-note {

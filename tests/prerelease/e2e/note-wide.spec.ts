@@ -151,3 +151,29 @@ test('pick a note shape in its dialog: it is drawn, and saved', async ({ page, c
   await expect(viewFace.locator('.note-title')).toHaveText('Wide note');
   expect(errors).toEqual([]);
 });
+
+test('a note whose text does not fit says so: it fades out, and More… shows all of it (fix round 1)', async ({ page, context }) => {
+  await page.setViewportSize({ width: 1920, height: 900 });
+  const f = await importNotes(page, context);
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto(f.path);
+  // The square Medium note holds far less than its text: it fades out at the bottom.
+  const n = node(page, f.id('note'));
+  await expect(n.locator('[data-note-text]')).toHaveClass(/overflowing/);
+  const more = n.getByTestId('note-more');
+  await expect(more).toBeVisible();
+  const mb = (await more.boundingBox())!, nb = (await n.boundingBox())!;
+  expect(mb.x + mb.width).toBeLessThanOrEqual(nb.x + nb.width + 1);
+  expect(mb.y + mb.height).toBeLessThanOrEqual(nb.y + nb.height + 1);
+  await more.click();
+  const dlg = page.getByRole('dialog', { name: 'Wide note' });
+  await expect(dlg.getByTestId('note-full-text')).toHaveText(body);
+  await page.keyboard.press('Escape');
+  await expect(dlg).toHaveCount(0);
+  // On a 1280 px screen the same note is too small to draw its body at all: More… still says there is more.
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await expect(n.locator('.note-body')).toHaveCount(0);
+  await expect(n.getByTestId('note-more')).toBeVisible();
+  expect(errors).toEqual([]);
+});

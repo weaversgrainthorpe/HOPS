@@ -1,6 +1,9 @@
-import { describe, it, expect, beforeEach } from 'vitest';
-import { GRID_TILE_HINT, IN_FOLDER_HINT, NARROW_HINT, resizeBlocked, resizeTarget } from './resize';
-import { withNodeEdit } from './editorActions';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { get } from 'svelte/store';
+import { GRID_TILE_HINT, IN_FOLDER_HINT, NARROW_HINT, commitResize, resizeBlocked, resizeTarget } from './resize';
+import { duplicate, placementsFor, withNodeEdit } from './editorActions';
+import { session, undo, redo } from '$lib/stores/editSession';
+import { setLayout, resetEditor, startSession, draft, nodeIn, other } from '$lib/components/editor/editorTestKit';
 import { placeNode } from './treeOps';
 import { noteFitRows } from '$lib/layout/noteFit';
 import { resetCanvasWidthForTests } from '$lib/layout/canvasWidth';
@@ -91,5 +94,47 @@ describe('the note\'s dialog keeps a wide note fitted to its text', () => {
   it('a square note stays square when its text changes', () => {
     const d = dash(note('n', p(0, 0, 4, 4)));
     expect(placementOf(withNodeEdit(d, 'n', { description: 'x '.repeat(500) } as never), 'n')).toMatchObject({ w: 4, h: 4 });
+  });
+});
+
+// Fix round 1 (M1): a wide, shaped note keeps its box and shape through Duplicate, Undo/Redo and paste.
+
+describe('a wide shaped note through the editor\'s actions', () => {
+  const wideDash = (): LayoutDashboard => ({
+    id: 'd1', name: 'Home', path: '/home', revision: 5,
+    tabs: [{ id: 't1', name: 'Main', root: { columns: 48, children: [
+      note('n', p(0, 0, 4, 4), { shape: 'speech' }),
+      note('w', p(0, 6, 30, 3), { shape: 'sticky' })
+    ] } }]
+  }) as unknown as LayoutDashboard;
+  beforeEach(() => {
+    resetEditor();
+    setLayout([wideDash(), other()]);
+    startSession();
+    vi.stubGlobal('fetch', vi.fn(() => Promise.reject(new Error('no network'))));
+  });
+
+  it('Duplicate: the copy keeps its width, height and shape', () => {
+    const id = duplicate('w')!;
+    const copy = nodeIn(draft(), id)! as LayoutNode & { shape?: string };
+    expect(copy.placement).toMatchObject({ w: 30, h: 3 });
+    expect(copy.shape).toBe('sticky');
+  });
+  it('Undo after making a note wide gives back its square; Redo the wide box again', () => {
+    const t = resizeTarget(draft(), 'n', 24, 4, 25);
+    if (t.kind !== 'resize') throw new Error(t.reason);
+    expect(commitResize(t)).toBe('Resize "About"');
+    const wide = structuredClone(nodeIn(draft(), 'n')!.placement!);
+    expect(wide.w).toBe(24);
+    expect(get(session)!.undo).toHaveLength(1);
+    undo();
+    expect(nodeIn(draft(), 'n')!.placement).toMatchObject({ w: 4, h: 4 });
+    redo();
+    expect(nodeIn(draft(), 'n')!.placement).toEqual(wide);
+  });
+  it('Paste: a wide note is placed at its own box', () => {
+    const w = nodeIn(draft(), 'w')!;
+    const [at] = placementsFor(draft(), { tabId: 't1' }, [w], { x: 0, y: 12 });
+    expect(at).toMatchObject({ x: 0, y: 12, w: 30, h: 3 });
   });
 });

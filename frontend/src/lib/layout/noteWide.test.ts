@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { NOTE_SHAPES, isNoteShape, isWideNote, noteShapeOf, tabSpan } from './geometry';
-import { NOTE_FIT_SCREEN_CELL_PX, NOTE_MIN_ROWS, noteFitRows, noteTextHeightPx, wrappedLines } from './noteFit';
+import { NOTE_BASE_PX, NOTE_FIT_SCREEN_CELL_PX, NOTE_MIN_ROWS, NOTE_TEXT, noteFitRows, noteTextHeightPx, wrappedLines } from './noteFit';
 import { noteRules, noteShapeParts, notePaperColour } from './noteShapePaths';
 import type { LayoutNode } from '$lib/types/layout';
 
@@ -107,7 +107,8 @@ describe('a wide note\'s height follows its text (noteFitRows)', () => {
   });
   it('never fewer than Small\'s two rows', () => {
     expect(NOTE_MIN_ROWS).toBe(2);
-    expect(noteFitRows({ name: 'Hi' }, 48, 38)).toBe(2);
+    expect(noteFitRows({ name: 'Hi' }, 48, 60, true)).toBe(2);
+    expect(noteFitRows({ name: 'Hi' }, 48, 10, true)).toBeGreaterThanOrEqual(2);
   });
   it('more text, or a narrower note, needs more rows; a wider one fewer', () => {
     const short = noteFitRows(n('A line.'), 30, 25);
@@ -116,21 +117,47 @@ describe('a wide note\'s height follows its text (noteFitRows)', () => {
     expect(noteFitRows(n('A long line of words. '.repeat(30)), 12, 25)).toBeGreaterThan(long);
     expect(noteFitRows(n('A long line of words. '.repeat(30)), 48, 25)).toBeLessThan(long);
   });
-  it('the rows hold the text inside the shape and padding at the counted cell', () => {
+  const SPARE = NOTE_TEXT.bodyRem * NOTE_BASE_PX * NOTE_TEXT.bodyLine; // the one spare body line
+  it('the rows hold the text and a spare line inside the shape and padding at the counted cell', () => {
     const text = n('A long line of words. '.repeat(12));
     for (const shape of NOTE_SHAPES) {
       const rows = noteFitRows({ ...text, shape }, 24, 25);
       const W = 24 * 25, H = rows * 25;
       const inset = noteShapeParts(shape, { widthPx: W, heightPx: H }).inset;
       const need = noteTextHeightPx(text, W - inset.left - inset.right - 32);
-      expect(need).toBeLessThanOrEqual(H - inset.top - inset.bottom - 24 + 1);
+      expect(need + SPARE).toBeLessThanOrEqual(H - inset.top - inset.bottom - 24 + 1);
       // and one row fewer would not (unless it is already at the fewest)
       if (rows > NOTE_MIN_ROWS) {
         const H2 = (rows - 1) * 25;
         const i2 = noteShapeParts(shape, { widthPx: W, heightPx: H2 }).inset;
-        expect(noteTextHeightPx(text, W - i2.left - i2.right - 32)).toBeGreaterThan(H2 - i2.top - i2.bottom - 24 + 1);
+        expect(noteTextHeightPx(text, W - i2.left - i2.right - 32) + SPARE).toBeGreaterThan(H2 - i2.top - i2.bottom - 24 + 1);
       }
     }
+  });
+  it('the same rows whatever this browser\'s text size (the grid draws a wide note\'s text at a fixed size)', () => {
+    const text = n('A long line of words. '.repeat(15));
+    const at = (px: string) => {
+      document.documentElement.style.fontSize = px;
+      return noteFitRows(text, 30, 38);
+    };
+    try {
+      expect(at('14px')).toBe(at('16px'));
+      expect(at('20px')).toBe(at('16px'));
+    } finally {
+      document.documentElement.style.fontSize = '';
+    }
+  });
+  it('a font 8% wider than the one measured still fits (the spare line)', () => {
+    for (const reps of [3, 8, 15, 30]) {
+      const text = n('A long line of words. '.repeat(reps));
+      const rows = noteFitRows(text, 30, NOTE_FIT_SCREEN_CELL_PX);
+      const W = 30 * NOTE_FIT_SCREEN_CELL_PX, H = rows * NOTE_FIT_SCREEN_CELL_PX;
+      expect(noteTextHeightPx(text, (W - 32) * 0.92)).toBeLessThanOrEqual(H - 24 + 1);
+    }
+  });
+  it('a run of spaces counts every space (the body keeps them)', () => {
+    const w = wrappedLines('ab' + ' '.repeat(40) + 'cd', 14, 200);
+    expect(w).toBeGreaterThan(wrappedLines('ab cd', 14, 200));
   });
   it('a shape with a tail or trailing circles needs at least as many rows as Plain', () => {
     const text = n('A long line of words. '.repeat(8));
@@ -138,10 +165,12 @@ describe('a wide note\'s height follows its text (noteFitRows)', () => {
     expect(noteFitRows({ ...text, shape: 'speech' }, 20, 25)).toBeGreaterThanOrEqual(plain);
     expect(noteFitRows({ ...text, shape: 'thought' }, 20, 25)).toBeGreaterThanOrEqual(plain);
   });
-  it('is counted at a 1280 px screen\'s cell at most (so it fits from there up); a phone counts at its own', () => {
+  it('is counted at a 1280 px screen\'s cell at most (a scrollbar allowed for); a phone counts at its own cells and text size', () => {
     const text = n('A long line of words. '.repeat(20));
     expect(noteFitRows(text, 30, 38)).toBe(noteFitRows(text, 30, NOTE_FIT_SCREEN_CELL_PX));
     expect(noteFitRows(text, 30, 38, true)).toBeLessThanOrEqual(noteFitRows(text, 30, 38));
     expect(noteFitRows(text, 30, 20)).toBeGreaterThan(noteFitRows(text, 30, NOTE_FIT_SCREEN_CELL_PX));
+    expect(NOTE_FIT_SCREEN_CELL_PX).toBeCloseTo((1280 - 64 - 17) / 48);
+    expect(noteFitRows(text, 12, 30, true, 1.25)).toBeGreaterThan(noteFitRows(text, 12, 30, true, 1));
   });
 });

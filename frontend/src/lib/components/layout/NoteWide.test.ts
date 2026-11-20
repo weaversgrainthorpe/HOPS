@@ -178,3 +178,58 @@ describe('note shapes', () => {
     expect(cell(container, 'i').querySelector('path.rules')!.getAttribute('d')!.length).toBeGreaterThan(10);
   });
 });
+
+describe('the safety net: a note whose text overflows says so (fix round 1)', () => {
+  let overflow = true;
+  beforeEach(() => {
+    overflow = true;
+    Object.defineProperty(HTMLElement.prototype, 'scrollHeight', {
+      configurable: true, get(this: HTMLElement) { return this.hasAttribute('data-note-text') && overflow ? 200 : 0; }
+    });
+    Object.defineProperty(HTMLElement.prototype, 'clientHeight', {
+      configurable: true, get(this: HTMLElement) { return this.hasAttribute('data-note-text') ? 100 : 0; }
+    });
+  });
+  afterEach(() => {
+    delete (HTMLElement.prototype as unknown as Record<string, unknown>).scrollHeight;
+    delete (HTMLElement.prototype as unknown as Record<string, unknown>).clientHeight;
+  });
+  const settle = async () => { await tick(); await tick(); await tick(); };
+
+  it('wide or square: its text fades out at the bottom, and More… shows all of it in a dialog', async () => {
+    const { container, getByRole, findByTestId } = await view([
+      note('w', { x: 0, y: 0, w: 30, h: 2 }, { description: 'Line one.\nLine two.\nLine three, the end.' }),
+      note('sq', { x: 0, y: 4, w: 4, h: 4 })
+    ]);
+    await settle();
+    for (const id of ['w', 'sq']) {
+      expect(cell(container, id).querySelector('[data-note-text]')!.classList.contains('overflowing'), id).toBe(true);
+      expect(cell(container, id).querySelector('[data-testid="note-more"]'), id).not.toBeNull();
+    }
+    getByRole('button', { name: 'More of "Note w": show all of its text' }).click();
+    await settle();
+    expect((await findByTestId('note-full-text')).textContent).toBe('Line one.\nLine two.\nLine three, the end.');
+    expect(getByRole('dialog', { name: 'Note w' })).toBeTruthy();
+  });
+  it('text that fits: no fade, no More…', async () => {
+    overflow = false;
+    const { container } = await view([note('w', { x: 0, y: 0, w: 30, h: 3 })]);
+    await settle();
+    expect(cell(container, 'w').querySelector('[data-note-text]')!.classList.contains('overflowing')).toBe(false);
+    expect(container.querySelector('[data-testid="note-more"]')).toBeNull();
+  });
+  it('a square note too small to draw its body: no fade (nothing drawn), but More… says there is more', async () => {
+    overflow = false;
+    width = 1280; // a Medium note is under 110 px: compact, its body isn't drawn
+    const { container } = await view([note('sq', { x: 0, y: 0, w: 4, h: 4 })]);
+    await settle();
+    expect(cell(container, 'sq').querySelector('.note-body')).toBeNull();
+    expect(cell(container, 'sq').querySelector('[data-testid="note-more"]')).not.toBeNull();
+  });
+  it('in edit mode it still fades (its dialog shows all the text); More… is for viewers', async () => {
+    const { container } = await editing([note('w', { x: 0, y: 0, w: 30, h: 2 })]);
+    await settle();
+    expect(cell(container, 'w').querySelector('[data-note-text]')!.classList.contains('overflowing')).toBe(true);
+    expect(container.querySelector('[data-testid="note-more"]')).toBeNull();
+  });
+});

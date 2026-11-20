@@ -3,6 +3,7 @@
   import type { CanvasPlan, ContainerMetrics } from '$lib/layout/geometry';
   import { clampPlacement, gridTrackStyle, hasPosition, isPlaced, isRenderable, isWideNote, readingOrder, nodeFit, spanFit } from '$lib/layout/geometry';
   import { noteFitRows } from '$lib/layout/noteFit';
+  import { textSize, textSizeConfigs } from '$lib/stores/textSize';
   import ResizeHandles from '../editor/ResizeHandles.svelte';
   import type { Placement } from '$lib/types/layout';
   import Entry from '../Entry.svelte';
@@ -147,10 +148,10 @@
    */
   const phoneAt = $derived.by((): (Placement | null)[] => {
     if (isFolder || effective !== 'stacked') return [];
-    // A wide note (Task 108) is the full width too, as tall as its text needs at the phone's width.
+    // A wide note (Task 108) is the full width too, as tall as its text needs at the phone's width and text size.
     const flow = phoneTabFlow(
       ordered, columns, (f) => (f.display === 'collapsed' ? null : (f.placement?.h ?? null)),
-      (t, cols) => (isWideNote(t) ? noteFitRows(t, cols, metrics.unitPx, true) : null)
+      (t, cols) => (isWideNote(t) ? noteFitRows(t, cols, metrics.unitPx, true, textSizeConfigs[$textSize]?.scale ?? 1) : null)
     );
     return flow.slots.map((x) => ({ x: x.x, y: x.y, w: x.w, h: x.h }));
   });

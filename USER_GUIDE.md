@@ -693,13 +693,17 @@ it does nothing.
 **Wide notes.** A note on a tab can be as wide as you like, up to the whole
 row: in edit mode, drag its right edge (or select it and press Shift+Right
 or Shift+Left). Its height follows its text: HOPS makes it just tall enough
-for its heading and text, so that it fits on your screen and on any screen
-down to 1280 px wide. It changes again when you change its width, text,
-icon or look. On a narrower screen, text that doesn't fit is cut at the
-note's edge; point at the note to read all of it in its hover popup. To
-make a wide note square again, pick a **Size** in its dialog. Inside a
-folder a note is a normal square tile, and on a phone a wide note is the
-full width of the screen.
+for its heading and text, with a little room to spare, so that it fits on
+any computer screen down to 1280 px wide. On a computer the text-size
+buttons don't change a wide note's text, as for other tiles, so it fits for
+everyone who views it. The height changes again when you change the note's
+width, text, icon or look. To make a wide note square again, pick a
+**Size** in its dialog. Inside a folder a note is a normal square tile, and
+on a phone a wide note is the full width of the screen.
+
+**Text that doesn't fit.** If a note's text doesn't fit its tile (a small
+note, or a narrow screen), the text fades out at the bottom and **More…**
+appears in the note's corner: click it to read all of the text.
 
 **Shapes.** Under **Look** in the note's dialog, pick how the note looks:
 
