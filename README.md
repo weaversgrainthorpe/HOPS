@@ -67,10 +67,24 @@ import your existing setup, so trying it doesn't mean starting over.
 - **One way to choose a picture.** One icon editor and one search, with
   **Cancel** and **Save**. Add icons and backgrounds by their web address
   (**From address**), and keep them in your own categories, each with its
-  own icon. Every icon and picture lists the places that use it, and
+  own icon (**Manage categories** on each Settings page). Every upload goes
+  into **Uploads**. Every icon and picture lists the places that use it, and
   deleting one in use names them all first, each with **Locate**.
 - **Discovery knows more.** It recognises services by patterns and
-  certificate names too, and you can **Edit…** a result before adding it.
+  certificate names too, tries the names of about 1,900 apps under your
+  home domain (so services behind a reverse proxy are found), and you can
+  **Edit…** a result before adding it.
+- **Sites from a file.** Give HOPS your browser's bookmarks, your reverse
+  proxy's settings or an nmap file (**Settings › Discovery › Sites from a
+  file**): it checks the addresses on your home network and offers the
+  ones that answer as tiles.
+- **Admin only dashboards.** Tick **Admin only** in a dashboard's settings
+  and only you, signed in, can see it.
+- **Phones show your dashboards only.** A phone gets a **☰** menu for text
+  size and theme; Settings, editing and signing in need a tablet or
+  computer.
+- **A new Sample** shows off HOPS on five tabs (Home, Homelab, Tiles,
+  Folders and Look), with a small **Admin tools** dashboard beside it.
 - **Search everything.** Search tabs, folders and tiles on every dashboard.
   Every list says *Found n of m* beside its search box.
 - **One editor at a time.** Two browsers never overwrite each other's work,
@@ -93,7 +107,8 @@ import your existing setup, so trying it doesn't mean starting over.
   signed in aren't sent status-check reasons or script details, and request
   sizes are limited.
 - **The same look everywhere.** Links are underlined, a yes/no question is a
-  normal dialog, and on a phone-sized window the edit toolbar folds to icons.
+  normal dialog, every setting has the same layout, and in a narrow window
+  the edit toolbar folds to icons.
 
 See the [Changelog](CHANGELOG.md) for everything.
 
@@ -403,8 +418,12 @@ and [Rolling back from 3.x to 2.2.1](DEPLOY.md#rolling-back-from-3x-to-221).
   themselves on the network, without knocking on any ports. *Light* (the
   default) also knocks on about 65 common ports. *Thorough* knocks on about
   115
-- **Knows about subdomains**: give it your internal domain and it tries
-  common names, so services behind a reverse proxy aren't missed
+- **Knows about subdomains**: give it your home domain and it tries the
+  names of about 1,900 apps under it, so services behind a reverse proxy
+  aren't missed
+- **Sites from a file**: give it your browser's bookmarks, your reverse
+  proxy's settings or an nmap results file, and it checks the addresses on
+  your home network for you
 - **Review before adding**: every scan is a draft. Tick what you want, edit
   names, addresses and icons, and HOPS files them into sensible folders
 - **Re-scans show the difference**: what's new, changed and gone since last
@@ -423,7 +442,8 @@ and [Rolling back from 3.x to 2.2.1](DEPLOY.md#rolling-back-from-3x-to-221).
 
 ### Settings (signed in)
 - Create, duplicate, reorder, rename, export and delete dashboards; put each
-  dashboard's tabs in order (**Tab order**); a **QR code** for each
+  dashboard's tabs in order (**Tab order**); a **QR code** for each; mark a
+  dashboard **Admin only** so only you, signed in, see it
 - **Add to HOPS** bookmark, **Dead links**, **Duplicates** and **Blocked status
   checks**
 - Export one dashboard, or every dashboard in one file with **Export all**.
@@ -438,7 +458,7 @@ and [Rolling back from 3.x to 2.2.1](DEPLOY.md#rolling-back-from-3x-to-221).
 - **Backups**: create, download, upload, restore and clean up, with
   retention rules. A failed backup shows a warning until one succeeds
 - **Global settings**: every server setting, grouped, each with its default.
-  Turn off **Show the edit and Settings buttons when signed out** for a
+  Turn off **Show the edit and Settings buttons to visitors** for a
   tidier bar for people who only view; go to `/settings` on your HOPS
   address to sign in. An installed HOPS app always keeps the gear, since it
   has no address bar
@@ -457,9 +477,10 @@ and [Rolling back from 3.x to 2.2.1](DEPLOY.md#rolling-back-from-3x-to-221).
   installs as a full-screen app and keeps an offline copy. Over plain
   `http://`, it's a home-screen shortcut that opens in a normal browser
   window, with no offline copy. See [HTTPS](DEPLOY.md#https)
-- Editing is hidden on phones (480 pixels wide or narrower). Tablets and
-  foldables can edit, though a mouse is easier. Settings works on a phone
-  once you're signed in
+- A phone (480 pixels wide or narrower) shows your dashboards only, with a
+  **☰** menu for text size and theme. Settings, editing and signing in need
+  a tablet or computer. Tablets and foldables can edit, though a mouse is
+  easier
 
 ### Speed and offline
 - Opening a dashboard loads that dashboard first. The others arrive in the

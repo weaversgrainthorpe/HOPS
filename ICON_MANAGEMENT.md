@@ -70,8 +70,10 @@ separate from the tile's background and text.
 - **Upload icons** and **From address** add your own. They always go into
   **Your icons › Uploads**, here and on **Settings › Icons**, as the line
   under **Upload** says. To move an icon to another category, click its
-  **Edit…** and choose the **Category**. You add, change or delete
-  categories on **Settings › Icons**.
+  **Edit…** and choose the **Category**. To add, change or delete
+  categories, click **Manage categories in Settings › Icons** (under
+  **Category**): it opens that page in a new browser tab with its **Manage
+  categories** dialog open.
 
 Click **Choose** on an icon to use it. The **×** at the top right closes the
 picker.
@@ -121,9 +123,10 @@ remembered in this browser).
 - Deleting an icon that's in use asks *Delete "Name"?* and lists every
   place that uses it: every dashboard, tab, folder and tile, every icon,
   background and Discovery category, and every detector, each with
-  **Locate** (a category opens its list at the bottom of Settings › Icons,
-  Settings › Backgrounds or Settings › Discovery › Detectors; a detector
-  opens Settings › Discovery › Detectors).
+  **Locate** (a category opens the **Manage categories** dialog of Settings ›
+  Icons, Settings › Backgrounds or Settings › Discovery › Detectors, with
+  that category marked; a detector opens Settings › Discovery ›
+  Detectors).
   **Cancel** backs out; **Delete anyway** deletes it, and those places then
   show no icon. If HOPS couldn't check where it is used, it says so, and
   still refuses to delete an icon that is in use: the list then opens.

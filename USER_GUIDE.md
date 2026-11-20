@@ -234,12 +234,12 @@ somewhere else, the last **Save** wins.
 
 A fresh install opens on the **Sample** dashboard, with five tabs:
 
-- **Home**: six tidy folders of well-known public sites (search, news,
-  watch and listen, social, learning), and *My homelab* with made-up
-  examples.
+- **Home**: five tidy folders of well-known public sites (search, news,
+  watch and listen, social, learning), a *My homelab* folder with made-up
+  examples, and a note about the tiles.
 - **Homelab**: a fuller homelab layout (media, network, storage,
-  monitoring). Its addresses are made up (names ending `.lan`), so these
-  tiles don't go anywhere.
+  monitoring, smart home and alerts). Its addresses are made up (names
+  ending `.lan`), so these tiles don't go anywhere.
 - **Tiles**: all five sizes, tiles that open in a new tab, in this tab,
   inside HOPS or ask each time, [home and away](#home-and-away)
   addresses, an SSH tile and a script tile (both made up; a script tile
@@ -298,11 +298,12 @@ dialog. It has four parts:
 - **Settings**: first **Size for new tiles and folders**, the size of the tiles and folders
   you add to this dashboard from now on (*Small* to *Large*; *Medium* by
   default). Tiles and folders you already have keep their size, and so do copies and
-  pastes of them. Then **Admin only** (see below), then per-dashboard versions of a few global settings. Each row
-  shows the global value (*Global setting: …*) until you tick **Different
-  for this dashboard**; **Use the global setting** puts it back. (**Status checks for
-  tiles in this dashboard** is different: it is an **On** / **Off**
-  gate, described under [Status checks](#status-checks).)
+  pastes of them. Then **Admin only** (see below), then **Status checks
+  for tiles in this dashboard** (an **On** / **Off** gate, described under
+  [Status checks](#status-checks)), then per-dashboard versions of a few
+  global settings. Each of those rows shows the global value (*Global
+  setting: …*); tick **Different for this dashboard** to set this
+  dashboard's own value, and untick it to go back to the global setting.
 
   | Row | Global setting it overrides |
   |-----|-----------------------------|
@@ -311,7 +312,7 @@ dialog. It has four parts:
   | **Leave edit mode after** (a tick box, then minutes) | Settings › Global settings › Editing › **Leave edit mode after** |
   | **Moving folder backgrounds** | Settings › Global settings › Look & motion › **Moving folder backgrounds** |
 
-**Admin only** (a tick box; *Hidden from anyone not signed in.*): only you,
+**Admin only** (a tick box, **On** or **Off**; *Hidden from anyone not signed in.*): only you,
 signed in, can see this dashboard. HOPS never sends it to anyone else, so for
 them it isn't in the dashboard menu, `/` opens the first dashboard they can
 see, and its address shows *There's no dashboard at this address, or it's
@@ -323,7 +324,9 @@ menu and in Settings › Dashboards. If you sign out while looking at one, HOPS
 opens the first dashboard visitors can see. A visitor's page that is already
 open loses the dashboard the next time it reads the dashboards again (for
 example when they come back to the browser tab). Exports, duplicates and
-backups keep the mark.
+backups keep the mark. On a screen 480 pixels wide or narrower, Admin only
+dashboards are never shown, even to you (see [Phones, tablets and
+touch](#phones-tablets-and-touch)).
 
 Every row in **Settings** is this dashboard's own; none of them changes
 another dashboard. In edit mode, **Save** in the dialog puts everything in
@@ -623,8 +626,10 @@ address and suggests a **Name** and an **Icon**:
 - a public site it doesn't recognise as an app, such as `google.com` or
   `youtube.com`, gets the site's icon from HOPS's offline set when it has
   one (an address on your own network never gets a guessed icon);
-- otherwise the page's own title is the name, or a name made from the
-  address (`nas.lan` becomes *Nas*).
+- otherwise the page's own icon is offered (it is added to **Settings ›
+  Icons › Discovered** only when you make the tile with it), and the page's
+  own title is the name, or a host name, or a name made from the address
+  (`nas.lan` becomes *Nas*).
 
 Type an address without https:// and HOPS adds it for you.
 
@@ -734,8 +739,10 @@ yet) opens the icon editor:
   **Locate**; you choose **Delete anyway** or **Cancel**). **Upload icons**
   and **From address** always put the picture in **Your icons › Uploads**, as
   the line under **Upload** says. To move one to another category, click its
-  **Edit…**. To add, change (**Edit…**) or delete categories, go to
-  **Settings › Icons** (the link under **Category**).
+  **Edit…**. To add, change (**Edit…**) or delete categories, click
+  **Manage categories in Settings › Icons** (under **Category**): it opens
+  that page in a new browser tab with its **Manage categories** dialog
+  open, so the picker stays as it is.
 - **From address** (in the picker, and in **Settings › Icons**) adds a
   picture from the web: in your browser, right-click the picture and choose
   **Copy image address**, paste it, click **Preview**, then **Add and use**
@@ -804,7 +811,8 @@ line: a tile shows its name in bold and where it is
 icon there and the tile moves under its new icon). A folder, tab or
 dashboard says what it is, with **Locate**. So does a category (icon,
 background or Discovery) or a detector that shows the
-icon: its **Locate** opens the Settings page where it is listed. An icon used in more than five
+icon: its **Locate** opens the Settings page where it is listed (for a
+category, that page's **Manage categories** dialog, with it marked). An icon used in more than five
 places lists the first five, then **Show all 12** (and **Show fewer**). If
 HOPS couldn't work out where icons are used, a red message says so at the
 top, each icon says *where used: unknown*, and nothing is listed.
@@ -1372,7 +1380,7 @@ Pinned to the bottom of the screen while you edit, from left to right:
 | **Save** (Ctrl+S) | Stores your draft. A *Changes saved* message confirms it. |
 
 Save is always at the right-hand end, as in every dialog (Cancel, then the
-main action). At phone width (640 px and narrower) the toolbar's buttons
+main action). In a narrow window (640 px and narrower) the toolbar's buttons
 show only their icons (point at one, or hold it, for its name), except
 Save, which keeps its word. The toolbar wraps onto a second row rather
 than scrolling, so every button, Save above all, stays in view. Notices
@@ -2294,7 +2302,7 @@ Click **Search** or press `/`.
   dashboards too: HOPS goes to that dashboard.
 - It finds tabs by name, and tiles and folders at any depth, by name,
   description, address or host name. A tab result shows the tab icon and
-  its dashboard (for example **Showcase › Shapes**); on **This dashboard**
+  its dashboard (for example **Sample › Folders**); on **This dashboard**
   it shows just the tab's name.
 - Under the switch, chips pick what to show: **All**, **Tabs**,
   **Folders** and **Tiles**. Each chip shows how many results match what
@@ -2305,7 +2313,7 @@ Click **Search** or press `/`.
   or **Enter** turns one on or off; you are then back in the search box.
   This browser remembers your choice. When nothing matches but a type
   you turned off would match, search says so, for example: *No tiles
-  match "shapes" — 1 tab matches (Tabs is off).*
+  match "folders" — 1 tab matches (Tabs is off).*
 - ↑ and ↓ move through the results. **Enter** opens the tile (as a click
   would, including [Home/Away](#home-and-away)), or switches to the tab
   (on another dashboard, HOPS goes there and opens that tab).
@@ -2349,7 +2357,7 @@ home network.
 A bookmark that adds the page you're on to HOPS as a tile.
 
 1. Open **Settings › Dashboards › Add to HOPS bookmark** (in the Settings
-   sidebar, under **Dashboards**; on a phone, the chips at the top), and drag the
+   sidebar, under **Dashboards**; in a narrow window, the chips at the top), and drag the
    **Add to HOPS** button to your browser's bookmarks bar. If your browser
    won't let you drag it, make a new bookmark and paste the code from the
    box below it (**Copy**).
@@ -2822,14 +2830,14 @@ to see the two side by side, **Keep mine** to dismiss the notice, or **Reset
 to built-in** to take the new built-in version. Editing the detector does
 not clear the notice.
 
-**Nothing to match.** Detectors no longer match on favicon hashes (a
-site's icon). A detector of yours that had only those says, under its
+**Nothing to match.** Detectors no longer recognise a service by its site
+icon. A detector of yours that matched only on site icons says, under its
 **Match signatures**: "This detector has nothing to match any more: site
 icons are no longer used. Add another rule or delete it." Scans skip it
 and say so in the scan's warnings. Click **Edit…** to add a rule (page
 text, a title, a header, a pattern or a certificate name), or **Delete**
-to delete it. You can also turn it off (**Turn off**); **Turn on** is refused until
-it has a rule.
+to delete it. You can also turn it off with **Turn off**. **Turn on** is
+refused until it has a rule.
 
 A detector whose stored record is damaged and can't be read is listed
 separately, with **Delete**, rather than disappearing. If a custom detector
@@ -3104,8 +3112,10 @@ towards these numbers.
 ## Settings
 
 The **gear** in the top bar opens Settings. Signed out, any Settings page
-asks for the password first. On a phone, the sections show as a row of
-chips at the top of the page.
+asks for the password first. In a narrow window or on a small tablet (640
+pixels wide or narrower), the sections show as a row of chips at the top of
+the page. On a phone, Settings isn't there: it says *Settings needs a bigger
+screen* (see [Phones, tablets and touch](#phones-tablets-and-touch)).
 
 | Section | Address |
 |---------|---------|
@@ -3113,7 +3123,7 @@ chips at the top of the page.
 | **Icons** | `/settings/icons` |
 | **Backgrounds** | `/settings/backgrounds` |
 | **Global settings** | `/settings/global` |
-| **Discovery** (with **Discovery**, **Detectors**, **Diagnostics**) | `/settings/discovery` |
+| **Discovery** (with **Discovery**, **Sites from a file**, **Detectors**, **Diagnostics**) | `/settings/discovery` |
 | **HOPS helpers** | `/settings/helpers` |
 | **Backups** | `/settings/backups` |
 | **Logs** | `/settings/logs` |
@@ -3150,7 +3160,7 @@ checks](#blocked-status-checks).
 ### Global settings
 
 Every server setting, on one page, in groups. The settings sidebar (or the
-chips on a phone) jumps to each group. Each setting shows its default and
+chips in a narrow window) jumps to each group. Each setting shows its default and
 its allowed range, with units. Most apply as soon as you save; the few
 marked **Applies after restart** apply the next time HOPS starts. Settings
 marked **Default for dashboards** are what each dashboard uses unless it
@@ -3553,10 +3563,17 @@ they always showed as their folder tile anyway). A few things do change:
   next to them move down as when you resize in edit mode, and a notice
   lists each one, until you dismiss it.
 - **The page navigator** of a folder that pages has the new look
-  (« ‹ 1 2 3 › »). Settings left over from HOPS 2
-that nothing uses any more (an old folder's `collapsed`, `displayStyle` and
-`width`, and a tile's `_sourceGroupId`) are cleared; the protected backup
-below keeps the originals.
+  (« ‹ 1 2 3 › »).
+- **Settings left over from HOPS 2** that nothing uses any more (an old
+  folder's `collapsed`, `displayStyle` and `width`, and a tile's
+  `_sourceGroupId`) are cleared; the protected backup below keeps the
+  originals.
+- **The 3.2 Sample and Admin tools** are added once, beside your own
+  dashboards (see [The Sample](#the-sample)).
+- **Everyone is signed out once** (see [Password and
+  sessions](#password-and-sessions)).
+- **The icon category *Found on your network* is now *Discovered*** (see
+  [Icons](#icons)).
 
 Just before it converts anything, HOPS takes a **protected backup**, named
 `hops-backup-<date>_pre-3.2-upgrade.db`. It is never deleted
@@ -3796,7 +3813,7 @@ Each one links to the full reference above.
 | [9](#tour-9-dead-links) | Every link tested in one click | 3 |
 | [10](#tour-10-backups) | A backup of everything, kept somewhere safe | 3 |
 | [11](#tour-11-on-your-phone) | HOPS on your phone's home screen | 5 |
-| [12](#tour-12-the-32-extras) | Dates in the style you like, and a look at the 3.2 lists and picture chooser | 5 |
+| [12](#tour-12-the-32-extras) | Dates in the style you like, the 3.2 lists and picture chooser, and your sites from a file | 5 |
 
 Sign in first (the **gear**, or the **pencil** on a dashboard). Unless a
 part says otherwise, remember that in edit mode nothing is kept until you
@@ -3810,8 +3827,9 @@ a time.
 Open the **Sample** (the dashboard name in the middle of the top bar is a
 menu of your dashboards).
 
-1. **Home** tab: well-known public sites in six tidy folders. The note at
-   the bottom says how to find your own sites.
+1. **Home** tab: well-known public sites in five tidy folders, and a *My
+   homelab* folder of made-up examples. The note says how to find your own
+   sites.
 2. **Homelab** tab: what a fuller homelab looks like. Its addresses are made
    up, so these tiles don't go anywhere; just look.
 3. **Tiles** tab: all five sizes, and tiles that open in different ways.
@@ -3826,9 +3844,13 @@ menu of your dashboards).
 7. Click **Search** (or press `/`) and type part of a name: it finds
    tiles and folders at any depth on this dashboard. Press **Enter** to
    open one.
+8. Open the dashboard menu again: **Admin tools** has a small *Admin only*
+   mark. Only you see it while you're signed in; visitors never do (see
+   [A dashboard's own settings](#a-dashboards-own-settings)).
 
-Done with it? Delete it on **Settings › Dashboards**, or keep it to look
-back at. A [factory reset](#factory-reset) brings it back. More: [The
+Done with them? Delete the Sample and Admin tools on **Settings ›
+Dashboards**, or keep them to look back at. A [factory reset](#factory-reset)
+brings them back. More: [The
 Sample](#the-sample).
 
 ### Tour 2: Tabs
@@ -4051,8 +4073,9 @@ reached](#when-hops-cant-be-reached).
 
 ### Tour 12: The 3.2 extras
 
-*About 3 minutes. You get: dates in the style you like, and a look at how
-3.2's lists and picture chooser work.*
+*About 5 minutes. You get: dates in the style you like, a look at how
+3.2's lists and picture chooser work, and your own sites found from a
+file.*
 
 1. Open **Settings › Global settings** and go to **Look & motion**. Under
    **Date and time style**, pick another style (each choice shows the time
@@ -4067,7 +4090,14 @@ reached](#when-hops-cant-be-reached).
    address** adds a picture by its web address. Close the list with its
    **×**, click **Cancel** in the Edit icon dialog, then **Cancel** in the
    tile dialog, and leave edit mode.
-More: [Dates and times](#dates-and-times) and [Icons](#icons).
+4. Open **Settings › Discovery › Sites from a file**. If you have your
+   browser's bookmarks saved as a file (or your reverse proxy's settings
+   file), click **Upload a file** and choose it. HOPS checks only the
+   addresses on your home network; when it has finished, click **See what
+   was found** to add the ones that answered as tiles.
+
+More: [Dates and times](#dates-and-times), [Icons](#icons) and [Sites from
+a file](#sites-from-a-file).
 
 That's the tour. Everything else is in the sections above; the
 [Contents](#contents) at the top lists them all.

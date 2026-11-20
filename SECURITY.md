@@ -85,7 +85,7 @@ What protects the admin side:
 What protects the browser:
 
 - **Content Security Policy.** HOPS's pages run only HOPS's own scripts: no
-  inline scripts except its own fingerprinted start-up script, and no
+  inline scripts except its own start-up script, allowed by its exact hash, and no
   `eval`. Pages can only fetch from HOPS itself (and the Iconify icon
   service, for icons outside the offline set). Other sites can't frame HOPS.
 - **Uploaded files are sandboxed.** Uploaded icons and backgrounds,
@@ -123,6 +123,12 @@ What protects the network HOPS sits on:
   helper's link aren't encrypted. See
   [Why it works this way](USER_GUIDE.md#why-it-works-this-way) and
   [The HOPS helper's security model](#the-hops-helpers-security-model).
+- **Sites from a file reads addresses only.** In **Settings › Discovery ›
+  Sites from a file**, HOPS keeps only the addresses it finds, never the
+  file, and drops any user name, password or `?…` part of an address. It
+  contacts only addresses on your home network or home domain; public sites
+  in the file are counted and forgotten. See
+  [Sites from a file](USER_GUIDE.md#sites-from-a-file).
 - **No telemetry.** HOPS never contacts its author or any other service on
   its own (the one exception you trigger yourself: **Check now** in About
   HOPS asks GitHub for the latest version). See [TENETS.md](TENETS.md#10-no-telemetry-fully-offline-capable).

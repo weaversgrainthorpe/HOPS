@@ -43,8 +43,12 @@ picker and message in HOPS look and read the same.
   adds them once, beside your own dashboards.
 - **One way to choose a picture.** One icon editor, one list for icons and
   one for backgrounds, **From address** for both, and your own categories.
-- **Discovery recognises more,** by patterns and certificate names, and you
-  can edit a result before adding it.
+- **Discovery recognises more,** by patterns and certificate names, tries
+  about 1,900 app names under your home domain, can check the sites listed
+  in a file (your bookmarks, for example), and you can edit a result before
+  adding it.
+- **Admin only dashboards,** seen only by you, signed in, and **phones that
+  show your dashboards only.**
 - **Only one browser edits a dashboard at a time,** so nobody overwrites
   anyone.
 - **Listen on** and **Port** are checked before they're saved, and **Restart
@@ -117,7 +121,7 @@ picker and message in HOPS look and read the same.
 - **Tick boxes.** Point at a tile or folder in edit mode and a round tick
   box appears in its corner; on a touch screen they are always there. Once
   you tick one, all of them show. A plain click still selects just one, as
-  before. **Select** in a right-click menu ticks without Ctrl-click.
+  before. **Tick** in a right-click menu ticks without Ctrl-click.
 - **One bar of actions:** *N selected*, **Cut**, **Copy**, **Paste**,
   **Move or copy to…**, **Make a folder**, **Size ▾**, **Status checks ▾**,
   **Fit to contents** (with a folder ticked), **Delete** and **Clear
@@ -126,9 +130,9 @@ picker and message in HOPS look and read the same.
 - **Delete once.** One question names what goes, and one **Undo** brings
   it all back, ticked again, ready for your next action. Every bar action,
   and every group drop, is one **Undo** step.
-- **Select everything on …** (a tab's or a folder's right-click menu) ticks
-  everything directly inside it, and says how many of them aren't on
-  screen.
+- **Select everything on …** (a tab's right-click menu) and **Select
+  everything in …** (a folder's) tick everything directly inside it, and say
+  how many of them aren't on screen.
 - **Size ▾** and **Status checks ▾** act on every ticked tile, including the
   tiles inside a ticked folder, and say what they skipped and why.
 - **Make a folder** puts the ticked tiles and folders in a new folder where
@@ -274,8 +278,9 @@ picker and message in HOPS look and read the same.
   Edit mode marks any place whose picture is missing.
 - **The name and icon are suggested from the Address.** Type a link tile's
   address (`https://` is added for you) and HOPS suggests a name and an
-  icon: from a known app, the site's own icon, or the page's title, saved
-  once into **Discovered**. It never replaces what you typed, and always
+  icon: a known app's, a built-in icon for a well-known public site, or the
+  page's own icon (saved into **Discovered** when you make the tile), and
+  the page's title as the name. It never replaces what you typed, and always
   says what it did. If HOPS couldn't get or read the site's icon, it says
   so.
 - **No icon:** a link or SSH tile can be text only. **A note can have an
@@ -308,8 +313,6 @@ picker and message in HOPS look and read the same.
   names of about 1,900 apps under it (every app HOPS has an icon for), not
   about 120, gives each site it finds that app's icon, and if it runs out
   of time it says how many names it checked.
-- Detectors no longer match on favicon hashes. A detector that only had
-  those says so on Settings › Discovery › Detectors.
 - **Edit… on a result** opens the tile dialog before you add it, and
   **Add *n* to dashboard** replaces *Promote*. Each category's tiles go in a
   folder named after it.
@@ -406,7 +409,11 @@ picker and message in HOPS look and read the same.
 - **After a restore, Settings › Backups shows what really happened,** and a
   restore that is still waiting has **Restart HOPS now** beside **Cancel the
   restore**.
-- **The Sample shows all five tile sizes.**
+- **A new Sample:** the **Sample** dashboard has five tabs (Home, Homelab,
+  Tiles, Folders and Look), and a small **Admin tools** dashboard beside it
+  is marked Admin only. An upgrade adds both once, beside your own (as
+  *Sample 3.2* and *Admin tools 3.2* if those names are taken); a factory
+  reset brings them back.
 - **The new HOPS icon:** the HOPS rabbit under three hop cones. Reinstall
   HOPS on your phone to get it.
 - **A smaller download:** about 62 MB instead of 91 MB (for a 64-bit PC).
@@ -436,8 +443,13 @@ picker and message in HOPS look and read the same.
   notice, and the connection dot shows *HOPS is slow to answer* in amber,
   with **Retry**, when HOPS answers late.
 - **Settings pages** share one layout, and the browser tab names the page.
-- **On a phone-sized window** the edit toolbar folds to icons and keeps
-  **Save** in view.
+  Every setting, on Global settings and in Edit dashboard › Settings, has
+  the same row: its name and what it does on the left, its control on the
+  right.
+- **Sliders** are compact, with a word at each end and a hint close to the
+  track, and every background option says what it does.
+- **In a narrow window** the edit toolbar folds to icons and keeps **Save**
+  in view.
 
 ### Fixed
 
@@ -479,6 +491,9 @@ picker and message in HOPS look and read the same.
   instead.
 - The separate Dashboard order page: the Dashboards list orders them (its
   old address opens the list).
+- Detectors no longer recognise a service by its site icon (the favicon
+  hash). A detector of yours that matched only that says so on Settings ›
+  Discovery › Detectors, and scans skip it until you add another rule.
 
 ### Security
 

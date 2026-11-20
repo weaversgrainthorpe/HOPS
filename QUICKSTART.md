@@ -153,8 +153,8 @@ the toolbar (or press Ctrl+Z) and try again, holding a little longer.
 The code holds the address you are using HOPS on right now. If you opened
 HOPS as `localhost`, open it once by the server's network address (for
 example `http://192.168.1.20:8080`) and show the QR code from there, so
-your phone can reach it. Phones are for viewing: on a phone, the pencil
-is hidden.
+your phone can reach it. A phone shows your dashboards only: to change
+them, use a tablet or computer.
 
 That's it: a live dashboard in about 15 minutes.
 
