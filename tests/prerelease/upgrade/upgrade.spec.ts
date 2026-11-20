@@ -44,6 +44,8 @@ const WIDTHS = [1920, 1280, 1024];
 const HEIGHT = 1080;
 /** Captures of one tab before it is declared never stable (the test then fails). */
 const MAX_CAPTURES = 10;
+/** The least time between the two identical captures that make a capture stable (see shootAll). */
+const SETTLE_MS = 400;
 const PASSWORD_OLD = 'admin';
 const PASSWORD = 'TestPass123!';
 const FIX_V3 = path.join(HERE, 'fixtures/v3-layouts.json');
@@ -238,7 +240,7 @@ async function importOk(api: Api, file: string, candidate = false): Promise<any>
 // ---------------------------------------------------------------- screenshots
 
 /** A capture, and the tab-level items' boxes as drawn on its canvas (relative to it, px; B4's check). */
-interface Shot { key: string; png: Buffer; rects?: Record<string, ItemBox>; /** B5: the capture before any mask (each comparison masks it afresh). */ raw?: Buffer; /** B8: the capture as taken (every comparison masks from it afresh). */ orig?: Buffer; /** B5: this comparison masks a 3.1 page bar that spills past its box (anti-aliasing allowance on). */ b5Spill?: boolean }
+interface Shot { key: string; png: Buffer; rects?: Record<string, ItemBox>; /** B5: the capture before any mask (each comparison masks it afresh). */ raw?: Buffer; /** B8: the capture as taken (every comparison masks from it afresh). */ orig?: Buffer; /** B9: a preset picture is drawn on this tab (a page, tab or folder background). */ presetBg?: boolean; /** B5: this comparison masks a 3.1 page bar that spills past its box (anti-aliasing allowance on). */ b5Spill?: boolean }
 /** A tab-level item as drawn (canvas px); a folder also has the height of its bottom chrome (from the bottom
  *  of its body's content — the top of its page bar if it has one — to its bottom edge) and the ids drawn
  *  on its page, in order. */
@@ -410,11 +412,16 @@ async function shootAll(
 				// (at most MAX_CAPTURES, logged when more than two were needed). This only waits; the
 				// comparison with the baseline below stays byte-exact.
 				// A page that never settles fails here, naming the tab (a time-varying element is reported, never hidden).
+				// The two identical captures are SETTLE_MS apart (Task 107): 3.2's motion rule (Task 74, b45b47af) gives
+				// every element a 0.01 ms transition under reduced motion, so a page just loaded has its items briefly in
+				// compositor layers, whose rounded corners Chromium anti-aliases up to 3 levels differently; that is
+				// gone within 250 ms (measured), and two captures two frames apart can both still be in it.
 				const grab = () => page.screenshot({ fullPage: true, clip: { x: at.x, y: at.y, width: at.w, height: at.h }, animations: 'disabled', caret: 'hide' });
 				let png = await grab();
 				let tries = 1;
 				for (;;) {
 					await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+					await page.waitForTimeout(SETTLE_MS);
 					const again = await grab();
 					tries++;
 					if (again.equals(png)) break;
@@ -494,7 +501,21 @@ async function shootAll(
 					}
 					return out;
 				});
-				shots.push({ key: `${d.path}|${t.name}|${vw}`, png, rects });
+				// B9: is a preset picture (/presets/…) drawn on this tab — a page, tab or folder background?
+				const presetBg = await page.evaluate(() => {
+					const seen = (e: Element) => {
+						const r = e.getBoundingClientRect();
+						if (r.width < 1 || r.height < 1) return false;
+						for (let x: Element | null = e; x; x = x.parentElement) {
+							const cs = getComputedStyle(x);
+							if (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) === 0) return false;
+						}
+						return true;
+					};
+					return [...document.querySelectorAll('*')].some((e) => /\/presets\//.test(getComputedStyle(e).backgroundImage) && seen(e)) ||
+						[...document.images].some((i) => /\/presets\//.test(i.currentSrc || i.src) && seen(i));
+				});
+				shots.push({ key: `${d.path}|${t.name}|${vw}`, png, rects, presetBg });
 				// Listed items draw the NEW colours (before anything is forced): checked on the computed style.
 				const here = (verify ?? []).filter((a) => a.where === `${d.path}|${t.name}`);
 				if (here.length) {
@@ -534,6 +555,8 @@ let diffPage: Page | null = null;
  * pixel is counted and printed.
  */
 const AA_LEVELS = 2;
+/** B9: the most a pixel may differ, per channel, on a tab where a preset picture is drawn (see ACCEPTED_RULES.B9). */
+const B9_LEVELS = 4;
 let aaTol = 0;
 let aaTolerated = 0;
 
@@ -618,12 +641,18 @@ async function compare(name: string, base: { shots: Shot[]; layout: string }, ca
 		// builds draw them) may a pixel differ by up to B6_AA_LEVELS; everywhere else B5's rule holds.
 		const b6Tab = !!b5 && a.key.startsWith('/below-one-item|');
 		const regions = b6Tab ? b6TileRegions(a, b) : [];
-		const tol = a.b5Spill ? AA_LEVELS : 0;
+		const b9 = !!b5 && !!a.presetBg && !!b.presetBg;
+		if (b9) {
+			const where = a.key.slice(0, a.key.lastIndexOf('|'));
+			const item = `a preset picture is drawn on this tab (WebP since f815b799): every pixel may differ by up to ${B9_LEVELS} levels`;
+			if (!b5!.some((x) => x.where === where && x.item === item)) b5!.push({ where, rule: 'B9', item, expect: { kind: 'placed', id: '' } });
+		}
+		const tol = Math.max(a.b5Spill ? AA_LEVELS : 0, b9 ? B9_LEVELS : 0);
 		const d = await rgbaDiff(a.png, b.png, tol, regions);
 		if (d.pixels === 0) {
 			// The same RGBA, encoded differently — or, under B5's / B6's allowance, anti-aliasing only (counted).
 			for (const [where, px] of Object.entries(d.perRegion ?? {})) {
-				if (where === '(elsewhere)') result(`B5 ${name} ${a.key}: anti-aliasing allowance: ${px} px outside the masked page bar(s) differ by 1..${AA_LEVELS} levels (none by more)`);
+				if (where === '(elsewhere)') result(b9 ? `B9 ${name} ${a.key}: a preset picture on this tab: ${px} px differ by 1..${tol} levels (none by more)` : `B5 ${name} ${a.key}: anti-aliasing allowance: ${px} px outside the masked page bar(s) differ by 1..${AA_LEVELS} levels (none by more)`);
 				else result(`B6 ${name} ${a.key}: anti-aliasing allowance: ${px} px in tile ${where} differ by ${tol + 1}..${B6_AA_LEVELS} levels (none by more)`);
 			}
 			continue;
@@ -790,9 +819,11 @@ async function maskB8(name: string, a: Shot, b: Shot, sink: Accepted[]): Promise
 	});
 	const place = (s: Shot) => ids.flatMap((id) => {
 		const it = s.rects![id];
+		// 1 px more each side: a mini tile's edge is anti-aliased into the pixel next to its box (seen on
+		// /sample Shapes at 1920: one column, 34 px, next to the preview), still within the item.
 		return rel(id).map((r) => {
-			const x0 = Math.max(it.x, it.x + r.x), y0 = Math.max(it.y, it.y + r.y);
-			const x1 = Math.min(it.x + it.w, it.x + r.x + r.w), y1 = Math.min(it.y + it.h, it.y + r.y + r.h);
+			const x0 = Math.max(it.x, it.x + r.x - 1), y0 = Math.max(it.y, it.y + r.y - 1);
+			const x1 = Math.min(it.x + it.w, it.x + r.x + r.w + 1), y1 = Math.min(it.y + it.h, it.y + r.y + r.h + 1);
 			return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
 		}).filter((r) => r.w > 0 && r.h > 0);
 	});
@@ -845,7 +876,8 @@ const ACCEPTED_RULES = {
 	B5: 'Page navigator format (Jonathan, 2026-11-07): the page bar of a tab folder that pages shows the « ‹ … x y z … › » navigator (at most 3 numbers around the current page; « ‹ › » only where there is a page that way). Proved per shot: a 3.1 tab folder pages in it (3.1 draws its page bar) and the candidate draws that folder\'s page bar at the same height; ONLY those page-bar rectangles (the bar as drawn, its buttons included) are masked (one solid colour in both captures), and every other pixel must be identical (or explained by B1–B4) — except anti-aliasing: on a tab where a masked 3.1 bar spills past its own box (a narrow box) at any width, Chromium anti-aliases the rounded corners near it differently once the bar\'s content changes, so there a pixel outside the mask may differ by at most 2 levels per channel (counted and printed per shot); any pixel off by more fails.',
 	B6: 'No "too small" note (R5, batch D2 fix round 1): a tab folder box stored below one item (only an old save served smaller than any import allows — the /below-one-item fixture) no longer shows 3.1\'s red "Too small to show its contents" note in place of its page: 3.2 draws its item smaller inside the box and names it in a note (or, with no room in its body, in its title bar). Proved per shot: ONLY those boxes (bo-a .. bo-d, the union of each as both builds draw it, everything in it that paints included — 3.1\'s note and controls spill past such a box) are masked in both captures, and every other pixel must be identical — except anti-aliasing: the icon strokes of the tiles below those boxes ("Under A–D") are anti-aliased differently at 1280 once 3.1\'s red note above them is gone, so ONLY inside those tiles\' rectangles (as both builds draw them) may a pixel differ by up to 92 levels per channel (counted and printed per tile; reviewed as icon strokes only, 0 at 1024 and 1920); every other pixel of the tab keeps B5\'s rule, and any pixel off by more fails.',
 	B7: 'The page always keeps its scrollbar\'s room (Task 38, bd931ce4, owner ruling 2026-11-15: edit mode on or off moves nothing sideways): html { scrollbar-gutter: stable }, so on a screen with classic scrollbars (this headless Chromium: 15 px) the page, and so every tab\'s grid, is that much narrower than 3.1 drew it on a page that does not scroll. Proved by drawing 3.1.0 with exactly that one declaration added (B7_CSS, on the older build\'s captures only): both then lay out on the same width, and every other pixel must be identical (or explained by B1-B6). The candidate is drawn as it is.',
-	B8: 'A closed folder\'s preview draws its items as mini tiles (0118fe75 "a closed folder\'s preview draws its items as mini tiles", 4f24e2e5 "mini folders edged"; coordinator ruling, Task 107 Q1), where 3.1 drew bare icons. Proved per shot (maskB8): ONLY each closed folder\'s preview (.preview-wrap and everything in it that paints, the union of how both builds draw it, within its item) is masked in both captures, and only where both builds draw the same number of previews in that item; every other pixel of that folder and the tab must be identical (or explained by B1-B7).',
+	B8: 'A closed folder\'s preview draws its items as mini tiles (0118fe75 "a closed folder\'s preview draws its items as mini tiles", 4f24e2e5 "mini folders edged"; coordinator ruling, Task 107 Q1), where 3.1 drew bare icons. Proved per shot (maskB8): ONLY each closed folder\'s preview (.preview-wrap and everything in it that paints, the union of how both builds draw it, 1 px more each side for its edges\' anti-aliasing, within its item) is masked in both captures, and only where both builds draw the same number of previews in that item; every other pixel of that folder and the tab must be identical (or explained by B1-B7).',
+	B9: 'Preset pictures are stored as WebP q80 (f815b799, Task 32 item 1, "presets as WebP q80, each picture stored once"; coordinator ruling, Task 107 Q3), where 3.1 served the JPEG: the same picture, re-encoded, about 1 level per channel different (e.g. (33,28,61) vs (32,27,60)), and it shows through every see-through tile and folder. Proved per shot: on a tab where BOTH builds draw a preset picture (/presets/…: a page, tab or folder background, as drawn in the page), every pixel may differ by at most ' + 4 + ' levels per channel (counted and printed); any pixel off by more fails. On every other tab nothing changes.',
 	B2: 'Auto picks white or black by APCA (not WCAG 2), and Auto\'s pick draws the colour moved toward black (white text) / white (black text) only as far as that text needs to reach 4.5:1 (option A). Changes the text and the drawn fill of a coloured tile, tab or (non-outlined) folder whose pick switched or whose colour is moved; and a folder whose explicit Light / Dark is not Auto\'s pick keeps its stored colour with its panels shaded keeping THAT text readable (fix round 1, I1), where 3.1 shaded them for its own Auto text.'
 } as const;
 type AcceptedRule = keyof typeof ACCEPTED_RULES;
@@ -1111,7 +1143,8 @@ async function explainB4(restored: string[], base: { shots: Shot[] }, cand: { sh
 		const width = Number(key.slice(key.lastIndexOf('|') + 1));
 		const where = key.slice(0, key.lastIndexOf('|'));
 		const a = base.shots.find((s) => s.key === key), b = cand.shots.find((s) => s.key === key);
-		aaTol = a?.b5Spill ? AA_LEVELS : 0;
+		const b9 = !!a?.presetBg && !!b?.presetBg;
+		aaTol = Math.max(a?.b5Spill ? AA_LEVELS : 0, b9 ? B9_LEVELS : 0);
 		aaTolerated = 0;
 		if (!a?.rects || !b?.rects || !(width < 1920) || !Object.keys(b.rects).some((id) => saved.has(id))) { remaining.push(line); continue; }
 		// A row is 25.33 px at 1280, so a move may be a fraction of a pixel: then it is drawn again at a
@@ -1123,7 +1156,7 @@ async function explainB4(restored: string[], base: { shots: Shot[] }, cand: { sh
 		const out = await diffOutside(a.png, b.png, boxes);
 		if (out.n) why.push(`${out.n} px outside every item differ (first at ${out.first})`);
 		else result(`B4 ${key}: outside every item, ${out.area} px compared, 0 differ`);
-		if (aaTolerated) result(`B5 B4 ${key}: anti-aliasing allowance: ${aaTolerated} px differ by 1..${AA_LEVELS} levels (none by more)`);
+		if (aaTolerated) result(`${b9 ? 'B9' : 'B5'} B4 ${key}: ${b9 ? 'a preset picture on this tab' : 'anti-aliasing allowance'}: ${aaTolerated} px differ by 1..${aaTol} levels (none by more)`);
 		aaTol = 0;
 		if (why.length) { problems.push(`B4 ${key}: ${why.join('; ')}`); continue; }
 		for (const t of shorter) items.push({ where, rule: 'B4', item: `folder ${t.id} at its saved size, ${t.shrank.toFixed(1)} px shorter than 3.1 drew it at ${width}; its title bar and its items at their size are 3.1's picture, the rest paged or named in its notes`, expect: { kind: 'placed', id: t.id } });
@@ -1476,6 +1509,7 @@ for (const src of SOURCES) {
 		const seed = await seedFor(src.name);
 		const base = await importAndShoot(browser, '3.1.0', seed.exportFile, `import-${src.name}`);
 		const cand = await importAndShoot(browser, 'new', seed.exportFile, `import-${src.name}`, undefined, base.places);
+		alignIds(base, cand, `import-${src.name}`);
 		const bad = await compare(`import-${src.name}`, base, cand, cand.accepted!.items);
 		const restored0 = await compare(`import-${src.name}-restored`, base, cand.restored!, cand.accepted!.items);
 		const b4 = await explainB4(restored0, base, cand.restored!, cand.saved!);
@@ -1485,6 +1519,66 @@ for (const src of SOURCES) {
 		result(`by import ${src.name}: ${base.shots.length} shots, ${bad.length} differ`);
 		expect(judge(`by import ${src.name}`, bad, restored, cand.accepted!), `by import ${src.name}: every screenshot pixel-identical but for the accepted differences`).toEqual([]);
 	});
+}
+
+/** The compared dashboards with their whole trees, as stored, in listTabs' order (by path). */
+async function comparedTrees(): Promise<any[]> {
+	const cfg = (await (await new Api().call('GET', '/api/config')).json()) as any;
+	const out: any[] = [];
+	for (const d of cfg.dashboards ?? []) {
+		if (!compared(d)) continue;
+		let tabs = d.tabs;
+		if (!tabs) {
+			const full = (await (await new Api().call('GET', `/api/config/dashboard/${encodeURIComponent(d.id)}`)).json()) as any;
+			tabs = full.tabs ?? full.dashboard?.tabs;
+		}
+		out.push({ id: d.id, name: d.name, path: d.path, tabs: [...(tabs ?? [])].sort((a: any, b: any) => a.order - b.order) });
+	}
+	return out.sort((a, b) => a.path.localeCompare(b.path));
+}
+
+/**
+ * An import renames an id that clashes with one the build already has (Task 97: 3.1.0's fresh install has its old
+ * Sample, so its import of the 3.1 Sample stores "sample-fa-1"; the candidate's fresh install has the 3.2 Sample
+ * instead, so it keeps "sample-fa"). The same imported item is then drawn under a different id in each build.
+ * Pair the two builds' imported dashboards node by node — same path, tab names, tree position, kind and name, or
+ * the test fails naming the mismatch — and rename the baseline's ids in its captures' boxes to the candidate's.
+ * Nothing else is touched: every pixel is still compared.
+ */
+function alignIds(base: { shots: Shot[]; trees?: any[] }, cand: { trees?: any[] }, label: string): void {
+	const a = base.trees ?? [], b = cand.trees ?? [];
+	const map = new Map<string, string>();
+	const problems: string[] = [];
+	expect(a.map((d) => d.path), `${label}: the same imported dashboards`).toEqual(b.map((d) => d.path));
+	const walk = (x: any[], y: any[], where: string) => {
+		if (x.length !== y.length) { problems.push(`${where}: ${x.length} vs ${y.length} items`); return; }
+		x.forEach((n, i) => {
+			const m = y[i];
+			if (n.kind !== m.kind || (n.name ?? '') !== (m.name ?? '')) { problems.push(`${where}[${i}]: ${n.kind} "${n.name}" vs ${m.kind} "${m.name}"`); return; }
+			if (n.id !== m.id) map.set(n.id, m.id);
+			walk(n.content?.children ?? [], m.content?.children ?? [], `${where}[${i}] "${n.name}"`);
+		});
+	};
+	a.forEach((d, i) => {
+		const e = b[i];
+		expect(d.tabs.map((t: any) => t.name), `${label}: ${d.path} has the same tabs`).toEqual(e.tabs.map((t: any) => t.name));
+		d.tabs.forEach((t: any, j: number) => walk(t.root?.children ?? [], e.tabs[j].root?.children ?? [], `${d.path}|${t.name}`));
+	});
+	expect(problems, `${label}: both builds stored the same imported tree`).toEqual([]);
+	if (!map.size) return;
+	const to = (id: string) => map.get(id) ?? id;
+	for (const s of base.shots) {
+		if (!s.rects) continue;
+		const r: Record<string, ItemBox> = {};
+		for (const [id, box] of Object.entries(s.rects)) {
+			const nb: any = { ...box };
+			if (Array.isArray(nb.kids)) nb.kids = nb.kids.map(to);
+			if (nb.inside) nb.inside = Object.fromEntries(Object.entries(nb.inside).map(([k, v]) => [to(k), v]));
+			r[to(id)] = nb;
+		}
+		s.rects = r;
+	}
+	result(`${label}: ${map.size} imported id(s) stored under another id by 3.1.0 (it already had them) matched to the candidate's by tree position, kind and name`);
 }
 
 async function importAndShoot(browser: Browser, which: '3.1.0' | 'new', file: string, label: string, served?: ServedSizes, base31?: Places) {
@@ -1511,10 +1605,12 @@ async function importAndShoot(browser: Browser, which: '3.1.0' | 'new', file: st
 	}
 	const shots = await shootAll(browser, `${which} ${label}`, undefined, accepted?.items, served);
 	const places = which === '3.1.0' ? await tabPlaces() : undefined;
-	let extra: { restored?: { shots: Shot[]; layout: string }; accepted?: { css: string; items: Accepted[] }; places?: Places; saved?: Map<string, ServedFolder> } = { places };
+	// The imported dashboards as stored (for alignIds: an import renames ids that clash with the build's own).
+	const trees = await comparedTrees();
+	let extra: { restored?: { shots: Shot[]; layout: string }; accepted?: { css: string; items: Accepted[] }; places?: Places; saved?: Map<string, ServedFolder>; trees?: any[] } = { places, trees };
 	if (accepted) {
 		// B4's saved sizes: what the restored pass is served (the same `served` sizes and B3 placements).
-		extra = { accepted, saved: await servedBoxes(served, b3!.places), restored: await shootAll(browser, `${which} ${label}, 3.1.0 colours forced on the accepted items, B3's at their 3.1 places`, accepted.css, undefined, served, b3!.places) };
+		extra = { trees, accepted, saved: await servedBoxes(served, b3!.places), restored: await shootAll(browser, `${which} ${label}, 3.1.0 colours forced on the accepted items, B3's at their 3.1 places`, accepted.css, undefined, served, b3!.places) };
 	}
 	skipIds = new Set();
 	await stop();
@@ -1526,6 +1622,7 @@ async function importAndShoot(browser: Browser, which: '3.1.0' | 'new', file: st
 test('the v2 fixture imported directly draws exactly as 3.1.0 draws it', async ({ browser }) => {
 	const base = await importAndShoot(browser, '3.1.0', FIX_V2, 'import-v2-fixture');
 	const cand = await importAndShoot(browser, 'new', FIX_V2, 'import-v2-fixture', undefined, base.places);
+	alignIds(base, cand, 'import-v2-fixture');
 	const bad = await compare('import-v2-fixture', base, cand, cand.accepted!.items);
 	const restored0 = await compare('import-v2-fixture-restored', base, cand.restored!, cand.accepted!.items);
 	const b4 = await explainB4(restored0, base, cand.restored!, cand.saved!);
@@ -1544,6 +1641,7 @@ test('the v2 fixture imported directly draws exactly as 3.1.0 draws it', async (
 test('boxes below one item draw exactly as 3.1.0 draws them, but for B6 inside those boxes', async ({ browser }) => {
 	const base = await importAndShoot(browser, '3.1.0', FIX_BELOW, 'import-below-one-item', BELOW_ONE_ITEM);
 	const cand = await importAndShoot(browser, 'new', FIX_BELOW, 'import-below-one-item', BELOW_ONE_ITEM, base.places);
+	alignIds(base, cand, 'import-below-one-item');
 	const bad = await compare('import-below-one-item', base, cand, cand.accepted!.items);
 	const restored0 = await compare('import-below-one-item-restored', base, cand.restored!, cand.accepted!.items);
 	const b4 = await explainB4(restored0, base, cand.restored!, cand.saved!);
