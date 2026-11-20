@@ -392,7 +392,8 @@
         {@const dashboard = byId.get(id)}
         {#if dashboard}
           <button class="dashboard-info" onclick={() => openDashboard(dashboard)} title="Open dashboard">
-            <span class="row-title">{dashboard.name}</span>
+            <!-- Admin only (Task 93): the small mark beside the name. -->
+            <span class="row-title">{dashboard.name}{#if dashboard.adminOnly === true}{' '}<span class="badge badge--neutral" data-admin-only>Admin only</span>{/if}</span>
             <p class="path">{dashboard.path}</p>
             <p class="meta">{dashboard.tabs.length} {dashboard.tabs.length === 1 ? 'tab' : 'tabs'}</p>
           </button>

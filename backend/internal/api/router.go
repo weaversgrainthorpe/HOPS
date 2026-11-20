@@ -520,7 +520,8 @@ func (r *Router) setupRoutes() {
 	// Intentionally public — the SPA polls this for tile colour indicators
 	// before login so a viewer landing on a public dashboard sees status
 	// dots immediately. Entry IDs are random UUIDs from the user's own
-	// config, so this is not a data-leak surface. Don't "tighten" it
+	// config, so this is not a data-leak surface; an Admin only dashboard's
+	// tiles answer a viewer as unknown ids (admin_only.go). Don't "tighten" it
 	// without re-reading the dashboard-render path.
 	r.handle("/api/status/", r.handleGetStatus)
 	// The same answers for many tiles in one request (the page's poll): the

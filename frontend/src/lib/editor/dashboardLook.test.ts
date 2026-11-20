@@ -25,3 +25,21 @@ describe('dashboard settings in the look (audit #3)', () => {
     });
   });
 });
+
+describe('Admin only in the look (Task 93)', () => {
+  it('on is stored as adminOnly: true, off as no key; unchanged (or left out) is the same object', () => {
+    const a = d();
+    expect(withLook(a, { adminOnly: false })).toBe(a);
+    expect(withLook(a, {})).toBe(a);
+    const on = withLook(a, { adminOnly: true });
+    expect(on).not.toBe(a);
+    expect(on.adminOnly).toBe(true);
+    expect(withLook(on, { adminOnly: true })).toBe(on);
+    expect(withLook(on, { name: 'E' }).adminOnly).toBe(true);
+    const off = withLook(on, { adminOnly: false });
+    expect('adminOnly' in off).toBe(false);
+    // A stored false is off already: nothing to change.
+    const storedFalse = { ...a, adminOnly: false } as LayoutDashboard;
+    expect(withLook(storedFalse, { adminOnly: false })).toBe(storedFalse);
+  });
+});

@@ -4,8 +4,10 @@
   import { get } from 'svelte/store';
   import {
     config, configLoading, configError, resolveDashboardRoute, loadConfig, dashboardFetches, fetchDashboard,
-    hasPartialDashboards, otherDashboards, movedDashboardHref, forgetMovedAddress
+    hasPartialDashboards, otherDashboards, movedDashboardHref, forgetMovedAddress, dashboards, dashboardHref
   } from '$lib/stores/config';
+  import type { LayoutDashboard } from '$lib/types/layout';
+  import ViewerNotice from '$lib/components/ViewerNotice.svelte';
   import { goto } from '$app/navigation';
   import { toast } from '$lib/stores/toast';
   import { editEntry } from '$lib/stores/editMode';
@@ -40,6 +42,27 @@
         toast.error(`This dashboard's address changed to ${d.path}, but the page couldn't open it. Open it from Settings › Dashboards.`);
       });
   });
+  // Someone not signed in is never sent an Admin only dashboard (Task 93), so an address with none can be
+  // either: one sentence says both, and nothing tells them apart.
+  let viewer = $derived($config?.signedOutView === true);
+  /** The first dashboard a viewer may open ("/" when there is none: it says why). */
+  let firstHref = $derived($dashboards[0] ? dashboardHref($dashboards[0].path) : '/');
+  // An admin who signs out (or whose session ends) on an Admin only dashboard: to the first dashboard a
+  // viewer may open, as "/" does, rather than the "no dashboard at this address" page.
+  let lastShown: LayoutDashboard | undefined;
+  $effect(() => {
+    const d = resolved;
+    if (d) {
+      lastShown = d;
+      return;
+    }
+    if (!viewer || $configLoading || lastShown?.adminOnly !== true) return;
+    lastShown = undefined;
+    void goto(firstHref, { replaceState: true }).catch((e) => {
+      console.error('Admin only dashboard after signing out: navigation failed', e);
+      toast.error("This dashboard is for the admin only, and the page couldn't open another one. Open HOPS's address again.");
+    });
+  });
   // A failed background load never vanishes: a small bar, the open dashboard stays usable. Not
   // while a whole-page error says more, nor when the pencil's own status (+layout) already shows it.
   let backgroundFailed = $derived(
@@ -73,6 +96,8 @@
   {/if}
 {:else if resolved}
   <Dashboard dashboard={resolved} />
+{:else if viewer}
+  <ViewerNotice text="There's no dashboard at this address, or it's for the admin only." seeHref={firstHref} />
 {:else}
   <div class="not-found">
     <h1>Dashboard not found</h1>

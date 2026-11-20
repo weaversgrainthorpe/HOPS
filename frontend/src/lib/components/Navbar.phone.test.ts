@@ -438,3 +438,34 @@ describe('the sign-in dialog never opens on a phone', () => {
 		expect(screen.getByRole('button', { name: 'Enter edit mode' })).toBeTruthy();
 	});
 });
+
+// Task 93: HOPS sends Admin only dashboards to a signed-in admin only. The switcher lists what it was sent; a
+// copy held from before a sign-out is never listed to a viewer either. An admin sees the "Admin only" mark.
+describe('the switcher and Admin only dashboards', () => {
+	it('a phone, signed out: an Admin only dashboard is never listed', async () => {
+		phoneWidth(true);
+		config.set(withDash({}));
+		// As if a copy from before signing out were still held: E is Admin only.
+		const held = get(config)!;
+		config.set({ ...held, dashboards: [held.dashboards[0], { ...held.dashboards[1], adminOnly: true }] } as Config);
+		render(Navbar, {});
+		await fireEvent.click(screen.getByRole('button', { name: /D — switch dashboard/ }));
+		await tick();
+		const list = screen.getByRole('menu', { name: 'Dashboards' });
+		expect(within(list).getAllByRole('menuitem').map((el) => el.textContent?.trim())).toEqual(['D']);
+		expect(list.querySelector('[data-admin-only]')).toBeNull();
+	});
+
+	it('signed in: every dashboard is listed, and the Admin only one carries the mark', async () => {
+		phoneWidth(false);
+		isAuthenticated.set(true);
+		config.set(withDash({ adminOnly: true }));
+		render(Navbar, {});
+		await fireEvent.click(screen.getByRole('button', { name: /D — switch dashboard/ }));
+		await tick();
+		const items = within(screen.getByRole('menu', { name: 'Dashboards' })).getAllByRole('menuitem');
+		expect(items.map((el) => el.querySelector('.switcher-name')?.textContent?.trim())).toEqual(['D', 'E']);
+		expect(items[0].querySelector('.badge')?.textContent).toBe('Admin only');
+		expect(items[1].querySelector('.badge')).toBeNull();
+	});
+});

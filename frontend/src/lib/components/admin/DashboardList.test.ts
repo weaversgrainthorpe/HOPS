@@ -587,3 +587,17 @@ describe('DashboardList: Duplicate a whole dashboard', () => {
     expect(rows()).toEqual(['d1', 'v3d']);
   });
 });
+
+// Task 93: an Admin only dashboard carries the small "Admin only" mark beside its name.
+describe('DashboardList: the Admin only mark', () => {
+  it('shows beside an Admin only dashboard only', async () => {
+    config.set({ ...cfg(), dashboards: [{ ...home(), adminOnly: true }, showcase()] });
+    render(DashboardList);
+    await tick();
+    const titles = [...document.querySelectorAll('.dashboard-item .row-title')] as HTMLElement[];
+    const homeTitle = titles.find((t) => t.textContent?.includes('Home'))!;
+    const fancyTitle = titles.find((t) => t.textContent?.includes('Fancy'))!;
+    expect(homeTitle.querySelector('.badge')?.textContent).toBe('Admin only');
+    expect(fancyTitle.querySelector('.badge')).toBeNull();
+  });
+});

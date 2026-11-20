@@ -461,6 +461,18 @@ func (r *Runs) Stop(runID string, by Caller) error {
 	return nil
 }
 
+// DashboardOf is the dashboard of a run HOPS holds; false when it holds no such run.
+func (r *Runs) DashboardOf(runID string) (string, bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.pruneLocked()
+	ru := r.runs[runID]
+	if ru == nil {
+		return "", false
+	}
+	return ru.dashboardID, true
+}
+
 // Visible lists the runs on a dashboard the caller may see: a signed-in-only
 // tile's runs are left out for a signed-out caller.
 func (r *Runs) Visible(dashboardID string, by Caller) []RunInfo {

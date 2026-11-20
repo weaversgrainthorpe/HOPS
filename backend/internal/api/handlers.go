@@ -125,8 +125,9 @@ func (r *Router) handleConfig(w http.ResponseWriter, req *http.Request) {
 }
 
 // handleGetConfig returns the stored v3 document as {schemaVersion,
-// dashboards, migrationNotices?, notices?}. It is public (all dashboards are public,
-// SECURITY.md), so it carries the dashboards' own content and nothing else
+// dashboards, migrationNotices?, notices?}. It is public (dashboards are public,
+// SECURITY.md, except Admin only ones, which only a signed-in admin is sent:
+// admin_only.go), so it carries the dashboards' own content and nothing else
 // from the stored document. Every dashboard's revision must be readable: a
 // client saves against it, so an unreadable one is a visible 500, never a
 // silent 0.
@@ -568,7 +569,9 @@ func (r *Router) handleGetStatus(w http.ResponseWriter, req *http.Request) {
 		writeJSONError(w, plainFailureNext("HOPS can't read its dashboards right now", err, "See Settings › Logs."), http.StatusServiceUnavailable)
 		return
 	}
-	result, err := r.statusOf(doc, entryID, r.isAdminRequest(req))
+	admin := r.isAdminRequest(req)
+	// An admin-only dashboard's tiles are unknown to a viewer (admin_only.go).
+	result, err := r.statusOf(visibleDoc(doc, admin), entryID, admin)
 	if err != nil {
 		writePlainErrorNext(w, http.StatusInternalServerError, "HOPS couldn't read the last status check", "See Settings › Logs.", err)
 		return
@@ -632,6 +635,8 @@ func (r *Router) handleGetStatusBatch(w http.ResponseWriter, req *http.Request) 
 		return
 	}
 	admin := r.isAdminRequest(req)
+	// An admin-only dashboard's tiles are unknown to a viewer (admin_only.go).
+	doc = visibleDoc(doc, admin)
 	out := make(map[string]map[string]interface{}, len(ids))
 	for _, id := range ids {
 		res, err := r.statusOf(doc, id, admin)
@@ -644,7 +649,8 @@ func (r *Router) handleGetStatusBatch(w http.ResponseWriter, req *http.Request) 
 	writeJSON(w, map[string]interface{}{"statuses": out})
 }
 
-// statusOf is one tile's status answer, from a config already loaded: off
+// statusOf is one tile's status answer, from a config already loaded (the
+// caller's view: visibleDoc): off
 // ("disabled", with what decided it), no result yet ("unknown"), or the cached
 // result, its detail trimmed for a signed-out viewer.
 func (r *Router) statusOf(doc configdoc.Obj, entryID string, admin bool) (map[string]interface{}, error) {
@@ -656,6 +662,17 @@ func (r *Router) statusOf(doc configdoc.Obj, entryID string, admin bool) (map[st
 	on, source, sourceID := configdoc.EffectiveStatusChecks(r.settings, dash, tab, folders, tile)
 	if found && !on {
 		return map[string]interface{}{"status": "disabled", "source": string(source), "sourceId": sourceID}, nil
+	}
+	// doc is the caller's view (visibleDoc). A tile a viewer can't see (on an admin-only dashboard, or
+	// on none) gets the answer of a tile with no result yet: a result kept for it is never read, so an
+	// admin-only tile's status can't reach a viewer, and its answer is the same as for a made-up id.
+	if !found && !admin {
+		return map[string]interface{}{
+			"status":          "unknown",
+			"intervalMinutes": eff.StatusCheckIntervalMinutes,
+			"source":          string(source),
+			"sourceId":        sourceID,
+		}, nil
 	}
 
 	var status string

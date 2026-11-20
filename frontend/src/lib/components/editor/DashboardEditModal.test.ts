@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/svelte';
+import { render, screen, fireEvent, waitFor, within, cleanup } from '@testing-library/svelte';
 import { get } from 'svelte/store';
 
 vi.mock('$lib/utils/api', async () => {
@@ -890,5 +890,68 @@ describe('DashboardEditModal: the Background tab links to Settings › Backgroun
 		expect(links()).toHaveLength(1);
 		await fireEvent.click(screen.getByRole('button', { name: 'None' }));
 		expect(links()).toHaveLength(1);
+	});
+});
+
+// Task 93: Admin only, a tick box on the Settings tab with its hint. It is the dashboard's own field
+// (adminOnly, stored only when on), saved with the name and address.
+describe('DashboardEditModal: Admin only (Settings tab)', () => {
+	const adminOnlyBox = () => screen.getByRole('checkbox', { name: 'Admin only' });
+
+	it('is a tick box with On/Off beside it and the hint, off for a dashboard without it', async () => {
+		open();
+		await section('Settings');
+		const box = adminOnlyBox();
+		expect(box).not.toBeChecked();
+		expect(box.closest('label')).toHaveTextContent('Off');
+		expect(box).toHaveAccessibleDescription('Hidden from anyone not signed in.');
+		await fireEvent.click(box);
+		expect(box.closest('label')).toHaveTextContent('On');
+	});
+
+	it('edit mode: ticked and saved, it goes into the draft (one undo step); unticked again, the key goes', async () => {
+		open();
+		await screen.findByText('Wait for an answer for');
+		await section('Settings');
+		await fireEvent.click(adminOnlyBox());
+		const before = undoDepth();
+		await save();
+		await waitFor(() => expect(draft().adminOnly).toBe(true));
+		expect(undoDepth()).toBe(before + 1);
+
+		cleanup();
+		open();
+		await section('Settings');
+		const box = adminOnlyBox();
+		expect(box).toBeChecked();
+		await fireEvent.click(box);
+		await save();
+		await waitFor(() => expect('adminOnly' in draft()).toBe(false));
+	});
+
+	it('from Settings › Dashboards: Save sends adminOnly: true in the one revision-checked save', async () => {
+		resetEditSessionForTests();
+		vi.mocked(api.saveDashboardV3).mockResolvedValue({
+			revision: 5,
+			layout: { schemaVersion: 3, layoutVersion: LAYOUT_VERSION, dashboards: [{ ...dash(5), adminOnly: true }] }
+		} as never);
+		const onClose = vi.fn();
+		render(DashboardEditModal, { props: { dashboardId: 'd1', saveTo: 'server', onClose } });
+		await screen.findByText('Wait for an answer for');
+		await section('Settings');
+		await fireEvent.click(adminOnlyBox());
+		await save();
+		await waitFor(() => expect(onClose).toHaveBeenCalled());
+		expect(api.saveDashboardV3).toHaveBeenCalledWith('d1', expect.objectContaining({ adminOnly: true }), 4);
+		expect(get(config)!.dashboards[0].adminOnly).toBe(true);
+	});
+
+	it('shows ticked for a stored Admin only dashboard, and still shows when the settings fail to load', async () => {
+		resetEditSessionForTests();
+		config.set({ schemaVersion: 3, layoutVersion: LAYOUT_VERSION, dashboards: [{ ...dash(4), adminOnly: true }] } as never);
+		vi.mocked(api.getDashboardSettings).mockRejectedValue(new Error('HOPS is down'));
+		render(DashboardEditModal, { props: { dashboardId: 'd1', saveTo: 'server', onClose: () => {} } });
+		await section('Settings');
+		expect(adminOnlyBox()).toBeChecked();
 	});
 });

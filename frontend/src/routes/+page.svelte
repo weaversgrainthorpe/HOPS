@@ -9,8 +9,10 @@
   import MigrationFailed from '$lib/components/MigrationFailed.svelte';
   import Button from '$lib/components/shared/Button.svelte';
   import { phoneScreen } from '$lib/stores/phoneScreen';
+  import ViewerNotice from '$lib/components/ViewerNotice.svelte';
 
-  // "/" shows a dashboard: it forwards to the first one, in display order. The admin
+  // "/" shows a dashboard: it forwards to the first one, in display order (for someone not signed in,
+  // the first that isn't Admin only: HOPS sends them no other, Task 93). The admin
   // home is Settings (the gear). Every other state says what it is — a load that failed is never
   // shown as "no dashboards", and an old document held after a failed reload is never followed.
   let first = $derived(
@@ -61,6 +63,9 @@
     </div>
   {:else if first}
     <p class="muted" role="status">Opening {first.name}…</p>
+  {:else if $config.signedOutView && $config.allAdminOnly}
+    <!-- Every dashboard is Admin only (Task 93): HOPS sent none, and says why. -->
+    <ViewerNotice text="There's nothing to show here. The dashboards here are for the admin only." />
   {:else}
     <div class="card empty">
       <Icon icon="mdi:view-dashboard-outline" width="40" />

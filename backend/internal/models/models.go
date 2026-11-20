@@ -12,6 +12,9 @@ type Dashboard struct {
 	Theme      *DashboardTheme `json:"theme,omitempty"`
 	Tabs       []Tab           `json:"tabs"`
 	Order      int             `json:"order"`
+	// AdminOnly: the dashboard is for a signed-in admin only. Viewers are never sent it,
+	// its tiles, name, id or path (api/admin_only.go). Absent (every older dashboard) is off.
+	AdminOnly bool `json:"adminOnly,omitempty"`
 }
 
 // HeaderConfig controls the dashboard header display

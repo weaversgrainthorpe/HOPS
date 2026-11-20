@@ -3,7 +3,7 @@
   "layoutVersion": 3,
   "dashboards": [
     {
-      "id": "full", "name": "Every field", "path": "/full", "revision": 3, "order": 0, "newItemSize": "large",
+      "id": "full", "name": "Every field", "path": "/full", "revision": 3, "order": 0, "newItemSize": "large", "adminOnly": false,
       "settings": {
         "statusChecksEnabled": false, "statusCheckIntervalMinutes": 5, "statusCheckTimeoutSeconds": 10,
         "editIdleTimeoutMinutes": null, "animatedFolderBackgrounds": true

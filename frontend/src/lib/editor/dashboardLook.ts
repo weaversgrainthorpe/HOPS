@@ -1,5 +1,5 @@
-// The Edit dashboard dialog's fields (name, address, header, background, New item size and, in edit
-// mode, the dashboard's own settings) applied to
+// The Edit dashboard dialog's fields (name, address, header, background, New item size, Admin only and,
+// in edit mode, the dashboard's own settings) applied to
 // a dashboard. Pure: the edit session (draft, one undo step) and the direct save from Settings ›
 // Dashboards (one revision-checked PUT) both build the dashboard to keep with this, so the two
 // places can never apply the dialog differently.
@@ -26,6 +26,8 @@ export interface DashboardLook {
   path?: string;
   /** Changes to the dashboard's own settings (absent key = unchanged, null = inherit); undefined = none. */
   settings?: SettingsChanges;
+  /** Admin only: for a signed-in admin only. undefined leaves it as it is; off is stored as no key. */
+  adminOnly?: boolean;
 }
 
 function settingsOf(d: LayoutDashboard): Record<string, unknown> {
@@ -78,11 +80,18 @@ export function withLook(dd: LayoutDashboard, look: DashboardLook): LayoutDashbo
     ? { ...Object.fromEntries(DASHBOARD_SETTING_KEYS.map((k) => [k, settingsOf(dd)[k] ?? null])), ...plain(look.settings) }
     : undefined;
   const settingsSame = !settings || DASHBOARD_SETTING_KEYS.every((k) => canonical(settingsOf(dd)[k] ?? null) === canonical(settings[k] ?? null));
+  const adminOnly = look.adminOnly ?? dd.adminOnly === true;
+  const adminOnlySame = adminOnly === (dd.adminOnly === true);
   if (
     name === dd.name && path === dd.path &&
-    canonical(dd.header) === canonical(h) && canonical(dd.background) === canonical(b) && sizeSame && settingsSame
+    canonical(dd.header) === canonical(h) && canonical(dd.background) === canonical(b) && sizeSame && settingsSame &&
+    adminOnlySame
   ) return dd;
   const next: LayoutDashboard = { ...dd, name, path };
+  if (!adminOnlySame) {
+    if (adminOnly) next.adminOnly = true;
+    else delete next.adminOnly;
+  }
   if (!settingsSame) next.settings = settings;
   if ('header' in look) next.header = h;
   if ('background' in look) next.background = b;

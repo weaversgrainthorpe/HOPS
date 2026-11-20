@@ -17,6 +17,7 @@
     "columns"
   ],
   "dashboard": [
+    "adminOnly",
     "background",
     "header",
     "id",

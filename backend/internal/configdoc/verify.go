@@ -101,6 +101,7 @@ func verifyDashboard(d Obj, keep *KeptURLs) error {
 	v.checkOwned(id, d)
 	v.checkIDs(Obj{"dashboards": []any{d}})
 	v.checkNewItemSize(d)
+	v.checkAdminOnly(d)
 	v.checkSshScripts(d)
 	v.checkStatusChecks(d)
 	v.checkTileURLs(d)
@@ -1140,6 +1141,21 @@ func (v *verifier) checkNewItemSize(d Obj) {
 	}
 	id, _ := d["id"].(string)
 	v.add("dashboard %q: newItemSize is %s, want one of %s (or absent for Medium)", id, show(val), strings.Join(ItemSizes, ", "))
+}
+
+// checkAdminOnly: a dashboard's adminOnly is true or false, or absent (off). Anything else is
+// refused by name: the viewers' filter (api/admin_only.go) hides any other value too, so a wrong
+// type would hide a dashboard the admin can't see is marked.
+func (v *verifier) checkAdminOnly(d Obj) {
+	val, has := d["adminOnly"]
+	if !has {
+		return
+	}
+	if _, ok := val.(bool); ok {
+		return
+	}
+	id, _ := d["id"].(string)
+	v.add("dashboard %q: adminOnly is %s, want true or false", id, show(val))
 }
 
 // Limits of an SSH script tile (type "sshScript"), shared with the editor.

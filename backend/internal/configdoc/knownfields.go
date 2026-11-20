@@ -20,7 +20,8 @@ var (
 	// import is checked, so they are not listed.
 	DashboardFields = []string{
 		"id", "name", "path", "revision", "order", "settings", "header", "background", "newItemSize", "tabs",
-		"theme", // v2 dashboard colour; carried, unused
+		"adminOnly", // Task 93: for a signed-in admin only (api/admin_only.go)
+		"theme",     // v2 dashboard colour; carried, unused
 	}
 	// TabFields is a tab's.
 	TabFields = []string{

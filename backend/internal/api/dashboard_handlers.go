@@ -266,11 +266,16 @@ type docAfterFn func(tx *sql.Tx) error
 // here so nothing else from the admin-only settings list reaches them.
 //
 // signedIn is false for a caller with no full sign-in (no session, or one
-// that still owes a password change): every dashboard is then deep-copied
+// that still owes a password change): the admin-only dashboards are left out
+// (visibleDoc), with `allAdminOnly: true` when that leaves none of several,
+// and every other dashboard is deep-copied
 // and redacted (redactForSignedOut), and the answer says so with
 // `signedOutView: true`, so the editor never saves from it. The stored
 // document is never changed.
 func (r *Router) publicDoc(stored configdoc.Obj, signedIn bool) map[string]interface{} {
+	// Admin-only dashboards are left out for anyone not signed in (admin_only.go).
+	allHidden := !signedIn && everyDashboardAdminOnly(stored)
+	stored = visibleDoc(stored, signedIn)
 	raw, _ := stored["dashboards"].([]any)
 	dashes := make([]any, 0, len(raw))
 	for _, d := range raw {
@@ -327,6 +332,10 @@ func (r *Router) publicDoc(stored configdoc.Obj, signedIn bool) map[string]inter
 	}
 	if !signedIn {
 		out["signedOutView"] = true
+	}
+	if allHidden {
+		// Every dashboard is admin only: the viewer's "/" says so, not "No dashboards yet".
+		out["allAdminOnly"] = true
 	}
 	return out
 }

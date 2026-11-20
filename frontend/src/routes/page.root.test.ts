@@ -94,6 +94,47 @@ describe('/ (the home page)', () => {
 		}
 	});
 
+	// Task 93: HOPS never sends an Admin only dashboard to someone not signed in, so "/" takes them to the
+	// first one they may open; with none, it says the dashboards here are for the admin only.
+	it('signed out: forwards to the first dashboard HOPS sent (the Admin only ones never come)', async () => {
+		config.set({ ...doc([{ id: 'k', name: 'Kitchen', path: '/kitchen', order: 2 }]), signedOutView: true });
+		configLoading.set(false);
+		render(Page);
+		await waitFor(() => expect(gotoMock).toHaveBeenCalledWith('/kitchen', { replaceState: true }));
+	});
+
+	it('signed out with every dashboard Admin only: "nothing to show", Sign in on a wider screen, no Settings', async () => {
+		config.set({ ...doc([]), signedOutView: true, allAdminOnly: true });
+		configLoading.set(false);
+		render(Page);
+		expect(screen.getByText("There's nothing to show here. The dashboards here are for the admin only.")).toBeTruthy();
+		expect(screen.queryByText('No dashboards yet')).toBeNull();
+		expect(screen.queryByRole('button', { name: /Open settings/ })).toBeNull();
+		expect(screen.queryByRole('button', { name: 'See the dashboards you can open' })).toBeNull();
+		await fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+		expect(await screen.findByRole('dialog', { name: /Sign in/ })).toBeTruthy();
+		expect(gotoMock).not.toHaveBeenCalled();
+	});
+
+	it('every dashboard Admin only, on a narrow screen: "nothing to show" with no Sign in', async () => {
+		const real = window.matchMedia;
+		window.matchMedia = ((query: string) => ({
+			...real(query),
+			matches: query === '(max-width: 480px)',
+			addEventListener: () => {},
+			removeEventListener: () => {}
+		})) as typeof window.matchMedia;
+		try {
+			config.set({ ...doc([]), signedOutView: true, allAdminOnly: true });
+			configLoading.set(false);
+			render(Page);
+			expect(screen.getByText("There's nothing to show here. The dashboards here are for the admin only.")).toBeTruthy();
+			expect(screen.queryByRole('button', { name: 'Sign in' })).toBeNull();
+		} finally {
+			window.matchMedia = real;
+		}
+	});
+
 	it('a failed load is shown as a failure with Retry, never as "No dashboards yet"', async () => {
 		configLoading.set(false);
 		configError.set("Couldn't reach the HOPS server");

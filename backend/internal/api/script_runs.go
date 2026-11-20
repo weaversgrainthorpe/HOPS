@@ -173,6 +173,16 @@ func (r *Router) handleRuns(w http.ResponseWriter, req *http.Request) {
 			writeCode(w, http.StatusBadRequest, "bad-request", "Say which dashboard: ?dashboardId=…")
 			return
 		}
+		sessionDependent(w)
+		// An admin-only dashboard's runs: to a viewer, the empty list a made-up id gets (admin_only.go).
+		hidden, ok := r.dashboardHiddenFromViewer(w, dash, by.SignedIn)
+		if !ok {
+			return
+		}
+		if hidden {
+			writeJSON(w, []helpers.RunInfo{})
+			return
+		}
 		writeJSON(w, r.helperRuns.Visible(dash, by))
 	default:
 		writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -193,7 +203,7 @@ func (r *Router) handleRunStart(w http.ResponseWriter, req *http.Request) {
 		writeCode(w, http.StatusBadRequest, "bad-request", `Send {"dashboardId": "…", "tileId": "…"}.`)
 		return
 	}
-	tile, ok := r.scriptTile(w, body.DashboardID, body.TileID)
+	tile, ok := r.scriptTile(w, body.DashboardID, body.TileID, by.SignedIn)
 	if !ok {
 		return
 	}
@@ -207,13 +217,15 @@ func (r *Router) handleRunStart(w http.ResponseWriter, req *http.Request) {
 
 // scriptTile reads an SSH script tile from its dashboard. On a refusal it
 // has answered.
-func (r *Router) scriptTile(w http.ResponseWriter, dashboardID, tileID string) (helpers.TileRef, bool) {
+func (r *Router) scriptTile(w http.ResponseWriter, dashboardID, tileID string, signedIn bool) (helpers.TileRef, bool) {
 	doc, err := configdoc.Load(r.db)
 	if err != nil {
 		slog.Error("script run: can't read the dashboards", "component", "helpers", "error", err)
 		writeCode(w, http.StatusServiceUnavailable, "config-unreadable", "HOPS can't read its dashboards right now, so it can't run this. See HOPS's log.")
 		return helpers.TileRef{}, false
 	}
+	// An admin-only dashboard's tiles are unknown to a viewer (admin_only.go).
+	doc = visibleDoc(doc, signedIn)
 	var tile configdoc.Obj
 	dashes, _ := doc["dashboards"].([]any)
 	for _, d := range dashes {
@@ -272,7 +284,7 @@ func (r *Router) handleRunItem(w http.ResponseWriter, req *http.Request) {
 		r.handleRunEvents(w, req, id)
 	case sub == "stop" && req.Method == http.MethodPost:
 		by, ok := r.runCaller(w, req)
-		if !ok {
+		if !ok || !r.runReachable(w, id, by) {
 			return
 		}
 		if err := r.helperRuns.Stop(id, by); err != nil {
@@ -308,7 +320,7 @@ func (r *Router) handleRunTile(w http.ResponseWriter, req *http.Request) {
 		writeCode(w, http.StatusBadRequest, "bad-request", "Say which tile: ?dashboardId=…&tileId=…")
 		return
 	}
-	tile, ok := r.scriptTile(w, q.Get("dashboardId"), q.Get("tileId"))
+	tile, ok := r.scriptTile(w, q.Get("dashboardId"), q.Get("tileId"), by.SignedIn)
 	if !ok {
 		return
 	}
@@ -349,6 +361,8 @@ func (r *Router) handleRunComputers(w http.ResponseWriter, req *http.Request) {
 		writeCode(w, http.StatusServiceUnavailable, "config-unreadable", "HOPS can't read its dashboards right now. See HOPS's log.")
 		return
 	}
+	// An admin-only dashboard is unknown to a viewer (admin_only.go).
+	doc = visibleDoc(doc, by.SignedIn)
 	var tiles []helpers.TileRef
 	found := false
 	dashes, _ := doc["dashboards"].([]any)
@@ -385,6 +399,27 @@ func (r *Router) handleRunComputers(w http.ResponseWriter, req *http.Request) {
 	writeJSON(w, map[string]any{"tiles": states})
 }
 
+// runReachable: a run on an admin-only dashboard is, to a viewer, a run HOPS doesn't have (the
+// answer a made-up run id gets; admin_only.go). On a refusal it has answered.
+func (r *Router) runReachable(w http.ResponseWriter, runID string, by helpers.Caller) bool {
+	if by.SignedIn {
+		return true
+	}
+	dash, held := r.helperRuns.DashboardOf(runID)
+	if !held {
+		return true // helpers.Runs answers "no such run" itself
+	}
+	hidden, ok := r.dashboardHiddenFromViewer(w, dash, false)
+	if !ok {
+		return false
+	}
+	if hidden {
+		writeRunError(w, &helpers.Error{Code: helpers.CodeNoRun}, false)
+		return false
+	}
+	return true
+}
+
 // sessionDependent marks an answer that differs signed in and out (a
 // signed-in-only tile is in one and not the other): never cached or shared.
 func sessionDependent(w http.ResponseWriter) {
@@ -399,7 +434,7 @@ func sessionDependent(w http.ResponseWriter) {
 // event, so it never holds the broker up.
 func (r *Router) handleRunEvents(w http.ResponseWriter, req *http.Request, id string) {
 	by, ok := r.runCaller(w, req)
-	if !ok {
+	if !ok || !r.runReachable(w, id, by) {
 		return
 	}
 	var last uint64

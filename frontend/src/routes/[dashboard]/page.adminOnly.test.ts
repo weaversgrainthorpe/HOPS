@@ -1,0 +1,131 @@
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/svelte';
+
+// Task 93: someone not signed in is never sent an Admin only dashboard, so an address with no dashboard
+// for them says one thing for both "none here" and "admin only", with See the dashboards you can open,
+// and Sign in on a wider screen (none on a narrow one). A signed-in admin's unknown address is as before.
+// An admin who signs out on an Admin only dashboard goes to the first one a viewer may open.
+
+const pageStore = vi.hoisted(() => ({ set: null as null | ((p: unknown) => void) }));
+vi.mock('$app/stores', async () => {
+  const { writable } = await import('svelte/store');
+  const page = writable({ url: new URL('http://localhost/lab'), params: { dashboard: 'lab' }, route: { id: '/[dashboard]' } });
+  pageStore.set = page.set as (p: unknown) => void;
+  return { page, navigating: writable(null), updated: writable(false) };
+});
+vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}), beforeNavigate: vi.fn(), afterNavigate: vi.fn() }));
+vi.mock('$lib/utils/api', async (orig) => ({
+  ...(await orig<typeof import('$lib/utils/api')>()),
+  getConfig: vi.fn(() => new Promise(() => {})),
+  getConfigFor: vi.fn(() => new Promise(() => {})),
+  getDashboard: vi.fn(() => new Promise(() => {}))
+}));
+
+import { goto } from '$app/navigation';
+import { config, configLoading, configError } from '$lib/stores/config';
+import Page from './+page.svelte';
+import type { Config } from '$lib/types';
+import type { LayoutDashboard } from '$lib/types/layout';
+
+const NOT_HERE = "There's no dashboard at this address, or it's for the admin only.";
+
+class FakeRO {
+  cb: ResizeObserverCallback;
+  constructor(cb: ResizeObserverCallback) { this.cb = cb; }
+  observe(el: Element) {
+    this.cb([{ target: el, contentRect: { width: 1440 } } as unknown as ResizeObserverEntry], this as unknown as ResizeObserver);
+  }
+  unobserve() {}
+  disconnect() {}
+}
+
+const dash = (id: string, order: number, extra: Partial<LayoutDashboard> = {}): LayoutDashboard => ({
+  id, name: id.toUpperCase(), path: `/${id}`, order, revision: 1,
+  tabs: [{ id: `t-${id}`, name: 'Main', root: { columns: 48, children: [] } }], ...extra
+}) as unknown as LayoutDashboard;
+const doc = (dashboards: LayoutDashboard[], signedOut: boolean): Config =>
+  ({ schemaVersion: 3, layoutVersion: 3, dashboards, ...(signedOut ? { signedOutView: true } : {}) }) as unknown as Config;
+
+let realMatchMedia: typeof window.matchMedia;
+function narrow(on: boolean) {
+  window.matchMedia = ((query: string) => ({
+    matches: on && query === '(max-width: 480px)', media: query, onchange: null,
+    addEventListener: () => {}, removeEventListener: () => {}, addListener: () => {}, removeListener: () => {},
+    dispatchEvent: () => false
+  })) as unknown as typeof window.matchMedia;
+}
+
+beforeEach(() => {
+  vi.stubGlobal('ResizeObserver', FakeRO);
+  vi.mocked(goto).mockClear();
+  realMatchMedia = window.matchMedia;
+  narrow(false);
+  configError.set(null);
+  configLoading.set(false);
+  pageStore.set!({ url: new URL('http://localhost/lab'), params: { dashboard: 'lab' }, route: { id: '/[dashboard]' } });
+});
+afterEach(() => {
+  cleanup();
+  window.matchMedia = realMatchMedia;
+  vi.unstubAllGlobals();
+  config.set(null);
+});
+
+describe('an address with no dashboard for someone not signed in', () => {
+  it('wider screen: the one sentence, See the dashboards you can open (to the first) and Sign in', async () => {
+    config.set(doc([dash('kitchen', 1), dash('home', 0)], true));
+    render(Page);
+    expect(screen.getByText(NOT_HERE)).toBeTruthy();
+    expect(screen.queryByText('Dashboard not found')).toBeNull();
+    expect(screen.queryByText(/doesn't exist/)).toBeNull();
+    await fireEvent.click(screen.getByRole('button', { name: 'See the dashboards you can open' }));
+    expect(goto).toHaveBeenCalledWith('/home');
+    await fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+    expect(await screen.findByRole('dialog', { name: /Sign in/ })).toBeTruthy();
+  });
+
+  it('narrow screen: the same sentence and See the dashboards you can open, no Sign in', () => {
+    narrow(true);
+    config.set(doc([dash('home', 0)], true));
+    render(Page);
+    expect(screen.getByText(NOT_HERE)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'See the dashboards you can open' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Sign in' })).toBeNull();
+  });
+
+  it('with no dashboard to open, See the dashboards you can open goes to "/" (which says why)', async () => {
+    config.set({ ...doc([], true), allAdminOnly: true });
+    render(Page);
+    await fireEvent.click(screen.getByRole('button', { name: 'See the dashboards you can open' }));
+    expect(goto).toHaveBeenCalledWith('/');
+  });
+
+  it('a signed-in admin at an unknown address still gets "Dashboard not found"', () => {
+    config.set(doc([dash('home', 0)], false));
+    render(Page);
+    expect(screen.getByText('Dashboard not found')).toBeTruthy();
+    expect(screen.queryByText(NOT_HERE)).toBeNull();
+  });
+});
+
+describe('an admin signing out on an Admin only dashboard', () => {
+  it('goes to the first dashboard a viewer may open, not the no-dashboard page', async () => {
+    config.set(doc([dash('home', 0), dash('lab', 1, { adminOnly: true })], false));
+    render(Page);
+    expect(screen.queryByText(NOT_HERE)).toBeNull();
+    // Signing out: the admin's config is dropped, then the signed-out view (without "lab") arrives.
+    configLoading.set(true);
+    config.set(null);
+    config.set(doc([dash('home', 0)], true));
+    configLoading.set(false);
+    await waitFor(() => expect(goto).toHaveBeenCalledWith('/home', { replaceState: true }));
+  });
+
+  it('on a dashboard that is not Admin only, a vanished address is just the no-dashboard page (no jump)', async () => {
+    config.set(doc([dash('home', 0), dash('lab', 1)], false));
+    render(Page);
+    config.set(doc([dash('home', 0)], true));
+    await screen.findByText(NOT_HERE);
+    expect(goto).not.toHaveBeenCalled();
+  });
+});

@@ -51,7 +51,8 @@ const tabFields: Required<TabFields> = {
 // display, partial and signedOutView are read-only, per-request keys: never stored (the server drops or refuses them).
 const notStored = new Set(['display', 'partial', 'signedOutView']);
 const dashboard: Required<LayoutDashboard> = {
-  id: 'd', name: 'n', path: '/d', revision: 1, order: 0, background, newItemSize: 'large', display: {}, tabs: [tab], partial: true, signedOutView: true
+  id: 'd', name: 'n', path: '/d', revision: 1, order: 0, adminOnly: true, background, newItemSize: 'large', display: {}, tabs: [tab], partial: true,
+  signedOutView: true
 };
 
 function unknownTo(level: keyof typeof known, o: object): string[] {

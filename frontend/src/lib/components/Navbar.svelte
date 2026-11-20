@@ -146,7 +146,13 @@
   }
 
   // Every dashboard for the switcher, in display (Settings) order.
-  let navDashboards = $derived($dashboards.map((d) => ({ id: d.id, name: d.name, path: dashboardHref(d.path) })));
+  // Admin-only ones reach a signed-in admin only (the server never sends them to a viewer), marked (Task 93).
+  // A copy held from before a sign-out is never listed to a viewer either.
+  let navDashboards = $derived(
+    $dashboards
+      .filter((d) => d.adminOnly !== true || $isAuthenticated)
+      .map((d) => ({ id: d.id, name: d.name, path: dashboardHref(d.path), adminOnly: d.adminOnly === true }))
+  );
 
   // ---- the dashboard switcher: signed in, the title is a menu button listing every
   // dashboard, the current one marked; choosing one navigates (a plain link, so the unsaved-changes
@@ -567,6 +573,7 @@
                 {#if currentPath === dashboard.path}<Icon icon="mdi:check" width="18" height="18" />{/if}
               </span>
               <span class="switcher-name">{dashboard.name}</span>
+              {#if dashboard.adminOnly}<span class="badge badge--neutral" data-admin-only>Admin only</span>{/if}
             </a>
           {/each}
         </div>

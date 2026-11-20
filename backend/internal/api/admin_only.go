@@ -1,0 +1,91 @@
+package api
+
+import (
+	"log/slog"
+	"net/http"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
+)
+
+// "Admin only" dashboards (Task 93). A dashboard marked adminOnly is for a signed-in admin only:
+// a request without a full sign-in (no session, a bad or expired one, or one that still owes a
+// password change: isAdminRequest) is never sent it, its tiles, its name, id or path, nor anything
+// about its tiles (status, script runs and their computers). To such a caller it is exactly as if
+// it did not exist: every answer is the one an unknown id gets.
+//
+// visibleDoc is THE one filter. Every public read of the dashboards goes through it:
+//
+//	GET /api/config (and ?dashboard=)    publicDoc
+//	GET /api/config/dashboard/{id}       publicDoc (loadPublicView)
+//	GET /api/status/{id}, /api/status    handleGetStatus, handleGetStatusBatch (statusOf)
+//	POST /api/runs, GET /api/runs/tile   scriptTile
+//	GET /api/runs/computers              handleRunComputers
+//	GET /api/runs?dashboardId=           handleRuns (dashboardHiddenFromViewer)
+//	GET /api/runs/{id}/events, POST /api/runs/{id}/stop   runHiddenFromViewer
+//
+// Everything else that carries dashboards (export, backups, Settings › Dashboards and the editor's
+// writes) needs a session already.
+
+// isAdminOnly reports whether a stored dashboard is for the admin only. It fails closed: any value
+// but absent or false hides it (the verifier refuses anything but true or false on a save).
+func isAdminOnly(d configdoc.Obj) bool {
+	v, has := d["adminOnly"]
+	return has && v != nil && v != false
+}
+
+// visibleDoc is the stored document as the caller may see it: itself for a signed-in admin; for
+// anyone else a shallow copy without the admin-only dashboards. The stored document is never
+// changed.
+func visibleDoc(stored configdoc.Obj, admin bool) configdoc.Obj {
+	if admin || stored == nil {
+		return stored
+	}
+	raw, _ := stored["dashboards"].([]any)
+	kept := make([]any, 0, len(raw))
+	for _, d := range raw {
+		if dm, ok := d.(configdoc.Obj); ok && isAdminOnly(dm) {
+			continue
+		}
+		kept = append(kept, d)
+	}
+	out := make(configdoc.Obj, len(stored))
+	for k, v := range stored {
+		out[k] = v
+	}
+	out["dashboards"] = kept
+	return out
+}
+
+// everyDashboardAdminOnly is true when there are dashboards and every one is admin only: a viewer
+// is then told "The dashboards here are for the admin only." rather than "No dashboards yet" (the
+// one hint the owner's ruling allows).
+func everyDashboardAdminOnly(stored configdoc.Obj) bool {
+	raw, _ := stored["dashboards"].([]any)
+	if len(raw) == 0 {
+		return false
+	}
+	for _, d := range raw {
+		dm, ok := d.(configdoc.Obj)
+		if !ok || !isAdminOnly(dm) {
+			return false
+		}
+	}
+	return true
+}
+
+// dashboardHiddenFromViewer reports whether a caller who is not signed in must be answered as if
+// dashboardID did not exist. Signed in: never (no read). When the dashboards can't be read it has
+// answered with the failure and returns ok=false.
+func (r *Router) dashboardHiddenFromViewer(w http.ResponseWriter, dashboardID string, signedIn bool) (hidden, ok bool) {
+	if signedIn {
+		return false, true
+	}
+	doc, err := configdoc.Load(r.db)
+	if err != nil {
+		slog.Error("admin-only check: can't read the dashboards", "component", "api", "error", err)
+		writeCode(w, http.StatusServiceUnavailable, "config-unreadable", "HOPS can't read its dashboards right now. See HOPS's log.")
+		return false, false
+	}
+	d, found := storedDashboards(doc)[dashboardID]
+	return found && isAdminOnly(d), true
+}

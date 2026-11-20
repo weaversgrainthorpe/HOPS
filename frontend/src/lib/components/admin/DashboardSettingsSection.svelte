@@ -41,9 +41,16 @@
     invalid?: boolean;
     /** Out: the settings couldn't be loaded (the dialog marks the Settings section). */
     loadFailed?: boolean;
+    /**
+     * In and out: Admin only (Task 93). Not one of the overrides: the dashboard's own `adminOnly`, which the
+     * dialog saves with the name and address. Shown whether or not the settings load.
+     */
+    adminOnly?: boolean;
   }
 
-  let { dashboardId, overrides, invalid = $bindable(false), loadFailed = $bindable(false) }: Props = $props();
+  let {
+    dashboardId, overrides, invalid = $bindable(false), loadFailed = $bindable(false), adminOnly = $bindable(false)
+  }: Props = $props();
 
   type Key = Exclude<keyof DashboardSettings, 'statusChecksEnabled'>;
   type Value = string | number | boolean;
@@ -229,6 +236,25 @@
 
 </script>
 
+<!-- Admin only: the tab's tick-box look (the label, then the box with On or Off beside it), with its hint. The label is
+     app.css .field-label (rulebook 19), the look .row-label has. -->
+<div class="row admin-only-row">
+  <span class="field-label" id="lbl-adminOnly">Admin only</span>
+  <div class="row-body">
+    <label class="tick">
+      <input
+        type="checkbox"
+        aria-labelledby="lbl-adminOnly"
+        aria-describedby="hint-adminOnly"
+        checked={adminOnly}
+        onchange={(e) => (adminOnly = e.currentTarget.checked)}
+      />
+      {adminOnly ? 'On' : 'Off'}
+    </label>
+  </div>
+  <p class="hint" id="hint-adminOnly">Hidden from anyone not signed in.</p>
+</div>
+
 {#if loading}
   <p class="muted">Loading…</p>
 {:else if loadError}
@@ -314,6 +340,8 @@
 <style>
   .hint { margin: 1rem 0 0.25rem; }
   .gate-row { padding-top: 0; }
+  .admin-only-row { padding-top: 0; }
+  .admin-only-row .hint { margin: var(--space-1) 0 0; }
   .row { padding: 0.75rem 0; border-bottom: 1px solid var(--border); }
   .row-head { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
   .row-label { font-weight: 600; color: var(--text-primary); }

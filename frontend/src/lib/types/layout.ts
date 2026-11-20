@@ -119,6 +119,11 @@ export interface LayoutDashboard {
   signedOutView?: boolean;
   /** Display position among the dashboards (PUT /api/dashboards/order). */
   order?: number;
+  /**
+   * Admin only (the dashboard dialog's Settings): the server sends it to a signed-in admin only, so
+   * a viewer's config never holds it. Missing = off (stored only when on).
+   */
+  adminOnly?: boolean;
   /** Dashboard background; missing or inherit form = the global one. */
   background?: Background;
   /**
@@ -173,4 +178,9 @@ export interface LayoutDoc {
    * edited or saved from: the editor reloads the whole config first (ensureFullConfig).
    */
   signedOutView?: boolean;
+  /**
+   * Signed-out view only: there are dashboards, and every one is Admin only, so this view has none.
+   * "/" then says so instead of "No dashboards yet".
+   */
+  allAdminOnly?: boolean;
 }

@@ -881,7 +881,7 @@ export function setLook(
   header: HeaderConfig | undefined,
   background: Background | undefined,
   newItemSize?: ItemSize,
-  details: { name?: string; path?: string; settings?: SettingsChanges } = {}
+  details: { name?: string; path?: string; settings?: SettingsChanges; adminOnly?: boolean } = {}
 ): boolean {
   return apply('Edit dashboard', (dd) => withLook(dd, { header, background, newItemSize, ...details }));
 }

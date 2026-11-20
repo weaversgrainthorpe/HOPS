@@ -6,7 +6,7 @@
    * Dashboards (the row's Edit dashboard button).
    *
    * Edit mode (`saveTo` 'draft'): Save puts everything (name, address, header, background, New item
-   * size and the dashboard's own settings, its status-check gate included) into the draft as ONE
+   * size, Admin only and the dashboard's own settings, its status-check gate included) into the draft as ONE
    * undo step, so the toolbar's Save, Undo and Discard cover them; nothing is sent until that Save.
    * Refused, with the reason, if the editor moved to a newer version of the dashboard while the
    * dialog was open (its values would put the older ones back).
@@ -128,6 +128,8 @@
 
   // svelte-ignore state_referenced_locally
   let itemSize = $state<ItemSize>(direct ? sizeOf(start?.newItemSize) : newItemSize);
+  // Admin only (the Settings tab): the dashboard's own field, saved with the name and address.
+  let adminOnly = $state(start?.adminOnly === true);
 
   // Name and address. Checked only when changed, as the server checks them (an older stored value
   // never blocks a Save of something else), in the server's words.
@@ -189,7 +191,7 @@
       return;
     }
     const nextHeader = headerSection.value();
-    const details = { name: nameValue.trim(), path: pathValue };
+    const details = { name: nameValue.trim(), path: pathValue, adminOnly };
     if (!direct) {
       // Everything goes into the draft as one undo step; nothing is sent until the toolbar's Save.
       const settings = settingsSection.changes();
@@ -360,6 +362,7 @@
       overrides={start?.settings}
       bind:invalid={settingsInvalid}
       bind:loadFailed={settingsLoadFailed}
+      bind:adminOnly
       {dashboardId}
     />
   </div>

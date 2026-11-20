@@ -103,7 +103,7 @@ func verifyErr(err error) *apiError {
 // response (or the document) that a client may echo back inside a dashboard;
 // they are never dashboard content and are dropped rather than stored. The
 // last two were keys of the retired legacy view: a cached old client may still
-// echo them. `display`, `signedOutButtons`, `dateStyle` and `partyCycle` are computed per GET; `notices`
+// echo them. `display`, `signedOutButtons`, `dateStyle`, `partyCycle` and `allAdminOnly` are computed per GET; `notices`
 // is this process's one-time notices (notices.go). They are spelled in pieces so the retired-names scan
 // (TestNoLegacyReferencesInBackend) keeps guarding real uses.
 var transientDashboardKeys = map[string]bool{
@@ -111,6 +111,7 @@ var transientDashboardKeys = map[string]bool{
 	"signedOutButtons":        true,
 	"dateStyle":               true,
 	"partyCycle":              true,
+	"allAdminOnly":            true,
 	"dashboard" + "Revisions": true, "v3" + "OnlyDashboards": true,
 }
 
