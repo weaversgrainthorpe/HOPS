@@ -916,10 +916,12 @@ test.describe('edit mode on or off moves nothing inside folders', () => {
   }
 });
 
-// Task 40 fix round 1 (I1, M6): a small folder whose bar holds a warning. The bar gives up its icon, then its
-// minimise control, for its warnings when it is narrow; most warnings are drawn in edit mode only, so they are
-// counted from the folder in both modes, and the name, icon and "−" stay put. At 1920 px a 4-cell folder's bar
-// is in that range (a content box of about 119 px).
+// Task 40 fix round 1 (I1, M6): a small folder whose bar holds a warning. The bar gives up its icon for its
+// warnings when it is narrow; most warnings are drawn in edit mode only, so they are counted from the folder in
+// both modes, and the name's start and the icon stay put. Owner ruling 2026-11-20 (Task 107), "Full name when
+// viewing": view mode keeps no room for edit mode's warnings or handle (the name has it) and always shows the "−";
+// edit mode may give the "−" up for its warnings on a narrow bar. At 1920 px a 4-cell folder's bar is in that range
+// (a content box of about 119 px).
 async function importSmall(page: Page, context: BrowserContext): Promise<Fixture> {
   const p = `eks${Date.now().toString(36)}${(seq++).toString(36)}`;
   const id = (s: string) => `${p}-${s}`;
@@ -969,43 +971,75 @@ test.describe('a small folder with a warning in its bar moves nothing either', (
       await expect(warnBar).toHaveClass(/\bw1\b/);
       const view = await insidePlaces(page);
       expect(Object.keys(view).some((k) => /^\S+ (folder|unslotted) title/.test(k) && k.startsWith(`${f.id('warn')} `)), 'the warning folder\'s name is measured').toBe(true);
-      // Owner K2: the Tiny folder's bar holds its red mark and its fix (a normal control) in edit mode; view mode
-      // keeps the same room for them, so the mark and the fix sit where the room was, and nothing else moves.
-      const tinyNotes = node(page, f.id('tiny')).locator(':scope > .folder-header > .bar-box-notes').first();
-      const roomBox = await tinyNotes.boundingBox();
+      // Owner K2: the Tiny folder's bar holds its red mark and its fix (a normal control) in edit mode. View mode
+      // keeps no room for them (owner ruling 2026-11-20): nothing of them is laid out, and its "−" shows.
+      const tinyBar = node(page, f.id('tiny')).locator(':scope > .folder-header');
+      const tinyNotes = tinyBar.locator(':scope > .bar-box-notes').first();
+      // (Its red mark itself may show in view mode, where its notes have no room in its body: that is a note, not room.)
+      expect(await tinyBar.locator('.bar-notes-room, .bar-fix-room').evaluateAll((els) => els.filter((e) => getComputedStyle(e).display !== 'none').length), 'view mode lays out no room for edit mode\'s notes or fix').toBe(0);
+      await expect(tinyBar.locator(':scope > .folder-controls')).toBeVisible();
       await enterEdit(page);
       // Edit mode draws the warning in the bar: the case is really exercised.
       await expect(warnBar.locator('.bg-failed-badge')).toBeVisible();
       // N1: the Tiny folder, stored below its minimum, shows its red note with "Make this folder big enough" in edit
       // mode, and its title, its icon, its "−" and its tiles were measured (the places are compared below).
       await expect(node(page, f.id('tiny')).getByRole('button', { name: 'Make this folder big enough' }).first()).toBeVisible();
-      expect(roomBox, 'view mode keeps the room of the mark and its fix in the bar').not.toBeNull();
-      const drawn = (await tinyNotes.boundingBox())!;
-      expect(Math.abs(drawn.x - roomBox!.x), 'the red mark starts where its room was').toBeLessThanOrEqual(SAME_PX);
-      expect(Math.abs(drawn.width - roomBox!.width), 'the mark and its fix fill exactly their room').toBeLessThanOrEqual(SAME_PX);
-      // The tick box takes the icon's slot (no view-mode room of its own): the Tiny folder keeps its title, icon
-      // and "−" at both widths.
+      await expect(tinyNotes).toBeVisible();
+      // The tick box takes the icon's slot (no view-mode room of its own): the Tiny folder keeps its title's start
+      // and its icon at both widths; its "−" keeps its place where edit mode still has room for it.
       for (const what of ['folder title', 'folder icon', 'folder button']) {
         expect(Object.keys(view).some((k) => k.startsWith(`${f.id('tiny')} ${what}`)), `the Tiny folder's ${what} is measured`).toBe(true);
       }
       expect(Object.keys(view).filter((k) => k.startsWith(`${f.id('tiny')}-k`) && k.includes('tile name')).length, 'the Tiny folder\'s tile names are measured').toBeGreaterThan(0);
-      expectSamePlaces(view, await insidePlaces(page), 'entering edit mode');
+      // Edit mode may give up a narrow bar's "−" for its warnings (view mode always shows it): only that may be gone,
+      // and the Tiny folder's red mark (shown in both modes) may then move right-to-left into the room the "−" had
+      // (never more than the "−" and its gap: 24 + 8 px), and nowhere else.
+      const edit = await insidePlaces(page);
+      const tinyNote = Object.keys(view).filter((k) => k.startsWith(`${f.id('tiny')} note`));
+      for (const k of tinyNote) {
+        const a = view[k], b = edit[k];
+        expect(b, `${k} is shown in edit mode too`).toBeDefined();
+        expect(b.x - a.x, `${k}: moves left by at most the "−" and its gap`).toBeLessThanOrEqual(SAME_PX);
+        expect(a.x - b.x, `${k}: moves left by at most the "−" and its gap`).toBeLessThanOrEqual(32 + SAME_PX);
+        expect(Math.abs(b.y - a.y), `${k}: same height`).toBeLessThanOrEqual(SAME_PX);
+        delete view[k]; delete edit[k];
+      }
+      // Its "−", where edit mode still draws it: at 1280 px the Tiny folder's edit-mode bar is over-full by about
+      // 8 px (icon, the name's least width with the handle's end room, the mark and its fix, the "−"), so the "−" is
+      // drawn into the bar's right padding there; view mode, with no handle or fix room (owner ruling 2026-11-20),
+      // draws it at the bar's content edge. It may sit right of its view-mode place by at most the bar's 16 px
+      // padding, never outside the folder, and nowhere else.
+      const tinyBtn = Object.keys(view).filter((k) => k.startsWith(`${f.id('tiny')} folder button`) && edit[k]);
+      const tinyRight = (await node(page, f.id('tiny')).boundingBox())!;
+      for (const k of tinyBtn) {
+        const a = view[k], b = edit[k];
+        expect(b.x - a.x, `${k}: in edit mode at most the bar's padding right of view mode`).toBeLessThanOrEqual(16 + SAME_PX);
+        expect(a.x - b.x, `${k}: never left of its view-mode place`).toBeLessThanOrEqual(SAME_PX);
+        expect(b.x + 24, `${k}: inside the folder`).toBeLessThanOrEqual(tinyRight.x + tinyRight.width + SAME_PX);
+        expect(Math.abs(b.y - a.y), `${k}: same height`).toBeLessThanOrEqual(SAME_PX);
+        delete view[k]; delete edit[k];
+      }
+      expectSamePlaces(view, edit, 'entering edit mode', /^\S+ folder button(?: #\d+)?$/);
+      for (const k of tinyNote) delete view[k];
       await pencilOff(page).click();
       await expect(pencilOn(page)).toBeVisible();
       expectSamePlaces(view, await insidePlaces(page), 'leaving edit mode');
     });
   }
 
-  // M6: a bar too narrow for its "−" (the narrowest grid's smallest folder) hides it in view mode too; the
-  // folder is still minimised by its name, whose target stays at least 24 px wide.
-  test('a bar too narrow for its "−" still has a name to click, at least 24 px wide, in view mode', async ({ page, context }) => {
+  // M6, changed by the owner's ruling 2026-11-20 (Task 107, "Full name when viewing"): in view mode the "−" always
+  // shows, even on a very narrow bar (the name gives way first); the folder is also minimised by its name, whose
+  // target stays at least 24 px wide.
+  test('a very narrow bar shows its "−" in view mode, and still has a name to click, at least 24 px wide', async ({ page, context }) => {
     await page.setViewportSize({ width: 1280, height: 900 });
     const f = await importSmall(page, context);
     await page.goto(f.path);
     const bar = node(page, f.id('plain')).locator(':scope > .folder-header');
     await expect(bar).toBeVisible();
     await bar.evaluate((el) => { (el as HTMLElement).style.width = '90px'; });
-    await expect(bar.locator('.folder-controls')).toBeHidden();
+    await expect(bar.locator('.folder-controls')).toBeVisible();
+    const ctl = (await bar.locator('.folder-controls').boundingBox())!, barBox = (await bar.boundingBox())!;
+    expect(ctl.x + ctl.width, 'the "−" is inside the bar').toBeLessThanOrEqual(barBox.x + barBox.width + 0.5);
     const close = bar.locator('.title-close');
     await expect(close).toBeVisible();
     expect((await close.boundingBox())!.width, 'the name\'s target').toBeGreaterThanOrEqual(24);

@@ -1505,7 +1505,8 @@
       {/if}
       <!-- A zero-width slot at the end of the title: in edit mode the handle hangs from it over the title's end
            (never over the failed-background warning, the controls or an inner item, and taking no layout
-           space). In view mode too, empty, so the bar's gaps are the same in both modes. -->
+           space). In view mode it is not drawn (display: none): the name has the whole bar (owner ruling
+           2026-11-20, "Full name when viewing"). -->
       <span class="handle-slot">
         {#if editing}<EditHandle name={folder.name} onEdit={edit} placement="inline" />{/if}
       </span>
@@ -1536,7 +1537,7 @@
           {/if}
         </span>
       {:else if model?.barWarn}
-        <!-- Only the other mode has notes in the bar: their room is kept, unseen, so nothing moves (N1). -->
+        <!-- Only the other mode has notes in the bar: their room is kept, unseen, so nothing moves (N1) — in edit mode only: in view mode it is not drawn (display: none) and the name has it (owner ruling 2026-11-20, "Full name when viewing"). -->
         <span class="bar-box-notes bar-notes-room" aria-hidden="true">
           <span class="bar-mark"><Icon icon="mdi:alert-circle-outline" width="16" /></span>
           {#if model.barFix}<span class="bar-fix bar-fix-room"><Icon icon="mdi:arrow-expand" width="14" /></span>{/if}
@@ -1637,17 +1638,19 @@
   .title-space {
     flex: 1;
   }
-  /* An open folder's bar (not a tab shape), in view and edit mode alike (Task 40: nothing moves when edit mode
-     turns on or off). Its tick box (edit mode) takes its icon's slot (.icon-slot). */
+  /* An open folder's bar (not a tab shape). Its tick box (edit mode) takes its icon's slot (.icon-slot). Laid out
+     alike in view and edit mode (Task 40: nothing moves when edit mode turns on or off) — but for the name's room:
+     owner ruling 2026-11-20 (Task 107), "Full name when viewing": in view mode the name has the whole bar, as in
+     3.1 (no end room kept for the edit handle, no empty handle slot, and the − always shows); when edit mode
+     turns on, the name shortens to make room for the handle. */
   .folder-header.flat {
     position: relative;
   }
   /* The edit handle hangs leftwards over the name's end (.handle-slot, 0.5rem gap): the name keeps that much
      room free at its end, so the handle only ever lies over this padding — never over its close target
      (.title-close) — at any width. No minimum width: the bar never needs more room than its controls.
-     View mode keeps the same room at the name's end, inside its close target (no handle there), so the name's
-     text is the same width and ellipses at the same place in both modes (Task 40), and the target is still the
-     name's whole width. */
+     Edit mode only: in view mode there is no handle, and the name has that room too (owner ruling 2026-11-20,
+     "Full name when viewing"; --handle-hang is 0.5rem there, so every "- 0.5rem" end room below is 0). */
   .folder-header.flat > h3 {
     box-sizing: border-box;
   }
@@ -1660,12 +1663,10 @@
   .folder-header.flat.w1 > h3 {
     min-width: min(calc(var(--handle-hang) - 0.5rem + 1.5em - var(--tick-room, 0px)), calc(40% - var(--tick-room, 0px)));
   }
-  .folder-header.flat:not(.editing) > h3 > .title-close {
-    padding-inline-end: calc(var(--handle-hang) - 0.5rem);
-  }
   /* Nothing of the bar is ever drawn outside the folder: on a bar too narrow for all of it (a minimum-size folder on
      the narrowest grid), first the name gives way (it ellipses, to nothing), then the decorative icon, then the
-     minimise control — which the folder's menu also has (Minimise). Widths are the bar's content box (inside its
+     minimise control — which the folder's menu also has (Minimise); in edit mode only: in view mode the − always
+     shows, the name giving way first (owner ruling 2026-11-20, Task 107). Widths are the bar's content box (inside its
      16 px padding each side, in view and edit mode alike): the handle's reach left of its slot (--handle-hang, 33.2 px: the name's 25.2 px end
      room plus the 8 px gap) and the 8 px gap after the slot (41.2), + the 24 px minimise (65.2), + the icon with
      its gap (up to about 42: 107.2 — under that the icon goes).
@@ -1705,7 +1706,7 @@
     .folder-header.flat.editing > h3 {
       --tick-room: calc(24px + 0.5rem);
     }
-    .folder-header.flat.w1 > .folder-controls {
+    .folder-header.flat.editing.w1 > .folder-controls {
       display: none;
     }
     /* The first warning starts right at the handle's right edge (its 4 px inset left of the slot, + the 8 px gap). */
@@ -1749,7 +1750,7 @@
     }
   }
   @container bar (max-width: 65.1px) {
-    .folder-header.flat > .folder-controls {
+    .folder-header.flat.editing > .folder-controls {
       display: none;
     }
   }
@@ -1771,7 +1772,7 @@
     }
   }
   @container bar (max-width: 120.1px) {
-    .folder-header.flat.w1 > .folder-controls {
+    .folder-header.flat.editing.w1 > .folder-controls {
       display: none;
     }
   }
@@ -1793,7 +1794,7 @@
     }
   }
   @container bar (max-width: 169.1px) {
-    .folder-header.flat.w2 > .folder-controls {
+    .folder-header.flat.editing.w2 > .folder-controls {
       display: none;
     }
   }
@@ -1815,7 +1816,7 @@
     }
   }
   @container bar (max-width: 218.1px) {
-    .folder-header.flat.w3 > .folder-controls {
+    .folder-header.flat.editing.w3 > .folder-controls {
       display: none;
     }
   }
@@ -1837,7 +1838,7 @@
     }
   }
   @container bar (max-width: 267.1px) {
-    .folder-header.flat.w4 > .folder-controls {
+    .folder-header.flat.editing.w4 > .folder-controls {
       display: none;
     }
   }
@@ -1893,6 +1894,20 @@
     /* The handle's reach left of its slot: its drawn width (EditHandle: a 16 px icon, 0.35rem padding each side,
        a 1 px border each side) plus its 0.25rem inset (.handle-slot > .edit-handle). */
     --handle-hang: calc(16px + 0.7rem + 2px + 0.25rem);
+  }
+  /* View mode: no handle, so no reach (only the bar's 0.5rem gap) and no empty slot (no extra gap): the name has
+     the whole bar, as in 3.1 (owner ruling 2026-11-20, "Full name when viewing"). */
+  .folder-header.flat:not(.editing) {
+    --handle-hang: 0.5rem;
+  }
+  .folder-header.flat:not(.editing) > .handle-slot {
+    display: none;
+  }
+  /* Nor is room kept, unseen, for notes or a fix that only edit mode draws in the bar (the Task 40 review's N1 room): in view
+     mode the name has it (the same ruling). */
+  .folder-header.flat:not(.editing) > .bar-notes-room,
+  .folder-header.flat:not(.editing) > .bar-box-notes > .bar-fix-room {
+    display: none;
   }
   .folder-icon-img {
     width: 24px;
