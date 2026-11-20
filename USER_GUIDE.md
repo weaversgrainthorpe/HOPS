@@ -1942,10 +1942,13 @@ For pictures:
   marked **Online only** (it is shown from that site each time, and won't
   show on a network with no internet). **Copy into HOPS** fetches it once,
   keeps a copy in **Your backgrounds** and uses that instead.
-- **Image fit**: *Cover* (fills the area, may crop), *Contain* (whole
-  picture visible, may leave bars) or *Fill* (stretches).
-- **Overlay darkness** and **Overlay blur**: darken and soften the picture
-  so tiles stay readable.
+- **Image fit**: *Cover* (fills the whole area, keeps the picture's shape,
+  so its edges may be cut off), *Contain* (shows the whole picture, keeping
+  its shape, with empty space at the sides or top) or *Fill* (stretches the
+  picture to fill the area exactly, so it may look squashed or stretched).
+- **Overlay darkness**: a dark layer over the picture so tiles and text stay
+  easy to read; higher is darker. **Overlay blur**: blurs the picture behind
+  the tiles so a busy picture doesn't distract; None keeps it sharp.
 - **Background opacity** (for a folder: **Picture opacity**): fades the
   background itself.
 
@@ -1957,7 +1960,8 @@ set:
 - **Transition effect**: Crossfade, Slide, Slide up, Slide down, Zoom in,
   Zoom out, Fade black, Blur, Flip, Swirl, Wipe, Curtain, Circle, Diamond,
   Dissolve, Flash, Glitch, Ken Burns, Instant, or Random;
-- **Transition duration**.
+- **Transition duration**: how long the change from one picture to the
+  next takes (it does not apply to Instant).
 
 Click **Save**.
 

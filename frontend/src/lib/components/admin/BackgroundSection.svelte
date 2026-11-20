@@ -30,6 +30,7 @@
   import { addBackgroundFromAddress, previewBackgroundFromAddress } from '$lib/utils/api';
   import ColorPicker from './ColorPicker.svelte';
   import OpacitySlider from './OpacitySlider.svelte';
+  import { BACKGROUND_HINTS } from '$lib/components/background/backgroundCapabilities';
   import AmountField from '$lib/components/shared/AmountField.svelte';
   import { amountProblem, unitText } from '$lib/settings/units';
   import { untrack } from 'svelte';
@@ -564,7 +565,7 @@
   <div class="form-group">
     <!-- svelte-ignore a11y_label_has_associated_control -->
     <label id="image-fit-label">Image fit</label>
-    <div class="fit-buttons" role="group" aria-labelledby="image-fit-label">
+    <div class="fit-buttons" role="group" aria-labelledby="image-fit-label" aria-describedby="image-fit-hint">
       <button class="fit-btn" class:active={backgroundFit === 'cover'} onclick={() => backgroundFit = 'cover'} title="Cover - Image covers entire area (may crop)">
         <Icon icon="mdi:arrow-expand-all" width="20" />
         <span>Cover</span>
@@ -578,6 +579,7 @@
         <span>Fill</span>
       </button>
     </div>
+    <p class="hint" id="image-fit-hint">{BACKGROUND_HINTS.fit[backgroundFit]}</p>
   </div>
 {/if}
 
@@ -589,7 +591,7 @@
     opacity={Number(surfaceOpacity)}
     defaultValue={1}
     resetValue={1}
-    hint="Lower lets what is behind this {caps.opacityNoun} show through."
+    hint={BACKGROUND_HINTS.opacity(caps.opacityNoun)}
     onSelect={(v) => (surfaceOpacity = v ?? 1)}
   />
 {/if}
@@ -612,6 +614,7 @@
     resetValue={0.7}
     minLabel="Clear"
     maxLabel="Dark"
+    hint={BACKGROUND_HINTS.overlayDarkness}
     onSelect={(v) => (overlayOpacity = v ?? 0.7)}
   />
   <OpacitySlider
@@ -625,6 +628,7 @@
     max={20}
     minLabel="None"
     maxLabel="Heavy"
+    hint={BACKGROUND_HINTS.overlayBlur}
     onSelect={(v) => (overlayBlur = v ?? 10)}
   />
 {/if}
@@ -690,7 +694,7 @@
         describedby="interval-hint"
       />
     </span>
-    <small class="hint" id="interval-hint">How long each picture shows, from {INTERVAL_MIN} to {INTERVAL_MAX} seconds.</small>
+    <p class="hint" id="interval-hint">{BACKGROUND_HINTS.interval(INTERVAL_MIN, INTERVAL_MAX)}</p>
     {#if intervalNormalised !== null}
       <p class="field-note" role="status">
         The stored interval ({intervalNormalised}) is outside {INTERVAL_MIN}–{INTERVAL_MAX} s; it is used as {clampInterval(background?.interval)} s and saved that way.
@@ -703,7 +707,7 @@
   <div class="form-group">
     <!-- svelte-ignore a11y_label_has_associated_control -->
     <label id="transition-effect-label">Transition effect</label>
-    <div class="transition-buttons" role="group" aria-labelledby="transition-effect-label">
+    <div class="transition-buttons" role="group" aria-labelledby="transition-effect-label" aria-describedby="transition-effect-hint">
       <button class="transition-btn" class:active={transitionEffect === 'crossfade'} onclick={() => transitionEffect = 'crossfade'} title="Crossfade">
         <Icon icon="mdi:blur" width="20" />
         <span>Crossfade</span>
@@ -787,6 +791,7 @@
         <span>Random</span>
       </button>
     </div>
+    <p class="hint" id="transition-effect-hint">{BACKGROUND_HINTS.transition}</p>
     {#if transitionNormalised !== null}
       <p class="field-note" role="status">
         The stored transition ("{transitionNormalised}") isn't one HOPS knows; it is used as Crossfade and saved that way.
@@ -809,6 +814,7 @@
       step={0.5}
       minLabel="Quick"
       maxLabel="Slow"
+      hint={BACKGROUND_HINTS.duration}
       disabled={transitionEffect === 'none'}
       onSelect={(v) => (transitionDuration = v ?? DURATION_DEFAULT)}
     />

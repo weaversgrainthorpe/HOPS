@@ -133,6 +133,25 @@ const INHERIT: Record<BackgroundLevel, InheritWording> = {
   }
 };
 
+/**
+ * The words under each option (one `.hint` each, UI rulebook 4). Each says what the renderers
+ * (BackgroundLayer, Dashboard's canvas panel) really do: Fill is `background-size: 100% 100%`, the
+ * overlay is a dark layer plus a blur of the picture behind the tiles' panel.
+ */
+export const BACKGROUND_HINTS = {
+  fit: {
+    cover: 'Fills the whole area. The picture keeps its shape, so its edges may be cut off.',
+    contain: 'Shows the whole picture, keeping its shape. There may be empty space at the sides or top.',
+    fill: 'Stretches the picture to fill the area exactly. It may look squashed or stretched.'
+  },
+  opacity: (noun: string) => `Lower lets what is behind this ${noun} show through.`,
+  overlayDarkness: 'A dark layer over the picture, so tiles and text stay easy to read. Higher is darker.',
+  overlayBlur: "Blurs the picture behind the tiles, so a busy picture doesn't distract. None keeps it sharp.",
+  interval: (min: number, max: number) => `How long each picture shows, from ${min} to ${max} seconds.`,
+  transition: 'How one picture changes to the next. Instant switches with no effect. Random uses a different effect each time.',
+  duration: 'How long the change from one picture to the next takes. It does not apply when the effect is Instant.'
+} as const;
+
 export function backgroundCapabilities(
   level: BackgroundLevel,
   context: BackgroundContext,

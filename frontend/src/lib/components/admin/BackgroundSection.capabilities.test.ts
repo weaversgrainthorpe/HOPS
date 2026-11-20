@@ -4,6 +4,7 @@ import BackgroundSection from './BackgroundSection.svelte';
 import {
   backgroundCapabilities,
   BACKGROUND_CASES,
+  BACKGROUND_HINTS,
   type BackgroundCase
 } from '$lib/components/background/backgroundCapabilities';
 import type { Background } from '$lib/types';
@@ -239,5 +240,41 @@ describe("the picker's categories", () => {
     Object.defineProperty(input, 'files', { value: [f], configurable: true });
     await fireEvent.change(input);
     await waitFor(() => expect(api.uploadBackground).toHaveBeenCalledWith(f, 'uploaded'));
+  });
+
+  describe('every option says what it does, in one hint style', () => {
+    const hintOf = (id: string) => document.getElementById(id);
+    for (const level of ['dashboard', 'tab', 'folder'] as const) {
+      it(`${level}: fit, opacity, overlay, interval, transition and duration each have a .hint`, () => {
+        render(BackgroundSection, { level, runtime: { reducedMotion: false, folderAnimationsOn: true }, background: slideshow(1) });
+        const want: Record<string, string> = {
+          'image-fit-hint': BACKGROUND_HINTS.fit.cover,
+          'bg-opacity-hint': `Lower lets what is behind this ${level} show through.`,
+          'interval-hint': BACKGROUND_HINTS.interval(5, 3600),
+          'transition-effect-hint': BACKGROUND_HINTS.transition,
+          'transitionDuration-hint': BACKGROUND_HINTS.duration
+        };
+        if (level !== 'folder') {
+          want['bg-overlay-darkness-hint'] = BACKGROUND_HINTS.overlayDarkness;
+          want['bg-overlay-blur-hint'] = BACKGROUND_HINTS.overlayBlur;
+        }
+        for (const [id, text] of Object.entries(want)) {
+          const el = hintOf(id);
+          expect(el, id).not.toBeNull();
+          expect(el!.textContent).toBe(text);
+          // One shared class on one element kind: the app.css hint.
+          expect(el!.tagName, id).toBe('P');
+          expect(el!.classList.contains('hint'), id).toBe(true);
+        }
+      });
+    }
+
+    it('the fit hint follows the chosen fit', async () => {
+      render(BackgroundSection, { level: 'dashboard', runtime: { reducedMotion: false }, background: slideshow(1) });
+      await fireEvent.click(within(screen.getByRole('group', { name: 'Image fit' })).getByText('Contain'));
+      expect(hintOf('image-fit-hint')!.textContent).toBe(BACKGROUND_HINTS.fit.contain);
+      await fireEvent.click(within(screen.getByRole('group', { name: 'Image fit' })).getByText('Fill'));
+      expect(hintOf('image-fit-hint')!.textContent).toBe(BACKGROUND_HINTS.fit.fill);
+    });
   });
 });
