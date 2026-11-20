@@ -15,6 +15,24 @@ import (
 	"time"
 )
 
+// countingPacer counts Wait calls and never delays.
+type countingPacer struct{ n atomic.Int32 }
+
+func (p *countingPacer) Wait(ctx context.Context) error {
+	p.n.Add(1)
+	return ctx.Err()
+}
+
+// withFastFilePacer swaps KeepHome's pacer for a counting, no-delay one.
+func withFastFilePacer(t *testing.T) *countingPacer {
+	t.Helper()
+	p := &countingPacer{}
+	old := fileDNSPacer
+	fileDNSPacer = p
+	t.Cleanup(func() { fileDNSPacer = old })
+	return p
+}
+
 func readFixture(t *testing.T, name string) string {
 	t.Helper()
 	b, err := os.ReadFile(filepath.Join("testdata", "files", name))
@@ -128,6 +146,7 @@ func TestExtract_BookmarksMostlyPublic(t *testing.T) {
 	}
 
 	// Only the home ones are kept, and the public ones never reach a home answer.
+	pacer := withFastFilePacer(t)
 	var lookups atomic.Int32
 	res := KeepHome(context.Background(), ex.Addresses, func(_ context.Context, name string) ([]net.IP, error) {
 		lookups.Add(1)
@@ -136,12 +155,14 @@ func TestExtract_BookmarksMostlyPublic(t *testing.T) {
 	if len(res.Kept) != 3 || len(res.Ignored) != 5000 {
 		t.Fatalf("kept %d ignored %d, want 3 and 5000", len(res.Kept), len(res.Ignored))
 	}
-	if n := lookups.Load(); n != 2000 {
-		// 5,000 distinct names need a lookup; the lookup stops at 2,000 names.
-		t.Errorf("lookups = %d, want 2000 (the cap)", n)
+	if n := lookups.Load(); n != 5000 {
+		t.Errorf("lookups = %d, want all 5000 distinct names", n)
 	}
-	if res.NotLookedUp != 3000 {
-		t.Errorf("NotLookedUp = %d, want 3000 (names past the lookup cap)", res.NotLookedUp)
+	if pacer.n.Load() != lookups.Load() {
+		t.Errorf("pacer waits = %d, lookups = %d; want one wait per lookup", pacer.n.Load(), lookups.Load())
+	}
+	if res.NotLookedUp != 0 {
+		t.Errorf("NotLookedUp = %d, want 0", res.NotLookedUp)
 	}
 }
 
@@ -283,6 +304,7 @@ func TestIsHomeIP(t *testing.T) {
 }
 
 func TestKeepHome(t *testing.T) {
+	withFastFilePacer(t)
 	in := []FileAddress{
 		{Scheme: "https", Host: "public.example.com"},
 		{Host: "app.home.example", Port: 8080},
@@ -344,6 +366,7 @@ func TestKeepHome(t *testing.T) {
 }
 
 func TestKeepHome_LookupBounded(t *testing.T) {
+	withFastFilePacer(t)
 	var in []FileAddress
 	for i := range 40 {
 		in = append(in, FileAddress{Host: fmt.Sprintf("n%d.home.example", i)})
@@ -383,5 +406,52 @@ func TestKeepHome_LookupBounded(t *testing.T) {
 	res = KeepHome(ctx, in, slow)
 	if len(res.Kept) != 0 || len(res.Ignored) != 40 || res.NotLookedUp != 40 {
 		t.Errorf("cancelled: kept %d ignored %d notLookedUp %d, want 0/40/40", len(res.Kept), len(res.Ignored), res.NotLookedUp)
+	}
+}
+
+func manyNames(n int) []FileAddress {
+	out := make([]FileAddress, n)
+	for i := range out {
+		out[i] = FileAddress{Host: fmt.Sprintf("n%d.home.example", i)}
+	}
+	return out
+}
+
+func TestKeepHome_AllNamesLookedUpUnderCap(t *testing.T) {
+	pacer := withFastFilePacer(t)
+	var lookups atomic.Int32
+	res := KeepHome(context.Background(), manyNames(2500), func(context.Context, string) ([]net.IP, error) {
+		lookups.Add(1)
+		return []net.IP{net.ParseIP("10.0.0.1")}, nil
+	})
+	if lookups.Load() != 2500 || len(res.Kept) != 2500 || res.NotLookedUp != 0 {
+		t.Errorf("lookups %d kept %d notLookedUp %d, want 2500/2500/0", lookups.Load(), len(res.Kept), res.NotLookedUp)
+	}
+	if pacer.n.Load() != 2500 {
+		t.Errorf("pacer waits = %d, want one per lookup (2500)", pacer.n.Load())
+	}
+}
+
+func TestKeepHome_OverCapCountedNotLookedUp(t *testing.T) {
+	pacer := withFastFilePacer(t)
+	var lookups atomic.Int32
+	res := KeepHome(context.Background(), manyNames(10007), func(context.Context, string) ([]net.IP, error) {
+		lookups.Add(1)
+		return []net.IP{net.ParseIP("10.0.0.1")}, nil
+	})
+	if lookups.Load() != 10000 || len(res.Kept) != 10000 {
+		t.Errorf("lookups %d kept %d, want 10000/10000", lookups.Load(), len(res.Kept))
+	}
+	if res.NotLookedUp != 7 || len(res.Ignored) != 7 {
+		t.Errorf("NotLookedUp %d ignored %d, want 7/7 (the excess)", res.NotLookedUp, len(res.Ignored))
+	}
+	if pacer.n.Load() != lookups.Load() {
+		t.Errorf("pacer waits = %d, lookups = %d; want one wait per lookup", pacer.n.Load(), lookups.Load())
+	}
+}
+
+func TestKeepHome_UsesSharedPacer(t *testing.T) {
+	if fileDNSPacer != HomeDNSPacer {
+		t.Fatal("KeepHome must wait on the shared HomeDNSPacer by default")
 	}
 }

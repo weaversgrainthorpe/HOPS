@@ -54,8 +54,16 @@ const (
 	maxFilePathWords   = 50
 	fileLookupWorkers  = 16
 	fileLookupTimeout  = 500 * time.Millisecond
-	maxFileLookupNames = 2000
+	maxFileLookupNames = 10000
 )
+
+// fileDNSPacer is the pacer KeepHome waits on before every name lookup: the
+// shared HomeDNSPacer, so file lookups and the home-domain step together stay
+// under the home DNS server's rate limit. A var so tests can swap in a fast
+// one (the same pattern as forwardDNSPacer).
+var fileDNSPacer interface {
+	Wait(context.Context) error
+} = HomeDNSPacer
 
 var (
 	// A web address. The authority may hold user:password@ and [IPv6];
@@ -514,8 +522,19 @@ const (
 
 // KeepHome keeps the addresses on the home network: home IPs, names with a
 // home suffix (no lookup), and any other name whose lookup gives at least one
-// home IP. Lookups run 16 at a time, 500 ms each, for at most 2,000 names; a
-// name past that, or after ctx ends, is Ignored and counted in NotLookedUp.
+// home IP. Everything else is Ignored, in input order.
+//
+// Lookups run 16 at a time, 500 ms each, for at most 10,000 distinct names,
+// and every lookup first waits on the shared home-DNS pacer (15 a second), so
+// 10,000 names can take about 11 minutes. Run it in a background scan, never
+// inside a request.
+//
+// Two counters say which Ignored addresses were never judged on a lookup
+// answer; the caller must show them, as they are NOT "not on your home
+// network":
+//   - LookupFailed: the name's lookup failed or timed out ("couldn't look it up");
+//   - NotLookedUp: the lookup never ran: the name was past the 10,000-name cap,
+//     or ctx ended (scan stopped or out of time) before its turn.
 func KeepHome(ctx context.Context, in []FileAddress, lookup func(context.Context, string) ([]net.IP, error)) KeepResult {
 	// The names that need a lookup, unique, in first-seen order.
 	verdict := map[string]nameVerdict{}
@@ -589,8 +608,8 @@ func keepFileAddress(a FileAddress, verdict map[string]nameVerdict) bool {
 }
 
 func lookupVerdict(ctx context.Context, name string, lookup func(context.Context, string) ([]net.IP, error)) nameVerdict {
-	if ctx.Err() != nil {
-		return verdictNotLookedUp
+	if fileDNSPacer.Wait(ctx) != nil {
+		return verdictNotLookedUp // ctx ended while waiting for a turn
 	}
 	lctx, cancel := context.WithTimeout(ctx, fileLookupTimeout)
 	defer cancel()
