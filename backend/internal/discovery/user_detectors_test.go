@@ -223,8 +223,11 @@ func TestUserDetectorNothingToMatch(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !NothingToMatch(det) {
+	if !NothingToMatch(det) || !NothingToMatchUser(u) {
 		t.Error("a favicon-only detector is not flagged as having nothing to match")
+	}
+	if NothingToMatchUser(d) {
+		t.Error("a stored detector with a title rule is flagged")
 	}
 	titled, _ := d.ToDetector()
 	if NothingToMatch(titled) {
@@ -234,7 +237,7 @@ func TestUserDetectorNothingToMatch(t *testing.T) {
 	if len(dets) != 1 || dets[0].ID() != "user/titled" {
 		t.Errorf("scan detectors: %v, want only user/titled", dets)
 	}
-	want := `Detector "Hashed" has nothing to match any more (site icons are no longer used), so it was skipped.`
+	want := `Your detector "Hashed" has nothing to match any more (site icons are no longer used), so it was skipped. Add another rule or delete it in Settings › Discovery › Detectors.`
 	if len(warnings) != 1 || warnings[0] != want {
 		t.Errorf("warnings %q, want [%q]", warnings, want)
 	}

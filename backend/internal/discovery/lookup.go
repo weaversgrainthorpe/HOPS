@@ -79,7 +79,13 @@ type LookupResult struct {
 	// address: a candidate, saved to the icon library only when a tile is
 	// made with it).
 	IconSource string `json:"iconSource,omitempty"`
-	Error      string `json:"error,omitempty"`
+	// IconProblem says why there is no picture of the page's own icon when
+	// that was not "the site has none": IconUnfetched (an icon request got no
+	// answer, or an error answer) or IconUnreadable (the icon the page names
+	// answered but can't be used). Absent when the icon was read, the site has
+	// no icon, or another icon (a recognised app's, a shipped one) is used.
+	IconProblem string `json:"iconProblem,omitempty"`
+	Error       string `json:"error,omitempty"`
 	// Warnings: a part of the identification that could not run (a detector
 	// that failed to load, a reverse-DNS question unanswered), so a "not
 	// recognised" is never silently a "could not check".
@@ -113,6 +119,12 @@ const (
 	IconFromPage = "page"
 )
 
+// Why the page's own icon couldn't be had (LookupResult.IconProblem).
+const (
+	IconUnfetched  = "unfetched"
+	IconUnreadable = "unreadable"
+)
+
 // ErrLookupAddress is an address the lookup will not try (a 400).
 var ErrLookupAddress = errors.New("lookup address")
 
@@ -141,12 +153,12 @@ func LookupURL(ctx context.Context, u *url.URL, deps LookupDeps) LookupResult {
 	}
 	// The one icon order of every "new tile from an address" route
 	// (SettleResultIcon is the same for Discovery's rows):
-	//  1. a recognised app's icon (set above): by a detector, an icon
-	//     fingerprint, or how its favicon looks (lookupIdentify's order);
+	//  1. a recognised app's icon (set above, by a detector);
 	//  2. a shipped icon named after a public site (google.com, youtube.co.uk);
 	if deps.HasPackagedIcon != nil {
 		if name := PackagedIconForHost(u.Hostname(), deps.HasPackagedIcon); name != "" {
 			res.IconURL, res.IconSource = DashboardIconPrefix+name+".svg", IconFromSite
+			res.IconProblem = "" // a shipped icon is used: the page's own isn't needed
 			return res
 		}
 	}
@@ -234,7 +246,17 @@ func lookupIdentify(ctx context.Context, u *url.URL, deps LookupDeps) (LookupRes
 	if declared == nil {
 		declared = DeclaredPageIcon(snap, final, rev.hostNames)
 	}
-	favicon = lookupPageIcon(ctx, client, deps.Lookup, final, declared).dataURL
+	icon := lookupPageIcon(ctx, client, deps.Lookup, final, declared)
+	favicon = icon.dataURL
+	if favicon == "" {
+		// "Couldn't get it" is said, never shown as "the site has no icon".
+		switch {
+		case icon.failed:
+			res.IconProblem = IconUnfetched
+		case icon.unusable:
+			res.IconProblem = IconUnreadable
+		}
+	}
 	// 2. The page's own title, 3. a host name, 4. the address (TileName).
 	res.Name, res.NameSource, res.NameDetail = TileName(NameInputs{Page: snap, Host: u.Hostname(), ReverseNames: func() []string {
 		names, warn := rev.get()

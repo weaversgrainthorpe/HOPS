@@ -417,3 +417,26 @@ func TestRemovedIconRecognitionRoutes(t *testing.T) {
 		}
 	}
 }
+
+// Through the router: an /api/ address no route claims is a JSON 404, and a
+// deep link to a page (not under /api/) still gets the web page with a 200.
+func TestUnclaimedAPIIs404AndDeepLinksGetThePage(t *testing.T) {
+	_, h, _ := setupTestRouterInDir(t, t.TempDir())
+	for _, p := range []string{"/api/nope", "/api/discovery/nope/deeper"} {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest("GET", p, nil))
+		if w.Code != http.StatusNotFound || !strings.HasPrefix(w.Header().Get("Content-Type"), "application/json") {
+			t.Errorf("GET %s: %d %q, want a JSON 404", p, w.Code, w.Header().Get("Content-Type"))
+		}
+		if !strings.Contains(w.Body.String(), `"error"`) {
+			t.Errorf("GET %s: body %q", p, w.Body.String())
+		}
+	}
+	for _, p := range []string{"/settings/discovery", "/settings/discovery/detectors"} {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest("GET", p, nil))
+		if w.Code != http.StatusOK || !strings.Contains(strings.ToLower(w.Body.String()), "<!doctype html>") {
+			t.Errorf("GET %s: %d, want the web page (200)", p, w.Code)
+		}
+	}
+}

@@ -665,7 +665,7 @@ func (s *Store) LoadUserDetectorsForScan() (dets []Detector, warnings []string) 
 			continue
 		}
 		if NothingToMatch(det) {
-			warnings = append(warnings, fmt.Sprintf("Detector %q has nothing to match any more (site icons are no longer used), so it was skipped.", d.Name))
+			warnings = append(warnings, fmt.Sprintf("Your detector %q has nothing to match any more (site icons are no longer used), so it was skipped. Add another rule or delete it in Settings › Discovery › Detectors.", d.Name))
 			continue
 		}
 		dets = append(dets, det)
@@ -687,8 +687,19 @@ func NothingToMatch(d Detector) bool {
 	if !ok {
 		return false
 	}
-	for _, l := range [][]string{hp.bodyContains, hp.titleContains, hp.headerKeys,
-		hp.bodyPatterns, hp.titlePatterns, hp.headerPatterns, hp.certNames, hp.certPatterns} {
+	return noRules(hp.bodyContains, hp.titleContains, hp.headerKeys,
+		hp.bodyPatterns, hp.titlePatterns, hp.headerPatterns, hp.certNames, hp.certPatterns)
+}
+
+// NothingToMatchUser is NothingToMatch for a stored detector, read from its
+// lists alone (no patterns compiled: the detector list asks it per row).
+func NothingToMatchUser(u *UserDetector) bool {
+	return noRules(u.BodyContains, u.TitleContains, u.HeaderKeys,
+		u.BodyPatterns, u.TitlePatterns, u.HeaderPatterns, u.CertNames, u.CertPatterns)
+}
+
+func noRules(lists ...[]string) bool {
+	for _, l := range lists {
 		if len(l) > 0 {
 			return false
 		}

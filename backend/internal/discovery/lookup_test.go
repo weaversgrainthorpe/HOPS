@@ -3,6 +3,7 @@ package discovery
 import (
 	"context"
 	"crypto/tls"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -373,5 +374,68 @@ func TestLookup_PublicNameGetsShippedIcon(t *testing.T) {
 	r := lookupOf(t, "http://www.example.com:"+port+"/", LookupDeps{Lookup: resolveTo("127.0.0.1"), HasPackagedIcon: has})
 	if !r.Reached || r.Name != "Example Domain" || r.IconURL != "/api/icons/dashboard/example.svg" {
 		t.Fatalf("got %+v, want the title and the shipped icon", r)
+	}
+}
+
+// iconSite is a page that names /icon.png, with /icon.png and /favicon.ico
+// served by the given handlers (nil: 404).
+func iconSite(icon, favicon http.HandlerFunc) *httptest.Server {
+	mux := http.NewServeMux()
+	notFound := func(w http.ResponseWriter, r *http.Request) { http.NotFound(w, r) }
+	if icon == nil {
+		icon = notFound
+	}
+	if favicon == nil {
+		favicon = notFound
+	}
+	mux.HandleFunc("/icon.png", icon)
+	mux.HandleFunc("/favicon.ico", favicon)
+	mux.HandleFunc("/", page(200, `<html><head><title>Something</title><link rel="icon" href="/icon.png"></head></html>`))
+	return httptest.NewServer(mux)
+}
+
+func servePNGIcon(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Content-Type", "image/png")
+	_, _ = w.Write(fakeIcon)
+}
+
+// The lookup says when it couldn't get or read the page's own icon, and
+// says nothing when the site has no icon or its icon was read.
+func TestLookup_IconProblem(t *testing.T) {
+	failing := func(w http.ResponseWriter, _ *http.Request) { http.Error(w, "boom", http.StatusInternalServerError) }
+	notAnImage := func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		_, _ = w.Write([]byte("<html>not an icon</html>"))
+	}
+	for _, c := range []struct {
+		name          string
+		icon, favicon http.HandlerFunc
+		want          string
+		wantPicture   bool
+	}{
+		{"failed", failing, failing, IconUnfetched, false},
+		{"unreadable", notAnImage, nil, IconUnreadable, false},
+		{"no icon", nil, nil, "", false},
+		{"fine", servePNGIcon, nil, "", true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			srv := iconSite(c.icon, c.favicon)
+			defer srv.Close()
+			r := lookupOf(t, srv.URL, LookupDeps{})
+			if !r.Reached {
+				t.Fatalf("not reached: %+v", r)
+			}
+			if r.IconProblem != c.want {
+				t.Errorf("iconProblem %q, want %q", r.IconProblem, c.want)
+			}
+			if got := r.IconSource == IconFromPage && strings.HasPrefix(r.IconURL, "data:image/png"); got != c.wantPicture {
+				t.Errorf("picture %v (%q %.30q), want %v", got, r.IconSource, r.IconURL, c.wantPicture)
+			}
+		})
+	}
+	// On the wire: absent when there is no problem.
+	b, _ := json.Marshal(LookupResult{Reached: true})
+	if strings.Contains(string(b), "iconProblem") {
+		t.Errorf("iconProblem sent when empty: %s", b)
 	}
 }

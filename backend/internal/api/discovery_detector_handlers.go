@@ -226,8 +226,8 @@ func (r *Router) handleGetDetector(w http.ResponseWriter, _ *http.Request, id st
 // detectorIconProblem: why a detector can't have this icon, or "" when it
 // can. The icon is what the icon editor gives (an Iconify name, or a picture
 // HOPS serves: one of the icon library's or a packaged Dashboard Icons
-// picture), a packaged slug (a built-in detector's own), or none: the
-// fingerprints' rule (iconExistsLookup), so a tile made from a scan result
+// picture), a packaged slug (a built-in detector's own), or none, checked by
+// iconExistsLookup, so a tile made from a scan result
 // gets an icon that draws (discovery.RouteTileIcon). The icon is normalised in
 // place (discovery.NormaliseIcon). stored is the icon the detector has now
 // ("" for a new one): when that one is no longer usable, the words name it.
@@ -526,7 +526,7 @@ func wireFromUser(u *discovery.UserDetector) detectorWire {
 		TitleContains:  nilToEmptyStrings(u.TitleContains),
 		HeaderKeys:     nilToEmptyStrings(u.HeaderKeys),
 		Confidence:     u.Confidence,
-		NothingToMatch: userNothingToMatch(u),
+		NothingToMatch: discovery.NothingToMatchUser(u),
 
 		BodyPatterns:   nilToEmptyStrings(u.BodyPatterns),
 		TitlePatterns:  nilToEmptyStrings(u.TitlePatterns),
@@ -554,14 +554,6 @@ func nilToEmptyInts(s []int) []int {
 		return []int{}
 	}
 	return s
-}
-
-// userNothingToMatch: the stored detector has no rule left to match a site
-// by (discovery.NothingToMatch). A detector whose patterns don't compile is
-// not flagged here: it is reported as a problem of its own.
-func userNothingToMatch(u *discovery.UserDetector) bool {
-	d, err := u.ToDetector()
-	return err == nil && discovery.NothingToMatch(d)
 }
 
 // wireFromBundled introspects a bundled httpFingerprintDetector via the

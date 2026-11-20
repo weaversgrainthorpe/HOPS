@@ -38,8 +38,8 @@ func packagedIconKnown(slug string) (bool, error) {
 	return packagedIconSet[slug], nil
 }
 
-// iconExistsLookup is the Store's icon check (fingerprints, and detectors
-// through detectorIconProblem): an icon is valid only when a tile made from it
+// iconExistsLookup is the icon check for detectors (detectorIconProblem) and
+// categories: an icon is valid only when a tile made from it
 // draws (discovery.RouteTileIcon). That is an Iconify "prefix:name", a
 // packaged Dashboard Icons slug, a packaged Dashboard Icons picture
 // (/api/icons/dashboard/<slug>.svg), or a picture of the icon library
