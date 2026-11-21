@@ -1,5 +1,7 @@
 <script lang="ts">
   import { iconSrc } from '$lib/utils/packagedIcon';
+  import { themeBackdrop } from '$lib/stores/themeBackdrop';
+  import { iconBackdrop } from '$lib/icons/iconVariant';
   import NoIconButton from '../editor/NoIconButton.svelte';
   import Icon, { addIcon, iconLoaded, listIcons, loadIcon, loadIcons } from '@iconify/svelte';
   import { onDestroy, untrack } from 'svelte';
@@ -396,7 +398,7 @@
         <span class="custom-icon-backing"
               class:has-bg={iconBgColor}
               style:background-color={iconBgColor}>
-          <img src={iconSrc(iconUrl)} alt="Custom icon" class="custom-icon-preview" />
+          <img src={iconSrc(iconUrl, iconBackdrop({ iconBgColor }, $themeBackdrop))} alt="Custom icon" class="custom-icon-preview" />
         </span>
         <span class="custom-icon-label" data-testid="icon-edit-image-label">{iconUrlSummary(iconUrl, $iconLibrary)}</span>
         <!-- THE No icon button (as TileIconField): the × means close only (CA3-11). -->
@@ -455,7 +457,7 @@
               >
                 {#if s.imageUrl}
                   <span class="suggestion-icon" aria-hidden="true">
-                    <img src={iconSrc(s.imageUrl)} alt="" width="20" height="20" />
+                    <img src={iconSrc(s.imageUrl, $themeBackdrop)} alt="" width="20" height="20" />
                   </span>
                 {:else if s.icon}
                   {@const pic = pictureState(s.icon)}

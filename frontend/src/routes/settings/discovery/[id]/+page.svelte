@@ -5,6 +5,7 @@
   import BackLink from '$lib/components/shared/BackLink.svelte';
   import { pageTitleOverride } from '$lib/settings/settingsPages';
   import { iconSrc } from '$lib/utils/packagedIcon';
+  import { themeBackdrop } from '$lib/stores/themeBackdrop';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import PanelClose from '$lib/components/shared/PanelClose.svelte';
   import SearchField from '$lib/components/shared/SearchField.svelte';
@@ -1097,7 +1098,7 @@
                 {#if shown.noIcon}
                   <span class="muted small" role="img" aria-label="No icon: the tile shows its name only" use:hoverCard={{ name: 'No icon: the tile shows its name only' }}>—</span>
                 {:else if shown.iconUrl}
-                  <img src={iconSrc(shown.iconUrl)} alt="" class="row-icon" loading="lazy" decoding="async" />
+                  <img src={iconSrc(shown.iconUrl, $themeBackdrop)} alt="" class="row-icon" loading="lazy" decoding="async" />
                 {:else if shown.icon}
                   <Icon icon={shown.icon} width="24" />
                 {:else}
@@ -1143,7 +1144,7 @@
                 {#if isPromoted}
                   {@const catShown = categoryShown($discoveryCategories.list, r.category)}
                   <span class="cat-static">
-                    {#if catShown.icon.startsWith('/')}<img src={iconSrc(catShown.icon)} alt="" width="14" height="14" />{:else if catShown.icon}<Icon icon={catShown.icon} width="14" />{/if}
+                    {#if catShown.icon.startsWith('/')}<img src={iconSrc(catShown.icon, $themeBackdrop)} alt="" width="14" height="14" />{:else if catShown.icon}<Icon icon={catShown.icon} width="14" />{/if}
                     {catShown.name}
                   </span>
                 {:else if catsReady && !$discoveryCategories.error}

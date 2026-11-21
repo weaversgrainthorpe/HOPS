@@ -4,6 +4,8 @@
   import Button from '$lib/components/shared/Button.svelte';
   import LoadError from '$lib/components/shared/LoadError.svelte';
   import { iconSrc } from '$lib/utils/packagedIcon';
+  import { iconBackdrop } from '$lib/icons/iconVariant';
+  import { themeBackdrop } from '$lib/stores/themeBackdrop';
   import type { HeaderConfig, Background } from '$lib/types';
   import type { LayoutDashboard, LayoutTab } from '$lib/types/layout';
   import TabCanvas from './layout/TabCanvas.svelte';
@@ -881,7 +883,7 @@
                       style:background-color={tab.iconBgColor}
                       style:opacity={String(clamp01(tab.iconOpacity, 1))}>
                   {#if tab.iconUrl}
-                    <img src={iconSrc(tab.iconUrl)} alt="" class="tab-icon-img" />
+                    <img src={iconSrc(tab.iconUrl, iconBackdrop({ color: tabText.fill, opacity: tab.opacity ?? 0.95, iconBgColor: tab.iconBgColor }, $themeBackdrop))} alt="" class="tab-icon-img" />
                   {:else if tab.icon}
                     <Icon icon={tab.icon} width="24" />
                   {/if}

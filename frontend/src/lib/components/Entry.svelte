@@ -1,6 +1,8 @@
 <script lang="ts">
   import { clamp01 } from '$lib/utils/opacity';
   import { iconSrc } from '$lib/utils/packagedIcon';
+  import { iconBackdrop } from '$lib/icons/iconVariant';
+  import { themeBackdrop } from '$lib/stores/themeBackdrop';
   // One tile as the layout renderer draws it (view mode and inside the v3
   // editor, whose containers handle selection, menus and dialogs).
   import type { Entry } from '$lib/types';
@@ -316,6 +318,9 @@
   // text follows that paper by the same rule.
   const text = $derived(textColourOn(isNote ? notePaperColour(noteShape, entry.color) : entry.color, entry.textColor));
   const coloured = $derived(!text.themed);
+  // What is behind its icon (Task 115): its icon background, else its colour as drawn, else (none, or
+  // see-through) the theme's. A built-in icon is drawn in its light or dark version to suit it.
+  const iconOn = $derived(iconBackdrop({ color: coloured ? text.fill : null, opacity: Number(bgOpacity), iconBgColor: entry.iconBgColor }, $themeBackdrop));
 
   // The size class follows the tile (a changed Size shows at once, no reload).
   const sizeClass = $derived(sizeOf(entry.size));
@@ -346,7 +351,7 @@
   <div class="icon">
     <div class="icon-backing" class:has-bg={entry.iconBgColor} style:background-color={entry.iconBgColor} style:opacity={iconOpacity}>
       {#if entry.iconUrl}
-        <img src={iconSrc(entry.iconUrl)} alt="" />
+        <img src={iconSrc(entry.iconUrl, iconOn)} alt="" />
       {:else}
         <ColoredIcon icon={entry.icon || 'mdi:application'} width="100%" />
       {/if}
@@ -375,7 +380,7 @@
     {#if !entry.noIcon}
       <span class="chip-icon" aria-hidden="true">
         {#if entry.iconUrl}
-          <img src={iconSrc(entry.iconUrl)} alt="" />
+          <img src={iconSrc(entry.iconUrl, $themeBackdrop)} alt="" />
         {:else}
           <ColoredIcon icon={entry.icon || 'mdi:application'} width="20" />
         {/if}

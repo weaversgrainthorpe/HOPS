@@ -8,7 +8,7 @@
    * against the folder it sits on in every preset.
    */
   import type { LayoutNode } from '$lib/types/layout';
-  import { MINI_DOT_MIN_PX, miniItem, statusWords } from '$lib/layout/previewMini';
+  import { MINI_DOT_MIN_PX, miniItem, statusWords, type MiniFolder } from '$lib/layout/previewMini';
   import { isStatusStale, now, statusStore } from '$lib/stores/status';
   import { computerDots, dotFor } from '$lib/helper/computerDots';
   import { knownComputerNames } from '$lib/helper/runs';
@@ -16,6 +16,8 @@
   import { getContext } from 'svelte';
   import { SHAPE_MEASURE_CONTEXT, type ShapeMeasure } from '$lib/layout/shapeMeasure';
   import { iconSrc } from '$lib/utils/packagedIcon';
+  import { iconBackdrop, type Backdrop } from '$lib/icons/iconVariant';
+  import { themeBackdrop } from '$lib/stores/themeBackdrop';
   import { FOLDER_ICON } from '$lib/layout/folderIcon';
   import ColoredIcon from '../ColoredIcon.svelte';
   import Icon from '@iconify/svelte';
@@ -47,6 +49,9 @@
   }
   const dotShown = $derived(widthPx >= MINI_DOT_MIN_PX);
 
+  /** What a mini folder draws behind its icons (Task 115): its colour (an outline is see-through), as the full folder. */
+  const folderSurface = (f: MiniFolder) => ({ color: f.look.shape === 'folder-outline' ? null : f.look.color, opacity: f.look.opacity ?? 0.95 });
+
   /**
    * Its label: the name, and the drawn dot's state in words (fix round 1, M-2), read from the stores the
    * dot itself keeps (nothing more is asked of the server).
@@ -68,9 +73,9 @@
   });
 </script>
 
-{#snippet glyph(g: { icon?: string; iconUrl?: string }, colour?: string)}
+{#snippet glyph(g: { icon?: string; iconUrl?: string }, on: Backdrop, colour?: string)}
   {#if g.iconUrl}
-    <img src={iconSrc(g.iconUrl)} alt="" />
+    <img src={iconSrc(g.iconUrl, on)} alt="" />
   {:else if g.icon}
     <ColoredIcon icon={g.icon} width="100%" color={colour} />
   {/if}
@@ -92,7 +97,7 @@
       <span class="mini-bg" data-mini-bg style:background-color={m.fill ?? undefined} style:opacity={m.bgOpacity}></span>
       {#if m.glyph}
         <span class="mini-icon" data-mini-icon class:has-bg={m.iconBgColor} style:background-color={m.iconBgColor} style:opacity={m.iconOpacity}>
-          {@render glyph(m.glyph)}
+          {@render glyph(m.glyph, iconBackdrop({ color: m.fill, opacity: Number(m.bgOpacity), iconBgColor: m.iconBgColor }, $themeBackdrop))}
         </span>
       {/if}
     </span>
@@ -120,10 +125,10 @@
       <span class="mini-shape"><FolderShape look={m.look} variant="minimised" {dashboardId} widthPx={BOX} heightPx={BOX} edge /></span>
       <span class="mini-inside" style:opacity={m.iconOpacity}>
         {#if m.inside.kind === 'own'}
-          <span class="mini-own" class:has-bg={m.inside.iconBgColor} style:background-color={m.inside.iconBgColor}>{@render glyph(m.inside.icon)}</span>
+          <span class="mini-own" class:has-bg={m.inside.iconBgColor} style:background-color={m.inside.iconBgColor}>{@render glyph(m.inside.icon, iconBackdrop({ ...folderSurface(m), iconBgColor: m.inside.iconBgColor }, $themeBackdrop))}</span>
         {:else}
           <span class="mini-items" data-mini-items={m.inside.items.length}>
-            {#each m.inside.items as it (it.id)}<span class="mini-item">{@render glyph(it)}</span>{/each}
+            {#each m.inside.items as it (it.id)}<span class="mini-item">{@render glyph(it, iconBackdrop(folderSurface(m), $themeBackdrop))}</span>{/each}
           </span>
         {/if}
       </span>

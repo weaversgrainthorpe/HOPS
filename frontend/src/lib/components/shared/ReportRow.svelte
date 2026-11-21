@@ -21,6 +21,7 @@
   import Icon from '@iconify/svelte';
   import { config } from '$lib/stores/config';
   import { iconSrc } from '$lib/utils/packagedIcon';
+  import { themeBackdrop } from '$lib/stores/themeBackdrop';
   import { tileIconIn, type ReportTile } from '$lib/editor/reportActions';
   import ReportRowActions, { type RowChange } from '$lib/components/admin/ReportRowActions.svelte';
 
@@ -69,7 +70,7 @@
   {#if lead}{@render lead()}{/if}
   {@const px = detail ? 14 : 20}
   <span class="row-pic" aria-hidden="true">
-    {#if own.iconUrl}<img src={iconSrc(own.iconUrl)} alt="" width={px} height={px} />{:else}<Icon
+    {#if own.iconUrl}<img src={iconSrc(own.iconUrl, $themeBackdrop)} alt="" width={px} height={px} />{:else}<Icon
         icon={own.icon || glyph} width={px} height={px} />{/if}
   </span>
   <span class="text">

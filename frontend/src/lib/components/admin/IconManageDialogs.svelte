@@ -19,6 +19,7 @@
   import EditPictureDialog from '$lib/components/admin/EditPictureDialog.svelte';
   import CategoryDeleteDialog from '$lib/components/admin/CategoryDeleteDialog.svelte';
   import { iconSrc } from '$lib/utils/packagedIcon';
+  import { themeBackdrop } from '$lib/stores/themeBackdrop';
   import { toast } from '$lib/stores/toast';
   import { confirm } from '$lib/stores/confirmModal';
   import {
@@ -188,7 +189,7 @@
       <!-- The icon large (about 128 px), so you can see what you are renaming. -->
       <div class="dialog-thumb">
         {#if icon.imageUrl}<img
-            src={iconSrc(icon.imageUrl)}
+            src={iconSrc(icon.imageUrl, $themeBackdrop)}
             alt={`Preview of ${icon.name}`}
             width="128"
             height="128"

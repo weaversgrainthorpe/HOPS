@@ -37,6 +37,8 @@
 <script lang="ts">
   import { clamp01 } from '$lib/utils/opacity';
   import { iconSrc } from '$lib/utils/packagedIcon';
+  import { iconBackdrop } from '$lib/icons/iconVariant';
+  import { themeBackdrop } from '$lib/stores/themeBackdrop';
   /**
    * THE folder : one component draws every folder, everywhere, in view and edit
    * mode, on the tab and on a phone.
@@ -456,6 +458,16 @@
   /** Its name's and its own icon's opacity (missing = 1, clamped), as a tile's textOpacity and iconOpacity. */
   const folderTextOpacity = $derived(String(clamp01(folder.textOpacity, 1)));
   const iconOpacityOf = (f: FolderNode) => String(clamp01(f.iconOpacity, 1));
+  /**
+   * What is behind a folder's icon (Task 115): its icon background (when drawn), else its colour as drawn
+   * (the Outlined look is see-through: only a line), else the theme's. Picks a built-in icon's light or dark version.
+   */
+  const iconOnOf = (f: FolderNode, backing: boolean) =>
+    iconBackdrop({
+      color: shapeOf(f.shape) === 'folder-outline' ? null : deriveFolderColours(f.color, f.textColor).fill,
+      opacity: f.opacity ?? 0.95,
+      iconBgColor: backing ? f.iconBgColor : null
+    }, $themeBackdrop);
   /** The own icon's uploaded image that failed to load: a folder glyph stands in (never an empty face). */
   let ownIconFailed = $state<string | null>(null);
   const collapsedLabel = $derived(
@@ -975,7 +987,7 @@
   {#if f.showTitle !== false && (f.iconUrl || f.icon)}
     {#if tab}
       {#if f.iconUrl}
-        <img src={iconSrc(f.iconUrl)} alt="" class="tab-icon" style:opacity={iconOpacityOf(f)} />
+        <img src={iconSrc(f.iconUrl, iconOnOf(f, false))} alt="" class="tab-icon" style:opacity={iconOpacityOf(f)} />
       {:else if f.icon}
         <Icon icon={f.icon} width="16" class="tab-icon" style="opacity: {iconOpacityOf(f)}" />
       {/if}
@@ -1016,7 +1028,7 @@
     {#if failed || (o.own && !f.iconUrl && !f.icon)}
       <ColoredIcon icon={FOLDER_ICON} width="100%" />
     {:else if f.iconUrl}
-      <img src={iconSrc(f.iconUrl)} alt="" class={o.imgClass} onerror={o.own ? () => (ownIconFailed = f.iconUrl ?? null) : undefined} />
+      <img src={iconSrc(f.iconUrl, iconOnOf(f, true))} alt="" class={o.imgClass} onerror={o.own ? () => (ownIconFailed = f.iconUrl ?? null) : undefined} />
     {:else if f.icon}
       {#if o.own}<ColoredIcon icon={f.icon} width={o.width} />{:else}<Icon icon={f.icon} width={o.width} />{/if}
     {/if}

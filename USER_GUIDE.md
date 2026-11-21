@@ -822,6 +822,15 @@ The tile's editor names the icon it uses, for example *Uploaded icon:
 Plex*. A built-in icon says *Dashboard icon: …*, and an icon from
 the web says which site it comes from.
 
+**Light and dark versions.** Many built-in icons come in a light and a
+dark version. HOPS picks the one that shows up best against what's behind
+it, so a dark logo on a dark tile switches to its light version. On a
+tile, folder or tab that is its **Colour** (or its **Icon background**
+when it has one); with no colour, or a see-through one, it is the theme.
+This happens even when you chose a version by name: *github-light* on a
+light tile is drawn as *github*. The name you chose is kept, and your own
+icons are never changed. The pickers still list every version.
+
 ![The icon picker](docs/screenshots/icon-picker.png)
 
 **Offline icons.** About 13,380 icons are built into HOPS. About 2,750 of

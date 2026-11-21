@@ -290,6 +290,9 @@ background picker and message in HOPS look and read the same.
   the page's title as the name. It never replaces what you typed, and always
   says what it did. If HOPS couldn't get or read the site's icon, it says
   so.
+- **Built-in icons use their light or dark version** to suit what's behind
+  them: a dark logo on a dark tile shows its light version, on tiles,
+  folders, tabs, the pickers and scan results. The icon you chose is kept.
 - **No icon:** a link or SSH tile can be text only. **A note can have an
   icon.**
 - **Categories renamed:** the background category *Uploaded* is now

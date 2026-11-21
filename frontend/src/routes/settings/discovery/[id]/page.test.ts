@@ -80,7 +80,8 @@ describe('discovery row icons', () => {
     const { container } = render(Page);
     await waitFor(() => expect(container.querySelectorAll('[data-testid="row-icon"]').length).toBe(2));
     const cells = Array.from(container.querySelectorAll<HTMLElement>('[data-testid="row-icon"]'));
-    expect(cells[0].querySelector('img')?.getAttribute('src')).toContain('/api/icons/dashboard/proxmox.svg');
+    // Drawn in its version for the (default dark) theme (Task 115); what is sent is the settled icon itself.
+    expect(cells[0].querySelector('img')?.getAttribute('src')).toContain('/api/icons/dashboard/proxmox-light.svg');
     expect(container.innerHTML).not.toContain(favicon);
     for (const [i, cell] of cells.entries()) {
       const box = container.querySelectorAll<HTMLInputElement>('tbody input[type="checkbox"]')[i];

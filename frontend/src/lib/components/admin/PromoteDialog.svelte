@@ -9,6 +9,7 @@
   // unsaved (parked) draft is refused here, with the reason (beingEditedRefusal).
   import Icon from '@iconify/svelte';
   import { iconSrc } from '$lib/utils/packagedIcon';
+  import { themeBackdrop } from '$lib/stores/themeBackdrop';
   import Modal from '../shared/Modal.svelte';
   import DestinationTree, { type TreeRow } from '../editor/DestinationTree.svelte';
   import { dashboards } from '$lib/stores/config';
@@ -173,7 +174,7 @@
         <p>Each category becomes a folder in the tab (a top-level folder with that name is reused):</p>
         <div class="chips">
           {#each categories as c (c.slug)}
-            <span class="chip">{#if c.icon.startsWith('/')}<img src={iconSrc(c.icon)} alt="" width="16" height="16" />{:else if c.icon}<Icon icon={c.icon} width="16" />{/if}<span>{c.label}</span><span class="n">{c.count}</span></span>
+            <span class="chip">{#if c.icon.startsWith('/')}<img src={iconSrc(c.icon, $themeBackdrop)} alt="" width="16" height="16" />{:else if c.icon}<Icon icon={c.icon} width="16" />{/if}<span>{c.label}</span><span class="n">{c.count}</span></span>
           {/each}
         </div>
       {/if}

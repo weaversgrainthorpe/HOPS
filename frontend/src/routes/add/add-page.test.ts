@@ -83,7 +83,8 @@ describe('Add to HOPS and the address lookup', () => {
     const form = await screen.findByRole('form', { name: 'Add to HOPS' });
     expect(api.lookupAddress).toHaveBeenCalledWith('https://example.lan/', undefined);
     await waitFor(() => expect(screen.getByTestId('icon-summary-text').textContent).toContain('Dashboard icon: proxmox'));
-    expect((screen.getByTestId('icon-summary-image') as HTMLImageElement).getAttribute('src')).toContain('/api/icons/dashboard/proxmox.svg');
+    // Drawn in its version for the (default dark) theme (Task 115); the tile keeps proxmox.svg.
+    expect((screen.getByTestId('icon-summary-image') as HTMLImageElement).getAttribute('src')).toContain('/api/icons/dashboard/proxmox-light.svg');
     expect((screen.getByLabelText('Name') as HTMLInputElement).value).toBe('Proxmox');
     expect(screen.getByTestId('add-lookup').textContent).toBe('Name and icon filled in from example.lan');
     // The raw image-address field is gone: the icon is the tile dialog's field.

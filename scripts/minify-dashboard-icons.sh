@@ -57,4 +57,7 @@ for f in "$work/out"/*; do
   rm -f "$icons/$plain" "$icons/$plain.gz"
   cp "$f" "$icons/$name"
 done
-echo "Done."
+# The icons changed: rebuild their light/dark index (which version suits a dark or a light background).
+echo "==> Rebuilding the light/dark index"
+node "$REPO_DIR/frontend/scripts/generate-icon-variants.mjs"
+echo "Done. Commit the icons and frontend/src/lib/icons/icon-variants.ts."
