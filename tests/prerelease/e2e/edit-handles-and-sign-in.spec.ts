@@ -145,9 +145,9 @@ async function sample(page: Page, points: [number, number][], boxes: Box[]): Pro
 }
 
 test.describe('editing changes in a real browser', () => {
-  // ---- the gallery shows each picture once
+  // ---- the gallery shows each background once
 
-  test('gallery: picking a picture listed under several names selects exactly one card', async ({ page, context }) => {
+  test('gallery: picking a background listed under several names selects exactly one card', async ({ page, context }) => {
     const f = await importDash(page, context, [{
       name: 'Main',
       children: (id) => [
@@ -170,11 +170,11 @@ test.describe('editing changes in a real browser', () => {
     await dlg.getByRole('button', { name: /^Background/ }).click();
     const picker = page.getByRole('dialog', { name: 'Folder background' });
     await expect(picker).toBeVisible();
-    await picker.getByRole('radio', { name: 'Its own picture' }).check();
+    await picker.getByRole('radio', { name: 'Its own background' }).check();
     await picker.getByRole('button', { name: /^Image$/ }).click();
 
-    // /presets/network-grid.jpg (Dark server racks): one row in the picture list (Settings › Backgrounds'
-    // own, in choose mode), and every row a different picture.
+    // /presets/network-grid.jpg (Dark server racks): one row in the background list (Settings › Backgrounds'
+    // own, in choose mode), and every row a different background.
     const rows = picker.locator('[data-bg-list="choose"] li[data-bg-url="/presets/network-grid.jpg"]');
     await picker.getByRole('searchbox', { name: 'Search' }).fill('Dark server racks');
     await expect(rows).toHaveCount(1);
@@ -182,7 +182,7 @@ test.describe('editing changes in a real browser', () => {
     await expect(picker.locator('[data-bg-list="choose"] [data-chosen]')).toHaveCount(1);
     await expect(rows.locator('img').first()).toHaveAttribute('src', /^\/presets\/network-grid\.jpg\?v=/); // drawn with the build's version
     await expect(picker.locator('[data-chosen-picture] .chosen-name')).toHaveText('Dark server racks');
-    // Every row in the unfiltered list is a different picture.
+    // Every row in the unfiltered list is a different background.
     await picker.getByRole('searchbox', { name: 'Search' }).fill('');
     const urls = await picker.locator('[data-bg-list="choose"] li[data-bg-url]').evaluateAll((els) => els.map((e) => e.getAttribute('data-bg-url')));
     expect(urls.length).toBeGreaterThan(0);
@@ -254,9 +254,9 @@ test.describe('editing changes in a real browser', () => {
     return { bottom: r.bottom + window.scrollY, vh: window.innerHeight, docH: document.documentElement.scrollHeight };
   });
 
-  // (Was the Showcase's Free tab, the short tab with a picture. Free tabs are gone and the Showcase's
-  // tabs are all long, so the short tab with a picture is its own dashboard here.)
-  test('the panel reaches the bottom of the screen on a short tab with a background picture, in view and edit mode', async ({ page, context }) => {
+  // (Was the Showcase's Free tab, the short tab with a background. Free tabs are gone and the Showcase's
+  // tabs are all long, so the short tab with a background is its own dashboard here.)
+  test('the panel reaches the bottom of the screen on a short tab with a background, in view and edit mode', async ({ page, context }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     const f = await importDash(page, context, [
       { name: 'Long', children: (id) => [tile(id('first'), 'First', 0, 0), tile(id('far'), 'Far', 0, 40)] },
@@ -1330,7 +1330,7 @@ test.describe('phones: the page is never wider than the screen', () => {
 // ---- plain words for the background on/off control at every level
 
 test.describe('background on/off wording', () => {
-  test('the folder dialog says "No picture of its own" / "Its own picture"; the tab and dashboard dialogs use their own words', async ({ page, context }) => {
+  test('the folder dialog says "No background of its own" / "Its own background"; the tab and dashboard dialogs use their own words', async ({ page, context }) => {
     const f = await importDash(page, context, [{
       name: 'Main',
       children: (id) => [
@@ -1343,7 +1343,7 @@ test.describe('background on/off wording', () => {
     await expect(page.locator(sel)).toBeVisible();
     await enterEdit(page);
 
-    // Folder: pictures only — no picture of its own (what's behind shows), or its own picture.
+    // Folder: backgrounds only — no background of its own (what's behind shows), or its own background.
     // On the name, right of the folder's tick box (which sits in its top-left corner, where a
     // double-click would tick and untick it instead).
     await page.locator(sel).dblclick({ position: { x: 60, y: 20 } });
@@ -1355,8 +1355,8 @@ test.describe('background on/off wording', () => {
     await dlg.getByRole('button', { name: /^Background/ }).click();
     const picker = page.getByRole('dialog', { name: 'Folder background' });
     await expect(picker.getByRole('radiogroup', { name: 'Folder background' })).toBeVisible();
-    await expect(picker.getByRole('radio', { name: "No picture of its own — show what's behind" })).toBeChecked();
-    await expect(picker.getByRole('radio', { name: 'Its own picture' })).toBeVisible();
+    await expect(picker.getByRole('radio', { name: "No background of its own — show what's behind" })).toBeChecked();
+    await expect(picker.getByRole('radio', { name: 'Its own background' })).toBeVisible();
     await expect(picker.getByRole('radio', { name: /^Same as/ })).toHaveCount(0);
     await page.keyboard.press('Escape');
     await page.keyboard.press('Escape');
@@ -1378,8 +1378,8 @@ test.describe('background on/off wording', () => {
     const dashDlg = page.getByRole('dialog', { name: 'Edit dashboard' });
     await dashDlg.getByRole('tab', { name: 'Background' }).click();
     // The switch is a visually hidden checkbox behind a drawn track; its label text is what shows.
-    await expect(dashDlg.getByRole('checkbox', { name: 'Show background picture' })).toBeChecked();
-    await expect(dashDlg.getByText('Show background picture')).toBeVisible();
+    await expect(dashDlg.getByRole('checkbox', { name: 'Show background' })).toBeChecked();
+    await expect(dashDlg.getByText('Show background')).toBeVisible();
     await page.keyboard.press('Escape');
   });
 });

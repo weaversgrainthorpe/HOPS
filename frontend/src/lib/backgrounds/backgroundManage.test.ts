@@ -67,7 +67,7 @@ describe('backgroundManage', () => {
 		expect(fileText({ bytes: 1_572_864, width: 1920, height: 1080 })).toBe('1.5 MB, 1920×1080');
 		expect(fileText({ bytes: 2048, width: 64, height: 40 })).toBe('2 KB, 64×40');
 		expect(fileText({ bytes: 0, missing: true })).toBe('File missing');
-		expect(fileText({ bytes: 500, unreadable: true })).toBe('500 bytes, picture size unknown');
+		expect(fileText({ bytes: 500, unreadable: true })).toBe('500 bytes, background size unknown');
 		expect(fileText(undefined)).toBe('Size unknown');
 	});
 
@@ -82,7 +82,7 @@ describe('backgroundManage', () => {
 		expect(sortBackgrounds(ps, 'largest', usesOf, (u) => bytes[u]).map((p) => p.url)).toEqual(['c', 'a', 'b']);
 	});
 
-	it('category counts across both lists (a picture in two categories counts in both) and the preview facts', () => {
+	it('category counts across both lists (a background in two categories counts in both) and the preview facts', () => {
 		const m = backgroundCategoryCounts([
 			{ category: 'servers' },
 			{ category: 'uploaded' },
@@ -92,8 +92,8 @@ describe('backgroundManage', () => {
 		expect(Object.fromEntries(m)).toEqual({ servers: 1, uploaded: 1, network: 2, tech: 1 });
 		expect(BACKGROUND_FIRST_CATEGORY_IDS).toEqual(['uploaded', 'found']);
 		expect(pictureFactsText({ width: 1920, height: 1080 }, 2_097_152)).toBe('1920×1080 · 2.0 MB');
-		expect(pictureFactsText(null, 'loading')).toBe('picture size unknown · file size: checking…');
-		expect(pictureFactsText({ width: 0, height: 0 }, 'unknown')).toBe('picture size unknown · file size unknown');
+		expect(pictureFactsText(null, 'loading')).toBe('background size unknown · file size: checking…');
+		expect(pictureFactsText({ width: 0, height: 0 }, 'unknown')).toBe('background size unknown · file size unknown');
 	});
 
 	it('Category list and search', () => {
@@ -150,11 +150,11 @@ describe('searchBackgrounds: one search for Settings › Backgrounds and the bac
 		expect(searchBackgrounds({ ...q, category: 'water' }).builtIn.map((p) => p.name)).toEqual(['Sea']);
 	});
 
-	it('is a pure function of its inputs: the same query gives the same pictures in the same order', () => {
+	it('is a pure function of its inputs: the same query gives the same backgrounds in the same order', () => {
 		expect(searchBackgrounds({ ...q, query: 'a' })).toEqual(searchBackgrounds({ ...q, query: 'a' }));
 	});
 
-	it('marks a picture that points at another site as online only', () => {
+	it('marks a background that points at another site as online only', () => {
 		expect(isOutsideBackground('https://example.invalid/a.jpg')).toBe(true);
 		expect(isOutsideBackground('http://example.invalid/a.jpg')).toBe(true);
 		expect(isOutsideBackground('/backgrounds/a.jpg')).toBe(false);

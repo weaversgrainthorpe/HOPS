@@ -45,6 +45,8 @@ var backgroundTypes = map[string]string{
 
 // backgroundUnreadable is the words for a file that isn't a picture a
 // background can be (the decoder's own text is logged by checkImageHeader).
+const backgroundSubject = "the background"
+
 const backgroundUnreadable = "it is damaged or isn't a picture a background can be (JPEG, PNG, GIF or WebP)"
 
 // checkBackgroundPicture runs a background upload's checks on a fetched
@@ -87,7 +89,7 @@ func (r *Router) handleBackgroundFromAddress(w http.ResponseWriter, req *http.Re
 			writeJSONError(w, uploadTooLargeMessage(uploadBackground, 0, limit), http.StatusRequestEntityTooLarge)
 			return
 		}
-		writeDevRefusal(w, "The request needs a JSON body: {\"url\": \"https://…\"} to fetch a picture, or {\"dataUrl\": \"data:image/…\", \"name\": \"…\", \"category\": \"…\"} to add it", http.StatusBadRequest)
+		writeDevRefusal(w, "The request needs a JSON body: {\"url\": \"https://…\"} to fetch a background, or {\"dataUrl\": \"data:image/…\", \"name\": \"…\", \"category\": \"…\"} to add it", http.StatusBadRequest)
 		return
 	}
 
@@ -98,24 +100,24 @@ func (r *Router) handleBackgroundFromAddress(w http.ResponseWriter, req *http.Re
 
 	u, err := discovery.ParseLookupURL(body.URL)
 	if err != nil {
-		writeJSONError(w, "Paste the picture's whole web address, starting with http:// or https:// (for example https://example.com/photo.jpg).", http.StatusBadRequest)
+		writeJSONError(w, "Paste the background's whole web address, starting with http:// or https:// (for example https://example.com/photo.jpg).", http.StatusBadRequest)
 		return
 	}
 	if !r.lookupLimiter.Allow(r.clientIP(req)) {
-		writeJSONError(w, "Too many picture addresses were tried in the last minute. Wait a minute, then try again.", http.StatusTooManyRequests)
+		writeJSONError(w, "Too many background addresses were tried in the last minute. Wait a minute, then try again.", http.StatusTooManyRequests)
 		return
 	}
 	select {
 	case r.lookupSlots <- struct{}{}:
 		defer func() { <-r.lookupSlots }()
 	default:
-		writeJSONError(w, "HOPS is already getting several pictures. Try again in a moment.", http.StatusTooManyRequests)
+		writeJSONError(w, "HOPS is already getting several backgrounds. Try again in a moment.", http.StatusTooManyRequests)
 		return
 	}
 	img, err := discovery.FetchImage(req.Context(), u, limit, nil)
 	if err != nil {
 		if fe, ok := discovery.IsImageFetchError(err); ok && fe.TooLarge {
-			writeJSONError(w, fmt.Sprintf("The picture at that address is larger than the largest %s (%s). Choose a smaller picture, or raise the limit in Settings › Global settings › Uploads.", uploadBackground.largest, formatMB(limit)), http.StatusRequestEntityTooLarge)
+			writeJSONError(w, fmt.Sprintf("The background at that address is larger than the largest %s (%s). Choose a smaller background, or raise the limit in Settings › Global settings › Uploads.", uploadBackground.largest, formatMB(limit)), http.StatusRequestEntityTooLarge)
 			return
 		}
 		writeJSONError(w, err.Error(), http.StatusBadRequest)
@@ -123,7 +125,7 @@ func (r *Router) handleBackgroundFromAddress(w http.ResponseWriter, req *http.Re
 	}
 	// The same checks Add runs, so a picture that can't be used is said now.
 	if _, err := checkBackgroundPicture(img.ContentType, img.Data); err != nil {
-		writeJSONError(w, "That picture can't be used: "+err.Error()+". Choose another picture.", http.StatusBadRequest)
+		writeJSONError(w, "That background can't be used: "+err.Error()+". Choose another background.", http.StatusBadRequest)
 		return
 	}
 	writeJSON(w, map[string]interface{}{
@@ -138,7 +140,7 @@ func (r *Router) handleBackgroundFromAddress(w http.ResponseWriter, req *http.Re
 func (r *Router) addBackgroundFromAddress(w http.ResponseWriter, dataURL, name, category string, limit int64) {
 	ct, data, err := decodeImageDataURL(dataURL)
 	if err != nil {
-		writeJSONError(w, "The picture couldn't be added: "+strings.Replace(err.Error(), pageIconSubject, pictureSubject, 1)+". Click Preview again.", http.StatusBadRequest)
+		writeJSONError(w, "The background couldn't be added: "+strings.Replace(err.Error(), pageIconSubject, backgroundSubject, 1)+". Click Preview again.", http.StatusBadRequest)
 		return
 	}
 	if int64(len(data)) > limit {
@@ -147,12 +149,12 @@ func (r *Router) addBackgroundFromAddress(w http.ResponseWriter, dataURL, name, 
 	}
 	ext, err := checkBackgroundPicture(ct, data)
 	if err != nil {
-		writeJSONError(w, "The picture couldn't be added: "+err.Error()+". Choose another picture.", http.StatusBadRequest)
+		writeJSONError(w, "The background couldn't be added: "+err.Error()+". Choose another background.", http.StatusBadRequest)
 		return
 	}
 	name = strings.TrimSpace(name)
 	if name == "" {
-		writeJSONError(w, "Give the picture a name.", http.StatusBadRequest)
+		writeJSONError(w, "Give the background a name.", http.StatusBadRequest)
 		return
 	}
 	if len([]rune(name)) > maxIconNameLen {
@@ -166,7 +168,7 @@ func (r *Router) addBackgroundFromAddress(w http.ResponseWriter, dataURL, name, 
 
 	dir := filepath.Join(r.config.DataDir, "backgrounds")
 	if err := os.MkdirAll(dir, 0755); err != nil { // #nosec G301 -- data dir for non-secret files (icons, backgrounds); HOPS is the only service user, accepted in triage
-		writePlainErrorNext(w, http.StatusInternalServerError, "Couldn't save the picture", "See Settings › Logs.", err)
+		writePlainErrorNext(w, http.StatusInternalServerError, "Couldn't save the background", "See Settings › Logs.", err)
 		return
 	}
 

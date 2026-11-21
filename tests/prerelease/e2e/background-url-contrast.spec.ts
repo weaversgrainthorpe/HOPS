@@ -3,7 +3,7 @@
 // address field must be readable on EVERY theme preset × light/dark, and look IDENTICAL wherever the
 // section is used (the dashboard, tab and folder levels).
 // - Text (the label, the typed value, the error) >= 4.5:1; the placeholder and the input's border >= 3:1.
-// - Since Task 68b the address field is From address in the picture list (it copies the picture into
+// - Since Task 68b the address field is From address in the background list (it copies the background into
 //   HOPS); the old Image URL and "Add custom image URL" fields are gone.
 // - The section's own fields (the slideshow interval) keep their look when a host re-scopes the theme.
 import { test, expect, type Page, type BrowserContext, type Locator } from './fixtures';
@@ -222,11 +222,11 @@ for (const mode of ['dark', 'light'] as const) {
         await page.locator('[aria-label="Enter edit mode"]').click();
         await expect(page.getByRole('toolbar', { name: 'Editing' })).toBeVisible();
         const scope = await openLevel(page, level, d.id('f'));
-        // From address, in the picture list (Settings › Backgrounds' own list, in choose mode).
+        // From address, in the background list (Settings › Backgrounds' own list, in choose mode).
         const list = scope.locator('[data-bg-list="choose"]');
         await list.getByRole('button', { name: 'From address' }).click();
         const form = list.getByTestId('background-from-address');
-        const input = form.getByRole('textbox', { name: "Picture's web address" });
+        const input = form.getByRole('textbox', { name: "Background's web address" });
         const label = form.locator('label.field').first();
         await expect(input).toBeVisible();
         await page.mouse.move(2, 2); // nothing hovered or focused: the resting look
@@ -263,9 +263,9 @@ test('a host that re-scopes theme tokens around the section does not change its 
   await usePreset(page, 'dark', 'default');
   await page.goto(d.path);
   await page.locator('[aria-label="Enter edit mode"]').click();
-  // The folder dialog, where a host re-scoping the theme was first seen (its own picture, a slideshow).
+  // The folder dialog, where a host re-scoping the theme was first seen (its own background, a slideshow).
   const scope = await openLevel(page, 'folder', d.id('f'));
-  await scope.getByRole('radio', { name: 'Its own picture' }).check();
+  await scope.getByRole('radio', { name: 'Its own background' }).check();
   await scope.getByRole('button', { name: /Slideshow/ }).click();
   const input = scope.locator('#interval');
   await expect(input).toBeVisible();

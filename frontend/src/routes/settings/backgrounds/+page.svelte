@@ -84,14 +84,14 @@
 <header class="section-header">
   <h2 class="section-title">Backgrounds</h2>
   <div class="section-actions" role="group" aria-label="Background actions">
-    <UploadButton what="backgrounds" inputLabel="Choose background pictures to upload" accept={BACKGROUND_UPLOAD_TYPES} uploading={uploadingPictures} disabled={!listLoaded} onfiles={(f) => list?.upload(f)} />
+    <UploadButton what="backgrounds" inputLabel="Choose backgrounds to upload" accept={BACKGROUND_UPLOAD_TYPES} uploading={uploadingPictures} disabled={!listLoaded} onfiles={(f) => list?.upload(f)} />
     <Button variant="secondary" icon="mdi:link-variant" onclick={() => list?.toggleFromAddress()} disabled={!listLoaded}>From address</Button>
     <ManageCategoriesButton onclick={() => (managing = { reveal: '' })} />
   </div>
 </header>
 <p class="lede">
-  Your own backgrounds, then the ones that come with HOPS. Under each picture are the dashboards, tabs and folders that use it,
-  each with Locate and Edit…, so you can change them or delete a picture safely.
+  Your own backgrounds, then the ones that come with HOPS. Under each background are the dashboards, tabs and folders that use it,
+  each with Locate and Edit…, so you can change them or delete a background safely.
 </p>
 
 {#each notices as n (n.id)}
@@ -119,7 +119,7 @@
     categories={myCategories}
     takenNames={allCategories.map((c) => c.name)}
     counts={mineCounts}
-    noun={{ one: 'picture', many: 'pictures' }}
+    noun={{ one: 'background', many: 'backgrounds' }}
     loaded={listLoaded}
     loadFailed={listFailed}
     builtIns={builtInCategories}
@@ -158,7 +158,7 @@
   bind:busy={catBusy}
   categories={allCategories}
   firstIds={BACKGROUND_FIRST_CATEGORY_IDS}
-  noun={{ one: 'picture', many: 'pictures' }}
+  noun={{ one: 'background', many: 'backgrounds' }}
   kind="background category"
   defaultTarget={UPLOADED_BACKGROUND_CATEGORY}
   {deleteCategory}

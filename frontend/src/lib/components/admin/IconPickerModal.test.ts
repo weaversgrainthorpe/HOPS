@@ -245,7 +245,7 @@ describe('IconPickerModal: From address', () => {
 		const { onSelect } = open();
 		await loaded();
 		await fireEvent.click(screen.getByRole('button', { name: 'From address' }));
-		await fireEvent.input(screen.getByLabelText("Picture's web address"), { target: { value: 'https://example.invalid/img/logo.png' } });
+		await fireEvent.input(screen.getByLabelText("Icon's web address"), { target: { value: 'https://example.invalid/img/logo.png' } });
 		await fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
 		await waitFor(() => expect(api.previewIconFromAddress).toHaveBeenCalledWith('https://example.invalid/img/logo.png'));
 		const img = (await screen.findByAltText('Preview')) as HTMLImageElement;
@@ -262,11 +262,11 @@ describe('IconPickerModal: From address', () => {
 		const { onSelect } = open();
 		await loaded();
 		await fireEvent.click(screen.getByRole('button', { name: 'From address' }));
-		await fireEvent.input(screen.getByLabelText("Picture's web address"), { target: { value: 'https://example.invalid/r.png' } });
+		await fireEvent.input(screen.getByLabelText("Icon's web address"), { target: { value: 'https://example.invalid/r.png' } });
 		await fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
 		await fireEvent.click(await screen.findByRole('button', { name: 'Add and use' }));
 		await waitFor(() => expect(onSelect).toHaveBeenCalledWith({ icon: '', imageUrl: '/icons/found-abc.png', id: 'found-abc' }));
-		expect(toastMock.success).toHaveBeenCalledWith('That picture was already in Your icons, as "Router"; using it');
+		expect(toastMock.success).toHaveBeenCalledWith('That icon was already in Your icons, as "Router"; using it');
 	});
 
 	it("a refusal is shown in the server's words, and nothing is chosen", async () => {
@@ -275,7 +275,7 @@ describe('IconPickerModal: From address', () => {
 		const { onSelect } = open();
 		await loaded();
 		await fireEvent.click(screen.getByRole('button', { name: 'From address' }));
-		await fireEvent.input(screen.getByLabelText("Picture's web address"), { target: { value: 'https://example.invalid/gallery' } });
+		await fireEvent.input(screen.getByLabelText("Icon's web address"), { target: { value: 'https://example.invalid/gallery' } });
 		await fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
 		expect((await screen.findByText(words)).getAttribute('role')).toBe('alert');
 		expect(screen.queryByRole('button', { name: 'Add and use' })).toBeNull();
@@ -286,7 +286,7 @@ describe('IconPickerModal: From address', () => {
 		open();
 		await loaded();
 		await fireEvent.click(screen.getByRole('button', { name: 'From address' }));
-		await fireEvent.input(screen.getByLabelText("Picture's web address"), { target: { value: 'logo.png' } });
+		await fireEvent.input(screen.getByLabelText("Icon's web address"), { target: { value: 'logo.png' } });
 		await fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
 		expect((await screen.findByText(/starting with http:\/\/ or https:\/\//)).getAttribute('role')).toBe('alert');
 		expect(api.previewIconFromAddress).not.toHaveBeenCalled();

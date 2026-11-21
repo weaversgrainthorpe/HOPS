@@ -163,7 +163,7 @@ test('a Colour background uses the swatch picker; a stored non-swatch colour kee
   await expect(kept).toHaveCSS('background-color', 'rgb(18, 52, 87)');
   await expect(panel.getByRole('button', { name: 'None (use theme default)' })).toHaveCount(0);
   // The on/off is a checkbox with its On/Off word.
-  const show = panel.getByRole('checkbox', { name: 'Show background picture' });
+  const show = panel.getByRole('checkbox', { name: 'Show background' });
   await expect(show).toBeChecked();
   await expect(panel.locator('label.onoff')).toHaveText('On');
   if (SHOTS) await panel.screenshot({ path: path.join(SHOTS, 'task-55-background-colour-1024.png') });

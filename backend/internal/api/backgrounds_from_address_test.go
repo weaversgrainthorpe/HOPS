@@ -85,7 +85,7 @@ func TestBackgroundFromAddress_RefusalsSayWhatToDo(t *testing.T) {
 		{srv.URL + "/page", 400, []string{"didn't return a picture (it returned a web page)", "Copy image address"}},
 		{srv.URL + "/huge.png", 413, []string{"larger than the largest background image allowed (1 MB)", "Settings › Global settings › Uploads"}},
 		{srv.URL + "/missing.png", 400, []string{"answered with an error (HTTP 404 Not Found)"}},
-		{svgSrv.URL + "/logo.svg", 400, []string{"a background can be a JPEG, PNG, GIF or WebP picture", "Choose another picture"}},
+		{svgSrv.URL + "/logo.svg", 400, []string{"a background can be a JPEG, PNG, GIF or WebP picture", "Choose another background"}},
 		{"ftp://example.invalid/x.png", 400, []string{"starting with http:// or https://"}},
 	} {
 		code, resp := c.do("POST", bgFromAddress, map[string]any{"url": tc.url})
@@ -105,7 +105,7 @@ func TestBackgroundFromAddress_RefusalsSayWhatToDo(t *testing.T) {
 		body map[string]any
 		want string
 	}{
-		{map[string]any{"dataUrl": prev["dataUrl"], "name": "  "}, "Give the picture a name"},
+		{map[string]any{"dataUrl": prev["dataUrl"], "name": "  "}, "Give the background a name"},
 		{map[string]any{"dataUrl": prev["dataUrl"], "name": "X", "category": "no-such-category"}, "That category doesn't exist"},
 		{map[string]any{"dataUrl": "data:image/png;base64,iVBORw0KGgpnYXJiYWdl", "name": "X"}, "isn't a picture a background can be"},
 	} {
@@ -209,7 +209,7 @@ func TestBackgroundFromAddress_TypeMismatchWords(t *testing.T) {
 	}
 	code, resp := c.do("POST", bgFromAddress, map[string]any{"dataUrl": "data:image/png;base64," + base64.StdEncoding.EncodeToString(b.Bytes()), "name": "X"})
 	msg, _ := resp["error"].(string)
-	if code != 400 || msg != "The picture couldn't be added: it's really a JPEG but says it is a PNG. Choose another picture." {
+	if code != 400 || msg != "The background couldn't be added: it's really a JPEG but says it is a PNG. Choose another background." {
 		t.Errorf("mismatch: %d %q", code, msg)
 	}
 }

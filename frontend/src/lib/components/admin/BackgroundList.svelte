@@ -372,7 +372,7 @@
 
   async function fromAddressAdded(saved: { id: string; url: string; name: string; created: boolean }) {
     showFromAddress = false;
-    toast.success(saved.created ? `Added "${saved.name}" to Your backgrounds (From an address)` : `That picture was already in Your backgrounds, as "${saved.name}"`);
+    toast.success(saved.created ? `Added "${saved.name}" to Your backgrounds (From an address)` : `That background was already in Your backgrounds, as "${saved.name}"`);
     await reload();
     await revealBackground(saved.url);
     if (choosing) {
@@ -416,7 +416,7 @@
     parts={[
       { text: (p.categories ?? [p.category]).map(categoryName).join(', ') },
       ...(own ? [{ text: usage ? fileText(file) : 'Size unknown', ...(file?.missing ? { kind: 'problem' as const } : {}) }] : []),
-      ...(thumbFailed[p.url] && !file?.missing ? [{ text: "The picture couldn't be loaded", kind: 'problem' as const }] : []),
+      ...(thumbFailed[p.url] && !file?.missing ? [{ text: "The background couldn't be loaded", kind: 'problem' as const }] : []),
       ...(isChosen ? [{ text: multiple ? 'In the slideshow' : 'Chosen', kind: 'tag' as const }] : [])
     ]}
     usedText={uses ? usedByLine(uses) : ''}
@@ -430,7 +430,7 @@
     {#snippet thumb()}
       {#snippet pic(px: number)}
         {#if broken}
-          <span class="unavailable" role="img" aria-label="Picture unavailable" title="Picture unavailable"><Icon icon="mdi:image-off-outline" width={px > 100 ? 48 : 22} /></span>
+          <span class="unavailable" role="img" aria-label="Background unavailable" title="Background unavailable"><Icon icon="mdi:image-off-outline" width={px > 100 ? 48 : 22} /></span>
         {:else if px > 100}
           <img src={presetUrl(p.url)} alt="" decoding="async" />
         {:else}
@@ -478,7 +478,7 @@
 
 <div class="bg-list" data-bg-list={mode}>
   {#if listError}
-    <LoadError what="your backgrounds" error={listError} stale={loaded} note={choosing && !loaded ? 'Only the built-in pictures are shown.' : undefined} retryLabel="Retry your backgrounds" onretry={reload} />
+    <LoadError what="your backgrounds" error={listError} stale={loaded} note={choosing && !loaded ? 'Only the built-in backgrounds are shown.' : undefined} retryLabel="Retry your backgrounds" onretry={reload} />
   {/if}
   {#if usageError}
     <LoadError
@@ -487,13 +487,13 @@
       whole
       note={choosing ? 'The search matches names and categories only; deleting still checks first.' : 'Deleting still checks first.'}
       stale={!!usage}
-      staleNote="What each picture shows is from an earlier check and may be out of date."
+      staleNote="What each background shows is from an earlier check and may be out of date."
       retryLabel="Retry where the backgrounds are used"
       onretry={loadUsage}
     />
   {/if}
   {#if usage?.filesError}
-    <LoadError what="the picture files" error={usage.filesError} whole retryLabel="Retry the picture files" onretry={loadUsage} />
+    <LoadError what="the background files" error={usage.filesError} whole retryLabel="Retry the background files" onretry={loadUsage} />
   {/if}
 
   <!-- One Search, Category and Sort by for both sections below (as Settings › Icons). -->
@@ -520,12 +520,12 @@
 
   <section class="block" aria-labelledby={ids.mine}>
     <h3 id={ids.mine} class="sub-title">Your backgrounds{#if loaded}{' '}<span class="heading-count">({mine.length})</span>{/if}</h3>
-    <p class="muted small hint">Pictures you uploaded or added From address, for your dashboards, tabs and folders. HOPS keeps them, so they show with no internet.</p>
+    <p class="muted small hint">Backgrounds you uploaded or added From address, for your dashboards, tabs and folders. HOPS keeps them, so they show with no internet.</p>
     {#if !actionsInTitleRow}
       <div class="toolbar" role="group" aria-label="Background actions">
         <UploadButton
           what="backgrounds"
-          inputLabel="Choose background pictures to upload"
+          inputLabel="Choose backgrounds to upload"
           accept={BACKGROUND_UPLOAD_TYPES}
           {uploading}
           disabled={!loaded}
@@ -538,7 +538,7 @@
     <p class="muted small limit-note uploads-note" data-testid="upload-hint">{uploadsHint('Backgrounds')}</p>
     <!-- Where the upload is: the largest file it takes (one sentence, as on Settings › Icons). -->
     <p class="muted small limit-note" data-testid="upload-limit">
-      The largest picture you can upload is set in <a class="settings-link" href={`/settings/global#${UPLOADS_GROUP.id}`} target={choosing ? '_blank' : undefined} rel={choosing ? 'noopener' : undefined}>Settings › Global settings › {UPLOADS_GROUP.label}</a>.
+      The largest background you can upload is set in <a class="settings-link" href={`/settings/global#${UPLOADS_GROUP.id}`} target={choosing ? '_blank' : undefined} rel={choosing ? 'noopener' : undefined}>Settings › Global settings › {UPLOADS_GROUP.label}</a>.
     </p>
 
     {#if showFromAddress}
@@ -558,7 +558,7 @@
       <p class="muted">Loading…</p>
     {:else if loaded}
       {#if mine.length === 0}
-        <EmptyState icon="mdi:image-multiple-outline" text="No backgrounds of your own yet. Upload JPEG, PNG, GIF or WebP pictures, one or several at a time, or add one From address." />
+        <EmptyState icon="mdi:image-multiple-outline" text="No backgrounds of your own yet. Upload JPEG, PNG, GIF or WebP backgrounds, one or several at a time, or add one From address." />
       {:else if found.yours.length === 0}
         <EmptyState text={nothingMatches(query, chosen)} clear={{ label: clearLabel(chosen), onclick: clearFind, focus: () => searchBox }} />
       {:else}
@@ -574,7 +574,7 @@
   <section class="block" aria-labelledby={ids.builtIn}>
     <h3 id={ids.builtIn} class="sub-title">Built-in backgrounds <span class="heading-count">({presets.length})</span></h3>
     <p class="muted small hint">
-      Pictures that come with HOPS. They can't be changed or deleted here. The search above matches their names,
+      Backgrounds that come with HOPS. They can't be changed or deleted here. The search above matches their names,
       categories and the places that use them.
     </p>
     {#if found.builtIn.length === 0}
@@ -597,7 +597,7 @@
   <EditPictureDialog
     id="background-edit-dialog"
     title="Edit background"
-    noun="picture"
+    noun="background"
     name={target.name}
     category={target.category}
     startCategory={known ? target.category : UPLOADED_BACKGROUND_CATEGORY}
@@ -615,7 +615,7 @@
       <!-- The picture large (about 320 px wide, its own proportions). -->
       <div class="dialog-preview" style:aspect-ratio={dims ? `${dims.width} / ${dims.height}` : '16 / 9'}>
         {#if thumbFailed[target.url] || usage?.files[target.url]?.missing}
-          <span class="unavailable" role="img" aria-label="Picture unavailable"><Icon icon="mdi:image-off-outline" width={48} /></span>
+          <span class="unavailable" role="img" aria-label="Background unavailable"><Icon icon="mdi:image-off-outline" width={48} /></span>
         {:else}
           <img src={presetUrl(target.url)} alt={`Preview of ${target.name}`} />
         {/if}

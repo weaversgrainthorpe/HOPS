@@ -433,12 +433,12 @@ describe('FolderEditModal background', () => {
       Promise.resolve(new Response(JSON.stringify({ categories: [], images: [] }), { status: 200, headers: { 'Content-Type': 'application/json' } }))
     );
   });
-  /** Open the folder picker from the dialog, pick its own picture (an image) at 50%, Save the picker. */
+  /** Open the folder picker from the dialog, pick its own background (an image) at 50%, Save the picker. */
   async function pickPicture() {
     await fireEvent.click(screen.getByRole('button', { name: /Background/ }));
     expect(screen.getByRole('heading', { name: /Folder background/i })).toBeInTheDocument();
-    await fireEvent.click(screen.getByRole('radio', { name: 'Its own picture' }));
-    // Choose it in the picture list (Settings › Backgrounds' own list, in choose mode).
+    await fireEvent.click(screen.getByRole('radio', { name: 'Its own background' }));
+    // Choose it in the background list (Settings › Backgrounds' own list, in choose mode).
     const bgDialog = screen.getByRole('dialog', { name: /background$/i });
     await fireEvent.input(within(bgDialog).getByRole('searchbox', { name: 'Search' }), { target: { value: 'Dark server racks' } });
     await fireEvent.click(await within(bgDialog).findByRole('button', { name: 'Choose Dark server racks' }));
@@ -450,7 +450,7 @@ describe('FolderEditModal background', () => {
   }
   const noWrites = () => {
     for (const [url, init] of fetchSpy.mock.calls) {
-      // Reads only: the backgrounds list and where pictures are used (the picture list's), and the
+      // Reads only: the backgrounds list and where backgrounds are used (the background list's), and the
       // status-check row's reads of the gates above.
       expect(String(url)).toMatch(/\/api\/(backgrounds|backgrounds\/usage|settings|dashboards\/[^/]+\/settings)$/);
       expect((init as RequestInit | undefined)?.method ?? 'GET').toBe('GET');
@@ -459,7 +459,7 @@ describe('FolderEditModal background', () => {
 
   it('a picked background is staged: the status shows it, but the draft is untouched until the dialog saves', async () => {
     await show({ kind: 'folder', id: 'f1' });
-    expect(screen.getByText(/No picture of its own/i)).toBeInTheDocument();
+    expect(screen.getByText(/No background of its own/i)).toBeInTheDocument();
     await pickPicture();
     expect(screen.getByText(/Image, 50% opacity/i, { selector: '.background-status' }).textContent).toMatch(/applies when you save/i);
     expect((nodeIn(draft(), 'f1') as FolderNode).background).toBeUndefined();
@@ -496,7 +496,7 @@ describe('FolderEditModal background', () => {
     expect(get(dirty)).toBe(false);
   });
 
-  it('"No picture of its own" + "Remove it" removes an existing picture on Save (key gone)', async () => {
+  it('"No background of its own" + "Remove it" removes an existing background on Save (key gone)', async () => {
     const d = home();
     (d.tabs[0].root.children.find((n) => n.id === 'f1') as FolderNode).background = { type: 'image', value: '/presets/network-grid.jpg' };
     resetEditor();
@@ -504,7 +504,7 @@ describe('FolderEditModal background', () => {
     startSession();
     await show({ kind: 'folder', id: 'f1' });
     await fireEvent.click(screen.getByRole('button', { name: /Background/ }));
-    await fireEvent.click(screen.getByRole('radio', { name: "No picture of its own — show what's behind" }));
+    await fireEvent.click(screen.getByRole('radio', { name: "No background of its own — show what's behind" }));
     await fireEvent.click(screen.getByRole('button', { name: /^Remove it/ }));
     await fireEvent.click(within(screen.getByRole('dialog', { name: /background$/i })).getByRole('button', { name: 'Save' }));
     await fireEvent.click(screen.getByRole('button', { name: /^Save$/ }));

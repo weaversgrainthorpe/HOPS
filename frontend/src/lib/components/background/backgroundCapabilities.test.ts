@@ -27,7 +27,7 @@ describe('backgroundCapabilities', () => {
     }
   });
 
-  it('picture types: every type at dashboard and tab; pictures only at folder', () => {
+  it('background types: every type at dashboard and tab; backgrounds only at folder', () => {
     const r = { reducedMotion: false };
     expect(backgroundCapabilities('dashboard', r).pictureTypes).toEqual(['none', 'color', 'image', 'slideshow']);
     expect(backgroundCapabilities('tab', r).pictureTypes).toEqual(['none', 'color', 'image', 'slideshow']);
@@ -85,15 +85,15 @@ describe('backgroundCapabilities', () => {
 
   it('inherit wording per level', () => {
     const r = { reducedMotion: false };
-    expect(backgroundCapabilities('dashboard', r).inherit).toMatchObject({ kind: 'checkbox', ownLabel: 'Show background picture' });
+    expect(backgroundCapabilities('dashboard', r).inherit).toMatchObject({ kind: 'checkbox', ownLabel: 'Show background' });
     expect(backgroundCapabilities('tab', r).inherit).toMatchObject({
       kind: 'radios', groupLabel: 'Tab background', inheritLabel: 'Same as the dashboard', ownLabel: 'Its own background'
     });
     expect(backgroundCapabilities('folder', r).inherit).toMatchObject({
       kind: 'picture-or-behind', groupLabel: 'Folder background',
-      inheritLabel: "No picture of its own — show what's behind", ownLabel: 'Its own picture'
+      inheritLabel: "No background of its own — show what's behind", ownLabel: 'Its own background'
     });
-    expect(backgroundCapabilities('folder', r).typeLabel).toBe('Picture type');
+    expect(backgroundCapabilities('folder', r).typeLabel).toBe('Background type');
     expect(backgroundCapabilities('tab', r).typeLabel).toBe('Background type');
   });
 
@@ -105,9 +105,9 @@ describe('backgroundCapabilities', () => {
 });
 
 describe('the opacity slider is named for what it fades', () => {
-  it('a folder picture: "Picture opacity" (the folder dialog has its own Background opacity); dashboard and tab keep "Background opacity"', () => {
+  it('a folder background: "Background opacity" (the folder dialog has its own Background opacity); dashboard and tab keep "Background opacity"', () => {
     for (const c of BACKGROUND_CASES) {
-      expect(backgroundCapabilities(c.level, c.runtime).opacityLabel).toBe(c.level === 'folder' ? 'Picture opacity' : 'Background opacity');
+      expect(backgroundCapabilities(c.level, c.runtime).opacityLabel).toBe(c.level === 'folder' ? 'Background opacity' : 'Background opacity');
     }
   });
 });

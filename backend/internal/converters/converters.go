@@ -138,7 +138,7 @@ func iconNote(lostTiles, lostFolders []string) []string {
 			names = noteList(lostFolders)
 		}
 	}
-	return []string{fmt.Sprintf("Not brought in: icons for %s, because HOPS can't draw them (Font Awesome, emoji, \"favicon\", or a picture stored on the old dashboard's own server): %s. %s", joinAnd(whats), names, advice)}
+	return []string{fmt.Sprintf("Not brought in: icons for %s, because HOPS can't draw them (Font Awesome, emoji, \"favicon\", or an icon stored on the old dashboard's own server): %s. %s", joinAnd(whats), names, advice)}
 }
 
 // folderIconAdvice ends a note about icons that names folders: a folder lost its icon has none.
@@ -298,7 +298,7 @@ var dashyAppSettings = map[string]string{
 	"theme": "theme", "statusCheck": "status checks for every tile", "layout": "layout", "iconSize": "icon size",
 	"language": "language", "auth": "sign-in", "hideComponents": "hidden parts of the page", "customCss": "custom styles",
 	"cssThemes": "extra themes", "colorPalette": "colours", "defaultOpeningMethod": "how tiles open",
-	"statusCheckInterval": "how often status checks run", "webSearch": "web search", "backgroundImg": "background picture",
+	"statusCheckInterval": "how often status checks run", "webSearch": "web search", "backgroundImg": "background",
 }
 
 // dashyAppNames is Dashy's app settings, in plain words where known.

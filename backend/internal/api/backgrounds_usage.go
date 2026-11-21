@@ -183,7 +183,7 @@ func (r *Router) backgroundFiles(listed []BackgroundImage) (out map[string]bgFil
 		}
 	} else if !os.IsNotExist(err) {
 		slog.Warn("background usage: could not list the pictures folder", "component", "backgrounds", "error", err)
-		listErr = plainFailure("Couldn't read the folder of uploaded pictures, so their sizes are unknown", err)
+		listErr = plainFailure("Couldn't read the folder of uploaded backgrounds, so their sizes are unknown", err)
 	}
 	for _, img := range listed {
 		if img.Source != "uploaded" || !strings.HasPrefix(img.URL, "/backgrounds/") {
@@ -220,7 +220,7 @@ func (r *Router) handleBackgroundUsage(w http.ResponseWriter, req *http.Request)
 	}
 	bgData, err := r.loadBackgroundData()
 	if err != nil {
-		writePlainErrorNext(w, http.StatusInternalServerError, "Couldn't load your pictures", "Reload the page; if it keeps happening, see Settings › Logs.", err)
+		writePlainErrorNext(w, http.StatusInternalServerError, "Couldn't load your backgrounds", "Reload the page; if it keeps happening, see Settings › Logs.", err)
 		return
 	}
 	files, filesErr := r.backgroundFiles(bgData.Images)

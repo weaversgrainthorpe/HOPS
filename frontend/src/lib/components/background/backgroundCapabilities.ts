@@ -113,8 +113,8 @@ const PICTURES_ONLY: readonly PictureType[] = Object.freeze(['image', 'slideshow
 const INHERIT: Record<BackgroundLevel, InheritWording> = {
   dashboard: {
     kind: 'checkbox',
-    ownLabel: 'Show background picture',
-    inheritHint: 'No picture. Your chosen picture is kept, so turning this back on restores it.',
+    ownLabel: 'Show background',
+    inheritHint: 'No background. Your chosen background is kept, so turning this back on restores it.',
     ownHint: 'Shown behind the whole dashboard.'
   },
   tab: {
@@ -122,14 +122,14 @@ const INHERIT: Record<BackgroundLevel, InheritWording> = {
     groupLabel: 'Tab background',
     inheritLabel: 'Same as the dashboard',
     ownLabel: 'Its own background',
-    keptHint: "This tab's own picture is kept for when you switch back."
+    keptHint: "This tab's own background is kept for when you switch back."
   },
   folder: {
     kind: 'picture-or-behind',
     groupLabel: 'Folder background',
-    inheritLabel: "No picture of its own — show what's behind",
-    ownLabel: 'Its own picture',
-    keptHint: "This folder's own picture is kept for when you switch back."
+    inheritLabel: "No background of its own — show what's behind",
+    ownLabel: 'Its own background',
+    keptHint: "This folder's own background is kept for when you switch back."
   }
 };
 
@@ -140,16 +140,16 @@ const INHERIT: Record<BackgroundLevel, InheritWording> = {
  */
 export const BACKGROUND_HINTS = {
   fit: {
-    cover: 'Fills the whole area. The picture keeps its shape, so its edges may be cut off.',
-    contain: 'Shows the whole picture, keeping its shape. There may be empty space at the sides or top.',
-    fill: 'Stretches the picture to fill the area exactly. It may look squashed or stretched.'
+    cover: 'Fills the whole area. The background keeps its shape, so its edges may be cut off.',
+    contain: 'Shows the whole background, keeping its shape. There may be empty space at the sides or top.',
+    fill: 'Stretches the background to fill the area exactly. It may look squashed or stretched.'
   },
   opacity: (noun: string) => `Lower lets what is behind this ${noun} show through.`,
-  overlayDarkness: 'A dark layer over the picture, so tiles and text stay easy to read. Higher is darker.',
-  overlayBlur: "Blurs the picture behind the tiles, so a busy picture doesn't distract. None keeps it sharp.",
-  interval: (min: number, max: number) => `How long each picture shows, from ${min} to ${max} seconds.`,
-  transition: 'How one picture changes to the next. Instant switches with no effect. Random uses a different effect each time.',
-  duration: 'How long the change from one picture to the next takes. It does not apply when the effect is Instant.'
+  overlayDarkness: 'A dark layer over the background, so tiles and text stay easy to read. Higher is darker.',
+  overlayBlur: "Blurs the background behind the tiles, so a busy background doesn't distract. None keeps it sharp.",
+  interval: (min: number, max: number) => `How long each background shows, from ${min} to ${max} seconds.`,
+  transition: 'How one background changes to the next. Instant switches with no effect. Random uses a different effect each time.',
+  duration: 'How long the change from one background to the next takes. It does not apply when the effect is Instant.'
 } as const;
 
 export function backgroundCapabilities(
@@ -165,11 +165,11 @@ export function backgroundCapabilities(
   const motion = notes.length === 0;
   return Object.freeze({
     pictureTypes: isFolder ? PICTURES_ONLY : ALL_TYPES,
-    typeLabel: isFolder ? 'Picture type' : 'Background type',
+    typeLabel: 'Background type',
     inherit: INHERIT[level],
     fit: true,
     opacity: true,
-    opacityLabel: isFolder ? 'Picture opacity' : 'Background opacity',
+    opacityLabel: 'Background opacity',
     opacityNoun: level,
     overlay: !isFolder && !seeThroughTab,
     overlayNote: seeThroughTab ? 'seeThroughTab' : null,

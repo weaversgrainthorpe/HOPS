@@ -62,7 +62,7 @@ func (r *Router) ensureFoundIcon(dataURL, nameHint string) (string, bool, error)
 // What a found picture is called in a refusal.
 const (
 	pageIconSubject = "the page's icon"
-	pictureSubject  = "the picture"
+	pictureSubject  = "the icon"
 )
 
 // savedFound is a found picture in the icon library.
@@ -293,14 +293,14 @@ func (r *Router) handleIconFromAddress(w http.ResponseWriter, req *http.Request)
 			writeJSONError(w, uploadTooLargeMessage(uploadIcon, 0, limit), http.StatusRequestEntityTooLarge)
 			return
 		}
-		writeDevRefusal(w, "The request needs a JSON body: {\"url\": \"https://…\"} to fetch a picture, or {\"dataUrl\": \"data:image/…\", \"name\": \"…\"} to add it", http.StatusBadRequest)
+		writeDevRefusal(w, "The request needs a JSON body: {\"url\": \"https://…\"} to fetch an icon, or {\"dataUrl\": \"data:image/…\", \"name\": \"…\"} to add it", http.StatusBadRequest)
 		return
 	}
 
 	if body.DataURL != "" {
 		ct, data, err := decodeImageDataURL(body.DataURL)
 		if err != nil {
-			writeJSONError(w, "The picture couldn't be added: "+strings.Replace(err.Error(), pageIconSubject, pictureSubject, 1)+". Click Preview again.", http.StatusBadRequest)
+			writeJSONError(w, "The icon couldn't be added: "+strings.Replace(err.Error(), pageIconSubject, pictureSubject, 1)+". Click Preview again.", http.StatusBadRequest)
 			return
 		}
 		// The category sent (HOPS's own pages always send Uploads, Task 95), else Uploads: one that
@@ -315,12 +315,12 @@ func (r *Router) handleIconFromAddress(w http.ResponseWriter, req *http.Request)
 			return
 		}
 		if n == 0 {
-			writeJSONError(w, "That category doesn't exist. Reload the page and add the picture again.", http.StatusBadRequest)
+			writeJSONError(w, "That category doesn't exist. Reload the page and add the icon again.", http.StatusBadRequest)
 			return
 		}
 		saved, err := r.saveFoundPicture(ct, data, body.Name, pictureSubject, addressIconPrefix, body.Category)
 		if err != nil {
-			writeJSONError(w, "The picture couldn't be added to your icons: "+err.Error()+".", http.StatusBadRequest)
+			writeJSONError(w, "The icon couldn't be added to your icons: "+err.Error()+".", http.StatusBadRequest)
 			return
 		}
 		writeJSON(w, saved)
@@ -329,24 +329,24 @@ func (r *Router) handleIconFromAddress(w http.ResponseWriter, req *http.Request)
 
 	u, err := discovery.ParseLookupURL(body.URL)
 	if err != nil {
-		writeJSONError(w, "Paste the picture's whole web address, starting with http:// or https:// (for example https://example.com/logo.png).", http.StatusBadRequest)
+		writeJSONError(w, "Paste the icon's whole web address, starting with http:// or https:// (for example https://example.com/logo.png).", http.StatusBadRequest)
 		return
 	}
 	if !r.lookupLimiter.Allow(r.clientIP(req)) {
-		writeJSONError(w, "Too many picture addresses were tried in the last minute. Wait a minute, then try again.", http.StatusTooManyRequests)
+		writeJSONError(w, "Too many icon addresses were tried in the last minute. Wait a minute, then try again.", http.StatusTooManyRequests)
 		return
 	}
 	select {
 	case r.lookupSlots <- struct{}{}:
 		defer func() { <-r.lookupSlots }()
 	default:
-		writeJSONError(w, "HOPS is already getting several pictures. Try again in a moment.", http.StatusTooManyRequests)
+		writeJSONError(w, "HOPS is already getting several icons. Try again in a moment.", http.StatusTooManyRequests)
 		return
 	}
 	img, err := discovery.FetchImage(req.Context(), u, limit, nil)
 	if err != nil {
 		if fe, ok := discovery.IsImageFetchError(err); ok && fe.TooLarge {
-			writeJSONError(w, fmt.Sprintf("The picture at that address is larger than the largest %s (%s). Choose a smaller picture, or raise the limit in Settings › Global settings › Uploads.", uploadIcon.largest, formatMB(limit)), http.StatusRequestEntityTooLarge)
+			writeJSONError(w, fmt.Sprintf("The icon at that address is larger than the largest %s (%s). Choose a smaller icon, or raise the limit in Settings › Global settings › Uploads.", uploadIcon.largest, formatMB(limit)), http.StatusRequestEntityTooLarge)
 			return
 		}
 		writeJSONError(w, err.Error(), http.StatusBadRequest)
@@ -355,7 +355,7 @@ func (r *Router) handleIconFromAddress(w http.ResponseWriter, req *http.Request)
 	// The same checks Add runs, so a picture that can't be used is said now.
 	if _, _, err := r.prepareFoundPicture(img.ContentType, img.Data, pictureSubject); err != nil {
 		msg := err.Error()
-		writeJSONError(w, strings.ToUpper(msg[:1])+msg[1:]+". Choose another picture.", http.StatusBadRequest)
+		writeJSONError(w, strings.ToUpper(msg[:1])+msg[1:]+". Choose another icon.", http.StatusBadRequest)
 		return
 	}
 	writeJSON(w, map[string]interface{}{

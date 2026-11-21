@@ -24,7 +24,7 @@
     /** "Edit icon", "Edit background". */
     title: string;
     /** What it is, for the name checks: "The icon name can't be empty." */
-    noun: 'icon' | 'picture';
+    noun: 'icon' | 'background';
     /** Its stored name and category. */
     name: string;
     category: string;

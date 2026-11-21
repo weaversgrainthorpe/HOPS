@@ -265,8 +265,8 @@ describe('iconUrlSummary (the tile editor names its image icon)', () => {
 	it('says what any other address is', () => {
 		expect(iconUrlSummary('/api/icons/dashboard/grafana.svg', lib('ok', icons))).toBe('Dashboard icon: Grafana');
 		expect(iconUrlSummary('/api/icons/dashboard/sonarr.svg', lib('ok', icons))).toBe('Dashboard icon: sonarr');
-		expect(iconUrlSummary('/presets/nas.png', lib('ok'))).toBe('Built-in picture: nas.png');
-		expect(iconUrlSummary('/backgrounds/b.jpg', lib('ok'))).toBe('Uploaded background picture');
+		expect(iconUrlSummary('/presets/nas.png', lib('ok'))).toBe('Built-in background: nas.png');
+		expect(iconUrlSummary('/backgrounds/b.jpg', lib('ok'))).toBe('Uploaded background');
 		expect(iconUrlSummary('data:image/png;base64,AAAA', lib('ok'))).toBe('Image embedded in the tile');
 		expect(iconUrlSummary('https://cdn.example.com/x/logo.png', lib('ok'))).toBe('Web image from cdn.example.com');
 		expect(iconUrlSummary('ftp://odd', lib('ok'))).toBe('Image: ftp://odd');

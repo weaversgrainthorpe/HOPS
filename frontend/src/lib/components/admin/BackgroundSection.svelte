@@ -228,7 +228,7 @@
   const unsafeImages = $derived(slideshowImages.filter((u) => !isSafeBackgroundUrl(u)));
   // Visible problems (no silent failures): a stored picture that can't be used. (A refused Save is the
   // host's to show: build() returns it.)
-  const URL_RULE = "That picture can't be used as a background. Choose another below, or add one From address.";
+  const URL_RULE = "That can't be used as a background. Choose another below, or add one From address.";
   const singleUrlBad = $derived(singleImageUrl.trim() !== '' && !isSafeBackgroundUrl(singleImageUrl.trim()));
 
   // Animation preview state
@@ -345,7 +345,7 @@
       if (owns(colorValue !== initial.color)) out.value = colorValue;
     } else if (backgroundType === 'image') {
       const url = singleImageUrl.trim();
-      if (!url) return { problem: 'Choose a picture: Choose on a picture below, or upload one, or add one From address.' };
+      if (!url) return { problem: 'Choose a background: Choose on a background below, or upload one, or add one From address.' };
       if (!isSafeBackgroundUrl(url)) return { problem: URL_RULE };
       if (owns(singleImageUrl !== initial.image)) out.value = url;
     } else if (backgroundType === 'slideshow') {
@@ -395,7 +395,7 @@
       }
     }
     const { bg, problem } = buildPicture();
-    if (problem) return { ok: false, problem: inheritOn ? `The kept picture can't be saved: ${problem}` : problem };
+    if (problem) return { ok: false, problem: inheritOn ? `The kept background can't be saved: ${problem}` : problem };
     // Off but kept (call 5): { inherit: true, …picture }; None + Inherit = the bare inherit form.
     if (inheritOn) return { ok: true, value: bg ? { ...bg, inherit: true } : { inherit: true } };
     // None without Inherit = no background of this level's own.
@@ -646,9 +646,9 @@
 <!-- The chosen picture (one picture): what it is, and whether it is kept in HOPS. -->
 {#if backgroundType === 'image'}
   <div class="form-group" data-chosen-picture>
-    <span class="label-text">Chosen picture</span>
+    <span class="label-text">Chosen background</span>
     {#if !singleImageUrl.trim()}
-      <p class="muted chosen-none">No picture chosen yet. Click Choose on a picture below, upload one, or add one From address.</p>
+      <p class="muted chosen-none">No background chosen yet. Click Choose on a background below, upload one, or add one From address.</p>
     {:else if singleUrlBad}
       <p class="field-error" role="alert">{URL_RULE}</p>
     {:else}
@@ -678,9 +678,9 @@
       {#each caps.motionNotes as note (note)}
         <p class="motion-note" role="note">
           {#if note === 'folderAnimationsOff'}
-            Pictures show as the first picture, still, on this dashboard. Turn on Moving folder backgrounds in this dashboard's settings (Edit dashboard › Settings) to play them.
+            Backgrounds show as the first background, still, on this dashboard. Turn on Moving folder backgrounds in this dashboard's settings (Edit dashboard › Settings) to play them.
           {:else}
-            Pictures show as the first picture, still, on this device, because it asks for reduced motion. Turn off reduced motion in the device's settings to play them.
+            Backgrounds show as the first background, still, on this device, because it asks for reduced motion. Turn off reduced motion in the device's settings to play them.
           {/if}
         </p>
         {#if note === 'folderAnimationsOff' && onOpenDashboardSettings}
@@ -894,7 +894,7 @@
             {:else}
               <span class="unsafe-note" title={imageUrl}>Can't be used</span>
             {/if}
-            <button type="button" class="remove-btn" onclick={() => handleRemoveFromSlideshow(index)} title="Remove picture {index + 1}" aria-label="Remove picture {index + 1}">
+            <button type="button" class="remove-btn" onclick={() => handleRemoveFromSlideshow(index)} title="Remove background {index + 1}" aria-label="Remove background {index + 1}">
               <Icon icon="mdi:close" width="16" />
             </button>
             <span class="image-index">{index + 1}</span>
@@ -902,7 +902,7 @@
         {/each}
       </div>
     {:else}
-      <EmptyState text="No pictures chosen yet. Click Add to slideshow on pictures below, upload your own, or add one From address." />
+      <EmptyState text="No backgrounds chosen yet. Click Add to slideshow on backgrounds below, upload your own, or add one From address." />
     {/if}
     {#if unsafeImages.length > 0}
       <p class="field-error" role="alert">
@@ -912,7 +912,7 @@
     {/if}
     {#if outsideSlides.length > 0}
       <p class="muted small online-tip" data-online-slides>
-        {outsideSlides.length === 1 ? 'One picture' : `${outsideSlides.length} pictures`} in this slideshow {outsideSlides.length === 1 ? 'is' : 'are'} {ONLINE_ONLY.toLowerCase()}: {BACKGROUND_ONLINE_ONLY_TIP}
+        {outsideSlides.length === 1 ? 'One background' : `${outsideSlides.length} backgrounds`} in this slideshow {outsideSlides.length === 1 ? 'is' : 'are'} {ONLINE_ONLY.toLowerCase()}: {BACKGROUND_ONLINE_ONLY_TIP}
       </p>
       <div><Button variant="secondary" size="small" icon="mdi:download" loading={copying} onclick={() => void copyIntoHops()}>Copy into HOPS</Button></div>
     {/if}

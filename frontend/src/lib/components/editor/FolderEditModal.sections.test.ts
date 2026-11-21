@@ -1,5 +1,5 @@
 // The folder dialog's order and sections, the look previews on a light
-// card, and a stored colour background (pictures only at folder level, never dropped silently).
+// card, and a stored colour background (backgrounds only at folder level, never dropped silently).
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { tick } from 'svelte';
 import { render, screen, fireEvent, within } from '@testing-library/svelte';
@@ -117,9 +117,9 @@ describe('the Background section at folder level', () => {
     await fireEvent.click(screen.getByRole('button', { name: /^Save/ }));
     expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ textColor: 'light', shape: 'folder-outline' }));
   });
-  it('no picture of its own says so in the new words', () => {
+  it('no background of its own says so in the new words', () => {
     render(FolderEditModal, { folder: f(), onSave: vi.fn(), onCancel: vi.fn() });
-    expect(screen.getByText(/No picture of its own — shows what's behind/)).toBeInTheDocument();
+    expect(screen.getByText(/No background of its own — shows what's behind/)).toBeInTheDocument();
   });
 
   it('a stored colour background is shown with "Use as folder colour"; one click moves it to the folder colour', async () => {

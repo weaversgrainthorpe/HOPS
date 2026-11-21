@@ -998,7 +998,7 @@ describe('/settings/icons', () => {
 			render(Page);
 			await screen.findByRole('list', { name: 'Your icons' });
 			await fireEvent.click(screen.getByRole('button', { name: 'From address' }));
-			await fireEvent.input(screen.getByLabelText("Picture's web address"), { target: { value: 'https://example.invalid/logo.png' } });
+			await fireEvent.input(screen.getByLabelText("Icon's web address"), { target: { value: 'https://example.invalid/logo.png' } });
 			await fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
 			expect((await screen.findByText("That address didn't return a picture (it returned a web page).")).getAttribute('role')).toBe('alert');
 			await fireEvent.click(screen.getByRole('button', { name: 'Preview' }));

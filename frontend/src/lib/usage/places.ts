@@ -125,7 +125,7 @@ export function backgroundPlace(u: BackgroundUse, at: number): UsagePlace {
 		key: u.id ? `${u.kind}:${u.dashboardId}:${u.id}` : `${u.kind}#${at}`,
 		kind: u.kind,
 		name: placeLabel(u),
-		path: BG_KIND[u.kind] + (u.slideshow ? ', one of its slideshow pictures' : ''),
+		path: BG_KIND[u.kind] + (u.slideshow ? ', one of its slideshow backgrounds' : ''),
 		...(t ? { locate: t } : { dashboardPath: u.dashboardPath, dashboardName: u.dashboard }),
 		background: { kind: u.kind, id: u.id, name: placeLabel(u), dashboardId: u.dashboardId, dashboardName: u.dashboard }
 	};

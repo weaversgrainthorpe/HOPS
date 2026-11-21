@@ -4,16 +4,16 @@ import { getCsrfToken } from '../helpers';
 // Task 90 (owner ruling AS7, 2026-11-19) and Task 95 (2026-11-20): every upload goes into Uploads.
 // The icon picker and the background picker have no category choice for an upload and no Add a
 // category: an upload there always goes into Uploads, and one line under Upload says so and that a
-// picture's Edit… moves it (the same line as on the Settings pages, whose Manage categories dialog has
+// background's Edit… moves it (the same line as on the Settings pages, whose Manage categories dialog has
 // Add a category: category-add-form, icons and background-categories specs). The pickers' manage link
 // opens that dialog (Task 96). Real browser and server, synthetic
-// pictures only.
+// backgrounds only.
 
 // A 1×1 PNG.
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
 const tag = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
 
-const made: { icons: string[]; pictures: string[]; dashes: string[] } = { icons: [], pictures: [], dashes: [] };
+const made: { icons: string[]; backgrounds: string[]; dashes: string[] } = { icons: [], backgrounds: [], dashes: [] };
 
 test.afterEach(async ({ page, context }) => {
   const headers = { 'X-CSRF-Token': await getCsrfToken(context) };
@@ -29,9 +29,9 @@ test.afterEach(async ({ page, context }) => {
     const r = await page.request.delete(`/api/icons/${id}?force=1`, { headers });
     expect([200, 404], `cleanup icon ${id}`).toContain(r.status());
   }
-  for (const id of made.pictures.splice(0)) {
+  for (const id of made.backgrounds.splice(0)) {
     const r = await page.request.delete(`/api/backgrounds/${id}`, { headers });
-    expect([200, 404], `cleanup picture ${id}`).toContain(r.status());
+    expect([200, 404], `cleanup background ${id}`).toContain(r.status());
   }
 });
 
@@ -115,12 +115,12 @@ test('the background picker: no category choice or Add a category; an upload goe
 
   const filter = list.getByLabel('Category', { exact: true });
   await filter.selectOption('servers');
-  await list.getByLabel('Choose background pictures to upload').setInputFiles({ name: `${stem}.png`, mimeType: 'image/png', buffer: PNG });
+  await list.getByLabel('Choose backgrounds to upload').setInputFiles({ name: `${stem}.png`, mimeType: 'image/png', buffer: PNG });
   await expect(list.getByText('Uploaded 1 background.')).toBeVisible();
   const all: { images: { id: string; name: string; category: string }[] } = await (await page.request.get('/api/backgrounds')).json();
   const pic = all.images.find((i) => i.name === stem);
-  expect(pic, 'the uploaded picture is listed').toBeTruthy();
-  made.pictures.push(pic!.id);
+  expect(pic, 'the uploaded background is listed').toBeTruthy();
+  made.backgrounds.push(pic!.id);
   expect(pic!.category).toBe('uploaded');
   await dlg.getByRole('button', { name: 'Cancel' }).click();
 });

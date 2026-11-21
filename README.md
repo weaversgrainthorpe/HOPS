@@ -64,11 +64,11 @@ import your existing setup, so trying it doesn't mean starting over.
 - **Smarter status checks.** Each tile can have its own wait time, the
   answers that count as up, and text the page must contain. A failed check
   says why in plain words.
-- **One way to choose a picture.** One icon editor and one search, with
+- **One way to choose an icon or a background.** One icon editor and one search, with
   **Cancel** and **Save**. Add icons and backgrounds by their web address
   (**From address**), and keep them in your own categories, each with its
   own icon (**Manage categories** on each Settings page). Every upload goes
-  into **Uploads**. Every icon and picture lists the places that use it, and
+  into **Uploads**. Every icon and background lists the places that use it, and
   deleting one in use names them all first, each with **Locate**.
 - **Discovery knows more.** It recognises services by patterns and
   certificate names too, and you can **Edit…** a result before adding it.
@@ -148,7 +148,7 @@ HOPS 3 is a big rework of how dashboards are laid out and edited.
 - **Network Discovery** finds 90+ common homelab services, now including
   AI tools, and a re-scan shows what's new, changed and gone since the last
   one.
-- **Backgrounds everywhere.** A picture, colour or slideshow behind the
+- **Backgrounds everywhere.** A background image, colour or slideshow behind the
   dashboard, behind each tab, or inside a folder.
 - **SSH tiles.** Give a host, port and user. Clicking opens your computer's
   SSH app, and the status check is a TCP connect.
@@ -177,7 +177,7 @@ HOPS 3 is a big rework of how dashboards are laid out and edited.
   <tr>
     <td width="33%" valign="top" align="center">
       <a href="docs/screenshots/dashboard-hero.png"><img src="docs/screenshots/dashboard-hero.png" alt="The Sample dashboard on a desktop" /></a>
-      <p align="center"><sub><b>Dashboard</b>: tiles and folders on a tab, with a background picture</sub></p>
+      <p align="center"><sub><b>Dashboard</b>: tiles and folders on a tab, with a background</sub></p>
     </td>
     <td width="33%" valign="top" align="center">
       <a href="docs/screenshots/folders.png"><img src="docs/screenshots/folders.png" alt="Open folders, folders inside folders, and folder shapes" /></a>
@@ -383,16 +383,16 @@ and [Rolling back from 3.x to 2.2.1](DEPLOY.md#rolling-back-from-3x-to-221).
 ### Look
 - 8 theme presets with Dark, Light and Auto modes, and four text sizes, chosen
   per browser
-- Backgrounds on the dashboard, each tab and each folder: a colour, a
-  picture, or a slideshow with 18 transition effects
-- About 90 built-in background pictures that work offline; upload your own,
+- Backgrounds on the dashboard, each tab and each folder: a colour, an
+  image, or a slideshow with 18 transition effects
+- About 90 built-in backgrounds that work offline; upload your own,
   or add one by its web address (**From address**)
 - About 13,380 built-in icons. About 2,750 work offline: 2,297 app and
   service icons (Dashboard Icons, some in light and dark versions) plus 468
   bundled everyday symbols. About 10,600 more Material Design and Simple
   Icons are marked **Online only** (fetched the first time you type or pick
   one); any other Iconify icon by name; your
-  own uploads, or a picture's web address (**From address**). **Settings › Icons** lists them all, with where each
+  own uploads, or an icon's web address (**From address**). **Settings › Icons** lists them all, with where each
   is used and your own categories
 - **Animations** (tiles flying into folders, spinners, pages gliding): On,
   Always or Off for everyone, in **Settings › Global settings › Look &

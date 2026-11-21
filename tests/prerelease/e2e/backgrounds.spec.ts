@@ -188,7 +188,7 @@ test.describe('backgrounds in a real browser', () => {
     return { dlg, picker };
   }
 
-  test('folder picker: a preset picture at 50% opacity is saved, survives a reload and is drawn', async ({ page, context }) => {
+  test('folder picker: a preset background at 50% opacity is saved, survives a reload and is drawn', async ({ page, context }) => {
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
     const f = await importDash(page, context, (id) => [tile(id('anchor'), 'Anchor'), untitledAt(id, 'fp', 0, 2, { showTitle: true })]);
@@ -199,7 +199,7 @@ test.describe('backgrounds in a real browser', () => {
     // Cancel discards a picked background (nothing reaches the draft.
     {
       const { dlg, picker } = await openFolderPicker(page, sel);
-      await picker.getByRole('radio', { name: 'Its own picture' }).check();
+      await picker.getByRole('radio', { name: 'Its own background' }).check();
       await choosePicture(picker, 'Dark server racks');
       await picker.getByRole('button', { name: 'Save', exact: true }).click();
       await expect(picker).toBeHidden();
@@ -210,14 +210,14 @@ test.describe('backgrounds in a real browser', () => {
       await expect(page.locator(`${sel} .folder-surface .background-root`)).toHaveCount(0);
     }
     const { dlg, picker } = await openFolderPicker(page, sel);
-    await expect(dlg.locator('.background-status')).toContainText(/No picture of its own/);
-    // Folder level: no overlay or blur of its own ; pictures only.
-    await picker.getByRole('radio', { name: 'Its own picture' }).check();
+    await expect(dlg.locator('.background-status')).toContainText(/No background of its own/);
+    // Folder level: no overlay or blur of its own ; backgrounds only.
+    await picker.getByRole('radio', { name: 'Its own background' }).check();
     await picker.getByRole('button', { name: /^Image$/ }).click();
     await expect(picker.getByText(/Overlay darkness/i)).toHaveCount(0);
     await expect(picker.getByText(/Overlay blur/i)).toHaveCount(0);
     await choosePicture(picker, 'Dark server racks');
-    await picker.getByLabel(/^Picture opacity/).fill('50'); // the shared OpacitySlider is in % (Task 74 D2)
+    await picker.getByLabel(/^Background opacity/).fill('50'); // the shared OpacitySlider is in % (Task 74 D2)
     await picker.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(picker).toBeHidden();
     await expect(dlg.locator('.background-status')).toContainText(/Image, 50% opacity/);
@@ -238,12 +238,12 @@ test.describe('backgrounds in a real browser', () => {
     await expect
       .poll(() => root.evaluate((el) => [...el.querySelectorAll('.background-layer')].map((l) => getComputedStyle(l).backgroundImage).join(' ')))
       .toContain('network-grid.jpg');
-    // Once the picture is shown, the colour stand-in is gone (the image really loaded).
+    // Once the background is shown, the colour stand-in is gone (the image really loaded).
     await expect(page.locator(`${sel} .folder-surface-color`)).toHaveCount(0);
     expect(errors).toEqual([]);
   });
 
-  test('Inherit keeps the folder picture: switched off, stored, and restored on un-inherit', async ({ page, context }) => {
+  test('Inherit keeps the folder background: switched off, stored, and restored on un-inherit', async ({ page, context }) => {
     const f = await importDash(page, context, (id) => [
       tile(id('anchor'), 'Anchor'),
       untitledAt(id, 'fi', 0, 2, { showTitle: true, background: { type: 'image', value: PRESET, opacity: 0.8 } })
@@ -254,24 +254,24 @@ test.describe('backgrounds in a real browser', () => {
     await enterEdit(page);
 
     let { dlg, picker } = await openFolderPicker(page, sel);
-    const same = picker.getByRole('radio', { name: "No picture of its own — show what's behind" });
+    const same = picker.getByRole('radio', { name: "No background of its own — show what's behind" });
     await expect(same).not.toBeChecked();
     await same.check();
     await expect(same).toBeChecked();
-    // The folder-level hint that its own picture is kept.
-    await expect(picker.getByText("This folder's own picture is kept for when you switch back.")).toBeVisible();
+    // The folder-level hint that its own background is kept.
+    await expect(picker.getByText("This folder's own background is kept for when you switch back.")).toBeVisible();
     await picker.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(dlg.locator('.background-status')).toContainText(/kept/);
     await dlg.getByRole('button', { name: /^Save/ }).click();
     await saveDraft(page);
     let stored = await storedFolder(page, f.id('dash'), f.id('fi'));
     expect(stored.background).toMatchObject({ inherit: true, type: 'image', value: PRESET, opacity: 0.8 });
-    // Switched off: no picture drawn in the folder.
+    // Switched off: no background drawn in the folder.
     await expect(page.locator(`${sel} .folder-surface .background-root`)).toHaveCount(0);
 
     ({ dlg, picker } = await openFolderPicker(page, sel));
-    await expect(picker.getByRole('radio', { name: "No picture of its own — show what's behind" })).toBeChecked();
-    await picker.getByRole('radio', { name: 'Its own picture' }).check();
+    await expect(picker.getByRole('radio', { name: "No background of its own — show what's behind" })).toBeChecked();
+    await picker.getByRole('radio', { name: 'Its own background' }).check();
     await picker.getByRole('button', { name: 'Save', exact: true }).click();
     await dlg.getByRole('button', { name: /^Save/ }).click();
     await saveDraft(page);
@@ -283,7 +283,7 @@ test.describe('backgrounds in a real browser', () => {
 
   test('a row-0 untitled folder: its bar (every open folder has one) holds the controls, unclipped, clear of content and the badge', async ({ page, context }) => {
     const f = await importDash(page, context, (id) => [
-      // Row 0, right-hand side; a broken picture so edit mode shows the failure badge too.
+      // Row 0, right-hand side; a broken background so edit mode shows the failure badge too.
       untitledAt(id, 'f0', 16, 0, { background: { type: 'image', value: `/backgrounds/${id('nope')}.jpg` } }),
       tile(id('anchor'), 'Anchor')
     ]);

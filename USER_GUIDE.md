@@ -248,8 +248,8 @@ A fresh install opens on the **Sample** dashboard, with five tabs:
   check their sites every minute, so without an internet connection their
   dots show a problem.
 - **Folders**: every folder look, folders inside folders, a folder that
-  starts minimised, folder pictures and colours, and folders with pages.
-- **Look**: a tab with its own picture and its own colours.
+  starts minimised, folder backgrounds and colours, and folders with pages.
+- **Look**: a tab with its own background and its own colours.
 
 A second, small dashboard, **Admin tools**, is marked **Admin only**, so only
 people signed in to HOPS see it.
@@ -457,7 +457,7 @@ Step by step: [Make a folder](QUICKSTART.md#step-6-make-a-folder).
 | | **Contents size** | The five sizes. Used when everything inside is the same size. |
 | | **Show title bar** | Untick for a folder without a title bar. |
 | | **Status checks for tiles in this folder** | **On** or **Off**. Off stops every check inside. See [Status checks](#status-checks). |
-| **Background** | **Background…** | A picture or slideshow inside the folder. See [Folder backgrounds](#folder-backgrounds). |
+| **Background** | **Background…** | A background or slideshow inside the folder. See [Folder backgrounds](#folder-backgrounds). |
 | **Move or copy** | **Move or copy to…** | See [Move or copy to…](#move-or-copy-to). |
 
 The footer has **Delete** and **Duplicate** for an existing folder, then
@@ -787,34 +787,34 @@ yet) opens the icon editor:
   first: tiles, folders, tabs and dashboards, and any icon, background or
   Discovery category or detector that shows it, each with
   **Locate**; you choose **Delete anyway** or **Cancel**). **Upload icons**
-  and **From address** always put the picture in **Your icons › Uploads**, as
+  and **From address** always put the icon in **Your icons › Uploads**, as
   the line under **Upload** says. To move one to another category, click its
   **Edit…**. To add, change (**Edit…**) or delete categories, click
   **Manage categories in Settings › Icons** (under **Category**): it opens
   that page in a new browser tab with its **Manage categories** dialog
   open, so the picker stays as it is.
-- **From address** (in the picker, and in **Settings › Icons**) adds a
-  picture from the web: in your browser, right-click the picture and choose
+- **From address** (in the picker, and in **Settings › Icons**) adds an
+  icon from the web: in your browser, right-click the icon and choose
   **Copy image address**, paste it, click **Preview**, then **Add and use**
   in the picker (or **Add** in **Settings › Icons**).
-  HOPS fetches the picture once and keeps its own copy, so the tile never
+  HOPS fetches the icon once and keeps its own copy, so the tile never
   depends on that website.
-- The **×** beside a picture means **No icon**: it removes the icon.
+- The **×** beside the icon means **No icon**: it removes the icon.
 - **Upload** adds your own image (PNG, JPG, GIF, WebP or SVG; up to 2 MB
   by default, set under **Settings › Global settings › Uploads › Largest
-  icon picture**). It goes straight into **Your icons › Uploads**, as the
+  icon**). It goes straight into **Your icons › Uploads**, as the
   line under **Upload** says, named after the file: you'll find it in **Settings › Icons**
   and under **Your icons** in the picker, ready to use on other tiles.
 - **Icon background** puts a colour behind the icon.
 - Click **Save** to use what you chose. **Cancel** (or the **×** at its
-  top right, or Escape) closes it and keeps the icon the tile had. A
-  picture you uploaded stays in **Your icons › Uploads** either way: rename,
+  top right, or Escape) closes it and keeps the icon the tile had. An
+  icon you uploaded stays in **Your icons › Uploads** either way: rename,
   move or delete it in **Settings › Icons**.
-- If you delete, in **Browse**, the picture the tile was using, the tile's
+- If you delete, in **Browse**, the icon the tile was using, the tile's
   editor says *Icon deleted*: choose another icon, or **No icon**.
 
 The tile's editor names the icon it uses, for example *Uploaded icon:
-Plex*. A built-in icon says *Dashboard icon: …*, and a picture from
+Plex*. A built-in icon says *Dashboard icon: …*, and an icon from
 the web says which site it comes from.
 
 ![The icon picker](docs/screenshots/icon-picker.png)
@@ -850,7 +850,7 @@ icons (12)*; while a search or filter is on, the count beside **Search**
 says how many match in both sections (*Found 3 of 13,392 in Your icons and
 Built-in icons*).
 
-**Your icons** is laid out like the **Duplicates** report: each icon has its own group. Its top line shows the picture,
+**Your icons** is laid out like the **Duplicates** report: each icon has its own group. Its top line shows the icon,
 the name, and a small line with its category and how much it is used
 (*used by 3 tiles*, or *not used*). **Edit…** (rename it, or move it to
 another category) and **Delete** are on the right. Under that line, every
@@ -870,7 +870,7 @@ top, each icon says *where used: unknown*, and nothing is listed.
 A name too long for the line ends in "…" (point at it, or click it, to see
 it all), and an upload saved without a name shows only the start of its
 long code name. Without a mouse, Tab to a cut name and press Enter to show
-it whole. **A bigger picture:** point at an icon's small picture, or Tab to
+it whole. **A bigger icon:** point at an icon's thumbnail, or Tab to
 it, to see it large with its name and where it comes from; on a phone, tap
 it (tap again, or press Escape, to close it). **Edit…** shows the icon
 large at the top of its dialog too.
@@ -929,10 +929,10 @@ icons** (choose **Discovered** in **Category** to show only those), and in
 the icon picker under **Your icons**. An icon filed somewhere other than
 where it would normally go has a small tag saying where it came from:
 **Uploaded**, **Discovered** or **From an address** (an upload in
-**Uploads** needs no tag: the category already says it). Pictures added
+**Uploads** needs no tag: the category already says it). Icons added
 **From address** go in **Uploads** (on **Settings › Icons** and in the icon
 picker), tagged **From an address**.
-If the same picture arrives both ways, HOPS keeps the first one and its tag.
+If the same icon arrives both ways, HOPS keeps the first one and its tag.
 
 Every uploaded image is listed there. Icons that earlier versions of HOPS
 didn't list (uploaded from a tile before 3.2, or brought in by an import
@@ -1093,7 +1093,7 @@ says when you'd use it, and opens its command only when you choose it:
   **Remove from HOPS**: until you do, a copy of its old pairing still
   works.
 - **Remove from HOPS**: takes the computer out of HOPS, after asking, the
-  same question as deleting an icon or picture in use. Its helper can no
+  same question as deleting an icon or a background in use. Its helper can no
   longer reach HOPS and its tiles stop running. When SSH script tiles use
   the computer, the question lists them (dashboard › tab › folder › tile,
   each with **Locate**; see [Locate](#locate)) and its button is **Remove
@@ -1978,41 +1978,40 @@ backgrounds](#tour-5-themes-and-backgrounds) in the Guided tour.
 
 | Level | Where | First choice |
 |-------|-------|--------------|
-| Dashboard | **Dashboard › Background** | **Show background picture** on or off |
+| Dashboard | **Dashboard › Background** | **Show background** on or off |
 | Tab | Tab dialog › **Background…** | **Same as the dashboard** or **Its own background** |
-| Folder | Folder dialog › **Background…** | **No picture of its own — show what's behind** or **Its own picture** |
+| Folder | Folder dialog › **Background…** | **No background of its own — show what's behind** or **Its own background** |
 
 Turning a background off keeps its settings, so you can turn it on again
 later.
 
 ### Background types
 
-**Background type** (for a folder: **Picture type**):
+**Background type**:
 
 - **None**: no background (dashboard and tab).
 - **Colour**: one plain colour (dashboard and tab; a folder's colour is
   set in the folder dialog).
-- **Image**: one picture.
-- **Slideshow**: several pictures in turn.
+- **Image**: one background.
+- **Slideshow**: several backgrounds in turn.
 
-For pictures:
+For backgrounds:
 
-- The pictures to choose from are the same list as **Settings ›
+- The backgrounds to choose from are the same list as **Settings ›
   Backgrounds**: **Your backgrounds**, then **Built-in backgrounds** (in
   categories such as Network, Servers, Homelab and Space; they work with no
   internet connection), with the same **Search**, **Category** and **Sort
-  by**. Click **Choose** on a picture (for a slideshow, **Add to slideshow**
-  or **Remove from slideshow**). Point at a picture, or tap it, for a
+  by**. Click **Choose** on a background (for a slideshow, **Add to slideshow**
+  or **Remove from slideshow**). Point at a background, or tap it, for a
   bigger view.
 - **Upload backgrounds**: your own JPEG, PNG, GIF or WebP, up to 25 MB by
-  default (**Settings › Global settings › Uploads › Largest background
-  picture**). An upload, and **From address**, always go into
+  default (**Settings › Global settings › Uploads › Largest background**). An upload, and **From address**, always go into
   **Backgrounds › Uploads**, as the line under **Upload** says. Each file's
-  result is listed. To move a picture to another category, click its
+  result is listed. To move a background to another category, click its
   **Edit…**. You add, change and delete categories on **Settings ›
   Backgrounds**.
-- **From address**: copy a picture's address in your browser
-  (right-click the picture › **Copy image address**), paste it, click
+- **From address**: copy a background's address in your browser
+  (right-click the background › **Copy image address**), paste it, click
   **Preview**, then **Add and use**. HOPS fetches it once and keeps its own
   copy in **Your backgrounds**, so it shows with no internet. (The same
   **From address** is on **Settings › Backgrounds**.)
@@ -2020,34 +2019,33 @@ For pictures:
   dashboard's Background tab, and under the gallery's **Category** in the tab
   and folder pickers) opens that page in a new browser tab, with its
   **Manage categories** dialog already open, so this dialog stays as it is.
-  The picker chooses, uploads, edits and deletes pictures; adding, changing
+  The picker chooses, uploads, edits and deletes backgrounds; adding, changing
   (**Edit…**) and deleting categories is done there. The same kind of link
   sits under every **Category** in a dialog: the icon picker and its **Edit
   icon** (Settings › Icons), and the detector dialog
   (Settings › Discovery › Detectors).
-- A background saved earlier with a picture on another site still works,
+- A background saved earlier with a background on another site still works,
   marked **Online only** (it is shown from that site each time, and won't
   show on a network with no internet). **Copy into HOPS** fetches it once,
   keeps a copy in **Your backgrounds** and uses that instead.
-- **Image fit**: *Cover* (fills the whole area, keeps the picture's shape,
-  so its edges may be cut off), *Contain* (shows the whole picture, keeping
+- **Image fit**: *Cover* (fills the whole area, keeps the background's shape,
+  so its edges may be cut off), *Contain* (shows the whole background, keeping
   its shape, with empty space at the sides or top) or *Fill* (stretches the
-  picture to fill the area exactly, so it may look squashed or stretched).
-- **Overlay darkness**: a dark layer over the picture so tiles and text stay
-  easy to read; higher is darker. **Overlay blur**: blurs the picture behind
-  the tiles so a busy picture doesn't distract; None keeps it sharp.
-- **Background opacity** (for a folder: **Picture opacity**): fades the
-  background itself.
+  background to fill the area exactly, so it may look squashed or stretched).
+- **Overlay darkness**: a dark layer over the background so tiles and text stay
+  easy to read; higher is darker. **Overlay blur**: blurs the background behind
+  the tiles so a busy background doesn't distract; None keeps it sharp.
+- **Background opacity**: fades the background itself.
 
-For a slideshow, click pictures to add them to **Selected images**, then
+For a slideshow, click backgrounds to add them to **Selected images**, then
 set:
 
-- **Rotation interval**: how many seconds each picture shows, from 5 to
+- **Rotation interval**: how many seconds each background shows, from 5 to
   3600 (a number outside that is refused, and the box says the range);
 - **Transition effect**: Crossfade, Slide, Slide up, Slide down, Zoom in,
   Zoom out, Fade black, Blur, Flip, Swirl, Wipe, Curtain, Circle, Diamond,
   Dissolve, Flash, Glitch, Ken Burns, Instant, or Random;
-- **Transition duration**: how long the change from one picture to the
+- **Transition duration**: how long the change from one background to the
   next takes (it does not apply to Instant).
 
 Click **Save**.
@@ -2055,43 +2053,43 @@ Click **Save**.
 ### Settings › Backgrounds
 
 **Settings › Backgrounds** (the gear, then **Backgrounds**, under **Icons**)
-shows every background picture and where it is used, so you can tidy up
+shows every background and where it is used, so you can tidy up
 without opening each dashboard. It is laid out and works like **Settings ›
 Icons**.
 
 - **One toolbar at the top** filters both sections below it: **Search**
-  (a picture's name, its category, or the name of a place that uses it;
+  (a background's name, its category, or the name of a place that uses it;
   *Found n of m* beside it while it narrows the list), **Category** and **Sort by** (*Name*, *Most used*, *Not
-  used first*, *Largest file first*). **Category** shows how many pictures
+  used first*, *Largest file first*). **Category** shows how many backgrounds
   each category holds, across both sections, with **Uploads** first and
   the rest A to Z. Each section's heading counts everything in it, for
   example *Your backgrounds (3)*. A section with no matches says *Nothing matches …*, with **Clear search** (or
   **Clear filters**).
-- **Your backgrounds**: the pictures you uploaded, laid out like the
-  **Duplicates** report: each picture has its own group. Its top line shows a small
-  picture, the name, and a small line with its category, its file size and
-  picture size (for example *1.2 MB, 1920×1080*) and how much it is used
+- **Your backgrounds**: the backgrounds you uploaded, laid out like the
+  **Duplicates** report: each background has its own group. Its top line shows a small
+  background, the name, and a small line with its category, its file size and
+  background size (for example *1.2 MB, 1920×1080*) and how much it is used
   (*used by 1 dashboard and 1 folder*, or *not used*), with **Edit…** and
   **Delete** on the right. Under that line, every dashboard, tab and folder
-  that uses the picture is always listed, each on its own small used-by
+  that uses the background is always listed, each on its own small used-by
   line (*Home*, *Home › Media*, *Home › Media › Services*) with **Locate**
   and **Edit…**. More than five places:
   the first five, then **Show all 12** (and **Show fewer**). If HOPS
-  couldn't work out where pictures are used, a red message says so and each
-  picture says *where used: unknown*.
+  couldn't work out where backgrounds are used, a red message says so and each
+  background says *where used: unknown*.
 - **Upload backgrounds** (the same button as **Upload icons**) adds one or
-  several pictures into **Uploads**, with the same size limit and checks as
+  several backgrounds into **Uploads**, with the same size limit and checks as
   the gallery's Upload. To move one to another category, click its
   **Edit…**. A file that can't be added says why.
-- **The bigger picture.** Point at, Tab to or tap a picture's thumbnail to
+- **The bigger background.** Point at, Tab to or tap a background's thumbnail to
   see it large (about 320 pixels wide, in its own proportions) with its
-  name, its picture size and its file size. **Escape** closes it.
+  name, its background size and its file size. **Escape** closes it.
 - **Locate**, on a place's row, goes there: the dashboard, or the tab
   (switched to), or the folder (opened and marked).
 - **Edit…**, on a place's row (a dashboard, a tab or a folder alike), opens
   that place's background picker, the same one as in edit mode. **Save**
   saves it straight to that dashboard; you don't need edit mode. The place
-  then moves under its new picture (or leaves the list, if it no longer
+  then moves under its new background (or leaves the list, if it no longer
   shows one). If the dashboard was changed somewhere else meanwhile, a red
   message at the top of the page says so, the list is brought up to date,
   and the picker opens again with your choice kept: check it, then click
@@ -2101,16 +2099,16 @@ Icons**.
   the picker says so and HOPS offers **Take over editing**, as the Settings
   › Dashboards reports do. For a folder whose moving backgrounds are off,
   the picker's link opens that dashboard's settings.
-- **Edit…** on a picture of your own renames it or moves it to another
-  category, and shows the picture large at the top.
-- **Delete** asks first. If the picture is in use, the question names every
+- **Edit…** on a background of your own renames it or moves it to another
+  category, and shows the background large at the top.
+- **Delete** asks first. If the background is in use, the question names every
   place and says what they show afterwards: a dashboard a plain dark
   background, a tab a plain colour (its tab colour, if it has one), a folder
-  what is behind it, and a slideshow its other pictures. Each of those is
+  what is behind it, and a slideshow its other backgrounds. Each of those is
   marked *Background image couldn't be loaded* in edit mode until you choose
-  another picture. The deleted file is kept with the deleted pictures your
+  another background. The deleted file is kept with the deleted backgrounds your
   backups may still need.
-- **Built-in backgrounds** lists the pictures that come with HOPS, in the
+- **Built-in backgrounds** lists the backgrounds that come with HOPS, in the
   same layout. They can't be changed or deleted, but each lists the places
   that use it, with **Locate** and **Edit…**.
 - **Rows per page.** Each list pages once it shows more than 25, with the
@@ -2123,31 +2121,31 @@ Icons**.
   category** opens so you can choose an **Icon**, or leave it with none;
   **Edit…** opens the same **Edit category**, with **Name** and **Icon**
   (**No icon** removes it); **Delete** asks
-  where its pictures should go. Built-in categories can't be changed or
+  where its backgrounds should go. Built-in categories can't be changed or
   deleted, but you can use them.
 
 ### Folder backgrounds
 
 A folder's colour and opacity are set in the folder dialog under
-**Colour**; **Background…** is for pictures only. A folder slideshow plays
+**Colour**; **Background…** is for backgrounds only. A folder slideshow plays
 only while **Moving folder backgrounds** is on (the default; **Settings ›
 Global settings › Look & motion**, or per dashboard in **Dashboard ›
 Settings**). At most four folders animate at once, the ones taking up most
 of the screen. On a device that asks for reduced motion, slideshows show
-their first picture, still.
+their first background, still.
 
 A folder from HOPS 2 may have a *colour background*. The dialog offers
 **Use as folder colour** to move it to the folder colour.
 
 ### A word of caution
 
-Pictures can go on the dashboard, every tab and every folder, each with its
+Backgrounds can go on the dashboard, every tab and every folder, each with its
 own opacity, darkness and blur, and slideshows can play in several places
 at once. It's easy to end up with a busy, hard-to-read screen. A good start
-is one picture behind the dashboard, plain colours on tabs and folders, and
-pictures only where they help you find things.
+is one background behind the dashboard, plain colours on tabs and folders, and
+backgrounds only where they help you find things.
 
-If a background picture can't be loaded (for example after it was deleted
+If a background can't be loaded (for example after it was deleted
 in Settings › Backgrounds), edit mode says *Background image couldn't be
 loaded*: in the edit toolbar for the dashboard or the tab, and on the folder
 itself for a folder.
@@ -2953,7 +2951,7 @@ If an export fails, HOPS says why (*Couldn't export: …*), the same from
 either place.
 
 An export is a HOPS JSON file holding the dashboards with their tabs,
-folders and tiles, and the uploaded icons and background pictures they
+folders and tiles, and the uploaded icons and backgrounds they
 use, so it can be imported into another HOPS. Settings, the theme and the
 icons library are not included: they are in a backup (**Settings ›
 Backups**). An export is not a backup.
@@ -3241,8 +3239,8 @@ when HOPS can't tell, it shows `<service name>` and how to find it.
 | | **Show the edit and Settings buttons to visitors** | On | Off hides the pencil and the gear from people who aren't signed in. See [Hiding the buttons from visitors](#addresses-and-signing-in). |
 | | **Keep the tabs and Recently used at the top while scrolling** | On | On a short screen (a phone, or a window under about 700 px tall) only the tabs stay; Recently used scrolls away to leave room for your tiles. Off: both scroll away with the page. See [Tabs](#tabs). |
 | | **Date and time style** | 18 Nov 2026, 14:02 | Or 18/11/2026 14:02, 2026-11-18 14:02, or Nov 18, 2026, 2:02 PM (each choice shows the time now). Every date and time in HOPS follows it, for everyone, in each viewer's own time zone. See [Dates and times](#dates-and-times). |
-| **Uploads** | **Largest background picture** | 25 MB | Up to 100 MB. Pictures inside an import or a backup aren't limited by this. |
-| | **Largest icon picture** | 2 MB | Up to 10 MB. Icons inside an import or a backup aren't limited by this. |
+| **Uploads** | **Largest background** | 25 MB | Up to 100 MB. Backgrounds inside an import or a backup aren't limited by this. |
+| | **Largest icon** | 2 MB | Up to 10 MB. Icons inside an import or a backup aren't limited by this. |
 | | **Largest import file** | 50 MB | Up to 200 MB. |
 | | **Largest backup you can upload** | 500 MB | Up to 1024 MB. HOPS waits as long as a big file needs. |
 | **Editing** | **Leave edit mode after** | 15 minutes | **Default for dashboards.** A tick box; untick it to stay in edit mode until you leave it. |
@@ -3255,7 +3253,7 @@ when HOPS can't tell, it shows `<service name>` and how to find it.
 | | **Longest scan** | 30 minutes | |
 | **Backups** | **Always keep the newest**, **Also keep every backup newer than**, **Never keep more than** | 10 backups, Off, 100 backups | See [Retention](#retention). |
 | **Advanced** (collapsed: click **Show the 4 advanced settings**) | **Wait for a browser to start sending** | 10 seconds | **Applies after restart.** You shouldn't need to change these four. |
-| | **Longest time for a browser to send** | 1 minute | **Applies after restart.** Uploads of backups, imports and pictures get the time their size needs instead. |
+| | **Longest time for a browser to send** | 1 minute | **Applies after restart.** Uploads of backups, imports, icons and backgrounds get the time their size needs instead. |
 | | **Longest time to send a reply** | 2 minutes | **Applies after restart.** Backup downloads and exports get the time their size needs instead. |
 | | **Keep an idle connection open for** | 2 minutes | **Applies after restart.** |
 
@@ -3754,11 +3752,11 @@ settings › Status checks › Check whether tiles are up** is **On**, and that
 the dashboard, tab and folders are **On**. **Settings › Dashboards ›
 Blocked status checks** lists tiles that are On but blocked.
 
-**A background picture doesn't show.**
+**A background doesn't show.**
 The edit toolbar says when one can't be loaded. Choose another under
-**Background**, or add the picture again with **From address** (**Settings
+**Background**, or add the background again with **From address** (**Settings
 › Backgrounds**): HOPS keeps its own copy, so uploaded, From-address and
-built-in pictures all show with no internet.
+built-in backgrounds all show with no internet.
 
 **An icon is missing without internet.**
 Only the Dashboard Icons, the offline bundle and your uploads work offline.
@@ -3860,14 +3858,14 @@ Each one links to the full reference above.
 | [2](#tour-2-tabs) | A second tab, and a tile moved onto it | 4 |
 | [3](#tour-3-tick-many-tiles-at-once) | Many tiles changed in one step, and undone | 6–8 |
 | [4](#tour-4-all-five-sizes) | All five sizes, and new tiles at the size you want | 5–6 |
-| [5](#tour-5-themes-and-backgrounds) | Your own colours and a background picture | 6 |
+| [5](#tour-5-themes-and-backgrounds) | Your own colours and a background | 6 |
 | [6](#tour-6-network-discovery) | HOPS finding the services on your network for you | 10–15 |
 | [7](#tour-7-import) | A dashboard brought in from a file | 5 |
 | [8](#tour-8-ssh-script-tiles) | A tile that runs a script on another computer | 15–20 |
 | [9](#tour-9-dead-links) | Every link tested in one click | 3 |
 | [10](#tour-10-backups) | A backup of everything, kept somewhere safe | 3 |
 | [11](#tour-11-on-your-phone) | HOPS on your phone's home screen | 5 |
-| [12](#tour-12-the-32-extras) | Dates in the style you like, the 3.2 lists and picture chooser, and your sites from a file | 5 |
+| [12](#tour-12-the-32-extras) | Dates in the style you like, the 3.2 lists and chooser, and your sites from a file | 5 |
 
 Sign in first (the **gear**, or the **pencil** on a dashboard). Unless a
 part says otherwise, remember that in edit mode nothing is kept until you
@@ -3893,7 +3891,7 @@ menu of your dashboards).
    folder tile: click it and it opens in place. In *Projects*, open *Lab*
    and then *Old kit*: folders inside folders. *Bookmarks* has more tiles
    than fit: use its page arrows.
-5. **Look** tab: its own picture and warm colours.
+5. **Look** tab: its own background and warm colours.
 6. Point at any tile to see its name and description in a larger popup.
 7. Click **Search** (or press `/`) and type part of a name: it finds
    tiles and folders at any depth on this dashboard. Press **Enter** to
@@ -3966,7 +3964,7 @@ settings](#a-dashboards-own-settings).
 
 ### Tour 5: Themes and backgrounds
 
-*About 6 minutes. You get: your own colours and a background picture.*
+*About 6 minutes. You get: your own colours and a background.*
 
 1. Click **Theme settings** in the top bar. Choose a **Brightness mode**
    (*Dark*, *Light* or *Auto*) and one of the looks under **Theme preset**
@@ -3974,15 +3972,15 @@ settings](#a-dashboards-own-settings).
    or larger. Both are kept in this browser only, so each person and device
    chooses their own.
 2. Edit *My start page*, click **Dashboard** in the toolbar and open
-   **Background**. Turn on **Show background picture**, set **Background
-   type** to **Image**, and click **Choose** on a picture in the list (or
+   **Background**. Turn on **Show background**, set **Background
+   type** to **Image**, and click **Choose** on a background in the list (or
    **Upload backgrounds** your own). Try **Overlay darkness** if the tiles get hard to
    read.
 3. Click **Save** in the dialog, then **Save** in the toolbar.
 4. Give a tile a **Colour** in its dialog. **Text colour** stays on *Auto*,
    which picks black or white, whichever is easier to read.
 
-A tab can have its own picture (**Background…** in its
+A tab can have its own background (**Background…** in its
 dialog), and so can a folder (**Background…**). A **Slideshow** cycles
 through several. More: [Backgrounds](#backgrounds) and [Text
 colour](#text-colour).
@@ -4094,7 +4092,7 @@ restore and before a factory reset.
 1. Go to **Settings › Backups**. The list shows the backups HOPS has made.
 2. Click **Create backup** to make one now.
 3. Click **Download** on it and keep the file somewhere other than the HOPS
-   machine. It includes your pictures and icons.
+   machine. It includes your icons and backgrounds.
 
 **Restore** puts a backup back, after taking a safety backup of what you
 have now. Unlike an export, a backup holds the whole app: dashboards,
@@ -4128,7 +4126,7 @@ reached](#when-hops-cant-be-reached).
 ### Tour 12: The 3.2 extras
 
 *About 5 minutes. You get: dates in the style you like, a look at how
-3.2's lists and picture chooser work, and your own sites found from a
+3.2's lists and chooser work, and your own sites found from a
 file.*
 
 1. Open **Settings › Global settings** and go to **Look & motion**. Under
@@ -4141,7 +4139,7 @@ file.*
 3. Edit *My start page*, click a tile's small **pencil**, and click **Edit
    icon** in its dialog, then **Browse**. It is the same list as Settings ›
    Icons, with the same **Search**, **Category** and **Sort by**, and **From
-   address** adds a picture by its web address. Close the list with its
+   address** adds an icon by its web address. Close the list with its
    **×**, click **Cancel** in the Edit icon dialog, then **Cancel** in the
    tile dialog, and leave edit mode.
 4. Open **Settings › Discovery › Sites from a file**. If you have your

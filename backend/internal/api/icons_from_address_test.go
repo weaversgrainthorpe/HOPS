@@ -146,7 +146,7 @@ func TestIconFromAddress_RefusalsSayWhatToDo(t *testing.T) {
 	}
 	// A picture HOPS can't read (PNG header, garbage after) is refused at the preview, in words.
 	code, resp := c.do("POST", "/api/icons/from-address", map[string]any{"dataUrl": "data:image/png;base64,iVBORw0KGgpnYXJiYWdl", "name": "x"})
-	if msg, _ := resp["error"].(string); code != 400 || !strings.Contains(msg, "the picture isn't a picture HOPS can read") {
+	if msg, _ := resp["error"].(string); code != 400 || !strings.Contains(msg, "the icon isn't a picture HOPS can read") {
 		t.Errorf("garbage add: %d %v", code, resp)
 	}
 	if n := foundIconCount(t, db); n != 0 {

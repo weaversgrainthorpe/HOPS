@@ -205,7 +205,7 @@ describe('DashboardEditModal: one dialog, one Save, one Cancel', () => {
 		await fireEvent.click(screen.getByRole('button', { name: /^Image$/ }));
 		await section('Header');
 		await save();
-		expect(await screen.findByRole('alert')).toHaveTextContent(/Choose a picture/);
+		expect(await screen.findByRole('alert')).toHaveTextContent(/Choose a background/);
 		expect(screen.getByRole('tab', { name: 'Background' })).toHaveAttribute('aria-selected', 'true');
 		expect(api.saveDashboardSettings).not.toHaveBeenCalled();
 		expect(onClose).not.toHaveBeenCalled();

@@ -169,9 +169,9 @@ export function afterDeleteText(uses: readonly BackgroundUse[]): string {
 	if (single.some((u) => u.kind === 'dashboard')) out.push('A dashboard shows a plain dark background instead.');
 	if (single.some((u) => u.kind === 'tab')) out.push("A tab shows a plain colour instead (the tab's colour, if it has one).");
 	if (single.some((u) => u.kind === 'folder')) out.push('A folder shows what is behind it.');
-	if (shown.some((u) => u.slideshow)) out.push('A slideshow skips it and goes on with its other pictures.');
-	if (shown.length > 0) out.push(`In edit mode, each of these is marked "Background image couldn't be loaded" until you choose another picture.`);
-	if (uses.some((u) => u.off)) out.push('A switched-off background keeps pointing at the missing picture, and shows that note if you switch it back on.');
+	if (shown.some((u) => u.slideshow)) out.push('A slideshow skips it and goes on with its other backgrounds.');
+	if (shown.length > 0) out.push(`In edit mode, each of these is marked "Background image couldn't be loaded" until you choose another background.`);
+	if (uses.some((u) => u.off)) out.push('A switched-off background keeps pointing at the missing background, and shows that note if you switch it back on.');
 	return out.join(' ');
 }
 
@@ -180,7 +180,7 @@ export function fileText(f: BackgroundFile | undefined): string {
 	if (!f) return 'Size unknown';
 	if (f.missing) return 'File missing';
 	const size = sizeText(f.bytes);
-	if (f.unreadable || !f.width || !f.height) return `${size}, picture size unknown`;
+	if (f.unreadable || !f.width || !f.height) return `${size}, background size unknown`;
 	return `${size}, ${f.width}×${f.height}`;
 }
 
@@ -197,12 +197,12 @@ export type BackgroundSort = 'name' | 'most-used' | 'unused-first' | 'largest';
  * goes last, so "unknown" is never shown as "not used". Ties keep the name order.
  */
 export function sortBackgrounds<T extends { url: string; name: string }>(
-	pictures: readonly T[],
+	backgrounds: readonly T[],
 	sort: BackgroundSort,
 	usesOf: (url: string) => readonly BackgroundUse[] | null,
 	bytesOf: (url: string) => number | null = () => null
 ): T[] {
-	const byName = [...pictures].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
+	const byName = [...backgrounds].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
 	if (sort === 'name') return byName;
 	const rank = (p: T): number => {
 		if (sort === 'largest') {
@@ -264,9 +264,9 @@ export function matchesBackground(
 }
 
 /** How many pictures each category holds, across every list given (a picture in two counts in both). */
-export function backgroundCategoryCounts(pictures: readonly { category: string; categories?: readonly string[] }[]): Map<string, number> {
+export function backgroundCategoryCounts(backgrounds: readonly { category: string; categories?: readonly string[] }[]): Map<string, number> {
 	const m = new Map<string, number>();
-	for (const p of pictures) for (const c of new Set(categoriesOf(p))) m.set(c, (m.get(c) ?? 0) + 1);
+	for (const p of backgrounds) for (const c of new Set(categoriesOf(p))) m.set(c, (m.get(c) ?? 0) + 1);
 	return m;
 }
 
@@ -278,7 +278,7 @@ export function pictureFactsText(
 	dims: { width: number; height: number } | null | undefined,
 	bytes: number | 'loading' | 'unknown' | null | undefined
 ): string {
-	const size = dims && dims.width > 0 && dims.height > 0 ? `${dims.width}×${dims.height}` : 'picture size unknown';
+	const size = dims && dims.width > 0 && dims.height > 0 ? `${dims.width}×${dims.height}` : 'background size unknown';
 	const file = typeof bytes === 'number' ? sizeText(bytes) : bytes === 'loading' ? 'file size: checking…' : 'file size unknown';
 	return `${size} · ${file}`;
 }

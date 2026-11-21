@@ -2763,7 +2763,7 @@ func (r *Router) handleUploadBackground(w http.ResponseWriter, req *http.Request
 	// Create backgrounds directory if it doesn't exist
 	backgroundsDir := filepath.Join(r.config.DataDir, "backgrounds")
 	if err := os.MkdirAll(backgroundsDir, 0755); err != nil { // #nosec G301 -- data dir for non-secret files (icons, backgrounds); HOPS is the only service user, accepted in triage
-		writePlainErrorNext(w, http.StatusInternalServerError, "Couldn't save the picture", "See Settings › Logs.", err)
+		writePlainErrorNext(w, http.StatusInternalServerError, "Couldn't save the background", "See Settings › Logs.", err)
 		return
 	}
 
@@ -2787,11 +2787,11 @@ func (r *Router) handleUploadBackground(w http.ResponseWriter, req *http.Request
 	format, err := checkImageHeader(fileData)
 	if err != nil {
 		slog.Warn("background upload refused", "component", "backgrounds", "error", err)
-		writeJSONError(w, "This picture can't be used: "+err.Error()+".", http.StatusBadRequest)
+		writeJSONError(w, "This background can't be used: "+err.Error()+".", http.StatusBadRequest)
 		return
 	}
 	if !formatMatchesContentType(format, contentType) {
-		writeJSONError(w, fmt.Sprintf("This picture can't be used: it's really a %s but its name says %s. Rename it to .%s and try again.", strings.ToUpper(format), contentTypeWord(contentType), format), http.StatusBadRequest)
+		writeJSONError(w, fmt.Sprintf("This background can't be used: it's really a %s but its name says %s. Rename it to .%s and try again.", strings.ToUpper(format), contentTypeWord(contentType), format), http.StatusBadRequest)
 		return
 	}
 
@@ -2857,7 +2857,7 @@ func (r *Router) storeBackgroundLocked(dir, id, filename string, data []byte, na
 		if rerr := os.Remove(destPath); rerr != nil {
 			slog.Warn("background upload: could not remove the file after a failed save", "component", "backgrounds", "path", destPath, "error", rerr)
 		}
-		return BackgroundImage{}, http.StatusInternalServerError, plainFailure("Couldn't add the picture to Settings › Backgrounds", err), nil
+		return BackgroundImage{}, http.StatusInternalServerError, plainFailure("Couldn't add the background to Settings › Backgrounds", err), nil
 	}
 	return img, 0, "", nil
 }
@@ -2974,14 +2974,14 @@ func (r *Router) handleUploadIcon(w http.ResponseWriter, req *http.Request) {
 		// claiming huge dimensions) is refused before the full decode.
 		if _, err := checkIconHeader(fileData); err != nil {
 			slog.Warn("icon upload refused", "component", "icons", "error", err)
-			writeJSONError(w, "This picture can't be used: "+err.Error()+".", http.StatusBadRequest)
+			writeJSONError(w, "This icon can't be used: "+err.Error()+".", http.StatusBadRequest)
 			return
 		}
 		// Decode, resize to 128×128 and re-encode as PNG (one decode at a time).
 		encoded, err := decodeIconPNG(fileData)
 		if err != nil {
 			slog.Warn("icon upload: image decode failed", "component", "icons", "error", err)
-			writeJSONError(w, "This picture can't be used: HOPS couldn't read it as a picture. Use a JPEG, PNG, GIF, WebP or SVG file.", http.StatusBadRequest)
+			writeJSONError(w, "This icon can't be used: HOPS couldn't read it as a picture. Use a JPEG, PNG, GIF, WebP or SVG file.", http.StatusBadRequest)
 			return
 		}
 
@@ -3005,7 +3005,7 @@ func (r *Router) handleUploadIcon(w http.ResponseWriter, req *http.Request) {
 		if rerr := os.Remove(destPath); rerr != nil {
 			slog.Warn("icon upload: could not remove the file after a failed save", "component", "icons", "path", destPath, "error", rerr)
 		}
-		writePlainError(w, http.StatusInternalServerError, "Couldn't add the picture to Your icons", err)
+		writePlainError(w, http.StatusInternalServerError, "Couldn't add the icon to Your icons", err)
 		return
 	}
 	writeJSON(w, map[string]interface{}{
@@ -3057,7 +3057,7 @@ func (r *Router) handleListBackgrounds(w http.ResponseWriter, req *http.Request)
 
 	bgData, err := r.loadBackgroundData()
 	if err != nil {
-		writePlainErrorNext(w, http.StatusInternalServerError, "Couldn't load your pictures", "Reload the page; if it keeps happening, see Settings › Logs.", err)
+		writePlainErrorNext(w, http.StatusInternalServerError, "Couldn't load your backgrounds", "Reload the page; if it keeps happening, see Settings › Logs.", err)
 		return
 	}
 
@@ -3127,7 +3127,7 @@ func (r *Router) handleUpdateBackgroundImage(w http.ResponseWriter, req *http.Re
 	// A name is text only (Settings › Backgrounds shows it): not blank when
 	// sent, at most maxIconNameLen characters, no control characters.
 	if update.Name != "" {
-		name, err := cleanDisplayName(update.Name, "The picture")
+		name, err := cleanDisplayName(update.Name, "The background")
 		if err != nil {
 			writeJSONError(w, err.Error()+".", http.StatusBadRequest)
 			return
@@ -3139,7 +3139,7 @@ func (r *Router) handleUpdateBackgroundImage(w http.ResponseWriter, req *http.Re
 	defer r.bgMu.Unlock()
 	bgData, err := r.loadBackgroundData()
 	if err != nil {
-		writePlainErrorNext(w, http.StatusInternalServerError, "Couldn't load your pictures", "Reload the page; if it keeps happening, see Settings › Logs.", err)
+		writePlainErrorNext(w, http.StatusInternalServerError, "Couldn't load your backgrounds", "Reload the page; if it keeps happening, see Settings › Logs.", err)
 		return
 	}
 	if update.Category != "" {
@@ -3187,12 +3187,12 @@ func (r *Router) handleUpdateBackgroundImage(w http.ResponseWriter, req *http.Re
 	}
 
 	if !found {
-		writeJSONError(w, "That picture isn't on this HOPS any more. Reload the page.", http.StatusNotFound)
+		writeJSONError(w, "That background isn't on this HOPS any more. Reload the page.", http.StatusNotFound)
 		return
 	}
 
 	if err := r.saveBackgroundData(bgData); err != nil {
-		writePlainErrorNext(w, http.StatusInternalServerError, "Couldn't save the change to your pictures", "See Settings › Logs.", err)
+		writePlainErrorNext(w, http.StatusInternalServerError, "Couldn't save the change to your backgrounds", "See Settings › Logs.", err)
 		return
 	}
 
@@ -3220,7 +3220,7 @@ func (r *Router) handleDeleteBackground(w http.ResponseWriter, req *http.Request
 	defer r.bgMu.Unlock()
 	bgData, err := r.loadBackgroundData()
 	if err != nil {
-		writePlainErrorNext(w, http.StatusInternalServerError, "Couldn't load your pictures", "Reload the page; if it keeps happening, see Settings › Logs.", err)
+		writePlainErrorNext(w, http.StatusInternalServerError, "Couldn't load your backgrounds", "Reload the page; if it keeps happening, see Settings › Logs.", err)
 		return
 	}
 
@@ -3245,14 +3245,14 @@ func (r *Router) handleDeleteBackground(w http.ResponseWriter, req *http.Request
 			}
 			if _, err := r.backupManager.MoveToAttic("backgrounds", name); err != nil {
 				slog.Error("background delete: could not move the file to the attic", "component", "backgrounds", "file", name, "error", err)
-				writeJSONError(w, plainFailure("Couldn't move the picture's file aside, so it was not deleted", err), http.StatusInternalServerError)
+				writeJSONError(w, plainFailure("Couldn't move the background's file aside, so it was not deleted", err), http.StatusInternalServerError)
 				return
 			}
 			slog.Info("background deleted", "component", "backgrounds", "file", name)
 			writeJSONSuccess(w)
 			return
 		}
-		writeJSONError(w, "That picture is no longer on HOPS. Reload the page.", http.StatusNotFound)
+		writeJSONError(w, "That background is no longer on HOPS. Reload the page.", http.StatusNotFound)
 		return
 	}
 
@@ -3269,7 +3269,7 @@ func (r *Router) handleDeleteBackground(w http.ResponseWriter, req *http.Request
 			if sum, err := r.backupManager.MoveToAttic("backgrounds", name); err != nil {
 				if !errors.Is(err, os.ErrNotExist) {
 					slog.Error("background delete: could not move the file to the attic", "component", "backgrounds", "file", name, "error", err)
-					writeJSONError(w, plainFailure("Couldn't move the picture's file aside, so it was not deleted", err), http.StatusInternalServerError)
+					writeJSONError(w, plainFailure("Couldn't move the background's file aside, so it was not deleted", err), http.StatusInternalServerError)
 					return
 				}
 			} else {
@@ -3282,7 +3282,7 @@ func (r *Router) handleDeleteBackground(w http.ResponseWriter, req *http.Request
 	bgData.Images = append(bgData.Images[:imageIndex], bgData.Images[imageIndex+1:]...)
 	if err := r.saveBackgroundData(bgData); err != nil {
 		slog.Error("background delete: could not save the picture list", "component", "backgrounds", "error", err)
-		msg := strings.TrimSpace(plainFailureNext("Couldn't delete the picture", err, ""))
+		msg := strings.TrimSpace(plainFailureNext("Couldn't delete the background", err, ""))
 		if moved != "" {
 			if rerr := r.backupManager.RestoreFromAttic("backgrounds", moved, movedSum); rerr != nil {
 				slog.Error("background delete: could not put the file back", "component", "backgrounds", "file", moved, "attic", r.backupManager.AtticDir(), "error", rerr)
@@ -3305,7 +3305,7 @@ func (r *Router) handleDeleteBackground(w http.ResponseWriter, req *http.Request
 func (r *Router) backgroundDeleteAllowed(w http.ResponseWriter, req *http.Request, url string) bool {
 	doc, err := configdoc.Load(r.db)
 	if err != nil {
-		writePlainError(w, http.StatusInternalServerError, "Couldn't check where this picture is used, so it was not deleted", err)
+		writePlainError(w, http.StatusInternalServerError, "Couldn't check where this background is used, so it was not deleted", err)
 		return false
 	}
 	uses := backgroundUsageByURL(doc)[url]
@@ -3313,7 +3313,7 @@ func (r *Router) backgroundDeleteAllowed(w http.ResponseWriter, req *http.Reques
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusConflict)
 		writeJSONBody(w, map[string]any{
-			"error":  fmt.Sprintf("This picture is in use in %d place%s; deleting it would leave those backgrounds empty.", len(uses), plural(len(uses))),
+			"error":  fmt.Sprintf("This background is in use in %d place%s; deleting it would leave those backgrounds empty.", len(uses), plural(len(uses))),
 			"status": http.StatusConflict,
 			"usage":  uses,
 		})

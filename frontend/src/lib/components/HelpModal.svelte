@@ -274,7 +274,7 @@
               <Icon icon="mdi:image" width="24" />
               <div>
                 <strong>Single image</strong>
-                <p>Pick a picture from the built-in gallery or upload your own. A background can go behind the whole dashboard, behind one tab, or inside one folder.</p>
+                <p>Pick a background from the built-in gallery or upload your own. A background can go behind the whole dashboard, behind one tab, or inside one folder.</p>
               </div>
             </div>
             <div class="feature">
@@ -294,8 +294,8 @@
             <div class="feature">
               <Icon icon="mdi:upload" width="24" />
               <div>
-                <strong>Upload pictures</strong>
-                <p>Upload your own pictures (JPEG, PNG, GIF, WebP) for dashboards, tabs and folders, or add one by its web address with From address. Settings › Backgrounds lists every picture, with where each is used and your own categories.</p>
+                <strong>Upload backgrounds</strong>
+                <p>Upload your own backgrounds (JPEG, PNG, GIF, WebP) for dashboards, tabs and folders, or add one by its web address with From address. Settings › Backgrounds lists every background, with where each is used and your own categories.</p>
               </div>
             </div>
           </div>

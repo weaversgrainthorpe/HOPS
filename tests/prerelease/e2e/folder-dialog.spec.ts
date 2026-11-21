@@ -9,7 +9,7 @@ import { getCsrfToken } from '../helpers';
 //     theme — the status-check hints included;
 //  4. Look, Status checks, Background and Move or copy are separate sections: the status-check text
 //     never sits against the Background button;
-//  5. the folder background is pictures only; a stored colour background keeps rendering, is shown
+//  5. the folder background is backgrounds only; a stored colour background keeps rendering, is shown
 //     as such, and "Use as folder colour" moves it to the folder colour (saved).
 
 let seq = 0;
@@ -133,7 +133,7 @@ async function lowContrastText(root: Locator) {
       const x = lum(a), y = lum(b);
       return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
     };
-    /** The opaque colour behind `el` (its own background included), or null when a picture is behind it. */
+    /** The opaque colour behind `el` (its own background included), or null when a background is behind it. */
     const backdrop = (el: Element): C | null => {
       const layers: C[] = [];
       for (let e: Element | null = el; e; e = e.parentElement) {
@@ -361,25 +361,25 @@ test.describe('text contrast in the Edit folder and Edit tile dialogs', () => {
   }
 });
 
-test.describe('the folder background is pictures only', () => {
-  test('the picker offers "No picture of its own" / "Its own picture" with Image and Slideshow only', async ({ page, context }) => {
+test.describe('the folder background is backgrounds only', () => {
+  test('the picker offers "No background of its own" / "Its own background" with Image and Slideshow only', async ({ page, context }) => {
     const f = await importDash(page, context, fixture);
     await page.goto(f.path);
     await enterEdit(page);
     const dlg = await openEdit(page, f.id('f'), 'Edit folder');
-    await expect(dlg.locator('.background-status')).toHaveText(/No picture of its own — shows what's behind/);
+    await expect(dlg.locator('.background-status')).toHaveText(/No background of its own — shows what's behind/);
     await dlg.getByRole('button', { name: /^Background/ }).click();
     const picker = page.getByRole('dialog', { name: 'Folder background' });
-    await expect(picker.getByRole('radio', { name: "No picture of its own — show what's behind" })).toBeChecked();
+    await expect(picker.getByRole('radio', { name: "No background of its own — show what's behind" })).toBeChecked();
     await expect(picker.getByRole('radio', { name: /^Same as/ })).toHaveCount(0);
-    await picker.getByRole('radio', { name: 'Its own picture' }).check();
-    const types = picker.getByRole('group', { name: /Picture type/ }).getByRole('button');
+    await picker.getByRole('radio', { name: 'Its own background' }).check();
+    const types = picker.getByRole('group', { name: /Background type/ }).getByRole('button');
     await expect(types).toHaveText(['Image', 'Slideshow']);
     await expect(picker.getByRole('button', { name: /^Colour$/ })).toHaveCount(0);
     await expect(picker.getByRole('button', { name: /^None$/ })).toHaveCount(0);
-    // Its own picture with nothing chosen: refused visibly.
+    // Its own background with nothing chosen: refused visibly.
     await picker.getByRole('button', { name: 'Save', exact: true }).click();
-    await expect(picker.getByRole('alert')).toContainText(/Choose a picture/);
+    await expect(picker.getByRole('alert')).toContainText(/Choose a background/);
     await expect(picker).toBeVisible();
   });
 

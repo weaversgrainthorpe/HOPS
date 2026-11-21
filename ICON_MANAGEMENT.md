@@ -48,7 +48,7 @@ dialog has:
 
 Click **Save** at the bottom of the **Edit icon** dialog to use what you
 chose. **Cancel** (or the **×** at its top right, or Escape) closes it and
-keeps the icon you had; a picture you uploaded stays in **Your icons ›
+keeps the icon you had; an icon you uploaded stays in **Your icons ›
 Uploads** either way. Then click **Save** in the tile, folder or tab dialog,
 then **Save** in the editing toolbar. Like every edit, the icon change is
 part of your draft until you save.
@@ -101,7 +101,7 @@ it. **Sort by** puts it in **Name**, **Most used** or **Not used first**
 order. A long list pages, with **Rows per page** (25, 50, 100 or 200,
 remembered in this browser).
 
-- **From address**: paste a picture's web address, check the preview, and
+- **From address**: paste an icon's web address, check the preview, and
   click **Add**. HOPS keeps its own copy, so it works offline.
 
 ### Your icons
@@ -109,7 +109,7 @@ remembered in this browser).
 - **Upload icons**: choose one or several images. They go into **Uploads**,
   and each is named after its file. To rename one or move it to another
   category, click its **Edit…**.
-- Each icon is a row: its picture and name, then its category, where it
+- Each icon is a row: its thumbnail and name, then its category, where it
   came from and how much it is used (*used by 3 tiles*). Click a cut name
   to see it whole.
 - **Used-by rows.** Under each icon, every place that uses it has its own
@@ -130,7 +130,7 @@ remembered in this browser).
   **Cancel** backs out; **Delete anyway** deletes it, and those places then
   show no icon. If HOPS couldn't check where it is used, it says so, and
   still refuses to delete an icon that is in use: the list then opens.
-  Background pictures are deleted the same way.
+  Backgrounds are deleted the same way.
 
 ### Icon categories
 
@@ -175,7 +175,7 @@ The upload size limit is shown under **Upload**.
 ## Uploads
 
 - Formats: PNG, JPG, GIF, WebP and SVG.
-- Size limit: **Largest icon picture** in **Settings › Global settings ›
+- Size limit: **Largest icon** in **Settings › Global settings ›
   Uploads** (2 MB by default). A bigger file is refused with a message
   saying so.
 - PNG, JPG, GIF and WebP images are resized to 128×128 and stored as PNG.

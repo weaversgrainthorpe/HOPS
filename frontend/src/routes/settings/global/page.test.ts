@@ -224,7 +224,7 @@ describe('/settings/global upload limits', () => {
 		render(Page);
 		const imp = (await screen.findByLabelText(/Largest import file/)) as HTMLInputElement;
 		expect(imp.value).toBe('50');
-		expect(screen.getByLabelText(/Largest icon picture/)).toBeTruthy();
+		expect(screen.getByLabelText(/Largest icon/)).toBeTruthy();
 		const row = imp.closest('.row') as HTMLElement;
 		expect(row.textContent).toContain('MB');
 		expect(row.textContent).not.toMatch(/\bmin\b/i);
@@ -255,7 +255,7 @@ describe('/settings/global upload limits', () => {
 	it('a value clamped on load shows "Lowered from X MB to the new maximum Y MB"', async () => {
 		render(Page);
 		expect(await screen.findAllByText(/Lowered from 1024 MB to the new maximum 10 MB/)).not.toHaveLength(0);
-		const icon = screen.getByLabelText(/Largest icon picture/) as HTMLInputElement;
+		const icon = screen.getByLabelText(/Largest icon/) as HTMLInputElement;
 		expect(icon.value).toBe('10');
 		// Saving the setting is how the admin acknowledges it, so Save is available.
 		const row = icon.closest('.row') as HTMLElement;

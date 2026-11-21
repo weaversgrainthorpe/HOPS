@@ -352,9 +352,9 @@ export function nameFromFile(filename: string, fallback = 'Uploaded icon'): stri
 
 /**
  * The name rules the server applies (trimmed, 1–100 characters); null when fine. `what` is the noun
- * ('icon', 'picture', 'category'): "The picture name can't be empty."
+ * ('icon', 'background', 'category'): "The background name can't be empty."
  */
-export function nameProblem(name: string, what: 'icon' | 'picture' | 'category'): string | null {
+export function nameProblem(name: string, what: 'icon' | 'background' | 'category'): string | null {
 	const n = name.trim();
 	if (!n) return `The ${what} name can't be empty.`;
 	if ([...n].length > 100) return `The ${what} name is too long (at most 100 characters).`;
@@ -430,8 +430,8 @@ export function iconUrlSummary(iconUrl: string, lib: LibraryForSummary): string 
 	}
 	const dash = /^\/api\/icons\/dashboard\/([^/]+?)(\.svg)?$/.exec(u);
 	if (dash) return `Dashboard icon: ${named(true) ?? dash[1]}`;
-	if (/^\/presets\/[^/]+$/.test(u)) return `Built-in picture: ${u.slice('/presets/'.length)}`;
-	if (/^\/backgrounds\/[^/]+$/.test(u)) return 'Uploaded background picture';
+	if (/^\/presets\/[^/]+$/.test(u)) return `Built-in background: ${u.slice('/presets/'.length)}`;
+	if (/^\/backgrounds\/[^/]+$/.test(u)) return 'Uploaded background';
 	if (/^data:image\//i.test(u)) return 'Image embedded in the tile';
 	if (/^https?:\/\//i.test(u)) {
 		try {

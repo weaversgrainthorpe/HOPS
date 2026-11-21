@@ -62,17 +62,17 @@ export function keptAddressMessage(u: string): string | null {
 }
 
 /**
- * The check of a picture's web address (From address, for an icon or a background): only http and https
+ * The check of an icon's or a background's web address (From address, for an icon or a background): only http and https
  * are fetched. The same helpful words as a tile's address (audit D6).
  */
-export function pictureAddressProblem(u: string | undefined): string | null {
+export function pictureAddressProblem(u: string | undefined, noun: 'icon' | 'background'): string | null {
 	const a = (u ?? '').trim();
 	const example = 'https://example.com/logo.png';
-	if (a === '') return `Paste the picture's web address, e.g. ${example}`;
+	if (a === '') return `Paste the ${noun}'s web address, e.g. ${example}`;
 	if (/^https?:\/\/\S+$/i.test(a)) return null;
 	if (/^\s*https?\/\//i.test(a)) return `A colon is missing after the scheme, e.g. ${example}`;
 	if (a.includes('\\')) return `Use forward slashes (/), not backslashes (\\), e.g. ${example}`;
-	return `Enter the picture's whole web address, starting with http:// or https://, e.g. ${example}`;
+	return `Enter the ${noun}'s whole web address, starting with http:// or https://, e.g. ${example}`;
 }
 
 /**

@@ -410,7 +410,7 @@ func TestBackgroundDeleteInUseIsRefusedWithThePlaces(t *testing.T) {
 		t.Fatal(err)
 	}
 	w := c.rawReq("DELETE", "/api/backgrounds/bbbb2222?force=1", nil, "")
-	if w.Code != http.StatusInternalServerError || !bytes.Contains(w.Body.Bytes(), []byte("Couldn't check where this picture is used, so it was not deleted")) {
+	if w.Code != http.StatusInternalServerError || !bytes.Contains(w.Body.Bytes(), []byte("Couldn't check where this background is used, so it was not deleted")) {
 		t.Fatalf("unreadable layout: %d %s", w.Code, w.Body.String())
 	}
 	if _, err := os.Stat(filepath.Join(bgDir, "bbbb2222.png")); err != nil {

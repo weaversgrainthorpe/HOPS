@@ -242,7 +242,7 @@ you are using.
 data/
 ├── hops.db          # the SQLite database (with hops.db-wal / hops.db-shm while running)
 ├── backups/         # automatic and manual backups
-├── backgrounds/     # uploaded background pictures
+├── backgrounds/     # uploaded backgrounds
 ├── icons/           # uploaded icons
 └── .last-port       # the port HOPS last used (for install.sh and the recovery page)
 ```
@@ -446,7 +446,7 @@ The groups are:
   **Check every**, **Wait for an answer for**, **Treat a link as dead after**.
 - **Discovery:** **Devices scanned at once**, **Time per port**, **Longest
   scan**.
-- **Uploads:** **Largest background picture**, **Largest icon picture**,
+- **Uploads:** **Largest background**, **Largest icon**,
   **Largest import file**, **Largest backup you can upload**.
 - **Backups:** **Always keep the newest**, **Also keep every backup newer
   than**, **Never keep more than** (see [Backup & restore](#backup--restore)).
@@ -454,7 +454,7 @@ The groups are:
   restart; checked before saving, and read-only in a container), **How much
   HOPS writes to its log**.
 - **Advanced** (collapsed): the four HTTP timeouts (apply after restart).
-  Uploads and downloads of backups, imports and pictures are not cut off by
+  Uploads and downloads of backups, imports, icons and backgrounds are not cut off by
   them: each gets the time its size needs.
 
 The defaults suit a typical homelab.

@@ -71,7 +71,7 @@ func captureLog(t *testing.T) *bytes.Buffer {
 
 // C1 (fix round 1): a pictures failure that says "see Settings › Logs" has
 // written the raw cause there, and says what was being attempted.
-func TestPicturesLoadFailureIsLogged(t *testing.T) {
+func TestBackgroundsLoadFailureIsLogged(t *testing.T) {
 	dir := t.TempDir()
 	_, h, _ := setupTestRouterInDir(t, dir)
 	if err := os.Mkdir(filepath.Join(dir, "backgrounds.json"), 0o755); err != nil { // a folder where the file goes: unreadable
@@ -81,10 +81,10 @@ func TestPicturesLoadFailureIsLogged(t *testing.T) {
 	c := newClient(t, h)
 	code, resp := c.do("GET", "/api/backgrounds", nil)
 	msg, _ := resp["error"].(string)
-	if code != 500 || !strings.HasPrefix(msg, "Couldn't load your pictures") || !strings.Contains(msg, "see Settings › Logs") {
+	if code != 500 || !strings.HasPrefix(msg, "Couldn't load your backgrounds") || !strings.Contains(msg, "see Settings › Logs") {
 		t.Fatalf("%d %q", code, msg)
 	}
-	if !strings.Contains(buf.String(), "level=ERROR") || !strings.Contains(buf.String(), "Couldn't load your pictures") || !strings.Contains(buf.String(), "is a directory") {
+	if !strings.Contains(buf.String(), "level=ERROR") || !strings.Contains(buf.String(), "Couldn't load your backgrounds") || !strings.Contains(buf.String(), "is a directory") {
 		t.Fatalf("no log line with the cause: %s", buf.String())
 	}
 }
@@ -138,7 +138,7 @@ func TestUndecodableIconUploadIsPlain(t *testing.T) {
 	cut := png.Bytes()[:len(png.Bytes())-20] // header and size intact, pixel data cut short
 	w := uploadIconForm(t, c, "cut.png", cut, map[string]string{"name": "cut"})
 	body := w.Body.String()
-	if w.Code != 400 || !strings.Contains(body, "This picture can't be used: HOPS couldn't read it as a picture.") || strings.Contains(body, "image file") {
+	if w.Code != 400 || !strings.Contains(body, "This icon can't be used: HOPS couldn't read it as a picture.") || strings.Contains(body, "image file") {
 		t.Fatalf("%d %s", w.Code, body)
 	}
 	if !strings.Contains(buf.String(), "image decode failed") {

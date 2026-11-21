@@ -37,8 +37,8 @@ test.describe('upload limits in the settings page', () => {
 		await expect(page.getByRole('heading', { name: 'Uploads', level: 3 })).toBeVisible();
 		const cases: [string, string, string][] = [
 			['Largest import file', '50', '200 MB'],
-			['Largest background picture', '25', '100 MB'],
-			['Largest icon picture', '2', '10 MB']
+			['Largest background', '25', '100 MB'],
+			['Largest icon', '2', '10 MB']
 		];
 		for (const [label, value, ceiling] of cases) {
 			const { input, row } = await rowFor(page, label);
@@ -200,9 +200,9 @@ test.describe('oversize uploads are refused with a message naming the limit and 
 		await expect(page.locator(`[data-node-id="${id('f')}"]`)).toHaveClass(/\bopen\b/);
 		await dlg.getByRole('button', { name: /^Background/ }).click();
 		const picker = page.getByRole('dialog', { name: 'Folder background' });
-		await picker.getByRole('radio', { name: 'Its own picture' }).check();
+		await picker.getByRole('radio', { name: 'Its own background' }).check();
 		await picker.getByRole('button', { name: /^Image$/ }).click();
-		await picker.getByLabel('Choose background pictures to upload').setInputFiles(big('huge.png', 'image/png'));
+		await picker.getByLabel('Choose backgrounds to upload').setInputFiles(big('huge.png', 'image/png'));
 		await expect(picker.getByRole('alert')).toContainText(/This file is 1\.5 MB, but the largest background image allowed is 1 MB/);
 	});
 

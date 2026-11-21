@@ -46,7 +46,7 @@ func capBody(limit int64, h http.HandlerFunc) http.HandlerFunc {
 
 func bodyTooLargeText(limit int64) string {
 	if limit >= 1<<20 && limit%(1<<20) == 0 {
-		return fmt.Sprintf("That's more than HOPS accepts in one go (%d MB). Make it smaller (fewer tiles or pictures) and try again.", limit>>20)
+		return fmt.Sprintf("That's more than HOPS accepts in one go (%d MB). Make it smaller (fewer tiles, icons or backgrounds) and try again.", limit>>20)
 	}
 	return fmt.Sprintf("That's more than HOPS accepts in one go (%d KB). Make it smaller and try again.", limit>>10)
 }

@@ -98,9 +98,9 @@
     <span class="cat-icon" aria-hidden="true" data-category-icon="" data-no-icon></span>
   {:else if f.iconUrl && brokenPictures[f.iconUrl]}
     <!-- The picture couldn't be loaded (deleted, or its file lost): still flagged, with the plain
-         unavailable mark, "Picture unavailable", as Settings › Icons and Settings › Backgrounds mark a
+         unavailable mark, "Icon unavailable", as Settings › Icons and Settings › Backgrounds mark a
          picture that won't load. -->
-    <span class="cat-icon unavailable" role="img" aria-label="Picture unavailable" title="Picture unavailable" data-category-icon={stored} data-picture-unavailable>
+    <span class="cat-icon unavailable" role="img" aria-label="Icon unavailable" title="Icon unavailable" data-category-icon={stored} data-picture-unavailable>
       <Icon icon="mdi:image-off-outline" width="18" />
     </span>
   {:else}

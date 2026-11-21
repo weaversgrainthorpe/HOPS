@@ -41,6 +41,34 @@ describe('wording (W1, W2, W3)', () => {
   });
 });
 
+describe('one word for a background image (Task 112)', () => {
+  // The owner's ruling (2026-11-21): a background image is a "background" in every piece of text, never a
+  // "picture". "Picture" stays only as the generic word for an image file ("That isn't a picture HOPS can
+  // use"), where the text can mean an icon or a background.
+  const FILES = [
+    'lib/components/admin/BackgroundSection.svelte',
+    'lib/components/admin/BackgroundList.svelte',
+    'lib/components/admin/BackgroundDeleteDialogs.svelte',
+    'lib/components/background/backgroundCapabilities.ts',
+    'lib/backgrounds/backgroundManage.ts',
+    'routes/settings/backgrounds/+page.svelte'
+  ];
+  it('the background screens\' words never say "picture" (the file-type message aside)', () => {
+    for (const rel of FILES) {
+      const lines = read(rel)
+        .split('\n')
+        .filter((l) => !/^\s*(\/\/|\*|\/\*|<!--)/.test(l))
+        .filter((l) => !/isn't a picture HOPS can use/.test(l));
+      const hits = lines.filter((l) => /(?<=\s)(pictures?(?=[\s,.;?!)'’])|Pictures?(?= [a-z]))/.test(l));
+      expect(hits, rel).toEqual([]);
+    }
+  });
+  it('an icon screen says "icon", not "picture", for the unavailable mark and the address box', () => {
+    expect(read('lib/components/admin/YourCategories.svelte')).not.toMatch(/Picture unavailable/);
+    expect(read('lib/components/admin/IconFromAddress.svelte')).not.toMatch(/Picture's web address/);
+  });
+});
+
 describe('theme and text size (T1, T3)', () => {
   // The top-of-page banners and Settings' backup problem card: the theme's colours (app.css .status-banner,
   // .btn-secondary), never a fixed colour, so a preset recolours them like every other notice.

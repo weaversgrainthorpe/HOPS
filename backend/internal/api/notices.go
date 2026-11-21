@@ -63,8 +63,8 @@ var knownNotices = map[string]bool{
 // uploadLimitLabels names each moved setting as the settings page does.
 var uploadLimitLabels = map[string]string{
 	settings.KeyUploadMaxBytesImport:     "Largest import file",
-	settings.KeyUploadMaxBytesBackground: "Largest background picture",
-	settings.KeyUploadMaxBytesIcon:       "Largest icon picture",
+	settings.KeyUploadMaxBytesBackground: "Largest background",
+	settings.KeyUploadMaxBytesIcon:       "Largest icon",
 	settings.KeyUploadMaxBytesBackup:     "Largest backup you can upload",
 }
 

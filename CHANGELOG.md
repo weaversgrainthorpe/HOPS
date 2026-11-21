@@ -10,8 +10,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 3.2 lets a tile run a script on one of your computers, with no SSH keys or
 passwords kept in HOPS; lets you tick several tiles, folders and tabs and
 act on them at once; opens a folder inside a folder where it sits; adds
-five tile sizes on a finer grid; and makes every list, dialog, picture
-picker and message in HOPS look and read the same.
+five tile sizes on a finer grid; and makes every list, dialog, icon and
+background picker and message in HOPS look and read the same.
 
 ### Upgrading
 
@@ -41,7 +41,7 @@ picker and message in HOPS look and read the same.
 - **A new Sample** to explore: a calm Home tab of well-known sites, then tabs
   that show what HOPS can do, and a small Admin only dashboard. An upgrade
   adds them once, beside your own dashboards.
-- **One way to choose a picture.** One icon editor, one list for icons and
+- **One way to choose an icon or a background.** One icon editor, one list for icons and
   one for backgrounds, **From address** for both, and your own categories.
 - **Discovery recognises more,** by patterns and certificate names, can
   check the sites listed in a file (your bookmarks, for example), and you
@@ -233,7 +233,7 @@ picker and message in HOPS look and read the same.
   address** and **Delete**, and the row updates without running the report
   again. **Duplicates** shows what a merge keeps.
 
-### Pictures and icons
+### Icons and backgrounds
 
 - **One icon editor.** Every icon (tiles, folders, tabs and detectors) is
   chosen in the same editor. Its **Browse** list is
@@ -244,16 +244,16 @@ picker and message in HOPS look and read the same.
   keeps its own copy, so it still shows if the website changes or goes
   away. A background still pointing at another site says **Online only**
   and offers **Copy into HOPS**.
-- **Settings › Backgrounds**, a new page for your background pictures:
+- **Settings › Backgrounds**, a new page for your backgrounds:
   upload, rename, move between categories and delete them. Under each
-  picture, every dashboard, tab and folder that uses it is listed, with
+  background, every dashboard, tab and folder that uses it is listed, with
   **Locate** and **Edit…** (saved straight to that dashboard, without edit
   mode), each on its own small used-by row. The background picker is this
   same list.
 - **Settings › Icons** works the same way: one **Search**, **Category**
   (with how many each holds) and **Sort by** for **Your icons** and
   **Built-in icons**; every place that uses an icon, on its own small
-  used-by row with **Locate** and, for a tile, **Edit…**; and a bigger picture when you point at, Tab to or
+  used-by row with **Locate** and, for a tile, **Edit…**; and a bigger icon when you point at, Tab to or
   tap one.
 - **The Edit icon window has Cancel and Save,** so you can try icons and
   back out. An upload goes straight into **Your icons › Uploads**, as the
@@ -270,8 +270,8 @@ picker and message in HOPS look and read the same.
   folder Add to dashboard makes.
 - **Every upload goes into Uploads:** on **Settings › Icons**, **Settings ›
   Backgrounds** and in both pickers, **Upload** and **From address** always
-  put the picture in **Uploads** (**Your icons › Uploads** or **Backgrounds ›
-  Uploads**), as the line under **Upload** says. To move a picture to
+  put the icon or background in **Uploads** (**Your icons › Uploads** or **Backgrounds ›
+  Uploads**), as the line under **Upload** says. To move one to
   another category, click its **Edit…**. You add, change and delete
   categories on the two Settings pages.
 - **One Manage categories button:** at the top of **Settings › Icons**,
@@ -279,10 +279,10 @@ picker and message in HOPS look and read the same.
   opens one dialog to add, edit and delete that page's categories (the
   built-in ones are listed too); the **Manage categories** link in the
   pickers opens it straight away.
-- **Deleting a picture in use** names every place first, each with
+- **Deleting an icon or a background in use** names every place first, each with
   **Locate**, and says what they will show instead; for an icon that
   includes the categories and detectors that show it.
-  Edit mode marks any place whose picture is missing.
+  Edit mode marks any place whose icon or background is missing.
 - **The name and icon are suggested from the Address.** Type a link tile's
   address (`https://` is added for you) and HOPS suggests a name and an
   icon: a known app's, a built-in icon for a well-known public site, or the
@@ -424,7 +424,7 @@ picker and message in HOPS look and read the same.
   HOPS on your phone to get it.
 - **A smaller download:** about 62 MB instead of 91 MB (for a 64-bit PC).
 - **Big transfers finish on slow links:** backups, imports, exports and
-  picture uploads get the time their size needs.
+  icon and background uploads get the time their size needs.
 
 ### The same everywhere
 
@@ -478,8 +478,8 @@ picker and message in HOPS look and read the same.
   dashboard.
 - **A good sign-in no longer counts against the limit:** only failed
   sign-ins count.
-- **Built-in backgrounds** that showed another picture or didn't match
-  their names have their own, right pictures and clearer names. Places
+- **Built-in backgrounds** that showed another background or didn't match
+  their names have their own, right backgrounds and clearer names. Places
   already using them are unaffected.
 - **Slideshows saved by 3.0.0 with "fade"** no longer show a warning.
 - **A scan interrupted by a restart** is marked failed instead of

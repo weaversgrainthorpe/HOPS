@@ -264,11 +264,11 @@ describe('exportConfig failure text', () => {
 	});
 });
 
-// Task 68 (C1, fix round 1 M1): a refused picture delete names its places, read as the usage read is.
+// Task 68 (C1, fix round 1 M1): a refused background delete names its places, read as the usage read is.
 describe('deleteBackground', () => {
 	afterEach(() => vi.unstubAllGlobals());
 	const refuse = (usage: unknown) =>
-		vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ error: 'This picture is in use in 1 place.', status: 409, usage }), { status: 409 })));
+		vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ error: 'This background is in use in 1 place.', status: 409, usage }), { status: 409 })));
 
 	it('sends force=1 only when confirmed, and a 409 with its places is BackgroundInUseError', async () => {
 		const { deleteBackground, BackgroundInUseError } = await import('./api');
@@ -288,6 +288,6 @@ describe('deleteBackground', () => {
 		refuse([{ nonsense: true }]);
 		const err = await deleteBackground('abc').catch((e) => e);
 		expect(err).not.toBeInstanceOf(BackgroundInUseError);
-		expect((err as Error).message).toBe("HOPS couldn't read where this picture is used, so it was not deleted.");
+		expect((err as Error).message).toBe("HOPS couldn't read where this background is used, so it was not deleted.");
 	});
 });

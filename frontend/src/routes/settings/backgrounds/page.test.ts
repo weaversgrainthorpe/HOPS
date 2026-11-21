@@ -7,7 +7,7 @@ import { resolve } from 'node:path';
 // Category, Sort by) filtering both sections; your uploaded backgrounds as groups like the Duplicates
 // report (the heading: name, category · size · used by, Edit… and Delete; then every place that uses
 // it, always listed, each with Locate and Edit… for its background); the built-in backgrounds
-// (read-only, with the same places), paged by the shared pager; the bigger picture.
+// (read-only, with the same places), paged by the shared pager; the bigger background.
 const api = vi.hoisted(() => ({
 	getBackgrounds: vi.fn(),
 	getBackgroundUsage: vi.fn(),
@@ -134,13 +134,13 @@ describe('Settings › Backgrounds', () => {
 		expect(within(b).queryByRole('button', { name: /^Locate/ })).toBeNull();
 	});
 
-	it('the built-in backgrounds are read-only rows with ?v= pictures, where used and Locate', async () => {
+	it('the built-in backgrounds are read-only rows with ?v= backgrounds, where used and Locate', async () => {
 		await shown();
 		await fireEvent.input(screen.getByRole('searchbox', { name: 'Search' }), { target: { value: 'dark server racks' } });
 		const grid = rowOf(builtIn(), GRID);
 		expect(grid.querySelector('img')?.getAttribute('src')).toBe(`${GRID}?v=testpresets`);
 		expect(usedOf(grid)).toBe('used by 1 tab');
-		// No Edit… or Delete of the picture itself (its places have their own Locate and Edit…).
+		// No Edit… or Delete of the background itself (its places have their own Locate and Edit…).
 		const head = grid.querySelector('.head') as HTMLElement;
 		expect(within(head).queryByRole('button', { name: /^Edit/ })).toBeNull();
 		expect(within(head).queryByRole('button', { name: /^Delete/ })).toBeNull();
@@ -182,7 +182,7 @@ describe('Settings › Backgrounds', () => {
 		expect(yours().querySelectorAll(':scope > li')).toHaveLength(1);
 		expect(heading('builtin-heading')).toMatch(/^Built-in backgrounds \(\d+\)$/);
 		expect(screen.getByText('Nothing matches "rack room".')).toBeTruthy();
-		// "Services" is no picture's name or category: it is the folder that uses Rack room.
+		// "Services" is no background's name or category: it is the folder that uses Rack room.
 		await fireEvent.input(search, { target: { value: 'services' } });
 		expect([...yours().querySelectorAll(':scope > li')].map((li) => li.getAttribute('data-bg-url'))).toEqual([A]);
 		await fireEvent.input(search, { target: { value: 'zz-nothing' } });
@@ -244,7 +244,7 @@ describe('Settings › Backgrounds', () => {
 		expect(region.querySelector('.count')).toBeNull();
 	});
 
-	it('the bigger picture: hover, focus or a tap shows it about 320 px wide at its own proportions, with name, pixel size and file size; Escape closes it', async () => {
+	it('the bigger background: hover, focus or a tap shows it about 320 px wide at its own proportions, with name, pixel size and file size; Escape closes it', async () => {
 		await shown();
 		const a = rowOf(yours(), A);
 		const btn = within(a).getByRole('button', { name: 'Preview Rack room' });
@@ -268,7 +268,7 @@ describe('Settings › Backgrounds', () => {
 		expect(document.querySelector('[data-preview-pop]')).toBeNull();
 	});
 
-	it("a built-in picture's preview asks the server for its file size once; no connection, an HTTP error and no size are each said", async () => {
+	it("a built-in background's preview asks the server for its file size once; no connection, an HTTP error and no size are each said", async () => {
 		const fetchMock = vi.fn(async () => new Response(null, { status: 200, headers: { 'content-length': '1048576' } }));
 		vi.stubGlobal('fetch', fetchMock);
 		try {
@@ -277,7 +277,7 @@ describe('Settings › Backgrounds', () => {
 			const btn = within(rowOf(builtIn(), GRID)).getByRole('button', { name: 'Preview Dark server racks' });
 			await fireEvent.mouseEnter(btn);
 			await waitFor(() => expect(document.querySelector('[data-preview-pop]')!.textContent).toContain('1.0 MB'));
-			expect(document.querySelector('[data-preview-pop]')!.textContent).toContain('picture size unknown');
+			expect(document.querySelector('[data-preview-pop]')!.textContent).toContain('background size unknown');
 			expect(fetchMock).toHaveBeenCalledTimes(1);
 			expect(fetchMock.mock.calls[0]).toEqual([`${GRID}?v=testpresets`, expect.objectContaining({ method: 'HEAD' })]);
 			await fireEvent.mouseLeave(btn);
@@ -308,7 +308,7 @@ describe('Settings › Backgrounds', () => {
 		}
 	});
 
-	it("Edit… shows the picture large at the top, with its sizes", async () => {
+	it("Edit… shows the background large at the top, with its sizes", async () => {
 		await shown();
 		await fireEvent.click(within(rowOf(yours(), A)).getByRole('button', { name: 'Edit Rack room' }));
 		const dlg = await screen.findByRole('dialog', { name: 'Edit background' });
@@ -317,7 +317,7 @@ describe('Settings › Backgrounds', () => {
 		expect(box.classList.contains('dialog-preview')).toBe(true);
 		expect(box.style.aspectRatio.replace(/\s/g, '')).toBe('1920/1080');
 		expect(dlg.textContent).toContain('1920×1080 · 2.0 MB');
-		// The first thing in the dialog (the shared Edit picture dialog's preview holds it).
+		// The first thing in the dialog (the shared Edit background dialog's preview holds it).
 		expect(dlg.querySelector('form')!.firstElementChild!.firstElementChild).toBe(box);
 		expect(within(dlg).getByTestId('edit-facts').textContent).toBe('1920×1080 · 2.0 MB');
 	});
@@ -329,7 +329,7 @@ describe('Settings › Backgrounds', () => {
 		const items = [...places.querySelectorAll<HTMLElement>(':scope > li')];
 		expect(items.map(placeText)).toEqual([
 			['Home', 'Dashboard'],
-			['Home › Media', 'Tab, one of its slideshow pictures'],
+			['Home › Media', 'Tab, one of its slideshow backgrounds'],
 			['Home › Media › Services', 'Folder']
 		]);
 		await fireEvent.click(within(items[2]).getByRole('button', { name: 'Locate Home › Media › Services' }));
@@ -357,7 +357,7 @@ describe('Settings › Backgrounds', () => {
 		expect(placeRows(a)).toHaveLength(5);
 	});
 
-	it('Delete of a picture in use reads where it is used again, names every place and says what happens', async () => {
+	it('Delete of a background in use reads where it is used again, names every place and says what happens', async () => {
 		await shown();
 		api.deleteBackground.mockResolvedValue(undefined);
 		await fireEvent.click(within(rowOf(yours(), A)).getByRole('button', { name: 'Delete Rack room' }));
@@ -378,7 +378,7 @@ describe('Settings › Backgrounds', () => {
 		await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Delete "Rack room"?' })).toBeNull());
 	});
 
-	it('Delete of an unused picture asks plainly; Keep (no) deletes nothing', async () => {
+	it('Delete of an unused background asks plainly; Keep (no) deletes nothing', async () => {
 		await shown();
 		confirmMock.mockResolvedValue(false);
 		await fireEvent.click(within(rowOf(yours(), B)).getByRole('button', { name: /^Delete 0123/ }));
@@ -416,7 +416,7 @@ describe('Settings › Backgrounds', () => {
 		expect(api.updateBackground).toHaveBeenLastCalledWith('aaaa', { name: 'Racks', category: 'network' });
 	});
 
-	it('Edit… with nothing changed closes without saving (as Edit icon: one shared Edit picture dialog)', async () => {
+	it('Edit… with nothing changed closes without saving (as Edit icon: one shared Edit background dialog)', async () => {
 		await shown();
 		api.updateBackground.mockClear();
 		await fireEvent.click(within(rowOf(yours(), A)).getByRole('button', { name: 'Edit Rack room' }));
@@ -426,13 +426,13 @@ describe('Settings › Backgrounds', () => {
 		expect(api.updateBackground).not.toHaveBeenCalled();
 	});
 
-	it('Edit…: an empty name is refused in the nameProblem words (generalised to "picture")', async () => {
+	it('Edit…: an empty name is refused in the nameProblem words (generalised to "background")', async () => {
 		await shown();
 		await fireEvent.click(within(rowOf(yours(), A)).getByRole('button', { name: 'Edit Rack room' }));
 		const dlg = await screen.findByRole('dialog', { name: 'Edit background' });
 		await fireEvent.input(within(dlg).getByRole('textbox', { name: 'Name' }), { target: { value: '  ' } });
 		await fireEvent.click(within(dlg).getByRole('button', { name: /Save/ }));
-		expect(within(dlg).getByRole('alert').textContent).toBe("The picture name can't be empty.");
+		expect(within(dlg).getByRole('alert').textContent).toBe("The background name can't be empty.");
 		// The buttons are in the Modal footer (M1), Save wired to the form.
 		const save = within(dlg).getByRole('button', { name: /Save/ });
 		expect(save.closest('.modal-footer')).toBeTruthy();
@@ -441,15 +441,15 @@ describe('Settings › Backgrounds', () => {
 
 	it('upload: a wrong type is refused in words; a refusal from the server is shown per file', async () => {
 		await shown();
-		api.uploadBackground.mockRejectedValueOnce(new Error('This picture is too large: the limit is 10 MB.'));
-		const input = screen.getByLabelText('Choose background pictures to upload') as HTMLInputElement;
+		api.uploadBackground.mockRejectedValueOnce(new Error('This background is too large: the limit is 10 MB.'));
+		const input = screen.getByLabelText('Choose backgrounds to upload') as HTMLInputElement;
 		const files = [new File(['x'], 'a.svg', { type: 'image/svg+xml' }), new File(['x'], 'big.jpg', { type: 'image/jpeg' })];
 		Object.defineProperty(input, 'files', { value: files, configurable: true });
 		await fireEvent.change(input);
 		const res = await screen.findByText('All 2 uploads failed.');
 		const box = res.closest('[role="alert"]') as HTMLElement;
 		expect(box.textContent).toContain("a.svg: not uploaded: That file isn't a picture HOPS can use");
-		expect(box.textContent).toContain('big.jpg: not uploaded: This picture is too large');
+		expect(box.textContent).toContain('big.jpg: not uploaded: This background is too large');
 		expect(api.uploadBackground).toHaveBeenCalledWith(files[1], 'uploaded');
 	});
 });
@@ -481,7 +481,7 @@ describe('Settings › Backgrounds when your backgrounds could not be read', () 
 		expect(banner.textContent).not.toContain('..');
 	});
 
-	it('Edit… on a picture whose category was deleted starts on Uploads and says so', async () => {
+	it('Edit… on a background whose category was deleted starts on Uploads and says so', async () => {
 		const l = structuredClone(list);
 		l.images[0].category = 'gone-category';
 		api.getBackgrounds.mockResolvedValue(l);
@@ -534,7 +534,7 @@ describe('Settings › Backgrounds: Edit… on a dashboard, tab or folder place'
 	async function openPicker(name: string, title: string) {
 		await fireEvent.click(within(placeRow(name)).getByRole('button', { name: `Edit ${name}` }));
 		const dlg = await screen.findByRole('dialog', { name: title });
-		// The picture list (Settings › Backgrounds' own, in choose mode): find Dark server racks.
+		// The background list (Settings › Backgrounds' own, in choose mode): find Dark server racks.
 		await fireEvent.input(await within(dlg).findByRole('searchbox', { name: 'Search' }), { target: { value: 'Dark server racks' } });
 		await within(dlg).findByRole('button', { name: /^(Choose|Add|Remove) Dark server racks/ });
 		return dlg;
@@ -568,11 +568,11 @@ describe('Settings › Backgrounds: Edit… on a dashboard, tab or folder place'
 		// Only the tab's background changed; the folder's is untouched.
 		expect(sent.tabs[0].root.children[0].background).toEqual({ type: 'image', value: A });
 		await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Tab background' })).toBeNull());
-		// Where pictures are used is read again.
+		// Where backgrounds are used is read again.
 		await waitFor(() => expect(api.getBackgroundUsage.mock.calls.length).toBe(reads + 1));
 	});
 
-	it('a folder place: saved straight to the dashboard; the usage is read again and the folder moves to its new picture', async () => {
+	it('a folder place: saved straight to the dashboard; the usage is read again and the folder moves to its new background', async () => {
 		await shown();
 		savedOk(5);
 		const dlg = await openPicker('Home › Media › Services', 'Folder background');
@@ -615,14 +615,14 @@ describe('Settings › Backgrounds: Edit… on a dashboard, tab or folder place'
 		await waitFor(() => expect(notices().map((n) => n.textContent).join(' ')).toContain('its dashboard was changed somewhere else meanwhile'));
 		expect(notices()[0].getAttribute('role')).toBe('alert');
 		expect(loadConfigMock).toHaveBeenCalled();
-		// The page reads where pictures are used again (the reopened picker's own list reads it too).
+		// The page reads where backgrounds are used again (the reopened picker's own list reads it too).
 		await waitFor(() => expect(api.getBackgroundUsage.mock.calls.length).toBeGreaterThanOrEqual(reads + 1));
 		const again = await waitFor(() => {
 			const d = screen.getByRole('dialog', { name: 'Tab background' });
 			expect(within(d).getByRole('alert').textContent).toContain('Not saved: someone else changed this dashboard meanwhile (not this background)');
 			return d;
 		});
-		// The choice is kept: Dark server racks is still the picked picture.
+		// The choice is kept: Dark server racks is still the picked background.
 		expect(again.querySelector('[data-chosen-picture] .chosen-name')?.textContent).toBe('Dark server racks');
 		savedOk(7);
 		await fireEvent.click(saveBtn(again));
@@ -636,7 +636,7 @@ describe('Settings › Backgrounds: Edit… on a dashboard, tab or folder place'
 		expect(notices()).toHaveLength(0);
 	});
 
-	it('conflict where the other change moved the place off this picture: its row goes, but the picker stays open with the choice', async () => {
+	it('conflict where the other change moved the place off this background: its row goes, but the picker stays open with the choice', async () => {
 		await shown();
 		api.saveDashboardV3.mockRejectedValueOnce(new ConflictError('d1', 6));
 		loadConfigMock.mockImplementation(async () => config.set(doc(6, { folderBg: { type: 'image', value: B } }) as never));
@@ -736,11 +736,11 @@ describe('Settings › Backgrounds: Edit… on a dashboard, tab or folder place'
 
 	it("the server's own refusal (not a conflict or lease): said in the picker, which stays open with the choice", async () => {
 		await shown();
-		api.saveDashboardV3.mockRejectedValueOnce(new Error('A slideshow can have at most 200 pictures.'));
+		api.saveDashboardV3.mockRejectedValueOnce(new Error('A slideshow can have at most 200 backgrounds.'));
 		const dlg = await openPicker('Home › Media', 'Tab background');
 		await pick(dlg);
 		await fireEvent.click(saveBtn(dlg));
-		await waitFor(() => expect(within(dlg).getByRole('alert').textContent).toBe('Not saved: A slideshow can have at most 200 pictures.'));
+		await waitFor(() => expect(within(dlg).getByRole('alert').textContent).toBe('Not saved: A slideshow can have at most 200 backgrounds.'));
 		expect(screen.getByRole('dialog', { name: 'Tab background' })).toBeTruthy();
 		expect(dlg.querySelector('[data-chosen-picture] .chosen-name')?.textContent).toBe('Dark server racks');
 		expect(loadConfigMock).not.toHaveBeenCalled();
@@ -819,7 +819,7 @@ describe('Settings › Backgrounds has no category choice for uploads: every upl
 		expect(document.getElementById('backgrounds-upload-into')).toBeNull();
 		expect(screen.getByTestId('upload-hint').textContent).toBe('Uploads go into Backgrounds › Uploads. To move one to another category, use its Edit…');
 		await fireEvent.change(screen.getByRole('combobox', { name: 'Category' }), { target: { value: 'servers' } });
-		const input = screen.getByLabelText('Choose background pictures to upload') as HTMLInputElement;
+		const input = screen.getByLabelText('Choose backgrounds to upload') as HTMLInputElement;
 		const f = new File(['a'], 'one.png', { type: 'image/png' });
 		Object.defineProperty(input, 'files', { value: [f], configurable: true });
 		await fireEvent.change(input);
@@ -831,7 +831,7 @@ describe('Settings › Backgrounds has no category choice for uploads: every upl
 		api.addBackgroundFromAddress.mockResolvedValue({ id: 'addr-1', url: '/backgrounds/addr-1.png', name: 'sky', created: true });
 		await shown();
 		await fireEvent.click(screen.getByRole('button', { name: 'From address' }));
-		await fireEvent.input(screen.getByLabelText("Picture's web address"), { target: { value: 'https://example.invalid/sky.png' } });
+		await fireEvent.input(screen.getByLabelText("Background's web address"), { target: { value: 'https://example.invalid/sky.png' } });
 		await fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
 		await fireEvent.click(await screen.findByRole('button', { name: 'Add' }));
 		await waitFor(() => expect(api.addBackgroundFromAddress).toHaveBeenCalledWith('data:image/png;base64,AAAA', 'sky', 'uploaded'));
@@ -853,7 +853,7 @@ describe('Settings › Backgrounds: Manage categories', () => {
 	};
 	const cats = async () => within(await openManager()).findByRole('list', { name: 'Your categories' });
 
-	it('lists only your own categories, each with how many pictures it holds, and the built-in sentence', async () => {
+	it('lists only your own categories, each with how many backgrounds it holds, and the built-in sentence', async () => {
 		api.getBackgrounds.mockResolvedValue(withMine());
 		render(Page);
 		const ul = await cats();
@@ -862,7 +862,7 @@ describe('Settings › Backgrounds: Manage categories', () => {
 			c.querySelectorAll('button').forEach((b) => b.remove());
 			return c.textContent!.replace(/\s+/g, ' ').trim();
 		});
-		expect(rows).toEqual(['Rack photos 1 picture', 'Spare 0 pictures']);
+		expect(rows).toEqual(['Rack photos 1 background', 'Spare 0 backgrounds']);
 		expect(screen.getByText("Built-in categories can't be changed or deleted, but you can use them.")).toBeTruthy();
 		expect(within(ul).queryByRole('button', { name: 'Delete category Uploads' })).toBeNull();
 	});
@@ -975,36 +975,36 @@ describe('Settings › Backgrounds: Manage categories', () => {
 		await fireEvent.click(screen.getByRole('button', { name: 'Delete category Spare' }));
 		await waitFor(() => expect(confirmMock).toHaveBeenCalledWith(expect.objectContaining({
 			title: 'Delete "Spare"?',
-			message: "This background category has no pictures. This can't be undone.",
+			message: "This background category has no backgrounds. This can't be undone.",
 			confirmText: 'Delete',
 			confirmStyle: 'danger'
 		})));
 		await waitFor(() => expect(api.deleteBackgroundCategory).toHaveBeenCalledWith('c-spare', {}));
 	});
 
-	it('a category with pictures asks where they go (Uploads first), never silently', async () => {
+	it('a category with backgrounds asks where they go (Uploads first), never silently', async () => {
 		api.getBackgrounds.mockResolvedValue(withMine());
 		api.deleteBackgroundCategory.mockResolvedValue(undefined);
 		render(Page);
 		await cats();
 		await fireEvent.click(screen.getByRole('button', { name: 'Delete category Rack photos' }));
 		const dlg = await screen.findByRole('dialog', { name: 'Delete "Rack photos"?' });
-		expect(dlg.textContent).toContain('"Rack photos" has 1 picture. Pictures are never deleted with their category: choose where they go.');
-		expect((within(dlg).getByLabelText('Move its pictures to') as HTMLSelectElement).value).toBe('uploaded');
+		expect(dlg.textContent).toContain('"Rack photos" has 1 background. Backgrounds are never deleted with their category: choose where they go.');
+		expect((within(dlg).getByLabelText('Move its backgrounds to') as HTMLSelectElement).value).toBe('uploaded');
 		expect(confirmMock).not.toHaveBeenCalled();
-		await fireEvent.click(within(dlg).getByRole('button', { name: 'Move pictures and delete' }));
+		await fireEvent.click(within(dlg).getByRole('button', { name: 'Move backgrounds and delete' }));
 		await waitFor(() => expect(api.deleteBackgroundCategory).toHaveBeenCalledWith('c-rack', { moveTo: 'uploaded' }));
 	});
 
-	it('a category that gained pictures since the list was read: the server refuses and the dialog asks', async () => {
+	it('a category that gained backgrounds since the list was read: the server refuses and the dialog asks', async () => {
 		api.getBackgrounds.mockResolvedValue(withMine());
-		api.deleteBackgroundCategory.mockRejectedValueOnce(new CategoryNotEmptyError('This category has 2 pictures; choose where they go before deleting it.', 2));
+		api.deleteBackgroundCategory.mockRejectedValueOnce(new CategoryNotEmptyError('This category has 2 backgrounds; choose where they go before deleting it.', 2));
 		confirmMock.mockResolvedValue(true);
 		render(Page);
 		await cats();
 		await fireEvent.click(screen.getByRole('button', { name: 'Delete category Spare' }));
 		const dlg = await screen.findByRole('dialog', { name: 'Delete "Spare"?' });
-		expect(dlg.textContent).toContain('"Spare" has 2 pictures.');
+		expect(dlg.textContent).toContain('"Spare" has 2 backgrounds.');
 	});
 
 	it('the button sits after Upload and From address; there is no categories section on the page; built-ins are read-only in the dialog', async () => {
@@ -1021,7 +1021,7 @@ describe('Settings › Backgrounds: Manage categories', () => {
 		expect(within(built).queryAllByRole('button')).toHaveLength(0);
 	});
 
-	it('closing it reads the pictures again (the Category filter shows a change at once); a failed read is said', async () => {
+	it('closing it reads the backgrounds again (the Category filter shows a change at once); a failed read is said', async () => {
 		api.getBackgrounds.mockResolvedValue(withMine());
 		render(Page);
 		await cats();

@@ -57,7 +57,7 @@ describe('BackgroundSection renders exactly the capability table', () => {
         expect(has(() => screen.queryByText(/Transition preview/)), 'preview').toBe(caps.transitionPicker);
         expect(has(() => screen.queryByText(/^Overlay darkness/)), 'overlay').toBe(caps.overlay);
         expect(has(() => screen.queryByText(/^Overlay blur/)), 'blur').toBe(caps.overlay);
-        expect(has(() => screen.queryByLabelText(/^(Background|Picture) opacity/)), 'opacity').toBe(caps.opacity);
+        expect(has(() => screen.queryByLabelText(/^Background opacity/)), 'opacity').toBe(caps.opacity);
         expect(has(() => screen.queryByText(SEE_THROUGH_NOTE)), 'see-through note').toBe(caps.overlayNote === 'seeThroughTab');
 
         const folderNote = screen.queryByText(/on this dashboard\. Turn on Moving folder backgrounds in this dashboard's settings \(Edit dashboard › Settings\) to play them\./);
@@ -84,13 +84,13 @@ describe('BackgroundSection renders exactly the capability table', () => {
     render(BackgroundSection, {
       level: 'folder', runtime: { folderAnimationsOn: false, reducedMotion: false }, background: slideshow(), onOpenDashboardSettings: () => {}
     });
-    expect(screen.getByText(/^Pictures show as the first picture, still, on this dashboard\./)).toBeInTheDocument();
+    expect(screen.getByText(/^Backgrounds show as the first background, still, on this dashboard\./)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Open dashboard settings' })).toBeInTheDocument();
     expect(screen.queryByRole('group', { name: 'Transition effect' })).toBeNull();
     expect(screen.queryByLabelText(/^Rotation interval/)).toBeNull();
     expect(screen.queryByLabelText(/^Transition duration/)).toBeNull();
     expect(screen.queryByText(/^Overlay darkness/)).toBeNull();
-    expect(screen.getByLabelText(/^(Background|Picture) opacity/)).toBeInTheDocument();
+    expect(screen.getByLabelText(/^Background opacity/)).toBeInTheDocument();
   });
 
   it('by hand: tab, see-through — the note in place of darkness and blur; motion controls stay', () => {
@@ -103,7 +103,7 @@ describe('BackgroundSection renders exactly the capability table', () => {
 
   it('by hand: moving the tab opacity slider switches the overlay controls and the note live', async () => {
     const { component } = render(BackgroundSection, { level: 'tab', runtime: { reducedMotion: false }, background: slideshow(1) });
-    const slider = screen.getByLabelText(/^(Background|Picture) opacity/);
+    const slider = screen.getByLabelText(/^Background opacity/);
     expect(screen.getByText(/^Overlay darkness/)).toBeInTheDocument();
     expect(screen.queryByText(SEE_THROUGH_NOTE)).toBeNull();
     await fireEvent.input(slider, { target: { value: '50' } });
@@ -201,7 +201,7 @@ describe('BackgroundSection links to Settings › Backgrounds (Task 45)', () => 
   });
 });
 
-// Consistency P1: a picker chooses, uploads and deletes its own pictures; categories are managed in
+// Consistency P1: a picker chooses, uploads and deletes its own backgrounds; categories are managed in
 // Settings › Backgrounds, through the shared link under the Category drop-down.
 describe("the picker's categories", () => {
   it('no category choice for uploads and no Add a category (Tasks 90, 95): one line says uploads go into Uploads and Edit… moves one; rename and delete are on Settings only, through the manage link under Category', async () => {
@@ -232,7 +232,7 @@ describe("the picker's categories", () => {
     const select = (await screen.findByLabelText('Category')) as HTMLSelectElement;
     await waitFor(() => expect(select.querySelector('option[value="mine"]')).toBeTruthy());
     await fireEvent.change(select, { target: { value: 'mine' } });
-    const input = screen.getByLabelText('Choose background pictures to upload') as HTMLInputElement;
+    const input = screen.getByLabelText('Choose backgrounds to upload') as HTMLInputElement;
     await waitFor(() => expect(input.disabled).toBe(false));
     const f = new File([new Uint8Array([137, 80, 78, 71])], 'sky.png', { type: 'image/png' });
     Object.defineProperty(input, 'files', { value: [f], configurable: true });

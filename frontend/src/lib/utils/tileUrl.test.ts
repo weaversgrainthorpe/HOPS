@@ -94,11 +94,11 @@ describe('a saved address HOPS does not open (kept from v2)', () => {
 
 import { pictureAddressProblem, hopsAddressProblem } from './tileUrl';
 describe('one address check family (Task 74, audit D6)', () => {
-	it('a picture address: http or https only, with the tile dialog\'s helpful words', () => {
-		expect(pictureAddressProblem('https://example.lan/a.png')).toBeNull();
-		expect(pictureAddressProblem('https//example.lan/a.png')).toMatch(/^A colon is missing after the scheme/);
-		expect(pictureAddressProblem('ftp://example.lan/a.png')).toMatch(/starting with http:\/\/ or https:\/\//);
-		expect(pictureAddressProblem('')).toMatch(/^Paste the picture's web address/);
+	it('an icon or background address: http or https only, with the tile dialog\'s helpful words', () => {
+		expect(pictureAddressProblem('https://example.lan/a.png', 'icon')).toBeNull();
+		expect(pictureAddressProblem('https//example.lan/a.png', 'icon')).toMatch(/^A colon is missing after the scheme/);
+		expect(pictureAddressProblem('ftp://example.lan/a.png', 'icon')).toMatch(/starting with http:\/\/ or https:\/\//);
+		expect(pictureAddressProblem('', 'icon')).toMatch(/^Paste the icon's web address/);
 	});
 	it('the address computers use for HOPS', () => {
 		expect(hopsAddressProblem('http://hops.example.lan:8080')).toBeNull();

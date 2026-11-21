@@ -44,7 +44,7 @@
     const a = address.trim();
     error = '';
     preview = null;
-    const bad = pictureAddressProblem(a);
+    const bad = pictureAddressProblem(a, isIcon ? 'icon' : 'background');
     if (bad) {
       error = `${bad}.`;
       return;
@@ -63,7 +63,7 @@
 
   async function doAdd() {
     if (!preview) return;
-    const problem = nameProblem(name, isIcon ? 'icon' : 'picture');
+    const problem = nameProblem(name, isIcon ? 'icon' : 'background');
     if (problem) {
       error = problem;
       return;
@@ -78,7 +78,7 @@
       preview = null;
       onAdded(saved);
     } catch (e) {
-      error = `Couldn't add the picture: ${errText(e)}`;
+      error = `Couldn't add the ${isIcon ? 'icon' : 'background'}: ${errText(e)}`;
     } finally {
       busy = null;
     }
@@ -88,7 +88,7 @@
 <div class="from-address" data-testid={isIcon ? 'icon-from-address' : 'background-from-address'}>
   <form class="row" novalidate onsubmit={(e) => { e.preventDefault(); void doPreview(); }}>
     <label class="field grow">
-      <span>Picture's web address</span>
+      <span>{isIcon ? 'Icon' : 'Background'}'s web address</span>
       <input
         type="url"
         bind:value={address}
@@ -113,11 +113,11 @@
   {#if error}<p class="field-error" role="alert">{error}</p>{/if}
   <small class="hint">
     {#if isIcon}
-      Copy a picture's address in your browser (right-click the picture › Copy image address) and paste it here. HOPS
+      Copy an icon's address in your browser (right-click the icon › Copy image address) and paste it here. HOPS
       fetches it once and keeps its own copy in Your icons, tagged From an address,
       so the tile never links to the web address.
     {:else}
-      Copy a picture's address in your browser (right-click the picture › Copy image address) and paste it here. HOPS
+      Copy a background's address in your browser (right-click the background › Copy image address) and paste it here. HOPS
       fetches it once and keeps its own copy in Your backgrounds, so it shows with no internet and never links to the web
       address.
     {/if}

@@ -229,7 +229,7 @@ var Definitions = []Definition{
 	},
 	{
 		Key: KeyUploadMaxBytesBackground, Type: "bytes", Default: strconv.Itoa(25 * MB),
-		Description: "Background pictures bigger than this are refused when you upload one. Pictures inside an import or a backup " +
+		Description: "Backgrounds bigger than this are refused when you upload one. Backgrounds inside an import or a backup " +
 			"aren't limited by this: they may be up to 100 MB.",
 		Min: 1 * MB, Max: 100 * MB,
 	},
@@ -245,7 +245,7 @@ var Definitions = []Definition{
 	// int (Pi Zero builds).
 	{
 		Key: KeyUploadMaxBytesBackup, Type: "bytes", Default: strconv.Itoa(500 * MB),
-		Description: "Backup files bigger than this are refused in Settings › Backups › Upload. A backup with its pictures is often " +
+		Description: "Backup files bigger than this are refused in Settings › Backups › Upload. A backup with its icons and backgrounds is often " +
 			"over 50 MB. The file is saved to disk as it arrives, so this doesn't use memory, and HOPS waits as long as a big file needs.",
 		Min: 1 * MB, Max: 1024 * MB,
 	},
@@ -280,7 +280,7 @@ var Definitions = []Definition{
 	},
 	{
 		Key: KeyHTTPReadTimeoutSeconds, Type: "duration_seconds", Default: "60", RestartRequired: true,
-		Description: "How long HOPS gives a browser to send one page's worth or one change. Backups, imports and pictures you upload aren't limited by " +
+		Description: "How long HOPS gives a browser to send one page's worth or one change. Backups, imports and the icons and backgrounds you upload aren't limited by " +
 			"this: HOPS gives each the time its size needs (2 minutes, plus about a minute for every 4 MB). Protects HOPS from " +
 			"connections that send very slowly. You shouldn't need to change this.",
 		Min: 1, Max: 3600,

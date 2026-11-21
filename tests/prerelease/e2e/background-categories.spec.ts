@@ -2,9 +2,9 @@ import { test, expect } from './fixtures';
 import { getCsrfToken } from '../helpers';
 
 // Settings › Backgrounds › Manage categories (Tasks 60 and 96), in a real browser: open the dialog with the
-// button beside the upload buttons, add a category, close it; upload a picture and move it into the
+// button beside the upload buttons, add a category, close it; upload a background and move it into the
 // category, and see it in the Category list with its count; then delete the category in the dialog (its
-// picture moves to Uploads).
+// background moves to Uploads).
 
 // A 1×1 PNG.
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
@@ -23,7 +23,7 @@ test.afterEach(async ({ page, context }) => {
   }
 });
 
-test('Settings › Backgrounds: add a category, upload a picture (into Uploads) and move it there with Edit…, see it in the Category list, delete it', async ({ page }) => {
+test('Settings › Backgrounds: add a category, upload a background (into Uploads) and move it there with Edit…, see it in the Category list, delete it', async ({ page }) => {
   const p = `bgc${Date.now().toString(36)}`;
   const categoryName = `Racks ${p}`;
   const pictureName = `Rack ${p}`;
@@ -45,7 +45,7 @@ test('Settings › Backgrounds: add a category, upload a picture (into Uploads) 
   made.categoryName = categoryName;
   await section.getByRole('button', { name: 'Add category' }).click();
   const row = section.getByRole('list', { name: 'Your categories' }).getByRole('listitem').filter({ hasText: categoryName });
-  await expect(row).toContainText('0 pictures');
+  await expect(row).toContainText('0 backgrounds');
   // Edit… opens straight after adding, to choose an icon (Task 85); it has none (Task 87), and Cancel
   // leaves it with none.
   const edit = page.getByRole('dialog', { name: 'Edit category' });
@@ -63,10 +63,10 @@ test('Settings › Backgrounds: add a category, upload a picture (into Uploads) 
   await expect(section).toHaveCount(0);
   await expect(page.getByLabel('Category', { exact: true }).locator('option', { hasText: `${categoryName} (0)` })).toHaveCount(1);
 
-  // Upload a picture: it goes into Uploads (Task 95: no upload chooses its category); its Edit… moves it.
+  // Upload a background: it goes into Uploads (Task 95: no upload chooses its category); its Edit… moves it.
   await expect(page.getByRole('group', { name: 'Background actions' }).getByRole('combobox')).toHaveCount(0);
   await expect(page.getByTestId('upload-hint')).toHaveText('Uploads go into Backgrounds › Uploads. To move one to another category, use its Edit…');
-  await page.getByLabel('Choose background pictures to upload').setInputFiles({ name: `${pictureName}.png`, mimeType: 'image/png', buffer: PNG });
+  await page.getByLabel('Choose backgrounds to upload').setInputFiles({ name: `${pictureName}.png`, mimeType: 'image/png', buffer: PNG });
   await expect(page.getByText('Uploaded 1 background.')).toBeVisible();
   const pic = page.getByRole('list', { name: 'Your backgrounds' }).locator(':scope > li').filter({ hasText: pictureName });
   await expect(pic).toBeVisible();
@@ -78,21 +78,21 @@ test('Settings › Backgrounds: add a category, upload a picture (into Uploads) 
   await editPic.getByRole('button', { name: /Save/ }).click();
   await expect(editPic).toHaveCount(0);
 
-  // It is in the page's Category list with its count, and choosing it shows the picture.
+  // It is in the page's Category list with its count, and choosing it shows the background.
   const filter = page.getByLabel('Category', { exact: true });
   await expect(filter.locator('option', { hasText: `${categoryName} (1)` })).toHaveCount(1);
   await filter.selectOption({ label: `${categoryName} (1)` });
   await expect(pic).toBeVisible();
 
-  // Delete it in the dialog: it holds a picture, so it asks where the picture goes (Uploads first).
+  // Delete it in the dialog: it holds a background, so it asks where the background goes (Uploads first).
   await filter.selectOption({ index: 0 });
   await addRow.getByRole('button', { name: 'Manage categories' }).click();
-  await expect(row).toContainText('1 picture');
+  await expect(row).toContainText('1 background');
   await row.getByRole('button', { name: `Delete category ${categoryName}` }).click();
   const dlg = page.getByRole('dialog', { name: `Delete "${categoryName}"?` });
-  await expect(dlg).toContainText(`"${categoryName}" has 1 picture.`);
-  await expect(dlg.getByLabel('Move its pictures to')).toHaveValue('uploaded');
-  await dlg.getByRole('button', { name: 'Move pictures and delete' }).click();
+  await expect(dlg).toContainText(`"${categoryName}" has 1 background.`);
+  await expect(dlg.getByLabel('Move its backgrounds to')).toHaveValue('uploaded');
+  await dlg.getByRole('button', { name: 'Move backgrounds and delete' }).click();
   await expect(dlg).toBeHidden();
   await expect(row).toHaveCount(0);
   made.categoryName = undefined;

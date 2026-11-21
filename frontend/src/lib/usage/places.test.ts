@@ -3,7 +3,7 @@ import { iconPlace, backgroundPlace } from './places';
 import { shownSourceTag, usedByLine, filterIcons, parseUsageResponse, type IconUse } from '$lib/icons/iconManage';
 import { usedByLine as bgUsedByLine, matchesBackground, type BackgroundUse } from '$lib/backgrounds/backgroundManage';
 
-// Task 46: the places listed under an icon or a background picture, and the group heading's words.
+// Task 46: the places listed under an icon or a background background, and the group heading's words.
 const home = { dashboardId: 'd1', dashboardPath: '/home', dashboard: 'Home' };
 
 describe('iconPlace', () => {
@@ -61,7 +61,7 @@ describe('backgroundPlace', () => {
 		const ps = uses.map(backgroundPlace);
 		expect(ps.map((p) => [p.name, p.path])).toEqual([
 			['Home', 'Dashboard'],
-			['Home › Media', 'Tab, one of its slideshow pictures'],
+			['Home › Media', 'Tab, one of its slideshow backgrounds'],
 			['Home › Media › Services (off)', 'Folder']
 		]);
 		expect(ps.map((p) => p.background)).toEqual([

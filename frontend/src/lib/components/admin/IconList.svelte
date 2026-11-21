@@ -293,11 +293,11 @@
     showFromAddress = false;
     if (choosing) {
       // The picker: the picture is in Your icons; the dialog uses it (HOPS's copy, never the address).
-      toast.success(saved.created ? `Added "${saved.name}" to ${YOUR_ICONS.name} (From an address)` : `That picture was already in ${YOUR_ICONS.name}, as "${saved.name}"; using it`);
+      toast.success(saved.created ? `Added "${saved.name}" to ${YOUR_ICONS.name} (From an address)` : `That icon was already in ${YOUR_ICONS.name}, as "${saved.name}"; using it`);
       onchoose?.({ icon: '', imageUrl: saved.url, id: saved.id });
       return;
     }
-    toast.success(saved.created ? `Added "${saved.name}" to ${YOUR_ICONS.name} (From an address)` : `That picture was already in ${YOUR_ICONS.name}, as "${saved.name}"`);
+    toast.success(saved.created ? `Added "${saved.name}" to ${YOUR_ICONS.name} (From an address)` : `That icon was already in ${YOUR_ICONS.name}, as "${saved.name}"`);
     void loadUsage();
     void revealIcon(saved.id);
   }

@@ -337,7 +337,7 @@ async function fetchAPI(endpoint: string, options: RequestInit = {}) {
         throw new CategoryNotEmptyError(serverMsg || 'This category is in use.', parsedBody.useCount);
       }
       if (response.status === 409 && typeof parsedBody?.pictureCount === 'number') {
-        throw new CategoryNotEmptyError(serverMsg || 'This category still has pictures.', parsedBody.pictureCount);
+        throw new CategoryNotEmptyError(serverMsg || 'This category still has backgrounds.', parsedBody.pictureCount);
       }
       if (response.status === 503 && parsedBody?.error === 'migration_failed') {
         throw new MigrationFailedError(typeof parsedBody.detail === 'string' ? parsedBody.detail : '', typeof parsedBody.kind === 'string' ? parsedBody.kind : '');
@@ -1372,7 +1372,7 @@ export async function deleteBackground(id: string, opts: { force?: boolean } = {
     if (e instanceof IconInUseError) {
       // Read as the usage read is: an answer that doesn't name its places is said, never drawn half.
       const uses: unknown[] = e.usage;
-      if (!uses.every(isUse)) throw new Error("HOPS couldn't read where this picture is used, so it was not deleted.");
+      if (!uses.every(isUse)) throw new Error("HOPS couldn't read where this background is used, so it was not deleted.");
       throw new BackgroundInUseError(e.message, uses);
     }
     throw e;

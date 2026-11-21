@@ -431,7 +431,7 @@
         </Button>
         {#if !legacyColour}
           <small class="background-status">
-            {backgroundSummary(shownBackground, "No picture of its own — shows what's behind")}{stagedBackground ? ` — applies when you ${isNew ? 'create' : 'save'} this folder` : ''}
+            {backgroundSummary(shownBackground, "No background of its own — shows what's behind")}{stagedBackground ? ` — applies when you ${isNew ? 'create' : 'save'} this folder` : ''}
           </small>
         {/if}
       </div>

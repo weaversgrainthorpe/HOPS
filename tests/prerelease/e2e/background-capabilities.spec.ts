@@ -95,7 +95,7 @@ async function openDashboardBackground(page: Page) {
   return dlg.getByRole('tabpanel', { name: 'Background' });
 }
 
-const FOLDER_NOTE = "Pictures show as the first picture, still, on this dashboard. Turn on Moving folder backgrounds in this dashboard's settings (Edit dashboard › Settings) to play them.";
+const FOLDER_NOTE = "Backgrounds show as the first background, still, on this dashboard. Turn on Moving folder backgrounds in this dashboard's settings (Edit dashboard › Settings) to play them.";
 const REDUCED_NOTE = /on this device, because it asks for reduced motion/;
 
 /** The full set of slideshow motion controls is (shown = true) or is not on screen. */
@@ -118,8 +118,8 @@ test.describe('background dialog driven by the capability table', () => {
     await expect(picker.getByText(/kept as they are/)).toBeVisible();
     await expectMotion(picker, false);
     // What does apply is still offered.
-    await expect(picker.getByRole('group', { name: /Picture type/ }).getByRole('button')).toHaveText(['Image', 'Slideshow']);
-    await expect(picker.getByLabel(/^Picture opacity/)).toBeVisible();
+    await expect(picker.getByRole('group', { name: /Background type/ }).getByRole('button')).toHaveText(['Image', 'Slideshow']);
+    await expect(picker.getByLabel(/^Background opacity/)).toBeVisible();
     await expect(picker.getByText(/^Overlay darkness/)).toHaveCount(0);
   });
 
@@ -225,7 +225,7 @@ test.describe('background dialog driven by the capability table', () => {
     await page.getByRole('dialog', { name: 'Edit tab' }).getByRole('button', { name: 'Cancel' }).click();
 
     const dash = await openDashboardBackground(page);
-    await expect(dash.getByRole('checkbox', { name: 'Show background picture' })).toBeChecked();
+    await expect(dash.getByRole('checkbox', { name: 'Show background' })).toBeChecked();
     await expect(dash.getByRole('group', { name: /Background type/ }).getByRole('button')).toHaveText(['None', 'Colour', 'Image', 'Slideshow']);
     await expectMotion(dash, true);
     await expect(dash.getByText(/^Overlay darkness/)).toBeVisible();

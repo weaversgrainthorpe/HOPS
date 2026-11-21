@@ -117,13 +117,13 @@ for (const kind of ['icon', 'background', 'detector'] as const) {
 			expect(within(bare).queryByRole('img')).toBeNull();
 		});
 
-		it('a stored picture that can’t be loaded is still flagged: the plain unavailable mark, "Picture unavailable" (fix round 1, Task 87)', async () => {
+		it('a stored picture that can’t be loaded is still flagged: the plain unavailable mark, "Icon unavailable" (fix round 1, Task 87)', async () => {
 			section(kind);
 			const list = screen.getByRole('list', { name: 'Your categories' });
 			const img = list.querySelector('[data-category-icon="/icons/cat.png"] img')!;
 			await fireEvent.error(img);
-			const mark = await within(list).findByRole('img', { name: 'Picture unavailable' });
-			expect(mark.getAttribute('title')).toBe('Picture unavailable');
+			const mark = await within(list).findByRole('img', { name: 'Icon unavailable' });
+			expect(mark.getAttribute('title')).toBe('Icon unavailable');
 			expect(mark.getAttribute('data-category-icon')).toBe('/icons/cat.png');
 			expect(mark.querySelector('img')).toBeNull();
 			// The other row keeps its own icon.
