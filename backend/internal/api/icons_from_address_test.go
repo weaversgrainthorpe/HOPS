@@ -15,8 +15,8 @@ import (
 
 // The icon picker's "From address": the server fetches a pasted picture
 // address once (the lookup's fetcher and SSRF policy), shows it as a preview,
-// and Add saves it into "Discovered" with a found icon's
-// de-duplication. Every refusal says what happened and what to do next.
+// and Add saves it into Uploads (or the category sent, Task 95) with a found
+// icon's de-duplication. Every refusal says what happened and what to do next.
 
 func pictureSite(t *testing.T, pic []byte) *httptest.Server {
 	t.Helper()

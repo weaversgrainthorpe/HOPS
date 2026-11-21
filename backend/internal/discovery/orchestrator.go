@@ -590,21 +590,6 @@ func (o *Orchestrator) finishScan(scanID string, ctx context.Context, maxMinutes
 		"component", "discovery", "scan_id", scanID, "state", state)
 }
 
-// detectorCategory + detectorIcon extract fields from a Detector via
-// the same DetectorWireView introspection — saves duplicating the
-// type-assertion logic at every call site.
-func detectorCategory(d Detector) string {
-	if v := DetectorWireView(d); v != nil && v.Category != "" {
-		return v.Category
-	}
-	return CategoryOther
-}
-func detectorIcon(d Detector) string {
-	if v := DetectorWireView(d); v != nil {
-		return v.Icon
-	}
-	return ""
-}
 func schemeForPort(tlsOn bool) string {
 	if tlsOn {
 		return "https"

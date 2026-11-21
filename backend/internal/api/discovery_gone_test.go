@@ -7,7 +7,8 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
 )
 
-// A ticked result an old scan replaced (a forward-enum hit took its place) is
+// An old-scan case: a ticked result that a scan from before Task 110 replaced
+// (its home-domain guess took the row's place; scans no longer do this) is
 // refused in one message that names it by its name and address, never by
 // id, and nothing is added.
 func TestDiscoveryAdd_GoneResultNamedNotByID(t *testing.T) {

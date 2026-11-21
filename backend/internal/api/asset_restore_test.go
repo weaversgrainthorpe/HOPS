@@ -41,7 +41,7 @@ func TestRestoreAssetsAppliesTheUploadChecks(t *testing.T) {
 	// Over that own limit: named, not written.
 	assets["/icons/huge.png"] = b64(append(pngBytes(t), bytes.Repeat([]byte{0}, 11<<20)...))
 
-	restored, failed := r.restoreAssets(map[string]interface{}{"assets": assets})
+	restored, failed := r.restoreAssetsTracked(map[string]interface{}{"assets": assets}, nil)
 	if restored != 4 {
 		t.Errorf("restored %d, want 4 (ok.png, ok.svg, ok-bg.png, big.png); failed=%v", restored, failed)
 	}

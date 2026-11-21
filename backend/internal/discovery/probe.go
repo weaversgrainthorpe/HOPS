@@ -155,12 +155,6 @@ var fullActivePorts = []int{
 	51820, // wireguard (probably won't answer TCP but doesn't hurt)
 }
 
-// isBlockedIP applies the shared SSRF policy (internal/netguard): link-local
-// (cloud metadata), known metadata addresses, multicast, unspecified and
-// reserved are refused in any spelling; RFC 1918 and loopback are allowed
-// because homelab dashboards point at them.
-func isBlockedIP(ip net.IP) bool { return netguard.BlockedIP(ip) }
-
 // dialer returns the SSRF-safe dialer with the configured timeout. Every
 // outbound connection the discovery scanner makes goes through it: it
 // resolves once, refuses the host if any resolved address is blocked, and

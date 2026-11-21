@@ -1026,14 +1026,10 @@ func (r *Router) missingFromExport(importedConfig map[string]interface{}) []stri
 	return out
 }
 
-// restoreAssets extracts embedded assets from an imported config and writes them to disk.
-// Returns the number of assets restored.
-func (r *Router) restoreAssets(importedConfig map[string]interface{}) (int, []string) {
-	return r.restoreAssetsTracked(importedConfig, nil)
-}
-
-// restoreAssetsTracked is restoreAssets, appending each file it writes to
-// *written (when given), so an import that doesn't commit can remove them.
+// restoreAssetsTracked extracts embedded assets from an imported config and
+// writes them to disk, returning how many it restored and what it couldn't. It
+// appends each file it writes to *written (when given), so an import that
+// doesn't commit can remove them.
 func (r *Router) restoreAssetsTracked(importedConfig map[string]interface{}, written *[]string) (int, []string) {
 	failed := r.missingFromExport(importedConfig)
 	assetsRaw, ok := importedConfig["assets"]

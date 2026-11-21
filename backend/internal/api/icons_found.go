@@ -36,8 +36,9 @@ import (
 
 // addressIconPrefix starts the id (and file name) of a picture added From
 // address in the icon picker; the rest is the same hash as a found icon's.
-// Both live in "Discovered"; the prefix is the icon's source tag
-// ("From an address" / "Discovered").
+// Found icons go into "Discovered"; a From address picture goes into the
+// category sent, Uploads when none (Task 95). The prefix is the icon's source
+// tag ("From an address" / "Discovered").
 const addressIconPrefix = "addr-"
 
 // foundIconPrefix starts the file name (and id) of a found icon; the rest is
@@ -113,8 +114,9 @@ func (r *Router) prepareFoundPicture(ct string, data []byte, subject string) ([]
 	return png, ".png", nil
 }
 
-// saveFoundPicture saves a found picture into the icon library's "Found on
-// your network" unless the same picture is already there. The error is in words.
+// saveFoundPicture saves a found picture into the icon library (category, or
+// "Discovered" when it is "") unless the same picture is already there. The
+// error is in words.
 //
 // prefix is the picture's source (foundIconPrefix or addressIconPrefix). The
 // same picture already saved by either source is that icon, reused with its

@@ -264,17 +264,6 @@ func checkRevision(id string, stored configdoc.Obj, incoming any) *apiError {
 	return nil
 }
 
-// normalizedWithoutRevision returns a dashboard's JSON with `revision` dropped.
-func normalizedWithoutRevision(d configdoc.Obj) ([]byte, error) {
-	cp := make(configdoc.Obj, len(d))
-	for k, v := range d {
-		if k != "revision" {
-			cp[k] = v
-		}
-	}
-	return json.Marshal(cp) // map keys are sorted: stable
-}
-
 // docUpdateFn computes the new document and the response body from the stored
 // one. It must be repeatable (it may run twice, see updateDocWithBackup): no
 // side effects beyond mutating the stored doc it is handed.

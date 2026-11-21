@@ -2,6 +2,7 @@ package api
 
 import (
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -40,7 +41,13 @@ func undoBody(src, dst map[string]interface{}, srcRev, dstRev interface{}) map[s
 
 func withoutRevision(t *testing.T, d configdoc.Obj) string {
 	t.Helper()
-	b, err := normalizedWithoutRevision(d)
+	cp := make(configdoc.Obj, len(d))
+	for k, v := range d {
+		if k != "revision" {
+			cp[k] = v
+		}
+	}
+	b, err := json.Marshal(cp) // map keys are sorted: stable
 	if err != nil {
 		t.Fatal(err)
 	}

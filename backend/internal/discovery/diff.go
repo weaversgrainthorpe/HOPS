@@ -87,6 +87,8 @@ func ComputeDiff(prev, cur []*Result) (states map[string]string, previous map[st
 		name string
 	}
 	key := func(r *Result) hp {
+		// "dns/forward" rows come only from scans made before Task 110 removed home-domain guesses;
+		// those scans stay stored (and diffed against), so this is kept.
 		if r.DetectorID == "dns/forward" {
 			return hp{r.Host, r.Port, r.Hostname}
 		}

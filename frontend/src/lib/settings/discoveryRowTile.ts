@@ -152,6 +152,8 @@ export function vanishedRows(
 		const known = replaced?.[row.id]?.byId;
 		let by = known ? fresh.find((r) => r.id === known) ?? null : null;
 		if (!by) {
+			// 'dns/forward' rows come only from scans made before Task 110 removed home-domain guesses; those
+			// scans stay stored, so this is kept.
 			by = fresh.find((r) => r.detectorId === 'dns/forward' && (r.rawFingerprint as Record<string, unknown> | undefined)?.matchedCore === row.detectorId) ?? null;
 		}
 		out.push({ row, by });
