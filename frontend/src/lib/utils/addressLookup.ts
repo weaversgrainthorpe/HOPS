@@ -43,11 +43,12 @@ export interface LookupResult {
   warnings?: string[];
 }
 
-/** Said when the site's icon couldn't be fetched (LookupResult.iconProblem 'unfetched'). */
-export const ICON_NOT_FETCHED = "Couldn't get this site's icon, so HOPS couldn't use it.";
-
-/** Said when the site has an icon HOPS couldn't read (LookupResult.iconProblem 'unreadable'). */
-export const ICON_NOT_READ = "This site's icon couldn't be read.";
+/**
+ * Said when the site's icon couldn't be got or read (LookupResult.iconProblem 'unfetched' or
+ * 'unreadable'), with where to choose one: the Icon field's Choose an icon opens the icon editor,
+ * whose Browse lists HOPS's icons.
+ */
+export const ICON_NONE_USABLE = 'This site has no icon HOPS can use. Choose one with Choose an icon, then Browse.';
 
 /** The start of the server's warning for a reverse-DNS lookup it couldn't do (discovery.ReverseDNSWarning). */
 export const REVERSE_DNS_WARNING = "The address's host name couldn't be looked up";
@@ -176,7 +177,7 @@ export function lookupMessage(res: LookupResult, filled: { name: boolean; icon: 
     // or the page's own icon (saved to the icon library when the tile is made).
     const filledWhat = res.iconSource === 'page' ? `; icon: ${FOUND_ICON_NOTE}` : '; icon filled in';
     // An icon that couldn't be got or read is said as that, never as "no icon" (a sentence of its own).
-    const problem = res.iconProblem === 'unfetched' ? ICON_NOT_FETCHED : res.iconProblem === 'unreadable' ? ICON_NOT_READ : '';
+    const problem = res.iconProblem ? ICON_NONE_USABLE : '';
     const iconPart = (filled.icon ? filledWhat : hasIcon ? '; your icon was kept' : '') + (problem ? `. ${problem}` : '');
     if (res.nameSource === 'title') {
       msg = filled.name

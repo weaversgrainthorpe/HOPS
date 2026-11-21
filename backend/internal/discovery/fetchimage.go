@@ -79,10 +79,26 @@ func FetchImage(ctx context.Context, u *url.URL, max int64, lookup netguard.Look
 	return nil, &ImageFetchError{Words: "That address didn't return a picture HOPS can read. " + copyImageAddress}
 }
 
-// looksLikeHTML: a page sent without (or with a wrong) type.
+// looksLikeHTML: a page sent without (or with a wrong) type. A byte-order
+// mark and leading comments are skipped; a page that is only a script inside
+// <html> or a doctype counts (single-page apps).
 func looksLikeHTML(b []byte) bool {
-	head := strings.ToLower(strings.TrimSpace(string(b[:min(len(b), 512)])))
-	return strings.HasPrefix(head, "<!doctype html") || strings.HasPrefix(head, "<html") || strings.Contains(head, "<head") || strings.Contains(head, "<body")
+	head := strings.ToLower(string(b[:min(len(b), 4096)]))
+	head = strings.TrimLeft(head, "\ufeff \t\r\n")
+	for strings.HasPrefix(head, "<!--") {
+		end := strings.Index(head, "-->")
+		if end < 0 {
+			return false
+		}
+		head = strings.TrimLeft(head[end+3:], " \t\r\n")
+	}
+	switch {
+	case strings.HasPrefix(head, "<!doctype html"), strings.HasPrefix(head, "<html"):
+		return true
+	case strings.HasPrefix(head, "<!doctype") && strings.Contains(head, "<script"):
+		return true
+	}
+	return strings.Contains(head, "<head") || strings.Contains(head, "<body")
 }
 
 // IsImageFetchError reports whether err is a worded FetchImage refusal.

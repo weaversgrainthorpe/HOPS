@@ -1964,6 +1964,10 @@ export async function getScan(id: string, resultsSince?: string): Promise<{
   warnings?: string[];
   /** Old scans only (before 3.2): rows removed because the same service found by its name on the home domain took their place; old id → the replacement. */
   replaced?: Record<string, DiscoveryReplacement>;
+  /** How many answers weren't web pages, so aren't listed (Diagnostics › Not listed); absent when unreadable. */
+  leftOutCount?: number;
+  /** Why leftOutCount couldn't be read (never shown as 0). */
+  leftOutError?: string;
 }> {
   // Pass resultsSince as a cursor so the server only returns rows
   // newer than what we've already loaded. The first call passes
@@ -2371,17 +2375,20 @@ export interface DiscoveryLeftOut {
 // candidates) plus a summary of how many results each detector has
 // produced across all scans (helps the admin see which detectors are
 // active even when nothing is unidentified), and the addresses scans left
-// out because they answered without a web page (Task 114).
-export async function getDiagnostics(): Promise<{
+// out because they answered without a web page (Task 114): those of the
+// scan given, else of the newest scan.
+export async function getDiagnostics(scanId?: string): Promise<{
   unidentified: DiscoveryResult[];
   /** Absent when it couldn't be read: summaryError then says why (never shown as "no scans"). */
   summary?: DetectionSummaryEntry[];
   summaryError?: string;
-  /** Addresses left out (latest per address and port); absent when unreadable: leftOutError says why. */
+  /** One scan's addresses left out, one per address, port and path; absent when unreadable: leftOutError says why. */
   leftOut?: DiscoveryLeftOut[];
+  /** The scan they are from (absent when there is no scan yet). */
+  leftOutScan?: DiscoveryScan;
   leftOutError?: string;
 }> {
-  return fetchAPI('/discovery/diagnostics');
+  return fetchAPI(`/discovery/diagnostics${scanId ? `?scan=${encodeURIComponent(scanId)}` : ''}`);
 }
 
 /** One tile whose status check has failed without a break for longer than the set time. */

@@ -130,6 +130,9 @@ type Probe struct {
 	// plainHTTP marks TLS-expected ports whose root fetch only answered
 	// over plain HTTP (see tlsFor).
 	plainHTTP map[int]bool
+	// rootErr is why an open port's root fetch failed (no entry in
+	// HTTPResponses), so a port left out says why (rootFailReason).
+	rootErr map[int]error
 }
 
 // HTTPSnapshot is a frozen view of an HTTP response — status code, headers
@@ -147,4 +150,7 @@ type HTTPSnapshot struct {
 	Body        []byte // truncated at httpBodyReadCap
 	TLSCertCN   string
 	TLSCertSANs []string
+	// BodyErr: the body stopped partway (a timeout, a reset); Body holds
+	// what arrived. A failure to read, never an empty answer.
+	BodyErr error
 }

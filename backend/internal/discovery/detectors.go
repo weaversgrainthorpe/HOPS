@@ -655,39 +655,39 @@ func (d httpFallbackDetector) Run(ctx context.Context, p *Probe) []EmittedHit {
 		}
 		snap := p.HTTPResponses[port]
 		if snap == nil {
-			// Open, but no web answer: not a page to open (Task 114).
-			out = append(out, EmittedHit{Port: port, SuggestedURL: url, LeftOut: leftOutNotHTTP})
+			// Open, but no web answer: not a page to open (Task 114), said
+			// with why (it timed out, its https failed, or it isn't HTTP).
+			out = append(out, EmittedHit{Port: port, SuggestedURL: url, LeftOut: rootFailReason(p.rootErr[port])})
 			continue
 		}
 
 		// Many real services redirect "/" to "/dashboard" or "/login" —
-		// Uptime Kuma, GitLab, etc. If we see a redirect on the same host
-		// and port, follow it once, so the page rule and the naming see
-		// the real content.
+		// Uptime Kuma, GitLab, etc. A redirect on the same host and port is
+		// followed once, so the page rule and the naming see the real
+		// content. One hop only: a second redirect is left out, with why
+		// (the file check's rule, Task 113).
 		if snap.Status >= 300 && snap.Status < 400 {
 			if loc := snap.Headers["location"]; loc != "" {
-				path := localRedirectPath(loc, p.Host, port)
-				if path != "" {
-					if followed, err := p.HTTP(ctx, port, path); err == nil && followed != nil {
-						snap = followed
+				if path := localRedirectPath(loc, p.Host, port); path != "" {
+					followed, err := p.HTTP(ctx, port, path)
+					if err != nil || followed == nil {
+						out = append(out, EmittedHit{Port: port, SuggestedURL: url, LeftOut: fmt.Sprintf(leftOutRedirectDead, fetchFailWords(err))})
+						continue
 					}
+					if followed.Status >= 300 && followed.Status < 400 {
+						out = append(out, EmittedHit{Port: port, SuggestedURL: url, LeftOut: leftOutTwoHops})
+						continue
+					}
+					snap = followed
 				}
 			}
 		}
 
 		// Only a web page a person can use is listed (WebPageProblem): a
-		// 405, JSON, SOAP or an empty answer is left out, with its reason.
+		// 405, JSON, SOAP, an empty answer or a web server's default page is
+		// left out, with its reason.
 		if why := WebPageProblem(snap); why != "" {
 			out = append(out, EmittedHit{Port: port, SuggestedURL: url, LeftOut: why})
-			continue
-		}
-
-		// Noise filter: a web server's default "nothing configured here"
-		// page is never useful as a dashboard tile. It is left out too, with
-		// its reason. A browser sign-in box (401 with WWW-Authenticate) is
-		// always a page to open, whatever its body's title.
-		if isHTTPNoise(snap) && !(snap.Status == 401 && snap.Headers["www-authenticate"] != "") {
-			out = append(out, EmittedHit{Port: port, SuggestedURL: url, LeftOut: leftOutDefaultPage})
 			continue
 		}
 
@@ -703,7 +703,7 @@ func (d httpFallbackDetector) Run(ctx context.Context, p *Probe) []EmittedHit {
 		if p.Hostname != "" {
 			rdns = []string{p.Hostname}
 		}
-		name, _, _ := TileName(NameInputs{Page: snap, Host: p.Host, Port: port, ReverseNames: func() []string { return rdns }})
+		name, nameSource, _ := TileName(NameInputs{Page: snap, Host: p.Host, Port: port, ReverseNames: func() []string { return rdns }})
 
 		out = append(out, EmittedHit{
 			Port:          port,
@@ -716,6 +716,9 @@ func (d httpFallbackDetector) Run(ctx context.Context, p *Probe) []EmittedHit {
 				"detector":   d.ID(),
 				"httpStatus": snap.Status,
 				"server":     snap.Headers["server"],
+				// Where the name came from (TileName): Create detector
+				// seeds a title signature only from a real page title.
+				"nameSource": nameSource,
 			},
 		})
 	}

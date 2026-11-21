@@ -10,6 +10,16 @@ import type { Entry } from '$lib/types';
  */
 export const SITE_NO_ICON = 'This site has no icon';
 
+/**
+ * Create detector's title signature for a row: its name only when that name is the page's own title
+ * (rawFingerprint.nameSource 'title'). A name HOPS made from the host or address ("nas (port 8080)")
+ * is in no page title, so a detector seeded with it would never match.
+ */
+export function titleSignature(r: Pick<DiscoveryResult, 'rawFingerprint' | 'suggestedName'>): string[] {
+	const fp = (r.rawFingerprint ?? {}) as Record<string, unknown>;
+	return fp.nameSource === 'title' && r.suggestedName ? [r.suggestedName] : [];
+}
+
 /** A row's icon: an Iconify name or an image address (at most one is set), or none. */
 export interface RowIcon {
 	icon?: string;

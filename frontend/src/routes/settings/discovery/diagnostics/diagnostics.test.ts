@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, within } from '@testing-library/svelte';
+import { render, screen, within, waitFor } from '@testing-library/svelte';
 import { writable } from 'svelte/store';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}), beforeNavigate: vi.fn(), afterNavigate: vi.fn() }));
@@ -14,6 +14,9 @@ vi.mock('$lib/utils/api', async () => ({
 }));
 
 import * as api from '$lib/utils/api';
+import { page } from '$app/state';
+// The test stand-in's page (a plain object): its url is swapped per test.
+const statePage = page as unknown as { url: URL };
 import Page from './+page.svelte';
 
 const m = api as unknown as Record<string, ReturnType<typeof vi.fn>>;
@@ -73,40 +76,65 @@ describe('Diagnostics › Unrecognised services', () => {
       expect(within(tr).queryByText(/couldn't be read/)).toBeNull();
       expect(tr.querySelector('td.icon-cell img')).toBeNull();
       const ph = within(tr).getByRole('img', { name: 'This site has no icon' });
-      expect(ph.getAttribute('title')).toBe('This site has no icon');
+      // Rulebook 33: the HOPS hover card, never a native title.
+      expect(ph.getAttribute('title')).toBeNull();
     }
   });
 });
 
 describe('Diagnostics › Not listed (Task 114)', () => {
-  const left = (id: string, host: string, port: number, reason: string, hostname = '') => ({
-    id, scanId: 's', host, hostname, port, reason, createdAt: '2026-11-21T09:00:00Z',
+  const left = (id: string, host: string, port: number, reason: string, hostname = '', url = '') => ({
+    id, scanId: 's', host, hostname, port, url, reason, createdAt: '2026-11-21T09:00:00Z',
+  });
+  const scan = { id: 's2', createdAt: '2026-11-21T09:00:00Z', cidr: '172.16.0.0/24', intensity: 'light', state: 'complete', progressTotal: 1, progressDone: 1 };
+
+  beforeEach(() => {
+    statePage.url = new URL('http://localhost/settings/discovery/diagnostics');
   });
 
-  it('each address left out shows its address, port and reason', async () => {
+  it("one scan's addresses left out: folded with a count; opened, each shows its address, port, path and reason", async () => {
     m.getDiagnostics.mockResolvedValue({
-      summary: [], unidentified: [],
+      summary: [], unidentified: [], leftOutScan: scan,
       leftOut: [
         left('a', '172.16.0.11', 8000, 'Answered, but not with a web page (405 Method Not Allowed)'),
         left('b', '192.0.2.7', 9100, 'Answered with data, not a web page', 'printer.lan'),
+        left('c', '192.0.2.8', 443, 'Answered with data, not a web page', 'proxy.lan', 'https://proxy.lan/api/'),
       ],
     });
     render(Page);
-    const section = (await screen.findByRole('heading', { name: 'Not listed' })).closest('section')!;
-    expect(within(section).getByText(/2 addresses answered, but not with a web page you can open/)).toBeInTheDocument();
-    const tr = within(section).getByText('172.16.0.11').closest('tr')!;
+    const details = (await screen.findByTestId('not-listed')) as HTMLDetailsElement;
+    expect(details.open).toBe(false);
+    expect(within(details).getByRole('heading', { name: 'Not listed (3)' })).toBeInTheDocument();
+    details.querySelector('summary')!.click();
+    await waitFor(() => expect(details.open).toBe(true));
+    expect(within(details).getByText(/From the scan of .*\(172\.16\.0\.0\/24\)/)).toBeInTheDocument();
+    expect(within(details).getByText(/3 addresses answered, but not with a web page you can open/)).toBeInTheDocument();
+    const tr = within(details).getByText('172.16.0.11').closest('tr')!;
     expect(within(tr).getByText('8000')).toBeInTheDocument();
     expect(within(tr).getByText('Answered, but not with a web page (405 Method Not Allowed)')).toBeInTheDocument();
-    const tr2 = within(section).getByText('192.0.2.7').closest('tr')!;
+    const tr2 = within(details).getByText('192.0.2.7').closest('tr')!;
     expect(within(tr2).getByText('printer.lan')).toBeInTheDocument();
-    expect(within(tr2).getByText('Answered with data, not a web page')).toBeInTheDocument();
+    const tr3 = within(details).getByText('192.0.2.8').closest('tr')!;
+    expect(within(tr3).getByText('/api/')).toBeInTheDocument();
+    expect(m.getDiagnostics).toHaveBeenCalledWith(undefined);
   });
 
-  it('none left out says so', async () => {
-    m.getDiagnostics.mockResolvedValue({ summary: [], unidentified: [], leftOut: [] });
+  it('opened from a scan\'s link: that scan is asked for, and the section starts open', async () => {
+    statePage.url = new URL('http://localhost/settings/discovery/diagnostics?scan=s2#not-listed');
+    Element.prototype.scrollIntoView = vi.fn();
+    m.getDiagnostics.mockResolvedValue({ summary: [], unidentified: [], leftOutScan: scan, leftOut: [left('a', '172.16.0.11', 8000, 'x')] });
     render(Page);
-    const section = (await screen.findByRole('heading', { name: 'Not listed' })).closest('section')!;
-    expect(within(section).getByText(/No addresses left out yet/)).toBeInTheDocument();
+    const details = (await screen.findByTestId('not-listed')) as HTMLDetailsElement;
+    expect(m.getDiagnostics).toHaveBeenCalledWith('s2');
+    await waitFor(() => expect(details.open).toBe(true));
+  });
+
+  it('none left out of this scan says so', async () => {
+    m.getDiagnostics.mockResolvedValue({ summary: [], unidentified: [], leftOutScan: scan, leftOut: [] });
+    render(Page);
+    const details = await screen.findByTestId('not-listed');
+    expect(within(details).getByRole('heading', { name: 'Not listed (0)' })).toBeInTheDocument();
+    expect(within(details).getByText(/Nothing was left out of this scan/)).toBeInTheDocument();
   });
 
   it("a list that couldn't be read is said with Retry, never as none", async () => {
@@ -118,7 +146,7 @@ describe('Diagnostics › Not listed (Task 114)', () => {
     const section = (await screen.findByRole('heading', { name: 'Not listed' })).closest('section')!;
     expect(within(section).getByText(/Couldn't load the addresses that weren't listed: the database is busy/)).toBeInTheDocument();
     expect(within(section).getByRole('button', { name: /Retry/ })).toBeInTheDocument();
-    expect(within(section).queryByText(/No addresses left out yet/)).toBeNull();
+    expect(within(section).queryByText(/Nothing was left out/)).toBeNull();
   });
 
   it("a summary that couldn't be read is said, never as no scans", async () => {

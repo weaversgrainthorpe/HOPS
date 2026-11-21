@@ -1,10 +1,18 @@
 package discovery
 
 import (
+	"context"
+	"crypto/tls"
+	"errors"
 	"fmt"
+	"io"
 	"net/http"
+	"net/url"
+	"sort"
 	"strings"
+	"syscall"
 	"time"
+	"unicode/utf8"
 )
 
 // Discovery lists only web pages a person can open (Task 114). An address
@@ -30,10 +38,19 @@ type LeftOut struct {
 // Reasons an answer isn't listed.
 const (
 	leftOutNotHTTP     = "The port is open, but it didn't answer as a web page"
+	leftOutTimeout     = "The port is open, but it didn't answer in time"
+	leftOutTLS         = "The port is open, but its secure (https) connection failed"
 	leftOutData        = "Answered with data, not a web page"
 	leftOutEmpty       = "Answered with an empty page"
 	leftOutDefaultPage = "Answered with a web server's default page, not an app"
-	leftOutRedirect    = "Sends visitors to another address (%s), which HOPS doesn't follow"
+	leftOutUnfinished  = "The page didn't finish loading: %s"
+	// leftOutRedirect: where it sends visitors is named by host and port
+	// only (redirectTarget), never with a path or the part after "?".
+	leftOutRedirect     = "Sends visitors to %s. HOPS doesn't open pages on another address."
+	leftOutRedirectDead = "Sends visitors to another page on this address, which didn't answer (%s)"
+	leftOutRedirectOdd  = "Sends visitors to another page, which HOPS doesn't open"
+	// leftOutTwoHops is the file check's words for the same case.
+	leftOutTwoHops = "Keeps sending visitors to another page (more than once)"
 )
 
 // leftOutStatus: an answer whose status isn't a page to use.
@@ -42,6 +59,61 @@ func leftOutStatus(status int) string {
 		return fmt.Sprintf("Answered, but not with a web page (%d %s)", status, t)
 	}
 	return fmt.Sprintf("Answered, but not with a web page (HTTP %d)", status)
+}
+
+// maxTargetLen caps how much of a redirect's target is kept or shown.
+const maxTargetLen = 100
+
+// redirectTarget is where a Location sends visitors, as host and port only
+// (no path, no query: Task 113's rule), capped at maxTargetLen; "" when it
+// names no host (a path on the same address) or can't be read.
+func redirectTarget(loc string) string {
+	u, err := url.Parse(strings.TrimSpace(loc))
+	if err != nil || u.Host == "" {
+		return ""
+	}
+	return capText(u.Host, maxTargetLen)
+}
+
+// capText cuts s to at most n runes, ending with "…" when cut.
+func capText(s string, n int) string {
+	if utf8.RuneCountInString(s) <= n {
+		return s
+	}
+	r := []rune(s)
+	return string(r[:n-1]) + "…"
+}
+
+// fetchFailWords is why a fetch failed, in plain words, for the reasons
+// above.
+func fetchFailWords(err error) string {
+	var recErr tls.RecordHeaderError
+	var certErr *tls.CertificateVerificationError
+	var alert tls.AlertError
+	switch {
+	case err == nil:
+		return "the server didn't answer properly"
+	case errors.Is(err, context.DeadlineExceeded) || isTimeout(err):
+		return "it took too long"
+	case errors.Is(err, syscall.ECONNRESET) || errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF):
+		return "the server closed the connection"
+	case errors.As(err, &recErr) || errors.As(err, &certErr) || errors.As(err, &alert) || strings.Contains(err.Error(), "tls: "):
+		return "the secure (https) connection failed"
+	}
+	return "the server didn't answer properly"
+}
+
+// rootFailReason is why an open port gave no web answer (M1): one that
+// timed out or failed its https set-up is said as that, not as "not a web
+// page".
+func rootFailReason(err error) string {
+	switch fetchFailWords(err) {
+	case "it took too long":
+		return leftOutTimeout
+	case "the secure (https) connection failed":
+		return leftOutTLS
+	}
+	return leftOutNotHTTP
 }
 
 // isHTMLAnswer: the body is a web page: sent as HTML with something in it,
@@ -57,11 +129,31 @@ func isHTMLAnswer(snap *HTTPSnapshot) bool {
 	return ct == "text/html" || ct == "application/xhtml+xml" || looksLikeHTML(snap.Body)
 }
 
+// browserSignIn: a 401 whose WWW-Authenticate makes a browser show its own
+// sign-in box (Basic, Digest, or Windows sign-in). A Bearer or other token
+// scheme is for programs: judged by its body like any other 401.
+func browserSignIn(snap *HTTPSnapshot) bool {
+	if snap.Status != http.StatusUnauthorized {
+		return false
+	}
+	scheme, _, _ := strings.Cut(strings.TrimSpace(snap.Headers["www-authenticate"]), " ")
+	switch strings.ToLower(scheme) {
+	case "basic", "digest", "negotiate", "ntlm":
+		return true
+	}
+	return false
+}
+
 // WebPageProblem says why an answer is not a web page a person can use, or
 // "" when it is one:
 //   - a 2xx with an HTML body;
-//   - a sign-in page: a 401 or 403 with an HTML body, or a 401 with a
-//     WWW-Authenticate header (the browser shows its own sign-in box).
+//   - a sign-in page: a 401 or 403 with an HTML body, or a 401 asking for
+//     the browser's own sign-in box (browserSignIn).
+//
+// Not a page: a web server's default page (isHTTPNoise), and an answer whose
+// body stopped partway, unless what arrived was already HTML (a failure to
+// read is said as that, never as an empty page). The same rule for scans
+// and Sites from a file.
 //
 // A redirect is never a page itself: the caller follows a redirect on the
 // same host first (its own rule) and asks again of where it landed.
@@ -70,12 +162,19 @@ func WebPageProblem(snap *HTTPSnapshot) string {
 		return leftOutNotHTTP
 	}
 	s := snap.Status
-	switch {
-	case s == http.StatusUnauthorized && snap.Headers["www-authenticate"] != "":
+	if browserSignIn(snap) {
 		return ""
+	}
+	switch {
 	case s >= 200 && s < 300, s == http.StatusUnauthorized, s == http.StatusForbidden:
 		if isHTMLAnswer(snap) {
+			if isHTTPNoise(snap) {
+				return leftOutDefaultPage
+			}
 			return ""
+		}
+		if snap.BodyErr != nil {
+			return fmt.Sprintf(leftOutUnfinished, fetchFailWords(snap.BodyErr))
 		}
 		if s >= 200 && s < 300 {
 			if len(strings.TrimSpace(string(snap.Body))) == 0 {
@@ -89,7 +188,10 @@ func WebPageProblem(snap *HTTPSnapshot) string {
 		if loc == "" {
 			return leftOutStatus(s)
 		}
-		return fmt.Sprintf(leftOutRedirect, loc)
+		if t := redirectTarget(loc); t != "" {
+			return fmt.Sprintf(leftOutRedirect, t)
+		}
+		return leftOutRedirectOdd
 	}
 	return leftOutStatus(s)
 }
@@ -105,19 +207,12 @@ func (s *Store) InsertLeftOut(l *LeftOut) error {
 	return err
 }
 
-// ListLeftOut is every address left out, the latest per address and port
-// across all scans, newest first (as ListUnidentifiedResults). One a later
-// scan listed (it now answers with a page) isn't shown.
-func (s *Store) ListLeftOut() ([]*LeftOut, error) {
-	rows, err := s.db.Query(`
-		SELECT id, scan_id, host, hostname, port, url, reason, created_at
-		FROM (
-			SELECT *, ROW_NUMBER() OVER (PARTITION BY host, port ORDER BY created_at DESC, rowid DESC) AS rn
-			FROM scan_left_out
-		) l
-		WHERE rn = 1 AND NOT EXISTS (
-			SELECT 1 FROM scan_results r WHERE r.host = l.host AND r.port = l.port AND r.created_at > l.created_at)
-		ORDER BY created_at DESC, host, port`)
+// ListLeftOut is one scan's addresses left out, one row per address, port
+// and path (a file's sites behind one proxy differ only by path), by host
+// and port. They go when the scan is deleted, as its results do.
+func (s *Store) ListLeftOut(scanID string) ([]*LeftOut, error) {
+	rows, err := s.db.Query(`SELECT id, scan_id, host, hostname, port, url, reason, created_at
+		FROM scan_left_out WHERE scan_id = ?`, scanID)
 	if err != nil {
 		return nil, err
 	}
@@ -130,5 +225,29 @@ func (s *Store) ListLeftOut() ([]*LeftOut, error) {
 		}
 		out = append(out, l)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		a, b := out[i], out[j]
+		if ka, kb := sortKeyForIP(a.Host), sortKeyForIP(b.Host); ka != kb {
+			return ka < kb
+		}
+		if a.Host != b.Host {
+			return a.Host < b.Host
+		}
+		if a.Port != b.Port {
+			return a.Port < b.Port
+		}
+		return a.URL < b.URL
+	})
+	return out, nil
+}
+
+// CountLeftOut is how many addresses a scan left out (its results page
+// says so, with a link to Diagnostics).
+func (s *Store) CountLeftOut(scanID string) (int, error) {
+	var n int
+	err := s.db.QueryRow(`SELECT COUNT(*) FROM scan_left_out WHERE scan_id = ?`, scanID).Scan(&n)
+	return n, err
 }

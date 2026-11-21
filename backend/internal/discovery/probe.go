@@ -225,16 +225,15 @@ func httpGetProbe(ctx context.Context, host string, port int, path string, tlsOn
 	}
 	defer resp.Body.Close()
 
-	body, err := io.ReadAll(io.LimitReader(resp.Body, httpBodyReadCap))
-	if err != nil {
-		// Body read may fail partway through; the headers and status we
-		// already have are still useful to detectors.
-		body = nil
-	}
+	// The body read may fail partway through: what arrived is kept, and the
+	// failure with it (BodyErr), so it is said as a page that didn't finish
+	// loading, never as an empty one.
+	body, berr := io.ReadAll(io.LimitReader(resp.Body, httpBodyReadCap))
 	snap := &HTTPSnapshot{
 		Status:  resp.StatusCode,
 		Headers: make(map[string]string, len(resp.Header)),
 		Body:    body,
+		BodyErr: berr,
 	}
 	for k, v := range resp.Header {
 		if len(v) > 0 {

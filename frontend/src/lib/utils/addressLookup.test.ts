@@ -140,15 +140,15 @@ describe('the status line: an icon HOPS could not use', () => {
   const base: LookupResult = { host: 'box.example.lan', reached: true, name: 'Box', nameSource: 'title' };
   it('unfetched', () => {
     expect(lookupMessage({ ...base, iconProblem: 'unfetched' }, { name: true, icon: false })).toBe(
-      "Name filled in from the page title. Couldn't get this site's icon, so HOPS couldn't use it."
+      "Name filled in from the page title. This site has no icon HOPS can use. Choose one with Choose an icon, then Browse."
     );
   });
   it('unreadable', () => {
     expect(lookupMessage({ ...base, iconProblem: 'unreadable' }, { name: true, icon: false })).toBe(
-      "Name filled in from the page title. This site's icon couldn't be read."
+      "Name filled in from the page title. This site has no icon HOPS can use. Choose one with Choose an icon, then Browse."
     );
     expect(lookupMessage({ ...base, nameSource: 'host', nameDetail: 'box.example.lan', iconProblem: 'unreadable' }, { name: true, icon: false })).toBe(
-      "Reached box.example.lan but didn't recognise it — name filled in from its host name, box.example.lan. This site's icon couldn't be read."
+      "Reached box.example.lan but didn't recognise it — name filled in from its host name, box.example.lan. This site has no icon HOPS can use. Choose one with Choose an icon, then Browse."
     );
   });
   it('absent: nothing said about the icon', () => {

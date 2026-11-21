@@ -331,8 +331,8 @@ background picker and message in HOPS look and read the same.
 - **Only things you can open.** Discovery lists only web pages and sign-in
   pages, from a scan or from your file. An address that answers with
   anything else (an error, data such as JSON, or not as a web page at all)
-  isn't listed: **Settings › Discovery › Diagnostics** shows each one under
-  **Not listed**, with why.
+  isn't listed. The scan's results say how many, and **Settings › Discovery ›
+  Diagnostics** shows each one under **Not listed**, with why.
 - **Discovery recognises HOPS and PiGallery2,** on any port, and
   **Immich** by its own answer. A site behind a sign-in or error page is named after its host,
   never after the error (such as *401 Authorization Required*).

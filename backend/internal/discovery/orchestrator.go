@@ -622,6 +622,7 @@ func newHostProbe(host string, timeout time.Duration) *Probe {
 		Host:          host,
 		HTTPResponses: make(map[int]*HTTPSnapshot),
 		plainHTTP:     make(map[int]bool),
+		rootErr:       make(map[int]error),
 	}
 	probe.HTTP = cachedProbeHTTP(func(c context.Context, port int, path string, tlsOn bool) (*HTTPSnapshot, error) {
 		return httpGetProbe(c, host, port, path, tlsOn, timeout)
@@ -694,6 +695,7 @@ func (o *Orchestrator) probeHost(ctx context.Context, scanID, host string, ports
 		port  int
 		snap  *HTTPSnapshot
 		plain bool // TLS-expected port that only answered plain HTTP
+		err   error
 	}
 	const perHostPortConcurrency = 8
 	portSem := make(chan struct{}, perHostPortConcurrency)
@@ -721,7 +723,7 @@ func (o *Orchestrator) probeHost(ctx context.Context, scanID, host string, ports
 			if err != nil {
 				// TCP open but HTTP failed — still record as open
 				// so TCP-only or port-based detectors can match.
-				hitsCh <- portHit{port: p, snap: nil}
+				hitsCh <- portHit{port: p, snap: nil, err: err}
 				return
 			}
 			hitsCh <- portHit{port: p, snap: snap, plain: plain}
@@ -734,6 +736,8 @@ func (o *Orchestrator) probeHost(ctx context.Context, scanID, host string, ports
 		probe.OpenPorts = append(probe.OpenPorts, h.port)
 		if h.snap != nil {
 			probe.HTTPResponses[h.port] = h.snap
+		} else if h.err != nil {
+			probe.rootErr[h.port] = h.err
 		}
 		if h.plain {
 			probe.plainHTTP[h.port] = true

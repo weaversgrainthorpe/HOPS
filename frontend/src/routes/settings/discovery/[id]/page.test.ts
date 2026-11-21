@@ -94,6 +94,34 @@ describe('discovery row icons', () => {
   });
 });
 
+// Task 114: answers that weren't web pages are counted on the scan's page, in one calm information
+// line (never a warning) that links to them in Diagnostics › Not listed; a count that couldn't be read
+// is said.
+describe('discovery results: answers not listed', () => {
+  const scan = { id: 's1', createdAt: '2026-11-12T10:00:00Z', cidr: '192.0.2.0/24', intensity: 'normal', state: 'complete', progressTotal: 1, progressDone: 1 };
+  it('says how many, with a link to that scan in Diagnostics', async () => {
+    m.getScan.mockResolvedValue({ scan, results: [], recentHosts: [], phase: '', warnings: [], leftOutCount: 37 });
+    render(Page);
+    const note = await screen.findByTestId('left-out-note');
+    expect(note.classList.contains('tone-info')).toBe(true);
+    expect(note.getAttribute('role')).toBe('status');
+    expect(note.textContent).toMatch(/37 other answers weren't web pages, so they aren't listed\.\s*See them in Discovery › Diagnostics\./);
+    expect(within(note).getByRole('link', { name: 'Discovery › Diagnostics' }).getAttribute('href')).toBe('/settings/discovery/diagnostics?scan=s1#not-listed');
+  });
+  it('says nothing when none were left out', async () => {
+    m.getScan.mockResolvedValue({ scan, results: [], recentHosts: [], phase: '', warnings: [], leftOutCount: 0 });
+    render(Page);
+    await screen.findAllByText(/192\.0\.2\.0\/24/);
+    expect(screen.queryByTestId('left-out-note')).toBeNull();
+  });
+  it("a count that couldn't be read is said, with Retry", async () => {
+    m.getScan.mockResolvedValue({ scan, results: [], recentHosts: [], phase: '', warnings: [], leftOutError: "Couldn't count the answers that weren't web pages: busy. Reload the page." });
+    render(Page);
+    expect(await screen.findByText(/Couldn't count the answers that weren't web pages: busy/)).toBeInTheDocument();
+    expect(screen.queryByTestId('left-out-note')).toBeNull();
+  });
+});
+
 // Recognising apps by their icon was removed (3.2): rows carry no icon-match notes or Recognise this
 // icon…. A site with no icon is normal (Task 114): no row says its icon couldn't be read; the blank
 // placeholder says "This site has no icon" on hover and to a screen reader.
@@ -116,7 +144,7 @@ describe('discovery rows: site icons', () => {
     expect(container.textContent).not.toMatch(/Matched by its icon|Icon not checked|couldn't be read|icon couldn't/);
     const cells = Array.from(container.querySelectorAll('[data-testid="row-icon"]'));
     const placeholder = within(cells[0] as HTMLElement).getByRole('img', { name: 'This site has no icon' });
-    expect(placeholder.getAttribute('title')).toBe('This site has no icon');
+    expect(placeholder.getAttribute('title')).toBeNull(); // rulebook 33: the HOPS hover card, never a native title
     expect(within(cells[1] as HTMLElement).queryByRole('img', { name: 'This site has no icon' })).toBeNull();
     expect(cells[1].querySelector('img.row-icon')).not.toBeNull();
   });

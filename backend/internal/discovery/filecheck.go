@@ -319,7 +319,7 @@ func (fc fileClients) fetch(ctx context.Context, raw string) fileAnswer {
 				// The address answered (a redirect); where it sends
 				// visitors didn't. Its answer is the redirect.
 				next, _ := url.Parse(cur)
-				prev.state, prev.errText = FileCheckError, "Sends visitors to "+next.Host+", which didn't answer ("+why+")"
+				prev.state, prev.errText = FileCheckError, "Sends visitors to "+capText(next.Host, maxTargetLen)+", which didn't answer ("+why+")"
 				return *prev
 			}
 			return fileAnswer{state: FileCheckNoAnswer, errText: why}
@@ -345,7 +345,7 @@ func (fc fileClients) fetch(ctx context.Context, raw string) fileAnswer {
 			if ctx.Err() != nil {
 				return fileAnswer{state: FileCheckNoAnswer, cut: true}
 			}
-			ans.state, ans.errText = FileCheckError, "Sends visitors to "+next.Hostname()+", which couldn't be looked up"
+			ans.state, ans.errText = FileCheckError, "Sends visitors to "+capText(next.Hostname(), maxTargetLen)+", which couldn't be looked up"
 			return ans
 		}
 		if !home {
@@ -355,7 +355,7 @@ func (fc fileClients) fetch(ctx context.Context, raw string) fileAnswer {
 		if !sameHost(final, next) {
 			// Still at home, but another machine: not followed. The address
 			// answered; its answer is the redirect.
-			ans.errText = fmt.Sprintf(otherAddressText, next.Host)
+			ans.errText = fmt.Sprintf(otherAddressText, capText(next.Host, maxTargetLen))
 			return ans
 		}
 		next.User, next.Fragment = nil, ""
@@ -733,7 +733,11 @@ func (r *fileCheckRun) leaveOut(a FileAddress, scheme, why string) {
 func (r *fileCheckRun) record(a FileAddress, ans fileAnswer, count bool) {
 	answered := ""
 	if ans.final != nil {
-		answered = ans.final.String()
+		// Where it answered, without the part after "?" (a redirect's
+		// query may carry a token): never stored (Task 113, 114).
+		at := *ans.final
+		at.RawQuery, at.ForceQuery, at.User, at.Fragment = "", false, nil, ""
+		answered = at.String()
 	}
 	if err := r.o.store.recordFileCheck(a, ans.state, ans.status, answered, ans.errText); err != nil {
 		r.saveFailed(err)
@@ -796,29 +800,24 @@ func (r *fileCheckRun) emit(ctx context.Context, a FileAddress, scheme string, a
 		DetectorID: FileSiteDetectorID, Confidence: ConfidenceMedium, Category: CategoryOther,
 		SuggestedURL: site, CurateState: CuratePending, RawFingerprint: fp,
 	}
-	if ans.errText != "" {
-		fp["error"] = ans.errText
-		res.SuggestedDesc = ans.errText
-	}
-	if ans.snap == nil {
-		res.SuggestedName, _, _ = TileName(NameInputs{Host: a.Host, Port: res.Port})
-	} else {
-		ictx, cancel := context.WithTimeout(ctx, LookupTimeout)
-		lr := LookupResult{Host: a.Host}
-		favicon, hp := identifyPage(ictx, &lr, u, ans.snap, ans.final, r.clients.follow, r.clients.noRedirect, LookupDeps{Detectors: r.dets})
-		cancel()
-		res.SuggestedName = lr.Name
-		if hp != nil {
-			res.DetectorID, res.SuggestedIcon = hp.id, hp.icon
-			if hp.category != "" {
-				res.Category = hp.category
-			}
-			if hp.confidence != "" {
-				res.Confidence = hp.confidence
-			}
-		} else if favicon != "" {
-			fp["favicon_data_url"] = favicon
+	// Only a page is a row (pageProblem is ""), so the answer always has a
+	// page and no failure text.
+	ictx, cancel := context.WithTimeout(ctx, LookupTimeout)
+	lr := LookupResult{Host: a.Host}
+	favicon, hp := identifyPage(ictx, &lr, u, ans.snap, ans.final, r.clients.follow, r.clients.noRedirect, LookupDeps{Detectors: r.dets})
+	cancel()
+	res.SuggestedName = lr.Name
+	fp["nameSource"] = lr.NameSource // Create detector seeds a title signature only from a real title
+	if hp != nil {
+		res.DetectorID, res.SuggestedIcon = hp.id, hp.icon
+		if hp.category != "" {
+			res.Category = hp.category
 		}
+		if hp.confidence != "" {
+			res.Confidence = hp.confidence
+		}
+	} else if favicon != "" {
+		fp["favicon_data_url"] = favicon
 	}
 	if err := r.o.store.InsertResult(res); err != nil {
 		slog.Error("discovery: failed to persist result", "component", "discovery", "scan_id", r.scanID, "error", err)

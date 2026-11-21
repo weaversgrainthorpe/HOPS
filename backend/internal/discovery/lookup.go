@@ -417,10 +417,17 @@ func lookupFetchAccept(ctx context.Context, client *http.Client, raw string, max
 	}
 	defer resp.Body.Close()
 	body, err := io.ReadAll(io.LimitReader(resp.Body, max))
+	var bodyErr error
 	if err != nil {
-		return nil, nil, fmt.Errorf("the page could not be read: %w", err) // worded by lookupErrorText
+		// A page that stopped partway keeps what arrived, with the failure
+		// (BodyErr), so it is judged on that and never called empty. A
+		// picture must arrive whole.
+		if accept != acceptPage || len(body) == 0 {
+			return nil, nil, fmt.Errorf("the page could not be read: %w", err) // worded by lookupErrorText
+		}
+		bodyErr = err
 	}
-	snap := &HTTPSnapshot{Status: resp.StatusCode, Headers: make(map[string]string, len(resp.Header)), Body: body}
+	snap := &HTTPSnapshot{Status: resp.StatusCode, Headers: make(map[string]string, len(resp.Header)), Body: body, BodyErr: bodyErr}
 	if resp.TLS != nil && len(resp.TLS.PeerCertificates) > 0 {
 		cert := resp.TLS.PeerCertificates[0]
 		snap.TLSCertCN, snap.TLSCertSANs = cert.Subject.CommonName, cert.DNSNames
@@ -594,12 +601,14 @@ func TidyTitle(t string) string {
 
 // NameFromHostname: an IP address as it is; otherwise the first label after a
 // leading "www.", spelt as the host spells it ("home_assistant.internal" →
-// "home_assistant", "www.google.com" → "google"; Task 114).
+// "home_assistant", "www.google.com" → "google"; Task 114). A punycode name
+// is shown as its letters (xn--mnchen-3ya.lan → "münchen").
 func NameFromHostname(host string) string {
 	h := strings.TrimSuffix(host, ".")
 	if _, ok := netguard.ParseIP(strings.ToLower(h)); ok || strings.Contains(h, ":") {
 		return host
 	}
+	h = displayHost(h)
 	if len(h) > 4 && strings.EqualFold(h[:4], "www.") {
 		h = h[4:]
 	}

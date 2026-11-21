@@ -18,6 +18,7 @@
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import Icon from '@iconify/svelte';
+  import { hoverCard } from '$lib/utils/hoverCard';
   import Button from '$lib/components/shared/Button.svelte';
   import { isAuthenticated, waitForAuthChecked } from '$lib/stores/auth';
   import { isValidUrl } from '$lib/utils/url';
@@ -40,7 +41,7 @@
     discoveryCategories, loadDiscoveryCategories, categoryOptions, categoryShown, noteWithoutChoice, DISCOVERY_FIRST_CATEGORY_IDS, OTHER_CATEGORY
   } from '$lib/settings/discoveryCategories';
   import { promotableRows, hiddenTickedCount, hiddenTickedMessage, untickUnchangedDefaults } from '$lib/settings/discoverySelection';
-  import { rowIcon, draftIcon, draftFromOverrides, rowEntry, draftFromEntry, rowOverrides, vanishedRows, vanishedMessage, SITE_NO_ICON, type RowDraft } from '$lib/settings/discoveryRowTile';
+  import { rowIcon, draftIcon, draftFromOverrides, rowEntry, draftFromEntry, rowOverrides, vanishedRows, vanishedMessage, SITE_NO_ICON, titleSignature, type RowDraft } from '$lib/settings/discoveryRowTile';
   import EntryEditModal from '$lib/components/admin/EntryEditModal.svelte';
   import { isFileScan, isFileRow, fileRowAddress, addresses, NOTHING_CHECKED, SCAN_KIND, progressText, deleteScanQuestion } from '$lib/settings/fileSites';
   import { NO_REASON, NO_REASON_SHORT } from '$lib/utils/errors';
@@ -54,6 +55,10 @@
   let phase = $state('');
   let progressOf = $state('');
   let warnings = $state<string[]>([]);
+  // Answers that weren't web pages, so aren't listed (Task 114): their count, and a link to them in
+  // Diagnostics › Not listed. A count that couldn't be read is said, never as none.
+  let leftOutCount = $state(0);
+  let leftOutError = $state('');
   // Cursor for delta polling. After each successful poll, set to the
   // max createdAt seen so far; the next poll only fetches rows
   // at or after this (the server is inclusive: one-second timestamps; rows we already have are skipped by id). Cleared when navigating to a different
@@ -290,6 +295,8 @@
       phase = data.phase ?? '';
       progressOf = data.progressOf ?? '';
       warnings = data.warnings ?? [];
+      leftOutCount = data.leftOutCount ?? 0;
+      leftOutError = data.leftOutError ?? '';
 
       hydrateDrafts();
 
@@ -497,7 +504,7 @@
       paths: [],
       urlPath: '',
       bodyContains: [],
-      titleContains: r.suggestedName ? [r.suggestedName] : [],
+      titleContains: titleSignature(r),
       headerKeys,
       bodyPatterns: [],
       titlePatterns: [],
@@ -914,6 +921,18 @@
       </div>
     {/if}
 
+    {#if leftOutError}
+      <LoadError what="the count of answers that weren't web pages" error={leftOutError} whole onretry={retryLoad} />
+    {:else if leftOutCount > 0}
+      <p class="status-banner boxed tone-info left-out-note" role="status" data-testid="left-out-note">
+        <Icon icon="mdi:information-outline" width="20" />
+        <span>
+          {leftOutCount} other answer{leftOutCount === 1 ? " wasn't a web page, so it isn't" : "s weren't web pages, so they aren't"} listed.
+          See {leftOutCount === 1 ? 'it' : 'them'} in <a href={`/settings/discovery/diagnostics?scan=${encodeURIComponent(scan.id)}#not-listed`}>Discovery › Diagnostics</a>.
+        </span>
+      </p>
+    {/if}
+
     {#if finished}
       {#if diffError}
         <div class="alert-error diff-error" role="alert" data-testid="diff-error">
@@ -1076,13 +1095,13 @@
               <!-- Exactly the icon the tile gets (the tile dialog's lookup rule, or the one chosen for the row). -->
               <td class="icon-cell" data-testid="row-icon" data-icon={shown.icon ?? ''} data-icon-url={shown.iconUrl ?? ''}>
                 {#if shown.noIcon}
-                  <span class="muted small" title="No icon: the tile shows its name only">—</span>
+                  <span class="muted small" role="img" aria-label="No icon: the tile shows its name only" use:hoverCard={{ name: 'No icon: the tile shows its name only' }}>—</span>
                 {:else if shown.iconUrl}
                   <img src={iconSrc(shown.iconUrl)} alt="" class="row-icon" loading="lazy" decoding="async" />
                 {:else if shown.icon}
                   <Icon icon={shown.icon} width="24" />
                 {:else}
-                  <span class="no-site-icon" role="img" aria-label={SITE_NO_ICON} title={SITE_NO_ICON}><Icon icon="mdi:application-outline" width="24" class="muted-icon" /></span>
+                  <span class="no-site-icon" role="img" aria-label={SITE_NO_ICON} use:hoverCard={{ name: SITE_NO_ICON }}><Icon icon="mdi:application-outline" width="24" class="muted-icon" /></span>
                 {/if}
               </td>
               <td class:mono={!isFileRow(r)}>

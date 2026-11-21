@@ -219,17 +219,51 @@ func (r *Router) handleDiscoveryDiagnostics(w http.ResponseWriter, req *http.Req
 	} else {
 		out["summary"] = summary
 	}
-	// Task 114: addresses that answered without a web page, so weren't
-	// listed, each with why.
-	left, err := r.discoveryStore.ListLeftOut()
+	// Task 114: one scan's addresses that answered without a web page, so
+	// weren't listed, each with why: ?scan=<id>, else the newest scan.
+	r.diagnosticsLeftOut(req.URL.Query().Get("scan"), out)
+	writeJSON(w, out)
+}
+
+// diagnosticsLeftOut adds leftOutScan and leftOut (or leftOutError, never an
+// empty list in its place) for scanID, or for the newest scan when it is "".
+// No scan at all gives neither: the page says there is none yet.
+func (r *Router) diagnosticsLeftOut(scanID string, out map[string]interface{}) {
+	const next = "Reload the page; if it keeps happening, see Settings › Logs."
+	var scan *discovery.Scan
+	if scanID == "" {
+		scans, err := r.discoveryStore.ListScans()
+		if err != nil {
+			slog.Error("discovery: failed to list scans for diagnostics", "component", "discovery", "error", err)
+			out["leftOutError"] = plainFailureNext("Couldn't load the addresses that weren't listed", err, next)
+			return
+		}
+		if len(scans) == 0 {
+			return
+		}
+		scan = scans[0]
+	} else {
+		sc, err := r.discoveryStore.GetScan(scanID)
+		if errors.Is(err, sql.ErrNoRows) {
+			out["leftOutError"] = "That scan is no longer there, so its addresses that weren't listed can't be shown. Open another scan from Settings › Discovery."
+			return
+		}
+		if err != nil {
+			slog.Error("discovery: failed to get scan for diagnostics", "component", "discovery", "scan_id", scanID, "error", err)
+			out["leftOutError"] = plainFailureNext("Couldn't load the addresses that weren't listed", err, next)
+			return
+		}
+		scan = sc
+	}
+	out["leftOutScan"] = scan
+	left, err := r.discoveryStore.ListLeftOut(scan.ID)
 	if err != nil {
 		slog.Error("discovery: failed to list the addresses left out",
-			"component", "discovery", "error", err)
-		out["leftOutError"] = plainFailureNext("Couldn't load the addresses that weren't listed", err, "Reload the page; if it keeps happening, see Settings › Logs.")
-	} else {
-		out["leftOut"] = left
+			"component", "discovery", "scan_id", scan.ID, "error", err)
+		out["leftOutError"] = plainFailureNext("Couldn't load the addresses that weren't listed", err, next)
+		return
 	}
-	writeJSON(w, out)
+	out["leftOut"] = left
 }
 
 // handleListScans: GET /api/discovery/scans
@@ -335,7 +369,7 @@ func (r *Router) handleGetScan(w http.ResponseWriter, req *http.Request, scanID 
 		writeAPIError(w, ae)
 		return
 	}
-	writeJSON(w, map[string]interface{}{
+	resp := map[string]interface{}{
 		"scan":    scan,
 		"results": results,
 		// Old scans only (before 3.2): rows the scan removed because the same
@@ -347,7 +381,16 @@ func (r *Router) handleGetScan(w http.ResponseWriter, req *http.Request, scanID 
 		"phase":       r.discoveryOrch.Phase(scanID),
 		"progressOf":  r.discoveryOrch.ProgressOf(scanID),
 		"warnings":    r.discoveryOrch.Warnings(scanID),
-	})
+	}
+	// Task 114: how many answers weren't web pages, so the page says so and
+	// links to Diagnostics. A count that can't be read is said, never 0.
+	if n, err := r.discoveryStore.CountLeftOut(scanID); err != nil {
+		slog.Error("discovery: failed to count the addresses left out", "component", "discovery", "scan_id", scanID, "error", err)
+		resp["leftOutError"] = plainFailureNext("Couldn't count the answers that weren't web pages", err, "Reload the page; if it keeps happening, see Settings › Logs.")
+	} else {
+		resp["leftOutCount"] = n
+	}
+	writeJSON(w, resp)
 }
 
 // handleCancelScan: POST /api/discovery/scans/{id}/cancel

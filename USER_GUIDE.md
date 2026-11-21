@@ -2838,13 +2838,18 @@ file**, and offer **Check again** instead of **Re-scan**.
   server header, HTTP status and site icon (the small picture a site shows
   in the browser tab). Many sites have no icon: their row shows a plain
   placeholder, which says "This site has no icon" when you point at it.
-- **Not listed**: every address that answered a scan or a check of your
-  file, but not with a web page you can open, one row per address and port,
-  with why: for example "Answered, but not with a web page (405 Method Not
-  Allowed)" or "Answered with data, not a web page".
+- **Not listed (n)**: for one scan, every address that answered but not
+  with a web page you can open, one row per address, port and path, with
+  why: for example "Answered, but not with a web page (405 Method Not
+  Allowed)" or "Answered with data, not a web page". It starts folded:
+  click it to open it. It shows your newest scan; a scan's results page
+  says how many answers weren't web pages, and its **Discovery ›
+  Diagnostics** link opens this list for that scan. The list goes when you
+  delete its scan.
 
 Click **Create detector** on a row: the detector form opens filled in with
-the port, title and server, and the site icon as the detector's icon.
+the port, title (when the page has one) and server, and the site icon as
+the detector's icon.
 Adjust the signatures, save, and scan again: the next scan recognises it.
 
 ### Detectors

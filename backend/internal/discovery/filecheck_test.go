@@ -83,12 +83,15 @@ func closedPort(t *testing.T) int {
 	return p
 }
 
-// runFileCheckFor remembers addrs, runs a file check with paths and waits
-// for it to end.
-// leftOutOf is every address left out (Task 114), by its address as host:port.
+// leftOutOf is the last file check's addresses left out (Task 114), by
+// host:port.
 func leftOutOf(t *testing.T, store *Store) map[string]string {
 	t.Helper()
-	ls, err := store.ListLeftOut()
+	id, err := store.LastFileScanID()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ls, err := store.ListLeftOut(id)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -98,6 +101,9 @@ func leftOutOf(t *testing.T, store *Store) map[string]string {
 	}
 	return out
 }
+
+// runFileCheckFor remembers addrs, runs a file check with paths and waits
+// for it to end.
 
 func runFileCheckFor(t *testing.T, addrs []FileAddress, paths []string) (*Orchestrator, *Store, *Scan, []*Result) {
 	t.Helper()

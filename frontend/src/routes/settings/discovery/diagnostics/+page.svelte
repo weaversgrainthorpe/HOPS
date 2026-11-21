@@ -1,7 +1,9 @@
 <script lang="ts">
   import { formatCount } from '$lib/utils/formatCount';
   import { formatDate, dateStyle } from '$lib/utils/dateTime';
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
+  import { page } from '$app/state';
+  import { hoverCard } from '$lib/utils/hoverCard';
   import { goto } from '$app/navigation';
   import Icon from '@iconify/svelte';
   import Button from '$lib/components/shared/Button.svelte';
@@ -17,16 +19,30 @@
     type DiscoveryDetectorInput,
     type DetectionSummaryEntry,
     type DiscoveryLeftOut,
+    type DiscoveryScan,
   } from '$lib/utils/api';
   import DetectorEditModal from '$lib/components/admin/DetectorEditModal.svelte';
-  import { SITE_NO_ICON } from '$lib/settings/discoveryRowTile';
+  import { SITE_NO_ICON, titleSignature } from '$lib/settings/discoveryRowTile';
 
   let unidentified = $state<DiscoveryResult[]>([]);
   let summary = $state<DetectionSummaryEntry[]>([]);
   let summaryError = $state('');
   // Addresses that answered a scan without a web page, so weren't listed (Task 114), each with why.
   let leftOut = $state<DiscoveryLeftOut[]>([]);
+  let leftOutScan = $state<DiscoveryScan | null>(null);
   let leftOutError = $state('');
+  // Folded until clicked; open when the page is opened at #not-listed (a scan's results page links there).
+  let notListedOpen = $state(false);
+
+  /** A file's site's path ("/grafana/"), shown under its address: two sites behind one proxy differ by it. */
+  function leftOutPath(l: DiscoveryLeftOut): string {
+    try {
+      const p = new URL(l.url ?? '').pathname;
+      return p && p !== '/' ? p : '';
+    } catch {
+      return '';
+    }
+  }
   let loading = $state(true);
   let loadError = $state('');
   let bootstrapSeed = $state<DiscoveryDetector | null>(null);
@@ -45,6 +61,11 @@
       return;
     }
     await refresh();
+    if (page.url.hash === '#not-listed' && leftOutScan) {
+      notListedOpen = true;
+      await tick();
+      document.getElementById('not-listed')?.scrollIntoView({ block: 'start' });
+    }
   });
 
   async function refresh() {
@@ -52,13 +73,14 @@
     loadError = '';
     try {
       const [resp, names] = await Promise.all([
-        getDiagnostics(),
+        getDiagnostics(page.url.searchParams.get('scan') ?? undefined),
         listDetectors().then((d) => ({ ok: true as const, d }), (e) => ({ ok: false as const, e })),
       ]);
       unidentified = resp?.unidentified ?? [];
       summary = resp?.summary ?? [];
       summaryError = resp?.summaryError ?? '';
       leftOut = resp?.leftOut ?? [];
+      leftOutScan = resp?.leftOutScan ?? null;
       leftOutError = resp?.leftOutError ?? '';
       if (names.ok) {
         detectorNames = Object.fromEntries((names.d?.detectors ?? []).map((d) => [d.id, d.name]));
@@ -93,7 +115,7 @@
       paths: [],
       urlPath: '',
       bodyContains: [],
-      titleContains: r.suggestedName ? [r.suggestedName] : [],
+      titleContains: titleSignature(r),
       headerKeys,
       bodyPatterns: [],
       titlePatterns: [],
@@ -147,8 +169,9 @@
     matched across all your scans — to check HOPS recognises what you
     expect. <b>Unrecognised services</b> lists web pages no detector
     matched; click <b>Create detector</b> on a row to start a new
-    detector from what HOPS saw. <b>Not listed</b> shows addresses that
-    answered but aren't web pages you can open, and why.
+    detector from what HOPS saw. <b>Not listed</b> shows, for one scan,
+    the addresses that answered but aren't web pages you can open, and why:
+    click it to open it.
   </p>
   <p class="lede-aside">
     <b>A note about titles:</b> some services (Uptime Kuma is the classic)
@@ -233,7 +256,7 @@
               {#if faviconURL(r)}
                 <img src={faviconURL(r)} alt="" width="22" height="22" onerror={(e) => ((e.currentTarget as HTMLImageElement).style.display = 'none')} />
               {:else}
-                <span class="no-site-icon" role="img" aria-label={SITE_NO_ICON} title={SITE_NO_ICON}><Icon icon="mdi:help-circle-outline" width="22" /></span>
+                <span class="no-site-icon" role="img" aria-label={SITE_NO_ICON} use:hoverCard={{ name: SITE_NO_ICON }}><Icon icon="mdi:help-circle-outline" width="22" /></span>
               {/if}
             </td>
             <td>
@@ -257,46 +280,58 @@
       {/if}
     </section>
 
-    <!-- Section 3: answered, but not a web page (Task 114) -->
-    <section class="section">
-      <h3 class="sub-title">Not listed</h3>
+    <!-- Section 3: answered, but not a web page (Task 114): one scan's (?scan=, else the newest),
+         folded, with its count. -->
+    <section class="section" id="not-listed">
       {#if leftOutError}
+        <h3 class="sub-title">Not listed</h3>
         <LoadError what="the addresses that weren't listed" error={leftOutError} whole onretry={refresh} />
-      {:else if leftOut.length === 0}
-        <EmptyState icon="mdi:check-circle-outline">
-          No addresses left out yet. When a scan finds something that answers but isn't a web page you
-          can open (a device's data port, for example), it is listed here with the reason.
-        </EmptyState>
+      {:else if !leftOutScan}
+        <h3 class="sub-title">Not listed</h3>
+        <EmptyState icon="mdi:radar">No scans yet. Start one with <b>New scan</b> (<a href="/settings/discovery">Settings › Discovery</a>).</EmptyState>
       {:else}
-        <p class="count">
-          {leftOut.length} address{leftOut.length === 1 ? '' : 'es'} answered, but not with a web page you
-          can open, so Discovery didn't list {leftOut.length === 1 ? 'it' : 'them'}.
-        </p>
-        <div class="table-scroll"><table class="data-table diag left-out">
-          <thead>
-            <tr>
-              <th>Address</th>
-              <th>Port</th>
-              <th>Why it isn't listed</th>
-              <th>Last seen</th>
-            </tr>
-          </thead>
-          <tbody>
-            {#each leftOut as l (l.id)}
-              <tr>
-                <td>
-                  <div class="mono">{l.host}</div>
-                  {#if l.hostname && l.hostname !== l.host}
-                    <div class="hostname mono">{l.hostname}</div>
-                  {/if}
-                </td>
-                <td class="mono">{l.port}</td>
-                <td>{l.reason}</td>
-                <td class="muted small">{fmtTime(l.createdAt)}</td>
-              </tr>
-            {/each}
-          </tbody>
-        </table></div>
+        <details class="not-listed" bind:open={notListedOpen} data-testid="not-listed">
+          <summary><h3 class="sub-title">Not listed ({formatCount(leftOut.length)})</h3></summary>
+          <p class="count">
+            From the {leftOutScan.intensity === 'file' ? 'check of your file' : 'scan'} of {fmtTime(leftOutScan.createdAt)}{leftOutScan.intensity === 'file' ? '' : ` (${leftOutScan.label || leftOutScan.cidr})`}.
+            {#if leftOut.length > 0}
+              {leftOut.length} address{leftOut.length === 1 ? '' : 'es'} answered, but not with a web page you
+              can open, so Discovery didn't list {leftOut.length === 1 ? 'it' : 'them'}.
+            {/if}
+          </p>
+          {#if leftOut.length === 0}
+            <EmptyState icon="mdi:check-circle-outline">
+              Nothing was left out of this scan: everything that answered was a web page you can open.
+            </EmptyState>
+          {:else}
+            <div class="table-scroll"><table class="data-table diag left-out">
+              <thead>
+                <tr>
+                  <th>Address</th>
+                  <th>Port</th>
+                  <th>Why it isn't listed</th>
+                </tr>
+              </thead>
+              <tbody>
+                {#each leftOut as l (l.id)}
+                  <tr>
+                    <td>
+                      <div class="mono">{l.host}</div>
+                      {#if l.hostname && l.hostname !== l.host}
+                        <div class="hostname mono">{l.hostname}</div>
+                      {/if}
+                      {#if leftOutPath(l)}
+                        <div class="hostname mono">{leftOutPath(l)}</div>
+                      {/if}
+                    </td>
+                    <td class="mono">{l.port}</td>
+                    <td>{l.reason}</td>
+                  </tr>
+                {/each}
+              </tbody>
+            </table></div>
+          {/if}
+        </details>
       {/if}
     </section>
   {/if}
@@ -322,6 +357,9 @@
 
 
   .section { margin-bottom: 2rem; }
+  /* Not listed starts folded (the shared details look: OtherRestartWays); its heading is the summary. */
+  .not-listed summary { cursor: pointer; color: var(--accent-text); }
+  .not-listed summary .sub-title { display: inline; }
 
   /* table.summary and table.diag chrome ship from .data-table in app.css.
      Only the size-specific tweaks remain. */
