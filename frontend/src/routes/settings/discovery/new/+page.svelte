@@ -57,23 +57,26 @@
     if (labelParam) label = labelParam;
 
     // Only fall back to suggesting a CIDR if the user landed here
-    // without any pre-fill and we have nothing seeded.
-    if (targets.length === 0) {
-      try {
-        const { cidr: suggested } = await suggestDiscoveryCIDR();
+    // without any pre-fill and we have nothing seeded. The same answer gives the gateway every scan
+    // also checks (Task 116), so the count includes it; asked for either way.
+    const seeded = targets.length > 0;
+    try {
+      const { cidr: suggested, gateway: gw } = await suggestDiscoveryCIDR();
+      gateway = gw ?? '';
+      if (!seeded) {
         if (suggested) targets = [suggested];
         // Empty `suggested` is a normal outcome (no obvious LAN
         // subnet found from /proc/net/route) — leave the chip-list
         // empty, the form's placeholder text tells the admin what
         // to type.
-      } catch (e) {
-        // Don't block the form if the suggest API errored — the user
-        // can still type a CIDR — but surface a non-blocking toast
-        // so they understand WHY the field isn't pre-populated.
-        // SESSION_EXPIRED is handled globally; skip the toast for it.
-        if (!(e instanceof Error && e.message === 'SESSION_EXPIRED')) {
-          toast.warning("HOPS couldn't guess your home network's addresses. Type them in, e.g. 192.168.1.0/24.");
-        }
+      }
+    } catch (e) {
+      // Don't block the form if the suggest API errored — the user
+      // can still type a CIDR — but surface a non-blocking toast
+      // so they understand WHY the field isn't pre-populated.
+      // SESSION_EXPIRED is handled globally; skip the toast for it.
+      if (!seeded && !(e instanceof Error && e.message === 'SESSION_EXPIRED')) {
+        toast.warning("HOPS couldn't guess your home network's addresses. Type them in, e.g. 192.168.1.0/24.");
       }
     }
   });
@@ -195,17 +198,37 @@
     return true;
   }
 
-  const effectiveCount = $derived.by(() => {
+  const rangeSets = $derived.by(() => {
     const includes = new Set<number>();
     const excludes = new Set<number>();
     for (const t of targets) {
       const { exclude } = parseTarget(t);
       expandChip(t, exclude ? excludes : includes);
     }
+    return { includes, excludes };
+  });
+
+  const effectiveCount = $derived.by(() => {
     let count = 0;
-    for (const ip of includes) if (!excludes.has(ip)) count++;
+    for (const ip of rangeSets.includes) if (!rangeSets.excludes.has(ip)) count++;
     return count;
   });
+
+  // Task 116: every scan also checks this computer's gateway (usually the router), even outside the
+  // range, unless it is Listen only, covers only this computer (127.x), or skips the gateway with !.
+  let gateway = $state('');
+  const gatewayAdded = $derived.by(() => {
+    if (!gateway || intensity === 'passive' || effectiveCount === 0) return false;
+    const g = ipToInt(gateway);
+    if (isNaN(g) || rangeSets.excludes.has(g)) return false;
+    let onlyThisComputer = true;
+    for (const ip of rangeSets.includes) {
+      if (ip === g && !rangeSets.excludes.has(ip)) return false; // already in the range
+      if (!rangeSets.excludes.has(ip) && ip >>> 24 !== 127) onlyThisComputer = false;
+    }
+    return !onlyThisComputer;
+  });
+  const scanCount = $derived(effectiveCount + (gatewayAdded ? 1 : 0));
 
   function removeTarget(t: string) {
     targets = targets.filter((x) => x !== t);
@@ -332,7 +355,10 @@
         {:else if effectiveCount === 0}
           <div class="count-bad">The addresses to skip cover everything, so nothing would be scanned. Remove one that starts with !.</div>
         {:else}
-          <div class="count-good">{formatCount(effectiveCount)} address{effectiveCount === 1 ? '' : 'es'} will be scanned.</div>
+          <div class="count-good">
+            {formatCount(scanCount)} address{scanCount === 1 ? '' : 'es'} will be scanned{#if gatewayAdded}, including
+              this computer's gateway, {gateway} (usually your router), which is outside the range{/if}.
+          </div>
         {/if}
       {/if}
     </div>
@@ -356,8 +382,8 @@
           <input type="radio" bind:group={intensity} value="passive" />
           <div class="card-title"><Icon icon="mdi:ear-hearing" width="18" /> Listen only</div>
           <div class="card-body">
-            Finds devices that announce themselves on the network, and your
-            router's own page; misses everything else.
+            Finds devices that announce themselves on the network; misses
+            everything else.
           </div>
         </label>
         <label class="intensity-card" class:active={intensity === 'light'}>
@@ -386,7 +412,7 @@
     <div class="actions">
       <ActionButton action="cancel" onclick={() => goto('/settings/discovery')} />
       <Button type="submit" variant="primary" icon="mdi:radar" disabled={submitting || targets.length === 0 || effectiveCount === 0 || includeCount === 0}>
-        {submitting ? 'Starting…' : `Start scan (${formatCount(effectiveCount)} address${effectiveCount === 1 ? '' : 'es'})`}
+        {submitting ? 'Starting…' : `Start scan (${formatCount(scanCount)} address${scanCount === 1 ? '' : 'es'})`}
       </Button>
     </div>
   </form>

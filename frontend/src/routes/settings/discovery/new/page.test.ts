@@ -68,3 +68,48 @@ describe('New discovery scan: no home domain', () => {
     expect(m.createScan.mock.calls[0][0]).toEqual({ cidr: '192.0.2.0/24', intensity: 'light', label: 'Old' });
   });
 });
+
+// Task 116: the count includes this computer's gateway when the scan adds it (outside the range),
+// never for Listen only, a range that already has it, one that skips it with !, or one that covers
+// only this computer.
+describe('New discovery scan: the gateway in the count', () => {
+  const countText = async () => {
+    await waitFor(() => expect(document.querySelector('.count-good')).not.toBeNull());
+    return document.querySelector('.count-good')!.textContent!.replace(/\s+/g, ' ').trim();
+  };
+
+  it('outside the range: counted, and named', async () => {
+    m.suggestDiscoveryCIDR.mockResolvedValue({ cidr: '192.0.2.0/24', gateway: '192.168.1.1' });
+    render(Page);
+    await waitFor(async () =>
+      expect(await countText()).toBe(
+        "255 addresses will be scanned, including this computer's gateway, 192.168.1.1 (usually your router), which is outside the range.",
+      ),
+    );
+    expect(screen.getByRole('button', { name: 'Start scan (255 addresses)' })).toBeInTheDocument();
+  });
+
+  it('Listen only: not counted', async () => {
+    m.suggestDiscoveryCIDR.mockResolvedValue({ cidr: '192.0.2.0/24', gateway: '192.168.1.1' });
+    render(Page);
+    await waitFor(async () => expect(await countText()).toContain('255 addresses'));
+    await fireEvent.click(screen.getByRole('radio', { name: /Listen only/ }));
+    await waitFor(async () => expect(await countText()).toBe('254 addresses will be scanned.'));
+  });
+
+  it('in the range, skipped with !, or a range of this computer only: not counted', async () => {
+    for (const [targets, want] of [
+      ['192.168.1.0%2F24', '254 addresses will be scanned.'],
+      ['192.0.2.0%2F24,!192.168.1.1', '254 addresses will be scanned.'],
+      ['127.0.0.1', '1 address will be scanned.'],
+    ]) {
+      state.url = new URL(`http://localhost/settings/discovery/new?targets=${targets}&intensity=light`);
+      m.suggestDiscoveryCIDR.mockResolvedValue({ cidr: '192.0.2.0/24', gateway: '192.168.1.1' });
+      const r = render(Page);
+      await waitFor(() => expect(m.suggestDiscoveryCIDR).toHaveBeenCalled());
+      await waitFor(async () => expect(await countText()).toBe(want));
+      r.unmount();
+      m.suggestDiscoveryCIDR.mockClear();
+    }
+  });
+});

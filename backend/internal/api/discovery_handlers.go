@@ -1028,13 +1028,22 @@ func ensureUniqueDashboardPath(dashboards []interface{}, candidate string) strin
 	}
 }
 
-// handleSuggestCIDR: GET /api/discovery/suggest-cidr — picks a sensible
+// handleSuggestCIDR: GET /api/discovery/suggest-cidr — also gives the
+// gateway a scan adds (gateway), when there is one. It picks a sensible
 // default for the scan form by walking the host's interfaces and
 // returning the first RFC1918 IPv4 network that's bigger than /32.
 // Never auto-submits; just a helpful default.
 func (r *Router) handleSuggestCIDR(w http.ResponseWriter, _ *http.Request) {
 	cidr := suggestLocalCIDR()
-	writeJSON(w, map[string]interface{}{"cidr": cidr})
+	out := map[string]interface{}{"cidr": cidr}
+	// Task 116: the gateway every scan also checks (unless it covers only
+	// this computer or is Listen only), so the page's count can include it.
+	if r.discoveryOrch != nil {
+		if gw := r.discoveryOrch.GatewayToCheck(); gw != "" {
+			out["gateway"] = gw
+		}
+	}
+	writeJSON(w, out)
 }
 
 // suggestLocalCIDR returns the first RFC1918 IPv4 network found on a

@@ -336,9 +336,10 @@ background picker and message in HOPS look and read the same.
   anything else (an error, data such as JSON, or not as a web page at all)
   isn't listed. The scan's results say how many, and **Settings › Discovery ›
   Diagnostics** shows each one under **Not listed**, with why.
-- **Every scan checks your router's page.** HOPS finds the gateway of the
-  computer it runs on (such as `192.168.1.1`) and tries the ports routers
-  use, 80 and 443 first, even when it is outside the range you scan. Its
+- **Scans check your router's page.** A Light or Thorough scan finds the
+  gateway of the computer it runs on (such as `192.168.1.1`) and tries the
+  ports routers use, 80 and 443 first, even when it is outside the range you
+  scan. Its
   rows say *Your router (this computer's gateway)*, and Diagnostics says
   which ports answered, or why none did. In Docker, the gateway is the
   Docker host, and HOPS says so.
@@ -347,7 +348,7 @@ background picker and message in HOPS look and read the same.
   never after the error (such as *401 Authorization Required*).
 - **Unknown sites say their port.** A site HOPS can't name from its page is
   named after its machine and port, such as *home_assistant (port 1880)* or
-  *172.16.0.11 (port 8000)*, so it no longer reads as if it were that app. A
+  *192.168.1.11 (port 8000)*, so it no longer reads as if it were that app. A
   real page title still wins. The tile dialog's address lookup does the same.
 - **No more "This site's icon couldn't be read."** on scan results and in
   Diagnostics. A site with no icon is normal: its row shows a plain

@@ -2181,7 +2181,8 @@ export async function forgetFileSites(): Promise<{ warning?: string }> {
   return r ?? {};
 }
 
-export async function suggestDiscoveryCIDR(): Promise<{ cidr: string }> {
+/** gateway: the gateway every scan also checks (Task 116), when one is found. */
+export async function suggestDiscoveryCIDR(): Promise<{ cidr: string; gateway?: string }> {
   return fetchAPI('/discovery/suggest-cidr');
 }
 

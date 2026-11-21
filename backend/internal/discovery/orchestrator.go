@@ -381,14 +381,17 @@ func (o *Orchestrator) runScan(scanID string) {
 		_ = o.store.SetScanState(scanID, StateFailed, "invalid targets: "+err.Error())
 		return
 	}
-	// This computer's gateway (usually the router) is checked in every scan
-	// of every intensity, first, even outside the range, and never twice
-	// (Task 116). Finding it never fails the scan: the record says why.
-	gw, hosts := o.planGateway(scanID, scan.CIDR, hosts)
+	// This computer's gateway (usually the router) is checked first in a Light
+	// or Thorough scan, even outside the range, and never twice; not in a
+	// Listen only scan or one of this computer only (Task 116). Finding it
+	// never fails the scan: the record says why.
+	gw, hosts := o.planGateway(scanID, scan.CIDR, scan.Intensity, hosts)
 	gwToCheck := gw.State == GatewayNotChecked && gw.Address != ""
 	checkGateway := func(ctx context.Context, ports []int, hints *PassiveHints, dets []Detector) bool {
 		gp := &gatewayProbe{}
-		hit, open := o.probeHostAs(ctx, scanID, gw.Address, gatewayPortsFor(ports), hints, dets, gp)
+		// Inside the range: the router ports and the scan's own; outside it,
+		// the router ports only.
+		hit, open := o.probeHostAs(ctx, scanID, gw.Address, gatewayPortsFor(gw.InRange, ports), hints, dets, gp)
 		if ctx.Err() != nil && len(open) == 0 {
 			return hit // stopped before it was checked: the record says so
 		}
@@ -501,16 +504,6 @@ func (o *Orchestrator) runScan(scanID string) {
 		}
 		wg.Wait()
 	} else {
-		// Listen only still checks the gateway, on the router ports only
-		// (Task 116: every scan of every intensity).
-		if gwToCheck && ctx.Err() == nil {
-			o.setPhase(scanID, "Checking this computer's gateway…")
-			if checkGateway(ctx, nil, hints, dets) {
-				activeHits.Lock()
-				activeHits.hosts[gw.Address] = true
-				activeHits.Unlock()
-			}
-		}
 		// Passive-only: mark progress at 100 % so the UI doesn't sit
 		// at 0 / N forever.
 		_ = o.store.UpdateScanProgress(scanID, total, total)

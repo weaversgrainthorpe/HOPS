@@ -19,9 +19,10 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/netguard"
 )
 
-// Task 116: every scan also checks this computer's default gateway (usually
-// the home router) for its web page, on the ports routers use, even when the
-// gateway is outside the scanned range. Finding it never fails a scan: what
+// Task 116: a Light or Thorough scan also checks this computer's default
+// gateway (usually the home router) for its web page, on the ports routers
+// use, even when the gateway is outside the scanned range. A Listen only scan
+// (which sends nothing) and a scan of this computer only (loopback) don't. Finding it never fails a scan: what
 // happened is recorded per scan (scan_gateway) and Settings › Discovery ›
 // Diagnostics says it, with the ports that answered or why none did.
 
@@ -47,6 +48,7 @@ const (
 	GatewayNotFound   = "not-found"   // HOPS couldn't find it (Problem says why)
 	GatewayExcluded   = "excluded"    // the scan range leaves it out with "!"
 	GatewayNotChecked = "not-checked" // the scan stopped before it was reached
+	GatewaySkipped    = "skipped"     // the scan doesn't check it (Problem says why)
 )
 
 // The lines Diagnostics shows.
@@ -56,6 +58,8 @@ const (
 	gatewayLineDocker       = "HOPS runs in Docker, so it can't see your router as its gateway. Add your router's address to the scan range to include it."
 	gatewayLineExcluded     = "The scan range leaves it out (with !), so HOPS didn't check it."
 	gatewayLineNotChecked   = "The scan stopped before HOPS checked it."
+	gatewayLineLoopback     = "This scan only covers this computer, so the router wasn't checked."
+	gatewayLineListenOnly   = "A Listen only scan sends nothing to any address, so the router wasn't checked."
 	gatewayLineNoneAnswered = "None of these ports answered, so HOPS found no web page on it. Its page may be on another port, or it may not accept connections from this computer."
 )
 
@@ -82,14 +86,43 @@ var findGateway = systemGateway
 // a scan never contacts the real router.
 func (o *Orchestrator) LookUpGatewayWith(lookup func() (string, error)) { o.gatewayLookup = lookup }
 
+// GatewayToCheck is the gateway a scan adds to its addresses (for the New
+// scan page's count), or "" when none is found or it is one HOPS never scans.
+func (o *Orchestrator) GatewayToCheck() string {
+	lookup := findGateway
+	if o.gatewayLookup != nil {
+		lookup = o.gatewayLookup
+	}
+	ip, err := lookup()
+	if err != nil {
+		return ""
+	}
+	if a, ok := netguard.ParseIP(ip); !ok || netguard.Blocked(a) {
+		return ""
+	}
+	return ip
+}
+
 // NoGateway is a gateway lookup that finds none (LookUpGatewayWith).
 func NoGateway() (string, error) { return "", errNoDefaultRoute }
 
 // dockerBridged reports whether HOPS runs in a Docker or Podman container on
 // the container's own network, where the default gateway is the Docker host,
-// not the router. A container on the host's network (network_mode: host, as
-// the guide suggests for Discovery) sees the host's own interfaces, docker0
-// among them, and its gateway is the router as on any computer.
+// not the router.
+//
+// It is a heuristic in two steps:
+//  1. a container at all: Docker's /.dockerenv or Podman's /run/.containerenv
+//     exists (DetectContainerIn);
+//  2. on its own network: none of the Docker host's own interfaces can be
+//     seen. A container on the host's network (network_mode: host, which the
+//     guide suggests for Discovery) sees them all, docker0 among them, and its
+//     gateway is the real router, so it is labelled the router as on any
+//     computer. On a bridge network a container sees only lo and its eth0.
+//
+// It can be wrong in one case: a host-network container on a machine that
+// has none of docker0, br-… or veth… is taken for a bridged one, so its
+// router is labelled "This computer (Docker host)". Diagnostics still names
+// the address, so the label can be checked.
 var dockerBridged = func() bool { return DetectContainerIn("/") && !hostNetworkSeen() }
 
 // hostNetworkSeen: this computer's interfaces include the Docker host's own
@@ -232,6 +265,9 @@ func GatewayLines(g *ScanGateway) []string {
 	if g == nil {
 		return nil
 	}
+	if g.State == GatewaySkipped {
+		return []string{g.Problem}
+	}
 	if g.State == GatewayNotFound {
 		lines := []string{gatewayLineNotFound}
 		if g.Problem != "" {
@@ -261,6 +297,7 @@ func GatewayLines(g *ScanGateway) []string {
 	}
 	tried := "HOPS tried the ports routers use for their pages: " + portList(gatewayPorts) + "."
 	if g.InRange {
+		// Inside the range: the router ports and the scan's own (gatewayPortsFor).
 		tried = "It is in the scan range. HOPS tried the ports routers use for their pages (" + portList(gatewayPorts) + ") as well as the scan's own."
 	} else {
 		tried = "It isn't in the scan range, but HOPS checked it anyway. " + tried
@@ -335,8 +372,21 @@ func targetsExclude(input, ip string) bool {
 // already expanded) and records it. It returns the record, and hosts with the
 // gateway first when it is to be checked: added when outside the range, moved
 // to the front (never twice) when inside, so it is checked early.
-func (o *Orchestrator) planGateway(scanID, targets string, hosts []string) (*ScanGateway, []string) {
+func (o *Orchestrator) planGateway(scanID, targets, intensity string, hosts []string) (*ScanGateway, []string) {
 	g := &ScanGateway{ScanID: scanID, State: GatewayNotChecked, Kind: GatewayRouter}
+	// Not checked at all (no lookup, no connection) when the scan covers
+	// only this computer, or is Listen only, which sends nothing. A test
+	// suite scanning loopback therefore never contacts the real router.
+	switch {
+	case coversOnlyThisComputer(hosts):
+		g.State, g.Problem = GatewaySkipped, gatewayLineLoopback
+		o.saveGateway(g)
+		return g, hosts
+	case intensity == IntensityPassive:
+		g.State, g.Problem = GatewaySkipped, gatewayLineListenOnly
+		o.saveGateway(g)
+		return g, hosts
+	}
 	if dockerBridged() {
 		g.Kind = GatewayDockerHost
 	}
@@ -379,9 +429,31 @@ func (o *Orchestrator) planGateway(scanID, targets string, hosts []string) (*Sca
 	return g, out
 }
 
-// gatewayPortsFor is the ports the gateway is tried on: the router ports
-// first, then the scan's own (none in a Listen only scan), each once.
-func gatewayPortsFor(scanPorts []int) []int {
+// coversOnlyThisComputer is onlyLoopback; a variable so a test can run a
+// whole scan over loopback addresses with a stand-in gateway.
+var coversOnlyThisComputer = onlyLoopback
+
+// onlyLoopback: every address is this computer's own (127.0.0.0/8 or ::1).
+func onlyLoopback(hosts []string) bool {
+	if len(hosts) == 0 {
+		return false
+	}
+	for _, h := range hosts {
+		ip := net.ParseIP(h)
+		if ip == nil || !ip.IsLoopback() {
+			return false
+		}
+	}
+	return true
+}
+
+// gatewayPortsFor is the ports the gateway is tried on inside the scan range:
+// the router ports first, then the scan's own, each once. Outside the range
+// it is tried on the router ports only.
+func gatewayPortsFor(inRange bool, scanPorts []int) []int {
+	if !inRange {
+		return append([]int(nil), gatewayPorts...)
+	}
 	seen := make(map[int]bool, len(gatewayPorts)+len(scanPorts))
 	out := make([]int, 0, len(gatewayPorts)+len(scanPorts))
 	for _, list := range [][]int{gatewayPorts, scanPorts} {

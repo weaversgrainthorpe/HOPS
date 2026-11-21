@@ -2606,11 +2606,13 @@ port or a port that isn't a web server, isn't listed. Each of those shows in
 **Diagnostics** under **Not listed**, with why. Discovery is a head start,
 not magic.
 
-Every scan also checks your router's own page, even when the router isn't in
-the range you scan: HOPS asks the computer it runs on for its gateway (such as
-`192.168.1.1`) and tries the ports routers use, starting with 80 and 443. Its
-rows say *Your router (this computer's gateway)*, and **Diagnostics** says
-which of its ports answered, or why none did.
+A Light or Thorough scan also checks your router's own page, even when the
+router isn't in the range you scan: HOPS asks the computer it runs on for its
+gateway (such as `192.168.1.1`) and tries the ports routers use, starting with
+80 and 443. The **Start scan** count includes it. Its rows say *Your router
+(this computer's gateway)*, and **Diagnostics** says which of its ports
+answered, or why none did. A Listen only scan, and a scan of this computer
+only (`127.0.0.1`), don't check it.
 
 ### What to expect first
 
@@ -2703,8 +2705,7 @@ are the broadcast-discovered ones (TVs, speakers, some smart-home devices).
 - **Label (optional)**: a note to tell scans apart later.
 - **Scan intensity**:
   - **Listen only**: mDNS, UPnP, the ARP cache, DNS names and an SNMP
-    query. No web-port probes, except your router's own ports. Finds things
-    that announce themselves, and your router's page.
+    query. No web-port probes. Finds things that announce themselves.
   - **Light (default)**: passive plus a check of about 65 ports
     (well-known homelab ports plus every port a detector knows). Fast, and
     finds most things.

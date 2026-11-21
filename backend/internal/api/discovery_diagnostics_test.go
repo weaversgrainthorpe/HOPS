@@ -181,3 +181,27 @@ func TestDiagnosticsAndResultsShowGateway(t *testing.T) {
 		t.Fatalf("scan warnings = %q", sc.Warnings)
 	}
 }
+
+// Task 116: the New scan page's count includes the gateway, so suggest-cidr
+// says which it is; none found gives none (and a link-local one never).
+func TestSuggestCIDRGivesGateway(t *testing.T) {
+	c, r, _ := newFileSitesClient(t)
+	get := func() map[string]interface{} {
+		t.Helper()
+		w := c.do(http.MethodGet, "/api/discovery/suggest-cidr", nil)
+		var m map[string]interface{}
+		_ = json.Unmarshal(w.Body.Bytes(), &m)
+		return m
+	}
+	if m := get(); m["gateway"] != nil {
+		t.Fatalf("no gateway = %v", m)
+	}
+	r.discoveryOrch.LookUpGatewayWith(func() (string, error) { return "192.168.1.1", nil })
+	if m := get(); m["gateway"] != "192.168.1.1" {
+		t.Fatalf("gateway = %v", m)
+	}
+	r.discoveryOrch.LookUpGatewayWith(func() (string, error) { return "169.254.0.1", nil })
+	if m := get(); m["gateway"] != nil {
+		t.Fatalf("link-local = %v", m)
+	}
+}

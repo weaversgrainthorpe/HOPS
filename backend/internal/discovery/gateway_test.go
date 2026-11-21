@@ -69,13 +69,13 @@ func TestGatewayPortsOrder(t *testing.T) {
 		t.Fatalf("gatewayPorts = %v, want %v", gatewayPorts, want)
 	}
 	// Inside the range: the router ports first, then the scan's own, each once.
-	got := gatewayPortsFor([]int{22, 80, 8123, 443, 9000})
+	got := gatewayPortsFor(true, []int{22, 80, 8123, 443, 9000})
 	if !reflect.DeepEqual(got, append(append([]int(nil), want...), 22, 8123, 9000)) {
 		t.Fatalf("merged = %v", got)
 	}
-	// Listen only: the router ports alone.
-	if got := gatewayPortsFor(nil); !reflect.DeepEqual(got, want) {
-		t.Fatalf("listen only = %v", got)
+	// Outside the range: the router ports alone.
+	if got := gatewayPortsFor(false, []int{22, 80, 8123}); !reflect.DeepEqual(got, want) {
+		t.Fatalf("outside = %v", got)
 	}
 	// Every https router port is tried over https.
 	for _, p := range []int{443, 8443, 4443, 10443, 444} {
@@ -103,26 +103,26 @@ func TestPlanGateway(t *testing.T) {
 	// Outside the range: added, first.
 	withGateway(t, "192.168.1.1", nil, false)
 	mk("out")
-	g, hosts := o.planGateway("out", "192.168.5.0/30", []string{"192.168.5.1", "192.168.5.2"})
+	g, hosts := o.planGateway("out", "192.168.5.0/30", IntensityLight, []string{"192.168.5.1", "192.168.5.2"})
 	if !reflect.DeepEqual(hosts, []string{"192.168.1.1", "192.168.5.1", "192.168.5.2"}) || g.InRange || g.State != GatewayNotChecked || g.Kind != GatewayRouter {
 		t.Fatalf("outside: %+v %v", g, hosts)
 	}
 	// Inside the range: moved first, never twice.
 	mk("in")
-	g, hosts = o.planGateway("in", "192.168.1.0/30", []string{"192.168.1.2", "192.168.1.1"})
+	g, hosts = o.planGateway("in", "192.168.1.0/30", IntensityLight, []string{"192.168.1.2", "192.168.1.1"})
 	if !reflect.DeepEqual(hosts, []string{"192.168.1.1", "192.168.1.2"}) || !g.InRange {
 		t.Fatalf("inside: %+v %v", g, hosts)
 	}
 	// Left out with "!": not checked, and said.
 	mk("ex")
-	g, hosts = o.planGateway("ex", "192.168.1.0/30, !192.168.1.1", []string{"192.168.1.2"})
+	g, hosts = o.planGateway("ex", "192.168.1.0/30, !192.168.1.1", IntensityLight, []string{"192.168.1.2"})
 	if !reflect.DeepEqual(hosts, []string{"192.168.1.2"}) || g.State != GatewayExcluded {
 		t.Fatalf("excluded: %+v %v", g, hosts)
 	}
 	// Not found: the scan goes on, and the record says why.
 	withGateway(t, "", errNoDefaultRoute, false)
 	mk("none")
-	g, hosts = o.planGateway("none", "192.168.5.1", []string{"192.168.5.1"})
+	g, hosts = o.planGateway("none", "192.168.5.1", IntensityLight, []string{"192.168.5.1"})
 	if !reflect.DeepEqual(hosts, []string{"192.168.5.1"}) || g.State != GatewayNotFound || g.Problem != gatewayNoRoute {
 		t.Fatalf("none: %+v %v", g, hosts)
 	}
@@ -133,22 +133,43 @@ func TestPlanGateway(t *testing.T) {
 	// Routes that can't be read: said, never a raw error.
 	withGateway(t, "", errors.New("open /proc/net/route: permission denied"), false)
 	mk("unread")
-	g, _ = o.planGateway("unread", "192.168.5.1", []string{"192.168.5.1"})
+	g, _ = o.planGateway("unread", "192.168.5.1", IntensityLight, []string{"192.168.5.1"})
 	if g.Problem != gatewayUnreadable {
 		t.Fatalf("unreadable: %+v", g)
 	}
 	// An address HOPS never scans.
 	withGateway(t, "169.254.1.1", nil, false)
 	mk("ll")
-	g, hosts = o.planGateway("ll", "192.168.5.1", []string{"192.168.5.1"})
+	g, hosts = o.planGateway("ll", "192.168.5.1", IntensityLight, []string{"192.168.5.1"})
 	if g.State != GatewayNotFound || !strings.Contains(g.Problem, "169.254.1.1") || len(hosts) != 1 {
 		t.Fatalf("link-local: %+v %v", g, hosts)
 	}
+	// A scan of this computer only, or a Listen only scan: not looked up,
+	// not checked, and said.
+	lookups := 0
+	findGateway = func() (string, error) { lookups++; return "192.168.1.1", nil }
+	mk("lo")
+	g, hosts = o.planGateway("lo", "127.0.0.1/30", IntensityLight, []string{"127.0.0.1", "127.0.0.2"})
+	if g.State != GatewaySkipped || len(hosts) != 2 || lookups != 0 {
+		t.Fatalf("loopback: %+v %v lookups=%d", g, hosts, lookups)
+	}
+	if saved, _ := store.GetScanGateway("lo"); !reflect.DeepEqual(saved.Lines, []string{"This scan only covers this computer, so the router wasn't checked."}) {
+		t.Fatalf("loopback lines = %q", saved.Lines)
+	}
+	mk("listen")
+	g, hosts = o.planGateway("listen", "192.168.5.0/30", IntensityPassive, []string{"192.168.5.1"})
+	if g.State != GatewaySkipped || len(hosts) != 1 || lookups != 0 || GatewayLines(g)[0] != gatewayLineListenOnly {
+		t.Fatalf("listen only: %+v %v lookups=%d", g, hosts, lookups)
+	}
+	if onlyLoopback([]string{"127.0.0.1", "192.168.1.5"}) || !onlyLoopback([]string{"127.0.0.1", "127.8.9.10", "::1"}) || onlyLoopback(nil) {
+		t.Fatal("onlyLoopback")
+	}
+
 	// The orchestrator's own lookup wins over this computer's.
 	withGateway(t, "192.168.1.1", nil, false)
 	o.LookUpGatewayWith(NoGateway)
 	mk("injected")
-	if g, _ = o.planGateway("injected", "192.168.5.1", []string{"192.168.5.1"}); g.State != GatewayNotFound {
+	if g, _ = o.planGateway("injected", "192.168.5.1", IntensityLight, []string{"192.168.5.1"}); g.State != GatewayNotFound {
 		t.Fatalf("injected: %+v", g)
 	}
 }
@@ -159,7 +180,7 @@ func TestGatewayDockerLabelling(t *testing.T) {
 	if _, err := store.CreateScan("d", "x", IntensityLight, "", 0); err != nil {
 		t.Fatal(err)
 	}
-	g, _ := o.planGateway("d", "192.168.1.0/30", []string{"192.168.1.1"})
+	g, _ := o.planGateway("d", "192.168.1.0/30", IntensityLight, []string{"192.168.1.1"})
 	if g.Kind != GatewayDockerHost || g.RowNote() != "This computer (Docker host)" {
 		t.Fatalf("docker: %+v note %q", g, g.RowNote())
 	}
@@ -216,6 +237,9 @@ func TestGatewayLines(t *testing.T) {
 		{"left out with !", ScanGateway{State: GatewayExcluded, Kind: GatewayRouter, Address: "192.168.1.1"}, []string{
 			"This computer's gateway is 192.168.1.1, which is usually your router.",
 			"The scan range leaves it out (with !), so HOPS didn't check it.",
+		}},
+		{"skipped", ScanGateway{State: GatewaySkipped, Kind: GatewayRouter, Problem: gatewayLineLoopback}, []string{
+			"This scan only covers this computer, so the router wasn't checked.",
 		}},
 		{"stopped first", ScanGateway{State: GatewayNotChecked, Kind: GatewayRouter, Address: "192.168.1.1"}, []string{
 			"This computer's gateway is 192.168.1.1, which is usually your router.",
@@ -368,8 +392,18 @@ func withGatewayPorts(t *testing.T, ports ...int) {
 	t.Cleanup(func() { gatewayPorts = old })
 }
 
-// A whole scan: the gateway outside the range is checked anyway (Listen only
-// too), inside the range it is checked once, and left out with "!" it isn't.
+// notOnlyLoopback lets a whole test scan over loopback addresses check a
+// stand-in gateway (a real loopback scan skips it).
+func notOnlyLoopback(t *testing.T) {
+	t.Helper()
+	old := coversOnlyThisComputer
+	coversOnlyThisComputer = func([]string) bool { return false }
+	t.Cleanup(func() { coversOnlyThisComputer = old })
+}
+
+// A whole scan: the gateway outside the range is checked anyway, on the
+// router ports only; inside the range it is checked once; left out with "!"
+// it isn't.
 func TestScanChecksGateway(t *testing.T) {
 	var roots atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -392,10 +426,12 @@ func TestScanChecksGateway(t *testing.T) {
 	withGatewayPorts(t, closed, port)
 	withGateway(t, "127.0.0.1", nil, false)
 	withReverseName(t, "")
+	notOnlyLoopback(t)
 	o, store, _ := newLimitsOrchestrator(t)
 
-	// Outside the range, in a Listen only scan.
-	runLoopbackScan(t, o, store, "outside", "127.0.0.2", IntensityPassive)
+	// Outside the range: the router ports only (anything else this computer
+	// runs on the scan's ports isn't asked of the gateway).
+	runLoopbackScan(t, o, store, "outside", "127.0.0.2", IntensityLight)
 	g, err := store.GetScanGateway("outside")
 	if err != nil || g.State != GatewayChecked || g.InRange || !reflect.DeepEqual(g.Answered, []int{port}) {
 		t.Fatalf("outside = %+v, %v", g, err)
@@ -404,13 +440,19 @@ func TestScanChecksGateway(t *testing.T) {
 		t.Errorf("note = %q", g.Note)
 	}
 	rows, _ := store.ListResults("outside")
-	if len(rows) != 1 || rows[0].Host != "127.0.0.1" || rows[0].Port != port {
-		t.Fatalf("outside rows = %+v", rows)
+	var gwRows []*Result
+	for _, r := range rows {
+		if r.Host == "127.0.0.1" {
+			gwRows = append(gwRows, r)
+		}
+	}
+	if len(gwRows) != 1 || gwRows[0].Port != port {
+		t.Fatalf("outside rows = %+v", gwRows)
 	}
 
 	// Inside the range: once.
 	roots.Store(0)
-	runLoopbackScan(t, o, store, "inside", "127.0.0.1", IntensityPassive)
+	runLoopbackScan(t, o, store, "inside", "127.0.0.1", IntensityLight)
 	g, _ = store.GetScanGateway("inside")
 	if g.State != GatewayChecked || !g.InRange {
 		t.Fatalf("inside = %+v", g)
@@ -424,13 +466,22 @@ func TestScanChecksGateway(t *testing.T) {
 
 	// Left out with "!".
 	roots.Store(0)
-	runLoopbackScan(t, o, store, "excluded", "127.0.0.2, !127.0.0.1", IntensityPassive)
+	runLoopbackScan(t, o, store, "excluded", "127.0.0.2, !127.0.0.1", IntensityLight)
 	g, _ = store.GetScanGateway("excluded")
 	if g.State != GatewayExcluded || roots.Load() != 0 {
 		t.Fatalf("excluded = %+v, asked %d times", g, roots.Load())
 	}
 
 	// Deleted with its scan.
+	// A real loopback scan (the e2e suite's) never asks the gateway at all.
+	coversOnlyThisComputer = onlyLoopback
+	roots.Store(0)
+	runLoopbackScan(t, o, store, "lo", "127.0.0.2", IntensityLight)
+	g, _ = store.GetScanGateway("lo")
+	if g.State != GatewaySkipped || roots.Load() != 0 {
+		t.Fatalf("loopback = %+v, asked %d times", g, roots.Load())
+	}
+
 	if err := store.DeleteScan("outside"); err != nil {
 		t.Fatal(err)
 	}
@@ -442,8 +493,9 @@ func TestScanChecksGateway(t *testing.T) {
 // Not found: the scan still completes, and Diagnostics says why.
 func TestScanWithoutGatewayCompletes(t *testing.T) {
 	withGateway(t, "", errNoDefaultRoute, false)
+	notOnlyLoopback(t)
 	o, store, _ := newLimitsOrchestrator(t)
-	runLoopbackScan(t, o, store, "nogw", "127.0.0.2", IntensityPassive)
+	runLoopbackScan(t, o, store, "nogw", "127.0.0.2", IntensityLight)
 	sc, _ := store.GetScan("nogw")
 	if sc.State != StateComplete {
 		t.Fatalf("scan = %+v", sc)
