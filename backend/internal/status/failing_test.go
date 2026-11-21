@@ -118,3 +118,15 @@ func TestFailingSince_DroppedWhenTileNoLongerChecked(t *testing.T) {
 		t.Fatal("an unchecked tile kept its failing row")
 	}
 }
+
+// saveResults prunes the cache to the given results' tiles and saves them, as
+// a pass does (tests only; a pass saves in batches, checkAllEntries).
+func (c *Checker) saveResults(results []statusCheckResult, now time.Time) {
+	ids := make([]string, len(results))
+	for i, r := range results {
+		ids[i] = r.entryID
+	}
+	c.noteSave(c.pruneResults(ids))
+	c.logRawFailures(results)
+	c.noteSave(c.saveBatch(results, now))
+}

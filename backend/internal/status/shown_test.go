@@ -87,3 +87,40 @@ func TestPruneForgetsRawLogMemory(t *testing.T) {
 		t.Fatalf("raw-log memory not pruned: %v", c.rawLogged)
 	}
 }
+
+// A real pass (checkAllEntries) logs the raw error of a failure whose badge
+// says "Details in Settings › Logs" (Task 117: the batched save never did, so
+// the badge pointed at a log line that wasn't there).
+func TestCheckAllEntries_LogsRawFailureTheBadgePointsTo(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { ln.Close() })
+	go func() {
+		for {
+			conn, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			// Not HTTP: a failure with no plain cause.
+			_, _ = conn.Write([]byte("not an answer\r\n\r\n"))
+			conn.Close()
+		}
+	}()
+	logs := captureLogs(t)
+	c, db, _ := newTestChecker(t, configWith("http://"+ln.Addr().String()))
+
+	c.checkAllEntries()
+
+	var shown string
+	if err := db.QueryRow(`SELECT detail FROM status_cache WHERE entry_id = 'on'`).Scan(&shown); err != nil {
+		t.Fatal(err)
+	}
+	if shown != shownUnknown {
+		t.Fatalf("badge says %q, want %q", shown, shownUnknown)
+	}
+	if !strings.Contains(logs.String(), "status check failed") || !strings.Contains(logs.String(), "tile=on") {
+		t.Fatalf("the badge points to Settings › Logs but nothing was logged:\n%s", logs.String())
+	}
+}

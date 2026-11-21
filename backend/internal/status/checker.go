@@ -308,10 +308,6 @@ type statusCheckResult struct {
 	entryID      string
 	status       string
 	responseTime int64
-	// skipped is true when the entry was inside its backoff window
-	// and the check was deliberately not performed. The previous
-	// stored status (if any) stays in scan_cache; the saver skips it.
-	skipped bool
 	// detail says why a check failed ("HTTP 404", the dial error, …); it is
 	// kept as the tile's last error in status_failing.
 	detail string
@@ -323,7 +319,7 @@ type statusCheckResult struct {
 	// words, never the raw error (see shown.go).
 	shown string
 	// rawLog, when set, is a failure with no plain cause: the badge points
-	// to Settings › Logs, so saveResults logs it (once per change).
+	// to Settings › Logs, so the pass logs it (logRawFailures, once per change).
 	rawLog string
 	// cause classifies a request that failed before any answer; httpCode is
 	// the answer's code when there was one. Check all links groups by them.
@@ -443,6 +439,7 @@ func (c *Checker) checkAllEntries() {
 	batch := make([]statusCheckResult, 0, saveBatch)
 	flush := func() {
 		if len(batch) > 0 {
+			c.logRawFailures(batch)
 			c.noteSave(c.saveBatch(batch, now))
 			c.passProgress(len(batch))
 			batch = batch[:0]
@@ -856,24 +853,6 @@ func errText(err error) string {
 		s = s[:300] + "…"
 	}
 	return s
-}
-
-// saveResults prunes the cache to the given results' tiles and saves the
-// results that were probed (skipped ones keep their rows).
-func (c *Checker) saveResults(results []statusCheckResult, now time.Time) {
-	ids := make([]string, len(results))
-	for i, r := range results {
-		ids[i] = r.entryID
-	}
-	c.noteSave(c.pruneResults(ids))
-	var probed []statusCheckResult
-	for _, r := range results {
-		if !r.skipped {
-			probed = append(probed, r)
-		}
-	}
-	c.logRawFailures(probed)
-	c.noteSave(c.saveBatch(probed, now))
 }
 
 // logRawFailures logs each failure the badge can only call "couldn't connect"
