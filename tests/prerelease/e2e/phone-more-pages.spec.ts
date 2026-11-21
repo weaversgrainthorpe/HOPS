@@ -118,3 +118,67 @@ test('320 px, opening down to the limit: 9 deep shows its note; a tap 10 deep sa
 // (R11, a folder 8 deep at 320 px in edit mode keeping its tick box in the bar with the more-pages note, was
 // removed in Task 92: a phone shows dashboards only, so there is no edit mode at 320 px, and at 720 px, the
 // narrowest window that edits, that bar and its note do not arise.)
+
+// Task 117 fix round 2 (owner ruling 2026-11-21, option b): editing at 1024 px, a folder open in place on small
+// cells (here 8 levels deep) draws its tick box small, and its target is 24 px across but under 24 px tall (it
+// stops where its first inner row starts). That is allowed under WCAG 2.5.8's "equivalent" exception: its menu's
+// Tick / Untick does exactly what the tick box does, at full size.
+test('1024 px, edit mode, a folder open 8 levels deep: its menu ticks and unticks it, as its small tick box does', async ({ page, context }) => {
+	test.setTimeout(120_000);
+	const p = `mpt${Date.now().toString(36)}`;
+	const kid = (i: number) => ({ id: `${p}-x${i}`, kind: 'tile', type: 'link', name: `X${i}`, url: 'https://synthetic.example.lan/', icon: 'mdi:server', openMode: 'newtab', size: 'medium', order: 0 });
+	const look = { display: 'collapsed', shape: 'rounded', size: 'medium', contentSize: 'medium' };
+	let chain: Record<string, unknown> = { id: `${p}-L8`, kind: 'folder', name: 'Level 8', ...look, content: { children: Array.from({ length: 30 }, (_, i) => kid(i)) } };
+	for (let d = 7; d >= 1; d--) chain = { id: `${p}-L${d}`, kind: 'folder', name: `Level ${d}`, ...look, content: { children: [chain] } };
+	const box = { id: `${p}-L0`, kind: 'folder', name: 'Box', display: 'expanded', size: 'medium', contentSize: 'medium', placement: { x: 0, y: 0, w: 48, h: 60 }, content: { children: [chain] } };
+	const cfg = await (await page.request.get('/api/config')).json();
+	const dash = { id: `${p}-dash`, name: `Deep ticks ${p}`, order: 0, path: `/${p}`, revision: 1,
+		settings: { statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null, editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null },
+		tabs: [{ id: `${p}-tab`, name: 'Main', order: 0, root: { columns: 48, children: [box] } }] };
+	const doc = { format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard', config: { layoutVersion: cfg.layoutVersion, dashboards: [dash] } };
+	const r = await page.request.post('/api/config/import', { headers: { 'X-CSRF-Token': await getCsrfToken(context) }, multipart: { file: { name: 'd.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } } });
+	expect(r.status(), await r.text()).toBe(200);
+	made.push(dash.id);
+	await page.setViewportSize({ width: 1024, height: 800 });
+	await page.goto(dash.path);
+	await page.locator('[aria-label="Enter edit mode"]').click();
+	await expect(page.getByRole('toolbar', { name: 'Editing' })).toBeVisible();
+	const settled = async (l: ReturnType<typeof page.locator>) => {
+		let last = '';
+		await expect.poll(async () => {
+			const b = await l.boundingBox();
+			const now = b ? `${b.x.toFixed(1)},${b.y.toFixed(1)},${b.width.toFixed(1)}` : 'none';
+			const same = now === last;
+			last = now;
+			return same;
+		}, { intervals: [200], timeout: 10_000 }).toBe(true);
+	};
+	for (let d = 1; d <= 8; d++) {
+		const t = page.locator(`[data-node-id="${p}-L${d}"] .folder-collapsed-tile`).first();
+		await settled(t);
+		await t.click();
+		await expect(page.locator(`[data-folder-bar="${p}-L${d}"]`)).toBeVisible();
+	}
+	const bar = page.locator(`[data-folder-bar="${p}-L8"]`);
+	await settled(bar);
+	const tick = bar.locator(':scope > .icon-slot > [data-tick-box]');
+	await expect(tick).toHaveAttribute('aria-checked', 'false');
+	// The small target the ruling allows: 24 px across, shorter than 24 px here (it never covers an inner item).
+	const target = await tick.evaluate((e) => { const cs = getComputedStyle(e, '::before'); return [parseFloat(cs.width), parseFloat(cs.height)]; });
+	expect(target[0], 'its target is 24 px across').toBeGreaterThanOrEqual(24);
+	expect(target[1], 'its target here is under 24 px tall (the case the menu covers)').toBeLessThan(24);
+
+	// Its menu (from the keyboard: the menu key on its name), Tick: the folder is ticked, as its tick box would.
+	await bar.locator('.title-close').first().focus();
+	await page.keyboard.press('Shift+F10');
+	const menu = page.getByRole('menu');
+	await expect(menu).toBeVisible();
+	await menu.getByRole('menuitem', { name: 'Tick', exact: true }).click();
+	await expect(tick).toHaveAttribute('aria-checked', 'true');
+	await expect(tick).toHaveAttribute('aria-label', 'Select Level 8');
+	// Again: Untick takes it out.
+	await bar.click({ button: 'right', position: { x: 60, y: 4 } });
+	await expect(menu).toBeVisible();
+	await menu.getByRole('menuitem', { name: 'Untick', exact: true }).click();
+	await expect(tick).toHaveAttribute('aria-checked', 'false');
+});

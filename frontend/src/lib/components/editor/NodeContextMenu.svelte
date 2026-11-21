@@ -50,6 +50,9 @@
     action?: SelectionAction;
   }
 
+  // The ticked items before this menu opened (null: not ticking), so its Tick / Untick does exactly what the
+  // item's tick box does to them: add it, or take it out (Task 117 fix round 2).
+  const tickedBefore: string[] | null = get(ticking) ? [...get(liveSelection)] : null;
   // Right-clicking an item outside the selection selects just it (as Explorer does).
   const initial = request.target;
   if (initial.kind === 'node' && !$selectedNodes.has(initial.id)) {
@@ -191,9 +194,19 @@
       });
     }
     if (!many) out.push({ label: 'Duplicate', icon: 'mdi:content-duplicate', run: () => duplicate(id) });
-    // Ticks it and starts multi-select: the way to tick an item whose tick box gave way (a folder
-    // open many levels deep on a narrow grid) without Ctrl/Cmd-click, e.g. on a touch screen.
-    if (!many && !get(ticking)) out.push({ label: 'Tick', icon: 'mdi:check-circle-outline', run: () => selectOnly([id], 'tick') });
+    // Its tick box at full size: the way to tick an item whose tick box is small or gave way (a folder open in
+    // place on small cells, or many levels deep) without Ctrl/Cmd-click, e.g. on a touch screen. Not ticking yet:
+    // Tick ticks it and starts multi-select. Ticking: Tick adds it to the ticked items, and on a ticked item
+    // Untick takes just it out, as its tick box does (WCAG 2.5.8's "equivalent" for the small box).
+    if (tickedBefore === null) {
+      if (!many && !get(ticking)) out.push({ label: 'Tick', icon: 'mdi:check-circle-outline', run: () => selectOnly([id], 'tick') });
+    } else if (tickedBefore.includes(id)) {
+      const rest = tickedBefore.filter((x) => x !== id);
+      out.push({ label: many ? `Untick ${node.name || 'Untitled'}` : 'Untick', icon: 'mdi:close-circle-outline', run: () => selectOnly(rest, 'tick') });
+    } else if (!many) {
+      const plus = [...tickedBefore, id];
+      out.push({ label: 'Tick', icon: 'mdi:check-circle-outline', run: () => selectOnly(plus, 'tick') });
+    }
     // Ticks everything directly inside the folder (an empty one says so). Not on a group: it would
     // replace the selection the menu acts on.
     if (!many && node.kind === 'folder') {

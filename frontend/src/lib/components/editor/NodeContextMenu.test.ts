@@ -485,7 +485,7 @@ describe('NodeContextMenu — Select all', () => {
     expect(screen.queryByRole('menuitem', { name: /^Select all/ })).toBeNull();
   });
 
-  it('"Select" ticks the item and starts multi-select (no Ctrl/Cmd-click needed, e.g. on touch); not offered once ticking', async () => {
+  it('"Tick" ticks the item and starts multi-select (no Ctrl/Cmd-click needed, e.g. on touch); once ticked it offers "Untick"', async () => {
     open({ kind: 'node', id: 'f1' });
     await fireEvent.click(item(/^Tick$/));
     expect(ticked()).toEqual(['f1']);
@@ -493,10 +493,66 @@ describe('NodeContextMenu — Select all', () => {
     cleanup();
     open({ kind: 'node', id: 'f1' });
     expect(screen.queryByRole('menuitem', { name: /^Tick$/ })).toBeNull();
-    cleanup();
+    expect(item(/^Untick$/)).toBeTruthy();
+  });
+
+  // Task 117 fix round 2 (owner ruling, option b): a folder open in place on small cells has a tick target under
+  // 24 px tall, allowed because its menu's Tick / Untick does exactly what the tick box does, at full size.
+  it('Tick / Untick do what the tick box does to the ticked items: add it, or take just it out', async () => {
+    // The tick box's own result, from the same start, to compare with.
+    const boxResult = (start: string[], id: string) => {
+      selectTabsOnly([]);
+      toggleNode(start[0], true);
+      for (const s of start.slice(1)) toggleNode(s, true);
+      toggleNode(id, true, 'tick');
+      const out = { ids: ticked(), ticking: get(ticking) };
+      for (const s of ticked()) toggleNode(s, true);
+      return out;
+    };
+    const addF1 = boxResult(['a'], 'f1');
+    const dropF1 = boxResult(['a', 'f1'], 'f1');
+
+    // Ticking A, then the menu on F1 (not ticked): Tick adds it, as its tick box does.
     toggleNode('a', true);
-    open({ kind: 'node', id: 'a' });
+    open({ kind: 'node', id: 'f1' });
+    expect(screen.queryByRole('menuitem', { name: /^Untick/ })).toBeNull();
+    await fireEvent.click(item(/^Tick$/));
+    expect({ ids: ticked(), ticking: get(ticking) }).toEqual(addF1);
+    expect(addF1).toEqual({ ids: ['a', 'f1'], ticking: true });
+    cleanup();
+
+    // The menu on F1, now one of the ticked items (its menu acts on the group): Untick F1 takes just it out.
+    open({ kind: 'node', id: 'f1' });
     expect(screen.queryByRole('menuitem', { name: /^Tick$/ })).toBeNull();
+    await fireEvent.click(item('Untick F1'));
+    expect({ ids: ticked(), ticking: get(ticking) }).toEqual(dropF1);
+    expect(dropF1).toEqual({ ids: ['a'], ticking: true });
+    cleanup();
+
+    // The last ticked item: Untick leaves nothing ticked, as unticking its box does.
+    for (const s of ticked()) toggleNode(s, true);
+    toggleNode('f1', true);
+    open({ kind: 'node', id: 'f1' });
+    await fireEvent.click(item(/^Untick$/));
+    expect(ticked()).toEqual([]);
+    expect(get(ticking)).toBe(false);
+  });
+
+  it('Tick / Untick are menu items: reached with the arrow keys and chosen with Enter, like the others', async () => {
+    toggleNode('a', true);
+    open({ kind: 'node', id: 'f1' });
+    await tick();
+    const menu = screen.getByRole('menu');
+    const items = screen.getAllByRole('menuitem').filter((b) => !(b as HTMLButtonElement).disabled);
+    const at = items.findIndex((b) => b.textContent!.trim() === 'Tick');
+    expect(at).toBeGreaterThanOrEqual(0);
+    expect(document.activeElement).toBe(items[0]);
+    for (let i = 0; i < at; i++) await fireEvent.keyDown(menu, { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(items[at]);
+    // A menu item is a button: Enter activates it (the browser turns Enter on a focused button into its click).
+    expect(items[at].tagName).toBe('BUTTON');
+    await fireEvent.click(document.activeElement!);
+    expect(ticked()).toEqual(['a', 'f1']);
   });
 
   it('empty folder: disabled or says nothing to select', async () => {

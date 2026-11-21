@@ -2690,7 +2690,12 @@
      Down, a 24 px box starts at the folder's own top edge where the bar is shorter than 24 px (it may reach the
      first inner item's border or padding, never its content). On phone-sized cells (a bar under 15.5 px: 16 and
      20 px cells) the box is drawn as tall as the bar's other controls (TickBox --tick-draw), centred in the bar,
-     covering nothing below it; its target stays 24 px (owner ruling 2026-11-19). */
+     covering nothing below it; its target stays 24 px across (owner ruling 2026-11-19).
+     Its target's height stops where the first inner row starts (--tick-target-h), so on cells under 28 px it is
+     under 24 px tall (about 24 x 17 px at 1024): it never covers an inner item, whose border and content start at
+     its top edge. Owner ruling 2026-11-21 (Task 117, option b): allowed under WCAG 2.5.8's "equivalent" exception,
+     because the folder's menu (right-click, long-press, or the keyboard's menu key or Shift+F10) has Tick /
+     Untick, which does exactly what the tick box does, at full size (NodeContextMenu). */
   .folder.inplace.cells .inplace-header {
     --tick-draw: min(24px, max(var(--ctl), min(24px, calc((var(--bar) - 15.49px) * 1000))));
     /* Its 24 px-wide target, as its −'s: from the folder's own top edge (relative to the drawn box: wherever the
