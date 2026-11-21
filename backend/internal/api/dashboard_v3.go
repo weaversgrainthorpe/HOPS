@@ -363,7 +363,7 @@ func descriptionBoundsError(d configdoc.Obj, kept map[string]bool) *apiError {
 
 // handleDashboardsRoot serves /api/dashboards (no id): POST creates one.
 func (r *Router) handleDashboardsRoot(w http.ResponseWriter, req *http.Request) {
-	if !r.migrationGuard(w) {
+	if !r.migrationGuard(w, req) {
 		return
 	}
 	if req.Method != http.MethodPost {

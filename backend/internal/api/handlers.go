@@ -156,7 +156,7 @@ func (r *Router) loadPublicView(w http.ResponseWriter, req *http.Request) (store
 	if signedIn {
 		w.Header().Set("Cache-Control", "private")
 	}
-	if !r.migrationGuard(w) {
+	if !r.migrationGuard(w, req) {
 		return nil, nil, false
 	}
 	stored, err := configdoc.Load(r.db)
@@ -1157,7 +1157,7 @@ func (r *Router) handleExportConfig(w http.ResponseWriter, req *http.Request) {
 		writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	if !r.migrationGuard(w) {
+	if !r.migrationGuard(w, req) {
 		return
 	}
 
@@ -1738,7 +1738,7 @@ func (r *Router) handleImportConfig(w http.ResponseWriter, req *http.Request) {
 		writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	if !r.migrationGuard(w) {
+	if !r.migrationGuard(w, req) {
 		return
 	}
 

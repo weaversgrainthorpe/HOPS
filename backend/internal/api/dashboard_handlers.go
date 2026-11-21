@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math"
 	"net/http"
 	"sort"
 	"strconv"
@@ -90,23 +91,55 @@ func writeAPIError(w http.ResponseWriter, err error) {
 
 // migrationGuard writes the 503 migration_failed body and returns false when
 // the startup migration failed. Every endpoint touching the config doc calls it.
-func (r *Router) migrationGuard(w http.ResponseWriter) bool {
+// Only the signed-in admin gets the detail (raw error text, which can name the
+// data folder); anyone else gets migrationViewerText, and the detail is in
+// HOPS's log.
+func (r *Router) migrationGuard(w http.ResponseWriter, req *http.Request) bool {
 	if !r.migration.Failed {
 		return true
+	}
+	detail := migrationViewerText
+	if r.isAdminRequest(req) {
+		detail = r.migration.Detail
 	}
 	writeAPIError(w, &apiError{status: http.StatusServiceUnavailable, body: map[string]interface{}{
 		"error":      "migration_failed",
 		"status":     http.StatusServiceUnavailable,
 		"kind":       r.migration.Kind,
-		"detail":     r.migration.Detail,
+		"detail":     detail,
 		"backupHint": migrationHint(r.migration.Kind),
 	}})
 	return false
 }
 
+// migrationViewerText is the detail a signed-out caller gets for a failed
+// start-up migration or upgrade: never the raw error or a path.
+const migrationViewerText = "HOPS couldn't start this dashboard data. Sign in to see why."
+
 // loadErr maps a configdoc.Load failure to a visible 500.
 func loadErr(err error) *apiError {
 	return plainAPIError(http.StatusInternalServerError, "HOPS couldn't read your saved dashboards", err)
+}
+
+// renumberVisibleOrder gives the dashboards a signed-out visitor sees the
+// orders 0, 1, 2… in their stored order, so gaps never show how many Admin
+// only dashboards sit between them. dashes holds publicDoc's own copies, so
+// the stored document is untouched. A dashboard with no usable order stays
+// last, as orderKey sorts it.
+func renumberVisibleOrder(dashes []any) {
+	var vis []configdoc.Obj
+	for _, d := range dashes {
+		if dm, ok := d.(configdoc.Obj); ok {
+			vis = append(vis, dm)
+		}
+	}
+	sort.SliceStable(vis, func(i, j int) bool { return orderKey(vis[i]) < orderKey(vis[j]) })
+	for i, dm := range vis {
+		if math.IsInf(orderKey(dm), 1) {
+			continue
+		}
+		dm["order"] = float64(i)
+	}
 }
 
 // publicLoadErrText is what a signed-out caller is told when the stored
@@ -311,6 +344,9 @@ func (r *Router) publicDoc(stored configdoc.Obj, signedIn bool) map[string]inter
 			"stickyBars": r.settings.GetBool(settings.KeyDisplayStickyBars),
 		}
 		dashes = append(dashes, out)
+	}
+	if !signedIn {
+		renumberVisibleOrder(dashes)
 	}
 	out := map[string]interface{}{
 		"schemaVersion":    configdoc.SchemaVersion,
@@ -549,7 +585,7 @@ func (r *Router) preUpdateBackup() string {
 // handleDashboards dispatches /api/dashboards/{id}, /api/dashboards/{id}/settings and
 // /api/dashboards/{id}/edit-lease (edit_lease.go).
 func (r *Router) handleDashboards(w http.ResponseWriter, req *http.Request) {
-	if !r.migrationGuard(w) {
+	if !r.migrationGuard(w, req) {
 		return
 	}
 	rest := strings.TrimPrefix(req.URL.Path, "/api/dashboards/")

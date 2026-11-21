@@ -492,3 +492,53 @@ func TestAdminOnlyEndsAViewersOpenStream(t *testing.T) {
 	sameAsMadeUp(t, "asking again", g.anon("GET", "/api/runs/"+id+"/events", ""),
 		g.anon("GET", "/api/runs/0123456789abcdef0123456789abcdef/events", ""))
 }
+
+// F4 (pentest 2026-11-21): a viewer can't count Admin only dashboards from
+// gaps in `order`. Home 0, the hidden one 1, Lab 2: a viewer sees Home 0 and
+// Lab 1; the admin still gets the stored orders.
+func TestAdminOnlyOrderLeavesNoGap(t *testing.T) {
+	g, f := linked(t)
+	seedAdminOnly(t, g, f.id, true)
+	doc, err := configdoc.Load(g.db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dashes := doc["dashboards"].([]any)
+	lab := cloneJSON(dashes[0]).(configdoc.Obj) // a second public dashboard, after the hidden one
+	lab["id"], lab["name"], lab["path"], lab["order"] = "lab", "Lab", "/lab", float64(2)
+	lab["tabs"] = []any{configdoc.Obj{"id": "labtab", "name": "Main", "root": configdoc.Obj{"columns": 48, "children": []any{}}}}
+	doc["dashboards"] = append(dashes, lab)
+	if err := configdoc.Save(g.db, doc); err != nil {
+		t.Fatal(err)
+	}
+	orders := func(w *httptest.ResponseRecorder) map[string]float64 {
+		t.Helper()
+		var body struct {
+			Dashboards []struct {
+				ID    string  `json:"id"`
+				Order float64 `json:"order"`
+			} `json:"dashboards"`
+		}
+		if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &body) != nil {
+			t.Fatalf("%d %s", w.Code, w.Body)
+		}
+		out := map[string]float64{}
+		for _, d := range body.Dashboards {
+			out[d.ID] = d.Order
+		}
+		return out
+	}
+	for _, path := range []string{"/api/config", "/api/config?dashboard=lab"} {
+		if got := orders(g.anon("GET", path, "")); len(got) != 2 || got["home"] != 0 || got["lab"] != 1 {
+			t.Errorf("viewer %s: orders %v, want home 0 and lab 1", path, got)
+		}
+	}
+	if got := orders(g.admin("GET", "/api/config", "")); got["home"] != 0 || got[hiddenDashID] != 1 || got["lab"] != 2 {
+		t.Errorf("admin: orders %v, want the stored 0, 1, 2", got)
+	}
+	// The stored document is unchanged.
+	stored, _ := configdoc.Load(g.db)
+	if o := stored["dashboards"].([]any)[2].(configdoc.Obj)["order"]; o != float64(2) {
+		t.Errorf("stored lab order changed to %v", o)
+	}
+}

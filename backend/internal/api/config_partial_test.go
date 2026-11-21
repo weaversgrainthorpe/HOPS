@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
@@ -294,13 +295,23 @@ func TestConfigPartial_Gzip(t *testing.T) {
 	}
 }
 
+// F5 (pentest 2026-11-21): a signed-out caller gets plain words, never the
+// raw error (which can name the data folder); the admin gets the detail.
 func TestConfigPartial_MigrationGuard(t *testing.T) {
-	router, _ := setupTestRouterWithMigration(t, &configdoc.MigrationResult{Failed: true, Detail: "boom"})
+	const raw = "pre-migration backup failed: open /srv/hops-data/backups/x.db: permission denied"
+	router, _ := setupTestRouterWithMigration(t, &configdoc.MigrationResult{Failed: true, Kind: configdoc.MigrationFailLayoutUpgradeBackup, Detail: raw})
 	for _, p := range []string{"/api/config", "/api/config?dashboard=d1", "/api/config/dashboard/d1"} {
 		code, v := anonJSON(t, router, p)
-		if code != 503 || v["error"] != "migration_failed" || v["detail"] != "boom" {
+		if code != 503 || v["error"] != "migration_failed" || v["detail"] != migrationViewerText || v["kind"] != configdoc.MigrationFailLayoutUpgradeBackup {
 			t.Fatalf("%s: %d %v", p, code, v)
 		}
+		if b, _ := json.Marshal(v); strings.Contains(string(b), "/srv/hops-data") || strings.Contains(string(b), "permission denied") {
+			t.Errorf("%s: a viewer got the raw error: %s", p, b)
+		}
+	}
+	c := newClient(t, router)
+	if code, v := c.do("GET", "/api/config", nil); code != 503 || v["detail"] != raw {
+		t.Errorf("admin: %d %v", code, v)
 	}
 }
 

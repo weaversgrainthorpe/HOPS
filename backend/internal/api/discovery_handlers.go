@@ -503,7 +503,7 @@ type newNamedInput struct {
 // Body: { target: promoteTarget, resultIds: [...] }
 // All-or-nothing inside a single transaction that mutates the config JSON.
 func (r *Router) handlePromoteScan(w http.ResponseWriter, req *http.Request, scanID string) {
-	if !r.migrationGuard(w) {
+	if !r.migrationGuard(w, req) {
 		return
 	}
 	var body struct {
