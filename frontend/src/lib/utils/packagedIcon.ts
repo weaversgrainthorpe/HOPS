@@ -16,3 +16,31 @@ export function iconSrc<T extends string | null | undefined>(raw: T, on: Backdro
 	if (typeof url !== 'string' || !url.startsWith(DASHBOARD_ICON_PREFIX) || url.includes('?')) return url;
 	return `${url}?v=${PACKAGED_ICONS_VERSION}` as T;
 }
+
+/**
+ * When the light or dark version drawn instead of the chosen icon can't be loaded (offline, and not
+ * kept by the service worker yet), show the chosen icon itself: never a broken picture because of
+ * the switch (Task 115). Returns true when it switched back; false when the chosen icon is what
+ * failed (the caller's own "can't be shown" handling then applies).
+ */
+export function showChosenIcon(img: HTMLImageElement, raw: string | null | undefined): boolean {
+	const chosen = iconSrc(raw, null);
+	if (typeof chosen !== 'string' || !chosen || img.getAttribute('src') === chosen) return false;
+	img.setAttribute('src', chosen);
+	return true;
+}
+
+/** `use:chosenIconOnError={raw}` on an <img> drawn with iconSrc(raw, …) and no onerror of its own. */
+export function chosenIconOnError(img: HTMLImageElement, raw: string | null | undefined) {
+	let current = raw;
+	const onError = () => void showChosenIcon(img, current);
+	img.addEventListener('error', onError);
+	return {
+		update(next: string | null | undefined) {
+			current = next;
+		},
+		destroy() {
+			img.removeEventListener('error', onError);
+		}
+	};
+}

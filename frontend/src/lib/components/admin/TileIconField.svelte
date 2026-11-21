@@ -6,7 +6,7 @@
    * the tile dialog, Add to HOPS, the folder and tab dialogs, detectors and the
    * categories of every kind (ruled by a grep guard, oneIconWay.test.ts). No icon is always a choice.
    */
-  import { iconSrc } from '$lib/utils/packagedIcon';
+  import { iconSrc, chosenIconOnError } from '$lib/utils/packagedIcon';
   import { themeBackdrop } from '$lib/stores/themeBackdrop';
   import { iconBackdrop } from '$lib/icons/iconVariant';
   import Icon from '@iconify/svelte';
@@ -114,7 +114,7 @@
       {:else if nothingChosen}
         <!-- nothing: no icon (a tile drawn as text only) -->
       {:else if iconUrl}
-        <img src={iconSrc(iconUrl, iconBackdrop({ iconBgColor }, $themeBackdrop))} alt="" data-testid="icon-summary-image" />
+        <img use:chosenIconOnError={iconUrl} src={iconSrc(iconUrl, iconBackdrop({ iconBgColor }, $themeBackdrop))} alt="" data-testid="icon-summary-image" />
       {:else if icon}
         <ColoredIcon {icon} width="32" />
       {:else}

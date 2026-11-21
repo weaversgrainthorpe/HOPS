@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { swMayCache, isCacheableApiPath, isKeptConfigRead, offlineFallbackFor, precacheList, shellRequest, isAppShell, SHELL_PATH, KEPT_HEADER, KEPT_WAIT_MS, networkOrKept, markKept, noteKept, isKept, fetchAndKeep, dropKeptConfigReads } from './swCache';
+import { swMayCache, isCacheableApiPath, isKeptConfigRead, offlineFallbackFor, precacheList, shellRequest, isAppShell, SHELL_PATH, KEPT_HEADER, KEPT_WAIT_MS, networkOrKept, markKept, noteKept, isKept, fetchAndKeep, dropKeptConfigReads, keepIconFamily } from './swCache';
 
 const res = (ok: boolean, cc?: string) => ({ ok, headers: new Headers(cc ? { 'Cache-Control': cc } : {}) });
 
@@ -359,5 +359,42 @@ describe('fetchAndKeep', () => {
     expect(res.status).toBe(500);
     expect(cache.put).not.toHaveBeenCalled();
     expect(cache.delete).not.toHaveBeenCalled();
+  });
+});
+
+// Task 115: a kept built-in icon keeps its light and dark versions beside it, for offline switching.
+describe('keepIconFamily', () => {
+  const D = 'http://hops.example.lan/api/icons/dashboard/';
+  function fakeCache(kept: string[] = []) {
+    const store = new Map<string, Response>(kept.map((u) => [u, new Response('x')]));
+    return {
+      store,
+      cache: {
+        put: async (r: Request, res: Response) => void store.set(r.url, res),
+        delete: async (r: Request) => store.delete(r.url),
+        match: async (r: Request) => store.get(r.url)
+      }
+    };
+  }
+  const svg = () => new Response('<svg/>', { status: 200, headers: { 'Content-Type': 'image/svg+xml' } });
+
+  it('fetches and keeps the other version not kept yet', async () => {
+    const { store, cache } = fakeCache();
+    const fetched: string[] = [];
+    await keepIconFamily(new URL(`${D}github.svg?v=1`), async (r) => (fetched.push(r.url), svg()), async () => cache);
+    expect(fetched).toEqual([`${D}github-light.svg?v=1`]);
+    expect([...store.keys()]).toEqual([`${D}github-light.svg?v=1`]);
+  });
+  it('leaves one already kept, an icon with no versions, and a failure is not thrown', async () => {
+    const { cache } = fakeCache([`${D}github-light.svg?v=1`]);
+    const fetched: string[] = [];
+    const f = async (r: Request) => (fetched.push(r.url), svg());
+    await keepIconFamily(new URL(`${D}github.svg?v=1`), f, async () => cache);
+    await keepIconFamily(new URL(`${D}hops.svg?v=1`), f, async () => cache);
+    expect(fetched).toEqual([]);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await expect(keepIconFamily(new URL(`${D}pigallery2.svg`), async () => { throw new Error('offline'); }, async () => cache)).resolves.toBeUndefined();
+    expect(warn).toHaveBeenCalled();
+    warn.mockRestore();
   });
 });

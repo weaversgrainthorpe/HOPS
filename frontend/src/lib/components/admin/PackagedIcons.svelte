@@ -1,7 +1,7 @@
 <script lang="ts">
   import { formatCount } from '$lib/utils/formatCount';
   import CopyButton from '$lib/components/shared/CopyButton.svelte';
-  import { iconSrc } from '$lib/utils/packagedIcon';
+  import { iconSrc, showChosenIcon } from '$lib/utils/packagedIcon';
   import { themeBackdrop } from '$lib/stores/themeBackdrop';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import Button from '$lib/components/shared/Button.svelte';
@@ -227,7 +227,7 @@
                     </span>
                   {:else}
                     {@const url = item.imageUrl}
-                    <img src={iconSrc(url, $themeBackdrop)} alt="" loading="lazy" decoding="async" data-preview="ready" style:width="{px}px" style:height="{px}px" onerror={() => (brokenImages = { ...brokenImages, [url]: true })} />
+                    <img src={iconSrc(url, $themeBackdrop)} alt="" loading="lazy" decoding="async" data-preview="ready" style:width="{px}px" style:height="{px}px" onerror={(e) => { if (!showChosenIcon(e.currentTarget as HTMLImageElement, url)) brokenImages = { ...brokenImages, [url]: true }; }} />
                   {/if}
                 {:else if item.icon}
                   {@const pv = pictureState(item.icon)}

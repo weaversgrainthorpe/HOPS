@@ -4,7 +4,8 @@
 /// <reference lib="webworker" />
 
 import { build, files, version } from '$service-worker';
-import { isCacheableApiPath, isKeptConfigRead, offlineFallbackFor, networkOrKept, fetchAndKeep, precacheList, shellRequest, isAppShell, KEPT_WAIT_MS, SHELL_PATH } from '$lib/utils/swCache';
+import { isCacheableApiPath, isKeptConfigRead, offlineFallbackFor, networkOrKept, fetchAndKeep, precacheList, shellRequest, isAppShell, KEPT_WAIT_MS, SHELL_PATH, keepIconFamily } from '$lib/utils/swCache';
+import { DASHBOARD_ICON_PREFIX } from '$lib/utils/iconSuggest';
 
 // HOPS PWA service worker.
 //
@@ -111,7 +112,10 @@ sw.addEventListener('fetch', (event) => {
 
     const network = fetchAndKeep(request, (r) => fetch(r), () => caches.open(RUNTIME));
     // Answered from a kept copy, the worker must still live to see this read refresh it.
-    event.waitUntil(network.then(() => undefined, () => undefined));
+    event.waitUntil(network.then(async (res) => {
+      // A built-in icon: its light and dark versions are kept beside it (Task 115).
+      if (res.ok && url.pathname.startsWith(DASHBOARD_ICON_PREFIX)) await keepIconFamily(url, (r) => fetch(r), () => caches.open(RUNTIME));
+    }, () => undefined));
     event.respondWith(networkOrKept(network, () => keptCopyOf(request, url), isKeptConfigRead(url.pathname) ? KEPT_WAIT_MS : null));
     return;
   }

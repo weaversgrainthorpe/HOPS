@@ -41,6 +41,8 @@ export interface IconSurface {
 	opacity?: number | null;
 	/** The icon's own backing colour ("Icon background"), drawn right behind the icon. */
 	iconBgColor?: string | null;
+	/** The opacity the backing is drawn at (the item's icon opacity, 0–1; missing = solid). */
+	iconBgOpacity?: number | null;
 }
 
 const solidEnough = (color: string, opacity: number | null | undefined) => {
@@ -50,11 +52,13 @@ const solidEnough = (color: string, opacity: number | null | undefined) => {
 
 /**
  * What is behind an item's icon: its icon backing if it has one, else its own colour, else (no colour,
- * one that can't be read, or a see-through one, as over a background picture) the theme's.
+ * one that can't be read, or a see-through one, as over a background picture) the theme's. A faint
+ * backing or colour (below SEE_THROUGH_BELOW, counting its alpha and opacity) is see-through: what is
+ * under it decides.
  */
 export function iconBackdrop(surface: IconSurface, theme: Backdrop): Backdrop {
 	const backing = surface.iconBgColor;
-	if (backing && solidEnough(backing, 1)) {
+	if (backing && solidEnough(backing, surface.iconBgOpacity)) {
 		const b = backdropOf(backing);
 		if (b) return b;
 	}
@@ -88,4 +92,18 @@ export function variantUrl<T extends string | null | undefined>(url: T, on?: Bac
 	if (!m || m[1].includes('/')) return url;
 	const next = variantName(m[1], on);
 	return (next === m[1] ? url : `${DASHBOARD_ICON_PREFIX}${next}.svg${m[2] ?? ''}`) as T;
+}
+
+/**
+ * The other built-in icon URLs `url` may be drawn as (its family's members for a dark and a light
+ * background, besides itself), with the same ?query. Empty for anything that never switches. The
+ * service worker keeps these beside an icon it keeps, so the switch works offline too.
+ */
+export function familyUrlsOf(url: string): string[] {
+	if (!url.startsWith(DASHBOARD_ICON_PREFIX)) return [];
+	const m = /^([^?#/]+)\.svg([?#].*)?$/.exec(url.slice(DASHBOARD_ICON_PREFIX.length));
+	if (!m) return [];
+	const names = new Set([variantName(m[1], 'dark'), variantName(m[1], 'light')]);
+	names.delete(m[1]);
+	return [...names].map((n) => `${DASHBOARD_ICON_PREFIX}${n}.svg${m[2] ?? ''}`);
 }

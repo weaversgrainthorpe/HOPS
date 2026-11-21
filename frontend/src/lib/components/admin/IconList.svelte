@@ -13,7 +13,7 @@
   import { uploadingText } from '$lib/utils/uploadResults';
   import SearchField from '$lib/components/shared/SearchField.svelte';
   import { errorReason } from '$lib/utils/errors';
-  import { iconSrc } from '$lib/utils/packagedIcon';
+  import { iconSrc, chosenIconOnError } from '$lib/utils/packagedIcon';
   import { themeBackdrop } from '$lib/stores/themeBackdrop';
   import { onMount, tick, untrack, type Snippet } from 'svelte';
   import { listIcons } from '@iconify/svelte';
@@ -398,7 +398,7 @@
             compact={choosing}
           >
             {#snippet thumb()}
-              {#snippet pic(px: number)}<img src={iconSrc(icon.imageUrl, $themeBackdrop)} alt="" loading="lazy" decoding="async" style:width="{px}px" style:height="{px}px" />{/snippet}
+              {#snippet pic(px: number)}<img use:chosenIconOnError={icon.imageUrl} src={iconSrc(icon.imageUrl, $themeBackdrop)} alt="" loading="lazy" decoding="async" style:width="{px}px" style:height="{px}px" />{/snippet}
               <PreviewThumb name={icon.name} source={iconFactsText(icon, catName)} picture={pic} />
             {/snippet}
             {#snippet actions()}

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { iconSrc } from '$lib/utils/packagedIcon';
+  import { iconSrc, showChosenIcon } from '$lib/utils/packagedIcon';
   import { themeBackdrop } from '$lib/stores/themeBackdrop';
   import { onMount, tick } from 'svelte';
   import { markRow, pageHolding } from '$lib/utils/revealRow';
@@ -507,11 +507,11 @@
               {#if !d.icon}
                 <Icon icon="mdi:radar" width="22" />
               {:else if d.icon.startsWith('/') || d.icon.startsWith('http')}
-                <img src={iconSrc(d.icon, $themeBackdrop)} alt="" width="22" height="22" onerror={(e) => ((e.currentTarget as HTMLImageElement).style.display = 'none')} />
+                <img src={iconSrc(d.icon, $themeBackdrop)} alt="" width="22" height="22" onerror={(e) => { const img = e.currentTarget as HTMLImageElement; if (!showChosenIcon(img, d.icon)) img.style.display = 'none'; }} />
               {:else if d.icon.includes(':')}
                 <Icon icon={d.icon} width="22" />
               {:else}
-                <img src={iconSrc(`/api/icons/dashboard/${d.icon}.svg`, $themeBackdrop)} alt="" width="22" height="22" onerror={(e) => ((e.currentTarget as HTMLImageElement).style.display = 'none')} />
+                <img src={iconSrc(`/api/icons/dashboard/${d.icon}.svg`, $themeBackdrop)} alt="" width="22" height="22" onerror={(e) => { const img = e.currentTarget as HTMLImageElement; if (!showChosenIcon(img, `/api/icons/dashboard/${d.icon}.svg`)) img.style.display = 'none'; }} />
               {/if}
             </td>
             <td>

@@ -91,6 +91,9 @@ function cssRules(svg) {
 	return rules;
 }
 
+/** A selector ruleMatches can read: *, or an element name with .classes / #ids (no descendants). */
+const SIMPLE_SELECTOR = /^(\*|([a-z][\w-]*)?((?:[.#][\w-]+)*))$/i;
+
 function ruleMatches(sel, tag, a) {
 	if (sel === '*') return true;
 	const m = /^([a-z][\w-]*)?((?:[.#][\w-]+)*)$/i.exec(sel);
@@ -119,13 +122,20 @@ const num = (v, d) => {
 };
 
 /**
- * The icon's ink lightness: { l (weighted mean L*, 0–100, null when nothing paints), weight, backdrop }.
- * backdrop: the bottom shape covers the whole icon, so l is that shape's colour alone.
+ * The icon's ink lightness: { l }, the weighted mean L* (0–100); null when nothing paints or the
+ * icon uses something this measure can't follow. When the bottom shape covers the whole icon, l is
+ * that shape's colour alone.
  */
 export function measureInk(svg) {
 	svg = svg.replace(/<!--[\s\S]*?-->/g, '');
+	// What this measure can't follow gives no answer (the family is then left out, never guessed):
+	// <use> (paint drawn from elsewhere), <image> (a picture inside), and CSS selectors it can't
+	// match (descendant, child, attribute…) that set a colour.
+	if (/<(use|image)\b/i.test(svg)) return { l: null };
 	const rules = cssRules(svg);
-	const tags = [...svg.matchAll(/<(\/?)([a-zA-Z][\w:-]*)([^>]*?)(\/?)>/g)];
+	if (rules.some(([sel]) => !SIMPLE_SELECTOR.test(sel))) return { l: null };
+	// A tag ends at the first > outside a quoted attribute value.
+	const tags = [...svg.matchAll(/<(\/?)([a-zA-Z][\w:-]*)((?:[^>"']|"[^"]*"|'[^']*')*?)(\/?)>/g)];
 
 	// Pass 1: gradients (their stops' mean L*), following href to another gradient.
 	const grads = {};
@@ -222,7 +232,7 @@ export function measureInk(svg) {
 			const fw = ctx.opacity * num(ctx['fill-opacity'], 1);
 			// The bottom shape fills the whole icon (a disc or a square behind the logo): its colour is
 			// what meets the background, so it alone is the icon's ink.
-			if (first && fl != null && fw >= 0.5 && covers(tag, a)) return { l: fl, weight: 1, backdrop: true };
+			if (first && fl != null && fw >= 0.5 && covers(tag, a)) return { l: fl };
 			if (fl != null) {
 				sum += fl * fw;
 				weight += fw;
@@ -236,7 +246,7 @@ export function measureInk(svg) {
 		}
 		if (!self) stack.push(ctx);
 	}
-	return { l: weight > 0 ? sum / weight : null, weight, backdrop: false };
+	return { l: weight > 0 ? sum / weight : null };
 }
 
 /** How far apart (in L*) a family's lightest and darkest members must be to switch between them. */

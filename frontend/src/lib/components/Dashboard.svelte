@@ -3,7 +3,7 @@
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import Button from '$lib/components/shared/Button.svelte';
   import LoadError from '$lib/components/shared/LoadError.svelte';
-  import { iconSrc } from '$lib/utils/packagedIcon';
+  import { iconSrc, chosenIconOnError } from '$lib/utils/packagedIcon';
   import { iconBackdrop } from '$lib/icons/iconVariant';
   import { themeBackdrop } from '$lib/stores/themeBackdrop';
   import type { HeaderConfig, Background } from '$lib/types';
@@ -883,7 +883,7 @@
                       style:background-color={tab.iconBgColor}
                       style:opacity={String(clamp01(tab.iconOpacity, 1))}>
                   {#if tab.iconUrl}
-                    <img src={iconSrc(tab.iconUrl, iconBackdrop({ color: tabText.fill, opacity: tab.opacity ?? 0.95, iconBgColor: tab.iconBgColor }, $themeBackdrop))} alt="" class="tab-icon-img" />
+                    <img use:chosenIconOnError={tab.iconUrl} src={iconSrc(tab.iconUrl, iconBackdrop({ color: tabText.fill, opacity: tab.opacity ?? 0.95, iconBgColor: tab.iconBgColor, iconBgOpacity: clamp01(tab.iconOpacity, 1) }, $themeBackdrop))} alt="" class="tab-icon-img" />
                   {:else if tab.icon}
                     <Icon icon={tab.icon} width="24" />
                   {/if}

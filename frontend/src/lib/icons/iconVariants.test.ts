@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import { readIcons, buildIndex } from '../../../scripts/generate-icon-variants.mjs';
 import { measureInk, chooseVariants, MIN_SPREAD } from '../../../scripts/icon-ink.mjs';
-import { backdropOf, iconBackdrop, variantName, variantUrl, SEE_THROUGH_BELOW } from './iconVariant';
+import { backdropOf, familyUrlsOf, iconBackdrop, variantName, variantUrl, SEE_THROUGH_BELOW } from './iconVariant';
 import { ICON_VARIANTS } from './icon-variants';
 
 const D = '/api/icons/dashboard/';
@@ -60,6 +60,15 @@ describe('measureInk', () => {
 	it('a shape filling the whole icon (a backdrop) decides it', () => {
 		expect(measureInk('<svg viewBox="0 0 10 10"><circle cx="5" cy="5" r="5" fill="#fff"/><path d="M0 0"/><path d="M0 0"/></svg>').l).toBeCloseTo(100, 1);
 	});
+	it('what it cannot follow gives no answer (the family is left out): <use>, <image>, descendant CSS', () => {
+		expect(measureInk('<svg viewBox="0 0 10 10"><defs><path id="p" d="M0 0"/></defs><use href="#p" fill="#fff"/></svg>').l).toBeNull();
+		expect(measureInk('<svg viewBox="0 0 10 10"><image href="x.png"/><path d="M0 0"/></svg>').l).toBeNull();
+		expect(measureInk('<svg viewBox="0 0 10 10"><style>g path{fill:#fff}</style><g><path d="M0 0"/></g></svg>').l).toBeNull();
+		expect(chooseVariants({ a: null, 'a-light': 100 })).toBeNull();
+	});
+	it('a > inside an attribute value does not end the tag', () => {
+		expect(measureInk('<svg viewBox="0 0 10 10"><path data-x="a>b" fill="#fff" d="M0 0"/></svg>').l).toBeCloseTo(100, 1);
+	});
 	it('too close to tell is left out', () => {
 		expect(chooseVariants({ a: 50, 'a-light': 50 + MIN_SPREAD - 1 })).toBeNull();
 		expect(chooseVariants({ a: 50, 'a-light': 50 + MIN_SPREAD })).toEqual({ onDark: 'a-light', onLight: 'a' });
@@ -95,6 +104,11 @@ describe('iconBackdrop: what is behind an item\'s icon', () => {
 		expect(iconBackdrop({ color: '#111827', iconBgColor: '#ffffff' }, 'dark')).toBe('light');
 		expect(iconBackdrop({ iconBgColor: '#000000' }, 'light')).toBe('dark');
 	});
+	it('a faint icon background is see-through: the colour under it decides', () => {
+		expect(iconBackdrop({ color: '#111827', iconBgColor: '#ffffff', iconBgOpacity: SEE_THROUGH_BELOW - 0.01 }, 'light')).toBe('dark');
+		expect(iconBackdrop({ color: '#111827', iconBgColor: '#ffffff80', iconBgOpacity: 0.8 }, 'light')).toBe('dark');
+		expect(iconBackdrop({ color: '#111827', iconBgColor: '#ffffff', iconBgOpacity: SEE_THROUGH_BELOW }, 'dark')).toBe('light');
+	});
 	it('no colour, an unreadable one or a see-through one: the theme', () => {
 		expect(iconBackdrop({}, 'dark')).toBe('dark');
 		expect(iconBackdrop({ color: 'var(--bg-secondary)' }, 'light')).toBe('light');
@@ -116,6 +130,13 @@ describe('variantName / variantUrl', () => {
 		expect(variantName('hops', 'dark')).toBe('hops');
 		expect(variantName('synology', 'dark')).toBe('synology');
 		expect(variantName('synology-light', 'light')).toBe('synology-light');
+	});
+	it('familyUrlsOf: the other versions an icon may be drawn as (kept offline beside it)', () => {
+		expect(familyUrlsOf(`${D}github.svg?v=1`)).toEqual([`${D}github-light.svg?v=1`]);
+		expect(familyUrlsOf(`${D}pigallery2-dark.svg`)).toEqual([`${D}pigallery2.svg`]);
+		expect(familyUrlsOf(`${D}hops.svg`)).toEqual([]);
+		expect(familyUrlsOf(`${D}synology.svg`)).toEqual([]);
+		expect(familyUrlsOf('/icons/github.svg')).toEqual([]);
 	});
 	it('only touches built-in icon URLs', () => {
 		expect(variantUrl(`${D}github.svg`, 'dark')).toBe(`${D}github-light.svg`);

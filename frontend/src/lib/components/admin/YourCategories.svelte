@@ -18,7 +18,7 @@
   import CategoryEditDialog from '$lib/components/admin/CategoryEditDialog.svelte';
   import CategoryAddForm from '$lib/components/admin/CategoryAddForm.svelte';
   import EmptyState from '$lib/components/shared/EmptyState.svelte';
-  import { iconSrc } from '$lib/utils/packagedIcon';
+  import { iconSrc, showChosenIcon } from '$lib/utils/packagedIcon';
   import { themeBackdrop } from '$lib/stores/themeBackdrop';
   import { splitOneIcon } from '$lib/icons/oneIcon';
   import { markRow } from '$lib/utils/revealRow';
@@ -108,7 +108,7 @@
     <span class="cat-icon" aria-hidden="true" data-category-icon={stored}>
       {#if f.iconUrl}
         {@const url = f.iconUrl}
-        <img src={iconSrc(url, $themeBackdrop)} alt="" width="18" height="18" onerror={() => (brokenPictures = { ...brokenPictures, [url]: true })} />
+        <img src={iconSrc(url, $themeBackdrop)} alt="" width="18" height="18" onerror={(e) => { if (!showChosenIcon(e.currentTarget as HTMLImageElement, url)) brokenPictures = { ...brokenPictures, [url]: true }; }} />
       {:else}<Icon icon={f.icon} width="18" />{/if}
     </span>
   {/if}

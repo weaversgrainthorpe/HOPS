@@ -76,6 +76,15 @@ test.describe('built-in icons use their light or dark version', () => {
 		}).toBe(`#ffffff ${D}github.svg`);
 	});
 
+	test('the other version can\'t be loaded (as offline, not kept): the chosen icon shows, never a broken picture', async ({ page, context }) => {
+		const f = await importDash(page, context, { color: '#000000', iconUrl: `${D}github.svg` });
+		await page.route(/\/api\/icons\/dashboard\/github-light\.svg/, (r) => r.abort());
+		await page.goto(f.path);
+		const img = page.locator(`.tab-canvas [data-node-id="${f.tileId}"] .icon-backing img`);
+		await expect.poll(() => fileOf(img)).toBe(`${D}github.svg`);
+		await expect.poll(() => img.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0)).toBe(true);
+	});
+
 	test('the dark theme: pigallery2 shows its white version in the icon picker and in Settings › Icons', async ({ page, context }) => {
 		const f = await importDash(page, context, { icon: 'mdi:server' });
 		await page.goto(f.path);

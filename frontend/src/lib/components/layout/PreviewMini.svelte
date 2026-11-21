@@ -15,7 +15,7 @@
   import { isAuthenticated } from '$lib/stores/auth';
   import { getContext } from 'svelte';
   import { SHAPE_MEASURE_CONTEXT, type ShapeMeasure } from '$lib/layout/shapeMeasure';
-  import { iconSrc } from '$lib/utils/packagedIcon';
+  import { iconSrc, chosenIconOnError } from '$lib/utils/packagedIcon';
   import { iconBackdrop, type Backdrop } from '$lib/icons/iconVariant';
   import { themeBackdrop } from '$lib/stores/themeBackdrop';
   import { FOLDER_ICON } from '$lib/layout/folderIcon';
@@ -75,7 +75,7 @@
 
 {#snippet glyph(g: { icon?: string; iconUrl?: string }, on: Backdrop, colour?: string)}
   {#if g.iconUrl}
-    <img src={iconSrc(g.iconUrl, on)} alt="" />
+    <img use:chosenIconOnError={g.iconUrl} src={iconSrc(g.iconUrl, on)} alt="" />
   {:else if g.icon}
     <ColoredIcon icon={g.icon} width="100%" color={colour} />
   {/if}
@@ -97,7 +97,7 @@
       <span class="mini-bg" data-mini-bg style:background-color={m.fill ?? undefined} style:opacity={m.bgOpacity}></span>
       {#if m.glyph}
         <span class="mini-icon" data-mini-icon class:has-bg={m.iconBgColor} style:background-color={m.iconBgColor} style:opacity={m.iconOpacity}>
-          {@render glyph(m.glyph, iconBackdrop({ color: m.fill, opacity: Number(m.bgOpacity), iconBgColor: m.iconBgColor }, $themeBackdrop))}
+          {@render glyph(m.glyph, iconBackdrop({ color: m.fill, opacity: Number(m.bgOpacity), iconBgColor: m.iconBgColor, iconBgOpacity: Number(m.iconOpacity) }, $themeBackdrop))}
         </span>
       {/if}
     </span>
@@ -125,7 +125,7 @@
       <span class="mini-shape"><FolderShape look={m.look} variant="minimised" {dashboardId} widthPx={BOX} heightPx={BOX} edge /></span>
       <span class="mini-inside" style:opacity={m.iconOpacity}>
         {#if m.inside.kind === 'own'}
-          <span class="mini-own" class:has-bg={m.inside.iconBgColor} style:background-color={m.inside.iconBgColor}>{@render glyph(m.inside.icon, iconBackdrop({ ...folderSurface(m), iconBgColor: m.inside.iconBgColor }, $themeBackdrop))}</span>
+          <span class="mini-own" class:has-bg={m.inside.iconBgColor} style:background-color={m.inside.iconBgColor}>{@render glyph(m.inside.icon, iconBackdrop({ ...folderSurface(m), iconBgColor: m.inside.iconBgColor, iconBgOpacity: Number(m.iconOpacity) }, $themeBackdrop))}</span>
         {:else}
           <span class="mini-items" data-mini-items={m.inside.items.length}>
             {#each m.inside.items as it (it.id)}<span class="mini-item">{@render glyph(it, iconBackdrop(folderSurface(m), $themeBackdrop))}</span>{/each}

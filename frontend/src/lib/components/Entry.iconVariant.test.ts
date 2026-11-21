@@ -50,6 +50,16 @@ describe('a tile\'s built-in icon suits what is behind it', () => {
   it('a built-in icon with no light/dark version is unchanged', async () => {
     expect(drawn(await draw({ color: '#111827', iconUrl: `${D}hops.svg` }))).toBe(`${D}hops.svg`);
   });
+  it('the other version can\'t be loaded (offline, not kept): the chosen icon shows instead, never a broken picture', async () => {
+    const c = await draw({ color: '#111827' }, 'dark');
+    const img = c.querySelector('.icon-backing img') as HTMLImageElement;
+    expect(drawn(c)).toBe(`${D}github-light.svg`);
+    img.dispatchEvent(new Event('error'));
+    expect(drawn(c)).toBe(`${D}github.svg`);
+  });
+  it('a faint icon background (icon opacity under half) leaves the tile colour to decide', async () => {
+    expect(drawn(await draw({ color: '#111827', iconBgColor: '#ffffff', iconOpacity: 0.3 }, 'light'))).toBe(`${D}github-light.svg`);
+  });
   it('an uploaded icon is unchanged', async () => {
     expect(drawn(await draw({ color: '#111827', iconUrl: '/icons/github.svg' }))).toBe('/icons/github.svg');
     expect(drawn(await draw({ color: '#ffffff', iconUrl: '/api/icons/uploaded/github-light.png' }))).toBe('/api/icons/uploaded/github-light.png');

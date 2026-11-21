@@ -36,7 +36,7 @@
 
 <script lang="ts">
   import { clamp01 } from '$lib/utils/opacity';
-  import { iconSrc } from '$lib/utils/packagedIcon';
+  import { iconSrc, chosenIconOnError, showChosenIcon } from '$lib/utils/packagedIcon';
   import { iconBackdrop } from '$lib/icons/iconVariant';
   import { themeBackdrop } from '$lib/stores/themeBackdrop';
   /**
@@ -466,7 +466,8 @@
     iconBackdrop({
       color: shapeOf(f.shape) === 'folder-outline' ? null : deriveFolderColours(f.color, f.textColor).fill,
       opacity: f.opacity ?? 0.95,
-      iconBgColor: backing ? f.iconBgColor : null
+      iconBgColor: backing ? f.iconBgColor : null,
+      iconBgOpacity: Number(iconOpacityOf(f))
     }, $themeBackdrop);
   /** The own icon's uploaded image that failed to load: a folder glyph stands in (never an empty face). */
   let ownIconFailed = $state<string | null>(null);
@@ -987,7 +988,7 @@
   {#if f.showTitle !== false && (f.iconUrl || f.icon)}
     {#if tab}
       {#if f.iconUrl}
-        <img src={iconSrc(f.iconUrl, iconOnOf(f, false))} alt="" class="tab-icon" style:opacity={iconOpacityOf(f)} />
+        <img use:chosenIconOnError={f.iconUrl} src={iconSrc(f.iconUrl, iconOnOf(f, false))} alt="" class="tab-icon" style:opacity={iconOpacityOf(f)} />
       {:else if f.icon}
         <Icon icon={f.icon} width="16" class="tab-icon" style="opacity: {iconOpacityOf(f)}" />
       {/if}
@@ -1028,7 +1029,7 @@
     {#if failed || (o.own && !f.iconUrl && !f.icon)}
       <ColoredIcon icon={FOLDER_ICON} width="100%" />
     {:else if f.iconUrl}
-      <img src={iconSrc(f.iconUrl, iconOnOf(f, true))} alt="" class={o.imgClass} onerror={o.own ? () => (ownIconFailed = f.iconUrl ?? null) : undefined} />
+      <img src={iconSrc(f.iconUrl, iconOnOf(f, true))} alt="" class={o.imgClass} onerror={(e) => { if (showChosenIcon(e.currentTarget as HTMLImageElement, f.iconUrl)) return; if (o.own) ownIconFailed = f.iconUrl ?? null; }} />
     {:else if f.icon}
       {#if o.own}<ColoredIcon icon={f.icon} width={o.width} />{:else}<Icon icon={f.icon} width={o.width} />{/if}
     {/if}

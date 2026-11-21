@@ -1,3 +1,5 @@
+import { familyUrlsOf } from '$lib/icons/iconVariant';
+
 /**
  * Whether the service worker may keep a copy of this API response for offline use. A response
  * the server marks `no-store` (e.g. GET /api/config carrying admin-only backup notices) or
@@ -246,4 +248,27 @@ export function noteKept<T>(answer: T): T {
 
 export function isKept(answer: unknown): boolean {
   return typeof answer === 'object' && answer !== null && keptAnswers.has(answer);
+}
+
+/**
+ * A built-in icon was just kept: keep the other versions it may be drawn as (its light and dark
+ * versions, Task 115) too, so switching the theme or a tile's colour offline still shows a picture.
+ * Only the ones not kept yet are fetched; a failure is only a warning (the app then shows the chosen
+ * icon itself, packagedIcon.showChosenIcon).
+ */
+export async function keepIconFamily(
+  url: URL,
+  fetcher: (request: Request) => Promise<Response>,
+  openCache: () => Promise<KeepCache>
+): Promise<void> {
+  for (const other of familyUrlsOf(url.pathname + url.search)) {
+    const request = new Request(new URL(other, url.origin));
+    try {
+      const cache = await openCache();
+      if (cache.match && (await cache.match(request))) continue;
+      await fetchAndKeep(request, fetcher, openCache);
+    } catch (e) {
+      console.warn('HOPS could not keep the other version of a built-in icon for offline use', e);
+    }
+  }
 }
