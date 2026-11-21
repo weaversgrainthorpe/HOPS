@@ -85,12 +85,15 @@ func (u *UserDetector) ToDetector() (Detector, error) {
 		titleContains:  append([]string(nil), u.TitleContains...),
 		headerKeys:     append([]string(nil), u.HeaderKeys...),
 		confidence:     u.Confidence,
+		// A customised copy of a built-in keeps its any-port rule (Task 110).
+		anyPort: bundledAnyPort(u.ID),
 	}, nil
 }
 
 // detectorIDPattern matches valid detector IDs. Always
 // `<namespace>/<slug>`. Namespace is one of: user (admin-created),
-// core (bundled override), dns (forward-enum override). Slug is
+// core (bundled override), dns (accepted but never used: it was meant
+// for overrides of the home-domain step, removed in 3.2). Slug is
 // kebab-case 1-64 chars starting with alphanumeric.
 var detectorIDPattern = regexp.MustCompile(`^(user|core|dns)/[a-z0-9][a-z0-9-]{0,63}$`)
 

@@ -146,6 +146,22 @@ describe('Manage detectors', () => {
     expect(note.tagName).toBe('DIV');
   });
 
+  it('a detector that also matches on any port says so under its ports, and its form says a copy keeps it (Task 110)', async () => {
+    m.listDetectors.mockResolvedValue({
+      detectors: [det({ id: 'core/hops', name: 'HOPS', category: 'other', ports: [8080], anyPort: true }), det()], problems: [],
+    });
+    render(Page);
+    const notes = await screen.findAllByTestId('any-port-note');
+    expect(notes).toHaveLength(1);
+    expect(notes[0].textContent).toBe('And any other port, by its own page');
+    expect(notes[0].className).toContain('desc');
+    expect(notes[0].closest('[data-detector-id]')!.getAttribute('data-detector-id')).toBe('core/hops');
+    await fireEvent.click(screen.getByRole('button', { name: 'Edit HOPS' }));
+    expect((await screen.findByTestId('any-port-hint')).textContent).toBe(
+      'HOPS also recognises this app on any other port, by a mark only its own page has. Your copy keeps that.'
+    );
+  });
+
   it('a detector with something to match has no nothing-to-match note', async () => {
     render(Page);
     await screen.findByText('Pi-hole');

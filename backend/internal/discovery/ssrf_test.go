@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strconv"
-	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -68,16 +67,14 @@ func TestDiscoveryFetchesNeverReachMetadata(t *testing.T) {
 		if _, ok, _ := snmpGetSysInfo(ctx, h); ok {
 			t.Errorf("snmp %s answered", h)
 		}
-		u := "http://" + net.JoinHostPort(h, "80") + "/"
-		if _, _, err := httpFollowRedirects(ctx, u, false, time.Second, 5); !errors.Is(err, netguard.ErrBlocked) {
-			t.Errorf("httpFollowRedirects %s: %v, want ErrBlocked", u, err)
-		}
 	}
 }
 
-// Detector redirect-following stays on the same host, is bounded,
-// and a redirect to metadata is never fetched.
-func TestHTTPFollowRedirects_BoundedAndSameHost(t *testing.T) {
+// Detector redirect-following (followRootRedirect, and the fallback's own
+// follow) stays on the same host and port, takes one hop only, and a
+// redirect to metadata is never fetched. (Moved here in Task 110 from the
+// removed httpFollowRedirects: the live redirect paths carry the rule.)
+func TestRootRedirectFollow_SameHostOneHopNeverMetadata(t *testing.T) {
 	var hits atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		hits.Add(1)
@@ -88,20 +85,39 @@ func TestHTTPFollowRedirects_BoundedAndSameHost(t *testing.T) {
 		http.Redirect(w, r, "/loop"+strconv.Itoa(int(hits.Load())), http.StatusFound)
 	}))
 	defer srv.Close()
-	if _, _, err := httpFollowRedirects(context.Background(), srv.URL+"/", false, 2*time.Second, 5); err == nil {
-		t.Error("endless redirect: want error")
+	port := srv.Listener.Addr().(*net.TCPAddr).Port
+	get := func(ctx context.Context, p int, path string) (*HTTPSnapshot, error) {
+		return httpGetProbe(ctx, "127.0.0.1", p, path, false, 2*time.Second)
 	}
-	if n := hits.Load(); n > 6 {
-		t.Errorf("made %d requests, want <= 6", n)
+	ctx := context.Background()
+	p := &Probe{Host: "127.0.0.1", OpenPorts: []int{port}, HTTPResponses: map[int]*HTTPSnapshot{}, HTTP: get}
+
+	// A redirect off the host (to metadata) is never followed.
+	meta, err := get(ctx, port, "/meta")
+	if err != nil || meta.Status != http.StatusFound {
+		t.Fatalf("probe GET followed a redirect: %v %v", meta, err)
 	}
-	snap, final, err := httpFollowRedirects(context.Background(), srv.URL+"/meta", false, 2*time.Second, 5)
-	if err != nil || snap == nil || snap.Status != http.StatusFound || !strings.HasSuffix(final, "/meta") {
-		t.Errorf("cross-host redirect: got %v %q %v; want the redirect itself, not followed", snap, final, err)
+	if localRedirectPath(meta.Headers["location"], p.Host, port) != "" {
+		t.Error("an off-host Location was taken as local")
 	}
-	// The plain probe client never follows redirects at all.
-	snap, err = httpGetProbe(context.Background(), "127.0.0.1", srv.Listener.Addr().(*net.TCPAddr).Port, "/meta", false, 2*time.Second)
-	if err != nil || snap.Status != http.StatusFound {
-		t.Errorf("probe GET followed a redirect: %v %v", snap, err)
+	before := hits.Load()
+	if s := followRootRedirect(ctx, p, port, meta); s != nil {
+		t.Errorf("followed a redirect to metadata: %+v", s)
+	}
+	p.HTTPResponses[port] = meta
+	httpFallbackDetector{}.Run(ctx, p)
+	if hits.Load() != before {
+		t.Errorf("made %d more requests for an off-host redirect, want none", hits.Load()-before)
+	}
+
+	// A same-host redirect chain is followed one hop only.
+	root, _ := get(ctx, port, "/")
+	before = hits.Load()
+	if s := followRootRedirect(ctx, p, port, root); s == nil || s.Status != http.StatusFound {
+		t.Fatalf("same-host redirect: %+v, want the one hop's answer", s)
+	}
+	if n := hits.Load() - before; n != 1 {
+		t.Errorf("made %d requests following a redirect chain, want 1", n)
 	}
 }
 

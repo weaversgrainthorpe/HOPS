@@ -12,7 +12,7 @@ import (
 // under a home domain, so nothing replaces rows any more; the record is only
 // read, so an old scan's results page and a refusal still say what happened.
 
-// Replacement is a direct result a forward-enum hit replaced: the removed
+// Replacement is a direct result an old scan's name-on-domain hit replaced: the removed
 // row's name and address (as the admin last saw them), and the row that took
 // its place.
 type Replacement struct {

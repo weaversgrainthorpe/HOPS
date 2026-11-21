@@ -1906,7 +1906,7 @@ export interface DiscoveryResult {
   tileIconUrl?: string;
 }
 
-/** A row the scan replaced (the same service found by its name on the internal domain). */
+/** A row an old scan (before 3.2) replaced: the same service found by its name on its home domain. */
 export interface DiscoveryReplacement { name: string; url: string; byId: string; byName: string; byUrl: string; }
 
 export interface DiscoveryScanChanges { new: number; changed: number; gone: number; baselineId: string; }
@@ -1962,7 +1962,7 @@ export async function getScan(id: string, resultsSince?: string): Promise<{
   /** What the progress counts while a file check runs: "names" (looked up), then "addresses" (checked). */
   progressOf?: string;
   warnings?: string[];
-  /** Rows the scan removed because a forward-enum hit took their place: old id → the replacement. */
+  /** Old scans only (before 3.2): rows removed because the same service found by its name on the home domain took their place; old id → the replacement. */
   replaced?: Record<string, DiscoveryReplacement>;
 }> {
   // Pass resultsSince as a cursor so the server only returns rows
@@ -2247,6 +2247,8 @@ export interface DiscoveryDetector {
    * Server-set: a detector of yours with nothing to match any more (it only had site icons, which are
    * no longer used). Scans skip it; it can be turned off or deleted, and turning it on needs a rule.
    */
+  /** The built-in also recognises its app on any other port, by a mark only its own page has; a customised copy keeps it (Task 110). Server-set. */
+  anyPort?: boolean;
   nothingToMatch?: boolean;
   // Regexp (RE2, case-insensitive) rules and HTTPS certificate rules.
   bodyPatterns: string[];

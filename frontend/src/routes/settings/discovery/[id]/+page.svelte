@@ -86,7 +86,8 @@
   // size, away address, status check, colours) and whether it was edited; saved on the row and used by Add.
   let rowDrafts = $state<Record<string, RowDraft>>({});
   let editedRows = $state<Record<string, boolean>>({});
-  // Rows the scan replaced while the page listed them (said once, in words; never per row or by id).
+  // Rows removed (or, on an old scan, replaced) while the page listed them (said once, in words;
+  // never per row or by id).
   let listNotice = $state('');
   let editingRow = $state<{ r: DiscoveryResult; entry: Entry } | null>(null);
   /** Edit…: opens the tile dialog with the row as it is now (taken once, so polling never resets it). */
@@ -260,9 +261,9 @@
         // awaiting — drop the response on the floor.
         return;
       }
-      // The scan just finished: near its end it may have replaced rows already listed (a service
-      // found by address, found again by its name on the internal domain). The delta can't say so,
-      // so the whole list is read again and replaces the held one.
+      // The scan just finished: the whole list is read again and replaces the held one, so rows
+      // removed meanwhile (or, for an old scan from before 3.2, replaced by the same service found
+      // by its name on its home domain) are dropped; the delta can't say so.
       const full = lastResultTs === '' || isTerminal(data.scan);
       if (lastResultTs !== '' && isTerminal(data.scan)) {
         data = await getScan(inflightScanId, '');
@@ -398,7 +399,7 @@
           rowDrafts[by.id] = rowDrafts[row.id] ?? {};
           editedRows[by.id] = true;
         }
-        // A typed name or address goes with it; otherwise the new row's own (its name on the domain).
+        // A typed name or address goes with it; otherwise the new row's own.
         if (typedName !== undefined) nameDrafts[by.id] = typedName;
         if (typedUrl !== undefined) urlDrafts[by.id] = typedUrl;
         carried.push(by.id);
@@ -463,8 +464,8 @@
   // bootstrap-detector affordance is most useful here, since the admin
   // can promote an unrecognized HTTP service to a recognized one with
   // a couple of clicks. Generic HTTP fallback rows are the canonical
-  // case; we also surface it on forward-enum rows that didn't match
-  // any specific detector (their matchedCore is "").
+  // case; we also surface it on name-on-domain rows of old scans (before
+  // 3.2) that didn't match any specific detector (their matchedCore is "").
   function canBootstrapDetector(r: DiscoveryResult): boolean {
     if (r.detectorId === 'core/http-fallback' || r.detectorId === 'core/http-80' || r.detectorId === 'core/http-443') return true;
     if (r.detectorId === 'dns/forward') {

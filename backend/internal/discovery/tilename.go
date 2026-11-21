@@ -11,9 +11,11 @@ import (
 //  1. a recognised app's name (a detector's);
 //  2. the page's own title, tidied (TidyTitle), unless it is an error page or
 //     a placeholder (IsPlaceholderTitle: "Loading..", "React App"). An error
-//     page is any 4xx or 5xx answer (a sign-in wall's 401 included: Task 110,
-//     two sites behind an nginx 401 were named "401 Authorization Required"),
-//     or a title that is only a status phrase (IsStatusPhraseTitle);
+//     page is a 4xx or 5xx answer other than 401 and 403, whose title is never
+//     used. A sign-in page (401, 403) keeps a real title ("Sign in · Gitea"),
+//     but never one that is only a status phrase (IsStatusPhraseTitle: Task
+//     110, sites behind an nginx 401 were named "401 Authorization
+//     Required"), and no answer's status-phrase title is ever a name;
 //  3. a host name: the address's own DNS name, else its reverse-DNS name,
 //     else a name on its TLS certificate, in a readable form (the first
 //     label, capitalised: nas.home.lan → "Nas"; the full name is kept as the
@@ -43,7 +45,7 @@ func TileName(in NameInputs) (name, source, full string) {
 	if a := strings.TrimSpace(in.App); a != "" {
 		return a, NameFromApp, ""
 	}
-	if p := in.Page; p != nil && p.Status < 400 {
+	if p := in.Page; p != nil && (p.Status < 400 || p.Status == 401 || p.Status == 403) {
 		if t := TidyTitle(extractHTMLTitle(p.Body)); t != "" && !IsStatusPhraseTitle(t) {
 			return t, NameFromTitle, ""
 		}

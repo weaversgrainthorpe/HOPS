@@ -106,6 +106,13 @@ func (r *Router) handleDiscoveryScansItem(w http.ResponseWriter, req *http.Reque
 	}
 }
 
+// createScanBody is what a new scan takes. It has no home domain (Task 110).
+type createScanBody struct {
+	CIDR      string `json:"cidr"`
+	Intensity string `json:"intensity"`
+	Label     string `json:"label"`
+}
+
 // handleCreateScan: POST /api/discovery/scans
 // Body: { cidr, intensity?, label? }. intensity defaults to "light".
 //
@@ -114,11 +121,7 @@ func (r *Router) handleDiscoveryScansItem(w http.ResponseWriter, req *http.Reque
 // ignored, so a page from before the change still starts its scan, without
 // the domain; the new scan's header then shows no home domain.
 func (r *Router) handleCreateScan(w http.ResponseWriter, req *http.Request) {
-	var body struct {
-		CIDR      string `json:"cidr"`
-		Intensity string `json:"intensity"`
-		Label     string `json:"label"`
-	}
+	var body createScanBody
 	if err := json.NewDecoder(req.Body).Decode(&body); err != nil {
 		writeDevRefusal(w, "Invalid JSON", http.StatusBadRequest)
 		return
@@ -322,9 +325,10 @@ func (r *Router) handleGetScan(w http.ResponseWriter, req *http.Request, scanID 
 	writeJSON(w, map[string]interface{}{
 		"scan":    scan,
 		"results": results,
-		// Rows the scan removed because a forward-enum hit took their place
-		// (old id → its replacement), so the page drops them and moves a
-		// tick or edit to the new row.
+		// Old scans only (before 3.2): rows the scan removed because the same
+		// service found by its name on the home domain took their place (old
+		// id → its replacement). Scans no longer do this (Task 110); the
+		// record is kept so those scans still say what happened.
 		"replaced":    r.discoveryOrch.Replaced(scanID),
 		"recentHosts": r.discoveryOrch.RecentHosts(scanID),
 		"phase":       r.discoveryOrch.Phase(scanID),
@@ -1381,8 +1385,9 @@ func goneText(known map[string]discovery.Replacement, ids []string) string {
 	} else {
 		fmt.Fprintf(&b, "%d of the results are no longer there", len(ids))
 	}
-	// Only a network scan replaces a row (a name found on your domain), so only then does it say
-	// "the scan"; otherwise the words name neither a scan nor a check (Task 106 fix round 1, I1).
+	// Only a network scan from before 3.2 replaced rows (a name found on its home domain; scans no
+	// longer do, Task 110), so only for those does it say "the scan"; otherwise the words name
+	// neither a scan nor a check (Task 106 fix round 1, I1).
 	if len(named) > 0 {
 		b.WriteString(": the scan replaced ")
 		b.WriteString(strings.Join(named, ", "))

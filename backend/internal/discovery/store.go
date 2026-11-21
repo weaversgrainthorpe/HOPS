@@ -416,17 +416,6 @@ func getResult(q execer, scanID, resultID string) (*Result, error) {
 	return r, nil
 }
 
-// DeleteResult removes one result by ID, scoped to its scan. Used by
-// the post-scan dedup pass that drops forward-enum duplicates when the
-// same service was also detected directly.
-func (s *Store) DeleteResult(scanID, resultID string) error {
-	_, err := s.db.Exec(
-		`DELETE FROM scan_results WHERE id = ? AND scan_id = ?`,
-		resultID, scanID,
-	)
-	return err
-}
-
 // UpdateResultCategory changes the category slug on one result. Rejected
 // on promoted rows (their tile is already on a dashboard; re-categorising
 // would be misleading).

@@ -90,8 +90,7 @@ func NewRegistry(store *Store) *Registry {
 // about rows that could not be loaded. Loaded fresh on every call so
 // admin changes take effect on the very next scan, without restart or
 // cache invalidation. A scan calls this ONCE and passes the result to
-// every probe and to forward enumeration; nothing may call it per
-// host, port or name.
+// every probe; nothing may call it per host or port.
 //
 // Merge rules:
 //   - For each bundled detector, if a `user_detectors` row exists with
@@ -166,6 +165,11 @@ type DetectorView struct {
 
 	BodyPatterns, TitlePatterns, HeaderPatterns []string
 	CertNames, CertPatterns                     []string
+
+	// AnyPortBody: the any-port rule's marks (anyPortRule; Task 110). Left
+	// out of the JSON when empty, so every detector without one hashes as
+	// before; when set, a change to it marks a customised copy out of date.
+	AnyPortBody []string `json:",omitempty"`
 }
 
 // DetectorWireView extracts the introspectable fields from a Detector,
@@ -198,8 +202,32 @@ func DetectorWireView(d Detector) *DetectorView {
 		HeaderPatterns: nonNilStrings(hp.headerPatterns),
 		CertNames:      nonNilStrings(hp.certNames),
 		CertPatterns:   nonNilStrings(hp.certPatterns),
+		AnyPortBody:    anyPortBody(hp.anyPort),
 	}
 }
+
+func anyPortBody(r *anyPortRule) []string {
+	if r == nil || len(r.bodyContains) == 0 {
+		return nil
+	}
+	return append([]string(nil), r.bodyContains...)
+}
+
+// bundledAnyPort is the any-port rule of the built-in detector id, or nil.
+// A customised copy of that built-in keeps it (UserDetector.ToDetector):
+// the copy model has no field for it, and it isn't the admin's to edit.
+func bundledAnyPort(id string) *anyPortRule {
+	for _, d := range bundledDetectors() {
+		if hp, ok := d.(httpFingerprintDetector); ok && hp.id == id {
+			return hp.anyPort
+		}
+	}
+	return nil
+}
+
+// BundledAnyPort: the built-in detector id (or a customised copy of it)
+// also recognises its app on any other open web port (anyPortRule).
+func BundledAnyPort(id string) bool { return bundledAnyPort(id) != nil }
 
 // BundledHash identifies a bundled detector's current definition: the
 // first 16 hex characters of the SHA-256 of its wire view as JSON
@@ -388,28 +416,26 @@ func (d httpFingerprintDetector) Run(ctx context.Context, p *Probe) []EmittedHit
 			hit.AlsoPorts = append(hit.AlsoPorts, port)
 		}
 	}
-	// The app on another open web port (anyPort): only its strict rules.
+	var out []EmittedHit
+	if hit != nil {
+		out = append(out, *hit)
+	}
+	// The app on another open web port (anyPort): only its strict rules, and
+	// one row per port, never folded into AlsoPorts. On a listed port a second
+	// match is the same app (its http and https); here it is almost surely
+	// another copy (two HOPS servers on 8080 and 8081), so each keeps its own
+	// row, and only the port that matched is kept from the fallback.
 	if d.anyPort != nil {
 		for _, port := range p.OpenPorts {
-			if slices.Contains(d.ports, port) || p.HTTPResponses[port] == nil {
+			if slices.Contains(d.ports, port) {
 				continue
 			}
-			snap := d.matchAnyPort(p, port)
-			if snap == nil {
-				continue
-			}
-			if hit == nil {
-				h := d.emit(p, port, snap, false)
-				hit = &h
-			} else {
-				hit.AlsoPorts = append(hit.AlsoPorts, port)
+			if snap := d.matchAnyPort(p, port); snap != nil {
+				out = append(out, d.emit(p, port, snap, false))
 			}
 		}
 	}
-	if hit == nil {
-		return nil
-	}
-	return []EmittedHit{*hit}
+	return out
 }
 
 // matchPort returns the response on port that this detector matched, or

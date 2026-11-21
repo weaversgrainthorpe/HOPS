@@ -125,14 +125,16 @@ export function rowOverrides(r: DiscoveryResult, name: string, url: string, draf
 	};
 }
 
-// ---- Rows the scan replaced ----
-// Near its end a scan with an internal domain replaces a row found by address with the same service
-// found by its name on the domain (the server deletes the old row). The page's list then holds rows
-// that are gone: a full reload drops them, and a tick or edit on one moves to its replacement.
+// ---- Rows the scan replaced (old scans only) ----
+// Before 3.2, near its end a scan with a home domain replaced a row found by address with the same
+// service found by its name on the domain (the server deleted the old row). Scans no longer do (Task
+// 110); this stays for those old scans, and for rows removed after the page listed them: a full
+// reload drops them, and a tick or edit on one moves to its replacement when there is one. It can go
+// with the server's scan_replaced_results record in a later release.
 
 /**
  * The rows of `held` missing from `fresh`, each with its replacement in `fresh` (the server's record,
- * else a forward-enum row that matched the same detector), or null when there is none.
+ * else an old scan's name-on-domain row that matched the same detector), or null when there is none.
  */
 export function vanishedRows(
 	held: DiscoveryResult[],
@@ -161,7 +163,8 @@ export function vanishedRows(
  */
 export function vanishedMessage(ticked: number, moved: number, replaced: boolean, vanished = ticked): string {
 	const why = replaced
-		? 'replaced while the scan finished (the same service was found by its name on your domain)'
+		? // Old scans only (before 3.2): see "Rows the scan replaced" above.
+			'replaced while the scan finished (the same service was found by its name on your domain)'
 		: 'removed from these results after this page listed them';
 	if (ticked === 0) {
 		const v = vanished === 1 ? '1 result was' : `${vanished} results were`;

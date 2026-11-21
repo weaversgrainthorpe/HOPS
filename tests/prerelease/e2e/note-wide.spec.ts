@@ -195,6 +195,15 @@ async function importShapes(page: Page, context: BrowserContext) {
       openMode: 'newtab', size: 'large', order: 10 + i, ...shape, placement: { x: (i % 5) * 9, y: 18 + Math.floor(i / 5) * 9, w: 8, h: 8 } });
     children.push({ id: `${p}-W-${s}`, kind: 'tile', type: 'note', name: `Wide ${s}`, url: '', description: 'Some body text here.',
       openMode: 'newtab', size: 'medium', order: 20 + i, ...shape, placement: { x: 0, y: 36 + i * 5, w: 20, h: 4 } });
+    // Fix round 1: Small and Medium too, with and without an icon.
+    children.push({ id: `${p}-S-${s}`, kind: 'tile', type: 'note', name: `Small ${s}`, url: '', description: 'Body text.',
+      openMode: 'newtab', size: 'small', order: 30 + i, ...shape, placement: { x: i * 3, y: 72, w: 2, h: 2 } });
+    children.push({ id: `${p}-SI-${s}`, kind: 'tile', type: 'note', name: `Small icon ${s}`, url: '', icon: 'mdi:lan', description: 'Body.',
+      openMode: 'newtab', size: 'small', order: 40 + i, ...shape, placement: { x: 24 + i * 3, y: 72, w: 2, h: 2 } });
+    children.push({ id: `${p}-M-${s}`, kind: 'tile', type: 'note', name: `Medium ${s}`, url: '', description: 'Some body text here.',
+      openMode: 'newtab', size: 'medium', order: 50 + i, ...shape, placement: { x: i * 5, y: 75, w: 4, h: 4 } });
+    children.push({ id: `${p}-MI-${s}`, kind: 'tile', type: 'note', name: `Medium icon ${s}`, url: '', icon: 'mdi:lan', description: 'Body.',
+      openMode: 'newtab', size: 'medium', order: 60 + i, ...shape, placement: { x: i * 5, y: 80, w: 4, h: 4 } });
   });
   const dash = {
     id: `${p}-dash`, name: `shapes ${p}`, order: 0, path: `/${p}`, revision: 1,
@@ -212,7 +221,7 @@ async function importShapes(page: Page, context: BrowserContext) {
 }
 
 for (const theme of ['dark', 'light'] as const) {
-  test(`${theme}: a note's tick box and edit handle sit where a plain note's do, on every shape, at Large and wide (Task 110)`, async ({ page, context }) => {
+  test(`${theme}: a note's tick box and edit handle sit where a plain note's do, on every shape, at Small, Medium, Large and wide (Task 110)`, async ({ page, context }) => {
     test.setTimeout(90_000);
     await page.addInitScript((t) => localStorage.setItem('hops_theme', t), theme);
     await page.setViewportSize({ width: 1920, height: 1100 });
@@ -232,10 +241,11 @@ for (const theme of ['dark', 'light'] as const) {
       // The tick from the left and bottom edges; the handle from the right and top edges.
       return { tl: tb.x - nb.x, tb: nb.y + nb.height - (tb.y + tb.height), hr: nb.x + nb.width - (hb.x + hb.width), ht: hb.y - nb.y };
     };
-    for (const kind of ['L', 'W'] as const) {
+    const groups: Record<string, string[]> = { L: ['L', 'I'], W: ['W'], S: ['S', 'SI'], M: ['M', 'MI'] };
+    for (const kind of Object.keys(groups)) {
       const ref = await spot(f.id(`${kind}-plain`));
       for (const s of SHAPES) {
-        for (const k of kind === 'L' ? ['L', 'I'] : ['W']) {
+        for (const k of groups[kind]) {
           const got = await spot(f.id(`${k}-${s}`));
           for (const key of ['tl', 'tb', 'hr', 'ht'] as const) {
             expect(Math.abs(got[key] - ref[key]), `${theme} ${k}-${s} ${key}: ${got[key]} vs plain ${ref[key]}`).toBeLessThanOrEqual(2);
@@ -244,7 +254,7 @@ for (const theme of ['dark', 'light'] as const) {
       }
     }
     // Tick the Large and wide notes (every other tick box then shows, unticked), then the screenshots.
-    for (const kind of ['L', 'W']) for (const s of SHAPES) {
+    for (const kind of ['L', 'W', 'S', 'M']) for (const s of SHAPES) {
       const n = node(page, f.id(`${kind}-${s}`));
       await n.scrollIntoViewIfNeeded();
       await n.hover();

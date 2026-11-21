@@ -133,11 +133,22 @@ func TestLookup_ErrorPageTitleIsNotAName(t *testing.T) {
 	if !r.Reached || r.NameSource != NameFromAddress {
 		t.Fatalf("got %+v, want the address (an error page's title is no name)", r)
 	}
-	// Any 4xx is an error page (Task 110): a 401's title is never a name, the next step is.
+	// A sign-in page (401) still names it.
 	auth := httptest.NewServer(page(401, "<title>Sign in · Gitea</title>"))
 	defer auth.Close()
-	if r := lookupOf(t, auth.URL, LookupDeps{}); r.NameSource != NameFromAddress {
-		t.Errorf("401: %+v, want the address (a 401 page's title is no name)", r)
+	if r := lookupOf(t, auth.URL, LookupDeps{}); r.NameSource != NameFromTitle || r.Name != "Gitea" {
+		t.Errorf("401: %+v, want Gitea from the title", r)
+	}
+	// But never a sign-in page's status phrase (Task 110), nor a 404's title.
+	for _, c := range []struct {
+		status int
+		title  string
+	}{{401, "401 Authorization Required"}, {401, "Unauthorized"}, {403, "403 Forbidden"}, {403, "Forbidden"}, {404, "Gitea"}, {500, "Gitea"}} {
+		srv := httptest.NewServer(page(c.status, "<title>"+c.title+"</title>"))
+		if r := lookupOf(t, srv.URL, LookupDeps{}); r.NameSource != NameFromAddress {
+			t.Errorf("%d %q: %+v, want the address", c.status, c.title, r)
+		}
+		srv.Close()
 	}
 }
 

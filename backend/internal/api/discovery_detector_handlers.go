@@ -22,7 +22,7 @@ import (
 //   DELETE /api/discovery/detectors/{id}             delete one user detector
 //   POST   /api/discovery/detectors/{id}/keep        keep my customised copy of a changed built-in
 //
-// Bundled detector IDs (core/*, dns/*) are read-only — PATCH/DELETE
+// Bundled detector IDs (core/*) are read-only — PATCH/DELETE
 // against them returns 403.
 //
 // All endpoints require auth + CSRF (mutations) via r.protected.
@@ -51,6 +51,10 @@ type detectorWire struct {
 	// (its only rule was its favicon hashes, no longer used since 3.2); a
 	// scan skips it with a warning. Set by the server, ignored on save.
 	NothingToMatch bool `json:"nothingToMatch"`
+	// AnyPort: the built-in also recognises its app on any other open web
+	// port, by a mark only that app's own page has; a customised copy keeps
+	// it. Set by the server, ignored on save (Task 110).
+	AnyPort bool `json:"anyPort"`
 
 	BodyPatterns   []string `json:"bodyPatterns"`
 	TitlePatterns  []string `json:"titlePatterns"`
@@ -543,6 +547,7 @@ func wireFromUser(u *discovery.UserDetector) detectorWire {
 		HeaderKeys:     nilToEmptyStrings(u.HeaderKeys),
 		Confidence:     u.Confidence,
 		NothingToMatch: discovery.NothingToMatchUser(u),
+		AnyPort:        discovery.BundledAnyPort(u.ID),
 
 		BodyPatterns:   nilToEmptyStrings(u.BodyPatterns),
 		TitlePatterns:  nilToEmptyStrings(u.TitlePatterns),
@@ -601,6 +606,7 @@ func wireFromBundled(d discovery.Detector) *detectorWire {
 		HeaderPatterns: wd.HeaderPatterns,
 		CertNames:      wd.CertNames,
 		CertPatterns:   wd.CertPatterns,
+		AnyPort:        len(wd.AnyPortBody) > 0,
 
 		Enabled: true, // bundled are always considered enabled
 		Source:  "bundled",

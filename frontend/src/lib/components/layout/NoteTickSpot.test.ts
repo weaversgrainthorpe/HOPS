@@ -26,7 +26,7 @@ class FakeRO {
 
 const note = (id: string, shape: string, p: { x: number; y: number; w: number; h: number }, extra: Record<string, unknown> = {}): any => ({
   kind: 'tile', id, type: 'note', name: `Note ${id}`, description: 'Body text.', url: '', icon: '',
-  openMode: 'newtab', size: p.w === 8 ? 'large' : 'medium', order: 0, placement: p, ...(shape === 'plain' ? {} : { shape }), ...extra
+  openMode: 'newtab', size: p.w === 8 ? 'large' : p.w === 2 ? 'small' : 'medium', order: 0, placement: p, ...(shape === 'plain' ? {} : { shape }), ...extra
 });
 const link = (id: string, p: any): any => ({
   kind: 'tile', id, name: id, url: 'http://x.test', description: 'A line', icon: 'mdi:home', openMode: 'newtab', size: 'large', order: 0, placement: p
@@ -74,16 +74,21 @@ describe("a note's tick box and edit handle, by shape", () => {
     kids.push(note(`L-${s}`, s, { x: 0, y: i * 9, w: 8, h: 8 }));
     kids.push(note(`I-${s}`, s, { x: 9, y: i * 9, w: 8, h: 8 }, { icon: 'mdi:lan' }));
     kids.push(note(`W-${s}`, s, { x: 18, y: i * 9, w: 24, h: 4 }));
+    // Fix round 1: Small and Medium, with and without an icon.
+    kids.push(note(`S-${s}`, s, { x: 18, y: i * 9 + 5, w: 2, h: 2 }));
+    kids.push(note(`SI-${s}`, s, { x: 21, y: i * 9 + 5, w: 2, h: 2 }, { icon: 'mdi:lan' }));
+    kids.push(note(`M-${s}`, s, { x: 24, y: i * 9 + 5, w: 4, h: 4 }));
+    kids.push(note(`MI-${s}`, s, { x: 29, y: i * 9 + 5, w: 4, h: 4 }, { icon: 'mdi:lan' }));
   });
   kids.push(link('link', { x: 0, y: 70, w: 8, h: 8 }));
 
-  it('every shape, square, wide or with an icon, is placed by the plain note\'s rule', async () => {
+  it('every shape, Small, Medium, Large or wide, with or without an icon, is placed by the plain note\'s rule', async () => {
     const { container } = await editing(kids);
     const plain = tickOf(container, 'L-plain');
     expect(plain.classList.contains('tile')).toBe(true);
     expect(plain.classList.contains('mid')).toBe(false);
     for (const s of NOTE_SHAPES) {
-      for (const kind of ['L', 'I', 'W']) {
+      for (const kind of ['L', 'I', 'W', 'S', 'SI', 'M', 'MI']) {
         const t = tickOf(container, `${kind}-${s}`);
         expect(t, `${kind}-${s}`).not.toBeNull();
         expect(t.className.replace(/svelte-\S+/g, '').trim(), `${kind}-${s} tick`).toBe(plain.className.replace(/svelte-\S+/g, '').trim());

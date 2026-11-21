@@ -136,6 +136,8 @@
   });
 
   // Said under Match signatures for a detector the server flags (nothingToMatch): scans skip it.
+  /** Under the ports of a detector that also recognises its app on any port (Task 110). */
+  const ANY_PORT_NOTE = 'And any other port, by its own page';
   const NOTHING_TO_MATCH = 'This detector has nothing to match any more: site icons are no longer used. Add another rule or delete it.';
 
   function normalise(d: DiscoveryDetector): DiscoveryDetector {
@@ -521,7 +523,10 @@
               {categoryLabel(d.category)}
               {#if d.categoryNote}<div class="desc cat-note" data-testid="category-note">{d.categoryNote}</div>{/if}
             </td>
-            <td class="mono">{portsSummary(d.ports)}</td>
+            <td>
+              <span class="mono">{portsSummary(d.ports)}</span>
+              {#if d.anyPort}<div class="desc" data-testid="any-port-note">{ANY_PORT_NOTE}</div>{/if}
+            </td>
             <td class="muted">
               {signatureSummary(d)}
               <!-- Server-set, as categoryNote: a detector of yours that only had site icons (no longer used). -->
