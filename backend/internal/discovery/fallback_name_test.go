@@ -9,7 +9,7 @@ import (
 // nginx sign-in wall (a 401 on port 1880) were named "401 Authorization
 // Required". A title that is only a status phrase (a 401 or 403 sign-in page
 // keeps a real title) falls back to the name HOPS uses when there is no title:
-// the host name, else the address. (Since Task 114 a 404 or 5xx is never
+// the host name, else the address, with the port (Task 114). (Since Task 114 a 404 or 5xx is never
 // listed at all: TestHTTPFallback_OnlyWebPagesListed.)
 func TestHTTPFallback_ErrorPageTitleIsNoName(t *testing.T) {
 	html := func(title string) []byte {
@@ -22,16 +22,16 @@ func TestHTTPFallback_ErrorPageTitleIsNoName(t *testing.T) {
 		hostname string
 		want     string
 	}{
-		{"nginx 401 sign-in wall, reverse name", 401, "401 Authorization Required", "hadev.example.lan", "Hadev"},
-		{"nginx 401, no reverse name", 401, "401 Authorization Required", "", "192.0.2.23"},
-		{"403", 403, "403 Access Denied", "nas.example.lan", "Nas"},
+		{"nginx 401 sign-in wall, reverse name", 401, "401 Authorization Required", "hadev.example.lan", "hadev (port 1880)"},
+		{"nginx 401, no reverse name", 401, "401 Authorization Required", "", "192.0.2.23 (port 1880)"},
+		{"403", 403, "403 Access Denied", "nas.example.lan", "nas (port 1880)"},
 		{"a 401 sign-in page with a real title keeps it", 401, "Sign in · Node-RED", "hadev.example.lan", "Node-RED"},
 		{"a 403 sign-in page with a real title keeps it", 403, "Jenkins", "", "Jenkins"},
-		{"a 401 titled only Unauthorized", 401, "Unauthorized", "hadev.example.lan", "Hadev"},
-		{"a 403 titled 403 Access Denied", 403, "403 Access Denied", "", "192.0.2.23"},
-		{"a 200 whose title is only a status phrase", 200, "404 - Not Found", "wiki.example.lan", "Wiki"},
-		{"a 200 titled Bad Gateway", 200, "Bad Gateway", "", "192.0.2.23"},
-		{"a 200 titled Error 502", 200, "Error 502", "", "192.0.2.23"},
+		{"a 401 titled only Unauthorized", 401, "Unauthorized", "hadev.example.lan", "hadev (port 1880)"},
+		{"a 403 titled 403 Access Denied", 403, "403 Access Denied", "", "192.0.2.23 (port 1880)"},
+		{"a 200 whose title is only a status phrase", 200, "404 - Not Found", "wiki.example.lan", "wiki (port 1880)"},
+		{"a 200 titled Bad Gateway", 200, "Bad Gateway", "", "192.0.2.23 (port 1880)"},
+		{"a 200 titled Error 502", 200, "Error 502", "", "192.0.2.23 (port 1880)"},
 		{"a real page keeps its title", 200, "Node-RED", "hadev.example.lan", "Node-RED"},
 		{"a title starting with a number that isn't a status", 200, "1880 Flows", "", "1880 Flows"},
 	} {

@@ -801,7 +801,7 @@ func (r *fileCheckRun) emit(ctx context.Context, a FileAddress, scheme string, a
 		res.SuggestedDesc = ans.errText
 	}
 	if ans.snap == nil {
-		res.SuggestedName, _, _ = TileName(NameInputs{Host: a.Host})
+		res.SuggestedName, _, _ = TileName(NameInputs{Host: a.Host, Port: res.Port})
 	} else {
 		ictx, cancel := context.WithTimeout(ctx, LookupTimeout)
 		lr := LookupResult{Host: a.Host}

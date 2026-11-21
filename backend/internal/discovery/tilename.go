@@ -1,8 +1,11 @@
 package discovery
 
 import (
+	"fmt"
 	"net"
+	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 )
 
@@ -17,10 +20,14 @@ import (
 //     110, sites behind an nginx 401 were named "401 Authorization
 //     Required"), and no answer's status-phrase title is ever a name;
 //  3. a host name: the address's own DNS name, else its reverse-DNS name,
-//     else a name on its TLS certificate, in a readable form (the first
-//     label, capitalised: nas.home.lan → "Nas"; the full name is kept as the
-//     detail, for routes that show it);
+//     else a name on its TLS certificate: its first label, spelt as the
+//     host spells it (home_assistant.internal → "home_assistant"; the full
+//     name is kept as the detail, for routes that show it);
 //  4. only then the address itself.
+//
+// A name from the host or the address names the machine, not the app, so it
+// says the port too (Task 114): "home_assistant (port 1880)", "172.16.0.11
+// (port 8000)". It no longer reads like a claim that the site is that app.
 
 // NameFromAddress: the name is the address (an IP), nothing better was known.
 const NameFromAddress = "address"
@@ -36,6 +43,9 @@ type NameInputs struct {
 	// ReverseNames gives the address's reverse-DNS names; called only when
 	// needed (it may do a lookup). Nil: none.
 	ReverseNames func() []string
+	// Port is the site's port (the scheme's default when the address names
+	// none), said after a name from the host or the address; 0: not said.
+	Port int
 }
 
 // TileName is the name by the order above, its source (NameFromApp,
@@ -52,7 +62,7 @@ func TileName(in NameInputs) (name, source, full string) {
 	}
 	host := strings.TrimSuffix(strings.Trim(strings.TrimSpace(in.Host), "[]"), ".")
 	if host != "" && net.ParseIP(host) == nil {
-		return NameFromHostname(host), NameFromHost, host
+		return withPort(NameFromHostname(host), in.Port), NameFromHost, host
 	}
 	var candidates []string
 	if in.ReverseNames != nil {
@@ -64,10 +74,29 @@ func TileName(in NameInputs) (name, source, full string) {
 	}
 	for _, c := range candidates {
 		if dns := usableDNSName(c, host); dns != "" {
-			return NameFromHostname(dns), NameFromHost, dns
+			return withPort(NameFromHostname(dns), in.Port), NameFromHost, dns
 		}
 	}
-	return host, NameFromAddress, ""
+	return withPort(host, in.Port), NameFromAddress, ""
+}
+
+// withPort is a machine's name with the site's port: "nas (port 8080)".
+func withPort(name string, port int) string {
+	if port <= 0 || name == "" {
+		return name
+	}
+	return fmt.Sprintf("%s (port %d)", name, port)
+}
+
+// URLPort is u's port, or its scheme's default (80, 443).
+func URLPort(u *url.URL) int {
+	if p, err := strconv.Atoi(u.Port()); err == nil {
+		return p
+	}
+	if strings.EqualFold(u.Scheme, "https") {
+		return 443
+	}
+	return 80
 }
 
 // usableDNSName is c as a DNS name worth naming a tile after, or "": not an

@@ -99,7 +99,7 @@ func TestLookup_HostFallback(t *testing.T) {
 	defer srv.Close()
 	_, port, _ := net.SplitHostPort(strings.TrimPrefix(srv.URL, "http://"))
 	r := lookupOf(t, "http://nas.lan:"+port+"/", LookupDeps{Lookup: resolveTo("127.0.0.1")})
-	if !r.Reached || r.NameSource != NameFromHost || r.Name != "Nas" || r.Host != "nas.lan" {
+	if !r.Reached || r.NameSource != NameFromHost || r.Name != "nas (port "+port+")" || r.Host != "nas.lan" {
 		t.Fatalf("got %+v, want reached, named from the host", r)
 	}
 }
@@ -271,12 +271,14 @@ func TestTidyTitle(t *testing.T) {
 
 func TestNameFromHostname(t *testing.T) {
 	for in, want := range map[string]string{
-		"nas.lan":        "Nas",
-		"www.google.com": "Google",
-		"pihole":         "Pihole",
-		"192.168.1.10":   "192.168.1.10",
-		"fd00::1":        "fd00::1",
-		"NAS.LAN.":       "Nas",
+		"nas.lan":                 "nas",
+		"www.google.com":          "google",
+		"pihole":                  "pihole",
+		"192.168.1.10":            "192.168.1.10",
+		"fd00::1":                 "fd00::1",
+		"NAS.LAN.":                "NAS",
+		"home_assistant.internal": "home_assistant",
+		"WWW.Example.lan":         "Example",
 	} {
 		if got := NameFromHostname(in); got != want {
 			t.Errorf("NameFromHostname(%q) = %q, want %q", in, got, want)

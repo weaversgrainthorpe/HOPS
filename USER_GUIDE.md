@@ -631,8 +631,11 @@ address and suggests a **Name** and an **Icon**:
   one (an address on your own network never gets a guessed icon);
 - otherwise the page's own icon is offered (it is added to **Settings ›
   Icons › Discovered** only when you make the tile with it), and the page's
-  own title is the name, or a host name, or a name made from the address
-  (`nas.lan` becomes *Nas*).
+  own title is the name. With no title, the name is the machine's name with
+  the port, as the address spells it (`http://nas.lan:8080` becomes
+  *nas (port 8080)*), or the address with the port (*10.0.0.5 (port 80)*),
+  so it never reads as if it were an app's name. Discovery names unknown
+  sites the same way.
 
 Type an address without https:// and HOPS adds it for you.
 

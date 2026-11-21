@@ -3,6 +3,7 @@ package discovery
 import (
 	"context"
 	"encoding/base64"
+	"fmt"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -264,7 +265,7 @@ func TestD2_ScanAndLookupAgree(t *testing.T) {
 	if lr.Name != scanName {
 		t.Errorf("names differ: lookup %q, scan %q", lr.Name, scanName)
 	}
-	if scanName != "Photos" || lr.NameSource != NameFromHost || lr.NameDetail != "photos.example.lan" {
+	if !strings.HasPrefix(scanName, "photos (port ") || lr.NameSource != NameFromHost || lr.NameDetail != "photos.example.lan" {
 		t.Errorf("the placeholder title was not passed over for the host name: scan %q, lookup %q (%s, %s)", scanName, lr.Name, lr.NameSource, lr.NameDetail)
 	}
 }
@@ -482,7 +483,7 @@ func TestScan_D2RowShowsDeclaredIcon(t *testing.T) {
 	}
 	// The placeholder is passed over; loopback has no usable host name
 	// ("localhost" is not one), so the row is named by its address.
-	if row.SuggestedName != "127.0.0.1" {
+	if row.SuggestedName != fmt.Sprintf("127.0.0.1 (port %d)", port) {
 		t.Errorf("row named %q, want the address", row.SuggestedName)
 	}
 	if _, iconURL := SettleResultIcon(row, nil); iconURL != dataURLOf("image/png", pngIcon) {

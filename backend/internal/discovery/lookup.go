@@ -65,7 +65,7 @@ type LookupResult struct {
 	Name       string `json:"name,omitempty"`
 	NameSource string `json:"nameSource,omitempty"`
 	// NameDetail is the full DNS name a host name (NameFromHost) was made
-	// from ("nas.home.lan" for "Nas"), so the dialog can show it.
+	// from ("nas.home.lan" for "nas (port 80)"), so the dialog can show it.
 	NameDetail string `json:"nameDetail,omitempty"`
 	// App is the recognised app's name (NameSource "app").
 	App string `json:"app,omitempty"`
@@ -270,7 +270,7 @@ func identifyPage(ctx context.Context, res *LookupResult, u *url.URL, snap *HTTP
 		}
 	}
 	// 2. The page's own title, 3. a host name, 4. the address (TileName).
-	res.Name, res.NameSource, res.NameDetail = TileName(NameInputs{Page: snap, Host: u.Hostname(), ReverseNames: func() []string {
+	res.Name, res.NameSource, res.NameDetail = TileName(NameInputs{Page: snap, Host: u.Hostname(), Port: URLPort(u), ReverseNames: func() []string {
 		names, warn := rev.get()
 		if warn != "" {
 			res.Warnings = append(res.Warnings, warn)
@@ -593,17 +593,19 @@ func TidyTitle(t string) string {
 }
 
 // NameFromHostname: an IP address as it is; otherwise the first label after a
-// leading "www.", capitalised ("nas.lan" → "Nas", "www.google.com" → "Google").
+// leading "www.", spelt as the host spells it ("home_assistant.internal" →
+// "home_assistant", "www.google.com" → "google"; Task 114).
 func NameFromHostname(host string) string {
-	h := strings.TrimSuffix(strings.ToLower(host), ".")
-	if _, ok := netguard.ParseIP(h); ok || strings.Contains(h, ":") {
+	h := strings.TrimSuffix(host, ".")
+	if _, ok := netguard.ParseIP(strings.ToLower(h)); ok || strings.Contains(h, ":") {
 		return host
 	}
-	h = strings.TrimPrefix(h, "www.")
+	if len(h) > 4 && strings.EqualFold(h[:4], "www.") {
+		h = h[4:]
+	}
 	label, _, _ := strings.Cut(h, ".")
 	if label == "" {
 		return host
 	}
-	r, n := utf8.DecodeRuneInString(label)
-	return string(unicode.ToUpper(r)) + label[n:]
+	return label
 }

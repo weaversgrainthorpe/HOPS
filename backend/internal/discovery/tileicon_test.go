@@ -200,13 +200,20 @@ func TestTileName_Order(t *testing.T) {
 	}{
 		{"1. an app", NameInputs{App: "Proxmox", Page: titled, Host: "192.0.2.5"}, "Proxmox", NameFromApp, ""},
 		{"2. the title", NameInputs{Page: titled, Host: "192.0.2.5", ReverseNames: rdns("x.lan")}, "Grafana", NameFromTitle, ""},
-		{"3a. the address's own DNS name", NameInputs{Page: untitled, Host: "media.home.lan", ReverseNames: func() []string { called = true; return nil }}, "Media", NameFromHost, "media.home.lan"},
-		{"3b. reverse DNS", NameInputs{Page: untitled, Host: "192.0.2.5", ReverseNames: rdns("printer.home.lan.")}, "Printer", NameFromHost, "printer.home.lan"},
-		{"3c. a certificate name", NameInputs{Page: untitled, Host: "192.0.2.5"}, "Nas", NameFromHost, "nas.example.lan"},
-		{"3c. junk names skipped; a wildcard names no device", NameInputs{Page: &HTTPSnapshot{Status: 200, TLSCertCN: "*.home.lan", TLSCertSANs: []string{"*.home.lan", "printer.home.lan"}}, Host: "192.0.2.5", ReverseNames: rdns("localhost", "192.0.2.5")}, "Printer", NameFromHost, "printer.home.lan"},
+		{"3a. the address's own DNS name", NameInputs{Page: untitled, Host: "media.home.lan", ReverseNames: func() []string { called = true; return nil }}, "media", NameFromHost, "media.home.lan"},
+		{"3b. reverse DNS", NameInputs{Page: untitled, Host: "192.0.2.5", ReverseNames: rdns("printer.home.lan.")}, "printer", NameFromHost, "printer.home.lan"},
+		{"3c. a certificate name", NameInputs{Page: untitled, Host: "192.0.2.5"}, "nas", NameFromHost, "nas.example.lan"},
+		{"3c. junk names skipped; a wildcard names no device", NameInputs{Page: &HTTPSnapshot{Status: 200, TLSCertCN: "*.home.lan", TLSCertSANs: []string{"*.home.lan", "printer.home.lan"}}, Host: "192.0.2.5", ReverseNames: rdns("localhost", "192.0.2.5")}, "printer", NameFromHost, "printer.home.lan"},
 		{"a wildcard certificate alone: the address", NameInputs{Page: &HTTPSnapshot{Status: 200, TLSCertCN: "*.home.lan", TLSCertSANs: []string{"*.home.lan"}}, Host: "192.0.2.5"}, "192.0.2.5", NameFromAddress, ""},
 		{"an error page's title is no name", NameInputs{Page: errPage, Host: "192.0.2.5"}, "192.0.2.5", NameFromAddress, ""},
 		{"4. the address", NameInputs{Page: &HTTPSnapshot{Status: 200}, Host: "192.0.2.5"}, "192.0.2.5", NameFromAddress, ""},
+		// Task 114: a name from the host or the address says the port; a
+		// title or an app's name doesn't.
+		{"the host with its port", NameInputs{Page: untitled, Host: "home_assistant.internal", Port: 1880}, "home_assistant (port 1880)", NameFromHost, "home_assistant.internal"},
+		{"a reverse name with its port", NameInputs{Page: untitled, Host: "192.0.2.5", Port: 8123, ReverseNames: rdns("home_assistant.internal")}, "home_assistant (port 8123)", NameFromHost, "home_assistant.internal"},
+		{"the address with its port", NameInputs{Page: &HTTPSnapshot{Status: 200}, Host: "172.16.0.11", Port: 8000}, "172.16.0.11 (port 8000)", NameFromAddress, ""},
+		{"a real title wins, with no port", NameInputs{Page: &HTTPSnapshot{Status: 401, Body: []byte("<title>Sign in · Gitea</title>")}, Host: "git.lan", Port: 3000}, "Gitea", NameFromTitle, ""},
+		{"an app's name, with no port", NameInputs{App: "Proxmox", Host: "pve.lan", Port: 8006}, "Proxmox", NameFromApp, ""},
 	} {
 		n, src, full := TileName(c.in)
 		if n != c.want || src != c.source || full != c.full {
@@ -224,7 +231,7 @@ func TestLookup_NameFromReverseDNSAndCertificate(t *testing.T) {
 	defer srv.Close()
 	rev := func(context.Context, string) ([]string, error) { return []string{"nas.home.lan."}, nil }
 	r := lookupOf(t, srv.URL, LookupDeps{ReverseLookup: rev})
-	if r.Name != "Nas" || r.NameSource != NameFromHost || r.NameDetail != "nas.home.lan" {
+	if !strings.HasPrefix(r.Name, "nas (port ") || r.NameSource != NameFromHost || r.NameDetail != "nas.home.lan" {
 		t.Fatalf("reverse DNS: %+v", r)
 	}
 	// No reverse name: the test certificate's name (example.com).
@@ -235,7 +242,7 @@ func TestLookup_NameFromReverseDNSAndCertificate(t *testing.T) {
 	// Neither: the address.
 	plain := httptest.NewServer(page(200, "<p>no title</p>"))
 	defer plain.Close()
-	if r := lookupOf(t, plain.URL, LookupDeps{}); r.NameSource != NameFromAddress || r.Name != "127.0.0.1" {
+	if r := lookupOf(t, plain.URL, LookupDeps{}); r.NameSource != NameFromAddress || r.Name != "127.0.0.1 (port "+strings.TrimPrefix(plain.URL, "http://127.0.0.1:")+")" {
 		t.Fatalf("address: %+v", r)
 	}
 }

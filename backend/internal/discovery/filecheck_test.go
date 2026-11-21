@@ -816,3 +816,16 @@ func TestFileCheckNothingKeptSaid(t *testing.T) {
 		t.Errorf("zero kept not said: %v", o.Warnings(sc.ID))
 	}
 }
+
+// Task 114: an untitled site from the file is named after its machine with
+// its port, never as if the machine's name were the app's.
+func TestFileCheckNameSaysPort(t *testing.T) {
+	port := loopSite(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, "<html><body>flows</body></html>")
+	}))
+	withFakeFileDNS(t, map[string][]string{"home_assistant.lan": {"127.0.0.1"}})
+	_, _, _, rows := runFileCheckFor(t, []FileAddress{{Scheme: "http", Host: "home_assistant.lan", Port: port}}, nil)
+	if want := fmt.Sprintf("home_assistant (port %d)", port); len(rows) != 1 || rows[0].SuggestedName != want {
+		t.Fatalf("rows = %+v, want named %q", rows, want)
+	}
+}

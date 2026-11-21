@@ -703,7 +703,7 @@ func (d httpFallbackDetector) Run(ctx context.Context, p *Probe) []EmittedHit {
 		if p.Hostname != "" {
 			rdns = []string{p.Hostname}
 		}
-		name, _, _ := TileName(NameInputs{Page: snap, Host: p.Host, ReverseNames: func() []string { return rdns }})
+		name, _, _ := TileName(NameInputs{Page: snap, Host: p.Host, Port: port, ReverseNames: func() []string { return rdns }})
 
 		out = append(out, EmittedHit{
 			Port:          port,

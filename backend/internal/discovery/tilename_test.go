@@ -34,8 +34,8 @@ func TestTileName_PlaceholderFallsThrough(t *testing.T) {
 		want   string
 		source string
 	}{
-		{"to the reverse-DNS host name", NameInputs{Page: page, Host: "192.0.2.23", ReverseNames: func() []string { return []string{"photos.example.lan"} }}, "Photos", NameFromHost},
-		{"to the address's own host name", NameInputs{Page: page, Host: "photos.example.lan"}, "Photos", NameFromHost},
+		{"to the reverse-DNS host name", NameInputs{Page: page, Host: "192.0.2.23", ReverseNames: func() []string { return []string{"photos.example.lan"} }}, "photos", NameFromHost},
+		{"to the address's own host name", NameInputs{Page: page, Host: "photos.example.lan"}, "photos", NameFromHost},
 		{"to the address", NameInputs{Page: page, Host: "192.0.2.23"}, "192.0.2.23", NameFromAddress},
 		{"an app name still wins", NameInputs{App: "Photo App", Page: page, Host: "192.0.2.23"}, "Photo App", NameFromApp},
 	} {

@@ -23,7 +23,7 @@ export interface LookupResult {
   reached: boolean;
   name?: string;
   nameSource?: NameSource;
-  /** For a host name: the full DNS name it was made from ("nas.home.lan" for "Nas"). */
+  /** For a host name: the full DNS name it was made from ("nas.home.lan" for "nas (port 80)"). */
   nameDetail?: string;
   app?: string;
   icon?: string;

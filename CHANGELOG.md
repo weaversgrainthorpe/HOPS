@@ -336,6 +336,10 @@ background picker and message in HOPS look and read the same.
 - **Discovery recognises HOPS and PiGallery2,** on any port, and
   **Immich** by its own answer. A site behind a sign-in or error page is named after its host,
   never after the error (such as *401 Authorization Required*).
+- **Unknown sites say their port.** A site HOPS can't name from its page is
+  named after its machine and port, such as *home_assistant (port 1880)* or
+  *172.16.0.11 (port 8000)*, so it no longer reads as if it were that app. A
+  real page title still wins. The tile dialog's address lookup does the same.
 
 ### Search and lists
 
