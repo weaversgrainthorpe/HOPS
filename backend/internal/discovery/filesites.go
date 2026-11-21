@@ -295,8 +295,11 @@ func (s *Store) BeginFileCheck(scanID string) error {
 		scanID, now); err != nil {
 		return err
 	}
-	if _, err := tx.Exec(`UPDATE file_sites SET state = ?, last_state = '', last_status = 0, last_url = '',
-		last_error = '', last_checked_at = NULL`, FileStatePending); err != nil {
+	// A kept address stays kept (it is judged again, and a backup taken
+	// meanwhile still holds it); every other one is unchecked again.
+	if _, err := tx.Exec(`UPDATE file_sites SET state = CASE WHEN state = ? THEN state ELSE ? END,
+		last_state = '', last_status = 0, last_url = '', last_error = '', last_checked_at = NULL`,
+		FileStateKept, FileStatePending); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -452,7 +455,7 @@ func secureDelete(tx *sql.Tx) error {
 // addresses may then stay in the log until a later checkpoint.
 func (s *Store) checkpointWAL() error {
 	var busy, logPages, done int
-	if err := s.db.QueryRow(`PRAGMA wal_checkpoint(TRUNCATE)`).Scan(&busy, &logPages, &done); err != nil {
+	if err := s.db.QueryRow(checkpointSQL).Scan(&busy, &logPages, &done); err != nil {
 		return fmt.Errorf("%w: %w", errJournalNotTidied, err)
 	}
 	if busy != 0 {
@@ -461,6 +464,10 @@ func (s *Store) checkpointWAL() error {
 	return nil
 }
 
+// checkpointSQL is the checkpoint checkpointWAL runs. A var so tests can make
+// it fail.
+var checkpointSQL = `PRAGMA wal_checkpoint(TRUNCATE)`
+
 // errJournalNotTidied: the deletes were saved, but the write-ahead log still
 // holds the deleted addresses' old pages until a later checkpoint.
 var errJournalNotTidied = errors.New("couldn't tidy the database's journal file")
@@ -468,7 +475,7 @@ var errJournalNotTidied = errors.New("couldn't tidy the database's journal file"
 // JournalNotTidied reports whether err is only that: the deletes were saved.
 func JournalNotTidied(err error) bool { return errors.Is(err, errJournalNotTidied) }
 
-// DeletePublicFileSites deletes, once at start-up, any public address an
+// DeletePublicFileSites (it always ends with checkpointWAL) deletes, once at start-up, any public address an
 // older HOPS left in file_sites: an IP address written out that is not on the
 // home network (older versions stored them until a check ran), or a row
 // marked public. The deleted bytes are overwritten (secureDelete) and the
@@ -497,7 +504,10 @@ func (s *Store) DeletePublicFileSites() (int, error) {
 	}
 	rows.Close() // #nosec G104 -- read-only, fully read
 	if len(gone) == 0 {
-		return 0, nil
+		// Nothing to delete, but a check cut short by a crash may have left
+		// deleted addresses in the write-ahead log: a start-up always clears
+		// it, so "Restart HOPS to clear it" holds.
+		return 0, s.checkpointWAL()
 	}
 	tx, err := s.db.Begin()
 	if err != nil {

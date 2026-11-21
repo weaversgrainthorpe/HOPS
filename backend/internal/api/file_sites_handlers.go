@@ -53,7 +53,9 @@ const (
 	fileSitesUploadBusy    = "HOPS is already reading another file. Try again in a moment."
 	fileCheckRestartedText = "The last check didn't finish (HOPS restarted). Click Check again."
 	fileCheckUnfinished    = "The last check didn't finish. Click Check again."
-	fileCheckDeletedText   = "The last check was deleted from Settings › Discovery, so its answers aren't shown. Click Check again."
+	// fileSitesForgotNotTidiedText: the addresses were forgotten, but SQLite's older copy wasn't cleared.
+	fileSitesForgotNotTidiedText = "HOPS forgot the addresses, but an older copy may stay in HOPS's data folder until HOPS restarts. Restart HOPS to clear it now. Details are in Settings › Logs."
+	fileCheckDeletedText         = "The last check was deleted from Settings › Discovery, so its answers aren't shown. Click Check again."
 )
 
 // fileSitesPublicText says how many public IP addresses were left out.
@@ -409,7 +411,12 @@ func (r *Router) handleForgetFileSites(w http.ResponseWriter) {
 		writeJSONError(w, "These addresses are being checked. Wait for the check to finish, or cancel it, then try again.", http.StatusConflict)
 		return
 	}
-	if err := r.discoveryStore.ForgetFileSites(); err != nil {
+	if err := r.discoveryStore.ForgetFileSites(); discovery.JournalNotTidied(err) {
+		// Forgotten: only an older copy may stay on disk for now. Said, never as a failure.
+		slog.Error("discovery: forgot the remembered addresses, but couldn't tidy the database journal", "component", "discovery", "error", err)
+		writeJSON(w, map[string]string{"warning": fileSitesForgotNotTidiedText})
+		return
+	} else if err != nil {
 		slog.Error("discovery: couldn't forget the remembered addresses", "component", "discovery", "error", err)
 		writeJSONError(w, plainFailureNext("Couldn't forget the addresses", err, "Try again; if it keeps happening, see Settings › Logs."), http.StatusInternalServerError)
 		return

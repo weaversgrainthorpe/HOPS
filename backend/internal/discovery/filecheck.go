@@ -84,8 +84,8 @@ const (
 )
 
 // publicNotTidiedText: public addresses were deleted, but their old copies
-// may stay in the database's journal file for a while.
-const publicNotTidiedText = "HOPS deleted the addresses that aren't on your home network, but couldn't tidy the database's journal file, so they may stay readable on disk until it does. Restart HOPS to tidy it now. Details are in Settings › Logs."
+// may stay in the database's write-ahead log for a while.
+const publicNotTidiedText = "HOPS deleted the addresses that aren't on your home network, but an older copy may stay in HOPS's data folder until HOPS restarts. Restart HOPS to clear it now. Details are in Settings › Logs."
 
 // errOutsideHome: a connection the file check refused because the address
 // is not on the home network.
@@ -253,7 +253,30 @@ type fileClients struct {
 }
 
 func newFileClients(fr *fileResolver) fileClients {
-	return fileClients{fr: fr, follow: lookupClientDial(fr.dial), noRedirect: lookupClientNoRedirectDial(fr.dial)}
+	return fileClients{fr: fr, follow: fileFollowClient(fr.dial), noRedirect: lookupClientNoRedirectDial(fr.dial)}
+}
+
+// fileFollowClient is the file check's client for everything it fetches with
+// redirects followed by the client (a page's declared icon): the same rule
+// as fetch, at most fileMaxRedirects redirect, only to the same host (any
+// port or scheme), http(s) only, never with credentials.
+func fileFollowClient(dial dialFunc) *http.Client {
+	c := lookupClientNoRedirectDial(dial)
+	c.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+		if len(via) > fileMaxRedirects {
+			return lookupSaid("more than one redirect")
+		}
+		if req.URL.Scheme != "http" && req.URL.Scheme != "https" {
+			return lookupSaid("a redirect to a non-http(s) address was refused")
+		}
+		if !sameHost(via[0].URL, req.URL) {
+			return lookupSaid("a redirect to another machine was refused")
+		}
+		req.URL.User = nil
+		req.Header.Del("Authorization")
+		return nil
+	}
+	return c
 }
 
 // fileAnswer is one address's answer.
@@ -268,14 +291,15 @@ type fileAnswer struct {
 	cut bool
 }
 
-// fileMaxRedirects: the check follows one redirect at most, and only on the
-// same host and port (the rule probe.go's followRootRedirect keeps), so a
-// LAN server can't send it on to another port or another machine, such as a
-// service that listens only on the HOPS machine's loopback.
+// fileMaxRedirects: the check follows one redirect at most, and only to the
+// same host (any port or scheme, so http to https works), so a LAN server
+// can't send it on to another machine, such as the HOPS machine's own
+// loopback. Every fetch of the check keeps this rule: the page (fetch) and
+// its declared icon (fileFollowClient).
 const fileMaxRedirects = 1
 
 // fetch GETs raw within LookupTimeout, following at most fileMaxRedirects
-// redirect by hand, only on the same host and port. ctx is the check's.
+// redirect by hand, only to the same host. ctx is the check's.
 func (fc fileClients) fetch(ctx context.Context, raw string) fileAnswer {
 	tctx, cancel := context.WithTimeout(ctx, LookupTimeout)
 	defer cancel()
@@ -328,9 +352,9 @@ func (fc fileClients) fetch(ctx context.Context, raw string) fileAnswer {
 			ans.state, ans.errText = FileCheckOutside, OutsideHomeText
 			return ans
 		}
-		if !sameHostPort(final, next) {
-			// Still at home, but another machine or port: not followed. The
-			// address answered; its answer is the redirect.
+		if !sameHost(final, next) {
+			// Still at home, but another machine: not followed. The address
+			// answered; its answer is the redirect.
 			ans.errText = fmt.Sprintf(otherAddressText, next.Host)
 			return ans
 		}
@@ -340,22 +364,12 @@ func (fc fileClients) fetch(ctx context.Context, raw string) fileAnswer {
 	}
 }
 
-// otherAddressText: a redirect to another home machine or port, not followed.
-const otherAddressText = "Sends visitors to %s. HOPS follows a redirect only when it stays on the same name and port, so it didn't open that one."
+// otherAddressText: a redirect to another home machine, not followed.
+const otherAddressText = "Sends visitors to %s. HOPS follows a redirect only when it stays on the same name, so it didn't open that one."
 
-// sameHostPort reports whether b is on a's host and port (each scheme's
-// default port when none is written), as localRedirectPath judges it.
-func sameHostPort(a, b *url.URL) bool {
-	port := func(u *url.URL) string {
-		if p := u.Port(); p != "" {
-			return p
-		}
-		if u.Scheme == "https" {
-			return "443"
-		}
-		return "80"
-	}
-	return strings.EqualFold(a.Hostname(), b.Hostname()) && port(a) == port(b)
+// sameHost reports whether b is on a's host (any port or scheme).
+func sameHost(a, b *url.URL) bool {
+	return strings.EqualFold(a.Hostname(), b.Hostname())
 }
 
 // usefulPage: answered properly (not "not found", not sent elsewhere).

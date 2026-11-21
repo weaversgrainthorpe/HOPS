@@ -68,6 +68,14 @@ func Initialize(dbPath string) (*sql.DB, error) {
 		return nil, fmt.Errorf("failed to set busy timeout: %w", err)
 	}
 
+	// Deleted rows are overwritten with zeros, never left readable in free
+	// pages (Task 113: addresses from a file that turned out public). On from
+	// the start, so no write made earlier leaves a copy behind when a row
+	// moves. The pool has one connection (below), so this holds for every write.
+	if _, err := db.Exec("PRAGMA secure_delete=ON"); err != nil {
+		return nil, fmt.Errorf("failed to turn on secure delete: %w", err)
+	}
+
 	// Set synchronous mode to NORMAL for better performance with WAL
 	if _, err := db.Exec("PRAGMA synchronous=NORMAL"); err != nil {
 		return nil, fmt.Errorf("failed to set synchronous mode: %w", err)

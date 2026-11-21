@@ -538,6 +538,9 @@ func (h *nmapHostPorts) port(ex *Extracted, set *addrSet, proto string, port int
 // directive, and any entity it declares is an error (never expanded), so the
 // caller falls back to the text scan.
 func parseNmapXML(text string) (Extracted, error) {
+	if longestTag(text) > maxXMLTagBytes {
+		return Extracted{}, &xmlLimitError{xmlTagTooLongText}
+	}
 	raw := xml.NewDecoder(strings.NewReader(text))
 	raw.Strict = true
 	raw.Entity = nil
@@ -609,14 +612,44 @@ const (
 	maxXMLDepth      = 64
 	maxXMLTokens     = 2_000_000
 	maxXMLAttributes = 64 // on one element
+	// maxXMLTagBytes: the longest one tag (from < to >) may be, checked with a
+	// byte scan before parsing, because the decoder reads a whole start tag,
+	// with all its attributes, before maxXMLAttributes can count them. Long
+	// enough for nmap's longest script output held in one attribute.
+	maxXMLTagBytes = 256 << 10
 )
 
 // Plain words for a refused nmap XML file.
 const (
 	xmlTooDeepText      = "HOPS didn't read this file: its parts are nested more than 64 deep, which a real nmap file never is. Export it again with nmap -oX, or paste only the addresses."
 	xmlTooLongText      = "HOPS didn't read this file: it holds more pieces than a real nmap file of this size. Export it again with nmap -oX, or paste only the addresses."
+	xmlTagTooLongText   = "HOPS didn't read this file: one of its parts is far longer than in a real nmap file. Export it again with nmap -oX, or paste only the addresses."
 	xmlTooManyAttrsText = "HOPS didn't read this file: one of its parts has more than 64 settings, which a real nmap file never has. Export it again with nmap -oX, or paste only the addresses."
 )
+
+// longestTag is the most bytes between a '<' and the next '>' in text. A '>'
+// inside an attribute value only ends the count early, so it never counts
+// more than the tag really holds.
+func longestTag(text string) int {
+	longest, start := 0, -1
+	for i := 0; i < len(text); i++ {
+		switch text[i] {
+		case '<':
+			if start < 0 {
+				start = i
+			}
+		case '>':
+			if start >= 0 {
+				longest = max(longest, i-start)
+				start = -1
+			}
+		}
+	}
+	if start >= 0 {
+		longest = max(longest, len(text)-start)
+	}
+	return longest
+}
 
 // xmlLimitError: the file went over a limit; text says so in plain words.
 type xmlLimitError struct{ text string }

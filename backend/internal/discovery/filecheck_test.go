@@ -515,46 +515,113 @@ func TestFileCheckRedirectToDeadHome(t *testing.T) {
 	}
 }
 
-// F6: the check follows one redirect, only on the same host and port. A
-// redirect to another port (a service only the HOPS machine can reach) is
-// never opened, nor its query; the answer is the redirect itself.
-func TestFileCheckRedirectOtherPortNotFollowed(t *testing.T) {
+// F6 (controller ruling, fix round 1): the check follows one redirect, only
+// to the same host, at any port or scheme. Another port on the same host is
+// followed (http to https and 80 to 443 work); another host is never opened,
+// nor its query; a second redirect is not followed.
+func TestFileCheckRedirectSameHostAnyPort(t *testing.T) {
+	var targetHits atomic.Int32
+	target := loopSite(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		targetHits.Add(1)
+		fmt.Fprint(w, "<title>Grafana</title>")
+	}))
+	port := loopSite(t, http.RedirectHandler(fmt.Sprintf("http://127.0.0.1:%d/login", target), http.StatusFound))
+	_, store, _, rows := runFileCheckFor(t, []FileAddress{{Scheme: "http", Host: "127.0.0.1", Port: port}}, nil)
+	if targetHits.Load() == 0 {
+		t.Error("the same host on another port was not followed")
+	}
+	if len(rows) != 1 || rows[0].SuggestedName != "Grafana" {
+		t.Fatalf("rows = %+v", rows)
+	}
+	if s := fileSiteState(t, store, FileAddress{Scheme: "http", Host: "127.0.0.1", Port: port}); s.LastState != FileCheckAnswered || s.LastError != "" {
+		t.Errorf("remembered = %+v", s)
+	}
+}
+
+func TestFileCheckRedirectOtherHostNotFollowed(t *testing.T) {
 	var targetHits atomic.Int32
 	target := loopSite(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		targetHits.Add(1)
 		fmt.Fprint(w, "<title>Loopback admin</title>")
 	}))
-	port := loopSite(t, http.RedirectHandler(fmt.Sprintf("http://127.0.0.1:%d/load?secret=x", target), http.StatusFound))
+	// another.home.example is a home name (it looks up to 127.0.0.1), but it isn't the host of the file's address.
+	withFakeFileDNS(t, map[string][]string{"another.home.example": {"127.0.0.1"}})
+	port := loopSite(t, http.RedirectHandler(fmt.Sprintf("http://another.home.example:%d/load?secret=x", target), http.StatusFound))
 	_, store, _, rows := runFileCheckFor(t, []FileAddress{{Scheme: "http", Host: "127.0.0.1", Port: port}}, nil)
 	if n := targetHits.Load(); n != 0 {
-		t.Errorf("the other port got %d requests", n)
+		t.Errorf("the other host got %d requests", n)
 	}
 	if len(rows) != 1 || rows[0].RawFingerprint["httpStatus"] != float64(302) {
 		t.Fatalf("rows = %+v", rows)
 	}
 	s := fileSiteState(t, store, FileAddress{Scheme: "http", Host: "127.0.0.1", Port: port})
-	if s.LastState != FileCheckAnswered || !strings.Contains(s.LastError, "same name and port") || strings.Contains(s.LastURL, "secret") {
+	if s.LastState != FileCheckAnswered || !strings.Contains(s.LastError, "same name") || strings.Contains(s.LastURL, "secret") {
 		t.Errorf("remembered = %+v", s)
 	}
 
-	// Same host and port: followed, once.
+	// Same host: followed, once.
 	var hops atomic.Int32
 	same := loopSite(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hops.Add(1)
 		switch r.URL.Path {
 		case "/":
-			hops.Add(1)
 			http.Redirect(w, r, "/a", http.StatusFound)
 		case "/a":
-			hops.Add(1)
 			http.Redirect(w, r, "/b", http.StatusFound)
 		default:
-			hops.Add(1)
 			fmt.Fprint(w, "<title>B</title>")
 		}
 	}))
 	_, store, _, _ = runFileCheckFor(t, []FileAddress{{Scheme: "http", Host: "127.0.0.1", Port: same}}, nil)
 	if s := fileSiteState(t, store, FileAddress{Scheme: "http", Host: "127.0.0.1", Port: same}); s.LastState != FileCheckError || !strings.Contains(s.LastError, "more than once") {
 		t.Errorf("two redirects: remembered = %+v", s)
+	}
+}
+
+// F6 (review, Important 3): the page's declared icon keeps the same rule: one
+// redirect, same host only. A redirect from the icon to another host, or a
+// second redirect, is never followed.
+func TestFileCheckIconRedirectRule(t *testing.T) {
+	withFakeFileDNS(t, map[string][]string{"another.home.example": {"127.0.0.1"}})
+	for _, tc := range []struct {
+		name   string
+		target func(port int) string // where /i.png sends the check
+		hops   int                   // more redirects on the target before the picture
+		want   bool                  // the target is reached
+	}{
+		{"same host, another port", func(p int) string { return fmt.Sprintf("http://127.0.0.1:%d/icon.png", p) }, 0, true},
+		{"another host", func(p int) string { return fmt.Sprintf("http://another.home.example:%d/icon.png?secret=x", p) }, 0, false},
+		{"a second redirect", func(p int) string { return fmt.Sprintf("http://127.0.0.1:%d/hop", p) }, 1, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var reached atomic.Int32
+			target := loopSite(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path == "/hop" {
+					http.Redirect(w, r, "/icon.png", http.StatusFound)
+					return
+				}
+				reached.Add(1)
+				w.Header().Set("Content-Type", "image/png")
+				w.Write(pngIcon)
+			}))
+			page := loopSite(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch r.URL.Path {
+				case "/":
+					fmt.Fprint(w, `<html><head><title>Hostile</title><link rel="icon" href="/i.png"></head></html>`)
+				case "/i.png":
+					http.Redirect(w, r, tc.target(target), http.StatusFound)
+				default:
+					http.NotFound(w, r)
+				}
+			}))
+			_, _, _, rows := runFileCheckFor(t, []FileAddress{{Scheme: "http", Host: "127.0.0.1", Port: page}}, nil)
+			if len(rows) != 1 {
+				t.Fatalf("rows = %+v", rows)
+			}
+			if got := reached.Load() > 0; got != tc.want {
+				t.Errorf("icon target reached = %v, want %v", got, tc.want)
+			}
+		})
 	}
 }
 
@@ -587,7 +654,9 @@ func TestFileCheckStartClearsLastCheck(t *testing.T) {
 	if sum.LastCheck != nil || sum.CheckScanID != "second" || sum.CheckStartedAt == "" {
 		t.Errorf("after start: %+v", sum)
 	}
-	if s := fileSiteState(t, store, a); s.State != FileStatePending || s.LastState != "" || s.LastStatus != 0 {
+	// Its old answer is cleared; it stays kept (a home address, judged again), so a
+	// backup taken meanwhile still holds it (Task 113 fix round 1).
+	if s := fileSiteState(t, store, a); s.State != FileStateKept || s.LastState != "" || s.LastStatus != 0 {
 		t.Errorf("old answer kept: %+v", s)
 	}
 	// The first check's summary can't come back in place of the second.

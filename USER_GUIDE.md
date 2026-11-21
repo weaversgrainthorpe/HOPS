@@ -246,8 +246,9 @@ A fresh install opens on the **Sample** dashboard, with five tabs:
   needs a HOPS helper, see [SSH script tiles](#ssh-script-tiles)), and a
   few public sites in a *Status dots* folder. Their
   [status checks](#status-checks) are off, so HOPS doesn't contact those
-  sites by itself. To see a dot, click the pencil (top right), edit one of
-  those tiles, and set **Status check** to **On**.
+  sites by itself. To see a dot: click the pencil in the top bar, then the
+  pencil on one of those tiles. Set **Status check** to **On**, click
+  **Save** in the tile's dialog, then **Save** in the bar at the bottom.
 - **Folders**: every folder look, folders inside folders, a folder that
   starts minimised, folder backgrounds and colours, and folders with pages.
 - **Look**: a tab with its own background and its own colours.
@@ -2780,11 +2781,19 @@ What HOPS keeps and checks:
   part after `?` in an address is dropped and never kept.
 - **Only your own sites are checked.** Addresses on your home network, names
   ending in `.lan`, `.local`, `.home.arpa` and the like, and names your DNS
-  server says are on your home network. Public sites in a bookmarks file are
-  never kept: a public IP address is left out as soon as the file is read,
-  and a public name is forgotten once the check has looked it up. HOPS keeps
-  only how many there were, and the page says so. A name HOPS couldn't look
-  up is kept by its name alone, so the next check can try it again.
+  server says are on your home network. A public IP address is left out as
+  soon as the file is read, and never kept. Names from your file wait in the
+  list, marked *Not checked yet*, until HOPS looks them up; any that lead
+  outside your home network are then deleted, and HOPS keeps only how many
+  there were. Names that haven't been checked are never put in backups. A
+  name HOPS couldn't look up is kept by its name alone, so the next check can
+  try it again.
+- **Big files take a while.** HOPS asks your DNS server at most 15
+  questions a second (two per name), so it doesn't trip Pi-hole's limit:
+  about 7 names a second, so 10,000 names take about 22 minutes. The page
+  counts the names looked up so far. Names not reached before **Longest
+  scan** (Settings › Global settings › Discovery, 30 minutes unless you
+  change it) are said, and wait for the next **Check again**.
 - **Each address gets a plain answer**: *Answered*, *Answered with an error*
   (with its code, such as 401 when it needs a sign-in), *Didn't answer*, or
   *Sends visitors outside your home network* (HOPS doesn't follow it).
@@ -3889,9 +3898,10 @@ menu of your dashboards).
    up, so these tiles don't go anywhere; just look.
 3. **Tiles** tab: all five sizes, and tiles that open in different ways.
    Click *Inside HOPS* to open a map in a window over the dashboard. The
-   tiles in *Status dots* have their status checks off; to see a dot, click
-   the pencil (top right), edit one of them, and set **Status check** to
-   **On**.
+   tiles in *Status dots* have their status checks off. To see a dot: click
+   the pencil in the top bar, then the pencil on one of them. Set **Status
+   check** to **On**, click **Save** in the tile's dialog, then **Save** in
+   the bar at the bottom.
 4. **Folders** tab: every folder **Look**. *Starts closed* is a single
    folder tile: click it and it opens in place. In *Projects*, open *Lab*
    and then *Old kit*: folders inside folders. *Bookmarks* has more tiles

@@ -86,6 +86,8 @@ export const NOTHING_CHECKED = 'None of the addresses from your file is on your 
 
 /** A remembered address's last answer, in words. `running`: a check is under way. */
 export function answerWords(a: FileSite, running: boolean): string {
+	// A name not yet looked up is never shown as checked (Task 113): HOPS doesn't know yet whether it's yours.
+	if (a.state === 'pending') return 'Not checked yet';
 	switch (a.lastState) {
 		case 'answered':
 			return 'Answered';

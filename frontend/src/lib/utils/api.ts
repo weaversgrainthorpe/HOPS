@@ -2169,8 +2169,10 @@ export async function checkFileSites(): Promise<{ scanId: string }> {
 }
 
 /** Forget these: clears the remembered addresses and the last upload's summary. */
-export async function forgetFileSites(): Promise<void> {
-  await fetchAPI('/discovery/file-sites', { method: 'DELETE' });
+/** Forget the remembered addresses. `warning`: they were forgotten, but something is still to say (shown). */
+export async function forgetFileSites(): Promise<{ warning?: string }> {
+  const r = (await fetchAPI('/discovery/file-sites', { method: 'DELETE' })) as { warning?: string } | null;
+  return r ?? {};
 }
 
 export async function suggestDiscoveryCIDR(): Promise<{ cidr: string }> {

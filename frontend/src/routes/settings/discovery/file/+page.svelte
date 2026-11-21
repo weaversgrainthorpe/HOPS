@@ -248,10 +248,11 @@
     actionError = '';
     forgetting = true;
     try {
-      await forgetFileSites();
+      const warning = (await forgetFileSites())?.warning;
       report = null;
       page = 1;
-      toast.success('Forgot the remembered addresses');
+      if (warning) toast.warning(warning);
+      else toast.success('Forgot the remembered addresses');
       await refresh();
     } catch (e) {
       actionError = `Couldn't forget the addresses: ${errorReason(e)}`;
@@ -398,7 +399,7 @@
 
       {#if view.pending > 0 && !checkRunning}
         <p class="alert-warning" role="status" data-testid="pending-note">
-          {addresses(view.pending)} {view.pending === 1 ? 'is' : 'are'} saved but not checked yet (uploaded while a network scan was running). Click <b>{checkWord}</b> at the top of this page to check them.
+          {addresses(view.pending)} {view.pending === 1 ? 'is' : 'are'} saved but not checked yet. Names wait here, marked Not checked yet, until HOPS looks them up; any that lead outside your home network are then deleted, and names not checked yet are never put in backups. Click <b>{checkWord}</b> at the top of this page to check them.
         </p>
       {/if}
 

@@ -5,7 +5,8 @@ import (
 	"fmt"
 )
 
-// Backups never hold anything that can be used to sign in (Task 61). Every
+// Backups never hold anything that can be used to sign in (Task 61), nor an
+// address from a file that HOPS hasn't checked yet (Task 113). Every
 // whole-database copy that HOPS keeps as a backup, gives out as a download,
 // takes in as an upload or stages for a restore goes through scrubSignIns
 // first.
@@ -62,6 +63,9 @@ func scrubSignInsFile(path string) error {
 			return fmt.Errorf("could not delete the %s: %w", table, err)
 		}
 	}
+	if err := dropUncheckedFileNames(db); err != nil {
+		return err
+	}
 	if _, err := db.Exec("VACUUM"); err != nil {
 		return fmt.Errorf("could not compact the copy after removing the sign-ins: %w", err)
 	}
@@ -72,10 +76,47 @@ func scrubSignInsFile(path string) error {
 	if n != 0 {
 		return fmt.Errorf("the copy still holds %d sign-in rows after removing them", n)
 	}
+	if n, err := countUncheckedFileNames(db); err != nil {
+		return err
+	} else if n != 0 {
+		return fmt.Errorf("the copy still holds %d addresses from a file that were never checked", n)
+	}
 	if err := db.Close(); err != nil {
 		return fmt.Errorf("could not finish writing the copy: %w", err)
 	}
 	return nil
+}
+
+// uncheckedFileStates are the file_sites states (discovery.FileStatePending
+// and FileStateNotLookedUp) of addresses from an uploaded file that HOPS has
+// not judged yet: a name not yet looked up may be a public site (someone's
+// bookmarks), so a copy never holds one. The live list keeps them, marked
+// "Not checked yet", until a check sorts them.
+const uncheckedFileStates = `('pending', 'not-looked-up')`
+
+// dropUncheckedFileNames deletes the unchecked addresses from a copy (an
+// older database without file_sites holds none).
+func dropUncheckedFileNames(db *sql.DB) error {
+	exists, err := tableExists(db, "file_sites")
+	if err != nil || !exists {
+		return err
+	}
+	if _, err := db.Exec("DELETE FROM file_sites WHERE state IN " + uncheckedFileStates); err != nil { // #nosec G202 -- a fixed list
+		return fmt.Errorf("could not delete the addresses from a file that were never checked: %w", err)
+	}
+	return nil
+}
+
+func countUncheckedFileNames(db *sql.DB) (int, error) {
+	exists, err := tableExists(db, "file_sites")
+	if err != nil || !exists {
+		return 0, err
+	}
+	var n int
+	if err := db.QueryRow("SELECT COUNT(*) FROM file_sites WHERE state IN " + uncheckedFileStates).Scan(&n); err != nil { // #nosec G202 -- a fixed list
+		return 0, fmt.Errorf("could not count the addresses from a file: %w", err)
+	}
+	return n, nil
 }
 
 // countSignIns is how many rows the sign-in tables of db hold (a missing

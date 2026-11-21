@@ -285,7 +285,7 @@ describe('Sites from a file', () => {
     const v = rememberedView();
     m.getFileSites.mockResolvedValue({
       ...v, check: { state: 'running', scanId: 'chk2', since: '2026-11-20T11:00:00Z' }, checkRunning: true,
-      addresses: v.addresses.map((a) => ({ url: a.url, state: 'pending' as const, addedAt: a.addedAt })),
+      addresses: v.addresses.map((a) => ({ url: a.url, state: 'kept' as const, addedAt: a.addedAt })),
     });
     render(Page);
     await waitFor(() => expect(screen.getByTestId('check-progress')).toBeTruthy());

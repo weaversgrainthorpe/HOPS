@@ -65,3 +65,20 @@ func TestNmapXMLLimitsLeaveRealFilesAlone(t *testing.T) {
 		t.Errorf("broken nmap file: %+v", ex)
 	}
 }
+
+// Review Minor 13: one start tag with a huge number of attributes is refused
+// by a byte scan before the decoder reads (and allocates) it.
+func TestNmapXMLHugeTagRefusedBeforeParsing(t *testing.T) {
+	huge := "<nmaprun><x" + strings.Repeat(` a="1"`, 400_000) + "/></nmaprun>" // about 2.4 MB in one tag
+	var before, after runtime.MemStats
+	runtime.GC()
+	runtime.ReadMemStats(&before)
+	ex := ExtractAddresses(huge)
+	runtime.ReadMemStats(&after)
+	if ex.Refused != xmlTagTooLongText {
+		t.Fatalf("refused %q", ex.Refused)
+	}
+	if got := after.TotalAlloc - before.TotalAlloc; got > 8<<20 {
+		t.Errorf("allocated %d MB, want under 8 MB", got>>20)
+	}
+}

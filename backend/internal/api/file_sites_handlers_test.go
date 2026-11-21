@@ -208,7 +208,7 @@ func TestUploadWhileScanRunning(t *testing.T) {
 // I3: an upload while the last file's check still runs says so, not "a
 // network scan is running".
 func TestUploadWhileFileCheckRunning(t *testing.T) {
-	c, r, db := newFileSitesClient(t)
+	c, r, _ := newFileSitesClient(t)
 	if !r.discoveryOrch.Reserve() {
 		t.Fatal("slot busy")
 	}
@@ -220,7 +220,22 @@ func TestUploadWhileFileCheckRunning(t *testing.T) {
 	if code != http.StatusOK || out["scanBusy"] != true || !hasMessage(out, fmt.Sprintf(fileSitesSavedBusyText, fileSitesBusyFileCheck, "Check now")) {
 		t.Fatalf("%d %v", code, out)
 	}
-	_ = db
+}
+
+// I3, when HOPS can't tell what is running: it says so, without guessing.
+func TestUploadBusyReasonUnknown(t *testing.T) {
+	c, r, db := newFileSitesClient(t)
+	if !r.discoveryOrch.Reserve() {
+		t.Fatal("slot busy")
+	}
+	defer r.discoveryOrch.Release()
+	if _, err := db.Exec(`DROP TABLE scans`); err != nil {
+		t.Fatal(err)
+	}
+	code, out := c.upload("http://127.0.0.1:9/")
+	if code != http.StatusOK || !hasMessage(out, fmt.Sprintf(fileSitesSavedBusyText, fileSitesBusyUnknown, "Check now")) {
+		t.Fatalf("%d %v", code, out)
+	}
 }
 
 // F3: a deeply nested nmap XML file is refused in plain words, nothing stored.
