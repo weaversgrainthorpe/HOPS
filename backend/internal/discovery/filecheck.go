@@ -33,9 +33,46 @@ import (
 )
 
 // fileResolve resolves a host name for the file check: KeepHome's lookups,
-// redirect checks and every dial. A var so tests use fake DNS.
-var fileResolve = func(ctx context.Context, host string) ([]netip.Addr, error) {
-	return net.DefaultResolver.LookupNetIP(ctx, "ip", host)
+// redirect checks and every dial. A var so tests can swap the whole lookup.
+var fileResolve = pacedLookup
+
+// fileQuery asks the DNS server one question: network is "ip4" (the A
+// question) or "ip6" (the AAAA question). A var so tests can count the
+// questions with a fake DNS server.
+var fileQuery = func(ctx context.Context, network, host string) ([]netip.Addr, error) {
+	return net.DefaultResolver.LookupNetIP(ctx, network, host)
+}
+
+// pacedLookup looks a name up with two DNS questions, IPv4 then IPv6. Each
+// question first waits its own turn on the shared pacer (fileDNSPacer), so
+// HOPS stays under DNSQueriesPerSecond counted in questions, not names, and
+// each has its own fileLookupTimeout. It answers every address either
+// question gave. With none, it gives the error that says most: a failure
+// ("couldn't look it up") rather than "no such name". A nil error with no
+// address means the server answered with nothing.
+func pacedLookup(ctx context.Context, host string) ([]netip.Addr, error) {
+	var out []netip.Addr
+	var said error
+	for _, network := range [...]string{"ip4", "ip6"} {
+		if err := fileDNSPacer.Wait(ctx); err != nil {
+			return nil, err
+		}
+		qctx, cancel := context.WithTimeout(ctx, fileLookupTimeout)
+		ips, err := fileQuery(qctx, network, host)
+		cancel()
+		if err != nil {
+			var de *net.DNSError
+			if said == nil || (errors.As(said, &de) && de.IsNotFound) {
+				said = err
+			}
+			continue
+		}
+		out = append(out, ips...)
+	}
+	if len(out) > 0 {
+		return out, nil
+	}
+	return nil, said
 }
 
 // Fixed internal limits of the file check (not settings).
@@ -44,6 +81,10 @@ const (
 	maxFilePathTries     = 10 // path words tried on one address whose main page is no use
 	maxFileCheckWarnings = 20 // "didn't answer" lines listed one by one
 )
+
+// publicNotTidiedText: public addresses were deleted, but their old copies
+// may stay in the database's journal file for a while.
+const publicNotTidiedText = "HOPS deleted the addresses that aren't on your home network, but couldn't tidy the database's journal file, so they may stay readable on disk until it does. Restart HOPS to tidy it now. Details are in Settings › Logs."
 
 // errOutsideHome: a connection the file check refused because the address
 // is not on the home network.
@@ -73,8 +114,8 @@ func (o *Orchestrator) takeFilePaths(scanID string) []string {
 }
 
 // fileResolver resolves host names for one check. Each name is looked up at
-// most once per check, and every lookup first waits its turn on the shared
-// home-DNS pacer (fileDNSPacer, 15 a second), so a check never floods the
+// most once per check, and every DNS question first waits its turn on the
+// shared home-DNS pacer (fileDNSPacer, 15 a second), so a check never floods the
 // home DNS server (Pi-hole's default limit is 1,000 a minute). The answer is
 // kept for the check, so every connection to a name goes to the same home
 // IPs (no rebinding between the classify step and the dial).
@@ -133,12 +174,7 @@ func (fr *fileResolver) resolve(ctx context.Context, host string) ([]netip.Addr,
 }
 
 func (fr *fileResolver) lookup(ctx context.Context, host string) ([]netip.Addr, error) {
-	if err := fileDNSPacer.Wait(ctx); err != nil {
-		return nil, err
-	}
-	lctx, cancel := context.WithTimeout(ctx, fileLookupTimeout)
-	defer cancel()
-	return fileResolve(lctx, host)
+	return fileResolve(ctx, host) // paced and timed per question
 }
 
 // fileBadPorts are ports a browser never opens (the WHATWG "bad ports" list):
@@ -472,7 +508,10 @@ func (r *fileCheckRun) classify(ctx context.Context, sites []FileSite) []FileAdd
 		}
 	}
 	r.sum.Kept = len(res.Kept)
-	if err := r.o.store.setFileStates(states); err != nil {
+	if err := r.o.store.setFileStates(states); JournalNotTidied(err) {
+		slog.Error("discovery: file check couldn't tidy the database journal after deleting public addresses", "component", "discovery", "scan_id", r.scanID, "error", err)
+		r.o.addWarning(r.scanID, publicNotTidiedText)
+	} else if err != nil {
 		slog.Error("discovery: file check couldn't save which addresses are kept", "component", "discovery", "scan_id", r.scanID, "error", err)
 		r.o.addWarning(r.scanID, "HOPS couldn't save which addresses are on your home network; the list in Settings › Discovery › Sites from a file may be out of date. Details are in Settings › Logs.")
 	}

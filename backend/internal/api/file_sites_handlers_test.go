@@ -119,17 +119,22 @@ func TestUploadTwiceNoDuplicates(t *testing.T) {
 	c, r, db := newFileSitesClient(t)
 	text := "http://127.0.0.1:9/ and 127.0.0.1:7 and http://192.0.2.10/"
 	code, out := c.upload(text)
-	if code != http.StatusOK || out["found"] != float64(3) || out["newCount"] != float64(3) || out["scanId"] == nil {
+	// 192.0.2.10 isn't a home address: left out at upload, never stored.
+	if code != http.StatusOK || out["found"] != float64(3) || out["newCount"] != float64(2) || out["public"] != float64(1) ||
+		out["scanId"] == nil || !hasMessage(out, fileSitesPublicText(1)) {
 		t.Fatalf("first: %d %v", code, out)
 	}
 	waitIdle(t, r)
 	code, out = c.upload(text + " http://127.0.0.1:5/")
-	if code != http.StatusOK || out["found"] != float64(4) || out["newCount"] != float64(2) {
+	if code != http.StatusOK || out["found"] != float64(4) || out["newCount"] != float64(1) {
 		t.Fatalf("second: %d %v", code, out)
 	}
 	waitIdle(t, r)
 	if n := countRows(t, db, `SELECT COUNT(*) FROM file_sites`); n != 3 {
 		t.Errorf("%d remembered, want 3 (the public address is not kept)", n)
+	}
+	if n := countRows(t, db, `SELECT COUNT(*) FROM file_sites WHERE host = '192.0.2.10'`); n != 0 {
+		t.Errorf("the public address was stored")
 	}
 	// One row per address and scan: the second check has no duplicates.
 	last, _ := r.discoveryStore.LastFileScanID()
@@ -159,15 +164,15 @@ func TestUploadTwiceNoDuplicates(t *testing.T) {
 	if list.Count != 3 || list.UploadedAt == nil || list.LastScanID == nil || *list.LastScanID != last {
 		t.Errorf("list = %+v", list)
 	}
-	if len(list.Addresses) != 3 || list.Ignored[discovery.FileStatePublic] != 1 {
-		t.Errorf("kept %d, ignored %v; want 3 kept (127.0.0.1) and 192.0.2.10 public", len(list.Addresses), list.Ignored)
+	if len(list.Addresses) != 3 || list.Ignored[discovery.FileStatePublic] != 0 {
+		t.Errorf("kept %d, ignored %v; want 3 kept (127.0.0.1), and 192.0.2.10 never stored to judge", len(list.Addresses), list.Ignored)
 	}
 	for _, a := range list.Addresses {
 		if a.State != discovery.FileStateKept || a.LastState != discovery.FileCheckNoAnswer {
 			t.Errorf("address %+v", a)
 		}
 	}
-	if lc := list.Upload.LastCheck; lc == nil || lc.Kept != 3 || lc.NoAnswer != 3 || lc.Public != 1 {
+	if lc := list.Upload.LastCheck; lc == nil || lc.Kept != 3 || lc.NoAnswer != 3 || lc.Public != 0 {
 		t.Errorf("last check = %+v", lc)
 	}
 }
@@ -179,7 +184,7 @@ func TestUploadWhileScanRunning(t *testing.T) {
 	}
 	code, out := c.upload("http://127.0.0.1:9/grafana")
 	r.discoveryOrch.Release()
-	if code != http.StatusOK || out["scanBusy"] != true || out["scanId"] != nil || !hasMessage(out, fmt.Sprintf(fileSitesSavedBusyText, "Check now")) {
+	if code != http.StatusOK || out["scanBusy"] != true || out["scanId"] != nil || !hasMessage(out, fmt.Sprintf(fileSitesSavedBusyText, fileSitesBusyScan, "Check now")) {
 		t.Fatalf("%d %v", code, out)
 	}
 	if n := countRows(t, db, `SELECT COUNT(*) FROM file_sites WHERE state = 'pending'`); n != 1 {
@@ -197,6 +202,51 @@ func TestUploadWhileScanRunning(t *testing.T) {
 	r.discoveryOrch.Release()
 	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), fileSitesBusyText) {
 		t.Errorf("busy check: %d %s", w.Code, w.Body.String())
+	}
+}
+
+// I3: an upload while the last file's check still runs says so, not "a
+// network scan is running".
+func TestUploadWhileFileCheckRunning(t *testing.T) {
+	c, r, db := newFileSitesClient(t)
+	if !r.discoveryOrch.Reserve() {
+		t.Fatal("slot busy")
+	}
+	defer r.discoveryOrch.Release()
+	if _, err := r.discoveryStore.CreateScan("fc1", discovery.FileScanCIDR, discovery.IntensityFile, "From your file", 0); err != nil {
+		t.Fatal(err)
+	}
+	code, out := c.upload("http://127.0.0.1:9/")
+	if code != http.StatusOK || out["scanBusy"] != true || !hasMessage(out, fmt.Sprintf(fileSitesSavedBusyText, fileSitesBusyFileCheck, "Check now")) {
+		t.Fatalf("%d %v", code, out)
+	}
+	_ = db
+}
+
+// F3: a deeply nested nmap XML file is refused in plain words, nothing stored.
+func TestUploadDeepNmapRefused(t *testing.T) {
+	c, _, db := newFileSitesClient(t)
+	code, out := c.upload("<nmaprun>" + strings.Repeat("<a>", 100_000) + " http://10.0.0.5/")
+	if code != http.StatusBadRequest || !strings.Contains(fmt.Sprint(out), "nested more than 64 deep") {
+		t.Fatalf("%d %v", code, out)
+	}
+	if n := countRows(t, db, `SELECT COUNT(*) FROM file_sites`); n != 0 {
+		t.Errorf("%d stored", n)
+	}
+}
+
+// F2: an upload of public IP addresses only stores nothing and says so.
+func TestUploadOnlyPublicStoresNothing(t *testing.T) {
+	c, _, db := newFileSitesClient(t)
+	code, out := c.upload("http://198.51.100.20/mybank-bookmark 208.67.222.222")
+	if code != http.StatusOK || out["public"] != float64(2) || out["scanId"] != nil || !hasMessage(out, fileSitesPublicText(2)) {
+		t.Fatalf("%d %v", code, out)
+	}
+	if n := countRows(t, db, `SELECT COUNT(*) FROM file_sites`); n != 0 {
+		t.Errorf("%d stored", n)
+	}
+	if n := countRows(t, db, `SELECT COUNT(*) FROM scans`); n != 0 {
+		t.Errorf("%d checks started for nothing", n)
 	}
 }
 
@@ -422,14 +472,14 @@ func TestFileSitesLimitSaid(t *testing.T) {
 	c, r, _ := newFileSitesClient(t)
 	var b strings.Builder
 	for i := range 10000 {
-		fmt.Fprintf(&b, "192.0.2.%d:%d ", i%250+1, i/250+1000)
+		fmt.Fprintf(&b, "10.0.2.%d:%d ", i%250+1, i/250+1000) // home addresses: public ones are never stored
 	}
 	r.discoveryOrch.Reserve() // no check: these are only counted
 	code, out := c.upload(b.String())
 	if code != http.StatusOK || out["newCount"] != float64(10000) {
 		t.Fatalf("first: %d %v", code, out["newCount"])
 	}
-	code, out = c.upload("192.0.2.1:1000 198.51.100.1 198.51.100.2")
+	code, out = c.upload("10.0.2.1:1000 10.9.9.1 10.9.9.2")
 	r.discoveryOrch.Release()
 	if code != http.StatusOK || out["newCount"] != float64(0) || out["notSaved"] != float64(2) ||
 		!hasMessage(out, "2 addresses weren't added: HOPS remembers at most 10000. To start again, click Forget these at the top of this page.") {
@@ -452,7 +502,7 @@ func TestFileSitesLimitSaid(t *testing.T) {
 func TestFileSitesSearch(t *testing.T) {
 	c, r, _ := newFileSitesClient(t)
 	r.discoveryOrch.Reserve() // no check: only remembered
-	code, _ := c.upload("http://nas.example.lan:5001/x http://grafana.example.lan/ 192.0.2.7:8080 http://wiki.example.lan/a_b")
+	code, _ := c.upload("http://nas.example.lan:5001/x http://grafana.example.lan/ 10.0.2.7:8080 http://wiki.example.lan/a_b")
 	r.discoveryOrch.Release()
 	if code != http.StatusOK {
 		t.Fatalf("upload: %d", code)
@@ -489,7 +539,7 @@ func TestFileSitesSearch(t *testing.T) {
 	if _, m, _ := get("http://nas.example.lan:5001/x"); m != 1 {
 		t.Errorf("as shown, with a port: %d", m)
 	}
-	if _, m, _ := get("192.0.2.7:8080"); m != 1 {
+	if _, m, _ := get("10.0.2.7:8080"); m != 1 {
 		t.Errorf("as shown, no scheme: %d", m)
 	}
 	// % and _ are plain characters, never wildcards.

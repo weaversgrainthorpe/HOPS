@@ -2,6 +2,9 @@ package discovery
 
 import (
 	"context"
+	"fmt"
+	"net"
+	"net/netip"
 	"sync"
 	"testing"
 	"time"
@@ -64,12 +67,68 @@ func TestDNSPacerStopsWithCtx(t *testing.T) {
 	}
 }
 
-// The shared pacer keeps HOPS under Pi-hole's default 1,000 lookups a minute.
+// The shared pacer keeps HOPS under Pi-hole's default 1,000 queries a minute.
 func TestHomeDNSPacerUnderPiholeLimit(t *testing.T) {
-	if DNSLookupsPerSecond*60 >= 1000 {
-		t.Fatalf("%d a second is %d a minute, not under 1,000", DNSLookupsPerSecond, DNSLookupsPerSecond*60)
+	if DNSQueriesPerSecond*60 >= 1000 {
+		t.Fatalf("%d a second is %d a minute, not under 1,000", DNSQueriesPerSecond, DNSQueriesPerSecond*60)
 	}
-	if HomeDNSPacer.interval != time.Second/DNSLookupsPerSecond {
+	if HomeDNSPacer.interval != time.Second/DNSQueriesPerSecond {
 		t.Fatalf("HomeDNSPacer interval %v", HomeDNSPacer.interval)
+	}
+}
+
+// F1: the file lookups are paced by DNS questions, not names. A real-speed
+// pacer and a fake DNS server that counts every question: each name asks two
+// (IPv4 and IPv6), and no one-second window holds more than
+// DNSQueriesPerSecond questions.
+func TestFileLookupsPacedByQuestion(t *testing.T) {
+	old, oldQ := fileDNSPacer, fileQuery
+	t.Cleanup(func() { fileDNSPacer, fileQuery = old, oldQ })
+	fileDNSPacer = NewDNSPacer(DNSQueriesPerSecond)
+	var (
+		mu    sync.Mutex
+		times []time.Time
+		kinds = map[string]int{}
+	)
+	fileQuery = func(_ context.Context, network, host string) ([]netip.Addr, error) {
+		mu.Lock()
+		times = append(times, time.Now())
+		kinds[network]++
+		mu.Unlock()
+		if network == "ip4" {
+			return []netip.Addr{netip.MustParseAddr("10.0.0.9")}, nil
+		}
+		return nil, &net.DNSError{Err: "no such host", Name: host, IsNotFound: true}
+	}
+	const names = 12 // 24 questions: more than one second's worth
+	var addrs []FileAddress
+	for i := range names {
+		addrs = append(addrs, FileAddress{Host: fmt.Sprintf("n%d.example.com", i)})
+	}
+	res := KeepHome(context.Background(), addrs, func(ctx context.Context, n string) ([]net.IP, error) {
+		got, err := fileResolve(ctx, n)
+		var ips []net.IP
+		for _, a := range got {
+			ips = append(ips, net.IP(a.AsSlice()))
+		}
+		return ips, err
+	})
+	if len(res.Kept) != names {
+		t.Fatalf("kept %d of %d (an IPv4 answer must keep a name even when its IPv6 question finds nothing)", len(res.Kept), names)
+	}
+	if kinds["ip4"] != names || kinds["ip6"] != names {
+		t.Fatalf("questions %v, want %d IPv4 and %d IPv6", kinds, names, names)
+	}
+	// Slack of one for timer jitter at the window's edges.
+	for i := range times {
+		in := 0
+		for j := range times {
+			if d := times[j].Sub(times[i]); d >= 0 && d < time.Second-30*time.Millisecond {
+				in++
+			}
+		}
+		if in > DNSQueriesPerSecond {
+			t.Fatalf("%d DNS questions within one second, want at most %d", in, DNSQueriesPerSecond)
+		}
 	}
 }

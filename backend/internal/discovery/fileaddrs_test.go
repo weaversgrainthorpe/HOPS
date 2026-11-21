@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"slices"
@@ -146,7 +147,7 @@ func TestExtract_BookmarksMostlyPublic(t *testing.T) {
 	}
 
 	// Only the home ones are kept, and the public ones never reach a home answer.
-	pacer := withFastFilePacer(t)
+	withFastFilePacer(t)
 	var lookups atomic.Int32
 	res := KeepHome(context.Background(), ex.Addresses, func(_ context.Context, name string) ([]net.IP, error) {
 		lookups.Add(1)
@@ -157,9 +158,6 @@ func TestExtract_BookmarksMostlyPublic(t *testing.T) {
 	}
 	if n := lookups.Load(); n != 5000 {
 		t.Errorf("lookups = %d, want all 5000 distinct names", n)
-	}
-	if pacer.n.Load() != lookups.Load() {
-		t.Errorf("pacer waits = %d, lookups = %d; want one wait per lookup", pacer.n.Load(), lookups.Load())
 	}
 	if res.NotLookedUp != 0 {
 		t.Errorf("NotLookedUp = %d, want 0", res.NotLookedUp)
@@ -374,8 +372,12 @@ func TestKeepHome_LookupBounded(t *testing.T) {
 	for i := range 40 {
 		in = append(in, FileAddress{Host: fmt.Sprintf("n%d.home.example", i)})
 	}
+	// The file check's own lookup (fileResolve): each DNS question has its
+	// own time limit, so a server that never answers one is cut, not waited on.
 	var cur, peak atomic.Int32
-	slow := func(ctx context.Context, name string) ([]net.IP, error) {
+	oldQ := fileQuery
+	t.Cleanup(func() { fileQuery = oldQ })
+	fileQuery = func(ctx context.Context, network, name string) ([]netip.Addr, error) {
 		n := cur.Add(1)
 		defer cur.Add(-1)
 		for {
@@ -385,16 +387,27 @@ func TestKeepHome_LookupBounded(t *testing.T) {
 			}
 		}
 		if name == "n0.home.example" {
-			<-ctx.Done() // a lookup that never answers is cut at its own time limit
+			<-ctx.Done() // a question that never answers is cut at its own time limit
 			return nil, ctx.Err()
 		}
 		time.Sleep(20 * time.Millisecond)
-		return []net.IP{net.ParseIP("10.0.0.1")}, nil
+		if network == "ip6" {
+			return nil, &net.DNSError{Err: "no such host", Name: name, IsNotFound: true}
+		}
+		return []netip.Addr{netip.MustParseAddr("10.0.0.1")}, nil
+	}
+	slow := func(ctx context.Context, name string) ([]net.IP, error) {
+		got, err := fileResolve(ctx, name)
+		var ips []net.IP
+		for _, a := range got {
+			ips = append(ips, net.IP(a.AsSlice()))
+		}
+		return ips, err
 	}
 	start := time.Now()
 	res := KeepHome(context.Background(), in, slow)
 	if took := time.Since(start); took > 3*time.Second {
-		t.Errorf("took %v; a stuck lookup must be cut at 500 ms", took)
+		t.Errorf("took %v; a stuck question must be cut at 500 ms", took)
 	}
 	if p := peak.Load(); p > 16 {
 		t.Errorf("peak concurrent lookups = %d, want at most 16", p)
@@ -421,7 +434,7 @@ func manyNames(n int) []FileAddress {
 }
 
 func TestKeepHome_AllNamesLookedUpUnderCap(t *testing.T) {
-	pacer := withFastFilePacer(t)
+	withFastFilePacer(t)
 	var lookups atomic.Int32
 	res := KeepHome(context.Background(), manyNames(2500), func(context.Context, string) ([]net.IP, error) {
 		lookups.Add(1)
@@ -430,13 +443,10 @@ func TestKeepHome_AllNamesLookedUpUnderCap(t *testing.T) {
 	if lookups.Load() != 2500 || len(res.Kept) != 2500 || res.NotLookedUp != 0 {
 		t.Errorf("lookups %d kept %d notLookedUp %d, want 2500/2500/0", lookups.Load(), len(res.Kept), res.NotLookedUp)
 	}
-	if pacer.n.Load() != 2500 {
-		t.Errorf("pacer waits = %d, want one per lookup (2500)", pacer.n.Load())
-	}
 }
 
 func TestKeepHome_OverCapCountedNotLookedUp(t *testing.T) {
-	pacer := withFastFilePacer(t)
+	withFastFilePacer(t)
 	var lookups atomic.Int32
 	res := KeepHome(context.Background(), manyNames(10007), func(context.Context, string) ([]net.IP, error) {
 		lookups.Add(1)
@@ -447,9 +457,6 @@ func TestKeepHome_OverCapCountedNotLookedUp(t *testing.T) {
 	}
 	if res.NotLookedUp != 7 || len(res.Ignored) != 7 {
 		t.Errorf("NotLookedUp %d ignored %d, want 7/7 (the excess)", res.NotLookedUp, len(res.Ignored))
-	}
-	if pacer.n.Load() != lookups.Load() {
-		t.Errorf("pacer waits = %d, lookups = %d; want one wait per lookup", pacer.n.Load(), lookups.Load())
 	}
 }
 

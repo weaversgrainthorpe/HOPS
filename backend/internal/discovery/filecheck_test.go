@@ -21,6 +21,8 @@ type fakeFileDNS struct {
 	answers map[string][]string
 	fail    map[string]bool
 	asked   []string
+	// questions counts every DNS question (two per name: IPv4 and IPv6).
+	questions int
 }
 
 func withFakeFileDNS(t *testing.T, answers map[string][]string, fail ...string) *fakeFileDNS {
@@ -29,11 +31,17 @@ func withFakeFileDNS(t *testing.T, answers map[string][]string, fail ...string) 
 	for _, n := range fail {
 		f.fail[n] = true
 	}
-	old := fileResolve
-	fileResolve = func(_ context.Context, host string) ([]netip.Addr, error) {
+	// The fake answers one DNS question at a time (fileQuery), as the real
+	// server does: an A question gets the IPv4 answers, an AAAA question the
+	// IPv6 ones, and a name with none of that kind is "no such host".
+	old := fileQuery
+	fileQuery = func(_ context.Context, network, host string) ([]netip.Addr, error) {
 		f.mu.Lock()
 		defer f.mu.Unlock()
-		f.asked = append(f.asked, host)
+		if network == "ip4" {
+			f.asked = append(f.asked, host) // one entry per name looked up
+		}
+		f.questions++
 		if f.fail[host] {
 			return nil, &net.DNSError{Err: "server misbehaving", Name: host, IsTemporary: true}
 		}
@@ -43,11 +51,14 @@ func withFakeFileDNS(t *testing.T, answers map[string][]string, fail ...string) 
 		}
 		var out []netip.Addr
 		for _, s := range ips {
-			out = append(out, netip.MustParseAddr(s))
+			a := netip.MustParseAddr(s)
+			if a.Is4() == (network == "ip4") {
+				out = append(out, a)
+			}
 		}
-		return out, nil
+		return out, nil // none of this kind: answered with nothing
 	}
-	t.Cleanup(func() { fileResolve = old })
+	t.Cleanup(func() { fileQuery = old })
 	withFastFilePacer(t)
 	return f
 }
@@ -381,13 +392,14 @@ func TestFileCheckLookupsPaced(t *testing.T) {
 	_, _, _, rows := runFileCheckFor(t, addrs, nil)
 	dns.mu.Lock()
 	asked := len(dns.asked)
+	questions := dns.questions
 	perName := map[string]int{}
 	for _, n := range dns.asked {
 		perName[n]++
 	}
 	dns.mu.Unlock()
-	if int(pacer.n.Load()) != asked {
-		t.Errorf("pacer waits = %d, lookups = %d; want one wait per lookup", pacer.n.Load(), asked)
+	if int(pacer.n.Load()) != 2*asked || questions != 2*asked {
+		t.Errorf("pacer waits = %d, questions = %d, lookups = %d; want one wait per question, two per lookup", pacer.n.Load(), questions, asked)
 	}
 	for n, c := range perName {
 		if c != 1 {
@@ -601,8 +613,10 @@ func TestFileCheckClassifiesThenChecks(t *testing.T) {
 	if err := store.db.QueryRow(`SELECT COUNT(*) FROM file_sites WHERE host IN (?, ?) OR state = ?`, public.Host, pubIP.Host, FileStatePublic).Scan(&n); err != nil || n != 0 {
 		t.Errorf("public addresses in the database: %d (err %v), want 0", n, err)
 	}
+	// 8.8.8.8 was never stored (dropped before saving), so only the public
+	// name is counted here.
 	sum, _ := store.FileUploadSummary()
-	if c := sum.LastCheck; c.Kept != 1 || c.Public != 2 || c.NoAddress != 1 || c.Answered != 1 {
+	if c := sum.LastCheck; c.Kept != 1 || c.Public != 1 || c.NoAddress != 1 || c.Answered != 1 {
 		t.Errorf("summary = %+v", c)
 	}
 }
@@ -614,8 +628,14 @@ func TestFileCheckLookupFailedSaid(t *testing.T) {
 	if len(rows) != 0 {
 		t.Fatalf("rows = %+v", rows)
 	}
-	if s := fileSiteState(t, store, a); s.State != FileStateLookupFail {
+	// F2: only the name stays, with "couldn't look it up": the written
+	// address (its scheme, port and path) is gone.
+	if s := fileSiteState(t, store, FileAddress{Host: a.Host}); s.State != FileStateLookupFail {
 		t.Errorf("state = %q, want %q", s.State, FileStateLookupFail)
+	}
+	var n int
+	if err := store.db.QueryRow(`SELECT COUNT(*) FROM file_sites WHERE host = ?`, a.Host).Scan(&n); err != nil || n != 1 {
+		t.Errorf("%d rows for the name (err %v), want 1 (the name only)", n, err)
 	}
 	said := false
 	for _, w := range o.Warnings(sc.ID) {
@@ -633,7 +653,8 @@ func TestFileCheckLookupFailedSaid(t *testing.T) {
 }
 
 func TestFileCheckNothingKeptSaid(t *testing.T) {
-	o, _, sc, _ := runFileCheckFor(t, []FileAddress{{Scheme: "https", Host: "8.8.8.8"}}, nil)
+	withFakeFileDNS(t, map[string][]string{"public.example.com": {"203.0.113.5"}})
+	o, _, sc, _ := runFileCheckFor(t, []FileAddress{{Scheme: "https", Host: "public.example.com"}}, nil)
 	if sc.State != StateComplete {
 		t.Errorf("state %s", sc.State)
 	}

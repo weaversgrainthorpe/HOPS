@@ -2054,6 +2054,8 @@ export interface FileSitesUpload {
   nmapUnreadable: boolean;
   /** New addresses not remembered (HOPS remembers at most `max`). */
   notSaved: number;
+  /** IP addresses in the file that aren't on the home network: left out, never stored (a message says so). */
+  public?: number;
   /** The check started for them, or null (nothing found, or a scan is running). */
   scanId: string | null;
   /** A scan was running: the addresses are saved, unchecked. */

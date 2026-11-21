@@ -2780,8 +2780,10 @@ What HOPS keeps and checks:
 - **Only your own sites are checked.** Addresses on your home network, names
   ending in `.lan`, `.local`, `.home.arpa` and the like, and names your DNS
   server says are on your home network. Public sites in a bookmarks file are
-  ignored and forgotten once the check has sorted them: HOPS keeps only how
-  many there were, and the page says so.
+  never kept: a public IP address is left out as soon as the file is read,
+  and a public name is forgotten once the check has looked it up. HOPS keeps
+  only how many there were, and the page says so. A name HOPS couldn't look
+  up is kept by its name alone, so the next check can try it again.
 - **Each address gets a plain answer**: *Answered*, *Answered with an error*
   (with its code, such as 401 when it needs a sign-in), *Didn't answer*, or
   *Sends visitors outside your home network* (HOPS doesn't follow it).

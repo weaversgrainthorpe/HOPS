@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/netip"
 	"strconv"
 	"strings"
 	"time"
@@ -155,10 +156,37 @@ type FileUpload struct {
 	LastCheck      *FileCheckSummary `json:"lastCheck"`
 }
 
+// publicLiteral reports whether a is an IP address written out that is not a
+// home one (public, or a range HOPS never opens). That needs no lookup, so it
+// is judged before anything is stored. A name can't be judged without one: it
+// stays pending until the check looks it up.
+func publicLiteral(a FileAddress) bool {
+	ip, err := netip.ParseAddr(a.Host)
+	return err == nil && !homeAddrIP(ip)
+}
+
+// DropPublicAddresses leaves out every IP address written out that is not on
+// the home network, before anything is stored (privacy: HOPS keeps no list of
+// public sites). It gives the rest, in order, and how many it left out.
+func DropPublicAddresses(addrs []FileAddress) (home []FileAddress, public int) {
+	home = make([]FileAddress, 0, len(addrs))
+	for _, a := range addrs {
+		if publicLiteral(a) {
+			public++
+			continue
+		}
+		home = append(home, a)
+	}
+	return home, public
+}
+
 // SaveFileAddresses remembers addresses (pending), adding only new ones, at
 // most maxFileSites in all. It says how many were new, and how many new ones
-// were not added because the limit was reached.
+// were not added because the limit was reached. Public IP addresses are never
+// stored: the caller drops and counts them first (DropPublicAddresses), and
+// they are skipped here too.
 func (s *Store) SaveFileAddresses(addrs []FileAddress) (newCount, notSaved int, err error) {
+	addrs, _ = DropPublicAddresses(addrs)
 	tx, err := s.db.Begin()
 	if err != nil {
 		return 0, 0, err
@@ -385,20 +413,110 @@ func (s *Store) fileSitesWhere(where string, offset, limit int, args ...any) ([]
 	return out, rows.Err()
 }
 
-// ForgetFileSites clears the remembered addresses and the upload summary.
+// ForgetFileSites clears the remembered addresses and the upload summary,
+// with the deleted bytes overwritten (secureDelete, then checkpointWAL).
 func (s *Store) ForgetFileSites() error {
 	tx, err := s.db.Begin()
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback() // #nosec G104 -- a no-op after Commit
+	if err := secureDelete(tx); err != nil {
+		return err
+	}
 	if _, err := tx.Exec(`DELETE FROM file_sites`); err != nil {
 		return err
 	}
 	if _, err := tx.Exec(`DELETE FROM file_site_upload`); err != nil {
 		return err
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	return s.checkpointWAL()
+}
+
+// secureDelete turns on SQLite's secure_delete for the connection tx runs
+// on, so a deleted address's bytes are overwritten with zeros, never left
+// readable in the database file's free pages.
+func secureDelete(tx *sql.Tx) error {
+	if _, err := tx.Exec(`PRAGMA secure_delete=ON`); err != nil {
+		return fmt.Errorf("couldn't turn on secure delete: %w", err)
+	}
+	return nil
+}
+
+// checkpointWAL copies the write-ahead log into the database file and empties
+// it, so deleted addresses don't stay readable in the log's older pages.
+// "Busy" (another connection still reading) is an error: the deleted
+// addresses may then stay in the log until a later checkpoint.
+func (s *Store) checkpointWAL() error {
+	var busy, logPages, done int
+	if err := s.db.QueryRow(`PRAGMA wal_checkpoint(TRUNCATE)`).Scan(&busy, &logPages, &done); err != nil {
+		return fmt.Errorf("%w: %w", errJournalNotTidied, err)
+	}
+	if busy != 0 {
+		return fmt.Errorf("%w: the database was busy", errJournalNotTidied)
+	}
+	return nil
+}
+
+// errJournalNotTidied: the deletes were saved, but the write-ahead log still
+// holds the deleted addresses' old pages until a later checkpoint.
+var errJournalNotTidied = errors.New("couldn't tidy the database's journal file")
+
+// JournalNotTidied reports whether err is only that: the deletes were saved.
+func JournalNotTidied(err error) bool { return errors.Is(err, errJournalNotTidied) }
+
+// DeletePublicFileSites deletes, once at start-up, any public address an
+// older HOPS left in file_sites: an IP address written out that is not on the
+// home network (older versions stored them until a check ran), or a row
+// marked public. The deleted bytes are overwritten (secureDelete) and the
+// journal emptied (checkpointWAL), so no hidden copy stays on disk or in a
+// later backup. It says how many it deleted.
+func (s *Store) DeletePublicFileSites() (int, error) {
+	rows, err := s.db.Query(`SELECT scheme, host, port, path, state FROM file_sites`)
+	if err != nil {
+		return 0, err
+	}
+	var gone []FileAddress
+	for rows.Next() {
+		var a FileAddress
+		var state string
+		if err := rows.Scan(&a.Scheme, &a.Host, &a.Port, &a.Path, &state); err != nil {
+			rows.Close() // #nosec G104 -- the scan error is returned
+			return 0, err
+		}
+		if state == FileStatePublic || publicLiteral(a) {
+			gone = append(gone, a)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close() // #nosec G104 -- the read error is returned
+		return 0, err
+	}
+	rows.Close() // #nosec G104 -- read-only, fully read
+	if len(gone) == 0 {
+		return 0, nil
+	}
+	tx, err := s.db.Begin()
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback() // #nosec G104 -- a no-op after Commit
+	if err := secureDelete(tx); err != nil {
+		return 0, err
+	}
+	for _, a := range gone {
+		if _, err := tx.Exec(`DELETE FROM file_sites WHERE scheme = ? AND host = ? AND port = ? AND path = ?`,
+			a.Scheme, a.Host, a.Port, a.Path); err != nil {
+			return 0, err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, err
+	}
+	return len(gone), s.checkpointWAL()
 }
 
 // LastFileScanID is the newest file check's scan id, or "".
@@ -445,12 +563,25 @@ func (s *Store) markFileNotChecked(addrs []FileAddress) error {
 }
 
 // setFileStates writes each address's classification in one transaction.
+// Public addresses are deleted (secure_delete, then a journal checkpoint).
+// An address whose name couldn't be looked up keeps only its name and that
+// state: its port and path are dropped, and nothing about it is guessed.
 func (s *Store) setFileStates(states map[FileAddress]string) error {
 	tx, err := s.db.Begin()
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback() // #nosec G104 -- a no-op after Commit
+	if err := secureDelete(tx); err != nil {
+		return err
+	}
+	nameOnly, err := tx.Prepare(`INSERT OR IGNORE INTO file_sites (scheme, host, port, path, state, added_at) VALUES ('', ?, 0, '', ?, ?)`)
+	if err != nil {
+		return err
+	}
+	defer nameOnly.Close()
+	now := time.Now().UTC().Format(time.RFC3339)
+	deleted := false
 	stmt, err := tx.Prepare(`UPDATE file_sites SET state = ? WHERE scheme = ? AND host = ? AND port = ? AND path = ?`)
 	if err != nil {
 		return err
@@ -468,13 +599,31 @@ func (s *Store) setFileStates(states map[FileAddress]string) error {
 			if _, err := del.Exec(a.Scheme, a.Host, a.Port, a.Path); err != nil {
 				return err
 			}
+			deleted = true
+			continue
+		}
+		if st == FileStateLookupFail && (a.Scheme != "" || a.Port != 0 || a.Path != "") {
+			// Only the name stays, with "couldn't look it up".
+			if _, err := del.Exec(a.Scheme, a.Host, a.Port, a.Path); err != nil {
+				return err
+			}
+			if _, err := nameOnly.Exec(a.Host, FileStateLookupFail, now); err != nil {
+				return err
+			}
+			deleted = true
 			continue
 		}
 		if _, err := stmt.Exec(st, a.Scheme, a.Host, a.Port, a.Path); err != nil {
 			return err
 		}
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	if deleted {
+		return s.checkpointWAL()
+	}
+	return nil
 }
 
 // recordFileCheck stores one kept address's answer.

@@ -6,13 +6,14 @@ import (
 	"time"
 )
 
-// DNSLookupsPerSecond is how many name lookups HOPS asks the home DNS server
-// for each second, across every lookup that goes through the shared pacer: at
+// DNSQueriesPerSecond is how many DNS questions HOPS asks the home DNS server
+// each second, across every lookup that goes through the shared pacer: at
 // most 900 a minute, under Pi-hole's default limit of 1,000 a minute per
-// client.
-const DNSLookupsPerSecond = 15
+// client. Each question counts on its own: looking up one name asks two (its
+// IPv4 and its IPv6 addresses), so that is about 7 names a second.
+const DNSQueriesPerSecond = 15
 
-// DNSPacer spaces name lookups out evenly, so a burst never goes over its
+// DNSPacer spaces DNS questions out evenly, so a burst never goes over its
 // rate. It is safe for many goroutines at once.
 type DNSPacer struct {
 	mu       sync.Mutex
@@ -20,7 +21,7 @@ type DNSPacer struct {
 	next     time.Time
 }
 
-// NewDNSPacer paces lookups to at most perSecond a second; perSecond <= 0
+// NewDNSPacer paces questions to at most perSecond a second; perSecond <= 0
 // means no pacing.
 func NewDNSPacer(perSecond int) *DNSPacer {
 	p := &DNSPacer{}
@@ -30,8 +31,8 @@ func NewDNSPacer(perSecond int) *DNSPacer {
 	return p
 }
 
-// Wait blocks until the caller may make one lookup. It returns ctx's error,
-// without the lookup, when ctx ends first.
+// Wait blocks until the caller may ask one DNS question. It returns ctx's
+// error, without the question, when ctx ends first.
 func (p *DNSPacer) Wait(ctx context.Context) error {
 	if err := ctx.Err(); err != nil {
 		return err
@@ -62,7 +63,7 @@ func (p *DNSPacer) Wait(ctx context.Context) error {
 	}
 }
 
-// HomeDNSPacer is the one pacer every home-DNS lookup in discovery shares
+// HomeDNSPacer is the one pacer every home-DNS question in discovery shares
 // (names read from a file, and the file check), so together they stay under
-// DNSLookupsPerSecond.
-var HomeDNSPacer = NewDNSPacer(DNSLookupsPerSecond)
+// DNSQueriesPerSecond.
+var HomeDNSPacer = NewDNSPacer(DNSQueriesPerSecond)

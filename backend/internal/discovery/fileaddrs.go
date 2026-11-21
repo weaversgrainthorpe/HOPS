@@ -49,6 +49,10 @@ type Extracted struct {
 	// NmapUnreadable: the text looked like nmap XML (-oX) but could not be
 	// read as nmap results, so only the addresses in its text were used.
 	NmapUnreadable bool
+	// Refused: plain words saying why HOPS won't read this file at all (an
+	// nmap XML file built to use up memory). Nothing else is set then: the
+	// caller shows these words and stores nothing.
+	Refused string
 }
 
 // KeepResult splits addresses into the home ones (Kept) and the rest.
@@ -86,9 +90,10 @@ const (
 	fileScanChunk = 64 << 10
 )
 
-// fileDNSPacer is the pacer KeepHome waits on before every name lookup: the
-// shared HomeDNSPacer, so every file lookup together stays under the home DNS
-// server's rate limit. A var so tests can swap in a fast one.
+// fileDNSPacer is the pacer every DNS question of the file check waits on
+// (fileQuery, one per address family): the shared HomeDNSPacer, so every file
+// lookup together stays under the home DNS server's rate limit. A var so
+// tests can swap in a fast one.
 var fileDNSPacer interface {
 	Wait(context.Context) error
 } = HomeDNSPacer
@@ -138,10 +143,15 @@ var fileSystemDirs = map[string]bool{
 // not grow with the number of addresses in the file.
 func ExtractAddresses(text string) Extracted {
 	if strings.Contains(text, "<nmaprun") {
-		if ex, err := parseNmapXML(text); err == nil {
+		ex, err := parseNmapXML(text)
+		if err == nil {
 			return ex
 		}
-		ex := scanText(text)
+		var lim *xmlLimitError
+		if errors.As(err, &lim) {
+			return Extracted{Refused: lim.text}
+		}
+		ex = scanText(text)
 		ex.NmapUnreadable = true
 		return ex
 	}
@@ -528,9 +538,11 @@ func (h *nmapHostPorts) port(ex *Extracted, set *addrSet, proto string, port int
 // directive, and any entity it declares is an error (never expanded), so the
 // caller falls back to the text scan.
 func parseNmapXML(text string) (Extracted, error) {
-	d := xml.NewDecoder(strings.NewReader(text))
-	d.Strict = true
-	d.Entity = nil
+	raw := xml.NewDecoder(strings.NewReader(text))
+	raw.Strict = true
+	raw.Entity = nil
+	// Every token, DecodeElement's included, passes the limits first.
+	d := xml.NewTokenDecoder(&xmlLimiter{d: raw})
 	var ex Extracted
 	var set addrSet
 	sawRun := false
@@ -587,6 +599,60 @@ func parseNmapXML(text string) (Extracted, error) {
 	}
 	ex.Addresses, ex.NotRead = set.list, set.notRead
 	return ex, nil
+}
+
+// Fixed limits on an nmap XML file (not settings). Real nmap output nests
+// about 6 deep and holds a few hundred thousand tokens at 5 MB; a file built
+// to nest millions deep would otherwise hold every open element in memory
+// (hundreds of MB on a Pi Zero) before the parse fails.
+const (
+	maxXMLDepth      = 64
+	maxXMLTokens     = 2_000_000
+	maxXMLAttributes = 64 // on one element
+)
+
+// Plain words for a refused nmap XML file.
+const (
+	xmlTooDeepText      = "HOPS didn't read this file: its parts are nested more than 64 deep, which a real nmap file never is. Export it again with nmap -oX, or paste only the addresses."
+	xmlTooLongText      = "HOPS didn't read this file: it holds more pieces than a real nmap file of this size. Export it again with nmap -oX, or paste only the addresses."
+	xmlTooManyAttrsText = "HOPS didn't read this file: one of its parts has more than 64 settings, which a real nmap file never has. Export it again with nmap -oX, or paste only the addresses."
+)
+
+// xmlLimitError: the file went over a limit; text says so in plain words.
+type xmlLimitError struct{ text string }
+
+func (e *xmlLimitError) Error() string { return e.text }
+
+// xmlLimiter passes an XML decoder's tokens on, refusing the file at the
+// first one past maxXMLDepth, maxXMLTokens or maxXMLAttributes, so memory
+// never grows with a hostile file's nesting.
+type xmlLimiter struct {
+	d             *xml.Decoder
+	depth, tokens int
+}
+
+func (l *xmlLimiter) Token() (xml.Token, error) {
+	tok, err := l.d.RawToken()
+	if err != nil {
+		return tok, err
+	}
+	l.tokens++
+	if l.tokens > maxXMLTokens {
+		return nil, &xmlLimitError{xmlTooLongText}
+	}
+	switch t := tok.(type) {
+	case xml.StartElement:
+		l.depth++
+		if l.depth > maxXMLDepth {
+			return nil, &xmlLimitError{xmlTooDeepText}
+		}
+		if len(t.Attr) > maxXMLAttributes {
+			return nil, &xmlLimitError{xmlTooManyAttrsText}
+		}
+	case xml.EndElement:
+		l.depth--
+	}
+	return tok, nil
 }
 
 var (
@@ -709,9 +775,10 @@ const (
 // home suffix (no lookup), and any other name whose lookup gives at least one
 // home IP. Everything else is Ignored, in input order.
 //
-// Lookups run 16 at a time, 500 ms each, for at most 10,000 distinct names,
-// and every lookup first waits on the shared home-DNS pacer (15 a second), so
-// 10,000 names can take about 11 minutes. Run it in a background scan, never
+// Lookups run 16 at a time for at most 10,000 distinct names. The file check's
+// lookup asks two DNS questions per name (IPv4 and IPv6), each after a turn
+// on the shared home-DNS pacer (15 questions a second), so 10,000 names can
+// take about 22 minutes. Run it in a background scan, never
 // inside a request.
 //
 // Two counters say which Ignored addresses were never judged on a lookup
@@ -795,13 +862,14 @@ func keepFileAddress(a FileAddress, verdict map[string]nameVerdict) bool {
 	return verdict[a.Host] == verdictHome
 }
 
+// lookupVerdict judges one name on its lookup. The pacing and the time limit
+// per DNS question live in the lookup itself (pacedLookup), so a wait for a
+// turn never eats into a question's time.
 func lookupVerdict(ctx context.Context, name string, lookup func(context.Context, string) ([]net.IP, error)) nameVerdict {
-	if fileDNSPacer.Wait(ctx) != nil {
-		return verdictNotLookedUp // ctx ended while waiting for a turn
+	if ctx.Err() != nil {
+		return verdictNotLookedUp
 	}
-	lctx, cancel := context.WithTimeout(ctx, fileLookupTimeout)
-	defer cancel()
-	ips, err := lookup(lctx, name)
+	ips, err := lookup(ctx, name)
 	if err != nil {
 		if ctx.Err() != nil {
 			return verdictNotLookedUp // the whole check ended, not this name

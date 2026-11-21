@@ -43,14 +43,27 @@ const (
 	fileSitesTooBigText    = "That file is bigger than 5 MB, the most HOPS reads. Use a smaller file, or paste only the part with the addresses."
 	fileSitesNoneFoundText = "No addresses found in this file."
 	fileSitesBusyText      = "A scan is running. Try again when it finishes."
-	// fileSitesSavedBusyText names the page's check button, as it then reads (fileCheckButton).
-	fileSitesSavedBusyText = "The addresses were saved, but not checked yet: a network scan is running. When it finishes, click %s at the top of this page."
+	// fileSitesSavedBusyText names what is running (fileSitesBusyReason) and
+	// the page's check button, as it then reads (fileCheckButton).
+	fileSitesSavedBusyText = "The addresses were saved, but not checked yet: %s. When it finishes, click %s at the top of this page."
+	fileSitesBusyFileCheck = "the check of your last file is still running"
+	fileSitesBusyScan      = "a network scan is running"
+	fileSitesBusyUnknown   = "another scan or check is running"
 	fileSitesPathsLostText = "This file also names paths (like /grafana) to try on your sites. HOPS only tries them straight after an upload: upload the file again when the scan finishes to try them."
 	fileSitesUploadBusy    = "HOPS is already reading another file. Try again in a moment."
 	fileCheckRestartedText = "The last check didn't finish (HOPS restarted). Click Check again."
 	fileCheckUnfinished    = "The last check didn't finish. Click Check again."
 	fileCheckDeletedText   = "The last check was deleted from Settings › Discovery, so its answers aren't shown. Click Check again."
 )
+
+// fileSitesPublicText says how many public IP addresses were left out.
+func fileSitesPublicText(n int) string {
+	what := "addresses in this file aren't on your home network, so HOPS left them out"
+	if n == 1 {
+		what = "address in this file isn't on your home network, so HOPS left it out"
+	}
+	return fmt.Sprintf("%d %s. HOPS keeps no list of public sites.", n, what)
+}
 
 // fileSitesNotSavedText says how many new addresses the limit kept out.
 func fileSitesNotSavedText(n int) string {
@@ -83,7 +96,10 @@ type fileUploadAnswer struct {
 	NmapSkipped    int  `json:"nmapSkipped"`
 	NmapUnreadable bool `json:"nmapUnreadable"`
 	// NotSaved: new addresses not added because HOPS remembers at most 10,000.
-	NotSaved int     `json:"notSaved"`
+	NotSaved int `json:"notSaved"`
+	// Public: IP addresses in the file that aren't on the home network, left
+	// out before anything was stored (privacy).
+	Public   int     `json:"public"`
 	ScanID   *string `json:"scanId"`
 	ScanBusy bool    `json:"scanBusy"`
 	// Messages: plain words the page shows as they are ("nothing found",
@@ -114,6 +130,12 @@ func (r *Router) handleUploadFileSites(w http.ResponseWriter, req *http.Request)
 		return
 	}
 	ex := discovery.ExtractAddresses(string(body))
+	if ex.Refused != "" {
+		// A file built to use up memory (nmap XML nested too deep): refused
+		// in plain words, and nothing is stored.
+		writeJSONError(w, ex.Refused, http.StatusBadRequest)
+		return
+	}
 
 	ans := fileUploadAnswer{
 		Found: len(ex.Addresses), NmapOther: ex.NmapOther, NotRead: ex.NotRead,
@@ -125,7 +147,18 @@ func (r *Router) handleUploadFileSites(w http.ResponseWriter, req *http.Request)
 		writeJSON(w, ans)
 		return
 	}
-	n, notSaved, err := r.discoveryStore.SaveFileAddresses(ex.Addresses)
+	// Privacy: an IP address that isn't on the home network needs no lookup to
+	// judge, so it is left out now and never stored, listed or backed up.
+	home, public := discovery.DropPublicAddresses(ex.Addresses)
+	ans.Public = public
+	if public > 0 {
+		ans.Messages = append(ans.Messages, fileSitesPublicText(public))
+	}
+	if len(home) == 0 {
+		writeJSON(w, ans) // nothing to remember: what was remembered before stays
+		return
+	}
+	n, notSaved, err := r.discoveryStore.SaveFileAddresses(home)
 	if err != nil {
 		slog.Error("discovery: couldn't save the addresses from a file", "component", "discovery", "error", err)
 		writeJSONError(w, plainFailureNext("Couldn't save the addresses", err, "Try again; if it keeps happening, see Settings › Logs."), http.StatusInternalServerError)
@@ -153,7 +186,7 @@ func (r *Router) handleUploadFileSites(w http.ResponseWriter, req *http.Request)
 	}
 	if busy {
 		ans.ScanBusy = true
-		ans.Messages = append(ans.Messages, fmt.Sprintf(fileSitesSavedBusyText, button))
+		ans.Messages = append(ans.Messages, fmt.Sprintf(fileSitesSavedBusyText, r.fileSitesBusyReason(), button))
 		if len(ex.Paths) > 0 {
 			ans.Messages = append(ans.Messages, fileSitesPathsLostText)
 		}
@@ -161,6 +194,22 @@ func (r *Router) handleUploadFileSites(w http.ResponseWriter, req *http.Request)
 		ans.ScanID = &id
 	}
 	writeJSON(w, ans)
+}
+
+// fileSitesBusyReason says what is running when an upload can't be checked:
+// the last file's check, or a network scan. If HOPS can't tell, it says so
+// without guessing.
+func (r *Router) fileSitesBusyReason() string {
+	running, err := r.discoveryStore.FileCheckRunning()
+	switch {
+	case err != nil:
+		slog.Error("discovery: couldn't tell whether a file check is running", "component", "discovery", "error", err)
+		return fileSitesBusyUnknown
+	case running:
+		return fileSitesBusyFileCheck
+	default:
+		return fileSitesBusyScan
+	}
 }
 
 // fileCheckButton is what the page's check button reads now: "Check now" until

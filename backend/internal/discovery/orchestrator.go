@@ -249,8 +249,22 @@ func (o *Orchestrator) Start() {
 	} else if n > 0 {
 		slog.Warn("discovery: scans interrupted by a restart marked failed", "component", "discovery", "scans", n)
 	}
+	// Privacy: older versions could leave public addresses from a file in
+	// file_sites (stored at upload, deleted only when a check ran). Delete
+	// them, with their bytes overwritten.
+	if gone, err := o.store.DeletePublicFileSites(); err != nil {
+		slog.Error("discovery: couldn't delete public addresses left from a file", "component", "discovery", "deleted", gone, "error", err)
+		o.mu.Lock()
+		o.startProblem = strings.TrimSpace(o.startProblem + " " + publicLeftoversText)
+		o.mu.Unlock()
+	} else if gone > 0 {
+		slog.Info("discovery: deleted public addresses an older version left from a file", "component", "discovery", "deleted", gone)
+	}
 	slog.Info("discovery orchestrator started", "component", "discovery")
 }
+
+// publicLeftoversText: Start couldn't delete public addresses left from a file.
+const publicLeftoversText = "HOPS couldn't delete addresses that aren't on your home network, left from a file by an older version. To delete them, open Settings › Discovery › Sites from a file and click Forget these. Details are in Settings › Logs."
 
 // StartProblem is why Start couldn't clean up after a restart, or "".
 func (o *Orchestrator) StartProblem() string {
