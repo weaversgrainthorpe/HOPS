@@ -212,6 +212,40 @@ test('Task 111: pick a round pin in a colour, and tape on all corners: each is d
   expect(errors).toEqual([]);
 });
 
+test('Task 111 fix round 2: a Medium note with tape on all corners holds the same text as a plain one, with no More…', async ({ page, context }) => {
+  const p = `nt${Date.now().toString(36)}`;
+  const cfg = await (await page.request.get('/api/config')).json();
+  const text = 'Some text on the note, a line or two of it.';
+  const looks: [string, Record<string, unknown>][] = [['plain', {}], ['top', { shape: 'taped', tape: 'top' }], ['topc', { shape: 'taped', tape: 'top-corners' }], ['all', { shape: 'taped', tape: 'corners' }]];
+  const dash = {
+    id: `${p}-dash`, name: `tape ${p}`, order: 0, path: `/${p}`, revision: 1,
+    settings: { statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null, editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null },
+    tabs: [{ id: `${p}-tab`, name: 'Main', order: 0, root: { columns: 48, children: looks.map(([id, look], i) => ({
+      id: `${p}-${id}`, kind: 'tile', type: 'note', name: 'Medium', url: '', description: text, openMode: 'newtab',
+      size: 'medium', order: i, placement: { x: i * 5, y: 0, w: 4, h: 4 }, ...look })) } }]
+  };
+  const doc = { format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard', config: { layoutVersion: cfg.layoutVersion, dashboards: [dash] } };
+  const r = await page.request.post('/api/config/import', {
+    headers: { 'X-CSRF-Token': await getCsrfToken(context) },
+    multipart: { file: { name: 'tape.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } }
+  });
+  expect(r.status(), await r.text()).toBe(200);
+  made.push(dash.id);
+  for (const width of [1920, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(`/${p}`);
+    await flourishesDone(page);
+    // Wait for the overflow check: at 1280 a Medium note is too small to draw its body, so a plain one shows More….
+    await expect(node(page, `${p}-plain`).getByTestId('note-more')).toHaveCount(width === 1280 ? 1 : 0);
+    const more = async (id: string) => node(page, `${p}-${id}`).getByTestId('note-more').isVisible();
+    // Tape on all corners keeps only a small room at the bottom: the note holds what a plain note holds.
+    const plain = await more('plain');
+    for (const [id] of looks) expect(await more(id), `${id} at ${width}`).toBe(plain);
+    // At 1920 the text fits: no More… on any of them.
+    expect(plain).toBe(width === 1280);
+  }
+});
+
 test('a note whose text does not fit says so: it fades out, and More… shows all of it (fix round 1)', async ({ page, context }) => {
   await page.setViewportSize({ width: 1920, height: 900 });
   const f = await importNotes(page, context);

@@ -230,12 +230,15 @@ export function noteShapeParts(shape: unknown, box: NoteBox, look: NoteLookOptio
       const paper = roundRect(p, p, W - p, bottom ? H - p : H - E, 2);
       const strips = [strip(p + e, p + e, len, sth, -45), strip(W - p - e, p + e, len, sth, 45)];
       if (bottom) strips.push(strip(p + e, H - p - e, len, sth, 45), strip(W - p - e, H - p - e, len, sth, -45));
-      // The text keeps clear of the strips where it starts (its own padding takes it in from the side):
-      // NotePinTape.test checks the text's box never meets a strip, square and wide.
+      // The text keeps clear of the top strips where it starts (its own padding takes it in from the side):
+      // NotePinTape.test checks the text's box never meets a top strip, square and wide. The bottom strips are
+      // small diagonal pieces in the two bottom corners, so the text may run between them: All corners keeps
+      // only a small extra room at the bottom (never a band as deep as the top's), and the strips lie under the
+      // text, which stays readable through the tape.
       const room = 1.45 * th;
       return {
         shape: s, paper, tape: strips.map((t) => t.d), tapeQuads: strips.map((t) => t.quad),
-        inset: { top: room, right: p, bottom: bottom ? room : 0, left: p }
+        inset: { top: room, right: p, bottom: bottom ? 0.25 * th : 0, left: p }
       };
     }
     case 'index-card': {

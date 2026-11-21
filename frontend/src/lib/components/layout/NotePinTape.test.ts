@@ -162,7 +162,7 @@ describe('the drawing stays in the box, in proportion, clear of the text', () =>
       }
     }
   });
-  it('no strip of tape ever meets the text\'s box (its room plus the note\'s own padding), square and wide', () => {
+  it('no top strip of tape ever meets the text\'s box; bottom strips stay small in their corners (its room plus the note\'s own padding), square and wide', () => {
     // The two convex outlines meet unless some edge direction of either separates them (separating axes).
     const meets = (a: Pt[], b: Pt[]) => {
       for (const poly of [a, b]) {
@@ -188,7 +188,19 @@ describe('the drawing stays in the box, in proportion, clear of the text', () =>
         const i = p.inset;
         const x0 = i.left + pad, y0 = i.top + pad, x1 = box.widthPx - i.right - pad, y1 = box.heightPx - i.bottom - pad;
         const text: Pt[] = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
-        for (const q of p.tapeQuads!) expect(meets(q, text), `${tape} at ${box.widthPx}×${box.heightPx}`).toBe(false);
+        // The top strips never meet the text's box.
+        for (const q of p.tapeQuads!.slice(0, 2)) expect(meets(q, text), `${tape} at ${box.widthPx}×${box.heightPx}`).toBe(false);
+        // The bottom strips (All corners) are small pieces in the two bottom corners: the text runs between them,
+        // so they keep only a small room at the bottom, far less than the top's, and each stays in its corner.
+        if (tape === 'corners') {
+          expect(i.bottom).toBeLessThan(i.top / 3);
+          const side = Math.min(box.widthPx, box.heightPx);
+          for (const q of p.tapeQuads!.slice(2)) {
+            const xs = q.map(([x]) => x), ys = q.map(([, y]) => y);
+            expect(Math.max(...xs) - Math.min(...xs)).toBeLessThan(0.35 * side);
+            expect(Math.min(...ys)).toBeGreaterThan(box.heightPx - 0.35 * side);
+          }
+        }
       }
     }
   });
