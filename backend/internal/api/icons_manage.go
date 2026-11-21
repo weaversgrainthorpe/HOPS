@@ -306,6 +306,26 @@ func cleanDisplayName(s, what string) (string, error) {
 	return s, nil
 }
 
+// cleanCategoryName is cleanDisplayName for a category's name, with the
+// invisible formatting characters removed first (discovery.StripInvisible),
+// so icon, background and discovery categories share one rule.
+func cleanCategoryName(s string) (string, error) {
+	return cleanDisplayName(discovery.StripInvisible(s), "The category")
+}
+
+// categoryIDRe is what a category id a page suggests may hold.
+var categoryIDRe = regexp.MustCompile(`^[a-z0-9-]{1,100}$`)
+
+// badCategoryIDText refuses a suggested id that categoryIDRe doesn't allow.
+const badCategoryIDText = "A category id may hold only a-z, 0-9 and dashes (at most 100)."
+
+// maxOwnCategories is the most of your own icon or background categories,
+// the same as discovery categories (discovery.MaxCategories), with the same
+// words (categoryLimitText).
+const maxOwnCategories = discovery.MaxCategories
+
+var categoryLimitText = discovery.ErrCategoryLimit.Error()
+
 func (r *Router) categoryExists(q interface {
 	QueryRow(string, ...any) *sql.Row
 }, id string) (bool, error) {
@@ -582,8 +602,16 @@ func (r *Router) handleCreateIconCategory(w http.ResponseWriter, req *http.Reque
 		writeDevRefusal(w, "Invalid JSON", http.StatusBadRequest)
 		return
 	}
-	if body.ID == "" || len(body.ID) > 100 || strings.ContainsAny(body.ID, "/?#\\ ") {
-		writeDevRefusal(w, "Missing or invalid id", http.StatusBadRequest)
+	if !categoryIDRe.MatchString(body.ID) {
+		writeDevRefusal(w, badCategoryIDText, http.StatusBadRequest)
+		return
+	}
+	var own int
+	if err := r.db.QueryRow(`SELECT COUNT(*) FROM icon_categories WHERE is_preset = 0`).Scan(&own); err != nil {
+		writePlainError(w, http.StatusInternalServerError, "Couldn't check the category", err)
+		return
+	} else if own >= maxOwnCategories {
+		writeJSONError(w, categoryLimitText, http.StatusBadRequest)
 		return
 	}
 	// A category can have its own icon (optional, Task 87): none sent, or "", is no icon; any other is
@@ -596,7 +624,7 @@ func (r *Router) handleCreateIconCategory(w http.ResponseWriter, req *http.Reque
 		writeJSONError(w, p, http.StatusBadRequest)
 		return
 	}
-	name, err := cleanDisplayName(body.Name, "The category")
+	name, err := cleanCategoryName(body.Name)
 	if err != nil {
 		writeJSONError(w, err.Error(), http.StatusBadRequest)
 		return
@@ -675,7 +703,7 @@ func (r *Router) handleUpdateIconCategory(w http.ResponseWriter, req *http.Reque
 		return
 	}
 	if body.Name != nil {
-		n, err := cleanDisplayName(*body.Name, "The category")
+		n, err := cleanCategoryName(*body.Name)
 		if err != nil {
 			writeJSONError(w, err.Error(), http.StatusBadRequest)
 			return

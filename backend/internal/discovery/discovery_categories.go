@@ -184,10 +184,27 @@ func categoryNameProblem(mine []CategoryInfo, name, exceptSlug string) error {
 	return nil
 }
 
+// StripInvisible removes the invisible formatting characters (Unicode Cf):
+// bidi controls such as U+202E (right-to-left override), and zero-width
+// characters such as U+200B. They can make a name read differently from what
+// it holds ("‮nimdA" shows as "Admin"), and no name needs them.
+func StripInvisible(s string) string {
+	if !strings.ContainsFunc(s, func(r rune) bool { return unicode.Is(unicode.Cf, r) }) {
+		return s
+	}
+	return strings.Map(func(r rune) rune {
+		if unicode.Is(unicode.Cf, r) {
+			return -1
+		}
+		return r
+	}, s)
+}
+
 // CleanCategoryName trims a name and checks its shape: 1–100 characters,
-// valid text, no control characters.
+// valid text, no control characters. Invisible formatting characters are
+// removed first (StripInvisible).
 func CleanCategoryName(name string) (string, error) {
-	name = strings.TrimSpace(name)
+	name = strings.TrimSpace(StripInvisible(name))
 	switch {
 	case name == "":
 		return "", &CategoryNameError{Reason: "The category name can't be empty."}

@@ -110,9 +110,9 @@ func newBackgroundCategoryID(data *BackgroundData) (string, error) {
 	return "", fmt.Errorf("no free category id")
 }
 
-// validBackgroundCategoryID: an id a caller may suggest (the picker sends a slug of the name).
+// validBackgroundCategoryID: an id a caller may suggest (a slug: a-z, 0-9 and dashes).
 func validBackgroundCategoryID(id string) bool {
-	return id != "" && len(id) <= 100 && !strings.ContainsAny(id, "/?#\\ %")
+	return categoryIDRe.MatchString(id)
 }
 
 // handleBackgroundCategories: GET (list) and POST (add) /api/backgrounds/categories (admin).
@@ -140,9 +140,23 @@ func (r *Router) handleBackgroundCategories(w http.ResponseWriter, req *http.Req
 		writeDevRefusal(w, "Invalid JSON", http.StatusBadRequest)
 		return
 	}
-	name, err := cleanDisplayName(body.Name, "The category")
+	name, err := cleanCategoryName(body.Name)
 	if err != nil {
 		writeJSONError(w, err.Error()+".", http.StatusBadRequest)
+		return
+	}
+	if body.ID != "" && !validBackgroundCategoryID(body.ID) {
+		writeDevRefusal(w, badCategoryIDText, http.StatusBadRequest)
+		return
+	}
+	own := 0
+	for _, c := range bgData.Categories {
+		if !isBuiltinBackgroundCategory(c.ID) {
+			own++
+		}
+	}
+	if own >= maxOwnCategories {
+		writeJSONError(w, categoryLimitText, http.StatusBadRequest)
 		return
 	}
 	if problem := backgroundCategoryNameProblem(bgData, name, ""); problem != "" {
@@ -216,7 +230,7 @@ func (r *Router) handleBackgroundCategoryActions(w http.ResponseWriter, req *htt
 			return
 		}
 		if body.Name != nil {
-			name, err := cleanDisplayName(*body.Name, "The category")
+			name, err := cleanCategoryName(*body.Name)
 			if err != nil {
 				writeJSONError(w, err.Error()+".", http.StatusBadRequest)
 				return
