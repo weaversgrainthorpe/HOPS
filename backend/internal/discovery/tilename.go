@@ -62,7 +62,7 @@ func TileName(in NameInputs) (name, source, full string) {
 	}
 	host := strings.TrimSuffix(strings.Trim(strings.TrimSpace(in.Host), "[]"), ".")
 	if host != "" && net.ParseIP(host) == nil {
-		return withPort(NameFromHostname(host), in.Port), NameFromHost, displayHost(host)
+		return withPort(NameFromHostname(host), in.Port), NameFromHost, host
 	}
 	var candidates []string
 	if in.ReverseNames != nil {
@@ -74,108 +74,10 @@ func TileName(in NameInputs) (name, source, full string) {
 	}
 	for _, c := range candidates {
 		if dns := usableDNSName(c, host); dns != "" {
-			return withPort(NameFromHostname(dns), in.Port), NameFromHost, displayHost(dns)
+			return withPort(NameFromHostname(dns), in.Port), NameFromHost, dns
 		}
 	}
 	return withPort(host, in.Port), NameFromAddress, ""
-}
-
-// displayHost is a host name for showing: punycode labels decoded
-// (xn--mnchen-3ya.lan → münchen.lan); a label that can't be decoded stays
-// as it is.
-func displayHost(h string) string {
-	if !strings.Contains(strings.ToLower(h), "xn--") {
-		return h
-	}
-	labels := strings.Split(h, ".")
-	for i, l := range labels {
-		if len(l) > 4 && strings.EqualFold(l[:4], "xn--") {
-			if u, ok := punycodeDecode(strings.ToLower(l[4:])); ok {
-				labels[i] = u
-			}
-		}
-	}
-	return strings.Join(labels, ".")
-}
-
-// punycodeDecode decodes one punycode label (RFC 3492, without "xn--").
-// Shown only, never used to connect.
-func punycodeDecode(in string) (string, bool) {
-	const (
-		base, tMin, tMax, skew, damp = 36, 1, 26, 38, 700
-		initialBias, initialN        = 72, 128
-	)
-	if len(in) > 63 {
-		return "", false
-	}
-	var out []rune
-	pos := 0
-	if i := strings.LastIndexByte(in, '-'); i >= 0 {
-		for _, r := range in[:i] {
-			if r >= 0x80 {
-				return "", false
-			}
-			out = append(out, r)
-		}
-		pos = i + 1
-	}
-	adapt := func(delta, numPoints int, first bool) int {
-		if first {
-			delta /= damp
-		} else {
-			delta /= 2
-		}
-		delta += delta / numPoints
-		k := 0
-		for delta > ((base-tMin)*tMax)/2 {
-			delta /= base - tMin
-			k += base
-		}
-		return k + (base-tMin+1)*delta/(delta+skew)
-	}
-	n, bias, i := initialN, initialBias, 0
-	for pos < len(in) {
-		oldi, w := i, 1
-		for k := base; ; k += base {
-			if pos >= len(in) {
-				return "", false
-			}
-			c := in[pos]
-			pos++
-			var digit int
-			switch {
-			case c >= 'a' && c <= 'z':
-				digit = int(c - 'a')
-			case c >= '0' && c <= '9':
-				digit = int(c-'0') + 26
-			default:
-				return "", false
-			}
-			i += digit * w
-			if i > 1<<24 {
-				return "", false
-			}
-			t := k - bias
-			if t < tMin {
-				t = tMin
-			} else if t > tMax {
-				t = tMax
-			}
-			if digit < t {
-				break
-			}
-			w *= base - t
-		}
-		bias = adapt(i-oldi, len(out)+1, oldi == 0)
-		n += i / (len(out) + 1)
-		i %= len(out) + 1
-		if n > 0x10FFFF {
-			return "", false
-		}
-		out = append(out[:i], append([]rune{rune(n)}, out[i:]...)...)
-		i++
-	}
-	return string(out), true
 }
 
 // withPort is a machine's name with the site's port: "nas (port 8080)".

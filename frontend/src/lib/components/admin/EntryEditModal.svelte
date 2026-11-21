@@ -421,7 +421,7 @@
       }
       suggested = r.suggested;
       lookupFailed = !res.reached;
-      lookupStatus = lookupMessage(res, r.filled);
+      lookupStatus = lookupMessage(res, { ...r.filled, iconSet: !!(editedEntry.icon || editedEntry.iconUrl || editedEntry.noIcon) });
     } catch (e) {
       if (seq !== lookupSeq) return;
       if (dropIfStale(target.url)) return;

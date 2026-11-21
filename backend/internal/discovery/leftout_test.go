@@ -309,19 +309,6 @@ func TestHTTPFallback_RootFailureSaysWhy(t *testing.T) {
 	}
 }
 
-// Punycode host names are shown as their letters.
-func TestNameFromPunycodeHost(t *testing.T) {
-	if got := NameFromHostname("xn--mnchen-3ya.lan"); got != "münchen" {
-		t.Errorf("got %q", got)
-	}
-	if n, _, full := TileName(NameInputs{Host: "xn--mnchen-3ya.lan", Port: 80}); n != "münchen (port 80)" || full != "münchen.lan" {
-		t.Errorf("got %q, %q", n, full)
-	}
-	if got := displayHost("xn--zz-!!.lan"); got != "xn--zz-!!.lan" {
-		t.Errorf("an undecodable label changed: %q", got)
-	}
-}
-
 // I3: a followed redirect's query (it may carry a token) is never stored,
 // and a long target is cut short in the reason.
 func TestFileCheck_RedirectQueryNeverStored(t *testing.T) {

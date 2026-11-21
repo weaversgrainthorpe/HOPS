@@ -45,10 +45,10 @@ export interface LookupResult {
 
 /**
  * Said when the site's icon couldn't be got or read (LookupResult.iconProblem 'unfetched' or
- * 'unreadable'), with where to choose one: the Icon field's Choose an icon opens the icon editor,
- * whose Browse lists HOPS's icons.
+ * 'unreadable') and the Icon field is empty, so its button reads Choose an icon. Not said when an
+ * icon (or No icon) is already set: there is nothing to choose.
  */
-export const ICON_NONE_USABLE = 'This site has no icon HOPS can use. Choose one with Choose an icon, then Browse.';
+export const ICON_NONE_USABLE = 'This site has no icon HOPS can use. Click Choose an icon to pick one.';
 
 /** The start of the server's warning for a reverse-DNS lookup it couldn't do (discovery.ReverseDNSWarning). */
 export const REVERSE_DNS_WARNING = "The address's host name couldn't be looked up";
@@ -159,7 +159,7 @@ export function applyLookup(
 }
 
 /** The status line for a finished lookup. */
-export function lookupMessage(res: LookupResult, filled: { name: boolean; icon: boolean }): string {
+export function lookupMessage(res: LookupResult, filled: { name: boolean; icon: boolean; iconSet?: boolean }): string {
   const host = res.host;
   let msg: string;
   if (!res.reached) {
@@ -177,7 +177,8 @@ export function lookupMessage(res: LookupResult, filled: { name: boolean; icon: 
     // or the page's own icon (saved to the icon library when the tile is made).
     const filledWhat = res.iconSource === 'page' ? `; icon: ${FOUND_ICON_NOTE}` : '; icon filled in';
     // An icon that couldn't be got or read is said as that, never as "no icon" (a sentence of its own).
-    const problem = res.iconProblem ? ICON_NONE_USABLE : '';
+    // Only when the Icon field is still empty (filled.iconSet: an icon, or No icon, is set).
+    const problem = res.iconProblem && !filled.icon && !filled.iconSet ? ICON_NONE_USABLE : '';
     const iconPart = (filled.icon ? filledWhat : hasIcon ? '; your icon was kept' : '') + (problem ? `. ${problem}` : '');
     if (res.nameSource === 'title') {
       msg = filled.name
@@ -248,7 +249,8 @@ export function settleAddLookup(
     icon: iconIsOurs ? out.icon : prev.icon,
     iconUrl: iconIsOurs ? out.iconUrl : prev.iconUrl
   };
-  let message = lookupMessage(res, { name: fillName, icon: iconIsOurs && hasIcon });
+  // An empty icon here is said by the sentence below, with where to choose one.
+  let message = lookupMessage(res, { name: fillName, icon: iconIsOurs && hasIcon, iconSet: true });
   if (iconIsOurs && !hasIcon) message += ". HOPS knows no icon for it and couldn't fetch one from the page, so the tile gets the default icon: choose one with Edit icon";
   return { fields: out, suggested, message, failed: false };
 }

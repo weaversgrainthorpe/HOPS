@@ -140,19 +140,22 @@ describe('the status line: an icon HOPS could not use', () => {
   const base: LookupResult = { host: 'box.example.lan', reached: true, name: 'Box', nameSource: 'title' };
   it('unfetched', () => {
     expect(lookupMessage({ ...base, iconProblem: 'unfetched' }, { name: true, icon: false })).toBe(
-      "Name filled in from the page title. This site has no icon HOPS can use. Choose one with Choose an icon, then Browse."
+      "Name filled in from the page title. This site has no icon HOPS can use. Click Choose an icon to pick one."
     );
   });
   it('unreadable', () => {
     expect(lookupMessage({ ...base, iconProblem: 'unreadable' }, { name: true, icon: false })).toBe(
-      "Name filled in from the page title. This site has no icon HOPS can use. Choose one with Choose an icon, then Browse."
+      "Name filled in from the page title. This site has no icon HOPS can use. Click Choose an icon to pick one."
     );
     expect(lookupMessage({ ...base, nameSource: 'host', nameDetail: 'box.example.lan', iconProblem: 'unreadable' }, { name: true, icon: false })).toBe(
-      "Reached box.example.lan but didn't recognise it — name filled in from its host name, box.example.lan. This site has no icon HOPS can use. Choose one with Choose an icon, then Browse."
+      "Reached box.example.lan but didn't recognise it — name filled in from its host name, box.example.lan. This site has no icon HOPS can use. Click Choose an icon to pick one."
     );
   });
   it('absent: nothing said about the icon', () => {
     expect(lookupMessage(base, { name: true, icon: false })).toBe('Name filled in from the page title');
+  });
+  it('not said when an icon (or No icon) is already set: there is nothing to choose', () => {
+    expect(lookupMessage({ ...base, iconProblem: 'unreadable' }, { name: true, icon: false, iconSet: true })).toBe('Name filled in from the page title');
   });
 });
 

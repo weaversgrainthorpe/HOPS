@@ -601,14 +601,12 @@ func TidyTitle(t string) string {
 
 // NameFromHostname: an IP address as it is; otherwise the first label after a
 // leading "www.", spelt as the host spells it ("home_assistant.internal" →
-// "home_assistant", "www.google.com" → "google"; Task 114). A punycode name
-// is shown as its letters (xn--mnchen-3ya.lan → "münchen").
+// "home_assistant", "www.google.com" → "google"; Task 114).
 func NameFromHostname(host string) string {
 	h := strings.TrimSuffix(host, ".")
 	if _, ok := netguard.ParseIP(strings.ToLower(h)); ok || strings.Contains(h, ":") {
 		return host
 	}
-	h = displayHost(h)
 	if len(h) > 4 && strings.EqualFold(h[:4], "www.") {
 		h = h[4:]
 	}
