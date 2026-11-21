@@ -137,7 +137,7 @@
 
   // Said under Match signatures for a detector the server flags (nothingToMatch): scans skip it.
   /** Under the ports of a detector that also recognises its app on any port (Task 110). */
-  const ANY_PORT_NOTE = 'And any other port, by its own page';
+  const ANY_PORT_NOTE = 'And any other port: HOPS knows it by how it answers';
   const NOTHING_TO_MATCH = 'This detector has nothing to match any more: site icons are no longer used. Add another rule or delete it.';
 
   function normalise(d: DiscoveryDetector): DiscoveryDetector {

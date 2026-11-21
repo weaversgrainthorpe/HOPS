@@ -153,7 +153,7 @@ describe('Manage detectors', () => {
     render(Page);
     const notes = await screen.findAllByTestId('any-port-note');
     expect(notes).toHaveLength(1);
-    expect(notes[0].textContent).toBe('And any other port, by its own page');
+    expect(notes[0].textContent).toBe('And any other port: HOPS knows it by how it answers');
     expect(notes[0].className).toContain('desc');
     expect(notes[0].closest('[data-detector-id]')!.getAttribute('data-detector-id')).toBe('core/hops');
     await fireEvent.click(screen.getByRole('button', { name: 'Edit HOPS' }));

@@ -1063,7 +1063,11 @@ func (r *Router) restoreAssetsTracked(importedConfig map[string]interface{}, wri
 		// failure. One this version doesn't ship is, since the reference won't show.
 		if bundled, present := bundledAsset(urlPath); bundled {
 			if !present {
-				fail(urlPath, "a built-in picture this version of HOPS doesn't include", nil)
+				what := "a built-in background"
+				if strings.HasPrefix(urlPath, "/api/icons/") {
+					what = "a built-in icon"
+				}
+				fail(urlPath, what+" this version of HOPS doesn't include", nil)
 			}
 			continue
 		}

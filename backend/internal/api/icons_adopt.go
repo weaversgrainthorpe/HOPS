@@ -335,7 +335,7 @@ func (r *Router) iconAdoptNotice() (notice, bool) {
 	return notice{
 		ID: "icon-adopt-failed",
 		Text: fmt.Sprintf("HOPS couldn't add %d icon file%s in %s to Settings › Icons: %s. "+
-			"Tiles that use %s may show no picture. %s HOPS tries again when the files change.",
+			"Tiles that use %s may show no icon. %s HOPS tries again when the files change.",
 			len(files), plural(len(files)), dir, strings.Join(files, ", "),
 			map[bool]string{true: "it", false: "them"}[len(files) == 1], checkDataFolder),
 		Level:  "warning",
