@@ -53,7 +53,24 @@ const (
 	leftOutRedirectOdd  = "Sends visitors to another page, which HOPS doesn't open"
 	// leftOutTwoHops is the file check's words for the same case.
 	leftOutTwoHops = "Keeps sending visitors to another page (more than once)"
+	// leftOutRedirectSameHost: a redirect to the same machine on another port
+	// or scheme (http to https), named in full, with its port (Task 118).
+	leftOutRedirectSameHost = "Sends visitors to %s (port %d), which HOPS checks on its own."
+	// leftOutRedirectSameHostClosed: as above, to a port this scan didn't find
+	// open (closed, or not one the scan checks).
+	leftOutRedirectSameHostClosed = "Sends visitors to %s (port %d), which this scan didn't find open."
+	// leftOutHostOutOfTime: the machine's time ran out before HOPS could
+	// judge the port (Task 118).
+	leftOutHostOutOfTime = "HOPS ran out of time checking this address, so it couldn't tell whether this is a web page."
 )
+
+// warnHostOutOfTime is the scan's warning when any machine ran out of time.
+const warnHostOutOfTime = "HOPS ran out of time checking some addresses, so it may have missed pages on them. Settings › Discovery › Diagnostics shows what each one answered."
+
+// tookTooLong: a Not listed reason that a fetch timing out gave.
+func tookTooLong(reason string) bool {
+	return reason == leftOutTimeout || reason == fmt.Sprintf(leftOutRedirectDead, "it took too long")
+}
 
 // leftOutStatus: an answer whose status isn't a page to use.
 func leftOutStatus(status int) string {

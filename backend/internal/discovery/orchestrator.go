@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net"
 	"net/url"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -45,6 +46,9 @@ type Orchestrator struct {
 
 	// minute is the unit of discovery.max_scan_minutes; tests shrink it.
 	minute time.Duration
+	// hostBudget, when set, replaces each machine's time budget (15 × the
+	// per-request timeout, at least 10 s); tests shrink it.
+	hostBudget time.Duration
 
 	// recent tracks the most recent in-flight hosts per running scan so
 	// the UI can show live activity. Bounded ring (newest first), in
@@ -646,11 +650,24 @@ func newHostProbe(host string, timeout time.Duration) *Probe {
 		rootErr:       make(map[int]error),
 		byName:        make(map[int]string),
 	}
-	probe.HTTP = cachedProbeHTTP(func(c context.Context, port int, path string, tlsOn bool) (*HTTPSnapshot, error) {
+	fetch := cachedProbeHTTP(func(c context.Context, port int, path string, tlsOn bool) (*HTTPSnapshot, error) {
 		return httpGetProbeAs(c, host, port, path, tlsOn, probe.byName[port], timeout)
 	}, probe.tlsFor)
+	// Only ports the probe found open are ever asked (Task 118): a firewall
+	// that stays silent on a closed port would otherwise hold each request
+	// for the whole timeout and use up the machine's time.
+	probe.HTTP = func(c context.Context, port int, path string) (*HTTPSnapshot, error) {
+		if !slices.Contains(probe.OpenPorts, port) {
+			return nil, fmt.Errorf("%w (port %d)", errPortNotOpen, port)
+		}
+		return fetch(c, port, path)
+	}
 	return probe
 }
+
+// errPortNotOpen: a request to a port the probe didn't find open, refused
+// without a network call.
+var errPortNotOpen = errors.New("discovery: the port isn't open, so HOPS didn't ask it")
 
 // addressByName is rawURL with the host's address swapped for the name its
 // port answered by (byName), so the row opens the page that answered; rawURL
@@ -712,6 +729,10 @@ func (o *Orchestrator) probeHostAs(ctx context.Context, scanID, host string, por
 	if hostBudget < 10*time.Second {
 		hostBudget = 10 * time.Second
 	}
+	if o.hostBudget > 0 {
+		hostBudget = o.hostBudget
+	}
+	scanCtx := ctx // the whole scan's: only the user's Stop or its time limit ends it
 	hctx, hcancel := context.WithTimeout(ctx, hostBudget)
 	defer hcancel()
 	ctx = hctx
@@ -847,7 +868,17 @@ func (o *Orchestrator) probeHostAs(ctx context.Context, scanID, host string, por
 	sort.Slice(probe.OpenPorts, func(i, j int) bool { return order[probe.OpenPorts[i]] < order[probe.OpenPorts[j]] })
 	open := append([]int(nil), probe.OpenPorts...)
 
+	// noteOutOfTime: a machine that ran out of its time (not a whole-scan
+	// stop) is said on the results page (Task 118).
+	noteOutOfTime := func() {
+		if ctx.Err() != nil && scanCtx.Err() == nil {
+			slog.Info("discovery: a machine ran out of time", "component", "discovery",
+				"scan_id", scanID, "host", host, "budget", hostBudget.String())
+			o.addWarning(scanID, warnHostOutOfTime)
+		}
+	}
 	if len(probe.OpenPorts) == 0 {
+		noteOutOfTime()
 		return false, open
 	}
 
@@ -855,7 +886,7 @@ func (o *Orchestrator) probeHostAs(ctx context.Context, scanID, host string, por
 	// a hit so the fallback HTTP detector can be suppressed on those.
 	claimedPorts := make(map[int]bool)
 
-	persistHit := func(det Detector, hit EmittedHit) {
+	persistHit := func(ctx context.Context, det Detector, hit EmittedHit) {
 		// The page's own icon by the one favicon rule (Probe.pageIcon),
 		// stashed as a data: address for the results list (and the tile Add
 		// makes). Requests are shared through the probe's cache, so a port's
@@ -896,34 +927,66 @@ func (o *Orchestrator) probeHostAs(ctx context.Context, scanID, host string, por
 	}
 
 	anyEmit := false
+	covered := make(map[int]bool, len(open)) // ports with a result or a Not listed line
 	for _, det := range dets {
 		if ctx.Err() != nil {
-			return anyEmit, open
+			break // out of time: the fallback below still judges what was fetched
 		}
 		for _, hit := range det.Run(ctx, probe) {
 			claimedPorts[hit.Port] = true
+			covered[hit.Port] = true
 			for _, also := range hit.AlsoPorts {
 				claimedPorts[also] = true
+				covered[also] = true
 			}
-			persistHit(det, hit)
+			persistHit(ctx, det, hit)
 			anyEmit = true
 		}
 	}
 
+	// A whole-scan stop (the user's Stop, or the scan's time limit) ends
+	// here: the scan says so itself (scanEnd).
+	if scanCtx.Err() != nil {
+		return anyEmit, open
+	}
+	// The machine ran out of its time (Task 118): never dropped silently.
+	// The fallback judges only what was already fetched, so it always runs;
+	// its few extra requests (a same-host redirect, the page's icon) get one
+	// short deadline of their own.
+	fctx := ctx
+	if ctx.Err() != nil {
+		var fcancel context.CancelFunc
+		fctx, fcancel = context.WithTimeout(scanCtx, timeout)
+		defer fcancel()
+	}
+	defer noteOutOfTime()
+	leave := func(port int, rawURL, reason string) {
+		covered[port] = true
+		o.leaveOut(scanID, &LeftOut{ScanID: scanID, Host: host, Hostname: probe.Hostname, Port: port, URL: probe.addressByName(rawURL, port), Reason: reason})
+	}
+
 	for _, det := range o.registry.Fallback() {
-		if ctx.Err() != nil {
-			return anyEmit, open
-		}
-		for _, hit := range det.Run(ctx, probe) {
+		for _, hit := range det.Run(fctx, probe) {
 			if claimedPorts[hit.Port] {
 				continue // a specific detector already covered this port
 			}
 			if hit.LeftOut != "" {
-				o.leaveOut(scanID, &LeftOut{ScanID: scanID, Host: host, Hostname: probe.Hostname, Port: hit.Port, URL: probe.addressByName(hit.SuggestedURL, hit.Port), Reason: hit.LeftOut})
+				reason := hit.LeftOut
+				if ctx.Err() != nil && tookTooLong(reason) {
+					reason = leftOutHostOutOfTime
+				}
+				leave(hit.Port, hit.SuggestedURL, reason)
 				continue
 			}
-			persistHit(det, hit)
+			covered[hit.Port] = true
+			persistHit(fctx, det, hit)
 			anyEmit = true
+		}
+	}
+	// Every open port ends with a result or a Not listed line.
+	for _, port := range open {
+		if !covered[port] {
+			leave(port, constructURL(schemeForPort(probe.tlsFor(port)), host, port), leftOutHostOutOfTime)
 		}
 	}
 	return anyEmit, open

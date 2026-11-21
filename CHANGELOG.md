@@ -343,6 +343,14 @@ background picker and message in HOPS look and read the same.
   rows say *Your router (this computer's gateway)*, and Diagnostics says
   which ports answered, or why none did. In Docker, the gateway is the
   Docker host, and HOPS says so.
+- **No router missed because its firewall stays silent.** A scan asks only
+  the ports that answered, so a firewall that never replies on closed ports
+  no longer uses up the time HOPS gives each machine. A machine that still
+  takes too long is never dropped: its pages that answered are listed, every
+  other open port is under **Not listed** in Diagnostics with why, and the
+  scan's results say that HOPS ran out of time on some addresses. A page
+  that sends visitors to the same machine on another port (such as `http`
+  to `https://192.168.1.10`) now says so, not "another address".
 - **Discovery recognises HOPS and PiGallery2,** on any port, and
   **Immich** by its own answer. A site behind a sign-in or error page is named after its host,
   never after the error (such as *401 Authorization Required*).

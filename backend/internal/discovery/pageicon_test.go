@@ -420,6 +420,7 @@ func TestPageIcon_RootRedirectReadsTargetOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	p.HTTPResponses[port] = root
+	p.OpenPorts = []int{port} // it answered (a probe asks only its open ports)
 	// The icon is read from the page the root redirects to, whichever check
 	// asks first, and that page is the probe's one cached request.
 	if got := p.pageIcon(context.Background(), port); got != dataURLOf("image/png", pngIcon) {
