@@ -486,17 +486,75 @@ func TestFileCheckPathsCountedApart(t *testing.T) {
 	}
 }
 
-// M1: an address whose home redirect leads to nothing is "answered with a
-// redirect to somewhere that didn't answer", with a row, not "didn't answer".
+// M1: an address whose same-port redirect leads to nothing is "answered
+// with a redirect to somewhere that didn't answer", with a row, not "didn't
+// answer".
 func TestFileCheckRedirectToDeadHome(t *testing.T) {
-	dead := closedPort(t)
-	port := loopSite(t, http.RedirectHandler(fmt.Sprintf("http://127.0.0.1:%d/", dead), http.StatusFound))
+	port := loopSite(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/" {
+			http.Redirect(w, r, "/gone", http.StatusFound)
+			return
+		}
+		// The page it sends to never answers: the connection is dropped.
+		hj, ok := w.(http.Hijacker)
+		if !ok {
+			t.Error("no hijacker")
+			return
+		}
+		conn, _, err := hj.Hijack()
+		if err == nil {
+			conn.Close()
+		}
+	}))
 	_, store, _, rows := runFileCheckFor(t, []FileAddress{{Scheme: "http", Host: "127.0.0.1", Port: port}}, nil)
 	if len(rows) != 1 || rows[0].RawFingerprint["httpStatus"] != float64(302) {
 		t.Fatalf("rows = %+v", rows)
 	}
 	if s := fileSiteState(t, store, FileAddress{Scheme: "http", Host: "127.0.0.1", Port: port}); s.LastState != FileCheckError || !strings.Contains(s.LastError, "didn't answer") {
 		t.Errorf("remembered = %+v", s)
+	}
+}
+
+// F6: the check follows one redirect, only on the same host and port. A
+// redirect to another port (a service only the HOPS machine can reach) is
+// never opened, nor its query; the answer is the redirect itself.
+func TestFileCheckRedirectOtherPortNotFollowed(t *testing.T) {
+	var targetHits atomic.Int32
+	target := loopSite(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		targetHits.Add(1)
+		fmt.Fprint(w, "<title>Loopback admin</title>")
+	}))
+	port := loopSite(t, http.RedirectHandler(fmt.Sprintf("http://127.0.0.1:%d/load?secret=x", target), http.StatusFound))
+	_, store, _, rows := runFileCheckFor(t, []FileAddress{{Scheme: "http", Host: "127.0.0.1", Port: port}}, nil)
+	if n := targetHits.Load(); n != 0 {
+		t.Errorf("the other port got %d requests", n)
+	}
+	if len(rows) != 1 || rows[0].RawFingerprint["httpStatus"] != float64(302) {
+		t.Fatalf("rows = %+v", rows)
+	}
+	s := fileSiteState(t, store, FileAddress{Scheme: "http", Host: "127.0.0.1", Port: port})
+	if s.LastState != FileCheckAnswered || !strings.Contains(s.LastError, "same name and port") || strings.Contains(s.LastURL, "secret") {
+		t.Errorf("remembered = %+v", s)
+	}
+
+	// Same host and port: followed, once.
+	var hops atomic.Int32
+	same := loopSite(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/":
+			hops.Add(1)
+			http.Redirect(w, r, "/a", http.StatusFound)
+		case "/a":
+			hops.Add(1)
+			http.Redirect(w, r, "/b", http.StatusFound)
+		default:
+			hops.Add(1)
+			fmt.Fprint(w, "<title>B</title>")
+		}
+	}))
+	_, store, _, _ = runFileCheckFor(t, []FileAddress{{Scheme: "http", Host: "127.0.0.1", Port: same}}, nil)
+	if s := fileSiteState(t, store, FileAddress{Scheme: "http", Host: "127.0.0.1", Port: same}); s.LastState != FileCheckError || !strings.Contains(s.LastError, "more than once") {
+		t.Errorf("two redirects: remembered = %+v", s)
 	}
 }
 

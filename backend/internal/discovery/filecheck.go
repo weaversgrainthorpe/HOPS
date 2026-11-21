@@ -25,6 +25,7 @@ import (
 	"net/netip"
 	"net/url"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 
@@ -267,8 +268,14 @@ type fileAnswer struct {
 	cut bool
 }
 
-// fetch GETs raw within LookupTimeout, following at most LookupMaxRedirects
-// redirects by hand, each only to a home address. ctx is the check's.
+// fileMaxRedirects: the check follows one redirect at most, and only on the
+// same host and port (the rule probe.go's followRootRedirect keeps), so a
+// LAN server can't send it on to another port or another machine, such as a
+// service that listens only on the HOPS machine's loopback.
+const fileMaxRedirects = 1
+
+// fetch GETs raw within LookupTimeout, following at most fileMaxRedirects
+// redirect by hand, only on the same host and port. ctx is the check's.
 func (fc fileClients) fetch(ctx context.Context, raw string) fileAnswer {
 	tctx, cancel := context.WithTimeout(ctx, LookupTimeout)
 	defer cancel()
@@ -305,8 +312,8 @@ func (fc fileClients) fetch(ctx context.Context, raw string) fileAnswer {
 		if err != nil || (next.Scheme != "http" && next.Scheme != "https") || next.Hostname() == "" {
 			return ans // a redirect HOPS won't follow: the answer is the redirect itself
 		}
-		if hop >= LookupMaxRedirects {
-			ans.state, ans.errText = FileCheckError, fmt.Sprintf("Keeps sending visitors to another page (more than %d times)", LookupMaxRedirects)
+		if hop >= fileMaxRedirects {
+			ans.state, ans.errText = FileCheckError, "Keeps sending visitors to another page (more than once)"
 			return ans
 		}
 		home, herr := fc.fr.isHome(tctx, next.Hostname())
@@ -321,10 +328,34 @@ func (fc fileClients) fetch(ctx context.Context, raw string) fileAnswer {
 			ans.state, ans.errText = FileCheckOutside, OutsideHomeText
 			return ans
 		}
+		if !sameHostPort(final, next) {
+			// Still at home, but another machine or port: not followed. The
+			// address answered; its answer is the redirect.
+			ans.errText = fmt.Sprintf(otherAddressText, next.Host)
+			return ans
+		}
 		next.User, next.Fragment = nil, ""
 		cur = next.String()
 		prev = &ans
 	}
+}
+
+// otherAddressText: a redirect to another home machine or port, not followed.
+const otherAddressText = "Sends visitors to %s. HOPS follows a redirect only when it stays on the same name and port, so it didn't open that one."
+
+// sameHostPort reports whether b is on a's host and port (each scheme's
+// default port when none is written), as localRedirectPath judges it.
+func sameHostPort(a, b *url.URL) bool {
+	port := func(u *url.URL) string {
+		if p := u.Port(); p != "" {
+			return p
+		}
+		if u.Scheme == "https" {
+			return "443"
+		}
+		return "80"
+	}
+	return strings.EqualFold(a.Hostname(), b.Hostname()) && port(a) == port(b)
 }
 
 // usefulPage: answered properly (not "not found", not sent elsewhere).
