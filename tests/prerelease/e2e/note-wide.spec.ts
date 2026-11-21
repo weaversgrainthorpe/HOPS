@@ -177,3 +177,81 @@ test('a note whose text does not fit says so: it fades out, and More… shows al
   await expect(n.getByTestId('note-more')).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+// Task 110 (owner BN2): in edit mode a note's tick box sits in the same place on every shape, with or without
+// an icon, at Large and wide: a plain note's (within 2 px, measured from the tile's outer box). Its edit
+// handle too. Screenshots of every shape with the tick showing go to design/feedback/task-110/.
+const SHAPES = ['plain', 'speech', 'thought', 'sticky', 'pinned', 'taped', 'index-card'];
+
+async function importShapes(page: Page, context: BrowserContext) {
+  const p = `ns${Date.now().toString(36)}`;
+  const cfg = await (await page.request.get('/api/config')).json();
+  const children: unknown[] = [];
+  SHAPES.forEach((s, i) => {
+    const shape = s === 'plain' ? {} : { shape: s };
+    children.push({ id: `${p}-L-${s}`, kind: 'tile', type: 'note', name: `Large ${s}`, url: '', description: 'Some body text here.',
+      openMode: 'newtab', size: 'large', order: i, ...shape, placement: { x: (i % 5) * 9, y: Math.floor(i / 5) * 9, w: 8, h: 8 } });
+    children.push({ id: `${p}-I-${s}`, kind: 'tile', type: 'note', name: `Icon ${s}`, url: '', icon: 'mdi:lan', description: 'Body.',
+      openMode: 'newtab', size: 'large', order: 10 + i, ...shape, placement: { x: (i % 5) * 9, y: 18 + Math.floor(i / 5) * 9, w: 8, h: 8 } });
+    children.push({ id: `${p}-W-${s}`, kind: 'tile', type: 'note', name: `Wide ${s}`, url: '', description: 'Some body text here.',
+      openMode: 'newtab', size: 'medium', order: 20 + i, ...shape, placement: { x: 0, y: 36 + i * 5, w: 20, h: 4 } });
+  });
+  const dash = {
+    id: `${p}-dash`, name: `shapes ${p}`, order: 0, path: `/${p}`, revision: 1,
+    settings: { statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null, editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null },
+    tabs: [{ id: `${p}-tab`, name: 'Main', order: 0, root: { columns: 48, children } }]
+  };
+  const doc = { format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard', config: { layoutVersion: cfg.layoutVersion, dashboards: [dash] } };
+  const r = await page.request.post('/api/config/import', {
+    headers: { 'X-CSRF-Token': await getCsrfToken(context) },
+    multipart: { file: { name: 'shapes.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } }
+  });
+  expect(r.status(), await r.text()).toBe(200);
+  made.push(dash.id);
+  return { path: `/${p}`, id: (s: string) => `${p}-${s}` };
+}
+
+for (const theme of ['dark', 'light'] as const) {
+  test(`${theme}: a note's tick box and edit handle sit where a plain note's do, on every shape, at Large and wide (Task 110)`, async ({ page, context }) => {
+    test.setTimeout(90_000);
+    await page.addInitScript((t) => localStorage.setItem('hops_theme', t), theme);
+    await page.setViewportSize({ width: 1920, height: 1100 });
+    const f = await importShapes(page, context);
+    await page.goto(f.path);
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+    await page.locator('[aria-label="Enter edit mode"]').click();
+    await expect(page.getByRole('toolbar', { name: 'Editing' })).toBeVisible();
+    await flourishesDone(page);
+    const spot = async (id: string) => {
+      const n = node(page, id);
+      await n.scrollIntoViewIfNeeded();
+      await n.hover();
+      const nb = (await n.boundingBox())!;
+      const tb = (await n.locator(':scope > [data-tick-box]').boundingBox())!;
+      const hb = (await n.locator(':scope > [data-edit-handle]').boundingBox())!;
+      // The tick from the left and bottom edges; the handle from the right and top edges.
+      return { tl: tb.x - nb.x, tb: nb.y + nb.height - (tb.y + tb.height), hr: nb.x + nb.width - (hb.x + hb.width), ht: hb.y - nb.y };
+    };
+    for (const kind of ['L', 'W'] as const) {
+      const ref = await spot(f.id(`${kind}-plain`));
+      for (const s of SHAPES) {
+        for (const k of kind === 'L' ? ['L', 'I'] : ['W']) {
+          const got = await spot(f.id(`${k}-${s}`));
+          for (const key of ['tl', 'tb', 'hr', 'ht'] as const) {
+            expect(Math.abs(got[key] - ref[key]), `${theme} ${k}-${s} ${key}: ${got[key]} vs plain ${ref[key]}`).toBeLessThanOrEqual(2);
+          }
+        }
+      }
+    }
+    // Tick the Large and wide notes (every other tick box then shows, unticked), then the screenshots.
+    for (const kind of ['L', 'W']) for (const s of SHAPES) {
+      const n = node(page, f.id(`${kind}-${s}`));
+      await n.scrollIntoViewIfNeeded();
+      await n.hover();
+      await n.locator(':scope > [data-tick-box]').click();
+      await expect(n.locator(':scope > [data-tick-box]')).toHaveAttribute('aria-checked', 'true');
+    }
+    await page.mouse.move(5, 5);
+    await page.screenshot({ path: `../../design/feedback/task-110/note-ticks-${theme}.png`, fullPage: true });
+  });
+}

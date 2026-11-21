@@ -1,3 +1,16 @@
+<script lang="ts" module>
+  /**
+   * Where a tile's tick box sits (placement "tile"): the middle of its left edge where the tile keeps a
+   * description line along its bottom (a link tile's TileContent, --desc-room 1), else the bottom-left.
+   * A note always takes the bottom-left (Task 110): a plain note's place, the same for every shape
+   * (speech, thought, sticky, pinned, taped, index card), with or without an icon, square or wide, so
+   * the tick never moves from note to note.
+   */
+  export function tileTickSpot(isNote: boolean, descRoom: boolean): 'bottom' | 'mid' {
+    return !isNote && descRoom ? 'mid' : 'bottom';
+  }
+</script>
+
 <script lang="ts">
   /**
    * The tick box on every tile and folder in edit mode: a round 24 px checkbox (HANDLE_MIN_PX, the same
@@ -32,8 +45,10 @@
     shown?: boolean;
     /** Its place in the Tab order (default: the button's own). A tab's follows its tab's roving stop. */
     tabindex?: number;
+    /** A note tile (placement "tile"): always the bottom-left, whatever its shape or icon (tileTickSpot). */
+    note?: boolean;
   }
-  let { id, name, checked, placement = 'corner', onTick, shown, tabindex }: Props = $props();
+  let { id, name, checked, placement = 'corner', onTick, shown, tabindex, note = false }: Props = $props();
 
   const label = $derived(`Select ${name?.trim() ? name : 'Untitled'}`);
 
@@ -51,8 +66,10 @@
       el.style.setProperty('--tb-offset', `${cornerHandleFit(r.width, r.height).offsetPx}px`);
       // A tile that keeps a description line keeps it along the bottom: the box goes to the middle of the left
       // edge, over the icon's side. A shorter one (Small) has none: the bottom-left.
-      const tc = placement === 'tile' ? host.querySelector('.tc') : null;
-      el.classList.toggle('mid', !!tc && getComputedStyle(tc).getPropertyValue('--desc-room').trim() === '1');
+      // A note always the bottom-left (tileTickSpot).
+      const tc = placement === 'tile' && !note ? host.querySelector('.tc') : null;
+      const descRoom = !!tc && getComputedStyle(tc).getPropertyValue('--desc-room').trim() === '1';
+      el.classList.toggle('mid', placement === 'tile' && tileTickSpot(note, descRoom) === 'mid');
     };
     const start = (yes: boolean) => {
       ro?.disconnect();
