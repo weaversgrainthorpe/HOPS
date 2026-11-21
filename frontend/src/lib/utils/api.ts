@@ -2351,14 +2351,35 @@ export interface DetectionSummaryEntry {
   lastSeen: string;
 }
 
+/**
+ * An address a scan or file check found answering but didn't list, because its answer isn't a web
+ * page a person can open (backend discovery.LeftOut, Task 114). `reason` is HOPS's plain sentence.
+ */
+export interface DiscoveryLeftOut {
+  id: string;
+  scanId: string;
+  host: string;
+  hostname?: string;
+  port: number;
+  url?: string;
+  reason: string;
+  createdAt: string;
+}
+
 // getDiagnostics returns the deduplicated list of HTTP services across
 // every past scan that no specific detector matched (promotion
 // candidates) plus a summary of how many results each detector has
 // produced across all scans (helps the admin see which detectors are
-// active even when nothing is unidentified).
+// active even when nothing is unidentified), and the addresses scans left
+// out because they answered without a web page (Task 114).
 export async function getDiagnostics(): Promise<{
   unidentified: DiscoveryResult[];
-  summary: DetectionSummaryEntry[];
+  /** Absent when it couldn't be read: summaryError then says why (never shown as "no scans"). */
+  summary?: DetectionSummaryEntry[];
+  summaryError?: string;
+  /** Addresses left out (latest per address and port); absent when unreadable: leftOutError says why. */
+  leftOut?: DiscoveryLeftOut[];
+  leftOutError?: string;
 }> {
   return fetchAPI('/discovery/diagnostics');
 }

@@ -372,9 +372,23 @@ func sameHost(a, b *url.URL) bool {
 	return strings.EqualFold(a.Hostname(), b.Hostname())
 }
 
-// usefulPage: answered properly (not "not found", not sent elsewhere).
-func usefulPage(a fileAnswer) bool {
-	return a.state == FileCheckAnswered || a.state == FileCheckError && (a.status == 401 || a.status == 403)
+// pageProblem says why an answer isn't a web page a person can open (the
+// rule a scan's fallback uses, WebPageProblem), or "" when it is one. A
+// redirect the check didn't follow gives its own reason (errText).
+func pageProblem(a fileAnswer) string {
+	if a.state == FileCheckNoAnswer {
+		return a.errText
+	}
+	why := ""
+	if a.state == FileCheckOutside {
+		why = OutsideHomeText
+	} else {
+		why = WebPageProblem(a.snap)
+	}
+	if why != "" && a.errText != "" {
+		return a.errText
+	}
+	return why
 }
 
 // effectivePort is a's port, or the scheme's default.
@@ -673,7 +687,7 @@ func (r *fileCheckRun) checkOne(ctx context.Context, a FileAddress) {
 			}
 			tries++
 			pans := r.clients.fetch(ctx, fileURLWith(pa, scheme))
-			if pans.cut || !usefulPage(pans) {
+			if pans.cut || pageProblem(pans) != "" {
 				continue
 			}
 			kept, err := r.o.store.addFoundPath(a, pa)
@@ -695,7 +709,23 @@ func (r *fileCheckRun) checkOne(ctx context.Context, a FileAddress) {
 	if useless && (found > 0 || r.pathOrigins[originKey(a, scheme)]) {
 		return // its sites are the paths: the main page gives no row
 	}
+	if why := pageProblem(ans); why != "" {
+		// Answered, but not with a web page a person can open: no row, and
+		// Diagnostics says why (Task 114).
+		r.leaveOut(a, scheme, why)
+		return
+	}
 	r.emit(ctx, a, scheme, ans)
+}
+
+// leaveOut records an address that answered without a web page.
+func (r *fileCheckRun) leaveOut(a FileAddress, scheme, why string) {
+	hostname := ""
+	if _, err := netip.ParseAddr(a.Host); err != nil {
+		hostname = a.Host
+	}
+	r.o.leaveOut(r.scanID, &LeftOut{ScanID: r.scanID, Host: a.Host, Hostname: hostname,
+		Port: effectivePort(a, scheme), URL: fileURLWith(a, scheme), Reason: why})
 }
 
 // record stores an address's answer, and counts it among the kept
@@ -770,7 +800,7 @@ func (r *fileCheckRun) emit(ctx context.Context, a FileAddress, scheme string, a
 		fp["error"] = ans.errText
 		res.SuggestedDesc = ans.errText
 	}
-	if ans.state == FileCheckOutside || ans.snap == nil {
+	if ans.snap == nil {
 		res.SuggestedName, _, _ = TileName(NameInputs{Host: a.Host})
 	} else {
 		ictx, cancel := context.WithTimeout(ctx, LookupTimeout)

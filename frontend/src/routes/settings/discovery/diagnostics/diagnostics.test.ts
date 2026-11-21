@@ -83,3 +83,54 @@ describe('Diagnostics › Unrecognised services', () => {
     expect(tr.querySelector('td.icon-cell img')).toBeNull();
   });
 });
+
+describe('Diagnostics › Not listed (Task 114)', () => {
+  const left = (id: string, host: string, port: number, reason: string, hostname = '') => ({
+    id, scanId: 's', host, hostname, port, reason, createdAt: '2026-11-21T09:00:00Z',
+  });
+
+  it('each address left out shows its address, port and reason', async () => {
+    m.getDiagnostics.mockResolvedValue({
+      summary: [], unidentified: [],
+      leftOut: [
+        left('a', '172.16.0.11', 8000, 'Answered, but not with a web page (405 Method Not Allowed)'),
+        left('b', '192.0.2.7', 9100, 'Answered with data, not a web page', 'printer.lan'),
+      ],
+    });
+    render(Page);
+    const section = (await screen.findByRole('heading', { name: 'Not listed' })).closest('section')!;
+    expect(within(section).getByText(/2 addresses answered, but not with a web page you can open/)).toBeInTheDocument();
+    const tr = within(section).getByText('172.16.0.11').closest('tr')!;
+    expect(within(tr).getByText('8000')).toBeInTheDocument();
+    expect(within(tr).getByText('Answered, but not with a web page (405 Method Not Allowed)')).toBeInTheDocument();
+    const tr2 = within(section).getByText('192.0.2.7').closest('tr')!;
+    expect(within(tr2).getByText('printer.lan')).toBeInTheDocument();
+    expect(within(tr2).getByText('Answered with data, not a web page')).toBeInTheDocument();
+  });
+
+  it('none left out says so', async () => {
+    m.getDiagnostics.mockResolvedValue({ summary: [], unidentified: [], leftOut: [] });
+    render(Page);
+    const section = (await screen.findByRole('heading', { name: 'Not listed' })).closest('section')!;
+    expect(within(section).getByText(/No addresses left out yet/)).toBeInTheDocument();
+  });
+
+  it("a list that couldn't be read is said with Retry, never as none", async () => {
+    m.getDiagnostics.mockResolvedValue({
+      summary: [], unidentified: [],
+      leftOutError: "Couldn't load the addresses that weren't listed: the database is busy. Reload the page.",
+    });
+    render(Page);
+    const section = (await screen.findByRole('heading', { name: 'Not listed' })).closest('section')!;
+    expect(within(section).getByText(/Couldn't load the addresses that weren't listed: the database is busy/)).toBeInTheDocument();
+    expect(within(section).getByRole('button', { name: /Retry/ })).toBeInTheDocument();
+    expect(within(section).queryByText(/No addresses left out yet/)).toBeNull();
+  });
+
+  it("a summary that couldn't be read is said, never as no scans", async () => {
+    m.getDiagnostics.mockResolvedValue({ unidentified: [], leftOut: [], summaryError: "Couldn't count the detections: busy. Reload the page." });
+    render(Page);
+    expect(await screen.findByText(/Couldn't count the detections: busy/)).toBeInTheDocument();
+    expect(screen.queryByText(/No scan results yet/)).toBeNull();
+  });
+});

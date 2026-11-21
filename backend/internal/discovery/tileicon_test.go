@@ -127,7 +127,7 @@ func TestNameParity_LookupAndDiscovery(t *testing.T) {
 		{"a recognised app", "<html><head><title>Pi-hole - raspberrypi</title></head><body>Pi-hole admin</body></html>", 200},
 		{"a page title (tidied)", "<html><head><title>  Home  Assistant - Login </title></head></html>", 200},
 		{"no title: the address", "<html><body>hello</body></html>", 200},
-		{"an error page: the address", "<html><head><title>502 Bad Gateway</title></head></html>", 502},
+		{"a sign-in page titled with its status: the address", "<html><head><title>401 Authorization Required</title></head></html>", 401},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

@@ -424,9 +424,26 @@ func runMigrations(db *sql.DB) error {
 			icon       TEXT NOT NULL DEFAULT '',
 			created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 		)`,
+		// 3.2 (Task 114): addresses a scan or a file check found answering
+		// but didn't list, because the answer isn't a web page a person can
+		// open (a 405, JSON, a port that doesn't speak HTTP), each with the
+		// reason, so Settings › Discovery › Diagnostics shows them. Deleted
+		// with the scan.
+		`CREATE TABLE IF NOT EXISTS scan_left_out (
+			id         TEXT PRIMARY KEY,
+			scan_id    TEXT NOT NULL,
+			host       TEXT NOT NULL,
+			hostname   TEXT NOT NULL DEFAULT '',
+			port       INTEGER NOT NULL,
+			url        TEXT NOT NULL DEFAULT '',
+			reason     TEXT NOT NULL,
+			created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+			FOREIGN KEY (scan_id) REFERENCES scans(id) ON DELETE CASCADE
+		)`,
+		`CREATE INDEX IF NOT EXISTS idx_scan_left_out_scan_id ON scan_left_out(scan_id)`,
 	} {
 		if _, err := db.Exec(stmt); err != nil {
-			return fmt.Errorf("failed to create discovery category tables: %w", err)
+			return fmt.Errorf("failed to create discovery tables: %w", err)
 		}
 	}
 	// 3.2: computers paired with the HOPS helper (helpers) and their

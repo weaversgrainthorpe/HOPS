@@ -193,7 +193,9 @@ func (r *Router) handleCreateScan(w http.ResponseWriter, req *http.Request) {
 // recognized them. Each row carries the favicon data URL (when one
 // was captured), the extracted HTML title, and the response server
 // header, so the diagnostics UI can render a meaningful row and the
-// admin can bootstrap a new detector from it in two clicks.
+// admin can bootstrap a new detector from it in two clicks. It also returns
+// the addresses scans left out (leftOut: answered, but not with a web page),
+// each with its reason.
 func (r *Router) handleDiscoveryDiagnostics(w http.ResponseWriter, req *http.Request) {
 	if req.Method != http.MethodGet {
 		writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -206,17 +208,28 @@ func (r *Router) handleDiscoveryDiagnostics(w http.ResponseWriter, req *http.Req
 		writeJSONError(w, plainFailureNext("Couldn't load the diagnostics", err, "Reload the page; if it keeps happening, see Settings › Logs."), http.StatusInternalServerError)
 		return
 	}
+	out := map[string]interface{}{"unidentified": rows}
+	// The summary and the addresses left out are each said as missing, with
+	// why, when they can't be read: never shown as "none".
 	summary, err := r.discoveryStore.DetectionSummary()
 	if err != nil {
 		slog.Error("discovery: failed to compute detection summary",
 			"component", "discovery", "error", err)
-		// Non-fatal — still return what we have.
-		summary = nil
+		out["summaryError"] = plainFailureNext("Couldn't count the detections", err, "Reload the page; if it keeps happening, see Settings › Logs.")
+	} else {
+		out["summary"] = summary
 	}
-	writeJSON(w, map[string]interface{}{
-		"unidentified": rows,
-		"summary":      summary,
-	})
+	// Task 114: addresses that answered without a web page, so weren't
+	// listed, each with why.
+	left, err := r.discoveryStore.ListLeftOut()
+	if err != nil {
+		slog.Error("discovery: failed to list the addresses left out",
+			"component", "discovery", "error", err)
+		out["leftOutError"] = plainFailureNext("Couldn't load the addresses that weren't listed", err, "Reload the page; if it keeps happening, see Settings › Logs.")
+	} else {
+		out["leftOut"] = left
+	}
+	writeJSON(w, out)
 }
 
 // handleListScans: GET /api/discovery/scans

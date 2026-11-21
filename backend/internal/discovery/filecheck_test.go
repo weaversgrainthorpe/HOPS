@@ -85,6 +85,20 @@ func closedPort(t *testing.T) int {
 
 // runFileCheckFor remembers addrs, runs a file check with paths and waits
 // for it to end.
+// leftOutOf is every address left out (Task 114), by its address as host:port.
+func leftOutOf(t *testing.T, store *Store) map[string]string {
+	t.Helper()
+	ls, err := store.ListLeftOut()
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := map[string]string{}
+	for _, l := range ls {
+		out[net.JoinHostPort(l.Host, fmt.Sprint(l.Port))] = l.Reason
+	}
+	return out
+}
+
 func runFileCheckFor(t *testing.T, addrs []FileAddress, paths []string) (*Orchestrator, *Store, *Scan, []*Result) {
 	t.Helper()
 	o, store, _ := newLimitsOrchestrator(t)
@@ -251,12 +265,15 @@ func TestFileCheckTriesPaths(t *testing.T) {
 	for i := range 30 {
 		many = append(many, fmt.Sprintf("/app%d", i))
 	}
-	_, _, _, rows = runFileCheckFor(t, []FileAddress{a}, many)
+	_, store, _, rows = runFileCheckFor(t, []FileAddress{a}, many)
+	if why := leftOutOf(t, store)[net.JoinHostPort("proxy.lan", fmt.Sprint(port))]; why != "Answered, but not with a web page (404 Not Found)" {
+		t.Errorf("left out = %q", why)
+	}
 	if n := tries.Load(); n != maxFilePathTries {
 		t.Errorf("tried %d paths, want %d", n, maxFilePathTries)
 	}
-	if len(rows) != 1 || rows[0].RawFingerprint["httpStatus"] != float64(404) {
-		t.Errorf("no path answered: want the main page's 404 row, got %+v", rows)
+	if len(rows) != 0 {
+		t.Errorf("no path answered: a 404 isn't a page to open, want no row, got %+v", rows)
 	}
 }
 
@@ -300,12 +317,12 @@ func TestFileCheckRedirectOutsideRefused(t *testing.T) {
 			port := loopSite(t, http.RedirectHandler(target, http.StatusFound))
 			dns := withFakeFileDNS(t, map[string][]string{"public.example.com": {"203.0.113.5"}})
 			_, store, _, rows := runFileCheckFor(t, []FileAddress{{Scheme: "http", Host: "127.0.0.1", Port: port}}, nil)
-			if len(rows) != 1 {
+			// Not a page on its own host (Task 114): no row; Diagnostics says why.
+			if len(rows) != 0 {
 				t.Fatalf("rows = %+v", rows)
 			}
-			fp := rows[0].RawFingerprint
-			if fp["error"] != OutsideHomeText || fp["httpStatus"] != float64(302) || fp["state"] != FileCheckOutside {
-				t.Errorf("raw = %v", fp)
+			if why := leftOutOf(t, store)[net.JoinHostPort("127.0.0.1", fmt.Sprint(port))]; why != OutsideHomeText {
+				t.Errorf("left out = %q", why)
 			}
 			if s := fileSiteState(t, store, FileAddress{Scheme: "http", Host: "127.0.0.1", Port: port}); s.LastState != FileCheckOutside {
 				t.Errorf("remembered = %+v", s)
@@ -348,8 +365,8 @@ func TestFileCheckRedirectOddSpellings(t *testing.T) {
 	} {
 		port := loopSite(t, http.RedirectHandler(target, http.StatusFound))
 		withFakeFileDNS(t, map[string][]string{})
-		_, _, _, rows := runFileCheckFor(t, []FileAddress{{Scheme: "http", Host: "127.0.0.1", Port: port}}, nil)
-		if len(rows) != 1 || rows[0].RawFingerprint["state"] == FileCheckAnswered {
+		_, store, _, rows := runFileCheckFor(t, []FileAddress{{Scheme: "http", Host: "127.0.0.1", Port: port}}, nil)
+		if len(rows) != 0 || leftOutOf(t, store)[net.JoinHostPort("127.0.0.1", fmt.Sprint(port))] == "" {
 			t.Errorf("%s: rows = %+v", target, rows)
 		}
 	}
@@ -487,8 +504,8 @@ func TestFileCheckPathsCountedApart(t *testing.T) {
 }
 
 // M1: an address whose same-port redirect leads to nothing is "answered
-// with a redirect to somewhere that didn't answer", with a row, not "didn't
-// answer".
+// with a redirect to somewhere that didn't answer", not "didn't answer". It
+// isn't a page to open, so it has no row (Task 114): Diagnostics says why.
 func TestFileCheckRedirectToDeadHome(t *testing.T) {
 	port := loopSite(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/" {
@@ -507,8 +524,11 @@ func TestFileCheckRedirectToDeadHome(t *testing.T) {
 		}
 	}))
 	_, store, _, rows := runFileCheckFor(t, []FileAddress{{Scheme: "http", Host: "127.0.0.1", Port: port}}, nil)
-	if len(rows) != 1 || rows[0].RawFingerprint["httpStatus"] != float64(302) {
+	if len(rows) != 0 {
 		t.Fatalf("rows = %+v", rows)
+	}
+	if why := leftOutOf(t, store)[net.JoinHostPort("127.0.0.1", fmt.Sprint(port))]; !strings.Contains(why, "didn't answer") {
+		t.Errorf("left out = %q", why)
 	}
 	if s := fileSiteState(t, store, FileAddress{Scheme: "http", Host: "127.0.0.1", Port: port}); s.LastState != FileCheckError || !strings.Contains(s.LastError, "didn't answer") {
 		t.Errorf("remembered = %+v", s)
@@ -551,8 +571,11 @@ func TestFileCheckRedirectOtherHostNotFollowed(t *testing.T) {
 	if n := targetHits.Load(); n != 0 {
 		t.Errorf("the other host got %d requests", n)
 	}
-	if len(rows) != 1 || rows[0].RawFingerprint["httpStatus"] != float64(302) {
+	if len(rows) != 0 {
 		t.Fatalf("rows = %+v", rows)
+	}
+	if why := leftOutOf(t, store)[net.JoinHostPort("127.0.0.1", fmt.Sprint(port))]; !strings.Contains(why, "same name") {
+		t.Errorf("left out = %q", why)
 	}
 	s := fileSiteState(t, store, FileAddress{Scheme: "http", Host: "127.0.0.1", Port: port})
 	if s.LastState != FileCheckAnswered || !strings.Contains(s.LastError, "same name") || strings.Contains(s.LastURL, "secret") {

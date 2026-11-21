@@ -153,6 +153,16 @@ func (o *Orchestrator) addWarning(scanID, msg string) {
 	o.warnings[scanID] = append(o.warnings[scanID], msg)
 }
 
+// leaveOut records an address the scan found answering but didn't list
+// (LeftOut), for Diagnostics. If it can't be saved, the scan says so.
+func (o *Orchestrator) leaveOut(scanID string, l *LeftOut) {
+	if err := o.store.InsertLeftOut(l); err != nil {
+		slog.Error("discovery: failed to save an address left out", "component", "discovery",
+			"scan_id", scanID, "host", l.Host, "port", l.Port, "error", err)
+		o.addWarning(scanID, "HOPS couldn't save some of the addresses it left out (they answered, but not with a web page), so Settings › Discovery › Diagnostics may not show them all. Details are in Settings › Logs.")
+	}
+}
+
 // Warnings returns a snapshot of the per-scan warning list. Caller-
 // owned; safe to mutate.
 func (o *Orchestrator) Warnings(scanID string) []string {
@@ -799,6 +809,10 @@ func (o *Orchestrator) probeHost(ctx context.Context, scanID, host string, ports
 		for _, hit := range det.Run(ctx, probe) {
 			if claimedPorts[hit.Port] {
 				continue // a specific detector already covered this port
+			}
+			if hit.LeftOut != "" {
+				o.leaveOut(scanID, &LeftOut{ScanID: scanID, Host: host, Hostname: probe.Hostname, Port: hit.Port, URL: hit.SuggestedURL, Reason: hit.LeftOut})
+				continue
 			}
 			persistHit(det, hit)
 			anyEmit = true

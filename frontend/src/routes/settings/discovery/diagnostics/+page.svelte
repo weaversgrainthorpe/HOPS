@@ -16,12 +16,17 @@
     type DiscoveryResult, type DiscoveryDetector,
     type DiscoveryDetectorInput,
     type DetectionSummaryEntry,
+    type DiscoveryLeftOut,
   } from '$lib/utils/api';
   import DetectorEditModal from '$lib/components/admin/DetectorEditModal.svelte';
   import { siteIconUnread, SITE_ICON_UNREAD } from '$lib/settings/discoveryRowTile';
 
   let unidentified = $state<DiscoveryResult[]>([]);
   let summary = $state<DetectionSummaryEntry[]>([]);
+  let summaryError = $state('');
+  // Addresses that answered a scan without a web page, so weren't listed (Task 114), each with why.
+  let leftOut = $state<DiscoveryLeftOut[]>([]);
+  let leftOutError = $state('');
   let loading = $state(true);
   let loadError = $state('');
   let bootstrapSeed = $state<DiscoveryDetector | null>(null);
@@ -52,6 +57,9 @@
       ]);
       unidentified = resp?.unidentified ?? [];
       summary = resp?.summary ?? [];
+      summaryError = resp?.summaryError ?? '';
+      leftOut = resp?.leftOut ?? [];
+      leftOutError = resp?.leftOutError ?? '';
       if (names.ok) {
         detectorNames = Object.fromEntries((names.d?.detectors ?? []).map((d) => [d.id, d.name]));
         namesError = '';
@@ -135,11 +143,12 @@
   </header>
 
   <p class="lede">
-    Two things to see here. <b>Detection summary</b> shows which detectors
+    Three things to see here. <b>Detection summary</b> shows which detectors
     matched across all your scans — to check HOPS recognises what you
     expect. <b>Unrecognised services</b> lists web pages no detector
     matched; click <b>Create detector</b> on a row to start a new
-    detector from what HOPS saw.
+    detector from what HOPS saw. <b>Not listed</b> shows addresses that
+    answered but aren't web pages you can open, and why.
   </p>
   <p class="lede-aside">
     <b>A note about titles:</b> some services (Uptime Kuma is the classic)
@@ -157,7 +166,9 @@
     <!-- Section 1: Detection summary -->
     <section class="section">
       <h3 class="sub-title">Detection summary</h3>
-      {#if summary.length === 0}
+      {#if summaryError}
+        <LoadError what="the detection summary" error={summaryError} whole onretry={refresh} />
+      {:else if summary.length === 0}
         <EmptyState icon="mdi:radar">No scan results yet. Start one with <b>New scan</b> (<a href="/settings/discovery">Settings › Discovery</a>).</EmptyState>
       {:else}
         <p class="count">
@@ -244,6 +255,49 @@
         {/each}
       </tbody>
     </table></div>
+      {/if}
+    </section>
+
+    <!-- Section 3: answered, but not a web page (Task 114) -->
+    <section class="section">
+      <h3 class="sub-title">Not listed</h3>
+      {#if leftOutError}
+        <LoadError what="the addresses that weren't listed" error={leftOutError} whole onretry={refresh} />
+      {:else if leftOut.length === 0}
+        <EmptyState icon="mdi:check-circle-outline">
+          No addresses left out yet. When a scan finds something that answers but isn't a web page you
+          can open (a device's data port, for example), it is listed here with the reason.
+        </EmptyState>
+      {:else}
+        <p class="count">
+          {leftOut.length} address{leftOut.length === 1 ? '' : 'es'} answered, but not with a web page you
+          can open, so Discovery didn't list {leftOut.length === 1 ? 'it' : 'them'}.
+        </p>
+        <div class="table-scroll"><table class="data-table diag left-out">
+          <thead>
+            <tr>
+              <th>Address</th>
+              <th>Port</th>
+              <th>Why it isn't listed</th>
+              <th>Last seen</th>
+            </tr>
+          </thead>
+          <tbody>
+            {#each leftOut as l (l.id)}
+              <tr>
+                <td>
+                  <div class="mono">{l.host}</div>
+                  {#if l.hostname && l.hostname !== l.host}
+                    <div class="hostname mono">{l.hostname}</div>
+                  {/if}
+                </td>
+                <td class="mono">{l.port}</td>
+                <td>{l.reason}</td>
+                <td class="muted small">{fmtTime(l.createdAt)}</td>
+              </tr>
+            {/each}
+          </tbody>
+        </table></div>
       {/if}
     </section>
   {/if}

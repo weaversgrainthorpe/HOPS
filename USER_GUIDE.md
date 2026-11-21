@@ -2588,7 +2588,10 @@ you pick as tiles. Open **Settings › Discovery**. It has four pages:
 
 ![Network Discovery](docs/screenshots/discovery.png)
 
-Discovery only lists things you can open in a browser. It is a head start,
+Discovery only lists things you can open in a browser: a web page, or a
+sign-in page. Anything else that answers, such as an error, a device's data
+port or a port that isn't a web server, isn't listed. Each of those shows in
+**Diagnostics** under **Not listed**, with why. Discovery is a head start,
 not magic.
 
 ### What to expect first
@@ -2771,9 +2774,11 @@ your proxy.
 4. When the check ends, the page says how many addresses are yours (on your
    home network or home domain), how many were ignored and why, and what the
    ones that are yours answered.
-5. Click **See what was found**. The sites that answered are listed like a
-   scan's results, labelled **From your file**, each with its full address.
-   Tick the ones you want and click **Add *n* to dashboard**.
+5. Click **See what was found**. The sites that answered with a web page
+   or a sign-in page are listed like a scan's results, labelled **From your
+   file**, each with its full address. Tick the ones you want and click
+   **Add *n* to dashboard**. The others are under **Not listed** in
+   **Diagnostics**, with why.
 
 What HOPS keeps and checks:
 
@@ -2821,7 +2826,7 @@ file**, and offer **Check again** instead of **Re-scan**.
 
 ### Diagnostics
 
-**Settings › Discovery › Diagnostics** has two parts:
+**Settings › Discovery › Diagnostics** has three parts:
 
 - **Detection summary**: for each detector, how many times it matched,
   on how many hosts, and when it last did.
@@ -2830,6 +2835,10 @@ file**, and offer **Check again** instead of **Re-scan**.
   server header, HTTP status and site icon (the small picture a site shows
   in the browser tab). A row whose site icon couldn't be read says "This
   site's icon couldn't be read."
+- **Not listed**: every address that answered a scan or a check of your
+  file, but not with a web page you can open, one row per address and port,
+  with why: for example "Answered, but not with a web page (405 Method Not
+  Allowed)" or "Answered with data, not a web page".
 
 Click **Create detector** on a row: the detector form opens filled in with
 the port, title and server, and the site icon as the detector's icon.

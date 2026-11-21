@@ -51,6 +51,10 @@ type EmittedHit struct {
 	// ports are claimed with it so the fallback doesn't list them again
 	// as an unidentified web service.
 	AlsoPorts []int
+	// LeftOut, set only by the fallback, says why this port is not a
+	// result: it answered, but not with a web page a person can open
+	// (WebPageProblem). The orchestrator records it for Diagnostics.
+	LeftOut string
 }
 
 // Registry holds the bundled detectors and a reference to the store so
@@ -640,16 +644,26 @@ func (d httpFallbackDetector) IsFallback() bool { return true }
 func (d httpFallbackDetector) Run(ctx context.Context, p *Probe) []EmittedHit {
 	out := make([]EmittedHit, 0)
 	for _, port := range p.OpenPorts {
+		tlsOn := p.tlsFor(port)
+		scheme := "http"
+		if tlsOn {
+			scheme = "https"
+		}
+		url := fmt.Sprintf("%s://%s", scheme, p.Host)
+		if (tlsOn && port != 443) || (!tlsOn && port != 80) {
+			url = fmt.Sprintf("%s://%s:%d", scheme, p.Host, port)
+		}
 		snap := p.HTTPResponses[port]
 		if snap == nil {
+			// Open, but no web answer: not a page to open (Task 114).
+			out = append(out, EmittedHit{Port: port, SuggestedURL: url, LeftOut: leftOutNotHTTP})
 			continue
 		}
 
 		// Many real services redirect "/" to "/dashboard" or "/login" —
-		// Uptime Kuma, GitLab, etc. The bare 302 has a tiny body and
-		// would be filtered as noise. If we see a same-host redirect,
-		// follow it once so the noise filter and naming logic both
-		// see the real content.
+		// Uptime Kuma, GitLab, etc. If we see a redirect on the same host
+		// and port, follow it once, so the page rule and the naming see
+		// the real content.
 		if snap.Status >= 300 && snap.Status < 400 {
 			if loc := snap.Headers["location"]; loc != "" {
 				path := localRedirectPath(loc, p.Host, port)
@@ -661,28 +675,25 @@ func (d httpFallbackDetector) Run(ctx context.Context, p *Probe) []EmittedHit {
 			}
 		}
 
-		// Noise filter: drop default web-server "I'm alive but nothing's
-		// configured here" pages and bare redirects. They're technically
-		// HTTP responders but they're never useful as dashboard tiles, and
-		// they hide the actual interesting results in a sea of medium-
-		// confidence chaff.
-		if isHTTPNoise(snap) {
+		// Only a web page a person can use is listed (WebPageProblem): a
+		// 405, JSON, SOAP or an empty answer is left out, with its reason.
+		if why := WebPageProblem(snap); why != "" {
+			out = append(out, EmittedHit{Port: port, SuggestedURL: url, LeftOut: why})
 			continue
 		}
 
-		tlsOn := p.tlsFor(port)
+		// Noise filter: a web server's default "nothing configured here"
+		// page is never useful as a dashboard tile. It is left out too, with
+		// its reason. A browser sign-in box (401 with WWW-Authenticate) is
+		// always a page to open, whatever its body's title.
+		if isHTTPNoise(snap) && !(snap.Status == 401 && snap.Headers["www-authenticate"] != "") {
+			out = append(out, EmittedHit{Port: port, SuggestedURL: url, LeftOut: leftOutDefaultPage})
+			continue
+		}
+
 		confidence := ConfidenceMedium
 		if snap.Status < 200 || snap.Status >= 400 {
 			confidence = ConfidenceLow
-		}
-
-		scheme := "http"
-		if tlsOn {
-			scheme = "https"
-		}
-		url := fmt.Sprintf("%s://%s", scheme, p.Host)
-		if (tlsOn && port != 443) || (!tlsOn && port != 80) {
-			url = fmt.Sprintf("%s://%s:%d", scheme, p.Host, port)
 		}
 
 		// The one name order (TileName): the same address gets the same name
@@ -769,15 +780,12 @@ var httpNoisePatterns = [][]byte{
 }
 
 // isHTTPNoise returns true for responses that look like a default
-// placeholder page or a bare-redirect with no real content.
+// placeholder page.
 func isHTTPNoise(snap *HTTPSnapshot) bool {
 	if snap == nil {
 		return false
 	}
-	// Bare redirects with no body content: status 3xx + nothing useful.
-	if snap.Status >= 300 && snap.Status < 400 && len(snap.Body) < 256 {
-		return true
-	}
+	// (A redirect never gets here: WebPageProblem leaves it out first.)
 	// Substring match against known default pages.
 	for _, needle := range httpNoisePatterns {
 		if bytes.Contains(snap.Body, needle) {
