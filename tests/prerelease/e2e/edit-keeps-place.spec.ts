@@ -1010,6 +1010,13 @@ test.describe('a small folder with a warning in its bar moves nothing either', (
       // drawn it may sit right of its view-mode place by at most the bar's 16 px padding, never outside the
       // folder, and nowhere else.
       const tinyBtn = Object.keys(view).filter((k) => k.startsWith(`${f.id('tiny')} folder button`) && edit[k]);
+      // Never vacuous: at 1920 px the Tiny folder's edit-mode bar holds its "−" (checked below); at 1280 px it gives
+      // it up (Task 117: its bar was 8 px over-full), and its bar draws no "−".
+      if (width === 1920) expect(tinyBtn.length, 'at 1920 px the Tiny folder\'s "−" is drawn in edit mode, and checked').toBeGreaterThan(0);
+      else {
+        expect(tinyBtn.length, 'at 1280 px the Tiny folder\'s edit-mode bar gives up its "−"').toBe(0);
+        await expect(tinyBar.locator(':scope > .folder-controls')).toBeHidden();
+      }
       const tinyRight = (await node(page, f.id('tiny')).boundingBox())!;
       for (const k of tinyBtn) {
         const a = view[k], b = edit[k];

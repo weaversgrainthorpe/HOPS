@@ -210,6 +210,9 @@ test('view mode: the name, a close button, keeps a 24 x 24 px target and a ring 
   expect(ctlRight, 'the − ends inside the bar\'s content').toBeGreaterThanOrEqual(-0.5);
   const n = await nameTarget(page, id('tight'));
   expect(n.visible, 'too narrow for 24 px: the name is not drawn').toBe(false);
+  // The −, the close control there, names the folder (its accessible name and its hover text).
+  await expect(minus).toHaveAttribute('aria-label', 'Minimise Tight');
+  await expect(minus).toHaveAttribute('title', 'Minimise Tight');
   // Not a Tab stop then (nothing hidden can take focus), so no Tab stop has a ring you can't see.
   expect(await close.evaluate((el) => { (el as HTMLElement).focus(); return document.activeElement === el; }), 'the name takes no focus').toBe(false);
   await expect(folder).toHaveAttribute('aria-label', 'Tight folder');
