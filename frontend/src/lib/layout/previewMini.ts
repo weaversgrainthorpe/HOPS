@@ -22,8 +22,6 @@ import { tileMayBeChecked } from '$lib/editor/statusChecks';
 export const MINI_FOLDER_ITEMS = 4;
 /** A mini tile narrower than this drops its status dot (it would cover the icon). */
 export const MINI_DOT_MIN_PX = 16;
-/** A mini folder narrower than this draws only its folder glyph, in its own colour. */
-export const MINI_FOLDER_DETAIL_MIN_PX = 18;
 
 /** One icon as drawn: an uploaded image, an iconify name, or nothing (no icon). */
 export interface MiniIcon {

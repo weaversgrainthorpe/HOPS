@@ -179,8 +179,3 @@ export function noteFitRows(n: NoteText, wCells: number, cellPx: number, exact =
   }
   return NOTE_MAX_ROWS;
 }
-
-export function resetNoteFitForTests(): void {
-  ctx = undefined;
-  family = '';
-}

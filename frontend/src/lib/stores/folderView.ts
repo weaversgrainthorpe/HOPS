@@ -240,19 +240,6 @@ export function differsFromSaved(saved: FolderNode['display'] | undefined, remem
   return remembered !== savedState;
 }
 
-/** Outermost-first chain of folders ending at `id`, or null when it is not under `c`. */
-export function findFolderChain(c: Container | undefined, id: string): FolderNode[] | null {
-  const kids = Array.isArray(c?.children) ? c!.children : [];
-  for (const n of kids) {
-    if (!n || (n as { kind?: unknown }).kind !== 'folder') continue;
-    const f = n as FolderNode;
-    if (f.id === id) return [f];
-    const inner = findFolderChain(f.content, id);
-    if (inner) return [f, ...inner];
-  }
-  return null;
-}
-
 /**
  * The tab as this viewer sees it: each remembered folder re-displayed. Every collapsed
  * folder on the tab (saved or minimised) shrinks to a tile of its own size

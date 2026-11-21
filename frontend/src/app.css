@@ -770,12 +770,9 @@ p.muted {
      off    — nothing moves;
      on     — things move unless the device asks for reduced motion;
      always — things move whatever the device asks.
-   Stopped motion ends at once: a transition is none (the new value at once; nothing in HOPS waits for
-   transitionend), and an animation a near-zero duration (it still reaches its end state: the background
-   changes' wipes and curtains, and Ken Burns, end there with fill-mode forwards), and a spinner shows a still
-   icon; its busy word still shows. Not a near-zero transition (Task 107): every element has transition-property
-   all by default, so that made every style change of every element a transition, which briefly put a page's
-   items in compositor layers (their corners anti-aliased differently) and read back as the old value. Components declare their motion
+   Stopped motion ends at once. A transition is none, not near zero: every element's transition-property is all
+   by default, so a near-zero one made every style change a transition (Task 107). An animation keeps 0.01 ms so it
+   still reaches its end state (fill-mode forwards); a spinner shows a still icon. Components declare their motion
    plainly and never test for reduced motion themselves (motionGuard in textLookGuard.test.ts). */
 :root[data-motion="off"] *,
 :root[data-motion="off"] *::before,

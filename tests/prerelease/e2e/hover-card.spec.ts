@@ -137,15 +137,29 @@ test('keyboard focus shows the popup; Escape hides it', async ({ page, context }
 });
 
 test('reduced motion: the popup appears without animation', async ({ page, context }) => {
-  await page.emulateMedia({ reducedMotion: 'reduce' });
   const f = await importDash(page, context);
+  const motion = () => card(page).evaluate((el) => {
+    const cs = getComputedStyle(el);
+    return { name: cs.animationName, secs: cs.animationDuration.split(',').map((d) => (d.trim().endsWith('ms') ? parseFloat(d) / 1000 : parseFloat(d))) };
+  });
+  // First without the preference: the popup has its fade (so the check below proves it is cut, not absent).
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.goto(f.path);
+  await node(page, f.id('nas')).locator('button.entry').hover();
+  await expect(card(page)).toBeVisible();
+  const on = await motion();
+  expect(on.name, 'the popup fades in when motion is allowed').not.toBe('none');
+  expect(Math.max(...on.secs), 'its fade takes visible time').toBeGreaterThan(0.01);
+
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto(f.path);
   await node(page, f.id('nas')).locator('button.entry').hover();
   await expect(card(page)).toBeVisible();
   // One motion rule (Task 74, rulebook 60): app.css cuts every animation to 0.01 ms under reduced motion
   // (components no longer drop their own), so the popup's fade takes no visible time.
-  const secs = await card(page).evaluate((el) => getComputedStyle(el).animationDuration.split(',').map((d) => (d.trim().endsWith('ms') ? parseFloat(d) / 1000 : parseFloat(d))));
-  for (const s of secs) expect(s, 'no visible fade-in').toBeLessThanOrEqual(0.00001);
+  const off = await motion();
+  expect(off.name, 'the same animation, cut short').toBe(on.name);
+  for (const s of off.secs) expect(s, 'no visible fade-in').toBeLessThanOrEqual(0.00001);
   expect(await card(page).evaluate((el) => getComputedStyle(el).opacity)).toBe('1');
 });
 
