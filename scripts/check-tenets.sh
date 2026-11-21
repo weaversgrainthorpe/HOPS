@@ -100,12 +100,18 @@ echo "▸ Nothing private in tracked files: no address from the owner's home net
 # Real home-network addresses (the range the pattern below names, test machines included) must never
 # go public. Examples use 192.168.1.x (or 192.0.2.x / 10.0.0.x). design/ is local only (gitignored).
 # The pattern also catches a regex-escaped address in a test.
-if priv=$(git grep -nE '10\\?\.10\\?\.[0-9]{1,3}\\?\.[0-9]{1,3}' -- . ':!design' 2>/dev/null) && [[ -n "$priv" ]]; then
+# git grep exits 0 when it finds a match, 1 when it finds none, and >1 when it couldn't search: that last
+# one is a failure, never a pass. The leading (^|[^0-9]) keeps e.g. 110.10.1.1 from matching.
+priv=$(git grep -nE '(^|[^0-9])10\\?\.10\\?\.[0-9]{1,3}\\?\.[0-9]{1,3}' -- . ':!design' 2>&1); rc=$?
+if [[ $rc -eq 0 ]]; then
   fail=1
   note "✗ a real home-network address is in a tracked file; use a 192.168.1.x example:"
   printf '%s\n' "$priv" | cut -c1-160 | sed 's/^/        /'
-else
+elif [[ $rc -eq 1 ]]; then
   note "✓ no real home-network address in any tracked file outside design/"
+else
+  fail=1
+  note "✗ couldn't search tracked files for home-network addresses (git grep exit $rc): $priv"
 fi
 
 echo "▸ Tenet 12 (One way to do each thing): consistency guard tests present"
