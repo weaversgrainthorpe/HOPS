@@ -821,7 +821,7 @@ func (r *fileCheckRun) emit(ctx context.Context, a FileAddress, scheme string, a
 	}
 	if err := r.o.store.InsertResult(res); err != nil {
 		slog.Error("discovery: failed to persist result", "component", "discovery", "scan_id", r.scanID, "error", err)
-		r.o.addWarning(r.scanID, "HOPS couldn't save some of the sites it found. Details are in Settings › Logs.")
+		r.o.addWarning(r.scanID, warnResultNotSaved)
 	}
 }
 

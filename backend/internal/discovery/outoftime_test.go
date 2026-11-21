@@ -170,20 +170,136 @@ func TestHostOutOfTimeIsNeverSilent(t *testing.T) {
 	}
 }
 
-// A whole-scan stop (the user's Stop) is said by the scan itself, not as a
-// machine that ran out of time.
+// A whole-scan stop (the user's Stop) partway through a machine is said by
+// the scan itself: nothing more is judged, no Not listed lines are made up
+// for it, and there is no out-of-time warning.
 func TestScanStopIsNotOutOfTime(t *testing.T) {
 	srv := httptest.NewServer(htmlPage("Page"))
 	t.Cleanup(srv.Close)
+	slow, _ := silentPort(t)
 	o, store, _ := newLimitsOrchestrator(t)
+	o.hostBudget = 5 * time.Second
 	if _, err := store.CreateScan("stop", "127.0.0.1", IntensityLight, "", 0); err != nil {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-	o.probeHost(ctx, "stop", "127.0.0.1", []int{portOf(t, srv.URL)}, nil, nil)
+	defer cancel()
+	time.AfterFunc(150*time.Millisecond, cancel) // Stop, while the silent port is being asked
+	_, open := o.probeHostAs(ctx, "stop", "127.0.0.1", []int{portOf(t, srv.URL), slow}, nil, nil, nil)
+	if len(open) != 2 {
+		t.Fatalf("open = %v: the stop came before the ports were found", open)
+	}
 	if w := o.Warnings("stop"); len(w) != 0 {
 		t.Errorf("warnings = %q", w)
+	}
+	if left, _ := store.ListLeftOut("stop"); len(left) != 0 {
+		t.Errorf("left out after a Stop = %+v", left)
+	}
+}
+
+// The gateway that runs out of its own time says so in Diagnostics.
+func TestGatewayOutOfTimeIsSaid(t *testing.T) {
+	slow, _ := silentPort(t)
+	withReverseName(t, "")
+	o, store, _ := newLimitsOrchestrator(t)
+	o.hostBudget = 300 * time.Millisecond
+	if _, err := store.CreateScan("gwoot", "127.0.0.1", IntensityLight, "", 0); err != nil {
+		t.Fatal(err)
+	}
+	gp := &gatewayProbe{}
+	o.probeHostAs(context.Background(), "gwoot", "127.0.0.1", []int{slow}, nil, nil, gp)
+	if !gp.outOfTime {
+		t.Fatal("the gateway's probe didn't record that it ran out of time")
+	}
+	lines := GatewayLines(&ScanGateway{Address: "192.168.1.1", State: GatewayOutOfTime, Kind: GatewayRouter, Answered: []int{443}})
+	if !slices.Contains(lines, gatewayLineOutOfTime) {
+		t.Errorf("lines = %q", lines)
+	}
+	if lines := GatewayLines(&ScanGateway{Address: "192.168.1.1", State: GatewayOutOfTime, Kind: GatewayRouter}); slices.Contains(lines, gatewayLineNoneAnswered) {
+		t.Errorf("out of time with nothing found yet says none answered: %q", lines)
+	}
+}
+
+// An open port nothing judged, on a machine with time left, gets a Not
+// listed line that doesn't claim HOPS ran out of time.
+func TestOpenPortNothingJudgedIsNotListed(t *testing.T) {
+	srv := httptest.NewServer(htmlPage("Page"))
+	t.Cleanup(srv.Close)
+	o, store, _ := newLimitsOrchestrator(t)
+	o.registry.fallback = nil // nothing judges the port
+	if _, err := store.CreateScan("net", "127.0.0.1", IntensityLight, "", 0); err != nil {
+		t.Fatal(err)
+	}
+	port := portOf(t, srv.URL)
+	o.probeHost(context.Background(), "net", "127.0.0.1", []int{port}, nil, nil)
+	left, _ := store.ListLeftOut("net")
+	if len(left) != 1 || left[0].Port != port || left[0].Reason != leftOutUnjudged {
+		t.Fatalf("left out = %+v", left)
+	}
+	if w := o.Warnings("net"); len(w) != 0 {
+		t.Errorf("warnings = %q", w)
+	}
+}
+
+// A result that can't be saved is said on the scan's results page, never
+// only in the log.
+func TestResultNotSavedIsAWarning(t *testing.T) {
+	srv := httptest.NewServer(htmlPage("Page"))
+	t.Cleanup(srv.Close)
+	o, store, _ := newLimitsOrchestrator(t)
+	if _, err := store.CreateScan("nosave", "127.0.0.1", IntensityLight, "", 0); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.db.Exec(`CREATE TRIGGER no_results BEFORE INSERT ON scan_results BEGIN SELECT RAISE(FAIL, 'disk full'); END`); err != nil {
+		t.Fatal(err)
+	}
+	if hit := o.probeHost(context.Background(), "nosave", "127.0.0.1", []int{portOf(t, srv.URL)}, nil, nil); !hit {
+		t.Fatal("no hit")
+	}
+	if w := o.Warnings("nosave"); !slices.Contains(w, warnResultNotSaved) {
+		t.Errorf("warnings = %q, want the not-saved warning", w)
+	}
+	// The passive results (a device that announces itself) say it too.
+	if _, err := store.CreateScan("nosave2", "127.0.0.1", IntensityPassive, "", 0); err != nil {
+		t.Fatal(err)
+	}
+	o.saveResult("nosave2", &Result{ID: newID(), ScanID: "nosave2", Host: "192.168.1.5", Port: 80, Category: CategoryOther, CurateState: CuratePending})
+	if w := o.Warnings("nosave2"); !slices.Contains(w, warnResultNotSaved) {
+		t.Errorf("warnings = %q", w)
+	}
+}
+
+// A fetch cut short because the caller's own time ran out isn't kept: a
+// later caller with time left asks again. Any other failure is kept.
+func TestProbeCacheDoesNotKeepCutShortFetches(t *testing.T) {
+	var calls atomic.Int32
+	fetch := cachedProbeHTTP(func(ctx context.Context, port int, path string, tlsOn bool) (*HTTPSnapshot, error) {
+		calls.Add(1)
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		if path == "/broken" {
+			return nil, errors.New("connection reset")
+		}
+		return &HTTPSnapshot{Status: 200}, nil
+	}, func(int) bool { return false })
+	gone, cancel := context.WithTimeout(context.Background(), time.Nanosecond)
+	defer cancel()
+	<-gone.Done()
+	if _, err := fetch(gone, 80, "/login"); err == nil {
+		t.Fatal("a fetch with no time left succeeded")
+	}
+	if s, err := fetch(context.Background(), 80, "/login"); err != nil || s.Status != 200 {
+		t.Fatalf("with time left: %v %v", s, err)
+	}
+	if n := calls.Load(); n != 2 {
+		t.Errorf("fetches = %d, want 2 (asked again)", n)
+	}
+	fetch(context.Background(), 80, "/login")
+	fetch(context.Background(), 80, "/broken")
+	fetch(context.Background(), 80, "/broken")
+	if n := calls.Load(); n != 3 {
+		t.Errorf("fetches = %d, want 3 (a page and a failure are each kept)", n)
 	}
 }
 
@@ -239,6 +355,7 @@ func TestRedirectWordingSameHost(t *testing.T) {
 		{"same address, another open port", "", []int{80, 8443}, "https://192.168.1.10:8443/ui/login?next=secret", "Sends visitors to https://192.168.1.10:8443 (port 8443), which HOPS checks on its own."},
 		{"the probe's name for it", "deco.lan", []int{80, 443}, "https://DECO.lan/", "Sends visitors to https://DECO.lan (port 443), which HOPS checks on its own."},
 		{"same address, a port not found open", "", []int{80}, "https://192.168.1.10:9443/", "Sends visitors to https://192.168.1.10:9443 (port 9443), which this scan didn't find open."},
+		{"same address, no scheme given", "", []int{80, 8443}, "//192.168.1.10:8443/", "Sends visitors to http://192.168.1.10:8443 (port 8443), which HOPS checks on its own."},
 		{"another address", "", []int{80, 443}, "https://192.168.1.20/", "Sends visitors to 192.168.1.20. HOPS doesn't open pages on another address."},
 		{"another name", "deco.lan", []int{80, 443}, "http://router.lan:8080/x", "Sends visitors to router.lan:8080. HOPS doesn't open pages on another address."},
 	}

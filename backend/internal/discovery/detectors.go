@@ -740,7 +740,16 @@ func (d httpFallbackDetector) Run(ctx context.Context, p *Probe) []EmittedHit {
 // by scheme, host and port only, never its path or query.
 func (p *Probe) sameHostRedirect(loc string, port int) string {
 	u, err := url.Parse(strings.TrimSpace(loc))
-	if err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") {
+	if err != nil || u.Host == "" {
+		return ""
+	}
+	if u.Scheme == "" { // "//host:port/": the scheme the port was asked with
+		u.Scheme = "http"
+		if p.tlsFor(port) {
+			u.Scheme = "https"
+		}
+	}
+	if u.Scheme != "http" && u.Scheme != "https" {
 		return ""
 	}
 	h := strings.TrimSuffix(u.Hostname(), ".")

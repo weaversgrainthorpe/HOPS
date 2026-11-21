@@ -172,6 +172,21 @@ func (o *Orchestrator) leaveOut(scanID string, l *LeftOut) {
 	}
 }
 
+// saveResult saves one result row. If it can't be saved, the scan says so
+// on its results page (never only in the log): the row would otherwise be
+// missing with no word about it.
+func (o *Orchestrator) saveResult(scanID string, r *Result) {
+	if err := o.store.InsertResult(r); err != nil {
+		slog.Error("discovery: failed to persist result", "component", "discovery",
+			"scan_id", scanID, "host", r.Host, "port", r.Port, "error", err)
+		o.addWarning(scanID, warnResultNotSaved)
+	}
+}
+
+// warnResultNotSaved: a result HOPS found but couldn't save (the file
+// check says the same).
+const warnResultNotSaved = "HOPS couldn't save some of the sites it found. Details are in Settings › Logs."
+
 // Warnings returns a snapshot of the per-scan warning list. Caller-
 // owned; safe to mutate.
 func (o *Orchestrator) Warnings(scanID string) []string {
@@ -402,6 +417,8 @@ func (o *Orchestrator) runScan(scanID string) {
 				return hit // stopped before it was checked: the record says so
 			}
 			state = GatewayStopped // stopped partway: said, with what answered so far
+		} else if gp.outOfTime {
+			state = GatewayOutOfTime // its own time ran out: said, with what answered
 		}
 		gw.State, gw.Name, gw.Answered = state, gp.name, open
 		o.saveGateway(gw)
@@ -695,6 +712,9 @@ type gatewayProbe struct {
 	// name is the gateway's reverse-DNS name, asked for first over https;
 	// "" asks by address only.
 	name string
+	// outOfTime: the gateway's own time ran out (not a whole-scan stop), so
+	// not every port may have been tried or judged (Task 118).
+	outOfTime bool
 }
 
 // probeHost runs the Phase 1 probe pipeline against one host: TCP-connect
@@ -872,6 +892,9 @@ func (o *Orchestrator) probeHostAs(ctx context.Context, scanID, host string, por
 	// stop) is said on the results page (Task 118).
 	noteOutOfTime := func() {
 		if ctx.Err() != nil && scanCtx.Err() == nil {
+			if gw != nil {
+				gw.outOfTime = true
+			}
 			slog.Info("discovery: a machine ran out of time", "component", "discovery",
 				"scan_id", scanID, "host", host, "budget", hostBudget.String())
 			o.addWarning(scanID, warnHostOutOfTime)
@@ -919,11 +942,7 @@ func (o *Orchestrator) probeHostAs(ctx context.Context, scanID, host string, por
 			RawFingerprint: fp,
 			CurateState:    CuratePending,
 		}
-		if err := o.store.InsertResult(r); err != nil {
-			slog.Error("discovery: failed to persist result",
-				"component", "discovery", "scan_id", scanID,
-				"host", host, "port", hit.Port, "error", err)
-		}
+		o.saveResult(scanID, r)
 	}
 
 	anyEmit := false
@@ -986,7 +1005,11 @@ func (o *Orchestrator) probeHostAs(ctx context.Context, scanID, host string, por
 	// Every open port ends with a result or a Not listed line.
 	for _, port := range open {
 		if !covered[port] {
-			leave(port, constructURL(schemeForPort(probe.tlsFor(port)), host, port), leftOutHostOutOfTime)
+			why := leftOutUnjudged
+			if ctx.Err() != nil {
+				why = leftOutHostOutOfTime
+			}
+			leave(port, constructURL(schemeForPort(probe.tlsFor(port)), host, port), why)
 		}
 	}
 	return anyEmit, open
@@ -1158,11 +1181,7 @@ func (o *Orchestrator) emitPassiveResults(scanID, host string, hints *PassiveHin
 			},
 			CurateState: CuratePending,
 		}
-		if err := o.store.InsertResult(r); err != nil {
-			slog.Error("discovery: failed to persist passive result",
-				"component", "discovery", "scan_id", scanID,
-				"host", host, "error", err)
-		}
+		o.saveResult(scanID, r)
 	}
 
 	if snmp, ok := hints.SNMPFor(host); ok {
@@ -1188,11 +1207,7 @@ func (o *Orchestrator) emitPassiveResults(scanID, host string, hints *PassiveHin
 			},
 			CurateState: CuratePending,
 		}
-		if err := o.store.InsertResult(r); err != nil {
-			slog.Error("discovery: failed to persist passive result",
-				"component", "discovery", "scan_id", scanID,
-				"host", host, "error", err)
-		}
+		o.saveResult(scanID, r)
 	}
 
 	for _, dev := range hints.SSDPFor(host) {
@@ -1224,11 +1239,7 @@ func (o *Orchestrator) emitPassiveResults(scanID, host string, hints *PassiveHin
 			},
 			CurateState: CuratePending,
 		}
-		if err := o.store.InsertResult(r); err != nil {
-			slog.Error("discovery: failed to persist passive result",
-				"component", "discovery", "scan_id", scanID,
-				"host", host, "error", err)
-		}
+		o.saveResult(scanID, r)
 	}
 }
 

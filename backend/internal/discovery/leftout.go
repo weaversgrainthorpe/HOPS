@@ -62,10 +62,13 @@ const (
 	// leftOutHostOutOfTime: the machine's time ran out before HOPS could
 	// judge the port (Task 118).
 	leftOutHostOutOfTime = "HOPS ran out of time checking this address, so it couldn't tell whether this is a web page."
+	// leftOutUnjudged: an open port nothing judged, though the machine had
+	// time left (a safety net: never expected).
+	leftOutUnjudged = "HOPS couldn't finish checking this port, so it couldn't tell whether this is a web page."
 )
 
 // warnHostOutOfTime is the scan's warning when any machine ran out of time.
-const warnHostOutOfTime = "HOPS ran out of time checking some addresses, so it may have missed pages on them. Settings › Discovery › Diagnostics shows what each one answered."
+const warnHostOutOfTime = "HOPS ran out of time checking some addresses, so it may have missed pages on them. Settings › Discovery › Diagnostics shows what HOPS found on them."
 
 // tookTooLong: a Not listed reason that a fetch timing out gave.
 func tookTooLong(reason string) bool {

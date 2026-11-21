@@ -50,6 +50,7 @@ const (
 	GatewayNotChecked = "not-checked" // the scan stopped before it was reached
 	GatewaySkipped    = "skipped"     // the scan doesn't check it (Problem says why)
 	GatewayStopped    = "stopped"     // the scan stopped while its ports were being tried
+	GatewayOutOfTime  = "out-of-time" // HOPS ran out of time while checking it (Task 118)
 )
 
 // The lines Diagnostics shows.
@@ -60,6 +61,7 @@ const (
 	gatewayLineExcluded     = "The scan range leaves it out (with !), so HOPS didn't check it."
 	gatewayLineNotChecked   = "The scan stopped before HOPS checked it."
 	gatewayLineStopped      = "The scan stopped while HOPS was checking it, so not every port was tried."
+	gatewayLineOutOfTime    = "HOPS ran out of time checking it, so not every port may have been tried. What it couldn't finish is under Not listed, with why."
 	gatewayLineLoopback     = "This scan only covers this computer, so the router wasn't checked."
 	gatewayLineListenOnly   = "A Listen only scan sends nothing to any address, so the router wasn't checked."
 	gatewayLineNoneAnswered = "None of these ports answered, so HOPS found no web page on it. Its page may be on another port, or it may not accept connections from this computer."
@@ -365,11 +367,14 @@ func GatewayLines(g *ScanGateway) []string {
 	if g.Name != "" {
 		lines = append(lines, fmt.Sprintf("For https, HOPS asked for %s by name first, then by its address.", g.Name))
 	}
-	if g.State == GatewayStopped {
+	switch g.State {
+	case GatewayStopped:
 		lines = append(lines, gatewayLineStopped)
+	case GatewayOutOfTime:
+		lines = append(lines, gatewayLineOutOfTime)
 	}
 	if len(g.Answered) == 0 {
-		if g.State == GatewayStopped {
+		if g.State == GatewayStopped || g.State == GatewayOutOfTime {
 			return lines
 		}
 		return append(lines, gatewayLineNoneAnswered)

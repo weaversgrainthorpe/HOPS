@@ -300,7 +300,8 @@ func fetchRoot(tlsExpected bool, get func(tlsOn bool) (*HTTPSnapshot, error)) (s
 // returned closure, so it is scoped to one Probe and discarded with it.
 // A failed fetch is cached as that same failure (error, nil snapshot) —
 // never as an empty success — so every detector asking for the path
-// sees the failure, and nothing outlives the probe.
+// sees the failure, and nothing outlives the probe. A fetch that failed
+// because the caller's context ended is not kept.
 func cachedProbeHTTP(fetch func(ctx context.Context, port int, path string, tlsOn bool) (*HTTPSnapshot, error), tlsFor func(port int) bool) func(ctx context.Context, port int, path string) (*HTTPSnapshot, error) {
 	type entry struct {
 		once sync.Once
@@ -329,6 +330,16 @@ func cachedProbeHTTP(fetch func(ctx context.Context, port int, path string, tlsO
 				e.err = fmt.Errorf("discovery: no response for %s %d%s", scheme, port, path)
 			}
 		})
+		// A request cut short because the caller's own time ran out says
+		// nothing about the server: it isn't kept, so a later caller with
+		// time left (the fallback's own deadline, Task 118) asks again.
+		if e.err != nil && ctx.Err() != nil {
+			mu.Lock()
+			if cache[key] == e {
+				delete(cache, key)
+			}
+			mu.Unlock()
+		}
 		return e.snap, e.err
 	}
 }

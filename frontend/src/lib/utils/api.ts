@@ -2388,7 +2388,7 @@ export interface DiscoveryGateway {
   address?: string;
   name?: string;
   kind?: 'router' | 'docker-host';
-  state: 'checked' | 'stopped' | 'not-found' | 'excluded' | 'not-checked' | 'skipped';
+  state: 'checked' | 'stopped' | 'out-of-time' | 'not-found' | 'excluded' | 'not-checked' | 'skipped';
   inRange: boolean;
   answered: number[];
   /** What Diagnostics says, in plain words. */
