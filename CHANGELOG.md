@@ -43,10 +43,9 @@ picker and message in HOPS look and read the same.
   adds them once, beside your own dashboards.
 - **One way to choose a picture.** One icon editor, one list for icons and
   one for backgrounds, **From address** for both, and your own categories.
-- **Discovery recognises more,** by patterns and certificate names, tries
-  about 1,900 app names under your home domain, can check the sites listed
-  in a file (your bookmarks, for example), and you can edit a result before
-  adding it.
+- **Discovery recognises more,** by patterns and certificate names, can
+  check the sites listed in a file (your bookmarks, for example), and you
+  can edit a result before adding it.
 - **Admin only dashboards,** seen only by you, signed in, and **phones that
   show your dashboards only.**
 - **Only one browser edits a dashboard at a time,** so nobody overwrites
@@ -314,10 +313,6 @@ picker and message in HOPS look and read the same.
   with the reason.
 - **Certificate names.** A detector can match the name on a service's
   certificate.
-- **Your home domain is searched for far more apps.** A scan tries the
-  names of about 1,900 apps under it (every app HOPS has an icon for), not
-  about 120, gives each site it finds that app's icon, and if it runs out
-  of time it says how many names it checked.
 - **Edit… on a result** opens the tile dialog before you add it, and
   **Add *n* to dashboard** replaces *Promote*. Each category's tiles go in a
   folder named after it.
@@ -503,6 +498,9 @@ picker and message in HOPS look and read the same.
 - Detectors no longer recognise a service by its site icon (the favicon
   hash). A detector of yours that matched only that says so on Settings ›
   Discovery › Detectors, and scans skip it until you add another rule.
+- Scans no longer guess app names under your home domain: it made scans
+  much slower and added almost nothing an address scan doesn't find. If your
+  apps sit behind a reverse proxy, use Sites from a file.
 
 ### Security
 

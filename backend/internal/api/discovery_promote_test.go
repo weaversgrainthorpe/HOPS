@@ -15,7 +15,7 @@ func seedScan(t *testing.T, db *sql.DB) (scanID, resultID string) {
 	t.Helper()
 	st := discovery.NewStore(db)
 	scanID, resultID = "scan-0001", "result-0001"
-	if _, err := st.CreateScan(scanID, "10.0.0.0/24", "passive", "t", "", 1); err != nil {
+	if _, err := st.CreateScan(scanID, "10.0.0.0/24", "passive", "t", 1); err != nil {
 		t.Fatal(err)
 	}
 	if err := st.InsertResult(&discovery.Result{
@@ -150,7 +150,7 @@ func TestPromote_AICategoryCreatesAIGroup(t *testing.T) {
 	seed(t, db)
 	st := discovery.NewStore(db)
 	scanID, rid := "scan-ai-01", "result-ai-01"
-	if _, err := st.CreateScan(scanID, "192.0.2.0/24", "light", "t", "", 1); err != nil {
+	if _, err := st.CreateScan(scanID, "192.0.2.0/24", "light", "t", 1); err != nil {
 		t.Fatal(err)
 	}
 	if err := st.InsertResult(&discovery.Result{

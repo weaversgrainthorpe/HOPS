@@ -18,7 +18,7 @@ func seedIconScan(t *testing.T, db *sql.DB, icon string) (string, string) {
 	t.Helper()
 	st := discovery.NewStore(db)
 	scanID, rid := "scan-icon-01", "result-icon-01"
-	if _, err := st.CreateScan(scanID, "192.0.2.0/24", "light", "t", "", 1); err != nil {
+	if _, err := st.CreateScan(scanID, "192.0.2.0/24", "light", "t", 1); err != nil {
 		t.Fatal(err)
 	}
 	if err := st.InsertResult(&discovery.Result{

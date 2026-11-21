@@ -7,7 +7,6 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
-	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -108,13 +107,17 @@ func (r *Router) handleDiscoveryScansItem(w http.ResponseWriter, req *http.Reque
 }
 
 // handleCreateScan: POST /api/discovery/scans
-// Body: { cidr, intensity?, label?, internalDomain? }. intensity defaults to "light".
+// Body: { cidr, intensity?, label? }. intensity defaults to "light".
+//
+// A home domain (internalDomain) is no longer taken (Task 110): scans don't
+// guess names under it any more. Like any field this API doesn't know, it is
+// ignored, so a page from before the change still starts its scan, without
+// the domain; the new scan's header then shows no home domain.
 func (r *Router) handleCreateScan(w http.ResponseWriter, req *http.Request) {
 	var body struct {
-		CIDR           string `json:"cidr"`
-		Intensity      string `json:"intensity"`
-		Label          string `json:"label"`
-		InternalDomain string `json:"internalDomain"`
+		CIDR      string `json:"cidr"`
+		Intensity string `json:"intensity"`
+		Label     string `json:"label"`
 	}
 	if err := json.NewDecoder(req.Body).Decode(&body); err != nil {
 		writeDevRefusal(w, "Invalid JSON", http.StatusBadRequest)
@@ -144,12 +147,6 @@ func (r *Router) handleCreateScan(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 
-	internalDomain := strings.ToLower(strings.TrimSpace(body.InternalDomain))
-	if err := validateInternalDomain(internalDomain); err != nil {
-		writeJSONError(w, err.Error(), http.StatusBadRequest)
-		return
-	}
-
 	// Best-effort user-ID lookup for the audit trail. We've already passed
 	// the auth middleware so a valid session exists.
 	createdBy := 0
@@ -166,7 +163,7 @@ func (r *Router) handleCreateScan(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 	id := newScanID()
-	scan, err := r.discoveryStore.CreateScan(id, body.CIDR, intensity, body.Label, internalDomain, createdBy)
+	scan, err := r.discoveryStore.CreateScan(id, body.CIDR, intensity, body.Label, createdBy)
 	if err != nil {
 		r.discoveryOrch.Release()
 		slog.Error("discovery: failed to create scan", "component", "discovery", "error", err)
@@ -1116,41 +1113,6 @@ func validateOneTarget(t string) error {
 		return nil
 	}
 }
-
-// validateInternalDomain accepts the optional "internal domain" string
-// the admin types when starting a scan. Empty is fine — DNS forward
-// enumeration just won't run. Non-empty must be a syntactically valid
-// DNS name and outside a small denylist of footgun TLDs.
-func validateInternalDomain(d string) error {
-	if d == "" {
-		return nil
-	}
-	if len(d) > 253 {
-		return errors.New("your home domain is too long: use at most 253 characters")
-	}
-	// Strict label syntax per RFC 1035 §2.3.1 lowercased: each label
-	// starts and ends with [a-z0-9], may contain hyphens in the middle,
-	// labels joined by single dots.
-	if !internalDomainRegex.MatchString(d) {
-		return errors.New("that isn't a home domain HOPS can use (try something like home.arpa or lan)")
-	}
-	// Block TLDs that would cause weird probes if used as zones.
-	tld := d
-	if i := strings.LastIndex(d, "."); i >= 0 {
-		tld = d[i+1:]
-	}
-	switch tld {
-	case "localhost", "arpa":
-		return fmt.Errorf("%q can't be used as your home domain", tld)
-	}
-	switch d {
-	case "in-addr.arpa", "ip6.arpa":
-		return fmt.Errorf("%q can't be used as your home domain", d)
-	}
-	return nil
-}
-
-var internalDomainRegex = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$`)
 
 func isTerminalState(state string) bool {
 	switch state {

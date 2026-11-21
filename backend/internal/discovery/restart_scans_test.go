@@ -12,7 +12,7 @@ import (
 func TestStartFailsScansARestartInterrupted(t *testing.T) {
 	o, store, _ := newLimitsOrchestrator(t)
 	for _, id := range []string{"s-pending", "s-running", "s-done", "s-cancelled"} {
-		if _, err := store.CreateScan(id, "192.0.2.0/24", "light", "", "", 1); err != nil {
+		if _, err := store.CreateScan(id, "192.0.2.0/24", "light", "", 1); err != nil {
 			t.Fatal(err)
 		}
 	}

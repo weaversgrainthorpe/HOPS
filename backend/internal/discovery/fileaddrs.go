@@ -87,9 +87,8 @@ const (
 )
 
 // fileDNSPacer is the pacer KeepHome waits on before every name lookup: the
-// shared HomeDNSPacer, so file lookups and the home-domain step together stay
-// under the home DNS server's rate limit. A var so tests can swap in a fast
-// one (the same pattern as forwardDNSPacer).
+// shared HomeDNSPacer, so every file lookup together stays under the home DNS
+// server's rate limit. A var so tests can swap in a fast one.
 var fileDNSPacer interface {
 	Wait(context.Context) error
 } = HomeDNSPacer

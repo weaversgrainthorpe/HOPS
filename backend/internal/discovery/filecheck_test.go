@@ -89,7 +89,7 @@ func runFileCheckOn(t *testing.T, o *Orchestrator, store *Store, addrs []FileAdd
 		t.Fatal("scan slot busy")
 	}
 	id := NewID()
-	if _, err := store.CreateScan(id, FileScanCIDR, IntensityFile, "From your file", "", 0); err != nil {
+	if _, err := store.CreateScan(id, FileScanCIDR, IntensityFile, "From your file", 0); err != nil {
 		t.Fatal(err)
 	}
 	o.SubmitFileCheck(id, paths)
@@ -424,7 +424,7 @@ func TestFileCheckCancelCountsAddUp(t *testing.T) {
 	}
 	o.Reserve()
 	id := NewID()
-	if _, err := store.CreateScan(id, FileScanCIDR, IntensityFile, "", "", 0); err != nil {
+	if _, err := store.CreateScan(id, FileScanCIDR, IntensityFile, "", 0); err != nil {
 		t.Fatal(err)
 	}
 	o.Submit(id)

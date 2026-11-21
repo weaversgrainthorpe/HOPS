@@ -13,7 +13,7 @@ import (
 func diffScan(t *testing.T, db *sql.DB, id, cidr, createdAt, state string, rows ...[5]interface{}) {
 	t.Helper()
 	st := discovery.NewStore(db)
-	if _, err := st.CreateScan(id, cidr, "light", "", "", 1); err != nil {
+	if _, err := st.CreateScan(id, cidr, "light", "", 1); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := db.Exec(`UPDATE scans SET created_at = ? WHERE id = ?`, createdAt, id); err != nil {

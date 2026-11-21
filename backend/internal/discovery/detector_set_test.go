@@ -1,7 +1,6 @@
 package discovery
 
 import (
-	"context"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -16,27 +15,14 @@ import (
 // to reach a terminal state. Loopback only: nothing goes onto the LAN.
 func runLoopbackScan(t *testing.T, o *Orchestrator, store *Store, id, targets, intensity string) {
 	t.Helper()
-	runLoopbackScanDomain(t, o, store, id, targets, intensity, "")
-}
-
-// runLoopbackScanDomain is runLoopbackScan with a home domain (its DNS and
-// pages must be stubbed: stubForward, stubSlowWildcard).
-func runLoopbackScanDomain(t *testing.T, o *Orchestrator, store *Store, id, targets, intensity, domain string) {
-	t.Helper()
-	submitLoopbackScan(t, o, store, id, targets, intensity, domain)
-	waitScanDone(t, store, id)
-}
-
-// submitLoopbackScan creates and starts a scan without waiting for it.
-func submitLoopbackScan(t *testing.T, o *Orchestrator, store *Store, id, targets, intensity, domain string) {
-	t.Helper()
-	if _, err := store.CreateScan(id, targets, intensity, "", domain, 0); err != nil {
+	if _, err := store.CreateScan(id, targets, intensity, "", 0); err != nil {
 		t.Fatal(err)
 	}
 	if !o.Reserve() {
 		t.Fatal("reserve")
 	}
 	o.Submit(id)
+	waitScanDone(t, store, id)
 }
 
 // waitScanDone waits (at most 30 s) for a scan to reach a terminal state.
@@ -94,29 +80,6 @@ func TestSpecificForScanCompilesOnce(t *testing.T) {
 	bundled := len(o.registry.BundledSpecific())
 	if bundled == 0 || len(dets) != bundled+1 || len(warns) != 1 {
 		t.Fatalf("merged set: %d detectors (%d bundled), warnings %q", len(dets), bundled, warns)
-	}
-}
-
-// Forward enumeration takes the scan's detector set; it never reloads it.
-func TestForwardEnumDoesNotReloadDetectors(t *testing.T) {
-	var calls atomic.Int32
-	reg := NewRegistry(nil)
-	reg.loadUser = func() ([]Detector, []string) { calls.Add(1); return nil, nil }
-	dets, _ := reg.SpecificForScan()
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, _ = w.Write([]byte("<html><title>Home Assistant</title></html>"))
-	}))
-	defer srv.Close()
-	stubForward(t, srv, func(h string) bool { return strings.HasPrefix(h, "ha.") || strings.HasPrefix(h, "grafana.") }, func(string) bool { return false })
-	res, _, _, err := enumerateForwardDomain(context.Background(), "fwd", "home.example", dets)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(res) == 0 {
-		t.Fatal("forward enumeration produced nothing; the test covers no per-name path")
-	}
-	if n := calls.Load(); n != 1 {
-		t.Fatalf("detector loader called %d times across forward enumeration, want 1", n)
 	}
 }
 

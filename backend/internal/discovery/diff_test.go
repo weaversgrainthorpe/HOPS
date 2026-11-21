@@ -59,7 +59,7 @@ func TestDiffFileRowsKeepPaths(t *testing.T) {
 func TestDiffFileVsFile(t *testing.T) {
 	_, store, _ := newLimitsOrchestrator(t)
 	mk := func(id, cidr, intensity, at string, rows ...*Result) {
-		if _, err := store.CreateScan(id, cidr, intensity, "", "", 0); err != nil {
+		if _, err := store.CreateScan(id, cidr, intensity, "", 0); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := store.db.Exec(`UPDATE scans SET created_at = ? WHERE id = ?`, at, id); err != nil {

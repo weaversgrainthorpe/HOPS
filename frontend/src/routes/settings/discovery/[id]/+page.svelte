@@ -531,7 +531,8 @@
   }
 
   // "Edit & re-scan" — navigates to the New Scan form pre-filled with
-  // this draft's targets, intensity, internal domain, and label so the
+  // this draft's targets, intensity and label (and, for a scan from before
+  // Task 110, its home domain, only so the form can say it isn't used) so the
   // admin can tweak (e.g. add a !172.16.0.50 exclusion for that printer
   // that jams on probes) before kicking off a fresh scan. The current
   // draft is left in place; the admin can delete it after the new
@@ -556,6 +557,7 @@
   async function handleRescan() {
     if (!scan || rescanning) return;
     rescanning = true;
+    const hadDomain = !!scan.internalDomain;
     // Safety net for the case where the underlying fetch hangs without
     // resolving (server restart mid-request, dropped connection that
     // never errors out): unstick the button after 15s with an explicit
@@ -571,7 +573,6 @@
         cidr: scan.cidr,
         intensity: scan.intensity,
         label: scan.label,
-        internalDomain: scan.internalDomain,
       });
       resolved = true;
       clearTimeout(safety);
@@ -583,7 +584,12 @@
         clearTimeout(pollTimer);
         pollTimer = null;
       }
-      toast.success('Started a new scan with the same settings');
+      // A scan from before Task 110 with a home domain: the new one runs without it, and says so.
+      toast.success(
+        hadDomain
+          ? "Started a new scan with the same settings, except the home domain: it isn't used any more."
+          : 'Started a new scan with the same settings'
+      );
       await goto(`/settings/discovery/${fresh.id}`);
       // Reset rescanning as a defensive fallback in case the page is
       // still mounted (goto resolved but the component didn't unmount).

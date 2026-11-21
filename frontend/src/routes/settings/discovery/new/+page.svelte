@@ -19,7 +19,9 @@
   let draft = $state('');
   let label = $state('');
   let intensity = $state<'passive' | 'light' | 'full'>('light');
-  let internalDomain = $state('');
+  // Edit & re-scan of a scan from before Task 110 that had a home domain: the new scan runs
+  // without it, and the form says so (one line).
+  let oldDomain = $state('');
   let submitting = $state(false);
   let formError = $state('');
 
@@ -51,7 +53,7 @@
     if (intensityParam === 'passive' || intensityParam === 'light' || intensityParam === 'full') {
       intensity = intensityParam;
     }
-    if (domainParam) internalDomain = domainParam;
+    if (domainParam) oldDomain = domainParam;
     if (labelParam) label = labelParam;
 
     // Only fall back to suggesting a CIDR if the user landed here
@@ -119,21 +121,6 @@
   }
 
   let draftError = $derived(draft.trim() ? targetError(draft) : '');
-
-  // Optional internal-domain field — client-side mirror of the server's
-  // validateInternalDomain regex. Empty is valid (just disables forward
-  // enum); non-empty must match strict DNS label syntax.
-  const DOMAIN_RE = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$/;
-  let domainError = $derived.by(() => {
-    const d = internalDomain.trim().toLowerCase();
-    if (!d) return '';
-    if (d.length > 253) return 'Domain is too long (max 253 chars)';
-    if (!DOMAIN_RE.test(d)) return "That isn't a home domain HOPS can use (try something like home.arpa or lan)";
-    const tld = d.includes('.') ? d.slice(d.lastIndexOf('.') + 1) : d;
-    if (tld === 'localhost' || tld === 'arpa') return `TLD "${tld}" is reserved`;
-    if (d === 'in-addr.arpa' || d === 'ip6.arpa') return `"${d}" is reserved`;
-    return '';
-  });
 
   function addDraft() {
     const v = draft.trim();
@@ -257,18 +244,12 @@
       formError = 'The addresses to skip cover everything, so nothing would be scanned. Remove one that starts with !.';
       return;
     }
-    if (domainError) {
-      formError = domainError;
-      return;
-    }
-
     submitting = true;
     try {
       const scan = await createScan({
         cidr: targets.join(', '),
         intensity,
         label: label.trim(),
-        internalDomain: internalDomain.trim().toLowerCase(),
       });
       toast.success('Scan started');
       goto(`/settings/discovery/${scan.id}`);
@@ -289,6 +270,13 @@
     Choose the addresses to scan and how thoroughly. HOPS runs the scan itself, so you can leave this page: the results
     are kept in Discovery.
   </p>
+
+  {#if oldDomain}
+    <p class="status-banner boxed tone-info old-domain-note" role="status" data-testid="old-domain-note">
+      <Icon icon="mdi:information-outline" width="18" />
+      <span>This scan's home domain isn't used any more: HOPS now finds sites by address, or from your file in <a href="/settings/discovery/file">Settings › Discovery › Sites from a file</a>.</span>
+    </p>
+  {/if}
 
   <form onsubmit={submit} class="form">
     <div class="field">
@@ -359,29 +347,6 @@
         autocomplete="off"
       />
       <div class="hint">Just a note to help you tell scans apart later.</div>
-    </div>
-
-    <div class="field">
-      <label for="internal-domain">Your home domain (optional)</label>
-      <input
-        id="internal-domain"
-        type="text"
-        bind:value={internalDomain}
-        placeholder="e.g. home.arpa"
-        autocomplete="off"
-        class:invalid={!!domainError}
-      />
-      <div class="hint">
-        Leave blank unless your services have names like <code>nas.home.arpa</code> (set up in
-        Pi-hole, Nginx Proxy Manager, Traefik…).
-        <details>
-          <summary>How this works</summary>
-          HOPS then tries the names of about 1,900 apps, such as <code>jellyfin.home.arpa</code>,
-          and adds any that exist to the scan's results. It takes about two minutes, gives up after five, and
-          the scan says how many names it checked if time runs out.
-        </details>
-        {#if domainError}<span class="err">{domainError}</span>{/if}
-      </div>
     </div>
 
     <div class="field">

@@ -7,7 +7,7 @@ import "testing"
 // a strictly-newer cursor dropped it from the page for good (found while checking 3.1 item 14).
 func TestResultsSinceIncludesRowsFromTheCursorSecond(t *testing.T) {
 	_, store, _ := newLimitsOrchestrator(t)
-	if _, err := store.CreateScan("s1", "192.0.2.0/24", "light", "", "", 0); err != nil {
+	if _, err := store.CreateScan("s1", "192.0.2.0/24", "light", "", 0); err != nil {
 		t.Fatal(err)
 	}
 	if err := store.InsertResult(&Result{ID: "r1", ScanID: "s1", Host: "192.0.2.1", Port: 80, DetectorID: "x/a", Confidence: "high", CurateState: CuratePending}); err != nil {

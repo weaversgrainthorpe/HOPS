@@ -63,12 +63,6 @@ func (p *DNSPacer) Wait(ctx context.Context) error {
 }
 
 // HomeDNSPacer is the one pacer every home-DNS lookup in discovery shares
-// (the home-domain step, its catch-all check, and names read from a file), so
-// together they stay under DNSLookupsPerSecond.
+// (names read from a file, and the file check), so together they stay under
+// DNSLookupsPerSecond.
 var HomeDNSPacer = NewDNSPacer(DNSLookupsPerSecond)
-
-// forwardDNSPacer is the pacer the home-domain step waits on (a var so tests
-// can swap it).
-var forwardDNSPacer interface {
-	Wait(context.Context) error
-} = HomeDNSPacer

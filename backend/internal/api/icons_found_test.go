@@ -87,7 +87,7 @@ func TestFoundIcon_SameLibraryIconByEveryRoute(t *testing.T) {
 	// Discovery: two rows with the same favicon (as a scan stores it).
 	st := discovery.NewStore(db)
 	scanID := "scan-found-1"
-	if _, err := st.CreateScan(scanID, "192.0.2.0/24", "light", "t", "", 1); err != nil {
+	if _, err := st.CreateScan(scanID, "192.0.2.0/24", "light", "t", 1); err != nil {
 		t.Fatal(err)
 	}
 	for _, id := range []string{"row-a", "row-b"} {
@@ -148,7 +148,7 @@ func TestFoundIcon_RefusedAddSavesNothing(t *testing.T) {
 	seed(t, db)
 	st := discovery.NewStore(db)
 	scanID := "scan-found-2"
-	if _, err := st.CreateScan(scanID, "192.0.2.0/24", "light", "t", "", 1); err != nil {
+	if _, err := st.CreateScan(scanID, "192.0.2.0/24", "light", "t", 1); err != nil {
 		t.Fatal(err)
 	}
 	if err := st.InsertResult(&discovery.Result{

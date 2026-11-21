@@ -49,8 +49,8 @@ type Orchestrator struct {
 	recent   map[string][]string
 
 	// phase tracks which discovery phase each running scan is in so the
-	// UI can show "Passive discovery…" / "Probing X / Y" / "Forward DNS
-	// enumeration…" / "Finalising…" instead of a progress bar that
+	// UI can show "Passive discovery…" / "Probing X / Y" /
+	// "Finalising…" instead of a progress bar that
 	// stalls and jumps. In-memory only; cleared in clearRecent.
 	phaseMu sync.RWMutex
 	phase   map[string]string
@@ -171,19 +171,12 @@ func (o *Orchestrator) ClearWarnings(scanID string) {
 	o.warningsMu.Unlock()
 }
 
-// NoteReplaced records that a forward-enum hit replaced result oldID (kept
-// in the database with the scan, so a refusal can name the row after a
-// restart). A failure is logged and the scan warns: the row is still
-// replaced, only its name can't be given later.
-func (o *Orchestrator) NoteReplaced(scanID, oldID string, rep Replacement) {
-	if err := o.store.RecordReplaced(scanID, oldID, rep); err != nil {
-		slog.Error("discovery: failed to record a replaced result", "component", "discovery", "scan_id", scanID, "result_id", oldID, "error", err)
-		o.addWarning(scanID, "HOPS couldn't record which results were replaced by their names on your domain, so it may not be able to name them later.")
-	}
-}
-
 // Replaced is the scan's replaced results, by old id (nil when none or
 // they couldn't be read: the caller then words its message without names).
+// Only scans from before Task 110 have any: a scan with a home domain used to
+// replace a row found by address with the same app found by its name there.
+// Nothing replaces rows any more; the record is kept so those old scans still
+// name what was replaced.
 func (o *Orchestrator) Replaced(scanID string) map[string]Replacement {
 	m, err := o.store.ReplacedResults(scanID)
 	if err != nil {
@@ -196,8 +189,7 @@ func (o *Orchestrator) Replaced(scanID string) map[string]Replacement {
 // setPhase records the current discovery phase for a running scan.
 // Visible to the UI via the GetScan response so the progress bar's
 // non-linear behaviour (passive does nothing visible, then dead hosts
-// flash through, then the live-host tail crawls, then forward-enum
-// keeps running) has a human-readable explanation.
+// flash through, then the live-host tail crawls) has a human-readable explanation.
 func (o *Orchestrator) setPhase(scanID, phase string) {
 	o.phaseMu.Lock()
 	o.phase[scanID] = phase
@@ -383,49 +375,7 @@ func (o *Orchestrator) runScan(scanID string) {
 	// broadcast-only services. Errors are logged and ignored — passive
 	// is enrichment, never a hard requirement.
 	o.setPhase(scanID, "Listening for devices that announce themselves…")
-	hints := o.runPassivePrelude(ctx, scanID, allow, scan.InternalDomain)
-
-	// Forward-DNS enumeration of the admin-supplied internal domain.
-	// Runs concurrently with the active loop (its DNS lookups + probes
-	// overlap with active host probing) BUT does not emit Results to
-	// the store directly. Candidates are collected in memory and only
-	// inserted after the active loop completes, with a dedup pass to
-	// drop any forward-enum hit whose matched-core detector was also
-	// found directly. This avoids transient duplicates appearing in
-	// the curate UI mid-scan.
-	var scanWG sync.WaitGroup
-	var forwardEnumCandidates []*Result
-	var forwardEnumMu sync.Mutex
-	if scan.InternalDomain != "" {
-		scanWG.Add(1)
-		go func() {
-			defer scanWG.Done()
-			// Don't override the active-loop phase text — set it only
-			// when the active loop has finished and forward-enum is the
-			// remaining work (handled below after scanWG.Wait).
-			candidates, fwdWarnings, counts, err := enumerateForwardDomain(ctx, scanID, scan.InternalDomain, dets)
-			for _, w := range fwdWarnings {
-				o.addWarning(scanID, w)
-			}
-			// Names whose lookup failed, and the step's own budget running
-			// out (not a cancelled or timed-out scan), are said: never let
-			// either read as "found nothing".
-			if err == nil {
-				if w := forwardCountsWarning(counts, ctx.Err() == nil); w != "" {
-					o.addWarning(scanID, w)
-				}
-			}
-			if err != nil {
-				slog.Info("discovery: forward enum failed",
-					"component", "discovery", "scan_id", scanID, "error", err)
-				o.addWarning(scanID, "Names on "+scan.InternalDomain+" may be missing: HOPS couldn't try them ("+plainerr.Reason(err)+").")
-				return
-			}
-			forwardEnumMu.Lock()
-			forwardEnumCandidates = candidates
-			forwardEnumMu.Unlock()
-		}()
-	}
+	hints := o.runPassivePrelude(ctx, scanID, allow)
 
 	// Track which hosts the active loop produced any result for, so we
 	// can emit mDNS-derived results only for the hosts no active
@@ -512,32 +462,7 @@ func (o *Orchestrator) runScan(scanID string) {
 		}
 	}
 
-	// Wait for the forward-enum goroutine (if any) to finish gathering
-	// candidates before we emit + dedup. We don't need every active
-	// probe to finish first, but the candidate list needs to be ready.
-	if scan.InternalDomain != "" {
-		o.setPhase(scanID, "Trying common names on "+scan.InternalDomain+"…")
-	} else {
-		o.setPhase(scanID, "Finishing…")
-	}
-	scanWG.Wait()
 	o.setPhase(scanID, "Finishing…")
-
-	// Insert forward-enum candidates with in-memory dedup against the
-	// active-loop results we've already persisted. A forward-enum hit
-	// whose matched-core detector was also found by a direct probe is
-	// dropped — the direct URL is the resilient one (LAN IP, no proxy
-	// dependency). Forward-enum hits with no matched core (generic
-	// subdomains like git.<domain>) or for services we couldn't find
-	// directly (Proxmox on a different subnet, etc.) get inserted —
-	// those are the cases where the proxy URL is the only way in.
-	if ctx.Err() == nil && len(forwardEnumCandidates) > 0 {
-		emitted, dropped := o.emitForwardEnumDeduped(scanID, forwardEnumCandidates)
-		slog.Info("discovery forward enum complete",
-			"component", "discovery", "scan_id", scanID,
-			"domain", scan.InternalDomain,
-			"emitted", emitted, "dropped_as_duplicate", dropped)
-	}
 
 	o.finishScan(scanID, ctx, maxMinutes)
 }
@@ -870,10 +795,7 @@ var (
 // scan's target set. Each source is best-effort — a failure becomes a
 // scan warning (shown on the Discovery page) and the other sources continue. Returns a non-nil PassiveHints even
 // on total failure (so callers can iterate without nil checks).
-//
-// internalDomain is the optional zone the admin typed when starting the
-// scan; used as the preferred AXFR target. Empty when no zone given.
-func (o *Orchestrator) runPassivePrelude(ctx context.Context, scanID string, allow hostAllowlist, internalDomain string) *PassiveHints {
+func (o *Orchestrator) runPassivePrelude(ctx context.Context, scanID string, allow hostAllowlist) *PassiveHints {
 	hints := newPassiveHints()
 
 	// ARP — cheap, no network I/O, no goroutine needed.
@@ -904,7 +826,7 @@ func (o *Orchestrator) runPassivePrelude(ctx context.Context, scanID string, all
 	// never emit Results. Bounded by a 4s child ctx so a stalled DNS
 	// server can't drag out the prelude.
 	dctx, dcancel := context.WithTimeout(ctx, 4*time.Second)
-	for _, w := range enrichDNSForHosts(dctx, allow, hints, internalDomain) {
+	for _, w := range enrichDNSForHosts(dctx, allow, hints) {
 		o.addWarning(scanID, w)
 	}
 	dcancel()
@@ -991,75 +913,6 @@ func newHostAllowlist(hosts []string) hostAllowlist {
 		m[h] = struct{}{}
 	}
 	return m
-}
-
-// emitForwardEnumDeduped inserts forward-enum candidates into the store
-// and, when both a forward-enum hit and a direct probe hit exist for
-// the same service, deletes the direct hit so the proxy URL wins. The
-// reverse-proxy URL is what most admins prefer to expose in a
-// dashboard: cleaner with real TLS, works from anywhere on the LAN
-// via DNS, and survives DHCP-rotation of the backend's LAN IP.
-//
-// Returns (emitted, dropped) counts for the slog summary. "Dropped"
-// here refers to direct results we removed because a forward-enum
-// version is taking their place.
-//
-// Hits with no matched-core (generic subdomains like git.<domain>)
-// pass through with no dedup work — there's no direct counterpart.
-func (o *Orchestrator) emitForwardEnumDeduped(scanID string, candidates []*Result) (emitted, dropped int) {
-	existing, err := o.store.ListResults(scanID)
-	if err != nil {
-		slog.Error("discovery: forward-enum dedup list failed; inserting all candidates",
-			"component", "discovery", "scan_id", scanID, "error", err)
-		// Fall through and insert everything — better to have potential
-		// duplicates than to silently drop hits because of a store
-		// error.
-	}
-	// Build detector_id → []resultID for the existing direct hits so we
-	// can target deletions precisely (a single detector can fire on
-	// multiple ports / hosts in the same scan).
-	directByDetector := make(map[string][]string)
-	for _, r := range existing {
-		if r.DetectorID == "dns/forward" {
-			continue // shouldn't be present yet, but be defensive
-		}
-		directByDetector[r.DetectorID] = append(directByDetector[r.DetectorID], r.ID)
-	}
-
-	for _, fe := range candidates {
-		// The direct rows this hit replaces (same detector) give way to it in
-		// one transaction (Store.ReplaceResults): their tick, edits and
-		// "added" state move to it, so nothing the admin did is lost and a
-		// row already added can't be added twice.
-		matchedCore, _ := fe.RawFingerprint["matchedCore"].(string)
-		if matchedCore == "" || len(directByDetector[matchedCore]) == 0 {
-			if err := o.store.InsertResult(fe); err != nil {
-				slog.Error("discovery: failed to persist forward-enum result",
-					"component", "discovery", "scan_id", scanID,
-					"host", fe.Host, "hostname", fe.Hostname, "error", err)
-				o.addWarning(scanID, "Some services found by their names on your domain couldn't be saved, so they are missing from the results.")
-				continue
-			}
-			emitted++
-			continue
-		}
-		olds, err := o.store.ReplaceResults(scanID, fe, directByDetector[matchedCore])
-		if err != nil {
-			// Nothing changed (rolled back): the row found by address stays, as it was.
-			slog.Error("discovery: failed to replace direct results with a forward-enum hit",
-				"component", "discovery", "scan_id", scanID, "detector", matchedCore,
-				"hostname", fe.Hostname, "error", err)
-			o.addWarning(scanID, "Some services found by their names on your domain couldn't take the place of the same service found by address, so those are listed by address.")
-			continue
-		}
-		emitted++
-		dropped += len(olds)
-		// Mark detector as handled so a second forward-enum hit for the
-		// same detector (e.g. both pve.<domain> and proxmox.<domain>)
-		// doesn't try to re-delete already-removed rows.
-		delete(directByDetector, matchedCore)
-	}
-	return emitted, dropped
 }
 
 // emitPassiveResults turns the mDNS + SSDP instances for one host into

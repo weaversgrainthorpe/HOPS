@@ -268,7 +268,7 @@ func TestForget(t *testing.T) {
 		t.Fatal("slot busy")
 	}
 	id := discovery.NewID()
-	if _, err := r.discoveryStore.CreateScan(id, discovery.FileScanCIDR, discovery.IntensityFile, "", "", 0); err != nil {
+	if _, err := r.discoveryStore.CreateScan(id, discovery.FileScanCIDR, discovery.IntensityFile, "", 0); err != nil {
 		t.Fatal(err)
 	}
 	if w := c.do(http.MethodDelete, "/api/discovery/file-sites", nil); w.Code != http.StatusConflict {
@@ -382,7 +382,7 @@ func TestFileCheckRestartSaid(t *testing.T) {
 	waitIdle(t, r)
 	// A second check starts; HOPS stops before it ends.
 	id := discovery.NewID()
-	if _, err := r.discoveryStore.CreateScan(id, discovery.FileScanCIDR, discovery.IntensityFile, "", "", 0); err != nil {
+	if _, err := r.discoveryStore.CreateScan(id, discovery.FileScanCIDR, discovery.IntensityFile, "", 0); err != nil {
 		t.Fatal(err)
 	}
 	if err := r.discoveryStore.BeginFileCheck(id); err != nil {

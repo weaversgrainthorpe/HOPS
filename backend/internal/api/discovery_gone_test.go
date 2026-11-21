@@ -7,18 +7,20 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
 )
 
-// A ticked result the scan replaced (a forward-enum hit took its place) is
+// A ticked result an old scan replaced (a forward-enum hit took its place) is
 // refused in one message that names it by its name and address, never by
 // id, and nothing is added.
 func TestDiscoveryAdd_GoneResultNamedNotByID(t *testing.T) {
-	r, router, db := setupTestRouterInDir(t, t.TempDir())
+	_, router, db := setupTestRouterInDir(t, t.TempDir())
 	c := newClient(t, router)
 	seed(t, db)
 	scanID, rid := seedIconScan(t, db, "proxmox")
 	const goneID = "f35cb13cff411f6b"
-	r.discoveryOrch.NoteReplaced(scanID, goneID, discovery.Replacement{
-		Name: "Grafana", URL: "http://192.0.2.40:3000/", ByID: "new-1", ByName: "Grafana", ByURL: "https://grafana.example.lan/",
-	})
+	// As a scan from before Task 110 with a home domain recorded it.
+	if _, err := db.Exec(`INSERT INTO scan_replaced_results (old_id, scan_id, name, url, by_id, by_name, by_url)
+		VALUES (?, ?, 'Grafana', 'http://192.0.2.40:3000/', 'new-1', 'Grafana', 'https://grafana.example.lan/')`, goneID, scanID); err != nil {
+		t.Fatal(err)
+	}
 	body := promoteBody(rid)
 	body["resultIds"] = []string{rid, goneID, "another-gone"}
 	before := storedDash(t, db, "d1")["revision"]

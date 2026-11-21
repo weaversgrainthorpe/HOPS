@@ -2586,8 +2586,10 @@ What it finds depends on:
   Defender, ufw and the like) can quietly shut probes out.
 - **How your services are set up**: an app that only answers on
   `localhost` can't be reached from another machine; an app behind a
-  reverse proxy looks like the proxy until you tell HOPS your internal
-  domain.
+  reverse proxy looks like the proxy. Give HOPS your proxy's or DNS
+  server's settings in **Settings › Discovery › Sites from a file** (see
+  [Sites from a file](#sites-from-a-file)): they say exactly which name goes
+  to which app.
 - **Whether each service answers polite "are you there?" questions**: some
   slam the door (`401 Unauthorized`) before HOPS sees enough to identify
   them.
@@ -2618,7 +2620,7 @@ Docker works, not something HOPS can change.
 |--------|-------------------------------|-----|
 | Port scanning | Mostly | Normal connections work through Docker's network. |
 | Recognising web services | Yes | Normal connections. |
-| Subdomain lookups | Yes | DNS works as usual. |
+| Device names from DNS | Yes | DNS works as usual. |
 | SNMP (printers, switches, UPSes) | Yes | Normal connection. |
 | **mDNS** (AirPlay, Chromecast, HomeKit) | No | Broadcasts don't cross Docker's network boundary. |
 | **UPnP / SSDP** (smart TVs, Sonos, Roku, routers) | No | Same broadcast limit. |
@@ -2657,18 +2659,6 @@ are the broadcast-discovered ones (TVs, speakers, some smart-home devices).
   HOPS suggests your own network. The **Start scan** button shows how many
   hosts the scan will check, after exclusions.
 - **Label (optional)**: a note to tell scans apart later.
-- **Your home domain (optional)**: if you run your own DNS at home (Pi-hole,
-  Nginx Proxy Manager, Traefik), enter its domain, e.g. `home.arpa`. HOPS
-  then tries the names of about 1,900 apps, such as `sonarr.home.arpa`, so
-  services behind a reverse proxy are found, each with that app's icon. It
-  asks your DNS server about 15 names a second (under Pi-hole's limit of
-  1,000 a minute), so this takes about two minutes. It gives up after five
-  minutes, so a slow DNS server or proxy can't stall a scan; if time runs
-  out, the scan says how many of the names it checked. If your DNS server
-  doesn't answer for some names, or refuses them, the scan says how many
-  couldn't be checked. If your domain answers for any name at all, HOPS
-  keeps only names whose page differs from that of a made-up name (an empty
-  page doesn't count), and the scan says the domain answers every name.
 - **Scan intensity**:
   - **Listen only**: mDNS, UPnP, the ARP cache, DNS names and an SNMP
     query. No web-port probes. Finds things that announce themselves.
@@ -2743,8 +2733,9 @@ another place (see [While a dashboard is being edited](#while-a-dashboard-is-bei
 
 At the top of the results: **Re-scan** runs the same scan again; **Edit &
 re-scan** opens **New scan** filled in with this scan's addresses,
-intensity, domain and label, so you can add an exclusion or change the
-intensity first. **Cancel scan** stops a running scan; **Delete** removes
+intensity and label, so you can add an exclusion or change the
+intensity first. A scan from before HOPS 3.2 may have had a home domain:
+the new scan runs without it, and the form says so. **Cancel scan** stops a running scan; **Delete** removes
 the scan.
 
 ### Sites from a file

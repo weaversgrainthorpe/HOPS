@@ -187,7 +187,7 @@ func (r *Router) startFileCheck(req *http.Request, paths []string) (id string, b
 		}
 	}
 	id = newScanID()
-	if _, err := r.discoveryStore.CreateScan(id, discovery.FileScanCIDR, discovery.IntensityFile, "From your file", "", createdBy); err != nil {
+	if _, err := r.discoveryStore.CreateScan(id, discovery.FileScanCIDR, discovery.IntensityFile, "From your file", createdBy); err != nil {
 		r.discoveryOrch.Release()
 		return "", false, err
 	}

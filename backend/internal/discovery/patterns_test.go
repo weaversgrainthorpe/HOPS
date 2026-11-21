@@ -217,14 +217,3 @@ func TestPatternCostCap(t *testing.T) {
 		t.Fatal("cert pattern over the cap compiled")
 	}
 }
-
-func TestForwardEnumIgnoresCertificateOnlyMatch(t *testing.T) {
-	d := httpFingerprintDetector{id: "core/unifi", certNames: []string{"unifi.home.example"}}.mustCompile()
-	snap := &HTTPSnapshot{Status: 200, Body: []byte("<html>nothing relevant</html>"), TLSCertSANs: []string{"unifi.home.example"}}
-	if !d.matches(snap) {
-		t.Fatal("precondition: cert-only match should match")
-	}
-	if id := matchForwardEnumDetector(snap, []Detector{d}); id != "" {
-		t.Fatalf("forward enumeration used a certificate-only match: %q", id)
-	}
-}

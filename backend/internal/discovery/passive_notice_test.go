@@ -131,7 +131,7 @@ func TestEnrichDNS_ReverseFailuresBecomeWarning(t *testing.T) {
 		return nil, &net.DNSError{Err: "server misbehaving"}
 	}
 	resolvConfPath = filepath.Join(t.TempDir(), "absent") // no AXFR attempt
-	ws := enrichDNSForHosts(context.Background(), newHostAllowlist([]string{"10.0.0.7"}), newPassiveHints(), "")
+	ws := enrichDNSForHosts(context.Background(), newHostAllowlist([]string{"10.0.0.7"}), newPassiveHints())
 	if !hasWarning(ws, "Some device names may be missing: 1 of 1 addresses") {
 		t.Fatalf("warnings = %q, want the reverse-DNS failure", ws)
 	}
@@ -142,7 +142,7 @@ func TestEnrichDNS_UnreadableResolvConfBecomesWarning(t *testing.T) {
 	t.Cleanup(func() { lookupAddr, resolvConfPath = oldL, oldR })
 	lookupAddr = func(context.Context, string) ([]string, error) { return []string{"a.lan."}, nil }
 	resolvConfPath = t.TempDir() // a directory: unreadable as a file
-	ws := enrichDNSForHosts(context.Background(), newHostAllowlist([]string{"10.0.0.7"}), newPassiveHints(), "")
+	ws := enrichDNSForHosts(context.Background(), newHostAllowlist([]string{"10.0.0.7"}), newPassiveHints())
 	if !hasWarning(ws, "couldn't read this computer's name server settings") {
 		t.Fatalf("warnings = %q, want the resolv.conf read failure", ws)
 	}
@@ -193,16 +193,13 @@ func TestAttemptAXFR_RefusalVsCutOff(t *testing.T) {
 
 func TestAXFRWarning(t *testing.T) {
 	dialErr := &axfrDialError{err: errors.New("connection refused")}
-	if w := axfrWarning("lan", false, dialErr); w != "" {
-		t.Errorf("auto zone, resolver refuses TCP: %q, want no warning", w)
+	if w := axfrWarning("lan", dialErr); w != "" {
+		t.Errorf("resolver refuses TCP: %q, want no warning", w)
 	}
-	if w := axfrWarning("home.lan", true, dialErr); !strings.Contains(w, "home.lan") {
-		t.Errorf("admin-named zone, dial failure: %q, want a warning naming the zone", w)
+	if w := axfrWarning("lan", errors.New("cut off")); !strings.Contains(w, "lan") {
+		t.Errorf("transfer cut off: %q, want a warning naming the zone", w)
 	}
-	if w := axfrWarning("lan", false, errors.New("cut off")); w == "" {
-		t.Error("auto zone, transfer cut off: no warning, want one")
-	}
-	if w := axfrWarning("lan", true, nil); w != "" {
+	if w := axfrWarning("lan", nil); w != "" {
 		t.Errorf("no error: %q, want none", w)
 	}
 }

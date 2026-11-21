@@ -28,7 +28,7 @@ func seedUses(t *testing.T, s *Store, slug string) {
 		t.Fatal(err)
 	}
 	for i, scan := range []string{"old-scan", "new-scan"} {
-		if _, err := s.CreateScan(scan, "10.0.0.0/30", "light", "", "", 0); err != nil {
+		if _, err := s.CreateScan(scan, "10.0.0.0/30", "light", "", 0); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := s.db.Exec(`UPDATE scans SET created_at = ? WHERE id = ?`, []string{"2026-01-01 00:00:00", "2026-02-01 00:00:00"}[i], scan); err != nil {

@@ -8,18 +8,20 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
 )
 
-// The scan's last step replaces a row found by address with the same service
-// found by its name on the domain (Store.ReplaceResults, one transaction). An
-// Add or a row edit racing it lands wholly before or wholly after, never in
-// between: no second tile, no edit lost with a 200. Deterministic: the
-// replacement runs in a fixed order here, and at a fixed point inside an Add
-// or an edit in discovery_race_dev_test.go (a dev-build seam).
+// A row can vanish from a scan while an Add or a row edit is working on it.
+// Before Task 110 a scan with a home domain replaced a row found by address
+// with the same service found by its name on the domain; such scans are still
+// stored, with their record of what was replaced. replaceNow leaves the
+// database as one of those replacements did (the new row in, the old row out,
+// the replacement recorded), so an Add or edit of the old row is refused in
+// words: results_gone, never a 200 that wrote nothing. The dev-build seam in
+// discovery_race_dev_test.go makes it happen at a fixed point inside a request.
 
 func seedReplaceable(t *testing.T, db *sql.DB, state string) (scanID, oldID string) {
 	t.Helper()
 	st := discovery.NewStore(db)
 	scanID, oldID = "scan-race-1", "direct-1"
-	if _, err := st.CreateScan(scanID, "192.0.2.0/24", "light", "t", "example.lan", 1); err != nil {
+	if _, err := st.CreateScan(scanID, "192.0.2.0/24", "light", "t", 1); err != nil {
 		t.Fatal(err)
 	}
 	if err := st.InsertResult(&discovery.Result{
@@ -37,49 +39,36 @@ func seedReplaceable(t *testing.T, db *sql.DB, state string) (scanID, oldID stri
 
 func replaceNow(t *testing.T, db *sql.DB, scanID, oldID string) {
 	t.Helper()
+	st := discovery.NewStore(db)
+	old, err := st.GetResult(scanID, oldID)
+	if err != nil {
+		t.Fatal(err)
+	}
 	fe := &discovery.Result{ID: "fe-1", ScanID: scanID, Host: "192.0.2.10", Hostname: "grafana.example.lan", Port: 443,
 		DetectorID: "dns/forward", Confidence: "high", Category: discovery.CategoryOther, SuggestedName: "Grafana",
 		SuggestedIcon: "grafana", SuggestedURL: "https://grafana.example.lan/",
 		RawFingerprint: map[string]interface{}{"matchedCore": "core/grafana"}, CurateState: discovery.CuratePending}
-	if _, err := discovery.NewStore(db).ReplaceResults(scanID, fe, []string{oldID}); err != nil {
+	if err := st.InsertResult(fe); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`DELETE FROM scan_results WHERE id = ? AND scan_id = ?`, oldID, scanID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO scan_replaced_results (old_id, scan_id, name, url, by_id, by_name, by_url) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		oldID, scanID, old.SuggestedName, old.SuggestedURL, fe.ID, fe.SuggestedName, fe.SuggestedURL); err != nil {
 		t.Fatal(err)
 	}
 }
 
-// The other order: the Add commits first, then the scan replaces the row.
-// The replacement is marked added: the service can't become a second tile.
-func TestRace_ReplacementAfterAdd(t *testing.T) {
-	router, db := setupTestRouter(t)
-	c := newClient(t, router)
-	seed(t, db)
-	scanID, oldID := seedReplaceable(t, db, discovery.CurateSelected)
-	if code, resp := c.do("POST", "/api/discovery/scans/"+scanID+"/promote", promoteBody(oldID)); code != 200 {
-		t.Fatalf("promote: %d %v", code, resp)
-	}
-	replaceNow(t, db, scanID, oldID)
-	if code, resp := c.do("POST", "/api/discovery/scans/"+scanID+"/promote", promoteBody("fe-1")); code != 409 || !strings.Contains(resp["error"].(string), "already been added") {
-		t.Fatalf("Add of the replacement: %d %v, want already added", code, resp)
-	}
-}
-
-// A row edit (Done) after the replacement: refused with results_gone (404),
-// never a 200 that wrote nothing. Before the replacement: carried over.
-func TestRace_EditAndReplacement(t *testing.T) {
+// A row edit (Done) on a row the scan replaced: refused with results_gone
+// (404), in words, never a 200 that wrote nothing.
+func TestRace_EditAfterReplacement(t *testing.T) {
 	router, db := setupTestRouter(t)
 	c := newClient(t, router)
 	seed(t, db)
 	scanID, oldID := seedReplaceable(t, db, discovery.CuratePending)
-	// Edit first: the replacement carries it.
-	ov := map[string]any{"edited": true, "description": "Graphs"}
-	if code, resp := c.do("PATCH", "/api/discovery/scans/"+scanID+"/results/"+oldID, map[string]any{"curateState": "selected", "overrides": ov}); code != 200 {
-		t.Fatalf("patch: %d %v", code, resp)
-	}
 	replaceNow(t, db, scanID, oldID)
-	rep, _ := discovery.NewStore(db).GetResult(scanID, "fe-1")
-	if rep.CurateState != discovery.CurateSelected || rep.CurateOverrides["description"] != "Graphs" {
-		t.Fatalf("replacement %v %v, want the edit carried", rep.CurateState, rep.CurateOverrides)
-	}
-	// Edit after: refused, in words.
+	ov := map[string]any{"edited": true, "description": "Graphs"}
 	code, resp := c.do("PATCH", "/api/discovery/scans/"+scanID+"/results/"+oldID, map[string]any{"curateState": "selected", "overrides": ov})
 	if code != 404 || resp["code"] != "results_gone" || strings.Contains(resp["error"].(string), oldID) {
 		t.Fatalf("patch after: %d %v", code, resp)

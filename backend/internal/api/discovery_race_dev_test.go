@@ -9,14 +9,15 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
 )
 
-// The scan's replacement made to land at a fixed point inside an Add or a
-// row edit (the dev-build seams in discovery_testhook_dev.go): after the
-// request has read its rows, before it writes. Run with `go test -tags dev
+// A row vanishing (replaceNow: as an old scan's replacement left it) made to
+// land at a fixed point inside an Add or a row edit (the dev-build seams in
+// discovery_testhook_dev.go): after the request has read its rows, before it
+// writes. Run with `go test -tags dev
 // -run Race` (the prerelease script and the release workflow do).
 
-// An Add reads its ticked row; the scan replaces it before the Add writes.
-// The Add is refused with results_gone, naming the row; no tile is made; the
-// replacement keeps the tick and can be added once.
+// An Add reads its ticked row; it is replaced before the Add writes. The Add
+// is refused with results_gone, naming the row; no tile is made; the
+// replacement can be added once.
 func TestRace_AddThenReplacement(t *testing.T) {
 	_, router, db := setupTestRouterInDir(t, t.TempDir())
 	c := newClient(t, router)
@@ -34,10 +35,6 @@ func TestRace_AddThenReplacement(t *testing.T) {
 		t.Fatalf("revision %v → %v: a tile was made", before, after)
 	}
 	promoteLoadedHook = nil
-	rep, err := discovery.NewStore(db).GetResult(scanID, "fe-1")
-	if err != nil || rep.CurateState != discovery.CurateSelected {
-		t.Fatalf("replacement %v %v, want ticked", rep, err)
-	}
 	if code, resp := c.do("POST", "/api/discovery/scans/"+scanID+"/promote", promoteBody("fe-1")); code != 200 {
 		t.Fatalf("add the replacement: %d %v", code, resp)
 	}
@@ -48,7 +45,7 @@ func TestRace_AddThenReplacement(t *testing.T) {
 
 // A row edit (Done, a tick or a category) reads its row; the scan replaces it
 // before the edit writes. Refused with results_gone (404), in words, never a
-// 200 that wrote nothing; the replacement is as the scan carried it.
+// 200 that wrote nothing; the replacement is untouched.
 func TestRace_EditThenReplacement(t *testing.T) {
 	for _, body := range []map[string]any{
 		{"curateState": "selected", "overrides": map[string]any{"edited": true, "description": "Graphs"}},

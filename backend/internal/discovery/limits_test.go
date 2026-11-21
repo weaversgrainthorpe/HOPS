@@ -86,7 +86,7 @@ func TestScanStopsAtMaxDurationAndSaysSo(t *testing.T) {
 		return nil, ctx.Err()
 	}
 	t.Cleanup(func() { browseMDNS = old })
-	if _, err := store.CreateScan("lim", "127.0.0.1", IntensityPassive, "", "", 0); err != nil {
+	if _, err := store.CreateScan("lim", "127.0.0.1", IntensityPassive, "", 0); err != nil {
 		t.Fatal(err)
 	}
 	if !o.Reserve() {
@@ -119,18 +119,22 @@ func TestScanStopsAtMaxDurationAndSaysSo(t *testing.T) {
 	o.Release()
 }
 
-// emitForwardEnumDeduped records each direct result it replaces, with the
-// row that took its place, in the database: it survives a restart (a new
-// orchestrator on the same store) and goes with the scan.
-func TestForwardEnumDedup_RecordsReplaced(t *testing.T) {
+// A scan from before Task 110 that had a home domain may have replaced rows
+// found by address (scan_replaced_results). Nothing replaces rows any more,
+// but the record still reads (a new orchestrator on the same store, as after
+// a restart), so the refusal can name the row; it goes with the scan.
+func TestOldScanReplacedRecordStillReads(t *testing.T) {
 	o, store, svc := newLimitsOrchestrator(t)
-	scanID := "scan-fe-1"
-	if _, err := store.CreateScan(scanID, "192.0.2.0/24", "light", "t", "example.lan", 1); err != nil {
+	scanID := "scan-old-1"
+	if _, err := store.CreateScan(scanID, "192.0.2.0/24", "light", "t", 1); err != nil {
 		t.Fatal(err)
 	}
-	insertDirect(t, store, scanID, "direct-1", CuratePending, nil)
-	if _, dropped := o.emitForwardEnumDeduped(scanID, []*Result{forwardHit(scanID, "fe-1")}); dropped != 1 {
-		t.Fatalf("dropped %d, want 1", dropped)
+	if _, err := store.db.Exec(`UPDATE scans SET internal_domain = 'example.lan' WHERE id = ?`, scanID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.db.Exec(`INSERT INTO scan_replaced_results (old_id, scan_id, name, url, by_id, by_name, by_url)
+		VALUES ('direct-1', ?, 'Grafana', 'http://192.0.2.40:3000/', 'fe-1', 'Grafana', 'https://grafana.example.lan/')`, scanID); err != nil {
+		t.Fatal(err)
 	}
 	restarted := NewOrchestrator(store, svc)
 	t.Cleanup(restarted.Stop)
@@ -138,89 +142,13 @@ func TestForwardEnumDedup_RecordsReplaced(t *testing.T) {
 	if got.ByID != "fe-1" || got.Name != "Grafana" || got.URL != "http://192.0.2.40:3000/" || got.ByURL != "https://grafana.example.lan/" {
 		t.Fatalf("replaced = %+v", got)
 	}
+	if sc, err := store.GetScan(scanID); err != nil || sc.InternalDomain != "example.lan" {
+		t.Fatalf("old scan's domain = %v %v, want it still read", sc, err)
+	}
 	if err := store.DeleteScan(scanID); err != nil {
 		t.Fatal(err)
 	}
 	if len(o.Replaced(scanID)) != 0 {
 		t.Fatal("not deleted with the scan")
-	}
-}
-
-func insertDirect(t *testing.T, store *Store, scanID, id, state string, ov map[string]interface{}) {
-	t.Helper()
-	if err := store.InsertResult(&Result{ID: id, ScanID: scanID, Host: "192.0.2.40", Port: 3000, DetectorID: "core/grafana",
-		Confidence: "high", Category: CategoryOther, SuggestedName: "Grafana", SuggestedIcon: "grafana", SuggestedURL: "http://192.0.2.40:3000/",
-		CurateState: state, CurateOverrides: ov}); err != nil {
-		t.Fatal(err)
-	}
-}
-
-func forwardHit(scanID, id string) *Result {
-	return &Result{ID: id, ScanID: scanID, Host: "192.0.2.10", Hostname: "grafana.example.lan", Port: 443, DetectorID: "dns/forward",
-		Confidence: "high", Category: CategoryOther, SuggestedName: "Grafana", SuggestedIcon: "grafana", SuggestedURL: "https://grafana.example.lan/",
-		RawFingerprint: map[string]interface{}{"matchedCore": "core/grafana"}, CurateState: CuratePending}
-}
-
-// A ticked and edited row's state moves to its replacement on the server, so
-// it survives the admin leaving the page: the tick, the Edit… values and a
-// typed name; not the old address or the old icon unless chosen in Edit….
-func TestForwardEnumDedup_MovesTickAndEdits(t *testing.T) {
-	o, store, _ := newLimitsOrchestrator(t)
-	scanID := "scan-fe-2"
-	if _, err := store.CreateScan(scanID, "192.0.2.0/24", "light", "t", "example.lan", 1); err != nil {
-		t.Fatal(err)
-	}
-	insertDirect(t, store, scanID, "direct-1", CurateSelected, map[string]interface{}{
-		"edited": true, "name": "Dashboards", "url": "http://192.0.2.40:3000/", "description": "Graphs",
-		"openMode": "iframe", "icon": "mdi:chart-line", "iconUrl": "",
-	})
-	o.emitForwardEnumDeduped(scanID, []*Result{forwardHit(scanID, "fe-1")})
-	got, err := store.GetResult(scanID, "fe-1")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got.CurateState != CurateSelected {
-		t.Errorf("state = %q, want selected", got.CurateState)
-	}
-	ov := got.CurateOverrides
-	if ov["edited"] != true || ov["name"] != "Dashboards" || ov["description"] != "Graphs" || ov["openMode"] != "iframe" || ov["icon"] != "mdi:chart-line" {
-		t.Errorf("overrides = %v", ov)
-	}
-	if _, has := ov["url"]; has {
-		t.Errorf("the old suggested address moved: %v (the new row's name on the domain wins)", ov["url"])
-	}
-	if _, err := store.GetResult(scanID, "direct-1"); err == nil {
-		t.Error("the replaced row is still there")
-	}
-
-	// A tick only (no Edit…): the page's icon keys stay behind.
-	scan3 := "scan-fe-3"
-	if _, err := store.CreateScan(scan3, "192.0.2.0/24", "light", "t", "example.lan", 1); err != nil {
-		t.Fatal(err)
-	}
-	insertDirect(t, store, scan3, "direct-3", CurateSelected, map[string]interface{}{"name": "Grafana", "url": "http://192.0.2.40:3000/", "icon": "", "iconUrl": "/api/icons/dashboard/grafana.svg"})
-	o.emitForwardEnumDeduped(scan3, []*Result{forwardHit(scan3, "fe-3")})
-	got, _ = store.GetResult(scan3, "fe-3")
-	if got.CurateState != CuratePending && got.CurateState != CurateSelected {
-		t.Fatalf("state %q", got.CurateState)
-	}
-	if got.CurateState != CurateSelected || len(got.CurateOverrides) != 0 {
-		t.Errorf("got %q %v, want selected with nothing carried", got.CurateState, got.CurateOverrides)
-	}
-}
-
-// A row added while the scan ran stays added through its replacement: the
-// new row is marked added, so the service can't become a second tile.
-func TestForwardEnumDedup_AddedRowStaysAdded(t *testing.T) {
-	o, store, _ := newLimitsOrchestrator(t)
-	scanID := "scan-fe-4"
-	if _, err := store.CreateScan(scanID, "192.0.2.0/24", "light", "t", "example.lan", 1); err != nil {
-		t.Fatal(err)
-	}
-	insertDirect(t, store, scanID, "direct-1", CuratePromoted, nil)
-	o.emitForwardEnumDeduped(scanID, []*Result{forwardHit(scanID, "fe-1")})
-	got, err := store.GetResult(scanID, "fe-1")
-	if err != nil || got.CurateState != CuratePromoted {
-		t.Fatalf("replacement %v %v, want added", got, err)
 	}
 }

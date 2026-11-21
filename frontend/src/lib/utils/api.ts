@@ -1828,6 +1828,7 @@ export interface DiscoveryScan {
   finishedAt?: string;
   errorMessage?: string;
   label?: string;
+  /** Only on scans from before Task 110: the home domain it guessed names under. New scans have none. */
   internalDomain?: string;
 }
 
@@ -1946,7 +1947,6 @@ export async function createScan(input: {
   cidr: string;
   intensity?: ScanIntensity;
   label?: string;
-  internalDomain?: string;
 }): Promise<DiscoveryScan> {
   return fetchAPI('/discovery/scans', {
     method: 'POST',
