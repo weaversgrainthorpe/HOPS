@@ -42,7 +42,9 @@ export interface NoteParts {
    */
   pin?: { x: number; y: number; scale: number; angle: number; shadow: { cx: number; cy: number; rx: number; ry: number; angle: number } };
   /** A Taped note's see-through tape: one strip across the top, or a short strip across each corner (Task 111). */
-  tape?: string;
+  tape?: string[];
+  /** Each strip's rectangle (before its torn ends), px: for checking it stays clear of the text. */
+  tapeQuads?: Pt[][];
   /** An Index card's red margin line and faint ruled lines (each a path of horizontal lines). */
   margin?: string;
   rules?: string;
@@ -85,32 +87,46 @@ function circle(cx: number, cy: number, r: number): string {
 /** The edge line sits half a pixel in, so a 1 px edge is never cut at the box's side. */
 const E = 0.5;
 
-/**
- * THE drawing of a note in `shape` in a box of `box` px. Every size comes from the shorter side `m`, clamped
- * to a readable range, so a decoration keeps its proportions at every note size, wide ones included.
- */
 /** A note's look beyond its shape (Task 111): where a Taped note's tape goes (the pin never changes the room). */
 export interface NoteLookOptions {
   tape?: unknown;
 }
 
-/** A strip of tape: a rectangle `len` × `th` px centred at (cx, cy), turned `deg` degrees. */
-function strip(cx: number, cy: number, len: number, th: number, deg: number): { d: string; minY: number; maxY: number } {
+/** A corner of a strip of tape (its outline before the torn ends), px. */
+export type Pt = [number, number];
+
+/**
+ * A strip of tape `len` × `th` px centred at (cx, cy), turned `deg` degrees, its two short ends lightly torn
+ * (a small zig-zag, cut only inwards, so the strip never reaches past its rectangle `quad`).
+ */
+function strip(cx: number, cy: number, len: number, th: number, deg: number): { d: string; quad: Pt[]; minY: number; maxY: number } {
   const a = (deg * Math.PI) / 180;
   const ux = Math.cos(a), uy = Math.sin(a), nx = -uy, ny = ux;
-  const pts = [
-    [cx - (ux * len) / 2 - (nx * th) / 2, cy - (uy * len) / 2 - (ny * th) / 2],
-    [cx + (ux * len) / 2 - (nx * th) / 2, cy + (uy * len) / 2 - (ny * th) / 2],
-    [cx + (ux * len) / 2 + (nx * th) / 2, cy + (uy * len) / 2 + (ny * th) / 2],
-    [cx - (ux * len) / 2 + (nx * th) / 2, cy - (uy * len) / 2 + (ny * th) / 2]
-  ];
+  const at = (s: number, t: number): Pt => [cx + ux * s + nx * t, cy + uy * s + ny * t];
+  const quad = [at(-len / 2, -th / 2), at(len / 2, -th / 2), at(len / 2, th / 2), at(-len / 2, th / 2)];
+  // The torn ends: TEETH points across each short end, every other one cut in by `cut`.
+  const TEETH = 5, cut = Math.min(0.09 * th, 0.06 * len);
+  const end = (sign: 1 | -1, from: number, to: number): Pt[] => {
+    const out: Pt[] = [];
+    for (let i = 1; i < TEETH; i++) {
+      const t = from + ((to - from) * i) / TEETH;
+      out.push(at(sign * (len / 2 - (i % 2 ? cut : 0)), t));
+    }
+    return out;
+  };
+  const pts = [quad[0], quad[1], ...end(1, -th / 2, th / 2), quad[2], quad[3], ...end(-1, th / 2, -th / 2)];
   return {
     d: `M${pts.map(([x, y]) => `${r2(x)},${r2(y)}`).join('L')}Z`,
-    minY: Math.min(...pts.map((p) => p[1])),
-    maxY: Math.max(...pts.map((p) => p[1]))
+    quad,
+    minY: Math.min(...quad.map((p) => p[1])),
+    maxY: Math.max(...quad.map((p) => p[1]))
   };
 }
 
+/**
+ * THE drawing of a note in `shape` in a box of `box` px. Every size comes from the shorter side `m`, clamped
+ * to a readable range, so a decoration keeps its proportions at every note size, wide ones included.
+ */
 export function noteShapeParts(shape: unknown, box: NoteBox, look: NoteLookOptions = {}): NoteParts {
   const s = noteShapeOf(shape);
   const W = fin(box.widthPx);
@@ -191,34 +207,36 @@ export function noteShapeParts(shape: unknown, box: NoteBox, look: NoteLookOptio
       return { shape: s, paper, pin, inset: { top: py + 2, right: 0, bottom: 0, left: 0 } };
     }
     case 'taped': {
-      // Paper with see-through tape: one strip across the top, a little tilted (Top, the default), or a
+      // Paper held by see-through tape: one strip across the top, a little tilted (Top, the default), or a
       // short strip angled across each top corner (Top corners) or each of the four corners (All corners).
-      const th = clamp(8, 0.13 * m, 24);
+      // Each strip has lightly torn ends; NoteShape draws it see-through with a faint sheen and shadow.
       const where = noteTapeOf(look.tape);
       if (where === 'top') {
+        const th = clamp(8, 0.13 * m, 24);
         const tw = Math.min(W - 8, 3.4 * th);
         const paper = roundRect(E, th * 0.45, W - E, H - E, 2);
-        const tx = (W - tw) / 2, ty = th * 0.1;
         // Tilted by about 2.5 degrees: the left end a little lower than the right.
         const dy = tw * 0.044;
-        const tape =
-          `M${r2(tx)},${r2(ty + dy)}L${r2(tx + tw)},${r2(ty)}L${r2(tx + tw)},${r2(ty + th * 0.9)}L${r2(tx)},${r2(ty + th * 0.9 + dy)}Z`;
-        return { shape: s, paper, tape, inset: { top: th + dy, right: 0, bottom: 0, left: 0 } };
+        const t = strip(W / 2, th * 0.55 + dy / 2, tw, th * 0.9, -2.5);
+        return { shape: s, paper, tape: [t.d], tapeQuads: [t.quad], inset: { top: th + dy, right: 0, bottom: 0, left: 0 } };
       }
-      // Corner strips: shorter and thinner than the top strip, each crossing its corner at about 45 degrees
-      // a little in from the corner (the paper's corner shows beyond it), the whole strip inside the box.
-      const len = 1.9 * th, sth = th * 0.62;
+      // Corner strips, about three times as long as they are wide, each crossing its corner at about 45
+      // degrees a little in from it (the paper's corner shows beyond), the whole strip inside the box.
+      const th = clamp(8, 0.11 * m, 20);
+      const len = 2 * th, sth = len / 3;
       const p = r2(0.3 * th);
+      const e = 0.67 * th; // the strip's middle, in from the paper's corner along each side
       const bottom = where === 'corners';
       const paper = roundRect(p, p, W - p, bottom ? H - p : H - E, 2);
-      const e = 0.62 * th; // the strip's middle, in from the corner along each side
-      const strips = [strip(p + e, p + e, len, sth, -45), strip(W - p - e, p + e, len, sth, 44)];
-      if (bottom) strips.push(strip(p + e, H - p - e, len, sth, 46), strip(W - p - e, H - p - e, len, sth, -45));
-      const tape = strips.map((t) => t.d).join('');
-      // The text keeps below the strips where it starts (its padding takes it in from the side).
-      const topIn = 1.3 * th;
-      const botIn = bottom ? 1.3 * th : 0;
-      return { shape: s, paper, tape, inset: { top: topIn, right: p, bottom: botIn, left: p } };
+      const strips = [strip(p + e, p + e, len, sth, -45), strip(W - p - e, p + e, len, sth, 45)];
+      if (bottom) strips.push(strip(p + e, H - p - e, len, sth, 45), strip(W - p - e, H - p - e, len, sth, -45));
+      // The text keeps clear of the strips where it starts (its own padding takes it in from the side):
+      // NotePinTape.test checks the text's box never meets a strip, square and wide.
+      const room = 1.45 * th;
+      return {
+        shape: s, paper, tape: strips.map((t) => t.d), tapeQuads: strips.map((t) => t.quad),
+        inset: { top: room, right: p, bottom: bottom ? room : 0, left: p }
+      };
     }
     case 'index-card': {
       // A white card with a red margin line near the top and faint ruled lines below it (noteRules).

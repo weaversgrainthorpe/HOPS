@@ -1059,11 +1059,12 @@
               </div>
             </fieldset>
           {:else}
-            <!-- THE colour picker tiles and folders use (rulebook 26), named Pin colour; a pin always has one. -->
-            <fieldset class="form-group look-option" data-pin-colour-choice>
-              <legend>Pin colour</legend>
+            <!-- THE colour picker tiles and folders use (rulebook 26). Its group is named "Pin colour" by its own
+                 (hidden) label, so the visible words above it are for the eye only: said once, not twice. -->
+            <div class="look-option" data-pin-colour-choice>
+              <span class="look-label" aria-hidden="true">Pin colour</span>
               <ColorPicker label="Pin colour" hideLabel allowNone={false} selectedColor={pinColour} onSelect={(c) => (pinColour = c ?? PIN_DEFAULT_COLOUR)} />
-            </fieldset>
+            </div>
           {/if}
         {:else if noteShape === 'taped'}
           <fieldset class="form-group look-option" data-tape-choice>
@@ -1375,6 +1376,13 @@
   }
   .look-option {
     margin: 1rem 0 0;
+  }
+  /* Looks like the legends beside it (a field label: bold, 1rem). */
+  .look-label {
+    display: block;
+    margin-bottom: 0.5rem;
+    font-weight: 600;
+    color: var(--text-primary);
   }
   .choice-row {
     display: flex;

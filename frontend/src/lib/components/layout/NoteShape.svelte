@@ -53,6 +53,8 @@
   let w = $state(0);
   let h = $state(0);
   const ctx = getContext<ShapeMeasure | undefined>(SHAPE_MEASURE_CONTEXT);
+  // A unique name for this note's tape sheen (several notes share the page).
+  const uid = $props.id();
   function measured(el: HTMLElement) {
     if (!ctx || (!measure && widthPx !== undefined && heightPx !== undefined)) return;
     const stop = ctx.observe(el, (mw, mh) => {
@@ -92,7 +94,20 @@
         <path class="margin" d={lines.margin} />
       {/if}
       {#if parts.tape}
-        <path class="tape" d={parts.tape} />
+        <!-- See-through tape (Task 111): a faint shadow just below it (so it shows on pale paper), the strip with
+             a soft warm-white sheen across it, and a soft light edge, never a hard dark outline. -->
+        <defs>
+          <linearGradient id="tape-sheen-{uid}" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stop-color="#fffbef" stop-opacity="0.82" />
+            <stop offset="0.45" stop-color="#e6dcbc" stop-opacity="0.7" />
+            <stop offset="0.55" stop-color="#efe6cb" stop-opacity="0.74" />
+            <stop offset="1" stop-color="#fffdf4" stop-opacity="0.8" />
+          </linearGradient>
+        </defs>
+        {#each parts.tape as d, i (i)}
+          <path class="tape-shadow" {d} transform="translate(0.6 1.2)" />
+          <path class="tape" {d} fill="url(#tape-sheen-{uid})" />
+        {/each}
       {/if}
       {#if parts.pin}
         <NotePin kind={notePinOf(pin)} colour={pinColourOf(pinColor)} metal={pinMetalOf(pinMetal)} {...parts.pin} />
@@ -136,9 +151,12 @@
   }
   /* See-through tape: a pale strip that shows on white, coloured and dark paper alike. */
   .tape {
-    fill: rgba(226, 232, 240, 0.62);
-    stroke: rgba(15, 23, 42, 0.18);
-    stroke-width: 1;
+    stroke: rgba(255, 255, 255, 0.55);
+    stroke-width: 0.8;
+    stroke-linejoin: round;
+  }
+  .tape-shadow {
+    fill: rgba(15, 23, 42, 0.17);
   }
   .rules {
     fill: none;

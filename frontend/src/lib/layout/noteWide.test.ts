@@ -59,7 +59,7 @@ describe('note shapes: drawn inside the box, in proportion at every size', () =>
       for (const box of boxes) {
         const p = noteShapeParts(s, box);
         expect(p.paper.length).toBeGreaterThan(0);
-        for (const d of [p.paper, p.trail, p.fold, p.tape, p.shadow].filter(Boolean) as string[]) {
+        for (const d of [p.paper, p.trail, p.fold, ...(p.tape ?? []), p.shadow].filter(Boolean) as string[]) {
           // Absolute paths only (relative arcs in circles are offsets): the M/L/H/V points stay in the box.
           for (const m of d.matchAll(/[MLHV]([-\d.,]+)/g)) {
             for (const v of coords(m[1])) expect(v).toBeGreaterThanOrEqual(-0.01), expect(v).toBeLessThanOrEqual(Math.max(box.widthPx, box.heightPx) + 0.01);

@@ -11,8 +11,11 @@ import { config } from '$lib/stores/config';
 import { editMode } from '$lib/stores/editMode';
 import { NOTE_PINS, NOTE_TAPES, notePinOf, noteTapeOf, pinColourOf, pinMetalOf } from '$lib/layout/geometry';
 import { noteShapeParts } from '$lib/layout/noteShapePaths';
-import { pinPieces, pinShades, metalShades } from '$lib/layout/notePins';
-import { noteFitRows } from '$lib/layout/noteFit';
+import { pinPieces, pinShades, metalShades, lightness } from '$lib/layout/notePins';
+import { noteFitRows, NOTE_WIDE_PAD } from '$lib/layout/noteFit';
+import type { Pt } from '$lib/layout/noteShapePaths';
+
+const hexRgb = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
 import type { Entry } from '$lib/types';
 import type { LayoutDashboard } from '$lib/types/layout';
 
@@ -80,7 +83,7 @@ describe('the defaults when the fields are missing', () => {
     expect(pin.getAttribute('data-pin-colour')).toBe('#ef4444');
     expect(cell(container, 't').querySelector('.note-shape')!.getAttribute('data-note-tape')).toBe('top');
     // One strip: one closed path.
-    expect(cell(container, 't').querySelector('path.tape')!.getAttribute('d')!.match(/Z/g)).toHaveLength(1);
+    expect(cell(container, 't').querySelectorAll('path.tape')).toHaveLength(1);
   });
 });
 
@@ -113,7 +116,7 @@ describe('every pin and tape renders, square and wide', () => {
       noteNode('c', { x: 16, y: 0, w: 8, h: 8 }, { shape: 'taped', tape: 'corners' }),
       noteNode('d', { x: 0, y: 8, w: 30, h: 3 }, { shape: 'taped', tape: 'corners' })
     ]);
-    const strips = (id: string) => cell(container, id).querySelector('path.tape')!.getAttribute('d')!.match(/Z/g)!.length;
+    const strips = (id: string) => cell(container, id).querySelectorAll('path.tape').length;
     expect(['a', 'b', 'c', 'd'].map(strips)).toEqual([1, 2, 4, 4]);
     expect(cell(container, 'c').querySelector('.note-shape')!.getAttribute('data-note-tape')).toBe('corners');
   });
@@ -147,7 +150,7 @@ describe('the drawing stays in the box, in proportion, clear of the text', () =>
     for (const box of boxes) {
       for (const tape of NOTE_TAPES) {
         const p = noteShapeParts('taped', box, { tape });
-        for (const m of p.tape!.matchAll(/[ML]([-\d.]+),([-\d.]+)/g)) {
+        for (const m of p.tape!.join('').matchAll(/[ML]([-\d.]+),([-\d.]+)/g)) {
           expect(Number(m[1])).toBeGreaterThanOrEqual(-0.01);
           expect(Number(m[1])).toBeLessThanOrEqual(box.widthPx + 0.01);
           expect(Number(m[2])).toBeGreaterThanOrEqual(-0.01);
@@ -156,6 +159,36 @@ describe('the drawing stays in the box, in proportion, clear of the text', () =>
         expect(p.inset.top).toBeGreaterThan(0);
         expect(p.inset.bottom > 0).toBe(tape === 'corners');
         expect(p.inset.top + p.inset.bottom).toBeLessThan(box.heightPx / 2);
+      }
+    }
+  });
+  it('no strip of tape ever meets the text\'s box (its room plus the note\'s own padding), square and wide', () => {
+    // The two convex outlines meet unless some edge direction of either separates them (separating axes).
+    const meets = (a: Pt[], b: Pt[]) => {
+      for (const poly of [a, b]) {
+        for (let i = 0; i < poly.length; i++) {
+          const [x1, y1] = poly[i], [x2, y2] = poly[(i + 1) % poly.length];
+          const ax = y1 - y2, ay = x2 - x1;
+          const proj = (q: Pt[]) => q.map(([x, y]) => x * ax + y * ay);
+          const pa = proj(a), pb = proj(b);
+          if (Math.max(...pa) < Math.min(...pb) || Math.max(...pb) < Math.min(...pa)) return false;
+        }
+      }
+      return true;
+    };
+    const cases = [
+      // Square notes: the note's padding is 5% of its side (at least 3 px), as Entry.svelte has it.
+      ...[76, 116, 154, 232, 309].map((w) => ({ box: { widthPx: w, heightPx: w }, pad: Math.max(3, 0.05 * w) })),
+      // Wide notes: NOTE_WIDE_PAD.
+      ...[[600, 76], [1824, 114], [900, 190]].map(([w, h]) => ({ box: { widthPx: w, heightPx: h }, pad: Math.min(NOTE_WIDE_PAD.top, NOTE_WIDE_PAD.left) }))
+    ];
+    for (const { box, pad } of cases) {
+      for (const tape of NOTE_TAPES) {
+        const p = noteShapeParts('taped', box, { tape });
+        const i = p.inset;
+        const x0 = i.left + pad, y0 = i.top + pad, x1 = box.widthPx - i.right - pad, y1 = box.heightPx - i.bottom - pad;
+        const text: Pt[] = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+        for (const q of p.tapeQuads!) expect(meets(q, text), `${tape} at ${box.widthPx}×${box.heightPx}`).toBe(false);
       }
     }
   });
@@ -191,6 +224,28 @@ describe('a pin\'s shading follows its colour', () => {
     expect(r.light).not.toBe(r.base);
     expect(r.dark).not.toBe(r.base);
     expect(metalShades('brass').base).not.toBe(metalShades('silver').base);
+  });
+  it('a dark but not black colour (navy, slate) still gets a lighter outline, so it shows on a dark note', () => {
+    // The dark theme's note paper is about #1e293b: the outline is clearly lighter than it, and than the pin.
+    const paper = lightness(hexRgb('#1e293b'));
+    for (const c of ['#1e293b', '#1e3a8a', '#0f172a', '#14532d', '#000000']) {
+      const s = pinShades(c);
+      expect(lightness(hexRgb(s.edge)), c).toBeGreaterThan(paper + 0.2);
+      expect(lightness(hexRgb(s.edge)), c).toBeGreaterThan(lightness(hexRgb(c)) + 0.1);
+    }
+  });
+  it('the shading changes smoothly with the colour: no jumps (a grey ramp, step by step)', () => {
+    let prev: ReturnType<typeof pinShades> | null = null;
+    for (let v = 0; v <= 255; v += 3) {
+      const h = '#' + v.toString(16).padStart(2, '0').repeat(3);
+      const s = pinShades(h);
+      if (prev) {
+        for (const k of ['light', 'dark', 'edge', 'rim'] as const) {
+          expect(Math.abs(hexRgb(s[k])[0] - hexRgb(prev[k])[0]), `${k} at ${h}`).toBeLessThanOrEqual(14);
+        }
+      }
+      prev = s;
+    }
   });
 });
 

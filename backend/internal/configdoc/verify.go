@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode/utf8"
 )
@@ -925,39 +926,38 @@ func IsWideNote(n Obj) bool {
 // and tape (Task 111), each one of its list, and its pinColor, a #rgb or
 // #rrggbb colour (what the colour picker makes).
 func (v *verifier) checkNoteShape(n string, t Obj) {
-	check := func(key string, allowed []string) {
+	// noteOnly reports whether t may hold key: absent, or present on a note.
+	noteOnly := func(key string) (raw any, check bool) {
 		raw, has := t[key]
 		if !has {
-			return
+			return nil, false
 		}
 		if !IsNote(t) {
 			v.add("%s: has a %s, but only a note tile can have one (type is %s)", n, key, trunc(show(t["type"])))
+			return nil, false
+		}
+		return raw, true
+	}
+	oneOf := func(key string, allowed []string) {
+		raw, check := noteOnly(key)
+		if !check {
 			return
 		}
-		if s, ok := raw.(string); ok {
-			if allowed == nil {
-				if pinColorRe.MatchString(s) {
-					return
-				}
-			} else {
-				for _, a := range allowed {
-					if s == a {
-						return
-					}
-				}
-			}
-		}
-		if allowed == nil {
-			v.add("%s: %s is %s, want a colour such as \"#ef4444\" (or absent)", n, key, trunc(show(raw)))
+		if s, ok := raw.(string); ok && slices.Contains(allowed, s) {
 			return
 		}
 		v.add("%s: %s is %s, want one of %s (or absent)", n, key, trunc(show(raw)), quoteList(allowed))
 	}
-	check("shape", NoteShapes)
-	check("pin", NotePins)
-	check("pinColor", nil)
-	check("pinMetal", PinMetals)
-	check("tape", NoteTapes)
+	oneOf("shape", NoteShapes)
+	oneOf("pin", NotePins)
+	oneOf("pinMetal", PinMetals)
+	oneOf("tape", NoteTapes)
+	// A pin's colour: #rgb or #rrggbb, what the colour picker makes.
+	if raw, check := noteOnly("pinColor"); check {
+		if s, ok := raw.(string); !ok || !pinColorRe.MatchString(s) {
+			v.add("%s: pinColor is %s, want a colour such as \"#ef4444\" (or absent)", n, trunc(show(raw)))
+		}
+	}
 }
 
 // pinColorRe is a pin's colour: #rgb or #rrggbb.

@@ -204,7 +204,7 @@ test('Task 111: pick a round pin in a colour, and tape on all corners: each is d
   await page.reload();
   viewFace = node(page, f.id('note')).locator('.entry');
   await expect(viewFace.locator('.note-shape')).toHaveAttribute('data-note-tape', 'corners');
-  expect((await viewFace.locator('path.tape').getAttribute('d'))!.match(/Z/g)).toHaveLength(4);
+  await expect(viewFace.locator('path.tape')).toHaveCount(4);
   // The tape never covers the note's text.
   const shapeBox = (await viewFace.locator('.note-shape').boundingBox())!;
   const title = (await viewFace.locator('.note-title').boundingBox())!;

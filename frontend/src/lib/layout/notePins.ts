@@ -75,29 +75,31 @@ export function pinPieces(kind: NotePin): PinPiece[] {
       ];
     }
     case 'flat': {
-      // A small hub under one wide, thick flat disc.
-      const yb = -7.4, yt = -9.6, rx = 6.6, ry = rx * K;
+      // One flat disc, seen at an angle: its top face an open ellipse (it reads as a round, flat head), a
+      // thin edge band (its thickness) below it, and the needle from the middle of its underside.
+      const KF = 0.62;
+      const yb = -7.4, yt = -8.7, rx = 6.8, ry = rx * KF;
       return [
-        { d: needle(6.2), role: 'needle' },
-        { d: discSide(-5.9, -7.6, 1.5, 1.5 * K), role: 'side' },
+        { d: needle(7.4, 0.5), role: 'needle' },
         { d: discSide(yb, yt, rx, ry), role: 'side' },
         { d: ellipse(0, yt, rx, ry), role: 'face' },
         { d: frontEdge(yt, rx, ry), role: 'rim' },
-        { d: ellipse(-2.6, yt - 0.3, 1.9, 0.6), role: 'shine' }
+        { d: ellipse(-2.4, yt - 1.6, 2.2, 1.0), role: 'shine' }
       ];
     }
     case 'tack': {
-      // A thin metal rim and a low dome on it.
-      const yr = -5.6, rr = 6.6, ry = rr * K, yt = yr - 0.7;
-      const dr = 4.9, dh = 3.4;
-      const dome = `M${r2(-dr)},${r2(yt)}A${r2(dr)},${r2(dh)} 0 0 1 ${r2(dr)},${r2(yt)}A${r2(dr)},${r2(dr * K)} 0 0 1 ${r2(-dr)},${r2(yt)}Z`;
+      // A thumbtack: a wide, low metal dome (a shallow cap) sitting on a thin flat rim only a little wider
+      // than it (a narrow brim, never a ring), a short needle under it and a clear highlight on the dome.
+      const yr = -5.2, yt = -6, rr = 7.2, rry = rr * K;
+      const dr = 6.1, dry = dr * K, dh = 4.2; // the dome: much lower than it is wide
+      const dome = `M${-dr},${r2(yt)}A${dr},${dh} 0 0 1 ${dr},${r2(yt)}A${dr},${r2(dry)} 0 0 1 ${-dr},${r2(yt)}Z`;
       return [
-        { d: needle(5.8, 0.5), role: 'needle' },
-        { d: discSide(yr, yt, rr, ry), role: 'side' },
-        { d: ellipse(0, yt, rr, ry), role: 'face' },
-        { d: frontEdge(yt, rr, ry), role: 'rim' },
+        { d: needle(5.2, 0.5), role: 'needle' },
+        { d: discSide(yr, yt, rr, rry), role: 'side' },
+        { d: ellipse(0, yt, rr, rry), role: 'face' },
         { d: dome, role: 'ball' },
-        { d: ellipse(-1.9, yt - 2, 1.5, 0.75), role: 'shine' }
+        { d: frontEdge(yt, dr, dry), role: 'rim' },
+        { d: ellipse(-2.3, yt - 2.6, 2.1, 0.85), role: 'shine' }
       ];
     }
     case 'push':
@@ -159,33 +161,43 @@ function luminance([r, g, b]: number[]): number {
   };
   return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
 }
+/** Lightness as the eye sees it (CIE L*), 0 (black) to 1 (white). */
+export function lightness(rgb: number[]): number {
+  const Y = luminance(rgb);
+  return (Y <= 216 / 24389 ? (Y * 24389) / 27 : 116 * Math.cbrt(Y) - 16) / 100;
+}
+/** 0 below `a`, 1 above `b`, smooth between. */
+const smooth = (a: number, b: number, x: number) => {
+  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
 
 /**
- * A pin's shading worked out from its colour (a #rgb or #rrggbb colour; anything else is drawn red). A very
- * light colour (white) gets grey shading and a grey outline, so it shows on a white note; a very dark one
- * (black) gets a grey highlight and a lighter outline, so it shows on a dark note.
+ * A pin's shading worked out from its colour (a #rgb or #rrggbb colour; anything else is drawn red), by one
+ * smooth rule on its lightness, with no jumps:
+ *  - the outline and rim are the colour taken darker, or lighter the darker the colour is (from dark-mid
+ *    tones down to black), so a navy or black pin still shows its edge on a dark note, and a white one shows
+ *    on a white note (its outline is grey);
+ *  - its shaded side goes darker for a light colour, its lit side lighter for a dark one.
  */
 export function pinShades(colour: string): PinShades {
   const c = parseHex(colour) ?? [239, 68, 68];
-  const L = luminance(c);
-  const light = L > 0.8 ? mix(c, WHITE, 0.6) : mix(c, WHITE, L < 0.02 ? 0.42 : 0.5);
-  const dark = L > 0.8 ? mix(c, BLACK, 0.38) : mix(c, BLACK, L < 0.02 ? 0 : 0.5);
-  const edge = L < 0.03 ? mix(c, WHITE, 0.55) : mix(c, BLACK, L > 0.8 ? 0.55 : 0.6);
-  const rim = L < 0.03 ? mix(c, WHITE, 0.3) : mix(c, BLACK, 0.3);
+  const L = lightness(c);
+  const lighten = smooth(0.5, 0.15, L); // 1 for black and very dark colours, 0 from mid tones up
+  const light = mix(c, WHITE, 0.45 + 0.15 * smooth(0.6, 0.95, L) - 0.05 * lighten);
+  const dark = mix(c, BLACK, 0.5 - 0.15 * smooth(0.6, 0.95, L));
+  const edge = mix(mix(c, BLACK, 0.6), mix(c, WHITE, 0.55), lighten);
+  const rim = mix(mix(c, BLACK, 0.3), mix(c, WHITE, 0.3), lighten);
   return { base: hex(c), light: hex(light), dark: hex(dark), edge: hex(edge), rim: hex(rim) };
 }
 
-/** A Thumbtack's metal colours: Brass (gold) or Silver. */
-export const METAL_COLOURS: Record<PinMetal, string> = { brass: '#c9a23a', silver: '#b8bec8' };
+/** A Thumbtack's metal: Brass, warm gold with a darker edge; Silver, cool grey with a white highlight. */
+const METALS: Record<PinMetal, PinShades> = {
+  brass: { base: '#c9a23a', light: '#f6e39a', dark: '#7d5c14', edge: '#5e440c', rim: '#8a6a1c' },
+  silver: { base: '#b4bcc8', light: '#ffffff', dark: '#5f6876', edge: '#4b5361', rim: '#6f7886' }
+};
 
-/** A Thumbtack's shading: its metal's colour, with a brighter shine than a coloured pin. */
+/** A Thumbtack's shading: its metal's. */
 export function metalShades(metal: PinMetal): PinShades {
-  const c = parseHex(METAL_COLOURS[metal])!;
-  return {
-    base: hex(c),
-    light: hex(mix(c, WHITE, 0.7)),
-    dark: hex(mix(c, BLACK, 0.5)),
-    edge: hex(mix(c, BLACK, 0.6)),
-    rim: hex(mix(c, BLACK, 0.35))
-  };
+  return METALS[metal];
 }
