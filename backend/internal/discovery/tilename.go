@@ -2,6 +2,7 @@ package discovery
 
 import (
 	"net"
+	"regexp"
 	"strings"
 )
 
@@ -9,7 +10,10 @@ import (
 // dialog's lookup, Add to HOPS, Discovery's results):
 //  1. a recognised app's name (a detector's);
 //  2. the page's own title, tidied (TidyTitle), unless it is an error page or
-//     a placeholder (IsPlaceholderTitle: "Loading..", "React App");
+//     a placeholder (IsPlaceholderTitle: "Loading..", "React App"). An error
+//     page is any 4xx or 5xx answer (a sign-in wall's 401 included: Task 110,
+//     two sites behind an nginx 401 were named "401 Authorization Required"),
+//     or a title that is only a status phrase (IsStatusPhraseTitle);
 //  3. a host name: the address's own DNS name, else its reverse-DNS name,
 //     else a name on its TLS certificate, in a readable form (the first
 //     label, capitalised: nas.home.lan → "Nas"; the full name is kept as the
@@ -39,8 +43,8 @@ func TileName(in NameInputs) (name, source, full string) {
 	if a := strings.TrimSpace(in.App); a != "" {
 		return a, NameFromApp, ""
 	}
-	if p := in.Page; p != nil && (p.Status < 400 || p.Status == 401 || p.Status == 403) {
-		if t := TidyTitle(extractHTMLTitle(p.Body)); t != "" {
+	if p := in.Page; p != nil && p.Status < 400 {
+		if t := TidyTitle(extractHTMLTitle(p.Body)); t != "" && !IsStatusPhraseTitle(t) {
 			return t, NameFromTitle, ""
 		}
 	}
@@ -114,4 +118,25 @@ func IsPlaceholderTitle(t string) bool {
 	n := strings.ToLower(strings.TrimSpace(t))
 	n = strings.TrimRight(n, ".…! \t")
 	return n == "" || placeholderTitles[n] || strings.HasPrefix(n, "index of /")
+}
+
+// statusCodeTitle: a title that starts with an error status code ("401
+// Authorization Required", "404 - Not Found", "Error 502", "HTTP 503").
+var statusCodeTitle = regexp.MustCompile(`^(?:http\s*|error\s*)?[45]\d\d(?:\s|$|[-:–—.])`)
+
+// statusPhrases are HTTP reason phrases a page may use alone as its title.
+var statusPhrases = map[string]bool{
+	"bad request": true, "unauthorized": true, "authorization required": true, "forbidden": true,
+	"not found": true, "method not allowed": true, "request timeout": true, "too many requests": true,
+	"internal server error": true, "bad gateway": true, "service unavailable": true, "gateway timeout": true,
+	"gateway time-out": true, "error": true,
+}
+
+// IsStatusPhraseTitle: the title is only an HTTP status ("401 Authorization
+// Required", "403 Forbidden", "404 Not Found", "502 Bad Gateway", "Not
+// Found"), never an app's name.
+func IsStatusPhraseTitle(t string) bool {
+	n := strings.ToLower(strings.TrimSpace(t))
+	n = strings.TrimRight(n, ".…! \t")
+	return statusCodeTitle.MatchString(n) || statusPhrases[n]
 }
