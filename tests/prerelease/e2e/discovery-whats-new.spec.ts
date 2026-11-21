@@ -174,7 +174,7 @@ c.commit()
 	test('a comparison that cannot load is a visible error, not "nothing new"', async () => {
 		await page.route('**/api/discovery/scans/rescan/diff', (r) => r.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"Failed to compare with the previous scan"}' }));
 		await page.goto('/settings/discovery/rescan');
-		await expect(page.getByTestId('diff-error')).toContainText('Could not compare with the previous scan');
+		await expect(page.getByTestId('diff-error')).toContainText("Couldn't compare with the previous scan");
 		await expect(page.getByTestId('nothing-new')).toHaveCount(0);
 		await expect(page.locator('table.results tbody.result tr.fields')).toHaveCount(5);
 	});
@@ -185,7 +185,8 @@ c.commit()
 		sql(`INSERT INTO scans(id, created_at, cidr, intensity, state) VALUES('live','2026-10-20T10:00:00Z','203.0.113.0/24','light','running');
 			${rowSQL('live', 1, '203.0.113.1', 443, 'x/deco', 'Deco', '2026-10-20T10:00:01Z')}`);
 		await page.goto('/settings/discovery/live');
-		await expect(page.getByText(/Scanning 203\.0\.113\.0\/24/)).toBeVisible();
+		await expect(page.getByText(/203\.0\.113\.0\/24 · Light scan/)).toBeVisible(); // the running scan's range (Task 106 wording)
+		await expect(page.getByRole('button', { name: 'Cancel scan' })).toBeVisible();
 		await expect(page.locator('table.results tbody.result tr.fields')).toHaveCount(1);
 		sql(`${rowSQL('live', 2, '203.0.113.2', 443, 'x/deco', 'Deco', '2026-10-20T10:00:02Z')}
 			${rowSQL('live', 3, '203.0.113.3', 13378, 'x/abs', 'Audiobookshelf', '2026-10-20T10:00:03Z')}
@@ -205,7 +206,7 @@ c.commit()
 		await expect(page.getByTestId('diff-summary')).toContainText('1 new, 0 gone');
 		await page.locator('a.back-link').click();
 		await expect(page).toHaveURL(/\/settings\/discovery$/);
-		await page.locator('table.scans tbody tr').filter({ hasText: '203.0.113.0/24' }).first().getByRole('button', { name: 'Open results' }).click();
+		await page.locator('table.scans tbody tr').filter({ hasText: '203.0.113.0/24' }).first().getByRole('button', { name: /^Open the results of the scan of 203\.0\.113\.0\/24/ }).click(); // Task 106's label
 		await expect(page).toHaveURL(/\/settings\/discovery\/live$/);
 		await expect(page.getByTestId('diff-summary')).toContainText('1 new, 0 gone');
 		await expect(page.getByText('1 ticked', { exact: true })).toBeVisible();
@@ -228,7 +229,8 @@ c.commit()
 		await expect(page.getByTestId('diff-summary')).toContainText('1 new, 0 gone');
 		await page.getByRole('button', { name: 'Re-scan', exact: true }).click();
 		await expect(page).toHaveURL(/\/settings\/discovery\/live2$/);
-		await expect(page.getByText(/Scanning 203\.0\.113\.0\/24/)).toBeVisible();
+		await expect(page.getByText(/203\.0\.113\.0\/24 · Light scan/)).toBeVisible(); // the running scan's range (Task 106 wording)
+		await expect(page.getByRole('button', { name: 'Cancel scan' })).toBeVisible();
 		sql(`${rowSQL('live2', 1, '203.0.113.1', 443, 'x/deco', 'Deco', '2026-10-25T10:00:01Z')}
 			${rowSQL('live2', 2, '203.0.113.9', 3000, 'x/gitea', 'Gitea', '2026-10-25T10:00:02Z')}`);
 		await expect(page.locator('table.results tbody.result tr.fields')).toHaveCount(2);
