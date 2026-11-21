@@ -150,7 +150,7 @@
   const shaped = $derived(noteShape !== 'plain');
   let measuredBox = $state<{ widthPx: number; heightPx: number } | null>(null);
   const shapeBox = $derived(measuredBox ?? boxPx ?? { widthPx: 160, heightPx: 120 });
-  const shapeInset = $derived(shaped ? noteShapeParts(noteShape, shapeBox).inset : null);
+  const shapeInset = $derived(shaped ? noteShapeParts(noteShape, shapeBox, { tape: entry.tape }).inset : null);
   /** The note's own padding inside its shape's room: fixed on a wide note, 5% of its shorter side on a square one. */
   const notePad = $derived.by(() => {
     if (wideNote) return NOTE_WIDE_PAD;
@@ -431,7 +431,8 @@
       <NoteShapeView shape={noteShape} paper={coloured ? (text.fill ?? undefined) : undefined} opacity={Number(bgOpacity)}
         widthPx={boxPx?.widthPx} heightPx={boxPx?.heightPx} measure
         onSize={(w, h) => (measuredBox = w > 0 && h > 0 ? { widthPx: w, heightPx: h } : null)}
-        headPx={cardHead} linePx={bodyLinePx} firstLinePx={noteIcon && !wideNote ? undefined : cardFirstLine} />
+        headPx={cardHead} linePx={bodyLinePx} firstLinePx={noteIcon && !wideNote ? undefined : cardFirstLine}
+        pin={entry.pin} pinColor={entry.pinColor} pinMetal={entry.pinMetal} tape={entry.tape} />
     {:else}
       <span class="entry-bg" aria-hidden="true" data-item-surface={coloured && text.fill ? text.fill : 'var(--bg-secondary)'} style:background-color={coloured ? text.fill : undefined} style:opacity={bgOpacity}></span>
     {/if}

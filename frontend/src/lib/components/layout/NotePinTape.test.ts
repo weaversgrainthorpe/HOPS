@@ -1,0 +1,293 @@
+// Task 111: a Pinned note's pin (push, round, flat or a thumbtack; its colour or metal) and a Taped note's
+// tape (top, top corners, all corners). The dialog shows Pin only for Pinned and Tape only for Taped; Pin
+// colour (the shared colour picker) for push, round and flat, Brass/Silver for a thumbtack. Every choice
+// renders, square and wide, inside the box and clear of the text; a missing field is the default.
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { render, screen, fireEvent } from '@testing-library/svelte';
+import { tick } from 'svelte';
+import TabCanvas from './TabCanvas.svelte';
+import EntryEditModal from '../admin/EntryEditModal.svelte';
+import { config } from '$lib/stores/config';
+import { editMode } from '$lib/stores/editMode';
+import { NOTE_PINS, NOTE_TAPES, notePinOf, noteTapeOf, pinColourOf, pinMetalOf } from '$lib/layout/geometry';
+import { noteShapeParts } from '$lib/layout/noteShapePaths';
+import { pinPieces, pinShades, metalShades } from '$lib/layout/notePins';
+import { noteFitRows } from '$lib/layout/noteFit';
+import type { Entry } from '$lib/types';
+import type { LayoutDashboard } from '$lib/types/layout';
+
+class FakeRO {
+  cb: ResizeObserverCallback;
+  constructor(cb: ResizeObserverCallback) { this.cb = cb; }
+  observe(el: Element) {
+    this.cb([{ target: el, contentRect: { width: 1920 } } as unknown as ResizeObserverEntry], this as unknown as ResizeObserver);
+  }
+  unobserve() {}
+  disconnect() {}
+}
+
+const noteNode = (id: string, p: { x: number; y: number; w: number; h: number }, extra: Record<string, unknown> = {}): any => ({
+  kind: 'tile', id, type: 'note', name: `Note ${id}`, description: 'Some text.', url: '', icon: '',
+  openMode: 'newtab', size: 'large', order: 0, placement: p, ...extra
+});
+async function view(children: any[]) {
+  const d: LayoutDashboard = { id: 'd1', name: 'Home', path: '/home', revision: 1, tabs: [{ id: 't1', name: 'Main', root: { columns: 48, children } }] };
+  config.set({ schemaVersion: 3, layoutVersion: 3, dashboards: [d] } as any);
+  const r = render(TabCanvas, { dashboard: d, tab: d.tabs[0] });
+  await tick();
+  return r;
+}
+const cell = (c: ParentNode, id: string) => c.querySelector(`[data-node-id="${id}"]`) as HTMLElement;
+
+const note: Entry = { id: 'n1', type: 'note', name: 'Note', url: '', icon: '', openMode: 'newtab', size: 'medium', order: 0 };
+function open(e: Entry) {
+  const onSave = vi.fn();
+  render(EntryEditModal, { entry: e, onSave, onCancel: vi.fn() });
+  return onSave;
+}
+const save = () => fireEvent.click(screen.getByRole('button', { name: /^Save/ }));
+const radio = (name: string) => screen.getByRole('radio', { name }) as HTMLInputElement;
+
+beforeEach(() => {
+  vi.stubGlobal('ResizeObserver', FakeRO);
+  editMode.set(true);
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+  config.set(null);
+  editMode.set(false);
+});
+
+describe('the defaults when the fields are missing', () => {
+  it('a red push pin, brass, tape across the top; unknown values are the defaults too', () => {
+    expect(notePinOf(undefined)).toBe('push');
+    expect(notePinOf('nail')).toBe('push');
+    expect(pinColourOf(undefined)).toBe('#ef4444');
+    expect(pinColourOf('red')).toBe('#ef4444');
+    expect(pinColourOf('#3B82F6')).toBe('#3B82F6');
+    expect(pinMetalOf(undefined)).toBe('brass');
+    expect(pinMetalOf('silver')).toBe('silver');
+    expect(noteTapeOf(undefined)).toBe('top');
+    expect(noteTapeOf('sideways')).toBe('top');
+  });
+  it('a Pinned note with no pin fields draws a red push pin; a Taped note with no tape field, one strip', async () => {
+    const { container } = await view([
+      noteNode('p', { x: 0, y: 0, w: 8, h: 8 }, { shape: 'pinned' }),
+      noteNode('t', { x: 8, y: 0, w: 8, h: 8 }, { shape: 'taped' })
+    ]);
+    const pin = cell(container, 'p').querySelector('.note-pin')!;
+    expect(pin.getAttribute('data-pin')).toBe('push');
+    expect(pin.getAttribute('data-pin-colour')).toBe('#ef4444');
+    expect(cell(container, 't').querySelector('.note-shape')!.getAttribute('data-note-tape')).toBe('top');
+    // One strip: one closed path.
+    expect(cell(container, 't').querySelector('path.tape')!.getAttribute('d')!.match(/Z/g)).toHaveLength(1);
+  });
+});
+
+describe('every pin and tape renders, square and wide', () => {
+  it('each pin, in its colour or metal', async () => {
+    const { container } = await view([
+      noteNode('a', { x: 0, y: 0, w: 8, h: 8 }, { shape: 'pinned', pin: 'push', pinColor: '#ffffff' }),
+      noteNode('b', { x: 8, y: 0, w: 8, h: 8 }, { shape: 'pinned', pin: 'round', pinColor: '#3b82f6' }),
+      noteNode('c', { x: 16, y: 0, w: 8, h: 8 }, { shape: 'pinned', pin: 'flat', pinColor: '#000000' }),
+      noteNode('d', { x: 24, y: 0, w: 8, h: 8 }, { shape: 'pinned', pin: 'tack' }),
+      noteNode('e', { x: 0, y: 8, w: 30, h: 3 }, { shape: 'pinned', pin: 'tack', pinMetal: 'silver' })
+    ]);
+    const got = ['a', 'b', 'c', 'd', 'e'].map((id) => {
+      const g = cell(container, id).querySelector('.note-pin')!;
+      return [g.getAttribute('data-pin'), g.getAttribute('data-pin-colour'), g.querySelectorAll('path').length > 2];
+    });
+    expect(got).toEqual([
+      ['push', '#ffffff', true], ['round', '#3b82f6', true], ['flat', '#000000', true], ['tack', 'brass', true], ['tack', 'silver', true]
+    ]);
+    // Each has its silver needle and a soft shadow.
+    for (const id of ['a', 'b', 'c', 'd', 'e']) {
+      expect(cell(container, id).querySelector('.note-pin path.pin-needle')).not.toBeNull();
+      expect(cell(container, id).querySelector('.note-pin ellipse.pin-shadow')).not.toBeNull();
+    }
+  });
+  it('each tape position', async () => {
+    const { container } = await view([
+      noteNode('a', { x: 0, y: 0, w: 8, h: 8 }, { shape: 'taped', tape: 'top' }),
+      noteNode('b', { x: 8, y: 0, w: 8, h: 8 }, { shape: 'taped', tape: 'top-corners' }),
+      noteNode('c', { x: 16, y: 0, w: 8, h: 8 }, { shape: 'taped', tape: 'corners' }),
+      noteNode('d', { x: 0, y: 8, w: 30, h: 3 }, { shape: 'taped', tape: 'corners' })
+    ]);
+    const strips = (id: string) => cell(container, id).querySelector('path.tape')!.getAttribute('d')!.match(/Z/g)!.length;
+    expect(['a', 'b', 'c', 'd'].map(strips)).toEqual([1, 2, 4, 4]);
+    expect(cell(container, 'c').querySelector('.note-shape')!.getAttribute('data-note-tape')).toBe('corners');
+  });
+  it('a pin or tape on a note of another shape is not drawn (and is kept)', async () => {
+    const { container } = await view([noteNode('a', { x: 0, y: 0, w: 8, h: 8 }, { shape: 'sticky', pin: 'round', tape: 'corners' })]);
+    expect(cell(container, 'a').querySelector('.note-pin')).toBeNull();
+    expect(cell(container, 'a').querySelector('path.tape')).toBeNull();
+  });
+});
+
+describe('the drawing stays in the box, in proportion, clear of the text', () => {
+  const boxes = [
+    { widthPx: 76, heightPx: 76 },
+    { widthPx: 304, heightPx: 304 },
+    { widthPx: 1824, heightPx: 114 },
+    { widthPx: 400, heightPx: 60 }
+  ];
+  it('the pin sits near the top centre, above the text\'s room, and its head inside the box', () => {
+    for (const box of boxes) {
+      const p = noteShapeParts('pinned', box).pin!;
+      const a = (p.angle * Math.PI) / 180;
+      // The head's top: PIN_LENGTH units up the pin from the needle point, plus its half width.
+      const headX = p.x + Math.sin(a) * 17.2 * p.scale;
+      const headY = p.y - Math.cos(a) * 17.2 * p.scale - Math.sin(a) * 4.7 * p.scale;
+      expect(headY).toBeGreaterThanOrEqual(-1);
+      expect(Math.abs(headX - box.widthPx / 2)).toBeLessThan(box.widthPx / 4);
+      expect(noteShapeParts('pinned', box).inset.top).toBeGreaterThan(p.y);
+    }
+  });
+  it('corner tape stays inside the box, and keeps room for the text at the top (and the bottom for all corners)', () => {
+    for (const box of boxes) {
+      for (const tape of NOTE_TAPES) {
+        const p = noteShapeParts('taped', box, { tape });
+        for (const m of p.tape!.matchAll(/[ML]([-\d.]+),([-\d.]+)/g)) {
+          expect(Number(m[1])).toBeGreaterThanOrEqual(-0.01);
+          expect(Number(m[1])).toBeLessThanOrEqual(box.widthPx + 0.01);
+          expect(Number(m[2])).toBeGreaterThanOrEqual(-0.01);
+          expect(Number(m[2])).toBeLessThanOrEqual(box.heightPx + 0.01);
+        }
+        expect(p.inset.top).toBeGreaterThan(0);
+        expect(p.inset.bottom > 0).toBe(tape === 'corners');
+        expect(p.inset.top + p.inset.bottom).toBeLessThan(box.heightPx / 2);
+      }
+    }
+  });
+  it('a wide note\'s pin and tape are as big as on a square note of its height', () => {
+    const square = { widthPx: 114, heightPx: 114 };
+    const wide = { widthPx: 1824, heightPx: 114 };
+    expect(noteShapeParts('pinned', wide).pin!.scale).toBe(noteShapeParts('pinned', square).pin!.scale);
+    for (const tape of NOTE_TAPES) expect(noteShapeParts('taped', wide, { tape }).inset).toEqual(noteShapeParts('taped', square, { tape }).inset);
+  });
+  it('a wide note with all-corner tape is given the rows its text needs inside the tape', () => {
+    const n = { name: 'Tape', description: 'A line of text.', shape: 'taped' };
+    expect(noteFitRows({ ...n, tape: 'corners' }, 30, 38)).toBeGreaterThanOrEqual(noteFitRows(n, 30, 38));
+  });
+});
+
+describe('a pin\'s shading follows its colour', () => {
+  it('every pin has a needle and a head', () => {
+    for (const p of NOTE_PINS) {
+      const roles = pinPieces(p).map((x) => x.role);
+      expect(roles[0], p).toBe('needle');
+      expect(roles.some((r) => r === 'face' || r === 'ball'), p).toBe(true);
+    }
+  });
+  it('a white pin gets grey shading and outline (it shows on a white note); a black one a lighter outline', () => {
+    const w = pinShades('#ffffff');
+    expect(w.dark).not.toBe('#ffffff');
+    expect(parseInt(w.edge.slice(1, 3), 16)).toBeLessThan(140);
+    const b = pinShades('#000000');
+    expect(parseInt(b.edge.slice(1, 3), 16)).toBeGreaterThan(110);
+    expect(parseInt(b.light.slice(1, 3), 16)).toBeGreaterThan(80);
+    const r = pinShades('#ef4444');
+    expect(r.base).toBe('#ef4444');
+    expect(r.light).not.toBe(r.base);
+    expect(r.dark).not.toBe(r.base);
+    expect(metalShades('brass').base).not.toBe(metalShades('silver').base);
+  });
+});
+
+describe('the dialog: Pin under Shape for a Pinned note, Tape for a Taped note', () => {
+  it('a Plain note shows neither; Pinned shows Pin and Pin colour; Taped shows Tape', async () => {
+    open(note);
+    await tick();
+    expect(screen.queryByRole('radiogroup', { name: 'Pin' })).toBeNull();
+    expect(screen.queryByRole('radiogroup', { name: 'Tape' })).toBeNull();
+    await fireEvent.click(radio('Pinned note'));
+    const pins = screen.getByRole('radiogroup', { name: 'Pin' });
+    expect([...pins.querySelectorAll('label')].map((l) => l.textContent!.trim())).toEqual(['Push pin', 'Round pin', 'Flat pin', 'Thumbtack']);
+    expect(radio('Push pin').checked).toBe(true);
+    expect(screen.queryByRole('radiogroup', { name: 'Tape' })).toBeNull();
+    // Push, round and flat: the shared colour picker, labelled Pin colour, Red picked.
+    const picker = document.querySelector('[data-pin-colour-choice] .color-picker')!;
+    expect(picker.getAttribute('role')).toBe('group');
+    expect(document.getElementById(picker.getAttribute('aria-labelledby')!)!.textContent).toBe('Pin colour');
+    expect(picker.querySelector('[aria-pressed="true"]')!.getAttribute('aria-label')).toBe('Red');
+    await fireEvent.click(radio('Taped note'));
+    expect(screen.queryByRole('radiogroup', { name: 'Pin' })).toBeNull();
+    const tapes = screen.getByRole('radiogroup', { name: 'Tape' });
+    expect([...tapes.querySelectorAll('label')].map((l) => l.textContent!.trim())).toEqual(['Top', 'Top corners', 'All corners']);
+    expect(radio('Top').checked).toBe(true);
+  });
+  it('Pin colour for push, round and flat; Brass and Silver for a thumbtack', async () => {
+    open({ ...note, shape: 'pinned' });
+    await tick();
+    for (const p of ['Push pin', 'Round pin', 'Flat pin']) {
+      await fireEvent.click(radio(p));
+      expect(document.querySelector('[data-pin-colour-choice] .color-picker'), p).not.toBeNull();
+      expect(screen.queryByRole('radiogroup', { name: 'Pin colour' })).toBeNull();
+    }
+    await fireEvent.click(radio('Thumbtack'));
+    expect(document.querySelector('[data-pin-colour-choice]')).toBeNull();
+    const metals = screen.getByRole('radiogroup', { name: 'Pin colour' });
+    expect([...metals.querySelectorAll('label')].map((l) => l.textContent!.trim())).toEqual(['Brass', 'Silver']);
+    expect(radio('Brass').checked).toBe(true);
+  });
+  it('each pin preview shows its pin; each tape preview its tape', async () => {
+    open({ ...note, shape: 'pinned' });
+    await tick();
+    const pins = screen.getByRole('radiogroup', { name: 'Pin' });
+    expect([...pins.querySelectorAll('.note-pin')].map((g) => g.getAttribute('data-pin'))).toEqual(['push', 'round', 'flat', 'tack']);
+    await fireEvent.click(radio('Taped note'));
+    const tapes = screen.getByRole('radiogroup', { name: 'Tape' });
+    expect([...tapes.querySelectorAll('[data-note-tape]')].map((g) => g.getAttribute('data-note-tape'))).toEqual(['top', 'top-corners', 'corners']);
+  });
+  it('a round blue pin saves its pin and colour; a silver thumbtack its metal; the defaults save no key', async () => {
+    let onSave = open({ ...note, shape: 'pinned' });
+    await tick();
+    await fireEvent.click(radio('Round pin'));
+    await fireEvent.click(document.querySelector('[data-pin-colour-choice] button[aria-label="Blue"]')!);
+    await save();
+    expect(onSave.mock.calls[0][0]).toMatchObject({ shape: 'pinned', pin: 'round', pinColor: '#3b82f6' });
+    expect(onSave.mock.calls[0][0].pinMetal).toBeUndefined();
+    expect(onSave.mock.calls[0][0].tape).toBeUndefined();
+    document.body.innerHTML = '';
+
+    onSave = open({ ...note, shape: 'pinned', pin: 'tack' });
+    await tick();
+    expect(radio('Thumbtack').checked).toBe(true);
+    await fireEvent.click(radio('Silver'));
+    await save();
+    expect(onSave.mock.calls[0][0]).toMatchObject({ pin: 'tack', pinMetal: 'silver' });
+    expect(onSave.mock.calls[0][0].pinColor).toBeUndefined();
+    document.body.innerHTML = '';
+
+    onSave = open({ ...note, shape: 'pinned' });
+    await tick();
+    await save();
+    const d = onSave.mock.calls[0][0];
+    expect([d.pin, d.pinColor, d.pinMetal, d.tape]).toEqual([undefined, undefined, undefined, undefined]);
+  });
+  it('All corners saves its tape; switching to another shape and back keeps the pin and tape', async () => {
+    const onSave = open({ ...note, shape: 'pinned', pin: 'flat', pinColor: '#22c55e' });
+    await tick();
+    expect(radio('Flat pin').checked).toBe(true);
+    await fireEvent.click(radio('Taped note'));
+    await fireEvent.click(radio('All corners'));
+    await fireEvent.click(radio('Sticky note'));
+    await fireEvent.click(radio('Pinned note'));
+    expect(radio('Flat pin').checked).toBe(true);
+    await fireEvent.click(radio('Taped note'));
+    expect(radio('All corners').checked).toBe(true);
+    await save();
+    expect(onSave.mock.calls[0][0]).toMatchObject({ shape: 'taped', tape: 'corners', pin: 'flat', pinColor: '#22c55e' });
+  });
+  it('a note made a link tile saves no pin or tape', async () => {
+    const onSave = open({ ...note, shape: 'pinned', pin: 'round', tape: 'corners' });
+    await tick();
+    await fireEvent.change(screen.getByLabelText('Tile type'), { target: { value: 'link' } });
+    await tick();
+    await fireEvent.input(screen.getByLabelText(/^Address/), { target: { value: 'https://x.example.lan/' } });
+    await save();
+    expect(onSave).toHaveBeenCalledTimes(1);
+    const d = onSave.mock.calls[0][0];
+    expect([d.shape, d.pin, d.pinColor, d.pinMetal, d.tape]).toEqual([undefined, undefined, undefined, undefined, undefined]);
+  });
+});

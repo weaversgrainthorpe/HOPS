@@ -605,7 +605,7 @@ Windows Terminal) before SSH tiles open anything.
 | **Host**, **Port**, **User** | SSH | **Port** is 22 if left blank; **User** is optional. |
 | **Away host (optional)**, **Away port** | SSH | See [Home and away](#home-and-away). |
 | **Icon** | all | **Edit icon** (**Choose an icon** while there is none); see [Icons](#icons). **No icon** draws the tile as text only (below). Optional for a Note. |
-| **Look** | Note | The note's shape: *Plain* (default), *Speech bubble*, *Thought bubble*, *Sticky note*, *Pinned note*, *Taped note* or *Index card*. See [Note tiles](#note-tiles). |
+| **Look** | Note | The note's shape: *Plain* (default), *Speech bubble*, *Thought bubble*, *Sticky note*, *Pinned note*, *Taped note* or *Index card*; for a pinned note its pin and pin colour, for a taped note where its tape goes. See [Note tiles](#note-tiles). |
 | **Colour** › **Colour** | all | A swatch, **Custom**, or *None* for the theme's colour. |
 | **Colour** › **Background opacity** | all | Fades the tile's background only. |
 | **Colour** › **Text colour** | all | *Auto* (default), *Light*, *Dark*. See [Text colour](#text-colour). |
@@ -711,12 +711,27 @@ appears in the note's corner: click it to read all of the text.
 - **Speech bubble**: a rounded box with a tail at the bottom left;
 - **Thought bubble**: a cloud with two small circles trailing below it;
 - **Sticky note**: yellow paper (or the note's colour) with a folded corner;
-- **Pinned note**: paper with a round pin at the top;
-- **Taped note**: paper with a strip of see-through tape across the top;
+- **Pinned note**: paper with a pin pushed into it at the top;
+- **Taped note**: paper held on with see-through tape;
 - **Index card**: a white card (or the note's colour) with ruled lines.
 
 Every shape works at every size, wide notes too, and takes the note's
 colour, opacity and text colour.
+
+**Pins and tape.** When you pick **Pinned note**, a **Pin** choice appears
+just below the shapes:
+
+- **Push pin** (the default), **Round pin** or **Flat pin**: pick the pin's
+  colour under **Pin colour** (red unless you choose another);
+- **Thumbtack**: a low metal dome, in **Brass** or **Silver**.
+
+When you pick **Taped note**, a **Tape** choice appears instead: **Top** (one
+strip across the top, the default), **Top corners** (a short strip across
+each top corner) or **All corners** (a strip across each of the four
+corners).
+
+If you give the note another shape later, HOPS remembers its pin and tape,
+so they are still there when you switch back.
 
 ### Sizes and the grid
 

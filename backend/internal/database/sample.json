@@ -2491,6 +2491,7 @@
                 },
                 "shape": "taped",
                 "size": "large",
+                "tape": "corners",
                 "type": "note"
               },
               {
@@ -2554,6 +2555,41 @@
                   "y": 9
                 },
                 "shape": "index-card",
+                "size": "large",
+                "type": "note"
+              },
+              {
+                "description": "A pinned note can have a push pin, a round pin, a flat pin or a thumbtack, in any colour.",
+                "id": "s32-lk-pin-round",
+                "kind": "tile",
+                "name": "Round pin",
+                "order": 9,
+                "pin": "round",
+                "pinColor": "#3b82f6",
+                "placement": {
+                  "h": 8,
+                  "w": 8,
+                  "x": 0,
+                  "y": 17
+                },
+                "shape": "pinned",
+                "size": "large",
+                "type": "note"
+              },
+              {
+                "description": "A thumbtack comes in brass or silver.",
+                "id": "s32-lk-pin-tack",
+                "kind": "tile",
+                "name": "Thumbtack",
+                "order": 10,
+                "pin": "tack",
+                "placement": {
+                  "h": 8,
+                  "w": 8,
+                  "x": 8,
+                  "y": 17
+                },
+                "shape": "pinned",
                 "size": "large",
                 "type": "note"
               }

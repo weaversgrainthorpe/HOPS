@@ -24,7 +24,9 @@ import (
 //     size's span, of any whole height; tab-level items never overlap and sit
 //     on whole cells inside the RootColumns columns;
 //   - a note tile's `shape`, when present, is one of NoteShapes; no other
-//     tile has a shape;
+//     tile has a shape; likewise its `pin` (NotePins), `pinMetal`
+//     (PinMetals), `tape` (NoteTapes) and `pinColor` (a #rgb or #rrggbb
+//     colour), Task 111;
 //   - a folder has `size` and `contentSize` (one of ItemSizes), no
 //     `layout`, and its content has no `columns`: its children are an
 //     ordered list with no placements;
@@ -222,7 +224,6 @@ func HoldsFolder(f Obj) bool {
 	return false
 }
 
-
 // FolderMinCellsOf is the smallest open box of folder on a tab: its bar, tab
 // allowance, border, padding and page bar (FolderMinCells' chrome) around the
 // room its items need (itemsMinCells: one of its largest, and a folder inside
@@ -267,6 +268,19 @@ var FolderShapes = []string{"rounded", "simple-tab", "folder-flat", "folder-pape
 // have a shape; anything else is refused on save and import. Twin of the
 // frontend's NoteShape union (geometry.ts NOTE_SHAPES).
 var NoteShapes = []string{"plain", "speech", "thought", "sticky", "pinned", "taped", "index-card"}
+
+// NotePins is the fixed list of a Pinned note's pins (Task 111): Push pin
+// (the default; absent = push), Round pin, Flat pin and Thumbtack. Twin of
+// the frontend's geometry.ts NOTE_PINS.
+var NotePins = []string{"push", "round", "flat", "tack"}
+
+// PinMetals is a Thumbtack's metal (Task 111): Brass (the default) or
+// Silver. Twin of geometry.ts PIN_METALS.
+var PinMetals = []string{"brass", "silver"}
+
+// NoteTapes is where a Taped note's tape goes (Task 111): Top (the default),
+// Top corners or All corners. Twin of geometry.ts NOTE_TAPES.
+var NoteTapes = []string{"top", "top-corners", "corners"}
 
 // FolderTabPositions is where a tab shape's tab sits. Absent means
 // left.

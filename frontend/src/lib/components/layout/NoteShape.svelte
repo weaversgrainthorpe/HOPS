@@ -10,10 +10,14 @@
    *  - The paper takes the note's colour (or the shape's own paper: yellow for a sticky note, white for an
    *    index card; else the theme's tile colour, so it follows light and dark) at the note's opacity. The
    *    pin, tape, fold and lines are never faded with it.
+   *  - A Pinned note's pin (NotePin: push, round, flat or a thumbtack, in its colour or metal) and where a
+   *    Taped note's tape goes (Task 111) come from the note's own fields; missing ones are the defaults.
    */
   import { getContext } from 'svelte';
-  import type { NoteShape } from '$lib/types/layout';
+  import type { NotePin as NotePinKind, NoteShape, NoteTape, PinMetal } from '$lib/types/layout';
   import { noteRules, noteShapeParts } from '$lib/layout/noteShapePaths';
+  import { notePinOf, noteTapeOf, pinColourOf, pinMetalOf } from '$lib/layout/geometry';
+  import NotePin from './NotePin.svelte';
   import { SHAPE_MEASURE_CONTEXT, type ShapeMeasure } from '$lib/layout/shapeMeasure';
 
   interface Props {
@@ -34,8 +38,17 @@
     linePx?: number;
     /** Index card: where its first ruled line goes (under the body's first line). */
     firstLinePx?: number;
+    /** Pinned note (Task 111): its pin, the pin's colour and a thumbtack's metal; missing = a red push pin, brass. */
+    pin?: NotePinKind | string;
+    pinColor?: string;
+    pinMetal?: PinMetal | string;
+    /** Taped note (Task 111): where its tape goes; missing = Top. */
+    tape?: NoteTape | string;
   }
-  let { shape, paper, opacity = 1, widthPx, heightPx, measure = false, onSize, headPx = 32, linePx = 20, firstLinePx }: Props = $props();
+  let {
+    shape, paper, opacity = 1, widthPx, heightPx, measure = false, onSize, headPx = 32, linePx = 20, firstLinePx,
+    pin, pinColor, pinMetal, tape
+  }: Props = $props();
 
   let w = $state(0);
   let h = $state(0);
@@ -53,13 +66,14 @@
     widthPx: w > 0 ? w : (widthPx ?? 160),
     heightPx: h > 0 ? h : (heightPx ?? 120)
   });
-  const parts = $derived(noteShapeParts(shape, box));
+  const parts = $derived(noteShapeParts(shape, box, { tape }));
   const lines = $derived(shape === 'index-card' ? noteRules(box, headPx, linePx, firstLinePx) : null);
   const op = $derived(String(Math.min(1, Math.max(0, Number.isFinite(opacity) ? opacity : 1))));
 </script>
 
 {#if shape !== 'plain'}
-  <div class="note-shape" aria-hidden="true" data-note-shape={shape} data-item-surface={paper ?? 'var(--bg-secondary)'} use:measured>
+  <div class="note-shape" aria-hidden="true" data-note-shape={shape} data-item-surface={paper ?? 'var(--bg-secondary)'}
+    data-note-tape={shape === 'taped' ? noteTapeOf(tape) : undefined} use:measured>
     <svg class="note-svg" width="100%" height="100%" viewBox="0 0 {box.widthPx} {box.heightPx}" preserveAspectRatio="none" focusable="false">
       {#if parts.shadow}
         <path class="shadow" d={parts.shadow} />
@@ -81,9 +95,7 @@
         <path class="tape" d={parts.tape} />
       {/if}
       {#if parts.pin}
-        <path class="pin-shadow" d={parts.pin.shadow} />
-        <path class="pin-head" d={parts.pin.head} />
-        <path class="pin-shine" d={parts.pin.shine} />
+        <NotePin kind={notePinOf(pin)} colour={pinColourOf(pinColor)} metal={pinMetalOf(pinMetal)} {...parts.pin} />
       {/if}
     </svg>
   </div>
@@ -127,17 +139,6 @@
     fill: rgba(226, 232, 240, 0.62);
     stroke: rgba(15, 23, 42, 0.18);
     stroke-width: 1;
-  }
-  .pin-shadow {
-    fill: rgba(0, 0, 0, 0.25);
-  }
-  .pin-head {
-    fill: #dc2626;
-    stroke: #7f1d1d;
-    stroke-width: 1;
-  }
-  .pin-shine {
-    fill: rgba(255, 255, 255, 0.6);
   }
   .rules {
     fill: none;

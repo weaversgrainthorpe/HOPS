@@ -45,7 +45,8 @@
                   "children": [
                     {
                       "kind": "tile", "id": "full-b", "type": "note", "name": "Read me", "url": "", "icon": "",
-                      "description": "A note", "openMode": "newtab", "size": "small", "order": 0, "shape": "sticky"
+                      "description": "A note", "openMode": "newtab", "size": "small", "order": 0, "shape": "sticky",
+                      "pin": "round", "pinColor": "#3b82f6", "pinMetal": "silver", "tape": "corners"
                     },
                     {
                       "kind": "folder", "id": "full-g", "name": "Inner", "display": "collapsed", "size": "small",

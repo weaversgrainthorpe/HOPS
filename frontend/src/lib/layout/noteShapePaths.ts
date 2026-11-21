@@ -9,7 +9,8 @@
  * animation (works offline and on a Pi Zero). Plain draws nothing here: it is the tile's own surface.
  */
 import type { NoteShape } from '$lib/types/layout';
-import { noteShapeOf } from './geometry';
+import { noteShapeOf, noteTapeOf } from './geometry';
+import { PIN_LENGTH, PIN_TILT_DEG } from './notePins';
 
 export interface NoteBox {
   widthPx: number;
@@ -34,9 +35,13 @@ export interface NoteParts {
   trail?: string;
   /** A Sticky note's folded-over corner (a darker shade over the paper). */
   fold?: string;
-  /** A Pinned note's push-pin: its shadow, its head and the shine on it. */
-  pin?: { shadow: string; head: string; shine: string };
-  /** A Taped note's strip of see-through tape. */
+  /**
+   * A Pinned note's pin (Task 111): where its needle goes into the note (x, y px), how big it is (`scale` px
+   * per unit of its own frame, notePins.pinPieces), how far it leans (`angle`, degrees) and its soft shadow
+   * on the note (an ellipse: centre, radii and turn, px and degrees). NotePin draws it.
+   */
+  pin?: { x: number; y: number; scale: number; angle: number; shadow: { cx: number; cy: number; rx: number; ry: number; angle: number } };
+  /** A Taped note's see-through tape: one strip across the top, or a short strip across each corner (Task 111). */
   tape?: string;
   /** An Index card's red margin line and faint ruled lines (each a path of horizontal lines). */
   margin?: string;
@@ -84,7 +89,29 @@ const E = 0.5;
  * THE drawing of a note in `shape` in a box of `box` px. Every size comes from the shorter side `m`, clamped
  * to a readable range, so a decoration keeps its proportions at every note size, wide ones included.
  */
-export function noteShapeParts(shape: unknown, box: NoteBox): NoteParts {
+/** A note's look beyond its shape (Task 111): where a Taped note's tape goes (the pin never changes the room). */
+export interface NoteLookOptions {
+  tape?: unknown;
+}
+
+/** A strip of tape: a rectangle `len` × `th` px centred at (cx, cy), turned `deg` degrees. */
+function strip(cx: number, cy: number, len: number, th: number, deg: number): { d: string; minY: number; maxY: number } {
+  const a = (deg * Math.PI) / 180;
+  const ux = Math.cos(a), uy = Math.sin(a), nx = -uy, ny = ux;
+  const pts = [
+    [cx - (ux * len) / 2 - (nx * th) / 2, cy - (uy * len) / 2 - (ny * th) / 2],
+    [cx + (ux * len) / 2 - (nx * th) / 2, cy + (uy * len) / 2 - (ny * th) / 2],
+    [cx + (ux * len) / 2 + (nx * th) / 2, cy + (uy * len) / 2 + (ny * th) / 2],
+    [cx - (ux * len) / 2 + (nx * th) / 2, cy - (uy * len) / 2 + (ny * th) / 2]
+  ];
+  return {
+    d: `M${pts.map(([x, y]) => `${r2(x)},${r2(y)}`).join('L')}Z`,
+    minY: Math.min(...pts.map((p) => p[1])),
+    maxY: Math.max(...pts.map((p) => p[1]))
+  };
+}
+
+export function noteShapeParts(shape: unknown, box: NoteBox, look: NoteLookOptions = {}): NoteParts {
   const s = noteShapeOf(shape);
   const W = fin(box.widthPx);
   const H = fin(box.heightPx);
@@ -148,28 +175,50 @@ export function noteShapeParts(shape: unknown, box: NoteBox): NoteParts {
       return { shape: s, paper, shadow, fold, inset: { top: 0, right: 0, bottom: sh + f * 0.5, left: 0 } };
     }
     case 'pinned': {
-      // Paper with a round push-pin at the top centre.
-      const ph = clamp(5, 0.075 * m, 14);
-      const cx = W / 2, cy = ph + 1;
-      const paper = roundRect(E, ph, W - E, H - E, 3);
+      // Paper with a pin pushed into it near the top centre, leaning to the right (Task 111): the pin is
+      // L px long, its needle's point at (px, py); its head reaches about L above that.
+      const L = clamp(20, 0.17 * m, 42);
+      const a = (PIN_TILT_DEG * Math.PI) / 180;
+      const py = Math.round(L * 0.98) + 1;
+      const px = W / 2 - L * Math.sin(a) * 0.5;
+      const top = Math.round(L * 0.42);
+      const paper = roundRect(E, top, W - E, H - E, 3);
       const pin = {
-        shadow: circle(cx + ph * 0.3, cy + ph * 0.45, ph * 0.85),
-        head: circle(cx, cy, ph),
-        shine: circle(cx - ph * 0.35, cy - ph * 0.35, ph * 0.3)
+        x: r2(px), y: r2(py), scale: r2(L / PIN_LENGTH), angle: PIN_TILT_DEG,
+        // The soft shadow falls down and to the right of the pin, on the note.
+        shadow: { cx: r2(px + L * 0.52), cy: r2(py - L * 0.2), rx: r2(L * 0.46), ry: r2(L * 0.17), angle: -28 }
       };
-      return { shape: s, paper, pin, inset: { top: 2 * ph + 2, right: 0, bottom: 0, left: 0 } };
+      return { shape: s, paper, pin, inset: { top: py + 2, right: 0, bottom: 0, left: 0 } };
     }
     case 'taped': {
-      // Paper with a strip of see-through tape across the top, a little tilted.
+      // Paper with see-through tape: one strip across the top, a little tilted (Top, the default), or a
+      // short strip angled across each top corner (Top corners) or each of the four corners (All corners).
       const th = clamp(8, 0.13 * m, 24);
-      const tw = Math.min(W - 8, 3.4 * th);
-      const paper = roundRect(E, th * 0.45, W - E, H - E, 2);
-      const tx = (W - tw) / 2, ty = th * 0.1;
-      // Tilted by about 2.5 degrees: the left end a little lower than the right.
-      const dy = tw * 0.044;
-      const tape =
-        `M${r2(tx)},${r2(ty + dy)}L${r2(tx + tw)},${r2(ty)}L${r2(tx + tw)},${r2(ty + th * 0.9)}L${r2(tx)},${r2(ty + th * 0.9 + dy)}Z`;
-      return { shape: s, paper, tape, inset: { top: th + dy, right: 0, bottom: 0, left: 0 } };
+      const where = noteTapeOf(look.tape);
+      if (where === 'top') {
+        const tw = Math.min(W - 8, 3.4 * th);
+        const paper = roundRect(E, th * 0.45, W - E, H - E, 2);
+        const tx = (W - tw) / 2, ty = th * 0.1;
+        // Tilted by about 2.5 degrees: the left end a little lower than the right.
+        const dy = tw * 0.044;
+        const tape =
+          `M${r2(tx)},${r2(ty + dy)}L${r2(tx + tw)},${r2(ty)}L${r2(tx + tw)},${r2(ty + th * 0.9)}L${r2(tx)},${r2(ty + th * 0.9 + dy)}Z`;
+        return { shape: s, paper, tape, inset: { top: th + dy, right: 0, bottom: 0, left: 0 } };
+      }
+      // Corner strips: shorter and thinner than the top strip, each crossing its corner at about 45 degrees
+      // a little in from the corner (the paper's corner shows beyond it), the whole strip inside the box.
+      const len = 1.9 * th, sth = th * 0.62;
+      const p = r2(0.3 * th);
+      const bottom = where === 'corners';
+      const paper = roundRect(p, p, W - p, bottom ? H - p : H - E, 2);
+      const e = 0.62 * th; // the strip's middle, in from the corner along each side
+      const strips = [strip(p + e, p + e, len, sth, -45), strip(W - p - e, p + e, len, sth, 44)];
+      if (bottom) strips.push(strip(p + e, H - p - e, len, sth, 46), strip(W - p - e, H - p - e, len, sth, -45));
+      const tape = strips.map((t) => t.d).join('');
+      // The text keeps below the strips where it starts (its padding takes it in from the side).
+      const topIn = 1.3 * th;
+      const botIn = bottom ? 1.3 * th : 0;
+      return { shape: s, paper, tape, inset: { top: topIn, right: p, bottom: botIn, left: p } };
     }
     case 'index-card': {
       // A white card with a red margin line near the top and faint ruled lines below it (noteRules).

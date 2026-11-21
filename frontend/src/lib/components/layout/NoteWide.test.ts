@@ -172,7 +172,7 @@ describe('note shapes', () => {
       note('t', { x: 8, y: 0, w: 8, h: 8 }, { shape: 'taped', size: 'large' }),
       note('i', { x: 16, y: 0, w: 8, h: 8 }, { shape: 'index-card', size: 'large' })
     ]);
-    expect(cell(container, 'p').querySelector('path.pin-head')).not.toBeNull();
+    expect(cell(container, 'p').querySelector('.note-pin[data-pin="push"] path.pin-needle')).not.toBeNull();
     expect(cell(container, 't').querySelector('path.tape')).not.toBeNull();
     expect(cell(container, 'i').querySelector('path.margin')!.getAttribute('d')).toMatch(/^M0,/);
     expect(cell(container, 'i').querySelector('path.rules')!.getAttribute('d')!.length).toBeGreaterThan(10);

@@ -152,6 +152,66 @@ test('pick a note shape in its dialog: it is drawn, and saved', async ({ page, c
   expect(errors).toEqual([]);
 });
 
+test('Task 111: pick a round pin in a colour, and tape on all corners: each is drawn, saved, and still there after a reload', async ({ page, context }) => {
+  // Editing needs a window 720 px or wider (Task 109).
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const f = await importNotes(page, context);
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto(f.path);
+  await page.locator('[aria-label="Enter edit mode"]').click();
+  await node(page, f.id('note')).dblclick();
+  let dlg = page.getByRole('dialog', { name: 'Edit tile' });
+  const look = dlg.getByRole('radiogroup', { name: 'Look' });
+  // No Pin or Tape choice until the shape needs one.
+  await expect(dlg.getByRole('radiogroup', { name: 'Pin' })).toHaveCount(0);
+  await look.getByText('Pinned note', { exact: true }).click();
+  const pins = dlg.getByRole('radiogroup', { name: 'Pin' });
+  await expect(pins.getByRole('radio')).toHaveCount(4);
+  await expect(pins.getByRole('radio', { name: 'Push pin' })).toBeChecked();
+  await pins.getByText('Round pin', { exact: true }).click();
+  await dlg.locator('[data-pin-colour-choice]').getByRole('button', { name: 'Blue', exact: true }).click();
+  await dlg.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(dlg).toHaveCount(0);
+  const face = node(page, f.id('note')).locator('.entry');
+  await expect(face.locator('.note-pin')).toHaveAttribute('data-pin', 'round');
+  await saveDraft(page);
+  let saved = (await savedTiles(page, f.dashId)).find((t) => t.id === f.id('note')) as Record<string, unknown>;
+  expect([saved.shape, saved.pin, saved.pinColor]).toEqual(['pinned', 'round', '#3b82f6']);
+
+  await page.reload();
+  let viewFace = node(page, f.id('note')).locator('.entry');
+  await expect(viewFace.locator('.note-pin')).toHaveAttribute('data-pin', 'round');
+  await expect(viewFace.locator('.note-pin')).toHaveAttribute('data-pin-colour', '#3b82f6');
+  await expect(viewFace.locator('.note-pin path.pin-needle')).toHaveCount(1);
+
+  // Now tape on all corners.
+  await page.locator('[aria-label="Enter edit mode"]').click();
+  await node(page, f.id('note')).dblclick();
+  dlg = page.getByRole('dialog', { name: 'Edit tile' });
+  await dlg.getByRole('radiogroup', { name: 'Look' }).getByText('Taped note', { exact: true }).click();
+  await expect(dlg.getByRole('radiogroup', { name: 'Pin' })).toHaveCount(0);
+  const tapes = dlg.getByRole('radiogroup', { name: 'Tape' });
+  await expect(tapes.getByRole('radio', { name: 'Top', exact: true })).toBeChecked();
+  await tapes.getByText('All corners', { exact: true }).click();
+  await dlg.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(dlg).toHaveCount(0);
+  await saveDraft(page);
+  saved = (await savedTiles(page, f.dashId)).find((t) => t.id === f.id('note')) as Record<string, unknown>;
+  // The pin is kept for when the note is pinned again.
+  expect([saved.shape, saved.tape, saved.pin, saved.pinColor]).toEqual(['taped', 'corners', 'round', '#3b82f6']);
+
+  await page.reload();
+  viewFace = node(page, f.id('note')).locator('.entry');
+  await expect(viewFace.locator('.note-shape')).toHaveAttribute('data-note-tape', 'corners');
+  expect((await viewFace.locator('path.tape').getAttribute('d'))!.match(/Z/g)).toHaveLength(4);
+  // The tape never covers the note's text.
+  const shapeBox = (await viewFace.locator('.note-shape').boundingBox())!;
+  const title = (await viewFace.locator('.note-title').boundingBox())!;
+  expect(title.y - shapeBox.y).toBeGreaterThan(8);
+  expect(errors).toEqual([]);
+});
+
 test('a note whose text does not fit says so: it fades out, and More… shows all of it (fix round 1)', async ({ page, context }) => {
   await page.setViewportSize({ width: 1920, height: 900 });
   const f = await importNotes(page, context);

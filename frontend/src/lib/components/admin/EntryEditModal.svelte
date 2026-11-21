@@ -26,8 +26,11 @@
   import type { Computer, ActionsView } from '$lib/helper/computers';
   import { rememberComputerNames } from '$lib/helper/runs';
   import NoteLookPreview from '../editor/NoteLookPreview.svelte';
-  import { NOTE_SHAPES, isWideNote, noteShapeOf } from '$lib/layout/geometry';
-  import type { NoteShape } from '$lib/types/layout';
+  import {
+    NOTE_PINS, NOTE_SHAPES, NOTE_TAPES, PIN_DEFAULT_COLOUR, PIN_METALS, isWideNote, noteShapeOf, notePinOf, noteTapeOf, pinColourOf, pinMetalOf
+  } from '$lib/layout/geometry';
+  import type { NotePin, NoteShape, NoteTape, PinMetal } from '$lib/types/layout';
+  import ColorPicker from './ColorPicker.svelte';
 
   interface Props {
     entry: Entry;
@@ -90,6 +93,19 @@
     plain: 'Plain', speech: 'Speech bubble', thought: 'Thought bubble', sticky: 'Sticky note',
     pinned: 'Pinned note', taped: 'Taped note', 'index-card': 'Index card'
   };
+  // A Pinned note's pin and a Taped note's tape (Task 111). Kept whatever the shape, so switching away and
+  // back keeps the choice; the defaults (a red Push pin, Brass, Top) are stored as no key.
+  // svelte-ignore state_referenced_locally
+  let notePin = $state<NotePin>(notePinOf(entry.pin));
+  // svelte-ignore state_referenced_locally
+  let pinColour = $state<string>(pinColourOf(entry.pinColor));
+  // svelte-ignore state_referenced_locally
+  let pinMetal = $state<PinMetal>(pinMetalOf(entry.pinMetal));
+  // svelte-ignore state_referenced_locally
+  let noteTape = $state<NoteTape>(noteTapeOf(entry.tape));
+  const NOTE_PIN_LABELS: Record<NotePin, string> = { push: 'Push pin', round: 'Round pin', flat: 'Flat pin', tack: 'Thumbtack' };
+  const PIN_METAL_LABELS: Record<PinMetal, string> = { brass: 'Brass', silver: 'Silver' };
+  const NOTE_TAPE_LABELS: Record<NoteTape, string> = { top: 'Top', 'top-corners': 'Top corners', corners: 'All corners' };
   /** A note on a tab made wider than its Size (Task 108): picking a Size makes it that Size's square again. */
   // svelte-ignore state_referenced_locally
   const wasWide = isWideNote(entry);
@@ -147,7 +163,7 @@
 
   /** Everything the dialog can change, as one string (compared with the form as opened). */
   function formSnapshot(): string {
-    return JSON.stringify([editedEntry, noteShape, textColor, statusSetting, ruleTimeout, ruleUpMode, ruleUpCodes, ruleMust, sizeValue, kind, sshHost, sshPort, sshUser, sshAwayHost, sshAwayPort, awayUrlText, scriptComputer, scriptAction, scriptShowOutput, scriptWhenClicked, scriptSignedInOnly, stopTicked, stopAmount, stopUnit]);
+    return JSON.stringify([editedEntry, noteShape, notePin, pinColour, pinMetal, noteTape, textColor, statusSetting, ruleTimeout, ruleUpMode, ruleUpCodes, ruleMust, sizeValue, kind, sshHost, sshPort, sshUser, sshAwayHost, sshAwayPort, awayUrlText, scriptComputer, scriptAction, scriptShowOutput, scriptWhenClicked, scriptSignedInOnly, stopTicked, stopAmount, stopUnit]);
   }
   let baseline = $state<string | null>(null);
   /** Unsaved changes in the dialog (Duplicate would copy the saved tile without them). */
@@ -534,7 +550,11 @@
         // Signed-in only is stored as absent (the safe default); Anyone as an explicit false.
         signedInOnly: scriptSignedInOnly ? undefined : false,
         showStatus: undefined,
-        shape: undefined
+        shape: undefined,
+        pin: undefined,
+        pinColor: undefined,
+        pinMetal: undefined,
+        tape: undefined
       };
       onSave(withCleared(fields, fieldsForType(fields, 'sshScript')), sizePicked ? { size: sizeValue as TileSize } : {});
       return;
@@ -572,6 +592,11 @@
     if (isNote || !editedEntry.noIcon) editedEntry.noIcon = undefined;
     // Only a note has a shape; Plain is stored as none (missing = Plain).
     editedEntry.shape = isNote && noteShape !== 'plain' ? noteShape : undefined;
+    // A note's pin and tape (Task 111): kept whatever its shape; the defaults are stored as no key.
+    editedEntry.pin = isNote && notePin !== 'push' ? notePin : undefined;
+    editedEntry.pinColor = isNote && pinColour.toLowerCase() !== PIN_DEFAULT_COLOUR ? pinColour : undefined;
+    editedEntry.pinMetal = isNote && pinMetal !== 'brass' ? pinMetal : undefined;
+    editedEntry.tape = isNote && noteTape !== 'top' ? noteTape : undefined;
     if (isNote) {
       editedEntry.url = '';
       editedEntry.awayUrl = undefined;
@@ -1000,11 +1025,60 @@
           {#each NOTE_SHAPES as s (s)}
             <label class="shape-choice" class:chosen={noteShape === s}>
               <input type="radio" name="note-shape" value={s} bind:group={noteShape} />
-              <NoteLookPreview shape={s} color={editedEntry.color} {textColor} />
+              <NoteLookPreview shape={s} color={editedEntry.color} {textColor} pin={notePin} pinColor={pinColour} {pinMetal} tape={noteTape} />
               <span class="shape-label">{NOTE_SHAPE_LABELS[s]}</span>
             </label>
           {/each}
         </div>
+
+        <!-- A Pinned note's pin and a Taped note's tape (Task 111), under the shape as the folder dialog's Tab
+             position is: the same cards as the shape picker, each a Pinned (or Taped) note with that choice. -->
+        {#if noteShape === 'pinned'}
+          <fieldset class="form-group look-option" data-pin-choice>
+            <legend id="entry-pin-legend">Pin</legend>
+            <div class="shape-picker" role="radiogroup" aria-labelledby="entry-pin-legend">
+              {#each NOTE_PINS as p (p)}
+                <label class="shape-choice" class:chosen={notePin === p}>
+                  <input type="radio" name="note-pin" value={p} bind:group={notePin} />
+                  <NoteLookPreview shape="pinned" color={editedEntry.color} {textColor} pin={p} pinColor={pinColour} {pinMetal} />
+                  <span class="shape-label">{NOTE_PIN_LABELS[p]}</span>
+                </label>
+              {/each}
+            </div>
+          </fieldset>
+          {#if notePin === 'tack'}
+            <fieldset class="form-group look-option" data-pin-metal>
+              <legend id="entry-pin-metal-legend">Pin colour</legend>
+              <div class="choice-row" role="radiogroup" aria-labelledby="entry-pin-metal-legend">
+                {#each PIN_METALS as m (m)}
+                  <label class="choice">
+                    <input type="radio" name="note-pin-metal" value={m} bind:group={pinMetal} />
+                    {PIN_METAL_LABELS[m]}
+                  </label>
+                {/each}
+              </div>
+            </fieldset>
+          {:else}
+            <!-- THE colour picker tiles and folders use (rulebook 26), named Pin colour; a pin always has one. -->
+            <fieldset class="form-group look-option" data-pin-colour-choice>
+              <legend>Pin colour</legend>
+              <ColorPicker label="Pin colour" hideLabel allowNone={false} selectedColor={pinColour} onSelect={(c) => (pinColour = c ?? PIN_DEFAULT_COLOUR)} />
+            </fieldset>
+          {/if}
+        {:else if noteShape === 'taped'}
+          <fieldset class="form-group look-option" data-tape-choice>
+            <legend id="entry-tape-legend">Tape</legend>
+            <div class="shape-picker" role="radiogroup" aria-labelledby="entry-tape-legend">
+              {#each NOTE_TAPES as t (t)}
+                <label class="shape-choice" class:chosen={noteTape === t}>
+                  <input type="radio" name="note-tape" value={t} bind:group={noteTape} />
+                  <NoteLookPreview shape="taped" color={editedEntry.color} {textColor} tape={t} />
+                  <span class="shape-label">{NOTE_TAPE_LABELS[t]}</span>
+                </label>
+              {/each}
+            </div>
+          </fieldset>
+        {/if}
       </section>
     {/if}
 
@@ -1291,6 +1365,27 @@
     width: 1px;
     height: 1px;
     margin: 0;
+  }
+  /* A Pinned note's Pin and Pin colour, a Taped note's Tape (Task 111): under the shape, as the folder
+     dialog's Tab position. */
+  fieldset.look-option {
+    border: none;
+    padding: 0;
+    min-width: 0;
+  }
+  .look-option {
+    margin: 1rem 0 0;
+  }
+  .choice-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1rem;
+  }
+  .choice {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.75rem;
+    font-weight: 400;
   }
   /* The look is app.css .hint; this only spaces it (under the Size, and under its error when there is one). */
   .wide-hint {

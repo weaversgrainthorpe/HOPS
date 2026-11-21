@@ -45,6 +45,15 @@ export type FolderShape =
  * (geometry.NOTE_SHAPES; the server refuses anything else, and a shape on any other tile), never markup.
  */
 export type NoteShape = 'plain' | 'speech' | 'thought' | 'sticky' | 'pinned' | 'taped' | 'index-card';
+/**
+ * A Pinned note's pin (Task 111): Push pin (the default; missing = push), Round pin, Flat pin or Thumbtack.
+ * Only ever one of these names (geometry.NOTE_PINS; the server refuses anything else, and a pin on any other tile).
+ */
+export type NotePin = 'push' | 'round' | 'flat' | 'tack';
+/** A Thumbtack's metal (Task 111): Brass (the default; missing = brass) or Silver. */
+export type PinMetal = 'brass' | 'silver';
+/** Where a Taped note's tape goes (Task 111): Top (the default; missing = top), Top corners or All corners. */
+export type NoteTape = 'top' | 'top-corners' | 'corners';
 /** Where a tab shape's tab sits. Missing = left. */
 export type TabPosition = 'left' | 'centre' | 'right';
 

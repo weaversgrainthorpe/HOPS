@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"regexp"
 	"strings"
 	"unicode/utf8"
 )
@@ -920,25 +921,47 @@ func IsWideNote(n Obj) bool {
 
 // checkNoteShape requires a tile's shape, when present, to be one of NoteShapes
 // and the tile to be a note: a shape is only ever one of these names, never
-// markup, and no other tile has one.
+// markup, and no other tile has one. The same goes for a note's pin, pinMetal
+// and tape (Task 111), each one of its list, and its pinColor, a #rgb or
+// #rrggbb colour (what the colour picker makes).
 func (v *verifier) checkNoteShape(n string, t Obj) {
-	raw, has := t["shape"]
-	if !has {
-		return
-	}
-	if !IsNote(t) {
-		v.add("%s: has a shape, but only a note tile can have one (type is %s)", n, trunc(show(t["type"])))
-		return
-	}
-	if s, ok := raw.(string); ok {
-		for _, a := range NoteShapes {
-			if s == a {
-				return
+	check := func(key string, allowed []string) {
+		raw, has := t[key]
+		if !has {
+			return
+		}
+		if !IsNote(t) {
+			v.add("%s: has a %s, but only a note tile can have one (type is %s)", n, key, trunc(show(t["type"])))
+			return
+		}
+		if s, ok := raw.(string); ok {
+			if allowed == nil {
+				if pinColorRe.MatchString(s) {
+					return
+				}
+			} else {
+				for _, a := range allowed {
+					if s == a {
+						return
+					}
+				}
 			}
 		}
+		if allowed == nil {
+			v.add("%s: %s is %s, want a colour such as \"#ef4444\" (or absent)", n, key, trunc(show(raw)))
+			return
+		}
+		v.add("%s: %s is %s, want one of %s (or absent)", n, key, trunc(show(raw)), quoteList(allowed))
 	}
-	v.add("%s: shape is %s, want one of %s (or absent)", n, trunc(show(raw)), quoteList(NoteShapes))
+	check("shape", NoteShapes)
+	check("pin", NotePins)
+	check("pinColor", nil)
+	check("pinMetal", PinMetals)
+	check("tape", NoteTapes)
 }
+
+// pinColorRe is a pin's colour: #rgb or #rrggbb.
+var pinColorRe = regexp.MustCompile(`^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$`)
 
 // MaxTilesLimit is the most columns and the most rows a folder's maxTiles may
 // ask for (each at least 1). Twin of types/layout.ts MAX_TILES_LIMIT.

@@ -1,4 +1,4 @@
-import type { ItemSize, LayoutDoc, NoteShape } from './layout';
+import type { ItemSize, LayoutDoc, NotePin, NoteShape, NoteTape, PinMetal } from './layout';
 // Type definitions matching the backend models. Dashboards themselves are the
 // v3 tree (types/layout.ts); the types here are the shared leaf shapes.
 
@@ -77,6 +77,16 @@ export interface Entry {
   textColor?: 'auto' | 'light' | 'dark';
   /** A note's shape (Task 108; notes only, the server refuses it on any other tile). Missing = Plain. */
   shape?: NoteShape;
+  /**
+   * A Pinned note's pin, its colour (push, round and flat pins; a colour as `color` has it) and a Thumbtack's
+   * metal (Task 111; notes only, the server refuses them on any other tile). Missing = a red Push pin, a
+   * Brass thumbtack. Kept when the note is given another shape, so switching back keeps the choice.
+   */
+  pin?: NotePin;
+  pinColor?: string;
+  pinMetal?: PinMetal;
+  /** Where a Taped note's tape goes (Task 111; notes only). Missing = Top. Kept as `pin` is. */
+  tape?: NoteTape;
   order: number;
   showStatus?: boolean;
 }

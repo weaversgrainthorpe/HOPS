@@ -1,5 +1,6 @@
+import { PIN_RED } from '$lib/constants/colors';
 import type {
-  Container, FolderNode, FolderShape, ItemSize, LayoutNode, LayoutTab, NoteShape, PlacedNode, Placement, TabPosition
+  Container, FolderNode, FolderShape, ItemSize, LayoutNode, LayoutTab, NotePin, NoteShape, NoteTape, PinMetal, PlacedNode, Placement, TabPosition
 } from '../types/layout';
 
 /**
@@ -434,6 +435,32 @@ export function isNoteShape(v: unknown): v is NoteShape {
  */
 export function noteShapeOf(v: unknown): NoteShape {
   return isNoteShape(v) ? v : 'plain';
+}
+
+/** A Pinned note's pins, in the picker's order: Push pin first (the default). Twin of configdoc.NotePins. */
+export const NOTE_PINS: readonly NotePin[] = ['push', 'round', 'flat', 'tack'];
+/** A Thumbtack's metals: Brass first (the default). Twin of configdoc.PinMetals. */
+export const PIN_METALS: readonly PinMetal[] = ['brass', 'silver'];
+/** Where a Taped note's tape goes: Top first (the default). Twin of configdoc.NoteTapes. */
+export const NOTE_TAPES: readonly NoteTape[] = ['top', 'top-corners', 'corners'];
+/** A pin's colour when none is chosen: the colour picker's Red. */
+export const PIN_DEFAULT_COLOUR = PIN_RED;
+
+/** The pin a Pinned note is drawn with: its own, or Push pin when missing or unknown. */
+export function notePinOf(v: unknown): NotePin {
+  return typeof v === 'string' && (NOTE_PINS as readonly string[]).includes(v) ? (v as NotePin) : 'push';
+}
+/** A Thumbtack's metal: its own, or Brass when missing or unknown. */
+export function pinMetalOf(v: unknown): PinMetal {
+  return v === 'silver' ? 'silver' : 'brass';
+}
+/** Where a Taped note's tape goes: its own, or Top when missing or unknown. */
+export function noteTapeOf(v: unknown): NoteTape {
+  return typeof v === 'string' && (NOTE_TAPES as readonly string[]).includes(v) ? (v as NoteTape) : 'top';
+}
+/** A pin's colour: its own when it is a #rgb or #rrggbb colour (as the colour picker makes), else red. */
+export function pinColourOf(v: unknown): string {
+  return typeof v === 'string' && /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(v) ? v : PIN_DEFAULT_COLOUR;
 }
 
 /**

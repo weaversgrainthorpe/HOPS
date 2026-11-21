@@ -9,14 +9,19 @@
   import { PREVIEW_CARD, PREVIEW_EDGE } from './LookPreview.svelte';
   import { notePaperColour } from '$lib/layout/noteShapePaths';
   import { textColourOn } from '$lib/utils/colorContrast';
-  import type { NoteShape } from '$lib/types/layout';
+  import type { NotePin, NoteShape, NoteTape, PinMetal } from '$lib/types/layout';
 
   interface Props {
     shape: NoteShape;
     color?: string;
     textColor?: 'auto' | 'light' | 'dark';
+    /** A Pinned note's pin and a Taped note's tape (Task 111): the pin and tape pickers show each choice. */
+    pin?: NotePin;
+    pinColor?: string;
+    pinMetal?: PinMetal;
+    tape?: NoteTape;
   }
-  let { shape, color, textColor }: Props = $props();
+  let { shape, color, textColor, pin, pinColor, pinMetal, tape }: Props = $props();
 
   const W = 72;
   const H = 56;
@@ -31,10 +36,10 @@
     {#if shape === 'plain'}
       <span class="plain" style:background-color={paper}></span>
     {:else}
-      <NoteShapeView {shape} {paper} widthPx={W} heightPx={H} headPx={14} linePx={9} />
+      <NoteShapeView {shape} {paper} widthPx={W} heightPx={H} headPx={14} linePx={9} {pin} {pinColor} {pinMetal} {tape} />
     {/if}
     <!-- Two lines standing for the note's text, in its text colour, inside the shape's room. -->
-    <span class="lines" data-shape={shape} style:color={text.themed ? undefined : text.text}>
+    <span class="lines" data-shape={shape} data-tape={shape === 'taped' ? (tape ?? 'top') : undefined} style:color={text.themed ? undefined : text.text}>
       <span class="line head"></span>
       <span class="line"></span>
     </span>
@@ -75,7 +80,12 @@
     gap: 5px;
   }
   .lines[data-shape='pinned'] {
-    top: 14px;
+    top: 25px;
+  }
+  .lines[data-tape='top-corners'],
+  .lines[data-tape='corners'] {
+    left: 13px;
+    right: 13px;
   }
   .lines[data-shape='taped'] {
     top: 13px;
