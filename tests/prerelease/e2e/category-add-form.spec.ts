@@ -1,9 +1,9 @@
 import { test, expect, type Page, type Locator, type TestInfo } from './fixtures';
 
 // Task 85 (owner, 2026-11-19): "Add a category" is one row, the Name box on the left (filling the space)
-// and Add category on the right; on a narrow width the button wraps under the box, full width. It is
+// and Add category on the right; on a narrow width (a box under 14rem) the button wraps under the box, full width. It is
 // never clipped, wherever the form is drawn: the Manage categories dialog of the three Settings pages
-// (Task 96, opened here by its address, ?manage=categories) at desktop width and at 481 px, the narrowest
+// (Task 96, opened here by its address, ?manage=categories) at desktop width and at 720 px, the narrowest
 // Settings
 // (the pickers have no add form since Task 90: picker-uploads.spec.ts). Each check measures the drawn
 // boxes and attaches a screenshot of the form.
@@ -51,7 +51,7 @@ const PAGES = [
   ['/settings/discovery/detectors', 'Discovery categories']
 ] as const;
 
-test('Settings pages: Add a category is one row at desktop width and at 481 px, never clipped', async ({ page }, testInfo) => {
+test('Settings pages: Add a category is one row at desktop width and at 720 px, never clipped', async ({ page }, testInfo) => {
   for (const [path, title] of PAGES) {
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.goto(`${path}?manage=categories`);
@@ -59,9 +59,9 @@ test('Settings pages: Add a category is one row at desktop width and at 481 px, 
     const form = dlg.locator('[data-category-add-form]');
     await expect(form).toBeVisible();
     await formFits(page, form, testInfo, `${path} desktop`, false);
-    await page.setViewportSize({ width: 481, height: 667 });
-    // 481 px, the narrowest Settings (a phone shows a panel instead, Task 92): inside the dialog the box
-    // would be under 14rem beside the button, so the button wraps under it, full width, never clipped.
-    await formFits(page, form, testInfo, `${path} 481px`, true);
+    await page.setViewportSize({ width: 720, height: 667 });
+    // 720 px, the narrowest Settings (narrower shows a panel instead, Task 109): the dialog still has room for
+    // one row, never clipped. (The wrap under the box, for a box under 14rem, no longer arises in Settings.)
+    await formFits(page, form, testInfo, `${path} 720px`, false);
   }
 });

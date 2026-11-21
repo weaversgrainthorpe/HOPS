@@ -29,6 +29,8 @@ import { confirmModalState, closeConfirmModal } from './confirmModal';
 import { updateNode } from '$lib/editor/treeOps';
 import type { LayoutNode } from '$lib/types/layout';
 import { config, layoutStale } from './config';
+import { showsAdminOnly } from './viewerVisible';
+import { EDIT_QUERY } from './phoneScreen';
 import { toast } from './toast';
 import Dashboard from '$lib/components/Dashboard.svelte';
 import type { Config } from '$lib/types';
@@ -48,7 +50,7 @@ const flush = async () => {
 };
 
 // A screen that can change while the page is open (a phone turned upright, a window dragged narrow).
-const screenIs = { narrow: false, coarse: false };
+const screenIs = { narrow: false, coarse: false, tooNarrowToEdit: false };
 const listeners = new Set<() => void>();
 const realMatchMedia = window.matchMedia;
 function installMedia() {
@@ -58,6 +60,7 @@ function installMedia() {
 			get matches() {
 				if (query === '(max-width: 480px)') return screenIs.narrow;
 				if (query === '(max-width: 480px) and (pointer: coarse)') return screenIs.narrow && screenIs.coarse;
+				if (query === '(max-width: 719px)') return screenIs.tooNarrowToEdit;
 				return false;
 			},
 			addEventListener: (_: string, fn: () => void) => listeners.add(fn),
@@ -65,7 +68,12 @@ function installMedia() {
 		}) as unknown as MediaQueryList) as typeof window.matchMedia;
 }
 function setScreen(narrow: boolean, coarse: boolean) {
-	Object.assign(screenIs, { narrow, coarse });
+	Object.assign(screenIs, { narrow, coarse, tooNarrowToEdit: narrow });
+	for (const fn of [...listeners]) fn();
+}
+/** A window `px` wide (Task 109): the phone query is 480 px and narrower, the editing one 719 px and narrower. */
+function setWidth(px: number, coarse = false) {
+	Object.assign(screenIs, { narrow: px <= 480, coarse, tooNarrowToEdit: px <= 719 });
 	for (const fn of [...listeners]) fn();
 }
 
@@ -83,7 +91,7 @@ beforeEach(() => {
 	logoutMock.mockImplementation(async () => {});
 	resetEditSessionForTests();
 	toast.clear();
-	Object.assign(screenIs, { narrow: false, coarse: false });
+	Object.assign(screenIs, { narrow: false, coarse: false, tooNarrowToEdit: false });
 	listeners.clear();
 	installMedia();
 	editMode.set(false);
@@ -304,5 +312,91 @@ describe('the edit toolbar', () => {
 		setScreen(true, false);
 		await tick();
 		expect(screen.queryByRole('toolbar', { name: 'Editing' })).toBeNull();
+	});
+});
+
+// Task 109 (owner ruling 2026-11-21): editing and Settings need a window at least 720 px wide. At 481–719 px you
+// stay signed in (touch or not) and see everything, Admin only dashboards included, but can't edit.
+describe('a window narrower than 720 px (600 px)', () => {
+	it('EDIT_QUERY is 719 px and narrower', () => {
+		expect(EDIT_QUERY).toBe('(max-width: 719px)');
+	});
+
+	for (const coarse of [false, true]) {
+		it(`${coarse ? 'a touch screen' : 'a computer window'}: never signed out, and editing can't start`, async () => {
+			setWidth(600, coarse);
+			isAuthenticated.set(true);
+			stop = initNarrowScreenWatcher();
+			await flush();
+			expect(logoutMock).not.toHaveBeenCalled();
+			expect(get(isAuthenticated)).toBe(true);
+			expect(messages()).toEqual([]);
+			expect(await enableEditMode()).toBe(false);
+			expect(get(editMode)).toBe(false);
+		});
+	}
+
+	it('turning from 1000 to 600 px while editing asks the save question once; narrowing further asks nothing more', async () => {
+		setWidth(1000);
+		isAuthenticated.set(true);
+		begin('d1');
+		editMode.set(true);
+		makeDirty();
+		stop = initNarrowScreenWatcher();
+		await flush();
+		expect(get(confirmModalState).isOpen).toBe(false);
+		setWidth(600);
+		await flush();
+		expect(get(confirmModalState).isOpen).toBe(true);
+		closeConfirmModal(false); // Keep editing
+		await flush();
+		expect(get(editMode)).toBe(true);
+		setWidth(560);
+		await flush();
+		setWidth(400);
+		await flush();
+		expect(get(confirmModalState).isOpen, 'asked once').toBe(false);
+		expect(get(editMode)).toBe(true);
+		expect(get(isAuthenticated)).toBe(true);
+	});
+
+	it('the edit toolbar is absent at 600 px and back at 800 px', async () => {
+		class FakeRO { observe() {} unobserve() {} disconnect() {} }
+		vi.stubGlobal('ResizeObserver', FakeRO);
+		try {
+			setWidth(600);
+			isAuthenticated.set(true);
+			begin('d1');
+			editMode.set(true);
+			render(Dashboard, { dashboard: dash });
+			await tick();
+			expect(screen.queryByRole('toolbar', { name: 'Editing' })).toBeNull();
+			setWidth(800);
+			await tick();
+			expect(screen.getByRole('toolbar', { name: 'Editing' })).toBeTruthy();
+		} finally {
+			vi.unstubAllGlobals();
+		}
+	});
+
+	it('Admin only dashboards stay shown to a signed-in admin at 600 px; a phone (400 px) still leaves them out', () => {
+		isAuthenticated.set(true);
+		setWidth(600);
+		expect(get(showsAdminOnly)).toBe(true);
+		setWidth(400);
+		expect(get(showsAdminOnly)).toBe(false);
+	});
+});
+
+describe('a window 720 px wide or wider (800 px): as before', () => {
+	it('editing starts, and nothing is asked or signed out', async () => {
+		setWidth(800, true);
+		isAuthenticated.set(true);
+		stop = initNarrowScreenWatcher();
+		await flush();
+		expect(await enableEditMode()).toBe(true);
+		expect(get(editMode)).toBe(true);
+		expect(logoutMock).not.toHaveBeenCalled();
+		expect(get(confirmModalState).isOpen).toBe(false);
 	});
 });

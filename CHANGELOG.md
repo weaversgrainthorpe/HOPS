@@ -453,8 +453,12 @@ picker and message in HOPS look and read the same.
   right.
 - **Sliders** are compact, with a word at each end and a hint close to the
   track, and every background option says what it does.
-- **In a narrow window** the edit toolbar folds to icons and keeps **Save**
-  in view.
+- **Editing and Settings need a window at least 720 pixels wide.** In a
+  narrower window you stay signed in and see every dashboard, Admin only
+  ones included; the pencil and the gear are hidden, and the top bar says
+  *To edit or open Settings, make this window at least 720 px wide.* when
+  you point at or tab to the greyed-out button in the pencil's place. An
+  iPad mini held upright can still edit.
 
 ### Fixed
 

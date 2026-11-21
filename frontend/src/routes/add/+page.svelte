@@ -26,7 +26,7 @@
   import { goto, afterNavigate } from '$app/navigation';
   import LoginDialog from '$lib/components/LoginDialog.svelte';
   import NeedsBiggerScreen from '$lib/components/NeedsBiggerScreen.svelte';
-  import { phoneScreen } from '$lib/stores/phoneScreen';
+  import { phoneScreen, editTooNarrow } from '$lib/stores/phoneScreen';
   import SessionCheckNotice from '$lib/components/SessionCheckNotice.svelte';
   import { isAuthenticated, authChecked, sessionUnsettled, mustChangePassword } from '$lib/stores/auth';
   import {
@@ -138,8 +138,9 @@
     if (folderId && !folders.some((f) => f.id === folderId)) folderId = '';
   });
 
-  // A narrow screen shows the bigger-screen panel instead (Task 92): nothing behind it is loaded.
-  const ready = $derived($authChecked && $isAuthenticated && !$mustChangePassword && !$phoneScreen);
+  // Narrower than 720 px (Task 109; a phone, Task 92, is inside that), the bigger-screen panel shows
+  // instead: nothing behind it is loaded.
+  const ready = $derived($authChecked && $isAuthenticated && !$mustChangePassword && !$editTooNarrow);
   // The session check couldn't say: Sign in on its notice opens the dialog anyway.
   let signInAnyway = $state(false);
 
@@ -465,9 +466,15 @@
   <title>Add to HOPS</title>
 </svelte:head>
 
-{#if $phoneScreen}
-  <!-- A narrow screen (480 px and narrower) shows dashboards only (Task 92): no adding, and no sign-in. -->
-  <NeedsBiggerScreen text="Adding a page to HOPS needs a bigger screen. Open HOPS on a tablet or computer to change things." onBack={() => void goto(cameFrom ?? '/')} />
+{#if $editTooNarrow}
+  <!-- Adding is editing: it needs a window at least 720 px wide (Task 109), with no sign-in here. A phone
+       (480 px and narrower) shows dashboards only (Task 92) and keeps its own words. -->
+  <NeedsBiggerScreen
+    text={$phoneScreen
+      ? 'Adding a page to HOPS needs a bigger screen. Open HOPS on a tablet or computer to change things.'
+      : 'To add a page to HOPS, make this window at least 720 px wide.'}
+    onBack={() => void goto(cameFrom ?? '/')}
+  />
 {:else}
 <main class="add-page">
   <section class="card" aria-labelledby="add-title">
@@ -579,7 +586,7 @@
 </main>
 {/if}
 
-{#if $authChecked && !$isAuthenticated && (!$sessionUnsettled || signInAnyway) && !$phoneScreen}
+{#if $authChecked && !$isAuthenticated && (!$sessionUnsettled || signInAnyway) && !$editTooNarrow}
   <LoginDialog intro="Sign in to add this page to HOPS." onSuccess={() => {}} onCancel={() => ($sessionUnsettled ? (signInAnyway = false) : leave())} />
 {/if}
 

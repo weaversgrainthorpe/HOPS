@@ -192,7 +192,7 @@ test.describe('the header', () => {
     });
   }
 
-  test('phones (375) keep the existing hiding rules; tablets (481–1100) never scroll sideways either', async ({ page, context }) => {
+  test('phones (375) keep the existing hiding rules; tablets (720–1100, the widths that edit) never scroll sideways either', async ({ page, context }) => {
     // 64 widths x (resize, settle, open and close the switcher): a long walk that a busy machine
     // (the full suite under load) can't fit in the default 30 s. The checks at each width are unchanged.
     test.setTimeout(120_000);
@@ -221,7 +221,7 @@ test.describe('the header', () => {
           await page.getByRole('button', { name: 'Enter edit mode' }).click();
           await expect(page.getByRole('toolbar', { name: 'Editing' })).toBeVisible();
         }
-        for (let width = 1100; width >= 481; width -= 41) {
+        for (let width = 1100; width >= 720; width -= 41) {
           await setUsableWidth(page, width, 800);
           await headerHolds(page, all);
           await expect(page.getByRole('link', { name: 'Settings' }), `gear at ${width}`).toBeVisible();

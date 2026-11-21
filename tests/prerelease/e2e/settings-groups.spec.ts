@@ -132,16 +132,21 @@ test.describe('global settings groups', () => {
   });
 
   // Task 92 (and Task 106's phone width): a phone is 480 px and narrower, and shows dashboards only — Settings says
-  // it needs a bigger screen there (no chip row to reach). At 481 px the groups are the sidebar's sub-list, as on a
-  // wider screen, and the page never scrolls sideways.
-  test('phone (480): Settings says it needs a bigger screen; 481: the groups are the sidebar\'s, no chip row', async ({ page }) => {
+  // it needs a bigger screen there (no chip row to reach). Task 109: narrower than 720 px Settings says to widen the
+  // window. At 720 px the groups are the sidebar's sub-list, as on a wider screen, and the page never scrolls sideways.
+  test('phone (480): Settings says it needs a bigger screen; 600: make the window at least 720 px wide; 720: the groups are the sidebar\'s, no chip row', async ({ page }) => {
     await page.setViewportSize({ width: 480, height: 844 });
     await page.goto('/settings/global');
     await expect(page.getByText('Settings needs a bigger screen.', { exact: false })).toBeVisible({ timeout: 10_000 });
     await expect(heading(page, 'Server')).toBeHidden();
     await expect(chips(page)).toBeHidden();
 
-    await page.setViewportSize({ width: 481, height: 844 });
+    await page.setViewportSize({ width: 600, height: 844 });
+    await expect(page.getByTestId('needs-bigger-screen')).toContainText('To edit or open Settings, make this window at least 720 px wide.');
+    await expect(heading(page, 'Server')).toBeHidden();
+    await expect(chips(page)).toBeHidden();
+
+    await page.setViewportSize({ width: 720, height: 844 });
     await open(page);
     await expect(chips(page)).toBeHidden();
     await expect(subList(page)).toBeVisible();

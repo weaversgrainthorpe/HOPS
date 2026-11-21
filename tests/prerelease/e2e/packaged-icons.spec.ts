@@ -133,8 +133,8 @@ test.describe('Settings › Icons › Built-in icons', () => {
 		await page.evaluate(() => localStorage.removeItem('hops-rows-per-page:settings-icons-packaged'));
 	});
 
-	test('a thumbnail opens a larger preview, an overlay that stays on screen at 481 px; Escape closes it', async ({ page }) => {
-		await page.setViewportSize({ width: 481, height: 740 });
+	test('a thumbnail opens a larger preview, an overlay that stays on screen at 720 px (the narrowest Settings); Escape closes it', async ({ page }) => {
+		await page.setViewportSize({ width: 720, height: 740 });
 		await openIcons(page);
 		await search(page).fill('plex');
 		const thumb = cardOf(page, 'dashboard:plex').getByRole('button', { name: /^Preview / });
@@ -146,7 +146,7 @@ test.describe('Settings › Icons › Built-in icons', () => {
 		await expect(pop).toContainText('Dashboard Icons');
 		const box = (await pop.boundingBox())!;
 		expect(box.x).toBeGreaterThanOrEqual(0);
-		expect(box.x + box.width).toBeLessThanOrEqual(481);
+		expect(box.x + box.width).toBeLessThanOrEqual(720);
 		expect(box.width).toBeGreaterThanOrEqual(160);
 		// An overlay: the page neither grows nor scrolls sideways.
 		expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(before);
@@ -357,8 +357,8 @@ test.describe('Settings › Icons › Built-in icons', () => {
 		await expect(page.getByRole('alert').filter({ hasText: "Couldn't load the Dashboard Icons list" })).toBeVisible();
 	});
 
-	test('phone width: no sideways scrolling', async ({ page }) => {
-		await page.setViewportSize({ width: 481, height: 844 });
+	test('the narrowest Settings width (720 px): no sideways scrolling', async ({ page }) => {
+		await page.setViewportSize({ width: 720, height: 844 });
 		await openIcons(page);
 		await search(page).fill('plex');
 		await expect(cardOf(page, 'dashboard:plex')).toBeVisible();

@@ -14,7 +14,7 @@
   import { awayMode, setAway } from '$lib/stores/awayMode';
   import { dashboardHasAway } from '$lib/utils/tileUrl';
   import { isInstalledApp } from '$lib/utils/installedApp';
-  import { phoneScreen } from '$lib/stores/phoneScreen';
+  import { phoneScreen, editTooNarrow, EDIT_TOO_NARROW_TEXT } from '$lib/stores/phoneScreen';
   import Icon from '@iconify/svelte';
   import ThemePickerModal from './admin/ThemePickerModal.svelte';
   import ExportModal from './admin/ExportModal.svelte';
@@ -87,6 +87,10 @@
   // A narrow screen (480 px and narrower, Task 92): dashboards only, so no gear, no sign in or out, no Edit
   // and no Export; ☰ holds Text size, Theme, Help and About.
   const phone = $derived($phoneScreen);
+  // A window narrower than 720 px (Task 109) can't edit or open Settings: no gear, no Export, and signed in,
+  // a quiet note in the pencil's place saying how to get them back (EDIT_TOO_NARROW_TEXT). Signed out, the
+  // pencil stays, as the way to sign in (the note shows once signed in). The phone width is inside this.
+  const tooNarrow = $derived($editTooNarrow);
   // The page the sign-in dialog was opened on (null: closed). The dialog belongs to that page:
   // navigating anywhere else (Back, a link, /settings with its own dialog) closes it, so it can
   // never sign in to edit a different dashboard or stack on Settings' own sign-in dialog.
@@ -106,10 +110,13 @@
   // settle counts as a way in still needed, and a session that ended mid-edit keeps its pencil,
   // the way out of edit mode.
   let buttonsHidden = $derived($signedOutButtonsHidden && !$isAuthenticated && !$sessionUnsettled);
-  let showPencil = $derived(isDashboardPage && (!buttonsHidden || $editMode));
+  let showPencil = $derived(isDashboardPage && (!buttonsHidden || $editMode) && !(tooNarrow && $isAuthenticated));
+  // Signed in on a window too narrow to edit: the note, in the pencil's place (on a dashboard, where the
+  // pencil would be, and in Settings, which shows the same words as its page).
+  let showTooNarrowNote = $derived(isDashboardPage && tooNarrow && $isAuthenticated);
   // An installed app has no address bar, so /settings can't be typed there: its gear always stays.
   const installedApp = isInstalledApp();
-  let showGear = $derived(!buttonsHidden || installedApp);
+  let showGear = $derived((!buttonsHidden || installedApp) && !tooNarrow);
 
   // The pencil is on every dashboard page. Logged out, it signs in first, in
   // place (no trip to the admin page), then starts editing this dashboard.
@@ -729,7 +736,7 @@
         </span>
       </button>
 
-      {#if $editMode && isDashboardPage}
+      {#if $editMode && isDashboardPage && !tooNarrow}
         <button onclick={() => showExport = true} class="export-btn" title="Export dashboards (all, or one)" aria-label="Export dashboards">
           <span class="icon-wrapper">
             <Icon icon="mdi:export" width="32" height="32" />
@@ -744,8 +751,8 @@
           class:active={$editMode}
           aria-disabled={$editEntry?.busy === true}
           aria-busy={$editEntry?.busy === true}
-          title={$editEntry?.busy ? "Loading the other dashboards…" : $editMode ? "Exit edit mode" : $isAuthenticated ? "Enter edit mode" : "Sign in to edit this dashboard"}
-          aria-label={$editMode ? "Exit edit mode" : "Enter edit mode"}
+          title={$editEntry?.busy ? "Loading the other dashboards…" : $editMode ? "Exit edit mode" : $isAuthenticated ? "Enter edit mode" : tooNarrow ? "Sign in" : "Sign in to edit this dashboard"}
+          aria-label={$editMode ? "Exit edit mode" : !$isAuthenticated && tooNarrow ? "Sign in" : "Enter edit mode"}
         >
           {#if $editEntry?.busy}
             <Icon icon="mdi:loading" width="32" height="32" class="spin" />
@@ -755,6 +762,22 @@
           {#if $editMode}
             <span class="edit-label">Editing</span>
           {/if}
+        </button>
+      {/if}
+
+      {#if showTooNarrowNote}
+        <!-- Too narrow to edit (Task 109): a disabled control with its reason as its hover name (rulebook 18),
+             in the pencil's place. Focusable, so keyboard and screen-reader users get the same words; it does
+             nothing when pressed, and never pops anything up. -->
+        <button
+          type="button"
+          class="edit-too-narrow"
+          data-testid="edit-too-narrow"
+          aria-disabled="true"
+          title={EDIT_TOO_NARROW_TEXT}
+          aria-label={EDIT_TOO_NARROW_TEXT}
+        >
+          <Icon icon="mdi:arrow-expand-horizontal" width="32" height="32" />
         </button>
       {/if}
 
@@ -1042,7 +1065,7 @@
     flex: 1 1 0;
   }
 
-  .search-btn, .theme-toggle, .admin-link, .edit-toggle, .export-btn, .help-btn, .about-btn, .nav-menu-btn {
+  .search-btn, .theme-toggle, .admin-link, .edit-toggle, .edit-too-narrow, .export-btn, .help-btn, .about-btn, .nav-menu-btn {
     display: flex;
     align-items: center;
     justify-content: center;
@@ -1084,6 +1107,13 @@
   .edit-toggle[aria-disabled='true'] {
     opacity: var(--disabled-opacity);
     cursor: progress;
+  }
+
+  /* Too narrow to edit (Task 109): a disabled control (rulebook 18) that says why on hover and focus. A
+     disabled button never changes on hover. */
+  .edit-too-narrow {
+    opacity: var(--disabled-opacity);
+    cursor: default;
   }
 
   .edit-toggle.active {
@@ -1396,6 +1426,7 @@
   .c4 .export-btn,
   .c4 .help-btn,
   .c4 .about-btn,
+  .c4 .edit-too-narrow,
   .c4 .nav-menu-btn {
     width: 40px;
     height: 40px;

@@ -1,15 +1,17 @@
 import { derived } from 'svelte/store';
-import { phoneScreen, touchPhone, TOUCH_PHONE_QUERY } from './phoneScreen';
+import { phoneScreen, touchPhone, editTooNarrow, TOUCH_PHONE_QUERY } from './phoneScreen';
 import { isAuthenticated, signOutPhone } from './auth';
 import { editMode, disableEditMode } from './editMode';
 
-// A narrow screen (480 px and narrower) shows dashboards only (Task 92, owner ruling 2026-11-20):
-//  - a touch phone with a session is signed out (signOutPhone: the logout call, then one message; a draft
-//    being edited is parked, as when a session ends);
-//  - a narrow window on a computer keeps its session, but edit mode ends the way Stop editing ends it (with
-//    unsaved changes, its Save / Discard / Keep editing question). Asked once each time the screen turns
-//    narrow: Keep editing leaves the draft as it is, and widening the window shows the editor again.
-// Editing can't start on a narrow screen (enableEditMode), and the edit toolbar never shows there.
+// Two widths (owner rulings 2026-11-20, Task 92, and 2026-11-21, Task 109):
+//  - a phone (480 px and narrower) shows dashboards only: a touch phone with a session is signed out
+//    (signOutPhone: the logout call, then one message; a draft being edited is parked, as when a session
+//    ends). Only there: a touch screen wider than that keeps its session;
+//  - editing needs a window at least 720 px wide: any narrower window (a phone, or 481–719 px, touch or
+//    not) keeps its session, but edit mode ends the way Stop editing ends it (with unsaved changes, its
+//    Save / Discard / Keep editing question). Asked once each time the window turns too narrow to edit:
+//    Keep editing leaves the draft as it is, and widening the window shows the editor again.
+// Editing can't start below 720 px (enableEditMode), and the edit toolbar never shows there.
 // Its own file, like editModeIdleWatcher, so auth and editMode don't import each other through it.
 
 /** Touch, read live: turning a phone upright changes the narrow and the touch query one after the other, and
@@ -30,10 +32,10 @@ let askedWhileNarrow = false;
 export function initNarrowScreenWatcher(): () => void {
   if (started) return () => {};
   started = true;
-  const stop = derived([phoneScreen, touchPhone, isAuthenticated, editMode], (v) => v).subscribe(
-    ([narrow, , signedIn, editing]) => {
-      const touch = narrow && touchNow();
-      if (!narrow) {
+  const stop = derived([phoneScreen, touchPhone, editTooNarrow, isAuthenticated, editMode], (v) => v).subscribe(
+    ([phone, , tooNarrow, signedIn, editing]) => {
+      const touch = phone && touchNow();
+      if (!tooNarrow) {
         askedWhileNarrow = false;
         return;
       }

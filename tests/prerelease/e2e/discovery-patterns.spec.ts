@@ -110,8 +110,8 @@ test('a valid body-pattern detector saves and the API returns its pattern', asyn
 
 // Task 68 (task-67-row-mark.png): each detector's buttons are inside the table and fully visible at
 // 1024 to 1920 px (on their own line under the row, as Discovery's results), and on the narrowest Settings
-// screen too (481 px: at 480 px and narrower Settings needs a bigger screen, Task 92).
-for (const width of [481, 1024, 1280, 1920]) {
+// screen too (720 px: narrower, Settings says to widen the window, Task 109).
+for (const width of [720, 1024, 1280, 1920]) {
   test(`the detectors' row buttons are inside the table at ${width} px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await page.goto(PAGE);

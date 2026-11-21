@@ -377,19 +377,19 @@ test('the Dashboards list orders the dashboards like Tab order: moves are unsave
   }
 });
 
-test('phone (481 px): the Dashboards list moves dashboards without scrolling sideways', async ({ page }) => {
+test('the narrowest Settings (720 px): the Dashboards list moves dashboards without scrolling sideways', async ({ page }) => {
   const a = uniqueName('Phone A');
   const b = uniqueName('Phone B');
   await createDashboardViaUI(page, a, undefined, made);
   await createDashboardViaUI(page, b, undefined, made);
-  await page.setViewportSize({ width: 481, height: 780 });
+  await page.setViewportSize({ width: 720, height: 780 });
   await openSettings(page);
   for (const move of ['to the top', 'up', 'down', 'to the bottom']) {
     const box = (await page.getByRole('button', { name: `Move ${b} ${move}` }).boundingBox())!;
     expect(box.width, move).toBeGreaterThanOrEqual(44);
-    expect(box.x + box.width, move).toBeLessThanOrEqual(481);
+    expect(box.x + box.width, move).toBeLessThanOrEqual(720);
   }
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(481);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(720);
   await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeVisible();
 });
 

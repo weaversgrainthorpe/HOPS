@@ -148,9 +148,9 @@ async function makeDirty(page: Page) {
 
 for (const viewport of [
   { label: 'desktop', size: { width: 1280, height: 800 } },
-  // The touch layout (a stacked tab, under 768 px), still wide enough for the pencil (hidden at 480 px
-  // and under; the phone-width case is the idle-timeout test below).
-  { label: 'touch layout', size: { width: 600, height: 900 } }
+  // The touch layout (a stacked tab, under 768 px), still wide enough for the pencil (hidden under 720 px,
+  // Task 109; the narrowest-width case is the idle-timeout test below).
+  { label: 'touch layout', size: { width: 720, height: 900 } }
 ]) {
   test.describe(`edit mode keeps your place (${viewport.label})`, () => {
     test.use({ viewport: viewport.size });
@@ -255,10 +255,10 @@ for (const viewport of [
   });
 }
 
-test.describe('edit mode keeps your place (phone width)', () => {
-  test.use({ viewport: { width: 600, height: 900 } });
+test.describe('edit mode keeps your place (the narrowest window that edits)', () => {
+  test.use({ viewport: { width: 720, height: 900 } });
 
-  // The narrowest screen that edits (481 px: a phone, 480 px and under, shows dashboards only, Task 92): edit
+  // The narrowest window that edits (720 px: narrower windows can't edit, Task 109): edit
   // mode started on a wider screen ends there by the idle timeout, which must keep the place too.
   test('the idle timeout on the narrowest editing screen keeps the tile where it was', async ({ page, context }) => {
     await page.clock.install();
@@ -266,7 +266,7 @@ test.describe('edit mode keeps your place (phone width)', () => {
     await page.goto(f.path);
     await expect(node(page, f.id('target'))).toBeVisible();
     await enterEdit(page);
-    await page.setViewportSize({ width: 481, height: 844 });
+    await page.setViewportSize({ width: 720, height: 844 });
     await flourishesDone(page);
     await page.evaluate((sel) => {
       const el = document.querySelector(sel)!;
@@ -276,7 +276,7 @@ test.describe('edit mode keeps your place (phone width)', () => {
     const before = await targetTop(page, f);
     await page.clock.fastForward('16:00');
     await expect(toolbar(page)).toHaveCount(0);
-    await expectInPlace(page, f, before, 'the idle timeout at 481 px');
+    await expectInPlace(page, f, before, 'the idle timeout at 720 px');
   });
 });
 
@@ -284,10 +284,10 @@ test.describe('edit mode keeps your place (phone width)', () => {
 //
 // "Keep the tabs and Recently used at the top while scrolling" (On by default): scrolled down, the stuck
 // tabs, the stuck Recently used row (a tall screen) and the tile under your eyes stay exactly where they
-// are as edit mode turns on and off. 600 x 667 is a short screen (only the tabs stick) with the pencil.
+// are as edit mode turns on and off. 720 x 667 is a short screen (only the tabs stick) with the pencil.
 
 test.describe('edit mode on or off moves nothing with the tabs kept at the top', () => {
-  for (const size of [{ width: 1920, height: 1080 }, { width: 600, height: 667 }]) {
+  for (const size of [{ width: 1920, height: 1080 }, { width: 720, height: 667 }]) {
     test(`${size.width}x${size.height}: the stuck bars and the tile keep their place`, async ({ page, context }) => {
       await page.setViewportSize(size);
       await setSetting(page, 'display.sticky_bars', 'true');
@@ -434,8 +434,8 @@ test.describe('edit mode on or off moves nothing sideways', () => {
     { label: '1440 px', size: { width: 1440, height: 900 } },
     { label: '1280 px', size: { width: 1280, height: 900 } },
     { label: '1024 px', size: { width: 1024, height: 900 } },
-    // The touch layout (a stacked tab, under 768 px), wide enough for the pencil.
-    { label: 'touch layout 600 px', size: { width: 600, height: 900 } }
+    // The touch layout (a stacked tab, under 768 px), wide enough for the pencil (720 px and wider, Task 109).
+    { label: 'touch layout 720 px', size: { width: 720, height: 900 } }
   ]) {
     for (const tall of [true, false]) {
       const kind = tall ? 'a dashboard that scrolls' : 'a dashboard that scrolls only in edit mode';

@@ -458,12 +458,12 @@ test.describe('multi-select on a computer', () => {
   });
 });
 
-test.describe('multi-select on a 481 x 844 touch screen (the narrowest that edits)', () => {
-  // A phone (480 px and narrower) shows dashboards only (Task 92), so this is the narrowest touch screen that
-  // edits: editing starts on a wider touch screen and the window is then narrowed to 481 x 844, still editing.
+test.describe('multi-select on a 720 x 844 touch screen (the narrowest that edits)', () => {
+  // A window narrower than 720 px can't edit (Task 109), so this is the narrowest touch screen that
+  // edits: editing starts on a wider touch screen and the window is then narrowed to 720 x 844, still editing.
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 820, height: 1180 } });
 
-  test('481x844 touch: tick boxes visible, the bar scrolls sideways without moving tiles or covering row 1, tap tick toggles', async ({ page, context }) => {
+  test('720x844 touch: tick boxes visible, the bar scrolls sideways without moving tiles or covering row 1, tap tick toggles', async ({ page, context }) => {
     // The bar is one row, at most 28px tall, that scrolls sideways; it covers nothing of the first
     // row and takes no layout room, so nothing moves under the finger.
     const f = await importDash(page, context, 'Phone', (id) => [
@@ -476,7 +476,7 @@ test.describe('multi-select on a 481 x 844 touch screen (the narrowest that edit
     expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true);
     await page.getByRole('button', { name: 'Enter edit mode' }).tap();
     await expect(editBar(page)).toBeVisible();
-    await page.setViewportSize({ width: 481, height: 844 });
+    await page.setViewportSize({ width: 720, height: 844 });
     await expect(editBar(page)).toBeVisible();
     await expect(node(page, f.id('a'))).toBeVisible();
 
@@ -533,7 +533,7 @@ test.describe('multi-select on a 481 x 844 touch screen (the narrowest that edit
     await selectionBar(page).evaluate((el) => { el.scrollLeft = el.scrollWidth; });
     const clear = selectionBar(page).getByRole('button', { name: 'Clear (Esc)' });
     const cb = await box(clear);
-    expect(cb.x + cb.width).toBeLessThanOrEqual(481 + 0.5);
+    expect(cb.x + cb.width).toBeLessThanOrEqual(720 + 0.5);
     expect(cb.x).toBeGreaterThanOrEqual(-0.5);
 
     // A second tap on a tick box unticks it; the last one off hides the bar.

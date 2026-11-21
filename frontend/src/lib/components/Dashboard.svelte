@@ -23,7 +23,7 @@
   import { sizeOf } from '$lib/layout/geometry';
   import DashboardEditModal from './editor/DashboardEditModal.svelte';
   import EditToolbar from './editor/EditToolbar.svelte';
-  import { phoneScreen } from '$lib/stores/phoneScreen';
+  import { phoneScreen, editTooNarrow, EDIT_TOO_NARROW_TEXT } from '$lib/stores/phoneScreen';
   import SelectionBar from './editor/SelectionBar.svelte';
   import UnknownFieldsNotice from './editor/UnknownFieldsNotice.svelte';
   import EditorDialogs from './editor/EditorDialogs.svelte';
@@ -57,10 +57,10 @@
   // "Recently used" (per browser): every tile opened on this dashboard records here, the row's included.
   setContext<RecentContext>(RECENT_CONTEXT, { record: (tileId) => recordTileOpen(dashboard.id, tileId) });
 
-  // A narrow screen (480 px and narrower) shows dashboards only (Task 92): edit mode still on there (Keep
-  // editing, when a window turned narrow with unsaved changes) shows the dashboard as viewers see it, its
-  // changes kept in the draft until the window is wider again.
-  const editing = $derived($editMode && !$phoneScreen);
+  // Editing needs a window at least 720 px wide (Task 109; a phone, Task 92, is inside that): edit mode
+  // still on in a narrower window (Keep editing, when a window turned narrow with unsaved changes) shows the
+  // dashboard as viewers see it, its changes kept in the draft until the window is wide enough again.
+  const editing = $derived($editMode && !$editTooNarrow);
 
   // Edit mode works on the edit session's DRAFT of this dashboard (Tenet 5):
   // every change below goes through editSession.apply, and nothing is saved
@@ -907,7 +907,7 @@
     {/each}
   </div>
 
-  {#if $editMode && $phoneScreen}
+  {#if $editMode && $editTooNarrow}
     <p class="status-banner boxed tone-info narrow-edit-note" role="status">
       <Icon icon="mdi:information-outline" width="20" />
       Your changes are kept. Widen the window to keep editing.
@@ -976,6 +976,9 @@
       {#if $phoneScreen}
         <!-- A narrow screen has no Settings (Task 92). -->
         <p class="hint">To add tabs, use a tablet or computer.</p>
+      {:else if $editTooNarrow}
+        <!-- Nor has a window narrower than 720 px (Task 109). -->
+        <p class="hint">{EDIT_TOO_NARROW_TEXT}</p>
       {:else}
         <a class="btn btn-primary" href="/settings">Open settings</a>
       {/if}

@@ -241,10 +241,10 @@ test.describe('dead-link report', () => {
 
   // The server keeps the last check (mocked here: a real one would probe the tiles' addresses).
   // Coming back shows it with when it ran; deleted and moved tiles say so; filters narrow the list;
-  // Locate lands on a tile inside a folder and marks it, also at phone width.
-  test('the last check comes back with when it ran, filters narrow it, and Locate works at phone width', async ({ page, context }) => {
+  // Locate lands on a tile inside a folder and marks it, also at the narrowest Settings width (720 px, Task 109).
+  test('the last check comes back with when it ran, filters narrow it, and Locate works at the narrowest Settings width', async ({ page, context }) => {
     const f = await setup(page, context);
-    await page.setViewportSize({ width: 481, height: 844 });
+    await page.setViewportSize({ width: 720, height: 844 });
     const at = new Date(Date.now() - 12 * 60_000).toISOString();
     const row = (id: string, name: string, extra: Record<string, unknown>) => ({
       id, name, url: `https://${name.toLowerCase()}.example.lan/`, dashboardId: f.id('dash'), dashboardPath: f.path, dashboardName: f.name,
@@ -279,18 +279,18 @@ test.describe('dead-link report', () => {
     await expect(box.locator('[data-check-failed]')).toHaveCount(1);
     await box.getByRole('button', { name: 'Clear filters' }).first().click();
     await expect(box.locator('[data-check-failed]')).toHaveCount(3);
-    // The longest button words at the smallest phone width (Task 74 fix round 3): "Turn on status checks
+    // The longest button words at the narrowest Settings width (Task 74 fix round 3; 720 px since Task 109): "Turn on status checks
     // (n, m hidden)" wraps inside the screen rather than pushing the page wider.
-    await page.setViewportSize({ width: 481, height: 800 });
+    await page.setViewportSize({ width: 720, height: 800 });
     await box.getByRole('checkbox', { name: 'Tick all' }).check();
     await box.getByRole('combobox', { name: 'Reason' }).selectOption('http5');
     const watch = box.locator('[data-watch-these]');
     await expect(watch).toHaveText(/Turn on status checks \(\d+, \d+ hidden\)/);
     const wb = (await watch.boundingBox())!;
     expect(wb.x).toBeGreaterThanOrEqual(0);
-    expect(wb.x + wb.width).toBeLessThanOrEqual(481);
+    expect(wb.x + wb.width).toBeLessThanOrEqual(720);
     await box.getByRole('button', { name: 'Clear filters' }).first().click();
-    // No sideways scroll at phone width.
+    // No sideways scroll at the narrowest Settings width.
     // (The page keeps a scrollbar gutter, so innerWidth includes it: compare with clientWidth.)
     const o = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, client: document.documentElement.clientWidth }));
     expect(o.scroll).toBeLessThanOrEqual(o.client);

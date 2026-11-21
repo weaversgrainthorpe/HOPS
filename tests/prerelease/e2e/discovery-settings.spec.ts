@@ -173,14 +173,14 @@ test.describe('Discovery is a normal Settings section', () => {
 		}
 	});
 
-	test('481 px (just wider than a phone): the full layout, the sidebar beside the page, Discovery current on a sub-page', async ({ page }) => {
-		// One phone width, 480 px (owner ruling 2026-11-20, CA3-09): from 481 px Settings has its full layout.
-		await page.setViewportSize({ width: 481, height: 844 });
+	test('720 px (the narrowest Settings, Task 109): the full layout, the sidebar beside the page, Discovery current on a sub-page', async ({ page }) => {
+		// Settings needs a window at least 720 px wide (owner ruling 2026-11-21, Task 109): there it has its full layout.
+		await page.setViewportSize({ width: 720, height: 844 });
 		await page.goto('/settings/discovery/diagnostics');
 		await expectDiscoveryPage(page, /\/settings\/discovery\/diagnostics$/, 'Diagnostics');
 		const menu = (await sidebar(page).boundingBox())!;
 		const h2 = (await page.locator('h2.section-title').boundingBox())!;
 		expect(menu.x + menu.width).toBeLessThanOrEqual(h2.x);
-		expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(481);
+		expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(720);
 	});
 });

@@ -133,21 +133,21 @@ test.describe('duplicate finder', () => {
     expect(main.name).toBe('Plex main');
   });
 
-  test('phone width: the rows with their four actions never scroll sideways', async ({ page, context }) => {
+  test('the narrowest Settings width (720 px): the rows with their four actions never scroll sideways', async ({ page, context }) => {
     const f = await setup(page, context);
-    await page.setViewportSize({ width: 481, height: 844 });
+    await page.setViewportSize({ width: 720, height: 844 });
     await page.goto('/settings/dashboards/duplicates');
     const group = page.locator(`[data-dup-group="https://${f.host}"]`);
     await expect(group.locator('[data-row-actions]')).toHaveCount(2);
     const o = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, client: document.documentElement.clientWidth }));
     expect(o.scroll).toBeLessThanOrEqual(o.client);
-    // The smallest phone width (Task 74 fix round 3): "Merge, keeping the selected tile…" wraps inside the
+    // The narrowest Settings width (Task 74 fix round 3; 720 px since Task 109): "Merge, keeping the selected tile…" wraps inside the
     // screen and the page never scrolls sideways.
-    await page.setViewportSize({ width: 481, height: 800 });
+    await page.setViewportSize({ width: 720, height: 800 });
     const merge = group.getByRole('button', { name: 'Merge, keeping the selected tile…' });
     const mb = (await merge.boundingBox())!;
     expect(mb.x).toBeGreaterThanOrEqual(0);
-    expect(mb.x + mb.width).toBeLessThanOrEqual(481);
+    expect(mb.x + mb.width).toBeLessThanOrEqual(720);
     const o2 = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, client: document.documentElement.clientWidth }));
     expect(o2.scroll).toBeLessThanOrEqual(o2.client);
 

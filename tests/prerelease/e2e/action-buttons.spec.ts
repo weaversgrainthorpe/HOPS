@@ -164,9 +164,9 @@ test('the tile and folder dialogs: Delete and Duplicate on the left, Cancel then
 
 // Task 68 (owner screenshot, ~420 px): the edit toolbar never scrolls sideways and Save is always fully in
 // view; the less-used buttons fold to their icons (their names stay as accessible names and tips).
-// Since Task 92 a screen of 480 px and narrower is dashboards only (no editing, test below), so the
-// fit is checked at the narrowest widths that still edit.
-for (const width of [481, 540, 640]) {
+// Since Task 109 a window narrower than 720 px can't edit (test below), so the fit is checked at the
+// narrowest width that still edits.
+for (const width of [720]) {
   test(`the edit toolbar fits a ${width} px screen with Save fully in view`, async ({ page, context }) => {
     const d = await seed(page, context);
     // Edit mode starts wide, then the window narrows, as in the owner's screenshot.
@@ -195,9 +195,9 @@ for (const width of [481, 540, 640]) {
   });
 }
 
-// Task 92: at 480 px and narrower HOPS is dashboards only. A window that narrows while editing (with
-// nothing unsaved) leaves edit mode: no edit toolbar, no pencil.
-for (const width of [320, 375, 420, 480]) {
+// Task 92: at 480 px and narrower HOPS is dashboards only; Task 109: narrower than 720 px nothing is edited.
+// A window that narrows while editing (with nothing unsaved) leaves edit mode: no edit toolbar, no pencil.
+for (const width of [320, 375, 420, 480, 600, 719]) {
   test(`at ${width} px editing ends: no edit toolbar and no pencil`, async ({ page, context }) => {
     const d = await seed(page, context);
     await page.goto(`/${d.p}`);

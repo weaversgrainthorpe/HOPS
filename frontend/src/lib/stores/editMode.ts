@@ -9,7 +9,7 @@ import { page } from '$app/stores';
 import { toast } from './toast';
 import { forgetTemporaryFolderViews } from './folderView';
 import { logWarn, errorReason } from '$lib/utils/errors';
-import { phoneScreen } from './phoneScreen';
+import { editTooNarrow } from './phoneScreen';
 
 // Global edit mode state. Edit mode = an edit session (editSession.ts):
 // turning it on begins a session on the route's dashboard; turning it off
@@ -45,8 +45,9 @@ export async function enableEditMode(): Promise<boolean> {
     return false;
   }
   if (get(editMode) && get(session)) return true;
-  // A narrow screen (480 px and narrower) shows dashboards only: editing never starts there (Task 92).
-  if (get(phoneScreen)) return false;
+  // Editing needs a window at least 720 px wide (Task 109; a phone, 480 px and narrower, is inside that,
+  // Task 92): narrower, editing never starts. The top bar says why in the pencil's place.
+  if (get(editTooNarrow)) return false;
   const id = routeDashboardId();
   if (!id) {
     toast.error("There's no dashboard here to edit.");

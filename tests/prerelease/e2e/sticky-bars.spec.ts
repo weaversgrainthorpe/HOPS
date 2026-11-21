@@ -241,10 +241,10 @@ for (const vp of [
   });
 }
 
-// Edit mode: the pencil shows above 480 px wide, so the short screen here is 600 x 667.
+// Edit mode: the pencil shows from 720 px wide (Task 109), so the short screen here is 720 x 667.
 for (const vp of [
   { label: '1920x1080', size: { width: 1920, height: 1080 } },
-  { label: '600x667', size: { width: 600, height: 667 } }
+  { label: '720x667', size: { width: 720, height: 667 } }
 ]) {
   test.describe(`edit mode with the tabs kept at the top (${vp.label})`, () => {
     test.use({ viewport: vp.size });

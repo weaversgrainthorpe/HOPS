@@ -116,5 +116,5 @@ test('320 px, opening down to the limit: 9 deep shows its note; a tap 10 deep sa
 });
 
 // (R11, a folder 8 deep at 320 px in edit mode keeping its tick box in the bar with the more-pages note, was
-// removed in Task 92: a phone shows dashboards only, so there is no edit mode at 320 px, and at 481 px, the
-// narrowest screen that edits, that bar and its note do not arise.)
+// removed in Task 92: a phone shows dashboards only, so there is no edit mode at 320 px, and at 720 px, the
+// narrowest window that edits, that bar and its note do not arise.)

@@ -144,8 +144,8 @@ test.describe('Blocked status checks page', () => {
     await expect(page.getByRole('heading', { name: 'Blocked status checks' })).toBeVisible();
   });
 
-  test('phone width: no sideways scrolling', async ({ page, context }) => {
-    await page.setViewportSize({ width: 481, height: 844 });
+  test('the narrowest Settings width (720 px): no sideways scrolling', async ({ page, context }) => {
+    await page.setViewportSize({ width: 720, height: 844 });
     const names: string[] = [];
     const before = await setSetting(page, 'status.checks_enabled', 'true');
     try {

@@ -1,0 +1,198 @@
+// Task 109 (owner ruling 2026-11-21): editing and Settings need a window at least 720 px wide.
+//  - 480 px and narrower: unchanged from Task 92 (☰, no pencil, no gear).
+//  - 481–719 px, signed in: no pencil and no gear; in the pencil's place a quiet disabled control whose name
+//    (hover and screen reader) is "To edit or open Settings, make this window at least 720 px wide."; Help,
+//    About and Sign out stay. Signed out, the pencil stays as the way to sign in.
+//  - 720 px and wider: as before.
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { render, screen, fireEvent, within, cleanup } from '@testing-library/svelte';
+import { get } from 'svelte/store';
+import { tick } from 'svelte';
+
+vi.mock('$app/stores', async () => {
+	const { readable, writable } = await import('svelte/store');
+	return {
+		page: writable({
+			url: new URL('http://localhost/d'),
+			params: { dashboard: 'd' },
+			route: { id: '/[dashboard]' },
+			status: 200,
+			error: null,
+			data: {},
+			form: undefined
+		}),
+		navigating: readable(null),
+		updated: readable(false)
+	};
+});
+vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}), beforeNavigate: vi.fn() }));
+vi.mock('$lib/utils/api', async () => ({
+	...(await vi.importActual<object>('$lib/utils/api')),
+	logout: vi.fn(async () => {}),
+	// What HOPS last heard from GitHub (the About dot): 'current' unless a test says 'newer'.
+	getLatestVersion: vi.fn(async () => ({ state: latest.state, latest: '9.9.9', url: 'https://example.invalid/release' })),
+	getConfig: vi.fn(async () => signedOutDoc()),
+	getConfigFor: vi.fn(async () => ({ config: signedOutDoc(), configRevision: '' }))
+}));
+const latest = vi.hoisted(() => ({ state: 'current' as 'current' | 'newer' }));
+const signedOutDoc = vi.hoisted(() => () => ({
+	schemaVersion: 3,
+	signedOutView: true,
+	dashboards: [{ id: 'd', name: 'D', path: '/d', revision: 3, tabs: [{ id: 't1', name: 'One', root: { columns: 24, children: [] } }] }]
+}));
+
+import { config } from '$lib/stores/config';
+import { isAuthenticated, mustChangePassword, authUnknown } from '$lib/stores/auth';
+import { editMode } from '$lib/stores/editMode';
+import { resetEditSessionForTests } from '$lib/stores/editSession';
+import { textSize } from '$lib/stores/textSize';
+import Navbar from './Navbar.svelte';
+import type { Config } from '$lib/types';
+
+function doc(): Config {
+	return {
+		schemaVersion: 3,
+		dashboards: [{ id: 'd', name: 'D', path: '/d', revision: 3, tabs: [{ id: 't1', name: 'One', root: { columns: 24, children: [] } }] }]
+	} as unknown as Config;
+}
+
+const realMatchMedia = window.matchMedia;
+const TEXT = 'To edit or open Settings, make this window at least 720 px wide.';
+let widthPx = 1000;
+const mediaListeners = new Set<() => void>();
+function answers(query: string): boolean {
+	const m = /^\(max-width: (\d+)px\)$/.exec(query);
+	return m ? widthPx <= Number(m[1]) : false;
+}
+function setWidth(px: number) {
+	widthPx = px;
+	window.matchMedia = ((query: string) =>
+		({
+			media: query,
+			get matches() {
+				return answers(query);
+			},
+			addEventListener: (_: string, fn: () => void) => mediaListeners.add(fn),
+			removeEventListener: (_: string, fn: () => void) => mediaListeners.delete(fn)
+		}) as unknown as MediaQueryList) as typeof window.matchMedia;
+	for (const fn of [...mediaListeners]) fn();
+}
+
+beforeEach(() => {
+	config.set(null);
+	resetEditSessionForTests();
+	isAuthenticated.set(false);
+	authUnknown.set(false);
+	mustChangePassword.set(false);
+	editMode.set(false);
+	textSize.set('medium');
+	latest.state = 'current';
+	config.set(doc());
+});
+afterEach(() => {
+	cleanup();
+	window.matchMedia = realMatchMedia;
+	mediaListeners.clear();
+});
+
+const bar = () => document.querySelector('.nav-right') as HTMLElement;
+const note = () => screen.queryByTestId('edit-too-narrow');
+
+describe('600 px, signed in', () => {
+	beforeEach(() => setWidth(600));
+
+	it('no pencil and no Settings link; the note in their place, with the words for hover and screen readers', () => {
+		isAuthenticated.set(true);
+		render(Navbar, {});
+		expect(within(bar()).queryByRole('button', { name: 'Enter edit mode' })).toBeNull();
+		expect(within(bar()).queryByRole('link', { name: 'Settings' })).toBeNull();
+		const n = within(bar()).getByRole('button', { name: TEXT });
+		expect(n).toBe(note());
+		expect(n.getAttribute('title')).toBe(TEXT);
+		expect(n.getAttribute('aria-disabled')).toBe('true');
+		// Reachable by keyboard (aria-disabled, never disabled).
+		expect((n as HTMLButtonElement).disabled).toBe(false);
+		for (const name of ['Help', 'About HOPS', 'Sign out', 'Theme settings', 'Decrease text size']) {
+			expect(within(bar()).getByRole('button', { name }), name).toBeTruthy();
+		}
+		expect(within(bar()).queryByRole('button', { name: 'Menu' })).toBeNull();
+	});
+
+	it('pressing the note does nothing: no edit mode, no dialog', async () => {
+		isAuthenticated.set(true);
+		render(Navbar, {});
+		await fireEvent.click(note()!);
+		await tick();
+		expect(get(editMode)).toBe(false);
+		expect(screen.queryByRole('dialog')).toBeNull();
+	});
+
+	it('edit mode kept on (Keep editing as the window narrowed): no Stop editing or Export, the note shows', () => {
+		isAuthenticated.set(true);
+		editMode.set(true);
+		render(Navbar, {});
+		expect(within(bar()).queryByRole('button', { name: 'Exit edit mode' })).toBeNull();
+		expect(within(bar()).queryByRole('button', { name: 'Export dashboards' })).toBeNull();
+		expect(note()).toBeTruthy();
+	});
+
+	it('Admin only dashboards are listed in the switcher', async () => {
+		isAuthenticated.set(true);
+		const d = doc();
+		config.set({ ...d, dashboards: [d.dashboards[0], { id: 'e', name: 'E', path: '/e', revision: 1, adminOnly: true, tabs: [] }] } as unknown as Config);
+		render(Navbar, {});
+		await fireEvent.click(screen.getByRole('button', { name: /switch dashboard/ }));
+		await tick();
+		const items = within(screen.getByRole('menu', { name: 'Dashboards' })).getAllByRole('menuitem');
+		expect(items.map((el) => el.querySelector('.switcher-name')?.textContent?.trim())).toEqual(['D', 'E']);
+	});
+});
+
+describe('600 px, signed out', () => {
+	it('Sign in is still offered (the pencil, named Sign in); no gear, no note', async () => {
+		setWidth(600);
+		render(Navbar, {});
+		expect(within(bar()).queryByRole('link', { name: 'Settings' })).toBeNull();
+		expect(note()).toBeNull();
+		await fireEvent.click(within(bar()).getByRole('button', { name: 'Sign in' }));
+		await tick();
+		expect(screen.getByRole('dialog', { name: 'Sign in' })).toBeTruthy();
+	});
+});
+
+describe('800 px: as before', () => {
+	it('signed in: the pencil and the Settings link, no note', () => {
+		setWidth(800);
+		isAuthenticated.set(true);
+		render(Navbar, {});
+		expect(within(bar()).getByRole('button', { name: 'Enter edit mode' })).toBeTruthy();
+		expect(within(bar()).getByRole('link', { name: 'Settings' })).toBeTruthy();
+		expect(note()).toBeNull();
+	});
+
+	it('turning from 800 to 600 px swaps the pencil for the note; widening again brings it back', async () => {
+		setWidth(800);
+		isAuthenticated.set(true);
+		render(Navbar, {});
+		setWidth(600);
+		await tick();
+		expect(note()).toBeTruthy();
+		expect(within(bar()).queryByRole('button', { name: 'Enter edit mode' })).toBeNull();
+		setWidth(800);
+		await tick();
+		expect(note()).toBeNull();
+		expect(within(bar()).getByRole('button', { name: 'Enter edit mode' })).toBeTruthy();
+	});
+});
+
+describe('400 px: unchanged from Task 92', () => {
+	it('☰, no pencil, no gear, no note', () => {
+		setWidth(400);
+		isAuthenticated.set(true);
+		render(Navbar, {});
+		expect(within(bar()).getByRole('button', { name: 'Menu' })).toBeTruthy();
+		expect(within(bar()).queryByRole('button', { name: 'Enter edit mode' })).toBeNull();
+		expect(within(bar()).queryByRole('link', { name: 'Settings' })).toBeNull();
+		expect(note()).toBeNull();
+	});
+});

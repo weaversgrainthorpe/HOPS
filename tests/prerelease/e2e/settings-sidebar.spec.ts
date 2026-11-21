@@ -199,15 +199,14 @@ test.describe('settings: sidebar and separate pages', () => {
     }
   });
 
-  test('481px (a narrow tablet; a phone shows a panel instead): the sidebar is a section menu at the top; it fits, and it navigates', async ({ page }) => {
-    await page.setViewportSize({ width: 481, height: 844 });
+  test('720px (the narrowest Settings; narrower shows a panel instead, Task 109): the sidebar is beside the page; it fits, and it navigates', async ({ page }) => {
+    await page.setViewportSize({ width: 720, height: 844 });
     await page.goto('/settings/dashboards');
     await expectOn(page, PAGES[0]);
     const menu = sidebar(page);
     const menuBox = (await menu.boundingBox())!;
     const h2 = (await page.getByRole('heading', { name: 'Dashboards', level: 2 }).boundingBox())!;
-    expect(menuBox.y + menuBox.height, 'the menu is above the page content').toBeLessThanOrEqual(h2.y);
-    expect(h2.x, 'the content is not pushed aside by a sidebar').toBeLessThan(40);
+    expect(menuBox.x + menuBox.width, 'the sidebar is beside the page content').toBeLessThanOrEqual(h2.x);
     const w = await page.evaluate(() => ({ doc: document.documentElement.scrollWidth, view: window.innerWidth }));
     expect(w.doc, 'no sideways scroll').toBeLessThanOrEqual(w.view);
     const items = menu.locator('.side-item');

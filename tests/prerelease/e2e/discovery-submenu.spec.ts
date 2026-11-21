@@ -2,7 +2,7 @@ import { test, expect, type Page } from './fixtures';
 import { getCsrfToken, startScan, expectFilterToggleLook } from '../helpers';
 
 // Discovery's sub-menu under "Discovery" in the Settings sidebar (same look as Global settings'
-// group list; phones: a chip row on the page), full-width Settings prose, and the detector
+// group list; the narrowest Settings, 720 px, too), full-width Settings prose, and the detector
 // honesty note on the Discovery page and the Detectors list. Real browser: layout needs Chromium.
 
 const ITEMS = [
@@ -97,31 +97,33 @@ test.describe('Discovery sub-menu (desktop)', () => {
   });
 });
 
-test.describe('Discovery sub-menu (phone, 481)', () => {
+// The narrowest Settings is 720 px (Task 109; narrower shows a panel instead), where the sidebar is beside
+// the page as on a desktop: its sub-list does the job and the phones' chip row never shows (it was for 480 px
+// and narrower, which has had no Settings since Task 92).
+test.describe('Discovery sub-menu (the narrowest Settings, 720)', () => {
   test.beforeEach(async ({ page }) => {
-    await page.setViewportSize({ width: 481, height: 800 });
+    await page.setViewportSize({ width: 720, height: 800 });
   });
 
-  test('the sidebar list is hidden; a chip row on the page does the job', async ({ page }) => {
+  test('the sidebar sub-list does the job; no chip row', async ({ page }) => {
     await page.goto('/settings/discovery/diagnostics');
-    const row = chips(page);
-    await expect(row).toBeVisible({ timeout: 10_000 });
-    await expect(subList(page)).toBeHidden();
-    await expect(row.getByRole('link')).toHaveText(ITEMS.map((i) => i.label));
-    await expect(row.locator('[aria-current="location"]')).toHaveCount(1);
-    await expect(row.getByRole('link', { name: 'Diagnostics', exact: true })).toHaveAttribute('aria-current', 'location');
-    // The top section menu still shows Discovery as current.
+    const list = subList(page);
+    await expect(list).toBeVisible({ timeout: 10_000 });
+    await expect(chips(page)).toBeHidden();
+    await expect(list.getByRole('link')).toHaveText(ITEMS.map((i) => i.label));
+    await expect(list.locator('[aria-current="location"]')).toHaveCount(1);
+    await expect(list.getByRole('link', { name: 'Diagnostics', exact: true })).toHaveAttribute('aria-current', 'location');
     await expect(page.getByRole('navigation', { name: 'Settings sections' }).locator('a.side-item').filter({ hasText: /^\s*Discovery\s*$/ })).toHaveAttribute('aria-current', 'page');
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
   });
 
-  test('chips navigate', async ({ page }) => {
+  test('the sub-list navigates', async ({ page }) => {
     await page.goto('/settings/discovery');
-    await expect(chips(page)).toBeVisible({ timeout: 10_000 });
-    await chips(page).getByRole('link', { name: 'Detectors', exact: true }).click();
+    await expect(subList(page)).toBeVisible({ timeout: 10_000 });
+    await subList(page).getByRole('link', { name: 'Detectors', exact: true }).click();
     await expect(page).toHaveURL(/\/settings\/discovery\/detectors$/);
-    await expect(chips(page).getByRole('link', { name: 'Detectors', exact: true })).toHaveAttribute('aria-current', 'location');
-    await chips(page).getByRole('link', { name: 'Discovery', exact: true }).click();
+    await expect(subList(page).getByRole('link', { name: 'Detectors', exact: true })).toHaveAttribute('aria-current', 'location');
+    await subList(page).getByRole('link', { name: 'Discovery', exact: true }).click();
     await expect(page).toHaveURL(/\/settings\/discovery$/);
   });
 

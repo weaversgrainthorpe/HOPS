@@ -8,7 +8,7 @@
   } from '$lib/stores/config';
   import MigrationFailed from '$lib/components/MigrationFailed.svelte';
   import Button from '$lib/components/shared/Button.svelte';
-  import { phoneScreen } from '$lib/stores/phoneScreen';
+  import { phoneScreen, editTooNarrow, EDIT_TOO_NARROW_TEXT } from '$lib/stores/phoneScreen';
   import ViewerNotice from '$lib/components/ViewerNotice.svelte';
   import { visibleDashboards } from '$lib/stores/viewerVisible';
 
@@ -77,6 +77,10 @@
       {#if $phoneScreen}
         <!-- A narrow screen has no Settings (Task 92): no button that leads to "needs a bigger screen". -->
         <p>Create your first dashboard in Settings, on a tablet or computer.</p>
+      {:else if $editTooNarrow}
+        <!-- Nor has a window narrower than 720 px (Task 109). -->
+        <p>Create your first dashboard in Settings.</p>
+        <p class="hint">{EDIT_TOO_NARROW_TEXT}</p>
       {:else}
         <p>Create your first dashboard in Settings.</p>
         <div class="actions">

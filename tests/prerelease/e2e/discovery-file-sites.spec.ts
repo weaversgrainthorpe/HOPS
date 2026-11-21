@@ -153,8 +153,8 @@ test.describe('Sites from a file', () => {
 		}
 	});
 
-	test('at 481 px the page fits the width', async ({ page }) => {
-		await page.setViewportSize({ width: 481, height: 800 });
+	test('at 720 px (the narrowest Settings) the page fits the width', async ({ page }) => {
+		await page.setViewportSize({ width: 720, height: 800 });
 		await page.goto('/settings/discovery/file');
 		await expect(page.getByRole('heading', { name: 'Sites from a file', level: 2 })).toBeVisible();
 		await expect(page.getByRole('button', { name: 'Find sites' })).toBeVisible();

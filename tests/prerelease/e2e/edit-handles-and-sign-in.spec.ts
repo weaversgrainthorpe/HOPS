@@ -1505,7 +1505,7 @@ async function folderDash(page: Page, context: BrowserContext) {
 
 test.describe('edit mode keeps the view layout', () => {
   for (const which of ['Showcase', 'Sample'] as const) {
-    for (const width of [1280, 481]) { // 481: the narrowest screen that edits (a phone shows dashboards only, Task 92)
+    for (const width of [1280, 720]) { // 720: the narrowest window that edits (Task 109)
       test(`edit mode keeps every item where it is: ${which} at ${width}x800`, async ({ page, context }) => {
         await page.setViewportSize({ width, height: 800 });
         const d = which === 'Showcase' ? await showcaseCopy(page, context) : await sampleCopy(page, context);
@@ -1525,7 +1525,7 @@ test.describe('edit mode keeps the view layout', () => {
         await enterEditAt(page, width, 800);
         await expect(page.locator('.canvas-panel.editing')).toBeVisible();
         for (const n of tabNames) {
-          // In edit mode a narrow tab rail (481) shows only part of the Sample's five tabs, and a tab's
+          // In edit mode a narrow tab rail (720) shows only part of the Sample's five tabs, and a tab's
           // middle can sit under the rail's arrow buttons: the click goes to the tab itself (this test
           // is about the layout, not the rail).
           await tabOf(n).dispatchEvent('click');
@@ -1586,7 +1586,7 @@ test.describe('edit mode keeps the view layout', () => {
     await expect(page.getByRole('dialog', { name: 'Edit dashboard' })).toBeVisible();
   });
 
-  for (const width of [1280, 481]) { // 481: the narrowest screen that edits (a phone shows dashboards only, Task 92)
+  for (const width of [1280, 720]) { // 720: the narrowest window that edits (Task 109)
     test(`the toolbar never covers an open dialog (${width}px)`, async ({ page, context }) => {
       await page.setViewportSize({ width, height: 800 });
       const f = await folderDash(page, context);

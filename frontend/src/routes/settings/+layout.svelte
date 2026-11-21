@@ -16,7 +16,7 @@
   import MigrationFailed from '$lib/components/MigrationFailed.svelte';
   import NoticesBanner from '$lib/components/NoticesBanner.svelte';
   import NeedsBiggerScreen from '$lib/components/NeedsBiggerScreen.svelte';
-  import { phoneScreen } from '$lib/stores/phoneScreen';
+  import { phoneScreen, editTooNarrow, EDIT_TOO_NARROW_TEXT } from '$lib/stores/phoneScreen';
   import { globalNav, onGroupLinkClick } from '$lib/settings/globalNav';
   import { SECTIONS, DISCOVERY_PAGES, DASHBOARD_PAGES, APP_TITLE, settingsDocumentTitle, pageTitleOverride } from '$lib/settings/settingsPages';
 
@@ -84,16 +84,17 @@
   let ready = $derived($authChecked && $isAuthenticated && !$mustChangePassword);
   // The sidebar and the page show together, only while signed in.
   let showShell = $derived(ready && !leaving);
-  // A narrow screen (480 px and narrower) shows the bigger-screen panel instead (Task 92). Opened narrow,
-  // nothing behind it is mounted or loaded (no admin reads that a phone being signed out would answer with a
-  // second "signed out" message). A window that turns narrow while a page is open keeps that page mounted,
-  // hidden behind the panel, so nothing typed there is lost: widening shows it again as it was.
+  // Settings needs a window at least 720 px wide (Task 109; a phone, 480 px and narrower, Task 92, is inside
+  // that): narrower, the bigger-screen panel shows instead. Opened narrow, nothing behind it is mounted or
+  // loaded (no admin reads that a phone being signed out would answer with a second "signed out" message). A
+  // window that turns narrow while a page is open keeps that page mounted, hidden behind the panel, so
+  // nothing typed there is lost: widening shows it again as it was.
   let shellSeenWide = $state(false);
   $effect(() => {
-    if (showShell && !$phoneScreen) shellSeenWide = true;
+    if (showShell && !$editTooNarrow) shellSeenWide = true;
     else if (!showShell) shellSeenWide = false;
   });
-  let loadsAllowed = $derived(ready && !$phoneScreen);
+  let loadsAllowed = $derived(ready && !$editTooNarrow);
 
   function cancelLogin() {
     void goto(previous ?? '/');
@@ -169,13 +170,17 @@
   <title>{documentTitle}</title>
 </svelte:head>
 
-{#if $phoneScreen}
-  <!-- A narrow screen (480 px and narrower) shows dashboards only (Task 92): every Settings page shows this
-       one panel instead, with no sidebar and no sign-in. -->
-  <NeedsBiggerScreen text="Settings needs a bigger screen. Open HOPS on a tablet or computer to change things." onBack={cancelLogin} />
+{#if $editTooNarrow}
+  <!-- Narrower than 720 px (Task 109), every Settings page shows this one panel instead, with no sidebar and
+       no sign-in (sign in from a dashboard). A phone (480 px and narrower, Task 92) shows dashboards only and
+       keeps its own words. -->
+  <NeedsBiggerScreen
+    text={$phoneScreen ? 'Settings needs a bigger screen. Open HOPS on a tablet or computer to change things.' : EDIT_TOO_NARROW_TEXT}
+    onBack={cancelLogin}
+  />
 {/if}
-{#if !$phoneScreen || shellSeenWide}
-<div class="settings-shell" class:has-sidebar={showShell} hidden={$phoneScreen} inert={$phoneScreen}>
+{#if !$editTooNarrow || shellSeenWide}
+<div class="settings-shell" class:has-sidebar={showShell} hidden={$editTooNarrow} inert={$editTooNarrow}>
   {#if showShell}
     <aside class="sidebar">
       <div class="sidebar-inner">
@@ -294,7 +299,7 @@
 
 {/if}
 
-{#if needsLogin && !leaving && !$phoneScreen}
+{#if needsLogin && !leaving && !$editTooNarrow}
   <LoginDialog intro="Sign in to open Settings." onSuccess={() => {}} onCancel={() => ($sessionUnsettled ? (signInAnyway = false) : cancelLogin())} />
 {/if}
 

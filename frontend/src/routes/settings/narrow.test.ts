@@ -39,13 +39,15 @@ const child = createRawSnippet(() => ({ render: () => '<p data-testid="settings-
 const renderShell = () => render(Layout, { props: { children: child } });
 
 const realMatchMedia = window.matchMedia;
-const screenIs = { narrow: false };
+const screenIs = { narrow: false, tooNarrowToEdit: false };
 const listeners = new Set<() => void>();
-function narrow(on: boolean) {
+function narrow(on: boolean, tooNarrowToEdit = on) {
 	screenIs.narrow = on;
+	screenIs.tooNarrowToEdit = tooNarrowToEdit;
 	window.matchMedia = ((query: string) => ({
 		media: query,
 		get matches() {
+			if (query === '(max-width: 719px)') return screenIs.tooNarrowToEdit;
 			return query === '(max-width: 480px)' ? screenIs.narrow : false;
 		},
 		addEventListener: (_: string, fn: () => void) => listeners.add(fn),
@@ -137,5 +139,38 @@ describe('Settings wider than a phone: unchanged', () => {
 		renderShell();
 		expect(screen.queryByTestId('needs-bigger-screen')).toBeNull();
 		expect(screen.getByRole('dialog', { name: 'Sign in' })).toBeTruthy();
+	});
+});
+
+// Task 109: Settings needs a window at least 720 px wide. At 481–719 px every Settings page shows the same
+// panel, with the top bar's words, and nothing behind it is loaded.
+describe('Settings in a window narrower than 720 px (600 px)', () => {
+	beforeEach(() => narrow(false, true));
+
+	for (const signedIn of [true, false]) {
+		it(`${signedIn ? 'signed in' : 'signed out'}: the panel with "make this window at least 720 px wide", no page, no sidebar, no sign-in`, () => {
+			isAuthenticated.set(signedIn);
+			renderShell();
+			expect(screen.getByTestId('needs-bigger-screen').textContent).toContain('To edit or open Settings, make this window at least 720 px wide.');
+			expect(screen.queryByTestId('settings-child')).toBeNull();
+			expect(screen.queryByRole('navigation', { name: 'Settings sections' })).toBeNull();
+			expect(screen.queryByRole('dialog')).toBeNull();
+		});
+	}
+
+	it('signed in: nothing behind the panel is loaded', async () => {
+		isAuthenticated.set(true);
+		renderShell();
+		await new Promise((r) => setTimeout(r, 0));
+		expect(refreshServerNotices).not.toHaveBeenCalled();
+	});
+
+	it('widening past 720 px shows Settings', async () => {
+		isAuthenticated.set(true);
+		renderShell();
+		narrow(false, false);
+		await tick();
+		expect(screen.queryByTestId('needs-bigger-screen')).toBeNull();
+		expect(screen.getByTestId('settings-child')).toBeTruthy();
 	});
 });
