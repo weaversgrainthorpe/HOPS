@@ -4,9 +4,9 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
-	"log/slog"
 	"image"
 	"image/png"
+	"log/slog"
 	"path"
 	"strings"
 )

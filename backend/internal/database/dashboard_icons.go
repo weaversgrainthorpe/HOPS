@@ -67,18 +67,18 @@ var SpecificApps = map[string]string{
 	"photoprism":     "media",
 
 	// Downloads
-	"qbittorrent":   "downloads",
-	"deluge":        "downloads",
-	"transmission":  "downloads",
-	"prowlarr":      "downloads",
-	"jackett":       "downloads",
-	"flaresolverr":  "downloads",
-	"readarr":       "downloads",
-	"whisparr":      "downloads",
-	"nzbget":        "downloads",
-	"sabnzbd":       "downloads",
-	"rutorrent":     "downloads",
-	"autobrr":       "downloads",
+	"qbittorrent":  "downloads",
+	"deluge":       "downloads",
+	"transmission": "downloads",
+	"prowlarr":     "downloads",
+	"jackett":      "downloads",
+	"flaresolverr": "downloads",
+	"readarr":      "downloads",
+	"whisparr":     "downloads",
+	"nzbget":       "downloads",
+	"sabnzbd":      "downloads",
+	"rutorrent":    "downloads",
+	"autobrr":      "downloads",
 
 	// Networking
 	"nginx":        "networking",
@@ -97,9 +97,9 @@ var SpecificApps = map[string]string{
 	"cloudflared":  "networking",
 
 	// Containers
-	"docker":    "containers",
-	"portainer": "containers",
-	"rancher":   "containers",
+	"docker":     "containers",
+	"portainer":  "containers",
+	"rancher":    "containers",
 	"kubernetes": "containers",
 
 	// Security
@@ -115,17 +115,17 @@ var SpecificApps = map[string]string{
 	"virtualbox": "virtualization",
 
 	// Monitoring
-	"hops":       "monitoring", // contains "os"; HOPS is a dashboard, not an OS
-	"grafana":    "monitoring",
-	"prometheus": "monitoring",
+	"hops":        "monitoring", // contains "os"; HOPS is a dashboard, not an OS
+	"grafana":     "monitoring",
+	"prometheus":  "monitoring",
 	"uptime-kuma": "monitoring",
-	"netdata":    "monitoring",
+	"netdata":     "monitoring",
 
 	// Storage
-	"nextcloud":   "storage",
-	"paperless":   "storage",
+	"nextcloud":     "storage",
+	"paperless":     "storage",
 	"paperless-ngx": "storage",
-	"filebrowser": "storage",
+	"filebrowser":   "storage",
 }
 
 // ImportDashboardIcons adds every SVG icon from the supplied filesystem that

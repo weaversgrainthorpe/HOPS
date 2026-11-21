@@ -88,7 +88,7 @@ func (v *verifier) checkBackgroundKept(what string, before, after Obj, inactive 
 // array of at most MaxBackgroundImages strings.
 //
 // A slideshow's interval and transitionDuration are deliberately NOT checked
-//: the renderer and the picker clamp them where they are used, and
+// : the renderer and the picker clamp them where they are used, and
 // rejecting an odd timing value here would block an import or prod's v2→v3
 // migration over a cosmetic number. They are kept exactly as stored.
 func (v *verifier) checkBackground(where string, o Obj) {

@@ -444,7 +444,7 @@ func TestPromote_BoundedInput(t *testing.T) {
 		t.Fatalf("too many results: %d %v", code, resp)
 	}
 	code, _ = c.do("POST", "/api/discovery/scans/"+scanID+"/promote", map[string]interface{}{
-		"target": map[string]interface{}{"dashboardId": "d1", "tabId": "t1", "newTab": map[string]interface{}{"name": strings.Repeat("x", 2<<20)}},
+		"target":    map[string]interface{}{"dashboardId": "d1", "tabId": "t1", "newTab": map[string]interface{}{"name": strings.Repeat("x", 2<<20)}},
 		"resultIds": []string{"r"}})
 	if code != 413 {
 		t.Fatalf("oversized body: %d, want 413", code)

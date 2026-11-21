@@ -136,7 +136,9 @@ func TestIconAndBackgroundCategoriesCapped(t *testing.T) {
 	// Review Minor 10: adds at once never go past the cap.
 	var wg sync.WaitGroup
 	for i := range 10 {
-		wg.Go(func() { c.do("POST", "/api/icon-categories", map[string]any{"id": fmt.Sprintf("race-%d", i), "name": fmt.Sprintf("Race %d", i)}) })
+		wg.Go(func() {
+			c.do("POST", "/api/icon-categories", map[string]any{"id": fmt.Sprintf("race-%d", i), "name": fmt.Sprintf("Race %d", i)})
+		})
 	}
 	wg.Wait()
 	if n := countOwnIconCategories(t, db); n != maxOwnCategories {

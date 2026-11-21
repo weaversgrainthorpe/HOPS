@@ -32,7 +32,7 @@ func NewStore(db *sql.DB) *Store {
 // CreateScan inserts a new scan row in StatePending and returns the
 // hydrated Scan. Caller supplies the ID (UUID-shaped string) so the API
 // layer can return it without an extra round-trip. A new scan has no home
-// domain (internal_domain stays ''): only scans from before Task 110 have one.
+// domain (internal_domain stays ”): only scans from before Task 110 have one.
 func (s *Store) CreateScan(id, cidr, intensity, label string, createdBy int) (*Scan, error) {
 	now := time.Now().UTC().Format(time.RFC3339)
 	_, err := s.db.Exec(`

@@ -177,7 +177,7 @@ func (bm *BackupManager) BuildBackupArchive(backup string) (*os.File, ArchiveMan
 		return nil, ArchiveManifest{}, nil, fmt.Errorf("cannot build the archive: %w", err)
 	}
 	cleanup := func() {
-		tmp.Close() // #nosec G104 -- best-effort cleanup on an error path; the primary error is returned (logged), a leftover temp is swept at start
+		tmp.Close()           // #nosec G104 -- best-effort cleanup on an error path; the primary error is returned (logged), a leftover temp is swept at start
 		os.Remove(tmp.Name()) // #nosec G104 -- best-effort cleanup on an error path; the primary error is returned (logged), a leftover temp is swept at start
 	}
 	man := ArchiveManifest{
@@ -570,7 +570,7 @@ func (bm *BackupManager) storeArchive(zipPath string, caps UploadCaps) (UploadRe
 	}
 	undo := func(cause error) (UploadResult, error) {
 		// Never keep a backup without its images or its record.
-		os.Remove(bm.recordPath(name)) // #nosec G104 -- best-effort cleanup on an error path; the primary error is returned (logged), a leftover temp is swept at start
+		os.Remove(bm.recordPath(name))          // #nosec G104 -- best-effort cleanup on an error path; the primary error is returned (logged), a leftover temp is swept at start
 		os.RemoveAll(bm.stagedImagesPath(name)) // #nosec G104 -- best-effort cleanup on an error path; the primary error is returned (logged), a leftover temp is swept at start
 		if rerr := os.Remove(filepath.Join(bm.backupDir, name)); rerr != nil {
 			slog.Error("could not remove an uploaded backup whose images couldn't be stored", "component", "backup", "name", name, "error", rerr)

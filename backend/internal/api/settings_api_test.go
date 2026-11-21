@@ -1,11 +1,11 @@
 package api
 
 import (
-	"os"
 	"bytes"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 
@@ -116,13 +116,13 @@ func TestSettingsListReturnsFullSchema(t *testing.T) {
 
 	// Spot-check a few keys are present with expected types.
 	checks := map[string]string{
-		settings.KeyServerPort:                "int",
-		settings.KeyLogLevel:                  "log_level",
-		settings.KeyProxyTrustedCIDRs:         "cidr_list",
-		settings.KeyAuthSessionLifetimeHours:  "duration_hours",
+		settings.KeyServerPort:                 "int",
+		settings.KeyLogLevel:                   "log_level",
+		settings.KeyProxyTrustedCIDRs:          "cidr_list",
+		settings.KeyAuthSessionLifetimeHours:   "duration_hours",
 		settings.KeyStatusCheckIntervalMinutes: "duration_minutes",
-		settings.KeyHTTPReadTimeoutSeconds:    "duration_seconds",
-		settings.KeyUploadMaxBytesIcon:        "bytes",
+		settings.KeyHTTPReadTimeoutSeconds:     "duration_seconds",
+		settings.KeyUploadMaxBytesIcon:         "bytes",
 	}
 	for k, wantType := range checks {
 		s := findSetting(t, list, k)
@@ -241,7 +241,7 @@ func TestSettingsPUTRejects_badCIDR(t *testing.T) {
 	tests := []string{
 		`not-json`,
 		`["not-a-cidr"]`,
-		`["10.0.0.0"]`,           // missing /prefix
+		`["10.0.0.0"]`,          // missing /prefix
 		`{"cidr":"10.0.0.0/8"}`, // not an array
 	}
 	for _, value := range tests {

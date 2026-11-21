@@ -1,8 +1,8 @@
 package api
 
 import (
-	"os"
 	"encoding/json"
+	"os"
 	"strings"
 	"testing"
 )

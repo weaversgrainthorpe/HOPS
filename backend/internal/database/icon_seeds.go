@@ -263,7 +263,7 @@ func seedIconData(db *sql.DB) error {
 	// seeded before the fix are repointed. (Name built in two parts so icons:check, which scans
 	// this file for icon references, does not flag the retired name.) Preset rows only, so a user's own choice is untouched.
 	for _, table := range []string{"icons", "icon_categories"} {
-		if _, err := tx.Exec("UPDATE "+table+" SET icon = 'mdi:monitor-multiple' WHERE icon = 'mdi:'||'virtual-server' AND is_preset = 1"); err != nil { // #nosec G202 -- only ? placeholder lists or a fixed/quote-escaped table name, never user input
+		if _, err := tx.Exec("UPDATE " + table + " SET icon = 'mdi:monitor-multiple' WHERE icon = 'mdi:'||'virtual-server' AND is_preset = 1"); err != nil { // #nosec G202 -- only ? placeholder lists or a fixed/quote-escaped table name, never user input
 			return fmt.Errorf("failed to repair preset icon in %s: %w", table, err)
 		}
 	}
@@ -274,7 +274,7 @@ func seedIconData(db *sql.DB) error {
 	// this file, does not treat them as live references.
 	for _, table := range []string{"icons", "icon_categories"} {
 		for _, r := range [][2]string{{"work" + "flow", "sitemap"}, {"cloud-" + "upload-outline", "upload"}} {
-			if _, err := tx.Exec("UPDATE "+table+" SET icon = 'mdi:"+r[1]+"' WHERE icon = 'mdi:"+r[0]+"' AND is_preset = 1"); err != nil { // #nosec G202 -- fixed literals only, never user input
+			if _, err := tx.Exec("UPDATE " + table + " SET icon = 'mdi:" + r[1] + "' WHERE icon = 'mdi:" + r[0] + "' AND is_preset = 1"); err != nil { // #nosec G202 -- fixed literals only, never user input
 				return fmt.Errorf("failed to repoint preset icon in %s: %w", table, err)
 			}
 		}
