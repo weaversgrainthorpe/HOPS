@@ -3,8 +3,8 @@ import { getCsrfToken, deleteDashboardsNamed } from '../helpers';
 import { startSites, type FixtureSites } from './fileSitesSite';
 
 // Settings › Discovery › Sites from a file (Task 104): upload a Caddyfile naming two fake sites on
-// loopback (127.0.0.1 counts as yours) and one public address (a documentation range, ignored and
-// never opened), see the counts, open the check's results and add one site to a dashboard, check
+// loopback (127.0.0.1 counts as yours) and one public address (a documentation range, left out at
+// upload: never stored or opened), see the counts, open the check's results and add one site to a dashboard, check
 // again (nothing new), then forget the list. Real browser: the file chooser, the live progress and
 // the Add dialog.
 
@@ -70,15 +70,17 @@ test.describe('Sites from a file', () => {
 
 		// What the file held (UploadResults), then the check's summary once it ends.
 		const report = page.getByTestId('upload-report');
-		await expect(report).toContainText('Found 3 addresses in the file (3 new to HOPS).');
+		await expect(report).toContainText('Found 3 addresses in the file (2 new to HOPS).');
+		// The public IP address is left out before anything is stored (Task 113, F2), and said.
+		await expect(report).toContainText("1 address in this file isn't on your home network, so HOPS left it out. HOPS keeps no list of public sites.");
 		// The report takes the focus (keyboard and screen-reader users keep their place).
-		await expect(report.getByText('Found 3 addresses in the file (3 new to HOPS).')).toBeFocused();
+		await expect(report.getByText('Found 3 addresses in the file (2 new to HOPS).')).toBeFocused();
 		const summary = page.getByTestId('check-summary');
 		await expect(summary).toBeVisible({ timeout: 60_000 });
 		await expect(summary).toContainText(/2\s*are yours/);
-		await expect(summary).toContainText(/1\s*ignored: not on your home network or home domain \(forgotten after the check/);
+		await expect(summary).not.toContainText('ignored: not on your home network'); // never stored, so never judged
 		await expect(summary).toContainText(/2\s*answered/);
-		// The public address is forgotten once checked: only the two home ones are remembered.
+		// Only the two home addresses are remembered.
 		await expect(page.locator('h3', { hasText: 'Remembered addresses' })).toContainText('(2)');
 		await expect(page.getByTestId('remembered')).toContainText('Last uploaded');
 		// Each address's last answer, in words (the list is open, with its search).
