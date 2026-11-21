@@ -1,8 +1,10 @@
 package api
 
 import (
+	"database/sql"
 	"fmt"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
@@ -58,6 +60,34 @@ func TestCategoryNamesLoseInvisibleCharacters(t *testing.T) {
 	}
 }
 
+// Fix round 1 (review Minor 9): emoji stay whole. The zero-width joiner,
+// variation selectors and tag characters are kept; only the bidi controls,
+// U+200B and U+FEFF go.
+func TestCategoryNamesKeepEmoji(t *testing.T) {
+	h, _ := setupTestRouter(t)
+	c := newClient(t, h)
+	for i, name := range []string{
+		"👨\u200d💻 Dev", // a ZWJ sequence
+		"❤\ufe0f Fav",  // a variation selector
+		"🏴\U000e0067\U000e0062\U000e0073\U000e0063\U000e0074\U000e007f Scotland", // tag characters (the flag)
+		"🇬🇧 UK",
+	} {
+		code, out := c.do("POST", dcPath, map[string]any{"name": name})
+		if code != 201 || out["name"] != name {
+			t.Errorf("discovery %d: %d %q, want %q", i, code, out["name"], name)
+		}
+		code, out = c.do("POST", "/api/backgrounds/categories", map[string]any{"name": name})
+		if code != 200 || out["name"] != name {
+			t.Errorf("background %d: %d %q, want %q", i, code, out["name"], name)
+		}
+	}
+	// The ones that go: every bidi control, U+200B and U+FEFF.
+	dirty := "\u200eA\u200fB\u202aC\u202bD\u202cE\u202dF\u202eG\u2066H\u2067I\u2068J\u2069K\u200bL\ufeffM"
+	if code, out := c.do("POST", dcPath, map[string]any{"name": dirty}); code != 201 || out["name"] != "ABCDEFGHIJKLM" {
+		t.Errorf("stripped: %d %q", code, out["name"])
+	}
+}
+
 func TestCategoryIDsAreSlugs(t *testing.T) {
 	h, _ := setupTestRouter(t)
 	c := newClient(t, h)
@@ -77,10 +107,19 @@ func TestCategoryIDsAreSlugs(t *testing.T) {
 	}
 }
 
+func countOwnIconCategories(t *testing.T, db *sql.DB) int {
+	t.Helper()
+	var n int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM icon_categories WHERE is_preset = 0`).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
 func TestIconAndBackgroundCategoriesCapped(t *testing.T) {
-	h, _ := setupTestRouter(t)
+	h, db := setupTestRouter(t)
 	c := newClient(t, h)
-	for i := range maxOwnCategories {
+	for i := range maxOwnCategories - 5 {
 		if code, out := c.do("POST", "/api/icon-categories", map[string]any{"id": fmt.Sprintf("c-%d", i), "name": fmt.Sprintf("C %d", i)}); code != 200 {
 			t.Fatalf("icon %d: %d %v", i, code, out)
 		}
@@ -88,7 +127,21 @@ func TestIconAndBackgroundCategoriesCapped(t *testing.T) {
 			t.Fatalf("background %d: %d %v", i, code, out)
 		}
 	}
+	for i := maxOwnCategories - 5; i < maxOwnCategories; i++ {
+		if code, out := c.do("POST", "/api/backgrounds/categories", map[string]any{"name": fmt.Sprintf("B %d", i)}); code != 200 {
+			t.Fatalf("background %d: %d %v", i, code, out)
+		}
+	}
 	want := discovery.ErrCategoryLimit.Error()
+	// Review Minor 10: adds at once never go past the cap.
+	var wg sync.WaitGroup
+	for i := range 10 {
+		wg.Go(func() { c.do("POST", "/api/icon-categories", map[string]any{"id": fmt.Sprintf("race-%d", i), "name": fmt.Sprintf("Race %d", i)}) })
+	}
+	wg.Wait()
+	if n := countOwnIconCategories(t, db); n != maxOwnCategories {
+		t.Errorf("%d own icon categories after parallel adds, want %d", n, maxOwnCategories)
+	}
 	if code, out := c.do("POST", "/api/icon-categories", map[string]any{"id": "one-more", "name": "One more"}); code != 400 || out["error"] != want {
 		t.Errorf("icon 201st: %d %v", code, out)
 	}

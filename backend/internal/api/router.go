@@ -52,7 +52,10 @@ var spaFS = func() *packedfs.FS {
 type Router struct {
 	// bgMu serialises every load-change-save of backgrounds.json (pictures and their categories), so
 	// two saves at once never silently drop one of them.
-	bgMu          sync.Mutex
+	bgMu sync.Mutex
+	// iconCatMu serialises adding an icon category, so its count against the
+	// 200 cap and its insert are one step (Task 113, F8).
+	iconCatMu     sync.Mutex
 	db            *sql.DB
 	migration     configdoc.MigrationResult // startup v2→v3 outcome; a failure makes config endpoints return 503
 	authService   *auth.Service

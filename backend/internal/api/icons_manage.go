@@ -606,6 +606,9 @@ func (r *Router) handleCreateIconCategory(w http.ResponseWriter, req *http.Reque
 		writeDevRefusal(w, badCategoryIDText, http.StatusBadRequest)
 		return
 	}
+	// The count against the cap and the insert below are one step.
+	r.iconCatMu.Lock()
+	defer r.iconCatMu.Unlock()
 	var own int
 	if err := r.db.QueryRow(`SELECT COUNT(*) FROM icon_categories WHERE is_preset = 0`).Scan(&own); err != nil {
 		writePlainError(w, http.StatusInternalServerError, "Couldn't check the category", err)

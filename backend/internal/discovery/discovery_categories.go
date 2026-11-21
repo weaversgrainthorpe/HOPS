@@ -184,20 +184,32 @@ func categoryNameProblem(mine []CategoryInfo, name, exceptSlug string) error {
 	return nil
 }
 
-// StripInvisible removes the invisible formatting characters (Unicode Cf):
-// bidi controls such as U+202E (right-to-left override), and zero-width
-// characters such as U+200B. They can make a name read differently from what
-// it holds ("‮nimdA" shows as "Admin"), and no name needs them.
+// StripInvisible removes the bidi controls (U+200E, U+200F, U+202A–U+202E,
+// U+2066–U+2069) and the zero-width space and BOM (U+200B, U+FEFF). They can
+// make a name read differently from what it holds ("\u202Enimda" shows as
+// "admin"), and no name needs them. The zero-width joiner (U+200D), the
+// variation selectors and the tag characters stay, so emoji such as 👨‍💻 and
+// the flags of Scotland or Wales stay whole.
 func StripInvisible(s string) string {
-	if !strings.ContainsFunc(s, func(r rune) bool { return unicode.Is(unicode.Cf, r) }) {
+	if !strings.ContainsFunc(s, isStrippedInvisible) {
 		return s
 	}
 	return strings.Map(func(r rune) rune {
-		if unicode.Is(unicode.Cf, r) {
+		if isStrippedInvisible(r) {
 			return -1
 		}
 		return r
 	}, s)
+}
+
+func isStrippedInvisible(r rune) bool {
+	switch {
+	case r == 0x200B, r == 0x200E, r == 0x200F, r == 0xFEFF:
+		return true
+	case r >= 0x202A && r <= 0x202E, r >= 0x2066 && r <= 0x2069:
+		return true
+	}
+	return false
 }
 
 // CleanCategoryName trims a name and checks its shape: 1–100 characters,
