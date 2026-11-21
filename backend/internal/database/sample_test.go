@@ -411,9 +411,10 @@ const dashboardIconPrefix = "/api/icons/dashboard/"
 
 var imageExt = regexp.MustCompile(`(?i)\.(jpe?g|png|gif|webp|svg|avif|bmp|ico)$`)
 
-// Status checks (design): off for every made-up tile, so a fresh install never shows them all as
-// down or looks up made-up names; on only for a few well-known public sites on the Tiles tab, with
-// the global setting Enabled (its default).
+// Status checks (owner ruling, pentest 2026-11-21 F9): off on every tile in the Sample and Admin
+// tools, on a fresh install and on an upgrade, so no Sample tile contacts anything by itself. With
+// the global setting Enabled (its default) no tile is checked, and none has its own check On. The
+// notes and the Status dots folder say how to turn one on.
 func TestSample_StatusChecks(t *testing.T) {
 	db, err := Initialize(filepath.Join(t.TempDir(), "sc.db"))
 	if err != nil {
@@ -431,28 +432,40 @@ func TestSample_StatusChecks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tiles, on := 0, 0
+	tiles := 0
 	configdoc.Walk(doc, func(dash, tab configdoc.Obj, path []configdoc.Obj, n configdoc.Obj) bool {
 		if n["kind"] != "tile" {
 			return true
 		}
 		tiles++
-		checked, _, _ := configdoc.EffectiveStatusChecks(svc, dash, tab, path, n)
-		if !checked {
-			return true
+		if sc, _ := n["statusCheck"].(configdoc.Obj); sc != nil && sc["enabled"] != false {
+			t.Errorf("tile %v has its status check on: %v", n["id"], sc)
 		}
-		on++
-		u, _ := url.Parse(n["url"].(string))
-		if tab["name"] != "Tiles" || dash["name"] != "Sample" || !wellKnownSites[u.Hostname()] {
-			t.Errorf("tile %v (%v, %v tab) is status-checked; only well-known public sites on the Sample's Tiles tab may be", n["id"], n["url"], tab["name"])
+		if checked, _, _ := configdoc.EffectiveStatusChecks(svc, dash, tab, path, n); checked {
+			t.Errorf("tile %v (%v tab) is status-checked; no Sample tile may be", n["id"], tab["name"])
 		}
 		return true
 	})
 	if tiles == 0 {
 		t.Fatal("the sample has no tiles")
 	}
-	if on < 2 || on > 5 {
-		t.Errorf("%d tiles are status-checked, want a few (2 to 5)", on)
+	// The words that promised dots say how to turn one on instead.
+	const how = "click the pencil (top right), edit a tile, and set Status check to On."
+	said := map[string]bool{}
+	configdoc.Walk(doc, func(_, _ configdoc.Obj, _ []configdoc.Obj, n configdoc.Obj) bool {
+		d, _ := n["description"].(string)
+		if strings.Contains(d, how) && strings.Contains(d, "Status checks are off") {
+			said[n["id"].(string)] = true
+		}
+		if strings.HasPrefix(d, "Checked") || strings.Contains(d, "are checked") {
+			t.Errorf("%v still promises a status dot: %q", n["id"], d)
+		}
+		return true
+	})
+	for _, id := range []string{"s32-note", "s32-note-tiles", "s32-status"} {
+		if !said[id] {
+			t.Errorf("%s doesn't say status checks are off and how to turn one on", id)
+		}
 	}
 }
 

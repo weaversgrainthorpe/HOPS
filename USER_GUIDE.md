@@ -244,9 +244,10 @@ A fresh install opens on the **Sample** dashboard, with five tabs:
   inside HOPS or ask each time, [home and away](#home-and-away)
   addresses, an SSH tile and a script tile (both made up; a script tile
   needs a HOPS helper, see [SSH script tiles](#ssh-script-tiles)), and a
-  few public sites with [status dots](#status-checks). Those three tiles
-  check their sites every minute, so without an internet connection their
-  dots show a problem.
+  few public sites in a *Status dots* folder. Their
+  [status checks](#status-checks) are off, so HOPS doesn't contact those
+  sites by itself. To see a dot, click the pencil (top right), edit one of
+  those tiles, and set **Status check** to **On**.
 - **Folders**: every folder look, folders inside folders, a folder that
   starts minimised, folder backgrounds and colours, and folders with pages.
 - **Look**: a tab with its own background and its own colours.
@@ -3888,7 +3889,9 @@ menu of your dashboards).
    up, so these tiles don't go anywhere; just look.
 3. **Tiles** tab: all five sizes, and tiles that open in different ways.
    Click *Inside HOPS* to open a map in a window over the dashboard. The
-   tiles in *Status dots* show whether those sites answer.
+   tiles in *Status dots* have their status checks off; to see a dot, click
+   the pencil (top right), edit one of them, and set **Status check** to
+   **On**.
 4. **Folders** tab: every folder **Look**. *Starts closed* is a single
    folder tile: click it and it opens in place. In *Projects*, open *Lab*
    and then *Old kit*: folders inside folders. *Bookmarks* has more tiles
