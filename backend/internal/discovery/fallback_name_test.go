@@ -12,7 +12,9 @@ import (
 // else the address. (Bare default titles such as "403 Forbidden" and "404 Not
 // Found" never reach naming: the noise filter drops those rows.)
 func TestHTTPFallback_ErrorPageTitleIsNoName(t *testing.T) {
-	html := func(title string) []byte { return []byte("<html><head><title>" + title + "</title></head><body>" + string(make([]byte, 300)) + "</body></html>") }
+	html := func(title string) []byte {
+		return []byte("<html><head><title>" + title + "</title></head><body>" + string(make([]byte, 300)) + "</body></html>")
+	}
 	for _, c := range []struct {
 		name     string
 		status   int
