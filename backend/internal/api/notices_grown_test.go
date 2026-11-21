@@ -194,6 +194,11 @@ func TestArmedNoticeWriteFailureSaid(t *testing.T) {
 			if !strings.Contains(text, "could not be saved") || !strings.Contains(text, "after a restart") {
 				t.Fatalf("the failed save is not said: %q", text)
 			}
+			// F7 (pentest 2026-11-21): plain words, never SQLite's own text.
+			if strings.Contains(strings.ToLower(text), "sql") || strings.Contains(text, "no such table") ||
+				!strings.Contains(text, "the details are in Settings › Logs") {
+				t.Fatalf("the notice carries raw error text: %q", text)
+			}
 			return
 		}
 	}

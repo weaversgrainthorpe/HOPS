@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/configdoc"
+	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 )
 
@@ -204,7 +205,7 @@ func (r *Router) armList(s *sizeNoteState) {
 	if _, err := r.db.Exec(`INSERT OR IGNORE INTO armed_notices (id, text) VALUES (?, ?)`, n.ID, n.Text); err != nil {
 		slog.Error("notices: cannot save a one-time notice; it is shown until this process stops", "component", "api", "notice", n.ID, "error", err)
 		s.mu.Lock()
-		s.unsaved = err.Error()
+		s.unsaved = plainerr.Reason(err) // plain words; the raw error is in the log above
 		s.mu.Unlock()
 		return
 	}
