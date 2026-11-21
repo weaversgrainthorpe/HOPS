@@ -6,7 +6,7 @@ import (
 )
 
 // Backups never hold anything that can be used to sign in (Task 61), nor an
-// address from a file that HOPS hasn't checked yet (Task 113). Every
+// address from a file that HOPS hasn't checked and kept (Task 113). Every
 // whole-database copy that HOPS keeps as a backup, gives out as a download,
 // takes in as an upload or stages for a restore goes through scrubSignIns
 // first.
@@ -87,12 +87,13 @@ func scrubSignInsFile(path string) error {
 	return nil
 }
 
-// uncheckedFileStates are the file_sites states (discovery.FileStatePending
-// and FileStateNotLookedUp) of addresses from an uploaded file that HOPS has
-// not judged yet: a name not yet looked up may be a public site (someone's
-// bookmarks), so a copy never holds one. The live list keeps them, marked
-// "Not checked yet", until a check sorts them.
-const uncheckedFileStates = `('pending', 'not-looked-up')`
+// uncheckedFileWhere picks the file_sites rows a copy never holds: every
+// address from an uploaded file that HOPS hasn't checked and kept
+// (discovery.FileStateKept). A name not yet looked up, never looked up, whose
+// lookup failed or that answered with no address may be a public site
+// (someone's bookmarks): HOPS can't tell, so it isn't backed up. The live
+// list keeps them, each with its reason, until a check sorts them.
+const uncheckedFileWhere = `state <> 'kept'`
 
 // dropUncheckedFileNames deletes the unchecked addresses from a copy (an
 // older database without file_sites holds none).
@@ -101,7 +102,7 @@ func dropUncheckedFileNames(db *sql.DB) error {
 	if err != nil || !exists {
 		return err
 	}
-	if _, err := db.Exec("DELETE FROM file_sites WHERE state IN " + uncheckedFileStates); err != nil { // #nosec G202 -- a fixed list
+	if _, err := db.Exec("DELETE FROM file_sites WHERE " + uncheckedFileWhere); err != nil { // #nosec G202 -- a fixed list
 		return fmt.Errorf("could not delete the addresses from a file that were never checked: %w", err)
 	}
 	return nil
@@ -113,7 +114,7 @@ func countUncheckedFileNames(db *sql.DB) (int, error) {
 		return 0, err
 	}
 	var n int
-	if err := db.QueryRow("SELECT COUNT(*) FROM file_sites WHERE state IN " + uncheckedFileStates).Scan(&n); err != nil { // #nosec G202 -- a fixed list
+	if err := db.QueryRow("SELECT COUNT(*) FROM file_sites WHERE " + uncheckedFileWhere).Scan(&n); err != nil { // #nosec G202 -- a fixed list
 		return 0, fmt.Errorf("could not count the addresses from a file: %w", err)
 	}
 	return n, nil

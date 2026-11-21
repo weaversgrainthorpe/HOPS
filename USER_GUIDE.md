@@ -2785,9 +2785,11 @@ What HOPS keeps and checks:
   soon as the file is read, and never kept. Names from your file wait in the
   list, marked *Not checked yet*, until HOPS looks them up; any that lead
   outside your home network are then deleted, and HOPS keeps only how many
-  there were. Names that haven't been checked are never put in backups. A
-  name HOPS couldn't look up is kept by its name alone, so the next check can
-  try it again.
+  there were. A name HOPS couldn't look up is kept by its name alone, so
+  the next check can try it again.
+- **Backups.** A backup holds only the addresses HOPS has checked and kept.
+  Names still waiting, or that couldn't be looked up, aren't in it, so after
+  restoring one, upload your file again to pick them up.
 - **Big files take a while.** HOPS asks your DNS server at most 15
   questions a second (two per name), so it doesn't trip Pi-hole's limit:
   about 7 names a second, so 10,000 names take about 22 minutes. The page

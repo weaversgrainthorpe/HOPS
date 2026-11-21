@@ -1301,7 +1301,7 @@
                 "order": 6,
                 "placement": {
                   "h": 9,
-                  "w": 17,
+                  "w": 25,
                   "x": 23,
                   "y": 9
                 },
@@ -1414,10 +1414,10 @@
                 "name": "Tiles",
                 "order": 9,
                 "placement": {
-                  "h": 13,
-                  "w": 8,
-                  "x": 40,
-                  "y": 9
+                  "h": 5,
+                  "w": 48,
+                  "x": 0,
+                  "y": 18
                 },
                 "size": "mediumplus",
                 "type": "note"
