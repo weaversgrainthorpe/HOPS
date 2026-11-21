@@ -276,7 +276,7 @@ test.describe('multi-select on a computer', () => {
     });
     expect(put.status(), await put.text()).toBe(200);
     await toastWith(page, `Moved the 2 tiles to ${where} and saved both dashboards.`).last().getByRole('button', { name: 'Undo' }).click();
-    const refused = toastWith(page, `Can't undo the move: ‘${lab.name}’ was changed after it.`);
+    const refused = toastWith(page, `Can't undo the move: "${lab.name}" was changed after it.`);
     await expect(refused).toBeVisible();
     await expect(refused).toContainText(`The 2 tiles are still on ${where}.`);
     const labAfter = await savedIds(page, lab.dashId);

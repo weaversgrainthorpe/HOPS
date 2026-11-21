@@ -15,6 +15,7 @@
   import { dashboardHasAway } from '$lib/utils/tileUrl';
   import { isInstalledApp } from '$lib/utils/installedApp';
   import { phoneScreen, editTooNarrow, EDIT_TOO_NARROW_TEXT } from '$lib/stores/phoneScreen';
+  import { toast } from '$lib/stores/toast';
   import Icon from '@iconify/svelte';
   import ThemePickerModal from './admin/ThemePickerModal.svelte';
   import ExportModal from './admin/ExportModal.svelte';
@@ -111,9 +112,15 @@
   // the way out of edit mode.
   let buttonsHidden = $derived($signedOutButtonsHidden && !$isAuthenticated && !$sessionUnsettled);
   let showPencil = $derived(isDashboardPage && (!buttonsHidden || $editMode) && !(tooNarrow && $isAuthenticated));
-  // Signed in on a window too narrow to edit: the note, in the pencil's place (on a dashboard, where the
-  // pencil would be, and in Settings, which shows the same words as its page).
+  // Signed in on a dashboard in a window too narrow to edit: the note, in the pencil's place. (Settings and
+  // Add to HOPS show the same words as their page, NeedsBiggerScreen; there is no note there.)
   let showTooNarrowNote = $derived(isDashboardPage && tooNarrow && $isAuthenticated);
+  // A click or tap on the note says its words in the usual short message (a touch screen has no hover).
+  // Once at a time: a second press while it shows adds no second copy.
+  function sayTooNarrow() {
+    if ($toast.some((t) => t.message === EDIT_TOO_NARROW_TEXT)) return;
+    toast.info(EDIT_TOO_NARROW_TEXT);
+  }
   // An installed app has no address bar, so /settings can't be typed there: its gear always stays.
   const installedApp = isInstalledApp();
   let showGear = $derived((!buttonsHidden || installedApp) && !tooNarrow);
@@ -766,9 +773,10 @@
       {/if}
 
       {#if showTooNarrowNote}
-        <!-- Too narrow to edit (Task 109): a disabled control with its reason as its hover name (rulebook 18),
-             in the pencil's place. Focusable, so keyboard and screen-reader users get the same words; it does
-             nothing when pressed, and never pops anything up. -->
+        <!-- Too narrow to edit (Task 109): a dimmed control (aria-disabled, never disabled, so it keeps focus
+             and presses) with its reason as its hover and screen-reader name (rulebook 18), in the pencil's
+             place. A click, tap or Enter shows the same words as a short message (fix round 1: touch has no
+             hover). -->
         <button
           type="button"
           class="edit-too-narrow"
@@ -776,6 +784,7 @@
           aria-disabled="true"
           title={EDIT_TOO_NARROW_TEXT}
           aria-label={EDIT_TOO_NARROW_TEXT}
+          onclick={sayTooNarrow}
         >
           <Icon icon="mdi:arrow-expand-horizontal" width="32" height="32" />
         </button>

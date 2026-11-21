@@ -537,8 +537,8 @@
   }
 
   /* Tablets and narrow windows (1024 px and under, rulebook 61): the full layout, with a narrower
-     sidebar and less padding, so it fits down to 481 px (owner ruling CA3-09: 481–640 px gets the full
-     layouts, never sideways scrolling). */
+     sidebar and less padding, so it fits down to 720 px, the narrowest window Settings shows in (Task 109;
+     never sideways scrolling). */
   @media (max-width: 1024px) {
     .sidebar {
       flex-basis: 11.5rem;

@@ -2,7 +2,7 @@
 //  - 480 px and narrower: unchanged from Task 92 (☰, no pencil, no gear).
 //  - 481–719 px, signed in: no pencil and no gear; in the pencil's place a quiet disabled control whose name
 //    (hover and screen reader) is "To edit or open Settings, make this window at least 720 px wide."; Help,
-//    About and Sign out stay. Signed out, the pencil stays as the way to sign in.
+//    About and Sign out stay. A click or tap on it shows the same words as a short message (fix round 1). Signed out, the pencil stays as the way to sign in.
 //  - 720 px and wider: as before.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render, screen, fireEvent, within, cleanup } from '@testing-library/svelte';
@@ -46,6 +46,7 @@ import { isAuthenticated, mustChangePassword, authUnknown } from '$lib/stores/au
 import { editMode } from '$lib/stores/editMode';
 import { resetEditSessionForTests } from '$lib/stores/editSession';
 import { textSize } from '$lib/stores/textSize';
+import { toast } from '$lib/stores/toast';
 import Navbar from './Navbar.svelte';
 import type { Config } from '$lib/types';
 
@@ -79,6 +80,7 @@ function setWidth(px: number) {
 }
 
 beforeEach(() => {
+	toast.clear();
 	config.set(null);
 	resetEditSessionForTests();
 	isAuthenticated.set(false);
@@ -91,6 +93,7 @@ beforeEach(() => {
 });
 afterEach(() => {
 	cleanup();
+	toast.clear();
 	window.matchMedia = realMatchMedia;
 	mediaListeners.clear();
 });
@@ -118,11 +121,16 @@ describe('600 px, signed in', () => {
 		expect(within(bar()).queryByRole('button', { name: 'Menu' })).toBeNull();
 	});
 
-	it('pressing the note does nothing: no edit mode, no dialog', async () => {
+	it('a click on the note shows its words as a short message, once at a time; no edit mode, no dialog', async () => {
 		isAuthenticated.set(true);
 		render(Navbar, {});
 		await fireEvent.click(note()!);
 		await tick();
+		expect(get(toast).map((t) => `${t.type}: ${t.message}`)).toEqual([`info: ${TEXT}`]);
+		// A second press while it shows adds no second copy.
+		await fireEvent.click(note()!);
+		await tick();
+		expect(get(toast)).toHaveLength(1);
 		expect(get(editMode)).toBe(false);
 		expect(screen.queryByRole('dialog')).toBeNull();
 	});

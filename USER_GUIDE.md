@@ -2164,11 +2164,11 @@ instead, and the rest aren't there; see
 | **Search** | always | See [Search](#search). |
 | **Decrease text size** / **Increase text size** (the two **A** buttons) | always (in ☰ on a phone) | *Small*, *Medium*, *Large*, *Extra Large*. Dashboards and Settings both follow it. Kept in this browser. |
 | **Theme settings** | always (in ☰ on a phone) | **Brightness mode** (*Dark*, *Light*, *Auto*), **Theme preset** (Default, Metallic, Modern, Subtle, Cyberpunk, Sunset, Ocean, Forest), **Show recently used** and **Clear history**. The page shows each mode and preset as you click it; click **Save** to keep it, or **Cancel** to put back what you had. Dashboards and Settings pages, the Settings menu included, follow it. Kept in this browser. |
-| **Export dashboards** | while editing, in a window at least 720 pixels wide | Opens **Export dashboards**: every dashboard, or any one. See [Export](#export). |
-| **pencil** / **Editing** | on dashboards (signed out, unless hidden by the setting below), not on phones; signed in, only in a window at least 720 pixels wide (narrower, a greyed-out button in its place says so when you point at it) | Sign in, or enter and leave edit mode. |
+| **Export dashboards** | while editing, in a window at least 720 px wide | Opens **Export dashboards**: every dashboard, or any one. See [Export](#export). |
+| **pencil** / **Editing** | on dashboards (signed out, unless hidden by the setting below), not on phones; signed in, only in a window at least 720 px wide (narrower, a greyed-out button in its place says so when you click, tap or point at it) | Sign in, or enter and leave edit mode. |
 | **Help** | signed in (in ☰ on a phone) | Keyboard shortcuts and features. |
 | **About HOPS** | signed in (in ☰ on a phone) | The version, whether a [newer HOPS](#newer-versions) is out (a dot on the button when there is), the data folder, whether this browser has an [offline copy](#when-hops-cant-be-reached), and what HOPS can do. |
-| **Settings** (gear) | always, unless hidden while signed out by **Show the edit and Settings buttons to visitors** (an installed HOPS app always keeps it); only in a window at least 720 pixels wide | Settings (asks you to sign in). |
+| **Settings** (gear) | always, unless hidden while signed out by **Show the edit and Settings buttons to visitors** (an installed HOPS app always keeps it); only in a window at least 720 px wide | Settings (asks you to sign in). |
 | **Sign out** | signed in, not on phones | Signs this browser out. |
 
 **Show recently used** adds a row above the tabs with the tiles you open
@@ -3147,7 +3147,7 @@ towards these numbers.
 ## Settings
 
 The **gear** in the top bar opens Settings. Signed out, any Settings page
-asks for the password first. Settings needs a window at least 720 pixels
+asks for the password first. Settings needs a window at least 720 px
 wide: in a narrower one it says *To edit or open Settings, make this window
 at least 720 px wide.*, and on a phone *Settings needs a bigger screen* (see
 [Phones, tablets and touch](#phones-tablets-and-touch)).
@@ -3526,9 +3526,9 @@ agrees with the banner.
 
   | Window width | What you get |
   |---|---|
-  | 480 pixels or narrower (a phone) | Your dashboards only, as below. |
-  | 481 to 719 pixels | You stay signed in and can open every dashboard, **Admin only** ones too, but you can't edit or open Settings. The pencil and the gear are hidden; signed in, a greyed-out button sits in the pencil's place. Point at it, or tab to it, to read *To edit or open Settings, make this window at least 720 px wide.* Settings and **Add to HOPS** say the same. Signed out, the pencil is still there to sign in with. |
-  | 720 pixels or wider | Everything, editing and Settings included. An iPad mini held upright (744 pixels) can edit. |
+  | 480 px or narrower (a phone) | Your dashboards only, as below. |
+  | 481 to 719 px | You stay signed in and can open every dashboard, **Admin only** ones too, but you can't edit or open Settings. The pencil and the gear are hidden; signed in, a greyed-out button sits in the pencil's place. Click or tap it (or point at it, or tab to it) to read *To edit or open Settings, make this window at least 720 px wide.* Settings and **Add to HOPS** say the same. Signed out, the pencil is still there to sign in with. |
+  | 720 px or wider | Everything, editing and Settings included. An iPad mini held upright (744 px) can edit. |
 
   Make the window wider and the pencil and gear come back. If you were
   editing when the window got too narrow, HOPS asks once whether to save
@@ -3565,7 +3565,7 @@ What you get depends on the address:
 - Over plain `http://`, it's a home-screen shortcut that opens in a normal
   browser window, with no offline copy.
 
-In a window at least 720 pixels wide, an installed HOPS app always shows
+In a window at least 720 px wide, an installed HOPS app always shows
 the gear (Settings), even when
 [the buttons are hidden for visitors](#addresses-and-signing-in), because
 it has no address bar for typing `/settings`.

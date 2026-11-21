@@ -4,7 +4,7 @@ import { getCsrfToken, uniqueName } from '../helpers';
 // Task 109 (owner ruling 2026-11-21), in a REAL browser: editing and Settings need a window at least 720 px
 // wide. At 600 px, signed in, the top bar has no pencil and no gear; a greyed-out button in the pencil's
 // place carries the words "To edit or open Settings, make this window at least 720 px wide." (hover and
-// screen reader). Settings and the old /admin addresses show the same words in place of the page. Widened
+// screen reader), and a click shows them as a short message. Settings and the old /admin addresses show the same words in place of the page. Widened
 // to 1280 px, the pencil is back and editing works. Synthetic data only.
 
 const TEXT = 'To edit or open Settings, make this window at least 720 px wide.';
@@ -48,6 +48,11 @@ test('600 px, signed in: the note in the pencil\'s place, Settings and /admin sa
 	await expect(bar.getByRole('button', { name: 'Sign out' })).toBeVisible();
 	// (aria-disabled: Playwright won't press a control it reads as disabled unless forced, as a person can.)
 	await note.click({ force: true });
+	// The click shows the same words as a short message (a touch screen has no hover), once.
+	const msg = page.locator('.toast').filter({ hasText: TEXT });
+	await expect(msg).toHaveCount(1);
+	await note.click({ force: true });
+	await expect(msg).toHaveCount(1);
 	await expect(page.getByRole('toolbar', { name: 'Editing' })).toHaveCount(0);
 	await expect(page.getByRole('dialog')).toHaveCount(0);
 	// Keyboard users reach it with Tab.

@@ -324,7 +324,7 @@ test('the Dashboards list orders the dashboards like Tab order: moves are unsave
   const b = uniqueName('Order B');
   await createDashboardViaUI(page, a, undefined, made);
   await createDashboardViaUI(page, b, undefined, made);
-  const ids = async () => ((await (await page.request.get('/api/config')).json()).dashboards as { id: string; name: string; order: number }[])
+  const ids = async () => ((await (await page.request.get('/api/config')).json()).dashboards as { id: string; name: string; order: number; adminOnly?: boolean }[])
     .sort((x, y) => x.order - y.order);
   const before = await ids();
   const put = async (order: string[]) => {
@@ -336,8 +336,16 @@ test('the Dashboards list orders the dashboards like Tab order: moves are unsave
     await page.goto('/settings/dashboards/order');
     await expect(page).toHaveURL(/\/settings\/dashboards$/);
     await expect(page.getByRole('list', { name: 'Dashboards pages' }).getByRole('link', { name: 'Dashboard order' })).toHaveCount(0);
-    const names = () => page.locator('[data-dashboard-row] .row-title').allTextContents();
+    // A row's title is the name, then the "Admin only" mark when the dashboard has it (Task 93): the order is
+    // read from the names, and each Admin only dashboard's row carries the mark.
+    const names = () =>
+      page.locator('[data-dashboard-row] .row-title').evaluateAll((els) =>
+        els.map((el) => Array.from(el.childNodes).filter((n) => n.nodeType === Node.TEXT_NODE).map((n) => n.textContent).join('').trim())
+      );
     await expect.poll(names).toEqual(before.map((d) => d.name));
+    for (const d of before.filter((x) => x.adminOnly === true)) {
+      await expect(page.locator('[data-dashboard-row] .row-title').filter({ hasText: d.name }).locator('[data-admin-only]')).toHaveText('Admin only');
+    }
     const status = page.locator('.order-list .status');
     await expect(status).toHaveText('No changes');
 
