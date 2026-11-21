@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -339,6 +340,34 @@ type httpFingerprintDetector struct {
 	bodyPatterns, titlePatterns, headerPatterns []string // headerPatterns: "key: regexp"
 	certNames, certPatterns                     []string // CN / DNS SAN substring text, regexps
 	patterns                                    compiledPatterns
+
+	// anyPort: bundled-only rules strict enough to name the app on ANY open
+	// web port, not only its listed ones (Task 110: HOPS and Immich were
+	// missed on ports their detectors don't list). nil: listed ports only.
+	anyPort *anyPortRule
+}
+
+// anyPortRule recognises an app on an open web port outside its detector's
+// list. Its rules are deliberately narrower than the detector's own: a page
+// that merely mentions the app (a dashboard with a tile for it) must never
+// match. Only the page already fetched at / is read (a 2xx answer), so it
+// costs a scan no extra requests.
+type anyPortRule struct {
+	bodyContains []string
+}
+
+// matchAnyPort is the anyPort rule on one port's page, or nil.
+func (d httpFingerprintDetector) matchAnyPort(p *Probe, port int) *HTTPSnapshot {
+	snap := p.HTTPResponses[port]
+	if d.anyPort == nil || snap == nil || snap.Status < 200 || snap.Status >= 300 {
+		return nil
+	}
+	for _, needle := range d.anyPort.bodyContains {
+		if bytes.Contains(snap.Body, []byte(needle)) {
+			return snap
+		}
+	}
+	return nil
 }
 
 func (d httpFingerprintDetector) ID() string       { return d.id }
@@ -357,6 +386,24 @@ func (d httpFingerprintDetector) Run(ctx context.Context, p *Probe) []EmittedHit
 			hit = &h
 		} else {
 			hit.AlsoPorts = append(hit.AlsoPorts, port)
+		}
+	}
+	// The app on another open web port (anyPort): only its strict rules.
+	if d.anyPort != nil {
+		for _, port := range p.OpenPorts {
+			if slices.Contains(d.ports, port) || p.HTTPResponses[port] == nil {
+				continue
+			}
+			snap := d.matchAnyPort(p, port)
+			if snap == nil {
+				continue
+			}
+			if hit == nil {
+				h := d.emit(p, port, snap, false)
+				hit = &h
+			} else {
+				hit.AlsoPorts = append(hit.AlsoPorts, port)
+			}
 		}
 	}
 	if hit == nil {

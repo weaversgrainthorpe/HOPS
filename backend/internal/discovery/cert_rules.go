@@ -18,4 +18,11 @@ var builtinsChangedIn32 = map[string]bool{
 	"core/pihole":  true, // body and title patterns
 	"core/proxmox": true, // certificate-name seed (unverified)
 	"core/unifi":   true, // certificate-name seed (unverified)
+	"core/immich":  true, // its ping answer ({"res":"pong"}) names it (Task 110)
+}
+
+// builtinsNewIn32 lists the bundled detectors 3.2 added: they have no 3.1.0
+// definition, so no customised copy of them can be stale.
+var builtinsNewIn32 = map[string]bool{
+	"core/hops": true, // Task 110
 }

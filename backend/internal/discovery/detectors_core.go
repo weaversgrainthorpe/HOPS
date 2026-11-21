@@ -33,6 +33,10 @@ package discovery
 //   - high   → unique body / title / header signature (Pi-hole, Proxmox)
 //   - medium → ambiguous signal that's still narrowed by port
 //   - low    → reserve for the generic HTTP fallback only
+//
+// hopsPageMark is in the page of every HOPS since 2.0 (frontend/src/app.html).
+const hopsPageMark = `content="HOPS - Home Operations Portal System"`
+
 func coreDetectors() []Detector {
 	ds := bundledDetectors()
 	for i, d := range ds {
@@ -351,7 +355,10 @@ func bundledDetectors() []Detector {
 			paths:         []string{"/api/server/ping", "/auth/login"},
 			titleContains: []string{"Immich"},
 			bodyContains:  []string{"Immich", "immich-web"},
-			confidence:    ConfidenceHigh,
+			// /api/server/ping answers {"res":"pong"} without signing in:
+			// that answer alone names it (it doesn't say "Immich").
+			bodyPatterns: []string{`^\s*\{\s*"res"\s*:\s*"pong"\s*\}\s*$`},
+			confidence:   ConfidenceHigh,
 		},
 		httpFingerprintDetector{
 			id: "core/paperless-ngx", name: "Paperless-ngx", icon: "paperless-ngx", category: CategoryDocuments,
@@ -728,6 +735,17 @@ func bundledDetectors() []Detector {
 			titleContains: []string{"Project Fauxton"},
 			headerKeys:    []string{"server: CouchDB/"},
 			confidence:    ConfidenceHigh,
+		},
+		httpFingerprintDetector{
+			id: "core/hops", name: "HOPS", icon: "hops", category: CategoryOther,
+			description: "HOPS (Home Operations Portal System) dashboard",
+			ports:       []int{8080},
+			// Every HOPS since 2.0 serves this meta description on its page,
+			// to anyone, without signing in. The <title> is the dashboard's
+			// own name, so it is never used.
+			bodyContains: []string{hopsPageMark},
+			anyPort:      &anyPortRule{bodyContains: []string{hopsPageMark}},
+			confidence:   ConfidenceHigh,
 		},
 		httpFingerprintDetector{
 			id: "core/homepage", name: "Homepage", icon: "mdi:view-dashboard", category: CategoryOther,

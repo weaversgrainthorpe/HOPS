@@ -119,14 +119,16 @@ func TestFrozen310HashesDifferExactlyForChangedBuiltins(t *testing.T) {
 	for _, d := range NewRegistry(nil).BundledSpecific() {
 		h, ok := old[d.ID()]
 		if !ok {
-			t.Errorf("bundled %s missing from the 3.1.0 definitions", d.ID())
+			if !builtinsNewIn32[d.ID()] {
+				t.Errorf("bundled %s missing from the 3.1.0 definitions (add it to builtinsNewIn32 if 3.2 added it)", d.ID())
+			}
 			continue
 		}
 		if h != BundledHash(d) {
 			got[d.ID()] = true
 		}
 	}
-	want := map[string]bool{"core/pihole": true, "core/proxmox": true, "core/unifi": true}
+	want := map[string]bool{"core/pihole": true, "core/proxmox": true, "core/unifi": true, "core/immich": true}
 	if len(got) != len(want) {
 		t.Fatalf("changed since 3.1.0 = %v, want %v", got, want)
 	}
