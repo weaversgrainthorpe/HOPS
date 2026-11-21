@@ -170,6 +170,9 @@ type DetectorView struct {
 	// out of the JSON when empty, so every detector without one hashes as
 	// before; when set, a change to it marks a customised copy out of date.
 	AnyPortBody []string `json:",omitempty"`
+	// AnyPortHeaders: the same rule's response headers (Task 112), same
+	// grammar as HeaderKeys; omitted when empty for the same reason.
+	AnyPortHeaders []string `json:",omitempty"`
 }
 
 // DetectorWireView extracts the introspectable fields from a Detector,
@@ -203,6 +206,7 @@ func DetectorWireView(d Detector) *DetectorView {
 		CertNames:      nonNilStrings(hp.certNames),
 		CertPatterns:   nonNilStrings(hp.certPatterns),
 		AnyPortBody:    anyPortBody(hp.anyPort),
+		AnyPortHeaders: anyPortHeaders(hp.anyPort),
 	}
 }
 
@@ -211,6 +215,13 @@ func anyPortBody(r *anyPortRule) []string {
 		return nil
 	}
 	return append([]string(nil), r.bodyContains...)
+}
+
+func anyPortHeaders(r *anyPortRule) []string {
+	if r == nil || len(r.headerKeys) == 0 {
+		return nil
+	}
+	return append([]string(nil), r.headerKeys...)
 }
 
 // bundledAnyPort is the any-port rule of the built-in detector id, or nil.
@@ -382,6 +393,10 @@ type httpFingerprintDetector struct {
 // costs a scan no extra requests.
 type anyPortRule struct {
 	bodyContains []string
+	// headerKeys: a response header only the app sends (the headerKeys
+	// grammar: a bare key matches on presence). Page text can't set a
+	// header, so a page that merely mentions the app never matches.
+	headerKeys []string
 }
 
 // matchAnyPort is the anyPort rule on one port's page, or nil.
@@ -392,6 +407,11 @@ func (d httpFingerprintDetector) matchAnyPort(p *Probe, port int) *HTTPSnapshot 
 	}
 	for _, needle := range d.anyPort.bodyContains {
 		if bytes.Contains(snap.Body, []byte(needle)) {
+			return snap
+		}
+	}
+	for _, h := range d.anyPort.headerKeys {
+		if headerSignatureMatches(snap.Headers, h) {
 			return snap
 		}
 	}

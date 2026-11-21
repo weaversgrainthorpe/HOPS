@@ -24,5 +24,6 @@ var builtinsChangedIn32 = map[string]bool{
 // builtinsNewIn32 lists the bundled detectors 3.2 added: they have no 3.1.0
 // definition, so no customised copy of them can be stale.
 var builtinsNewIn32 = map[string]bool{
-	"core/hops": true, // Task 110
+	"core/hops":       true, // Task 110
+	"core/pigallery2": true, // Task 112
 }

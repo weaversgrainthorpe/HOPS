@@ -361,6 +361,20 @@ func bundledDetectors() []Detector {
 			confidence:   ConfidenceHigh,
 		},
 		httpFingerprintDetector{
+			id: "core/pigallery2", name: "PiGallery2", icon: "pigallery2", category: CategoryPhotos,
+			description: "PiGallery2 photo gallery",
+			ports:       []int{80, 3000},
+			// Every PiGallery2 answers with this header, on every page, and
+			// page text can't set a header: so it also names the app on any
+			// other open web port. The page's own element is a second mark on
+			// its listed ports. Its <title> is "Loading.." and the admin's
+			// own name for the gallery, so it is never used.
+			headerKeys:   []string{"pi-gallery2-app-version"},
+			bodyContains: []string{"<app-pi-gallery2>"},
+			anyPort:      &anyPortRule{headerKeys: []string{"pi-gallery2-app-version"}},
+			confidence:   ConfidenceHigh,
+		},
+		httpFingerprintDetector{
 			id: "core/paperless-ngx", name: "Paperless-ngx", icon: "paperless-ngx", category: CategoryDocuments,
 			description:   "Paperless-ngx document management",
 			ports:         []int{8000, 80, 443},

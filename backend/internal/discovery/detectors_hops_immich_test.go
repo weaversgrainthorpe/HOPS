@@ -175,3 +175,97 @@ func TestHOPSAnyPortSurvivesCustomisingAndCountsInTheHash(t *testing.T) {
 		t.Errorf("no rule, view has %v", v.AnyPortBody)
 	}
 }
+
+// Task 112: PiGallery2, recognised by the response header every one of its
+// pages carries. The page below was captured (one read-only GET of /) from a
+// real PiGallery2 on the owner's network; the gallery's own name and
+// settings were removed from it.
+//
+//go:embed testdata/files/pigallery2-root.html
+var pigallery2Page string
+
+func pigallery2Root() fxResp {
+	return fxResp{
+		headers: map[string]string{
+			"X-Powered-By":            "Express",
+			"PI-GALLERY2-APP-VERSION": "704aa01d1984cf530b081cd95bde8c72",
+			"Set-Cookie":              "pigallery2-lang=en; Path=/",
+			"Content-Type":            "text/html; charset=utf-8",
+		},
+		body: pigallery2Page,
+	}
+}
+
+func TestPiGallery2Fingerprints(t *testing.T) {
+	mention := fxResp{body: html("Photo apps", `<p>I run PiGallery2 at home.</p><a href="http://192.0.2.7:3000/">PiGallery2</a>`)}
+	for _, f := range []fixture{
+		{name: "pigallery2 on 3000, by its header", port: 3000, want: "core/pigallery2", root: pigallery2Root()},
+		{name: "pigallery2 on 80", port: 80, want: "core/pigallery2", root: pigallery2Root()},
+		{name: "pigallery2 on any other port", port: 8099, want: "core/pigallery2", root: pigallery2Root()},
+		{name: "pigallery2 by its header alone, a bare page", port: 8099, want: "core/pigallery2",
+			root: fxResp{headers: map[string]string{"PI-GALLERY2-APP-VERSION": "abc"}, body: html("Loading..", "")}},
+		{name: "a page only mentioning PiGallery2, on its port", port: 3000, root: mention},
+		{name: "a page only mentioning PiGallery2, on any other port", port: 8099, root: mention},
+		{name: "a page only mentioning PiGallery2, on 80", port: 80, root: mention},
+		{name: "the same page without the header, on any other port", port: 8099,
+			root: fxResp{headers: map[string]string{"X-Powered-By": "Express"}, body: html("Loading..", `<script>var ServerInject = {user: null};</script>`)}},
+		{name: "an error page carrying the header, on any other port", port: 8099,
+			root: fxResp{status: 502, headers: map[string]string{"PI-GALLERY2-APP-VERSION": "abc"}, body: "Bad gateway"}},
+	} {
+		ids, hits := firing(t, f)
+		want := []string{}
+		if f.want != "" {
+			want = []string{f.want}
+		}
+		if strings.Join(ids, ",") != strings.Join(want, ",") {
+			t.Errorf("%s: fired %v, want %v", f.name, ids, want)
+			continue
+		}
+		if f.want != "" && hits[f.want].Port != f.port {
+			t.Errorf("%s: hit on port %d, want %d", f.name, hits[f.want].Port, f.port)
+		}
+	}
+}
+
+// The tile is named "PiGallery2" with its icon in the photos category, not
+// the host name or the page's "Loading..".
+func TestPiGallery2Hit(t *testing.T) {
+	p := probeFor(fixture{port: 3000, root: pigallery2Root()})
+	p.Hostname = "immch.example.lan"
+	var got []EmittedHit
+	for _, d := range coreDetectors() {
+		if d.ID() == "core/pigallery2" {
+			got = d.Run(context.Background(), p)
+		}
+	}
+	if len(got) != 1 || got[0].SuggestedName != "PiGallery2" || got[0].SuggestedIcon != "pigallery2" || got[0].Category != CategoryPhotos {
+		t.Fatalf("hit = %+v", got)
+	}
+}
+
+// Its any-port rule shows on the Detectors page (Wire "anyPort"), counts in
+// the built-in's hash, and a customised copy keeps it.
+func TestPiGallery2AnyPortRuleIsVisible(t *testing.T) {
+	if !BundledAnyPort("core/pigallery2") {
+		t.Fatal("BundledAnyPort(core/pigallery2) is false")
+	}
+	var pg httpFingerprintDetector
+	for _, b := range coreDetectors() {
+		if b.ID() == "core/pigallery2" {
+			pg = b.(httpFingerprintDetector)
+		}
+	}
+	if v := DetectorWireView(pg); len(v.AnyPortHeaders) != 1 || v.AnyPortBody != nil {
+		t.Fatalf("view = %+v", v)
+	}
+	changed := pg
+	changed.anyPort = &anyPortRule{headerKeys: []string{"x-something-else"}}
+	if BundledHash(pg) == BundledHash(changed) {
+		t.Error("a change to the any-port header rule doesn't change the hash")
+	}
+	for _, id := range []string{"core/pigallery2"} {
+		if !builtinsNewIn32[id] {
+			t.Errorf("%s missing from builtinsNewIn32", id)
+		}
+	}
+}

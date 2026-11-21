@@ -606,7 +606,7 @@ func wireFromBundled(d discovery.Detector) *detectorWire {
 		HeaderPatterns: wd.HeaderPatterns,
 		CertNames:      wd.CertNames,
 		CertPatterns:   wd.CertPatterns,
-		AnyPort:        len(wd.AnyPortBody) > 0,
+		AnyPort:        len(wd.AnyPortBody) > 0 || len(wd.AnyPortHeaders) > 0,
 
 		Enabled: true, // bundled are always considered enabled
 		Source:  "bundled",

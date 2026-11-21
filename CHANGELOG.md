@@ -328,8 +328,8 @@ background picker and message in HOPS look and read the same.
 - A scan says *Checking 254 addresses…* and, in plain words, what it may
   have missed; it uses the icon a page names, and never uses a placeholder
   title such as *Loading..* as a name. Scans are quicker on big networks.
-- **Discovery recognises HOPS,** on any port, and **Immich** by its own
-  answer. A site behind a sign-in or error page is named after its host,
+- **Discovery recognises HOPS and PiGallery2,** on any port, and
+  **Immich** by its own answer. A site behind a sign-in or error page is named after its host,
   never after the error (such as *401 Authorization Required*).
 
 ### Search and lists

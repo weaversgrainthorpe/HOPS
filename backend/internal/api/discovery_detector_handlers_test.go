@@ -531,3 +531,39 @@ func TestListDetectorsUnreadableReasonIsPlain(t *testing.T) {
 		t.Errorf("reason = %q", resp.Problems[0].Reason)
 	}
 }
+
+// Task 112: the Detectors page is told PiGallery2 and HOPS are recognised on
+// any port (their wire "anyPort"), and no other built-in is.
+func TestDetectorListSaysWhichBuiltinsRecogniseAnyPort(t *testing.T) {
+	h, _ := setupTestRouter(t)
+	c := newClient(t, h)
+	var list struct {
+		Detectors []struct {
+			ID       string `json:"id"`
+			Name     string `json:"name"`
+			Icon     string `json:"icon"`
+			Category string `json:"category"`
+			Ports    []int  `json:"ports"`
+			AnyPort  bool   `json:"anyPort"`
+		} `json:"detectors"`
+	}
+	if err := json.Unmarshal([]byte(detectorListRaw(t, c)), &list); err != nil {
+		t.Fatal(err)
+	}
+	anyPort := map[string]bool{}
+	found := false
+	for _, d := range list.Detectors {
+		if d.AnyPort {
+			anyPort[d.ID] = true
+		}
+		if d.ID == "core/pigallery2" {
+			found = true
+			if d.Name != "PiGallery2" || d.Icon != "pigallery2" || d.Category != "photos" || len(d.Ports) != 2 || d.Ports[0] != 80 || d.Ports[1] != 3000 {
+				t.Errorf("PiGallery2 = %+v", d)
+			}
+		}
+	}
+	if !found || len(anyPort) != 2 || !anyPort["core/pigallery2"] || !anyPort["core/hops"] {
+		t.Errorf("found %v; any-port detectors = %v, want core/hops and core/pigallery2", found, anyPort)
+	}
+}
