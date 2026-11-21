@@ -509,7 +509,7 @@ func followRootRedirect(ctx context.Context, p *Probe, port int, root *HTTPSnaps
 	if root == nil || root.Status < 300 || root.Status >= 400 || p.HTTP == nil {
 		return nil
 	}
-	path := localRedirectPath(root.Headers["location"], p.Host, port)
+	path := p.redirectPath(root.Headers["location"], port)
 	if path == "" || path == "/" {
 		return nil
 	}
@@ -668,7 +668,7 @@ func (d httpFallbackDetector) Run(ctx context.Context, p *Probe) []EmittedHit {
 		// (the file check's rule, Task 113).
 		if snap.Status >= 300 && snap.Status < 400 {
 			if loc := snap.Headers["location"]; loc != "" {
-				if path := localRedirectPath(loc, p.Host, port); path != "" {
+				if path := p.redirectPath(loc, port); path != "" {
 					followed, err := p.HTTP(ctx, port, path)
 					if err != nil || followed == nil {
 						out = append(out, EmittedHit{Port: port, SuggestedURL: url, LeftOut: fmt.Sprintf(leftOutRedirectDead, fetchFailWords(err))})

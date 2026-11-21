@@ -324,6 +324,9 @@ export async function startScan(page: Page, opts: { leaveRunning?: boolean } = {
 	};
 	for (const id of await active()) await cancel(id);
 	await expect.poll(active, { message: 'earlier scans stopped', timeout: 15_000 }).toEqual([]);
+	// Loopback only, always: a scan of this computer only never checks the gateway (Task 116), which is
+	// what keeps the suite (release mode too, which has no --no-lan-multicast) off the real router. A
+	// spec that scans any other range, even TEST-NET, would check the real router's ports.
 	const r = await page.request.post('/api/discovery/scans', { headers, data: JSON.stringify({ cidr: '127.0.0.1/32', intensity: 'light' }) });
 	expect(r.ok(), await r.text()).toBeTruthy();
 	const id: string = (await r.json()).id;

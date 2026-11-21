@@ -12,7 +12,8 @@ import (
 
 // systemGateway reads the default IPv4 gateway from Windows' routing table
 // (GetIpForwardTable2, as "route print" shows it; no command is run). With
-// several, the lowest route metric wins.
+// several, the lowest effective metric wins: the route's metric plus its
+// interface's (GetIpInterfaceEntry), as Windows itself chooses.
 func systemGateway() (string, error) {
 	var table *windows.MibIpForwardTable2
 	if err := windows.GetIpForwardTable2(windows.AF_INET, &table); err != nil {
@@ -30,8 +31,13 @@ func systemGateway() (string, error) {
 		if b == [4]byte{} {
 			continue
 		}
-		if best == "" || row.Metric < bestMetric {
-			best, bestMetric = net.IP(b[:]).String(), row.Metric
+		metric := row.Metric
+		ifRow := windows.MibIpInterfaceRow{Family: windows.AF_INET, InterfaceLuid: row.InterfaceLuid}
+		if err := windows.GetIpInterfaceEntry(&ifRow); err == nil {
+			metric += ifRow.Metric
+		}
+		if best == "" || metric < bestMetric {
+			best, bestMetric = net.IP(b[:]).String(), metric
 		}
 	}
 	if best == "" {

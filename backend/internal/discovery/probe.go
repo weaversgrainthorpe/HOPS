@@ -354,7 +354,7 @@ func (p *Probe) pageIcon(ctx context.Context, port int) string {
 	}
 	page, at := p.HTTPResponses[port], "/"
 	if page != nil && page.Status >= 300 && page.Status < 400 {
-		if lp := localRedirectPath(page.Headers["location"], p.Host, port); lp != "" {
+		if lp := p.redirectPath(page.Headers["location"], port); lp != "" {
 			if f, err := p.HTTP(ctx, port, lp); err == nil && f != nil {
 				page, at = f, lp
 			}
@@ -385,6 +385,19 @@ func (p *Probe) pageIcon(ctx context.Context, port int) string {
 	return pageIconDataURL(declared, fetch, fav)
 }
 
+// redirectPath is localRedirectPath for this probe's host: a Location on
+// its address, or on the name the port answered by (byName), with the same
+// port.
+func (p *Probe) redirectPath(loc string, port int) string {
+	if lp := localRedirectPath(loc, p.Host, port); lp != "" {
+		return lp
+	}
+	if name := p.byName[port]; name != "" {
+		return localRedirectPath(loc, name, port)
+	}
+	return ""
+}
+
 // iconHTTP fetches an icon path on port (the probe's cached request) and,
 // when it answers with a redirect to the same host and port
 // (localRedirectPath), fetches that path too: one hop, never another host.
@@ -394,7 +407,7 @@ func (p *Probe) iconHTTP(ctx context.Context, port int, path string) (*HTTPSnaps
 	if err != nil || snap == nil || snap.Status < 300 || snap.Status >= 400 {
 		return snap, err
 	}
-	if lp := localRedirectPath(snap.Headers["location"], p.Host, port); lp != "" && lp != path {
+	if lp := p.redirectPath(snap.Headers["location"], port); lp != "" && lp != path {
 		return p.HTTP(ctx, port, lp)
 	}
 	return snap, err

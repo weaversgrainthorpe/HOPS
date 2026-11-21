@@ -1039,8 +1039,14 @@ func (r *Router) handleSuggestCIDR(w http.ResponseWriter, _ *http.Request) {
 	// Task 116: the gateway every scan also checks (unless it covers only
 	// this computer or is Listen only), so the page's count can include it.
 	if r.discoveryOrch != nil {
-		if gw := r.discoveryOrch.GatewayToCheck(); gw != "" {
-			out["gateway"] = gw
+		gw, kind, unknown := r.discoveryOrch.GatewayToCheck()
+		if gw != "" {
+			out["gateway"], out["gatewayKind"] = gw, kind
+		}
+		if unknown {
+			// The routes couldn't be read: the page says its count may be
+			// one short, never quietly.
+			out["gatewayUnknown"] = true
 		}
 	}
 	writeJSON(w, out)

@@ -49,6 +49,28 @@ func TestParseProcNetRoute(t *testing.T) {
 			want: "192.168.2.1",
 		},
 	}
+	// A table that can't be read is said as that, never as "no default
+	// route" (no silent failure).
+	for name, table := range map[string]string{
+		"no header":   "eth0\t00000000\t0101A8C0\t0003\t0\t0\t100\t00000000\t0\t0\t0\n",
+		"empty":       "",
+		"short lines": procRouteHeader + "eth0\t00000000\t0101A8C0\n",
+		"bad flags":   procRouteHeader + "eth0\t00000000\t0101A8C0\tZZZZ\t0\t0\t100\t00000000\t0\t0\t0\n",
+		"bad gateway": procRouteHeader + "eth0\t00000000\t01A8C0\t0003\t0\t0\t100\t00000000\t0\t0\t0\n",
+		"bad metric":  procRouteHeader + "eth0\t00000000\t0101A8C0\t0003\t0\t0\tx\t00000000\t0\t0\t0\n",
+	} {
+		got, err := parseProcNetRoute(strings.NewReader(table))
+		if err == nil || errors.Is(err, errNoDefaultRoute) || got != "" {
+			t.Errorf("%s: got %q, %v; want an unreadable-table error", name, got, err)
+		} else if gatewayProblem(err) != gatewayUnreadable {
+			t.Errorf("%s: said as %q", name, gatewayProblem(err))
+		}
+	}
+	// One bad line beside a good default route: the good one is used.
+	if got, err := parseProcNetRoute(strings.NewReader(procRouteHeader + "junk\n" +
+		"eth0\t00000000\t0101A8C0\t0003\t0\t0\t100\t00000000\t0\t0\t0\n")); err != nil || got != "192.168.1.1" {
+		t.Errorf("good beside bad: %q, %v", got, err)
+	}
 	for _, c := range cases {
 		got, err := parseProcNetRoute(strings.NewReader(c.table))
 		if c.err != nil {
@@ -165,6 +187,26 @@ func TestPlanGateway(t *testing.T) {
 		t.Fatal("onlyLoopback")
 	}
 
+	// A public gateway (a hosted server, a modem in bridge mode) is never
+	// contacted or labelled; the line says so.
+	findGateway = func() (string, error) { return "203.0.113.1", nil }
+	mk("public")
+	g, hosts = o.planGateway("public", "192.168.5.1", IntensityLight, []string{"192.168.5.1"})
+	if g.State != GatewaySkipped || g.Address != "" || !reflect.DeepEqual(hosts, []string{"192.168.5.1"}) ||
+		!reflect.DeepEqual(GatewayLines(g), []string{"This computer's gateway (203.0.113.1) isn't on your home network, so HOPS didn't check it."}) {
+		t.Fatalf("public: %+v %v %q", g, hosts, GatewayLines(g))
+	}
+	if ip, _, _ := o.GatewayToCheck(); ip != "" {
+		t.Fatalf("public gateway counted: %q", ip)
+	}
+	// Home gateways by the file check's rule: RFC 1918 and CGNAT.
+	for _, ip := range []string{"10.0.0.1", "172.16.0.1", "100.64.0.1"} {
+		findGateway = func() (string, error) { return ip, nil }
+		if got, kind, _ := o.GatewayToCheck(); got != ip || kind != GatewayRouter {
+			t.Errorf("%s: %q %q", ip, got, kind)
+		}
+	}
+
 	// The orchestrator's own lookup wins over this computer's.
 	withGateway(t, "192.168.1.1", nil, false)
 	o.LookUpGatewayWith(NoGateway)
@@ -215,7 +257,7 @@ func TestGatewayLines(t *testing.T) {
 	}{
 		{"not found", ScanGateway{State: GatewayNotFound, Kind: GatewayRouter, Problem: gatewayNoRoute}, []string{
 			"HOPS couldn't find this computer's gateway.",
-			"This computer has no default route, so it has no gateway.",
+			"This computer has no IPv4 default route, so HOPS found no gateway to check (HOPS only checks an IPv4 gateway).",
 			"To include your router, add its address (for example 192.168.1.1) to the scan range.",
 		}},
 		{"outside the range, two answered, asked by name", ScanGateway{State: GatewayChecked, Kind: GatewayRouter, Address: "192.168.1.1", Name: "router.example.lan", Answered: []int{80, 443}}, []string{
@@ -241,13 +283,19 @@ func TestGatewayLines(t *testing.T) {
 		{"skipped", ScanGateway{State: GatewaySkipped, Kind: GatewayRouter, Problem: gatewayLineLoopback}, []string{
 			"This scan only covers this computer, so the router wasn't checked.",
 		}},
+		{"stopped partway", ScanGateway{State: GatewayStopped, Kind: GatewayRouter, Address: "192.168.1.1", Answered: []int{80}}, []string{
+			"This computer's gateway is 192.168.1.1, which is usually your router.",
+			"It isn't in the scan range, but HOPS checked it anyway. HOPS tried the ports routers use for their pages: 80, 443, 8080, 8443, 4443, 10443, 444, 81, 8000 and 8888.",
+			"The scan stopped while HOPS was checking it, so not every port was tried.",
+			"The port that answered: 80. Each web page is in the results; anything else is under Not listed, with why.",
+		}},
 		{"stopped first", ScanGateway{State: GatewayNotChecked, Kind: GatewayRouter, Address: "192.168.1.1"}, []string{
 			"This computer's gateway is 192.168.1.1, which is usually your router.",
 			"The scan stopped before HOPS checked it.",
 		}},
 		{"Docker, not found", ScanGateway{State: GatewayNotFound, Kind: GatewayDockerHost, Problem: gatewayNoRoute}, []string{
 			"HOPS couldn't find this computer's gateway.",
-			"This computer has no default route, so it has no gateway.",
+			"This computer has no IPv4 default route, so HOPS found no gateway to check (HOPS only checks an IPv4 gateway).",
 			"HOPS runs in Docker, so it can't see your router as its gateway. Add your router's address to the scan range to include it.",
 		}},
 		{"Docker, checked", ScanGateway{State: GatewayChecked, Kind: GatewayDockerHost, Address: "172.17.0.1", Answered: []int{}}, []string{
@@ -427,11 +475,31 @@ func TestScanChecksGateway(t *testing.T) {
 	withGateway(t, "127.0.0.1", nil, false)
 	withReverseName(t, "")
 	notOnlyLoopback(t)
+	// The SNMP sweep (the passive prelude) is recorded, never sent.
+	var swept atomic.Value
+	oldSweep := snmpSweep
+	snmpSweep = func(_ context.Context, hosts []string) ([]snmpResult, error) {
+		swept.Store(append([]string(nil), hosts...))
+		return nil, nil
+	}
+	t.Cleanup(func() { snmpSweep = oldSweep })
+	sweptHas := func(ip string) bool {
+		for _, h := range swept.Load().([]string) {
+			if h == ip {
+				return true
+			}
+		}
+		return false
+	}
 	o, store, _ := newLimitsOrchestrator(t)
 
 	// Outside the range: the router ports only (anything else this computer
-	// runs on the scan's ports isn't asked of the gateway).
+	// runs on the scan's ports isn't asked of the gateway), and no SNMP or
+	// other passive question.
 	runLoopbackScan(t, o, store, "outside", "127.0.0.2", IntensityLight)
+	if sweptHas("127.0.0.1") || !sweptHas("127.0.0.2") {
+		t.Fatalf("SNMP sweep = %v: the gateway outside the range must not be in it", swept.Load())
+	}
 	g, err := store.GetScanGateway("outside")
 	if err != nil || g.State != GatewayChecked || g.InRange || !reflect.DeepEqual(g.Answered, []int{port}) {
 		t.Fatalf("outside = %+v, %v", g, err)
@@ -453,6 +521,9 @@ func TestScanChecksGateway(t *testing.T) {
 	// Inside the range: once.
 	roots.Store(0)
 	runLoopbackScan(t, o, store, "inside", "127.0.0.1", IntensityLight)
+	if !sweptHas("127.0.0.1") {
+		t.Errorf("inside the range, the gateway is an ordinary address of the scan: SNMP sweep = %v", swept.Load())
+	}
 	g, _ = store.GetScanGateway("inside")
 	if g.State != GatewayChecked || !g.InRange {
 		t.Fatalf("inside = %+v", g)
@@ -503,5 +574,97 @@ func TestScanWithoutGatewayCompletes(t *testing.T) {
 	g, err := store.GetScanGateway("nogw")
 	if err != nil || g.State != GatewayNotFound || g.Lines[0] != gatewayLineNotFound {
 		t.Fatalf("gateway = %+v, %v", g, err)
+	}
+}
+
+// Only a real PTR name is asked for over https or shown: never
+// systemd-resolved's made-up "_gateway" and the like.
+func TestGatewayNameFilter(t *testing.T) {
+	for name, want := range map[string]bool{
+		"router.example.lan": true, "opnsense": true, "fw-1.home.arpa": true, "OPNsense.LAN": true,
+		"_gateway": false, "_outbound": false, "_localdnsstub": false, "_localdnsproxy": false,
+		"_GATEWAY": false, "_srv.router.lan": false, "my_router.lan": false, "-router.lan": false,
+		"router-.lan": false, "router..lan": false, "": false, "192.168.1.1": false, "::1": false,
+		strings.Repeat("a", 64) + ".lan": false, "router.lan/x": false, "router lan": false,
+	} {
+		if got := gatewayNameUsable(name); got != want {
+			t.Errorf("%q: usable = %v, want %v", name, got, want)
+		}
+	}
+	for _, c := range []struct {
+		names []string
+		want  string
+	}{
+		{[]string{"_gateway."}, ""},
+		{[]string{"_gateway.", "router.example.lan."}, "router.example.lan"},
+		{nil, ""},
+	} {
+		old := reverseLookup
+		reverseLookup = func(context.Context, string) ([]string, error) { return c.names, nil }
+		got := gatewayName(context.Background(), "192.168.1.1")
+		reverseLookup = old
+		if got != c.want {
+			t.Errorf("%v: %q, want %q", c.names, got, c.want)
+		}
+	}
+}
+
+// With systemd-resolved's "_gateway" as the only name, the gateway is asked
+// by address only and no row or record carries "_gateway".
+func TestGatewayMadeUpNameNeverUsed(t *testing.T) {
+	var hosts atomic.Value
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hosts.Store(r.Host)
+		w.Header().Set("Content-Type", "text/html")
+		fmt.Fprint(w, "<html><head><title>Router</title></head><body>x</body></html>")
+	}))
+	srv.StartTLS()
+	t.Cleanup(srv.Close)
+	u, _ := url.Parse(srv.URL)
+	port, _ := strconv.Atoi(u.Port())
+	tlsExpectedPorts[port] = true
+	t.Cleanup(func() { delete(tlsExpectedPorts, port) })
+	withReverseName(t, "_gateway")
+	o, store, _ := newLimitsOrchestrator(t)
+	if _, err := store.CreateScan("mu", "127.0.0.1", IntensityLight, "", 0); err != nil {
+		t.Fatal(err)
+	}
+	gp := &gatewayProbe{}
+	o.probeHostAs(context.Background(), "mu", "127.0.0.1", []int{port}, nil, nil, gp)
+	if gp.name != "" {
+		t.Fatalf("name = %q", gp.name)
+	}
+	rows, _ := store.ListResults("mu")
+	if len(rows) != 1 || rows[0].Hostname != "" || strings.Contains(rows[0].SuggestedURL, "_gateway") || strings.Contains(rows[0].SuggestedName, "_gateway") {
+		t.Fatalf("rows = %+v", rows)
+	}
+	if h, _ := hosts.Load().(string); strings.Contains(h, "_gateway") {
+		t.Fatalf("asked for %q", h)
+	}
+}
+
+// A page asked for by name that redirects to an absolute address on that
+// name (same port) is followed once, as a relative one is.
+func TestGatewayRedirectToItsNameFollowed(t *testing.T) {
+	const name = "router.example.lan"
+	var port int
+	_, port = namedTLSServer(t, name, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/" {
+			http.Redirect(w, r, fmt.Sprintf("https://%s:%d/ui/", name, port), http.StatusFound)
+			return
+		}
+		w.Header().Set("Content-Type", "text/html")
+		fmt.Fprint(w, "<html><head><title>OPNsense</title></head><body>sign in</body></html>")
+	})
+	withReverseName(t, name)
+	o, store, _ := newLimitsOrchestrator(t)
+	if _, err := store.CreateScan("rd", "127.0.0.1", IntensityLight, "", 0); err != nil {
+		t.Fatal(err)
+	}
+	o.probeHostAs(context.Background(), "rd", "127.0.0.1", []int{port}, nil, nil, &gatewayProbe{})
+	rows, _ := store.ListResults("rd")
+	if len(rows) != 1 || rows[0].SuggestedName != "OPNsense" {
+		left, _ := store.ListLeftOut("rd")
+		t.Fatalf("rows = %+v, left out = %+v", rows, left)
 	}
 }

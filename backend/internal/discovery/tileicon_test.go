@@ -211,7 +211,7 @@ func TestTileName_Order(t *testing.T) {
 		// title or an app's name doesn't.
 		{"the host with its port", NameInputs{Page: untitled, Host: "home_assistant.internal", Port: 1880}, "home_assistant (port 1880)", NameFromHost, "home_assistant.internal"},
 		{"a reverse name with its port", NameInputs{Page: untitled, Host: "192.0.2.5", Port: 8123, ReverseNames: rdns("home_assistant.internal")}, "home_assistant (port 8123)", NameFromHost, "home_assistant.internal"},
-		{"the address with its port", NameInputs{Page: &HTTPSnapshot{Status: 200}, Host: "172.16.0.11", Port: 8000}, "172.16.0.11 (port 8000)", NameFromAddress, ""},
+		{"the address with its port", NameInputs{Page: &HTTPSnapshot{Status: 200}, Host: "192.168.1.11", Port: 8000}, "192.168.1.11 (port 8000)", NameFromAddress, ""},
 		{"a real title wins, with no port", NameInputs{Page: &HTTPSnapshot{Status: 401, Body: []byte("<title>Sign in · Gitea</title>")}, Host: "git.lan", Port: 3000}, "Gitea", NameFromTitle, ""},
 		{"an app's name, with no port", NameInputs{App: "Proxmox", Host: "pve.lan", Port: 8006}, "Proxmox", NameFromApp, ""},
 	} {

@@ -61,8 +61,11 @@
     // also checks (Task 116), so the count includes it; asked for either way.
     const seeded = targets.length > 0;
     try {
-      const { cidr: suggested, gateway: gw } = await suggestDiscoveryCIDR();
-      gateway = gw ?? '';
+      const r = await suggestDiscoveryCIDR();
+      const suggested = r.cidr;
+      gateway = r.gateway ?? '';
+      gatewayKind = r.gatewayKind ?? 'router';
+      gatewayUnknown = !!r.gatewayUnknown;
       if (!seeded) {
         if (suggested) targets = [suggested];
         // Empty `suggested` is a normal outcome (no obvious LAN
@@ -71,6 +74,8 @@
         // to type.
       }
     } catch (e) {
+      // The gateway can't be known either: the count says it may be one short.
+      gatewayUnknown = true;
       // Don't block the form if the suggest API errored — the user
       // can still type a CIDR — but surface a non-blocking toast
       // so they understand WHY the field isn't pre-populated.
@@ -217,6 +222,10 @@
   // Task 116: every scan also checks this computer's gateway (usually the router), even outside the
   // range, unless it is Listen only, covers only this computer (127.x), or skips the gateway with !.
   let gateway = $state('');
+  let gatewayKind = $state<'router' | 'docker-host'>('router');
+  // This computer's gateway couldn't be found out (routes unreadable, or the ask failed): the count
+  // may be one short, and says so.
+  let gatewayUnknown = $state(false);
   const gatewayAdded = $derived.by(() => {
     if (!gateway || intensity === 'passive' || effectiveCount === 0) return false;
     const g = ipToInt(gateway);
@@ -357,7 +366,8 @@
         {:else}
           <div class="count-good">
             {formatCount(scanCount)} address{scanCount === 1 ? '' : 'es'} will be scanned{#if gatewayAdded}, including
-              this computer's gateway, {gateway} (usually your router), which is outside the range{/if}.
+              this computer's gateway, {gateway} ({gatewayKind === 'docker-host' ? 'the computer Docker runs on' : 'usually your router'}),
+              which is outside the range{/if}.{#if gatewayUnknown && intensity !== 'passive'}{' '}HOPS couldn't find this computer's gateway, so it may check one more address than this.{/if}
           </div>
         {/if}
       {/if}

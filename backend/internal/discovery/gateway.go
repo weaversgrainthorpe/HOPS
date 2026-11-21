@@ -49,6 +49,7 @@ const (
 	GatewayExcluded   = "excluded"    // the scan range leaves it out with "!"
 	GatewayNotChecked = "not-checked" // the scan stopped before it was reached
 	GatewaySkipped    = "skipped"     // the scan doesn't check it (Problem says why)
+	GatewayStopped    = "stopped"     // the scan stopped while its ports were being tried
 )
 
 // The lines Diagnostics shows.
@@ -58,6 +59,7 @@ const (
 	gatewayLineDocker       = "HOPS runs in Docker, so it can't see your router as its gateway. Add your router's address to the scan range to include it."
 	gatewayLineExcluded     = "The scan range leaves it out (with !), so HOPS didn't check it."
 	gatewayLineNotChecked   = "The scan stopped before HOPS checked it."
+	gatewayLineStopped      = "The scan stopped while HOPS was checking it, so not every port was tried."
 	gatewayLineLoopback     = "This scan only covers this computer, so the router wasn't checked."
 	gatewayLineListenOnly   = "A Listen only scan sends nothing to any address, so the router wasn't checked."
 	gatewayLineNoneAnswered = "None of these ports answered, so HOPS found no web page on it. Its page may be on another port, or it may not accept connections from this computer."
@@ -65,10 +67,14 @@ const (
 
 // Why the gateway wasn't found, in plain words (Problem).
 const (
-	gatewayNoRoute     = "This computer has no default route, so it has no gateway."
+	gatewayNoRoute     = "This computer has no IPv4 default route, so HOPS found no gateway to check (HOPS only checks an IPv4 gateway)."
 	gatewayUnreadable  = "HOPS couldn't read this computer's network routes. Details are in Settings › Logs."
 	gatewayUnsupported = "HOPS can't look up the gateway on this kind of computer."
 	gatewayNeverScans  = "Its address, %s, is one HOPS never scans (link-local, multicast, reserved or unspecified)."
+	// gatewayNotHome: the gateway is a public address (a hosted server, a
+	// modem in bridge mode): Discovery never contacts a public address it
+	// found by itself (the file check's homeAddrIP rule).
+	gatewayNotHome = "This computer's gateway (%s) isn't on your home network, so HOPS didn't check it."
 )
 
 var (
@@ -88,19 +94,54 @@ func (o *Orchestrator) LookUpGatewayWith(lookup func() (string, error)) { o.gate
 
 // GatewayToCheck is the gateway a scan adds to its addresses (for the New
 // scan page's count), or "" when none is found or it is one HOPS never scans.
-func (o *Orchestrator) GatewayToCheck() string {
+//
+// kind is GatewayRouter or GatewayDockerHost; unknown is true when this
+// computer's routes couldn't be read (the page then says its count may be one
+// short, never quietly).
+func (o *Orchestrator) GatewayToCheck() (ip, kind string, unknown bool) {
+	ip, problem, err := o.resolveGateway()
+	if err != nil {
+		logGatewayError("", err)
+		return "", "", gatewayProblem(err) == gatewayUnreadable
+	}
+	if problem != "" {
+		return "", "", false
+	}
+	kind = GatewayRouter
+	if dockerBridged() {
+		kind = GatewayDockerHost
+	}
+	return ip, kind, false
+}
+
+// resolveGateway is this computer's gateway when HOPS may check it. problem
+// is why it may not (an address HOPS never scans, or one that isn't on the
+// home network); err is why it couldn't be found.
+func (o *Orchestrator) resolveGateway() (ip, problem string, err error) {
 	lookup := findGateway
 	if o.gatewayLookup != nil {
 		lookup = o.gatewayLookup
 	}
-	ip, err := lookup()
+	ip, err = lookup()
 	if err != nil {
-		return ""
+		return "", "", err
 	}
-	if a, ok := netguard.ParseIP(ip); !ok || netguard.Blocked(a) {
-		return ""
+	a, ok := netguard.ParseIP(ip)
+	switch {
+	case !ok || netguard.Blocked(a):
+		return ip, fmt.Sprintf(gatewayNeverScans, ip), nil
+	case !homeAddrIP(a):
+		return ip, fmt.Sprintf(gatewayNotHome, ip), nil
 	}
-	return ip
+	return ip, "", nil
+}
+
+// logGatewayError logs a lookup failure that isn't a plain "none here".
+func logGatewayError(scanID string, err error) {
+	if errors.Is(err, errNoDefaultRoute) || errors.Is(err, errGatewayUnsupported) || errors.Is(err, errGatewayOff) {
+		return
+	}
+	slog.Error("discovery: couldn't read this computer's gateway", "component", "discovery", "scan_id", scanID, "error", err)
 }
 
 // NoGateway is a gateway lookup that finds none (LookUpGatewayWith).
@@ -175,30 +216,42 @@ func parseProcNetRoute(r io.Reader) (string, error) {
 	)
 	sc := bufio.NewScanner(r)
 	best, bestMetric := "", int64(-1)
-	header := true
+	header, bad := true, 0
 	for sc.Scan() {
+		line := sc.Text()
 		if header {
 			header = false
+			if !strings.HasPrefix(strings.TrimSpace(line), "Iface") {
+				return "", fmt.Errorf("discovery: /proc/net/route has no header line: %q", capText(line, 80))
+			}
 			continue
 		}
-		f := strings.Fields(sc.Text())
+		if strings.TrimSpace(line) == "" {
+			continue
+		}
+		// A line that can't be read is counted: if none gives a gateway, the
+		// table is said as unreadable, never as "no default route".
+		f := strings.Fields(line)
 		if len(f) < 8 {
+			bad++
 			continue
 		}
 		dest, gw, flags, metric, mask := f[1], f[2], f[3], f[6], f[7]
 		fl, err := strconv.ParseUint(flags, 16, 32)
-		if err != nil || fl&rtfUp == 0 || fl&rtfGateway == 0 {
+		if err != nil {
+			bad++
 			continue
 		}
-		if dest != "00000000" || mask != "00000000" {
+		if fl&rtfUp == 0 || fl&rtfGateway == 0 || dest != "00000000" || mask != "00000000" {
 			continue
 		}
 		ip, ok := hexLEIPv4(gw)
-		if !ok || ip == "0.0.0.0" {
+		m, merr := strconv.ParseInt(metric, 10, 64)
+		if !ok || merr != nil {
+			bad++
 			continue
 		}
-		m, err := strconv.ParseInt(metric, 10, 64)
-		if err != nil {
+		if ip == "0.0.0.0" {
 			continue
 		}
 		if bestMetric < 0 || m < bestMetric {
@@ -209,6 +262,12 @@ func parseProcNetRoute(r io.Reader) (string, error) {
 		return "", err
 	}
 	if best == "" {
+		if bad > 0 {
+			return "", fmt.Errorf("discovery: %d line(s) of /proc/net/route couldn't be read and none gave a default route", bad)
+		}
+		if header {
+			return "", errors.New("discovery: /proc/net/route is empty")
+		}
 		return "", errNoDefaultRoute
 	}
 	return best, nil
@@ -306,7 +365,13 @@ func GatewayLines(g *ScanGateway) []string {
 	if g.Name != "" {
 		lines = append(lines, fmt.Sprintf("For https, HOPS asked for %s by name first, then by its address.", g.Name))
 	}
+	if g.State == GatewayStopped {
+		lines = append(lines, gatewayLineStopped)
+	}
 	if len(g.Answered) == 0 {
+		if g.State == GatewayStopped {
+			return lines
+		}
 		return append(lines, gatewayLineNoneAnswered)
 	}
 	word := "Ports that answered: "
@@ -390,23 +455,20 @@ func (o *Orchestrator) planGateway(scanID, targets, intensity string, hosts []st
 	if dockerBridged() {
 		g.Kind = GatewayDockerHost
 	}
-	lookup := findGateway
-	if o.gatewayLookup != nil {
-		lookup = o.gatewayLookup
-	}
-	ip, err := lookup()
-	if err == nil {
-		if a, ok := netguard.ParseIP(ip); !ok || netguard.Blocked(a) {
-			g.State, g.Problem = GatewayNotFound, fmt.Sprintf(gatewayNeverScans, ip)
-			o.saveGateway(g)
-			return g, hosts
-		}
-	}
-	if err != nil {
-		if !errors.Is(err, errNoDefaultRoute) && !errors.Is(err, errGatewayUnsupported) && !errors.Is(err, errGatewayOff) {
-			slog.Error("discovery: couldn't read this computer's gateway", "component", "discovery", "scan_id", scanID, "error", err)
-		}
+	ip, problem, err := o.resolveGateway()
+	switch {
+	case err != nil:
+		logGatewayError(scanID, err)
 		g.State, g.Problem = GatewayNotFound, gatewayProblem(err)
+		o.saveGateway(g)
+		return g, hosts
+	case problem == fmt.Sprintf(gatewayNotHome, ip):
+		// Not checked, not labelled: its address is only named in the line.
+		g.State, g.Problem = GatewaySkipped, problem
+		o.saveGateway(g)
+		return g, hosts
+	case problem != "":
+		g.State, g.Problem = GatewayNotFound, problem
 		o.saveGateway(g)
 		return g, hosts
 	}
@@ -427,6 +489,15 @@ func (o *Orchestrator) planGateway(scanID, targets, intensity string, hosts []st
 	}
 	o.saveGateway(g)
 	return g, out
+}
+
+// passiveHosts is the scan's addresses for the passive prelude: hosts
+// without the gateway when planGateway added it from outside the range.
+func passiveHosts(g *ScanGateway, hosts []string) []string {
+	if g == nil || g.InRange || g.State != GatewayNotChecked || g.Address == "" || len(hosts) == 0 || hosts[0] != g.Address {
+		return hosts
+	}
+	return hosts[1:]
 }
 
 // coversOnlyThisComputer is onlyLoopback; a variable so a test can run a
@@ -480,33 +551,46 @@ var reverseLookup = func(ctx context.Context, host string) ([]string, error) {
 	return (&net.Resolver{}).LookupAddr(ctx, host)
 }
 
-// gatewayName is the gateway's reverse-DNS name, used as the name asked for
-// over https (a reverse proxy on the router may answer only by name), or "".
+// gatewayName is the gateway's reverse-DNS (PTR) name, used as the name asked
+// for over https (a reverse proxy on the router may answer only by name) and
+// shown with its address, or "". Only a real name made of hostname labels is
+// used (gatewayNameUsable); with none, HOPS asks by address only.
 func gatewayName(ctx context.Context, host string) string {
 	rctx, cancel := context.WithTimeout(ctx, 500*time.Millisecond)
 	defer cancel()
 	names, err := reverseLookup(rctx, host)
-	if err != nil || len(names) == 0 {
+	if err != nil {
 		return ""
 	}
-	name := strings.TrimRight(strings.TrimSpace(names[0]), ".")
-	if name == "" || net.ParseIP(name) != nil || !validServerName(name) {
-		return ""
+	for _, n := range names {
+		if name := strings.TrimRight(strings.TrimSpace(n), "."); gatewayNameUsable(name) {
+			return name
+		}
 	}
-	return name
+	return ""
 }
 
-// validServerName: letters, digits, "-" and "." only, as a name sent over
-// https must be.
-func validServerName(s string) bool {
-	if len(s) > 253 {
+// madeUpNames are names systemd-resolved answers for itself, not the
+// router's: "_gateway" is what it calls the default gateway.
+var madeUpNames = map[string]bool{"_gateway": true, "_outbound": true, "_localdnsstub": true, "_localdnsproxy": true}
+
+// gatewayNameUsable: a real host name to send over https (SNI) and to show:
+// not an address, not one of systemd-resolved's made-up names, and only
+// hostname labels (letters, digits and "-", not starting or ending with "-",
+// 1–63 characters each, 253 in all). A label with "_" (such as "_gateway")
+// is never one.
+func gatewayNameUsable(name string) bool {
+	if name == "" || len(name) > 253 || net.ParseIP(name) != nil || madeUpNames[strings.ToLower(name)] {
 		return false
 	}
-	for _, r := range s {
-		switch {
-		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9', r == '-', r == '.', r == '_':
-		default:
+	for _, label := range strings.Split(name, ".") {
+		if len(label) == 0 || len(label) > 63 || label[0] == '-' || label[len(label)-1] == '-' {
 			return false
+		}
+		for _, r := range label {
+			if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '-') {
+				return false
+			}
 		}
 	}
 	return true

@@ -392,17 +392,24 @@ func (o *Orchestrator) runScan(scanID string) {
 		// Inside the range: the router ports and the scan's own; outside it,
 		// the router ports only.
 		hit, open := o.probeHostAs(ctx, scanID, gw.Address, gatewayPortsFor(gw.InRange, ports), hints, dets, gp)
-		if ctx.Err() != nil && len(open) == 0 {
-			return hit // stopped before it was checked: the record says so
+		state := GatewayChecked
+		if ctx.Err() != nil {
+			if len(open) == 0 {
+				return hit // stopped before it was checked: the record says so
+			}
+			state = GatewayStopped // stopped partway: said, with what answered so far
 		}
-		gw.State, gw.Name, gw.Answered = GatewayChecked, gp.name, open
+		gw.State, gw.Name, gw.Answered = state, gp.name, open
 		o.saveGateway(gw)
 		return hit
 	}
 
 	// Build the in-scope host set for the passive prelude. mDNS / ARP
 	// filtering use this as the "is this IP one we care about?" check.
-	allow := newHostAllowlist(hosts)
+	// A gateway outside the range is tried on the router's web ports only:
+	// it is never in the passive prelude's list (no SNMP, no name or ARP
+	// questions about it, no hints from it).
+	allow := newHostAllowlist(passiveHosts(gw, hosts))
 
 	ctx, maxMinutes, done := o.scanContext(scanID)
 	defer done()
@@ -732,6 +739,9 @@ func (o *Orchestrator) probeHostAs(ctx context.Context, scanID, host string, por
 	if hints != nil {
 		probe.Hostname = hints.Hostname(host)
 	}
+	if gw != nil && !gatewayNameUsable(probe.Hostname) {
+		probe.Hostname = "" // a made-up name (systemd-resolved's "_gateway") is never shown
+	}
 	if gw != nil {
 		// The gateway's own reverse-DNS name, asked for over https first: a
 		// reverse proxy on the router may answer only by name (Task 116).
@@ -740,7 +750,9 @@ func (o *Orchestrator) probeHostAs(ctx context.Context, scanID, host string, por
 			probe.Hostname = gw.name
 		}
 	}
-	if probe.Hostname == "" {
+	// The gateway's name comes only from gatewayName (never a made-up one
+	// such as systemd-resolved's "_gateway").
+	if probe.Hostname == "" && gw == nil {
 		rctx, rcancel := context.WithTimeout(ctx, 500*time.Millisecond)
 		defer rcancel()
 		if names, err := reverseLookup(rctx, host); err == nil && len(names) > 0 {
@@ -939,6 +951,10 @@ var (
 	browseSSDP = browseSSDPForHosts
 )
 
+// snmpSweep is the prelude's SNMP sweep; a variable so a test can see which
+// addresses it is given.
+var snmpSweep = snmpProbeHosts
+
 // runPassivePrelude collects passive-discovery hints scoped to the
 // scan's target set. Each source is best-effort — a failure becomes a
 // scan warning (shown on the Discovery page) and the other sources continue. Returns a non-nil PassiveHints even
@@ -1007,7 +1023,7 @@ func (o *Orchestrator) runPassivePrelude(ctx context.Context, scanID string, all
 	for ip := range allow {
 		allowedIPs = append(allowedIPs, ip)
 	}
-	snmpResults, err := snmpProbeHosts(snctx, allowedIPs)
+	snmpResults, err := snmpSweep(snctx, allowedIPs)
 	if err != nil {
 		slog.Warn("discovery: SNMP sweep incomplete", "component", "discovery", "error", err)
 		o.addWarning(scanID, "Printers, switches and UPSes may be missing: HOPS couldn't ask all of them ("+plainerr.Reason(err)+").")

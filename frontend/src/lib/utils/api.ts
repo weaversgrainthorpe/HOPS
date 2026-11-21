@@ -2181,8 +2181,16 @@ export async function forgetFileSites(): Promise<{ warning?: string }> {
   return r ?? {};
 }
 
-/** gateway: the gateway every scan also checks (Task 116), when one is found. */
-export async function suggestDiscoveryCIDR(): Promise<{ cidr: string; gateway?: string }> {
+/**
+ * gateway: the gateway a Light or Thorough scan also checks (Task 116), when one is found, and
+ * gatewayKind what it is; gatewayUnknown: this computer's routes couldn't be read.
+ */
+export async function suggestDiscoveryCIDR(): Promise<{
+  cidr: string;
+  gateway?: string;
+  gatewayKind?: 'router' | 'docker-host';
+  gatewayUnknown?: boolean;
+}> {
   return fetchAPI('/discovery/suggest-cidr');
 }
 
@@ -2380,7 +2388,7 @@ export interface DiscoveryGateway {
   address?: string;
   name?: string;
   kind?: 'router' | 'docker-host';
-  state: 'checked' | 'not-found' | 'excluded' | 'not-checked';
+  state: 'checked' | 'stopped' | 'not-found' | 'excluded' | 'not-checked' | 'skipped';
   inRange: boolean;
   answered: number[];
   /** What Diagnostics says, in plain words. */

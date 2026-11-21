@@ -26,7 +26,7 @@ import (
 //  4. only then the address itself.
 //
 // A name from the host or the address names the machine, not the app, so it
-// says the port too (Task 114): "home_assistant (port 1880)", "172.16.0.11
+// says the port too (Task 114): "home_assistant (port 1880)", "192.168.1.11
 // (port 8000)". It no longer reads like a claim that the site is that app.
 
 // NameFromAddress: the name is the address (an IP), nothing better was known.

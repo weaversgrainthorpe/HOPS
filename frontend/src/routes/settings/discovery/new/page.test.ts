@@ -113,3 +113,32 @@ describe('New discovery scan: the gateway in the count', () => {
     }
   });
 });
+
+describe('New discovery scan: the gateway kind and an unknown gateway', () => {
+  const countText = async () => {
+    await waitFor(() => expect(document.querySelector('.count-good')).not.toBeNull());
+    return document.querySelector('.count-good')!.textContent!.replace(/\s+/g, ' ').trim();
+  };
+
+  it('a Docker host is never called the router', async () => {
+    m.suggestDiscoveryCIDR.mockResolvedValue({ cidr: '192.0.2.0/24', gateway: '172.17.0.1', gatewayKind: 'docker-host' });
+    render(Page);
+    await waitFor(async () =>
+      expect(await countText()).toBe(
+        "255 addresses will be scanned, including this computer's gateway, 172.17.0.1 (the computer Docker runs on), which is outside the range.",
+      ),
+    );
+  });
+
+  it('routes that could not be read, or a failed ask on a filled-in form: the count says it may be one short', async () => {
+    m.suggestDiscoveryCIDR.mockResolvedValue({ cidr: '192.0.2.0/24', gatewayUnknown: true });
+    const r = render(Page);
+    await waitFor(async () => expect(await countText()).toContain("HOPS couldn't find this computer's gateway, so it may check one more address than this."));
+    r.unmount();
+
+    state.url = new URL('http://localhost/settings/discovery/new?targets=192.0.2.0%2F24&intensity=light');
+    m.suggestDiscoveryCIDR.mockRejectedValue(new Error('busy'));
+    render(Page);
+    await waitFor(async () => expect(await countText()).toBe("254 addresses will be scanned. HOPS couldn't find this computer's gateway, so it may check one more address than this."));
+  });
+});

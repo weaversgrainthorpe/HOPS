@@ -96,6 +96,18 @@ else
   note "✓ the sample has no numeric addresses, and its address test is present"
 fi
 
+echo "▸ Nothing private in tracked files: no address from the owner's home network outside design/"
+# Real home-network addresses (the range the pattern below names, test machines included) must never
+# go public. Examples use 192.168.1.x (or 192.0.2.x / 10.0.0.x). design/ is local only (gitignored).
+# The pattern also catches a regex-escaped address in a test.
+if priv=$(git grep -nE '10\\?\.10\\?\.[0-9]{1,3}\\?\.[0-9]{1,3}' -- . ':!design' 2>/dev/null) && [[ -n "$priv" ]]; then
+  fail=1
+  note "✗ a real home-network address is in a tracked file; use a 192.168.1.x example:"
+  printf '%s\n' "$priv" | cut -c1-160 | sed 's/^/        /'
+else
+  note "✓ no real home-network address in any tracked file outside design/"
+fi
+
 echo "▸ Tenet 12 (One way to do each thing): consistency guard tests present"
 # The guards themselves run in vitest (CI frontend job). This static check only
 # makes sure none of them has been deleted or renamed away.

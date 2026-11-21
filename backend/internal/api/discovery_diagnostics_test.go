@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strings"
 	"testing"
@@ -197,8 +198,18 @@ func TestSuggestCIDRGivesGateway(t *testing.T) {
 		t.Fatalf("no gateway = %v", m)
 	}
 	r.discoveryOrch.LookUpGatewayWith(func() (string, error) { return "192.168.1.1", nil })
-	if m := get(); m["gateway"] != "192.168.1.1" {
+	if m := get(); m["gateway"] != "192.168.1.1" || m["gatewayKind"] != "router" || m["gatewayUnknown"] != nil {
 		t.Fatalf("gateway = %v", m)
+	}
+	// A public gateway is never checked, so never counted.
+	r.discoveryOrch.LookUpGatewayWith(func() (string, error) { return "203.0.113.1", nil })
+	if m := get(); m["gateway"] != nil {
+		t.Fatalf("public = %v", m)
+	}
+	// Routes that can't be read: said.
+	r.discoveryOrch.LookUpGatewayWith(func() (string, error) { return "", errors.New("permission denied") })
+	if m := get(); m["gateway"] != nil || m["gatewayUnknown"] != true {
+		t.Fatalf("unreadable = %v", m)
 	}
 	r.discoveryOrch.LookUpGatewayWith(func() (string, error) { return "169.254.0.1", nil })
 	if m := get(); m["gateway"] != nil {

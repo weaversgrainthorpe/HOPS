@@ -86,7 +86,7 @@ describe('Diagnostics › Not listed (Task 114)', () => {
   const left = (id: string, host: string, port: number, reason: string, hostname = '', url = '') => ({
     id, scanId: 's', host, hostname, port, url, reason, createdAt: '2026-11-21T09:00:00Z',
   });
-  const scan = { id: 's2', createdAt: '2026-11-21T09:00:00Z', cidr: '172.16.0.0/24', intensity: 'light', state: 'complete', progressTotal: 1, progressDone: 1 };
+  const scan = { id: 's2', createdAt: '2026-11-21T09:00:00Z', cidr: '192.168.1.0/24', intensity: 'light', state: 'complete', progressTotal: 1, progressDone: 1 };
 
   beforeEach(() => {
     statePage.url = new URL('http://localhost/settings/discovery/diagnostics');
@@ -96,7 +96,7 @@ describe('Diagnostics › Not listed (Task 114)', () => {
     m.getDiagnostics.mockResolvedValue({
       summary: [], unidentified: [], leftOutScan: scan,
       leftOut: [
-        left('a', '172.16.0.11', 8000, 'Answered, but not with a web page (405 Method Not Allowed)'),
+        left('a', '192.168.1.11', 8000, 'Answered, but not with a web page (405 Method Not Allowed)'),
         left('b', '192.0.2.7', 9100, 'Answered with data, not a web page', 'printer.lan'),
         left('c', '192.0.2.8', 443, 'Answered with data, not a web page', 'proxy.lan', 'https://proxy.lan/api/'),
       ],
@@ -107,9 +107,9 @@ describe('Diagnostics › Not listed (Task 114)', () => {
     expect(within(details).getByRole('heading', { name: 'Not listed (3)' })).toBeInTheDocument();
     details.querySelector('summary')!.click();
     await waitFor(() => expect(details.open).toBe(true));
-    expect(within(details).getByText(/From the scan of .*\(172\.16\.0\.0\/24\)/)).toBeInTheDocument();
+    expect(within(details).getByText(/From the scan of .*\(192\.168\.1\.0\/24\)/)).toBeInTheDocument();
     expect(within(details).getByText(/3 addresses answered, but not with a web page you can open/)).toBeInTheDocument();
-    const tr = within(details).getByText('172.16.0.11').closest('tr')!;
+    const tr = within(details).getByText('192.168.1.11').closest('tr')!;
     expect(within(tr).getByText('8000')).toBeInTheDocument();
     expect(within(tr).getByText('Answered, but not with a web page (405 Method Not Allowed)')).toBeInTheDocument();
     const tr2 = within(details).getByText('192.0.2.7').closest('tr')!;
@@ -122,7 +122,7 @@ describe('Diagnostics › Not listed (Task 114)', () => {
   it('opened from a scan\'s link: that scan is asked for, and the section starts open', async () => {
     statePage.url = new URL('http://localhost/settings/discovery/diagnostics?scan=s2#not-listed');
     Element.prototype.scrollIntoView = vi.fn();
-    m.getDiagnostics.mockResolvedValue({ summary: [], unidentified: [], leftOutScan: scan, leftOut: [left('a', '172.16.0.11', 8000, 'x')] });
+    m.getDiagnostics.mockResolvedValue({ summary: [], unidentified: [], leftOutScan: scan, leftOut: [left('a', '192.168.1.11', 8000, 'x')] });
     render(Page);
     const details = (await screen.findByTestId('not-listed')) as HTMLDetailsElement;
     expect(m.getDiagnostics).toHaveBeenCalledWith('s2');

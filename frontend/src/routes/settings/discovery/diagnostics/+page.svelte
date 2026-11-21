@@ -352,7 +352,7 @@
                         <div class="hostname mono">{leftOutPath(l)}</div>
                       {/if}
                       {#if l.gatewayNote}
-                        <div class="hostname" data-testid="gateway-note">{l.gatewayNote}</div>
+                        <div class="muted small" data-testid="gateway-note">{l.gatewayNote}</div>
                       {/if}
                     </td>
                     <td class="mono">{l.port}</td>
