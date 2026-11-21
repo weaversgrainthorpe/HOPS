@@ -1,5 +1,6 @@
 <script lang="ts">
   import { migrationFailure, migrationFailureKind } from '$lib/stores/config';
+  import { isAuthenticated, mustChangePassword } from '$lib/stores/auth';
   import Icon from '@iconify/svelte';
 
   interface Props {
@@ -9,6 +10,12 @@
     onSettingsPage?: boolean;
   }
   let { signedIn = false, onSettingsPage = false }: Props = $props();
+  // Only a signed-in admin is sent the message (Task 113, F5); a visitor is told to sign in, so
+  // the words never point at a message they can't see.
+  const seesMessage = $derived(signedIn || ($isAuthenticated && !$mustChangePassword));
+  const fixCause = $derived(seesMessage
+    ? 'Fix the cause in the message above (often disk space, or HOPS not being allowed to write to its backups folder)'
+    : 'Sign in to see the message that says why; the cause is often disk space, or HOPS not being allowed to write to its backups folder. Fix it');
 </script>
 
 <!-- Full-page notice shown instead of the app while the stored config could
@@ -31,8 +38,7 @@
   {#if $migrationFailureKind === 'backup'}
     <p>
       HOPS could not save a copy of your HOPS 2 data first, so it converted nothing. Your data is
-      untouched, and HOPS 2.2.1 opens it as before. Fix the cause in the message above (often disk
-      space, or HOPS not being allowed to write to its backups folder), then start HOPS 3 again.
+      untouched, and HOPS 2.2.1 opens it as before. {fixCause}, then start HOPS 3 again.
     </p>
   {:else if $migrationFailureKind === 'corrupt'}
     <p>
@@ -46,13 +52,13 @@
   {:else if $migrationFailureKind === 'layout-upgrade-backup'}
     <p>
       HOPS could not save a copy of your data first, so it converted nothing. Your data is
-      untouched, and HOPS 3.1 opens it as before. Fix the cause in the message above (often disk
-      space, or HOPS not being allowed to write to its backups folder), then start HOPS again.
+      untouched, and HOPS 3.1 opens it as before. {fixCause}, then start HOPS again.
     </p>
   {:else if $migrationFailureKind === 'layout'}
     <p>
-      This data is from a pre-release build of HOPS 3, which has no update path. The message above
-      says what to do.
+      This data is from a pre-release build of HOPS 3, which has no update path. {seesMessage
+        ? 'The message above says what to do.'
+        : 'Sign in to see the message that says what to do.'}
     </p>
   {:else}
     <p>
@@ -62,7 +68,7 @@
     </p>
   {/if}
   <p>
-    Please report the problem, with the message above, at
+    {seesMessage ? 'Please report the problem, with the message above, at' : 'Sign in to see the message, then please report the problem, with that message, at'}
     <a href="https://github.com/weaversgrainthorpe/HOPS/issues" rel="noopener noreferrer" target="_blank">github.com/weaversgrainthorpe/HOPS/issues</a>.
     {#if signedIn}
       Your backups are also listed in <a class="settings-link" href="/settings/backups">Settings › Backups</a>.

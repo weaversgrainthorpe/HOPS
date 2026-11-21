@@ -71,4 +71,21 @@ describe('MigrationFailed advice', () => {
     expect(screen.queryByText(/2\.2\.1/)).toBeNull();
     expect(screen.queryByText(/pre-v3-migration\.db/)).toBeNull();
   });
+
+  // Task 113 fix round 1 (F5): a visitor isn't sent the message, so the words never point at it.
+  it('signed out: says to sign in to see the message, never "the message above"', () => {
+    migrationFailure.set("HOPS couldn't start this dashboard data. Sign in to see why.");
+    migrationFailureKind.set('layout-upgrade-backup');
+    const { container } = render(MigrationFailed, {});
+    expect(container.textContent).not.toMatch(/message above/);
+    expect(container.textContent).toMatch(/Sign in to see the message that says why/);
+    expect(container.textContent).toMatch(/Sign in to see the message, then please report/);
+  });
+
+  it('signed in: the message above', () => {
+    migrationFailure.set('pre-migration backup failed: disk full');
+    migrationFailureKind.set('layout-upgrade-backup');
+    const { container } = render(MigrationFailed, { signedIn: true });
+    expect(container.textContent).toMatch(/Fix the cause in the message above/);
+  });
 });

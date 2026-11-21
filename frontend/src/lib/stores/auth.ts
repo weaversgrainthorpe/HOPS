@@ -4,7 +4,7 @@ import { toast } from './toast';
 import { logError, errorReason, endSentence } from '$lib/utils/errors';
 import { phoneScreen } from './phoneScreen';
 import { end as endEditSession } from './editSession';
-import { signedOutButtonsHidden, config, loadConfig, forgetSignedInView } from './config';
+import { signedOutButtonsHidden, config, loadConfig, forgetSignedInView, migrationFailure } from './config';
 import { isInstalledApp } from '$lib/utils/installedApp';
 
 // Auth state
@@ -200,14 +200,17 @@ mustChangePassword.subscribe((v) => { mustChangeValue = v; });
 
 // Signing in (or finishing a forced password change) on a page that holds the signed-out view of
 // the dashboards: read them again in the background, as the admin, so the page shows the whole
-// config (and the admin notices). A failure shows like any background load's.
+// config (and the admin notices), or, after a failed migration, the real reason. A failure shows
+// like any background load's.
 // Signing out, or the session ending (or a forced password change being set): the admin's config
 // is dropped and the signed-out view read in its place (forgetSignedInView).
 let fullySignedIn = false;
 derived([isAuthenticated, mustChangePassword], ([$a, $m]) => $a && !$m).subscribe((now) => {
   const was = fullySignedIn;
   fullySignedIn = now;
-  if (now && !was && get(config)?.signedOutView) void loadConfig({ background: true });
+  // A failed migration: a signed-out caller is told only to sign in (Task 113, F5), so read the
+  // config again now, as the admin, and the page shows the real reason without a manual reload.
+  if (now && !was && (get(config)?.signedOutView || get(migrationFailure) !== null)) void loadConfig({ background: true });
   if (!now && was) void forgetSignedInView();
 });
 
