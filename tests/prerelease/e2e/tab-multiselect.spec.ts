@@ -115,7 +115,7 @@ test('tick two tabs, Move or copy to… another dashboard: they go to the end of
   expect(resp.status(), await resp.text()).toBe(200);
   expect(resp.request().postDataJSON()).toMatchObject({ mode: 'move', tabIds: [home.id('tb'), home.id('tc')] });
   await expect(dlg).toBeHidden();
-  const ok = toastWith(page, `Moved the 2 tabs to ‘${lab.name}’ (at the end of its tabs) and saved both dashboards.`).last();
+  const ok = toastWith(page, `Moved the 2 tabs to "${lab.name}" (at the end of its tabs) and saved both dashboards.`).last();
   await expect(ok).toBeVisible();
   await expect(tabEl(page, home.id('tb'))).toHaveCount(0);
   await expect(tabEl(page, home.id('tc'))).toHaveCount(0);
@@ -126,7 +126,7 @@ test('tick two tabs, Move or copy to… another dashboard: they go to the end of
   const undone = page.waitForResponse((r) => /\/api\/dashboards\/transfer\/undo$/.test(r.url()));
   await ok.getByRole('button', { name: 'Undo' }).click();
   expect((await undone).status()).toBe(200);
-  await expect(toastWith(page, `Moved the 2 tabs back from ‘${lab.name}’`)).toBeVisible();
+  await expect(toastWith(page, `Moved the 2 tabs back from "${lab.name}"`)).toBeVisible();
   await expect(tabEl(page, home.id('tb'))).toBeVisible();
   await expect(tabTick(page, home.id('tc'))).toHaveAttribute('aria-checked', 'true');
   await expect(selectionBar(page)).toContainText('2 tabs selected');
