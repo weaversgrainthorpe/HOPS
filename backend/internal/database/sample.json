@@ -438,13 +438,13 @@
                 "size": "medium"
               },
               {
-                "description": "These tiles go to well-known public sites, because HOPS doesn't know your homelab yet. To find your own sites, use Settings › Discovery, or add tiles with the pencil (top right). Status checks are off on these tiles, so HOPS doesn't contact any of these sites by itself. To see a status dot, click the pencil (top right), edit a tile, and set Status check to On.",
+                "description": "These tiles go to well-known public sites, because HOPS doesn't know your homelab yet. To find your own sites, use Settings › Discovery, or add tiles with the pencil (top right). Status checks are off on these tiles, so HOPS doesn't contact any of these sites by itself. To see a status dot: click the pencil in the top bar, then the pencil on a tile. Set Status check to On, click Save in the tile's dialog, then Save in the bar at the bottom.",
                 "id": "s32-note",
                 "kind": "tile",
                 "name": "About these tiles",
                 "order": 6,
                 "placement": {
-                  "h": 6,
+                  "h": 7,
                   "w": 48,
                   "x": 0,
                   "y": 16
@@ -1293,7 +1293,7 @@
                   ]
                 },
                 "contentSize": "medium",
-                "description": "Status checks are off in this sample. To see a dot, click the pencil (top right), edit a tile, and set Status check to On.",
+                "description": "Status checks are off in this sample. To see a dot: click the pencil in the top bar, then the pencil on a tile. Set Status check to On, click Save in the tile's dialog, then Save in the bar at the bottom.",
                 "display": "expanded",
                 "id": "s32-status",
                 "kind": "folder",
@@ -1408,13 +1408,13 @@
                 "size": "medium"
               },
               {
-                "description": "Hover over a tile to see what it does. Right-click a tile in edit mode to change its size. Status checks are off in this sample. To see a status dot, click the pencil (top right), edit a tile, and set Status check to On.",
+                "description": "Hover over a tile to see what it does. Right-click a tile in edit mode to change its size. Status checks are off in this sample. To see a status dot: click the pencil in the top bar, then the pencil on a tile. Set Status check to On, click Save in the tile's dialog, then Save in the bar at the bottom.",
                 "id": "s32-note-tiles",
                 "kind": "tile",
                 "name": "Tiles",
                 "order": 9,
                 "placement": {
-                  "h": 9,
+                  "h": 13,
                   "w": 8,
                   "x": 40,
                   "y": 9

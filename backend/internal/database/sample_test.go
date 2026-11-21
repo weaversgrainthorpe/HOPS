@@ -450,7 +450,7 @@ func TestSample_StatusChecks(t *testing.T) {
 		t.Fatal("the sample has no tiles")
 	}
 	// The words that promised dots say how to turn one on instead.
-	const how = "click the pencil (top right), edit a tile, and set Status check to On."
+	const how = "click the pencil in the top bar, then the pencil on a tile. Set Status check to On, click Save in the tile's dialog, then Save in the bar at the bottom."
 	said := map[string]bool{}
 	configdoc.Walk(doc, func(_, _ configdoc.Obj, _ []configdoc.Obj, n configdoc.Obj) bool {
 		d, _ := n["description"].(string)
