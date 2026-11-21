@@ -65,22 +65,16 @@ describe('Diagnostics › Unrecognised services', () => {
     expect(within(tr).queryByText(/couldn't be read/)).toBeNull();
   });
 
-  it('a row whose icon could not be read says so, never as "no icon"', async () => {
-    m.getDiagnostics.mockResolvedValue({
-      summary: [],
-      unidentified: [row('b', 'Broken', { favicon_failed: true })],
-    });
+  it('a row whose site has no icon shows the ? icon, which says so on hover and to a screen reader, and no note (Task 114)', async () => {
+    m.getDiagnostics.mockResolvedValue({ summary: [], unidentified: [row('c', 'Plain', {}), row('b', 'Old', { favicon_failed: true })] });
     render(Page);
-    const tr = (await screen.findByText('Broken')).closest('tr')!;
-    expect(within(tr).getByText("This site's icon couldn't be read.")).toBeInTheDocument();
-  });
-
-  it('a row whose site has no icon shows the ? icon and no note', async () => {
-    m.getDiagnostics.mockResolvedValue({ summary: [], unidentified: [row('c', 'Plain', {})] });
-    render(Page);
-    const tr = (await screen.findByText('Plain')).closest('tr')!;
-    expect(within(tr).queryByText(/couldn't be read/)).toBeNull();
-    expect(tr.querySelector('td.icon-cell img')).toBeNull();
+    for (const name of ['Plain', 'Old']) {
+      const tr = (await screen.findByText(name)).closest('tr')!;
+      expect(within(tr).queryByText(/couldn't be read/)).toBeNull();
+      expect(tr.querySelector('td.icon-cell img')).toBeNull();
+      const ph = within(tr).getByRole('img', { name: 'This site has no icon' });
+      expect(ph.getAttribute('title')).toBe('This site has no icon');
+    }
   });
 });
 

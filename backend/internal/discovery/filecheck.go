@@ -818,8 +818,6 @@ func (r *fileCheckRun) emit(ctx context.Context, a FileAddress, scheme string, a
 			}
 		} else if favicon != "" {
 			fp["favicon_data_url"] = favicon
-		} else if lr.IconProblem != "" {
-			fp["favicon_failed"] = true
 		}
 	}
 	if err := r.o.store.InsertResult(res); err != nil {

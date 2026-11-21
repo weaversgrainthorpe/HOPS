@@ -40,7 +40,7 @@
     discoveryCategories, loadDiscoveryCategories, categoryOptions, categoryShown, noteWithoutChoice, DISCOVERY_FIRST_CATEGORY_IDS, OTHER_CATEGORY
   } from '$lib/settings/discoveryCategories';
   import { promotableRows, hiddenTickedCount, hiddenTickedMessage, untickUnchangedDefaults } from '$lib/settings/discoverySelection';
-  import { rowIcon, draftIcon, draftFromOverrides, rowEntry, draftFromEntry, rowOverrides, vanishedRows, vanishedMessage, siteIconUnread, SITE_ICON_UNREAD, type RowDraft } from '$lib/settings/discoveryRowTile';
+  import { rowIcon, draftIcon, draftFromOverrides, rowEntry, draftFromEntry, rowOverrides, vanishedRows, vanishedMessage, SITE_NO_ICON, type RowDraft } from '$lib/settings/discoveryRowTile';
   import EntryEditModal from '$lib/components/admin/EntryEditModal.svelte';
   import { isFileScan, isFileRow, fileRowAddress, addresses, NOTHING_CHECKED, SCAN_KIND, progressText, deleteScanQuestion } from '$lib/settings/fileSites';
   import { NO_REASON, NO_REASON_SHORT } from '$lib/utils/errors';
@@ -1082,7 +1082,7 @@
                 {:else if shown.icon}
                   <Icon icon={shown.icon} width="24" />
                 {:else}
-                  <Icon icon="mdi:application-outline" width="24" class="muted-icon" />
+                  <span class="no-site-icon" role="img" aria-label={SITE_NO_ICON} title={SITE_NO_ICON}><Icon icon="mdi:application-outline" width="24" class="muted-icon" /></span>
                 {/if}
               </td>
               <td class:mono={!isFileRow(r)}>
@@ -1203,7 +1203,6 @@
                       title="Create a detector from this — HOPS will identify this service in future scans"
                     />
                   {/if}
-                  {#if siteIconUnread(r)}<span class="icon-unread">{SITE_ICON_UNREAD}</span>{/if}
                   {#if !isPromoted}
                     <ActionButton action="edit" small class="edit-row" ariaLabel={`Edit ${rowName}`} onclick={() => editRow(r)}
                       title="Edit the tile this adds" />
@@ -1255,8 +1254,6 @@
 
   .muted { color: var(--text-secondary); }
   .small { font-size: var(--font-tiny); }
-  /* Warning text (rulebook 6): the site icon couldn't be read. */
-  .icon-unread { font-size: var(--font-small); color: var(--color-warning-text); }
   .edited-mark { margin-left: 0.35rem; font-size: var(--font-tiny); }
   .list-notice {
     display: flex;

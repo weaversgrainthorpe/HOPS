@@ -19,7 +19,7 @@
     type DiscoveryLeftOut,
   } from '$lib/utils/api';
   import DetectorEditModal from '$lib/components/admin/DetectorEditModal.svelte';
-  import { siteIconUnread, SITE_ICON_UNREAD } from '$lib/settings/discoveryRowTile';
+  import { SITE_NO_ICON } from '$lib/settings/discoveryRowTile';
 
   let unidentified = $state<DiscoveryResult[]>([]);
   let summary = $state<DetectionSummaryEntry[]>([]);
@@ -233,7 +233,7 @@
               {#if faviconURL(r)}
                 <img src={faviconURL(r)} alt="" width="22" height="22" onerror={(e) => ((e.currentTarget as HTMLImageElement).style.display = 'none')} />
               {:else}
-                <Icon icon="mdi:help-circle-outline" width="22" />
+                <span class="no-site-icon" role="img" aria-label={SITE_NO_ICON} title={SITE_NO_ICON}><Icon icon="mdi:help-circle-outline" width="22" /></span>
               {/if}
             </td>
             <td>
@@ -249,7 +249,6 @@
             <td class="muted small">{fmtTime(r.createdAt)}</td>
             <td class="actions">
               <ActionButton action="create" small label="Create detector" title="Create a detector from this row" onclick={() => (bootstrapSeed = seedFromResult(r))} />
-              {#if siteIconUnread(r)}<span class="icon-unread">{SITE_ICON_UNREAD}</span>{/if}
             </td>
           </tr>
         {/each}
@@ -314,8 +313,6 @@
 <style>
   /* Width, title and header layout come from the settings shell. */
   .page { color: var(--text-primary); }
-  /* Warning text (rulebook 6): the site icon couldn't be read. */
-  .icon-unread { font-size: var(--font-small); color: var(--color-warning-text); }
   /* .lede ships from app.css */
   .muted { color: var(--text-secondary); }
   .small { font-size: var(--font-small); }

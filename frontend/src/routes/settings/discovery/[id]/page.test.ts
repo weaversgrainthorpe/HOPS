@@ -95,26 +95,30 @@ describe('discovery row icons', () => {
 });
 
 // Recognising apps by their icon was removed (3.2): rows carry no icon-match notes or Recognise this
-// icon…; a site icon the scan couldn't read is still said, never shown as "no icon".
+// icon…. A site with no icon is normal (Task 114): no row says its icon couldn't be read; the blank
+// placeholder says "This site has no icon" on hover and to a screen reader.
 describe('discovery rows: site icons', () => {
   beforeEach(() => {
     m.getScan.mockResolvedValue({
       scan: { id: 's1', createdAt: '2026-11-12T10:00:00Z', cidr: '192.0.2.0/24', intensity: 'normal', state: 'complete', progressTotal: 1, progressDone: 1 },
       results: [
         { ...result('r1', 'http://192.0.2.6/'), detectorId: 'core/http-fallback', confidence: 'low', rawFingerprint: { favicon_failed: true } },
-        { ...result('r2', 'http://192.0.2.7/'), detectorId: 'core/http-fallback', confidence: 'low', rawFingerprint: { favicon_data_url: 'data:image/png;base64,iVBORw0KGgo=' } },
+        { ...result('r2', 'http://192.0.2.7/'), detectorId: 'core/http-fallback', confidence: 'low', rawFingerprint: { favicon_data_url: 'data:image/png;base64,iVBORw0KGgo=' }, tileIconUrl: 'data:image/png;base64,iVBORw0KGgo=' },
       ],
       recentHosts: [], phase: '', warnings: [],
     });
   });
 
-  it("no Recognise this icon… or icon-match note; an unread icon is said on its row only", async () => {
+  it("no Recognise this icon…, icon-match note or icon message; the placeholder says the site has no icon", async () => {
     const { container } = render(Page);
     await waitFor(() => expect(container.querySelectorAll('[data-testid="row-icon"]').length).toBe(2));
     expect(screen.queryByRole('button', { name: /Recognise this icon/ })).toBeNull();
-    expect(container.textContent).not.toMatch(/Matched by its icon|Icon not checked/);
-    const groups = Array.from(container.querySelectorAll('tbody.result'));
-    expect(groups.map((g) => g.querySelector('.icon-unread')?.textContent ?? '')).toEqual(["This site's icon couldn't be read.", '']);
+    expect(container.textContent).not.toMatch(/Matched by its icon|Icon not checked|couldn't be read|icon couldn't/);
+    const cells = Array.from(container.querySelectorAll('[data-testid="row-icon"]'));
+    const placeholder = within(cells[0] as HTMLElement).getByRole('img', { name: 'This site has no icon' });
+    expect(placeholder.getAttribute('title')).toBe('This site has no icon');
+    expect(within(cells[1] as HTMLElement).queryByRole('img', { name: 'This site has no icon' })).toBeNull();
+    expect(cells[1].querySelector('img.row-icon')).not.toBeNull();
   });
 });
 

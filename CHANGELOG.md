@@ -340,6 +340,9 @@ background picker and message in HOPS look and read the same.
   named after its machine and port, such as *home_assistant (port 1880)* or
   *172.16.0.11 (port 8000)*, so it no longer reads as if it were that app. A
   real page title still wins. The tile dialog's address lookup does the same.
+- **No more "This site's icon couldn't be read."** on scan results and in
+  Diagnostics. A site with no icon is normal: its row shows a plain
+  placeholder that says "This site has no icon" when you point at it.
 
 ### Search and lists
 

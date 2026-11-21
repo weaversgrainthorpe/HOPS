@@ -10,8 +10,10 @@ import (
 //   - favicon_data_url: the page's own icon (the one favicon rule,
 //     pageicon.go: its declared icon, else /favicon.ico) as a data: address
 //     (at most ~32 KB) so the UI can show it without another request.
-//   - favicon_failed:   true when there is no picture because an icon
-//     request failed (the row then says its icon couldn't be read).
+//
+// No picture is simply no picture: a site with no icon is normal, and the
+// row's placeholder says "This site has no icon" (Task 114). Older scans may
+// still hold favicon_failed; nothing reads it.
 
 // faviconReadCap bounds how many bytes we'll read from a favicon
 // response. The vast majority are <8 KB; we cap higher to catch

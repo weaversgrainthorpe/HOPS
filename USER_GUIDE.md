@@ -2836,8 +2836,8 @@ file**, and offer **Check again** instead of **Re-scan**.
 - **Unrecognised services**: every web service from your past scans that
   no detector recognised, one row per host and port, with its title,
   server header, HTTP status and site icon (the small picture a site shows
-  in the browser tab). A row whose site icon couldn't be read says "This
-  site's icon couldn't be read."
+  in the browser tab). Many sites have no icon: their row shows a plain
+  placeholder, which says "This site has no icon" when you point at it.
 - **Not listed**: every address that answered a scan or a check of your
   file, but not with a web page you can open, one row per address and port,
   with why: for example "Answered, but not with a web page (405 Method Not

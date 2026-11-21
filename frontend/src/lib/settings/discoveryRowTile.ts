@@ -2,19 +2,13 @@
 // tile dialog's lookup rule (tileIcon / tileIconUrl), unless the row's icon was changed: the list
 // shows exactly that icon, and Add sends it, so the icon you see is the icon the tile gets.
 import type { DiscoveryResult, DiscoveryReplacement } from '$lib/utils/api';
-import { ICON_NOT_READ } from '$lib/utils/addressLookup';
 import type { Entry } from '$lib/types';
 
 /**
- * Said on a scan row (a scan's results, Diagnostics) whose site icon couldn't be read: the scan stores
- * favicon_failed, so "couldn't read it" is never shown as "it has none".
+ * The hover and screen-reader text of a scan row's blank placeholder icon (a scan's results,
+ * Diagnostics). A site with no icon is normal, so a row says nothing more about it (Task 114).
  */
-export const SITE_ICON_UNREAD = ICON_NOT_READ; // one sentence, defined once (consistency audit 3 CA3-23)
-
-/** True when the scan couldn't read the row's site icon (rawFingerprint.favicon_failed). */
-export function siteIconUnread(r: Pick<DiscoveryResult, 'rawFingerprint'>): boolean {
-	return (r.rawFingerprint as Record<string, unknown> | undefined)?.favicon_failed === true;
-}
+export const SITE_NO_ICON = 'This site has no icon';
 
 /** A row's icon: an Iconify name or an image address (at most one is set), or none. */
 export interface RowIcon {

@@ -751,14 +751,15 @@ func (o *Orchestrator) probeHost(ctx context.Context, scanID, host string, ports
 	persistHit := func(det Detector, hit EmittedHit) {
 		// The page's own icon by the one favicon rule (Probe.pageIcon),
 		// stashed as a data: address for the results list (and the tile Add
-		// makes), or that it couldn't be read. Requests are shared through
-		// the probe's cache, so a port's icons are fetched once however many
-		// results it gives.
+		// makes). Requests are shared through the probe's cache, so a port's
+		// icons are fetched once however many results it gives.
 		fp := hit.RawFingerprint
 		if fp == nil {
 			fp = map[string]interface{}{}
 		}
-		probe.siteIcon(ctx, hit.Port).stamp(fp)
+		if icon := probe.pageIcon(ctx, hit.Port); icon != "" {
+			fp["favicon_data_url"] = icon
+		}
 
 		cat := hit.Category
 		if cat == "" {
