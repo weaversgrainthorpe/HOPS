@@ -59,14 +59,14 @@ async function importDash(page: Page, context: BrowserContext) {
   return { path: `/${p}`, id };
 }
 
-/** Serve `folderId` as if saved at 3×8 cells of 48 (150 px at 1280): below Medium's minimum (an old save). */
-async function storedTooSmall(page: Page, folderId: string) {
+/** Serve `folderId` as if saved at w×8 cells of 48 (w 6: 150 px at 1280): below Medium's minimum (an old save). */
+async function storedTooSmall(page: Page, folderId: string, w = 6) {
   await page.route('**/api/config', async (route) => {
     if (route.request().method() !== 'GET') return route.continue();
     const resp = await route.fetch();
     const cfg = await resp.json();
     for (const d of cfg.dashboards ?? []) for (const t of d.tabs ?? []) for (const n of t.root?.children ?? []) {
-      if (n.id === folderId) n.placement = { ...n.placement, w: 6, h: 8 };
+      if (n.id === folderId) n.placement = { ...n.placement, w, h: 8 };
     }
     await route.fulfill({ response: resp, json: cfg });
   });
@@ -154,4 +154,63 @@ test('view mode: a folder stored below its minimum keeps its − (its warning hi
   await expect(page.getByRole('toolbar', { name: 'Editing' })).toBeVisible();
   await folder.locator(':scope > .folder-header').hover();
   await expect(folder.locator(':scope > .folder-header > .handle-slot .edit-handle')).toBeVisible();
+  // Edit mode only: its warning hides the − in this narrow bar (Task 107 kept that to edit mode; the folder's
+  // menu has Minimise), and the name keeps its least width.
+  const e = await measure(page, id('tight'));
+  expect(e.ctlShown, 'edit mode: the − gives way to the warning').toBe(false);
+  expect(e.nameRoom, 'edit mode: the name keeps some text').toBeGreaterThan(0);
+});
+
+/** The name's close target as drawn: its box, whether it can be seen, and its focus ring. */
+async function nameTarget(page: Page, folderId: string) {
+  const t = page.locator(`.tab-canvas [data-node-id="${folderId}"] > .folder-header .title-close`).first();
+  return t.evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    const cs = getComputedStyle(el);
+    return { w: r.width, h: r.height, visible: cs.visibility === 'visible', focusVisible: el.matches(':focus-visible'), outline: cs.outlineStyle, outlineW: parseFloat(cs.outlineWidth) };
+  });
+}
+
+test('view mode: the name, a close button, keeps a 24 x 24 px target and a ring you can see, or leaves the Tab order to the −', async ({ page, context }) => {
+  const { path, id } = await importDash(page, context);
+  // 5 of 48 cells (125 px at 1280; the name's least room beside the −); then 4 (100 px), too narrow for the
+  // name's 24 px beside the red mark and the − (Task 117: it shrank to 0 px and stayed a Tab stop).
+  await storedTooSmall(page, id('tight'), 5);
+  await page.goto(path);
+  const folder = page.locator(`.tab-canvas [data-node-id="${id('tight')}"]`).first();
+  await expect(folder).toBeVisible();
+  const close = folder.locator(':scope > .folder-header .title-close');
+  const minus = folder.locator(':scope > .folder-header .folder-controls button').first();
+  let v = await measure(page, id('tight'));
+  expect(v.ctlShown && v.ctlInside, 'the − shows, inside the folder').toBe(true);
+  // Keyboard focus: Tab from the − back to the name.
+  await minus.focus();
+  await page.keyboard.press('Shift+Tab');
+  await expect(close).toBeFocused();
+  const t = await nameTarget(page, id('tight'));
+  expect(t.w, `the name's target is ${t.w.toFixed(1)} px wide`).toBeGreaterThanOrEqual(24);
+  expect(t.h, `the name's target is ${t.h.toFixed(1)} px tall`).toBeGreaterThanOrEqual(24);
+  expect(t.visible && t.focusVisible, 'the name is drawn and shows its focus ring').toBe(true);
+  expect(t.outline, 'a solid ring').toBe('solid');
+  expect(t.outlineW, 'a 2 px ring').toBeGreaterThanOrEqual(2);
+
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+  await storedTooSmall(page, id('tight'), 4);
+  await page.goto(path);
+  await expect(folder).toBeVisible();
+  await expect(folder.locator(':scope > .folder-header.view-note')).toHaveCount(1);
+  v = await measure(page, id('tight'));
+  // The − (the same action, a 24 px target) stays where it was, inside the folder's content.
+  expect(v.ctlShown, 'the − shows').toBe(true);
+  const ctlRight = await minus.evaluate((b) => {
+    const bar = b.closest('.folder-header') as HTMLElement;
+    const cs = getComputedStyle(bar);
+    return bar.getBoundingClientRect().right - parseFloat(cs.paddingRight) - b.getBoundingClientRect().right;
+  });
+  expect(ctlRight, 'the − ends inside the bar\'s content').toBeGreaterThanOrEqual(-0.5);
+  const n = await nameTarget(page, id('tight'));
+  expect(n.visible, 'too narrow for 24 px: the name is not drawn').toBe(false);
+  // Not a Tab stop then (nothing hidden can take focus), so no Tab stop has a ring you can't see.
+  expect(await close.evaluate((el) => { (el as HTMLElement).focus(); return document.activeElement === el; }), 'the name takes no focus').toBe(false);
+  await expect(folder).toHaveAttribute('aria-label', 'Tight folder');
 });

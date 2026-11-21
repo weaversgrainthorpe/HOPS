@@ -399,3 +399,26 @@ test('the hand-off is not acknowledged: a visible failure with Copy / Retry; the
     await a.close();
   }
 });
+
+// Task 117: what was typed is kept, for this page, when the window narrows below 720 px (the "make this window
+// wider" panel takes the form's place) and comes back when it widens.
+test('narrowing the window below 720 px and widening it again keeps what was typed and where it goes', async ({ page, context }) => {
+  const d = await importDash(page, context);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(addUrl({ url: 'https://first.example.lan/', name: 'First' }));
+  const f = addForm(page);
+  await choose(f, d.name, 'Second');
+  await f.getByLabel('Name', { exact: true }).fill('Typed name');
+  await f.getByLabel('Address', { exact: true }).fill('https://typed.invalid/');
+  await f.getByLabel('Name', { exact: true }).focus();
+
+  await page.setViewportSize({ width: 600, height: 800 });
+  await expect(page.getByText('To add a page to HOPS, make this window at least 720 px wide.')).toBeVisible();
+  await expect(f).toHaveCount(0);
+
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(f).toBeVisible();
+  await expect(f.getByLabel('Name', { exact: true })).toHaveValue('Typed name');
+  await expect(f.getByLabel('Address', { exact: true })).toHaveValue('https://typed.invalid/');
+  await expect(chosenRow(f)).toContainText('Second');
+});

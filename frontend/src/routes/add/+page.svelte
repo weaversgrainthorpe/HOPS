@@ -138,6 +138,18 @@
     if (folderId && !folders.some((f) => f.id === folderId)) folderId = '';
   });
 
+  // Narrower than 720 px the panel takes the form's place (below). What was typed is page state, so it is
+  // kept for this page and comes back when the window widens (Task 117); the tree is drawn afresh then, so it
+  // opens on the place chosen so far, not the one it first opened on.
+  $effect(() => {
+    if (!$editTooNarrow) return;
+    untrack(() => {
+      if (!treeReady || !dash || !tabId) return;
+      treeOpen = treePlace(dash, tabId, folderId || undefined);
+      treeChosen = treeOpen.chosen;
+    });
+  });
+
   // Narrower than 720 px (Task 109; a phone, Task 92, is inside that), the bigger-screen panel shows
   // instead: nothing behind it is loaded.
   const ready = $derived($authChecked && $isAuthenticated && !$mustChangePassword && !$editTooNarrow);

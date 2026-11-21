@@ -1488,10 +1488,11 @@
     <!-- Every open folder has its bar: an untitled one shows only its controls. A tab shape's bar is
          its tab (the name) plus the body's controls row (the minimise control and edit handle at its
          top-right). -->
-    <!-- Nothing in the bar moves when edit mode turns on or off (Task 40): the bar is laid out the same in
-         both modes (.flat: the name's end room for the handle and the handle's slot are there in view mode
-         too), and the tick box takes the icon's slot at the start of the bar or tab (iconSlot). -->
-    <div class="folder-header" class:flat={!(tabbed && topTab)} class:editing class:w1={barWarnings >= 1} class:w2={barWarnings >= 2} class:w3={barWarnings >= 3} class:w4={barWarnings >= 4} data-folder-bar={folder.id}>
+    <!-- The bar is laid out alike in both modes (Task 40), but for the name: in view mode it has the whole bar
+         (owner ruling 2026-11-20, Task 107: no end room for the handle, no handle slot), and in edit mode it
+         shortens for the handle; this ruling deliberately ends Task 40's "nothing moves when edit mode turns on
+         or off" for the name. The tick box takes the icon's slot at the start of the bar or tab (iconSlot). -->
+    <div class="folder-header" class:flat={!(tabbed && topTab)} class:editing class:w1={barWarnings >= 1} class:w2={barWarnings >= 2} class:w3={barWarnings >= 3} class:w4={barWarnings >= 4} class:view-note={barNotes.length > 0} data-folder-bar={folder.id}>
       {#if tabbed && topTab}
         <div
           class="shape-tab"
@@ -1672,7 +1673,7 @@
   }
   /* A bar that holds a warning (counted in both modes: .w1): the name keeps at least its first letters and its
      end room — up to 40 % of the bar — so a warning drawn in edit mode never squeezes the name away (Task 40 fix
-     round 1). The same in view mode, so the name is drawn alike in both. */
+     round 1). Edit mode only in effect: in view mode the name gives way first (the rule after the widths below). */
   .folder-header.flat.w1 > h3 {
     min-width: min(calc(var(--handle-hang) - 0.5rem + 1.5em - var(--tick-room, 0px)), calc(40% - var(--tick-room, 0px)));
   }
@@ -1685,7 +1686,8 @@
      its gap (up to about 42: 107.2 — under that the icon goes).
      A bar holding a warning (a look note, the box's notes, the failed-background badge) keeps the warning. The
      warnings are counted from the folder in both modes (.w1–.w4, barWarnings), though most are drawn in edit mode
-     only, so the icon and minimise give way at the same widths in view and edit mode (Task 40 fix round 1, I1). The
+     only, so the icon gives way at the same widths in view and edit mode (Task 40 fix round 1, I1); in edit mode
+     the − gives way sooner (Task 117, at the widths below), and in view mode it never does (Task 107). The
      look notes and the badge lead with a fixed "!" mark and show as much of their text as fits (an ellipsis),
      down to the bare 16 px mark; their full text is a press away on touch too — a tap, click, Enter or Space
      shows it in a small popup (utils/revealNote; Escape closes) — and is their accessible name. The warning
@@ -1697,7 +1699,8 @@
      warnings the icon goes below 113.2 + 49n px and minimise below 71.2 + 49n px (and always below 107.2 px): the
      6 px more is what the name's least text (.w1 > h3: about 1.5em past its end room) needs beyond the handle's
      reach, which the thresholds left out until Task 56 fix round 1 (a Medium-minimum folder with a note at 1280 px
-     drew its minimise 2 px past its edge).
+     drew its minimise 2 px past its edge). In edit mode the name's least text is the whole 1.5em (about 30 px), so
+     there minimise goes below 127.2 + 49n px (Task 117).
      In the tightest bar (under 107.2 px) the box's notes are their red mark alone (owner K2: the mark is the one
      warning and always shows); a press on it shows the notes with "Make this folder big enough" (utils/revealNote),
      and the folder's menu has that too, so the fix is never out of reach (Task 56 fix round 1, M2). There the
@@ -1730,8 +1733,8 @@
     .folder-header.flat > :is(.look-note, .bar-box-notes) + :is(.look-note, .bar-box-notes, :global(.bg-failed-badge)) {
       margin-left: -6px;
     }
-    /* The red mark is the one warning, so it always shows (owner K2). Its fix gives way here, in both modes alike
-       (its room too, so nothing moves): a press on the mark shows the notes with "Make this folder big enough",
+    /* The red mark is the one warning, so it always shows (owner K2). Its fix gives way here (and its unseen room in
+       edit mode; view mode draws neither): a press on the mark shows the notes with "Make this folder big enough",
        and the folder's menu has it too (Task 56 fix round 1, M2). The room it frees goes to the name, which keeps
        about 1.5em of text (with an ellipsis) after its end room, past the 40 % cap. */
     .folder-header.flat > .bar-box-notes > .bar-fix {
@@ -1784,9 +1787,23 @@
       --tick-room: calc(27px - 1rem);
     }
   }
-  @container bar (max-width: 120.1px) {
+  /* Edit mode's − gives way below 127.2 + 49n px, not 71.2 + 49n (Task 117): there the name keeps its least text
+     (.w1 > h3: 1.5em past the handle's reach, about 30 px), not the 6 px those widths counted, so a bar with
+     warnings and its icon was over-full (the Tiny folder's, 168 px at 1280 with one warning: 8 px) and drew its −
+     into its padding. The − gives way rather than the icon or the name's start, so nothing else moves when edit
+     mode turns on (Task 40); the folder's menu has Minimise. View mode never hides its − (Task 107). */
+  @container bar (max-width: 176.1px) {
     .folder-header.flat.editing.w1 > .folder-controls {
       display: none;
+    }
+  }
+  /* …and the box's notes, the bar's one warning there, keep their red mark where view mode draws it (Task 40:
+     nothing moves): view mode's mark (16 px) ends before the − and its gap (32 px); edit mode's notes are the
+     mark and their fix (41 px), so 16 + 32 - 41 = 7 px are kept after them. Above 107.2 px only: in a narrower bar the fix gives
+     way and the mark may move into the −'s room, as before. */
+  @container bar (min-width: 107.2px) and (max-width: 176.1px) {
+    .folder-header.flat.editing.w1:not(.w2) > .bar-box-notes {
+      margin-right: calc(16px + 0.5rem + 24px - 41px);
     }
   }
   @container bar (max-width: 211.1px) {
@@ -1806,7 +1823,7 @@
       --tick-room: calc(27px - 1rem);
     }
   }
-  @container bar (max-width: 169.1px) {
+  @container bar (max-width: 225.1px) {
     .folder-header.flat.editing.w2 > .folder-controls {
       display: none;
     }
@@ -1828,7 +1845,7 @@
       --tick-room: calc(27px - 1rem);
     }
   }
-  @container bar (max-width: 218.1px) {
+  @container bar (max-width: 274.1px) {
     .folder-header.flat.editing.w3 > .folder-controls {
       display: none;
     }
@@ -1850,17 +1867,43 @@
       --tick-room: calc(27px - 1rem);
     }
   }
-  @container bar (max-width: 267.1px) {
+  @container bar (max-width: 323.1px) {
     .folder-header.flat.editing.w4 > .folder-controls {
       display: none;
     }
   }
-  /* View mode: the name gives way first, all the way, before anything after it moves (owner ruling 2026-11-20,
-     "Full name when viewing": the − always shows, in its place). The least width a warning keeps for the name
-     (.w1–.w4 above) is edit mode's, where the handle hangs over it; in view mode it would push a narrow bar's
-     warning and − past the bar's content edge (b3-f at 120 px: the − 2 px into the padding). */
-  .folder-header.flat:not(.editing):is(.w1, .w2, .w3, .w4) > h3 {
-    min-width: 0;
+  /* View mode: the name gives way first, before anything after it moves (owner ruling 2026-11-20, "Full name when
+     viewing": the − always shows, in its place). The least width a warning keeps for the name (.w1–.w4 above) is
+     edit mode's, where the handle hangs over it; in view mode it would push a narrow bar's warning and − past the
+     bar's content edge (b3-f at 120 px: the − 2 px into the padding). So in view mode the name gives way down to
+     a 24 x 24 px target (WCAG 2.5.8), never less: it is the folder's close button and a Tab stop, and at 0 px its
+     focus ring could not be seen (Task 117). By then the icon has gone, and only the warning marks drawn in view
+     mode and the − are beside it, which a folder's real minimum widths still hold. */
+  .folder-header.flat:not(.editing):is(.w1, .w2, .w3, .w4) > h3,
+  .folder-header.flat:not(.editing) > h3 {
+    min-width: 24px;
+  }
+  /* Only a bar narrower than that (a folder stored far below its minimum: under 90 px, or 114 px with the box's
+     notes' red mark, the one warning view mode draws) has no room for the name's 24 px beside the − (the name, its
+     gap and the −: 56 px; with the mark and its gap: 80 px). There the − is the close control (it does the same,
+     a 24 px target), and the name — an ellipsis at most — is not drawn and leaves the Tab order, so no Tab stop
+     has an unseen focus ring; the folder's own name (its group's label) still says it. */
+  @container bar (max-width: 55.9px) {
+    .folder-header.flat:not(.editing):is(.w1, .w2, .w3, .w4) > h3,
+    .folder-header.flat:not(.editing) > h3 {
+      min-width: 0;
+    }
+    .folder-header.flat:not(.editing) > h3 > .title-close {
+      visibility: hidden;
+    }
+  }
+  @container bar (max-width: 79.9px) {
+    .folder-header.flat.view-note:not(.editing) > h3 {
+      min-width: 0;
+    }
+    .folder-header.flat.view-note:not(.editing) > h3 > .title-close {
+      visibility: hidden;
+    }
   }
   /* The look notes and the failed-background badge in the bar: a fixed leading "!" mark, then as much of the
      text as fits, down to the bare 16 px mark (a round "!"); a press shows the whole text (utils/revealNote). */

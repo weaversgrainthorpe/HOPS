@@ -1004,11 +1004,11 @@ test.describe('a small folder with a warning in its bar moves nothing either', (
         expect(Math.abs(b.y - a.y), `${k}: same height`).toBeLessThanOrEqual(SAME_PX);
         delete view[k]; delete edit[k];
       }
-      // Its "−", where edit mode still draws it: at 1280 px the Tiny folder's edit-mode bar is over-full by about
-      // 8 px (icon, the name's least width with the handle's end room, the mark and its fix, the "−"), so the "−" is
-      // drawn into the bar's right padding there; view mode, with no handle or fix room (owner ruling 2026-11-20),
-      // draws it at the bar's content edge. It may sit right of its view-mode place by at most the bar's 16 px
-      // padding, never outside the folder, and nowhere else.
+      // Its "−", where edit mode still draws it. Edit mode gives it up where the bar can't hold the icon, the name's
+      // least width with the handle's end room, the mark and its fix and the "−" (Task 117: at 1280 px the Tiny
+      // folder's bar was 8 px over-full and drew its "−" into its padding; now it gives way there). Where it is
+      // drawn it may sit right of its view-mode place by at most the bar's 16 px padding, never outside the
+      // folder, and nowhere else.
       const tinyBtn = Object.keys(view).filter((k) => k.startsWith(`${f.id('tiny')} folder button`) && edit[k]);
       const tinyRight = (await node(page, f.id('tiny')).boundingBox())!;
       for (const k of tinyBtn) {
