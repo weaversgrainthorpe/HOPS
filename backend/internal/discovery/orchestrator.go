@@ -9,6 +9,8 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/plainerr"
 	"log/slog"
 	"net"
+	"net/url"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -37,6 +39,9 @@ type Orchestrator struct {
 	busy    bool                          // the single scan slot is taken (Reserve/Release)
 	// startProblem: Start couldn't mark the scans a restart interrupted (StartProblem).
 	startProblem string
+
+	// gatewayLookup, when set, replaces findGateway (LookUpGatewayWith).
+	gatewayLookup func() (string, error)
 
 	// minute is the unit of discovery.max_scan_minutes; tests shrink it.
 	minute time.Duration
@@ -376,6 +381,22 @@ func (o *Orchestrator) runScan(scanID string) {
 		_ = o.store.SetScanState(scanID, StateFailed, "invalid targets: "+err.Error())
 		return
 	}
+	// This computer's gateway (usually the router) is checked in every scan
+	// of every intensity, first, even outside the range, and never twice
+	// (Task 116). Finding it never fails the scan: the record says why.
+	gw, hosts := o.planGateway(scanID, scan.CIDR, hosts)
+	gwToCheck := gw.State == GatewayNotChecked && gw.Address != ""
+	checkGateway := func(ctx context.Context, ports []int, hints *PassiveHints, dets []Detector) bool {
+		gp := &gatewayProbe{}
+		hit, open := o.probeHostAs(ctx, scanID, gw.Address, gatewayPortsFor(ports), hints, dets, gp)
+		if ctx.Err() != nil && len(open) == 0 {
+			return hit // stopped before it was checked: the record says so
+		}
+		gw.State, gw.Name, gw.Answered = GatewayChecked, gp.name, open
+		o.saveGateway(gw)
+		return hit
+	}
+
 	// Build the in-scope host set for the passive prelude. mDNS / ARP
 	// filtering use this as the "is this IP one we care about?" check.
 	allow := newHostAllowlist(hosts)
@@ -456,7 +477,12 @@ func (o *Orchestrator) runScan(scanID string) {
 				defer wg.Done()
 				defer func() { <-sem }()
 
-				gotHit := o.probeHost(ctx, scanID, h, ports, hints, dets)
+				var gotHit bool
+				if gwToCheck && h == gw.Address {
+					gotHit = checkGateway(ctx, ports, hints, dets)
+				} else {
+					gotHit = o.probeHost(ctx, scanID, h, ports, hints, dets)
+				}
 				if gotHit {
 					activeHits.Lock()
 					activeHits.hosts[h] = true
@@ -475,6 +501,16 @@ func (o *Orchestrator) runScan(scanID string) {
 		}
 		wg.Wait()
 	} else {
+		// Listen only still checks the gateway, on the router ports only
+		// (Task 116: every scan of every intensity).
+		if gwToCheck && ctx.Err() == nil {
+			o.setPhase(scanID, "Checking this computer's gateway…")
+			if checkGateway(ctx, nil, hints, dets) {
+				activeHits.Lock()
+				activeHits.hosts[gw.Address] = true
+				activeHits.Unlock()
+			}
+		}
 		// Passive-only: mark progress at 100 % so the UI doesn't sit
 		// at 0 / N forever.
 		_ = o.store.UpdateScanProgress(scanID, total, total)
@@ -623,11 +659,40 @@ func newHostProbe(host string, timeout time.Duration) *Probe {
 		HTTPResponses: make(map[int]*HTTPSnapshot),
 		plainHTTP:     make(map[int]bool),
 		rootErr:       make(map[int]error),
+		byName:        make(map[int]string),
 	}
 	probe.HTTP = cachedProbeHTTP(func(c context.Context, port int, path string, tlsOn bool) (*HTTPSnapshot, error) {
-		return httpGetProbe(c, host, port, path, tlsOn, timeout)
+		return httpGetProbeAs(c, host, port, path, tlsOn, probe.byName[port], timeout)
 	}, probe.tlsFor)
 	return probe
+}
+
+// addressByName is rawURL with the host's address swapped for the name its
+// port answered by (byName), so the row opens the page that answered; rawURL
+// unchanged otherwise.
+func (p *Probe) addressByName(rawURL string, port int) string {
+	name := p.byName[port]
+	if name == "" || rawURL == "" {
+		return rawURL
+	}
+	u, err := url.Parse(rawURL)
+	if err != nil || u.Hostname() != p.Host {
+		return rawURL
+	}
+	if u.Port() == "" {
+		u.Host = name
+	} else {
+		u.Host = net.JoinHostPort(name, u.Port())
+	}
+	return u.String()
+}
+
+// gatewayProbe: what probeHostAs does differently for this computer's
+// gateway (Task 116).
+type gatewayProbe struct {
+	// name is the gateway's reverse-DNS name, asked for first over https;
+	// "" asks by address only.
+	name string
 }
 
 // probeHost runs the Phase 1 probe pipeline against one host: TCP-connect
@@ -635,8 +700,16 @@ func newHostProbe(host string, timeout time.Duration) *Probe {
 // detector against the resulting Probe. Returns true if any detector
 // matched (used by the orchestrator to skip mDNS emission for that host).
 func (o *Orchestrator) probeHost(ctx context.Context, scanID, host string, ports []int, hints *PassiveHints, dets []Detector) bool {
+	hit, _ := o.probeHostAs(ctx, scanID, host, ports, hints, dets, nil)
+	return hit
+}
+
+// probeHostAs is probeHost that also returns the ports that answered (open),
+// in the order given; gw is non-nil for this computer's gateway, whose https
+// ports are asked for by name first.
+func (o *Orchestrator) probeHostAs(ctx context.Context, scanID, host string, ports []int, hints *PassiveHints, dets []Detector, gw *gatewayProbe) (bool, []int) {
 	if ctx.Err() != nil {
-		return false
+		return false, nil
 	}
 	o.pushRecent(scanID, host)
 	timeout := time.Duration(o.settings.GetInt(settings.KeyDiscoveryPerHostTimeoutSecs)) * time.Second
@@ -666,16 +739,24 @@ func (o *Orchestrator) probeHost(ctx context.Context, scanID, host string, ports
 	if hints != nil {
 		probe.Hostname = hints.Hostname(host)
 	}
+	if gw != nil {
+		// The gateway's own reverse-DNS name, asked for over https first: a
+		// reverse proxy on the router may answer only by name (Task 116).
+		gw.name = gatewayName(ctx, host)
+		if probe.Hostname == "" {
+			probe.Hostname = gw.name
+		}
+	}
 	if probe.Hostname == "" {
 		rctx, rcancel := context.WithTimeout(ctx, 500*time.Millisecond)
 		defer rcancel()
-		if names, err := (&net.Resolver{}).LookupAddr(rctx, host); err == nil && len(names) > 0 {
+		if names, err := reverseLookup(rctx, host); err == nil && len(names) > 0 {
 			probe.Hostname = sanitiseHostname(names[0])
 		}
 	}
 
 	if len(ports) == 0 {
-		return false
+		return false, nil
 	}
 
 	// Probe the port allowlist in parallel rather than serially: a
@@ -692,10 +773,11 @@ func (o *Orchestrator) probeHost(ctx context.Context, scanID, host string, ports
 	// alone can run (the HTTPResponses map just won't have an entry
 	// for that port).
 	type portHit struct {
-		port  int
-		snap  *HTTPSnapshot
-		plain bool // TLS-expected port that only answered plain HTTP
-		err   error
+		port   int
+		snap   *HTTPSnapshot
+		plain  bool   // TLS-expected port that only answered plain HTTP
+		byName string // the gateway's name, when the page answered only by it
+		err    error
 	}
 	const perHostPortConcurrency = 8
 	portSem := make(chan struct{}, perHostPortConcurrency)
@@ -717,9 +799,30 @@ func (o *Orchestrator) probeHost(ctx context.Context, scanID, host string, ports
 			// http://. Apps that self-sign on non-standard ports
 			// (Sonarr v4 etc.) are out of scope until Phase 4 lets
 			// detectors declare a per-port protocol.
-			snap, plain, err := fetchRoot(isTLSExpectedPort(p), func(tlsOn bool) (*HTTPSnapshot, error) {
+			get := func(tlsOn bool) (*HTTPSnapshot, error) {
 				return httpGetProbe(ctx, host, p, "/", tlsOn, timeout)
-			})
+			}
+			if gw != nil && gw.name != "" && isTLSExpectedPort(p) {
+				// The gateway's https: by name first, then by address. The
+				// named answer is kept when it is a web page, or when the
+				// address gives no answer at all.
+				named, nerr := httpGetProbeAs(ctx, host, p, "/", true, gw.name, timeout)
+				if nerr == nil && WebPageProblem(named) == "" {
+					hitsCh <- portHit{port: p, snap: named, byName: gw.name}
+					return
+				}
+				snap, plain, err := fetchRoot(true, get)
+				switch {
+				case err == nil:
+					hitsCh <- portHit{port: p, snap: snap, plain: plain}
+				case nerr == nil:
+					hitsCh <- portHit{port: p, snap: named, byName: gw.name}
+				default:
+					hitsCh <- portHit{port: p, err: err}
+				}
+				return
+			}
+			snap, plain, err := fetchRoot(isTLSExpectedPort(p), get)
 			if err != nil {
 				// TCP open but HTTP failed — still record as open
 				// so TCP-only or port-based detectors can match.
@@ -742,10 +845,20 @@ func (o *Orchestrator) probeHost(ctx context.Context, scanID, host string, ports
 		if h.plain {
 			probe.plainHTTP[h.port] = true
 		}
+		if h.byName != "" {
+			probe.byName[h.port] = h.byName
+		}
 	}
+	// The open ports in the order they were given (they answer in any order).
+	order := make(map[int]int, len(ports))
+	for i, p := range ports {
+		order[p] = i
+	}
+	sort.Slice(probe.OpenPorts, func(i, j int) bool { return order[probe.OpenPorts[i]] < order[probe.OpenPorts[j]] })
+	open := append([]int(nil), probe.OpenPorts...)
 
 	if len(probe.OpenPorts) == 0 {
-		return false
+		return false, open
 	}
 
 	// Run specific detectors first. Track which (host, port) tuples got
@@ -780,7 +893,7 @@ func (o *Orchestrator) probeHost(ctx context.Context, scanID, host string, ports
 			Category:       cat,
 			SuggestedName:  hit.SuggestedName,
 			SuggestedIcon:  hit.SuggestedIcon,
-			SuggestedURL:   hit.SuggestedURL,
+			SuggestedURL:   probe.addressByName(hit.SuggestedURL, hit.Port),
 			SuggestedDesc:  hit.SuggestedDesc,
 			RawFingerprint: fp,
 			CurateState:    CuratePending,
@@ -795,7 +908,7 @@ func (o *Orchestrator) probeHost(ctx context.Context, scanID, host string, ports
 	anyEmit := false
 	for _, det := range dets {
 		if ctx.Err() != nil {
-			return anyEmit
+			return anyEmit, open
 		}
 		for _, hit := range det.Run(ctx, probe) {
 			claimedPorts[hit.Port] = true
@@ -809,21 +922,21 @@ func (o *Orchestrator) probeHost(ctx context.Context, scanID, host string, ports
 
 	for _, det := range o.registry.Fallback() {
 		if ctx.Err() != nil {
-			return anyEmit
+			return anyEmit, open
 		}
 		for _, hit := range det.Run(ctx, probe) {
 			if claimedPorts[hit.Port] {
 				continue // a specific detector already covered this port
 			}
 			if hit.LeftOut != "" {
-				o.leaveOut(scanID, &LeftOut{ScanID: scanID, Host: host, Hostname: probe.Hostname, Port: hit.Port, URL: hit.SuggestedURL, Reason: hit.LeftOut})
+				o.leaveOut(scanID, &LeftOut{ScanID: scanID, Host: host, Hostname: probe.Hostname, Port: hit.Port, URL: probe.addressByName(hit.SuggestedURL, hit.Port), Reason: hit.LeftOut})
 				continue
 			}
 			persistHit(det, hit)
 			anyEmit = true
 		}
 	}
-	return anyEmit
+	return anyEmit, open
 }
 
 // The two passive sources that multicast onto the LAN, as variables so the tests (and a dev

@@ -33,6 +33,8 @@ type LeftOut struct {
 	URL       string `json:"url,omitempty"`
 	Reason    string `json:"reason"`
 	CreatedAt string `json:"createdAt"`
+	// GatewayNote: as Result's, set by the API; never stored.
+	GatewayNote string `json:"gatewayNote,omitempty"`
 }
 
 // Reasons an answer isn't listed.

@@ -1,5 +1,6 @@
 import { test, expect } from './fixtures';
 import { getCsrfToken, openDiscovery, startScan } from '../helpers';
+import { RELEASE } from '../hops-bin';
 
 // Network discovery — the 2.0 headline feature. We don't run an actual
 // scan against the LAN (slow, and the test instance has no LAN
@@ -54,4 +55,20 @@ test('create a discovery scan against loopback and confirm it lands', async ({ p
   await page.goto(`/settings/discovery/${created.id}`);
   await expect(page.getByRole('heading', { name: 'Scan results', level: 2 })).toBeVisible({ timeout: 10_000 });
   await expect(page.getByText(/scan results|scanning/i).first()).toBeVisible({ timeout: 10_000 });
+});
+
+// Task 116: every scan records what it did with this computer's gateway, and Diagnostics says it.
+// The dev test build never contacts the real router (--no-lan-multicast also turns the gateway
+// check off), so the scan says why it found none: the record reaches the page, never nothing.
+test("a finished scan's Diagnostics says what HOPS found on this computer's gateway", async ({ page }) => {
+  test.skip(RELEASE, 'the release binary has no --no-lan-multicast, so its scan would check the real router');
+  const id = await startScan(page, { leaveRunning: true });
+  await expect
+    .poll(async () => (await (await page.request.get(`/api/discovery/scans/${id}`)).json()).scan.state, { timeout: 60_000 })
+    .toBe('complete');
+  await page.goto(`/settings/discovery/diagnostics?scan=${id}`);
+  const section = page.getByTestId('gateway');
+  await expect(section.getByRole('heading', { name: "This computer's gateway", level: 3 })).toBeVisible({ timeout: 10_000 });
+  await expect(section.getByText("HOPS couldn't find this computer's gateway.")).toBeVisible();
+  await expect(section.getByText('The gateway check is switched off in this test build of HOPS.')).toBeVisible();
 });

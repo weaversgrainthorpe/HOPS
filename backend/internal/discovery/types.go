@@ -112,6 +112,9 @@ type Result struct {
 	// CategoryNote is set by the API when Category no longer exists (the
 	// row shows, and is added, as Other); never stored.
 	CategoryNote string `json:"categoryNote,omitempty"`
+	// GatewayNote is set by the API on rows from this computer's gateway
+	// ("Your router (this computer's gateway)"); never stored.
+	GatewayNote string `json:"gatewayNote,omitempty"`
 }
 
 // Probe is everything we already know about a host by the time detectors
@@ -133,6 +136,10 @@ type Probe struct {
 	// rootErr is why an open port's root fetch failed (no entry in
 	// HTTPResponses), so a port left out says why (rootFailReason).
 	rootErr map[int]error
+	// byName: ports of the gateway that answered only when asked for by
+	// name over https (Task 116): the name, which every later request on
+	// the port asks for, and which the row's address uses.
+	byName map[int]string
 }
 
 // HTTPSnapshot is a frozen view of an HTTP response — status code, headers

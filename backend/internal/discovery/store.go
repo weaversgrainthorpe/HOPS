@@ -134,6 +134,9 @@ func (s *Store) DeleteScan(id string) error {
 	if _, err := s.db.Exec("DELETE FROM scan_left_out WHERE scan_id = ?", id); err != nil {
 		return err
 	}
+	if _, err := s.db.Exec("DELETE FROM scan_gateway WHERE scan_id = ?", id); err != nil {
+		return err
+	}
 	_, err := s.db.Exec("DELETE FROM scans WHERE id = ?", id)
 	return err
 }

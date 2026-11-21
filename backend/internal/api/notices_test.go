@@ -80,7 +80,7 @@ func restartRouter(t *testing.T, db *sql.DB) http.Handler {
 	}
 	store := discovery.NewStore(db)
 	cfg := &config.Config{DataDir: t.TempDir()}
-	_, h := NewRouter(db, auth.NewService(db), cfg, svc, time.Now(), store, discovery.NewOrchestrator(store, svc), migration)
+	_, h := NewRouter(db, auth.NewService(db), cfg, svc, time.Now(), store, testOrchestrator(store, svc), migration)
 	return h
 }
 

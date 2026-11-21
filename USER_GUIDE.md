@@ -2606,6 +2606,12 @@ port or a port that isn't a web server, isn't listed. Each of those shows in
 **Diagnostics** under **Not listed**, with why. Discovery is a head start,
 not magic.
 
+Every scan also checks your router's own page, even when the router isn't in
+the range you scan: HOPS asks the computer it runs on for its gateway (such as
+`192.168.1.1`) and tries the ports routers use, starting with 80 and 443. Its
+rows say *Your router (this computer's gateway)*, and **Diagnostics** says
+which of its ports answered, or why none did.
+
 ### What to expect first
 
 What it finds depends on:
@@ -2659,6 +2665,12 @@ Docker works, not something HOPS can change.
 When a passive source comes back empty, the scan's results show a warning so you
 can see what fell short.
 
+In a default container, the gateway HOPS sees is the computer Docker runs on,
+not your router: its rows say *This computer (Docker host)*, and
+**Diagnostics** says so. Add your router's address (such as `192.168.1.1`) to
+the scan range to include it. With host networking (below), HOPS finds your
+router as usual.
+
 For full coverage, either:
 
 1. **Use host networking** (Linux only): in `docker-compose.yml`, add
@@ -2691,7 +2703,8 @@ are the broadcast-discovered ones (TVs, speakers, some smart-home devices).
 - **Label (optional)**: a note to tell scans apart later.
 - **Scan intensity**:
   - **Listen only**: mDNS, UPnP, the ARP cache, DNS names and an SNMP
-    query. No web-port probes. Finds things that announce themselves.
+    query. No web-port probes, except your router's own ports. Finds things
+    that announce themselves, and your router's page.
   - **Light (default)**: passive plus a check of about 65 ports
     (well-known homelab ports plus every port a detector knows). Fast, and
     finds most things.
@@ -2838,7 +2851,7 @@ file**, and offer **Check again** instead of **Re-scan**.
 
 ### Diagnostics
 
-**Settings › Discovery › Diagnostics** has three parts:
+**Settings › Discovery › Diagnostics** has four parts:
 
 - **Detection summary**: for each detector, how many times it matched,
   on how many hosts, and when it last did.
@@ -2847,6 +2860,9 @@ file**, and offer **Check again** instead of **Re-scan**.
   server header, HTTP status and site icon (the small picture a site shows
   in the browser tab). Many sites have no icon: their row shows a plain
   placeholder, which says "This site has no icon" when you point at it.
+- **This computer's gateway**: for one scan, the gateway HOPS found
+  (usually your router), the ports it tried and which answered, or why it
+  found none: for example *HOPS couldn't find this computer's gateway.*
 - **Not listed (n)**: for one scan, every address that answered but not
   with a web page you can open, one row per address, port and path, with
   why: for example "Answered, but not with a web page (405 Method Not

@@ -256,12 +256,33 @@ func (r *Router) diagnosticsLeftOut(scanID string, out map[string]interface{}) {
 		scan = sc
 	}
 	out["leftOutScan"] = scan
+	// Task 116: what the scan did with this computer's gateway (none for a
+	// file check or a scan from before 3.2), and the note on its rows. Read
+	// first, so it is said even when the list below can't be read.
+	gw, err := r.discoveryStore.GetScanGateway(scan.ID)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		gw = nil
+	case err != nil:
+		slog.Error("discovery: failed to read the scan's gateway", "component", "discovery", "scan_id", scan.ID, "error", err)
+		out["gatewayError"] = plainFailureNext("Couldn't load what HOPS found on this computer's gateway", err, next)
+		gw = nil
+	default:
+		out["gateway"] = gw
+	}
 	left, err := r.discoveryStore.ListLeftOut(scan.ID)
 	if err != nil {
 		slog.Error("discovery: failed to list the addresses left out",
 			"component", "discovery", "scan_id", scan.ID, "error", err)
 		out["leftOutError"] = plainFailureNext("Couldn't load the addresses that weren't listed", err, next)
 		return
+	}
+	if gw != nil && gw.Note != "" {
+		for _, l := range left {
+			if l.Host == gw.Address {
+				l.GatewayNote = gw.Note
+			}
+		}
 	}
 	out["leftOut"] = left
 }
@@ -369,6 +390,19 @@ func (r *Router) handleGetScan(w http.ResponseWriter, req *http.Request, scanID 
 		writeAPIError(w, ae)
 		return
 	}
+	// Task 116: rows from this computer's gateway say so. If that can't be
+	// read, the scan's warnings say why the rows don't.
+	warnings := r.discoveryOrch.Warnings(scanID)
+	if gwHost, note, err := r.discoveryStore.ScanGatewayNote(scanID); err != nil {
+		slog.Error("discovery: failed to read the scan's gateway", "component", "discovery", "scan_id", scanID, "error", err)
+		warnings = append(warnings, "HOPS couldn't read which of these addresses is this computer's gateway, so its rows don't say so. Reload the page; if it keeps happening, see Settings › Logs.")
+	} else if note != "" {
+		for _, res := range results {
+			if res.Host == gwHost {
+				res.GatewayNote = note
+			}
+		}
+	}
 	resp := map[string]interface{}{
 		"scan":    scan,
 		"results": results,
@@ -380,7 +414,7 @@ func (r *Router) handleGetScan(w http.ResponseWriter, req *http.Request, scanID 
 		"recentHosts": r.discoveryOrch.RecentHosts(scanID),
 		"phase":       r.discoveryOrch.Phase(scanID),
 		"progressOf":  r.discoveryOrch.ProgressOf(scanID),
-		"warnings":    r.discoveryOrch.Warnings(scanID),
+		"warnings":    warnings,
 	}
 	// Task 114: how many answers weren't web pages, so the page says so and
 	// links to Diagnostics. A count that can't be read is said, never 0.

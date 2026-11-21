@@ -113,6 +113,8 @@ var tlsExpectedPorts = map[int]bool{
 	9443:  true, // Portainer
 	8043:  true, // TP-Link Omada controller (8088 is its plain-HTTP port)
 	10443: true, // Scrypted (11080 is its plain-HTTP port)
+	444:   true, // a router's https page beside a reverse proxy on 443 (gatewayPorts)
+	4443:  true, // the same (gatewayPorts)
 	32400: true, // Plex
 }
 
@@ -174,6 +176,13 @@ func dialer(timeout time.Duration) *netguard.Dialer {
 // Redirects are NOT followed — we want to see the first response, not
 // chase a login page. Reuses the dialer so SSRF guard applies.
 func httpClient(timeout time.Duration) *http.Client {
+	return httpClientNamed(timeout, "")
+}
+
+// httpClientNamed is httpClient asking for serverName over https (SNI), for
+// a server that answers only by name (a reverse proxy on a router); "" asks
+// by address, as httpClient does.
+func httpClientNamed(timeout time.Duration, serverName string) *http.Client {
 	return &http.Client{
 		Timeout: timeout,
 		CheckRedirect: func(*http.Request, []*http.Request) error {
@@ -184,6 +193,7 @@ func httpClient(timeout time.Duration) *http.Client {
 			DialContext: dialer(timeout).DialContext,
 			TLSClientConfig: &tls.Config{
 				InsecureSkipVerify: true, // #nosec G402 -- homelab self-signed certs are the norm; discovery/status probes only read and send no credentials
+				ServerName:         serverName,
 			},
 			ResponseHeaderTimeout: timeout,
 		},
@@ -209,6 +219,16 @@ func tcpConnectProbe(ctx context.Context, host string, port int, timeout time.Du
 // if the request fails for any reason (closed connection, timeout,
 // non-HTTP responder, etc.) — callers treat that as "not HTTP".
 func httpGetProbe(ctx context.Context, host string, port int, path string, tlsOn bool, timeout time.Duration) (*HTTPSnapshot, error) {
+	return httpGetProbeAs(ctx, host, port, path, tlsOn, "", timeout)
+}
+
+// httpGetProbeAs is httpGetProbe that, over https, asks for serverName (SNI
+// and the Host header) while still connecting to host's address; "" asks by
+// address.
+func httpGetProbeAs(ctx context.Context, host string, port int, path string, tlsOn bool, serverName string, timeout time.Duration) (*HTTPSnapshot, error) {
+	if !tlsOn {
+		serverName = ""
+	}
 	scheme := "http"
 	if tlsOn {
 		scheme = "https"
@@ -219,7 +239,13 @@ func httpGetProbe(ctx context.Context, host string, port int, path string, tlsOn
 		return nil, err
 	}
 	req.Header.Set("User-Agent", "HOPS-Discovery/1.0")
-	resp, err := httpClient(timeout).Do(req)
+	if serverName != "" {
+		req.Host = serverName
+		if port != 443 {
+			req.Host = net.JoinHostPort(serverName, strconv.Itoa(port))
+		}
+	}
+	resp, err := httpClientNamed(timeout, serverName).Do(req)
 	if err != nil {
 		return nil, err
 	}

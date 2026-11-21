@@ -18,7 +18,7 @@ import (
 // with `-tags dev`. The returned func applies them after flag.Parse.
 func registerDevFlags() func() {
 	frontendDir := flag.String("frontend", "", "DEV BUILD: serve the UI from this build directory on disk instead of the embedded copy")
-	noMulticast := flag.Bool("no-lan-multicast", false, "DEV BUILD: Discovery sends no mDNS/SSDP onto the LAN (test runs)")
+	noMulticast := flag.Bool("no-lan-multicast", false, "DEV BUILD: Discovery sends no mDNS/SSDP onto the LAN and doesn't check the real gateway (test runs)")
 	helperCode := flag.String("test-helper-code-file", "", "DEV BUILD: mint one HOPS helper pairing code at start and write it to this file (the e2e pairs the dev helper with it)")
 	helperBundle := flag.String("helper-bundle", "", "DEV BUILD: serve the HOPS helper downloads from this bundle directory (manifest.json + *.gz; the e2e's fake bundle) instead of the embedded one")
 	loopbackOnly := flag.Bool("status-loopback-only", false, "DEV BUILD: status checks and link scans look up no names but localhost (test runs: the Sample has public sites)")
@@ -35,7 +35,7 @@ func registerDevFlags() func() {
 			helperbundle.SetDevDir(*helperBundle)
 		}
 		if *noMulticast {
-			slog.Warn("DEV BUILD: Discovery's mDNS/SSDP multicast is off (--no-lan-multicast)")
+			slog.Warn("DEV BUILD: Discovery's mDNS/SSDP multicast and gateway check are off (--no-lan-multicast)")
 			discovery.DisableLANMulticast()
 		}
 		if *frontendDir == "" {

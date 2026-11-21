@@ -1890,6 +1890,8 @@ export interface DiscoveryResult {
   category: string;
   /** Set when its category no longer exists: it shows as Other with this note. */
   categoryNote?: string;
+  /** Set on rows from this computer's gateway: "Your router (this computer's gateway)" (Task 116). */
+  gatewayNote?: string;
   suggestedName: string;
   suggestedIcon?: string;
   suggestedUrl: string;
@@ -2368,6 +2370,21 @@ export interface DiscoveryLeftOut {
   url?: string;
   reason: string;
   createdAt: string;
+  /** Set on rows from this computer's gateway, as on results (Task 116). */
+  gatewayNote?: string;
+}
+
+/** What a scan did with this computer's gateway, usually the router (Task 116). */
+export interface DiscoveryGateway {
+  address?: string;
+  name?: string;
+  kind?: 'router' | 'docker-host';
+  state: 'checked' | 'not-found' | 'excluded' | 'not-checked';
+  inRange: boolean;
+  answered: number[];
+  /** What Diagnostics says, in plain words. */
+  lines: string[];
+  note?: string;
 }
 
 // getDiagnostics returns the deduplicated list of HTTP services across
@@ -2387,6 +2404,10 @@ export async function getDiagnostics(scanId?: string): Promise<{
   /** The scan they are from (absent when there is no scan yet). */
   leftOutScan?: DiscoveryScan;
   leftOutError?: string;
+  /** What that scan did with this computer's gateway; absent for a file check or a scan from before 3.2. */
+  gateway?: DiscoveryGateway;
+  /** Why the gateway's record couldn't be read. */
+  gatewayError?: string;
 }> {
   return fetchAPI(`/discovery/diagnostics${scanId ? `?scan=${encodeURIComponent(scanId)}` : ''}`);
 }

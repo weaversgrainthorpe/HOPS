@@ -203,6 +203,7 @@ func setupTestRouterCore(t *testing.T, storedConfig string, override *configdoc.
 	authService := auth.NewService(db)
 	discoveryStore := discovery.NewStore(db)
 	discoveryOrch := discovery.NewOrchestrator(discoveryStore, settingsSvc)
+	discoveryOrch.LookUpGatewayWith(discovery.NoGateway) // a test scan never contacts the real router
 	r, router := NewRouter(db, authService, cfg, settingsSvc, time.Now(), discoveryStore, discoveryOrch, migration)
 
 	return r, router, db
@@ -1339,4 +1340,12 @@ func TestMethodNotAllowed(t *testing.T) {
 			t.Errorf("%s %s: expected 405, got %d", tt.method, tt.path, w.Code)
 		}
 	}
+}
+
+// testOrchestrator is a discovery orchestrator whose scans never contact the
+// real router (Task 116: no gateway found).
+func testOrchestrator(store *discovery.Store, svc *settings.Service) *discovery.Orchestrator {
+	o := discovery.NewOrchestrator(store, svc)
+	o.LookUpGatewayWith(discovery.NoGateway)
+	return o
 }

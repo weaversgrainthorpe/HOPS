@@ -90,3 +90,94 @@ func TestDiagnosticsListsLeftOut(t *testing.T) {
 		t.Fatalf("unreadable count = %s", w.Body.String())
 	}
 }
+
+// Task 116: Diagnostics says what the scan did with this computer's gateway,
+// and the gateway's rows (results and Not listed) carry its note. A gateway
+// record that can't be read is said, never left out quietly.
+func TestDiagnosticsAndResultsShowGateway(t *testing.T) {
+	c, r, db := newFileSitesClient(t)
+	st := r.discoveryStore
+	if _, err := st.CreateScan("g1", "192.0.2.0/24", discovery.IntensityLight, "", 0); err != nil {
+		t.Fatal(err)
+	}
+	for _, res := range []*discovery.Result{
+		{ID: "r1", ScanID: "g1", Host: "192.168.1.1", Port: 443, DetectorID: "core/http-fallback", Confidence: "medium", SuggestedName: "Router", SuggestedURL: "https://192.168.1.1", CurateState: discovery.CuratePending},
+		{ID: "r2", ScanID: "g1", Host: "192.0.2.5", Port: 80, DetectorID: "core/http-fallback", Confidence: "medium", SuggestedName: "NAS", SuggestedURL: "http://192.0.2.5", CurateState: discovery.CuratePending},
+	} {
+		if err := st.InsertResult(res); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := st.InsertLeftOut(&discovery.LeftOut{ScanID: "g1", Host: "192.168.1.1", Port: 8080, Reason: "Answered with data, not a web page"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SetScanGateway(&discovery.ScanGateway{ScanID: "g1", Address: "192.168.1.1", Kind: discovery.GatewayRouter, State: discovery.GatewayChecked, Answered: []int{443, 8080}}); err != nil {
+		t.Fatal(err)
+	}
+	const note = "Your router (this computer's gateway)"
+
+	w := c.do(http.MethodGet, "/api/discovery/diagnostics?scan=g1", nil)
+	var d struct {
+		Gateway *discovery.ScanGateway `json:"gateway"`
+		LeftOut []discovery.LeftOut    `json:"leftOut"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &d); err != nil {
+		t.Fatal(err)
+	}
+	if d.Gateway == nil || d.Gateway.Address != "192.168.1.1" || len(d.Gateway.Lines) == 0 ||
+		d.Gateway.Lines[len(d.Gateway.Lines)-1] != "Ports that answered: 443 and 8080. Each web page is in the results; anything else is under Not listed, with why." {
+		t.Fatalf("gateway = %s", w.Body.String())
+	}
+	if len(d.LeftOut) != 1 || d.LeftOut[0].GatewayNote != note {
+		t.Fatalf("left out = %+v", d.LeftOut)
+	}
+
+	w = c.do(http.MethodGet, "/api/discovery/scans/g1", nil)
+	var sc struct {
+		Results  []discovery.Result `json:"results"`
+		Warnings []string           `json:"warnings"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &sc); err != nil {
+		t.Fatal(err)
+	}
+	for _, res := range sc.Results {
+		want := ""
+		if res.Host == "192.168.1.1" {
+			want = note
+		}
+		if res.GatewayNote != want {
+			t.Errorf("%s: note %q, want %q", res.Host, res.GatewayNote, want)
+		}
+	}
+
+	// A scan with no record (a file check, or one from before 3.2): neither.
+	if _, err := st.CreateScan("g0", "192.0.2.0/24", discovery.IntensityLight, "", 0); err != nil {
+		t.Fatal(err)
+	}
+	w = c.do(http.MethodGet, "/api/discovery/diagnostics?scan=g0", nil)
+	var raw map[string]interface{}
+	_ = json.Unmarshal(w.Body.Bytes(), &raw)
+	if _, ok := raw["gateway"]; ok {
+		t.Fatalf("g0 = %s", w.Body.String())
+	}
+	if _, ok := raw["gatewayError"]; ok {
+		t.Fatalf("g0 = %s", w.Body.String())
+	}
+
+	// The record can't be read: said on both pages.
+	if _, err := db.Exec(`DROP TABLE scan_gateway`); err != nil {
+		t.Fatal(err)
+	}
+	w = c.do(http.MethodGet, "/api/discovery/diagnostics?scan=g1", nil)
+	raw = nil
+	_ = json.Unmarshal(w.Body.Bytes(), &raw)
+	if e, _ := raw["gatewayError"].(string); !strings.HasPrefix(e, "Couldn't load what HOPS found on this computer's gateway") {
+		t.Fatalf("unreadable = %s", w.Body.String())
+	}
+	w = c.do(http.MethodGet, "/api/discovery/scans/g1", nil)
+	sc.Warnings = nil
+	_ = json.Unmarshal(w.Body.Bytes(), &sc)
+	if len(sc.Warnings) != 1 || !strings.Contains(sc.Warnings[0], "which of these addresses is this computer's gateway") {
+		t.Fatalf("scan warnings = %q", sc.Warnings)
+	}
+}

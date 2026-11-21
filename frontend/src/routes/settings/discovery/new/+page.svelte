@@ -356,8 +356,8 @@
           <input type="radio" bind:group={intensity} value="passive" />
           <div class="card-title"><Icon icon="mdi:ear-hearing" width="18" /> Listen only</div>
           <div class="card-body">
-            Finds devices that announce themselves on the network; misses
-            everything else.
+            Finds devices that announce themselves on the network, and your
+            router's own page; misses everything else.
           </div>
         </label>
         <label class="intensity-card" class:active={intensity === 'light'}>

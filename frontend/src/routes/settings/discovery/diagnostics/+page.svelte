@@ -20,6 +20,7 @@
     type DetectionSummaryEntry,
     type DiscoveryLeftOut,
     type DiscoveryScan,
+    type DiscoveryGateway,
   } from '$lib/utils/api';
   import DetectorEditModal from '$lib/components/admin/DetectorEditModal.svelte';
   import { SITE_NO_ICON, titleSignature } from '$lib/settings/discoveryRowTile';
@@ -31,6 +32,9 @@
   let leftOut = $state<DiscoveryLeftOut[]>([]);
   let leftOutScan = $state<DiscoveryScan | null>(null);
   let leftOutError = $state('');
+  // What that scan did with this computer's gateway, usually the router (Task 116).
+  let gateway = $state<DiscoveryGateway | null>(null);
+  let gatewayError = $state('');
   // Folded until clicked; open when the page is opened at #not-listed (a scan's results page links there).
   let notListedOpen = $state(false);
 
@@ -82,6 +86,8 @@
       leftOut = resp?.leftOut ?? [];
       leftOutScan = resp?.leftOutScan ?? null;
       leftOutError = resp?.leftOutError ?? '';
+      gateway = resp?.gateway ?? null;
+      gatewayError = resp?.gatewayError ?? '';
       if (names.ok) {
         detectorNames = Object.fromEntries((names.d?.detectors ?? []).map((d) => [d.id, d.name]));
         namesError = '';
@@ -165,13 +171,14 @@
   </header>
 
   <p class="lede">
-    Three things to see here. <b>Detection summary</b> shows which detectors
+    Four things to see here. <b>Detection summary</b> shows which detectors
     matched across all your scans — to check HOPS recognises what you
     expect. <b>Unrecognised services</b> lists web pages no detector
     matched; click <b>Create detector</b> on a row to start a new
-    detector from what HOPS saw. <b>Not listed</b> shows, for one scan,
-    the addresses that answered but aren't web pages you can open, and why:
-    click it to open it.
+    detector from what HOPS saw. <b>This computer's gateway</b> says, for one
+    scan, what HOPS found on it (it is usually your router). <b>Not listed</b> shows, for
+    that scan, the addresses that answered but aren't web pages you can open,
+    and why: click it to open it.
   </p>
   <p class="lede-aside">
     <b>A note about titles:</b> some services (Uptime Kuma is the classic)
@@ -280,7 +287,28 @@
       {/if}
     </section>
 
-    <!-- Section 3: answered, but not a web page (Task 114): one scan's (?scan=, else the newest),
+    <!-- Section 3: this computer's gateway, usually the router (Task 116): the same scan as Not listed.
+         A file check has none. -->
+    {#if leftOutScan && leftOutScan.intensity !== 'file'}
+      <section class="section" id="gateway" data-testid="gateway">
+        <h3 class="sub-title">This computer's gateway</h3>
+        {#if gatewayError}
+          <LoadError what="what HOPS found on this computer's gateway" error={gatewayError} whole onretry={refresh} />
+        {:else if !gateway}
+          <EmptyState icon="mdi:radar">
+            This scan didn't check this computer's gateway: scans made with older versions of HOPS didn't.
+            Start a <b>New scan</b> (<a href="/settings/discovery">Settings › Discovery</a>) to check it.
+          </EmptyState>
+        {:else}
+          <p class="count">From the scan of {fmtTime(leftOutScan.createdAt)} ({leftOutScan.label || leftOutScan.cidr}).</p>
+          {#each gateway.lines as line, i (i)}
+            <p class="gateway-line">{line}</p>
+          {/each}
+        {/if}
+      </section>
+    {/if}
+
+    <!-- Section 4: answered, but not a web page (Task 114): one scan's (?scan=, else the newest),
          folded, with its count. -->
     <section class="section" id="not-listed">
       {#if leftOutError}
@@ -323,6 +351,9 @@
                       {#if leftOutPath(l)}
                         <div class="hostname mono">{leftOutPath(l)}</div>
                       {/if}
+                      {#if l.gatewayNote}
+                        <div class="hostname" data-testid="gateway-note">{l.gatewayNote}</div>
+                      {/if}
                     </td>
                     <td class="mono">{l.port}</td>
                     <td>{l.reason}</td>
@@ -354,6 +385,7 @@
   .mono { font-family: var(--font-mono); }
   .hostname { color: var(--text-secondary); font-size: var(--font-tiny); }
   .count { color: var(--text-secondary); margin: 0 0 0.5rem; font-size: var(--font-small); }
+  .gateway-line { margin: 0 0 0.5rem; overflow-wrap: anywhere; }
 
 
   .section { margin-bottom: 2rem; }

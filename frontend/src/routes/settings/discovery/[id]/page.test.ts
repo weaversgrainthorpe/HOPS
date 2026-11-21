@@ -585,3 +585,23 @@ describe('a file check with nothing to add', () => {
     expect(container.querySelector('.lede')?.textContent).toMatch(/What this check found\. Tick the sites you want/);
   });
 });
+
+// Task 116: rows from this computer's gateway say so under their address; others don't.
+describe('discovery results from the gateway', () => {
+  it('a gateway row carries its note; another row has none', async () => {
+    m.getDiscoveryCategories.mockResolvedValue(categoryList([]));
+    m.getScan.mockResolvedValue({
+      scan: { id: 's1', createdAt: '2026-11-21T10:00:00Z', cidr: '10.0.0.0/24', intensity: 'light', state: 'complete', progressTotal: 1, progressDone: 1 },
+      results: [
+        { ...result('gw', 'https://192.168.1.1/'), host: '192.168.1.1', gatewayNote: "Your router (this computer's gateway)" },
+        { ...result('nas', 'http://10.0.0.6/'), host: '10.0.0.6' },
+      ],
+      recentHosts: [], phase: '', warnings: [],
+    });
+    render(Page);
+    const note = await screen.findByTestId('gateway-note');
+    expect(note).toHaveTextContent("Your router (this computer's gateway)");
+    expect(note.closest('td')!.textContent).toContain('192.168.1.1');
+    expect(screen.getAllByTestId('gateway-note')).toHaveLength(1);
+  });
+});

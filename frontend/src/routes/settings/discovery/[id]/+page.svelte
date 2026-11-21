@@ -1123,6 +1123,7 @@
                   {r.host}
                   {#if r.hostname}<div class="muted small">{r.hostname}</div>{/if}
                 {/if}
+                {#if r.gatewayNote}<div class="muted small" data-testid="gateway-note">{r.gatewayNote}</div>{/if}
               </td>
               <td class="mono">{r.port}</td>
               {#if diff?.comparable}

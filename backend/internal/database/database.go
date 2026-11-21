@@ -441,6 +441,20 @@ func runMigrations(db *sql.DB) error {
 			FOREIGN KEY (scan_id) REFERENCES scans(id) ON DELETE CASCADE
 		)`,
 		`CREATE INDEX IF NOT EXISTS idx_scan_left_out_scan_id ON scan_left_out(scan_id)`,
+		// 3.2 (Task 116): what each scan did with this computer's gateway
+		// (usually the router): its address, the ports that answered, or why
+		// it wasn't found, for Diagnostics. Deleted with the scan.
+		`CREATE TABLE IF NOT EXISTS scan_gateway (
+			scan_id  TEXT PRIMARY KEY,
+			address  TEXT NOT NULL DEFAULT '',
+			name     TEXT NOT NULL DEFAULT '',
+			kind     TEXT NOT NULL DEFAULT '',
+			state    TEXT NOT NULL,
+			problem  TEXT NOT NULL DEFAULT '',
+			in_range INTEGER NOT NULL DEFAULT 0,
+			answered TEXT NOT NULL DEFAULT '[]',
+			FOREIGN KEY (scan_id) REFERENCES scans(id) ON DELETE CASCADE
+		)`,
 	} {
 		if _, err := db.Exec(stmt); err != nil {
 			return fmt.Errorf("failed to create discovery tables: %w", err)

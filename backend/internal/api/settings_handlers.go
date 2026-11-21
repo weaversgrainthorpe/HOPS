@@ -4,9 +4,9 @@ import (
 	"encoding/json"
 	"log/slog"
 	"net/http"
-	"os"
-	"path/filepath"
 	"strings"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/discovery"
 )
 
 // inContainer reports whether HOPS runs in a Docker or Podman container, where the port is set
@@ -14,16 +14,10 @@ import (
 var inContainer = func() bool { return detectContainerIn("/") }
 
 // detectContainerIn looks for the marker file Docker (/.dockerenv) or Podman
-// (/run/.containerenv) puts in a container's root. A Proxmox LXC container has neither, and
-// changing the port there works as on any host.
-func detectContainerIn(root string) bool {
-	for _, marker := range []string{".dockerenv", "run/.containerenv"} {
-		if _, err := os.Stat(filepath.Join(root, marker)); err == nil {
-			return true
-		}
-	}
-	return false
-}
+// (/run/.containerenv) puts in a container's root (discovery.DetectContainerIn,
+// which Discovery also uses to tell a Docker host from the router). A Proxmox
+// LXC container has neither, and changing the port there works as on any host.
+func detectContainerIn(root string) bool { return discovery.DetectContainerIn(root) }
 
 // settingDTO is what the API returns for each setting — the definition plus
 // the current value. Keeps the frontend from having to merge two arrays.

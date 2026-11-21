@@ -156,3 +156,64 @@ describe('Diagnostics › Not listed (Task 114)', () => {
     expect(screen.queryByText(/No scan results yet/)).toBeNull();
   });
 });
+
+describe("Diagnostics › This computer's gateway (Task 116)", () => {
+  const scan = { id: 's3', createdAt: '2026-11-21T09:00:00Z', cidr: '192.0.2.0/24', intensity: 'light', state: 'complete', progressTotal: 1, progressDone: 1 };
+  const lines = [
+    "This computer's gateway is 192.168.1.1 (router.example.lan), which is usually your router.",
+    'Ports that answered: 80 and 443. Each web page is in the results; anything else is under Not listed, with why.',
+  ];
+
+  beforeEach(() => {
+    statePage.url = new URL('http://localhost/settings/discovery/diagnostics');
+  });
+
+  it("shows the scan's gateway lines, and the gateway's Not listed rows carry the router note", async () => {
+    m.getDiagnostics.mockResolvedValue({
+      summary: [], unidentified: [], leftOutScan: scan,
+      gateway: { address: '192.168.1.1', kind: 'router', state: 'checked', inRange: false, answered: [80, 443], lines, note: 'Your router (this computer\'s gateway)' },
+      leftOut: [
+        { id: 'a', scanId: 's3', host: '192.168.1.1', port: 8080, reason: 'Answered with data, not a web page', createdAt: '', gatewayNote: "Your router (this computer's gateway)" },
+        { id: 'b', scanId: 's3', host: '192.0.2.9', port: 22, reason: "The port is open, but it didn't answer as a web page", createdAt: '' },
+      ],
+    });
+    render(Page);
+    const section = await screen.findByTestId('gateway');
+    expect(within(section).getByRole('heading', { name: "This computer's gateway" })).toBeInTheDocument();
+    for (const l of lines) expect(within(section).getByText(l)).toBeInTheDocument();
+    const details = screen.getByTestId('not-listed');
+    const gwRow = within(details).getByText('192.168.1.1').closest('tr')!;
+    expect(within(gwRow).getByTestId('gateway-note')).toHaveTextContent("Your router (this computer's gateway)");
+    const other = within(details).getByText('192.0.2.9').closest('tr')!;
+    expect(within(other).queryByTestId('gateway-note')).toBeNull();
+  });
+
+  it("a gateway that wasn't found is said", async () => {
+    m.getDiagnostics.mockResolvedValue({
+      summary: [], unidentified: [], leftOutScan: scan, leftOut: [],
+      gateway: { state: 'not-found', inRange: false, answered: [], lines: ["HOPS couldn't find this computer's gateway.", 'HOPS can\'t look up the gateway on this kind of computer.'] },
+    });
+    render(Page);
+    const section = await screen.findByTestId('gateway');
+    expect(within(section).getByText("HOPS couldn't find this computer's gateway.")).toBeInTheDocument();
+  });
+
+  it("a scan from an older version says it didn't check; an unreadable record is said with Retry; a file check has no section", async () => {
+    m.getDiagnostics.mockResolvedValue({ summary: [], unidentified: [], leftOutScan: scan, leftOut: [] });
+    const { unmount } = render(Page);
+    expect(await screen.findByText(/This scan didn't check this computer's gateway/)).toBeInTheDocument();
+    unmount();
+
+    m.getDiagnostics.mockResolvedValue({ summary: [], unidentified: [], leftOutScan: scan, leftOut: [], gatewayError: "Couldn't load what HOPS found on this computer's gateway: busy. Reload the page." });
+    const r2 = render(Page);
+    const section = await screen.findByTestId('gateway');
+    expect(within(section).getByText(/Couldn't load what HOPS found on this computer's gateway: busy/)).toBeInTheDocument();
+    expect(within(section).getByRole('button', { name: /Retry/ })).toBeInTheDocument();
+    r2.unmount();
+
+    m.getDiagnostics.mockResolvedValue({ summary: [], unidentified: [], leftOutScan: { ...scan, intensity: 'file', cidr: 'from-file' }, leftOut: [] });
+    render(Page);
+    await screen.findByTestId('not-listed');
+    expect(screen.queryByTestId('gateway')).toBeNull();
+  });
+});

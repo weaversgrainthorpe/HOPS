@@ -336,6 +336,12 @@ background picker and message in HOPS look and read the same.
   anything else (an error, data such as JSON, or not as a web page at all)
   isn't listed. The scan's results say how many, and **Settings › Discovery ›
   Diagnostics** shows each one under **Not listed**, with why.
+- **Every scan checks your router's page.** HOPS finds the gateway of the
+  computer it runs on (such as `192.168.1.1`) and tries the ports routers
+  use, 80 and 443 first, even when it is outside the range you scan. Its
+  rows say *Your router (this computer's gateway)*, and Diagnostics says
+  which ports answered, or why none did. In Docker, the gateway is the
+  Docker host, and HOPS says so.
 - **Discovery recognises HOPS and PiGallery2,** on any port, and
   **Immich** by its own answer. A site behind a sign-in or error page is named after its host,
   never after the error (such as *401 Authorization Required*).
