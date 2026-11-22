@@ -418,7 +418,7 @@ export function selectAllIn(ref: ContainerRef): number {
     const n = ordered.length;
     const k = unseen.count;
     const which = k === n ? (n === 1 ? "it isn't" : "they aren't") : `${k} of them ${k === 1 ? "isn't" : "aren't"}`;
-    const note = `Selected ${countedIds(d, ordered)} in "${name}"; ${which} shown (${unseen.why}).`;
+    const note = `Ticked ${countedIds(d, ordered)} in "${name}"; ${which} shown (${unseen.why}).`;
     selectionNotice.set(note);
     toast.info(note);
   }
@@ -499,7 +499,7 @@ function tickBoxOf(id: string): HTMLElement | null {
 }
 
 /**
- * Keyboard focus after the selection bar closes (Clear, Esc in the bar, Delete): the tick box of the
+ * Keyboard focus after the ticked row closes (Untick all, Esc in the row, Delete): the tick box of the
  * first of `ids` that is drawn, else the edit canvas itself, so focus never falls to the page body.
  * Waits for the change to be drawn. Returns what it focused (null: there is no edit canvas).
  */

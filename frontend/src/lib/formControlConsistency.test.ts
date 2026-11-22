@@ -132,10 +132,12 @@ describe('one control per kind of input', () => {
     expect(only(/type=["']search["']/, ['lib/components/shared/SearchField.svelte'])).toEqual([]);
   });
 
+  // "Untick all (Esc)" is the editing bar's button that unticks the tiles, folders or tabs ticked on the dashboard
+  // (Task 130, owner 2026-11-22: it was "Clear (Esc)"), not a list's tick-all: only that exact label is let through.
   it('ticking every row shown is the shared TickAll, never "Select all"', () => {
     const bad = svelteFiles
       .filter((f) => !f.endsWith('TickAll.svelte'))
-      .filter((f) => /(>|')\s*(Tick all(?! likely)|Untick all|Select all|Select none)\b/.test(readFileSync(f, 'utf8')))
+      .filter((f) => /(>|')\s*(Tick all(?! likely)|Untick all(?! \(Esc\))|Select all|Select none)\b/.test(readFileSync(f, 'utf8')))
       .map(rel);
     expect(bad).toEqual([]);
   });

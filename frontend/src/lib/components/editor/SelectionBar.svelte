@@ -1,6 +1,6 @@
 <script lang="ts">
   import Icon from '@iconify/svelte';
-  import { onDestroy, tick, untrack } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import { refusedWhileBusy, session } from '$lib/stores/editSession';
   import { clearSelection, clearTabSelection, liveSelection, liveTabSelection, selectionNotice, tabTicking, ticking } from '$lib/stores/nodeSelection';
   import { selectionTargets } from '$lib/editor/selection';
@@ -10,10 +10,11 @@
   import { cancelCut, cutWhat, nodeClipboard } from '$lib/stores/nodeClipboard';
   import { portal } from '$lib/utils/portal';
 
-  // The bar of actions for the ticked items. It shows while multi-select is on ($ticking) and sits
-  // over the top of the canvas, inside the canvas's own top padding: it takes no layout space and
-  // covers nothing of the first row. It is always ONE row; when its buttons don't fit it scrolls
-  // sideways (with a visible scrollbar and an edge marker on the side that has more).
+  // The ticked row: the actions for the ticked items. It shows while multi-select is on ($ticking), as
+  // the top row of the one floating editing bar at the bottom of the screen (EditToolbar draws it above
+  // its usual row: Task 130, owner 2026-11-22), so the top of the dashboard stays clear. It is always ONE
+  // row; the count at its start always shows in full, and when the buttons after it don't fit they
+  // scroll sideways (with a visible scrollbar and an edge marker on the side that has more).
 
   /** The tab being viewed (Make a folder names the tab its folder lands on when it is another one). */
   let { tabId = null }: { tabId?: string | null } = $props();
@@ -37,13 +38,13 @@
   const shown = $derived($ticking || tabMode || !!cutText);
   const cutMode = $derived(!$ticking && !tabMode && !!cutText);
   const tabCount = $derived($liveTabSelection.length);
-  const tabCountText = $derived(`${tabCount} ${tabCount === 1 ? 'tab' : 'tabs'} selected`);
+  const tabCountText = $derived(`${tabCount} ${tabCount === 1 ? 'tab' : 'tabs'} ticked`);
 
   /** What the actions act on: an item inside a ticked folder goes with it and counts once. */
   const targets = $derived($session ? selectionTargets($session.draft, $liveSelection) : []);
 
   // One live region, always in the page (a region that appears already filled is not read out):
-  // it says the count as the bar opens and changes, and "Selection cleared" as it closes.
+  // it says the count as the row opens and changes, and "All unticked" as it closes.
   let announce = $state('');
   let wasTicking = false;
   $effect(() => {
@@ -51,10 +52,10 @@
     const tabs = tabMode;
     const n = targets.length;
     const cut = cutText;
-    if (on) announce = `${n} selected`;
+    if (on) announce = `${n} ticked`;
     else if (tabs) announce = tabCountText;
     else if (cut) announce = cut;
-    else if (wasTicking) announce = 'Selection cleared';
+    else if (wasTicking) announce = 'All unticked';
     wasTicking = on || tabs;
   });
   // A note for what the count can't say (Select all ticked items that aren't drawn): read out with it.
@@ -62,20 +63,9 @@
     const note = $selectionNotice;
     if (!note) return;
     untrack(() => {
-      announce = `${targets.length} selected. ${note}`;
+      announce = `${targets.length} ticked. ${note}`;
       selectionNotice.set(null);
     });
-  });
-
-  // Keyboard focus never sits under the bar: while it shows, the page says so (hops-selection-padding)
-  // and the canvas items' scroll margin (Dashboard.svelte) adds the bar's reach, so scrolling a focused
-  // item into view keeps it below the navbar, any stuck tabs and the bar. Never a page scroll-padding:
-  // that makes Chrome move the page when edit mode swaps the canvas.
-  $effect(() => {
-    document.documentElement.classList.toggle('hops-selection-padding', shown);
-  });
-  onDestroy(() => {
-    if (typeof document !== 'undefined') document.documentElement.classList.remove('hops-selection-padding');
   });
 
   /**
@@ -85,7 +75,7 @@
    */
   function roving(node: HTMLElement) {
     let current = 0;
-    const list = () => Array.from(node.querySelectorAll<HTMLButtonElement>(':scope > button:not([disabled])'));
+    const list = () => Array.from(node.querySelectorAll<HTMLButtonElement>('button:not([disabled])'));
     const sync = () => {
       const l = list();
       if (current >= l.length) current = Math.max(0, l.length - 1);
@@ -134,7 +124,7 @@
     };
   }
 
-  /** Marks the side(s) that have more buttons scrolled out of view. */
+  /** Marks the side(s) that have more buttons scrolled out of view (on the strip round the scrolling row). */
   function overflowMarks(node: HTMLElement) {
     const wrap = node.parentElement;
     const update = () => {
@@ -160,7 +150,7 @@
     };
   }
 
-  /** Clear (or Esc in the bar): the selection ends and focus goes to the first item that was ticked. */
+  /** Untick all (or Esc in the row): the ticks clear and focus goes to the first item that was ticked. */
   function clear() {
     if (tabMode) {
       // Ticked tabs: focus goes back to the first one's tab in the strip.
@@ -190,9 +180,10 @@
       })
   );
 
-  // ---- Size ▾ and Status checks ▾: a menu (role="menu") that hangs below its button. It is drawn on
-  // the page body (fixed), so the bar's sideways scrolling never clips it, and kept inside the window
-  // (phones). No animation: it opens and closes at once, whatever the Animations setting.
+  // ---- Size ▾ and Status checks ▾: a menu (role="menu") that opens upward from its button (the bar is at
+  // the bottom of the screen). It is drawn on the page body (fixed), so the row's sideways scrolling never
+  // clips it, and kept inside the window. No animation: it opens and closes at once, whatever the Animations
+  // setting.
   type MenuId = SelectionAction['id'];
   const openAction = $derived(openMenuAction());
   function openMenuAction(): SelectionAction | undefined {
@@ -209,8 +200,9 @@
   let menuMaxHeight = $state<number | null>(null);
 
   /**
-   * Open menu `id` below its button (above it when there is more room there) and focus its first (or
-   * last) item. It is kept 8px inside the window on every side; one taller than the room scrolls.
+   * Open menu `id` above its button (below it only when it doesn't fit above and there is more room
+   * below) and focus its first (or last) item. It is kept 8px inside the window on every side; one
+   * taller than the room scrolls.
    */
   async function showMenu(id: MenuId, focus: 'first' | 'last' = 'first') {
     const btn = buttons[id];
@@ -219,7 +211,7 @@
     actions.find((a) => a.id === id)?.onOpen?.();
     const r = btn.getBoundingClientRect();
     menuLeft = r.left;
-    menuTop = r.bottom + 4;
+    menuTop = r.top - 4;
     menuMaxHeight = null;
     openMenu = id;
     await tick();
@@ -231,11 +223,12 @@
     if (vh) {
       const below = vh - (r.bottom + 4) - 8;
       const above = r.top - 4 - 8;
-      if (m.height > below && above > below) {
-        const h = Math.min(m.height, above);
+      if (m.height <= above || above >= below) {
+        const h = Math.min(m.height, Math.max(0, above));
         menuTop = r.top - 4 - h;
         menuMaxHeight = h;
       } else {
+        menuTop = r.bottom + 4;
         menuMaxHeight = Math.max(0, below);
       }
     }
@@ -307,14 +300,14 @@
     closeMenu(false);
   }
 
-  // The bar closing (the selection cleared, or Edit ended) closes its menu.
+  // The row closing (everything unticked, or Edit ended) closes its menu.
   $effect(() => {
     if (!$ticking && !tabMode) openMenu = null;
   });
 
   function onBarKey(e: KeyboardEvent) {
     if (e.key !== 'Escape') return;
-    // Handled here (the editor's Escape would clear too, but leave focus on a button that is gone).
+    // Handled here (the editor's Escape would untick too, but leave focus on a button that is gone).
     e.preventDefault();
     if (cutMode) cancelCut();
     else clear();
@@ -326,12 +319,15 @@
 <span class="sr-only" role="status" aria-live="polite">{announce}</span>
 
 {#if shown}
-  <!-- A zero-height sticky anchor: the bar hangs from it inside the canvas's top padding. -->
-  <div class="selection-anchor">
-    <div class="selection-bar">
-      <!-- Focus is on its buttons (one Tab stop, roving), never on the toolbar itself. -->
-      <!-- svelte-ignore a11y_interactive_supports_focus -->
-      <div class="row" role="toolbar" aria-label="Selection" use:roving use:overflowMarks onkeydown={onBarKey}>
+  <!-- The ticked row, the top row of the floating editing bar. Focus is on its buttons (one Tab stop, roving),
+       never on the toolbar itself. The count sits outside the part that scrolls, so it always shows in full. -->
+  <!-- svelte-ignore a11y_interactive_supports_focus -->
+  <div class="selection-bar" role="toolbar" aria-label="Ticked items" use:roving onkeydown={onBarKey}>
+    {#if !cutMode}
+      <span class="count" data-ticked-count>{tabMode ? tabCountText : `${targets.length} ticked`}</span>
+    {/if}
+    <div class="strip">
+      <div class="row" use:overflowMarks>
         {#if cutMode}
         <span class="count cut-note" data-cut-note>{cutText}</span>
         <span class="spacer" aria-hidden="true"></span>
@@ -339,7 +335,6 @@
           <Icon icon="mdi:close" width="14" /> Cancel (Esc)
         </button>
         {:else}
-        <span class="count">{tabMode ? tabCountText : `${targets.length} selected`}</span>
         {#each actions as a (a.id)}
           {#if a.choices}
             <button
@@ -376,7 +371,7 @@
         {/each}
         <span class="spacer" aria-hidden="true"></span>
         <button type="button" class="sb" aria-keyshortcuts="Escape" tabindex="-1" onclick={clear}>
-          <Icon icon="mdi:close" width="14" /> Clear (Esc)
+          <Icon icon="mdi:close" width="14" /> Untick all (Esc)
         </button>
         {/if}
       </div>
@@ -405,40 +400,36 @@
 {/if}
 
 <style>
-  /* The contract with the canvas (SelectionBar.test.ts checks it): the bar starts --selection-bar-top
-     into the canvas and is --selection-bar-height tall, all inside the canvas's 2rem top padding
-     (.canvas-panel in Dashboard.svelte), so it covers nothing of the first row: no tick box, edit
-     handle or tab-shape folder's tab. */
+  /* The ticked row: one row, --selection-bar-height tall, in the bar's own accent fill (the look the strip under
+     the tabs had before Task 130). The count is at its start and never scrolls; the buttons after it scroll
+     sideways when they don't fit (the strip clips them, the row scrolls). */
   :global(:root) {
-    --selection-bar-top: 0.25rem;
     --selection-bar-height: 1.75rem;
-    /* How far below the navbar the bar reaches (keyboard focus is kept clear of it). */
-    --selection-bar-reach: 2.25rem;
-  }
-  .selection-anchor {
-    /* Sticks just below the navbar (and the tabs kept at the top: --stuck-bars, Dashboard.svelte) while
-       the page scrolls; zero height, so it reserves no room. */
-    position: sticky;
-    top: calc(var(--navbar-height, 0px) + var(--stuck-bars, 0px));
-    height: 0;
-    flex: none;
-    /* Over the canvas and its items, under the navbar's menus. */
-    z-index: calc(var(--z-navbar) - 1);
   }
   .selection-bar {
-    position: absolute;
-    top: var(--selection-bar-top);
-    left: 1rem;
-    right: 1rem;
     box-sizing: border-box;
     height: var(--selection-bar-height);
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: flex-start;
+    min-width: 0;
     overflow: hidden;
+    padding-left: 0.5rem;
     background: var(--accent-solid);
     color: var(--on-accent);
     border-radius: 0.375rem;
-    box-shadow: 0 2px 10px var(--shadow);
     font-size: var(--font-tiny);
     line-height: 1.2;
+  }
+  .selection-bar > .count {
+    margin-top: 2px;
+  }
+  .strip {
+    position: relative;
+    flex: 1 1 auto;
+    min-width: 0;
+    height: 100%;
+    overflow: hidden;
   }
   .row {
     box-sizing: border-box;
@@ -448,7 +439,7 @@
     align-items: flex-start;
     gap: 0.4rem;
     /* 2px above the buttons; 6px below them for the thin scrollbar when the row scrolls. */
-    padding: 2px 0.5rem 0;
+    padding: 2px 0.5rem 0 0.25rem;
     overflow-x: auto;
     overflow-y: hidden;
   }
@@ -470,8 +461,8 @@
     }
   }
   /* An edge marker on each side that has more buttons out of view. */
-  .selection-bar::before,
-  .selection-bar::after {
+  .strip::before,
+  .strip::after {
     position: absolute;
     top: 0;
     bottom: 0;
@@ -485,16 +476,16 @@
     pointer-events: none;
     z-index: 1;
   }
-  .selection-bar::before {
+  .strip::before {
     content: '‹';
     left: 0;
   }
-  .selection-bar::after {
+  .strip::after {
     content: '›';
     right: 0;
   }
-  .selection-bar:global(.more-left)::before,
-  .selection-bar:global(.more-right)::after {
+  .strip:global(.more-left)::before,
+  .strip:global(.more-right)::after {
     display: flex;
   }
   .count {
@@ -577,14 +568,9 @@
     opacity: 1;
     cursor: not-allowed;
   }
-  /* While an item is dragged or resized the bar lets the pointer through (a cell under it still
-     takes the drop: the drag engine hit-tests with elementFromPoint). */
-  :global(body.hops-dragging) .selection-bar,
-  :global(body.hops-resizing) .selection-bar {
-    pointer-events: none;
-    opacity: 0.4;
-  }
-  /* Size ▾ / Status checks ▾ menus: on the page body, fixed below their button, above the bar. */
+  /* While an item is dragged or resized the whole editing bar (EditToolbar) lets the pointer through and is
+     dimmed, this row with it. */
+  /* Size ▾ / Status checks ▾ menus: on the page body, fixed above their button, over the bar. */
   .selection-menu {
     position: fixed;
     z-index: calc(var(--z-modal) - 10);
@@ -623,8 +609,8 @@
     /* --accent-solid: --accent can be a gradient, which a box-shadow can't use. */
     box-shadow: inset 0 0 0 2px var(--accent-solid);
   }
-  /* Touch screens: 24px buttons for a finger, still inside the same 28px bar (2px above, 2px below
-     for a thinner scrollbar), so it still covers nothing of the first row. */
+  /* Touch screens: 24px buttons for a finger, still inside the same 28px row (2px above, 2px below
+     for a thinner scrollbar). */
   @media (pointer: coarse) {
     .sb,
     .count {
@@ -632,13 +618,6 @@
     }
     .row::-webkit-scrollbar {
       height: 2px;
-    }
-  }
-  /* Phones: closer to the edges; still one row (it scrolls sideways), never wrapped. */
-  @media (max-width: 480px) {
-    .selection-bar {
-      left: 0.5rem;
-      right: 0.5rem;
     }
   }
 </style>

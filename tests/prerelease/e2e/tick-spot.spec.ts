@@ -236,7 +236,7 @@ for (const { width, theme } of RUNS) {
     if (width >= 1280) expect(m.tight, 'no item under 50 px at 1280 and up').toEqual([]);
     // Every item 50 px and up has a full 24 px edit handle.
     expect.soft(m.small, 'an edit handle under 24 px on an item 50 px and up').toEqual([]);
-    // Exactly the badges at an edge moved in: the tab's top row (the selection bar is above it), the items of a folder open in
+    // Exactly the badges at an edge moved in: the tab's top row (the tab strip is above it), the items of a folder open in
     // place (its body clips), and an item right of such a folder.
     expect(m.edge.length, 'some badges are at an edge').toBeGreaterThan(5);
     expect(m.moved, 'the badges moved in are exactly those at an edge').toEqual(m.edge);

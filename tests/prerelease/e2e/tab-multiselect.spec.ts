@@ -2,7 +2,7 @@ import { test, expect, type Page, type BrowserContext } from './fixtures';
 import { getCsrfToken, releaseEditLeases } from '../helpers';
 
 // Ticking several TABS (Task 18), end to end in Chromium: tick two tabs (tick box and Ctrl-click),
-// the bar says "2 tabs selected" with only the tabs' actions, Move or copy to… another dashboard
+// the bar says "2 tabs ticked" with only the tabs' actions, Move or copy to… another dashboard
 // moves them to the end of its tab row (saved on both), the source loses them, and Undo puts both
 // back with the tabs ticked again. Every result is checked in the SAVED document.
 
@@ -58,7 +58,7 @@ test.afterEach(async ({ page, context }) => {
 
 const tabEl = (page: Page, id: string) => page.locator(`[data-tab-button="${id}"]`);
 const tabTick = (page: Page, id: string) => tabEl(page, id).locator('xpath=..').locator(':scope > [data-tick-box]');
-const selectionBar = (page: Page) => page.getByRole('toolbar', { name: 'Selection' });
+const selectionBar = (page: Page) => page.getByRole('toolbar', { name: 'Ticked items' });
 const editBar = (page: Page) => page.getByRole('toolbar', { name: 'Editing' });
 const toastWith = (page: Page, text: string | RegExp) => page.locator('.toast').filter({ hasText: text });
 
@@ -99,7 +99,7 @@ test('tick two tabs, Move or copy to… another dashboard: they go to the end of
   await expect(tabTick(page, home.id('tc'))).toHaveAttribute('aria-checked', 'true');
   await expect(tabEl(page, home.id('ta'))).toHaveAttribute('aria-selected', 'true');
   const bar = selectionBar(page);
-  await expect(bar).toContainText('2 tabs selected');
+  await expect(bar).toContainText('2 tabs ticked');
   // Only the tabs' actions: no Cut, Copy, Paste, Make a folder, Size or Status checks.
   await expect(bar.locator('[data-action]')).toHaveText([/Select all tabs/, /Move or copy to…/, /Duplicate/, /Delete 2 tabs/]);
 
@@ -129,7 +129,7 @@ test('tick two tabs, Move or copy to… another dashboard: they go to the end of
   await expect(toastWith(page, `Moved the 2 tabs back from "${lab.name}"`)).toBeVisible();
   await expect(tabEl(page, home.id('tb'))).toBeVisible();
   await expect(tabTick(page, home.id('tc'))).toHaveAttribute('aria-checked', 'true');
-  await expect(selectionBar(page)).toContainText('2 tabs selected');
+  await expect(selectionBar(page)).toContainText('2 tabs ticked');
   expect(await savedTabIds(page, home.dashId)).toEqual([home.id('ta'), home.id('tb'), home.id('tc')]);
   expect(await savedTabIds(page, lab.dashId)).toEqual([lab.id('lm')]);
 
@@ -164,7 +164,7 @@ test('Task 21: every tab ticked, Delete is dimmed (the one disabled look) and do
   await expect(bar.getByRole('button', { name: 'Select all tabs' })).toHaveCount(0);
 
   // Every tab ticked: Delete can't be used and looks it.
-  await expect(bar).toContainText('2 tabs selected');
+  await expect(bar).toContainText('2 tabs ticked');
   const del = bar.getByRole('button', { name: 'Delete 2 tabs' });
   await expect(del).toHaveAttribute('aria-disabled', 'true');
   const look = (b: typeof del) => b.evaluate((el) => {

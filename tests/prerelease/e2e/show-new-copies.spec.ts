@@ -178,13 +178,15 @@ test.describe('the new copy is shown', () => {
     const copy = node(page, (await drawnIds(page)).find((x) => !had.has(x))!);
     await expect(copy).toHaveAttribute('data-copy-hit', /pulse|still/);
     await expect(copy).toBeInViewport({ ratio: 1 });
-    // Clear of the navbar and of the selection bar below it (the copy is ticked, so the bar shows).
+    // Clear of the navbar above and of the editing bar below (its ticked row included whenever it shows: Task 130).
     await expect.poll(async () => {
-      const cover = await page.evaluate(() => Math.max(
-        document.querySelector('nav.navbar')?.getBoundingClientRect().bottom ?? 0,
-        document.querySelector('[role="toolbar"][aria-label="Selection"]')?.getBoundingClientRect().bottom ?? 0
-      ));
+      const cover = await page.evaluate(() => document.querySelector('nav.navbar')?.getBoundingClientRect().bottom ?? 0);
       return (await copy.boundingBox())!.y - cover;
+    }).toBeGreaterThanOrEqual(0);
+    await expect.poll(async () => {
+      const barTop = await page.evaluate(() => document.querySelector('[role="toolbar"][aria-label="Editing"]')!.getBoundingClientRect().top);
+      const b = (await copy.boundingBox())!;
+      return barTop - (b.y + b.height);
     }).toBeGreaterThanOrEqual(0);
     expect(errors).toEqual([]);
   });

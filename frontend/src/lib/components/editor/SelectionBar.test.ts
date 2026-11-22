@@ -29,7 +29,7 @@ import { editorDialog } from '$lib/editor/editorUi';
 import { PASTE_ON_CUT } from '$lib/editor/selectionActions';
 import { TEXT_PRIMARY, THEME_PRESET_IDS, themeTokens } from '$lib/stores/theme';
 
-const bar = () => screen.queryByRole('toolbar', { name: 'Selection' });
+const bar = () => screen.queryByRole('toolbar', { name: 'Ticked items' });
 
 beforeEach(() => {
   resetEditor();
@@ -50,23 +50,23 @@ describe('SelectionBar', () => {
     tickNode('a');
     await tick();
     expect(bar()).not.toBeNull();
-    expect(within(bar()!).getByText('1 selected')).toBeInTheDocument();
+    expect(within(bar()!).getByText('1 ticked')).toBeInTheDocument();
     tickNode('b');
     await tick();
-    expect(within(bar()!).getByText('2 selected')).toBeInTheDocument();
+    expect(within(bar()!).getByText('2 ticked')).toBeInTheDocument();
     // An item inside a ticked folder goes with it: it counts once.
     tickNode('f1');
     tickNode('x');
     await tick();
-    expect(within(bar()!).getByText('3 selected')).toBeInTheDocument();
+    expect(within(bar()!).getByText('3 ticked')).toBeInTheDocument();
   });
 
-  it('Clear empties selection and hides', async () => {
+  it('Untick all empties the selection and hides the row', async () => {
     render(SelectionBar);
     tickNode('a');
     tickNode('b');
     await tick();
-    await fireEvent.click(screen.getByRole('button', { name: /Clear/ }));
+    await fireEvent.click(screen.getByRole('button', { name: /Untick all/ }));
     expect(get(selectedNodes).size).toBe(0);
     expect(bar()).toBeNull();
   });
@@ -100,7 +100,7 @@ describe('SelectionBar', () => {
     await tick();
     const all = screen.getAllByRole('button');
     expect(all.map((b) => b.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
-      'Cut', 'Copy', 'Paste', 'Move or copy to…', 'Make a folder', 'Size ▾', 'Status checks ▾', 'Delete', 'Clear (Esc)'
+      'Cut', 'Copy', 'Paste', 'Move or copy to…', 'Make a folder', 'Size ▾', 'Status checks ▾', 'Delete', 'Untick all (Esc)'
     ]);
     const [first, second] = all;
     const clear = all.at(-1)!;
@@ -288,7 +288,7 @@ describe('SelectionBar', () => {
     info.mockRestore();
   });
 
-  it('while a move to another dashboard is on its way, Delete is refused at once (no confirm first), the menus stay shut; Copy and Clear still work', async () => {
+  it('while a move to another dashboard is on its way, Delete is refused at once (no confirm first), the menus stay shut; Copy and Untick all still work', async () => {
     render(SelectionBar);
     tickNode('a');
     tickNode('b');
@@ -308,7 +308,7 @@ describe('SelectionBar', () => {
       await fireEvent.click(screen.getByRole('button', { name: /^Copy/ }));
       await tick();
       expect(get(nodeClipboard)?.nodes.map((n) => n.id)).toEqual(['a', 'b']);
-      await fireEvent.click(screen.getByRole('button', { name: /Clear/ }));
+      await fireEvent.click(screen.getByRole('button', { name: /Untick all/ }));
       expect(get(selectedNodes).size).toBe(0);
     } finally {
       release();
@@ -322,10 +322,10 @@ describe('SelectionBar', () => {
     tickNode('b');
     tickNode('n');
     await tick();
-    expect(within(bar()!).getByText('3 selected')).toBeInTheDocument();
+    expect(within(bar()!).getByText('3 ticked')).toBeInTheDocument();
     undo();
     await tick();
-    expect(within(bar()!).getByText('2 selected')).toBeInTheDocument();
+    expect(within(bar()!).getByText('2 ticked')).toBeInTheDocument();
   });
 });
 
@@ -339,13 +339,13 @@ describe('SelectionBar — announcing, focus and keys', () => {
     expect(status().textContent).toBe('');
     tickNode('a');
     await tick();
-    expect(status().textContent).toBe('1 selected');
+    expect(status().textContent).toBe('1 ticked');
     tickNode('b');
     await tick();
-    expect(status().textContent).toBe('2 selected');
-    await fireEvent.click(screen.getByRole('button', { name: /Clear/ }));
+    expect(status().textContent).toBe('2 ticked');
+    await fireEvent.click(screen.getByRole('button', { name: /Untick all/ }));
     await tick();
-    expect(status().textContent).toBe('Selection cleared');
+    expect(status().textContent).toBe('All unticked');
   });
 
   /** A stand-in edit canvas holding items a and b, each with its own tick box. */
@@ -357,13 +357,13 @@ describe('SelectionBar — announcing, focus and keys', () => {
     return panel;
   }
 
-  it('Clear sends focus to the first ticked item (in reading order), never the page body', async () => {
+  it('Untick all sends focus to the first ticked item (in reading order), never the page body', async () => {
     const panel = canvas();
     render(SelectionBar);
     tickNode('b');
     tickNode('a');
     await tick();
-    const clear = screen.getByRole('button', { name: /Clear/ });
+    const clear = screen.getByRole('button', { name: /Untick all/ });
     clear.focus();
     await fireEvent.click(clear);
     await wait();
@@ -397,10 +397,11 @@ describe('SelectionBar — announcing, focus and keys', () => {
     // A later action's button, added to the bar.
     const extra = document.createElement('button');
     extra.textContent = 'Extra';
-    row.insertBefore(extra, row.querySelector('.spacer'));
+    const scroller = row.querySelector<HTMLElement>('.row')!;
+    scroller.insertBefore(extra, scroller.querySelector('.spacer'));
     await wait(); // MutationObserver
-    const buttons = () => Array.from(row.querySelectorAll<HTMLButtonElement>(':scope > button'));
-    const n = buttons().length; // the actions, Extra, Clear
+    const buttons = () => Array.from(row.querySelectorAll<HTMLButtonElement>('button'));
+    const n = buttons().length; // the actions, Extra, Untick all
     const stops = (at: number) => Array.from({ length: n }, (_, i) => (i === at ? 0 : -1));
     expect(buttons().map((b) => b.tabIndex)).toEqual(stops(0));
     buttons()[0].focus();
@@ -412,33 +413,26 @@ describe('SelectionBar — announcing, focus and keys', () => {
     await fireEvent.keyDown(extra, { key: 'End' });
     expect(buttons().map((b) => b.tabIndex)).toEqual(stops(n - 1));
     // Close and reopen: the Tab stop is the first button again.
-    await fireEvent.click(buttons()[n - 1]); // Clear
+    await fireEvent.click(buttons()[n - 1]); // Untick all
     tickNode('a');
     await tick();
-    expect(Array.from(bar()!.querySelectorAll<HTMLButtonElement>(':scope > button')).map((b) => b.tabIndex)).toEqual(stops(0).slice(0, n - 1));
+    expect(Array.from(bar()!.querySelectorAll<HTMLButtonElement>('button')).map((b) => b.tabIndex)).toEqual(stops(0).slice(0, n - 1));
   });
 
-  it('while it shows, keyboard focus is kept clear of it (the page class the canvas margin reads), and the class goes with it; never a page scroll-padding', async () => {
+  it('Task 130: keyboard focus is kept clear of the editing bar at the bottom (the edit canvas items\' scroll margin adds its reach, which grows with the ticked row); no page class or scroll-padding', async () => {
     render(SelectionBar);
     const root = document.documentElement;
-    const pad = () => root.style.getPropertyValue('scroll-padding-top');
-    expect(root.classList.contains('hops-selection-padding')).toBe(false);
     tickNode('a');
     await tick();
-    expect(root.classList.contains('hops-selection-padding')).toBe(true);
-    expect(pad()).toBe(''); // a page scroll-padding makes Chrome move the page on the edit-mode canvas swap (Task 64)
-    await fireEvent.click(screen.getByRole('button', { name: /Clear/ }));
-    await tick();
     expect(root.classList.contains('hops-selection-padding')).toBe(false);
-    expect(pad()).toBe('');
-  });
-  it('the canvas margin adds the bar\'s reach while it shows (Dashboard.svelte), after the stuck-bars rule', () => {
+    expect(root.style.getPropertyValue('scroll-padding-top')).toBe('');
+    expect(root.style.getPropertyValue('scroll-padding-bottom')).toBe('');
     const dash = readFileSync(join(resolve(process.cwd(), 'src/lib/components'), 'Dashboard.svelte'), 'utf8');
-    const stuck = dash.indexOf(':global(:root.hops-stuck-bars .canvas-panel *)');
-    const sel = dash.indexOf(':global(:root.hops-selection-padding .canvas-panel *)');
-    expect(stuck).toBeGreaterThan(0);
-    expect(sel).toBeGreaterThan(stuck);
-    expect(dash.slice(sel, sel + 200)).toContain('var(--selection-bar-reach)');
+    expect(dash).not.toContain('hops-selection-padding');
+    expect(dash).not.toContain('--selection-bar-reach');
+    const at = dash.indexOf(':global(.canvas-panel.editing *)');
+    expect(at).toBeGreaterThan(0);
+    expect(dash.slice(at, at + 200)).toMatch(/scroll-margin-bottom: calc\(var\(--edit-toolbar-reach, 0px\)/);
   });
 });
 
@@ -457,35 +451,43 @@ describe('SelectionBar — the CSS contract with the canvas', () => {
     return css.slice(i, css.indexOf('}', i));
   };
 
-  it('fits inside the canvas top padding, so nothing of the first row is under it', () => {
-    const panel = rule(dash, '.canvas-panel');
-    const pad = panel.match(/\n\s*padding:\s*([\d.]+)rem;/);
-    expect(pad).toBeTruthy();
-    const top = rem('--selection-bar-top');
-    const height = rem('--selection-bar-height');
-    expect(height * 16).toBeLessThanOrEqual(28);
-    // The first row starts at the padding plus the panel's 1px top border.
-    expect(top + height).toBeLessThanOrEqual(parseFloat(pad![1]));
+  it('Task 130: one row in the editing bar (no strip over the canvas): the count sits outside the part that scrolls, so it is never cut off', () => {
+    expect(bar).not.toMatch(/selection-anchor|position: sticky|--selection-bar-top|--selection-bar-reach/);
     expect(rule(bar, '.selection-bar')).toMatch(/height: var\(--selection-bar-height\)/);
-    expect(rule(bar, '.selection-bar')).toMatch(/top: var\(--selection-bar-top\)/);
     expect(rule(bar, '.selection-bar')).toMatch(/overflow: hidden/);
+    // The count is a child of the row's toolbar, before the strip that scrolls (not inside it).
+    const markup = bar.slice(bar.indexOf('{#if shown}'), bar.indexOf('{#if openMenu}'));
+    const count = markup.indexOf('data-ticked-count');
+    const strip = markup.indexOf('class="strip"');
+    const row = markup.indexOf('class="row"');
+    expect(count).toBeGreaterThan(-1);
+    expect(count).toBeLessThan(strip);
+    expect(strip).toBeLessThan(row);
+    expect(rule(bar, '.count')).toMatch(/flex: none/);
+    expect(rule(bar, '.count')).toMatch(/white-space: nowrap/);
     // Buttons: 2px row padding + their height fit, with room for the thin scrollbar.
+    const height = rem('--selection-bar-height');
     expect(rule(bar, '.sb')).toMatch(/height: 1\.25rem/);
     expect(2 + 1.25 * 16 + 4).toBeLessThanOrEqual(height * 16);
-    expect(rem('--selection-bar-reach')).toBeGreaterThanOrEqual(top + height);
+    // EditToolbar draws it, first, inside the one floating bar; the dashboard no longer does.
+    const toolbar = src('editor/EditToolbar.svelte');
+    const open = toolbar.indexOf('<div class="edit-toolbar" role="toolbar" aria-label="Editing"');
+    expect(open).toBeGreaterThan(-1);
+    expect(toolbar.indexOf('<SelectionBar')).toBeGreaterThan(open);
+    expect(toolbar.indexOf('<SelectionBar')).toBeLessThan(toolbar.indexOf('<div class="controls">'));
+    expect(dash).not.toContain('<SelectionBar');
   });
 
-  it('on touch screens its buttons are 24px, still inside the same bar, so it still covers nothing of the first row', () => {
+  it('on touch screens its buttons are 24px, still inside the same row', () => {
     const i = bar.indexOf('@media (pointer: coarse)');
     expect(i).toBeGreaterThan(-1);
     const block = bar.slice(i, bar.indexOf('\n  }\n', i));
     expect(block).toMatch(/\.sb,\s*\.count \{\s*height: 1\.5rem;/);
     expect(block).toMatch(/\.row::-webkit-scrollbar \{\s*height: 2px;/);
-    // 2px row padding + 24px buttons + the 2px scrollbar fit the unchanged bar height.
+    // 2px row padding + 24px buttons + the 2px scrollbar fit the unchanged row height.
     const height = rem('--selection-bar-height');
     expect(2 + 1.5 * 16 + 2).toBeLessThanOrEqual(height * 16);
-    // The bar itself is not changed for touch: same top and height inside the canvas padding.
-    expect(block).not.toMatch(/--selection-bar-(top|height)|\.selection-bar \{/);
+    expect(block).not.toMatch(/--selection-bar-height|\.selection-bar \{/);
   });
 
   it('no focus ring uses --accent (it can be a gradient, which a box-shadow or border cannot use)', () => {
@@ -691,7 +693,7 @@ describe('SelectionBar — Size and Status checks menus', () => {
     }
   });
 
-  it('kept inside the window at phone width', async () => {
+  it('opens below its button only when it does not fit above and there is more room below, kept inside the window on the right', async () => {
     const { size } = await ticked();
     const w = window.innerWidth;
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: 360 });
@@ -714,6 +716,31 @@ describe('SelectionBar — Size and Status checks menus', () => {
     }
   });
 
+  it('Task 130: opens upward from its button in the bar at the bottom of the screen', async () => {
+    const { size } = await ticked();
+    const h = window.innerHeight;
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 800 });
+    const rect = (r: Partial<DOMRect>) => () => ({ x: 0, y: 0, top: 0, left: 0, right: 0, bottom: 0, width: 0, height: 0, toJSON: () => ({}), ...r }) as DOMRect;
+    size.getBoundingClientRect = rect({ left: 300, right: 360, top: 740, bottom: 760 });
+    const proto = HTMLElement.prototype.getBoundingClientRect;
+    HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
+      return this.getAttribute('role') === 'menu' ? rect({ width: 140, height: 170 })() : proto.call(this);
+    };
+    try {
+      await fireEvent.click(size);
+      await tick();
+      await tick();
+      const m = menu()!;
+      // Its bottom 4px above the button's top: 740 - 4 - 170.
+      expect(m.style.top).toBe('566px');
+      expect(m.style.maxHeight).toBe('170px');
+      expect(m.style.left).toBe('300px');
+    } finally {
+      HTMLElement.prototype.getBoundingClientRect = proto;
+      Object.defineProperty(window, 'innerHeight', { configurable: true, value: h });
+    }
+  });
+
   it('Move or copy to… opens the one Move or copy dialog for the selection (no menu of its own)', async () => {
     await ticked();
     const mc = screen.getByRole('button', { name: 'Move or copy to…' });
@@ -729,7 +756,7 @@ describe('SelectionBar — Size and Status checks menus', () => {
     await fireEvent.click(size);
     await tick();
     expect(menu()).not.toBeNull();
-    await fireEvent.click(screen.getByRole('button', { name: /Clear/ }));
+    await fireEvent.click(screen.getByRole('button', { name: /Untick all/ }));
     await tick();
     expect(menu()).toBeNull();
   });

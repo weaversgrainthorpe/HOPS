@@ -1,7 +1,7 @@
 import { test, expect, type Page, type BrowserContext, type Locator } from './fixtures';
 import { getCsrfToken, flourishesDone, releaseEditLeases } from '../helpers';
 
-// Multi-select in edit mode (3.2), end to end in Chromium: tick boxes, the selection bar (Delete,
+// Multi-select in edit mode (3.2), end to end in Chromium: tick boxes, the editing bar's ticked row (Delete,
 // Move or copy to… another dashboard with its Undo), dragging a ticked group, Select all on a folder that
 // pages, and the bar at phone width. Every result that is saved is checked in the SAVED document.
 
@@ -63,7 +63,7 @@ const node = (page: Page, id: string) => page.locator(`.tab-canvas [data-node-id
 /** An item's own tick box (not one of its contents'). */
 const tickBox = (page: Page, id: string) =>
   node(page, id).locator(':scope > [data-tick-box]');
-const selectionBar = (page: Page) => page.getByRole('toolbar', { name: 'Selection' });
+const selectionBar = (page: Page) => page.getByRole('toolbar', { name: 'Ticked items' });
 const editBar = (page: Page) => page.getByRole('toolbar', { name: 'Editing' });
 const box = async (l: Locator) => {
   await flourishesDone(l.page());
@@ -116,7 +116,7 @@ const toastWith = (page: Page, text: string | RegExp) => page.locator('.toast').
 test.describe('multi-select on a computer', () => {
   test.use({ viewport: { width: 1280, height: 1000 } });
 
-  test('tick four tiles, bar shows 4 selected, Delete names them, one Undo restores all', async ({ page, context }) => {
+  test('tick four tiles, the bar shows 4 ticked, Delete names them, one Undo restores all', async ({ page, context }) => {
     const f = await importDash(page, context, 'Delete', (id) => [
       tile(id('a'), 'Alpha', 0, 0), tile(id('b'), 'Bravo', 2, 0), tile(id('c'), 'Charlie', 4, 0),
       tile(id('d'), 'Delta', 6, 0), tile(id('e'), 'Echo', 8, 0)
@@ -124,7 +124,7 @@ test.describe('multi-select on a computer', () => {
     const errors = await openEditing(page, f.path, f.id('a'));
     const four = ['a', 'b', 'c', 'd'].map(f.id);
 
-    // A plain click selects just one item, and the selection bar does not appear.
+    // A plain click selects just one item, and the ticked row does not appear.
     await node(page, f.id('e')).click();
     await expect(node(page, f.id('e'))).toHaveClass(/selected/);
     await expect(selectionBar(page)).toHaveCount(0);
@@ -133,7 +133,7 @@ test.describe('multi-select on a computer', () => {
 
     for (const id of four) await tick(page, id);
     await expect(selectionBar(page)).toBeVisible();
-    await expect(selectionBar(page)).toContainText('4 selected');
+    await expect(selectionBar(page)).toContainText('4 ticked');
     // Once ticking, every item's tick box shows: Echo's too, without hovering it.
     await page.mouse.move(5, 5);
     await expect(tickBox(page, f.id('e'))).toHaveCSS('opacity', '1');
@@ -159,7 +159,7 @@ test.describe('multi-select on a computer', () => {
       await expect(node(page, id)).toBeVisible();
       await expect(tickBox(page, id)).toHaveAttribute('aria-checked', 'true');
     }
-    await expect(selectionBar(page)).toContainText('4 selected');
+    await expect(selectionBar(page)).toContainText('4 ticked');
     await expect(undo).toBeDisabled();
     expect(errors).toEqual([]);
   });
@@ -174,7 +174,7 @@ test.describe('multi-select on a computer', () => {
     const errors = await openEditing(page, f.path, f.id('a'));
     await tick(page, f.id('a'));
     await tick(page, f.id('b'));
-    await expect(selectionBar(page)).toContainText('2 selected');
+    await expect(selectionBar(page)).toContainText('2 ticked');
 
     const from = await box(node(page, f.id('b')));
     const to = await box(node(page, f.id('t')));
@@ -263,7 +263,7 @@ test.describe('multi-select on a computer', () => {
     expect(await savedIds(page, lab.dashId)).toEqual([lab.id('l1'), lab.id('l2')]);
     // A move to another dashboard has no Redo.
     await expect(editBar(page).getByRole('button', { name: 'Redo', exact: true })).toBeDisabled();
-    await expect(selectionBar(page)).toContainText('2 selected');
+    await expect(selectionBar(page)).toContainText('2 ticked');
 
     // 3. Move again, then Lab changes somewhere else: its Undo is refused, naming Lab, and nothing changes.
     await moveTo();
@@ -298,7 +298,7 @@ test.describe('multi-select on a computer', () => {
     await selectionBar(page).getByRole('button', { name: /^Size/ }).click();
     await page.getByRole('menu', { name: 'Size' }).getByRole('menuitem', { name: 'Large', exact: true }).click();
     await expect(toastWith(page, 'Size set for 2 tiles.').getByRole('button', { name: 'Undo' })).toBeVisible();
-    await expect(selectionBar(page)).toContainText('2 selected');
+    await expect(selectionBar(page)).toContainText('2 ticked');
 
     // Make a folder: the pair goes into one new folder where the first was; the bar closes.
     await selectionBar(page).getByRole('button', { name: /Make a folder/ }).click();
@@ -370,7 +370,7 @@ test.describe('multi-select on a computer', () => {
     await page.getByRole('menu').getByRole('menuitem', { name: 'Paste', exact: true }).click();
     await expect(toastWith(page, 'Moved 2 tiles here.').getByRole('button', { name: 'Undo' })).toBeVisible();
     // The moved items are selected (the bar shows their actions); the cut guidance has gone.
-    await expect(selectionBar(page)).toContainText('2 selected');
+    await expect(selectionBar(page)).toContainText('2 ticked');
     for (const id of pair) expect((await cutLook(id)).cut).toBe(false);
     const cb = await box(node(page, f.id('c')));
     const ab = await box(node(page, f.id('a')));
@@ -425,7 +425,7 @@ test.describe('multi-select on a computer', () => {
     const ids = Array.from({ length: n }, (_, i) => f.id(`k${i + 1}`));
     await node(page, f.id('f')).locator(':scope > .folder-header h3').click({ button: 'right' });
     await page.getByRole('menuitem', { name: 'Select everything in Pages' }).click();
-    await expect(selectionBar(page)).toContainText(`${n} selected`);
+    await expect(selectionBar(page)).toContainText(`${n} ticked`);
 
     // Only the folder's current page is drawn: the toast says how many of the ticked items are elsewhere.
     // Counted the way a person sees it, not the way the code counts: an item is shown when the point
@@ -453,7 +453,7 @@ test.describe('multi-select on a computer', () => {
       return r.width > 0 && !!hit && el.contains(hit);
     }, ids[n - 1]), 'K24 is not shown').toBe(false);
     const hidden = n - drawn;
-    await expect(toastWith(page, `Selected ${n - 2} tiles and 2 folders in "Pages"; ${hidden} of them ${hidden === 1 ? "isn't" : "aren't"} shown (${hidden === 1 ? 'on another page' : 'on other pages'}).`)).toBeVisible();
+    await expect(toastWith(page, `Ticked ${n - 2} tiles and 2 folders in "Pages"; ${hidden} of them ${hidden === 1 ? "isn't" : "aren't"} shown (${hidden === 1 ? 'on another page' : 'on other pages'}).`)).toBeVisible();
     expect(errors).toEqual([]);
   });
 });
@@ -496,10 +496,10 @@ test.describe('multi-select on a 720 x 844 touch screen (the narrowest that edit
 
     await tickBox(page, f.id('a')).tap();
     await expect(tickBox(page, f.id('a'))).toHaveAttribute('aria-checked', 'true');
-    await expect(selectionBar(page)).toContainText('1 selected');
+    await expect(selectionBar(page)).toContainText('1 ticked');
     await tickBox(page, f.id('b')).tap();
     await expect(tickBox(page, f.id('b'))).toHaveAttribute('aria-checked', 'true');
-    await expect(selectionBar(page)).toContainText('2 selected');
+    await expect(selectionBar(page)).toContainText('2 ticked');
 
     // Nothing moved when the bar appeared.
     const after = await Promise.all(all.map((id) => box(node(page, id))));
@@ -508,38 +508,43 @@ test.describe('multi-select on a 720 x 844 touch screen (the narrowest that edit
       expect(Math.abs(after[i].y - before[i].y), `${all[i]} y`).toBeLessThan(1);
     }
 
-    // The bar is one row of at most 28px, and covers nothing of the first row: no item, tick box or pencil.
+    // The ticked row is one row of at most 28px, inside the one editing bar at the bottom, above its usual row
+    // (Task 130): nothing of it is over the top of the dashboard, and both rows are inside the window.
     const bar = await box(selectionBar(page));
     expect(bar.height).toBeLessThanOrEqual(28.5);
+    expect(await selectionBar(page).evaluate((el) => !!el.closest('[role="toolbar"][aria-label="Editing"]'))).toBe(true);
+    const whole = await box(editBar(page));
+    const addTile = await box(editBar(page).getByRole('button', { name: 'Add tile' }));
+    expect(bar.y + bar.height, 'the ticked row is above the usual row').toBeLessThanOrEqual(addTile.y + 0.5);
+    expect(bar.y, 'the ticked row is inside the bar').toBeGreaterThanOrEqual(whole.y - 0.5);
+    expect(whole.x).toBeGreaterThanOrEqual(-0.5);
+    expect(whole.x + whole.width).toBeLessThanOrEqual(720 + 0.5);
     const rowTop = Math.min(...after.map((b) => b.y));
-    expect(bar.y + bar.height, 'the bar ends above row 1').toBeLessThanOrEqual(rowTop + 0.5);
-    for (const id of all) {
-      const t = await box(tickBox(page, id));
-      expect(t.y >= bar.y + bar.height - 0.5 || t.y + t.height <= bar.y + 0.5, `${id}'s tick box clear of the bar`).toBe(true);
-    }
-    const pencils = page.locator('.tab-canvas [data-edit-handle]');
-    for (let i = 0; i < (await pencils.count()); i++) {
-      const h = pencils.nth(i);
-      if (!(await h.isVisible())) continue;
-      const hb = await h.boundingBox();
-      if (!hb) continue;
-      expect(hb.y >= bar.y + bar.height - 0.5 || hb.y + hb.height <= bar.y + 0.5, 'a pencil clear of the bar').toBe(true);
-    }
+    expect(bar.y, 'the ticked row is below the first row of the dashboard').toBeGreaterThan(rowTop);
+    // The count at its start is whole.
+    const count = await box(selectionBar(page).locator('[data-ticked-count]'));
+    expect(count.x).toBeGreaterThanOrEqual(bar.x - 0.5);
+    expect(count.x + count.width).toBeLessThanOrEqual(bar.x + bar.width + 0.5);
 
-    // At this width the bar's buttons don't all fit: it scrolls sideways (never wraps), and Clear is reachable.
-    const fit = await selectionBar(page).evaluate((el) => ({ sw: el.scrollWidth, cw: el.clientWidth, wrap: getComputedStyle(el).flexWrap }));
+    // At this width the row's buttons don't all fit: the part after the count scrolls sideways (never wraps),
+    // and Untick all is reachable.
+    const scroller = selectionBar(page).locator('.row');
+    const fit = await scroller.evaluate((el) => ({ sw: el.scrollWidth, cw: el.clientWidth, wrap: getComputedStyle(el).flexWrap }));
     expect(fit.wrap).toBe('nowrap');
     expect(fit.sw, 'the row scrolls sideways').toBeGreaterThan(fit.cw);
-    await selectionBar(page).evaluate((el) => { el.scrollLeft = el.scrollWidth; });
-    const clear = selectionBar(page).getByRole('button', { name: 'Clear (Esc)' });
+    await scroller.evaluate((el) => { el.scrollLeft = el.scrollWidth; });
+    const clear = selectionBar(page).getByRole('button', { name: 'Untick all (Esc)' });
     const cb = await box(clear);
     expect(cb.x + cb.width).toBeLessThanOrEqual(720 + 0.5);
     expect(cb.x).toBeGreaterThanOrEqual(-0.5);
+    // Scrolled to its end, the count still shows in full.
+    const count2 = await box(selectionBar(page).locator('[data-ticked-count]'));
+    expect(count2.x).toBeCloseTo(count.x, 0);
 
     // A second tap on a tick box unticks it; the last one off hides the bar.
     await tickBox(page, f.id('a')).tap();
     await expect(tickBox(page, f.id('a'))).toHaveAttribute('aria-checked', 'false');
-    await expect(selectionBar(page)).toContainText('1 selected');
+    await expect(selectionBar(page)).toContainText('1 ticked');
     await tickBox(page, f.id('b')).tap();
     await expect(selectionBar(page)).toHaveCount(0);
     expect(errors).toEqual([]);

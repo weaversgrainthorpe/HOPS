@@ -17,6 +17,7 @@
   import BackgroundFailedBadge from '../background/BackgroundFailedBadge.svelte';
   import type { Background } from '$lib/types';
   import { ACTIONS } from '../shared/actions';
+  import SelectionBar from './SelectionBar.svelte';
 
   interface Props {
     /** The active tab: adds and pastes without a target go to its root (a folder's menu adds into it). */
@@ -190,10 +191,13 @@
 
 <svelte:window onkeydown={onKey} />
 
-<!-- One floating toolbar pinned to the bottom of the screen. It sits over the page and takes no
-     layout space, so every tile, folder and tab stays where view mode puts it. Below every dialog:
-     it never covers one. -->
+<!-- The one editing bar (Task 130, owner 2026-11-22): floating, pinned to the bottom of the screen. It sits
+     over the page and takes no layout space, so every tile, folder and tab stays where view mode puts it.
+     Below every dialog: it never covers one. While something is ticked (or a cut waits for its paste) the
+     ticked row (SelectionBar) shows above the usual row, so the bar grows upward; it comes first in the Tab
+     order, as it is what you just acted on. -->
 <div class="edit-toolbar" role="toolbar" aria-label="Editing" bind:this={barEl}>
+  <SelectionBar tabId={tabId || null} />
   <div class="controls">
     <div class="group">
       <Button variant="secondary" size="small" class="tb" aria-label="Add tile" title="Add tile" onclick={() => openDialog({ kind: 'tile', to: currentContainer(tabId) })}>

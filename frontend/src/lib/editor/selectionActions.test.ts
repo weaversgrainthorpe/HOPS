@@ -844,18 +844,18 @@ describe('selectAllIn', () => {
     setLayout([d]);
     startSession();
     expect(selectAllIn({ tabId: 'tab', folderId: 'F' })).toBe(3);
-    const note = 'Selected 2 tiles and 1 folder in "F"; they aren\'t shown (inside a minimised folder).';
+    const note = 'Ticked 2 tiles and 1 folder in "F"; they aren\'t shown (inside a minimised folder).';
     expect(toasts()).toContain(note);
     expect(get(selectionNotice)).toBe(note);
     // A sub-folder of a minimised folder: the same reason.
     expect(selectAllIn({ tabId: 'tab', folderId: 'G' })).toBe(1);
-    expect(toasts()).toContain('Selected 1 tile in "G"; it isn\'t shown (inside a minimised folder).');
+    expect(toasts()).toContain('Ticked 1 tile in "G"; it isn\'t shown (inside a minimised folder).');
   });
 
   it('a sub-folder not open in place: says so; open in place: nothing to say', () => {
     resetOpenInPlaceForTests();
     selectAllIn({ tabId: 'tab', folderId: 'G' });
-    expect(toasts()).toContain('Selected 1 tile in "G"; it isn\'t shown (inside a folder that isn\'t open).');
+    expect(toasts()).toContain('Ticked 1 tile in "G"; it isn\'t shown (inside a folder that isn\'t open).');
     toast.clear();
     openInPlace('d1', 'F', 'G');
     selectAllIn({ tabId: 'tab', folderId: 'G' });
@@ -870,11 +870,11 @@ describe('selectAllIn', () => {
     document.body.appendChild(canvas);
     try {
       selectAllIn({ tabId: 'tab', folderId: 'F' });
-      expect(toasts()).toContain('Selected 2 tiles and 1 folder in "F"; 2 of them aren\'t shown (on other pages).');
+      expect(toasts()).toContain('Ticked 2 tiles and 1 folder in "F"; 2 of them aren\'t shown (on other pages).');
       toast.clear();
       canvas.innerHTML = '<div data-node-id="u1"></div><div data-node-id="u2"></div>';
       selectAllIn({ tabId: 'tab', folderId: 'F' });
-      expect(toasts()).toContain('Selected 2 tiles and 1 folder in "F"; 1 of them isn\'t shown (on another page).');
+      expect(toasts()).toContain('Ticked 2 tiles and 1 folder in "F"; 1 of them isn\'t shown (on another page).');
       toast.clear();
       canvas.innerHTML += '<div data-node-id="G"></div>';
       selectAllIn({ tabId: 'tab', folderId: 'F' });
@@ -891,7 +891,7 @@ describe('selectAllIn', () => {
     await tick();
     await tick();
     expect(screen.getByRole('status').textContent).toBe(
-      '1 selected. Selected 1 tile in "G"; it isn\'t shown (inside a folder that isn\'t open).'
+      '1 ticked. Ticked 1 tile in "G"; it isn\'t shown (inside a folder that isn\'t open).'
     );
     expect(get(selectionNotice)).toBeNull();
   });
@@ -900,7 +900,7 @@ describe('selectAllIn', () => {
     render(SelectionBar);
     selectAllIn({ tabId: 'tab', folderId: 'F' });
     await tick();
-    const bar = screen.getByRole('toolbar', { name: 'Selection' });
-    expect(within(bar).getByText('3 selected')).toBeInTheDocument();
+    const bar = screen.getByRole('toolbar', { name: 'Ticked items' });
+    expect(within(bar).getByText('3 ticked')).toBeInTheDocument();
   });
 });

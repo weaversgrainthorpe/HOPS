@@ -126,7 +126,7 @@
               <div class="keys">
                 <kbd>Escape</kbd>
               </div>
-              <div class="desc">Close a dialog, or clear the selection</div>
+              <div class="desc">Close a dialog, or untick everything (the same as Untick all)</div>
             </div>
             <div class="shortcut">
               <div class="keys">
@@ -189,7 +189,7 @@
               <Icon icon="mdi:checkbox-marked-circle-outline" width="24" />
               <div>
                 <strong>Tick several at once</strong>
-                <p>Tick tiles, folders or tabs with their tick boxes (or Ctrl-click them), then use the bar at the top: Delete, Make a folder, Move or copy to…, Size ▾ and Status checks ▾. Press Esc to clear the ticks.</p>
+                <p>Tick tiles, folders or tabs with their tick boxes (or Ctrl-click them), then use the row that appears in the editing bar at the bottom, above its usual buttons: Delete, Make a folder, Move or copy to…, Size ▾ and Status checks ▾. Press Esc, or Untick all (Esc), to untick everything.</p>
               </div>
             </div>
             <div class="feature">

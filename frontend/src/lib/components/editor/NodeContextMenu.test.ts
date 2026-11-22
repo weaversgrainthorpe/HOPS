@@ -588,7 +588,7 @@ describe('NodeContextMenu — the selection\'s one action list (the same as the 
     toggleNode('b', true);
     const barR = render(SelectionBar, { tabId: 't1' });
     await tick();
-    const bar = screen.getByRole('toolbar', { name: 'Selection' });
+    const bar = screen.getByRole('toolbar', { name: 'Ticked items' });
     open({ kind: 'node', id: 'a' });
     await tick();
     const menu = screen.getByRole('menu');
@@ -605,8 +605,8 @@ describe('NodeContextMenu — the selection\'s one action list (the same as the 
     selectTabsOnly(['t1', 't2']);
     const barR = render(SelectionBar, { tabId: 't1' });
     await tick();
-    const bar = screen.getByRole('toolbar', { name: 'Selection' });
-    expect(bar.textContent).toContain('2 tabs selected');
+    const bar = screen.getByRole('toolbar', { name: 'Ticked items' });
+    expect(bar.textContent).toContain('2 tabs ticked');
     open({ kind: 'tab', id: 't2' });
     await tick();
     const menu = screen.getByRole('menu');
@@ -637,7 +637,7 @@ describe('NodeContextMenu — the selection\'s one action list (the same as the 
     selectTabsOnly(['t2']);
     const barR = render(SelectionBar, { tabId: 't1' });
     await tick();
-    const bar = screen.getByRole('toolbar', { name: 'Selection' });
+    const bar = screen.getByRole('toolbar', { name: 'Ticked items' });
     open({ kind: 'tab', id: 't2' });
     await tick();
     const menu = screen.getByRole('menu');
@@ -650,7 +650,7 @@ describe('NodeContextMenu — the selection\'s one action list (the same as the 
     selectTabsOnly(['t1', 't2']);
     const bar2 = render(SelectionBar, { tabId: 't1' });
     await tick();
-    expect(actionIds(screen.getByRole('toolbar', { name: 'Selection' }))).toEqual([...TAB_ACTION_IDS]); // every tab ticked: no Select all tabs
+    expect(actionIds(screen.getByRole('toolbar', { name: 'Ticked items' }))).toEqual([...TAB_ACTION_IDS]); // every tab ticked: no Select all tabs
     bar2.unmount();
   });
 
@@ -658,7 +658,7 @@ describe('NodeContextMenu — the selection\'s one action list (the same as the 
     selectTabsOnly(['t2']);
     const barR = render(SelectionBar, { tabId: 't1' });
     await tick();
-    const bar = screen.getByRole('toolbar', { name: 'Selection' });
+    const bar = screen.getByRole('toolbar', { name: 'Ticked items' });
     expect(shown(bar).map((x) => x.label)).toContain('Select all tabs');
     open({ kind: 'tab', id: 't2' });
     await tick();
@@ -666,7 +666,7 @@ describe('NodeContextMenu — the selection\'s one action list (the same as the 
     await fireEvent.click(item('Select all tabs'));
     expect(get(liveTabSelection)).toEqual(get(session)!.draft.tabs.map((t) => t.id));
     await tick();
-    expect(actionIds(screen.getByRole('toolbar', { name: 'Selection' }))).not.toContain('selecttabs');
+    expect(actionIds(screen.getByRole('toolbar', { name: 'Ticked items' }))).not.toContain('selecttabs');
     barR.unmount();
   });
 
@@ -691,7 +691,7 @@ describe('NodeContextMenu — the selection\'s one action list (the same as the 
     toggleNode('f1', true);
     const barR = render(SelectionBar, { tabId: 't1' });
     await tick();
-    const bar = screen.getByRole('toolbar', { name: 'Selection' });
+    const bar = screen.getByRole('toolbar', { name: 'Ticked items' });
     open({ kind: 'node', id: 'f1' });
     await tick();
     const menu = screen.getByRole('menu');

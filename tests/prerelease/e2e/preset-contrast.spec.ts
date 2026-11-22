@@ -1,6 +1,6 @@
 // Text outside the dialogs on EVERY theme preset × light/dark — the settings
 // section titles (large text, >= 3:1) and the navbar's active Edit toggle (white on the warning
-// fill, >= 4.5:1), and the edit-mode selection bar's buttons (T4: text >= 4.5:1 on the button, the
+// fill, >= 4.5:1), and the editing bar's ticked-row buttons (T4: text >= 4.5:1 on the button, the
 // button >= 3:1 against the bar; an off button's text >= 3:1).
 import { test, expect, type Locator, type Page } from './fixtures';
 import { getCsrfToken, closeContext, releaseEditLeases } from '../helpers';
@@ -132,7 +132,7 @@ for (const mode of ['dark', 'light'] as const) {
     }
   });
 
-  test(`${mode}: the selection bar's buttons read on every preset (T4): text >= 4.5:1 on the button, the button >= 3:1 on the bar`, async ({ page }) => {
+  test(`${mode}: the ticked row's buttons read on every preset (T4): text >= 4.5:1 on the button, the button >= 3:1 on the bar`, async ({ page }) => {
     for (const preset of PRESETS) {
       await usePreset(page, mode, preset);
       await page.goto(dashPath);
@@ -141,7 +141,7 @@ for (const mode of ['dark', 'light'] as const) {
       const tile = page.locator(`.tab-canvas [data-node-id="${dashId.replace(/-dash$/, '-t')}"]`).first();
       await tile.hover();
       await tile.locator(':scope > [data-tick-box]').click();
-      const bar = page.getByRole('toolbar', { name: 'Selection' });
+      const bar = page.getByRole('toolbar', { name: 'Ticked items' });
       await expect(bar).toBeVisible();
       await page.mouse.move(5, 600); // nothing hovered: the resting look
       const found = await bar.locator('button').evaluateAll((btns) => {

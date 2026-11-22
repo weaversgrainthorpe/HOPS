@@ -26,7 +26,6 @@
   import DashboardEditModal from './editor/DashboardEditModal.svelte';
   import EditToolbar from './editor/EditToolbar.svelte';
   import { phoneScreen, editTooNarrow, EDIT_TOO_NARROW_TEXT } from '$lib/stores/phoneScreen';
-  import SelectionBar from './editor/SelectionBar.svelte';
   import UnknownFieldsNotice from './editor/UnknownFieldsNotice.svelte';
   import EditorDialogs from './editor/EditorDialogs.svelte';
   import EditHandle from './editor/EditHandle.svelte';
@@ -300,15 +299,13 @@
 
   /**
    * How much of the top of the window is covered: the sticky navbar, the tabs (and Recently used) kept
-   * at the top ([data-sticky-bar]) and, while it shows, the selection bar below them: the lowest bottom
-   * of them all.
+   * at the top ([data-sticky-bar]): the lowest bottom of them all.
    */
   function coveredTop(): number {
     let top = 0;
     const bars = [
       document.querySelector<HTMLElement>('nav.navbar'),
-      ...document.querySelectorAll<HTMLElement>('[data-sticky-bar]'),
-      document.querySelector<HTMLElement>('[role="toolbar"][aria-label="Selection"]')
+      ...document.querySelectorAll<HTMLElement>('[data-sticky-bar]')
     ];
     for (const el of bars) {
       const b = el?.getBoundingClientRect().bottom ?? 0;
@@ -317,7 +314,10 @@
     return top;
   }
 
-  /** `el` is wholly on screen, clear of the navbar and selection bar above and the floating edit toolbar below. */
+  /**
+   * `el` is wholly on screen, clear of the navbar and stuck bars above and the floating editing bar below (its
+   * ticked row included).
+   */
   function fullyVisible(el: HTMLElement): boolean {
     const r = el.getBoundingClientRect();
     const bar = document.querySelector<HTMLElement>('[role="toolbar"][aria-label="Editing"]');
@@ -768,8 +768,8 @@
   });
 
   // The stuck band's height, for the page: a scroll into view (Locate, search, Show it, keyboard focus)
-  // stops below it (scroll-margin-top, the .hops-stuck-bars rule below), the selection bar sits under
-  // it (SelectionBar) and the drag auto-scroll starts at its bottom ([data-sticky-bar], dragController).
+  // stops below it (scroll-margin-top, the .hops-stuck-bars rule below) and the drag auto-scroll starts
+  // at its bottom ([data-sticky-bar], dragController).
   $effect(() => {
     const root = document.documentElement;
     const h = stuckHeight(sticky, recentH, headerH);
@@ -929,8 +929,6 @@
         <UnknownFieldsNotice dashboardId={dashboard.id} revision={dashboard.revision} />
       {/if}
       {#if draftTab}
-        <!-- The ticked items' actions, over the top of the canvas (it takes no room: nothing moves). -->
-        <SelectionBar tabId={activeTabId ?? null} />
         <!-- data-drop-area: the whole panel is the canvas for a drop, below the last row too. -->
         <div
           class="canvas-panel editing"
@@ -1110,7 +1108,7 @@
     border-top: 1px solid var(--border);
   }
 
-  /* Focus lands on the edit canvas itself when the selection bar closes and no item is left to take
+  /* Focus lands on the edit canvas itself when the ticked row closes and no item is left to take
      it (selectionActions.focusFirstItem): it shows. */
   .canvas-panel.editing:focus-visible {
     outline: 2px solid var(--accent-solid);
@@ -1140,7 +1138,7 @@
     backdrop-filter: blur(10px);
   }
 
-  /* Kept at the top while the dashboard scrolls (stickyBars). Below the navbar and the selection bar. */
+  /* Kept at the top while the dashboard scrolls (stickyBars). Below the navbar. */
   .recent-band.sticky,
   .dashboard-header.sticky {
     position: sticky;
@@ -1151,8 +1149,7 @@
     overflow-anchor: none;
   }
   /* Recently used above the sticking tabs, so its "…" menu (which opens down over the tabs) is never
-     under them. The band never overlaps the tabs in layout: lifting it only frees its menu. Under the
-     selection bar (navbar − 1, later in the page). */
+     under them. The band never overlaps the tabs in layout: lifting it only frees its menu. */
   .recent-band.lift {
     position: relative;
     z-index: calc(var(--z-navbar) - 1);
@@ -1174,14 +1171,15 @@
       0 2px 10px var(--shadow);
   }
   /* A scroll into view of anything on the canvas (Locate, search, Show it, keyboard focus) stops below
-     the navbar, the stuck bars and, while it shows, the selection bar. A margin on the items, never the
-     page's scroll-padding: a page scroll-padding makes Chrome move the page when edit mode swaps the
-     canvas. The second rule must stay after the first (same specificity). */
+     the navbar and the stuck bars, and while editing above the floating editing bar at the bottom (its
+     reach, --edit-toolbar-reach, grows while the ticked row shows: Task 130). A margin on the items,
+     never the page's scroll-padding: a page scroll-padding makes Chrome move the page when edit mode
+     swaps the canvas. */
   :global(:root.hops-stuck-bars .canvas-panel *) {
     scroll-margin-top: calc(var(--navbar-height, 0px) + var(--stuck-bars, 0px));
   }
-  :global(:root.hops-selection-padding .canvas-panel *) {
-    scroll-margin-top: calc(var(--navbar-height, 0px) + var(--stuck-bars, 0px) + var(--selection-bar-reach));
+  :global(.canvas-panel.editing *) {
+    scroll-margin-bottom: calc(var(--edit-toolbar-reach, 0px) + 0.5rem);
   }
 
   .tabs {

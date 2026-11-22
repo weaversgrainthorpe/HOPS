@@ -394,7 +394,7 @@ In edit mode:
 - **Tick several tabs** to act on them together: point at a tab and a round
   tick box appears at the left of its name (always shown on a touch
   screen); click it, or Ctrl-click (Cmd-click on a Mac) the tab's name. The
-  selection bar then says, for example, *2 tabs selected*, with **Select all tabs**, **Move or
+  ticked row of the editing bar then says, for example, *2 tabs ticked*, with **Select all tabs**, **Move or
   copy to…**, **Duplicate** and **Delete 2 tabs**. See
   [Ticking tabs](#ticking-tabs).
 - Drag a tab's name to reorder the tabs. Hold a dragged tile or folder over a tab's
@@ -555,7 +555,7 @@ needs the room.
 **Fit to contents** makes an open folder on a tab the smallest size that
 shows everything inside at its size, by the same rule. In edit mode,
 right-click the open folder and choose **Fit to contents** (or tick several
-folders and choose it in the selection bar), or use the button in the
+folders and choose it in the ticked row), or use the button in the
 folder's dialog. It changes the folder straight away; **Undo** (Ctrl+Z) puts
 it back. A minimised folder isn't fitted: open it first (click it, or choose
 **Open** in its menu). With several ticked, a minimised one is left as it is,
@@ -1496,8 +1496,8 @@ take one round per tile or folder.
   anyway). If some of the ticked tiles and folders aren't on screen (on another page of
   the folder, or inside a minimised folder), HOPS says how many and why.
 - Ticked tiles and folders have a clear outline in your accent colour.
-- **Escape**, or **Clear (Esc)** in the selection bar, clears the
-  selection. Switching tab, leaving edit mode or going to another dashboard
+- **Escape**, or **Untick all (Esc)** in the editing bar, unticks
+  everything. Switching tab, leaving edit mode or going to another dashboard
   clears it too, so an action only ever acts on tiles and folders you can see. (**Select
   everything on …** in another tab's menu, and an **Undo** that brings ticked tiles and folders
   back on another tab, show that tab with the tiles and folders still ticked.)
@@ -1507,16 +1507,18 @@ it, so a tile or folder inside a ticked folder counts once, with its folder, for
 every action. Actions take the tiles and folders in reading order: tab by tab, then
 row by row, left to right.
 
-The selection bar and the right-click menu on a ticked tile or folder offer the same
+The ticked row of the editing bar and the right-click menu on a ticked tile or folder offer the same
 actions, in the same order, with the same names (see below). **Ctrl+C**,
 **Ctrl+X**, **Delete** and **Shift**+arrow resizing work on the selection
 too.
 
-### The selection bar
+### The ticked row
 
-As soon as you tick a tile or folder (or select two or more), a thin bar appears at
-the top of the dashboard, saying how many are selected, with these
-actions. The right-click menu on a ticked tile or folder (or on any single tile or folder) has
+All the editing controls are in one bar, floating at the bottom of the
+screen. As soon as you tick a tile or folder (or select two or more), a
+second row appears in that bar, **above** its usual row (**Add tile** …
+**Save**). It starts by saying how many are ticked, for example *2
+ticked*, followed by these actions. The top of the dashboard stays clear. The right-click menu on a ticked tile or folder (or on any single tile or folder) has
 exactly the same list, after its own actions such as **Edit…**: what
 you can do to a selection never depends on where you ask.
 
@@ -1530,18 +1532,21 @@ you can do to a selection never depends on where you ask.
 | **Size ▾** | Sets every ticked tile, and every tile inside a ticked folder, to one of the five sizes. The folders keep their own size, and tiles in a folder whose tiles are all the same size stay as they are; the message says how many were left and why. Tiles and folders next to them move aside, as when you edit one tile. In the menu, **Size** opens its sizes in place (**Back** returns). |
 | **Status checks ▾** | **On** or **Off** for every ticked tile with a link, and every tile with a link inside a ticked folder. Notes, SSH script tiles, tiles without a link and empty folders are skipped, and the message counts them. A folder's own **Status checks for tiles in this folder** setting is left as it is. If a folder, tab or dashboard (or the global setting) still stops a check, the message says so. |
 | **Delete** | Asks once, naming what goes: *Delete these 4 tiles?* with their names (the first five, then *and N more*), and how many tiles any ticked folders hold. One **Undo** brings them all back, and the message after it offers **Undo** too. The **Delete** key does the same. With several ticked it says what goes, for example **Delete 2 tiles** or **Delete 1 tile and 1 folder**. |
-| **Clear (Esc)** | Unticks everything. |
+| **Untick all (Esc)** | Unticks everything. Your changes stay: it is not **Discard**, which throws away unsaved changes. |
 
 Every action is one step for **Undo**, and every tile or folder it skips is named in
 its message, so nothing is left out quietly. If nothing can be changed (for
 example **Size** on empty folders only), nothing happens and HOPS says why.
 
-The bar sits in the space above the first row, so it never covers a tile,
-a tick box or a pencil, and nothing moves when it appears. On a narrow
-screen it is one row that scrolls sideways; small arrows show which side
-has more buttons. On a touch screen its buttons are a little taller, for a
-finger. With the keyboard, Tab reaches the bar once; the arrow
-keys move along it, and **Home**/**End** jump to the ends.
+Nothing on the dashboard moves when the ticked row appears: the bar grows
+upward, and the page leaves room under the last row so you can always scroll
+it clear of the bar. **Size ▾** and **Status checks ▾** open upward. On a
+narrow screen the ticked row stays one row: the count always shows in full,
+and the buttons after it scroll sideways; small arrows show which side has
+more buttons. On a touch screen its buttons are a little taller, for a
+finger. With the keyboard, Tab reaches the ticked row first (once), then the
+usual row; in the ticked row the arrow keys move along it, and
+**Home**/**End** jump to the ends.
 
 After an **Undo** of a group delete or of **Make a folder**, the tiles and folders come
 back ticked (as after an **Undo** of a move to another dashboard), ready for
@@ -1561,9 +1566,9 @@ always about one kind.
   **Tick**.
 - Ticked tabs have the same accent outline as ticked tiles. Switching the
   tab you are looking at keeps them ticked.
-- The selection bar says *2 tabs selected* and offers only what applies to
+- The ticked row says *2 tabs ticked* and offers only what applies to
   tabs: **Select all tabs** (until every tab is ticked), **Move or copy to…**, **Duplicate** and **Delete 2 tabs**, then
-  **Clear (Esc)**. The right-click menu on a ticked tab shows exactly the
+  **Untick all (Esc)**. The right-click menu on a ticked tab shows exactly the
   same. **Cut**, **Copy**, **Paste**, **Make a folder**, **Size** and
   **Status checks** are for tiles and folders, so they aren't offered for
   tabs (**Ctrl+C** and **Ctrl+X** say so).
@@ -1578,7 +1583,7 @@ always about one kind.
   them back, ticked again if they were ticked. A dashboard needs at
   least one tab, so with every tab ticked **Delete** is greyed out and says
   why.
-- **Escape** or **Clear (Esc)** unticks them.
+- **Escape** or **Untick all (Esc)** unticks them.
 
 On the narrowest screens, the smallest folders can't fit three or more
 warnings in their title bar while editing: the last one runs past the
@@ -1632,13 +1637,13 @@ editing](#touch-editing)):
 
 | On | Menu |
 |----|------|
-| A tile | **Edit…**, **Duplicate**, **Tick** (ticks it, when nothing is ticked yet), then the [selection's actions](#the-selection-bar): **Cut**, **Copy**, **Paste** (beside it), **Move or copy to…**, **Make a folder**, **Size**, **Status checks**, **Delete** |
+| A tile | **Edit…**, **Duplicate**, **Tick** (ticks it, when nothing is ticked yet), then the [selection's actions](#the-ticked-row): **Cut**, **Copy**, **Paste** (beside it), **Move or copy to…**, **Make a folder**, **Size**, **Status checks**, **Delete** |
 | A folder | **Edit…**, **Open** (if closed) or **Minimise** (if open inside another folder), **Duplicate**, **Tick** (ticks it, when nothing is ticked yet), **Select everything in …**, **Take everything out, then delete folder** (if it holds anything), **Minimise** (if open on a tab), then the selection's actions (**Paste** goes into it) |
-| Any of several selected tiles and folders | The selection's actions, the same as the selection bar's: they act on the whole selection |
+| Any of several selected tiles and folders | The selection's actions, the same as the ticked row's: they act on the whole selection |
 | Empty space on a tab | **Add tile here**, **Add folder here**, **Paste here**, **Select everything on …** (the tab) |
 | Empty space inside an open folder | **Add tile here**, **Add folder here**, **Paste here** (into the folder), then the folder's own actions and the selection's actions, without a second **Paste** |
 | A tab's name | **Edit…**, **Tick** (ticks it, when no tab is ticked yet), **Select everything on …**, **Select all tabs** (unless every tab is ticked), then the tabs' actions: **Move or copy to…**, **Duplicate**, **Delete** |
-| Any of several ticked tabs | The tabs' actions, the same as the selection bar's: **Move or copy to…**, **Duplicate**, **Delete N tabs** |
+| Any of several ticked tabs | The tabs' actions, the same as the ticked row's: **Move or copy to…**, **Duplicate**, **Delete N tabs** |
 
 **Take everything out, then delete folder** moves everything in the folder out to where the
 folder sits (its tab, or the folder around it), then deletes the empty
@@ -1654,7 +1659,7 @@ dialog, or you can double-click it.
   cuts them. A copy is a snapshot: changing the originals later doesn't
   change what you paste.
 - **Ctrl+V** pastes into the open folder (or the tab). **Paste** in the
-  selection bar or on a tile's or folder's menu pastes beside that tile or folder, in the nearest
+  ticked row or on a tile's or folder's menu pastes beside that tile or folder, in the nearest
   free space (into it, for a folder); **Paste here** on empty space pastes exactly where you
   right-clicked.
 - Pasting a copy makes new tiles and folders (with everything inside a folder). Pasting
@@ -1704,7 +1709,7 @@ in **Move or copy to…**), HOPS takes you to the copy:
 
 ### Move or copy to…
 
-**Move or copy to…** is the same everywhere: in the selection bar, on the
+**Move or copy to…** is the same everywhere: in the ticked row, on the
 right-click menu, and in a tile or folder dialog. It opens one dialog,
 **Move or copy**, with a tree of every dashboard, tab and folder. Pick the
 destination and click **Copy** or **Move**.
@@ -1731,7 +1736,7 @@ destination and click **Copy** or **Move**.
 - After a move, the selection clears and the keyboard focus goes to the
   nearest tile or folder that stayed, so you can carry on from where the tiles and folders were.
 
-**Tabs.** For tabs (from the selection bar with tabs ticked, a tab's
+**Tabs.** For tabs (from the ticked row with tabs ticked, a tab's
 right-click menu, or the tab dialog), the dialog lists dashboards only: the
 tabs go to the end of the chosen dashboard's tab row.
 
@@ -1802,7 +1807,7 @@ Resizing needs a wider screen: it isn't available narrower than 768 pixels.
 
 ### Deleting
 
-**Delete** in a menu, a dialog or the selection bar, or press **Delete**
+**Delete** in a menu, a dialog or the ticked row, or press **Delete**
 (or Backspace) with tiles and folders selected. HOPS asks once, naming what goes, and
 how many tiles any folders among them hold. A deleted folder takes
 everything inside it with it. Undo brings it back until you leave edit
@@ -1955,7 +1960,7 @@ HOPS keeps trying every minute.
 | Delete or Backspace | editing | Delete the selection (asks first). |
 | Shift+arrow keys | editing | Resize the selected open folder by one step. |
 | Alt+← / Alt+→ | editing | Move the focused tab left or right. |
-| Escape | editing | Clear the selection; cancel a drag; close a dialog. |
+| Escape | editing | Untick everything (the same as **Untick all**); cancel a drag; close a dialog. |
 | Ctrl+Enter | in a dialog | Save and close the dialog. |
 
 ### Animations
@@ -4142,9 +4147,10 @@ folders; many mix the two. More: [Tabs](#tabs).
 Add two or three more tiles first (any sites you like, as in the quick
 start), so there is something to tick.
 
-1. In edit mode, point at a tile: a round **tick box** appears at the
-   middle of its left edge. Click it. Tick two more tiles.
-2. A bar at the top says how many are selected. Click **Size ▾** and choose
+1. In edit mode, point at a tile: a round **tick box** appears on its
+   top-left corner. Click it. Tick two more tiles.
+2. A row appears in the editing bar at the bottom, above its usual buttons,
+   saying how many are ticked. Click **Size ▾** and choose
    **Small**: every ticked tile shrinks in one step.
 3. Click **Undo** in the toolbar. They come back as they were.
 4. Tick them again and click **Make a folder**: they go into a new folder,
@@ -4154,8 +4160,8 @@ start), so there is something to tick.
 6. Click **Save**, or **Discard** to throw all of it away.
 
 Ctrl-click (Cmd-click on a Mac) ticks too, and you can drag all the ticked
-tiles together. More: [Selection](#selection) and [The selection
-bar](#the-selection-bar).
+tiles together. More: [Selection](#selection) and [The ticked
+row](#the-ticked-row).
 
 ### Tour 4: All five sizes
 

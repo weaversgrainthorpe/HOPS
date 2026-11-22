@@ -93,9 +93,9 @@ whether it is up, and puts a small dot on the tile. Checks are off for a new
 tile, so turn them on for all three at once:
 
 1. Right-click an empty part of the tab (not a tile) and choose **Select
-   everything on Home**. Every tile is ticked, and a bar at the top says *3
-   selected*.
-2. In that bar, click **Status checks ▾**, then **On**. HOPS says *Status
+   everything on Home**. Every tile is ticked, and a row appears in the
+   editing bar at the bottom, above its usual buttons, saying *3 ticked*.
+2. In that row, click **Status checks ▾**, then **On**. HOPS says *Status
    checks on for 3 tiles.*
 3. Press **Escape** to clear the ticks.
 

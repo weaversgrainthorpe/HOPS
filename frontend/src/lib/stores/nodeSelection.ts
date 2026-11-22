@@ -138,7 +138,7 @@ export function clearTabSelection(): void {
   if (get(tabState).size > 0) tabState.set(new Set());
 }
 
-/** Clear everything ticked: tabs and items (Escape, Clear in the bar). */
+/** Clear everything ticked: tabs and items (Escape, Untick all in the ticked row). */
 export function clearAllSelection(): void {
   clearTabSelection();
   clearSelection();

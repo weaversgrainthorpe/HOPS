@@ -149,8 +149,8 @@
   }
 
   /**
-   * Watch the probe (the badge's unmoved spot) for what cuts it off on the left and top: the tab's top edge (the
-   * selection bar above it would cover a badge) and any clipping container in it (a folder open in place's body).
+   * Watch the probe (the badge's unmoved spot) for what cuts it off on the left and top: the tab's top edge (a badge
+   * kept inside the tab, clear of the tab strip and stuck bars above it) and any clipping container in it (a folder open in place's body).
    */
   function clipWatch(el: HTMLElement) {
     if (typeof IntersectionObserver === 'undefined') return {};
@@ -192,7 +192,7 @@
     host0?.addEventListener('pointerenter', again);
     host0?.addEventListener('focusin', again);
     const unTicking = ticking.subscribe(() => again());
-    // Rooted at the tab, its top edge only: what is above the tab (the selection bar) would cover a badge there; its
+    // Rooted at the tab, its top edge only: a badge is kept inside the tab, clear of what is above it; its
     // other edges have the page's own room round them. With no tab around it (none today), only its clipping
     // containers count: the window's edges never do (review M3).
     const root = el.closest('.tab-canvas');

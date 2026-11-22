@@ -39,6 +39,59 @@ beforeEach(() => {
 });
 
 describe('EditToolbar', () => {
+  it('Task 130: one bar; the ticked row shows inside it, above the usual row, only while something is ticked; Tab reaches it first', async () => {
+    const { tickNode, clearSelection, toggleTab } = await import('$lib/stores/nodeSelection');
+    render(EditToolbar, { tabId: 't1', onAddTab: vi.fn() });
+    const bar = screen.getByRole('toolbar', { name: 'Editing' });
+    const row = () => within(bar).queryByRole('toolbar', { name: 'Ticked items' });
+    expect(row()).toBeNull();
+    toggleNode('a', false); // a plain click's single selection is not ticking
+    await tick();
+    expect(row()).toBeNull();
+    tickNode('b');
+    await tick();
+    expect(row()).not.toBeNull();
+    // Above the usual row: before it in the bar (and so first in the Tab order).
+    const controls = bar.querySelector('.controls')!;
+    expect(row()!.compareDocumentPosition(controls) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const stops = [...bar.querySelectorAll<HTMLButtonElement>('button')].filter((b) => b.tabIndex >= 0 && !b.disabled);
+    expect(stops[0].closest('[aria-label="Ticked items"]')).toBe(row());
+    expect(stops.filter((b) => b.closest('[aria-label="Ticked items"]'))).toHaveLength(1); // one roving stop
+    expect(stops[1].closest('.controls')).toBe(controls);
+    expect(within(row()!).getByRole('button', { name: 'Untick all (Esc)' })).toBeInTheDocument();
+    clearSelection();
+    await tick();
+    expect(row()).toBeNull();
+    // Ticked tabs show in the same row.
+    toggleTab('t1', true);
+    await tick();
+    expect(row()).not.toBeNull();
+    expect(within(row()!).getByRole('button', { name: /^Delete/ })).toBeInTheDocument();
+  });
+
+  it('Task 130: at the narrowest editing width nothing spills: the bar keeps its max width and centring, the ticked row shrinks to it and scrolls its buttons (the count never scrolls)', async () => {
+    const { readFileSync } = await import('node:fs');
+    const { join, resolve } = await import('node:path');
+    const dir = resolve(process.cwd(), 'src/lib/components/editor');
+    const tb = readFileSync(join(dir, 'EditToolbar.svelte'), 'utf8');
+    const sb = readFileSync(join(dir, 'SelectionBar.svelte'), 'utf8');
+    const rule = (css: string, sel: string) => {
+      const i = css.indexOf(`\n  ${sel} {`);
+      expect(i, sel).toBeGreaterThan(-1);
+      return css.slice(i, css.indexOf('}', i));
+    };
+    const bar = rule(tb, '.edit-toolbar');
+    expect(bar).toMatch(/left: 50%;/);
+    expect(bar).toMatch(/transform: translateX\(-50%\);/);
+    expect(bar).toMatch(/max-width: calc\(100vw - 1rem\);/);
+    expect(bar).toMatch(/align-items: stretch;/);
+    expect(rule(sb, '.selection-bar')).toMatch(/min-width: 0;/);
+    expect(rule(sb, '.strip')).toMatch(/min-width: 0;/);
+    expect(rule(sb, '.strip')).toMatch(/overflow: hidden;/);
+    expect(rule(sb, '.row')).toMatch(/overflow-x: auto;/);
+    expect(rule(sb, '.count')).toMatch(/flex: none;/);
+  });
+
   it('has Save, Discard, Undo, Redo, Add tile, Add folder, Add tab; "Unsaved changes" only when dirty', async () => {
     render(EditToolbar, { tabId: 't1', onAddTab: vi.fn() });
     for (const n of ['Save', 'Discard', 'Undo', 'Redo', 'Add tile', 'Add folder', 'Add tab']) {

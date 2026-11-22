@@ -122,11 +122,14 @@ background picker and message in HOPS look and read the same.
   touch screen they are always there. Once
   you tick one, all of them show. A plain click still selects just one, as
   before. **Tick** in a right-click menu ticks without Ctrl-click.
-- **One bar of actions:** *N selected*, **Cut**, **Copy**, **Paste**,
-  **Move or copy to…**, **Make a folder**, **Size ▾**, **Status checks ▾**,
-  **Fit to contents** (with a folder ticked), **Delete** and **Clear
-  (Esc)**. It sits above the first row, so it never covers a tile and
-  nothing moves when it appears.
+- **One editing bar, at the bottom.** Every editing control is in the one
+  bar floating at the bottom of the screen. While something is ticked, a
+  row above its usual buttons says how many (*2 ticked*) and offers
+  **Cut**, **Copy**, **Paste**, **Move or copy to…**, **Make a folder**,
+  **Size ▾**, **Status checks ▾**, **Fit to contents** (with a folder
+  ticked), **Delete** and **Untick all (Esc)**. The top of the dashboard
+  stays clear, nothing moves when the row appears, and its menus open
+  upward.
 - **Delete once.** One question names what goes, and one **Undo** brings
   it all back, ticked again, ready for your next action. Every bar action,
   and every group drop, is one **Undo** step.

@@ -326,14 +326,14 @@ test.describe('edit mode on or off moves nothing with the tabs kept at the top',
       await pencilOff(page).click();
       await expect(pencilOn(page)).toBeVisible();
       await same('leaving edit mode');
-      // With a tile ticked (the selection bar shows), leaving edit mode moves nothing either.
+      // With a tile ticked (the ticked row shows in the editing bar), leaving edit mode moves nothing either.
       await enterEdit(page);
       await same('entering edit mode again');
       await node(page, f.id('target')).hover();
       const box = node(page, f.id('target')).locator(':scope > [data-tick-box]');
       await box.click();
       await expect(box).toHaveAttribute('aria-checked', 'true');
-      await expect(page.getByRole('toolbar', { name: 'Selection' })).toBeVisible();
+      await expect(page.getByRole('toolbar', { name: 'Ticked items' })).toBeVisible();
       await same('ticking a tile');
       await pencilOff(page).click();
       await expect(pencilOn(page)).toBeVisible();
@@ -606,16 +606,17 @@ test('the selection bar keeps its own 4 px scrollbar; the page scrollbar has the
   await page.goto(f.path);
   await expect(node(page, f.id('right-k1'))).toBeVisible();
   await enterEdit(page);
-  // Ticking items (their tick boxes) opens the selection bar.
+  // Ticking items (their tick boxes) opens the ticked row of the editing bar.
   for (const k of ['right-k1', 'right-k2']) {
     await node(page, f.id(k)).hover();
     const t = node(page, f.id(k)).locator(':scope > [data-tick-box]');
     await t.click();
     await expect(t).toHaveAttribute('aria-checked', 'true');
   }
-  const row = page.getByRole('toolbar', { name: 'Selection' });
+  const row = page.getByRole('toolbar', { name: 'Ticked items' });
   await expect(row).toBeVisible();
-  const m = await row.evaluate((el) => {
+  // The part of the ticked row that scrolls (the count before it never does: Task 130).
+  const m = await row.locator('.row').evaluate((el) => {
     const r = el as HTMLElement;
     r.style.width = '80px'; // narrower than its buttons: it scrolls sideways
     return {
