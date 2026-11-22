@@ -384,6 +384,8 @@ background picker and message in HOPS look and read the same.
 - **TP-Link switches are no longer mistaken for Deco mesh nodes.** A TP-Link
   switch's sign-in page is named *TP-Link switch*; a page that only mentions
   TP-Link in its footer is named like any other unknown site.
+- **OPNsense is recognised on any port.** An OPNsense sign-in page on a port
+  such as 8443 is named *OPNsense* (Network), not just an unknown site.
 - **No more "This site's icon couldn't be read."** on scan results and in
   Diagnostics. A site with no icon is normal: its row shows a plain
   placeholder that says "This site has no icon" when you point at it.

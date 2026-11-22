@@ -563,7 +563,7 @@ func TestDetectorListSaysWhichBuiltinsRecogniseAnyPort(t *testing.T) {
 			}
 		}
 	}
-	if !found || len(anyPort) != 2 || !anyPort["core/pigallery2"] || !anyPort["core/hops"] {
-		t.Errorf("found %v; any-port detectors = %v, want core/hops and core/pigallery2", found, anyPort)
+	if !found || len(anyPort) != 3 || !anyPort["core/pigallery2"] || !anyPort["core/hops"] || !anyPort["core/opnsense"] {
+		t.Errorf("found %v; any-port detectors = %v, want core/hops, core/opnsense and core/pigallery2", found, anyPort)
 	}
 }

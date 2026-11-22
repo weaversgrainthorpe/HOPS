@@ -269,10 +269,16 @@ func bundledDetectors() []Detector {
 		httpFingerprintDetector{
 			id: "core/opnsense", name: "OPNsense", icon: "opnsense", category: CategoryNetwork,
 			description:   "OPNsense firewall",
-			ports:         []int{80, 443},
+			ports:         []int{80, 443, 8443},
 			titleContains: []string{"OPNsense"},
 			bodyContains:  []string{"OPNsense"},
-			confidence:    ConfidenceHigh,
+			// OPNsense's web page often sits on a port the admin chose, and
+			// it sends "Server: OPNsense" on every answer. Page text can't
+			// set a header, so a page that only mentions OPNsense never
+			// matches: the header alone names it on any other open web port
+			// (Task 131).
+			anyPort:    &anyPortRule{headerKeys: []string{"server: OPNsense"}},
+			confidence: ConfidenceHigh,
 		},
 		httpFingerprintDetector{
 			id: "core/pfsense", name: "pfSense", icon: "pfsense", category: CategoryNetwork,

@@ -20,6 +20,7 @@ var builtinsChangedIn32 = map[string]bool{
 	"core/unifi":       true, // certificate-name seed (unverified)
 	"core/immich":      true, // its ping answer ({"res":"pong"}) names it (Task 110)
 	"core/tplink-deco": true, // only the Deco web app's markers name it, never the brand (Task 121)
+	"core/opnsense":    true, // port 8443 and the Server: OPNsense any-port rule (Task 131)
 }
 
 // builtinsNewIn32 lists the bundled detectors 3.2 added: they have no 3.1.0
