@@ -314,3 +314,41 @@ func TestConcurrentLogging(t *testing.T) {
 		}
 	}
 }
+
+func TestScrubsSecretsInsideTextEverywhere(t *testing.T) {
+	log, buf, out, _ := newTestLogger(10, slog.LevelDebug)
+	err := errors.New(`Get "http://admin:s3cret@nas.example.lan/api?token=abc123&page=2": dial tcp: refused`)
+	log.Warn("status check failed for http://u:pw@x.example.lan/?api_key=K1", "error", err,
+		"url", "https://ha.example.lan/auth?code=1&key=SIGKEY&sig=XYZ#access_token=AT",
+		"header", "Authorization: Bearer abcdefghijkl", "note", "Bearer tokenvalue123")
+	rec := buf.Snapshot().Records[0]
+	all := rec.Message
+	for _, a := range rec.Attrs {
+		all += " " + a.Value
+	}
+	for _, secret := range []string{"s3cret", "abc123", "pw@", "K1", "SIGKEY", "XYZ", "=AT", "abcdefghijkl", "tokenvalue123"} {
+		if strings.Contains(all, secret) {
+			t.Errorf("buffer kept %q: %s", secret, all)
+		}
+		if strings.Contains(out.String(), secret) {
+			t.Errorf("stderr kept %q: %s", secret, out.String())
+		}
+	}
+	// What isn't a secret stays readable.
+	for _, keep := range []string{"admin:[REDACTED]@nas.example.lan", "page=2", "code=1", "dial tcp: refused", "status check failed"} {
+		if !strings.Contains(all, keep) {
+			t.Errorf("lost %q: %s", keep, all)
+		}
+	}
+}
+
+func TestScrubTextLeavesOrdinaryTextAlone(t *testing.T) {
+	for _, s := range []string{
+		"Basic authentication is on", "status check failed", "a & b", "http://nas.example.lan:8080/path?page=2",
+		"what? nothing", "bearer of good news",
+	} {
+		if got := ScrubText(s); got != s {
+			t.Errorf("ScrubText(%q) = %q", s, got)
+		}
+	}
+}

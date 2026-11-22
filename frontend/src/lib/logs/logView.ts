@@ -69,7 +69,7 @@ export function parseLogsResponse(raw: unknown): LogsResponse {
 			: [];
 		return { time: rec.time, level: rec.level, message: rec.message, attrs };
 	});
-	return {
+	const out: LogsResponse = {
 		startedAt: r.startedAt,
 		fetchedAt: r.fetchedAt,
 		capacity: r.capacity,
@@ -79,6 +79,7 @@ export function parseLogsResponse(raw: unknown): LogsResponse {
 		level: r.level,
 		records
 	};
+	return out;
 }
 
 /**
@@ -175,4 +176,47 @@ export function logText(r: LogsResponse, filter: LogLevel): string {
 /** hops-log-<date>-<time>.txt: the one download name rule, with the time (several a day are likely). */
 export function downloadFilename(now: Date = new Date()): string {
 	return downloadName('log', 'txt', { time: true, now });
+}
+
+// ---- JSON Lines (Download JSON Lines) ----
+
+/** The fields every JSON Lines object has; an attribute with one of these names is written as attr.<name>. */
+const JSONL_FIELDS = new Set(['time', 'level', 'message', 'hops_note']);
+
+/** One record as a JSON object: time (RFC 3339, the full instant), level, message, then each attribute as a field. */
+export function jsonLine(r: LogRecord): string {
+	const o: Record<string, string> = { time: isoStamp(r.time), level: r.level, message: r.message };
+	for (const a of r.attrs) {
+		let key = JSONL_FIELDS.has(a.key) ? `attr.${a.key}` : a.key;
+		// The same name twice keeps both: the second is name#2, and so on.
+		if (key in o) {
+			let n = 2;
+			while (`${key}#${n}` in o) n++;
+			key = `${key}#${n}`;
+		}
+		o[key] = a.value;
+	}
+	return JSON.stringify(o);
+}
+
+/**
+ * The JSON Lines file: one JSON object per line, the same lines as the page (its Lines and Level
+ * choices). What the text file says in its # header (when the lines begin, what is missing) comes
+ * first, as objects marked "hops_note": true, timed when the lines were fetched, so nothing is left
+ * out silently.
+ */
+export function logJsonLines(r: LogsResponse, filter: LogLevel): string {
+	const note = (message: string) => JSON.stringify({ time: isoStamp(r.fetchedAt), level: 'info', message, hops_note: true });
+	const notes = [
+		`HOPS log: ${sinceLine(r, isoStamp)} Fetched at ${isoStamp(r.fetchedAt)}.`,
+		...logNotices(r, filter).map((n) => `${n.text}${n.link ? ` ${n.link.label}.` : ''}`)
+	];
+	const empty = emptyMessage(r, filter, isoStamp);
+	if (empty) notes.push(empty);
+	return [...notes.map(note), ...r.records.map(jsonLine)].join('\n') + '\n';
+}
+
+/** hops-log-<date>-<time>.jsonl: the one download name rule, with the time. */
+export function jsonlFilename(now: Date = new Date()): string {
+	return downloadName('log', 'jsonl', { time: true, now });
 }

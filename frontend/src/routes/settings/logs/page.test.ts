@@ -141,19 +141,42 @@ describe('/settings/logs', () => {
 		await waitFor(() => expect(getLogs.mock.calls.length).toBe(hiddenAt + 1)); // refreshes on return
 	});
 
-	it('Download makes a .txt file', async () => {
+	it('Download text makes a .txt file', async () => {
 		const create = vi.fn(() => 'blob:x');
 		const revoke = vi.fn();
 		Object.assign(URL, { createObjectURL: create, revokeObjectURL: revoke });
 		const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
 		render(Page);
 		await screen.findByRole('log');
-		await fireEvent.click(screen.getByRole('button', { name: /Download/ }));
+		await fireEvent.click(screen.getByRole('button', { name: /Download text/ }));
 		expect(create).toHaveBeenCalledTimes(1);
 		const blob = (create.mock.calls[0] as unknown as [Blob])[0];
 		expect(blob.type).toContain('text/plain');
 		expect(await blob.text()).toContain('HOPS started');
 		expect(click).toHaveBeenCalled();
+		click.mockRestore();
+	});
+
+	it('Download JSON Lines makes a .jsonl file of the same lines, one JSON object each', async () => {
+		const create = vi.fn(() => 'blob:x');
+		Object.assign(URL, { createObjectURL: create, revokeObjectURL: vi.fn() });
+		let name = '';
+		const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+			name = this.download;
+		});
+		render(Page);
+		await screen.findByRole('log');
+		await fireEvent.click(screen.getByRole('button', { name: /Download JSON Lines/ }));
+		const blob = (create.mock.calls[0] as unknown as [Blob])[0];
+		expect(blob.type).toContain('application/jsonl');
+		expect(name).toMatch(/^hops-log-\d{4}-\d\d-\d\d-\d{6}\.jsonl$/);
+		const objs = (await blob.text()).trimEnd().split('\n').map((l) => JSON.parse(l));
+		const recs = objs.filter((o) => !o.hops_note);
+		expect(recs.map((o) => [o.level, o.message])).toEqual([
+			['info', 'HOPS started'],
+			['error', '<b>not html</b>']
+		]);
+		expect(recs[1].error).toBe('x');
 		click.mockRestore();
 	});
 

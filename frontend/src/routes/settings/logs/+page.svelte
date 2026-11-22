@@ -15,6 +15,8 @@
     LEVEL_OPTIONS,
     LIMIT_OPTIONS,
     downloadFilename,
+    jsonlFilename,
+    logJsonLines,
     emptyMessage,
     formatAttrs,
     formatTime,
@@ -105,6 +107,12 @@
     if (!data) return;
     downloadBlob(new Blob([logText(data, dataLevel)], { type: 'text/plain;charset=utf-8' }), downloadFilename());
   }
+
+  // The same lines as JSON Lines (one JSON object per line), for log tools.
+  function downloadJsonLines() {
+    if (!data) return;
+    downloadBlob(new Blob([logJsonLines(data, dataLevel)], { type: 'application/jsonl;charset=utf-8' }), jsonlFilename());
+  }
 </script>
 
 <header class="section-header">
@@ -147,7 +155,9 @@
       copiedText={() => { const n = data?.records.length ?? 0; return `Copied ${n} log line${n === 1 ? '' : 's'}`; }}
       disabled={!data}
     />
-    <Button variant="secondary" size="small" icon="mdi:download" onclick={download} disabled={!data}>Download</Button>
+    <!-- Two clear buttons, one per format (no download elsewhere offers a format choice to copy). -->
+    <Button variant="secondary" size="small" icon="mdi:download" onclick={download} disabled={!data}>Download text</Button>
+    <Button variant="secondary" size="small" icon="mdi:download" onclick={downloadJsonLines} disabled={!data}>Download JSON Lines</Button>
   </div>
 </div>
 

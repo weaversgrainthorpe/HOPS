@@ -3437,9 +3437,19 @@ instead: the row says so and can't be changed until you remove `--host`.
 **Settings › Logs** shows what HOPS has been doing, newest last. Choose how
 many **Lines** and the lowest **Level** to show, then **Refresh**, or tick
 **Auto-refresh (5 s)** (paused while the page is hidden). **Copy** and
-**Download** are for when you ask for help. For more detail, set
+**Download text** are for when you ask for help. For more detail, set
 **Settings › Global settings › Server › How much HOPS writes to its log**
 to *Everything* for a while, then back to *Normal*.
+
+**Download JSON Lines** saves the same lines (the **Lines** and **Level**
+you chose) for a log tool: one JSON object per line, with `time` (the full
+date and time), `level`, `message` and each detail of the line as its own
+field. The file is named like `hops-log-2026-11-22-054400.jsonl`. Its first
+lines, marked `"hops_note": true`, say what the file holds and what is
+missing from it (lines from before HOPS started, lines dropped, levels not
+recorded), the same as the text file's `#` lines. Passwords, sign-in
+cookies, tokens and other secrets are hidden in both files, as on the page,
+including a password or token written inside a web address.
 
 ### Newer versions
 
@@ -3954,7 +3964,7 @@ See [Troubleshooting](DEPLOY.md#troubleshooting) in the deployment guide.
 - [Installation & Deployment Guide](DEPLOY.md): installing, services,
   reverse proxies, HTTPS, backups and security.
 - [Issues on GitHub](https://github.com/weaversgrainthorpe/HOPS/issues):
-  report a problem or ask a question. **Settings › Logs › Download**
+  report a problem or ask a question. **Settings › Logs › Download text**
   helps.
 
 ---

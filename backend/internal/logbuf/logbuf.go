@@ -19,6 +19,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -204,8 +205,69 @@ func redact(a slog.Attr, force bool) slog.Attr {
 	}
 	if sensitive {
 		a.Value = slog.StringValue(Redacted)
+		return a
+	}
+	switch a.Value.Kind() {
+	case slog.KindString:
+		if v := a.Value.String(); mayHoldSecret(v) {
+			a.Value = slog.StringValue(ScrubText(v))
+		}
+	case slog.KindAny:
+		if err, ok := a.Value.Any().(error); ok && err != nil {
+			if v := err.Error(); mayHoldSecret(v) {
+				if clean := ScrubText(v); clean != v {
+					a.Value = slog.StringValue(clean)
+				}
+			}
+		}
 	}
 	return a
+}
+
+// ---- secrets inside text ----
+//
+// Redaction by key can't see a secret inside a message or an error's text,
+// such as a status check's "Get \"http://nas.example.lan/api?token=…\"". Every
+// message and string (or error) value is therefore scrubbed of the usual
+// shapes: a password in a web address (user:pass@), the value of a sensitive
+// query parameter (token=, password=, api_key=, key=, auth=, sig=, …) and a
+// bearer token. Everything else is left as it is.
+
+var (
+	userinfoRe = regexp.MustCompile(`([A-Za-z][A-Za-z0-9+.\-]*://)([^/\s:@"'<>]*):([^/\s@"'<>]+)@`)
+	queryRe    = regexp.MustCompile(`([?&;#])([A-Za-z0-9_.\-\[\]]+)=([^&#;\s"'<>]*)`)
+	bearerRe   = regexp.MustCompile(`(?i)\b(bearer)\s+[A-Za-z0-9\-._~+/]{8,}=*`)
+	authHdrRe  = regexp.MustCompile(`(?i)(authorization["']?\s*[:=]\s*["']?)((?:basic|bearer|digest)\s+)?[^\s"',]+`)
+)
+
+// sensitiveParams are query parameter names that carry secrets but that
+// IsSensitiveKey (written for log attribute keys) doesn't name.
+var sensitiveParams = map[string]bool{"key": true, "auth": true, "sig": true, "signature": true, "access_key": true}
+
+// mayHoldSecret is a cheap test before the regular expressions run.
+func mayHoldSecret(s string) bool {
+	l := strings.ToLower(s)
+	return strings.Contains(s, "://") || strings.ContainsAny(s, "?&#;") ||
+		strings.Contains(l, "bearer") || strings.Contains(l, "authorization")
+}
+
+// ScrubText replaces passwords in web addresses, sensitive query values,
+// bearer tokens and Authorization header values in s with Redacted.
+func ScrubText(s string) string {
+	if !mayHoldSecret(s) {
+		return s
+	}
+	s = userinfoRe.ReplaceAllString(s, "${1}${2}:"+Redacted+"@")
+	s = queryRe.ReplaceAllStringFunc(s, func(m string) string {
+		sub := queryRe.FindStringSubmatch(m)
+		name := sub[2]
+		if sub[3] == "" || sub[3] == Redacted || !(IsSensitiveKey(name) || sensitiveParams[strings.ToLower(name)]) {
+			return m
+		}
+		return sub[1] + name + "=" + Redacted
+	})
+	s = authHdrRe.ReplaceAllString(s, "${1}${2}"+Redacted)
+	return bearerRe.ReplaceAllString(s, "${1} "+Redacted)
 }
 
 func capValue(s string) string {
@@ -274,7 +336,8 @@ func NewHandler(inner slog.Handler, buf *Buffer, level slog.Leveler) slog.Handle
 func (h *handler) Enabled(_ context.Context, l slog.Level) bool { return l >= h.level.Level() }
 
 func (h *handler) Handle(ctx context.Context, r slog.Record) error {
-	red := slog.NewRecord(r.Time, r.Level, r.Message, r.PC)
+	message := ScrubText(r.Message)
+	red := slog.NewRecord(r.Time, r.Level, message, r.PC)
 	attrs := make([]Attr, len(h.pre), len(h.pre)+r.NumAttrs())
 	copy(attrs, h.pre)
 	r.Attrs(func(a slog.Attr) bool {
@@ -287,8 +350,9 @@ func (h *handler) Handle(ctx context.Context, r slog.Record) error {
 	if t.IsZero() {
 		t = time.Now()
 	}
-	msg := capValue(r.Message)
-	h.buf.add(Record{Time: t, Level: LevelName(r.Level), Message: msg, Attrs: capRecord(msg, attrs), level: r.Level})
+	msg := capValue(message)
+	rec := Record{Time: t, Level: LevelName(r.Level), Message: msg, Attrs: capRecord(msg, attrs), level: r.Level}
+	h.buf.add(rec)
 	return h.inner.Handle(ctx, red)
 }
 

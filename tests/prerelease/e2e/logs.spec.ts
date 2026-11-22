@@ -91,7 +91,7 @@ test.describe('Settings › Logs', () => {
 	test('Download gives a .txt file with the header and the lines', async ({ page }) => {
 		await openLogs(page);
 		await expect(logList(page).locator('li').first()).toBeVisible();
-		const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: /Download/ }).click()]);
+		const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download text' }).click()]);
 		expect(dl.suggestedFilename()).toMatch(/^hops-log-\d{4}-\d{2}-\d{2}-\d{6}\.txt$/);
 		const file = await dl.path();
 		const text = fs.readFileSync(file!, 'utf8');
