@@ -166,8 +166,13 @@ test.describe('one Folder component', () => {
     await expect(page.getByRole('toolbar', { name: 'Editing' })).toBeVisible();
     await o.getByRole('button', { name: 'Minimise Open' }).click();
     await expect(o).toHaveClass(/collapsed/);
+    // The save has landed (its PUT answered) and edit mode has ended before the reload: a reload sooner
+    // reads the dashboard as it was before the save (the full run caught that race).
+    const saved = page.waitForResponse((r) => r.request().method() === 'PUT' && new URL(r.url()).pathname === `/api/dashboards/${f.id('dash')}`);
     await page.getByRole('toolbar', { name: 'Editing' }).getByRole('button', { name: /Save/ }).click();
+    expect((await saved).status()).toBe(200);
     await page.locator('[aria-label="Exit edit mode"]').click();
+    await expect(page.getByRole('toolbar', { name: 'Editing' })).toHaveCount(0);
     await page.reload();
     await expect(o).toHaveClass(/collapsed/);
     // A fresh browser (its own storage) sees the same.

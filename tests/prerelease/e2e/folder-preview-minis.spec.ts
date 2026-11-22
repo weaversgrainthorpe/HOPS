@@ -106,14 +106,18 @@ test('Fit to contents (edit mode, the folder\'s menu) makes "Services" its small
   }]);
   await page.goto(f.path);
   await page.locator('[aria-label="Enter edit mode"]').click();
+  // Measured once the editor is up: entering edit mode draws the canvas again, so the view-mode folder
+  // measured sooner can be gone by then (no box; the full run caught that race).
+  await expect(page.getByRole('toolbar', { name: 'Editing' })).toBeVisible();
   const svc = page.locator(`.tab-canvas [data-node-id="${f.id('svc')}"]`);
   await expect(svc).toBeVisible();
-  const before = (await svc.boundingBox())!;
+  const before = await svc.boundingBox();
+  expect(before, 'Services is drawn in edit mode').not.toBeNull();
   await svc.locator(':scope > .folder-header h3').click({ button: 'right' });
   await page.getByRole('menu').getByRole('menuitem', { name: 'Fit to contents' }).click();
   await flourishesDone(page);
   // Three Small items in one row: 3 x 2 + 2 columns of padding = 8 columns, at the Small minimum's height.
-  await expect.poll(async () => (await svc.boundingBox())!.width).toBeLessThan(before.width * 0.4);
+  await expect.poll(async () => (await svc.boundingBox())!.width).toBeLessThan(before!.width * 0.4);
   // Every item still shows, on one page: no page bar (M-5).
   for (const k of ['a', 'b', 'c']) await expect(svc.locator(`[data-node-id="${f.id(k)}"]`)).toBeVisible();
   await expect(svc.locator('[data-page-bar]')).toHaveCount(0);
@@ -125,7 +129,7 @@ test('Fit to contents (edit mode, the folder\'s menu) makes "Services" its small
   await page.keyboard.press('Escape');
   await page.keyboard.press('Control+z');
   await flourishesDone(page);
-  await expect.poll(async () => Math.round((await svc.boundingBox())!.width)).toBe(Math.round(before.width));
+  await expect.poll(async () => Math.round((await svc.boundingBox())!.width)).toBe(Math.round(before!.width));
 });
 
 test('a preview dot is drawn scaled on its mini tile, and only where it is drawn is its status asked for', async ({ page, context }) => {
