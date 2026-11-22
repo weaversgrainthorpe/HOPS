@@ -2812,7 +2812,8 @@ What you can use:
 - **Reverse proxy settings:** a Caddyfile, an nginx .conf, Traefik rules, an
   Nginx Proxy Manager export.
 - **Local DNS or DHCP lists:** Pi-hole or AdGuard local DNS records, an
-  Unbound or dnsmasq config, your router's DHCP list.
+  Unbound or dnsmasq config, your router's DHCP list (only its IP addresses
+  are read, each tried on ports 80 and 443).
 - **nmap results:** the file from `-oX` or `-oG`.
 - **Anything else:** any text with addresses in it, e.g. a notes file or a
   spreadsheet saved as CSV.
@@ -2823,8 +2824,11 @@ network, such as `nas.lan` or `192.168.1.20:8080`. It saves just that list
 of addresses, never your file or anything else in it.
 
 1. Open **Settings › Discovery › Sites from a file**.
-2. Click **Upload a file** and choose the file, or paste its text into the
-   box below it and click **Find sites**.
+2. Click **Upload a file** and choose the file: its name and size show
+   beside the button (click its **×** to remove it). Or paste the text into
+   the box below. Then click **Find sites**. While a file is chosen, the box
+   is off and **Find sites** reads the file; remove the file to paste text
+   instead.
 3. HOPS opens the check's results page, as a scan does (**Check results**,
    *From your file*). While the check runs, it shows its progress: first the
    names it looks up, then the addresses it checks.
@@ -2832,7 +2836,7 @@ of addresses, never your file or anything else in it.
    how many were new), how many on your home network HOPS checked and what
    they answered. Another note says how many were skipped and why, for
    example *1 address skipped: HOPS couldn't look up its name.*, with a link
-   to **Discovery › Diagnostics**, which lists them. Anything that went wrong
+   to **Discovery › Diagnostics**, which says more. Anything that went wrong
    is in the warnings, as on a scan.
 5. The sites that answered with a web page or a sign-in page are listed like
    a scan's results, each with its full address. Tick the ones you want and
@@ -2887,8 +2891,9 @@ the list (it asks first); the checks already listed in Discovery, and tiles
 you added, stay.
 
 If a network scan is running when you upload, the addresses are saved and
-the page says so: click **Check now** (or **Check again**) in the folded
-list when the scan finishes. On the
+the page says so: when the scan finishes, open **Addresses HOPS remembers
+from your file** (it opens by itself while addresses wait) and click
+**Check now** (or **Check again**). On the
 Discovery list and a check's own page, these checks are named **From your
 file**, and offer **Check again** instead of **Re-scan**.
 
@@ -4260,7 +4265,7 @@ file.*
    tile dialog, and leave edit mode.
 4. Open **Settings › Discovery › Sites from a file**. If you have your
    browser's bookmarks saved as a file (or your reverse proxy's settings
-   file), click **Upload a file** and choose it. HOPS checks only the
+   file), click **Upload a file**, choose it, then click **Find sites**. HOPS checks only the
    addresses on your home network and opens the check's results: tick the
    ones that answered and click **Add *n* to dashboard** to add them as
    tiles.

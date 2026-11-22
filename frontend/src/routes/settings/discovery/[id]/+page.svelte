@@ -950,7 +950,7 @@
         <Icon icon="mdi:information-outline" width="20" />
         <span>
           {fileSkipped.text}
-          See {fileSkipped.count === 1 ? 'it' : 'them'} in <a href={`/settings/discovery/diagnostics?scan=${encodeURIComponent(scan.id)}#skipped`}>Discovery › Diagnostics</a>.
+          See <a href={`/settings/discovery/diagnostics?scan=${encodeURIComponent(scan.id)}#skipped`}>Discovery › Diagnostics</a>.
         </span>
       </p>
     {/if}

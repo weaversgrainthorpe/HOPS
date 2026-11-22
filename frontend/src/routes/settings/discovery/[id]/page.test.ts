@@ -578,7 +578,7 @@ describe('a file check with nothing to add', () => {
     expect(t).toContain("HOPS checked 9 addresses on your home network: 5 answered, 1 answered with an error, 1 didn't answer, 1 sends visitors outside your home network (not followed) and 1 not checked (the check stopped).");
     expect(t).toContain('2 more sites were found by trying the paths in the file (like /grafana), and are now remembered too.');
     const skipped = screen.getByTestId('skipped-note');
-    expect((skipped.textContent ?? '').replace(/\s+/g, ' ')).toContain("9 addresses skipped: 6 are internet sites, not on your home network; HOPS couldn't look up 1 name; 2 names lead to no address. See them in Discovery › Diagnostics.");
+    expect((skipped.textContent ?? '').replace(/\s+/g, ' ')).toContain("9 addresses skipped: 6 are internet sites, not on your home network; HOPS couldn't look up 1 name; 2 names lead to no address. See Discovery › Diagnostics.");
     expect(skipped.querySelector('a')?.getAttribute('href')).toBe('/settings/discovery/diagnostics?scan=s1#skipped');
     const warnings = document.querySelector('.warnings')?.textContent ?? '';
     expect(warnings).toContain("wiki.lan didn't answer");
@@ -594,7 +594,7 @@ describe('a file check with nothing to add', () => {
       fileNotes: { summary: { ...summary(1), public: 0, lookupFailed: 1 } } });
     render(Page);
     const skipped = await screen.findByTestId('skipped-note');
-    expect((skipped.textContent ?? '').replace(/\s+/g, ' ').trim()).toBe("1 address skipped: HOPS couldn't look up its name. See it in Discovery › Diagnostics.");
+    expect((skipped.textContent ?? '').replace(/\s+/g, ' ').trim()).toBe("1 address skipped: HOPS couldn't look up its name. See Discovery › Diagnostics.");
   });
 
   it('a check that is still running says what the file held, and nothing it has not counted yet', async () => {

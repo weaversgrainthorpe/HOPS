@@ -18,6 +18,8 @@
   import UploadButton from '$lib/components/shared/UploadButton.svelte';
   import LoadError from '$lib/components/shared/LoadError.svelte';
   import EmptyState from '$lib/components/shared/EmptyState.svelte';
+  import Icon from '@iconify/svelte';
+  import { sizeText } from '$lib/backgrounds/backgroundManage';
   import ProgressBar from '$lib/components/shared/ProgressBar.svelte';
   import Pager from '$lib/components/shared/Pager.svelte';
   import SearchField from '$lib/components/shared/SearchField.svelte';
@@ -53,6 +55,9 @@
   let readSeq = 0;
 
   let pasted = $state('');
+  // The file chosen with Upload a file, waiting for Find sites (null: none). While one is chosen, the
+  // paste box is off: HOPS reads the file (one rule, said under the box).
+  let chosen = $state<File | null>(null);
   let sending = $state(false);
   let report = $state<FileSitesUpload | null>(null);
   let checking = $state(false);
@@ -76,6 +81,14 @@
   const checkWord = $derived(view?.check.state === 'none' ? 'Check now' : 'Check again');
   // The remembered list's fold: closed until clicked.
   let rememberedOpen = $state(false);
+  // Opened by itself when something there comes to need doing (addresses waiting to be checked, a check
+  // that didn't finish): the words above point at its buttons. Only when that starts, so it can be closed.
+  let foldNeeded = false;
+  $effect(() => {
+    const need = !!view && view.count > 0 && (view.pending > 0 || view.check.state === 'incomplete');
+    if (need && !foldNeeded) rememberedOpen = true;
+    foldNeeded = need;
+  });
   // Ignored addresses still remembered by name (couldn't be looked up, no address, not looked up). Those
   // not on your home network are forgotten once checked: only their count is kept (the check's results
   // page and Diagnostics say it).
@@ -218,6 +231,8 @@
     }
   }
 
+  /** Upload a file: the file fills the input area (its name and size, with × to remove it); only
+   *  Find sites reads and sends it. A file over the limit is refused here, and not kept. */
   async function onFileChosen(files: File[]) {
     const f = files[0];
     if (!f) return;
@@ -227,6 +242,18 @@
       await showOutcome();
       return;
     }
+    chosen = f;
+  }
+
+  /** Find sites: the chosen file when there is one (the paste box is off meanwhile), else the text. */
+  async function findSites() {
+    if (sending) return;
+    const f = chosen;
+    if (!f) {
+      if (pasted.trim()) await send(pasted);
+      return;
+    }
+    actionError = '';
     let text: string;
     try {
       text = await f.text();
@@ -236,6 +263,7 @@
       return;
     }
     await send(text);
+    if (!actionError) chosen = null;
   }
 
   async function checkAgain() {
@@ -323,7 +351,7 @@
     <ul>
       <li><strong>Browser bookmarks:</strong> Chrome, Edge or Firefox: Bookmarks › Export (an .html file).</li>
       <li><strong>Reverse proxy settings:</strong> a Caddyfile, an nginx .conf, Traefik rules, an Nginx Proxy Manager export.</li>
-      <li><strong>Local DNS or DHCP lists:</strong> Pi-hole or AdGuard local DNS records, an Unbound or dnsmasq config, your router's DHCP list.</li>
+      <li><strong>Local DNS or DHCP lists:</strong> Pi-hole or AdGuard local DNS records, an Unbound or dnsmasq config, your router's DHCP list (only its IP addresses are read, each tried on ports 80 and 443).</li>
       <li><strong>nmap results:</strong> the file from <code>-oX</code> or <code>-oG</code>.</li>
       <li><strong>Anything else:</strong> any text with addresses in it, e.g. a notes file or a spreadsheet saved as CSV.</li>
     </ul>
@@ -344,18 +372,30 @@
 
   <!-- ONE input area, New scan's form (.form, .field, .actions): Upload a file, or paste the text into
        the box, then the one primary Find sites. -->
-  <form class="form" data-testid="file-input-area" onsubmit={(e) => { e.preventDefault(); if (pasted.trim() && !sending) void send(pasted); }}>
+  <form class="form" data-testid="file-input-area" onsubmit={(e) => { e.preventDefault(); void findSites(); }}>
     <div class="field">
       <div class="choose-row">
         <UploadButton what="a file" label="Upload a file" variant="secondary" multiple={false} inputLabel="Choose a file that lists your sites" accept={[]}
           uploading={sending} onfiles={(f) => void onFileChosen(f)} testid="file-sites-input" />
+        {#if chosen}
+          <!-- The chosen file: New scan's chip, with its × to remove it. -->
+          <span class="chip" data-testid="chosen-file">
+            <span class="chip-name">{chosen.name}</span> <span class="chip-size">({sizeText(chosen.size)})</span>
+            <button type="button" class="chip-remove" onclick={() => (chosen = null)} title="Remove" aria-label="Remove {chosen.name}">
+              <Icon icon="mdi:close" width="14" />
+            </button>
+          </span>
+        {/if}
         <label for="file-sites-text">or paste the text here:</label>
       </div>
-      <textarea id="file-sites-text" bind:value={pasted} rows="6"
-        placeholder="https://nas.lan:5001&#10;grafana.lan&#10;192.168.1.20:8080"></textarea>
+      <textarea id="file-sites-text" bind:value={pasted} rows="6" disabled={!!chosen} aria-describedby={chosen ? 'file-sites-chosen-hint' : undefined}
+        placeholder={chosen ? "" : "https://nas.lan:5001\ngrafana.lan\n192.168.1.20:8080"}></textarea>
+      {#if chosen}
+        <div class="hint" id="file-sites-chosen-hint" data-testid="chosen-hint">Find sites reads the file you chose. To paste text instead, remove the file (×).</div>
+      {/if}
     </div>
     <div class="actions">
-      <Button type="submit" variant="primary" icon="mdi:magnify" loading={sending} disabled={!pasted.trim() || sending}>
+      <Button type="submit" variant="primary" icon="mdi:magnify" loading={sending} disabled={(!chosen && !pasted.trim()) || sending}>
         {sending ? 'Reading…' : 'Find sites'}
       </Button>
     </div>
@@ -391,12 +431,12 @@
           </p>
         </div>
       {:else if view.check.state === 'incomplete'}
-        <div class="alert-warning notice" role="alert" data-testid="check-problem">{view.check.problem || `The last check didn't finish. Click ${checkWord}.`}</div>
+        <div class="alert-warning notice" role="alert" data-testid="check-problem">{view.check.problem || `The last check didn't finish. Open Addresses HOPS remembers from your file, below, and click ${checkWord}.`}</div>
       {/if}
 
       {#if view.pending > 0 && !checkRunning}
         <p class="alert-warning notice" role="status" data-testid="pending-note">
-          {addresses(view.pending)} {view.pending === 1 ? 'is' : 'are'} saved but not checked yet. Names wait here, marked Not checked yet, until HOPS looks them up; any that lead outside your home network are then deleted. A backup holds only the addresses HOPS has checked and kept. Click <b>{checkWord}</b> in Addresses HOPS remembers from your file, below, to check them.
+          {addresses(view.pending)} {view.pending === 1 ? 'is' : 'are'} saved but not checked yet. Names wait here, marked Not checked yet, until HOPS looks them up; any that lead outside your home network are then deleted. A backup holds only the addresses HOPS has checked and kept. Open <b>Addresses HOPS remembers from your file</b>, below, and click <b>{checkWord}</b> to check them.
         </p>
       {/if}
 
@@ -509,6 +549,32 @@
   .form { display: flex; flex-direction: column; gap: 1.2rem; margin-bottom: 1.5rem; }
   .field { display: flex; flex-direction: column; gap: 0.4rem; }
   .choose-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; }
+  /* The chosen file: New scan's target chip. */
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 0.2rem 0.55rem 0.2rem 0.7rem;
+    font-size: var(--font-small);
+  }
+  .chip-size { color: var(--text-secondary); }
+  .chip-remove {
+    background: transparent;
+    border: none;
+    color: var(--text-secondary);
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    border-radius: 50%;
+    padding: 0.05rem;
+  }
+  .chip-remove:hover {
+    background: color-mix(in srgb, var(--color-error) 15%, transparent);
+    color: var(--color-error);
+  }
   .field textarea { width: 100%; box-sizing: border-box; resize: vertical; font-family: var(--font-mono); }
   .actions { display: flex; gap: 0.6rem; justify-content: flex-end; }
   .progress { display: flex; flex-direction: column; gap: 0.4rem; margin-bottom: 1rem; }

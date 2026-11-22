@@ -44,17 +44,17 @@ const (
 	fileSitesBusyText      = "A scan is running. Try again when it finishes."
 	// fileSitesSavedBusyText names what is running (fileSitesBusyReason) and
 	// the page's check button, as it then reads (fileCheckButton).
-	fileSitesSavedBusyText = "The addresses were saved, but not checked yet: %s. When it finishes, click %s in Addresses HOPS remembers from your file, below."
+	fileSitesSavedBusyText = "The addresses were saved, but not checked yet: %s. When it finishes, open Addresses HOPS remembers from your file, below, and click %s."
 	fileSitesBusyFileCheck = "the check of your last file is still running"
 	fileSitesBusyScan      = "a network scan is running"
 	fileSitesBusyUnknown   = "another scan or check is running"
 	fileSitesPathsLostText = "This file also names paths (like /grafana) to try on your sites. HOPS only tries them straight after an upload: upload the file again when the scan finishes to try them."
 	fileSitesUploadBusy    = "HOPS is already reading another file. Try again in a moment."
-	fileCheckRestartedText = "The last check didn't finish (HOPS restarted). Click Check again."
-	fileCheckUnfinished    = "The last check didn't finish. Click Check again."
+	fileCheckRestartedText = "The last check didn't finish (HOPS restarted). Open Addresses HOPS remembers from your file, below, and click Check again."
+	fileCheckUnfinished    = "The last check didn't finish. Open Addresses HOPS remembers from your file, below, and click Check again."
 	// fileSitesForgotNotTidiedText: the addresses were forgotten, but SQLite's older copy wasn't cleared.
 	fileSitesForgotNotTidiedText = "HOPS forgot the addresses, but an older copy may stay in HOPS's data folder until HOPS restarts. Restart HOPS to clear it now. Details are in Settings › Logs."
-	fileCheckDeletedText         = "The last check was deleted from Settings › Discovery, so its answers aren't shown. Click Check again."
+	fileCheckDeletedText         = "The last check was deleted from Settings › Discovery, so its answers aren't shown. Open Addresses HOPS remembers from your file, below, and click Check again."
 	// fileUploadNotesNotKept: what the upload read couldn't be kept with its check.
 	fileUploadNotesNotKept = "HOPS couldn't save what it read from your file (how many addresses it found, and any it left out), so this page can't say it. Details are in Settings › Logs."
 )
@@ -77,7 +77,7 @@ func fileSitesNotSavedText(n int) string {
 	if n == 1 {
 		what = "address wasn't"
 	}
-	return fmt.Sprintf("%d %s added: HOPS remembers at most %d. To start again, click Forget these in Addresses HOPS remembers from your file, below.", n, what, discovery.MaxFileSites)
+	return fmt.Sprintf("%d %s added: HOPS remembers at most %d. To start again, open Addresses HOPS remembers from your file, below, and click Forget these.", n, what, discovery.MaxFileSites)
 }
 
 func (r *Router) handleFileSites(w http.ResponseWriter, req *http.Request) {
@@ -191,7 +191,7 @@ func (r *Router) handleUploadFileSites(w http.ResponseWriter, req *http.Request)
 	id, busy, err := r.startFileCheck(req, ex.Paths, notes)
 	if err != nil {
 		slog.Error("discovery: couldn't start a file check", "component", "discovery", "error", err)
-		writeJSONError(w, plainFailureNext("The addresses were saved, but HOPS couldn't start checking them", err, "Click "+button+" in Addresses HOPS remembers from your file, below; if it keeps happening, see Settings › Logs."), http.StatusInternalServerError)
+		writeJSONError(w, plainFailureNext("The addresses were saved, but HOPS couldn't start checking them", err, "Open Addresses HOPS remembers from your file, below, and click "+button+"; if it keeps happening, see Settings › Logs."), http.StatusInternalServerError)
 		return
 	}
 	if busy {

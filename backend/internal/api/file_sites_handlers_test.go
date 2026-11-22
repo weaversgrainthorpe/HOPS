@@ -497,7 +497,7 @@ func TestFileSitesLimitSaid(t *testing.T) {
 	code, out = c.upload("10.0.2.1:1000 10.9.9.1 10.9.9.2")
 	r.discoveryOrch.Release()
 	if code != http.StatusOK || out["newCount"] != float64(0) || out["notSaved"] != float64(2) ||
-		!hasMessage(out, "2 addresses weren't added: HOPS remembers at most 10000. To start again, click Forget these in Addresses HOPS remembers from your file, below.") {
+		!hasMessage(out, "2 addresses weren't added: HOPS remembers at most 10000. To start again, open Addresses HOPS remembers from your file, below, and click Forget these.") {
 		t.Errorf("over the limit: %d %v", code, out)
 	}
 	w := c.do(http.MethodGet, "/api/discovery/file-sites?offset=9900&limit=1000", nil)

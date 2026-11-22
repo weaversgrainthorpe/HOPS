@@ -34,7 +34,8 @@ func TestExtract_SourcesListed(t *testing.T) {
 		{"Unbound config", "unbound.conf", []string{
 			"|home.example|0|", "|nas.home.example|0|", "|10.20.0.5|0|", "|printer.home.example|0|",
 			"|10.20.0.6|0|", "|wiki.home.example|0|", "|10.20.0.7|0|", "|192.0.2.53|0|"}},
-		// dnsmasq: address=/name/ip is read; the dhcp-range bounds are not sites.
+		// dnsmasq: address=/name/ip is read when it answers with a home address; blocklist
+		// lines (0.0.0.0, 127.x, ::, nothing), server=, local=, ipset= and dhcp-range= are not.
 		{"dnsmasq config", "sources/dnsmasq.conf", []string{
 			"|nas.lan|0|", "|192.168.1.20|0|", "|grafana.lan|0|", "|192.168.1.30|0|", "|192.168.1.40|0|"}},
 		// A router's DHCP list: the addresses, and names with a dot (a bare "nas" isn't one).

@@ -107,11 +107,13 @@ var (
 	// A name or IPv4 with an optional port. Its neighbours are checked in
 	// code (RE2 has no look-around).
 	fileHostRe = regexp.MustCompile(`[A-Za-z0-9][A-Za-z0-9.-]*(?::\d{1,5})?`)
-	// A dnsmasq line that names hosts between slashes (address=/nas.lan/192.168.1.20):
-	// its slashes are read as spaces, so the names and the address are found.
-	// A dhcp-range line holds only the pool's bounds, never a site: skipped.
-	fileDnsmasqSlashRe = regexp.MustCompile(`(?m)^[ \t]*(?:address|local|server|ipset|nftset)=/[^\n]*`)
-	fileDnsmasqRangeRe = regexp.MustCompile(`(?m)^[ \t]*dhcp-range=[^\n]*`)
+	// A dnsmasq local record, address=/nas.lan/192.168.1.20: read only when it
+	// answers with a home address (dnsmasqLocalRecord), its slashes as spaces.
+	// A blocklist line (answering 0.0.0.0, :: or 127.x, or nothing) is skipped.
+	fileDnsmasqAddressRe = regexp.MustCompile(`(?m)^[ \t]*address=/[^\n]*`)
+	// dnsmasq lines that never name a site: upstream servers, local domains,
+	// firewall sets and the DHCP pool's bounds. Skipped whole.
+	fileDnsmasqSkipRe = regexp.MustCompile(`(?m)^[ \t]*(?:server|rev-server|local|ipset|nftset|dhcp-range)=[^\n]*`)
 	// A bookmark's icon address (Firefox's ICON_URI): the site's own favicon,
 	// never a site of its own, so it is not read.
 	fileIconURIRe = regexp.MustCompile(`(?i)\bICON_URI="[^"]*"`)
@@ -247,14 +249,15 @@ func scanChunk(text string, set *addrSet) {
 			rest[i] = ' '
 		}
 	}
-	for _, loc := range fileDnsmasqSlashRe.FindAllIndex(rest, -1) {
+	for _, loc := range fileDnsmasqAddressRe.FindAllIndex(rest, -1) {
+		keep := dnsmasqLocalRecord(string(rest[loc[0]:loc[1]]))
 		for i := loc[0]; i < loc[1]; i++ {
-			if rest[i] == '/' {
+			if !keep || rest[i] == '/' {
 				rest[i] = ' '
 			}
 		}
 	}
-	for _, loc := range fileDnsmasqRangeRe.FindAllIndex(rest, -1) {
+	for _, loc := range fileDnsmasqSkipRe.FindAllIndex(rest, -1) {
 		for i := loc[0]; i < loc[1]; i++ {
 			rest[i] = ' '
 		}
@@ -279,6 +282,23 @@ func scanChunk(text string, set *addrSet) {
 			set.add(a)
 		}
 	}
+}
+
+// dnsmasqLocalRecord: an address=/name/.../answer line whose answer is an
+// address on the home network (not this computer, not 0.0.0.0 or ::), so a
+// local record, not a blocklist entry.
+func dnsmasqLocalRecord(line string) bool {
+	if k := strings.IndexByte(line, '#'); k >= 0 {
+		line = line[:k]
+	}
+	line = strings.TrimSpace(line)
+	answer := line[strings.LastIndexByte(line, '/')+1:]
+	ip, err := netip.ParseAddr(answer)
+	if err != nil {
+		return false
+	}
+	ip = ip.Unmap()
+	return !ip.IsLoopback() && !ip.IsUnspecified() && homeAddrIP(ip)
 }
 
 // parseFileURL turns one matched URL into an address, dropping the

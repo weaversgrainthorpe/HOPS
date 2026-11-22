@@ -72,10 +72,15 @@ test.describe('Sites from a file', () => {
 			'# docs: http://192.0.2.10/help',
 			''
 		].join('\n');
-		// Upload a file sits in the one input area, beside the paste box.
+		// Upload a file sits in the one input area, beside the paste box; Find sites starts the check.
 		const area = page.getByTestId('file-input-area');
 		await expect(area.getByRole('button', { name: 'Upload a file' })).toBeVisible();
 		await area.getByTestId('file-sites-input').setInputFiles({ name: 'Caddyfile', mimeType: 'text/plain', buffer: Buffer.from(caddyfile) });
+		// Choosing starts nothing: the file fills the input area (name, size, ×), the paste box is off.
+		await expect(area.getByTestId('chosen-file')).toContainText('Caddyfile');
+		await expect(area.getByLabel('or paste the text here:')).toBeDisabled();
+		await expect(page).toHaveURL(/\/settings\/discovery\/file$/);
+		await area.getByRole('button', { name: 'Find sites' }).click();
 
 		// Straight to the check's results page, as a scan: "From your file", full addresses, Check again.
 		await expect(page).toHaveURL(/\/settings\/discovery\/(?!file$)[^/]+$/);
@@ -94,7 +99,7 @@ test.describe('Sites from a file', () => {
 		await expect(note).toContainText('HOPS checked 2 addresses on your home network: 2 answered.');
 		// The public IP address is left out before anything is stored (Task 113, F2), and said.
 		const skipped = page.getByTestId('skipped-note');
-		await expect(skipped).toContainText("1 address skipped: it's an internet site, not on your home network. See it in Discovery › Diagnostics.");
+		await expect(skipped).toContainText("1 address skipped: it's an internet site, not on your home network. See Discovery › Diagnostics.");
 		await expect(page.locator('body')).not.toContainText('192.0.2.10');
 		// Each row shows the full remembered address (the order is the server's; the set is what matters).
 		const shown = (await page.locator('.file-address').allInnerTexts()).map((t) => t.trim().replace(/\/$/, '')).sort();

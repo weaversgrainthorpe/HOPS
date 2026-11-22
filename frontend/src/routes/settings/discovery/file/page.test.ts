@@ -97,7 +97,7 @@ const ABOUT = "Any text file up to 5 MB. HOPS picks out the web addresses in it 
 const SOURCES = [
   'Browser bookmarks: Chrome, Edge or Firefox: Bookmarks › Export (an .html file).',
   'Reverse proxy settings: a Caddyfile, an nginx .conf, Traefik rules, an Nginx Proxy Manager export.',
-  "Local DNS or DHCP lists: Pi-hole or AdGuard local DNS records, an Unbound or dnsmasq config, your router's DHCP list.",
+  "Local DNS or DHCP lists: Pi-hole or AdGuard local DNS records, an Unbound or dnsmasq config, your router's DHCP list (only its IP addresses are read, each tried on ports 80 and 443).",
   'nmap results: the file from -oX or -oG.',
   'Anything else: any text with addresses in it, e.g. a notes file or a spreadsheet saved as CSV.',
 ];
@@ -139,14 +139,37 @@ describe('Sites from a file', () => {
     expect(screen.queryByTestId('upload-report')).toBeNull();
   });
 
-  it('Upload a file sends the file and goes to the check\'s results page', async () => {
+  it('Upload a file only fills the input area (name and size, ×); Find sites sends it and goes to the results', async () => {
     m.uploadFileSites.mockResolvedValue(upload());
     render(Page);
     await waitFor(() => expect(screen.getByTestId('file-sites-input')).toBeTruthy());
+    const find = screen.getByRole('button', { name: 'Find sites' }) as HTMLButtonElement;
+    expect(find.disabled).toBe(true);
     const f = new File(['http://wiki.lan'], 'bookmarks.html');
     await fireEvent.change(screen.getByTestId('file-sites-input'), { target: { files: [f] } });
+    // Choosing starts nothing: the file is shown, and the paste box is off (the file is what is read).
+    await waitFor(() => expect(squash(screen.getByTestId('chosen-file').textContent)).toBe('bookmarks.html (15 bytes)'));
+    expect(m.uploadFileSites).not.toHaveBeenCalled();
+    expect((screen.getByLabelText('or paste the text here:') as HTMLTextAreaElement).disabled).toBe(true);
+    expect(screen.getByTestId('chosen-hint').textContent).toBe('Find sites reads the file you chose. To paste text instead, remove the file (×).');
+    expect(find.disabled).toBe(false);
+    await fireEvent.click(find);
     await waitFor(() => expect(m.uploadFileSites).toHaveBeenCalledWith('http://wiki.lan'));
     await waitFor(() => expect(gotoMock).toHaveBeenCalledWith('/settings/discovery/chk2'));
+  });
+
+  it('a chosen file can be removed; the pasted text is then what Find sites sends', async () => {
+    m.uploadFileSites.mockResolvedValue(upload());
+    render(Page);
+    const box = await waitFor(() => screen.getByLabelText('or paste the text here:') as HTMLTextAreaElement);
+    await fireEvent.input(box, { target: { value: 'nas.lan' } });
+    await fireEvent.change(screen.getByTestId('file-sites-input'), { target: { files: [new File(['grafana.lan'], 'notes.txt')] } });
+    await waitFor(() => expect(box.disabled).toBe(true));
+    await fireEvent.click(screen.getByRole('button', { name: 'Remove notes.txt' }));
+    await waitFor(() => expect(screen.queryByTestId('chosen-file')).toBeNull());
+    expect(box.disabled).toBe(false);
+    await fireEvent.click(screen.getByRole('button', { name: 'Find sites' }));
+    await waitFor(() => expect(m.uploadFileSites).toHaveBeenCalledWith('nas.lan'));
   });
 
   it('no addresses: said plainly here, and nowhere to go', async () => {
@@ -159,7 +182,7 @@ describe('Sites from a file', () => {
 
   it('busy: a running scan is said, and the addresses are saved for Check now', async () => {
     m.uploadFileSites.mockResolvedValue(upload({ scanId: null, scanBusy: true, nmapOther: 3, notRead: 2, nmapUnreadable: true,
-      messages: ['The addresses were saved, but not checked yet: a network scan is running. When it finishes, click Check now in Addresses HOPS remembers from your file, below.'] }));
+      messages: ['The addresses were saved, but not checked yet: a network scan is running. When it finishes, open Addresses HOPS remembers from your file, below, and click Check now.'] }));
     m.getFileSites.mockResolvedValueOnce(emptyView()).mockResolvedValue(emptyView({ count: 12, pending: 12, listedTotal: 12, uploadedAt: '2026-11-20T10:00:00Z' }));
     await paste('http://wiki.lan');
     await waitFor(() => expect(pageText()).toContain('a network scan is running'));
@@ -169,7 +192,9 @@ describe('Sites from a file', () => {
     expect(pageText()).toContain("3 other services that aren't web pages (not checked)");
     expect(pageText()).toContain("2 more addresses in the file weren't read: HOPS reads at most 10,000");
     expect(pageText()).toContain("This nmap file couldn't be read as nmap results");
-    await waitFor(() => expect(squash(screen.getByTestId('pending-note').textContent)).toMatch(/12 addresses are saved but not checked yet.*Click Check now in Addresses HOPS remembers from your file, below, to check them\./));
+    await waitFor(() => expect(squash(screen.getByTestId('pending-note').textContent)).toMatch(/12 addresses are saved but not checked yet.*Open Addresses HOPS remembers from your file, below, and click Check now to check them\./));
+    // The fold opens by itself: the note points at its button.
+    expect((screen.getByTestId('remembered') as HTMLDetailsElement).open).toBe(true);
   });
 
   it('a refused upload is shown on the page and takes the focus', async () => {
@@ -293,9 +318,10 @@ describe('Sites from a file', () => {
 
   it('a check that never finished says so', async () => {
     m.getFileSites.mockResolvedValue(emptyView({ count: 3, kept: 3, listedTotal: 3, uploadedAt: '2026-11-20T10:00:00Z',
-      check: { state: 'incomplete', scanId: 'chk1', problem: "The last check didn't finish (HOPS restarted). Click Check again." } }));
+      check: { state: 'incomplete', scanId: 'chk1', problem: "The last check didn't finish (HOPS restarted). Open Addresses HOPS remembers from your file, below, and click Check again." } }));
     render(Page);
-    await waitFor(() => expect(screen.getByTestId('check-problem').textContent).toBe("The last check didn't finish (HOPS restarted). Click Check again."));
+    await waitFor(() => expect(screen.getByTestId('check-problem').textContent).toBe("The last check didn't finish (HOPS restarted). Open Addresses HOPS remembers from your file, below, and click Check again."));
+    expect((screen.getByTestId('remembered') as HTMLDetailsElement).open).toBe(true);
   });
 
   it('a list that could not be loaded says so (never an empty list)', async () => {
