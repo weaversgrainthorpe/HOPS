@@ -69,6 +69,11 @@
       return;
     }
     await refresh();
+    // Opened from a scan's out-of-time warning (Task 119): that part, in view.
+    if (page.url.hash === '#out-of-time') {
+      await tick();
+      document.getElementById('out-of-time')?.scrollIntoView({ block: 'start' });
+    }
     if (page.url.hash === '#not-listed' && leftOutScan) {
       notListedOpen = true;
       await tick();
@@ -183,7 +188,8 @@
     matched; click <b>Create detector</b> on a row to start a new
     detector from what HOPS saw. <b>This computer's gateway</b> says, for one
     scan, what HOPS found on it (it is usually your router). If that scan ran out of time on a
-    machine, <b>Ran out of time</b> names it and says what was checked. <b>Not listed</b> shows, for
+    machine, or a port stopped answering, <b>Ran out of time or stopped answering</b> names it and says
+    what HOPS couldn't finish. <b>Not listed</b> shows, for
     that scan, the addresses that answered but aren't web pages you can open,
     and why: click it to open it.
   </p>
@@ -320,7 +326,7 @@
          links here in words). -->
     {#if leftOutScan && leftOutScan.intensity !== 'file' && (slowHostsError || slowHosts.length > 0)}
       <section class="section" id="out-of-time" data-testid="out-of-time">
-        <h3 class="sub-title">Ran out of time</h3>
+        <h3 class="sub-title">Ran out of time or stopped answering</h3>
         {#if slowHostsError}
           <LoadError what="the machines HOPS ran out of time on" error={slowHostsError} whole onretry={refresh} />
         {:else}

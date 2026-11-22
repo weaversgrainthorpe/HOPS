@@ -44,7 +44,7 @@
   import { promotableRows, hiddenTickedCount, hiddenTickedMessage, untickUnchangedDefaults } from '$lib/settings/discoverySelection';
   import { rowIcon, draftIcon, draftFromOverrides, rowEntry, draftFromEntry, rowOverrides, vanishedRows, vanishedMessage, SITE_NO_ICON, titleSignature, type RowDraft } from '$lib/settings/discoveryRowTile';
   import EntryEditModal from '$lib/components/admin/EntryEditModal.svelte';
-  import { isFileScan, isFileRow, fileRowAddress, addresses, NOTHING_CHECKED, SCAN_KIND, progressText, deleteScanQuestion, deleteWhyNot } from '$lib/settings/fileSites';
+  import { isFileScan, isFileRow, fileRowAddress, addresses, NOTHING_CHECKED, SCAN_KIND, progressText, deleteScanQuestion, deleteWhyNot, cancelToast } from '$lib/settings/fileSites';
   import { NO_REASON, NO_REASON_SHORT } from '$lib/utils/errors';
   import type { Entry } from '$lib/types';
 
@@ -56,6 +56,9 @@
   let phase = $state('');
   let progressOf = $state('');
   let warnings = $state<string[]>([]);
+  // The machines this scan ran out of time on, named (Task 119); shown with the warnings and a link
+  // to this scan's Diagnostics.
+  let outOfTime = $state('');
   // Answers that weren't web pages, so aren't listed (Task 114): their count, and a link to them in
   // Diagnostics › Not listed. A count that couldn't be read is said, never as none.
   let leftOutCount = $state(0);
@@ -219,6 +222,7 @@
     recentHosts = [];
     phase = '';
     warnings = [];
+    outOfTime = '';
     lastResultTs = '';
     diff = null;
     diffError = '';
@@ -298,6 +302,7 @@
       phase = data.phase ?? '';
       progressOf = data.progressOf ?? '';
       warnings = data.warnings ?? [];
+      outOfTime = data.outOfTime ?? '';
       leftOutCount = data.leftOutCount ?? 0;
       leftOutError = data.leftOutError ?? '';
 
@@ -533,8 +538,8 @@
   async function handleCancel() {
     if (!scan) return;
     try {
-      await cancelScan(scan.id);
-      toast.success(`Cancelled the ${scanWord}`);
+      const said = cancelToast(await cancelScan(scan.id), scanWord);
+      toast[said.kind](said.text);
       await refresh();
     } catch (e) {
       toast.error(`Couldn't cancel the ${scanWord}: ${errorReason(e)}`);
@@ -915,13 +920,19 @@
       <div class="alert-error scan-error" role="alert">Couldn't finish the {scanWord}{scan.errorMessage ? `: ${scan.errorMessage.replace(/\.$/, '')}` : ''}.</div>
     {/if}
 
-    {#if warnings.length > 0}
+    {#if warnings.length > 0 || outOfTime}
       <div class="status-banner boxed warnings" role="alert">
         <Icon icon="mdi:alert-outline" width="20" />
         <div>
           <strong>{warningsHeading(scan.state, scanWord)}</strong>
           <ul>
             {#each warnings as w}<li>{w}</li>{/each}
+            {#if outOfTime}
+              <li data-testid="out-of-time-warning">
+                {outOfTime} See what HOPS couldn't finish in
+                <a href={`/settings/discovery/diagnostics?scan=${encodeURIComponent(scan.id)}#out-of-time`}>Discovery › Diagnostics</a>.
+              </li>
+            {/if}
           </ul>
         </div>
       </div>

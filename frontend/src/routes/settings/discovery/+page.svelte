@@ -16,7 +16,7 @@
     listScans, deleteScan, cancelScan,
     type DiscoveryScan, type ScanState, type DiscoveryScanChanges,
   } from '$lib/utils/api';
-  import { scanAddresses, jobNoun, deleteScanQuestion, deleteWhyNot, isFileScan } from '$lib/settings/fileSites';
+  import { scanAddresses, jobNoun, deleteScanQuestion, deleteWhyNot, cancelToast, isFileScan } from '$lib/settings/fileSites';
 
   let scans = $state<DiscoveryScan[]>([]);
   let loading = $state(true);
@@ -58,13 +58,21 @@
     liveTimer = setTimeout(() => void refresh(true), delayMs);
   }
 
+  // Each read is numbered: an answer older than the newest one already shown is dropped, so a slow
+  // earlier read never puts back an older list.
+  let readSeq = 0;
+  let shownSeq = 0;
+
   async function refresh(live = false) {
+    const seq = ++readSeq;
     if (!live) {
       loading = true;
       loadError = '';
     }
     try {
       const { scans: list, changes: changesMap, changesErrors: errMap, startProblem: sp } = await listScans();
+      if (seq < shownSeq) return;
+      shownSeq = seq;
       startProblem = sp ?? '';
       scans = list;
       changes = changesMap ?? {};
@@ -73,6 +81,7 @@
       liveError = '';
       scheduleLive(2000);
     } catch (e) {
+      if (seq < shownSeq) return; // a newer read already answered
       if (!live) {
         loadError = errorReason(e);
       } else {
@@ -89,8 +98,8 @@
   async function handleCancel(scan: DiscoveryScan) {
     const noun = jobNoun(scan);
     try {
-      await cancelScan(scan.id);
-      toast.success(`Cancelled the ${noun}`);
+      const said = cancelToast(await cancelScan(scan.id), noun);
+      toast[said.kind](said.text);
       await refresh();
     } catch (e) {
       toast.error(`Couldn't cancel the ${noun}: ${errorReason(e)}`);

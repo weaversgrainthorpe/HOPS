@@ -243,19 +243,21 @@ func TestDiagnosticsAndResultsNameSlowMachines(t *testing.T) {
 	}
 	if len(d.SlowHosts) != 3 || d.SlowHosts[0].Host != "192.168.1.8" ||
 		d.SlowHosts[1].Lines[0] != "192.168.1.13 (qnap.lan): HOPS ran out of time before every app check had run, so an app here may be listed under a general name." ||
-		d.SlowHosts[1].Lines[1] != "Port 8080 stopped answering, so HOPS stopped asking it for more pages." ||
-		d.SlowHosts[2].Lines[0] != "192.168.1.20: Port 80 stopped answering, so HOPS stopped asking it for more pages." {
+		d.SlowHosts[1].Lines[1] != "Port 8080 stopped answering, so HOPS stopped asking it for more pages, and an app on it may be listed under a general name." ||
+		d.SlowHosts[2].Lines[0] != "192.168.1.20: Port 80 stopped answering, so HOPS stopped asking it for more pages, and an app on it may be listed under a general name." {
 		t.Fatalf("diagnostics = %s", w.Body.String())
 	}
 
 	w = c.do(http.MethodGet, "/api/discovery/scans/t1", nil)
 	var sc struct {
-		Warnings []string `json:"warnings"`
+		Warnings  []string `json:"warnings"`
+		OutOfTime string   `json:"outOfTime"`
 	}
 	_ = json.Unmarshal(w.Body.Bytes(), &sc)
-	want := "HOPS ran out of time checking 192.168.1.8 and 192.168.1.13, so it may not have recognised every app on them. Settings › Discovery › Diagnostics says what was checked."
-	if len(sc.Warnings) != 1 || sc.Warnings[0] != want {
-		t.Fatalf("scan warnings = %q", sc.Warnings)
+	// Its own field: the page adds the link to this scan's Diagnostics.
+	want := "HOPS ran out of time checking 192.168.1.8 and 192.168.1.13, so it may not have recognised every app on them."
+	if sc.OutOfTime != want || len(sc.Warnings) != 0 {
+		t.Fatalf("outOfTime = %q, warnings = %q", sc.OutOfTime, sc.Warnings)
 	}
 
 	// Unreadable: said on both pages, never "none".
@@ -272,9 +274,9 @@ func TestDiagnosticsAndResultsNameSlowMachines(t *testing.T) {
 		t.Fatalf("unreadable still lists = %s", w.Body.String())
 	}
 	w = c.do(http.MethodGet, "/api/discovery/scans/t1", nil)
-	sc.Warnings = nil
+	sc.Warnings, sc.OutOfTime = nil, ""
 	_ = json.Unmarshal(w.Body.Bytes(), &sc)
-	if len(sc.Warnings) != 1 || sc.Warnings[0] != discovery.WarnSlowHostsUnread {
+	if len(sc.Warnings) != 1 || sc.Warnings[0] != discovery.WarnSlowHostsUnread || sc.OutOfTime != "" {
 		t.Fatalf("scan warnings = %q", sc.Warnings)
 	}
 }
@@ -298,6 +300,10 @@ func TestDeleteScanRefusesUnfinished(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	// The slot reserved with no worker started: each may be about to run.
+	if !r.discoveryOrch.Reserve() {
+		t.Fatal("reserve")
+	}
 	for id, want := range map[string]string{
 		"p1": "This scan is still running. Cancel it first, then delete it.",
 		"r1": "This scan is still running. Cancel it first, then delete it.",
@@ -310,6 +316,12 @@ func TestDeleteScanRefusesUnfinished(t *testing.T) {
 		if _, err := st.GetScan(id); err != nil {
 			t.Errorf("%s was deleted: %v", id, err)
 		}
+	}
+	r.discoveryOrch.Release()
+	// With no worker, one left running isn't running: marked failed and deleted.
+	w := c.do(http.MethodDelete, "/api/discovery/scans/r1", nil)
+	if w.Code != http.StatusOK {
+		t.Fatalf("stuck: %d %s", w.Code, w.Body.String())
 	}
 	for _, state := range []string{discovery.StateComplete, discovery.StateCancelled, discovery.StateFailed, discovery.StatePromoted} {
 		id := "done-" + state
@@ -326,5 +338,75 @@ func TestDeleteScanRefusesUnfinished(t *testing.T) {
 		if _, err := st.GetScan(id); err == nil {
 			t.Fatalf("%s: not deleted", state)
 		}
+	}
+}
+
+// Task 119 fix round 1: Cancel says what really happened. A scan with no
+// worker (left pending or running by a failed write or a restart) is marked
+// failed with why, and can then be deleted; the list does the same, so it
+// never shows one as running for ever.
+func TestCancelSaysWhatHappened(t *testing.T) {
+	c, r, _ := newFileSitesClient(t)
+	st := r.discoveryStore
+	cancel := func(id string) (int, map[string]string) {
+		t.Helper()
+		w := c.do(http.MethodPost, "/api/discovery/scans/"+id+"/cancel", nil)
+		var out map[string]string
+		_ = json.Unmarshal(w.Body.Bytes(), &out)
+		return w.Code, out
+	}
+	if _, err := st.CreateScan("done", "192.168.1.0/24", discovery.IntensityLight, "", 0); err != nil {
+		t.Fatal(err)
+	}
+	_ = st.SetScanState("done", discovery.StateComplete, "")
+	if code, out := cancel("done"); code != http.StatusOK || out["result"] != "finished" || out["message"] != "This scan had already finished, so there was nothing to cancel." {
+		t.Fatalf("finished: %d %v", code, out)
+	}
+
+	// Left running with no worker.
+	if _, err := st.CreateScan("stuck", "192.168.1.0/24", discovery.IntensityLight, "", 0); err != nil {
+		t.Fatal(err)
+	}
+	_ = st.SetScanState("stuck", discovery.StateRunning, "")
+	if code, out := cancel("stuck"); code != http.StatusOK || out["result"] != "stopped" ||
+		out["message"] != "HOPS had already stopped working on this scan, so it is marked as failed. You can delete it now." {
+		t.Fatalf("stuck: %d %v", code, out)
+	}
+	sc, _ := st.GetScan("stuck")
+	if sc.State != discovery.StateFailed || sc.ErrorMessage != discovery.StuckScanReason {
+		t.Fatalf("stuck scan = %+v", sc)
+	}
+	if w := c.do(http.MethodDelete, "/api/discovery/scans/stuck", nil); w.Code != http.StatusOK {
+		t.Fatalf("delete: %d %s", w.Code, w.Body.String())
+	}
+
+	// The list settles one left pending, so it doesn't show as running.
+	if _, err := st.CreateScan("left", "from-file", discovery.IntensityFile, "", 0); err != nil {
+		t.Fatal(err)
+	}
+	w := c.do(http.MethodGet, "/api/discovery/scans", nil)
+	var list struct {
+		Scans []discovery.Scan `json:"scans"`
+	}
+	_ = json.Unmarshal(w.Body.Bytes(), &list)
+	for _, s := range list.Scans {
+		if s.ID == "left" && (s.State != discovery.StateFailed || s.ErrorMessage != discovery.StuckScanReason) {
+			t.Fatalf("listed = %+v", s)
+		}
+	}
+
+	// Slot reserved, worker not yet started: not marked, and said.
+	if _, err := st.CreateScan("starting", "192.168.1.0/24", discovery.IntensityLight, "", 0); err != nil {
+		t.Fatal(err)
+	}
+	if !r.discoveryOrch.Reserve() {
+		t.Fatal("reserve")
+	}
+	defer r.discoveryOrch.Release()
+	if code, out := cancel("starting"); code != http.StatusConflict || !strings.Contains(out["error"], "just starting") {
+		t.Fatalf("starting: %d %v", code, out)
+	}
+	if sc, _ := st.GetScan("starting"); sc.State != discovery.StatePending {
+		t.Fatalf("starting = %s", sc.State)
 	}
 }

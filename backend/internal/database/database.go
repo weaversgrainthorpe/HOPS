@@ -457,7 +457,7 @@ func runMigrations(db *sql.DB) error {
 		)`,
 		// 3.2 (Task 119): machines a scan ran out of time on, or whose ports
 		// stopped answering, so the scan's warning names them and
-		// Diagnostics says what was checked. Deleted with the scan.
+		// Diagnostics says what HOPS couldn't finish. Deleted with the scan.
 		`CREATE TABLE IF NOT EXISTS scan_slow_hosts (
 			scan_id       TEXT NOT NULL,
 			host          TEXT NOT NULL,

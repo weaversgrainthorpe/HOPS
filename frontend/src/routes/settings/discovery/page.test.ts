@@ -11,10 +11,12 @@ vi.mock('$lib/stores/confirmModal', () => ({ confirm: vi.fn(async () => true) })
 vi.mock('$lib/utils/api', async () => ({
   ...(await vi.importActual<object>('$lib/utils/api')),
   listScans: vi.fn(),
+  cancelScan: vi.fn(),
 }));
 
 import * as api from '$lib/utils/api';
 import Page from './+page.svelte';
+import { toast } from '$lib/stores/toast';
 
 const listScans = (api as unknown as { listScans: ReturnType<typeof vi.fn> }).listScans;
 const headerButtons = () =>
@@ -147,4 +149,43 @@ describe('Discovery list: Delete while a job runs', () => {
     expect(delButtons()).toHaveLength(1); // the list stays on show
     expect(screen.getByText(/HOPS keeps trying by itself/)).toBeTruthy();
   }, 15000);
+});
+
+// Task 119 fix round 1: Cancel on a row says what really happened.
+describe('Discovery list: Cancel says what happened', () => {
+  const running = { id: 's1', state: 'running', cidr: '192.0.2.0/24', intensity: 'light', createdAt: '2026-11-15T09:00:00Z', progressTotal: 254, progressDone: 10, label: '' };
+  it('a scan that had already finished: its words, not "Cancelled"', async () => {
+    const info = vi.spyOn(toast, 'info');
+    const success = vi.spyOn(toast, 'success');
+    const cancelScan = (api as unknown as { cancelScan: ReturnType<typeof vi.fn> }).cancelScan;
+    cancelScan.mockResolvedValue({ result: 'finished', message: 'This scan had already finished, so there was nothing to cancel.' });
+    listScans.mockResolvedValueOnce({ scans: [running], changes: {}, changesErrors: {} })
+      .mockResolvedValue({ scans: [{ ...running, state: 'complete' }], changes: {}, changesErrors: {} });
+    render(Page);
+    await waitFor(() => expect(document.querySelector('td.actions button[data-action="cancel"]')).toBeTruthy());
+    document.querySelector<HTMLButtonElement>('td.actions button[data-action="cancel"]')!.click();
+    await waitFor(() => expect(info).toHaveBeenCalledWith('This scan had already finished, so there was nothing to cancel.'));
+    expect(success).not.toHaveBeenCalled();
+    info.mockRestore();
+    success.mockRestore();
+  });
+
+  it('an older list that answers late never replaces a newer one', async () => {
+    let lateResolve: (v: unknown) => void = () => {};
+    listScans
+      .mockResolvedValueOnce({ scans: [running], changes: {}, changesErrors: {} })
+      .mockImplementationOnce(() => new Promise((r) => { lateResolve = r; })) // the live read, slow
+      .mockResolvedValue({ scans: [{ ...running, state: 'cancelled' }], changes: {}, changesErrors: {} });
+    const cancelScan = (api as unknown as { cancelScan: ReturnType<typeof vi.fn> }).cancelScan;
+    cancelScan.mockResolvedValue({ result: 'cancelling' });
+    render(Page);
+    await waitFor(() => expect(document.querySelector('td.actions button[data-action="cancel"]')).toBeTruthy());
+    await waitFor(() => expect(listScans).toHaveBeenCalledTimes(2), { timeout: 4000 }); // the live read is out
+    document.querySelector<HTMLButtonElement>('td.actions button[data-action="cancel"]')!.click();
+    await waitFor(() => expect(screen.getByText('Cancelled')).toBeTruthy());
+    lateResolve({ scans: [running], changes: {}, changesErrors: {} });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.getByText('Cancelled')).toBeTruthy();
+    expect(screen.queryByText('Running')).toBeNull();
+  }, 10000);
 });

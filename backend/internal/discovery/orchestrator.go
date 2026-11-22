@@ -36,7 +36,9 @@ type Orchestrator struct {
 	registry *Registry
 
 	mu      sync.Mutex
-	running map[string]context.CancelFunc // scanID → cancel fn for the running scan
+	// running: each scan with a live worker, from Submit until its worker
+	// ends (Task 119: so Cancel also works on a scan still pending).
+	running map[string]runEntry
 	busy    bool                          // the single scan slot is taken (Reserve/Release)
 	// startProblem: Start couldn't mark the scans a restart interrupted (StartProblem).
 	startProblem string
@@ -108,7 +110,7 @@ func NewOrchestrator(store *Store, settingsSvc *settings.Service) *Orchestrator 
 		store:          store,
 		settings:       settingsSvc,
 		registry:       NewRegistry(store),
-		running:        make(map[string]context.CancelFunc),
+		running:        make(map[string]runEntry),
 		minute:         time.Minute,
 		recent:         make(map[string][]string),
 		phase:          make(map[string]string),
@@ -281,7 +283,7 @@ func (o *Orchestrator) Start() {
 		slog.Error("discovery: failed to mark the scans a restart interrupted",
 			"component", "discovery", "error", err)
 		o.mu.Lock()
-		o.startProblem = "HOPS couldn't check for scans that a restart interrupted, so a scan below may show as running or pending although it has stopped. Delete it and start a new one. Details are in Settings › Logs."
+		o.startProblem = "HOPS couldn't check for scans that a restart interrupted, so a scan below may show as running or pending although it has stopped. Click its Cancel, then delete it and start a new one. Details are in Settings › Logs."
 		o.mu.Unlock()
 	} else if n > 0 {
 		slog.Warn("discovery: scans interrupted by a restart marked failed", "component", "discovery", "scans", n)
@@ -353,28 +355,80 @@ func (o *Orchestrator) Release() {
 	o.mu.Unlock()
 }
 
+// runEntry is a scan's live worker: the context its work runs under (from
+// Submit) and its cancel.
+type runEntry struct {
+	ctx    context.Context
+	cancel context.CancelFunc
+}
+
 // Submit kicks off the worker goroutine for an already-persisted scan
 // (one created by the API handler, after Reserve). Returns immediately; the
 // worker runs until completion, cancellation, shutdown or the maximum scan
-// duration, then frees the scan slot.
+// duration, then frees the scan slot. The scan can be cancelled from the
+// moment Submit returns, while it is still pending (Task 119).
 func (o *Orchestrator) Submit(scanID string) {
+	ctx, cancel := context.WithCancel(o.shutdownCtx)
+	o.mu.Lock()
+	o.running[scanID] = runEntry{ctx: ctx, cancel: cancel}
+	o.mu.Unlock()
 	o.wg.Add(1)
 	go func() {
 		defer o.wg.Done()
 		defer o.Release()
+		defer func() {
+			o.mu.Lock()
+			delete(o.running, scanID)
+			o.mu.Unlock()
+			cancel()
+		}()
 		o.runScan(scanID)
 	}()
 }
 
-// Cancel signals a running scan to abort. No-op if the scan isn't
-// running (already finished, never started, or never existed).
-func (o *Orchestrator) Cancel(scanID string) {
+// Cancel signals a scan's worker to stop, and reports whether it had one.
+// false: the scan has no live worker (finished, never submitted, or left
+// pending or running by a failed write or a restart); see SettleStuck.
+func (o *Orchestrator) Cancel(scanID string) bool {
 	o.mu.Lock()
-	cancel, ok := o.running[scanID]
+	e, ok := o.running[scanID]
 	o.mu.Unlock()
 	if ok {
-		cancel()
+		e.cancel()
 	}
+	return ok
+}
+
+// Live reports whether a scan may have a live worker: it has one, or the
+// scan slot is reserved and no worker has started yet (the API handler is
+// between creating the scan and Submit).
+func (o *Orchestrator) Live(scanID string) bool {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if _, ok := o.running[scanID]; ok {
+		return true
+	}
+	return o.busy && len(o.running) == 0
+}
+
+// StuckScanReason is why a scan left pending or running with no worker was
+// marked failed (Task 119).
+const StuckScanReason = "HOPS stopped working on this scan before it finished, so it is marked as failed. Start it again if you need it."
+
+// SettleStuck marks sc failed, with StuckScanReason, when it is pending or
+// running but has no live worker (a write that failed at its end, or a
+// restart Start couldn't clean up), so it never stays "running" for ever
+// and can be deleted. It reports whether it did.
+func (o *Orchestrator) SettleStuck(sc *Scan) (bool, error) {
+	if sc == nil || (sc.State != StatePending && sc.State != StateRunning) || o.Live(sc.ID) {
+		return false, nil
+	}
+	if err := o.store.SetScanState(sc.ID, StateFailed, StuckScanReason); err != nil {
+		return false, err
+	}
+	slog.Warn("discovery: a scan with no worker was marked failed", "component", "discovery", "scan_id", sc.ID, "was", sc.State)
+	sc.State, sc.ErrorMessage = StateFailed, StuckScanReason
+	return true, nil
 }
 
 // runScan is the worker body. Drives one scan from StatePending through
@@ -565,20 +619,33 @@ func (o *Orchestrator) runScan(scanID string) {
 // hit via Cancel(), and ends at the hard ceiling on the whole scan (GUI
 // setting discovery.max_scan_minutes). done releases it.
 func (o *Orchestrator) scanContext(scanID string) (ctx context.Context, maxMinutes int, done func()) {
-	ctx, cancel := context.WithCancel(o.shutdownCtx)
+	// Under Submit's context, so a Cancel while the scan was pending holds.
+	parent := o.shutdownCtx
+	o.mu.Lock()
+	e, submitted := o.running[scanID]
+	o.mu.Unlock()
+	if submitted {
+		parent = e.ctx
+	}
+	ctx, cancel := context.WithCancel(parent)
 	maxMinutes = o.settings.GetInt(settings.KeyDiscoveryMaxScanMinutes)
 	if maxMinutes <= 0 {
 		maxMinutes = 30
 	}
 	ctx, cancelLimit := context.WithTimeoutCause(ctx, time.Duration(maxMinutes)*o.minute, errScanTimeLimit)
 
-	o.mu.Lock()
-	o.running[scanID] = cancel
-	o.mu.Unlock()
-	return ctx, maxMinutes, func() {
+	if !submitted {
+		// Run without Submit (tests): Cancel still reaches it.
 		o.mu.Lock()
-		delete(o.running, scanID)
+		o.running[scanID] = runEntry{ctx: ctx, cancel: cancel}
 		o.mu.Unlock()
+	}
+	return ctx, maxMinutes, func() {
+		if !submitted {
+			o.mu.Lock()
+			delete(o.running, scanID)
+			o.mu.Unlock()
+		}
 		cancelLimit()
 		cancel()
 	}
@@ -605,7 +672,14 @@ func (o *Orchestrator) scanEnd(ctx context.Context, maxMinutes int) (state, errM
 // finishScan writes the scan's terminal state (scanEnd).
 func (o *Orchestrator) finishScan(scanID string, ctx context.Context, maxMinutes int) {
 	state, errMsg := o.scanEnd(ctx, maxMinutes)
-	if err := o.store.SetScanState(scanID, state, errMsg); err != nil {
+	// Tried twice (a busy database). If both fail, the scan is left pending
+	// or running with no worker: the API marks it failed with why the next
+	// time it is read (SettleStuck), so it is never "running" for ever.
+	err := o.store.SetScanState(scanID, state, errMsg)
+	if err != nil {
+		err = o.store.SetScanState(scanID, state, errMsg)
+	}
+	if err != nil {
 		slog.Error("discovery: failed to set terminal scan state",
 			"component", "discovery", "scan_id", scanID, "state", state, "error", err)
 	}
@@ -1084,7 +1158,7 @@ func (o *Orchestrator) probeHostAs(ctx context.Context, scanID, host string, por
 	// The machine ran out of its time (Task 118): never dropped silently.
 	// The fallback judges only what was already fetched, so it always runs;
 	// its few extra requests (a same-host redirect, the page's icon) get one
-	// short deadline of their own, as do the icons of what was found.
+	// short deadline of their own (fctx), and each row's icon one more (saveHit).
 	fctx := ctx
 	if ctx.Err() != nil && scanCtx.Err() == nil {
 		var fcancel context.CancelFunc
@@ -1092,9 +1166,20 @@ func (o *Orchestrator) probeHostAs(ctx context.Context, scanID, host string, por
 		defer fcancel()
 	}
 
+	// Each row's icon gets its own short deadline when the machine's time
+	// has gone, so the first rows' icons can't use up the later rows' time.
+	saveHit := func(det Detector, hit EmittedHit) {
+		if ctx.Err() == nil || scanCtx.Err() != nil {
+			persistHit(ctx, det, hit)
+			return
+		}
+		ictx, icancel := context.WithTimeout(scanCtx, timeout)
+		defer icancel()
+		persistHit(ictx, det, hit)
+	}
 	anyEmit := len(found) > 0
 	for _, f := range found {
-		persistHit(fctx, f.det, f.hit)
+		saveHit(f.det, f.hit)
 	}
 
 	// A whole-scan stop (the user's Stop, or the scan's time limit) ends
@@ -1123,7 +1208,7 @@ func (o *Orchestrator) probeHostAs(ctx context.Context, scanID, host string, por
 				continue
 			}
 			covered[hit.Port] = true
-			persistHit(fctx, det, hit)
+			saveHit(det, hit)
 			anyEmit = true
 		}
 	}

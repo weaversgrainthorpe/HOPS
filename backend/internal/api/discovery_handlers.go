@@ -295,6 +295,25 @@ func (r *Router) diagnosticsLeftOut(scanID string, out map[string]interface{}) {
 	out["leftOut"] = left
 }
 
+// stuckWordsFailed: a scan with no worker couldn't be marked failed.
+const stuckWordsFailed = "A scan below shows as running or pending, but HOPS isn't working on it, and HOPS couldn't mark it as stopped. Reload the page; if it keeps happening, see Settings › Logs."
+
+// settleStuck marks each listed scan left pending or running with no worker
+// as failed (Orchestrator.SettleStuck); the words for any it couldn't, or "".
+func (r *Router) settleStuck(scans []*discovery.Scan) string {
+	if r.discoveryOrch == nil {
+		return ""
+	}
+	problem := ""
+	for _, sc := range scans {
+		if _, err := r.discoveryOrch.SettleStuck(sc); err != nil {
+			slog.Error("discovery: failed to mark a scan with no worker as failed", "component", "discovery", "scan_id", sc.ID, "error", err)
+			problem = stuckWordsFailed
+		}
+	}
+	return problem
+}
+
 // handleListScans: GET /api/discovery/scans
 func (r *Router) handleListScans(w http.ResponseWriter, _ *http.Request) {
 	scans, err := r.discoveryStore.ListScans()
@@ -306,6 +325,10 @@ func (r *Router) handleListScans(w http.ResponseWriter, _ *http.Request) {
 	// Per-scan "+N / -M since the previous scan". A scan whose comparison
 	// cannot be computed is listed in changesErrors so the UI says so rather
 	// than showing a blank that reads as "nothing changed".
+	// Task 119: a scan left pending or running with no worker is marked
+	// failed with why, so it never shows as running for ever (and the list
+	// stops re-reading itself). One that can't be marked is said.
+	stuckProblem := r.settleStuck(scans)
 	changes := map[string]interface{}{}
 	changesErrors := map[string]string{}
 	for _, sc := range scans {
@@ -327,7 +350,7 @@ func (r *Router) handleListScans(w http.ResponseWriter, _ *http.Request) {
 	out := map[string]interface{}{"scans": scans, "changes": changes, "changesErrors": changesErrors}
 	// Start couldn't mark the scans a restart interrupted: say so above the list.
 	if r.discoveryOrch != nil {
-		if p := r.discoveryOrch.StartProblem(); p != "" {
+		if p := strings.TrimSpace(r.discoveryOrch.StartProblem() + " " + stuckProblem); p != "" {
 			out["startProblem"] = p
 		}
 	}
@@ -414,11 +437,14 @@ func (r *Router) handleGetScan(w http.ResponseWriter, req *http.Request, scanID 
 	// Task 119: the machines the scan ran out of time on, named (saved per
 	// scan, so the words match Diagnostics). If they can't be read, the
 	// warnings say so.
+	// It is its own field: the page shows it with a link to this scan's
+	// Diagnostics (Settings › Discovery › Diagnostics alone shows the newest).
+	outOfTime := ""
 	if slow, err := r.discoveryStore.ListSlowHosts(scanID); err != nil {
 		slog.Error("discovery: failed to read the scan's slow machines", "component", "discovery", "scan_id", scanID, "error", err)
 		warnings = append(warnings, discovery.WarnSlowHostsUnread)
-	} else if w := discovery.ScanOutOfTimeWarning(slow); w != "" {
-		warnings = append(warnings, w)
+	} else {
+		outOfTime = discovery.ScanOutOfTimeWarning(slow)
 	}
 	resp := map[string]interface{}{
 		"scan":    scan,
@@ -432,6 +458,8 @@ func (r *Router) handleGetScan(w http.ResponseWriter, req *http.Request, scanID 
 		"phase":       r.discoveryOrch.Phase(scanID),
 		"progressOf":  r.discoveryOrch.ProgressOf(scanID),
 		"warnings":    warnings,
+		// Task 119: the machines it ran out of time on, named; "" for none.
+		"outOfTime": outOfTime,
 	}
 	// Task 114: how many answers weren't web pages, so the page says so and
 	// links to Diagnostics. A count that can't be read is said, never 0.
@@ -456,12 +484,39 @@ func (r *Router) handleCancelScan(w http.ResponseWriter, _ *http.Request, scanID
 		writePlainErrorNext(w, http.StatusInternalServerError, "Couldn't load the scan", "Reload the page; if it keeps happening, see Settings › Logs.", err)
 		return
 	}
+	// Task 119: the answer says what really happened, so the page never says
+	// "Cancelled" when nothing was.
+	job := jobWord(scan)
 	if isTerminalState(scan.State) {
-		writeJSONSuccess(w)
+		writeJSON(w, map[string]string{"result": "finished", "message": "This " + job + " had already finished, so there was nothing to cancel."})
 		return
 	}
-	r.discoveryOrch.Cancel(scanID)
-	writeJSONSuccess(w)
+	if r.discoveryOrch.Cancel(scanID) {
+		writeJSON(w, map[string]string{"result": "cancelling"})
+		return
+	}
+	// No worker: it was left pending or running (a failed write, or a
+	// restart HOPS couldn't clean up). Marked failed, so it can be deleted.
+	settled, err := r.discoveryOrch.SettleStuck(scan)
+	if err != nil {
+		slog.Error("discovery: failed to mark a scan with no worker as failed", "component", "discovery", "scan_id", scanID, "error", err)
+		writeJSONError(w, plainFailureNext("Couldn't mark the "+job+" as stopped", err, "Reload the page; if it keeps happening, see Settings › Logs."), http.StatusInternalServerError)
+		return
+	}
+	if !settled {
+		// The slot is taken and the worker hasn't started yet.
+		writeJSONError(w, "This "+job+" is just starting. Click Cancel again in a moment.", http.StatusConflict)
+		return
+	}
+	writeJSON(w, map[string]string{"result": "stopped", "message": "HOPS had already stopped working on this " + job + ", so it is marked as failed. You can delete it now."})
+}
+
+// jobWord is a scan's noun: "check" for a file check, else "scan".
+func jobWord(sc *discovery.Scan) string {
+	if sc.Intensity == discovery.IntensityFile {
+		return "check"
+	}
+	return "scan"
 }
 
 // handleDeleteScan: DELETE /api/discovery/scans/{id}
@@ -480,12 +535,15 @@ func (r *Router) handleDeleteScan(w http.ResponseWriter, _ *http.Request, scanID
 		return
 	}
 	if !isTerminalState(scan.State) {
-		job := "scan"
-		if scan.Intensity == discovery.IntensityFile {
-			job = "check"
+		// One left pending or running with no worker isn't running: it is
+		// marked failed (with why) and deleted.
+		if settled, err := r.discoveryOrch.SettleStuck(scan); err != nil || !settled {
+			if err != nil {
+				slog.Error("discovery: failed to mark a scan with no worker as failed", "component", "discovery", "scan_id", scanID, "error", err)
+			}
+			writeJSONError(w, fmt.Sprintf("This %s is still running. Cancel it first, then delete it.", jobWord(scan)), http.StatusConflict)
+			return
 		}
-		writeJSONError(w, fmt.Sprintf("This %s is still running. Cancel it first, then delete it.", job), http.StatusConflict)
-		return
 	}
 	if err := r.discoveryStore.DeleteScan(scanID); err != nil {
 		slog.Error("discovery: failed to delete scan", "component", "discovery", "scan_id", scanID, "error", err)

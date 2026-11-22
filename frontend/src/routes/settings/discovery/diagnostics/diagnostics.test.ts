@@ -222,9 +222,9 @@ describe('Diagnostics › Ran out of time (Task 119)', () => {
   const scan = { id: 's4', createdAt: '2026-11-22T09:00:00Z', cidr: '192.168.1.0/24', intensity: 'light', state: 'complete', progressTotal: 1, progressDone: 1 };
   const qnap = [
     '192.168.1.13 (qnap.lan): HOPS ran out of time before every app check had run, so an app here may be listed under a general name.',
-    'Port 8080 stopped answering, so HOPS stopped asking it for more pages.',
+    'Port 8080 stopped answering, so HOPS stopped asking it for more pages, and an app on it may be listed under a general name.',
   ];
-  const web = ['192.168.1.20: Port 80 stopped answering, so HOPS stopped asking it for more pages.'];
+  const web = ['192.168.1.20: Port 80 stopped answering, so HOPS stopped asking it for more pages, and an app on it may be listed under a general name.'];
 
   beforeEach(() => {
     statePage.url = new URL('http://localhost/settings/discovery/diagnostics');
@@ -240,7 +240,7 @@ describe('Diagnostics › Ran out of time (Task 119)', () => {
     });
     render(Page);
     const section = await screen.findByTestId('out-of-time');
-    expect(within(section).getByRole('heading', { name: 'Ran out of time' })).toBeInTheDocument();
+    expect(within(section).getByRole('heading', { name: 'Ran out of time or stopped answering' })).toBeInTheDocument();
     expect(within(section).getAllByTestId('slow-host')).toHaveLength(2);
     for (const l of [...qnap, ...web]) expect(within(section).getByText(l)).toBeInTheDocument();
     expect(within(section).getByText(/From the scan of .*\(192\.168\.1\.0\/24\)/)).toBeInTheDocument();

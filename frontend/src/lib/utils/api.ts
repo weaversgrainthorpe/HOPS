@@ -1964,6 +1964,8 @@ export async function getScan(id: string, resultsSince?: string): Promise<{
   /** What the progress counts while a file check runs: "names" (looked up), then "addresses" (checked). */
   progressOf?: string;
   warnings?: string[];
+  /** The machines the scan ran out of time on, named (Task 119); '' or absent for none. The page adds a link to this scan's Diagnostics. */
+  outOfTime?: string;
   /** Old scans only (before 3.2): rows removed because the same service found by its name on the home domain took their place; old id → the replacement. */
   replaced?: Record<string, DiscoveryReplacement>;
   /** How many answers weren't web pages, so aren't listed (Diagnostics › Not listed); absent when unreadable. */
@@ -1979,8 +1981,16 @@ export async function getScan(id: string, resultsSince?: string): Promise<{
   return fetchAPI(`/discovery/scans/${encodeURIComponent(id)}${q}`);
 }
 
-export async function cancelScan(id: string): Promise<void> {
-  await fetchAPI(`/discovery/scans/${encodeURIComponent(id)}/cancel`, { method: 'POST' });
+/** What a Cancel did (Task 119): `cancelling` (the job is stopping), `finished` (it had already ended,
+ *  nothing to cancel) or `stopped` (HOPS had stopped working on it: marked as failed, so it can be
+ *  deleted). `message` says it in words for the last two. */
+export interface CancelScanOutcome {
+  result: 'cancelling' | 'finished' | 'stopped';
+  message?: string;
+}
+
+export async function cancelScan(id: string): Promise<CancelScanOutcome> {
+  return fetchAPI(`/discovery/scans/${encodeURIComponent(id)}/cancel`, { method: 'POST' });
 }
 
 export async function deleteScan(id: string): Promise<void> {

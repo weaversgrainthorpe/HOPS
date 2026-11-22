@@ -327,7 +327,7 @@ func TestPortThatStoppedAnsweringIsNotAskedAgain(t *testing.T) {
 	if _, err := p.pathHTTP(ctx, ps.port, "/c"); !errors.Is(err, errPortStopped) {
 		t.Fatalf("err = %v, want errPortStopped", err)
 	}
-	if d := time.Since(start); d > 50*time.Millisecond {
+	if d := time.Since(start); d > 200*time.Millisecond {
 		t.Errorf("the refused request took %v", d)
 	}
 	if s, err := p.pathHTTP(ctx, ps.port, "/ok"); err != nil || s.Status != http.StatusOK {

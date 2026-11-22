@@ -187,6 +187,17 @@ export function deleteWhyNot(s: { intensity?: string; state: string } | null | u
 	return `Cancel the ${jobNoun(s)} first, then delete it.`;
 }
 
+/** The toast after Cancel (Task 119): "Cancelled" only when a running job was stopped; otherwise the
+ *  server's words for what happened (it had already finished, or HOPS had stopped working on it). */
+export function cancelToast(
+	outcome: { result?: string; message?: string } | null | undefined,
+	noun: 'check' | 'scan'
+): { kind: 'success' | 'info'; text: string } {
+	if (outcome?.result === 'finished' || outcome?.result === 'stopped')
+		return { kind: 'info', text: outcome.message || `The ${noun} had already stopped.` };
+	return { kind: 'success', text: `Cancelled the ${noun}` };
+}
+
 /** The question before deleting a scan or a check (Discovery's list and the results page ask the same).
  *  `when`: its start, as the page shows times. A check's remembered addresses stay: said. */
 export function deleteScanQuestion(s: { intensity?: string; cidr: string; label?: string }, when: string) {

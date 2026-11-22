@@ -35,7 +35,7 @@ type SlowHost struct {
 const (
 	slowHostOutOfTime   = "HOPS ran out of time before every app check had run, so an app here may be listed under a general name."
 	slowHostBeforePorts = "HOPS ran out of time before it had tried every port, so a page here may be missing, and an app here may be listed under a general name."
-	slowHostPortStopped = "Port %d stopped answering, so HOPS stopped asking it for more pages."
+	slowHostPortStopped = "Port %d stopped answering, so HOPS stopped asking it for more pages, and an app on it may be listed under a general name."
 )
 
 // warnSlowHostNotSaved: a slow machine HOPS couldn't save, so neither the
@@ -77,7 +77,8 @@ func SlowHostLines(h *SlowHost) []string {
 }
 
 // OutOfTimeWarning is the scan's warning naming the addresses it ran out of
-// time on (at most maxNamedAddresses, then "and N more"); "" for none.
+// time on (at most maxNamedAddresses, then "and N more"); "" for none. The
+// results page follows it with a link to this scan's Diagnostics.
 func OutOfTimeWarning(hosts []string) string {
 	if len(hosts) == 0 {
 		return ""
@@ -100,7 +101,7 @@ func OutOfTimeWarning(hosts []string) string {
 	if len(hosts) == 1 {
 		them = "it"
 	}
-	return fmt.Sprintf("HOPS ran out of time checking %s, so it may not have recognised every app on %s. Settings › Discovery › Diagnostics says what was checked.", list, them)
+	return fmt.Sprintf("HOPS ran out of time checking %s, so it may not have recognised every app on %s.", list, them)
 }
 
 // ScanOutOfTimeWarning is the warning for a scan's slow machines (those that

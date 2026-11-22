@@ -18,6 +18,7 @@ vi.mock('$lib/utils/api', async () => ({
   promoteScan: vi.fn(),
   lookupAddress: vi.fn(),
   checkFileSites: vi.fn(),
+  cancelScan: vi.fn(),
   createScan: vi.fn(),
   getFileSites: vi.fn(),
 }));
@@ -632,5 +633,40 @@ describe('Delete while the job runs', () => {
     await waitFor(() => expect(del().disabled).toBe(true));
     expect(del()).toHaveAttribute('title', 'Cancel the check first, then delete it.');
     expect(del()).toHaveAccessibleDescription('Cancel the check first, then delete it.');
+  });
+});
+
+// Task 119 fix round 1: the out-of-time warning links to THIS scan's Diagnostics; Cancel says what
+// really happened.
+describe('out-of-time warning and Cancel', () => {
+  const base = { id: 's1', createdAt: '2026-11-12T10:00:00Z', cidr: '10.0.0.0/24', intensity: 'light', progressTotal: 2, progressDone: 2 };
+  const words = 'HOPS ran out of time checking 192.168.1.8 and 192.168.1.13, so it may not have recognised every app on them.';
+
+  it("names the machines and links to this scan's Diagnostics", async () => {
+    m.getScan.mockResolvedValue({ scan: { ...base, state: 'complete' }, results: [], recentHosts: [], phase: '', warnings: [], outOfTime: words });
+    render(Page);
+    const li = await screen.findByTestId('out-of-time-warning');
+    expect(li).toHaveTextContent(words);
+    expect(within(li).getByRole('link', { name: 'Discovery › Diagnostics' })).toHaveAttribute('href', '/settings/discovery/diagnostics?scan=s1#out-of-time');
+  });
+
+  it('no machines ran out of time: no such warning', async () => {
+    m.getScan.mockResolvedValue({ scan: { ...base, state: 'complete' }, results: [], recentHosts: [], phase: '', warnings: [], outOfTime: '' });
+    render(Page);
+    await screen.findByRole('button', { name: 'Delete' });
+    expect(screen.queryByTestId('out-of-time-warning')).toBeNull();
+  });
+
+  it('a Cancel that found nothing running says what happened, never "Cancelled"', async () => {
+    const info = vi.spyOn(toast, 'info');
+    const success = vi.spyOn(toast, 'success');
+    m.getScan.mockResolvedValue({ scan: { ...base, state: 'running' }, results: [], recentHosts: [], phase: '', warnings: [] });
+    m.cancelScan.mockResolvedValue({ result: 'stopped', message: 'HOPS had already stopped working on this scan, so it is marked as failed. You can delete it now.' });
+    render(Page);
+    await fireEvent.click(await screen.findByRole('button', { name: 'Cancel scan' }));
+    await waitFor(() => expect(info).toHaveBeenCalledWith('HOPS had already stopped working on this scan, so it is marked as failed. You can delete it now.'));
+    expect(success).not.toHaveBeenCalledWith(expect.stringMatching(/Cancelled/));
+    info.mockRestore();
+    success.mockRestore();
   });
 });

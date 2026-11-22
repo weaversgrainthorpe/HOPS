@@ -2729,7 +2729,8 @@ marked as stopped early.
 counts), **Label** and buttons to open the results, cancel or delete each scan.
 You can't delete a scan while it runs: cancel it first, then delete it (its
 **Delete** says so when you point at it). The list keeps itself up to date
-while a scan runs.
+while a scan runs. If HOPS had already stopped working on a scan that still
+shows as running, it is marked as failed, with why, and you can delete it.
 
 <a id="reviewing-a-draft"></a>
 ### Reviewing a scan's results
@@ -2867,12 +2868,14 @@ file**, and offer **Check again** instead of **Re-scan**.
 - **This computer's gateway**: for one scan, the gateway HOPS found
   (usually your router), the ports it tried and which answered, or why it
   found none: for example *HOPS couldn't find this computer's gateway.*
-- **Ran out of time**: shown only when that scan had any. For each machine
-  HOPS ran out of time on, or whose ports stopped answering, what was
-  checked: for example *192.168.1.13 (qnap.lan): HOPS ran out of time before
-  every app check had run, so an app here may be listed under a general
-  name.* and *Port 8080 stopped answering, so HOPS stopped asking it for more
-  pages.* The scan's results name the same machines.
+- **Ran out of time or stopped answering**: shown only when that scan had
+  any. For each machine HOPS ran out of time on, or whose ports stopped
+  answering, what HOPS couldn't finish: for example *192.168.1.13
+  (qnap.lan): HOPS ran out of time before every app check had run, so an
+  app here may be listed under a general name.* and *Port 8080 stopped
+  answering, so HOPS stopped asking it for more pages, and an app on it may
+  be listed under a general name.* The scan's results name the same
+  machines, with a link to this part for that scan.
 - **Not listed (n)**: for one scan, every address that answered but not
   with a web page you can open, one row per address, port and path, with
   why: for example "Answered, but not with a web page (405 Method Not

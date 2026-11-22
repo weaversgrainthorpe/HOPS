@@ -12,7 +12,7 @@ import (
 // ports stopped answering.
 
 func TestOutOfTimeWarningNamesTheAddresses(t *testing.T) {
-	tail := " Settings › Discovery › Diagnostics says what was checked."
+	tail := ""
 	cases := []struct {
 		hosts []string
 		want  string
@@ -46,11 +46,11 @@ func TestSlowHostLines(t *testing.T) {
 	}{
 		{SlowHost{Host: "192.168.1.13", Hostname: "qnap.lan", OutOfTime: true, StoppedPorts: []int{443, 8080}}, []string{
 			"192.168.1.13 (qnap.lan): HOPS ran out of time before every app check had run, so an app here may be listed under a general name.",
-			"Port 443 stopped answering, so HOPS stopped asking it for more pages.",
-			"Port 8080 stopped answering, so HOPS stopped asking it for more pages.",
+			"Port 443 stopped answering, so HOPS stopped asking it for more pages, and an app on it may be listed under a general name.",
+			"Port 8080 stopped answering, so HOPS stopped asking it for more pages, and an app on it may be listed under a general name.",
 		}},
 		{SlowHost{Host: "192.168.1.8", StoppedPorts: []int{80}}, []string{
-			"192.168.1.8: Port 80 stopped answering, so HOPS stopped asking it for more pages.",
+			"192.168.1.8: Port 80 stopped answering, so HOPS stopped asking it for more pages, and an app on it may be listed under a general name.",
 		}},
 		{SlowHost{Host: "192.168.1.9", OutOfTime: true, BeforePorts: true}, []string{
 			"192.168.1.9: HOPS ran out of time before it had tried every port, so a page here may be missing, and an app here may be listed under a general name.",
