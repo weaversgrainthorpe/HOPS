@@ -28,7 +28,7 @@ import { isCheckableTile, tileSetting, withStatusEnabled } from './statusChecks'
 import { itemSizingOf } from '$lib/layout/inPlace';
 import { freshStatusBaseFor, settledStatusBase } from '$lib/stores/statusCheckBase';
 import { findBlocked } from './blockedStatusChecks';
-import { counted, countedIds, inReadingOrder, selectionTargets, theseItems, tilesReached } from './selection';
+import { counted, countedIds, heldBy, inReadingOrder, selectionTargets, theseItems, tilesReached } from './selection';
 import { allTabsReason, deleteTabs, deleteTabsLabel, duplicateTabs, tabsOf } from './tabActions';
 import { NOT_EDITING } from '$lib/editor/editWords';
 
@@ -40,23 +40,6 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 export { counted };
 
 const kids = (c: Container | undefined): LayoutNode[] => (Array.isArray(c?.children) ? c!.children : []);
-
-/** Every tile and folder inside these folders, at any depth. */
-function heldBy(folders: LayoutNode[]): { tiles: number; folders: number } {
-  let tiles = 0;
-  let subs = 0;
-  const walk = (list: LayoutNode[]) => {
-    for (const n of list) {
-      if (!n) continue;
-      if (n.kind === 'folder') {
-        subs++;
-        walk(kids(n.content));
-      } else tiles++;
-    }
-  };
-  for (const f of folders) if (f.kind === 'folder') walk(kids(f.content));
-  return { tiles, folders: subs };
-}
 
 /**
  * The one confirm a group Delete asks (pure). It names what goes, in reading order: the items acted

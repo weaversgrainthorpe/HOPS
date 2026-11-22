@@ -198,8 +198,12 @@
     // place on small cells, or many levels deep) without Ctrl/Cmd-click, e.g. on a touch screen. Not ticking yet:
     // Tick ticks it and starts multi-select. Ticking: Tick adds it to the ticked items, and on a ticked item
     // Untick takes just it out, as its tick box does (WCAG 2.5.8's "equivalent" for the small box).
+    // Inside a ticked folder it has no tick of its own (it goes with the folder: Task 130 part B), so no Tick here.
+    const covered = tickedBefore !== null && chain.some((f) => tickedBefore!.includes(f));
     if (tickedBefore === null) {
       if (!many && !get(ticking)) out.push({ label: 'Tick', icon: 'mdi:check-circle-outline', run: () => selectOnly([id], 'tick') });
+    } else if (covered) {
+      // nothing: untick its folder to tick it on its own
     } else if (tickedBefore.includes(id)) {
       const rest = tickedBefore.filter((x) => x !== id);
       out.push({ label: many ? `Untick ${node.name || 'Untitled'}` : 'Untick', icon: 'mdi:close-circle-outline', run: () => selectOnly(rest, 'tick') });

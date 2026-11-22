@@ -99,7 +99,24 @@ function findNode(d: LayoutDashboard, id: string): LayoutNode | undefined {
   return hit;
 }
 
-const plural = (n: number, one: string) =>`${n} ${n === 1 ? one : `${one}s`}`;
+const plural = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
+
+/** Every tile and folder inside these folders, at any depth (pure). */
+export function heldBy(folders: LayoutNode[]): { tiles: number; folders: number } {
+  let tiles = 0;
+  let subs = 0;
+  const walk = (list: LayoutNode[]) => {
+    for (const n of list) {
+      if (!n) continue;
+      if (n.kind === 'folder') {
+        subs++;
+        walk(kids(n.content));
+      } else tiles++;
+    }
+  };
+  for (const f of folders) if (f?.kind === 'folder') walk(kids(f.content));
+  return { tiles, folders: subs };
+}
 
 /** "3 tiles and 1 folder", "4 tiles", "1 folder" (nothing counted: ""). */
 export function counted(tiles: number, folders: number): string {
@@ -129,4 +146,30 @@ export function countedIds(d: LayoutDashboard | null | undefined, ids: string[])
   if (nodes.length !== ids.length || nodes.length === 0) return `${ids.length} tiles and folders`;
   const folders = nodes.filter((n) => n.kind === 'folder').length;
   return counted(nodes.length - folders, folders);
+}
+
+/**
+ * What the ticked row says is ticked (Task 130 part B, owner 2026-11-22), by kind, in plain words: "1 folder
+ * ticked", "3 tiles ticked", "2 tiles and 1 folder ticked". A ticked folder that holds things adds "(with the 2
+ * tiles in it)", or "(with what's in it)" when it holds folders too; what is inside a ticked folder is never counted
+ * on its own (it shows no tick of its own either). The numbers are exactly the ticks you can see. One wording source
+ * with Delete's label (counted). Ids not in `d` (an item gone): "<n> ticked".
+ */
+export function tickedWords(d: LayoutDashboard, ids: string[]): string {
+  const top = selectionTargets(d, ids);
+  const nodes = top.map((id) => findNode(d, id)).filter((n): n is LayoutNode => !!n);
+  if (nodes.length !== top.length || nodes.length === 0) return `${top.length} ticked`;
+  const folders = nodes.filter((n) => n.kind === 'folder');
+  const words = `${counted(nodes.length - folders.length, folders.length)} ticked`;
+  if (folders.length === 0) return words;
+  const held = heldBy(folders);
+  const where = folders.length === 1 ? 'it' : 'them';
+  if (held.folders > 0) return `${words} (with what's in ${where})`;
+  if (held.tiles > 0) return `${words} (with the ${plural(held.tiles, 'tile')} in ${where})`;
+  return words;
+}
+
+/** Ticked tabs, as the ticked row says it: "1 tab ticked", "2 tabs ticked". */
+export function tabsTickedWords(n: number): string {
+  return `${plural(n, 'tab')} ticked`;
 }

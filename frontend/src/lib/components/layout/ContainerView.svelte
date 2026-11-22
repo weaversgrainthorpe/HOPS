@@ -10,7 +10,7 @@
   import Folder from './Folder.svelte';
   import NodePlaceholder from './NodePlaceholder.svelte';
   import { pointToCell } from '$lib/layout/geometry';
-  import { selectedNodes, toggleNode } from '$lib/stores/nodeSelection';
+  import { coveredNodes, selectedNodes, toggleNode } from '$lib/stores/nodeSelection';
   import { cutIds } from '$lib/stores/nodeClipboard';
   import { openDialog, openMenu, menuPointFor, ownsTarget } from '$lib/editor/editorUi';
   import type { ContainerRef } from '$lib/editor/treeOps';
@@ -257,7 +257,8 @@
             boxPx={boxOf(node, i)}
           />
           {#if editing}
-            <TickBox id={node.id} name={node.name} checked={$selectedNodes.has(node.id)} />
+            <!-- Inside a ticked folder: no tick box of its own (the folder's highlight covers it: Task 130). -->
+            {#if !$coveredNodes.has(node.id)}<TickBox id={node.id} name={node.name} checked={$selectedNodes.has(node.id)} />{/if}
             <EditHandle name={node.name} onEdit={() => openDialog({ kind: 'tile', id: node.id })} />
             {#if !isFolder && effective === 'grid' && node.type === 'note'}
               <!-- A note on a tab is made wide by its right edge (Task 108): the folder's width handle. -->

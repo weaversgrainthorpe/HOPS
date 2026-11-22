@@ -30,7 +30,7 @@ import NodeContextMenu from './NodeContextMenu.svelte';
 import { resetDragForTests, setActiveTab } from '$lib/editor/drag/dragController';
 import { editorDialog, showTabRequest, type MenuRequest } from '$lib/editor/editorUi';
 import { nodeClipboard } from '$lib/stores/nodeClipboard';
-import { liveTabSelection, selectTabsOnly, selectedNodes, ticking, toggleNode } from '$lib/stores/nodeSelection';
+import { liveTabSelection, selectTabsOnly, selectedNodes, tickNode, ticking, toggleNode } from '$lib/stores/nodeSelection';
 import { resetFolderViewsForTests, setFolderView, setFolderPage, folderViewFor, folderNavFor } from '$lib/stores/folderView';
 import { openInPlace, openInPlaceFor, resetOpenInPlaceForTests } from '$lib/stores/openInPlace';
 import { holdBusy, undo, session } from '$lib/stores/editSession';
@@ -159,29 +159,28 @@ describe('NodeContextMenu — each action calls the right op', () => {
     expect(vi.mocked(ops.deleteNodes).mock.calls.at(-1)![1]).toEqual(['a', 'b']);
   });
 
-  it('menu on a selection with a folder and its child acts only on the group and names the folder', async () => {
-    toggleNode('f1', false);
-    toggleNode('x', true);
-    open({ kind: 'node', id: 'x' });
-    // The group's menu: no single-item actions for the child that was right-clicked.
-    for (const n of ['Edit…', 'Duplicate', 'Open']) expect(screen.queryByRole('menuitem', { name: n })).toBeNull();
-    expect(screen.queryByRole('menuitem', { name: /Delete 2 / })).toBeNull();
-    // The group comes down to one item (the folder carries its child): "Delete", as the bar says it.
-    await fireEvent.click(item('Delete'));
-    expect(get(confirmModalState).options?.title).toBe('Delete "F1"?');
-    expect(get(confirmModalState).options?.message).toMatch(/^The folder holds 1 tile\./);
+  it('Task 130: ticking a folder drops the tick of its child (the folder carries it); the group menu then names the folder and what it holds', async () => {
+    tickNode('x');
+    tickNode('a');
+    tickNode('f1');
+    expect([...get(selectedNodes)].sort()).toEqual(['a', 'f1']);
+    open({ kind: 'node', id: 'f1' });
+    // The group's menu: no single-item actions for the folder that was right-clicked.
+    for (const n of ['Edit…', 'Duplicate', 'Take everything out, then delete folder', 'Minimise']) expect(screen.queryByRole('menuitem', { name: n })).toBeNull();
+    await fireEvent.click(item('Delete 1 tile and 1 folder'));
+    expect(get(confirmModalState).options?.title).toBe('Delete 1 tile and 1 folder?');
+    expect(get(confirmModalState).options?.message).toMatch(/The folder holds 1 tile\./);
     await answerConfirm(true);
-    // The folder goes, carrying its child: it is deleted once, not counted twice.
-    expect(vi.mocked(ops.deleteNodes).mock.calls.at(-1)![1]).toEqual(['f1']);
+    // The folder goes, carrying its child: it is deleted once, never counted twice.
+    expect(vi.mocked(ops.deleteNodes).mock.calls.at(-1)![1]).toEqual(['a', 'f1']);
     expect(nodeIn(draft(), 'f1')).toBeUndefined();
   });
 
-  it('the same selection, menu on the folder itself: the group menu too', async () => {
-    toggleNode('f1', false);
-    toggleNode('x', true);
-    open({ kind: 'node', id: 'f1' });
-    for (const n of ['Edit…', 'Duplicate', 'Take everything out, then delete folder', 'Minimise']) expect(screen.queryByRole('menuitem', { name: n })).toBeNull();
-    expect(item('Delete')).toBeInTheDocument();
+  it('Task 130: an item inside a ticked folder has no Tick in its menu (it goes with the folder)', async () => {
+    tickNode('a');
+    tickNode('f1');
+    open({ kind: 'node', id: 'x' });
+    expect(screen.queryByRole('menuitem', { name: 'Tick' })).toBeNull();
   });
 
   it('a single item\'s Delete asks with the same wording as the selection bar', async () => {

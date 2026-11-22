@@ -124,9 +124,10 @@ for (const { width, theme } of RUNS) {
     await node(page, f.id('fi')).locator('.folder-collapsed-tile').click();
     await expect(page.locator(`.tab-canvas [data-open-in-place="${f.id('fi')}"]`)).toBeVisible();
     await flourishesDone(page);
-    // Tick a few with the mouse: then every tick box shows.
+    // Tick a few with the mouse: then every tick box shows. Not the folders fo and fi that hold fi-a: a ticked folder's
+    // items show no tick box of their own (Task 130 part B), and every badge here is measured, the nested ones too.
     await node(page, f.id('d-small')).hover();
-    for (const k of ['d-small', 'n-medium', 'L-pinned', 'tape', 'fm', 'fo', 'fi', 'fi-a']) {
+    for (const k of ['d-small', 'n-medium', 'L-pinned', 'tape', 'fm', 'fi-a']) {
       await own(page, f.id(k)).click();
       await expect(own(page, f.id(k))).toHaveAttribute('aria-checked', 'true');
     }

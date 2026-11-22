@@ -98,7 +98,7 @@
   import {
     closeInPlace, dragLayerOn, dragOpenLayer as dragLayer, inPlacePagesFor, openInPlace, openInPlaceFor, setDragPage, setInPlacePage
   } from '$lib/stores/openInPlace';
-  import { selectedNodes, toggleNode } from '$lib/stores/nodeSelection';
+  import { coveredNodes, selectedNodes, toggleNode } from '$lib/stores/nodeSelection';
   import { cutIds } from '$lib/stores/nodeClipboard';
   import { editorMenu, openDialog, openMenu, menuPointFor, type MenuTarget } from '$lib/editor/editorUi';
   import { get } from 'svelte/store';
@@ -162,6 +162,8 @@
 
   // ---- editing: select, edit, menu, drag (as every item)
   const selected = $derived(editing && $selectedNodes.has(folder.id));
+  /** Inside a ticked folder: no tick box of its own while that folder is ticked (Task 130 part B). */
+  const covered = $derived(editing && $coveredNodes.has(folder.id));
   /** Cut, waiting for its paste: drawn dimmed with a dashed edge (app.css [data-cut]). */
   const cut = $derived(editing && $cutIds.has(folder.id));
   function select(e: MouseEvent) {
@@ -1103,7 +1105,7 @@
   >
     <FolderShape look={inTab ? folder : { ...folder, shape: 'rounded' }} variant="nested" dashboardId={dashboard.id} tabRect={inTab?.tab ?? null} nestedFrontMaxPx={inTab?.bodyTopPx} />
     <!-- Edit mode: its tick box, the badge on its top-left corner (TickBox, Task 120), first in its Tab order. -->
-    {#if editing}<TickBox id={folder.id} name={boxName} checked={selected} />{/if}
+    {#if editing && !covered}<TickBox id={folder.id} name={boxName} checked={selected} />{/if}
     <div
       class="inplace-header"
       class:tabbed={!!inTab}
@@ -1374,7 +1376,7 @@
         <span id="resize-hint-{folder.id}" class="sr-only">{COLLAPSED_HINT}</span>
       {/if}
       <!-- A sibling of the tile (never inside it): ticking never also opens the folder. -->
-      <TickBox id={folder.id} name={boxName} checked={selected} />
+      {#if !covered}<TickBox id={folder.id} name={boxName} checked={selected} />{/if}
       <EditHandle name={folder.name} onEdit={edit} />
     {/if}
     {#if hasDesc}
@@ -1417,7 +1419,7 @@
   >
     <FolderShape look={folder} variant="open" dashboardId={dashboard.id} tabRect={topTab} />
     <!-- Edit mode: its tick box, the badge on its top-left corner (TickBox, Task 120), first in its Tab order. -->
-    {#if editing}<TickBox id={folder.id} name={boxName} checked={selected} />{/if}
+    {#if editing && !covered}<TickBox id={folder.id} name={boxName} checked={selected} />{/if}
     <!-- Every open folder has its bar: an untitled one shows only its controls. A tab shape's bar is
          its tab (the name) plus the body's controls row (the minimise control and edit handle at its
          top-right). -->

@@ -50,15 +50,17 @@ describe('SelectionBar', () => {
     tickNode('a');
     await tick();
     expect(bar()).not.toBeNull();
-    expect(within(bar()!).getByText('1 ticked')).toBeInTheDocument();
+    expect(within(bar()!).getByText('1 tile ticked')).toBeInTheDocument();
     tickNode('b');
     await tick();
-    expect(within(bar()!).getByText('2 ticked')).toBeInTheDocument();
-    // An item inside a ticked folder goes with it: it counts once.
+    expect(within(bar()!).getByText('2 tiles ticked')).toBeInTheDocument();
+    // A ticked folder says what it holds; an item inside it can't be ticked on its own (it goes with it).
     tickNode('f1');
+    const info = vi.spyOn(toast, 'info');
     tickNode('x');
     await tick();
-    expect(within(bar()!).getByText('3 ticked')).toBeInTheDocument();
+    expect(info).toHaveBeenCalledWith('"X" is already included with "F1": untick "F1" to tick it on its own.');
+    expect(within(bar()!).getByText('2 tiles and 1 folder ticked (with the 1 tile in it)')).toBeInTheDocument();
   });
 
   it('Untick all empties the selection and hides the row', async () => {
@@ -322,10 +324,10 @@ describe('SelectionBar', () => {
     tickNode('b');
     tickNode('n');
     await tick();
-    expect(within(bar()!).getByText('3 ticked')).toBeInTheDocument();
+    expect(within(bar()!).getByText('3 tiles ticked')).toBeInTheDocument();
     undo();
     await tick();
-    expect(within(bar()!).getByText('2 ticked')).toBeInTheDocument();
+    expect(within(bar()!).getByText('2 tiles ticked')).toBeInTheDocument();
   });
 });
 
@@ -339,10 +341,10 @@ describe('SelectionBar — announcing, focus and keys', () => {
     expect(status().textContent).toBe('');
     tickNode('a');
     await tick();
-    expect(status().textContent).toBe('1 ticked');
+    expect(status().textContent).toBe('1 tile ticked');
     tickNode('b');
     await tick();
-    expect(status().textContent).toBe('2 ticked');
+    expect(status().textContent).toBe('2 tiles ticked');
     await fireEvent.click(screen.getByRole('button', { name: /Untick all/ }));
     await tick();
     expect(status().textContent).toBe('All unticked');

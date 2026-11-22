@@ -1502,10 +1502,15 @@ take one round per tile or folder.
   everything on …** in another tab's menu, and an **Undo** that brings ticked tiles and folders
   back on another tab, show that tab with the tiles and folders still ticked.)
 
-Tiles and folders can be mixed. A ticked folder carries everything inside
-it, so a tile or folder inside a ticked folder counts once, with its folder, for
-every action. Actions take the tiles and folders in reading order: tab by tab, then
-row by row, left to right.
+Tiles and folders can be mixed. Only what you tick shows a tick, so the
+ticks you can see always match the count. A ticked folder carries
+everything inside it: while it is ticked, the tiles and folders in it show
+no tick box of their own (the folder's outline covers them), and they can't
+be ticked on their own (Ctrl-click on one says so). Untick the folder and
+their tick boxes come back, unticked. If you tick a folder after ticking
+things inside it, their own ticks go: they are now included with the
+folder, and HOPS says so. Actions take the tiles and folders in reading
+order: tab by tab, then row by row, left to right.
 
 The ticked row of the editing bar and the right-click menu on a ticked tile or folder offer the same
 actions, in the same order, with the same names (see below). **Ctrl+C**,
@@ -1517,8 +1522,10 @@ too.
 All the editing controls are in one bar, floating at the bottom of the
 screen. As soon as you tick a tile or folder (or select two or more), a
 second row appears in that bar, **above** its usual row (**Add tile** …
-**Save**). It starts by saying how many are ticked, for example *2
-ticked*, followed by these actions. The top of the dashboard stays clear. The right-click menu on a ticked tile or folder (or on any single tile or folder) has
+**Save**). It starts by saying what is ticked, in plain words: *3 tiles
+ticked*, *1 folder ticked (with the 2 tiles in it)*, *2 tiles and 1 folder
+ticked*, or *(with what's in it)* when a ticked folder holds folders too.
+These actions follow. The top of the dashboard stays clear. The right-click menu on a ticked tile or folder (or on any single tile or folder) has
 exactly the same list, after its own actions such as **Edit…**: what
 you can do to a selection never depends on where you ask.
 
@@ -1556,8 +1563,8 @@ your next action.
 
 Tabs can be ticked too, to move, copy, duplicate or delete several at
 once. Tabs are ticked on their own: ticking a tab unticks any tiles and
-folders, and ticking a tile or folder unticks any tabs, so the bar is
-always about one kind.
+folders, and ticking a tile or folder unticks any tabs (HOPS says which
+went), so the bar is always about one kind.
 
 - Point at a tab: a round tick box appears at the left of its name. Click
   it to tick the tab, or untick it. Ctrl-click (Cmd-click on a Mac) on the

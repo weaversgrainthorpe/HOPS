@@ -1567,9 +1567,11 @@ describe('a group drag (multi-select, Task 6)', () => {
   });
 
   it('a ticked folder with only its own ticked contents drags alone, the selection kept', () => {
-    tickAll('F', 'k1');
+    // k1 ticked first, then its folder: k1's own tick is dropped (it goes with F: Task 130 part B).
+    tickAll('k1', 'F');
+    expect([...get(selectedNodes)]).toEqual(['F']);
     grab('F');
     expect(get(drag)!.ids).toEqual(['F']);
-    expect([...get(selectedNodes)].sort()).toEqual(['F', 'k1']);
+    expect([...get(selectedNodes)]).toEqual(['F']);
   });
 });

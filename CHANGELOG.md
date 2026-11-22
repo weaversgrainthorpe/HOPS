@@ -124,7 +124,8 @@ background picker and message in HOPS look and read the same.
   before. **Tick** in a right-click menu ticks without Ctrl-click.
 - **One editing bar, at the bottom.** Every editing control is in the one
   bar floating at the bottom of the screen. While something is ticked, a
-  row above its usual buttons says how many (*2 ticked*) and offers
+  row above its usual buttons says what is ticked (*2 tiles and 1 folder
+  ticked*) and offers
   **Cut**, **Copy**, **Paste**, **Move or copy to…**, **Make a folder**,
   **Size ▾**, **Status checks ▾**, **Fit to contents** (with a folder
   ticked), **Delete** and **Untick all (Esc)**. The top of the dashboard
@@ -152,6 +153,9 @@ background picker and message in HOPS look and read the same.
 - **Delete several dashboards at once.** On Settings › Dashboards, tick
   them and click **Delete 3 dashboards**. One question names them, and they
   are deleted together or not at all.
+- **Only what you tick shows a tick,** so the ticks you see always match
+  the count. A ticked folder carries everything inside it, which shows no
+  tick of its own while the folder is ticked.
 - **Good to know:** a ticked folder carries everything inside it. Switching
   tab clears the ticks, so an action only acts on what you can see. Holding
   **Ctrl** to copy works for a group drop, but not to make a folder.

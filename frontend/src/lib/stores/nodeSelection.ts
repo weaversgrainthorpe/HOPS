@@ -2,6 +2,9 @@ import { writable, derived, get, type Readable } from 'svelte/store';
 import { session, setCrossMoveRestoredHook } from './editSession';
 import { locate } from '$lib/editor/treeOps';
 import { showTabRequest } from '$lib/editor/editorUi';
+import { countedIds } from '$lib/editor/selection';
+import { toast } from './toast';
+import type { LayoutDashboard, LayoutNode } from '$lib/types/layout';
 
 // Edit-mode selection, keyed by node id (tiles and folders alike). A plain
 // click selects one item; Ctrl/Cmd-click or a tick box adds or removes; Escape clears.
@@ -31,24 +34,77 @@ export const selectionNotice = writable<string | null>(null);
 
 const multiVia = (via: SelectVia) => via === 'tick' || via === 'all';
 
+// ---- what "ticked" means (Task 130 part B, owner 2026-11-22, option (a)): only what you ticked shows a tick, so the
+// number of ticks you can see always equals the count in the ticked row. Tiles and folders mix freely; tabs are their
+// own level. A ticked folder carries what is inside it: those items show no tick or tick box of their own while it is
+// ticked (coveredNodes), can't be ticked or unticked on their own, and are never in the selection beside it.
+
+const nameOf = (d: LayoutDashboard, id: string): string => {
+  let hit: LayoutNode | undefined;
+  const walk = (list: LayoutNode[] | undefined) => {
+    for (const n of list ?? []) {
+      if (hit || !n) return;
+      if (n.id === id) hit = n;
+      else if (n.kind === 'folder') walk(n.content?.children);
+    }
+  };
+  for (const t of d.tabs ?? []) walk(t.root?.children);
+  return hit?.name?.trim() || 'Untitled';
+};
+
+/** These ids without any that lie inside another of them (a ticked folder carries its contents). */
+function withoutCovered(d: LayoutDashboard | undefined, ids: Iterable<string>): Set<string> {
+  const all = new Set(ids);
+  if (!d) return all;
+  return new Set([...all].filter((id) => !(locate(d, id)?.folderChain ?? []).some((f) => all.has(f))));
+}
+
+/** Say why ticks went (the ticked row's live region reads it out with the count): never silently. */
+function sayDropped(note: string): void {
+  selectionNotice.set(note);
+}
+
 /**
  * additive = Ctrl/Cmd held (or a tick box): toggle this id in the selection; otherwise select only it.
  * `via` defaults to 'tick' when additive, else 'click'.
+ *
+ * Ticking a folder drops the ticks of what is inside it (now included with it: said). Adding an item inside a selected
+ * folder is refused, with a message (it has no tick box then; Ctrl/Cmd-click still reaches it): the folder already
+ * carries it.
  */
 export function toggleNode(id: string, additive: boolean, via?: SelectVia): void {
   const how = via ?? (additive ? 'tick' : 'click');
   selectionNotice.set(null);
+  const hadTabs = get(liveTabSelection).length > 0;
   clearTabSelection(); // one kind at a time: selecting an item clears ticked tabs
+  if (hadTabs) sayDropped('Tabs unticked');
   if (!additive) {
     state.set({ ids: new Set([id]), ticked: multiVia(how) });
     return;
   }
-  state.update((cur) => {
-    const next = new Set(cur.ids);
-    if (next.has(id)) next.delete(id);
-    else next.add(id);
-    return { ids: next, ticked: next.size > 0 && (cur.ticked || multiVia(how)) };
-  });
+  const cur = get(state);
+  const d = get(session)?.draft;
+  const next = new Set(cur.ids);
+  if (next.has(id)) next.delete(id);
+  else {
+    const loc = d ? locate(d, id) : undefined;
+    const outer = (loc?.folderChain ?? []).filter((f) => next.has(f));
+    if (outer.length > 0 && d) {
+      const f = nameOf(d, outer[0]);
+      toast.info(`"${nameOf(d, id)}" is already included with "${f}": untick "${f}" to tick it on its own.`);
+      return;
+    }
+    next.add(id);
+    if (d) {
+      const inside = [...next].filter((x) => x !== id && (locate(d, x)?.folderChain ?? []).includes(id));
+      if (inside.length > 0) {
+        for (const x of inside) next.delete(x);
+        const n = inside.length;
+        sayDropped(`${countedIds(d, inside)} ${n === 1 ? 'is' : 'are'} now included with "${nameOf(d, id)}"`);
+      }
+    }
+  }
+  state.set({ ids: next, ticked: next.size > 0 && (cur.ticked || multiVia(how)) });
 }
 
 /** A tick box: toggle this item without clearing the rest. */
@@ -61,9 +117,12 @@ export function tickNode(id: string): void {
  * result of a paste, copy or drop, which shows the bar only when it is two or more items.
  */
 export function selectOnly(ids: string[], via: SelectVia = 'action'): void {
-  const next = new Set(ids);
+  const next = withoutCovered(get(session)?.draft, ids);
   selectionNotice.set(null);
-  if (next.size > 0) clearTabSelection(); // one kind at a time
+  if (next.size > 0 && get(liveTabSelection).length > 0) {
+    clearTabSelection(); // one kind at a time
+    sayDropped('Tabs unticked');
+  }
   state.set({ ids: next, ticked: next.size > 0 && multiVia(via) });
 }
 
@@ -147,7 +206,9 @@ export function clearAllSelection(): void {
 function clearItemsForTabs(): void {
   selectionNotice.set(null);
   const cur = get(state);
+  const wasTicking = get(ticking);
   if (cur.ids.size > 0 || cur.ticked) state.set({ ids: new Set(), ticked: false });
+  if (wasTicking) sayDropped('Tiles and folders unticked');
 }
 
 /** The ticked tabs still in the session draft, in the tab strip's order (an Undo that removes one drops it). */
@@ -158,6 +219,25 @@ export const liveTabSelection: Readable<string[]> = derived([tabState, session],
 
 /** Tabs are ticked: every tab's tick box and the selection bar (with the tabs' actions) show. */
 export const tabTicking: Readable<boolean> = derived(liveTabSelection, (l) => l.length > 0);
+
+/**
+ * The tiles and folders inside a selected (ticked) folder, at any depth (Task 130 part B): they show no tick box of
+ * their own (the folder's highlight covers them), so the ticks you can see are exactly what is counted.
+ */
+export const coveredNodes: Readable<Set<string>> = derived([liveSelection, session], ([live, s]) => {
+  const out = new Set<string>();
+  if (!s || live.length === 0) return out;
+  const ticked = new Set(live);
+  const walk = (list: LayoutNode[] | undefined, inside: boolean) => {
+    for (const n of list ?? []) {
+      if (!n) continue;
+      if (inside) out.add(n.id);
+      if (n.kind === 'folder') walk(n.content?.children, inside || ticked.has(n.id));
+    }
+  };
+  for (const t of s.draft.tabs ?? []) walk(t.root?.children, false);
+  return out;
+});
 
 // A selection never outlives its session (or follows it to another dashboard).
 let heldDashboard: string | null = null;

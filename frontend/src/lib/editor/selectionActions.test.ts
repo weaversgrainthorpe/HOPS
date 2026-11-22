@@ -891,16 +891,16 @@ describe('selectAllIn', () => {
     await tick();
     await tick();
     expect(screen.getByRole('status').textContent).toBe(
-      '1 ticked. Ticked 1 tile in "G"; it isn\'t shown (inside a folder that isn\'t open).'
+      '1 tile ticked. Ticked 1 tile in "G"; it isn\'t shown (inside a folder that isn\'t open).'
     );
     expect(get(selectionNotice)).toBeNull();
   });
 
-  it('bar shows N selected', async () => {
+  it('the ticked row says what is ticked, by kind', async () => {
     render(SelectionBar);
     selectAllIn({ tabId: 'tab', folderId: 'F' });
     await tick();
     const bar = screen.getByRole('toolbar', { name: 'Ticked items' });
-    expect(within(bar).getByText('3 ticked')).toBeInTheDocument();
+    expect(within(bar).getByText('2 tiles and 1 folder ticked (with the 1 tile in it)')).toBeInTheDocument();
   });
 });

@@ -1056,8 +1056,9 @@ test.describe('every tick box: a whole 24 px badge, never clipped or covered, to
         expect(cells.length, 'folders open in place on cells were drawn').toBeGreaterThan(0);
         for (const c of cells) expect(Math.abs(c - cell), `the cells are about ${cell} px (${c})`).toBeLessThanOrEqual(1.5);
       }
-      // Multi-select on (every badge shows): tick the first item.
-      const first = page.locator('.tab-canvas [data-node-id] > [data-tick-box]').first();
+      // Multi-select on (every badge shows): tick the first tile. A tile, never a folder: a ticked folder's items show
+      // no badge of their own (Task 130 part B), and every badge is checked here.
+      const first = page.locator('.tab-canvas .cell[data-node-id] > [data-tick-box]').first();
       await first.locator('..').hover({ position: { x: 30, y: 30 } });
       await first.click();
       await expect(first).toHaveAttribute('aria-checked', 'true');

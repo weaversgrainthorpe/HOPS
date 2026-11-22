@@ -189,7 +189,7 @@
               <Icon icon="mdi:checkbox-marked-circle-outline" width="24" />
               <div>
                 <strong>Tick several at once</strong>
-                <p>Tick tiles, folders or tabs with their tick boxes (or Ctrl-click them), then use the row that appears in the editing bar at the bottom, above its usual buttons: Delete, Make a folder, Move or copy to…, Size ▾ and Status checks ▾. Press Esc, or Untick all (Esc), to untick everything.</p>
+                <p>Tick tiles, folders or tabs with their tick boxes (or Ctrl-click them), then use the row that appears in the editing bar at the bottom, above its usual buttons: Delete, Make a folder, Move or copy to…, Size ▾ and Status checks ▾. A ticked folder takes everything in it along, so what is inside shows no tick of its own. Press Esc, or Untick all (Esc), to untick everything.</p>
               </div>
             </div>
             <div class="feature">

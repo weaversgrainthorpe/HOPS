@@ -3,7 +3,7 @@
   import { tick, untrack } from 'svelte';
   import { refusedWhileBusy, session } from '$lib/stores/editSession';
   import { clearSelection, clearTabSelection, liveSelection, liveTabSelection, selectionNotice, tabTicking, ticking } from '$lib/stores/nodeSelection';
-  import { selectionTargets } from '$lib/editor/selection';
+  import { selectionTargets, tabsTickedWords, tickedWords } from '$lib/editor/selection';
   import {
     actionTitle, focusFirstItem, runSelectionAction, selectionActions, tabSelectionActions, type SelectionAction, type SelectionChoice
   } from '$lib/editor/selectionActions';
@@ -38,10 +38,13 @@
   const shown = $derived($ticking || tabMode || !!cutText);
   const cutMode = $derived(!$ticking && !tabMode && !!cutText);
   const tabCount = $derived($liveTabSelection.length);
-  const tabCountText = $derived(`${tabCount} ${tabCount === 1 ? 'tab' : 'tabs'} ticked`);
+  const tabCountText = $derived(tabsTickedWords(tabCount));
 
-  /** What the actions act on: an item inside a ticked folder goes with it and counts once. */
+  /** What the actions act on: an item inside a ticked folder goes with it (it is never ticked beside it). */
   const targets = $derived($session ? selectionTargets($session.draft, $liveSelection) : []);
+  /** What is ticked, by kind ("2 tiles and 1 folder ticked (with the 2 tiles in it)"): exactly the ticks shown. */
+  const itemCountText = $derived($session ? tickedWords($session.draft, $liveSelection) : `${targets.length} ticked`);
+  const countText = $derived(tabMode ? tabCountText : itemCountText);
 
   // One live region, always in the page (a region that appears already filled is not read out):
   // it says the count as the row opens and changes, and "All unticked" as it closes.
@@ -50,20 +53,22 @@
   $effect(() => {
     const on = $ticking;
     const tabs = tabMode;
-    const n = targets.length;
+    const words = itemCountText;
     const cut = cutText;
-    if (on) announce = `${n} ticked`;
+    if (on) announce = words;
     else if (tabs) announce = tabCountText;
     else if (cut) announce = cut;
     else if (wasTicking) announce = 'All unticked';
     wasTicking = on || tabs;
   });
-  // A note for what the count can't say (Select all ticked items that aren't drawn): read out with it.
+  // A note for what the count can't say (Select all ticked items that aren't drawn; ticks dropped because tabs and
+  // items are ticked apart, or because a ticked folder now includes them): read out with the count.
   $effect(() => {
     const note = $selectionNotice;
     if (!note) return;
     untrack(() => {
-      announce = `${targets.length} ticked. ${note}`;
+      const said = /[.!?]$/.test(note) ? note : `${note}.`;
+      announce = $ticking || tabMode ? `${countText}. ${said}` : said;
       selectionNotice.set(null);
     });
   });
@@ -324,7 +329,7 @@
   <!-- svelte-ignore a11y_interactive_supports_focus -->
   <div class="selection-bar" role="toolbar" aria-label="Ticked items" use:roving onkeydown={onBarKey}>
     {#if !cutMode}
-      <span class="count" data-ticked-count>{tabMode ? tabCountText : `${targets.length} ticked`}</span>
+      <span class="count" data-ticked-count>{countText}</span>
     {/if}
     <div class="strip">
       <div class="row" use:overflowMarks>

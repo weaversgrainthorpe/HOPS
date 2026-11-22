@@ -163,11 +163,20 @@ test('1024 px, edit mode, folders open 8 levels deep: whole badges that never me
 	await settled(bar);
 	const tick = page.locator(`[data-node-id="${p}-L8"] > [data-tick-box]`).first();
 	await expect(tick).toHaveAttribute('aria-checked', 'false');
-	// Tick the box (Level 0) with its badge: multi-select is on, so every badge shows.
+	// Tick the box (Level 0) with its badge: what is inside it shows no badge of its own while it is ticked (Task 130
+	// part B: only what you ticked shows a tick). Untick it: every level's badge is back, unticked.
 	const outer = page.locator(`[data-node-id="${p}-L0"] > [data-tick-box]`).first();
 	await page.locator(`[data-folder-bar="${p}-L0"]`).hover();
 	await outer.click();
 	await expect(outer).toHaveAttribute('aria-checked', 'true');
+	for (let d = 1; d <= 8; d++) await expect(page.locator(`[data-node-id="${p}-L${d}"] > [data-tick-box]`)).toHaveCount(0);
+	await outer.click();
+	await expect(outer).toHaveAttribute('aria-checked', 'false');
+	await expect(tick).toHaveAttribute('aria-checked', 'false');
+	// Tick the deepest level (Level 8) with its badge: multi-select is on, so every badge shows (its folders' too).
+	await bar.hover();
+	await tick.click();
+	await expect(tick).toHaveAttribute('aria-checked', 'true');
 	// Every level's badge: 24 x 24, whole and on top (it is what lies at its centre and 8 px round it), and no two meet
 	// (each level settles a frame after the one it is in).
 	await expect.poll(() => page.evaluate((pre) => {
@@ -188,7 +197,10 @@ test('1024 px, edit mode, folders open 8 levels deep: whole badges that never me
 		return out;
 	}, p), { message: 'every level\'s badge is whole, on top, and meets no other', timeout: 5_000 }).toEqual([]);
 
-	// Its menu (from the keyboard: the menu key on its name), Tick: the folder is ticked, as its tick box would.
+	// Untick it with its badge (multi-select ends), then its menu (from the keyboard: the menu key on its name), Tick:
+	// the folder is ticked, as its tick box would.
+	await tick.click();
+	await expect(tick).toHaveAttribute('aria-checked', 'false');
 	await bar.locator('.title-close').first().focus();
 	await page.keyboard.press('Shift+F10');
 	const menu = page.getByRole('menu');
@@ -199,7 +211,7 @@ test('1024 px, edit mode, folders open 8 levels deep: whole badges that never me
 	// Again: Untick takes it out.
 	await bar.click({ button: 'right', position: { x: 60, y: 4 } });
 	await expect(menu).toBeVisible();
-	// (The box is ticked too, so this is the group's menu: "Untick Level 8".)
+	// ("Untick", or "Untick Level 8" on a group's menu.)
 	await menu.getByRole('menuitem', { name: /^Untick( Level 8)?$/ }).click();
 	await expect(tick).toHaveAttribute('aria-checked', 'false');
 });
