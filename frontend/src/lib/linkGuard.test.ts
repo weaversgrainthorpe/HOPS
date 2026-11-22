@@ -89,8 +89,7 @@ describe('linkGuard: one link look (rulebook 1)', () => {
       'lib/components/admin/BackupsPanel.svelte': 1, // Download (a server file: an <a download>, rulebook 57)
       'routes/+page.svelte': 1, // Open <dashboard>
       'routes/[dashboard]/+page.svelte': 1, // Go home (a missing dashboard's way onwards)
-      'routes/add/+page.svelte': 1, // Open the dashboard
-      'routes/settings/discovery/[id]/+page.svelte': 1 // Open (a result's address)
+      'routes/add/+page.svelte': 1 // Open the dashboard
     };
     const found: Record<string, number> = {};
     const unmarked: string[] = [];

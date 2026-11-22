@@ -49,15 +49,48 @@ beforeEach(() => {
 });
 
 describe('discovery results', () => {
-  it('discovery open link is not rendered for an unsafe draft url', async () => {
+  it('the open icon sits inside the Tile address box: a link for a safe address, disabled for a bad one', async () => {
     const { container } = render(Page);
     await waitFor(() => expect(container.querySelectorAll('tr').length).toBeGreaterThan(3));
+    // Never a link that runs script.
     const links = Array.from(container.querySelectorAll('a.open-link'));
     expect(links.some((a) => (a.getAttribute('href') ?? '').toLowerCase().startsWith('javascript:'))).toBe(false);
     expect(links.map((a) => a.getAttribute('href'))).toEqual(['http://10.0.0.5:80/']);
-    // Task 51: Open has its word too, and its tip says "address", never "URL".
-    expect(links[0].textContent?.trim()).toBe('Open');
+    // It sits inside the address box's wrapper, in a new tab, and says which row it opens.
+    expect(links[0].closest('.input-with-icon')?.querySelector('input')).toHaveValue('http://10.0.0.5:80/');
+    expect(links[0]).toHaveAttribute('target', '_blank');
+    expect(links[0]).toHaveAttribute('aria-label', 'Open svc-r2 in a new tab');
     expect(links[0]).toHaveAttribute('title', 'Open this address in a new tab');
+    // 'javascript:' is never a link (it gets the Copy icon); 'http://' is no address at all: a disabled icon says why.
+    const off = Array.from(container.querySelectorAll<HTMLButtonElement>('button.open-link'));
+    expect(off.map((b) => b.disabled)).toEqual([true]);
+    expect(off[0]).toHaveAttribute('title', 'Not a web address HOPS can open');
+    expect(off[0].closest('.input-with-icon')).not.toBeNull();
+  });
+
+  it('the old Open button is gone from the actions line', async () => {
+    const { container } = render(Page);
+    await waitFor(() => expect(container.querySelectorAll('tr').length).toBeGreaterThan(3));
+    for (const line of Array.from(container.querySelectorAll('.row-actions'))) {
+      expect(line.querySelector('a, .open-link')).toBeNull();
+      expect(line.textContent).not.toMatch(/\bOpen\b|\bCopy\b/);
+    }
+  });
+
+  it('a non-web address shows the Copy icon in the box, which copies it', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    m.getScan.mockResolvedValue({
+      scan: { id: 's1', createdAt: '2026-11-12T10:00:00Z', cidr: '10.0.0.0/24', intensity: 'normal', state: 'complete', progressTotal: 1, progressDone: 1 },
+      results: [result('r1', 'postgres://10.0.0.5:5432')],
+      recentHosts: [], phase: '', warnings: [],
+    });
+    const { container } = render(Page);
+    const btn = await screen.findByRole('button', { name: 'Copy the address of svc-r1' });
+    expect(btn.closest('.input-with-icon')).not.toBeNull();
+    expect(container.querySelector('.row-actions')?.contains(btn)).toBe(false);
+    await fireEvent.click(btn);
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith('postgres://10.0.0.5:5432'));
   });
 });
 

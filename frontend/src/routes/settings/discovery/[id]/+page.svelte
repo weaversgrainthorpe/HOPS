@@ -1,6 +1,7 @@
 <script lang="ts">
   import { formatDate, dateStyle, isKnownTime } from '$lib/utils/dateTime';
   import ProgressBar from '$lib/components/shared/ProgressBar.svelte';
+  import InputWithIcon from '$lib/components/shared/InputWithIcon.svelte';
   import CopyButton from '$lib/components/shared/CopyButton.svelte';
   import BackLink from '$lib/components/shared/BackLink.svelte';
   import { pageTitleOverride } from '$lib/settings/settingsPages';
@@ -1211,26 +1212,20 @@
                 {/if}
               </td>
               <td>
-                <input
+                <InputWithIcon
                   class="inline-input mono"
-                  type="text"
+                  ariaLabel={`Tile address for ${rowName}`}
                   bind:value={urlDrafts[r.id]}
                   onblur={() => persistCurateState(r)}
                   disabled={isPromoted}
-                />
-              </td>
-            </tr>
-            <tr class="actions-line">
-              <td colspan={diff?.comparable ? 9 : 8}>
-                <!-- Copy or Open first, then Create detector, then Edit…; left-aligned, wrapping.
-                     Names say which result each button belongs to. -->
-                <div class="row-actions" role="group" aria-label={`Actions for ${rowName}`}>
+                >
                   {#if isCopyOnlyURL(addr)}
                     <CopyButton
                       text={addr}
                       what="address"
                       pronoun="the address field"
-                      class="copy-btn"
+                      iconOnly
+                      class="field-icon"
                       ariaLabel={`Copy the address of ${rowName}`}
                       title="Copy the address, to paste into the program that opens it"
                     />
@@ -1239,14 +1234,26 @@
                       href={addr}
                       target="_blank"
                       rel="noopener noreferrer"
-                      class="btn btn-secondary btn-sm open-link"
+                      class="field-icon open-link"
                       aria-label={`Open ${rowName} in a new tab`}
                       title="Open this address in a new tab"
                     >
                       <Icon icon="mdi:open-in-new" width="16" />
-                      Open
                     </a>
+                  {:else}
+                    <button type="button" class="field-icon open-link" disabled aria-label={`Open ${rowName} in a new tab`} title="Not a web address HOPS can open">
+                      <Icon icon="mdi:open-in-new" width="16" />
+                    </button>
                   {/if}
+                </InputWithIcon>
+              </td>
+            </tr>
+            {#if !isPromoted}
+            <tr class="actions-line">
+              <td colspan={diff?.comparable ? 9 : 8}>
+                <!-- Create detector, then Edit…; left-aligned, wrapping. (Open and Copy sit inside the Tile address box.)
+                     Names say which result each button belongs to. -->
+                <div class="row-actions" role="group" aria-label={`Actions for ${rowName}`}>
                   {#if canBootstrapDetector(r) && !isPromoted}
                     <ActionButton
                       action="create"
@@ -1264,6 +1271,7 @@
                 </div>
               </td>
             </tr>
+            {/if}
           </tbody>
         {/each}
       </table></div>
@@ -1377,10 +1385,6 @@
     table.results th, table.results td { padding: 0.5rem 0.4rem; }
     .inline-input { min-width: 7rem; }
   }
-  .open-link {
-    white-space: nowrap;
-  }
-
   .inline-input {
     width: 100%;
     padding: 0.2rem 0.4rem;

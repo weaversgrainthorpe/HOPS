@@ -386,6 +386,9 @@ background picker and message in HOPS look and read the same.
   TP-Link in its footer is named like any other unknown site.
 - **OPNsense is recognised on any port.** An OPNsense sign-in page on a port
   such as 8443 is named *OPNsense* (Network), not just an unknown site.
+- **Open sits inside the Tile address box on scan results.** The small open
+  icon at the right end of the box opens the address in a new tab (a copy icon
+  stands there for addresses a browser can't open), instead of a button below.
 - **No more "This site's icon couldn't be read."** on scan results and in
   Diagnostics. A site with no icon is normal: its row shows a plain
   placeholder that says "This site has no icon" when you point at it.

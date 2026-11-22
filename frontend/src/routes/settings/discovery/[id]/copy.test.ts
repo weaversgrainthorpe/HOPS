@@ -45,13 +45,12 @@ describe('discovery copy-only address', () => {
   it('copies with copyText and says "Copied the address"', async () => {
     const { container } = render(Page);
     const btn = await waitFor(() => {
-      const b = container.querySelector<HTMLButtonElement>('button.copy-btn');
+      const b = container.querySelector<HTMLButtonElement>('.input-with-icon button.field-icon');
       expect(b).toBeTruthy();
       return b!;
     });
-    // Task 51 (owner): a visible "Copy" word beside the icon, sized like the row buttons, and the tip says "address".
-    expect(btn.textContent?.trim()).toBe('Copy');
-    expect(btn).toHaveClass('btn-secondary', 'btn-sm');
+    // Task 131 (owner): the copy icon sits inside the Tile address box (no word), and the tip says "address".
+    expect(btn.textContent?.trim()).toBe('');
     expect(btn).toHaveAttribute('title', 'Copy the address, to paste into the program that opens it');
     await fireEvent.click(btn);
     await waitFor(() => expect(copyText).toHaveBeenCalledWith('postgres://10.0.0.5:5432'));
@@ -61,7 +60,7 @@ describe('discovery copy-only address', () => {
     copyText.mockRejectedValue(new Error('the browser refused'));
     const { container } = render(Page);
     const btn = await waitFor(() => {
-      const b = container.querySelector<HTMLButtonElement>('button.copy-btn');
+      const b = container.querySelector<HTMLButtonElement>('.input-with-icon button.field-icon');
       expect(b).toBeTruthy();
       return b!;
     });
@@ -71,7 +70,7 @@ describe('discovery copy-only address', () => {
     );
   });
 
-  it('Task 51 fix round 2: the actions are a full-width line under their result, Copy first; ticking marks both lines', async () => {
+  it('Task 51 fix round 2 / Task 131: the actions are a full-width line under their result, with no Copy or Open (those sit in the address box); ticking marks both lines', async () => {
     const { container } = render(Page);
     const group = await waitFor(() => {
       const g = container.querySelector<HTMLElement>('tbody.result[data-result-id="r1"]');
@@ -84,9 +83,9 @@ describe('discovery copy-only address', () => {
     const cell = lines[1].querySelector('td')!;
     const headers = container.querySelectorAll('table.results thead th').length;
     expect(Number(cell.getAttribute('colspan'))).toBe(headers);
-    const buttons = Array.from(cell.querySelectorAll('button, a'));
-    expect(buttons[0]).toHaveClass('copy-btn');
-    expect(buttons[0]).toHaveAttribute('aria-label', 'Copy the address of db');
+    expect(cell.querySelector('.field-icon, [data-action="copy"], a')).toBeNull();
+    const inBox = lines[0].querySelector('.input-with-icon button.field-icon');
+    expect(inBox).toHaveAttribute('aria-label', 'Copy the address of db');
     expect(container.querySelector('table.results thead')?.textContent).not.toContain('Actions');
     const box = lines[0].querySelector<HTMLInputElement>('input[type="checkbox"]')!;
     const was = box.checked;
