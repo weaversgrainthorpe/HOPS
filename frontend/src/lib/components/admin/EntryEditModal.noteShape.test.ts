@@ -1,5 +1,5 @@
-// Task 108: a note's dialog has a Look picker, as the folder dialog's: Plain and the six note shapes, each a
-// radio named by its label with a live preview. Plain is saved as no shape; a link tile never has one. A wide
+// Task 108: a note's dialog has a Look picker, as the folder dialog's: Rounded (Task 134; stored `plain`) and the
+// six note shapes, each a radio named by its label with a live preview. Rounded is saved as no shape; a link tile never has one. A wide
 // note's dialog says what its Size does.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/svelte';
@@ -17,19 +17,19 @@ function open(e: Entry) {
   return onSave;
 }
 const save = () => fireEvent.click(screen.getByRole('button', { name: /^Save/ }));
-const LABELS = ['Plain', 'Speech bubble', 'Thought bubble', 'Sticky note', 'Pinned note', 'Taped note', 'Index card'];
+const LABELS = ['Rounded', 'Speech bubble', 'Thought bubble', 'Sticky note', 'Pinned note', 'Taped note', 'Index card'];
 
 beforeEach(() => editMode.set(true));
 afterEach(() => editMode.set(false));
 
 describe('the note Look picker', () => {
-  it('lists Plain and the six shapes, each with a preview; Plain is picked for a note with none', async () => {
+  it('lists Rounded and the six shapes, each with a preview; Rounded is picked for a note with none', async () => {
     open(note);
     await tick();
     const group = screen.getByRole('radiogroup', { name: 'Look' });
     const radios = [...group.querySelectorAll('input[type="radio"]')] as HTMLInputElement[];
     expect(radios.map((r) => r.closest('label')!.textContent!.trim())).toEqual(LABELS);
-    expect((screen.getByRole('radio', { name: 'Plain' }) as HTMLInputElement).checked).toBe(true);
+    expect((screen.getByRole('radio', { name: 'Rounded' }) as HTMLInputElement).checked).toBe(true);
     for (const shape of ['plain', 'speech', 'thought', 'sticky', 'pinned', 'taped', 'index-card']) {
       expect(group.querySelector(`[data-note-preview="${shape}"]`), shape).not.toBeNull();
     }
@@ -44,11 +44,11 @@ describe('the note Look picker', () => {
     expect(onSave).toHaveBeenCalledTimes(1);
     expect(onSave.mock.calls[0][0].shape).toBe('speech');
   });
-  it('a stored shape is picked when the dialog opens; Plain saves no shape', async () => {
+  it('a stored shape is picked when the dialog opens; Rounded saves no shape', async () => {
     const onSave = open({ ...note, shape: 'taped' });
     await tick();
     expect((screen.getByRole('radio', { name: 'Taped note' }) as HTMLInputElement).checked).toBe(true);
-    await fireEvent.click(screen.getByRole('radio', { name: 'Plain' }));
+    await fireEvent.click(screen.getByRole('radio', { name: 'Rounded' }));
     await save();
     const saved = onSave.mock.calls[0][0];
     expect('shape' in saved ? saved.shape : undefined).toBeUndefined();

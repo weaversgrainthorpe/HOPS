@@ -75,7 +75,7 @@ export interface Entry {
    * colour of its own shows the theme's text.
    */
   textColor?: 'auto' | 'light' | 'dark';
-  /** A note's shape (Task 108; notes only, the server refuses it on any other tile). Missing = Plain. */
+  /** A note's shape (Task 108; notes only, the server refuses it on any other tile). Missing = Rounded (`plain`). */
   shape?: NoteShape;
   /**
    * A Pinned note's pin, its colour (push, round and flat pins; a colour as `color` has it) and a Thumbtack's

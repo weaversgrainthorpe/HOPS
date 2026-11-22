@@ -40,7 +40,7 @@ export interface TileNode extends Entry {
 export type FolderShape =
   | 'rounded' | 'simple-tab' | 'folder-flat' | 'folder-paper' | 'folder-outline' | 'folder-cartoon' | 'folder-open';
 /**
- * A note tile's look (Task 108): Plain (today's look, the default; missing = Plain), Speech bubble, Thought
+ * A note tile's look (Task 108): Rounded (stored as `plain`, Task 134: the Rounded folder's box; the default; missing = Rounded), Speech bubble, Thought
  * bubble, Sticky note, Pinned note, Taped note or Index card. Only ever one of these names
  * (geometry.NOTE_SHAPES; the server refuses anything else, and a shape on any other tile), never markup.
  */

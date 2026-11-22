@@ -2,7 +2,7 @@
   /**
    * THE note shape (Task 108): one component draws a note's look — Speech bubble, Thought bubble, Sticky
    * note, Pinned note, Taped note or Index card — behind the note's real text (z-index -1 in the tile's
-   * stacking context), and the dialog's previews. Decoration only (aria-hidden). Plain draws nothing: it is
+   * stacking context), and the dialog's previews. Decoration only (aria-hidden). Rounded (`plain`) draws nothing: it is
    * the tile's own surface.
    *  - Static SVG paths from noteShapePaths.noteShapeParts, sized to the note's real box (measured by the
    *    canvas's one ResizeObserver, as folder shapes are; a given size in the previews). No images, no

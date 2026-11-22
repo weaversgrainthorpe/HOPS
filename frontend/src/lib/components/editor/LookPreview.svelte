@@ -77,7 +77,7 @@
     height: 56px;
   }
   .look-shape.rounded {
-    border-radius: 0.5rem;
+    border-radius: var(--rounded-radius);
   }
   .look-shape.rounded.edged {
     box-shadow: 0 0 0 1.5px var(--edge);

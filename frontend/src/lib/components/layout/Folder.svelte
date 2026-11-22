@@ -1526,8 +1526,9 @@
     flex-direction: column;
     min-width: 0;
     min-height: 0;
+    /* The Rounded look's corner and edge, shared with a Rounded note (Entry.svelte, Task 134). */
     border: 1px solid var(--border);
-    border-radius: 0.5rem;
+    border-radius: var(--rounded-radius);
     isolation: isolate;
   }
   /* geometry.FOLDER_CHROME: a 40px bar, 8px body padding, 1px border; PAGE_BAR_PX: a 32px bar. */

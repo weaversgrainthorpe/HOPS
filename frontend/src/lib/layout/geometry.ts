@@ -423,14 +423,14 @@ export function hasTab(shape: unknown): boolean {
 
 // ---------------------------------------------------------------- note tiles (Task 108)
 
-/** The note looks, in the picker's order: Plain first (the default). Twin of configdoc.NoteShapes. */
+/** The note looks, in the picker's order: Rounded (`plain`) first (the default). Twin of configdoc.NoteShapes. */
 export const NOTE_SHAPES: readonly NoteShape[] = ['plain', 'speech', 'thought', 'sticky', 'pinned', 'taped', 'index-card'];
 
 export function isNoteShape(v: unknown): v is NoteShape {
   return typeof v === 'string' && (NOTE_SHAPES as readonly string[]).includes(v);
 }
 /**
- * The shape a note is drawn as: its own, or Plain when missing or unknown. Never a conversion of stored
+ * The shape a note is drawn as: its own, or Rounded (`plain`) when missing or unknown. Never a conversion of stored
  * data: the server refuses an unknown shape (and a shape on any other tile).
  */
 export function noteShapeOf(v: unknown): NoteShape {

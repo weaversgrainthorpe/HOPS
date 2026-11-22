@@ -199,7 +199,7 @@ background picker and message in HOPS look and read the same.
   and a folder never refuses a drop for lack of room.
 - **Wide notes, and notes with shapes.** In edit mode, drag a note's right
   edge to make it wider, up to the whole row; its height follows its text.
-  A note's dialog has a **Look**: *Plain*, *Speech bubble*, *Thought
+  A note's dialog has a **Look**: *Rounded*, *Speech bubble*, *Thought
   bubble*, *Sticky note*, *Pinned note*, *Taped note* or *Index card*.
   A pinned note can have a push pin, a round pin or a flat pin in any
   colour, or a brass or silver thumbtack; a taped note's tape can go across

@@ -6,7 +6,7 @@
  *
  * Pure: NoteShape.svelte draws these parts; noteFit.noteFitRows uses the same `inset` to work out how tall a
  * wide note must be for its text, so the drawing and the height never disagree. No images, no filters, no
- * animation (works offline and on a Pi Zero). Plain draws nothing here: it is the tile's own surface.
+ * animation (works offline and on a Pi Zero). Rounded (`plain`) draws nothing here: it is the tile's own surface.
  */
 import { cornerHandleFit, TICK_BADGE_END_PX, TICK_OUT_Y_PX } from '$lib/editor/handleFit';
 import type { NoteShape } from '$lib/types/layout';
@@ -42,7 +42,7 @@ export interface NoteInset {
 
 export interface NoteParts {
   shape: NoteShape;
-  /** The paper (or bubble) outline, filled with the note's colour at its opacity and edged. Empty for Plain. */
+  /** The paper (or bubble) outline, filled with the note's colour at its opacity and edged. Empty for Rounded (`plain`). */
   paper: string;
   /** A soft shadow under the paper (Sticky note), drawn first. */
   shadow?: string;

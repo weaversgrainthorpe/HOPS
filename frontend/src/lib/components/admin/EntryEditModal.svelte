@@ -87,11 +87,11 @@
   // Form state initialized from props (intentionally captures initial values)
   // svelte-ignore state_referenced_locally
   let editedEntry = $state<Entry>({ ...entry });
-  // A note's look (Task 108): Plain (stored as no shape) or one of the note shapes. Saved with the dialog.
+  // A note's look (Task 108): Rounded (Task 134; stored as no shape, value `plain`) or one of the note shapes. Saved with the dialog.
   // svelte-ignore state_referenced_locally
   let noteShape = $state<NoteShape>(noteShapeOf(entry.shape));
   const NOTE_SHAPE_LABELS: Record<NoteShape, string> = {
-    plain: 'Plain', speech: 'Speech bubble', thought: 'Thought bubble', sticky: 'Sticky note',
+    plain: 'Rounded', speech: 'Speech bubble', thought: 'Thought bubble', sticky: 'Sticky note',
     pinned: 'Pinned note', taped: 'Taped note', 'index-card': 'Index card'
   };
   // A Pinned note's pin and a Taped note's tape (Task 111). Kept whatever the shape, so switching away and
@@ -597,7 +597,7 @@
     // previous link form). A note's icon is its own (optional, batch T): kept.
     // No icon is stored only when chosen (missing = an icon, or the generic one); a note ignores it.
     if (isNote || !editedEntry.noIcon) editedEntry.noIcon = undefined;
-    // Only a note has a shape; Plain is stored as none (missing = Plain).
+    // Only a note has a shape; Rounded (`plain`) is stored as none (missing = Rounded).
     editedEntry.shape = isNote && noteShape !== 'plain' ? noteShape : undefined;
     // A note's pin and tape (Task 111): kept whatever its shape; the defaults are stored as no key.
     editedEntry.pin = isNote && notePin !== 'push' ? notePin : undefined;

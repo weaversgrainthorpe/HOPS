@@ -127,6 +127,9 @@
   --radius-xl: 0.75rem;
   --radius-2xl: 1rem;
   --radius-full: 9999px;
+  /* The Rounded look (Task 134): ONE corner for a Rounded folder (open or minimised) and a Rounded note
+     (stored as `plain`), with the same 1px var(--border) edge and no shadow, so the two can't drift apart. */
+  --rounded-radius: var(--radius-lg);
 
   /* Spacing - design tokens */
   --space-1: 0.25rem;

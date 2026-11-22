@@ -2,11 +2,12 @@
   /**
    * One note look's preview in the tile dialog's picker (Task 108), as the folder dialog's LookPreview: the
    * shape in the note's colour on the same light neutral card (PREVIEW_CARD), so every look reads whatever
-   * the colour. Plain is drawn as the plain tile surface. Decoration only (aria-hidden); the radio beside it
+   * the colour. Rounded (stored as `plain`) is drawn exactly as the folder dialog's Rounded preview (Task 134):
+   * the same corner, and the same edge only when the colour needs it on the card. Decoration only (aria-hidden); the radio beside it
    * is named by its label.
    */
   import NoteShapeView from '../layout/NoteShape.svelte';
-  import { PREVIEW_CARD, PREVIEW_EDGE } from './LookPreview.svelte';
+  import { PREVIEW_CARD, PREVIEW_EDGE, previewNeedsEdge } from './LookPreview.svelte';
   import { notePaperColour } from '$lib/layout/noteShapePaths';
   import { textColourOn } from '$lib/utils/colorContrast';
   import type { NotePin, NoteShape, NoteTape, PinMetal } from '$lib/types/layout';
@@ -32,12 +33,14 @@
   // own paper (sticky yellow, index-card white), else the theme's tile colour.
   const text = $derived(textColourOn(notePaperColour(shape, color), textColor));
   const paper = $derived(text.themed ? undefined : (text.fill ?? undefined));
+  // The folder's Rounded preview rule: an edge only when the colour is too close to the card (a themed one always).
+  const edged = $derived(shape === 'plain' && previewNeedsEdge(color, textColor));
 </script>
 
 <span class="look-card" data-note-preview={shape} style:background-color={PREVIEW_CARD} aria-hidden="true">
   <span class="look-shape" style:--edge={PREVIEW_EDGE}>
     {#if shape === 'plain'}
-      <span class="plain" style:background-color={paper}></span>
+      <span class="plain" class:edged style:background-color={paper}></span>
     {:else}
       <NoteShapeView {shape} {paper} widthPx={W} heightPx={H} headPx={14} linePx={9} {pin} {pinColor} {pinMetal} {tape} room={ROOM} />
     {/if}
@@ -69,9 +72,12 @@
     position: absolute;
     inset: 0;
     z-index: -1;
-    border-radius: 0.5rem;
+    border-radius: var(--rounded-radius);
     background: var(--bg-secondary);
-    box-shadow: inset 0 0 0 1px var(--edge);
+  }
+  /* LookPreview's .look-shape.rounded.edged, the same line. */
+  .plain.edged {
+    box-shadow: 0 0 0 1.5px var(--edge);
   }
   .lines {
     position: absolute;

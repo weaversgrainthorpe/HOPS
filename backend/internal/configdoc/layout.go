@@ -262,8 +262,8 @@ func FolderBoxFor(folder Obj, n, w int) (int, int) {
 // and import. Twin of the frontend's FolderShape union.
 var FolderShapes = []string{"rounded", "simple-tab", "folder-flat", "folder-paper", "folder-outline", "folder-cartoon", "folder-open"}
 
-// NoteShapes is the fixed list of note tile shapes (Task 108): Plain (the
-// default, today's look; absent means Plain), Speech bubble, Thought bubble,
+// NoteShapes is the fixed list of note tile shapes (Task 108): "plain",
+// labelled Rounded (Task 134; the default; absent means plain), Speech bubble, Thought bubble,
 // Sticky note, Pinned note, Taped note and Index card. Only a note tile may
 // have a shape; anything else is refused on save and import. Twin of the
 // frontend's NoteShape union (geometry.ts NOTE_SHAPES).

@@ -624,7 +624,7 @@ Windows Terminal) before SSH tiles open anything.
 | **Host**, **Port**, **User** | SSH | **Port** is 22 if left blank; **User** is optional. |
 | **Away host (optional)**, **Away port** | SSH | See [Home and away](#home-and-away). |
 | **Icon** | all | **Edit icon** (**Choose an icon** while there is none); see [Icons](#icons). **No icon** draws the tile as text only (below). Optional for a Note. |
-| **Look** | Note | The note's shape: *Plain* (default), *Speech bubble*, *Thought bubble*, *Sticky note*, *Pinned note*, *Taped note* or *Index card*; for a pinned note its pin and pin colour, for a taped note where its tape goes. See [Note tiles](#note-tiles). |
+| **Look** | Note | The note's shape: *Rounded* (default), *Speech bubble*, *Thought bubble*, *Sticky note*, *Pinned note*, *Taped note* or *Index card*; for a pinned note its pin and pin colour, for a taped note where its tape goes. See [Note tiles](#note-tiles). |
 | **Colour** › **Colour** | all | A swatch, **Custom**, or *None* for the theme's colour. On a Note this section is called **Note colour**: the note's own colour, not its pin's. |
 | **Colour** › **Background opacity** | all | Fades the tile's background only. |
 | **Colour** › **Text colour** | all | *Auto* (default), *Light*, *Dark*. See [Text colour](#text-colour). |
@@ -729,7 +729,7 @@ appears in the note's corner: click it to read all of the text.
 
 **Shapes.** Under **Look** in the note's dialog, pick how the note looks:
 
-- **Plain**: the normal tile (default);
+- **Rounded**: a rounded box, the same as a folder's Rounded look (default);
 - **Speech bubble**: a rounded box with a tail at the bottom left;
 - **Thought bubble**: a cloud with two small circles trailing below it;
 - **Sticky note**: yellow paper (or the note's colour) with a folded corner;

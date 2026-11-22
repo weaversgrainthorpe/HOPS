@@ -264,7 +264,7 @@ describe('a pin\'s shading follows its colour', () => {
 });
 
 describe('the dialog: Pin under Shape for a Pinned note, Tape for a Taped note', () => {
-  it('a Plain note shows neither; Pinned shows Pin and Pin colour; Taped shows Tape', async () => {
+  it('a Rounded note shows neither; Pinned shows Pin and Pin colour; Taped shows Tape', async () => {
     open(note);
     await tick();
     expect(screen.queryByRole('radiogroup', { name: 'Pin' })).toBeNull();

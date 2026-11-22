@@ -146,7 +146,7 @@
   // A wide note's icon sits before its heading (its text runs across the note); a square note with an icon
   // is drawn like a link tile.
   const wideNote = $derived(isNote && wide);
-  // A note's shape (Task 108): Plain (missing or unknown) is the tile's own surface; any other is drawn by
+  // A note's shape (Task 108): Rounded (`plain`, missing or unknown) is the tile's own surface; any other is drawn by
   // NoteShape behind the text, which keeps inside the shape's room (its inset) and padding.
   const noteShape = $derived(isNote ? noteShapeOf(entry.shape) : 'plain');
   const shaped = $derived(noteShape !== 'plain');
@@ -718,6 +718,20 @@
     box-shadow: none;
   }
 
+  /* A Rounded note (stored as `plain`, Task 134) is drawn exactly as a Rounded folder (Folder.svelte's
+     .folder): the shared --rounded-radius corner and a 1px var(--border) edge, coloured or not, which
+     doesn't change on hover (the folder's doesn't). A selected note's ring still follows .entry.selected. */
+  .entry-note:not(.shaped-note) {
+    border-radius: var(--rounded-radius);
+  }
+  .entry.entry-note:not(.shaped-note):not(.selected),
+  .entry.custom-color.entry-note:not(.shaped-note):not(.selected),
+  .entry.custom-color.entry-note:not(.shaped-note):not(.selected):hover {
+    border-color: var(--border);
+  }
+  .entry.custom-color.entry-note:not(.shaped-note):hover {
+    filter: none;
+  }
   /* A shaped note (Task 108): NoteShape draws its paper and edge, so the tile's own edge is hidden. The
      focus ring and the editor's selection ring still follow the tile's box. */
   .entry-note.shaped-note,
