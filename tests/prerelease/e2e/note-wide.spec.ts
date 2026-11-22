@@ -272,8 +272,8 @@ test('a note whose text does not fit says so: it fades out, and More… shows al
   expect(errors).toEqual([]);
 });
 
-// Task 110 (owner BN2), Task 120 (the corner badge): in edit mode a note's tick box sits in the same place on every
-// shape, with or without an icon, at every size and wide: a plain note's, the badge on its top-left corner (within
+// Task 110 (owner BN2), Task 120, Task 134 (inside the corner): in edit mode a note's tick box sits in the same place on every
+// shape, with or without an icon, at every size and wide: a Rounded note's, inside its top-left corner (within
 // 2 px, measured from the tile's outer box). Its edit handle too. Screenshots of every shape with the tick showing go
 // to design/feedback/task-110/.
 const SHAPES = ['plain', 'speech', 'thought', 'sticky', 'pinned', 'taped', 'index-card'];

@@ -51,21 +51,20 @@
   /**
    * The tick box on every tile and folder in edit mode: a round 24 px checkbox (HANDLE_MIN_PX, the same size
    * everywhere). On a tile of any type and size, a note of any shape and a folder (open on a tab, minimised, or open
-   * inside another folder) it is a badge on the item's top-left corner point, half outside it (placement "corner",
-   * handleFit's tickBadgeSpot: one rule, the same spot for every kind; Task 120, owner 2026-11-22). Nothing moves or
-   * shrinks for it, in view or edit mode; it may cover the first letter or two of a long name. On a dashboard tab it
-   * sits in its tab (placement "inline"). Shown while the item is hovered or holds focus, always on touch (coarse
-   * pointers), and on every item once multi-select is on (`ticking`). A click ticks or unticks the item without
-   * clearing the rest. Its pointerdown is left alone, so a press on it still drags the item; only its click (and
-   * double-click) stop here, so ticking never also selects only this item, opens a folder or edits.
+   * inside another folder) it sits INSIDE the item's top-left corner, a few px in from both edges (placement
+   * "corner", handleFit's tickBadgeSpot: one rule, the same spot for every kind; Task 134, owner 2026-11-22, revising
+   * Task 120's badge half outside the corner). It never reaches past its item, so it never touches the item above or
+   * left of it. Nothing moves or shrinks for it, in view or edit mode; it may cover the first letter or two of a long
+   * name. On a dashboard tab it sits in its tab (placement "inline"). Shown while the item is hovered or holds focus,
+   * always on touch (coarse pointers), and on every item once multi-select is on (`ticking`). A click ticks or unticks
+   * the item without clearing the rest. Its pointerdown is left alone, so a press on it still drags the item; only its
+   * click (and double-click) stop here, so ticking never also selects only this item, opens a folder or edits.
    *
-   * Never clipped or covered: where the tab's edge or a container clips the item's left or top edge (a folder open
-   * in place's body: its padding is thinner than the badge's overhang), or a folder open in place drawn above the
-   * item lies there, the badge moves in just enough to show in full. An unseen probe at the badge's own spot is
-   * watched (IntersectionObserver, rooted at the tab's top edge) for what is cut off; the badge itself is never
-   * watched, so moving it never feeds back. Inside a folder open in place on small cells, an item in its top-left
-   * cell would have its badge meet the folder's: it goes just below it. Beside a neighbour's resize grip it moves
-   * aside, so the grip stays whole to grab (fix round 1).
+   * Its inset follows the item's size (measured on the host, as the edit handle is) and corner radius. Two things
+   * still move it further in, so it never covers them: a neighbour's resize grip, which reaches 4 px over that
+   * folder's edge onto this item's corner (it moves aside the shorter way, so the grip stays whole to grab: Task 120
+   * fix round 1, review I2), and, inside a folder open in place on small cells, that folder's own badge (it goes just
+   * below it, so two badges never meet).
    *
    * No transition: it appears and disappears at once, whatever the Animations setting or reduced motion.
    */
@@ -79,7 +78,7 @@
     /** The item's name, for the accessible label "Select <name>". */
     name: string;
     checked: boolean;
-    /** corner: the badge on the host's top-left corner point (the host is positioned); inline: in the flow (a tab). */
+    /** corner: inside the host's top-left corner (the host is positioned); inline: in the flow (a tab). */
     placement?: 'corner' | 'inline';
     /**
      * What a click does (default: tick or untick item `id`). A tab's tick box ticks the tab (Task 18):
@@ -95,10 +94,11 @@
 
   const label = $derived(`Select ${name?.trim() ? name : 'Untitled'}`);
 
-  /** How far a clipping container (or an item drawn above this one) moves the badge in (px). */
-  let clip = $state({ x: 0, y: 0 });
-  const spot = $derived(tickBadgeSpot(clip.x, clip.y));
-  const base = tickBadgeSpot();
+  /** The host's layout size and its drawn corner's radius (px); unknown (0) until measured. */
+  let size = $state({ w: 0, h: 0, r: 0 });
+  /** How far a neighbour's grip (or the badge of the folder it is in) moves the badge further in (px). */
+  let move = $state({ x: 0, y: 0 });
+  const spot = $derived(tickBadgeSpot(size.w, size.h, size.r, move.x, move.y));
   /**
    * The host's own border (a folder's 1 px edge): an absolutely placed child is placed from inside it, so the spot
    * is counted from the outer edge, as for every other item.
@@ -111,75 +111,63 @@
   type Box = { left: number; top: number; right: number; bottom: number };
   const meets = (a: Box, b: Box) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0;
 
-  /**
-   * What lies beside the item that the badge must never cover (px to move it in, right and down):
-   *  - a folder open in place drawn above its siblings (raised over its parent's handles) left of or above it;
-   *  - a neighbour's resize grip (an open folder's corner, bottom or right grip, a wide note's grip: Task 120 fix
-   *    round 1, review I2), which reaches up to 4 px over the folder's edge, so onto this item's corner: the badge
-   *    moves aside, the shorter way (right past a grip to its left, down past one above it, whichever is less for a
-   *    corner grip), so the grip stays whole to grab.
-   */
-  function beside(host: HTMLElement, probe: DOMRect, x0: number, y0: number): { x: number; y: number } {
-    let x = x0, y = y0;
-    const hr = host.getBoundingClientRect();
-    const sibs = [...(host.parentElement?.children ?? [])].filter((e): e is HTMLElement => e !== host && e instanceof HTMLElement);
-    for (const sib of sibs) {
-      if (!sib.matches('.folder.inplace.at-max')) continue;
-      const r = sib.getBoundingClientRect();
-      const across = Math.min(r.bottom, probe.bottom) - Math.max(r.top, probe.top) > 0;
-      const down = Math.min(r.right, probe.right) - Math.max(r.left, probe.left) > 0;
-      if (across && r.right <= hr.left + 0.5 && r.right > probe.left) x = Math.max(x, r.right - probe.left);
-      if (down && r.bottom <= hr.top + 0.5 && r.bottom > probe.top) y = Math.max(y, r.bottom - probe.top);
-    }
-    const grips = sibs.flatMap((sib) => [...sib.querySelectorAll<HTMLElement>('.rh')]).map((g) => g.getBoundingClientRect()).filter((g) => g.width > 0);
-    for (let round = 0; round < 3; round++) {
-      let movedNow = false;
-      for (const g of grips) {
-        const b = { left: probe.left + x, top: probe.top + y, right: probe.left + x + TICK_BADGE_PX, bottom: probe.top + y + TICK_BADGE_PX };
-        if (!meets(b, g)) continue;
-        const fromLeft = g.left < hr.left, fromAbove = g.top < hr.top;
-        const dx = g.right + 1 - b.left, dy = g.bottom + 1 - b.top;
-        if (fromLeft && (!fromAbove || dx <= dy)) x += dx;
-        else y += dy;
-        movedNow = true;
-      }
-      if (!movedNow) break;
-    }
-    return { x, y };
+  /** The face whose corner the badge sits in: a tile's or minimised folder's face, else the host itself. */
+  function faceOf(host: HTMLElement): HTMLElement {
+    return host.querySelector<HTMLElement>(':scope > [data-item-face], :scope > * > [data-item-face]') ?? host;
   }
 
   /**
-   * Watch the probe (the badge's unmoved spot) for what cuts it off on the left and top: the tab's top edge (a badge
-   * kept inside the tab, clear of the tab strip and stuck bars above it) and any clipping container in it (a folder open in place's body).
+   * Keep the badge where it belongs (measure only; the write is returned, batched with every other badge's):
+   *  - its inset from the host's size and corner;
+   *  - aside from a neighbour's resize grip reaching onto its corner (the shorter way: right past a grip to its left,
+   *    down past one above it, whichever is less for a corner grip);
+   *  - below the badge of the folder open in place it is in, where the two would meet.
    */
-  function clipWatch(el: HTMLElement) {
-    if (typeof IntersectionObserver === 'undefined') return {};
-    const r2 = (v: number) => Math.max(0, Math.round(v * 100) / 100);
-    /** What the tab or a clipping container cuts off (the last IntersectionObserver answer). */
-    let cut = { x: 0, y: 0 };
+  function keepCorner(el: HTMLElement, on: boolean) {
+    if (!on) return {};
     const host0 = el.parentElement;
     const ancestor = host0?.parentElement?.closest<HTMLElement>('[data-node-id]') ?? null;
-    /** Measure (no writes), then return the write: batched with every other badge's (scheduleCheck). */
+    let ro: ResizeObserver | null = null;
     const check = (): (() => void) | null => {
       const host = el.parentElement;
       if (!host || !el.isConnected) return null;
       const border = { x: host.clientLeft, y: host.clientTop };
-      const probe = el.getBoundingClientRect();
-      let { x, y } = host ? beside(host, probe, cut.x, cut.y) : { x: cut.x, y: cut.y };
-      // The folder it is in (open in place, on small cells): where its own badge would meet that folder's, it goes
-      // just below it, so two badges never meet and each stays a whole 24 px target.
+      const r = parseFloat(getComputedStyle(faceOf(host)).borderTopLeftRadius) || 0;
+      const now = { w: host.offsetWidth, h: host.offsetHeight, r };
+      const base = tickBadgeSpot(now.w, now.h, now.r);
+      const hr = host.getBoundingClientRect();
+      const at = { left: hr.left + base.leftPx, top: hr.top + base.topPx };
+      let x = 0, y = 0;
+      const sibs = [...(host.parentElement?.children ?? [])].filter((e): e is HTMLElement => e !== host && e instanceof HTMLElement);
+      const grips = sibs.flatMap((sib) => [...sib.querySelectorAll<HTMLElement>('.rh')]).map((g) => g.getBoundingClientRect()).filter((g) => g.width > 0);
+      for (let round = 0; round < 3; round++) {
+        let movedNow = false;
+        for (const g of grips) {
+          const b = { left: at.left + x, top: at.top + y, right: at.left + x + TICK_BADGE_PX, bottom: at.top + y + TICK_BADGE_PX };
+          if (!meets(b, g)) continue;
+          const fromLeft = g.left < hr.left, fromAbove = g.top < hr.top;
+          const dx = g.right + 1 - b.left, dy = g.bottom + 1 - b.top;
+          if (fromLeft && (!fromAbove || dx <= dy)) x += dx;
+          else y += dy;
+          movedNow = true;
+        }
+        if (!movedNow) break;
+      }
       const outer = ancestor?.querySelector(':scope > [data-tick-box]');
       if (outer) {
         const o = outer.getBoundingClientRect();
-        const left = probe.left + x, top = probe.top + y;
-        if (o.width > 0 && Math.min(o.right, left + TICK_BADGE_PX) - Math.max(o.left, left) > 0 && o.bottom > top) y = o.bottom + 1 - probe.top;
+        const left = at.left + x, top = at.top + y;
+        if (o.width > 0 && Math.min(o.right, left + TICK_BADGE_PX) - Math.max(o.left, left) > 0 && o.bottom > top) y = o.bottom + 1 - at.top;
       }
+      const r2 = (v: number) => Math.max(0, Math.round(v * 100) / 100);
       x = r2(x);
       y = r2(y);
       return () => {
         if (border.x !== edge.x || border.y !== edge.y) edge = border;
-        if (x !== clip.x || y !== clip.y) {
-          clip = { x, y };
+        const resized = now.w !== size.w || now.h !== size.h || now.r !== size.r;
+        if (resized) size = now;
+        if (resized || x !== move.x || y !== move.y) {
+          move = { x, y };
           // Its own items' badges are checked against it again.
           host.dispatchEvent(new CustomEvent(MOVED));
         }
@@ -187,32 +175,21 @@
     };
     const again = () => scheduleCheck(check);
     ancestor?.addEventListener(MOVED, again);
-    // Checked again whenever it comes into view: the item hovered or focused, or ticking turned on (a folder that
-    // opened with a flourish settles without anything else saying so).
+    // Checked again whenever it comes into view: the item hovered or focused, or ticking turned on; and whenever the
+    // item is resized (as the edit handle is: EditHandle's fitCorner).
     host0?.addEventListener('pointerenter', again);
     host0?.addEventListener('focusin', again);
     const unTicking = ticking.subscribe(() => again());
-    // Rooted at the tab, its top edge only: a badge is kept inside the tab, clear of what is above it; its
-    // other edges have the page's own room round them. With no tab around it (none today), only its clipping
-    // containers count: the window's edges never do (review M3).
-    const root = el.closest('.tab-canvas');
-    const io = new IntersectionObserver(
-      (entries) => {
-        const e = entries[entries.length - 1];
-        // Wholly cut off (an item on a page not shown): nothing to show, keep the badge where it is.
-        if (!e || !e.isIntersecting || e.intersectionRect.width <= 0) return;
-        const b = e.boundingClientRect, r = e.intersectionRect;
-        cut = { x: r.left - b.left, y: r.top - b.top };
-        again();
-      },
-      { root, rootMargin: root ? '0px 100000px 100000px 100000px' : '100000px', threshold: Array.from({ length: 49 }, (_, i) => i / 48) }
-    );
-    io.observe(el);
-    // A folder next to it opened in place or closed (its container's items change): checked again.
+    if (host0 && typeof ResizeObserver !== 'undefined') {
+      ro = new ResizeObserver(again);
+      ro.observe(host0);
+    }
+    // A folder next to it opened or closed (its container's items change): its grips come or go.
     const unwatch = host0?.parentElement ? watchContainer(host0.parentElement, check) : () => {};
+    again();
     return {
       destroy: () => {
-        io.disconnect();
+        ro?.disconnect();
         unwatch();
         cancelCheck(check);
         ancestor?.removeEventListener(MOVED, again);
@@ -271,14 +248,10 @@
   style:left={placement === 'corner' ? `${spot.leftPx - edge.x}px` : undefined}
   style:top={placement === 'corner' ? `${spot.topPx - edge.y}px` : undefined}
   use:ownEvents={id}
+  use:keepCorner={placement === 'corner'}
 >
   {#if checked}<Icon icon="mdi:check-bold" width="82%" />{/if}
 </button>
-{#if placement === 'corner'}
-  <!-- The badge's unmoved spot, never seen or reached: what a container clips of it moves the badge in. -->
-  <span class="tick-probe" aria-hidden="true" data-tick-probe style:left="{base.leftPx - edge.x}px" style:top="{base.topPx - edge.y}px"
-    style:width="{TICK_BADGE_PX}px" style:height="{TICK_BADGE_PX}px" use:clipWatch></span>
-{/if}
 
 <style>
   .tick-box {
@@ -315,16 +288,10 @@
     outline: 2px solid var(--accent-solid);
     outline-offset: 2px;
   }
-  /* The badge on the item's top-left corner point (left and top: tickBadgeSpot). Above everything in its item, and
-     its item is drawn after the items left of and above it (reading order), so its half outside lies over them. */
+  /* Inside the item's top-left corner (left and top: tickBadgeSpot), above everything in its item. */
   .tick-box.corner {
     position: absolute;
     z-index: 7;
-  }
-  .tick-probe {
-    position: absolute;
-    visibility: hidden;
-    pointer-events: none;
   }
   /* Shown on the host's hover or keyboard focus (the host is the tick box's parent) — only the
      INNERMOST item's; on every item while multi-select is on; always on touch. */

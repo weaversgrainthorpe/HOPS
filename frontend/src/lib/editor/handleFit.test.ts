@@ -4,7 +4,7 @@
 // hangs outside the item (on touch a hung handle covered a neighbour's corner and took
 // its taps), with a mouse or on touch alike.
 import { describe, it, expect } from 'vitest';
-import { cornerHandleFit, HANDLE_MIN_PX, HANDLE_MAX_PX, HANDLE_RIGHT_MIN_PX, TICK_BADGE_END_PX, TICK_OUT_X_PX, TICK_OUT_Y_PX, TICK_BADGE_PX, tickBadgeSpot } from './handleFit';
+import { cornerHandleFit, HANDLE_MIN_PX, HANDLE_MAX_PX, TICK_BADGE_PX, TICK_INSET_MIN_PX, tickBadgeEnd, tickBadgeSpot, tickInset } from './handleFit';
 
 /** The handle's box in the item's own px (origin top-left). */
 function box(w: number, h: number) {
@@ -76,33 +76,60 @@ describe('cornerHandleFit: inside the corner, never over the centre', () => {
   });
 
   it('an unmeasured item (0 or NaN) gets the plain default, inside', () => {
-    expect(cornerHandleFit(0, 0)).toEqual({ sizePx: HANDLE_MAX_PX, offsetPx: 4, rightPx: HANDLE_RIGHT_MIN_PX });
-    expect(cornerHandleFit(NaN, 50)).toEqual({ sizePx: HANDLE_MAX_PX, offsetPx: 4, rightPx: HANDLE_RIGHT_MIN_PX });
+    expect(cornerHandleFit(0, 0)).toEqual({ sizePx: HANDLE_MAX_PX, offsetPx: 4, rightPx: 4 });
+    expect(cornerHandleFit(NaN, 50)).toEqual({ sizePx: HANDLE_MAX_PX, offsetPx: 4, rightPx: 4 });
   });
 });
 
-// Task 120: the tick box is a badge on the item's top-left corner point, half outside. The edit handle keeps clear
-// of the item's own badge and of the badge of a tile right next to it (tiles touch: the grid has no gap).
-describe('the edit handle and the tick box badges', () => {
-  it('the badge: 24 px, 5 px left of the item and 8 px above it, moved in only where a container clips', () => {
+// Task 134 (revising Task 120): the tick box sits INSIDE its item's top-left corner, a few px in from both edges, so
+// it never reaches a neighbour (tiles touch: the grid has no gap). The edit handle keeps clear of it.
+describe('the edit handle and the tick box', () => {
+  it('the badge: 24 px, inside the corner, the handle\'s inset mirrored (2–4 px), moved further in only when asked', () => {
     expect(TICK_BADGE_PX).toBe(24);
-    expect(tickBadgeSpot()).toEqual({ leftPx: -TICK_OUT_X_PX, topPx: -TICK_OUT_Y_PX });
-    expect(tickBadgeSpot(3, 8)).toEqual({ leftPx: 3 - TICK_OUT_X_PX, topPx: 0 });
-    expect(tickBadgeSpot(NaN, -2)).toEqual(tickBadgeSpot());
+    expect(tickBadgeSpot(100, 100)).toEqual({ leftPx: 4, topPx: 4 });
+    expect(tickBadgeSpot(64, 64)).toEqual({ leftPx: 3, topPx: 3 });
+    expect(tickBadgeSpot(52, 52)).toEqual({ leftPx: 2, topPx: 2 });
+    // Small at 1280 px (50 px): 1 px, so a 24 px handle in the top-right corner keeps a px clear of it.
+    expect(tickBadgeSpot(50, 50)).toEqual({ leftPx: 1, topPx: 1 });
+    expect(tickBadgeSpot(100, 100, 0, 3, 5)).toEqual({ leftPx: 7, topPx: 9 });
+    expect(tickBadgeSpot(100, 100, 0, NaN, -2)).toEqual(tickBadgeSpot(100, 100));
+    expect(tickBadgeSpot(NaN, 0)).toEqual({ leftPx: 4, topPx: 4 });
   });
 
-  it('every item 50 px and up: the handle is right of its own badge and clear of the right neighbour\'s badge', () => {
-    for (const [w, h] of sizes(50).filter(([, h]) => h >= 50)) {
-      const b = box(w, h);
-      expect(b.left, `${w}×${h}: clear of its own tick box`).toBeGreaterThan(TICK_BADGE_END_PX);
-      expect(b.rightPx, `${w}×${h}: clear of the next tile's tick box`).toBeGreaterThan(TICK_OUT_X_PX);
+  it('always wholly inside the item, never on its edge line, at every size', () => {
+    for (const [w, h] of sizes(26).filter(([, h]) => h >= 26)) {
+      const s = tickBadgeSpot(w, h);
+      expect(s.leftPx, `${w}×${h}`).toBeGreaterThanOrEqual(TICK_INSET_MIN_PX);
+      expect(s.topPx, `${w}×${h}`).toBeGreaterThanOrEqual(TICK_INSET_MIN_PX);
+      expect(s.leftPx + TICK_BADGE_PX, `${w}×${h}`).toBeLessThanOrEqual(w);
+      expect(s.topPx + TICK_BADGE_PX, `${w}×${h}`).toBeLessThanOrEqual(h);
     }
   });
 
-  it('the smallest tiles at an editing width (40 px at 1024, 50 px at 1280): never over their own badge, centre free', () => {
+  it('follows the corner: the round badge never pokes out of a corner rounder than itself', () => {
+    // HOPS's corners (8 px Rounded, 12 px link tiles) are no rounder than the badge: the usual inset holds.
+    expect(tickInset(100, 100, 8)).toBe(4);
+    expect(tickInset(100, 100, 12)).toBe(4);
+    for (const r of [13, 16, 20, 30, 40]) {
+      const i = tickInset(100, 100, r);
+      const c = i + TICK_BADGE_PX / 2;
+      // The badge's centre is at least its radius inside the corner's arc.
+      expect(Math.SQRT2 * Math.max(0, r - c) + TICK_BADGE_PX / 2, `radius ${r}`).toBeLessThanOrEqual(r + 0.01);
+    }
+  });
+
+  it('every item 50 px and up: the handle is a full 24 px or more, right of the badge with a px between', () => {
+    for (const [w, h] of sizes(50).filter(([, h]) => h >= 50)) {
+      const b = box(w, h);
+      expect(b.sizePx, `${w}×${h}`).toBeGreaterThanOrEqual(HANDLE_MIN_PX);
+      expect(b.left, `${w}×${h}: clear of its own tick box`).toBeGreaterThan(tickBadgeEnd(w, h));
+    }
+  });
+
+  it('the smallest tiles at an editing width (40 px at 1024, 50 px at 1280): centre free; 50 px and up clear of the badge', () => {
     for (const w of [40, 44, 50, 52, 64]) {
       const b = box(w, w);
-      expect(b.left, `${w}`).toBeGreaterThan(TICK_BADGE_END_PX);
+      if (w >= 50) expect(b.left, `${w}`).toBeGreaterThan(tickBadgeEnd(w, w));
       expect(coversCentre(w, w), `${w}`).toBe(false);
     }
   });

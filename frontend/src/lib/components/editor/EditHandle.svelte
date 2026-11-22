@@ -42,7 +42,7 @@
       const f = cornerHandleFit(host.offsetWidth, host.offsetHeight);
       el.style.setProperty('--eh-size', `${f.sizePx}px`);
       el.style.setProperty('--eh-offset', `${f.offsetPx}px`);
-      // Its right inset keeps clear of the tick box of a tile right next to it (Task 120, handleFit).
+      // Its right inset: the same as its top inset (handleFit; since Task 134 no neighbour's tick box reaches here).
       el.style.setProperty('--eh-right', `${f.rightPx}px`);
     };
     const start = (yes: boolean) => {
@@ -128,7 +128,7 @@
   .edit-handle.corner {
     position: absolute;
     top: var(--eh-offset, 0.25rem);
-    right: var(--eh-right, 6px);
+    right: var(--eh-right, 0.25rem);
     z-index: 4;
     min-width: var(--eh-size, 1.75rem);
     width: var(--eh-size, 1.75rem);

@@ -1076,7 +1076,15 @@ test.describe('every tick box: a whole 24 px badge, never clipped or covered, to
           const cx = b.r.left + 12, cy = b.r.top + 12;
           for (const [x, y] of [[cx, cy], [cx - 8, cy], [cx + 8, cy], [cx, cy - 8], [cx, cy + 8]]) {
             if (y < 0 || y > innerHeight) continue; // off screen: not drawn there
-            const at = document.elementFromPoint(x, y);
+            let at = document.elementFromPoint(x, y);
+            // The folder it is in has its own inner resize grips over the edge of its own items, by design: a click on
+            // the grip there passes through to what is under it (ResizeHandles beneath()), so under such a grip the
+            // badge must be next (as tick-spot.spec; Task 134: on 16 px cells the badge inside a small item's corner
+            // can reach its folder's bottom grip).
+            if (at?.matches('.rh.inner') && at.parentElement?.closest('[data-node-id]')?.contains(b.e)) {
+              const grip = at;
+              at = document.elementsFromPoint(x, y).find((e) => !grip.contains(e)) ?? null;
+            }
             // The page's own fixed bars (the Editing toolbar at the bottom of the window) float over whatever is under
             // them: an item scrolled under one is not clipped (the tab's top edge is tick-spot.spec's).
             if (at && !at.closest('.tab-canvas') && at.closest('.controls, [role="toolbar"]')) continue;

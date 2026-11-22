@@ -8,16 +8,16 @@
  * wide note must be for its text, so the drawing and the height never disagree. No images, no filters, no
  * animation (works offline and on a Pi Zero). Rounded (`plain`) draws nothing here: it is the tile's own surface.
  */
-import { cornerHandleFit, TICK_BADGE_END_PX, TICK_OUT_Y_PX } from '$lib/editor/handleFit';
+import { cornerHandleFit, tickBadgeEnd } from '$lib/editor/handleFit';
 import type { NoteShape } from '$lib/types/layout';
 import { noteShapeOf, notePinOf, noteTapeOf } from './geometry';
 import { PIN_LENGTH, PIN_TILT_DEG, pinReach } from './notePins';
 
 /**
- * The most a pin or tape reaches above its note's top edge (Task 132), px: no further than the note's tick box does
- * (TICK_OUT_Y_PX), so nothing of a note ever comes closer to the item above it than its tick box.
+ * The most a pin or tape reaches above its note's top edge (Task 132), px. (It was the tick box's overhang; since
+ * Task 134 the tick box sits inside the note's corner, and this stays the 8 px it was.)
  */
-export const NOTE_OVERHANG_PX = TICK_OUT_Y_PX;
+export const NOTE_OVERHANG_PX = 8;
 /** The gap between the lowest point of a pin or tape and the note's text (Task 132: the one top room rule), px. */
 export const NOTE_TOP_GAP_PX = 2;
 
@@ -242,11 +242,11 @@ export function noteShapeParts(shape: unknown, box: NoteBox, look: NoteLookOptio
       const py0 = -reach.top * k;
       const over = Math.min(room, 0.35 * L);
       const py = py0 - over;
-      // Clear of the tick box on the note's top-left corner in edit mode (Task 120): on a narrow note (under about
-      // 70 px) the pin goes a little right of the centre, the same in view and edit mode. Task 132: and, where there
-      // is room between the two (notes about 70 px wide and up), left of the edit handle on its top-right corner,
+      // Clear of the tick box inside the note's top-left corner in edit mode (Task 120, Task 134): on a narrow note
+      // (under about 75 px) the pin goes a little right of the centre, the same in view and edit mode. Task 132: and, where there
+      // is room between the two (notes about 80 px wide and up since Task 134), left of the edit handle on its top-right corner,
       // as the pin's head now lies across the top edge beside both. On a narrower note the handle lies on it.
-      const fromBadge = TICK_BADGE_END_PX + 2 + 0.4 * L;
+      const fromBadge = tickBadgeEnd(W, H) + 2 + 0.4 * L;
       const h = cornerHandleFit(W, H);
       const beforeHandle = W - h.rightPx - h.sizePx - 2 - reach.right * k;
       const px = Math.max(Math.min(W / 2 - L * Math.sin(a) * 0.5, beforeHandle), fromBadge);

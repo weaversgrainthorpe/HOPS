@@ -1,23 +1,26 @@
 import { test, expect, type Page, type BrowserContext } from './fixtures';
 import { getCsrfToken, flourishesDone } from '../helpers';
 
-// Task 120 (owner, 2026-11-22, "tick boxes are still in different places": the corner badge). In edit mode every
-// tick box (tiles of every size, notes of every shape, minimised folders, folders open on the tab and folders open
-// inside a folder) is a 24 px badge on its item's top-left corner point, roughly half outside it, the same spot
-// for every kind (handleFit tickBadgeSpot: 5 px left of the item, 8 px above it). Checked here, on tiles that touch
-// (the grid has no gap), at the tab's top-left cell and inside folders:
-// - the same spot from every item's corner, unless a container clips there (then moved in just enough);
+// Task 120 (owner, 2026-11-22, "tick boxes are still in different places"), revised by Task 134 (owner, 2026-11-22:
+// "they need to be inside the corner of the selected item"). In edit mode every tick box (tiles of every size, notes
+// of every shape, minimised folders, folders open on the tab and folders open inside a folder) is a 24 px badge
+// INSIDE its item's top-left corner, the same rule for every kind (handleFit tickBadgeSpot: the edit handle's inset
+// mirrored, 2–4 px, 1 px on a 50 px item). Checked here, on tiles that touch (the grid has no gap), at the tab's
+// top-left cell and inside folders:
+// - the same spot from every item's corner, unless a neighbour's resize grip or the badge of the folder it is in lies
+//   there (then moved further in just enough);
+// - its box lies within its item's box;
 // - shown in full and clickable: the badge itself is what lies at its centre and round it (nothing clips or covers it);
 // - it never overlaps an edit handle (its own item's or a neighbour's) nor another tick box;
 // - on a Pinned note it is clear of the pin; a corner tape lies under it;
 // - its keyboard focus ring shows.
-// Screenshots go to design/feedback/task-120/after-*.png (as before-*.png: 1920 dark and light, 1280, 720).
+// Screenshots go to design/feedback/task-134/ticks-*.png.
 
 let seq = 0;
 const made: string[] = [];
 const SHAPES = ['plain', 'speech', 'thought', 'sticky', 'pinned', 'taped', 'index-card'];
-const OUT_X = 5;
-const OUT_Y = 8;
+/** handleFit.tickInset (no corner here is rounder than the badge). */
+const INSET_SRC = `(w, h) => Math.min(4, Math.max(1, Math.min(Math.min(4, Math.max(2, Math.round(Math.min(w, h) * 0.04))), Math.floor(w) - 49)))`;
 
 async function importAll(page: Page, context: BrowserContext) {
   const p = `tks${Date.now().toString(36)}${(seq++).toString(36)}`;
@@ -108,7 +111,7 @@ const RUNS: { width: number; theme: 'dark' | 'light' }[] = [
 ];
 
 for (const { width, theme } of RUNS) {
-  test(`${width} px, ${theme}: every tick box is the same badge on its item's top-left corner, whole, clickable and clear of every handle`, async ({ page, context }) => {
+  test(`${width} px, ${theme}: every tick box sits inside its item's top-left corner, whole, clickable and clear of every handle`, async ({ page, context }) => {
     test.setTimeout(120_000);
     await page.addInitScript((t) => localStorage.setItem('hops_theme', t), theme);
     // Tall enough to show the whole tab without scrolling (the screenshot has no stuck bar over it).
@@ -128,13 +131,18 @@ for (const { width, theme } of RUNS) {
     // items show no tick box of their own (Task 130 part B), and every badge here is measured, the nested ones too.
     await node(page, f.id('d-small')).hover();
     for (const k of ['d-small', 'n-medium', 'L-pinned', 'tape', 'fm', 'fi-a']) {
-      await own(page, f.id(k)).click();
+      // fi-a sits in a folder open in place on tiny cells (1024 px): its badge can lie under that folder's own inner
+      // bottom grip, which passes a click through to what is under it (ResizeHandles beneath()); Playwright's
+      // actionability check doesn't know that, so it is clicked through.
+      await own(page, f.id(k)).click(k === 'fi-a' ? { force: true } : undefined);
       await expect(own(page, f.id(k))).toHaveAttribute('aria-checked', 'true');
     }
     await page.mouse.move(1, 1);
     await flourishesDone(page);
 
-    const m = await page.evaluate(({ OUT_X, OUT_Y }) => {
+    const m = await page.evaluate(({ INSET_SRC }) => {
+      const inset = new Function(`return ${INSET_SRC}`)() as (w: number, h: number) => number;
+      const outside: string[] = [];
       const meets = (a: DOMRect, b: DOMRect) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.5;
       const items = [...document.querySelectorAll('.tab-canvas [data-node-id]')].filter((h) => h.querySelector(':scope > [data-tick-box]'));
       const spots: string[] = [];
@@ -144,7 +152,6 @@ for (const { width, theme } of RUNS) {
       const badges: { id: string; r: DOMRect }[] = [];
       const moved: string[] = [];
       const edge: string[] = [];
-      const canvas = document.querySelector('.tab-canvas')!.getBoundingClientRect();
       for (const h of items) {
         const id = h.getAttribute('data-node-id')!.replace(/^[^-]+-/, '');
         const t = h.querySelector(':scope > [data-tick-box]') as HTMLElement;
@@ -152,30 +159,29 @@ for (const { width, theme } of RUNS) {
         const hr = h.getBoundingClientRect();
         badges.push({ id, r });
         if (Math.abs(r.width - 24) > 0.5 || Math.abs(r.height - 24) > 0.5) spots.push(`${id}: ${r.width}x${r.height}`);
-        // The same spot from its corner: unless a container clips there, when it is moved in (never out).
-        const dx = r.left - hr.left, dy = r.top - hr.top;
-        const exact = Math.abs(dx + OUT_X) <= 0.6 && Math.abs(dy + OUT_Y) <= 0.6;
-        // Where it belongs at an edge: its unmoved spot crosses the tab's edge, a clipping container's, or a folder
-        // open in place (drawn above it) next to it.
-        const un = new DOMRect(hr.left - OUT_X, hr.top - OUT_Y, 24, 24);
-        let atEdge = un.top < canvas.top - 0.5;
-        for (let a = h.parentElement; a && !atEdge && a !== document.body; a = a.parentElement) {
-          const cs = getComputedStyle(a);
-          if (cs.overflowX === 'visible' && cs.overflowY === 'visible') continue;
-          const ar = a.getBoundingClientRect();
-          if (un.left < ar.left + a.clientLeft - 0.5 || un.top < ar.top + a.clientTop - 0.5) atEdge = true;
+        // Inside its item: its box within the item's box (an item under 26 px across or down can't hold a 24 px badge,
+        // and one moved below the badge of the folder it is in may reach past it: both only on tiny folder cells).
+        const tiny = hr.width < 26 || hr.height < 26;
+        const underOuter = !!h.parentElement?.closest('[data-node-id]')?.querySelector(':scope > [data-tick-box]') && r.top - hr.top > 5;
+        if (!tiny && !underOuter && (r.left < hr.left - 0.01 || r.top < hr.top - 0.01 || r.right > hr.right + 0.01 || r.bottom > hr.bottom + 0.01)) {
+          outside.push(`${id}: (${(r.left - hr.left).toFixed(1)}, ${(r.top - hr.top).toFixed(1)}) on a ${hr.width.toFixed(0)}x${hr.height.toFixed(0)} item`);
         }
-        for (const sib of h.parentElement?.children ?? []) if (sib !== h && sib.matches('.folder.inplace.at-max') && meets(un, sib.getBoundingClientRect())) atEdge = true;
-        // …or a neighbour's resize grip (it moves aside so the grip stays whole)…
+        // The same spot from its corner (the inset from the item's layout size), unless something lies there.
+        const i = inset((h as HTMLElement).offsetWidth, (h as HTMLElement).offsetHeight);
+        const dx = r.left - hr.left, dy = r.top - hr.top;
+        const exact = Math.abs(dx - i) <= 0.6 && Math.abs(dy - i) <= 0.6;
+        const un = new DOMRect(hr.left + i, hr.top + i, 24, 24);
+        let atEdge = false;
+        // …a neighbour's resize grip (it moves aside so the grip stays whole)…
         for (const sib of h.parentElement?.children ?? []) if (sib !== h) for (const g of sib.querySelectorAll('.rh')) if (g.getBoundingClientRect().width > 0 && meets(un, g.getBoundingClientRect())) atEdge = true;
         // …or the badge of the folder it is in (open in place on small cells): it goes below that one.
         const outer = h.parentElement?.closest('[data-node-id]')?.querySelector(':scope > [data-tick-box]');
         if (outer && meets(un, outer.getBoundingClientRect())) atEdge = true;
         if (atEdge) edge.push(id);
         if (!exact) {
-          if (!atEdge) console.log(`moved off an edge: ${id} (${dx.toFixed(2)}, ${dy.toFixed(2)})`);
+          if (!atEdge) console.log(`moved with nothing there: ${id} (${dx.toFixed(2)}, ${dy.toFixed(2)}), inset ${i}`);
           moved.push(id);
-          if (dx < -OUT_X - 0.6 || dy < -OUT_Y - 0.6) spots.push(`${id}: (${dx.toFixed(1)}, ${dy.toFixed(1)}) further out than the badge`);
+          if (dx < i - 0.6 || dy < i - 0.6) spots.push(`${id}: (${dx.toFixed(1)}, ${dy.toFixed(1)}) further out than inset ${i}`);
         }
         // Whole and on top: the badge is what lies at its centre and 8 px round it.
         const cx = r.left + 12, cy = r.top + 12;
@@ -224,10 +230,11 @@ for (const { width, theme } of RUNS) {
         const at = document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2);
         if (at !== g && !g.contains(at)) grips.push(`${g.getAttribute('data-resize') ?? g.className} of ${g.closest('[data-node-id]')?.getAttribute('data-node-id')?.replace(/^[^-]+-/, '')}: under ${at?.closest('[data-node-id]')?.getAttribute('data-node-id')?.replace(/^[^-]+-/, '')}'s ${at?.tagName.toLowerCase()}`);
       }
-      return { n: items.length, moved: moved.sort(), edge: edge.sort(), spots, hidden, handles, pins, small: small.filter((x) => roomy(x.split(':')[0])), grips, tight };
-    }, { OUT_X, OUT_Y });
+      return { n: items.length, moved: moved.sort(), edge: edge.sort(), spots, outside, hidden, handles, pins, small: small.filter((x) => roomy(x.split(':')[0])), grips, tight };
+    }, { INSET_SRC });
     expect(m.n, 'tick boxes measured').toBeGreaterThan(40);
     expect.soft(m.spots, 'a tick box not at the one spot').toEqual([]);
+    expect.soft(m.outside, 'a tick box reaching past its item').toEqual([]);
     expect.soft(m.hidden, 'a tick box clipped or covered').toEqual([]);
     expect.soft(m.handles, 'a tick box over an edit handle or another tick box').toEqual([]);
     expect.soft(m.pins, 'a tick box over a pin').toEqual([]);
@@ -237,10 +244,8 @@ for (const { width, theme } of RUNS) {
     if (width >= 1280) expect(m.tight, 'no item under 50 px at 1280 and up').toEqual([]);
     // Every item 50 px and up has a full 24 px edit handle.
     expect.soft(m.small, 'an edit handle under 24 px on an item 50 px and up').toEqual([]);
-    // Exactly the badges at an edge moved in: the tab's top row (the tab strip is above it), the items of a folder open in
-    // place (its body clips), and an item right of such a folder.
-    expect(m.edge.length, 'some badges are at an edge').toBeGreaterThan(5);
-    expect(m.moved, 'the badges moved in are exactly those at an edge').toEqual(m.edge);
+    // Exactly the badges with a neighbour's grip (or the folder's own badge) at their spot moved further in; no other.
+    expect(m.moved, 'the badges moved in are exactly those with something at their spot').toEqual(m.edge);
 
     // The keyboard focus ring shows on a badge.
     await own(page, f.id('n-small')).focus();
@@ -254,7 +259,7 @@ for (const { width, theme } of RUNS) {
     await own(page, f.id('n-small')).blur();
     await page.mouse.move(1, 1);
     expect(errors).toEqual([]);
-    await page.screenshot({ path: `../../design/feedback/task-120/after-ticks-${width}-${theme}.png`, fullPage: true });
+    await page.screenshot({ path: `../../design/feedback/task-134/ticks-${width}-${theme}.png`, fullPage: true });
     // (After the screenshot: opening a menu on an unticked item selects just it.)
     if (width === 1024) {
       // Its full-size way to edit (the named exception): a 40 px Small tile's menu has Edit….

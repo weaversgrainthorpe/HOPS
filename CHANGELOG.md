@@ -118,7 +118,7 @@ background picker and message in HOPS look and read the same.
 ### Tick many at once
 
 - **Tick boxes.** Point at a tile, note or folder in edit mode and a round
-  tick box appears on its top-left corner, the same place on every one; on a
+  tick box appears just inside its top-left corner, the same place on every one; on a
   touch screen they are always there. Once
   you tick one, all of them show. A plain click still selects just one, as
   before. **Tick** in a right-click menu ticks without Ctrl-click.

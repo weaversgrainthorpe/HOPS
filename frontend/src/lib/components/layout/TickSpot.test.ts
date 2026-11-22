@@ -1,5 +1,6 @@
-// Task 120 (owner, 2026-11-22: "tick boxes are still in different places"; the corner badge): every tick box sits
-// in ONE spot, by one rule (handleFit's tickBadgeSpot): a badge on its item's top-left corner point, half outside.
+// Task 120 (owner, 2026-11-22: "tick boxes are still in different places"), revised by Task 134 (owner, 2026-11-22:
+// "they need to be inside the corner of the selected item"): every tick box sits in ONE spot, by one rule
+// (handleFit's tickBadgeSpot): inside its item's top-left corner, a few px in from both edges.
 // Link tiles of every size, with and without a description, notes of every shape (with and without an icon, square
 // and wide), a minimised folder and a folder open on the tab all use it, as the item's own child (so nothing
 // inside the item moves it), never inside its title bar.
@@ -84,12 +85,13 @@ describe('one tick spot for everything you can tick', () => {
 
   it('every kind: the same badge, the item\'s own child, at the same place from its top-left corner', async () => {
     const { container } = await editing(kids);
-    const want = tickBadgeSpot();
-    expect(want.leftPx).toBeLessThan(0);
-    expect(want.topPx).toBeLessThan(0);
     for (const id of ids) {
       const h = host(container, id);
       expect(h, id).not.toBeNull();
+      // Inside the corner, from the item's own size (unmeasured here: the default inset).
+      const want = tickBadgeSpot(h.offsetWidth, h.offsetHeight);
+      expect(want.leftPx, id).toBeGreaterThan(0);
+      expect(want.topPx, id).toBeGreaterThan(0);
       const boxes = h.querySelectorAll(':scope > [data-tick-box]');
       expect(boxes.length, `${id}: one tick box, the item's own child`).toBe(1);
       const t = boxes[0] as HTMLElement;

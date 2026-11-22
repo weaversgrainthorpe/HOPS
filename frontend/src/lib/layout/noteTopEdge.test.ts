@@ -6,7 +6,7 @@ import { describe, it, expect } from 'vitest';
 import { NOTE_SHAPES, NOTE_PINS, NOTE_TAPES } from './geometry';
 import { NOTE_OVERHANG_PX, NOTE_TOP_GAP_PX, noteReachesAbove, noteShapeParts, type Pt } from './noteShapePaths';
 import { pinReach, PIN_LENGTH } from './notePins';
-import { cornerHandleFit, TICK_BADGE_END_PX, TICK_OUT_Y_PX } from '$lib/editor/handleFit';
+import { cornerHandleFit, tickBadgeEnd } from '$lib/editor/handleFit';
 
 /** The box's top inset as a plain note has it: its own surface, at the tile's top edge (the edge line half a px in). */
 const TOP = 0.5;
@@ -75,7 +75,7 @@ describe('Task 132: the pin lies across the top edge; the heading starts below i
         expect(pin.y, what).toBeGreaterThan(TOP);
         // (Its place and size are rounded to 0.01 px: allow a tenth of a px.)
         expect(-headTop, what).toBeLessThanOrEqual(NOTE_OVERHANG_PX + 0.1);
-        expect(NOTE_OVERHANG_PX).toBe(TICK_OUT_Y_PX);
+        expect(NOTE_OVERHANG_PX).toBe(8);
         expect(Math.abs(p.above + headTop), what).toBeLessThan(0.1);
         // The heading starts below the needle's point, whatever the room above.
         for (const room of [0, 2, 5, NOTE_OVERHANG_PX, 50]) {
@@ -89,16 +89,17 @@ describe('Task 132: the pin lies across the top edge; the heading starts below i
       }
     });
   }
-  it('the pin stays clear of the tick box (on the top-left corner)', () => {
+  it('the pin stays clear of the tick box (inside the top-left corner)', () => {
     for (const box of BOXES) {
       for (const kind of NOTE_PINS) {
         const pin = noteShapeParts('pinned', box, { pin: kind }).pin!;
-        expect(pin.x + pinReach(kind).left * pin.scale, `${kind} at ${box.widthPx}`).toBeGreaterThan(TICK_BADGE_END_PX);
+        expect(pin.x + pinReach(kind).left * pin.scale, `${kind} at ${box.widthPx}`).toBeGreaterThan(tickBadgeEnd(box.widthPx, box.heightPx));
       }
     }
   });
-  it('the pin stays clear of the edit handle (top right) on every note 70 px and wider (narrower: no room, the handle lies on it)', () => {
-    for (const box of BOXES.filter((b) => Math.min(b.widthPx, b.heightPx) >= 70)) {
+  it('the pin stays clear of the edit handle (top right) on every note 80 px and wider (narrower: no room, the handle lies on it)', () => {
+    // 80 px since Task 134 (70 before): the tick box now lies inside the corner, so the pin's room between them starts later.
+    for (const box of BOXES.filter((b) => Math.min(b.widthPx, b.heightPx) >= 80)) {
       const h = cornerHandleFit(box.widthPx, box.heightPx);
       for (const kind of NOTE_PINS) {
         const pin = noteShapeParts('pinned', box, { pin: kind }).pin!;
