@@ -106,7 +106,9 @@ test('Discovery: add a category, set its icon in the Edit… that opens, edit it
   const cat = dlg.getByLabel('Category');
   await expect(cat.locator('option').first()).toHaveText('Other');
   await cat.selectOption({ label: categoryName });
-  await expect(dlg.getByRole('link', { name: 'Manage categories in Settings › Discovery › Detectors' })).toHaveAttribute('href', '/settings/discovery/detectors?manage=categories');
+  // Inside the dialog it is plain text: following a link would throw away the dialog's changes (Task 123).
+  await expect(dlg.locator('[data-manage-link="discovery-categories"]')).toHaveText('Categories are managed in Settings › Discovery › Detectors › Manage categories.');
+  await expect(dlg.locator('[data-manage-link="discovery-categories"] a')).toHaveCount(0);
   await dlg.getByRole('button', { name: 'Create' }).click();
   await expect(dlg).toHaveCount(0);
   const detRow = page.locator('tbody.detector').filter({ hasText: detName });

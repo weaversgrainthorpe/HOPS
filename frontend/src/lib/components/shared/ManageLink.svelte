@@ -3,11 +3,11 @@
 
   /**
    * Where each kind of category is managed: THE Manage categories dialog of its Settings page (Task 96),
-   * which the address `?manage=categories` opens. One set of words for every link.
+   * which the address `?manage=categories` opens. One set of words, as text or as a link.
    */
   const place = (kind: CategoryKind) => ({
     href: manageCategoriesHref(kind),
-    text: `${MANAGE_CATEGORIES.label} in ${CATEGORY_PAGES[kind].place}`
+    text: `Categories are managed in ${CATEGORY_PAGES[kind].place} › ${MANAGE_CATEGORIES.label}.`
   });
   export const MANAGE_PLACES = {
     'discovery-categories': place('detector'),
@@ -19,25 +19,33 @@
 
 <script lang="ts">
   /**
-   * THE "manage categories in Settings" link (consistency P1). The rule for pickers and dialogs: a
+   * THE "where categories are managed" line (consistency P1). The rule for pickers and dialogs: a
    * picker chooses, uploads, edits and deletes its own pictures; adding, editing and deleting categories
-   * is done in the Settings page's Manage categories dialog, which this link opens. It sits under every
-   * category drop-down in a dialog. From a dialog it opens in a new browser tab (`newTab`, the default),
-   * so the dialog and its unsaved changes stay as they are. The look is app.css .manage-link and .settings-link.
+   * is done in the Settings page's Manage categories dialog. It sits under every category drop-down in a
+   * dialog.
+   *
+   * The rule for the link (owner ruling, Task 123): HOPS never opens itself in a new browser tab, and a
+   * link is only where following it can't end an edit. Inside anything opened while editing (the tile,
+   * note, folder, tab and dashboard dialogs and the icon and background pickers they open) and inside any
+   * other dialog with unsaved changes, the words are plain text (the default): following a link there
+   * would leave the dialog, or take the edit away. `link` makes them an ordinary same-tab link, only on a
+   * page with no edit or dialog open (the Discovery results page). The look is app.css .manage-link and
+   * .settings-link.
    */
   interface Props {
     to: ManagePlace;
-    newTab?: boolean;
+    /** An ordinary link in the same tab: only where following it can't end an edit. */
+    link?: boolean;
   }
 
-  let { to, newTab = true }: Props = $props();
-  const link = $derived(MANAGE_PLACES[to]);
+  let { to, link = false }: Props = $props();
+  const where = $derived(MANAGE_PLACES[to]);
 </script>
 
 <p class="manage-link" data-manage-link={to}>
-  {#if newTab}
-    <a class="settings-link" href={link.href} target="_blank" rel="noopener">{link.text}</a>
+  {#if link}
+    <a class="settings-link" href={where.href}>{where.text}</a>
   {:else}
-    <a class="settings-link" href={link.href}>{link.text}</a>
+    {where.text}
   {/if}
 </p>

@@ -142,12 +142,12 @@ describe('IconPickerModal: the Settings › Icons list, in choose mode', () => {
 		expect(screen.queryByRole('button', { name: /^Rename category/ })).toBeNull();
 		expect(screen.queryByRole('button', { name: /^Delete category/ })).toBeNull();
 		expect(document.querySelector('[data-manage-link="icons"]')).toBeTruthy();
-		// It opens Settings › Icons with the Manage categories dialog open (Task 96), in a new browser tab; no
+		// It says where categories are managed, as plain text (Task 123: no link to leave the edit by); no
 		// Manage categories button in the picker itself.
-		const link = screen.getByRole('link', { name: 'Manage categories in Settings › Icons' });
-		expect(link.getAttribute('href')).toBe('/settings/icons?manage=categories');
-		expect(link.getAttribute('target')).toBe('_blank');
-		expect(link.closest('p')!.textContent!.trim()).toBe('Manage categories in Settings › Icons');
+		const line = document.querySelector('[data-manage-link="icons"]')!;
+		expect(line.querySelector('a')).toBeNull();
+		expect(line.textContent!.trim()).toBe('Categories are managed in Settings › Icons › Manage categories.');
+		expect(screen.getByTestId('upload-limit').querySelector('a')).toBeNull();
 		expect(screen.queryByRole('button', { name: 'Manage categories' })).toBeNull();
 		expect(within(screen.getByRole('group', { name: 'Icon actions' })).queryByRole('combobox')).toBeNull();
 		expect(document.querySelector('[data-category-add-form]')).toBeNull();

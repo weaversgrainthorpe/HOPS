@@ -346,9 +346,10 @@
   {/if}
   <!-- Where an upload goes (always Uploads, Tasks 90 and 95), and how to move one: the same line here and in the picker. -->
   <p class="muted small limit-note uploads-note" data-testid="upload-hint">{uploadsHint(YOUR_ICONS.name)}</p>
-  <!-- Where the upload is: the largest file it takes (one sentence, as on Settings › Backgrounds). -->
+  <!-- Where the upload is: the largest file it takes (one sentence, as on Settings › Backgrounds). In the picker
+       (opened while editing) it is plain text, never a link that would leave the edit (Task 123). -->
   <p class="muted small limit-note" data-testid="upload-limit">
-    The largest icon file you can upload is set in <a class="settings-link" href={`/settings/global#${UPLOADS_GROUP.id}`} target={choosing ? '_blank' : undefined} rel={choosing ? 'noopener' : undefined}>Settings › Global settings › {UPLOADS_GROUP.label}</a>.
+    The largest icon file you can upload is set in {#if choosing}Settings › Global settings › {UPLOADS_GROUP.label}{:else}<a class="settings-link" href={`/settings/global#${UPLOADS_GROUP.id}`}>Settings › Global settings › {UPLOADS_GROUP.label}</a>{/if}.
   </p>
 
   {#if showFromAddress}

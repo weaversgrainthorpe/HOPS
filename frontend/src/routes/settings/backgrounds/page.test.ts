@@ -109,6 +109,13 @@ async function shown() {
 }
 
 describe('Settings › Backgrounds', () => {
+	it('the largest-upload line links to Global settings in the same tab: no edit is open on this page (Task 123)', async () => {
+		await shown();
+		const a = screen.getByTestId('upload-limit').querySelector('a')!;
+		expect(a.getAttribute('href')).toBe('/settings/global#uploads');
+		expect(a.hasAttribute('target')).toBe(false);
+	});
+
 	it('lists your backgrounds as groups: thumbnail, name, category · size · used by, Edit… and Delete, then the places', async () => {
 		await shown();
 		expect(yours().querySelectorAll(':scope > li')).toHaveLength(2);

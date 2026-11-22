@@ -142,7 +142,7 @@ Everything about the list of dashboards is on **Settings › Dashboards**:
   - **Export**: download that dashboard as a HOPS JSON file (see
     [Export](#export)).
   - **Show QR code (scan with phone)**: see [QR codes](#qr-codes).
-  - **Open in new tab**.
+  - **Open**: opens the dashboard.
   - **Delete**: asks first. There is no undo, but HOPS takes a backup
     before the change, so restoring that backup brings the dashboard back
     (see [Backups](#backups)). While the dashboard is being edited, here or
@@ -214,7 +214,7 @@ one). It works the same way as [Tab order](#tab-order):
 Nothing changes until you click **Save**; the page says **Unsaved changes**
 until then, and leaving it with unsaved changes asks first. The other
 buttons on a row (Edit dashboard, Tab order, Duplicate, Export, QR code,
-Open in new tab, Delete) and **New dashboard** and **Import** still work
+Open, Delete) and **New dashboard** and **Import** still work
 straight away, and the unsaved order follows them: a dashboard you delete
 drops out of it, a new or imported one joins its end, and a duplicate goes
 right after its original. **Undo** follows the same changes, so it never
@@ -794,10 +794,10 @@ yet) opens the icon editor:
   **Locate**; you choose **Delete anyway** or **Cancel**). **Upload icons**
   and **From address** always put the icon in **Your icons › Uploads**, as
   the line under **Upload** says. To move one to another category, click its
-  **Edit…**. To add, change (**Edit…**) or delete categories, click
-  **Manage categories in Settings › Icons** (under **Category**): it opens
-  that page in a new browser tab with its **Manage categories** dialog
-  open, so the picker stays as it is.
+  **Edit…**. Categories are added, changed (**Edit…**) and deleted in
+  **Settings › Icons › Manage categories**, as the line under **Category**
+  says. It is a line, not a link, so following it can't take you away from
+  what you are editing.
 - **From address** (in the picker, and in **Settings › Icons**) adds an
   icon from the web: in your browser, right-click the icon and choose
   **Copy image address**, paste it, click **Preview**, then **Add and use**
@@ -2028,15 +2028,16 @@ For backgrounds:
   **Preview**, then **Add and use**. HOPS fetches it once and keeps its own
   copy in **Your backgrounds**, so it shows with no internet. (The same
   **From address** is on **Settings › Backgrounds**.)
-- **Manage categories in Settings › Backgrounds** (at the top of the
-  dashboard's Background tab, and under the gallery's **Category** in the tab
-  and folder pickers) opens that page in a new browser tab, with its
-  **Manage categories** dialog already open, so this dialog stays as it is.
-  The picker chooses, uploads, edits and deletes backgrounds; adding, changing
-  (**Edit…**) and deleting categories is done there. The same kind of link
-  sits under every **Category** in a dialog: the icon picker and its **Edit
-  icon** (Settings › Icons), and the detector dialog
-  (Settings › Discovery › Detectors).
+- **Categories are managed in Settings › Backgrounds › Manage categories.**
+  (at the top of the dashboard's Background tab, and under the gallery's
+  **Category** in the tab and folder pickers) says where background
+  categories are added, changed (**Edit…**) and deleted. It is a line, not a
+  link, so this dialog and your edit stay as they are. The picker chooses,
+  uploads, edits and deletes backgrounds. The same line sits under every
+  **Category** in a dialog: the icon picker and its **Edit icon**
+  (Settings › Icons), and the detector dialog
+  (Settings › Discovery › Detectors). HOPS never opens its own pages in a
+  new browser tab.
 - A background saved earlier with a background on another site still works,
   marked **Online only** (it is shown from that site each time, and won't
   show on a network with no internet). **Copy into HOPS** fetches it once,

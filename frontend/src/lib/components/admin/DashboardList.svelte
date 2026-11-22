@@ -425,8 +425,8 @@
             >
               <Icon icon="mdi:qrcode" width="18" />
             </Button>
-            <a href={dashboardHref(dashboard.path)} target="_blank" class="btn btn-secondary btn-icon" aria-label="Open {dashboard.name} in a new tab" title="Open in new tab">
-              <Icon icon="mdi:open-in-new" width="18" />
+            <a href={dashboardHref(dashboard.path)} class="btn btn-secondary btn-icon" aria-label="Open {dashboard.name}" title="Open">
+              <Icon icon="mdi:open-in-app" width="18" />
             </a>
             <ActionButton action="delete" iconOnly ariaLabel="Delete {dashboard.name}" onclick={() => handleDelete(dashboard)} />
           </span>

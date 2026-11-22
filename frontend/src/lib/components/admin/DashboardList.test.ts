@@ -601,3 +601,14 @@ describe('DashboardList: the Admin only mark', () => {
     expect(fancyTitle.querySelector('.badge')).toBeNull();
   });
 });
+
+// Task 123 (owner ruling): HOPS never opens itself in a new browser tab; a dashboard opens in the same tab.
+describe('DashboardList: Open', () => {
+  it('opens the dashboard in the same tab', () => {
+    render(DashboardList);
+    const open = screen.getByRole('link', { name: 'Open Home' });
+    expect(open.getAttribute('href')).toBe('/home');
+    expect(open.hasAttribute('target')).toBe(false);
+    expect(screen.queryByRole('link', { name: /in a new tab/ })).toBeNull();
+  });
+});

@@ -1073,7 +1073,7 @@
       {#if $discoveryCategories.error}
         <LoadError what="the discovery categories" error={$discoveryCategories.error} stale={$discoveryCategories.loaded} retryLabel="Retry the discovery categories" onretry={loadCategories} />
       {/if}
-      <ManageLink to="discovery-categories" newTab={false} />
+      <ManageLink to="discovery-categories" link />
       <div class="table-scroll results-scroll"><table class="data-table results">
         <thead>
           <tr>

@@ -161,11 +161,11 @@ test.describe('icon field is readable', () => {
 			const linkColor = await hint.locator('a').evaluate((el) => getComputedStyle(el).color);
 			expect(await contrast(page, hintColor, dialogBg)).toBeGreaterThanOrEqual(4.5);
 			expect(await contrast(page, linkColor, dialogBg)).toBeGreaterThanOrEqual(4.5);
-			// The upload hint (where uploads go) and its Settings › Icons link read as well.
+			// The upload hint (where uploads go, and where they are sorted: plain text, no link, Task 123) reads as well.
 			const up = dialog.getByTestId('icon-upload-hint');
 			await expect(up).toContainText('Uploads go into Your icons › Uploads. Sort them in Settings › Icons.');
+			await expect(up.locator('a')).toHaveCount(0);
 			expect(await contrast(page, await up.evaluate((el) => getComputedStyle(el).color), dialogBg)).toBeGreaterThanOrEqual(4.5);
-			expect(await contrast(page, await up.locator('a').evaluate((el) => getComputedStyle(el).color), dialogBg)).toBeGreaterThanOrEqual(4.5);
 		});
 	}
 });

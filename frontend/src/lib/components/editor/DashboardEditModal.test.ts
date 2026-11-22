@@ -888,17 +888,18 @@ describe('DashboardEditModal from Settings › Dashboards (saves directly)', () 
 });
 
 describe('DashboardEditModal: the Background tab links to Settings › Backgrounds (Task 45)', () => {
-	it('shows the link once, whatever type is chosen, in a new browser tab', async () => {
+	it('says where categories are managed once, whatever type is chosen, as plain text: no link to leave the edit by (Task 123)', async () => {
 		open();
 		await section('Background');
-		const links = () => screen.getAllByRole('link', { name: 'Manage categories in Settings › Backgrounds' });
-		expect(links()).toHaveLength(1);
-		expect(links()[0].getAttribute('href')).toBe('/settings/backgrounds?manage=categories');
-		expect(links()[0].getAttribute('target')).toBe('_blank');
+		const lines = () => [...document.querySelectorAll('[data-manage-link="backgrounds"]')];
+		expect(lines()).toHaveLength(1);
+		expect(lines()[0].textContent!.trim()).toBe('Categories are managed in Settings › Backgrounds › Manage categories.');
+		expect(lines()[0].querySelector('a')).toBeNull();
 		await fireEvent.click(screen.getByRole('button', { name: 'Image' }));
-		expect(links()).toHaveLength(1);
+		expect(lines()).toHaveLength(1);
+		expect(lines()[0].querySelector('a')).toBeNull();
 		await fireEvent.click(screen.getByRole('button', { name: 'None' }));
-		expect(links()).toHaveLength(1);
+		expect(lines()).toHaveLength(1);
 	});
 });
 

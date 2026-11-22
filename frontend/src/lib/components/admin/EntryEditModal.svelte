@@ -857,9 +857,9 @@
               {#if computerList.kind === 'failed'}
                 <span class="field-error" role="alert">HOPS couldn't list its computers: {computerList.why}</span>
               {:else if computerUnknown}
-                <span class="field-error" role="alert">This tile's computer isn't set up on this HOPS, so the tile can't run. Choose a computer, or <a href="/settings/helpers" target="_blank" rel="noopener">set it up in Settings › HOPS helpers</a>.</span>
+                <span class="field-error" role="alert">This tile's computer isn't set up on this HOPS, so the tile can't run. Choose a computer, or set it up in Settings › HOPS helpers.</span>
               {:else if computers.length === 0}
-                No computer has the HOPS helper yet. <a href="/settings/helpers" target="_blank" rel="noopener">Add one in Settings › HOPS helpers</a>.
+                No computer has the HOPS helper yet. Add one in Settings › HOPS helpers.
               {:else if chosenComputer && !chosenComputer.online}
                 "{chosenComputer.name}" is offline: the tile can't run until it's connected again.
               {:else if !chosenComputer}

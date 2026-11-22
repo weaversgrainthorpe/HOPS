@@ -232,7 +232,9 @@ describe('EntryEditModal: SSH script tiles', () => {
     expect(comp.selectedOptions[0].textContent).toBe('Unknown computer (not set up on this HOPS)');
     expect(comp.getAttribute('aria-invalid')).toBe('true');
     expect(text()).toContain("This tile's computer isn't set up on this HOPS, so the tile can't run.");
-    expect(screen.getByRole('link', { name: 'set it up in Settings › HOPS helpers' }).getAttribute('href')).toBe('/settings/helpers');
+    // Where to set it up, as plain text: no link to leave the edit by (Task 123).
+    expect(screen.getByTestId('script-computer-note').textContent).toContain('set it up in Settings › HOPS helpers.');
+    expect(screen.getByTestId('script-computer-note').querySelector('a')).toBeNull();
     expect(h.getHelperActions).not.toHaveBeenCalled();
     const box = (await screen.findByRole('textbox', { name: 'Script *' })) as HTMLInputElement;
     expect(box.value).toBe('restart-plex');
@@ -257,7 +259,8 @@ describe('EntryEditModal: SSH script tiles', () => {
     await fireEvent.change(typeSelect(), { target: { value: 'script' } });
     await computerSelect();
     expect(text()).toContain('No computer has the HOPS helper yet.');
-    expect(screen.getByRole('link', { name: 'Add one in Settings › HOPS helpers' }).getAttribute('href')).toBe('/settings/helpers');
+    expect(screen.getByTestId('script-computer-note').textContent).toContain('Add one in Settings › HOPS helpers.');
+    expect(screen.getByTestId('script-computer-note').querySelector('a')).toBeNull();
   });
 
   it('an offline computer: its last known list, marked with its time and why', async () => {

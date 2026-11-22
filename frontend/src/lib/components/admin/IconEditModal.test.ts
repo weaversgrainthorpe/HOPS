@@ -97,13 +97,11 @@ describe('IconEditModal: Save keeps, Cancel throws away (tenet 5)', () => {
 		expect(p.onClose).toHaveBeenCalledTimes(1);
 		expect(p.onSave).not.toHaveBeenCalled();
 	});
-	it('says where an upload goes, with a link to Settings › Icons', () => {
+	it('says where an upload goes and where they are sorted, as plain text: no link to leave the edit by (Task 123)', () => {
 		open();
 		const hint = screen.getByTestId('icon-upload-hint');
 		expect(hint.textContent).toContain('Uploads go into Your icons › Uploads. Sort them in Settings › Icons.');
-		const a = hint.querySelector('a')!;
-		expect(a.getAttribute('href')).toBe('/settings/icons');
-		expect(a.textContent).toBe('Settings › Icons');
+		expect(hint.querySelector('a')).toBeNull();
 	});
 });
 

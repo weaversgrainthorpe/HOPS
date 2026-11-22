@@ -436,8 +436,10 @@ describe('discovery result categories', () => {
     expect(gone.value).toBe('other');
     expect(screen.getByTestId('category-note').textContent).toContain('Its category no longer exists');
     expect(m.updateScanResult).not.toHaveBeenCalled(); // never re-filed until chosen
-    const link = screen.getByRole('link', { name: 'Manage categories in Settings › Discovery › Detectors' });
+    // A page with no edit open: an ordinary link, in the same tab (Task 123).
+    const link = screen.getByRole('link', { name: 'Categories are managed in Settings › Discovery › Detectors › Manage categories.' });
     expect(link.getAttribute('href')).toBe('/settings/discovery/detectors?manage=categories');
+    expect(link.hasAttribute('target')).toBe(false);
     await fireEvent.change(sel, { target: { value: 'media' } });
     await waitFor(() => expect(m.updateScanResult).toHaveBeenCalledWith('s1', 'r1', { category: 'media' }));
   });

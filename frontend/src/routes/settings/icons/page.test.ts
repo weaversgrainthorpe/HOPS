@@ -126,6 +126,14 @@ async function openManager(): Promise<HTMLElement> {
 const pagerText = (list: 'yours' | 'packaged') => document.querySelector(`[data-pager="settings-icons-${list}"]`)?.textContent?.trim() ?? '';
 
 describe('/settings/icons', () => {
+	it('the largest-upload line links to Global settings in the same tab: no edit is open on this page (Task 123)', async () => {
+		render(Page);
+		await screen.findByRole('list', { name: 'Your icons' });
+		const a = screen.getByTestId('upload-limit').querySelector('a')!;
+		expect(a.getAttribute('href')).toBe('/settings/global#uploads');
+		expect(a.hasAttribute('target')).toBe(false);
+	});
+
 	it('lists only uploads, names as text, with where each is used', async () => {
 		render(Page);
 		expect(screen.getByRole('heading', { name: 'Icons', level: 2 })).toBeTruthy();

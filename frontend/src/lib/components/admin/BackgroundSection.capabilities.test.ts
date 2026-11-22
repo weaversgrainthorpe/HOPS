@@ -193,11 +193,15 @@ describe('BackgroundSection renders exactly the capability table', () => {
 });
 
 describe('BackgroundSection links to Settings › Backgrounds (Task 45)', () => {
-  it('the gallery offers "Manage categories in Settings › Backgrounds", in a new browser tab', () => {
+  it('the gallery says where categories are managed, as plain text: no link to leave the edit by (Task 123)', () => {
     render(BackgroundSection, { level: 'dashboard', runtime: BACKGROUND_CASES[0].runtime, background: { type: 'image', value: IMGS[0] } });
-    const link = screen.getByRole('link', { name: 'Manage categories in Settings › Backgrounds' });
-    expect(link.getAttribute('href')).toBe('/settings/backgrounds?manage=categories');
-    expect(link.getAttribute('target')).toBe('_blank');
+    const line = document.querySelector('[data-manage-link="backgrounds"]')!;
+    expect(line.textContent!.trim()).toBe('Categories are managed in Settings › Backgrounds › Manage categories.');
+    expect(line.querySelector('a')).toBeNull();
+    expect(screen.queryByRole('link', { name: /Settings › Backgrounds/ })).toBeNull();
+    // The largest-upload line is plain text in the picker too (opened while editing).
+    expect(screen.getByTestId('upload-limit').querySelector('a')).toBeNull();
+    expect(screen.getByTestId('upload-limit').textContent).toContain('Settings › Global settings › Uploads');
   });
 });
 

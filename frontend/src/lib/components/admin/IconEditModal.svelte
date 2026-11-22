@@ -502,8 +502,9 @@
     <p id="icon-suggest-status" class="suggest-status" role="status">{statusVisible ? suggestStatus : ''}</p>
     <p id="icon-preview-status" class="suggest-status" role="status">{previewMessage}</p>
 
-    <!-- Where an upload goes, said where it is made (not on hover only): plain text, so touch users see it too. -->
-    <p class="hint upload-hint" data-testid="icon-upload-hint">Uploads go into Your icons › Uploads. Sort them in <a class="settings-link" href="/settings/icons" target="_blank" rel="noopener">Settings › Icons</a>.</p>
+    <!-- Where an upload goes, said where it is made (not on hover only): plain text, so touch users see it too.
+         Where they are sorted is plain text too, never a link that would leave the edit (Task 123). -->
+    <p class="hint upload-hint" data-testid="icon-upload-hint">Uploads go into Your icons › Uploads. Sort them in Settings › Icons.</p>
 
     {#if uploadError}
       <small class="error-text" role="alert">{uploadError}</small>

@@ -71,11 +71,13 @@ test('the icon picker: no category choice or Add a category; an upload goes into
   await expect(dlg.locator('[data-category-add-form]')).toHaveCount(0);
   await expect(dlg.getByRole('button', { name: 'Add category' })).toHaveCount(0);
   await expect(dlg.getByTestId('upload-hint')).toHaveText('Uploads go into Your icons › Uploads. To move one to another category, use its Edit…');
-  // The manage link is still there: it opens Settings › Icons' Manage categories dialog (Task 96), and the
+  // Where categories are managed is said, as plain text (Task 123: no link to leave the edit by), and the
   // picker has no Manage categories button of its own.
-  await expect(dlg.locator('[data-manage-link="icons"]')).toBeVisible();
-  const manage = dlg.getByRole('link', { name: 'Manage categories in Settings › Icons' });
-  await expect(manage).toHaveAttribute('href', '/settings/icons?manage=categories');
+  const manage = dlg.locator('[data-manage-link="icons"]');
+  await expect(manage).toBeVisible();
+  await expect(manage).toHaveText('Categories are managed in Settings › Icons › Manage categories.');
+  await expect(manage.locator('a')).toHaveCount(0);
+  await expect(dlg.getByTestId('upload-limit').locator('a')).toHaveCount(0);
   await expect(dlg.getByRole('button', { name: 'Manage categories' })).toHaveCount(0);
 
   // The Category filter on another category doesn't change where the upload goes.
