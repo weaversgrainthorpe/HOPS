@@ -220,12 +220,15 @@ export function fileNoteLines(n: FileCheckNotes | null | undefined): string[] {
 	if (s && s.kept > 0) {
 		const parts = answerLines(s).map((l) => `${formatCount(l.n)} ${l.what}`);
 		// Where the checked addresses came from: a check also re-checks what earlier files left.
-		const fromFile = u ? Math.min(s.keptFromFile ?? 0, s.kept) : 0;
+		// A summary saved before the breakdown existed can't say it: no split, never a false 0.
+		const known = !!u && !!s.fileKnown;
+		const fromFile = known ? Math.min(s.keptFromFile ?? 0, s.kept) : 0;
 		const remembered = s.kept - fromFile;
 		let where: string;
-		if (!u) where = `${s.kept === 1 ? 'remembered address' : 'remembered addresses'} on your home network`;
+		if (u && !known) where = `${s.kept === 1 ? 'address' : 'addresses'} on your home network`;
+		else if (!u) where = `${s.kept === 1 ? 'remembered address' : 'remembered addresses'} on your home network`;
 		else if (remembered === 0) where = `${s.kept === 1 ? 'address' : 'addresses'} on your home network, all from this file`;
-		else where = `${s.kept === 1 ? 'address' : 'addresses'} on your home network: ${formatCount(fromFile)} from this file and ${formatCount(remembered)} it remembered from earlier files`;
+		else where = `${s.kept === 1 ? 'address' : 'addresses'} on your home network: ${formatCount(fromFile)} from this file and ${formatCount(remembered)} HOPS remembered from earlier files`;
 		out.push(`HOPS checked ${formatCount(s.kept)} ${where}. ${capitalFirst(joinWords(parts))}.`);
 	}
 	if (s && s.pathsFound > 0) {
@@ -252,7 +255,7 @@ function joinWords(parts: string[]): string {
 export function skippedText(n: FileCheckNotes | null | undefined): { count: number; text: string } {
 	const s = n?.summary;
 	const u = n?.upload;
-	const own = !!u && !!s;
+	const own = !!u && !!s && !!s.fileKnown;
 	const internet = own ? (u?.public ?? 0) + (s?.filePublic ?? 0) : (u?.public ?? 0) + (s?.public ?? 0);
 	const failed = own ? (s?.fileLookupFailed ?? 0) : (s?.lookupFailed ?? 0);
 	const sameName = own ? (s?.fileSameName ?? 0) : 0;
@@ -262,8 +265,6 @@ export function skippedText(n: FileCheckNotes | null | undefined): { count: numb
 	const failedWords = (k: number) => {
 		let t = `HOPS couldn't look up ${k === 1 ? '1 name' : `${formatCount(k)} names`}`;
 		if (sameName > 0) t += ` (${formatCount(k + sameName)} addresses use ${k === 1 ? 'it' : 'them'})`;
-		// The list and Diagnostics count every remembered name, so say when that is more than this file's.
-		if (own && (s?.lookupFailed ?? 0) > k) t += `; ${formatCount(s?.lookupFailed ?? 0)} in all, with earlier files`;
 		return t;
 	};
 	const why = [
@@ -279,12 +280,15 @@ export function skippedText(n: FileCheckNotes | null | undefined): { count: numb
 	].filter((w) => w.k > 0);
 	const count = why.reduce((t, w) => t + w.k, 0);
 	if (count === 0) return { count: 0, text: '' };
-	const single = why.length === 1 && sameName === 0 && !(own && (s?.lookupFailed ?? 0) > failed);
+	const single = why.length === 1 && sameName === 0;
 	const reasons = single ? (count === 1 ? why[0].one : why[0].all) : why.map((w) => w.some(w.k)).join('; ');
 	// Names not looked up: say why once (the cap, or the check stopped).
+	// The list and Diagnostics count every remembered name, so say when that is more than this file's.
+	const earlier = own ? (s?.lookupFailed ?? 0) - failed : 0;
+	const earlierNote = earlier > 0 ? ` Earlier files have ${formatCount(earlier)} more ${earlier === 1 ? 'name' : 'names'} HOPS couldn't look up.` : '';
 	const capNote = notLookedUp > 0 ? ' (HOPS looks up at most 10,000 names in one check, or the check stopped)' : '';
-	const lead = `${formatCount(count)} of ${u ? "this file's" : 'the remembered'} addresses ${count === 1 ? 'was' : 'were'} skipped`;
-	return { count, text: `${lead}: ${reasons}${capNote}.` };
+	const lead = own ? `${formatCount(count)} of this file's addresses ${count === 1 ? 'was' : 'were'} skipped` : u ? `${formatCount(count)} ${count === 1 ? 'address was' : 'addresses were'} skipped` : `${formatCount(count)} of the remembered addresses ${count === 1 ? 'was' : 'were'} skipped`;
+	return { count, text: `${lead}: ${reasons}${capNote}.${earlierNote}` };
 }
 
 /** The warnings a file check adds to its results page's warnings box: what the upload couldn't read or

@@ -133,12 +133,15 @@ type FileCheckSummary struct {
 	// address of the file is kept or in one of them. FileSameName: this file's
 	// addresses whose name couldn't be looked up but that share it with another
 	// (the list keeps a name once, so LookupFailed counts it once).
-	KeptFromFile     int `json:"keptFromFile,omitempty"`
-	FilePublic       int `json:"filePublic,omitempty"`
-	FileLookupFailed int `json:"fileLookupFailed,omitempty"`
-	FileSameName     int `json:"fileSameName,omitempty"`
-	FileNoAddress    int `json:"fileNoAddress,omitempty"`
-	FileNotLookedUp  int `json:"fileNotLookedUp,omitempty"`
+	// FileKnown: the File* counts below were recorded (a summary saved before they existed lacks it,
+	// so a missing breakdown is never read as zeros).
+	FileKnown        bool `json:"fileKnown"`
+	KeptFromFile     int  `json:"keptFromFile,omitempty"`
+	FilePublic       int  `json:"filePublic,omitempty"`
+	FileLookupFailed int  `json:"fileLookupFailed,omitempty"`
+	FileSameName     int  `json:"fileSameName,omitempty"`
+	FileNoAddress    int  `json:"fileNoAddress,omitempty"`
+	FileNotLookedUp  int  `json:"fileNotLookedUp,omitempty"`
 	// PathsFound: sites found by trying the file's paths on a kept address,
 	// remembered as addresses of their own (not in the counts above).
 	PathsFound int `json:"pathsFound"`

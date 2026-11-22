@@ -2153,6 +2153,8 @@ export interface FileCheckSummary {
   notChecked: number;
   /** Of `kept`, how many were in the file that started the check (the rest were remembered from
    *  earlier files). Absent on Check again. */
+  /** True when the file breakdown below was recorded; absent on a summary saved before it existed. */
+  fileKnown?: boolean;
   keptFromFile?: number;
   /** This file's own addresses by why they were skipped (absent on Check again). `fileLookupFailed`
    *  counts names; `fileSameName` the file's addresses that share one of those names. */

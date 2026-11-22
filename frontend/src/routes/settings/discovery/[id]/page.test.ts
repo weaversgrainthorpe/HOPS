@@ -599,7 +599,7 @@ describe('a file check with nothing to add', () => {
       scan: fileScan('complete'), results: [], recentHosts: [], phase: '', warnings: ['wiki.lan didn\'t answer (no answer).'],
       fileNotes: {
         upload: { found: 20, newCount: 7, nmapOther: 2, notRead: 1, nmapSkipped: 1, nmapUnreadable: true, public: 2, notSaved: 3, alreadyRemembered: 2 },
-        summary: { scanId: 's1', kept: 9, keptFromFile: 4, public: 6, filePublic: 2, lookupFailed: 1, fileLookupFailed: 1, noAddress: 2, fileNoAddress: 2, notLookedUp: 0, answered: 5, errors: 1, outside: 1, noAnswer: 1, notChecked: 1, pathsFound: 2, pathsNotKept: 1, stopped: 'the time limit was reached' },
+        summary: { scanId: 's1', kept: 9, fileKnown: true, keptFromFile: 4, public: 6, filePublic: 2, lookupFailed: 1, fileLookupFailed: 1, noAddress: 2, fileNoAddress: 2, notLookedUp: 0, answered: 5, errors: 1, outside: 1, noAnswer: 1, notChecked: 1, pathsFound: 2, pathsNotKept: 1, stopped: 'the time limit was reached' },
       },
     });
     render(Page);
@@ -608,7 +608,7 @@ describe('a file check with nothing to add', () => {
     expect(t).toContain('Your file had 20 addresses (7 new to HOPS, 2 already remembered).');
     expect(t).toContain("2 other services in it aren't web pages, so they weren't checked.");
     expect(t).toContain("1 machine in the nmap file has no address HOPS can use, so it wasn't checked.");
-    expect(t).toContain("HOPS checked 9 addresses on your home network: 4 from this file and 5 it remembered from earlier files. 5 answered, 1 answered with an error, 1 didn't answer, 1 sends visitors outside your home network (not followed) and 1 not checked (the check stopped).");
+    expect(t).toContain("HOPS checked 9 addresses on your home network: 4 from this file and 5 HOPS remembered from earlier files. 5 answered, 1 answered with an error, 1 didn't answer, 1 sends visitors outside your home network (not followed) and 1 not checked (the check stopped).");
     expect(t).toContain('2 more sites were found by trying the paths in the file (like /grafana), and are now remembered too.');
     const skipped = screen.getByTestId('skipped-note');
     expect((skipped.textContent ?? '').replace(/\s+/g, ' ')).toContain("10 of this file's addresses were skipped: 4 are internet sites, not on your home network; HOPS couldn't look up 1 name; 2 names lead to no address; 3 weren't remembered (HOPS remembers at most 10,000). See Discovery › Diagnostics.");

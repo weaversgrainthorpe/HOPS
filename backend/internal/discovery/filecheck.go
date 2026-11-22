@@ -609,6 +609,7 @@ func (r *fileCheckRun) classify(ctx context.Context, sites []FileSite) []FileAdd
 			}
 		}
 	}
+	r.sum.FileKnown = true
 	r.sum.LookupFailed = len(failedNames)
 	r.sum.FileLookupFailed = len(fileFailedNames)
 	r.sum.FileSameName = fileFailedAddrs - len(fileFailedNames)
