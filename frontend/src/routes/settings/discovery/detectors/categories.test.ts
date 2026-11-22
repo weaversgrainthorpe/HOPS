@@ -124,7 +124,7 @@ describe('Settings › Discovery › Detectors: Manage categories', () => {
     expect(within(form).queryByRole('button', { name: /Edit icon/ })).toBeNull();
     await waitFor(() => expect(m.createDiscoveryCategory).toHaveBeenCalledWith({ name: 'Rack', icon: '' }));
     await waitFor(async () => expect((await section()).textContent).toContain('Rack'));
-    const dlg = await screen.findByRole('dialog', { name: 'Edit category' });
+    const dlg = await screen.findByRole('dialog', { name: /^Edit category: / });
     expect((within(dlg).getByLabelText('Name') as HTMLInputElement).value).toBe('Rack');
     expect(within(dlg).getByTestId('icon-summary-text').textContent?.trim()).toBe('No icon');
   });
@@ -140,7 +140,7 @@ describe('Settings › Discovery › Detectors: Manage categories', () => {
     const err = await within(form).findByTestId('category-reload-error');
     expect(err.textContent).toBe(`Added "Rack", but the list couldn't be reloaded: the server is busy. Reload the page to see it.`);
     expect(form.textContent).not.toContain("Couldn't add");
-    expect(screen.queryByRole('dialog', { name: 'Edit category' })).toBeNull();
+    expect(screen.queryByRole('dialog', { name: /^Edit category: / })).toBeNull();
   });
 
   it('Edit… opens the one Edit category dialog: Name and Icon, Cancel and Save', async () => {
@@ -148,7 +148,7 @@ describe('Settings › Discovery › Detectors: Manage categories', () => {
     render(Page);
     await section();
     await fireEvent.click(screen.getByRole('button', { name: 'Edit category Spare' }));
-    const dlg = await screen.findByRole('dialog', { name: 'Edit category' });
+    const dlg = await screen.findByRole('dialog', { name: /^Edit category: / });
     expect(within(dlg).getByText('Icon')).toBeTruthy();
     expect(within(dlg).getByRole('button', { name: /Edit icon/ })).toBeTruthy();
     expect(within(dlg).getByRole('button', { name: 'Cancel' })).toBeTruthy();
@@ -156,7 +156,7 @@ describe('Settings › Discovery › Detectors: Manage categories', () => {
     await fireEvent.click(within(dlg).getByRole('button', { name: 'Save' }));
     // Only what changed is sent: the icon stayed the folder.
     await waitFor(() => expect(m.updateDiscoveryCategory).toHaveBeenCalledWith('spare', { name: 'Extra' }));
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Edit category' })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: /^Edit category: / })).toBeNull());
   });
 
   it('a failed save stays open and says why; a name already taken is refused first', async () => {
@@ -164,14 +164,14 @@ describe('Settings › Discovery › Detectors: Manage categories', () => {
     render(Page);
     await section();
     await fireEvent.click(screen.getByRole('button', { name: 'Edit category Spare' }));
-    const dlg = await screen.findByRole('dialog', { name: 'Edit category' });
+    const dlg = await screen.findByRole('dialog', { name: /^Edit category: / });
     await fireEvent.input(within(dlg).getByLabelText('Name'), { target: { value: 'lab' } });
     await fireEvent.click(within(dlg).getByRole('button', { name: 'Save' }));
     expect((await within(dlg).findByRole('alert')).textContent).toBe('There is already a category called "lab".');
     await fireEvent.input(within(dlg).getByLabelText('Name'), { target: { value: 'Extra' } });
     await fireEvent.click(within(dlg).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(within(dlg).getByRole('alert').textContent).toContain('Couldn\'t save "Spare": disk full'));
-    expect(screen.getByRole('dialog', { name: 'Edit category' })).toBeTruthy();
+    expect(screen.getByRole('dialog', { name: /^Edit category: / })).toBeTruthy();
   });
 
   it('an unused category is deleted after the shared delete question', async () => {

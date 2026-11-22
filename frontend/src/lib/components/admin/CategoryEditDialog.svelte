@@ -20,6 +20,7 @@
   import TileIconField from '$lib/components/admin/TileIconField.svelte';
   import { toast } from '$lib/stores/toast';
   import { nameProblem } from '$lib/icons/iconManage';
+  import { editTitle } from '$lib/utils/editTitle';
   import { joinOneIcon, splitOneIcon } from '$lib/icons/oneIcon';
   import { categoryIconTitle, type CategoryKind } from '$lib/icons/categoryIcon';
 
@@ -43,6 +44,8 @@
   // The fields start from the stored values (the dialog is opened anew for each category).
   // svelte-ignore state_referenced_locally
   let editName = $state(category.name);
+  // The title names the category as the dialog opened (Task 124).
+  const heading = $derived(editTitle('category', category.name));
   // svelte-ignore state_referenced_locally
   const start = splitOneIcon(category.icon);
   let icon = $state<string | undefined>(start.icon);
@@ -97,7 +100,7 @@
   }
 </script>
 
-<Modal id={`${id}-edit-category`} title="Edit category" titleIcon="mdi:pencil" onClose={onclose} onBeforeClose={beforeClose} size="small">
+<Modal id={`${id}-edit-category`} title={heading.title} titleName={heading.titleName} titleIcon="mdi:pencil" onClose={onclose} onBeforeClose={beforeClose} size="small">
   <form id={formId} class="dialog-form" onsubmit={(e) => { e.preventDefault(); void submit(); }} data-category-edit-form>
     <div class="field">
       <label for={`${id}-name`}>Name</label>

@@ -11,6 +11,10 @@ import { resolve } from 'node:path';
 import TabEditModal from './admin/TabEditModal.svelte';
 import FolderEditModal from './editor/FolderEditModal.svelte';
 import EntryEditModal from './admin/EntryEditModal.svelte';
+import CategoryEditDialog from './admin/CategoryEditDialog.svelte';
+import EditPictureDialog from './admin/EditPictureDialog.svelte';
+import DetectorEditModal from './admin/DetectorEditModal.svelte';
+import { createRawSnippet } from 'svelte';
 import { editMode } from '$lib/stores/editMode';
 import { editTitle } from '$lib/utils/editTitle';
 import type { Entry } from '$lib/types';
@@ -105,3 +109,44 @@ describe('each edit dialog names what it edits', () => {
     expect(rule).toMatch(/min-width:\s*0/);
   });
 });
+
+// Fix round 1: the category, picture (icon and background) and detector dialogs follow the same pattern.
+describe('the other edit dialogs name what they edit too', () => {
+  const preview = createRawSnippet(() => ({ render: () => '<div></div>' }));
+  const picture = (noun: 'icon' | 'background', name: string) =>
+    render(EditPictureDialog, { id: 'pic', noun, name, category: 'c1', categories: [{ id: 'c1', name: 'Servers' }], preview, facts: '', save: vi.fn(), onclose: vi.fn() });
+
+  it('a category: "Edit category: Servers", the full name in the title attribute', () => {
+    render(CategoryEditDialog, { category: { id: 'c1', name: 'Servers' }, takenNames: [], kind: 'icon', save: vi.fn(), onclose: vi.fn() });
+    const h = heading('Edit category: Servers');
+    expect(h.text).toBe('Edit category: Servers');
+    expect(h.name!.getAttribute('title')).toBe('Servers');
+  });
+
+  it('an icon and a background picture: "Edit icon: plex", "Edit background: <long name>"', () => {
+    const { unmount } = picture('icon', 'plex');
+    expect(heading('Edit icon: plex').text).toBe('Edit icon: plex');
+    unmount();
+    picture('background', LONG);
+    const h = heading(`Edit background: ${LONG}`);
+    expect(h.text).toBe(`Edit background: ${LONG}`);
+    expect(h.name!.getAttribute('title')).toBe(LONG);
+  });
+
+  it('a detector: yours, a built-in one, a built-in one you changed, and a new one', () => {
+    const det = (extra: Record<string, unknown>) =>
+      ({ id: 'user/lab', name: 'Lab app', source: 'user', overridden: false, enabled: true, category: '', ...extra }) as never;
+    const cases: [Record<string, unknown> | null, string][] = [
+      [{}, 'Edit detector: Lab app'],
+      [{ id: 'proxmox', name: 'Proxmox', source: 'bundled' }, 'Edit built-in detector: Proxmox'],
+      [{ id: 'proxmox', name: 'Proxmox', source: 'bundled', overridden: true }, 'Edit your changes to detector: Proxmox'],
+      [null, 'New detector']
+    ];
+    for (const [extra, title] of cases) {
+      const r = render(DetectorEditModal, { detector: extra ? det(extra) : null, onSave: vi.fn(), onCancel: vi.fn() });
+      expect(heading(title).text).toBe(title);
+      r.unmount();
+    }
+  });
+});
+

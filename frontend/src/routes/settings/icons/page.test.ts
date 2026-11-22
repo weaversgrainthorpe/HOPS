@@ -464,7 +464,7 @@ describe('/settings/icons', () => {
 		const err = await within(form).findByTestId('category-reload-error');
 		expect(err.textContent).toBe(`Added "Pets", but the list couldn't be reloaded: the server is busy. Reload the page to see it.`);
 		expect(form.textContent).not.toContain("Couldn't add");
-		expect(screen.queryByRole('dialog', { name: 'Edit category' })).toBeNull();
+		expect(screen.queryByRole('dialog', { name: /^Edit category: / })).toBeNull();
 	});
 
 	it('a changed icon is sent: Add a category (createIconCategory, no icon) and Edit… (updateIconCategory) (Task 82 fix round 1, Task 85)', async () => {
@@ -480,7 +480,7 @@ describe('/settings/icons', () => {
 		expect((await screen.findByTestId('category-added-missing')).textContent).toContain('"Pets" was added');
 
 		await fireEvent.click(screen.getByRole('button', { name: 'Edit category Spare' }));
-		const editDlg = await screen.findByRole('dialog', { name: 'Edit category' });
+		const editDlg = await screen.findByRole('dialog', { name: /^Edit category: / });
 		await fireEvent.click(within(editDlg).getByRole('button', { name: /Edit icon/ }));
 		const editor = await screen.findByRole('dialog', { name: 'Icon for icon category "Spare"' });
 		await fireEvent.input(within(editor).getByRole('combobox'), { target: { value: 'mdi:one' } });
@@ -653,7 +653,7 @@ describe('/settings/icons', () => {
 
 		// Edit… opens the one Edit category dialog: Name and Icon, Cancel and Save.
 		await fireEvent.click(screen.getByRole('button', { name: 'Edit category Spare' }));
-		const editDlg = await screen.findByRole('dialog', { name: 'Edit category' });
+		const editDlg = await screen.findByRole('dialog', { name: /^Edit category: / });
 		expect(within(editDlg).getByText('Icon')).toBeTruthy();
 		await fireEvent.input(within(editDlg).getByLabelText('Name'), { target: { value: 'Extra' } });
 		await fireEvent.click(within(editDlg).getByRole('button', { name: 'Save' }));
@@ -1089,9 +1089,9 @@ describe('Settings › Icons: Manage categories', () => {
 		await within(dlg).findByRole('list', { name: 'Your categories' });
 		// Edit… opens over it; Escape closes only Edit category.
 		await fireEvent.click(within(dlg).getByRole('button', { name: 'Edit category Spare' }));
-		const edit = await screen.findByRole('dialog', { name: 'Edit category' });
+		const edit = await screen.findByRole('dialog', { name: /^Edit category: / });
 		await fireEvent.keyDown(edit, { key: 'Escape' });
-		await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Edit category' })).toBeNull());
+		await waitFor(() => expect(screen.queryByRole('dialog', { name: /^Edit category: / })).toBeNull());
 		expect(managerOpen()).toBeTruthy();
 		// Escape on the manager closes it, and focus is back on the button that opened it.
 		await fireEvent.keyDown(managerOpen()!, { key: 'Escape' });

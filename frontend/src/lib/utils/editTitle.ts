@@ -5,9 +5,10 @@
  * "Edit note: About these tiles". A new thing has no name yet: "New tile". The name is the one the
  * dialog opened with (it doesn't change as you type). Modal shows `titleName` after the title and
  * cuts a long one with … (its full text in the title attribute); the dialog's accessible name is
- * the whole visible title.
+ * the whole visible title. The same for a category ("Edit category: Servers"), an icon or a
+ * background picture ("Edit icon: plex") and a detector ("Edit detector: Proxmox", "New detector").
  */
-export type EditKind = 'dashboard' | 'tab' | 'folder' | 'tile' | 'note';
+export type EditKind = 'dashboard' | 'tab' | 'folder' | 'tile' | 'note' | 'category' | 'icon' | 'background' | 'detector';
 
 export interface EditTitle {
   title: string;

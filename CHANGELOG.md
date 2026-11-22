@@ -489,7 +489,8 @@ background picker and message in HOPS look and read the same.
   question is a normal dialog that names what goes (*Delete "Home"?*).
   Every edit dialog's title names what you are editing (*Edit dashboard:
   Sample*, *Edit tab: Home*, *Edit tile: Jellyfin*, *Edit note: About these
-  tiles*); a long name is cut short with …, and pointing at it shows it all.
+  tiles*, *Edit category: Servers*, *Edit icon: plex*, *Edit detector:
+  Proxmox*); a long name is cut short with …, and pointing at it shows it all.
 - **Fields:** one look, following your text size; the same colour
   swatches everywhere; a number out of range is refused with the range,
   never quietly changed.

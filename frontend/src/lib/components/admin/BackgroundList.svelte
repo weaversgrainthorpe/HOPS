@@ -596,7 +596,6 @@
   {@const known = allCategories.some((c) => c.id === target.category)}
   <EditPictureDialog
     id="background-edit-dialog"
-    title="Edit background"
     noun="background"
     name={target.name}
     category={target.category}

@@ -184,13 +184,13 @@ describe('IconPickerModal: the same manage actions as Settings › Icons', () =>
 		await loaded();
 		api.getIcons.mockResolvedValue([{ ...icons[0], name: 'Alpha two', categoryId: 'spare' }, icons[1], icons[2]]);
 		await fireEvent.click(screen.getByRole('button', { name: 'Edit Alpha' }));
-		const dlg = await screen.findByRole('dialog', { name: 'Edit icon' });
+		const dlg = await screen.findByRole('dialog', { name: /^Edit icon: / });
 		await fireEvent.input(within(dlg).getByLabelText('Name'), { target: { value: 'Alpha two' } });
 		await fireEvent.change(within(dlg).getByLabelText('Category'), { target: { value: 'spare' } });
 		await fireEvent.click(within(dlg).getByRole('button', { name: 'Save' }));
 		await waitFor(() => expect(api.updateIcon).toHaveBeenCalledWith('ia', { name: 'Alpha two', categoryId: 'spare' }));
 		await screen.findByRole('button', { name: 'Choose Alpha two' });
-		expect(screen.queryByRole('dialog', { name: 'Edit icon' })).toBeNull();
+		expect(screen.queryByRole('dialog', { name: /^Edit icon: / })).toBeNull();
 	});
 
 	it('deleting an icon in use lists where it is used; Delete anyway forces; no toast points elsewhere', async () => {

@@ -1,6 +1,7 @@
 <script lang="ts">
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import Modal from '../shared/Modal.svelte';
+  import { editTitle } from '$lib/utils/editTitle';
   import TileIconField from './TileIconField.svelte';
   import { joinOneIcon, splitOneIcon } from '$lib/icons/oneIcon';
   import { type DiscoveryDetector, type DiscoveryDetectorInput } from '$lib/utils/api';
@@ -63,21 +64,25 @@
   //
   //   - No detector at all → "New detector"            (POST creates user/*)
   //   - detector.id == "" (seeded from a result)  → "New detector"  (POST)
-  //   - detector.source == 'user'                 → "Edit detector" (PATCH)
-  //   - detector.source == 'bundled' + overridden → "Edit override" (PATCH)
-  //   - detector.source == 'bundled' + !overridden→ "Customize"     (PATCH upserts)
+  //   - detector.source == 'user'                 → "Edit detector: <name>" (PATCH)
+  //   - detector.source == 'bundled' + overridden → "Edit your changes to detector: <name>" (PATCH)
+  //   - detector.source == 'bundled' + !overridden→ "Edit built-in detector: <name>" (PATCH upserts)
   const mode = $derived.by(() => {
     if (!detector?.id) return 'new' as const;
     if (detector.source === 'user') return 'edit-user' as const;
     if (detector.overridden) return 'edit-override' as const;
     return 'customize' as const;
   });
-  const modalTitle = $derived(
-    mode === 'new' ? 'New detector'
-    : mode === 'edit-user' ? `Edit detector — ${detector?.name}`
-    : mode === 'edit-override' ? `Edit ${detector?.name} (your changes)`
-    : `Customize — ${detector?.name}`
-  );
+  // The title names the detector as the dialog opened, as every edit dialog does (Task 124):
+  // "Edit detector: Proxmox"; a built-in one says so ("Edit built-in detector: Proxmox", or "Edit
+  // your changes to detector: Proxmox" once you have changed it).
+  const heading = $derived.by(() => {
+    if (mode === 'new') return editTitle('detector', '', true);
+    const t = editTitle('detector', detector?.name);
+    if (mode === 'edit-override') return { ...t, title: 'Edit your changes to detector' };
+    if (mode === 'customize') return { ...t, title: 'Edit built-in detector' };
+    return t;
+  });
 
   function splitLines(s: string): string[] {
     return s
@@ -195,7 +200,8 @@
 
 <Modal
   id="detector-edit-modal"
-  title={modalTitle}
+  title={heading.title}
+  titleName={heading.titleName}
   titleIcon="mdi:radar"
   onClose={onCancel}
   onBeforeClose={handleBeforeClose}

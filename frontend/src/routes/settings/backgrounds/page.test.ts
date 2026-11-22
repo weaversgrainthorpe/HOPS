@@ -318,7 +318,7 @@ describe('Settings › Backgrounds', () => {
 	it("Edit… shows the background large at the top, with its sizes", async () => {
 		await shown();
 		await fireEvent.click(within(rowOf(yours(), A)).getByRole('button', { name: 'Edit Rack room' }));
-		const dlg = await screen.findByRole('dialog', { name: 'Edit background' });
+		const dlg = await screen.findByRole('dialog', { name: /^Edit background: / });
 		const img = within(dlg).getByRole('img', { name: 'Preview of Rack room' });
 		const box = img.parentElement as HTMLElement;
 		expect(box.classList.contains('dialog-preview')).toBe(true);
@@ -412,14 +412,14 @@ describe('Settings › Backgrounds', () => {
 		await shown();
 		api.updateBackground.mockRejectedValueOnce(new Error("That category doesn't exist."));
 		await fireEvent.click(within(rowOf(yours(), A)).getByRole('button', { name: 'Edit Rack room' }));
-		const dlg = await screen.findByRole('dialog', { name: 'Edit background' });
+		const dlg = await screen.findByRole('dialog', { name: /^Edit background: / });
 		await fireEvent.input(within(dlg).getByRole('textbox', { name: 'Name' }), { target: { value: 'Racks' } });
 		await fireEvent.change(within(dlg).getByRole('combobox', { name: 'Category' }), { target: { value: 'network' } });
 		await fireEvent.click(within(dlg).getByRole('button', { name: /Save/ }));
 		await waitFor(() => expect(within(dlg).getByRole('alert').textContent).toContain('Couldn\'t save "Rack room": That category doesn\'t exist.'));
 		api.updateBackground.mockResolvedValueOnce(undefined);
 		await fireEvent.click(within(dlg).getByRole('button', { name: /Save/ }));
-		await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Edit background' })).toBeNull());
+		await waitFor(() => expect(screen.queryByRole('dialog', { name: /^Edit background: / })).toBeNull());
 		expect(api.updateBackground).toHaveBeenLastCalledWith('aaaa', { name: 'Racks', category: 'network' });
 	});
 
@@ -427,16 +427,16 @@ describe('Settings › Backgrounds', () => {
 		await shown();
 		api.updateBackground.mockClear();
 		await fireEvent.click(within(rowOf(yours(), A)).getByRole('button', { name: 'Edit Rack room' }));
-		const dlg = await screen.findByRole('dialog', { name: 'Edit background' });
+		const dlg = await screen.findByRole('dialog', { name: /^Edit background: / });
 		await fireEvent.click(within(dlg).getByRole('button', { name: /Save/ }));
-		await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Edit background' })).toBeNull());
+		await waitFor(() => expect(screen.queryByRole('dialog', { name: /^Edit background: / })).toBeNull());
 		expect(api.updateBackground).not.toHaveBeenCalled();
 	});
 
 	it('Edit…: an empty name is refused in the nameProblem words (generalised to "background")', async () => {
 		await shown();
 		await fireEvent.click(within(rowOf(yours(), A)).getByRole('button', { name: 'Edit Rack room' }));
-		const dlg = await screen.findByRole('dialog', { name: 'Edit background' });
+		const dlg = await screen.findByRole('dialog', { name: /^Edit background: / });
 		await fireEvent.input(within(dlg).getByRole('textbox', { name: 'Name' }), { target: { value: '  ' } });
 		await fireEvent.click(within(dlg).getByRole('button', { name: /Save/ }));
 		expect(within(dlg).getByRole('alert').textContent).toBe("The background name can't be empty.");
@@ -495,7 +495,7 @@ describe('Settings › Backgrounds when your backgrounds could not be read', () 
 		render(Page);
 		await waitFor(() => expect(rowOf(yours(), A)).toBeTruthy());
 		await fireEvent.click(within(rowOf(yours(), A)).getByRole('button', { name: 'Edit Rack room' }));
-		const dlg = await screen.findByRole('dialog', { name: 'Edit background' });
+		const dlg = await screen.findByRole('dialog', { name: /^Edit background: / });
 		expect((within(dlg).getByRole('combobox', { name: 'Category' }) as HTMLSelectElement).value).toBe('uploaded');
 		expect(dlg.textContent).toContain('Its category no longer exists, so it is in Uploads.');
 		api.updateBackground.mockResolvedValue(undefined);
@@ -893,11 +893,11 @@ describe('Settings › Backgrounds: Manage categories', () => {
 		}
 		// Then THE Edit category dialog opens on it, to choose an icon (Task 85); it has none yet, and
 		// Cancel leaves it with none (Task 87).
-		const dlg = await screen.findByRole('dialog', { name: 'Edit category' });
+		const dlg = await screen.findByRole('dialog', { name: /^Edit category: / });
 		expect((within(dlg).getByLabelText('Name') as HTMLInputElement).value).toBe('Fresh');
 		expect(within(dlg).getByTestId('icon-summary-text').textContent?.trim()).toBe('No icon');
 		await fireEvent.click(within(dlg).getByRole('button', { name: 'Cancel' }));
-		await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Edit category' })).toBeNull());
+		await waitFor(() => expect(screen.queryByRole('dialog', { name: /^Edit category: / })).toBeNull());
 		expect(api.updateBackgroundCategory).not.toHaveBeenCalled();
 	});
 
@@ -926,7 +926,7 @@ describe('Settings › Backgrounds: Manage categories', () => {
 		await cats();
 		// Edit… opens the one Edit category dialog: Name and Icon (every category has one, Task 82), Cancel and Save.
 		await fireEvent.click(screen.getByRole('button', { name: 'Edit category Spare' }));
-		const editDlg = await screen.findByRole('dialog', { name: 'Edit category' });
+		const editDlg = await screen.findByRole('dialog', { name: /^Edit category: / });
 		expect(within(editDlg).getByText('Icon')).toBeTruthy();
 		await fireEvent.input(within(editDlg).getByLabelText('Name'), { target: { value: 'Extra' } });
 		await fireEvent.click(within(editDlg).getByRole('button', { name: 'Save' }));
@@ -946,7 +946,7 @@ describe('Settings › Backgrounds: Manage categories', () => {
 		const err = await within(form).findByTestId('category-reload-error');
 		expect(err.textContent).toBe(`Added "Trips", but the list couldn't be reloaded: the server is busy. Reload the page to see it.`);
 		expect(form.textContent).not.toContain("Couldn't add");
-		expect(screen.queryByRole('dialog', { name: 'Edit category' })).toBeNull();
+		expect(screen.queryByRole('dialog', { name: /^Edit category: / })).toBeNull();
 	});
 
 	it('a changed icon is sent: Add a category (createBackgroundCategory, no icon) and Edit… (updateBackgroundCategory) (Task 82 fix round 1, Task 85)', async () => {
@@ -963,7 +963,7 @@ describe('Settings › Backgrounds: Manage categories', () => {
 		expect((await screen.findByTestId('category-added-missing')).textContent).toContain('"Trips" was added');
 
 		await fireEvent.click(screen.getByRole('button', { name: 'Edit category Spare' }));
-		const editDlg = await screen.findByRole('dialog', { name: 'Edit category' });
+		const editDlg = await screen.findByRole('dialog', { name: /^Edit category: / });
 		await fireEvent.click(within(editDlg).getByRole('button', { name: /Edit icon/ }));
 		const editor = await screen.findByRole('dialog', { name: 'Icon for background category "Spare"' });
 		await fireEvent.input(within(editor).getByRole('combobox'), { target: { value: 'mdi:server' } });

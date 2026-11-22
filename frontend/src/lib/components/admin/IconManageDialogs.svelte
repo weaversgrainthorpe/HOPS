@@ -176,7 +176,6 @@
   {@const icon = editing}
   <EditPictureDialog
     id="icon-edit-dialog"
-    title="Edit icon"
     noun="icon"
     name={icon.name}
     category={icon.categoryId}

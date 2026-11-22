@@ -16,13 +16,12 @@
   import ManageLink, { type ManagePlace } from '$lib/components/shared/ManageLink.svelte';
   import { toast } from '$lib/stores/toast';
   import { nameProblem } from '$lib/icons/iconManage';
+  import { editTitle } from '$lib/utils/editTitle';
 
   type Category = { id: string; name: string };
 
   interface Props {
     id: string;
-    /** "Edit icon", "Edit background". */
-    title: string;
     /** What it is, for the name checks: "The icon name can't be empty." */
     noun: 'icon' | 'background';
     /** Its stored name and category. */
@@ -49,12 +48,14 @@
   }
 
   let {
-    id, title, noun, name, category, startCategory, categoryNote = '', categories, firstIds, preview, facts, manage, save, onsaved, onclose, zIndex
+    id, noun, name, category, startCategory, categoryNote = '', categories, firstIds, preview, facts, manage, save, onsaved, onclose, zIndex
   }: Props = $props();
 
   // The fields start from the stored values (the dialog is opened anew for each picture).
   // svelte-ignore state_referenced_locally
   let editName = $state(name);
+  // The title names the picture as the dialog opened: "Edit icon: plex", "Edit background: Racks" (Task 124).
+  const heading = $derived(editTitle(noun, name));
   // svelte-ignore state_referenced_locally
   let editCategory = $state(startCategory ?? category);
   let error = $state('');
@@ -99,7 +100,7 @@
   }
 </script>
 
-<Modal {id} {title} titleIcon="mdi:pencil" onClose={onclose} size="small" {zIndex}>
+<Modal {id} title={heading.title} titleName={heading.titleName} titleIcon="mdi:pencil" onClose={onclose} size="small" {zIndex}>
   <form id={formId} class="dialog-form" onsubmit={(e) => { e.preventDefault(); void submit(); }}>
     <div class="edit-preview" data-testid="edit-preview">{@render preview()}</div>
     <p class="muted small preview-facts" data-testid="edit-facts">{facts}</p>
