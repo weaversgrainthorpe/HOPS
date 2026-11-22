@@ -751,6 +751,25 @@
         </button>
       {/if}
 
+      {#if $isAuthenticated}
+        <button onclick={() => showHelp = true} class="help-btn" title="Help" aria-label="Help">
+          <span class="icon-wrapper">
+            <Icon icon="mdi:help-circle-outline" width="32" height="32" />
+          </span>
+        </button>
+      {/if}
+
+      {#if $isAuthenticated}
+        <button onclick={() => showAbout = true} class="about-btn" title={newerDot ? ABOUT_LABEL_NEWER : ABOUT_LABEL} aria-label={newerDot ? ABOUT_LABEL_NEWER : ABOUT_LABEL}>
+          <span class="icon-wrapper">
+            <Icon icon="mdi:information-outline" width="32" height="32" />
+          </span>
+          {#if newerDot}
+            <span class="newer-dot" data-testid="newer-dot" aria-hidden="true"></span>
+          {/if}
+        </button>
+      {/if}
+
       {#if showPencil}
         <button
           onclick={handlePencil}
@@ -787,25 +806,6 @@
           onclick={sayTooNarrow}
         >
           <Icon icon="mdi:arrow-expand-horizontal" width="32" height="32" />
-        </button>
-      {/if}
-
-      {#if $isAuthenticated}
-        <button onclick={() => showHelp = true} class="help-btn" title="Help" aria-label="Help">
-          <span class="icon-wrapper">
-            <Icon icon="mdi:help-circle-outline" width="32" height="32" />
-          </span>
-        </button>
-      {/if}
-
-      {#if $isAuthenticated}
-        <button onclick={() => showAbout = true} class="about-btn" title={newerDot ? ABOUT_LABEL_NEWER : ABOUT_LABEL} aria-label={newerDot ? ABOUT_LABEL_NEWER : ABOUT_LABEL}>
-          <span class="icon-wrapper">
-            <Icon icon="mdi:information-outline" width="32" height="32" />
-          </span>
-          {#if newerDot}
-            <span class="newer-dot" data-testid="newer-dot" aria-hidden="true"></span>
-          {/if}
         </button>
       {/if}
 
