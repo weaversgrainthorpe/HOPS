@@ -325,7 +325,8 @@ describe('EditToolbar', () => {
 
   it('Delete on a folder and its own child asks about the folder once and deletes it', async () => {
     render(EditToolbar, { tabId: 't1', onAddTab: vi.fn() });
-    toggleNode('f1', false);
+    // The folder ticked, then its child: refused (it goes with the folder: Task 130).
+    toggleNode('f1', true);
     toggleNode('x', true);
     await key('Delete');
     expect(get(confirmModalState).options?.title).toBe('Delete "F1"?');
@@ -440,7 +441,7 @@ describe('EditToolbar keys with ticked tabs (Task 18)', () => {
     selectTabsOnly(['t2']);
     await key('c', { ctrlKey: true });
     expect(get(toast).map((t) => t.message)).toContain(
-      'Cut and Copy are for tiles and folders. To move or copy tabs, use Move or copy to… in the selection bar.'
+      'Cut and Copy are for tiles and folders. To move or copy tabs, use Move or copy to… in the ticked row of the editing bar at the bottom.'
     );
     expect(get(nodeClipboard)).toBeNull();
     await key('Escape');

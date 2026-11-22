@@ -5,7 +5,7 @@ const a = { id: 'a', name: 'Alpha' };
 const b = { id: 'b', name: 'Beta' };
 
 describe('Settings › Dashboards: Delete for the ticked rows (pure)', () => {
-  it('the label is the selection bar\'s: "Delete" for one, "Delete N dashboards" for several', () => {
+  it('the label is the ticked row\'s: "Delete" for one, "Delete N dashboards" for several', () => {
     expect(deleteDashboardsLabel(1)).toBe('Delete');
     expect(deleteDashboardsLabel(2)).toBe('Delete 2 dashboards');
     expect(deleteDashboardsLabel(12)).toBe('Delete 12 dashboards');

@@ -509,7 +509,6 @@
     margin-right: 0.25rem;
     white-space: nowrap;
   }
-  /* After Cut: the guidance in place of the count (it scrolls sideways with the row when long). */
   /* The ticked count: it may give way to the buttons at narrow widths, but only what follows the total (cut with …);
      the total ("3 ticked:") never shrinks. */
   .count.tally {
@@ -525,6 +524,7 @@
     overflow: hidden;
     text-overflow: ellipsis;
   }
+  /* After Cut: the guidance in place of the count (it scrolls sideways with the row when long). */
   .count.cut-note {
     font-weight: 600;
   }

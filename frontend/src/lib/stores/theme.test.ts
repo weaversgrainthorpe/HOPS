@@ -211,7 +211,7 @@ describe('the page scrollbar thumb', () => {
     expect(html).toContain('scrollbar-color: var(--scrollbar-thumb) var(--bg-primary)');
     // html has no background of its own (it would hide the dashboard backgrounds, review 2 C1).
     expect(html).not.toMatch(/background/);
-    // body resets it: scrollbar-color inherits and would turn off the selection bar's own scrollbar (I1).
+    // body resets it: scrollbar-color inherits and would turn off the ticked row's own scrollbar (I1).
     expect(app.match(/\nbody \{[^}]*\}/)![0]).toContain('scrollbar-color: auto');
     const values = [...app.matchAll(/--scrollbar-thumb: (#[0-9a-f]{6});/gi)].map((m) => m[1]);
     expect(values).toEqual([themeTokens('default', 'dark')!['--scrollbar-thumb'], themeTokens('default', 'light')!['--scrollbar-thumb']]);

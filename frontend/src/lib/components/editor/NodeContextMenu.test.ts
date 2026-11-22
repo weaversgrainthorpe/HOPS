@@ -176,14 +176,45 @@ describe('NodeContextMenu — each action calls the right op', () => {
     expect(nodeIn(draft(), 'f1')).toBeUndefined();
   });
 
-  it('Task 130: an item inside a ticked folder has no Tick in its menu (it goes with the folder)', async () => {
+  it('Task 130 fix round 1: right-clicking an item inside a ticked folder keeps every tick; the menu names the ticked group and acts on it', async () => {
     tickNode('a');
     tickNode('f1');
     open({ kind: 'node', id: 'x' });
-    expect(screen.queryByRole('menuitem', { name: 'Tick' })).toBeNull();
+    // Nothing unticked by the right-click.
+    expect([...get(selectedNodes)].sort()).toEqual(['a', 'f1']);
+    expect(get(ticking)).toBe(true);
+    // The menu says what its actions act on, and is named for it.
+    expect(document.querySelector('[data-group-note]')!.textContent).toBe('These act on the 2 ticked: 1 tile and F1 (and the 1 tile in it)');
+    expect(screen.getByRole('menu')).toHaveAccessibleName('These act on the 2 ticked: 1 tile and F1 (and the 1 tile in it)');
+    // No Tick (it goes with its folder); its own Edit stays, named; the group's actions follow.
+    expect(screen.queryByRole('menuitem', { name: /^Tick/ })).toBeNull();
+    expect(item('Edit X…')).toBeInTheDocument();
+    await fireEvent.click(item('Delete 1 tile and 1 folder'));
+    expect(get(confirmModalState).options?.title).toBe('Delete 1 tile and 1 folder?');
+    await answerConfirm(false);
+    expect([...get(selectedNodes)].sort()).toEqual(['a', 'f1']);
   });
 
-  it('a single item\'s Delete asks with the same wording as the selection bar', async () => {
+  it('Task 130 fix round 1: right-clicking an unticked item beside the ticks keeps them; Tick <name> adds it', async () => {
+    tickNode('a');
+    open({ kind: 'node', id: 'b' });
+    expect([...get(selectedNodes)]).toEqual(['a']);
+    expect(document.querySelector('[data-group-note]')!.textContent).toBe('These act on the 1 ticked: 1 tile');
+    await fireEvent.click(item('Tick B'));
+    expect([...get(selectedNodes)].sort()).toEqual(['a', 'b']);
+  });
+
+  it('Task 130 fix round 1 (review M2): Tick on a folder from its menu says what it now includes', async () => {
+    const { selectionNotice } = await import('$lib/stores/nodeSelection');
+    tickNode('x');
+    tickNode('a');
+    open({ kind: 'node', id: 'f1' });
+    await fireEvent.click(item('Tick F1'));
+    expect([...get(selectedNodes)].sort()).toEqual(['a', 'f1']);
+    expect(get(selectionNotice)).toBe('1 tile is now included with "F1"');
+  });
+
+  it('a single item\'s Delete asks with the same wording as the ticked row', async () => {
     open({ kind: 'node', id: 'b' });
     await fireEvent.click(item('Delete'));
     expect(get(confirmModalState).options).toMatchObject({ title: 'Delete "B"?', confirmText: 'Delete' });
@@ -511,11 +542,13 @@ describe('NodeContextMenu — Select all', () => {
     const addF1 = boxResult(['a'], 'f1');
     const dropF1 = boxResult(['a', 'f1'], 'f1');
 
-    // Ticking A, then the menu on F1 (not ticked): Tick adds it, as its tick box does.
+    // Ticking A, then the menu on F1 (not ticked): the ticks are kept (Task 130 fix round 1); Tick F1 adds it, as its
+    // tick box does.
     toggleNode('a', true);
     open({ kind: 'node', id: 'f1' });
+    expect(ticked()).toEqual(['a']);
     expect(screen.queryByRole('menuitem', { name: /^Untick/ })).toBeNull();
-    await fireEvent.click(item(/^Tick$/));
+    await fireEvent.click(item('Tick F1'));
     expect({ ids: ticked(), ticking: get(ticking) }).toEqual(addF1);
     expect(addF1).toEqual({ ids: ['a', 'f1'], ticking: true });
     cleanup();
@@ -543,7 +576,7 @@ describe('NodeContextMenu — Select all', () => {
     await tick();
     const menu = screen.getByRole('menu');
     const items = screen.getAllByRole('menuitem').filter((b) => !(b as HTMLButtonElement).disabled);
-    const at = items.findIndex((b) => b.textContent!.trim() === 'Tick');
+    const at = items.findIndex((b) => b.textContent!.trim() === 'Tick F1');
     expect(at).toBeGreaterThanOrEqual(0);
     expect(document.activeElement).toBe(items[0]);
     for (let i = 0; i < at; i++) await fireEvent.keyDown(menu, { key: 'ArrowDown' });
@@ -569,7 +602,7 @@ describe('NodeContextMenu — Select all', () => {
   });
 });
 
-describe('NodeContextMenu — the selection\'s one action list (the same as the selection bar)', () => {
+describe('NodeContextMenu — the selection\'s one action list (the same as the ticked row)', () => {
   const actionIds = (root: ParentNode) =>
     Array.from(root.querySelectorAll<HTMLElement>('[data-action]')).map((b) => b.dataset.action);
   const shown = (root: ParentNode) =>

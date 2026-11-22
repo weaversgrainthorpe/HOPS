@@ -297,7 +297,7 @@ export const DISABLED_OPACITY_CEIL = 0.7;
  * A disabled control's opacity in a preset and mode (owner try T6, review fix 3): the LOWEST, from
  * DISABLED_OPACITY_FLOOR in 0.05 steps, at which its text still reads >= 3:1 everywhere it is drawn —
  * the page text on the grey disabled fill (a primary, danger… button), on the bare page, panel and
- * raised surfaces (a secondary button has no fill when disabled), and on the selection bar (its own
+ * raised surfaces (a secondary button has no fill when disabled), and on the ticked row (its own
  * page-coloured fill over the accent bar). One weak preset no longer holds every other one at 0.7.
  */
 export function disabledOpacity(c: { primary: string; secondary: string; tertiary: string; accentSolid: string }, mode: 'light' | 'dark'): number {

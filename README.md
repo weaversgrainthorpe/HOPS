@@ -343,7 +343,7 @@ and [Rolling back from 3.x to 2.2.1](DEPLOY.md#rolling-back-from-3x-to-221).
 - Drag and drop for tabs, folders and tiles; hold a tile over another to make
   a folder; resize folders by their edges
 - Tick several tiles and folders (their tick boxes, or Ctrl-click) and use
-  the bar at the top: **Delete**, **Make a folder**, **Move or copy to…**,
+  the row that appears in the editing bar at the bottom: **Delete**, **Make a folder**, **Move or copy to…**,
   **Size ▾**, **Status checks ▾**; or drag them as one. Tick several tabs to
   move, duplicate or delete them together
 - Copy, cut and paste, and **Move or copy to…** any dashboard, tab or folder

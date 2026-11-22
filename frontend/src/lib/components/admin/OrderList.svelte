@@ -186,7 +186,7 @@
   /** The delete request is on its way (the button shows Deleting…; not while the question is open). */
   let sendingNow = $state(false);
   /**
-   * Off: says why (never a silent no-op), as the editing selection bar's Delete does. The rule is
+   * Off: says why (never a silent no-op), as the ticked row's Delete does. The rule is
    * checked again at the click (it may have changed since the ticks did).
    */
   async function deleteTicked() {
@@ -317,7 +317,7 @@
     <Button variant="secondary" disabled={!ticked.size || !!positionProblem} onclick={moveToPosition}>Move</Button>
     <Button variant="secondary" onclick={sortAz}>Sort by name</Button>
     {#if deleting && tickedIds.length}
-      <!-- Off with a reason (aria-disabled, still focusable), as the selection bar's Delete with every tab ticked. -->
+      <!-- Off with a reason (aria-disabled, still focusable), as the ticked row's Delete with every tab ticked. -->
       <ActionButton
         action="delete"
         label={deleting.label(tickedIds.length)}

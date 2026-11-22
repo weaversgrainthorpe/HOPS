@@ -1,7 +1,7 @@
 <script lang="ts">
   import Button from '$lib/components/shared/Button.svelte';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
-  // THE one Move or copy dialog ("Move or copy to…" in the selection bar, the item menu, and the
+  // THE one Move or copy dialog ("Move or copy to…" in the ticked row, the item menu, and the
   // tile and folder dialogs), with a tree picker: every dashboard > tab > folder (any depth). The
   // current dashboard is read from the session draft (so unsaved folders appear); the others come
   // from the stored layout. Same dashboard: edits the draft (one undo step). Another dashboard: the

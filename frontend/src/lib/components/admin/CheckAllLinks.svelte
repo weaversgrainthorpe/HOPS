@@ -11,7 +11,7 @@
   // check's results (until a new check or a restart), so coming back shows them with when they are
   // from, compared with the dashboards now (deleted, moved, another address). They are not failure
   // history. "Watch these" turns the ticked tiles' own status check On through the normal dashboard
-  // save, so they then feed the dead links history; "Delete" ("Delete 3 tiles", the selection bar's words)
+  // save, so they then feed the dead links history; "Delete" ("Delete 3 tiles", the ticked row's words)
   // deletes them (one confirmation, which says how many the filters hide).
   // Each row has the reports' row actions (ReportRowActions: Locate, Edit…, Open address, Delete):
   // a deleted row goes, an edited one shows its new name, and a changed address says to check again.

@@ -232,7 +232,7 @@ html {
 }
 
 /* scrollbar-color inherits, and a non-auto value turns off every ::-webkit-scrollbar rule below it (the
-   selection bar's 4 px scrollbar): only the page's own scrollbar takes the theme's colours. */
+   ticked row's 4 px scrollbar): only the page's own scrollbar takes the theme's colours. */
 body {
   scrollbar-color: auto;
 }
@@ -1152,7 +1152,7 @@ button[aria-busy="true"]:disabled {
 /* Edit mode: an item that was Cut and waits for its paste (nodeClipboard cutIds), the usual convention —
    its contents dimmed to half, and a dashed edge in the text colour (high contrast on every preset, light
    and dark; the edge itself is not dimmed). It returns to normal when pasted or when the cut is cancelled
-   (Escape, or Cancel in the selection bar). */
+   (Escape, or Cancel in the ticked row). */
 [data-cut] {
   outline: 2px dashed var(--text-primary);
   outline-offset: 2px;

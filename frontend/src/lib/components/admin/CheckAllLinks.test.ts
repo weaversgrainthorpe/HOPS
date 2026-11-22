@@ -373,7 +373,7 @@ describe('Check all links now', () => {
     expect(Array.from(document.querySelectorAll('[data-check-failed]')).map((e) => e.getAttribute('data-check-failed'))).toEqual(['b']);
   });
 
-  it('Delete for the ticked tiles: the selection bar\'s words, and its question says how many the filters hide', async () => {
+  it('Delete for the ticked tiles: the ticked row\'s words, and its question says how many the filters hide', async () => {
     const { confirmModalState, closeConfirmModal } = await import('$lib/stores/confirmModal');
     const { get } = await import('svelte/store');
     vi.mocked(api.getLastLinkCheck).mockResolvedValue(check({ failed: [failure('a'), { ...failure('b'), reason: 'HTTP 503' }] }));

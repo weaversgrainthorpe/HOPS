@@ -13,7 +13,7 @@
     clearTabSelection, liveSelection, liveTabSelection, selectOnly, selectTabsOnly, selectedNodes, showTabKeepingSelection,
     tabTicking, ticking, toggleNode
   } from '$lib/stores/nodeSelection';
-  import { selectionTargets } from '$lib/editor/selection';
+  import { selectionTargets, tickedParts } from '$lib/editor/selection';
   import {
     actionTitle, runSelectionAction, selectAllIn, selectionActions, tabSelectionActions, type SelectionAction, type SelectionChoice
   } from '$lib/editor/selectionActions';
@@ -53,9 +53,12 @@
   // The ticked items before this menu opened (null: not ticking), so its Tick / Untick does exactly what the
   // item's tick box does to them: add it, or take it out (Task 117 fix round 2).
   const tickedBefore: string[] | null = get(ticking) ? [...get(liveSelection)] : null;
-  // Right-clicking an item outside the selection selects just it (as Explorer does).
+  // Right-clicking an item outside the selection selects just it (as Explorer does), unless things are ticked: then
+  // the ticks are kept, whatever is right-clicked (an item inside a ticked folder too), and the menu acts on what is
+  // ticked, naming it (Task 130 fix round 1). Nothing is unticked unless Untick is chosen.
   const initial = request.target;
-  if (initial.kind === 'node' && !$selectedNodes.has(initial.id)) {
+  const besideTicks = initial.kind === 'node' && tickedBefore !== null && !tickedBefore.includes(initial.id);
+  if (initial.kind === 'node' && !$selectedNodes.has(initial.id) && !besideTicks) {
     if ($session && locate($session.draft, initial.id)) toggleNode(initial.id, false);
   }
   // A tab outside the ticked tabs: the menu acts on just it, so the ticks go (as for items).
@@ -69,8 +72,15 @@
   const node = $derived(draft && request.target.kind === 'node' ? findIn(draft, request.target.id) : undefined);
   /** The item asked on is part of a selection of several: the actions act on the selection. */
   const onSelection = $derived(
-    request.target.kind === 'node' && $liveSelection.length > 1 && $liveSelection.includes(request.target.id)
+    request.target.kind === 'node' &&
+      ((besideTicks && $liveSelection.length > 0) || ($liveSelection.length > 1 && $liveSelection.includes(request.target.id)))
   );
+  /** On an item that isn't ticked itself while others are: the note naming what the actions act on. */
+  const groupNote = $derived.by(() => {
+    if (!besideTicks || !draft || $liveSelection.length === 0) return null;
+    const { total, what } = tickedParts(draft, $liveSelection);
+    return what ? `These act on the ${total}: ${what}` : `These act on the ${total}`;
+  });
   /**
    * The items an action applies to: the selection when the item is part of it (an item inside a
    * selected folder goes with the folder, so it counts once), else the item.
@@ -124,7 +134,7 @@
       // A menu on one of several ticked tabs acts only on them: no single-tab actions (as for items).
       const ids = onTabSelection ? [...$liveTabSelection] : [id];
       const out: Item[] = [];
-      // The tabs' one action list, exactly as the selection bar shows it for ticked tabs (for one tab it
+      // The tabs' one action list, exactly as the ticked row shows it for ticked tabs (for one tab it
       // leads with Edit, Select (not when ticking: the tab is already ticked) Select everything on <tab> and Select all tabs).
       tabSelectionActions({ tabIds: ids, withSelect: !$tabTicking }).forEach((a) => {
         out.push({
@@ -165,7 +175,10 @@
     // A menu on any member of a selection of several acts only on the group: no single-item actions.
     const many = group || ids.length > 1;
     const out: Item[] = [];
+    // Beside the ticks (not ticked itself): its own Edit stays, named, as it needs just this item.
+    const outside = group && !ids.includes(id) && besideTicks;
     if (!many) out.push({ label: 'Edit…', icon: 'mdi:pencil', run: () => openDialog({ kind, id }) });
+    else if (outside) out.push({ label: `Edit ${node.name || 'Untitled'}…`, icon: 'mdi:pencil', run: () => openDialog({ kind, id }) });
     // Folders open in place: a sub-folder opens inside its parent (not saved, forgotten on reload); a
     // folder on the tab opens into the space it kept — in edit mode, as its saved default (undoable).
     const chain = locate(d, id)?.folderChain ?? [];
@@ -207,9 +220,9 @@
     } else if (tickedBefore.includes(id)) {
       const rest = tickedBefore.filter((x) => x !== id);
       out.push({ label: many ? `Untick ${node.name || 'Untitled'}` : 'Untick', icon: 'mdi:close-circle-outline', run: () => selectOnly(rest, 'tick') });
-    } else if (!many) {
+    } else {
       const plus = [...tickedBefore, id];
-      out.push({ label: 'Tick', icon: 'mdi:check-circle-outline', run: () => selectOnly(plus, 'tick') });
+      out.push({ label: many ? `Tick ${node.name || 'Untitled'}` : 'Tick', icon: 'mdi:check-circle-outline', run: () => selectOnly(plus, 'tick') });
     }
     // Ticks everything directly inside the folder (an empty one says so). Not on a group: it would
     // replace the selection the menu acts on.
@@ -237,7 +250,7 @@
         return setDisplay(id, 'collapsed');
       } });
     }
-    // Then the selection's one action list, exactly as the selection bar shows it (no subset). Paste
+    // Then the selection's one action list, exactly as the ticked row shows it (no subset). Paste
     // goes beside this item, or into it when it is a folder.
     const shared = selectionActions({
       ids,
@@ -271,7 +284,7 @@
       : request.target.kind === 'tab'
         ? onTabSelection ? `Tab actions: ${$liveTabSelection.length} tabs` : `Tab actions: ${tab?.name || 'Untitled'}`
         : node
-        ? `${node.kind === 'folder' ? 'Folder' : 'Tile'} actions: ${node.name || 'Untitled'}`
+        ? groupNote ?? `${node.kind === 'folder' ? 'Folder' : 'Tile'} actions: ${node.name || 'Untitled'}`
         : 'Actions'
   );
 
@@ -409,6 +422,9 @@
     {#if items.length === 0}
       <p class="gone" role="none">This tile or folder is no longer on this dashboard.</p>
     {/if}
+    {#if groupNote && items.length > 0}
+      <p class="gone group-note" role="none" data-group-note>{groupNote}</p>
+    {/if}
     {#each items as it (it.label)}
       {#if it.separatorBefore}<div class="sep" role="separator"></div>{/if}
       <button
@@ -502,5 +518,10 @@
     margin: 0.5rem 0.75rem;
     color: var(--color-error-text);
     font-size: var(--font-small);
+  }
+  /* The same line, as plain information: what the menu's actions act on. */
+  .gone.group-note {
+    color: var(--text-secondary);
+    max-width: 22rem;
   }
 </style>

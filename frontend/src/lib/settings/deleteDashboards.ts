@@ -1,5 +1,5 @@
 // Settings › Dashboards: Delete for the ticked rows (Task 129). Its wording copies the editing
-// selection bar's Delete (selectionActions.deleteLabel / tabActions.deleteTabsLabel and their
+// ticked row's Delete (selectionActions.deleteLabel / tabActions.deleteTabsLabel and their
 // confirms): "Delete" for one, "Delete 3 dashboards" for several; the confirm names them (up to
 // NAMES_SHOWN, then "and N more"), and the one rule the single Delete has (a dashboard with unsaved
 // changes in this browser can't be deleted) turns the button off with its reason.

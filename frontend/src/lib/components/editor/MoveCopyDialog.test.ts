@@ -254,7 +254,7 @@ describe('MoveCopyDialog tree picker', () => {
   });
 });
 
-describe('Move or copy from the selection bar (the same dialog)', () => {
+describe('Move or copy from the ticked row (the same dialog)', () => {
   it('the bar opens the dialog for the ticked items, and it can target a folder on this dashboard', async () => {
     render(SelectionBar, { tabId: 't1' });
     render(EditorDialogs, { tabId: 't1' });

@@ -1,5 +1,5 @@
 /**
- * What the selection bar does to the ticked items. Each action is ONE apply() on the session draft,
+ * What the ticked row does to the ticked items. Each action is ONE apply() on the session draft,
  * so one Undo restores everything it changed. A ticked folder carries its contents: an item inside
  * a ticked folder is acted on once, through the folder (selectionTargets).
  */
@@ -132,7 +132,7 @@ export async function deleteSelection(ids: string[], opts: { onDeleted?: () => v
 }
 
 /**
- * Make a folder (the selection bar): the selected items go into one new minimised folder "New folder"
+ * Make a folder (the ticked row): the selected items go into one new minimised folder "New folder"
  * where the first of them (in reading order) was, holding them in reading order (an item inside a
  * ticked folder goes with it). One undo step; the selection then clears and a toast says what was
  * made, with Undo. When the folder lands on a tab other than `viewedTabId` (the selection spans tabs,
@@ -219,7 +219,7 @@ function samePlace(a: Placement, b: Placement | undefined): boolean {
 }
 
 /**
- * Size ▾ in the selection bar: every selected tile, and every tile inside a selected folder, set to
+ * Size ▾ in the ticked row: every selected tile, and every tile inside a selected folder, set to
  * `size` as ONE undo step, then a toast ("Size set for 3 tiles; 1 folder keeps its own size.") with
  * Undo. Nothing that can take a size (only folders with no tiles in them, or only tiles in one-size
  * folders), or a tile that can't take it, is refused with the reason and makes no undo step.
@@ -305,7 +305,7 @@ function skippedText(s: { folders: number; notLink: number }): string {
 }
 
 /**
- * Status checks ▾ in the selection bar: On or Off for every selected link tile, and every link tile
+ * Status checks ▾ in the ticked row: On or Off for every selected link tile, and every link tile
  * inside a selected folder at any depth, as ONE undo step, then
  * a toast with Undo naming what was skipped. Tiles turned On that a Disabled folder, tab or dashboard
  * still stops are said too (never a silent "on" that checks nothing). Nothing that can be checked in
@@ -362,10 +362,10 @@ export async function setStatusChecksForSelection(ids: string[], on: boolean, gl
  * Select everything in a folder or on a tab (its menu): the selection becomes every item directly inside it, in
  * reading order, never what those folders hold (a ticked folder carries its contents anyway). Only
  * the items that are drawn there count (on a tab: placed ones). It starts multi-select, so the tick
- * boxes and the selection bar show. Returns how many were selected. An empty folder or tab, one that
+ * boxes and the ticked row show. Returns how many were selected. An empty folder or tab, one that
  * is gone, or not editing, is said in a toast and the selection is left as it was (returns 0).
  * Items it ticks that aren't drawn (inside a minimised or closed folder, or on other pages of the
- * folder) are said too, in a toast and the selection bar's live region: never ticked out of sight
+ * folder) are said too, in a toast and the ticked row's live region: never ticked out of sight
  * unexplained.
  */
 export function selectAllIn(ref: ContainerRef): number {
@@ -692,7 +692,7 @@ export function moveOrCopyHere(ids: string[], mode: 'move' | 'copy', to: Contain
 // ---------------------------------------------------------------- the one action list
 
 /**
- * The selection's actions, defined ONCE: the selection bar (SelectionBar) and the item menu
+ * The selection's actions, defined ONCE: the ticked row (SelectionBar) and the item menu
  * (NodeContextMenu, on one item or on a member of a selection) both show exactly this list, in this
  * order, with these labels, icons and reasons. No subset: the menu adds its own single-item actions
  * (Edit, Open, Duplicate…) around it, never removes one of these. The one exception: the menu opened

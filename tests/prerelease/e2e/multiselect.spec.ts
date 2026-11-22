@@ -496,6 +496,17 @@ test.describe('multi-select on a computer', () => {
     await expect(toastWith(page, '"Kilo" is already included with "Services": untick "Services" to tick it on its own.')).toBeVisible();
     expect(await shownTicks()).toBe(2);
 
+    // Right-click a tile inside the ticked folder: every tick stays, and the menu says what it acts on (fix round 1).
+    await node(page, f.id('k1')).click({ button: 'right' });
+    const menu = page.getByRole('menu');
+    await expect(menu.locator('[data-group-note]')).toHaveText('These act on the 2 ticked: 1 tile and Services (and the 2 tiles in it)');
+    await expect(menu.getByRole('menuitem', { name: 'Edit Kilo…' })).toBeVisible();
+    await expect(menu.getByRole('menuitem', { name: /^Tick/ })).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(menu).toHaveCount(0);
+    expect(await shownTicks()).toBe(2);
+    await expect(tickBox(page, f.id('svc'))).toHaveAttribute('aria-checked', 'true');
+
     // Untick Services: its tiles' tick boxes come back, unticked.
     await tickBox(page, f.id('svc')).click();
     await expect(tickBox(page, f.id('svc'))).toHaveAttribute('aria-checked', 'false');

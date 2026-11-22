@@ -143,6 +143,19 @@ describe('Task 130 part B: what "ticked" means', () => {
     expect(visibleTicks(container)).toBe(1);
   });
 
+  it('fix round 1 (review M1): a folder only clicked covers nothing; ticking inside it starts ticking with that item', async () => {
+    const { container } = await editing();
+    toggleNode('svc', false); // a plain click: no ticked row, no tick
+    await tick();
+    expect(row()).toBeNull();
+    expect(ownBox(container, 'k1')).not.toBeNull();
+    tickNode('k1');
+    await tick();
+    expect([...get(selectedNodes)]).toEqual(['k1']);
+    expect(countText()).toBe('1 ticked: 1 tile');
+    expect(visibleTicks(container)).toBe(1);
+  });
+
   it('tabs are their own level: ticking a tab unticks the tiles and folders, and ticking a tile unticks the tabs; each is said', async () => {
     const { container } = await editing();
     tickNode('a');

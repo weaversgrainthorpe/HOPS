@@ -1506,7 +1506,9 @@ Tiles and folders can be mixed. Only what you tick shows a tick, so the
 ticks you can see always match the count. A ticked folder carries
 everything inside it: while it is ticked, the tiles and folders in it show
 no tick box of their own (the folder's outline covers them), and they can't
-be ticked on their own (Ctrl-click on one says so). Untick the folder and
+be ticked on their own (Ctrl-click on one says so). A folder you only
+clicked (nothing ticked) doesn't do this: ticking something inside it
+starts ticking with just that. Untick the folder and
 their tick boxes come back, unticked. If you tick a folder after ticking
 things inside it, their own ticks go: they are now included with the
 folder, and HOPS says so. Actions take the tiles and folders in reading
@@ -1650,6 +1652,7 @@ editing](#touch-editing)):
 | A tile | **Edit…**, **Duplicate**, **Tick** (ticks it, when nothing is ticked yet), then the [selection's actions](#the-ticked-row): **Cut**, **Copy**, **Paste** (beside it), **Move or copy to…**, **Make a folder**, **Size**, **Status checks**, **Delete** |
 | A folder | **Edit…**, **Open** (if closed) or **Minimise** (if open inside another folder), **Duplicate**, **Tick** (ticks it, when nothing is ticked yet), **Select everything in …**, **Take everything out, then delete folder** (if it holds anything), **Minimise** (if open on a tab), then the selection's actions (**Paste** goes into it) |
 | Any of several selected tiles and folders | The selection's actions, the same as the ticked row's: they act on the whole selection |
+| Any other tile or folder while something is ticked (one inside a ticked folder too) | Nothing is unticked. A line at the top says what the actions act on (*These act on the 3 ticked: …*); then **Edit *name*…**, **Tick *name*** (not for one inside a ticked folder: it goes with its folder) and the ticked items' actions |
 | Empty space on a tab | **Add tile here**, **Add folder here**, **Paste here**, **Select everything on …** (the tab) |
 | Empty space inside an open folder | **Add tile here**, **Add folder here**, **Paste here** (into the folder), then the folder's own actions and the selection's actions, without a second **Paste** |
 | A tab's name | **Edit…**, **Tick** (ticks it, when no tab is ticked yet), **Select everything on …**, **Select all tabs** (unless every tab is ticked), then the tabs' actions: **Move or copy to…**, **Duplicate**, **Delete** |

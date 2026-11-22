@@ -117,7 +117,8 @@ describe('copy then paste', () => {
 
   it('an item inside a selected folder is not copied twice', () => {
     begin('d');
-    toggleNode('src', false);
+    // The folder ticked, then its child: refused (it goes with the folder: Task 130), so the folder is copied once.
+    toggleNode('src', true);
     toggleNode('s1', true);
     copySelection();
     expect(get(nodeClipboard)!.nodes.map((n) => n.id)).toEqual(['src']);
@@ -164,7 +165,7 @@ describe('copy then paste', () => {
   });
 });
 
-describe('copy and paste of many (the selection bar)', () => {
+describe('copy and paste of many (the ticked row)', () => {
   const overlaps = (a: Placement, b: Placement) =>
     a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
@@ -225,7 +226,7 @@ describe('copy and paste of many (the selection bar)', () => {
     const pasted = draft().tabs[1].root.children.map((k) => k.id);
     expect(pasted).toHaveLength(3);
     expect([...get(selectedNodes)]).toEqual(pasted);
-    expect(get(ticking)).toBe(true); // the selection bar shows with the pasted items
+    expect(get(ticking)).toBe(true); // the ticked row shows with the pasted items
   });
 
   it('a single pasted item is a plain selection (no bar)', async () => {

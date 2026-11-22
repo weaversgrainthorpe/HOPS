@@ -575,7 +575,7 @@ export function mergeIntoNewFolder(
 
 /**
  * Group `ids` (already in reading order, none inside another of them) into a new minimised folder
- * "New folder" (itemSizing 'own') where the first of them was: the selection bar's "Make a folder".
+ * "New folder" (itemSizing 'own') where the first of them was: the ticked row's "Make a folder".
  * The folder holds them in that order. When the first was on a tab the folder takes its top-left at
  * the default open box (defaultFolderBox), at the dashboard's New item size, and the neighbours it
  * now overlaps are pushed aside; when the first was in a folder it takes its index and the tab-level

@@ -94,7 +94,7 @@ function take(mode: 'copy' | 'cut', ids?: string[]): boolean {
   }
   state.set({ mode, nodes: plain(nodes), sourceDashboardId: s.dashboardId });
   if (mode === 'cut') {
-    // The ticks clear: the cut items are drawn dimmed with a dashed edge, and the selection bar says
+    // The ticks clear: the cut items are drawn dimmed with a dashed edge, and the ticked row says
     // where to paste them (right-click there and Paste, or Ctrl+V on the tab), with Cancel (Escape).
     clearSelection();
     return true;

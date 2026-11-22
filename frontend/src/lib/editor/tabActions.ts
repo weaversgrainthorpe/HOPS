@@ -1,5 +1,5 @@
 /**
- * What the selection bar and the tab menu do to ticked tabs (Task 18): Duplicate, Delete and Move or
+ * What the ticked row and the tab menu do to ticked tabs (Task 18): Duplicate, Delete and Move or
  * copy to…, on one tab or several. Each draft change is ONE apply(), so one Undo restores it; a move
  * or copy to another dashboard is saved on both at once (the transfer endpoint), as for items.
  */
@@ -325,4 +325,4 @@ async function transferTabsNow(
 
 /** Ctrl+C / Ctrl+X with tabs ticked: the clipboard is for tiles and folders (never a silent no-op). */
 export const TABS_NO_CLIPBOARD =
-  'Cut and Copy are for tiles and folders. To move or copy tabs, use Move or copy to… in the selection bar.';
+  'Cut and Copy are for tiles and folders. To move or copy tabs, use Move or copy to… in the ticked row of the editing bar at the bottom.';

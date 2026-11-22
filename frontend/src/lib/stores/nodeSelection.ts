@@ -13,7 +13,7 @@ import type { LayoutDashboard, LayoutNode } from '$lib/types/layout';
 /**
  * How an item came to be selected. A plain click (or an action selecting its result: Add,
  * Duplicate, Paste) keeps today's single selection; a tick box, Ctrl/Cmd-click or Select all
- * starts multi-select, where every tick box and the selection bar show.
+ * starts multi-select, where every tick box and the ticked row show.
  */
 export type SelectVia = 'click' | 'tick' | 'all' | 'action';
 
@@ -27,7 +27,7 @@ const state = writable<SelectionState>({ ids: new Set(), ticked: false });
 export const selectedNodes: Readable<Set<string>> = derived(state, (s) => s.ids);
 
 /**
- * A note the selection bar's live region reads out with the count (then clears), for what the count
+ * A note the ticked row's live region reads out with the count (then clears), for what the count
  * alone can't say: e.g. Select all ticked items that aren't drawn.
  */
 export const selectionNotice = writable<string | null>(null);
@@ -68,9 +68,10 @@ function sayDropped(note: string): void {
  * additive = Ctrl/Cmd held (or a tick box): toggle this id in the selection; otherwise select only it.
  * `via` defaults to 'tick' when additive, else 'click'.
  *
- * Ticking a folder drops the ticks of what is inside it (now included with it: said). Adding an item inside a selected
- * folder is refused, with a message (it has no tick box then; Ctrl/Cmd-click still reaches it): the folder already
- * carries it.
+ * Ticking a folder drops the ticks of what is inside it (now included with it: said). While ticking, adding an item
+ * inside a ticked folder is refused, with a message (it has no tick box then; Ctrl/Cmd-click still reaches it): the
+ * folder already carries it. A folder only clicked (not ticking) doesn't cover: Ctrl/Cmd-click or a tick box inside it
+ * starts ticking with that item, in place of the folder's plain selection (as Explorer does).
  */
 export function toggleNode(id: string, additive: boolean, via?: SelectVia): void {
   const how = via ?? (additive ? 'tick' : 'click');
@@ -90,9 +91,12 @@ export function toggleNode(id: string, additive: boolean, via?: SelectVia): void
     const loc = d ? locate(d, id) : undefined;
     const outer = (loc?.folderChain ?? []).filter((f) => next.has(f));
     if (outer.length > 0 && d) {
-      const f = nameOf(d, outer[0]);
-      toast.info(`"${nameOf(d, id)}" is already included with "${f}": untick "${f}" to tick it on its own.`);
-      return;
+      if (get(ticking)) {
+        const f = nameOf(d, outer[0]);
+        toast.info(`"${nameOf(d, id)}" is already included with "${f}": untick "${f}" to tick it on its own.`);
+        return;
+      }
+      for (const f of outer) next.delete(f); // a folder only clicked: ticking inside it starts over with this item
     }
     next.add(id);
     if (d) {
@@ -117,8 +121,17 @@ export function tickNode(id: string): void {
  * result of a paste, copy or drop, which shows the bar only when it is two or more items.
  */
 export function selectOnly(ids: string[], via: SelectVia = 'action'): void {
-  const next = withoutCovered(get(session)?.draft, ids);
+  const d = get(session)?.draft;
+  const next = withoutCovered(d, ids);
   selectionNotice.set(null);
+  // Ticking a folder from its menu (Tick) over items ticked inside it: they are now included with it, said as the tick
+  // box says it (review M2).
+  const was = get(liveSelection);
+  const dropped = [...new Set(ids)].filter((id) => !next.has(id) && was.includes(id));
+  if (d && via === 'tick' && dropped.length > 0) {
+    const by = (locate(d, dropped[0])?.folderChain ?? []).find((f) => next.has(f));
+    if (by) sayDropped(`${countedIds(d, dropped)} ${dropped.length === 1 ? 'is' : 'are'} now included with "${nameOf(d, by)}"`);
+  }
   if (next.size > 0 && get(liveTabSelection).length > 0) {
     clearTabSelection(); // one kind at a time
     sayDropped('Tabs unticked');
@@ -148,7 +161,7 @@ export const liveSelection: Readable<string[]> = derived([state, session], ([st,
 });
 
 /**
- * Multi-select is on (decision 1): every tick box and the selection bar show. True while two or
+ * Multi-select is on (decision 1): every tick box and the ticked row show. True while two or
  * more live items are selected, or one or more once anything was ticked, Ctrl/Cmd-clicked or
  * Select-all'd. A plain click's single selection is not ticking.
  */
@@ -159,7 +172,7 @@ export const ticking: Readable<boolean> = derived([state, liveSelection], ([st, 
 // ---- ticked tabs (Task 18): tabs are selected on their own, never together with items.
 //
 // Ticking a tab (its tick box, or Ctrl/Cmd-click on it) clears ticked tiles and folders, and selecting
-// an item clears ticked tabs, so the selection bar is always about one kind ("2 tabs selected").
+// an item clears ticked tabs, so the ticked row is always about one kind ("2 tabs selected").
 // The tab strip is always in view, so switching the tab shown keeps ticked tabs (clearSelection, the
 // items' clear on a tab switch, leaves them). Tiles have no Shift-click range, so tabs have none
 // either: the same gestures as tiles (tick box, Ctrl/Cmd-click, long-press menu › Select).
@@ -217,16 +230,17 @@ export const liveTabSelection: Readable<string[]> = derived([tabState, session],
   return s.draft.tabs.filter((t) => ticked.has(t.id)).map((t) => t.id);
 });
 
-/** Tabs are ticked: every tab's tick box and the selection bar (with the tabs' actions) show. */
+/** Tabs are ticked: every tab's tick box and the ticked row (with the tabs' actions) show. */
 export const tabTicking: Readable<boolean> = derived(liveTabSelection, (l) => l.length > 0);
 
 /**
- * The tiles and folders inside a selected (ticked) folder, at any depth (Task 130 part B): they show no tick box of
- * their own (the folder's highlight covers them), so the ticks you can see are exactly what is counted.
+ * The tiles and folders inside a ticked folder, at any depth, while ticking (Task 130 part B; review M1: a folder only
+ * clicked covers nothing): they show no tick box of their own (the folder's highlight covers them), so the ticks you
+ * can see are exactly what is counted.
  */
-export const coveredNodes: Readable<Set<string>> = derived([liveSelection, session], ([live, s]) => {
+export const coveredNodes: Readable<Set<string>> = derived([liveSelection, session, ticking], ([live, s, on]) => {
   const out = new Set<string>();
-  if (!s || live.length === 0) return out;
+  if (!s || !on || live.length === 0) return out;
   const ticked = new Set(live);
   const walk = (list: LayoutNode[] | undefined, inside: boolean) => {
     for (const n of list ?? []) {
