@@ -272,19 +272,21 @@ test('a note whose text does not fit says so: it fades out, and More… shows al
   expect(errors).toEqual([]);
 });
 
-// Task 110 (owner BN2): in edit mode a note's tick box sits in the same place on every shape, with or without
-// an icon, at Large and wide: a plain note's (within 2 px, measured from the tile's outer box). Its edit
-// handle too. Screenshots of every shape with the tick showing go to design/feedback/task-110/.
+// Task 110 (owner BN2), Task 120 (the corner badge): in edit mode a note's tick box sits in the same place on every
+// shape, with or without an icon, at every size and wide: a plain note's, the badge on its top-left corner (within
+// 2 px, measured from the tile's outer box). Its edit handle too. Screenshots of every shape with the tick showing go
+// to design/feedback/task-110/.
 const SHAPES = ['plain', 'speech', 'thought', 'sticky', 'pinned', 'taped', 'index-card'];
 
 async function importShapes(page: Page, context: BrowserContext) {
   const p = `ns${Date.now().toString(36)}`;
   const cfg = await (await page.request.get('/api/config')).json();
   const children: unknown[] = [];
+  // (Row 0 left empty: a badge on the tab's top row is moved down clear of the selection bar above it, Task 120.)
   SHAPES.forEach((s, i) => {
     const shape = s === 'plain' ? {} : { shape: s };
     children.push({ id: `${p}-L-${s}`, kind: 'tile', type: 'note', name: `Large ${s}`, url: '', description: 'Some body text here.',
-      openMode: 'newtab', size: 'large', order: i, ...shape, placement: { x: (i % 5) * 9, y: Math.floor(i / 5) * 9, w: 8, h: 8 } });
+      openMode: 'newtab', size: 'large', order: i, ...shape, placement: { x: (i % 5) * 9, y: 1 + Math.floor(i / 5) * 9, w: 8, h: 8 } });
     children.push({ id: `${p}-I-${s}`, kind: 'tile', type: 'note', name: `Icon ${s}`, url: '', icon: 'mdi:lan', description: 'Body.',
       openMode: 'newtab', size: 'large', order: 10 + i, ...shape, placement: { x: (i % 5) * 9, y: 18 + Math.floor(i / 5) * 9, w: 8, h: 8 } });
     children.push({ id: `${p}-W-${s}`, kind: 'tile', type: 'note', name: `Wide ${s}`, url: '', description: 'Some body text here.',
@@ -332,8 +334,8 @@ for (const theme of ['dark', 'light'] as const) {
       const nb = (await n.boundingBox())!;
       const tb = (await n.locator(':scope > [data-tick-box]').boundingBox())!;
       const hb = (await n.locator(':scope > [data-edit-handle]').boundingBox())!;
-      // The tick from the left and bottom edges; the handle from the right and top edges.
-      return { tl: tb.x - nb.x, tb: nb.y + nb.height - (tb.y + tb.height), hr: nb.x + nb.width - (hb.x + hb.width), ht: hb.y - nb.y };
+      // The tick from the left and top edges (the badge on the corner); the handle from the right and top edges.
+      return { tl: tb.x - nb.x, tt: tb.y - nb.y, hr: nb.x + nb.width - (hb.x + hb.width), ht: hb.y - nb.y };
     };
     const groups: Record<string, string[]> = { L: ['L', 'I'], W: ['W'], S: ['S', 'SI'], M: ['M', 'MI'] };
     for (const kind of Object.keys(groups)) {
@@ -341,7 +343,7 @@ for (const theme of ['dark', 'light'] as const) {
       for (const s of SHAPES) {
         for (const k of groups[kind]) {
           const got = await spot(f.id(`${k}-${s}`));
-          for (const key of ['tl', 'tb', 'hr', 'ht'] as const) {
+          for (const key of ['tl', 'tt', 'hr', 'ht'] as const) {
             expect(Math.abs(got[key] - ref[key]), `${theme} ${k}-${s} ${key}: ${got[key]} vs plain ${ref[key]}`).toBeLessThanOrEqual(2);
           }
         }

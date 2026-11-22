@@ -257,7 +257,7 @@
             boxPx={boxOf(node, i)}
           />
           {#if editing}
-            <TickBox id={node.id} name={node.name} checked={$selectedNodes.has(node.id)} placement="tile" note={node.type === 'note'} />
+            <TickBox id={node.id} name={node.name} checked={$selectedNodes.has(node.id)} />
             <EditHandle name={node.name} onEdit={() => openDialog({ kind: 'tile', id: node.id })} />
             {#if !isFolder && effective === 'grid' && node.type === 'note'}
               <!-- A note on a tab is made wide by its right edge (Task 108): the folder's width handle. -->
@@ -271,7 +271,6 @@
         <Folder
           folder={node}
           block={placed?.[i]?.open}
-          topLeft={placed?.[i]?.x === 0 && placed?.[i]?.y === 0}
           at={phoneAt[i] ?? undefined}
           style={folderStyle(node, i)}
           {plan}

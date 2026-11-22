@@ -8,6 +8,7 @@
  * wide note must be for its text, so the drawing and the height never disagree. No images, no filters, no
  * animation (works offline and on a Pi Zero). Plain draws nothing here: it is the tile's own surface.
  */
+import { TICK_BADGE_END_PX } from '$lib/editor/handleFit';
 import type { NoteShape } from '$lib/types/layout';
 import { noteShapeOf, noteTapeOf } from './geometry';
 import { PIN_LENGTH, PIN_TILT_DEG } from './notePins';
@@ -196,7 +197,9 @@ export function noteShapeParts(shape: unknown, box: NoteBox, look: NoteLookOptio
       const L = clamp(20, 0.17 * m, 42);
       const a = (PIN_TILT_DEG * Math.PI) / 180;
       const py = Math.round(L * 0.98) + 1;
-      const px = W / 2 - L * Math.sin(a) * 0.5;
+      // Clear of the tick box on the note's top-left corner in edit mode (Task 120): on a narrow note (under about
+      // 70 px) the pin goes a little right of the centre, the same in view and edit mode.
+      const px = Math.max(W / 2 - L * Math.sin(a) * 0.5, TICK_BADGE_END_PX + 2 + 0.4 * L);
       const top = Math.round(L * 0.42);
       const paper = roundRect(E, top, W - E, H - E, 3);
       const pin = {

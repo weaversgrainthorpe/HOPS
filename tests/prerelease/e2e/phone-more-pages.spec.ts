@@ -119,11 +119,11 @@ test('320 px, opening down to the limit: 9 deep shows its note; a tap 10 deep sa
 // removed in Task 92: a phone shows dashboards only, so there is no edit mode at 320 px, and at 720 px, the
 // narrowest window that edits, that bar and its note do not arise.)
 
-// Task 117 fix round 2 (owner ruling 2026-11-21, option b): editing at 1024 px, a folder open in place on small
-// cells (here 8 levels deep) draws its tick box small, and its target is 24 px across but under 24 px tall (it
-// stops where its first inner row starts). That is allowed under WCAG 2.5.8's "equivalent" exception: its menu's
-// Tick / Untick does exactly what the tick box does, at full size.
-test('1024 px, edit mode, a folder open 8 levels deep: its menu ticks and unticks it, as its small tick box does', async ({ page, context }) => {
+// Task 117 fix round 2 (owner ruling 2026-11-21): a folder's menu has Tick / Untick, doing exactly what its tick box
+// does. Task 120 (the corner badge): editing at 1024 px, folders open in place on small cells (here 8 levels deep)
+// each have a whole 24 px badge on their corner, shown in full, and no two badges meet (each goes below the one of
+// the folder it is in where they would).
+test('1024 px, edit mode, folders open 8 levels deep: whole badges that never meet; the menu ticks and unticks', async ({ page, context }) => {
 	test.setTimeout(120_000);
 	const p = `mpt${Date.now().toString(36)}`;
 	const kid = (i: number) => ({ id: `${p}-x${i}`, kind: 'tile', type: 'link', name: `X${i}`, url: 'https://synthetic.example.lan/', icon: 'mdi:server', openMode: 'newtab', size: 'medium', order: 0 });
@@ -161,12 +161,32 @@ test('1024 px, edit mode, a folder open 8 levels deep: its menu ticks and untick
 	}
 	const bar = page.locator(`[data-folder-bar="${p}-L8"]`);
 	await settled(bar);
-	const tick = bar.locator(':scope > .icon-slot > [data-tick-box]');
+	const tick = page.locator(`[data-node-id="${p}-L8"] > [data-tick-box]`).first();
 	await expect(tick).toHaveAttribute('aria-checked', 'false');
-	// The small target the ruling allows: 24 px across, shorter than 24 px here (it never covers an inner item).
-	const target = await tick.evaluate((e) => { const cs = getComputedStyle(e, '::before'); return [parseFloat(cs.width), parseFloat(cs.height)]; });
-	expect(target[0], 'its target is 24 px across').toBeGreaterThanOrEqual(24);
-	expect(target[1], 'its target here is under 24 px tall (the case the menu covers)').toBeLessThan(24);
+	// Tick the box (Level 0) with its badge: multi-select is on, so every badge shows.
+	const outer = page.locator(`[data-node-id="${p}-L0"] > [data-tick-box]`).first();
+	await page.locator(`[data-folder-bar="${p}-L0"]`).hover();
+	await outer.click();
+	await expect(outer).toHaveAttribute('aria-checked', 'true');
+	// Every level's badge: 24 x 24, whole and on top (it is what lies at its centre and 8 px round it), and no two meet
+	// (each level settles a frame after the one it is in).
+	await expect.poll(() => page.evaluate((pre) => {
+		const out: string[] = [];
+		const rs: { d: number; r: DOMRect }[] = [];
+		for (let d = 0; d <= 8; d++) {
+			const t = document.querySelector(`[data-node-id="${pre}-L${d}"] > [data-tick-box]`) as HTMLElement;
+			const r = t.getBoundingClientRect();
+			rs.push({ d, r });
+			if (Math.abs(r.width - 24) > 0.5 || Math.abs(r.height - 24) > 0.5) out.push(`L${d}: ${r.width} x ${r.height}`);
+			const cx = r.left + 12, cy = r.top + 12;
+			for (const [x, y] of [[cx, cy], [cx - 8, cy], [cx + 8, cy], [cx, cy - 8], [cx, cy + 8]]) {
+				const at = document.elementFromPoint(x, y);
+				if (!at || !(at === t || t.contains(at))) { out.push(`L${d}: covered at (${(x - r.left).toFixed(0)}, ${(y - r.top).toFixed(0)}) by ${at?.className}`); break; }
+			}
+		}
+		for (const a of rs) for (const b of rs) if (a.d < b.d && Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left) > 0 && Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top) > 0) out.push(`L${a.d} and L${b.d} meet: ${[a.r, b.r].map((q) => `${q.left.toFixed(1)},${q.top.toFixed(1)}`).join(' / ')}`);
+		return out;
+	}, p), { message: 'every level\'s badge is whole, on top, and meets no other', timeout: 5_000 }).toEqual([]);
 
 	// Its menu (from the keyboard: the menu key on its name), Tick: the folder is ticked, as its tick box would.
 	await bar.locator('.title-close').first().focus();
@@ -179,6 +199,7 @@ test('1024 px, edit mode, a folder open 8 levels deep: its menu ticks and untick
 	// Again: Untick takes it out.
 	await bar.click({ button: 'right', position: { x: 60, y: 4 } });
 	await expect(menu).toBeVisible();
-	await menu.getByRole('menuitem', { name: 'Untick', exact: true }).click();
+	// (The box is ticked too, so this is the group's menu: "Untick Level 8".)
+	await menu.getByRole('menuitem', { name: /^Untick( Level 8)?$/ }).click();
 	await expect(tick).toHaveAttribute('aria-checked', 'false');
 });

@@ -483,7 +483,7 @@ test.describe('editing changes in a real browser', () => {
       dialog: 'Edit tile',
       field: page.getByRole('dialog').locator('input#name'),
       value: 'Alpha',
-      // Clear of the tick box (the middle of the tile's left edge since 3.2's tick-box fix) and the handle.
+      // Clear of the tick box (the badge on the tile's top-left corner, Task 120) and the handle.
       dblAt: { x: 70, y: 40 }
     });
   });

@@ -37,10 +37,13 @@
     const apply = () => {
       const host = el.parentElement;
       if (!host) return;
-      const r = host.getBoundingClientRect();
-      const f = cornerHandleFit(r.width, r.height);
+      // Its layout size, not its drawn box: a folder opening in place is drawn scaled while it grows (its flourish),
+      // and a size measured then stayed (Task 120 found a 13 px handle on a 64 px tile that way).
+      const f = cornerHandleFit(host.offsetWidth, host.offsetHeight);
       el.style.setProperty('--eh-size', `${f.sizePx}px`);
       el.style.setProperty('--eh-offset', `${f.offsetPx}px`);
+      // Its right inset keeps clear of the tick box of a tile right next to it (Task 120, handleFit).
+      el.style.setProperty('--eh-right', `${f.rightPx}px`);
     };
     const start = (yes: boolean) => {
       ro?.disconnect();
@@ -125,7 +128,7 @@
   .edit-handle.corner {
     position: absolute;
     top: var(--eh-offset, 0.25rem);
-    right: var(--eh-offset, 0.25rem);
+    right: var(--eh-right, 6px);
     z-index: 4;
     min-width: var(--eh-size, 1.75rem);
     width: var(--eh-size, 1.75rem);

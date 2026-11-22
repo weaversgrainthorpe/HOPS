@@ -1,0 +1,104 @@
+// Task 120 (owner, 2026-11-22: "tick boxes are still in different places"; the corner badge): every tick box sits
+// in ONE spot, by one rule (handleFit's tickBadgeSpot): a badge on its item's top-left corner point, half outside.
+// Link tiles of every size, with and without a description, notes of every shape (with and without an icon, square
+// and wide), a minimised folder and a folder open on the tab all use it, as the item's own child (so nothing
+// inside the item moves it), never inside its title bar.
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { render } from '@testing-library/svelte';
+import { tick } from 'svelte';
+import { get } from 'svelte/store';
+import TabCanvas from './TabCanvas.svelte';
+import { tickBadgeSpot } from '$lib/editor/handleFit';
+import { config } from '$lib/stores/config';
+import { editMode } from '$lib/stores/editMode';
+import { begin, session, resetEditSessionForTests } from '$lib/stores/editSession';
+import { clearSelection } from '$lib/stores/nodeSelection';
+import { NOTE_SHAPES } from '$lib/layout/geometry';
+import type { LayoutDashboard } from '$lib/types/layout';
+
+class FakeRO {
+  cb: ResizeObserverCallback;
+  constructor(cb: ResizeObserverCallback) { this.cb = cb; }
+  observe(el: Element) {
+    this.cb([{ target: el, contentRect: { width: 1920 } } as unknown as ResizeObserverEntry], this as unknown as ResizeObserver);
+  }
+  unobserve() {}
+  disconnect() {}
+}
+
+type P = { x: number; y: number; w: number; h: number };
+const note = (id: string, shape: string, p: P, extra: Record<string, unknown> = {}): any => ({
+  kind: 'tile', id, type: 'note', name: `Note ${id}`, description: 'Body text.', url: '', icon: '',
+  openMode: 'newtab', size: p.w >= 8 ? 'large' : p.w === 2 ? 'small' : 'medium', order: 0, placement: p, ...(shape === 'plain' ? {} : { shape }), ...extra
+});
+const SIZES: [string, number][] = [['small', 2], ['smallplus', 3], ['medium', 4], ['mediumplus', 6], ['large', 8]];
+const link = (id: string, size: string, p: P, description?: string): any => ({
+  kind: 'tile', id, name: `A long tile name ${id}`, url: 'http://x.test', description, icon: 'mdi:home', openMode: 'newtab', size, order: 0, placement: p
+});
+const folder = (id: string, display: 'expanded' | 'collapsed', p: P): any => ({
+  kind: 'folder', id, name: `Folder ${id}`, display, shape: 'rounded', size: 'medium', contentSize: 'medium', placement: p, order: 0,
+  content: { children: [{ kind: 'tile', id: `${id}-k`, name: 'Inner', url: 'http://y.test', icon: 'mdi:lan', openMode: 'newtab', size: 'medium', order: 0 }] }
+});
+
+async function editing(children: any[]) {
+  const d0: LayoutDashboard = { id: 'd1', name: 'Home', path: '/home', revision: 1, tabs: [{ id: 't1', name: 'Main', root: { columns: 48, children } }] };
+  config.set({ schemaVersion: 3, layoutVersion: 3, dashboards: [d0] } as any);
+  begin('d1');
+  editMode.set(true);
+  const d = get(session)!.draft;
+  const r = render(TabCanvas, { dashboard: d, tab: d.tabs[0], editing: true });
+  await tick();
+  return r;
+}
+const host = (c: ParentNode, id: string) => c.querySelector(`[data-node-id="${id}"]`) as HTMLElement;
+
+beforeEach(() => {
+  localStorage.clear();
+  editMode.set(false);
+  resetEditSessionForTests();
+  clearSelection();
+  vi.stubGlobal('ResizeObserver', FakeRO);
+});
+afterEach(() => { vi.unstubAllGlobals(); config.set(null); editMode.set(false); });
+
+describe('one tick spot for everything you can tick', () => {
+  const kids: any[] = [];
+  const ids: string[] = [];
+  let x = 0;
+  for (const [s, n] of SIZES) {
+    kids.push(link(`d-${s}`, s, { x, y: 0, w: n, h: n }, 'A description'));
+    kids.push(link(`n-${s}`, s, { x, y: 9, w: n, h: n }));
+    ids.push(`d-${s}`, `n-${s}`);
+    x += n;
+  }
+  NOTE_SHAPES.forEach((s, i) => {
+    kids.push(note(`L-${s}`, s, { x: i * 8, y: 18, w: 8, h: 8 }));
+    kids.push(note(`I-${s}`, s, { x: i * 4, y: 26, w: 4, h: 4 }, { icon: 'mdi:lan' }));
+    kids.push(note(`S-${s}`, s, { x: 28 + i * 2, y: 26, w: 2, h: 2 }));
+    kids.push(note(`W-${s}`, s, { x: 0, y: 30 + i * 4, w: 20, h: 4 }, s === 'pinned' ? { pin: 'tack' } : s === 'taped' ? { tape: 'corners' } : {}));
+    ids.push(`L-${s}`, `I-${s}`, `S-${s}`, `W-${s}`);
+  });
+  kids.push(folder('fo', 'expanded', { x: 24, y: 30, w: 12, h: 8 }));
+  kids.push(folder('fm', 'collapsed', { x: 38, y: 30, w: 4, h: 4 }));
+  ids.push('fo', 'fm');
+
+  it('every kind: the same badge, the item\'s own child, at the same place from its top-left corner', async () => {
+    const { container } = await editing(kids);
+    const want = tickBadgeSpot();
+    expect(want.leftPx).toBeLessThan(0);
+    expect(want.topPx).toBeLessThan(0);
+    for (const id of ids) {
+      const h = host(container, id);
+      expect(h, id).not.toBeNull();
+      const boxes = h.querySelectorAll(':scope > [data-tick-box]');
+      expect(boxes.length, `${id}: one tick box, the item's own child`).toBe(1);
+      const t = boxes[0] as HTMLElement;
+      expect(t.className.replace(/svelte-\S+/g, '').replace(/\s+/g, ' ').trim(), id).toMatch(/^tick-box corner( shown)?$/);
+      expect([t.style.left, t.style.top], id).toEqual([`${want.leftPx}px`, `${want.topPx}px`]);
+      // Never in a title bar or an icon's slot (3.2's open-folder spot).
+      expect(t.closest('.folder-header, .inplace-header, .icon-slot'), id).toBeNull();
+    }
+    // The open folder's bar has no tick box of its own any more.
+    expect(host(container, 'fo').querySelectorAll('.folder-header [data-tick-box]')).toHaveLength(0);
+  });
+});

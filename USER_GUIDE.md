@@ -1464,11 +1464,10 @@ take one round per tile or folder.
 
 - Click a tile or folder to select it. A plain click selects just that
   one tile or folder, as before.
-- **Tick boxes.** Point at a tile or folder and a round tick box appears: on
-  a tile (or a minimised folder) at the middle of its left edge (at the
-  bottom-left on a Small one), on an open folder in place of its icon, at
-  the start of its title bar (a folder with no icon: its name moves over to
-  make room). Click it to add the tile or folder to the selection, or take
+- **Tick boxes.** Point at a tile, note or folder and a round tick box appears
+  in the same place on every one: on its top-left corner, half over its
+  edge. Nothing moves to make room for it (it may sit over the first letter
+  of a long name). Click it to add the tile or folder to the selection, or take
   it out, without losing the others. Once something is ticked, every
   tile's and folder's tick box shows, so you can go on ticking. On a touch screen the
   tick boxes are always shown: tap one to tick it.

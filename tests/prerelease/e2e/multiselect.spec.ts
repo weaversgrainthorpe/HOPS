@@ -546,86 +546,52 @@ test.describe('multi-select on a 720 x 844 touch screen (the narrowest that edit
   });
 });
 
-// A tile's tick box never covers its name, at any tile size (3.2 polish: it covered the first letter of a
-// Small tile's name). The tick box takes the tile's bottom-left; the name runs along the top.
-test.describe('a tile\'s tick box stays clear of its name', () => {
-  test('Small, Medium and Large tiles: the tick box and the name do not overlap', async ({ page, context }) => {
+// Task 120 (the corner badge): every tick box (tiles of every size, minimised folders, an open folder) is the same
+// 24 px badge on its item's top-left corner point, 5 px left of it and 8 px above it, never in a folder's bar; it
+// never meets its item's edit handle. (It may cover the first letter or two of a long name: owner, 2026-11-22.)
+test.describe('every tick box: the same badge on its item\'s corner', () => {
+  test('Small, Medium and Large tiles, minimised folders and an open folder: the same spot and size', async ({ page, context }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     const sized = (id: string, name: string, size: string, x: number, w: number, h: number): Child => ({
-      ...tile(id, name.replace(/ /g, ''), x, 0), name, description: 'Containers and snapshots', size, placement: { x, y: 0, w, h }
+      ...tile(id, name.replace(/ /g, ''), x, 1), name, description: 'Containers and snapshots', size, placement: { x, y: 1, w, h }
     });
-    const f = await importDash(page, context, 'Tick clear', (id) => [
+    const f = await importDash(page, context, 'Tick spot', (id) => [
       sized(id('s'), 'Home automation', 'small', 0, 1, 1),
       sized(id('m'), 'Home automation', 'medium', 2, 2, 2),
       sized(id('l'), 'Home automation and more', 'large', 4, 4, 4),
       {
         id: id('f'), kind: 'folder', name: 'Infrastructure', display: 'expanded', shape: 'rounded', size: 'medium', contentSize: 'medium',
-        placement: { x: 8, y: 0, w: 4, h: 3 }, order: 0,
+        placement: { x: 8, y: 1, w: 4, h: 3 }, order: 0,
         content: { children: [kid(id('fk'), 'Inner')] }
       },
-      // A minimised folder is drawn as a tile: its tick box goes where a tile's does (I1), never over its name.
       {
         id: id('mf'), kind: 'folder', name: 'Home automation', display: 'collapsed', shape: 'rounded', size: 'medium', contentSize: 'medium',
-        placement: { x: 0, y: 4, w: 2, h: 2 }, order: 0,
+        placement: { x: 0, y: 5, w: 2, h: 2 }, order: 0,
         content: { children: [kid(id('mk'), 'InnerTwo')] }
       },
       {
         id: id('ms'), kind: 'folder', name: 'Home automation', display: 'collapsed', shape: 'rounded', size: 'small', contentSize: 'medium',
-        placement: { x: 3, y: 4, w: 1, h: 1 }, order: 0,
+        placement: { x: 3, y: 5, w: 1, h: 1 }, order: 0,
         content: { children: [kid(id('mk2'), 'InnerThree')] }
       }
     ]);
     const errors = await openEditing(page, f.path, f.id('s'));
-    for (const k of ['s', 'm', 'l', 'mf', 'ms']) {
-      await node(page, f.id(k)).hover();
+    for (const k of ['s', 'm', 'l', 'f', 'mf', 'ms']) {
+      await node(page, f.id(k)).hover({ position: { x: 30, y: 30 } });
       const t = tickBox(page, f.id(k));
       await expect(t).toBeVisible();
       const tb = await box(t);
-      // Its name and its description (a Small tile shows none) are text: the tick box covers neither.
-      for (const part of ['.tc-name', '.tc-desc', '.collapsed-name']) {
-        const l = node(page, f.id(k)).locator(part);
-        if (!(await l.count())) continue;
-        const nb = await l.first().boundingBox();
-        if (!nb || !nb.width) continue; // not drawn at this size
-        const e = 1; // a line box's rounding: under 1 px, never over the letters
-        const apart = tb.x + tb.width <= nb.x + e || nb.x + nb.width <= tb.x + e || tb.y + tb.height <= nb.y + e || nb.y + nb.height <= tb.y + e;
-        expect(apart, `${k}: tick box ${JSON.stringify(tb)} overlaps ${part} ${JSON.stringify(nb)}`).toBe(true);
-      }
+      const hb = await box(node(page, f.id(k)));
+      expect([tb.width, tb.height], `${k}: 24 x 24`).toEqual([24, 24]);
+      expect(Math.abs(tb.x - hb.x + 5), `${k}: 5 px left of its item (${tb.x - hb.x})`).toBeLessThanOrEqual(0.6);
+      expect(Math.abs(tb.y - hb.y + 8), `${k}: 8 px above its item (${tb.y - hb.y})`).toBeLessThanOrEqual(0.6);
+      const handle = node(page, f.id(k)).locator(':scope > [data-edit-handle], :scope > .folder-header [data-edit-handle]').first();
+      const eb = await box(handle);
+      const apart = tb.x + tb.width <= eb.x + 0.5 || eb.x + eb.width <= tb.x + 0.5 || tb.y + tb.height <= eb.y + 0.5 || eb.y + eb.height <= tb.y + 0.5;
+      expect(apart, `${k}: its tick box and its edit handle never meet`).toBe(true);
     }
-    // A folder's tick box is the same size as a tile's, and sits in its icon's slot at the start of its bar
-    // (this folder has no icon: the slot is there in edit mode only), fully inside it.
-    const folderEl = node(page, f.id('f'));
-    await folderEl.locator(':scope > .folder-header h3').hover();
-    // In its icon's slot at the bar's left (owner ruling 2026-11-19); its − stays at the right in edit mode.
-    const ft = folderEl.locator(':scope > .folder-header > .icon-slot > .tick-box');
-    await expect(folderEl.locator(':scope > .folder-header [data-folder-minimise]')).toBeVisible();
-    await expect(ft).toBeVisible();
-    const fb = await box(ft);
-    const sizes = await Promise.all(['s', 'm', 'l', 'mf', 'ms'].map((k) => box(tickBox(page, f.id(k)))));
-    for (const sz of sizes) {
-      expect([sz.width, sz.height], 'a tile\'s tick box is 24 x 24').toEqual([24, 24]);
-    }
-    expect([fb.width, fb.height], 'a folder\'s tick box is the same size as a tile\'s').toEqual([24, 24]);
-    // Every tick box lies fully inside its tile or folder, and clear of the name or title.
-    const inside = async (k: string, hostSel: string) => {
-      const h = await box(hostSel === ':scope' ? node(page, f.id(k)) : node(page, f.id(k)).locator(hostSel).first());
-      const t = await box(k === 'f' ? ft : tickBox(page, f.id(k)));
-      expect(t.x, `${k}: tick box left edge inside`).toBeGreaterThanOrEqual(h.x - 0.5);
-      expect(t.y, `${k}: tick box top edge inside`).toBeGreaterThanOrEqual(h.y - 0.5);
-      expect(t.x + t.width, `${k}: tick box right edge inside`).toBeLessThanOrEqual(h.x + h.width + 0.5);
-      expect(t.y + t.height, `${k}: tick box bottom edge inside`).toBeLessThanOrEqual(h.y + h.height + 0.5);
-    };
-    for (const k of ['s', 'm', 'l']) {
-      // The visible tile (its Entry), not just its cell.
-      await inside(k, '.entry');
-      await inside(k, ':scope');
-    }
-    for (const k of ['mf', 'ms']) await inside(k, '.folder-collapsed-tile');
-    await inside('f', ':scope');
-    const title = await box(folderEl.locator(':scope > .folder-header h3 .title-text').first());
-    const apart = fb.x + fb.width <= title.x + 1 || title.x + title.width <= fb.x + 1;
-    // This folder has no icon: in edit mode its tick box takes the icon's place and the name starts after it.
-    expect(apart, `the folder's tick box ${JSON.stringify(fb)} overlaps its title ${JSON.stringify(title)}`).toBe(true);
+    // An open folder's bar holds no tick box (its icon slot is the same as in view mode).
+    await expect(node(page, f.id('f')).locator(':scope > .folder-header [data-tick-box]')).toHaveCount(0);
     expect(errors).toEqual([]);
   });
 });

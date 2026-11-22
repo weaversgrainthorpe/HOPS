@@ -174,7 +174,7 @@ export function innerBarMetrics(cellPx: number) {
  * padding, its icon, its close, edit mode's note icons and the name's readable minimum (the name shrinks before
  * the navigator, but only down to that: `NAME_MIN_PX`, or "…" when a note needs the room).
  */
-export function innerNavBudgetPx(o: { widthPx: number; cellPx: number; icon: boolean; iconBacked: boolean; name: string; notes?: number; tickRoomPx?: number }): number {
+export function innerNavBudgetPx(o: { widthPx: number; cellPx: number; icon: boolean; iconBacked: boolean; name: string; notes?: number }): number {
   const c = o.cellPx;
   const m = innerBarMetrics(c);
   const pad = c * 0.5 - 1 + c * 0.25;
@@ -183,12 +183,7 @@ export function innerNavBudgetPx(o: { widthPx: number; cellPx: number; icon: boo
   // The name gives way first when a note needs the room: down to "…".
   const notes = o.notes ?? 0;
   const nameMin = Math.min(notes ? NAME_ELLIPSIS_PX : NAME_MIN_PX, Math.ceil(o.name.length * 0.6 * m.fontPx));
-  // tickRoomPx: what edit mode's tick box takes before the name beyond view mode (Folder: a folder with no icon's
-  // 24 px slot and its gap, and a move right of its parent's box). The name gives up its own least room to it
-  // first; only what that leaves short is kept in view mode too, so the navigator and the − never move when edit
-  // mode turns on (the one room kept: unavoidable, owner 2026-11-19).
-  const tickExtra = Math.max(0, (o.tickRoomPx ?? 0) - nameMin);
-  return o.widthPx - 2 - pad - icon - close - nameMin - notes * INNER_NOTE_PX - tickExtra;
+  return o.widthPx - 2 - pad - icon - close - nameMin - notes * INNER_NOTE_PX;
 }
 
 /**
@@ -233,8 +228,8 @@ export const PAGE_BAR_COMPACT: NavMetrics = { slotPx: 24, fontPx: 14, gapPx: 12,
  * - A tab shape keeps its tab when ‹ › fit in its room (`viewBudgetPx`), and `tab` is given that room.
  * - Otherwise it draws its bar; when ‹ › don't fit, the more-pages note takes the bar's place.
  *
- * The same in view and edit mode: edit mode's tick box is an overlay on the bar's
- * (or the tab's) left padding and takes no room, so nothing in the bar moves when edit mode turns on or off.
+ * The same in view and edit mode: edit mode's tick box is a badge on the folder's top-left corner (Task 120)
+ * and takes no room in the bar, so nothing in the bar moves when edit mode turns on or off.
  */
 export function innerBarLayout<T>(o: {
   viewBudgetPx: number | null;

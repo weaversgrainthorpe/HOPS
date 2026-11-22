@@ -1,0 +1,223 @@
+import { test, expect, type Page, type BrowserContext } from './fixtures';
+import { getCsrfToken, flourishesDone } from '../helpers';
+
+// Task 120 (owner, 2026-11-22, "tick boxes are still in different places": the corner badge). In edit mode every
+// tick box (tiles of every size, notes of every shape, minimised folders, folders open on the tab and folders open
+// inside a folder) is a 24 px badge on its item's top-left corner point, roughly half outside it, the same spot
+// for every kind (handleFit tickBadgeSpot: 5 px left of the item, 8 px above it). Checked here, on tiles that touch
+// (the grid has no gap), at the tab's top-left cell and inside folders:
+// - the same spot from every item's corner, unless a container clips there (then moved in just enough);
+// - shown in full and clickable: the badge itself is what lies at its centre and round it (nothing clips or covers it);
+// - it never overlaps an edit handle (its own item's or a neighbour's) nor another tick box;
+// - on a Pinned note it is clear of the pin; a corner tape lies under it;
+// - its keyboard focus ring shows.
+// Screenshots go to design/feedback/task-120/after-*.png (as before-*.png: 1920 dark and light, 1280, 720).
+
+let seq = 0;
+const made: string[] = [];
+const SHAPES = ['plain', 'speech', 'thought', 'sticky', 'pinned', 'taped', 'index-card'];
+const OUT_X = 5;
+const OUT_Y = 8;
+
+async function importAll(page: Page, context: BrowserContext) {
+  const p = `tks${Date.now().toString(36)}${(seq++).toString(36)}`;
+  const id = (s: string) => `${p}-${s}`;
+  const cfg = await (await page.request.get('/api/config')).json();
+  const children: Record<string, unknown>[] = [];
+  let order = 0;
+  const link = (key: string, size: string, x: number, y: number, n: number, extra: Record<string, unknown> = {}) =>
+    children.push({
+      id: id(key), kind: 'tile', type: 'link', name: 'Home Assistant server', url: `https://${key}.example.lan/`, icon: 'mdi:server-network',
+      openMode: 'newtab', size, order: order++, placement: { x, y, w: n, h: n }, ...extra
+    });
+  // Link tiles of every size, side by side (touching), the first in the tab's top-left cell; a second row right
+  // under them without a description, and one with a status dot.
+  const sizes: [string, number][] = [['small', 2], ['smallplus', 3], ['medium', 4], ['mediumplus', 6], ['large', 8]];
+  let x = 0;
+  for (const [s, n] of sizes) {
+    link(`d-${s}`, s, x, 0, n, { description: 'Lights and heating' });
+    x += n;
+  }
+  x = 0;
+  for (const [s, n] of sizes) {
+    link(`n-${s}`, s, x, 8, n, s === 'medium' ? { statusCheck: { enabled: true } } : {});
+    x += n;
+  }
+  // Notes of every shape at Large (touching), Medium (with an icon on every other) and Small; a pinned note with a
+  // thumbtack, notes taped at the corners, and a wide note.
+  const note = (key: string, shape: string, size: string, pl: { x: number; y: number; w: number; h: number }, extra: Record<string, unknown> = {}) =>
+    children.push({ id: id(key), kind: 'tile', type: 'note', name: `${shape} note heading here`, url: '', description: 'Some body text here.',
+      openMode: 'newtab', size, order: order++, ...(shape === 'plain' ? {} : { shape }), placement: pl, ...extra });
+  SHAPES.forEach((s, i) => {
+    note(`L-${s}`, s, 'large', { x: (i % 5) * 8, y: 16 + Math.floor(i / 5) * 8, w: 8, h: 8 });
+    note(`M-${s}`, s, 'medium', { x: i * 4, y: 32, w: 4, h: 4 }, i % 2 ? { icon: 'mdi:lan' } : {});
+    note(`S-${s}`, s, 'small', { x: 28 + i * 2, y: 32, w: 2, h: 2 });
+  });
+  note('pin', 'pinned', 'medium', { x: 0, y: 36, w: 4, h: 4 }, { pin: 'tack' });
+  note('tape', 'taped', 'medium', { x: 4, y: 36, w: 4, h: 4 }, { tape: 'corners' });
+  note('wide', 'plain', 'medium', { x: 8, y: 36, w: 12, h: 4 });
+  // A folder open on the tab, right under the notes, whose first item is a folder (opened in place below) with a
+  // tile in its top-left; and two minimised folders beside it.
+  const kid = (k: string, name: string, extra: Record<string, unknown> = {}) =>
+    ({ id: id(k), kind: 'tile', type: 'link', name, url: `https://${k}.example.lan/`, icon: 'mdi:lan', openMode: 'newtab', size: 'medium', order: 0, ...extra });
+  children.push({ id: id('fo'), kind: 'folder', name: 'Open folder', display: 'expanded', shape: 'rounded', size: 'medium', contentSize: 'medium',
+    placement: { x: 0, y: 40, w: 20, h: 12 }, order: order++, content: { children: [
+      { id: id('fi'), kind: 'folder', name: 'Inner folder', display: 'collapsed', shape: 'rounded', size: 'medium', contentSize: 'small',
+        order: 0, content: { children: [kid('fi-a', 'Deep one', { size: 'small' }), kid('fi-b', 'Deep two', { size: 'small' })] } },
+      kid('fo-a', 'Inside one'), kid('fo-b', 'Inside two')] } });
+  children.push({ id: id('fm'), kind: 'folder', name: 'Minimised folder', display: 'collapsed', shape: 'rounded', size: 'medium', contentSize: 'medium',
+    placement: { x: 20, y: 40, w: 4, h: 4 }, order: order++, content: { children: [kid('fm-a', 'Inner')] } });
+  children.push({ id: id('fs'), kind: 'folder', name: 'Small folder', display: 'collapsed', shape: 'rounded', size: 'small', contentSize: 'medium',
+    placement: { x: 24, y: 40, w: 2, h: 2 }, order: order++, content: { children: [kid('fs-a', 'Inner two')] } });
+  const dash = {
+    id: id('dash'), name: `ticks ${p}`, order: 0, path: `/${p}`, revision: 1,
+    settings: { statusChecksEnabled: null, statusCheckIntervalMinutes: null, statusCheckTimeoutSeconds: null, editIdleTimeoutMinutes: null, animatedFolderBackgrounds: null },
+    tabs: [{ id: id('tab'), name: 'Main', order: 0, root: { columns: 48, children } }]
+  };
+  const doc = { format: 'hops-export', schemaVersion: 3, exportedAt: new Date().toISOString(), exportType: 'single-dashboard', config: { layoutVersion: cfg.layoutVersion, dashboards: [dash] } };
+  const r = await page.request.post('/api/config/import', {
+    headers: { 'X-CSRF-Token': await getCsrfToken(context) },
+    multipart: { file: { name: 'ticks.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) } }
+  });
+  expect(r.status(), await r.text()).toBe(200);
+  made.push(dash.id);
+  return { path: `/${p}`, id };
+}
+
+test.afterEach(async ({ page, context }) => {
+  while (made.length) {
+    const id = made.pop()!;
+    const cfg = await (await page.request.get('/api/config')).json();
+    const rev = cfg.dashboards.find((d: { id: string }) => d.id === id)?.revision;
+    expect(typeof rev, `cleanup: dashboard ${id} has a revision`).toBe('number');
+    const r = await page.request.delete(`/api/dashboards/${encodeURIComponent(id)}?revision=${rev}`, { headers: { 'X-CSRF-Token': await getCsrfToken(context) } });
+    expect(r.ok(), `cleanup: delete dashboard ${id}: ${r.status()}`).toBeTruthy();
+  }
+});
+
+const node = (page: Page, id: string) => page.locator(`.tab-canvas [data-node-id="${id}"]`).first();
+const own = (page: Page, id: string) => node(page, id).locator(':scope > [data-tick-box]');
+
+const RUNS: { width: number; theme: 'dark' | 'light' }[] = [
+  { width: 1920, theme: 'dark' }, { width: 1920, theme: 'light' }, { width: 1280, theme: 'dark' }, { width: 720, theme: 'dark' }
+];
+
+for (const { width, theme } of RUNS) {
+  test(`${width} px, ${theme}: every tick box is the same badge on its item's top-left corner, whole, clickable and clear of every handle`, async ({ page, context }) => {
+    test.setTimeout(120_000);
+    await page.addInitScript((t) => localStorage.setItem('hops_theme', t), theme);
+    // Tall enough to show the whole tab without scrolling (the screenshot has no stuck bar over it).
+    await page.setViewportSize({ width, height: 2600 });
+    const f = await importAll(page, context);
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.goto(f.path);
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+    await page.locator('[aria-label="Enter edit mode"]').click();
+    await expect(page.getByRole('toolbar', { name: 'Editing' })).toBeVisible();
+    // Open the inner folder in place (its tick box is then a badge inside its parent's body, which clips).
+    await node(page, f.id('fi')).locator('.folder-collapsed-tile').click();
+    await expect(page.locator(`.tab-canvas [data-open-in-place="${f.id('fi')}"]`)).toBeVisible();
+    await flourishesDone(page);
+    // Tick a few with the mouse: then every tick box shows.
+    await node(page, f.id('d-small')).hover();
+    for (const k of ['d-small', 'n-medium', 'L-pinned', 'tape', 'fm', 'fo', 'fi', 'fi-a']) {
+      await own(page, f.id(k)).click();
+      await expect(own(page, f.id(k))).toHaveAttribute('aria-checked', 'true');
+    }
+    await page.mouse.move(1, 1);
+    await flourishesDone(page);
+
+    const m = await page.evaluate(({ OUT_X, OUT_Y }) => {
+      const meets = (a: DOMRect, b: DOMRect) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.5;
+      const items = [...document.querySelectorAll('.tab-canvas [data-node-id]')].filter((h) => h.querySelector(':scope > [data-tick-box]'));
+      const spots: string[] = [];
+      const hidden: string[] = [];
+      const handles: string[] = [];
+      const pins: string[] = [];
+      const badges: { id: string; r: DOMRect }[] = [];
+      const moved: string[] = [];
+      const edge: string[] = [];
+      const canvas = document.querySelector('.tab-canvas')!.getBoundingClientRect();
+      for (const h of items) {
+        const id = h.getAttribute('data-node-id')!.replace(/^[^-]+-/, '');
+        const t = h.querySelector(':scope > [data-tick-box]') as HTMLElement;
+        const r = t.getBoundingClientRect();
+        const hr = h.getBoundingClientRect();
+        badges.push({ id, r });
+        if (Math.abs(r.width - 24) > 0.5 || Math.abs(r.height - 24) > 0.5) spots.push(`${id}: ${r.width}x${r.height}`);
+        // The same spot from its corner: unless a container clips there, when it is moved in (never out).
+        const dx = r.left - hr.left, dy = r.top - hr.top;
+        const exact = Math.abs(dx + OUT_X) <= 0.6 && Math.abs(dy + OUT_Y) <= 0.6;
+        // Where it belongs at an edge: its unmoved spot crosses the tab's edge, a clipping container's, or a folder
+        // open in place (drawn above it) next to it.
+        const un = new DOMRect(hr.left - OUT_X, hr.top - OUT_Y, 24, 24);
+        let atEdge = un.top < canvas.top - 0.5;
+        for (let a = h.parentElement; a && !atEdge && a !== document.body; a = a.parentElement) {
+          const cs = getComputedStyle(a);
+          if (cs.overflowX === 'visible' && cs.overflowY === 'visible') continue;
+          const ar = a.getBoundingClientRect();
+          if (un.left < ar.left + a.clientLeft - 0.5 || un.top < ar.top + a.clientTop - 0.5) atEdge = true;
+        }
+        for (const sib of h.parentElement?.children ?? []) if (sib !== h && sib.matches('.folder.inplace.at-max') && meets(un, sib.getBoundingClientRect())) atEdge = true;
+        // …or the badge of the folder it is in (open in place on small cells): it goes below that one.
+        const outer = h.parentElement?.closest('[data-node-id]')?.querySelector(':scope > [data-tick-box]');
+        if (outer && meets(un, outer.getBoundingClientRect())) atEdge = true;
+        if (atEdge) edge.push(id);
+        if (!exact) {
+          if (!atEdge) console.log(`moved off an edge: ${id} (${dx.toFixed(2)}, ${dy.toFixed(2)})`);
+          moved.push(id);
+          if (dx < -OUT_X - 0.6 || dy < -OUT_Y - 0.6) spots.push(`${id}: (${dx.toFixed(1)}, ${dy.toFixed(1)}) further out than the badge`);
+        }
+        // Whole and on top: the badge is what lies at its centre and 8 px round it.
+        const cx = r.left + 12, cy = r.top + 12;
+        for (const [px, py] of [[cx, cy], [cx - 8, cy], [cx + 8, cy], [cx, cy - 8], [cx, cy + 8]]) {
+          const at = document.elementFromPoint(px, py);
+          if (!at || !(at === t || t.contains(at))) {
+            hidden.push(`${id} at (${(px - hr.left).toFixed(0)}, ${(py - hr.top).toFixed(0)}): ${at ? `${at.tagName.toLowerCase()}.${String(at.getAttribute('class') ?? '').split(' ')[0]} of ${at.closest('[data-node-id]')?.getAttribute('data-node-id')?.replace(/^[^-]+-/, '')}` : 'nothing'}`);
+            break;
+          }
+        }
+        // Its pin (a Pinned note): clear of it.
+        for (const part of h.querySelectorAll('.note-pin > :not(.pin-shadow)')) {
+          const q = part.getBoundingClientRect();
+          if (meets(r, q)) pins.push(`${id}: over its pin by ${(r.right - q.left).toFixed(1)} x ${(r.bottom - q.top).toFixed(1)} px`);
+        }
+      }
+      // No badge over any edit handle (its own item's or a neighbour's; shown or not: the handles' boxes), nor over
+      // another badge.
+      const eh = [...document.querySelectorAll('.tab-canvas [data-edit-handle]')].map((e) => ({ id: e.closest('[data-node-id]')?.getAttribute('data-node-id')?.replace(/^[^-]+-/, ''), r: e.getBoundingClientRect(), w: e.getBoundingClientRect().width, host: e.closest('[data-node-id]')!.getBoundingClientRect().width }));
+      for (const b of badges) {
+        for (const e of eh) if (e.w > 0 && meets(b.r, e.r)) handles.push(`${b.id}'s tick box over ${e.id}'s edit handle (${e.w.toFixed(1)} px, on a ${e.host.toFixed(1)} px item)`);
+        for (const o of badges) if (o !== b && o.id < b.id && meets(b.r, o.r)) handles.push(`${b.id}'s and ${o.id}'s tick boxes`);
+      }
+      const small = eh.filter((e) => e.w > 0 && e.w < 24).map((e) => `${e.id}: ${e.w.toFixed(1)}`);
+      return { n: items.length, moved: moved.sort(), edge: edge.sort(), spots, hidden, handles, pins, small };
+    }, { OUT_X, OUT_Y });
+    expect(m.n, 'tick boxes measured').toBeGreaterThan(40);
+    expect.soft(m.spots, 'a tick box not at the one spot').toEqual([]);
+    expect.soft(m.hidden, 'a tick box clipped or covered').toEqual([]);
+    expect.soft(m.handles, 'a tick box over an edit handle or another tick box').toEqual([]);
+    expect.soft(m.pins, 'a tick box over a pin').toEqual([]);
+    // Every tile here is at least 50 px at 1280 and up: its edit handle is a full 24 px target.
+    if (width >= 1280) expect.soft(m.small, 'an edit handle under 24 px').toEqual([]);
+    // Exactly the badges at an edge moved in: the tab's top row (the selection bar is above it), the items of a folder open in
+    // place (its body clips), and an item right of such a folder.
+    expect(m.edge.length, 'some badges are at an edge').toBeGreaterThan(5);
+    expect(m.moved, 'the badges moved in are exactly those at an edge').toEqual(m.edge);
+
+    // The keyboard focus ring shows on a badge.
+    await own(page, f.id('n-small')).focus();
+    await page.keyboard.press('Shift+Tab');
+    await page.keyboard.press('Tab');
+    const ring = await own(page, f.id('n-small')).evaluate((e) => {
+      const cs = getComputedStyle(e);
+      return { focused: e.matches(':focus-visible'), style: cs.outlineStyle, width: cs.outlineWidth, opacity: cs.opacity };
+    });
+    expect(ring).toEqual({ focused: true, style: 'solid', width: '2px', opacity: '1' });
+    await own(page, f.id('n-small')).blur();
+    await page.mouse.move(1, 1);
+    expect(errors).toEqual([]);
+    await page.screenshot({ path: `../../design/feedback/task-120/after-ticks-${width}-${theme}.png`, fullPage: true });
+  });
+}

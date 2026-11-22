@@ -679,46 +679,15 @@ async function insidePlaces(page: Page): Promise<Places> {
     };
     const root = document.querySelector('main') ?? document.body;
     const each = (sel: string, what: string, text: boolean) => root.querySelectorAll(sel).forEach((el) => add(what, el, text));
-    // A folder's title. Where no icon is drawn before it (none set, or given way in a narrow bar), edit mode puts
-    // the tick box there and the name starts after it (owner ruling 2026-11-19): then the name's start in view
-    // mode is measured against the tick box's slot in edit mode (the same key), so the name moves by exactly the
-    // slot and its gap, and nothing else.
+    // A folder's title: where its text starts, the same in both modes (since Task 120 the tick box is the badge on
+    // the folder's corner, never in its bar, so no slot appears in edit mode).
     root.querySelectorAll('[data-folder-bar] .title-text, [data-folder-tab] .title-text').forEach((el) => {
       const holder = el.closest('[data-folder-tab], [data-folder-bar]')!;
-      const slot = holder.querySelector(':scope > .icon-slot');
-      const icon = slot?.querySelector(':scope > .folder-icon-backing, :scope > .tab-icon');
-      // A folder open in place on a tab's cells: its icon is narrower than the tick box, so edit mode widens its
-      // slot to 24 px and the name starts after it (no text covered, owner ruling): its slot's start and the gap
-      // from the slot to the name are measured instead (both the same in both modes).
-      if (icon && slot && holder.matches('.folder.inplace.cells > .inplace-header')) {
-        const owner = el.closest('[data-node-id]')?.getAttribute('data-node-id') ?? 'page';
-        const sr = slot.getBoundingClientRect();
-        // Where its room starts in the bar's flow (edit mode may move it right of its parent's tick box: its margin).
-        const ml = parseFloat(getComputedStyle(slot).marginLeft) || 0;
-        out[`${owner} icon slot start`] = { x: sr.left - ml, y: sr.top + sr.height / 2 };
-        out[`${owner} gap to name`] = { x: textPlace(el).left - sr.right, y: textPlace(el).top };
-        return;
-      }
-      if (icon && icon.getBoundingClientRect().width > 0.5) return add('folder title', el, true);
-      const tick = slot?.querySelector(':scope > .tick-box');
-      if (tick) {
-        // Its slot (24 px across, the tick box drawn out of the flow; hidden until hover): where its room starts
-        // in the bar's flow (a narrow bar's slot reaches left over the bar's padding: its negative margin).
-        // The name itself is measured (R8): where it starts, less the slot's room before it (the slot, its
-        // margins and the bar's gap), must be where the name started in view mode. A name anywhere else after
-        // the slot (too far, or under the −) fails.
-        const owner = el.closest('[data-node-id]')?.getAttribute('data-node-id') ?? 'page';
-        const ss = getComputedStyle(slot!);
-        const room = slot!.getBoundingClientRect().width + (parseFloat(ss.marginLeft) || 0) + (parseFloat(ss.marginRight) || 0) +
-          (parseFloat(getComputedStyle(holder).columnGap) || 0);
-        out[`${owner} unslotted title`] = { x: textPlace(el).left - room, y: textPlace(el).top };
-        return;
-      }
-      add('unslotted title', el, true);
+      const icon = holder.querySelector(':scope > .icon-slot')?.querySelector(':scope > .folder-icon-backing, :scope > .tab-icon');
+      add(icon && icon.getBoundingClientRect().width > 0.5 ? 'folder title' : 'unslotted title', el, true);
     });
-    // A folder's icon slot (its icon in view mode, its tick box in edit mode: owner ruling 2026-11-19). A folder
-    // with no icon has a slot in edit mode only (its name then starts after it, accepted): not measured.
-    each('[data-folder-bar] .icon-slot:not(.no-icon), [data-folder-tab] .icon-slot:not(.no-icon)', 'folder icon', false);
+    // A folder's icon slot (its icon, the same in both modes).
+    each('[data-folder-bar] .icon-slot, [data-folder-tab] .icon-slot', 'folder icon', false);
     each('[data-folder-bar] .folder-controls button', 'folder button', false);
     each('[data-folder-bar] nav button, [data-page-bar]', 'page arrow', false);
     each('.tc-name', 'tile name', true);
@@ -985,7 +954,7 @@ test.describe('a small folder with a warning in its bar moves nothing either', (
       // mode, and its title, its icon, its "−" and its tiles were measured (the places are compared below).
       await expect(node(page, f.id('tiny')).getByRole('button', { name: 'Make this folder big enough' }).first()).toBeVisible();
       await expect(tinyNotes).toBeVisible();
-      // The tick box takes the icon's slot (no view-mode room of its own): the Tiny folder keeps its title's start
+      // The tick box is the badge on the folder's corner (Task 120): the Tiny folder keeps its title's start
       // and its icon at both widths; its "−" keeps its place where edit mode still has room for it.
       for (const what of ['folder title', 'folder icon', 'folder button']) {
         expect(Object.keys(view).some((k) => k.startsWith(`${f.id('tiny')} ${what}`)), `the Tiny folder's ${what} is measured`).toBe(true);
@@ -1055,15 +1024,13 @@ test.describe('a small folder with a warning in its bar moves nothing either', (
   });
 });
 
-// Task 40 re-review N2 and N4: a tab-shaped folder's tick box (edit mode) is placed outside its tab's text, off the
-// tab's left edge for a folder open in place. It must not be clipped by anything around it, nor lie over a
-// neighbouring tile or folder; and every folder's tick box keeps a 24 x 24 px target (its ::before), however small
-// it is drawn. Measured on the Showcase Grid tab with its nested folders drawn tab-shaped, at 1920 and 1280 px.
-// Coordinator ruling 2026-11-19 (R1): swept down to the smallest cells (16, 20 and 24 px: one-cell chrome, bars
-// under 24 px), with folders open in place one inside another: no two tick boxes touch, none leaves its folder
-// (no rise), none covers a parent's title or controls or an inner item's content.
+// Task 40 re-review N2 and N4, coordinator ruling 2026-11-19 (R1), and Task 120 (the corner badge): every tick box on
+// the tab (folders' on a tab and open in place, tab-shaped or not, and tiles') is a whole 24 x 24 px badge, never
+// clipped nor covered (it is what lies at its centre and 8 px round it), no two touch, and none lies over an edit
+// handle. Measured on the Showcase Grid tab, its nested folders opened in place, down to the smallest cells (16, 20 and
+// 24 px: one-cell chrome).
 const TICK_SWEEP: { width: number; cell?: number }[] = [{ width: 1920 }, { width: 1280 }, { width: 1229, cell: 24 }, { width: 1037, cell: 20 }, { width: 900, cell: 16 }];
-test.describe('a folder\'s tick box: not clipped, over no neighbour, a 24 px target', () => {
+test.describe('every tick box: a whole 24 px badge, never clipped or covered, touching no other nor a handle', () => {
   for (const { width, cell } of TICK_SWEEP) for (const tabbed of [true, false]) {
     test(`${width} px${cell ? ` (${cell} px cells)` : ''}, ${tabbed ? 'tab-shaped ' : ''}folders on a tab and open in place`, async ({ page, context }) => {
       test.setTimeout(90_000);
@@ -1088,139 +1055,39 @@ test.describe('a folder\'s tick box: not clipped, over no neighbour, a 24 px tar
         expect(cells.length, 'folders open in place on cells were drawn').toBeGreaterThan(0);
         for (const c of cells) expect(Math.abs(c - cell), `the cells are about ${cell} px (${c})`).toBeLessThanOrEqual(1.5);
       }
-      const m = await page.evaluate(() => {
-        const onTab = [...document.querySelectorAll('.folder.open.tabbed > .folder-header:not(.flat) > .shape-tab > .icon-slot > .tick-box')];
-        const inPlace = [...document.querySelectorAll('.inplace-header.tabbed > .shape-tab > .icon-slot > .tick-box')];
-        const tabbed = [...onTab, ...inPlace];
-        const all = [...document.querySelectorAll('.icon-slot > .tick-box')];
-        const minimised = [...document.querySelectorAll('.tab-canvas .folder-slot > .tick-box')];
-        const clipped: string[] = [];
-        const over: string[] = [];
-        const covers: string[] = [];
-        const overInner: string[] = [];
+      // Multi-select on (every badge shows): tick the first item.
+      const first = page.locator('.tab-canvas [data-node-id] > [data-tick-box]').first();
+      await first.locator('..').hover({ position: { x: 30, y: 30 } });
+      await first.click();
+      await expect(first).toHaveAttribute('aria-checked', 'true');
+      await page.mouse.move(0, 0);
+      await flourishesDone(page);
+      // (A folder open in place settles a frame after the one it is in.)
+      await expect.poll(() => page.evaluate(() => {
         const meets = (a: DOMRect, b: DOMRect) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.5;
-        const notSized: string[] = [];
-        const outside: string[] = [];
-        // A tick box's target: its ::before (24 px wide; on a thin in-place bar, from the folder's top edge down to
-        // its first inner row at most, as its −'s: review N2), as a page rectangle.
-        const targetOf = (e: Element) => {
-          const b = e.getBoundingClientRect();
-          const cs = getComputedStyle(e, '::before');
-          const m = /matrix\(([^)]+)\)/.exec(cs.transform);
-          const [tx, ty] = m ? m[1].split(',').slice(4).map(Number) : [0, 0];
-          const w = parseFloat(cs.width), h = parseFloat(cs.height);
-          // (left / top are from the box's padding edge: inside its border.)
-          const own = getComputedStyle(e);
-          return new DOMRect(b.left + parseFloat(own.borderLeftWidth) + parseFloat(cs.left) + tx, b.top + parseFloat(own.borderTopWidth) + parseFloat(cs.top) + ty, w, h);
-        };
-        for (const el of all) {
-          const folder = el.closest('[data-node-id]')!;
-          const id = folder.getAttribute('data-node-id');
-          const r = el.getBoundingClientRect();
-          // One size everywhere (24 px, as a tile's), and fully inside its own folder.
-          // 24 x 24 px; on phone-sized cells (owner ruling 2026-11-19), a folder open in place's bar too thin for it
-          // (under 15.5 px) draws it smaller, square, inside the bar; its target (::before) is always 24 x 24 px.
-          const hb = el.closest('.inplace-header')?.getBoundingClientRect();
-          const thin = !!hb && el.closest('.folder.inplace.cells') && hb.height < 15.5;
-          if (thin) {
-            if (Math.abs(r.width - r.height) > 0.5 || r.top < hb!.top - 0.5 || r.bottom > hb!.bottom + 0.5) notSized.push(`${id}: ${r.width.toFixed(1)} x ${r.height.toFixed(1)} not inside its ${hb!.height.toFixed(1)} px bar`);
-          } else if (Math.abs(r.width - 24) > 0.5 || Math.abs(r.height - 24) > 0.5) notSized.push(`${id}: ${r.width.toFixed(1)} x ${r.height.toFixed(1)}`);
-          const t = targetOf(el);
-          const fr = folder.getBoundingClientRect();
-          // Its target: 24 px wide. On a folder open in place on cells (a bar under 24 px), as its −'s: from the
-          // folder's top edge, 24 px tall or down to where its first inner row starts, whichever is less. Elsewhere
-          // 24 x 24 px over the drawn box.
-          if (t.width < 23.5) notSized.push(`${id}: target ${t.width.toFixed(1)} px wide`);
-          if (el.closest('.folder.inplace.cells')) {
-            const firstRow = Math.min(...[...folder.querySelectorAll(':scope > .inplace-body [data-node-id]')].map((n) => n.getBoundingClientRect().top), fr.top + 24);
-            if (Math.abs(t.top - fr.top) > 0.5) notSized.push(`${id}: target starts ${(t.top - fr.top).toFixed(1)} px from its folder's top`);
-            if (t.height < Math.min(24, firstRow - fr.top) - 0.5) notSized.push(`${id}: target ${t.height.toFixed(1)} px tall`);
-          } else {
-            if (t.height < 23.5) notSized.push(`${id}: target ${t.height.toFixed(1)} px tall`);
-            if (t.left > r.left + 0.5 || t.right < r.right - 0.5 || t.top > r.top + 0.5 || t.bottom < r.bottom - 0.5) notSized.push(`${id}: target does not cover the box`);
-          }
-          // Inside its folder, on every side, the drawn box and its target (no box rises into its parent: R1, N2).
-          if (r.left < fr.left - 0.5 || r.right > fr.right + 0.5 || r.top < fr.top - 0.5 || r.bottom > fr.bottom + 0.5) outside.push(`${id}: tick box outside its folder`);
-          if (t.left < fr.left - 0.5 || t.right > fr.right + 0.5 || t.top < fr.top - 0.5 || t.bottom > fr.bottom + 0.5) outside.push(`${id}: its target reaches outside its folder`);
-          // Clipped: any ancestor that clips its overflow and does not hold the whole drawn box.
-          for (let a = el.parentElement; a && a !== document.body; a = a.parentElement) {
-            const cs = getComputedStyle(a);
-            if ([cs.overflowX, cs.overflowY].every((o) => o === 'visible')) continue;
-            const b = a.getBoundingClientRect();
-            const out = Math.max(b.left - r.left, r.right - b.right, b.top - r.top, r.bottom - b.bottom);
-            if (out > 0.5) clipped.push(`${id}: ${out.toFixed(1)} px outside ${a.className || a.tagName}`);
-          }
-          // Over its own name, notes or warnings, or its edit handle: never (measured). Its icon is under it by
-          // design (kept unseen in the slot for its width).
-          const bar = el.closest('.folder-header, .inplace-header')!;
-          for (const part of bar.querySelectorAll('.title-text, .look-note, .bar-box-notes, .bg-failed-badge, .note-icon, .edit-handle, .max-readout')) {
-            const q = part.getBoundingClientRect();
-            if (q.width === 0 || Math.min(r.bottom, q.bottom) - Math.max(r.top, q.top) <= 0.5) continue;
-            const x = Math.min(r.right, q.right) - Math.max(r.left, q.left);
-            if (x > 0.5) covers.push(`${id}: ${x.toFixed(1)} px over its ${part.className.toString().split(' ')[0]} tick ${Math.round(r.left)}-${Math.round(r.right)} part ${Math.round(q.left)}-${Math.round(q.right)} ${part.closest('.folder-header, .inplace-header')!.className}`);
-          }
-          // Over a neighbour: any tile or folder that is not this folder, inside it, or around it.
-          for (const n of document.querySelectorAll('.tab-canvas [data-node-id]')) {
-            if (n === folder || n.contains(folder) || folder.contains(n)) continue;
-            if (meets(r, n.getBoundingClientRect())) over.push(`${id} over ${n.getAttribute('data-node-id')}`);
-          }
-          // Over its own items (I4, coordinator ruling): a folder open in place on small cells has a bar under
-          // 24 px and its chrome is one cell (ruling E), so the box may reach its first inner item's edge (its
-          // border or padding), never that item's content: any text, icon, picture or control drawn in it.
-          const content = (n: Element) =>
-            [...n.querySelectorAll('*')].filter((e) => {
-              if (e.closest('[data-tick-box]') === el) return false;
-              if (e.matches('svg, img, input, select, [data-edit-handle], [data-tick-box], button:not(.entry):not(.folder-collapsed-tile)')) return true;
-              return [...e.childNodes].some((c) => c.nodeType === Node.TEXT_NODE && (c.textContent ?? '').trim() !== '');
-            });
-          // (The target, which holds the drawn box: no tap meant for the folder lands on an inner item's content.)
-          for (const n of folder.querySelectorAll('[data-node-id]')) {
-            if (!meets(t, n.getBoundingClientRect())) continue;
-            for (const c of content(n)) {
-              const cr = c.getBoundingClientRect();
-              if (cr.width > 0 && cr.height > 0 && meets(t, cr))
-                overInner.push(`${id} over ${n.getAttribute('data-node-id')}'s ${c.tagName.toLowerCase()}.${String(c.getAttribute('class') ?? '').split(' ')[0]} (bar ${bar.getBoundingClientRect().height.toFixed(1)} px)`);
-            }
+        const bad: string[] = [];
+        const boxes = [...document.querySelectorAll('.tab-canvas [data-node-id] > [data-tick-box]')].map((e) => ({ e: e as HTMLElement, id: e.parentElement!.getAttribute('data-node-id'), r: e.getBoundingClientRect() }))
+          // Items on a folder page not shown are not drawn.
+          .filter((b) => b.e.getClientRects().length > 0 && b.r.width > 0);
+        for (const b of boxes) {
+          if (Math.abs(b.r.width - 24) > 0.5 || Math.abs(b.r.height - 24) > 0.5) bad.push(`${b.id}: ${b.r.width.toFixed(1)} x ${b.r.height.toFixed(1)}`);
+          const cx = b.r.left + 12, cy = b.r.top + 12;
+          for (const [x, y] of [[cx, cy], [cx - 8, cy], [cx + 8, cy], [cx, cy - 8], [cx, cy + 8]]) {
+            if (y < 0 || y > innerHeight) continue; // off screen: not drawn there
+            const at = document.elementFromPoint(x, y);
+            // The page's own fixed bars (the Editing toolbar at the bottom of the window) float over whatever is under
+            // them: an item scrolled under one is not clipped (the tab's top edge is tick-spot.spec's).
+            if (at && !at.closest('.tab-canvas') && at.closest('.controls, [role="toolbar"]')) continue;
+            if (!at || !(at === b.e || b.e.contains(at))) { bad.push(`${b.id}: clipped or covered by ${at?.tagName.toLowerCase()}.${String(at?.getAttribute('class') ?? '').split(' ')[0]}`); break; }
           }
         }
-        // A minimised folder's tick box: 24 px as a tile's (I1), clear of its name.
-        for (const el of minimised) {
-          const host = el.parentElement!;
-          const id = host.getAttribute('data-node-id');
-          const r = el.getBoundingClientRect();
-          if (Math.abs(r.width - 24) > 0.5 || Math.abs(r.height - 24) > 0.5) notSized.push(`${id}: ${r.width.toFixed(1)} x ${r.height.toFixed(1)}`);
-          for (const part of host.querySelectorAll('.collapsed-name')) {
-            const q = part.getBoundingClientRect();
-            if (q.width > 0 && meets(r, q)) covers.push(`${id}: a minimised folder's tick box over its name`);
-          }
-        }
-        // Two tick boxes never touch (they are tap targets on a phone): every tick box on the tab, folders' and tiles'.
-        const touching: string[] = [];
-        const boxes = [...document.querySelectorAll('.tab-canvas [data-tick-box]')].map((e) => ({ id: e.closest('[data-node-id]')?.getAttribute('data-node-id'), r: e.getBoundingClientRect() }));
-        for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
-          const a = boxes[i].r, b = boxes[j].r;
-          if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0) touching.push(`${boxes[i].id} and ${boxes[j].id}`);
-        }
-        // No target overlaps another target (a tap always lands on one tick box).
-        const targets = [...document.querySelectorAll('.tab-canvas [data-tick-box]')].map((e) => ({ id: e.closest('[data-node-id]')?.getAttribute('data-node-id'), r: targetOf(e) }));
-        for (let i = 0; i < targets.length; i++) for (let j = i + 1; j < targets.length; j++) {
-          if (meets(targets[i].r, targets[j].r)) touching.push(`targets of ${targets[i].id} and ${targets[j].id}`);
-        }
-        return { onTab: onTab.length, inPlace: inPlace.length, tabbed: tabbed.length, all: all.length, clipped, over, covers, notSized, outside, overInner, touching };
-      });
-      // Both kinds are measured on their own: N2's fault was in the in-place tab.
-      if (tabbed) {
-        expect(m.onTab, 'tab-shaped folders\' tick boxes on the tab were measured').toBeGreaterThan(0);
-        expect(m.inPlace, 'in-place tab-shaped folders\' tick boxes were measured').toBeGreaterThan(0);
-      }
-      expect(m.all, 'every tick box was measured').toBeGreaterThan(m.tabbed);
-      expect.soft(m.clipped, 'a folder\'s tick box is clipped').toEqual([]);
-      expect.soft(m.over, 'a folder\'s tick box lies over a neighbour').toEqual([]);
-      expect.soft(m.notSized, 'a folder\'s tick box is not 24 x 24 px').toEqual([]);
-      expect.soft(m.outside, 'a folder\'s tick box lies outside its folder').toEqual([]);
-      expect.soft(m.touching, 'two tick boxes touch').toEqual([]);
-      expect.soft(m.covers, 'a folder\'s tick box lies over its name, notes or handle').toEqual([]);
-      expect.soft(m.overInner, 'a folder\'s tick box lies over the content of one of its own items').toEqual([]);
+        for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) if (meets(boxes[i].r, boxes[j].r)) bad.push(`${boxes[i].id} and ${boxes[j].id} touch`);
+        const handles = [...document.querySelectorAll('.tab-canvas [data-edit-handle]')].map((e) => ({ id: e.closest('[data-node-id]')?.getAttribute('data-node-id'), r: e.getBoundingClientRect() })).filter((h) => h.r.width > 0);
+        for (const b of boxes) for (const h of handles) if (meets(b.r, h.r)) bad.push(`${b.id}'s badge over ${h.id}'s edit handle`);
+        return { n: boxes.filter((b) => b.e.parentElement!.matches('.folder')).length, bad };
+      }), { timeout: 5_000 }).toEqual(expect.objectContaining({ bad: [] }));
+      const n = await page.evaluate(() => document.querySelectorAll('.tab-canvas .folder[data-node-id] > [data-tick-box]').length);
+      expect(n, 'folders\' badges were measured').toBeGreaterThan(tabbed ? 3 : 2);
     });
   }
 });

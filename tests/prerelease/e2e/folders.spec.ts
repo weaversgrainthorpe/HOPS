@@ -339,7 +339,7 @@ test.describe('one Folder component', () => {
     await expect.poll(pageAttr).toBe(last - 1);
     expect((await shown(page, f.id('f'))).length).toBeGreaterThan(0);
     // Growing the box (more per page) while on the last page clamps too.
-    await g.locator('.folder-header').click({ position: { x: 5, y: 5 } });
+    await g.locator('.folder-header').click({ position: { x: 5, y: 32 } }); // its left padding, below its tick box on the corner (Task 120)
     for (let i = 0; i < 12; i++) await page.keyboard.press('Shift+ArrowRight');
     for (let i = 0; i < 6; i++) await page.keyboard.press('Shift+ArrowDown');
     await expect.poll(async () => (await g.locator('[data-page-bar]').count()) === 0 || (await pageAttr()) < last - 1).toBe(true);
@@ -378,7 +378,7 @@ test.describe('one Folder component', () => {
     await page.locator('[aria-label="Enter edit mode"]').click();
     await expect(page.getByRole('toolbar', { name: 'Editing' })).toBeVisible();
     // Select it (its bar) and grow it with Shift+Arrow (the keyboard resize of the selection).
-    await g.locator('.folder-header').click({ position: { x: 5, y: 5 } });
+    await g.locator('.folder-header').click({ position: { x: 5, y: 32 } }); // its left padding, below its tick box on the corner (Task 120)
     for (let i = 0; i < 6; i++) await page.keyboard.press('Shift+ArrowRight');
     await expect.poll(async () => Number(await g.locator('[data-folder-page]').getAttribute('data-folder-per-page'))).toBeGreaterThan(perBefore);
     // The same paging in edit mode as in view mode (WYSIWYG): the page bar is still drawn while overfull.
