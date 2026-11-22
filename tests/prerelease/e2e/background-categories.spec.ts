@@ -102,3 +102,27 @@ test('Settings › Backgrounds: add a category, upload a background (into Upload
   await expect(section).toHaveCount(0);
   await expect(pic).toContainText('Uploads');
 });
+
+// Task 123: From address's previewed picture, before it is added, has the bigger view on hover, as the
+// list's pictures do. The Preview answer is a local stub (the 1×1 PNG above): no internet, nothing added.
+test('Settings › Backgrounds › From address: hovering the previewed picture shows the bigger view with its name, before it is added', async ({ page }) => {
+  await page.route('**/api/backgrounds/from-address', (route) =>
+    route.request().method() === 'POST'
+      ? route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ dataUrl: `data:image/png;base64,${PNG.toString('base64')}`, contentType: 'image/png', bytes: PNG.length }) })
+      : route.continue()
+  );
+  await page.goto('/settings/backgrounds');
+  await page.getByRole('group', { name: 'Background actions' }).getByRole('button', { name: 'From address' }).click();
+  const form = page.getByTestId('background-from-address');
+  await form.getByLabel("Background's web address").fill('https://example.invalid/sky.png');
+  await form.getByRole('button', { name: 'Preview', exact: true }).click();
+  const thumb = form.getByRole('button', { name: 'Preview sky' });
+  await expect(thumb).toBeVisible();
+  await thumb.hover();
+  const pop = page.locator('[data-preview-pop]');
+  await expect(pop).toBeVisible();
+  await expect(pop).toContainText('sky');
+  await expect(pop).toContainText('From address, not added yet');
+  await page.keyboard.press('Escape');
+  await expect(pop).toHaveCount(0);
+});

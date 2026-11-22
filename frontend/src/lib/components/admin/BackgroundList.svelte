@@ -44,6 +44,7 @@
     BACKGROUND_FIRST_CATEGORY_IDS,
     BACKGROUND_UPLOAD_TYPES,
     UPLOADED_BACKGROUND_CATEGORY,
+    BACKGROUND_PREVIEW_SIZE,
     type BackgroundSort,
     type BackgroundUsage,
     type BackgroundUse
@@ -123,8 +124,6 @@
   const UPLOADS_GROUP = GLOBAL_SETTING_GROUPS.find((g) => g.id === 'uploads')!;
   const YOURS_KEY = 'settings-backgrounds-yours';
   const BUILTIN_KEY = 'settings-backgrounds-builtin';
-  /** The bigger picture's width (about 320 px, its own proportions). */
-  const LARGE = 320;
 
   let listError = $state<string | null>(null);
   let usage = $state<BackgroundUsage | null>(null);
@@ -442,7 +441,7 @@
         source={factsOf(p, own)}
         picture={pic}
         shape="picture"
-        largeSize={LARGE}
+        largeSize={BACKGROUND_PREVIEW_SIZE}
         aspect={dims ? dims.width / dims.height : null}
         onopen={own ? undefined : () => void lookUpPresetBytes(p)}
       />

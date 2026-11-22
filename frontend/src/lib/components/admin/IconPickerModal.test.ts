@@ -248,7 +248,8 @@ describe('IconPickerModal: From address', () => {
 		await fireEvent.input(screen.getByLabelText("Icon's web address"), { target: { value: 'https://example.invalid/img/logo.png' } });
 		await fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
 		await waitFor(() => expect(api.previewIconFromAddress).toHaveBeenCalledWith('https://example.invalid/img/logo.png'));
-		const img = (await screen.findByAltText('Preview')) as HTMLImageElement;
+		// The small picture is THE bigger view's thumbnail (PreviewThumb, Task 123), named from the Name field.
+		const img = (await screen.findByRole('button', { name: 'Preview logo' })).querySelector('img') as HTMLImageElement;
 		expect(img.getAttribute('src')).toBe('data:image/png;base64,AAAA');
 		expect((screen.getByLabelText('Name') as HTMLInputElement).value).toBe('logo');
 		await fireEvent.click(screen.getByRole('button', { name: 'Add and use' }));

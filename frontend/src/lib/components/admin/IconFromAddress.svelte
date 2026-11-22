@@ -10,6 +10,10 @@
    * same picture twice is one). A tile or background then uses HOPS's own copy, never the web
    * address, so it works with no internet. Every refusal is shown under the form in the server's
    * words: what happened and what to do next.
+   *
+   * The previewed picture, before it is added, has THE bigger view on hover (PreviewThumb, Task 123),
+   * as it will once added: an icon at the icon size, a background at the Backgrounds list's width and
+   * its own proportions; a picture that can't be shown has the unavailable mark, in both.
    */
   import Icon from '@iconify/svelte';
   import Button from '$lib/components/shared/Button.svelte';
@@ -17,7 +21,8 @@
   import { previewIconFromAddress, addIconFromAddress, previewBackgroundFromAddress, addBackgroundFromAddress } from '$lib/utils/api';
   import { loadIconLibrary } from '$lib/icons/iconLibrary';
   import { nameFromAddress, nameProblem, UPLOADS_ICON_CATEGORY } from '$lib/icons/iconManage';
-  import { UPLOADED_BACKGROUND_CATEGORY } from '$lib/backgrounds/backgroundManage';
+  import { BACKGROUND_PREVIEW_SIZE, UPLOADED_BACKGROUND_CATEGORY } from '$lib/backgrounds/backgroundManage';
+  import PreviewThumb from '$lib/components/shared/PreviewThumb.svelte';
 
   interface Props {
     /** The picture is in the icon library (the library is already reloaded) or Your backgrounds. */
@@ -37,6 +42,15 @@
   let preview = $state<{ dataUrl: string; address: string } | null>(null);
   let error = $state('');
   let busy = $state<'preview' | 'add' | null>(null);
+  // The previewed picture couldn't be shown, and its proportions once it is (a background's bigger view).
+  let broken = $state(false);
+  let aspect = $state<number | null>(null);
+  const unavailable = $derived(isIcon ? 'Icon unavailable' : 'Background unavailable');
+
+  function pictureLoaded(e: Event) {
+    const img = e.currentTarget as HTMLImageElement;
+    if (img.naturalWidth > 0 && img.naturalHeight > 0) aspect = img.naturalWidth / img.naturalHeight;
+  }
 
   const errText = (e: unknown) => errorReason(e);
 
@@ -44,6 +58,8 @@
     const a = address.trim();
     error = '';
     preview = null;
+    broken = false;
+    aspect = null;
     const bad = pictureAddressProblem(a, isIcon ? 'icon' : 'background');
     if (bad) {
       error = `${bad}.`;
@@ -102,7 +118,24 @@
   </form>
   {#if preview}
     <form class="row" onsubmit={(e) => { e.preventDefault(); void doAdd(); }}>
-      <span class="thumb"><img src={preview.dataUrl} alt="Preview" /></span>
+      <span class="thumb">
+        {#snippet pic(px: number)}
+          {#if broken}
+            <span class="unavailable" role="img" aria-label={unavailable} title={unavailable}><Icon icon="mdi:image-off-outline" width={px > 100 ? 48 : 22} /></span>
+          {:else}
+            <img src={preview!.dataUrl} alt="" decoding="async" style:width={isIcon ? `${px}px` : undefined} style:height={isIcon ? `${px}px` : undefined} onload={pictureLoaded} onerror={() => (broken = true)} />
+          {/if}
+        {/snippet}
+        <PreviewThumb
+          name={name.trim() || nameFromAddress(preview.address)}
+          source="From address, not added yet"
+          picture={pic}
+          size={40}
+          shape={isIcon ? 'icon' : 'picture'}
+          largeSize={isIcon ? undefined : BACKGROUND_PREVIEW_SIZE}
+          {aspect}
+        />
+      </span>
       <label class="field grow">
         <span>Name</span>
         <input type="text" bind:value={name} maxlength="100" autocomplete="off" />
@@ -168,10 +201,18 @@
     border: 1px solid var(--border);
   }
 
-  .thumb img {
+  /* The small picture (the bigger view in PreviewThumb's popover has its own size). */
+  .thumb :global([data-preview-thumb] img) {
     max-width: 40px;
     max-height: 40px;
     object-fit: contain;
+  }
+
+  .unavailable {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--text-secondary);
   }
 
   .actions {

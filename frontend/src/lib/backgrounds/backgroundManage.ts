@@ -225,6 +225,9 @@ export const BACKGROUND_FIRST_CATEGORY_IDS: readonly string[] = ['uploaded', 'fo
 /** The built-in Uploads background category's id (the server's uploadedBackgroundCategoryID). */
 export const UPLOADED_BACKGROUND_CATEGORY = 'uploaded';
 
+/** A background's bigger view on hover (PreviewThumb's largeSize): about 320 px wide, at its own proportions. */
+export const BACKGROUND_PREVIEW_SIZE = 320;
+
 /** The background categories HOPS ships (the server's defaultCategories): they can't be renamed or deleted. */
 const BUILTIN_BACKGROUND_CATEGORY_IDS: ReadonlySet<string> = new Set([...BACKGROUND_CATEGORIES.map((c) => c.id), UPLOADED_BACKGROUND_CATEGORY]);
 
