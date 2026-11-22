@@ -411,10 +411,13 @@ const dashboardIconPrefix = "/api/icons/dashboard/"
 
 var imageExt = regexp.MustCompile(`(?i)\.(jpe?g|png|gif|webp|svg|avif|bmp|ico)$`)
 
-// Status checks (owner ruling, pentest 2026-11-21 F9): off on every tile in the Sample and Admin
-// tools, on a fresh install and on an upgrade, so no Sample tile contacts anything by itself. With
-// the global setting Enabled (its default) no tile is checked, and none has its own check On. The
-// notes and the Status dots folder say how to turn one on.
+// Status checks (owner ruling, pentest 2026-11-21 F9; Task 124): off at the dashboard, for the
+// Sample and for Admin tools, on a fresh install and on an upgrade, so no Sample tile contacts
+// anything by itself. With the global setting Enabled (its default) no tile is checked, and the
+// dashboard is what stops each one: no tab or folder has a gate of its own, and only the three
+// Status dots tiles have their own check On, so turning the dashboard's checks On shows exactly
+// their dots. The notes and the Status dots folder say how, through the dashboard dialog.
+// (internal/status asks the checker itself: TestSample_DashboardGate*.)
 func TestSample_StatusChecks(t *testing.T) {
 	db, err := Initialize(filepath.Join(t.TempDir(), "sc.db"))
 	if err != nil {
@@ -432,41 +435,74 @@ func TestSample_StatusChecks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	for _, d := range doc["dashboards"].([]any) {
+		dash := d.(configdoc.Obj)
+		ov, _ := dash["settings"].(configdoc.Obj)
+		// false is what the dashboard dialog's Off writes (DashboardSettingsSection).
+		if ov == nil || ov["statusChecksEnabled"] != false {
+			t.Errorf("dashboard %v: status checks are %v, want false (Off)", dash["name"], ov["statusChecksEnabled"])
+		}
+	}
+	ownOn := map[string]bool{}
 	tiles := 0
 	configdoc.Walk(doc, func(dash, tab configdoc.Obj, path []configdoc.Obj, n configdoc.Obj) bool {
+		if n["kind"] == "folder" {
+			if _, has := n["statusChecksEnabled"]; has {
+				t.Errorf("folder %v has a status-check gate of its own; the dashboard is the one switch", n["id"])
+			}
+		}
 		if n["kind"] != "tile" {
 			return true
 		}
 		tiles++
-		if sc, _ := n["statusCheck"].(configdoc.Obj); sc != nil && sc["enabled"] != false {
-			t.Errorf("tile %v has its status check on: %v", n["id"], sc)
+		if _, has := tab["statusChecksEnabled"]; has {
+			t.Errorf("tab %v has a status-check gate of its own; the dashboard is the one switch", tab["id"])
 		}
-		if checked, _, _ := configdoc.EffectiveStatusChecks(svc, dash, tab, path, n); checked {
+		if sc, _ := n["statusCheck"].(configdoc.Obj); sc != nil && sc["enabled"] == true {
+			ownOn[n["id"].(string)] = true
+		}
+		checked, src, _ := configdoc.EffectiveStatusChecks(svc, dash, tab, path, n)
+		if checked {
 			t.Errorf("tile %v (%v tab) is status-checked; no Sample tile may be", n["id"], tab["name"])
+		}
+		if configdoc.IsCheckableTile(n) && src != configdoc.SourceDashboard {
+			t.Errorf("tile %v (%v tab) is stopped by %q, want the dashboard", n["id"], tab["name"], src)
 		}
 		return true
 	})
 	if tiles == 0 {
 		t.Fatal("the sample has no tiles")
 	}
-	// The words that promised dots say how to turn one on instead.
-	const how = "click the pencil in the top bar, then the pencil on a tile. Set Status check to On, click Save in the tile's dialog, then Save in the bar at the bottom."
+	if len(ownOn) != 3 || !ownOn["s32-st-wikipedia"] || !ownOn["s32-st-bbc"] || !ownOn["s32-st-mdn"] {
+		t.Errorf("tiles with their own check On: %v, want only the three in Status dots", ownOn)
+	}
+	// The words say the checks are off for this dashboard, and the whole route to turn them on.
+	const how = "click the pencil in the top bar, then Dashboard in the bar at the bottom, then Settings. Set Status checks for tiles in this dashboard to On, click Save in the dialog, then Save in the bar at the bottom."
 	said := map[string]bool{}
 	configdoc.Walk(doc, func(_, _ configdoc.Obj, _ []configdoc.Obj, n configdoc.Obj) bool {
 		d, _ := n["description"].(string)
-		if strings.Contains(d, how) && strings.Contains(d, "Status checks are off") {
+		if strings.Contains(d, how) && strings.Contains(d, "Status checks are off for this dashboard") {
 			said[n["id"].(string)] = true
 		}
-		if strings.HasPrefix(d, "Checked") || strings.Contains(d, "are checked") {
-			t.Errorf("%v still promises a status dot: %q", n["id"], d)
+		if strings.HasPrefix(d, "Checked ") && !strings.HasPrefix(d, "Checked when status checks are on for this dashboard") {
+			t.Errorf("%v promises a status dot: %q", n["id"], d)
+		}
+		if strings.Contains(d, "are checked") || strings.Contains(d, "the pencil on a tile") {
+			t.Errorf("%v still has the old words: %q", n["id"], d)
 		}
 		return true
 	})
 	for _, id := range []string{"s32-note", "s32-note-tiles", "s32-status"} {
 		if !said[id] {
-			t.Errorf("%s doesn't say status checks are off and how to turn one on", id)
+			t.Errorf("%s doesn't say status checks are off for this dashboard and how to turn them on", id)
 		}
 	}
+	configdoc.Walk(doc, func(_, _ configdoc.Obj, _ []configdoc.Obj, n configdoc.Obj) bool {
+		if d, _ := n["description"].(string); n["id"] == "s32-note" && !strings.Contains(d, "so HOPS doesn't contact any of these sites by itself") {
+			t.Errorf("the Home note no longer says HOPS contacts none of these sites by itself: %q", d)
+		}
+		return true
+	})
 }
 
 func TestSample_IsLayout3(t *testing.T) {

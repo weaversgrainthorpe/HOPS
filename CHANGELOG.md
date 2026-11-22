@@ -464,8 +464,9 @@ background picker and message in HOPS look and read the same.
   Tiles, Folders and Look), and a small **Admin tools** dashboard beside it
   is marked Admin only. An upgrade adds both once, beside your own (as
   *Sample 3.2* and *Admin tools 3.2* if those names are taken); a factory
-  reset brings them back. Their status checks are off, so the Sample
-  contacts no site by itself; its notes say how to turn one on.
+  reset brings them back. Their status checks are off for each whole
+  dashboard, so the Sample contacts no site by itself; its notes say how to
+  turn them on.
 - **The new HOPS icon:** the HOPS rabbit under three hop cones. Reinstall
   HOPS on your phone to get it.
 - **A smaller download:** about 62 MB instead of 91 MB (for a 64-bit PC).

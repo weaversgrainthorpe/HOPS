@@ -23,7 +23,7 @@
         "editIdleTimeoutMinutes": null,
         "statusCheckIntervalMinutes": null,
         "statusCheckTimeoutSeconds": null,
-        "statusChecksEnabled": null
+        "statusChecksEnabled": false
       },
       "tabs": [
         {
@@ -438,7 +438,7 @@
                 "size": "medium"
               },
               {
-                "description": "These tiles go to well-known public sites, because HOPS doesn't know your homelab yet. To find your own sites, use Settings › Discovery, or add tiles with the pencil (top right). Status checks are off on these tiles, so HOPS doesn't contact any of these sites by itself. To see a status dot: click the pencil in the top bar, then the pencil on a tile. Set Status check to On, click Save in the tile's dialog, then Save in the bar at the bottom.",
+                "description": "These tiles go to well-known public sites, because HOPS doesn't know your homelab yet. To find your own sites, use Settings › Discovery, or add tiles with the pencil (top right). Status checks are off for this dashboard, so HOPS doesn't contact any of these sites by itself. To turn them on: click the pencil in the top bar, then Dashboard in the bar at the bottom, then Settings. Set Status checks for tiles in this dashboard to On, click Save in the dialog, then Save in the bar at the bottom. The tiles in Status dots, on the Tiles tab, then show their dots.",
                 "id": "s32-note",
                 "kind": "tile",
                 "name": "About these tiles",
@@ -1239,7 +1239,7 @@
                 "content": {
                   "children": [
                     {
-                      "description": "Check is off",
+                      "description": "Checked when status checks are on for this dashboard",
                       "icon": "",
                       "iconUrl": "/api/icons/dashboard/wikipedia.svg",
                       "id": "s32-st-wikipedia",
@@ -1249,7 +1249,7 @@
                       "order": 0,
                       "size": "medium",
                       "statusCheck": {
-                        "enabled": false,
+                        "enabled": true,
                         "interval": 60,
                         "type": "http"
                       },
@@ -1257,7 +1257,7 @@
                       "url": "https://www.wikipedia.org/"
                     },
                     {
-                      "description": "Check is off",
+                      "description": "Checked when status checks are on for this dashboard",
                       "icon": "mdi:radio-tower",
                       "id": "s32-st-bbc",
                       "kind": "tile",
@@ -1266,7 +1266,7 @@
                       "order": 1,
                       "size": "medium",
                       "statusCheck": {
-                        "enabled": false,
+                        "enabled": true,
                         "interval": 60,
                         "type": "http"
                       },
@@ -1274,7 +1274,7 @@
                       "url": "https://www.bbc.co.uk/"
                     },
                     {
-                      "description": "Check is off",
+                      "description": "Checked when status checks are on for this dashboard",
                       "icon": "mdi:code-tags",
                       "id": "s32-st-mdn",
                       "kind": "tile",
@@ -1283,7 +1283,7 @@
                       "order": 2,
                       "size": "medium",
                       "statusCheck": {
-                        "enabled": false,
+                        "enabled": true,
                         "interval": 60,
                         "type": "http"
                       },
@@ -1293,7 +1293,7 @@
                   ]
                 },
                 "contentSize": "medium",
-                "description": "Status checks are off in this sample. To see a dot: click the pencil in the top bar, then the pencil on a tile. Set Status check to On, click Save in the tile's dialog, then Save in the bar at the bottom.",
+                "description": "Status checks are off for this dashboard, so these tiles show no dot. To see their dots: click the pencil in the top bar, then Dashboard in the bar at the bottom, then Settings. Set Status checks for tiles in this dashboard to On, click Save in the dialog, then Save in the bar at the bottom.",
                 "display": "expanded",
                 "id": "s32-status",
                 "kind": "folder",
@@ -1408,7 +1408,7 @@
                 "size": "medium"
               },
               {
-                "description": "Hover over a tile to see what it does. Right-click a tile in edit mode to change its size. Status checks are off in this sample. To see a status dot: click the pencil in the top bar, then the pencil on a tile. Set Status check to On, click Save in the tile's dialog, then Save in the bar at the bottom.",
+                "description": "Hover over a tile to see what it does. Right-click a tile in edit mode to change its size. Status checks are off for this dashboard. To see the dots in Status dots: click the pencil in the top bar, then Dashboard in the bar at the bottom, then Settings. Set Status checks for tiles in this dashboard to On, click Save in the dialog, then Save in the bar at the bottom.",
                 "id": "s32-note-tiles",
                 "kind": "tile",
                 "name": "Tiles",
@@ -2623,7 +2623,7 @@
         "editIdleTimeoutMinutes": null,
         "statusCheckIntervalMinutes": null,
         "statusCheckTimeoutSeconds": null,
-        "statusChecksEnabled": null
+        "statusChecksEnabled": false
       },
       "tabs": [
         {

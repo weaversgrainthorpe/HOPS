@@ -14,9 +14,10 @@ import (
 // Homelab, Tiles, Folders and Look: a calm Home of well-known public sites,
 // then HOPS's features), and Admin tools, /admin-tools, Admin only. Every
 // internal address is a made-up name under .lan and every public one is a
-// well-known site; status checks are on only for a few public sites on the
-// Tiles tab; every icon and picture is packaged (TestSample_* assert all of
-// these). An upgrade adds it once (sample_add.go).
+// well-known site; status checks are off for both dashboards (only the three
+// Status dots tiles on the Tiles tab have their own check On, for when they
+// are turned on); every icon and picture is packaged (TestSample_* assert all
+// of these). An upgrade adds it once (sample_add.go).
 //
 //go:embed sample.json
 var SampleConfig string
