@@ -36,6 +36,13 @@ export const TICK_BADGE_PX = 24;
 /** The least inset from the item's edges (px): the badge never lies on the item's edge line. */
 export const TICK_INSET_MIN_PX = 1;
 const TICK_INSET_MAX_PX = 4;
+/**
+ * The room a folder's bar keeps at its left for the tick box (Task 134 part C, owner 2026-11-22: folder names make
+ * room): the most the badge reaches in (its largest inset and its size) and a 2 px gap, from the folder's outer edge.
+ * The bar's name and icon start after it, in view and edit mode alike, so nothing moves when edit mode turns on.
+ * Twin of app.css --tick-room.
+ */
+export const TICK_ROOM_PX = TICK_INSET_MAX_PX + TICK_BADGE_PX + 2;
 
 /**
  * The badge's inset from its item's left and top edges (px), the same both ways:

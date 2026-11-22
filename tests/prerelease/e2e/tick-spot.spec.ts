@@ -230,11 +230,39 @@ for (const { width, theme } of RUNS) {
         const at = document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2);
         if (at !== g && !g.contains(at)) grips.push(`${g.getAttribute('data-resize') ?? g.className} of ${g.closest('[data-node-id]')?.getAttribute('data-node-id')?.replace(/^[^-]+-/, '')}: under ${at?.closest('[data-node-id]')?.getAttribute('data-node-id')?.replace(/^[^-]+-/, '')}'s ${at?.tagName.toLowerCase()}`);
       }
-      return { n: items.length, moved: moved.sort(), edge: edge.sort(), spots, outside, hidden, handles, pins, small: small.filter((x) => roomy(x.split(':')[0])), grips, tight };
+      // Task 134 part C (owner 2026-11-22: folder names make room): no tick box over any folder's name or icon, on
+      // a folder open on the tab (its bar, or its tab). Tiles are not checked: by the same ruling a tile keeps its
+      // full name width and its tick may cover the first letter or two of a long name in edit mode. Minimised folders
+      // (drawn like tiles) and folders open in place (their bar room is part of the folder-size geometry, reported)
+      // are not checked here either.
+      const folderText: string[] = [];
+      const ticks = badges.map((b) => b.r);
+      for (const fo of document.querySelectorAll('.tab-canvas .folder.open[data-node-id]')) {
+        if (fo.matches('.inplace') || fo.parentElement?.closest('[data-node-id]')) continue;
+        const bar = fo.querySelector(':scope > .folder-header');
+        if (!bar) continue;
+        const rects: DOMRect[] = [];
+        for (const t of bar.querySelectorAll('.title-text, .tab-name')) {
+          const walker = document.createTreeWalker(t, NodeFilter.SHOW_TEXT);
+          for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+            const range = document.createRange();
+            range.selectNodeContents(n);
+            rects.push(...[...range.getClientRects()].filter((q) => q.width > 0));
+          }
+        }
+        for (const ic of bar.querySelectorAll('.icon-slot img, .icon-slot svg')) {
+          const q = ic.getBoundingClientRect();
+          if (q.width > 0) rects.push(q);
+        }
+        const id = fo.getAttribute('data-node-id')!.replace(/^[^-]+-/, '');
+        for (const q of rects) for (const t of ticks) if (meets(t, q)) folderText.push(`${id}: a tick box over its name or icon at (${q.left.toFixed(0)}, ${q.top.toFixed(0)})`);
+      }
+      return { n: items.length, moved: moved.sort(), edge: edge.sort(), spots, outside, hidden, handles, pins, small: small.filter((x) => roomy(x.split(':')[0])), grips, tight, folderText };
     }, { INSET_SRC });
     expect(m.n, 'tick boxes measured').toBeGreaterThan(40);
     expect.soft(m.spots, 'a tick box not at the one spot').toEqual([]);
     expect.soft(m.outside, 'a tick box reaching past its item').toEqual([]);
+    expect.soft(m.folderText, 'a tick box over a folder\'s name or icon').toEqual([]);
     expect.soft(m.hidden, 'a tick box clipped or covered').toEqual([]);
     expect.soft(m.handles, 'a tick box over an edit handle or another tick box').toEqual([]);
     expect.soft(m.pins, 'a tick box over a pin').toEqual([]);

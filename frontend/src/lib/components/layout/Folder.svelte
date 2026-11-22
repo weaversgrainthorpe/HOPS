@@ -1435,6 +1435,7 @@
           data-tab-position={tabPos}
           style:left="{topTab.leftPx}px"
           style:width="{topTab.widthPx}px"
+          style:--tab-left="{topTab.leftPx}px"
           use:hoverCard={showTitle ? folderHoverContent({ name: boxName, description: folder.description }) : null}
         >
           {#if showTitle}
@@ -1611,7 +1612,7 @@
      end room — up to 40 % of the bar — so a warning drawn in edit mode never squeezes the name away (Task 40 fix
      round 1). Edit mode only in effect: in view mode the name gives way first (the rule after the widths below). */
   .folder-header.flat.w1 > h3 {
-    min-width: min(calc(var(--handle-hang) - 0.5rem + 1.5em), calc(40%));
+    min-width: min(calc(var(--handle-hang) - 0.5rem + 1.5em - var(--tick-spacer)), calc(40% - var(--tick-spacer)));
   }
   /* Nothing of the bar is ever drawn outside the folder: on a bar too narrow for all of it (a minimum-size folder on
      the narrowest grid), first the name gives way (it ellipses, to nothing), then the decorative icon, then the
@@ -1645,6 +1646,18 @@
      failed-background badge) fit a Medium-minimum folder on the narrowest grid. */
   .folder-header.flat {
     container: bar / inline-size;
+    /* The room the tick box's spacer (below) takes from the name, the spacer and its gap: 13 px. The name's least
+       text below is that much less, so the name, not a control, gives way to it. */
+    --tick-spacer: calc(var(--tick-room) - 1px - 1rem);
+  }
+  /* Task 134 part C (owner 2026-11-22: folder names make room): an unseen spacer first in the bar, so its icon and
+     name start clear of the tick box (the folder's 1 px edge, the 1rem padding, this and the 0.5rem gap make
+     --tick-room), in view and edit mode alike. The bar's own width (its container queries) is unchanged, so its
+     controls and warnings give way at the same widths as before: the name gives way first. */
+  .folder-header.flat::before {
+    content: '';
+    flex: none;
+    width: calc(var(--tick-room) - 1px - 1rem - 0.5rem);
   }
   @container bar (max-width: 107.1px) {
     .folder-header.flat > .icon-slot {
@@ -1669,17 +1682,17 @@
       display: none;
     }
     .folder-header.flat.w1 > h3 {
-      min-width: min(calc(var(--handle-hang) - 0.5rem + 1.5em), calc(100% - 20px));
+      min-width: min(calc(var(--handle-hang) - 0.5rem + 1.5em - var(--tick-spacer)), calc(100% - 20px - var(--tick-spacer)));
     }
     /* …but never so wide that the bare warnings (16 px marks, 2 px apart) are pushed past the folder's edge. */
     .folder-header.flat.w2 > h3 {
-      min-width: min(calc(var(--handle-hang) - 0.5rem + 1.5em), calc(100% - 38px));
+      min-width: min(calc(var(--handle-hang) - 0.5rem + 1.5em - var(--tick-spacer)), calc(100% - 38px - var(--tick-spacer)));
     }
     .folder-header.flat.w3 > h3 {
-      min-width: min(calc(var(--handle-hang) - 0.5rem + 1.5em), calc(100% - 56px));
+      min-width: min(calc(var(--handle-hang) - 0.5rem + 1.5em - var(--tick-spacer)), calc(100% - 56px - var(--tick-spacer)));
     }
     .folder-header.flat.w4 > h3 {
-      min-width: min(calc(var(--handle-hang) - 0.5rem + 1.5em), calc(100% - 74px));
+      min-width: min(calc(var(--handle-hang) - 0.5rem + 1.5em - var(--tick-spacer)), calc(100% - 74px - var(--tick-spacer)));
     }
   }
   @container bar (max-width: 65.1px) {
@@ -2244,6 +2257,8 @@
     align-items: center;
     gap: 0.3rem;
     padding: 0 0.6rem;
+    /* A tab near the folder's left edge: its icon and name start clear of the tick box (Task 134 part C). */
+    padding-left: max(0.6rem, calc(var(--tick-room) - var(--tab-left, 0px)));
     min-width: 0;
     overflow: hidden;
     z-index: 1;

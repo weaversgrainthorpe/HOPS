@@ -130,6 +130,9 @@
   /* The Rounded look (Task 134): ONE corner for a Rounded folder (open or minimised) and a Rounded note
      (stored as `plain`), with the same 1px var(--border) edge and no shadow, so the two can't drift apart. */
   --rounded-radius: var(--radius-lg);
+  /* Task 134 part C: a folder bar's left room for the tick box (handleFit TICK_ROOM_PX: its largest inset 4 px, its
+     24 px and a 2 px gap), from the folder's outer edge. Names and icons in a bar start after it, in both modes. */
+  --tick-room: 30px;
 
   /* Spacing - design tokens */
   --space-1: 0.25rem;

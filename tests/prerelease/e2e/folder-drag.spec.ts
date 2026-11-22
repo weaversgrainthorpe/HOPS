@@ -597,12 +597,11 @@ test.describe('drag and drop in ordered, paged folders', () => {
         expect(Math.abs(tb.x - fb.x - ti), `${name}: the tick box is ${ti} px in from the folder's left`).toBeLessThanOrEqual(0.6);
         expect(Math.abs(tb.y - fb.y - ti), `${name}: the tick box is ${ti} px in from the folder's top`).toBeLessThanOrEqual(0.6);
         expect([tb.width, tb.height], `${name}: the tick box is 24 x 24`).toEqual([24, 24]);
-        // Task 120 (known, reported), Task 134: on the narrowest grid a 3-cell bar with a warning hangs its Edit handle's
-        // 28 px target under the tick box, now up to 11 px since the box sits inside the corner (the badge on top; the
-        // handle keeps the rest; its pencil is drawn clear of it; the folder's menu has Edit…). Everywhere else: apart.
-        const overlapX = Math.min(tb.x + tb.width, eb.x + eb.width) - Math.max(tb.x, eb.x);
-        if (vw >= 1000 || !warning) expect(meets(tb, eb), `${name}: the tick box ${JSON.stringify(tb)} and the Edit handle ${JSON.stringify(eb)} do not overlap`).toBe(false);
-        else expect(overlapX, `${name}: the tick box over the Edit handle by at most 11 px`).toBeLessThanOrEqual(11);
+        // Task 134 part C: the bar keeps room for the tick box, so its name gives way first and the tick box never
+        // meets the Edit handle, at any width.
+        expect(meets(tb, eb), `${name}: the tick box ${JSON.stringify(tb)} and the Edit handle ${JSON.stringify(eb)} do not overlap`).toBe(false);
+        // …nor the name or its close target (the name starts after the tick box's room).
+        expect(meets(tb, cb), `${name}: the tick box never covers the name`).toBe(false);
         // Nothing of the bar is drawn outside the folder.
         const drawn = await bar.evaluate((el) => Array.from(el.querySelectorAll('*'))
           .map((c) => c.getBoundingClientRect())
@@ -656,21 +655,13 @@ test.describe('drag and drop in ordered, paged folders', () => {
         expect(await notCovered(fix), 'Noted: the fix button is not covered').toBe(true);
       } else {
         expect(vw, 'only the tightest bar drops the inline fix').toBeLessThan(1000);
-        // The name keeps some text (its ellipsis at least).
+        // The name gives way first (Task 134 part C: it gives its room to the tick box's, never a control): here it keeps
+        // only part of its ellipsis (about 4 px), still a hover target for the whole name.
         const name = noted.locator('h3 .title-text');
-        expect((await box(name)).width, 'Noted: the name keeps some text').toBeGreaterThanOrEqual(5);
-        // Cut to about its ellipsis here, the whole name is a hover away (the hover card: rulebook, never lost). Since
-        // Task 134 the tick box sits inside the folder's corner and, in this tightest bar, can lie over the whole short
-        // name in edit mode (the owner's accepted cover, Task 120 concern 1): then the press below is the way to the
-        // full name, as on touch.
-        const nb = await box(name);
-        const tk = await box(node(page, f.id('g')).locator(':scope > [data-tick-box]'));
-        // The part of the name right of the tick box (its centre may lie under it).
-        const free = nb.x + nb.width - Math.max(nb.x, tk.x + tk.width);
-        if (free >= 2) {
-          await name.hover({ position: { x: nb.x + nb.width - free / 2 - nb.x, y: nb.height / 2 } });
-          await expect(page.getByTestId('hover-card')).toContainText('Noted');
-        }
+        expect((await box(name)).width, 'Noted: the name keeps a sliver to hover').toBeGreaterThan(2);
+        // Cut to about its ellipsis here, the whole name is a hover away (the hover card: rulebook, never lost).
+        await name.hover();
+        await expect(page.getByTestId('hover-card')).toContainText('Noted');
         await page.mouse.move(0, 0);
         expect(await notCovered(mark), 'Noted: the red mark is not covered').toBe(true);
       }
