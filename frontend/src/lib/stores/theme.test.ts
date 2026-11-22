@@ -4,7 +4,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { THEME_PRESET_IDS, themeTokens, TEXT_PRIMARY, contrastRatio, SCROLLBAR_THUMB_CONTRAST, STATUS_FILLS, mixColours } from './theme';
+import { THEME_PRESET_IDS, themeTokens, TEXT_PRIMARY, contrastRatio, SCROLLBAR_THUMB_CONTRAST, STATUS_FILLS, mixColours, LOG_LINE_TINT } from './theme';
 
 const hex = (h: string) => {
   expect(h, `${h} is a #rrggbb colour`).toMatch(/^#[0-9a-f]{6}$/i);
@@ -64,6 +64,17 @@ describe('theme tokens: every preset × light/dark', () => {
               const tint = mixColours(bg, fill, 0.15);
               expect(ratio(t[k], bg), `${k} on ${where}`).toBeGreaterThanOrEqual(4.5);
               expect(ratio(t[k], tint), `${k} on the ${where}'s ${kind} tint`).toBeGreaterThanOrEqual(4.5);
+            }
+          }
+        });
+
+        // Task 127: Settings › Logs draws amber / red text and icons on a faint tint of the status fill.
+        it('the log amber and red read >= 4.5:1 (icons need 3:1) on the page, the surface and their line tint', () => {
+          for (const [k, fill] of [['--log-warn-text', STATUS_FILLS.warning], ['--log-error-text', STATUS_FILLS.error]] as const) {
+            for (const [where, bg] of [['page', page], ['surface', surface]] as const) {
+              for (const [what, b] of [['plain', bg], ['tinted', mixColours(bg, fill, LOG_LINE_TINT)]] as const) {
+                expect(ratio(t[k], b), `${k} on the ${what} ${where}`).toBeGreaterThanOrEqual(4.5);
+              }
             }
           }
         });
@@ -199,4 +210,17 @@ describe('the page scrollbar thumb', () => {
     const values = [...app.matchAll(/--scrollbar-thumb: (#[0-9a-f]{6});/gi)].map((m) => m[1]);
     expect(values).toEqual([themeTokens('default', 'dark')!['--scrollbar-thumb'], themeTokens('default', 'light')!['--scrollbar-thumb']]);
   });
+});
+
+describe('app.css log colours match the default preset', () => {
+  const css = readFileSync(resolve(__dirname, '../../app.css'), 'utf8');
+  for (const mode of modes) {
+    it(`${mode}: --log-warn-text and --log-error-text`, () => {
+      const t = themeTokens('default', mode)!;
+      const block = mode === 'dark' ? css.slice(0, css.indexOf('[data-theme="light"] {')) : css.slice(css.indexOf('[data-theme="light"] {'));
+      for (const k of ['--log-warn-text', '--log-error-text']) {
+        expect(block.match(new RegExp(`${k}: (#[0-9a-f]{6})`, 'i'))?.[1]).toBe(t[k]);
+      }
+    });
+  }
 });

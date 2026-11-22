@@ -8,6 +8,8 @@ vi.mock('$lib/utils/api', async () => ({
 	getLogs
 }));
 
+vi.mock('@iconify/svelte', async () => ({ default: (await import('../../../test/mocks/IconStub.svelte')).default }));
+
 const copyText = vi.hoisted(() => vi.fn(async (_t: string) => {}));
 vi.mock('$lib/utils/clipboard', async () => ({ ...(await vi.importActual<object>('$lib/utils/clipboard')), copyText }));
 
@@ -48,6 +50,30 @@ describe('/settings/logs', () => {
 		expect(screen.getByText(/Log level is Info, so debug lines aren't recorded/)).toBeTruthy();
 		expect(screen.getByRole('link', { name: 'Settings › Global settings › Server' }).getAttribute('href')).toBe('/settings/global#server');
 		expect(getLogs).toHaveBeenCalledWith({ limit: 500, level: 'debug' });
+	});
+
+	it('warn and error lines get their class and an aria-hidden icon; info and debug get an empty place, no icon', async () => {
+		const recs = ['debug', 'info', 'warn', 'error'].map((level, i) => ({ time: `2026-10-25T09:00:0${i}Z`, level, message: `m-${level}`, attrs: [] }));
+		getLogs.mockResolvedValue({ ...structuredClone(base), records: recs });
+		render(Page);
+		const items = (await screen.findByRole('log')).querySelectorAll('li');
+		expect(items).toHaveLength(4);
+		const hasIcon = (li: Element) => li.querySelector('.mark [data-icon-stub]') !== null;
+		expect(items[0].classList.contains('lvl-debug')).toBe(true);
+		expect(items[1].classList.contains('lvl-warn') || items[1].classList.contains('lvl-error')).toBe(false);
+		expect(items[2].classList.contains('lvl-warn')).toBe(true);
+		expect(items[3].classList.contains('lvl-error')).toBe(true);
+		for (const li of items) {
+			const mark = li.querySelector('.mark')!;
+			expect(mark, 'every line keeps the icon place').toBeTruthy();
+			expect(mark.getAttribute('aria-hidden')).toBe('true');
+		}
+		expect(hasIcon(items[0]) || hasIcon(items[1])).toBe(false);
+		expect(items[2].querySelector('.mark [data-icon-stub]')!.getAttribute('data-icon-stub')).toBe('mdi:alert-outline');
+		expect(items[3].querySelector('.mark [data-icon-stub]')!.getAttribute('data-icon-stub')).toBe('mdi:alert-circle-outline');
+		// the level word is still in the line text for screen readers
+		expect(items[2].textContent).toContain('WARN');
+		expect(items[3].textContent).toContain('ERROR');
 	});
 
 	it('the line count and level filter refetch with their values', async () => {

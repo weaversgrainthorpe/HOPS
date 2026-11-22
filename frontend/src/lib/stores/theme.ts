@@ -332,6 +332,31 @@ export function contrastRatio(a: string, b: string): number {
   return contrast(a, b);
 }
 
+/** How much of its status fill tints a Settings › Logs warning or error line (app.css .lvl-warn / .lvl-error). */
+export const LOG_LINE_TINT = 0.08;
+
+/**
+ * Settings › Logs colours: the most vivid warning (amber) and error (red) a preset's surfaces allow.
+ * The first candidate, vivid to pale, that reads >= 4.5:1 on the page, the surface and their
+ * LOG_LINE_TINT tint of the status fill. The line's icon uses the same colour (>= 3:1 needed).
+ */
+const LOG_TEXT_CANDIDATES = {
+  dark: {
+    warning: ['#fbbf24', '#fcd34d', '#fde047', '#fef08a'],
+    error: ['#f87171', '#fca5a5', '#ffb4b4', '#ffc2c2', '#fecaca']
+  },
+  light: {
+    warning: ['#b45309', '#92400e', '#854d0e', '#78350f'],
+    error: ['#dc2626', '#b91c1c', '#991b1b', '#7f1d1d']
+  }
+} as const;
+function logText(kind: 'warning' | 'error', mode: 'light' | 'dark', page: string, surface: string): string {
+  const list = LOG_TEXT_CANDIDATES[mode][kind];
+  const fill = STATUS_FILLS[kind];
+  const bgs = [page, surface, mix(page, fill, LOG_LINE_TINT), mix(surface, fill, LOG_LINE_TINT)];
+  return list.find((col) => bgs.every((bg) => contrast(col, bg) >= 4.5)) ?? list[list.length - 1];
+}
+
 /** Every CSS custom property a preset sets on <html> in one mode, or null for an unknown preset. */
 export function themeTokens(presetId: string, mode: 'light' | 'dark'): Record<string, string> | null {
   const preset = themePresets[presetId];
@@ -350,6 +375,8 @@ export function themeTokens(presetId: string, mode: 'light' | 'dark'): Record<st
     '--text-secondary': c.textSecondary ?? (mode === 'dark' ? '#dbe4f0' : '#334155'),
     '--disabled-opacity': String(disabledOpacity(c, mode)),
     '--scrollbar-thumb': scrollbarThumb(c, mode),
+    '--log-warn-text': logText('warning', mode, c.primary, c.secondary),
+    '--log-error-text': logText('error', mode, c.primary, c.secondary),
     ...modeTokens[mode]
   };
 }

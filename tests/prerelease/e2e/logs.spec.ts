@@ -121,4 +121,47 @@ test.describe('Settings › Logs', () => {
 		await expect(page.getByLabel('Level')).toHaveValue('warn');
 		expect(asked[asked.length - 1]).toBe('warn');
 	});
+	// Task 127: warnings and errors stand out (colour + icon + faint tint); info and debug keep an empty
+	// place of the icon's width so the time column stays aligned. Mocked lines: never written to the real log.
+	for (const theme of ['dark', 'light'] as const) {
+		test(`warnings and errors stand out, ${theme} theme`, async ({ page }) => {
+			await page.addInitScript((t) => localStorage.setItem('hops_theme', t), theme);
+			await page.setViewportSize({ width: 1280, height: 720 });
+			const lines = [
+				['debug', 'cache warmed'],
+				['info', 'HOPS started'],
+				['warn', 'status check slow'],
+				['error', 'could not reach the server'],
+				['info', 'setting updated']
+			].map(([level, message], i) => ({ time: `2026-11-22T09:00:0${i}Z`, level, message, attrs: i === 3 ? [{ key: 'error', value: 'connection refused' }] : [] }));
+			await page.route((u) => u.pathname === '/api/logs', async (route) => {
+				const resp = await route.fetch();
+				const body = await resp.json();
+				await route.fulfill({ response: resp, json: { ...body, records: lines, matching: lines.length, buffered: lines.length, dropped: 0, level: 'debug' } });
+			});
+			await openLogs(page);
+			await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+			const li = (c: string) => logList(page).locator(`li.${c}`).first();
+			await expect(li('lvl-warn').locator('.mark svg')).toBeVisible();
+			await expect(li('lvl-error').locator('.mark svg')).toBeVisible();
+			await expect(li('lvl-info').locator('.mark svg')).toHaveCount(0);
+			await expect(li('lvl-debug').locator('.mark svg')).toHaveCount(0);
+			// The time column lines up on every line.
+			const lefts = await logList(page).locator('li .t').evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().left)));
+			expect(new Set(lefts).size).toBe(1);
+			// The amber and red are not the plain text colour, and the lines carry a tint.
+			const css = (l: ReturnType<typeof li>, sel: string, prop: string) => l.locator(sel).evaluate((e, p) => getComputedStyle(e).getPropertyValue(p), prop);
+			const plain = await css(li('lvl-info'), '.msg', 'color');
+			for (const c of ['lvl-warn', 'lvl-error']) {
+				expect(await css(li(c), '.msg', 'color')).not.toBe(plain);
+				expect(await css(li(c), '.mark', 'color')).toBe(await css(li(c), '.msg', 'color'));
+				expect(await li(c).evaluate((e) => getComputedStyle(e).backgroundColor)).not.toBe('rgba(0, 0, 0, 0)');
+			}
+			expect(await li('lvl-info').evaluate((e) => getComputedStyle(e).backgroundColor)).toBe('rgba(0, 0, 0, 0)');
+			if (process.env.TASK127_SHOTS) {
+				await page.locator('.log-box').screenshot({ path: `${process.env.TASK127_SHOTS}/logs-${theme}.png` });
+				await page.screenshot({ path: `${process.env.TASK127_SHOTS}/logs-${theme}-page.png` });
+			}
+		});
+	}
 });

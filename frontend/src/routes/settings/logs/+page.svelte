@@ -1,5 +1,6 @@
 <script lang="ts">
   import { dateStyle } from '$lib/utils/dateTime';
+  import Icon from '@iconify/svelte';
   import EmptyState from '$lib/components/shared/EmptyState.svelte';
   import CopyButton from '$lib/components/shared/CopyButton.svelte';
   import { downloadBlob, downloadName } from '$lib/utils/download';
@@ -182,7 +183,7 @@
     <div class="log-box" class:stale-data={!!error || behindControls} bind:this={box}>
       <ol class="log-lines" role="log" aria-live="off" aria-label="Log lines, newest last">
         {#each data.records as r, i (i)}
-          <li class="line lvl-{r.level}"><span class="t">{formatTime(r.time, $dateStyle)}</span> <span class="lvl">{r.level.toUpperCase().padEnd(5)}</span> <span class="msg">{r.message}</span>{#if r.attrs.length}{' '}<span class="attrs">{formatAttrs(r.attrs)}</span>{/if}</li>
+          <li class="line lvl-{r.level}"><span class="mark" aria-hidden="true">{#if r.level === 'warn'}<Icon icon="mdi:alert-outline" width="14" />{:else if r.level === 'error'}<Icon icon="mdi:alert-circle-outline" width="14" />{/if}</span><span class="t">{formatTime(r.time, $dateStyle)}</span> <span class="lvl">{r.level.toUpperCase().padEnd(5)}</span> <span class="msg">{r.message}</span>{#if r.attrs.length}{' '}<span class="attrs">{formatAttrs(r.attrs)}</span>{/if}</li>
         {/each}
       </ol>
     </div>
@@ -290,14 +291,30 @@
     color: var(--text-secondary);
   }
 
-  .lvl-error .lvl,
-  .lvl-error .msg {
-    color: var(--color-error-text);
+  /* The icon's place: every line keeps it, so the time column lines up; only warnings and errors fill it. */
+  .mark {
+    display: inline-block;
+    width: 14px;
+    margin-right: 0.4rem;
+    vertical-align: -2px;
   }
 
+  .lvl-error {
+    background: color-mix(in srgb, var(--color-error) 8%, transparent);
+  }
+  .lvl-error .lvl,
+  .lvl-error .msg,
+  .lvl-error .mark {
+    color: var(--log-error-text);
+  }
+
+  .lvl-warn {
+    background: color-mix(in srgb, var(--color-warning) 8%, transparent);
+  }
   .lvl-warn .lvl,
-  .lvl-warn .msg {
-    color: var(--color-warning-text);
+  .lvl-warn .msg,
+  .lvl-warn .mark {
+    color: var(--log-warn-text);
   }
 
   .lvl-debug .lvl,
