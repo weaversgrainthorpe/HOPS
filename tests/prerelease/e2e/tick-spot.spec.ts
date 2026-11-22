@@ -67,6 +67,10 @@ async function importAll(page: Page, context: BrowserContext) {
       kid('fo-a', 'Inside one'), kid('fo-b', 'Inside two')] } });
   children.push({ id: id('fm'), kind: 'folder', name: 'Minimised folder', display: 'collapsed', shape: 'rounded', size: 'medium', contentSize: 'medium',
     placement: { x: 20, y: 40, w: 4, h: 4 }, order: order++, content: { children: [kid('fm-a', 'Inner')] } });
+  // Tiles touching the open folder's bottom edge and, diagonally, its bottom-right corner: their badges must leave
+  // its resize grips whole (fix round 1, review I2).
+  link('gb', 'medium', 4, 52, 4);
+  link('gd', 'medium', 20, 52, 4);
   children.push({ id: id('fs'), kind: 'folder', name: 'Small folder', display: 'collapsed', shape: 'rounded', size: 'small', contentSize: 'medium',
     placement: { x: 24, y: 40, w: 2, h: 2 }, order: order++, content: { children: [kid('fs-a', 'Inner two')] } });
   const dash = {
@@ -98,8 +102,9 @@ test.afterEach(async ({ page, context }) => {
 const node = (page: Page, id: string) => page.locator(`.tab-canvas [data-node-id="${id}"]`).first();
 const own = (page: Page, id: string) => node(page, id).locator(':scope > [data-tick-box]');
 
+// 1024 px (fix round 1, review M4): Small tiles are 40 px there, too small for both badges and a 24 px handle.
 const RUNS: { width: number; theme: 'dark' | 'light' }[] = [
-  { width: 1920, theme: 'dark' }, { width: 1920, theme: 'light' }, { width: 1280, theme: 'dark' }, { width: 720, theme: 'dark' }
+  { width: 1920, theme: 'dark' }, { width: 1920, theme: 'light' }, { width: 1280, theme: 'dark' }, { width: 1024, theme: 'dark' }, { width: 720, theme: 'dark' }
 ];
 
 for (const { width, theme } of RUNS) {
@@ -160,6 +165,8 @@ for (const { width, theme } of RUNS) {
           if (un.left < ar.left + a.clientLeft - 0.5 || un.top < ar.top + a.clientTop - 0.5) atEdge = true;
         }
         for (const sib of h.parentElement?.children ?? []) if (sib !== h && sib.matches('.folder.inplace.at-max') && meets(un, sib.getBoundingClientRect())) atEdge = true;
+        // …or a neighbour's resize grip (it moves aside so the grip stays whole)…
+        for (const sib of h.parentElement?.children ?? []) if (sib !== h) for (const g of sib.querySelectorAll('.rh')) if (g.getBoundingClientRect().width > 0 && meets(un, g.getBoundingClientRect())) atEdge = true;
         // …or the badge of the folder it is in (open in place on small cells): it goes below that one.
         const outer = h.parentElement?.closest('[data-node-id]')?.querySelector(':scope > [data-tick-box]');
         if (outer && meets(un, outer.getBoundingClientRect())) atEdge = true;
@@ -172,7 +179,14 @@ for (const { width, theme } of RUNS) {
         // Whole and on top: the badge is what lies at its centre and 8 px round it.
         const cx = r.left + 12, cy = r.top + 12;
         for (const [px, py] of [[cx, cy], [cx - 8, cy], [cx + 8, cy], [cx, cy - 8], [cx, cy + 8]]) {
-          const at = document.elementFromPoint(px, py);
+          let at = document.elementFromPoint(px, py);
+          // The folder it is in has its own inner resize grips over the edge of its own items, by design: a click on
+          // the grip there passes through to what is under it (ResizeHandles beneath()), so under the grip the badge
+          // must be next; the grip stays whole (review I2).
+          if (at?.matches('.rh.inner') && at.parentElement?.closest('[data-node-id]')?.contains(h)) {
+            const grip = at;
+            at = document.elementsFromPoint(px, py).find((e) => !grip.contains(e)) ?? null;
+          }
           if (!at || !(at === t || t.contains(at))) {
             hidden.push(`${id} at (${(px - hr.left).toFixed(0)}, ${(py - hr.top).toFixed(0)}): ${at ? `${at.tagName.toLowerCase()}.${String(at.getAttribute('class') ?? '').split(' ')[0]} of ${at.closest('[data-node-id]')?.getAttribute('data-node-id')?.replace(/^[^-]+-/, '')}` : 'nothing'}`);
             break;
@@ -187,20 +201,41 @@ for (const { width, theme } of RUNS) {
       // No badge over any edit handle (its own item's or a neighbour's; shown or not: the handles' boxes), nor over
       // another badge.
       const eh = [...document.querySelectorAll('.tab-canvas [data-edit-handle]')].map((e) => ({ id: e.closest('[data-node-id]')?.getAttribute('data-node-id')?.replace(/^[^-]+-/, ''), r: e.getBoundingClientRect(), w: e.getBoundingClientRect().width, host: e.closest('[data-node-id]')!.getBoundingClientRect().width }));
+      // The one named exception (review I1): an item under 50 px across or down has no room for its own badge, a
+      // 24 px handle and the next tile's badge; its handle keeps its size from before and a badge may lie over a few
+      // px of it (the item's menu has Edit…). Only handles of items 50 px and up are held to "never meet".
+      const roomy = (id: string | undefined) => {
+        const h = [...document.querySelectorAll('.tab-canvas [data-node-id]')].find((n) => n.getAttribute('data-node-id')?.endsWith(`-${id}`));
+        const r = h?.getBoundingClientRect();
+        return !!r && r.width >= 50 && r.height >= 50;
+      };
+      const tight = eh.filter((e) => e.w > 0 && !roomy(e.id)).map((e) => e.id);
       for (const b of badges) {
-        for (const e of eh) if (e.w > 0 && meets(b.r, e.r)) handles.push(`${b.id}'s tick box over ${e.id}'s edit handle (${e.w.toFixed(1)} px, on a ${e.host.toFixed(1)} px item)`);
+        for (const e of eh) if (e.w > 0 && roomy(e.id) && meets(b.r, e.r)) handles.push(`${b.id}'s tick box over ${e.id}'s edit handle (${e.w.toFixed(1)} px, on a ${e.host.toFixed(1)} px item)`);
         for (const o of badges) if (o !== b && o.id < b.id && meets(b.r, o.r)) handles.push(`${b.id}'s and ${o.id}'s tick boxes`);
       }
       const small = eh.filter((e) => e.w > 0 && e.w < 24).map((e) => `${e.id}: ${e.w.toFixed(1)}`);
-      return { n: items.length, moved: moved.sort(), edge: edge.sort(), spots, hidden, handles, pins, small };
+      // Every neighbour's resize grip stays whole: it is what lies at its centre (review I2).
+      const grips: string[] = [];
+      for (const g of document.querySelectorAll('.tab-canvas .rh')) {
+        const q = g.getBoundingClientRect();
+        if (q.width <= 0) continue;
+        const at = document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2);
+        if (at !== g && !g.contains(at)) grips.push(`${g.getAttribute('data-resize') ?? g.className} of ${g.closest('[data-node-id]')?.getAttribute('data-node-id')?.replace(/^[^-]+-/, '')}: under ${at?.closest('[data-node-id]')?.getAttribute('data-node-id')?.replace(/^[^-]+-/, '')}'s ${at?.tagName.toLowerCase()}`);
+      }
+      return { n: items.length, moved: moved.sort(), edge: edge.sort(), spots, hidden, handles, pins, small: small.filter((x) => roomy(x.split(':')[0])), grips, tight };
     }, { OUT_X, OUT_Y });
     expect(m.n, 'tick boxes measured').toBeGreaterThan(40);
     expect.soft(m.spots, 'a tick box not at the one spot').toEqual([]);
     expect.soft(m.hidden, 'a tick box clipped or covered').toEqual([]);
     expect.soft(m.handles, 'a tick box over an edit handle or another tick box').toEqual([]);
     expect.soft(m.pins, 'a tick box over a pin').toEqual([]);
-    // Every tile here is at least 50 px at 1280 and up: its edit handle is a full 24 px target.
-    if (width >= 1280) expect.soft(m.small, 'an edit handle under 24 px').toEqual([]);
+    expect.soft(m.grips, 'a resize grip covered').toEqual([]);
+    // Small tiles at 1024 px are 40 px: the named exception is really exercised there, and nowhere at 1280 and up.
+    if (width === 1024) expect(m.tight.length, 'items under 50 px at 1024').toBeGreaterThan(0);
+    if (width >= 1280) expect(m.tight, 'no item under 50 px at 1280 and up').toEqual([]);
+    // Every item 50 px and up has a full 24 px edit handle.
+    expect.soft(m.small, 'an edit handle under 24 px on an item 50 px and up').toEqual([]);
     // Exactly the badges at an edge moved in: the tab's top row (the selection bar is above it), the items of a folder open in
     // place (its body clips), and an item right of such a folder.
     expect(m.edge.length, 'some badges are at an edge').toBeGreaterThan(5);
@@ -219,5 +254,12 @@ for (const { width, theme } of RUNS) {
     await page.mouse.move(1, 1);
     expect(errors).toEqual([]);
     await page.screenshot({ path: `../../design/feedback/task-120/after-ticks-${width}-${theme}.png`, fullPage: true });
+    // (After the screenshot: opening a menu on an unticked item selects just it.)
+    if (width === 1024) {
+      // Its full-size way to edit (the named exception): a 40 px Small tile's menu has Edit….
+      await node(page, f.id('n-small')).click({ button: 'right', position: { x: 20, y: 30 } });
+      await expect(page.getByRole('menu').getByRole('menuitem', { name: /^Edit/ })).toBeVisible();
+      await page.keyboard.press('Escape');
+    }
   });
 }

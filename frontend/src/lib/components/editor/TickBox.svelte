@@ -1,3 +1,52 @@
+<script lang="ts" module>
+  /**
+   * The badges' checks, batched (Task 120 fix round 1, review M3): every badge that asks in a frame is measured first,
+   * then all of them are moved, so moving one never forces a layout before the next one's reads. One MutationObserver
+   * per container (not one per badge) says when its items change.
+   */
+  type Check = () => (() => void) | null;
+  const due = new Set<Check>();
+  let frame = 0;
+  function runChecks() {
+    frame = 0;
+    const now = [...due];
+    due.clear();
+    const writes = now.map((c) => c());
+    for (const w of writes) w?.();
+  }
+  export function scheduleCheck(c: Check) {
+    due.add(c);
+    if (!frame) frame = requestAnimationFrame(runChecks);
+  }
+  export function cancelCheck(c: Check) {
+    due.delete(c);
+  }
+  const watched = new WeakMap<Element, { mo: MutationObserver; checks: Set<Check> }>();
+  /** Check `c` again whenever `container`'s own items change (a folder beside it opened in place or closed). */
+  export function watchContainer(container: Element, c: Check): () => void {
+    if (typeof MutationObserver === 'undefined') return () => {};
+    let w = watched.get(container);
+    if (!w) {
+      const checks = new Set<Check>();
+      const mo = new MutationObserver(() => {
+        for (const x of checks) scheduleCheck(x);
+      });
+      mo.observe(container, { childList: true });
+      w = { mo, checks };
+      watched.set(container, w);
+    }
+    w.checks.add(c);
+    const entry = w;
+    return () => {
+      entry.checks.delete(c);
+      if (entry.checks.size === 0) {
+        entry.mo.disconnect();
+        watched.delete(container);
+      }
+    };
+  }
+</script>
+
 <script lang="ts">
   /**
    * The tick box on every tile and folder in edit mode: a round 24 px checkbox (HANDLE_MIN_PX, the same size
@@ -13,9 +62,10 @@
    * Never clipped or covered: where the tab's edge or a container clips the item's left or top edge (a folder open
    * in place's body: its padding is thinner than the badge's overhang), or a folder open in place drawn above the
    * item lies there, the badge moves in just enough to show in full. An unseen probe at the badge's own spot is
-   * watched (IntersectionObserver, rooted at the tab's top edge) for what is cut off. Inside a folder open in place
-   * on small cells, an item in its top-left cell would have its badge meet the folder's: it goes just below it; the badge itself is never watched, so
-   * moving it never feeds back.
+   * watched (IntersectionObserver, rooted at the tab's top edge) for what is cut off; the badge itself is never
+   * watched, so moving it never feeds back. Inside a folder open in place on small cells, an item in its top-left
+   * cell would have its badge meet the folder's: it goes just below it. Beside a neighbour's resize grip it moves
+   * aside, so the grip stays whole to grab (fix round 1).
    *
    * No transition: it appears and disappears at once, whatever the Animations setting or reduced motion.
    */
@@ -58,21 +108,42 @@
   /** Said on an item when its badge moves: the badges of the items inside it check theirs again. */
   const MOVED = 'hops-tick-moved';
 
+  type Box = { left: number; top: number; right: number; bottom: number };
+  const meets = (a: Box, b: Box) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0;
+
   /**
-   * An item next to this one that is drawn above it (a folder open in place, raised over its parent's handles) is
-   * an edge too: the badge never reaches under it (its resize handle lies along that edge). How far that item,
-   * left of or above the host, reaches over the badge's unmoved spot (px).
+   * What lies beside the item that the badge must never cover (px to move it in, right and down):
+   *  - a folder open in place drawn above its siblings (raised over its parent's handles) left of or above it;
+   *  - a neighbour's resize grip (an open folder's corner, bottom or right grip, a wide note's grip: Task 120 fix
+   *    round 1, review I2), which reaches up to 4 px over the folder's edge, so onto this item's corner: the badge
+   *    moves aside, the shorter way (right past a grip to its left, down past one above it, whichever is less for a
+   *    corner grip), so the grip stays whole to grab.
    */
-  function raisedNeighbours(host: HTMLElement, probe: DOMRect): { x: number; y: number } {
-    let x = 0, y = 0;
+  function beside(host: HTMLElement, probe: DOMRect, x0: number, y0: number): { x: number; y: number } {
+    let x = x0, y = y0;
     const hr = host.getBoundingClientRect();
-    for (const sib of host.parentElement?.children ?? []) {
-      if (sib === host || !(sib instanceof HTMLElement) || !sib.matches('.folder.inplace.at-max')) continue;
+    const sibs = [...(host.parentElement?.children ?? [])].filter((e): e is HTMLElement => e !== host && e instanceof HTMLElement);
+    for (const sib of sibs) {
+      if (!sib.matches('.folder.inplace.at-max')) continue;
       const r = sib.getBoundingClientRect();
       const across = Math.min(r.bottom, probe.bottom) - Math.max(r.top, probe.top) > 0;
       const down = Math.min(r.right, probe.right) - Math.max(r.left, probe.left) > 0;
       if (across && r.right <= hr.left + 0.5 && r.right > probe.left) x = Math.max(x, r.right - probe.left);
       if (down && r.bottom <= hr.top + 0.5 && r.bottom > probe.top) y = Math.max(y, r.bottom - probe.top);
+    }
+    const grips = sibs.flatMap((sib) => [...sib.querySelectorAll<HTMLElement>('.rh')]).map((g) => g.getBoundingClientRect()).filter((g) => g.width > 0);
+    for (let round = 0; round < 3; round++) {
+      let movedNow = false;
+      for (const g of grips) {
+        const b = { left: probe.left + x, top: probe.top + y, right: probe.left + x + TICK_BADGE_PX, bottom: probe.top + y + TICK_BADGE_PX };
+        if (!meets(b, g)) continue;
+        const fromLeft = g.left < hr.left, fromAbove = g.top < hr.top;
+        const dx = g.right + 1 - b.left, dy = g.bottom + 1 - b.top;
+        if (fromLeft && (!fromAbove || dx <= dy)) x += dx;
+        else y += dy;
+        movedNow = true;
+      }
+      if (!movedNow) break;
     }
     return { x, y };
   }
@@ -86,43 +157,45 @@
     const r2 = (v: number) => Math.max(0, Math.round(v * 100) / 100);
     /** What the tab or a clipping container cuts off (the last IntersectionObserver answer). */
     let cut = { x: 0, y: 0 };
-    const apply = () => {
+    const host0 = el.parentElement;
+    const ancestor = host0?.parentElement?.closest<HTMLElement>('[data-node-id]') ?? null;
+    /** Measure (no writes), then return the write: batched with every other badge's (scheduleCheck). */
+    const check = (): (() => void) | null => {
       const host = el.parentElement;
-      if (host && (host.clientLeft !== edge.x || host.clientTop !== edge.y)) edge = { x: host.clientLeft, y: host.clientTop };
+      if (!host || !el.isConnected) return null;
+      const border = { x: host.clientLeft, y: host.clientTop };
       const probe = el.getBoundingClientRect();
-      const raised = host ? raisedNeighbours(host, probe) : { x: 0, y: 0 };
-      const x = r2(Math.max(cut.x, raised.x));
-      let y = r2(Math.max(cut.y, raised.y));
+      let { x, y } = host ? beside(host, probe, cut.x, cut.y) : { x: cut.x, y: cut.y };
       // The folder it is in (open in place, on small cells): where its own badge would meet that folder's, it goes
       // just below it, so two badges never meet and each stays a whole 24 px target.
       const outer = ancestor?.querySelector(':scope > [data-tick-box]');
       if (outer) {
         const o = outer.getBoundingClientRect();
         const left = probe.left + x, top = probe.top + y;
-        if (o.width > 0 && Math.min(o.right, left + TICK_BADGE_PX) - Math.max(o.left, left) > 0 && o.bottom > top) y = r2(o.bottom + 1 - probe.top);
+        if (o.width > 0 && Math.min(o.right, left + TICK_BADGE_PX) - Math.max(o.left, left) > 0 && o.bottom > top) y = o.bottom + 1 - probe.top;
       }
-      if (x !== clip.x || y !== clip.y) {
-        clip = { x, y };
-        // Its own items' badges are checked against it again.
-        host?.dispatchEvent(new CustomEvent(MOVED));
-      }
+      x = r2(x);
+      y = r2(y);
+      return () => {
+        if (border.x !== edge.x || border.y !== edge.y) edge = border;
+        if (x !== clip.x || y !== clip.y) {
+          clip = { x, y };
+          // Its own items' badges are checked against it again.
+          host.dispatchEvent(new CustomEvent(MOVED));
+        }
+      };
     };
-    const host0 = el.parentElement;
-    const ancestor = host0?.parentElement?.closest<HTMLElement>('[data-node-id]') ?? null;
-    let moved = 0;
-    const onAncestorMoved = () => {
-      if (moved) return;
-      moved = requestAnimationFrame(() => {
-        moved = 0;
-        apply();
-      });
-    };
-    ancestor?.addEventListener(MOVED, onAncestorMoved);
+    const again = () => scheduleCheck(check);
+    ancestor?.addEventListener(MOVED, again);
     // Checked again whenever it comes into view: the item hovered or focused, or ticking turned on (a folder that
     // opened with a flourish settles without anything else saying so).
-    host0?.addEventListener('pointerenter', onAncestorMoved);
-    host0?.addEventListener('focusin', onAncestorMoved);
-    const unTicking = ticking.subscribe(() => onAncestorMoved());
+    host0?.addEventListener('pointerenter', again);
+    host0?.addEventListener('focusin', again);
+    const unTicking = ticking.subscribe(() => again());
+    // Rooted at the tab, its top edge only: what is above the tab (the selection bar) would cover a badge there; its
+    // other edges have the page's own room round them. With no tab around it (none today), only its clipping
+    // containers count: the window's edges never do (review M3).
+    const root = el.closest('.tab-canvas');
     const io = new IntersectionObserver(
       (entries) => {
         const e = entries[entries.length - 1];
@@ -130,33 +203,22 @@
         if (!e || !e.isIntersecting || e.intersectionRect.width <= 0) return;
         const b = e.boundingClientRect, r = e.intersectionRect;
         cut = { x: r.left - b.left, y: r.top - b.top };
-        apply();
+        again();
       },
-      // Rooted at the tab, its top edge only: what is above the tab (the selection bar) would cover a badge there; its
-      // other edges have the page's own room round them.
-      { root: el.closest('.tab-canvas'), rootMargin: '0px 100000px 100000px 100000px', threshold: Array.from({ length: 49 }, (_, i) => i / 48) }
+      { root, rootMargin: root ? '0px 100000px 100000px 100000px' : '100000px', threshold: Array.from({ length: 49 }, (_, i) => i / 48) }
     );
     io.observe(el);
-    // A folder next to it opened in place or closed (its siblings change): checked again on the next frame.
-    let frame = 0;
-    const mo = typeof MutationObserver === 'undefined' ? null : new MutationObserver(() => {
-      if (frame) return;
-      frame = requestAnimationFrame(() => {
-        frame = 0;
-        apply();
-      });
-    });
-    if (el.parentElement?.parentElement) mo?.observe(el.parentElement.parentElement, { childList: true });
+    // A folder next to it opened in place or closed (its container's items change): checked again.
+    const unwatch = host0?.parentElement ? watchContainer(host0.parentElement, check) : () => {};
     return {
       destroy: () => {
         io.disconnect();
-        mo?.disconnect();
-        ancestor?.removeEventListener(MOVED, onAncestorMoved);
-        host0?.removeEventListener('pointerenter', onAncestorMoved);
-        host0?.removeEventListener('focusin', onAncestorMoved);
+        unwatch();
+        cancelCheck(check);
+        ancestor?.removeEventListener(MOVED, again);
+        host0?.removeEventListener('pointerenter', again);
+        host0?.removeEventListener('focusin', again);
         unTicking();
-        if (frame) cancelAnimationFrame(frame);
-        if (moved) cancelAnimationFrame(moved);
       }
     };
   }

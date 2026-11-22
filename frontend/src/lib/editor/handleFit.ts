@@ -13,16 +13,16 @@
  *   the corner itself) until the centre is just free — a 24 px handle still fits.
  * - Only an item under about 50 px, too small for even that, gets a smaller handle (down to
  *   HANDLE_TINY_PX), in the very corner, so its centre stays free.
- * - It keeps clear of the tick boxes (Task 120): its right inset is at least HANDLE_RIGHT_MIN_PX, so the badge of a
- *   tile right next to it (which reaches TICK_OUT_X_PX over its edge) never meets it, and its left edge stays right
- *   of the item's own badge (TICK_BADGE_END_PX), so the two never collide, down to the smallest tile.
+ * - It keeps clear of the tick boxes (Task 120): on every item 50 px and up its right inset is at least
+ *   HANDLE_RIGHT_MIN_PX, so the badge of a tile right next to it (which reaches TICK_OUT_X_PX over its edge) never
+ *   meets it, and its left edge stays right of the item's own badge (TICK_BADGE_END_PX). An item under 50 px has no
+ *   room for both badges and a handle: its handle keeps its size from before (never shrunk for the badges) and a
+ *   badge may lie over a few px of it; the item's menu has Edit… (fix round 1, review I1).
  */
 export const HANDLE_MIN_PX = 24;
 export const HANDLE_MAX_PX = 28;
 /** The smallest handle, on an item too small for a 24 px one beside its centre. */
 export const HANDLE_TINY_PX = 12;
-/** The least a handle shrinks to so it stays clear of the tick boxes (Task 120), on an item under 38 px across. */
-export const HANDLE_FLOOR_PX = 8;
 /** The space kept round the item's centre where there is room. */
 export const CENTRE_CLEAR_PX = 4;
 
@@ -77,7 +77,34 @@ function clear(w: number, h: number, s: number, o: number, m: number): boolean {
   return m > 0 ? left >= w / 2 + m || bottom <= h / 2 - m : left > w / 2 || bottom < h / 2;
 }
 
+/** The fit before Task 120 (no room kept for the tick boxes): its size is the least a handle is ever drawn at. */
+function fitBefore(w: number, h: number): HandleFit {
+  const oldClear = (s: number, o: number, m: number) => {
+    const left = w - o - s, bottom = o + s;
+    return m > 0 ? left >= w / 2 + m || bottom <= h / 2 - m : left > w / 2 || bottom < h / 2;
+  };
+  const short = Math.min(w, h);
+  const inset = clamp(Math.round(short * 0.04), 2, 4);
+  const want = clamp(Math.round(short * 0.22), HANDLE_MIN_PX, HANDLE_MAX_PX);
+  for (let s = want; s >= HANDLE_MIN_PX; s--) if (oldClear(s, inset, CENTRE_CLEAR_PX)) return { sizePx: s, offsetPx: inset, rightPx: inset };
+  for (let o = inset; o >= 0; o--) if (oldClear(HANDLE_MIN_PX, o, 0)) return { sizePx: HANDLE_MIN_PX, offsetPx: o, rightPx: o };
+  const s = Math.max(HANDLE_TINY_PX, Math.ceil(Math.max(w, h) / 2) - 1);
+  return { sizePx: Math.min(s, HANDLE_MIN_PX - 1, Math.floor(short)), offsetPx: 0, rightPx: 0 };
+}
+
+/**
+ * The handle's fit: clear of both tick boxes where the item has room (fitBeside), and never drawn smaller than
+ * before Task 120 (review I1): where keeping clear would shrink it, it keeps its old place and size, and a badge may
+ * lie over a few px of it (the one named exception: items under 50 px across or down; the item's menu has Edit…).
+ */
 export function cornerHandleFit(widthPx: number, heightPx: number): HandleFit {
+  const fresh = fitBeside(widthPx, heightPx);
+  if (!(Number.isFinite(widthPx) && widthPx > 0 && Number.isFinite(heightPx) && heightPx > 0)) return fresh;
+  const before = fitBefore(widthPx, heightPx);
+  return fresh.sizePx < before.sizePx ? before : fresh;
+}
+
+function fitBeside(widthPx: number, heightPx: number): HandleFit {
   const w = widthPx, h = heightPx;
   if (!(Number.isFinite(w) && w > 0 && Number.isFinite(h) && h > 0)) {
     return { sizePx: HANDLE_MAX_PX, offsetPx: 4, rightPx: HANDLE_RIGHT_MIN_PX };
@@ -93,13 +120,14 @@ export function cornerHandleFit(widthPx: number, heightPx: number): HandleFit {
   for (let o = inset; o >= 0; o--) {
     if (clear(w, h, HANDLE_MIN_PX, o, 0)) return { sizePx: HANDLE_MIN_PX, offsetPx: o, rightPx: rightOf(o) };
   }
-  // Tiny: a smaller handle in the very corner, short of the centre (left of it > w/2, or above h/2): clear of the
-  // item's own tick box and a neighbour's where it can be (down to HANDLE_FLOOR_PX: an item 34 px across), else as
-  // close in as before (only an item under 34 px, which no editing width draws but deep inside a folder).
+  // Tiny (an item under 50 px: no room for its own badge, a 24 px handle and the next tile's badge side by side):
+  // the handle keeps exactly its size from before Task 120 (never smaller), in the very top corner, short of the
+  // centre. It sits as far right of the item's own badge as it can, then as clear of the next tile's badge as the
+  // room allows; where they still meet, the badge lies over a few px of it (review I1, the one named exception: the
+  // item's menu has Edit… at full size, and a double-click edits too).
   const s = Math.min(Math.max(HANDLE_TINY_PX, Math.ceil(Math.max(w, h) / 2) - 1), HANDLE_MIN_PX - 1, Math.floor(short));
-  for (let t = s; t >= Math.min(HANDLE_FLOOR_PX, s); t--) {
-    const left = w - HANDLE_RIGHT_MIN_PX - t;
-    if (left >= TICK_BADGE_END_PX + 1 && (left > w / 2 || t < h / 2)) return { sizePx: t, offsetPx: 0, rightPx: HANDLE_RIGHT_MIN_PX };
-  }
-  return { sizePx: s, offsetPx: 0, rightPx: 0 };
+  let r = clamp(w - s - (TICK_BADGE_END_PX + 1), 0, HANDLE_RIGHT_MIN_PX);
+  // The centre stays free: right of it (left edge past w/2) unless the handle is already above it.
+  if (!(s < h / 2)) r = Math.max(0, Math.min(r, Math.ceil(w / 2 - s) - 1));
+  return { sizePx: s, offsetPx: 0, rightPx: r };
 }

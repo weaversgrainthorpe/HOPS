@@ -91,19 +91,31 @@ describe('the edit handle and the tick box badges', () => {
     expect(tickBadgeSpot(NaN, -2)).toEqual(tickBadgeSpot());
   });
 
-  it('every item 38 px and up: the handle is right of its own badge and clear of the right neighbour\'s badge', () => {
-    for (const [w, h] of sizes(38)) {
+  it('every item 50 px and up: the handle is right of its own badge and clear of the right neighbour\'s badge', () => {
+    for (const [w, h] of sizes(50).filter(([, h]) => h >= 50)) {
       const b = box(w, h);
       expect(b.left, `${w}×${h}: clear of its own tick box`).toBeGreaterThan(TICK_BADGE_END_PX);
       expect(b.rightPx, `${w}×${h}: clear of the next tile's tick box`).toBeGreaterThan(TICK_OUT_X_PX);
     }
   });
 
-  it('the smallest tiles at an editing width (40 px at 1024, 50 px at 1280): badge and handle never meet', () => {
+  it('the smallest tiles at an editing width (40 px at 1024, 50 px at 1280): never over their own badge, centre free', () => {
     for (const w of [40, 44, 50, 52, 64]) {
       const b = box(w, w);
       expect(b.left, `${w}`).toBeGreaterThan(TICK_BADGE_END_PX);
       expect(coversCentre(w, w), `${w}`).toBe(false);
+    }
+  });
+
+  it('an item under 50 px: the handle is never smaller than before Task 120 (review I1)', () => {
+    // Before Task 120: max(12, ceil(longer side / 2) - 1), at most 23 and the shorter side.
+    const before = (w: number, h: number) => Math.min(Math.max(12, Math.ceil(Math.max(w, h) / 2) - 1), 23, Math.floor(Math.min(w, h)));
+    for (let w = 26; w < 50; w++) for (const h of [w, Math.round(w * 0.6), Math.round(w * 1.5)]) {
+      const f = cornerHandleFit(w, h);
+      if (f.sizePx >= HANDLE_MIN_PX) continue; // (a tall item may have room for a 24 px one)
+      expect(f.sizePx, `${w}×${h}`).toBe(before(w, h));
+      expect(f.rightPx, `${w}×${h}`).toBeGreaterThanOrEqual(0);
+      expect(coversCentre(w, h), `${w}×${h}`).toBe(false);
     }
   });
 });
