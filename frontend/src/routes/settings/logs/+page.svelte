@@ -17,6 +17,8 @@
     downloadFilename,
     jsonlFilename,
     logJsonLines,
+    syslogLine,
+    SYSLOG_SETTINGS_LINK,
     emptyMessage,
     formatAttrs,
     formatTime,
@@ -113,6 +115,9 @@
     if (!data) return;
     downloadBlob(new Blob([logJsonLines(data, dataLevel)], { type: 'application/jsonl;charset=utf-8' }), jsonlFilename());
   }
+
+  // Sending to the admin's syslog server, when it is on (from the same fetch as the lines).
+  let syslog = $derived(data?.syslog ? syslogLine(data.syslog, (iso) => formatTime(iso, $dateStyle)) : null);
 </script>
 
 <header class="section-header">
@@ -182,6 +187,12 @@
         {n.text}{#if n.link}{' '}<a href={n.link.href}>{n.link.label}</a>.{/if}
       </p>
     {/each}
+    {#if syslog}
+      <p class="notice syslog" class:syslog-failing={syslog.failing} role="status" data-testid="syslog-status">
+        {#if syslog.failing}<Icon icon="mdi:alert-outline" width="14" />{' '}{/if}{syslog.text}{#if syslog.detail}{' '}{syslog.detail}{/if}
+        {' '}Change it in <a href={SYSLOG_SETTINGS_LINK.href}>{SYSLOG_SETTINGS_LINK.label}</a>.
+      </p>
+    {/if}
     {#if autoRefresh && !visible}
       <p class="notice">Auto-refresh is paused while this page is hidden.</p>
     {/if}
@@ -252,6 +263,14 @@
 
   .notice {
     color: var(--text-secondary);
+  }
+
+  /* Sending to a syslog server is failing: the log's own warning colour and icon. */
+  .syslog-failing {
+    color: var(--log-warn-text);
+  }
+  .syslog-failing :global(svg) {
+    vertical-align: -2px;
   }
 
   .updating {

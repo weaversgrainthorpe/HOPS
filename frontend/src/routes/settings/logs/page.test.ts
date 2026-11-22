@@ -180,6 +180,39 @@ describe('/settings/logs', () => {
 		click.mockRestore();
 	});
 
+	describe('sending to a syslog server', () => {
+		it('off: nothing is said', async () => {
+			render(Page);
+			await screen.findByRole('log');
+			expect(screen.queryByTestId('syslog-status')).toBeNull();
+		});
+		it('sending: where, how, when last sent, with a link to its settings', async () => {
+			getLogs.mockResolvedValue({ ...structuredClone(base), syslog: { target: '192.168.1.5:514', protocol: 'tls', waiting: 0, dropped: 0, lastSentAt: '2026-10-25T09:00:02Z' } });
+			render(Page);
+			const line = await screen.findByTestId('syslog-status');
+			expect(line.textContent).toMatch(/^Sending to 192\.168\.1\.5:514 \(TLS\)\. Last sent .+\./);
+			expect(line.classList.contains('syslog-failing')).toBe(false);
+			expect(line.querySelector('a')!.getAttribute('href')).toBe('/settings/global#syslog');
+		});
+		it('UDP says it can\'t confirm delivery', async () => {
+			getLogs.mockResolvedValue({ ...structuredClone(base), syslog: { target: '192.168.1.5:514', protocol: 'udp', waiting: 0, dropped: 0 } });
+			render(Page);
+			expect((await screen.findByTestId('syslog-status')).textContent).toContain("Nothing sent yet. UDP can't tell whether lines arrived.");
+		});
+		it('failing: since when, why, waiting and dropped, as a warning', async () => {
+			getLogs.mockResolvedValue({
+				...structuredClone(base),
+				syslog: { target: '192.168.1.5:514', protocol: 'tcp', waiting: 120, dropped: 35, failingSince: '2026-10-25T09:00:01Z', reason: 'connection refused', detail: "Couldn't connect to 192.168.1.5:514: connection refused." }
+			});
+			render(Page);
+			const line = await screen.findByTestId('syslog-status');
+			expect(line.classList.contains('syslog-failing')).toBe(true);
+			expect(line.textContent).toMatch(/Can't reach 192\.168\.1\.5:514 since .+ \(connection refused\)\. 120 lines waiting, 35 dropped\. HOPS keeps trying\./);
+			// The plain sentence would only repeat the reason: not shown twice.
+			expect(line.textContent).not.toContain("Couldn't connect");
+		});
+	});
+
 	it('a filter change during a fetch is queued, never dropped; until it lands the page says it is updating', async () => {
 		render(Page);
 		await screen.findByRole('log');

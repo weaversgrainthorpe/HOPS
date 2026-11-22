@@ -315,6 +315,33 @@ func TestConcurrentLogging(t *testing.T) {
 	}
 }
 
+func TestSinkGetsRecordsButNotLocalOnlyOnes(t *testing.T) {
+	log, buf, _, _ := newTestLogger(10, slog.LevelInfo)
+	var mu sync.Mutex
+	var got []Record
+	buf.SetSink(func(r Record) {
+		mu.Lock()
+		got = append(got, r)
+		mu.Unlock()
+	})
+	log.Info("to the sink", "password", "hunter2")
+	log.InfoContext(LocalOnly(context.Background()), "kept on this computer")
+	log.Debug("below the level")
+	buf.SetSink(nil)
+	log.Info("after the sink was removed")
+	mu.Lock()
+	defer mu.Unlock()
+	if len(got) != 1 || got[0].Message != "to the sink" || got[0].SlogLevel() != slog.LevelInfo {
+		t.Fatalf("sink got %+v", got)
+	}
+	if v, _ := attr(got[0], "password"); v != Redacted {
+		t.Fatalf("the sink got an unredacted secret: %q", v)
+	}
+	if n := len(buf.Snapshot().Records); n != 3 {
+		t.Fatalf("buffer has %d records, want 3 (local-only lines are still buffered)", n)
+	}
+}
+
 func TestScrubsSecretsInsideTextEverywhere(t *testing.T) {
 	log, buf, out, _ := newTestLogger(10, slog.LevelDebug)
 	err := errors.New(`Get "http://admin:s3cret@nas.example.lan/api?token=abc123&page=2": dial tcp: refused`)

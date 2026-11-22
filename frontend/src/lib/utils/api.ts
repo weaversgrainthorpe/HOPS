@@ -1792,6 +1792,13 @@ export async function restartHops(): Promise<{ restarting: boolean; bootId: stri
   return fetchAPI('/restart', { method: 'POST' });
 }
 
+/** Settings › Global settings › Send logs to a syslog server › Send a test line: to the saved server, in words. */
+export async function sendSyslogTestLine(): Promise<{ ok: boolean; text: string }> {
+  const r = (await fetchAPI('/syslog/test', { method: 'POST' })) as { ok?: unknown; text?: unknown } | null;
+  if (!r || typeof r.ok !== 'boolean' || typeof r.text !== 'string') throw new Error("HOPS sent an answer this page can't read. Reload the page.");
+  return { ok: r.ok, text: r.text };
+}
+
 export async function updateSetting(key: string, value: string | number): Promise<void> {
   // Coerce to string at the boundary. Svelte's `bind:value` on
   // <input type="number"> writes a JS number (or null) into the bound

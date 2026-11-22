@@ -116,7 +116,16 @@ test.describe('settings widths', () => {
 						actionsLeft: actions.left,
 						saveRight: save.right,
 						nameMid: mid(nameLine),
-						controlMid: mid(['INPUT', 'SELECT', 'TEXTAREA', 'BUTTON'].includes(leaf.tagName) ? leaf.getBoundingClientRect() : firstLine(leaf)),
+						// A text box of several lines (the pasted certificate) lines up by its first line of text.
+						controlMid:
+							leaf.tagName === 'TEXTAREA'
+								? (() => {
+										const b = leaf.getBoundingClientRect();
+										const cs = getComputedStyle(leaf);
+										const lh = parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.2; // "normal" is about 1.2
+										return b.top + parseFloat(cs.borderTopWidth) + parseFloat(cs.paddingTop) + lh / 2;
+									})()
+								: mid(['INPUT', 'SELECT', 'BUTTON'].includes(leaf.tagName) ? leaf.getBoundingClientRect() : firstLine(leaf)),
 						buttonMid: mid(row.querySelector('.row-actions button')!.getBoundingClientRect()),
 						numWidth: num ? num.getBoundingClientRect().width : 0,
 						controlWidth: control.width,

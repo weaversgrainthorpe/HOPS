@@ -1,0 +1,139 @@
+package api
+
+import (
+	"fmt"
+	"log/slog"
+	"net/http"
+	"sync"
+	"time"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/logbuf"
+	"github.com/weaversgrainthorpe/HOPS/internal/settings"
+	"github.com/weaversgrainthorpe/HOPS/internal/syslogsend"
+)
+
+// Sending logs to the admin's own syslog server (Task 128): the settings are
+// in Settings › Global settings › Send logs to a syslog server; the sender's
+// state is on Settings › Logs (GET /api/logs, "syslog") and, while it fails,
+// a warning notice where HOPS shows its other problems.
+
+// SyslogConfig is the sender's configuration from the saved settings.
+func SyslogConfig(svc *settings.Service) syslogsend.Config {
+	min, ok := logbuf.ParseLevel(svc.Get(settings.KeySyslogMinLevel))
+	if !ok {
+		min, _ = logbuf.ParseLevel("info")
+	}
+	return syslogsend.Config{
+		Enabled:  svc.GetBool(settings.KeySyslogEnabled),
+		Host:     svc.Get(settings.KeySyslogServer),
+		Port:     svc.GetInt(settings.KeySyslogPort),
+		Protocol: svc.Get(settings.KeySyslogProtocol),
+		MinLevel: min,
+		CAPEM:    svc.Get(settings.KeySyslogCertificate),
+	}
+}
+
+// SyslogKeys are the settings the sender follows.
+var SyslogKeys = []string{
+	settings.KeySyslogEnabled, settings.KeySyslogServer, settings.KeySyslogPort,
+	settings.KeySyslogProtocol, settings.KeySyslogMinLevel, settings.KeySyslogCertificate,
+}
+
+// syslogSender is what the router needs of the sender.
+type syslogSender interface {
+	Status() syslogsend.Status
+	Hostname() string
+}
+
+// SetSyslog connects the running sender (its state for Settings › Logs and
+// the notice, and the host name for test lines).
+func (r *Router) SetSyslog(s syslogSender) { r.syslog = s }
+
+// syslogTesting allows one test line at a time.
+var syslogTesting sync.Mutex
+
+// syslogStatusJSON is the sender's state for GET /api/logs, or nil when
+// sending is off (or HOPS has no sender).
+func (r *Router) syslogStatusJSON() map[string]any {
+	if r.syslog == nil {
+		return nil
+	}
+	st := r.syslog.Status()
+	if !st.Enabled {
+		return nil
+	}
+	out := map[string]any{
+		"target":   st.Target,
+		"protocol": st.Protocol,
+		"waiting":  st.Waiting,
+		"dropped":  st.Dropped,
+	}
+	if !st.LastSent.IsZero() {
+		out["lastSentAt"] = st.LastSent.UTC().Format(time.RFC3339Nano)
+	}
+	if st.Failing() {
+		out["failingSince"] = st.FailingSince.UTC().Format(time.RFC3339Nano)
+		out["reason"] = st.Reason
+		out["detail"] = st.Detail
+	}
+	return out
+}
+
+var logsPageLink = &noticeLink{Href: "/settings/logs", Label: "Settings › Logs"}
+
+// syslogNotice is the sticky warning while sending fails; it goes by itself
+// once a line is sent again or sending is turned off.
+func (r *Router) syslogNotice() (notice, bool) {
+	if r.syslog == nil {
+		return notice{}, false
+	}
+	st := r.syslog.Status()
+	if !st.Failing() {
+		return notice{}, false
+	}
+	since := st.FailingSince.Local().Format("15:04")
+	text := fmt.Sprintf("HOPS can't send its log to your syslog server %s (since %s: %s). %s",
+		st.Target, since, st.Reason, waitingText(st))
+	return notice{
+		ID:     "syslog-failing",
+		Text:   text + " HOPS keeps trying. Details are in Settings › Logs.",
+		Level:  "warning",
+		Sticky: true,
+		Link:   logsPageLink,
+	}.withMoment(st.FailingSince, since), true
+}
+
+// waitingText: "120 lines waiting, 35 dropped."
+func waitingText(st syslogsend.Status) string {
+	s := fmt.Sprintf("%d line%s waiting", st.Waiting, plural(st.Waiting))
+	if st.Dropped > 0 {
+		s += fmt.Sprintf(", %d dropped", st.Dropped)
+	}
+	return s + "."
+}
+
+// handleSyslogTest serves POST /api/syslog/test (admin + CSRF): one test line
+// to the SAVED server, port and protocol (whether or not sending is on), and
+// what happened in words. HOPS sends only where the settings say.
+func (r *Router) handleSyslogTest(w http.ResponseWriter, req *http.Request) {
+	if req.Method != http.MethodPost {
+		writeJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	if !syslogTesting.TryLock() {
+		writeJSONError(w, "A test line is already being sent. Wait a moment, then try again.", http.StatusTooManyRequests)
+		return
+	}
+	defer syslogTesting.Unlock()
+	host := ""
+	if r.syslog != nil {
+		host = r.syslog.Hostname()
+	}
+	cfg := SyslogConfig(r.settings)
+	res := syslogsend.SendTest(req.Context(), cfg, host)
+	// The result is logged on this computer only: a test is not a log line to send.
+	slog.InfoContext(logbuf.LocalOnly(req.Context()), "syslog: test line", "component", "syslog",
+		"server", cfg.Target(), "protocol", cfg.Protocol, "sent", res.OK, "result", res.Text)
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, res)
+}

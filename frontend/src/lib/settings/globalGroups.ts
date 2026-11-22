@@ -22,6 +22,12 @@ export interface SettingGroupDef {
 export const GLOBAL_SETTING_GROUPS: readonly SettingGroupDef[] = [
 	// Owner order (2026-11-16): the sidebar and the page sections follow this list.
 	{ id: 'server', label: 'Server', keys: ['server.port', 'server.listen', 'log.level'] },
+	// Task 128: next to the log level. Off by default; HOPS sends only to the server typed here.
+	{
+		id: 'syslog',
+		label: 'Send logs to a syslog server',
+		keys: ['syslog.enabled', 'syslog.server', 'syslog.port', 'syslog.protocol', 'syslog.min_level', 'syslog.tls_certificate']
+	},
 	{
 		id: 'sign-in-security',
 		label: 'Sign-in & security',
@@ -92,7 +98,13 @@ export const SETTING_LABELS: Readonly<Record<string, string>> = {
 	'status.dead_after_hours': 'Treat a link as dead after',
 	'discovery.max_parallel_probes': 'Devices scanned at once',
 	'discovery.per_host_timeout_seconds': 'Time per port',
-	'discovery.max_scan_minutes': 'Longest scan'
+	'discovery.max_scan_minutes': 'Longest scan',
+	'syslog.enabled': 'Send logs',
+	'syslog.server': 'Server',
+	'syslog.port': 'Port',
+	'syslog.protocol': 'Protocol',
+	'syslog.min_level': 'Lowest level to send',
+	'syslog.tls_certificate': 'Server certificate'
 };
 
 /**
@@ -107,7 +119,9 @@ export const OPTION_LABELS: Readonly<Record<string, Readonly<Record<string, stri
 		Object.fromEntries(DATE_STYLES.map((st) => [st, { enumerable: true, get: () => formatDate(new Date(), 'dateTime', st) }]))
 	) as Record<string, string>,
 	'log.level': { debug: 'Everything', info: 'Normal', warn: 'Warnings and errors', error: 'Errors only' },
-	'server.listen': { all: 'Every network connection', local: 'This computer only' }
+	'server.listen': { all: 'Every network connection', local: 'This computer only' },
+	'syslog.protocol': { udp: 'UDP', tcp: 'TCP', tls: 'TLS (TCP with TLS)' },
+	'syslog.min_level': { debug: 'Everything', info: 'Normal and above', warn: 'Warnings and errors', error: 'Errors only' }
 };
 
 /**

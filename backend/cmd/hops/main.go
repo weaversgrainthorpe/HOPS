@@ -25,6 +25,7 @@ import (
 	"github.com/weaversgrainthorpe/HOPS/internal/safemode"
 	"github.com/weaversgrainthorpe/HOPS/internal/settings"
 	"github.com/weaversgrainthorpe/HOPS/internal/status"
+	"github.com/weaversgrainthorpe/HOPS/internal/syslogsend"
 	"github.com/weaversgrainthorpe/HOPS/internal/updatecheck"
 	"github.com/weaversgrainthorpe/HOPS/internal/version"
 )
@@ -293,6 +294,24 @@ func run() bool {
 		slog.Info("log level updated", "component", "settings", "level", value)
 	})
 
+	// Send logs to the admin's own syslog server: off until turned on in
+	// Settings › Global settings › Send logs to a syslog server; every change
+	// applies at once. The logger hands each record to the sender's bounded
+	// queue (never blocking); the sender logs its own problems locally only.
+	hostname, err := os.Hostname()
+	if err != nil {
+		slog.Warn("cannot read this computer's name; syslog lines carry - as their host name", "component", "syslog", "error", err)
+	}
+	syslogSender := syslogsend.New(hostname)
+	syslogSender.Apply(api.SyslogConfig(settingsSvc))
+	syslogSender.Start()
+	logbuf.Shared().SetSink(syslogSender.Enqueue)
+	defer syslogSender.Stop()
+	defer logbuf.Shared().SetSink(nil)
+	for _, key := range api.SyslogKeys {
+		settingsSvc.Subscribe(key, func(string) { syslogSender.Apply(api.SyslogConfig(settingsSvc)) })
+	}
+
 	// Initialize auth service
 	authService := auth.NewService(db)
 
@@ -331,6 +350,7 @@ func run() bool {
 	apiRouter, router := api.NewRouter(db, authService, cfg, settingsSvc, startTime, discoveryStore, discoveryOrch, migration)
 	apiRouter.SetSampleAddProblem(sampleAddErr)
 	apiRouter.SetStatusHealth(statusChecker.Health)
+	apiRouter.SetSyslog(syslogSender)
 	apiRouter.SetLinkScanner(statusChecker)
 	// About HOPS: the latest release on GitHub (Settings › Global settings › Server can turn it off).
 	apiRouter.SetVersionCheckClient(updatecheck.DefaultClient())

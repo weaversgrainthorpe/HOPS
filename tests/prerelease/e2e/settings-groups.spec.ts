@@ -9,6 +9,7 @@ import { setSetting } from '../helpers';
 
 const GROUPS = [
   { id: 'server', label: 'Server' },
+  { id: 'syslog', label: 'Send logs to a syslog server' },
   { id: 'sign-in-security', label: 'Sign-in & security' },
   { id: 'look-motion', label: 'Look & motion' },
   { id: 'uploads', label: 'Uploads' },
@@ -193,7 +194,24 @@ test.describe('every global setting still saves', () => {
         await expect(row.getByRole('button', { name: 'Save', exact: true })).toHaveCount(0);
         continue;
       }
-      if (s.type === 'bool') {
+      if (s.key === 'syslog.enabled' || s.type === 'pem') {
+        // Sending can't be turned on without a server, and a certificate must be one: each refusal is
+        // said under the control and nothing is saved (Task 128). Discard puts the row back.
+        if (s.type === 'pem') await input.fill('not a certificate');
+        else await input.click();
+        await row.getByRole('button', { name: 'Save', exact: true }).click();
+        await expect(row.locator('.field-error'), s.key).toContainText(
+          s.type === 'pem' ? "That isn't a certificate." : "Type the server's name or address in Server and save it first."
+        );
+        await row.getByRole('button', { name: 'Discard', exact: true }).click();
+        const kept: Def[] = (await (await page.request.get('/api/settings')).json()).settings;
+        expect(kept.find((x) => x.key === s.key)!.value, s.key).toBe(s.value);
+        continue;
+      }
+      if (s.type === 'host') {
+        want = s.value === '192.168.1.5' ? '192.168.1.6' : '192.168.1.5';
+        await input.fill(want);
+      } else if (s.type === 'bool') {
         want = s.value === 'true' ? 'false' : 'true';
         await input.click();
       } else if (s.enum && s.enum.length) {

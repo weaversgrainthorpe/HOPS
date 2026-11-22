@@ -94,6 +94,7 @@ type Router struct {
 	iconFilesMu      sync.Mutex           // an icon file and its icons row are written together under it (icons_adopt.go)
 	iconAdopt        adoptState           // icon files that couldn't be added to the library (icons_adopt.go)
 	statusHealth     func() status.Health // the status checker's own state (status_notices.go); nil until SetStatusHealth
+	syslog           syslogSender         // the syslog sender (syslog.go); nil until SetSyslog
 	csrfKeyMu        sync.Mutex           // guards csrfKey
 	csrfKey          []byte               // the HMAC key binding CSRF tokens to sessions, loaded once (csrf.go)
 	helperStore      *helpers.Store       // computers paired with the HOPS helper (helpers_link.go)
@@ -583,6 +584,8 @@ func (r *Router) setupRoutes() {
 
 	// Recent log lines (admin-only, GET only): Settings › Logs.
 	r.handle("/api/logs", r.protected(r.handleLogs))
+	// Send a test line to the saved syslog server (admin, POST): Settings › Global settings.
+	r.handle("/api/syslog/test", r.protected(r.handleSyslogTest))
 
 	// Dead-link report (admin-only, GET only): Settings › Dashboards.
 	r.handle("/api/dead-links", r.protected(r.handleDeadLinks))

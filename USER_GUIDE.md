@@ -3451,6 +3451,60 @@ recorded), the same as the text file's `#` lines. Passwords, sign-in
 cookies, tokens and other secrets are hidden in both files, as on the page,
 including a password or token written inside a web address.
 
+#### Send logs to a syslog server
+
+If you collect logs in one place (OPNsense, pfSense, a Synology NAS,
+rsyslog, Graylog…), HOPS can send its log there too. It is **off** until you
+turn it on, and HOPS sends only to the server you type; nothing else ever
+receives your log.
+
+1. Open **Settings › Global settings › Send logs to a syslog server**
+   (just below Server).
+2. **Server:** type the syslog server's address, for example `192.168.1.5`,
+   or its name. Press **Save** on the row.
+3. **Port** and **Protocol:** choose what your server listens on and press
+   **Save** on each row:
+   - **UDP** (usually port 514) is what most servers take, but UDP can't
+     tell whether a line arrived: if the server is down or a firewall drops
+     it, the line is lost and HOPS can't know.
+   - **TCP** (usually port 514) tells HOPS when the server can't be
+     reached. HOPS says so and keeps up to 1,000 lines waiting until it can
+     (older ones are dropped and counted).
+   - **TLS** (usually port 6514) is TCP, encrypted. HOPS checks the
+     server's certificate. Most homelab servers have their own certificate,
+     which this computer doesn't trust yet: paste it into **Server
+     certificate** (from `-----BEGIN CERTIFICATE-----` to
+     `-----END CERTIFICATE-----`) and press **Save**. Get it from the
+     server's own settings (OPNsense: **System › Trust › Certificates**,
+     export the certificate), or on any computer run
+     `openssl s_client -connect your-server:6514 -showcerts` and copy the
+     first certificate. Never paste a private key; HOPS refuses one. There
+     is no way to switch the check off.
+4. **Lowest level to send:** *Normal and above* suits most people. HOPS
+   only sends lines it records (**Server › How much HOPS writes to its
+   log**), so a lower choice here sends nothing more.
+5. Press **Send a test line**. It sends one line to the saved server, even
+   while **Send logs** is off, and says what happened: *Sent a test line to
+   192.168.1.5:514 (TCP)*, or exactly why not, for example *Couldn't connect
+   to 192.168.1.5:514: connection refused.* Look for "HOPS test line" on
+   your syslog server.
+6. Tick **Send logs** and press **Save**. Changes apply at once; there is
+   no need to restart HOPS.
+
+Each line is standard syslog (RFC 5424) from the app `hops` with this
+computer's name, its level as the syslog severity, and the line's details
+as `key=value`, the same as Settings › Logs shows. TCP and TLS use the
+usual octet-counted framing. Secrets are never sent.
+
+**Settings › Logs** says how sending is going, for example *Sending to
+192.168.1.5:514 (TLS). Last sent 05:52:24.* When HOPS can't send, it says
+since when and why (*Can't reach 192.168.1.5:514 since 05:40 (connection
+refused). 120 lines waiting, 35 dropped.*), and a warning shows at the top
+of Settings until it works again. HOPS keeps trying by itself.
+
+Backups keep these settings, including the pasted certificate (a
+certificate is public). Dashboard exports don't include them.
+
 ### Newer versions
 
 **About HOPS** (the ⓘ button in the top bar, signed in) says, under the

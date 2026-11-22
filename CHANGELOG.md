@@ -401,9 +401,13 @@ background picker and message in HOPS look and read the same.
   its unsaved changes. Restore and factory reset are refused, with the
   reason, while a dashboard is being edited.
 - **Logs for your log tools.** Settings › Logs › **Download JSON Lines**
-  saves the lines as JSON Lines (one JSON object per line). Secrets are
-  hidden in every log line, now including a password or token inside a web
-  address.
+  saves the lines as JSON Lines, and **Send logs to a syslog server**
+  (Settings › Global settings, off until you turn it on) sends them to your
+  own syslog server over UDP, TCP or TLS, checking a TLS server's
+  certificate (paste your own server's certificate to trust it). **Send a
+  test line** says whether it worked, and Settings › Logs says how sending
+  is going. Secrets are never sent or saved, including a password or token
+  inside a web address.
 - **Restart HOPS** (Settings › Global settings) lists the saved settings it
   will put in use, restarts, and tells you whether everything you saved is
   now in use. **Other ways to restart HOPS** gives the command for the way

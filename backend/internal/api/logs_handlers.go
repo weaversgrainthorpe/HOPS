@@ -58,7 +58,7 @@ func (r *Router) handleLogs(w http.ResponseWriter, req *http.Request) {
 	}
 
 	w.Header().Set("Cache-Control", "no-store")
-	writeJSON(w, map[string]interface{}{
+	resp := map[string]interface{}{
 		"startedAt": snap.StartedAt,
 		"fetchedAt": time.Now(),
 		"capacity":  snap.Capacity,
@@ -67,5 +67,10 @@ func (r *Router) handleLogs(w http.ResponseWriter, req *http.Request) {
 		"matching":  len(matching),
 		"level":     logbuf.LevelName(logbuf.Level()),
 		"records":   out,
-	})
+	}
+	// Sending to a syslog server, when it is on (syslog.go).
+	if st := r.syslogStatusJSON(); st != nil {
+		resp["syslog"] = st
+	}
+	writeJSON(w, resp)
 }

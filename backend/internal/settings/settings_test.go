@@ -10,6 +10,8 @@ import (
 	"testing"
 
 	_ "modernc.org/sqlite"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/syslogsend"
 )
 
 // newTestService opens an in-memory SQLite DB, creates the app_settings
@@ -52,6 +54,7 @@ func TestEveryKeyHasADefinition(t *testing.T) {
 		KeyHTTPWriteTimeoutSeconds, KeyHTTPIdleTimeoutSeconds,
 		KeyDiscoveryMaxParallelProbes, KeyDiscoveryPerHostTimeoutSecs, KeyDiscoveryMaxScanMinutes,
 		KeyFoldersAnimatedBackgrounds, KeyDisplayAnimations, KeyDisplaySignedOutButtons, KeyDisplayStickyBars, KeyDisplayDateStyle, KeyBackupKeepCount, KeyBackupKeepDays, KeyBackupMaxCount,
+		KeySyslogEnabled, KeySyslogServer, KeySyslogPort, KeySyslogProtocol, KeySyslogMinLevel, KeySyslogCertificate,
 	}
 	for _, k := range keys {
 		if _, ok := defByKey[k]; !ok {
@@ -941,5 +944,53 @@ func TestUnknownStoredChoiceUsesDefaultAndIsReported(t *testing.T) {
 	}
 	if _, ok := s.Adjustments()[KeyDisplayDateStyle]; ok {
 		t.Error("after a save the adjustment must go")
+	}
+}
+
+// Task 128: sending logs to a syslog server is off by default, never on
+// without a server, and its fields are checked.
+func TestSyslogSettings(t *testing.T) {
+	if d := defByKey[KeySyslogProtocol]; strings.Join(d.Enum, ",") != strings.Join([]string{syslogsend.ProtoUDP, syslogsend.ProtoTCP, syslogsend.ProtoTLS}, ",") {
+		t.Fatalf("protocol choices %v differ from the sender's", d.Enum)
+	}
+	s := newTestService(t)
+	if s.GetBool(KeySyslogEnabled) || s.Get(KeySyslogServer) != "" || s.GetInt(KeySyslogPort) != 514 ||
+		s.Get(KeySyslogProtocol) != "udp" || s.Get(KeySyslogMinLevel) != "info" || s.Get(KeySyslogCertificate) != "" {
+		t.Fatalf("defaults: %v", s.All())
+	}
+	if err := s.Set(KeySyslogEnabled, "true"); err == nil || !strings.Contains(err.Error(), "Type the server's name or address") {
+		t.Fatalf("on without a server: %v", err)
+	}
+	for _, port := range []string{"0", "65536", "-1", "x"} {
+		if err := s.Set(KeySyslogPort, port); err == nil {
+			t.Errorf("port %q accepted", port)
+		}
+	}
+	for _, bad := range []string{"udp://192.168.1.5", "192.168.1.5:514", " 192.168.1.5", "two words"} {
+		if err := s.Set(KeySyslogServer, bad); err == nil {
+			t.Errorf("server %q accepted", bad)
+		}
+	}
+	if err := s.Set(KeySyslogProtocol, "TLS"); err == nil {
+		t.Error("protocol must be one of the choices exactly")
+	}
+	if err := s.Set(KeySyslogCertificate, "-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----\n"); err == nil ||
+		!strings.Contains(err.Error(), "private key") {
+		t.Errorf("a private key was accepted: %v", err)
+	}
+	if err := s.Set(KeySyslogServer, "192.168.1.5"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Set(KeySyslogEnabled, "true"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Set(KeySyslogServer, ""); err == nil || !strings.Contains(err.Error(), "Turn \"Send logs\" off first") {
+		t.Fatalf("server cleared while on: %v", err)
+	}
+	if err := s.Set(KeySyslogEnabled, "false"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Set(KeySyslogServer, ""); err != nil {
+		t.Fatalf("server cleared while off: %v", err)
 	}
 }

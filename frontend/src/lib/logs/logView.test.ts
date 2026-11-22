@@ -12,6 +12,7 @@ import {
 	jsonLine,
 	logJsonLines,
 	jsonlFilename,
+	syslogLine,
 	type LogsResponse
 } from './logView';
 import { isoStamp } from '$lib/utils/dateTime';
@@ -180,5 +181,37 @@ describe('JSON Lines (Download JSON Lines)', () => {
 	});
 	it('the file name says what it is', () => {
 		expect(jsonlFilename(new Date(2026, 10, 22, 5, 44, 0))).toBe('hops-log-2026-11-22-054400.jsonl');
+	});
+});
+
+describe('syslogLine (Settings › Logs, sending to a syslog server)', () => {
+	const when = (iso: string) => `@${iso.slice(11, 19)}`;
+	it('sending: where, how and when last sent', () => {
+		expect(syslogLine({ target: '192.168.1.5:514', protocol: 'tls', waiting: 0, dropped: 0, lastSentAt: '2026-11-22T05:52:24Z' }, when)).toEqual({
+			failing: false,
+			text: 'Sending to 192.168.1.5:514 (TLS). Last sent @05:52:24.'
+		});
+	});
+	it('UDP says it cannot confirm; nothing sent yet says so; earlier drops are said', () => {
+		const l = syslogLine({ target: '192.168.1.5:514', protocol: 'udp', waiting: 0, dropped: 1 }, when);
+		expect(l.text).toBe("Sending to 192.168.1.5:514 (UDP). Nothing sent yet. 1 line was dropped while HOPS couldn't send. UDP can't tell whether lines arrived.");
+	});
+	it('failing: since when, why, how many wait and were dropped', () => {
+		const l = syslogLine(
+			{ target: '192.168.1.5:514', protocol: 'tcp', waiting: 120, dropped: 35, failingSince: '2026-11-22T05:40:00Z', reason: 'connection refused', detail: "Couldn't connect to 192.168.1.5:514: connection refused." },
+			when
+		);
+		expect(l).toEqual({ failing: true, text: "Can't reach 192.168.1.5:514 since @05:40:00 (connection refused). 120 lines waiting, 35 dropped. HOPS keeps trying." });
+	});
+	it('a failure with more to say (what to do) keeps its sentence', () => {
+		const detail = 'Connected to 192.168.1.5:6514, but HOPS doesn\'t trust its certificate: it isn\'t signed by anyone this computer trusts. Paste the server\'s certificate in Server certificate to trust it.';
+		const l = syslogLine({ target: '192.168.1.5:6514', protocol: 'tls', waiting: 1, dropped: 0, failingSince: '2026-11-22T05:40:00Z', reason: "its certificate isn't trusted", detail }, when);
+		expect(l.text).toBe("Can't reach 192.168.1.5:6514 since @05:40:00 (its certificate isn't trusted). 1 line waiting. HOPS keeps trying.");
+		expect(l.detail).toBe(detail);
+	});
+	it('the answer is checked: an unreadable syslog block is an error, never ignored', () => {
+		expect(() => parseLogsResponse({ ...resp(), syslog: { target: 1 } })).toThrow();
+		expect(parseLogsResponse({ ...resp(), syslog: { target: 'a:514', protocol: 'udp', waiting: 0, dropped: 0 } }).syslog?.target).toBe('a:514');
+		expect(parseLogsResponse(resp()).syslog).toBeUndefined();
 	});
 });

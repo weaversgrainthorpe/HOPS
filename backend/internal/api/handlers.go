@@ -199,6 +199,9 @@ func (r *Router) attachNotices(w http.ResponseWriter, req *http.Request, stored 
 		adminNotices = append(adminNotices, n)
 	}
 	adminNotices = append(adminNotices, r.statusNotices(time.Now())...)
+	if n, ok := r.syslogNotice(); ok {
+		adminNotices = append(adminNotices, n)
+	}
 	if len(adminNotices) > 0 {
 		// Admin-only content: never stored by the service worker (which
 		// skips no-store responses). loadPublicView set Vary: Cookie.

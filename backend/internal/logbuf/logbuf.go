@@ -22,6 +22,7 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -66,6 +67,9 @@ type Record struct {
 // AtLeast reports whether the record's level is at or above min.
 func (r Record) AtLeast(min slog.Level) bool { return r.level >= min }
 
+// SlogLevel is the record's level as slog has it.
+func (r Record) SlogLevel() slog.Level { return r.level }
+
 // Buffer is a fixed-capacity ring of the most recent records.
 type Buffer struct {
 	mu        sync.Mutex
@@ -74,6 +78,38 @@ type Buffer struct {
 	capacity  int
 	dropped   uint64
 	startedAt time.Time
+	// sink, when set, gets a copy of every record after it is buffered (the
+	// syslog sender). It must not block.
+	sink atomic.Pointer[func(Record)]
+}
+
+// SetSink makes fn receive every record from now on (nil stops it). fn is
+// called on the logging goroutine, so it must return at once (queue, never
+// send). Records logged with a LocalOnly context never reach it.
+func (b *Buffer) SetSink(fn func(Record)) {
+	if fn == nil {
+		b.sink.Store(nil)
+		return
+	}
+	b.sink.Store(&fn)
+}
+
+// localOnlyKey marks a context whose records stay on this computer.
+type localOnlyKey struct{}
+
+// LocalOnly returns a context whose records go to stderr and the buffer but
+// never to the sink. The syslog sender logs its own problems this way, so it
+// can never send (or loop on) its own errors.
+func LocalOnly(ctx context.Context) context.Context {
+	return context.WithValue(ctx, localOnlyKey{}, true)
+}
+
+func isLocalOnly(ctx context.Context) bool {
+	if ctx == nil {
+		return false
+	}
+	v, _ := ctx.Value(localOnlyKey{}).(bool)
+	return v
 }
 
 // New returns an empty buffer holding at most capacity records.
@@ -353,6 +389,9 @@ func (h *handler) Handle(ctx context.Context, r slog.Record) error {
 	msg := capValue(message)
 	rec := Record{Time: t, Level: LevelName(r.Level), Message: msg, Attrs: capRecord(msg, attrs), level: r.Level}
 	h.buf.add(rec)
+	if fn := h.buf.sink.Load(); fn != nil && !isLocalOnly(ctx) {
+		(*fn)(rec)
+	}
 	return h.inner.Handle(ctx, red)
 }
 

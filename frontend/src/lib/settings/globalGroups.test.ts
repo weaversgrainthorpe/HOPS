@@ -11,6 +11,7 @@ describe('global settings grouping table', () => {
 	it('is the settings table, in order', () => {
 		expect(GLOBAL_SETTING_GROUPS.map((g) => [g.id, g.label])).toEqual([
 			['server', 'Server'],
+			['syslog', 'Send logs to a syslog server'],
 			['sign-in-security', 'Sign-in & security'],
 			['look-motion', 'Look & motion'],
 			['uploads', 'Uploads'],
@@ -21,6 +22,10 @@ describe('global settings grouping table', () => {
 			['advanced', 'Advanced']
 		]);
 		const keysOf = (id: string) => GLOBAL_SETTING_GROUPS.find((g) => g.id === id)!.keys;
+		// Task 128: next to the log level, On/Off first and the certificate (TLS only) last.
+		expect(keysOf('syslog')).toEqual([
+			'syslog.enabled', 'syslog.server', 'syslog.port', 'syslog.protocol', 'syslog.min_level', 'syslog.tls_certificate'
+		]);
 		expect(keysOf('sign-in-security')).toEqual([
 			'auth.session_lifetime_hours', 'auth.session_idle_hours', 'auth.login_rate_limit_per_min', 'proxy.trusted_cidrs'
 		]);
@@ -150,8 +155,9 @@ describe('one name for each setting', () => {
 	const consts = new Map([...goSrc.matchAll(/^\s*(\w+)\s*=\s*"([^"]*)"/gm)].map((m) => [m[1], m[2]]));
 	const val = (t: string) => (t.startsWith('"') ? t.slice(1, -1) : consts.get(t) ?? t);
 	it('every server setting with a list has words for each of its choices', () => {
-		const lists = [...goSrc.matchAll(/Key: (\w+), Type: "(?:enum|log_level)"[\s\S]*?Enum: \[\]string\{([^}]*)\}/g)];
-		expect(lists.length).toBeGreaterThanOrEqual(3);
+		// Within one definition only (never running on into the next one's list), whatever gofmt's alignment.
+		const lists = [...goSrc.matchAll(/Key: (\w+), Type: "(?:enum|log_level)"(?:(?!Key: )[\s\S])*?Enum:\s*\[\]string\{([^}]*)\}/g)];
+		expect(lists.length).toBeGreaterThanOrEqual(6);
 		for (const [, keyConst, enumList] of lists) {
 			const key = val(keyConst);
 			for (const v of enumList.split(',').map((x) => val(x.trim()))) {

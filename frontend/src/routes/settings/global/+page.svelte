@@ -13,7 +13,7 @@
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import { toast } from '$lib/stores/toast';
   import { confirm } from '$lib/stores/confirmModal';
-  import { listSettings, restartHops, type SettingDef, type SettingsRuntime } from '$lib/utils/api';
+  import { listSettings, restartHops, sendSyslogTestLine, type SettingDef, type SettingsRuntime } from '$lib/utils/api';
   import { saveGlobalSetting, settingsReturn } from '$lib/stores/config';
   import { bytesToMBText, formatMB, parseMBInput } from '$lib/utils/uploadLimits';
   import { splitHours, parseHoursDays, formatHours, type HourUnit } from '$lib/utils/hoursDays';
@@ -426,7 +426,34 @@
   // The plain number input: every type without its own control (below).
   function usesNumberInput(s: SettingDef): boolean {
     if ((s.type === 'log_level' || s.type === 'enum') && s.enum) return false;
-    return s.type !== 'bool' && s.type !== 'cidr_list' && s.type !== 'bytes';
+    return s.type !== 'bool' && s.type !== 'cidr_list' && s.type !== 'bytes' && !isText(s);
+  }
+  /** A setting typed as text: a server name (host) or pasted certificates (pem). Empty means none. */
+  const isText = (s: SettingDef) => s.type === 'host' || s.type === 'pem';
+
+  // --- Send logs to a syslog server: Send a test line (to the SAVED settings) ---
+  const SYSLOG_GROUP = 'syslog';
+  let testing = $state(false);
+  let testResult = $state<{ ok: boolean; text: string } | null>(null);
+  // A test goes to what is saved: with an unsaved change in the group, Save it first (said by the button).
+  let syslogEdited = $derived(settings.some((s) => s.key.startsWith('syslog.') && edited(s)));
+  async function sendTestLine() {
+    testing = true;
+    testResult = null;
+    try {
+      testResult = await sendSyslogTestLine();
+    } catch (e) {
+      testResult = { ok: false, text: `Couldn't send a test line: ${errorReasonInline(e)}.` };
+    } finally {
+      testing = false;
+    }
+  }
+  /** TLS chosen with the plain syslog port still typed: say where TLS servers usually listen. */
+  function tlsPortNote(s: SettingDef): string {
+    if (s.key !== 'syslog.port') return '';
+    return drafts['syslog.protocol'] === 'tls' && String(drafts['syslog.port']) === '514'
+      ? 'You chose TLS: syslog servers usually take TLS on port 6514, not 514.'
+      : '';
   }
 
   /** A fixed unit shown after the box ("hours", "backups"), or undefined for a setting without one. */
@@ -745,6 +772,11 @@
                   <Icon icon="mdi:information-outline" width="16" /> {REDUCED_MOTION_NOTE}
                 </p>
               {/if}
+              {#if tlsPortNote(s)}
+                <p class="setting-note" role="status" data-testid="syslog-tls-port-note">
+                  <Icon icon="mdi:information-outline" width="16" /> {tlsPortNote(s)}
+                </p>
+              {/if}
               {#if s.pendingRestart && s.inUse !== undefined}
                 <p class="setting-note pending-note" role="status" data-testid={`pending-${s.key}`}>
                   Saved. HOPS still uses {inUseText(s)} until it restarts.
@@ -762,7 +794,7 @@
                   <span class="meta-defaults">Default <code>{optionLabel(s, s.default)}</code></span>
                 {:else if s.type === 'bool'}
                   <span class="meta-defaults">Default <code>{boolWord(s.default === 'true')}</code></span>
-                {:else if s.type === 'cidr_list'}
+                {:else if s.type === 'cidr_list' || isText(s)}
                   <span class="meta-defaults">Default <code>none</code></span>
                 {:else}
                   <span class="meta-defaults">Default <code>{s.default}</code>{#if s.max} · can be set from {s.min || 0} to {s.max}{/if}</span>
@@ -858,6 +890,26 @@
                     <p class="field-error" role="alert">{cidrInputErrors[s.key]}</p>
                   {/if}
                 </div>
+              {:else if s.type === 'host'}
+                <input
+                  id={`setting-${s.key}`}
+                  class="text-setting"
+                  type="text"
+                  autocomplete="off"
+                  spellcheck="false"
+                  placeholder="e.g. 192.168.1.5"
+                  bind:value={drafts[s.key]}
+                />
+              {:else if s.type === 'pem'}
+                <textarea
+                  id={`setting-${s.key}`}
+                  class="pem-setting"
+                  rows="5"
+                  spellcheck="false"
+                  autocomplete="off"
+                  placeholder="e.g. -----BEGIN CERTIFICATE----- …"
+                  bind:value={drafts[s.key]}
+                ></textarea>
               {:else if s.type === 'bytes'}
                 <AmountField id={`setting-${s.key}`} decimal unit="MB" bind:value={drafts[s.key]} />
                 {#if s.adjustedFrom !== undefined}
@@ -894,6 +946,27 @@
           </SettingRow>
         {/each}
       </div>
+      {#if g.id === SYSLOG_GROUP}
+        <!-- Send a test line: to the saved Server, Port and Protocol, with what happened in words. -->
+        <div class="syslog-test" data-testid="syslog-test">
+          <Button variant="secondary" size="small" icon="mdi:send" onclick={sendTestLine} loading={testing} disabled={syslogEdited}>Send a test line</Button>
+          <p class="muted test-hint">
+            {#if syslogEdited}
+              Save your changes above first: the test line goes to what is saved.
+            {:else}
+              Sends one line to the saved server now, even while Send logs is Off. With UDP, HOPS can't tell whether it
+              arrived: look for "HOPS test line" on your syslog server.
+            {/if}
+          </p>
+          {#if testResult}
+            {#if testResult.ok}
+              <p role="status" class="alert-success" data-testid="syslog-test-result">{testResult.text}</p>
+            {:else}
+              <p role="alert" class="alert-error" data-testid="syslog-test-result">{testResult.text}</p>
+            {/if}
+          {/if}
+        </div>
+      {/if}
       {/if}
     </section>
   {/each}
@@ -993,6 +1066,31 @@
     flex: 1 1 13rem;
     min-width: 0;
     font-family: var(--font-mono);
+  }
+
+  /* Text settings: a server name, pasted certificates (monospace, full width of the control column). */
+  .text-setting,
+  .pem-setting {
+    width: 100%;
+    min-width: 0;
+    font-family: var(--font-mono);
+  }
+  .pem-setting {
+    resize: vertical;
+    line-height: 1.4;
+  }
+
+  /* Send a test line: under the group's rows. */
+  .syslog-test {
+    margin-top: 0.75rem;
+  }
+  .syslog-test .test-hint {
+    margin: 0.4rem 0 0;
+    font-size: var(--font-small);
+  }
+  .syslog-test [role='status'],
+  .syslog-test [role='alert'] {
+    margin: 0.5rem 0 0;
   }
 
   /* Stored limits adjusted on load: what changed, until each is saved. */

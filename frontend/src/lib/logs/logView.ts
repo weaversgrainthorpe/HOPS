@@ -5,6 +5,8 @@
  */
 import { formatDate, formatTimeOrDateTime, isoStamp, type DateStyle } from '$lib/utils/dateTime';
 import { downloadName } from '$lib/utils/download';
+import { formatCount } from '$lib/utils/formatCount';
+import { NO_REASON_SHORT } from '$lib/utils/errors';
 
 export type LogLevel = 'error' | 'warn' | 'info' | 'debug';
 export type LineLimit = 100 | 500 | 1000 | 'all';
@@ -35,6 +37,17 @@ export interface LogRecord {
 	message: string;
 	attrs: LogAttr[];
 }
+/** Sending to the admin's syslog server, when it is on (absent when off). */
+export interface SyslogStatus {
+	target: string;
+	protocol: string;
+	waiting: number;
+	dropped: number;
+	lastSentAt?: string;
+	failingSince?: string;
+	reason?: string;
+	detail?: string;
+}
 export interface LogsResponse {
 	startedAt: string;
 	fetchedAt: string;
@@ -44,6 +57,7 @@ export interface LogsResponse {
 	matching: number;
 	level: LogLevel;
 	records: LogRecord[];
+	syslog?: SyslogStatus;
 }
 
 const UNREADABLE = "HOPS sent log lines this page can't read. Reload the page.";
@@ -79,6 +93,20 @@ export function parseLogsResponse(raw: unknown): LogsResponse {
 		level: r.level,
 		records
 	};
+	if (r.syslog !== undefined && r.syslog !== null) out.syslog = parseSyslog(r.syslog);
+	return out;
+}
+
+function parseSyslog(raw: unknown): SyslogStatus {
+	const s = raw as Record<string, unknown> | null;
+	if (!s || typeof s !== 'object' || !isStr(s.target) || !isStr(s.protocol) || !isNum(s.waiting) || !isNum(s.dropped)) throw new Error(UNREADABLE);
+	const out: SyslogStatus = { target: s.target, protocol: s.protocol, waiting: s.waiting, dropped: s.dropped };
+	for (const k of ['lastSentAt', 'failingSince', 'reason', 'detail'] as const) {
+		const v = s[k];
+		if (v === undefined) continue;
+		if (!isStr(v)) throw new Error(UNREADABLE);
+		out[k] = v;
+	}
 	return out;
 }
 
@@ -219,4 +247,39 @@ export function logJsonLines(r: LogsResponse, filter: LogLevel): string {
 /** hops-log-<date>-<time>.jsonl: the one download name rule, with the time. */
 export function jsonlFilename(now: Date = new Date()): string {
 	return downloadName('log', 'jsonl', { time: true, now });
+}
+
+// ---- Sending to a syslog server ----
+
+export const SYSLOG_SETTINGS_LINK = { href: '/settings/global#syslog', label: 'Settings › Global settings › Send logs to a syslog server' };
+
+export interface SyslogLine {
+	failing: boolean;
+	/** The state in a sentence or two. */
+	text: string;
+	/** The failure in a sentence with what to do, when it says more than text. */
+	detail?: string;
+}
+
+const protoName = (p: string) => p.toUpperCase();
+const linesWord = (n: number) => `${formatCount(n)} ${n === 1 ? 'line' : 'lines'}`;
+
+/**
+ * The sender's state on Settings › Logs: "Sending to 192.168.1.5:514 (TLS). Last sent 05:52:24." or
+ * "Can't reach 192.168.1.5:514 since 05:40 (connection refused). 120 lines waiting, 35 dropped."
+ */
+export function syslogLine(st: SyslogStatus, when: When): SyslogLine {
+	if (st.failingSince) {
+		const reason = st.reason || NO_REASON_SHORT;
+		let text = `Can't reach ${st.target} since ${when(st.failingSince)} (${reason}). ${linesWord(st.waiting)} waiting`;
+		text += st.dropped > 0 ? `, ${formatCount(st.dropped)} dropped.` : '.';
+		text += ' HOPS keeps trying.';
+		const plain = `Couldn't connect to ${st.target}: ${reason}.`;
+		return { failing: true, text, ...(st.detail && st.detail !== plain ? { detail: st.detail } : {}) };
+	}
+	let text = `Sending to ${st.target} (${protoName(st.protocol)}). `;
+	text += st.lastSentAt ? `Last sent ${when(st.lastSentAt)}.` : 'Nothing sent yet.';
+	if (st.dropped > 0) text += ` ${linesWord(st.dropped)} ${st.dropped === 1 ? 'was' : 'were'} dropped while HOPS couldn't send.`;
+	if (st.protocol === 'udp') text += " UDP can't tell whether lines arrived.";
+	return { failing: false, text };
 }

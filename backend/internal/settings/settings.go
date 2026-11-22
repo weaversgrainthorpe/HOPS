@@ -22,6 +22,8 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+
+	"github.com/weaversgrainthorpe/HOPS/internal/syslogsend"
 )
 
 // Definition describes a single setting's contract — its key, type, default,
@@ -35,7 +37,8 @@ type Definition struct {
 
 	// Type is a hint used by the API and frontend to render the right input.
 	// One of: "int", "duration_seconds", "duration_minutes", "duration_hours",
-	// "bytes", "log_level", "enum", "cidr_list", "bool".
+	// "bytes", "log_level", "enum", "cidr_list", "bool", "host" (a server
+	// name or address, may be empty), "pem" (pasted certificates, may be empty).
 	Type string
 
 	// Default is the seeded value used when no row exists for this key.
@@ -130,6 +133,12 @@ const (
 	KeyBackupKeepCount              = "backup.keep_count"
 	KeyBackupKeepDays               = "backup.keep_days"
 	KeyBackupMaxCount               = "backup.max_count"
+	KeySyslogEnabled                = "syslog.enabled"
+	KeySyslogServer                 = "syslog.server"
+	KeySyslogPort                   = "syslog.port"
+	KeySyslogProtocol               = "syslog.protocol"
+	KeySyslogMinLevel               = "syslog.min_level"
+	KeySyslogCertificate            = "syslog.tls_certificate"
 )
 
 // Definitions is the authoritative list of every setting HOPS exposes. Each
@@ -353,6 +362,47 @@ var Definitions = []Definition{
 		Key: KeyDisplayDateStyle, Type: "enum", Default: DateStyleNamed,
 		Enum:        []string{DateStyleNamed, DateStyleNumeric, DateStyleISO, DateStyleUS},
 		Description: "How every date and time in HOPS looks, for everyone, each shown in the viewer's own time zone.",
+	},
+	// Send logs to a syslog server (Task 128): off by default; HOPS sends only
+	// to the server typed here (internal/syslogsend). Every change applies at
+	// once (main subscribes to each key).
+	{
+		Key: KeySyslogEnabled, Type: "bool", Default: "false",
+		Description: "On: HOPS also sends each log line to your own syslog server (Server, below), as well as keeping it in " +
+			"Settings › Logs. Off: HOPS sends its log nowhere. Passwords and other secrets are never sent. Settings › Logs " +
+			"shows whether sending works.",
+	},
+	{
+		Key: KeySyslogServer, Type: "host", Default: "",
+		Description: "Your syslog server's name or address, e.g. 192.168.1.5 or syslog.example.lan (OPNsense or pfSense: the " +
+			"firewall's own address). HOPS sends only to this server.",
+	},
+	{
+		Key: KeySyslogPort, Type: "int", Default: "514",
+		Description: "The port your syslog server listens on: usually 514 for UDP and TCP, 6514 for TLS.",
+		Min:         1, Max: 65535,
+	},
+	{
+		// The same values as syslogsend.ProtoUDP/TCP/TLS (TestSyslogSettings checks).
+		Key: KeySyslogProtocol, Type: "enum", Default: "udp",
+		Enum: []string{"udp", "tcp", "tls"},
+		Description: "UDP is the usual choice, but it can't tell whether a line arrived: if the server is down, lines are lost " +
+			"and HOPS can't know. TCP: HOPS knows when the server can't be reached, says so, and keeps up to 1,000 lines until it " +
+			"can. TLS: TCP, encrypted, and HOPS checks the server's certificate.",
+	},
+	{
+		Key: KeySyslogMinLevel, Type: "enum", Default: "info",
+		Enum: []string{"debug", "info", "warn", "error"},
+		Description: "The least important lines to send. HOPS only sends lines it records (How much HOPS writes to its log, " +
+			"under Server), so a lower choice here sends nothing more.",
+	},
+	{
+		Key: KeySyslogCertificate, Type: "pem", Default: "",
+		Description: "Only for TLS, when your server's certificate isn't signed by an authority this computer already trusts " +
+			"(true of most homelab servers): paste the server's certificate, from -----BEGIN CERTIFICATE----- to " +
+			"-----END CERTIFICATE-----. Get it from the server's own settings (OPNsense: System › Trust › Certificates, export " +
+			"the certificate), or on any computer run openssl s_client -connect your-server:6514 -showcerts and copy the first " +
+			"certificate. Never paste a private key. A certificate is public, so backups include it.",
 	},
 }
 
@@ -673,7 +723,8 @@ func (s *Service) Validate(key, value string) error {
 }
 
 // crossCheck enforces rules between settings: the backup ceiling
-// (backup.max_count) is never below backup.keep_count.
+// (backup.max_count) is never below backup.keep_count, and syslog sending is
+// never on without a server.
 func (s *Service) crossCheck(key, value string) error {
 	v, _ := strconv.Atoi(value) // validate already checked it is an integer
 	switch key {
@@ -684,6 +735,16 @@ func (s *Service) crossCheck(key, value string) error {
 	case KeyBackupKeepCount:
 		if ceiling := s.GetInt(KeyBackupMaxCount); v > ceiling {
 			return fmt.Errorf("\"Always keep the newest\" can't be more than \"Never keep more than\" (%d). Raise that one first.", ceiling)
+		}
+	case KeySyslogEnabled:
+		if value == "true" {
+			if why := syslogsend.CheckEnable(s.Get(KeySyslogServer)); why != "" {
+				return errors.New(why)
+			}
+		}
+	case KeySyslogServer:
+		if value == "" && s.GetBool(KeySyslogEnabled) {
+			return errors.New("Sending is on, so it needs a server. Turn \"Send logs\" off first, or type a server.")
 		}
 	}
 	return nil
@@ -760,6 +821,14 @@ func validate(def Definition, value string) error {
 		// Exact match: no trimming or case folding, so "grid " and "Grid" fail.
 		if !containsString(def.Enum, value) {
 			return errors.New(chooseFromList)
+		}
+	case "host":
+		if err := syslogsend.CheckHost(value); err != nil {
+			return err
+		}
+	case "pem":
+		if _, err := syslogsend.ParseCerts(value); err != nil {
+			return err
 		}
 	case "cidr_list":
 		var list []string
