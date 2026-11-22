@@ -116,6 +116,11 @@ func runFileCheckOn(t *testing.T, o *Orchestrator, store *Store, addrs []FileAdd
 	if _, _, err := store.SaveFileAddresses(addrs); err != nil {
 		t.Fatal(err)
 	}
+	return submitFileCheckAndWait(t, o, store, paths, nil)
+}
+
+func submitFileCheckAndWait(t *testing.T, o *Orchestrator, store *Store, paths []string, fileAddrs []FileAddress) (*Orchestrator, *Store, *Scan, []*Result) {
+	t.Helper()
 	if !o.Reserve() {
 		t.Fatal("scan slot busy")
 	}
@@ -123,7 +128,7 @@ func runFileCheckOn(t *testing.T, o *Orchestrator, store *Store, addrs []FileAdd
 	if _, err := store.CreateScan(id, FileScanCIDR, IntensityFile, "From your file", 0); err != nil {
 		t.Fatal(err)
 	}
-	o.SubmitFileCheck(id, paths)
+	o.SubmitFileCheck(id, paths, fileAddrs)
 	deadline := time.Now().Add(30 * time.Second)
 	for {
 		sc, err := store.GetScan(id)
@@ -837,7 +842,7 @@ func TestFileCheckCountsNotKeptSaidInWarnings(t *testing.T) {
 	}
 	_, _, sc, _ := runFileCheckOn(t, o, store, addrs, nil)
 	want := []string{fileCheckCountsNotKept, "1 address wasn't checked: they aren't on your home network.",
-		"couldn't look up their names", "None of the addresses from your file is on your home network"}
+		"couldn't be looked up, so its addresses weren't", "None of the addresses from your file is on your home network"}
 	got := strings.Join(o.Warnings(sc.ID), "\n")
 	for _, w := range want {
 		if !strings.Contains(got, w) {
@@ -856,5 +861,62 @@ func TestFileCheckNameSaysPort(t *testing.T) {
 	_, _, _, rows := runFileCheckFor(t, []FileAddress{{Scheme: "http", Host: "home_assistant.lan", Port: port}}, nil)
 	if want := fmt.Sprintf("home_assistant (port %d)", port); len(rows) != 1 || rows[0].SuggestedName != want {
 		t.Fatalf("rows = %+v, want named %q", rows, want)
+	}
+}
+
+// Task 136: the counts of a check add up. A file with two addresses on one
+// name that can't be looked up, one that answers, one that isn't on the home
+// network, on top of two addresses remembered from an earlier file.
+func TestFileCheckCountsAddUp(t *testing.T) {
+	port := loopSite(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, "<html><head><title>Home Wiki</title></head><body>notes</body></html>")
+	}))
+	withFakeFileDNS(t, map[string][]string{
+		"old.lan": {"127.0.0.1"}, "new.lan": {"127.0.0.1"}, "out.example.com": {"203.0.113.5"},
+	}, "flaky.example.com", "older-flaky.example.com")
+	earlier := []FileAddress{
+		{Scheme: "http", Host: "old.lan", Port: port},
+		{Scheme: "http", Host: "older-flaky.example.com"},
+	}
+	fromFile := []FileAddress{
+		{Scheme: "http", Host: "new.lan", Port: port},
+		{Scheme: "http", Host: "old.lan", Port: port}, // already remembered
+		{Scheme: "http", Host: "flaky.example.com", Port: 8080},
+		{Scheme: "http", Host: "flaky.example.com", Port: 9090}, // the same name again
+		{Scheme: "https", Host: "out.example.com"},
+	}
+	o, store, _ := newLimitsOrchestrator(t)
+	if _, _, err := store.SaveFileAddresses(earlier); err != nil {
+		t.Fatal(err)
+	}
+	n, notSaved, err := store.SaveFileAddresses(fromFile)
+	if err != nil || n != 4 || notSaved != 0 {
+		t.Fatalf("saved %d new, %d not saved (err %v), want 4, 0", n, notSaved, err)
+	}
+	_, store, sc, _ := submitFileCheckAndWait(t, o, store, nil, fromFile)
+	notes, err := store.FileCheckNotes(sc.ID)
+	if err != nil || notes.Summary == nil {
+		t.Fatalf("notes %+v err %v", notes, err)
+	}
+	s := notes.Summary
+	// Checked: new.lan and old.lan, both from this file; the earlier file's old.lan is the same address.
+	if s.Kept != 2 || s.KeptFromFile != 2 {
+		t.Errorf("kept %d (from this file %d), want 2 and 2", s.Kept, s.KeptFromFile)
+	}
+	// Names that couldn't be looked up: flaky (this file, twice) and older-flaky (earlier).
+	if s.LookupFailed != 2 || s.FileLookupFailed != 1 || s.FileSameName != 1 {
+		t.Errorf("lookup failed %d (this file %d, same name %d), want 2, 1, 1", s.LookupFailed, s.FileLookupFailed, s.FileSameName)
+	}
+	if s.Public != 1 || s.FilePublic != 1 {
+		t.Errorf("public %d (this file %d), want 1, 1", s.Public, s.FilePublic)
+	}
+	// This file's addresses all have a place: kept + skipped (+ same-name) = the file.
+	if got := s.KeptFromFile + s.FilePublic + s.FileLookupFailed + s.FileSameName + s.FileNoAddress + s.FileNotLookedUp; got != len(fromFile) {
+		t.Errorf("this file's counts add up to %d, want %d", got, len(fromFile))
+	}
+	// The count is the list it describes.
+	rows, err := store.FileSitesPage([]string{FileStateLookupFail}, 0, 100)
+	if err != nil || len(rows) != s.LookupFailed {
+		t.Errorf("remembered list holds %d lookup-failed rows (err %v), the summary says %d", len(rows), err, s.LookupFailed)
 	}
 }

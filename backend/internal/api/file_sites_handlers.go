@@ -187,8 +187,8 @@ func (r *Router) handleUploadFileSites(w http.ResponseWriter, req *http.Request)
 	notes := &discovery.FileUploadNotes{FileUploadCounts: discovery.FileUploadCounts{
 		Found: ans.Found, NewCount: n, NmapOther: ans.NmapOther, NotRead: ans.NotRead,
 		NmapSkipped: ans.NmapSkipped, NmapUnread: ans.NmapUnreadable,
-	}, Public: public, NotSaved: notSaved}
-	id, busy, err := r.startFileCheck(req, ex.Paths, notes)
+	}, Public: public, NotSaved: notSaved, AlreadyRemembered: len(home) - n - notSaved}
+	id, busy, err := r.startFileCheck(req, ex.Paths, home, notes)
 	if err != nil {
 		slog.Error("discovery: couldn't start a file check", "component", "discovery", "error", err)
 		writeJSONError(w, plainFailureNext("The addresses were saved, but HOPS couldn't start checking them", err, "Open Addresses HOPS remembers from your file, below, and click "+button+"; if it keeps happening, see Settings › Logs."), http.StatusInternalServerError)
@@ -238,7 +238,7 @@ func (r *Router) fileCheckButton() string {
 //
 // upload: what the upload read from its file (nil on Check again), kept with
 // the check so its results page says it (Task 126).
-func (r *Router) startFileCheck(req *http.Request, paths []string, upload *discovery.FileUploadNotes) (id string, busy bool, err error) {
+func (r *Router) startFileCheck(req *http.Request, paths []string, fileAddrs []discovery.FileAddress, upload *discovery.FileUploadNotes) (id string, busy bool, err error) {
 	if !r.discoveryOrch.Reserve() {
 		return "", true, nil
 	}
@@ -267,7 +267,7 @@ func (r *Router) startFileCheck(req *http.Request, paths []string, upload *disco
 			r.discoveryOrch.AddWarning(id, fileUploadNotesNotKept)
 		}
 	}
-	r.discoveryOrch.SubmitFileCheck(id, paths)
+	r.discoveryOrch.SubmitFileCheck(id, paths, fileAddrs)
 	return id, false, nil
 }
 
@@ -458,7 +458,7 @@ func (r *Router) handleCheckFileSites(w http.ResponseWriter, req *http.Request) 
 		writeJSONError(w, "There are no remembered addresses to check. Upload a file first.", http.StatusBadRequest)
 		return
 	}
-	id, busy, err := r.startFileCheck(req, nil, nil)
+	id, busy, err := r.startFileCheck(req, nil, nil, nil)
 	if err != nil {
 		slog.Error("discovery: couldn't start a file check", "component", "discovery", "error", err)
 		writeJSONError(w, plainFailureNext("Couldn't start the check", err, "Try again; if it keeps happening, see Settings › Logs."), http.StatusInternalServerError)

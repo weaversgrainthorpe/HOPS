@@ -96,10 +96,10 @@ test.describe('Sites from a file', () => {
 		// checked (the info note), and what was skipped (a note linking to Diagnostics).
 		const note = page.getByTestId('file-note');
 		await expect(note).toContainText('Your file had 3 addresses (2 new to HOPS).');
-		await expect(note).toContainText('HOPS checked 2 addresses on your home network: 2 answered.');
+		await expect(note).toContainText('HOPS checked 2 addresses on your home network, all from this file. 2 answered.');
 		// The public IP address is left out before anything is stored (Task 113, F2), and said.
 		const skipped = page.getByTestId('skipped-note');
-		await expect(skipped).toContainText("1 address skipped: it's an internet site, not on your home network. See Discovery › Diagnostics.");
+		await expect(skipped).toContainText("1 of this file's addresses was skipped: it's an internet site, not on your home network. See Discovery › Diagnostics.");
 		await expect(page.locator('body')).not.toContainText('192.0.2.10');
 		// Each row shows the full remembered address (the order is the server's; the set is what matters).
 		const shown = (await page.locator('.file-address').allInnerTexts()).map((t) => t.trim().replace(/\/$/, '')).sort();
@@ -143,7 +143,7 @@ test.describe('Sites from a file', () => {
 			await expect(page.getByTestId('nothing-new')).toContainText('Nothing new since the');
 			await expect(page.locator('table.results tbody.result')).toHaveCount(0);
 			// Check again started no upload: only what it checked is said.
-			await expect(page.getByTestId('file-note')).toHaveText('HOPS checked 2 addresses on your home network: 2 answered.');
+			await expect(page.getByTestId('file-note')).toHaveText('HOPS checked 2 remembered addresses on your home network. 2 answered.');
 
 			// The list page names both checks "From your file".
 			await page.goto('/settings/discovery');
@@ -174,7 +174,7 @@ test.describe('Sites from a file', () => {
 			await expect(page).toHaveURL(/\/settings\/discovery\/(?!file$)[^/]+$/);
 			// Same site as the last check, so What's new shows nothing new: All lists it.
 			await expect(page.getByTestId('file-note')).toContainText('Your file had 1 address (1 new to HOPS).', { timeout: 60_000 });
-			await expect(page.getByTestId('file-note')).toContainText('HOPS checked 1 address on your home network: 1 answered.', { timeout: 60_000 });
+			await expect(page.getByTestId('file-note')).toContainText('HOPS checked 1 address on your home network, all from this file. 1 answered.', { timeout: 60_000 });
 			await page.getByTestId('diff-bar').getByRole('button', { name: /^All/ }).click();
 			await expect(page.locator('table.results tbody.result')).toHaveCount(1);
 			await expect(page.getByTestId('skipped-note')).toHaveCount(0);

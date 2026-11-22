@@ -2092,6 +2092,8 @@ export interface FileCheckNotes {
     public: number;
     /** New addresses not remembered: HOPS remembers at most 10,000. */
     notSaved: number;
+    /** Addresses of the file HOPS already remembered (so not new). */
+    alreadyRemembered?: number;
   };
   summary?: FileCheckSummary;
 }
@@ -2140,6 +2142,7 @@ export interface FileCheckSummary {
   scanId: string;
   kept: number;
   public: number;
+  /** Names (not addresses) that couldn't be looked up: the same count as the remembered list. */
   lookupFailed: number;
   noAddress: number;
   notLookedUp: number;
@@ -2148,6 +2151,16 @@ export interface FileCheckSummary {
   outside: number;
   noAnswer: number;
   notChecked: number;
+  /** Of `kept`, how many were in the file that started the check (the rest were remembered from
+   *  earlier files). Absent on Check again. */
+  keptFromFile?: number;
+  /** This file's own addresses by why they were skipped (absent on Check again). `fileLookupFailed`
+   *  counts names; `fileSameName` the file's addresses that share one of those names. */
+  filePublic?: number;
+  fileLookupFailed?: number;
+  fileSameName?: number;
+  fileNoAddress?: number;
+  fileNotLookedUp?: number;
   pathsFound: number;
   pathsNotKept?: number;
   /** Why the check ended early ('' or absent when it finished). */

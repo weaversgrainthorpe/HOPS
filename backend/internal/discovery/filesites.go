@@ -112,6 +112,8 @@ type FileCheckSummary struct {
 	Kept int `json:"kept"`
 	// Ignored by why: not on the home network, couldn't look up the name,
 	// name never looked up (more than 10,000 names, or the check stopped).
+	// LookupFailed counts NAMES, as the remembered list keeps a failed name
+	// once whatever its ports and paths; the others count addresses.
 	Public       int `json:"public"`
 	LookupFailed int `json:"lookupFailed"`
 	NoAddress    int `json:"noAddress"`
@@ -124,6 +126,19 @@ type FileCheckSummary struct {
 	NoAnswer int `json:"noAnswer"`
 	// NotChecked: kept addresses the check didn't finish (it was stopped).
 	NotChecked int `json:"notChecked"`
+	// What came from the file that started this check (an upload; all zero on
+	// Check again). KeptFromFile is how many of Kept were in the file, so
+	// Kept - KeptFromFile were remembered from earlier files. The File* counts
+	// are this file's own addresses by why they were skipped; every remembered
+	// address of the file is kept or in one of them. FileSameName: this file's
+	// addresses whose name couldn't be looked up but that share it with another
+	// (the list keeps a name once, so LookupFailed counts it once).
+	KeptFromFile     int `json:"keptFromFile,omitempty"`
+	FilePublic       int `json:"filePublic,omitempty"`
+	FileLookupFailed int `json:"fileLookupFailed,omitempty"`
+	FileSameName     int `json:"fileSameName,omitempty"`
+	FileNoAddress    int `json:"fileNoAddress,omitempty"`
+	FileNotLookedUp  int `json:"fileNotLookedUp,omitempty"`
 	// PathsFound: sites found by trying the file's paths on a kept address,
 	// remembered as addresses of their own (not in the counts above).
 	PathsFound int `json:"pathsFound"`
@@ -150,6 +165,9 @@ type FileUploadNotes struct {
 	FileUploadCounts
 	Public   int `json:"public"`
 	NotSaved int `json:"notSaved"`
+	// AlreadyRemembered: addresses of the file that HOPS already remembered
+	// (so not new, and not counted in NotSaved).
+	AlreadyRemembered int `json:"alreadyRemembered,omitempty"`
 }
 
 // FileCheckNotes is what one file check said, kept with it (scan_file_check)

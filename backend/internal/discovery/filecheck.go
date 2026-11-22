@@ -94,7 +94,19 @@ var errOutsideHome = errors.New("not on your home network")
 // SubmitFileCheck runs a file check (a scan created with IntensityFile, after
 // Reserve) with the path-like words of the uploaded file, kept in memory for
 // this scan only.
-func (o *Orchestrator) SubmitFileCheck(scanID string, paths []string) {
+func (o *Orchestrator) SubmitFileCheck(scanID string, paths []string, fileAddrs []FileAddress) {
+	if len(fileAddrs) > 0 {
+		set := make(map[FileAddress]bool, len(fileAddrs))
+		for _, a := range fileAddrs {
+			set[a] = true
+		}
+		o.filePathsMu.Lock()
+		if o.fileAddrs == nil {
+			o.fileAddrs = map[string]map[FileAddress]bool{}
+		}
+		o.fileAddrs[scanID] = set
+		o.filePathsMu.Unlock()
+	}
 	if len(paths) > 0 {
 		o.filePathsMu.Lock()
 		if o.filePaths == nil {
@@ -104,6 +116,15 @@ func (o *Orchestrator) SubmitFileCheck(scanID string, paths []string) {
 		o.filePathsMu.Unlock()
 	}
 	o.Submit(scanID)
+}
+
+// takeFileAddrs: the addresses of the file that started this check (none on Check again).
+func (o *Orchestrator) takeFileAddrs(scanID string) map[FileAddress]bool {
+	o.filePathsMu.Lock()
+	defer o.filePathsMu.Unlock()
+	a := o.fileAddrs[scanID]
+	delete(o.fileAddrs, scanID)
+	return a
 }
 
 func (o *Orchestrator) takeFilePaths(scanID string) []string {
@@ -424,6 +445,8 @@ type fileCheckRun struct {
 	clients fileClients
 	dets    []Detector
 	paths   []string
+	// fileAddrs: the addresses of the file that started this check (nil on Check again).
+	fileAddrs map[FileAddress]bool
 	// keptSet: every kept address (a path word already kept is not tried again).
 	keptSet map[FileAddress]bool
 	// pathOrigins: origins that have a kept address with a path (a main page
@@ -444,6 +467,7 @@ type fileCheckRun struct {
 func (o *Orchestrator) runFileCheck(ctx context.Context, scan *Scan) {
 	scanID := scan.ID
 	paths := o.takeFilePaths(scanID)
+	fileAddrs := o.takeFileAddrs(scanID)
 	if err := o.store.SetScanState(scanID, StateRunning, ""); err != nil {
 		slog.Error("discovery: failed to mark scan running", "component", "discovery", "scan_id", scanID, "error", err)
 	}
@@ -464,7 +488,7 @@ func (o *Orchestrator) runFileCheck(ctx context.Context, scan *Scan) {
 		return
 	}
 	fr := newFileResolver()
-	run := &fileCheckRun{o: o, scanID: scanID, fr: fr, clients: newFileClients(fr), paths: paths,
+	run := &fileCheckRun{o: o, scanID: scanID, fr: fr, clients: newFileClients(fr), paths: paths, fileAddrs: fileAddrs,
 		keptSet: map[FileAddress]bool{}, pathOrigins: map[string]bool{}, recorded: map[FileAddress]bool{}}
 	run.sum.ScanID = scanID
 	if len(sites) == 0 {
@@ -539,7 +563,13 @@ func (r *fileCheckRun) classify(ctx context.Context, sites []FileSite) []FileAdd
 	for _, a := range res.Kept {
 		states[a] = FileStateKept
 		r.keptSet[a] = true
+		if r.fileAddrs[a] {
+			r.sum.KeptFromFile++
+		}
 	}
+	// A failed name is one row in the remembered list (its ports and paths
+	// are dropped), so it is counted once: by name.
+	failedNames, fileFailedNames, fileFailedAddrs := map[string]bool{}, map[string]bool{}, 0
 	for _, a := range res.Ignored {
 		st := FileStatePublic
 		if names[a.Host] {
@@ -554,17 +584,34 @@ func (r *fileCheckRun) classify(ctx context.Context, sites []FileSite) []FileAdd
 			}
 		}
 		states[a] = st
+		fromFile := r.fileAddrs[a]
 		switch st {
 		case FileStateLookupFail:
-			r.sum.LookupFailed++
+			failedNames[a.Host] = true
+			if fromFile {
+				fileFailedNames[a.Host] = true
+				fileFailedAddrs++
+			}
 		case FileStateNoAddress:
 			r.sum.NoAddress++
+			if fromFile {
+				r.sum.FileNoAddress++
+			}
 		case FileStateNotLookedUp:
 			r.sum.NotLookedUp++
+			if fromFile {
+				r.sum.FileNotLookedUp++
+			}
 		default:
 			r.sum.Public++
+			if fromFile {
+				r.sum.FilePublic++
+			}
 		}
 	}
+	r.sum.LookupFailed = len(failedNames)
+	r.sum.FileLookupFailed = len(fileFailedNames)
+	r.sum.FileSameName = fileFailedAddrs - len(fileFailedNames)
 	r.sum.Kept = len(res.Kept)
 	if err := r.o.store.setFileStates(states); JournalNotTidied(err) {
 		slog.Error("discovery: file check couldn't tidy the database journal after deleting public addresses", "component", "discovery", "scan_id", r.scanID, "error", err)
@@ -853,7 +900,7 @@ func (r *fileCheckRun) saySkipped(ctx context.Context) {
 		o.addWarning(id, plural(s.Public, "address wasn't", "addresses weren't")+" checked: they aren't on your home network.")
 	}
 	if s.LookupFailed > 0 {
-		o.addWarning(id, plural(s.LookupFailed, "address wasn't", "addresses weren't")+" checked: HOPS couldn't look up their names, so it couldn't tell whether they're on your home network.")
+		o.addWarning(id, plural(s.LookupFailed, "name couldn't be looked up, so its addresses weren't", "names couldn't be looked up, so their addresses weren't")+" checked: HOPS couldn't tell whether they're on your home network.")
 	}
 	if s.NoAddress > 0 {
 		o.addWarning(id, plural(s.NoAddress, "address wasn't", "addresses weren't")+" checked: their names don't lead to any address.")

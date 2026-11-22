@@ -209,7 +209,8 @@ export function fileNoteLines(n: FileCheckNotes | null | undefined): string[] {
 	const out: string[] = [];
 	const u = n?.upload;
 	if (u) {
-		out.push(`Your file had ${addresses(u.found)} (${formatCount(u.newCount)} new to HOPS).`);
+		const already = u.alreadyRemembered ?? 0;
+		out.push(`Your file had ${addresses(u.found)} (${formatCount(u.newCount)} new to HOPS${already > 0 ? `, ${formatCount(already)} already remembered` : ''}).`);
 		if (u.nmapOther > 0)
 			out.push(`${formatCount(u.nmapOther)} other ${u.nmapOther === 1 ? "service in it isn't a web page" : "services in it aren't web pages"}, so ${u.nmapOther === 1 ? "it wasn't" : "they weren't"} checked.`);
 		if (u.nmapSkipped > 0)
@@ -218,12 +219,23 @@ export function fileNoteLines(n: FileCheckNotes | null | undefined): string[] {
 	const s = n?.summary;
 	if (s && s.kept > 0) {
 		const parts = answerLines(s).map((l) => `${formatCount(l.n)} ${l.what}`);
-		out.push(`HOPS checked ${addresses(s.kept)} on your home network: ${joinWords(parts)}.`);
+		// Where the checked addresses came from: a check also re-checks what earlier files left.
+		const fromFile = u ? Math.min(s.keptFromFile ?? 0, s.kept) : 0;
+		const remembered = s.kept - fromFile;
+		let where: string;
+		if (!u) where = `${s.kept === 1 ? 'remembered address' : 'remembered addresses'} on your home network`;
+		else if (remembered === 0) where = `${s.kept === 1 ? 'address' : 'addresses'} on your home network, all from this file`;
+		else where = `${s.kept === 1 ? 'address' : 'addresses'} on your home network: ${formatCount(fromFile)} from this file and ${formatCount(remembered)} it remembered from earlier files`;
+		out.push(`HOPS checked ${formatCount(s.kept)} ${where}. ${capitalFirst(joinWords(parts))}.`);
 	}
 	if (s && s.pathsFound > 0) {
 		out.push(`${formatCount(s.pathsFound)} more ${s.pathsFound === 1 ? 'site was' : 'sites were'} found by trying the paths in the file (like /grafana), and ${s.pathsFound === 1 ? 'is' : 'are'} now remembered too.`);
 	}
 	return out;
+}
+
+function capitalFirst(t: string): string {
+	return /^\d/.test(t) ? t : t.charAt(0).toUpperCase() + t.slice(1);
 }
 
 /** "a", "a and b", "a, b and c". */
@@ -232,28 +244,47 @@ function joinWords(parts: string[]): string {
 	return `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`;
 }
 
-/** How many addresses were skipped, and why ('' for none): IP addresses the upload left out and
- *  names that lead outside your home network (internet sites), and names that couldn't be judged. The
- *  page adds where to see them (Diagnostics). */
+/** How many addresses were skipped, and why ('' for none). For a check that started from a file it is
+ *  about THIS file's addresses, and adds up: the file's addresses = checked from it + skipped (the
+ *  server's File* counts). A check without a file (Check again) says it about the remembered addresses.
+ *  A failed name is counted once whatever its ports and paths, the same as the remembered list and
+ *  Diagnostics. The page adds where to see them (Diagnostics). */
 export function skippedText(n: FileCheckNotes | null | undefined): { count: number; text: string } {
 	const s = n?.summary;
-	const internet = (n?.upload?.public ?? 0) + (s?.public ?? 0);
+	const u = n?.upload;
+	const own = !!u && !!s;
+	const internet = own ? (u?.public ?? 0) + (s?.filePublic ?? 0) : (u?.public ?? 0) + (s?.public ?? 0);
+	const failed = own ? (s?.fileLookupFailed ?? 0) : (s?.lookupFailed ?? 0);
+	const sameName = own ? (s?.fileSameName ?? 0) : 0;
+	const noAddress = own ? (s?.fileNoAddress ?? 0) : (s?.noAddress ?? 0);
+	const notLookedUp = own ? (s?.fileNotLookedUp ?? 0) : (s?.notLookedUp ?? 0);
+	const notSaved = u?.notSaved ?? 0;
+	const failedWords = (k: number) => {
+		let t = `HOPS couldn't look up ${k === 1 ? '1 name' : `${formatCount(k)} names`}`;
+		if (sameName > 0) t += ` (${formatCount(k + sameName)} addresses use ${k === 1 ? 'it' : 'them'})`;
+		// The list and Diagnostics count every remembered name, so say when that is more than this file's.
+		if (own && (s?.lookupFailed ?? 0) > k) t += `; ${formatCount(s?.lookupFailed ?? 0)} in all, with earlier files`;
+		return t;
+	};
 	const why = [
 		{ k: internet, one: "it's an internet site, not on your home network", all: "they're internet sites, not on your home network",
 			some: (k: number) => `${formatCount(k)} ${k === 1 ? 'is an internet site' : 'are internet sites'}, not on your home network` },
-		{ k: s?.lookupFailed ?? 0, one: "HOPS couldn't look up its name", all: "HOPS couldn't look up their names",
-			some: (k: number) => `HOPS couldn't look up ${k === 1 ? '1 name' : `${formatCount(k)} names`}` },
-		{ k: s?.noAddress ?? 0, one: 'its name leads to no address', all: 'their names lead to no address',
+		{ k: failed + sameName, one: "HOPS couldn't look up its name", all: "HOPS couldn't look up their names", some: () => failedWords(failed) },
+		{ k: noAddress, one: 'its name leads to no address', all: 'their names lead to no address',
 			some: (k: number) => `${k === 1 ? '1 name leads' : `${formatCount(k)} names lead`} to no address` },
-		{ k: s?.notLookedUp ?? 0, one: "its name wasn't looked up", all: "their names weren't looked up",
-			some: (k: number) => `${k === 1 ? "1 name wasn't" : `${formatCount(k)} names weren't`} looked up` }
+		{ k: notLookedUp, one: "its name wasn't looked up", all: "their names weren't looked up",
+			some: (k: number) => `${k === 1 ? '1 name wasn\'t' : `${formatCount(k)} names weren't`} looked up` },
+		{ k: notSaved, one: "it wasn't remembered (HOPS remembers at most 10,000)", all: "they weren't remembered (HOPS remembers at most 10,000)",
+			some: (k: number) => `${formatCount(k)} ${k === 1 ? "wasn't" : "weren't"} remembered (HOPS remembers at most 10,000)` }
 	].filter((w) => w.k > 0);
 	const count = why.reduce((t, w) => t + w.k, 0);
 	if (count === 0) return { count: 0, text: '' };
-	const reasons = why.length === 1 ? (count === 1 ? why[0].one : why[0].all) : why.map((w) => w.some(w.k)).join('; ');
+	const single = why.length === 1 && sameName === 0 && !(own && (s?.lookupFailed ?? 0) > failed);
+	const reasons = single ? (count === 1 ? why[0].one : why[0].all) : why.map((w) => w.some(w.k)).join('; ');
 	// Names not looked up: say why once (the cap, or the check stopped).
-	const capNote = (s?.notLookedUp ?? 0) > 0 ? ' (HOPS looks up at most 10,000 names in one check, or the check stopped)' : '';
-	return { count, text: `${addresses(count)} skipped: ${reasons}${capNote}.` };
+	const capNote = notLookedUp > 0 ? ' (HOPS looks up at most 10,000 names in one check, or the check stopped)' : '';
+	const lead = `${formatCount(count)} of ${u ? "this file's" : 'the remembered'} addresses ${count === 1 ? 'was' : 'were'} skipped`;
+	return { count, text: `${lead}: ${reasons}${capNote}.` };
 }
 
 /** The warnings a file check adds to its results page's warnings box: what the upload couldn't read or

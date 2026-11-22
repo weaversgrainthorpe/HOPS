@@ -85,6 +85,7 @@ type Orchestrator struct {
 	// are never stored; a check started later (Check again) has none.
 	filePathsMu sync.Mutex
 	filePaths   map[string][]string
+	fileAddrs   map[string]map[FileAddress]bool // the file's addresses, same life as filePaths
 
 	// shutdownCtx is cancelled in Stop() so in-flight scans abort cleanly
 	// on server shutdown.
