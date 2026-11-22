@@ -11,6 +11,7 @@ import {
   updateSetting,
   saveDashboardV3,
   deleteDashboard as apiDeleteDashboard,
+  deleteDashboards as apiDeleteDashboards,
   createDashboard as apiCreateDashboard,
   reorderDashboards as apiReorderDashboards,
   duplicateDashboard as apiDuplicateDashboard,
@@ -1043,6 +1044,32 @@ export async function deleteDashboard(id: string): Promise<void> {
       logError('Dashboard delete', error);
       noteSaveFailure(error);
       toastWriteFailure('Not deleted', error);
+      throw error;
+    }
+  });
+}
+
+/**
+ * Deletes several dashboards in ONE request (Settings › Dashboards, the ticked rows' Delete), each
+ * at the revision this page holds: all or none, so a refusal never leaves some deleted. One id is
+ * the single delete's request and words. Afterwards "Deleted N dashboards"; a failure is shown here
+ * (saying none were deleted) and rethrown.
+ */
+export async function deleteDashboards(ids: string[]): Promise<void> {
+  if (ids.length === 1) return deleteDashboard(ids[0]);
+  return enqueueSave(async () => {
+    const held = ids.map((id) => heldDashboard(id, 'Not deleted'));
+    try {
+      const resp = await apiDeleteDashboards(held.map((d) => ({ id: d.id, revision: d.revision })));
+      applySavedLayout(resp);
+      toast.success(`Deleted ${held.length} dashboards`);
+      if (resp.warning) showSaveWarning(resp.warning);
+    } catch (error) {
+      logError('Dashboards delete', error);
+      noteSaveFailure(error);
+      // The server's own refusals already say "Nothing was deleted".
+      if (error instanceof Error && !(error instanceof EditLeaseError) && /^Nothing was deleted/.test(error.message)) toast.error(error.message, 0);
+      else toastWriteFailure('Not deleted', error, 'None of them were deleted.');
       throw error;
     }
   });

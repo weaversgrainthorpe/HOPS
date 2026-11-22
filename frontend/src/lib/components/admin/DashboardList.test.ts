@@ -8,6 +8,7 @@ vi.mock('$lib/utils/api', async () => {
   return {
     ...actual,
     deleteDashboard: vi.fn(),
+    deleteDashboards: vi.fn(),
     getConfig: vi.fn(),
     createDashboard: vi.fn(),
     saveDashboardV3: vi.fn(),
@@ -610,5 +611,169 @@ describe('DashboardList: Open', () => {
     expect(open.getAttribute('href')).toBe('/home');
     expect(open.hasAttribute('target')).toBe(false);
     expect(screen.queryByRole('link', { name: /in a new tab/ })).toBeNull();
+  });
+});
+
+// Task 129: Delete for the ticked rows (one request, all or none), worded as the editing selection
+// bar's Delete, off with its reason while one of them has unsaved changes in this browser.
+describe('DashboardList: delete the ticked dashboards', () => {
+  const d = (id: string, name: string, order: number): LayoutDashboard => ({
+    id, name, path: `/${id}`, revision: order + 3, order, tabs: [{ id: `${id}-t`, name: 'Main', root: { columns: 24, children: [] } }]
+  });
+  const FOUR = () => [d('z', 'Zeta', 0), d('a', 'alpha', 1), d('b10', 'Beta 10', 2), d('b2', 'Beta 2', 3)];
+  const rows = () => [...document.querySelectorAll('[data-dashboard-row]')].map((r) => r.getAttribute('data-dashboard-row'));
+  const btn = (name: string) => screen.getByRole('button', { name }) as HTMLButtonElement;
+  const bulk = () => document.querySelector<HTMLButtonElement>('[data-delete-ticked]');
+  const tickRow = (name: string) => fireEvent.click(screen.getByRole('checkbox', { name }));
+  const lastToast = (type: string) => get(toast).filter((t) => t.type === type).at(-1)?.message;
+
+  beforeEach(() => {
+    config.set(doc(...FOUR()) as Config);
+  });
+  afterEach(async () => {
+    const { pageUnsaved } = await import('$lib/stores/editSession');
+    pageUnsaved.set(false);
+    toast.clear();
+    closeConfirmModal(false);
+  });
+
+  it('shows only with rows ticked: "Delete" for one, "Delete N dashboards" for several, in the red Delete look', async () => {
+    render(DashboardList);
+    await tick();
+    expect(bulk()).toBeNull();
+    await tickRow('Beta 10');
+    expect(bulk()!.textContent?.trim()).toBe('Delete');
+    await tickRow('Zeta');
+    await tickRow('alpha');
+    expect(bulk()!.textContent?.trim()).toBe('Delete 3 dashboards');
+    expect(bulk()).toHaveClass('btn-danger');
+    expect(bulk()).toHaveAttribute('data-icon', 'mdi:trash-can');
+    expect(bulk()).not.toHaveAttribute('aria-disabled');
+  });
+
+  it('the confirm names them, says what goes with them and that it can\'t be undone; Delete sends ONE request with each revision', async () => {
+    vi.mocked(api.deleteDashboards).mockResolvedValue({ layout: doc(d('z', 'Zeta', 0), d('b2', 'Beta 2', 3)) });
+    render(DashboardList);
+    await tick();
+    await tickRow('Beta 10');
+    await tickRow('alpha');
+    await fireEvent.click(btn('Delete 2 dashboards'));
+    await vi.waitFor(() => expect(get(confirmModalState).isOpen).toBe(true));
+    const ask = get(confirmModalState).options!;
+    expect(ask.title).toBe('Delete these 2 dashboards?');
+    expect(ask.message).toBe('"alpha", "Beta 10". All their tabs, folders and tiles go with them. This can\'t be undone.');
+    expect(ask.confirmText).toBe('Delete 2 dashboards');
+    closeConfirmModal(true);
+    await vi.waitFor(() => expect(api.deleteDashboards).toHaveBeenCalledWith([{ id: 'a', revision: 4 }, { id: 'b10', revision: 5 }]));
+    expect(api.deleteDashboards).toHaveBeenCalledTimes(1);
+    expect(api.deleteDashboard).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(rows()).toEqual(['z', 'b2']));
+    expect(lastToast('success')).toBe('Deleted 2 dashboards');
+    // The ticks cleared (the button went with them).
+    expect(bulk()).toBeNull();
+    expect(screen.getByText('0 ticked')).toBeInTheDocument();
+  });
+
+  it('many: up to five names, then "and N more"', async () => {
+    const many = Array.from({ length: 8 }, (_, i) => d(`m${i}`, `Dash ${i}`, i));
+    config.set(doc(...many) as Config);
+    render(DashboardList);
+    await tick();
+    await fireEvent.click(screen.getByRole('checkbox', { name: /tick all/i }));
+    await fireEvent.click(btn('Delete 8 dashboards'));
+    await vi.waitFor(() => expect(get(confirmModalState).isOpen).toBe(true));
+    expect(get(confirmModalState).options!.message).toBe(
+      '"Dash 0", "Dash 1", "Dash 2", "Dash 3", "Dash 4" and 3 more. All their tabs, folders and tiles go with them. This can\'t be undone.'
+    );
+  });
+
+  it('one ticked: the single Delete\'s own question, and the single request', async () => {
+    vi.mocked(api.deleteDashboard).mockResolvedValue({ layout: doc(d('z', 'Zeta', 0), d('b10', 'Beta 10', 2), d('b2', 'Beta 2', 3)) });
+    render(DashboardList);
+    await tick();
+    await tickRow('alpha');
+    await fireEvent.click(bulk()!);
+    await vi.waitFor(() => expect(get(confirmModalState).isOpen).toBe(true));
+    expect(get(confirmModalState).options!.title).toBe('Delete "alpha"?');
+    expect(get(confirmModalState).options!.message).toBe("All its tabs, folders and tiles go with it. This can't be undone.");
+    closeConfirmModal(true);
+    await vi.waitFor(() => expect(api.deleteDashboard).toHaveBeenCalledWith('a', 4));
+    expect(api.deleteDashboards).not.toHaveBeenCalled();
+  });
+
+  it('cancelling sends nothing and keeps the ticks', async () => {
+    render(DashboardList);
+    await tick();
+    await tickRow('Zeta');
+    await tickRow('alpha');
+    await fireEvent.click(btn('Delete 2 dashboards'));
+    await vi.waitFor(() => expect(get(confirmModalState).isOpen).toBe(true));
+    closeConfirmModal(false);
+    await tick();
+    expect(api.deleteDashboards).not.toHaveBeenCalled();
+    expect(bulk()!.textContent?.trim()).toBe('Delete 2 dashboards');
+  });
+
+  it('off, with its reason, while a ticked one has unsaved changes in this browser; a click says why and asks nothing', async () => {
+    const { begin } = await import('$lib/stores/editSession');
+    begin('a');
+    render(DashboardList);
+    await tick();
+    await tickRow('Zeta');
+    await tickRow('alpha');
+    const reason = 'Can\'t delete: "alpha" has unsaved changes in this browser. Open it, click Save or Discard in the bottom toolbar, then delete the dashboards. Or untick it.';
+    expect(bulk()).toHaveAttribute('aria-disabled', 'true');
+    expect(bulk()).toHaveAttribute('title', reason);
+    expect(bulk()).toHaveAccessibleDescription(reason);
+    await fireEvent.click(bulk()!);
+    await tick();
+    expect(get(confirmModalState).isOpen).toBe(false);
+    expect(lastToast('info')).toBe(reason);
+    expect(api.deleteDashboards).not.toHaveBeenCalled();
+    // Unticking it turns the button back on.
+    await tickRow('alpha');
+    expect(bulk()).not.toHaveAttribute('aria-disabled');
+  });
+
+  it('a refusal deletes nothing: every row stays, the ticks stay, and the reason is shown', async () => {
+    vi.mocked(api.deleteDashboards).mockRejectedValue(new Error('Nothing was deleted: one of those dashboards is no longer on HOPS. Reload the page.'));
+    render(DashboardList);
+    await tick();
+    await tickRow('Zeta');
+    await tickRow('alpha');
+    await fireEvent.click(btn('Delete 2 dashboards'));
+    await confirmYes();
+    await vi.waitFor(() => expect(lastToast('error')).toBe('Nothing was deleted: one of those dashboards is no longer on HOPS. Reload the page.'));
+    expect(rows()).toEqual(['z', 'a', 'b10', 'b2']);
+    expect(bulk()!.textContent?.trim()).toBe('Delete 2 dashboards');
+  });
+
+  it('a 409 says none were deleted and raises the conflict banner', async () => {
+    vi.mocked(api.deleteDashboards).mockRejectedValue(new api.ConflictError('a', 9));
+    render(DashboardList);
+    await tick();
+    await tickRow('Zeta');
+    await tickRow('alpha');
+    await fireEvent.click(btn('Delete 2 dashboards'));
+    await confirmYes();
+    await vi.waitFor(() => expect(get(saveConflict)).toEqual({ dashboardId: 'a' }));
+    expect(lastToast('error')).toBe('Not deleted — changed somewhere else. None of them were deleted.');
+    expect(rows()).toEqual(['z', 'a', 'b10', 'b2']);
+  });
+
+  it('with an unsaved order: the deleted ones leave it, the rest of it stays unsaved, and the page says which', async () => {
+    vi.mocked(api.deleteDashboards).mockResolvedValue({ layout: doc(d('z', 'Zeta', 0), d('b10', 'Beta 10', 2)) });
+    render(DashboardList);
+    await tick();
+    await fireEvent.click(btn('Move Beta 10 to the top'));
+    expect(rows()).toEqual(['b10', 'z', 'a', 'b2']);
+    await tickRow('alpha');
+    await tickRow('Beta 2');
+    await fireEvent.click(btn('Delete 2 dashboards'));
+    await confirmYes();
+    await vi.waitFor(() => expect(rows()).toEqual(['b10', 'z']));
+    expect(screen.getByText('Unsaved changes')).toBeInTheDocument();
+    expect(screen.getByTestId('order-changes').textContent).toContain('Deleted, so taken out of your unsaved order: alpha, Beta 2.');
+    expect(api.reorderDashboards).not.toHaveBeenCalled();
   });
 });

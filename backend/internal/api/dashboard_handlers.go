@@ -591,6 +591,12 @@ func (r *Router) handleDashboards(w http.ResponseWriter, req *http.Request) {
 		r.handleUndoTransfer(w, req)
 		return
 	}
+	// POST /api/dashboards/delete: delete several at once (dashboard_v3.go). Only
+	// POST, which is no per-dashboard route, so no dashboard id is shadowed.
+	if id == "delete" && sub == "" && req.Method == http.MethodPost {
+		r.handleDeleteDashboards(w, req)
+		return
+	}
 	// The literal segments "order" and "transfer" are collection routes, not
 	// dashboard ids, and are matched before any {id} route.
 	if sub == "" && (id == "order" || id == "transfer") {

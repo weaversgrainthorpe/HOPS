@@ -1056,6 +1056,17 @@ export async function deleteDashboard(
   return { ...warningOf(resp), ...freshOf(resp) };
 }
 
+/**
+ * Delete several dashboards at once: POST /api/dashboards/delete {dashboards: [{id, revision}]}.
+ * All or none: one refusal (changed somewhere else, already gone, being edited) deletes nothing.
+ */
+export async function deleteDashboards(
+  items: { id: string; revision: number }[]
+): Promise<{ warning?: string } & FreshLayout> {
+  const resp = await fetchAPI('/dashboards/delete', { method: 'POST', body: JSON.stringify({ dashboards: items }) });
+  return { ...warningOf(resp), ...freshOf(resp) };
+}
+
 /** Resolved per-dashboard settings (what actually applies). */
 export interface EffectiveDashboardSettings {
   statusChecksEnabled: boolean;

@@ -385,6 +385,36 @@ test('the Dashboards list orders the dashboards like Tab order: moves are unsave
   }
 });
 
+test('tick two dashboards and Delete them together: one confirm naming both, both gone, the others intact (Task 129)', async ({ page }) => {
+  const a = uniqueName('Bulk A');
+  const b = uniqueName('Bulk B');
+  const keep = uniqueName('Bulk keep');
+  for (const n of [a, b, keep]) await createDashboardViaUI(page, n, undefined, made);
+  const stored = async () => ((await (await page.request.get('/api/config')).json()).dashboards as { name: string }[]).map((d) => d.name);
+  const others = (await stored()).filter((n) => n !== a && n !== b);
+  await openSettings(page);
+
+  await page.getByRole('checkbox', { name: a, exact: true }).check();
+  await page.getByRole('checkbox', { name: b, exact: true }).check();
+  const del = page.locator('[data-delete-ticked]');
+  await expect(del).toHaveText('Delete 2 dashboards');
+  const sent = page.waitForResponse((r) => r.request().method() === 'POST' && /\/api\/dashboards\/delete$/.test(r.url()));
+  await del.click();
+  const ask = page.getByRole('dialog', { name: 'Delete these 2 dashboards?' });
+  await expect(ask).toContainText(`"${a}", "${b}". All their tabs, folders and tiles go with them. This can't be undone.`);
+  await ask.getByRole('button', { name: 'Delete 2 dashboards' }).click();
+  expect((await sent).status()).toBe(200);
+  made.splice(made.indexOf(a), 1);
+  made.splice(made.indexOf(b), 1); // deleted by the test itself
+
+  await expect(page.locator('.dashboard-info .row-title').filter({ hasText: a })).toHaveCount(0);
+  await expect(page.locator('.dashboard-info .row-title').filter({ hasText: b })).toHaveCount(0);
+  await expect(page.getByText('Deleted 2 dashboards')).toBeVisible();
+  await expect(del).toHaveCount(0); // the ticks cleared
+  expect(await stored()).toEqual(others);
+  await expect(page.locator('.dashboard-info .row-title').filter({ hasText: keep })).toBeVisible();
+});
+
 test('the narrowest Settings (720 px): the Dashboards list moves dashboards without scrolling sideways', async ({ page }) => {
   const a = uniqueName('Phone A');
   const b = uniqueName('Phone B');

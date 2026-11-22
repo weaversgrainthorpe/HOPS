@@ -204,6 +204,15 @@ one). It works the same way as [Tab order](#tab-order):
 - **Move several together**: tick their boxes (**Tick all** ticks every
   row, or every row shown while you search), then **Move ticked to top**,
   **Move ticked to bottom**, or type a position and click **Move**.
+- **Delete several together**: tick their boxes, then click **Delete 3
+  dashboards** (the red button beside the move buttons; with one ticked it
+  says **Delete**). One question names them and says that their tabs,
+  folders and tiles go with them and that it can't be undone. They are
+  deleted together or not at all: if HOPS refuses (one was changed or
+  deleted somewhere else, or is being edited in another browser), nothing
+  is deleted and the message says why. The button is off while a ticked
+  dashboard has unsaved changes in this browser; point at it to see which
+  one, then save or discard those changes, or untick it.
 - **Search** narrows the list by dashboard name; the numbers still show
   each dashboard's real position.
 - **Sort by name** puts every dashboard in name order (capitals ignored,
@@ -214,7 +223,7 @@ one). It works the same way as [Tab order](#tab-order):
 Nothing changes until you click **Save**; the page says **Unsaved changes**
 until then, and leaving it with unsaved changes asks first. The other
 buttons on a row (Edit dashboard, Tab order, Duplicate, Export, QR code,
-Open, Delete) and **New dashboard** and **Import** still work
+Open, Delete), the ticked rows' **Delete**, and **New dashboard** and **Import** still work
 straight away, and the unsaved order follows them: a dashboard you delete
 drops out of it, a new or imported one joins its end, and a duplicate goes
 right after its original. **Undo** follows the same changes, so it never

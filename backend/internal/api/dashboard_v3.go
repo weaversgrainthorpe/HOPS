@@ -471,6 +471,79 @@ func (r *Router) handleOrderDashboards(w http.ResponseWriter, req *http.Request)
 	})
 }
 
+// deleteDashboardsRequest is POST /api/dashboards/delete: the dashboards to
+// delete, each with the revision the page holds.
+type deleteDashboardsRequest struct {
+	Dashboards []struct {
+		ID       string `json:"id"`
+		Revision any    `json:"revision"`
+	} `json:"dashboards"`
+}
+
+// handleDeleteDashboards deletes several dashboards at once (Settings ›
+// Dashboards, the ticked rows' Delete). All or nothing: every one is checked
+// as the single DELETE checks it (still there, not being edited under another
+// sign-in's lease, at the revision the page holds) before any is removed, and
+// the whole delete is one write, so a refusal leaves every dashboard in place.
+// The pre-update backup is taken once, after the checks pass.
+//
+// Only POST is taken here: POST /api/dashboards/{id} is no per-dashboard
+// route, so a dashboard whose id is "delete" keeps every route of its own.
+func (r *Router) handleDeleteDashboards(w http.ResponseWriter, req *http.Request) {
+	var body deleteDashboardsRequest
+	if ae := decodeBody(w, req, maxSmallBodyBytes, &body); ae != nil {
+		writeAPIError(w, ae)
+		return
+	}
+	if len(body.Dashboards) == 0 {
+		writeJSONError(w, "Not deleted: no dashboards were named. Tick the dashboards to delete, then try again.", http.StatusBadRequest)
+		return
+	}
+	seen := map[string]bool{}
+	for _, d := range body.Dashboards {
+		if d.ID == "" {
+			writeDevRefusal(w, "Every dashboard needs an id: {\"dashboards\": [{\"id\": \"...\", \"revision\": n}]}", http.StatusBadRequest)
+			return
+		}
+		if seen[d.ID] {
+			writeDevRefusal(w, "Dashboard listed twice: "+d.ID, http.StatusBadRequest)
+			return
+		}
+		seen[d.ID] = true
+	}
+	lw := leaseTokenOf(req)
+	r.updateDocWithBackup(w, func(stored configdoc.Obj) (configdoc.Obj, interface{}, error) {
+		all := storedDashboards(stored)
+		for _, d := range body.Dashboards {
+			prev, ok := all[d.ID]
+			if !ok {
+				return nil, nil, newAPIError(http.StatusNotFound, "Nothing was deleted: one of those dashboards is no longer on HOPS. Reload the page.")
+			}
+			if le := r.editLeaseRefusal(d.ID, prev, lw); le != nil {
+				// Said as a whole: none of the others went either.
+				text := "Nothing was deleted: " + fmt.Sprint(le.body["error"])
+				le.body["error"], le.body["detail"] = text, text
+				return nil, nil, le
+			}
+			if ce := checkRevision(d.ID, prev, d.Revision); ce != nil {
+				return nil, nil, ce
+			}
+		}
+		l, _ := stored["dashboards"].([]any)
+		kept := make([]any, 0, len(l))
+		for _, d := range l {
+			if m, ok := d.(configdoc.Obj); ok {
+				if id, _ := m["id"].(string); seen[id] {
+					continue
+				}
+			}
+			kept = append(kept, d)
+		}
+		stored["dashboards"] = kept
+		return stored, map[string]interface{}{"status": "ok", "deleted": len(body.Dashboards)}, nil
+	})
+}
+
 type transferRequest struct {
 	Mode           string   `json:"mode"`
 	SourceID       string   `json:"sourceId"`

@@ -4,9 +4,10 @@
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
   import LoadError from '$lib/components/shared/LoadError.svelte';
   import {
-    config, configError, dashboards, loadConfig, createDashboard, deleteDashboard, dashboardHref,
+    config, configError, dashboards, loadConfig, createDashboard, deleteDashboard, deleteDashboards, dashboardHref,
     reorderDashboards, duplicateDashboard
   } from '$lib/stores/config';
+  import { deleteDashboardsLabel, deleteDashboardsRefusal, describeDashboardsDelete } from '$lib/settings/deleteDashboards';
   import { confirm } from '$lib/stores/confirmModal';
   import { beingEditedRefusal, dashboardsBeingEdited } from '$lib/stores/editSession';
   import { animationsAllowed } from '$lib/editor/drag/dropAnimation';
@@ -284,6 +285,37 @@
     }
   }
 
+  // ---- Delete the ticked dashboards (Task 129) ----
+  // One request, all or none (deleteDashboards). An unsaved order is kept, as after a single Delete:
+  // the deleted ones drop out of it and the page says so (the effect above).
+  const tickedOf = (ids: string[]) =>
+    ids.map((id) => byId.get(id)).filter((d): d is LayoutDashboard => !!d);
+  const deleteTicked = {
+    label: deleteDashboardsLabel,
+    offReason: (ids: string[]) => deleteDashboardsRefusal(tickedOf(ids), dashboardsBeingEdited()),
+    run: async (ids: string[]) => {
+      const ticked = tickedOf(ids);
+      if (ticked.length !== ids.length) {
+        toast.error('Not deleted: some of those dashboards are no longer on HOPS. Reload the page.', 0);
+        return false;
+      }
+      const confirmed = await confirm({ ...describeDashboardsDelete(ticked), confirmStyle: 'danger' });
+      if (!confirmed) return false;
+      // Checked again after the question (an edit may have started meanwhile).
+      const why = deleteDashboardsRefusal(ticked, dashboardsBeingEdited(), 'Not deleted');
+      if (why) {
+        toast.error(why, 0);
+        return false;
+      }
+      try {
+        await deleteDashboards(ticked.map((d) => d.id));
+        return true;
+      } catch {
+        return false; // nothing deleted; the store already said why
+      }
+    }
+  };
+
   async function openDashboard(dashboard: LayoutDashboard) {
     // Land on the dashboard in view mode. Admins toggle edit mode from the
     // navbar when they actually want to make changes — auto-enabling it on
@@ -371,7 +403,7 @@
       <p class="order-note" data-testid="order-note">
         <strong>Order:</strong> the top dashboard is the one HOPS opens first, and the dashboard menu in the top bar
         menu uses this order too. Drag a row by its handle, use a row's arrow buttons, or tick several rows
-        and move them together. The order changes only when you click <strong>Save</strong> under the list;
+        and move them together (or delete them together). The order changes only when you click <strong>Save</strong> under the list;
         every other button on a row works straight away.
       </p>
     {/if}
@@ -388,6 +420,7 @@
       ordering={order.length > 1 || dirty}
       busy={saving}
       onSave={save}
+      deleting={deleteTicked}
     >
       {#snippet main(id)}
         {@const dashboard = byId.get(id)}

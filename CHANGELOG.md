@@ -146,6 +146,9 @@ background picker and message in HOPS look and read the same.
 - **Tick several tabs** and **Move or copy to…** another dashboard,
   **Duplicate** or **Delete** them together; **Select all tabs** ticks the
   rest.
+- **Delete several dashboards at once.** On Settings › Dashboards, tick
+  them and click **Delete 3 dashboards**. One question names them, and they
+  are deleted together or not at all.
 - **Good to know:** a ticked folder carries everything inside it. Switching
   tab clears the ticks, so an action only acts on what you can see. Holding
   **Ctrl** to copy works for a group drop, but not to make a folder.

@@ -142,6 +142,7 @@ Mutation methods (POST/PUT/PATCH/DELETE) on protected routes require both:
 | `PUT` | `/api/dashboards/order` | Reorder dashboards `{order: [ids]}` |
 | `PUT` | `/api/dashboards/{id}` | Save one dashboard `{schema: 3, dashboard, revision}` (409 when changed elsewhere) |
 | `DELETE` | `/api/dashboards/{id}?revision=n` | Delete one dashboard |
+| `POST` | `/api/dashboards/delete` | Delete several dashboards at once, all or none `{dashboards: [{id, revision}]}` |
 | `GET`/`PUT` | `/api/dashboards/{id}/settings` | Per-dashboard setting overrides |
 | `POST` | `/api/dashboards/transfer` | Move/copy tiles and folders to another dashboard |
 | `GET` | `/api/config/export` | Export configuration (with embedded assets as base64) |

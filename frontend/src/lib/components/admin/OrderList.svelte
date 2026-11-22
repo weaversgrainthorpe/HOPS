@@ -1,3 +1,15 @@
+<script lang="ts" module>
+  /** Delete for the ticked rows (the parent's: it asks, deletes, and says what happened). */
+  export interface TickedDelete {
+    /** The button's words for n ticked rows ("Delete", "Delete 3 dashboards"). */
+    label: (n: number) => string;
+    /** Why these rows can't be deleted ('' = they can): the button is then off, with this as its reason. */
+    offReason: (ids: string[]) => string;
+    /** Asks and deletes; true when they were deleted (the ticks then clear). */
+    run: (ids: string[]) => Promise<boolean>;
+  }
+</script>
+
 <script lang="ts">
   // THE order list (Settings › Dashboards › Tab order, and the Settings › Dashboards list itself):
   // numbered rows with a drag handle, a tick box and the reorder buttons; tick several to move them
@@ -5,7 +17,8 @@
   // and one Save. The working order is the parent's (`order`, against the stored `saved`), and
   // nothing is written until Save, which is the parent's (`onSave`). An unsaved order joins the
   // editor's leave guard, so leaving the page asks first. A parent can draw a row's own content
-  // (`main`) and add its own buttons after the reorder ones (`actions`).
+  // (`main`) and add its own buttons after the reorder ones (`actions`), and give the ticked rows a
+  // Delete (`deleting`: Settings › Dashboards, Task 129).
   import SearchField from '$lib/components/shared/SearchField.svelte';
   import { tick, onDestroy, type Snippet } from 'svelte';
   import { afterNavigate } from '$app/navigation';
@@ -18,6 +31,7 @@
   import TickAll from '$lib/components/shared/TickAll.svelte';
   import { amountProblem } from '$lib/settings/units';
   import ReorderButtons, { type ReorderMove } from '$lib/components/shared/ReorderButtons.svelte';
+  import { toast } from '$lib/stores/toast';
 
   interface Props {
     /** The working order (ids). */
@@ -45,11 +59,13 @@
     scroll?: boolean;
     /** False: nothing to order (one row, nothing unsaved): the rows only, without the order controls. */
     ordering?: boolean;
+    /** Delete for the ticked rows: shown in the bar while rows are ticked. */
+    deleting?: TickedDelete;
   }
 
   let {
     order = $bindable(), saved = $bindable(), names, noun, rowAttr, busy, problem = $bindable(), onSave,
-    main, actions, rowClass = '', scroll = true, ordering = true
+    main, actions, rowClass = '', scroll = true, ordering = true, deleting
   }: Props = $props();
 
   const nouns = $derived(`${noun}s`);
@@ -158,6 +174,37 @@
     }
     ticked = next;
   }
+  // ---- Delete the ticked rows (the parent's `deleting`) ----
+  /** The ticked rows, in list order (rows hidden by Find included, as for the moves). */
+  const tickedIds = $derived(order.filter((id) => ticked.has(id)));
+  const deleteOff = $derived(deleting && tickedIds.length ? deleting.offReason(tickedIds) : '');
+  let deletingNow = $state(false);
+  /**
+   * Off: says why (never a silent no-op), as the editing selection bar's Delete does. The rule is
+   * checked again at the click (it may have changed since the ticks did).
+   */
+  async function deleteTicked() {
+    if (!deleting || deletingNow || !tickedIds.length) return;
+    const ids = tickedIds;
+    const why = deleting.offReason(ids);
+    if (why) {
+      toast.info(why);
+      return;
+    }
+    deletingNow = true;
+    let done = false;
+    try {
+      done = await deleting.run(ids);
+    } finally {
+      deletingNow = false;
+    }
+    if (!done) return;
+    ticked = new Set();
+    // The button went with the ticks: keyboard focus goes to the first row's tick box.
+    await tick();
+    listEl?.querySelector<HTMLElement>('input[type="checkbox"]')?.focus();
+  }
+
   function sortAz() {
     commit(sortByName(order.map((id) => ({ id, name: nameOf(id) }))));
     say(`${Nouns} sorted by name.`);
@@ -261,6 +308,19 @@
     />
     <Button variant="secondary" disabled={!ticked.size || !!positionProblem} onclick={moveToPosition}>Move</Button>
     <Button variant="secondary" onclick={sortAz}>Sort by name</Button>
+    {#if deleting && tickedIds.length}
+      <!-- Off with a reason (aria-disabled, still focusable), as the selection bar's Delete with every tab ticked. -->
+      <ActionButton
+        action="delete"
+        label={deleting.label(tickedIds.length)}
+        aria-disabled={deleteOff ? 'true' : undefined}
+        aria-describedby={deleteOff ? `${noun}-delete-off` : undefined}
+        title={deleteOff || undefined}
+        data-delete-ticked
+        onclick={() => void deleteTicked()}
+      />
+      {#if deleteOff}<span class="sr-only" id="{noun}-delete-off">{deleteOff}</span>{/if}
+    {/if}
   </div>
   {/if}
 
