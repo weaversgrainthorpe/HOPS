@@ -49,6 +49,9 @@ type Orchestrator struct {
 	// hostBudget, when set, replaces each machine's time budget (15 × the
 	// per-request timeout, at least 10 s); tests shrink it.
 	hostBudget time.Duration
+	// requestTimeout, when set, replaces the per-request timeout setting
+	// (whole seconds); tests shrink it.
+	requestTimeout time.Duration
 
 	// recent tracks the most recent in-flight hosts per running scan so
 	// the UI can show live activity. Bounded ring (newest first), in
@@ -658,7 +661,7 @@ func effectivePortsForScan(intensity string, detectors []Detector) []int {
 // SSRF-safe probe client with the per-request timeout. One fetch per (port,
 // scheme, path) for this host probe: detectors sharing a path (Emby/Jellyfin
 // /web/index.html, the *arr /login, …) and the icon rule reuse the first
-// response.
+// response, and a request in flight is shared, never asked twice.
 func newHostProbe(host string, timeout time.Duration) *Probe {
 	probe := &Probe{
 		Host:          host,
@@ -666,9 +669,18 @@ func newHostProbe(host string, timeout time.Duration) *Probe {
 		plainHTTP:     make(map[int]bool),
 		rootErr:       make(map[int]error),
 		byName:        make(map[int]string),
+		timeouts:      make(map[int]int),
+		stopped:       make(map[int]bool),
 	}
-	fetch := cachedProbeHTTP(func(c context.Context, port int, path string, tlsOn bool) (*HTTPSnapshot, error) {
-		return httpGetProbeAs(c, host, port, path, tlsOn, probe.byName[port], timeout)
+	cache := newProbeCache(func(c context.Context, port int, path string, tlsOn bool) (*HTTPSnapshot, error) {
+		snap, err := httpGetProbeAs(c, host, port, path, tlsOn, probe.byName[port], timeout)
+		// Counted once per request (a shared request is one), and only when
+		// the request itself got no answer in time: not when the machine's
+		// or the scan's time ended it.
+		if err != nil && c.Err() == nil && (errors.Is(err, context.DeadlineExceeded) || isTimeout(err)) {
+			probe.noteTimeout(port)
+		}
+		return snap, err
 	}, probe.tlsFor)
 	// Only ports the probe found open are ever asked (Task 118): a firewall
 	// that stays silent on a closed port would otherwise hold each request
@@ -677,14 +689,87 @@ func newHostProbe(host string, timeout time.Duration) *Probe {
 		if !slices.Contains(probe.OpenPorts, port) {
 			return nil, fmt.Errorf("%w (port %d)", errPortNotOpen, port)
 		}
-		return fetch(c, port, path)
+		return cache.get(c, port, path, true)
+	}
+	// A port that stopped answering gets no new extra-path requests
+	// (Task 119): what was already asked for is still shared.
+	probe.extraHTTP = func(c context.Context, port int, path string) (*HTTPSnapshot, error) {
+		if !slices.Contains(probe.OpenPorts, port) {
+			return nil, fmt.Errorf("%w (port %d)", errPortNotOpen, port)
+		}
+		snap, err := cache.get(c, port, path, !probe.portStopped(port))
+		if errors.Is(err, errNotAsked) {
+			return nil, fmt.Errorf("%w (port %d)", errPortStopped, port)
+		}
+		return snap, err
 	}
 	return probe
 }
 
+// detectorConcurrency: how many app checks run at once on one machine
+// (Task 119). Kept small for the Pi Zero tenet: with the scan's own
+// parallel machines it multiplies, and each check holds at most one
+// request open at a time.
+const detectorConcurrency = 4
+
 // errPortNotOpen: a request to a port the probe didn't find open, refused
 // without a network call.
 var errPortNotOpen = errors.New("discovery: the port isn't open, so HOPS didn't ask it")
+
+// errPortStopped: an extra-path request to a port that stopped answering,
+// refused without a network call.
+var errPortStopped = errors.New("discovery: the port stopped answering, so HOPS stopped asking it")
+
+// stopAskingAfter: after this many requests on one port get no answer at all
+// in time (a 404 is an answer), the port gets no more extra-path requests in
+// this probe (Task 119). A NAS that never answers paths it doesn't have
+// would otherwise spend the machine's whole time on them.
+const stopAskingAfter = 2
+
+// noteTimeout counts a request on port that got no answer in time, and stops
+// asking the port after stopAskingAfter of them.
+func (p *Probe) noteTimeout(port int) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.timeouts == nil {
+		p.timeouts = make(map[int]int)
+	}
+	p.timeouts[port]++
+	if p.timeouts[port] >= stopAskingAfter {
+		if p.stopped == nil {
+			p.stopped = make(map[int]bool)
+		}
+		p.stopped[port] = true
+	}
+}
+
+// portStopped: port stopped answering in this probe.
+func (p *Probe) portStopped(port int) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.stopped[port]
+}
+
+// stoppedPorts are the ports that stopped answering, in order.
+func (p *Probe) stoppedPorts() []int {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	out := make([]int, 0, len(p.stopped))
+	for port := range p.stopped {
+		out = append(out, port)
+	}
+	sort.Ints(out)
+	return out
+}
+
+// pathHTTP is the request for a detector's extra path or a page's icon
+// (extraHTTP; HTTP on a probe without it).
+func (p *Probe) pathHTTP(ctx context.Context, port int, path string) (*HTTPSnapshot, error) {
+	if p.extraHTTP != nil {
+		return p.extraHTTP(ctx, port, path)
+	}
+	return p.HTTP(ctx, port, path)
+}
 
 // addressByName is rawURL with the host's address swapped for the name its
 // port answered by (byName), so the row opens the page that answered; rawURL
@@ -737,6 +822,9 @@ func (o *Orchestrator) probeHostAs(ctx context.Context, scanID, host string, por
 	timeout := time.Duration(o.settings.GetInt(settings.KeyDiscoveryPerHostTimeoutSecs)) * time.Second
 	if timeout <= 0 {
 		timeout = 3 * time.Second
+	}
+	if o.requestTimeout > 0 {
+		timeout = o.requestTimeout
 	}
 
 	// Per-host total budget. The per-request timeout above bounds each
@@ -865,6 +953,8 @@ func (o *Orchestrator) probeHostAs(ctx context.Context, scanID, host string, por
 	}
 	pwg.Wait()
 	close(hitsCh)
+	// The machine's time ran out before every port had been tried.
+	portsCut := ctx.Err() != nil
 
 	for h := range hitsCh {
 		probe.OpenPorts = append(probe.OpenPorts, h.port)
@@ -888,10 +978,12 @@ func (o *Orchestrator) probeHostAs(ctx context.Context, scanID, host string, por
 	sort.Slice(probe.OpenPorts, func(i, j int) bool { return order[probe.OpenPorts[i]] < order[probe.OpenPorts[j]] })
 	open := append([]int(nil), probe.OpenPorts...)
 
-	// noteOutOfTime: a machine that ran out of its time (not a whole-scan
-	// stop) is said on the results page (Task 118).
-	noteOutOfTime := func() {
-		if ctx.Err() != nil && scanCtx.Err() == nil {
+	// noteHost: a machine that ran out of its time (not a whole-scan stop),
+	// or whose ports stopped answering, is saved for the scan's warning and
+	// Diagnostics (Tasks 118, 119).
+	noteHost := func() {
+		outOfTime := ctx.Err() != nil && scanCtx.Err() == nil
+		if outOfTime {
 			if gw != nil {
 				gw.outOfTime = true
 			}
@@ -899,15 +991,59 @@ func (o *Orchestrator) probeHostAs(ctx context.Context, scanID, host string, por
 				"scan_id", scanID, "host", host, "budget", hostBudget.String())
 			o.addWarning(scanID, warnHostOutOfTime)
 		}
+		_ = portsCut
 	}
 	if len(probe.OpenPorts) == 0 {
-		noteOutOfTime()
+		noteHost()
 		return false, open
 	}
 
-	// Run specific detectors first. Track which (host, port) tuples got
-	// a hit so the fallback HTTP detector can be suppressed on those.
+	// Run the specific detectors, detectorConcurrency at a time (Task 119):
+	// one after another, a machine that answers slowly, or never answers
+	// paths it doesn't have, used up its whole time on them. Each one's hits
+	// are kept by its place in the list, then handled in that order, so the
+	// ports claimed and the order rows are saved in never depend on timing.
+	hitsOf := make([][]EmittedHit, len(dets))
+	detSem := make(chan struct{}, detectorConcurrency)
+	var dwg sync.WaitGroup
+	for i, det := range dets {
+		if ctx.Err() != nil {
+			break // out of time: the fallback below still judges what was fetched
+		}
+		detSem <- struct{}{}
+		if ctx.Err() != nil {
+			<-detSem
+			break
+		}
+		dwg.Add(1)
+		go func(i int, det Detector) {
+			defer dwg.Done()
+			defer func() { <-detSem }()
+			hitsOf[i] = det.Run(ctx, probe)
+		}(i, det)
+	}
+	dwg.Wait()
+
+	// Track which ports a specific detector claimed, so the fallback HTTP
+	// detector is suppressed on those.
 	claimedPorts := make(map[int]bool)
+	covered := make(map[int]bool, len(open)) // ports with a result or a Not listed line
+	type specificHit struct {
+		det Detector
+		hit EmittedHit
+	}
+	var found []specificHit
+	for i, hits := range hitsOf {
+		for _, hit := range hits {
+			claimedPorts[hit.Port] = true
+			covered[hit.Port] = true
+			for _, also := range hit.AlsoPorts {
+				claimedPorts[also] = true
+				covered[also] = true
+			}
+			found = append(found, specificHit{det: dets[i], hit: hit})
+		}
+	}
 
 	persistHit := func(ctx context.Context, det Detector, hit EmittedHit) {
 		// The page's own icon by the one favicon rule (Probe.pageIcon),
@@ -945,40 +1081,29 @@ func (o *Orchestrator) probeHostAs(ctx context.Context, scanID, host string, por
 		o.saveResult(scanID, r)
 	}
 
-	anyEmit := false
-	covered := make(map[int]bool, len(open)) // ports with a result or a Not listed line
-	for _, det := range dets {
-		if ctx.Err() != nil {
-			break // out of time: the fallback below still judges what was fetched
-		}
-		for _, hit := range det.Run(ctx, probe) {
-			claimedPorts[hit.Port] = true
-			covered[hit.Port] = true
-			for _, also := range hit.AlsoPorts {
-				claimedPorts[also] = true
-				covered[also] = true
-			}
-			persistHit(ctx, det, hit)
-			anyEmit = true
-		}
+	// The machine ran out of its time (Task 118): never dropped silently.
+	// The fallback judges only what was already fetched, so it always runs;
+	// its few extra requests (a same-host redirect, the page's icon) get one
+	// short deadline of their own, as do the icons of what was found.
+	fctx := ctx
+	if ctx.Err() != nil && scanCtx.Err() == nil {
+		var fcancel context.CancelFunc
+		fctx, fcancel = context.WithTimeout(scanCtx, timeout)
+		defer fcancel()
+	}
+
+	anyEmit := len(found) > 0
+	for _, f := range found {
+		persistHit(fctx, f.det, f.hit)
 	}
 
 	// A whole-scan stop (the user's Stop, or the scan's time limit) ends
 	// here: the scan says so itself (scanEnd).
 	if scanCtx.Err() != nil {
+		noteHost()
 		return anyEmit, open
 	}
-	// The machine ran out of its time (Task 118): never dropped silently.
-	// The fallback judges only what was already fetched, so it always runs;
-	// its few extra requests (a same-host redirect, the page's icon) get one
-	// short deadline of their own.
-	fctx := ctx
-	if ctx.Err() != nil {
-		var fcancel context.CancelFunc
-		fctx, fcancel = context.WithTimeout(scanCtx, timeout)
-		defer fcancel()
-	}
-	defer noteOutOfTime()
+	defer noteHost()
 	leave := func(port int, rawURL, reason string) {
 		covered[port] = true
 		o.leaveOut(scanID, &LeftOut{ScanID: scanID, Host: host, Hostname: probe.Hostname, Port: port, URL: probe.addressByName(rawURL, port), Reason: reason})

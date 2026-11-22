@@ -14,6 +14,7 @@ package discovery
 
 import (
 	"context"
+	"sync"
 )
 
 // Scan states. Mirrors the SQLite enum stored in scans.state. Used in URLs
@@ -140,6 +141,19 @@ type Probe struct {
 	// name over https (Task 116): the name, which every later request on
 	// the port asks for, and which the row's address uses.
 	byName map[int]string
+
+	// extraHTTP is HTTP for a detector's extra paths and a page's icons: on
+	// a port that stopped answering (stopAskingAfter) it gives only what was
+	// already asked for, and makes no new request. nil: HTTP (probes built
+	// by tests).
+	extraHTTP func(ctx context.Context, port int, path string) (*HTTPSnapshot, error)
+	// mu guards timeouts and stopped: detectors run side by side.
+	mu sync.Mutex
+	// timeouts counts, per port, the requests that got no answer in time.
+	timeouts map[int]int
+	// stopped: ports that stopped answering (Task 119), so they get no more
+	// extra-path requests in this probe.
+	stopped map[int]bool
 }
 
 // HTTPSnapshot is a frozen view of an HTTP response — status code, headers

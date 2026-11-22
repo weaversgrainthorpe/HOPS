@@ -482,7 +482,7 @@ func (d httpFingerprintDetector) matchPort(ctx context.Context, p *Probe, port i
 	}
 	// Fall through to per-detector additional paths.
 	for _, path := range d.paths {
-		s, err := p.HTTP(ctx, port, path)
+		s, err := p.pathHTTP(ctx, port, path)
 		if err != nil || s == nil {
 			continue
 		}

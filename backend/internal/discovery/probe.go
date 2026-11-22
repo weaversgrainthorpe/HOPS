@@ -3,6 +3,7 @@ package discovery
 import (
 	"context"
 	"crypto/tls"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -303,45 +304,78 @@ func fetchRoot(tlsExpected bool, get func(tlsOn bool) (*HTTPSnapshot, error)) (s
 // sees the failure, and nothing outlives the probe. A fetch that failed
 // because the caller's context ended is not kept.
 func cachedProbeHTTP(fetch func(ctx context.Context, port int, path string, tlsOn bool) (*HTTPSnapshot, error), tlsFor func(port int) bool) func(ctx context.Context, port int, path string) (*HTTPSnapshot, error) {
-	type entry struct {
-		once sync.Once
-		snap *HTTPSnapshot
-		err  error
-	}
-	var mu sync.Mutex
-	cache := map[string]*entry{}
+	c := newProbeCache(fetch, tlsFor)
 	return func(ctx context.Context, port int, path string) (*HTTPSnapshot, error) {
-		tlsOn := tlsFor(port)
-		scheme := "http"
-		if tlsOn {
-			scheme = "https"
-		}
-		key := fmt.Sprintf("%d|%s|%s", port, scheme, path)
-		mu.Lock()
-		e, ok := cache[key]
-		if !ok {
-			e = &entry{}
-			cache[key] = e
-		}
-		mu.Unlock()
-		e.once.Do(func() {
-			e.snap, e.err = fetch(ctx, port, path, tlsOn)
-			if e.err == nil && e.snap == nil {
-				e.err = fmt.Errorf("discovery: no response for %s %d%s", scheme, port, path)
-			}
-		})
-		// A request cut short because the caller's own time ran out says
-		// nothing about the server: it isn't kept, so a later caller with
-		// time left (the fallback's own deadline, Task 118) asks again.
-		if e.err != nil && ctx.Err() != nil {
-			mu.Lock()
-			if cache[key] == e {
-				delete(cache, key)
-			}
-			mu.Unlock()
-		}
-		return e.snap, e.err
+		return c.get(ctx, port, path, true)
 	}
+}
+
+// probeCache is cachedProbeHTTP's cache. Detectors run side by side
+// (detectorConcurrency), so it is safe for concurrent use, and a request in
+// flight is shared: a second detector asking for the same port and path
+// waits for the first one's answer rather than asking again.
+type probeCache struct {
+	fetch  func(ctx context.Context, port int, path string, tlsOn bool) (*HTTPSnapshot, error)
+	tlsFor func(port int) bool
+	mu     sync.Mutex
+	cache  map[string]*probeCacheEntry
+}
+
+type probeCacheEntry struct {
+	once sync.Once
+	snap *HTTPSnapshot
+	err  error
+}
+
+// errNotAsked: get with ask=false found no request for this path, so none
+// was made.
+var errNotAsked = errors.New("discovery: HOPS didn't ask for this page")
+
+func newProbeCache(fetch func(ctx context.Context, port int, path string, tlsOn bool) (*HTTPSnapshot, error), tlsFor func(port int) bool) *probeCache {
+	return &probeCache{fetch: fetch, tlsFor: tlsFor, cache: map[string]*probeCacheEntry{}}
+}
+
+// get is the answer for (port, path): the cached one, the one in flight,
+// or (ask) a new request. With ask false and nothing cached or in flight,
+// it makes no request and returns errNotAsked.
+func (c *probeCache) get(ctx context.Context, port int, path string, ask bool) (*HTTPSnapshot, error) {
+	tlsOn := c.tlsFor(port)
+	scheme := "http"
+	if tlsOn {
+		scheme = "https"
+	}
+	// The part after "#" never reaches the server ("/guacamole/#/" asks for
+	// "/guacamole/"), so it isn't part of the key: one request for both.
+	asked, _, _ := strings.Cut(path, "#")
+	key := fmt.Sprintf("%d|%s|%s", port, scheme, asked)
+	c.mu.Lock()
+	e, ok := c.cache[key]
+	if !ok {
+		if !ask {
+			c.mu.Unlock()
+			return nil, errNotAsked
+		}
+		e = &probeCacheEntry{}
+		c.cache[key] = e
+	}
+	c.mu.Unlock()
+	e.once.Do(func() {
+		e.snap, e.err = c.fetch(ctx, port, path, tlsOn)
+		if e.err == nil && e.snap == nil {
+			e.err = fmt.Errorf("discovery: no response for %s %d%s", scheme, port, path)
+		}
+	})
+	// A request cut short because the caller's own time ran out says
+	// nothing about the server: it isn't kept, so a later caller with
+	// time left (the fallback's own deadline, Task 118) asks again.
+	if e.err != nil && ctx.Err() != nil {
+		c.mu.Lock()
+		if c.cache[key] == e {
+			delete(c.cache, key)
+		}
+		c.mu.Unlock()
+	}
+	return e.snap, e.err
 }
 
 // pageIcon is port's page icon as a data: address by the one favicon rule
@@ -408,12 +442,12 @@ func (p *Probe) redirectPath(loc string, port int) string {
 // (localRedirectPath), fetches that path too: one hop, never another host.
 // A redirect elsewhere is returned as it is (a failed icon request).
 func (p *Probe) iconHTTP(ctx context.Context, port int, path string) (*HTTPSnapshot, error) {
-	snap, err := p.HTTP(ctx, port, path)
+	snap, err := p.pathHTTP(ctx, port, path)
 	if err != nil || snap == nil || snap.Status < 300 || snap.Status >= 400 {
 		return snap, err
 	}
 	if lp := p.redirectPath(snap.Headers["location"], port); lp != "" && lp != path {
-		return p.HTTP(ctx, port, lp)
+		return p.pathHTTP(ctx, port, lp)
 	}
 	return snap, err
 }
