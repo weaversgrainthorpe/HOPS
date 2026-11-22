@@ -232,9 +232,9 @@ func TestListenFallbackIsShown(t *testing.T) {
 // Restart HOPS: answers first (with the boot id the page waits to change),
 // then asks main.go to restart, the way a backup restore does.
 func TestRestartEndpoint(t *testing.T) {
-	old := restartDelay
-	restartDelay = 0
-	t.Cleanup(func() { restartDelay = old })
+	old := restartDelay.Load()
+	restartDelay.Store(int64(0))
+	t.Cleanup(func() { restartDelay.Store(old) })
 	rt, router, _ := setupTestRouterCore(t, "", nil, nil, t.TempDir())
 	c := newClient(t, router)
 

@@ -527,9 +527,9 @@ func TestEditLease_PasswordChangeKeepsOnlyTheCallersLeases(t *testing.T) {
 // any dashboard is being edited (Task 62). With no restore waiting a restart changes no data, so no lease
 // stops it.
 func TestEditLease_RestartRefusedWhileARestoreWaitsAndALeaseIsLive(t *testing.T) {
-	old := restartDelay
-	restartDelay = time.Hour // never actually shut the test router down
-	t.Cleanup(func() { restartDelay = old })
+	old := restartDelay.Load()
+	restartDelay.Store(int64(time.Hour)) // never actually shut the test router down
+	t.Cleanup(func() { restartDelay.Store(old) })
 	_, _, a, b, _ := leaseSetup(t)
 	take(t, a, "d1", true)
 	if code, resp := b.do("POST", "/api/restart", nil); code != 200 {

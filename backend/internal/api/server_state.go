@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/http"
 	"strconv"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -277,8 +278,11 @@ func (r *Router) checkServerSetting(req *http.Request, key, value string) string
 }
 
 // restartDelay is how long after answering a Restart HOPS request the server
-// starts shutting down, so the answer reaches the browser first.
-var restartDelay = time.Second
+// starts shutting down, so the answer reaches the browser first. Atomic: tests
+// change it while an earlier restart's wait may still be reading it.
+var restartDelay atomic.Int64 // a time.Duration
+
+func init() { restartDelay.Store(int64(time.Second)) }
 
 // handleRestart serves POST /api/restart (admin): HOPS answers, then
 // restarts the same way a backup restore does (it starts itself again in
@@ -310,7 +314,7 @@ func (r *Router) handleRestart(w http.ResponseWriter, req *http.Request) {
 		"message":    "HOPS is restarting. It should be back in a few seconds.",
 	})
 	go func() {
-		time.Sleep(restartDelay)
+		time.Sleep(time.Duration(restartDelay.Load()))
 		r.RequestShutdown()
 	}()
 }
