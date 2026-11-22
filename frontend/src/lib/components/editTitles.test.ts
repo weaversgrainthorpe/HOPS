@@ -136,15 +136,19 @@ describe('the other edit dialogs name what they edit too', () => {
   it('a detector: yours, a built-in one, a built-in one you changed, and a new one', () => {
     const det = (extra: Record<string, unknown>) =>
       ({ id: 'user/lab', name: 'Lab app', source: 'user', overridden: false, enabled: true, category: '', ...extra }) as never;
-    const cases: [Record<string, unknown> | null, string][] = [
-      [{}, 'Edit detector: Lab app'],
-      [{ id: 'proxmox', name: 'Proxmox', source: 'bundled' }, 'Edit built-in detector: Proxmox'],
-      [{ id: 'proxmox', name: 'Proxmox', source: 'bundled', overridden: true }, 'Edit your changes to detector: Proxmox'],
-      [null, 'New detector']
+    // The title is always "Edit detector: <name>"; built-in or changed is a line at the top of the body.
+    const cases: [Record<string, unknown> | null, string, string | null][] = [
+      [{}, 'Edit detector: Lab app', null],
+      [{ id: 'proxmox', name: 'Proxmox', source: 'bundled' }, 'Edit detector: Proxmox',
+        'This is a built-in detector. Saving keeps your changes as your own copy of it.'],
+      [{ id: 'proxmox', name: 'Proxmox', source: 'bundled', overridden: true }, 'Edit detector: Proxmox',
+        "You've changed this built-in detector. Reset to built-in, on the Detectors list, puts back HOPS's version."],
+      [null, 'New detector', null]
     ];
-    for (const [extra, title] of cases) {
+    for (const [extra, title, note] of cases) {
       const r = render(DetectorEditModal, { detector: extra ? det(extra) : null, onSave: vi.fn(), onCancel: vi.fn() });
       expect(heading(title).text).toBe(title);
+      expect(screen.queryByTestId('detector-built-in-note')?.textContent ?? null).toBe(note);
       r.unmount();
     }
   });

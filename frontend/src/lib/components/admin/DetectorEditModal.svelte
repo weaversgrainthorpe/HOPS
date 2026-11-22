@@ -65,8 +65,8 @@
   //   - No detector at all → "New detector"            (POST creates user/*)
   //   - detector.id == "" (seeded from a result)  → "New detector"  (POST)
   //   - detector.source == 'user'                 → "Edit detector: <name>" (PATCH)
-  //   - detector.source == 'bundled' + overridden → "Edit your changes to detector: <name>" (PATCH)
-  //   - detector.source == 'bundled' + !overridden→ "Edit built-in detector: <name>" (PATCH upserts)
+  //   - detector.source == 'bundled' + overridden → "Edit detector: <name>" (PATCH), a line says you changed it
+  //   - detector.source == 'bundled' + !overridden→ "Edit detector: <name>" (PATCH upserts), a line says it is built-in
   const mode = $derived.by(() => {
     if (!detector?.id) return 'new' as const;
     if (detector.source === 'user') return 'edit-user' as const;
@@ -74,15 +74,14 @@
     return 'customize' as const;
   });
   // The title names the detector as the dialog opened, as every edit dialog does (Task 124):
-  // "Edit detector: Proxmox"; a built-in one says so ("Edit built-in detector: Proxmox", or "Edit
-  // your changes to detector: Proxmox" once you have changed it).
-  const heading = $derived.by(() => {
-    if (mode === 'new') return editTitle('detector', '', true);
-    const t = editTitle('detector', detector?.name);
-    if (mode === 'edit-override') return { ...t, title: 'Edit your changes to detector' };
-    if (mode === 'customize') return { ...t, title: 'Edit built-in detector' };
-    return t;
-  });
+  // "Edit detector: Proxmox" or "New detector". Whether it is built-in, or a built-in you changed,
+  // is the line at the top of the body (builtInNote).
+  const heading = $derived(mode === 'new' ? editTitle('detector', '', true) : editTitle('detector', detector?.name));
+  const builtInNote = $derived(
+    mode === 'customize' ? 'This is a built-in detector. Saving keeps your changes as your own copy of it.'
+    : mode === 'edit-override' ? "You've changed this built-in detector. Reset to built-in, on the Detectors list, puts back HOPS's version."
+    : ''
+  );
 
   function splitLines(s: string): string[] {
     return s
@@ -208,6 +207,9 @@
   size="large"
 >
   <div class="form">
+    {#if builtInNote}
+      <p class="hint" data-testid="detector-built-in-note">{builtInNote}</p>
+    {/if}
     <div class="row">
       <label for="d-name">Name <span class="req">*</span></label>
       <input id="d-name" type="text" bind:value={name} placeholder="e.g. My self-hosted app" />
