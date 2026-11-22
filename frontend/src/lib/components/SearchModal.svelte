@@ -359,7 +359,11 @@
 
   .search-panel {
     width: 100%;
-    max-width: 480px;
+    /* 640 px, its width before Task 106 (that task moved the phone @media from 640 to 480 px and took this
+       width with it, so on a desktop the head no longer fitted and the × wrapped under the title). */
+    max-width: 640px;
+    /* The head's layout follows the panel's own width (below), not the screen's. */
+    container-type: inline-size;
     background: var(--bg-secondary);
     border: 1px solid var(--border);
     border-radius: 0.75rem;
@@ -472,9 +476,11 @@
     display: flex;
     margin-right: -0.5rem;
   }
-  /* A phone: the title and the × keep the first line (as every dialog's header); the scope toggle and the chips
-     go on the lines under it (Task 56 fix round 1, M3). */
-  @media (max-width: 480px) {
+  /* A narrow panel (a phone, or a window up to about 600 px wide): the title and the × keep the first line (as
+     every dialog's header); the scope toggle and the chips go on the lines under it (Task 56 fix round 1, M3).
+     Measured on the panel, so the × never wraps under the title at any screen width: the head needs about
+     36 rem for the longest title, the toggle and the × on one line. */
+  @container (max-width: 38rem) {
     .scope-switch {
       order: 1;
       flex-basis: 100%;

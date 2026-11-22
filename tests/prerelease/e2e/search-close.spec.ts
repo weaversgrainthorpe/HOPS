@@ -123,13 +123,21 @@ test.describe('search closes', () => {
     const cb = (await close.boundingBox())!;
     expect(pb.x + pb.width - (cb.x + cb.width), 'near the right edge').toBeLessThan(24);
     expect(cb.y - pb.y, 'in the head, at the top').toBeLessThan(24);
+    // One line on a desktop: the title, the scope toggle and the × (it never wraps under the title).
+    const tb = (await panel(page).locator('.search-title').boundingBox())!;
+    const sb = (await panel(page).locator('.scope-switch').boundingBox())!;
+    for (const [what, b] of [['title', tb], ['scope toggle', sb]] as const) {
+      expect(Math.abs((b.y + b.height / 2) - (cb.y + cb.height / 2)), `the ${what} is on the ×'s line`).toBeLessThan(cb.height / 2);
+    }
     await close.click();
     await expect(panel(page)).toHaveCount(0);
   });
 
-  test('on a phone (375 px) the title and the × keep the first line, the × at the top right', async ({ page, context }) => {
+  // 375: a phone. 560: a narrow window wider than the phone width, where the pop-up is narrower than its
+  // full width; the × must not wrap there either.
+  for (const width of [375, 560]) test(`at ${width} px the title and the × keep the first line, the × at the top right`, async ({ page, context }) => {
     const f = await setup(page, context);
-    await page.setViewportSize({ width: 375, height: 700 });
+    await page.setViewportSize({ width, height: 700 });
     await page.goto(f.path);
     await search(page, 'sonarr');
     const close = page.getByRole('button', { name: 'Close search' });
