@@ -1083,7 +1083,9 @@
       </section>
     {/if}
 
-    <ColourBlock idPrefix="entry" color={editedEntry.color} onColor={(c) => (editedEntry.color = c)}
+    <!-- A note's colour (Task 120): headed "Note colour", so it reads as the note's own colour, not part of the
+         pin settings above it. After Look, as the folder dialog orders its Look and Colour (tenet 12). -->
+    <ColourBlock idPrefix="entry" title={isNote ? 'Note colour' : 'Colour'} color={editedEntry.color} onColor={(c) => (editedEntry.color = c)}
       opacity={editedEntry.opacity} onOpacity={(o) => (editedEntry.opacity = o)}
       bind:textColor contrast={textOn.contrastWarning ? textOn.contrast : null}
       noColourNote={textOn.themed ? 'Text colour applies when the tile has a colour.' : null}

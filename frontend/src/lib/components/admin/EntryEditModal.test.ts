@@ -236,8 +236,8 @@ describe('EntryEditModal sections, words and Text colour', () => {
     expect(screen.queryByLabelText('Open mode')).toBeNull();
     // Icon opacity only once the note has an icon.
     expect(screen.queryByRole('slider', { name: /^Icon opacity/ })).toBeNull();
-    // Task 108: a note has a Look (its shape) before its colour.
-    expect(titles()).toEqual(['Look', 'Colour']);
+    // Task 108: a note has a Look (its shape) before its colour; Task 120: headed "Note colour".
+    expect(titles()).toEqual(['Look', 'Note colour']);
   });
 
   it("a note's icon is saved with it; a note without one saves none", async () => {

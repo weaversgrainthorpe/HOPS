@@ -608,7 +608,7 @@ Windows Terminal) before SSH tiles open anything.
 | **Away host (optional)**, **Away port** | SSH | See [Home and away](#home-and-away). |
 | **Icon** | all | **Edit icon** (**Choose an icon** while there is none); see [Icons](#icons). **No icon** draws the tile as text only (below). Optional for a Note. |
 | **Look** | Note | The note's shape: *Plain* (default), *Speech bubble*, *Thought bubble*, *Sticky note*, *Pinned note*, *Taped note* or *Index card*; for a pinned note its pin and pin colour, for a taped note where its tape goes. See [Note tiles](#note-tiles). |
-| **Colour** › **Colour** | all | A swatch, **Custom**, or *None* for the theme's colour. |
+| **Colour** › **Colour** | all | A swatch, **Custom**, or *None* for the theme's colour. On a Note this section is called **Note colour**: the note's own colour, not its pin's. |
 | **Colour** › **Background opacity** | all | Fades the tile's background only. |
 | **Colour** › **Text colour** | all | *Auto* (default), *Light*, *Dark*. See [Text colour](#text-colour). |
 | **Colour** › **Text opacity** | all | Fades the text. |
@@ -721,7 +721,7 @@ appears in the note's corner: click it to read all of the text.
 - **Index card**: a white card (or the note's colour) with ruled lines.
 
 Every shape works at every size, wide notes too, and takes the note's
-colour, opacity and text colour.
+colour, opacity and text colour (set under **Note colour**, after **Look**).
 
 **Pins and tape.** When you pick **Pinned note**, a **Pin** choice appears
 just below the shapes:

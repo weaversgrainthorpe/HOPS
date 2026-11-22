@@ -31,15 +31,21 @@
     contrast?: number | null;
     noColourNote?: string | null;
     children?: Snippet;
+    /**
+     * The section's heading (default "Colour"). A note's is "Note colour" (Task 120), so it can't be read as
+     * part of the pin settings just above it. The swatch group keeps its own (hidden) name, "Colour": the
+     * heading is said once, not twice.
+     */
+    title?: string;
   }
   let {
     idPrefix, color, onColor, opacity, onOpacity, textColor = $bindable(), textOpacity, onTextOpacity, iconOpacity, onIconOpacity,
-    showIconOpacity, noBackgroundOpacity = null, contrast = null, noColourNote = null, children
+    showIconOpacity, noBackgroundOpacity = null, contrast = null, noColourNote = null, children, title = 'Colour'
   }: Props = $props();
 </script>
 
 <section class="dialog-section" aria-labelledby="{idPrefix}-colour-heading" data-colour-block>
-  <h3 id="{idPrefix}-colour-heading" class="part-title">Colour</h3>
+  <h3 id="{idPrefix}-colour-heading" class="part-title">{title}</h3>
   <div class="stack">
     <ColorPicker label="Colour" hideLabel selectedColor={color} onSelect={onColor} />
     {@render children?.()}

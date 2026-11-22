@@ -50,11 +50,11 @@ describe('EntryEditModal field order', () => {
       screen.getByLabelText('Body text'),
       screen.getByRole('button', { name: /Choose an icon/ }),
       screen.getByRole('slider', { name: /^Size/ }),
-      // Task 108: the note's look sits before its colour, as on the folder dialog.
+      // Task 108: the note's look sits before its colour, as on the folder dialog; Task 120: "Note colour".
       screen.getByRole('heading', { name: 'Look' }),
-      screen.getByRole('heading', { name: 'Colour' })
+      screen.getByRole('heading', { name: 'Note colour' })
     ]);
-    expect(titles()).toEqual(['Look', 'Colour']);
+    expect(titles()).toEqual(['Look', 'Note colour']);
   });
 
   it('an SSH tile is unchanged: Name, Description, Host …, Icon, then Colour, then Size and Open mode under Display', async () => {

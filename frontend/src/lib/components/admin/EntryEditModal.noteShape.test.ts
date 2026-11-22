@@ -71,3 +71,42 @@ describe('the note Look picker', () => {
     expect(screen.queryByTestId('wide-note-hint')).toBeNull();
   });
 });
+
+// Task 120 (owner: "Pin colour and Colour: it is not clear what this is"): a note's own colour has its own
+// heading, "Note colour", after Look (the folder dialog's order of Look and Colour, tenet 12), so it can't be
+// read as part of the pin settings. Pin colour stays under Pin, inside Look. Other tiles keep "Colour".
+describe("the note dialog's colour", () => {
+  const sectionTitles = () =>
+    Array.from(document.querySelectorAll('section.dialog-section')).map((sec) => sec.querySelector('h3, legend')?.textContent?.trim());
+  const follows = (a: Element, b: Element) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+
+  it('a Pinned note: Look, then Pin, then Pin colour, all inside Look; then the Note colour section', async () => {
+    open({ ...note, shape: 'pinned' });
+    await tick();
+    expect(sectionTitles()).toEqual(['Look', 'Note colour']);
+    const look = screen.getByRole('heading', { name: 'Look', level: 3 });
+    const lookSection = look.closest('section')!;
+    const pin = screen.getByRole('radiogroup', { name: 'Pin' });
+    const pinColour = screen.getByRole('group', { name: 'Pin colour' });
+    const noteColour = screen.getByRole('heading', { name: 'Note colour', level: 3 });
+    expect(lookSection.contains(pin) && lookSection.contains(pinColour)).toBe(true);
+    expect(follows(look, pin) && follows(pin, pinColour) && follows(pinColour, noteColour)).toBe(true);
+    expect(lookSection.contains(noteColour)).toBe(false);
+    // Its own section, named by its heading; the swatch group inside keeps its own name ("Colour"), so the
+    // heading's words are said once, not twice.
+    const block = noteColour.closest('section')!;
+    expect(block.hasAttribute('data-colour-block')).toBe(true);
+    expect(document.getElementById(block.getAttribute('aria-labelledby')!)).toBe(noteColour);
+    const swatches = block.querySelector('.color-picker')!;
+    expect(document.getElementById(swatches.getAttribute('aria-labelledby')!)!.textContent).toBe('Colour');
+    expect(screen.queryAllByText('Note colour')).toHaveLength(1);
+  });
+
+  it('a link tile keeps its "Colour" section where it was', async () => {
+    open(link);
+    await tick();
+    expect(screen.getByRole('heading', { name: 'Colour', level: 3 }).closest('[data-colour-block]')).not.toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Note colour' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Look' })).toBeNull();
+  });
+});
