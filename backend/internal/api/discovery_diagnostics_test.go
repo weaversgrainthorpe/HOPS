@@ -278,3 +278,53 @@ func TestDiagnosticsAndResultsNameSlowMachines(t *testing.T) {
 		t.Fatalf("scan warnings = %q", sc.Warnings)
 	}
 }
+
+// Task 119: a scan or a file check that hasn't finished is never deleted
+// (its worker is still writing rows): 409 with what to do; a finished one is.
+func TestDeleteScanRefusesUnfinished(t *testing.T) {
+	c, r, _ := newFileSitesClient(t)
+	st := r.discoveryStore
+	if _, err := st.CreateScan("p1", "192.168.1.0/24", discovery.IntensityLight, "", 0); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.CreateScan("r1", "192.168.1.0/24", discovery.IntensityLight, "", 0); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.CreateScan("f1", "from-file", discovery.IntensityFile, "", 0); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"r1", "f1"} {
+		if err := st.SetScanState(id, discovery.StateRunning, ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for id, want := range map[string]string{
+		"p1": "This scan is still running. Cancel it first, then delete it.",
+		"r1": "This scan is still running. Cancel it first, then delete it.",
+		"f1": "This check is still running. Cancel it first, then delete it.",
+	} {
+		w := c.do(http.MethodDelete, "/api/discovery/scans/"+id, nil)
+		if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), want) {
+			t.Errorf("%s: %d %s, want 409 %q", id, w.Code, w.Body.String(), want)
+		}
+		if _, err := st.GetScan(id); err != nil {
+			t.Errorf("%s was deleted: %v", id, err)
+		}
+	}
+	for _, state := range []string{discovery.StateComplete, discovery.StateCancelled, discovery.StateFailed, discovery.StatePromoted} {
+		id := "done-" + state
+		if _, err := st.CreateScan(id, "192.168.1.0/24", discovery.IntensityLight, "", 0); err != nil {
+			t.Fatal(err)
+		}
+		if err := st.SetScanState(id, state, ""); err != nil {
+			t.Fatal(err)
+		}
+		w := c.do(http.MethodDelete, "/api/discovery/scans/"+id, nil)
+		if w.Code != http.StatusOK {
+			t.Fatalf("%s: %d %s", state, w.Code, w.Body.String())
+		}
+		if _, err := st.GetScan(id); err == nil {
+			t.Fatalf("%s: not deleted", state)
+		}
+	}
+}

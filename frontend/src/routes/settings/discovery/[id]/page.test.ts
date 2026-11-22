@@ -605,3 +605,32 @@ describe('discovery results from the gateway', () => {
     expect(screen.getAllByTestId('gateway-note')).toHaveLength(1);
   });
 });
+
+// Task 119: Delete is off while the scan or check runs, with why on hover and for a screen reader; it
+// comes back when the job ends, without a reload.
+describe('Delete while the job runs', () => {
+  const base = { id: 's1', createdAt: '2026-11-12T10:00:00Z', cidr: '10.0.0.0/24', intensity: 'light', progressTotal: 2, progressDone: 1 };
+  const del = () => screen.getByRole('button', { name: 'Delete' }) as HTMLButtonElement;
+
+  it('a running scan: off with its reason, then on when it has finished', async () => {
+    m.getScan
+      .mockResolvedValueOnce({ scan: { ...base, state: 'running' }, results: [], recentHosts: [], phase: '', warnings: [] })
+      .mockResolvedValue({ scan: { ...base, state: 'complete', progressDone: 2 }, results: [], recentHosts: [], phase: '', warnings: [] });
+    render(Page);
+    await waitFor(() => expect(del().disabled).toBe(true));
+    expect(del()).toHaveAttribute('title', 'Cancel the scan first, then delete it.');
+    expect(del()).toHaveAccessibleDescription('Cancel the scan first, then delete it.');
+    expect(screen.getByRole('button', { name: 'Cancel scan' })).toBeEnabled(); // Cancel stays as it is
+    await waitFor(() => expect(del().disabled).toBe(false), { timeout: 4000 });
+    expect(del()).not.toHaveAttribute('title');
+    expect(del()).not.toHaveAccessibleDescription();
+  });
+
+  it('a pending check says "check"', async () => {
+    m.getScan.mockResolvedValue({ scan: { ...base, cidr: 'file', intensity: 'file', state: 'pending' }, results: [], recentHosts: [], phase: '', warnings: [] });
+    render(Page);
+    await waitFor(() => expect(del().disabled).toBe(true));
+    expect(del()).toHaveAttribute('title', 'Cancel the check first, then delete it.');
+    expect(del()).toHaveAccessibleDescription('Cancel the check first, then delete it.');
+  });
+});

@@ -179,6 +179,14 @@ export function progressText(
 	return phase ? `${count} ${phase}` : count;
 }
 
+/** Why Delete is off for a scan or a check that hasn't finished (Task 119: HOPS refuses to delete it,
+ *  since it is still writing its results); '' once it has finished. The list and the results page say
+ *  the same. */
+export function deleteWhyNot(s: { intensity?: string; state: string } | null | undefined): string {
+	if (!s || (s.state !== 'running' && s.state !== 'pending')) return '';
+	return `Cancel the ${jobNoun(s)} first, then delete it.`;
+}
+
 /** The question before deleting a scan or a check (Discovery's list and the results page ask the same).
  *  `when`: its start, as the page shows times. A check's remembered addresses stay: said. */
 export function deleteScanQuestion(s: { intensity?: string; cidr: string; label?: string }, when: string) {

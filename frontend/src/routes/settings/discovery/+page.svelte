@@ -1,7 +1,7 @@
 <script lang="ts">
   import { formatDate, dateStyle } from '$lib/utils/dateTime';
   import { formatCount } from '$lib/utils/formatCount';
-  import { onMount } from 'svelte';
+  import { onMount, onDestroy } from 'svelte';
   import { goto } from '$app/navigation';
   import Button from '$lib/components/shared/Button.svelte';
   import ActionButton from '$lib/components/shared/ActionButton.svelte';
@@ -16,7 +16,7 @@
     listScans, deleteScan, cancelScan,
     type DiscoveryScan, type ScanState, type DiscoveryScanChanges,
   } from '$lib/utils/api';
-  import { scanAddresses, jobNoun, deleteScanQuestion, isFileScan } from '$lib/settings/fileSites';
+  import { scanAddresses, jobNoun, deleteScanQuestion, deleteWhyNot, isFileScan } from '$lib/settings/fileSites';
 
   let scans = $state<DiscoveryScan[]>([]);
   let loading = $state(true);
@@ -37,19 +37,52 @@
     await refresh();
   });
 
-  async function refresh() {
-    loading = true;
-    loadError = '';
+  // While a scan or a check runs, the list reads itself again (Task 119), as its results page does, so
+  // its state and progress stay true and Delete comes back when it ends, without a reload. A failed
+  // read keeps the list on show, said as possibly out of date, and is tried again.
+  let liveTimer: ReturnType<typeof setTimeout> | null = null;
+  let liveFailCount = 0;
+  let liveError = $state('');
+  let destroyed = false;
+  const anyRunning = (list: DiscoveryScan[]) => list.some((s) => s.state === 'running' || s.state === 'pending');
+
+  onDestroy(() => {
+    destroyed = true;
+    if (liveTimer) clearTimeout(liveTimer);
+  });
+
+  function scheduleLive(delayMs: number) {
+    if (liveTimer) clearTimeout(liveTimer);
+    liveTimer = null;
+    if (destroyed || !anyRunning(scans)) return;
+    liveTimer = setTimeout(() => void refresh(true), delayMs);
+  }
+
+  async function refresh(live = false) {
+    if (!live) {
+      loading = true;
+      loadError = '';
+    }
     try {
       const { scans: list, changes: changesMap, changesErrors: errMap, startProblem: sp } = await listScans();
       startProblem = sp ?? '';
       scans = list;
       changes = changesMap ?? {};
       changesErrors = errMap ?? {};
+      liveFailCount = 0;
+      liveError = '';
+      scheduleLive(2000);
     } catch (e) {
-      loadError = errorReason(e);
+      if (!live) {
+        loadError = errorReason(e);
+      } else {
+        // One blip is not mentioned; from the second, the list stays on show under the error.
+        liveFailCount++;
+        if (liveFailCount > 1) liveError = errorReason(e);
+        scheduleLive(Math.min(15000, 2000 * Math.pow(2, liveFailCount - 1)));
+      }
     } finally {
-      loading = false;
+      if (!live) loading = false;
     }
   }
 
@@ -150,7 +183,17 @@
     {#if startProblem}
       <div class="alert-error notice" role="alert">{startProblem}</div>
     {/if}
-    <div class="table-scroll"><table class="data-table scans">
+    {#if liveError}
+      <LoadError
+        what="the scans"
+        error={liveError}
+        stale
+        staleNote="What is shown below was loaded earlier and may be out of date."
+        note="HOPS keeps trying by itself (reconnecting…)."
+        onretry={() => refresh(true)}
+      />
+    {/if}
+    <div class="table-scroll" class:stale-data={!!liveError}><table class="data-table scans">
       <thead>
         <tr>
           <th>Created</th>
@@ -166,6 +209,7 @@
         {#each scans as scan (scan.id)}
           {@const b = stateBadge(scan.state)}
           {@const name = rowName(scan)}
+          {@const whyNoDelete = deleteWhyNot(scan)}
           <tr>
             <td>{fmtTime(scan.createdAt)}</td>
             <!-- A check of the addresses from your file has no range: it says so. -->
@@ -202,7 +246,10 @@
               {#if scan.state === 'running' || scan.state === 'pending'}
                 <ActionButton action="cancel" iconOnly title={`Cancel the ${jobNoun(scan)}`} ariaLabel={`Cancel ${name}`} onclick={() => handleCancel(scan)} />
               {/if}
-              <ActionButton action="delete" iconOnly title={`Delete the ${jobNoun(scan)}`} ariaLabel={`Delete ${name}`} onclick={() => handleDelete(scan)} />
+              <!-- Delete is off while it runs, with why (Task 119: HOPS won't delete it until it has finished). -->
+              <ActionButton action="delete" iconOnly title={whyNoDelete || `Delete the ${jobNoun(scan)}`} ariaLabel={`Delete ${name}`}
+                disabled={!!whyNoDelete} aria-describedby={whyNoDelete ? `delete-why-${scan.id}` : undefined} onclick={() => handleDelete(scan)} />
+              {#if whyNoDelete}<span class="sr-only" id={`delete-why-${scan.id}`}>{whyNoDelete}</span>{/if}
             </td>
           </tr>
         {/each}

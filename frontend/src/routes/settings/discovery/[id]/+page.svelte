@@ -44,7 +44,7 @@
   import { promotableRows, hiddenTickedCount, hiddenTickedMessage, untickUnchangedDefaults } from '$lib/settings/discoverySelection';
   import { rowIcon, draftIcon, draftFromOverrides, rowEntry, draftFromEntry, rowOverrides, vanishedRows, vanishedMessage, SITE_NO_ICON, titleSignature, type RowDraft } from '$lib/settings/discoveryRowTile';
   import EntryEditModal from '$lib/components/admin/EntryEditModal.svelte';
-  import { isFileScan, isFileRow, fileRowAddress, addresses, NOTHING_CHECKED, SCAN_KIND, progressText, deleteScanQuestion } from '$lib/settings/fileSites';
+  import { isFileScan, isFileRow, fileRowAddress, addresses, NOTHING_CHECKED, SCAN_KIND, progressText, deleteScanQuestion, deleteWhyNot } from '$lib/settings/fileSites';
   import { NO_REASON, NO_REASON_SHORT } from '$lib/utils/errors';
   import type { Entry } from '$lib/types';
 
@@ -181,6 +181,8 @@
       })
       .catch(() => { /* the neutral words below stand; nothing is claimed */ });
   });
+  // Why Delete is off while the job runs (Task 119); '' once it has finished.
+  const whyNoDelete = $derived(deleteWhyNot(scan));
   const scanOf = (ts?: string) => (isKnownTime(ts) ? `the ${formatDate(ts, 'date', $dateStyle)} ${scanWord}` : `the earlier ${scanWord}`);
 
   onMount(async () => {
@@ -854,8 +856,11 @@
     </div>
     {#if scan}
       <div class="section-actions">
-        <!-- Delete first: the destructive action sits at the left, as in every dialog. -->
-        <ActionButton action="delete" onclick={handleDelete} />
+        <!-- Delete first: the destructive action sits at the left, as in every dialog. Off while the
+             job runs, with why (Task 119: HOPS won't delete it until it has finished). -->
+        <ActionButton action="delete" onclick={handleDelete} disabled={!!whyNoDelete} title={whyNoDelete || undefined}
+          aria-describedby={whyNoDelete ? 'delete-why' : undefined} />
+        {#if whyNoDelete}<span class="sr-only" id="delete-why">{whyNoDelete}</span>{/if}
         {#if scan.state === 'running' || scan.state === 'pending'}
           <!-- THE Cancel (ActionButton, as the Discovery list's row), with the job named (fix round 1, M7). -->
           <ActionButton action="cancel" label={fromFile ? 'Cancel check' : 'Cancel scan'} onclick={handleCancel} />

@@ -2727,6 +2727,9 @@ marked as stopped early.
 **State** (*Running*, *Pending*, *Complete*, *Added*, *Cancelled*,
 *Failed*), **Progress**, **Since previous** (new, gone and changed
 counts), **Label** and buttons to open the results, cancel or delete each scan.
+You can't delete a scan while it runs: cancel it first, then delete it (its
+**Delete** says so when you point at it). The list keeps itself up to date
+while a scan runs.
 
 <a id="reviewing-a-draft"></a>
 ### Reviewing a scan's results
@@ -2780,7 +2783,7 @@ re-scan** opens **New scan** filled in with this scan's addresses,
 intensity and label, so you can add an exclusion or change the
 intensity first. A scan from before HOPS 3.2 may have had a home domain:
 the new scan runs without it, and the form says so. **Cancel scan** stops a running scan; **Delete** removes
-the scan.
+the scan once it has finished (while it runs, cancel it first).
 
 ### Sites from a file
 
@@ -2852,7 +2855,7 @@ file**, and offer **Check again** instead of **Re-scan**.
 
 ### Diagnostics
 
-**Settings › Discovery › Diagnostics** has four parts:
+**Settings › Discovery › Diagnostics** has these parts:
 
 - **Detection summary**: for each detector, how many times it matched,
   on how many hosts, and when it last did.
@@ -2864,6 +2867,12 @@ file**, and offer **Check again** instead of **Re-scan**.
 - **This computer's gateway**: for one scan, the gateway HOPS found
   (usually your router), the ports it tried and which answered, or why it
   found none: for example *HOPS couldn't find this computer's gateway.*
+- **Ran out of time**: shown only when that scan had any. For each machine
+  HOPS ran out of time on, or whose ports stopped answering, what was
+  checked: for example *192.168.1.13 (qnap.lan): HOPS ran out of time before
+  every app check had run, so an app here may be listed under a general
+  name.* and *Port 8080 stopped answering, so HOPS stopped asking it for more
+  pages.* The scan's results name the same machines.
 - **Not listed (n)**: for one scan, every address that answered but not
   with a web page you can open, one row per address, port and path, with
   why: for example "Answered, but not with a web page (405 Method Not

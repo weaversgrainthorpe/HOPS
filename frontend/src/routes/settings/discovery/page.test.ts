@@ -106,3 +106,45 @@ describe('Discovery scan list: a check of the addresses from your file', () => {
     expect(document.body.textContent).not.toContain('from-file');
   });
 });
+
+// Task 119: a row's Delete is off while its scan or check runs, with why on hover and for a screen
+// reader; the list reads itself again, so it comes back when the job ends, without a reload.
+describe('Discovery list: Delete while a job runs', () => {
+  const running = { id: 's1', state: 'running', cidr: '192.0.2.0/24', intensity: 'light', createdAt: '2026-11-15T09:00:00Z', progressTotal: 254, progressDone: 10, label: '' };
+  const check = { id: 'f1', state: 'pending', cidr: 'file', intensity: 'file', createdAt: '2026-11-15T10:00:00Z', progressTotal: 0, progressDone: 0, label: 'From your file' };
+  const delOf = (id: string) => document.querySelector<HTMLButtonElement>(`button[aria-describedby="delete-why-${id}"]`);
+  const delButtons = () => Array.from(document.querySelectorAll<HTMLButtonElement>('td.actions button[data-action="delete"]'));
+
+  it('off with its reason while running, on again once the scan has finished', async () => {
+    listScans
+      .mockResolvedValueOnce({ scans: [check, running], changes: {}, changesErrors: {} })
+      .mockResolvedValue({ scans: [{ ...check, state: 'cancelled' }, { ...running, state: 'complete', progressDone: 254 }], changes: {}, changesErrors: {} });
+    render(Page);
+    await waitFor(() => expect(delButtons()).toHaveLength(2));
+    expect(delButtons().every((b) => b.disabled)).toBe(true);
+    expect(delOf('s1')).toHaveAttribute('title', 'Cancel the scan first, then delete it.');
+    expect(delOf('s1')).toHaveAccessibleDescription('Cancel the scan first, then delete it.');
+    expect(delOf('s1')).toHaveAccessibleName(/^Delete the scan of 192\.0\.2\.0\/24 from /);
+    expect(delOf('f1')).toHaveAttribute('title', 'Cancel the check first, then delete it.');
+    expect(delOf('f1')).toHaveAccessibleDescription('Cancel the check first, then delete it.');
+    await waitFor(() => expect(delButtons().every((b) => !b.disabled)).toBe(true), { timeout: 4000 });
+    expect(delButtons().map((b) => b.getAttribute('title'))).toEqual(['Delete the check', 'Delete the scan']);
+    expect(delButtons().some((b) => b.hasAttribute('aria-describedby'))).toBe(false);
+    // Nothing runs any more: the list isn't read again.
+    const calls = listScans.mock.calls.length;
+    await new Promise((r) => setTimeout(r, 2500));
+    expect(listScans.mock.calls.length).toBe(calls);
+  }, 10000);
+
+  it('a failed re-read keeps the list on show, said as out of date', async () => {
+    listScans
+      .mockResolvedValueOnce({ scans: [running], changes: {}, changesErrors: {} })
+      .mockRejectedValueOnce(new Error('busy'))
+      .mockRejectedValueOnce(new Error('busy'))
+      .mockResolvedValue({ scans: [{ ...running, state: 'complete' }], changes: {}, changesErrors: {} });
+    render(Page);
+    await waitFor(() => expect(screen.getByText(/may be out of date/)).toBeTruthy(), { timeout: 8000 });
+    expect(delButtons()).toHaveLength(1); // the list stays on show
+    expect(screen.getByText(/HOPS keeps trying by itself/)).toBeTruthy();
+  }, 15000);
+});

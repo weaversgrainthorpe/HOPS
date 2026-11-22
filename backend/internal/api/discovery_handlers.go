@@ -465,7 +465,10 @@ func (r *Router) handleCancelScan(w http.ResponseWriter, _ *http.Request, scanID
 }
 
 // handleDeleteScan: DELETE /api/discovery/scans/{id}
-// Running scans are cancelled first; deletion cascades to scan_results.
+// Only a finished scan is deleted (Task 119): one still pending or running
+// is refused with 409, since its worker is still writing rows (cancelling
+// it here and deleting at once raced that). Deletion cascades to
+// scan_results.
 func (r *Router) handleDeleteScan(w http.ResponseWriter, _ *http.Request, scanID string) {
 	scan, err := r.discoveryStore.GetScan(scanID)
 	if err != nil {
@@ -477,9 +480,12 @@ func (r *Router) handleDeleteScan(w http.ResponseWriter, _ *http.Request, scanID
 		return
 	}
 	if !isTerminalState(scan.State) {
-		// Cancel first so the worker exits cleanly before the rows
-		// disappear from under it.
-		r.discoveryOrch.Cancel(scanID)
+		job := "scan"
+		if scan.Intensity == discovery.IntensityFile {
+			job = "check"
+		}
+		writeJSONError(w, fmt.Sprintf("This %s is still running. Cancel it first, then delete it.", job), http.StatusConflict)
+		return
 	}
 	if err := r.discoveryStore.DeleteScan(scanID); err != nil {
 		slog.Error("discovery: failed to delete scan", "component", "discovery", "scan_id", scanID, "error", err)

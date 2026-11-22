@@ -351,6 +351,12 @@ background picker and message in HOPS look and read the same.
   scan's results say that HOPS ran out of time on some addresses. A page
   that sends visitors to the same machine on another port (such as `http`
   to `https://192.168.1.10`) now says so, not "another address".
+- **Slow machines are checked in time.** HOPS checks a few apps on each
+  machine at a time, asks each page once, and stops asking a port that has
+  stopped answering, so a NAS or a mesh router that answers slowly no longer
+  runs out of time. If one still does, the scan's results name it, and
+  Diagnostics › **Ran out of time** says what was checked. A scan can't be
+  deleted while it runs: cancel it first, then delete it.
 - **Discovery recognises HOPS and PiGallery2,** on any port, and
   **Immich** by its own answer. A site behind a sign-in or error page is named after its host,
   never after the error (such as *401 Authorization Required*).
