@@ -2443,11 +2443,10 @@ Nothing is added until you click **Add**, and you must be signed in. If that
 dashboard is open in edit mode, the tile goes into your draft there (save
 it in that tab to keep it). Otherwise it is saved straight away.
 
-Clicked on a HOPS page itself, the bookmark opens **Add to HOPS** in that
-same tab, so an edit in progress there is kept. If the bookmark was made at
-another address of HOPS (say its away address, and you are on its home
-address), it adds to the HOPS you are on, and a message names both
-addresses.
+Clicked on a page of the HOPS it was made for, the bookmark opens **Add to
+HOPS** in that same tab, so an edit in progress there is kept. A bookmark
+always adds to the HOPS it was made for: clicked on a page of another HOPS,
+it opens its own HOPS's **Add to HOPS** in a new tab, as on any site.
 
 It works in desktop browsers. A few sites block bookmarks like this.
 

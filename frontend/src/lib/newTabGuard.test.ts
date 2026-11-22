@@ -77,7 +77,7 @@ describe('HOPS never opens itself in a new tab', () => {
       'lib/components/PopupModal.svelte': 2, // the tile's own address: Open in new tab, Open in this tab
       'lib/components/SearchModal.svelte': 1, // a tile found by Search: its own open setting
       'lib/editor/reportActions.ts': 1, // a report row's tile address
-      'routes/+layout.svelte': 1 // the Add to HOPS bookmark's address when it isn't an /add address (not HOPS's)
+      'routes/+layout.svelte': 1 // the Add to HOPS bookmark made for another HOPS install (leaving this HOPS)
     };
     const found: Record<string, number> = {};
     for (const f of shippedFiles(SRC)) {

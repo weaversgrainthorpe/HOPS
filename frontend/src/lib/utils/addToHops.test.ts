@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
 	buildBookmarklet, parseAddParams, cleanName, foldersOf,
-	resolveAddDefault, inPlaceAdd, otherHopsText, NAME_MAX, URL_MAX
+	resolveAddDefault, inPlaceAdd, NAME_MAX, URL_MAX
 } from './addToHops';
 import type { LayoutDashboard } from '$lib/types/layout';
 
@@ -146,21 +146,18 @@ describe('foldersOf', () => {
 	});
 });
 
-// Task 123 fix round 1: clicked on a HOPS page, the bookmark's /add always opens in place on this HOPS,
-// never in a new tab; one made at another address (home and away) says which HOPS it adds to.
+// Task 123 fix round 1: clicked on a HOPS page, a bookmark made for this HOPS opens /add in place; one
+// made for another HOPS install (dev and prod) goes to that HOPS, never into this one.
 describe('inPlaceAdd (the bookmark clicked on a HOPS page)', () => {
-	it('this HOPS: its /add, in place, nothing to say', () => {
-		expect(inPlaceAdd('http://hops.lan/add?url=x&name=y', 'http://hops.lan')).toEqual({ path: '/add?url=x&name=y' });
+	it('made for this HOPS (the same origin): its /add, in place', () => {
+		expect(inPlaceAdd('http://hops.lan/add?url=x&name=y', 'http://hops.lan')).toBe('/add?url=x&name=y');
 	});
-	it('made at another address: still in place here, naming the other address', () => {
-		const r = inPlaceAdd('https://hops.example.org/add?url=x', 'http://hops.lan');
-		expect(r).toEqual({ path: '/add?url=x', other: 'https://hops.example.org' });
-		expect(otherHopsText(r!.other!, 'http://hops.lan')).toBe(
-			'This Add to HOPS bookmark was made for https://hops.example.org. Clicked here, it adds to this HOPS (http://hops.lan) instead.'
-		);
+	it('made for another HOPS: null, so it opens that HOPS (in a new tab), never this one', () => {
+		expect(inPlaceAdd('http://hops-prod.lan:8080/add?url=x', 'http://hops-staging.lan:8080')).toBeNull();
+		expect(inPlaceAdd('http://hops.lan:8081/add?url=x', 'http://hops.lan:8080')).toBeNull();
 	});
 	it('not an /add address, or not an address: null', () => {
-		expect(inPlaceAdd('https://example.org/elsewhere', 'http://hops.lan')).toBeNull();
+		expect(inPlaceAdd('http://hops.lan/elsewhere', 'http://hops.lan')).toBeNull();
 		expect(inPlaceAdd('not an address', 'http://hops.lan')).toBeNull();
 	});
 });

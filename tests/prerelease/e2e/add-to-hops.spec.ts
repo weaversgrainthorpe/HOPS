@@ -203,6 +203,25 @@ async function bookmarkOnHops(page: Page, o: Record<string, string>) {
   await expect(addForm(page)).toBeVisible();
 }
 
+// Task 123: a bookmark made for ANOTHER HOPS install (dev and prod) always goes to that HOPS, in a new tab,
+// never redirected into the HOPS whose page it is clicked on. The other HOPS is a local stub: no network.
+test('the bookmark made for another HOPS, clicked on this HOPS: opens that HOPS in a new tab; this page stays', async ({ page, context }) => {
+  const other = 'http://other-hops.invalid:8080';
+  await context.route(`${other}/**`, (route) => route.fulfill({ status: 200, contentType: 'text/html', body: '<title>Other HOPS</title>' }));
+  await page.goto('/settings/dashboards');
+  // HOPS hands itself the bookmark once the page has started (window.hopsAdd).
+  await page.waitForFunction(() => typeof (window as unknown as { hopsAdd?: unknown }).hopsAdd === 'function');
+  const before = page.url();
+  const opened = context.waitForEvent('page');
+  await page.evaluate((u) => (window as unknown as { hopsAdd: (u: string) => void }).hopsAdd(u), `${other}/add?url=${encodeURIComponent('http://svc.lan/')}&name=svc`);
+  const tab = await opened;
+  await tab.waitForLoadState();
+  expect(new URL(tab.url()).origin).toBe(other);
+  expect(new URL(tab.url()).pathname).toBe('/add');
+  expect(page.url()).toBe(before);
+  await tab.close();
+});
+
 async function openEditing(page: Page, path: string, tab: string) {
   await page.goto(path);
   await page.getByRole('tab', { name: tab }).click();
