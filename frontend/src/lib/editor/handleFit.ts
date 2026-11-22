@@ -76,9 +76,13 @@ export function tickBadgeSpot(widthPx: number, heightPx: number, radiusPx = 0, m
   return { leftPx: i + c(moveX), topPx: i + c(moveY) };
 }
 
-/** Where the badge ends inside its item, from the item's left edge (px), before any move. */
-export function tickBadgeEnd(widthPx: number, heightPx: number): number {
-  return tickInset(widthPx, heightPx) + TICK_BADGE_PX;
+/**
+ * Where the badge ends inside its item, from the item's left edge (px), before any move. Its callers (the edit
+ * handle's fit, a note's pin) know no corner radius and pass none: right for every HOPS corner today (12 px or less,
+ * where the radius never moves the badge). An item with a rounder corner must pass it, as TickBox does for the spot.
+ */
+export function tickBadgeEnd(widthPx: number, heightPx: number, radiusPx = 0): number {
+  return tickInset(widthPx, heightPx, radiusPx) + TICK_BADGE_PX;
 }
 
 export interface HandleFit {

@@ -1,5 +1,6 @@
 import { test, expect, type Page, type BrowserContext } from './fixtures';
 import { getCsrfToken, flourishesDone } from '../helpers';
+import { tickInsetPx } from '../tickInset';
 
 // Task 120 (owner, 2026-11-22, "tick boxes are still in different places"), revised by Task 134 (owner, 2026-11-22:
 // "they need to be inside the corner of the selected item"). In edit mode every tick box (tiles of every size, notes
@@ -19,8 +20,8 @@ import { getCsrfToken, flourishesDone } from '../helpers';
 let seq = 0;
 const made: string[] = [];
 const SHAPES = ['plain', 'speech', 'thought', 'sticky', 'pinned', 'taped', 'index-card'];
-/** handleFit.tickInset (no corner here is rounder than the badge). */
-const INSET_SRC = `(w, h) => Math.min(4, Math.max(1, Math.min(Math.min(4, Math.max(2, Math.round(Math.min(w, h) * 0.04))), Math.floor(w) - 49)))`;
+/** handleFit.tickInset (no corner here is rounder than the badge), passed into the page as source. */
+const INSET_SRC = tickInsetPx.toString();
 
 async function importAll(page: Page, context: BrowserContext) {
   const p = `tks${Date.now().toString(36)}${(seq++).toString(36)}`;

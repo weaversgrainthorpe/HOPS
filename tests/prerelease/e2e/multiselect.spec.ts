@@ -1,5 +1,6 @@
 import { test, expect, type Page, type BrowserContext, type Locator } from './fixtures';
 import { getCsrfToken, flourishesDone, releaseEditLeases } from '../helpers';
+import { tickInsetPx } from '../tickInset';
 
 // Multi-select in edit mode (3.2), end to end in Chromium: tick boxes, the editing bar's ticked row (Delete,
 // Move or copy to… another dashboard with its Undo), dragging a ticked group, Select all on a folder that
@@ -637,8 +638,6 @@ test.describe('multi-select on a 720 x 844 touch screen (the narrowest that edit
 // Task 120, revised by Task 134: every tick box (tiles of every size, minimised folders, an open folder) is the same
 // 24 px badge INSIDE its item's top-left corner, the edit handle's inset mirrored (handleFit tickInset), never in a
 // folder's bar; it never meets its item's edit handle. (It may cover the first letter or two of a long name: owner, 2026-11-22.)
-/** handleFit.tickInset (no corner here is rounder than the badge). */
-const tickInset = (w: number, h: number) => Math.min(4, Math.max(1, Math.min(Math.min(4, Math.max(2, Math.round(Math.min(w, h) * 0.04))), Math.floor(w) - 49)));
 test.describe('every tick box: the same badge inside its item\'s corner', () => {
   test('Small, Medium and Large tiles, minimised folders and an open folder: the same spot and size', async ({ page, context }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
@@ -673,7 +672,7 @@ test.describe('every tick box: the same badge inside its item\'s corner', () => 
       const tb = await box(t);
       const hb = await box(node(page, f.id(k)));
       expect([tb.width, tb.height], `${k}: 24 x 24`).toEqual([24, 24]);
-      const i = tickInset(hb.width, hb.height);
+      const i = tickInsetPx(hb.width, hb.height);
       expect(Math.abs(tb.x - hb.x - i), `${k}: ${i} px in from its item's left (${tb.x - hb.x})`).toBeLessThanOrEqual(0.6);
       expect(Math.abs(tb.y - hb.y - i), `${k}: ${i} px in from its item's top (${tb.y - hb.y})`).toBeLessThanOrEqual(0.6);
       const handle = node(page, f.id(k)).locator(':scope > [data-edit-handle], :scope > .folder-header [data-edit-handle]').first();

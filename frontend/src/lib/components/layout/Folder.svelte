@@ -603,7 +603,7 @@
   /**
    * The room its title bar leaves its navigator (the name keeps its readable minimum: layout/pageNav),
    * as view mode has it. A tab shape decides whether it keeps its tab from this, so edit mode draws it as
-   * view mode does (its tick box is the badge on its corner, which takes no room in its bar).
+   * view mode does (its tick box sits inside its top-left corner, Task 134, never in its bar).
    */
   const viewNavBudget = $derived(
     block
@@ -936,7 +936,8 @@
 {/snippet}
 
 <!-- The icon's slot at the start of a title bar or tab: the folder's icon, the same in view and edit mode (the tick
-     box is a badge on the folder's top-left corner since Task 120, never in the bar). At least 24 px wide, the icon
+     box sits inside the folder's top-left corner since Task 134, never in the bar; a bar on the tab keeps room for
+     it before this slot, Task 134 part C). At least 24 px wide, the icon
      centred in it. A folder with no icon has no slot. -->
 {#snippet iconSlot(tab: boolean, compact = false)}
   {@const hasIcon = folder.showTitle !== false && !!(folder.iconUrl || folder.icon)}
@@ -1104,7 +1105,7 @@
     style:color={inTab ? undefined : inPlaceText}
   >
     <FolderShape look={inTab ? folder : { ...folder, shape: 'rounded' }} variant="nested" dashboardId={dashboard.id} tabRect={inTab?.tab ?? null} nestedFrontMaxPx={inTab?.bodyTopPx} />
-    <!-- Edit mode: its tick box, the badge on its top-left corner (TickBox, Task 120), first in its Tab order. -->
+    <!-- Edit mode: its tick box, inside its top-left corner (TickBox, Task 134), first in its Tab order. -->
     {#if editing && !covered}<TickBox id={folder.id} name={boxName} checked={selected} />{/if}
     <div
       class="inplace-header"
@@ -1135,7 +1136,7 @@
         </div>
       {:else if inner?.paged?.pageBar && arrowsCantFit}
         <!-- No room for its ‹ › (a deep chain on the narrowest phone): the note, in place of its icon, name and
-             arrows; a tap shows the next page. Its close stays. In edit mode its tick box is the badge on its corner,
+             arrows; a tap shows the next page. Its close stays. In edit mode its tick box sits inside its corner,
              so the folder can always be ticked (R11). -->
         <button
           type="button"
@@ -1418,7 +1419,7 @@
     style:color={textColor}
   >
     <FolderShape look={folder} variant="open" dashboardId={dashboard.id} tabRect={topTab} />
-    <!-- Edit mode: its tick box, the badge on its top-left corner (TickBox, Task 120), first in its Tab order. -->
+    <!-- Edit mode: its tick box, inside its top-left corner (TickBox, Task 134), first in its Tab order. -->
     {#if editing && !covered}<TickBox id={folder.id} name={boxName} checked={selected} />{/if}
     <!-- Every open folder has its bar: an untitled one shows only its controls. A tab shape's bar is
          its tab (the name) plus the body's controls row (the minimise control and edit handle at its
@@ -1426,7 +1427,8 @@
     <!-- The bar is laid out alike in both modes (Task 40), but for the name: in view mode it has the whole bar
          (owner ruling 2026-11-20, Task 107: no end room for the handle, no handle slot), and in edit mode it
          shortens for the handle; this ruling deliberately ends Task 40's "nothing moves when edit mode turns on
-         or off" for the name. The tick box is the badge on the folder's top-left corner (Task 120), not in the bar. -->
+         or off" for the name. The tick box sits inside the folder's top-left corner (Task 134), not in the bar; the bar keeps
+         room for it before its icon and name (Task 134 part C). -->
     <div class="folder-header" class:flat={!(tabbed && topTab)} class:editing class:w1={barWarnings >= 1} class:w2={barWarnings >= 2} class:w3={barWarnings >= 3} class:w4={barWarnings >= 4} class:view-note={barNotes.length > 0} data-folder-bar={folder.id}>
       {#if tabbed && topTab}
         <div
@@ -1589,7 +1591,7 @@
   .title-space {
     flex: 1;
   }
-  /* An open folder's bar (not a tab shape). Its tick box (edit mode) is the badge on the folder's corner. Laid out
+  /* An open folder's bar (not a tab shape). Its tick box (edit mode) sits inside the folder's top-left corner (Task 134), clear of the icon and name. Laid out
      alike in view and edit mode (Task 40: nothing moves when edit mode turns on or off) — but for the name's room:
      owner ruling 2026-11-20 (Task 107), "Full name when viewing": in view mode the name has the whole bar, as in
      3.1 (no end room kept for the edit handle, no empty handle slot, and the − always shows); when edit mode
@@ -2525,8 +2527,8 @@
   .folder-slot.selected::after {
     border-radius: 0.75rem;
   }
-  /* A title bar's or tab's icon slot: its icon, the same in view and edit mode (the tick box is the badge on the
-     folder's corner since Task 120). At least 24 px wide, the icon centred in it (kept from 3.2's bar tick box, so
+  /* A title bar's or tab's icon slot: its icon, the same in view and edit mode (the tick box sits inside the
+     folder's top-left corner since Task 134). At least 24 px wide, the icon centred in it (kept from 3.2's bar tick box, so
      no bar's layout changed with it); a folder with no icon has none. */
   .icon-slot {
     position: relative;
@@ -2538,7 +2540,7 @@
   }
   /* A folder open in place on a tab's cells: its bar's chrome is whole cells (ruling E), so its icon's slot keeps
      the icon's own width (a 24 px slot would raise every folder's minimum, NESTED_BAR_MIN_CELLS). Its tick box is
-     the badge on its corner (Task 120), a whole 24 px target; the folder's menu also has Tick / Untick (Task 117,
+     inside its top-left corner (Task 134), a whole 24 px target; the folder's menu also has Tick / Untick (Task 117,
      NodeContextMenu). */
   .folder.inplace.cells .inplace-header > .icon-slot {
     min-width: 0;

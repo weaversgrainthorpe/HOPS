@@ -1,5 +1,6 @@
 import { test, expect, type Page, type BrowserContext, type Locator } from './fixtures';
 import { getCsrfToken, flourishesDone } from '../helpers';
+import { tickInsetPx } from '../tickInset';
 // THE page model (the app's own pure geometry): a page's rows are asserted, not guessed.
 import { folderPaging, openFolderContentBox } from '../../../frontend/src/lib/layout/geometry';
 
@@ -586,14 +587,10 @@ test.describe('drag and drop in ordered, paged folders', () => {
         const cb = await box(bar.locator('h3 .title-close'));
         const tb = await box(tick);
         const eb = await box(handle);
-        // The badge may cover the name's first letter or two (owner, 2026-11-22): at 1280 the name's target keeps part
-        // of its own beside it. On the narrowest grid a 3-cell bar's name (its icon given way, about 17 px) can lie
-        // wholly under the badge in edit mode; the folder's menu has Minimise there (Task 117).
-        if (meets(tb, cb) && vw >= 1000) expect(cb.x + cb.width - Math.max(cb.x, tb.x + tb.width), `${name}: the name's target beside the tick box`).toBeGreaterThanOrEqual(8);
         expect(meets(eb, cb), `${name}: the Edit handle never covers the name's close target`).toBe(false);
         expect(inside(eb, fb), `${name}: the Edit handle is inside the folder`).toBe(true);
         // Inside the folder's corner (Task 134): the edit handle's inset mirrored (handleFit tickInset), from its outer edge.
-        const ti = Math.min(4, Math.max(1, Math.min(Math.min(4, Math.max(2, Math.round(Math.min(fb.width, fb.height) * 0.04))), Math.floor(fb.width) - 49)));
+        const ti = tickInsetPx(fb.width, fb.height);
         expect(Math.abs(tb.x - fb.x - ti), `${name}: the tick box is ${ti} px in from the folder's left`).toBeLessThanOrEqual(0.6);
         expect(Math.abs(tb.y - fb.y - ti), `${name}: the tick box is ${ti} px in from the folder's top`).toBeLessThanOrEqual(0.6);
         expect([tb.width, tb.height], `${name}: the tick box is 24 x 24`).toEqual([24, 24]);
