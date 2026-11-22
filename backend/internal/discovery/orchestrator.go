@@ -770,8 +770,11 @@ func newHostProbe(host string, timeout time.Duration) *Probe {
 		snap, err := httpGetProbeAs(c, host, port, path, tlsOn, probe.byName[port], timeout)
 		// Counted once per request (a shared request is one), and only when
 		// the request itself got no answer in time: not when the machine's
-		// or the scan's time ended it.
-		if err != nil && c.Err() == nil && (errors.Is(err, context.DeadlineExceeded) || isTimeout(err)) {
+		// or the scan's time ended it. A body the deadline cut short (the
+		// headers came, the rest kept trickling) counts too (Task 122): the
+		// port is slow to finish its answers. A body that went quiet with no
+		// length (errBodyStalled) is a finished answer, not counted.
+		if c.Err() == nil && (timedOut(err) || (err == nil && snap != nil && timedOut(snap.BodyErr))) {
 			probe.noteTimeout(port)
 		}
 		return snap, err
@@ -798,6 +801,11 @@ func newHostProbe(host string, timeout time.Duration) *Probe {
 		return snap, err
 	}
 	return probe
+}
+
+// timedOut: err is a request's own deadline running out.
+func timedOut(err error) bool {
+	return err != nil && (errors.Is(err, context.DeadlineExceeded) || isTimeout(err))
 }
 
 // detectorConcurrency: how many app checks run at once on one machine

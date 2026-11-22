@@ -112,7 +112,7 @@ func fetchFailWords(err error) string {
 	switch {
 	case err == nil:
 		return "the server didn't answer properly"
-	case errors.Is(err, context.DeadlineExceeded) || isTimeout(err):
+	case errors.Is(err, context.DeadlineExceeded) || isTimeout(err) || errors.Is(err, errBodyStalled):
 		return "it took too long"
 	case errors.Is(err, syscall.ECONNRESET) || errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF):
 		return "the server closed the connection"

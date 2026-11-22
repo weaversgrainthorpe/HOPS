@@ -174,4 +174,8 @@ type HTTPSnapshot struct {
 	// BodyErr: the body stopped partway (a timeout, a reset); Body holds
 	// what arrived. A failure to read, never an empty answer.
 	BodyErr error
+	// BodyNotRead: the body was never read, because the status is one the
+	// caller rejects without looking at it (rejectedPathStatus, Task 122).
+	// Body is empty for that reason, never because the page was empty.
+	BodyNotRead bool
 }

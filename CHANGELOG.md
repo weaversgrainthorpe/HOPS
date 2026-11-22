@@ -355,7 +355,9 @@ background picker and message in HOPS look and read the same.
 - **Slow machines are checked in time.** HOPS checks a few apps on each
   machine at a time, asks each page once, and stops asking a port that has
   stopped answering, so a NAS or a mesh router that answers slowly no longer
-  runs out of time. If one still does, the scan's results name it, with a
+  runs out of time. It no longer waits for the rest of a "page not found"
+  answer it doesn't need, which some NAS boxes keep open for seconds. If one
+  still does, the scan's results name it, with a
   link to that scan's Diagnostics › **Ran out of time or stopped answering**.
   A scan can't be deleted while it runs: cancel it first, then delete it.
   **Cancel** now works on a scan that is still starting, and a scan HOPS

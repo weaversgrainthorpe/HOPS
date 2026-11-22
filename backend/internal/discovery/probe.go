@@ -10,8 +10,10 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/weaversgrainthorpe/HOPS/internal/netguard"
@@ -240,27 +242,52 @@ func httpGetProbeAs(ctx context.Context, host string, port int, path string, tls
 			req.Host = net.JoinHostPort(serverName, strconv.Itoa(port))
 		}
 	}
+	// The request's own context: an idle body read (readUntilIdle) ends the
+	// request by cancelling it, which closes the connection.
+	rctx, cancel := context.WithCancel(req.Context())
+	defer cancel()
+	req = req.WithContext(rctx)
 	resp, err := httpClientNamed(timeout, serverName).Do(req)
 	if err != nil {
 		return nil, err
 	}
 	defer resp.Body.Close()
 
-	// The body read may fail partway through: what arrived is kept, and the
-	// failure with it (BodyErr), so it is said as a page that didn't finish
-	// loading, never as an empty one.
-	body, berr := io.ReadAll(io.LimitReader(resp.Body, httpBodyReadCap))
 	snap := &HTTPSnapshot{
 		Status:  resp.StatusCode,
 		Headers: make(map[string]string, len(resp.Header)),
-		Body:    body,
-		BodyErr: berr,
 	}
 	for k, v := range resp.Header {
 		if len(v) > 0 {
 			snap.Headers[strings.ToLower(k)] = v[0]
 		}
 	}
+	captureCert(snap, resp)
+	// An app check's extra path or a root-redirect follow whose status the
+	// check rejects without looking at the body (Task 122): the body isn't
+	// waited for. A NAS that sends its 404 with no length and then holds the
+	// connection open would otherwise cost the whole timeout per path.
+	if skipsRejectedBody(ctx) && rejectedPathStatus(resp.StatusCode) {
+		snap.BodyNotRead = true
+		return snap, nil
+	}
+
+	// The body read may fail partway through: what arrived is kept, and the
+	// failure with it (BodyErr), so it is said as a page that didn't finish
+	// loading, never as an empty one. A body with no length and no chunks
+	// ends only when the server closes the connection: one that stops
+	// sending for bodyIdle is taken as complete with what arrived, its
+	// BodyErr errBodyStalled (the page may be cut).
+	if resp.ContentLength < 0 && !slices.Contains(resp.TransferEncoding, "chunked") {
+		snap.Body, snap.BodyErr = readUntilIdle(resp.Body, httpBodyReadCap, bodyIdle(timeout), cancel)
+	} else {
+		snap.Body, snap.BodyErr = io.ReadAll(io.LimitReader(resp.Body, httpBodyReadCap))
+	}
+	return snap, nil
+}
+
+// captureCert records an https answer's leaf certificate names on snap.
+func captureCert(snap *HTTPSnapshot, resp *http.Response) {
 	// Capture the leaf-cert Subject CN + SAN DNS names on HTTPS probes.
 	// Many self-hosted apps put their hostname in the cert subject; for
 	// apps that serve a generic JS shell, the cert is the most reliable
@@ -273,7 +300,6 @@ func httpGetProbeAs(ctx context.Context, host string, port int, path string, tls
 			snap.TLSCertSANs = append([]string(nil), leaf.DNSNames...)
 		}
 	}
-	return snap, nil
 }
 
 // fetchRoot does a port's GET / in the scheme the port is expected to
@@ -450,4 +476,78 @@ func (p *Probe) iconHTTP(ctx context.Context, port int, path string) (*HTTPSnaps
 		return p.pathHTTP(ctx, port, lp)
 	}
 	return snap, err
+}
+
+// rejectedPathStatus: an answer an app check's extra path or a root-redirect
+// follow is rejected on without its body being looked at (matchPort,
+// followRootRedirect): a 4xx other than 401/403 (sign-in pages are judged),
+// or a 5xx. Many servers echo the path asked for in their 404 page, so its
+// body could make any check match.
+func rejectedPathStatus(status int) bool {
+	return status >= 400 && status != http.StatusUnauthorized && status != http.StatusForbidden
+}
+
+type skipRejectedBodyKey struct{}
+
+// withRejectedBodySkipped marks a request as one whose body isn't read when
+// its status is rejectedPathStatus (Task 122). The snapshot then has
+// BodyNotRead set. Only app checks' extra paths and root-redirect follows
+// ask for this; GET /, the generic web-page check and icons read bodies.
+func withRejectedBodySkipped(ctx context.Context) context.Context {
+	return context.WithValue(ctx, skipRejectedBodyKey{}, true)
+}
+
+func skipsRejectedBody(ctx context.Context) bool {
+	on, _ := ctx.Value(skipRejectedBodyKey{}).(bool)
+	return on
+}
+
+// bodyIdleMax: the longest a body with no length may stop sending before
+// what arrived is taken as the whole of it (Task 122).
+const bodyIdleMax = 500 * time.Millisecond
+
+// bodyIdle is how long a body with no length may stop sending: bodyIdleMax
+// or half the per-request timeout, whichever is smaller.
+func bodyIdle(timeout time.Duration) time.Duration {
+	if timeout > 0 && timeout/2 < bodyIdleMax {
+		return timeout / 2
+	}
+	return bodyIdleMax
+}
+
+// errBodyStalled: a body with no length stopped sending, so HOPS took what
+// had arrived as the page. It may be cut: a failure to finish, never an
+// empty page (WebPageProblem judges what arrived).
+var errBodyStalled = errors.New("discovery: the page stopped arriving before the server ended it")
+
+// readUntilIdle reads r up to max bytes, until it ends or sends nothing for
+// idle. When it goes quiet, stop ends the request (its context) and what
+// arrived is returned with errBodyStalled. Any other failure is returned as
+// it is, with what arrived.
+func readUntilIdle(r io.Reader, max int64, idle time.Duration, stop func()) ([]byte, error) {
+	var stalled atomic.Bool
+	t := time.AfterFunc(idle, func() {
+		stalled.Store(true)
+		stop()
+	})
+	defer t.Stop()
+	lr := io.LimitReader(r, max)
+	var body []byte
+	chunk := make([]byte, 4096)
+	for {
+		n, err := lr.Read(chunk)
+		body = append(body, chunk[:n]...)
+		if err == io.EOF {
+			return body, nil
+		}
+		if err != nil {
+			if stalled.Load() {
+				return body, errBodyStalled
+			}
+			return body, err
+		}
+		if n > 0 {
+			t.Reset(idle)
+		}
+	}
 }

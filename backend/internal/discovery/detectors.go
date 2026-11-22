@@ -480,9 +480,11 @@ func (d httpFingerprintDetector) matchPort(ctx context.Context, p *Probe, port i
 			return s, !c
 		}
 	}
-	// Fall through to per-detector additional paths.
+	// Fall through to per-detector additional paths. A rejected status's
+	// body is never looked at, so it isn't waited for (Task 122).
+	pctx := withRejectedBodySkipped(ctx)
 	for _, path := range d.paths {
-		s, err := p.pathHTTP(ctx, port, path)
+		s, err := p.pathHTTP(pctx, port, path)
 		if err != nil || s == nil {
 			continue
 		}
@@ -491,7 +493,7 @@ func (d httpFingerprintDetector) matchPort(ctx context.Context, p *Probe, port i
 		// their 404 body, which would make any verbose 404 page
 		// match a detector whose path mentions the app name
 		// (TP-Link Deco vs core/minio /minio/health/live, etc.).
-		if s.Status >= 400 && s.Status != 401 && s.Status != 403 {
+		if rejectedPathStatus(s.Status) {
 			continue
 		}
 		if c, k := d.matchKinds(s); c || k {
@@ -513,8 +515,8 @@ func followRootRedirect(ctx context.Context, p *Probe, port int, root *HTTPSnaps
 	if path == "" || path == "/" {
 		return nil
 	}
-	s, err := p.HTTP(ctx, port, path)
-	if err != nil || s == nil || (s.Status >= 400 && s.Status != 401 && s.Status != 403) {
+	s, err := p.HTTP(withRejectedBodySkipped(ctx), port, path)
+	if err != nil || s == nil || rejectedPathStatus(s.Status) {
 		return nil
 	}
 	return s
