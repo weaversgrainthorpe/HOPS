@@ -23,6 +23,8 @@
   import { NOTE_OVERHANG_PX, noteReachesAbove, noteRules, noteShapeParts } from '$lib/layout/noteShapePaths';
   import { notePinOf, noteTapeOf, pinColourOf, pinMetalOf } from '$lib/layout/geometry';
   import NotePin from './NotePin.svelte';
+  import { tapeEdge } from '$lib/layout/tapeEdge';
+  import { themeBackdrop } from '$lib/stores/themeBackdrop';
   import { SHAPE_MEASURE_CONTEXT, type ShapeMeasure } from '$lib/layout/shapeMeasure';
 
   interface Props {
@@ -105,6 +107,8 @@
   /** Measured here (a canvas): until the first answer the pin or tape keeps to the note, so it is never cut off. */
   const probing = $derived(reaches && !!ctx && (measure || widthPx === undefined || heightPx === undefined));
   const parts = $derived(noteShapeParts(shape, box, { tape, pin, room: shownAbove ?? (probing ? 0 : room) }));
+  // Task 133: the tape's edge line holds 3:1 against the paper it lies on.
+  const edge = $derived(tapeEdge(paper, $themeBackdrop, opacity));
   const lines = $derived(shape === 'index-card' ? noteRules(box, headPx, linePx, firstLinePx) : null);
   const op = $derived(String(Math.min(1, Math.max(0, Number.isFinite(opacity) ? opacity : 1))));
 </script>
@@ -145,7 +149,7 @@
         </defs>
         {#each parts.tape as d, i (i)}
           <path class="tape-shadow" {d} transform="translate(0.6 1.2)" />
-          <path class="tape" {d} fill="url(#tape-sheen-{uid})" />
+          <path class="tape" {d} fill="url(#tape-sheen-{uid})" style:stroke={edge.stroke} />
         {/each}
       {/if}
       {#if parts.pin}
@@ -198,7 +202,7 @@
   /* See-through tape: a pale strip that shows on white, coloured and dark paper alike. */
   .tape {
     stroke: rgba(255, 255, 255, 0.55);
-    stroke-width: 0.8;
+    stroke-width: 1;
     stroke-linejoin: round;
   }
   .tape-shadow {
