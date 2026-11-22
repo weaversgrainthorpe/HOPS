@@ -186,3 +186,8 @@ export function tabsTickedWords(n: number): string {
   const { total, what } = tabsTickedParts(n);
   return `${total}: ${what}`;
 }
+
+/** The ticked tabs, as a menu names them: "the 1 ticked tab", "the 2 ticked tabs" (the same noun rule as plural). */
+export function theTickedTabs(n: number): string {
+  return `the ${n} ticked ${n === 1 ? 'tab' : 'tabs'}`;
+}

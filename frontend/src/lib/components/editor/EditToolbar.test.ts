@@ -333,6 +333,8 @@ describe('EditToolbar', () => {
     expect([...get(selectedNodes)].sort()).toEqual(['b', 'f1']);
     await key('Delete');
     expect(get(confirmModalState).options?.title).toBe('Delete "F1"?');
+    // b shows no tick of its own inside the ticked F1, so the question doesn't count it as ticked (review R3).
+    expect(get(confirmModalState).options?.message).not.toMatch(/ticked/);
     await answerConfirm(true);
     expect(nodeIn(draft(), 'f1')).toBeUndefined();
     expect(nodeIn(draft(), 'b')).toBeUndefined();

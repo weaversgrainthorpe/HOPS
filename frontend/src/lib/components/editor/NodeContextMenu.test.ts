@@ -221,7 +221,7 @@ describe('NodeContextMenu — each action calls the right op', () => {
     expect(get(liveTabSelection)).toEqual(['t1']);
     expect(inSection('"Two"')).toEqual(['Edit Two…', 'Tick Two', 'Delete Two']);
     expect(inSection('The 1 ticked: 1 tab')).toEqual(['Move or copy the 1 ticked tab…', 'Duplicate the 1 ticked tab', 'Delete the 1 ticked tab', 'Untick all']);
-    expect(screen.getByRole('menu')).toHaveAccessibleName('Actions: "Two", and the 1 ticked tabs');
+    expect(screen.getByRole('menu')).toHaveAccessibleName('Actions: "Two", and the 1 ticked tab');
   });
 
   it('N5 ruling: Delete Two deletes just that tab and the ticks stay; Tick Two adds it', async () => {
@@ -254,11 +254,26 @@ describe('NodeContextMenu — each action calls the right op', () => {
     expect(item('Delete')).toHaveAttribute('aria-disabled', 'true');
   });
 
-  it('N5 ruling: right-clicking a tile while tabs are ticked keeps the tab ticks', async () => {
+  it('N5 ruling: right-clicking a tile while tabs are ticked keeps the tab ticks; the tile is marked while its menu is open (R2)', async () => {
+    const host = document.createElement('div');
+    host.className = 'canvas-panel editing';
+    host.innerHTML = '<div data-node-id="a"></div>';
+    document.body.appendChild(host);
     selectTabsOnly(['t1']);
     open({ kind: 'node', id: 'a' });
+    await tick();
     expect(get(liveTabSelection)).toEqual(['t1']);
     expect(item('Edit…')).toBeInTheDocument();
+    expect(host.querySelector('[data-node-id="a"]')!.hasAttribute('data-menu-for')).toBe(true);
+    cleanup();
+    expect(host.querySelector('[data-node-id="a"]')!.hasAttribute('data-menu-for')).toBe(false);
+    host.remove();
+  });
+
+  it('the menu names one ticked tab in the singular, and two in the plural', async () => {
+    const { theTickedTabs } = await import('$lib/editor/selection');
+    expect(theTickedTabs(1)).toBe('the 1 ticked tab');
+    expect(theTickedTabs(2)).toBe('the 2 ticked tabs');
   });
 
   it('review N4: deleting an unticked folder that holds a ticked item says so in its question', async () => {

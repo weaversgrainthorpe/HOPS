@@ -105,7 +105,9 @@ export async function deleteSelection(ids: string[], opts: { onDeleted?: () => v
   }
   // Busy (a move or its Undo on its way): say so now, rather than ask and then refuse.
   if (refusedWhileBusy()) return false;
-  const inside = selectionInDraft().filter((t) => !targets.includes(t) && (locate(d, t)?.folderChain ?? []).some((f) => targets.includes(f)));
+  // Ticked items inside an unticked folder being deleted (a child of a ticked folder shows no tick of its own: not counted).
+  const sel = selectionInDraft();
+  const inside = sel.filter((t) => !targets.includes(t) && (locate(d, t)?.folderChain ?? []).some((f) => targets.includes(f) && !sel.includes(f)));
   const ask = describeDelete(d, targets, inside.length);
   const ok = await confirm({ ...ask, cancelText: 'Cancel', confirmStyle: 'danger' });
   if (!ok) return false;

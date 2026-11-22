@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, tick } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
   import Icon from '@iconify/svelte';
   import type { MenuRequest } from '$lib/editor/editorUi';
   import type { LayoutDashboard, LayoutNode } from '$lib/types/layout';
@@ -13,7 +13,7 @@
     clearSelection, clearTabSelection, liveSelection, liveTabSelection, selectOnly, selectTabsOnly, selectedNodes, showTabKeepingSelection,
     tabTicking, ticking, toggleNode
   } from '$lib/stores/nodeSelection';
-  import { selectionTargets, tabsTickedParts, tickedParts } from '$lib/editor/selection';
+  import { selectionTargets, tabsTickedParts, theTickedTabs, tickedParts } from '$lib/editor/selection';
   import {
     actionTitle, deleteSelection, runSelectionAction, selectAllIn, selectionActions, tabSelectionActions, type SelectionAction, type SelectionChoice
   } from '$lib/editor/selectionActions';
@@ -62,11 +62,11 @@
   // ticked, naming it (Task 130 fix round 1). Nothing is unticked unless Untick is chosen.
   const initial = request.target;
   /** No tab is ticked: selecting the right-clicked item would untick them otherwise (the N5 ruling). */
-  function tabsTickedBeforeAny(): boolean {
+  function noTabsTicked(): boolean {
     return get(liveTabSelection).length === 0;
   }
   const besideTicks = initial.kind === 'node' && tickedBefore !== null && !tickedBefore.includes(initial.id);
-  if (initial.kind === 'node' && !$selectedNodes.has(initial.id) && !besideTicks && tabsTickedBeforeAny()) {
+  if (initial.kind === 'node' && !$selectedNodes.has(initial.id) && !besideTicks && noTabsTicked()) {
     if ($session && locate($session.draft, initial.id)) toggleNode(initial.id, false);
   }
   // A tab outside the ticked tabs: the ticks stay (opening a menu never unticks anything: N5 ruling); the menu has a
@@ -356,8 +356,7 @@
     own.splice(1, 0, { label: `Tick ${name}`, icon: 'mdi:check-circle-outline', run: () => selectTabsOnly([...tabsTickedBefore, id]) });
     own[0] = { ...own[0], heading: `"${name}"` };
     const ticked = [...$liveTabSelection];
-    const { total } = tabsTickedParts(ticked.length);
-    const t = `the ${total} ${ticked.length === 1 ? 'tab' : 'tabs'}`;
+    const t = theTickedTabs(ticked.length);
     const named: Partial<Record<string, string>> = { movecopy: `Move or copy ${t}…`, duplicate: `Duplicate ${t}`, delete: `Delete ${t}` };
     const group: Item[] = [];
     for (const a of tabSelectionActions({ tabIds: ticked })) {
@@ -393,7 +392,7 @@
         ? `Folder actions: ${insideFolder.name || 'Untitled'}`
         : 'Container actions'
       : request.target.kind === 'tab'
-        ? besideTabTicks ? `Actions: "${tab?.name || 'Untitled'}", and the ${tabsTickedParts($liveTabSelection.length).total} tabs` : onTabSelection ? `Tab actions: ${$liveTabSelection.length} tabs` : `Tab actions: ${tab?.name || 'Untitled'}`
+        ? besideTabTicks ? `Actions: "${tab?.name || 'Untitled'}", and ${theTickedTabs($liveTabSelection.length)}` : onTabSelection ? `Tab actions: ${$liveTabSelection.length} tabs` : `Tab actions: ${tab?.name || 'Untitled'}`
         : node
         ? tickedNow ? `Actions: "${node.name || 'Untitled'}", and ${tickedNow.short}` : `${node.kind === 'folder' ? 'Folder' : 'Tile'} actions: ${node.name || 'Untitled'}`
         : 'Actions'
@@ -407,6 +406,16 @@
   function enabledItems(): HTMLButtonElement[] {
     return menuEl ? Array.from(menuEl.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not([disabled])')) : [];
   }
+
+  // The item a menu is for, when opening it selected nothing (beside the ticks, or while tabs are ticked: review R2):
+  // marked with the focus ring's look until the menu closes, so you can see which one it is.
+  $effect(() => {
+    const t = request.target;
+    if (t.kind !== 'node' || untrack(() => $selectedNodes.has(t.id))) return;
+    const hosts = [...document.querySelectorAll<HTMLElement>(`.canvas-panel.editing [data-node-id="${CSS.escape(t.id)}"]`)];
+    for (const h of hosts) h.setAttribute('data-menu-for', '');
+    return () => { for (const h of hosts) h.removeAttribute('data-menu-for'); };
+  });
 
   onMount(() => {
     opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -647,6 +656,11 @@
     margin: 0.5rem 0.75rem;
     color: var(--color-error-text);
     font-size: var(--font-small);
+  }
+  /* The item the menu is for, when it isn't selected (review R2): the focus ring's look (rulebook 59). */
+  :global(.canvas-panel.editing [data-menu-for]) {
+    outline: 2px solid var(--accent-solid);
+    outline-offset: 2px;
   }
   /* The same line, as plain information: the heading of a section (the menu beside the ticks: what it acts on). */
   .gone.group-note {
