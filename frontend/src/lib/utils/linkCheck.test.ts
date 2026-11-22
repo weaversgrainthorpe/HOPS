@@ -150,7 +150,7 @@ describe('the results list', () => {
 
   it('wording is plural-correct', () => {
     expect(hiddenTickedText(0)).toBe('');
-    expect(hiddenTickedText(3)).toBe('3 ticked rows are hidden by the filters; Turn on status checks includes them.');
+    expect(hiddenTickedText(3)).toBe('3 ticked rows are hidden by the filters; Turn on status checks and Delete include them.');
   });
 
   it('says when the results are from, and that a stopped check is partial', () => {

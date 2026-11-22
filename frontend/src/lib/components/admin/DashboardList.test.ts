@@ -683,7 +683,8 @@ describe('DashboardList: delete the ticked dashboards', () => {
     await fireEvent.click(btn('Delete 8 dashboards'));
     await vi.waitFor(() => expect(get(confirmModalState).isOpen).toBe(true));
     expect(get(confirmModalState).options!.message).toBe(
-      '"Dash 0", "Dash 1", "Dash 2", "Dash 3", "Dash 4" and 3 more. All their tabs, folders and tiles go with them. This can\'t be undone.'
+      '"Dash 0", "Dash 1", "Dash 2", "Dash 3", "Dash 4" and 3 more. All their tabs, folders and tiles go with them. This can\'t be undone.' +
+        ' That\'s every dashboard: HOPS will show "No dashboards yet" until you create or import one.'
     );
   });
 
@@ -736,7 +737,7 @@ describe('DashboardList: delete the ticked dashboards', () => {
   });
 
   it('a refusal deletes nothing: every row stays, the ticks stay, and the reason is shown', async () => {
-    vi.mocked(api.deleteDashboards).mockRejectedValue(new Error('Nothing was deleted: one of those dashboards is no longer on HOPS. Reload the page.'));
+    vi.mocked(api.deleteDashboards).mockRejectedValue(api.withHopsAnswer(api.withHttpStatus(new Error('Nothing was deleted: one of those dashboards is no longer on HOPS. Reload the page.'), 404)));
     render(DashboardList);
     await tick();
     await tickRow('Zeta');
@@ -759,6 +760,108 @@ describe('DashboardList: delete the ticked dashboards', () => {
     await vi.waitFor(() => expect(get(saveConflict)).toEqual({ dashboardId: 'a' }));
     expect(lastToast('error')).toBe('Not deleted — changed somewhere else. None of them were deleted.');
     expect(rows()).toEqual(['z', 'a', 'b10', 'b2']);
+  });
+
+  it('no clear answer (a network failure): never "none were deleted"; it says it isn\'t known and reads the list again', async () => {
+    vi.mocked(api.deleteDashboards).mockRejectedValue(new TypeError('Failed to fetch'));
+    vi.mocked(api.getConfig).mockResolvedValue(doc(d('z', 'Zeta', 0), d('b2', 'Beta 2', 3)) as never);
+    render(DashboardList);
+    await tick();
+    await tickRow('alpha');
+    await tickRow('Beta 10');
+    await fireEvent.click(btn('Delete 2 dashboards'));
+    await confirmYes();
+    await vi.waitFor(() => expect(lastToast('error')).toBe(
+      "No clear answer came back from HOPS. HOPS couldn't tell whether the 2 dashboards were deleted, so the dashboards are being reloaded to show what is there now."
+    ));
+    expect(get(toast).some((t) => /None of them were deleted/.test(t.message))).toBe(false);
+    // The list then shows what is really there (here: they were deleted).
+    await vi.waitFor(() => expect(rows()).toEqual(['z', 'b2']));
+  });
+
+  it('a proxy\'s 502 is an unknown outcome too; a refusal from HOPS itself is not', async () => {
+    vi.mocked(api.deleteDashboards).mockRejectedValue(api.withHttpStatus(new Error('Bad gateway'), 502));
+    vi.mocked(api.getConfig).mockResolvedValue(doc(...FOUR()) as never);
+    render(DashboardList);
+    await tick();
+    await tickRow('alpha');
+    await tickRow('Beta 10');
+    await fireEvent.click(btn('Delete 2 dashboards'));
+    await confirmYes();
+    await vi.waitFor(() => expect(lastToast('error')).toMatch(/^An error \(502\) came from between this browser and HOPS, not from HOPS itself\. HOPS couldn't tell whether the 2 dashboards were deleted/));
+  });
+
+  it('ticked dashboards hidden by the search: the question says so (several, and one)', async () => {
+    render(DashboardList);
+    await tick();
+    await tickRow('alpha');
+    await tickRow('Zeta');
+    await fireEvent.input(screen.getByPlaceholderText('Dashboard name…'), { target: { value: 'Beta' } });
+    await tick();
+    await tickRow('Beta 2');
+    await fireEvent.click(btn('Delete 3 dashboards'));
+    await vi.waitFor(() => expect(get(confirmModalState).isOpen).toBe(true));
+    expect(get(confirmModalState).options!.message).toBe(
+      '"Zeta", "alpha", "Beta 2". Including 2 not shown by your search. All their tabs, folders and tiles go with them. This can\'t be undone.'
+    );
+    closeConfirmModal(false);
+    await tick();
+    await tickRow('Beta 2'); // untick: only alpha and Zeta (both hidden) stay ticked
+    await fireEvent.click(btn('Delete 2 dashboards'));
+    await vi.waitFor(() => expect(get(confirmModalState).isOpen).toBe(true));
+    expect(get(confirmModalState).options!.message).toMatch(/^"Zeta", "alpha"\. Neither is shown by your search\./);
+  });
+
+  it('one ticked and hidden by the search: "It isn\'t shown by your search."', async () => {
+    render(DashboardList);
+    await tick();
+    await tickRow('alpha');
+    await fireEvent.input(screen.getByPlaceholderText('Dashboard name…'), { target: { value: 'Beta' } });
+    await tick();
+    await fireEvent.click(bulk()!);
+    await vi.waitFor(() => expect(get(confirmModalState).isOpen).toBe(true));
+    expect(get(confirmModalState).options!.message).toBe("It isn't shown by your search. All its tabs, folders and tiles go with it. This can't be undone.");
+  });
+
+  it('every dashboard ticked: the question says so, and what HOPS then shows', async () => {
+    render(DashboardList);
+    await tick();
+    await fireEvent.click(screen.getByRole('checkbox', { name: /tick all/i }));
+    await fireEvent.click(btn('Delete 4 dashboards'));
+    await vi.waitFor(() => expect(get(confirmModalState).isOpen).toBe(true));
+    expect(get(confirmModalState).options!.message).toMatch(
+      /This can't be undone\. That's every dashboard: HOPS will show "No dashboards yet" until you create or import one\.$/
+    );
+  });
+
+  it('Deleting… shows while the request runs, not while the question is open', async () => {
+    let finish: (v: unknown) => void = () => {};
+    vi.mocked(api.deleteDashboards).mockImplementation(() => new Promise((r) => { finish = r; }) as never);
+    render(DashboardList);
+    await tick();
+    await tickRow('Zeta');
+    await tickRow('alpha');
+    await fireEvent.click(btn('Delete 2 dashboards'));
+    await vi.waitFor(() => expect(get(confirmModalState).isOpen).toBe(true));
+    expect(bulk()!.textContent?.trim()).toBe('Delete 2 dashboards');
+    closeConfirmModal(true);
+    await vi.waitFor(() => expect(bulk()!.textContent?.trim()).toBe('Deleting…'));
+    expect(bulk()).toBeDisabled();
+    finish({ layout: doc(d('b10', 'Beta 10', 2), d('b2', 'Beta 2', 3)) });
+    await vi.waitFor(() => expect(rows()).toEqual(['b10', 'b2']));
+  });
+
+  it('the off state follows an edit that starts after the ticks (no click needed to see it)', async () => {
+    const { begin } = await import('$lib/stores/editSession');
+    render(DashboardList);
+    await tick();
+    await tickRow('Zeta');
+    await tickRow('alpha');
+    expect(bulk()).not.toHaveAttribute('aria-disabled');
+    begin('a');
+    await tick();
+    expect(bulk()).toHaveAttribute('aria-disabled', 'true');
+    expect(bulk()!.getAttribute('title')).toMatch(/^Can't delete: "alpha" has unsaved changes in this browser/);
   });
 
   it('with an unsaved order: the deleted ones leave it, the rest of it stays unsaved, and the page says which', async () => {

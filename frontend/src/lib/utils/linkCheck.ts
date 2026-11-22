@@ -262,7 +262,7 @@ export function sortRows(rows: readonly LinkCheckFailure[], sort: ResultSort): L
 /** "3 ticked rows are hidden by the filters" or ''. */
 export function hiddenTickedText(n: number): string {
   if (n <= 0) return '';
-  return `${count(n, 'ticked row')} ${n === 1 ? 'is' : 'are'} hidden by the filters; Turn on status checks includes ${n === 1 ? 'it' : 'them'}.`;
+  return `${count(n, 'ticked row')} ${n === 1 ? 'is' : 'are'} hidden by the filters; Turn on status checks and Delete include ${n === 1 ? 'it' : 'them'}.`;
 }
 
 /**

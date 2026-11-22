@@ -5,8 +5,12 @@
     label: (n: number) => string;
     /** Why these rows can't be deleted ('' = they can): the button is then off, with this as its reason. */
     offReason: (ids: string[]) => string;
-    /** Asks and deletes; true when they were deleted (the ticks then clear). */
-    run: (ids: string[]) => Promise<boolean>;
+    /**
+     * Asks and deletes; true when they were deleted (the ticks then clear). `hidden`: how many of
+     * `ids` the find box hides (the question says so). `sending()`: call it once the request goes
+     * (after the question), so the button shows it is working.
+     */
+    run: (ids: string[], info: { hidden: number; sending: () => void }) => Promise<boolean>;
   }
 </script>
 
@@ -179,6 +183,8 @@
   const tickedIds = $derived(order.filter((id) => ticked.has(id)));
   const deleteOff = $derived(deleting && tickedIds.length ? deleting.offReason(tickedIds) : '');
   let deletingNow = $state(false);
+  /** The delete request is on its way (the button shows Deleting…; not while the question is open). */
+  let sendingNow = $state(false);
   /**
    * Off: says why (never a silent no-op), as the editing selection bar's Delete does. The rule is
    * checked again at the click (it may have changed since the ticks did).
@@ -194,9 +200,11 @@
     deletingNow = true;
     let done = false;
     try {
-      done = await deleting.run(ids);
+      const shownIds = new Set(shown.map((r) => r.id));
+      done = await deleting.run(ids, { hidden: ids.filter((id) => !shownIds.has(id)).length, sending: () => (sendingNow = true) });
     } finally {
       deletingNow = false;
+      sendingNow = false;
     }
     if (!done) return;
     ticked = new Set();
@@ -313,6 +321,7 @@
       <ActionButton
         action="delete"
         label={deleting.label(tickedIds.length)}
+        busy={sendingNow}
         aria-disabled={deleteOff ? 'true' : undefined}
         aria-describedby={deleteOff ? `${noun}-delete-off` : undefined}
         title={deleteOff || undefined}

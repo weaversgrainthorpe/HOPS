@@ -11,7 +11,8 @@
   // check's results (until a new check or a restart), so coming back shows them with when they are
   // from, compared with the dashboards now (deleted, moved, another address). They are not failure
   // history. "Watch these" turns the ticked tiles' own status check On through the normal dashboard
-  // save, so they then feed the dead links history; "Delete ticked" deletes them (one confirmation).
+  // save, so they then feed the dead links history; "Delete" ("Delete 3 tiles", the selection bar's words)
+  // deletes them (one confirmation, which says how many the filters hide).
   // Each row has the reports' row actions (ReportRowActions: Locate, Edit…, Open address, Delete):
   // a deleted row goes, an edited one shows its new name, and a changed address says to check again.
   // The list can be filtered and sorted; the
@@ -346,7 +347,7 @@
     }
   }
 
-  // ---- Delete ticked: the same delete as a row's Delete, for every ticked tile, after one confirmation.
+  // ---- Delete (the ticked tiles): the same delete as a row's Delete, for every ticked tile, after one confirmation.
   let deleting = $state(false);
   let deleteMsg = $state('');
   let deleteError = $state('');
@@ -356,7 +357,7 @@
     deleteError = '';
     deleting = true;
     try {
-      const r = await deleteReportTiles(tickedRows.map((f) => ({ ...f })));
+      const r = await deleteReportTiles(tickedRows.map((f) => ({ ...f })), { hidden: hiddenTicked });
       dropRows(r.deleted);
       // Ticked tiles no longer where the check found them, or a conflict: the rows catch up (named in the message).
       if (r.goneIds.length || (!r.ok && r.conflict)) syncWithDashboards();
@@ -581,13 +582,14 @@
           </Button>
           <ActionButton
             action="delete"
-            label={tickedRows.length ? `Delete ticked (${tickedRows.length}${hiddenTicked ? `, ${hiddenTicked} hidden` : ''})` : 'Delete ticked'}
+            label={tickedRows.length > 1 ? `Delete ${tickedRows.length} tiles` : 'Delete'}
+            ariaLabel={tickedRows.length > 1 ? undefined : tickedRows.length ? 'Delete the ticked tile' : 'Delete the ticked tiles'}
             busy={deleting}
             disabled={watching || tickedRows.length === 0}
             onclick={deleteTicked}
             data-delete-ticked
           />
-          <span class="muted"><strong>Turn on status checks</strong> gives the ticked tiles a status check, so a link that stays down shows up in the Dead links list below. Delete ticked deletes them (it asks first).</span>
+          <span class="muted"><strong>Turn on status checks</strong> gives the ticked tiles a status check, so a link that stays down shows up in the Dead links list below. <strong>Delete</strong> deletes the ticked tiles (it asks first).</span>
         {/if}
       </div>
       {#if hiddenTicked > 0}<p class="muted" data-hidden-ticked>{hiddenTickedText(hiddenTicked)}</p>{/if}

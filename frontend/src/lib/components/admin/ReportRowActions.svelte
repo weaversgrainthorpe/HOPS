@@ -13,7 +13,7 @@
 <script lang="ts">
   // The one set of row actions every Settings › Dashboards report offers on a tile, in one order:
   // Locate, Edit…, Open address (when the row has one), Delete. A report's own extras (Merge, Watch
-  // these, Delete ticked) come after, in its own toolbar. Edit… opens the tile dialog and Delete asks first, naming the tile and where it is;
+  // these, Delete for the ticked tiles) come after, in its own toolbar. Edit… opens the tile dialog and Delete asks first, naming the tile and where it is;
   // both save straight to the tile's dashboard through the revision-checked save the Duplicates merge
   // uses (reportActions). Every failure is said on the row (and a lease refusal also with Take over
   // editing, from fetchAPI); success is a toast, and the report updates the row through `onchanged`.

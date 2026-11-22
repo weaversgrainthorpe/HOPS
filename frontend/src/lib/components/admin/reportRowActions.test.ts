@@ -289,7 +289,7 @@ describe('row updates after Edit…', () => {
   });
 });
 
-describe('Check all links: Delete ticked', () => {
+describe('Check all links: Delete for the ticked tiles', () => {
   it('deletes every ticked tile after one confirmation, and their rows go', async () => {
     savedOk();
     vi.mocked(confirm).mockResolvedValue(true);
@@ -298,7 +298,7 @@ describe('Check all links: Delete ticked', () => {
     await waitFor(() => expect(document.querySelectorAll('[data-check-failed]')).toHaveLength(2));
     await fireEvent.click(screen.getByRole('checkbox', { name: 'Tick Plex' }));
     await fireEvent.click(screen.getByRole('checkbox', { name: 'Tick Plex 2' }));
-    await fireEvent.click(screen.getByRole('button', { name: 'Delete ticked (2)' }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Delete 2 tiles' }));
     await waitFor(() => expect(document.querySelectorAll('[data-check-failed]')).toHaveLength(0));
     expect(vi.mocked(confirm).mock.calls[0][0].title).toBe('Delete these 2 tiles?');
     expect(tilesIn(vi.mocked(api.saveDashboardV3).mock.calls[0][1])).toEqual([]);
@@ -431,7 +431,7 @@ describe('Delete after a conflict: the list really is brought up to date', () =>
   });
 });
 
-describe('Check all links: Delete ticked, harder cases', () => {
+describe('Check all links: Delete for the ticked tiles, harder cases', () => {
   const other = (): LayoutDashboard => ({
     id: 'e', name: 'Lab', path: '/lab', revision: 2,
     tabs: [{ id: 'u', name: 'Bench', root: { columns: 24, children: [tile('nas', 'NAS', 'http://nas.example.lan')] } }]
@@ -451,7 +451,7 @@ describe('Check all links: Delete ticked, harder cases', () => {
     vi.mocked(api.getLastLinkCheck).mockResolvedValue(lastCheck([failure('plex', 'Plex'), nas()]));
     render(CheckAllLinks);
     await waitFor(() => expect(document.querySelectorAll('[data-check-failed]')).toHaveLength(2));
-    await tickAndDelete(['Plex', 'NAS'], 'Delete ticked (2)');
+    await tickAndDelete(['Plex', 'NAS'], 'Delete 2 tiles');
     const err = await found('[data-state="delete-failed"]');
     expect(err.textContent).toContain('Not deleted: disk full. Already saved before this failed: Home.');
     expect(err.textContent).toContain('Settings (the gear) › Backups');
@@ -474,7 +474,7 @@ describe('Check all links: Delete ticked, harder cases', () => {
     vi.mocked(api.getLastLinkCheck).mockResolvedValue(lastCheck([failure('plex', 'Plex'), failure('plex2', 'Plex 2')]));
     render(CheckAllLinks);
     await waitFor(() => expect(document.querySelectorAll('[data-check-failed]')).toHaveLength(2));
-    await tickAndDelete(['Plex', 'Plex 2'], 'Delete ticked (2)');
+    await tickAndDelete(['Plex', 'Plex 2'], 'Delete 2 tiles');
     const ok = await found('[data-state="deleted"]');
     expect(ok.textContent).toContain('"Plex 2" (moved to Lab › Bench)');
     expect(vi.mocked(confirm).mock.calls[0][0].notes?.join(' ')).toContain('"Plex 2" (moved to Lab › Bench)');

@@ -18,6 +18,8 @@ import {
   ConflictError,
   EditLeaseError,
   MigrationFailedError,
+  httpStatusOf,
+  outcomeUnknown,
 } from '$lib/utils/api';
 import { SIGNED_OUT_TEXT } from '$lib/utils/answerText';
 import { page } from '$app/stores';
@@ -1043,17 +1045,36 @@ export async function deleteDashboard(id: string): Promise<void> {
     } catch (error) {
       logError('Dashboard delete', error);
       noteSaveFailure(error);
-      toastWriteFailure('Not deleted', error);
+      if (!saidDeleteUnknown(error, `"${d.name || 'Untitled'}" was`)) toastWriteFailure('Not deleted', error);
       throw error;
     }
   });
 }
 
 /**
+ * A delete that failed with an UNKNOWN outcome (no answer from HOPS, or an error from a proxy between
+ * the browser and HOPS: outcomeUnknown): HOPS may have deleted it all the same. Says so (never "not
+ * deleted") and reads the dashboards again so the list shows what is really there. False for a clear
+ * refusal (the caller says it). `what` ends with its verb: '"Home" was', 'the 3 dashboards were'.
+ */
+function saidDeleteUnknown(error: unknown, what: string): boolean {
+  if (error instanceof EditLeaseError || error instanceof ConflictError || error instanceof MigrationFailedError) return false;
+  if ((error instanceof Error && error.message === 'SESSION_EXPIRED') || !outcomeUnknown(error)) return false;
+  const status = httpStatusOf(error);
+  const why = status === undefined
+    ? 'No clear answer came back from HOPS.'
+    : `An error (${status}) came from between this browser and HOPS, not from HOPS itself.`;
+  toast.error(`${why} HOPS couldn't tell whether ${what} deleted, so the dashboards are being reloaded to show what is there now.`, 0);
+  void loadConfig({ background: true });
+  return true;
+}
+
+/**
  * Deletes several dashboards in ONE request (Settings › Dashboards, the ticked rows' Delete), each
  * at the revision this page holds: all or none, so a refusal never leaves some deleted. One id is
- * the single delete's request and words. Afterwards "Deleted N dashboards"; a failure is shown here
- * (saying none were deleted) and rethrown.
+ * the single delete's request and words. Afterwards "Deleted N dashboards". A refusal from HOPS is
+ * shown here (saying none were deleted); a failure whose outcome is unknown (no answer, or a proxy's
+ * error) says so and reloads the list instead. Either is rethrown.
  */
 export async function deleteDashboards(ids: string[]): Promise<void> {
   if (ids.length === 1) return deleteDashboard(ids[0]);
@@ -1067,9 +1088,12 @@ export async function deleteDashboards(ids: string[]): Promise<void> {
     } catch (error) {
       logError('Dashboards delete', error);
       noteSaveFailure(error);
-      // The server's own refusals already say "Nothing was deleted".
-      if (error instanceof Error && !(error instanceof EditLeaseError) && /^Nothing was deleted/.test(error.message)) toast.error(error.message, 0);
-      else toastWriteFailure('Not deleted', error, 'None of them were deleted.');
+      if (saidDeleteUnknown(error, `the ${held.length} dashboards were`)) {
+        // Said, and the list is being read again: never "none were deleted" when that isn't known.
+      } else if (error instanceof Error && !(error instanceof EditLeaseError) && /^Nothing was deleted/.test(error.message)) {
+        // The server's own refusals already say "Nothing was deleted".
+        toast.error(error.message, 0);
+      } else toastWriteFailure('Not deleted', error, 'None of them were deleted.');
       throw error;
     }
   });

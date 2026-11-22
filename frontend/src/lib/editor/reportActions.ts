@@ -246,9 +246,10 @@ export type DeleteOutcome =
  * Delete report tiles, after one confirmation naming each and its dashboard › tab › (folder) path,
  * and how to get them back. Saved straight away (saveReportChanges), one save per dashboard. Tiles
  * no longer where the list says are named, with what became of them (`goneIds`), never silently
- * skipped. `cancelled`: the confirmation was declined (nothing to say).
+ * skipped. `cancelled`: the confirmation was declined (nothing to say). `hidden`: how many of the
+ * targets the list's filters hide (Check all links' ticked rows): the question says so.
  */
-export async function deleteReportTiles(targets: ReportTile[]): Promise<DeleteOutcome> {
+export async function deleteReportTiles(targets: ReportTile[], opts: { hidden?: number } = {}): Promise<DeleteOutcome> {
   const found: { t: ReportTile; d: LayoutDashboard; where: string }[] = [];
   const gone: ReportTile[] = [];
   for (const t of targets) {
@@ -271,11 +272,14 @@ export async function deleteReportTiles(targets: ReportTile[]): Promise<DeleteOu
   const more = n - lines.length;
   if (more > 0) lines.push(`and ${more} more`);
   const goneNote = gone.length ? ` Left out, as ${gone.length === 1 ? "it isn't" : "they aren't"} where the list says any more: ${goneNames}.` : '';
+  // Ticked rows the filters hide are deleted too: said, so none goes unseen inside "and N more".
+  const hidden = Math.min(opts.hidden ?? 0, n);
+  const hiddenNote = !hidden ? '' : n === 1 ? "It isn't shown by your filters." : `Including ${hidden} not shown by your filters.`;
   const ok = await confirm({
     title: n === 1 ? `Delete "${named(found[0].t.name)}"?` : `Delete these ${tiles(n)}?`,
     message: n === 1 ? found[0].where : '',
     list: n === 1 ? undefined : lines,
-    notes: [...(goneNote ? [goneNote.trim()] : []), safetyNetText()],
+    notes: [...(hiddenNote ? [hiddenNote] : []), ...(goneNote ? [goneNote.trim()] : []), safetyNetText()],
     link: SAFETY_NET_LINK,
     confirmText: n === 1 ? 'Delete' : `Delete ${tiles(n)}`,
     cancelText: 'Cancel',

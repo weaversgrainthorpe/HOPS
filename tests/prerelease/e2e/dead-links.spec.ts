@@ -193,7 +193,7 @@ test.describe('dead-link report', () => {
     expect(nas.url).toBe('https://newnas.example.lan/');
   });
 
-  test('Check all links now: Delete ticked asks once, deletes the ticked tiles and their rows go', async ({ page, context }) => {
+  test('Check all links now: Delete (the ticked tiles) asks once, deletes the ticked tiles and their rows go', async ({ page, context }) => {
     const f = await setup(page, context);
     const row = (id: string, name: string, extra: Record<string, unknown>) => ({
       id, name, url: `https://${name.toLowerCase()}.example.lan/`, dashboardId: f.id('dash'), dashboardPath: f.path, dashboardName: f.name,
@@ -215,7 +215,7 @@ test.describe('dead-link report', () => {
     await expect(box.locator('[data-check-failed]')).toHaveCount(2);
     await box.getByRole('checkbox', { name: 'Tick Plainone' }).check();
     await box.getByRole('checkbox', { name: 'Tick Deadnas' }).check();
-    await box.getByRole('button', { name: 'Delete ticked (2)' }).click();
+    await box.getByRole('button', { name: 'Delete 2 tiles' }).click();
     const ask = page.getByRole('alertdialog').or(page.getByRole('dialog', { name: /^Delete / }));
     // Several: a short list, one tile and its place per line (owner, fix round 1).
     await expect(ask.getByRole('listitem')).toHaveText([`"Plainone" — ${f.name} › Main`, `"Deadnas" — ${f.name} › Media › Servers`]);

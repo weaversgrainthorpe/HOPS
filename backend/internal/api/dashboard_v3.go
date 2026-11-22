@@ -509,6 +509,11 @@ func (r *Router) handleDeleteDashboards(w http.ResponseWriter, req *http.Request
 			writeDevRefusal(w, "Dashboard listed twice: "+d.ID, http.StatusBadRequest)
 			return
 		}
+		// As the single DELETE: a missing or non-integer revision is a bad request, not a conflict.
+		if _, ok := intRevision(d.Revision); !ok {
+			writeDevRefusal(w, "Every dashboard needs its revision as an integer: {\"dashboards\": [{\"id\": \"...\", \"revision\": n}]}", http.StatusBadRequest)
+			return
+		}
 		seen[d.ID] = true
 	}
 	lw := leaseTokenOf(req)

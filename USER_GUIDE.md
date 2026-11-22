@@ -207,10 +207,14 @@ one). It works the same way as [Tab order](#tab-order):
 - **Delete several together**: tick their boxes, then click **Delete 3
   dashboards** (the red button beside the move buttons; with one ticked it
   says **Delete**). One question names them and says that their tabs,
-  folders and tiles go with them and that it can't be undone. They are
+  folders and tiles go with them and that it can't be undone. It also says
+  how many of them your search is hiding (they are deleted too), and when
+  you have ticked every dashboard. They are
   deleted together or not at all: if HOPS refuses (one was changed or
   deleted somewhere else, or is being edited in another browser), nothing
-  is deleted and the message says why. The button is off while a ticked
+  is deleted and the message says why. If no clear answer comes back (the
+  connection drops), HOPS says it can't tell whether they were deleted and
+  reads the list again, so it shows what is really there. The button is off while a ticked
   dashboard has unsaved changes in this browser; point at it to see which
   one, then save or discard those changes, or untick it.
 - **Search** narrows the list by dashboard name; the numbers still show
@@ -2521,8 +2525,10 @@ and so does leaving the page.
   marked **Can't turn on** and says where to turn them on first. **Tick all**
   ticks only the rows shown. Rows you ticked and then hid with a filter stay
   ticked, and the page says so (*1 ticked row is hidden by the filters*):
-  **Turn on status checks** includes them. **Delete ticked** deletes the ticked tiles
-  instead, after one confirmation that names each one and where it is.
+  **Turn on status checks** and **Delete** include them. **Delete** (it
+  says **Delete 3 tiles** with several ticked, as the bar in edit mode does)
+  deletes the ticked tiles instead, after one confirmation that names each
+  one and where it is, and says how many of them the filters hide.
 - It sends a request to every link tile, including ones whose status checks
   are off. If a tile's address *does* something when opened (a smart plug's
   toggle, a webhook), keep that in mind before you click.
@@ -2557,7 +2563,7 @@ Every row about a tile on these pages (Dead links, Check all links now,
 Duplicates and Blocked status checks) looks the same: the tile's icon, its
 name, where it is (dashboard › tab › folder), then that page's details. It
 has the same buttons, in the same order, followed by that page's own (**Merge** on Duplicates, **Turn on status checks**
-and **Delete ticked** on Check all links now):
+and **Delete** for the ticked tiles on Check all links now):
 
 - **Locate** takes you to the tile (see [Locate](#locate)).
 - **Edit…** opens the tile's dialog right there. **Save** saves the
@@ -2566,7 +2572,7 @@ and **Delete ticked** on Check all links now):
 - **Delete** asks first, naming the tile and where it is (dashboard › tab ›
   folder), then deletes it.
 
-**Edit…**, **Delete**, **Delete ticked** and **Merge** save straight away,
+**Edit…**, **Delete** (one tile or the ticked ones) and **Merge** save straight away,
 as a normal edit of the dashboard. **There is no Undo.** The way back is the
 backup HOPS takes of all your dashboards just before every save:
 

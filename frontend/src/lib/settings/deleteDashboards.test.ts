@@ -33,4 +33,19 @@ describe('Settings › Dashboards: Delete for the ticked rows (pure)', () => {
       confirmText: 'Delete 2 dashboards'
     });
   });
+
+  it('says how many the search hides, and when it is every dashboard', () => {
+    const c = { id: 'c', name: 'Gamma' };
+    expect(describeDashboardsDelete([a, b, c], { hidden: 1, total: 5 }).message).toBe(
+      '"Alpha", "Beta", "Gamma". Including 1 not shown by your search. All their tabs, folders and tiles go with them. This can\'t be undone.'
+    );
+    expect(describeDashboardsDelete([a, b, c], { hidden: 3 }).message).toMatch(/^"Alpha", "Beta", "Gamma"\. None of them is shown by your search\. /);
+    expect(describeDashboardsDelete([a, b], { hidden: 2 }).message).toMatch(/\. Neither is shown by your search\. /);
+    expect(describeDashboardsDelete([a], { hidden: 1 }).message).toBe("It isn't shown by your search. All its tabs, folders and tiles go with it. This can't be undone.");
+    expect(describeDashboardsDelete([a, b], { total: 2 }).message).toBe(
+      '"Alpha", "Beta". All their tabs, folders and tiles go with them. This can\'t be undone. That\'s every dashboard: HOPS will show "No dashboards yet" until you create or import one.'
+    );
+    expect(describeDashboardsDelete([a], { total: 1 }).message).toMatch(/That's every dashboard/);
+    expect(describeDashboardsDelete([a, b], { total: 3 }).message).not.toMatch(/every dashboard/);
+  });
 });

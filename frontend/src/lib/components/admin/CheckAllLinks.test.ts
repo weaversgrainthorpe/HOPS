@@ -322,7 +322,7 @@ describe('Check all links now', () => {
     // Search by name: the ticked row is hidden and said so.
     await fireEvent.input(screen.getByRole('searchbox', { name: 'Search' }), { target: { value: 'printer' } });
     expect(document.querySelectorAll('[data-check-failed]')).toHaveLength(1);
-    expect(document.querySelector('[data-hidden-ticked]')?.textContent).toBe('1 ticked row is hidden by the filters; Turn on status checks includes it.');
+    expect(document.querySelector('[data-hidden-ticked]')?.textContent).toBe('1 ticked row is hidden by the filters; Turn on status checks and Delete include it.');
     // Remembered in this browser.
     expect(JSON.parse(localStorage.getItem('hops.checkAllLinks.view') ?? '{}').text).toBe('printer');
   });
@@ -371,6 +371,26 @@ describe('Check all links now', () => {
     await fireEvent.change(sel('Dashboard'), { target: { value: 'd2' } });
     expect(JSON.parse(localStorage.getItem('hops.checkAllLinks.view') ?? '{}')).toMatchObject({ dashboard: 'd2', tab: '', folder: '' });
     expect(Array.from(document.querySelectorAll('[data-check-failed]')).map((e) => e.getAttribute('data-check-failed'))).toEqual(['b']);
+  });
+
+  it('Delete for the ticked tiles: the selection bar\'s words, and its question says how many the filters hide', async () => {
+    const { confirmModalState, closeConfirmModal } = await import('$lib/stores/confirmModal');
+    const { get } = await import('svelte/store');
+    vi.mocked(api.getLastLinkCheck).mockResolvedValue(check({ failed: [failure('a'), { ...failure('b'), reason: 'HTTP 503' }] }));
+    render(CheckAllLinks);
+    await screen.findByText(/didn't answer/);
+    // Nothing ticked: off. The rows have their own Delete, so this one's name says it is for the ticked ones.
+    expect(screen.getByRole('button', { name: 'Delete the ticked tiles' })).toBeDisabled();
+    await fireEvent.click(screen.getByRole('checkbox', { name: 'Tick Tile a' }));
+    expect(screen.getByRole('button', { name: 'Delete the ticked tile' }).textContent?.trim()).toBe('Delete');
+    await fireEvent.change(screen.getByRole('combobox', { name: 'Reason' }), { target: { value: 'http5' } });
+    await fireEvent.click(screen.getByRole('checkbox', { name: 'Tick Tile b' }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Delete 2 tiles' }));
+    await vi.waitFor(() => expect(get(confirmModalState).isOpen).toBe(true));
+    expect(get(confirmModalState).options!.notes?.[0]).toBe('Including 1 not shown by your filters.');
+    closeConfirmModal(false);
+    await vi.waitFor(() => expect(get(confirmModalState).isOpen).toBe(false));
+    expect(api.saveDashboardV3).not.toHaveBeenCalled();
   });
 
   it('unticking "Tick all shown" keeps hidden ticks, and Watch these saves them too', async () => {

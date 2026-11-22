@@ -9,7 +9,7 @@
   } from '$lib/stores/config';
   import { deleteDashboardsLabel, deleteDashboardsRefusal, describeDashboardsDelete } from '$lib/settings/deleteDashboards';
   import { confirm } from '$lib/stores/confirmModal';
-  import { beingEditedRefusal, dashboardsBeingEdited } from '$lib/stores/editSession';
+  import { beingEditedRefusal, dashboardsBeingEdited, session, parkedDraft } from '$lib/stores/editSession';
   import { animationsAllowed } from '$lib/editor/drag/dropAnimation';
   import { toast } from '$lib/stores/toast';
   import { goto } from '$app/navigation';
@@ -290,16 +290,27 @@
   // the deleted ones drop out of it and the page says so (the effect above).
   const tickedOf = (ids: string[]) =>
     ids.map((id) => byId.get(id)).filter((d): d is LayoutDashboard => !!d);
+  // What is being edited in this browser, kept current so the button's off state and reason are
+  // never stale: this tab's session and parked draft are stores; the other tabs are asked again
+  // whenever this page comes back to the front (the click and the question check again anyway).
+  let presenceTick = $state(0);
+  const beingEdited = $derived.by(() => {
+    void $session;
+    void $parkedDraft;
+    void presenceTick;
+    return dashboardsBeingEdited();
+  });
   const deleteTicked = {
     label: deleteDashboardsLabel,
-    offReason: (ids: string[]) => deleteDashboardsRefusal(tickedOf(ids), dashboardsBeingEdited()),
-    run: async (ids: string[]) => {
+    offReason: (ids: string[]) => deleteDashboardsRefusal(tickedOf(ids), beingEdited),
+    run: async (ids: string[], info: { hidden: number; sending: () => void }) => {
       const ticked = tickedOf(ids);
       if (ticked.length !== ids.length) {
         toast.error('Not deleted: some of those dashboards are no longer on HOPS. Reload the page.', 0);
         return false;
       }
-      const confirmed = await confirm({ ...describeDashboardsDelete(ticked), confirmStyle: 'danger' });
+      const ask = describeDashboardsDelete(ticked, { hidden: info.hidden, total: $dashboards.length });
+      const confirmed = await confirm({ ...ask, confirmStyle: 'danger' });
       if (!confirmed) return false;
       // Checked again after the question (an edit may have started meanwhile).
       const why = deleteDashboardsRefusal(ticked, dashboardsBeingEdited(), 'Not deleted');
@@ -307,6 +318,7 @@
         toast.error(why, 0);
         return false;
       }
+      info.sending();
       try {
         await deleteDashboards(ticked.map((d) => d.id));
         return true;
@@ -315,6 +327,10 @@
       }
     }
   };
+
+  function onPresenceMaybeChanged() {
+    presenceTick++;
+  }
 
   async function openDashboard(dashboard: LayoutDashboard) {
     // Land on the dashboard in view mode. Admins toggle edit mode from the
@@ -343,6 +359,9 @@
     }
   }
 </script>
+
+<svelte:window onfocus={onPresenceMaybeChanged} />
+<svelte:document onvisibilitychange={onPresenceMaybeChanged} />
 
 <div class="dashboard-list">
   <header class="section-header">
