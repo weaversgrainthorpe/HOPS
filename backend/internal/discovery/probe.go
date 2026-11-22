@@ -9,8 +9,8 @@ import (
 	"net"
 	"net/http"
 	"net/url"
-	"strconv"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -247,7 +247,11 @@ func httpGetProbeAs(ctx context.Context, host string, port int, path string, tls
 	rctx, cancel := context.WithCancel(req.Context())
 	defer cancel()
 	req = req.WithContext(rctx)
-	resp, err := httpClientNamed(timeout, serverName).Do(req)
+	client := httpClientNamed(timeout, serverName)
+	// The client is this request's alone: its idle connection is closed when
+	// the request is done, never left open (Pi Zero tenet).
+	defer client.CloseIdleConnections()
+	resp, err := client.Do(req)
 	if err != nil {
 		return nil, err
 	}
@@ -385,6 +389,11 @@ func (c *probeCache) get(ctx context.Context, port int, path string, ask bool) (
 		c.cache[key] = e
 	}
 	c.mu.Unlock()
+	// The first caller's context decides how the request is made, and every
+	// later caller gets that same answer: a 4xx/5xx an app check asked for
+	// with withRejectedBodySkipped has no body (BodyNotRead). Every reader
+	// rejects those statuses before looking at a body; a reader that needs a
+	// 404's body must check BodyNotRead (Task 122).
 	e.once.Do(func() {
 		e.snap, e.err = c.fetch(ctx, port, path, tlsOn)
 		if e.err == nil && e.snap == nil {
@@ -502,17 +511,21 @@ func skipsRejectedBody(ctx context.Context) bool {
 	return on
 }
 
-// bodyIdleMax: the longest a body with no length may stop sending before
-// what arrived is taken as the whole of it (Task 122).
-const bodyIdleMax = 500 * time.Millisecond
+// bodyIdleDefault: how long a body with no length may stop sending when no
+// per-request timeout is given.
+const bodyIdleDefault = 500 * time.Millisecond
 
-// bodyIdle is how long a body with no length may stop sending: bodyIdleMax
-// or half the per-request timeout, whichever is smaller.
+// bodyIdle is how long a body with no length may stop sending before what
+// arrived is taken as the whole of it (Task 122): half the per-request
+// timeout, so 500 ms at the default 1 s. It follows the user's timeout
+// setting (Settings › Discovery), so raising the timeout for a slow network
+// really gives a slow page more time, as the "it took too long" reason and
+// the setting's own advice say.
 func bodyIdle(timeout time.Duration) time.Duration {
-	if timeout > 0 && timeout/2 < bodyIdleMax {
-		return timeout / 2
+	if timeout <= 0 {
+		return bodyIdleDefault
 	}
-	return bodyIdleMax
+	return timeout / 2
 }
 
 // errBodyStalled: a body with no length stopped sending, so HOPS took what
@@ -535,6 +548,10 @@ func readUntilIdle(r io.Reader, max int64, idle time.Duration, stop func()) ([]b
 	var body []byte
 	chunk := make([]byte, 4096)
 	for {
+		// The timer may fire in the instant a Read returns data, or together
+		// with the client's own timeout: either way the answer is said as
+		// stalled, which is honest ("may be cut"), and a stall isn't counted
+		// toward stopping the port.
 		n, err := lr.Read(chunk)
 		body = append(body, chunk[:n]...)
 		if err == io.EOF {

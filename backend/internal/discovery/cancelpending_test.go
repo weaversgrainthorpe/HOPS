@@ -71,7 +71,7 @@ func TestSettleStuckNeverOverwritesAFinishedScan(t *testing.T) {
 		t.Fatal(err)
 	}
 	_ = store.SetScanState("race", StateRunning, "")
-	old, _ := store.GetScan("race") // the request's read: running
+	old, _ := store.GetScan("race")                   // the request's read: running
 	_ = store.SetScanState("race", StateComplete, "") // the worker finishes, then goes
 	settled, err := o.SettleStuck(old)
 	if err != nil || settled {

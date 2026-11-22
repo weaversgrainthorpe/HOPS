@@ -35,11 +35,11 @@ type Orchestrator struct {
 	settings *settings.Service
 	registry *Registry
 
-	mu      sync.Mutex
+	mu sync.Mutex
 	// running: each scan with a live worker, from Submit until its worker
 	// ends (Task 119: so Cancel also works on a scan still pending).
 	running map[string]runEntry
-	busy    bool                          // the single scan slot is taken (Reserve/Release)
+	busy    bool // the single scan slot is taken (Reserve/Release)
 	// startProblem: Start couldn't mark the scans a restart interrupted (StartProblem).
 	startProblem string
 
@@ -773,7 +773,11 @@ func newHostProbe(host string, timeout time.Duration) *Probe {
 		// or the scan's time ended it. A body the deadline cut short (the
 		// headers came, the rest kept trickling) counts too (Task 122): the
 		// port is slow to finish its answers. A body that went quiet with no
-		// length (errBodyStalled) is a finished answer, not counted.
+		// length (errBodyStalled) is a finished answer, not counted. One
+		// path shared by an app check (body not read for a 4xx/5xx) and the
+		// fallback (body read) counts a trickling 4xx/5xx body only when the
+		// fallback asked first; which asks first can depend on timing. The
+		// verdict is the same either way (the status decides it).
 		if c.Err() == nil && (timedOut(err) || (err == nil && snap != nil && timedOut(snap.BodyErr))) {
 			probe.noteTimeout(port)
 		}

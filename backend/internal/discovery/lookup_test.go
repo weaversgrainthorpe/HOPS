@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"net/netip"
 	"net/url"
+	"os"
 	"strings"
 	"syscall"
 	"testing"
@@ -309,6 +310,24 @@ func TestLookup_ErrorsInWords(t *testing.T) {
 	// are true words for it, so either is right (it was ~1 in 30 the reset).
 	if r.Reached || (r.Error != "the server closed the connection without an answer" && r.Error != "the server closed the connection") {
 		t.Errorf("hang-up: %+v", r)
+	}
+	// When the close lands while the request is still being written, it is a
+	// broken pipe: the same hang-up, said the same way.
+	pipe := &net.OpError{Op: "write", Net: "tcp", Err: os.NewSyscallError("write", syscall.EPIPE)}
+	if got := lookupErrorText(pipe); got != "the server closed the connection" {
+		t.Errorf("broken pipe: lookup says %q", got)
+	}
+	if got := fetchFailWords(pipe); got != "the server closed the connection" {
+		t.Errorf("broken pipe: scan says %q", got)
+	}
+	// net/http's own words for a hang-up before any answer (seen about 1 in
+	// 4 under -race): the same.
+	idle := &url.Error{Op: "Get", URL: "http://127.0.0.1/", Err: errors.New("http: server closed idle connection")}
+	if got := lookupErrorText(idle); got != "the server closed the connection" {
+		t.Errorf("closed idle connection: lookup says %q", got)
+	}
+	if got := fetchFailWords(idle); got != "the server closed the connection" {
+		t.Errorf("closed idle connection: scan says %q", got)
 	}
 	// https:// to a plain-HTTP server.
 	plain := httptest.NewServer(page(200, "<title>x</title>"))

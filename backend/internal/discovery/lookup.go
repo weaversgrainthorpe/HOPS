@@ -543,7 +543,9 @@ func lookupErrorText(err error) string {
 		return "nothing answered on that port (connection refused)"
 	case errors.Is(err, syscall.EHOSTUNREACH) || errors.Is(err, syscall.ENETUNREACH):
 		return "the address is not reachable from the HOPS server"
-	case errors.Is(err, syscall.ECONNRESET):
+	case errors.Is(err, syscall.ECONNRESET) || errors.Is(err, syscall.EPIPE) || serverHungUp(err):
+		// EPIPE, or net/http's "server closed idle connection": the server
+		// hung up before it answered, while the request was still being sent.
 		return "the server closed the connection"
 	case errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF):
 		return "the server closed the connection without an answer"
@@ -553,6 +555,13 @@ func lookupErrorText(err error) string {
 		return "the secure (https) connection could not be set up"
 	}
 	return "the server did not answer properly"
+}
+
+// serverHungUp: net/http's "server closed idle connection", which it also
+// gives a new connection the server closed before answering (its error type
+// isn't exported, so it is known by its words).
+func serverHungUp(err error) bool {
+	return err != nil && strings.Contains(err.Error(), "server closed idle connection")
 }
 
 func isTimeout(err error) bool {

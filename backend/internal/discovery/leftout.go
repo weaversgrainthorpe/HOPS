@@ -114,7 +114,7 @@ func fetchFailWords(err error) string {
 		return "the server didn't answer properly"
 	case errors.Is(err, context.DeadlineExceeded) || isTimeout(err) || errors.Is(err, errBodyStalled):
 		return "it took too long"
-	case errors.Is(err, syscall.ECONNRESET) || errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF):
+	case errors.Is(err, syscall.ECONNRESET) || errors.Is(err, syscall.EPIPE) || serverHungUp(err) || errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF):
 		return "the server closed the connection"
 	case errors.As(err, &recErr) || errors.As(err, &certErr) || errors.As(err, &alert) || strings.Contains(err.Error(), "tls: "):
 		return "the secure (https) connection failed"

@@ -226,7 +226,9 @@ func TestStalledPageIsJudgedOnWhatArrived(t *testing.T) {
 		t.Errorf("the HTML page that stalled isn't listed: %+v", rows)
 	}
 	left, _ := store.ListLeftOut("stall")
-	if !slices.ContainsFunc(left, func(l *LeftOut) bool { return l.Port == plain.port && strings.HasPrefix(l.Reason, "The page didn't finish loading") }) {
+	if !slices.ContainsFunc(left, func(l *LeftOut) bool {
+		return l.Port == plain.port && strings.HasPrefix(l.Reason, "The page didn't finish loading")
+	}) {
 		t.Errorf("the non-HTML page that stalled isn't left out as unfinished: %+v", left)
 	}
 }
@@ -302,5 +304,107 @@ func TestBodyCutByTheDeadlineCountsAsNoAnswer(t *testing.T) {
 	}
 	if _, err := p.pathHTTP(ctx, port, "/next"); !errors.Is(err, errPortStopped) {
 		t.Errorf("next path: err = %v, want errPortStopped", err)
+	}
+}
+
+// The idle cut follows the per-request timeout setting: raising the timeout
+// (Settings › Discovery's advice for a slow network) really gives a page
+// that pauses mid-answer the time to finish, so "it took too long" points
+// to a fix that works.
+func TestIdleCutFollowsTheTimeout(t *testing.T) {
+	if got := bodyIdle(time.Second); got != 500*time.Millisecond {
+		t.Errorf("bodyIdle(1s) = %v, want 500ms (the default)", got)
+	}
+	prev := time.Duration(0)
+	for _, s := range []int{1, 2, 3, 10, 60} {
+		got := bodyIdle(time.Duration(s) * time.Second)
+		if got <= prev {
+			t.Errorf("bodyIdle(%ds) = %v: doesn't grow with the timeout (previous %v)", s, got, prev)
+		}
+		prev = got
+	}
+
+	// A slow device: the headers at once, then a pause, then the page, then
+	// it closes the connection (the end of a body with no length).
+	pause := 150 * time.Millisecond
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		conn, bufrw, err := http.NewResponseController(w).Hijack()
+		if err != nil {
+			return
+		}
+		defer conn.Close()
+		_, _ = bufrw.WriteString("HTTP/1.1 200 OK\r\nContent-Type: text/html\r\n\r\n")
+		_ = bufrw.Flush()
+		select {
+		case <-time.After(pause):
+		case <-r.Context().Done():
+			return
+		}
+		_, _ = conn.Write([]byte("<html><head><title>Slow Device</title></head><body>hi</body></html>"))
+	}))
+	t.Cleanup(srv.Close)
+	port := portOf(t, srv.URL)
+
+	// A short timeout: the pause is longer than its idle cut, so the page is
+	// left out as not finished loading.
+	short := 2 * pause / 3
+	s, err := httpGetProbe(context.Background(), "127.0.0.1", port, "/", false, short)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if why, want := WebPageProblem(s), fmt.Sprintf(leftOutUnfinished, "it took too long"); why != want {
+		t.Errorf("timeout %v: %q, want %q", short, why, want)
+	}
+	// The timeout raised: the same page arrives whole and is listed.
+	raised := 4 * pause
+	s, err = httpGetProbe(context.Background(), "127.0.0.1", port, "/", false, raised)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.BodyErr != nil || !strings.Contains(string(s.Body), "Slow Device") {
+		t.Fatalf("timeout %v: body=%q err=%v, want the whole page", raised, s.Body, s.BodyErr)
+	}
+	if why := WebPageProblem(s); why != "" {
+		t.Errorf("timeout %v: %q, want listed", raised, why)
+	}
+}
+
+// A path an app check asked for first (its 404 body not read) gives the
+// generic web-page check the same Not listed line as when that check asked
+// first and read the body: whichever asks first, the verdict is the same.
+func TestBodyNotReadGivesTheSameVerdict(t *testing.T) {
+	srv := newRawServer(t, "", func(path string) string {
+		if path == "/" {
+			return "HTTP/1.1 302 Found\r\nLocation: /setup\r\nContent-Length: 0\r\n\r\n"
+		}
+		return noLength("404 Not Found", "text/html", "<html>no /setup here</html>")
+	})
+	timeout := testRequestTimeout
+	run := func(checkFirst bool) string {
+		t.Helper()
+		p := newHostProbe("127.0.0.1", timeout)
+		p.OpenPorts = []int{srv.port}
+		root, err := httpGetProbe(context.Background(), "127.0.0.1", srv.port, "/", false, timeout)
+		if err != nil || root.Status != http.StatusFound {
+			t.Fatalf("root: snap=%+v err=%v", root, err)
+		}
+		p.HTTPResponses[srv.port] = root
+		if checkFirst {
+			if followRootRedirect(context.Background(), p, srv.port, root) != nil {
+				t.Fatal("a 404 redirect target matched")
+			}
+			if s, err := p.HTTP(context.Background(), srv.port, "/setup"); err != nil || !s.BodyNotRead {
+				t.Fatalf("the app check's answer wasn't the one kept: snap=%+v err=%v", s, err)
+			}
+		}
+		hits := httpFallbackDetector{}.Run(context.Background(), p)
+		if len(hits) != 1 || hits[0].LeftOut == "" {
+			t.Fatalf("fallback hits = %+v, want one Not listed line", hits)
+		}
+		return hits[0].LeftOut
+	}
+	first, second := run(true), run(false)
+	if first != second {
+		t.Errorf("app check first: %q; fallback first: %q", first, second)
 	}
 }
